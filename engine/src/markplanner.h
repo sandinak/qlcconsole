@@ -86,6 +86,8 @@ signals:
 private slots:
     /** Re-evaluate the plan against the current/next cue. */
     void evaluate();
+    /** A planned cue's function started (Function::running) */
+    void slotFunctionRunning(quint32 id);
 
 private:
     void evaluatePlan();
@@ -96,8 +98,24 @@ private:
 private:
     /** Live pre-Grand-Master value at a fixture's absolute channel (0 if off-range). */
     uchar liveValue(const class QList<class Universe*> &unis, int uni, int absAddr) const;
-    /** Drop every mark the planner owns, each put back (putBack()). */
-    void clearPlanned();
+    /** Drop every mark the planner owns, each put back (putBack()) --
+     *  but with @p handOver, one whose cue is playing (handingOver()) stays
+     *  for the mark's hand-off. */
+    void clearPlanned(bool handOver = false);
+    /** @p fid's pre-set is for the cue GO'd into: its function was not
+     *  running when the pre-set was made and is now, and (on a chaser) its
+     *  step is the one playing. The mark hands it over once a frame lights
+     *  it -- it is not let go of. Running already (elsewhere), or the list
+     *  moved past it: not. */
+    bool handingOver(quint32 fid) const;
+    /** Mark the pre-sets whose cue is running now as started */
+    void noteStarted();
+    /** A pre-set no longer held: forgotten if its cue started (the look
+     *  it played stays), else put back (putBack()) */
+    void letGoOf(quint32 fid);
+    /** @p fid is dark on stage now: its master dimmer at DARK_LEVEL or
+     *  below, or every shutter that can close closed */
+    bool darkNow(quint32 fid) const;
     /** A pre-set let go of before its cue lit the fixture -- the cue was
      *  jumped past, or it is no longer moved in black into: its channels go
      *  back to what they were before the pre-set, so a later cue that sets
@@ -123,7 +141,22 @@ private:
     /** What each pre-set channel was before the planner held it (channel →
      *  value), for putBack(); and the cue each pre-set is for. */
     QHash<quint32, QHash<quint32, uchar>> m_before;
-    QHash<quint32, quint32> m_plannedFor;
+    /** The cue a pre-set is for, as it was when the pre-set was made:
+     *  what plays it (a chaser and its step, or nothing for a Show's item)
+     *  and whether its function was running already (elsewhere: another
+     *  list, a Show, a button) -- so a GO into it can be told from that. */
+    struct PlannedFor
+    {
+        quint32 function = 0xFFFFFFFF;
+        bool wasRunning = false;
+        quint32 chaserId = 0xFFFFFFFF;
+        int step = -1;
+        /** It started since (GO'd into): seen running at a re-plan, or by
+         *  its running() as it started -- a GO and another straight after
+         *  can stop it before any re-plan sees it */
+        bool started = false;
+    };
+    QHash<quint32, PlannedFor> m_plannedFor;
     QList<quint32> m_lastDangling;      //!< last emitted dangleFixturesChanged() value
     /** The upcoming cues' WLED looks, as they play (their settings come
      *  from the look, not the scene): kept from tick to tick, let go of
