@@ -337,54 +337,105 @@ void StructureStudioView::drawLightMap(QPainter &p) const
         const QPointF ey = w2s(QVector3D(float(a.left()), float(a.bottom()), z)) - o;
         // A plane is drawn as a parallelogram in an orthographic view: one transform.
         const QTransform cells(ex.x() / g.cols, ex.y() / g.cols, ey.x() / g.rows, ey.y() / g.rows, o.x(), o.y());
-        p.save();
-        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-        p.setTransform(cells, true);
-        p.drawImage(QRectF(0, 0, g.cols, g.rows), m_lightImage);
-        p.restore();
-        if (!m_lightDark.isEmpty())
+        const auto plane = [this, &g, &cells](QPainter &q) {
+            q.save();
+            q.setRenderHint(QPainter::SmoothPixmapTransform, true);
+            q.setTransform(cells, true);
+            q.drawImage(QRectF(0, 0, g.cols, g.rows), m_lightImage);
+            q.restore();
+            if (!m_lightDark.isEmpty())
+            {
+                q.save();
+                QPen pen(QColor(255, 176, 50), 2.0, Qt::DashLine);
+                pen.setCosmetic(true);
+                q.setPen(pen);
+                q.setBrush(Qt::NoBrush);
+                q.drawPath(cells.map(m_lightDark));
+                q.restore();
+            }
+        };
+        /* The picture and the dark outlines only change with the map or the
+           camera, so a still view paints them once into an image and blits it
+           (the smooth stretch of the map and the dashed stroke were most of a
+           frame). It is built on the second paint with the same inputs, so a
+           pan or a zoom, which changes them every frame, never pays for it. */
+        const QRect box = cells.mapRect(QRectF(0, 0, g.cols, g.rows)).toAlignedRect().adjusted(-3, -3, 3, 3)
+                              .intersected(rect());
+        const qreal dpr = p.device()->devicePixelRatioF();
+        const LightPaintKey key{m_lightImage.cacheKey(), cells, p.worldTransform(), dpr, int(p.renderHints()), box};
+        if (p.worldTransform().isIdentity() && !box.isEmpty())
         {
-            p.save();
-            QPen pen(QColor(255, 176, 50), 2.0, Qt::DashLine);
-            pen.setCosmetic(true);
-            p.setPen(pen);
-            p.setBrush(Qt::NoBrush);
-            p.drawPath(cells.map(m_lightDark));
-            p.restore();
+            if (!m_lightOverlay.isNull() && key == m_lightOverlayKey)
+                p.drawImage(box.topLeft(), m_lightOverlay);
+            else
+            {
+                plane(p);
+                if (key == m_lightSeenKey)
+                {
+                    QImage img((QSizeF(box.size()) * dpr).toSize(), QImage::Format_ARGB32_Premultiplied);
+                    img.setDevicePixelRatio(dpr);
+                    img.fill(Qt::transparent);
+                    QPainter ip(&img);
+                    ip.setRenderHints(p.renderHints());
+                    ip.translate(-box.topLeft());
+                    plane(ip);
+                    ip.end();
+                    m_lightOverlay = img;
+                    m_lightOverlayKey = key;
+                }
+                m_lightSeenKey = key;
+            }
         }
+        else
+            plane(p);
     }
 
     // The legend, bottom left, over the picture: what it shows and what dark is.
     const QString caption = lightMapCaption();
     if (!caption.isEmpty())
     {
-        p.save();
         QFont f = p.font();
         f.setPointSizeF(qMax(8.0, f.pointSizeF()));
-        p.setFont(f);
         const QFontMetrics fm(f);
         const int rampW = (flat && m_lightGrid.isValid()) ? 90 : 0;
         const int w = fm.horizontalAdvance(caption) + 16 + (rampW > 0 ? rampW + 8 : 0);
         const int h = fm.height() + 10;
         const QRect box(8, height() - h - 30, qMin(w, width() - 16), h);
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor(20, 22, 28, 200));
-        p.drawRoundedRect(box, 4, 4);
-        int x = box.left() + 8;
-        if (rampW > 0)
+        const qreal dpr = p.device()->devicePixelRatioF();
+        const double dark = m_lightGrid.darkLux;
+        // Its look only changes with its words, its size and the dark level: kept as an image.
+        const QString key = QStringLiteral("%1|%2|%3|%4|%5|%6|%7")
+                                .arg(caption, f.toString()).arg(box.width()).arg(h).arg(rampW).arg(dark).arg(dpr);
+        if (m_lightLegend.isNull() || key != m_lightLegendKey)
         {
-            const double dark = m_lightGrid.darkLux;
-            for (int i = 0; i < rampW; ++i)
+            QImage img((QSizeF(box.size()) * dpr).toSize(), QImage::Format_ARGB32_Premultiplied);
+            img.setDevicePixelRatio(dpr);
+            img.fill(Qt::transparent);
+            QPainter q(&img);
+            q.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
+            q.setFont(f);
+            const QRect local(0, 0, box.width(), box.height());
+            q.setPen(Qt::NoPen);
+            q.setBrush(QColor(20, 22, 28, 200));
+            q.drawRoundedRect(local, 4, 4);
+            int x = 8;
+            if (rampW > 0)
             {
-                // Half a dark level to 64 times it, by eights.
-                const double lux = dark * 0.5 * std::pow(128.0, double(i) / (rampW - 1));
-                p.fillRect(QRect(x + i, box.top() + 6, 1, h - 12), QColor::fromRgba(qUnpremultiply(heat(lux, dark))));
+                for (int i = 0; i < rampW; ++i)
+                {
+                    // Half a dark level to 64 times it, by eights.
+                    const double lux = dark * 0.5 * std::pow(128.0, double(i) / (rampW - 1));
+                    q.fillRect(QRect(x + i, 6, 1, h - 12), QColor::fromRgba(qUnpremultiply(heat(lux, dark))));
+                }
+                x += rampW + 8;
             }
-            x += rampW + 8;
+            q.setPen(QColor(230, 232, 238));
+            q.drawText(QRect(x, 0, local.right() - x, local.height()), Qt::AlignVCenter | Qt::AlignLeft, caption);
+            q.end();
+            m_lightLegend = img;
+            m_lightLegendKey = key;
         }
-        p.setPen(QColor(230, 232, 238));
-        p.drawText(QRect(x, box.top(), box.right() - x, box.height()), Qt::AlignVCenter | Qt::AlignLeft, caption);
-        p.restore();
+        p.drawImage(box.topLeft(), m_lightLegend);
     }
     m_lightPaintMs = t.nsecsElapsed() / 1e6;
 }

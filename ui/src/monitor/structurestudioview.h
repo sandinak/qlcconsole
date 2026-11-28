@@ -34,6 +34,7 @@
 #include <cmath>
 #include <cstring>
 #include <QImage>
+#include <QTransform>
 #include <functional>
 #include <memory>
 #include <atomic>
@@ -1285,6 +1286,25 @@ private:
     int m_lightSpots = 0;
     double m_lightComputeMs = 0.0;
     mutable double m_lightPaintMs = 0.0;
+    /** What the overlay image was painted from (drawLightMap()). */
+    struct LightPaintKey
+    {
+        qint64 image = 0;
+        QTransform cells;
+        QTransform world;
+        qreal dpr = 1;
+        int hints = 0;
+        QRect box;
+        bool operator==(const LightPaintKey &o) const
+        {
+            return image == o.image && cells == o.cells && world == o.world && dpr == o.dpr
+                   && hints == o.hints && box == o.box;
+        }
+    };
+    mutable LightPaintKey m_lightOverlayKey, m_lightSeenKey;
+    mutable QImage m_lightOverlay;      ///< the map and its dark outlines as painted, for a still view
+    mutable QImage m_lightLegend;       ///< the legend as painted
+    mutable QString m_lightLegendKey;
     QElapsedTimer m_lightStarted;
     class QTimer *m_lightThrottle = nullptr;
     std::shared_ptr<std::atomic<bool>> m_lightCancel;
