@@ -693,6 +693,7 @@ void EncoderBank_Test::everyPresetIsAWholeMapping()
     // The iCON P1-M's V-Pots: the Mackie protocol's CC 16-23, sign-magnitude, pushes notes 32-39.
     EncoderBank::preset("icon-p1m", &d);
     QCOMPARE(d.encoding, EncoderBank::SignedBit);
+    QVERIFY(d.invert);                  // Mackie's bit 6 is counter-clockwise
     QCOMPARE(d.encoders, 16);
     QCOMPARE(d.pushes, 128 + 32);
     QCOMPARE(d.bankNext, 128 + 47);

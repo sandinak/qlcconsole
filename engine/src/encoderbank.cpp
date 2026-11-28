@@ -84,12 +84,13 @@ const Preset kPresets[] = {
       "on channel 4: patch the input in Omni mode.",
       EncoderBank::BinaryOffset, false, 8, CC(0, 1), CC(0, 2), CC(0, 1), CC(13, 4), CC(10, 4), -1, -1 },
     /* The iCON P1-M in an iMap Mackie Control layer: the Mackie protocol's
-       V-Pots (sign-magnitude), pushes and Bank keys. Its rings are left
+       V-Pots (sign-magnitude with bit 6 set counter-clockwise: the
+       opposite of SignedBit, so reversed), pushes and Bank keys. Its rings are left
        dark: a Mackie ring takes a mode and a position, not a level. */
     { "icon-p1m", "iCON P1-M (V-Pots)",
       "Its Mackie Control layer in iMap: the V-Pots send CC 16-23 (bit 6 the direction), their pushes are notes "
       "32-39, BANK right and left (notes 47 and 46) step the banks. The rings stay dark.",
-      EncoderBank::SignedBit, false, 8, CC(16), NOTE(32), -1, NOTE(47), NOTE(46), -1, -1 },
+      EncoderBank::SignedBit, true, 8, CC(16), NOTE(32), -1, NOTE(47), NOTE(46), -1, -1 },
     { "apc40", "Akai APC40 (knobs)",
       "The Device Control knobs, CC 16-23, sending their position (they stop at the ends); the rings are CC 24-31. "
       "Device left and right (notes 58 and 59) step the banks.",

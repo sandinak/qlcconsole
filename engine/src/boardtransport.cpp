@@ -376,7 +376,8 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
         }
         if (channel == l.transportKey(QStringLiteral("jog")) && owns(universe, channel))
         {
-            const int steps = EncoderBank::decode(EncoderBank::SignedBit, value);
+            // Mackie's jog: bit 6 set is counter-clockwise (SignedBit's opposite).
+            const int steps = -EncoderBank::decode(EncoderBank::SignedBit, value);
             if (steps == 0)
                 return;
             if (m_shift.contains(universe))

@@ -539,7 +539,8 @@ void QLCInputProfile_Test::shippedSurfaceTypesHoldTheirRules()
         QCOMPARE(prof->roleChannel("Back"), t.back);
         QCOMPARE(prof->roleChannel("EmergencyStop"), t.stop);
         for (QLCInputChannel *ich : prof->channels())
-            if (ich->type() == QLCInputChannel::Slider && ich->name().startsWith("Slider"))
+            if (ich->type() == QLCInputChannel::Slider
+                && (ich->name().startsWith("Slider") || ich->name().contains("fader", Qt::CaseInsensitive)))
                 QCOMPARE(ich->faderFact(), t.fader);
             else if (ich->type() == QLCInputChannel::Slider)
                 QCOMPARE(ich->faderFact(), FaderFact::Absolute);   // the BCF2000's pedal
