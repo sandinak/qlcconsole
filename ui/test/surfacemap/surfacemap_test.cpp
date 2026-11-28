@@ -2050,6 +2050,9 @@ void SurfaceMap_Test::shots()
     SimMidiDevice lpd8(m_doc, m_stub, QStringLiteral("LPD8 mk2"), 6, QStringLiteral("Akai LPD8 mk2"),
                        profile("Akai-LPD8-mk2.qxi"));
     QVERIFY2(lpd8.plug(), qPrintable(lpd8.lastError()));
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 7, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
     settle();
     // A show with a few triggers, one only in a cue; a lit pad; a fader moved.
     ControlMap *cm = m_doc->controlMap();
@@ -2071,7 +2074,7 @@ void SurfaceMap_Test::shots()
     settle();
     const QList<QPair<quint32, QString>> boards = { { 5, QStringLiteral("apcmini-mk2") }, { 0, QStringLiteral("apc40") }, { 1, QStringLiteral("pmj") },
                                                     { 2, QStringLiteral("maizedmx") }, { 3, QStringLiteral("apc64") }, { 4, QStringLiteral("faderport2") },
-                                                    { 6, QStringLiteral("lpd8-mk2") } };
+                                                    { 6, QStringLiteral("lpd8-mk2") }, { 7, QStringLiteral("icon-p1m") } };
     for (const QSize &size : sizes)
     {
         QScrollArea scroll;
