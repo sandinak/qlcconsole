@@ -61,6 +61,7 @@
 #include "efxeditor.h"
 #include "videoeditor.h"
 #include "showmanager.h"
+#include "controlmap.h"
 #include "outputrulekeeper.h"
 #include "genericfader.h"
 #include "sceneeditor.h"
