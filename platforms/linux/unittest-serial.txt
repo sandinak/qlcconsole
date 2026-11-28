@@ -85,3 +85,13 @@ ui/test/showscale
 # loaded host (train/053t strict runs) and 1-2 ms alone, so the budget stays
 # and the test runs with the machine to itself.
 ui/test/lightmapview
+
+# theCommittedShowChecksOut plays the Pad Bench show in real time: cue 3
+# holds 8 s (kShutterWaitMs) and then cue 4 opens the shutter by itself, so
+# "Master Dimmer > 200" (5 s) and then "shutter still closed" (3 s) must both
+# land inside that 8 s window. Next to nine other programs on the Linux build
+# host (Release, 12 cores, ~80 universe threads in this one) the dimmer check
+# needed all 5000 ms ("would have been sufficient this time", full gate of
+# train/053t, 2026-11-28); alone it passes at once. A window that is wall
+# time cannot be given more headroom without moving the cue, so it runs alone.
+ui/test/padbenchshow

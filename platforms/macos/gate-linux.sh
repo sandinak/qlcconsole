@@ -293,6 +293,12 @@ EOF
 git -C "$REPO" archive "$SHA" | ssh "${SSHOPT[@]}" "$HOST" "tar -x -C \"\$HOME/gates/$ID\"" \
     || { on <<<"rm -rf \"\$HOME/gates/$ID\" \"\$HOME/gates/$ID.running\"" >/dev/null 2>&1; fail 99 "copy to the Linux host failed"; }
 
+# A partial run (not a gate): QLC_TEST_ONLY="ui/test/a ui/test/b" tests just
+# those dirs on the host (unittest.sh's own selection) and the count check is off.
+ONLYEXPORT=""
+if [ -n "${QLC_TEST_ONLY:-}" ]; then
+    ONLYEXPORT="export QLC_TEST_ONLY=$(printf '%q' "$QLC_TEST_ONLY")"
+fi
 # The run script, on the host: configure, build, test, summary, clean up.
 RUN="$(mktemp "${TMPDIR:-/tmp}/gate-linux.XXXXXX")"
 cat > "$RUN" <<RUNEOF
@@ -300,6 +306,7 @@ G="\$HOME/gates"
 ID="$ID"
 cd "\$G/\$ID" || exit 1
 export QT_QPA_PLATFORM=offscreen CCACHE_BASEDIR="\$PWD" CCACHE_NOHASHDIR=1 QT_RCC_SOURCE_DATE_OVERRIDE=1
+$ONLYEXPORT
 L=build-gate-logs; mkdir -p \$L
 now() { date +%s; }
 nt() { echo \$(( \$(now) - \$1 )); }
@@ -328,6 +335,7 @@ if [ \$rc -eq 0 ]; then
     # web pages' scripts (webaccess/test/pagescript, no test.sh of its own).
     exp=\$({ ls engine/test/*/test.sh ui/test/*/test.sh ai/test/*/test.sh plugins/*/test/test.sh
         ls webaccess/test/test.sh; ls -d webaccess/test/pagescript; } 2>/dev/null | wc -l)
+    if [ -n "\${QLC_TEST_ONLY:-}" ]; then exp=\$ran; fi
     if [ "\$ran" -lt "\$exp" ]; then
         res="FAIL(count)"; rc=1
         echo "ran \$ran test programs of the \$exp in the tree. This is not a pass." >> \$L/tests.log
