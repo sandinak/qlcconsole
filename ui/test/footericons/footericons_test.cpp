@@ -18,6 +18,7 @@
 */
 
 #include <QApplication>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QLabel>
 #include <QMenu>
@@ -354,6 +355,16 @@ void FooterIcons_Test::anIconOnlyVenueChipNamesTheVenueOnHover()
     QApplication::sendEvent(badge, &hover);
     QVERIFY2(badge->toolTip().contains(QStringLiteral("Lincoln HS")), qPrintable(badge->toolTip()));
     QTRY_VERIFY2(QToolTip::text().contains(QStringLiteral("Lincoln HS")), qPrintable(QToolTip::text()));
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        const QString prefix = qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"));
+        QVERIFY(sb->grab().save(QStringLiteral("%1/%2-venue-icon-only-footer-%3.png").arg(shots, prefix).arg(seenAt)));
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->inherits("QTipLabel") && w->isVisible())
+                QVERIFY(w->grab().save(QStringLiteral("%1/%2-venue-icon-tooltip.png").arg(shots, prefix)));
+    }
 
     // Renamed while squeezed: the next hover names the new one.
     QVERIFY(vc->renameVenue(QStringLiteral("Lincoln HS"), QStringLiteral("Kennedy MS")));
