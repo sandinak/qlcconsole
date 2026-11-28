@@ -231,27 +231,30 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
     return false;
 }
 
-bool BoardTransport::setMode(quint32 universe, Mode mode, QString *why)
+bool BoardTransport::setMode(quint32 universe, Mode to, QString *why)
 {
     if (!isBoard(universe))
         return false;
-    if (mode == Timeline && !hasTimeline())
+    if (to == Timeline && !hasTimeline())
     {
         if (why != nullptr)
             *why = tr("no Timeline is open (open the Timeline view with a show)");
         return false;
     }
-    if (this->mode(universe) == mode)
+    if (mode(universe) == to)
         return true;
-    m_mode.insert(universe, mode);
+    m_mode.insert(universe, to);
     for (const quint64 k : m_touched.values())
         if (quint32(k >> 32) == universe)
             m_touched.remove(k);
+    for (const quint64 k : m_sent.keys())
+        if (quint32(k >> 32) == universe)
+            m_sent.remove(k);       // the motors are sent their new jobs, whatever was sent before
     m_names.remove(universe);
-    note(universe, mode == Timeline ? tr("Mode: Timeline (the transport and the strips play the Timeline)")
+    note(universe, to == Timeline ? tr("Mode: Timeline (the transport and the strips play the Timeline)")
                                     : tr("Mode: Cues (the transport is GO / Back, the strips the groups)"));
     emit modeChanged(universe);
-    if (mode == Timeline)
+    if (to == Timeline)
         watchTracks();
     else if (ControlMap *cm = m_doc->controlMap())
         cm->resendFeedback();       // the desk's and the show's lights and motors are theirs again

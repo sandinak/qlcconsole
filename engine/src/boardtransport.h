@@ -100,7 +100,7 @@ public:
     Mode mode(quint32 universe) const { return Mode(m_mode.value(universe, Cues)); }
     /** Switch @p universe's board (false and @p why when it can't: no
      *  Timeline open). A person's switch comes through handleInput(). */
-    bool setMode(quint32 universe, Mode mode, QString *why = nullptr);
+    bool setMode(quint32 universe, Mode to, QString *why = nullptr);
     /** The first strip's index into the groups (Cues) or the tracks. */
     int bankOffset(quint32 universe) const;
     /** Page the strips by @p delta (8: a bank, 1: a channel). */
