@@ -506,6 +506,15 @@ void ControlMap::updateConnections()
         }
         m_stateConnected = wantFeedback;
     }
+
+    /* A group's level moved somewhere else (its strip, a VC slider, a
+       script): the motor fader with its job follows (sendFaderToMotor()). */
+    if (m_faderJobs > 0)
+        for (const Binding &b : std::as_const(m_bindings))
+            if (b.target.type == GroupLevelTarget)
+                if (FixtureGroup *g = m_doc->fixtureGroup(b.target.id))
+                    connect(g, &FixtureGroup::masterChanged, this, &ControlMap::slotLampsMayHaveChanged,
+                            Qt::UniqueConnection);
 }
 
 /*****************************************************************************
@@ -1029,6 +1038,9 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
     // A guarded job's second control (Q355): the board's Shift, held or not.
     if (m_guardedJobs > 0 && universe != KeyboardUniverse)
         noteShift(universe, channel, value);
+    // A hand on a motor fader with a job (its touch sensor): the motor leaves it alone.
+    if (m_faderJobs > 0 && universe != KeyboardUniverse)
+        noteFaderTouch(universe, channel, value);
     /* This computer's desk has the control (Q309, Q315): its STOP, GM, GO or
        Back. No trigger here is armed on it, the show's stop included (on the
        desk's STOP the desk stops the show itself; on another role it is
@@ -2877,6 +2889,15 @@ void ControlMap::sendControlLamp(quint32 universe, quint32 channel, bool force)
         return;
     }
     const Binding *owner = lampOwner(k);
+    // A fader's job is no light: a motor fader is moved to it, a plain one sent nothing.
+    if (owner != nullptr && isFaderJob(owner->target.type))
+    {
+        sendFaderToMotor(*owner, force);
+        return;
+    }
+    // A motor fader is never sent a lamp: a dark one would drive it to the bottom.
+    if (isMotorFader(universe, channel))
+        return;
     if (owner == nullptr)
     {
         // Nothing here would fire now (a hit whose place is not live): dark,
@@ -2969,7 +2990,9 @@ void ControlMap::darkenLamp(const Binding &b)
             m_blinking.removeAt(i);
     if (m_blinking.isEmpty())
         m_blinkLeft = 0;    // the chain in flight ends at its next step
-    sendLampValue(b, 0, true);
+    // A motor fader given no job stays where it is (a 0 would pull it down).
+    if (!isMotorFader(b.universe, b.channel))
+        sendLampValue(b, 0, true);
     m_lampSent.remove(key(b.universe, b.channel));
 }
 

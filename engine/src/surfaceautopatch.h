@@ -22,6 +22,8 @@
 
 #include <QObject>
 #include <QHash>
+#include <QList>
+#include <QPair>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -157,6 +159,10 @@ private:
     bool known(QLCIOPlugin *plugin, const QString &device) const;
     quint32 freeUniverse(const QString &device);
     void snapshot();
+    /** A board just set up on @p universe: its layout's default jobs
+     *  (ControlMap::seedBoardJobs()) and its Encoder bank preset, when the
+     *  show has none; kept for undo(), said in the Board Log. */
+    void seedJobs(quint32 universe);
 
     Doc *m_doc;
     bool m_enabled = false;
@@ -167,6 +173,8 @@ private:
     bool m_settingUpPad = false;                 ///< our own setInputPatch() in progress
     QSet<QString> m_asked;                       ///< asked this session
     QHash<quint32, QString> m_repairUndo;        ///< universe -> its repair's undo summary
+    QHash<quint32, QList<QPair<int, quint32>>> m_seededJobs; ///< universe -> jobs seedJobs() gave (type, id)
+    QSet<quint32> m_seededEncoders;              ///< universes whose Encoder bank seedJobs() set
 };
 
 /** @} */

@@ -82,6 +82,9 @@ public:
         QString job;
         Lamp lamp = NoLamp;
         Shape shape = Rectangle;
+        /** A motor fader's touch sensor ("touch": its profile channel): while
+         *  a hand is on it the fader's motor is sent nothing. Invalid: none. */
+        quint32 touch = 0xFFFFFFFF;
 
         bool isFader() const { return kind == Fader || kind == CrossFader; }
         bool turns() const { return kind == Knob || kind == Encoder; }
@@ -100,6 +103,18 @@ public:
         QString role;
         quint32 channel = 0xFFFFFFFF;
         bool seed = false;
+    };
+
+    /** A board job given to a control the first time the board is set up
+     *  here, when the show has what it needs ("jobs": the iCON P1-M's
+     *  faders 1-8 are the show's first eight groups' levels). Only
+     *  "groupLevel" today: @a n is the show's Nth fixture group (1-based,
+     *  by id). ControlMap::seedBoardJobs(). */
+    struct JobSeed
+    {
+        quint32 channel = 0xFFFFFFFF;
+        QString job;
+        quint32 n = 0;
     };
 
     /** A named page of operating labels (the surface pages design: "Colour",
@@ -130,6 +145,10 @@ public:
     const QList<Section> &sections() const { return m_sections; }
     const QList<Role> &roles() const { return m_roles; }
     const QList<Page> &pages() const { return m_pages; }
+    const QList<JobSeed> &jobSeeds() const { return m_jobSeeds; }
+    /** The Encoder bank preset (EncoderBank::presetKeys()) the board is set
+     *  up with when the show has no Encoder bank yet; empty: none. */
+    QString encoderPreset() const { return m_encoderPreset; }
 
     /** The index of the control that hears profile channel @p channel
      *  (its own, or one of "also"); -1: none. */
@@ -145,6 +164,11 @@ public:
     /** Touch of the Grand Master's motor fader (profile channel); invalid
      *  when the board has none. */
     quint32 gmTouchChannel() const { return m_gmTouch; }
+    /** The touch sensor of motor fader @p fader (its "touch"); invalid
+     *  when it has none. */
+    quint32 touchOf(quint32 fader) const;
+    /** The motor fader whose touch sensor is @p touch; invalid when none. */
+    quint32 faderOfTouch(quint32 touch) const;
     /** The board asks for Shift on its STOP (the e-stop is Shift+STOP), and
      *  on the GO that releases a stop, unless a show says otherwise
      *  (ControlMap::shiftGuard()). */
@@ -216,6 +240,8 @@ private:
     QList<Section> m_sections;
     QList<Role> m_roles;
     QList<Page> m_pages;
+    QList<JobSeed> m_jobSeeds;
+    QString m_encoderPreset;
     QList<QColor> m_lampColours;
     QHash<quint32, int> m_index;
 };

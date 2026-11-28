@@ -668,6 +668,7 @@ void EncoderBank_Test::everyPresetIsAWholeMapping()
     QVERIFY(keys.contains("xtouch-mini"));
     QVERIFY(keys.contains("twister"));
     QVERIFY(keys.contains("apc40"));
+    QVERIFY(keys.contains("icon-p1m"));
     QVERIFY(keys.contains("generic-twos"));
     QVERIFY(keys.contains("generic-offset"));
     QVERIFY(keys.contains("generic-signmag"));
@@ -689,6 +690,13 @@ void EncoderBank_Test::everyPresetIsAWholeMapping()
 
     EncoderBank::preset("apc40", &d);
     QCOMPARE(d.encoding, EncoderBank::AbsoluteDelta);
+    // The iCON P1-M's V-Pots: the Mackie protocol's CC 16-23, sign-magnitude, pushes notes 32-39.
+    EncoderBank::preset("icon-p1m", &d);
+    QCOMPARE(d.encoding, EncoderBank::SignedBit);
+    QCOMPARE(d.encoders, 16);
+    QCOMPARE(d.pushes, 128 + 32);
+    QCOMPARE(d.bankNext, 128 + 47);
+    QCOMPARE(d.bankPrevious, 128 + 46);
     EncoderBank::preset("generic-signmag", &d);
     QCOMPARE(d.encoding, EncoderBank::SignedBit);
     EncoderBank::preset("xtouch-mini", &d);

@@ -1,0 +1,390 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE InputProfile>
+<InputProfile xmlns="http://www.qlcplus.org/InputProfile">
+ <Creator>
+  <Name>Q Light Controller Plus</Name>
+  <Version>4.14.4</Version>
+  <Author>Branson Matheson</Author>
+ </Creator>
+ <!-- The iCON P1-M in a Mackie Control (MCU) layer of iMap, its DAW port (Port 1). Every number is the Mackie Control protocol's, which the P1-M speaks in that layer: faders 1-8 and the master are pitch bend on MIDI channels 1-9 (both ways: the same message moves the motor), their touch sensors notes 104-112 (0x68-0x70), the V-Pots CC 16-23 (relative: bit 6 the direction, the low bits the steps) and their pushes notes 32-39, Rec/Solo/Mute/Sel notes 0-7 / 8-15 / 16-23 / 24-31, Bank and Channel left/right notes 46-49, Shift note 70, Loop (Cycle) 86, Rewind 91, Fast Forward 92, Stop 93, Play 94, Record 95, the jog wheel CC 60. His unit (dink, 2026-11-28): USB 1d03:0807 (bcdDevice 0x0101), class-compliant MIDI, CoreMIDI ports "iCON P1-M Port 1" to "Port 4" both ways; Port 1 is the DAW layer it is matched on, the others are folded under it. Older firmware names its ports with the version (iCON's manual: "iCON P1-M V1.02 Port 1"; Windows "P1-M V1.02"). Its MIDI in the Mackie layer is not yet checked on the unit: docs/features/control-surfaces.md, "The iCON P1-M". -->
+ <Manufacturer>iCON</Manufacturer>
+ <Model>P1-M</Model>
+ <Type>MIDI</Type>
+ <Match>iCON P1-M Port 1</Match>
+ <Match>iCON P1-M V?.?? Port 1</Match>
+ <Match>P1-M V?.??</Match>
+ <Surface Version="1"/>
+ <MIDISendNoteOff>False</MIDISendNoteOff>
+ <Channel Number="16">
+  <Name>Encoder 1</Name>
+  <Type>Knob</Type>
+  <Movement Sensitivity="1" Encoding="SignedBit">Relative</Movement>
+ </Channel>
+ <Channel Number="17">
+  <Name>Encoder 2</Name>
+  <Type>Knob</Type>
+  <Movement Sensitivity="1" Encoding="SignedBit">Relative</Movement>
+ </Channel>
+ <Channel Number="18">
+  <Name>Encoder 3</Name>
+  <Type>Knob</Type>
+  <Movement Sensitivity="1" Encoding="SignedBit">Relative</Movement>
+ </Channel>
+ <Channel Number="19">
+  <Name>Encoder 4</Name>
+  <Type>Knob</Type>
+  <Movement Sensitivity="1" Encoding="SignedBit">Relative</Movement>
+ </Channel>
+ <Channel Number="20">
+  <Name>Encoder 5</Name>
+  <Type>Knob</Type>
+  <Movement Sensitivity="1" Encoding="SignedBit">Relative</Movement>
+ </Channel>
+ <Channel Number="21">
+  <Name>Encoder 6</Name>
+  <Type>Knob</Type>
+  <Movement Sensitivity="1" Encoding="SignedBit">Relative</Movement>
+ </Channel>
+ <Channel Number="22">
+  <Name>Encoder 7</Name>
+  <Type>Knob</Type>
+  <Movement Sensitivity="1" Encoding="SignedBit">Relative</Movement>
+ </Channel>
+ <Channel Number="23">
+  <Name>Encoder 8</Name>
+  <Type>Knob</Type>
+  <Movement Sensitivity="1" Encoding="SignedBit">Relative</Movement>
+ </Channel>
+ <Channel Number="60">
+  <Name>Jog wheel</Name>
+  <Type>Encoder</Type>
+  <Movement Sensitivity="1" Encoding="SignedBit">Relative</Movement>
+ </Channel>
+ <Channel Number="128">
+  <Name>Rec 1</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="129">
+  <Name>Rec 2</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="130">
+  <Name>Rec 3</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="131">
+  <Name>Rec 4</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="132">
+  <Name>Rec 5</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="133">
+  <Name>Rec 6</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="134">
+  <Name>Rec 7</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="135">
+  <Name>Rec 8</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="136">
+  <Name>Solo 1</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="137">
+  <Name>Solo 2</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="138">
+  <Name>Solo 3</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="139">
+  <Name>Solo 4</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="140">
+  <Name>Solo 5</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="141">
+  <Name>Solo 6</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="142">
+  <Name>Solo 7</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="143">
+  <Name>Solo 8</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="144">
+  <Name>Mute 1</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="145">
+  <Name>Mute 2</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="146">
+  <Name>Mute 3</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="147">
+  <Name>Mute 4</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="148">
+  <Name>Mute 5</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="149">
+  <Name>Mute 6</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="150">
+  <Name>Mute 7</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="151">
+  <Name>Mute 8</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="152">
+  <Name>Sel 1</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="153">
+  <Name>Sel 2</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="154">
+  <Name>Sel 3</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="155">
+  <Name>Sel 4</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="156">
+  <Name>Sel 5</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="157">
+  <Name>Sel 6</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="158">
+  <Name>Sel 7</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="159">
+  <Name>Sel 8</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="160">
+  <Name>Encoder 1 push</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="161">
+  <Name>Encoder 2 push</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="162">
+  <Name>Encoder 3 push</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="163">
+  <Name>Encoder 4 push</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="164">
+  <Name>Encoder 5 push</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="165">
+  <Name>Encoder 6 push</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="166">
+  <Name>Encoder 7 push</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="167">
+  <Name>Encoder 8 push</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="174">
+  <Name>Bank left</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="175">
+  <Name>Bank right</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="176">
+  <Name>Channel left</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="177">
+  <Name>Channel right</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="198">
+  <Name>Shift</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="214">
+  <Name>Loop</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="219">
+  <Name>Rewind</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Back</Role>
+ </Channel>
+ <Channel Number="220">
+  <Name>Fast Forward</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="221">
+  <Name>Stop</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>EmergencyStop</Role>
+ </Channel>
+ <Channel Number="222">
+  <Name>Play</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Go</Role>
+ </Channel>
+ <Channel Number="223">
+  <Name>Record</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="232">
+  <Name>Fader 1 touch</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="233">
+  <Name>Fader 2 touch</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="234">
+  <Name>Fader 3 touch</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="235">
+  <Name>Fader 4 touch</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="236">
+  <Name>Fader 5 touch</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="237">
+  <Name>Fader 6 touch</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="238">
+  <Name>Fader 7 touch</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="239">
+  <Name>Fader 8 touch</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="240">
+  <Name>Master touch</Name>
+  <Type>Button</Type>
+ </Channel>
+ <Channel Number="513">
+  <Name>Fader 1</Name>
+  <Type>Slider</Type>
+  <Facts Fader="Motorised"/>
+ </Channel>
+ <Channel Number="4609">
+  <Name>Fader 2</Name>
+  <Type>Slider</Type>
+  <Facts Fader="Motorised"/>
+ </Channel>
+ <Channel Number="8705">
+  <Name>Fader 3</Name>
+  <Type>Slider</Type>
+  <Facts Fader="Motorised"/>
+ </Channel>
+ <Channel Number="12801">
+  <Name>Fader 4</Name>
+  <Type>Slider</Type>
+  <Facts Fader="Motorised"/>
+ </Channel>
+ <Channel Number="16897">
+  <Name>Fader 5</Name>
+  <Type>Slider</Type>
+  <Facts Fader="Motorised"/>
+ </Channel>
+ <Channel Number="20993">
+  <Name>Fader 6</Name>
+  <Type>Slider</Type>
+  <Facts Fader="Motorised"/>
+ </Channel>
+ <Channel Number="25089">
+  <Name>Fader 7</Name>
+  <Type>Slider</Type>
+  <Facts Fader="Motorised"/>
+ </Channel>
+ <Channel Number="29185">
+  <Name>Fader 8</Name>
+  <Type>Slider</Type>
+  <Facts Fader="Motorised"/>
+ </Channel>
+ <Channel Number="33281">
+  <Name>Master fader</Name>
+  <Type>Slider</Type>
+  <Role>GrandMaster</Role>
+  <Facts Fader="Motorised"/>
+ </Channel>
+</InputProfile>

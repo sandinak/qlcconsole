@@ -522,6 +522,8 @@ void QLCInputProfile_Test::shippedSurfaceTypesHoldTheirRules()
         // The LPD8s: K1 the Grand Master; Pad 4 GO, Pad 3 Back, Pad 8 the stop (Pad 1 its Shift).
         { "Akai-LPD8.qxi", 0, FaderFact::Absolute, 128 + 39, 128 + 38, 128 + 43 },
         { "Akai-LPD8-mk2.qxi", 70, FaderFact::Absolute, (9 << 12) + 128 + 39, (9 << 12) + 128 + 38, (9 << 12) + 128 + 43 },
+        // The iCON P1-M (Mackie Control): the master fader (pitch bend, ch 9); Play GO, Rewind Back, Stop the stop.
+        { "iCON-P1-M.qxi", (8 << 12) | 513, FaderFact::Motorised, 128 + 94, 128 + 91, 128 + 93 },
         { "PMJ-9-Faders-Controller.qxi", 5, FaderFact::Absolute, none, none, none },
         { "KORG-nanoKONTROL2.qxi", 7, FaderFact::Absolute, none, none, none },
         { "Behringer-BCF2000.qxi", 88, FaderFact::Motorised, none, none, none },

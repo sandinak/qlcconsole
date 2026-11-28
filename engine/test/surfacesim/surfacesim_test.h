@@ -162,6 +162,16 @@ private slots:
      *  other three ports are left alone. Undo lets it go and it is not set
      *  up by itself again. */
     void aKnownBoardIsSetUpWhenPluggedIn();
+    /** The iCON P1-M (its four ports, only Port 1 its own) set up by
+     *  itself: the desk's Play GO, Rewind Back, Shift+Stop, the master the
+     *  Grand Master; faders 1-8 the show's groups' levels; its V-Pots the
+     *  Encoder bank. Its motors follow the show and the Grand Master, never
+     *  while a hand is on them, and are sent the level when it lets go.
+     *  Undo takes it all back. */
+    void theIconP1mSetsItselfUpAndItsMotorsFollow();
+    /** ... over a show that has its own job on fader 1 and its own Encoder
+     *  bank: both left, and left by Undo. */
+    void theIconP1mLeavesAShowsOwnJobsAlone();
     /** The MaizeDMX ("USB2.0-MIDI Port 1"): asked about, not patched; a yes
      *  sets it up and is remembered. */
     void aSharedPortNameIsAskedAboutThenRemembered();

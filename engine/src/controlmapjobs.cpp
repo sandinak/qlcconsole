@@ -28,6 +28,7 @@
    never a copy of it here. The dangerous ones take two controls (the
    operator rules: Shift held, as Shift+STOP). */
 
+#include <algorithm>
 #include <climits>
 
 #include "outputrulekeeper.h"
@@ -47,6 +48,8 @@
 #include "fadechannel.h"
 #include "inputpatch.h"
 #include "controlmap.h"
+#include "deskrecord.h"
+#include "qlcinputprofile.h"
 #include "editlive.h"
 #include "qlcchannel.h"
 #include "qlcfixturemode.h"
@@ -459,9 +462,122 @@ void ControlMap::faderJob(const Binding &b, uchar value)
         default:
             return;
     }
+    /* What the fader sent and was taken is where its motor is: never sent
+       back to it (a motor would fight the hand). */
+    const int now = faderJobValue(b.target);
+    if (now >= 0 && now == int(value))
+        m_lampSent.insert(k, now);
     // Waiting to be picked up: where to move it, once per hold.
     if (current >= 0 && pick.waiting(current))
         say(k, FaderPickup::hintText(targetName(b.target), qRound(current * 100.0 / 255.0)));
+}
+
+int ControlMap::faderJobValue(const Target &target) const
+{
+    switch (target.type)
+    {
+        case GroupLevelTarget:
+        {
+            const FixtureGroup *g = m_doc->fixtureGroup(target.id);
+            return g != nullptr ? int(g->masterLevel()) : -1;
+        }
+        case EffectSpeedTarget:
+        {
+            const SpeedMasters *sm = m_doc->speedMasters();
+            if (sm == nullptr || int(target.id) >= sm->count())
+                return -1;
+            return qBound(0, qRound(sm->rate(int(target.id)) * 127.5), 255);
+        }
+        case EffectSizeTarget:
+            return m_effectSize;
+        default:
+            return -1;
+    }
+}
+
+bool ControlMap::isMotorFader(quint32 universe, quint32 channel) const
+{
+    const InputOutputMap *iom = m_doc->inputOutputMap();
+    return universe != KeyboardUniverse && iom != nullptr
+           && iom->faderFact(universe, channel) == FaderFact::Motorised;
+}
+
+void ControlMap::sendFaderToMotor(const Binding &owner, bool force)
+{
+    if (!isMotorFader(owner.universe, owner.channel))
+        return;                 // a plain fader has no light: nothing is sent to it
+    const quint64 k = key(owner.universe, owner.channel);
+    if (m_faderTouched.contains(k))
+        return;                 // never fight the hand (sent when it lets go)
+    const int value = faderJobValue(owner.target);
+    if (value < 0)
+        return;
+    if (!force && m_lampSent.value(k, -1) == value)
+        return;
+    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+        ss->boardLog()->note(owner.universe, tr("Motor fader sent to %1, %2 % (%3)")
+                                                 .arg(targetName(owner.target))
+                                                 .arg(qRound(value * 100.0 / 255.0)).arg(value));
+    sendLampValue(owner, uchar(value), true);
+}
+
+void ControlMap::noteFaderTouch(quint32 universe, quint32 channel, uchar value)
+{
+    const InputOutputMap *iom = m_doc->inputOutputMap();
+    const InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    if (ip == nullptr)
+        return;
+    const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+    const quint32 fader = layout.isValid() ? layout.faderOfTouch(channel) : kNone;
+    if (fader == kNone)
+        return;
+    const quint64 fk = key(universe, fader);
+    if (value > 0)
+    {
+        m_faderTouched.insert(fk);
+        return;
+    }
+    if (!m_faderTouched.remove(fk))
+        return;
+    /* Let go: the motor holds the last place the app sent it and drives back
+       there; send it where the job is now, so it stays where the hand left it
+       (or goes to the job, when the move was still waiting to pick up). */
+    if (const Binding *fj = faderJobOn(fk))
+        sendFaderToMotor(*fj, true);
+}
+
+QList<ControlMap::Target> ControlMap::seedBoardJobs(quint32 universe)
+{
+    QList<Target> out;
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    if (ip == nullptr)
+        return out;
+    const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+    if (!layout.isValid() || layout.jobSeeds().isEmpty())
+        return out;
+    // The show's groups in the order they were made (their ids).
+    QList<quint32> groups;
+    for (const FixtureGroup *g : m_doc->fixtureGroups())
+        groups << g->id();
+    std::sort(groups.begin(), groups.end());
+    DeskRecord *desk = m_doc->deskRecord();
+    for (const SurfaceLayout::JobSeed &seed : layout.jobSeeds())
+    {
+        if (seed.job != QLatin1String("groupLevel") || seed.n == 0 || int(seed.n) > groups.size())
+            continue;
+        if (!bindingsOn(universe, seed.channel).isEmpty())
+            continue;           // the show has a trigger there: it wins
+        DeskRecord::Role role = DeskRecord::Stop;
+        if (desk != nullptr && desk->isDeskControl(universe, seed.channel, &role))
+            continue;           // this computer's desk has it
+        const Target t = job(GroupLevelTarget, groups.at(int(seed.n) - 1));
+        if (binding(t) != nullptr)
+            continue;           // the group's level is on another control: left there
+        setBinding(Binding(universe, seed.channel, t));
+        out << t;
+    }
+    return out;
 }
 
 ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const

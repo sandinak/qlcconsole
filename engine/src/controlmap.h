@@ -702,6 +702,19 @@ public:
      *  (-1) puts on standby: its chaser's step, -1 when there is none. */
     int songStep(int dir) const;
 
+    /** A board's default jobs from its layout ("jobs": the iCON P1-M's
+     *  faders 1-8 are the show's first eight fixture groups' levels, by
+     *  id), given on @a universe the first time the board is set up here
+     *  (SurfaceAutoPatch::setUp()). Never over a control that has a
+     *  trigger or is this computer's desk's, never a group whose level is
+     *  on another control already; a fader past the show's last group is
+     *  left free. Returns the jobs given (empty: none). */
+    QList<Target> seedBoardJobs(quint32 universe);
+    /** Whether a hand is on motor fader @a channel of @a universe now (its
+     *  layout's "touch" sensor is held): its motor is sent nothing. */
+    bool isFaderTouched(quint32 universe, quint32 channel) const
+    { return m_faderTouched.contains(key(universe, channel)); }
+
     /** This computer's desk's STOP, GO and Back where they are live, as
      *  this map lights them: the one lamp writer of every control (an
      *  overlay leaves them alone). The STOP's light is the show's stop's,
@@ -841,6 +854,19 @@ private:
     void releaseJob(const Binding &b);
     /** A fader job's value (every value, 0 too). */
     void faderJob(const Binding &b, uchar value);
+    /** What fader job @a target is at now, 0..255 (-1: nothing to say: the
+     *  group or the speed master is gone). */
+    int faderJobValue(const Target &target) const;
+    /** Whether @a channel of @a universe is a motor fader (its profile's
+     *  Facts Fader="Motorised"): its "lamp" moves it. */
+    bool isMotorFader(quint32 universe, quint32 channel) const;
+    /** A motor fader with a fader job follows the job (a group's level
+     *  moved on the screen): sent where the job is, unless a hand is on it.
+     *  A plain fader is sent nothing (it has no light). */
+    void sendFaderToMotor(const Binding &owner, bool force);
+    /** A motor fader's touch sensor (its layout's "touch") on @a channel:
+     *  held, its motor is left alone; let go, it is sent its job's value. */
+    void noteFaderTouch(quint32 universe, quint32 channel, uchar value);
     /** What a board job's light says (lamp()). */
     Lamp jobLamp(const Binding &b) const;
     /** The fader job on control @a k (null: none). */
@@ -1058,6 +1084,8 @@ private:
      *  (type << 32 | id): another job on the control starts over */
     QHash<quint64, FaderPickup> m_pickups;
     QHash<quint64, quint64> m_pickupJob;
+    /** motor faders (control keys) a hand is on (noteFaderTouch()) */
+    QSet<quint64> m_faderTouched;
     /** the Effect size fader's last level, 0..255 (255: as made) */
     int m_effectSize = 255;
 };

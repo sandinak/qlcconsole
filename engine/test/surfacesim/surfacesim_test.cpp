@@ -25,6 +25,8 @@
 #include <QXmlStreamWriter>
 
 #include "surfacesim_test.h"
+#include <algorithm>
+#include "encoderbank.h"
 #include "simmididevice.h"
 #include "simopendeck.h"
 #include "simapc64.h"
@@ -1946,6 +1948,18 @@ void SurfaceSim_Test::realPortNamesFindTheirProfiles()
     // The MaizeDMX's port is a name many boxes share: asked about, never matched.
     QCOMPARE(iom->profileForDevice("USB2.0-MIDI Port 1"), QString());
     QCOMPARE(iom->profileToAskFor("USB2.0-MIDI Port 1"), QString("MaizeDMX Playback Controller"));
+    /* The iCON P1-M: Port 1, as his unit names it (and as older firmware
+       did, with its version); its other three ports are part of it, never
+       a board of their own. */
+    for (const char *name : { "iCON P1-M Port 1", "icon p1-m port 1", "iCON P1-M V1.02 Port 1", "P1-M V1.02" })
+        QCOMPARE(iom->profileForDevice(QString::fromLatin1(name)), QString("iCON P1-M"));
+    for (const char *name : { "iCON P1-M Port 2", "iCON P1-M Port 3", "iCON P1-M Port 4" })
+    {
+        QCOMPARE(iom->profileForDevice(QString::fromLatin1(name)), QString());
+        QCOMPARE(iom->profileOfOtherPort(QString::fromLatin1(name)), QString("iCON P1-M"));
+    }
+    for (const char *name : { "iCON P1-M V1.02 Port 4", "MIDIIN2 (P1-M V1.02)", "iCON P1-X Port 1" })
+        QCOMPARE(iom->profileForDevice(QString::fromLatin1(name)), QString());
     // Something else entirely: nothing.
     QCOMPARE(iom->profileForDevice("Launchkey MK4 49 MIDI Out"), QString());
     QCOMPARE(iom->profileOfOtherPort("Launchkey MK4 49 MIDI Out"), QString());
@@ -2006,6 +2020,218 @@ void SurfaceSim_Test::aKnownBoardIsSetUpWhenPluggedIn()
     ap->setEnabled(false);
     m_stub->m_hasFeedback = false;
     m_stub->m_acceptShowControl = false;
+}
+
+/* The iCON P1-M's four ports, as CoreMIDI named his unit's (dink,
+   2026-11-28: USB 1d03:0807); Port 1 is its DAW port. */
+const QStringList kP1mPorts = { QStringLiteral("iCON P1-M Port 1"), QStringLiteral("iCON P1-M Port 2"),
+                                QStringLiteral("iCON P1-M Port 3"), QStringLiteral("iCON P1-M Port 4") };
+const quint32 kP1mFader1 = 513, kP1mMaster = (8u << 12) | 513u;
+
+/* Fader @p n (1-9, 9 the master) at 8-bit @p value, as the board sends
+   it: pitch bend on MIDI channel n, the low bit in the LSB's top bit. */
+QByteArray p1mFader(int n, int value)
+{
+    QByteArray m;
+    m.append(char(0xE0 | (n - 1)));
+    m.append(char((value & 0x01) << 6));
+    m.append(char((value >> 1) & 0x7F));
+    return m;
+}
+
+/* What the app sent fader channel @p channel since the last take. */
+QList<int> sentTo(SimMidiDevice &board, quint32 channel)
+{
+    QList<int> out;
+    for (const SimMidiDevice::Out &o : board.takeOutput())
+        if (o.channel == channel)
+            out << int(o.value);
+    return out;
+}
+
+void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
+{
+    loadAllProfiles(m_doc);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    // A show with a cue list and three groups: All (runList's), Front, Back.
+    runList(m_doc);
+    QList<quint32> groups;
+    for (const FixtureGroup *g : m_doc->fixtureGroups())
+        groups << g->id();
+    for (const char *name : { "Front", "Back" })
+    {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(QString::fromLatin1(name));
+        m_doc->addFixtureGroup(g);
+        groups << g->id();
+    }
+    std::sort(groups.begin(), groups.end());
+    QCOMPARE(int(groups.size()), 3);
+
+    m_doc->controlMap()->setDumpWindowMs(0);   // the test's moves are a hand's, not a plug's dump
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    for (const QString &port : kP1mPorts)
+        SurfaceAutoPatch::setDeclined(port, false);
+    ap->setDelay(0);
+    ap->setEnabled(true, false);
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_networkDmx = false;
+    m_stub->m_hasFeedback = true;
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    // Plugged in: its four ports appear; only Port 1 (the DAW port) is it.
+    m_stub->m_lineNames = kP1mPorts;
+    emit m_stub->configurationChanged();
+    QTRY_COMPARE(patched.count(), 1);
+    const quint32 u = patched.first().at(0).toUInt();
+    // The notice says "iCON P1-M ready on universe N": the profile's name.
+    QCOMPARE(patched.first().at(1).toString(), QString("iCON P1-M"));
+    QCOMPARE(iom->inputPatch(u)->inputName(), kP1mPorts.first());
+    QVERIFY(iom->feedbackPatch(u) != nullptr && iom->feedbackPatch(u)->isPatched());
+    QCOMPARE(iom->feedbackPatch(u)->outputName(), kP1mPorts.first());
+    settle();
+
+    // This computer's desk: Play GO, Rewind Back, Stop the stop, the master the Grand Master.
+    DeskRecord *desk = m_doc->deskRecord();
+    QCOMPARE(desk->binding(DeskRecord::Go).channel, 222u);
+    QCOMPARE(desk->binding(DeskRecord::Back).channel, 219u);
+    QCOMPARE(desk->binding(DeskRecord::Stop).channel, 221u);
+    QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, kP1mMaster);
+    QVERIFY(desk->shiftGuardsStop(u));
+    // Faders 1-3: the show's three groups' levels; fader 4 is free (no fourth group).
+    ControlMap *cm = m_doc->controlMap();
+    for (int i = 0; i < 3; ++i)
+    {
+        const ControlMap::Binding *b = cm->bindingOn(u, (quint32(i) << 12) | 513u);
+        QVERIFY2(b != nullptr, qPrintable(QStringLiteral("fader %1 has no job").arg(i + 1)));
+        QCOMPARE(b->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.at(i)));
+    }
+    QVERIFY(cm->bindingsOn(u, (3u << 12) | 513u).isEmpty());
+    // Its V-Pots turn the Build selection (the show had no Encoder bank).
+    EncoderBank *enc = cm->encoderBank();
+    QCOMPARE(enc->presetKey(), QString("icon-p1m"));
+    QCOMPARE(enc->device().universe, u);
+    QCOMPARE(enc->device().encoders, 16);
+    const QString log = m_doc->surfaceSetup()->boardLog()->text(u);
+    QVERIFY2(log.contains("Recognised iCON P1-M Port 1 as iCON P1-M"), qPrintable(log));
+    QVERIFY2(log.contains("Faders given:"), qPrintable(log));
+
+    // The board as the test drives it: the same port, its output read back.
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    p1m.takeOutput();
+    FixtureGroup *front = m_doc->fixtureGroup(groups.at(0));
+
+    /* The show moves group 1's level (its strip on the screen): fader 1's
+       motor follows, as pitch bend on MIDI channel 1. Never a 0 to a fader. */
+    front->setMasterLevel(100);
+    settle();
+    QList<SimMidiDevice::Out> out = p1m.takeOutput();
+    bool moved = false;
+    for (const SimMidiDevice::Out &o : out)
+        if (o.channel == kP1mFader1 && o.value == 100)
+        {
+            moved = true;
+            QCOMPARE(hex(o.midi), QStringLiteral("e0 00 32"));
+        }
+    QVERIFY2(moved, "fader 1's motor did not follow its group");
+    // The Grand Master moved on the footer: the master fader follows on channel 9.
+    iom->setGrandMasterValue(200);
+    settle();
+    const QList<int> gm = sentTo(p1m, kP1mMaster);
+    QVERIFY2(!gm.isEmpty() && gm.last() == 200, "the master fader did not follow the Grand Master");
+
+    /* A hand on fader 1 (its touch, note 104): picked up at 100, moved to
+       60. The group follows; the motor is sent nothing while it is held. */
+    QVERIFY(p1m.noteOn(1, 104, 127));
+    QVERIFY(cm->isFaderTouched(u, kP1mFader1));
+    QVERIFY(p1m.raw(p1mFader(1, 100)));
+    QVERIFY(p1m.raw(p1mFader(1, 80)));
+    QVERIFY(p1m.raw(p1mFader(1, 60)));
+    settle();
+    QCOMPARE(int(front->masterLevel()), 60);
+    QVERIFY2(sentTo(p1m, kP1mFader1).isEmpty(), "the motor was driven while the hand was on it");
+    // Something else moves the group meanwhile: still nothing while held.
+    front->setMasterLevel(50);
+    settle();
+    QVERIFY2(sentTo(p1m, kP1mFader1).isEmpty(), "the motor was driven while the hand was on it");
+    // Let go (note 104 off): the motor is sent where the group is, so it does not drive back.
+    QVERIFY(p1m.noteOn(1, 104, 0));
+    QVERIFY(!cm->isFaderTouched(u, kP1mFader1));
+    const QList<int> after = sentTo(p1m, kP1mFader1);
+    QVERIFY2(!after.isEmpty(), "the motor was not sent its group's level on the hand's release");
+    QCOMPARE(after.last(), 50);
+    QVERIFY(!after.contains(0));
+
+    // PLAY is GO on the Run tab's list; STOP alone is refused; Shift + STOP stops.
+    QList<int> commands;
+    ShowControl *sc = m_doc->showControl();
+    sc->setGoGuardMs(0);
+    sc->setRunHandler([&commands, sc](const ShowControl::Request &r, ShowControl::Route) {
+        commands << int(r.command);
+        return r.command == ShowControl::AllOff ? sc->execute(r) : true;
+    });
+    QVERIFY(p1m.tap(QStringLiteral("Play")));
+    settle();
+    QCOMPARE(int(commands.count(int(ShowControl::Go))), 1);
+    QVERIFY(p1m.tap(QStringLiteral("Rewind")));
+    settle();
+    QCOMPARE(int(commands.count(int(ShowControl::Back))), 1);
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    QVERIFY(p1m.tap(QStringLiteral("Stop")));
+    settle();
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    QCOMPARE(refused.count(), 1);
+    QCOMPARE(refused.first().first().toString(), QStringLiteral("P1-M: Shift+Stop stops."));
+    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Stop") }));
+    settle();
+    QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
+
+    // Undo: let go, and what the set-up gave the show goes too.
+    QVERIFY(ap->undo(u));
+    QVERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    for (int i = 0; i < 3; ++i)
+        QVERIFY(cm->binding(ControlMap::job(ControlMap::GroupLevelTarget, groups.at(i))) == nullptr);
+    QVERIFY(enc->device().encoders < 0);
+    for (const QString &port : kP1mPorts)
+        SurfaceAutoPatch::setDeclined(port, false);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
+}
+
+void SurfaceSim_Test::theIconP1mLeavesAShowsOwnJobsAlone()
+{
+    loadAllProfiles(m_doc);
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Wash"));
+    m_doc->addFixtureGroup(g);
+    // The show's own Encoder bank, and a trigger of its own on fader 1.
+    ControlMap *cm = m_doc->controlMap();
+    EncoderBank::Device d;
+    QVERIFY(EncoderBank::preset(QStringLiteral("generic-twos"), &d));
+    d.universe = 5;
+    cm->encoderBank()->setDevice(d, QStringLiteral("generic-twos"));
+    cm->setBinding(ControlMap::Binding(0, kP1mFader1, ControlMap::job(ControlMap::EffectSizeTarget)));
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    SurfaceAutoPatch::setDeclined(kP1mPorts.first(), false);
+    ap->setDelay(0);
+    ap->setEnabled(true, false);
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_networkDmx = false;
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    m_stub->m_lineNames = QStringList() << kP1mPorts.first();
+    emit m_stub->configurationChanged();
+    QTRY_COMPARE(patched.count(), 1);
+    QCOMPARE(patched.first().at(0).toUInt(), 0u);
+    // Fader 1 keeps the show's job; the group is not given to another fader either.
+    QCOMPARE(cm->bindingOn(0, kP1mFader1)->target, ControlMap::job(ControlMap::EffectSizeTarget));
+    QVERIFY(cm->binding(ControlMap::job(ControlMap::GroupLevelTarget, g->id())) == nullptr);
+    QCOMPARE(cm->encoderBank()->presetKey(), QString("generic-twos"));
+    QCOMPARE(cm->encoderBank()->device().universe, 5u);
+    // Undo leaves them as the show had them.
+    QVERIFY(ap->undo(0));
+    QVERIFY(cm->bindingOn(0, kP1mFader1) != nullptr);
+    QCOMPARE(cm->encoderBank()->presetKey(), QString("generic-twos"));
+    SurfaceAutoPatch::setDeclined(kP1mPorts.first(), false);
+    ap->setEnabled(false);
 }
 
 void SurfaceSim_Test::aSharedPortNameIsAskedAboutThenRemembered()

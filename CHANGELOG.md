@@ -26,6 +26,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Added
 
+- **iCON P1-M desk**: set up when plugged in (port *iCON P1-M Port 1*; Ports 2-4 shown as part of it), drawn on the map. The master fader is the Grand Master with its motor, faders 1-8 the show's first eight groups' levels with motors that follow the show and never fight a hand on them, **PLAY** GO, **REW** Back, **SHIFT + STOP** the stop, the V-Pots the Encoder bank. Undo on the notice takes it all back.
 - **Akai LPD8 and LPD8 mk2 boards**: set up when plugged in (ports *LPD8* and *LPD8 mk2*), drawn on the map, with default jobs for this computer's desk: **Pad 4** GO, **Pad 3** Back, knob **K1** the Grand Master, and the stop on two pads (**Pad 1 + Pad 8**; Pad 1 + Pad 4 releases it). The mk2's RGB pads show each job's colour, painted by the board's colour message.
 - Timeline: right-click the Functions list to add a function at the playhead (on the picked track or a new one), open it, or make a new Scene/Chaser/Collection/RGB Matrix/EFX; a right-click on the blank track-header column works with the timeline scrolled sideways.
 - **A hazard bench show**: `test-workspaces/hazard-arming.qlcc` -- a CO2 jet (Hazard — Burst), a hazer (Hazard — Running) and a wash on the OLA probe's Art-Net 0:0:15, cues Preset, CO2 hit, Haze on, Haze off, Blackout, the desk's Hazard controls left to learn on the board; the jet and the hazer stand on the deck and the wash hangs on a front pipe at 16'; built and checked by the app's own engine in the gate.

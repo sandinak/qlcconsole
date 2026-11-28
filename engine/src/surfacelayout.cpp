@@ -86,6 +86,22 @@ QString SurfaceLayout::roleOn(quint32 channel) const
     return QString();
 }
 
+quint32 SurfaceLayout::touchOf(quint32 fader) const
+{
+    const int i = indexOf(fader);
+    return i < 0 ? 0xFFFFFFFF : m_controls.at(i).touch;
+}
+
+quint32 SurfaceLayout::faderOfTouch(quint32 touch) const
+{
+    if (touch == 0xFFFFFFFF)
+        return 0xFFFFFFFF;
+    for (const Control &c : m_controls)
+        if (c.touch == touch)
+            return c.channel;
+    return 0xFFFFFFFF;
+}
+
 quint32 SurfaceLayout::roleChannel(const QString &role) const
 {
     for (const Role &r : m_roles)
@@ -181,6 +197,7 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         const QString lamp = o.value(QStringLiteral("lamp")).toString();
         c.lamp = lamp == QLatin1String("rgb") ? Rgb : lamp == QLatin1String("led") ? Led : NoLamp;
         c.shape = o.value(QStringLiteral("shape")).toString() == QLatin1String("round") ? Round : Rectangle;
+        c.touch = quint32(o.value(QStringLiteral("touch")).toInt(-1));
         l.m_controls << c;
     }
     for (int i = 0; i < l.m_controls.size(); ++i)
@@ -201,6 +218,17 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         r.seed = o.value(QStringLiteral("seed")).toBool();
         l.m_roles << r;
     }
+    // "jobs": [{"ch": 513, "job": "groupLevel", "n": 1}] (the iCON P1-M's faders).
+    for (const QJsonValue &v : root.value(QStringLiteral("jobs")).toArray())
+    {
+        const QJsonObject o = v.toObject();
+        JobSeed j;
+        j.channel = quint32(o.value(QStringLiteral("ch")).toInt(-1));
+        j.job = o.value(QStringLiteral("job")).toString();
+        j.n = quint32(qMax(0, o.value(QStringLiteral("n")).toInt()));
+        l.m_jobSeeds << j;
+    }
+    l.m_encoderPreset = root.value(QStringLiteral("encoderBank")).toString();
     for (const QJsonValue &v : root.value(QStringLiteral("pages")).toArray())
     {
         const QJsonObject o = v.toObject();
@@ -304,6 +332,27 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
         out << QStringLiteral("shift is on channel %1, which no control has").arg(m_shift);
     if (m_gmTouch != 0xFFFFFFFF && indexOf(m_gmTouch) < 0)
         out << QStringLiteral("gmTouch is on channel %1, which no control has").arg(m_gmTouch);
+    for (const Control &c : m_controls)
+    {
+        if (c.touch == 0xFFFFFFFF)
+            continue;
+        if (!c.isFader())
+            out << QStringLiteral("channel %1 has a touch sensor but is not a fader").arg(c.channel);
+        if (indexOf(c.touch) < 0)
+            out << QStringLiteral("channel %1's touch is on channel %2, which no control has").arg(c.channel).arg(c.touch);
+    }
+    for (const JobSeed &j : m_jobSeeds)
+    {
+        if (j.job != QLatin1String("groupLevel") || j.n == 0)
+            out << QStringLiteral("unknown job '%1' (n %2) on channel %3").arg(j.job).arg(j.n).arg(j.channel);
+        const int i = indexOf(j.channel);
+        if (i < 0)
+            out << QStringLiteral("job '%1' is on channel %2, which no control has").arg(j.job).arg(j.channel);
+        else if (!m_controls.at(i).isFader())
+            out << QStringLiteral("job '%1' is on channel %2, which is not a fader").arg(j.job).arg(j.channel);
+        if (!roleOn(j.channel).isEmpty())
+            out << QStringLiteral("job '%1' is on channel %2, which has a role").arg(j.job).arg(j.channel);
+    }
     QSet<QString> roles;
     for (const Role &r : m_roles)
     {
