@@ -876,7 +876,7 @@ void PmjSim_Test::settingsChoosesTheBlackoutKeyGuard()
                 QStringLiteral("%1/%2-settings-blackout-guard.png")
                     .arg(dir, qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after")))));
         }
-        dlg.accept();
+        static_cast<QDialog &>(dlg).accept();   // AppSettings::accept() is protected
     }
     QCOMPARE(App::blackoutKeyGuard(), int(BlackoutKeyGuard::AlwaysGuarded));
     QCOMPARE(guard->mode(), BlackoutKeyGuard::AlwaysGuarded);
@@ -885,7 +885,7 @@ void PmjSim_Test::settingsChoosesTheBlackoutKeyGuard()
         QComboBox *combo = dlg.findChild<QComboBox *>(QStringLiteral("settingsBlackoutKeyGuard"));
         QCOMPARE(combo->currentData().toInt(), int(BlackoutKeyGuard::AlwaysGuarded));
         combo->setCurrentIndex(combo->findData(int(BlackoutKeyGuard::NeverGuarded)));
-        dlg.reject();       // Cancel keeps it
+        static_cast<QDialog &>(dlg).reject();       // Cancel keeps it
     }
     QCOMPARE(guard->mode(), BlackoutKeyGuard::AlwaysGuarded);
 }
