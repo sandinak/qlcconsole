@@ -263,16 +263,16 @@ void VirtualConsole::dropGrandMasterOnAButton()
     if (universe == InputOutputMap::invalidUniverse() || m_doc->deskRecord() == nullptr)
         return;
     const quint32 channel = m_properties.grandMasterInputChannel() & 0xFFFF;
-    if (!m_doc->deskRecord()->isKnownButton(universe, channel))
+    const QString refusal = m_doc->deskRecord()->grandMasterRefusal(universe, channel);
+    if (refusal.isEmpty())
         return;
     ControlMap *cm = m_doc->controlMap();
     const QString name = cm != nullptr ? cm->controlName(universe, channel)
                                        : tr("channel %1").arg(channel + 1);
     m_properties.setGrandMasterInputSource(InputOutputMap::invalidUniverse(), QLCChannel::invalid());
     m_doc->setModified();
-    const QString why = tr("The show's Grand Master on %1 dropped: it is a button, and the Grand Master "
-                           "takes a fader or a knob (a press would jump the stage to full, its release "
-                           "to black). Give it a fader in Connections \u25b8 Control surfaces.").arg(name);
+    const QString why = tr("The show's Grand Master on %1 dropped: %2 Give it a fader in Connections "
+                           "\u25b8 Control surfaces.").arg(name, refusal);
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
         ss->boardLog()->note(universe, why);
     emit grandMasterDropped(why);

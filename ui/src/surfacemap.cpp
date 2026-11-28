@@ -1811,10 +1811,10 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
                     set.pages().at(p).key == c.channel);
         }
     }
-    /* The Grand Master is a continuous control's alone (board Q368): a
-       fader, a knob or an encoder, never a key -- a button would slam the
-       stage to full or black. */
-    if (!key)
+    /* The Grand Master is a fader's or a knob's alone (board Q368): never
+       a key -- a button would slam the stage to full or black -- nor an
+       endless encoder, whose relative steps are no level. */
+    if ((c.isFader() || c.kind == SurfaceLayout::Knob) && desk->grandMasterRefusal(universe, channel).isEmpty())
         add(QStringLiteral("gm"), tr("Grand Master"), isRole(DeskRecord::GrandMaster));
     if (c.isFader())
     {
@@ -2068,9 +2068,13 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         assign(DeskRecord::Stop);
     else if (key == QLatin1String("gm"))
     {
-        // A fader, a knob or an encoder; never a key (Q368).
+        // A fader or a knob; never a key nor an endless encoder (Q368).
+        if (c.kind == SurfaceLayout::Encoder)
+            return refuse(tr("The Grand Master takes a fader or a knob: %1 is an endless encoder.").arg(c.face));
         if (!c.isFader() && !c.turns())
             return refuse(tr("The Grand Master takes a fader or a knob: %1 is a button.").arg(c.face));
+        if (!desk->grandMasterRefusal(universe, c.channel).isEmpty())
+            return refuse(desk->grandMasterRefusal(universe, c.channel));
         assign(DeskRecord::GrandMaster);
     }
     else if ((key == QLatin1String("page-prev") || key == QLatin1String("page-next") || key.startsWith(QLatin1String("page:")))

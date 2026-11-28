@@ -848,6 +848,49 @@ void PmjSim_Test::theBlackoutKeyIsGuardedInOperate()
     QVERIFY(!iom->blackout());
 }
 
+void PmjSim_Test::aBlackoutKeyInTheReplugDumpDoesNothing()
+{
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    BlackoutKeyGuard *guard = doc->controlMap()->blackoutGuard();
+    const QString o = QStringLiteral("O");
+    auto back = qScopeGuard([&]() {
+        m_pmj->release(o);
+        guard->cancel();
+        guard->setHoldMs(BlackoutKeyGuard::kHoldMs);
+        iom->setBlackout(false);
+        doc->setMode(Doc::Design);
+        settle(30);
+    });
+    iom->setBlackout(false);
+    /* The board comes back reporting O held (its state dump): in Design a
+       press would toggle at once, in Operate it would arm and fire after
+       the hold. Neither: the dump is not a hand. */
+    for (Doc::Mode mode : { Doc::Design, Doc::Operate })
+    {
+        doc->setMode(mode);
+        settle(30);
+        QVERIFY2(SurfaceScenarios::unplugReplug(m_pmj, { { o, 127 } }), qPrintable(m_pmj->lastError()));
+        settle(30);
+        QTest::qWait(1500);
+        settle(30);
+        QVERIFY2(!iom->blackout(), qPrintable(QStringLiteral("the PMJ's O held in its replug dump made a blackout (%1)")
+                                                  .arg(mode == Doc::Design ? "Design" : "Operate")));
+        QVERIFY(!guard->isArming());
+        QVERIFY(m_pmj->release(o));
+        settle(30);
+    }
+    // Only a release and a fresh press count: Operate, held.
+    guard->setHoldMs(200);
+    QTest::qWait(600);
+    QVERIFY(m_pmj->press(o));
+    settle(20);
+    QVERIFY2(guard->isArming(), "a fresh O after the replug did not arm");
+    QTRY_VERIFY(iom->blackout());
+    QVERIFY(m_pmj->release(o));
+    settle(30);
+}
+
 void PmjSim_Test::settingsChoosesTheBlackoutKeyGuard()
 {
     BlackoutKeyGuard *guard = m_app->doc()->controlMap()->blackoutGuard();

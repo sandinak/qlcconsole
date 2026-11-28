@@ -481,9 +481,9 @@ bool DeskRecord::assignRole(Role role, quint32 universe, quint32 channel, QStrin
     const bool fader = isFaderOnProfile(universe, channel, &known);
     if (known && fader != takesFader(role))
         return refuse(takesFader(role) ? tr("The Grand Master takes a fader.") : tr("%1 takes a button.").arg(roleName(role)));
-    // No profile line for it: the board's drawing says (Q368, never a key).
-    if (role == GrandMaster && isKnownButton(universe, channel))
-        return refuse(tr("The Grand Master takes a fader or a knob, never a button."));
+    // No profile line for it: the board's drawing says (Q368: never a key or an endless encoder).
+    if (role == GrandMaster && !grandMasterRefusal(universe, channel).isEmpty())
+        return refuse(grandMasterRefusal(universe, channel));
     if (role != Stop && isShowStop(universe, channel))
         return refuse(tr("That control is the show's emergency stop."));
     Binding b;
@@ -605,22 +605,28 @@ void DeskRecord::rebind()
             }
         }
     }
-    /* A Grand Master on a button (board Q368: a slider or a knob only) --
-       from an earlier build, or learned before the board had its profile:
-       a press would jump the stage to full and its release to black. It is
-       dropped, and the Board Log and the footer say why. */
+    /* A Grand Master on a button or an endless encoder (board Q368: a
+       slider or a knob only) -- from an earlier build, or learned before
+       the board had its profile: a press would jump the stage to full and
+       its release to black; an encoder's relative values are no level. It
+       is dropped, and the Board Log and the footer say why. */
     if (m_universes[GrandMaster] != kInvalid
-        && isKnownButton(m_universes[GrandMaster], m_bindings[GrandMaster].channel))
+        && !grandMasterRefusal(m_universes[GrandMaster], m_bindings[GrandMaster].channel).isEmpty())
     {
         const quint32 u = m_universes[GrandMaster];
         const QString name = controlName(u, m_bindings[GrandMaster].channel);
+        const bool button = isKnownButton(u, m_bindings[GrandMaster].channel);
         m_bindings[GrandMaster] = Binding();
         m_universes[GrandMaster] = kInvalid;
         m_lastUniverses[GrandMaster] = kInvalid;
         save();
-        const QString why = tr("Grand Master on %1 dropped: it is a button, and the Grand Master takes a "
-                               "fader or a knob (a press would jump the stage to full, its release to "
-                               "black). Give it a fader in Connections \u25b8 Control surfaces.").arg(name);
+        const QString why = button
+            ? tr("Grand Master on %1 dropped: it is a button, and the Grand Master takes a "
+                 "fader or a knob (a press would jump the stage to full, its release to "
+                 "black). Give it a fader in Connections \u25b8 Control surfaces.").arg(name)
+            : tr("Grand Master on %1 dropped: it is an endless encoder, and the Grand Master takes a "
+                 "fader or a knob (an encoder sends steps, not a level). Give it a fader in "
+                 "Connections \u25b8 Control surfaces.").arg(name);
         if (SurfaceSetup *ss = m_doc->surfaceSetup())
             ss->boardLog()->note(u, why);
         emit refused(why);
@@ -694,6 +700,13 @@ QString DeskRecord::learnRefusal(Role role, quint32 universe, quint32 channel) c
                         "held key is lost when another window takes the keyboard. Learn it on a button of "
                         "the spotter's own device.").arg(roleName(role))
                    : QString();
+    // The Grand Master: a slider or a knob, never a key or an endless encoder (Q368).
+    if (role == GrandMaster && m_doc != nullptr)
+    {
+        const QString gm = grandMasterRefusal(universe, channel);
+        if (!gm.isEmpty())
+            return gm;
+    }
     const QString id = identityOfUniverse(universe);
     const QString name = m_doc != nullptr ? controlName(universe, channel) : QString();
     for (Role r : roles())
@@ -1650,6 +1663,30 @@ bool DeskRecord::isKnownButton(quint32 universe, quint32 channel) const
         return false;
     const SurfaceLayout::Kind kind = layout.controls().at(i).kind;
     return kind == SurfaceLayout::Button || kind == SurfaceLayout::Pad;
+}
+
+bool DeskRecord::isEndlessEncoder(quint32 universe, quint32 channel) const
+{
+    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    if (ip == nullptr)
+        return false;
+    if (ip->profile() != nullptr)
+        if (const QLCInputChannel *ich = ip->profile()->channel(channel))
+            return ich->type() == QLCInputChannel::Encoder;
+    const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+    const int i = layout.isValid() ? layout.indexOf(channel) : -1;
+    return i >= 0 && layout.controls().at(i).kind == SurfaceLayout::Encoder;
+}
+
+QString DeskRecord::grandMasterRefusal(quint32 universe, quint32 channel) const
+{
+    if (isKnownButton(universe, channel))
+        return tr("%1 is a button: the Grand Master takes a fader or a knob.").arg(controlName(universe, channel));
+    if (isEndlessEncoder(universe, channel))
+        return tr("%1 is an endless encoder: the Grand Master takes a fader or a knob.")
+            .arg(controlName(universe, channel));
+    return QString();
 }
 
 QString DeskRecord::controlName(quint32 universe, quint32 channel) const

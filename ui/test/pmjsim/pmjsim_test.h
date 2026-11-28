@@ -86,6 +86,10 @@ private slots:
     /** Board Q369: Settings ▸ General ▸ Show Controls has the guard's
      *  three choices, the default first; OK applies it. */
     void settingsChoosesTheBlackoutKeyGuard();
+    /** Q369: the PMJ replugged with O held in its state dump changes
+     *  nothing after 1.5 s, in Design or Operate; a release and a fresh
+     *  press count. */
+    void aBlackoutKeyInTheReplugDumpDoesNothing();
 
 private:
     void makeShow();

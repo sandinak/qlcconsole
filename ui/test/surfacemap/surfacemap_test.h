@@ -122,6 +122,9 @@ private slots:
     /** ... a Shift held as the board went away is not held when it is back. */
     void aShiftHeldAcrossAReplugIsNoShift();
     /** ... a guarded job on the Shift key itself never fires on its press. */
+    /** Q369: an APC40 Blackout job held in the board's replug dump never
+     *  arms or toggles Blackout, in Design or Operate; a fresh press does. */
+    void aBlackoutJobInTheReplugDumpDoesNothing();
     void aGuardedJobOnTheShiftKeyNeverFires();
     /** ... a group's level fader picks up first (no jump on a brush or a
      *  replug's dump); giving the job keeps the group where it is. */

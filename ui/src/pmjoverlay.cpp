@@ -774,7 +774,17 @@ void PMJOverlay::slotRoleActivated(const QString &fromDeviceId, ControlSurface::
            second in Operate by default. Its release lets go of an arming. */
         if (role.index == ControlSurface::Blackout)
         {
-            BlackoutKeyGuard *guard = m_doc->controlMap()->blackoutGuard();
+            ControlMap *cm = m_doc->controlMap();
+            BlackoutKeyGuard *guard = cm->blackoutGuard();
+            /* A board that came back dumps its keys (phase R): an O "pressed"
+               in the dump never arms or toggles Blackout. Only a release, then
+               a fresh press, counts -- the Control Map's one rule, as Go and
+               Back ask it. */
+            const quint32 oChannel = roleChannel(CS::Role(CS::RoleType::Static, ControlSurface::Blackout));
+            const bool dump = m_universe >= 0 && oChannel != 0xFFFFFFFF
+                              && cm->isTriggerDump(quint32(m_universe), oChannel, value, tr("the PMJ's O (Blackout)"));
+            if (value > 0 && dump)
+                break;
             if (value > 0)
                 guard->press(QStringLiteral("pmj:blackout"),
                              m_universe >= 0 ? quint32(m_universe) : 0xFFFFFFFF, tr("O"));

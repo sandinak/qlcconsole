@@ -167,6 +167,14 @@ public:
      *  Master is never on one: rebind() drops it, and says so in the Board
      *  Log. */
     bool isKnownButton(quint32 universe, quint32 channel) const;
+    /** Whether a control is an endless encoder: its profile's channel is an
+     *  Encoder (relative values), or with no such channel the board's
+     *  drawing makes it one. */
+    bool isEndlessEncoder(quint32 universe, quint32 channel) const;
+    /** Why the Grand Master may not be on a control (board Q368: a slider
+     *  or a knob only): a button, or an endless encoder whose relative
+     *  values are no level. Empty: it may. */
+    QString grandMasterRefusal(quint32 universe, quint32 channel) const;
     /** The universe @p role reaches the program on now; invalid when not live. */
     quint32 universeOf(Role role) const;
     /** The roles whose device is @p universe's: live there, or (not live)

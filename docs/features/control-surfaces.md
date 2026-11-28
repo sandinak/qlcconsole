@@ -477,9 +477,9 @@ a click opens its map.
 | **Clear the Selection (Shift+)** | The fixtures selected in Build are let go of. **Hold Shift and press the key.** | Ready while fixtures are selected. |
 | **Page ◀**, **Page ▶**, **Page: name** | The board's page (this computer's). | Lit while there is a page that way. |
 
-| On a fader (a knob or an encoder: the Grand Master only) | What it does |
+| On a fader (a knob: the Grand Master only) | What it does |
 |---|---|
-| **Grand Master** | The Grand Master (this computer's desk). On a fader, a knob or an encoder only, never a key or a pad (board Q368): a button would put the stage at full on the press and black on the release. |
+| **Grand Master** | The Grand Master (this computer's desk). On a fader or a knob only (board Q368), never a key or a pad -- a button would put the stage at full on the press and black on the release -- nor an endless encoder, which sends steps, not a level. |
 | **A Group's Level ▸ N** | Group N's master: its lights scaled by the fader, as the Grand Master scales everything. Giving the job turns the group's master on, at full, so nothing changes until you move the fader. It waits to be picked up: bring the fader to the group's level (the footer says where) and it follows. All the way down is always taken at once. A board that has just come back does not move it. |
 | **Effect Speed ▸ N** | Speed master N's rate: the middle is the tempo as set, the top twice it, the bottom stopped. It waits to be picked up: until the fader reaches the rate, the footer says where to move it. |
 | **Effect Size** | How far every playing effect goes over what is under it: the top as made, half way half as far, the bottom none. Picked up at the top (where it starts). Not saved: it is the fader's place. |
@@ -487,10 +487,11 @@ a click opens its map.
 A knob or encoder turns what the page says, unless you make it the Grand
 Master.
 
-**A Grand Master on a button is dropped.** A show saved with its Grand
-Master's input on a button, or this computer's Grand Master kept on one (an
-earlier build, a learn with no profile), loads without it. The footer and
-the board's **Board Log** say *Grand Master on … dropped: it is a button*.
+**A Grand Master on a button or an endless encoder is dropped.** A show
+saved with its Grand Master's input on one, or this computer's Grand Master
+kept on one (an earlier build, a learn with no profile), loads without it.
+The footer and the board's **Board Log** say *Grand Master on … dropped: it
+is a button* (or *an endless encoder*).
 Give it a fader on the map.
 
 **Two controls for the dangerous ones.** Fade and stop and Clear the
@@ -520,7 +521,9 @@ Held, the footer says *Blackout: arming — keep holding O for 1 s.* (*Blackout
 off: arming …* when it is on); at 1 s it changes and the footer says
 *Blackout on* or *Blackout off*. Let go sooner and nothing changes: the
 footer says *Blackout not changed: let go too soon*. A board unplugged while
-its key is held changes nothing. One key arms at a time.
+its key is held changes nothing, and a board that comes back reporting its
+Blackout key held (its state dump on a replug or a wake) changes nothing
+either: let go of the key and press it again. One key arms at a time.
 
 The emergency stop is not Blackout: it is never held, whatever this says.
 The toolbar's **Blackout** button and its shortcut are on the screen, not a
@@ -1597,7 +1600,8 @@ Start with the app open and a show loaded, every board unplugged.
    *Blackout: arming — keep holding O for 1 s.*, and after about a second
    the stage goes black. Hold it again to bring the stage back. Hold **O**
    and pull the USB cable before a second passes. *Expect:* nothing
-   changes.
+   changes. Keep **O** held and plug the cable back in. *Expect:* still
+   nothing after two seconds; let go and hold **O** again and it works.
 5. Patch a second MIDI controller that can send channel 9 (or send CC 0 on
    channel 9 from a MIDI tool) on another universe. *Expect:* the Grand
    Master does not move.
