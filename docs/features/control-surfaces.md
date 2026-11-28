@@ -185,7 +185,7 @@ These come as surface types:
 | **PMJ Black 1** | Master = Grand Master; Go, Back, Left, Right, page arrows; O = Blackout, Set = Blind; the five mode keys = pages; strip keys Select / Load / Up (reset); encoders | plain |
 | **Akai APC mini** and **APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
-| **iCON P1-M** | Master fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it); faders 1-8 = the show's first groups' levels; V-Pots = the Encoder bank | motor |
+| **iCON P1-M** | Master fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; F1-F8 board jobs; V-Pots = the Encoder bank; **TRACK** switches to the Timeline | motor |
 | **Akai LPD8** and **LPD8 mk2** | Knob **K1** = Grand Master; **Pad 4** = GO, **Pad 3** = Back, **Pad 1 + Pad 8** = stop (Pad 1 + Pad 4 releases it) | knobs, plain |
 | **PMJ 9 Faders**, **KORG nanoKONTROL2**, **Behringer BCF2000** | the last fader = Grand Master | plain (BCF2000: motor) |
 
@@ -667,10 +667,10 @@ port named differently is one line to change.
 ## The iCON P1-M
 
 The iCON Pro Audio P1-M is a desk of nine touch-sensitive motor faders
-(eight channels and a master), eight push encoders, a jog wheel, transport
-keys and a row of **REC**, **SOLO**, **MUTE** and **SEL** keys over each
-fader. It speaks Mackie Control; qlcconsole uses that, not HUI. Its USB
-MIDI has four ports, **iCON P1-M Port 1** to **Port 4**: it is set up on
+(eight channels and a master), eight push encoders (V-Pots), a jog wheel,
+transport keys and a row of **REC**, **SOLO**, **MUTE** and **SEL** keys over
+each fader. It speaks Mackie Control; qlcconsole uses that, not HUI. Its
+USB MIDI has four ports, **iCON P1-M Port 1** to **Port 4**: it is set up on
 **Port 1** when you plug it in (*iCON P1-M ready on universe 5*, with
 **Undo**), and the other three are listed under it in **Connections ▸
 Control surfaces** as part of it, never as boards of their own.
@@ -679,9 +679,19 @@ Control surfaces** as part of it, never as boards of their own.
 select** keys **1** to **3** on its top panel; iCON's **iMap** app says which
 DAW each key is. In iMap, give key **1** a Mackie Control DAW (one whose
 setup in iCON's manual says *Mackie Control*), send it to the board, then
-press **DAW 1**. Port 1 carries that layer. If nothing on the board does
-anything in the app, this is the first thing to check (see the Board Log,
-below).
+press **DAW 1**. If nothing on the board does anything in the app, this is
+the first thing to check (see the Board Log, below).
+
+**Two modes, said on its chip.** The board works the show's cues and
+groups (**Cues**) or the **Timeline**. The footer chip always says which,
+and which strips are on the faders: *P1-M: Cues · 1-8*, *P1-M: Timeline ·
+1-8*. Its **TRACK** key switches; in Operate it takes **SHIFT + TRACK**, so
+one stray press never changes what **PLAY** does under a running show. The
+mode never follows where the mouse is: clicking the Timeline does not move
+the board into it. Closing the Timeline puts a board in it back to Cues,
+and the footer says so. **TRACK** is lit in Timeline mode.
+
+**In both modes:**
 
 - **The master fader is the Grand Master**, with its motor: when the Grand
   Master moves anywhere else (the footer, a fade, a VC slider) the fader is
@@ -689,35 +699,61 @@ below).
   the motor, and when the hand lets go it is sent the Grand Master, so it
   stays where you left it. After a load it waits to be picked up as any
   master on a motor fader does ([above](#a-fader-is-picked-up-before-it-follows)).
-- **Faders 1 to 8 are the show's groups' levels.** The first time the board
-  is set up here, fader 1 is given **A Group's Level** of the show's first
-  fixture group, fader 2 the second, and so on, as far as the show has
-  groups (the Board Log says which: *Faders given: Level of Front, ...*).
-  A fader that already has a job in the show keeps it, and a group whose
-  level is already on another control is left there. The motor follows the
-  group's level when it is moved on the screen, never while your hand is
-  on the fader, and is sent the level when you let go. Give a fader another
-  job from the map like any control. **Undo** on the notice takes these
-  jobs back off.
-- **Transport:** **PLAY** is GO and **REW** is Back on the Run tab's list
-  (this computer's desk). **STOP** is the emergency stop, and on this board
-  it takes **Shift**: **SHIFT + STOP** stops; **STOP** alone does nothing and
-  the footer says *P1-M: Shift+Stop stops.* After a stop, the GO that
-  releases it is **SHIFT + PLAY**. These are the map's **Stop needs Shift**
-  and **Releasing a stop needs Shift** options, as on the FaderPort 2. The
-  keyboard's and the footer's stop stay one press. No key is given
-  Blackout; if you give one Blackout from the map it takes Shift too, as
-  every board's Blackout does.
-- **The encoders turn the Build selection.** When the show has no Encoder
+- **SHIFT + STOP is the emergency stop**, always; **STOP** alone never is.
+  After a stop, **SHIFT + PLAY** releases it. These are the map's **Stop
+  needs Shift** and **Releasing a stop needs Shift** options, as on the
+  FaderPort 2. The keyboard's and the footer's stop stay one press.
+- **BANK ◀ ▶** move the strips by eight, **CHANNEL ◀ ▶** by one. The chip
+  says the strips now, the Board Log has a *Bank:* line, and with a D2 or D4
+  display on the board its scribble strip shows their names (a board with
+  no display ignores the message). Past the last group or track the footer
+  says *no more groups that way*.
+
+**Cues mode** (the strips are the show's fixture groups, in the order they
+were made):
+
+- **Fader** = the group's level (**A Group's Level**), its motor following
+  the level when it is moved on the screen, never while your hand is on it,
+  and sent the level when you let go. **MUTE** = **Flash a Group** (full
+  while held). **SEL** selects the group's fixtures in Build and is lit
+  while they are selected; press it again to let them go. **SOLO** and
+  **REC** are free.
+- These jobs are given the first time the board is set up here, as far as
+  the show has groups (the Board Log says which: *Faders given: …*). A
+  control that already has a job in the show keeps it, and a group whose
+  level is already on another control is left there. **BANK** moves them
+  to the next eight groups (it changes the show's map, so the show asks to
+  be saved).
+- **PLAY** is GO and **REW** is Back on the Run tab's list (this computer's
+  desk).
+- **F1** to **F8**: **Sub GO**, **Previous Song**, **Next Song**, **Blind**,
+  **Edit Live: Store**, and three that take **Shift**: **F6** Blackout,
+  **F7** Fade and Stop (5 s), **F8** Clear the Selection. Alone they do
+  nothing and the footer says *… takes two controls*. Blackout goes through
+  the same Blackout job as every board's, so its guard is the board's.
+- **The V-Pots turn the Build selection.** When the show has no Encoder
   bank yet, the board's eight V-Pots become it (preset **iCON P1-M
   (V-Pots)**): turn one in Design to change that attribute of the selected
-  fixtures; **BANK ▶** and **◀ BANK** step the banks; push and turn for a
-  fine step. Their rings stay dark. In Operate the encoders are off
-  ([rule 8](#the-rules-for-a-surface)).
-- **The rest is free:** the **REC**, **SOLO**, **MUTE** and **SEL** keys,
-  the encoder pushes, **FF**, **LOOP**, **REC**, the channel arrows and the
-  jog wheel. Give them a job from the map or **Learn**. None of them picks
-  from a list: the Run tab does.
+  fixtures; push and turn for a fine step, tap the push to send it home.
+  The banks step from the Encoder bank's own keys; the rings stay dark. In
+  Operate the encoders are off ([rule 8](#the-rules-for-a-surface)).
+
+**Timeline mode** (the strips are the Timeline's tracks, top down):
+
+- **Fader** = the track's level (its intensity submaster), the motor
+  following it and never fighting your hand. **MUTE**, **SOLO** and **REC**
+  mute, solo and arm the track, each lit while on; **SEL** selects the
+  track in the Timeline and is lit. A track's arm is saved with the show;
+  the Timeline has no recording into a track yet, so an armed track is a
+  mark for now, not a take.
+- **PLAY** plays the Timeline from the playhead (again: pause), **STOP**
+  stops it, **REW** and **FF** jump to the previous and next section
+  marker (REW past the first goes to the start), **RECORD** drops a marker
+  at the playhead (in Design: a marker is an edit). The **jog** moves the
+  playhead a tenth of a second a step while the Timeline is stopped or
+  paused; **SHIFT + jog** zooms.
+- The group jobs on the strips wait: nothing in the show fires from a strip
+  while the board is in the Timeline.
 
 **What is known, and from where.** His unit (2026-11-28): USB vendor
 `1d03`, product `0807`, class-compliant MIDI, CoreMIDI ports *iCON P1-M Port
@@ -727,14 +763,19 @@ Control protocol's, the protocol the P1-M speaks in a Mackie layer: faders
 message moves the motor); their touch sensors notes 104-112 (0x68-0x70);
 the V-Pots CC 16-23, turned as sign-magnitude steps, their pushes notes
 32-39; REC, SOLO, MUTE, SEL notes 0-7, 8-15, 16-23, 24-31; Bank and Channel
-left and right notes 46-49; Shift note 70; Loop 86, Rewind 91, Fast Forward
+left and right notes 46-49; Track (the mode key) note 40; F1-F8 notes
+54-61; Shift note 70; Loop 86, Rewind 91, Fast Forward
 92, Stop 93, Play 94, Record 95; the jog wheel CC 60. iCON's manual gives no
 MIDI table of its own, and older firmware names the ports with its version
 (*iCON P1-M V1.02 Port 1*; on Windows *P1-M V1.02*), which also match. Which
 key iMap sends as Shift (note 70) is not printed in iCON's manual: if
 **SHIFT + STOP** does not stop, open **▾ ▸ Board Log…**, press the key you
-expect to be Shift, and read its **IN** line. The optional D2 and D4
-displays are not written to.
+expect to be Shift, and read its **IN** line; the same for **TRACK** (note
+40) and **F1**-**F8**. The scribble strip message is the Mackie one (`F0 00
+00 66 14 12 00`, 8 names of 7 characters, `F7`). Of the four ports, iCON's
+manual and its iMap notes give Port 1 to the DAW layer; for its sibling
+boards the other ports are the second and third DAW layers and iMap's own
+(Port 4). qlcconsole uses Port 1 only.
 
 ## Pages
 
@@ -1597,58 +1638,95 @@ Start with the app open and a show loaded, every board unplugged.
 
 **iCON P1-M (053, his board on dink)**
 
-Start with a show that has two or three fixture groups (Fixture Manager ▸
-groups) and a cue list of two or more cues as the Run tab's list, in
-Design. Unplug the board first if it is plugged in.
+Start with a show that has **ten** fixture groups, each with a fixture
+(Fixture Manager ▸ groups), a cue list of two or more cues as the Run
+tab's list, and a Timeline show with three or more tracks; in Design.
+Unplug the board first if it is plugged in.
 
 1. **Its mode.** Open iCON's **iMap** with the board plugged in, give
    **DAW select** key **1** a Mackie Control DAW and send it to the board;
    close iMap (it uses the board's ports). Press **DAW 1** on the board.
    Unplug it.
 2. **Set up by itself.** Plug in the P1-M. *Expect:* the notice *iCON P1-M
-   ready on universe N* with **Undo**, and a **P1-M** chip in the footer.
-   Open **Connections ▸ Control surfaces**. *Expect:* one **iCON P1-M Port
-   1** row with its universe and feedback **iCON P1-M Port 1**; **Port 2**,
-   **Port 3** and **Port 4** listed under it as part of it, not set up.
+   ready on universe N* with **Undo**, and a chip *P1-M: Cues · 1-8* in the
+   footer. Open **Connections ▸ Control surfaces**. *Expect:* one **iCON
+   P1-M Port 1** row with its universe and feedback **iCON P1-M Port 1**;
+   **Port 2**, **Port 3** and **Port 4** listed under it as part of it, not
+   set up.
 3. **What it sends.** Click the chip's **▾ ▸ Board Log…**, then **Clear**.
    Touch fader 1 without moving it, then let go; move it a little; turn
-   **V-Pot 1** right, then left; press **PLAY**, **STOP**, **REW** and
-   **SHIFT**. *Expect, in that order:* **IN** *Note 104 on, ch 1 (Fader 1
-   touch)* and its off; *Pitch bend, ch 1 (Fader 1)*; *Control change 16,
-   ch 1 (Encoder 1)* with values 1-15 right and 65-79 left; *Note 94
-   (Play)*, *Note 93 (Stop)*, *Note 91 (Rewind)*, *Note 70 (Shift)*. Any
+   **V-Pot 1** right, then left; press **PLAY**, **STOP**, **REW**,
+   **SHIFT**, **TRACK**, **BANK ▶**, **F1**. *Expect, in that order:* **IN**
+   *Note 104 on, ch 1 (Fader 1 touch)* and its off; *Pitch bend, ch 1
+   (Fader 1)*; *Control change 16, ch 1 (Encoder 1)*, 1-15 right and 65-79
+   left; *Note 94 (Play)*, *Note 93 (Stop)*, *Note 91 (Rewind)*, *Note 70
+   (Shift)*, *Note 40 (Track)*, *Note 47 (Bank right)*, *Note 54 (F1)*. Any
    other number, or nothing at all: the board is not in a Mackie Control
-   layer (step 1); **Copy** the log and send it.
+   layer (step 1); **Copy** the log and send it. (Pressing **BANK ▶** here
+   pages the strips: press **◀ BANK** once to come back.)
 4. **The faders are the groups.** *Expect:* the Board Log has *Faders
-   given: Level of …* naming your groups in order. In Fixture Manager (or
-   the group master strip), pull the first group's master to about half.
-   *Expect:* fader 1 drives to about half by itself.
+   given: Level of …* naming your first eight groups in order. In Fixture
+   Manager (or the group master strip), pull the first group's master to
+   about half. *Expect:* fader 1 drives to about half by itself. With a
+   D2 or D4 attached: the first eight group names on the scribble strip.
 5. **The hand wins.** Put your hand on fader 1 and move it up slowly.
    *Expect:* the motor does not push back; the group's level follows once
    the fader has passed where it was (the footer says where to bring it
-   until then). Let go. *Expect:* the fader stays where you left it (no
-   drive back).
+   until then). Let go. *Expect:* the fader stays where you left it.
 6. **The master.** Move the footer's Grand Master to about 30 %. *Expect:*
-   the master fader (right of fader 8) drives to about 30 %. Move the
-   master fader to full by hand. *Expect:* the Grand Master follows; let
-   go and it stays.
-7. **GO and Back.** Press **PLAY**. *Expect:* GO on the Run tab's list; its
-   lamp lit while there is a cue to play. Press **REW**. *Expect:* Back.
-8. **The stop takes Shift.** Press **STOP** alone. *Expect:* nothing stops;
-   the footer says *P1-M: Shift+Stop stops.* Hold **SHIFT** and press
-   **STOP**. *Expect:* ALL OFF, the STOP lamp lit. Press **PLAY** alone.
-   *Expect:* the stop stays; the footer says *P1-M: stopped. Shift+Play
-   releases the stop.* Hold **SHIFT** and press **PLAY**. *Expect:*
-   released, GO. If SHIFT + STOP does not stop, step 3's log says which
-   note the key you pressed as Shift sends (it must be *Note 70*).
-9. **The encoders.** In Build select a fixture with a dimmer and turn
-   **V-Pot 1**. *Expect:* its intensity changes; the line under the
-   Workbench's title says *Intensity*. Press **BANK ▶**. *Expect:* the
-   Colour bank.
-10. **Undo.** Click the notice's **Undo** (or unplug, replug and repeat to
-    get it again). *Expect:* the universe is let go, faders 1-8 have no
-    jobs in the map, the Encoder bank is off, and the board is not set up
-    again by itself until you patch it by hand.
+   the master fader drives to about 30 %. Move it to full by hand.
+   *Expect:* the Grand Master follows; let go and it stays.
+7. **SEL and MUTE.** Press **SEL 2**. *Expect:* group 2's fixtures are
+   selected in Build and SEL 2 is lit; press it again: let go, dark. Hold
+   **MUTE 1**. *Expect:* group 1 at full while held, back when let go.
+8. **Bank.** Press **BANK ▶**. *Expect:* the chip *P1-M: Cues · 9-16*, the
+   Board Log *Bank: groups 9-10*, faders 1 and 2 drive to groups 9 and 10's
+   levels, faders 3-8 have nothing. Press **BANK ▶** again. *Expect:* the
+   footer *no more groups that way*. Press **◀ BANK**. *Expect:* *Cues ·
+   1-8* again. **CHANNEL ▶** moves by one: *Cues · 2-9*; **◀ CHANNEL** back.
+9. **GO and Back.** Press **PLAY**. *Expect:* GO on the Run tab's list.
+   Press **REW**. *Expect:* Back.
+10. **The stop takes Shift.** Press **STOP** alone. *Expect:* nothing
+    stops; the footer says *P1-M: Shift+Stop stops.* Hold **SHIFT** and
+    press **STOP**. *Expect:* ALL OFF. Press **PLAY** alone. *Expect:* the
+    stop stays; *P1-M: stopped. Shift+Play releases the stop.* Hold
+    **SHIFT** and press **PLAY**. *Expect:* released, GO.
+11. **F keys.** Press **F1**. *Expect:* Sub GO (or the footer says there is
+    no sub-cue). Press **F6** alone. *Expect:* no blackout; *Blackout takes
+    two controls: hold Shift and press F6.* **SHIFT + F6**. *Expect:* the
+    stage goes black; again: back.
+12. **The encoders.** In Build select a fixture with a dimmer and turn
+    **V-Pot 1**. *Expect:* its intensity changes; the line under the
+    Workbench's title says *Intensity*.
+13. **Into the Timeline.** Open the Timeline view with your show. Press
+    **TRACK**. *Expect:* the chip *P1-M: Timeline · 1-8*, TRACK lit, the
+    faders drive to the tracks' levels (full unless you changed them), the
+    scribble strip (if attached) shows the track names.
+14. **The Timeline's transport.** Press **PLAY**. *Expect:* the Timeline
+    plays from the playhead (the Run tab's list does not GO); PLAY lit.
+    **PLAY** again: pause. **STOP**: stopped. Turn the **jog**. *Expect:*
+    the playhead moves while stopped; **SHIFT + jog** zooms the Timeline.
+    Add two markers by hand (right-click the ruler), put the playhead at the
+    start, press **FF**. *Expect:* the playhead jumps to the first marker;
+    **FF** again: the second; **REW**: back to the first. Press **RECORD**.
+    *Expect:* a marker *Mark N* at the playhead.
+15. **Tracks on the strips.** Press **MUTE 1**. *Expect:* track 1 muted in
+    the Timeline, MUTE 1 lit. **SOLO 2**: track 2 soloed, lit. **REC 3**:
+    track 3 armed, lit (saved with the show). **SEL 3**: track 3 selected in
+    the Timeline, SEL 3 lit. Move fader 1 with your hand: track 1's level
+    follows; the motor does not fight you, and stays where you leave it.
+    **CHANNEL ▶**: *Timeline · 2-9*, the strips move by one track.
+16. **The stop in the Timeline.** With the Timeline playing, hold **SHIFT**
+    and press **STOP**. *Expect:* ALL OFF (the emergency stop, not the
+    Timeline's stop). Release it with **SHIFT + PLAY**.
+17. **Back to Cues in Operate.** Switch to Operate. Press **TRACK** alone.
+    *Expect:* no switch; the footer says *P1-M: hold SHIFT and press TRACK
+    to switch to Cues.* Hold **SHIFT** and press **TRACK**. *Expect:* *P1-M:
+    Cues · 1-8*; **PLAY** is GO again; the faders drive back to the groups.
+18. **Undo.** Click the notice's **Undo** (or unplug, replug and repeat to
+    get it again). *Expect:* the universe is let go, the faders, MUTE and F
+    keys have no jobs in the map, the Encoder bank is off, and the board is
+    not set up again by itself until you patch it by hand.
 
 **Feedback patch (any board with lamps or motors: FaderPort 2, APC, PMJ, MaizeDMX)**
 

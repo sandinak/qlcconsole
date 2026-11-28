@@ -55,6 +55,7 @@
 #include "boardlogdialog.h"
 #include "pmjlamplogdialog.h"
 #include "deskrecord.h"
+#include "boardtransport.h"
 #include "editlivechip.h"
 #include "surfacemap.h"
 #include "functionselection.h"
@@ -2132,6 +2133,9 @@ void App::initDoc()
     // This computer's desk: a press that did nothing says why ("FaderPort: Shift+Stop stops.").
     connect(m_doc->deskRecord(), &DeskRecord::refused, this,
             [this](const QString &why) { statusBar()->showMessage(why, 4000); });
+    // A mixer board's mode, page or a refused key ("P1-M: Timeline · 1-8").
+    connect(m_doc->controlMap()->transport(), &BoardTransport::said, this,
+            [this](const QString &what) { statusBar()->showMessage(what, 4000); });
 }
 
 void App::watchDefinitionFolder()

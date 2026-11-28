@@ -34,6 +34,7 @@
 #include "showcontrol.h"
 #include "mastertimer.h"
 #include "controlmap.h"
+#include "boardtransport.h"
 #include "surfacelayout.h"
 #include "deskrecord.h"
 #include "encoderbank.h"
@@ -103,6 +104,7 @@ ControlMap::ControlMap(Doc *doc)
     m_encoderBank->setParent(this);
     m_surfacePages = new SurfacePages(doc);
     m_surfacePages->setParent(this);
+    m_transport = new BoardTransport(doc, this);
     m_editLive = new EditLive(doc, m_surfacePages, this);
     // The show's encoder bank on a board rests that board's pages.
     connect(m_encoderBank, &EncoderBank::deviceChanged, m_surfacePages, &SurfacePages::rescan);
@@ -1038,6 +1040,10 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
     // A guarded job's second control (Q355): the board's Shift, held or not.
     if (m_guardedJobs > 0 && universe != KeyboardUniverse)
         noteShift(universe, channel, value);
+    /* A mixer board's strips and transport in its mode (the P1-M's Timeline):
+       BoardTransport's, not a trigger's. A held press still lets go. */
+    if (universe != KeyboardUniverse && m_transport->owns(universe, channel) && !(value == 0 && m_down.contains(k)))
+        return;
     // A hand on a motor fader with a job (its touch sensor): the motor leaves it alone.
     if (m_faderJobs > 0 && universe != KeyboardUniverse)
         noteFaderTouch(universe, channel, value);
@@ -2878,6 +2884,9 @@ void ControlMap::sendControlLamp(quint32 universe, quint32 channel, bool force)
     // A surface page's key in Design is the page's light (SurfacePages::sendLamps()).
     if (universe != KeyboardUniverse && m_doc->inputOutputMap() != nullptr
         && m_doc->inputOutputMap()->isPageControl(universe, channel))
+        return;
+    // A mixer board's strip or transport key in its mode: BoardTransport lights it.
+    if (universe != KeyboardUniverse && m_transport != nullptr && m_transport->owns(universe, channel))
         return;
     Binding at;
     at.universe = universe;

@@ -42,6 +42,7 @@ add_library(${module_name} SHARED
     editlive.cpp editlive.h
     grandmasterpickup.h
     encoderbank.cpp encoderbank.h
+    boardtransport.cpp boardtransport.h
     encoderattributes.cpp encoderattributes.h
     showoperate.cpp showoperate.h
     teachingsettings.cpp teachingsettings.h

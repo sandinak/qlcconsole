@@ -172,6 +172,18 @@ private slots:
     /** ... over a show that has its own job on fader 1 and its own Encoder
      *  bank: both left, and left by Undo. */
     void theIconP1mLeavesAShowsOwnJobsAlone();
+    /** The P1-M's strips and transport (BoardTransport): BANK and CHANNEL
+     *  page the groups (their jobs move) and the tracks, said on the chip
+     *  and in the Board Log; SEL selects a group in Cues, lit; TRACK
+     *  switches to the Timeline only with a Timeline open and, in Operate,
+     *  only with Shift; there PLAY / STOP / FF / REW / RECORD / the jog
+     *  play it (never the cue list; Shift+STOP still stops the show), the
+     *  strips mute, solo, arm and select tracks, lit, and the fader is the
+     *  track's level with its motor never fighting a hand. Closing the
+     *  Timeline goes back to Cues, said. */
+    void theIconP1mPagesItsStripsAndPlaysTheTimeline();
+    /** The Mackie Control scribble strip's message: 8 cells of 7 characters. */
+    void theMcuScribbleStripSaysTheNames();
     /** The MaizeDMX ("USB2.0-MIDI Port 1"): asked about, not patched; a yes
      *  sets it up and is remembered. */
     void aSharedPortNameIsAskedAboutThenRemembered();

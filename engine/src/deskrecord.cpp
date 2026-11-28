@@ -37,6 +37,7 @@
 #include "showoperate.h"
 #include "showcontrol.h"
 #include "controlmap.h"
+#include "boardtransport.h"
 #include "deskrecord.h"
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
@@ -1869,6 +1870,12 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
             }
         }
     }
+
+    /* A mixer board in its Timeline mode (BoardTransport::owns(), the P1-M's
+       TRACK): its PLAY plays the Timeline, not the Run tab's list. Shift+STOP
+       is never taken from the desk: the emergency stop stays one chord away. */
+    if (desk && m_doc->controlMap() != nullptr && m_doc->controlMap()->transport()->owns(universe, channel))
+        return;
 
     /* The press that taught a role is not a press of it, until its release.
        A release that was lost (a cable pulled, a toggle-mode button) must

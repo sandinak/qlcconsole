@@ -37,6 +37,7 @@
 class QXmlStreamReader;
 class QXmlStreamWriter;
 class EncoderBank;
+class BoardTransport;
 class SurfacePages;
 class EditLive;
 class OutputLayer;
@@ -314,6 +315,9 @@ public:
      *  driving the selection in Build (docs/features/encoder-banks.md).
      *  Saved with this map; off until a device is set up. */
     EncoderBank *encoderBank() const { return m_encoderBank; }
+    /** A mixer board's strips and transport, and its Cues / Timeline mode
+     *  (the iCON P1-M's): what it owns() is left alone here. */
+    BoardTransport *transport() const { return m_transport; }
     /** The patched boards' surface pages (docs/design/SURFACE_PAGES.md):
      *  the page on now, its keys; the show names the sets it was built
      *  with inside this map. */
@@ -907,6 +911,7 @@ private:
 
 private:
     Doc *m_doc;
+    BoardTransport *m_transport = nullptr;
     EncoderBank *m_encoderBank = nullptr;
     SurfacePages *m_surfacePages = nullptr;
     EditLive *m_editLive = nullptr;

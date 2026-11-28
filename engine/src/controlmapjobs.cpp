@@ -562,16 +562,34 @@ QList<ControlMap::Target> ControlMap::seedBoardJobs(quint32 universe)
         groups << g->id();
     std::sort(groups.begin(), groups.end());
     DeskRecord *desk = m_doc->deskRecord();
+    static const QHash<QString, TargetType> kinds = {
+        { QStringLiteral("groupLevel"), GroupLevelTarget }, { QStringLiteral("flashGroup"), FlashGroupTarget },
+        { QStringLiteral("subGo"), SubGoTarget }, { QStringLiteral("nextSong"), NextSongTarget },
+        { QStringLiteral("previousSong"), PreviousSongTarget }, { QStringLiteral("blind"), BlindTarget },
+        { QStringLiteral("editLiveStore"), EditLiveStoreTarget }, { QStringLiteral("blackout"), BlackoutTarget },
+        { QStringLiteral("fadeStop"), FadeStopTarget }, { QStringLiteral("clearSelection"), ClearSelectionTarget } };
     for (const SurfaceLayout::JobSeed &seed : layout.jobSeeds())
     {
-        if (seed.job != QLatin1String("groupLevel") || seed.n == 0 || int(seed.n) > groups.size())
+        if (!kinds.contains(seed.job))
+            continue;
+        const TargetType type = kinds.value(seed.job);
+        const bool group = type == GroupLevelTarget || type == FlashGroupTarget;
+        if (group && (seed.n == 0 || int(seed.n) > groups.size()))
+            continue;           // the show has no group for it: left free
+        // A dangerous job takes Shift (isGuardedJob()): never on a board without one.
+        if (isGuardedJob(type) && (layout.shiftChannel() == kNone || layout.shiftChannel() == seed.channel))
             continue;
         if (!bindingsOn(universe, seed.channel).isEmpty())
             continue;           // the show has a trigger there: it wins
         DeskRecord::Role role = DeskRecord::Stop;
         if (desk != nullptr && desk->isDeskControl(universe, seed.channel, &role))
             continue;           // this computer's desk has it
-        const Target t = job(GroupLevelTarget, groups.at(int(seed.n) - 1));
+        quint32 id = 0;
+        if (group)
+            id = groups.at(int(seed.n) - 1);
+        else if (type == FadeStopTarget)
+            id = seed.n > 0 ? seed.n : kDefaultFadeStopSeconds;
+        const Target t = job(type, id);
         if (binding(t) != nullptr)
             continue;           // the group's level is on another control: left there
         setBinding(Binding(universe, seed.channel, t));

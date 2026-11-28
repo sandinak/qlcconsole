@@ -117,6 +117,18 @@ public:
         quint32 n = 0;
     };
 
+    /** A mixer board's channel strips ("strips": the iCON P1-M's eight),
+     *  each one fader and its keys, in strip order (BoardTransport). A
+     *  strip without a key has kNone there. */
+    struct Strips
+    {
+        QList<quint32> faders, sel, mute, solo, rec;
+        /** "display": "mcu": a Mackie Control scribble strip (the P1-M's
+         *  D2 / D4) is written with the strips' names. */
+        bool mcuDisplay = false;
+        int count() const { return int(faders.size()); }
+    };
+
     /** A named page of operating labels (the surface pages design: "Colour",
      *  "Position"): what a control does while that page is on. Read and
      *  kept; none of the built-in layouts has one yet. */
@@ -146,6 +158,12 @@ public:
     const QList<Role> &roles() const { return m_roles; }
     const QList<Page> &pages() const { return m_pages; }
     const QList<JobSeed> &jobSeeds() const { return m_jobSeeds; }
+    const Strips &strips() const { return m_strips; }
+    /** A transport key's channel ("transport": {"play": 222, "mode": 168,
+     *  "jog": 60, "bankLeft": ...}); invalid when the board has none. */
+    quint32 transportKey(const QString &name) const { return m_transport.value(name, 0xFFFFFFFF); }
+    /** Every transport key's name, as the layout gives them. */
+    QStringList transportKeys() const { return m_transport.keys(); }
     /** The Encoder bank preset (EncoderBank::presetKeys()) the board is set
      *  up with when the show has no Encoder bank yet; empty: none. */
     QString encoderPreset() const { return m_encoderPreset; }
@@ -241,6 +259,8 @@ private:
     QList<Role> m_roles;
     QList<Page> m_pages;
     QList<JobSeed> m_jobSeeds;
+    Strips m_strips;
+    QHash<QString, quint32> m_transport;
     QString m_encoderPreset;
     QList<QColor> m_lampColours;
     QHash<quint32, int> m_index;

@@ -215,6 +215,8 @@ public:
 public:
     /** Move cursor to a given time (immediate). */
     void moveCursor(quint32 timePos);
+    /** The time scale by @p steps (+ zooms in): a board's Shift + jog. */
+    void stepZoom(int steps);
 
     /** Smooth-follow target for the playhead: a local 60Hz animator eases the
      *  cursor toward this, decoupled from the (bursty, cross-thread) engine

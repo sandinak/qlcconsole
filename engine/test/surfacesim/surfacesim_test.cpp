@@ -25,6 +25,9 @@
 #include <QXmlStreamWriter>
 
 #include "surfacesim_test.h"
+#include "show.h"
+#include "track.h"
+#include "boardtransport.h"
 #include <algorithm>
 #include "encoderbank.h"
 #include "simmididevice.h"
@@ -2232,6 +2235,254 @@ void SurfaceSim_Test::theIconP1mLeavesAShowsOwnJobsAlone()
     QCOMPARE(cm->encoderBank()->presetKey(), QString("generic-twos"));
     SurfaceAutoPatch::setDeclined(kP1mPorts.first(), false);
     ap->setEnabled(false);
+}
+
+void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
+{
+    loadAllProfiles(m_doc);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    runList(m_doc);         // group "All" and a cue list on the Run tab
+    // Ten groups in all, each with a fixture of its own (SEL selects it).
+    while (m_doc->fixtureGroups().size() < 10)
+    {
+        Fixture *fxi = new Fixture(m_doc);
+        fxi->setAddress(quint32(m_doc->fixtures().size()));
+        fxi->setUniverse(0);
+        fxi->setChannels(1);
+        m_doc->addFixture(fxi);
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(QStringLiteral("G%1").arg(m_doc->fixtureGroups().size() + 1));
+        m_doc->addFixtureGroup(g);
+        g->assignFixture(fxi->id());
+    }
+    QList<quint32> groups;
+    for (const FixtureGroup *g : m_doc->fixtureGroups())
+        groups << g->id();
+    std::sort(groups.begin(), groups.end());
+    ControlMap *cm = m_doc->controlMap();
+    cm->setDumpWindowMs(0);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    SurfaceAutoPatch::setDeclined(kP1mPorts.first(), false);
+    ap->setDelay(0);
+    ap->setEnabled(true, false);
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_networkDmx = false;
+    m_stub->m_hasFeedback = true;
+    m_stub->m_acceptShowControl = true;
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    m_stub->m_lineNames = kP1mPorts;
+    emit m_stub->configurationChanged();
+    QTRY_COMPARE(patched.count(), 1);
+    const quint32 u = patched.first().at(0).toUInt();
+    settle();
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    p1m.takeOutput();
+    BoardTransport *bt = cm->transport();
+    QSignalSpy said(bt, &BoardTransport::said);
+
+    // Cues: MUTE 1 flashes group 1; F1 Sub GO; F6 Blackout (Shift+, the one Blackout path).
+    QCOMPARE(cm->bindingOn(u, 144)->target, ControlMap::job(ControlMap::FlashGroupTarget, groups.at(0)));
+    QCOMPARE(cm->bindingOn(u, 182)->target, ControlMap::job(ControlMap::SubGoTarget));
+    QCOMPARE(cm->bindingOn(u, 187)->target, ControlMap::job(ControlMap::BlackoutTarget));
+    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues · 1-8"));
+
+    // BANK ▶ (note 47): the strips are groups 9-10; the rest free. ◀ BANK back.
+    QVERIFY(p1m.tap(QStringLiteral("Bank right")));
+    settle();
+    QCOMPARE(bt->bankOffset(u), 8);
+    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues · 9-16"));
+    QCOMPARE(cm->bindingOn(u, kP1mFader1)->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.at(8)));
+    QCOMPARE(cm->bindingOn(u, 4609)->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.at(9)));
+    QVERIFY(cm->bindingsOn(u, 8705).isEmpty());
+    QCOMPARE(cm->bindingOn(u, 145)->target, ControlMap::job(ControlMap::FlashGroupTarget, groups.at(9)));
+    QVERIFY2(m_doc->surfaceSetup()->boardLog()->text(u).contains("Bank: groups 9-10"),
+             qPrintable(m_doc->surfaceSetup()->boardLog()->text(u)));
+    QVERIFY(p1m.tap(QStringLiteral("Bank right")));     // no more: said, nothing moves
+    QCOMPARE(bt->bankOffset(u), 8);
+    QVERIFY(said.last().first().toString().contains("no more groups"));
+    QVERIFY(p1m.tap(QStringLiteral("Bank left")));
+    settle();
+    QCOMPARE(bt->bankOffset(u), 0);
+    QCOMPARE(cm->bindingOn(u, kP1mFader1)->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.at(0)));
+
+    // SEL 2 selects group 2 in Build and is lit; again lets it go.
+    p1m.takeOutput();
+    QVERIFY(p1m.tap(QStringLiteral("Sel 2")));
+    settle();
+    QCOMPARE(m_doc->programmer()->programmerSelection(), m_doc->fixtureGroup(groups.at(1))->fixtureList());
+    QCOMPARE(p1m.lamp(QStringLiteral("Sel 2")), 127);
+    QVERIFY(p1m.tap(QStringLiteral("Sel 2")));
+    settle();
+    QVERIFY(m_doc->programmer()->programmerSelection().isEmpty());
+    QCOMPARE(p1m.lamp(QStringLiteral("Sel 2")), 0);
+
+    // TRACK with no Timeline open: refused, said.
+    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    QVERIFY2(said.last().first().toString().contains("no Timeline"), qPrintable(said.last().first().toString()));
+
+    // A Timeline of three tracks, as the UI hands it over.
+    Show *show = new Show(m_doc);
+    QVERIFY(m_doc->addFunction(show));
+    QList<Track *> tracks;
+    for (int i = 0; i < 3; ++i)
+    {
+        Track *t = new Track(Function::invalidId(), show);
+        t->setName(QStringLiteral("Track %1").arg(i + 1));
+        QVERIFY(show->addTrack(t));
+        tracks << t;
+    }
+    int plays = 0, stops = 0, marks = 0, scrubbed = 0, zoomed = 0;
+    QList<int> jumps;
+    Track *selected = nullptr;
+    BoardTransport::TimelineHandler h;
+    h.show = [show]() { return show; };
+    h.isPlaying = [&plays]() { return plays % 2 == 1; };
+    h.playPause = [&plays]() { ++plays; };
+    h.stop = [&stops]() { ++stops; };
+    h.jumpMarker = [&jumps](int d) { jumps << d; };
+    h.addMarker = [&marks]() { ++marks; };
+    h.scrub = [&scrubbed](int s) { scrubbed += s; };
+    h.zoom = [&zoomed](int z) { zoomed += z; };
+    h.selectTrack = [&selected](Track *t) { selected = t; };
+    h.selectedTrack = [&selected]() { return selected; };
+    bt->setTimeline(h);
+    QList<int> commands;
+    ShowControl *sc = m_doc->showControl();
+    sc->setGoGuardMs(0);
+    sc->setRunHandler([&commands, sc](const ShowControl::Request &r, ShowControl::Route) {
+        commands << int(r.command);
+        return r.command == ShowControl::AllOff ? sc->execute(r) : true;
+    });
+
+    // In Design TRACK switches; the chip says so; the faders are sent their tracks' levels.
+    tracks.at(1)->setIntensity(0.5);
+    p1m.takeOutput();
+    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    settle();
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Timeline · 1-8"));
+    QCOMPARE(sentTo(p1m, 4609).value(0, -1), 128);          // track 2 at half
+    QCOMPARE(p1m.lamp(QStringLiteral("Track")), 127);
+
+    // PLAY plays the Timeline, not the cue list; STOP stops it; Shift+STOP is still the stop.
+    QVERIFY(p1m.tap(QStringLiteral("Play")));
+    settle();
+    QCOMPARE(plays, 1);
+    QCOMPARE(int(commands.count(int(ShowControl::Go))), 0);
+    QCOMPARE(p1m.lamp(QStringLiteral("Play")), 127);
+    QVERIFY(p1m.tap(QStringLiteral("Stop")));
+    settle();
+    QCOMPARE(stops, 1);
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    QVERIFY(p1m.tap(QStringLiteral("Fast Forward")));
+    QVERIFY(p1m.tap(QStringLiteral("Rewind")));
+    QCOMPARE(jumps, QList<int>({ 1, -1 }));
+    QCOMPARE(int(commands.count(int(ShowControl::Back))), 0);
+    QVERIFY(p1m.tap(QStringLiteral("Record")));
+    QCOMPARE(marks, 1);
+    // The jog scrubs (CC 60: 3 clockwise); with Shift it zooms (65: 1 counter-clockwise).
+    QVERIFY(p1m.cc(1, 60, 3));
+    QCOMPARE(scrubbed, 3);
+    QVERIFY(p1m.noteOn(1, 70, 127));
+    QVERIFY(p1m.cc(1, 60, 65));
+    QCOMPARE(zoomed, -1);
+    QCOMPARE(scrubbed, 3);
+    QVERIFY(p1m.noteOn(1, 70, 0));
+
+    // The strips are the tracks: MUTE, SOLO, REC, SEL, each lit.
+    QVERIFY(p1m.tap(QStringLiteral("Mute 1")));
+    QVERIFY(p1m.tap(QStringLiteral("Solo 2")));
+    QVERIFY(p1m.tap(QStringLiteral("Rec 3")));
+    QVERIFY(p1m.tap(QStringLiteral("Sel 3")));
+    settle();
+    QVERIFY(tracks.at(0)->isMute());
+    QVERIFY(tracks.at(1)->isSolo());
+    QVERIFY(tracks.at(2)->isArmed());
+    QCOMPARE(selected, tracks.at(2));
+    QCOMPARE(p1m.lamp(QStringLiteral("Mute 1")), 127);
+    QCOMPARE(p1m.lamp(QStringLiteral("Solo 2")), 127);
+    QCOMPARE(p1m.lamp(QStringLiteral("Rec 3")), 127);
+    QCOMPARE(p1m.lamp(QStringLiteral("Sel 3")), 127);
+    QCOMPARE(p1m.lamp(QStringLiteral("Sel 1")), 0);
+    QVERIFY2(!cm->isFlashing(groups.at(0)), "the Timeline's MUTE 1 flashed a group");
+    // A strip past the last track: said, nothing changes.
+    QVERIFY(p1m.tap(QStringLiteral("Mute 5")));
+    QVERIFY(said.last().first().toString().contains("strip 5 has no track"));
+
+    /* Fader 1 is track 1's level: a hand on it (note 104) moves it, the
+       motor is sent nothing while it is held, and the level when let go. */
+    p1m.takeOutput();
+    QVERIFY(p1m.noteOn(1, 104, 127));
+    QVERIFY(p1m.raw(p1mFader(1, 200)));
+    QVERIFY(p1m.raw(p1mFader(1, 100)));
+    settle();
+    QCOMPARE(qRound(tracks.at(0)->intensity() * 255.0), 100);
+    tracks.at(0)->setIntensity(0.2);        // the screen moves it meanwhile
+    settle(20);
+    QVERIFY2(sentTo(p1m, kP1mFader1).isEmpty(), "the motor was driven while the hand was on it");
+    QVERIFY(p1m.noteOn(1, 104, 0));
+    settle();
+    QCOMPARE(sentTo(p1m, kP1mFader1).value(0, -1), 51);     // 0.2 of 255
+    // In Timeline mode the group jobs on the strips stay as they were (not fired).
+    QCOMPARE(int(m_doc->fixtureGroup(groups.at(0))->masterLevel()), 255);
+
+    // CHANNEL ▶ pages the tracks by one.
+    QVERIFY(p1m.tap(QStringLiteral("Channel right")));
+    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Timeline · 2-9"));
+    QCOMPARE(bt->trackOn(u, 0), tracks.at(1));
+    QVERIFY(p1m.tap(QStringLiteral("Channel left")));
+
+    // Operate: TRACK alone does not switch (two controls); Shift + TRACK does.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    QVERIFY2(said.last().first().toString().contains("hold SHIFT"), qPrintable(said.last().first().toString()));
+    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Track") }));
+    settle();
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues · 1-8"));
+    // Cues again: PLAY is GO.
+    QVERIFY(p1m.tap(QStringLiteral("Play")));
+    settle();
+    QCOMPARE(int(commands.count(int(ShowControl::Go))), 1);
+    QCOMPARE(plays, 1);
+
+    // In the Timeline, Shift + STOP is still the emergency stop (not the Timeline's stop).
+    m_doc->setMode(Doc::Design);
+    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    const int stopsBefore = stops;
+    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Stop") }));
+    settle();
+    QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
+    QCOMPARE(stops, stopsBefore);
+    // The Timeline going away takes a board in it back to Cues, said.
+    bt->clearTimeline();
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    QVERIFY(said.last().first().toString().contains("back to Cues"));
+    // The track's arm is saved with the show.
+    QBuffer buf;
+    buf.open(QIODevice::WriteOnly);
+    QXmlStreamWriter xml(&buf);
+    QVERIFY(tracks.at(2)->saveXML(&xml));
+    QVERIFY2(buf.data().contains("Armed=\"1\""), buf.data().constData());
+
+    SurfaceAutoPatch::setDeclined(kP1mPorts.first(), false);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
+    m_stub->m_acceptShowControl = false;
+}
+
+void SurfaceSim_Test::theMcuScribbleStripSaysTheNames()
+{
+    const QByteArray m = BoardTransport::mcuStripText({ QStringLiteral("Front wash"), QStringLiteral("Bé") });
+    QCOMPARE(int(m.size()), 7 + 56 + 1);
+    QCOMPARE(hex(m.left(7)), QStringLiteral("f0 00 00 66 14 12 00"));
+    QCOMPARE(m.mid(7, 7), QByteArray("Front  "));
+    QCOMPARE(m.mid(14, 7), QByteArray("B?     "));
+    QCOMPARE(m.mid(21, 7), QByteArray(7, ' '));
+    QCOMPARE(uchar(m.at(63)), uchar(0xF7));
 }
 
 void SurfaceSim_Test::aSharedPortNameIsAskedAboutThenRemembered()

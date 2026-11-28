@@ -1,0 +1,166 @@
+/*
+  Q Light Controller Plus - qlcconsole
+  boardtransport.h
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#ifndef BOARDTRANSPORT_H
+#define BOARDTRANSPORT_H
+
+#include <functional>
+#include <QObject>
+#include <QHash>
+#include <QSet>
+#include <QString>
+
+#include "qlcengine_export.h"
+
+class Doc;
+class Show;
+class Track;
+class SurfaceLayout;
+
+/** @addtogroup engine Engine
+ * @{
+ */
+
+/**
+ * A mixer board's channel strips and transport keys (docs/features/
+ * control-surfaces.md, "The iCON P1-M"): its layout's "strips" and
+ * "transport". The board is in one of two modes, said on its footer chip
+ * ("P1-M: Cues · 1-8", "P1-M: Timeline · 1-8") and switched only by its
+ * mode key ("transport": "mode", the P1-M's TRACK), never by where the
+ * mouse is: in Operate the switch takes Shift too (two controls), so a
+ * show is never surprised by it.
+ *
+ *  - Cues: the transport is this computer's desk (PLAY GO, REW Back,
+ *    Shift+STOP the stop); the strips are the show's fixture groups, eight
+ *    at a time: the fader the group's level and MUTE its Flash (ControlMap
+ *    jobs, given when the board was set up), SEL selects the group in
+ *    Build and is lit while it is selected. SOLO and REC are free.
+ *  - Timeline: the transport plays the Timeline (setTimeline(): the UI's
+ *    show view), each strip is one of its tracks: the fader the track's
+ *    intensity (its motor follows it), SEL selects it, MUTE, SOLO and REC
+ *    mute, solo and arm it, each lit. PLAY plays (or pauses), STOP stops
+ *    (Shift+STOP is still the emergency stop, and Shift+PLAY still
+ *    releases one), REW and FF go to the previous and next marker,
+ *    RECORD drops a marker at the playhead, the jog scrubs (Shift: zooms).
+ *
+ * BANK and CHANNEL left / right page the strips by 8 and by 1, in both
+ * modes; the page is said in the Board Log and on the chip, and a board
+ * with a Mackie scribble strip is written with the strips' names.
+ *
+ * What it owns() in a mode, ControlMap and DeskRecord leave alone (their
+ * lights included). GUI thread only.
+ */
+class QLC_ENGINE_EXPORT BoardTransport final : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit BoardTransport(Doc *doc, QObject *parent = nullptr);
+
+    enum Mode { Cues = 0, Timeline };
+
+    /** The Timeline the UI shows (ShowManager): what the transport plays
+     *  in Timeline mode. Any member may be empty. */
+    struct TimelineHandler
+    {
+        std::function<Show *()> show;       ///< the timeline's show (null: none open)
+        std::function<bool()> isPlaying;
+        std::function<void()> playPause;
+        std::function<void()> stop;
+        std::function<void(int)> jumpMarker; ///< -1 the previous marker (or the start), +1 the next
+        std::function<void()> addMarker;     ///< a marker at the playhead, no dialog
+        std::function<void(int)> scrub;      ///< the playhead by jog steps
+        std::function<void(int)> zoom;       ///< zoom by steps (+ in)
+        std::function<void(Track *)> selectTrack;
+        std::function<Track *()> selectedTrack;
+    };
+    void setTimeline(const TimelineHandler &handler);
+    /** The Timeline went away: every board in Timeline mode goes back to Cues, and says so. */
+    void clearTimeline();
+    bool hasTimeline() const;
+
+    /** Whether @p universe's board has strips or transport keys. */
+    bool isBoard(quint32 universe) const;
+    Mode mode(quint32 universe) const { return Mode(m_mode.value(universe, Cues)); }
+    /** Switch @p universe's board (false and @p why when it can't: no
+     *  Timeline open). A person's switch comes through handleInput(). */
+    bool setMode(quint32 universe, Mode mode, QString *why = nullptr);
+    /** The first strip's index into the groups (Cues) or the tracks. */
+    int bankOffset(quint32 universe) const;
+    /** Page the strips by @p delta (8: a bank, 1: a channel). */
+    bool page(quint32 universe, int delta);
+    /** "P1-M: Cues · 1-8"; empty for a board without strips. */
+    QString chipText(quint32 universe) const;
+    /** Whether @p channel of @p universe is this object's now: ControlMap
+     *  and DeskRecord neither fire nor light it. */
+    bool owns(quint32 universe, quint32 channel) const;
+
+    /** The tracks of the Timeline's show strip by strip (null past its end). */
+    Track *trackOn(quint32 universe, int strip) const;
+    /** The show's fixture groups in id order. */
+    QList<quint32> groupIds() const;
+
+    /** The Mackie Control scribble strip's message: @p names, 7 characters
+     *  each, on its top line (F0 00 00 66 14 12 00 ... F7). */
+    static QByteArray mcuStripText(const QStringList &names);
+
+    /** Every strip's lights, motors and names sent again (a page, a mode,
+     *  the Timeline changing under it). */
+    void refresh(quint32 universe);
+    void refreshAll();
+
+public slots:
+    /** One input value (InputOutputMap::inputValueChanged). */
+    void handleInput(quint32 universe, quint32 channel, uchar value);
+
+signals:
+    void modeChanged(quint32 universe);
+    void pageChanged(quint32 universe);
+    /** A press that did nothing or something worth saying, in words (the footer). */
+    void said(const QString &text);
+
+private:
+    SurfaceLayout layoutOf(quint32 universe) const;
+    void send(quint32 universe, quint32 channel, uchar value);
+    void note(quint32 universe, const QString &text);
+    void pressStrip(quint32 universe, const SurfaceLayout &l, quint32 channel);
+    bool pressTransport(quint32 universe, const SurfaceLayout &l, quint32 channel);
+    void moveFader(quint32 universe, int strip, uchar value);
+    void stripLights(quint32 universe);
+    void stripNames(quint32 universe);
+    void watchTracks();
+    /** Cues: the board's fader and mute jobs moved to the groups from @p first. */
+    void pageGroups(quint32 universe, int first);
+    QString shortName(quint32 universe) const;
+
+    Doc *m_doc;
+    TimelineHandler m_timeline;
+    QHash<quint32, int> m_mode;
+    QHash<quint32, int> m_trackOffset;
+    QHash<quint32, int> m_groupOffset;
+    QSet<quint32> m_shift;              ///< universes whose Shift is held
+    QSet<quint64> m_touched;            ///< Timeline faders a hand is on
+    QHash<quint64, int> m_sent;         ///< the last value sent to a control
+    QHash<quint32, QByteArray> m_names;   ///< the scribble strip's last message
+    bool m_refreshQueued = false;
+};
+
+/** @} */
+
+#endif

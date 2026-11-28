@@ -63,6 +63,18 @@ QRectF rectOf(const QJsonObject &o)
                   o.value(QStringLiteral("w")).toDouble(1.0), o.value(QStringLiteral("h")).toDouble(1.0));
 }
 
+/* A layout's "jobs" (ControlMap::seedBoardJobs()): the first two take
+   the show's Nth group. */
+bool knownJob(const QString &j)
+{
+    static const QStringList jobs = { QStringLiteral("groupLevel"), QStringLiteral("flashGroup"),
+                                      QStringLiteral("subGo"), QStringLiteral("nextSong"),
+                                      QStringLiteral("previousSong"), QStringLiteral("blind"),
+                                      QStringLiteral("editLiveStore"), QStringLiteral("blackout"),
+                                      QStringLiteral("fadeStop"), QStringLiteral("clearSelection") };
+    return jobs.contains(j);
+}
+
 bool knownRole(const QString &r)
 {
     return r == QLatin1String("go") || r == QLatin1String("back") || r == QLatin1String("stop")
@@ -229,6 +241,22 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         l.m_jobSeeds << j;
     }
     l.m_encoderPreset = root.value(QStringLiteral("encoderBank")).toString();
+    const QJsonObject strips = root.value(QStringLiteral("strips")).toObject();
+    auto chans = [&strips](const char *key) {
+        QList<quint32> out;
+        for (const QJsonValue &v : strips.value(QLatin1String(key)).toArray())
+            out << quint32(v.toInt(-1));
+        return out;
+    };
+    l.m_strips.faders = chans("faders");
+    l.m_strips.sel = chans("sel");
+    l.m_strips.mute = chans("mute");
+    l.m_strips.solo = chans("solo");
+    l.m_strips.rec = chans("rec");
+    l.m_strips.mcuDisplay = strips.value(QStringLiteral("display")).toString() == QLatin1String("mcu");
+    const QJsonObject transport = root.value(QStringLiteral("transport")).toObject();
+    for (auto it = transport.begin(); it != transport.end(); ++it)
+        l.m_transport.insert(it.key(), quint32(it.value().toInt(-1)));
     for (const QJsonValue &v : root.value(QStringLiteral("pages")).toArray())
     {
         const QJsonObject o = v.toObject();
@@ -341,15 +369,28 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
         if (indexOf(c.touch) < 0)
             out << QStringLiteral("channel %1's touch is on channel %2, which no control has").arg(c.channel).arg(c.touch);
     }
+    for (const QList<quint32> *keys : { &m_strips.faders, &m_strips.sel, &m_strips.mute, &m_strips.solo, &m_strips.rec })
+    {
+        if (!keys->isEmpty() && keys->size() != m_strips.faders.size())
+            out << QStringLiteral("strips: %1 keys for %2 faders").arg(keys->size()).arg(m_strips.faders.size());
+        for (quint32 ch : *keys)
+            if (indexOf(ch) < 0)
+                out << QStringLiteral("strips: channel %1, which no control has").arg(ch);
+    }
+    for (auto it = m_transport.begin(); it != m_transport.end(); ++it)
+        if (indexOf(it.value()) < 0)
+            out << QStringLiteral("transport '%1' is on channel %2, which no control has").arg(it.key()).arg(it.value());
     for (const JobSeed &j : m_jobSeeds)
     {
-        if (j.job != QLatin1String("groupLevel") || j.n == 0)
+        const bool takesGroup = j.job == QLatin1String("groupLevel") || j.job == QLatin1String("flashGroup");
+        if (!knownJob(j.job) || (takesGroup && j.n == 0))
             out << QStringLiteral("unknown job '%1' (n %2) on channel %3").arg(j.job).arg(j.n).arg(j.channel);
         const int i = indexOf(j.channel);
         if (i < 0)
             out << QStringLiteral("job '%1' is on channel %2, which no control has").arg(j.job).arg(j.channel);
-        else if (!m_controls.at(i).isFader())
-            out << QStringLiteral("job '%1' is on channel %2, which is not a fader").arg(j.job).arg(j.channel);
+        else if (m_controls.at(i).isFader() != (j.job == QLatin1String("groupLevel")))
+            out << QStringLiteral("job '%1' is on channel %2, a %3").arg(j.job).arg(j.channel)
+                       .arg(m_controls.at(i).isFader() ? QStringLiteral("fader") : QStringLiteral("key"));
         if (!roleOn(j.channel).isEmpty())
             out << QStringLiteral("job '%1' is on channel %2, which has a role").arg(j.job).arg(j.channel);
     }

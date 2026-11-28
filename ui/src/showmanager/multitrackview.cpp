@@ -631,6 +631,12 @@ void MultiTrackView::deleteShowItem(Track *track, ShowFunction *sf)
     track->removeShowFunction(sf);
 }
 
+void MultiTrackView::stepZoom(int steps)
+{
+    // The slider's lower values are the closer view (its time scale).
+    m_timeSlider->setValue(qBound(m_timeSlider->minimum(), m_timeSlider->value() - steps, m_timeSlider->maximum()));
+}
+
 void MultiTrackView::moveCursor(quint32 timePos)
 {
     // Park at the show end: past the configured/content end the cursor stops at

@@ -10,10 +10,13 @@
   "guards": ["stop", "release"],
   "pages": [],
   "encoderBank": "icon-p1m",
+  "strips": {"faders": [513, 4609, 8705, 12801, 16897, 20993, 25089, 29185], "sel": [152, 153, 154, 155, 156, 157, 158, 159], "mute": [144, 145, 146, 147, 148, 149, 150, 151], "solo": [136, 137, 138, 139, 140, 141, 142, 143], "rec": [128, 129, 130, 131, 132, 133, 134, 135], "display": "mcu"},
+  "transport": {"mode": 168, "play": 222, "stop": 221, "rewind": 219, "ff": 220, "record": 223, "jog": 60, "bankLeft": 174, "bankRight": 175, "channelLeft": 176, "channelRight": 177},
   "sections": [
     {"label": "Channels", "x": 0.3, "y": 0.4, "w": 17.8, "h": 14.8},
     {"label": "Master", "x": 18.2, "y": 5.0, "w": 1.8, "h": 10.2},
-    {"label": "Transport", "x": 20.3, "y": 0.4, "w": 5.0, "h": 11.0}
+    {"label": "Transport", "x": 20.3, "y": 0.4, "w": 5.0, "h": 11.0},
+    {"label": "Function", "x": 20.3, "y": 11.6, "w": 5.0, "h": 2.0}
   ],
   "controls": [
     {"ch": 16, "x": 0.7, "y": 0.6, "w": 1.2, "h": 1.2, "kind": "encoder", "also": [160], "shape": "round", "face": "V-Pot 1"},
@@ -85,7 +88,16 @@
     {"ch": 221, "x": 20.5, "y": 5.4, "w": 1.4, "h": 0.8, "kind": "button", "lamp": "led", "face": "STOP"},
     {"ch": 222, "x": 22.1, "y": 5.4, "w": 1.4, "h": 0.8, "kind": "button", "lamp": "led", "face": "PLAY"},
     {"ch": 223, "x": 23.7, "y": 5.4, "w": 1.4, "h": 0.8, "kind": "button", "lamp": "led", "face": "REC"},
-    {"ch": 60, "x": 21.1, "y": 7.6, "w": 3.6, "h": 3.6, "kind": "encoder", "shape": "round", "face": "Jog"}
+    {"ch": 60, "x": 21.1, "y": 7.6, "w": 3.6, "h": 3.6, "kind": "encoder", "shape": "round", "face": "Jog"},
+    {"ch": 168, "x": 22.1, "y": 0.6, "w": 1.4, "h": 0.6, "kind": "button", "lamp": "led", "face": "TRACK"},
+    {"ch": 182, "x": 20.5, "y": 11.8, "w": 1.0, "h": 0.6, "kind": "button", "lamp": "led", "face": "F1"},
+    {"ch": 183, "x": 21.7, "y": 11.8, "w": 1.0, "h": 0.6, "kind": "button", "lamp": "led", "face": "F2"},
+    {"ch": 184, "x": 22.9, "y": 11.8, "w": 1.0, "h": 0.6, "kind": "button", "lamp": "led", "face": "F3"},
+    {"ch": 185, "x": 24.1, "y": 11.8, "w": 1.0, "h": 0.6, "kind": "button", "lamp": "led", "face": "F4"},
+    {"ch": 186, "x": 20.5, "y": 12.7, "w": 1.0, "h": 0.6, "kind": "button", "lamp": "led", "face": "F5"},
+    {"ch": 187, "x": 21.7, "y": 12.7, "w": 1.0, "h": 0.6, "kind": "button", "lamp": "led", "face": "F6"},
+    {"ch": 188, "x": 22.9, "y": 12.7, "w": 1.0, "h": 0.6, "kind": "button", "lamp": "led", "face": "F7"},
+    {"ch": 189, "x": 24.1, "y": 12.7, "w": 1.0, "h": 0.6, "kind": "button", "lamp": "led", "face": "F8"}
   ],
   "roles": [
     {"role": "go", "ch": 222, "seed": true},
@@ -101,6 +113,22 @@
     {"ch": 16897, "job": "groupLevel", "n": 5},
     {"ch": 20993, "job": "groupLevel", "n": 6},
     {"ch": 25089, "job": "groupLevel", "n": 7},
-    {"ch": 29185, "job": "groupLevel", "n": 8}
+    {"ch": 29185, "job": "groupLevel", "n": 8},
+    {"ch": 144, "job": "flashGroup", "n": 1},
+    {"ch": 145, "job": "flashGroup", "n": 2},
+    {"ch": 146, "job": "flashGroup", "n": 3},
+    {"ch": 147, "job": "flashGroup", "n": 4},
+    {"ch": 148, "job": "flashGroup", "n": 5},
+    {"ch": 149, "job": "flashGroup", "n": 6},
+    {"ch": 150, "job": "flashGroup", "n": 7},
+    {"ch": 151, "job": "flashGroup", "n": 8},
+    {"ch": 182, "job": "subGo"},
+    {"ch": 183, "job": "previousSong"},
+    {"ch": 184, "job": "nextSong"},
+    {"ch": 185, "job": "blind"},
+    {"ch": 186, "job": "editLiveStore"},
+    {"ch": 187, "job": "blackout"},
+    {"ch": 188, "job": "fadeStop", "n": 5},
+    {"ch": 189, "job": "clearSelection"}
   ]
 }
