@@ -906,7 +906,8 @@ void SurfaceMap_Test::aClickGivesAControlAJob()
     QVERIFY(faderJobs.contains(QStringLiteral("size")));
     QVERIFY(!faderJobs.contains(QStringLiteral("go")));
     QCOMPARE(faderJobs.mid(faderJobs.size() - 2), QStringList({ QStringLiteral("other"), QStringLiteral("none") }));
-    QCOMPARE(keys(knob1), QStringList({ QStringLiteral("other"), QStringLiteral("none") }));
+    // A knob: the Grand Master (Q368: a slider or a knob), else the page's.
+    QCOMPARE(keys(knob1), QStringList({ QStringLiteral("gm"), QStringLiteral("other"), QStringLiteral("none") }));
     // The jobs now are ticked: PLAY is GO.
     bool playIsGo = false;
     for (const SurfaceMaps::Job &j : maps.jobsFor(0, kPlay))
@@ -1332,9 +1333,13 @@ void SurfaceMap_Test::theGrandMasterIsNeverOnAButton()
         }
     QVERIFY2(keys.isEmpty(), qPrintable(QStringLiteral("the Grand Master offered on keys: ") + keys.join(QStringLiteral(", "))));
     QVERIFY(offers(0, 4103));                       // an APC40 track fader
-    // The LPD8's K1 is a knob, and its Grand Master by default: offered, and ticked.
+    /* The LPD8's K1 is a knob (its Grand Master by default, but the APC40
+       seeded first holds it here): offered, given, and ticked. */
     const int k1 = maps.view(1)->layout().indexOf(0);
     QVERIFY(k1 >= 0 && maps.view(1)->layout().controls().at(k1).turns());
+    QVERIFY(offers(1, 0));
+    QString givenWhy;
+    QVERIFY2(maps.applyJob(1, 0, QStringLiteral("gm"), &givenWhy), qPrintable(givenWhy));
     bool ticked = false;
     for (const SurfaceMaps::Job &j : maps.jobsFor(1, 0))
         if (j.key == QLatin1String("gm"))
