@@ -2240,7 +2240,6 @@ void SurfaceSim_Test::theIconP1mLeavesAShowsOwnJobsAlone()
 void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
 {
     loadAllProfiles(m_doc);
-    InputOutputMap *iom = m_doc->inputOutputMap();
     runList(m_doc);         // group "All" and a cue list on the Run tab
     // Ten groups in all, each with a fixture of its own (SEL selects it).
     while (m_doc->fixtureGroups().size() < 10)
