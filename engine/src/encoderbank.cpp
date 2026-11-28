@@ -87,7 +87,7 @@ const Preset kPresets[] = {
        V-Pots (sign-magnitude with bit 6 set counter-clockwise: the
        opposite of SignedBit, so reversed), pushes and Bank keys. Its rings are left
        dark: a Mackie ring takes a mode and a position, not a level. */
-    { "icon-p1m", "iCON P1-M (V-Pots)",
+    { "icon-p1m", "iCON P1-M (V-Pots)",   // units-ok: the board P1-M, not a length
       "Its Mackie Control layer in iMap: the V-Pots send CC 16-23 (bit 6 the direction), their pushes are notes "
       "32-39, BANK right and left (notes 47 and 46) step the banks. The rings stay dark.",
       EncoderBank::SignedBit, true, 8, CC(16), NOTE(32), -1, NOTE(47), NOTE(46), -1, -1 },
