@@ -52,6 +52,7 @@
 #include "showfeatures.h"
 #include "deskrecord.h"
 #include "controlmap.h"
+#include "blackoutkeyguard.h"
 #include "surfacepages.h"
 #include "pageset.h"
 #include "inputpatch.h"
@@ -110,6 +111,21 @@ QString roleWord(const QString &key)
     bool ok = false;
     const DeskRecord::Role r = roleOfKey(key, &ok);
     return ok ? DeskRecord::roleName(r) : QString();
+}
+
+/** The job picker's Blackout, with the hold the Blackout key guard asks (Q369). */
+QString blackoutJobText(BlackoutKeyGuard::Mode mode)
+{
+    switch (mode)
+    {
+        case BlackoutKeyGuard::AlwaysGuarded:
+            return SurfaceMaps::tr("Blackout (Hold 1 s)");
+        case BlackoutKeyGuard::NeverGuarded:
+            return SurfaceMaps::tr("Blackout");
+        case BlackoutKeyGuard::GuardedInOperate:
+        default:
+            return SurfaceMaps::tr("Blackout (Hold 1 s in Operate)");
+    }
 }
 
 /** One owner as the tooltip says it. */
@@ -337,8 +353,8 @@ void SurfaceMapView::refresh()
             cell.group = Board;
             cell.job = tr("Shift");
             lines << tr("The %1's Shift key: held with STOP it stops everything (where STOP asks for it), "
-                        "held with GO it releases a stop, and held with a Shift+ job (Blackout, Fade and "
-                        "stop, Clear the selection) it does that job.").arg(m_layout.name().toHtmlEscaped());
+                        "held with GO it releases a stop, and held with a Shift+ job (Fade and stop, "
+                        "Clear the selection) it does that job.").arg(m_layout.name().toHtmlEscaped());
         }
         else if (pages != nullptr && pages->owns(m_universe, c.channel))
         {
@@ -1768,13 +1784,16 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
             add(QStringLiteral("tap:%1").arg(m), speed->name(m), isJob(ControlMap::TapTarget, quint32(m)), true, tap);
         add(QStringLiteral("blind"), tr("Blind"), isJob(ControlMap::BlindTarget, 0));
         add(QStringLiteral("store"), tr("Edit Live: Store"), isJob(ControlMap::EditLiveStoreTarget, 0));
-        /* The dangerous ones take two controls: Shift held, as Shift+STOP.
-           A board with no Shift cannot have them (the operator rules). */
+        /* Blackout follows the Blackout key guard on every board (Q369):
+           held for a second where it says (Settings ▸ General ▸ Show
+           Controls), so it needs no Shift. */
+        add(QStringLiteral("blackout"), blackoutJobText(cm->blackoutGuard()->mode()),
+            isJob(ControlMap::BlackoutTarget, 0), c.channel != cm->shiftChannelOf(universe));
+        /* The other dangerous ones take two controls: Shift held, as
+           Shift+STOP. A board with no Shift cannot have them (the operator rules). */
         const bool shift = m_doc->controlMap()->shiftChannelOf(universe) != 0xFFFFFFFF
                            && c.channel != m_doc->controlMap()->shiftChannelOf(universe);
         const QString needs = tr("needs a Shift key");
-        add(QStringLiteral("blackout"), shift ? tr("Blackout (Shift+)") : tr("Blackout (%1)").arg(needs),
-            isJob(ControlMap::BlackoutTarget, 0), shift);
         add(QStringLiteral("clear"), shift ? tr("Clear the Selection (Shift+)")
                                            : tr("Clear the Selection (%1)").arg(needs),
             isJob(ControlMap::ClearSelectionTarget, 0), shift);
@@ -1792,9 +1811,13 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
                     set.pages().at(p).key == c.channel);
         }
     }
-    else if (c.isFader())
-    {
+    /* The Grand Master is a continuous control's alone (board Q368): a
+       fader, a knob or an encoder, never a key -- a button would slam the
+       stage to full or black. */
+    if (!key)
         add(QStringLiteral("gm"), tr("Grand Master"), isRole(DeskRecord::GrandMaster));
+    if (c.isFader())
+    {
         const QString level = tr("A Group's Level");
         if (groups.isEmpty())
             add(QStringLiteral("level"), tr("A Group's Level (the show has no fixture groups)"), false, false);
@@ -1993,6 +2016,9 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
                                                            : tr("%1 takes a key.").arg(cm->targetName(job)));
         if (!cm->targetExists(job))
             return refuse(tr("That is not in the show any more."));
+        // Blackout on the Shift key would arm with every Shift+STOP (Q369).
+        if (job.type == ControlMap::BlackoutTarget && cm->shiftChannelOf(universe) == c.channel)
+            return refuse(tr("%1 is this board's Shift key: give Blackout another key.").arg(c.face));
         // Two controls, never one press: a board with a Shift key only.
         if (ControlMap::isGuardedJob(job.type)
             && (cm->shiftChannelOf(universe) == 0xFFFFFFFF || cm->shiftChannelOf(universe) == c.channel))
@@ -2041,7 +2067,12 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
     else if (key == QLatin1String("stop"))
         assign(DeskRecord::Stop);
     else if (key == QLatin1String("gm"))
+    {
+        // A fader, a knob or an encoder; never a key (Q368).
+        if (!c.isFader() && !c.turns())
+            return refuse(tr("The Grand Master takes a fader or a knob: %1 is a button.").arg(c.face));
         assign(DeskRecord::GrandMaster);
+    }
     else if ((key == QLatin1String("page-prev") || key == QLatin1String("page-next") || key.startsWith(QLatin1String("page:")))
              && desk->isDeskControl(universe, c.channel))
     {

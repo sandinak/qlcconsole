@@ -78,6 +78,14 @@ private slots:
     /** Surface pages: the Groups page's fader picks the group up before it
      *  moves it (Q299); a page with no jobs yet lights its key dim. */
     void theGroupsFaderPicksUpAndAnEmptyPageIsDim();
+    /** Board Q369: the PMJ's O follows the Blackout key guard -- one press
+     *  in Design, held 1 s in Operate (the footer shows it arming), and the
+     *  setting's other two choices; a board pulled while O is held does
+     *  nothing. */
+    void theBlackoutKeyIsGuardedInOperate();
+    /** Board Q369: Settings ▸ General ▸ Show Controls has the guard's
+     *  three choices, the default first; OK applies it. */
+    void settingsChoosesTheBlackoutKeyGuard();
 
 private:
     void makeShow();

@@ -160,6 +160,13 @@ public:
     bool anySet() const;
     State state(Role role) const;
     bool isLive(Role role) const { return state(role) == Live; }
+    /** Whether a control is known to be a button (board Q368): its input
+     *  profile's channel is not a slider, knob or encoder, or with no such
+     *  channel, the board's drawing makes it a key or a pad. False when
+     *  nothing says (an OSC fader, a MIDI box with no profile). The Grand
+     *  Master is never on one: rebind() drops it, and says so in the Board
+     *  Log. */
+    bool isKnownButton(quint32 universe, quint32 channel) const;
     /** The universe @p role reaches the program on now; invalid when not live. */
     quint32 universeOf(Role role) const;
     /** The roles whose device is @p universe's: live there, or (not live)

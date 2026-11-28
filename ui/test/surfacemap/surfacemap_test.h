@@ -97,9 +97,18 @@ private slots:
      *  the Shift+ ones said so), a fader job takes a fader, one job per
      *  control, and Undo puts a moved job back. */
     void theBoardJobsAreInThePicker();
-    /** A board with no Shift: Blackout, Fade and stop and Clear are not
-     *  given; one from a file is dark and its press refused, said. */
+    /** A board with no Shift: Fade and stop and Clear are not given; one
+     *  from a file is dark and its press refused, said. Blackout is given
+     *  (Q369: the Blackout key guard's hold, not Shift). */
     void aBoardWithNoShiftHasNoShiftJobs();
+    /** Board Q368: the Grand Master only on a fader, knob or encoder --
+     *  never offered or given on a key; no shipped profile or layout puts
+     *  it on one; this computer's on a button is dropped, said in the
+     *  Board Log. */
+    void theGrandMasterIsNeverOnAButton();
+    /** Board Q368: a show whose Grand Master input is a button loads
+     *  without it; the Board Log and the footer say why. */
+    void aShowsGrandMasterOnAButtonIsDropped();
     /** Each board job fires from a press on the simulated APC40; the
      *  guarded ones refuse a single press and fire with Shift held. */
     void everyBoardJobFiresFromTheBoard();

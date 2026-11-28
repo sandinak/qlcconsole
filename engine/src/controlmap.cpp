@@ -38,6 +38,7 @@
 #include "deskrecord.h"
 #include "encoderbank.h"
 #include "surfacepages.h"
+#include "blackoutkeyguard.h"
 #include "editlive.h"
 #include "inputpatch.h"
 #include "universe.h"
@@ -104,6 +105,14 @@ ControlMap::ControlMap(Doc *doc)
     m_surfacePages = new SurfacePages(doc);
     m_surfacePages->setParent(this);
     m_editLive = new EditLive(doc, m_surfacePages, this);
+    /* Every board key's Blackout (Q369): held where the guard says. What
+       this map's own keys toggled is said as a fire; any toggle lights. */
+    m_blackoutGuard = new BlackoutKeyGuard(doc, this);
+    connect(m_blackoutGuard, &BlackoutKeyGuard::toggled, this, [this](bool on) {
+        if (m_blackoutGuard->lastSource().startsWith(QLatin1String("map:")))
+            emit fired(on ? tr("Blackout on") : tr("Blackout off"));
+        slotLampsMayHaveChanged();
+    });
     // The show's encoder bank on a board rests that board's pages.
     connect(m_encoderBank, &EncoderBank::deviceChanged, m_surfacePages, &SurfacePages::rescan);
     // A function deleted takes its binding with it.
@@ -334,6 +343,7 @@ void ControlMap::reset()
     // A Flash held, a Shift held and the faders' places: the new show's own.
     for (quint32 g : QSet<quint32>(m_flashHeld))
         flashGroup(g, false);
+    m_blackoutGuard->cancel();      // a key arming as the show went: never fires into the next
     m_shiftDown.clear();
     m_pickups.clear();
     m_pickupJob.clear();
@@ -1555,6 +1565,12 @@ bool ControlMap::press(const Binding &b, bool placeLive)
 
 void ControlMap::release(const Binding &b)
 {
+    // A held Blackout key's release lets go of its arming, whatever its mode (Q369).
+    if (b.target.type == BlackoutTarget)
+    {
+        releaseJob(b);
+        return;
+    }
     if (b.mode != Momentary)
         return;
     switch (b.target.type)

@@ -62,6 +62,7 @@
 #undef private
 #undef protected
 #include "controlmap.h"
+#include "blackoutkeyguard.h"
 
 static const QKeySequence keySequenceA(Qt::Key_A);
 static const QKeySequence keySequenceB(Qt::Key_B);
@@ -773,6 +774,30 @@ void VCButton_Test::input()
 
     // Test that blackout gets toggled thru ext input
     btn.setAction(VCButton::Blackout);
+    /* Board Q369: from a board it is a Blackout key. In Operate (the
+       default guard) one press does nothing: it is held for the hold. */
+    BlackoutKeyGuard *guard = m_doc->controlMap()->blackoutGuard();
+    QCOMPARE(guard->mode(), BlackoutKeyGuard::GuardedInOperate);
+    guard->setHoldMs(120);
+    QSignalSpy said(guard, &BlackoutKeyGuard::said);
+    btn.slotInputValueChanged(0, 0, 255);
+    QVERIFY(guard->isArming());
+    QCOMPARE(m_doc->inputOutputMap()->blackout(), false);
+    btn.slotInputValueChanged(0, 0, 0);             // let go at once
+    QVERIFY(!guard->isArming());
+    QTest::qWait(200);
+    QVERIFY2(!m_doc->inputOutputMap()->blackout(), "a single press of a board's Blackout key made a blackout in Operate");
+    QCOMPARE(said.count(), 1);
+    QVERIFY(said.first().first().toString().contains("let go too soon"));
+    btn.slotInputValueChanged(0, 0, 255);           // held
+    QTRY_VERIFY(m_doc->inputOutputMap()->blackout());
+    btn.slotInputValueChanged(0, 0, 0);
+    QVERIFY(m_doc->inputOutputMap()->blackout());
+    btn.slotInputValueChanged(0, 0, 255);
+    QTRY_VERIFY(!m_doc->inputOutputMap()->blackout());
+    btn.slotInputValueChanged(0, 0, 0);
+    // Never guarded: each press toggles it, as before.
+    guard->setMode(BlackoutKeyGuard::NeverGuarded);
     btn.slotInputValueChanged(0, 0, 1);
     QCOMPARE(m_doc->inputOutputMap()->blackout(), true);
     btn.slotInputValueChanged(0, 0, 0);
@@ -781,6 +806,8 @@ void VCButton_Test::input()
     QCOMPARE(m_doc->inputOutputMap()->blackout(), false);
     btn.slotInputValueChanged(0, 0, 0);
     QCOMPARE(m_doc->inputOutputMap()->blackout(), false);
+    guard->setMode(BlackoutKeyGuard::defaultMode());
+    guard->setHoldMs(BlackoutKeyGuard::kHoldMs);
 
     // Test that panic gets toggled thru ext input
     m_doc->masterTimer()->startFunction(sc);

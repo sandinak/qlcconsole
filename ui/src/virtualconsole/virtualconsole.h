@@ -97,6 +97,11 @@ public:
     /** Puts the Grand Master's input back (a Move It Here that could not
      *  finish, ControlOwners::releaseAll()). Marks the show modified. */
     void restoreGrandMasterInput(quint32 universe, quint32 channel);
+    /** The show's Grand Master input is never a button (board Q368): on a
+     *  control known to be one (DeskRecord::isKnownButton()) it is dropped,
+     *  the show marked modified, and grandMasterDropped() says why (the
+     *  Board Log too). postLoad() asks. */
+    void dropGrandMasterOnAButton();
 
 private:
     VCProperties m_properties;
@@ -454,6 +459,8 @@ public:
 
 signals:
     void loaded();
+    /** dropGrandMasterOnAButton() dropped it: @a why for the footer. */
+    void grandMasterDropped(const QString &why);
 };
 
 /** @} */

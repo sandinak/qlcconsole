@@ -48,6 +48,8 @@ private slots:
     /** A squeezed chip shrinks to its icon before it goes; a chip that is
      *  gone takes its icon with it */
     void aSqueezedChipKeepsItsIconBeforeItGoes();
+    /** Board Q367: the venue chip squeezed to its icon names the venue on hover. */
+    void anIconOnlyVenueChipNamesTheVenueOnHover();
 
 private:
     App *m_app = nullptr;

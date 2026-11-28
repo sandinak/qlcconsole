@@ -78,6 +78,7 @@
 #include "effectscriptrunner.h"
 #include "vcbutton.h"
 #include "controlmap.h"
+#include "blackoutkeyguard.h"
 #include "function.h"
 #include "apputil.h"
 #include "chaser.h"
@@ -792,6 +793,23 @@ void VCButton::slotInputValueChanged(quint32 universe, quint32 channel, uchar va
                                  caption().isEmpty() ? tr("a Virtual Console button") : caption()))
             return;
 
+        /* Played from a board, a Blackout button is a Blackout key: the
+           Blackout key guard's (Q369), held for a second in Operate by
+           default; its release lets go of an arming. A click on the
+           screen acts at once, as the toolbar's Blackout. */
+        if (m_action == Blackout && cm != nullptr)
+        {
+            BlackoutKeyGuard *guard = cm->blackoutGuard();
+            const QString source = QStringLiteral("vc:%1").arg(id());
+            if (value > 0)
+                guard->press(source, universe, caption().isEmpty() ? tr("the Blackout button") : caption());
+            else
+            {
+                guard->release(source);
+                updateFeedback();
+            }
+            return;
+        }
         if (m_action == Flash)
         {
             // Keep the button depressed only while the external button is kept down.

@@ -14,6 +14,9 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Fixed
 
+- **A board's Blackout key no longer blacks out a running show on one press** (board Q369): every board key that turns Blackout on or off (a Blackout job on any board, the PMJ's **O**, a Virtual Console Blackout button played from a board) follows one setting, **Settings ▸ General ▸ Show Controls ▸ Blackout key guard**: *Guarded in Operate only* (the default: hold the key for 1 s in Operate, the footer shows it arming; one press in Design), *Always guarded* or *Never guarded*. Blackout no longer needs Shift, so a board without one can have it. The emergency stop is never held.
+- **The Grand Master is never on a button** (board Q368): the map offers it on a fader, a knob or an encoder only (the LPD8's knob K1 now shows it), refuses it on a key, and a show or this computer's desk that had it on a button loads without it, saying why in the footer and the Board Log.
+- **An icon-only footer chip names what it says on hover** (board Q367): the venue chip squeezed to its pin at 1024 wide shows *Venue: Lincoln HS* and its tooltip when you hover the pin.
 - **Timeline drop when scrolled sideways**: a file or function dropped on
   the pinned track-name column is refused, as it is unscrolled; it used to
   land on the hidden time behind the column (the check read the scene x,

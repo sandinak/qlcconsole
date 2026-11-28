@@ -472,28 +472,59 @@ a click opens its map.
 | **Tap the Tempo ▸ N** | Taps speed master N: its tempo from your last taps. | Ready. |
 | **Blind** | The toolbar's **Blind** button: a mute in Design, the Blind view in Operate. One press on, the next off. | Bright while Blind is on. |
 | **Edit Live: Store** | Edit Live's **Store**: the trims are kept in the cue's looks (one undo step). Nothing to store, it says so. | Ready while there are trims. |
-| **Blackout (Shift+)** | Blackout on, the next one off. **Hold Shift and press the key.** | Bright while blacked out. |
+| **Blackout (Hold 1 s in Operate)** | Blackout on, the next one off. In Operate, **hold the key for 1 s**: the footer shows it arming. In Design one press. The hold follows the **Blackout key guard** ([A Blackout key](#a-blackout-key)). | Bright while blacked out. |
 | **Fade and Stop (Shift+) ▸ N s** | Everything fades out over N seconds and stops, as the toolbar's **Fade and stop**. **Hold Shift and press the key.** | Ready while something runs. |
 | **Clear the Selection (Shift+)** | The fixtures selected in Build are let go of. **Hold Shift and press the key.** | Ready while fixtures are selected. |
 | **Page ◀**, **Page ▶**, **Page: name** | The board's page (this computer's). | Lit while there is a page that way. |
 
-| On a fader | What it does |
+| On a fader (a knob or an encoder: the Grand Master only) | What it does |
 |---|---|
-| **Grand Master** | The Grand Master (this computer's desk). |
+| **Grand Master** | The Grand Master (this computer's desk). On a fader, a knob or an encoder only, never a key or a pad (board Q368): a button would put the stage at full on the press and black on the release. |
 | **A Group's Level ▸ N** | Group N's master: its lights scaled by the fader, as the Grand Master scales everything. Giving the job turns the group's master on, at full, so nothing changes until you move the fader. It waits to be picked up: bring the fader to the group's level (the footer says where) and it follows. All the way down is always taken at once. A board that has just come back does not move it. |
 | **Effect Speed ▸ N** | Speed master N's rate: the middle is the tempo as set, the top twice it, the bottom stopped. It waits to be picked up: until the fader reaches the rate, the footer says where to move it. |
 | **Effect Size** | How far every playing effect goes over what is under it: the top as made, half way half as far, the bottom none. Picked up at the top (where it starts). Not saved: it is the fader's place. |
 
-A knob or encoder turns what the page says.
+A knob or encoder turns what the page says, unless you make it the Grand
+Master.
 
-**Two controls for the dangerous ones.** Blackout, Fade and stop and Clear
-the selection never fire on one press: hold the board's **Shift** and press
-the key, as Shift+Stop. A press alone does nothing and the footer says
-*Blackout takes two controls: hold Shift and press …*; a Shift pressed and let
-go first does not count. A board with no Shift key (the APC mini mk2, the PMJ)
-cannot be given them: the list greys them out with *needs a Shift key*. The
-**APC40 mkII**'s **Shift** (bottom right, beside **Bank**) is its Shift; the
-**FaderPort 2**'s is its own.
+**A Grand Master on a button is dropped.** A show saved with its Grand
+Master's input on a button, or this computer's Grand Master kept on one (an
+earlier build, a learn with no profile), loads without it. The footer and
+the board's **Board Log** say *Grand Master on … dropped: it is a button*.
+Give it a fader on the map.
+
+**Two controls for the dangerous ones.** Fade and stop and Clear the
+selection never fire on one press: hold the board's **Shift** and press the
+key, as Shift+Stop. A press alone does nothing and the footer says
+*Fade and stop takes two controls: hold Shift and press …*; a Shift pressed
+and let go first does not count. A board with no Shift key (the APC mini
+mk2, the PMJ) cannot be given them: the list greys them out with *needs a
+Shift key*. The **APC40 mkII**'s **Shift** (bottom right, beside **Bank**) is
+its Shift; the **FaderPort 2**'s is its own. Blackout is held instead
+([A Blackout key](#a-blackout-key)), so every board can have it.
+
+### A Blackout key
+
+Every board key that turns Blackout on or off follows one setting, the
+**Blackout key guard** (**Settings ▸ General ▸ Show Controls**, this
+computer's): a Blackout job from the map on any board, the PMJ's **O**, and
+a Virtual Console Blackout button played from a board.
+
+| Blackout key guard | In Design | In Operate |
+|---|---|---|
+| **Guarded in Operate only** (the default) | One press. | Hold the key for 1 s. |
+| **Always guarded** | Hold the key for 1 s. | Hold the key for 1 s. |
+| **Never guarded** | One press. | One press. |
+
+Held, the footer says *Blackout: arming — keep holding O for 1 s.* (*Blackout
+off: arming …* when it is on); at 1 s it changes and the footer says
+*Blackout on* or *Blackout off*. Let go sooner and nothing changes: the
+footer says *Blackout not changed: let go too soon*. A board unplugged while
+its key is held changes nothing. One key arms at a time.
+
+The emergency stop is not Blackout: it is never held, whatever this says.
+The toolbar's **Blackout** button and its shortcut are on the screen, not a
+board: they act at once, as a click on a Virtual Console Blackout button does.
 
 Decided: **Blind** and **Edit Live: Store** are one press. Blind never
 darkens a live show (in Operate it is the Blind view; in Design a mute you
@@ -532,8 +563,8 @@ The **MaizeDMX Playback Controller** shows up as **USB2.0-MIDI** (a name many
 USB MIDI boxes share): patch it with the profile **MaizeDMX Playback
 Controller**. The map and its default roles come from the profile, never the
 port's name. Its **BO** key is printed Blackout; the map says *Blackout
-(coming)*. Blackout takes two controls (Shift and the key) and the MaizeDMX
-has no Shift key, so the key can be given another job but not Blackout. The small circles above the
+(coming)*. Give it **Blackout** on the map: it follows the Blackout key
+guard ([A Blackout key](#a-blackout-key)), as every board does. The small circles above the
 faders (*LED 1* to *LED 11*) are lights on the board, not knobs: the map
 draws them as lamps. **X7** is its **Colour** page and **X9** its **Move**
 page (see [Pages](#pages)), each lit while it is on; its lamps need its
@@ -1057,8 +1088,9 @@ Any other controller that happens to send the same MIDI channel 9 notes or
 CCs does nothing to it, and the PMJ's lights are sent only to the universe
 the profile is patched on.
 
-- **Master** is the Grand Master. **O** is Blackout (a toggle, not a stop),
-  **Set** is Blind.
+- **Master** is the Grand Master. **O** is Blackout (a toggle, not a stop):
+  one press in Design, held for 1 s in Operate, as the **Blackout key guard**
+  says ([A Blackout key](#a-blackout-key)). **Set** is Blind.
 - **Ch 1-10** and **Enc 1-4** do the job of the page on now ([Pages](#pages)):
   on **Looks** the faders edit the open palette (Colour: R G B White Amber
   UV; Dimmer: intensity) or, with fixtures selected, their intensity, and
@@ -1337,14 +1369,15 @@ after any build that changes a surface, and say which build.
 Start with a show that has a fixture group and a cue list with two or more
 songs as the Run tab's list, in Design, the APC40 mkII plugged in.
 
-1. **Blackout with Shift.** Open **Connections ▸ Control surfaces**, click
-   **Clip 1-1** (top left pad) on the APC40's map ▸ **Blackout (Shift+)**.
-   *Expect:* the pad on the map says *Shift+Blackout*; on the board it is
-   lit. Press the pad alone. *Expect:* no blackout; the footer says
-   *Blackout takes two controls: hold Shift and press …*. Hold **Shift**
-   (bottom right, beside **Bank**) and press the pad. *Expect:* the stage
-   goes black, the toolbar's Blackout is on and the pad is bright. Shift +
-   pad again. *Expect:* the stage comes back.
+1. **Blackout, held in Operate.** Open **Connections ▸ Control surfaces**,
+   click **Clip 1-1** (top left pad) on the APC40's map ▸ **Blackout (Hold
+   1 s in Operate)**. *Expect:* the pad on the map says *Blackout*; on the
+   board it is lit. In Design press it once. *Expect:* the stage goes
+   black, the pad is bright; press again, it comes back. Switch to Operate
+   and tap it. *Expect:* no blackout; the footer says *Blackout not changed:
+   let go too soon*. Hold it. *Expect:* the footer says *Blackout: arming*,
+   and after about a second the stage goes black. Hold it again to bring
+   the stage back.
 2. **Flash a group.** Click **Clip 1-2** ▸ **Flash a Group ▸** your group.
    Hold the pad. *Expect:* that group at full while held, the pad bright;
    let go, the stage as it was.
@@ -1557,6 +1590,14 @@ Start with the app open and a show loaded, every board unplugged.
    Operate -- switch to Design to edit.* or *Encoders are off in
    Operate…* once a second at most.
 4. In Operate move the **Master** fader. *Expect:* the Grand Master follows.
+4a. **O, the Blackout key (Q369).** In Design press **O** once. *Expect:*
+   the stage goes black and **O** blinks; press again, it comes back. In
+   Operate tap **O**. *Expect:* nothing changes; the footer says *Blackout
+   not changed: let go too soon*. Hold **O**. *Expect:* the footer says
+   *Blackout: arming — keep holding O for 1 s.*, and after about a second
+   the stage goes black. Hold it again to bring the stage back. Hold **O**
+   and pull the USB cable before a second passes. *Expect:* nothing
+   changes.
 5. Patch a second MIDI controller that can send channel 9 (or send CC 0 on
    channel 9 from a MIDI tool) on another universe. *Expect:* the Grand
    Master does not move.

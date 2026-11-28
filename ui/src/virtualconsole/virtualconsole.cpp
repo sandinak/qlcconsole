@@ -67,6 +67,10 @@
 #include "showreview.h"
 #include "functionwizard.h"
 #include "doc.h"
+#include "deskrecord.h"
+#include "controlmap.h"
+#include "surfacesetup.h"
+#include "surfaceboardlog.h"
 
 #define SETTINGS_VC_SIZE "virtualconsole/size"
 
@@ -247,6 +251,31 @@ void VirtualConsole::clearGrandMasterInput()
         return;
     m_properties.setGrandMasterInputSource(InputOutputMap::invalidUniverse(), QLCChannel::invalid());
     m_doc->setModified();
+}
+
+void VirtualConsole::dropGrandMasterOnAButton()
+{
+    /* The show's Grand Master input on a button (board Q368: a slider or a
+       knob only): a press would jump the stage to full, its release to
+       black. A show saved with one loads without it, and the Board Log and
+       the footer say why. */
+    const quint32 universe = m_properties.grandMasterInputUniverse();
+    if (universe == InputOutputMap::invalidUniverse() || m_doc->deskRecord() == nullptr)
+        return;
+    const quint32 channel = m_properties.grandMasterInputChannel() & 0xFFFF;
+    if (!m_doc->deskRecord()->isKnownButton(universe, channel))
+        return;
+    ControlMap *cm = m_doc->controlMap();
+    const QString name = cm != nullptr ? cm->controlName(universe, channel)
+                                       : tr("channel %1").arg(channel + 1);
+    m_properties.setGrandMasterInputSource(InputOutputMap::invalidUniverse(), QLCChannel::invalid());
+    m_doc->setModified();
+    const QString why = tr("The show's Grand Master on %1 dropped: it is a button, and the Grand Master "
+                           "takes a fader or a knob (a press would jump the stage to full, its release "
+                           "to black). Give it a fader in Connections \u25b8 Control surfaces.").arg(name);
+    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+        ss->boardLog()->note(universe, why);
+    emit grandMasterDropped(why);
 }
 
 void VirtualConsole::restoreGrandMasterInput(quint32 universe, quint32 channel)
@@ -2186,6 +2215,7 @@ void VirtualConsole::postLoad()
     m_doc->inputOutputMap()->setGrandMasterValue(255);
     m_doc->inputOutputMap()->setGrandMasterValueMode(m_properties.grandMasterValueMode());
     m_doc->inputOutputMap()->setGrandMasterChannelMode(m_properties.grandMasterChannelMode());
+    dropGrandMasterOnAButton();
 
     /* Go through widgets, check IDs and register */
     /* widgets to the map */
