@@ -44,6 +44,11 @@
 #include <time.h>
 #endif
 #include <cstdio>
+#if defined(Q_OS_MACOS)
+#include <malloc/malloc.h>
+#elif defined(Q_OS_LINUX) && defined(__GLIBC__)
+#include <malloc.h>
+#endif
 
 #include "../../../engine/test/common/stdprelude.h"
 // The plugin is put in the Doc's cache by hand; the views are read inside.
@@ -469,6 +474,8 @@ void ShowScale_Test::theEngineKeepsItsFrame()
     for (int u = 0; u < ScaleRig::kUniverses; ++u)
         before[u] = m_output->m_frames[u].load();
     const MasterTimer::FrameTiming t0 = mt->frameTiming();
+    QElapsedTimer window;
+    window.start();
     samples.on = true;
     for (int s = 0; s < 3; ++s)
     {
@@ -476,6 +483,7 @@ void ShowScale_Test::theEngineKeepsItsFrame()
         settle(1000);
     }
     samples.on = false;
+    const double windowMs = window.elapsed();
     const MasterTimer::FrameTiming t1 = mt->frameTiming();
     disconnect(c);
     int fewest = INT_MAX, most = 0, fewestAt = -1;
@@ -521,7 +529,28 @@ void ShowScale_Test::theEngineKeepsItsFrame()
     REPORT("universe frame tick-to-output p50 %.2f p95 %.2f p99 %.2f ms; sent per universe %d-%d (fewest: U%d)",
            histQuantile(0.5), histQuantile(0.95), histQuantile(0.99), fewest, most, fewestAt + 1);
 
-    QVERIFY(walls.size() > 50);
+    /* The timer ran every frame it had the chance to: a frame takes its
+       period, or its own time when it overran it, so the window held
+       windowMs over the frames' average of those (both measured on the
+       timer's thread, by the frames themselves) --
+       150 at 50 Hz on a machine that keeps up. CI's Linux coverage build
+       ran 45 in its 3 s (2026-11-28: ticks up to 584 ms, p95 287), and a
+       fixed "more than 50" failed it -- the count it can run is its own.
+       A timer that sat idle when it could have ticked falls short of it;
+       a slow machine does not. That is wall-clock, so a budget scaled to
+       the machine like its siblings (asserted in Release, as the late
+       frames and the p95 below). At least 20 frames measured, for a p95 to
+       read, is asserted in every build. */
+    double slotMs = 0;
+    for (double w : walls)
+        slotMs += qMax(periodMs, w);
+    const double chance = walls.empty() ? 0.0 : windowMs / (slotMs / double(walls.size()));
+    REPORT("  (%d frames in %.0f ms: the frames' own pace allowed %.0f)", int(walls.size()), windowMs, chance);
+    QVERIFY2(walls.size() >= 20,
+             qPrintable(QString("only %1 frames measured").arg(walls.size())));
+    BUDGET(double(walls.size()) * slowFactor() >= 0.8 * chance,
+           qPrintable(QString("the timer ran %1 frames where its frames' pace allowed %2")
+                      .arg(walls.size()).arg(chance)));
     // Every universe, every frame: as many sends as the timer had frames
     // (a frame or two either side at the window's edges).
     /* A machine running behind (a coverage build on CI: half the frames
@@ -693,15 +722,115 @@ void ShowScale_Test::whereAFrameGoes()
     mt->start();
 }
 
+/* The heap's bytes in use (what is allocated, not what the allocator holds
+   on to), MB; -1 where it can't be asked. */
+static double heapInUseMB()
+{
+#if defined(Q_OS_MACOS)
+    malloc_statistics_t st;
+    malloc_zone_statistics(nullptr, &st);
+    return double(st.size_in_use) / 1048576.0;
+#elif defined(Q_OS_LINUX) && defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
+    const struct mallinfo2 mi = mallinfo2();
+    return double(mi.uordblks + mi.hblkhd) / 1048576.0;
+#else
+    return -1.0;
+#endif
+}
+
+/* The Rig Overview on a look that holds still: the first cue going up,
+   the engine stopped, so nothing moves. Its frames throw the very same
+   rays, so after its first frames it keeps nothing new -- not a landing
+   (m_throws), not a pool's mesh (m_beamMeshes), not heap -- frame after
+   frame. A table that grows frame after frame shows here; in the show's
+   minute (memoryStaysFlatOverAMinute) the landings kept for moving beams
+   would hide it.
+
+   The heap is reported, not asserted. On ender (Qt 6.11.1) a still look's
+   frames keep nothing, and an injected 200 KB a frame shows in every
+   window (+0.61 MB per three); on val (Qt 6.9.3, Release, 16 cores) clean
+   code kept about 0.35 MB a frame, window after window (+1.04 +2.81
+   +1.02, 2026-11-28) -- the same as a leak, by this measure, and not yet
+   explained, so a bound would fail one host for good or pass a leak on
+   the other. Asserted: the tables the overview keeps. */
+void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
+{
+    Doc *doc = m_app->doc();
+    MasterTimer *mt = doc->masterTimer();
+    Monitor *mon = Monitor::instance();
+    QVERIFY(mon != nullptr);
+    StructureStudioView *overview = mon->stageOverviewView(true);
+    QVERIFY(overview != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(overview->isVisible(), 3000);
+    QElapsedTimer took;
+    took.start();
+    doc->setMode(Doc::Operate);
+    Function *list = doc->function(m_rig.cueChaser);
+    QVERIFY(list != nullptr);
+    list->start(mt, FunctionParent::master());
+    settle(400);                            // the first cue on its way up
+    mt->stop();                             // and nothing moves
+    auto frame = [overview]() {
+        overview->repaint();
+        QCoreApplication::processEvents();
+    };
+    for (int i = 0; i < 3; ++i)
+        frame();
+    const qsizetype throws = overview->m_throws.size(), meshes = overview->m_beamMeshes.size();
+    const int windows = 3, perWindow = 3;
+    QStringList grew;
+    for (int w = 0; w < windows; ++w)
+    {
+        const double h0 = heapInUseMB();
+        for (int i = 0; i < perWindow; ++i)
+            frame();
+        const double g = h0 >= 0 ? heapInUseMB() - h0 : 0.0;
+        grew << QString::asprintf("%+.2f", g);
+    }
+    REPORT("still look, Rig Overview: %lld landings, %lld meshes kept; heap over %d frames, by %d: %s MB "
+           "(%.1f s)", (long long)overview->m_throws.size(), (long long)overview->m_beamMeshes.size(),
+           windows * perWindow, perWindow, qPrintable(grew.join(' ')), took.elapsed() / 1000.0);
+    mt->start();
+    list->stop(FunctionParent::master());
+    settle(200);
+    doc->setMode(Doc::Design);
+
+    QVERIFY(throws > 0);                    // it does throw rays: the test means something
+    QCOMPARE(overview->m_throws.size(), throws);
+    QCOMPARE(overview->m_beamMeshes.size(), meshes);
+}
+
 /* A minute of the show (3,000 frames at 50 Hz), driven frame by frame so
    it takes the time the work does, not a minute: the timer's tick, every
    universe's frame, the values to the rig views as the app hands them
    over, a GO every two seconds. Resident memory after it against the show
-   loaded; and no growth over the second half (sampled every 5 s). */
+   loaded; and no growth over the second half (sampled every 5 s).
+
+   The Rig Overview is closed for it. What it keeps from frame to frame --
+   where each beam's rays landed (StructureStudioView::m_throws) -- grows
+   with the rays a moving show has it throw, up to its cap, and keeps the
+   room it grew to (a QHash does not shrink): it steps up 5-30 MB at a
+   time, whenever the beams the show lights and moves have thrown more rays
+   than it has room for. When that falls in the second half is the show's
+   order and the machine's pace, not a leak: GitHub's macOS runner
+   (2026-11-28) stepped up 7 MB at 35 s; on newaudio, over 300 s, the
+   table grew to 43 MB by 145 s and then held; with the overview closed
+   the same 300 s were flat to 0.3 MB. What the overview must not do --
+   keep anything new frame after frame -- is theOverviewKeepsNothingNew-
+   OnAStillLook's, where it can be told from a cache filling; here the
+   rest of the app (the engine, the scripts, the 2D plot drawing) is held
+   to flat. */
 void ShowScale_Test::memoryStaysFlatOverAMinute()
 {
     Doc *doc = m_app->doc();
     MasterTimer *mt = doc->masterTimer();
+    Monitor *mon = Monitor::instance();
+    QVERIFY(mon != nullptr);
+    StructureStudioView *overview = mon->stageOverviewView(false);
+    QVERIFY(overview != nullptr);           // open since theStudioAndOverviewKeepUp
+    overview->window()->close();
+    m_app->m_tab->setCurrentWidget(mon);    // the plot draws on
+    settle(200);
     mt->stop();                             // the frames are ours now
     startShow();
     const int perSecond = int(MasterTimer::frequency());
