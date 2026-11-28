@@ -301,30 +301,35 @@ void BoardTransport::pageGroups(quint32 universe, int first)
         return;
     const SurfaceLayout l = layoutOf(universe);
     const QList<quint32> groups = groupIds();
+    // Each strip's fader (its group's level) and MUTE (its Flash), when the job there is one of those.
+    QList<QPair<quint32, ControlMap::TargetType>> keys;
     for (int i = 0; i < l.strips().count(); ++i)
     {
-        const int g = first + i;
-        const QList<QPair<quint32, ControlMap::TargetType>> keys = {
-            { l.strips().faders.value(i, kNone), ControlMap::GroupLevelTarget },
-            { l.strips().mute.value(i, kNone), ControlMap::FlashGroupTarget } };
-        for (const auto &key : keys)
-        {
-            if (key.first == kNone)
-                continue;
-            const QList<ControlMap::Binding> on = cm->bindingsOn(universe, key.first);
-            bool ours = on.isEmpty();
-            for (const ControlMap::Binding &b : on)
-                ours = ours || b.target.type == key.second;
-            if (!ours)
-                continue;       // a job someone gave it: left
+        keys << qMakePair(l.strips().faders.value(i, kNone), ControlMap::GroupLevelTarget);
+        keys << qMakePair(l.strips().mute.value(i, kNone), ControlMap::FlashGroupTarget);
+    }
+    QList<bool> ours;
+    // First every old one off (paging by one moves a group to the next strip)...
+    for (const auto &key : keys)
+    {
+        bool mine = key.first != kNone;
+        const QList<ControlMap::Binding> on = mine ? cm->bindingsOn(universe, key.first) : QList<ControlMap::Binding>();
+        for (const ControlMap::Binding &b : on)
+            mine = mine && b.target.type == key.second;
+        ours << mine;           // a job someone gave it: left
+        if (mine)
             for (const ControlMap::Binding &b : on)
                 cm->removeBinding(b.target);
-            if (g >= groups.size())
-                continue;
-            const ControlMap::Target t = ControlMap::job(key.second, groups.at(g));
-            if (cm->binding(t) == nullptr)      // never taken from another control
-                cm->setBinding(ControlMap::Binding(universe, key.first, t));
-        }
+    }
+    // ... then the new page's on.
+    for (int k = 0; k < keys.size(); ++k)
+    {
+        const int g = first + k / 2;
+        if (!ours.at(k) || g >= groups.size())
+            continue;
+        const ControlMap::Target t = ControlMap::job(keys.at(k).second, groups.at(g));
+        if (cm->binding(t) == nullptr)      // never taken from another control
+            cm->setBinding(ControlMap::Binding(universe, keys.at(k).first, t));
     }
 }
 

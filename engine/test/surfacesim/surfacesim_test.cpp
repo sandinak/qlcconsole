@@ -2304,6 +2304,16 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
     settle();
     QCOMPARE(bt->bankOffset(u), 0);
     QCOMPARE(cm->bindingOn(u, kP1mFader1)->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.at(0)));
+    // CHANNEL ▶ moves every strip by one group (group 2 goes from fader 2 to fader 1).
+    QVERIFY(p1m.tap(QStringLiteral("Channel right")));
+    settle();
+    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues · 2-9"));
+    for (int i = 0; i < 8; ++i)
+        QCOMPARE(cm->bindingOn(u, (quint32(i) << 12) | 513u)->target,
+                 ControlMap::job(ControlMap::GroupLevelTarget, groups.at(i + 1)));
+    QVERIFY(p1m.tap(QStringLiteral("Channel left")));
+    settle();
+    QCOMPARE(bt->bankOffset(u), 0);
 
     // SEL 2 selects group 2 in Build and is lit; again lets it go.
     p1m.takeOutput();
