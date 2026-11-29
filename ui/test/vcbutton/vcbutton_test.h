@@ -63,6 +63,12 @@ private slots:
     void severalHitsSaveLoadAndDrop();
     void hitButtonMapAsksAndChecks();
     void input();
+    /** Q369 review: a Blackout key resending a value while held is one press. */
+    void blackoutResentWhileHeldIsOnePress();
+    /** Q369 review: the hold sets the direction decided at the press. */
+    void blackoutHoldKeepsTheDirectionOfThePress();
+    /** Q369 review: a Blackout button's own computer key is held in Operate. */
+    void blackoutButtonsOwnKeyIsHeld();
     /** A replug's dump of "pressed" does not press the button (said once);
      *  a release then press inside the window does. */
     void aReplugDumpDoesNotPress();

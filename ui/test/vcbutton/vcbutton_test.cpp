@@ -718,6 +718,77 @@ void VCButton_Test::aReplugDumpDoesNotPress()
     m_doc->setMode(Doc::Design);
 }
 
+namespace
+{
+/** A Blackout button on input universe 0 channel 0, in Operate, its guard's hold short. */
+BlackoutKeyGuard *blackoutButton(Doc *doc, VCButton &btn)
+{
+    btn.setCaption(QStringLiteral("Blackout"));
+    btn.setAction(VCButton::Blackout);
+    btn.setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, 0)));
+    doc->setMode(Doc::Operate);
+    BlackoutKeyGuard *guard = doc->controlMap()->blackoutGuard();
+    guard->setHoldMs(120);
+    doc->inputOutputMap()->setBlackout(false);
+    return guard;
+}
+}
+
+void VCButton_Test::blackoutResentWhileHeldIsOnePress()
+{
+    /* Still held, the key sends another value (a pad's pressure): the one
+       press, never a second toggle (Q369 review). */
+    QWidget w;
+    VCButton btn(&w, m_doc);
+    BlackoutKeyGuard *guard = blackoutButton(m_doc, btn);
+    btn.slotInputValueChanged(0, 0, 255);
+    QTest::qWait(250);
+    QVERIFY(m_doc->inputOutputMap()->blackout());
+    btn.slotInputValueChanged(0, 0, 200);
+    QTest::qWait(250);
+    QVERIFY2(m_doc->inputOutputMap()->blackout(), "a value resent while held toggled Blackout back");
+    QVERIFY(!guard->isArming());
+    btn.slotInputValueChanged(0, 0, 0);
+}
+
+void VCButton_Test::blackoutHoldKeepsTheDirectionOfThePress()
+{
+    /* Armed to turn Blackout on, the toolbar turning it on first leaves it
+       on: the footer's promise is kept (Q369 review). */
+    QWidget w;
+    VCButton btn(&w, m_doc);
+    BlackoutKeyGuard *guard = blackoutButton(m_doc, btn);
+    btn.slotInputValueChanged(0, 0, 255);
+    QVERIFY(guard->isArming());
+    QVERIFY(guard->armingText().startsWith(QStringLiteral("Blackout:")));
+    m_doc->inputOutputMap()->setBlackout(true);
+    QTest::qWait(250);
+    QVERIFY2(m_doc->inputOutputMap()->blackout(), "an arming to turn Blackout on turned it off");
+    btn.slotInputValueChanged(0, 0, 0);
+}
+
+void VCButton_Test::blackoutButtonsOwnKeyIsHeld()
+{
+    /* The Blackout button's own computer key is a Blackout key: held in
+       Operate, its repeat one press (Q369 review). */
+    QWidget w;
+    VCButton btn(&w, m_doc);
+    BlackoutKeyGuard *guard = blackoutButton(m_doc, btn);
+    btn.setKeySequence(keySequenceB);
+    btn.slotKeyPressed(keySequenceB);
+    QVERIFY2(guard->isArming(), "the Blackout button's key did not arm");
+    QVERIFY(!m_doc->inputOutputMap()->blackout());
+    btn.slotKeyReleased(keySequenceB);
+    QTest::qWait(250);
+    QVERIFY2(!m_doc->inputOutputMap()->blackout(), "a tap of the Blackout button's key blacked out in Operate");
+    btn.slotKeyPressed(keySequenceB);
+    btn.slotKeyPressed(keySequenceB);           // the key repeating: one press
+    QTRY_VERIFY(m_doc->inputOutputMap()->blackout());
+    QTest::qWait(250);
+    QVERIFY(m_doc->inputOutputMap()->blackout());
+    btn.slotKeyReleased(keySequenceB);
+}
+
 void VCButton_Test::input()
 {
     QWidget w;
@@ -796,42 +867,6 @@ void VCButton_Test::input()
     btn.slotInputValueChanged(0, 0, 255);
     QTRY_VERIFY(!m_doc->inputOutputMap()->blackout());
     btn.slotInputValueChanged(0, 0, 0);
-    /* Still held, the key sends another value (a pad's pressure): the one
-       press, never a second toggle (review, Q369). */
-    btn.slotInputValueChanged(0, 0, 255);
-    QTest::qWait(250);
-    QVERIFY(m_doc->inputOutputMap()->blackout());
-    btn.slotInputValueChanged(0, 0, 200);
-    QTest::qWait(250);
-    QVERIFY2(m_doc->inputOutputMap()->blackout(), "a value resent while held toggled Blackout back");
-    QVERIFY(!guard->isArming());
-    btn.slotInputValueChanged(0, 0, 0);
-    m_doc->inputOutputMap()->setBlackout(false);
-    /* The direction is the press's: armed to turn Blackout on, the toolbar
-       turning it on first leaves it on -- the footer's promise is kept. */
-    btn.slotInputValueChanged(0, 0, 255);
-    QVERIFY(guard->isArming());
-    m_doc->inputOutputMap()->setBlackout(true);
-    QTest::qWait(250);
-    QVERIFY2(m_doc->inputOutputMap()->blackout(), "an arming to turn Blackout on turned it off");
-    btn.slotInputValueChanged(0, 0, 0);
-    m_doc->inputOutputMap()->setBlackout(false);
-    /* The button's own computer key is a Blackout key too: held in Operate. */
-    btn.setKeySequence(keySequenceB);
-    btn.slotKeyPressed(keySequenceB);
-    QVERIFY2(guard->isArming(), "the Blackout button's key did not arm");
-    QVERIFY(!m_doc->inputOutputMap()->blackout());
-    btn.slotKeyReleased(keySequenceB);
-    QTest::qWait(250);
-    QVERIFY2(!m_doc->inputOutputMap()->blackout(), "a tap of the Blackout button's key blacked out in Operate");
-    btn.slotKeyPressed(keySequenceB);
-    btn.slotKeyPressed(keySequenceB);           // the key repeating: one press
-    QTRY_VERIFY(m_doc->inputOutputMap()->blackout());
-    QTest::qWait(250);
-    QVERIFY(m_doc->inputOutputMap()->blackout());
-    btn.slotKeyReleased(keySequenceB);
-    m_doc->inputOutputMap()->setBlackout(false);
-    btn.setKeySequence(QKeySequence());
     // Never guarded: each press toggles it, as before.
     guard->setMode(BlackoutKeyGuard::NeverGuarded);
     btn.slotInputValueChanged(0, 0, 1);
