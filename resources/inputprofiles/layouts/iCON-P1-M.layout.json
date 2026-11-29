@@ -3,7 +3,7 @@
   "profile": "iCON P1-M",
   "name": "iCON P1-M",
   "short": "P1-M",
-  "setupNote": "On the P1-M the Grand Master is fader 8 while its Master key is lit (MIDI channel 9); SHIFT, TRACK and F1-F8 are panels on its touchscreen, so SHIFT + STOP and the F-key jobs work only while the iMap layer showing those panels is up.",
+  "setupNote": "On the P1-M fader 8 is group 8; the Grand Master works only while the board's Master key is lit (fader 8 then sends the master fader, MIDI channel 9); SHIFT, TRACK and F1-F8 are panels on its touchscreen, so SHIFT + STOP and the F-key jobs work only while the iMap layer showing those panels is up.",
   "width": 15.36,
   "height": 9.3,
   "shift": 198,
