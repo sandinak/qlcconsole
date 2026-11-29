@@ -3737,13 +3737,15 @@ void SurfaceSim_Test::theApc64TouchStripPicksUpNearTheDot()
     QVERIFY(apc64.set(strip, 0));
     settle();
     QCOMPARE(int(iom->grandMasterValue()), 204);
-    // The lit dot is the master: the strip is sent it when the master moves elsewhere.
-    apc64.forgetLamps();
+    // The lit dot is the master: the strip is sent it once the hand has let go and the master moves.
+    desk->setGrandMasterSettleMs(20);
+    QTest::qWait(60);
     apc64.takeOutput();
     iom->setGrandMasterValue(100);
-    settle();
-    QVERIFY2(!sentTo(apc64, (7u << 12) | 513u).isEmpty() || !sentTo(apc64, 29185).isEmpty(),
-             "the master moved and the strip's dot was not sent it");
+    QList<int> dot;
+    QTRY_VERIFY2_WITH_TIMEOUT(
+        [&]() { dot << sentTo(apc64, 29185); return !dot.isEmpty(); }(),
+        "the master moved and the strip's dot was not sent it", 2000);
 
     // Sweep: where a touch lands decides it. Only within a tenth of the dot counts.
     for (int v = 0; v <= 127; ++v)
