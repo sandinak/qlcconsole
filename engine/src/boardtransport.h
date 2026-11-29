@@ -148,7 +148,7 @@ public:
     /** How long STOP is held to stop a running Timeline in Operate (ms). */
     void setStopHoldMs(int ms) { m_stopHoldMs = ms; }
     /** Whether a STOP held on @p universe is arming the Timeline's stop. */
-    bool isStopArming(quint32 universe) const { return m_stopArmed == universe; }
+    bool isStopArming(quint32 universe) const { return m_stopArmed.contains(universe); }
     /** "P1-M": for what is said about a board. */
     QString boardName(quint32 universe) const { return shortName(universe); }
 
@@ -189,12 +189,13 @@ private:
     /** the context of the tracks' connections: one set at a time */
     QObject *m_trackWatch = nullptr;
     /** STOP held to stop a running Timeline in Operate (the Blackout key's hold rule). */
-    quint32 m_stopArmed = 0xFFFFFFFF;
-    class QTimer *m_stopTimer = nullptr;
+    /** each board's STOP hold: universe -> its arming (one per board) */
+    QHash<quint32, quint64> m_stopArmed;
+    quint64 m_stopArmings = 0;
     int m_stopHoldMs = 1000;
     void armStop(quint32 universe, const SurfaceLayout &l);
-    void cancelStop(const QString &why);
-    void stopHeld();
+    void cancelStop(quint32 universe, const QString &why);
+    void stopHeld(quint32 universe, quint64 arming);
     /** In Operate with the Timeline running, a key that changes what it does
      *  (STOP, pause, REW, FF) takes Shift: alone it is refused and said. */
     bool guardedInOperate(quint32 universe, const SurfaceLayout &l, const QString &what);

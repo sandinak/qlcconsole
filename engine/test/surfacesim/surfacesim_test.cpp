@@ -2896,6 +2896,25 @@ void SurfaceSim_Test::theP1mHoldsStopToStopARunningTimeline()
     QVERIFY(p1m.release(QStringLiteral("Stop")));
     QVERIFY(p1m.release(QStringLiteral("Shift")));
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    // Stopped on the screen during the hold: the hold does nothing when it runs out.
+    QVERIFY(p1m.press(QStringLiteral("Stop")));
+    QVERIFY(bt->isStopArming(u));
+    tl.playing = false;                 // the screen's Stop
+    settle(400);
+    QCOMPARE(tl.stops, 1);
+    QVERIFY(p1m.release(QStringLiteral("Stop")));
+    // Out of Operate during the hold: nothing either.
+    tl.playing = true;
+    QVERIFY(p1m.press(QStringLiteral("Stop")));
+    m_doc->setMode(Doc::Design);
+    settle(400);
+    QCOMPARE(tl.stops, 1);
+    QVERIFY(p1m.release(QStringLiteral("Stop")));
+    m_doc->setMode(Doc::Operate);
+    // And SHIFT + STOP is the emergency stop, at once.
+    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Stop") }));
+    settle();
+    QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
     m_doc->setMode(Doc::Design);
     bt->clearTimeline();
 }

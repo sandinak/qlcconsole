@@ -91,9 +91,7 @@ void BoardTransport::reset()
             note(it.key(), tr("Mode: Cues (a new show)"));
             emit said(tr("%1: a new show: back to Cues.").arg(shortName(it.key())));
         }
-    m_stopArmed = 0xFFFFFFFF;
-    if (m_stopTimer != nullptr)
-        m_stopTimer->stop();
+    m_stopArmed.clear();
     const QList<quint32> were = m_mode.keys();
     m_mode.clear();
     m_modeShow.clear();
@@ -499,17 +497,17 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
         {
             m_shift.insert(universe);
             // Shift arriving under a held STOP: the Timeline's stop is not armed any more.
-            if (m_stopArmed == universe)
-                cancelStop(tr("%1: SHIFT pressed: the Timeline's stop let go of.").arg(l.shortName()));
+            if (m_stopArmed.contains(universe))
+                cancelStop(universe, tr("%1: SHIFT pressed: the Timeline's stop let go of.").arg(l.shortName()));
         }
         else
             m_shift.remove(universe);
         return;
     }
     // STOP let go before its hold: nothing happens.
-    if (value == 0 && m_stopArmed == universe && channel == l.transportKey(QStringLiteral("stop")))
+    if (value == 0 && m_stopArmed.contains(universe) && channel == l.transportKey(QStringLiteral("stop")))
     {
-        cancelStop(tr("%1: Timeline not stopped: let go too soon (hold STOP for a second).").arg(l.shortName()));
+        cancelStop(universe, tr("%1: Timeline not stopped: let go too soon (hold STOP for a second).").arg(l.shortName()));
         return;
     }
     const SurfaceLayout::Strips &s = l.strips();
@@ -682,41 +680,42 @@ bool BoardTransport::guardedInOperate(quint32 universe, const SurfaceLayout &l, 
 
 void BoardTransport::armStop(quint32 universe, const SurfaceLayout &l)
 {
-    m_stopArmed = universe;
-    if (m_stopTimer == nullptr)
-    {
-        m_stopTimer = new QTimer(this);
-        m_stopTimer->setSingleShot(true);
-        connect(m_stopTimer, &QTimer::timeout, this, &BoardTransport::stopHeld);
-    }
-    m_stopTimer->start(m_stopHoldMs);
+    // This board's own hold: another board's STOP never takes it over.
+    const quint64 arming = ++m_stopArmings;
+    m_stopArmed.insert(universe, arming);
+    QTimer::singleShot(m_stopHoldMs, this, [this, universe, arming]() { stopHeld(universe, arming); });
     note(universe, tr("STOP held: the Timeline stops after %1 s").arg(m_stopHoldMs / 1000.0));
     emit said(tr("%1: hold STOP to stop the Timeline (SHIFT + STOP stops everything).").arg(l.shortName()));
 }
 
-void BoardTransport::cancelStop(const QString &why)
+void BoardTransport::cancelStop(quint32 universe, const QString &why)
 {
-    if (m_stopArmed == 0xFFFFFFFF)
+    if (m_stopArmed.remove(universe) == 0)
         return;
-    const quint32 u = m_stopArmed;
-    m_stopArmed = 0xFFFFFFFF;
-    if (m_stopTimer != nullptr)
-        m_stopTimer->stop();
-    note(u, tr("STOP hold let go of: the Timeline not stopped"));
+    note(universe, tr("STOP hold let go of: the Timeline not stopped"));
     emit said(why);
 }
 
-void BoardTransport::stopHeld()
+void BoardTransport::stopHeld(quint32 universe, quint64 arming)
 {
-    const quint32 u = m_stopArmed;
-    m_stopArmed = 0xFFFFFFFF;
-    if (u == 0xFFFFFFFF || m_shift.contains(u) || mode(u) != Timeline)
+    if (m_stopArmed.value(universe, 0) != arming)
+        return;         // let go of, or armed again since
+    m_stopArmed.remove(universe);
+    if (m_shift.contains(universe) || mode(universe) != Timeline)
         return;
+    /* Stopped meanwhile (the screen, an emergency stop) or out of Operate:
+       nothing to stop -- a stop now would send the playhead back to the top. */
+    const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
+    if (!playing || m_doc->mode() != Doc::Operate)
+    {
+        note(universe, tr("STOP hold: the Timeline was no longer running: nothing done"));
+        return;
+    }
     if (m_timeline.stop)
         m_timeline.stop();
-    note(u, tr("STOP held: the Timeline stopped"));
-    emit said(tr("%1: Timeline stopped.").arg(shortName(u)));
-    refresh(u);
+    note(universe, tr("STOP held: the Timeline stopped"));
+    emit said(tr("%1: Timeline stopped.").arg(shortName(universe)));
+    refresh(universe);
 }
 
 bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, quint32 channel)
