@@ -549,6 +549,17 @@ private:
     QHash<int, Binding> m_seededBinding;
     /** What a seeded role replaced (a cut-over), per role: handed back on release. */
     QHash<int, Binding> m_seededWas;
+    /** A claim under the top one of a role: the seeded binding of a board
+     *  whose role a later board cut over, and what it had replaced. */
+    struct Claim
+    {
+        Binding seeded;
+        Binding was;
+    };
+    /** Per role, the claims under the top (m_seededBinding/m_seededWas), the
+     *  one directly under it last: undone in any order, a role goes back to
+     *  the nearest board still set up, never to one that was undone. */
+    QHash<int, QList<Claim>> m_below;
     /** "new identity|old identity": a cut-over undone, not done again this session. */
     QSet<QString> m_cutRefused;
     QString m_cutAnnounced;

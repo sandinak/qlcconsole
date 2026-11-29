@@ -293,6 +293,7 @@ quint32 SurfaceAutoPatch::setUp(QLCIOPlugin *plugin, const QString &device, cons
     if (!iom->setInputPatch(u, plugin->name(), device, quint32(line), profile))
     {
         m_patched.remove(u);
+        m_deskId.remove(u);
         if (why != nullptr)
             *why = tr("%1 could not be opened").arg(device);
         return UINT_MAX;
@@ -640,6 +641,7 @@ quint32 SurfaceAutoPatch::setUpPad(QLCIOPlugin *plugin, const QString &device, q
     if (!patched)
     {
         m_patched.remove(u);
+        m_deskId.remove(u);
         return UINT_MAX;
     }
     m_padStandIns.insert(u, device);
@@ -679,6 +681,7 @@ void SurfaceAutoPatch::slotInputSlotChanged(quint32 universe)
         if (uni != nullptr && uni->hasInputSlot())
             continue;       // a slot of its own: the show's
         m_patched.remove(u);
+        m_deskId.remove(u);
         m_settingUpPad = true;
         iom->setInputPatch(u, KInputNone, QString(), QLCIOPlugin::invalidLine());
         m_settingUpPad = false;

@@ -1061,6 +1061,10 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
                 cut.was << m_bindings[role];
             }
             m_bindings[role] = b;
+            if (cutting && m_seededBinding.contains(int(role)))
+                m_below[int(role)].append({ m_seededBinding.value(int(role)), m_seededWas.value(int(role)) });
+            else
+                m_below.remove(int(role));
             m_seededBinding.insert(int(role), b);
             if (cutting)
                 m_seededWas.insert(int(role), cut.was.last());
@@ -1113,20 +1117,47 @@ bool DeskRecord::releaseSeeded(const QString &identity)
     for (int r = 0; r < RoleCount; ++r)
     {
         const auto it = m_seededBinding.constFind(r);
-        if (it == m_seededBinding.constEnd() || it->identity != identity)
+        if (it == m_seededBinding.constEnd())
             continue;
-        if (m_bindings[r] == *it)
+        if (it->identity == identity)
         {
-            // What it took over from another board goes back to it.
-            const Binding was = m_seededWas.value(r);
-            if (was.isSet())
-                m_cutRefused.insert(identity + QLatin1Char('|') + was.identity);
-            m_bindings[r] = was;
-            m_lastUniverses[r] = kInvalid;
-            any = true;
+            // The top claim: what it took over goes back (to the claim under it, or the original).
+            if (m_bindings[r] == *it)
+            {
+                const Binding was = m_seededWas.value(r);
+                if (was.isSet())
+                    m_cutRefused.insert(identity + QLatin1Char('|') + was.identity);
+                m_bindings[r] = was;
+                m_lastUniverses[r] = kInvalid;
+                any = true;
+            }
+            QList<Claim> &below = m_below[r];
+            if (below.isEmpty())
+            {
+                m_seededBinding.remove(r);
+                m_seededWas.remove(r);
+            }
+            else
+            {
+                m_seededBinding.insert(r, below.last().seeded);
+                m_seededWas.insert(r, below.last().was);
+                below.removeLast();
+            }
+            continue;
         }
-        m_seededBinding.remove(r);
-        m_seededWas.remove(r);
+        // A claim under the top: taken out, the claim above it takes over what it had replaced.
+        QList<Claim> &below = m_below[r];
+        for (int i = below.size() - 1; i >= 0; --i)
+            if (below.at(i).seeded.identity == identity)
+            {
+                const Binding was = below.at(i).was;
+                if (i + 1 < below.size())
+                    below[i + 1].was = was;
+                else
+                    m_seededWas.insert(r, was);
+                below.removeAt(i);
+                break;
+            }
     }
     if (m_cut.newIdentity == identity)
         m_cut = CutOver();
