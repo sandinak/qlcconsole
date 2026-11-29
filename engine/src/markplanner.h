@@ -113,6 +113,10 @@ private:
     /** A pre-set no longer held: forgotten if its cue started (the look
      *  it played stays), else put back (putBack()) */
     void letGoOf(quint32 fid);
+    struct PlannedFor;
+    /** @p p's cue is where its list is: its chaser running at its step (a
+     *  Show's item: always) */
+    bool atItsStep(const PlannedFor &p) const;
     /** @p fid is dark on stage now: its master dimmer at DARK_LEVEL or
      *  below, or every shutter that can close closed */
     bool darkNow(quint32 fid) const;

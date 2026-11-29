@@ -531,8 +531,10 @@ void ShowScale_Test::theEngineKeepsItsFrame()
 
     /* The timer ran every frame it had the chance to: a frame takes its
        period, or its own time when it overran it, so the window held
-       windowMs over the frames' average of those (both measured on the
-       timer's thread, by the frames themselves) --
+       windowMs over the frames' average of those (the frames' times
+       measured on the timer's thread; windowMs on this one, around the
+       sampling: a stall here lengthens it, which the slack and the scaling
+       below absorb) --
        150 at 50 Hz on a machine that keeps up. CI's Linux coverage build
        ran 45 in its 3 s (2026-11-28: ticks up to 584 ms, p95 287), and a
        fixed "more than 50" failed it -- the count it can run is its own.

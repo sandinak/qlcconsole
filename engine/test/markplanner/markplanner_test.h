@@ -90,6 +90,12 @@ private slots:
      *  lit, it is not put back -- left as it is. */
     void aJumpToACueThatLightsItLeavesItAsItIs_data();
     void aJumpToACueThatLightsItLeavesItAsItIs();
+    /** The cue started by something else (a button) is not this list's
+     *  GO: jumped past, its dark fixture is put back. */
+    void aCueStartedByAnotherIsNotThisListsGo();
+    /** A fixture that can't be told dark (its mode changed to one with no
+     *  dimmer or shutter) is not written to when let go of. */
+    void aFixtureThatCannotBeToldDarkIsNotPutBack();
 
     /* A shutter is a dimmer too (2026-11-12) */
     /** "Closed" is the definition's close capabilities (a ShutterClose

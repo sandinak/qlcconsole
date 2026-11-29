@@ -1561,3 +1561,175 @@ void MarkPlanner_Test::aJumpToACueThatLightsItLeavesItAsItIs()
     for (int i = 0; i < 4; ++i)
         timer.timerTick();
 }
+
+/* Next is started by a button, at no level, while this list still waits
+   on now: not this list's GO. The list then jumps past next; A, dark, is
+   put back, as for any cue jumped past -- not left in next's look as if
+   next had been GO'd into. */
+void MarkPlanner_Test::aCueStartedByAnotherIsNotThisListsGo()
+{
+    Scene *now = new Scene(m_doc);
+    now->setName("Now");
+    now->setValue(m_fixtureB, 1, 100);
+    m_doc->addFunction(now);
+    Scene *next = new Scene(m_doc);
+    next->setName("Next");
+    next->setValue(m_fixtureA, 1, 200);     // Dimmer
+    next->setValue(m_fixtureA, 0, 128);     // Pan
+    m_doc->addFunction(next);
+    Scene *later = new Scene(m_doc);
+    later->setName("Later");
+    later->setValue(m_fixtureB, 1, 255);
+    m_doc->addFunction(later);
+    Chaser *chaser = new Chaser(m_doc);
+    chaser->setDuration(MasterTimer::tick() * 1000);
+    chaser->addStep(now->id());
+    chaser->addStep(next->id());
+    chaser->addStep(later->id());
+    m_doc->addFunction(chaser);
+
+    Universe *uni = m_doc->inputOutputMap()->universes().first();
+    uni->setChannelDefaultValue(0, 10);     // A's pan, as an earlier cue left it
+
+    MasterTimer timer(m_doc);
+    chaser->start(&timer, FunctionParent::master());
+    timer.timerTick();
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(true);
+    QVERIFY(m_mark->isMarked(m_fixtureA));
+
+    const FunctionParent button(FunctionParent::AutoVCWidget, 4245);
+    next->start(&timer, button);            // a button, at no level
+    next->adjustAttribute(0.0, Function::Intensity);
+    for (int i = 0; i < 3; ++i)
+        timer.timerTick();
+    QVERIFY(next->isRunning());
+    QCOMPARE(chaser->currentStepIndex(), 0);
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(m_mark->isMarked(m_fixtureA));  // still next's, next still to come
+
+    ChaserAction jump;
+    jump.m_action = ChaserSetStepIndex;
+    jump.m_stepIndex = 2;
+    jump.m_masterIntensity = 1.0;
+    jump.m_stepIntensity = 1.0;
+    jump.m_fadeMode = Chaser::FromFunction;
+    chaser->setAction(jump);
+    for (int i = 0; i < 4 && chaser->currentStepIndex() != 2; ++i)
+        timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 2);
+    QCOMPARE(live(m_doc, 1), 0);            // A dark
+
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(!m_mark->isMarked(m_fixtureA));
+    QCOMPARE(planner.plannedCount(), 0);
+    QCOMPARE(int(uni->preGMValue(0)), 10);  // put back (next's own fader, still running, writes over it)
+
+    chaser->stop(FunctionParent::master());
+    next->stop(button);
+    for (int i = 0; i < 4; ++i)
+        timer.timerTick();
+}
+
+/* A fixture moved in black whose mode changes mid-show to one with no
+   master dimmer and no shutter: nothing says whether it is dark any more.
+   Let go of (the list jumps past its cue), it is not written to -- what
+   can't be told dark is not touched. */
+void MarkPlanner_Test::aFixtureThatCannotBeToldDarkIsNotPutBack()
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("TwoModes");
+    QLCChannel *pan = new QLCChannel();
+    pan->setName("Pan");
+    pan->setGroup(QLCChannel::Pan);
+    def->addChannel(pan);
+    QLCChannel *dim = new QLCChannel();
+    dim->setName("Dimmer");
+    dim->setGroup(QLCChannel::Intensity);
+    def->addChannel(dim);
+    QLCChannel *wheel = new QLCChannel();
+    wheel->setName("Colour wheel");
+    wheel->setGroup(QLCChannel::Colour);
+    def->addChannel(wheel);
+    QLCFixtureMode *full = new QLCFixtureMode(def);
+    full->setName("Full");
+    full->insertChannel(pan, 0);
+    full->insertChannel(dim, 1);
+    full->cacheHeads();
+    def->addMode(full);
+    QLCFixtureMode *plain = new QLCFixtureMode(def);
+    plain->setName("No dimmer");
+    plain->insertChannel(pan, 0);
+    plain->insertChannel(wheel, 1);
+    plain->cacheHeads();
+    def->addMode(plain);
+    Fixture *c = new Fixture(m_doc);
+    c->setFixtureDefinition(def, full);
+    c->setUniverse(0);
+    c->setAddress(20);
+    m_doc->addFixture(c);
+    const quint32 cid = c->id();
+    QVERIFY(c->masterIntensityChannel() != QLCChannel::invalid());
+
+    Scene *now = new Scene(m_doc);
+    now->setName("Now");
+    now->setValue(m_fixtureB, 1, 100);
+    m_doc->addFunction(now);
+    Scene *next = new Scene(m_doc);
+    next->setName("Next");
+    next->setValue(cid, 1, 200);            // Dimmer
+    next->setValue(cid, 0, 128);            // Pan
+    m_doc->addFunction(next);
+    Scene *later = new Scene(m_doc);
+    later->setName("Later");
+    later->setValue(m_fixtureB, 1, 255);
+    m_doc->addFunction(later);
+    Chaser *chaser = new Chaser(m_doc);
+    chaser->setDuration(MasterTimer::tick() * 1000);
+    chaser->addStep(now->id());
+    chaser->addStep(next->id());
+    chaser->addStep(later->id());
+    m_doc->addFunction(chaser);
+
+    Universe *uni = m_doc->inputOutputMap()->universes().first();
+    uni->setChannelDefaultValue(20, 10);    // C's pan, as an earlier cue left it
+
+    MasterTimer timer(m_doc);
+    chaser->start(&timer, FunctionParent::master());
+    timer.timerTick();
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(true);
+    QVERIFY(m_mark->isMarked(cid));
+    QCOMPARE(live(m_doc, 20), 128);
+
+    c->setFixtureDefinition(def, plain);    // its mode changed: no dimmer now
+    QCOMPARE(c->masterIntensityChannel(), QLCChannel::invalid());
+    QVERIFY(ShutterAutoOpen::closingShutters(c).isEmpty());
+
+    ChaserAction jump;
+    jump.m_action = ChaserSetStepIndex;
+    jump.m_stepIndex = 2;
+    jump.m_masterIntensity = 1.0;
+    jump.m_stepIntensity = 1.0;
+    jump.m_fadeMode = Chaser::FromFunction;
+    chaser->setAction(jump);
+    for (int i = 0; i < 4 && chaser->currentStepIndex() != 2; ++i)
+        timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 2);
+
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(!m_mark->isMarked(cid));
+    QCOMPARE(int(uni->preGMValue(20)), 128); // nothing written
+    for (int i = 0; i < 3; ++i)
+    {
+        timer.timerTick();
+        QCOMPARE(live(m_doc, 20), 128);
+    }
+
+    chaser->stop(FunctionParent::master());
+    for (int i = 0; i < 4; ++i)
+        timer.timerTick();
+}

@@ -85,7 +85,7 @@ void MarkPlanner::noteStarted()
         const bool running = f != nullptr && f->isRunning();
         if (!running)
             it->wasRunning = false;     // stopped elsewhere: a start from now is a GO
-        else if (!it->wasRunning)
+        else if (!it->wasRunning && atItsStep(*it))
             it->started = true;
     }
 }
@@ -93,13 +93,25 @@ void MarkPlanner::noteStarted()
 void MarkPlanner::slotFunctionRunning(quint32 id)
 {
     /* running() is a fresh start (preRun): one running when it was planned
-       has stopped and started again since -- a GO, however soon after */
+       has stopped and started again since. A GO when its own list is at its
+       step; started by anything else (a button, a Show, a collection) it
+       is not this list's GO */
     for (auto it = m_plannedFor.begin(); it != m_plannedFor.end(); ++it)
         if (it->function == id)
         {
             it->wasRunning = false;
-            it->started = true;
+            if (atItsStep(*it))
+                it->started = true;
         }
+}
+
+bool MarkPlanner::atItsStep(const PlannedFor &p) const
+{
+    if (p.chaserId == Function::invalidId())
+        return true;                    // a Show's item: running is playing
+    const Chaser *list = m_doc != nullptr ? qobject_cast<const Chaser *>(m_doc->function(p.chaserId))
+                                          : nullptr;
+    return list != nullptr && list->isRunning() && list->currentStepIndex() == p.step;
 }
 
 void MarkPlanner::letGoOf(quint32 fid)
@@ -135,7 +147,7 @@ bool MarkPlanner::darkNow(quint32 fid) const
         return true;
     const QVector<quint32> shutters = ShutterAutoOpen::closingShutters(fxi);
     if (shutters.isEmpty())
-        return master == QLCChannel::invalid();
+        return false;   // lit by its master, or nothing says (its mode changed since): not touched
     for (quint32 c : shutters)
     {
         const quint32 abs = fxi->universeAddress() + c;
@@ -164,10 +176,7 @@ bool MarkPlanner::handingOver(quint32 fid) const
     const Function *forCue = m_doc->function(p.function);
     if (forCue == nullptr || p.wasRunning || !forCue->isRunning())
         return false;
-    if (p.chaserId == Function::invalidId())
-        return true;                    // a Show's item: running is playing
-    const Chaser *list = qobject_cast<const Chaser *>(m_doc->function(p.chaserId));
-    return list != nullptr && list->isRunning() && list->currentStepIndex() == p.step;
+    return atItsStep(p);
 }
 
 QHash<quint32, uchar> MarkPlanner::withoutShutters(const Fixture *fxi,
