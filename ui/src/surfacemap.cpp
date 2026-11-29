@@ -590,6 +590,19 @@ SurfaceMapView::Group SurfaceMapView::group(quint32 channel) const
     return i < 0 ? Free : m_cells.at(i).group;
 }
 
+QString SurfaceMapView::shortWord(const QString &word)
+{
+    static const QList<QPair<QString, QString>> table = {
+        { tr("Blackout"), tr("B.Out") }, { tr("Timeline"), tr("Tline") }, { tr("Select"), tr("Sel") },
+        { tr("Sub GO"), tr("SubGO") }, { tr("◀ Song"), tr("◀ Song") }, { tr("Song ▶"), tr("Song ▶") },
+        { tr("Song"), tr("Song") }, { tr("Flash"), tr("Flash") }, { tr("Release"), tr("Rel") },
+        { tr("Store"), tr("Store") }, { tr("Clear"), tr("Clr") }, { tr("Fade"), tr("Fade") } };
+    for (const QPair<QString, QString> &e : table)
+        if (e.first == word)
+            return e.second;
+    return word;
+}
+
 QString SurfaceMapView::wordsOf(int i) const
 {
     if (i < 0 || i >= m_cells.size())
@@ -1010,47 +1023,70 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         p.drawText(at, Qt::AlignCenter, valueWords);
         p.setPen(text);
     }
-    /* A mixer board's small keys and screen panels: one label size for the class (8 px bold).
-       A bound job is written whole where it fits (two lines on a tall key) and abbreviated,
-       never swapped for the printed legend, where it does not. A key with no job shows what
-       the board prints on it (or its name) if that fits, else nothing: the tooltip and the
-       table say the rest. A word is never cut through. */
+    /* A mixer board's small keys and screen panels: the label is the size of the board's
+       printed keys (the map's key size, never under 8 px), one line, stepped down a pixel
+       at a time to fit its key. A bound job that still does not fit is its short word
+       (shortWord(): a hand-made table, any board's), then its first word, then that cut
+       to what fits with a stop; never the printed legend. A key with no job shows what the
+       board prints on it (or its name) if that fits, else nothing: the tooltip and the
+       table say the rest. */
     if (m_stripBoard && !c.isFader() && !c.turns() && !textRect.isEmpty())
     {
-        QFont minF = font();
-        minF.setPixelSize(8);
-        minF.setBold(true);
-        const QFontMetricsF mf(minF);
+        const int startPx = qMax(8, int(s * 0.2));
         const double w = textRect.width() - 2;
-        const QString read = words.isEmpty() ? c.face : words;
-        const QRectF probe(0, 0, w, 1000);
-        double widest = 0;
-        for (const QString &word : read.split(QRegularExpression(QStringLiteral("[ +]")), Qt::SkipEmptyParts))
-            widest = qMax(widest, mf.horizontalAdvance(word));
-        const bool fits = widest <= w && mf.boundingRect(probe, Qt::TextWordWrap, read).height() <= textRect.height() + 0.5;
-        const QRectF at = textRect;
-        auto draw = [&](const QString &shown) {
-            p.setFont(minF);
-            p.drawText(at, Qt::AlignCenter | Qt::TextWordWrap, shown);
-            markCut(c.channel, shown, shown, minF, w + 2);
+        auto fontFor = [&](const QString &text, int *px) {
+            QFont tf = font();
+            for (int size = startPx; size >= 8; --size)
+            {
+                tf.setPixelSize(size);
+                if (QFontMetricsF(tf).horizontalAdvance(text) <= w)
+                {
+                    *px = size;
+                    return tf;
+                }
+            }
+            *px = 0;
+            tf.setPixelSize(8);
+            return tf;
         };
-        if (fits && !roleLook)
+        auto draw = [&](const QString &shown, const QFont &tf) {
+            p.setFont(tf);
+            p.drawText(textRect, Qt::AlignCenter, shown);
+            markCut(c.channel, shown, shown, tf, w + 2);
+        };
+        const QString read = words.isEmpty() ? c.face : words;
+        int px = 0;
+        QFont tf = fontFor(read, &px);
+        if (px > 0 && !roleLook)
         {
-            draw(read);
+            draw(read, tf);
             return;
         }
-        if (!fits)
+        if (px == 0)
         {
             if (!words.isEmpty() && !roleLook)
             {
-                // The job, abbreviated: its first word cut to what fits, with a stop.
-                const QString first = words.section(QLatin1Char(' '), 0, 0);
-                for (int n = int(first.size()); n >= 2; --n)
+                const QString shortForm = shortWord(words);
+                tf = fontFor(shortForm, &px);
+                if (px > 0)
                 {
-                    const QString cand = n < first.size() ? first.left(n) + QLatin1Char('.') : first;
-                    if (mf.horizontalAdvance(cand) <= w)
+                    draw(shortForm, tf);
+                    return;
+                }
+                const QString first = shortForm.section(QLatin1Char(' '), 0, 0);
+                tf = fontFor(first, &px);
+                if (px > 0)
+                {
+                    draw(first, tf);
+                    return;
+                }
+                for (int n = int(first.size()) - 1; n >= 2; --n)
+                {
+                    const QString cand = first.left(n) + QLatin1Char('.');
+                    tf = fontFor(cand, &px);
+                    if (px > 0)
                     {
-                        draw(cand);
+                        draw(cand, tf);
                         return;
                     }
                 }
@@ -1059,13 +1095,12 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             }
             const QString legend = c.legend.isEmpty() ? c.face : c.legend;
             const QRectF lr = r.adjusted(0, 1, 0, -1);
-            // A tall key has its lamp in the corner above the glyph; a short one beside it.
-            const double room = c.lamp != SurfaceLayout::NoLamp && lr.height() < 22 ? lr.width() * 0.75 : lr.width() - 2;
-            if (mf.horizontalAdvance(legend) <= room)
+            tf = fontFor(legend, &px);
+            if (px > 0 && QFontMetricsF(tf).horizontalAdvance(legend) <= lr.width() - 2)
             {
-                p.setFont(minF);
+                p.setFont(tf);
                 p.drawText(lr, Qt::AlignCenter, legend);
-                markCut(c.channel, legend, legend, minF, lr.width());
+                markCut(c.channel, legend, legend, tf, lr.width());
             }
             else
                 m_painted.insert(c.channel, QString());
