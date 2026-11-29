@@ -248,6 +248,11 @@ private slots:
      *  lit dot changes nothing (down to 0 too), one near it follows, and
      *  the next touch picks up again; a sweep of where a touch starts. */
     void theApc64TouchStripPicksUpNearTheDot();
+    /** The APC64's STOP ALL CLIPS is Shift + STOP ALL CLIPS. */
+    void theApc64StopNeedsShift();
+    /** A PMJ with no role set (no overlay either): Set + O stops, and the
+     *  desk's review says the chord is always on. */
+    void thePmjChordStopsWithNoRoleSet();
 
 private:
     Doc *m_doc = nullptr;

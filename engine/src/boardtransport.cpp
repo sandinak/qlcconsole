@@ -695,7 +695,9 @@ void BoardTransport::armStop(quint32 universe, const SurfaceLayout &l)
     m_stopArmed.insert(universe, arming);
     QTimer::singleShot(m_stopHoldMs, this, [this, universe, arming]() { stopHeld(universe, arming); });
     note(universe, tr("STOP held: the Timeline stops after %1 s").arg(m_stopHoldMs / 1000.0));
-    emit said(tr("%1: hold STOP to stop the Timeline (SHIFT + STOP stops everything).").arg(l.shortName()));
+    emit said(tr("%1: hold STOP to stop the Timeline (%2 stops everything).")
+                  .arg(l.shortName(), m_doc->deskRecord() != nullptr ? m_doc->deskRecord()->stopWords(universe)
+                                                                       : tr("Shift + STOP")));
 }
 
 void BoardTransport::cancelStop(quint32 universe, const QString &why)
@@ -759,7 +761,9 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
     else if (is("stop") && m_timeline.stop)
     {
         m_timeline.stop();
-        note(universe, tr("STOP: the Timeline (Shift+STOP is the emergency stop)"));
+        note(universe, tr("STOP: the Timeline (%1 is the emergency stop)")
+                           .arg(m_doc->deskRecord() != nullptr ? m_doc->deskRecord()->stopWords(universe)
+                                                               : tr("Shift + STOP")));
     }
     else if (is("rewind") && m_timeline.jumpMarker)
         m_timeline.jumpMarker(-1);

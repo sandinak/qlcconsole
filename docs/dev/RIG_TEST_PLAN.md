@@ -285,6 +285,14 @@ of the board once first; nothing may stop the show. Record the build.
 | T3.5 | In Operate: hold **Set**, press and hold **O** for 2 s | ALL OFF at once; no Blackout follows after the hold | |
 | T3.6 | Press every other key and move every fader and encoder | None stops the show | |
 
+**T5 · APC64 stop** (Shift + Stop All Clips)
+
+| # | Step | Expect | ✅/❌ |
+|---|------|--------|------|
+| T5.1 | Press **Stop All Clips** (Launch 8) alone | Nothing stops; the footer says *APC64: Shift + Stop All Clips stops.* | |
+| T5.2 | Hold **Shift**, press **Stop All Clips** | ALL OFF | |
+| T5.3 | After a stop press **Play** alone, then **Shift + Play** | Bare Play says it needs Shift; Shift + Play releases | |
+
 **T4 · APC64** (strip 8, the Grand Master, picks up near its lit dot)
 
 | # | Step | Expect | ✅/❌ |

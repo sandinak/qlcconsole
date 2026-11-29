@@ -801,10 +801,17 @@ void PMJOverlay::slotRoleActivated(const QString &fromDeviceId, ControlSurface::
                 break;
             }
             if (value > 0)
+            {
+                m_blackoutBefore = iom->blackout();
                 guard->press(QStringLiteral("pmj:blackout"),
                              m_universe >= 0 ? quint32(m_universe) : 0xFFFFFFFF, tr("O"));
+                m_oToggled = iom->blackout() != m_blackoutBefore;
+            }
             else
+            {
+                m_oToggled = false;
                 guard->release(QStringLiteral("pmj:blackout"));
+            }
         }
         else if (role.index == ControlSurface::Blind)
         {
@@ -818,6 +825,15 @@ void PMJOverlay::slotRoleActivated(const QString &fromDeviceId, ControlSurface::
                 const bool chord = m_universe >= 0 && setChannel != 0xFFFFFFFF && m_doc->deskRecord() != nullptr
                                    && m_doc->deskRecord()->chordPartnerHeld(quint32(m_universe), setChannel);
                 m_setPending = !chord;
+                if (chord)
+                {
+                    /* O was first: whatever its own press did is not part of the stop. */
+                    BlackoutKeyGuard *guard = m_doc->controlMap()->blackoutGuard();
+                    guard->release(QStringLiteral("pmj:blackout"));
+                    if (m_oToggled)
+                        iom->setBlackout(m_blackoutBefore);
+                    m_oToggled = false;
+                }
             }
             else if (m_setPending)
             {

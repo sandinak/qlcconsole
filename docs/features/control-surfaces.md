@@ -395,7 +395,7 @@ a click opens its map.
   Back, **STOP ALL CLIPS** STOP and the **MASTER** fader the Grand Master;
   on the **MaizeDMX Playback Controller** its **GO** and **BACK** keys, **X10**
   STOP and the **GM** fader; on the **APC64**, as on the APC40, **PLAY**
-  GO, **RECORD** Back, **STOP ALL CLIPS** STOP, and touch strip 8 the Grand
+  GO, **RECORD** Back, **Shift + STOP ALL CLIPS** STOP, and touch strip 8 the Grand
   Master; on the **APC mini mk2** the top scene key **Clip Stop** is GO,
   **Solo** Back, **Shift + Stop All Clips** (Scene 8) STOP and **Slider 9** the Grand Master; **Left** and **Right** page the faders (Colour, Move), lit when there is a page that way;
   on the **LPD8** and **LPD8 mk2** **Pad 4** is GO, **Pad 3** Back, **Pad 8**
@@ -529,10 +529,15 @@ the stop's key alone (the keyboard's and the footer's stop stay one press):
 | **APC mini mk2** | **Shift + Scene 8** (printed *Stop All Clips*). **Shift** is a Shift. After a stop **Shift + Scene 1** releases it | *APC mini: Shift + Scene 8 stops.* |
 | **iCON P1-M** | **STOP + RECORD** pressed together, in either order, on every touchscreen layer | *P1-M: STOP + RECORD stops.* |
 | **PMJ Black 1** | **Set + O**, in either order. Set alone is Blind (when you let go), O alone the Blackout key; together they are only the stop | |
+| **APC64** | **Shift + Stop All Clips** (Launch 8). After a stop **Shift + Play** releases it | *APC64: Shift + Stop All Clips stops.* |
 | **LPD8 / LPD8 mk2** | **Pad 1 + Pad 8** | *LPD8 mk2: Pad 1 + Pad 8 stops.* |
 
-A board's layout file says it: `"shift"` and `"guards"` for a Shift, and
-`"stopChord": [a, b]` for two controls held together. A show that was
+A learned STOP on any other key of a board with a chord is refused alone too,
+with the chord's words, and a STOP can not be learned on a board's Shift.
+The chord is heard with no role set (Identify Lamps, a PMJ-only rig) and the
+desk's review lists it as always on. A board's layout file says it: `"shift"`
+and `"guards"` for a Shift, and `"stopChord": [a, b]` for two controls held
+together. A show that was
 saved with the APC mini mk2's stop on its bare Shift key (an earlier build)
 gets it moved to **Scene 8** the next time the board is seen.
 
@@ -1750,7 +1755,7 @@ Start with the app open, the show you tested 5237 with, every board unplugged.
    (Scene 8) STOP, **Slider 9** the Grand Master; **Left** and **Right** are lit (pages) (when no other board holds them).
 4. Patch the **APC64**'s *DAW* port with no profile, in Session mode.
    *Expect:* **Akai APC64**; its display says *qlc console*; **PLAY** is GO,
-   **RECORD** Back, **STOP ALL CLIPS** STOP, touch strip 8 the Grand Master
+   **RECORD** Back, **Shift + STOP ALL CLIPS** STOP, touch strip 8 the Grand Master
    (a touch counts only within a tenth of its lit dot: a touch anywhere
    else changes nothing, and the footer says *GM waiting: bring the fader to N %*).
 5. Open a show with a trigger learned on the PMJ, with an APC patched.

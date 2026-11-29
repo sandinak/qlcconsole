@@ -729,6 +729,14 @@ QString DeskRecord::learnRefusal(Role role, quint32 universe, quint32 channel) c
     }
     const QString id = identityOfUniverse(universe);
     const QString name = m_doc != nullptr ? controlName(universe, channel) : QString();
+    // A board's Shift is a modifier: a stop on it would stop on a bare Shift.
+    if (role == Stop && m_doc != nullptr)
+    {
+        const quint32 shift = layoutOf(universe).shiftChannel();
+        if (shift != kInvalid && shift == channel)
+            return tr("%1 is this board's Shift: the STOP can't be on a modifier. Choose another control.")
+                .arg(name);
+    }
     for (Role r : roles())
     {
         if (r == role || !m_bindings[r].isSet() || m_bindings[r].identity != id || m_bindings[r].channel != channel)
@@ -1006,12 +1014,26 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
             if (stop.isSet() && stop.identity == id && layout.shiftChannel() != kInvalid
                 && stop.channel == layout.shiftChannel() && to != kInvalid && to != stop.channel)
             {
-                stop.channel = to;
-                stop.control = controlName(u, to);
-                if (m_seededBinding.contains(int(Stop)))
-                    m_seededBinding.insert(int(Stop), stop);
-                m_lastUniverses[Stop] = kInvalid;
-                learnedAny = true;
+                // As seeding: never onto a control another role or the show uses.
+                bool taken = false;
+                for (Role r : roles())
+                    if (r != Stop && m_bindings[r].isSet() && m_bindings[r].identity == id && m_bindings[r].channel == to)
+                        taken = true;
+                const ControlMap *cmap = m_doc->controlMap();
+                if (!taken && !(cmap != nullptr && !cmap->bindingsOn(u, to).isEmpty()))
+                {
+                    stop.channel = to;
+                    stop.control = controlName(u, to);
+                    if (m_seededBinding.contains(int(Stop)))
+                        m_seededBinding.insert(int(Stop), stop);
+                    m_lastUniverses[Stop] = kInvalid;
+                    learnedAny = true;
+                    const QString say = tr("%1: the STOP was on the Shift key and is on %2 now (%3).")
+                                            .arg(layout.shortName(), stop.control, layout.guardedStopWords());
+                    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+                        ss->boardLog()->note(u, say);
+                    emit refused(say);
+                }
             }
         }
         const bool seen = seeded.contains(id);
@@ -1361,13 +1383,24 @@ void DeskRecord::sendGrandMasterToMotor()
         return;
     const quint32 universe = m_universes[GrandMaster];
     const quint32 channel = m_bindings[GrandMaster].channel;
-    if (iom->faderFact(universe, channel) != FaderFact::Motorised)
+    /* A motor fader is driven to the master; a touch strip shows it as its
+       lit dot (the pick-up's target). */
+    if (iom->faderFact(universe, channel) != FaderFact::Motorised && !touchStripGrandMaster())
         return;
     const int gm = iom->grandMasterValue();
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
         ss->boardLog()->note(universe, tr("Motor fader sent to the Grand Master, %1 % (%2)")
                                            .arg(qRound(gm * 100.0 / 255.0)).arg(gm));
     iom->sendFeedBack(universe, channel, gm, QVariant());
+}
+
+bool DeskRecord::touchStripGrandMaster() const
+{
+    if (!isLive(GrandMaster))
+        return false;
+    const SurfaceLayout lay = layoutOf(m_universes[GrandMaster]);
+    return lay.isValid() && lay.touchPicksUp()
+           && lay.roleChannel(QStringLiteral("gm")) == m_bindings[GrandMaster].channel;
 }
 
 SurfaceLayout DeskRecord::layoutOf(quint32 universe) const
@@ -1384,7 +1417,9 @@ QString DeskRecord::guardedWords(quint32 universe, quint32 channel, const QStrin
     if (words.isEmpty())
         return QString();
     // The layout's words name its seeded pads; a relearned STOP or GO is named itself.
-    if (l.roleChannel(role) == channel)
+    // A chord's words are the chord's, whatever key was pressed alone.
+    if (l.roleChannel(role) == channel || (role == QLatin1String("stop") && !l.stopChord().isEmpty())
+        || channel == l.shiftChannel())
         return words;
     return tr("%1 + %2").arg(controlName(universe, l.shiftChannel()), controlName(universe, channel));
 }
@@ -1430,7 +1465,26 @@ bool DeskRecord::chordPartnerHeld(quint32 universe, quint32 channel) const
 
 bool DeskRecord::chordGuardsStop(quint32 universe, quint32 channel) const
 {
-    return layoutOf(universe).stopChord().contains(channel);
+    Q_UNUSED(channel)
+    // On a board with a stop chord, a STOP on any key is refused alone, a learned one too.
+    return !layoutOf(universe).stopChord().isEmpty();
+}
+
+QString DeskRecord::stopWords(quint32 universe) const
+{
+    const QString words = layoutOf(universe).guardedStopWords();
+    return words.isEmpty() ? tr("Shift + STOP") : words;
+}
+
+bool DeskRecord::chordBoardPatched() const
+{
+    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    if (iom == nullptr)
+        return false;
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+        if (!layoutOf(u).stopChord().isEmpty())
+            return true;
+    return false;
 }
 
 bool DeskRecord::hasShift(quint32 universe) const
@@ -1480,6 +1534,11 @@ void DeskRecord::grandMaster(uchar value)
         return;
     InputOutputMap *iom = m_doc->inputOutputMap();
     const int current = iom->grandMasterValue();
+    /* A touch strip's value before its touch note (or with the note lost) is
+       as unsafe as one after it: with no finger known to be down, every value
+       picks up again. */
+    if (!m_gmTouched && touchStripGrandMaster())
+        m_gmPickup.touchBegan();
     const bool taken = m_gmPickup.accept(value, current, now());
     if (!taken && m_universes[GrandMaster] != kInvalid && now() - m_gmRefusedNoteAt > 1000)
         if (SurfaceSetup *ss = m_doc->surfaceSetup())
@@ -1637,6 +1696,14 @@ QStringList DeskRecord::reviewLines() const
     }
     if (isLive(Go) || isLive(Back))
         out << goTargetText();
+    // A board whose stop is a chord has it on whether or not a role is set.
+    if (InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr)
+        for (quint32 u = 0; u < iom->universesCount(); ++u)
+        {
+            const SurfaceLayout lay = layoutOf(u);
+            if (!lay.stopChord().isEmpty())
+                out << tr("STOP chord: %1: %2, always on").arg(lay.shortName(), stopWords(u));
+        }
     const QString dup = duplicateWarning();
     if (!dup.isEmpty())
         out << dup.split(QLatin1Char('\n'));
@@ -2119,7 +2186,7 @@ void DeskRecord::updateConnections()
     InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
     if (iom == nullptr)
         return;
-    const bool want = m_learning || anySet() || !m_down.isEmpty();
+    const bool want = m_learning || anySet() || !m_down.isEmpty() || chordBoardPatched();
     if (want == m_inputConnected)
         return;
     if (want)
@@ -2175,10 +2242,7 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
                 /* A touch strip jumps to the finger: this touch picks up,
                    counting only near the master (the APC64's strip 8). */
                 if (lay.touchPicksUp() && lay.roleChannel(QStringLiteral("gm")) == m_bindings[GrandMaster].channel)
-                {
                     m_gmPickup.touchBegan();
-                    notifyGrandMasterWaiting();
-                }
                 m_gmTouched = true;
                 if (m_gmSettle != nullptr)
                     m_gmSettle->stop();
@@ -2235,7 +2299,9 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
         const bool chordStop = chordGuardsStop(universe, channel);
         if (chordStop && chordPartnerHeld(universe, channel))
             return;                     // the chord's second press: chordInput() stopped
-        if (chordStop || (shiftGuardsStop(universe) && !shiftHeld(universe)))
+        // Shift does not count as held for a STOP that is the Shift key itself.
+        const bool shiftIsStop = channel == layoutOf(universe).shiftChannel();
+        if (chordStop || (shiftGuardsStop(universe) && (!shiftHeld(universe) || shiftIsStop)))
         {
             if (m_down.contains(k))
                 return;

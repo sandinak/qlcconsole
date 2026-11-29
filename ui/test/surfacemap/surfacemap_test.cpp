@@ -672,6 +672,15 @@ void SurfaceMap_Test::aBareStopKeySaysHowItStopsOnTheMiniAndTheP1m()
         settle();
         QCOMPARE(fired.count(), 0);
         QCOMPARE(app.statusBar()->currentMessage(), row.words);
+        if (row.chordFirst == QLatin1String("#250"))
+        {
+            // The mini's Shift is only a Shift: a bare one never stops, fires or says anything.
+            QVERIFY(board.press(row.chordFirst));
+            QVERIFY(board.release(row.chordFirst));
+            settle();
+            QCOMPARE(fired.count(), 0);
+            QCOMPARE(app.statusBar()->currentMessage(), row.words);     // still the Scene 8 answer
+        }
         QVERIFY(board.press(row.chordFirst));
         QVERIFY(board.press(row.chordSecond));
         QVERIFY(board.release(row.chordSecond));

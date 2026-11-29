@@ -1147,7 +1147,7 @@ void PmjSim_Test::setAndOStopTheShow()
     settle(30);
     QVERIFY2(rules->emergencyStopped(), "O + Set did not stop the show");
     QVERIFY2(!iom->outputInhibited(), "O + Set toggled Blind as well");
-    iom->setBlackout(false);
+    QVERIFY2(!iom->blackout(), "O's own press blacked out and the stop chord left it so");
     rules->noteGo();
 
     // Operate: Set held, O held through the hold: stopped, and O never blacks out.

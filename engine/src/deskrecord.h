@@ -370,6 +370,12 @@ public:
     /** Whether @p channel is the desk's STOP on a board whose stop is a
      *  chord (a bare press of it is refused, and says so). */
     bool chordGuardsStop(quint32 universe, quint32 channel) const;
+    /** How @p universe's board stops, in its own words ("STOP + RECORD",
+     *  "Shift + Scene 8"); "Shift + STOP" when its layout says nothing. */
+    QString stopWords(quint32 universe) const;
+    /** Whether a patched board has a stop chord (its keys are heard even
+     *  with no role set: the chord is always on). */
+    bool chordBoardPatched() const;
 
     /*********************************************************************
      * Show Review's "This computer" section
@@ -466,6 +472,8 @@ private:
      *  control it seeds for @p role ("stop" or "go"), else Shift's and
      *  @p channel's names; empty for a board without guardWords. */
     QString guardedWords(quint32 universe, quint32 channel, const QString &role) const;
+    /** The Grand Master is on a touch strip that jumps to the finger (touchPicksUp()). */
+    bool touchStripGrandMaster() const;
     /** A port opened, closed or moved (@p universe, or any): rebind(), and
      *  the Grand Master waits out its dump if it was its port (Q316). */
     void portChanged(quint32 universe, bool anyComesOnline = false);
