@@ -157,6 +157,9 @@ private slots:
      *  as a PDF; tape labels at 180 dpi for the 12, 18 and 24 mm tapes as
      *  PNGs and a PDF; sizes through the units setting. */
     void keyLabelsAtTheRealKeySizes();
+    /** A board's name in Connections ▸ Control surfaces has its usability
+     *  ratings as its tooltip; shots of it at three sizes. */
+    void aBoardsNameShowsItsRatings();
     /** A map never clips: under its smallest cell it asks for the width. */
     void theMapScrollsRatherThanClips();
     /** The chip's ▾ (and a right-click): Map, Send Init Again, Profile ▸

@@ -2382,6 +2382,51 @@ void SurfaceMap_Test::jobPickerShots()
     }
 }
 
+void SurfaceMap_Test::aBoardsNameShowsItsRatings()
+{
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    settle();
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+        QDir().mkpath(dir);
+    const QString prefix = qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"));
+    const QList<QSize> sizes = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    for (const QSize &size : sizes)
+    {
+        QScrollArea scroll;
+        scroll.setWidgetResizable(true);
+        ControlSurfacesPanel *hub = new ControlSurfacesPanel(m_doc);
+        scroll.setWidget(hub);
+        scroll.resize(size.width() - 240, size.height() - 120);
+        scroll.show();
+        settle();
+        SurfaceMaps *maps = hub->surfaceMaps();
+        maps->showMap(0);
+        settle();
+        QLabel *title = maps->findChild<QLabel *>(QStringLiteral("surfaceMapTitle0"));
+        QVERIFY(title != nullptr);
+        const QString tip = title->toolTip();
+        QVERIFY2(tip.contains(QStringLiteral("APC40 mkII")), qPrintable(tip));
+        QVERIFY2(tip.contains(QStringLiteral("Cue list")) && tip.contains(QStringLiteral("40 RGB pads")), qPrintable(tip));
+        QVERIFY(tip.contains(QStringLiteral("Not for")) && tip.contains(QStringLiteral("Timeline")));
+        if (dir.isEmpty())
+            continue;
+        const QString tag = QStringLiteral("%1x%2").arg(size.width()).arg(size.height());
+        QVERIFY(scroll.grab().save(QStringLiteral("%1/%2-ratings-map-%3.png").arg(dir, prefix, tag)));
+        // The tooltip, drawn as the tool tip draws it.
+        QLabel pop(tip, nullptr, Qt::ToolTip);
+        pop.setTextFormat(Qt::RichText);
+        pop.setMargin(4);
+        pop.setFrameShape(QFrame::Box);
+        pop.adjustSize();
+        pop.show();
+        settle();
+        QVERIFY(pop.grab().save(QStringLiteral("%1/%2-ratings-tooltip-%3.png").arg(dir, prefix, tag)));
+        pop.close();
+    }
+}
+
 void SurfaceMap_Test::keyLabelsAtTheRealKeySizes()
 {
     SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
