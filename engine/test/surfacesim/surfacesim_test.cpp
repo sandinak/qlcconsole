@@ -3486,7 +3486,8 @@ QTEST_MAIN(SurfaceSim_Test)
    8 (its printed "Stop All Clips"); the stop is released by Shift + Scene 1. */
 void SurfaceSim_Test::theApcMiniMk2StopNeedsShiftAndScene8()
 {
-    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("Akai-APCMini-mk2.qxi")) != nullptr);
+    QLCInputProfile *miniProfile = mapProfile(m_doc, profileDir() + QStringLiteral("Akai-APCMini-mk2.qxi"));
+    QVERIFY(miniProfile != nullptr);
     SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2 Control"), 0);
     QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
     settle();
@@ -3502,7 +3503,7 @@ void SurfaceSim_Test::theApcMiniMk2StopNeedsShiftAndScene8()
     QSignalSpy fired(desk, &DeskRecord::fired);
     QSignalSpy refused(desk, &DeskRecord::refused);
     int swept = 0;
-    const QMap<quint32, QLCInputChannel *> miniChannels = mini.profile()->channels();
+    const QMap<quint32, QLCInputChannel *> miniChannels = miniProfile->channels();
     for (auto it = miniChannels.constBegin(); it != miniChannels.constEnd(); ++it)
     {
         const QString c = QStringLiteral("#%1").arg(it.key());
