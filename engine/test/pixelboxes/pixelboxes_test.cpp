@@ -248,24 +248,37 @@ void PixelBoxes_Test::aOnceBreatheInACuesHitBreathesEachFire()
     Function *coll = m_doc->function(st->lookFunction(hit));
     QVERIFY(coll != nullptr);
     auto top = [&]() { return int(uchar(sends("US Step 1 Top SR", topRed, 1).at(0))); };
-    // One fire: where it is early, mid-breath and after its breath.
+    /* One fire: where it is at the start, mid-breath and after its breath.
+       Mid-breath is waited for (the breath rising past half of 20%), and
+       "after" is read a full breath past that, not at set times: the
+       universe is written a frame or more after the effect plays, and
+       GitHub's coverage runner (2026-11-29) read the second fire's hit
+       still on its floor at 100 ms (0 33 3 against 3 50 3). A hit that
+       doesn't breathe again never rises; a hit that never lets go isn't
+       on its floor after. */
     auto fire = [&]() {
         QList<int> v;
         coll->start(m_doc->masterTimer(), FunctionParent::master());
-        run(100);
         v << top();
-        run(400);
-        v << top();
-        run(900);
+        QElapsedTimer since;
+        since.start();
+        int mid = 0;
+        while (mid <= twenty / 2 && since.elapsed() < 20000)
+        {
+            run(20);
+            mid = qMax(mid, top());
+        }
+        v << mid;
+        run(1100);                                  // the one breath (1 s) is over
         v << top();
         coll->stop(FunctionParent::master());
         run(150);
         return v;
     };
-    // Each fire breathes as the first did: none starts "done". Mid-breath
-    // and after it, give or take the timer's jitter under load.
+    // Each fire breathes as the first did: none starts "done". After the breath,
+    // give or take the timer's jitter under load.
     auto same = [](const QList<int> &a, const QList<int> &b) {
-        return b.at(1) > twenty / 2 && qAbs(a.at(1) - b.at(1)) <= 16 && qAbs(a.at(2) - b.at(2)) <= 16;
+        return b.at(1) > twenty / 2 && qAbs(a.at(2) - b.at(2)) <= 16;
     };
     go();                                           // cue One live: armed
     run(200);

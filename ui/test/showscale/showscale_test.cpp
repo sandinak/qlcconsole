@@ -865,7 +865,10 @@ void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
     {
         settle(100);
         frame();
-    } while (overview->m_beamMeshes.isEmpty() && up.elapsed() < 10000);
+    } while (overview->m_beamMeshes.isEmpty() && up.elapsed() < 180000);   // a hang guard, not a budget
+    QVERIFY2(!overview->m_beamMeshes.isEmpty(),
+             qPrintable(QStringLiteral("no pool split after %1 s (%2 landings)")
+                        .arg(up.elapsed() / 1000).arg(overview->m_throws.size())));
     mt->stop();
     const int warmUp = 10, measured = 60;
     struct Look { qsizetype throws = 0, meshes = 0, throwsAfter = 0, meshesAfter = 0; HeapCount from, to;
