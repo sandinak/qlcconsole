@@ -107,6 +107,15 @@ public:
     bool page(quint32 universe, int delta);
     /** "P1-M: Cues · 1-8"; empty for a board without strips. */
     QString chipText(quint32 universe) const;
+    /** The mode and the strips on the faders: "Cues · 1-8" (the map's
+     *  header); empty for a board without strips. */
+    QString modeText(quint32 universe) const;
+    /** What @p channel of @p universe's board does in mode @p in, in words
+     *  ("Track 1 level", "Mute track 1", "Play the Timeline", "Select
+     *  Front"): the transport's and the strips' meanings only; empty when
+     *  the control is not this object's in that mode (a group's level in
+     *  Cues is a show job, said by the map as any other). */
+    QString jobWords(quint32 universe, quint32 channel, Mode in) const;
     /** Whether @p channel of @p universe is this object's now: ControlMap
      *  and DeskRecord neither fire nor light it. */
     bool owns(quint32 universe, quint32 channel) const;

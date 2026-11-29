@@ -45,6 +45,9 @@
 #include "desksetuppanel.h"
 #include "surfacechips.h"
 #include "surfacemap.h"
+#include "track.h"
+#include "show.h"
+#include "boardtransport.h"
 #include "deskrecord.h"
 #include "controlmap.h"
 #include "surfacepages.h"
@@ -205,6 +208,68 @@ void SurfaceMap_Test::aPressLightsItsOwnControl()
     QVERIFY(mv->isHighlighted(16));
     // It fades.
     QTRY_VERIFY_WITH_TIMEOUT(!mv->isHighlighted(kClip11), 3000);
+}
+
+/* The iCON P1-M's map says its mode (Cues / Timeline) and strips in its
+   header, as the footer chip does; each strip control is labelled with its
+   job in the mode it is in, the other mode's in the tooltip; and the board
+   fits beside Connections' list at 1024 px without a sideways scroll. */
+void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
+{
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 0, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    for (const char *name : { "Front", "Back" })
+    {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(QString::fromLatin1(name));
+        m_doc->addFixtureGroup(g);
+    }
+    ControlMap *cm = m_doc->controlMap();
+    QVERIFY(!cm->seedBoardJobs(0).isEmpty());       // what the auto-setup gives it
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    const quint32 fader1 = 513, mute1 = 128 + 16, sel1 = 128 + 24, play = 128 + 94, track = 128 + 40;
+    QVERIFY2(maps.titleText(0).contains(QStringLiteral("Cues · 1-8")), qPrintable(maps.titleText(0)));
+    QCOMPARE(mv->jobText(fader1), QStringLiteral("Level: Front"));
+    QCOMPARE(mv->jobText(mute1), QStringLiteral("Flash: Front"));
+    QCOMPARE(mv->jobText(sel1), QStringLiteral("Select Front"));
+    QCOMPARE(mv->jobText(track), QStringLiteral("To the Timeline"));
+    QVERIFY2(mv->toolTipFor(fader1).contains(QStringLiteral("In the Timeline: Track 1 level")),
+             qPrintable(mv->toolTipFor(fader1)));
+    // The table says the same.
+    bool rowSays = false;
+    for (const SurfaceMapView::Row &r : mv->rows())
+        rowSays = rowSays || (r.channel == mute1 && r.job == QStringLiteral("Flash: Front"));
+    QVERIFY(rowSays);
+
+    // In the Timeline the strips are tracks, live, header and labels.
+    Show *show = new Show(m_doc);
+    QVERIFY(m_doc->addFunction(show));
+    Track *t = new Track(Function::invalidId(), show);
+    t->setName(QStringLiteral("Drums"));
+    QVERIFY(show->addTrack(t));
+    BoardTransport::TimelineHandler h;
+    h.show = [show]() { return show; };
+    cm->transport()->setTimeline(h);
+    QVERIFY(cm->transport()->setMode(0, BoardTransport::Timeline));
+    settle();
+    QVERIFY2(maps.titleText(0).contains(QStringLiteral("Timeline · 1-8")), qPrintable(maps.titleText(0)));
+    QCOMPARE(mv->jobText(fader1), QStringLiteral("Track 1 level"));
+    QCOMPARE(mv->jobText(mute1), QStringLiteral("Mute track 1"));
+    QCOMPARE(mv->jobText(sel1), QStringLiteral("Select track 1"));
+    QCOMPARE(mv->jobText(play), QStringLiteral("Play the Timeline"));
+    QCOMPARE(mv->jobText(track), QStringLiteral("Back to Cues"));
+    QVERIFY2(mv->toolTipFor(sel1).contains(QStringLiteral("In Cues: Select Front")), qPrintable(mv->toolTipFor(sel1)));
+    cm->transport()->clearTimeline();
+    settle();
+    QVERIFY(maps.titleText(0).contains(QStringLiteral("Cues · 1-8")));
+
+    // It fits beside Connections' list in a 1024 px window, as the other boards do.
+    QVERIFY2(mv->minimumSizeHint().width() <= 1024 - 240 - 40,
+             qPrintable(QString::number(mv->minimumSizeHint().width())));
 }
 
 void SurfaceMap_Test::eachJobIsInItsGroup()
@@ -2053,6 +2118,26 @@ void SurfaceMap_Test::shots()
     SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 7, QStringLiteral("iCON P1-M"),
                       profile("iCON-P1-M.qxi"));
     QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    // The P1-M as its auto-setup leaves it: groups' levels and flashes on its strips.
+    for (const char *name : { "Front", "Back", "Sides", "Cyc" })
+    {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(QString::fromLatin1(name));
+        m_doc->addFixtureGroup(g);
+    }
+    m_doc->controlMap()->seedBoardJobs(7);
+    // A Timeline of three tracks for its Timeline mode.
+    Show *p1mShow = new Show(m_doc);
+    QVERIFY(m_doc->addFunction(p1mShow));
+    for (const char *name : { "Drums", "Vocals", "Keys" })
+    {
+        Track *t = new Track(Function::invalidId(), p1mShow);
+        t->setName(QString::fromLatin1(name));
+        QVERIFY(p1mShow->addTrack(t));
+    }
+    BoardTransport::TimelineHandler p1mTimeline;
+    p1mTimeline.show = [p1mShow]() { return p1mShow; };
+    m_doc->controlMap()->transport()->setTimeline(p1mTimeline);
     settle();
     // A show with a few triggers, one only in a cue; a lit pad; a fader moved.
     ControlMap *cm = m_doc->controlMap();
@@ -2118,7 +2203,20 @@ void SurfaceMap_Test::shots()
             apc.release(QStringLiteral("#%1").arg(kClip11 + 1));
             maize.release(QStringLiteral("X3"));
         }
+        // The P1-M in its Timeline mode: the header and the strips say the tracks.
+        BoardTransport *bt = m_doc->controlMap()->transport();
+        QVERIFY(bt->setMode(7, BoardTransport::Timeline));
+        hub->surfaceMaps()->showMap(7);
+        settle();
+        QVERIFY(scroll.grab().save(QStringLiteral("%1/%2-surfacemap-icon-p1m-timeline-%3x%4.png")
+                                       .arg(dir, prefix).arg(size.width()).arg(size.height())));
+        if (SurfaceMapView *whole = hub->surfaceMaps()->view(7))
+            QVERIFY(whole->grab().save(QStringLiteral("%1/%2-board-icon-p1m-timeline-%3x%4.png")
+                                           .arg(dir, prefix).arg(size.width()).arg(size.height())));
+        QVERIFY(bt->setMode(7, BoardTransport::Cues));
+        settle();
     }
+    m_doc->controlMap()->transport()->clearTimeline();
 }
 
 void SurfaceMap_Test::boardShots()

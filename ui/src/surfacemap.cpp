@@ -45,6 +45,7 @@
 #include <QFrame>
 
 #include "surfacemap.h"
+#include "boardtransport.h"
 #include "surfacekeylabels.h"
 #include "controlowners.h"
 #include "inputoutputmap.h"
@@ -314,7 +315,25 @@ void SurfaceMapView::refresh()
                 show << &o;
         }
 
-        if (deskOwner != nullptr)
+        /* A mixer board's strips and transport in its mode (BoardTransport, the
+           iCON P1-M's Cues / Timeline): what they do now, the other mode in the tip. */
+        BoardTransport *bt = cm != nullptr ? cm->transport() : nullptr;
+        const BoardTransport::Mode now = bt != nullptr ? bt->mode(m_universe) : BoardTransport::Cues;
+        const QString boardJob = bt != nullptr && bt->owns(m_universe, c.channel)
+                                     ? bt->jobWords(m_universe, c.channel, now) : QString();
+        const QString otherJob = bt != nullptr
+                                     ? bt->jobWords(m_universe, c.channel, now == BoardTransport::Cues
+                                                                               ? BoardTransport::Timeline
+                                                                               : BoardTransport::Cues)
+                                     : QString();
+        if (!boardJob.isEmpty())
+        {
+            cell.group = Board;
+            cell.job = boardJob;
+            lines << (now == BoardTransport::Timeline ? tr("In the Timeline: %1.") : tr("In Cues: %1."))
+                         .arg(boardJob.toHtmlEscaped());
+        }
+        else if (deskOwner != nullptr)
         {
             cell.group = Desk;
             cell.role = DeskRecord::roleKey(DeskRecord::Role(deskOwner->index));
@@ -398,6 +417,10 @@ void SurfaceMapView::refresh()
         // Every show owner is named, the board's and the desk's too.
         for (const ControlOwners::Owner *o : std::as_const(show))
             lines << ownerLine(m_doc, *o).toHtmlEscaped();
+        // What it does in the board's other mode (TRACK switches).
+        if (!otherJob.isEmpty() && otherJob != cell.job)
+            lines << (now == BoardTransport::Timeline ? tr("In Cues: %1.") : tr("In the Timeline: %1."))
+                         .arg(otherJob.toHtmlEscaped());
         if (cell.group != Show && !show.isEmpty())
             lines << tr("Kept from this control: %1").arg(show.first()->thing.toHtmlEscaped());
         if (cell.dim)
@@ -1158,6 +1181,9 @@ SurfaceMaps::SurfaceMaps(Doc *doc, QWidget *parent)
     });
     // The pages row: the set, the page on now, the show's offer.
     connect(cm->surfacePages(), &SurfacePages::pageChanged, this, &SurfaceMaps::refreshPages);
+    // A mixer board's Cues / Timeline switch and its bank: the header and the labels follow.
+    connect(cm->transport(), &BoardTransport::modeChanged, this, &SurfaceMaps::refresh);
+    connect(cm->transport(), &BoardTransport::pageChanged, this, &SurfaceMaps::refresh);
     connect(cm->surfacePages(), &SurfacePages::setsChanged, this, &SurfaceMaps::refreshPages);
     // Who has a control follows the GO and the selection (Q296): while shown.
     connect(cm, &ControlMap::lampsChanged, this, [this]() {
@@ -1211,12 +1237,12 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
     QVBoxLayout *v = new QVBoxLayout(block);
     v->setContentsMargins(0, 6, 0, 6);
 
-    QLabel *title = new QLabel(QStringLiteral("<b>%1</b> · %2")
-                                   .arg(layout.name().toHtmlEscaped(),
-                                        tr("Universe %1").arg(universe + 1).toHtmlEscaped()), block);
+    QLabel *title = new QLabel(block);
     title->setObjectName(QStringLiteral("surfaceMapTitle%1").arg(universe));
     title->setTextFormat(Qt::RichText);
     v->addWidget(title);
+    m_titles.insert(universe, title);
+    updateTitle(universe);
 
     // Where this computer's fixed jobs are on this board, in one line.
     DeskRecord *desk = m_doc->deskRecord();
@@ -1379,6 +1405,7 @@ void SurfaceMaps::rebuild()
     m_views.clear();
     m_tables.clear();
     m_roleLines.clear();
+    m_titles.clear();
     m_pageLines.clear();
     m_offers.clear();
     m_setBoxes.clear();
@@ -2117,6 +2144,32 @@ void SurfaceMaps::refresh()
 {
     for (SurfaceMapView *mv : std::as_const(m_views))
         mv->refresh();
+    for (auto it = m_titles.constBegin(); it != m_titles.constEnd(); ++it)
+        updateTitle(it.key());
+}
+
+QString SurfaceMaps::titleText(quint32 universe) const
+{
+    QLabel *l = m_titles.value(universe);
+    return l != nullptr ? l->text() : QString();
+}
+
+void SurfaceMaps::updateTitle(quint32 universe)
+{
+    QLabel *title = m_titles.value(universe);
+    SurfaceMapView *mv = m_views.value(universe);
+    InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
+    const SurfaceLayout layout = mv != nullptr ? mv->layout()
+                                               : SurfaceLayout::forProfile(ip != nullptr ? ip->profileName() : QString());
+    if (title == nullptr)
+        return;
+    QString text = QStringLiteral("<b>%1</b> · %2").arg(layout.name().toHtmlEscaped(),
+                                                        tr("Universe %1").arg(universe + 1).toHtmlEscaped());
+    // A mixer board's mode and strips, as its footer chip says them ("Cues · 1-8").
+    const QString mode = m_doc->controlMap()->transport()->modeText(universe);
+    if (!mode.isEmpty())
+        text += QStringLiteral(" · <b>%1</b>").arg(mode.toHtmlEscaped());
+    title->setText(text);
 }
 
 void SurfaceMaps::showOnly(quint32 universe)

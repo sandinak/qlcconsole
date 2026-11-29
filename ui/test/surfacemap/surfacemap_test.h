@@ -84,6 +84,11 @@ private slots:
      *  pads between its touch strips; the LPD8s' two rows of pads (1-4 at
      *  the bottom) left of their two rows of round knobs. */
     void eachBoardIsDrawnLikeTheRealOne();
+    /** The iCON P1-M's map: its mode and strips in the header ("Cues · 1-8",
+     *  live), each strip control labelled with its job in that mode (the
+     *  Timeline's tracks after TRACK), the other mode's in the tooltip; it
+     *  fits beside Connections' list at 1024 px. */
+    void theP1mMapSaysItsModeAndItsJobs();
     /** The control table: one row per control, the columns, a sort, the
      *  filter box, and a row and its control select each other. */
     void theControlTableAndTheDrawingSelectEachOther();

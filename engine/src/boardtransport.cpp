@@ -187,15 +187,74 @@ int BoardTransport::bankOffset(quint32 universe) const
     return m_groupOffset.value(universe, 0);
 }
 
-QString BoardTransport::chipText(quint32 universe) const
+QString BoardTransport::modeText(quint32 universe) const
 {
-    const SurfaceLayout l = layoutOf(universe);
     if (!isBoard(universe))
         return QString();
-    const int n = qMax(1, l.strips().count());
+    const int n = qMax(1, layoutOf(universe).strips().count());
     const int first = bankOffset(universe) + 1;
-    return tr("%1: %2 · %3-%4").arg(l.shortName(), mode(universe) == Timeline ? tr("Timeline") : tr("Cues"))
-        .arg(first).arg(first + n - 1);
+    return tr("%1 · %2-%3").arg(mode(universe) == Timeline ? tr("Timeline") : tr("Cues")).arg(first).arg(first + n - 1);
+}
+
+QString BoardTransport::chipText(quint32 universe) const
+{
+    const QString mode = modeText(universe);
+    return mode.isEmpty() ? QString() : tr("%1: %2").arg(layoutOf(universe).shortName(), mode);
+}
+
+QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in) const
+{
+    if (!isBoard(universe))
+        return QString();
+    const SurfaceLayout l = layoutOf(universe);
+    const SurfaceLayout::Strips &s = l.strips();
+    auto is = [&l, channel](const char *k) { return channel == l.transportKey(QLatin1String(k)); };
+    if (is("mode"))
+        return in == Timeline ? tr("Back to Cues") : tr("To the Timeline");
+    if (is("bankLeft"))
+        return tr("Bank ◀");
+    if (is("bankRight"))
+        return tr("Bank ▶");
+    if (is("channelLeft"))
+        return tr("Strips ◀ 1");
+    if (is("channelRight"))
+        return tr("Strips ▶ 1");
+    const int offset = in == Timeline ? m_trackOffset.value(universe, 0) : bankOffset(universe);
+    if (in == Cues)
+    {
+        const int i = int(s.sel.indexOf(channel));
+        if (i < 0)
+            return QString();
+        const QList<quint32> groups = groupIds();
+        const FixtureGroup *g = offset + i < groups.size() ? m_doc->fixtureGroup(groups.at(offset + i)) : nullptr;
+        return g != nullptr ? tr("Select %1").arg(g->name()) : tr("Select (no group)");
+    }
+    // The Timeline: each strip is a track, by its place on the faders.
+    const QList<QPair<const QList<quint32> *, QString>> keys = {
+        { &s.faders, tr("Track %1 level") }, { &s.sel, tr("Select track %1") }, { &s.mute, tr("Mute track %1") },
+        { &s.solo, tr("Solo track %1") }, { &s.rec, tr("Arm track %1") } };
+    for (const auto &k : keys)
+    {
+        const int i = int(k.first->indexOf(channel));
+        if (i >= 0)
+            return k.second.arg(offset + i + 1);
+    }
+    for (int i = 0; i < s.faders.size(); ++i)
+        if (l.touchOf(s.faders.at(i)) == channel)
+            return tr("Touch: track %1").arg(offset + i + 1);
+    if (is("play"))
+        return tr("Play the Timeline");
+    if (is("stop"))
+        return tr("Stop the Timeline");
+    if (is("rewind"))
+        return tr("Previous marker");
+    if (is("ff"))
+        return tr("Next marker");
+    if (is("record"))
+        return tr("Marker here");
+    if (is("jog"))
+        return tr("Scrub (Shift: zoom)");
+    return QString();
 }
 
 bool BoardTransport::owns(quint32 universe, quint32 channel) const

@@ -253,6 +253,9 @@ public:
     SurfaceMapView *view(quint32 universe) const { return m_views.value(universe); }
     /** "GO is PLAY · Back is RECORD · ..." for @p universe's board. */
     QString roleLine(quint32 universe) const;
+    /** The board's header line: its name, universe and, for a mixer board
+     *  (BoardTransport), its mode and strips ("Cues · 1-8"), live. */
+    QString titleText(quint32 universe) const;
     /** "Pages: Build · on now: Move (Pan, Sends pick the page)" of
      *  @p universe's board; empty when it has no page set. */
     QString pageLine(quint32 universe) const;
@@ -354,6 +357,8 @@ private:
     QVBoxLayout *m_box;
     QMap<quint32, SurfaceMapView *> m_views;
     QMap<quint32, QLabel *> m_roleLines;
+    QMap<quint32, QLabel *> m_titles;
+    void updateTitle(quint32 universe);
     QMap<quint32, QLabel *> m_pageLines;
     QMap<quint32, QWidget *> m_offers;
     QMap<quint32, class QComboBox *> m_setBoxes;
