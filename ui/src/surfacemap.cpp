@@ -958,7 +958,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     const SurfaceLayout::Strips &strips = m_layout.strips();
     const bool stripKey = strips.sel.contains(c.channel) || strips.mute.contains(c.channel)
                           || strips.solo.contains(c.channel) || strips.rec.contains(c.channel);
-    if (m_stripBoard && (stripKey || c.shape == SurfaceLayout::Panel) && c.lamp != SurfaceLayout::NoLamp
+    if (m_stripBoard && c.shape == SurfaceLayout::Panel && c.lamp != SurfaceLayout::NoLamp
         && !textRect.isEmpty())
     {
         const double d = qMin(qMax(5.0, s * 0.16), r.height() * 0.45);
@@ -975,10 +975,24 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         else
             led = cell.lamp > 0 ? QColor::fromHsv(45, 200, qBound(90, 90 + cell.lamp * 165 / 255, 255))
                                 : QColor(0x20, 0x20, 0x20);
-        const double d = qMin(qMax(5.0, s * 0.16), r.height() * 0.45);
-        p.setPen(QPen(QColor(0, 0, 0, 160), 1));
-        p.setBrush(led);
-        p.drawEllipse(QRectF(r.right() - d - 2, r.top() + 2, d, d));
+        if (m_stripBoard && stripKey)
+        {
+            /* A strip key is too small for a dot beside its word: it is lit as a ring round the key
+               (nothing when dark), so the word has the whole key. */
+            if (cell.lamp > 0)
+            {
+                p.setPen(QPen(led, 2));
+                p.setBrush(Qt::NoBrush);
+                p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 3, 3);
+            }
+        }
+        else
+        {
+            const double d = qMin(qMax(5.0, s * 0.16), r.height() * 0.45);
+            p.setPen(QPen(QColor(0, 0, 0, 160), 1));
+            p.setBrush(led);
+            p.drawEllipse(QRectF(r.right() - d - 2, r.top() + 2, d, d));
+        }
     }
 
     // The words: the role's in the role's look; else the job, the face small.
