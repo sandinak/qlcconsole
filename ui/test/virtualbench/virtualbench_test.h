@@ -142,6 +142,12 @@ private slots:
      *  Undo); undone while unplugged, set up again it is back on its own
      *  universe, not a fresh one. */
     void aBoardsChipGreysUnpluggedAndGoesOnUndo();
+    /** Bench 5237: a board's set-up undone lets go of the desk roles it
+     *  seeded (only those), so the Desk chip never says "not patched" for it,
+     *  and the cut-over notice's Undo undoes that set-up as well. */
+    void undoingASetUpReleasesTheDeskRolesItSeeded();
+    void aHandBoundRoleStaysWhenItsSetUpIsUndone();
+    void theCutOverNoticesUndoUndoesTheSetUpToo();
     /** Bench 5 (5.6): Connections ▸ Devices' pane lists a board plugged in
      *  after the pane was made (the PMJ), and a feedback chosen on another
      *  port of it (the RTP session) stays chosen, never back on the input's. */
