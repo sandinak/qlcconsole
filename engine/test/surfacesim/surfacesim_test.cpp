@@ -19,6 +19,7 @@
 
 #include <QtTest>
 #include <QSignalSpy>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QDir>
 #include <QBuffer>
@@ -2580,6 +2581,7 @@ void SurfaceSim_Test::theP1mTimelineNeverReleasesTheStopWithABarePlay()
     FakeTimeline tl;
     tl.show = FakeTimeline::make(m_doc, 2);
     bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });   // never a dead Timeline left behind
     QList<int> commands;
     ShowControl *sc = m_doc->showControl();
     sc->setGoGuardMs(0);
@@ -2622,6 +2624,7 @@ void SurfaceSim_Test::theP1mTimelineInOperateTakesShift()
     FakeTimeline tl;
     tl.show = FakeTimeline::make(m_doc, 2);
     bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });   // never a dead Timeline left behind
     QVERIFY(bt->setMode(u, BoardTransport::Timeline));
     m_doc->setMode(Doc::Operate);
     tl.playing = true;
@@ -2664,6 +2667,7 @@ void SurfaceSim_Test::theP1mTimelineModeEndsWithItsTimeline()
     a.show = FakeTimeline::make(m_doc, 2);
     b.show = FakeTimeline::make(m_doc, 2);
     bt->setTimeline(a.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });   // never a dead Timeline left behind
     QVERIFY(bt->setMode(u, BoardTransport::Timeline));
     QVERIFY(bt->owns(u, 128 + 94));
     // Another show in the Timeline: not the one it was switched into.
@@ -2700,6 +2704,7 @@ void SurfaceSim_Test::aStuckTouchLetsTheMotorGo()
     FakeTimeline tl;
     tl.show = FakeTimeline::make(m_doc, 2);
     bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });   // never a dead Timeline left behind
     cm->setTouchExpiryMs(60000);
     QVERIFY(p1m.noteOn(1, 104, 127));
     QVERIFY(bt->setMode(u, BoardTransport::Timeline));
@@ -2795,6 +2800,7 @@ void SurfaceSim_Test::theP1msOwnKeysSayWhyAndAreRelit()
     FakeTimeline tl;
     tl.show = FakeTimeline::make(m_doc, 2);
     bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });   // never a dead Timeline left behind
     QVERIFY(bt->setMode(u, BoardTransport::Timeline));
     QVERIFY(p1m.tap(QStringLiteral("Mute 1")));
     settle();
@@ -2822,6 +2828,7 @@ void SurfaceSim_Test::aTouchInTheTimelineNeverDrivesTheGroupLevel()
     tl.show = FakeTimeline::make(m_doc, 2);
     tl.show->tracks().first()->setIntensity(0.2);
     bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });   // never a dead Timeline left behind
     QVERIFY(bt->setMode(u, BoardTransport::Timeline));
     cm->setTouchExpiryMs(150);
     settle();
@@ -2856,6 +2863,7 @@ void SurfaceSim_Test::theP1mHoldsStopToStopARunningTimeline()
     FakeTimeline tl;
     tl.show = FakeTimeline::make(m_doc, 2);
     bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });   // never a dead Timeline left behind
     bt->setStopHoldMs(200);
     QVERIFY(bt->setMode(u, BoardTransport::Timeline));
     m_doc->setMode(Doc::Operate);
