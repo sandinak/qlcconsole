@@ -5,6 +5,8 @@
   "short": "APC64",
   "width": 15.62,
   "height": 11.4,
+  "gmTouch": 217,
+  "touchPickup": true,
   "display": {"lines": 3, "chars": 8, "shows": ["qlc", "console", "the page or role"]},
   "lampChannels": {"half": 0, "full": 6, "pulse": 10, "blink": 14},
   "pages": [],

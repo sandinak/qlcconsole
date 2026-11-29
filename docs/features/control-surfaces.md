@@ -130,6 +130,14 @@ and a Virtual Console slider set to **Grand Master**, **Submaster** or
 first value, whatever Catch values says. They stay that way until their
 surface type declares them (below).
 
+**A touch strip waits for the dot.** A touch strip jumps to where the finger
+lands, so a brush would move a master with it. The **APC64**'s strip 8 (the
+Grand Master) takes a touch only within a tenth of the master (its lit dot);
+a touch anywhere else changes nothing, a drag that reaches the dot picks it
+up, and once taken the finger follows everywhere, down to 0, until it lifts.
+The next touch picks up again. (A pull to 0 is held back too: a brush at the
+bottom does not black the stage out.)
+
 **What the fader is.** A device's input profile can say what each fader is
 (a *surface type*, [below](#surface-types)), and the pick-up follows it:
 
@@ -182,10 +190,11 @@ These come as surface types:
 
 | Profile | Roles | Faders |
 |---|---|---|
-| **PMJ Black 1** | Master = Grand Master; Go, Back, Left, Right, page arrows; O = Blackout, Set = Blind; the five mode keys = pages; strip keys Select / Load / Up (reset); encoders | plain |
-| **Akai APC mini** and **APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
+| **PMJ Black 1** | Master = Grand Master; Go, Back, Left, Right, page arrows; O = Blackout, Set = Blind; **Set + O** = stop; the five mode keys = pages; strip keys Select / Load / Up (reset); encoders | plain |
+| **Akai APC mini** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
+| **Akai APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** (Scene 1) = GO, **Solo** = Back, **Shift + Stop All Clips** (Scene 8) = stop (Shift + Scene 1 releases it); **Shift** is a Shift | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
-| **iCON P1-M** | Master fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; F1-F8 board jobs; V-Pots = the Encoder bank; **TRACK** switches to the Timeline | motor |
+| **iCON P1-M** | Master fader = Grand Master; **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (Shift+Play releases it); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; F1-F8 board jobs; V-Pots = the Encoder bank; **TRACK** switches to the Timeline | motor |
 | **Akai LPD8** and **LPD8 mk2** | Knob **K1** = Grand Master; **Pad 4** = GO, **Pad 3** = Back, **Pad 1 + Pad 8** = stop (Pad 1 + Pad 4 releases it) | knobs, plain |
 | **PMJ 9 Faders**, **KORG nanoKONTROL2**, **Behringer BCF2000** | the last fader = Grand Master | plain (BCF2000: motor) |
 
@@ -388,7 +397,7 @@ a click opens its map.
   STOP and the **GM** fader; on the **APC64**, as on the APC40, **PLAY**
   GO, **RECORD** Back, **STOP ALL CLIPS** STOP, and touch strip 8 the Grand
   Master; on the **APC mini mk2** the top scene key **Clip Stop** is GO,
-  **Solo** Back, **Shift** STOP and **Slider 9** the Grand Master; **Left** and **Right** page the faders (Colour, Move), lit when there is a page that way;
+  **Solo** Back, **Shift + Stop All Clips** (Scene 8) STOP and **Slider 9** the Grand Master; **Left** and **Right** page the faders (Colour, Move), lit when there is a page that way;
   on the **LPD8** and **LPD8 mk2** **Pad 4** is GO, **Pad 3** Back, **Pad 8**
   STOP with **Pad 1** held as Shift, and knob **K1** the Grand Master
   ([the LPD8s](#the-akai-lpd8-and-lpd8-mk2)).
@@ -466,7 +475,7 @@ a click opens its map.
 | On a key | What a press does | Its lamp |
 |---|---|---|
 | **GO**, **Back** | GO or Back on the Run tab's list (this computer's desk). | Ready while there is a cue to play. |
-| **STOP (all off)** | The emergency stop. On a board that asks for it (the FaderPort 2), only with Shift held: **Shift+Stop**. | Lit; blinks after a stop. |
+| **STOP (all off)** | The emergency stop. On a board that asks for it (the FaderPort 2, the APC mini mk2), only with Shift held: **Shift+Stop**; the P1-M and the PMJ take two keys pressed together (**STOP + RECORD**, **Set + O**), see their sections. | Lit; blinks after a stop. |
 | **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing. | Ready while the cue playing has sub-cues. |
 | **Next Song**, **Previous Song** | The next (or previous) song's first cue is put on standby in the Run tab's list. Nothing plays until GO. | Dark when there is no song that way. |
 | **Jump to Cue ▸ N** | GO cue N of the Run tab's list. | Ready while it can play. |
@@ -502,11 +511,30 @@ Give it a fader on the map.
 selection never fire on one press: hold the board's **Shift** and press the
 key, as Shift+Stop. A press alone does nothing and the footer says
 *Fade and stop takes two controls: hold Shift and press …*; a Shift pressed
-and let go first does not count. A board with no Shift key (the APC mini
-mk2, the PMJ) cannot be given them: the list greys them out with *needs a
+and let go first does not count. A board with no Shift key (the PMJ)
+cannot be given them: the list greys them out with *needs a
 Shift key*. The **APC40 mkII**'s **Shift** (bottom right, beside **Bank**) is
 its Shift; the **FaderPort 2**'s is its own. Blackout is held instead
 ([A Blackout key](#a-blackout-key)), so every board can have it.
+
+### A stop is never one control
+
+A board's stop is never on a single control that a hand can hit by accident.
+Each board asks for two, said in its own words in the footer when you press
+the stop's key alone (the keyboard's and the footer's stop stay one press):
+
+| Board | The stop | A key alone |
+|---|---|---|
+| **FaderPort 2** | **Shift + Stop** | *FaderPort: Shift+Stop stops.* |
+| **APC mini mk2** | **Shift + Scene 8** (printed *Stop All Clips*). **Shift** is a Shift. After a stop **Shift + Scene 1** releases it | *APC mini: Shift + Scene 8 stops.* |
+| **iCON P1-M** | **STOP + RECORD** pressed together, in either order, on every touchscreen layer | *P1-M: STOP + RECORD stops.* |
+| **PMJ Black 1** | **Set + O**, in either order. Set alone is Blind (when you let go), O alone the Blackout key; together they are only the stop | |
+| **LPD8 / LPD8 mk2** | **Pad 1 + Pad 8** | *LPD8 mk2: Pad 1 + Pad 8 stops.* |
+
+A board's layout file says it: `"shift"` and `"guards"` for a Shift, and
+`"stopChord": [a, b]` for two controls held together. A show that was
+saved with the APC mini mk2's stop on its bare Shift key (an earlier build)
+gets it moved to **Scene 8** the next time the board is seen.
 
 ### A Blackout key
 
@@ -756,13 +784,18 @@ and the footer says so. **TRACK** is lit in Timeline mode.
   the motor, and when the hand lets go it is sent the Grand Master, so it
   stays where you left it. After a load it waits to be picked up as any
   master on a motor fader does ([above](#a-fader-is-picked-up-before-it-follows)).
-- **SHIFT + STOP is the emergency stop**, always; **STOP** alone never is.
+- **STOP + RECORD, pressed together, is the emergency stop**, on every
+  screen layer; **STOP** alone never is, and the footer says *P1-M: STOP +
+  RECORD stops.* The two keys count in either order. The P1-M's **SHIFT** is
+  a panel on its touchscreen, so it is not asked for the stop (it was, and the
+  stop worked only while the layer holding the SHIFT panel was showing).
   After a stop, **SHIFT + PLAY** releases it, and a bare **PLAY** never does
   (in either mode; in the Timeline mode it plays nothing either). In the
   Timeline mode **SHIFT + PLAY** only releases the stop (*Stop released*):
-  the Run tab's list does not GO. These are the map's **Stop
-  needs Shift** and **Releasing a stop needs Shift** options, as on the
-  FaderPort 2. The keyboard's and the footer's stop stay one press.
+  the Run tab's list does not GO. **Releasing a stop needs Shift** is the
+  map's option, as on the FaderPort 2; the stop's own two keys are not an
+  option (**Stop needs Shift** is greyed out there). The keyboard's and
+  the footer's stop stay one press.
 - **BANK ◀ ▶** move the strips by eight, **CHANNEL ◀ ▶** by one;
   **SHIFT + BANK ◀ ▶** step the V-Pots' banks instead (below). The chip
   says the strips now, the Board Log has a *Bank:* line, and with a D2 or D4
@@ -831,8 +864,8 @@ were made):
   (alone the footer says *hold SHIFT and press …*), and **STOP** stops it
   only when **held for a second** (the footer says *hold STOP to stop the
   Timeline*; let go sooner and nothing happens, as a Blackout key).
-  **SHIFT + STOP** is still the emergency stop, at once; pressing SHIFT
-  while STOP is held lets the hold go and stops nothing.
+  **STOP + RECORD** is still the emergency stop, at once; pressing SHIFT or
+  RECORD while STOP is held lets the hold go (RECORD then stops everything).
 - **A paused Timeline, or one stopped, takes one press in Operate too**:
   STOP, REW, FF, the jog and PLAY (which plays it again from the playhead).
   In Design every key is one press.
@@ -863,7 +896,7 @@ left and right notes 46-49; Track (the mode key) note 40; F1-F8 notes
 MIDI table of its own, and older firmware names the ports with its version
 (*iCON P1-M V1.02 Port 1*; on Windows *P1-M V1.02*), which also match. Which
 key iMap sends as Shift (note 70) is not printed in iCON's manual: if
-**SHIFT + STOP** does not stop, open **▾ ▸ Board Log…**, press the key you
+**SHIFT + PLAY** does not release a stop, open **▾ ▸ Board Log…**, press the key you
 expect to be Shift, and read its **IN** line; the same for **TRACK** (note
 40) and **F1**-**F8**. The scribble strip message is the Mackie one (`F0 00
 00 66 14 12 00`, 8 names of 7 characters, `F7`). Of the four ports, iCON's
@@ -1267,7 +1300,11 @@ the profile is patched on.
 
 - **Master** is the Grand Master. **O** is Blackout (a toggle, not a stop):
   one press in Design, held for 1 s in Operate, as the **Blackout key guard**
-  says ([A Blackout key](#a-blackout-key)). **Set** is Blind.
+  says ([A Blackout key](#a-blackout-key)). **Set** is Blind, done when
+  you let go of it.
+- **Set + O is the stop.** Hold **Set** and press **O** (or the other way
+  round): ALL OFF, and the pair is never a Blind or a Blackout as well. Neither
+  key alone stops anything: **O** alone is still the Blackout key.
 - **Ch 1-10** and **Enc 1-4** do the job of the page on now ([Pages](#pages)):
   on **Looks** the faders edit the open palette (Colour: R G B White Amber
   UV; Dimmer: intensity) or, with fixtures selected, their intensity, and
@@ -1709,11 +1746,13 @@ Start with the app open, the show you tested 5237 with, every board unplugged.
    the file is untouched.
 3. Patch the **APC mini mk2** (its *Control* port) with no profile. *Expect:*
    **Akai APC Mini mk2**, a map of 64 pads, the scene keys, the faders and a
-   chip; **Clip Stop** is GO, **Solo** Back, **Shift** STOP,
-   **Slider 9** the Grand Master; **Left** and **Right** are lit (pages) (when no other board holds them).
+   chip; **Clip Stop** is GO, **Solo** Back, **Shift + Stop All Clips**
+   (Scene 8) STOP, **Slider 9** the Grand Master; **Left** and **Right** are lit (pages) (when no other board holds them).
 4. Patch the **APC64**'s *DAW* port with no profile, in Session mode.
    *Expect:* **Akai APC64**; its display says *qlc console*; **PLAY** is GO,
-   **RECORD** Back, **STOP ALL CLIPS** STOP, touch strip 8 the Grand Master.
+   **RECORD** Back, **STOP ALL CLIPS** STOP, touch strip 8 the Grand Master
+   (a touch counts only within a tenth of its lit dot: a touch anywhere
+   else changes nothing, and the footer says *GM waiting: bring the fader to N %*).
 5. Open a show with a trigger learned on the PMJ, with an APC patched.
    *Expect:* no pad blinks at row 8, column 2 (or anywhere else the APC
    has no control for the trigger).
@@ -1848,9 +1887,10 @@ Unplug the board first if it is plugged in.
    1-8* again. **CHANNEL ▶** moves by one: *Cues · 2-9*; **◀ CHANNEL** back.
 9. **GO and Back.** Press **PLAY**. *Expect:* GO on the Run tab's list.
    Press **REW**. *Expect:* Back.
-10. **The stop takes Shift.** Press **STOP** alone. *Expect:* nothing
-    stops; the footer says *P1-M: Shift+Stop stops.* Hold **SHIFT** and
-    press **STOP**. *Expect:* ALL OFF. Press **PLAY** alone. *Expect:* the
+10. **The stop takes two keys.** Press **STOP** alone. *Expect:* nothing
+    stops; the footer says *P1-M: STOP + RECORD stops.* Press **STOP** and
+    **RECORD** together (either first), on any touchscreen layer. *Expect:*
+    ALL OFF. **SHIFT + STOP** does not stop. Press **PLAY** alone. *Expect:* the
     stop stays; *P1-M: stopped. Shift+Play releases the stop.* Hold
     **SHIFT** and press **PLAY**. *Expect:* released, GO.
 11. **F keys.** Press **F1**. *Expect:* Sub GO (or the footer says there is
@@ -1880,8 +1920,8 @@ Unplug the board first if it is plugged in.
     the Timeline, SEL 3 lit. Move fader 1 with your hand: track 1's level
     follows; the motor does not fight you, and stays where you leave it.
     **CHANNEL ▶**: *Timeline · 2-9*, the strips move by one track.
-16. **The stop in the Timeline.** With the Timeline playing, hold **SHIFT**
-    and press **STOP**. *Expect:* ALL OFF (the emergency stop, not the
+16. **The stop in the Timeline.** With the Timeline playing, hold **STOP**
+    and press **RECORD**. *Expect:* ALL OFF (the emergency stop, not the
     Timeline's stop). Press **PLAY** alone. *Expect:* the stop stays, the
     Timeline does not play. Hold **SHIFT** and press **PLAY**. *Expect:* the
     footer *Stop released*; the Run tab's list does not GO.
@@ -1892,7 +1932,8 @@ Unplug the board first if it is plugged in.
     on; the footer says to hold STOP. Hold **STOP** for a second. *Expect:*
     the Timeline stops. Play it again, hold **STOP** and press **SHIFT**
     before the second is up. *Expect:* it plays on and nothing is stopped
-    (no ALL OFF). **SHIFT + FF**: it jumps to the next marker. **SHIFT +
+    (no ALL OFF); holding **STOP** and pressing **RECORD** is the stop.
+    **SHIFT + FF**: it jumps to the next marker. **SHIFT +
     PLAY**: paused; now **REW** alone moves it. Switch back to Design.
 16b. **Another show.** In the Timeline pick another show in its show list.
     *Expect:* the chip *P1-M: Cues · 1-8*, the footer *another show in the

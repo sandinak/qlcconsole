@@ -5,6 +5,7 @@
   "short": "PMJ",
   "width": 14.0,
   "height": 10.4,
+  "stopChord": [32945, 32918],
   "pages": [],
   "sections": [
     {"label": "", "x": 0.1, "y": 1.8, "w": 3.5, "h": 4.7},

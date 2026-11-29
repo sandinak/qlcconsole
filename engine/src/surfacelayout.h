@@ -186,6 +186,16 @@ public:
     /** Touch of the Grand Master's motor fader (profile channel); invalid
      *  when the board has none. */
     quint32 gmTouchChannel() const { return m_gmTouch; }
+    /** The board's touch strip is the Grand Master and jumps to the finger
+     *  ("touchPickup": the APC64): each touch picks up first, counting only
+     *  near the master (DeskRecord, GrandMasterPickup::touchBegan()). Needs
+     *  a gmTouch. */
+    bool touchPicksUp() const { return m_touchPickup; }
+    /** The board's stop chord ("stopChord": [a, b], profile channels): the
+     *  controls that stop only when held together, in either order (the P1-M's
+     *  STOP + RECORD, the PMJ's Set + O). Empty: none. The one two-control
+     *  stop beside Shift's (shiftGuardsStop()); DeskRecord::chordInput(). */
+    const QList<quint32> &stopChord() const { return m_stopChord; }
     /** The touch sensor of motor fader @p fader (its "touch"); invalid
      *  when it has none. */
     quint32 touchOf(quint32 fader) const;
@@ -253,6 +263,8 @@ private:
     QStringList m_displayShows;
     quint32 m_shift = 0xFFFFFFFF;
     quint32 m_gmTouch = 0xFFFFFFFF;
+    bool m_touchPickup = false;
+    QList<quint32> m_stopChord;
     bool m_guardStop = false;
     bool m_guardRelease = false;
     QString m_guardedStop;

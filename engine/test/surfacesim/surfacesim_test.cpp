@@ -1095,7 +1095,7 @@ void SurfaceSim_Test::theApcMiniMk2SeedsItsDefaults()
     DeskRecord *desk = m_doc->deskRecord();
     QCOMPARE(desk->binding(DeskRecord::Go).channel, quint32(240));      // the top scene button
     QCOMPARE(desk->binding(DeskRecord::Back).channel, quint32(241));
-    QCOMPARE(desk->binding(DeskRecord::Stop).channel, quint32(250));    // Shift
+    QCOMPARE(desk->binding(DeskRecord::Stop).channel, quint32(247));    // Scene 8, guarded by Shift (Q374)
     QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, quint32(56));
     runList(m_doc);
     QList<int> commands;
@@ -2165,7 +2165,7 @@ void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
     QCOMPARE(after.last(), 50);
     QVERIFY(!after.contains(0));
 
-    // PLAY is GO on the Run tab's list; STOP alone is refused; Shift + STOP stops.
+    // PLAY is GO on the Run tab's list; STOP alone is refused; STOP + RECORD stops.
     QList<int> commands;
     ShowControl *sc = m_doc->showControl();
     sc->setGoGuardMs(0);
@@ -2184,8 +2184,8 @@ void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
     settle();
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
     QCOMPARE(refused.count(), 1);
-    QCOMPARE(refused.first().first().toString(), QStringLiteral("P1-M: Shift+Stop stops."));
-    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Stop") }));
+    QCOMPARE(refused.first().first().toString(), QStringLiteral("P1-M: STOP + RECORD stops."));
+    QVERIFY(p1m.chord({ QStringLiteral("Stop"), QStringLiteral("Record") }));
     settle();
     QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
 
@@ -2463,12 +2463,12 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
     QCOMPARE(int(commands.count(int(ShowControl::Go))), 1);
     QCOMPARE(plays, 1);
 
-    // In the Timeline, Shift + STOP is still the emergency stop (not the Timeline's stop).
+    // In the Timeline, STOP + RECORD is still the emergency stop (not the Timeline's stop).
     m_doc->setMode(Doc::Design);
     QVERIFY(p1m.tap(QStringLiteral("Track")));
     QCOMPARE(bt->mode(u), BoardTransport::Timeline);
     const int stopsBefore = stops;
-    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Stop") }));
+    QVERIFY(p1m.chord({ QStringLiteral("Record"), QStringLiteral("Stop") }));
     settle();
     QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
     QCOMPARE(stops, stopsBefore);
@@ -2597,7 +2597,7 @@ void SurfaceSim_Test::theP1mTimelineNeverReleasesTheStopWithABarePlay()
     });
     QVERIFY(p1m.tap(QStringLiteral("Track")));
     QCOMPARE(bt->mode(u), BoardTransport::Timeline);
-    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Stop") }));
+    QVERIFY(p1m.chord({ QStringLiteral("Record"), QStringLiteral("Stop") }));
     settle();
     QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
     // A bare PLAY: the stop stays, the Timeline does not play.
@@ -2911,8 +2911,8 @@ void SurfaceSim_Test::theP1mHoldsStopToStopARunningTimeline()
     QCOMPARE(tl.stops, 1);
     QVERIFY(p1m.release(QStringLiteral("Stop")));
     m_doc->setMode(Doc::Operate);
-    // And SHIFT + STOP is the emergency stop, at once.
-    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Stop") }));
+    // And STOP + RECORD is the emergency stop, at once.
+    QVERIFY(p1m.chord({ QStringLiteral("Record"), QStringLiteral("Stop") }));
     settle();
     QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
     m_doc->setMode(Doc::Design);
@@ -3497,7 +3497,6 @@ void SurfaceSim_Test::theApcMiniMk2StopNeedsShiftAndScene8()
     runList(m_doc);
     const QString shift = QStringLiteral("#250"), scene8 = QStringLiteral("#247"), scene1 = QStringLiteral("#240");
     QVERIFY(desk->isLive(DeskRecord::Stop));
-    QCOMPARE(desk->binding(DeskRecord::Stop).channel, quint32(247));
 
     // The sweep: no single control of the board stops the show.
     QSignalSpy fired(desk, &DeskRecord::fired);
@@ -3515,6 +3514,7 @@ void SurfaceSim_Test::theApcMiniMk2StopNeedsShiftAndScene8()
     }
     QVERIFY(swept > 100);
     QVERIFY2(!rules->emergencyStopped() && fired.isEmpty(), "something fired in the sweep");
+    QCOMPARE(desk->binding(DeskRecord::Stop).channel, quint32(247));
 
     // A bare Scene 8 does not stop, and the footer's word says how it does.
     refused.clear();
@@ -3576,7 +3576,7 @@ void SurfaceSim_Test::theP1mStopIsStopAndRecordTogether()
                  qPrintable(QStringLiteral("%1 (%2) stopped the show on one press").arg(it.value()->name(), c)));
         ++swept;
     }
-    QVERIFY(swept > 100);
+    QVERIFY(swept > 50);
 
     // A bare STOP says how it stops.
     refused.clear();

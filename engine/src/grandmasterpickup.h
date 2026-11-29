@@ -40,6 +40,11 @@
  *  3. Otherwise, after rearm() the fader waits until it is at the master
  *     (within Threshold) or passes through it; then it follows.
  *  4. Not rearmed: it follows at once, as the GM always did.
+ *  5. A touch strip jumps to the finger (the APC64's): each touch calls
+ *     touchBegan(), and the strip then waits as in 3 but counting only
+ *     within TouchWindow, and a jump to 0 is held back too: a brush at the
+ *     bottom must not black the stage out. Once taken the finger follows
+ *     everywhere, 0 included, until the next touch.
  *
  * Times are the caller's clock in ms (DeskRecord's), so a test can step
  * them. Header only, no signals: the owner says what waiting means.
@@ -58,6 +63,8 @@ public:
         m_rearmedAt = now;
         m_waiting = true;
         m_last = -1;
+        m_threshold = Threshold;
+        m_zeroFree = true;
     }
 
     /** A fader just learned for the master, last at @p last (0..255): it
@@ -68,6 +75,23 @@ public:
         m_rearmedAt = -1;
         m_waiting = true;
         m_last = last;
+        m_threshold = Threshold;
+        m_zeroFree = true;
+    }
+
+    /** +/- on the 0..255 scale a touch strip's touch counts within (10 %). */
+    static constexpr int TouchWindow = 26;
+
+    /** A finger came down on a touch strip: the strip speaks where the
+     *  finger is, not where the master is. Pick up again, near the master
+     *  only, and no free pull to 0 until it has. */
+    void touchBegan()
+    {
+        m_rearmedAt = -1;
+        m_waiting = true;
+        m_last = -1;
+        m_threshold = TouchWindow;
+        m_zeroFree = false;
     }
 
     /** Whether @p value, arriving at @p now while the master is at
@@ -78,18 +102,22 @@ public:
             return false;                       // the device's dump
         const int last = m_last;
         m_last = value;
-        if (value == 0)
+        if (value == 0 && m_zeroFree)
         {
             m_waiting = false;                  // down to 0: always, at once
             return true;
         }
         if (!m_waiting)
             return true;
-        const bool at = absDiff(value - current) <= Threshold;
+        const bool at = absDiff(value - current) <= m_threshold;
         const bool through = last >= 0 && ((last < current && value > current)
                                            || (last > current && value < current));
         if (at || through)
+        {
             m_waiting = false;
+            m_threshold = Threshold;            // taken: a touch strip's window ends
+            m_zeroFree = true;
+        }
         return !m_waiting;
     }
 
@@ -108,6 +136,8 @@ public:
 private:
     static int absDiff(int a) { return a < 0 ? -a : a; }
     qint64 m_rearmedAt = -1;
+    int m_threshold = Threshold;
+    bool m_zeroFree = true;
     bool m_waiting = false;
     int m_last = -1;
 };

@@ -892,6 +892,8 @@ void DeskRecord::forgetHeld(quint32 universe)
         if (quint32(k >> 32) == universe)
             m_down.remove(k);
     m_shiftDown.remove(universe);
+    for (auto it = m_chordDown.begin(); it != m_chordDown.end();)
+        it = (*it >> 32) == universe ? m_chordDown.erase(it) : it + 1;
     if (isLive(GrandMaster) && m_universes[GrandMaster] == universe)
         m_gmTouched = false;
 }
@@ -994,6 +996,23 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
         const QString id = identityOfUniverse(u);
         if (id.isEmpty())
             continue;
+        /* An earlier build seeded the APC mini mk2's STOP on its bare Shift key.
+           Shift is Shift now and the stop is guarded (Shift + Scene 8): a STOP
+           found on the board's Shift moves to the layout's STOP. */
+        {
+            Binding &stop = m_bindings[Stop];
+            const quint32 to = layout.roleChannel(QStringLiteral("stop"));
+            if (stop.isSet() && stop.identity == id && layout.shiftChannel() != kInvalid
+                && stop.channel == layout.shiftChannel() && to != kInvalid && to != stop.channel)
+            {
+                stop.channel = to;
+                stop.control = controlName(u, to);
+                if (m_seededBinding.contains(int(Stop)))
+                    m_seededBinding.insert(int(Stop), stop);
+                m_lastUniverses[Stop] = kInvalid;
+                learnedAny = true;
+            }
+        }
         const bool seen = seeded.contains(id);
         if (!seen)
         {
@@ -1367,6 +1386,50 @@ QString DeskRecord::guardedWords(quint32 universe, quint32 channel, const QStrin
     if (l.roleChannel(role) == channel)
         return words;
     return tr("%1 + %2").arg(controlName(universe, l.shiftChannel()), controlName(universe, channel));
+}
+
+bool DeskRecord::chordInput(quint32 universe, quint32 channel, uchar value)
+{
+    if (universe == ControlMap::KeyboardUniverse || m_doc == nullptr)
+        return false;
+    const SurfaceLayout lay = layoutOf(universe);
+    const QList<quint32> &chord = lay.stopChord();
+    if (chord.size() != 2 || !chord.contains(channel))
+        return false;
+    const quint64 k = controlKey(universe, channel);
+    // One hold for the pair, whichever control came second.
+    const quint64 ck = controlKey(universe, chord.first());
+    if (value == 0)
+    {
+        m_chordDown.remove(k);
+        auto h = m_stopHold.find(ck);
+        if (h != m_stopHold.end())
+            h->released = true;
+        return false;
+    }
+    if (m_chordDown.contains(k))
+        return false;                   // the same press heard again
+    m_chordDown.insert(k);
+    for (const quint32 c : chord)
+        if (!m_chordDown.contains(controlKey(universe, c)))
+            return false;
+    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+        ss->boardLog()->note(universe, tr("STOP: both chord keys are down, the desk stops"));
+    stopPressed(ck, value);
+    return true;
+}
+
+bool DeskRecord::chordPartnerHeld(quint32 universe, quint32 channel) const
+{
+    const QList<quint32> chord = layoutOf(universe).stopChord();
+    if (chord.size() != 2 || !chord.contains(channel))
+        return false;
+    return m_chordDown.contains(controlKey(universe, chord.first() == channel ? chord.last() : chord.first()));
+}
+
+bool DeskRecord::chordGuardsStop(quint32 universe, quint32 channel) const
+{
+    return layoutOf(universe).stopChord().contains(channel);
 }
 
 bool DeskRecord::hasShift(quint32 universe) const
@@ -2079,6 +2142,8 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
         return;
     }
     const quint64 k = controlKey(universe, channel);
+    // The board's two-control stop, whatever else the key does.
+    chordInput(universe, channel, value);
     if (value == 0)
     {
         auto h = m_stopHold.find(k);
@@ -2106,6 +2171,13 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
         {
             if (value > 0)
             {
+                /* A touch strip jumps to the finger: this touch picks up,
+                   counting only near the master (the APC64's strip 8). */
+                if (lay.touchPicksUp() && lay.roleChannel(QStringLiteral("gm")) == m_bindings[GrandMaster].channel)
+                {
+                    m_gmPickup.touchBegan();
+                    notifyGrandMasterWaiting();
+                }
                 m_gmTouched = true;
                 if (m_gmSettle != nullptr)
                     m_gmSettle->stop();
@@ -2159,14 +2231,19 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
     {
         /* A board that asks for Shift: a bare STOP does nothing, and says so.
            Held, it says it once. */
-        if (shiftGuardsStop(universe) && !shiftHeld(universe))
+        const bool chordStop = chordGuardsStop(universe, channel);
+        if (chordStop && chordPartnerHeld(universe, channel))
+            return;                     // the chord's second press: chordInput() stopped
+        if (chordStop || (shiftGuardsStop(universe) && !shiftHeld(universe)))
         {
             if (m_down.contains(k))
                 return;
             m_down.insert(k);
             if (SurfaceSetup *ss = m_doc->surfaceSetup())
-                ss->boardLog()->note(universe, tr("STOP refused: Shift (channel %1) is not held")
-                                                   .arg(layoutOf(universe).shiftChannel()));
+                ss->boardLog()->note(universe, chordStop
+                                                   ? tr("STOP refused: its chord key is not held")
+                                                   : tr("STOP refused: Shift (channel %1) is not held")
+                                                         .arg(layoutOf(universe).shiftChannel()));
             const SurfaceLayout lay = layoutOf(universe);
             const QString words = guardedWords(universe, channel, QStringLiteral("stop"));
             emit refused(words.isEmpty() ? tr("%1: Shift+Stop stops.").arg(lay.shortName())

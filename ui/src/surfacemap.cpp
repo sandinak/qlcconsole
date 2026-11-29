@@ -401,6 +401,12 @@ void SurfaceMapView::refresh()
                 lines << tr("Held with Shift it stops everything (ALL OFF). Alone it does nothing: the "
                             "footer says so. Connections ▸ Control surfaces can turn this off.");
             }
+            else if (desk != nullptr && cell.role == QLatin1String("stop") && desk->chordGuardsStop(m_universe, c.channel))
+            {
+                cell.job = tr("STOP + RECORD");
+                lines << tr("Held together with RECORD it stops everything (ALL OFF), on every screen layer. "
+                            "Alone it does nothing: the footer says so.");
+            }
             else if (desk != nullptr && cell.role == QLatin1String("go") && desk->shiftGuardsRelease(m_universe))
                 lines << tr("After a stop, Shift+%1 releases it: alone it does not.").arg(c.face.toHtmlEscaped());
             if (cell.role == QLatin1String("gm") && desk != nullptr && desk->grandMasterWaiting())
@@ -1595,7 +1601,6 @@ void SurfaceMaps::rebuild()
    board that has a Shift key. The guards are the show's (saved with it). */
 void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe, const SurfaceLayout &layout)
 {
-    Q_UNUSED(layout)    // every board has the lamp test and the log now
     DeskRecord *desk = m_doc->deskRecord();
     ControlMap *cm = m_doc->controlMap();
     QHBoxLayout *h = new QHBoxLayout();
@@ -1624,6 +1629,12 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
         stop->setToolTip(tr("STOP on this board does nothing alone: Shift+STOP stops everything. The "
                             "keyboard's and the footer's stop stay one press. Saved with this show."));
         stop->setChecked(desk->shiftGuardsStop(universe));
+        if (!layout.stopChord().isEmpty())
+        {
+            // This board's stop is its own chord, always: there is no setting to take it off.
+            stop->setEnabled(false);
+            stop->setToolTip(tr("STOP + RECORD stops everything on this board, and nothing else does."));
+        }
         connect(stop, &QCheckBox::toggled, this, [cm](bool on) {
             cm->setShiftGuardStop(on ? ControlMap::GuardOn : ControlMap::GuardOff);
         });

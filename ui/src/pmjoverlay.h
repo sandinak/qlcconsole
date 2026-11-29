@@ -217,6 +217,8 @@ private:
      *  (and guessing a fixed one, e.g. 0, silently sends LED feedback nowhere
      *  if that guess is wrong). -1 = not yet known, LED sends are skipped. */
     int m_universe = -1;
+    /** Set was pressed and Blind waits for its release: a Set + O chord is the stop's, not Blind's. */
+    bool m_setPending = false;
     QString m_lastRefusal;
     /** Strip faders' pick-up, by strip: forgotten at a page, look,
      *  selection or mode change. */

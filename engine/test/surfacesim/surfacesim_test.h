@@ -163,7 +163,7 @@ private slots:
      *  up by itself again. */
     void aKnownBoardIsSetUpWhenPluggedIn();
     /** The iCON P1-M (its four ports, only Port 1 its own) set up by
-     *  itself: the desk's Play GO, Rewind Back, Shift+Stop, the master the
+     *  itself: the desk's Play GO, Rewind Back, STOP + RECORD, the master the
      *  Grand Master; faders 1-8 the show's groups' levels; its V-Pots the
      *  Encoder bank. Its motors follow the show and the Grand Master, never
      *  while a hand is on them, and are sent the level when it lets go.
