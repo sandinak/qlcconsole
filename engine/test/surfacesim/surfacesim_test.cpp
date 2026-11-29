@@ -2100,7 +2100,7 @@ void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
     QCOMPARE(desk->binding(DeskRecord::Back).channel, 219u);
     QCOMPARE(desk->binding(DeskRecord::Stop).channel, 221u);
     QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, kP1mMaster);
-    QVERIFY(desk->shiftGuardsStop(u));
+    QVERIFY(desk->chordGuardsStop(u, 221));      // STOP + RECORD, no Shift
     // Faders 1-3: the show's three groups' levels; fader 4 is free (no fourth group).
     ControlMap *cm = m_doc->controlMap();
     for (int i = 0; i < 3; ++i)

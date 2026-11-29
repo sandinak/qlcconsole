@@ -1388,8 +1388,9 @@ void SurfaceMap_Test::theBoardJobsAreInThePicker()
 
 void SurfaceMap_Test::aBoardWithNoShiftHasNoShiftJobs()
 {
-    SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2 Control"), 0, QStringLiteral("Akai APC Mini mk2"),
-                       profile("Akai-APCMini-mk2.qxi"));
+    // (The APC mini mk2 has a Shift now, Q374: the MaizeDMX is a board without one.)
+    SimMidiDevice mini(m_doc, m_stub, QStringLiteral("USB2.0-MIDI Port 1"), 0, kMaize,
+                       profile("MaizeDMX-Playback-Controller.qxi"));
     QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
     SurfaceMaps maps(m_doc);
     settle();

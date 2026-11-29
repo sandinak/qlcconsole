@@ -403,7 +403,6 @@ void SurfaceMapView::refresh()
             }
             else if (desk != nullptr && cell.role == QLatin1String("stop") && desk->chordGuardsStop(m_universe, c.channel))
             {
-                cell.job = tr("STOP + RECORD");
                 lines << tr("Held together with RECORD it stops everything (ALL OFF), on every screen layer. "
                             "Alone it does nothing: the footer says so.");
             }
