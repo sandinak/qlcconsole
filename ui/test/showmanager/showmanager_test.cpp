@@ -826,7 +826,6 @@ void ShowManager_Test::everyRightClickOffersTheEditMenusAddActions()
             w->close();
         }
     });
-    named(side, "addAudio");   // (no named entry: found by identity below)
     QAction *audio = nullptr;
     for (QAction *a : side.actions())
         if (a == m_manager->m_addAudioAction)
