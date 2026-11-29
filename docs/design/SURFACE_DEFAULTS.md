@@ -732,3 +732,17 @@ map.
 (a) Set + O = STOP.
 (b) None on the board (the rating says so).
 **Recommend (a).**
+
+## Decisions (2026-11-29, board Q371-Q380)
+
+- **Q371 P1-M Grand Master: B.** Fader 8 is group 8; the GM works only while the board's Master key is lit (its master message drives the GM). Strips bank by 8.
+- **Q372 P1-M screen: A.** Fixed layers by job: Blue = Run, Green = Build, Orange = Timeline, U1 = Go to (tabs), U2 = Hits; each panel a unique note on MIDI channel 16; ship an iMap preset.
+- **Q373 P1-M e-stop: re-asked** (his first answer came through as "Other" with no text). Options now: STOP + RECORD together; a SHIFT panel on every layer; both.
+- **Q374 APC mini mk2 stop: A** ("find another key or put it in A"). Shift is Shift; STOP = Shift + Scene 8; releasing the stop is guarded too.
+- **Q375 APC64 touch strip GM: A.** A touch counts only near the lit dot (pick-up for strips).
+- **Q376 Colours: A.** One language on every RGB board; red only for STOP.
+- **Q377 Stickers: A.** Legend card per mode (Letter/A4), fader strips, clear tape for backlit pads, via Print Key Labels….
+- **Q378 Jog/encoder in Operate: A.** Nothing; songs only on keys.
+- **Q379 Group pages in Operate: A.** Bank keys page the group levels in Operate.
+- **Q380 PMJ e-stop: A.** Set + O = STOP.
+- Earlier: hold STOP 1 s stops a running Timeline (bench 1.4, yes).
