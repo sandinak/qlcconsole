@@ -1129,10 +1129,9 @@ bool DeskRecord::releaseSeeded(const QString &identity)
         m_seededWas.remove(r);
     }
     if (m_cut.newIdentity == identity)
-    {
         m_cut = CutOver();
-        m_cutAnnounced.clear();
-    }
+    if (m_cutAnnounced.endsWith(identity))
+        m_cutAnnounced.clear();     // its next cut-over is announced again
     QStringList seeded = seededDevices();
     if (seeded.removeAll(identity) > 0)
         QSettings().setValue(settingsGroup() + QLatin1Char('/') + kSeeded, seeded);
