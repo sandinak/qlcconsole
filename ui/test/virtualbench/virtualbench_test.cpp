@@ -73,6 +73,7 @@
 #include "qlcfile.h"
 #include "doc.h"
 #include "deskchip.h"
+#include "showoperate.h"
 #include "inputdevicenotices.h"
 
 #include "virtualmidi.h"
@@ -1685,6 +1686,128 @@ void VirtualBench_Test::theCutOverNoticesUndoUndoesTheSetUpToo()
     for (DeskRecord::Role r : DeskRecord::roles())
         QVERIFY2(!desk->isSet(r) || desk->binding(r).identity == fpId,
                  qPrintable(QStringLiteral("%1 stayed on the undone board").arg(DeskRecord::roleName(r))));
+}
+
+void VirtualBench_Test::undoingASetUpNeverReleasesAnotherBoardOfTheSameModel()
+{
+    if (realBoard(kApc40))
+        QSKIP("a real APC40 mkII is connected");
+    DeskRecord *desk = m_app->doc()->deskRecord();
+    SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    QVERIFY(m_bench->plug(kApc40) != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 1, 5000);
+    const quint32 u = patched.first().at(0).toUInt();
+    QTRY_VERIFY_WITH_TIMEOUT(desk->isSet(DeskRecord::Stop), 2000);
+    // A second board of the same model holds the roles now (the first is only a name to the desk).
+    DeskRecord::Binding other = desk->binding(DeskRecord::Stop);
+    const QString was = other.identity;
+    other.identity = QStringLiteral("midi:APC40 mkII|second");
+    desk->m_seededBinding.clear();
+    for (DeskRecord::Role r : DeskRecord::roles())
+        if (desk->isSet(r))
+        {
+            DeskRecord::Binding b = desk->binding(r);
+            b.identity = other.identity;
+            desk->m_bindings[r] = b;
+            desk->m_seededBinding.insert(int(r), b);
+        }
+    m_bench->unplug(kApc40);
+    QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kApc40), 3000);
+    settle(300);
+    QVERIFY(ap->undo(u));
+    QVERIFY(was != other.identity);
+    for (DeskRecord::Role r : { DeskRecord::Stop, DeskRecord::Go, DeskRecord::GrandMaster })
+        if (desk->m_seededBinding.contains(int(r)))
+            QVERIFY2(desk->isSet(r) && desk->binding(r).identity == other.identity,
+                     qPrintable(QStringLiteral("%1 of the other board was released").arg(DeskRecord::roleName(r))));
+    QVERIFY(!desk->m_seededBinding.isEmpty());
+}
+
+void VirtualBench_Test::undoingACutOverBoardHandsBackWhatALaterCutOverLeft()
+{
+    if (realBoard(kApc40) || realBoard(kFp2))
+        QSKIP("a real APC40 mkII or FaderPort is connected");
+    DeskRecord *desk = m_app->doc()->deskRecord();
+    SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    QSignalSpy cut(desk, &DeskRecord::cutOver);
+    QVERIFY(m_bench->plug(kFp2) != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 1, 5000);
+    settle(300);
+    const QString fpId = desk->binding(DeskRecord::Stop).identity;
+    QVERIFY(!fpId.isEmpty());
+    m_bench->unplug(kFp2);
+    QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kFp2), 3000);
+    settle(300);
+    QVERIFY(m_bench->plug(kApc40) != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 2, 5000);
+    const quint32 u = patched.last().at(0).toUInt();
+    QTRY_COMPARE_WITH_TIMEOUT(cut.count(), 1, 3000);
+    QVERIFY(desk->binding(DeskRecord::Stop).identity != fpId);
+    // A third board then cuts the Grand Master over from the second (one cut-over slot).
+    DeskRecord::Binding c = desk->binding(DeskRecord::GrandMaster);
+    c.identity = QStringLiteral("midi:third|x");
+    desk->m_bindings[DeskRecord::GrandMaster] = c;
+    desk->m_seededBinding.insert(int(DeskRecord::GrandMaster), c);
+    desk->m_cut = DeskRecord::CutOver();
+    desk->m_cut.newIdentity = c.identity;
+    desk->m_cut.roles << DeskRecord::GrandMaster;
+    desk->m_cut.was << desk->binding(DeskRecord::Stop);
+    // The second board's set-up undone: STOP and GO go back to the first, not to nobody.
+    m_bench->unplug(kApc40);
+    QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kApc40), 3000);
+    settle(300);
+    QVERIFY(ap->undo(u));
+    QCOMPARE(desk->binding(DeskRecord::Stop).identity, fpId);
+    QCOMPARE(desk->binding(DeskRecord::Go).identity, fpId);
+    QCOMPARE(desk->binding(DeskRecord::GrandMaster).identity, c.identity);   // the third board's own
+}
+
+void VirtualBench_Test::aLockedDeskOrAStaleNoticeLeavesTheSetUpAlone()
+{
+    if (realBoard(kApc40) || realBoard(kFp2))
+        QSKIP("a real APC40 mkII or FaderPort is connected");
+    DeskRecord *desk = m_app->doc()->deskRecord();
+    SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
+    SurfaceChips *chips = m_app->surfaceChips();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    QSignalSpy cut(desk, &DeskRecord::cutOver);
+    QVERIFY(m_bench->plug(kFp2) != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 1, 5000);
+    const quint32 fpU = patched.last().at(0).toUInt();
+    settle(300);
+    m_bench->unplug(kFp2);
+    QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kFp2), 3000);
+    settle(300);
+    QVERIFY(m_bench->plug(kApc40) != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 2, 5000);
+    const quint32 u = patched.last().at(0).toUInt();
+    QTRY_COMPARE_WITH_TIMEOUT(cut.count(), 1, 3000);
+    settle(300);
+    // 1. Locked: the notice's Undo undoes nothing, the board stays set up with its roles.
+    emit desk->cutOver(desk->cutOverText());
+    QTRY_VERIFY_WITH_TIMEOUT(m_app->m_viewNoticeButton->isVisible(), 2000);
+    QVERIFY(m_app->doc()->operateSettings()->setPin(QStringLiteral("1234")));
+    const auto unpin = qScopeGuard([this]() { m_app->doc()->operateSettings()->setPinHash(QString()); });
+    desk->m_unlocked = false;
+    QVERIFY(desk->isLocked());
+    m_app->m_viewNoticeButton->click();
+    settle(200);
+    QVERIFY2(chips->chip(u) != nullptr, "a locked desk's Undo unpatched the board");
+    QVERIFY(desk->isSet(DeskRecord::Stop));
+    desk->m_unlocked = true;
+    // 2. Stale: a newer cut-over (another board) since the notice was shown.
+    const QString apcId = desk->cutOverIdentity();
+    QVERIFY(!apcId.isEmpty());
+    emit desk->cutOver(desk->cutOverText());
+    QTRY_VERIFY_WITH_TIMEOUT(m_app->m_viewNoticeButton->isVisible(), 2000);
+    desk->m_cut.newIdentity = QStringLiteral("midi:newer|board");
+    m_app->m_viewNoticeButton->click();
+    settle(200);
+    QVERIFY2(chips->chip(u) != nullptr, "a stale notice's Undo unpatched a board");
+    QCOMPARE(desk->m_cut.newIdentity, QStringLiteral("midi:newer|board"));
+    Q_UNUSED(fpU);
 }
 
 void VirtualBench_Test::thePaneListsANewBoardAndKeepsTheFeedbackChosen()

@@ -148,6 +148,12 @@ private slots:
     void undoingASetUpReleasesTheDeskRolesItSeeded();
     void aHandBoundRoleStaysWhenItsSetUpIsUndone();
     void theCutOverNoticesUndoUndoesTheSetUpToo();
+    /** Review of the above: another board of the same model is never released,
+     *  a later cut-over does not strand an earlier one, a locked desk or a
+     *  stale notice leaves the set-up alone. */
+    void undoingASetUpNeverReleasesAnotherBoardOfTheSameModel();
+    void undoingACutOverBoardHandsBackWhatALaterCutOverLeft();
+    void aLockedDeskOrAStaleNoticeLeavesTheSetUpAlone();
     /** Bench 5 (5.6): Connections ▸ Devices' pane lists a board plugged in
      *  after the pane was made (the PMJ), and a feedback chosen on another
      *  port of it (the RTP session) stays chosen, never back on the input's. */
