@@ -2511,7 +2511,12 @@ void SurfaceMap_Test::shots()
         settle();
         for (const auto &b : boards)
         {
-            hub->surfaceMaps()->showMap(b.first);
+            /* The P1-M alone, as its footer chip shows it: another board's
+               wider drawing (the LPD8s') would scroll the page sideways. */
+            if (b.first == 7)
+                hub->surfaceMaps()->showOnly(b.first);
+            else
+                hub->surfaceMaps()->showMap(b.first);
             if (b.first == 0)
             {
                 apc.set(QStringLiteral("#%1").arg(kFader1 | (2 << 12)), 90);
@@ -2545,7 +2550,7 @@ void SurfaceMap_Test::shots()
         // The P1-M in its Timeline mode: the header and the strips say the tracks.
         BoardTransport *bt = m_doc->controlMap()->transport();
         QVERIFY(bt->setMode(7, BoardTransport::Timeline));
-        hub->surfaceMaps()->showMap(7);
+        hub->surfaceMaps()->showOnly(7);
         settle();
         QVERIFY(scroll.grab().save(QStringLiteral("%1/%2-surfacemap-icon-p1m-timeline-%3x%4.png")
                                        .arg(dir, prefix).arg(size.width()).arg(size.height())));
@@ -2553,6 +2558,7 @@ void SurfaceMap_Test::shots()
             QVERIFY(whole->grab().save(QStringLiteral("%1/%2-board-icon-p1m-timeline-%3x%4.png")
                                            .arg(dir, prefix).arg(size.width()).arg(size.height())));
         QVERIFY(bt->setMode(7, BoardTransport::Cues));
+        hub->surfaceMaps()->showAll();
         settle();
     }
     m_doc->controlMap()->transport()->clearTimeline();
