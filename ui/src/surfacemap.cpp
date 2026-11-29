@@ -1016,15 +1016,18 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         if (widest > textRect.width() - 2 || (!roleLook && !oneLine && textRect.height() < 2.6 * qMax(9, int(s * 0.2))))
         {
             const QString legend = c.legend.isEmpty() ? c.face : c.legend;
-            if (mf.horizontalAdvance(legend) <= textRect.width() - 2)
+            /* A glyph is centred on the whole key, the light's corner beside it, not under it. */
+            const QRectF lr = r.adjusted(2, 1, -2, -1);
+            const double room = c.lamp != SurfaceLayout::NoLamp ? lr.width() * 0.75 : lr.width() - 2;
+            if (mf.horizontalAdvance(legend) <= room)
             {
                 QFont lf = font();
                 lf.setBold(true);
-                lf.setPixelSize(qMax(8, int(qMin(textRect.height() * 0.6, s * 0.3))));
-                lf = fittedLine(lf, legend, textRect.width());
+                lf.setPixelSize(qMax(8, int(qMin(lr.height() * 0.6, s * 0.3))));
+                lf = fittedLine(lf, legend, room);
                 p.setFont(lf);
-                p.drawText(textRect, Qt::AlignCenter, legend);
-                markCut(c.channel, legend, legend, lf, textRect.width());
+                p.drawText(lr, Qt::AlignCenter, legend);
+                markCut(c.channel, legend, legend, lf, lr.width());
             }
             else
                 m_painted.insert(c.channel, QString());
