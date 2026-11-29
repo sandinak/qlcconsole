@@ -1001,7 +1001,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     /* A mixer board's control too small for its words (the P1-M's stack of keys at 1024 px):
        what the board prints on it, or its name, whole; nothing when even that is too wide
        (the tooltip and the table say the job). Never a word cut through. */
-    if (m_stripBoard && !roleLook && !c.turns() && !textRect.isEmpty())
+    if (m_stripBoard && !c.turns() && !textRect.isEmpty())
     {
         QFont minF = font();
         minF.setPixelSize(8);
@@ -1013,7 +1013,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             widest = qMax(widest, mf.horizontalAdvance(w));
         // One line, or two on a key tall enough for them (a thin key is one line, cut).
         const bool oneLine = mf.horizontalAdvance(read) <= textRect.width();
-        if (widest > textRect.width() || (!oneLine && textRect.height() < 2.6 * qMax(9, int(s * 0.2))))
+        if (widest > textRect.width() || (!roleLook && !oneLine && textRect.height() < 2.6 * qMax(9, int(s * 0.2))))
         {
             const QString legend = c.legend.isEmpty() ? c.face : c.legend;
             if (mf.horizontalAdvance(legend) <= textRect.width())
