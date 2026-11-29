@@ -897,6 +897,10 @@ void RenderPerf_Test::theShowsWeRunDrawInBudget()
     wall.start();
     while (wall.elapsed() < 3000)
         QTest::qWait(20);
+    // CI's coverage build can be slow enough that a view hasn't drawn once in 3 s
+    // (CI 46307990379): measure on until both have, 120 s only as a hang guard.
+    while ((overviewPaints.ms.empty() || plotPaints.ms.empty()) && wall.elapsed() < 120000)
+        QTest::qWait(20);
     const double fps = (overview.paintCount() - frames0) / (wall.elapsed() / 1000.0);
     qInfo("%s; the shows we run: overview %.1f fps (cap %d), paint p95 %.1f ms; plot %d paints, "
           "p95 %.1f ms (overview budgets x%.2f)", qPrintable(factorText), fps,
