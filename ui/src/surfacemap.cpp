@@ -359,9 +359,18 @@ void SurfaceMapView::refresh()
         const ControlOwners::Owner *deskOwner = nullptr;
         const ControlOwners::Owner *boardOwner = nullptr;
         QList<const ControlOwners::Owner *> show;
+        /* A fader that speaks on a second channel (the P1-M's fader 8: group 8,
+           or the Grand Master while the board's Master key is lit): its own
+           channel's job is what the drawing says; the second is said beside it. */
+        bool alsoDesk = false;
+        if (c.isFader() && !c.also.isEmpty())
+            for (const ControlOwners::Owner &o : owners.value(c.channel))
+                alsoDesk = alsoDesk || isShowKind(o.kind);
         for (const ControlOwners::Owner &o : std::as_const(mine))
         {
-            if (o.kind == ControlOwners::Desk)
+            if (o.kind == ControlOwners::Desk && alsoDesk)
+                lines << tr("With the board's Master key lit this fader is the Grand Master (it sends on the master channel).");
+            else if (o.kind == ControlOwners::Desk)
                 deskOwner = &o;
             else if (o.kind == ControlOwners::Pmj)
                 boardOwner = &o;
@@ -769,6 +778,7 @@ void SurfaceMapView::paintEvent(QPaintEvent *event)
         p.setPen(kSectionText);
         p.drawText(chip, Qt::AlignCenter, text);
     }
+    paintPrinted(p);
     for (int i = 0; i < m_cells.size(); ++i)
         paintCell(p, i);
     // The control the table has selected.
@@ -778,6 +788,48 @@ void SurfaceMapView::paintEvent(QPaintEvent *event)
         p.setPen(QPen(QColor(0xff, 0xd3, 0x4d), 3));
         p.setBrush(Qt::NoBrush);
         p.drawRoundedRect(toWidget(m_layout.controls().at(sel).rect).adjusted(0, 0, 0, 0), 5, 5);
+    }
+}
+
+/* What the board prints and builds in that sends nothing we use: a meter, a
+   key of its own (dashed: it works inside the board), a layer key in its
+   colour, a screen panel with no job yet. Drawn dimmer than a control. */
+void SurfaceMapView::paintPrinted(QPainter &p)
+{
+    const double s = scale();
+    QFont f = font();
+    f.setPixelSize(qMax(8, int(s * 0.2)));
+    p.setFont(f);
+    for (const SurfaceLayout::Printed &pr : m_layout.printed())
+    {
+        const QRectF r = toWidget(pr.rect).adjusted(2, 2, -2, -2);
+        if (pr.kind == QLatin1String("meter"))
+        {
+            // Twelve segments, lowest at the bottom.
+            p.setPen(Qt::NoPen);
+            const double seg = r.height() / 12.0;
+            for (int k = 0; k < 12; ++k)
+            {
+                p.setBrush(k < 8 ? QColor(0x2a, 0x5a, 0x3a) : k < 11 ? QColor(0x6a, 0x5a, 0x22) : QColor(0x6a, 0x2a, 0x2a));
+                p.drawRect(QRectF(r.left(), r.bottom() - (k + 1) * seg + 1, r.width(), seg - 2));
+            }
+            continue;
+        }
+        QColor fill = kFree;
+        QColor text = kFreeText;
+        if (pr.kind == QLatin1String("layer") && pr.colour.isValid())
+        {
+            fill = pr.colour.darker(150);
+            text = Qt::white;
+        }
+        p.setBrush(fill);
+        QPen pen(QColor(0xff, 0xff, 0xff, 60), 1);
+        if (pr.local)
+            pen.setStyle(Qt::DashLine);
+        p.setPen(pen);
+        p.drawRoundedRect(r, 4, 4);
+        p.setPen(text);
+        p.drawText(r, Qt::AlignCenter | Qt::TextWordWrap, pr.face);
     }
 }
 
@@ -1391,9 +1443,8 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
     QStringList parts;
     QList<DeskRecord::Role> missing;
     const QList<SurfaceLayout::Control> controls = layout.controls();
-    auto faceOf = [&layout, &controls](quint32 ch) {
-        const int i = layout.indexOf(ch);
-        return i < 0 ? QStringLiteral("#%1").arg(ch) : controls.at(i).face;
+    auto faceOf = [&layout](quint32 ch) {
+        return layout.faceHeardOn(ch);
     };
     for (DeskRecord::Role r : { DeskRecord::Go, DeskRecord::Back, DeskRecord::Stop, DeskRecord::GrandMaster })
     {

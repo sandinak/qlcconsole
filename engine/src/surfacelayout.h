@@ -66,7 +66,7 @@ public:
     enum Lamp { NoLamp, Led, Rgb };
     /** How a control is cut: a key is a rounded rectangle, a transport
      *  button or an encoder cap is round ("shape": "round"). */
-    enum Shape { Rectangle, Round };
+    enum Shape { Rectangle, Round, Panel };
 
     struct Control
     {
@@ -85,10 +85,49 @@ public:
         /** A motor fader's touch sensor ("touch": its profile channel): while
          *  a hand is on it the fader's motor is sent nothing. Invalid: none. */
         quint32 touch = 0xFFFFFFFF;
+        /** The touch sensor of the same fader on its other profile
+         *  channels ("touchAlso": {"33281": 240}: the P1-M's fader 8 in
+         *  Master mode is channel 9's fader, its sensor note 112). */
+        QHash<quint32, quint32> touchAlso;
+        /** How a role on one of "also" reads when said ("alsoFace": "Fader 8
+         *  with Master lit"); empty: the control's face. */
+        QString alsoFace;
+        /** "sensor": a touch sensor, not a key (a fader's own, no cap of
+         *  its own to press): not counted among the keys. */
+        bool sensor = false;
 
         bool isFader() const { return kind == Fader || kind == CrossFader; }
         bool turns() const { return kind == Knob || kind == Encoder; }
         bool hears(quint32 ch) const { return channel == ch || also.contains(ch); }
+    };
+
+    /** Something printed or built into the board that sends nothing the
+     *  app uses: drawn, never mapped (the P1-M's DAW keys, layer keys,
+     *  screen panels that have no job yet, the 12-segment meters).
+     *  "printed": [{"kind": "key", "face": "Flip", "x": ..., "local": true}]
+     *  Kinds: key, layer (its "colour" hex), panel, meter. "local": a key
+     *  that works inside the board only, drawn dashed. */
+    struct Printed
+    {
+        QString kind;
+        QString face;
+        QRectF rect;
+        QColor colour;
+        bool local = false;
+    };
+
+    /** What the maker publishes about the board (its manual: "published":
+     *  {"source": "...", "widthMm": 405, "heightMm": 204, "counts":
+     *  {"fader": 8, ...}}). selfTest() holds the drawing to it: each count
+     *  of the drawing equals the maker's, the drawing's shape is the
+     *  board's within 2%. */
+    struct Published
+    {
+        QString source;
+        double widthMm = 0;
+        double heightMm = 0;
+        QHash<QString, int> counts;
+        bool isValid() const { return widthMm > 0 && heightMm > 0; }
     };
 
     struct Section
@@ -159,6 +198,15 @@ public:
 
     const QList<Control> &controls() const { return m_controls; }
     const QList<Section> &sections() const { return m_sections; }
+    const QList<Printed> &printed() const { return m_printed; }
+    const Published &published() const { return m_published; }
+    /** What the drawing has of @p kind: "fader", "encoder" (knobs, V-Pots
+     *  and wheels), "key" (buttons and pads, touch sensors apart), "panel",
+     *  "layer", "meter". */
+    int countOf(const QString &kind) const;
+    /** What a person calls the control that hears @p channel, as it is
+     *  heard there: its face, or its "alsoFace" on an "also" channel. */
+    QString faceHeardOn(quint32 channel) const;
     const QList<Role> &roles() const { return m_roles; }
     const QList<Page> &pages() const { return m_pages; }
     const QList<JobSeed> &jobSeeds() const { return m_jobSeeds; }
@@ -261,6 +309,8 @@ private:
     double m_unitMm = 0;
     QList<Control> m_controls;
     QList<Section> m_sections;
+    QList<Printed> m_printed;
+    Published m_published;
     QList<Role> m_roles;
     QList<Page> m_pages;
     QList<JobSeed> m_jobSeeds;

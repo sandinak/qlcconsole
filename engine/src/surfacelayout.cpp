@@ -101,7 +101,9 @@ QString SurfaceLayout::roleOn(quint32 channel) const
 quint32 SurfaceLayout::touchOf(quint32 fader) const
 {
     const int i = indexOf(fader);
-    return i < 0 ? 0xFFFFFFFF : m_controls.at(i).touch;
+    if (i < 0)
+        return 0xFFFFFFFF;
+    return m_controls.at(i).touchAlso.value(fader, m_controls.at(i).touch);
 }
 
 quint32 SurfaceLayout::faderOfTouch(quint32 touch) const
@@ -109,9 +111,42 @@ quint32 SurfaceLayout::faderOfTouch(quint32 touch) const
     if (touch == 0xFFFFFFFF)
         return 0xFFFFFFFF;
     for (const Control &c : m_controls)
+    {
         if (c.touch == touch)
             return c.channel;
+        for (auto it = c.touchAlso.begin(); it != c.touchAlso.end(); ++it)
+            if (it.value() == touch)
+                return it.key();
+    }
     return 0xFFFFFFFF;
+}
+
+int SurfaceLayout::countOf(const QString &kind) const
+{
+    int n = 0;
+    for (const Control &c : m_controls)
+    {
+        if (kind == QLatin1String("fader"))
+            n += c.isFader() ? 1 : 0;
+        else if (kind == QLatin1String("encoder"))
+            n += c.turns() ? 1 : 0;
+        else if (kind == QLatin1String("panel"))
+            n += c.shape == Panel ? 1 : 0;
+        else if (kind == QLatin1String("key"))
+            n += (c.kind == Button || c.kind == Pad) && c.shape != Panel && !c.sensor ? 1 : 0;
+    }
+    for (const Printed &p : m_printed)
+        n += p.kind == kind ? 1 : 0;
+    return n;
+}
+
+QString SurfaceLayout::faceHeardOn(quint32 channel) const
+{
+    const int i = indexOf(channel);
+    if (i < 0)
+        return QStringLiteral("#%1").arg(channel);
+    const Control &c = m_controls.at(i);
+    return c.channel != channel && !c.alsoFace.isEmpty() ? c.alsoFace : c.face;
 }
 
 quint32 SurfaceLayout::roleChannel(const QString &role) const
@@ -188,6 +223,24 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         s.rect = rectOf(o);
         l.m_sections << s;
     }
+    for (const QJsonValue &v : root.value(QStringLiteral("printed")).toArray())
+    {
+        const QJsonObject o = v.toObject();
+        Printed pr;
+        pr.kind = o.value(QStringLiteral("kind")).toString();
+        pr.face = o.value(QStringLiteral("face")).toString();
+        pr.rect = rectOf(o);
+        pr.colour = QColor(o.value(QStringLiteral("colour")).toString());
+        pr.local = o.value(QStringLiteral("local")).toBool();
+        l.m_printed << pr;
+    }
+    const QJsonObject pub = root.value(QStringLiteral("published")).toObject();
+    l.m_published.source = pub.value(QStringLiteral("source")).toString();
+    l.m_published.widthMm = pub.value(QStringLiteral("widthMm")).toDouble();
+    l.m_published.heightMm = pub.value(QStringLiteral("heightMm")).toDouble();
+    const QJsonObject pubCounts = pub.value(QStringLiteral("counts")).toObject();
+    for (auto it = pubCounts.begin(); it != pubCounts.end(); ++it)
+        l.m_published.counts.insert(it.key(), it.value().toInt());
     for (const QJsonValue &v : root.value(QStringLiteral("controls")).toArray())
     {
         const QJsonObject o = v.toObject();
@@ -209,8 +262,14 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         c.job = o.value(QStringLiteral("job")).toString();
         const QString lamp = o.value(QStringLiteral("lamp")).toString();
         c.lamp = lamp == QLatin1String("rgb") ? Rgb : lamp == QLatin1String("led") ? Led : NoLamp;
-        c.shape = o.value(QStringLiteral("shape")).toString() == QLatin1String("round") ? Round : Rectangle;
+        const QString shape = o.value(QStringLiteral("shape")).toString();
+        c.shape = shape == QLatin1String("round") ? Round : shape == QLatin1String("panel") ? Panel : Rectangle;
         c.touch = quint32(o.value(QStringLiteral("touch")).toInt(-1));
+        const QJsonObject touchAlso = o.value(QStringLiteral("touchAlso")).toObject();
+        for (auto it = touchAlso.begin(); it != touchAlso.end(); ++it)
+            c.touchAlso.insert(it.key().toUInt(), quint32(it.value().toInt(-1)));
+        c.alsoFace = o.value(QStringLiteral("alsoFace")).toString();
+        c.sensor = o.value(QStringLiteral("sensor")).toBool();
         l.m_controls << c;
     }
     for (int i = 0; i < l.m_controls.size(); ++i)
@@ -357,6 +416,31 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
                 out << QStringLiteral("channels %1 and %2 overlap").arg(a.channel).arg(m_controls.at(j).channel);
         }
     }
+    for (int i = 0; i < m_printed.size(); ++i)
+    {
+        const Printed &a = m_printed.at(i);
+        if (!board.contains(a.rect))
+            out << QStringLiteral("printed '%1' is off the board").arg(a.face);
+        for (const Control &c : m_controls)
+            if (a.rect.intersected(c.rect).width() > 1e-6 && a.rect.intersected(c.rect).height() > 1e-6)
+                out << QStringLiteral("printed '%1' overlaps channel %2").arg(a.face).arg(c.channel);
+        for (int j = i + 1; j < m_printed.size(); ++j)
+        {
+            const QRectF both = a.rect.intersected(m_printed.at(j).rect);
+            if (both.width() > 1e-6 && both.height() > 1e-6)
+                out << QStringLiteral("printed '%1' and '%2' overlap").arg(a.face, m_printed.at(j).face);
+        }
+    }
+    if (m_published.isValid())
+    {
+        for (auto it = m_published.counts.begin(); it != m_published.counts.end(); ++it)
+            if (countOf(it.key()) != it.value())
+                out << QStringLiteral("drawn %1 %2, the maker publishes %3").arg(countOf(it.key())).arg(it.key()).arg(it.value());
+        const double drawn = m_size.width() / m_size.height();
+        const double real = m_published.widthMm / m_published.heightMm;
+        if (qAbs(drawn / real - 1.0) > 0.02)
+            out << QStringLiteral("drawn %1 : 1, the maker publishes %2 : 1").arg(drawn, 0, 'f', 3).arg(real, 0, 'f', 3);
+    }
     if (m_shift != 0xFFFFFFFF && indexOf(m_shift) < 0)
         out << QStringLiteral("shift is on channel %1, which no control has").arg(m_shift);
     if (m_gmTouch != 0xFFFFFFFF && indexOf(m_gmTouch) < 0)
@@ -392,7 +476,10 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
         else if (m_controls.at(i).isFader() != (j.job == QLatin1String("groupLevel")))
             out << QStringLiteral("job '%1' is on channel %2, a %3").arg(j.job).arg(j.channel)
                        .arg(m_controls.at(i).isFader() ? QStringLiteral("fader") : QStringLiteral("key"));
-        if (!roleOn(j.channel).isEmpty())
+        bool jobOnRole = false;      // the role's own channel; a fader that also speaks as the master is fine
+        for (const Role &r : m_roles)
+            jobOnRole = jobOnRole || r.channel == j.channel;
+        if (jobOnRole)
             out << QStringLiteral("job '%1' is on channel %2, which has a role").arg(j.job).arg(j.channel);
     }
     QSet<QString> roles;
