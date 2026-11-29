@@ -42,6 +42,7 @@ private slots:
     void rgbMapStepCount();
     void rgbMapColorArray();
     void rgbMap();
+    void propertiesOnScriptThread();
     void runScripts();
 
 private:
