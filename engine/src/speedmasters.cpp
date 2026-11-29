@@ -75,7 +75,7 @@ void SpeedMasters::reset()
     {
         QMutexLocker locker(&m_mutex);
         m_count = DefaultCount;
-        const qint64 now = m_clock.nsecsElapsed();
+        const qint64 now = nowLocked();
         for (int i = 0; i < MaxCount; ++i)
         {
             const int held = m_masters[i].held;  // the widgets holding it are still there
@@ -207,7 +207,7 @@ void SpeedMasters::setOwn(int index)
         Master &m = m_masters[index];
         if (m.mode == Own)
             return;
-        const qint64 now = m_clock.nsecsElapsed();
+        const qint64 now = nowLocked();
         // Carry on at the tempo and the place it was following.
         const double pos = positionLocked(index, now, mainPos);
         const double bpm = m.paused ? 0 : bpmLocked(index, mainBpm);
@@ -233,7 +233,7 @@ void SpeedMasters::setBpm(int index, double bpm)
         return;
     {
         QMutexLocker locker(&m_mutex);
-        reanchorLocked(index, m_clock.nsecsElapsed());
+        reanchorLocked(index, nowLocked());
         m_masters[index].bpm = bpm;
     }
     emit changed(index);
@@ -251,7 +251,7 @@ void SpeedMasters::setRate(int index, double rate)
         return;
     {
         QMutexLocker locker(&m_mutex);
-        reanchorLocked(index, m_clock.nsecsElapsed());
+        reanchorLocked(index, nowLocked());
         m_masters[index].rate = qBound(0.0, rate, 2.0);
     }
     emit changed(index);
@@ -274,7 +274,7 @@ void SpeedMasters::setPaused(int index, bool paused)
         Master &m = m_masters[index];
         if (m.paused == paused)
             return;
-        const qint64 now = m_clock.nsecsElapsed();
+        const qint64 now = nowLocked();
         if (paused)
             m.anchorBeats = positionLocked(index, now, mainPos);   // freeze here
         // An Own master carries on from where it stopped; a Follow master
@@ -294,7 +294,7 @@ bool SpeedMasters::tap(int index)
         Master &m = m_masters[index];
         if (m.mode != Own)
             return false;
-        const qint64 now = m_clock.nsecsElapsed();
+        const qint64 now = nowLocked();
         if (!m.taps.isEmpty() && now - m.taps.last() > 2000000000LL)
             m.taps.clear();
         m.taps << now;
@@ -319,6 +319,20 @@ bool SpeedMasters::tap(int index)
 /*********************************************************************
  * The clocks
  *********************************************************************/
+
+void SpeedMasters::setClock(std::function<qint64()> clock)
+{
+    QMutexLocker locker(&m_mutex);
+    const qint64 before = nowLocked();
+    m_testClock = std::move(clock);
+    const qint64 shift = nowLocked() - before;
+    for (Master &m : m_masters)
+    {
+        m.anchorNs += shift;
+        for (qint64 &t : m.taps)
+            t += shift;
+    }
+}
 
 void SpeedMasters::mainClock(double *pos, double *bpm) const
 {
@@ -417,7 +431,7 @@ double SpeedMasters::beatPosition(int index) const
     double mainPos, mainBpm;
     mainClock(&mainPos, &mainBpm);
     QMutexLocker locker(&m_mutex);
-    return positionLocked(index, m_clock.nsecsElapsed(), mainPos);
+    return positionLocked(index, nowLocked(), mainPos);
 }
 
 bool SpeedMasters::clockFor(int assignment, double *beatPos, double *bpm) const
@@ -434,7 +448,7 @@ bool SpeedMasters::clockFor(int assignment, double *beatPos, double *bpm) const
         return false;
     const int index = assignment - Master1;
     QMutexLocker locker(&m_mutex);
-    *beatPos = positionLocked(index, m_clock.nsecsElapsed(), mainPos);
+    *beatPos = positionLocked(index, nowLocked(), mainPos);
     *bpm = bpmLocked(index, mainBpm);
     return true;
 }

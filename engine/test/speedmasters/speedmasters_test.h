@@ -38,6 +38,7 @@ private slots:
     void followLoopsAreRefused();
     void pauseFreezesAndResumes();
     void tapSetsAnOwnMasterNotAFollower();
+    void aSteppedClockTimesTheTaps();
     void goingOwnCarriesOnFromTheFollow();
     void mastersAreSavedWithTheShow();
     void assignmentsAreSavedOnFunctionsAndSteps();

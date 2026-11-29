@@ -35,6 +35,8 @@ private slots:
     void frostSoftensTheEdgeAndFadesTheGoboMask();
     void ctoWarmsAndCtbCoolsTheBeam();
     void frostAndCtoAreReadFromTheChannels();
+    void extrasAreReadSafelyFromTheRenderThreads();
+    void aDeletedModesRolesAreNotKept();
     void aClosedShutterDrawsNoBeamInTheRigOverview();
     void aStrobeBlinksInTheRigOverview();
 

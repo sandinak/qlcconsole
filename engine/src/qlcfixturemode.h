@@ -92,6 +92,14 @@ public:
     /** Destructor */
     ~QLCFixtureMode();
 
+    /** A count that goes up each time a mode, or a definition (with its
+     *  modes), is deleted. A cache keyed by mode pointer clears itself when
+     *  it moves, so a new mode made at a freed one's address never reads the
+     *  freed one's entry. Any thread; one relaxed load. */
+    static quint32 deletions();
+    /** Moves deletions() on (the destructors here and in QLCFixtureDef). */
+    static void noteDeletion();
+
     /** Assignment operator */
     QLCFixtureMode& operator=(const QLCFixtureMode& mode);
 

@@ -14,6 +14,10 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Fixed
 
+- **Rig view crash with many fixture types**: the rig view could crash
+  while it drew fixtures across the cores, when one render thread met a
+  new fixture mode as another read the frost/CTO/shutter roles of one it
+  had seen (seen on CI's Linux in renderperf_test).
 - **Timeline drop when scrolled sideways**: a file or function dropped on
   the pinned track-name column is refused, as it is unscrolled; it used to
   land on the hidden time behind the column (the check read the scene x,

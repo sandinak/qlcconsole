@@ -22,6 +22,11 @@
 #include <QDockWidget>
 #include <QMenu>
 #include <QtTest>
+#include <QThread>
+#include <QElapsedTimer>
+#include <atomic>
+#include <thread>
+#include <vector>
 #include "../../../engine/test/common/stdprelude.h"
 #define protected public
 #define private public
@@ -107,6 +112,45 @@ Fixture *makePar(Doc *doc, quint32 address = 0)
     rp.fixedAim = true;
     rp.aimDown = 90.0f;
     doc->monitorProperties()->setFixtureRigProps(f->id(), rp);
+    return f;
+}
+
+/** A one-channel light of its own definition and mode: a shutter, closed
+ *  over its whole range (a mode the roles cache takes without a name match,
+ *  so new ones go in fast). Not added to @p doc, which only parents it. */
+Fixture *makeShutterOnly(Doc *doc, QList<QLCFixtureDef *> &defs)
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel(QStringLiteral("Shutter %1").arg(defs.size()));
+    def->setType(QLCFixtureDef::Dimmer);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("1ch");
+    QLCChannel *sh = addCh(def, mode, 0, "Shutter", QLCChannel::Shutter);
+    QLCCapability *closed = new QLCCapability(0, 255, "Closed");
+    closed->setPreset(QLCCapability::ShutterClose);
+    sh->addCapability(closed);
+    def->addMode(mode);
+    defs << def;
+    Fixture *f = new Fixture(doc);
+    f->setFixtureDefinition(def, mode);
+    return f;
+}
+
+/** As makeShutterOnly(), with a frost channel instead (no shutter). */
+Fixture *makeFrostOnly(Doc *doc, QList<QLCFixtureDef *> &defs)
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel(QStringLiteral("Frost %1").arg(defs.size()));
+    def->setType(QLCFixtureDef::Dimmer);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("1ch");
+    addCh(def, mode, 0, "Frost", QLCChannel::Beam);
+    def->addMode(mode);
+    defs << def;
+    Fixture *f = new Fixture(doc);
+    f->setFixtureDefinition(def, mode);
     return f;
 }
 
@@ -300,6 +344,106 @@ void StudioWins_Test::frostAndCtoAreReadFromTheChannels()
     e = beamExtras(fx, vals(255, 255, 20));
     QVERIFY(e.strobeHz >= 1.0 && e.strobeHz < 1.5);
     QVERIFY(strobeLit(2.0, 0.0) && !strobeLit(2.0, 0.3) && strobeLit(2.0, 0.55 * 1.0 - 0.05 + 0.5));
+}
+
+/* The rig view reads beamExtras() from its render threads at once
+   (drawFixturesInParallel()), and each new mode goes into a shared cache of
+   channel roles. It once handed back a reference into that cache and copied
+   it after the lock was let go: an insert on another thread moved the entry
+   under the copy (renderperf_test crashed with signal 11 on CI's Linux,
+   2026-11-28). Readers on cached modes race one thread adding new ones; a
+   torn copy reads as no shutter, or crashes. */
+void StudioWins_Test::extrasAreReadSafelyFromTheRenderThreads()
+{
+    constexpr int kRounds = 6, kModes = 6000;
+    // More readers than cores: one put off between the lock and its copy is the race.
+    const int kReaders = qMax(8, 2 * QThread::idealThreadCount());
+    const QByteArray zero(1, char(0));
+    long reads = 0;
+    int wrong = 0;
+    QElapsedTimer timer;
+    timer.start();
+    for (int round = 0; round < kRounds; ++round)
+    {
+        Doc doc(nullptr);
+        QList<QLCFixtureDef *> defs;
+        std::vector<Fixture *> fixtures;
+        for (int i = 0; i < kModes; ++i)
+            fixtures.push_back(makeShutterOnly(&doc, defs));
+        clearBeamRolesCache();                  // each round fills it from empty
+        // A few in the cache before the readers start.
+        for (int i = 0; i < 8; ++i)
+            QVERIFY(beamExtras(fixtures[size_t(i)], zero).shutterClosed);
+
+        std::atomic<int> cached{8};
+        std::atomic<bool> stop{false};
+        std::atomic<int> torn{0};
+        std::atomic<long> done{0};
+        std::vector<std::thread> readers;
+        for (int r = 0; r < kReaders; ++r)
+            readers.emplace_back([&, r]() {
+                int i = r;
+                long n = 0;
+                while (!stop.load(std::memory_order_relaxed))
+                {
+                    i = (i + 7) % cached.load(std::memory_order_relaxed);
+                    if (!beamExtras(fixtures[size_t(i)], zero).shutterClosed)
+                        ++torn;
+                    ++n;
+                }
+                done += n;
+            });
+        for (int i = 8; i < kModes; ++i)
+        {
+            if (!beamExtras(fixtures[size_t(i)], zero).shutterClosed)
+                ++torn;
+            cached.store(i + 1, std::memory_order_relaxed);
+        }
+        stop.store(true);
+        for (std::thread &t : readers)
+            t.join();
+        qDeleteAll(fixtures);
+        qDeleteAll(defs);
+        reads += done.load();
+        wrong += torn.load();
+    }
+    QVERIFY(reads > 0);
+    QVERIFY2(wrong == 0, qPrintable(QStringLiteral("%1 of %2 reads saw no shutter").arg(wrong).arg(reads)));
+    qDebug() << "beam roles stress:" << reads << "reads," << kReaders << "readers," << timer.elapsed() << "ms";
+}
+
+/* The roles are kept by mode pointer. A mode deleted and a new one made at
+   its address (the allocator hands freed blocks back) must not read the old
+   one's roles: any deletion starts the cache again. */
+void StudioWins_Test::aDeletedModesRolesAreNotKept()
+{
+    Doc doc(nullptr);
+    QList<QLCFixtureDef *> defs;
+    const QByteArray zero(1, char(0)), full(1, char(255));
+    clearBeamRolesCache();
+    Fixture *a = makeShutterOnly(&doc, defs);
+    Fixture *b = makeShutterOnly(&doc, defs);
+    QVERIFY(beamExtras(a, zero).shutterClosed);
+    QVERIFY(beamExtras(b, zero).shutterClosed);
+    QCOMPARE(beamRolesCacheSize(), 2);
+
+    const QLCFixtureMode *goneMode = a->fixtureMode();
+    const quint32 before = QLCFixtureMode::deletions();
+    delete a;
+    delete defs.takeFirst();
+    QVERIFY(QLCFixtureMode::deletions() != before);
+
+    Fixture *c = makeFrostOnly(&doc, defs);
+    qDebug() << "new mode at the freed address:" << (c->fixtureMode() == goneMode);
+    const BeamExtras e = beamExtras(c, full);
+    QCOMPARE(e.frost, 1.0);                     // its own roles, not the shutter's
+    QVERIFY(!e.shutterClosed);
+    QCOMPARE(beamRolesCacheSize(), 1);          // started again: only the new one
+    QVERIFY(beamExtras(b, zero).shutterClosed); // the kept light is worked out again
+    QCOMPARE(beamRolesCacheSize(), 2);
+    delete b;
+    delete c;
+    qDeleteAll(defs);
 }
 
 void StudioWins_Test::aClosedShutterDrawsNoBeamInTheRigOverview()

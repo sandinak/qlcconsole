@@ -23,6 +23,7 @@
 #include <QPushButton>
 #include <QToolButton>
 #include <QSignalSpy>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QLabel>
 #include <QDir>
@@ -1370,16 +1371,27 @@ void SurfaceMap_Test::everyBoardJobFiresFromTheBoard()
     QVERIFY2(saidContains(blocked, QStringLiteral("Edit Live")), "Store did not reach Edit Live");
     QCOMPARE(cm->controlLamp(0, kStore), ControlMap::LampOff);
 
-    // Tap: three taps a quarter second apart are about 240 BPM.
+    /* Tap: three taps a quarter second apart are 240 BPM. The master's
+       clock is stepped a quarter second between taps, each tap waited for:
+       timed by the wall clock, a slow CI runner stretched the gaps (159.6
+       BPM seen). */
     SpeedMasters *sm = m_doc->speedMasters();
     QVERIFY(qAbs(sm->bpm(0) - 120.0) < 1.0);
+    qint64 tapNs = 0;
+    sm->setClock([&tapNs]() { return tapNs; });
+    auto realClock = qScopeGuard([sm]() { sm->setClock({}); });
+    QSignalSpy tapped(sm, &SpeedMasters::changed);
     for (int i = 0; i < 3; ++i)
     {
+        const int before = int(tapped.count());
         QVERIFY(apc.tap(key(kTap), 20));
         settle();
-        QTest::qWait(230);
+        QTRY_VERIFY(tapped.count() > before);
+        tapNs += 250000000;
     }
-    QVERIFY2(sm->bpm(0) > 160.0, qPrintable(QString::number(sm->bpm(0))));
+    QVERIFY2(qAbs(sm->bpm(0) - 240.0) < 0.01, qPrintable(QString::number(sm->bpm(0))));
+    sm->setClock({});
+    realClock.dismiss();
 
     // The faders, in Operate (in Design the Build page has them).
     m_doc->setMode(Doc::Operate);

@@ -298,6 +298,9 @@ struct BeamExtras
 static const int kStrobeHalfPeriodMs = 500;
 
 BeamExtras beamExtras(const Fixture *fx, const QByteArray &values, bool valuesAreComplete = true);
+/** Tests: empty the roles beamExtras() keeps per mode, and how many it keeps. */
+void clearBeamRolesCache();
+int beamRolesCacheSize();
 
 /** Is a strobing fixture lit at @p seconds? Always when @p hz is 0. */
 bool strobeLit(double hz, double seconds);

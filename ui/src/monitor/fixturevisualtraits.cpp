@@ -1286,18 +1286,58 @@ ExtraRoles rolesOf(QLCFixtureMode *mode, int channels)
     return r;
 }
 
-const ExtraRoles &rolesFor(QLCFixtureMode *mode, int channels)
+/** The roles of the modes the renderer has met; its worker threads share it. */
+struct RolesCache
 {
-    // The renderer calls this from its worker threads.
-    static QMutex lock;
-    static QHash<const QLCFixtureMode *, ExtraRoles> cache;
-    QMutexLocker locker(&lock);
-    auto it = cache.find(mode);
-    if (it != cache.end() && it->channels == channels
+    QMutex lock;
+    QHash<const QLCFixtureMode *, ExtraRoles> roles;
+    quint32 deletions = 0;      //!< QLCFixtureMode::deletions() when last cleared
+};
+
+RolesCache &rolesCache()
+{
+    static RolesCache c;
+    return c;
+}
+
+/* A copy, made while the lock is held. It once returned a reference into
+   the cache: the caller copied it after the lock was let go, while another
+   render thread's insert could rehash the cache under it (a crash in
+   drawFixturesInParallel() on CI, 2026-11-28). The cache starts again when
+   any mode has been deleted since (a new mode can be made at a freed one's
+   address) and past 1024 modes, as the gobo stand-ins do. */
+ExtraRoles rolesFor(QLCFixtureMode *mode, int channels)
+{
+    RolesCache &c = rolesCache();
+    const quint32 deletions = QLCFixtureMode::deletions();
+    QMutexLocker locker(&c.lock);
+    if (deletions != c.deletions)
+    {
+        c.roles.clear();
+        c.deletions = deletions;
+    }
+    auto it = c.roles.find(mode);
+    if (it != c.roles.end() && it->channels == channels
         && it->first == (channels > 0 ? mode->channel(0) : nullptr))
         return *it;
-    return *cache.insert(mode, rolesOf(mode, channels));
+    if (c.roles.size() > 1024)
+        c.roles.clear();
+    return *c.roles.insert(mode, rolesOf(mode, channels));
 }
+}
+
+void clearBeamRolesCache()
+{
+    RolesCache &c = rolesCache();
+    QMutexLocker locker(&c.lock);
+    c.roles.clear();
+}
+
+int beamRolesCacheSize()
+{
+    RolesCache &c = rolesCache();
+    QMutexLocker locker(&c.lock);
+    return int(c.roles.size());
 }
 
 BeamExtras beamExtras(const Fixture *fx, const QByteArray &v, bool complete)
@@ -1307,11 +1347,8 @@ BeamExtras beamExtras(const Fixture *fx, const QByteArray &v, bool complete)
     if (mode == nullptr || v.isEmpty())
         return out;
     const int count = qMin(int(fx->channels()), int(v.size()));
-    ExtraRoles roles;
-    {
-        // A copy of the small lists, so the lock is not held while reading values.
-        roles = rolesFor(mode, int(fx->channels()));
-    }
+    // A copy of the small lists, so the lock is not held while reading values.
+    const ExtraRoles roles = rolesFor(mode, int(fx->channels()));
     if (roles.frost.isEmpty() && roles.cto.isEmpty() && roles.ctb.isEmpty()
         && roles.cct.isEmpty() && roles.shutter.isEmpty())
         return out;
@@ -1322,6 +1359,8 @@ BeamExtras beamExtras(const Fixture *fx, const QByteArray &v, bool complete)
         if (c >= count)
             continue;
         const QLCChannel *ch = mode->channel(quint32(c));
+        if (ch == nullptr)
+            continue;
         const int val = uchar(v.at(c));
         if (const QLCCapability *cap = ch->searchCapability(uchar(val)))
         {
