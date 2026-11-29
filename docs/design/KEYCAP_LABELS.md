@@ -134,3 +134,9 @@ Best stock, from user reports (no controlled test found):
 - [vMix forum: APC Mini button labels](https://forums.vmix.com/posts/m75309-APC-Mini-Button-Labels)
 - [DJTechTools: transparent stickers for Launchpad Mini](https://forum.djtechtools.com/t/transparent-stickers-or-overlay-for-launchpad-mini/67088)
 - [DJTechTools: Akai pad label](https://forum.djtechtools.com/t/akai-pad-label/68120)
+
+## Measured on his PMJ Black 1 (2026-11-29)
+
+- Stem: "+" cross, i.e. **Cherry MX** compatible. Caps come off.
+- Cap: about **18.5 mm** across, a standard 1u MX cap (18 mm nominal; 19.05 mm pitch is the MX standard).
+- So clear 1u MX caps (Adafruit 5068 class) or translucent-base relegendable MX caps fit; the label/insert is printed for a ~14 mm square top face (VERIFY on the chosen cap). Still open: whether the LED sits at the key's lower edge or its centre (decides centred vs south legends).
