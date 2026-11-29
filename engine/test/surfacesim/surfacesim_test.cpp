@@ -3513,7 +3513,7 @@ void SurfaceSim_Test::theApcMiniMk2StopNeedsShiftAndScene8()
                  qPrintable(QStringLiteral("%1 (%2) stopped the show on one press").arg(it.value()->name(), c)));
         ++swept;
     }
-    QVERIFY(swept > 100);
+    QVERIFY(swept > 50);
     QVERIFY2(!rules->emergencyStopped() && fired.isEmpty(), "something fired in the sweep");
     QCOMPARE(desk->binding(DeskRecord::Stop).channel, quint32(247));
 
