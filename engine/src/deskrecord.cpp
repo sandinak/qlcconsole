@@ -1034,6 +1034,14 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
                         ss->boardLog()->note(u, say);
                     emit refused(say);
                 }
+                else
+                {
+                    // Scene 8 is in use: the board has no stop until one is learned.
+                    const QString say = stopNeedsRelearning(u, layout);
+                    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+                        ss->boardLog()->note(u, say);
+                    emit refused(say);
+                }
             }
         }
         const bool seen = seeded.contains(id);
@@ -1468,6 +1476,13 @@ bool DeskRecord::chordGuardsStop(quint32 universe, quint32 channel) const
     Q_UNUSED(channel)
     // On a board with a stop chord, a STOP on any key is refused alone, a learned one too.
     return !layoutOf(universe).stopChord().isEmpty();
+}
+
+QString DeskRecord::stopNeedsRelearning(quint32 universe, const SurfaceLayout &layout) const
+{
+    Q_UNUSED(universe)
+    return tr("%1: %2 is in use -- learn STOP on another key in Connections ▸ Control surfaces")
+        .arg(layout.shortName(), controlName(universe, layout.roleChannel(QStringLiteral("stop"))));
 }
 
 QString DeskRecord::stopWords(quint32 universe) const
@@ -2303,6 +2318,22 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
         const bool shiftIsStop = channel == layoutOf(universe).shiftChannel();
         if (chordStop || (shiftGuardsStop(universe) && (!shiftHeld(universe) || shiftIsStop)))
         {
+            /* A STOP stuck on the Shift key because the layout's own key is taken: the
+               footer must not promise a stop that is not there. */
+            QString relearn;
+            if (shiftIsStop)
+            {
+                const SurfaceLayout lay0 = layoutOf(universe);
+                const quint32 to = lay0.roleChannel(QStringLiteral("stop"));
+                bool taken = to == kInvalid;
+                for (Role r : roles())
+                    if (r != Stop && m_bindings[r].isSet() && m_bindings[r].channel == to)
+                        taken = true;
+                if (!taken && cm != nullptr && !cm->bindingsOn(universe, to).isEmpty())
+                    taken = true;
+                if (taken && to != kInvalid)
+                    relearn = stopNeedsRelearning(universe, lay0);
+            }
             if (m_down.contains(k))
                 return;
             m_down.insert(k);
@@ -2313,6 +2344,11 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
                                                          .arg(layoutOf(universe).shiftChannel()));
             const SurfaceLayout lay = layoutOf(universe);
             const QString words = guardedWords(universe, channel, QStringLiteral("stop"));
+            if (!relearn.isEmpty())
+            {
+                emit refused(relearn);
+                return;
+            }
             emit refused(words.isEmpty() ? tr("%1: Shift+Stop stops.").arg(lay.shortName())
                                          : tr("%1: %2 stops.").arg(lay.shortName(), words));
             return;

@@ -373,6 +373,8 @@ public:
     /** How @p universe's board stops, in its own words ("STOP + RECORD",
      *  "Shift + Scene 8"); "Shift + STOP" when its layout says nothing. */
     QString stopWords(quint32 universe) const;
+    /** "APC mini: Scene 8 is in use -- learn STOP on another key ...": a STOP found on a board's Shift that could not move. */
+    QString stopNeedsRelearning(quint32 universe, const SurfaceLayout &layout) const;
     /** Whether a patched board has a stop chord (its keys are heard even
      *  with no role set: the chord is always on). */
     bool chordBoardPatched() const;

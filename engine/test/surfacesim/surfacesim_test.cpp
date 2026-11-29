@@ -3569,8 +3569,21 @@ void SurfaceSim_Test::theApcMiniMk2StopNeedsShiftAndScene8()
     // A Scene 8 the show uses for something else is not taken from it: the STOP stays where it is.
     QVERIFY(desk->setBinding(DeskRecord::Stop, old));
     m_doc->controlMap()->setBinding(ControlMap::Binding(0, 247, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
+    refused.clear();
     desk->seedDefaults();
     QCOMPARE(desk->binding(DeskRecord::Stop).channel, quint32(250));
+    // The board has no stop now: the notice says so, and a bare Shift does not promise Shift + Scene 8.
+    QVERIFY(!refused.isEmpty());
+    QVERIFY2(refused.last().first().toString().contains(QStringLiteral("learn STOP on another key")),
+             qPrintable(refused.last().first().toString()));
+    refused.clear();
+    QVERIFY(mini.tap(shift));
+    settle();
+    QVERIFY(!rules->emergencyStopped());
+    QCOMPARE(refused.count(), 1);
+    QVERIFY2(refused.first().first().toString().contains(QStringLiteral("is in use")) &&
+                 !refused.first().first().toString().contains(QStringLiteral("stops.")),
+             qPrintable(refused.first().first().toString()));
 }
 
 /* Board Q373 (S2's stop only): the P1-M's STOP is STOP + RECORD together, on
