@@ -60,16 +60,16 @@ Right-click a track's header:
   The whole drop is one ⌘Z. The files are referenced where they are, as
   with the toolbar's audio and video buttons.
 - **Right-click the track column** — empty space: Add Track, Add Audio,
-  Add Video, Add a function. A track: those, plus Duplicate, Mute, Solo,
+  Add Video, Add a function, New sequence (the Edit menu's add entries). A track: those, plus Duplicate, Mute, Solo,
   Lock, Rename (in place), Colour, its flags, Move Up / Down, Delete. An
   item: Duplicate, Rename, Move to Track, Snap to Grid, Show in
-  Functions, Delete. ⌘D duplicates, F2 renames, Esc clears the selection
+  Functions, Delete, plus the Edit menu's Copy, Paste, Change Color, Item start time and duration and Undo. ⌘D duplicates, F2 renames, Esc clears the selection
   while the timeline has the focus.
 - **Right-click the Functions list** (left of the timeline) — a function:
   **Add to Timeline at Playhead** (on the track you picked last; its name
   is in the entry), **Add on a New Track**, **Open in Editor**. A category
   (Scene, Chaser…): **New Scene**, **New Chaser**… of that kind; empty
-  space: all of them. A new one is selected in the list, ready to drag or
+  space: all of them, then the Edit menu's add entries (New sequence, audio, video, Add a track). A new one is selected in the list, ready to drag or
   add.
 - **New sequence on a track** — ⌘E; **audio** — ⌘A; **video** — ⌘D.
 - **Edit an item** — double-click it (a scene clip opens its scene).

@@ -77,6 +77,7 @@ private slots:
     void anUnsupportedDropSaysWhy();
     /** The sidebar's right-click menus offer what can act on the row. */
     void sidebarMenusOfferWhatCanAct();
+    void everyRightClickOffersTheEditMenusAddActions();
     /** The Timeline embedded in Build takes the same drops. */
     void theEmbeddedTimelineTakesTheSameDrops();
     /** UX shots (QLC_SHOT_DIR): the drop ghost, the dropped items and the

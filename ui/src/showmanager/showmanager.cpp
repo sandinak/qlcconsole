@@ -523,10 +523,7 @@ void ShowManager::initToolbar()
     m_editButton->setIcon(QIcon(":/edit.png"));
     m_editButton->setPopupMode(QToolButton::InstantPopup);
     QMenu *editButtonMenu = new QMenu(m_editButton);
-    editButtonMenu->addAction(m_addTrackAction);
-    editButtonMenu->addAction(m_addSequenceAction);
-    editButtonMenu->addAction(m_addAudioAction);
-    editButtonMenu->addAction(m_addVideoAction);
+    addEditAddActions(editButtonMenu);
     editButtonMenu->addSeparator();
     editButtonMenu->addAction(m_undoAction);
     editButtonMenu->addAction(m_copyAction);
@@ -1679,6 +1676,15 @@ void ShowManager::slotFilesDropped(const QStringList &paths, quint32 startTime, 
  * Right-click menus (track sidebar and items)
  *****************************************************************************/
 
+void ShowManager::addEditAddActions(QMenu *menu)
+{
+    // The Edit menu's add entries: one list for it and every right-click.
+    menu->addAction(m_addTrackAction);
+    menu->addAction(m_addSequenceAction);
+    menu->addAction(m_addAudioAction);
+    menu->addAction(m_addVideoAction);
+}
+
 void ShowManager::fillContextMenu(QMenu *menu, Track *track, ShowItem *item)
 {
     const bool editable = (m_show != NULL && m_doc->isShowLocked() == false);
@@ -1716,6 +1722,13 @@ void ShowManager::fillContextMenu(QMenu *menu, Track *track, ShowItem *item)
             }
         }
         menu->addAction(m_snapGridAction);
+        // The Edit menu's item actions (the same QActions; Lock is the
+        // item's own entry above).
+        menu->addAction(m_copyAction);
+        menu->addAction(m_pasteAction);
+        menu->addAction(m_colorAction);
+        menu->addAction(m_timingsAction);
+        menu->addAction(m_undoAction);
         QAction *show = mk(tr("Show in Functions"), "showInFunctions");
         connect(show, &QAction::triggered, this, [this, item]()
         {
@@ -1745,9 +1758,7 @@ void ShowManager::fillContextMenu(QMenu *menu, Track *track, ShowItem *item)
         m_currentTrack = track;
         m_showview->activateTrack(track);
     }
-    menu->addAction(m_addAudioAction);
-    menu->addAction(m_addVideoAction);
-    menu->addAction(m_addTrackAction);
+    addEditAddActions(menu);
 
     if (track != NULL)
     {
@@ -1832,6 +1843,12 @@ void ShowManager::fillFunctionTreeMenu(QMenu *menu, QTreeWidgetItem *item)
                         : type == Function::CollectionType ? "newCollection"
                         : type == Function::RGBMatrixType ? "newRGBMatrix" : "newEFX");
         connect(a, &QAction::triggered, this, [this, type]() { newFunctionFromSidebar(type); });
+    }
+    // Empty space: the Edit menu's add actions too (audio, video, sequence, track).
+    if (item == NULL)
+    {
+        menu->addSeparator();
+        addEditAddActions(menu);
     }
 }
 
