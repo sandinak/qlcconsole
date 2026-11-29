@@ -2489,6 +2489,12 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
     m_stub->m_acceptShowControl = false;
 }
 
+/* The last thing a spy of a "said" signal heard ("" when none). */
+QString lastSaid(const QSignalSpy &spy)
+{
+    return spy.isEmpty() ? QString() : spy.last().first().toString();
+}
+
 /* The P1-M set up by itself on a show of @p groups groups (each with a
    fixture) and a cue list on the Run tab; its universe. */
 quint32 plugP1m(Doc *doc, IOPluginStub *stub, int groups)
@@ -2635,7 +2641,7 @@ void SurfaceSim_Test::theP1mTimelineInOperateTakesShift()
     QCOMPARE(tl.plays, 0);
     QVERIFY(tl.jumps.isEmpty());
     QVERIFY(tl.playing);
-    QVERIFY2(said.last().first().toString().contains(QStringLiteral("hold SHIFT")), qPrintable(said.last().first().toString()));
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("hold SHIFT")), qPrintable(lastSaid(said)));
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
     // With Shift: FF goes to the next marker, PLAY pauses.
     QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Fast Forward") }));
@@ -2680,7 +2686,7 @@ void SurfaceSim_Test::theP1mTimelineModeEndsWithItsTimeline()
     QVERIFY(bt->setMode(u, BoardTransport::Timeline));
     m_doc->controlMap()->reset();
     QCOMPARE(bt->mode(u), BoardTransport::Cues);
-    QVERIFY(said.last().first().toString().contains(QStringLiteral("new show")));
+    QVERIFY(lastSaid(said).contains(QStringLiteral("new show")));
     bt->clearTimeline();
 }
 
@@ -2872,7 +2878,7 @@ void SurfaceSim_Test::theP1mHoldsStopToStopARunningTimeline()
     QVERIFY(p1m.tap(QStringLiteral("Stop")));
     settle(300);
     QCOMPARE(tl.stops, 0);
-    QVERIFY(said.last().first().toString().contains(QStringLiteral("let go too soon")));
+    QVERIFY(lastSaid(said).contains(QStringLiteral("let go too soon")));
     // Held: the Timeline stops.
     QVERIFY(p1m.press(QStringLiteral("Stop")));
     QVERIFY(bt->isStopArming(u));
