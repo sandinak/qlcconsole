@@ -41,6 +41,8 @@ public:
 
     static QString extractName(MIDIEndpointRef endpoint);
     static QVariant extractEndpointUID(MIDIEndpointRef endpoint);
+    /** Whether @p endpoint (or its device) is offline: unplugged, kept by CoreMIDI. */
+    static bool isOffline(MIDIEndpointRef endpoint);
     static QVariant extractEntityUID(MIDIEntityRef entity);
 
     MidiOutputDevice* outputDevice(const QVariant& uid) const;

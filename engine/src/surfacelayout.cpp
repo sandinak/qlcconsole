@@ -158,6 +158,7 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     l.m_profile = root.value(QStringLiteral("profile")).toString();
     l.m_name = root.value(QStringLiteral("name")).toString(l.m_profile);
     l.m_short = root.value(QStringLiteral("short")).toString();
+    l.m_setupNote = root.value(QStringLiteral("setupNote")).toString();
     l.m_lampKind = root.value(QStringLiteral("lampKind")).toString();
     // "shift": the modifier's channel; "guards": what it guards by default.
     l.m_shift = quint32(root.value(QStringLiteral("shift")).toInt(-1));

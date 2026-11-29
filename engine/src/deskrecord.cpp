@@ -1385,11 +1385,28 @@ bool DeskRecord::sayRoleElsewhere(quint32 universe, quint32 channel, uchar value
         return false;
     for (const SurfaceLayout::Role &r : lay.roles())
     {
-        const Role role = r.role == roleKey(Stop) ? Stop
-                        : r.role == roleKey(GrandMaster) ? GrandMaster : Go;
-        if (role == Go || r.channel != channel || !isSet(role) || universeOf(role) == universe)
+        Role role = Stop;
+        if (r.role == roleKey(GrandMaster))
+            role = GrandMaster;
+        else if (r.role == roleKey(Go))
+            role = Go;
+        else if (r.role == roleKey(Back))
+            role = Back;
+        else if (r.role != roleKey(Stop))
             continue;
-        if (role == Stop)
+        if (r.channel != channel || !isSet(role) || universeOf(role) == universe)
+            continue;
+        /* GO and Back (bench 053, the P1-M beside the FaderPort that has
+           them): said too, unless the show gave the key a job of its own
+           or the board's Timeline mode has it. */
+        if (role == Go || role == Back)
+        {
+            ControlMap *cm = m_doc->controlMap();
+            if (cm != nullptr && (!cm->bindingsOn(universe, channel).isEmpty()
+                                  || cm->transport()->owns(universe, channel)))
+                continue;
+        }
+        if (role == Stop || role == Go || role == Back)
             m_down.insert(k);       // once a press
         else if (now() - m_elsewhereSaidAt < 2000)
             return false;           // a fader: once in a while, not on every value

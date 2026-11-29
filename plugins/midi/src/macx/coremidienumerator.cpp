@@ -30,8 +30,15 @@ extern "C"
     {
         qDebug() << "[MIDI notification] ID:" << message->messageID;
         MidiEnumeratorPrivate* self = (MidiEnumeratorPrivate*) refCon;
+        /* A USB board this Mac has seen before is not added again when it
+           is plugged back in: CoreMIDI keeps it, offline, and says only that
+           a property (its "offline") and the setup changed. A port renamed
+           (a board whose driver names it after it appears) says the same.
+           Every one of them is a rescan; rescan() reports only a change. */
         if (message->messageID == kMIDIMsgObjectAdded ||
-            message->messageID == kMIDIMsgObjectRemoved)
+            message->messageID == kMIDIMsgObjectRemoved ||
+            message->messageID == kMIDIMsgPropertyChanged ||
+            message->messageID == kMIDIMsgSetupChanged)
         {
             self->rescan();
         }
@@ -104,6 +111,17 @@ QString MidiEnumeratorPrivate::extractName(MIDIEndpointRef endpoint)
     return name;
 }
 
+bool MidiEnumeratorPrivate::isOffline(MIDIEndpointRef endpoint)
+{
+    /* An endpoint's "offline" is its own or, unset there, its device's
+       (CoreMIDI's properties are inherited down): an unplugged board kept
+       in the setup is not a line anyone can use. */
+    SInt32 offline = 0;
+    if (MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyOffline, &offline) != noErr)
+        return false;
+    return offline != 0;
+}
+
 QVariant MidiEnumeratorPrivate::extractEndpointUID(MIDIEndpointRef endpoint)
 {
     SInt32 uid = 0;
@@ -157,13 +175,16 @@ void MidiEnumeratorPrivate::rescan()
         else
             uid = extractEndpointUID(sourceDev); // virtual port
 
-        if (uid.isValid() == false)
+        if (uid.isValid() == false || isOffline(sourceDev))
             continue;
 
         QString name = extractName(sourceDev);
         qDebug() << Q_FUNC_INFO << "Found source device:" << name << "UID:" << QString::number(uid.toUInt(), 16);
 
         MidiInputDevice* dev = inputDevice(uid);
+        // Renamed: a new device by its new name (the old one goes below).
+        if (dev != NULL && dev->name() != name)
+            dev = NULL;
         if (dev == NULL)
         {
             CoreMidiInputDevice* dev = new CoreMidiInputDevice(uid, name, sourceDev, m_client, this);
@@ -192,13 +213,15 @@ void MidiEnumeratorPrivate::rescan()
         else
             uid = extractEndpointUID(destDev);
 
-        if (uid.isValid() == false)
+        if (uid.isValid() == false || isOffline(destDev))
             continue;
 
         QString name = extractName(destDev);
         qDebug() << Q_FUNC_INFO << "Found destination device:" << name << "UID:" << QString::number(uid.toUInt(), 16);
 
         MidiOutputDevice* dev = outputDevice(uid);
+        if (dev != NULL && dev->name() != name)
+            dev = NULL;
         if (dev == NULL)
         {
             CoreMidiOutputDevice* dev = new CoreMidiOutputDevice(uid, name, destDev, m_client, this);

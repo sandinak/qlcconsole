@@ -78,12 +78,12 @@
     {"ch": 156, "x": 12.75, "y": 3.5, "w": 1, "h": 1, "kind": "button", "face": "X8", "lamp": "led"},
     {"ch": 172, "x": 11.75, "y": 4.5, "w": 1, "h": 1, "kind": "button", "face": "X9", "lamp": "led"},
     {"ch": 157, "x": 12.75, "y": 4.5, "w": 1, "h": 1, "kind": "button", "face": "X10", "lamp": "led"},
-    {"ch": 142, "x": 11.75, "y": 6, "w": 2, "h": 1.25, "kind": "button", "face": "BACK", "lamp": "led"},
-    {"ch": 141, "x": 11.75, "y": 7.5, "w": 2, "h": 1.25, "kind": "button", "face": "GO", "lamp": "led"}
+    {"ch": 141, "x": 11.75, "y": 6, "w": 2, "h": 1.25, "kind": "button", "face": "BACK", "lamp": "led"},
+    {"ch": 142, "x": 11.75, "y": 7.5, "w": 2, "h": 1.25, "kind": "button", "face": "GO", "lamp": "led"}
   ],
   "roles": [
-    {"role": "go", "ch": 141, "seed": true},
-    {"role": "back", "ch": 142, "seed": true},
+    {"role": "go", "ch": 142, "seed": true},
+    {"role": "back", "ch": 141, "seed": true},
     {"role": "gm", "ch": 10, "seed": true},
     {"role": "stop", "ch": 157, "seed": true}
   ]
