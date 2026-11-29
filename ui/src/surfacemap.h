@@ -192,6 +192,7 @@ private:
     QRectF toWidget(const QRectF &grid) const;
     QPointF origin() const;
     void paintCell(QPainter &p, int i);
+    void paintPrinted(QPainter &p);
 
 private:
     Doc *m_doc;
