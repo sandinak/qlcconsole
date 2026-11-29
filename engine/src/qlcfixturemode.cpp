@@ -23,6 +23,7 @@
 #include <QString>
 #include <QDebug>
 #include <QVector>
+#include <atomic>
 
 #include "qlcfixturemode.h"
 #include "qlcfixturehead.h"
@@ -51,8 +52,24 @@ QLCFixtureMode::QLCFixtureMode(QLCFixtureDef *fixtureDef, const QLCFixtureMode *
         *this = *mode;
 }
 
+namespace
+{
+std::atomic<quint32> s_modeDeletions { 0 };
+}
+
 QLCFixtureMode::~QLCFixtureMode()
 {
+    noteDeletion();
+}
+
+quint32 QLCFixtureMode::deletions()
+{
+    return s_modeDeletions.load(std::memory_order_relaxed);
+}
+
+void QLCFixtureMode::noteDeletion()
+{
+    s_modeDeletions.fetch_add(1, std::memory_order_relaxed);
 }
 
 QLCFixtureMode& QLCFixtureMode::operator=(const QLCFixtureMode& mode)

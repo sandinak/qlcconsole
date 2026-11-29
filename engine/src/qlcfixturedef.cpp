@@ -51,6 +51,7 @@ QLCFixtureDef::QLCFixtureDef(const QLCFixtureDef* fixtureDef)
 
 QLCFixtureDef::~QLCFixtureDef()
 {
+    QLCFixtureMode::noteDeletion();     // its channels go too: caches keyed by them start again
     while (m_channels.isEmpty() == false)
         delete m_channels.takeFirst();
 

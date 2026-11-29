@@ -129,7 +129,8 @@ public:
      *  read on; an empty function goes back to the real one. What was
      *  anchored and tapped moves across with it, so no beat jumps and no
      *  tap is lost (tests that tap on a slow machine step this clock
-     *  instead of waiting). */
+     *  instead of waiting). It is called with this object's lock held: it
+     *  must not call back into SpeedMasters. */
     void setClock(std::function<qint64()> clock);
 
     /** The tempo it is running at now (rate, ratio, what it follows), 0
