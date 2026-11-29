@@ -996,20 +996,29 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     }
     if (textRect.isEmpty())
         return;     // too small to write on: the tooltip and the table say it
-    /* A mixer board's fader: its job only (the table has its name), on up to
-       two lines, the font a step smaller before anything is cut. */
-    if (m_stripBoard && c.isFader() && !jobWords.isEmpty())
+    /* A mixer board's control: its job only (the table has its name): one
+       line a step smaller at a time, else two lines, before anything is cut. */
+    if (m_stripBoard && !jobWords.isEmpty())
     {
         f.setBold(true);
+        const Qt::Alignment vAlign = c.isFader() ? Qt::AlignTop : Qt::AlignVCenter;
+        QFont one = fittedLine(f, jobWords, textRect.width());
+        if (QFontMetricsF(one).horizontalAdvance(jobWords) <= textRect.width() || !jobWords.contains(QLatin1Char(' ')))
+        {
+            p.setFont(one);
+            p.drawText(textRect, Qt::AlignHCenter | vAlign, jobWords);
+            markCut(c.channel, jobWords, jobWords, one, textRect.width());
+            return;
+        }
         f = fitted(f, jobWords, textRect.width());
-        const QFontMetricsF fm(f);
+        while (f.pixelSize() > 8
+               && QFontMetricsF(f).boundingRect(textRect, Qt::TextWordWrap, jobWords).height() > textRect.height() + 0.5)
+            f.setPixelSize(f.pixelSize() - 1);
         p.setFont(f);
-        QString shown = jobWords;
-        if (fm.boundingRect(textRect, Qt::TextWordWrap, jobWords).height() > textRect.height() + 0.5)
-            shown = fm.elidedText(jobWords, Qt::ElideRight, textRect.width() * qMax(1, int(textRect.height() / fm.height()))
-                                                                - fm.averageCharWidth() * 2);
-        p.drawText(textRect, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, shown);
-        markCut(c.channel, shown, jobWords, f, textRect.width());
+        p.drawText(textRect, Qt::AlignHCenter | vAlign | Qt::TextWordWrap, jobWords);
+        const bool tall = QFontMetricsF(f).boundingRect(textRect, Qt::TextWordWrap, jobWords).height()
+                          > textRect.height() + 0.5;
+        markCut(c.channel, tall ? QString() : jobWords, jobWords, f, textRect.width());
         return;
     }
     if (textRect.height() < px * 2.4 && !jobWords.isEmpty())
