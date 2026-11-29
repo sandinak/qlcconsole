@@ -54,6 +54,7 @@
 #include "headeritems.h"
 #include "functionstreewidget.h"
 #include <QTimer>
+#include <QToolButton>
 #include <QContextMenuEvent>
 #include <QScrollBar>
 #include "video.h"
