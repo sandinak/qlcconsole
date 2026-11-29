@@ -126,6 +126,31 @@ bool VirtualMidiPort::send(const QByteArray &bytes)
     return MIDIReceived(m_source, list) == noErr;
 }
 
+bool VirtualMidiPort::setOffline(bool offline)
+{
+    bool ok = true;
+    for (MIDIEndpointRef e : { m_source, m_destination })
+        if (e != 0)
+            ok = MIDIObjectSetIntegerProperty(e, kMIDIPropertyOffline, offline ? 1 : 0) == noErr && ok;
+    return ok;
+}
+
+bool VirtualMidiPort::rename(const QString &name)
+{
+    bool ok = true;
+    CFStringRef n = cf(name);
+    for (MIDIEndpointRef e : { m_source, m_destination })
+        if (e != 0)
+        {
+            ok = MIDIObjectSetStringProperty(e, kMIDIPropertyName, n) == noErr && ok;
+            MIDIObjectSetStringProperty(e, kMIDIPropertyDisplayName, n);
+        }
+    CFRelease(n);
+    if (ok)
+        m_name = name;
+    return ok;
+}
+
 void VirtualMidiPort::take(const MIDIPacketList *list)
 {
     QMutexLocker locker(&m_mutex);
@@ -239,6 +264,16 @@ QList<VirtualMidiPort *> VirtualMidiBench::plugBoard(const QString &b)
     return out;
 }
 
+bool VirtualMidiBench::rename(const QString &from, const QString &to)
+{
+    VirtualMidiPort *p = m_ports.value(from);
+    if (p == nullptr || m_ports.contains(to) || !p->rename(to))
+        return false;
+    m_ports.remove(from);
+    m_ports.insert(to, p);
+    return true;
+}
+
 void VirtualMidiBench::unplug(const QString &name)
 {
     delete m_ports.take(name);
@@ -279,6 +314,10 @@ QList<VirtualMidiBench::PortSpec> VirtualMidiBench::board(const QString &b)
     // The original LPD8: its USB product name (not seen on his computers yet).
     if (b == QLatin1String("LPD8"))
         return { { "LPD8", true, true } };
+    // The iCON P1-M (his, on dink 2026-11-28: USB 1d03:0807), four ports both ways.
+    if (b == QLatin1String("iCON P1-M"))
+        return { { "iCON P1-M Port 1", true, true }, { "iCON P1-M Port 2", true, true },
+                 { "iCON P1-M Port 3", true, true }, { "iCON P1-M Port 4", true, true } };
     if (b == QLatin1String("RTP"))
         return { { "Network RTP Session 1", true, true } };
     return {};

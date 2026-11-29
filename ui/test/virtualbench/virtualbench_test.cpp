@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <functional>
 #include <QScopeGuard>
 #include <QAbstractEventDispatcher>
 #include <QApplication>
@@ -59,6 +60,9 @@
 #include "inputpatch.h"
 #include "outputpatch.h"
 #include "showcontrol.h"
+#include "controlmap.h"
+#include "encoderbank.h"
+#include "fixturegroup.h"
 #include "universe.h"
 #include "qlcfile.h"
 #include "doc.h"
@@ -77,6 +81,7 @@ const QString kPmj = QStringLiteral("OpenDeck | PMJ_BLACK_1");
 const QString kRtp = QStringLiteral("Network RTP Session 1");
 const QString kLpd8Mk2 = QStringLiteral("LPD8 mk2");
 const QString kLpd8 = QStringLiteral("LPD8");
+const QString kP1m = QStringLiteral("iCON P1-M Port 1");
 
 QByteArray hex(const char *s)
 {
@@ -220,6 +225,7 @@ void VirtualBench_Test::init()
     QSettings s;
     s.remove(QStringLiteral("surfaces"));
     s.remove(DeskRecord::settingsGroup());
+    s.remove(QStringLiteral("midiplugin"));
     s.sync();
     // A real board on this computer is never set up by the bench (declined, as an Undo does).
     for (const QString &n : std::as_const(m_realPorts))
@@ -240,7 +246,8 @@ void VirtualBench_Test::cleanup()
     auto benchLines = [this]() {
         const QStringList lines = midi()->inputs();
         return QSet<QString>(lines.begin(), lines.end())
-            .intersect(QSet<QString>({ kApc40, kApc64Daw, kFp2, kMaize, kPmj, kRtp, kLpd8Mk2, kLpd8 }));
+            .intersect(QSet<QString>({ kApc40, kApc64Daw, kFp2, kMaize, kPmj, kRtp, kLpd8Mk2, kLpd8, kP1m,
+                                       QStringLiteral("Port 1") }));
     };
     QTRY_VERIFY_WITH_TIMEOUT(benchLines().isEmpty(), 5000);
     settle(100);
@@ -248,6 +255,16 @@ void VirtualBench_Test::cleanup()
     m_app->doc()->surfaceSetup()->stopLampTest();
     m_app->doc()->surfaceSetup()->autoPatch()->setEnabled(false, false);
     m_app->doc()->surfaceSetup()->autoPatch()->m_patched.clear();
+    // What a board's set-up gave the show (the P1-M's jobs, its Encoder bank): taken off.
+    if (ControlMap *cm = m_app->doc()->controlMap())
+    {
+        for (quint32 u = 0; u < iom->universesCount(); ++u)
+            cm->removePlaced(u);
+        if (cm->encoderBank() != nullptr)
+            cm->encoderBank()->setDevice(EncoderBank::Device());
+    }
+    for (FixtureGroup *g : m_app->doc()->fixtureGroups())
+        m_app->doc()->deleteFixtureGroup(g->id());
     for (quint32 u = 0; u < iom->universesCount(); ++u)
     {
         iom->setInputPatch(u, KInputNone, QString(), QLCIOPlugin::invalidLine());
@@ -409,6 +426,71 @@ void VirtualBench_Test::theApc40IsSetUpWhenPluggedIn()
     QTRY_VERIFY_WITH_TIMEOUT(m_app->doc()->surfaceSetup()->boardLog()->text(u).contains(QStringLiteral("in")), 2000);
 }
 
+void VirtualBench_Test::theApc40HearsEveryChannelOverAStaleSetting()
+{
+    // dink's preferences (build 5237): "midiplugin.Input.APC40 mkII.midichannel" => 8.
+    QSettings().setValue(QStringLiteral("midiplugin/Input/APC40 mkII/midichannel"), 8);
+    SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    VirtualMidiPort *apc = m_bench->plug(kApc40);
+    QVERIFY(apc != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 1, 5000);
+    const quint32 u = patched.first().at(0).toUInt();
+    settle(800);
+    InputOutputMap *iom = m_app->doc()->inputOutputMap();
+    QSignalSpy in(iom, &InputOutputMap::inputValueChanged);
+    auto heard = [&in, u](quint32 channel) {
+        for (const QList<QVariant> &a : std::as_const(in))
+            if (a.at(0).toUInt() == u && a.at(1).toUInt() == channel && a.at(2).toUInt() > 0)
+                return true;
+        return false;
+    };
+    QVERIFY(apc->send("90 00 7F"));     // a clip pad, channel 1 (Button 5-1, 128)
+    QVERIFY(apc->send("B1 07 40"));     // track 2's fader, channel 2 (Slider 2, 4103)
+    QTRY_VERIFY2_WITH_TIMEOUT(heard(128), "a pad on MIDI channel 1 never reached the APC40's universe", 2000);
+    QTRY_VERIFY2_WITH_TIMEOUT(heard(4103), "a fader on MIDI channel 2 never reached the APC40's universe", 2000);
+    const QString log = m_app->doc()->surfaceSetup()->boardLog()->text(u);
+    QVERIFY2(log.contains(QStringLiteral("MIDI channel 9 only")), qPrintable(log));
+    QCOMPARE(QSettings().value(QStringLiteral("midiplugin/Input/APC40 mkII/midichannel")).toInt(), 16);
+}
+
+void VirtualBench_Test::aBoardMarkedOfflineGoesAndComesBack()
+{
+    SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    VirtualMidiPort *fp = m_bench->plug(kFp2);
+    QVERIFY(fp != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 1, 5000);
+    const quint32 u = patched.first().at(0).toUInt();
+    settle(500);
+    QVERIFY(fp->setOffline(true));
+    QTRY_VERIFY2_WITH_TIMEOUT(!midi()->inputs().contains(kFp2),
+                              "an offline port is still a line (a board unplugged is never seen to go)", 3000);
+    settle(300);
+    QVERIFY(fp->setOffline(false));
+    QTRY_VERIFY2_WITH_TIMEOUT(midi()->inputs().contains(kFp2), "back online, it is not a line again", 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(universeOf(kFp2), u, 5000);
+    // Its lamps reach it again.
+    settle(800);
+    QTRY_VERIFY_WITH_TIMEOUT(m_app->doc()->inputOutputMap()->feedbackPatch(u) != nullptr
+                                 && m_app->doc()->inputOutputMap()->feedbackPatch(u)->outputName() == kFp2, 3000);
+}
+
+void VirtualBench_Test::aPortNamedLateIsSetUpByItsName()
+{
+    SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    QVERIFY(m_bench->plug(QStringLiteral("Port 1")) != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(midi()->inputs().contains(QStringLiteral("Port 1")), 3000);
+    settle(600);
+    QCOMPARE(patched.count(), 0);
+    QVERIFY(m_bench->rename(QStringLiteral("Port 1"), kApc40));
+    QTRY_VERIFY2_WITH_TIMEOUT(midi()->inputs().contains(kApc40),
+                              qPrintable("renamed, the plugin still lists: " + midi()->inputs().join(", ")), 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 1, 5000);
+    QCOMPARE(patched.first().at(2).toString(), kApc40);
+}
+
 void VirtualBench_Test::theApc64UsesItsDawPortOnly()
 {
     SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
@@ -502,6 +584,42 @@ void VirtualBench_Test::theMaizeIsAskedOnceThenLit()
     QTRY_VERIFY2_WITH_TIMEOUT(x7Lit(), qPrintable("X7 (note 43) was not lit: " + hexOf(port1->received())), 5000);
     QVERIFY2(ports.at(1)->received().isEmpty(), qPrintable("Port 2 was sent " + hexOf(ports.at(1)->received())));
     ss->stopLampTest();
+}
+
+void VirtualBench_Test::theMaizeGoKeyIsGo()
+{
+    QList<VirtualMidiPort *> ports = m_bench->plugBoard(QStringLiteral("MaizeDMX"));
+    QVERIFY(!ports.contains(nullptr));
+    QTRY_VERIFY_WITH_TIMEOUT(midi()->inputs().contains(kMaize), 3000);
+    settle(600);
+    SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
+    const quint32 u = ap->useAs(midi(), kMaize, QStringLiteral("MaizeDMX Playback Controller"));
+    QVERIFY(u != UINT_MAX);
+    DeskRecord *desk = m_app->doc()->deskRecord();
+    QTRY_VERIFY_WITH_TIMEOUT(desk->isLive(DeskRecord::Go) && desk->isLive(DeskRecord::Back), 2000);
+    QCOMPARE(desk->universeOf(DeskRecord::Go), u);
+    settle(800);
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    QSignalSpy fired(desk, &DeskRecord::fired);
+    auto said = [&refused, &fired]() {
+        return !refused.isEmpty() ? refused.last().first().toString()
+                                  : (!fired.isEmpty() ? fired.last().first().toString() : QString());
+    };
+    VirtualMidiPort *p1 = ports.first();
+    // The key printed GO: note 14 (channel 142).
+    QVERIFY(p1->send("90 0E 7F"));
+    settle(30);
+    QVERIFY(p1->send("90 0E 00"));
+    QTRY_VERIFY_WITH_TIMEOUT(refused.count() + fired.count() >= 1, 2000);
+    QVERIFY2(said().startsWith(QStringLiteral("GO")), qPrintable("the GO key did: " + said()));
+    refused.clear();
+    fired.clear();
+    // BACK: note 13.
+    QVERIFY(p1->send("90 0D 7F"));
+    settle(30);
+    QVERIFY(p1->send("90 0D 00"));
+    QTRY_VERIFY_WITH_TIMEOUT(refused.count() + fired.count() >= 1, 2000);
+    QVERIFY2(said().startsWith(QStringLiteral("Back")), qPrintable("the BACK key did: " + said()));
 }
 
 void VirtualBench_Test::thePmjIsSetUpAndLitOnItsOwnPort()
@@ -801,6 +919,107 @@ void VirtualBench_Test::theFaderPortBesideAnApc64HoldingTheDesk()
              "the FaderPort's fader moved nothing, and its motor drove it back");
 }
 
+namespace
+{
+/** dink's "thisComputersDesk" as build 5237 left it (2026-11-29). */
+void writeDinksDesk()
+{
+    QSettings s;
+    const QString g = DeskRecord::settingsGroup() + QLatin1Char('/');
+    const struct { const char *role; int ch; const char *control; } roles[] = {
+        { "go", 222, "Play" }, { "back", 219, "Rewind" }, { "stop", 221, "Stop" }, { "gm", 513, "Fader" } };
+    for (const auto &r : roles)
+    {
+        const QString k = g + QLatin1String(r.role) + QLatin1Char('/');
+        s.setValue(k + "identity", "midi:PreSonus FP2");
+        s.setValue(k + "device", "PreSonus FP2");
+        s.setValue(k + "plugin", "MIDI");
+        s.setValue(k + "channel", r.ch);
+        s.setValue(k + "control", QString::fromLatin1(r.control));
+        s.setValue(k + "on", true);
+    }
+    s.setValue(g + "seeded", QStringList({ "midi:PreSonus FP2", "midi:OpenDeck | PMJ_BLACK_1", "midi:APC64 DAW (APC64)",
+                                           "midi:USB2.0-MIDI Port 1", "midi:APC40 mkII", "midi:APC mini mk2 Control",
+                                           "midi:LPD8 mk2", "midi:iCON P1-M Port 1" }));
+    s.setValue(g + "deferred", QStringList({ "midi:iCON P1-M Port 1|go", "midi:iCON P1-M Port 1|back",
+                                             "midi:iCON P1-M Port 1|gm", "midi:iCON P1-M Port 1|stop" }));
+    s.setValue(QStringLiteral("surfaces/lastUniverse/PreSonus FP2"), 7);
+    s.setValue(QStringLiteral("surfaces/lastUniverse/iCON P1-M Port 1"), 3);
+    s.sync();
+}
+
+/** Shift (note 70) held, Stop (93) pressed and let go, Shift let go. */
+void shiftStop(VirtualMidiPort *fp, const std::function<void(int)> &settle)
+{
+    fp->send("90 46 7F");
+    settle(30);
+    fp->send("90 5D 7F");
+    settle(30);
+    fp->send("90 5D 00");
+    settle(30);
+    fp->send("90 46 00");
+}
+}
+
+void VirtualBench_Test::theFaderPortOnDinksDeskStops()
+{
+    writeDinksDesk();
+    DeskRecord *desk = m_app->doc()->deskRecord();
+    desk->load();
+    SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
+    // Both there when the app starts: plugged first, then the start-up scan.
+    ap->setEnabled(false, false);
+    QVERIFY(!m_bench->plugBoard(QStringLiteral("iCON P1-M")).contains(nullptr));
+    VirtualMidiPort *fp = m_bench->plug(kFp2);
+    QTRY_VERIFY_WITH_TIMEOUT(midi()->inputs().contains(kFp2) && midi()->inputs().contains(kP1m), 3000);
+    settle(200);
+    ap->setEnabled(true, true);
+    QTRY_VERIFY_WITH_TIMEOUT(universeOf(kFp2) != UINT_MAX && universeOf(kP1m) != UINT_MAX, 5000);
+    settle(1200);
+    const quint32 fpU = universeOf(kFp2);
+    qInfo().noquote() << "[VirtualBench] dink's desk: FaderPort on" << fpU + 1 << "P1-M on" << universeOf(kP1m) + 1
+                      << "-- STOP on" << desk->universeOf(DeskRecord::Stop) + 1
+                      << "GM on" << desk->universeOf(DeskRecord::GrandMaster) + 1
+                      << "GO on" << desk->universeOf(DeskRecord::Go) + 1;
+    QSignalSpy fired(desk, &DeskRecord::fired);
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    shiftStop(fp, [this](int ms) { settle(ms); });
+    QTRY_VERIFY2_WITH_TIMEOUT(m_app->doc()->outputRuleKeeper()->emergencyStopped(),
+                              qPrintable(QStringLiteral("Shift+Stop on the FaderPort did not stop; said: %1 | log: %2")
+                                             .arg(refused.isEmpty() ? QString() : refused.last().first().toString(),
+                                                  m_app->doc()->surfaceSetup()->boardLog()->text(fpU))),
+                              2000);
+}
+
+void VirtualBench_Test::theFaderPortPatchedTwiceStillStops()
+{
+    InputOutputMap *iom = m_app->doc()->inputOutputMap();
+    DeskRecord *desk = m_app->doc()->deskRecord();
+    SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    VirtualMidiPort *fp = m_bench->plug(kFp2);
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 1, 5000);
+    const quint32 u = patched.first().at(0).toUInt();
+    QTRY_VERIFY_WITH_TIMEOUT(desk->isLive(DeskRecord::Stop), 2000);
+    // Also on another universe (the autosave on dink: U01's input the FaderPort, U8 its feedback).
+    quint32 other = 0;
+    while (other == u || (iom->inputPatch(other) != nullptr && iom->inputPatch(other)->plugin() != nullptr))
+        ++other;
+    QVERIFY(other < iom->universesCount());
+    const bool second = iom->setInputPatch(other, QStringLiteral("MIDI"), kFp2, quint32(midi()->inputs().indexOf(kFp2)),
+                                           QStringLiteral("PreSonus FaderPort 2"));
+    settle(1200);
+    qInfo().noquote() << "[VirtualBench] the FaderPort on" << u + 1 << "and" << other + 1
+                      << "(second patch opened:" << second << ") -- STOP on"
+                      << desk->universeOf(DeskRecord::Stop) + 1;
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    shiftStop(fp, [this](int ms) { settle(ms); });
+    QTRY_VERIFY2_WITH_TIMEOUT(m_app->doc()->outputRuleKeeper()->emergencyStopped(),
+                              qPrintable(QStringLiteral("patched twice, Shift+Stop did not stop; said: %1")
+                                             .arg(refused.isEmpty() ? QString() : refused.last().first().toString())),
+                              2000);
+}
+
 void VirtualBench_Test::theFaderPortKnobInBothModes()
 {
     SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
@@ -1044,6 +1263,71 @@ void VirtualBench_Test::theOriginalLpd8LightsByNote()
             notes.insert(uchar(m.at(1)));
     QCOMPARE(notes, QSet<int>({ 36, 37, 38, 39, 40, 41, 42, 43 }));
     QVERIFY2(lpd->receivedOfType(0xF0).isEmpty(), "the original LPD8 was sent a SysEx");
+}
+
+/****************************************************************************
+ * The iCON P1-M
+ ****************************************************************************/
+
+void VirtualBench_Test::theP1mSaysWhatWaitsAndTakesANewGroup()
+{
+    SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
+    DeskRecord *desk = m_app->doc()->deskRecord();
+    ControlMap *cm = m_app->doc()->controlMap();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    // The FaderPort first: this computer's GO, Back, STOP and Grand Master go to it.
+    QVERIFY(m_bench->plug(kFp2) != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 1, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(desk->isLive(DeskRecord::Stop) && desk->isLive(DeskRecord::Go), 2000);
+    const QList<VirtualMidiPort *> ports = m_bench->plugBoard(QStringLiteral("iCON P1-M"));
+    QVERIFY(!ports.contains(nullptr));
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 2, 5000);
+    const quint32 u = patched.at(1).at(0).toUInt();
+    QCOMPARE(patched.at(1).at(2).toString(), kP1m);
+    settle(800);
+    const QString log = m_app->doc()->surfaceSetup()->boardLog()->text(u);
+    qInfo().noquote() << "[VirtualBench] P1-M's Board Log:" << log;
+    QVERIFY2(log.contains(QStringLiteral("no fixture group yet")), qPrintable(log));
+    QVERIFY2(log.contains(QStringLiteral("Not given here")) && log.contains(QStringLiteral("PreSonus FP2")), qPrintable(log));
+    QVERIFY2(log.contains(QStringLiteral("Master key")) && log.contains(QStringLiteral("SHIFT")), qPrintable(log));
+    // PLAY: GO is on the FaderPort, and the footer says so.
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    VirtualMidiPort *p1 = ports.first();
+    QVERIFY(p1->send("90 5E 7F"));
+    settle(30);
+    QVERIFY(p1->send("90 5E 00"));
+    QTRY_VERIFY_WITH_TIMEOUT(!refused.isEmpty(), 2000);
+    QVERIFY2(refused.last().first().toString().contains(QStringLiteral("GO is on")),
+             qPrintable(refused.last().first().toString()));
+    // A group made now: fader 1 is its level.
+    QVERIFY(cm->bindingsOn(u, 513).isEmpty());
+    FixtureGroup *g = new FixtureGroup(m_app->doc());
+    g->setName(QStringLiteral("Front"));
+    QVERIFY(m_app->doc()->addFixtureGroup(g));
+    QTRY_VERIFY2_WITH_TIMEOUT(!cm->bindingsOn(u, 513).isEmpty(), "a group made later stayed off the P1-M's fader 1", 2000);
+    QCOMPARE(int(cm->bindingsOn(u, 513).first().target.type), int(ControlMap::GroupLevelTarget));
+    QCOMPARE(cm->bindingsOn(u, 513).first().target.id, g->id());
+}
+
+void VirtualBench_Test::theP1mPatchedBeforeGetsItsJobs()
+{
+    SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
+    ControlMap *cm = m_app->doc()->controlMap();
+    InputOutputMap *iom = m_app->doc()->inputOutputMap();
+    ap->setEnabled(false, false);
+    QVERIFY(!m_bench->plugBoard(QStringLiteral("iCON P1-M")).contains(nullptr));
+    QTRY_VERIFY_WITH_TIMEOUT(midi()->inputs().contains(kP1m), 3000);
+    // Patched by hand (an older build, a show saved before its jobs).
+    QVERIFY(iom->setInputPatch(2, QStringLiteral("MIDI"), kP1m, quint32(midi()->inputs().indexOf(kP1m)),
+                               QStringLiteral("iCON P1-M")));
+    settle(300);
+    QVERIFY(cm->bindingsOn(2, 182).isEmpty());
+    // Found, as on a load or the app's start.
+    ap->setEnabled(true, true);
+    settle(500);
+    QTRY_VERIFY2_WITH_TIMEOUT(!cm->bindingsOn(2, 182).isEmpty(), "F1 got no job: the P1-M's defaults never landed", 2000);
+    QCOMPARE(int(cm->bindingsOn(2, 182).first().target.type), int(ControlMap::SubGoTarget));
+    QVERIFY(cm->isPlaced(2, 513));
 }
 
 /****************************************************************************
