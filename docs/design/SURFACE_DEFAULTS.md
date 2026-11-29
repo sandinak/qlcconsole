@@ -745,6 +745,7 @@ map.
 - **Q378 Jog/encoder in Operate: A.** Nothing; songs only on keys.
 - **Q379 Group pages in Operate: A.** Bank keys page the group levels in Operate.
 - **Q380 PMJ e-stop: A.** Set + O = STOP.
+- **Q381 PMJ stop release: B.** GO releases a stop with one press (the PMJ has no Shift); only the stop itself takes two keys.
 - Earlier: hold STOP 1 s stops a running Timeline (bench 1.4, yes).
 
 ## Labels: surfaces differ (his note, 2026-11-29)
