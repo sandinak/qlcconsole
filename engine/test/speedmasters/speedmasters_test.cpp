@@ -184,6 +184,37 @@ void SpeedMasters_Test::tapSetsAnOwnMasterNotAFollower()
     QVERIFY(!sm->tap(1));
 }
 
+/* A test's own clock (setClock()): taps a quarter second apart on it are
+   240 BPM to the hundredth, however slow the machine, and going onto it or
+   back moves no beat and loses no tap. */
+void SpeedMasters_Test::aSteppedClockTimesTheTaps()
+{
+    SpeedMasters *sm = m_doc->speedMasters();
+    QVERIFY(sm->tap(0));                         // a tap on the real clock
+    qint64 now = 5000000000LL;
+    sm->setClock([&now]() { return now; });
+    const double atSwitch = sm->beatPosition(0);
+    now += 500000000;                            // half a second at 120: one beat
+    QVERIFY(qAbs(sm->beatPosition(0) - atSwitch - 1.0) < 0.05);
+    for (int i = 0; i < 4; ++i)
+    {
+        now += 250000000;
+        QVERIFY(sm->tap(0));
+    }
+    /* The real-clock tap moved across with the switch: it sits 0.75 s before
+       the first stepped one (and the moment before the switch it was made
+       in), so five taps over a little more than 1.5 s: 160 BPM or just under. */
+    QVERIFY2(sm->bpm(0) > 150.0 && sm->bpm(0) < 160.01, qPrintable(QString::number(sm->bpm(0))));
+    now += 3000000000LL;                         // over 2 s: a new run of taps
+    QVERIFY(sm->tap(0));
+    now += 250000000;
+    QVERIFY(sm->tap(0));
+    QVERIFY2(qAbs(sm->bpm(0) - 240.0) < 0.01, qPrintable(QString::number(sm->bpm(0))));
+    const double beforeBack = sm->beatPosition(0);
+    sm->setClock({});
+    QVERIFY(qAbs(sm->beatPosition(0) - beforeBack) < 0.05);   // no jump going back
+}
+
 void SpeedMasters_Test::goingOwnCarriesOnFromTheFollow()
 {
     SpeedMasters *sm = m_doc->speedMasters();

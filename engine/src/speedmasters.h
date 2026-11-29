@@ -29,6 +29,7 @@
 #include <QAtomicInt>
 #include <QList>
 #include <climits>
+#include <functional>
 
 class QXmlStreamReader;
 class QXmlStreamWriter;
@@ -124,6 +125,13 @@ public:
      *  A Follow master isn't tapped (false). */
     bool tap(int index);
 
+    /** Tests: the clock (nanoseconds, any origin) that taps and beats are
+     *  read on; an empty function goes back to the real one. What was
+     *  anchored and tapped moves across with it, so no beat jumps and no
+     *  tap is lost (tests that tap on a slow machine step this clock
+     *  instead of waiting). */
+    void setClock(std::function<qint64()> clock);
+
     /** The tempo it is running at now (rate, ratio, what it follows), 0
      *  while paused. */
     double bpm(int index) const;
@@ -212,6 +220,8 @@ private:
     double bpmLocked(int index, double mainBpm, int depth = 0) const;
     /** Re-anchor an Own master at its current position (before a change). */
     void reanchorLocked(int index, qint64 now);
+    /** The time now on the clock in use (m_mutex held). */
+    qint64 nowLocked() const { return m_testClock ? m_testClock() : m_clock.nsecsElapsed(); }
     void mainClock(double *pos, double *bpm) const;
     /** The running show's beat position and tempo; false (main clock values
      *  left alone) when no show with a BPM grid is running. */
@@ -226,6 +236,7 @@ private:
     mutable int m_usedCount = 0;    //!< the count m_usedCache was made for
     mutable QMutex m_mutex;
     QElapsedTimer m_clock;
+    std::function<qint64()> m_testClock;    //!< setClock(); read under m_mutex
     Master m_masters[MaxCount];
     int m_count = DefaultCount;
 };
