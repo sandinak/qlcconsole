@@ -178,6 +178,7 @@ private slots:
 
 
 private:
+    void chainOfCutOvers(bool bFirst);
     QLCIOPlugin *midi() const;
     quint32 universeOf(const QString &device) const;
     /** Empty when the footer shows at most one message, drawn over no chip. */
