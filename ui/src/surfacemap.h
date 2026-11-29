@@ -100,6 +100,9 @@ public:
     /** The words painted on the control (a mixer board's brief ones:
      *  "Front", "Sub GO", "Mute 1"), as the last paint drew them. */
     QString paintedLabel(quint32 channel) const;
+    /** What was last drawn small under the key on @a channel as the board's
+     *  own second job ("sub"): empty when it has none or did not fit. */
+    QString paintedSub(quint32 channel) const { return m_subPainted.value(channel); }
     /** The controls whose words the last paint had to cut (an ellipsis, or
      *  wider than the control at the smallest font): none on a board drawn
      *  to be read. For the tests. */
@@ -197,6 +200,7 @@ private:
     QPointF origin() const;
     void paintCell(QPainter &p, int i);
     void paintPrinted(QPainter &p);
+    void paintSub(QPainter &p, const SurfaceLayout::Control &c, const QRectF &r);
 
 private:
     Doc *m_doc;
@@ -208,6 +212,7 @@ private:
     bool m_stripBoard = false;
     mutable QSet<quint32> m_elided;
     mutable QHash<quint32, QString> m_painted;
+    mutable QHash<quint32, QString> m_subPainted;
     void markCut(quint32 channel, const QString &shown, const QString &words, const QFont &font, double width) const;
     qint64 m_selected = -1;
     QElapsedTimer m_clock;

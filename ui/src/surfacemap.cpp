@@ -834,6 +834,17 @@ void SurfaceMapView::paintPrinted(QPainter &p)
             }
             continue;
         }
+        if (pr.kind == QLatin1String("strip"))
+        {
+            // A touch strip's LED column: dots, lowest at the bottom.
+            const int n = qMax(4, int(r.height() / qMax(6.0, r.width() * 1.1)));
+            const double d = qMin(r.width(), r.height() / n) * 0.7;
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0x3a, 0x3d, 0x44));
+            for (int k = 0; k < n; ++k)
+                p.drawEllipse(QPointF(r.center().x(), r.bottom() - (k + 0.5) * r.height() / n), d / 2, d / 2);
+            continue;
+        }
         QColor fill = kFree;
         QColor text = kFreeText;
         if (pr.kind == QLatin1String("layer") && pr.colour.isValid())
@@ -852,6 +863,44 @@ void SurfaceMapView::paintPrinted(QPainter &p)
     }
 }
 
+/* What the board prints small by the key as its second job (held with
+   Shift): under the key, in the gap the real board leaves there. As large as
+   fits, down to 7 px, then its short word; never cut -- the tooltip has it. */
+void SurfaceMapView::paintSub(QPainter &p, const SurfaceLayout::Control &c, const QRectF &r)
+{
+    m_subPainted.remove(c.channel);
+    if (c.sub.isEmpty())
+        return;
+    const double s = scale();
+    const double room = r.width() + s * 0.4;
+    QFont f = font();
+    QString shown = c.sub;
+    bool fits = false;
+    for (int round = 0; round < 2 && !fits; ++round)
+    {
+        for (int px = qBound(7, int(s * 0.14), 9); px >= 7; --px)
+        {
+            f.setPixelSize(px);
+            if (QFontMetricsF(f).horizontalAdvance(shown) <= room)
+            {
+                fits = true;
+                break;
+            }
+        }
+        if (!fits)
+            shown = shortWord(c.sub);
+    }
+    if (!fits)
+        return;
+    const QFontMetricsF fm(f);
+    p.save();
+    p.setFont(f);
+    p.setPen(QColor(0xa0, 0xa8, 0xb4));
+    p.drawText(QRectF(r.center().x() - room / 2, r.bottom() + 1, room, fm.height() + 1), Qt::AlignHCenter | Qt::AlignTop, shown);
+    p.restore();
+    m_subPainted.insert(c.channel, shown);
+}
+
 void SurfaceMapView::paintCell(QPainter &p, int i)
 {
     const SurfaceLayout::Control &c = m_layout.controls().at(i);
@@ -859,6 +908,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     const double s = scale();
     const QRectF r = toWidget(c.rect).adjusted(2, 2, -2, -2);
     const bool lit = cell.movedAt >= 0 && m_clock.elapsed() - cell.movedAt < kHighlightMs;
+    paintSub(p, c, r);
 
     QColor fill;
     QColor text = Qt::white;

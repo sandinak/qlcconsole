@@ -95,6 +95,7 @@ private slots:
     /** UX-36: no word on a P1-M control is cut at 1024, 1440 or 1920, in
      *  Cues or the Timeline. */
     void theP1mLabelsAreNeverCut();
+    void theMiniPrintsItsSecondJobsUnderItsKeys();
     void theP1mIsDrawnAsTheRealBoard();
     /** The control table: one row per control, the columns, a sort, the
      *  filter box, and a row and its control select each other. */

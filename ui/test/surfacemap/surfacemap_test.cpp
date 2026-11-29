@@ -411,6 +411,32 @@ void SurfaceMap_Test::theP1mIsDrawnAsTheRealBoard()
    ellipsis, no word wider than its control -- at the map's width in a
    1024, 1440 and 1920 px window, in Cues (its jobs as the set-up gives
    them) and in the Timeline. */
+/* The APC mini mk2 prints a second job under each scene and track key (the
+   Shift one): the map draws it small under the key at the three window sizes,
+   whole or as its short word, and says nothing of it on a board that prints
+   none. */
+void SurfaceMap_Test::theMiniPrintsItsSecondJobsUnderItsKeys()
+{
+    SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2 Control"), 0, QStringLiteral("Akai APC Mini mk2"),
+                       profile("Akai-APCMini-mk2.qxi"));
+    QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    for (const int window : { 1024, 1440, 1920 })
+    {
+        const int w = window - 240 - 60;
+        mv->resize(w, mv->heightForWidth(w));
+        mv->grab();
+        QCOMPARE(mv->paintedSub(247), QStringLiteral("Stop All Clips"));
+        QCOMPARE(mv->paintedSub(240), QStringLiteral("Clip Stop"));
+        QCOMPARE(mv->paintedSub(228), QStringLiteral("Volume"));
+        QCOMPARE(mv->paintedSub(235), QStringLiteral("\u25b6"));
+        QVERIFY(mv->paintedSub(128).isEmpty());        // a pad prints nothing under it
+    }
+}
+
 void SurfaceMap_Test::theP1mLabelsAreNeverCut()
 {
     SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 0, QStringLiteral("iCON P1-M"),

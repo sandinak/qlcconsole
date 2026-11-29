@@ -276,6 +276,7 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         if (band.size() == 4)
             c.band = QRectF(band.at(0).toDouble(), band.at(1).toDouble(), band.at(2).toDouble(), band.at(3).toDouble());
         c.legend = o.value(QStringLiteral("legend")).toString();
+        c.sub = o.value(QStringLiteral("sub")).toString();
         c.alsoFace = o.value(QStringLiteral("alsoFace")).toString();
         c.sensor = o.value(QStringLiteral("sensor")).toBool();
         l.m_controls << c;
@@ -450,11 +451,12 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
                 out << QStringLiteral("printed '%1' and '%2' overlap").arg(a.face, m_printed.at(j).face);
         }
     }
-    if (m_published.isValid())
-    {
+    if (m_published.hasCounts())
         for (auto it = m_published.counts.begin(); it != m_published.counts.end(); ++it)
             if (countOf(it.key()) != it.value())
                 out << QStringLiteral("drawn %1 %2, the maker publishes %3").arg(countOf(it.key())).arg(it.key()).arg(it.value());
+    if (m_published.isValid())
+    {
         const double drawn = m_size.width() / m_size.height();
         const double real = m_published.widthMm / m_published.heightMm;
         if (qAbs(drawn / real - 1.0) > 0.02)

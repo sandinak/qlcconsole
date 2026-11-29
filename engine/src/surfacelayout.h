@@ -96,6 +96,10 @@ public:
          *  drawn in its place when the job's words do not fit the control
          *  (a mixer board's small keys); empty: its face. */
         QString legend;
+        /** What the board prints small under (or by) the key as its second
+         *  job, held with Shift ("sub": the APC mini mk2's scene key 8 says
+         *  "Stop All Clips"): drawn small under the key, never mapped. */
+        QString sub;
         /** "band": [x, y, w, h] in grid units: where a mixer board's fader
          *  has its name written (the strip's job), clear of the slot; empty
          *  (a null rect): the top of the fader itself. */
@@ -113,7 +117,8 @@ public:
      *  app uses: drawn, never mapped (the P1-M's DAW keys, layer keys,
      *  screen panels that have no job yet, the 12-segment meters).
      *  "printed": [{"kind": "key", "face": "Flip", "x": ..., "local": true}]
-     *  Kinds: key, layer (its "colour" hex), panel, meter. "local": a key
+     *  Kinds: key, layer (its "colour" hex), panel, meter, strip (a touch
+     *  strip's LED column). "local": a key
      *  that works inside the board only, drawn dashed. */
     struct Printed
     {
@@ -135,7 +140,10 @@ public:
         double widthMm = 0;
         double heightMm = 0;
         QHash<QString, int> counts;
+        /** The maker's size is known (a board with no published size is
+         *  held to its counts only). */
         bool isValid() const { return widthMm > 0 && heightMm > 0; }
+        bool hasCounts() const { return !counts.isEmpty(); }
     };
 
     struct Section
