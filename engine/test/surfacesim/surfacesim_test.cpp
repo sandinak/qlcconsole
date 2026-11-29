@@ -3326,6 +3326,41 @@ void SurfaceSim_Test::theRepairIsTheSameAsAHandRepatch()
     m_stub->m_hasFeedback = false;
 }
 
+/* The FaderPort 2 as this computer's desk: Shift held, Stop pressed and
+   let go, Shift let go -- all read before the next frame's flush (a
+   loaded machine, or a quick chord). Stop's release passed its press
+   straight through, ahead of Shift's still waiting for the frame: the
+   desk heard a bare Stop, said "Shift+Stop stops." and did not stop
+   (the virtual bench under load and the bench's 5.9, 2026-11-29). */
+void SurfaceSim_Test::theFaderPortsShiftStopInOneFrameStops()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("PreSonus-FaderPort-2.qxi")) != nullptr);
+    SimMidiDevice fp(m_doc, m_stub, QStringLiteral("PreSonus FP2"), 0, QStringLiteral("PreSonus FaderPort 2"));
+    QVERIFY2(fp.plug(), qPrintable(fp.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    desk->rebind();
+    QTRY_VERIFY(desk->isLive(DeskRecord::Stop));
+    QCOMPARE(desk->universeOf(DeskRecord::Stop), 0u);
+    QCOMPARE(desk->binding(DeskRecord::Stop).channel, 221u);
+    QVERIFY(desk->shiftGuardsStop(0));
+    QSignalSpy fired(desk, &DeskRecord::fired);
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    // A bare Stop: never a stop.
+    QVERIFY(fp.raw(QByteArray::fromHex("905d7f905d00")));
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    QVERIFY(fired.isEmpty());
+    const int bare = int(refused.count());
+    // Shift+Stop, the four messages in one frame: it stops.
+    QVERIFY(fp.raw(QByteArray::fromHex("90467f905d7f905d00904600")));
+    settle();
+    QVERIFY2(m_doc->outputRuleKeeper()->emergencyStopped(),
+             qPrintable(QStringLiteral("Shift+Stop in one frame did not stop; said: %1")
+                            .arg(refused.isEmpty() ? QString() : refused.last().first().toString())));
+    QCOMPARE(fired.count(), 1);
+    QCOMPARE(int(refused.count()), bare);
+    QVERIFY(!desk->shiftHeld(0));
+}
+
 void SurfaceSim_Test::theBoardLogSaysWhatTheBoardSentAndWasSent()
 {
     const QString fp = QStringLiteral("PreSonus FaderPort 2");

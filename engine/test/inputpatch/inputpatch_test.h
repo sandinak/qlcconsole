@@ -38,6 +38,10 @@ private slots:
      *  thread as ONE queued call, not one event per value per receiver,
      *  every value in it, in the patch's universe (pb5). */
     void flushFromAUniverseThreadIsOneEvent();
+    /** Values go out in the order they came, whatever the frame: a press
+     *  that passes straight through takes what was read before it along
+     *  (the FaderPort's Shift+Stop in one frame stopped nothing). */
+    void valuesGoOutInTheOrderTheyCame();
     /** A receiver of inputValueChanged() may call back into the patch
      *  (deviceChannel(), showChannel(), channelMap(), setChannelMap()) from
      *  the emit: the patch never emits with its lock held. 0.4.0 froze
