@@ -1081,10 +1081,24 @@ void App::init()
        the notice line, with Undo (nothing is blocked, nothing to unmap). */
     if (DeskRecord *desk = m_doc->deskRecord())
         connect(desk, &DeskRecord::cutOver, this, [this](const QString &text) {
+            /* One Undo for the whole set-up: this notice replaced the board's
+               "ready" one, so it hands the roles back and, when the board
+               was set up by itself, undoes that set-up too. */
             showViewNotice(text, tr("Undo"), [this]() {
                 hideViewNotice();
-                if (m_doc->deskRecord() != nullptr)
-                    m_doc->deskRecord()->undoCutOver();
+                DeskRecord *d = m_doc->deskRecord();
+                if (d == nullptr)
+                    return;
+                const QString id = d->cutOverIdentity();
+                quint32 setUp = UINT_MAX;
+                SurfaceSetup *ss = m_doc->surfaceSetup();
+                if (ss != nullptr && !id.isEmpty())
+                    for (quint32 u : ss->autoPatch()->patchedUniverses())
+                        if (d->identityOfUniverse(u) == id)
+                            setUp = u;
+                d->undoCutOver();
+                if (setUp != UINT_MAX)
+                    ss->autoPatch()->undo(setUp);
             });
         });
     /* A known board plugged in is set up by itself (SurfaceAutoPatch):

@@ -265,6 +265,15 @@ public:
      *  asks again). Runs by itself on every patch and load; true when a
      *  role was learned. */
     bool seedDefaults();
+    /** Undo of a board's set-up (SurfaceAutoPatch::undo()): the roles that
+     *  seeding gave @p identity this session, still as seeded, let go (a role a
+     *  person bound by hand, or re-bound since, stays), a cut-over it made
+     *  handed back, and the board forgotten as seeded so a set-up by hand
+     *  seeds it afresh. @p device (the port's name) finds the board when it
+     *  is unplugged and its identity can no longer be read. True when anything changed. */
+    bool releaseSeeded(const QString &identity, const QString &device = QString());
+    /** The identity the last cut-over moved roles to; empty when none to undo. */
+    QString cutOverIdentity() const { return m_cut.newIdentity; }
     /** The identities seedDefaults() has seeded on this computer. */
     QStringList seededDevices() const;
 
@@ -536,6 +545,8 @@ private:
         QList<Binding> was;
     };
     CutOver m_cut;
+    /** What seedFor() bound this session, per role (releaseSeeded() lets go only of these). */
+    QHash<int, Binding> m_seededBinding;
     /** "new identity|old identity": a cut-over undone, not done again this session. */
     QSet<QString> m_cutRefused;
     QString m_cutAnnounced;

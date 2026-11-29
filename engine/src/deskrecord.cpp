@@ -1061,6 +1061,7 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
                 cut.was << m_bindings[role];
             }
             m_bindings[role] = b;
+            m_seededBinding.insert(int(role), b);
             m_lastUniverses[role] = kInvalid;
             if (deferred.removeAll(dk) > 0)
                 marked = true;
@@ -1098,6 +1099,50 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
         }
     }
     return learnedAny;
+}
+
+bool DeskRecord::releaseSeeded(const QString &identityIn, const QString &device)
+{
+    QString identity = identityIn;
+    if (identity.isEmpty() && !device.isEmpty())
+        for (const Binding &b : std::as_const(m_seededBinding))
+            if (b.device == ControllerJobs::midiModelName(device))
+                identity = b.identity;
+    if (identity.isEmpty() || isLocked())
+        return false;
+    bool any = false;
+    if (m_cut.newIdentity == identity && !m_cut.roles.isEmpty())
+        any = undoCutOver();
+    for (int r = 0; r < RoleCount; ++r)
+    {
+        const auto it = m_seededBinding.constFind(r);
+        if (it == m_seededBinding.constEnd() || it->identity != identity)
+            continue;
+        if (m_bindings[r] == *it)
+        {
+            m_bindings[r] = Binding();
+            m_lastUniverses[r] = kInvalid;
+            any = true;
+        }
+        m_seededBinding.remove(r);
+    }
+    QStringList seeded = seededDevices();
+    if (seeded.removeAll(identity) > 0)
+        QSettings().setValue(settingsGroup() + QLatin1Char('/') + kSeeded, seeded);
+    // The roles it was waiting for from another board go with it.
+    QStringList deferred = deferredRoles();
+    const QString prefix = identity + QLatin1Char('|');
+    for (int i = deferred.size() - 1; i >= 0; --i)
+        if (deferred.at(i).startsWith(prefix))
+            deferred.removeAt(i);
+    QSettings().setValue(settingsGroup() + QLatin1Char('/') + kDeferred, deferred);
+    if (any)
+    {
+        save();
+        rebind();
+        emit changed();
+    }
+    return any;
 }
 
 bool DeskRecord::undoCutOver()
