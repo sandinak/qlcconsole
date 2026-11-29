@@ -140,3 +140,17 @@ Best stock, from user reports (no controlled test found):
 - Stem: "+" cross, i.e. **Cherry MX** compatible. Caps come off.
 - Cap: about **18.5 mm** across, a standard 1u MX cap (18 mm nominal; 19.05 mm pitch is the MX standard).
 - So clear 1u MX caps (Adafruit 5068 class) or translucent-base relegendable MX caps fit; the label/insert is printed for a ~14 mm square top face (VERIFY on the chosen cap). Still open: whether the LED sits at the key's lower edge or its centre (decides centred vs south legends).
+- **Light: centred** under the PMJ's keys, so legends are centred on the cap.
+
+## Pads measured on his boards (2026-11-29, mm; replaces the VERIFY figures above)
+
+"Span" = across two neighbouring pads, outer edge to outer edge; pitch = span - pad.
+
+| Board | Pad W x H | Span 2 across / 2 down | Gap across / down | Pitch across / down |
+|---|---|---|---|---|
+| APC mini mk2 | 21 x 10 | 45 / 25 | 3 / 5 | 24 / 15 |
+| APC64 | 20 x 20 | 43 / 43 | 3 / 3 | 23 / 23 |
+| APC40 mkII clip grid | 27 x 10 | 58 / 24 | 4 / 4 | 31 / 14 |
+| APC40 mkII clip-stop row | 16.5 x 10 | — | — | — |
+
+Labels are cut to the pad with ~0.5 mm inset (no bleed onto the rubber between pads); the sheet lays them out at the real pitch so a strip can be stuck in one go.
