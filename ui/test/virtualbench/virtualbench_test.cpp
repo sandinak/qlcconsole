@@ -700,10 +700,13 @@ void VirtualBench_Test::theFaderPortMotorStaysAndShiftStopStops()
     fp->clear();
     QVERIFY(fp->send("90 68 7F"));
     settle(30);
+    /* One value at a time, each waited for (as the LPD8's knob below): a
+       loaded host keeps only the newest of a fast run, and without 200, the
+       value at the master, the pick-up never opens (GM stayed 200). */
     for (int v : { 200, 180, 150, 120, 100 })
     {
         QVERIFY(fp->send(pitch(v)));
-        settle(20);
+        QTRY_COMPARE_WITH_TIMEOUT(desk->m_gmPickup.last(), v, 5000);
     }
     QTRY_COMPARE_WITH_TIMEOUT(int(iom->grandMasterValue()), 100, 2000);
     QVERIFY2(fp->receivedOfType(0xE0).isEmpty(),
