@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QStringList>
 #include <QTimer>
 #include <iterator>
 
@@ -42,8 +43,12 @@ BlackoutKeyGuard::BlackoutKeyGuard(Doc *doc, QObject *parent)
     }
     // Design and Operate hold differently: a mode change lets go of an arming.
     if (m_doc != nullptr)
-        connect(m_doc, &Doc::modeChanged, this,
-                [this]() { cancel(tr("Blackout not changed: the mode changed while its key was held.")); });
+        connect(m_doc, &Doc::modeChanged, this, [this]() {
+            cancel(tr("Blackout not changed: the mode changed while its key was held."));
+            /* A computer key's release may go to another widget across the
+               switch: up, so its next press is a press (Q369 review). */
+            releaseComputerKeys();
+        });
 }
 
 BlackoutKeyGuard::~BlackoutKeyGuard()
@@ -167,6 +172,16 @@ void BlackoutKeyGuard::cancel(const QString &why)
     endArming();
     if (!why.isEmpty())
         emit said(why);
+}
+
+void BlackoutKeyGuard::releaseComputerKeys()
+{
+    QStringList keys;
+    for (auto it = m_down.constBegin(); it != m_down.constEnd(); ++it)
+        if (it.value() == 0xFFFFFFFF)
+            keys << it.key();
+    for (const QString &k : keys)
+        release(k);
 }
 
 void BlackoutKeyGuard::reset()

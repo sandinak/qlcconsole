@@ -105,6 +105,10 @@ public:
     void cancel(const QString &why = QString());
     /** A show cleared or loaded: no arming, no key held. */
     void reset();
+    /** Every computer key (no universe) let go, as its release: the app or
+     *  the Virtual Console lost the keyboard, or the mode changed, and the
+     *  real release may never come (an arming by one is let go, said). */
+    void releaseComputerKeys();
     /** Whether @a source is down (pressed, not yet released). */
     bool isDown(const QString &source) const { return m_down.contains(source); }
 

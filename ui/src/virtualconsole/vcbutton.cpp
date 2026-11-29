@@ -746,18 +746,24 @@ void VCButton::slotKeyPressed(const QKeySequence& keySequence)
 
 void VCButton::slotKeyReleased(const QKeySequence& keySequence)
 {
+    /* A Blackout key's release is matched on the key alone (Q369 review):
+       the press drops Ctrl and the release keeps every modifier, and a
+       modifier let go first changes it -- a release lost there would let
+       a tap black out the show and leave the key dead. Before the
+       acceptsInput() check: a release is always safe, and one dropped in
+       Design would leave the key down. */
+    if (m_action == Blackout && m_doc->controlMap() != nullptr && !m_keySequence.isEmpty()
+        && !keySequence.isEmpty() && m_keySequence[0].key() == keySequence[0].key())
+    {
+        m_doc->controlMap()->blackoutGuard()->release(QStringLiteral("vc:%1:key").arg(id()));
+        return;
+    }
+
     if (acceptsInput() == false)
         return;
 
     if (m_keySequence == keySequence)
-    {
-        if (m_action == Blackout && m_doc->controlMap() != nullptr)
-        {
-            m_doc->controlMap()->blackoutGuard()->release(QStringLiteral("vc:%1:key").arg(id()));
-            return;
-        }
         releaseFunction();
-    }
 }
 
 void VCButton::updateFeedback()
@@ -796,6 +802,17 @@ void VCButton::updateFeedback()
 
 void VCButton::slotInputValueChanged(quint32 universe, quint32 channel, uchar value)
 {
+    /* A Blackout key's release goes to the guard whatever the mode (Q369
+       review): held in Operate and let go in Design, a dropped release
+       would leave the key down and dead. A release is always safe. */
+    if (m_action == Blackout && value == 0 && m_doc->controlMap() != nullptr)
+    {
+        QSharedPointer<QLCInputSource> src = inputSource();
+        if (!src.isNull() && src->isValid() && src->universe() == universe
+            && (src->channel() & 0xFFFF) == (channel & 0xFFFF))
+            m_doc->controlMap()->blackoutGuard()->release(QStringLiteral("vc:%1").arg(id()));
+    }
+
     /* Don't let input data through in design mode or if disabled */
     if (acceptsInput() == false)
         return;

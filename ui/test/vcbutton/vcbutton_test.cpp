@@ -789,6 +789,59 @@ void VCButton_Test::blackoutButtonsOwnKeyIsHeld()
     btn.slotKeyReleased(keySequenceB);
 }
 
+void VCButton_Test::blackoutKeyReleaseMatchesTheKeyAlone()
+{
+    /* Shift+B, and Shift let go before B: the release says plain B. It is
+       still the key's release -- a tap never blacks out the show, and the
+       key is not left dead (Q369 re-review A). */
+    QWidget w;
+    VCButton btn(&w, m_doc);
+    BlackoutKeyGuard *guard = blackoutButton(m_doc, btn);
+    const QKeySequence shiftB(Qt::SHIFT | Qt::Key_B);
+    btn.setKeySequence(shiftB);
+    btn.slotKeyPressed(shiftB);
+    QVERIFY(guard->isArming());
+    btn.slotKeyReleased(QKeySequence(Qt::Key_B));
+    QVERIFY2(!guard->isArming(), "the release of B without Shift was lost");
+    QTest::qWait(250);
+    QVERIFY2(!m_doc->inputOutputMap()->blackout(), "a tap of Shift+B blacked out the show");
+    btn.slotKeyPressed(shiftB);
+    QVERIFY2(guard->isArming(), "the key was left dead after its release was lost");
+    btn.slotKeyReleased(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_B));     // a stray Ctrl
+    QVERIFY(!guard->isArming());
+    QTest::qWait(250);
+    QVERIFY(!m_doc->inputOutputMap()->blackout());
+}
+
+void VCButton_Test::blackoutReleaseInDesignIsNotLost()
+{
+    /* Held in Operate, let go in Design: the release still reaches the
+       guard, so the key's next press arms (Q369 re-review B). */
+    QWidget w;
+    VCButton btn(&w, m_doc);
+    BlackoutKeyGuard *guard = blackoutButton(m_doc, btn);
+    btn.slotInputValueChanged(0, 0, 255);
+    QVERIFY(guard->isArming());
+    m_doc->setMode(Doc::Design);
+    btn.slotInputValueChanged(0, 0, 0);
+    m_doc->setMode(Doc::Operate);
+    btn.slotInputValueChanged(0, 0, 255);
+    QVERIFY2(guard->isArming(), "the key was left dead: its release in Design was dropped");
+    btn.slotInputValueChanged(0, 0, 0);
+    QTest::qWait(250);
+    QVERIFY(!m_doc->inputOutputMap()->blackout());
+    // The same for its computer key, let go in Design.
+    btn.setKeySequence(keySequenceB);
+    btn.slotKeyPressed(keySequenceB);
+    QVERIFY(guard->isArming());
+    m_doc->setMode(Doc::Design);
+    btn.slotKeyReleased(keySequenceB);
+    m_doc->setMode(Doc::Operate);
+    btn.slotKeyPressed(keySequenceB);
+    QVERIFY2(guard->isArming(), "the computer key was left dead: its release in Design was dropped");
+    btn.slotKeyReleased(keySequenceB);
+}
+
 void VCButton_Test::input()
 {
     QWidget w;

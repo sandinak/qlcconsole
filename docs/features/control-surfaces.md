@@ -532,7 +532,10 @@ decided at the press: armed to turn Blackout on, it never turns it off
 because someone clicked the toolbar meanwhile. An emergency stop or a
 switch between Design and Operate lets go of an arming.
 
-A Virtual Console Blackout button's own computer key is a Blackout key too.
+A Virtual Console Blackout button's own computer key is a Blackout key too:
+its release is the key's, whatever modifier was let go first, and a key held
+as the Virtual Console or the app loses the keyboard (or the mode changes)
+is taken as let go.
 A **Stream Deck** through Companion has a **Blackout (hold 1 s)** preset:
 held for a second, like **ALL OFF**, whatever this setting says. The phone
 and web pages' Blackout acts at once, as a click on the screen does.

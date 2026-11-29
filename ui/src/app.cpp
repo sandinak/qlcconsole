@@ -3134,6 +3134,17 @@ void App::initActions()
                 [this, guard](const QString &text) { statusBar()->showMessage(text, guard->holdMs() + 1500); });
         connect(guard, &BlackoutKeyGuard::said, this,
                 [this](const QString &text) { statusBar()->showMessage(text, 8000); });
+        /* The Virtual Console lost the keyboard to another widget: a VC
+           Blackout button's key held there never sees its release (Q369
+           review). The app losing it altogether: KeyTriggers. */
+        connect(qApp, &QApplication::focusChanged, this, [guard](QWidget *old, QWidget *now) {
+            VirtualConsole *vc = VirtualConsole::instance();
+            if (vc == nullptr || old == nullptr || !(old == vc || vc->isAncestorOf(old)))
+                return;
+            if (now != nullptr && (now == vc || vc->isAncestorOf(now)))
+                return;
+            guard->releaseComputerKeys();
+        });
         connect(guard, &BlackoutKeyGuard::toggled, this, [this, guard](bool on) {
             // The arming line is over: what it did, where the key was held.
             if (guard->isGuardedNow())
