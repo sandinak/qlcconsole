@@ -118,8 +118,9 @@ public:
      *  ("Track 1 level", "Mute track 1", "Play the Timeline", "Select
      *  Front"): the transport's and the strips' meanings only; empty when
      *  the control is not this object's in that mode (a group's level in
-     *  Cues is a show job, said by the map as any other). */
-    QString jobWords(quint32 universe, quint32 channel, Mode in) const;
+     *  Cues is a show job, said by the map as any other). @p brief: the
+     *  few letters a key on the drawing has room for ("Mute 1", "Play"). */
+    QString jobWords(quint32 universe, quint32 channel, Mode in, bool brief = false) const;
     /** Whether @p channel of @p universe is this object's now: ControlMap
      *  and DeskRecord neither fire nor light it. */
     bool owns(quint32 universe, quint32 channel) const;

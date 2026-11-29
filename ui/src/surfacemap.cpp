@@ -335,8 +335,9 @@ void SurfaceMapView::refresh()
            iCON P1-M's Cues / Timeline): what they do now, the other mode in the tip. */
         BoardTransport *bt = cm != nullptr ? cm->transport() : nullptr;
         const BoardTransport::Mode now = bt != nullptr ? bt->mode(m_universe) : BoardTransport::Cues;
-        const QString boardJob = bt != nullptr && bt->owns(m_universe, c.channel)
-                                     ? bt->jobWords(m_universe, c.channel, now) : QString();
+        const bool boardOwns = bt != nullptr && bt->owns(m_universe, c.channel);
+        const QString boardJob = boardOwns ? bt->jobWords(m_universe, c.channel, now, true) : QString();
+        const QString boardWords = boardOwns ? bt->jobWords(m_universe, c.channel, now) : QString();
         const QString otherJob = bt != nullptr
                                      ? bt->jobWords(m_universe, c.channel, now == BoardTransport::Cues
                                                                                ? BoardTransport::Timeline
@@ -347,7 +348,7 @@ void SurfaceMapView::refresh()
             cell.group = Board;
             cell.job = boardJob;
             lines << (now == BoardTransport::Timeline ? tr("In the Timeline: %1.") : tr("In Cues: %1."))
-                         .arg(boardJob.toHtmlEscaped());
+                         .arg(boardWords.toHtmlEscaped());
         }
         else if (deskOwner != nullptr)
         {
@@ -434,7 +435,7 @@ void SurfaceMapView::refresh()
         for (const ControlOwners::Owner *o : std::as_const(show))
             lines << ownerLine(m_doc, *o).toHtmlEscaped();
         // What it does in the board's other mode (TRACK switches).
-        if (!otherJob.isEmpty() && otherJob != cell.job)
+        if (!otherJob.isEmpty() && otherJob != boardWords)
             lines << (now == BoardTransport::Timeline ? tr("In Cues: %1.") : tr("In the Timeline: %1."))
                          .arg(otherJob.toHtmlEscaped());
         if (cell.group != Show && !show.isEmpty())

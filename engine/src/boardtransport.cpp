@@ -18,6 +18,7 @@
 */
 
 #include <algorithm>
+#include <tuple>
 #include <QTimer>
 
 #include "boardtransport.h"
@@ -266,23 +267,24 @@ QString BoardTransport::chipText(quint32 universe) const
     return mode.isEmpty() ? QString() : tr("%1: %2").arg(layoutOf(universe).shortName(), mode);
 }
 
-QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in) const
+QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, bool brief) const
 {
     if (!isBoard(universe))
         return QString();
     const SurfaceLayout l = layoutOf(universe);
     const SurfaceLayout::Strips &s = l.strips();
     auto is = [&l, channel](const char *k) { return channel == l.transportKey(QLatin1String(k)); };
+    auto say = [brief](const QString &shortWords, const QString &longWords) { return brief ? shortWords : longWords; };
     if (is("mode"))
-        return in == Timeline ? tr("Back to Cues") : tr("To the Timeline");
+        return in == Timeline ? say(tr("Cues"), tr("Back to Cues")) : say(tr("Timeline"), tr("To the Timeline"));
     if (is("bankLeft"))
-        return tr("Bank ◀");
+        return say(tr("◀ 8"), tr("Strips back 8"));
     if (is("bankRight"))
-        return tr("Bank ▶");
+        return say(tr("8 ▶"), tr("Strips on 8"));
     if (is("channelLeft"))
-        return tr("Strips ◀ 1");
+        return say(tr("◀ 1"), tr("Strips back 1"));
     if (is("channelRight"))
-        return tr("Strips ▶ 1");
+        return say(tr("1 ▶"), tr("Strips on 1"));
     const int offset = in == Timeline ? m_trackOffset.value(universe, 0) : bankOffset(universe);
     if (in == Cues)
     {
@@ -291,33 +293,36 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in) con
             return QString();
         const QList<quint32> groups = groupIds();
         const FixtureGroup *g = offset + i < groups.size() ? m_doc->fixtureGroup(groups.at(offset + i)) : nullptr;
-        return g != nullptr ? tr("Select %1").arg(g->name()) : tr("Select (no group)");
+        if (g == nullptr)
+            return say(tr("Sel"), tr("Select (no group)"));
+        return say(tr("Sel %1").arg(g->name()), tr("Select %1").arg(g->name()));
     }
     // The Timeline: each strip is a track, by its place on the faders.
-    const QList<QPair<const QList<quint32> *, QString>> keys = {
-        { &s.faders, tr("Track %1 level") }, { &s.sel, tr("Select track %1") }, { &s.mute, tr("Mute track %1") },
-        { &s.solo, tr("Solo track %1") }, { &s.rec, tr("Arm track %1") } };
+    const QList<std::tuple<const QList<quint32> *, QString, QString>> keys = {
+        { &s.faders, tr("Track %1"), tr("Track %1 level") }, { &s.sel, tr("Sel %1"), tr("Select track %1") },
+        { &s.mute, tr("Mute %1"), tr("Mute track %1") }, { &s.solo, tr("Solo %1"), tr("Solo track %1") },
+        { &s.rec, tr("Arm %1"), tr("Arm track %1") } };
     for (const auto &k : keys)
     {
-        const int i = int(k.first->indexOf(channel));
+        const int i = int(std::get<0>(k)->indexOf(channel));
         if (i >= 0)
-            return k.second.arg(offset + i + 1);
+            return say(std::get<1>(k), std::get<2>(k)).arg(offset + i + 1);
     }
     for (int i = 0; i < s.faders.size(); ++i)
         if (l.touchOf(s.faders.at(i)) == channel)
-            return tr("Touch: track %1").arg(offset + i + 1);
+            return say(tr("Touch %1"), tr("Touch: track %1")).arg(offset + i + 1);
     if (is("play"))
-        return tr("Play the Timeline");
+        return say(tr("Play"), tr("Play the Timeline"));
     if (is("stop"))
-        return tr("Stop the Timeline");
+        return say(tr("Stop"), tr("Stop the Timeline"));
     if (is("rewind"))
-        return tr("Previous marker");
+        return say(tr("◀ Mark"), tr("Previous marker"));
     if (is("ff"))
-        return tr("Next marker");
+        return say(tr("Mark ▶"), tr("Next marker"));
     if (is("record"))
-        return tr("Marker here");
+        return say(tr("+ Mark"), tr("Marker here"));
     if (is("jog"))
-        return tr("Scrub (Shift: zoom)");
+        return say(tr("Scrub"), tr("Scrub (Shift: zoom)"));
     return QString();
 }
 

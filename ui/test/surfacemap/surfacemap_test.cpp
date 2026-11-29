@@ -239,8 +239,9 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
     QVERIFY2(maps.titleText(0).contains(QStringLiteral("Cues · 1-8")), qPrintable(maps.titleText(0)));
     QCOMPARE(mv->jobText(fader1), QStringLiteral("Level: Front"));
     QCOMPARE(mv->jobText(mute1), QStringLiteral("Flash: Front"));
-    QCOMPARE(mv->jobText(sel1), QStringLiteral("Select Front"));
-    QCOMPARE(mv->jobText(track), QStringLiteral("To the Timeline"));
+    QCOMPARE(mv->jobText(sel1), QStringLiteral("Sel Front"));
+    QCOMPARE(mv->jobText(track), QStringLiteral("Timeline"));
+    QVERIFY2(mv->toolTipFor(track).contains(QStringLiteral("To the Timeline")), qPrintable(mv->toolTipFor(track)));
     QVERIFY2(mv->toolTipFor(fader1).contains(QStringLiteral("In the Timeline: Track 1 level")),
              qPrintable(mv->toolTipFor(fader1)));
     // The table says the same.
@@ -261,11 +262,14 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
     QVERIFY(cm->transport()->setMode(0, BoardTransport::Timeline));
     settle();
     QVERIFY2(maps.titleText(0).contains(QStringLiteral("Timeline · 1-8")), qPrintable(maps.titleText(0)));
-    QCOMPARE(mv->jobText(fader1), QStringLiteral("Track 1 level"));
-    QCOMPARE(mv->jobText(mute1), QStringLiteral("Mute track 1"));
-    QCOMPARE(mv->jobText(sel1), QStringLiteral("Select track 1"));
-    QCOMPARE(mv->jobText(play), QStringLiteral("Play the Timeline"));
-    QCOMPARE(mv->jobText(track), QStringLiteral("Back to Cues"));
+    QCOMPARE(mv->jobText(fader1), QStringLiteral("Track 1"));
+    QVERIFY2(mv->toolTipFor(fader1).contains(QStringLiteral("In the Timeline: Track 1 level")), qPrintable(mv->toolTipFor(fader1)));
+    QCOMPARE(mv->jobText(mute1), QStringLiteral("Mute 1"));
+    QVERIFY(mv->toolTipFor(mute1).contains(QStringLiteral("Mute track 1")));
+    QCOMPARE(mv->jobText(sel1), QStringLiteral("Sel 1"));
+    QCOMPARE(mv->jobText(play), QStringLiteral("Play"));
+    QVERIFY(mv->toolTipFor(play).contains(QStringLiteral("Play the Timeline")));
+    QCOMPARE(mv->jobText(track), QStringLiteral("Cues"));
     QVERIFY2(mv->toolTipFor(sel1).contains(QStringLiteral("In Cues: Select Front")), qPrintable(mv->toolTipFor(sel1)));
     cm->transport()->clearTimeline();
     settle();
