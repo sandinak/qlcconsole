@@ -163,6 +163,10 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     // "shift": the modifier's channel; "guards": what it guards by default.
     l.m_shift = quint32(root.value(QStringLiteral("shift")).toInt(-1));
     l.m_gmTouch = quint32(root.value(QStringLiteral("gmTouch")).toInt(-1));
+    l.m_touchPickup = root.value(QStringLiteral("touchPickup")).toBool();
+    // "stopChord": the controls that stop only held together (see stopChord()).
+    for (const QJsonValue &v : root.value(QStringLiteral("stopChord")).toArray())
+        l.m_stopChord << quint32(v.toInt(-1));
     // "guardWords": {"stop": "Pad 1 + Pad 8", "release": "Pad 1 + Pad 4"} (the LPD8's).
     const QJsonObject words = root.value(QStringLiteral("guardWords")).toObject();
     l.m_guardedStop = words.value(QStringLiteral("stop")).toString();
@@ -361,6 +365,13 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
         out << QStringLiteral("shift is on channel %1, which no control has").arg(m_shift);
     if (m_gmTouch != 0xFFFFFFFF && indexOf(m_gmTouch) < 0)
         out << QStringLiteral("gmTouch is on channel %1, which no control has").arg(m_gmTouch);
+    if (m_touchPickup && m_gmTouch == 0xFFFFFFFF)
+        out << QStringLiteral("touchPickup needs a gmTouch");
+    if (!m_stopChord.isEmpty() && m_stopChord.size() != 2)
+        out << QStringLiteral("stopChord is two controls, not %1").arg(m_stopChord.size());
+    for (const quint32 ch : m_stopChord)
+        if (indexOf(ch) < 0)
+            out << QStringLiteral("stopChord is on channel %1, which no control has").arg(ch);
     for (const Control &c : m_controls)
     {
         if (c.touch == 0xFFFFFFFF)

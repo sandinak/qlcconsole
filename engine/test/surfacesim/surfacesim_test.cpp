@@ -527,8 +527,9 @@ void SurfaceSim_Test::aStateDumpFiresNoDeskRole()
     });
     auto count = [&commands](ShowControl::Command c) { return int(commands.count(int(c))); };
 
-    // The path works: a tap on the board is one ALL OFF, one GO.
-    QVERIFY(pmj.tap(QStringLiteral("Favorites")));
+    // The path works: the stop chord on the board is one ALL OFF (a STOP on a lone PMJ key is
+    // refused: its stop is Set + O), a tap one GO.
+    QVERIFY(pmj.chord({ QStringLiteral("Set"), QStringLiteral("O") }));
     QVERIFY(pmj.tap(QStringLiteral("Go")));
     settle();
     QCOMPARE(count(ShowControl::AllOff), 1);
@@ -666,7 +667,10 @@ void SurfaceSim_Test::deskLampsAreTheControlMaps()
     QCOMPARE(dev.lamp(goCh), goReady);
 
     // The desk's STOP pressed: ALL OFF. The stop's light says it; GO goes dark.
-    QVERIFY(dev.tap(QStringLiteral("#%1").arg(stopCh)));
+    if (pmj)
+        QVERIFY(dev.chord({ QStringLiteral("Set"), QStringLiteral("O") }));     // the PMJ's stop is a chord
+    else
+        QVERIFY(dev.tap(QStringLiteral("#%1").arg(stopCh)));
     settle(20);
     QTRY_COMPARE(cm->controlLamp(0, stopCh), ControlMap::LampStopped);
     settle(20);
@@ -1095,7 +1099,7 @@ void SurfaceSim_Test::theApcMiniMk2SeedsItsDefaults()
     DeskRecord *desk = m_doc->deskRecord();
     QCOMPARE(desk->binding(DeskRecord::Go).channel, quint32(240));      // the top scene button
     QCOMPARE(desk->binding(DeskRecord::Back).channel, quint32(241));
-    QCOMPARE(desk->binding(DeskRecord::Stop).channel, quint32(250));    // Shift
+    QCOMPARE(desk->binding(DeskRecord::Stop).channel, quint32(247));    // Scene 8, guarded by Shift (Q374)
     QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, quint32(56));
     runList(m_doc);
     QList<int> commands;
@@ -1787,8 +1791,8 @@ void SurfaceSim_Test::identifyHoldsTheKeysJobs()
     QCOMPARE(count(ShowControl::Go), 0);
     QCOMPARE(count(ShowControl::Back), 0);
     QVERIFY2(!sc->isRunning(), "1-Down played its scene during Identify");
-    // The desk's STOP still stops.
-    QVERIFY(pmj.tap(QStringLiteral("Favorites")));
+    // The desk's STOP still stops (the PMJ's is Set + O).
+    QVERIFY(pmj.chord({ QStringLiteral("Set"), QStringLiteral("O") }));
     settle();
     QCOMPARE(count(ShowControl::AllOff), 1);
 
@@ -2100,7 +2104,6 @@ void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
     QCOMPARE(desk->binding(DeskRecord::Back).channel, 219u);
     QCOMPARE(desk->binding(DeskRecord::Stop).channel, 221u);
     QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, kP1mMaster);
-    QVERIFY(desk->shiftGuardsStop(u));
     // Faders 1-3: the show's three groups' levels; fader 4 is free (no fourth group).
     ControlMap *cm = m_doc->controlMap();
     for (int i = 0; i < 3; ++i)
@@ -2165,7 +2168,7 @@ void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
     QCOMPARE(after.last(), 50);
     QVERIFY(!after.contains(0));
 
-    // PLAY is GO on the Run tab's list; STOP alone is refused; Shift + STOP stops.
+    // PLAY is GO on the Run tab's list; STOP alone is refused; STOP + RECORD stops.
     QList<int> commands;
     ShowControl *sc = m_doc->showControl();
     sc->setGoGuardMs(0);
@@ -2184,8 +2187,8 @@ void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
     settle();
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
     QCOMPARE(refused.count(), 1);
-    QCOMPARE(refused.first().first().toString(), QStringLiteral("P1-M: Shift+Stop stops."));
-    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Stop") }));
+    QCOMPARE(refused.first().first().toString(), QStringLiteral("P1-M: STOP + RECORD stops."));
+    QVERIFY(p1m.chord({ QStringLiteral("Stop"), QStringLiteral("Record") }));
     settle();
     QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
 
@@ -2463,12 +2466,12 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
     QCOMPARE(int(commands.count(int(ShowControl::Go))), 1);
     QCOMPARE(plays, 1);
 
-    // In the Timeline, Shift + STOP is still the emergency stop (not the Timeline's stop).
+    // In the Timeline, STOP + RECORD is still the emergency stop (not the Timeline's stop).
     m_doc->setMode(Doc::Design);
     QVERIFY(p1m.tap(QStringLiteral("Track")));
     QCOMPARE(bt->mode(u), BoardTransport::Timeline);
     const int stopsBefore = stops;
-    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Stop") }));
+    QVERIFY(p1m.chord({ QStringLiteral("Record"), QStringLiteral("Stop") }));
     settle();
     QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
     QCOMPARE(stops, stopsBefore);
@@ -2597,7 +2600,7 @@ void SurfaceSim_Test::theP1mTimelineNeverReleasesTheStopWithABarePlay()
     });
     QVERIFY(p1m.tap(QStringLiteral("Track")));
     QCOMPARE(bt->mode(u), BoardTransport::Timeline);
-    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Stop") }));
+    QVERIFY(p1m.chord({ QStringLiteral("Record"), QStringLiteral("Stop") }));
     settle();
     QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
     // A bare PLAY: the stop stays, the Timeline does not play.
@@ -2911,8 +2914,8 @@ void SurfaceSim_Test::theP1mHoldsStopToStopARunningTimeline()
     QCOMPARE(tl.stops, 1);
     QVERIFY(p1m.release(QStringLiteral("Stop")));
     m_doc->setMode(Doc::Operate);
-    // And SHIFT + STOP is the emergency stop, at once.
-    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Stop") }));
+    // And STOP + RECORD is the emergency stop, at once.
+    QVERIFY(p1m.chord({ QStringLiteral("Record"), QStringLiteral("Stop") }));
     settle();
     QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
     m_doc->setMode(Doc::Design);
@@ -3481,3 +3484,353 @@ void SurfaceSim_Test::aBoardWithParenthesesKeepsItsRoles()
 }
 
 QTEST_MAIN(SurfaceSim_Test)
+
+/* Board Q374 (S1): the APC mini mk2's Shift is a Shift. STOP is Shift + Scene
+   8 (its printed "Stop All Clips"); the stop is released by Shift + Scene 1. */
+void SurfaceSim_Test::theApcMiniMk2StopNeedsShiftAndScene8()
+{
+    QLCInputProfile *miniProfile = mapProfile(m_doc, profileDir() + QStringLiteral("Akai-APCMini-mk2.qxi"));
+    QVERIFY(miniProfile != nullptr);
+    SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2 Control"), 0);
+    QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
+    settle();
+    DeskRecord *desk = m_doc->deskRecord();
+    OutputRuleKeeper *rules = m_doc->outputRuleKeeper();
+    m_doc->controlMap()->setDumpWindowMs(0);
+    m_doc->showControl()->setGoGuardMs(0);
+    runList(m_doc);
+    const QString shift = QStringLiteral("#250"), scene8 = QStringLiteral("#247"), scene1 = QStringLiteral("#240");
+    QVERIFY(desk->isLive(DeskRecord::Stop));
+
+    // The sweep: no single control of the board stops the show.
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    int swept = 0;
+    const QMap<quint32, QLCInputChannel *> miniChannels = miniProfile->channels();
+    for (auto it = miniChannels.constBegin(); it != miniChannels.constEnd(); ++it)
+    {
+        const QString c = QStringLiteral("#%1").arg(it.key());
+        QVERIFY2(mini.tap(c), qPrintable(mini.lastError()));
+        settle();
+        QVERIFY2(!rules->emergencyStopped(),
+                 qPrintable(QStringLiteral("%1 (%2) stopped the show on one press").arg(it.value()->name(), c)));
+        ++swept;
+    }
+    QVERIFY(swept > 50);
+    QCOMPARE(desk->binding(DeskRecord::Stop).channel, quint32(247));
+
+    // A bare Scene 8 does not stop, and the footer's word says how it does.
+    refused.clear();
+    QVERIFY(mini.tap(scene8));
+    settle();
+    QVERIFY(!rules->emergencyStopped());
+    QCOMPARE(refused.count(), 1);
+    QCOMPARE(refused.first().first().toString(), QStringLiteral("APC mini: Shift + Scene 8 stops."));
+
+    // Shift + Scene 8 stops (Shift first).
+    QVERIFY(mini.chord({ shift, scene8 }));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "Shift + Scene 8 did not stop");
+
+    // Releasing the stop is guarded the same way: a bare Scene 1 does not.
+    refused.clear();
+    QVERIFY(mini.tap(scene1));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "a bare Scene 1 released the stop");
+    QCOMPARE(refused.count(), 1);
+    QVERIFY2(refused.first().first().toString().contains(QStringLiteral("Shift + Scene 1")),
+             qPrintable(refused.first().first().toString()));
+    QVERIFY(mini.chord({ shift, scene1 }));
+    settle();
+    QVERIFY2(!rules->emergencyStopped(), "Shift + Scene 1 did not release the stop");
+
+    // A STOP can not be learned on the board's Shift.
+    QVERIFY2(!desk->learnRefusal(DeskRecord::Stop, 0, 250).isEmpty(), "Shift was accepted as the STOP");
+
+    // A stop an earlier build seeded on the bare Shift key (and one a locked show keeps):
+    // a bare Shift stops nothing, and says how the stop is made.
+    DeskRecord::Binding old = desk->binding(DeskRecord::Stop);
+    old.channel = 250;
+    old.control = QStringLiteral("Shift Button");
+    QVERIFY(desk->setBinding(DeskRecord::Stop, old));
+    QCOMPARE(desk->binding(DeskRecord::Stop).channel, quint32(250));
+    refused.clear();
+    QVERIFY(mini.tap(shift));
+    settle();
+    QVERIFY2(!rules->emergencyStopped(), "a bare Shift stopped the show");
+    QCOMPARE(refused.count(), 1);
+    QCOMPARE(refused.first().first().toString(), QStringLiteral("APC mini: Shift + Scene 8 stops."));
+    // ... and it moves to Scene 8 when the board is next seen, said once.
+    refused.clear();
+    desk->seedDefaults();
+    QCOMPARE(desk->binding(DeskRecord::Stop).channel, quint32(247));
+    QCOMPARE(refused.count(), 1);
+    QVERIFY2(refused.first().first().toString().contains(QStringLiteral("Shift + Scene 8")),
+             qPrintable(refused.first().first().toString()));
+    // A Scene 8 the show uses for something else is not taken from it: the STOP stays where it is.
+    QVERIFY(desk->setBinding(DeskRecord::Stop, old));
+    m_doc->controlMap()->setBinding(ControlMap::Binding(0, 247, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
+    refused.clear();
+    desk->seedDefaults();
+    QCOMPARE(desk->binding(DeskRecord::Stop).channel, quint32(250));
+    // The board has no stop now: the notice says so, and a bare Shift does not promise Shift + Scene 8.
+    QVERIFY(!refused.isEmpty());
+    QVERIFY2(refused.last().first().toString().contains(QStringLiteral("learn STOP on another key")),
+             qPrintable(refused.last().first().toString()));
+    refused.clear();
+    QVERIFY(mini.tap(shift));
+    settle();
+    QVERIFY(!rules->emergencyStopped());
+    QCOMPARE(refused.count(), 1);
+    QVERIFY2(refused.first().first().toString().contains(QStringLiteral("is in use")) &&
+                 !refused.first().first().toString().contains(QStringLiteral("stops.")),
+             qPrintable(refused.first().first().toString()));
+}
+
+/* Board Q373 (S2's stop only): the P1-M's STOP is STOP + RECORD together, on
+   whatever its screen shows. */
+void SurfaceSim_Test::theP1mStopIsStopAndRecordTogether()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    DeskRecord *desk = m_doc->deskRecord();
+    OutputRuleKeeper *rules = m_doc->outputRuleKeeper();
+    m_doc->showControl()->setGoGuardMs(0);
+    QVERIFY(desk->isLive(DeskRecord::Stop));
+    QSignalSpy refused(desk, &DeskRecord::refused);
+
+    // No single control stops: the sweep of every control the board has.
+    int swept = 0;
+    const QMap<quint32, QLCInputChannel *> p1mChannels = p1m.profile()->channels();
+    for (auto it = p1mChannels.constBegin(); it != p1mChannels.constEnd(); ++it)
+    {
+        const QString c = QStringLiteral("#%1").arg(it.key());
+        QVERIFY2(p1m.tap(c), qPrintable(p1m.lastError()));
+        settle();
+        QVERIFY2(!rules->emergencyStopped(),
+                 qPrintable(QStringLiteral("%1 (%2) stopped the show on one press").arg(it.value()->name(), c)));
+        ++swept;
+    }
+    QVERIFY(swept > 50);
+
+    // A bare STOP says how it stops.
+    refused.clear();
+    QVERIFY(p1m.tap(QStringLiteral("Stop")));
+    settle();
+    QVERIFY(!rules->emergencyStopped());
+    QCOMPARE(refused.count(), 1);
+    QCOMPARE(refused.first().first().toString(), QStringLiteral("P1-M: STOP + RECORD stops."));
+    // Shift + STOP is no stop (the SHIFT panel is on its screen, not always up).
+    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Stop") }));
+    settle();
+    QVERIFY2(!rules->emergencyStopped(), "Shift + STOP still stops the P1-M");
+    // RECORD then STOP, and STOP then RECORD, each stop.
+    QVERIFY(p1m.chord({ QStringLiteral("Record"), QStringLiteral("Stop") }));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "RECORD then STOP did not stop");
+    rules->noteGo();
+    QVERIFY(!rules->emergencyStopped());
+    QVERIFY(p1m.chord({ QStringLiteral("Stop"), QStringLiteral("Record") }));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "STOP then RECORD did not stop");
+    rules->noteGo();
+    // STOP pressed again while RECORD is still held: a new stop each time.
+    QVERIFY(p1m.press(QStringLiteral("Record")));
+    QVERIFY(p1m.press(QStringLiteral("Stop")));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "STOP with RECORD held did not stop");
+    rules->noteGo();
+    QVERIFY(p1m.release(QStringLiteral("Stop")));
+    QVERIFY(p1m.press(QStringLiteral("Stop")));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "STOP pressed again with RECORD held did not stop");
+    rules->noteGo();
+    QVERIFY(p1m.release(QStringLiteral("Stop")));
+    QVERIFY(p1m.release(QStringLiteral("Record")));
+    settle();
+    // The board pulled with STOP held: the key's release never comes, and RECORD alone is no stop.
+    QVERIFY(p1m.press(QStringLiteral("Stop")));
+    QVERIFY(p1m.unplug());
+    QVERIFY2(p1m.replug(), qPrintable(p1m.lastError()));
+    settle(50);
+    rules->noteGo();
+    QVERIFY(p1m.press(QStringLiteral("Record")));
+    settle();
+    QVERIFY2(!rules->emergencyStopped(), "a STOP held across an unplug still made a chord with RECORD");
+    QVERIFY(p1m.release(QStringLiteral("Record")));
+    // A chord let go and one key pressed again is not a new stop until both are down.
+    QVERIFY(p1m.press(QStringLiteral("Record")));
+    QVERIFY(p1m.tap(QStringLiteral("Record")));
+    QVERIFY(p1m.release(QStringLiteral("Record")));
+    settle();
+    QVERIFY(!rules->emergencyStopped());
+
+    // In the Timeline's Operate hold: STOP then RECORD lets go of the Timeline's stop, and stops.
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    QSignalSpy said(bt, &BoardTransport::said);
+    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    m_doc->setMode(Doc::Operate);
+    tl.playing = true;
+    QVERIFY(p1m.press(QStringLiteral("Stop")));
+    QVERIFY(bt->isStopArming(u));
+    QVERIFY2(said.last().first().toString().contains(QStringLiteral("STOP + RECORD")),
+             qPrintable(said.last().first().toString()));
+    QVERIFY2(!said.last().first().toString().contains(QStringLiteral("SHIFT")), "the hold's footer names Shift");
+    QVERIFY(p1m.press(QStringLiteral("Record")));
+    settle();
+    QVERIFY(!bt->isStopArming(u));
+    QVERIFY2(rules->emergencyStopped(), "STOP + RECORD in the Timeline did not stop");
+    settle(1300);
+    QCOMPARE(tl.stops, 0);
+    QVERIFY(p1m.release(QStringLiteral("Record")));
+    QVERIFY(p1m.release(QStringLiteral("Stop")));
+    m_doc->setMode(Doc::Design);
+    bt->clearTimeline();
+    rules->noteGo();
+
+    // A STOP learned on any other key of the board is no one-press stop either.
+    QVERIFY(deskOn(m_doc, DeskRecord::Stop, u, kP1mPorts.first(), 150));
+    refused.clear();
+    QVERIFY(p1m.tap(QStringLiteral("#150")));
+    settle();
+    QVERIFY2(!rules->emergencyStopped(), "a STOP learned on another key stopped on one press");
+    QVERIFY(!refused.isEmpty());
+    QCOMPARE(refused.last().first().toString(), QStringLiteral("P1-M: STOP + RECORD stops."));
+}
+
+/* Board Q375 (S4): the APC64's touch strip 8 jumps to the finger; the Grand
+   Master takes a touch only near the lit dot. */
+void SurfaceSim_Test::theApc64TouchStripPicksUpNearTheDot()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("Akai-APC64.qxi")) != nullptr);
+    SimMidiDevice apc64(m_doc, m_stub, QStringLiteral("APC64 DAW"), 0, QStringLiteral("Akai APC64"));
+    QVERIFY2(apc64.plug(), qPrintable(apc64.lastError()));
+    settle();
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(desk->isLive(DeskRecord::GrandMaster));
+    qint64 now = 10000;
+    desk->setClock([&now]() { return now; });
+    desk->rearmGrandMaster();
+    now += 2000;                                // past the replug's dump window
+    const QString strip = QStringLiteral("Touch strip 8"), touch = QStringLiteral("Strip 8 touch");
+
+    // The master at 80 % (204); a first touch on the dot is taken and follows.
+    iom->setGrandMasterValue(204);
+    QVERIFY(apc64.press(touch));
+    QVERIFY(apc64.set(strip, 102));             // 204 on the master's scale
+    settle();
+    QVERIFY(qAbs(int(iom->grandMasterValue()) - 204) <= 4);
+    QVERIFY(apc64.set(strip, 60));
+    settle();
+    QVERIFY2(qAbs(int(iom->grandMasterValue()) - 120) <= 4, "a touch on the dot did not follow the finger");
+    QVERIFY(apc64.release(touch));
+    settle();
+
+    // A touch far from the dot changes nothing, however it is dragged short of it: down to 0 too.
+    iom->setGrandMasterValue(204);
+    QVERIFY(apc64.press(touch));
+    for (int v : { 5, 20, 0, 40, 10 })
+    {
+        QVERIFY(apc64.set(strip, v));
+        settle();
+        QVERIFY2(int(iom->grandMasterValue()) == 204,
+                 qPrintable(QStringLiteral("a far touch at %1 moved the Grand Master to %2")
+                                .arg(v).arg(iom->grandMasterValue())));
+    }
+    QVERIFY(apc64.release(touch));
+    settle();
+
+    // A value before its touch note (or with the note lost) is a touch too: nothing moves.
+    iom->setGrandMasterValue(204);
+    QVERIFY(apc64.set(strip, 5));
+    settle();
+    QCOMPARE(int(iom->grandMasterValue()), 204);
+    QVERIFY(apc64.set(strip, 0));
+    settle();
+    QCOMPARE(int(iom->grandMasterValue()), 204);
+    // The lit dot is the master: the strip is sent it once the hand has let go and the master moves.
+    desk->setGrandMasterSettleMs(20);
+    QTest::qWait(60);
+    apc64.takeOutput();
+    iom->setGrandMasterValue(100);
+    QList<int> dot;
+    QTRY_VERIFY2_WITH_TIMEOUT(
+        [&]() { dot << sentTo(apc64, 29185); return !dot.isEmpty(); }(),
+        "the master moved and the strip's dot was not sent it", 2000);
+
+    // Sweep: where a touch lands decides it. Only within a tenth of the dot counts.
+    for (int v = 0; v <= 127; ++v)
+    {
+        iom->setGrandMasterValue(204);
+        QVERIFY(apc64.press(touch));
+        QVERIFY(apc64.set(strip, v));
+        settle();
+        const int sent = v * 2;
+        const int gm = int(iom->grandMasterValue());
+        if (qAbs(sent - 204) <= 20)
+            QVERIFY2(qAbs(gm - sent) <= 4, qPrintable(QStringLiteral("a touch near the dot at %1 was not taken (%2)").arg(v).arg(gm)));
+        else if (qAbs(sent - 204) >= 32)
+            QVERIFY2(gm == 204, qPrintable(QStringLiteral("a touch far from the dot at %1 moved the master to %2").arg(v).arg(gm)));
+        QVERIFY(apc64.release(touch));
+        settle();
+    }
+}
+
+/* Board Q373-style rule for the APC64's own STOP (a bare one-press stop was against the
+   rule that no stop is on one control): Shift + STOP ALL CLIPS. */
+void SurfaceSim_Test::theApc64StopNeedsShift()
+{
+    QLCInputProfile *prof = mapProfile(m_doc, profileDir() + QStringLiteral("Akai-APC64.qxi"));
+    QVERIFY(prof != nullptr);
+    SimMidiDevice apc64(m_doc, m_stub, QStringLiteral("APC64 DAW"), 0, QStringLiteral("Akai APC64"));
+    QVERIFY2(apc64.plug(), qPrintable(apc64.lastError()));
+    settle();
+    DeskRecord *desk = m_doc->deskRecord();
+    OutputRuleKeeper *rules = m_doc->outputRuleKeeper();
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    QCOMPARE(desk->binding(DeskRecord::Stop).channel, quint32(128 + 119));
+    const QString stop = QStringLiteral("#%1").arg(128 + 119), shift = QStringLiteral("#%1").arg(128 + 120);
+    QVERIFY(apc64.tap(stop));
+    settle();
+    QVERIFY2(!rules->emergencyStopped(), "the APC64's STOP ALL CLIPS stopped on one press");
+    QCOMPARE(refused.count(), 1);
+    QVERIFY2(refused.first().first().toString().contains(QStringLiteral("Shift")), qPrintable(refused.first().first().toString()));
+    QVERIFY(apc64.tap(shift));
+    settle();
+    QVERIFY(!rules->emergencyStopped());
+    QVERIFY(apc64.chord({ shift, stop }));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "Shift + STOP ALL CLIPS did not stop");
+}
+
+/* A PMJ with no role set and no overlay (Identify Lamps, a PMJ-only rig): the
+   chord is the board's own and always on. */
+void SurfaceSim_Test::thePmjChordStopsWithNoRoleSet()
+{
+    QVERIFY(mapProfile(m_doc, pmjFile()) != nullptr);
+    SimMidiDevice pmj(m_doc, m_stub, kPmj, 0, kPmj);
+    QVERIFY2(pmj.plug(), qPrintable(pmj.lastError()));
+    settle();
+    DeskRecord *desk = m_doc->deskRecord();
+    OutputRuleKeeper *rules = m_doc->outputRuleKeeper();
+    QVERIFY(!desk->isLive(DeskRecord::Stop));
+    QVERIFY(pmj.tap(QStringLiteral("O")));
+    QVERIFY(pmj.tap(QStringLiteral("Set")));
+    settle();
+    QVERIFY(!rules->emergencyStopped());
+    QVERIFY(pmj.chord({ QStringLiteral("Set"), QStringLiteral("O") }));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "Set + O did not stop a PMJ with no role set");
+    rules->noteGo();
+    QVERIFY(pmj.chord({ QStringLiteral("O"), QStringLiteral("Set") }));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "O + Set did not stop a PMJ with no role set");
+    QVERIFY2(desk->reviewLines().join(QLatin1Char('\n')).contains(QStringLiteral("Set + O")),
+             qPrintable(desk->reviewLines().join(QLatin1Char('\n'))));
+}

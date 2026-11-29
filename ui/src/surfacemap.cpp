@@ -395,7 +395,12 @@ void SurfaceMapView::refresh()
             cell.job = roleWord(cell.role);
             lines << tr("This computer's %1: in every show.").arg(DeskRecord::roleName(DeskRecord::Role(deskOwner->index)));
             // A board that asks for Shift: said on the control itself.
-            if (desk != nullptr && cell.role == QLatin1String("stop") && desk->shiftGuardsStop(m_universe))
+            if (desk != nullptr && cell.role == QLatin1String("stop") && desk->chordGuardsStop(m_universe, c.channel))
+            {
+                lines << tr("%1 stops everything (ALL OFF), on every screen layer. Alone it does nothing: "
+                            "the footer says so.").arg(desk->stopWords(m_universe).toHtmlEscaped());
+            }
+            else if (desk != nullptr && cell.role == QLatin1String("stop") && desk->shiftGuardsStop(m_universe))
             {
                 cell.job = tr("Shift+%1").arg(cell.job);
                 lines << tr("Held with Shift it stops everything (ALL OFF). Alone it does nothing: the "
@@ -1595,7 +1600,6 @@ void SurfaceMaps::rebuild()
    board that has a Shift key. The guards are the show's (saved with it). */
 void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe, const SurfaceLayout &layout)
 {
-    Q_UNUSED(layout)    // every board has the lamp test and the log now
     DeskRecord *desk = m_doc->deskRecord();
     ControlMap *cm = m_doc->controlMap();
     QHBoxLayout *h = new QHBoxLayout();
@@ -1624,6 +1628,13 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
         stop->setToolTip(tr("STOP on this board does nothing alone: Shift+STOP stops everything. The "
                             "keyboard's and the footer's stop stay one press. Saved with this show."));
         stop->setChecked(desk->shiftGuardsStop(universe));
+        if (!layout.stopChord().isEmpty())
+        {
+            // This board's stop is its own chord, always: there is no setting to take it off.
+            stop->setEnabled(false);
+            stop->setToolTip(tr("%1 stops everything on this board, and nothing else does.")
+                                 .arg(desk->stopWords(universe)));
+        }
         connect(stop, &QCheckBox::toggled, this, [cm](bool on) {
             cm->setShiftGuardStop(on ? ControlMap::GuardOn : ControlMap::GuardOff);
         });

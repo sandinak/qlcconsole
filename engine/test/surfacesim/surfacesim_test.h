@@ -163,7 +163,7 @@ private slots:
      *  up by itself again. */
     void aKnownBoardIsSetUpWhenPluggedIn();
     /** The iCON P1-M (its four ports, only Port 1 its own) set up by
-     *  itself: the desk's Play GO, Rewind Back, Shift+Stop, the master the
+     *  itself: the desk's Play GO, Rewind Back, STOP + RECORD, the master the
      *  Grand Master; faders 1-8 the show's groups' levels; its V-Pots the
      *  Encoder bank. Its motors follow the show and the Grand Master, never
      *  while a hand is on them, and are sent the level when it lets go.
@@ -232,6 +232,27 @@ private slots:
      *  back raw), and a patch with no device on its line seeds no
      *  "midi:None". */
     void aBoardWithParenthesesKeepsItsRoles();
+
+    /* Board Q373-Q375, Q374: no stop is on one control that can be hit by
+       accident (docs/design/SURFACE_DEFAULTS.md, 2.1, 2.3, 2.4). */
+    /** The APC mini mk2: Shift is a Shift (a bare one stops nothing and no
+     *  single control stops); Shift + Scene 8 stops; a bare Scene 8 says
+     *  so; after a stop Scene 1 alone does not release it, Shift + Scene 1
+     *  does; a stop seeded on Shift by an earlier build moves to Scene 8. */
+    void theApcMiniMk2StopNeedsShiftAndScene8();
+    /** The iCON P1-M: no single control stops; STOP + RECORD stops, in
+     *  either order; Shift + STOP no longer does; a bare STOP says how; in
+     *  the Timeline's hold the chord lets go of the Timeline's stop. */
+    void theP1mStopIsStopAndRecordTogether();
+    /** The APC64's touch strip 8, the Grand Master: a touch far from the
+     *  lit dot changes nothing (down to 0 too), one near it follows, and
+     *  the next touch picks up again; a sweep of where a touch starts. */
+    void theApc64TouchStripPicksUpNearTheDot();
+    /** The APC64's STOP ALL CLIPS is Shift + STOP ALL CLIPS. */
+    void theApc64StopNeedsShift();
+    /** A PMJ with no role set (no overlay either): Set + O stops, and the
+     *  desk's review says the chord is always on. */
+    void thePmjChordStopsWithNoRoleSet();
 
 private:
     Doc *m_doc = nullptr;

@@ -244,3 +244,62 @@ steps, with what to expect, are in
 [Control surfaces ▸ Check it on the real device](../features/control-surfaces.md#check-it-on-the-real-device)
 (PMJ Black 1 steps 1-9, APC40 mk2 1-5, X-Touch Mini 1-3, Stream Deck with
 Companion 1-4). Record the build and the desk.
+
+## T · A stop is never one control (053 stop guards)
+
+For each board: plug it in, open a show with something running (a cue
+playing), and set up the board as the app offers. Press every other control
+of the board once first; nothing may stop the show. Record the build.
+
+**T1 · APC mini mk2** (Shift is a Shift; the stop is Shift + Scene 8)
+
+| # | Step | Expect | ✅/❌ |
+|---|------|--------|------|
+| T1.1 | Tap **Shift** alone, then **Scene 8** (*Stop All Clips*, the lowest of the 8 keys at the right of the grid) alone | Nothing stops. The footer says *APC mini: Shift + Scene 8 stops.* after Scene 8 | |
+| T1.2 | Hold **Shift**, press **Scene 8** | ALL OFF, the footer says so | |
+| T1.3 | After the stop, press **Scene 1** (*Clip Stop*, the top one) alone | Still stopped; the footer says *Shift + Scene 1 releases the stop* | |
+| T1.4 | Hold **Shift**, press **Scene 1** | Released (GO) | |
+| T1.5 | Open **Connections ▸ Control surfaces**, the mini's map | **Scene 8** reads *Shift+STOP* and **Shift** is drawn as the board's Shift | |
+| T1.6 | A computer that had the mini's stop on its bare Shift (an earlier build): start the app with the mini plugged in, tap **Shift** | Nothing stops; Scene 8 is the stop now | |
+
+**T2 · iCON P1-M** (STOP + RECORD together, on every screen layer)
+
+| # | Step | Expect | ✅/❌ |
+|---|------|--------|------|
+| T2.1 | Press **STOP** alone | Nothing stops; the footer says *P1-M: STOP + RECORD stops.* | |
+| T2.2 | Press **STOP** and **RECORD** together, then let go; repeat pressing **RECORD** first | ALL OFF both ways | |
+| T2.3 | Switch the touchscreen to each layer in turn (blue, green, orange, U1, U2) and press **STOP + RECORD** on each | ALL OFF on every layer (with the SHIFT panel showing or not) | |
+| T2.4 | Hold **SHIFT** (touchscreen panel) and press **STOP** | Does not stop | |
+| T2.5 | In the Timeline mode (**TRACK**) with a Timeline playing in Operate, hold **STOP** and press **RECORD** | ALL OFF at once; the Timeline's own *hold STOP* arming is let go of (no second stop) | |
+| T2.6 | After a stop, press **PLAY** alone, then **SHIFT + PLAY** | The bare PLAY says *Shift+Play releases the stop*; with Shift it is released | |
+| T2.7 | Hold **STOP** alone for 3 s | Never an e-stop (in the Timeline in Operate it stops the Timeline only) | |
+
+**T3 · PMJ Black 1** (Set + O)
+
+| # | Step | Expect | ✅/❌ |
+|---|------|--------|------|
+| T3.1 | Press **O** alone (Design) | Blackout toggles as before; nothing else | |
+| T3.2 | Press **Set** alone | Blind toggles when you let go of it | |
+| T3.3 | Hold **Set**, press **O** | ALL OFF; no Blackout and no Blind change | |
+| T3.4 | Hold **O**, press **Set** | ALL OFF (in Design the O may have toggled Blackout first: say if it did) | |
+| T3.5 | In Operate: hold **Set**, press and hold **O** for 2 s | ALL OFF at once; no Blackout follows after the hold | |
+| T3.6 | Press every other key and move every fader and encoder | None stops the show | |
+
+**T5 · APC64 stop** (Shift + Stop All Clips)
+
+| # | Step | Expect | ✅/❌ |
+|---|------|--------|------|
+| T5.1 | Press **Stop All Clips** (Launch 8) alone | Nothing stops; the footer says *APC64: Shift + Stop All Clips stops.* | |
+| T5.2 | Hold **Shift**, press **Stop All Clips** | ALL OFF | |
+| T5.3 | After a stop press **Play** alone, then **Shift + Play** | Bare Play says it needs Shift; Shift + Play releases | |
+
+**T4 · APC64** (strip 8, the Grand Master, picks up near its lit dot)
+
+| # | Step | Expect | ✅/❌ |
+|---|------|--------|------|
+| T4.1 | Set the Grand Master to about 80 % (footer) and touch strip 8 at the very bottom | Nothing changes; the footer says *GM waiting: bring the fader to 80 %* | |
+| T4.2 | Touch strip 8 at the top | Nothing changes (about 100 % is outside a tenth of 80 %) | |
+| T4.3 | Touch strip 8 at the dot (about 80 %) and slide down to the bottom | The Grand Master follows the finger, down to 0 | |
+| T4.4 | Lift, touch far from the new dot, then slide the finger up to the dot | Nothing changes until the finger reaches the dot, then it follows | |
+| T4.5 | Brush strip 8 anywhere with a fingertip quickly | The Grand Master never jumps | |
+| T4.6 | In **Connections ▸ Control surfaces** ▸ Board Log, touch strip 8 | The log has the *Strip 8 touch* note on before the strip's value; if it comes after, say so (the pick-up depends on the order) | |

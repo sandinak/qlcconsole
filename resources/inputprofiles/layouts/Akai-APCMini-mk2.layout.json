@@ -5,6 +5,9 @@
  "short": "APC mini",
  "width": 14,
  "height": 12.3,
+ "shift": 250,
+ "guards": ["stop", "release"],
+ "guardWords": {"stop": "Shift + Scene 8", "release": "Shift + Scene 1"},
  "pages": [],
  "sections": [
   {
@@ -946,7 +949,7 @@
   },
   {
    "role": "stop",
-   "ch": 250,
+   "ch": 247,
    "seed": true
   }
  ],

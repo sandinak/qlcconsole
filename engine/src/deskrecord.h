@@ -350,6 +350,36 @@ public:
     bool shiftHeld(quint32 universe) const { return m_shiftDown.contains(universe); }
 
     /*********************************************************************
+     * The stop chord: a board whose layout names two controls
+     * (SurfaceLayout::stopChord(): the P1-M's STOP + RECORD, the PMJ's
+     * Set + O) stops only while both are down, in either order. It is the
+     * same two-control stop as Shift's, for a board whose Shift is not on
+     * its panel or whose stop key does another job. A bare press of the
+     * stop's own key says how it stops (guardedWords()); the keyboard's and
+     * the footer's stop stay one press.
+     *********************************************************************/
+public:
+    /** Hears one value of a control of @p universe's board: the chord's
+     *  second control going down stops (ALL OFF). Called for every input
+     *  here, and by an overlay that hears the board itself (the PMJ);
+     *  hearing a value twice is the same value. True when it stopped. */
+    bool chordInput(quint32 universe, quint32 channel, uchar value);
+    /** Whether @p channel is in its board's stop chord and the chord's other
+     *  control is down now (an overlay leaves what a chord press is for). */
+    bool chordPartnerHeld(quint32 universe, quint32 channel) const;
+    /** Whether @p channel is the desk's STOP on a board whose stop is a
+     *  chord (a bare press of it is refused, and says so). */
+    bool chordGuardsStop(quint32 universe, quint32 channel) const;
+    /** How @p universe's board stops, in its own words ("STOP + RECORD",
+     *  "Shift + Scene 8"); "Shift + STOP" when its layout says nothing. */
+    QString stopWords(quint32 universe) const;
+    /** "APC mini: Scene 8 is in use -- learn STOP on another key ...": a STOP found on a board's Shift that could not move. */
+    QString stopNeedsRelearning(quint32 universe, const SurfaceLayout &layout) const;
+    /** Whether a patched board has a stop chord (its keys are heard even
+     *  with no role set: the chord is always on). */
+    bool chordBoardPatched() const;
+
+    /*********************************************************************
      * Show Review's "This computer" section
      *********************************************************************/
 public:
@@ -444,6 +474,8 @@ private:
      *  control it seeds for @p role ("stop" or "go"), else Shift's and
      *  @p channel's names; empty for a board without guardWords. */
     QString guardedWords(quint32 universe, quint32 channel, const QString &role) const;
+    /** The Grand Master is on a touch strip that jumps to the finger (touchPicksUp()). */
+    bool touchStripGrandMaster() const;
     /** A port opened, closed or moved (@p universe, or any): rebind(), and
      *  the Grand Master waits out its dump if it was its port (Q316). */
     void portChanged(quint32 universe, bool anyComesOnline = false);
@@ -531,6 +563,7 @@ private:
     QTimer *m_gmSettle = nullptr;
     /** The universes whose board has its Shift key held. */
     QSet<quint32> m_shiftDown;
+    QSet<quint64> m_chordDown;      // controlKey()s of the stop chord's controls held now
     /** The live Grand Master's identity|universe|channel, last rebind(). */
     QString m_gmLiveKey;
     QElapsedTimer m_elapsed;

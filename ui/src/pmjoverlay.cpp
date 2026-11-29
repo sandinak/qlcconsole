@@ -757,6 +757,12 @@ void PMJOverlay::slotInputValueChanged(quint32 universe, quint32 channel, uchar 
     if (it == m_channelToIndex.constEnd())
         return;   // not a PMJ control
 
+    /* The board's stop: Set + O held together, in either order (the layout's
+       stopChord, DeskRecord's one two-control stop). Heard here as well as by
+       the desk's own input, which only listens when a role is set. */
+    if (m_doc->deskRecord() != nullptr)
+        m_doc->deskRecord()->chordInput(universe, channel, value);
+
     m_engine->inputReceived(deviceId, it.value(), value);
 }
 
@@ -785,17 +791,56 @@ void PMJOverlay::slotRoleActivated(const QString &fromDeviceId, ControlSurface::
                               && cm->isTriggerDump(quint32(m_universe), oChannel, value, tr("the PMJ's O (Blackout)"));
             if (value > 0 && dump)
                 break;
+            /* Set is down: this is the stop chord (DeskRecord::chordInput()
+               stopped), not a Blackout. Whatever O had started is let go of. */
+            if (value > 0 && m_universe >= 0 && oChannel != 0xFFFFFFFF && m_doc->deskRecord() != nullptr
+                && m_doc->deskRecord()->chordPartnerHeld(quint32(m_universe), oChannel))
+            {
+                m_setPending = false;
+                guard->release(QStringLiteral("pmj:blackout"));
+                break;
+            }
             if (value > 0)
+            {
+                m_blackoutBefore = iom->blackout();
                 guard->press(QStringLiteral("pmj:blackout"),
                              m_universe >= 0 ? quint32(m_universe) : 0xFFFFFFFF, tr("O"));
+                m_oToggled = iom->blackout() != m_blackoutBefore;
+            }
             else
+            {
+                m_oToggled = false;
                 guard->release(QStringLiteral("pmj:blackout"));
+            }
         }
-        else if (role.index == ControlSurface::Blind && value > 0)
-            // One rule with the console's Blind button (App::slotControlBlind()):
-            // a mute in Design, the Blind view in Operate -- never a mute of a
-            // live show.
-            m_app->toggleBlind();
+        else if (role.index == ControlSurface::Blind)
+        {
+            /* One rule with the console's Blind button (App::slotControlBlind()):
+               a mute in Design, the Blind view in Operate -- never a mute of a
+               live show. It acts when Set is let go, so Set + O (the stop) is
+               never a Blind as well: O pressed meanwhile (or first) is a chord. */
+            if (value > 0)
+            {
+                const quint32 setChannel = roleChannel(CS::Role(CS::RoleType::Static, ControlSurface::Blind));
+                const bool chord = m_universe >= 0 && setChannel != 0xFFFFFFFF && m_doc->deskRecord() != nullptr
+                                   && m_doc->deskRecord()->chordPartnerHeld(quint32(m_universe), setChannel);
+                m_setPending = !chord;
+                if (chord)
+                {
+                    /* O was first: whatever its own press did is not part of the stop. */
+                    BlackoutKeyGuard *guard = m_doc->controlMap()->blackoutGuard();
+                    guard->release(QStringLiteral("pmj:blackout"));
+                    if (m_oToggled)
+                        iom->setBlackout(m_blackoutBefore);
+                    m_oToggled = false;
+                }
+            }
+            else if (m_setPending)
+            {
+                m_setPending = false;
+                m_app->toggleBlind();
+            }
+        }
         break;
 
     case ControlSurface::RoleType::Level:
