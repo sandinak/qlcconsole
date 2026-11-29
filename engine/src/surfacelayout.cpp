@@ -63,6 +63,18 @@ QRectF rectOf(const QJsonObject &o)
                   o.value(QStringLiteral("w")).toDouble(1.0), o.value(QStringLiteral("h")).toDouble(1.0));
 }
 
+/* A layout's "jobs" (ControlMap::seedBoardJobs()): the first two take
+   the show's Nth group. */
+bool knownJob(const QString &j)
+{
+    static const QStringList jobs = { QStringLiteral("groupLevel"), QStringLiteral("flashGroup"),
+                                      QStringLiteral("subGo"), QStringLiteral("nextSong"),
+                                      QStringLiteral("previousSong"), QStringLiteral("blind"),
+                                      QStringLiteral("editLiveStore"), QStringLiteral("blackout"),
+                                      QStringLiteral("fadeStop"), QStringLiteral("clearSelection") };
+    return jobs.contains(j);
+}
+
 bool knownRole(const QString &r)
 {
     return r == QLatin1String("go") || r == QLatin1String("back") || r == QLatin1String("stop")
@@ -84,6 +96,22 @@ QString SurfaceLayout::roleOn(quint32 channel) const
         if (m_controls.at(i).hears(r.channel))
             return r.role;
     return QString();
+}
+
+quint32 SurfaceLayout::touchOf(quint32 fader) const
+{
+    const int i = indexOf(fader);
+    return i < 0 ? 0xFFFFFFFF : m_controls.at(i).touch;
+}
+
+quint32 SurfaceLayout::faderOfTouch(quint32 touch) const
+{
+    if (touch == 0xFFFFFFFF)
+        return 0xFFFFFFFF;
+    for (const Control &c : m_controls)
+        if (c.touch == touch)
+            return c.channel;
+    return 0xFFFFFFFF;
 }
 
 quint32 SurfaceLayout::roleChannel(const QString &role) const
@@ -181,6 +209,7 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         const QString lamp = o.value(QStringLiteral("lamp")).toString();
         c.lamp = lamp == QLatin1String("rgb") ? Rgb : lamp == QLatin1String("led") ? Led : NoLamp;
         c.shape = o.value(QStringLiteral("shape")).toString() == QLatin1String("round") ? Round : Rectangle;
+        c.touch = quint32(o.value(QStringLiteral("touch")).toInt(-1));
         l.m_controls << c;
     }
     for (int i = 0; i < l.m_controls.size(); ++i)
@@ -201,6 +230,33 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         r.seed = o.value(QStringLiteral("seed")).toBool();
         l.m_roles << r;
     }
+    // "jobs": [{"ch": 513, "job": "groupLevel", "n": 1}] (the iCON P1-M's faders).
+    for (const QJsonValue &v : root.value(QStringLiteral("jobs")).toArray())
+    {
+        const QJsonObject o = v.toObject();
+        JobSeed j;
+        j.channel = quint32(o.value(QStringLiteral("ch")).toInt(-1));
+        j.job = o.value(QStringLiteral("job")).toString();
+        j.n = quint32(qMax(0, o.value(QStringLiteral("n")).toInt()));
+        l.m_jobSeeds << j;
+    }
+    l.m_encoderPreset = root.value(QStringLiteral("encoderBank")).toString();
+    const QJsonObject strips = root.value(QStringLiteral("strips")).toObject();
+    auto chans = [&strips](const char *key) {
+        QList<quint32> out;
+        for (const QJsonValue &v : strips.value(QLatin1String(key)).toArray())
+            out << quint32(v.toInt(-1));
+        return out;
+    };
+    l.m_strips.faders = chans("faders");
+    l.m_strips.sel = chans("sel");
+    l.m_strips.mute = chans("mute");
+    l.m_strips.solo = chans("solo");
+    l.m_strips.rec = chans("rec");
+    l.m_strips.mcuDisplay = strips.value(QStringLiteral("display")).toString() == QLatin1String("mcu");
+    const QJsonObject transport = root.value(QStringLiteral("transport")).toObject();
+    for (auto it = transport.begin(); it != transport.end(); ++it)
+        l.m_transport.insert(it.key(), quint32(it.value().toInt(-1)));
     for (const QJsonValue &v : root.value(QStringLiteral("pages")).toArray())
     {
         const QJsonObject o = v.toObject();
@@ -304,6 +360,40 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
         out << QStringLiteral("shift is on channel %1, which no control has").arg(m_shift);
     if (m_gmTouch != 0xFFFFFFFF && indexOf(m_gmTouch) < 0)
         out << QStringLiteral("gmTouch is on channel %1, which no control has").arg(m_gmTouch);
+    for (const Control &c : m_controls)
+    {
+        if (c.touch == 0xFFFFFFFF)
+            continue;
+        if (!c.isFader())
+            out << QStringLiteral("channel %1 has a touch sensor but is not a fader").arg(c.channel);
+        if (indexOf(c.touch) < 0)
+            out << QStringLiteral("channel %1's touch is on channel %2, which no control has").arg(c.channel).arg(c.touch);
+    }
+    for (const QList<quint32> *keys : { &m_strips.faders, &m_strips.sel, &m_strips.mute, &m_strips.solo, &m_strips.rec })
+    {
+        if (!keys->isEmpty() && keys->size() != m_strips.faders.size())
+            out << QStringLiteral("strips: %1 keys for %2 faders").arg(keys->size()).arg(m_strips.faders.size());
+        for (quint32 ch : *keys)
+            if (indexOf(ch) < 0)
+                out << QStringLiteral("strips: channel %1, which no control has").arg(ch);
+    }
+    for (auto it = m_transport.begin(); it != m_transport.end(); ++it)
+        if (indexOf(it.value()) < 0)
+            out << QStringLiteral("transport '%1' is on channel %2, which no control has").arg(it.key()).arg(it.value());
+    for (const JobSeed &j : m_jobSeeds)
+    {
+        const bool takesGroup = j.job == QLatin1String("groupLevel") || j.job == QLatin1String("flashGroup");
+        if (!knownJob(j.job) || (takesGroup && j.n == 0))
+            out << QStringLiteral("unknown job '%1' (n %2) on channel %3").arg(j.job).arg(j.n).arg(j.channel);
+        const int i = indexOf(j.channel);
+        if (i < 0)
+            out << QStringLiteral("job '%1' is on channel %2, which no control has").arg(j.job).arg(j.channel);
+        else if (m_controls.at(i).isFader() != (j.job == QLatin1String("groupLevel")))
+            out << QStringLiteral("job '%1' is on channel %2, a %3").arg(j.job).arg(j.channel)
+                       .arg(m_controls.at(i).isFader() ? QStringLiteral("fader") : QStringLiteral("key"));
+        if (!roleOn(j.channel).isEmpty())
+            out << QStringLiteral("job '%1' is on channel %2, which has a role").arg(j.job).arg(j.channel);
+    }
     QSet<QString> roles;
     for (const Role &r : m_roles)
     {

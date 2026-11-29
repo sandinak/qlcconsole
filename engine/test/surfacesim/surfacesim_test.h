@@ -162,6 +162,53 @@ private slots:
      *  other three ports are left alone. Undo lets it go and it is not set
      *  up by itself again. */
     void aKnownBoardIsSetUpWhenPluggedIn();
+    /** The iCON P1-M (its four ports, only Port 1 its own) set up by
+     *  itself: the desk's Play GO, Rewind Back, Shift+Stop, the master the
+     *  Grand Master; faders 1-8 the show's groups' levels; its V-Pots the
+     *  Encoder bank. Its motors follow the show and the Grand Master, never
+     *  while a hand is on them, and are sent the level when it lets go.
+     *  Undo takes it all back. */
+    void theIconP1mSetsItselfUpAndItsMotorsFollow();
+    /** ... over a show that has its own job on fader 1 and its own Encoder
+     *  bank: both left, and left by Undo. */
+    void theIconP1mLeavesAShowsOwnJobsAlone();
+    /** The P1-M's strips and transport (BoardTransport): BANK and CHANNEL
+     *  page the groups (their jobs move) and the tracks, said on the chip
+     *  and in the Board Log; SEL selects a group in Cues, lit; TRACK
+     *  switches to the Timeline only with a Timeline open and, in Operate,
+     *  only with Shift; there PLAY / STOP / FF / REW / RECORD / the jog
+     *  play it (never the cue list; Shift+STOP still stops the show), the
+     *  strips mute, solo, arm and select tracks, lit, and the fader is the
+     *  track's level with its motor never fighting a hand. Closing the
+     *  Timeline goes back to Cues, said. */
+    void theIconP1mPagesItsStripsAndPlaysTheTimeline();
+    /** Safety review F1, F7: after a stop in the Timeline mode a bare PLAY
+     *  releases nothing; Shift+PLAY releases it with no GO. */
+    void theP1mTimelineNeverReleasesTheStopWithABarePlay();
+    /** F2: Operate, the Timeline running: STOP alone refused, PLAY / REW /
+     *  FF take Shift; stopped or in Design one press. */
+    void theP1mTimelineInOperateTakesShift();
+    /** F3: the Timeline mode ends with its Timeline (another show, a new show). */
+    void theP1mTimelineModeEndsWithItsTimeline();
+    /** F4: a stuck touch lets the motor go; a touch-off always reaches the map. */
+    void aStuckTouchLetsTheMotorGo();
+    /** F5, F6: paging moves only what the board placed; saved and loaded;
+     *  Undo takes it all off. */
+    void pagingMovesOnlyWhatTheBoardPlaced();
+    /** F8: BANK pages, Shift + BANK steps the V-Pots' banks. */
+    void bankKeysPageAndShiftBankStepsTheVPots();
+    /** Minors: an owned key's Learn says why; the lights come back after a lamp test. */
+    void theP1msOwnKeysSayWhyAndAreRelit();
+    /** Re-review R1: the Timeline's touch never drives a track fader to the group's level. */
+    void aTouchInTheTimelineNeverDrivesTheGroupLevel();
+    /** Re-review 6: STOP held a second stops a running Timeline in Operate. */
+    void theP1mHoldsStopToStopARunningTimeline();
+    /** Re-review 4: F6 Blackout held in Operate. */
+    void theP1msF6BlackoutIsHeldInOperate();
+    /** Re-review 2, 3: the placed record is the board's own; the bank clamped. */
+    void theBoardRecordIsTheBoardsOwn();
+    /** The Mackie Control scribble strip's message: 8 cells of 7 characters. */
+    void theMcuScribbleStripSaysTheNames();
     /** The MaizeDMX ("USB2.0-MIDI Port 1"): asked about, not patched; a yes
      *  sets it up and is remembered. */
     void aSharedPortNameIsAskedAboutThenRemembered();

@@ -23,6 +23,7 @@
 #include <QWidget>
 #include <QHash>
 #include <QList>
+#include <QSet>
 #include <QMap>
 #include <QElapsedTimer>
 #include <functional>
@@ -92,6 +93,13 @@ public:
     /** The words drawn on the control: its job, else its name ("Fader 1"),
      *  never its value. */
     QString drawnWords(quint32 channel) const;
+    /** The words painted on the control (a mixer board's brief ones:
+     *  "Front", "Sub GO", "Mute 1"), as the last paint drew them. */
+    QString paintedLabel(quint32 channel) const;
+    /** The controls whose words the last paint had to cut (an ellipsis, or
+     *  wider than the control at the smallest font): none on a board drawn
+     *  to be read. For the tests. */
+    QSet<quint32> elidedLabels() const { return m_elided; }
     /** A fader's value, drawn small under its slot ("75 %"); empty: none yet. */
     QString valueText(quint32 channel) const;
     /** The last value the app sent its light (0..255); -1: none. */
@@ -172,6 +180,8 @@ private:
         QString role;
         QString job;
         QString tip;
+        /** The few words the drawing has room for (a mixer board's); empty: job. */
+        QString brief;
         bool dim = false;
         QColor colour;      //!< a page's colour control: its colour
         int value = -1;
@@ -189,6 +199,11 @@ private:
     SurfaceLayout m_layout;
     QList<Cell> m_cells;
     QHash<quint32, QString> m_pageLabels;
+    /** A mixer board (BoardTransport): brief words, a fader shows only its job. */
+    bool m_stripBoard = false;
+    mutable QSet<quint32> m_elided;
+    mutable QHash<quint32, QString> m_painted;
+    void markCut(quint32 channel, const QString &shown, const QString &words, const QFont &font, double width) const;
     qint64 m_selected = -1;
     QElapsedTimer m_clock;
     QTimer *m_fade;
@@ -253,6 +268,9 @@ public:
     SurfaceMapView *view(quint32 universe) const { return m_views.value(universe); }
     /** "GO is PLAY · Back is RECORD · ..." for @p universe's board. */
     QString roleLine(quint32 universe) const;
+    /** The board's header line: its name, universe and, for a mixer board
+     *  (BoardTransport), its mode and strips ("Cues · 1-8"), live. */
+    QString titleText(quint32 universe) const;
     /** "Pages: Build · on now: Move (Pan, Sends pick the page)" of
      *  @p universe's board; empty when it has no page set. */
     QString pageLine(quint32 universe) const;
@@ -354,6 +372,8 @@ private:
     QVBoxLayout *m_box;
     QMap<quint32, SurfaceMapView *> m_views;
     QMap<quint32, QLabel *> m_roleLines;
+    QMap<quint32, QLabel *> m_titles;
+    void updateTitle(quint32 universe);
     QMap<quint32, QLabel *> m_pageLines;
     QMap<quint32, QWidget *> m_offers;
     QMap<quint32, class QComboBox *> m_setBoxes;

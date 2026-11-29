@@ -61,6 +61,7 @@
 #include "efxeditor.h"
 #include "videoeditor.h"
 #include "showmanager.h"
+#include "controlmap.h"
 #include "outputrulekeeper.h"
 #include "genericfader.h"
 #include "sceneeditor.h"
@@ -319,10 +320,14 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
         m_vsplitter->restoreState(var2.toByteArray());
     else
         m_vsplitter->setSizes(QList <int> () << int(this->width() / 2) << int(this->width() / 2));
+
+    registerBoardTransport();
 }
 
 ShowManager::~ShowManager()
 {
+    if (!m_boardTransport.isNull() && s_instance == this)
+        m_boardTransport->clearTimeline();
     QSettings settings;
     settings.setValue(SETTINGS_HSPLITTER, m_splitter->saveState());
     settings.setValue(SETTINGS_VSPLITTER, m_vsplitter->saveState());
@@ -337,6 +342,9 @@ ShowManager* ShowManager::instance()
 
 void ShowManager::clearContents()
 {
+    // A board in this Timeline's mode goes back to Cues (said), not on to the next show's.
+    if (!m_boardTransport.isNull() && s_instance == this)
+        m_boardTransport->clearTimeline();
     hideRightEditor();
     showSceneEditor(NULL);
     m_showview->resetView();
@@ -2318,11 +2326,107 @@ void ShowManager::slotShowStopped()
 {
     slotUpdateTime(m_showview->getTimeFromCursor());
     emit timelineControlChanged();
+    if (!m_boardTransport.isNull())
+        m_boardTransport->refreshAll();
 }
 
 void ShowManager::slotShowRunningChanged()
 {
     emit timelineControlChanged();
+    if (!m_boardTransport.isNull())
+        m_boardTransport->refreshAll();
+}
+
+void ShowManager::registerBoardTransport()
+{
+    if (s_instance != this || m_doc->controlMap() == nullptr)
+        return;
+    m_boardTransport = m_doc->controlMap()->transport();
+    BoardTransport::TimelineHandler h;
+    h.show = [this]() { return m_show; };
+    h.isPlaying = [this]() { return m_show != NULL && m_show->isRunning() && !m_show->isPaused(); };
+    h.playPause = [this]() { slotStartPlayback(); };
+    h.stop = [this]() { slotStopPlayback(); };
+    h.jumpMarker = [this](int dir) {
+        if (m_show == NULL)
+            return;
+        const quint32 now = m_showview->getTimeFromCursor();
+        quint32 to = 0;
+        bool found = dir < 0;   // back past the first marker: the start
+        const QList<quint32> starts = m_show->markers().keys();
+        if (dir < 0)
+        {
+            // A press just after a marker goes to the one before it, as a DAW's.
+            for (quint32 t : starts)
+                if (t + 500 < now)
+                    to = t;
+        }
+        else
+        {
+            for (quint32 t : starts)
+                if (t > now)
+                {
+                    to = t;
+                    found = true;
+                    break;
+                }
+        }
+        if (found)
+            boardSeek(to);
+    };
+    h.addMarker = [this]() {
+        if (m_show == NULL)
+            return;
+        const quint32 time = m_showview->getTimeFromCursor();
+        quint32 end = time + 15000;
+        for (quint32 t : m_show->markers().keys())
+            if (t > time && t < end)
+                end = t;
+        pushUndoSnapshot();
+        m_show->setMarker(time, end, tr("Mark %1").arg(m_show->markers().count() + 1));
+        m_showview->setMarkers(m_show->markers());
+        m_doc->setModified();
+    };
+    h.scrub = [this](int steps) {
+        // A running show plays on; a stopped or paused one has its playhead moved (a tenth of a second a step).
+        if (m_show == NULL || (m_show->isRunning() && !m_show->isPaused()))
+            return;
+        const qint64 t = qMax(qint64(0), qint64(m_showview->getTimeFromCursor()) + qint64(steps) * 100);
+        boardSeek(quint32(t));
+    };
+    h.zoom = [this](int steps) { m_showview->stepZoom(steps); };
+    h.selectTrack = [this](Track *t) {
+        if (t == NULL)
+            return;
+        m_showview->activateTrack(t);
+        slotTrackClicked(t);
+        if (!m_boardTransport.isNull())
+            m_boardTransport->refreshAll();
+    };
+    h.selectedTrack = [this]() { return m_currentTrack; };
+    h.followsTimecode = [this]() {
+        return m_show != NULL && m_show->timecodeFollow() && m_doc->timecodeSource() != NULL
+               && m_doc->timecodeSource()->isRunning();
+    };
+    m_boardTransport->setTimeline(h);
+}
+
+void ShowManager::boardSeek(quint32 ms)
+{
+    if (m_show == NULL)
+        return;
+    if (m_show->isRunning() && !m_show->isPaused())
+    {
+        // Never under live timecode: the show is slaved to it.
+        if (m_show->timecodeFollow() && m_doc->timecodeSource() != NULL && m_doc->timecodeSource()->isRunning())
+            return;
+        m_show->stop(functionParent());
+        m_show->stopAndWait();
+        m_show->start(m_doc->masterTimer(), functionParent(), ms);
+        claimForShow();
+    }
+    m_showview->moveCursor(ms);
+    slotUpdateTime(ms);
 }
 
 /*********************************************************************
@@ -3016,6 +3120,8 @@ void ShowManager::slotUpdateTime(quint32 msec_time)
 void ShowManager::slotTrackClicked(Track *track)
 {
     m_currentTrack = track;
+    if (!m_boardTransport.isNull())
+        m_boardTransport->refreshAll();
     if (track->getSceneID() == Function::invalidId())
         m_currentScene = NULL;
     else
@@ -3198,6 +3304,8 @@ void ShowManager::clearUndo()
 
 void ShowManager::slotDocClearing()
 {
+    if (!m_boardTransport.isNull() && s_instance == this)
+        m_boardTransport->clearTimeline();
     m_showsCombo->clear();
     clearUndo();
     m_undoShowId = UINT_MAX;
@@ -3457,6 +3565,10 @@ void ShowManager::updateMultiTrackView()
         m_showview->setEmptyMessage(QString());
 
     m_showview->updateViewSize();
+
+    // A board in Timeline mode follows this show's tracks.
+    if (!m_boardTransport.isNull() && s_instance == this)
+        registerBoardTransport();
 }
 
 bool ShowManager::checkOverlapping(quint32 startTime, quint32 duration)

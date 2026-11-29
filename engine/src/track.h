@@ -161,12 +161,19 @@ public:
     void setSoloSafe(bool safe);
     bool isSoloSafe() const;
 
+    /** Armed to record (a board's REC key, the iCON P1-M's): kept and
+     *  saved with the show, lit on the board. The timeline has no take
+     *  into a track yet: nothing records into it today. */
+    void setArmed(bool armed);
+    bool isArmed() const { return m_armed; }
+
 signals:
     void soloChanged(bool solo);
 
 private:
     bool m_isSolo = false;
     bool m_soloSafe = false;
+    bool m_armed = false;
 
     /*********************************************************************
      * Hold-last (keep the last look across gaps)

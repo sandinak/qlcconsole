@@ -34,6 +34,7 @@
 #define KXMLQLCTrackColor     QStringLiteral("Color")
 #define KXMLQLCTrackIsSolo    QStringLiteral("Solo")
 #define KXMLQLCTrackSoloSafe  QStringLiteral("SoloSafe")
+#define KXMLQLCTrackArmed     QStringLiteral("Armed")
 #define KXMLQLCTrackHoldLast  QStringLiteral("HoldLast")
 #define KXMLQLCTrackPriority  QStringLiteral("Priority")
 #define KXMLQLCTrackIntensity QStringLiteral("Intensity")
@@ -173,6 +174,14 @@ bool Track::isSoloSafe() const
     return m_soloSafe;
 }
 
+void Track::setArmed(bool armed)
+{
+    if (m_armed == armed)
+        return;
+    m_armed = armed;
+    emit changed(m_id);
+}
+
 void Track::setHoldLast(bool hold)
 {
     if (m_holdLast == hold)
@@ -302,6 +311,8 @@ bool Track::saveXML(QXmlStreamWriter *doc)
         doc->writeAttribute(KXMLQLCTrackIsSolo, QString::number(1));
     if (m_soloSafe)
         doc->writeAttribute(KXMLQLCTrackSoloSafe, QString::number(1));
+    if (m_armed)
+        doc->writeAttribute(KXMLQLCTrackArmed, QString::number(1));
     if (m_holdLast)
         doc->writeAttribute(KXMLQLCTrackHoldLast, QString::number(1));
     if (m_priority != Normal)
@@ -372,6 +383,8 @@ bool Track::loadXML(QXmlStreamReader &root)
         m_isSolo = (attrs.value(KXMLQLCTrackIsSolo).toString().toInt() != 0);
     if (attrs.hasAttribute(KXMLQLCTrackSoloSafe))
         m_soloSafe = (attrs.value(KXMLQLCTrackSoloSafe).toString().toInt() != 0);
+    if (attrs.hasAttribute(KXMLQLCTrackArmed))
+        m_armed = (attrs.value(KXMLQLCTrackArmed).toString().toInt() != 0);
     if (attrs.hasAttribute(KXMLQLCTrackHoldLast))
         m_holdLast = (attrs.value(KXMLQLCTrackHoldLast).toString().toInt() != 0);
     if (attrs.hasAttribute(KXMLQLCTrackPriority))

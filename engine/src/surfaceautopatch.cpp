@@ -24,6 +24,9 @@
 
 #include "surfaceautopatch.h"
 #include "surfaceboardlog.h"
+#include "surfacelayout.h"
+#include "encoderbank.h"
+#include "controlmap.h"
 #include "surfacesetup.h"
 #include "inputoutputmap.h"
 #include "ioplugincache.h"
@@ -296,9 +299,47 @@ quint32 SurfaceAutoPatch::setUp(QLCIOPlugin *plugin, const QString &device, cons
         if (!ss->initAgainPending(u))
             ss->sendInit(u, tr("after the auto-patch"));
     }
+    seedJobs(u);
     emit autoPatched(u, profile, device);
     emit devicesChanged();
     return u;
+}
+
+void SurfaceAutoPatch::seedJobs(quint32 u)
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom->inputPatch(u);
+    ControlMap *cm = m_doc->controlMap();
+    const SurfaceLayout layout = SurfaceLayout::forProfile(ip != nullptr ? ip->profileName() : QString());
+    if (cm == nullptr || !layout.isValid())
+        return;
+    SurfaceBoardLog *log = m_doc->surfaceSetup() != nullptr ? m_doc->surfaceSetup()->boardLog() : nullptr;
+    /* Its faders' default jobs (the iCON P1-M's: the show's first groups'
+       levels), where the show has the groups and the controls are free. */
+    if (!layout.jobSeeds().isEmpty())
+    {
+        const QList<ControlMap::Target> given = cm->seedBoardJobs(u);    // kept by the map (notePlaced())
+        QStringList names;
+        for (const ControlMap::Target &t : given)
+            names << cm->targetName(t);
+        if (log != nullptr)
+            log->note(u, given.isEmpty()
+                             ? tr("Faders left free: the show has no fixture group to give them "
+                                  "(or they already have jobs)")
+                             : tr("Faders given: %1").arg(names.join(QStringLiteral(", "))));
+    }
+    // Its encoders turn the Build selection, when the show has no Encoder bank yet.
+    EncoderBank *enc = cm->encoderBank();
+    const QString preset = layout.encoderPreset();
+    EncoderBank::Device d;
+    if (enc != nullptr && !preset.isEmpty() && enc->device().encoders < 0 && EncoderBank::preset(preset, &d))
+    {
+        d.universe = u;
+        enc->setDevice(d, preset);
+        m_seededEncoders.insert(u);
+        if (log != nullptr)
+            log->note(u, tr("Encoder bank set to %1").arg(EncoderBank::presetName(preset)));
+    }
 }
 
 bool SurfaceAutoPatch::undo(quint32 universe)
@@ -306,6 +347,7 @@ bool SurfaceAutoPatch::undo(quint32 universe)
     InputOutputMap *iom = m_doc->inputOutputMap();
     InputPatch *ip = iom->inputPatch(universe);
     const QString device = m_patched.value(universe, ip != nullptr ? ip->inputName() : QString());
+    const QString profileName = ip != nullptr ? ip->profileName() : QString();     // before it is let go
     if (device.isEmpty())
         return false;
     m_patched.remove(universe);
@@ -314,6 +356,18 @@ bool SurfaceAutoPatch::undo(quint32 universe)
         iom->setOutputPatch(universe, KOutputNone, QString(), 0, true);
     iom->setInputPatch(universe, KInputNone, QString(), QLCIOPlugin::invalidLine());
     setDeclined(device, true);
+    // What the set-up gave the show goes with it: its faders' jobs, its Encoder bank.
+    if (ControlMap *cm = m_doc->controlMap())
+    {
+        // Every job its set-up or its paging placed there and still has (ControlMap's record).
+        const int n = cm->removePlaced(universe, profileName);
+        if (n > 0)
+            if (SurfaceSetup *ss = m_doc->surfaceSetup())
+                ss->boardLog()->note(universe, tr("Undo: %1 job(s) the set-up and its paging gave taken off").arg(n));
+        EncoderBank *enc = cm->encoderBank();
+        if (m_seededEncoders.remove(universe) && enc != nullptr && enc->device().universe == universe)
+            enc->setDevice(EncoderBank::Device());
+    }
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
         ss->boardLog()->note(universe, tr("Auto-patch of %1 undone: not set up by itself again").arg(device));
     emit devicesChanged();

@@ -27,6 +27,7 @@
 #include <QPalette>
 
 #include "surfacechips.h"
+#include "boardtransport.h"
 #include "surfacelayout.h"
 #include "inputoutputmap.h"
 #include "surfacemap.h"
@@ -257,6 +258,18 @@ SurfaceChips::SurfaceChips(Doc *doc, QWidget *parent)
         });
     });
     connect(pages, &SurfacePages::setsChanged, this, queue);
+    // A mixer board's Cues / Timeline switch and its bank, lit for a second as a page change is.
+    BoardTransport *transport = m_doc->controlMap()->transport();
+    auto flash = [this, queue](quint32 u) {
+        queue();
+        m_flash.insert(u);
+        QTimer::singleShot(1000, this, [this, u, queue]() {
+            m_flash.remove(u);
+            queue();
+        });
+    };
+    connect(transport, &BoardTransport::modeChanged, this, flash);
+    connect(transport, &BoardTransport::pageChanged, this, flash);
     rebuild();
 }
 
@@ -292,12 +305,17 @@ void SurfaceChips::rebuild()
         // In Operate the controls are the show's: the page is not said.
         SurfacePages *pages = m_doc->controlMap()->surfacePages();
         // The page is always said, in Operate too (where the controls are the show's: the tooltip says so).
-        const QString withPage = pages->chipText(u);
+        // A mixer board says its mode and bank ("P1-M: Cues · 1-8"); else the page.
+        const QString mode = m_doc->controlMap()->transport()->chipText(u);
+        const QString withPage = !mode.isEmpty() ? mode : pages->chipText(u);
         b->setText(withPage.isEmpty() ? layout.shortName() : withPage);
         QString tip = tr("%1 on Universe %2: click for its map (what each control does now); ▾ or a "
                          "right-click for its menu (init, profile, feedback, lamp test, board log).")
                           .arg(layout.name()).arg(u + 1);
-        if (!withPage.isEmpty())
+        if (!mode.isEmpty())
+            tip += QStringLiteral(" ") + tr("Its mode key (Shift with it in Operate) switches the transport and the "
+                                            "strips between Cues and the Timeline; Bank and Channel page the strips.");
+        else if (!withPage.isEmpty())
             tip += QStringLiteral(" ") + (pages->isActive(u) ? tr("Click the page name to pick a page.")
                                                              : tr("The page is on again in Design: in Operate the controls are the show's."));
         b->setToolTip(tip);

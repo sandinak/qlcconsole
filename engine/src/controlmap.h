@@ -37,6 +37,7 @@
 class QXmlStreamReader;
 class QXmlStreamWriter;
 class EncoderBank;
+class BoardTransport;
 class SurfacePages;
 class EditLive;
 class BlackoutKeyGuard;
@@ -317,6 +318,9 @@ public:
      *  driving the selection in Build (docs/features/encoder-banks.md).
      *  Saved with this map; off until a device is set up. */
     EncoderBank *encoderBank() const { return m_encoderBank; }
+    /** A mixer board's strips and transport, and its Cues / Timeline mode
+     *  (the iCON P1-M's): what it owns() is left alone here. */
+    BoardTransport *transport() const { return m_transport; }
     /** The patched boards' surface pages (docs/design/SURFACE_PAGES.md):
      *  the page on now, its keys; the show names the sets it was built
      *  with inside this map. */
@@ -713,6 +717,43 @@ public:
      *  (-1) puts on standby: its chaser's step, -1 when there is none. */
     int songStep(int dir) const;
 
+    /** A board's default jobs from its layout ("jobs": the iCON P1-M's
+     *  faders 1-8 are the show's first eight fixture groups' levels, by
+     *  id), given on @a universe the first time the board is set up here
+     *  (SurfaceAutoPatch::setUp()). Never over a control that has a
+     *  trigger or is this computer's desk's, never a group whose level is
+     *  on another control already; a fader past the show's last group is
+     *  left free. Returns the jobs given (empty: none). */
+    QList<Target> seedBoardJobs(quint32 universe);
+
+    /* What a board's own set-up and paging placed (the P1-M's strips and F
+       keys), by control: only these does paging move and Undo take off; a
+       job a person gives one of those controls makes it theirs. An invalid
+       target is a strip the board holds with nothing on it (past the show's
+       last group). Saved with the show (BoardJob, BoardBank). */
+    void notePlaced(quint32 universe, quint32 channel, const Target &target);
+    void forgetPlaced(quint32 universe, quint32 channel);
+    bool isPlaced(quint32 universe, quint32 channel) const { return m_placed.contains(key(universe, channel)); }
+    Target placedOn(quint32 universe, quint32 channel) const { return m_placed.value(key(universe, channel)); }
+    /** Whether @a channel's binding is still what the board placed there
+     *  (none, for a strip held empty). */
+    bool stillPlaced(quint32 universe, quint32 channel) const;
+    /** The first group on a board's strips (BoardTransport's bank in Cues). */
+    int boardBank(quint32 universe) const { return m_boardBank.value(universe, 0); }
+    void setBoardBank(quint32 universe, int first);
+    /** Every binding the board placed on @a universe and still has, taken
+     *  off; the record and the bank forgotten. With @a profile, only what
+     *  that board placed (another board's record on the universe stays).
+     *  Returns how many. */
+    int removePlaced(quint32 universe, const QString &profile = QString());
+    /** How long a touch with no fader move counts (a sensor stuck on, a
+     *  touch-off lost): after it the motor follows again. */
+    void setTouchExpiryMs(int ms) { m_touchExpiryMs = ms; }
+    /** Whether a hand is on motor fader @a channel of @a universe now (its
+     *  layout's "touch" sensor is held): its motor is sent nothing. */
+    bool isFaderTouched(quint32 universe, quint32 channel) const
+    { return m_faderTouched.contains(key(universe, channel)); }
+
     /** This computer's desk's STOP, GO and Back where they are live, as
      *  this map lights them: the one lamp writer of every control (an
      *  overlay leaves them alone). The STOP's light is the show's stop's,
@@ -852,6 +893,19 @@ private:
     void releaseJob(const Binding &b);
     /** A fader job's value (every value, 0 too). */
     void faderJob(const Binding &b, uchar value);
+    /** What fader job @a target is at now, 0..255 (-1: nothing to say: the
+     *  group or the speed master is gone). */
+    int faderJobValue(const Target &target) const;
+    /** Whether @a channel of @a universe is a motor fader (its profile's
+     *  Facts Fader="Motorised"): its "lamp" moves it. */
+    bool isMotorFader(quint32 universe, quint32 channel) const;
+    /** A motor fader with a fader job follows the job (a group's level
+     *  moved on the screen): sent where the job is, unless a hand is on it.
+     *  A plain fader is sent nothing (it has no light). */
+    void sendFaderToMotor(const Binding &owner, bool force);
+    /** A motor fader's touch sensor (its layout's "touch") on @a channel:
+     *  held, its motor is left alone; let go, it is sent its job's value. */
+    void noteFaderTouch(quint32 universe, quint32 channel, uchar value);
     /** What a board job's light says (lamp()). */
     Lamp jobLamp(const Binding &b) const;
     /** The fader job on control @a k (null: none). */
@@ -892,6 +946,7 @@ private:
 
 private:
     Doc *m_doc;
+    BoardTransport *m_transport = nullptr;
     EncoderBank *m_encoderBank = nullptr;
     SurfacePages *m_surfacePages = nullptr;
     EditLive *m_editLive = nullptr;
@@ -1070,6 +1125,21 @@ private:
      *  (type << 32 | id): another job on the control starts over */
     QHash<quint64, FaderPickup> m_pickups;
     QHash<quint64, quint64> m_pickupJob;
+    /** motor faders (control keys) a hand is on (noteFaderTouch()) */
+    QSet<quint64> m_faderTouched;
+    /** when each touched fader last moved or was touched (m_touchClock ms) */
+    QHash<quint64, qint64> m_touchSeen;
+    QElapsedTimer m_touchClock;
+    class QTimer *m_touchTimer = nullptr;
+    int m_touchExpiryMs = 10000;
+    /** a touch with no move for m_touchExpiryMs is let go of (its motor sent) */
+    void expireTouches();
+    /** every touch held on @a universe forgotten (its board went or changed) */
+    void dropTouches(quint32 universe);
+    /** the controls a board placed (notePlaced()) and its bank */
+    QHash<quint64, Target> m_placed;
+    QHash<quint64, QString> m_placedBy;     ///< the profile of the board that placed it
+    QHash<quint32, int> m_boardBank;
     /** the Effect size fader's last level, 0..255 (255: as made) */
     int m_effectSize = 255;
 };

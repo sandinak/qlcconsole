@@ -24,7 +24,9 @@
 #include <QWidget>
 #include <QList>
 
+#include <QPointer>
 #include "multitrackview.h"
+#include "boardtransport.h"
 #include "sequenceitem.h"
 #include "trackitem.h"
 #include "scene.h"
@@ -171,6 +173,14 @@ protected:
     void initToolbar();
     void updateShowsCombo();
     void updateMultiTrackView();
+    /** A mixer board's Timeline mode (BoardTransport, the iCON P1-M's
+     *  TRACK): its transport, jog and strips play and work this view.
+     *  Only the main Timeline (instance()) is handed to it. */
+    void registerBoardTransport();
+    /** The playhead to @p ms: a running show is restarted there, a stopped
+     *  or paused one has its cursor moved (the board's REW, FF and jog). */
+    void boardSeek(quint32 ms);
+    QPointer<BoardTransport> m_boardTransport;
 
 private:
     bool checkOverlapping(quint32 startTime, quint32 duration);
