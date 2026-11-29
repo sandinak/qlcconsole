@@ -134,6 +134,12 @@ bool pinAsker(QWidget *, const QString &)
     return g_pinAnswer;
 }
 
+/* P1-M fader @p strip (0-7)'s profile channel: pitch bend on MIDI channel strip + 1. */
+quint32 faderChannels(int strip)
+{
+    return (quint32(strip) << 12) | 513u;
+}
+
 const SurfaceLayout::Control &ctl(const SurfaceLayout &l, quint32 ch)
 {
     return l.controls().at(l.indexOf(ch));
@@ -280,6 +286,125 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
     // It fits beside Connections' list in a 1024 px window, as the other boards do.
     QVERIFY2(mv->minimumSizeHint().width() <= 1024 - 240 - 40,
              qPrintable(QString::number(mv->minimumSizeHint().width())));
+}
+
+/* The P1-M's map as pixels (SURFACE_DEFAULTS.md section 2.1, F1): eight
+   faders and no ninth; a meter above each strip's keys; the 4 x 4 screen's
+   sixteen panels, the five layer keys, the automation row and the one row of
+   transport drawn right of the strips, each as something other than the
+   board's bare background; the strip keys in order beside their fader. */
+void SurfaceMap_Test::theP1mIsDrawnAsTheRealBoard()
+{
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 0, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    const SurfaceLayout &lay = mv->layout();
+    int faders = 0;
+    for (const SurfaceLayout::Control &c : lay.controls())
+        faders += c.isFader();
+    QCOMPARE(faders, 8);
+    QCOMPARE(lay.indexOf(33281), lay.indexOf(29185));       // the master is fader 8, not a ninth
+
+    QFile f(QStringLiteral(":/surfacelayouts/iCON-P1-M.layout.json"));
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QJsonObject rootJson = QJsonDocument::fromJson(f.readAll()).object();
+    const QJsonArray printed = rootJson.value("printed").toArray();
+    QSet<int> panelChannels;        // the controls drawn as screen panels ("shape": "panel")
+    for (const QJsonValue &v : rootJson.value("controls").toArray())
+        if (v.toObject().value("shape").toString() == QLatin1String("panel"))
+            panelChannels << v.toObject().value("ch").toInt();
+    QVERIFY2(printed.size() >= 8 + 5 + 6 + 3, "the board's printed parts are not drawn");
+
+    for (const int width : { 744, 1100, 1500 })
+    {
+        mv->resize(width, mv->heightForWidth(width));
+        const QImage img = mv->grab().toImage();
+        const QColor board(0x26, 0x28, 0x2b);
+        // Where the grid is on the widget: from fader 1 and fader 8's own rects.
+        const QRect r1 = mv->cellRect(513), r8 = mv->cellRect(29185);
+        const double s = double(r8.left() - r1.left())
+                         / (lay.controls().at(lay.indexOf(29185)).rect.left() - lay.controls().at(lay.indexOf(513)).rect.left());
+        const QPointF o(r1.left() - lay.controls().at(lay.indexOf(513)).rect.left() * s,
+                        r1.top() - lay.controls().at(lay.indexOf(513)).rect.top() * s);
+        auto at = [&](const QJsonObject &p) {
+            return QPoint(int(o.x() + (p.value("x").toDouble() + p.value("w").toDouble() / 2) * s),
+                          int(o.y() + (p.value("y").toDouble() + p.value("h").toDouble() / 2) * s));
+        };
+        auto drawn = [&](const QPoint &pt) {
+            return img.rect().contains(pt) && QColor(img.pixel(pt)) != board;
+        };
+        QMap<QString, int> seen;
+        for (const QJsonValue &v : printed)
+        {
+            const QJsonObject p = v.toObject();
+            const QString kind = p.value("kind").toString();
+            if (kind == QLatin1String("meter"))
+            {
+                // Twelve segments: the 12 bands of the meter are each lit with a colour, a gap between.
+                const double h = p.value("h").toDouble() * s;
+                const QPoint c = at(p);
+                int bands = 0;
+                bool inBand = false;
+                for (int y = int(c.y() - h / 2) + 3; y < int(c.y() + h / 2) - 1; ++y)
+                {
+                    const bool on = QColor(img.pixel(c.x(), y)) != board;
+                    bands += on && !inBand;
+                    inBand = on;
+                }
+                QCOMPARE(bands, 12);
+            }
+            else
+            {
+                // A key, layer key or panel is a lit cap: not the bare board, in its place.
+                QVERIFY2(drawn(at(p)), qPrintable(kind + QStringLiteral(" ") + p.value("face").toString()));
+            }
+            ++seen[kind];
+        }
+        QCOMPARE(seen.value("meter"), 8);
+        QCOMPARE(seen.value("layer"), 5);
+        QCOMPARE(seen.value("panel"), 6);       // the ten with a job are cells, below
+        // Each cell is drawn: the strips' keys, the panels, the transport row.
+        int panels = 0;
+        for (const SurfaceLayout::Control &c : lay.controls())
+        {
+            const QRect cr = mv->cellRect(c.channel);
+            QVERIFY2(drawn(cr.center()), qPrintable(c.face));
+            panels += panelChannels.contains(int(c.channel));
+        }
+        QCOMPARE(panels + seen.value("panel"), 16);
+        // The strip keys: REC above SOLO above MUTE above SEL, right of their fader.
+        for (int i = 0; i < 8; ++i)
+        {
+            const QRect fd = mv->cellRect(faderChannels(i));
+            quint32 last = 0;
+            for (quint32 base : { 128u, 136u, 144u, 152u })
+            {
+                const QRect k = mv->cellRect(base + quint32(i));
+                QVERIFY(k.left() >= fd.right() - 1);
+                QVERIFY(k.top() > int(last));
+                last = quint32(k.top());
+                QVERIFY(k.center().y() > fd.top() && k.center().y() < fd.bottom());
+            }
+        }
+        // The transport is one row, in the manual's order, below the automation row.
+        const QList<quint32> row = { 219, 220, 214, 221, 222, 223 };
+        for (int i = 1; i < row.size(); ++i)
+        {
+            QCOMPARE(mv->cellRect(row.at(i)).top(), mv->cellRect(row.first()).top());
+            QVERIFY(mv->cellRect(row.at(i)).left() > mv->cellRect(row.at(i - 1)).left());
+        }
+        for (const QJsonValue &v : printed)
+            if (v.toObject().value("face").toString() == QLatin1String("Latch"))
+                QVERIFY(at(v.toObject()).y() < mv->cellRect(219).top());
+        // Everything of the right-hand section is right of fader 8's strip.
+        QVERIFY(mv->cellRect(222).left() > r8.right());
+        QVERIFY(mv->cellRect(60).left() > r8.right());
+        QVERIFY(mv->cellRect(182).left() > r8.right());
+    }
 }
 
 /* UX-36 on the P1-M: every word drawn on its controls is whole -- no

@@ -168,6 +168,9 @@ private slots:
      *  Encoder bank. Its motors follow the show and the Grand Master, never
      *  while a hand is on them, and are sent the level when it lets go.
      *  Undo takes it all back. */
+    void theIconP1mIsDrawnWithEightFadersAndItsRightHandSection();
+    void theIconP1mGrandMasterIsFader8OnlyWhileMasterIsLit();
+    void theIconP1mBanksByEightAndNeverBanksTheMaster();
     void theIconP1mSetsItselfUpAndItsMotorsFollow();
     /** ... over a show that has its own job on fader 1 and its own Encoder
      *  bank: both left, and left by Undo. */
