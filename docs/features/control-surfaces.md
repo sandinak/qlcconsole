@@ -753,10 +753,14 @@ and the footer says so. **TRACK** is lit in Timeline mode.
   stays where you left it. After a load it waits to be picked up as any
   master on a motor fader does ([above](#a-fader-is-picked-up-before-it-follows)).
 - **SHIFT + STOP is the emergency stop**, always; **STOP** alone never is.
-  After a stop, **SHIFT + PLAY** releases it. These are the map's **Stop
+  After a stop, **SHIFT + PLAY** releases it, and a bare **PLAY** never does
+  (in either mode; in the Timeline mode it plays nothing either). In the
+  Timeline mode **SHIFT + PLAY** only releases the stop (*Stop released*):
+  the Run tab's list does not GO. These are the map's **Stop
   needs Shift** and **Releasing a stop needs Shift** options, as on the
   FaderPort 2. The keyboard's and the footer's stop stay one press.
-- **BANK ◀ ▶** move the strips by eight, **CHANNEL ◀ ▶** by one. The chip
+- **BANK ◀ ▶** move the strips by eight, **CHANNEL ◀ ▶** by one;
+  **SHIFT + BANK ◀ ▶** step the V-Pots' banks instead (below). The chip
   says the strips now, the Board Log has a *Bank:* line, and with a D2 or D4
   display on the board its scribble strip shows their names (a board with
   no display ignores the message). Past the last group or track the footer
@@ -774,21 +778,27 @@ were made):
 - These jobs are given the first time the board is set up here, as far as
   the show has groups (the Board Log says which: *Faders given: …*). A
   control that already has a job in the show keeps it, and a group whose
-  level is already on another control is left there. **BANK** moves them
-  to the next eight groups (it changes the show's map, so the show asks to
-  be saved).
+  level is already on another control is left there. **BANK** moves only
+  the jobs the board placed itself to the next eight groups: a strip you
+  gave a job of your own keeps it (the Board Log says *kept their own
+  jobs*). What the board placed and its bank are saved with the show, so
+  a reopened show is on the same bank; **Undo** on the notice takes off
+  every job the board placed, paged or not.
 - **PLAY** is GO and **REW** is Back on the Run tab's list (this computer's
   desk).
 - **F1** to **F8**: **Sub GO**, **Previous Song**, **Next Song**, **Blind**,
-  **Edit Live: Store**, and three that take **Shift**: **F6** Blackout,
-  **F7** Fade and Stop (5 s), **F8** Clear the Selection. Alone they do
-  nothing and the footer says *… takes two controls*. Blackout goes through
-  the same Blackout job as every board's, so its guard is the board's.
+  **Edit Live: Store**, **F6** Blackout, and two that take **Shift**:
+  **F7** Fade and Stop (5 s), **F8** Clear the Selection (alone they do
+  nothing and the footer says *… takes two controls*). **F6** is every
+  board's Blackout key, with its guard: in Operate it is **held for a
+  second** (the Blackout key setting, [A Blackout key](#a-blackout-key)).
 - **The V-Pots turn the Build selection.** When the show has no Encoder
   bank yet, the board's eight V-Pots become it (preset **iCON P1-M
   (V-Pots)**): turn one in Design to change that attribute of the selected
   fixtures; push and turn for a fine step, tap the push to send it home.
-  The banks step from the Encoder bank's own keys; the rings stay dark. In
+  **SHIFT + BANK ▶** and **SHIFT + BANK ◀** step its banks (Intensity,
+  Colour, Position, Beam, Gobo); **BANK** alone pages the faders, never the
+  V-Pots. The rings stay dark. In
   Operate the encoders are off ([rule 8](#the-rules-for-a-surface)).
 
 **Timeline mode** (the strips are the Timeline's tracks, top down):
@@ -804,7 +814,21 @@ were made):
   marker (REW past the first goes to the start), **RECORD** drops a marker
   at the playhead (in Design: a marker is an edit). The **jog** moves the
   playhead a tenth of a second a step while the Timeline is stopped or
-  paused; **SHIFT + jog** zooms.
+  paused; **SHIFT + jog** zooms. A Timeline that follows live timecode is
+  never moved from the board.
+- **In Operate, while the Timeline runs**, nothing stops or moves it on one
+  press: **SHIFT + PLAY** pauses, **SHIFT + REW** and **SHIFT + FF** jump
+  (alone the footer says *hold SHIFT and press …*), and **STOP** alone is
+  refused (*stop it on the screen*): **SHIFT + STOP** is the emergency stop.
+  Stopped or paused, and in Design, each is one press.
+- **The mode ends with its Timeline.** Opening another show in the
+  Timeline, a new or another show file, or closing the Timeline puts the
+  board back in Cues, and the footer says so.
+- **A touch sensor that sticks** (or a touch-off that is lost) stops holding
+  the motor after five seconds with no move of the fader.
+- **Its own keys** (the strips' keys, BANK, CHANNEL, TRACK and, in the
+  Timeline, the transport) can't be learned for something else: **Learn**
+  says *… is the P1-M's own key*.
 - The group jobs on the strips wait: nothing in the show fires from a strip
   while the board is in the Timeline.
 
@@ -1747,9 +1771,11 @@ Unplug the board first if it is plugged in.
     stop stays; *P1-M: stopped. Shift+Play releases the stop.* Hold
     **SHIFT** and press **PLAY**. *Expect:* released, GO.
 11. **F keys.** Press **F1**. *Expect:* Sub GO (or the footer says there is
-    no sub-cue). Press **F6** alone. *Expect:* no blackout; *Blackout takes
-    two controls: hold Shift and press F6.* **SHIFT + F6**. *Expect:* the
-    stage goes black; again: back.
+    no sub-cue). Switch to Operate. Tap **F6**. *Expect:* no blackout; the
+    footer says to hold it. Hold **F6** for a second. *Expect:* the stage
+    goes black; hold it again for a second: back. Switch back to Design.
+    Press **SHIFT + BANK ▶**. *Expect:* the footer *P1-M: V-Pots: Colour*;
+    the faders stay on their groups.
 12. **The encoders.** In Build select a fixture with a dimmer and turn
     **V-Pot 1**. *Expect:* its intensity changes; the line under the
     Workbench's title says *Intensity*.
@@ -1773,7 +1799,18 @@ Unplug the board first if it is plugged in.
     **CHANNEL ▶**: *Timeline · 2-9*, the strips move by one track.
 16. **The stop in the Timeline.** With the Timeline playing, hold **SHIFT**
     and press **STOP**. *Expect:* ALL OFF (the emergency stop, not the
-    Timeline's stop). Release it with **SHIFT + PLAY**.
+    Timeline's stop). Press **PLAY** alone. *Expect:* the stop stays, the
+    Timeline does not play. Hold **SHIFT** and press **PLAY**. *Expect:* the
+    footer *Stop released*; the Run tab's list does not GO.
+16a. **Operate while it runs.** Switch to Operate and press **PLAY**
+    (stopped, one press plays it).
+    Press **STOP**, **REW**, **FF** and **PLAY** one by one. *Expect:* none
+    stops, pauses or moves it; the footer says to hold SHIFT (for STOP: stop
+    it on the screen). **SHIFT + FF**: it jumps to the next marker. **SHIFT +
+    PLAY**: paused. Switch back to Design.
+16b. **Another show.** In the Timeline pick another show in its show list.
+    *Expect:* the chip *P1-M: Cues · 1-8*, the footer *another show in the
+    Timeline: back to Cues*; **PLAY** is GO.
 17. **Back to Cues in Operate.** Switch to Operate. Press **TRACK** alone.
     *Expect:* no switch; the footer says *P1-M: hold SHIFT and press TRACK
     to switch to Cues.* Hold **SHIFT** and press **TRACK**. *Expect:* *P1-M:

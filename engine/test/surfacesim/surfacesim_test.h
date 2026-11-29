@@ -182,6 +182,23 @@ private slots:
      *  track's level with its motor never fighting a hand. Closing the
      *  Timeline goes back to Cues, said. */
     void theIconP1mPagesItsStripsAndPlaysTheTimeline();
+    /** Safety review F1, F7: after a stop in the Timeline mode a bare PLAY
+     *  releases nothing; Shift+PLAY releases it with no GO. */
+    void theP1mTimelineNeverReleasesTheStopWithABarePlay();
+    /** F2: Operate, the Timeline running: STOP alone refused, PLAY / REW /
+     *  FF take Shift; stopped or in Design one press. */
+    void theP1mTimelineInOperateTakesShift();
+    /** F3: the Timeline mode ends with its Timeline (another show, a new show). */
+    void theP1mTimelineModeEndsWithItsTimeline();
+    /** F4: a stuck touch lets the motor go; a touch-off always reaches the map. */
+    void aStuckTouchLetsTheMotorGo();
+    /** F5, F6: paging moves only what the board placed; saved and loaded;
+     *  Undo takes it all off. */
+    void pagingMovesOnlyWhatTheBoardPlaced();
+    /** F8: BANK pages, Shift + BANK steps the V-Pots' banks. */
+    void bankKeysPageAndShiftBankStepsTheVPots();
+    /** Minors: an owned key's Learn says why; the lights come back after a lamp test. */
+    void theP1msOwnKeysSayWhyAndAreRelit();
     /** The Mackie Control scribble strip's message: 8 cells of 7 characters. */
     void theMcuScribbleStripSaysTheNames();
     /** The MaizeDMX ("USB2.0-MIDI Port 1"): asked about, not patched; a yes
