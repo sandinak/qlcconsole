@@ -303,3 +303,21 @@ of the board once first; nothing may stop the show. Record the build.
 | T4.4 | Lift, touch far from the new dot, then slide the finger up to the dot | Nothing changes until the finger reaches the dot, then it follows | |
 | T4.5 | Brush strip 8 anywhere with a fingertip quickly | The Grand Master never jumps | |
 | T4.6 | In **Connections ▸ Control surfaces** ▸ Board Log, touch strip 8 | The log has the *Strip 8 touch* note on before the strip's value; if it comes after, say so (the pick-up depends on the order) | |
+
+## S2 · iCON P1-M: eight faders and the Master key (053, fix/053-p1m-eight-faders)
+
+On his P1-M (Mackie Control on Port 1, DAW 1 set up in iMap as in
+[the P1-M's check, step 1](../features/control-surfaces.md#check-it-on-the-real-device)),
+a show with ten fixture groups, in Design. Record the build and the Board
+Log's **Copy** for steps 4 and 5.
+
+| # | Step | Expect | ✅/❌ |
+|---|------|--------|------|
+| S2.1 | Open **Connections ▸ Control surfaces**, the P1-M's map. Count the faders, then the keys right of the strips | **Eight** faders (no ninth). Right of the strips: DAW 1-3, five layer keys, the 4 x 4 screen (SHIFT, TRACK, F1-F8 and six empty panels), channel and bank keys, Flip, Lock, the automation row, one row of six transport keys, Shuf, Master, Move, the jog, Zoom. A 12-segment meter above each strip's REC/SOLO/MUTE/SEL stack | |
+| S2.2 | Put the map beside the board (one photo each, same size) | Parts are where the board has them, in the same order; any part missing or wrong is named in the report | |
+| S2.3 | With the **Master** key **dark**, move fader 8 from bottom to top | Group 8's level follows (Fixture Manager's group master); the footer's Grand Master does not move; the map's fader 8 lights | |
+| S2.4 | Press **Master** (it lights). Move fader 8 | The footer's Grand Master follows; group 8's level does not move | |
+| S2.5 | Board Log ▾ Clear, then press **Master** twice, touch fader 8, move it, let go | **Copy** the log: the message the Master key sends (note or CC number) and fader 8's pitch bend MIDI channel (8 dark, 9 lit) and its touch note (111 dark, 112 lit) | |
+| S2.6 | With Master lit, move the footer's Grand Master to about 30 % | Fader 8 drives to about 30 % (the app sends the master fader, channel 9). Press Master again (dark) and move the footer's Grand Master: say whether fader 8 still moves (the board may ignore channel 9 while dark) | |
+| S2.7 | **BANK ▶** with ten groups | Strips show 9-10 (chip *Cues · 9-16*); fader 8 has nothing; the Grand Master (Master lit) still moves it | |
+| S2.8 | Press each screen panel (SHIFT, TRACK, F1-F8) with the layer showing them | The Board Log shows the same notes as before (Shift 70, Track 40, F1 54...); nothing else of the panels is expected yet | |

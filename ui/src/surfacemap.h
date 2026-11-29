@@ -75,6 +75,10 @@ public:
     SurfaceMapView(Doc *doc, quint32 universe, const SurfaceLayout &layout, QWidget *parent = nullptr);
 
     quint32 universe() const { return m_universe; }
+    /** A job's brief word in fewer letters, from a small hand-made table that
+     *  any board's map uses where a key has no room for it ("Blackout" is
+     *  "B.Out", "Timeline" "Tline"); the word itself when it has no entry. */
+    static QString shortWord(const QString &word);
     const SurfaceLayout &layout() const { return m_layout; }
 
     /* What each control shows (by any channel it hears); for the tests. */
@@ -192,6 +196,7 @@ private:
     QRectF toWidget(const QRectF &grid) const;
     QPointF origin() const;
     void paintCell(QPainter &p, int i);
+    void paintPrinted(QPainter &p);
 
 private:
     Doc *m_doc;

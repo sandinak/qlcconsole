@@ -194,7 +194,7 @@ These come as surface types:
 | **Akai APC mini** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
 | **Akai APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** (Scene 1) = GO, **Solo** = Back, **Shift + Stop All Clips** (Scene 8) = stop (Shift + Scene 1 releases it); **Shift** is a Shift | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
-| **iCON P1-M** | Master fader = Grand Master; **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (Shift+Play releases it); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; F1-F8 board jobs; V-Pots = the Encoder bank; **TRACK** switches to the Timeline | motor |
+| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (group 8 otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (Shift+Play releases it); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; F1-F8 board jobs; V-Pots = the Encoder bank; **TRACK** switches to the Timeline | motor |
 | **Akai LPD8** and **LPD8 mk2** | Knob **K1** = Grand Master; **Pad 4** = GO, **Pad 3** = Back, **Pad 1 + Pad 8** = stop (Pad 1 + Pad 4 releases it) | knobs, plain |
 | **PMJ 9 Faders**, **KORG nanoKONTROL2**, **Behringer BCF2000** | the last fader = Grand Master | plain (BCF2000: motor) |
 
@@ -756,10 +756,16 @@ port named differently is one line to change.
 
 ## The iCON P1-M
 
-The iCON Pro Audio P1-M is a desk of nine touch-sensitive motor faders
-(eight channels and a master), eight push encoders (V-Pots), a jog wheel,
-transport keys and a row of **REC**, **SOLO**, **MUTE** and **SEL** keys over
-each fader. It speaks Mackie Control; qlcconsole uses that, not HUI. Its
+The iCON Pro Audio P1-M is a desk of eight touch-sensitive motor faders,
+eight push encoders (V-Pots) with a 12-segment meter on each strip, a jog
+wheel, one row of transport keys and, beside each fader, a small stack of
+**REC**, **SOLO**, **MUTE** and **SEL** keys. On the right it has the **DAW
+1 2 3** keys, five **function layer** keys (blue, green, orange, **U1**,
+**U2**), a touchscreen of sixteen panels (4 x 4), the **channel** and
+**bank** keys, **Flip**, **Lock**, the automation row, **Master**, and
+Move, jog and Zoom clusters; its Connections map draws them all, in that
+order. **SHIFT**, **TRACK** and **F1**-**F8** are not keys: they are panels
+on the touchscreen. It speaks Mackie Control; qlcconsole uses that, not HUI. Its
 USB MIDI has four ports, **iCON P1-M Port 1** to **Port 4**: it is set up on
 **Port 1** when you plug it in (*iCON P1-M ready on universe 5*, with
 **Undo**), and the other three are listed under it in **Connections ▸
@@ -783,12 +789,17 @@ and the footer says so. **TRACK** is lit in Timeline mode.
 
 **In both modes:**
 
-- **The master fader is the Grand Master**, with its motor: when the Grand
-  Master moves anywhere else (the footer, a fade, a VC slider) the fader is
-  sent there; while a hand is on it (its touch sensor) nothing is sent to
-  the motor, and when the hand lets go it is sent the Grand Master, so it
-  stays where you left it. After a load it waits to be picked up as any
-  master on a motor fader does ([above](#a-fader-is-picked-up-before-it-follows)).
+- **There are eight faders, not nine.** Fader 8 is **group 8's level**.
+  It is the **Grand Master** only while the board's own **Master** key is
+  lit: the board then sends fader 8 as its master fader (MIDI channel 9),
+  and that moves the Grand Master and not group 8; with **Master** off the
+  Grand Master stays where it was. The map draws fader 8 once and says both
+  jobs. The Grand Master has its motor: when it moves anywhere else (the
+  footer, a fade, a VC slider) the fader is sent there while Master is lit;
+  while a hand is on it (its touch sensor) nothing is sent to the motor, and
+  when the hand lets go it is sent the Grand Master, so it stays where you
+  left it. After a load it waits to be picked up as any master on a motor
+  fader does ([above](#a-fader-is-picked-up-before-it-follows)).
 - **STOP + RECORD, pressed together, is the emergency stop**, on every
   screen layer; **STOP** alone never is, and the footer says *P1-M: STOP +
   RECORD stops.* The two keys count in either order. The P1-M's **SHIFT** is
@@ -1879,9 +1890,15 @@ Unplug the board first if it is plugged in.
    *Expect:* the motor does not push back; the group's level follows once
    the fader has passed where it was (the footer says where to bring it
    until then). Let go. *Expect:* the fader stays where you left it.
-6. **The master.** Move the footer's Grand Master to about 30 %. *Expect:*
-   the master fader drives to about 30 %. Move it to full by hand.
-   *Expect:* the Grand Master follows; let go and it stays.
+6. **The master, only while Master is lit.** Press the board's **Master**
+   key so it lights. Move the footer's Grand Master to about 30 %. *Expect:*
+   fader 8 drives to about 30 %. Move it to full by hand. *Expect:* the Grand
+   Master follows (the footer) and group 8's level does not; let go and it
+   stays. Press **Master** again so it goes dark and move fader 8. *Expect:*
+   group 8's level follows (the group master in Fixture Manager) and
+   the Grand Master does not move. Board Log lines for each, and which
+   message the **Master** key itself sends, are worth a **Copy** (the key's
+   own message is unknown until this step).
 7. **SEL and MUTE.** Press **SEL 2**. *Expect:* group 2's fixtures are
    selected in Build and SEL 2 is lit; press it again: let go, dark. Hold
    **MUTE 1**. *Expect:* group 1 at full while held, back when let go.

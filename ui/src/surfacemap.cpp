@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QRegularExpression>
 #include <QPainterPath>
 #include <cmath>
 #include <QFileDialog>
@@ -359,9 +360,18 @@ void SurfaceMapView::refresh()
         const ControlOwners::Owner *deskOwner = nullptr;
         const ControlOwners::Owner *boardOwner = nullptr;
         QList<const ControlOwners::Owner *> show;
+        /* A fader that speaks on a second channel (the P1-M's fader 8: group 8,
+           or the Grand Master while the board's Master key is lit): its own
+           channel's job is what the drawing says; the second is said beside it. */
+        bool alsoDesk = false;
+        if (c.isFader() && !c.also.isEmpty())
+            for (const ControlOwners::Owner &o : owners.value(c.channel))
+                alsoDesk = alsoDesk || isShowKind(o.kind);
         for (const ControlOwners::Owner &o : std::as_const(mine))
         {
-            if (o.kind == ControlOwners::Desk)
+            if (o.kind == ControlOwners::Desk && alsoDesk)
+                lines << tr("With the board's Master key lit this fader is the Grand Master (it sends on the master channel).");
+            else if (o.kind == ControlOwners::Desk)
                 deskOwner = &o;
             else if (o.kind == ControlOwners::Pmj)
                 boardOwner = &o;
@@ -585,6 +595,19 @@ SurfaceMapView::Group SurfaceMapView::group(quint32 channel) const
     return i < 0 ? Free : m_cells.at(i).group;
 }
 
+QString SurfaceMapView::shortWord(const QString &word)
+{
+    static const QList<QPair<QString, QString>> table = {
+        { tr("Blackout"), tr("B.Out") }, { tr("Timeline"), tr("Tline") }, { tr("Select"), tr("Sel") },
+        { tr("Sub GO"), tr("SubGO") }, { tr("◀ Song"), tr("◀ Song") }, { tr("Song ▶"), tr("Song ▶") },
+        { tr("Song"), tr("Song") }, { tr("Flash"), tr("Flash") }, { tr("Release"), tr("Rel") },
+        { tr("Store"), tr("Store") }, { tr("Clear"), tr("Clr") }, { tr("Fade"), tr("Fade") } };
+    for (const QPair<QString, QString> &e : table)
+        if (e.first == word)
+            return e.second;
+    return word;
+}
+
 QString SurfaceMapView::wordsOf(int i) const
 {
     if (i < 0 || i >= m_cells.size())
@@ -774,6 +797,7 @@ void SurfaceMapView::paintEvent(QPaintEvent *event)
         p.setPen(kSectionText);
         p.drawText(chip, Qt::AlignCenter, text);
     }
+    paintPrinted(p);
     for (int i = 0; i < m_cells.size(); ++i)
         paintCell(p, i);
     // The control the table has selected.
@@ -783,6 +807,48 @@ void SurfaceMapView::paintEvent(QPaintEvent *event)
         p.setPen(QPen(QColor(0xff, 0xd3, 0x4d), 3));
         p.setBrush(Qt::NoBrush);
         p.drawRoundedRect(toWidget(m_layout.controls().at(sel).rect).adjusted(0, 0, 0, 0), 5, 5);
+    }
+}
+
+/* What the board prints and builds in that sends nothing we use: a meter, a
+   key of its own (dashed: it works inside the board), a layer key in its
+   colour, a screen panel with no job yet. Drawn dimmer than a control. */
+void SurfaceMapView::paintPrinted(QPainter &p)
+{
+    const double s = scale();
+    QFont f = font();
+    f.setPixelSize(qMax(8, int(s * 0.2)));
+    p.setFont(f);
+    for (const SurfaceLayout::Printed &pr : m_layout.printed())
+    {
+        const QRectF r = toWidget(pr.rect).adjusted(2, 2, -2, -2);
+        if (pr.kind == QLatin1String("meter"))
+        {
+            // Twelve segments, lowest at the bottom.
+            p.setPen(Qt::NoPen);
+            const double seg = r.height() / 12.0;
+            for (int k = 0; k < 12; ++k)
+            {
+                p.setBrush(k < 8 ? QColor(0x2a, 0x5a, 0x3a) : k < 11 ? QColor(0x6a, 0x5a, 0x22) : QColor(0x6a, 0x2a, 0x2a));
+                p.drawRect(QRectF(r.left(), r.bottom() - (k + 1) * seg + 1, r.width(), seg - 2));
+            }
+            continue;
+        }
+        QColor fill = kFree;
+        QColor text = kFreeText;
+        if (pr.kind == QLatin1String("layer") && pr.colour.isValid())
+        {
+            fill = pr.colour.darker(150);
+            text = Qt::white;
+        }
+        p.setBrush(fill);
+        QPen pen(QColor(0xff, 0xff, 0xff, 60), 1);
+        if (pr.local)
+            pen.setStyle(Qt::DashLine);
+        p.setPen(pen);
+        p.drawRoundedRect(r, 4, 4);
+        p.setPen(text);
+        p.drawText(r, Qt::AlignCenter | Qt::TextWordWrap, pr.face);
     }
 }
 
@@ -801,7 +867,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         case Desk: fill = roleColour(cell.role); break;
         case Board: fill = cell.role.isEmpty() ? kBoardOwn : roleColour(cell.role); break;
         case Show: fill = kShow; break;
-        case Free: fill = kFree; text = kFreeText; break;
+        case Free: fill = kFree; text = m_stripBoard ? QColor(0xc8, 0xcc, 0xd2) : kFreeText; break;
         case Page:
             fill = cell.colour.isValid() ? cell.colour : kPage;
             // Words dark on a light colour (white, amber).
@@ -888,6 +954,9 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             p.drawRect(QRectF(slot.left() + v * slot.width() - 4, slot.top() - 6, 8, 17));
         textRect = vertical ? QRectF(r.left() + 2, r.top() + 2, r.width() - 4, s * 0.85)
                             : QRectF(r.left() + 2, r.top() + 1, r.width() - 4, r.height() / 2);
+        // A mixer board's strip name has a band of its own above the slot (the job of the strip, whole).
+        if (!c.band.isNull())
+            textRect = toWidget(c.band).adjusted(1, 0, -1, 0);
     }
     else if (c.shape == SurfaceLayout::Round)
     {
@@ -907,11 +976,6 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     const SurfaceLayout::Strips &strips = m_layout.strips();
     const bool stripKey = strips.sel.contains(c.channel) || strips.mute.contains(c.channel)
                           || strips.solo.contains(c.channel) || strips.rec.contains(c.channel);
-    if (m_stripBoard && stripKey && c.lamp != SurfaceLayout::NoLamp && !textRect.isEmpty())
-    {
-        const double d = qMin(qMax(5.0, s * 0.16), r.height() * 0.45);
-        textRect.setRight(qMin(textRect.right(), r.right() - d - 4));
-    }
     // The light: what the app last sent the board.
     if (c.lamp != SurfaceLayout::NoLamp && cell.lamp >= 0)
     {
@@ -923,10 +987,24 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         else
             led = cell.lamp > 0 ? QColor::fromHsv(45, 200, qBound(90, 90 + cell.lamp * 165 / 255, 255))
                                 : QColor(0x20, 0x20, 0x20);
-        const double d = qMin(qMax(5.0, s * 0.16), r.height() * 0.45);
-        p.setPen(QPen(QColor(0, 0, 0, 160), 1));
-        p.setBrush(led);
-        p.drawEllipse(QRectF(r.right() - d - 2, r.top() + 2, d, d));
+        if (m_stripBoard && (stripKey || c.shape == SurfaceLayout::Panel))
+        {
+            /* A strip key is too small for a dot beside its word: it is lit as a ring round the key
+               (nothing when dark), so the word has the whole key. */
+            if (cell.lamp > 0)
+            {
+                p.setPen(QPen(led, 2));
+                p.setBrush(Qt::NoBrush);
+                p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 3, 3);
+            }
+        }
+        else
+        {
+            const double d = qMin(qMax(5.0, s * 0.16), r.height() * 0.45);
+            p.setPen(QPen(QColor(0, 0, 0, 160), 1));
+            p.setBrush(led);
+            p.drawEllipse(QRectF(r.right() - d - 2, r.top() + 2, d, d));
+        }
     }
 
     // The words: the role's in the role's look; else the job, the face small.
@@ -949,6 +1027,90 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
                                    : QRectF(r.left() + 2, r.bottom() - s * 0.4, r.width() - 4, s * 0.38);
         p.drawText(at, Qt::AlignCenter, valueWords);
         p.setPen(text);
+    }
+    /* A mixer board's small keys and screen panels: the label is the size of the board's
+       printed keys (the map's key size, never under 8 px), one line, stepped down a pixel
+       at a time to fit its key. A bound job that still does not fit is its short word
+       (shortWord(): a hand-made table, any board's), then its first word, then that cut
+       to what fits with a stop; never the printed legend. A key with no job shows what the
+       board prints on it (or its name) if that fits, else nothing: the tooltip and the
+       table say the rest. */
+    if (m_stripBoard && !c.isFader() && !c.turns() && !textRect.isEmpty())
+    {
+        const int startPx = qMax(8, int(s * 0.2));
+        const double w = r.width() - 2;
+        auto fontFor = [&](const QString &text, int *px) {
+            QFont tf = font();
+            for (int size = startPx; size >= 8; --size)
+            {
+                tf.setPixelSize(size);
+                if (QFontMetricsF(tf).horizontalAdvance(text) <= w)
+                {
+                    *px = size;
+                    return tf;
+                }
+            }
+            *px = 0;
+            tf.setPixelSize(8);
+            return tf;
+        };
+        auto draw = [&](const QString &shown, const QFont &tf) {
+            p.setFont(tf);
+            p.drawText(r, Qt::AlignCenter, shown);
+            markCut(c.channel, shown, shown, tf, w + 2);
+        };
+        const QString read = words.isEmpty() ? c.face : words;
+        int px = 0;
+        QFont tf = fontFor(read, &px);
+        if (px > 0 && !roleLook)
+        {
+            draw(read, tf);
+            return;
+        }
+        if (px == 0)
+        {
+            if (!words.isEmpty() && !roleLook)
+            {
+                const QString shortForm = shortWord(words);
+                tf = fontFor(shortForm, &px);
+                if (px > 0)
+                {
+                    draw(shortForm, tf);
+                    return;
+                }
+                const QString first = shortForm.section(QLatin1Char(' '), 0, 0);
+                tf = fontFor(first, &px);
+                if (px > 0)
+                {
+                    draw(first, tf);
+                    return;
+                }
+                for (int n = int(first.size()) - 1; n >= 2; --n)
+                {
+                    const QString cand = first.left(n) + QLatin1Char('.');
+                    tf = fontFor(cand, &px);
+                    if (px > 0)
+                    {
+                        draw(cand, tf);
+                        return;
+                    }
+                }
+                m_painted.insert(c.channel, QString());
+                return;
+            }
+            const QString legend = c.legend.isEmpty() ? c.face : c.legend;
+            const QRectF lr = r.adjusted(0, 1, 0, -1);
+            tf = fontFor(legend, &px);
+            if (px > 0 && QFontMetricsF(tf).horizontalAdvance(legend) <= lr.width() - 2)
+            {
+                p.setFont(tf);
+                p.drawText(lr, Qt::AlignCenter, legend);
+                markCut(c.channel, legend, legend, tf, lr.width());
+            }
+            else
+                m_painted.insert(c.channel, QString());
+            return;
+        }
     }
     if (roleLook)
     {
@@ -1396,9 +1558,8 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
     QStringList parts;
     QList<DeskRecord::Role> missing;
     const QList<SurfaceLayout::Control> controls = layout.controls();
-    auto faceOf = [&layout, &controls](quint32 ch) {
-        const int i = layout.indexOf(ch);
-        return i < 0 ? QStringLiteral("#%1").arg(ch) : controls.at(i).face;
+    auto faceOf = [&layout](quint32 ch) {
+        return layout.faceHeardOn(ch);
     };
     for (DeskRecord::Role r : { DeskRecord::Go, DeskRecord::Back, DeskRecord::Stop, DeskRecord::GrandMaster })
     {

@@ -24,6 +24,9 @@
 #include <QDir>
 #include <QBuffer>
 #include <QXmlStreamWriter>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include "surfacesim_test.h"
 #include "show.h"
@@ -2055,6 +2058,367 @@ QList<int> sentTo(SimMidiDevice &board, quint32 channel)
         if (o.channel == channel)
             out << int(o.value);
     return out;
+}
+
+/* The iCON P1-M's layout against section 2.1 of SURFACE_DEFAULTS.md (iCON's
+   manual, p. 9), read from the file itself: eight faders, not nine; the
+   strips' keys beside each fader; the maker's published counts and shape; and
+   the right-hand section (DAW keys, layer keys, the 4 x 4 screen, bank and
+   channel keys, automation row, one row of transport, Master, Move, jog and
+   Zoom) drawn right of the strips, in the manual's order. */
+void SurfaceSim_Test::theIconP1mIsDrawnWithEightFadersAndItsRightHandSection()
+{
+    QVERIFY(!SurfaceLayout::builtInFiles().isEmpty());     // the resource is there
+    QFile f(QStringLiteral(":/surfacelayouts/iCON-P1-M.layout.json"));
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
+    const QJsonArray controls = root.value("controls").toArray();
+    const QJsonArray printed = root.value("printed").toArray();
+    auto num = [](const QJsonObject &o, const char *k) { return o.value(QLatin1String(k)).toDouble(); };
+    auto byFace = [&](const QString &face, int nth = 0) {
+        int seen = 0;
+        for (const QJsonValue &v : printed)
+            if (v.toObject().value("face").toString() == face && seen++ == nth)
+                return v.toObject();
+        for (const QJsonValue &v : controls)
+            if (v.toObject().value("face").toString() == face && seen++ == nth)
+                return v.toObject();
+        return QJsonObject();
+    };
+
+    // Eight faders, left to right, channels 1-8; the board has no ninth.
+    QList<QJsonObject> faders;
+    for (const QJsonValue &v : controls)
+        if (v.toObject().value("kind").toString() == QLatin1String("fader"))
+            faders << v.toObject();
+    QCOMPARE(int(faders.size()), 8);
+    for (int i = 1; i < faders.size(); ++i)
+        QVERIFY(num(faders.at(i), "x") > num(faders.at(i - 1), "x"));
+    // Fader 8 also speaks as the master (MIDI channel 9) while the Master key is lit.
+    QVERIFY(faders.at(7).value("also").toArray().contains(33281));
+    for (int i = 0; i < 7; ++i)
+        QVERIFY(faders.at(i).value("also").toArray().isEmpty());
+    QVERIFY(byFace(QStringLiteral("MASTER")).isEmpty());
+
+    // A name band above each fader, clear of it, for the strip's job.
+    for (const QJsonObject &fd : std::as_const(faders))
+    {
+        const QJsonArray band = fd.value("band").toArray();
+        QVERIFY2(band.size() == 4, "a fader has no name band");
+        QVERIFY(band.at(1).toDouble() + band.at(3).toDouble() <= num(fd, "y"));
+        QVERIFY(band.at(2).toDouble() >= 1.3);
+    }
+    // Each strip: a meter and the REC / SOLO / MUTE / SEL stack, to the right of the fader at mid height.
+    for (int i = 0; i < 8; ++i)
+    {
+        const QJsonObject fd = faders.at(i);
+        const double mid = num(fd, "y") + num(fd, "h") / 2;
+        double lastY = -1;
+        for (const char *face : { "REC", "SOLO", "MUTE", "SEL" })
+        {
+            const QJsonObject k = byFace(QLatin1String(face), i);
+            QVERIFY2(!k.isEmpty(), face);
+            QVERIFY2(num(k, "x") >= num(fd, "x") + num(fd, "w"), face);
+            QVERIFY2(num(k, "y") > lastY, face);
+            QVERIFY2(num(k, "y") > mid - 2.2 && num(k, "y") + num(k, "h") < mid + 2.2, face);
+            lastY = num(k, "y");
+        }
+        int meters = 0;
+        for (const QJsonValue &v : printed)
+        {
+            const QJsonObject m = v.toObject();
+            if (m.value("kind").toString() == QLatin1String("meter") && num(m, "x") >= num(fd, "x") - 0.6
+                && num(m, "x") < num(fd, "x") + num(fd, "w") && num(m, "y") < num(fd, "y"))
+                ++meters;
+        }
+        QCOMPARE(meters, 1);
+    }
+
+    // The maker's numbers, and the drawing holds to them.
+    const QJsonObject pub = root.value("published").toObject();
+    QVERIFY2(!pub.isEmpty(), "no published block");
+    QCOMPARE(num(pub, "widthMm"), 405.0);
+    QCOMPARE(num(pub, "heightMm"), 204.0);
+    QVERIFY(!pub.value("source").toString().isEmpty());
+    const QJsonObject counts = pub.value("counts").toObject();
+    QCOMPARE(counts.value("fader").toInt(), 8);
+    QCOMPARE(counts.value("encoder").toInt(), 9);       // eight V-Pots and the jog wheel
+    QCOMPARE(counts.value("panel").toInt(), 16);
+    QCOMPARE(counts.value("meter").toInt(), 8);
+    QCOMPARE(counts.value("layer").toInt(), 5);
+    int panels = 0, meters = 0, layers = 0, keys = 0, encoders = 0;
+    for (const QJsonValue &v : controls)
+    {
+        const QJsonObject c = v.toObject();
+        const QString kind = c.value("kind").toString();
+        if (c.value("shape").toString() == QLatin1String("panel"))
+            ++panels;
+        else if (kind == QLatin1String("button") && !c.value("sensor").toBool())
+            ++keys;
+        encoders += kind == QLatin1String("encoder") || kind == QLatin1String("knob");
+    }
+    for (const QJsonValue &v : printed)
+    {
+        const QString kind = v.toObject().value("kind").toString();
+        panels += kind == QLatin1String("panel");
+        meters += kind == QLatin1String("meter");
+        layers += kind == QLatin1String("layer");
+        keys += kind == QLatin1String("key");
+    }
+    QCOMPARE(panels, counts.value("panel").toInt());
+    QCOMPARE(meters, counts.value("meter").toInt());
+    QCOMPARE(layers, counts.value("layer").toInt());
+    QCOMPARE(keys, counts.value("key").toInt());
+    QCOMPARE(encoders, counts.value("encoder").toInt());
+    const double aspect = num(root, "width") / num(root, "height");
+    QVERIFY2(qAbs(aspect / (405.0 / 204.0) - 1.0) <= 0.02, qPrintable(QString::number(aspect)));
+
+    // The right-hand section is right of the last strip, in the manual's order.
+    const double strips = num(faders.last(), "x") + num(faders.last(), "w");
+    QList<QJsonObject> right;
+    for (const QJsonArray *a : { &controls, &printed })
+        for (const QJsonValue &v : *a)
+            if (num(v.toObject(), "x") > strips + 0.5)
+                right << v.toObject();
+    QVERIFY2(right.size() >= 16 + 5 + 3 + 6 + 6 + 6, qPrintable(QString::number(right.size())));
+    // 4 x 4 screen panels: four columns, four rows, SHIFT and TRACK on the first row, F1-F8 under them.
+    QSet<int> px, py;
+    for (const QJsonObject &o : std::as_const(right))
+        if (o.value("shape").toString() == QLatin1String("panel") || o.value("kind").toString() == QLatin1String("panel"))
+        {
+            px << qRound(num(o, "x") * 10);
+            py << qRound(num(o, "y") * 10);
+        }
+    QCOMPARE(int(px.size()), 4);
+    QCOMPARE(int(py.size()), 4);
+    QCOMPARE(num(byFace("SHIFT"), "y"), num(byFace("TRACK"), "y"));
+    QVERIFY(num(byFace("SHIFT"), "x") < num(byFace("TRACK"), "x"));
+    QVERIFY(num(byFace("F1"), "y") > num(byFace("SHIFT"), "y"));
+    QCOMPARE(num(byFace("F5"), "y"), num(byFace("F8"), "y"));
+    QVERIFY(num(byFace("F5"), "y") > num(byFace("F1"), "y"));
+    QCOMPARE(byFace("SHIFT").value("shape").toString(), QStringLiteral("panel"));
+    // Layer keys in a column, left of the screen: blue, green, orange, U1, U2.
+    QStringList layerFaces;
+    double layerX = -1, lastY = -1;
+    for (const QJsonValue &v : printed)
+        if (v.toObject().value("kind").toString() == QLatin1String("layer"))
+        {
+            layerFaces << v.toObject().value("face").toString();
+            layerX = layerX < 0 ? num(v.toObject(), "x") : layerX;
+            QCOMPARE(num(v.toObject(), "x"), layerX);
+            QVERIFY(num(v.toObject(), "y") > lastY);
+            lastY = num(v.toObject(), "y");
+            QVERIFY(num(v.toObject(), "x") + num(v.toObject(), "w") <= num(byFace("SHIFT"), "x"));
+        }
+    QCOMPARE(layerFaces, QStringList({ "Blue", "Green", "Orange", "U1", "U2" }));
+    // DAW 1-3 on top; then channel, bank, Flip, Lock; the automation row; ONE row of six transport keys.
+    QVERIFY(num(byFace("DAW 3"), "y") < num(byFace("Blue"), "y"));
+    const QStringList chanRow = { "◀ CH", "CH ▶", "◀ BANK", "BANK ▶", "Flip", "Lock" };
+    const QStringList autoRow = { "Off", "Read", "Trim", "Write", "Latch", "Touch" };
+    const QStringList transport = { "REW", "FF", "LOOP", "STOP", "PLAY", "● REC" };
+    for (const QStringList *row : { &chanRow, &autoRow, &transport })
+        for (int i = 0; i < row->size(); ++i)
+        {
+            const QJsonObject k = byFace(row->at(i));
+            QVERIFY2(!k.isEmpty(), qPrintable(row->at(i)));
+            QCOMPARE(num(k, "y"), num(byFace(row->first()), "y"));
+            if (i > 0)
+                QVERIFY(num(k, "x") > num(byFace(row->at(i - 1)), "x"));
+        }
+    QVERIFY(num(byFace("Flip"), "y") < num(byFace("Off"), "y"));
+    QVERIFY(num(byFace("Off"), "y") < num(byFace("REW"), "y"));
+    QVERIFY(num(byFace("REW"), "y") < num(byFace("Master"), "y"));
+    QVERIFY(num(byFace("Shuf"), "y") == num(byFace("Master"), "y"));
+    QVERIFY(num(byFace("Master"), "y") < num(byFace("Jog"), "y"));
+    QVERIFY(num(byFace("Navi"), "x") < num(byFace("Jog"), "x"));
+    QVERIFY(num(byFace("Focus"), "x") > num(byFace("Jog"), "x") + num(byFace("Jog"), "w") - 0.01);
+    QCOMPARE(byFace("Master").value("local").toBool(), true);       // the board's own key
+    QCOMPARE(byFace("Lock").value("local").toBool(), true);
+}
+
+/* Q371 B: fader 8 is group 8; the Grand Master is fader 8 only while the
+   board's Master key is lit (the board then sends it as the master fader,
+   MIDI channel 9). With Master off, fader 8 never moves the Grand Master;
+   with it lit, it never moves group 8. */
+void SurfaceSim_Test::theIconP1mGrandMasterIsFader8OnlyWhileMasterIsLit()
+{
+    loadAllProfiles(m_doc);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QList<FixtureGroup *> groups;
+    for (int i = 0; i < 8; ++i)
+    {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(QStringLiteral("G%1").arg(i + 1));
+        m_doc->addFixtureGroup(g);
+        groups << g;
+    }
+    m_doc->controlMap()->setDumpWindowMs(0);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    for (const QString &port : kP1mPorts)
+        SurfaceAutoPatch::setDeclined(port, false);
+    ap->setDelay(0);
+    ap->setEnabled(true, false);
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_networkDmx = false;
+    m_stub->m_hasFeedback = true;
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    m_stub->m_lineNames = kP1mPorts;
+    emit m_stub->configurationChanged();
+    QTRY_COMPARE(patched.count(), 1);
+    const quint32 u = patched.first().at(0).toUInt();
+    settle();
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    p1m.takeOutput();
+
+    /* The board's own two ways of sending its eighth fader: the layout says
+       which channel Master mode uses (fader 8's "also"); the sim sends what
+       the lit key makes the board send. */
+    const SurfaceLayout layout = SurfaceLayout::forProfile(QStringLiteral("iCON P1-M"));
+    QVERIFY(layout.isValid());
+    const SurfaceLayout::Control &f8 = layout.controls().at(layout.indexOf(29185));
+    QVERIFY2(f8.isFader() && !f8.also.isEmpty(), "fader 8 has no master-mode channel in the layout");
+    auto fader8 = [&](bool masterLit, int value) {
+        const quint32 ch = masterLit ? f8.also.first() : f8.channel;
+        return p1m.raw(p1mFader(int(ch >> 12) + 1, value));
+    };
+    // The one fader on the drawing, and no other that answers on channel 9.
+    int faders = 0;
+    for (const SurfaceLayout::Control &c : layout.controls())
+        faders += c.isFader();
+    QCOMPARE(faders, 8);
+    QCOMPARE(layout.roleChannel(QStringLiteral("gm")), f8.also.first());
+    QCOMPARE(layout.indexOf(layout.roleChannel(QStringLiteral("gm"))), layout.indexOf(29185));
+
+    FixtureGroup *eighth = groups.last();
+    eighth->setMasterLevel(100);
+    iom->setGrandMasterValue(200);
+    settle();
+    QTest::qWait(600);      // past the Grand Master's dump window (GrandMasterPickup::DumpMs): what follows is a hand
+    p1m.takeOutput();
+
+    // Master off: a hand on fader 8 (note 111) moves group 8, the Grand Master stays.
+    QVERIFY(p1m.noteOn(1, 111, 127));
+    QVERIFY(fader8(false, 100));
+    QVERIFY(fader8(false, 80));
+    QVERIFY(fader8(false, 60));
+    settle();
+    QCOMPARE(int(eighth->masterLevel()), 60);
+    QCOMPARE(int(iom->grandMasterValue()), 200);
+    QVERIFY(p1m.noteOn(1, 111, 0));
+    settle();
+
+    // Master lit: the same hand now moves the Grand Master (sensor note 112), group 8 stays.
+    QVERIFY(p1m.noteOn(1, 112, 127));
+    QVERIFY(fader8(true, 200));
+    QVERIFY(fader8(true, 160));
+    QVERIFY(fader8(true, 120));
+    settle();
+    QVERIFY2(qAbs(int(iom->grandMasterValue()) - 120) <= 2, qPrintable(QString::number(iom->grandMasterValue())));
+    QCOMPARE(int(eighth->masterLevel()), 60);
+    QVERIFY(p1m.noteOn(1, 112, 0));
+    settle();
+
+    // Master off again: back to group 8, the Grand Master where the hand left it.
+    const int gm = int(iom->grandMasterValue());
+    QVERIFY(p1m.noteOn(1, 111, 127));
+    QVERIFY(fader8(false, 60));
+    QVERIFY(fader8(false, 40));
+    settle();
+    QCOMPARE(int(eighth->masterLevel()), 40);
+    QCOMPARE(int(iom->grandMasterValue()), gm);
+    QVERIFY(p1m.noteOn(1, 111, 0));
+
+    QVERIFY(ap->undo(u));
+    for (const QString &port : kP1mPorts)
+        SurfaceAutoPatch::setDeclined(port, false);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
+}
+
+/* The strips bank by the board's eight faders (not seven, not nine) and the
+   Grand Master is never banked: 20 groups, three banks, the last one short. */
+void SurfaceSim_Test::theIconP1mBanksByEightAndNeverBanksTheMaster()
+{
+    loadAllProfiles(m_doc);
+    QList<quint32> groups;
+    for (int i = 0; i < 20; ++i)
+    {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(QStringLiteral("G%1").arg(i + 1));
+        m_doc->addFixtureGroup(g);
+        groups << g->id();
+    }
+    std::sort(groups.begin(), groups.end());
+    ControlMap *cm = m_doc->controlMap();
+    cm->setDumpWindowMs(0);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    for (const QString &port : kP1mPorts)
+        SurfaceAutoPatch::setDeclined(port, false);
+    ap->setDelay(0);
+    ap->setEnabled(true, false);
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_networkDmx = false;
+    m_stub->m_hasFeedback = true;
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    m_stub->m_lineNames = kP1mPorts;
+    emit m_stub->configurationChanged();
+    QTRY_COMPARE(patched.count(), 1);
+    const quint32 u = patched.first().at(0).toUInt();
+    settle();
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    BoardTransport *bt = cm->transport();
+    const SurfaceLayout layout = SurfaceLayout::forProfile(QStringLiteral("iCON P1-M"));
+    int drawnFaders = 0;
+    for (const SurfaceLayout::Control &c : layout.controls())
+        drawnFaders += c.isFader();
+    QCOMPARE(drawnFaders, 8);
+    QCOMPARE(layout.strips().count(), 8);       // every drawn fader is a strip: the bank is as wide as the board
+
+    auto levelOf = [&](int strip) { return cm->bindingOn(u, (quint32(strip) << 12) | 513u); };
+    for (int bank = 0; bank < 3; ++bank)
+    {
+        QCOMPARE(bt->bankOffset(u), bank * 8);
+        for (int strip = 0; strip < 8; ++strip)
+        {
+            const int g = bank * 8 + strip;
+            if (g < groups.size())
+            {
+                QVERIFY2(levelOf(strip) != nullptr, qPrintable(QStringLiteral("bank %1 strip %2").arg(bank).arg(strip)));
+                QCOMPARE(levelOf(strip)->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.at(g)));
+            }
+            else
+                QVERIFY(levelOf(strip) == nullptr);
+        }
+        // The master channel is the desk's in every bank, never a group's.
+        QVERIFY(m_doc->deskRecord()->isLive(DeskRecord::GrandMaster));
+        QCOMPARE(m_doc->deskRecord()->binding(DeskRecord::GrandMaster).channel, kP1mMaster);
+        QVERIFY(cm->bindingsOn(u, kP1mMaster).isEmpty());
+        QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues · %1-%2").arg(bank * 8 + 1).arg(bank * 8 + 8));
+        if (bank < 2)
+        {
+            QVERIFY(p1m.tap(QStringLiteral("Bank right")));
+            settle();
+        }
+    }
+    // The last bank is short (groups 17-20): the next one is refused, and back is 8 again.
+    QVERIFY(p1m.tap(QStringLiteral("Bank right")));
+    settle();
+    QCOMPARE(bt->bankOffset(u), 16);
+    for (int bank = 1; bank >= 0; --bank)
+    {
+        QVERIFY(p1m.tap(QStringLiteral("Bank left")));
+        settle();
+        QCOMPARE(bt->bankOffset(u), bank * 8);
+    }
+    QVERIFY(p1m.tap(QStringLiteral("Bank left")));       // already at the first
+    settle();
+    QCOMPARE(bt->bankOffset(u), 0);
+
+    QVERIFY(ap->undo(u));
+    for (const QString &port : kP1mPorts)
+        SurfaceAutoPatch::setDeclined(port, false);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
 }
 
 void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
