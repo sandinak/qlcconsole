@@ -86,6 +86,10 @@ private slots:
     /** Board Q369: Settings ▸ General ▸ Show Controls has the guard's
      *  three choices, the default first; OK applies it. */
     void settingsChoosesTheBlackoutKeyGuard();
+    /** Board Q380: the PMJ has a stop and it is two keys: no single control
+     *  stops; Set + O stops, in either order; the chord is never a Blind or
+     *  a Blackout as well; O alone is still the Blackout key. */
+    void setAndOStopTheShow();
     /** Q369: the PMJ replugged with O held in its state dump changes
      *  nothing after 1.5 s, in Design or Operate; a release and a fresh
      *  press count. */

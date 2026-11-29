@@ -1084,3 +1084,86 @@ int main(int argc, char **argv)
 }
 
 
+
+void PmjSim_Test::setAndOStopTheShow()
+{
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    OutputRuleKeeper *rules = doc->outputRuleKeeper();
+    BlackoutKeyGuard *guard = doc->controlMap()->blackoutGuard();
+    auto back = qScopeGuard([&]() {
+        guard->cancel();
+        iom->setBlackout(false);
+        iom->setOutputInhibited(false);
+        rules->noteGo();
+        doc->setMode(Doc::Design);
+        settle(30);
+    });
+    doc->setMode(Doc::Design);
+    settle(30);
+    rules->noteGo();
+    QVERIFY(!rules->emergencyStopped());
+
+    // No single control of the board stops the show.
+    const QMap<quint32, QLCInputChannel *> chans = m_pmj->profile()->channels();
+    for (auto it = chans.constBegin(); it != chans.constEnd(); ++it)
+    {
+        QVERIFY2(m_pmj->tap(it.value()->name(), 5), qPrintable(m_pmj->lastError()));
+        settle(5);
+        QVERIFY2(!rules->emergencyStopped(),
+                 qPrintable(QStringLiteral("%1 stopped the show on one press").arg(it.value()->name())));
+    }
+    iom->setBlackout(false);
+    iom->setOutputInhibited(false);
+    doc->masterTimer()->stopAllFunctions();
+    settle(30);
+    rules->noteGo();
+
+    // O alone is still Blackout; Set alone is still Blind (when it is let go).
+    QVERIFY(m_pmj->tap(QStringLiteral("O"), 40));
+    settle(30);
+    QVERIFY(iom->blackout());
+    QVERIFY(m_pmj->tap(QStringLiteral("O"), 40));
+    settle(30);
+    QVERIFY(!iom->blackout());
+    QVERIFY(m_pmj->tap(QStringLiteral("Set"), 40));
+    settle(30);
+    QVERIFY(iom->outputInhibited());
+    QVERIFY(m_pmj->tap(QStringLiteral("Set"), 40));
+    settle(30);
+    QVERIFY(!iom->outputInhibited());
+    QVERIFY(!rules->emergencyStopped());
+
+    // Set held, then O: the stop, and neither a Blackout nor a Blind.
+    QVERIFY(m_pmj->chord({ QStringLiteral("Set"), QStringLiteral("O") }, 60));
+    settle(30);
+    QVERIFY2(rules->emergencyStopped(), "Set + O did not stop the show");
+    QVERIFY2(!iom->blackout(), "Set + O blacked out as well");
+    QVERIFY2(!iom->outputInhibited(), "Set + O toggled Blind as well");
+    rules->noteGo();
+
+    // O first, then Set: the stop too.
+    QVERIFY(m_pmj->chord({ QStringLiteral("O"), QStringLiteral("Set") }, 60));
+    settle(30);
+    QVERIFY2(rules->emergencyStopped(), "O + Set did not stop the show");
+    QVERIFY2(!iom->outputInhibited(), "O + Set toggled Blind as well");
+    iom->setBlackout(false);
+    rules->noteGo();
+
+    // Operate: Set held, O held through the hold: stopped, and O never blacks out.
+    doc->setMode(Doc::Operate);
+    settle(30);
+    guard->setHoldMs(200);
+    QVERIFY(m_pmj->press(QStringLiteral("Set")));
+    QVERIFY(m_pmj->press(QStringLiteral("O")));
+    settle(30);
+    QVERIFY2(rules->emergencyStopped(), "Set + O did not stop in Operate");
+    QVERIFY(!guard->isArming());
+    QTest::qWait(400);
+    QVERIFY2(!iom->blackout(), "the O of the stop chord blacked out after the hold");
+    QVERIFY(m_pmj->release(QStringLiteral("O")));
+    QVERIFY(m_pmj->release(QStringLiteral("Set")));
+    settle(30);
+    QVERIFY(!iom->outputInhibited());
+    guard->setHoldMs(BlackoutKeyGuard::kHoldMs);
+}

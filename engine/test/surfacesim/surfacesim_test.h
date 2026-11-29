@@ -233,6 +233,22 @@ private slots:
      *  "midi:None". */
     void aBoardWithParenthesesKeepsItsRoles();
 
+    /* Board Q373-Q375, Q374: no stop is on one control that can be hit by
+       accident (docs/design/SURFACE_DEFAULTS.md, 2.1, 2.3, 2.4). */
+    /** The APC mini mk2: Shift is a Shift (a bare one stops nothing and no
+     *  single control stops); Shift + Scene 8 stops; a bare Scene 8 says
+     *  so; after a stop Scene 1 alone does not release it, Shift + Scene 1
+     *  does; a stop seeded on Shift by an earlier build moves to Scene 8. */
+    void theApcMiniMk2StopNeedsShiftAndScene8();
+    /** The iCON P1-M: no single control stops; STOP + RECORD stops, in
+     *  either order; Shift + STOP no longer does; a bare STOP says how; in
+     *  the Timeline's hold the chord lets go of the Timeline's stop. */
+    void theP1mStopIsStopAndRecordTogether();
+    /** The APC64's touch strip 8, the Grand Master: a touch far from the
+     *  lit dot changes nothing (down to 0 too), one near it follows, and
+     *  the next touch picks up again; a sweep of where a touch starts. */
+    void theApc64TouchStripPicksUpNearTheDot();
+
 private:
     Doc *m_doc = nullptr;
     IOPluginStub *m_stub = nullptr;

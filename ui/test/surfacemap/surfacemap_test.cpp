@@ -638,6 +638,49 @@ void SurfaceMap_Test::aBareStopSaysShiftStopInTheFooter()
     QCOMPARE(fired.count(), 1);
 }
 
+void SurfaceMap_Test::aBareStopKeySaysHowItStopsOnTheMiniAndTheP1m()
+{
+    struct Row { QString port, profileName, file, bare, chordFirst, chordSecond, words; };
+    const QList<Row> rows = {
+        { QStringLiteral("APC mini mk2 Control"), QStringLiteral("Akai APC Mini mk2"), QStringLiteral("Akai-APCMini-mk2.qxi"),
+          QStringLiteral("#247"), QStringLiteral("#250"), QStringLiteral("#247"),
+          QStringLiteral("APC mini: Shift + Scene 8 stops.") },
+        { QStringLiteral("iCON P1-M Port 1"), QStringLiteral("iCON P1-M"), QStringLiteral("iCON-P1-M.qxi"),
+          QStringLiteral("Stop"), QStringLiteral("Stop"), QStringLiteral("Record"),
+          QStringLiteral("P1-M: STOP + RECORD stops.") } };
+    for (const Row &row : rows)
+    {
+        dropDoc();
+        App app;
+        app.init();
+        Doc *doc = app.doc();
+        QDir dir(QStringLiteral("../../../engine/test/iopluginstub"));
+        dir.setFilter(QDir::Files);
+        dir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+        doc->ioPluginCache()->load(dir);
+        IOPluginStub *stub = stubOf(doc);
+        QVERIFY(stub != nullptr);
+        stub->m_lineNames.clear();
+        SimMidiDevice board(doc, stub, row.port, 0, row.profileName, profile(row.file));
+        QVERIFY2(board.plug(), qPrintable(board.lastError()));
+        app.show();
+        settle();
+        QVERIFY(doc->deskRecord()->isLive(DeskRecord::Stop));
+        QSignalSpy fired(doc->deskRecord(), &DeskRecord::fired);
+        QVERIFY(board.press(row.bare));
+        QVERIFY(board.release(row.bare));
+        settle();
+        QCOMPARE(fired.count(), 0);
+        QCOMPARE(app.statusBar()->currentMessage(), row.words);
+        QVERIFY(board.press(row.chordFirst));
+        QVERIFY(board.press(row.chordSecond));
+        QVERIFY(board.release(row.chordSecond));
+        QVERIFY(board.release(row.chordFirst));
+        settle();
+        QCOMPARE(fired.count(), 1);
+    }
+}
+
 void SurfaceMap_Test::aFooterClickNeverGoesLive()
 {
     dropDoc();
