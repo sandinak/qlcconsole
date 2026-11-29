@@ -165,6 +165,23 @@ QColor SurfaceLayout::lampColour(uchar sent) const
     return m_lampColours.at(v);
 }
 
+int SurfaceLayout::keySizeIndex(const Control &c) const
+{
+    const QString kind = c.kind == Pad ? QStringLiteral("pad") : c.kind == Button ? QStringLiteral("button") : QString();
+    for (int i = 0; i < m_keySizes.size(); ++i)
+    {
+        const KeySize &k = m_keySizes.at(i);
+        if (!k.kind.isEmpty() && k.kind != kind)
+            continue;
+        if (!k.facePrefix.isEmpty() && !c.face.startsWith(k.facePrefix))
+            continue;
+        if (k.maxW > 0 && c.rect.width() > k.maxW)
+            continue;
+        return i;
+    }
+    return -1;
+}
+
 SurfaceLayout SurfaceLayout::fromFile(const QString &path, QString *error)
 {
     initLayoutResources();
@@ -217,6 +234,34 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     for (const QJsonValue &v : display.value(QStringLiteral("shows")).toArray())
         l.m_displayShows << v.toString();
     l.m_unitMm = root.value(QStringLiteral("unitMm")).toDouble();
+    // "keys": what the labels are stuck on, and the real size of each kind of key.
+    {
+        auto surfaceOf = [](const QString &s) {
+            return s == QLatin1String("frosted") ? Frosted : s == QLatin1String("solid") ? Solid
+                   : s == QLatin1String("keycap") ? Keycap : s == QLatin1String("prelabelled") ? Prelabelled
+                   : SurfaceUnknown;
+        };
+        auto pairOf = [](const QJsonValue &v) {
+            const QJsonArray a = v.toArray();
+            return a.size() == 2 ? QSizeF(a.at(0).toDouble(), a.at(1).toDouble()) : QSizeF();
+        };
+        const QJsonObject keys = root.value(QStringLiteral("keys")).toObject();
+        l.m_keySurface = surfaceOf(keys.value(QStringLiteral("surface")).toString());
+        for (const QJsonValue &v : keys.value(QStringLiteral("sizes")).toArray())
+        {
+            const QJsonObject o = v.toObject();
+            KeySize k;
+            k.kind = o.value(QStringLiteral("kind")).toString();
+            k.facePrefix = o.value(QStringLiteral("face")).toString();
+            k.maxW = o.value(QStringLiteral("maxW")).toDouble();
+            k.mm = pairOf(o.value(QStringLiteral("mm")));
+            k.cover = pairOf(o.value(QStringLiteral("coverMm")));
+            k.pitch = pairOf(o.value(QStringLiteral("pitchMm")));
+            k.surface = o.contains(QStringLiteral("surface")) ? surfaceOf(o.value(QStringLiteral("surface")).toString())
+                                                              : l.m_keySurface;
+            l.m_keySizes << k;
+        }
+    }
     l.m_size = QSizeF(root.value(QStringLiteral("width")).toDouble(), root.value(QStringLiteral("height")).toDouble());
 
     for (const QJsonValue &v : root.value(QStringLiteral("sections")).toArray())

@@ -2394,7 +2394,7 @@ void SurfaceMap_Test::keyLabelsAtTheRealKeySizes()
     const QList<SurfaceKeyLabels::Page> pages = SurfaceKeyLabels::pages(mv);
     QCOMPARE(pages.size(), int(m_doc->controlMap()->surfacePages()->pageSet(0).pages().size()));
     QVERIFY(!pages.isEmpty());
-    // Only keys and pads, at the drawing's size in millimetres.
+    // Only keys and pads, at the size measured off the board, else the drawing's in millimetres.
     int keys = 0;
     for (const SurfaceLayout::Control &c : layout.controls())
         if (c.kind == SurfaceLayout::Button || c.kind == SurfaceLayout::Pad)
@@ -2403,7 +2403,8 @@ void SurfaceMap_Test::keyLabelsAtTheRealKeySizes()
     for (const SurfaceKeyLabels::Key &k : pages.first().keys)
     {
         const SurfaceLayout::Control &c = ctl(layout, k.channel);
-        QCOMPARE(k.mm.width(), c.rect.width() * layout.unitMm());
+        if (layout.keySizeIndex(c) < 0)     // a key the layout has no measured size for
+            QCOMPARE(k.mm.width(), c.rect.width() * layout.unitMm());
         QVERIFY(k.mm.width() > 5 && k.mm.height() > 5);
     }
     // A page says its own jobs: the page key of Beam is on the Beam page.

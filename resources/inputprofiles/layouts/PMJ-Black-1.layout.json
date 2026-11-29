@@ -90,5 +90,9 @@
     {"role": "back", "ch": 32907, "seed": false},
     {"role": "gm", "ch": 32768, "seed": false}
   ],
-  "unitMm": 19.05
+  "unitMm": 19.05,
+  "keys": {
+    "surface": "keycap",
+    "sizes": [ { "kind": "button", "maxW": 1.2, "mm": [14, 14], "coverMm": [18.5, 18.5] } ]
+  }
 }

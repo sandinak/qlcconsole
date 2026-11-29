@@ -86,5 +86,6 @@
     {"role": "back", "ch": 141, "seed": true},
     {"role": "gm", "ch": 10, "seed": true},
     {"role": "stop", "ch": 157, "seed": true}
-  ]
+  ],
+  "keys": { "surface": "prelabelled" }
 }

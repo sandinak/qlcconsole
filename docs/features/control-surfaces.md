@@ -605,15 +605,41 @@ Operate, as a show's trigger does.
   a second, so a board with no lamps and no screen still shows it; the page
   keys' lamps show it on the board, and a board's own screen is written
   with it where its device setup supports one (not built yet).
-- **Print Key Labels….** Under the board's name: a sheet of cut-out squares
-  at the board's real key sizes with what each key does, a set for each page
-  (the desk's and the show's jobs on every page), as an A4 PDF; or one label
-  a key on TZe tape, 12 mm (½ in), 18 mm (¾ in) or 24 mm (1 in) wide, for a Brother P-touch CUBE, at its 180
-  dpi, saved as a PDF or as pictures, or printed through the system's print
-  dialog (the Brother is picked when it is installed; there is no Bluetooth
-  setup in qlcconsole: pair it with the computer first). The key sizes follow
-  **Settings ▸ Units**. They are measured off each board's published size:
-  check one against a rule before you cut a sheet.
+- **Print Key Labels….** Under the board's name. One dialog makes everything
+  you stick on or keep beside the board:
+  - **Sheet (PDF).** A cut-out for each key of each page, at the key's real
+    size, with what the key does on that page. The pads of the **APC mini
+    mk2**, **APC64** and **APC40 mkII** (clip pads and the clip-stop row) are
+    cut at the size measured on the board and laid out at its real pitch, so a
+    strip of labels goes on in one go; the other keys are the drawing's size.
+    **Paper** is US Letter or A4 (the locale's to start). Print at 100%, never
+    "fit to page". **Fader strips** (a strip for each row of faders, 12 high,
+    cut to sit under them, one cell a fader) and the **Legend card** (one page
+    for each page of the board: the board drawn with each control's job on it,
+    at its real size when it fits the paper, else scaled; laminate it and keep
+    it beside the board) can each be switched off.
+  - **Labels.** What the keys are decides the choices. **Frosted backlit pads**
+    (APC mini mk2, APC64, APC40 mkII): *On top* (paper or vinyl, opaque ink: the
+    pad's colour still shows round it) or *Clear film or tape: ink only* (crop
+    marks instead of a box, the legend centred, the whole pad lights through;
+    use clear laser or inkjet film, or clear TZe tape). **Solid unlit pads**
+    (LPD8): opaque labels, plain paper or vinyl. **Backlit caps that come off**
+    (the PMJ's Cherry MX): *Clear ink* on a clear cap, centred on the light, or
+    a *Full cover* the size of the cap (18.5 across) that hides the printed
+    legend. **Keys that come pre-labelled** (FaderPort 2, P1-M, MaizeDMX):
+    *Full cover* is the first choice, so the maker's legend does not fight
+    ours; the legend card says where its legend and our job differ.
+  - **Tape.** One label a key on TZe tape, 12 mm (½ in), 18 mm (¾ in) or
+    24 mm (1 in) wide, for a Brother P-touch CUBE, at its 180 dpi, saved as a
+    PDF or as pictures, or printed through the system's print dialog (the
+    Brother is picked when it is installed; there is no Bluetooth setup in
+    qlcconsole: pair it with the computer first). Use clear TZe on backlit
+    pads.
+
+  The key sizes follow **Settings ▸ Units**. The measured ones are from the
+  owner's boards; the others come from the drawing's published size and the
+  LPD8's 30 across is an estimate: check one against a rule before you cut a
+  sheet (see **Key labels** in the checklist below).
 - The map is a picture of the board's jobs: assign a scene, cue or hit
   from the thing (right-click a cue list, cue or hit ▸ **Assign to
   Control…**; a scene or effect in the Classic QLC+ view) or from the
@@ -2163,6 +2189,29 @@ Unplug the board first if it is plugged in.
    Stop All button, the desk's stop, the pad and the phone, press it with a
    Show-only fogger at full. *Expect:* the fogger cuts at once every time
    and the footer says *held: emergency stop* until the next GO.
+
+**Key labels (Print Key Labels…, on his boards)**
+
+1. Open the board's map ▸ **Print Key Labels…**, choose **Sheet**, your paper,
+   **Save PDF…**. Print at **100%** (no fit to page) and lay the sheet on the
+   board. *Expect:* each pad's cut lies over its pad, the gap between cuts is
+   the gap between pads (APC mini mk2 and APC64 and APC40 mkII), and the
+   clip-stop row's cuts are narrower than the clip pads'.
+2. Cut one label for a frosted pad (*On top*) and stick it. *Expect:* it sits
+   inside the pad edge with no rubber covered, and the pad's colour shows
+   round it.
+3. Choose **Clear film or tape: ink only**, print on clear film and stick it
+   on a lit pad. *Expect:* the pad's colour comes through everywhere but the
+   letters, and the legend is centred on the lit area.
+4. On the PMJ with a clear Cherry MX cap: print **Clear ink**, put the label
+   in the cap. *Expect:* the legend is centred on the light. Print **Full
+   cover** for a cap that carries a legend. *Expect:* it covers the old one
+   and the cap still fits (18.5 across).
+5. Print the **legend card** at 100%. *Expect:* the board lies on its drawing
+   (when the paper is big enough), and each control's job is written on it; on
+   a board bigger than the paper the card says it is scaled to fit.
+6. Print the **fader strips** and lay one under a row of faders. *Expect:* it
+   is as wide as the row and each cell is under its fader.
 
 ## See also
 

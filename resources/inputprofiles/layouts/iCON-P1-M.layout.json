@@ -176,5 +176,6 @@
     {"ch": 187, "job": "blackout"},
     {"ch": 188, "job": "fadeStop", "n": 5},
     {"ch": 189, "job": "clearSelection"}
-  ]
+  ],
+  "keys": { "surface": "prelabelled" }
 }

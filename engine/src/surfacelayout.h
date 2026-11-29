@@ -199,6 +199,37 @@ public:
      *  the key label sheets); 0: not known. Measured off the board's
      *  published size, to be checked with a rule. */
     double unitMm() const { return m_unitMm; }
+
+    /** What a printed key label is stuck on ("keys": {"surface": ...}):
+     *  Frosted: a backlit pad under a frosted cover (the APC pads), so a
+     *  label sits on top and may be clear, ink only; Solid: an unlit pad
+     *  (the LPD8), an opaque label; Keycap: a backlit key whose cap comes
+     *  off (the PMJ's Cherry MX), clear ink on a clear cap, or a full
+     *  cover; Prelabelled: keys that already carry the maker's legend
+     *  (FaderPort 2, P1-M, MaizeDMX), a cover that hides it. Unknown: not
+     *  said. */
+    enum KeySurface { SurfaceUnknown, Frosted, Solid, Keycap, Prelabelled };
+    /** The real size of a group of keys, as measured off the board (the
+     *  drawing is only a picture): "keys": {"sizes": [{"kind": "pad",
+     *  "face": "Clip stop", "maxW": 1.2, "mm": [21, 10], "pitchMm": [24, 15],
+     *  "coverMm": [18.5, 18.5]}]}. The first rule whose kind (button / pad),
+     *  face prefix and largest drawn width match a control wins. @a mm is
+     *  the label's cut (the pad, or a cap's legend window), @a cover the
+     *  size that hides the whole cap, @a pitch the distance from one key's
+     *  start to the next across and down (a sheet is laid out at it). All
+     *  millimetres, as stored; 0: not given (the drawing times unitMm()). */
+    struct KeySize
+    {
+        QString kind;           //!< "button", "pad" or empty: either
+        QString facePrefix;     //!< empty: any
+        double maxW = 0;        //!< drawn width, grid units; 0: any
+        QSizeF mm, cover, pitch;
+        KeySurface surface = SurfaceUnknown;    //!< empty in the file: the board's
+    };
+    KeySurface keySurface() const { return m_keySurface; }
+    const QList<KeySize> &keySizes() const { return m_keySizes; }
+    /** The index in keySizes() of @p c's rule; -1: none. */
+    int keySizeIndex(const Control &c) const;
     /** What its Board Log says when the board is set up ("setupNote"):
      *  what of its defaults needs a key or a screen of the board's own
      *  (the iCON P1-M's Master key, its touchscreen's SHIFT panel). */
@@ -327,6 +358,8 @@ private:
     QString m_guardedRelease;
     QSizeF m_size;
     double m_unitMm = 0;
+    KeySurface m_keySurface = SurfaceUnknown;
+    QList<KeySize> m_keySizes;
     QList<Control> m_controls;
     QList<Section> m_sections;
     QList<Printed> m_printed;
