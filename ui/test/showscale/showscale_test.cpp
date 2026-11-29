@@ -804,8 +804,8 @@ static HeapCount heapInUse()
    the mesh table is in the test. (One look, not the open stage as well:
    on val a frame of this rig is 80 ms, and two looks took 12 s.)
 
-   Asserted: after 10 frames, 60 more keep under 0.5 MB and 500 blocks of
-   heap (macOS, Linux; the bytes alone on Linux). Clean code over the 60
+   Asserted: after 10 frames (70 on Linux, see still()), 60 more keep under
+   0.5 MB and 500 blocks of heap (macOS, Linux; the bytes alone on Linux). Clean code over the 60
    (2026-11-28): val (macOS 26, Qt 6.9.3) +0.000 MB, +0 blocks; newaudio
    (macOS 27, Qt 6.12.0) +0.000 MB, +0 (over 1,200 frames, -0.85 and
    +0.03 MB). A leak injected into the overview's paint, 10 KB a frame,
@@ -861,7 +861,13 @@ void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
                   double fpFrom = 0, fpTo = 0; };
     auto still = [&]() {
         Look l;
-        for (int i = 0; i < warmUp; ++i)
+        /* Where heap blocks aren't counted (Linux: mallinfo2's bytes alone)
+           the arenas settle once over the first ~70 frames: +0.52 MB in
+           frames 10-70, then +0.013, -0.001, -0.001, +0.001 MB in the next
+           four windows of 60 (buildhost, 2026-11-29). So one more window
+           first there; a leak still grows every window. */
+        const int warm = heapInUse().blocks < 0 ? warmUp + measured : warmUp;
+        for (int i = 0; i < warm; ++i)
             frame();
         l.throws = overview->m_throws.size();
         l.meshes = overview->m_beamMeshes.size();
