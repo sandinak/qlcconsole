@@ -26,6 +26,8 @@
 
 #include "inputoutputmap.h"
 #include "encoderbank.h"
+#include "boardtransport.h"
+#include "controlmap.h"
 #include "doc.h"
 
 #define KXMLName QStringLiteral("Name")
@@ -89,7 +91,7 @@ const Preset kPresets[] = {
        dark: a Mackie ring takes a mode and a position, not a level. */
     { "icon-p1m", "iCON P1-M (V-Pots)",   // units-ok: the board P1-M, not a length
       "Its Mackie Control layer in iMap: the V-Pots send CC 16-23 (bit 6 the direction), their pushes are notes "
-      "32-39, BANK right and left (notes 47 and 46) step the banks. The rings stay dark.",
+      "32-39, SHIFT + BANK right and left (notes 47 and 46) step the banks (BANK alone pages the faders). The rings stay dark.",
       EncoderBank::SignedBit, true, 8, CC(16), NOTE(32), -1, NOTE(47), NOTE(46), -1, -1 },
     { "apc40", "Akai APC40 (knobs)",
       "The Device Control knobs, CC 16-23, sending their position (they stop at the ends); the rings are CC 24-31. "
@@ -434,6 +436,12 @@ void EncoderBank::setCoalesceMs(int ms)
 void EncoderBank::handleInput(quint32 universe, quint32 channel, uchar value)
 {
     if (!m_enabled || universe != m_device.universe)
+        return;
+    /* A mixer board's own keys (the P1-M's BANK, its strips, its transport)
+       are BoardTransport's: one key, one job (its Shift + BANK steps these
+       banks instead). */
+    if (m_doc->controlMap() != nullptr && m_doc->controlMap()->transport() != nullptr
+        && m_doc->controlMap()->transport()->owns(universe, channel))
         return;
 
     int i = indexIn(channel, m_device.encoders, m_device.encoderCount);

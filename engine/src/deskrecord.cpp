@@ -2020,7 +2020,8 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
     /* A mixer board in its Timeline mode (BoardTransport::owns(), the P1-M's
        TRACK): its PLAY plays the Timeline, not the Run tab's list. Shift+STOP
        is never taken from the desk: the emergency stop stays one chord away. */
-    if (desk && m_doc->controlMap() != nullptr && m_doc->controlMap()->transport()->owns(universe, channel))
+    if (desk && m_doc->controlMap() != nullptr && m_doc->controlMap()->transport()->owns(universe, channel)
+        && !(value == 0 && m_down.contains(k)))
         return;
 
     /* The press that taught a role is not a press of it, until its release.
@@ -2157,6 +2158,19 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
                 break;
             }
             m_down.insert(k);
+            /* A mixer board in its Timeline mode (BoardTransport): its PLAY
+               is not the Run tab's GO. After a stop, Shift+PLAY only releases
+               the stop; the cue list does not move. */
+            if (role == Go && m_doc->controlMap() != nullptr
+                && m_doc->controlMap()->transport()->mode(universe) == BoardTransport::Timeline
+                && m_doc->outputRuleKeeper() != nullptr && m_doc->outputRuleKeeper()->emergencyStopped())
+            {
+                m_doc->outputRuleKeeper()->noteGo();
+                if (SurfaceSetup *ss = m_doc->surfaceSetup())
+                    ss->boardLog()->note(universe, tr("Stop released (the Timeline mode: no GO)"));
+                emit fired(tr("Stop released"));
+                break;
+            }
             goPressed(role == Back);
             break;
         case HazardHold:

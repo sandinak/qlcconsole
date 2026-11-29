@@ -89,6 +89,8 @@ public:
         std::function<void(int)> zoom;       ///< zoom by steps (+ in)
         std::function<void(Track *)> selectTrack;
         std::function<Track *()> selectedTrack;
+        /** The show follows live timecode (it is slaved): never sought from a board. */
+        std::function<bool()> followsTimecode;
     };
     void setTimeline(const TimelineHandler &handler);
     /** The Timeline went away: every board in Timeline mode goes back to Cues, and says so. */
@@ -97,7 +99,9 @@ public:
 
     /** Whether @p universe's board has strips or transport keys. */
     bool isBoard(quint32 universe) const;
-    Mode mode(quint32 universe) const { return Mode(m_mode.value(universe, Cues)); }
+    /** Timeline only while the Timeline it was switched into is still the
+     *  one open (a new show, another show or none: Cues). */
+    Mode mode(quint32 universe) const;
     /** Switch @p universe's board (false and @p why when it can't: no
      *  Timeline open). A person's switch comes through handleInput(). */
     bool setMode(quint32 universe, Mode to, QString *why = nullptr);
@@ -133,6 +137,15 @@ public:
      *  the Timeline changing under it). */
     void refresh(quint32 universe);
     void refreshAll();
+    /** Every light, motor and name sent again, whether it changed or not
+     *  (a lamp test or a controller's setup gave the board back). */
+    void resend(quint32 universe);
+    void resendAll();
+    /** A new show (ControlMap::reset()): every board back to Cues, said;
+     *  nothing of the old show's kept (touches, banks, what was sent). */
+    void reset();
+    /** "P1-M": for what is said about a board. */
+    QString boardName(quint32 universe) const { return shortName(universe); }
 
 public slots:
     /** One input value (InputOutputMap::inputValueChanged). */
@@ -162,12 +175,17 @@ private:
     TimelineHandler m_timeline;
     QHash<quint32, int> m_mode;
     QHash<quint32, int> m_trackOffset;
-    QHash<quint32, int> m_groupOffset;
+    QHash<quint32, quint32> m_modeShow;  ///< the show a board was switched into the Timeline of
     QSet<quint32> m_shift;              ///< universes whose Shift is held
     QSet<quint64> m_touched;            ///< Timeline faders a hand is on
     QHash<quint64, int> m_sent;         ///< the last value sent to a control
     QHash<quint32, QByteArray> m_names;   ///< the scribble strip's last message
     bool m_refreshQueued = false;
+    /** the context of the tracks' connections: one set at a time */
+    QObject *m_trackWatch = nullptr;
+    /** In Operate with the Timeline running, a key that changes what it does
+     *  (STOP, pause, REW, FF) takes Shift: alone it is refused and said. */
+    bool guardedInOperate(quint32 universe, const SurfaceLayout &l, const QString &what);
 };
 
 /** @} */

@@ -342,6 +342,9 @@ ShowManager* ShowManager::instance()
 
 void ShowManager::clearContents()
 {
+    // A board in this Timeline's mode goes back to Cues (said), not on to the next show's.
+    if (!m_boardTransport.isNull() && s_instance == this)
+        m_boardTransport->clearTimeline();
     hideRightEditor();
     showSceneEditor(NULL);
     m_showview->resetView();
@@ -2401,6 +2404,10 @@ void ShowManager::registerBoardTransport()
             m_boardTransport->refreshAll();
     };
     h.selectedTrack = [this]() { return m_currentTrack; };
+    h.followsTimecode = [this]() {
+        return m_show != NULL && m_show->timecodeFollow() && m_doc->timecodeSource() != NULL
+               && m_doc->timecodeSource()->isRunning();
+    };
     m_boardTransport->setTimeline(h);
 }
 
@@ -2410,9 +2417,13 @@ void ShowManager::boardSeek(quint32 ms)
         return;
     if (m_show->isRunning() && !m_show->isPaused())
     {
+        // Never under live timecode: the show is slaved to it.
+        if (m_show->timecodeFollow() && m_doc->timecodeSource() != NULL && m_doc->timecodeSource()->isRunning())
+            return;
         m_show->stop(functionParent());
         m_show->stopAndWait();
         m_show->start(m_doc->masterTimer(), functionParent(), ms);
+        claimForShow();
     }
     m_showview->moveCursor(ms);
     slotUpdateTime(ms);
@@ -3293,6 +3304,8 @@ void ShowManager::clearUndo()
 
 void ShowManager::slotDocClearing()
 {
+    if (!m_boardTransport.isNull() && s_instance == this)
+        m_boardTransport->clearTimeline();
     m_showsCombo->clear();
     clearUndo();
     m_undoShowId = UINT_MAX;

@@ -59,9 +59,16 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
         // A board patched, or its profile changed: back to Cues, its strips lit.
         connect(iom, &InputOutputMap::inputPatchChanged, this, [this](quint32 u) {
             m_mode.remove(u);
+            m_modeShow.remove(u);
             m_trackOffset.remove(u);
             m_shift.remove(u);
             m_names.remove(u);
+            for (const quint64 k : m_touched.values())
+                if (quint32(k >> 32) == u)
+                    m_touched.remove(k);
+            for (const quint64 k : m_sent.keys())
+                if (quint32(k >> 32) == u)
+                    m_sent.remove(k);
             if (isBoard(u))
                 refresh(u);
         });
@@ -75,9 +82,67 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
  * The Timeline
  *****************************************************************************/
 
+void BoardTransport::reset()
+{
+    for (auto it = m_mode.constBegin(); it != m_mode.constEnd(); ++it)
+        if (it.value() == Timeline)
+        {
+            note(it.key(), tr("Mode: Cues (a new show)"));
+            emit said(tr("%1: a new show: back to Cues.").arg(shortName(it.key())));
+        }
+    const QList<quint32> were = m_mode.keys();
+    m_mode.clear();
+    m_modeShow.clear();
+    m_trackOffset.clear();
+    m_shift.clear();
+    m_touched.clear();
+    m_sent.clear();
+    m_names.clear();
+    for (quint32 u : were)
+        emit modeChanged(u);
+}
+
+BoardTransport::Mode BoardTransport::mode(quint32 universe) const
+{
+    if (m_mode.value(universe, Cues) != Timeline || !hasTimeline())
+        return Cues;
+    // Only the Timeline it was switched into: another show opened there is not it.
+    return m_modeShow.value(universe, 0xFFFFFFFF) == m_timeline.show()->id() ? Timeline : Cues;
+}
+
+void BoardTransport::resend(quint32 universe)
+{
+    for (const quint64 k : m_sent.keys())
+        if (quint32(k >> 32) == universe)
+            m_sent.remove(k);
+    m_names.remove(universe);
+    refresh(universe);
+}
+
+void BoardTransport::resendAll()
+{
+    m_sent.clear();
+    m_names.clear();
+    refreshAll();
+}
+
 void BoardTransport::setTimeline(const TimelineHandler &handler)
 {
     m_timeline = handler;
+    // A board in another show's Timeline: back to Cues, said (never on into this one).
+    const quint32 now = hasTimeline() ? m_timeline.show()->id() : 0xFFFFFFFF;
+    for (auto it = m_mode.begin(); it != m_mode.end(); ++it)
+        if (it.value() == Timeline && m_modeShow.value(it.key(), 0xFFFFFFFF) != now)
+        {
+            const quint32 u = it.key();
+            it.value() = Cues;
+            m_modeShow.remove(u);
+            note(u, tr("Mode: Cues (another show in the Timeline)"));
+            emit said(tr("%1: another show in the Timeline: back to Cues.").arg(shortName(u)));
+            emit modeChanged(u);
+            if (ControlMap *cm = m_doc->controlMap())
+                cm->resendFeedback();
+        }
     watchTracks();
     refreshAll();
 }
@@ -85,6 +150,8 @@ void BoardTransport::setTimeline(const TimelineHandler &handler)
 void BoardTransport::clearTimeline()
 {
     m_timeline = TimelineHandler();
+    delete m_trackWatch;
+    m_trackWatch = nullptr;
     for (auto it = m_mode.begin(); it != m_mode.end(); ++it)
         if (it.value() == Timeline)
         {
@@ -108,7 +175,14 @@ void BoardTransport::watchTracks()
 {
     Show *show = hasTimeline() ? m_timeline.show() : nullptr;
     if (show == nullptr)
+    {
+        delete m_trackWatch;
+        m_trackWatch = nullptr;
         return;
+    }
+    // One set of connections: the last show's (or this one's before a track was added) let go.
+    delete m_trackWatch;
+    m_trackWatch = new QObject(this);
     // A track's mute, solo, arm or level changed anywhere: the board's lights follow, once a turn.
     auto queue = [this]() {
         if (m_refreshQueued)
@@ -121,9 +195,9 @@ void BoardTransport::watchTracks()
     };
     for (Track *t : show->tracks())
     {
-        connect(t, &Track::muteChanged, this, queue);
-        connect(t, &Track::soloChanged, this, queue);
-        connect(t, &Track::changed, this, queue);
+        connect(t, &Track::muteChanged, m_trackWatch, queue);
+        connect(t, &Track::soloChanged, m_trackWatch, queue);
+        connect(t, &Track::changed, m_trackWatch, queue);
     }
 }
 
@@ -172,19 +246,9 @@ int BoardTransport::bankOffset(quint32 universe) const
 {
     if (mode(universe) == Timeline)
         return m_trackOffset.value(universe, 0);
-    /* Cues: where fader 1's group is (a saved show reopens on the page it
-       was left on), else the page this session moved to. */
-    const SurfaceLayout l = layoutOf(universe);
+    // Cues: the bank the board's paging left (saved with the show).
     ControlMap *cm = m_doc->controlMap();
-    if (cm != nullptr && l.strips().count() > 0)
-        for (const ControlMap::Binding &b : cm->bindingsOn(universe, l.strips().faders.first()))
-            if (b.target.type == ControlMap::GroupLevelTarget)
-            {
-                const int i = int(groupIds().indexOf(b.target.id));
-                if (i >= 0)
-                    return i;
-            }
-    return m_groupOffset.value(universe, 0);
+    return cm != nullptr ? cm->boardBank(universe) : 0;
 }
 
 QString BoardTransport::modeText(quint32 universe) const
@@ -279,11 +343,10 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
     // The emergency stop and its release stay the desk's: Shift+STOP, and Shift+PLAY after a stop.
     if (channel == l.transportKey(QStringLiteral("stop")))
         return !shift;
+    /* After an emergency stop PLAY is never the Timeline's: the desk has it,
+       so a bare PLAY is refused and Shift+PLAY only releases the stop. */
     if (channel == l.transportKey(QStringLiteral("play")))
-    {
-        const bool stopped = m_doc->outputRuleKeeper() != nullptr && m_doc->outputRuleKeeper()->emergencyStopped();
-        return !(shift && stopped);
-    }
+        return !(m_doc->outputRuleKeeper() != nullptr && m_doc->outputRuleKeeper()->emergencyStopped());
     for (const char *k : { "rewind", "ff", "record", "jog" })
         if (l.transportKey(QLatin1String(k)) == channel)
             return true;
@@ -303,6 +366,10 @@ bool BoardTransport::setMode(quint32 universe, Mode to, QString *why)
     if (mode(universe) == to)
         return true;
     m_mode.insert(universe, to);
+    if (to == Timeline)
+        m_modeShow.insert(universe, m_timeline.show()->id());
+    else
+        m_modeShow.remove(universe);
     for (const quint64 k : m_touched.values())
         if (quint32(k >> 32) == universe)
             m_touched.remove(k);
@@ -357,13 +424,14 @@ bool BoardTransport::page(quint32 universe, int delta)
 
 void BoardTransport::pageGroups(quint32 universe, int first)
 {
-    m_groupOffset.insert(universe, first);
     ControlMap *cm = m_doc->controlMap();
     if (cm == nullptr)
         return;
+    cm->setBoardBank(universe, first);
     const SurfaceLayout l = layoutOf(universe);
     const QList<quint32> groups = groupIds();
-    // Each strip's fader (its group's level) and MUTE (its Flash), when the job there is one of those.
+    /* Only what the board placed (its set-up or its paging) moves: a strip a
+       person gave a job of their own keeps it, and the Board Log says so. */
     QList<QPair<quint32, ControlMap::TargetType>> keys;
     for (int i = 0; i < l.strips().count(); ++i)
     {
@@ -371,28 +439,40 @@ void BoardTransport::pageGroups(quint32 universe, int first)
         keys << qMakePair(l.strips().mute.value(i, kNone), ControlMap::FlashGroupTarget);
     }
     QList<bool> ours;
+    QStringList kept;
     // First every old one off (paging by one moves a group to the next strip)...
     for (const auto &key : keys)
     {
-        bool mine = key.first != kNone;
-        const QList<ControlMap::Binding> on = mine ? cm->bindingsOn(universe, key.first) : QList<ControlMap::Binding>();
-        for (const ControlMap::Binding &b : on)
-            mine = mine && b.target.type == key.second;
-        ours << mine;           // a job someone gave it: left
-        if (mine)
-            for (const ControlMap::Binding &b : on)
-                cm->removeBinding(b.target);
+        const bool placed = key.first != kNone && cm->isPlaced(universe, key.first);
+        const bool mine = placed && cm->stillPlaced(universe, key.first);
+        if (placed && !mine)
+        {
+            cm->forgetPlaced(universe, key.first);      // someone's own job now
+            const int i = l.indexOf(key.first);
+            kept << (i >= 0 ? l.controls().at(i).face : QString::number(key.first));
+        }
+        ours << mine;
+        if (mine && cm->placedOn(universe, key.first).isValid())
+            cm->removeBinding(cm->placedOn(universe, key.first));
     }
     // ... then the new page's on.
     for (int k = 0; k < keys.size(); ++k)
     {
-        const int g = first + k / 2;
-        if (!ours.at(k) || g >= groups.size())
+        if (!ours.at(k))
             continue;
-        const ControlMap::Target t = ControlMap::job(keys.at(k).second, groups.at(g));
-        if (cm->binding(t) == nullptr)      // never taken from another control
+        const int g = first + k / 2;
+        const ControlMap::Target t = g < groups.size() ? ControlMap::job(keys.at(k).second, groups.at(g))
+                                                       : ControlMap::Target();
+        if (t.isValid() && cm->binding(t) == nullptr)      // never taken from another control
+        {
             cm->setBinding(ControlMap::Binding(universe, keys.at(k).first, t));
+            cm->notePlaced(universe, keys.at(k).first, t);
+        }
+        else
+            cm->notePlaced(universe, keys.at(k).first, ControlMap::Target());   // held empty
     }
+    if (!kept.isEmpty())
+        note(universe, tr("Bank: kept their own jobs, not paged: %1").arg(kept.join(QStringLiteral(", "))));
 }
 
 /*****************************************************************************
@@ -475,6 +555,20 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
     for (const auto &p : pages)
         if (channel == l.transportKey(QLatin1String(p.first)))
         {
+            /* Shift + BANK steps the V-Pots' Encoder bank (their banks of
+               attributes); BANK alone pages the strips. */
+            if (m_shift.contains(universe) && qAbs(p.second) == 8)
+            {
+                EncoderBank *enc = m_doc->controlMap() != nullptr ? m_doc->controlMap()->encoderBank() : nullptr;
+                if (enc != nullptr && enc->isEnabled() && enc->device().universe == universe)
+                {
+                    enc->stepBank(p.second > 0 ? 1 : -1);
+                    emit said(tr("%1: V-Pots: %2").arg(l.shortName(), EncoderBank::bankName(enc->bank())));
+                }
+                else
+                    emit said(tr("%1: the V-Pots are not the Encoder bank in this show.").arg(l.shortName()));
+                return;
+            }
             page(universe, p.second);
             return;
         }
@@ -556,9 +650,40 @@ void BoardTransport::pressStrip(quint32 universe, const SurfaceLayout &l, quint3
     refresh(universe);
 }
 
+bool BoardTransport::guardedInOperate(quint32 universe, const SurfaceLayout &l, const QString &what)
+{
+    const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
+    if (m_doc->mode() != Doc::Operate || !playing || m_shift.contains(universe))
+        return false;
+    emit said(tr("%1: the Timeline is running: hold SHIFT and press %2.").arg(l.shortName(), what));
+    note(universe, tr("%1 refused: the Timeline runs in Operate and Shift is not held").arg(what));
+    return true;
+}
+
 bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, quint32 channel)
 {
     auto is = [&l, channel](const char *k) { return channel == l.transportKey(QLatin1String(k)); };
+    const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
+    /* Operate, the Timeline running: what would stop, pause or move it takes
+       two controls. STOP alone is never the Timeline's then (Shift+STOP is the
+       emergency stop): it is stopped on the screen. */
+    if (is("stop") && m_doc->mode() == Doc::Operate && playing)
+    {
+        emit said(tr("%1: the Timeline is running: stop it on the screen (SHIFT + STOP stops everything).")
+                      .arg(l.shortName()));
+        note(universe, tr("STOP refused: the Timeline runs in Operate"));
+        return false;
+    }
+    if (is("play") && guardedInOperate(universe, l, tr("PLAY to pause it")))
+        return false;
+    if ((is("rewind") || is("ff")) && guardedInOperate(universe, l, is("ff") ? tr("FF") : tr("REW")))
+        return false;
+    // A show slaved to timecode is never moved from a board.
+    if ((is("rewind") || is("ff")) && m_timeline.followsTimecode && m_timeline.followsTimecode())
+    {
+        emit said(tr("%1: the Timeline follows timecode: it is not moved from here.").arg(l.shortName()));
+        return false;
+    }
     if (is("play") && m_timeline.playPause)
     {
         m_timeline.playPause();
