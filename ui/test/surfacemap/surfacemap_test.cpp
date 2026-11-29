@@ -459,6 +459,20 @@ void SurfaceMap_Test::theP1mLabelsAreNeverCut()
                                                    .arg(window).arg(cut.join(QStringLiteral(", ")))));
             // The words are the brief ones (not the long job), on the keys that have one.
             QVERIFY(!mv->paintedLabel(128 + 16).isEmpty());
+            // The strip's job is on the drawing at every size: the group's name on its fader's band,
+            // and a bound key shows its job (abbreviated if it must be), never the printed legend.
+            if (mode == BoardTransport::Cues)
+            {
+                const QStringList names = { "Front", "Back", "Sides", "Cyc", "Floor", "Truss", "Booms", "Spots" };
+                for (int i = 0; i < 8; ++i)
+                    QCOMPARE(mv->paintedLabel(faderChannels(i)), names.at(i));
+                for (int i = 0; i < 8; ++i)
+                    for (const QString &legend : { QStringLiteral("M"), QStringLiteral("□") })
+                        QVERIFY2(mv->paintedLabel(144 + quint32(i)) != legend && mv->paintedLabel(152 + quint32(i)) != legend,
+                                 "a key with a job shows its printed legend");
+                QVERIFY(mv->paintedLabel(144).startsWith(QStringLiteral("Fl")));
+                QVERIFY(mv->paintedLabel(152).startsWith(QStringLiteral("Sel")));
+            }
             // UX-16: no two keys of one strip read the same (Flash and Select, not "Front" twice).
             for (quint32 strip = 0; strip < 8; ++strip)
             {

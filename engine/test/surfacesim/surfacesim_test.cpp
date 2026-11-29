@@ -2096,6 +2096,14 @@ void SurfaceSim_Test::theIconP1mIsDrawnWithEightFadersAndItsRightHandSection()
         QVERIFY(faders.at(i).value("also").toArray().isEmpty());
     QVERIFY(byFace(QStringLiteral("MASTER")).isEmpty());
 
+    // A name band above each fader, clear of it, for the strip's job.
+    for (const QJsonObject &fd : std::as_const(faders))
+    {
+        const QJsonArray band = fd.value("band").toArray();
+        QVERIFY2(band.size() == 4, "a fader has no name band");
+        QVERIFY(band.at(1).toDouble() + band.at(3).toDouble() <= num(fd, "y"));
+        QVERIFY(band.at(2).toDouble() >= 1.3);
+    }
     // Each strip: a meter and the REC / SOLO / MUTE / SEL stack, to the right of the fader at mid height.
     for (int i = 0; i < 8; ++i)
     {
