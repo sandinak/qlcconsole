@@ -3,6 +3,15 @@
   "profile": "Akai APC40 mkII",
   "name": "APC40 mkII",
   "short": "APC40",
+  "ratings": {"order": 2, "cells": {
+    "go": [4, "Play/Record, DAW labels (sticker)"],
+    "stop": [4, "own key, away from GO"],
+    "gm": [4, "Master fader, picks up"],
+    "groups": [4, "8 faders, no motors"],
+    "cues": [5, "40 RGB pads"],
+    "timeline": [1, "no scrub"],
+    "build": [5, "16 ring knobs + faders"]
+  }},
   "shift": 226,
   "width": 13.16,
   "height": 7.89,

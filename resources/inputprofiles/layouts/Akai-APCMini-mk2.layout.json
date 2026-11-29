@@ -3,6 +3,15 @@
  "profile": "Akai APC Mini mk2",
  "name": "APC mini mk2",
  "short": "APC mini",
+  "ratings": {"order": 4, "cells": {
+    "go": [3, "small scene keys"],
+    "stop": [4, "Shift + Scene 8, the release guarded too"],
+    "gm": [4, "fader 9, short throw"],
+    "groups": [4, "8 faders, short throw"],
+    "cues": [4, "64 pads"],
+    "timeline": [0, "no transport"],
+    "build": [2, "faders only"]
+  }},
  "width": 14,
  "height": 12.3,
  "shift": 250,

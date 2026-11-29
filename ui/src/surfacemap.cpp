@@ -46,6 +46,7 @@
 #include <QFrame>
 
 #include "surfacemap.h"
+#include "surfaceratings.h"
 #include "boardtransport.h"
 #include "surfacekeylabels.h"
 #include "controlowners.h"
@@ -2502,6 +2503,8 @@ void SurfaceMaps::updateTitle(quint32 universe)
     if (!mode.isEmpty())
         text += QStringLiteral(" · <b>%1</b>").arg(mode.toHtmlEscaped());
     title->setText(text);
+    // How well this board does each job (SurfaceRatings, from its layout), as a tooltip.
+    title->setToolTip(ip != nullptr ? SurfaceRatings::tooltip(SurfaceRatings::forProfile(ip->profileName())) : QString());
 }
 
 void SurfaceMaps::showOnly(quint32 universe)

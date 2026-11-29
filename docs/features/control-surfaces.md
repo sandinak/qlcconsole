@@ -177,6 +177,36 @@ sits on the fader's travel, and its hint says that place.
 Giving a control another fader (Learn again) starts over: the new fader
 waits until it reaches the control.
 
+## Which board for which job
+
+Each board is rated for the jobs a show asks of it, from **5** (the best
+way to do it on any board) down to **0** (it cannot). The reason is beside
+each number. The ratings are kept with each board's layout, and this table
+is made from them. **Connections ▸ Control surfaces** shows the same
+ratings in the tooltip of a board's name, with a *Good for* and a *Not for*
+line.
+
+<!-- ratings:begin (generated from the layouts' "ratings"; QLC_REGEN_RATINGS=1 surfaceratings_test rewrites it) -->
+| Board | GO / Back | E-stop | GM | Group levels | Cue list | Timeline | Programming |
+|---|---|---|---|---|---|---|---|
+| **iCON P1-M** | **5**: big lit Play/Rew | **4**: STOP + RECORD together, on every layer | **3**: fader 8 is the GM only while Master is lit, else group 8 | **5**: 8 motor faders, banks by 8, meters | **4**: screen panels for songs and Sub GO | **5**: a track per fader, transport, jog | **4**: 8 V-Pots, no rings |
+| **APC40 mkII** | **4**: Play/Record, DAW labels (sticker) | **4**: own key, away from GO | **4**: Master fader, picks up | **4**: 8 faders, no motors | **5**: 40 RGB pads | **1**: no scrub | **5**: 16 ring knobs + faders |
+| **APC64** | **4**: Play/Record | **4**: Shift + Stop All Clips | **3**: touch strip, follows only near the dot | **3**: touch strips | **5**: 64 pads + display | **1**: no scrub | **3**: strips + 1 encoder |
+| **APC mini mk2** | **3**: small scene keys | **4**: Shift + Scene 8, the release guarded too | **4**: fader 9, short throw | **4**: 8 faders, short throw | **4**: 64 pads | **0**: no transport | **2**: faders only |
+| **Akai LPD8 mk2** | **3**: pads all alike: sticker | **3**: Pad 1 + Pad 8 | **2**: knob stops short | **2**: knobs | **2**: 8 pads | **0**: no transport | **2**: 8 knobs |
+| **MaizeDMX Playback Controller** | **5**: big GO/BACK | **4**: X10 | **5**: own GM fader | **5**: 10 faders + flash keys | **4**: X keys | **0**: no transport | **3**: faders, no encoders |
+| **PMJ Black 1** | **5**: own Go/Back | **3**: Set + O together; no stop key of its own | **5**: own Master | **5**: 10 faders, Groups page | **3**: page keys | **0**: no transport | **4**: 4 encoders + 10 faders |
+| **PreSonus FaderPort 2** | **4**: Play/Rew | **4**: Shift + Stop | **5**: long motor fader, touch | **0**: one fader, never per channel | **3**: Prev/Next song | **3**: transport, markers, scrub | **2**: one encoder, mode keys |
+| **DualSense / DS4** | **5**: armed LT+A/B, from anywhere | **5**: four-control chord, every pad | **0**: no fader | **0**: no fader | **1**: Sub GO only, no list changes | **0**: no transport | **3**: focus, follow spot |
+<!-- ratings:end -->
+
+What to pick, in one line each:
+
+- **Running a show:** a pad for GO plus a fader box (MaizeDMX, PMJ or P1-M).
+- **Running a Timeline show:** the P1-M.
+- **Building looks:** the APC40 mkII.
+- **The smallest kit:** the FaderPort 2, for the Grand Master, GO and stop.
+
 ## Surface types
 
 A **surface type** is the device's input profile with a few more lines: the
@@ -771,10 +801,11 @@ USB MIDI has four ports, **iCON P1-M Port 1** to **Port 4**: it is set up on
 **Undo**), and the other three are listed under it in **Connections ▸
 Control surfaces** as part of it, never as boards of their own.
 
-**Put it in Mackie Control first.** The P1-M picks its DAW with the **DAW
+**Put it in a DAW layer first.** The P1-M picks its DAW with the **DAW
 select** keys **1** to **3** on its top panel; iCON's **iMap** app says which
-DAW each key is. In iMap, give key **1** a Mackie Control DAW (one whose
-setup in iCON's manual says *Mackie Control*), send it to the board, then
+DAW each key is. iMap has no preset called *Mackie Control*: in iMap, give
+key **1** a DAW preset such as **Cubase** (its transport, faders and
+V-Pots then speak Mackie Control), send it to the board, then
 press **DAW 1**. If nothing on the board does anything in the app, this is
 the first thing to check (see the Board Log, below).
 
@@ -1861,7 +1892,8 @@ tab's list, and a Timeline show with three or more tracks; in Design.
 Unplug the board first if it is plugged in.
 
 1. **Its mode.** Open iCON's **iMap** with the board plugged in, give
-   **DAW select** key **1** a Mackie Control DAW and send it to the board;
+   **DAW select** key **1** a DAW preset such as **Cubase** (iMap has no
+   *Mackie Control* preset) and send it to the board;
    close iMap (it uses the board's ports). Press **DAW 1** on the board.
    Unplug it.
 2. **Set up by itself.** Plug in the P1-M. *Expect:* the notice *iCON P1-M

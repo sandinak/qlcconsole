@@ -3,6 +3,15 @@
   "profile": "MaizeDMX Playback Controller",
   "name": "MaizeDMX Playback Controller",
   "short": "MaizeDMX",
+  "ratings": {"order": 6, "cells": {
+    "go": [5, "big GO/BACK"],
+    "stop": [4, "X10"],
+    "gm": [5, "own GM fader"],
+    "groups": [5, "10 faders + flash keys"],
+    "cues": [4, "X keys"],
+    "timeline": [0, "no transport"],
+    "build": [3, "faders, no encoders"]
+  }},
   "width": 13.75,
   "height": 8.75,
   "pages": [],
