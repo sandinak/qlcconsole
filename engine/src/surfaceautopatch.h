@@ -163,6 +163,22 @@ private:
      *  (ControlMap::seedBoardJobs()) and its Encoder bank preset, when the
      *  show has none; kept for undo(), said in the Board Log. */
     void seedJobs(quint32 universe);
+    /** A board the show had patched already (by hand, an older build, a
+     *  show saved before its jobs existed): its default jobs when none of
+     *  its controls has a job or a record of one (seedJobs()). */
+    void seedIfNeverGiven(quint32 universe);
+    /** The show gained a fixture group: strips a board holds empty (past
+     *  the show's groups when it was set up) take it, on its first bank. */
+    void fillEmptyStrips();
+    /** A recognised MIDI board hears every MIDI channel: its profile's
+     *  controls carry their channel (the APC40 mkII's on 1-9). A setting
+     *  from before that listened on one only (bench 053: the APC40 mkII on
+     *  channel 9 alone, every control dead) is put right, and said. */
+    void hearEveryChannel(quint32 universe);
+    /** The Board Log says what of the board's defaults did not land and why:
+     *  this computer's GO, Back, STOP or Grand Master on another board, and
+     *  its layout's setupNote(). */
+    void noteWhatWaits(quint32 universe);
 
     Doc *m_doc;
     bool m_enabled = false;

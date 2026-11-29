@@ -152,6 +152,10 @@ public:
      *  the key label sheets); 0: not known. Measured off the board's
      *  published size, to be checked with a rule. */
     double unitMm() const { return m_unitMm; }
+    /** What its Board Log says when the board is set up ("setupNote"):
+     *  what of its defaults needs a key or a screen of the board's own
+     *  (the iCON P1-M's Master key, its touchscreen's SHIFT panel). */
+    QString setupNote() const { return m_setupNote; }
 
     const QList<Control> &controls() const { return m_controls; }
     const QList<Section> &sections() const { return m_sections; }
@@ -242,6 +246,7 @@ private:
     QString m_profile;
     QString m_name;
     QString m_short;
+    QString m_setupNote;
     QString m_lampKind;
     int m_displayLines = 0;
     int m_displayChars = 0;

@@ -120,12 +120,12 @@
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="141">
-  <Name>GO</Name>
+  <Name>Back</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="142">
-  <Name>Back</Name>
+  <Name>GO</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>

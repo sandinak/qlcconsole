@@ -57,12 +57,26 @@ private slots:
     /** The APC40 mkII plugged in: patched with its profile, its feedback
      *  its own port, Ableton mode sent to it (twice), a footer chip. */
     void theApc40IsSetUpWhenPluggedIn();
+    /** A stale per-port setting (dink, build 5237): the APC40 mkII's input
+     *  on MIDI channel 9 only. Set up, it hears every channel: a pad on
+     *  channel 1 and a fader on channel 2 reach its universe. */
+    void theApc40HearsEveryChannelOverAStaleSetting();
+    /** A USB board CoreMIDI has seen before is plugged back as "offline"
+     *  0 -> 1 -> 0, no add or remove: the plugin sees it go and come back,
+     *  and it is set up again. */
+    void aBoardMarkedOfflineGoesAndComesBack();
+    /** A port named after it appeared ("Port 1", then "APC40 mkII"): set
+     *  up by the name it has now. */
+    void aPortNamedLateIsSetUpByItsName();
     /** The APC64: its DAW port alone patched, the other three folded under
      *  it; its display taken and named on the DAW port only. */
     void theApc64UsesItsDawPortOnly();
     /** The MaizeDMX's shared port name: asked once ("is this a MaizeDMX?");
      *  Use It patches it and X7's lamp reaches its port. */
     void theMaizeIsAskedOnceThenLit();
+    /** The MaizeDMX's GO key (note 14) is GO, its BACK key (note 13) Back
+     *  (bench 053: they were swapped). */
+    void theMaizeGoKeyIsGo();
     /** The PMJ Black 1 (OpenDeck's port name) beside an RTP session: set up
      *  by itself, its lamps on its own port, none on the session's. */
     void thePmjIsSetUpAndLitOnItsOwnPort();
@@ -85,6 +99,13 @@ private slots:
     /** dink's preferences (2026-11-27): STOP and the Grand Master already
      *  on the APC64. The FaderPort plugged in beside it. */
     void theFaderPortBesideAnApc64HoldingTheDesk();
+    /** dink's desk as saved (build 5237: GO, Back, STOP and the GM on the
+     *  FaderPort; the P1-M's waiting), the P1-M and the FaderPort both
+     *  there when the app starts: Shift+Stop on the FaderPort stops. */
+    void theFaderPortOnDinksDeskStops();
+    /** The FaderPort patched twice (its universe, and U01 by Patch It):
+     *  Shift+Stop still stops, its fader still moves the master. */
+    void theFaderPortPatchedTwiceStillStops();
     /** The knob in both modes (CC 16 Mackie, CC 60 Studio One): it reaches
      *  the app and its Board Log names it. */
     void theFaderPortKnobInBothModes();
@@ -103,6 +124,15 @@ private slots:
     /** The original LPD8 (port "LPD8"): set up as itself, never as the
      *  mk2; its lamps are notes on channel 1, never the mk2's SysEx. */
     void theOriginalLpd8LightsByNote();
+
+    /** The iCON P1-M beside the FaderPort that holds the desk, in a show
+     *  with no groups: the Board Log says what is not given and why (the
+     *  desk's roles, no groups, the Master key and the SHIFT panel), PLAY
+     *  says where GO is; a group made later goes on fader 1. */
+    void theP1mSaysWhatWaitsAndTakesANewGroup();
+    /** The P1-M patched by hand before (no jobs in the show): when it is
+     *  found, its default jobs are given. */
+    void theP1mPatchedBeforeGetsItsJobs();
 
     /** Unplugged: "not connected", greyed; plugged back: on its universe
      *  again, its init sent again. */

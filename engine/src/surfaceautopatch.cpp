@@ -28,6 +28,8 @@
 #include "encoderbank.h"
 #include "controlmap.h"
 #include "surfacesetup.h"
+#include "deskrecord.h"
+#include "fixturegroup.h"
 #include "inputoutputmap.h"
 #include "ioplugincache.h"
 #include "qlcinputprofile.h"
@@ -78,6 +80,11 @@ SurfaceAutoPatch::SurfaceAutoPatch(Doc *doc, QObject *parent)
     // The show given a controller slot of its own: a pad set up by itself
     // meanwhile is let go, and the slot takes it.
     connect(iom, &InputOutputMap::inputSlotChanged, this, &SurfaceAutoPatch::slotInputSlotChanged);
+    // A group made later fills the strips a board holds empty for it.
+    connect(m_doc, &Doc::fixtureGroupAdded, this, [this](quint32) {
+        if (m_doc->loadStatus() != Doc::Loading)
+            fillEmptyStrips();
+    });
     connect(m_doc, &Doc::loaded, this, [this]() {
         snapshot();
         if (m_enabled)
@@ -185,7 +192,11 @@ void SurfaceAutoPatch::consider(QLCIOPlugin *plugin, const QString &device)
         {
             InputPatch *ip = iom->inputPatch(u);
             if (ip != nullptr && ip->plugin() == plugin && ip->inputName() == device)
+            {
                 repair(u);
+                hearEveryChannel(u);
+                seedIfNeverGiven(u);
+            }
         }
         return;
     }
@@ -286,6 +297,7 @@ quint32 SurfaceAutoPatch::setUp(QLCIOPlugin *plugin, const QString &device, cons
             *why = tr("%1 could not be opened").arg(device);
         return UINT_MAX;
     }
+    hearEveryChannel(u);
     const QString fb = iom->pairFeedback(u);
     QSettings().setValue(kLastUniverse + keyOf(device), u);
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
@@ -300,6 +312,7 @@ quint32 SurfaceAutoPatch::setUp(QLCIOPlugin *plugin, const QString &device, cons
             ss->sendInit(u, tr("after the auto-patch"));
     }
     seedJobs(u);
+    noteWhatWaits(u);
     emit autoPatched(u, profile, device);
     emit devicesChanged();
     return u;
@@ -323,10 +336,16 @@ void SurfaceAutoPatch::seedJobs(quint32 u)
         for (const ControlMap::Target &t : given)
             names << cm->targetName(t);
         if (log != nullptr)
-            log->note(u, given.isEmpty()
-                             ? tr("Faders left free: the show has no fixture group to give them "
-                                  "(or they already have jobs)")
-                             : tr("Faders given: %1").arg(names.join(QStringLiteral(", "))));
+        {
+            if (!given.isEmpty())
+                log->note(u, tr("Faders given: %1").arg(names.join(QStringLiteral(", "))));
+            if (m_doc->fixtureGroups().isEmpty())
+                log->note(u, tr("Faders and their keys left free: the show has no fixture group yet. "
+                                "They take the show's first groups as you make them "
+                                "(Fixture Manager \u25b8 groups)."));
+            else if (given.isEmpty())
+                log->note(u, tr("Faders left free: their controls, or the show's groups, already have jobs"));
+        }
     }
     // Its encoders turn the Build selection, when the show has no Encoder bank yet.
     EncoderBank *enc = cm->encoderBank();
@@ -340,6 +359,122 @@ void SurfaceAutoPatch::seedJobs(quint32 u)
         if (log != nullptr)
             log->note(u, tr("Encoder bank set to %1").arg(EncoderBank::presetName(preset)));
     }
+}
+
+void SurfaceAutoPatch::seedIfNeverGiven(quint32 u)
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom->inputPatch(u);
+    ControlMap *cm = m_doc->controlMap();
+    if (ip == nullptr || cm == nullptr || m_doc->loadStatus() == Doc::Loading)
+        return;
+    const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+    if (!layout.isValid() || layout.jobSeeds().isEmpty())
+        return;
+    for (const SurfaceLayout::JobSeed &seed : layout.jobSeeds())
+        if (cm->isPlaced(u, seed.channel) || !cm->bindingsOn(u, seed.channel).isEmpty())
+            return;         // given before (or the show's own): left as it is
+    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+        ss->boardLog()->note(u, tr("%1 was patched here with no jobs of its own: its defaults given now")
+                                    .arg(layout.shortName()));
+    seedJobs(u);
+    noteWhatWaits(u);
+}
+
+void SurfaceAutoPatch::fillEmptyStrips()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    ControlMap *cm = m_doc->controlMap();
+    if (cm == nullptr)
+        return;
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+    {
+        InputPatch *ip = iom->inputPatch(u);
+        if (ip == nullptr || ip->plugin() == nullptr || cm->boardBank(u) != 0)
+            continue;
+        const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+        if (!layout.isValid())
+            continue;
+        // Only a board holding a strip empty (placed, no job): never a control a person freed.
+        bool empty = false;
+        for (const SurfaceLayout::JobSeed &seed : layout.jobSeeds())
+            empty = empty || (cm->isPlaced(u, seed.channel) && !cm->placedOn(u, seed.channel).isValid()
+                              && cm->bindingsOn(u, seed.channel).isEmpty());
+        if (!empty)
+            continue;
+        const QList<ControlMap::Target> given = cm->seedBoardJobs(u);
+        if (given.isEmpty())
+            continue;
+        QStringList names;
+        for (const ControlMap::Target &t : given)
+            names << cm->targetName(t);
+        if (SurfaceSetup *ss = m_doc->surfaceSetup())
+            ss->boardLog()->note(u, tr("A new group: faders given %1").arg(names.join(QStringLiteral(", "))));
+    }
+}
+
+void SurfaceAutoPatch::hearEveryChannel(quint32 u)
+{
+    static const int kOmni = 16;            // the MIDI plugin's "every channel"
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom->inputPatch(u);
+    if (ip == nullptr || ip->plugin() == nullptr || ip->pluginName() != QLatin1String("MIDI"))
+        return;
+    const QString device = ip->inputName();
+    if (iom->profileForDevice(device).isEmpty())
+        return;                             // not a board this app knows
+    // What it listens on: the show's patch's own parameter, else this computer's setting for the port.
+    const QString key = QStringLiteral("midiplugin/Input/%1/midichannel").arg(device);
+    QSettings s;
+    const QMap<QString, QVariant> pp = ip->getPluginParameters();
+    const int was = pp.contains(QStringLiteral("midichannel")) ? pp.value(QStringLiteral("midichannel")).toInt()
+                                                               : s.value(key, kOmni).toInt();
+    if (was == kOmni && s.value(key, kOmni).toInt() == kOmni)
+        return;
+    ip->setPluginParameter(QStringLiteral("midichannel"), kOmni);
+    s.setValue(key, kOmni);
+    if (was != kOmni)
+        if (SurfaceSetup *ss = m_doc->surfaceSetup())
+            ss->boardLog()->note(u, tr("%1 listened on MIDI channel %2 only (a setting from before), so its "
+                                       "controls on other channels did nothing: it now hears every channel, "
+                                       "as its profile needs").arg(device).arg(was + 1));
+}
+
+void SurfaceAutoPatch::noteWhatWaits(quint32 u)
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom->inputPatch(u);
+    SurfaceSetup *ss = m_doc->surfaceSetup();
+    if (ip == nullptr || ss == nullptr)
+        return;
+    const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+    if (!layout.isValid())
+        return;
+    if (DeskRecord *desk = m_doc->deskRecord())
+    {
+        const QString me = desk->identityOfUniverse(u);
+        QMap<QString, QStringList> elsewhere;       // device -> its roles
+        for (const SurfaceLayout::Role &lr : layout.roles())
+        {
+            if (!lr.seed)
+                continue;
+            for (DeskRecord::Role r : DeskRecord::roles())
+            {
+                if (DeskRecord::roleKey(r) != lr.role || !desk->isSet(r))
+                    continue;
+                const DeskRecord::Binding b = desk->binding(r);
+                if (b.identity != me)
+                    elsewhere[b.device.isEmpty() ? b.identity : b.device] << DeskRecord::roleName(r);
+            }
+        }
+        for (auto it = elsewhere.constBegin(); it != elsewhere.constEnd(); ++it)
+            ss->boardLog()->note(u, tr("Not given here: %1 (this computer's, on %2). One of each per computer: "
+                                       "this board's keys for them say so in the footer; click them on its "
+                                       "map to move them here.")
+                                        .arg(it.value().join(QStringLiteral(", ")), it.key()));
+    }
+    if (!layout.setupNote().isEmpty())
+        ss->boardLog()->note(u, layout.setupNote());
 }
 
 bool SurfaceAutoPatch::undo(quint32 universe)

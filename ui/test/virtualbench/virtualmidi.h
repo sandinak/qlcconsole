@@ -65,6 +65,13 @@ public:
     bool send(const QByteArray &bytes);
     bool send(const char *hex) { return send(QByteArray::fromHex(QByteArray(hex).replace(' ', ""))); }
 
+    /** The port goes offline (or back), as CoreMIDI marks a USB board it
+     *  has seen before when it is unplugged and plugged back: no "added"
+     *  or "removed", only a property changed. */
+    bool setOffline(bool offline);
+    /** The port takes @p name (a driver naming its ports after they appear). */
+    bool rename(const QString &name);
+
     /** Every message the app sent this port, in order, each whole. */
     QList<QByteArray> received() const;
     /** How many of received() equal @p msg. */
@@ -109,6 +116,8 @@ public:
     void unplugBoard(const QString &board);
     void unplugAll();
     VirtualMidiPort *port(const QString &name) const { return m_ports.value(name); }
+    /** @p from is called @p to from now on (VirtualMidiPort::rename()). */
+    bool rename(const QString &from, const QString &to);
     QStringList portNames() const { return m_ports.keys(); }
 
     /** A board's ports: { name, source?, destination? }. */
