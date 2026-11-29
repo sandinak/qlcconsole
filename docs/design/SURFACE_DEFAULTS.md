@@ -746,3 +746,10 @@ map.
 - **Q379 Group pages in Operate: A.** Bank keys page the group levels in Operate.
 - **Q380 PMJ e-stop: A.** Set + O = STOP.
 - Earlier: hold STOP 1 s stops a running Timeline (bench 1.4, yes).
+
+## Labels: surfaces differ (his note, 2026-11-29)
+
+- **Frosted, backlit pads** (APC64, APC40, APC40 mkII, APC mini mk2): the label must let the pad's light through and read when lit and when dark. Clear (transparent) label stock with dark text, or text printed knocked out of a translucent tint; never opaque white paper over a pad.
+- **Solid, unlit pads** (LPD8): opaque labels are fine; plain paper or vinyl, high contrast.
+- **Keys that come pre-labelled** (FaderPort 2, P1-M transport and REC/SOLO/MUTE/SEL, MaizeDMX, PMJ): our job may differ from the printed legend. Print a cover label sized to the keycap that hides the old legend, or a replacement keycap where the key takes one (PMJ: see the keycap research). The legend card lists where the printed legend and our job differ.
+- **Default labels use the board's own names wherever the job matches** (PLAY stays PLAY when it is GO's twin, STOP stays STOP, BANK stays BANK), so a label is printed only where our job differs from what's on the board.
