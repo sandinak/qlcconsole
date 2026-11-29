@@ -96,6 +96,10 @@ public:
          *  drawn in its place when the job's words do not fit the control
          *  (a mixer board's small keys); empty: its face. */
         QString legend;
+        /** "band": [x, y, w, h] in grid units: where a mixer board's fader
+         *  has its name written (the strip's job), clear of the slot; empty
+         *  (a null rect): the top of the fader itself. */
+        QRectF band;
         /** "sensor": a touch sensor, not a key (a fader's own, no cap of
          *  its own to press): not counted among the keys. */
         bool sensor = false;

@@ -268,6 +268,9 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         const QJsonObject touchAlso = o.value(QStringLiteral("touchAlso")).toObject();
         for (auto it = touchAlso.begin(); it != touchAlso.end(); ++it)
             c.touchAlso.insert(it.key().toUInt(), quint32(it.value().toInt(-1)));
+        const QJsonArray band = o.value(QStringLiteral("band")).toArray();
+        if (band.size() == 4)
+            c.band = QRectF(band.at(0).toDouble(), band.at(1).toDouble(), band.at(2).toDouble(), band.at(3).toDouble());
         c.legend = o.value(QStringLiteral("legend")).toString();
         c.alsoFace = o.value(QStringLiteral("alsoFace")).toString();
         c.sensor = o.value(QStringLiteral("sensor")).toBool();
@@ -409,6 +412,17 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
             out << QStringLiteral("channel %1 has no size").arg(a.channel);
         if (!board.contains(a.rect))
             out << QStringLiteral("channel %1 is off the board").arg(a.channel);
+        if (!a.band.isNull())
+        {
+            if (!board.contains(a.band))
+                out << QStringLiteral("channel %1's name band is off the board").arg(a.channel);
+            for (const Control &o : m_controls)
+                if (&o != &a && a.band.intersected(o.rect).width() > 1e-6 && a.band.intersected(o.rect).height() > 1e-6)
+                    out << QStringLiteral("channel %1's name band overlaps channel %2").arg(a.channel).arg(o.channel);
+            for (const Printed &pr : m_printed)
+                if (a.band.intersected(pr.rect).width() > 1e-6 && a.band.intersected(pr.rect).height() > 1e-6)
+                    out << QStringLiteral("channel %1's name band overlaps '%2'").arg(a.channel).arg(pr.face);
+        }
         for (int j = i + 1; j < m_controls.size(); ++j)
         {
             const QRectF both = a.rect.intersected(m_controls.at(j).rect);

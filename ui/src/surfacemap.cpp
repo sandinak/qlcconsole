@@ -849,7 +849,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         case Desk: fill = roleColour(cell.role); break;
         case Board: fill = cell.role.isEmpty() ? kBoardOwn : roleColour(cell.role); break;
         case Show: fill = kShow; break;
-        case Free: fill = kFree; text = kFreeText; break;
+        case Free: fill = kFree; text = m_stripBoard ? QColor(0xc8, 0xcc, 0xd2) : kFreeText; break;
         case Page:
             fill = cell.colour.isValid() ? cell.colour : kPage;
             // Words dark on a light colour (white, amber).
@@ -936,6 +936,9 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             p.drawRect(QRectF(slot.left() + v * slot.width() - 4, slot.top() - 6, 8, 17));
         textRect = vertical ? QRectF(r.left() + 2, r.top() + 2, r.width() - 4, s * 0.85)
                             : QRectF(r.left() + 2, r.top() + 1, r.width() - 4, r.height() / 2);
+        // A mixer board's strip name has a band of its own above the slot (the job of the strip, whole).
+        if (!c.band.isNull())
+            textRect = toWidget(c.band).adjusted(1, 0, -1, 0);
     }
     else if (c.shape == SurfaceLayout::Round)
     {
@@ -955,7 +958,8 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     const SurfaceLayout::Strips &strips = m_layout.strips();
     const bool stripKey = strips.sel.contains(c.channel) || strips.mute.contains(c.channel)
                           || strips.solo.contains(c.channel) || strips.rec.contains(c.channel);
-    if (m_stripBoard && stripKey && c.lamp != SurfaceLayout::NoLamp && !textRect.isEmpty())
+    if (m_stripBoard && (stripKey || c.shape == SurfaceLayout::Panel) && c.lamp != SurfaceLayout::NoLamp
+        && !textRect.isEmpty())
     {
         const double d = qMin(qMax(5.0, s * 0.16), r.height() * 0.45);
         textRect.setRight(qMin(textRect.right(), r.right() - d - 4));
@@ -998,37 +1002,62 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         p.drawText(at, Qt::AlignCenter, valueWords);
         p.setPen(text);
     }
-    /* A mixer board's control too small for its words (the P1-M's stack of keys at 1024 px):
-       what the board prints on it, or its name, whole; nothing when even that is too wide
-       (the tooltip and the table say the job). Never a word cut through. */
-    if (m_stripBoard && !c.turns() && !textRect.isEmpty())
+    /* A mixer board's small keys and screen panels: one label size for the class (8 px bold).
+       A bound job is written whole where it fits (two lines on a tall key) and abbreviated,
+       never swapped for the printed legend, where it does not. A key with no job shows what
+       the board prints on it (or its name) if that fits, else nothing: the tooltip and the
+       table say the rest. A word is never cut through. */
+    if (m_stripBoard && !c.isFader() && !c.turns() && !textRect.isEmpty())
     {
         QFont minF = font();
         minF.setPixelSize(8);
         minF.setBold(true);
         const QFontMetricsF mf(minF);
+        const double w = textRect.width() - 2;
         const QString read = words.isEmpty() ? c.face : words;
+        const QRectF probe(0, 0, w, 1000);
         double widest = 0;
-        for (const QString &w : read.split(QRegularExpression(QStringLiteral("[ +]")), Qt::SkipEmptyParts))
-            widest = qMax(widest, mf.horizontalAdvance(w));
-        // One line, or two on a key tall enough for them (a thin key is one line, cut).
-        const bool oneLine = mf.horizontalAdvance(read) <= textRect.width();
-        if (widest > textRect.width() - 2 || (!roleLook && !oneLine && textRect.height() < 2.6 * qMax(9, int(s * 0.2))))
+        for (const QString &word : read.split(QRegularExpression(QStringLiteral("[ +]")), Qt::SkipEmptyParts))
+            widest = qMax(widest, mf.horizontalAdvance(word));
+        const bool fits = widest <= w && mf.boundingRect(probe, Qt::TextWordWrap, read).height() <= textRect.height() + 0.5;
+        const QRectF at = textRect;
+        auto draw = [&](const QString &shown) {
+            p.setFont(minF);
+            p.drawText(at, Qt::AlignCenter | Qt::TextWordWrap, shown);
+            markCut(c.channel, shown, shown, minF, w + 2);
+        };
+        if (fits && !roleLook)
         {
+            draw(read);
+            return;
+        }
+        if (!fits)
+        {
+            if (!words.isEmpty() && !roleLook)
+            {
+                // The job, abbreviated: its first word cut to what fits, with a stop.
+                const QString first = words.section(QLatin1Char(' '), 0, 0);
+                for (int n = int(first.size()); n >= 2; --n)
+                {
+                    const QString cand = n < first.size() ? first.left(n) + QLatin1Char('.') : first;
+                    if (mf.horizontalAdvance(cand) <= w)
+                    {
+                        draw(cand);
+                        return;
+                    }
+                }
+                m_painted.insert(c.channel, QString());
+                return;
+            }
             const QString legend = c.legend.isEmpty() ? c.face : c.legend;
-            /* A glyph is centred on the whole key, the light's corner beside it, not under it. */
             const QRectF lr = r.adjusted(0, 1, 0, -1);
             // A tall key has its lamp in the corner above the glyph; a short one beside it.
             const double room = c.lamp != SurfaceLayout::NoLamp && lr.height() < 22 ? lr.width() * 0.75 : lr.width() - 2;
             if (mf.horizontalAdvance(legend) <= room)
             {
-                QFont lf = font();
-                lf.setBold(true);
-                lf.setPixelSize(qMax(8, int(qMin(lr.height() * 0.6, s * 0.3))));
-                lf = fittedLine(lf, legend, room);
-                p.setFont(lf);
+                p.setFont(minF);
                 p.drawText(lr, Qt::AlignCenter, legend);
-                markCut(c.channel, legend, legend, lf, lr.width());
+                markCut(c.channel, legend, legend, minF, lr.width());
             }
             else
                 m_painted.insert(c.channel, QString());
