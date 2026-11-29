@@ -14,6 +14,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Fixed
 
+- **Timeline: right-click offers what the Edit menu does** (bench 5.11): the Functions sidebar's empty space, the track area, the header column and a track now carry the Edit menu's **Add a track**, **New sequence**, **New audio** and **New video** (the same actions, so the two cannot drift), and an item carries Copy, Paste, Change Color, Item start time and duration and Undo.
 - **RGB script crash in the JavaScript engine**: reading a script's properties ran the script's engine on the caller's thread, beside the maps the scripts' thread was making, and could crash the engine's memory clean-up (seen in CI's rgbscript_test). Every use of a script's engine is now on the scripts' thread.
 - **Rig view crash with many fixture types**: the rig view could crash
   while it drew fixtures across the cores, when one render thread met a

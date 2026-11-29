@@ -215,6 +215,8 @@ private:
     void setStatus(const QString &text);
     /** Right-click entries of the track sidebar / an item (the hook of the view). */
     void fillContextMenu(QMenu *menu, Track *track, ShowItem *item);
+    /** The Edit menu's add actions (track, sequence, audio, video), appended. */
+    void addEditAddActions(QMenu *menu);
     /** Right-click entries of the Functions sidebar: on a function, add it
      *  at the playhead (the selected track, or a new one) or open it; on a
      *  category or empty space, make a new one of that kind. */

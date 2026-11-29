@@ -771,6 +771,71 @@ void ShowManager_Test::sidebarMenusOfferWhatCanAct()
     QCOMPARE(named(blank, "addAudio"), m_manager->m_addAudioAction);
 }
 
+void ShowManager_Test::everyRightClickOffersTheEditMenusAddActions()
+{
+    MultiTrackView *v = m_manager->m_showview;
+    m_manager->updateMultiTrackView();
+    m_manager->m_funcTree->updateTree();
+
+    // The Edit menu's add entries: New sequence, New audio, New video, Add a track.
+    const QList<QAction *> adds = { m_manager->m_addTrackAction, m_manager->m_addSequenceAction,
+                                    m_manager->m_addAudioAction, m_manager->m_addVideoAction };
+    QMenu edit;
+    m_manager->addEditAddActions(&edit);
+    QCOMPARE(edit.actions(), adds);
+    QVERIFY(m_manager->m_editButton->menu()->actions().mid(0, 4) == adds);
+
+    auto offers = [&](const QMenu &m, const char *what) {
+        for (QAction *a : adds)
+            QVERIFY2(m.actions().contains(a), what);
+    };
+
+    // The Functions sidebar's empty space (the bench's find) and the blank header column.
+    QMenu side;
+    m_manager->fillFunctionTreeMenu(&side, nullptr);
+    offers(side, "sidebar empty space");
+    QVERIFY(named(side, "newScene"));              // its own entries stay
+    QMenu blank;
+    v->buildBlankSidebarMenu(&blank);
+    offers(blank, "blank header column");
+    QMenu track;
+    v->trackItemFor(m_show->tracks().first())->buildContextMenu(&track);
+    offers(track, "track header");
+    // The track area itself, through the view's own handler.
+    QMenu area;
+    v->fillContextMenu(&area, m_show->tracks().first(), nullptr);
+    offers(area, "track area");
+
+    // An item: the Edit menu's item actions, the same QActions.
+    QVERIFY(!v->m_items.isEmpty());
+    QMenu item;
+    v->m_items.first()->buildContextMenu(&item);
+    for (QAction *a : { m_manager->m_copyAction, m_manager->m_pasteAction, m_manager->m_colorAction,
+                        m_manager->m_timingsAction, m_manager->m_undoAction,
+                        m_manager->m_deleteAction })
+        QVERIFY(item.actions().contains(a));
+
+    // New audio from the right-click does what the toolbar's does: the same
+    // action, and it opens the audio file dialog.
+    QString title;
+    QTimer::singleShot(0, [&title]() {
+        QWidget *w = QApplication::activeModalWidget();
+        if (w != nullptr)
+        {
+            title = w->windowTitle();
+            w->close();
+        }
+    });
+    named(side, "addAudio");   // (no named entry: found by identity below)
+    QAction *audio = nullptr;
+    for (QAction *a : side.actions())
+        if (a == m_manager->m_addAudioAction)
+            audio = a;
+    QVERIFY(audio != nullptr);
+    audio->trigger();
+    QCOMPARE(title, QString("Open Audio File"));
+}
+
 void ShowManager_Test::theEmbeddedTimelineTakesTheSameDrops()
 {
     ShowTimelineEditor ed(nullptr, m_show, m_doc);
@@ -856,6 +921,13 @@ void ShowManager_Test::shootsTheTimelineDrop()
         track.ensurePolished();
         track.resize(track.sizeHint());
         track.grab().save(QDir(dir).filePath("menu-track-" + tag + ".png"));
+        {
+            QMenu empty;
+            m_manager->fillFunctionTreeMenu(&empty, nullptr);
+            empty.ensurePolished();
+            empty.resize(empty.sizeHint());
+            empty.grab().save(QDir(dir).filePath("menu-functions-empty-" + tag + ".png"));
+        }
         // The Functions sidebar's right-click, beside the timeline.
         m_manager->m_funcTree->updateTree();
         m_manager->m_funcTree->expandAll();

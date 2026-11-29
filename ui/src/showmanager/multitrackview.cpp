@@ -1380,6 +1380,13 @@ void MultiTrackView::contextMenuEvent(QContextMenuEvent *event)
 
     QMenu menu;
     QAction *addAct = menu.addAction(tr("Add Function Here…"));
+    // The Edit menu's add actions, from the same QActions (they act on the
+    // track under the pointer).
+    if (m_menuHook)
+    {
+        menu.addSeparator();
+        m_menuHook(&menu, track, NULL);
+    }
     if (menu.exec(event->globalPos()) == addAct)
         emit addAtRequested(startTime, track);
 }
