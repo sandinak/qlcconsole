@@ -1353,7 +1353,9 @@ none is). A notice says so, *Akai APC40 mkII ready on universe 5*, with
 **Undo**: Undo lets it go, and it is not set up by itself again on this
 computer until you patch it by hand. The desk roles that set-up gave the
 board (GO, Back, STOP, Grand Master) go with it, so the Desk chip never
-asks you to patch a board you just undid; a role you bound by hand stays.
+asks you to patch a board you just undid; a role you bound by hand stays, and a role that set-up took over from another
+board goes back to it. Roles seeded in an earlier session of the app are not
+released (they are then like roles you bound).
 A board the show already has, or
 waits for while it is unplugged, is left to the show's own patch.
 

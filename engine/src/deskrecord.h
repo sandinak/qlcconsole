@@ -269,9 +269,9 @@ public:
      *  seeding gave @p identity this session, still as seeded, let go (a role a
      *  person bound by hand, or re-bound since, stays), a cut-over it made
      *  handed back, and the board forgotten as seeded so a set-up by hand
-     *  seeds it afresh. @p device (the port's name) finds the board when it
-     *  is unplugged and its identity can no longer be read. True when anything changed. */
-    bool releaseSeeded(const QString &identity, const QString &device = QString());
+     *  seeds it afresh.  A role it took over from another board goes back
+     *  to that board; with no identity nothing is released. True when anything changed. */
+    bool releaseSeeded(const QString &identity);
     /** The identity the last cut-over moved roles to; empty when none to undo. */
     QString cutOverIdentity() const { return m_cut.newIdentity; }
     /** The identities seedDefaults() has seeded on this computer. */
@@ -547,6 +547,8 @@ private:
     CutOver m_cut;
     /** What seedFor() bound this session, per role (releaseSeeded() lets go only of these). */
     QHash<int, Binding> m_seededBinding;
+    /** What a seeded role replaced (a cut-over), per role: handed back on release. */
+    QHash<int, Binding> m_seededWas;
     /** "new identity|old identity": a cut-over undone, not done again this session. */
     QSet<QString> m_cutRefused;
     QString m_cutAnnounced;

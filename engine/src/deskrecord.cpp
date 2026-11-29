@@ -1062,6 +1062,10 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
             }
             m_bindings[role] = b;
             m_seededBinding.insert(int(role), b);
+            if (cutting)
+                m_seededWas.insert(int(role), cut.was.last());
+            else
+                m_seededWas.remove(int(role));
             m_lastUniverses[role] = kInvalid;
             if (deferred.removeAll(dk) > 0)
                 marked = true;
@@ -1101,18 +1105,11 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
     return learnedAny;
 }
 
-bool DeskRecord::releaseSeeded(const QString &identityIn, const QString &device)
+bool DeskRecord::releaseSeeded(const QString &identity)
 {
-    QString identity = identityIn;
-    if (identity.isEmpty() && !device.isEmpty())
-        for (const Binding &b : std::as_const(m_seededBinding))
-            if (b.device == ControllerJobs::midiModelName(device))
-                identity = b.identity;
     if (identity.isEmpty() || isLocked())
         return false;
     bool any = false;
-    if (m_cut.newIdentity == identity && !m_cut.roles.isEmpty())
-        any = undoCutOver();
     for (int r = 0; r < RoleCount; ++r)
     {
         const auto it = m_seededBinding.constFind(r);
@@ -1120,11 +1117,21 @@ bool DeskRecord::releaseSeeded(const QString &identityIn, const QString &device)
             continue;
         if (m_bindings[r] == *it)
         {
-            m_bindings[r] = Binding();
+            // What it took over from another board goes back to it.
+            const Binding was = m_seededWas.value(r);
+            if (was.isSet())
+                m_cutRefused.insert(identity + QLatin1Char('|') + was.identity);
+            m_bindings[r] = was;
             m_lastUniverses[r] = kInvalid;
             any = true;
         }
         m_seededBinding.remove(r);
+        m_seededWas.remove(r);
+    }
+    if (m_cut.newIdentity == identity)
+    {
+        m_cut = CutOver();
+        m_cutAnnounced.clear();
     }
     QStringList seeded = seededDevices();
     if (seeded.removeAll(identity) > 0)
@@ -1132,10 +1139,12 @@ bool DeskRecord::releaseSeeded(const QString &identityIn, const QString &device)
     // The roles it was waiting for from another board go with it.
     QStringList deferred = deferredRoles();
     const QString prefix = identity + QLatin1Char('|');
+    const int before = deferred.size();
     for (int i = deferred.size() - 1; i >= 0; --i)
         if (deferred.at(i).startsWith(prefix))
             deferred.removeAt(i);
-    QSettings().setValue(settingsGroup() + QLatin1Char('/') + kDeferred, deferred);
+    if (deferred.size() != before)
+        QSettings().setValue(settingsGroup() + QLatin1Char('/') + kDeferred, deferred);
     if (any)
     {
         save();

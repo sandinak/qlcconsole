@@ -314,6 +314,8 @@ quint32 SurfaceAutoPatch::setUp(QLCIOPlugin *plugin, const QString &device, cons
     }
     seedJobs(u);
     noteWhatWaits(u);
+    if (DeskRecord *dr = m_doc->deskRecord())
+        m_deskId.insert(u, dr->identityOfUniverse(u));
     emit autoPatched(u, profile, device);
     emit devicesChanged();
     return u;
@@ -488,7 +490,10 @@ bool SurfaceAutoPatch::undo(quint32 universe)
         return false;
     m_patched.remove(universe);
     DeskRecord *desk = m_doc->deskRecord();
-    const QString deskId = desk != nullptr ? desk->identityOfUniverse(universe) : QString();
+    QString deskId = desk != nullptr ? desk->identityOfUniverse(universe) : QString();
+    if (deskId.isEmpty())
+        deskId = m_deskId.value(universe);      // unplugged: as it was set up
+    m_deskId.remove(universe);
     /* Its feedback too, kept offline as well (undone while it was
        unplugged): a universe left with it is not free, and the board's
        next set-up went to a fresh one. */
@@ -503,7 +508,7 @@ bool SurfaceAutoPatch::undo(quint32 universe)
     setDeclined(device, true);
     // The desk roles its set-up seeded go with it (not the ones a person bound).
     if (desk != nullptr)
-        desk->releaseSeeded(deskId, device);
+        desk->releaseSeeded(deskId);
     // What the set-up gave the show goes with it: its faders' jobs, its Encoder bank.
     if (ControlMap *cm = m_doc->controlMap())
     {
