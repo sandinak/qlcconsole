@@ -99,6 +99,8 @@ private slots:
     void aListLearnsItsGoAndItsBack();
     void goOnFaderRefused();
     void latchingButtonSuggestsStartOnly();
+    /** Q369 review: Blackout is never learned on a latching button or a fader. */
+    void blackoutRefusesALatchingButtonOrAFader();
     void padRunButtonRefused();
     void keyboardOwnerNamesTheShortcut();
     void phaseFShots();

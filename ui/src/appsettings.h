@@ -100,6 +100,7 @@ private:
     QComboBox *m_showControlsCombo;
     /** The double-GO guard's window, seconds (0: off); App::setGoGuardMs() */
     QDoubleSpinBox *m_goGuardSpin = nullptr;
+    QComboBox *m_blackoutGuardCombo = nullptr;
     QComboBox *m_scriptEditorCombo;
 
     // Show Tree: Record as new cue, when the choices differ

@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QCoreApplication>
 #include <QEvent>
@@ -24,6 +25,7 @@
 #include <QPainterPath>
 #include <QPixmap>
 #include <QPolygonF>
+#include <QTextDocumentFragment>
 
 #include "footericons.h"
 #include "surfacechips.h"
@@ -275,6 +277,43 @@ void FooterBadge::refresh()
         return;
     setPixmap(FooterIcons::icon(e->glyph, palette().color(QPalette::WindowText), 14)
                   .pixmap(QSize(14, 14)));
+}
+
+QString FooterBadge::hoverText() const
+{
+    const FooterIcons::Entry *e = FooterIcons::find(m_id);
+    const QString label = e != nullptr ? e->label : QString();
+    // Shown at its full width, the chip says it all beside the icon.
+    if (m_chip == nullptr || m_chip->isHidden() || m_chip->width() > 0)
+        return label;
+    QString line;
+    if (const QAbstractButton *b = qobject_cast<const QAbstractButton *>(m_chip))
+        line = b->text();
+    else if (const QLabel *l = qobject_cast<const QLabel *>(m_chip))
+        line = Qt::mightBeRichText(l->text()) ? QTextDocumentFragment::fromHtml(l->text()).toPlainText() : l->text();
+    line = line.trimmed();
+    QStringList lines;
+    if (line.isEmpty())
+        lines << label;
+    else if (!label.isEmpty() && !line.startsWith(label, Qt::CaseInsensitive))
+        lines << tr("%1: %2").arg(label, line);
+    else
+        lines << line;
+    QString tip = m_chip->toolTip();
+    if (Qt::mightBeRichText(tip))
+        tip = QTextDocumentFragment::fromHtml(tip).toPlainText();
+    tip = tip.trimmed();
+    if (!tip.isEmpty() && tip != lines.first())
+        lines << tip;
+    return lines.join(QLatin1Char('\n'));
+}
+
+bool FooterBadge::event(QEvent *event)
+{
+    // Read at the hover, so a venue renamed while squeezed is the one named.
+    if (event->type() == QEvent::ToolTip)
+        setToolTip(hoverText());
+    return QLabel::event(event);
 }
 
 void FooterBadge::changeEvent(QEvent *event)

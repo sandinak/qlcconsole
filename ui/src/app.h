@@ -303,6 +303,13 @@ public:
     static QString goGuardSettingKey();
     static int goGuardMs();
     void setGoGuardMs(int ms);
+    /** The Blackout key guard (board Q369), this computer's (Settings ▸
+     *  General ▸ Show Controls): BlackoutKeyGuard::defaultMode() unless
+     *  set. setBlackoutKeyGuard() keeps it and hands it to the show's
+     *  guard (ControlMap::blackoutGuard()). */
+    static QString blackoutKeyGuardSettingKey();
+    static int blackoutKeyGuard();
+    void setBlackoutKeyGuard(int mode);
     /** Blind's tooltip in Design (the mute). */
     static QString blindDesignTip();
 

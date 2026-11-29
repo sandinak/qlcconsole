@@ -160,6 +160,29 @@ public:
     bool anySet() const;
     State state(Role role) const;
     bool isLive(Role role) const { return state(role) == Live; }
+    /** Whether a control is known to be a button (board Q368): its input
+     *  profile's channel is not a slider, knob or encoder, or with no such
+     *  channel, the board's drawing makes it a key or a pad. False when
+     *  nothing says (an OSC fader, a MIDI box with no profile). The Grand
+     *  Master is never on one: rebind() drops it, and says so in the Board
+     *  Log. */
+    bool isKnownButton(quint32 universe, quint32 channel) const;
+    /** Whether a control is an endless encoder: its profile's channel is an
+     *  Encoder (relative values), or with no such channel the board's
+     *  drawing makes it one. */
+    bool isEndlessEncoder(quint32 universe, quint32 channel) const;
+    /** Why the Grand Master may not be on a control (board Q368: a slider
+     *  or a knob only): a button, or an endless encoder whose relative
+     *  values are no level. Empty: it may. */
+    QString grandMasterRefusal(quint32 universe, quint32 channel) const;
+    /** What the profile (profileKind()) and the board's drawing
+     *  (layoutKind()) say a control is: -1 nothing, 0 a fader or knob,
+     *  1 a button, 2 an endless encoder. */
+    int profileKind(quint32 universe, quint32 channel) const;
+    int layoutKind(quint32 universe, quint32 channel) const;
+    /** Both say it is a button, or both an encoder: a Grand Master kept
+     *  there is forgotten, not only left unused. */
+    bool kindsAgreeNotForGrandMaster(quint32 universe, quint32 channel) const;
     /** The universe @p role reaches the program on now; invalid when not live. */
     quint32 universeOf(Role role) const;
     /** The roles whose device is @p universe's: live there, or (not live)
@@ -385,6 +408,8 @@ private:
     void endLearn(const QString &why);
     /** Whether @p universe / @p channel holds the show's emergency stop. */
     bool isShowStop(quint32 universe, quint32 channel) const;
+    /** The Grand Master left unused on a button (rebind()): said once per control. */
+    QString m_gmRefusedNoted;
     bool isFaderOnProfile(quint32 universe, quint32 channel, bool *known) const;
     QString controlName(quint32 universe, quint32 channel) const;
     void stopPressed(quint64 k, uchar value);

@@ -78,6 +78,24 @@ private slots:
     /** Surface pages: the Groups page's fader picks the group up before it
      *  moves it (Q299); a page with no jobs yet lights its key dim. */
     void theGroupsFaderPicksUpAndAnEmptyPageIsDim();
+    /** Board Q369: the PMJ's O follows the Blackout key guard -- one press
+     *  in Design, held 1 s in Operate (the footer shows it arming), and the
+     *  setting's other two choices; a board pulled while O is held does
+     *  nothing. */
+    void theBlackoutKeyIsGuardedInOperate();
+    /** Board Q369: Settings ▸ General ▸ Show Controls has the guard's
+     *  three choices, the default first; OK applies it. */
+    void settingsChoosesTheBlackoutKeyGuard();
+    /** Q369: the PMJ replugged with O held in its state dump changes
+     *  nothing after 1.5 s, in Design or Operate; a release and a fresh
+     *  press count. */
+    void aBlackoutKeyInTheReplugDumpDoesNothing();
+    /** Q369 review: O resent while held is one press, never a second toggle. */
+    void theOResentWhileHeldIsOnePress();
+    /** Q369 review: a Design / Operate switch lets go of an arming. */
+    void aModeChangeLetsGoOfAnArming();
+    /** Q369 review: the emergency stop lets go of an arming (last: the show stays stopped). */
+    void theStopLetsGoOfAnArming();
 
 private:
     void makeShow();

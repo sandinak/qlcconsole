@@ -97,9 +97,25 @@ private slots:
      *  the Shift+ ones said so), a fader job takes a fader, one job per
      *  control, and Undo puts a moved job back. */
     void theBoardJobsAreInThePicker();
-    /** A board with no Shift: Blackout, Fade and stop and Clear are not
-     *  given; one from a file is dark and its press refused, said. */
+    /** A board with no Shift: Fade and stop and Clear are not given; one
+     *  from a file is dark and its press refused, said. Blackout is given
+     *  (Q369: the Blackout key guard's hold, not Shift). */
     void aBoardWithNoShiftHasNoShiftJobs();
+    /** Board Q368: the Grand Master only on a fader, knob or encoder --
+     *  never offered or given on a key; no shipped profile or layout puts
+     *  it on one; this computer's on a button is dropped, said in the
+     *  Board Log. */
+    void theGrandMasterIsNeverOnAButton();
+    /** Board Q368: a show whose Grand Master input is a button loads
+     *  without it; the Board Log and the footer say why. */
+    void aShowsGrandMasterOnAButtonIsDropped();
+    /** Q368 review: a Grand Master the profile alone calls a button is not
+     *  live, said once, and kept (forgotten only when the profile and the
+     *  board's drawing agree). */
+    void aGrandMasterOnAButtonByTheProfileAloneIsKept();
+    /** Q369 review: a show with Blackout on a fader loads without it,
+     *  said in the Board Log; on a pad it loads. */
+    void aBlackoutOnAFaderIsDroppedAtLoad();
     /** Each board job fires from a press on the simulated APC40; the
      *  guarded ones refuse a single press and fire with Shift held. */
     void everyBoardJobFiresFromTheBoard();
@@ -113,6 +129,9 @@ private slots:
     /** ... a Shift held as the board went away is not held when it is back. */
     void aShiftHeldAcrossAReplugIsNoShift();
     /** ... a guarded job on the Shift key itself never fires on its press. */
+    /** Q369: an APC40 Blackout job held in the board's replug dump never
+     *  arms or toggles Blackout, in Design or Operate; a fresh press does. */
+    void aBlackoutJobInTheReplugDumpDoesNothing();
     void aGuardedJobOnTheShiftKeyNeverFires();
     /** ... a group's level fader picks up first (no jump on a brush or a
      *  replug's dump); giving the job keeps the group where it is. */

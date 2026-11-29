@@ -39,6 +39,7 @@ class QXmlStreamWriter;
 class EncoderBank;
 class SurfacePages;
 class EditLive;
+class BlackoutKeyGuard;
 class OutputLayer;
 class Chaser;
 class Doc;
@@ -141,7 +142,9 @@ public:
          *  stops (FixtureRest::stopAll(), as the toolbar's Fade and stop).
          *  Guarded: Shift held (isGuardedJob()). */
         FadeStopTarget,
-        BlackoutTarget,     //!< Blackout on / off (id 0). Guarded
+        /** Blackout on / off (id 0). Held for a second where the Blackout
+         *  key guard says (BlackoutKeyGuard, board Q369), never Shift. */
+        BlackoutTarget,
         BlindTarget,        //!< Blind on / off, as the toolbar's Blind button (id 0)
         FlashGroupTarget,   //!< fixture group id: its intensity at full while held
         NextSongTarget,     //!< the Run tab's list: the next song's first cue on standby (id 0)
@@ -289,7 +292,7 @@ public:
      *  no Shift it is not offered, and a press of one is refused. A
      *  computer key: only with Shift in its keys. */
     static bool isGuardedJob(TargetType type)
-    { return type == BlackoutTarget || type == FadeStopTarget || type == ClearSelectionTarget; }
+    { return type == FadeStopTarget || type == ClearSelectionTarget; }
     /** Fade and stop's default time, seconds. */
     static constexpr quint32 kDefaultFadeStopSeconds = 5;
 
@@ -321,6 +324,10 @@ public:
     /** Edit Live (docs/features/edit-live.md): in Operate, the pages trim
      *  the running cue, and Store keeps the trims in its looks. */
     EditLive *editLive() const { return m_editLive; }
+    /** The Blackout key guard (board Q369): every board key that turns
+     *  Blackout on or off goes through it -- this map's Blackout job, the
+     *  PMJ's O, a VC Blackout button played from a board. */
+    BlackoutKeyGuard *blackoutGuard() const { return m_blackoutGuard; }
 
     /*********************************************************************
      * Bindings
@@ -454,6 +461,10 @@ public:
      *  hit: its profile calls it a fader, knob or encoder, or it moved
      *  like one (movesLikeFader()). A computer key never is. */
     bool learnSawFader(quint32 universe, quint32 channel) const;
+    /** Whether a control is known to be a fader, knob or encoder: by its
+     *  input profile's channel, else the board's drawing. False when
+     *  nothing says (unlike isButtonControl(), never guessed from MIDI). */
+    bool isKnownContinuous(quint32 universe, quint32 channel) const;
     /** Whether it sent one value per press, as a latching button does: on,
      *  then 0 a press later, then on again (each a press apart, never a
      *  release inside a press's hold in between), and nothing else. A
@@ -884,6 +895,7 @@ private:
     EncoderBank *m_encoderBank = nullptr;
     SurfacePages *m_surfacePages = nullptr;
     EditLive *m_editLive = nullptr;
+    BlackoutKeyGuard *m_blackoutGuard = nullptr;
     QList<Binding> m_bindings;
     /** control -> indexes in m_bindings (several: at different places, or
      *  stepping through at one) */

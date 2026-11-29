@@ -78,6 +78,7 @@
 #include "effectscriptrunner.h"
 #include "vcbutton.h"
 #include "controlmap.h"
+#include "blackoutkeyguard.h"
 #include "function.h"
 #include "apputil.h"
 #include "chaser.h"
@@ -729,11 +730,35 @@ void VCButton::slotKeyPressed(const QKeySequence& keySequence)
         return;
 
     if (m_keySequence == keySequence)
+    {
+        /* A Blackout button's own key is a Blackout key (Q369): held where
+           the Blackout key guard says, as the Control Map's keys are. */
+        ControlMap *cm = m_action == Blackout ? m_doc->controlMap() : nullptr;
+        if (cm != nullptr)
+        {
+            cm->blackoutGuard()->press(QStringLiteral("vc:%1:key").arg(id()), 0xFFFFFFFF,
+                                       keySequence.toString(QKeySequence::NativeText));
+            return;
+        }
         pressFunction();
+    }
 }
 
 void VCButton::slotKeyReleased(const QKeySequence& keySequence)
 {
+    /* A Blackout key's release is matched on the key alone (Q369 review):
+       the press drops Ctrl and the release keeps every modifier, and a
+       modifier let go first changes it -- a release lost there would let
+       a tap black out the show and leave the key dead. Before the
+       acceptsInput() check: a release is always safe, and one dropped in
+       Design would leave the key down. */
+    if (m_action == Blackout && m_doc->controlMap() != nullptr && !m_keySequence.isEmpty()
+        && !keySequence.isEmpty() && m_keySequence[0].key() == keySequence[0].key())
+    {
+        m_doc->controlMap()->blackoutGuard()->release(QStringLiteral("vc:%1:key").arg(id()));
+        return;
+    }
+
     if (acceptsInput() == false)
         return;
 
@@ -777,6 +802,17 @@ void VCButton::updateFeedback()
 
 void VCButton::slotInputValueChanged(quint32 universe, quint32 channel, uchar value)
 {
+    /* A Blackout key's release goes to the guard whatever the mode (Q369
+       review): held in Operate and let go in Design, a dropped release
+       would leave the key down and dead. A release is always safe. */
+    if (m_action == Blackout && value == 0 && m_doc->controlMap() != nullptr)
+    {
+        QSharedPointer<QLCInputSource> src = inputSource();
+        if (!src.isNull() && src->isValid() && src->universe() == universe
+            && (src->channel() & 0xFFFF) == (channel & 0xFFFF))
+            m_doc->controlMap()->blackoutGuard()->release(QStringLiteral("vc:%1").arg(id()));
+    }
+
     /* Don't let input data through in design mode or if disabled */
     if (acceptsInput() == false)
         return;
@@ -792,6 +828,23 @@ void VCButton::slotInputValueChanged(quint32 universe, quint32 channel, uchar va
                                  caption().isEmpty() ? tr("a Virtual Console button") : caption()))
             return;
 
+        /* Played from a board, a Blackout button is a Blackout key: the
+           Blackout key guard's (Q369), held for a second in Operate by
+           default; its release lets go of an arming. A click on the
+           screen acts at once, as the toolbar's Blackout. */
+        if (m_action == Blackout && cm != nullptr)
+        {
+            BlackoutKeyGuard *guard = cm->blackoutGuard();
+            const QString source = QStringLiteral("vc:%1").arg(id());
+            if (value > 0)
+                guard->press(source, universe, caption().isEmpty() ? tr("the Blackout button") : caption());
+            else
+            {
+                guard->release(source);
+                updateFeedback();
+            }
+            return;
+        }
         if (m_action == Flash)
         {
             // Keep the button depressed only while the external button is kept down.

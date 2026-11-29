@@ -18,12 +18,15 @@
 */
 
 #include <QApplication>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QLabel>
 #include <QMenu>
 #include <QSettings>
 #include <QStatusBar>
+#include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QToolTip>
 #include <QtTest>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -36,6 +39,9 @@
 #include "doc.h"
 #include "footericons.h"
 #include "showlevel.h"
+#include "programmercontroller.h"
+#include "venuecorrections.h"
+#include "venuemenu.h"
 #include "footericons_test.h"
 
 namespace
@@ -300,6 +306,71 @@ void FooterIcons_Test::aSqueezedChipKeepsItsIconBeforeItGoes()
     }
     qInfo() << "icon-only chips seen:" << iconOnly;
     m_app->resize(1440, 900);
+}
+
+void FooterIcons_Test::anIconOnlyVenueChipNamesTheVenueOnHover()
+{
+    VenueCorrections *vc = m_app->doc()->programmer()->venueCorrections();
+    QTemporaryDir dir;
+    auto back = qScopeGuard([this, vc]() {
+        QToolTip::hideText();
+        vc->setActiveVenue(QString());
+        vc->reset();
+        m_app->resize(1440, 900);
+    });
+    vc->setShowFile(dir.filePath(QStringLiteral("Tour.qlcc")), false);
+    QVERIFY(vc->setActiveVenue(vc->addVenue(QStringLiteral("Lincoln HS"))));
+    VenueChip *chip = m_app->m_venueChip;
+    QVERIFY(chip != nullptr);
+    QTRY_VERIFY(!chip->isHidden());
+    FooterBadge *badge = m_app->footerBadge(QStringLiteral("venue"));
+    QVERIFY(badge != nullptr);
+    // A full footer, as at a show: the chips ahead of the venue take the room.
+    m_app->doc()->setModified();
+    m_app->m_statusSelectionLabel->setText(QStringLiteral("Selected: Lanterns, Washes, Movers, Specials (24)"));
+    m_app->m_statusSelectionLabel->show();
+    m_app->m_statusFollowLabel->setText(QStringLiteral("Follow spot: Lanterns from SL tower"));
+    m_app->m_statusFollowLabel->show();
+
+    QStatusBar *sb = m_app->statusBar();
+    int seenAt = 0;
+    for (int w = 1440; w >= m_app->minimumSizeHint().width() && seenAt == 0; w -= 32)
+    {
+        m_app->resize(w, 700);
+        settle(60);
+        m_app->fitFooterNow();
+        settle(40);
+        if (chip->width() == 0 && badge->isVisibleTo(sb))
+            seenAt = w;
+        else if (chip->width() > 0)
+            // At its full width the chip itself names the venue.
+            QVERIFY(chip->text().contains(QStringLiteral("Lincoln HS")));
+    }
+    QVERIFY2(seenAt > 0, "the venue chip was never squeezed to its icon");
+    qInfo() << "venue chip icon-only at" << seenAt;
+
+    // Hover the icon: the tooltip shown names the venue.
+    const QPoint at = badge->rect().center();
+    QHelpEvent hover(QEvent::ToolTip, at, badge->mapToGlobal(at));
+    QApplication::sendEvent(badge, &hover);
+    QVERIFY2(badge->toolTip().contains(QStringLiteral("Lincoln HS")), qPrintable(badge->toolTip()));
+    QTRY_VERIFY2(QToolTip::text().contains(QStringLiteral("Lincoln HS")), qPrintable(QToolTip::text()));
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        const QString prefix = qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"));
+        QVERIFY(sb->grab().save(QStringLiteral("%1/%2-venue-icon-only-footer-%3.png").arg(shots, prefix).arg(seenAt)));
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->inherits("QTipLabel") && w->isVisible())
+                QVERIFY(w->grab().save(QStringLiteral("%1/%2-venue-icon-tooltip.png").arg(shots, prefix)));
+    }
+
+    // Renamed while squeezed: the next hover names the new one.
+    QVERIFY(vc->renameVenue(QStringLiteral("Lincoln HS"), QStringLiteral("Kennedy MS")));
+    QTRY_VERIFY(chip->text().contains(QStringLiteral("Kennedy MS")));
+    QApplication::sendEvent(badge, &hover);
+    QVERIFY2(badge->toolTip().contains(QStringLiteral("Kennedy MS")), qPrintable(badge->toolTip()));
 }
 
 int main(int argc, char **argv)

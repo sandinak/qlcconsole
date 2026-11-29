@@ -14,6 +14,7 @@
 #include "pmjoverlay.h"
 #include "controlowners.h"
 #include "controlmap.h"
+#include "blackoutkeyguard.h"
 #include "surfacepages.h"
 #include "pageset.h"
 #include "deskrecord.h"
@@ -87,9 +88,13 @@ const QList<PmjControl> &pmjControls()
             pc.hasFeedback = ich->type() == QLCInputChannel::Button;
             /* The Master fader's role is the GrandMaster: the overlay's
                "Level -1" (slotRoleActivated()), as it always was */
-            pc.role = ich->role() == QLatin1String("GrandMaster")
-                      ? CS::Role(CS::RoleType::Level, -1)
-                      : CS::roleFromText(ich->role());
+            /* ... on a continuous control only (Q368): a button would jump
+               the stage to full and back to black. */
+            const bool gmHere = ich->role() == QLatin1String("GrandMaster")
+                                && ich->type() != QLCInputChannel::Button;
+            pc.role = gmHere ? CS::Role(CS::RoleType::Level, -1)
+                             : ich->role() == QLatin1String("GrandMaster") ? CS::Role()
+                                                                          : CS::roleFromText(ich->role());
             out << pc;
         }
         return out;
@@ -765,8 +770,27 @@ void PMJOverlay::slotRoleActivated(const QString &fromDeviceId, ControlSurface::
     switch (role.type)
     {
     case ControlSurface::RoleType::Static:
-        if (role.index == ControlSurface::Blackout && value > 0)
-            iom->toggleBlackout();
+        /* O is a Blackout key: the Blackout key guard's (Q369), held for a
+           second in Operate by default. Its release lets go of an arming. */
+        if (role.index == ControlSurface::Blackout)
+        {
+            ControlMap *cm = m_doc->controlMap();
+            BlackoutKeyGuard *guard = cm->blackoutGuard();
+            /* A board that came back dumps its keys (phase R): an O "pressed"
+               in the dump never arms or toggles Blackout. Only a release, then
+               a fresh press, counts -- the Control Map's one rule, as Go and
+               Back ask it. */
+            const quint32 oChannel = roleChannel(CS::Role(CS::RoleType::Static, ControlSurface::Blackout));
+            const bool dump = m_universe >= 0 && oChannel != 0xFFFFFFFF
+                              && cm->isTriggerDump(quint32(m_universe), oChannel, value, tr("the PMJ's O (Blackout)"));
+            if (value > 0 && dump)
+                break;
+            if (value > 0)
+                guard->press(QStringLiteral("pmj:blackout"),
+                             m_universe >= 0 ? quint32(m_universe) : 0xFFFFFFFF, tr("O"));
+            else
+                guard->release(QStringLiteral("pmj:blackout"));
+        }
         else if (role.index == ControlSurface::Blind && value > 0)
             // One rule with the console's Blind button (App::slotControlBlind()):
             // a mute in Design, the Blind view in Operate -- never a mute of a

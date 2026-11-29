@@ -40,6 +40,7 @@
 #include "virtualconsole/vcclock.h"
 #include "keytriggers.h"
 #include "controlmap.h"
+#include "blackoutkeyguard.h"
 #include "doc.h"
 
 namespace
@@ -305,6 +306,8 @@ bool KeyTriggers::eventFilter(QObject *watched, QEvent *event)
         {
             m_held.clear();
             m_doc->controlMap()->releaseKeys();
+            // A VC Blackout button's key too (Q369 review): its release went elsewhere.
+            m_doc->controlMap()->blackoutGuard()->releaseComputerKeys();
         }
         return false;
     }

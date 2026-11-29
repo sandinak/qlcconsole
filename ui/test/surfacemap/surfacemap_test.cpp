@@ -48,6 +48,10 @@
 #include "surfacemap.h"
 #include "deskrecord.h"
 #include "controlmap.h"
+#include "virtualconsole.h"
+#include "qlcinputprofile.h"
+#include "qlcinputchannel.h"
+#include "blackoutkeyguard.h"
 #include "surfacepages.h"
 #include "showoperate.h"
 #include "inputoutputmap.h"
@@ -903,7 +907,8 @@ void SurfaceMap_Test::aClickGivesAControlAJob()
     QVERIFY(faderJobs.contains(QStringLiteral("size")));
     QVERIFY(!faderJobs.contains(QStringLiteral("go")));
     QCOMPARE(faderJobs.mid(faderJobs.size() - 2), QStringList({ QStringLiteral("other"), QStringLiteral("none") }));
-    QCOMPARE(keys(knob1), QStringList({ QStringLiteral("other"), QStringLiteral("none") }));
+    // A knob: the Grand Master (Q368: a slider or a knob), else the page's.
+    QCOMPARE(keys(knob1), QStringList({ QStringLiteral("gm"), QStringLiteral("other"), QStringLiteral("none") }));
     // The jobs now are ticked: PLAY is GO.
     bool playIsGo = false;
     for (const SurfaceMaps::Job &j : maps.jobsFor(0, kPlay))
@@ -1144,8 +1149,12 @@ void SurfaceMap_Test::theBoardJobsAreInThePicker()
     QVERIFY2(job(kClip11, QStringLiteral("cue:%1").arg(show.cues.at(2))).text.startsWith(QStringLiteral("Cue 1.0.1")),
              qPrintable(job(kClip11, QStringLiteral("cue:%1").arg(show.cues.at(2))).text));
     // The APC40's Shift is a Shift: the guarded ones are offered, and say so.
+    QVERIFY(job(kClip11, QStringLiteral("clear")).enabled);
+    QCOMPARE(job(kClip11, QStringLiteral("clear")).text, QStringLiteral("Clear the Selection (Shift+)"));
+    // Blackout follows the Blackout key guard, not Shift (Q369): its hold is named.
     QVERIFY(job(kClip11, QStringLiteral("blackout")).enabled);
-    QCOMPARE(job(kClip11, QStringLiteral("blackout")).text, QStringLiteral("Blackout (Shift+)"));
+    QCOMPARE(job(kClip11, QStringLiteral("blackout")).text, QStringLiteral("Blackout (Hold 1 s in Operate)"));
+    QVERIFY(!job(226, QStringLiteral("blackout")).enabled);      // never on the Shift key itself
     for (const QString &k : { QStringLiteral("level:%1").arg(show.front->id()), QStringLiteral("speed:0"),
                               QStringLiteral("size") })
         QVERIFY2(!job(4103, k).key.isEmpty(), qPrintable(k));
@@ -1163,14 +1172,16 @@ void SurfaceMap_Test::theBoardJobsAreInThePicker()
         texts << a->text();
     QVERIFY2(texts.contains(QStringLiteral("Flash a Group: Front")), qPrintable(texts.join('|')));
     QVERIFY(texts.contains(QStringLiteral("Sub GO")));
-    QVERIFY(texts.contains(QStringLiteral("Blackout (Shift+)")));
+    QVERIFY(texts.contains(QStringLiteral("Blackout (Hold 1 s in Operate)")));
 
     // A fader job takes a fader, a key job a key: refused with why.
     QString why;
     QVERIFY(!maps.applyJob(0, kClip12, QStringLiteral("size"), &why));
     QVERIFY2(why.contains(QStringLiteral("fader")), qPrintable(why));
     QVERIFY(!maps.applyJob(0, 4103, QStringLiteral("blackout"), &why));
-    // Shift itself is no Shift+ job's key.
+    // Shift itself is no Shift+ job's key, nor Blackout's.
+    QVERIFY(!maps.applyJob(0, 226, QStringLiteral("clear"), &why));
+    QVERIFY2(why.contains(QStringLiteral("Shift")), qPrintable(why));
     QVERIFY(!maps.applyJob(0, 226, QStringLiteral("blackout"), &why));
     QVERIFY2(why.contains(QStringLiteral("Shift")), qPrintable(why));
 
@@ -1211,7 +1222,7 @@ void SurfaceMap_Test::aBoardWithNoShiftHasNoShiftJobs()
     QVERIFY(pad != 0xFFFFFFFF);
     bool listed = false;
     for (const SurfaceMaps::Job &j : maps.jobsFor(0, pad))
-        if (j.key == QLatin1String("blackout") || j.key == QLatin1String("clear") || j.key.startsWith(QLatin1String("fadestop")))
+        if (j.key == QLatin1String("clear") || j.key.startsWith(QLatin1String("fadestop")))
         {
             listed = true;
             QVERIFY2(!j.enabled, qPrintable(j.key));
@@ -1219,12 +1230,13 @@ void SurfaceMap_Test::aBoardWithNoShiftHasNoShiftJobs()
         }
     QVERIFY(listed);
     QString why;
-    QVERIFY(!maps.applyJob(0, pad, QStringLiteral("blackout"), &why));
+    QVERIFY(!maps.applyJob(0, pad, QStringLiteral("clear"), &why));
     QVERIFY2(why.contains(QStringLiteral("two controls")), qPrintable(why));
-    QVERIFY(m_doc->controlMap()->binding(ControlMap::job(ControlMap::BlackoutTarget)) == nullptr);
+    QVERIFY(m_doc->controlMap()->binding(ControlMap::job(ControlMap::ClearSelectionTarget)) == nullptr);
     // One loaded from a show anyway: dark, and a press is refused, saying why.
     ControlMap *cm = m_doc->controlMap();
-    cm->setBinding({ 0, pad, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::Toggle });
+    m_doc->programmer()->setProgrammerSelection({});
+    cm->setBinding({ 0, pad, ControlMap::job(ControlMap::ClearSelectionTarget), ControlMap::StartOnly });
     settle();
     QCOMPARE(cm->lamp(cm->bindingsOn(0, pad).first()), ControlMap::LampOff);
     QSignalSpy blocked(cm, &ControlMap::blocked);
@@ -1232,8 +1244,281 @@ void SurfaceMap_Test::aBoardWithNoShiftHasNoShiftJobs()
     settle();
     QVERIFY(mini.tap(QStringLiteral("#%1").arg(pad)));
     settle();
-    QVERIFY(!m_doc->inputOutputMap()->blackout());
     QVERIFY2(saidContains(blocked, QStringLiteral("no Shift key")), "the refusal was not said");
+
+    /* Blackout needs no Shift (Q369): a board without one has it, held for
+       the hold in Operate as on every board. */
+    cm->removeAll();
+    m_doc->setMode(Doc::Design);
+    settle();
+    bool offered = false;
+    for (const SurfaceMaps::Job &j : maps.jobsFor(0, pad))
+        if (j.key == QLatin1String("blackout"))
+        {
+            offered = true;
+            QVERIFY2(j.enabled, qPrintable(j.text));
+            QCOMPARE(j.text, QStringLiteral("Blackout (Hold 1 s in Operate)"));
+        }
+    QVERIFY2(offered, "a board with no Shift has no Blackout to give");
+    QVERIFY2(maps.applyJob(0, pad, QStringLiteral("blackout"), &why), qPrintable(why));
+    BlackoutKeyGuard *guard = cm->blackoutGuard();
+    guard->setHoldMs(150);
+    m_doc->setMode(Doc::Operate);
+    settle();
+    QVERIFY(mini.tap(QStringLiteral("#%1").arg(pad)));
+    QTest::qWait(250);
+    QVERIFY2(!m_doc->inputOutputMap()->blackout(), "a tap of a no-Shift board's Blackout key blacked out a show in Operate");
+    QVERIFY(mini.press(QStringLiteral("#%1").arg(pad)));
+    QTRY_VERIFY(m_doc->inputOutputMap()->blackout());
+    QVERIFY(mini.release(QStringLiteral("#%1").arg(pad)));
+    settle();
+    m_doc->inputOutputMap()->setBlackout(false);
+}
+
+void SurfaceMap_Test::theGrandMasterIsNeverOnAButton()
+{
+    // The shipped defaults: every profile's Grand Master role and every layout's "gm" is continuous.
+    QStringList bad;
+    const QDir profiles(QFileInfo(profile(QStringLiteral("Akai-APC40-mkII.qxi"))).absolutePath());
+    for (const QString &f : profiles.entryList({ QStringLiteral("*.qxi") }, QDir::Files))
+    {
+        std::unique_ptr<QLCInputProfile> p(QLCInputProfile::loader(profiles.filePath(f)));
+        if (p == nullptr)
+            continue;
+        const QMap<quint32, QLCInputChannel *> chans = p->channels();
+        for (auto it = chans.constBegin(); it != chans.constEnd(); ++it)
+            if (it.value()->role() == QLatin1String("GrandMaster")
+                && it.value()->type() != QLCInputChannel::Slider && it.value()->type() != QLCInputChannel::Knob)
+                bad << QStringLiteral("%1: the Grand Master on %2, not a slider or knob").arg(f, it.value()->name());
+    }
+    int layouts = 0;
+    for (const QString &file : SurfaceLayout::builtInFiles())
+    {
+        const SurfaceLayout l = SurfaceLayout::fromFile(file);
+        if (!l.isValid())
+            continue;
+        ++layouts;
+        for (const SurfaceLayout::Role &r : l.roles())
+        {
+            if (r.role != QLatin1String("gm"))
+                continue;
+            const int i = l.indexOf(r.channel);
+            if (i < 0 || (!l.controls().at(i).isFader() && l.controls().at(i).kind != SurfaceLayout::Knob))
+                bad << QStringLiteral("%1: the Grand Master on channel %2, not a fader or knob").arg(file).arg(r.channel);
+        }
+    }
+    QVERIFY(layouts >= 8);
+    QVERIFY2(bad.isEmpty(), qPrintable(bad.join(QStringLiteral("; "))));
+
+    // The picker: a fader and a knob have it, a key never.
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SimMidiDevice lpd8(m_doc, m_stub, QStringLiteral("LPD8"), 1, QStringLiteral("Akai LPD8"), profile("Akai-LPD8.qxi"));
+    QVERIFY2(lpd8.plug(), qPrintable(lpd8.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    auto offers = [&maps](quint32 u, quint32 ch) {
+        for (const SurfaceMaps::Job &j : maps.jobsFor(u, ch))
+            if (j.key == QLatin1String("gm"))
+                return true;
+        return false;
+    };
+    QStringList keys;
+    int encoders = 0;
+    for (quint32 u : { 0u, 1u })
+        for (const SurfaceLayout::Control &c : maps.view(u)->layout().controls())
+        {
+            const bool key = c.kind == SurfaceLayout::Button || c.kind == SurfaceLayout::Pad;
+            if (c.kind == SurfaceLayout::Encoder)
+                ++encoders;
+            if ((key || c.kind == SurfaceLayout::Encoder) && offers(u, c.channel))
+                keys << c.face;
+        }
+    QVERIFY(encoders > 0);
+    QVERIFY2(keys.isEmpty(), qPrintable(QStringLiteral("the Grand Master offered on keys or encoders: ")
+                                        + keys.join(QStringLiteral(", "))));
+    // An endless encoder (the APC40's Cue level) is refused, and says what it is.
+    {
+        QString encWhy;
+        QVERIFY(!maps.applyJob(0, 47, QStringLiteral("gm"), &encWhy));
+        QVERIFY2(encWhy.contains(QStringLiteral("endless encoder")), qPrintable(encWhy));
+        QVERIFY(!m_doc->deskRecord()->assignRole(DeskRecord::GrandMaster, 0, 47, &encWhy));
+        QVERIFY2(encWhy.contains(QStringLiteral("endless encoder")), qPrintable(encWhy));
+    }
+    QVERIFY(offers(0, 4103));                       // an APC40 track fader
+    /* The LPD8's K1 is a knob (its Grand Master by default, but the APC40
+       seeded first holds it here): offered, given, and ticked. */
+    const int k1 = maps.view(1)->layout().indexOf(0);
+    QVERIFY(k1 >= 0 && maps.view(1)->layout().controls().at(k1).turns());
+    QVERIFY(offers(1, 0));
+    QString givenWhy;
+    QVERIFY2(maps.applyJob(1, 0, QStringLiteral("gm"), &givenWhy), qPrintable(givenWhy));
+    bool ticked = false;
+    for (const SurfaceMaps::Job &j : maps.jobsFor(1, 0))
+        if (j.key == QLatin1String("gm"))
+            ticked = j.checked;
+    QVERIFY2(ticked, "the LPD8's K1 does not show its Grand Master");
+    // Given on a key anyway: refused, saying why; this computer's Grand Master is not moved.
+    DeskRecord *desk = m_doc->deskRecord();
+    const DeskRecord::Binding gmWas = desk->binding(DeskRecord::GrandMaster);
+    QString why;
+    QVERIFY(!maps.applyJob(0, kClip11, QStringLiteral("gm"), &why));
+    QVERIFY2(why.contains(QStringLiteral("button")), qPrintable(why));
+    QVERIFY(desk->binding(DeskRecord::GrandMaster) == gmWas);
+    QVERIFY(!desk->assignRole(DeskRecord::GrandMaster, 0, kClip11, &why));
+
+    // One kept on a button (an earlier build, a learn with no profile): dropped, said in the Board Log.
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    DeskRecord::Binding onKey;
+    onKey.identity = desk->identityOfUniverse(0);
+    onKey.plugin = gmWas.plugin;
+    onKey.device = QStringLiteral("APC40 mkII");
+    onKey.channel = kClip11;
+    onKey.control = QStringLiteral("Clip 1-1");
+    onKey.on = true;
+    desk->setBinding(DeskRecord::GrandMaster, onKey);
+    settle();
+    QVERIFY2(!(desk->binding(DeskRecord::GrandMaster).isSet() && desk->binding(DeskRecord::GrandMaster).channel == kClip11),
+             "a Grand Master on a button was kept");
+    QVERIFY(!desk->isLive(DeskRecord::GrandMaster) || desk->binding(DeskRecord::GrandMaster).channel != kClip11);
+    const QString log = m_doc->surfaceSetup()->boardLog()->text(0);
+    QVERIFY2(log.contains(QStringLiteral("Grand Master on")) && log.contains(QStringLiteral("dropped"))
+                 && log.contains(QStringLiteral("button")), qPrintable(log.right(600)));
+    QVERIFY(saidContains(refused, QStringLiteral("dropped")));
+}
+
+void SurfaceMap_Test::aGrandMasterOnAButtonByTheProfileAloneIsKept()
+{
+    /* A box with no drawing whose profile calls channel 5 a button: the
+       profile alone (it may be a user's copy, or set a moment wrong) never
+       erases this computer's Grand Master -- unused there, said, and kept. */
+    QTemporaryDir tmp;
+    const QString path = tmp.filePath(QStringLiteral("GM-Test-Box.qxi"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE InputProfile>\n"
+            "<InputProfile xmlns=\"http://www.qlcplus.org/InputProfile\">\n"
+            " <Manufacturer>Test</Manufacturer>\n <Model>GM Box</Model>\n <Type>MIDI</Type>\n"
+            " <Channel Number=\"5\">\n  <Name>Key 6</Name>\n  <Type>Button</Type>\n </Channel>\n"
+            " <Channel Number=\"6\">\n  <Name>Fader 7</Name>\n  <Type>Slider</Type>\n </Channel>\n"
+            "</InputProfile>\n");
+    f.close();
+    SimMidiDevice box(m_doc, m_stub, QStringLiteral("GM Box"), 0, QStringLiteral("Test GM Box"), path);
+    QVERIFY2(box.plug(), qPrintable(box.lastError()));
+    settle();
+    DeskRecord *desk = m_doc->deskRecord();
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    DeskRecord::Binding onKey;
+    onKey.identity = desk->identityOfUniverse(0);
+    QVERIFY(!onKey.identity.isEmpty());
+    onKey.plugin = m_stub->name();
+    onKey.device = QStringLiteral("GM Box");
+    onKey.channel = 5;
+    onKey.control = QStringLiteral("Key 6");
+    onKey.on = true;
+    desk->setBinding(DeskRecord::GrandMaster, onKey);
+    settle();
+    QVERIFY2(desk->binding(DeskRecord::GrandMaster).isSet() && desk->binding(DeskRecord::GrandMaster).channel == 5u,
+             "the profile alone erased this computer's Grand Master");
+    QVERIFY2(!desk->isLive(DeskRecord::GrandMaster), "a Grand Master on a button is live");
+    QVERIFY(saidContains(refused, QStringLiteral("not used")));
+    const QString log = m_doc->surfaceSetup()->boardLog()->text(0);
+    QVERIFY2(log.contains(QStringLiteral("Grand Master on")) && log.contains(QStringLiteral("not used")),
+             qPrintable(log.right(600)));
+    // Said once, not on every rebind.
+    const int said = refused.count();
+    desk->rebind();
+    desk->rebind();
+    QCOMPARE(refused.count(), said);
+}
+
+void SurfaceMap_Test::aBlackoutOnAFaderIsDroppedAtLoad()
+{
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    settle();
+    ControlMap *cm = m_doc->controlMap();
+    // As an older build or a hand-edited show saved it: Blackout on track fader 1, and on a pad.
+    cm->setBinding({ 0, 4103, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::Toggle });
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly);
+    QXmlStreamWriter w(&buffer);
+    w.writeStartDocument();
+    QVERIFY(cm->saveXML(&w));
+    w.writeEndDocument();
+    buffer.close();
+    cm->reset();
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+    QXmlStreamReader r(buffer.data());
+    r.readNextStartElement();
+    QVERIFY(cm->loadXML(r));
+    QVERIFY2(cm->binding(ControlMap::job(ControlMap::BlackoutTarget)) == nullptr, "Blackout on a fader loaded");
+    const QString log = m_doc->surfaceSetup()->boardLog()->text(0);
+    QVERIFY2(log.contains(QStringLiteral("Blackout on")) && log.contains(QStringLiteral("dropped")),
+             qPrintable(log.right(600)));
+    QVERIFY(saidContains(blocked, QStringLiteral("fader or knob")));
+    // On a pad it loads.
+    cm->setBinding({ 0, kClip11, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::Toggle });
+    QBuffer again;
+    again.open(QIODevice::WriteOnly);
+    QXmlStreamWriter w2(&again);
+    w2.writeStartDocument();
+    QVERIFY(cm->saveXML(&w2));
+    w2.writeEndDocument();
+    again.close();
+    cm->reset();
+    QXmlStreamReader r2(again.data());
+    r2.readNextStartElement();
+    QVERIFY(cm->loadXML(r2));
+    QVERIFY(cm->binding(ControlMap::job(ControlMap::BlackoutTarget)) != nullptr);
+}
+
+void SurfaceMap_Test::aShowsGrandMasterOnAButtonIsDropped()
+{
+    dropDoc();
+    App app;
+    app.init();
+    Doc *doc = app.doc();
+    QDir dir(QStringLiteral("../../../engine/test/iopluginstub"));
+    dir.setFilter(QDir::Files);
+    dir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+    doc->ioPluginCache()->load(dir);
+    IOPluginStub *stub = stubOf(doc);
+    QVERIFY2(stub != nullptr, "no I/O plugin stub");
+    stub->m_lineNames.clear();
+    SimMidiDevice apc(doc, stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    app.resize(1440, 900);
+    app.show();
+    settle();
+    VirtualConsole *vc = VirtualConsole::instance();
+    QVERIFY(vc != nullptr);
+    /* What it says is read where the operator reads it, the Board Log and
+       the footer (a VirtualConsole signal is not reachable from a test on
+       Windows: the ui library exports no meta-object; dllsignals_test). */
+    auto drops = [doc]() {
+        return doc->surfaceSetup()->boardLog()->text(0).count(QStringLiteral("The show's Grand Master on"));
+    };
+    // As a show saved it: the Grand Master's input on a clip pad. Loaded (postLoad()), it goes.
+    vc->restoreGrandMasterInput(0, kClip11);
+    doc->resetModified();
+    vc->postLoad();
+    QCOMPARE(vc->properties().grandMasterInputUniverse(), InputOutputMap::invalidUniverse());
+    QCOMPARE(drops(), 1);
+    QVERIFY(doc->isModified());
+    const QString log = doc->surfaceSetup()->boardLog()->text(0);
+    QVERIFY2(log.contains(QStringLiteral("The show's Grand Master on")) && log.contains(QStringLiteral("dropped")),
+             qPrintable(log.right(600)));
+    QVERIFY2(app.statusBar()->currentMessage().contains(QStringLiteral("dropped")),
+             qPrintable(app.statusBar()->currentMessage()));
+    // On a fader it stays.
+    vc->restoreGrandMasterInput(0, 4103);
+    vc->postLoad();
+    QCOMPARE(vc->properties().grandMasterInputUniverse(), 0u);
+    QCOMPARE(vc->properties().grandMasterInputChannel(), 4103u);
+    QCOMPARE(drops(), 1);
+    vc->clearGrandMasterInput();
+    doc->resetModified();
 }
 
 void SurfaceMap_Test::everyBoardJobFiresFromTheBoard()
@@ -1276,24 +1561,41 @@ void SurfaceMap_Test::everyBoardJobFiresFromTheBoard()
         QVERIFY2(maps.applyJob(0, j.first, j.second, &why), qPrintable(j.second + QStringLiteral(": ") + why));
     }
     settle();
-    QCOMPARE(maps.view(0)->jobText(kBlackout), QStringLiteral("Shift+Blackout"));
+    QCOMPARE(maps.view(0)->jobText(kBlackout), QStringLiteral("Blackout"));
 
-    // Blackout: one press alone does nothing and says so; Shift held, it goes on, then off.
+    /* Blackout (Q369): in Design one press goes on, the next off; in
+       Operate (the default guard) it is held for the hold, and a tap does
+       nothing and says so. */
+    QCOMPARE(m_doc->mode(), Doc::Design);
     QCOMPARE(cm->controlLamp(0, kBlackout), ControlMap::LampStandby);
     QVERIFY(apc.tap(key(kBlackout)));
     settle();
-    QVERIFY2(!iom->blackout(), "a single press made a blackout");
-    QVERIFY2(saidContains(blocked, QStringLiteral("hold Shift")), "the refusal was not said");
-    // Shift pressed and let go first is no Shift.
-    QVERIFY(apc.tap(shift));
+    QVERIFY2(iom->blackout(), "one press in Design made no blackout");
+    QTRY_COMPARE(cm->controlLamp(0, kBlackout), ControlMap::LampRunning);
     QVERIFY(apc.tap(key(kBlackout)));
     settle();
     QVERIFY(!iom->blackout());
-    shiftTap(kBlackout);
-    QVERIFY2(iom->blackout(), "Shift+key made no blackout");
-    QTRY_COMPARE(cm->controlLamp(0, kBlackout), ControlMap::LampRunning);
-    shiftTap(kBlackout);
-    QVERIFY(!iom->blackout());
+    BlackoutKeyGuard *guard = cm->blackoutGuard();
+    guard->setHoldMs(150);
+    QSignalSpy guardSaid(guard, &BlackoutKeyGuard::said);
+    m_doc->setMode(Doc::Operate);
+    settle();
+    QVERIFY(apc.tap(key(kBlackout)));
+    QTest::qWait(250);
+    QVERIFY2(!iom->blackout(), "a single press in Operate made a blackout");
+    QVERIFY2(saidContains(guardSaid, QStringLiteral("let go too soon")), "the refusal was not said");
+    QVERIFY(apc.press(key(kBlackout)));
+    QTRY_VERIFY2(iom->blackout(), "held in Operate, no blackout");
+    QVERIFY(apc.release(key(kBlackout)));
+    settle();
+    QVERIFY(iom->blackout());
+    QVERIFY(apc.press(key(kBlackout)));
+    QTRY_VERIFY(!iom->blackout());
+    QVERIFY(apc.release(key(kBlackout)));
+    settle();
+    m_doc->setMode(Doc::Design);
+    guard->setHoldMs(BlackoutKeyGuard::kHoldMs);
+    settle();
 
     // Clear the selection: alone nothing, with Shift the selection goes.
     m_doc->programmer()->setProgrammerSelection({ show.dimmer->id() });
@@ -1506,7 +1808,10 @@ void SurfaceMap_Test::aShiftHeldAcrossAReplugIsNoShift()
     QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
     ControlMap *cm = m_doc->controlMap();
     cm->setDumpWindowMs(0);         // no dump to wait out: every press after the replug counts
-    cm->setBinding({ 0, kClip11, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::Toggle });
+    // A Shift+ job (Blackout is the Blackout key guard's since Q369).
+    const JobShow show = jobShow(m_doc);
+    m_doc->programmer()->setProgrammerSelection({ show.dimmer->id() });
+    cm->setBinding({ 0, kClip11, ControlMap::job(ControlMap::ClearSelectionTarget), ControlMap::StartOnly });
     settle();
     const QString shift = QStringLiteral("#226");
     QVERIFY(apc.press(shift));
@@ -1520,7 +1825,40 @@ void SurfaceMap_Test::aShiftHeldAcrossAReplugIsNoShift()
     QVERIFY2(!cm->isShiftHeld(0), "a Shift held as the board went away is still held");
     QVERIFY(apc.tap(QStringLiteral("#%1").arg(kClip11)));
     settle();
-    QVERIFY2(!m_doc->inputOutputMap()->blackout(), "one press made a blackout after a replug");
+    QVERIFY2(!m_doc->programmer()->programmerSelection().isEmpty(), "one press cleared the selection after a replug");
+}
+
+void SurfaceMap_Test::aBlackoutJobInTheReplugDumpDoesNothing()
+{
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kClip11, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::Toggle });
+    settle();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const QString pad = QStringLiteral("#%1").arg(kClip11);
+    // Design (one press) and Operate (held): the dump's "held" is neither.
+    for (Doc::Mode mode : { Doc::Design, Doc::Operate })
+    {
+        m_doc->setMode(mode);
+        settle();
+        QVERIFY2(SurfaceScenarios::unplugReplug(&apc, { { pad, 127 } }), qPrintable(apc.lastError()));
+        settle();
+        QTest::qWait(1500);
+        settle();
+        QVERIFY2(!iom->blackout(), "a Blackout key held in the replug dump made a blackout");
+        QVERIFY(!cm->blackoutGuard()->isArming());
+        QVERIFY(apc.release(pad));
+        settle();
+    }
+    // A release, then a fresh press: that counts (Operate: held).
+    cm->blackoutGuard()->setHoldMs(150);
+    QTest::qWait(600);              // the dump window over
+    QVERIFY(apc.press(pad));
+    QTRY_VERIFY2(iom->blackout(), "a fresh press after the replug made no blackout");
+    QVERIFY(apc.release(pad));
+    settle();
+    iom->setBlackout(false);
 }
 
 void SurfaceMap_Test::aGuardedJobOnTheShiftKeyNeverFires()
@@ -1644,7 +1982,8 @@ void SurfaceMap_Test::theBoardJobsRoundTripThroughTheShowFile()
     QCOMPARE(cm->bindings(), before);
     settle();
     // And they are the board's jobs again.
-    QCOMPARE(maps.view(0)->jobText(kClip11), QStringLiteral("Shift+Blackout"));
+    QCOMPARE(maps.view(0)->jobText(kClip11), QStringLiteral("Blackout"));
+    QVERIFY(maps.view(0)->jobText(kClip11 + 2).startsWith(QStringLiteral("Shift+")));
     QCOMPARE(cm->targetName(ControlMap::job(ControlMap::FadeStopTarget, 10)), QStringLiteral("Fade and stop (10 s)"));
 }
 

@@ -218,6 +218,19 @@ test('the manifest is complete', async () => {
 	assert.equal(pkg.version, m.version)
 })
 
+test('Blackout: toggled only on a 1 s hold, never on a short press (Q369)', () => {
+	const { presets } = buildPresets(5)
+	const p = presets.blackout
+	assert.ok(p, 'a Blackout preset')
+	const step = p.steps[0]
+	assert.deepEqual(step.down, [], 'nothing on the press')
+	assert.deepEqual(step.up, [], 'nothing on a short press')
+	assert.deepEqual(Object.keys(step).filter((k) => /^\d+$/.test(k)), ['1000'], 'one long-press group, at 1 s')
+	assert.equal(step[1000].options.runWhileHeld, true)
+	assert.deepEqual(step[1000].actions.map((a) => a.actionId), ['blackout'])
+	assert.equal(step[1000].actions[0].options.what, 'toggle')
+})
+
 test('ALL OFF: the Run word alloff, only on a 1 s hold, never on a dial or a short press', async () => {
 	const c = fake()
 	const actions = actionDefinitions(ctxOf(c))

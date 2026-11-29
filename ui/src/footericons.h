@@ -73,9 +73,14 @@ public:
     const QString &id() const { return m_id; }
     /** The room the icon takes. */
     int iconWidth() const { return 18; }
+    /** What hovering the icon says: its name; with the chip squeezed to the
+     *  icon alone, the chip's own line and tooltip as well (board Q367: an
+     *  icon-only venue chip names the venue). */
+    QString hoverText() const;
 
 protected:
     void changeEvent(QEvent *event) override;
+    bool event(QEvent *event) override;
 
 private:
     void refresh();
