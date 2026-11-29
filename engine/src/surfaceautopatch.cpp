@@ -299,6 +299,7 @@ quint32 SurfaceAutoPatch::setUp(QLCIOPlugin *plugin, const QString &device, cons
     }
     hearEveryChannel(u);
     const QString fb = iom->pairFeedback(u);
+    iom->dropOrphanFeedback(u);         // never a second, stale feedback to it elsewhere
     QSettings().setValue(kLastUniverse + keyOf(device), u);
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
     {
@@ -486,8 +487,15 @@ bool SurfaceAutoPatch::undo(quint32 universe)
     if (device.isEmpty())
         return false;
     m_patched.remove(universe);
+    /* Its feedback too, kept offline as well (undone while it was
+       unplugged): a universe left with it is not free, and the board's
+       next set-up went to a fresh one. */
     OutputPatch *fb = iom->feedbackPatch(universe);
-    if (fb != nullptr && fb->isPatched())
+    bool feedbackKept = false;
+    if (Universe *uni = iom->universe(universe))
+        for (const Universe::OfflinePatch &op : uni->offlinePatches())
+            feedbackKept = feedbackKept || op.tag == Universe::FeedbackPatchTag;
+    if ((fb != nullptr && fb->isPatched()) || feedbackKept)
         iom->setOutputPatch(universe, KOutputNone, QString(), 0, true);
     iom->setInputPatch(universe, KInputNone, QString(), QLCIOPlugin::invalidLine());
     setDeclined(device, true);

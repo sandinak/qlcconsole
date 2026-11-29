@@ -39,6 +39,7 @@
 #include "surfaceautopatch.h"
 #include "qlcinputprofile.h"
 #include "outputpatch.h"
+#include "universe.h"
 #include <QMouseEvent>
 #include <QFontMetrics>
 #include <QMenu>
@@ -246,6 +247,10 @@ SurfaceChips::SurfaceChips(Doc *doc, QWidget *parent)
     connect(iom, &InputOutputMap::profileChanged, this, queue);
     connect(iom, &InputOutputMap::universeAdded, this, queue);
     connect(iom, &InputOutputMap::universeRemoved, this, queue);
+    // A board unplugged (its patch kept offline) or back: its chip greys or lights.
+    connect(iom, &InputOutputMap::offlinePatchesChanged, this, queue);
+    connect(iom, &InputOutputMap::inputDeviceConnected, this, queue);
+    connect(iom, &InputOutputMap::inputDeviceDisconnected, this, queue);
     connect(m_doc, &Doc::loaded, this, queue);
     // "APC40 · Move": the page on now.
     SurfacePages *pages = m_doc->controlMap()->surfacePages();
@@ -345,6 +350,46 @@ void SurfaceChips::rebuild()
         connect(m, &QToolButton::clicked, this, [this, u]() { popupBoardMenu(u); });
         m_box->addWidget(m);
         m_menuButtons.insert(u, m);
+    }
+    /* A board unplugged: its universe keeps its patch (offline) and takes
+       it back when the board is plugged in again. Its chip stays, greyed,
+       saying so (bench 5: the chip did not change when the APC40 was
+       unplugged), with no map or menu: nothing on it answers now. */
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+    {
+        Universe *uni = iom->universe(u);
+        if (uni == nullptr || m_chips.contains(u) || (iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr))
+            continue;
+        for (const Universe::OfflinePatch &op : uni->offlinePatches())
+        {
+            if (op.tag != Universe::InputPatchTag || op.uid.isEmpty())
+                continue;
+            const SurfaceLayout layout = SurfaceLayout::forProfile(op.profile);
+            if (!layout.isValid())
+                continue;
+            QToolButton *b = new QToolButton(this);
+            b->setObjectName(QStringLiteral("footerSurface%1").arg(u));
+            b->setAutoRaise(true);
+            const QColor grey = b->palette().color(QPalette::Disabled, QPalette::WindowText);
+            b->setIcon(boardIcon(grey));
+            b->setIconSize(QSize(14, 14));
+            b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            b->setProperty("helpTopic", QStringLiteral("control-surfaces.md#the-surface-map"));
+            b->setProperty("notConnected", true);
+            // A state, as the Desk chip says one ("Desk: APC64 not connected"), not a command.
+            const QString state = tr("%1: not connected").arg(layout.shortName());
+            b->setText(state);
+            b->setToolTip(tr("%1 (%2) is not connected. Universe %3 keeps its patch and takes it back by "
+                             "itself when it is plugged in again.").arg(layout.name(), op.uid).arg(u + 1));
+            b->setAccessibleName(tr("%1, not connected").arg(layout.name()));
+            b->setStyleSheet(QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; color: %1; }")
+                                 .arg(grey.name()));
+            if (m_height > 0)
+                b->setFixedHeight(m_height);
+            m_box->addWidget(b);
+            m_chips.insert(u, b);
+            break;
+        }
     }
     setVisible(!m_chips.isEmpty());
 }

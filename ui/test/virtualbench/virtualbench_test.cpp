@@ -33,6 +33,11 @@
 #include <QTreeWidget>
 #include <QTimer>
 #include <QColor>
+#include <QComboBox>
+#include <QMessageBox>
+#include <QAbstractButton>
+#include <QRegularExpression>
+#include <QDir>
 #include <QtTest>
 
 #include <fcntl.h>
@@ -45,9 +50,10 @@
 #include "app.h"
 #include "deskrecord.h"
 #include "surfaceautopatch.h"
+#include "connectionstree.h"
+#include "connectioneditor.h"
 #undef protected
 #undef private
-#include "connectionstree.h"
 #include "footerbar.h"
 #include "surfacechips.h"
 #include "surfacesetup.h"
@@ -66,6 +72,8 @@
 #include "universe.h"
 #include "qlcfile.h"
 #include "doc.h"
+#include "deskchip.h"
+#include "inputdevicenotices.h"
 
 #include "virtualmidi.h"
 #include "virtualbench_test.h"
@@ -1438,3 +1446,314 @@ void VirtualBench_Test::twoBoardsEachGetOnlyTheirOwnLamps()
 }
 
 QTEST_MAIN(VirtualBench_Test)
+
+
+/****************************************************************************
+ * Bench 5 (2026-11-29, build 5237): Connections ▸ Devices
+ ****************************************************************************/
+
+void VirtualBench_Test::acceptBoxes(bool on)
+{
+    if (m_acceptBoxes == nullptr)
+    {
+        m_acceptBoxes = new QTimer(this);
+        connect(m_acceptBoxes, &QTimer::timeout, this, []() {
+            if (QMessageBox *b = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+                for (QAbstractButton *btn : b->buttons())
+                    if (b->buttonRole(btn) == QMessageBox::AcceptRole || b->buttonRole(btn) == QMessageBox::YesRole)
+                    {
+                        btn->click();
+                        return;
+                    }
+        });
+    }
+    if (on)
+        m_acceptBoxes->start(30);
+    else
+        m_acceptBoxes->stop();
+}
+
+QStringList VirtualBench_Test::surfaceRows(ConnectionsTree &tree) const
+{
+    tree.refresh();
+    QStringList rows;
+    for (QTreeWidgetItemIterator it(tree.findChild<QTreeWidget *>()); *it != nullptr; ++it)
+        if ((*it)->data(0, Qt::UserRole + 2).toString() == QLatin1String("surfaces"))
+            rows << (*it)->text(0) + " / " + (*it)->text(1);
+    return rows;
+}
+
+void VirtualBench_Test::aBoardsChipGreysUnpluggedAndGoesOnUndo()
+{
+    if (realBoard(kApc40))
+        QSKIP("a real APC40 mkII is connected");
+    SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
+    SurfaceChips *chips = m_app->surfaceChips();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    QVERIFY(m_bench->plug(kApc40) != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 1, 5000);
+    const quint32 u = patched.first().at(0).toUInt();
+    QTRY_VERIFY_WITH_TIMEOUT(chips->chip(u) != nullptr && chips->chip(u)->isVisible(), 2000);
+    settle(300);
+
+    // Unplugged: the chip stays, greyed, and says so.
+    m_bench->unplug(kApc40);
+    QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kApc40), 3000);
+    settle(600);
+    m_app->m_inputNotices->settleNow();
+    /* For review (QLC_SHOT_DIR): the footer with the board unplugged, at the
+       three sizes (taken before the checks: the code before has its shots too). */
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        const QSize was = m_app->size();
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            m_app->resize(sz);
+            settle(150);
+            m_app->grab().save(QStringLiteral("%1/bench5-unplugged-chip-%2x%3.png").arg(shots).arg(sz.width()).arg(sz.height()));
+        }
+        m_app->resize(was);
+        settle(50);
+    }
+    QTRY_VERIFY2_WITH_TIMEOUT(chips->chip(u) != nullptr && chips->chip(u)->text().contains(QStringLiteral("not connected")),
+                              qPrintable(chips->chip(u) != nullptr ? chips->chip(u)->text() : QStringLiteral("no chip")), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(chips->chip(u) != nullptr && chips->chip(u)->isVisible(), 2000);
+    QVERIFY(chips->chip(u)->property("notConnected").toBool());
+    QVERIFY(chips->menuButton(u) == nullptr);
+    /* What is said of it names it, and every word is filled in (bench 5:
+       a placeholder, or another board's name, where this one went). */
+    m_app->m_inputNotices->settleNow();
+    settle(50);
+    const QRegularExpression unfilled(QStringLiteral("%\\d|\\$\\w|\\{\\w+\\}"));
+    QStringList said;
+    said << m_app->m_viewNoticeText->text() << chips->chip(u)->text() << chips->chip(u)->toolTip()
+         << m_footerMessages;
+    if (DeskChip *dc = m_app->deskChip())
+        said << dc->text() << dc->toolTip();
+    for (const QString &t : std::as_const(said))
+        QVERIFY2(!unfilled.match(t).hasMatch(), qPrintable(t));
+    QVERIFY2(m_app->m_viewNoticeText->text().contains(kApc40), qPrintable(m_app->m_viewNoticeText->text()));
+
+    if (DeskChip *dc = m_app->deskChip())
+        if (dc->isVisible())
+            QVERIFY2(dc->text().contains(kApc40), qPrintable(dc->text()));
+
+    // Back: lit again, on its universe.
+    QVERIFY(m_bench->plug(kApc40) != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(universeOf(kApc40) == u, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(chips->chip(u) != nullptr && !chips->chip(u)->property("notConnected").toBool(), 3000);
+    settle(300);
+
+    // Unplugged, then its set-up undone while away (the notice still up): its chip goes.
+    m_bench->unplug(kApc40);
+    QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kApc40), 3000);
+    settle(300);
+    QVERIFY(ap->undo(u));
+    QTRY_VERIFY_WITH_TIMEOUT(chips->chip(u) == nullptr, 2000);
+    InputOutputMap *iom = m_app->doc()->inputOutputMap();
+    QVERIFY2(iom->universe(u)->offlinePatches().isEmpty(), "the undone board's feedback was still kept offline there");
+    // Set up again (Set Up…, by hand): on its own universe, never a fresh one.
+    QVERIFY(m_bench->plug(kApc40) != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(midi()->inputs().contains(kApc40), 3000);
+    settle(800);
+    QCOMPARE(universeOf(kApc40), UINT_MAX);       // undone: not set up by itself
+    QString why;
+    QCOMPARE(ap->setUp(midi(), kApc40, QString(), &why), u);
+
+    // The notice's own Undo: the chip goes at once.
+    QVERIFY(ap->undo(u));
+    m_app->hideViewNotice();
+    SurfaceAutoPatch::setDeclined(kApc40, false);
+    patched.clear();
+    m_bench->unplug(kApc40);
+    QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kApc40), 3000);
+    settle(200);
+    QVERIFY(m_bench->plug(kApc40) != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 1, 5000);
+    QCOMPARE(patched.first().at(0).toUInt(), u);
+    QTRY_VERIFY_WITH_TIMEOUT(m_app->m_viewNotice->isVisible() && m_app->m_viewNoticeButton->isVisible(), 2000);
+    QCOMPARE(m_app->m_viewNoticeButton->text(), QStringLiteral("Undo"));
+    m_app->m_viewNoticeButton->click();
+    QTRY_VERIFY_WITH_TIMEOUT(chips->chip(u) == nullptr, 2000);
+    QCOMPARE(universeOf(kApc40), UINT_MAX);
+}
+
+void VirtualBench_Test::thePaneListsANewBoardAndKeepsTheFeedbackChosen()
+{
+    if (realBoard(kPmj) || realBoard(kRtp))
+        QSKIP("a real PMJ or RTP session is connected");
+    ConnectionsTree tree(m_app->doc());
+    ConnectionEditor *pane = tree.m_connPane;
+    QVERIFY(pane != nullptr);
+    pane->setUniverse(0, QString(), 0);
+    // Plugged in after the pane was made, as on his bench.
+    QVERIFY(m_bench->plug(kRtp) != nullptr);
+    QVERIFY(m_bench->plug(kPmj) != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(universeOf(kPmj) != UINT_MAX, 5000);
+    settle(800);
+    const quint32 u = universeOf(kPmj);
+    InputOutputMap *iom = m_app->doc()->inputOutputMap();
+    QCOMPARE(iom->feedbackPatch(u)->outputName(), kPmj);
+    pane->setUniverse(u, QString(), 0);
+    QComboBox *in = pane->findChild<QComboBox *>(QStringLiteral("connInput"));
+    QComboBox *fb = pane->findChild<QComboBox *>(QStringLiteral("connFeedback"));
+    QVERIFY(in != nullptr && fb != nullptr);
+    QVERIFY2(in->currentText().contains(kPmj), qPrintable(in->currentText()));
+    QVERIFY2(fb->currentText().contains(kPmj), qPrintable(fb->currentText()));
+    // His try: the feedback on the RTP session. It stays there.
+    const int rtp = fb->findText(kRtp, Qt::MatchContains);
+    QVERIFY(rtp > 0);
+    fb->setCurrentIndex(rtp);
+    settle(300);
+    QCOMPARE(iom->feedbackPatch(u)->outputName(), kRtp);
+    QVERIFY2(fb->currentText().contains(kRtp), qPrintable(fb->currentText()));
+    QCOMPARE(iom->inputPatch(u)->inputName(), kPmj);
+    // And back on its own port from the same list.
+    fb->setCurrentIndex(fb->findText(kPmj, Qt::MatchContains));
+    settle(300);
+    QCOMPARE(iom->feedbackPatch(u)->outputName(), kPmj);
+}
+
+void VirtualBench_Test::thePanePatchesThePortByItsName()
+{
+    if (realBoard(kApc40) || realBoard(kRtp) || realBoard(kLpd8))
+        QSKIP("a real board of the bench's names is connected");
+    m_app->doc()->surfaceSetup()->autoPatch()->setEnabled(false, false);
+    // Three ports; the pane filled with all three.
+    QVERIFY(m_bench->plug(kApc40) != nullptr);
+    QVERIFY(m_bench->plug(kLpd8) != nullptr);
+    QVERIFY(m_bench->plug(kRtp) != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(midi()->inputs().contains(kRtp) && midi()->inputs().contains(kLpd8), 3000);
+    settle(200);
+    ConnectionsTree tree(m_app->doc());
+    ConnectionEditor *pane = tree.m_connPane;
+    pane->setUniverse(0, QString(), 0);
+    QComboBox *in = pane->findChild<QComboBox *>(QStringLiteral("connInput"));
+    QComboBox *fb = pane->findChild<QComboBox *>(QStringLiteral("connFeedback"));
+    const int rtpIn = in->findText(kRtp, Qt::MatchContains);
+    const int rtpFb = fb->findText(kRtp, Qt::MatchContains);
+    QVERIFY(rtpIn > 0 && rtpFb > 0);
+    // A port goes before anything is picked: the lines after it move up.
+    const int apcLine = int(midi()->inputs().indexOf(kApc40));
+    m_bench->unplug(kApc40);
+    QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kApc40), 3000);
+    settle(200);
+    const int moved = int(midi()->inputs().indexOf(kRtp));
+    qInfo().noquote() << "[VirtualBench] the APC40 was line" << apcLine << "; the RTP session is line" << moved << "now";
+    fb->setCurrentIndex(rtpFb);
+    settle(300);
+    InputOutputMap *iom = m_app->doc()->inputOutputMap();
+    QVERIFY(iom->feedbackPatch(0) != nullptr && iom->feedbackPatch(0)->isPatched());
+    QCOMPARE(iom->feedbackPatch(0)->outputName(), kRtp);
+    in->setCurrentIndex(in->findText(kRtp, Qt::MatchContains));
+    settle(300);
+    QVERIFY(iom->inputPatch(0) != nullptr);
+    QCOMPARE(iom->inputPatch(0)->inputName(), kRtp);
+    QCOMPARE(iom->feedbackPatch(0)->outputName(), kRtp);
+}
+
+void VirtualBench_Test::aBoardUnpatchedLeavesNoFeedbackAndPatchedAgainHasOne()
+{
+    if (realBoard(kFp2))
+        QSKIP("a real FaderPort 2 is connected");
+    acceptBoxes(true);
+    auto off = qScopeGuard([this]() { acceptBoxes(false); });
+    InputOutputMap *iom = m_app->doc()->inputOutputMap();
+    auto feedbacksTo = [iom](const QString &port) {
+        QList<quint32> out;
+        for (quint32 v = 0; v < iom->universesCount(); ++v)
+        {
+            OutputPatch *fb = iom->feedbackPatch(v);
+            if (fb != nullptr && fb->isPatched() && fb->outputName() == port)
+                out << v;
+        }
+        return out;
+    };
+    QVERIFY(m_bench->plug(kFp2) != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(universeOf(kFp2) != UINT_MAX, 5000);
+    settle(800);
+    const quint32 u = universeOf(kFp2);
+    QCOMPARE(feedbacksTo(kFp2), QList<quint32>() << u);
+
+    // Its input unpatched in Devices: the feedback goes with it.
+    ConnectionsTree tree(m_app->doc());
+    tree.unpatchFromLine(u, QStringLiteral("MIDI"), quint32(midi()->inputs().indexOf(kFp2)), false);
+    settle(200);
+    QVERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    QVERIFY2(feedbacksTo(kFp2).isEmpty(), "the FaderPort's feedback stayed when its input was unpatched");
+
+    // A feedback left alone (as an older show has it): its row's Unpatch takes the feedback.
+    QVERIFY(iom->setOutputPatch(u, QStringLiteral("MIDI"), kFp2, quint32(midi()->outputs().indexOf(kFp2)), true));
+    QVERIFY(iom->addUniverse());
+    const quint32 dmx = iom->universesCount() - 1;
+    Q_UNUSED(dmx);
+    tree.unpatchFromLine(u, QStringLiteral("MIDI"), quint32(midi()->outputs().indexOf(kFp2)), true);
+    settle(200);
+    QVERIFY2(feedbacksTo(kFp2).isEmpty(), "the feedback row's Unpatch did not take the feedback off");
+
+    // The stale feedback again, then the board patched on universe 1 in the pane: one feedback.
+    QVERIFY(iom->setOutputPatch(u, QStringLiteral("MIDI"), kFp2, quint32(midi()->outputs().indexOf(kFp2)), true));
+    const quint32 target = u == 0 ? 1 : 0;
+    ConnectionEditor *pane = tree.m_connPane;
+    pane->setUniverse(target, QString(), 0);
+    QComboBox *in = pane->findChild<QComboBox *>(QStringLiteral("connInput"));
+    in->setCurrentIndex(in->findText(kFp2, Qt::MatchContains));
+    settle(400);
+    QCOMPARE(iom->inputPatch(target)->inputName(), kFp2);
+    QCOMPARE(feedbacksTo(kFp2), QList<quint32>() << target);
+
+    // Input to None in the pane: its own feedback goes too.
+    in->setCurrentIndex(0);
+    settle(400);
+    QVERIFY(iom->inputPatch(target) == nullptr || iom->inputPatch(target)->plugin() == nullptr);
+    QVERIFY2(feedbacksTo(kFp2).isEmpty(), "input None in the pane left the board's feedback");
+}
+
+void VirtualBench_Test::aBoardPatchedByHandIsConnectedInTheList()
+{
+    const QString icon = QStringLiteral("iCON P1-M Port 1");
+    if (realBoard(icon))
+        QSKIP("a real iCON P1-M is connected");
+    acceptBoxes(true);
+    auto off = qScopeGuard([this]() { acceptBoxes(false); });
+    m_app->doc()->surfaceSetup()->autoPatch()->setEnabled(false, false);
+    QVERIFY(!m_bench->plugBoard(QStringLiteral("iCON P1-M")).contains(nullptr));
+    QTRY_VERIFY_WITH_TIMEOUT(midi()->inputs().contains(icon), 3000);
+    settle(200);
+    ConnectionsTree tree(m_app->doc());
+    tree.setShowControlPanel(new QWidget(&tree));
+    tree.setShowControlRows({ { "surfaces", "Control surfaces", "" } });
+    ConnectionEditor *pane = tree.m_connPane;
+    pane->setUniverse(0, QString(), 0);
+    QComboBox *in = pane->findChild<QComboBox *>(QStringLiteral("connInput"));
+    in->setCurrentIndex(in->findText(icon, Qt::MatchContains));
+    settle(400);
+    InputOutputMap *iom = m_app->doc()->inputOutputMap();
+    QCOMPARE(iom->inputPatch(0)->inputName(), icon);
+    /* And another universe still waiting for an iCON of that name (the
+       show's patch, kept offline while it was away). */
+    QVERIFY(iom->addUniverse());
+    Universe::OfflinePatch rec;
+    rec.tag = Universe::InputPatchTag;
+    rec.plugin = QStringLiteral("MIDI");
+    rec.uid = icon;
+    rec.profile = QStringLiteral("iCON P1-M");
+    iom->universe(iom->universesCount() - 1)->addOfflinePatch(rec);
+    const QStringList rows = surfaceRows(tree);
+    QString row;
+    for (const QString &r : rows)
+        if (r.startsWith(icon))
+            row = r;
+    QVERIFY2(!row.isEmpty(), qPrintable(rows.join(" | ")));
+    for (const QString &r : rows)
+        QVERIFY2(!(r.contains(QStringLiteral("iCON")) && r.contains(QStringLiteral("not connected"))),
+                 qPrintable(rows.join(" | ")));
+    bool waiting = false;
+    for (const QString &r : rows)
+        waiting = waiting || (r.startsWith(icon) && r.contains(QStringLiteral("this one is connected, on universe 1")));
+    QVERIFY2(waiting, qPrintable(rows.join(" | ")));
+    for (int i = 0; i < 4; ++i)
+        m_bench->unplug(QStringLiteral("iCON P1-M Port %1").arg(i + 1));
+}

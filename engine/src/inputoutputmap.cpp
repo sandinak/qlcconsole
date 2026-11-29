@@ -2166,6 +2166,45 @@ QString InputOutputMap::pairFeedback(quint32 universe)
     return fl.name;
 }
 
+int InputOutputMap::dropOrphanFeedback(quint32 universe)
+{
+    if (universe >= universesCount())
+        return 0;
+    const FeedbackLine own = feedbackLineFor(universe);
+    if (own.plugin.isEmpty())
+        return 0;
+    int dropped = 0;
+    for (quint32 v = 0; v < universesCount(); v++)
+    {
+        if (v == universe)
+            continue;
+        Universe *uni = m_universeArray.at(int(v));
+        InputPatch *ip = uni->inputPatch();
+        if (ip != NULL && ip->plugin() != NULL)
+            continue;                   // its own input: its feedback is its own business
+        bool waits = false, keptHere = false;
+        foreach (const Universe::OfflinePatch &op, uni->offlinePatches())
+        {
+            waits = waits || op.tag == Universe::InputPatchTag;
+            keptHere = keptHere || (op.tag == Universe::FeedbackPatchTag && op.plugin == own.plugin
+                                    && op.uid == own.name);
+        }
+        if (waits)
+            continue;                   // waits for its own device
+        OutputPatch *fb = uni->feedbackPatch();
+        const bool liveHere = fb != NULL && fb->isPatched() && fb->pluginName() == own.plugin
+                              && fb->outputName() == own.name;
+        if (liveHere == false && keptHere == false)
+            continue;
+        qDebug() << "[IOMAP] universe" << v + 1 << "feedback to" << own.name
+                 << "let go: no input there, and universe" << universe + 1 << "has the board";
+        // setOutputPatch() clears the feedback kept offline too.
+        setOutputPatch(v, KOutputNone, QString(), 0, true);
+        dropped++;
+    }
+    return dropped;
+}
+
 void InputOutputMap::configurePlugin(const QString& pluginName)
 {
     QLCIOPlugin* outputPlugin = m_doc->ioPluginCache()->plugin(pluginName);

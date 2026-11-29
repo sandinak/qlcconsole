@@ -36,6 +36,7 @@
 #include <QMap>
 #include <QSet>
 #include <QTimer>
+#include <climits>
 
 #include "connectioneditor.h"
 #include "inputprofileeditor.h"
@@ -57,6 +58,7 @@
 
 #define ROLE_PLUGIN (Qt::UserRole)
 #define ROLE_LINE   (Qt::UserRole + 1)
+#define ROLE_NAME   (Qt::UserRole + 2)
 
 /* A MIDI input's channel "every channel" (the plugin's MAX_MIDI_CHANNELS). */
 static const int kMidiOmni = 16;
@@ -369,36 +371,7 @@ void ConnectionEditor::buildForm()
     m_feedbackCombo = new QComboBox(m_inputBox);
     m_feedbackCombo->setObjectName(QStringLiteral("connFeedback"));
     m_feedbackCombo->addItem(tr("None"));
-    if (m_doc->ioPluginCache() != nullptr)
-    {
-        foreach (QLCIOPlugin *p, m_doc->ioPluginCache()->plugins())
-        {
-            if (p == nullptr)
-                continue;
-            if (p->capabilities() & QLCIOPlugin::Input)
-            {
-                const QStringList labels = lineLabels(p, false);
-                for (int i = 0; i < labels.count(); i++)
-                {
-                    m_inputCombo->addItem(tr("%1: %2").arg(p->name(), labels.at(i)));
-                    m_inputCombo->setItemData(m_inputCombo->count() - 1, p->name(), ROLE_PLUGIN);
-                    m_inputCombo->setItemData(m_inputCombo->count() - 1, i, ROLE_LINE);
-                }
-            }
-            /* Feedback is a capability of its own: a plugin that outputs
-               DMX cannot necessarily send anything back. */
-            if (p->capabilities() & QLCIOPlugin::Feedback)
-            {
-                const QStringList labels = lineLabels(p, true);
-                for (int i = 0; i < labels.count(); i++)
-                {
-                    m_feedbackCombo->addItem(tr("%1: %2").arg(p->name(), labels.at(i)));
-                    m_feedbackCombo->setItemData(m_feedbackCombo->count() - 1, p->name(), ROLE_PLUGIN);
-                    m_feedbackCombo->setItemData(m_feedbackCombo->count() - 1, i, ROLE_LINE);
-                }
-            }
-        }
-    }
+    fillLineLists();
     inf->addRow(tr("Input:"), m_inputCombo);
     m_profileCombo = new QComboBox(m_inputBox);
     m_profileCombo->setObjectName(QStringLiteral("connProfile"));
@@ -572,6 +545,85 @@ QStringList ConnectionEditor::lineLabels(QLCIOPlugin *p, bool output) const
     return labels;
 }
 
+quint32 ConnectionEditor::pickedLineNow(const QComboBox *combo, bool output) const
+{
+    const QString plugin = combo->currentData(ROLE_PLUGIN).toString();
+    const QString name = combo->currentData(ROLE_NAME).toString();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (plugin.isEmpty() || iom == nullptr)
+        return UINT_MAX;
+    const QStringList lines = output ? iom->pluginOutputs(plugin) : iom->pluginInputs(plugin);
+    const int listed = combo->currentData(ROLE_LINE).toInt();
+    if (listed >= 0 && listed < lines.count() && lines.at(listed) == name)
+        return quint32(listed);
+    const int now = int(lines.indexOf(name));
+    return now >= 0 ? quint32(now) : UINT_MAX;
+}
+
+void ConnectionEditor::fillLineLists()
+{
+    /* The lines as they are now, not as they were when the form was made:
+       the pane lives as long as Connections does, and a board plugged in
+       since (bench 5: the PMJ was missing from Input) or a port gone (every
+       line after it moved up: a feedback chosen on Network RTP Session 1
+       went to the iCON P1-M listed there now) has to be read again. What
+       is picked stays picked, by its name. */
+    const bool wasLoading = m_loading;
+    m_loading = true;
+    struct Pick { QString plugin, name; };
+    const Pick in { m_inputCombo->currentData(ROLE_PLUGIN).toString(), m_inputCombo->currentData(ROLE_NAME).toString() };
+    const Pick fb { m_feedbackCombo->currentData(ROLE_PLUGIN).toString(), m_feedbackCombo->currentData(ROLE_NAME).toString() };
+    while (m_inputCombo->count() > 1)
+        m_inputCombo->removeItem(m_inputCombo->count() - 1);
+    while (m_feedbackCombo->count() > 1)
+        m_feedbackCombo->removeItem(m_feedbackCombo->count() - 1);
+    if (m_doc->ioPluginCache() != nullptr)
+    {
+        foreach (QLCIOPlugin *p, m_doc->ioPluginCache()->plugins())
+        {
+            if (p == nullptr)
+                continue;
+            if (p->capabilities() & QLCIOPlugin::Input)
+            {
+                const QStringList lines = p->inputs();
+                const QStringList labels = lineLabels(p, false);
+                for (int i = 0; i < labels.count(); i++)
+                {
+                    m_inputCombo->addItem(tr("%1: %2").arg(p->name(), labels.at(i)));
+                    m_inputCombo->setItemData(m_inputCombo->count() - 1, p->name(), ROLE_PLUGIN);
+                    m_inputCombo->setItemData(m_inputCombo->count() - 1, i, ROLE_LINE);
+                    m_inputCombo->setItemData(m_inputCombo->count() - 1, lines.value(i), ROLE_NAME);
+                }
+            }
+            /* Feedback is a capability of its own: a plugin that outputs
+               DMX cannot necessarily send anything back. */
+            if (p->capabilities() & QLCIOPlugin::Feedback)
+            {
+                const QStringList lines = p->outputs();
+                const QStringList labels = lineLabels(p, true);
+                for (int i = 0; i < labels.count(); i++)
+                {
+                    m_feedbackCombo->addItem(tr("%1: %2").arg(p->name(), labels.at(i)));
+                    m_feedbackCombo->setItemData(m_feedbackCombo->count() - 1, p->name(), ROLE_PLUGIN);
+                    m_feedbackCombo->setItemData(m_feedbackCombo->count() - 1, i, ROLE_LINE);
+                    m_feedbackCombo->setItemData(m_feedbackCombo->count() - 1, lines.value(i), ROLE_NAME);
+                }
+            }
+        }
+    }
+    auto find = [](QComboBox *c, const Pick &p) {
+        if (p.plugin.isEmpty())
+            return 0;
+        for (int i = 1; i < c->count(); i++)
+            if (c->itemData(i, ROLE_PLUGIN).toString() == p.plugin && c->itemData(i, ROLE_NAME).toString() == p.name)
+                return i;
+        return 0;
+    };
+    m_inputCombo->setCurrentIndex(find(m_inputCombo, in));
+    m_feedbackCombo->setCurrentIndex(find(m_feedbackCombo, fb));
+    m_loading = wasLoading;
+}
+
 /*********************************************************************
  * Filling it in
  *********************************************************************/
@@ -602,6 +654,7 @@ void ConnectionEditor::load()
     Universe *u = iom != nullptr ? iom->universe(m_universe) : nullptr;
     if (u == nullptr)
         return;
+    fillLineLists();
     m_loading = true;
 
     /* The leg: the one asked for; else (it moved to another interface, say)
@@ -702,9 +755,14 @@ void ConnectionEditor::load()
         ? UniversePatcher::portAddressText(fbParams.value(QStringLiteral("outputUni")).toUInt())
         : QString());
     m_passthrough->setChecked(iom->getUniversePassthrough(int(m_universe)));
-    m_loading = false;
+    /* The rows that apply, as the patch is: never a feedback moved because
+       the form was filled (bench 5: every feedback chosen on another MIDI
+       port bounced back to the input's own one after each commit). */
     slotInputChanged();
+    m_loading = false;
     slotFeedbackChanged();
+    m_prevInput = qMakePair(m_inputCombo->currentData(ROLE_PLUGIN).toString(),
+                            m_inputCombo->currentData(ROLE_NAME).toString());
     markClean();
 }
 
@@ -1153,10 +1211,22 @@ void ConnectionEditor::slotInputChanged()
     m_artnetInUni->setEnabled(plugin == QLatin1String("ArtNet"));
     /* A board picked: its lamps go back to it. Feedback still on None or on
        another line of the same plugin (the board patched here before) moves
-       to the board's own output; one on another plugin is left. */
-    if (m_loading || !any)
+       to the board's own output; one on another plugin is left. The input
+       let go (None): its own port's feedback goes with it (bench 5: the
+       FaderPort's input unpatched left its feedback, and patched again a
+       second one). Only for a person's pick, never the form's own fill. */
+    if (m_loading)
         return;
+    const QPair<QString, QString> was = m_prevInput;
+    m_prevInput = qMakePair(plugin, m_inputCombo->currentData(ROLE_NAME).toString());
     const QString fbPlugin = m_feedbackCombo->currentData(ROLE_PLUGIN).toString();
+    if (!any)
+    {
+        if (!was.first.isEmpty() && fbPlugin == was.first
+                && m_feedbackCombo->currentData(ROLE_NAME).toString() == was.second)
+            m_feedbackCombo->setCurrentIndex(0);
+        return;
+    }
     if (!fbPlugin.isEmpty() && fbPlugin != plugin)
         return;
     const int partner = m_doc->inputOutputMap()->partnerOutput(plugin, m_inputCombo->currentData(ROLE_LINE).toUInt());
@@ -1361,9 +1431,21 @@ bool ConnectionEditor::apply()
     /* Phase R: an input repatch that moves the show's controls on this
        universe (the stop, the Grand Master, GO...) says what moves before
        anything changes; Cancel leaves everything as it was. */
+    /* By name, where each line is now: a list filled before a port came or
+       went has its numbers wrong, never the name (bench 5). Gone since: said. */
+    foreach (QComboBox *c, QList<QComboBox *>() << m_inputCombo << m_feedbackCombo)
+        if (c->currentData(ROLE_PLUGIN).toString().isEmpty() == false
+                && pickedLineNow(c, c == m_feedbackCombo) == UINT_MAX)
+        {
+            m_error = tr("%1 is not connected now: pick it again when it is.")
+                          .arg(c->currentData(ROLE_NAME).toString());
+            if (m_pane)
+                load();
+            return false;
+        }
     {
         const QString inPlugin = m_inputCombo->currentData(ROLE_PLUGIN).toString();
-        const quint32 inLine = m_inputCombo->currentData(ROLE_LINE).toUInt();
+        const quint32 inLine = pickedLineNow(m_inputCombo, false);
         InputPatch *ip = u->inputPatch();
         const bool inSame = (ip == nullptr || ip->plugin() == nullptr)
             ? inPlugin.isEmpty()
@@ -1473,14 +1555,15 @@ bool ConnectionEditor::apply()
 
     // ---- Input, profile ----
     const QString inPlugin = m_inputCombo->currentData(ROLE_PLUGIN).toString();
-    const quint32 inLine = m_inputCombo->currentData(ROLE_LINE).toUInt();
+    const quint32 inLine = inPlugin.isEmpty() ? 0 : pickedLineNow(m_inputCombo, false);
+    const QString inName = m_inputCombo->currentData(ROLE_NAME).toString();
     const QString profile = inPlugin.isEmpty() ? QString() : m_profileCombo->currentData().toString();
     InputPatch *ip = u->inputPatch();
     const bool inSame = (ip == nullptr || ip->plugin() == nullptr)
         ? inPlugin.isEmpty()
         : (ip->plugin()->name() == inPlugin && ip->input() == inLine);
     if (inSame == false)
-        iom->setInputPatch(m_universe, inPlugin, QString(), inLine, profile);
+        iom->setInputPatch(m_universe, inPlugin, inName, inLine, profile);
     else if (inPlugin.isEmpty() == false && ip != nullptr && ip->profileName() != profile)
         iom->setInputProfile(m_universe, profile);
     ip = u->inputPatch();
@@ -1498,13 +1581,20 @@ bool ConnectionEditor::apply()
 
     // ---- Feedback ----
     const QString fbPlugin = m_feedbackCombo->currentData(ROLE_PLUGIN).toString();
-    const quint32 fbLine = m_feedbackCombo->currentData(ROLE_LINE).toUInt();
+    const quint32 fbLine = fbPlugin.isEmpty() ? 0 : pickedLineNow(m_feedbackCombo, true);
+    const QString fbName = m_feedbackCombo->currentData(ROLE_NAME).toString();
     OutputPatch *fb = u->feedbackPatch();
-    const bool fbSame = (fb == nullptr || fb->plugin() == nullptr)
+    const bool fbSame = (fb == nullptr || fb->plugin() == nullptr || fb->isPatched() == false)
         ? fbPlugin.isEmpty()
         : (fb->plugin()->name() == fbPlugin && fb->output() == fbLine);
     if (fbSame == false)
-        iom->setOutputPatch(m_universe, fbPlugin, QString(), fbLine, true, 0);
+        iom->setOutputPatch(m_universe, fbPlugin, fbPlugin.isEmpty() ? QString() : fbName, fbLine, true, 0);
+    /* This universe's input given a device: a feedback to that device's own
+       port left on a universe with no input of its own (its input let go
+       before, its feedback kept) goes, so the board never has two (bench 5:
+       the FaderPort patched again had U01's and U08's). */
+    if (inSame == false && inPlugin.isEmpty() == false)
+        iom->dropOrphanFeedback(m_universe);
     fb = u->feedbackPatch();
     if (fb != nullptr && fbPlugin.isEmpty() == false && m_feedbackIP->isEnabled())
     {

@@ -20,6 +20,7 @@
 
 #include <QDialog>
 #include <QList>
+#include <QPair>
 #include <QString>
 
 #include "universepatcher.h"
@@ -144,6 +145,12 @@ private slots:
 
 private:
     void buildForm();
+    /** The Input and Feedback lists, from the lines there are now; what is
+     *  picked kept by its name. */
+    void fillLineLists();
+    /** The line @p combo has picked, still there under its name: its line
+     *  now (UINT_MAX: gone since the list was filled). */
+    quint32 pickedLineNow(const class QComboBox *combo, bool output) const;
     /** Fill everything from the universe as it is now. */
     void load();
     /** The plugin picked in the protocol list, or nullptr. */
@@ -185,6 +192,8 @@ private:
     quint32 m_origLine = 0;
     int m_origIndex = -1;
     bool m_loading = false;
+    /** The input picked before the last pick (plugin, line name). */
+    QPair<QString, QString> m_prevInput;
     QString m_error;
     bool m_pane = false;
     bool m_commitQueued = false;
