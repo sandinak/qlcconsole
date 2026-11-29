@@ -154,6 +154,10 @@ private slots:
     void undoingASetUpNeverReleasesAnotherBoardOfTheSameModel();
     void undoingACutOverBoardHandsBackWhatALaterCutOverLeft();
     void aLockedDeskOrAStaleNoticeLeavesTheSetUpAlone();
+    /** A chain A -> B -> C of boards each taking STOP: undone in either order,
+     *  it ends on A, never on a board whose set-up was undone. */
+    void aChainOfCutOversUndoneBThenCEndsOnTheFirstBoard();
+    void aChainOfCutOversUndoneCThenBEndsOnTheFirstBoard();
     /** Bench 5 (5.6): Connections ▸ Devices' pane lists a board plugged in
      *  after the pane was made (the PMJ), and a feedback chosen on another
      *  port of it (the RTP session) stays chosen, never back on the input's. */

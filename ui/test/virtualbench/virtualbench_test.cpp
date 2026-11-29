@@ -1818,6 +1818,56 @@ void VirtualBench_Test::aLockedDeskOrAStaleNoticeLeavesTheSetUpAlone()
     Q_UNUSED(fpU);
 }
 
+void VirtualBench_Test::aChainOfCutOversUndoneBThenCEndsOnTheFirstBoard()
+{
+    chainOfCutOvers(true);
+}
+
+void VirtualBench_Test::aChainOfCutOversUndoneCThenBEndsOnTheFirstBoard()
+{
+    chainOfCutOvers(false);
+}
+
+void VirtualBench_Test::chainOfCutOvers(bool bFirst)
+{
+    if (realBoard(kApc40) || realBoard(kFp2) || realBoard(kApc64Daw))
+        QSKIP("a real APC40 mkII, APC64 or FaderPort is connected");
+    DeskRecord *desk = m_app->doc()->deskRecord();
+    SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    // A (FaderPort) holds the roles; B (APC40) cuts them over; C (APC64) cuts them from B.
+    QVERIFY(m_bench->plug(kFp2) != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 1, 5000);
+    settle(300);
+    const QString aId = desk->binding(DeskRecord::Stop).identity;
+    QVERIFY(!aId.isEmpty());
+    m_bench->unplug(kFp2);
+    QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kFp2), 3000);
+    settle(300);
+    QVERIFY(m_bench->plug(kApc40) != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 2, 5000);
+    const quint32 b = patched.last().at(0).toUInt();
+    settle(300);
+    const QString bId = desk->binding(DeskRecord::Stop).identity;
+    QVERIFY(bId != aId);
+    m_bench->unplug(kApc40);
+    QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kApc40), 3000);
+    settle(300);
+    QVERIFY(m_bench->plug(kApc64Daw) != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 3, 5000);
+    const quint32 c = patched.last().at(0).toUInt();
+    settle(300);
+    const QString cId = desk->binding(DeskRecord::Stop).identity;
+    QVERIFY2(cId != bId && cId != aId, "the third board did not take STOP");
+    m_bench->unplug(kApc64Daw);
+    QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kApc64Daw), 3000);
+    settle(300);
+    QVERIFY(ap->undo(bFirst ? b : c));
+    QVERIFY(ap->undo(bFirst ? c : b));
+    for (DeskRecord::Role r : { DeskRecord::Stop, DeskRecord::Go })
+        QCOMPARE(desk->binding(r).identity, aId);
+}
+
 void VirtualBench_Test::thePaneListsANewBoardAndKeepsTheFeedbackChosen()
 {
     if (realBoard(kPmj) || realBoard(kRtp))
