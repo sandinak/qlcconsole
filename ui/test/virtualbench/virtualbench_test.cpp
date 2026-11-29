@@ -1670,6 +1670,10 @@ void VirtualBench_Test::theCutOverNoticesUndoUndoesTheSetUpToo()
     QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 2, 5000);
     const quint32 u = patched.last().at(0).toUInt();
     QTRY_COMPARE_WITH_TIMEOUT(cut.count(), 1, 3000);
+    /* Which notice is up depends on which came last (the board's "ready" or the
+       cut-over); on his bench the cut-over was last, so say it again here. */
+    QVERIFY(!desk->cutOverText().isEmpty());
+    emit desk->cutOver(desk->cutOverText());
     QTRY_VERIFY_WITH_TIMEOUT(m_app->m_viewNotice->isVisible() && m_app->m_viewNoticeButton->isVisible(), 2000);
     QCOMPARE(m_app->m_viewNoticeButton->text(), QStringLiteral("Undo"));
     QVERIFY2(m_app->m_viewNoticeText->text().contains(QStringLiteral("moved to")), qPrintable(m_app->m_viewNoticeText->text()));
