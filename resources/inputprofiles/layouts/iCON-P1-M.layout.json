@@ -91,12 +91,12 @@
     {"ch": 177, "x": 13.61, "y": 4.1, "w": 0.78, "h": 0.5, "kind": "button", "face": "CH ▶"},
     {"ch": 174, "x": 14.47, "y": 4.1, "w": 0.78, "h": 0.5, "kind": "button", "face": "◀ BANK"},
     {"ch": 175, "x": 15.33, "y": 4.1, "w": 0.78, "h": 0.5, "kind": "button", "face": "BANK ▶"},
-    {"ch": 219, "x": 12.75, "y": 5.45, "w": 0.78, "h": 0.95, "kind": "button", "lamp": "led", "face": "REW"},
-    {"ch": 220, "x": 13.61, "y": 5.45, "w": 0.78, "h": 0.95, "kind": "button", "lamp": "led", "face": "FF"},
-    {"ch": 214, "x": 14.47, "y": 5.45, "w": 0.78, "h": 0.95, "kind": "button", "lamp": "led", "face": "LOOP"},
-    {"ch": 221, "x": 15.33, "y": 5.45, "w": 0.78, "h": 0.95, "kind": "button", "lamp": "led", "face": "STOP"},
-    {"ch": 222, "x": 16.19, "y": 5.45, "w": 0.78, "h": 0.95, "kind": "button", "lamp": "led", "face": "PLAY"},
-    {"ch": 223, "x": 17.05, "y": 5.45, "w": 0.78, "h": 0.95, "kind": "button", "lamp": "led", "face": "● REC", "legend": "●"},
+    {"ch": 219, "x": 12.75, "y": 5.45, "w": 0.84, "h": 0.95, "kind": "button", "lamp": "led", "face": "REW"},
+    {"ch": 220, "x": 13.61, "y": 5.45, "w": 0.84, "h": 0.95, "kind": "button", "lamp": "led", "face": "FF"},
+    {"ch": 214, "x": 14.47, "y": 5.45, "w": 0.84, "h": 0.95, "kind": "button", "lamp": "led", "face": "LOOP"},
+    {"ch": 221, "x": 15.33, "y": 5.45, "w": 0.84, "h": 0.95, "kind": "button", "lamp": "led", "face": "STOP"},
+    {"ch": 222, "x": 16.19, "y": 5.45, "w": 0.84, "h": 0.95, "kind": "button", "lamp": "led", "face": "PLAY"},
+    {"ch": 223, "x": 17.05, "y": 5.45, "w": 0.84, "h": 0.95, "kind": "button", "lamp": "led", "face": "● REC", "legend": "●"},
     {"ch": 60, "x": 14.55, "y": 7.45, "w": 1.6, "h": 1.6, "kind": "encoder", "shape": "round", "face": "Jog"}
   ],
   "printed": [

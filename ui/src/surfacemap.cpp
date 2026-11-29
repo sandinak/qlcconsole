@@ -1019,7 +1019,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             /* A glyph is centred on the whole key, the light's corner beside it, not under it. */
             const QRectF lr = r.adjusted(2, 1, -2, -1);
             // A tall key has its lamp in the corner above the glyph; a short one beside it.
-            const double room = c.lamp != SurfaceLayout::NoLamp && lr.height() < 22 ? lr.width() * 0.75 : lr.width() - 2;
+            const double room = c.lamp != SurfaceLayout::NoLamp && lr.height() < 22 ? lr.width() * 0.75 : r.width() - 2;
             if (mf.horizontalAdvance(legend) <= room)
             {
                 QFont lf = font();
