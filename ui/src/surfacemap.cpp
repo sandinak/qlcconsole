@@ -1033,7 +1033,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     if (m_stripBoard && !c.isFader() && !c.turns() && !textRect.isEmpty())
     {
         const int startPx = qMax(8, int(s * 0.2));
-        const double w = textRect.width() - 2;
+        const double w = r.width() - 2;
         auto fontFor = [&](const QString &text, int *px) {
             QFont tf = font();
             for (int size = startPx; size >= 8; --size)
@@ -1051,7 +1051,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         };
         auto draw = [&](const QString &shown, const QFont &tf) {
             p.setFont(tf);
-            p.drawText(textRect, Qt::AlignCenter, shown);
+            p.drawText(r, Qt::AlignCenter, shown);
             markCut(c.channel, shown, shown, tf, w + 2);
         };
         const QString read = words.isEmpty() ? c.face : words;
