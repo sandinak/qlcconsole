@@ -3592,6 +3592,9 @@ void ConnectionsTree::patchUniverseTo(const QString &pluginName, quint32 line,
            patched here before left it on. Both go to feedbackLineFor(). */
         if (done && autoPairFeedback(uniId).isEmpty())
             iomap->feedbackFollowsInput(uniId);
+        // Never a second, stale feedback to it left on a universe without an input.
+        if (done)
+            iomap->dropOrphanFeedback(uniId);
     }
 
     if (done == false)
@@ -3632,12 +3635,36 @@ void ConnectionsTree::forgetPendingPatch(quint32 universe)
 void ConnectionsTree::unpatchFromLine(quint32 universe, const QString &pluginName,
                                       quint32 line, bool output)
 {
-    Q_UNUSED(pluginName)
-    Q_UNUSED(line)
-
     InputOutputMap *iomap = m_doc->inputOutputMap();
     if (iomap == NULL)
         return;
+
+    /* The row is the universe's feedback on this line (a board's lamps), not
+       a DMX output there: Unpatch takes the feedback off (bench 5: the
+       FaderPort's feedback could not be unpatched; this unpatched the
+       universe's first DMX output instead). */
+    if (output)
+    {
+        Universe *uni = iomap->universe(universe);
+        bool dmxHere = false;
+        for (int i = 0; uni != NULL && i < uni->outputPatchesCount(); i++)
+        {
+            OutputPatch *op = uni->outputPatch(i);
+            dmxHere = dmxHere || (op != NULL && op->plugin() != NULL
+                                  && op->plugin()->name() == pluginName && op->output() == line);
+        }
+        OutputPatch *fb = iomap->feedbackPatch(universe);
+        if (dmxHere == false && fb != NULL && fb->isPatched() && fb->pluginName() == pluginName
+                && fb->output() == line)
+        {
+            setFeedback(universe, QString(), 0);
+            return;
+        }
+    }
+    /* The input's own port's feedback goes with it: a board unpatched
+       keeps no lamps patched (and patched again, never two). */
+    const InputOutputMap::FeedbackLine ownFeedback = output ? InputOutputMap::FeedbackLine()
+                                                            : iomap->feedbackLineFor(universe);
 
     // What stops working with it, said first (phase R). The undo step is
     // taken only once the change is going ahead: PatchUndo holds one step,
@@ -3673,6 +3700,14 @@ void ConnectionsTree::unpatchFromLine(quint32 universe, const QString &pluginNam
     else
     {
         iomap->setInputPatch(universe, QString(), QString(), 0);
+        OutputPatch *fb = iomap->feedbackPatch(universe);
+        if (ownFeedback.plugin.isEmpty() == false && fb != NULL && fb->isPatched()
+                && fb->pluginName() == ownFeedback.plugin && fb->output() == ownFeedback.line)
+        {
+            iomap->setOutputPatch(universe, KOutputNone, QString(), 0, true);
+            postNote(tr("%1 unpatched from universe %2, its feedback with it")
+                         .arg(ownFeedback.name).arg(universe + 1));
+        }
     }
     m_doc->setModified();
     refresh();
@@ -5587,16 +5622,39 @@ void ConnectionsTree::addSurfaceRows(QTreeWidgetItem *parent)
                     continue;
                 QTreeWidgetItem *row = new QTreeWidgetItem(parent);
                 row->setText(COL_NAME, op.uid);
-                row->setText(COL_DETAIL, op.profile.isEmpty()
-                                             ? tr("universe %1 · not connected").arg(u + 1)
-                                             : tr("universe %1 · %2 · not connected").arg(u + 1).arg(op.profile));
+                /* A device of that name is plugged in (patched by hand on
+                   another universe, say): this universe waits for its own
+                   one, but the board is not "not connected" (bench 5: the
+                   iCON P1-M patched by hand and plugged in read so). */
+                QLCIOPlugin *opPlugin = m_doc->ioPluginCache() != NULL ? m_doc->ioPluginCache()->plugin(op.plugin) : NULL;
+                const bool nameHere = opPlugin != NULL && opPlugin->inputs().contains(op.uid);
+                QString liveOn;
+                for (quint32 v = 0; nameHere && v < iom->universesCount(); v++)
+                {
+                    InputPatch *vp = iom->inputPatch(v);
+                    if (v != u && vp != NULL && vp->plugin() == opPlugin && vp->inputName() == op.uid)
+                        liveOn = liveOn.isEmpty() ? QString::number(v + 1) : liveOn + QStringLiteral(", ") + QString::number(v + 1);
+                }
+                const QString head = op.profile.isEmpty() ? tr("universe %1").arg(u + 1)
+                                                          : tr("universe %1 · %2").arg(u + 1).arg(op.profile);
+                if (!nameHere)
+                    row->setText(COL_DETAIL, tr("%1 · not connected").arg(head));
+                else if (!liveOn.isEmpty())
+                    row->setText(COL_DETAIL, tr("%1 · waits for its own device; this one is connected, on universe %2")
+                                                 .arg(head, liveOn));
+                else
+                    row->setText(COL_DETAIL, tr("%1 · waits for its own device; one of that name is connected")
+                                                 .arg(head));
                 row->setData(COL_NAME, ROLE_KIND, KIND_SURFACE_OFFLINE);
                 row->setData(COL_NAME, ROLE_PLUGIN, QStringLiteral("surfaces"));
                 row->setData(COL_NAME, ROLE_UNIVERSE, u);
                 row->setForeground(COL_NAME, grey);
                 row->setForeground(COL_DETAIL, grey);
-                row->setToolTip(COL_NAME, tr("This show's board is not plugged in. It is set up again by "
-                                             "itself when it is."));
+                row->setToolTip(COL_NAME, nameHere
+                    ? tr("Universe %1 waits for the device it was patched to. One of that name is plugged in "
+                         "but was not taken there by itself: patch it there in the pane on the right, or "
+                         "unplug it and plug it back in.").arg(u + 1)
+                    : tr("This show's board is not plugged in. It is set up again by itself when it is."));
                 row->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
                 shown++;
             }

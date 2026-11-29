@@ -107,9 +107,29 @@ private slots:
     /** Unplugged: "not connected", greyed; plugged back: on its universe
      *  again, its init sent again. */
     void anUnpluggedBoardIsGreyAndComesBackWithItsInit();
+    /** Bench 5 (5.2): its footer chip greys and says "not connected" while
+     *  it is unplugged, and goes when its set-up is undone (the notice's
+     *  Undo); undone while unplugged, set up again it is back on its own
+     *  universe, not a fresh one. */
+    void aBoardsChipGreysUnpluggedAndGoesOnUndo();
+    /** Bench 5 (5.6): Connections ▸ Devices' pane lists a board plugged in
+     *  after the pane was made (the PMJ), and a feedback chosen on another
+     *  port of it (the RTP session) stays chosen, never back on the input's. */
+    void thePaneListsANewBoardAndKeepsTheFeedbackChosen();
+    /** Bench 5 (5.6): a port listed before the one picked goes after the
+     *  list was filled: the pick still patches the port of its name. */
+    void thePanePatchesThePortByItsName();
+    /** Bench 5 (5.8): the FaderPort's input unpatched takes its feedback
+     *  with it; its feedback row unpatches the feedback (not a DMX output);
+     *  patched again, it has one feedback, never a stale second. */
+    void aBoardUnpatchedLeavesNoFeedbackAndPatchedAgainHasOne();
+    /** Bench 5: a board patched by hand, plugged in, is never said "not
+     *  connected" in the Control surfaces list. */
+    void aBoardPatchedByHandIsConnectedInTheList();
     /** The PMJ and the APC40 together: the PMJ's Back lights, and nothing
      *  of it reaches the APC40. */
     void twoBoardsEachGetOnlyTheirOwnLamps();
+
 
 private:
     QLCIOPlugin *midi() const;
@@ -131,6 +151,11 @@ private:
     /** Ports on this computer before the bench plugged any: real devices,
      *  never set up by the app under test (declined in init()). */
     QStringList m_realPorts;
+    /** Accepts any message box while it runs (a repatch's confirm). */
+    QTimer *m_acceptBoxes = nullptr;
+    void acceptBoxes(bool on);
+    /** The Control surfaces rows of @p tree: name / detail. */
+    QStringList surfaceRows(class ConnectionsTree &tree) const;
 };
 
 #endif

@@ -1571,9 +1571,12 @@ Start with the app open and a show loaded, every board unplugged.
    04 41 09 00 05 F7 … Init (Ableton mode), on patch, to APC40 mkII* and
    *… again, after its port opened*. If the pads are still not in Ableton
    mode: **▾ ▸ Send Init Again**, then **Copy** the log and send it.
-2. Click **Undo** on the notice. *Expect:* the chip goes. Unplug and replug
-   it. *Expect:* no notice (it is not set up by itself again). Patch it by
-   hand in Connections. *Expect:* from then on it is set up by itself again.
+2. Click **Undo** on the notice. *Expect:* the chip goes at once. Unplug and
+   replug it. *Expect:* no notice (it is not set up by itself again). In
+   **Connections ▸ Control surfaces** click its row ▸ **Set Up…**.
+   *Expect:* it is set up on the universe it had (*ready on universe N*,
+   the same N), never a new one. Patch it by hand in Connections.
+   *Expect:* from then on it is set up by itself again.
 3. Plug in the **APC64**. *Expect:* *Akai APC64 ready on universe N*; its
    display says *qlc console*; in **Connections ▸ Control surfaces** one
    row *APC64 DAW (APC64)* with *Notes*, *MIDI* and *Custom* folded under
@@ -1599,11 +1602,33 @@ Start with the app open and a show loaded, every board unplugged.
    *Repaired PMJ Black 1 … (it was Network RTP Session 1)*. Reopen the show
    with the same stale patch: *Expect:* the same notice.
 8. Unplug a board that is set up. *Expect:* its row in Control surfaces is
-   grey and says *not connected*; plug it back: it is back, not grey.
+   grey and says *not connected*, and its footer chip stays, greyed,
+   *APC40: not connected* (no ▾); plug it back: both are back, not grey,
+   on the same universe.
 9. Click a footer chip's **Design mode** chip and then press a board's
    Stop without Shift, one after the other. *Expect:* one message at a time
    in the footer, never two drawn over each other, and never under another
    chip's words.
+10. **A board plugged in while Connections ▸ Devices is open.** Open
+    **Connections ▸ Devices**, select universe 1, then plug in the PMJ.
+    Select the PMJ's universe. *Expect:* **Input** shows *MIDI: OpenDeck |
+    PMJ_BLACK_1* and the list has it; **Feedback To** shows the same port.
+    Set **Feedback To** to *Network RTP Session 1*. *Expect:* it stays
+    there (it does not jump back to the PMJ or to another board's port);
+    set it back to the PMJ's port: it stays there too.
+11. **A board unpatched keeps no feedback.** In **Connections ▸ Devices**,
+    right-click the FaderPort's universe row under its input line ▸
+    **Unpatch from This Interface**. *Expect:* the note *PreSonus FP2
+    unpatched from universe N, its feedback with it*; under the FaderPort
+    there is no *N: … feedback* row left. Patch it on universe 1 (the pane's
+    **Input**). *Expect:* one feedback row (*1: …*), never a second one on
+    another universe. A feedback row's own right-click ▸ **Unpatch from
+    This Interface** takes that feedback off (the universe's DMX output
+    stays).
+12. **A board patched by hand.** Patch the iCON P1-M's *Port 1* on a
+    universe by hand (the pane's **Input**). *Expect:* its row in Control
+    surfaces is not grey and never says *not connected* while it is
+    plugged in.
 
 **FaderPort 2: what it really sends (053 boards)**
 

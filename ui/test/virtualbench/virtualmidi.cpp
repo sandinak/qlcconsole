@@ -279,6 +279,10 @@ QList<VirtualMidiBench::PortSpec> VirtualMidiBench::board(const QString &b)
     // The original LPD8: its USB product name (not seen on his computers yet).
     if (b == QLatin1String("LPD8"))
         return { { "LPD8", true, true } };
+    // The iCON P1-M (his screenshot, bench 5: four ports).
+    if (b == QLatin1String("iCON P1-M"))
+        return { { "iCON P1-M Port 1", true, true }, { "iCON P1-M Port 2", true, true },
+                 { "iCON P1-M Port 3", true, true }, { "iCON P1-M Port 4", true, true } };
     if (b == QLatin1String("RTP"))
         return { { "Network RTP Session 1", true, true } };
     return {};

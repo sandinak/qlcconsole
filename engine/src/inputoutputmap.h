@@ -1045,6 +1045,16 @@ public:
     QString pairFeedback(quint32 universe);
 
     /**
+     * @p universe's input is a board now: a feedback to that board's own
+     * port (feedbackLineFor()) on another universe that has no input of its
+     * own, live or kept offline, is let go -- left there when that
+     * universe's input was unpatched, it would light the board twice
+     * (bench 5: the FaderPort patched again had two feedbacks).
+     * @return how many were let go
+     */
+    int dropOrphanFeedback(quint32 universe);
+
+    /**
      * Open a configuration dialog for the given plugin
      *
      * @param pluginName Name of the plugin to configure
