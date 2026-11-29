@@ -240,6 +240,14 @@ void VirtualBench_Test::init()
     for (const QString &n : std::as_const(m_realPorts))
         SurfaceAutoPatch::setDeclined(n, true);
     m_app->doc()->deskRecord()->load();
+    // What the desk's cut-overs and seeding remember lives with the app, not the test.
+    {
+        DeskRecord *d = m_app->doc()->deskRecord();
+        d->m_cutRefused.clear();
+        d->m_cutAnnounced.clear();
+        d->m_cut = DeskRecord::CutOver();
+        d->m_seededBinding.clear();
+    }
     InputOutputMap::setConfirmedProfile(kMaize, QString());
     SurfaceSetup *ss = m_app->doc()->surfaceSetup();
     ss->autoPatch()->m_asked.clear();
