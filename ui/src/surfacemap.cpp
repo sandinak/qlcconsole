@@ -958,12 +958,6 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     const SurfaceLayout::Strips &strips = m_layout.strips();
     const bool stripKey = strips.sel.contains(c.channel) || strips.mute.contains(c.channel)
                           || strips.solo.contains(c.channel) || strips.rec.contains(c.channel);
-    if (m_stripBoard && c.shape == SurfaceLayout::Panel && c.lamp != SurfaceLayout::NoLamp
-        && !textRect.isEmpty())
-    {
-        const double d = qMin(qMax(5.0, s * 0.16), r.height() * 0.45);
-        textRect.setRight(qMin(textRect.right(), r.right() - d - 4));
-    }
     // The light: what the app last sent the board.
     if (c.lamp != SurfaceLayout::NoLamp && cell.lamp >= 0)
     {
@@ -975,7 +969,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         else
             led = cell.lamp > 0 ? QColor::fromHsv(45, 200, qBound(90, 90 + cell.lamp * 165 / 255, 255))
                                 : QColor(0x20, 0x20, 0x20);
-        if (m_stripBoard && stripKey)
+        if (m_stripBoard && (stripKey || c.shape == SurfaceLayout::Panel))
         {
             /* A strip key is too small for a dot beside its word: it is lit as a ring round the key
                (nothing when dark), so the word has the whole key. */
