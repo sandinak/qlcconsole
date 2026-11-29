@@ -897,9 +897,12 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         p.drawRoundedRect(r, rad, rad);
     }
 
-    /* A mixer board's key keeps its words clear of its light (UX-34): the
-       dot's width is not theirs, whether it is lit yet or not. */
-    if (m_stripBoard && c.lamp != SurfaceLayout::NoLamp && !c.isFader() && !c.turns() && !textRect.isEmpty())
+    /* A mixer board's strip key keeps its words clear of its light (UX-34):
+       the dot's width is not theirs, whether it is lit yet or not. */
+    const SurfaceLayout::Strips &strips = m_layout.strips();
+    const bool stripKey = strips.sel.contains(c.channel) || strips.mute.contains(c.channel)
+                          || strips.solo.contains(c.channel) || strips.rec.contains(c.channel);
+    if (m_stripBoard && stripKey && c.lamp != SurfaceLayout::NoLamp && !textRect.isEmpty())
     {
         const double d = qMin(qMax(5.0, s * 0.16), r.height() * 0.45);
         textRect.setRight(qMin(textRect.right(), r.right() - d - 4));
