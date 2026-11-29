@@ -239,7 +239,7 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
     QVERIFY2(maps.titleText(0).contains(QStringLiteral("Cues · 1-8")), qPrintable(maps.titleText(0)));
     QCOMPARE(mv->jobText(fader1), QStringLiteral("Level: Front"));
     QCOMPARE(mv->jobText(mute1), QStringLiteral("Flash: Front"));
-    QCOMPARE(mv->jobText(sel1), QStringLiteral("Front"));
+    QCOMPARE(mv->jobText(sel1), QStringLiteral("Select"));
     QVERIFY(mv->toolTipFor(sel1).contains(QStringLiteral("Select Front")));
     QCOMPARE(mv->jobText(track), QStringLiteral("Timeline"));
     QVERIFY2(mv->toolTipFor(track).contains(QStringLiteral("To the Timeline")), qPrintable(mv->toolTipFor(track)));
@@ -333,6 +333,18 @@ void SurfaceMap_Test::theP1mLabelsAreNeverCut()
                                                    .arg(window).arg(cut.join(QStringLiteral(", ")))));
             // The words are the brief ones (not the long job), on the keys that have one.
             QVERIFY(!mv->paintedLabel(128 + 16).isEmpty());
+            // UX-16: no two keys of one strip read the same (Flash and Select, not "Front" twice).
+            for (quint32 strip = 0; strip < 8; ++strip)
+            {
+                QStringList seen;
+                for (quint32 base : { 128u, 136u, 144u, 152u })     // REC, SOLO, MUTE, SEL
+                {
+                    const QString w = mv->paintedLabel(base + strip);
+                    QVERIFY2(!w.isEmpty() && !seen.contains(w, Qt::CaseInsensitive),
+                             qPrintable(QStringLiteral("strip %1 reads \"%2\" twice").arg(strip + 1).arg(w)));
+                    seen << w;
+                }
+            }
         }
     }
     QCOMPARE(mv->paintedLabel(128 + 54), QStringLiteral("Sub GO"));     // F1 (Timeline: still the show's)

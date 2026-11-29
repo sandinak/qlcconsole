@@ -148,11 +148,13 @@ QString briefJob(Doc *doc, const ControlMap::Target &t)
     switch (t.type)
     {
         case ControlMap::GroupLevelTarget:
-        case ControlMap::FlashGroupTarget:
         {
+            // The fader says its group; its keys say their job (UX-16).
             const FixtureGroup *g = doc->fixtureGroup(t.id);
             return g != nullptr ? g->name() : QString();
         }
+        case ControlMap::FlashGroupTarget:
+            return doc->fixtureGroup(t.id) != nullptr ? QObject::tr("Flash") : QString();
         case ControlMap::SubGoTarget: return QObject::tr("Sub GO");
         case ControlMap::PreviousSongTarget: return QObject::tr("◀ Song");
         case ControlMap::NextSongTarget: return QObject::tr("Song ▶");
@@ -895,6 +897,13 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         p.drawRoundedRect(r, rad, rad);
     }
 
+    /* A mixer board's key keeps its words clear of its light (UX-34): the
+       dot's width is not theirs, whether it is lit yet or not. */
+    if (m_stripBoard && c.lamp != SurfaceLayout::NoLamp && !c.isFader() && !c.turns() && !textRect.isEmpty())
+    {
+        const double d = qMin(qMax(5.0, s * 0.16), r.height() * 0.45);
+        textRect.setRight(qMin(textRect.right(), r.right() - d - 4));
+    }
     // The light: what the app last sent the board.
     if (c.lamp != SurfaceLayout::NoLamp && cell.lamp >= 0)
     {
