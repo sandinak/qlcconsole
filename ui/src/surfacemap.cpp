@@ -1013,10 +1013,10 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             widest = qMax(widest, mf.horizontalAdvance(w));
         // One line, or two on a key tall enough for them (a thin key is one line, cut).
         const bool oneLine = mf.horizontalAdvance(read) <= textRect.width();
-        if (widest > textRect.width() || (!roleLook && !oneLine && textRect.height() < 2.6 * qMax(9, int(s * 0.2))))
+        if (widest > textRect.width() - 2 || (!roleLook && !oneLine && textRect.height() < 2.6 * qMax(9, int(s * 0.2))))
         {
             const QString legend = c.legend.isEmpty() ? c.face : c.legend;
-            if (mf.horizontalAdvance(legend) <= textRect.width())
+            if (mf.horizontalAdvance(legend) <= textRect.width() - 2)
             {
                 QFont lf = font();
                 lf.setBold(true);
