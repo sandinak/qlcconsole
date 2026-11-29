@@ -146,20 +146,17 @@ bool RGBScript::load(const QString& fileName)
     // Create the script engine when it's first needed
     initEngine();
 
-    {
-        m_contents.clear();
-        m_script = QJSValue();
-        m_rgbMap = QJSValue();
-        m_rgbMapStepCount = QJSValue();
-        m_rgbMapSetColors = QJSValue();
-        m_apiVersion = 0;
-    }
+    /* The script's values are the engine's: they are let go of in
+       evaluate(), on the scripts' thread, never here */
+    m_contents.clear();
+    m_apiVersion = 0;
 
     m_fileName = fileName;
     QFile file(m_fileName);
     if (file.open(QIODevice::ReadOnly) == false)
     {
         qWarning() << "Unable to load RGB script" << m_fileName;
+        evaluate();     // no contents: drops the old script's values
         return false;
     }
 
@@ -218,9 +215,11 @@ bool RGBScript::evaluate()
         return retVal;
     }
 
+    m_script = QJSValue();
     m_rgbMap = QJSValue();
     m_rgbMapStepCount = QJSValue();
     m_rgbMapSetColors = QJSValue();
+    m_rgbMapGetColors = QJSValue();
     m_apiVersion = 0;
 
     if (m_fileName.isEmpty() || m_contents.isEmpty())
@@ -644,6 +643,16 @@ QString RGBScript::property(QString propertyName) const
 
 bool RGBScript::loadProperties()
 {
+    /* It reads the script's values: the engine is the scripts' thread's
+       alone (a caller here off it, while that thread ran maps, broke the
+       engine's heap: a crash in its GC, CI 2026-11-29) */
+    if (s_jsThread != NULL && QThread::currentThread() != s_jsThread)
+    {
+        bool retVal = false;
+        QMetaObject::invokeMethod(s_jsThread->engine, [this]{ return loadProperties();}, Qt::BlockingQueuedConnection, &retVal);
+        return retVal;
+    }
+
     QJSValue svCaps = m_script.property(QStringLiteral("properties"));
     if (svCaps.isArray() == false)
     {

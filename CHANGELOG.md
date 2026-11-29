@@ -14,6 +14,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Fixed
 
+- **RGB script crash in the JavaScript engine**: reading a script's properties ran the script's engine on the caller's thread, beside the maps the scripts' thread was making, and could crash the engine's memory clean-up (seen in CI's rgbscript_test). Every use of a script's engine is now on the scripts' thread.
 - **Rig view crash with many fixture types**: the rig view could crash
   while it drew fixtures across the cores, when one render thread met a
   new fixture mode as another read the frost/CTO/shutter roles of one it
