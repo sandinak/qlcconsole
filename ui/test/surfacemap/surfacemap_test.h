@@ -157,6 +157,10 @@ private slots:
      *  as a PDF; tape labels at 180 dpi for the 12, 18 and 24 mm tapes as
      *  PNGs and a PDF; sizes through the units setting. */
     void keyLabelsAtTheRealKeySizes();
+    /** Print Key Labels…: the paper (Letter / A4), the label types the board's
+     *  pads take (frosted: on top or clear ink; caps: also a full cover), the
+     *  PDF made as chosen, none of it a length written in a unit. */
+    void theKeyLabelsDialogOffersTheBoardsLabels();
     /** Print Key Labels…: the dialog at three window sizes, on the APC40 mkII
      *  (frosted pads) and the PMJ (caps); shots only (QLC_SHOT_DIR). */
     void keyLabelsDialogShots();

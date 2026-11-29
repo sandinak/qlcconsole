@@ -1,0 +1,49 @@
+/*
+  Q Light Controller Plus - Unit test
+  keylabels_test.h
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#ifndef KEYLABELS_TEST_H
+#define KEYLABELS_TEST_H
+
+#include <QObject>
+
+/* Print Key Labels (S7 of docs/design/SURFACE_DEFAULTS.md): the PDF's page
+   size, each key cut at the size measured off the board, a legend page for
+   each page set, fader strips, and the label types of the board's surface. */
+class KeyLabels_Test final : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    /** Letter and A4: the PDF's media box, and one PDF page for each page of the plan. */
+    void thePdfIsOnTheChosenPaper();
+    /** The APC mini mk2, APC64 and APC40 mkII pads and the APC40's clip-stop row, cut at
+     *  the measured size and laid out at the measured pitch (within half a millimetre). */
+    void eachMeasuredPadIsCutAtItsRealSize();
+    /** One legend page for each page set, after that set's labels. */
+    void oneLegendPageForEachPageSet();
+    /** Frosted, solid and cap boards are offered the types that suit them; the cut and the
+     *  ink follow (clear ink has no box, a full cover is the whole cap, filled). */
+    void theLabelTypeFollowsTheSurface();
+    /** A strip a row of faders, 12 mm high, as wide as the row, in pieces the paper takes. */
+    void aFaderRowHasItsStrip();
+    /** Sample PDFs and pictures for the bench (QLC_SHOT_DIR). */
+    void samples();
+};
+
+#endif

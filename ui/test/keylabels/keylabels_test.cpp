@@ -1,0 +1,354 @@
+/*
+  Q Light Controller Plus - Unit test
+  keylabels_test.cpp
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#include <QApplication>
+#include <QTemporaryDir>
+#include <QRegularExpression>
+#include <QDir>
+#include <QFile>
+#include <QtTest>
+
+#include "keylabels_test.h"
+#include "surfacekeylabels.h"
+#include "surfacelayout.h"
+#include "pageset.h"
+
+namespace
+{
+using KL = SurfaceKeyLabels;
+
+QList<KL::Page> pagesOfBoard(const QString &profile, const QStringList &names = { QStringLiteral("Now") })
+{
+    const SurfaceLayout layout = SurfaceLayout::forProfile(profile);
+    QList<KL::Page> out;
+    const QList<KL::Page> one = KL::pagesOf(layout, PageSet(), [](quint32) { return QString(); });
+    for (const QString &n : names)
+    {
+        KL::Page p = one.first();
+        p.name = n;
+        out << p;
+    }
+    return out;
+}
+
+KL::Options optionsFor(KL::Paper paper, KL::Cover cover = KL::Auto)
+{
+    KL::Options o;
+    o.paper = paper;
+    o.cover = cover;
+    return o;
+}
+
+/** The cuts of every label page of @p plan (not strips). */
+QList<KL::Cut> keyCuts(const QList<KL::OutPage> &plan)
+{
+    QList<KL::Cut> out;
+    for (const KL::OutPage &op : plan)
+        if (op.kind == KL::OutPage::Labels)
+            for (const KL::Cut &c : op.cuts)
+                if (!c.strip)
+                    out << c;
+    return out;
+}
+
+QList<KL::Cut> ofSize(const QList<KL::Cut> &cuts, double w, double h, double tol = 0.5)
+{
+    QList<KL::Cut> out;
+    for (const KL::Cut &c : cuts)
+        if (qAbs(c.mm.width() - w) <= tol && qAbs(c.mm.height() - h) <= tol)
+            out << c;
+    return out;
+}
+
+QList<double> distinct(QList<double> v, double tol)
+{
+    std::sort(v.begin(), v.end());
+    QList<double> out;
+    for (double x : v)
+        if (out.isEmpty() || x - out.last() > tol)
+            out << x;
+    return out;
+}
+
+QString pdfOf(const QString &path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? QString::fromLatin1(f.readAll()) : QString();
+}
+}
+
+void KeyLabels_Test::thePdfIsOnTheChosenPaper()
+{
+    const QList<KL::Page> pages = pagesOfBoard(QStringLiteral("Akai APC40 mkII"),
+                                               { QStringLiteral("Run"), QStringLiteral("Build") });
+    QTemporaryDir dir;
+    struct Case { KL::Paper paper; double w, h; };
+    for (const Case &c : { Case{ KL::Letter, 612, 792 }, Case{ KL::A4, 595.3, 841.9 } })
+    {
+        const QString path = dir.filePath(QStringLiteral("sheet%1.pdf").arg(int(c.paper)));
+        QString error;
+        QVERIFY2(KL::writeSheet(path, QStringLiteral("APC40"), pages, optionsFor(c.paper), &error), qPrintable(error));
+        const QString pdf = pdfOf(path);
+        QVERIFY(pdf.startsWith(QStringLiteral("%PDF")));
+        QRegularExpression box(QStringLiteral("/MediaBox\\s*\\[\\s*0\\s+0\\s+([0-9.]+)\\s+([0-9.]+)"));
+        const QRegularExpressionMatch m = box.match(pdf);
+        QVERIFY2(m.hasMatch(), "no media box");
+        QVERIFY2(qAbs(m.captured(1).toDouble() - c.w) < 1.5, qPrintable(m.captured(1)));
+        QVERIFY2(qAbs(m.captured(2).toDouble() - c.h) < 1.5, qPrintable(m.captured(2)));
+        // One PDF page for each page of the plan.
+        const int planned = int(KL::plan(pages, optionsFor(c.paper)).size());
+        int made = 0;
+        QRegularExpressionMatchIterator it = QRegularExpression(QStringLiteral("/Type\\s*/Page(?![A-Za-z])")).globalMatch(pdf);
+        while (it.hasNext())
+        {
+            it.next();
+            ++made;
+        }
+        QCOMPARE(made, planned);
+    }
+}
+
+void KeyLabels_Test::eachMeasuredPadIsCutAtItsRealSize()
+{
+    struct Board
+    {
+        QString profile;
+        double w, h, pitchX, pitchY;
+        int count;
+        QString what;
+    };
+    const QList<Board> boards = {
+        { QStringLiteral("Akai APC Mini mk2"), 21, 10, 24, 15, 64, QStringLiteral("APC mini mk2 pad") },
+        { QStringLiteral("Akai APC64"), 20, 20, 23, 23, 64, QStringLiteral("APC64 pad") },
+        { QStringLiteral("Akai APC40 mkII"), 27, 10, 31, 14, 40, QStringLiteral("APC40 mkII clip pad") },
+        { QStringLiteral("Akai APC40 mkII"), 16.5, 10, 31, 14, 8, QStringLiteral("APC40 mkII clip-stop key") },
+    };
+    for (KL::Paper paper : { KL::Letter, KL::A4 })
+    {
+        const QSizeF avail(KL::paperMm(paper).width() - 2 * KL::marginMm(),
+                           KL::paperMm(paper).height() - 2 * KL::marginMm());
+        for (const Board &b : boards)
+        {
+            const QList<KL::Page> pages = pagesOfBoard(b.profile);
+            QVERIFY2(pages.first().unitMm > 0 || pages.first().surface != 0, qPrintable(b.what));
+            const QList<KL::OutPage> plan = KL::plan(pages, optionsFor(paper));
+            const QList<KL::Cut> pads = ofSize(keyCuts(plan), b.w, b.h, 0.5);
+            QCOMPARE(int(pads.size()), b.count);
+            for (const KL::OutPage &op : plan)
+                for (const KL::Cut &c : op.cuts)
+                    if (op.kind == KL::OutPage::Labels && !c.strip)
+                    {
+                        QVERIFY2(c.mm.right() <= avail.width() + 0.01 && c.mm.bottom() <= avail.height() + 0.01,
+                                 qPrintable(b.what));
+                    }
+            // The real pitch: neighbouring columns (and rows) are one pitch apart.
+            QList<double> xs, ys;
+            for (const KL::Cut &c : pads)
+            {
+                xs << c.mm.x();
+                ys << c.mm.y();
+            }
+            const QList<double> cols = distinct(xs, 0.3);
+            QVERIFY2(cols.size() >= 2, qPrintable(b.what));
+            for (int i = 1; i < cols.size(); ++i)
+                QVERIFY2(qAbs(cols.at(i) - cols.at(i - 1) - b.pitchX) <= 0.5, qPrintable(b.what));
+            // Within one column, the rows that follow one another.
+            double minDy = 1e9;
+            for (const KL::Cut &a : pads)
+                for (const KL::Cut &c : pads)
+                    if (qAbs(a.mm.x() - c.mm.x()) < 0.3 && c.mm.y() > a.mm.y() + 0.3)
+                        minDy = qMin(minDy, c.mm.y() - a.mm.y());
+            if (b.count > 8)
+                QVERIFY2(qAbs(minDy - b.pitchY) <= 0.5, qPrintable(QStringLiteral("%1: %2").arg(b.what).arg(minDy)));
+        }
+    }
+}
+
+void KeyLabels_Test::oneLegendPageForEachPageSet()
+{
+    const QStringList sets = { QStringLiteral("Operate"), QStringLiteral("Design"), QStringLiteral("Timeline") };
+    for (const QString &profile : { QStringLiteral("Akai APC40 mkII"), QStringLiteral("Akai APC Mini mk2"),
+                                    QStringLiteral("PMJ Black 1") })
+    {
+        const QList<KL::Page> pages = pagesOfBoard(profile, sets);
+        const QList<KL::OutPage> plan = KL::plan(pages, optionsFor(KL::Letter));
+        QStringList legends, order;
+        for (const KL::OutPage &op : plan)
+        {
+            order << QStringLiteral("%1:%2").arg(op.kind == KL::OutPage::Legend ? 'L' : 'K').arg(op.set);
+            if (op.kind == KL::OutPage::Legend)
+            {
+                legends << op.set;
+                QVERIFY2(op.scale > 0, qPrintable(profile));
+            }
+        }
+        QCOMPARE(legends, sets);
+        // Each set's legend is the last of its pages.
+        for (const QString &s : sets)
+            QVERIFY2(order.lastIndexOf(QStringLiteral("L:") + s) > order.lastIndexOf(QStringLiteral("K:") + s),
+                     qPrintable(order.join(' ')));
+        // Off, there is none.
+        KL::Options o = optionsFor(KL::Letter);
+        o.card = false;
+        for (const KL::OutPage &op : KL::plan(pages, o))
+            QVERIFY(op.kind == KL::OutPage::Labels);
+    }
+}
+
+void KeyLabels_Test::theLabelTypeFollowsTheSurface()
+{
+    QCOMPARE(KL::coversFor(SurfaceLayout::Solid), QList<KL::Cover>({ KL::OnTop }));
+    QVERIFY(KL::coversFor(SurfaceLayout::Frosted).contains(KL::ClearInk));
+    QVERIFY(!KL::coversFor(SurfaceLayout::Frosted).contains(KL::FullCover));
+    QVERIFY(KL::coversFor(SurfaceLayout::Keycap).contains(KL::FullCover));
+    QCOMPARE(KL::defaultCover(SurfaceLayout::Frosted), KL::OnTop);
+    QCOMPARE(KL::defaultCover(SurfaceLayout::Prelabelled), KL::FullCover);
+    // Each board says what it is.
+    QCOMPARE(SurfaceLayout::forProfile(QStringLiteral("Akai APC Mini mk2")).keySurface(), SurfaceLayout::Frosted);
+    QCOMPARE(SurfaceLayout::forProfile(QStringLiteral("Akai APC64")).keySurface(), SurfaceLayout::Frosted);
+    QCOMPARE(SurfaceLayout::forProfile(QStringLiteral("Akai APC40 mkII")).keySurface(), SurfaceLayout::Frosted);
+    QCOMPARE(SurfaceLayout::forProfile(QStringLiteral("Akai LPD8 mk2")).keySurface(), SurfaceLayout::Solid);
+    QCOMPARE(SurfaceLayout::forProfile(QStringLiteral("PMJ Black 1")).keySurface(), SurfaceLayout::Keycap);
+    QCOMPARE(SurfaceLayout::forProfile(QStringLiteral("PreSonus FaderPort 2")).keySurface(), SurfaceLayout::Prelabelled);
+
+    // An LPD8 pad: opaque, 30 mm; asking for clear ink is not honoured.
+    {
+        const QList<KL::Page> pages = pagesOfBoard(QStringLiteral("Akai LPD8 mk2"));
+        const QList<KL::OutPage> plan = KL::plan(pages, optionsFor(KL::Letter, KL::ClearInk));
+        QCOMPARE(int(ofSize(keyCuts(plan), 30, 30).size()), 8);
+    }
+
+    // The PMJ: its 14 mm window as clear ink (the default), the same on top, the whole 18.5 mm cap as a cover.
+    const QList<KL::Page> pmj = pagesOfBoard(QStringLiteral("PMJ Black 1"));
+    QCOMPARE(int(ofSize(keyCuts(KL::plan(pmj, optionsFor(KL::A4))), 14, 14).size()), 52);
+    QCOMPARE(int(ofSize(keyCuts(KL::plan(pmj, optionsFor(KL::A4, KL::OnTop))), 14, 14).size()), 52);
+    const QList<KL::OutPage> covers = KL::plan(pmj, optionsFor(KL::A4, KL::FullCover));
+    QCOMPARE(int(ofSize(keyCuts(covers), 18.5, 18.5).size()), 52);
+    // A cover is cut round the cap's centre: the light's, as the window's.
+    const QList<KL::Cut> windows = ofSize(keyCuts(KL::plan(pmj, optionsFor(KL::A4, KL::OnTop))), 14, 14);
+    QVERIFY(!windows.isEmpty());
+
+    // The ink: on top is boxed, clear ink has no box, a cover is filled.
+    const double px = 8;
+    auto leftEdge = [&](KL::Cover cover, bool *filled) {
+        const KL::Options o = optionsFor(KL::A4, cover);
+        const QList<KL::OutPage> plan = KL::plan(pmj, o);
+        const QImage img = KL::previewPage(QStringLiteral("PMJ"), pmj, o, 0, px);
+        const KL::Cut cut = plan.first().cuts.first();
+        const int x = int(cut.mm.left() * px + 0.5);
+        int dark = 0;
+        for (int y = int(cut.mm.top() * px) + 3; y < int(cut.mm.bottom() * px) - 3; ++y)
+            for (int dx = -1; dx <= 1; ++dx)
+                if (qGray(img.pixel(x + dx, y)) < 235)
+                    ++dark;
+        if (filled != nullptr)
+            *filled = qGray(img.pixel(x + 3, int(cut.mm.center().y() * px))) < 80;
+        return dark;
+    };
+    bool filled = false;
+    QVERIFY2(leftEdge(KL::OnTop, &filled) > 10, "no box on top");
+    QVERIFY(!filled);
+    QCOMPARE(leftEdge(KL::ClearInk, &filled), 0);
+    QVERIFY(!filled);
+    QVERIFY(leftEdge(KL::FullCover, &filled) > 10);
+    QVERIFY2(filled, "a full cover is not filled");
+}
+
+void KeyLabels_Test::aFaderRowHasItsStrip()
+{
+    struct Board { QString profile; int faders; };
+    for (const Board &b : { Board{ QStringLiteral("Akai APC Mini mk2"), 9 }, Board{ QStringLiteral("Akai APC40 mkII"), 9 } })
+    {
+        const SurfaceLayout layout = SurfaceLayout::forProfile(b.profile);
+        int faders = 0;
+        for (const SurfaceLayout::Control &c : layout.controls())
+            if (c.isFader())
+                ++faders;
+        QVERIFY2(faders >= 1, qPrintable(b.profile));
+        for (KL::Paper paper : { KL::Letter, KL::A4 })
+        {
+            const QList<KL::Page> pages = pagesOfBoard(b.profile);
+            const QList<KL::OutPage> plan = KL::plan(pages, optionsFor(paper));
+            int parts = 0, strips = 0;
+            const double width = KL::paperMm(paper).width() - 2 * KL::marginMm();
+            for (const KL::OutPage &op : plan)
+                for (const KL::Cut &c : op.cuts)
+                    if (c.strip)
+                    {
+                        ++strips;
+                        parts += int(c.parts.size());
+                        QVERIFY(qAbs(c.mm.height() - 12) <= 0.5);
+                        QVERIFY2(c.mm.width() <= width + 0.01, qPrintable(b.profile));
+                        // The cells run the strip's length, edge to edge.
+                        double at = 0;
+                        for (const KL::Cut &p : c.parts)
+                        {
+                            QVERIFY(qAbs(p.mm.left() - at) < 0.01);
+                            at = p.mm.right();
+                        }
+                        QVERIFY(qAbs(at - c.mm.width()) < 0.01);
+                    }
+            QVERIFY2(strips >= 1, qPrintable(b.profile));
+            QCOMPARE(parts, faders);
+            // Off, none.
+            KL::Options o = optionsFor(paper);
+            o.strips = false;
+            for (const KL::OutPage &op : KL::plan(pages, o))
+                for (const KL::Cut &c : op.cuts)
+                    QVERIFY(!c.strip);
+        }
+    }
+}
+
+void KeyLabels_Test::samples()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    struct Sample { QString profile, name; KL::Cover cover; };
+    const QList<Sample> samples = {
+        { QStringLiteral("Akai APC Mini mk2"), QStringLiteral("apcmini"), KL::Auto },
+        { QStringLiteral("Akai APC Mini mk2"), QStringLiteral("apcmini-clear"), KL::ClearInk },
+        { QStringLiteral("Akai APC64"), QStringLiteral("apc64"), KL::Auto },
+        { QStringLiteral("Akai APC40 mkII"), QStringLiteral("apc40"), KL::Auto },
+        { QStringLiteral("Akai LPD8 mk2"), QStringLiteral("lpd8"), KL::Auto },
+        { QStringLiteral("PMJ Black 1"), QStringLiteral("pmj"), KL::Auto },
+        { QStringLiteral("PMJ Black 1"), QStringLiteral("pmj-cover"), KL::FullCover },
+        { QStringLiteral("PreSonus FaderPort 2"), QStringLiteral("faderport2"), KL::Auto },
+    };
+    for (const Sample &s : samples)
+        for (KL::Paper paper : { KL::Letter, KL::A4 })
+        {
+            const QList<KL::Page> pages = pagesOfBoard(s.profile, { QStringLiteral("Operate"), QStringLiteral("Design") });
+            const QString base = QStringLiteral("%1/sample-%2-%3").arg(dir, s.name, paper == KL::Letter ? QStringLiteral("letter") : QStringLiteral("a4"));
+            QString error;
+            QVERIFY2(KL::writeSheet(base + QStringLiteral(".pdf"), s.profile, pages, optionsFor(paper, s.cover), &error),
+                     qPrintable(s.profile + ": " + error));
+            if (paper == KL::Letter)
+            {
+                const int n = int(KL::plan(pages, optionsFor(paper, s.cover)).size());
+                for (int i = 0; i < n && i < 4; ++i)
+                    QVERIFY(KL::previewPage(s.profile, pages, optionsFor(paper, s.cover), i, 4)
+                                .save(QStringLiteral("%1-p%2.png").arg(base).arg(i + 1)));
+            }
+        }
+}
+
+QTEST_MAIN(KeyLabels_Test)
