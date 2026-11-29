@@ -892,8 +892,9 @@ void DeskRecord::forgetHeld(quint32 universe)
         if (quint32(k >> 32) == universe)
             m_down.remove(k);
     m_shiftDown.remove(universe);
-    for (auto it = m_chordDown.begin(); it != m_chordDown.end();)
-        it = (*it >> 32) == universe ? m_chordDown.erase(it) : it + 1;
+    for (const quint64 k : m_chordDown.values())
+        if (quint32(k >> 32) == universe)
+            m_chordDown.remove(k);
     if (isLive(GrandMaster) && m_universes[GrandMaster] == universe)
         m_gmTouched = false;
 }
