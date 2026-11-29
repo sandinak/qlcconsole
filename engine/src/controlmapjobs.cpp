@@ -30,6 +30,7 @@
    second where the Blackout key guard says (BlackoutKeyGuard, Q369). */
 
 #include <algorithm>
+#include <QTimer>
 #include <climits>
 
 #include "outputrulekeeper.h"
@@ -480,6 +481,9 @@ void ControlMap::faderJob(const Binding &b, uchar value)
         default:
             return;
     }
+    // A move under a hand: the touch is live (expireTouches()).
+    if (m_faderTouched.contains(k) && m_touchClock.isValid())
+        m_touchSeen.insert(k, m_touchClock.elapsed());
     /* What the fader sent and was taken is where its motor is: never sent
        back to it (a motor would fight the hand). */
     const int now = faderJobValue(b.target);
@@ -553,8 +557,18 @@ void ControlMap::noteFaderTouch(quint32 universe, quint32 channel, uchar value)
     if (value > 0)
     {
         m_faderTouched.insert(fk);
+        if (!m_touchClock.isValid())
+            m_touchClock.start();
+        m_touchSeen.insert(fk, m_touchClock.elapsed());
+        if (m_touchTimer == nullptr)
+        {
+            m_touchTimer = new QTimer(this);
+            connect(m_touchTimer, &QTimer::timeout, this, &ControlMap::expireTouches);
+        }
+        m_touchTimer->start(qMax(50, m_touchExpiryMs / 5));
         return;
     }
+    m_touchSeen.remove(fk);
     if (!m_faderTouched.remove(fk))
         return;
     /* Let go: the motor holds the last place the app sent it and drives back
@@ -593,7 +607,15 @@ QList<ControlMap::Target> ControlMap::seedBoardJobs(quint32 universe)
         const TargetType type = kinds.value(seed.job);
         const bool group = type == GroupLevelTarget || type == FlashGroupTarget;
         if (group && (seed.n == 0 || int(seed.n) > groups.size()))
-            continue;           // the show has no group for it: left free
+        {
+            /* The show has no group for it: the strip is the board's, empty,
+               for paging to fill (unless something has it already). */
+            DeskRecord::Role r = DeskRecord::Stop;
+            if (seed.n > 0 && bindingsOn(universe, seed.channel).isEmpty()
+                && !(desk != nullptr && desk->isDeskControl(universe, seed.channel, &r)))
+                notePlaced(universe, seed.channel, Target());
+            continue;
+        }
         // A dangerous job takes Shift (isGuardedJob()): never on a board without one.
         if (isGuardedJob(type) && (layout.shiftChannel() == kNone || layout.shiftChannel() == seed.channel))
             continue;
@@ -611,9 +633,82 @@ QList<ControlMap::Target> ControlMap::seedBoardJobs(quint32 universe)
         if (binding(t) != nullptr)
             continue;           // the group's level is on another control: left there
         setBinding(Binding(universe, seed.channel, t));
+        notePlaced(universe, seed.channel, t);
         out << t;
     }
     return out;
+}
+
+void ControlMap::notePlaced(quint32 universe, quint32 channel, const Target &target)
+{
+    m_placed.insert(key(universe, channel), target);
+    m_doc->setModified();
+}
+
+void ControlMap::forgetPlaced(quint32 universe, quint32 channel)
+{
+    if (m_placed.remove(key(universe, channel)) > 0)
+        m_doc->setModified();
+}
+
+bool ControlMap::stillPlaced(quint32 universe, quint32 channel) const
+{
+    if (!isPlaced(universe, channel))
+        return false;
+    const Target t = placedOn(universe, channel);
+    const QList<Binding> on = bindingsOn(universe, channel);
+    if (!t.isValid())
+        return on.isEmpty();
+    return on.size() == 1 && on.first().target == t;
+}
+
+void ControlMap::setBoardBank(quint32 universe, int first)
+{
+    if (m_boardBank.value(universe, 0) == first)
+        return;
+    if (first == 0)
+        m_boardBank.remove(universe);
+    else
+        m_boardBank.insert(universe, first);
+    m_doc->setModified();
+}
+
+int ControlMap::removePlaced(quint32 universe)
+{
+    int n = 0;
+    for (const quint64 k : m_placed.keys())
+    {
+        if (quint32(k >> 32) != universe)
+            continue;
+        const quint32 ch = quint32(k & 0xFFFFFFFF);
+        const Target t = m_placed.value(k);
+        if (t.isValid() && stillPlaced(universe, ch) && removeBinding(t))
+            ++n;
+        m_placed.remove(k);
+    }
+    m_boardBank.remove(universe);
+    m_doc->setModified();
+    return n;
+}
+
+void ControlMap::expireTouches()
+{
+    const qint64 now = m_touchClock.elapsed();
+    for (const quint64 fk : m_faderTouched.values())
+    {
+        if (now - m_touchSeen.value(fk, now) < m_touchExpiryMs)
+            continue;
+        // A touch that has not moved the fader for a while: a stuck sensor or a lost touch-off.
+        m_faderTouched.remove(fk);
+        m_touchSeen.remove(fk);
+        if (SurfaceSetup *ss = m_doc->surfaceSetup())
+            ss->boardLog()->note(quint32(fk >> 32), tr("Touch on channel %1 let go of after %2 s with no move")
+                                                         .arg(quint32(fk & 0xFFFFFFFF)).arg(m_touchExpiryMs / 1000.0));
+        if (const Binding *fj = faderJobOn(fk))
+            sendFaderToMotor(*fj, true);
+    }
+    if (m_faderTouched.isEmpty() && m_touchTimer != nullptr)
+        m_touchTimer->stop();
 }
 
 ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const

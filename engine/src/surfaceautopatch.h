@@ -173,7 +173,6 @@ private:
     bool m_settingUpPad = false;                 ///< our own setInputPatch() in progress
     QSet<QString> m_asked;                       ///< asked this session
     QHash<quint32, QString> m_repairUndo;        ///< universe -> its repair's undo summary
-    QHash<quint32, QList<QPair<int, quint32>>> m_seededJobs; ///< universe -> jobs seedJobs() gave (type, id)
     QSet<quint32> m_seededEncoders;              ///< universes whose Encoder bank seedJobs() set
 };
 

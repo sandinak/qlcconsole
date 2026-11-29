@@ -725,6 +725,28 @@ public:
      *  on another control already; a fader past the show's last group is
      *  left free. Returns the jobs given (empty: none). */
     QList<Target> seedBoardJobs(quint32 universe);
+
+    /* What a board's own set-up and paging placed (the P1-M's strips and F
+       keys), by control: only these does paging move and Undo take off; a
+       job a person gives one of those controls makes it theirs. An invalid
+       target is a strip the board holds with nothing on it (past the show's
+       last group). Saved with the show (BoardJob, BoardBank). */
+    void notePlaced(quint32 universe, quint32 channel, const Target &target);
+    void forgetPlaced(quint32 universe, quint32 channel);
+    bool isPlaced(quint32 universe, quint32 channel) const { return m_placed.contains(key(universe, channel)); }
+    Target placedOn(quint32 universe, quint32 channel) const { return m_placed.value(key(universe, channel)); }
+    /** Whether @a channel's binding is still what the board placed there
+     *  (none, for a strip held empty). */
+    bool stillPlaced(quint32 universe, quint32 channel) const;
+    /** The first group on a board's strips (BoardTransport's bank in Cues). */
+    int boardBank(quint32 universe) const { return m_boardBank.value(universe, 0); }
+    void setBoardBank(quint32 universe, int first);
+    /** Every binding the board placed on @a universe and still has, taken
+     *  off; the record and the bank forgotten. Returns how many. */
+    int removePlaced(quint32 universe);
+    /** How long a touch with no fader move counts (a sensor stuck on, a
+     *  touch-off lost): after it the motor follows again. */
+    void setTouchExpiryMs(int ms) { m_touchExpiryMs = ms; }
     /** Whether a hand is on motor fader @a channel of @a universe now (its
      *  layout's "touch" sensor is held): its motor is sent nothing. */
     bool isFaderTouched(quint32 universe, quint32 channel) const
@@ -1103,6 +1125,18 @@ private:
     QHash<quint64, quint64> m_pickupJob;
     /** motor faders (control keys) a hand is on (noteFaderTouch()) */
     QSet<quint64> m_faderTouched;
+    /** when each touched fader last moved or was touched (m_touchClock ms) */
+    QHash<quint64, qint64> m_touchSeen;
+    QElapsedTimer m_touchClock;
+    class QTimer *m_touchTimer = nullptr;
+    int m_touchExpiryMs = 5000;
+    /** a touch with no move for m_touchExpiryMs is let go of (its motor sent) */
+    void expireTouches();
+    /** every touch held on @a universe forgotten (its board went or changed) */
+    void dropTouches(quint32 universe);
+    /** the controls a board placed (notePlaced()) and its bank */
+    QHash<quint64, Target> m_placed;
+    QHash<quint32, int> m_boardBank;
     /** the Effect size fader's last level, 0..255 (255: as made) */
     int m_effectSize = 255;
 };

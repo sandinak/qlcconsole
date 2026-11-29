@@ -318,14 +318,10 @@ void SurfaceAutoPatch::seedJobs(quint32 u)
        levels), where the show has the groups and the controls are free. */
     if (!layout.jobSeeds().isEmpty())
     {
-        const QList<ControlMap::Target> given = cm->seedBoardJobs(u);
-        QList<QPair<int, quint32>> &kept = m_seededJobs[u];
+        const QList<ControlMap::Target> given = cm->seedBoardJobs(u);    // kept by the map (notePlaced())
         QStringList names;
         for (const ControlMap::Target &t : given)
-        {
-            kept << qMakePair(int(t.type), t.id);
             names << cm->targetName(t);
-        }
         if (log != nullptr)
             log->note(u, given.isEmpty()
                              ? tr("Faders left free: the show has no fixture group to give them "
@@ -362,13 +358,11 @@ bool SurfaceAutoPatch::undo(quint32 universe)
     // What the set-up gave the show goes with it: its faders' jobs, its Encoder bank.
     if (ControlMap *cm = m_doc->controlMap())
     {
-        for (const QPair<int, quint32> &t : m_seededJobs.take(universe))
-        {
-            const ControlMap::Target target = ControlMap::job(ControlMap::TargetType(t.first), t.second);
-            const ControlMap::Binding *b = cm->binding(target);
-            if (b != nullptr && b->universe == universe)
-                cm->removeBinding(target);
-        }
+        // Every job its set-up or its paging placed there and still has (ControlMap's record).
+        const int n = cm->removePlaced(universe);
+        if (n > 0)
+            if (SurfaceSetup *ss = m_doc->surfaceSetup())
+                ss->boardLog()->note(universe, tr("Undo: %1 job(s) the set-up and its paging gave taken off").arg(n));
         EncoderBank *enc = cm->encoderBank();
         if (m_seededEncoders.remove(universe) && enc != nullptr && enc->device().universe == universe)
             enc->setDevice(EncoderBank::Device());

@@ -56,6 +56,9 @@
 #include "doc.h"
 
 #define KXMLTrigger QStringLiteral("Trigger")
+#define KXMLBoardJob QStringLiteral("BoardJob")
+#define KXMLBoardBank QStringLiteral("BoardBank")
+#define KXMLBoardFirst QStringLiteral("First")
 #define KXMLUniverse QStringLiteral("Universe")
 #define KXMLChannel QStringLiteral("Channel")
 #define KXMLTarget QStringLiteral("Target")
@@ -99,10 +102,17 @@ ControlMap::ControlMap(Doc *doc)
         // A controller's setup gave the board's lights back: ours again.
         /* Only that board's: another board's lights are left as they are (the
            PMJ's lamp test repainted the APC40's, virtual bench 2026-11-27). */
-        connect(iom, &InputOutputMap::boardLampsReleased, this,
-                [this](quint32 universe) { sendLamps(true, universe); });
-        connect(iom, &InputOutputMap::inputDeviceDisconnected, this,
-                [this](quint32 universe) { m_backAt.remove(universe); });     // gone: no dump to wait for yet
+        connect(iom, &InputOutputMap::boardLampsReleased, this, [this](quint32 universe) {
+            sendLamps(true, universe);
+            if (m_transport != nullptr)
+                m_transport->resend(universe);      // the strips' and transport's own lights too
+        });
+        connect(iom, &InputOutputMap::inputDeviceDisconnected, this, [this](quint32 universe) {
+            m_backAt.remove(universe);      // gone: no dump to wait for yet
+            dropTouches(universe);          // a hand on a fader of a board that went: none now
+        });
+        // Another board (or none) on the universe: no touch of the old one is held.
+        connect(iom, &InputOutputMap::inputPatchChanged, this, [this](quint32 universe) { dropTouches(universe); });
     }
     m_encoderBank->setParent(this);
     m_surfacePages = new SurfacePages(doc);
@@ -351,6 +361,12 @@ void ControlMap::reset()
     m_shiftDown.clear();
     m_pickups.clear();
     m_pickupJob.clear();
+    // The board's touches, what it placed and its bank are the old show's.
+    m_faderTouched.clear();
+    m_touchSeen.clear();
+    m_placed.clear();
+    m_boardBank.clear();
+    m_transport->reset();
     m_effectSize = 255;
     if (m_doc->effectScriptRunner() != nullptr)
         m_doc->effectScriptRunner()->setSizeMaster(1.0f);
@@ -1067,13 +1083,20 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
     // A guarded job's second control (Q355): the board's Shift, held or not.
     if (m_guardedJobs > 0 && universe != KeyboardUniverse)
         noteShift(universe, channel, value);
+    /* A hand on a motor fader with a job (its touch sensor): the motor leaves
+       it alone. A touch-off always gets here, whoever owns the sensor now (a
+       mode switched under a held hand must not leave the motor stuck). */
+    if ((m_faderJobs > 0 || !m_faderTouched.isEmpty()) && universe != KeyboardUniverse)
+        noteFaderTouch(universe, channel, value);
     /* A mixer board's strips and transport in its mode (the P1-M's Timeline):
        BoardTransport's, not a trigger's. A held press still lets go. */
     if (universe != KeyboardUniverse && m_transport->owns(universe, channel) && !(value == 0 && m_down.contains(k)))
+    {
+        if (m_listening && value > 0)
+            emit refused(tr("%1 is the %2's own key (its strips, BANK, TRACK and transport): choose another "
+                            "control.").arg(controlName(universe, channel), m_transport->boardName(universe)));
         return;
-    // A hand on a motor fader with a job (its touch sensor): the motor leaves it alone.
-    if (m_faderJobs > 0 && universe != KeyboardUniverse)
-        noteFaderTouch(universe, channel, value);
+    }
     /* This computer's desk has the control (Q309, Q315): its STOP, GM, GO or
        Back. No trigger here is armed on it, the show's stop included (on the
        desk's STOP the desk stops the show itself; on another role it is
@@ -3041,6 +3064,18 @@ void ControlMap::darkenLamp(const Binding &b)
 void ControlMap::resendFeedback()
 {
     sendLamps(true);
+    if (m_transport != nullptr)
+        m_transport->resendAll();
+}
+
+void ControlMap::dropTouches(quint32 universe)
+{
+    for (const quint64 fk : m_faderTouched.values())
+        if (quint32(fk >> 32) == universe)
+        {
+            m_faderTouched.remove(fk);
+            m_touchSeen.remove(fk);
+        }
 }
 
 void ControlMap::slotLampsMayHaveChanged()
@@ -3225,7 +3260,7 @@ bool ControlMap::saveXML(QXmlStreamWriter *doc) const
         return false;
     if (m_bindings.isEmpty() && m_encoderBank->device().encoders < 0 && m_runTabList == 0xFFFFFFFF
         && m_dimWhenReady && !m_surfacePages->hasShowSets()
-        && m_shiftStop == GuardAuto && m_shiftRelease == GuardAuto)
+        && m_shiftStop == GuardAuto && m_shiftRelease == GuardAuto && m_placed.isEmpty() && m_boardBank.isEmpty())
         return true;    // a show with none saves as before
     doc->writeStartElement(KXMLQLCControlMap);
     // The list the Run tab (and so the pad) plays, when it is not the main one.
@@ -3273,6 +3308,26 @@ bool ControlMap::saveXML(QXmlStreamWriter *doc) const
         }
         doc->writeEndElement();
     }
+    // What a board's set-up and paging placed, and its bank (an older build skips them).
+    for (auto it = m_placed.constBegin(); it != m_placed.constEnd(); ++it)
+    {
+        doc->writeStartElement(KXMLBoardJob);
+        doc->writeAttribute(KXMLUniverse, QString::number(quint32(it.key() >> 32)));
+        doc->writeAttribute(KXMLChannel, QString::number(quint32(it.key() & 0xFFFFFFFF)));
+        if (it.value().isValid())
+        {
+            doc->writeAttribute(KXMLTarget, typeToString(it.value().type));
+            doc->writeAttribute(KXMLID, QString::number(it.value().id));
+        }
+        doc->writeEndElement();
+    }
+    for (auto it = m_boardBank.constBegin(); it != m_boardBank.constEnd(); ++it)
+    {
+        doc->writeStartElement(KXMLBoardBank);
+        doc->writeAttribute(KXMLUniverse, QString::number(it.key()));
+        doc->writeAttribute(KXMLBoardFirst, QString::number(it.value()));
+        doc->writeEndElement();
+    }
     m_encoderBank->saveXML(doc);
     m_surfacePages->saveXML(doc);
     doc->writeEndElement();
@@ -3286,6 +3341,8 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
         qWarning() << Q_FUNC_INFO << "Control Map node not found";
         return false;
     }
+    m_placed.clear();
+    m_boardBank.clear();
     m_bindings.clear();
     m_step.clear();
     m_down.clear();
@@ -3327,6 +3384,29 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
         if (root.name() == KXMLQLCSurfacePageSet)
         {
             m_surfacePages->loadXML(root);
+            continue;
+        }
+        if (root.name() == KXMLBoardJob || root.name() == KXMLBoardBank)
+        {
+            const QXmlStreamAttributes a = root.attributes();
+            const quint32 u = a.value(KXMLUniverse).toUInt();
+            if (root.name() == KXMLBoardBank)
+            {
+                const int first = a.value(KXMLBoardFirst).toInt();
+                if (first > 0)
+                    m_boardBank.insert(u, first);
+            }
+            else
+            {
+                Target t;
+                TargetType type = FunctionTarget;
+                bool okId = false;
+                const quint32 id = a.value(KXMLID).toUInt(&okId);
+                if (a.hasAttribute(KXMLTarget) && stringToType(a.value(KXMLTarget).toString(), &type) && okId)
+                    t = Target{ type, id };
+                m_placed.insert(key(u, a.value(KXMLChannel).toUInt()), t);
+            }
+            root.skipCurrentElement();
             continue;
         }
         if (root.name() != KXMLTrigger)
