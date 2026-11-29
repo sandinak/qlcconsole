@@ -18,9 +18,11 @@
 */
 
 #include <QTimer>
+#include <iterator>
 
 #include "blackoutkeyguard.h"
 #include "inputoutputmap.h"
+#include "outputrulekeeper.h"
 #include "doc.h"
 
 BlackoutKeyGuard::BlackoutKeyGuard(Doc *doc, QObject *parent)
@@ -38,6 +40,10 @@ BlackoutKeyGuard::BlackoutKeyGuard(Doc *doc, QObject *parent)
         connect(iom, &InputOutputMap::inputDeviceConnected, this,
                 [this](quint32 universe) { slotDeviceChanged(universe); });
     }
+    // Design and Operate hold differently: a mode change lets go of an arming.
+    if (m_doc != nullptr)
+        connect(m_doc, &Doc::modeChanged, this,
+                [this]() { cancel(tr("Blackout not changed: the mode changed while its key was held.")); });
 }
 
 BlackoutKeyGuard::~BlackoutKeyGuard()
@@ -96,9 +102,8 @@ bool BlackoutKeyGuard::isGuardedNow() const
 
 QString BlackoutKeyGuard::armingText() const
 {
-    const InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
-    const bool on = iom != nullptr && iom->blackout();
-    const QString what = on ? tr("Blackout off") : tr("Blackout");
+    // What the hold will do: decided at the press (m_target), so the line and the result agree.
+    const QString what = m_target ? tr("Blackout") : tr("Blackout off");
     const QString secs = QString::number(m_holdMs / 1000.0, 'g', 2);
     return m_keyName.isEmpty()
                ? tr("%1: arming — keep holding the key for %2 s.").arg(what, secs)
@@ -115,22 +120,39 @@ QString BlackoutKeyGuard::tooSoonText() const
 
 void BlackoutKeyGuard::press(const QString &source, quint32 universe, const QString &keyName)
 {
-    if (source.isEmpty() || isArming())
+    if (source.isEmpty())
+        return;
+    /* A key already down (a value it sends again while held: a pad's
+       pressure, a key repeating) is the one press: never a second toggle. */
+    if (m_down.contains(source))
+        return;
+    m_down.insert(source, universe);
+    if (isArming())
         return;     // one at a time: a second key while one arms is not a new press
+    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    if (iom == nullptr)
+        return;
     if (!isGuardedNow())
     {
-        toggle(source);
+        toggle(source, !iom->blackout());
         return;
     }
     m_source = source;
     m_universe = universe;
     m_keyName = keyName;
+    m_target = !iom->blackout();
+    /* An emergency stop lets go of an arming (it is never delayed by one;
+       the keeper is made after the map, so connected here). */
+    if (OutputRuleKeeper *rules = m_doc->outputRuleKeeper())
+        connect(rules, &OutputRuleKeeper::emergencyStopStruck, this, &BlackoutKeyGuard::slotEmergencyStop,
+                Qt::UniqueConnection);
     m_timer->start(qMax(0, m_holdMs));
     emit arming(armingText());
 }
 
 void BlackoutKeyGuard::release(const QString &source)
 {
+    m_down.remove(source);
     if (!isArming() || source != m_source)
         return;
     const QString text = tooSoonText();
@@ -138,10 +160,19 @@ void BlackoutKeyGuard::release(const QString &source)
     emit said(text);
 }
 
-void BlackoutKeyGuard::cancel()
+void BlackoutKeyGuard::cancel(const QString &why)
 {
-    if (isArming())
-        endArming();
+    if (!isArming())
+        return;
+    endArming();
+    if (!why.isEmpty())
+        emit said(why);
+}
+
+void BlackoutKeyGuard::reset()
+{
+    m_down.clear();
+    cancel();
 }
 
 void BlackoutKeyGuard::slotHeld()
@@ -149,25 +180,38 @@ void BlackoutKeyGuard::slotHeld()
     if (!isArming())
         return;
     const QString source = m_source;
+    const bool target = m_target;
     endArming();
-    toggle(source);
+    toggle(source, target);
+}
+
+void BlackoutKeyGuard::slotEmergencyStop()
+{
+    cancel(tr("Blackout not changed: the emergency stop let go of its key."));
 }
 
 void BlackoutKeyGuard::slotDeviceChanged(quint32 universe)
 {
+    // Its keys' releases never come: up, so their next press is a press.
+    for (auto it = m_down.begin(); it != m_down.end();)
+        it = it.value() == universe ? m_down.erase(it) : std::next(it);
     if (!isArming() || universe != m_universe)
         return;
     endArming();
     emit said(tr("Blackout not changed: the board went away while its key was held."));
 }
 
-void BlackoutKeyGuard::toggle(const QString &source)
+void BlackoutKeyGuard::toggle(const QString &source, bool target)
 {
     InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
     if (iom == nullptr)
         return;
+    // Already there (the toolbar got there first): nothing to do, nothing toggled back.
+    if (iom->blackout() == target)
+        return;
     m_lastSource = source;
-    emit toggled(iom->toggleBlackout());
+    iom->setBlackout(target);
+    emit toggled(iom->blackout());
 }
 
 void BlackoutKeyGuard::endArming()

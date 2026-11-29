@@ -175,6 +175,14 @@ public:
      *  or a knob only): a button, or an endless encoder whose relative
      *  values are no level. Empty: it may. */
     QString grandMasterRefusal(quint32 universe, quint32 channel) const;
+    /** What the profile (profileKind()) and the board's drawing
+     *  (layoutKind()) say a control is: -1 nothing, 0 a fader or knob,
+     *  1 a button, 2 an endless encoder. */
+    int profileKind(quint32 universe, quint32 channel) const;
+    int layoutKind(quint32 universe, quint32 channel) const;
+    /** Both say it is a button, or both an encoder: a Grand Master kept
+     *  there is forgotten, not only left unused. */
+    bool kindsAgreeNotForGrandMaster(quint32 universe, quint32 channel) const;
     /** The universe @p role reaches the program on now; invalid when not live. */
     quint32 universeOf(Role role) const;
     /** The roles whose device is @p universe's: live there, or (not live)
@@ -400,6 +408,8 @@ private:
     void endLearn(const QString &why);
     /** Whether @p universe / @p channel holds the show's emergency stop. */
     bool isShowStop(quint32 universe, quint32 channel) const;
+    /** The Grand Master left unused on a button (rebind()): said once per control. */
+    QString m_gmRefusedNoted;
     bool isFaderOnProfile(quint32 universe, quint32 channel, bool *known) const;
     QString controlName(quint32 universe, quint32 channel) const;
     void stopPressed(quint64 k, uchar value);

@@ -461,6 +461,10 @@ public:
      *  hit: its profile calls it a fader, knob or encoder, or it moved
      *  like one (movesLikeFader()). A computer key never is. */
     bool learnSawFader(quint32 universe, quint32 channel) const;
+    /** Whether a control is known to be a fader, knob or encoder: by its
+     *  input profile's channel, else the board's drawing. False when
+     *  nothing says (unlike isButtonControl(), never guessed from MIDI). */
+    bool isKnownContinuous(quint32 universe, quint32 channel) const;
     /** Whether it sent one value per press, as a latching button does: on,
      *  then 0 a press later, then on again (each a press apart, never a
      *  release inside a press's hold in between), and nothing else. A

@@ -20,6 +20,7 @@
 #ifndef BLACKOUTKEYGUARD_H
 #define BLACKOUTKEYGUARD_H
 
+#include <QHash>
 #include <QObject>
 #include <QString>
 
@@ -98,8 +99,14 @@ public:
     void press(const QString &source, quint32 universe, const QString &keyName);
     /** That key went up: an arming not yet done is let go of (said()). */
     void release(const QString &source);
-    /** Lets go of an arming without a word (a show cleared). */
-    void cancel();
+    /** Lets go of an arming (the emergency stop, a mode change); @a why,
+     *  when given, is said(). Keys held stay held: their resent values are
+     *  no new press. */
+    void cancel(const QString &why = QString());
+    /** A show cleared or loaded: no arming, no key held. */
+    void reset();
+    /** Whether @a source is down (pressed, not yet released). */
+    bool isDown(const QString &source) const { return m_down.contains(source); }
 
     bool isArming() const { return !m_source.isEmpty(); }
     QString armingSource() const { return m_source; }
@@ -123,9 +130,12 @@ signals:
 private slots:
     void slotHeld();
     void slotDeviceChanged(quint32 universe);
+    /** The emergency stop lets go of an arming (it is never held by one). */
+    void slotEmergencyStop();
 
 private:
-    void toggle(const QString &source);
+    /** Blackout to @a target (decided at the press); nothing when it is there already. */
+    void toggle(const QString &source, bool target);
     void endArming();
 
     Doc *m_doc;
@@ -136,6 +146,8 @@ private:
     QString m_lastSource;
     QString m_keyName;
     quint32 m_universe = 0xFFFFFFFF;
+    bool m_target = true;               //!< what the arming will set Blackout to
+    QHash<QString, quint32> m_down;     //!< keys down, by source: their universe
 };
 
 /** @} */

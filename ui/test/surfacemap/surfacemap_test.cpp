@@ -1386,6 +1386,92 @@ void SurfaceMap_Test::theGrandMasterIsNeverOnAButton()
     QVERIFY(saidContains(refused, QStringLiteral("dropped")));
 }
 
+void SurfaceMap_Test::aGrandMasterOnAButtonByTheProfileAloneIsKept()
+{
+    /* A box with no drawing whose profile calls channel 5 a button: the
+       profile alone (it may be a user's copy, or set a moment wrong) never
+       erases this computer's Grand Master -- unused there, said, and kept. */
+    QTemporaryDir tmp;
+    const QString path = tmp.filePath(QStringLiteral("GM-Test-Box.qxi"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE InputProfile>\n"
+            "<InputProfile xmlns=\"http://www.qlcplus.org/InputProfile\">\n"
+            " <Manufacturer>Test</Manufacturer>\n <Model>GM Box</Model>\n <Type>MIDI</Type>\n"
+            " <Channel Number=\"5\">\n  <Name>Key 6</Name>\n  <Type>Button</Type>\n </Channel>\n"
+            " <Channel Number=\"6\">\n  <Name>Fader 7</Name>\n  <Type>Slider</Type>\n </Channel>\n"
+            "</InputProfile>\n");
+    f.close();
+    SimMidiDevice box(m_doc, m_stub, QStringLiteral("GM Box"), 0, QStringLiteral("Test GM Box"), path);
+    QVERIFY2(box.plug(), qPrintable(box.lastError()));
+    settle();
+    DeskRecord *desk = m_doc->deskRecord();
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    DeskRecord::Binding onKey;
+    onKey.identity = desk->identityOfUniverse(0);
+    QVERIFY(!onKey.identity.isEmpty());
+    onKey.plugin = m_stub->name();
+    onKey.device = QStringLiteral("GM Box");
+    onKey.channel = 5;
+    onKey.control = QStringLiteral("Key 6");
+    onKey.on = true;
+    desk->setBinding(DeskRecord::GrandMaster, onKey);
+    settle();
+    QVERIFY2(desk->binding(DeskRecord::GrandMaster).isSet() && desk->binding(DeskRecord::GrandMaster).channel == 5u,
+             "the profile alone erased this computer's Grand Master");
+    QVERIFY2(!desk->isLive(DeskRecord::GrandMaster), "a Grand Master on a button is live");
+    QVERIFY(saidContains(refused, QStringLiteral("not used")));
+    const QString log = m_doc->surfaceSetup()->boardLog()->text(0);
+    QVERIFY2(log.contains(QStringLiteral("Grand Master on")) && log.contains(QStringLiteral("not used")),
+             qPrintable(log.right(600)));
+    // Said once, not on every rebind.
+    const int said = refused.count();
+    desk->rebind();
+    desk->rebind();
+    QCOMPARE(refused.count(), said);
+}
+
+void SurfaceMap_Test::aBlackoutOnAFaderIsDroppedAtLoad()
+{
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    settle();
+    ControlMap *cm = m_doc->controlMap();
+    // As an older build or a hand-edited show saved it: Blackout on track fader 1, and on a pad.
+    cm->setBinding({ 0, 4103, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::Toggle });
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly);
+    QXmlStreamWriter w(&buffer);
+    w.writeStartDocument();
+    QVERIFY(cm->saveXML(&w));
+    w.writeEndDocument();
+    buffer.close();
+    cm->reset();
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+    QXmlStreamReader r(buffer.data());
+    r.readNextStartElement();
+    QVERIFY(cm->loadXML(r));
+    QVERIFY2(cm->binding(ControlMap::job(ControlMap::BlackoutTarget)) == nullptr, "Blackout on a fader loaded");
+    const QString log = m_doc->surfaceSetup()->boardLog()->text(0);
+    QVERIFY2(log.contains(QStringLiteral("Blackout on")) && log.contains(QStringLiteral("dropped")),
+             qPrintable(log.right(600)));
+    QVERIFY(saidContains(blocked, QStringLiteral("fader or knob")));
+    // On a pad it loads.
+    cm->setBinding({ 0, kClip11, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::Toggle });
+    QBuffer again;
+    again.open(QIODevice::WriteOnly);
+    QXmlStreamWriter w2(&again);
+    w2.writeStartDocument();
+    QVERIFY(cm->saveXML(&w2));
+    w2.writeEndDocument();
+    again.close();
+    cm->reset();
+    QXmlStreamReader r2(again.data());
+    r2.readNextStartElement();
+    QVERIFY(cm->loadXML(r2));
+    QVERIFY(cm->binding(ControlMap::job(ControlMap::BlackoutTarget)) != nullptr);
+}
+
 void SurfaceMap_Test::aShowsGrandMasterOnAButtonIsDropped()
 {
     dropDoc();
@@ -1406,13 +1492,18 @@ void SurfaceMap_Test::aShowsGrandMasterOnAButtonIsDropped()
     settle();
     VirtualConsole *vc = VirtualConsole::instance();
     QVERIFY(vc != nullptr);
-    QSignalSpy dropped(vc, &VirtualConsole::grandMasterDropped);
+    /* What it says is read where the operator reads it, the Board Log and
+       the footer (a VirtualConsole signal is not reachable from a test on
+       Windows: the ui library exports no meta-object; dllsignals_test). */
+    auto drops = [doc]() {
+        return doc->surfaceSetup()->boardLog()->text(0).count(QStringLiteral("The show's Grand Master on"));
+    };
     // As a show saved it: the Grand Master's input on a clip pad. Loaded (postLoad()), it goes.
     vc->restoreGrandMasterInput(0, kClip11);
     doc->resetModified();
     vc->postLoad();
     QCOMPARE(vc->properties().grandMasterInputUniverse(), InputOutputMap::invalidUniverse());
-    QCOMPARE(dropped.count(), 1);
+    QCOMPARE(drops(), 1);
     QVERIFY(doc->isModified());
     const QString log = doc->surfaceSetup()->boardLog()->text(0);
     QVERIFY2(log.contains(QStringLiteral("The show's Grand Master on")) && log.contains(QStringLiteral("dropped")),
@@ -1424,7 +1515,7 @@ void SurfaceMap_Test::aShowsGrandMasterOnAButtonIsDropped()
     vc->postLoad();
     QCOMPARE(vc->properties().grandMasterInputUniverse(), 0u);
     QCOMPARE(vc->properties().grandMasterInputChannel(), 4103u);
-    QCOMPARE(dropped.count(), 1);
+    QCOMPARE(drops(), 1);
     vc->clearGrandMasterInput();
     doc->resetModified();
 }

@@ -487,11 +487,13 @@ a click opens its map.
 A knob or encoder turns what the page says, unless you make it the Grand
 Master.
 
-**A Grand Master on a button or an endless encoder is dropped.** A show
-saved with its Grand Master's input on one, or this computer's Grand Master
-kept on one (an earlier build, a learn with no profile), loads without it.
-The footer and the board's **Board Log** say *Grand Master on … dropped: it
-is a button* (or *an endless encoder*).
+**A Grand Master on a button or an endless encoder is not used.** A show
+saved with its Grand Master's input on one loads without it. This computer's
+Grand Master kept on one (an earlier build, a learn with no profile) is not
+used there, and the footer and the board's **Board Log** say *Grand Master
+on … not used* -- it is kept, in case the board's profile was set wrong for
+a moment, and forgotten (*… dropped*) only when the profile and the board's
+drawing both say it is a button or an encoder.
 Give it a fader on the map.
 
 **Two controls for the dangerous ones.** Fade and stop and Clear the
@@ -523,7 +525,24 @@ off: arming …* when it is on); at 1 s it changes and the footer says
 footer says *Blackout not changed: let go too soon*. A board unplugged while
 its key is held changes nothing, and a board that comes back reporting its
 Blackout key held (its state dump on a replug or a wake) changes nothing
-either: let go of the key and press it again. One key arms at a time.
+either: let go of the key and press it again. One key arms at a time, and a
+key still held that sends another value (a pad's pressure, a key repeating)
+is the same press: it never toggles Blackout back. What the hold does is
+decided at the press: armed to turn Blackout on, it never turns it off
+because someone clicked the toolbar meanwhile. An emergency stop or a
+switch between Design and Operate lets go of an arming.
+
+A Virtual Console Blackout button's own computer key is a Blackout key too.
+A **Stream Deck** through Companion has a **Blackout (hold 1 s)** preset:
+held for a second, like **ALL OFF**, whatever this setting says. The phone
+and web pages' Blackout acts at once, as a click on the screen does.
+
+**A momentary key only.** Blackout is never given to a fader, a knob or an
+encoder, and **Learn** refuses a latching button (one that stays on after a
+press: its "on" would meet the hold by itself), saying *looks like a latching
+button*; set the button to momentary on the controller. A show saved with
+Blackout on a fader or knob loads without it, and the board's **Board Log**
+says *Blackout on … dropped*.
 
 The emergency stop is not Blackout: it is never held, whatever this says.
 The toolbar's **Blackout** button and its shortcut are on the screen, not a

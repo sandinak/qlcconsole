@@ -90,6 +90,9 @@ private slots:
      *  nothing after 1.5 s, in Design or Operate; a release and a fresh
      *  press count. */
     void aBlackoutKeyInTheReplugDumpDoesNothing();
+    /** Q369 review: an arming is let go by the emergency stop and by a
+     *  mode change; O resent while held is one press, never a second toggle. */
+    void anArmingIsLetGoByTheStopTheModeAndAResend();
 
 private:
     void makeShow();

@@ -730,7 +730,18 @@ void VCButton::slotKeyPressed(const QKeySequence& keySequence)
         return;
 
     if (m_keySequence == keySequence)
+    {
+        /* A Blackout button's own key is a Blackout key (Q369): held where
+           the Blackout key guard says, as the Control Map's keys are. */
+        ControlMap *cm = m_action == Blackout ? m_doc->controlMap() : nullptr;
+        if (cm != nullptr)
+        {
+            cm->blackoutGuard()->press(QStringLiteral("vc:%1:key").arg(id()), 0xFFFFFFFF,
+                                       keySequence.toString(QKeySequence::NativeText));
+            return;
+        }
         pressFunction();
+    }
 }
 
 void VCButton::slotKeyReleased(const QKeySequence& keySequence)
@@ -739,7 +750,14 @@ void VCButton::slotKeyReleased(const QKeySequence& keySequence)
         return;
 
     if (m_keySequence == keySequence)
+    {
+        if (m_action == Blackout && m_doc->controlMap() != nullptr)
+        {
+            m_doc->controlMap()->blackoutGuard()->release(QStringLiteral("vc:%1:key").arg(id()));
+            return;
+        }
         releaseFunction();
+    }
 }
 
 void VCButton::updateFeedback()

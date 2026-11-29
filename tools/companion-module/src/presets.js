@@ -54,7 +54,18 @@ export function buildPresets(step = 5) {
 	add('hold', button('Hold', 'HOLD', [act('hold')], [fb('hold', {}, { bgcolor: 0xcc8800, color: BLACK })]), run)
 	add('resume', button('Resume', 'RESUME', [act('resume')]), run)
 	add('now', button('Cue on now (display)', 'NOW\n$(qlcconsole:current_num)\n$(qlcconsole:current_name)', [], [fb('running', {}, { bgcolor: 0x006633 })], DARK, '14'), run)
-	add('blackout', button('Blackout', 'BLACK\nOUT', [act('blackout', { what: 'toggle' })], [fb('blackout', {}, { bgcolor: 0xcc0000 })]), run)
+	// Blackout: held for 1 second like ALL OFF (board Q369, the Blackout key
+	// guard: a key on a deck is a board key, so a brush never blacks out a
+	// show). Nothing on a short press.
+	presets.blackout = {
+		type: 'simple',
+		name: 'Blackout (hold 1 s)',
+		notes: 'Hold for 1 second to turn Blackout on, again to turn it off. A short press does nothing.',
+		style: { text: 'BLACK\nOUT\nhold 1 s', size: '14', color: WHITE, bgcolor: DARK },
+		steps: [{ down: [], up: [], 1000: { options: { runWhileHeld: true }, actions: [act('blackout', { what: 'toggle' })] } }],
+		feedbacks: [fb('blackout', {}, { bgcolor: 0xcc0000 })],
+	}
+	run.push('blackout')
 	add('mode', button('Design / Operate (display)', '$(qlcconsole:mode)', [], [fb('live', {}, { bgcolor: 0xcc0000 })]), run)
 
 	const hits = []

@@ -609,27 +609,46 @@ void DeskRecord::rebind()
        slider or a knob only) -- from an earlier build, or learned before
        the board had its profile: a press would jump the stage to full and
        its release to black; an encoder's relative values are no level. It
-       is dropped, and the Board Log and the footer say why. */
+       is never live there, and the Board Log and the footer say why. It is
+       forgotten only when the profile and the board's drawing agree: a
+       profile set wrong for a moment (a repatch, a user's copy) must not
+       erase this computer's Grand Master for good. */
     if (m_universes[GrandMaster] != kInvalid
         && !grandMasterRefusal(m_universes[GrandMaster], m_bindings[GrandMaster].channel).isEmpty())
     {
         const quint32 u = m_universes[GrandMaster];
-        const QString name = controlName(u, m_bindings[GrandMaster].channel);
-        const bool button = isKnownButton(u, m_bindings[GrandMaster].channel);
-        m_bindings[GrandMaster] = Binding();
+        const quint32 ch = m_bindings[GrandMaster].channel;
+        const QString name = controlName(u, ch);
+        const bool button = isKnownButton(u, ch);
+        const bool agreed = kindsAgreeNotForGrandMaster(u, ch);
+        const QString what = button
+            ? tr("it is a button, and the Grand Master takes a fader or a knob (a press would jump the "
+                 "stage to full, its release to black)")
+            : tr("it is an endless encoder, and the Grand Master takes a fader or a knob (an encoder "
+                 "sends steps, not a level)");
         m_universes[GrandMaster] = kInvalid;
-        m_lastUniverses[GrandMaster] = kInvalid;
-        save();
-        const QString why = button
-            ? tr("Grand Master on %1 dropped: it is a button, and the Grand Master takes a "
-                 "fader or a knob (a press would jump the stage to full, its release to "
-                 "black). Give it a fader in Connections \u25b8 Control surfaces.").arg(name)
-            : tr("Grand Master on %1 dropped: it is an endless encoder, and the Grand Master takes a "
-                 "fader or a knob (an encoder sends steps, not a level). Give it a fader in "
-                 "Connections \u25b8 Control surfaces.").arg(name);
-        if (SurfaceSetup *ss = m_doc->surfaceSetup())
-            ss->boardLog()->note(u, why);
-        emit refused(why);
+        QString why;
+        if (agreed)
+        {
+            m_bindings[GrandMaster] = Binding();
+            m_lastUniverses[GrandMaster] = kInvalid;
+            save();
+            why = tr("Grand Master on %1 dropped: %2. Give it a fader in Connections \u25b8 Control "
+                     "surfaces.").arg(name, what);
+        }
+        else
+        {
+            why = tr("Grand Master on %1 not used: %2. Kept for when its board says otherwise; give it a "
+                     "fader in Connections \u25b8 Control surfaces.").arg(name, what);
+        }
+        const QString noteKey = QStringLiteral("%1|%2|%3").arg(m_bindings[GrandMaster].identity).arg(u).arg(ch);
+        if (agreed || noteKey != m_gmRefusedNoted)
+        {
+            m_gmRefusedNoted = agreed ? QString() : noteKey;
+            if (SurfaceSetup *ss = m_doc->surfaceSetup())
+                ss->boardLog()->note(u, why);
+            emit refused(why);
+        }
     }
     for (int r = 0; r < RoleCount; ++r)
         if (m_universes[r] != kInvalid)
@@ -1663,6 +1682,55 @@ bool DeskRecord::isKnownButton(quint32 universe, quint32 channel) const
         return false;
     const SurfaceLayout::Kind kind = layout.controls().at(i).kind;
     return kind == SurfaceLayout::Button || kind == SurfaceLayout::Pad;
+}
+
+int DeskRecord::profileKind(quint32 universe, quint32 channel) const
+{
+    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    const QLCInputChannel *ich = ip != nullptr && ip->profile() != nullptr ? ip->profile()->channel(channel) : nullptr;
+    if (ich == nullptr)
+        return -1;
+    switch (ich->type())
+    {
+        case QLCInputChannel::Slider:
+        case QLCInputChannel::Knob:
+            return 0;
+        case QLCInputChannel::Encoder:
+            return 2;
+        default:
+            return 1;
+    }
+}
+
+int DeskRecord::layoutKind(quint32 universe, quint32 channel) const
+{
+    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    if (ip == nullptr)
+        return -1;
+    const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+    const int i = layout.isValid() ? layout.indexOf(channel) : -1;
+    if (i < 0)
+        return -1;
+    switch (layout.controls().at(i).kind)
+    {
+        case SurfaceLayout::Button:
+        case SurfaceLayout::Pad:
+            return 1;
+        case SurfaceLayout::Encoder:
+            return 2;
+        case SurfaceLayout::Indicator:
+            return -1;
+        default:
+            return 0;
+    }
+}
+
+bool DeskRecord::kindsAgreeNotForGrandMaster(quint32 universe, quint32 channel) const
+{
+    const int p = profileKind(universe, channel), l = layoutKind(universe, channel);
+    return p > 0 && p == l;
 }
 
 bool DeskRecord::isEndlessEncoder(quint32 universe, quint32 channel) const

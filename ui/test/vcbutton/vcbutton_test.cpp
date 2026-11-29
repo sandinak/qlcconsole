@@ -796,6 +796,42 @@ void VCButton_Test::input()
     btn.slotInputValueChanged(0, 0, 255);
     QTRY_VERIFY(!m_doc->inputOutputMap()->blackout());
     btn.slotInputValueChanged(0, 0, 0);
+    /* Still held, the key sends another value (a pad's pressure): the one
+       press, never a second toggle (review, Q369). */
+    btn.slotInputValueChanged(0, 0, 255);
+    QTest::qWait(250);
+    QVERIFY(m_doc->inputOutputMap()->blackout());
+    btn.slotInputValueChanged(0, 0, 200);
+    QTest::qWait(250);
+    QVERIFY2(m_doc->inputOutputMap()->blackout(), "a value resent while held toggled Blackout back");
+    QVERIFY(!guard->isArming());
+    btn.slotInputValueChanged(0, 0, 0);
+    m_doc->inputOutputMap()->setBlackout(false);
+    /* The direction is the press's: armed to turn Blackout on, the toolbar
+       turning it on first leaves it on -- the footer's promise is kept. */
+    btn.slotInputValueChanged(0, 0, 255);
+    QVERIFY(guard->isArming());
+    m_doc->inputOutputMap()->setBlackout(true);
+    QTest::qWait(250);
+    QVERIFY2(m_doc->inputOutputMap()->blackout(), "an arming to turn Blackout on turned it off");
+    btn.slotInputValueChanged(0, 0, 0);
+    m_doc->inputOutputMap()->setBlackout(false);
+    /* The button's own computer key is a Blackout key too: held in Operate. */
+    btn.setKeySequence(keySequenceB);
+    btn.slotKeyPressed(keySequenceB);
+    QVERIFY2(guard->isArming(), "the Blackout button's key did not arm");
+    QVERIFY(!m_doc->inputOutputMap()->blackout());
+    btn.slotKeyReleased(keySequenceB);
+    QTest::qWait(250);
+    QVERIFY2(!m_doc->inputOutputMap()->blackout(), "a tap of the Blackout button's key blacked out in Operate");
+    btn.slotKeyPressed(keySequenceB);
+    btn.slotKeyPressed(keySequenceB);           // the key repeating: one press
+    QTRY_VERIFY(m_doc->inputOutputMap()->blackout());
+    QTest::qWait(250);
+    QVERIFY(m_doc->inputOutputMap()->blackout());
+    btn.slotKeyReleased(keySequenceB);
+    m_doc->inputOutputMap()->setBlackout(false);
+    btn.setKeySequence(QKeySequence());
     // Never guarded: each press toggles it, as before.
     guard->setMode(BlackoutKeyGuard::NeverGuarded);
     btn.slotInputValueChanged(0, 0, 1);

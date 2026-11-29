@@ -891,6 +891,64 @@ void PmjSim_Test::aBlackoutKeyInTheReplugDumpDoesNothing()
     settle(30);
 }
 
+void PmjSim_Test::anArmingIsLetGoByTheStopTheModeAndAResend()
+{
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    BlackoutKeyGuard *guard = doc->controlMap()->blackoutGuard();
+    const QString o = QStringLiteral("O");
+    auto back = qScopeGuard([&]() {
+        m_pmj->release(o);
+        guard->cancel();
+        guard->setHoldMs(BlackoutKeyGuard::kHoldMs);
+        m_app->setBlackoutKeyGuard(BlackoutKeyGuard::GuardedInOperate);
+        iom->setBlackout(false);
+        doc->setMode(Doc::Design);
+        settle(30);
+    });
+    iom->setBlackout(false);
+    guard->setHoldMs(300);
+    doc->setMode(Doc::Operate);
+    settle(30);
+
+    // O held, a value resent while it is still held: one press, one toggle.
+    QVERIFY(m_pmj->press(o));
+    QTRY_VERIFY(iom->blackout());
+    QVERIFY(m_pmj->set(o, 100));
+    QTest::qWait(500);
+    QVERIFY2(iom->blackout(), "the PMJ's O resent while held toggled Blackout back");
+    QVERIFY(!guard->isArming());
+    QVERIFY(m_pmj->release(o));
+    settle(30);
+    iom->setBlackout(false);
+
+    // The emergency stop lets go of an arming at once; the stop itself is not held.
+    QVERIFY(m_pmj->press(o));
+    settle(20);
+    QVERIFY(guard->isArming());
+    doc->outputRuleKeeper()->emergencyStop();
+    settle(30);
+    QVERIFY2(!guard->isArming(), "an emergency stop left Blackout arming");
+    QVERIFY(doc->outputRuleKeeper()->emergencyStopped());
+    QTest::qWait(500);
+    QVERIFY2(!iom->blackout(), "Blackout went on after an emergency stop");
+    QVERIFY(m_pmj->release(o));
+    settle(30);
+
+    // A mode change lets go of an arming (Always guarded, so Design holds too).
+    m_app->setBlackoutKeyGuard(BlackoutKeyGuard::AlwaysGuarded);
+    QVERIFY(m_pmj->press(o));
+    settle(20);
+    QVERIFY(guard->isArming());
+    doc->setMode(Doc::Design);
+    settle(30);
+    QVERIFY2(!guard->isArming(), "a mode change left Blackout arming");
+    QTest::qWait(500);
+    QVERIFY2(!iom->blackout(), "Blackout went on after the mode changed under the held key");
+    QVERIFY(m_pmj->release(o));
+    settle(30);
+}
+
 void PmjSim_Test::settingsChoosesTheBlackoutKeyGuard()
 {
     BlackoutKeyGuard *guard = m_app->doc()->controlMap()->blackoutGuard();

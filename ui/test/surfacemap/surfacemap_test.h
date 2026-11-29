@@ -109,6 +109,13 @@ private slots:
     /** Board Q368: a show whose Grand Master input is a button loads
      *  without it; the Board Log and the footer say why. */
     void aShowsGrandMasterOnAButtonIsDropped();
+    /** Q368 review: a Grand Master the profile alone calls a button is not
+     *  live, said once, and kept (forgotten only when the profile and the
+     *  board's drawing agree). */
+    void aGrandMasterOnAButtonByTheProfileAloneIsKept();
+    /** Q369 review: a show with Blackout on a fader loads without it,
+     *  said in the Board Log; on a pad it loads. */
+    void aBlackoutOnAFaderIsDroppedAtLoad();
     /** Each board job fires from a press on the simulated APC40; the
      *  guarded ones refuse a single press and fire with Shift held. */
     void everyBoardJobFiresFromTheBoard();
