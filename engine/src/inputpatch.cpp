@@ -356,7 +356,7 @@ void InputPatch::slotValueChanged(quint32 universe, quint32 input, quint32 chann
         InputValue *was = m_inputBuffer.find(channel);
         if (was == nullptr)
         {
-            m_inputBuffer.insert(channel, InputValue(value, key));
+            m_inputBuffer.insertNew(channel, InputValue(value, key));
         }
         else if (was->value != value)
         {
@@ -365,7 +365,8 @@ void InputPatch::slotValueChanged(quint32 universe, quint32 input, quint32 chann
                 due.swap(m_pendingFrames);
                 due.append(InputFrame());
                 due.last().swap(m_inputBuffer);
-                m_inputBuffer.insert(channel, InputValue(value, key));
+                m_inputBuffer.reserve(due.last().size());
+                m_inputBuffer.insertNew(channel, InputValue(value, key));
             }
             else
             {
@@ -453,6 +454,7 @@ void InputPatch::flush(quint32 universe)
         QMutexLocker inputBufferLocker(&m_inputBufferMutex);
         if (m_inputBuffer.isEmpty())
             return;
+        const int size = m_inputBuffer.size();
         if (here)
             batch.swap(m_inputBuffer);
         else
@@ -460,6 +462,8 @@ void InputPatch::flush(quint32 universe)
             m_pendingFrames.append(InputFrame());
             m_pendingFrames.last().swap(m_inputBuffer);
         }
+        // The next frame is likely this one's size: no regrowing from empty.
+        m_inputBuffer.reserve(size);
     }
 
     /* Universe::processFaders() flushes on the universe's own thread, once a
@@ -498,8 +502,10 @@ void InputPatch::deliverNow()
         frames.swap(m_pendingFrames);
         if (!m_inputBuffer.isEmpty())
         {
+            const int size = m_inputBuffer.size();
             frames.append(InputFrame());
             frames.last().swap(m_inputBuffer);
+            m_inputBuffer.reserve(size);
         }
     }
     for (const InputFrame &frame : std::as_const(frames))

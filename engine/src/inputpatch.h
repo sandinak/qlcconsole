@@ -232,7 +232,9 @@ public:
      *  in its own order, and a press that passed straight through went out
      *  ahead of an older one still buffered: the FaderPort's Stop reached
      *  the desk before the Shift held for it, and Shift+Stop did not stop
-     *  (the virtual bench under load, 2026-11-29). */
+     *  (the virtual bench under load, 2026-11-29). A value keeps its first
+     *  arrival position in the frame: only a nonzero->nonzero change
+     *  updates it in place; an edge flushes the frame first. */
     class InputFrame
     {
     public:
@@ -255,6 +257,19 @@ public:
             {
                 m_entries[*it].value = value;
             }
+        }
+        /** @p channel, known NOT to be in this frame (find() said so): at
+         *  the end, with no second lookup (the hot path) */
+        void insertNew(quint32 channel, const InputValue &value)
+        {
+            m_index.insert(channel, int(m_entries.size()));
+            m_entries.append(Entry{ channel, value });
+        }
+        /** Room for @p n channels (a frame swapped out leaves its size) */
+        void reserve(int n)
+        {
+            m_entries.reserve(n);
+            m_index.reserve(n);
         }
         /** @p channel's value in this frame, or nullptr */
         InputValue *find(quint32 channel)
