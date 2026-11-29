@@ -295,7 +295,7 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
         const FixtureGroup *g = offset + i < groups.size() ? m_doc->fixtureGroup(groups.at(offset + i)) : nullptr;
         if (g == nullptr)
             return say(tr("Sel"), tr("Select (no group)"));
-        return say(tr("Sel %1").arg(g->name()), tr("Select %1").arg(g->name()));
+        return say(g->name(), tr("Select %1").arg(g->name()));
     }
     // The Timeline: each strip is a track, by its place on the faders.
     const QList<std::tuple<const QList<quint32> *, QString, QString>> keys = {

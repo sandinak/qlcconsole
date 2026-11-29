@@ -239,7 +239,8 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
     QVERIFY2(maps.titleText(0).contains(QStringLiteral("Cues · 1-8")), qPrintable(maps.titleText(0)));
     QCOMPARE(mv->jobText(fader1), QStringLiteral("Level: Front"));
     QCOMPARE(mv->jobText(mute1), QStringLiteral("Flash: Front"));
-    QCOMPARE(mv->jobText(sel1), QStringLiteral("Sel Front"));
+    QCOMPARE(mv->jobText(sel1), QStringLiteral("Front"));
+    QVERIFY(mv->toolTipFor(sel1).contains(QStringLiteral("Select Front")));
     QCOMPARE(mv->jobText(track), QStringLiteral("Timeline"));
     QVERIFY2(mv->toolTipFor(track).contains(QStringLiteral("To the Timeline")), qPrintable(mv->toolTipFor(track)));
     QVERIFY2(mv->toolTipFor(fader1).contains(QStringLiteral("In the Timeline: Track 1 level")),
@@ -278,6 +279,64 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
     // It fits beside Connections' list in a 1024 px window, as the other boards do.
     QVERIFY2(mv->minimumSizeHint().width() <= 1024 - 240 - 40,
              qPrintable(QString::number(mv->minimumSizeHint().width())));
+}
+
+/* UX-36 on the P1-M: every word drawn on its controls is whole -- no
+   ellipsis, no word wider than its control -- at the map's width in a
+   1024, 1440 and 1920 px window, in Cues (its jobs as the set-up gives
+   them) and in the Timeline. */
+void SurfaceMap_Test::theP1mLabelsAreNeverCut()
+{
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 0, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    for (const char *name : { "Front", "Back", "Sides", "Cyc", "Floor", "Truss", "Booms", "Spots" })
+    {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(QString::fromLatin1(name));
+        m_doc->addFixtureGroup(g);
+    }
+    ControlMap *cm = m_doc->controlMap();
+    QVERIFY(!cm->seedBoardJobs(0).isEmpty());
+    Show *show = new Show(m_doc);
+    QVERIFY(m_doc->addFunction(show));
+    for (const char *name : { "Drums", "Vocals", "Keys" })
+    {
+        Track *t = new Track(Function::invalidId(), show);
+        t->setName(QString::fromLatin1(name));
+        QVERIFY(show->addTrack(t));
+    }
+    BoardTransport::TimelineHandler h;
+    h.show = [show]() { return show; };
+    cm->transport()->setTimeline(h);
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    for (const BoardTransport::Mode mode : { BoardTransport::Cues, BoardTransport::Timeline })
+    {
+        QVERIFY(cm->transport()->setMode(0, mode));
+        settle();
+        for (const int window : { 1024, 1440, 1920 })
+        {
+            // The page beside Connections' list (about 240 px), less its margins and scroll bar.
+            const int w = window - 240 - 60;
+            mv->resize(w, mv->heightForWidth(w));
+            mv->grab();     // painted as shown
+            QStringList cut;
+            for (quint32 ch : mv->elidedLabels())
+                cut << QStringLiteral("%1 (\"%2\")").arg(mv->layout().controls().at(mv->layout().indexOf(ch)).face,
+                                                         mv->paintedLabel(ch));
+            QVERIFY2(cut.isEmpty(), qPrintable(QStringLiteral("%1 at %2 px: %3").arg(mode == BoardTransport::Cues
+                                                                                          ? QStringLiteral("Cues")
+                                                                                          : QStringLiteral("Timeline"))
+                                                   .arg(window).arg(cut.join(QStringLiteral(", ")))));
+            // The words are the brief ones (not the long job), on the keys that have one.
+            QVERIFY(!mv->paintedLabel(128 + 16).isEmpty());
+        }
+    }
+    QCOMPARE(mv->paintedLabel(128 + 54), QStringLiteral("Sub GO"));     // F1 (Timeline: still the show's)
+    cm->transport()->clearTimeline();
 }
 
 void SurfaceMap_Test::eachJobIsInItsGroup()

@@ -140,6 +140,40 @@ QString ownerLine(Doc *doc, const ControlOwners::Owner &o)
 
 /** @p f made small enough (not under 8 px) that @p text's longest word
  *  fits @p width: a long word is never cut off by the cell's edge. */
+/* A board job in the few words a mixer board's key has room for ("Sub GO",
+   "Front"): the job's kind is the key's row (MUTE, the fader) or its colour;
+   the table and the tooltip say it whole. Empty: none shorter. */
+QString briefJob(Doc *doc, const ControlMap::Target &t)
+{
+    switch (t.type)
+    {
+        case ControlMap::GroupLevelTarget:
+        case ControlMap::FlashGroupTarget:
+        {
+            const FixtureGroup *g = doc->fixtureGroup(t.id);
+            return g != nullptr ? g->name() : QString();
+        }
+        case ControlMap::SubGoTarget: return QObject::tr("Sub GO");
+        case ControlMap::PreviousSongTarget: return QObject::tr("◀ Song");
+        case ControlMap::NextSongTarget: return QObject::tr("Song ▶");
+        case ControlMap::BlindTarget: return QObject::tr("Blind");
+        case ControlMap::EditLiveStoreTarget: return QObject::tr("Store");
+        case ControlMap::BlackoutTarget: return QObject::tr("Blackout");
+        case ControlMap::FadeStopTarget: return QObject::tr("Fade");
+        case ControlMap::ClearSelectionTarget: return QObject::tr("Clear");
+        default: return QString();
+    }
+}
+
+/* The font a step smaller at a time until the whole line fits, never
+   below 8 px (the map's smallest): a mixer board's keys, before any cut. */
+QFont fittedLine(QFont f, const QString &text, double width)
+{
+    while (f.pixelSize() > 8 && QFontMetricsF(f).horizontalAdvance(text) > width)
+        f.setPixelSize(f.pixelSize() - 1);
+    return f;
+}
+
 QFont fitted(QFont f, const QString &text, double width)
 {
     QString longest;
@@ -285,10 +319,12 @@ void SurfaceMapView::refresh()
                                                                 : QHash<quint32, QString>();
     const QString pageName = pages != nullptr ? pages->pageName(m_universe) : QString();
 
+    m_stripBoard = cm != nullptr && cm->transport() != nullptr && cm->transport()->isBoard(m_universe);
     for (int i = 0; i < controls.size(); ++i)
     {
         const SurfaceLayout::Control &c = controls.at(i);
         Cell &cell = m_cells[i];
+        cell.brief.clear();
         cell.group = Free;
         cell.role.clear();
         cell.job.clear();
@@ -408,6 +444,8 @@ void SurfaceMapView::refresh()
         {
             cell.group = Show;
             cell.job = show.first()->thing;
+            if (m_stripBoard && show.first()->kind == ControlOwners::Trigger)
+                cell.brief = briefJob(m_doc, show.first()->target);
             // A job that takes two controls says so on the control (Q355).
             if (show.first()->kind == ControlOwners::Trigger && ControlMap::isGuardedJob(show.first()->target.type))
             {
@@ -542,7 +580,28 @@ SurfaceMapView::Group SurfaceMapView::group(quint32 channel) const
 
 QString SurfaceMapView::wordsOf(int i) const
 {
-    return i < 0 || i >= m_cells.size() ? QString() : m_cells.at(i).job;
+    if (i < 0 || i >= m_cells.size())
+        return QString();
+    return m_cells.at(i).brief.isEmpty() ? m_cells.at(i).job : m_cells.at(i).brief;
+}
+
+QString SurfaceMapView::paintedLabel(quint32 channel) const
+{
+    const int i = cellIndex(channel);
+    return i < 0 ? QString() : m_painted.value(m_layout.controls().at(i).channel);
+}
+
+void SurfaceMapView::markCut(quint32 channel, const QString &shown, const QString &words, const QFont &font,
+                             double width) const
+{
+    m_painted.insert(channel, shown);
+    // Cut: an ellipsis, or a word wider than the control at the font it got.
+    bool cut = shown != words;
+    const QFontMetricsF fm(font);
+    for (const QString &w : shown.split(QLatin1Char(' '), Qt::SkipEmptyParts))
+        cut = cut || fm.horizontalAdvance(w) > width + 0.5;
+    if (cut)
+        m_elided.insert(channel);
 }
 
 QString SurfaceMapView::valueTextOf(int i) const
@@ -664,6 +723,8 @@ void SurfaceMapView::paintEvent(QPaintEvent *event)
     Q_UNUSED(event)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
+    m_elided.clear();
+    m_painted.clear();
     const double s = scale();
     const QRectF board = toWidget(QRectF(QPointF(0, 0), m_layout.size())).adjusted(-kMargin / 2, -kMargin / 2,
                                                                                    kMargin / 2, kMargin / 2);
@@ -877,8 +938,26 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         f.setBold(true);
         f.setPixelSize(qMax(11, int(qMin(textRect.height() * 0.5, s * 0.34))));
         f = fitted(f, words, textRect.width());
-        p.setFont(f);
-        p.drawText(textRect, Qt::AlignCenter, words);
+        if (m_stripBoard && QFontMetricsF(f).horizontalAdvance(words) > textRect.width())
+        {
+            /* A mixer board's small key ("Shift+STOP"): on two lines, broken
+               after the "+", a step smaller before anything is cut. */
+            const QString two = QString(words).replace(QLatin1Char('+'), QStringLiteral("+ "));
+            f = fitted(f, two, textRect.width());
+            while (f.pixelSize() > 8
+                   && QFontMetricsF(f).boundingRect(textRect, Qt::TextWordWrap, two).height() > textRect.height() + 0.5)
+                f.setPixelSize(f.pixelSize() - 1);
+            p.setFont(f);
+            p.drawText(textRect, Qt::AlignCenter | Qt::TextWordWrap, two);
+            const bool tall = QFontMetricsF(f).boundingRect(textRect, Qt::TextWordWrap, two).height() > textRect.height() + 0.5;
+            markCut(c.channel, tall ? QString() : two, two, f, textRect.width());
+        }
+        else
+        {
+            p.setFont(f);
+            p.drawText(textRect, Qt::AlignCenter, words);
+            markCut(c.channel, words, words, f, textRect.width());
+        }
         if (cell.group == Desk && cell.role == QLatin1String("gm") && m_doc->deskRecord() != nullptr
             && m_doc->deskRecord()->grandMasterWaiting())
         {
@@ -909,32 +988,55 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         f.setBold(!jobWords.isEmpty());
         f = fitted(f, one, textRect.width());
         p.setFont(f);
-        p.drawText(textRect, Qt::AlignCenter,
-                   QFontMetricsF(f).elidedText(one, Qt::ElideRight, textRect.width()));
+        const QString shown = QFontMetricsF(f).elidedText(one, Qt::ElideRight, textRect.width());
+        p.drawText(textRect, Qt::AlignCenter, shown);
+        if (!textRect.isEmpty())
+            markCut(c.channel, shown, one, f, textRect.width());
         return;
     }
     if (textRect.isEmpty())
         return;     // too small to write on: the tooltip and the table say it
+    /* A mixer board's fader: its job only (the table has its name), on up to
+       two lines, the font a step smaller before anything is cut. */
+    if (m_stripBoard && c.isFader() && !jobWords.isEmpty())
+    {
+        f.setBold(true);
+        f = fitted(f, jobWords, textRect.width());
+        const QFontMetricsF fm(f);
+        p.setFont(f);
+        QString shown = jobWords;
+        if (fm.boundingRect(textRect, Qt::TextWordWrap, jobWords).height() > textRect.height() + 0.5)
+            shown = fm.elidedText(jobWords, Qt::ElideRight, textRect.width() * qMax(1, int(textRect.height() / fm.height()))
+                                                                - fm.averageCharWidth() * 2);
+        p.drawText(textRect, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, shown);
+        markCut(c.channel, shown, jobWords, f, textRect.width());
+        return;
+    }
     if (textRect.height() < px * 2.4 && !jobWords.isEmpty())
     {
         // A thin key: one line, the job.
         f.setBold(true);
-        f = fitted(f, jobWords, textRect.width());
+        f = m_stripBoard ? fittedLine(f, jobWords, textRect.width()) : fitted(f, jobWords, textRect.width());
         p.setFont(f);
-        p.drawText(textRect, Qt::AlignCenter, QFontMetricsF(f).elidedText(jobWords, Qt::ElideRight, textRect.width()));
+        const QString shown = QFontMetricsF(f).elidedText(jobWords, Qt::ElideRight, textRect.width());
+        p.drawText(textRect, Qt::AlignCenter, shown);
+        markCut(c.channel, shown, jobWords, f, textRect.width());
         return;
     }
     if (jobWords.isEmpty())
     {
-        f = fitted(f, face, textRect.width());
+        f = m_stripBoard ? fittedLine(f, face, textRect.width()) : fitted(f, face, textRect.width());
         p.setFont(f);
         if (textRect.height() < px * 2.4)
         {
             // A thin key: one line, cut with an ellipsis, never through a letter.
-            p.drawText(textRect, Qt::AlignCenter, QFontMetricsF(f).elidedText(face, Qt::ElideRight, textRect.width()));
+            const QString shown = QFontMetricsF(f).elidedText(face, Qt::ElideRight, textRect.width());
+            p.drawText(textRect, Qt::AlignCenter, shown);
+            markCut(c.channel, shown, face, f, textRect.width());
             return;
         }
         p.drawText(textRect, Qt::AlignCenter | Qt::TextWordWrap, face);
+        markCut(c.channel, face, face, f, textRect.width());
         return;
     }
     // Two lines: the face small at the top, the job under it.
@@ -955,6 +1057,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     if (fm.boundingRect(rest, Qt::TextWordWrap, jobWords).height() > rest.height() + 0.5)
         shown = fm.elidedText(jobWords, Qt::ElideRight, rest.width() * lines - fm.averageCharWidth() * 2);
     p.drawText(rest, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, shown);
+    markCut(c.channel, shown, jobWords, f, textRect.width());
 }
 
 

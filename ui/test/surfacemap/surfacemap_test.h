@@ -89,6 +89,9 @@ private slots:
      *  Timeline's tracks after TRACK), the other mode's in the tooltip; it
      *  fits beside Connections' list at 1024 px. */
     void theP1mMapSaysItsModeAndItsJobs();
+    /** UX-36: no word on a P1-M control is cut at 1024, 1440 or 1920, in
+     *  Cues or the Timeline. */
+    void theP1mLabelsAreNeverCut();
     /** The control table: one row per control, the columns, a sort, the
      *  filter box, and a row and its control select each other. */
     void theControlTableAndTheDrawingSelectEachOther();
