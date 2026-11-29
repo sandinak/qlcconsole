@@ -946,11 +946,16 @@ void VirtualBench_Test::theLpd8Mk2PadsReachTheirJobs()
     // K1 (CC 70, channel 1): the Grand Master, picked up at the master and then followed.
     deskNow += 1000;    // and past any re-arm since (the e-stop, the patch settling)
     iom->setGrandMasterValue(255);
+    /* One value at a time, each waited for until the desk has taken it (the
+       pick-up's last is the knob scaled 0..255). The input path keeps only the
+       newest value of a fast run, so a fixed 20 ms between messages let a loaded
+       host skip 127 (the one that reaches the master) and the fader then never
+       picked up: seen with the pick-up's own state printed, 2026-11-28. */
     for (int v : { 120, 124, 127, 110, 90, 64 })
     {
         const char msg[3] = { char(0xB0), char(70), char(v) };
         QVERIFY(lpd->send(QByteArray(msg, 3)));
-        settle(20);
+        QTRY_COMPARE_WITH_TIMEOUT(desk->m_gmPickup.last(), v * 2, 5000);
     }
     QTRY_COMPARE_WITH_TIMEOUT(int(iom->grandMasterValue()), 128, 2000);
 }
