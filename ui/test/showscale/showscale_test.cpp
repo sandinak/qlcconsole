@@ -65,6 +65,8 @@
 #undef private
 
 #include "systemprobe.h"
+#include "monitorproperties.h"
+#include "scenery.h"
 #include "qlcfixturedefcache.h"
 #include "rgbscriptscache.h"
 #include "inputoutputmap.h"
@@ -722,20 +724,66 @@ void ShowScale_Test::whereAFrameGoes()
     mt->start();
 }
 
-/* The heap's bytes in use (what is allocated, not what the allocator holds
-   on to), MB; -1 where it can't be asked. */
-static double heapInUseMB()
+/* The heap in use: what is allocated, not what the allocator holds on to.
+   On macOS every zone's in-use blocks are walked here, each zone locked
+   while it is read -- what heap(1) counts, to within a few blocks of its
+   413,000 on val. malloc_zone_statistics() is not that: on macOS 26's nano
+   allocator (val, 2026-11-28) its counts climbed 2,400 blocks a frame on a
+   still look, from 677,000 to 3.6 million over 1,200 frames, while heap(1)
+   and this walk held flat to 100 blocks; on macOS 27 the two agree.
+   Linux: mallinfo2(), every arena (no block count). Elsewhere: unknown. */
+struct HeapCount
 {
+    double mb = -1;         ///< -1: can't be asked here
+    double blocks = -1;     ///< -1: not counted here
+};
+
 #if defined(Q_OS_MACOS)
-    malloc_statistics_t st;
-    malloc_zone_statistics(nullptr, &st);
-    return double(st.size_in_use) / 1048576.0;
+namespace
+{
+struct HeapSum { quint64 bytes = 0, blocks = 0; };
+kern_return_t inProcessReader(task_t, vm_address_t address, vm_size_t, void **ptr)
+{
+    *ptr = reinterpret_cast<void *>(address);
+    return KERN_SUCCESS;
+}
+// Called with the zone locked: it must not allocate.
+void sumInUse(task_t, void *context, unsigned, vm_range_t *ranges, unsigned count)
+{
+    HeapSum *sum = static_cast<HeapSum *>(context);
+    for (unsigned i = 0; i < count; ++i)
+        sum->bytes += ranges[i].size;
+    sum->blocks += count;
+}
+}
+#endif
+
+static HeapCount heapInUse()
+{
+    HeapCount c;
+#if defined(Q_OS_MACOS)
+    vm_address_t *zones = nullptr;
+    unsigned count = 0;
+    if (malloc_get_all_zones(mach_task_self(), nullptr, &zones, &count) != KERN_SUCCESS)
+        return c;
+    HeapSum sum;
+    for (unsigned i = 0; i < count; ++i)
+    {
+        malloc_zone_t *zone = reinterpret_cast<malloc_zone_t *>(zones[i]);
+        if (zone == nullptr || zone->introspect == nullptr || zone->introspect->enumerator == nullptr)
+            continue;
+        zone->introspect->force_lock(zone);
+        zone->introspect->enumerator(mach_task_self(), &sum, MALLOC_PTR_IN_USE_RANGE_TYPE, zones[i],
+                                     inProcessReader, sumInUse);
+        zone->introspect->force_unlock(zone);
+    }
+    c.mb = double(sum.bytes) / 1048576.0;
+    c.blocks = double(sum.blocks);
 #elif defined(Q_OS_LINUX) && defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
     const struct mallinfo2 mi = mallinfo2();
-    return double(mi.uordblks + mi.hblkhd) / 1048576.0;
-#else
-    return -1.0;
+    c.mb = double(mi.uordblks + mi.hblkhd) / 1048576.0;
 #endif
+    return c;
 }
 
 /* The Rig Overview on a look that holds still: the first cue going up,
@@ -744,19 +792,26 @@ static double heapInUseMB()
    (m_throws), not a pool's mesh (m_beamMeshes), not heap -- frame after
    frame. A table that grows frame after frame shows here; in the show's
    minute (memoryStaysFlatOverAMinute) the landings kept for moving beams
-   would hide it.
+   would hide it. A cloth hangs under each truss for it, so the beams
+   below land half on the cloth and half on the floor: a pool laid ray by
+   ray, whose mesh is kept (m_beamMeshes) -- whatever the first cue lights,
+   the mesh table is in the test. (One look, not the open stage as well:
+   on val a frame of this rig is 80 ms, and two looks took 12 s.)
 
-   The heap is reported, not asserted. On ender (Qt 6.11.1) a still look's
-   frames keep nothing, and an injected 200 KB a frame shows in every
-   window (+0.61 MB per three); on val (Qt 6.9.3, Release, 16 cores) clean
-   code kept about 0.35 MB a frame, window after window (+1.04 +2.81
-   +1.02, 2026-11-28) -- the same as a leak, by this measure, and not yet
-   explained, so a bound would fail one host for good or pass a leak on
-   the other. Asserted: the tables the overview keeps. */
+   Asserted: after 10 frames, 60 more keep under 0.5 MB and 500 blocks of
+   heap (macOS, Linux; the bytes alone on Linux). Clean code over the 60
+   (2026-11-28): val (macOS 26, Qt 6.9.3) -0.006 MB, -34 blocks; newaudio
+   (macOS 27, Qt 6.12.0) +0.000 MB, +0 (over 1,200 frames, -0.85 and
+   +0.03 MB). A leak injected into the overview's paint, 10 KB a frame,
+   kept +0.61 MB on val and +0.70 on newaudio; 200 KB a frame, +13.1 and
+   +12.2. The physical footprint is reported, not asserted: it settles for
+   hundreds of frames (val +4.7 MB over 1,200, pages the allocator keeps),
+   which is not something kept. */
 void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
 {
     Doc *doc = m_app->doc();
     MasterTimer *mt = doc->masterTimer();
+    MonitorProperties *props = doc->monitorProperties();
     Monitor *mon = Monitor::instance();
     QVERIFY(mon != nullptr);
     StructureStudioView *overview = mon->stageOverviewView(true);
@@ -774,30 +829,67 @@ void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
         overview->repaint();
         QCoreApplication::processEvents();
     };
-    for (int i = 0; i < 3; ++i)
-        frame();
-    const qsizetype throws = overview->m_throws.size(), meshes = overview->m_beamMeshes.size();
-    const int windows = 3, perWindow = 3;
-    QStringList grew;
-    for (int w = 0; w < windows; ++w)
-    {
-        const double h0 = heapInUseMB();
-        for (int i = 0; i < perWindow; ++i)
+    const int warmUp = 10, measured = 60;
+    struct Look { qsizetype throws = 0, meshes = 0, throwsAfter = 0, meshesAfter = 0; HeapCount from, to;
+                  double fpFrom = 0, fpTo = 0; };
+    auto still = [&]() {
+        Look l;
+        for (int i = 0; i < warmUp; ++i)
             frame();
-        const double g = h0 >= 0 ? heapInUseMB() - h0 : 0.0;
-        grew << QString::asprintf("%+.2f", g);
+        l.throws = overview->m_throws.size();
+        l.meshes = overview->m_beamMeshes.size();
+        l.fpFrom = residentMB();
+        l.from = heapInUse();
+        for (int i = 0; i < measured; ++i)
+            frame();
+        l.to = heapInUse();
+        l.fpTo = residentMB();
+        l.throwsAfter = overview->m_throws.size();
+        l.meshesAfter = overview->m_beamMeshes.size();
+        return l;
+    };
+    auto report = [&](const char *what, const Look &look) {
+        REPORT("still look, Rig Overview, %s: %lld landings, %lld meshes kept; over %d frames after %d: "
+               "heap %+.3f MB, %+.0f blocks; footprint %+.2f MB (reported)", what,
+               (long long)look.throwsAfter, (long long)look.meshesAfter, measured, warmUp,
+               look.to.mb - look.from.mb, look.from.blocks >= 0 ? look.to.blocks - look.from.blocks : 0.0,
+               look.fpTo - look.fpFrom);
+    };
+    // A cloth straight under each truss: the beams' pools split on them.
+    QList<quint32> cloths;
+    for (float y : { 7.0f, 11.0f, 2.0f })
+    {
+        Scenery *cloth = props->addScenery();
+        cloth->setKind(Scenery::Cyclorama);
+        cloth->setOriginX(10.5f);
+        cloth->setOriginY(y);
+        cloth->setWidth(22.0f);
+        cloth->setHeight(4.0f);
+        cloths << cloth->id();
     }
-    REPORT("still look, Rig Overview: %lld landings, %lld meshes kept; heap over %d frames, by %d: %s MB "
-           "(%.1f s)", (long long)overview->m_throws.size(), (long long)overview->m_beamMeshes.size(),
-           windows * perWindow, perWindow, qPrintable(grew.join(' ')), took.elapsed() / 1000.0);
+    const Look look = still();
+    report("cloths under the trusses", look);
+    for (quint32 id : cloths)
+        props->removeScenery(id);
+
+    REPORT("  (%.1f s)", took.elapsed() / 1000.0);
     mt->start();
     list->stop(FunctionParent::master());
     settle(200);
     doc->setMode(Doc::Design);
 
-    QVERIFY(throws > 0);                    // it does throw rays: the test means something
-    QCOMPARE(overview->m_throws.size(), throws);
-    QCOMPARE(overview->m_beamMeshes.size(), meshes);
+    QVERIFY(look.throws > 0);                  // it does throw rays: the test means something
+    QVERIFY2(look.meshes > 0, "the cloths split no pool: the mesh table is not being tested");
+    QCOMPARE(look.throwsAfter, look.throws);    // and keeps no landing new
+    QCOMPARE(look.meshesAfter, look.meshes);    // nor a mesh
+    if (look.from.mb >= 0)
+        QVERIFY2(look.to.mb - look.from.mb < 0.5,
+                 qPrintable(QString("a still look kept %1 MB of heap over %2 frames")
+                            .arg(look.to.mb - look.from.mb, 0, 'f', 3).arg(measured)));
+    if (look.from.blocks >= 0)
+        QVERIFY2(look.to.blocks - look.from.blocks < 500,
+                 qPrintable(QString("a still look kept %1 heap blocks over %2 frames")
+                            .arg(look.to.blocks - look.from.blocks).arg(measured)));
 }
 
 /* A minute of the show (3,000 frames at 50 Hz), driven frame by frame so
