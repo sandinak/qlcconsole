@@ -543,15 +543,19 @@ void ShowScale_Test::theEngineKeepsItsFrame()
        A timer that sat idle when it could have ticked falls short of it;
        a slow machine does not. That is wall-clock, so a budget scaled to
        the machine like its siblings (asserted in Release, as the late
-       frames and the p95 below). At least 20 frames measured, for a p95 to
-       read, is asserted in every build. */
+       frames and the p95 below), with at least 20 frames measured for that
+       p95 to read; in every build, that frames were measured at all (CI's
+       coverage build measured 20 in 4.3 s, 2026-11-29). */
     double slotMs = 0;
     for (double w : walls)
         slotMs += qMax(periodMs, w);
     const double chance = walls.empty() ? 0.0 : windowMs / (slotMs / double(walls.size()));
     REPORT("  (%d frames in %.0f ms: the frames' own pace allowed %.0f)", int(walls.size()), windowMs, chance);
-    QVERIFY2(walls.size() >= 20,
+    QVERIFY2(!walls.empty(), "no frame measured");
+#if defined(QT_NO_DEBUG)
+    QVERIFY2(walls.size() >= 20,            // where the p95 below is asserted
              qPrintable(QString("only %1 frames measured").arg(walls.size())));
+#endif
     BUDGET(double(walls.size()) * slowFactor() >= 0.8 * chance,
            qPrintable(QString("the timer ran %1 frames where its frames' pace allowed %2")
                       .arg(walls.size()).arg(chance)));
@@ -824,13 +828,34 @@ void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
     doc->setMode(Doc::Operate);
     Function *list = doc->function(m_rig.cueChaser);
     QVERIFY(list != nullptr);
+    // A cloth straight under each truss: the beams' pools split on them.
+    QList<quint32> cloths;
+    for (float y : { 7.0f, 11.0f, 2.0f })
+    {
+        Scenery *cloth = props->addScenery();
+        cloth->setKind(Scenery::Cyclorama);
+        cloth->setOriginX(10.5f);
+        cloth->setOriginY(y);
+        cloth->setWidth(22.0f);
+        cloth->setHeight(4.0f);
+        cloths << cloth->id();
+    }
     list->start(mt, FunctionParent::master());
-    settle(400);                            // the first cue on its way up
-    mt->stop();                             // and nothing moves
     auto frame = [overview]() {
         overview->repaint();
         QCoreApplication::processEvents();
     };
+    /* The first cue on its way up, until its beams' pools split on the
+       cloths -- not a time: CI's Linux coverage build had lit 660 rays and
+       no pool at 400 ms (2026-11-29). Then nothing moves. */
+    QElapsedTimer up;
+    up.start();
+    do
+    {
+        settle(100);
+        frame();
+    } while (overview->m_beamMeshes.isEmpty() && up.elapsed() < 10000);
+    mt->stop();
     const int warmUp = 10, measured = 60;
     struct Look { qsizetype throws = 0, meshes = 0, throwsAfter = 0, meshesAfter = 0; HeapCount from, to;
                   double fpFrom = 0, fpTo = 0; };
@@ -857,18 +882,6 @@ void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
                look.to.mb - look.from.mb, look.from.blocks >= 0 ? look.to.blocks - look.from.blocks : 0.0,
                look.fpTo - look.fpFrom);
     };
-    // A cloth straight under each truss: the beams' pools split on them.
-    QList<quint32> cloths;
-    for (float y : { 7.0f, 11.0f, 2.0f })
-    {
-        Scenery *cloth = props->addScenery();
-        cloth->setKind(Scenery::Cyclorama);
-        cloth->setOriginX(10.5f);
-        cloth->setOriginY(y);
-        cloth->setWidth(22.0f);
-        cloth->setHeight(4.0f);
-        cloths << cloth->id();
-    }
     const Look look = still();
     report("cloths under the trusses", look);
     for (quint32 id : cloths)
