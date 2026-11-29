@@ -737,7 +737,7 @@ map.
 
 - **Q371 P1-M Grand Master: B.** Fader 8 is group 8; the GM works only while the board's Master key is lit (its master message drives the GM). Strips bank by 8.
 - **Q372 P1-M screen: A.** Fixed layers by job: Blue = Run, Green = Build, Orange = Timeline, U1 = Go to (tabs), U2 = Hits; each panel a unique note on MIDI channel 16; ship an iMap preset.
-- **Q373 P1-M e-stop: re-asked** (his first answer came through as "Other" with no text). Options now: STOP + RECORD together; a SHIFT panel on every layer; both.
+- **Q373 P1-M e-stop: A** (answered 14:06 on the re-ask). STOP + RECORD pressed together is the e-stop, on every layer; no SHIFT panel needed for it. The keyboard's and the footer's stop stay one press.
 - **Q374 APC mini mk2 stop: A** ("find another key or put it in A"). Shift is Shift; STOP = Shift + Scene 8; releasing the stop is guarded too.
 - **Q375 APC64 touch strip GM: A.** A touch counts only near the lit dot (pick-up for strips).
 - **Q376 Colours: A.** One language on every RGB board; red only for STOP.
