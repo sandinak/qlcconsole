@@ -1011,7 +1011,9 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         double widest = 0;
         for (const QString &w : read.split(QRegularExpression(QStringLiteral("[ +]")), Qt::SkipEmptyParts))
             widest = qMax(widest, mf.horizontalAdvance(w));
-        if (widest > textRect.width())
+        // One line, or two on a key tall enough for them (a thin key is one line, cut).
+        const bool oneLine = mf.horizontalAdvance(read) <= textRect.width();
+        if (widest > textRect.width() || (!oneLine && textRect.height() < 2.6 * qMax(9, int(s * 0.2))))
         {
             const QString legend = c.legend.isEmpty() ? c.face : c.legend;
             if (mf.horizontalAdvance(legend) <= textRect.width())
