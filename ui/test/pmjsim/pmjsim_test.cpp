@@ -25,6 +25,9 @@
 #include <QDialog>
 #include <QMessageBox>
 #include <QTimer>
+#include <QComboBox>
+#include <QDir>
+#include <QStatusBar>
 #include <QtTest>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -42,6 +45,8 @@
 #include "ioplugincache.h"
 #include "showcontrol.h"
 #include "controlmap.h"
+#include "blackoutkeyguard.h"
+#include "appsettings.h"
 #include "deskrecord.h"
 #include "outputrulekeeper.h"
 #include "surfacescenarios.h"
@@ -728,6 +733,262 @@ void PmjSim_Test::anUnalignedBoardLightsNoButtonOfItsOwn()
     QCOMPARE(m_pmj->lampUnder(QStringLiteral("Go")), 0);
     doc->setMode(Doc::Design);
     settle(20);
+}
+
+void PmjSim_Test::theBlackoutKeyIsGuardedInOperate()
+{
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    BlackoutKeyGuard *guard = doc->controlMap()->blackoutGuard();
+    QStatusBar *footer = m_app->statusBar();
+    const QString o = QStringLiteral("O");
+    auto back = qScopeGuard([&]() {
+        guard->cancel();
+        guard->setHoldMs(BlackoutKeyGuard::kHoldMs);
+        m_app->setBlackoutKeyGuard(BlackoutKeyGuard::GuardedInOperate);
+        iom->setBlackout(false);
+        doc->setMode(Doc::Design);
+        m_app->resize(1280, 800);
+        settle(30);
+    });
+    // Never chosen: guarded in Operate only.
+    QCOMPARE(App::blackoutKeyGuard(), int(BlackoutKeyGuard::GuardedInOperate));
+    QCOMPARE(guard->mode(), BlackoutKeyGuard::GuardedInOperate);
+    guard->setHoldMs(300);
+    iom->setBlackout(false);
+
+    // Design: building, a press just works.
+    doc->setMode(Doc::Design);
+    settle(30);
+    QVERIFY(m_pmj->tap(o, 40));
+    settle(30);
+    QVERIFY2(iom->blackout(), "one press of O in Design made no blackout");
+    QVERIFY(m_pmj->tap(o, 40));
+    settle(30);
+    QVERIFY(!iom->blackout());
+
+    // Operate: one press does nothing, and the footer says why.
+    doc->setMode(Doc::Operate);
+    settle(30);
+    QVERIFY(m_pmj->tap(o, 40));
+    QTest::qWait(450);
+    QVERIFY2(!iom->blackout(), "the PMJ's O blacked out a running show on one press");
+    QVERIFY2(footer->currentMessage().contains(QStringLiteral("let go too soon")),
+             qPrintable(footer->currentMessage()));
+    // Held: the footer shows it arming, then Blackout goes on.
+    QVERIFY(m_pmj->press(o));
+    settle(20);
+    QVERIFY2(guard->isArming(), "O held in Operate is not arming");
+    QVERIFY2(footer->currentMessage().contains(QStringLiteral("arming")) && footer->currentMessage().contains(o),
+             qPrintable(footer->currentMessage()));
+    QVERIFY(!iom->blackout());
+    QTRY_VERIFY2(iom->blackout(), "O held for the hold made no blackout");
+    QVERIFY2(footer->currentMessage().contains(QStringLiteral("Blackout on")), qPrintable(footer->currentMessage()));
+    QVERIFY(m_pmj->release(o));
+    settle(30);
+    QVERIFY(iom->blackout());
+    // ... and off the same way.
+    QVERIFY(m_pmj->press(o));
+    settle(20);
+    QVERIFY2(footer->currentMessage().contains(QStringLiteral("Blackout off: arming")), qPrintable(footer->currentMessage()));
+    QTRY_VERIFY(!iom->blackout());
+    QVERIFY(m_pmj->release(o));
+    settle(30);
+
+    // The board pulled while O is held: its release never comes, nothing changes.
+    QVERIFY(m_pmj->press(o));
+    settle(20);
+    QVERIFY(guard->isArming());
+    QVERIFY(m_pmj->unplug());
+    QTest::qWait(450);
+    QVERIFY2(!iom->blackout(), "a board pulled with O held blacked out the show");
+    QVERIFY(!guard->isArming());
+    QVERIFY2(m_pmj->replug(), qPrintable(m_pmj->lastError()));
+    settle(50);
+
+    // Always guarded: Design holds it too.
+    m_app->setBlackoutKeyGuard(BlackoutKeyGuard::AlwaysGuarded);
+    QCOMPARE(guard->mode(), BlackoutKeyGuard::AlwaysGuarded);
+    doc->setMode(Doc::Design);
+    settle(30);
+    QVERIFY(m_pmj->tap(o, 40));
+    QTest::qWait(450);
+    QVERIFY2(!iom->blackout(), "Always guarded: one press in Design made a blackout");
+    // Never guarded: Operate takes one press.
+    m_app->setBlackoutKeyGuard(BlackoutKeyGuard::NeverGuarded);
+    doc->setMode(Doc::Operate);
+    settle(30);
+    QVERIFY(m_pmj->tap(o, 40));
+    settle(30);
+    QVERIFY2(iom->blackout(), "Never guarded: one press in Operate made no blackout");
+    QVERIFY(m_pmj->tap(o, 40));
+    settle(30);
+    QVERIFY(!iom->blackout());
+
+    // The footer arming, for the UX review: one arming held through the three sizes.
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        return;
+    QDir().mkpath(dir);
+    const QString prefix = qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"));
+    m_app->setBlackoutKeyGuard(BlackoutKeyGuard::GuardedInOperate);
+    guard->setHoldMs(60000);
+    QVERIFY(m_pmj->press(o));
+    settle(30);
+    for (const QSize &size : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        m_app->resize(size);
+        settle(120);
+        QVERIFY(guard->isArming());
+        QVERIFY(m_app->grab().save(QStringLiteral("%1/%2-blackout-arming-%3x%4.png")
+                                       .arg(dir, prefix).arg(size.width()).arg(size.height())));
+    }
+    QVERIFY(m_pmj->release(o));
+    settle(30);
+    QVERIFY(!iom->blackout());
+}
+
+void PmjSim_Test::aBlackoutKeyInTheReplugDumpDoesNothing()
+{
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    BlackoutKeyGuard *guard = doc->controlMap()->blackoutGuard();
+    const QString o = QStringLiteral("O");
+    auto back = qScopeGuard([&]() {
+        m_pmj->release(o);
+        guard->cancel();
+        guard->setHoldMs(BlackoutKeyGuard::kHoldMs);
+        iom->setBlackout(false);
+        doc->setMode(Doc::Design);
+        settle(30);
+    });
+    iom->setBlackout(false);
+    /* The board comes back reporting O held (its state dump): in Design a
+       press would toggle at once, in Operate it would arm and fire after
+       the hold. Neither: the dump is not a hand. */
+    for (Doc::Mode mode : { Doc::Design, Doc::Operate })
+    {
+        doc->setMode(mode);
+        settle(30);
+        QVERIFY2(SurfaceScenarios::unplugReplug(m_pmj, { { o, 127 } }), qPrintable(m_pmj->lastError()));
+        settle(30);
+        QTest::qWait(1500);
+        settle(30);
+        QVERIFY2(!iom->blackout(), qPrintable(QStringLiteral("the PMJ's O held in its replug dump made a blackout (%1)")
+                                                  .arg(mode == Doc::Design ? "Design" : "Operate")));
+        QVERIFY(!guard->isArming());
+        QVERIFY(m_pmj->release(o));
+        settle(30);
+    }
+    // Only a release and a fresh press count: Operate, held.
+    guard->setHoldMs(200);
+    QTest::qWait(600);
+    QVERIFY(m_pmj->press(o));
+    settle(20);
+    QVERIFY2(guard->isArming(), "a fresh O after the replug did not arm");
+    QTRY_VERIFY(iom->blackout());
+    QVERIFY(m_pmj->release(o));
+    settle(30);
+}
+
+void PmjSim_Test::anArmingIsLetGoByTheStopTheModeAndAResend()
+{
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    BlackoutKeyGuard *guard = doc->controlMap()->blackoutGuard();
+    const QString o = QStringLiteral("O");
+    auto back = qScopeGuard([&]() {
+        m_pmj->release(o);
+        guard->cancel();
+        guard->setHoldMs(BlackoutKeyGuard::kHoldMs);
+        m_app->setBlackoutKeyGuard(BlackoutKeyGuard::GuardedInOperate);
+        iom->setBlackout(false);
+        doc->setMode(Doc::Design);
+        settle(30);
+    });
+    iom->setBlackout(false);
+    guard->setHoldMs(300);
+    doc->setMode(Doc::Operate);
+    settle(30);
+
+    // O held, a value resent while it is still held: one press, one toggle.
+    QVERIFY(m_pmj->press(o));
+    QTRY_VERIFY(iom->blackout());
+    QVERIFY(m_pmj->set(o, 100));
+    QTest::qWait(500);
+    QVERIFY2(iom->blackout(), "the PMJ's O resent while held toggled Blackout back");
+    QVERIFY(!guard->isArming());
+    QVERIFY(m_pmj->release(o));
+    settle(30);
+    iom->setBlackout(false);
+
+    // The emergency stop lets go of an arming at once; the stop itself is not held.
+    QVERIFY(m_pmj->press(o));
+    settle(20);
+    QVERIFY(guard->isArming());
+    doc->outputRuleKeeper()->emergencyStop();
+    settle(30);
+    QVERIFY2(!guard->isArming(), "an emergency stop left Blackout arming");
+    QVERIFY(doc->outputRuleKeeper()->emergencyStopped());
+    QTest::qWait(500);
+    QVERIFY2(!iom->blackout(), "Blackout went on after an emergency stop");
+    QVERIFY(m_pmj->release(o));
+    settle(30);
+
+    // A mode change lets go of an arming (Always guarded, so Design holds too).
+    m_app->setBlackoutKeyGuard(BlackoutKeyGuard::AlwaysGuarded);
+    QVERIFY(m_pmj->press(o));
+    settle(20);
+    QVERIFY(guard->isArming());
+    doc->setMode(Doc::Design);
+    settle(30);
+    QVERIFY2(!guard->isArming(), "a mode change left Blackout arming");
+    QTest::qWait(500);
+    QVERIFY2(!iom->blackout(), "Blackout went on after the mode changed under the held key");
+    QVERIFY(m_pmj->release(o));
+    settle(30);
+}
+
+void PmjSim_Test::settingsChoosesTheBlackoutKeyGuard()
+{
+    BlackoutKeyGuard *guard = m_app->doc()->controlMap()->blackoutGuard();
+    auto back = qScopeGuard([&]() { m_app->setBlackoutKeyGuard(BlackoutKeyGuard::GuardedInOperate); });
+    {
+        AppSettings dlg(m_app);
+        QComboBox *combo = dlg.findChild<QComboBox *>(QStringLiteral("settingsBlackoutKeyGuard"));
+        QVERIFY2(combo != nullptr, "Settings has no Blackout key guard");
+        QCOMPARE(combo->count(), 3);
+        QCOMPARE(combo->itemText(0), QStringLiteral("Guarded in Operate only"));
+        QCOMPARE(combo->itemText(1), QStringLiteral("Always guarded"));
+        QCOMPARE(combo->itemText(2), QStringLiteral("Never guarded"));
+        QCOMPARE(combo->currentData().toInt(), int(BlackoutKeyGuard::GuardedInOperate));
+        // Beside the double-GO guard, in Show Controls.
+        QWidget *goGuard = dlg.findChild<QWidget *>(QStringLiteral("settingsGoGuard"));
+        QVERIFY(goGuard != nullptr);
+        QCOMPARE(combo->parentWidget(), goGuard->parentWidget());
+        combo->setCurrentIndex(combo->findData(int(BlackoutKeyGuard::AlwaysGuarded)));
+        const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!dir.isEmpty())
+        {
+            QDir().mkpath(dir);
+            dlg.show();
+            settle(100);
+            QVERIFY(combo->parentWidget()->grab().save(
+                QStringLiteral("%1/%2-settings-blackout-guard.png")
+                    .arg(dir, qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after")))));
+        }
+        static_cast<QDialog &>(dlg).accept();   // AppSettings::accept() is protected
+    }
+    QCOMPARE(App::blackoutKeyGuard(), int(BlackoutKeyGuard::AlwaysGuarded));
+    QCOMPARE(guard->mode(), BlackoutKeyGuard::AlwaysGuarded);
+    {
+        AppSettings dlg(m_app);
+        QComboBox *combo = dlg.findChild<QComboBox *>(QStringLiteral("settingsBlackoutKeyGuard"));
+        QCOMPARE(combo->currentData().toInt(), int(BlackoutKeyGuard::AlwaysGuarded));
+        combo->setCurrentIndex(combo->findData(int(BlackoutKeyGuard::NeverGuarded)));
+        static_cast<QDialog &>(dlg).reject();       // Cancel keeps it
+    }
+    QCOMPARE(guard->mode(), BlackoutKeyGuard::AlwaysGuarded);
 }
 
 int main(int argc, char **argv)

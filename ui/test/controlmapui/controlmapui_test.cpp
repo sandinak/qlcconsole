@@ -3074,6 +3074,46 @@ void ControlMapUi_Test::goOnFaderRefused()
    heard at Learn, a Toggle becomes Start only, said. A mode chosen by hand
    is kept (Stop only, Momentary, a list's Stop the list), said. A momentary
    button -- let go at once, or held a while each press -- is not flagged. */
+void ControlMapUi_Test::blackoutRefusesALatchingButtonOrAFader()
+{
+    /* Q369 review: Blackout's hold is met by a brush on a latching button
+       (its "on" stays on), and every move of a fader is a press: Learn
+       refuses both, says why, and goes on listening. */
+    ControlMap *cm = m_doc->controlMap();
+    cm->setLatchGapMs(100);
+    cm->setLatchHoldMs(300);
+    auto gap = qScopeGuard([cm]() { cm->setLatchGapMs(400); cm->setLatchHoldMs(1500); });
+    const ControlMap::Target blackout = ControlMap::job(ControlMap::BlackoutTarget);
+    {
+        ControlLearnDialog d(m_doc, blackout);
+        d.show();
+        QLabel *note = d.findChild<QLabel *>("learnNote");
+        cm->handleInput(0, 70, 127);
+        QTest::qWait(350);
+        cm->handleInput(0, 70, 0);
+        QTest::qWait(350);
+        cm->handleInput(0, 70, 127);
+        QVERIFY2(note->text().contains("latching button") && note->text().contains("momentary"),
+                 qPrintable(note->text()));
+        d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+    }
+    QVERIFY2(cm->binding(blackout) == nullptr, "Blackout was learned on a latching button");
+    {
+        ControlLearnDialog d(m_doc, blackout);
+        d.show();
+        QLabel *note = d.findChild<QLabel *>("learnNote");
+        // A fader: different values with no 0 between, quickly.
+        cm->handleInput(0, 71, 20);
+        cm->handleInput(0, 71, 40);
+        cm->handleInput(0, 71, 60);
+        QVERIFY2(note->text().contains("fader or knob") && note->text().contains("Blackout"), qPrintable(note->text()));
+        d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+    }
+    QVERIFY2(cm->binding(blackout) == nullptr, "Blackout was learned on a fader");
+    cm->handleInput(0, 71, 0);
+    cm->handleInput(0, 70, 0);
+}
+
 void ControlMapUi_Test::latchingButtonSuggestsStartOnly()
 {
     Scene *a = scene("Warm");

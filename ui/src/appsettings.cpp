@@ -42,6 +42,7 @@
 #include "measurementunits.h"
 #include "monitor.h"
 #include "inputoutputmap.h"
+#include "blackoutkeyguard.h"
 #include "rignetwork.h"
 #include "updatechecker.h"
 #include "shutterautoopen.h"
@@ -435,6 +436,35 @@ AppSettings::AppSettings(App *app, QWidget *parent)
         guardRow->addStretch();
         scLayout->addLayout(guardRow);
     }
+    /* The Blackout key guard (board Q369; BlackoutKeyGuard): every board
+       key that turns Blackout on or off, held for a second where it says.
+       This computer's, applied on OK. The emergency stop is not Blackout:
+       it is never held. */
+    {
+        QHBoxLayout *boRow = new QHBoxLayout();
+        QLabel *boLabel = new QLabel(tr("Blackout key guard:"), scGroupBox);
+        boRow->addWidget(boLabel);
+        m_blackoutGuardCombo = new QComboBox(scGroupBox);
+        m_blackoutGuardCombo->setObjectName(QStringLiteral("settingsBlackoutKeyGuard"));
+        m_blackoutGuardCombo->setProperty("helpTopic", QStringLiteral("control-surfaces.md#a-blackout-key"));
+        for (BlackoutKeyGuard::Mode m : { BlackoutKeyGuard::GuardedInOperate, BlackoutKeyGuard::AlwaysGuarded,
+                                          BlackoutKeyGuard::NeverGuarded })
+            m_blackoutGuardCombo->addItem(BlackoutKeyGuard::modeName(m), int(m));
+        m_blackoutGuardCombo->setCurrentIndex(qMax(0, m_blackoutGuardCombo->findData(App::blackoutKeyGuard())));
+        m_blackoutGuardCombo->setToolTip(tr("A board key that turns Blackout on or off (a Blackout job, the "
+                                            "PMJ's O, a Virtual Console Blackout button played from a "
+                                            "board). Guarded, a press only arms it: hold the key for 1 s "
+                                            "and the footer shows it arming; let go sooner and nothing "
+                                            "changes. Guarded in Operate only (the default): held while "
+                                            "the show runs, one press while you build in Design. The "
+                                            "emergency stop and the Blackout button on the screen act at "
+                                            "once, whatever this says."));
+        boLabel->setToolTip(m_blackoutGuardCombo->toolTip());
+        boLabel->setBuddy(m_blackoutGuardCombo);
+        boRow->addWidget(m_blackoutGuardCombo);
+        boRow->addStretch();
+        scLayout->addLayout(boRow);
+    }
     mainLayout->addWidget(scGroupBox);
 
     // --- Units ---
@@ -801,6 +831,8 @@ void AppSettings::accept()
     // Only when changed: OK on another page leaves the show's guard as it is.
     if (qRound(m_goGuardSpin->value() * 1000.0) != App::goGuardMs())
         m_app->setGoGuardMs(qRound(m_goGuardSpin->value() * 1000.0));
+    if (m_blackoutGuardCombo->currentData().toInt() != App::blackoutKeyGuard())
+        m_app->setBlackoutKeyGuard(m_blackoutGuardCombo->currentData().toInt());
 
     // Show Tree: what Record records when the choices differ.
     QSettings().setValue(ShowTreeView::recordSettingKey(false), m_recordDesignCombo->currentData().toString());

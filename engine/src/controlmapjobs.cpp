@@ -26,7 +26,8 @@
    command, FixtureRest for Fade and stop, the InputOutputMap for Blackout,
    the UI's Blind button, the group masters, the speed masters, Edit Live),
    never a copy of it here. The dangerous ones take two controls (the
-   operator rules: Shift held, as Shift+STOP). */
+   operator rules: Shift held, as Shift+STOP); Blackout is held for a
+   second where the Blackout key guard says (BlackoutKeyGuard, Q369). */
 
 #include <algorithm>
 #include <climits>
@@ -50,6 +51,7 @@
 #include "controlmap.h"
 #include "deskrecord.h"
 #include "qlcinputprofile.h"
+#include "blackoutkeyguard.h"
 #include "editlive.h"
 #include "qlcchannel.h"
 #include "qlcfixturemode.h"
@@ -268,6 +270,16 @@ bool ControlMap::pressJob(const Binding &b)
             return false;
         }
     }
+    /* Blackout on the board's Shift key itself (a show file's, a Learn's:
+       the map never offers it) would arm with every Shift+STOP: never. */
+    if (type == BlackoutTarget && !isKey(b) && b.channel == shiftChannelOf(b.universe))
+    {
+        if (log != nullptr)
+            log->note(b.universe, tr("%1 refused: it is on the Shift key").arg(what));
+        say(k, tr("%1 is on the Shift key itself, so it never fires: give it another key "
+                  "(Connections ▸ Control surfaces).").arg(what));
+        return false;
+    }
     if (log != nullptr)
         log->note(b.universe, tr("%1: pressed").arg(what));
 
@@ -305,10 +317,14 @@ bool ControlMap::pressJob(const Binding &b)
             break;
         }
         case BlackoutTarget:
+            /* One rule for every Blackout key (Q369): held for a second
+               where the guard says (in Operate by default), else at once.
+               Its release lets go of an arming (releaseJob()); the fired
+               line comes from the guard's toggle. */
             if (iom != nullptr)
             {
-                const bool on = iom->toggleBlackout();
-                emit fired(on ? tr("Blackout on") : tr("Blackout off"));
+                m_blackoutGuard->press(QStringLiteral("map:%1").arg(k), isKey(b) ? kNone : b.universe,
+                                       controlName(b.universe, b.channel));
                 acted = true;
             }
             break;
@@ -399,6 +415,8 @@ void ControlMap::releaseJob(const Binding &b)
 {
     if (b.target.type == FlashGroupTarget)
         flashGroup(b.target.id, false);
+    else if (b.target.type == BlackoutTarget)
+        m_blackoutGuard->release(QStringLiteral("map:%1").arg(key(b.universe, b.channel)));
 }
 
 void ControlMap::faderJob(const Binding &b, uchar value)
@@ -603,6 +621,9 @@ ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const
     // A job that takes Shift on a board with none never fires: dark.
     if (isGuardedJob(b.target.type) && !isKey(b)
         && (shiftChannelOf(b.universe) == kNone || shiftChannelOf(b.universe) == b.channel))
+        return LampOff;
+    // Blackout on the Shift key itself never fires: dark.
+    if (b.target.type == BlackoutTarget && !isKey(b) && shiftChannelOf(b.universe) == b.channel)
         return LampOff;
     switch (b.target.type)
     {

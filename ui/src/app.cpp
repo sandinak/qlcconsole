@@ -41,6 +41,7 @@
 #endif
 
 #include "controlmap.h"
+#include "blackoutkeyguard.h"
 #include "footerbar.h"
 #include "controllearndialog.h"
 #include "placementcheck.h"
@@ -958,6 +959,9 @@ void App::init()
     w = new ShowManager(m_tab, m_doc);
     addTab(w, QIcon(":/show.png"), tr("Shows"));
     w = new VirtualConsole(m_tab, m_doc);
+    // A show's Grand Master on a button is dropped as it loads (Q368): said in the footer.
+    connect(static_cast<VirtualConsole *>(w), &VirtualConsole::grandMasterDropped, this,
+            [this](const QString &why) { statusBar()->showMessage(why, 12000); });
     addTab(w, QIcon(":/virtualconsole.png"), tr("Virtual Console"));
     w = new SimpleDesk(m_tab, m_doc);
     addTab(w, QIcon(":/slidermatrix.png"), tr("Simple Desk"));
@@ -3124,6 +3128,22 @@ void App::initActions()
        this computer's window, from Settings ▸ General ▸ Show Controls. A
        hold shows on the footer's Next chip at once, not at the next poll. */
     m_doc->showControl()->setGoGuardMs(goGuardMs());
+    /* The Blackout key guard (board Q369): every board key's Blackout held
+       for a second where this computer's setting says; the footer shows it
+       arming, and why it did nothing when let go too soon. */
+    {
+        BlackoutKeyGuard *guard = m_doc->controlMap()->blackoutGuard();
+        guard->setMode(BlackoutKeyGuard::Mode(blackoutKeyGuard()));
+        connect(guard, &BlackoutKeyGuard::arming, this,
+                [this, guard](const QString &text) { statusBar()->showMessage(text, guard->holdMs() + 1500); });
+        connect(guard, &BlackoutKeyGuard::said, this,
+                [this](const QString &text) { statusBar()->showMessage(text, 8000); });
+        connect(guard, &BlackoutKeyGuard::toggled, this, [this, guard](bool on) {
+            // The arming line is over: what it did, where the key was held.
+            if (guard->isGuardedNow())
+                statusBar()->showMessage(on ? tr("Blackout on") : tr("Blackout off"), 4000);
+        });
+    }
     connect(m_doc->showControl(), &ShowControl::commandHeld, this, [this]() { slotUpdateStandby(); });
     m_cueBackAction = new QAction(tr("Back (Main Cue List)"), this);
     m_cueBackAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Return));
@@ -6970,6 +6990,23 @@ bool App::noticeDifferingDefinitions()
         dlg.exec();
     });
     return true;
+}
+
+QString App::blackoutKeyGuardSettingKey()
+{
+    return QStringLiteral("showcontrol/blackoutKeyGuard");
+}
+
+int App::blackoutKeyGuard()
+{
+    return int(BlackoutKeyGuard::modeFromKey(QSettings().value(blackoutKeyGuardSettingKey()).toString()));
+}
+
+void App::setBlackoutKeyGuard(int mode)
+{
+    QSettings().setValue(blackoutKeyGuardSettingKey(), BlackoutKeyGuard::modeKey(BlackoutKeyGuard::Mode(mode)));
+    if (m_doc != nullptr && m_doc->controlMap() != nullptr)
+        m_doc->controlMap()->blackoutGuard()->setMode(BlackoutKeyGuard::Mode(blackoutKeyGuard()));
 }
 
 QString App::goGuardSettingKey()

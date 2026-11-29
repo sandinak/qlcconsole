@@ -624,8 +624,9 @@ void ControlLearnDialog::slotModeChanged(int index)
 
 bool ControlLearnDialog::refusesFader() const
 {
-    // A GO, a Back, a cue's GO or a hit fires on a press: a fader's every move would be one.
-    return ControlMap::isListType(m_target.type) || m_target.type == ControlMap::HitTarget;
+    // A GO, a Back, a cue's GO, a hit or Blackout fires on a press: a fader's every move would be one.
+    return ControlMap::isListType(m_target.type) || m_target.type == ControlMap::HitTarget
+           || m_target.type == ControlMap::BlackoutTarget;
 }
 
 ControlMap::Target ControlLearnDialog::target() const
@@ -704,7 +705,28 @@ void ControlLearnDialog::slotHeard(quint32 universe, quint32 channel)
         m_note->setText(tr("%1 is a fader or knob (it sends a range of values): %2 fires on a press, so it "
                            "takes a button, pad or key. Press one.")
                             .arg(cm->controlName(universe, channel),
-                                 m_target.type == ControlMap::HitTarget ? tr("a hit") : tr("a GO")));
+                                 m_target.type == ControlMap::HitTarget       ? tr("a hit")
+                                 : m_target.type == ControlMap::BlackoutTarget ? tr("Blackout")
+                                                                               : tr("a GO")));
+        cm->listen();
+        return;
+    }
+    /* Blackout on a latching button (Q369): its "on" stays on, so the
+       Blackout key guard's hold would be met by a brush. Refused, said,
+       and still listening for a momentary one. */
+    if (m_target.type == ControlMap::BlackoutTarget && universe != ControlMap::KeyboardUniverse
+        && cm->learnSawLatching(universe, channel))
+    {
+        const ControlMap::Binding *b = cm->binding(m_target);
+        m_universe = b != nullptr ? b->universe : 0xFFFFFFFF;
+        m_channel = b != nullptr ? b->channel : 0xFFFFFFFF;
+        m_collision->clear();
+        updateText();
+        updateRow(ensureRow(universe, channel));
+        selectControl(universe, channel);
+        m_note->setText(tr("%1 looks like a latching button: it stays on after a press, so Blackout's hold "
+                           "would be met by a brush. Set it to momentary on the controller, or press another.")
+                            .arg(cm->controlName(universe, channel)));
         cm->listen();
         return;
     }

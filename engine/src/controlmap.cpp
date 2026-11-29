@@ -36,9 +36,12 @@
 #include "controlmap.h"
 #include "boardtransport.h"
 #include "surfacelayout.h"
+#include "surfacesetup.h"
+#include "surfaceboardlog.h"
 #include "deskrecord.h"
 #include "encoderbank.h"
 #include "surfacepages.h"
+#include "blackoutkeyguard.h"
 #include "editlive.h"
 #include "inputpatch.h"
 #include "universe.h"
@@ -106,6 +109,14 @@ ControlMap::ControlMap(Doc *doc)
     m_surfacePages->setParent(this);
     m_transport = new BoardTransport(doc, this);
     m_editLive = new EditLive(doc, m_surfacePages, this);
+    /* Every board key's Blackout (Q369): held where the guard says. What
+       this map's own keys toggled is said as a fire; any toggle lights. */
+    m_blackoutGuard = new BlackoutKeyGuard(doc, this);
+    connect(m_blackoutGuard, &BlackoutKeyGuard::toggled, this, [this](bool on) {
+        if (m_blackoutGuard->lastSource().startsWith(QLatin1String("map:")))
+            emit fired(on ? tr("Blackout on") : tr("Blackout off"));
+        slotLampsMayHaveChanged();
+    });
     // The show's encoder bank on a board rests that board's pages.
     connect(m_encoderBank, &EncoderBank::deviceChanged, m_surfacePages, &SurfacePages::rescan);
     // A function deleted takes its binding with it.
@@ -336,6 +347,7 @@ void ControlMap::reset()
     // A Flash held, a Shift held and the faders' places: the new show's own.
     for (quint32 g : QSet<quint32>(m_flashHeld))
         flashGroup(g, false);
+    m_blackoutGuard->reset();       // a key arming as the show went: never fires into the next
     m_shiftDown.clear();
     m_pickups.clear();
     m_pickupJob.clear();
@@ -685,6 +697,21 @@ void ControlMap::observeLearn(quint64 k, uchar value)
     s.any = true;
     s.last = value;
     s.at.start();
+}
+
+bool ControlMap::isKnownContinuous(quint32 universe, quint32 channel) const
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    if (ip == nullptr)
+        return false;
+    if (ip->profile() != nullptr)
+        if (const QLCInputChannel *ich = ip->profile()->channel(channel))
+            return ich->type() == QLCInputChannel::Slider || ich->type() == QLCInputChannel::Knob
+                   || ich->type() == QLCInputChannel::Encoder;
+    const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+    const int i = layout.isValid() ? layout.indexOf(channel) : -1;
+    return i >= 0 && (layout.controls().at(i).isFader() || layout.controls().at(i).turns());
 }
 
 bool ControlMap::learnSawFader(quint32 universe, quint32 channel) const
@@ -1573,6 +1600,12 @@ bool ControlMap::press(const Binding &b, bool placeLive)
 
 void ControlMap::release(const Binding &b)
 {
+    // A held Blackout key's release lets go of its arming, whatever its mode (Q369).
+    if (b.target.type == BlackoutTarget)
+    {
+        releaseJob(b);
+        return;
+    }
     if (b.mode != Momentary)
         return;
     switch (b.target.type)
@@ -3361,6 +3394,19 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
         // A target a newer build knows and this one doesn't: left out.
         if (!okU || !okC || !okI || !okT)
             continue;
+        /* Blackout on a fader, a knob or an encoder (Q369): a key's job,
+           whose every move would be a press. A show saved with one loads
+           without it, said in the Board Log. */
+        if (b.target.type == BlackoutTarget && !isKey(b) && isKnownContinuous(b.universe, b.channel))
+        {
+            const QString why = tr("Blackout on %1 dropped: it is a fader or knob, and Blackout takes a "
+                                   "momentary key (every move would be a press). Give it a key in "
+                                   "Connections \u25b8 Control surfaces.").arg(controlName(b.universe, b.channel));
+            if (m_doc->surfaceSetup() != nullptr)
+                m_doc->surfaceSetup()->boardLog()->note(b.universe, why);
+            emit blocked(why);
+            continue;
+        }
         // One control per thing; one control may have several things (at
         // different places, or stepping through at one), never beside the stop.
         bool dup = false;

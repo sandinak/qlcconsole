@@ -78,6 +78,7 @@
 #include "effectscriptrunner.h"
 #include "vcbutton.h"
 #include "controlmap.h"
+#include "blackoutkeyguard.h"
 #include "function.h"
 #include "apputil.h"
 #include "chaser.h"
@@ -729,7 +730,18 @@ void VCButton::slotKeyPressed(const QKeySequence& keySequence)
         return;
 
     if (m_keySequence == keySequence)
+    {
+        /* A Blackout button's own key is a Blackout key (Q369): held where
+           the Blackout key guard says, as the Control Map's keys are. */
+        ControlMap *cm = m_action == Blackout ? m_doc->controlMap() : nullptr;
+        if (cm != nullptr)
+        {
+            cm->blackoutGuard()->press(QStringLiteral("vc:%1:key").arg(id()), 0xFFFFFFFF,
+                                       keySequence.toString(QKeySequence::NativeText));
+            return;
+        }
         pressFunction();
+    }
 }
 
 void VCButton::slotKeyReleased(const QKeySequence& keySequence)
@@ -738,7 +750,14 @@ void VCButton::slotKeyReleased(const QKeySequence& keySequence)
         return;
 
     if (m_keySequence == keySequence)
+    {
+        if (m_action == Blackout && m_doc->controlMap() != nullptr)
+        {
+            m_doc->controlMap()->blackoutGuard()->release(QStringLiteral("vc:%1:key").arg(id()));
+            return;
+        }
         releaseFunction();
+    }
 }
 
 void VCButton::updateFeedback()
@@ -792,6 +811,23 @@ void VCButton::slotInputValueChanged(quint32 universe, quint32 channel, uchar va
                                  caption().isEmpty() ? tr("a Virtual Console button") : caption()))
             return;
 
+        /* Played from a board, a Blackout button is a Blackout key: the
+           Blackout key guard's (Q369), held for a second in Operate by
+           default; its release lets go of an arming. A click on the
+           screen acts at once, as the toolbar's Blackout. */
+        if (m_action == Blackout && cm != nullptr)
+        {
+            BlackoutKeyGuard *guard = cm->blackoutGuard();
+            const QString source = QStringLiteral("vc:%1").arg(id());
+            if (value > 0)
+                guard->press(source, universe, caption().isEmpty() ? tr("the Blackout button") : caption());
+            else
+            {
+                guard->release(source);
+                updateFeedback();
+            }
+            return;
+        }
         if (m_action == Flash)
         {
             // Keep the button depressed only while the external button is kept down.
