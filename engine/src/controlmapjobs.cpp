@@ -51,6 +51,7 @@
 #include "inputpatch.h"
 #include "controlmap.h"
 #include "deskrecord.h"
+#include "boardtransport.h"
 #include "qlcinputprofile.h"
 #include "blackoutkeyguard.h"
 #include "editlive.h"
@@ -481,9 +482,6 @@ void ControlMap::faderJob(const Binding &b, uchar value)
         default:
             return;
     }
-    // A move under a hand: the touch is live (expireTouches()).
-    if (m_faderTouched.contains(k) && m_touchClock.isValid())
-        m_touchSeen.insert(k, m_touchClock.elapsed());
     /* What the fader sent and was taken is where its motor is: never sent
        back to it (a motor would fight the hand). */
     const int now = faderJobValue(b.target);
@@ -531,6 +529,9 @@ void ControlMap::sendFaderToMotor(const Binding &owner, bool force)
     const quint64 k = key(owner.universe, owner.channel);
     if (m_faderTouched.contains(k))
         return;                 // never fight the hand (sent when it lets go)
+    // A mixer board's strip in its Timeline: the track's fader, not this job's.
+    if (m_transport != nullptr && m_transport->owns(owner.universe, owner.channel))
+        return;
     const int value = faderJobValue(owner.target);
     if (value < 0)
         return;
@@ -642,11 +643,15 @@ QList<ControlMap::Target> ControlMap::seedBoardJobs(quint32 universe)
 void ControlMap::notePlaced(quint32 universe, quint32 channel, const Target &target)
 {
     m_placed.insert(key(universe, channel), target);
+    // Whose: the board's profile on that universe now (removePlaced() takes only its own).
+    const InputPatch *ip = m_doc->inputOutputMap() != nullptr ? m_doc->inputOutputMap()->inputPatch(universe) : nullptr;
+    m_placedBy.insert(key(universe, channel), ip != nullptr ? ip->profileName() : QString());
     m_doc->setModified();
 }
 
 void ControlMap::forgetPlaced(quint32 universe, quint32 channel)
 {
+    m_placedBy.remove(key(universe, channel));
     if (m_placed.remove(key(universe, channel)) > 0)
         m_doc->setModified();
 }
@@ -673,18 +678,22 @@ void ControlMap::setBoardBank(quint32 universe, int first)
     m_doc->setModified();
 }
 
-int ControlMap::removePlaced(quint32 universe)
+int ControlMap::removePlaced(quint32 universe, const QString &profile)
 {
     int n = 0;
     for (const quint64 k : m_placed.keys())
     {
         if (quint32(k >> 32) != universe)
             continue;
+        // Only that board's: another board set up on the universe since keeps its record.
+        if (!profile.isEmpty() && !m_placedBy.value(k).isEmpty() && m_placedBy.value(k) != profile)
+            continue;
         const quint32 ch = quint32(k & 0xFFFFFFFF);
         const Target t = m_placed.value(k);
         if (t.isValid() && stillPlaced(universe, ch) && removeBinding(t))
             ++n;
         m_placed.remove(k);
+        m_placedBy.remove(k);
     }
     m_boardBank.remove(universe);
     m_doc->setModified();
@@ -701,6 +710,16 @@ void ControlMap::expireTouches()
         // A touch that has not moved the fader for a while: a stuck sensor or a lost touch-off.
         m_faderTouched.remove(fk);
         m_touchSeen.remove(fk);
+        /* A fader still waiting to be picked up is not driven (the hand may be
+           bringing it there); the next lamp pass or touch sends it. */
+        const Binding *job = faderJobOn(fk);
+        if (job != nullptr)
+        {
+            const int current = faderJobValue(job->target);
+            auto pk = m_pickups.constFind(fk);
+            if (current >= 0 && pk != m_pickups.constEnd() && pk->waiting(current))
+                continue;
+        }
         if (SurfaceSetup *ss = m_doc->surfaceSetup())
             ss->boardLog()->note(quint32(fk >> 32), tr("Touch on channel %1 let go of after %2 s with no move")
                                                          .arg(quint32(fk & 0xFFFFFFFF)).arg(m_touchExpiryMs / 1000.0));

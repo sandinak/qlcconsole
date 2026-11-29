@@ -199,6 +199,14 @@ private slots:
     void bankKeysPageAndShiftBankStepsTheVPots();
     /** Minors: an owned key's Learn says why; the lights come back after a lamp test. */
     void theP1msOwnKeysSayWhyAndAreRelit();
+    /** Re-review R1: the Timeline's touch never drives a track fader to the group's level. */
+    void aTouchInTheTimelineNeverDrivesTheGroupLevel();
+    /** Re-review 6: STOP held a second stops a running Timeline in Operate. */
+    void theP1mHoldsStopToStopARunningTimeline();
+    /** Re-review 4: F6 Blackout held in Operate. */
+    void theP1msF6BlackoutIsHeldInOperate();
+    /** Re-review 2, 3: the placed record is the board's own; the bank clamped. */
+    void theBoardRecordIsTheBoardsOwn();
     /** The Mackie Control scribble strip's message: 8 cells of 7 characters. */
     void theMcuScribbleStripSaysTheNames();
     /** The MaizeDMX ("USB2.0-MIDI Port 1"): asked about, not patched; a yes

@@ -91,6 +91,9 @@ void BoardTransport::reset()
             note(it.key(), tr("Mode: Cues (a new show)"));
             emit said(tr("%1: a new show: back to Cues.").arg(shortName(it.key())));
         }
+    m_stopArmed = 0xFFFFFFFF;
+    if (m_stopTimer != nullptr)
+        m_stopTimer->stop();
     const QList<quint32> were = m_mode.keys();
     m_mode.clear();
     m_modeShow.clear();
@@ -247,9 +250,10 @@ int BoardTransport::bankOffset(quint32 universe) const
 {
     if (mode(universe) == Timeline)
         return m_trackOffset.value(universe, 0);
-    // Cues: the bank the board's paging left (saved with the show).
+    // Cues: the bank the board's paging left (saved with the show), never past the last group.
     ControlMap *cm = m_doc->controlMap();
-    return cm != nullptr ? cm->boardBank(universe) : 0;
+    const int bank = cm != nullptr ? cm->boardBank(universe) : 0;
+    return qBound(0, bank, qMax(0, int(groupIds().size()) - 1));
 }
 
 QString BoardTransport::modeText(quint32 universe) const
@@ -492,9 +496,20 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
     if (channel == l.shiftChannel())
     {
         if (value > 0)
+        {
             m_shift.insert(universe);
+            // Shift arriving under a held STOP: the Timeline's stop is not armed any more.
+            if (m_stopArmed == universe)
+                cancelStop(tr("%1: SHIFT pressed: the Timeline's stop let go of.").arg(l.shortName()));
+        }
         else
             m_shift.remove(universe);
+        return;
+    }
+    // STOP let go before its hold: nothing happens.
+    if (value == 0 && m_stopArmed == universe && channel == l.transportKey(QStringLiteral("stop")))
+    {
+        cancelStop(tr("%1: Timeline not stopped: let go too soon (hold STOP for a second).").arg(l.shortName()));
         return;
     }
     const SurfaceLayout::Strips &s = l.strips();
@@ -665,6 +680,45 @@ bool BoardTransport::guardedInOperate(quint32 universe, const SurfaceLayout &l, 
     return true;
 }
 
+void BoardTransport::armStop(quint32 universe, const SurfaceLayout &l)
+{
+    m_stopArmed = universe;
+    if (m_stopTimer == nullptr)
+    {
+        m_stopTimer = new QTimer(this);
+        m_stopTimer->setSingleShot(true);
+        connect(m_stopTimer, &QTimer::timeout, this, &BoardTransport::stopHeld);
+    }
+    m_stopTimer->start(m_stopHoldMs);
+    note(universe, tr("STOP held: the Timeline stops after %1 s").arg(m_stopHoldMs / 1000.0));
+    emit said(tr("%1: hold STOP to stop the Timeline (SHIFT + STOP stops everything).").arg(l.shortName()));
+}
+
+void BoardTransport::cancelStop(const QString &why)
+{
+    if (m_stopArmed == 0xFFFFFFFF)
+        return;
+    const quint32 u = m_stopArmed;
+    m_stopArmed = 0xFFFFFFFF;
+    if (m_stopTimer != nullptr)
+        m_stopTimer->stop();
+    note(u, tr("STOP hold let go of: the Timeline not stopped"));
+    emit said(why);
+}
+
+void BoardTransport::stopHeld()
+{
+    const quint32 u = m_stopArmed;
+    m_stopArmed = 0xFFFFFFFF;
+    if (u == 0xFFFFFFFF || m_shift.contains(u) || mode(u) != Timeline)
+        return;
+    if (m_timeline.stop)
+        m_timeline.stop();
+    note(u, tr("STOP held: the Timeline stopped"));
+    emit said(tr("%1: Timeline stopped.").arg(shortName(u)));
+    refresh(u);
+}
+
 bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, quint32 channel)
 {
     auto is = [&l, channel](const char *k) { return channel == l.transportKey(QLatin1String(k)); };
@@ -674,9 +728,8 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
        emergency stop): it is stopped on the screen. */
     if (is("stop") && m_doc->mode() == Doc::Operate && playing)
     {
-        emit said(tr("%1: the Timeline is running: stop it on the screen (SHIFT + STOP stops everything).")
-                      .arg(l.shortName()));
-        note(universe, tr("STOP refused: the Timeline runs in Operate"));
+        // Held for a second, as a Blackout key: a tap stops nothing.
+        armStop(universe, l);
         return false;
     }
     if (is("play") && guardedInOperate(universe, l, tr("PLAY to pause it")))

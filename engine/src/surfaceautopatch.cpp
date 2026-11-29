@@ -347,6 +347,7 @@ bool SurfaceAutoPatch::undo(quint32 universe)
     InputOutputMap *iom = m_doc->inputOutputMap();
     InputPatch *ip = iom->inputPatch(universe);
     const QString device = m_patched.value(universe, ip != nullptr ? ip->inputName() : QString());
+    const QString profileName = ip != nullptr ? ip->profileName() : QString();     // before it is let go
     if (device.isEmpty())
         return false;
     m_patched.remove(universe);
@@ -359,7 +360,7 @@ bool SurfaceAutoPatch::undo(quint32 universe)
     if (ControlMap *cm = m_doc->controlMap())
     {
         // Every job its set-up or its paging placed there and still has (ControlMap's record).
-        const int n = cm->removePlaced(universe);
+        const int n = cm->removePlaced(universe, profileName);
         if (n > 0)
             if (SurfaceSetup *ss = m_doc->surfaceSetup())
                 ss->boardLog()->note(universe, tr("Undo: %1 job(s) the set-up and its paging gave taken off").arg(n));

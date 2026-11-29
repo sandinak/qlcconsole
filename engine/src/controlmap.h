@@ -742,8 +742,10 @@ public:
     int boardBank(quint32 universe) const { return m_boardBank.value(universe, 0); }
     void setBoardBank(quint32 universe, int first);
     /** Every binding the board placed on @a universe and still has, taken
-     *  off; the record and the bank forgotten. Returns how many. */
-    int removePlaced(quint32 universe);
+     *  off; the record and the bank forgotten. With @a profile, only what
+     *  that board placed (another board's record on the universe stays).
+     *  Returns how many. */
+    int removePlaced(quint32 universe, const QString &profile = QString());
     /** How long a touch with no fader move counts (a sensor stuck on, a
      *  touch-off lost): after it the motor follows again. */
     void setTouchExpiryMs(int ms) { m_touchExpiryMs = ms; }
@@ -1129,13 +1131,14 @@ private:
     QHash<quint64, qint64> m_touchSeen;
     QElapsedTimer m_touchClock;
     class QTimer *m_touchTimer = nullptr;
-    int m_touchExpiryMs = 5000;
+    int m_touchExpiryMs = 10000;
     /** a touch with no move for m_touchExpiryMs is let go of (its motor sent) */
     void expireTouches();
     /** every touch held on @a universe forgotten (its board went or changed) */
     void dropTouches(quint32 universe);
     /** the controls a board placed (notePlaced()) and its bank */
     QHash<quint64, Target> m_placed;
+    QHash<quint64, QString> m_placedBy;     ///< the profile of the board that placed it
     QHash<quint32, int> m_boardBank;
     /** the Effect size fader's last level, 0..255 (255: as made) */
     int m_effectSize = 255;

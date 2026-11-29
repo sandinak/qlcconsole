@@ -818,14 +818,21 @@ were made):
   never moved from the board.
 - **In Operate, while the Timeline runs**, nothing stops or moves it on one
   press: **SHIFT + PLAY** pauses, **SHIFT + REW** and **SHIFT + FF** jump
-  (alone the footer says *hold SHIFT and press …*), and **STOP** alone is
-  refused (*stop it on the screen*): **SHIFT + STOP** is the emergency stop.
-  Stopped or paused, and in Design, each is one press.
+  (alone the footer says *hold SHIFT and press …*), and **STOP** stops it
+  only when **held for a second** (the footer says *hold STOP to stop the
+  Timeline*; let go sooner and nothing happens, as a Blackout key).
+  **SHIFT + STOP** is still the emergency stop, at once; pressing SHIFT
+  while STOP is held lets the hold go and stops nothing.
+- **A paused Timeline, or one stopped, takes one press in Operate too**:
+  STOP, REW, FF, the jog and PLAY (which plays it again from the playhead).
+  In Design every key is one press.
 - **The mode ends with its Timeline.** Opening another show in the
   Timeline, a new or another show file, or closing the Timeline puts the
   board back in Cues, and the footer says so.
 - **A touch sensor that sticks** (or a touch-off that is lost) stops holding
-  the motor after five seconds with no move of the fader.
+  the motor after ten seconds with no move of the fader (a fader still
+  waiting to be picked up is not driven then). In the Timeline a track's
+  fader is only ever sent its track's level.
 - **Its own keys** (the strips' keys, BANK, CHANNEL, TRACK and, in the
   Timeline, the transport) can't be learned for something else: **Learn**
   says *… is the P1-M's own key*.
@@ -1804,10 +1811,13 @@ Unplug the board first if it is plugged in.
     footer *Stop released*; the Run tab's list does not GO.
 16a. **Operate while it runs.** Switch to Operate and press **PLAY**
     (stopped, one press plays it).
-    Press **STOP**, **REW**, **FF** and **PLAY** one by one. *Expect:* none
-    stops, pauses or moves it; the footer says to hold SHIFT (for STOP: stop
-    it on the screen). **SHIFT + FF**: it jumps to the next marker. **SHIFT +
-    PLAY**: paused. Switch back to Design.
+    Press **REW**, **FF** and **PLAY** one by one. *Expect:* none moves or
+    pauses it; the footer says to hold SHIFT. Tap **STOP**. *Expect:* it plays
+    on; the footer says to hold STOP. Hold **STOP** for a second. *Expect:*
+    the Timeline stops. Play it again, hold **STOP** and press **SHIFT**
+    before the second is up. *Expect:* it plays on and nothing is stopped
+    (no ALL OFF). **SHIFT + FF**: it jumps to the next marker. **SHIFT +
+    PLAY**: paused; now **REW** alone moves it. Switch back to Design.
 16b. **Another show.** In the Timeline pick another show in its show list.
     *Expect:* the chip *P1-M: Cues · 1-8*, the footer *another show in the
     Timeline: back to Cues*; **PLAY** is GO.

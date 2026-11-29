@@ -59,6 +59,7 @@
 #define KXMLBoardJob QStringLiteral("BoardJob")
 #define KXMLBoardBank QStringLiteral("BoardBank")
 #define KXMLBoardFirst QStringLiteral("First")
+#define KXMLBoardProfile QStringLiteral("Profile")
 #define KXMLUniverse QStringLiteral("Universe")
 #define KXMLChannel QStringLiteral("Channel")
 #define KXMLTarget QStringLiteral("Target")
@@ -365,6 +366,7 @@ void ControlMap::reset()
     m_faderTouched.clear();
     m_touchSeen.clear();
     m_placed.clear();
+    m_placedBy.clear();
     m_boardBank.clear();
     m_transport->reset();
     m_effectSize = 255;
@@ -1088,6 +1090,9 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
        mode switched under a held hand must not leave the motor stuck). */
     if ((m_faderJobs > 0 || !m_faderTouched.isEmpty()) && universe != KeyboardUniverse)
         noteFaderTouch(universe, channel, value);
+    // A touched fader that moves (whoever owns it now): its touch is live (expireTouches()).
+    if (!m_faderTouched.isEmpty() && m_faderTouched.contains(k) && m_touchClock.isValid())
+        m_touchSeen.insert(k, m_touchClock.elapsed());
     /* A mixer board's strips and transport in its mode (the P1-M's Timeline):
        BoardTransport's, not a trigger's. A held press still lets go. */
     if (universe != KeyboardUniverse && m_transport->owns(universe, channel) && !(value == 0 && m_down.contains(k)))
@@ -3314,6 +3319,8 @@ bool ControlMap::saveXML(QXmlStreamWriter *doc) const
         doc->writeStartElement(KXMLBoardJob);
         doc->writeAttribute(KXMLUniverse, QString::number(quint32(it.key() >> 32)));
         doc->writeAttribute(KXMLChannel, QString::number(quint32(it.key() & 0xFFFFFFFF)));
+        if (!m_placedBy.value(it.key()).isEmpty())
+            doc->writeAttribute(KXMLBoardProfile, m_placedBy.value(it.key()));
         if (it.value().isValid())
         {
             doc->writeAttribute(KXMLTarget, typeToString(it.value().type));
@@ -3342,6 +3349,7 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
         return false;
     }
     m_placed.clear();
+    m_placedBy.clear();
     m_boardBank.clear();
     m_bindings.clear();
     m_step.clear();
@@ -3392,7 +3400,8 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
             const quint32 u = a.value(KXMLUniverse).toUInt();
             if (root.name() == KXMLBoardBank)
             {
-                const int first = a.value(KXMLBoardFirst).toInt();
+                // Never below the first group; past the last it is clamped where used (bankOffset()).
+                const int first = qMax(0, a.value(KXMLBoardFirst).toInt());
                 if (first > 0)
                     m_boardBank.insert(u, first);
             }
@@ -3405,6 +3414,7 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
                 if (a.hasAttribute(KXMLTarget) && stringToType(a.value(KXMLTarget).toString(), &type) && okId)
                     t = Target{ type, id };
                 m_placed.insert(key(u, a.value(KXMLChannel).toUInt()), t);
+                m_placedBy.insert(key(u, a.value(KXMLChannel).toUInt()), a.value(KXMLBoardProfile).toString());
             }
             root.skipCurrentElement();
             continue;

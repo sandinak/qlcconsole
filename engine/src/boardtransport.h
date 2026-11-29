@@ -145,6 +145,10 @@ public:
     /** A new show (ControlMap::reset()): every board back to Cues, said;
      *  nothing of the old show's kept (touches, banks, what was sent). */
     void reset();
+    /** How long STOP is held to stop a running Timeline in Operate (ms). */
+    void setStopHoldMs(int ms) { m_stopHoldMs = ms; }
+    /** Whether a STOP held on @p universe is arming the Timeline's stop. */
+    bool isStopArming(quint32 universe) const { return m_stopArmed == universe; }
     /** "P1-M": for what is said about a board. */
     QString boardName(quint32 universe) const { return shortName(universe); }
 
@@ -184,6 +188,13 @@ private:
     bool m_refreshQueued = false;
     /** the context of the tracks' connections: one set at a time */
     QObject *m_trackWatch = nullptr;
+    /** STOP held to stop a running Timeline in Operate (the Blackout key's hold rule). */
+    quint32 m_stopArmed = 0xFFFFFFFF;
+    class QTimer *m_stopTimer = nullptr;
+    int m_stopHoldMs = 1000;
+    void armStop(quint32 universe, const SurfaceLayout &l);
+    void cancelStop(const QString &why);
+    void stopHeld();
     /** In Operate with the Timeline running, a key that changes what it does
      *  (STOP, pause, REW, FF) takes Shift: alone it is refused and said. */
     bool guardedInOperate(quint32 universe, const SurfaceLayout &l, const QString &what);

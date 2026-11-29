@@ -2432,7 +2432,12 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
     QVERIFY2(sentTo(p1m, kP1mFader1).isEmpty(), "the motor was driven while the hand was on it");
     QVERIFY(p1m.noteOn(1, 104, 0));
     settle();
-    QCOMPARE(sentTo(p1m, kP1mFader1).value(0, -1), 51);     // 0.2 of 255
+    // The track's level, and only it: never the group job the strip keeps for Cues (review R1).
+    settle(20);
+    const QList<int> afterRelease = sentTo(p1m, kP1mFader1);
+    QVERIFY(!afterRelease.isEmpty());
+    QCOMPARE(afterRelease.last(), 51);      // 0.2 of 255
+    QVERIFY2(!afterRelease.contains(255), "the group's level was sent to a track's fader");
     // In Timeline mode the group jobs on the strips stay as they were (not fired).
     QCOMPARE(int(m_doc->fixtureGroup(groups.at(0))->masterLevel()), 255);
 
@@ -2801,6 +2806,125 @@ void SurfaceSim_Test::theP1msOwnKeysSayWhyAndAreRelit()
         relit = relit || (o.channel == 128 + 16 && o.value == 255);
     QVERIFY2(relit, "MUTE 1 was not lit again after the board was given back");
     bt->clearTimeline();
+}
+
+/* Re-review R1: in the Timeline a touch's expiry never drives a track's
+   fader to the group job its strip keeps for Cues, and a hand that keeps
+   moving the fader keeps its touch. */
+void SurfaceSim_Test::aTouchInTheTimelineNeverDrivesTheGroupLevel()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    ControlMap *cm = m_doc->controlMap();
+    BoardTransport *bt = cm->transport();
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    tl.show->tracks().first()->setIntensity(0.2);
+    bt->setTimeline(tl.handler());
+    QVERIFY(bt->setMode(u, BoardTransport::Timeline));
+    cm->setTouchExpiryMs(150);
+    settle();
+    p1m.takeOutput();
+    // Held still: the touch runs out; nothing of the group's is sent.
+    QVERIFY(p1m.noteOn(1, 104, 127));
+    QTRY_VERIFY_WITH_TIMEOUT(!cm->isFaderTouched(u, kP1mFader1), 2000);
+    settle(50);
+    QVERIFY2(!sentTo(p1m, kP1mFader1).contains(255), "the group's level was sent to a track's fader on expiry");
+    // A hand that keeps moving the fader keeps its touch.
+    QVERIFY(p1m.noteOn(1, 104, 127));
+    for (int i = 0; i < 8; ++i)
+    {
+        QVERIFY(p1m.raw(p1mFader(1, 60 + i)));
+        settle(50);
+    }
+    QVERIFY2(cm->isFaderTouched(u, kP1mFader1), "a moving hand's touch ran out");
+    QVERIFY(p1m.noteOn(1, 104, 0));
+    bt->clearTimeline();
+}
+
+/* Re-review 6: in Operate STOP held for a second stops a running Timeline
+   (a tap does nothing); SHIFT pressed during the hold lets the arming go
+   and is no emergency stop. */
+void SurfaceSim_Test::theP1mHoldsStopToStopARunningTimeline()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    QSignalSpy said(bt, &BoardTransport::said);
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    bt->setTimeline(tl.handler());
+    bt->setStopHoldMs(200);
+    QVERIFY(bt->setMode(u, BoardTransport::Timeline));
+    m_doc->setMode(Doc::Operate);
+    tl.playing = true;
+    // A tap: armed, let go too soon, nothing stops.
+    QVERIFY(p1m.tap(QStringLiteral("Stop")));
+    settle(300);
+    QCOMPARE(tl.stops, 0);
+    QVERIFY(said.last().first().toString().contains(QStringLiteral("let go too soon")));
+    // Held: the Timeline stops.
+    QVERIFY(p1m.press(QStringLiteral("Stop")));
+    QVERIFY(bt->isStopArming(u));
+    QTRY_COMPARE_WITH_TIMEOUT(tl.stops, 1, 2000);
+    QVERIFY(p1m.release(QStringLiteral("Stop")));
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    // SHIFT during the hold: let go of, not stopped, and no emergency stop.
+    tl.playing = true;
+    QVERIFY(p1m.press(QStringLiteral("Stop")));
+    QVERIFY(p1m.press(QStringLiteral("Shift")));
+    QVERIFY(!bt->isStopArming(u));
+    settle(400);
+    QCOMPARE(tl.stops, 1);
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    QVERIFY(p1m.release(QStringLiteral("Stop")));
+    QVERIFY(p1m.release(QStringLiteral("Shift")));
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    m_doc->setMode(Doc::Design);
+    bt->clearTimeline();
+}
+
+/* Re-review 4: the P1-M's F6 is every board's Blackout key: in Operate a
+   tap does nothing, a second's hold blacks out. */
+void SurfaceSim_Test::theP1msF6BlackoutIsHeldInOperate()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!iom->blackout());
+    QVERIFY(p1m.tap(QStringLiteral("F6")));
+    settle(1300);
+    QVERIFY2(!iom->blackout(), "a tap of F6 blacked out in Operate");
+    QVERIFY(p1m.press(QStringLiteral("F6")));
+    QTRY_VERIFY_WITH_TIMEOUT(iom->blackout(), 3000);
+    QVERIFY(p1m.release(QStringLiteral("F6")));
+    iom->setBlackout(false);
+    m_doc->setMode(Doc::Design);
+}
+
+/* Re-review 2, 3: Undo takes off only what that board placed (another
+   board's record on the universe stays); a saved bank past the show's last
+   group is clamped. */
+void SurfaceSim_Test::theBoardRecordIsTheBoardsOwn()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    ControlMap *cm = m_doc->controlMap();
+    // Another board's record on the same universe (a hand-set entry).
+    const quint32 other = 5000;
+    cm->notePlaced(u, other, ControlMap::Target());
+    QVERIFY(cm->isPlaced(u, other));
+    QVERIFY(cm->removePlaced(u, QStringLiteral("Some Other Board")) == 0);
+    QVERIFY(cm->isPlaced(u, kP1mFader1));     // the P1-M's entries stay for another board's undo
+    QVERIFY(cm->removePlaced(u, QStringLiteral("iCON P1-M")) > 0);
+    QVERIFY(!cm->isPlaced(u, kP1mFader1));
+    // A bank past the last group: clamped.
+    cm->setBoardBank(u, 40);
+    QCOMPARE(cm->transport()->bankOffset(u), 2);
 }
 
 void SurfaceSim_Test::theMcuScribbleStripSaysTheNames()
