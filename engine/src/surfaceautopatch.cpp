@@ -339,11 +339,11 @@ void SurfaceAutoPatch::seedJobs(quint32 u)
         {
             if (!given.isEmpty())
                 log->note(u, tr("Faders given: %1").arg(names.join(QStringLiteral(", "))));
-            else if (m_doc->fixtureGroups().isEmpty())
+            if (m_doc->fixtureGroups().isEmpty())
                 log->note(u, tr("Faders and their keys left free: the show has no fixture group yet. "
                                 "They take the show's first groups as you make them "
                                 "(Fixture Manager \u25b8 groups)."));
-            else
+            else if (given.isEmpty())
                 log->note(u, tr("Faders left free: their controls, or the show's groups, already have jobs"));
         }
     }

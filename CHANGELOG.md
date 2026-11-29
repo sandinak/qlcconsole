@@ -14,6 +14,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Fixed
 
+- **Boards on his bench (053, build 5237)**: an **APC40 mkII** (or any board the app knows) whose port was set long ago to listen on one MIDI channel only now hears every channel when it is set up or found, and its Board Log says so (his APC40 listened on channel 9 alone: no control worked); the **MaizeDMX**'s **GO** and **BACK** keys were swapped in its profile and map; the **iCON P1-M**'s Board Log says what of its defaults did not land and why (GO, Back, STOP and the Grand Master on another board of this computer, a show with no fixture group yet, the Master key and the touchscreen's SHIFT panel), its **PLAY** says in the footer where GO is, a group made later goes onto a strip it held empty, and a P1-M the show had patched with no jobs is given them; on macOS a board plugged back in, gone offline or renamed while the app runs is noticed (the MIDI plugin heard only "added" and "removed").
 - **RGB script crash in the JavaScript engine**: reading a script's properties ran the script's engine on the caller's thread, beside the maps the scripts' thread was making, and could crash the engine's memory clean-up (seen in CI's rgbscript_test). Every use of a script's engine is now on the scripts' thread.
 - **Rig view crash with many fixture types**: the rig view could crash
   while it drew fixtures across the cores, when one render thread met a

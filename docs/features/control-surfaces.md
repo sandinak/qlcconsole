@@ -779,7 +779,13 @@ were made):
   while they are selected; press it again to let them go. **SOLO** and
   **REC** are free.
 - These jobs are given the first time the board is set up here, as far as
-  the show has groups (the Board Log says which: *Faders given: …*). A
+  the show has groups (the Board Log says which: *Faders given: …*, or
+  that the show has no group yet; a group made later goes onto the strip
+  the board held empty for it, on the first bank). A board the show had
+  patched already with none of its jobs (patched by hand, or saved by an
+  older build) is given them when it is found. GO, Back, STOP or the Grand
+  Master that this computer has on another board stay there, and the
+  Board Log names that board (its PLAY then says so in the footer). A
   control that already has a job in the show keeps it, and a group whose
   level is already on another control is left there. **BANK** moves only
   the jobs the board placed itself to the next eight groups: a strip you
@@ -1604,6 +1610,42 @@ Start with the app open and a show loaded, every board unplugged.
    Stop without Shift, one after the other. *Expect:* one message at a time
    in the footer, never two drawn over each other, and never under another
    chip's words.
+
+**Board bring-up after build 5237 (053, his boards on dink)**
+
+Start with the app open, the show you tested 5237 with, every board unplugged.
+
+1. **APC40 mkII on a stale channel.** Plug in the APC40 mkII. *Expect:* its
+   Board Log (**▾ ▸ Board Log…**) has *APC40 mkII listened on MIDI channel 9
+   only (a setting from before) … it now hears every channel* the first time
+   only. Press a clip pad and move track fader 2. *Expect:* **IN** lines for
+   both, and the map shows them move.
+2. **Plugged back while the app runs.** Unplug the APC64 and the P1-M, wait
+   five seconds, plug them back. *Expect:* each one's *ready on universe N*
+   notice (or, if the show has them, its chip back, not grey), without
+   restarting the app. If the APC64 still never shows up: open **Audio MIDI
+   Setup ▸ MIDI Studio** and say whether the APC64 icon is greyed, and send
+   the Board Log of any board with the build number.
+3. **iCON P1-M beside the FaderPort.** With the FaderPort plugged in, plug in
+   the P1-M. *Expect:* its Board Log says *Not given here: GO, Back, STOP,
+   Grand Master (this computer's, on PreSonus FP2)* and, in a show with no
+   fixture group, *Faders and their keys left free: the show has no fixture
+   group yet*; a line about the **Master** key and the touchscreen's
+   **SHIFT** panel. Press **PLAY** on the P1-M. *Expect:* the footer says
+   *P1-M: this computer's GO is on PreSonus FP2.* Make a fixture group
+   (Fixture Manager). *Expect:* fader 1's map label is that group's level,
+   and the Board Log says *A new group: faders given …*.
+4. **MaizeDMX GO and BACK.** Set the MaizeDMX up (**Use It**) with no other
+   board holding GO and Back. Press the key printed **GO**. *Expect:* GO
+   (or the footer's *GO: …* if there is no list). Press **BACK**. *Expect:*
+   Back. Move each fader slowly over its whole travel with **▾ ▸ Board
+   Log…** open and **Copy** the log: send it if a fader still acts only
+   some of the time.
+5. **FaderPort Shift+Stop.** With the FaderPort holding the desk, hold
+   **Shift** and press **Stop**. *Expect:* ALL OFF. If not, copy its Board
+   Log at once and send it (it has the **IN** lines and why the STOP did
+   nothing), and say which universe(s) **Connections** shows the FaderPort
+   on.
 
 **FaderPort 2: what it really sends (053 boards)**
 

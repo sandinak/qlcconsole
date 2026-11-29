@@ -988,8 +988,8 @@ void SurfaceSim_Test::theMaizeDmxSeedsItsDefaults()
     QVERIFY2(maize.plug(), qPrintable(maize.lastError()));
     settle();
     DeskRecord *desk = m_doc->deskRecord();
-    QCOMPARE(desk->binding(DeskRecord::Go).channel, quint32(128 + 13));
-    QCOMPARE(desk->binding(DeskRecord::Back).channel, quint32(128 + 14));
+    QCOMPARE(desk->binding(DeskRecord::Go).channel, quint32(128 + 14));
+    QCOMPARE(desk->binding(DeskRecord::Back).channel, quint32(128 + 13));
     QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, quint32(10));
     QCOMPARE(desk->binding(DeskRecord::Stop).channel, quint32(128 + 29));
     runList(m_doc);
@@ -1410,7 +1410,7 @@ void SurfaceSim_Test::aGoneBoardHandsItsRolesToTheNewOne()
     QVERIFY(desk->canUndoCutOver());
     QVERIFY(desk->undoCutOver());
     QCOMPARE(desk->binding(DeskRecord::Go).identity, maizeId);
-    QCOMPARE(desk->binding(DeskRecord::Go).channel, quint32(128 + 13));
+    QCOMPARE(desk->binding(DeskRecord::Go).channel, quint32(128 + 14));
     QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, quint32(10));
     QVERIFY(!desk->canUndoCutOver());
     QVERIFY(!desk->seedDefaults());
@@ -3406,7 +3406,7 @@ void SurfaceSim_Test::theLampTestLightsEveryLampThenGivesThemBack()
     QVERIFY2(board.plug(), qPrintable(board.lastError()));
     SurfaceSetup *ss = m_doc->surfaceSetup();
     const QList<quint32> lamps = ss->lampChannels(0);
-    QVERIFY(lamps.contains(128 + 13));      // GO's lamp
+    QVERIFY(lamps.contains(128 + 14));      // GO's lamp
     QVERIFY(lamps.contains(173));           // LED 1
     ss->setLampTestStepMs(1);
     m_stub->m_feedback.clear();
