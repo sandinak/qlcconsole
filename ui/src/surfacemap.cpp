@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QRegularExpression>
 #include <QPainterPath>
 #include <cmath>
 #include <QFileDialog>
@@ -996,6 +997,37 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
                                    : QRectF(r.left() + 2, r.bottom() - s * 0.4, r.width() - 4, s * 0.38);
         p.drawText(at, Qt::AlignCenter, valueWords);
         p.setPen(text);
+    }
+    /* A mixer board's control too small for its words (the P1-M's stack of keys at 1024 px):
+       what the board prints on it, or its name, whole; nothing when even that is too wide
+       (the tooltip and the table say the job). Never a word cut through. */
+    if (m_stripBoard && !c.turns() && !textRect.isEmpty())
+    {
+        QFont minF = font();
+        minF.setPixelSize(8);
+        minF.setBold(true);
+        const QFontMetricsF mf(minF);
+        const QString read = words.isEmpty() ? c.face : words;
+        double widest = 0;
+        for (const QString &w : read.split(QRegularExpression(QStringLiteral("[ +]")), Qt::SkipEmptyParts))
+            widest = qMax(widest, mf.horizontalAdvance(w));
+        if (widest > textRect.width())
+        {
+            const QString legend = c.legend.isEmpty() ? c.face : c.legend;
+            if (mf.horizontalAdvance(legend) <= textRect.width())
+            {
+                QFont lf = font();
+                lf.setBold(true);
+                lf.setPixelSize(qMax(8, int(qMin(textRect.height() * 0.6, s * 0.3))));
+                lf = fittedLine(lf, legend, textRect.width());
+                p.setFont(lf);
+                p.drawText(textRect, Qt::AlignCenter, legend);
+                markCut(c.channel, legend, legend, lf, textRect.width());
+            }
+            else
+                m_painted.insert(c.channel, QString());
+            return;
+        }
     }
     if (roleLook)
     {

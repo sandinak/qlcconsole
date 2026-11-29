@@ -2281,6 +2281,7 @@ void SurfaceSim_Test::theIconP1mGrandMasterIsFader8OnlyWhileMasterIsLit()
     eighth->setMasterLevel(100);
     iom->setGrandMasterValue(200);
     settle();
+    QTest::qWait(600);      // past the Grand Master's dump window (GrandMasterPickup::DumpMs): what follows is a hand
     p1m.takeOutput();
 
     // Master off: a hand on fader 8 (note 111) moves group 8, the Grand Master stays.

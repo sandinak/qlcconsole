@@ -268,6 +268,7 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         const QJsonObject touchAlso = o.value(QStringLiteral("touchAlso")).toObject();
         for (auto it = touchAlso.begin(); it != touchAlso.end(); ++it)
             c.touchAlso.insert(it.key().toUInt(), quint32(it.value().toInt(-1)));
+        c.legend = o.value(QStringLiteral("legend")).toString();
         c.alsoFace = o.value(QStringLiteral("alsoFace")).toString();
         c.sensor = o.value(QStringLiteral("sensor")).toBool();
         l.m_controls << c;

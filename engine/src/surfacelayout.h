@@ -92,6 +92,10 @@ public:
         /** How a role on one of "also" reads when said ("alsoFace": "Fader 8
          *  with Master lit"); empty: the control's face. */
         QString alsoFace;
+        /** What the board prints on the key, short ("●", "S", "M", "Sel"):
+         *  drawn in its place when the job's words do not fit the control
+         *  (a mixer board's small keys); empty: its face. */
+        QString legend;
         /** "sensor": a touch sensor, not a key (a fader's own, no cap of
          *  its own to press): not counted among the keys. */
         bool sensor = false;
