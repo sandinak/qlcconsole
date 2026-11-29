@@ -55,6 +55,7 @@ private slots:
     void theShowSavesAndLoadsInTime();
     void theEngineKeepsItsFrame();
     void theStudioAndOverviewKeepUp();
+    void theOverviewKeepsNothingNewOnAStillLook();
     void whereAFrameGoes();
     void memoryStaysFlatOverAMinute();
 

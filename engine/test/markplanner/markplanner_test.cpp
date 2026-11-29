@@ -1162,3 +1162,574 @@ void MarkPlanner_Test::aCueThatClosesTheShutterDoesNotLightIt()
     m_mark->unmarkFixture(sid);
     planner.setEnabled(false);
 }
+
+/* Now (A dark), next (lights A, pan 128), later (lights only B). A is moved
+   in black for next; the operator GOes into next. Next plays from this
+   frame, but A is lit -- and the mark hands it over -- only once a frame
+   with next's level has gone out. The planner re-plans on a 300 ms timer:
+   one in between sees later as the next cue, and A not in it. It must not
+   let go of A and put its old look back then: next is running, and what
+   next draws on its own a frame later (a WLED look's effect) is not there
+   yet -- A would come up in its old look for that frame. GitHub's macOS
+   runner, starved, widened that gap until the re-plan fell in it: the
+   staff's snap GO went out with the whole of its old look
+   (wledshow_test, 2026-11-28). */
+void MarkPlanner_Test::aGoKeepsThePresetUntilItsCueLightsIt()
+{
+    Scene *now = new Scene(m_doc);
+    now->setName("Now");
+    now->setValue(m_fixtureB, 1, 100);
+    m_doc->addFunction(now);
+    Scene *next = new Scene(m_doc);
+    next->setName("Next");
+    next->setValue(m_fixtureA, 1, 200);     // Dimmer
+    next->setValue(m_fixtureA, 0, 128);     // Pan
+    m_doc->addFunction(next);
+    Scene *later = new Scene(m_doc);
+    later->setName("Later");
+    later->setValue(m_fixtureB, 1, 255);
+    m_doc->addFunction(later);
+    Chaser *chaser = new Chaser(m_doc);
+    chaser->setDuration(MasterTimer::tick() * 10);
+    chaser->addStep(now->id());
+    chaser->addStep(next->id());
+    chaser->addStep(later->id());
+    m_doc->addFunction(chaser);
+
+    Universe *uni = m_doc->inputOutputMap()->universes().first();
+    uni->setChannelDefaultValue(0, 10);     // A's pan, as an earlier cue left it
+
+    MasterTimer timer(m_doc);
+    chaser->start(&timer, FunctionParent::master());
+    timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 0);
+
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(true);
+    QVERIFY(m_mark->isMarked(m_fixtureA));
+    const QHash<quint32, uchar> held = m_mark->markedValues(m_fixtureA);
+    QCOMPARE(int(held.value(0)), 128);
+
+    // GO: next plays; no frame of it has reached the mark's hand-off yet.
+    ChaserAction go;
+    go.m_action = ChaserNextStep;
+    go.m_masterIntensity = 1.0;
+    go.m_stepIntensity = 1.0;
+    go.m_fadeMode = Chaser::FromFunction;
+    chaser->setAction(go);
+    for (int i = 0; i < 4 && chaser->currentStepIndex() != 1; ++i)
+        timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 1);
+    QVERIFY(next->isRunning());
+
+    // A re-plan now: later is next, and does not light A -- A stays as it is.
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(m_mark->isMarked(m_fixtureA));
+    QCOMPARE(m_mark->markedValues(m_fixtureA), held);
+    QCOMPARE(planner.plannedCount(), 1);
+
+    // Its frame goes out: the mark hands A to next, and the planner lets go.
+    handOff(m_doc, m_mark);
+    QVERIFY(!m_mark->isMarked(m_fixtureA));
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QCOMPARE(planner.plannedCount(), 0);
+    QCOMPARE(live(m_doc, 0), 128);          // next's pan, as moved in black
+    chaser->stop(FunctionParent::master());
+    for (int i = 0; i < 4; ++i)
+        timer.timerTick();
+
+    // Again, but next stops before it lights A: it was GO'd into, so the
+    // look it played stays -- let go of, not put back.
+    chaser->start(&timer, FunctionParent::master());
+    for (int i = 0; i < 4 && chaser->currentStepIndex() != 0; ++i)
+        timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 0);
+    uni->setChannelDefaultValue(0, 10);     // A's pan away from next's again
+    QCOMPARE(live(m_doc, 0), 10);
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(m_mark->isMarked(m_fixtureA));
+    ChaserAction darkGo = go;               // next at no level: A never lit
+    darkGo.m_stepIntensity = 0.0;
+    chaser->setAction(darkGo);
+    for (int i = 0; i < 4 && chaser->currentStepIndex() != 1; ++i)
+        timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 1);
+    handOff(m_doc, m_mark);                 // its frames go out: A stays dark
+    QVERIFY(m_mark->isMarked(m_fixtureA));
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(m_mark->isMarked(m_fixtureA));
+    chaser->stop(FunctionParent::master());
+    for (int i = 0; i < 4; ++i)
+        timer.timerTick();
+    QCoreApplication::processEvents();      // anything the mark had queued
+    QVERIFY(!next->isRunning());
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(!m_mark->isMarked(m_fixtureA));
+    QCOMPARE(planner.plannedCount(), 0);
+    QCOMPARE(live(m_doc, 0), 128);          // next's, as it played
+}
+
+/* Next is running already, elsewhere (a button, another list), dark there,
+   when A is moved in black for it in this list -- its pan held under now's.
+   The operator jumps past next. Next is still running, but no GO took this
+   list into it: the pre-set goes back, as for any cue jumped past, and is
+   not left held (shown, it would come up in next's look under the cue
+   after; a WLED's, UX-70). */
+void MarkPlanner_Test::aPresetForACueRunningElsewhereIsPutBackWhenJumpedPast()
+{
+    Scene *now = new Scene(m_doc);
+    now->setName("Now");
+    now->setValue(m_fixtureA, 0, 10);       // A's pan, now
+    now->setValue(m_fixtureB, 1, 100);
+    m_doc->addFunction(now);
+    Scene *next = new Scene(m_doc);
+    next->setName("Next");
+    next->setValue(m_fixtureA, 1, 200);     // Dimmer
+    next->setValue(m_fixtureA, 0, 128);     // Pan
+    m_doc->addFunction(next);
+    Scene *later = new Scene(m_doc);
+    later->setName("Later");
+    later->setValue(m_fixtureB, 1, 255);
+    m_doc->addFunction(later);
+    Chaser *chaser = new Chaser(m_doc);
+    chaser->setDuration(MasterTimer::tick() * 10);
+    chaser->addStep(now->id());
+    chaser->addStep(next->id());
+    chaser->addStep(later->id());
+    m_doc->addFunction(chaser);
+
+    MasterTimer timer(m_doc);
+    const FunctionParent button(FunctionParent::AutoVCWidget, 4242);
+    next->start(&timer, button);            // elsewhere, at no level
+    next->adjustAttribute(0.0, Function::Intensity);
+    timer.timerTick();
+    chaser->start(&timer, FunctionParent::master());
+    for (int i = 0; i < 3; ++i)
+        timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 0);
+    QVERIFY(next->isRunning());
+    QCOMPARE(live(m_doc, 1), 0);            // A dark
+    QCOMPARE(live(m_doc, 0), 10);           // under now's pan
+
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(true);
+    QVERIFY(m_mark->isMarked(m_fixtureA));
+
+    ChaserAction jump;
+    jump.m_action = ChaserSetStepIndex;
+    jump.m_stepIndex = 2;
+    jump.m_masterIntensity = 1.0;
+    jump.m_stepIntensity = 1.0;
+    jump.m_fadeMode = Chaser::FromFunction;
+    chaser->setAction(jump);
+    for (int i = 0; i < 4 && chaser->currentStepIndex() != 2; ++i)
+        timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 2);
+    QVERIFY(next->isRunning());             // still, from the button
+
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(!m_mark->isMarked(m_fixtureA));
+    QCOMPARE(planner.plannedCount(), 0);
+
+    chaser->stop(FunctionParent::master());
+    next->stop(button);
+    for (int i = 0; i < 4; ++i)
+        timer.timerTick();
+}
+
+/* A GO into next (A moved in black for it) that has not lit A yet -- here
+   a GO at no level, as a fade only starting -- and at once a GO on into
+   after, which brings A's level alone. The second GO stops next, and its
+   values settle at once; after lights A. A is lit: nothing of it moves --
+   not put back to its pan before next (that was a move on stage, found on
+   the pool by the review of 962976066). */
+void MarkPlanner_Test::aSecondGoBeforeTheFirstLightsItLeavesItsLook()
+{
+    Scene *now = new Scene(m_doc);
+    now->setName("Now");
+    now->setValue(m_fixtureB, 1, 100);
+    m_doc->addFunction(now);
+    Scene *next = new Scene(m_doc);
+    next->setName("Next");
+    next->setValue(m_fixtureA, 1, 200);     // Dimmer
+    next->setValue(m_fixtureA, 0, 128);     // Pan
+    m_doc->addFunction(next);
+    Scene *after = new Scene(m_doc);
+    after->setName("After");
+    after->setValue(m_fixtureA, 1, 255);    // A's level alone
+    m_doc->addFunction(after);
+    Chaser *chaser = new Chaser(m_doc);
+    chaser->setDuration(MasterTimer::tick() * 1000);
+    chaser->addStep(now->id());
+    chaser->addStep(next->id());
+    chaser->addStep(after->id());
+    m_doc->addFunction(chaser);
+
+    Universe *uni = m_doc->inputOutputMap()->universes().first();
+    uni->setChannelDefaultValue(0, 10);     // A's pan, as an earlier cue left it
+
+    MasterTimer timer(m_doc);
+    chaser->start(&timer, FunctionParent::master());
+    timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 0);
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(true);
+    QVERIFY(m_mark->isMarked(m_fixtureA));
+
+    ChaserAction go;
+    go.m_action = ChaserNextStep;
+    go.m_masterIntensity = 1.0;
+    go.m_stepIntensity = 1.0;
+    go.m_fadeMode = Chaser::FromFunction;
+    ChaserAction darkGo = go;
+    darkGo.m_stepIntensity = 0.0;
+    chaser->setAction(darkGo);
+    for (int i = 0; i < 4 && chaser->currentStepIndex() != 1; ++i)
+        timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 1);
+    handOff(m_doc, m_mark);
+    QVERIFY(m_mark->isMarked(m_fixtureA));  // not lit yet
+
+    chaser->setAction(go);
+    for (int i = 0; i < 4 && chaser->currentStepIndex() != 2; ++i)
+        timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 2);
+    handOff(m_doc, m_mark);                 // after lights A: handed over
+    QVERIFY(!m_mark->isMarked(m_fixtureA));
+    QVERIFY(live(m_doc, 1) > 8);            // A is lit
+
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QCOMPARE(planner.plannedCount(), 0);
+    for (int i = 0; i < 4; ++i)
+    {
+        timer.timerTick();
+        QVERIFY(live(m_doc, 1) > 8);
+        QCOMPARE(live(m_doc, 0), 128);      // lit, and where next left it
+    }
+
+    chaser->stop(FunctionParent::master());
+    for (int i = 0; i < 4; ++i)
+        timer.timerTick();
+}
+
+/* Next was running elsewhere when A was moved in black for it, and stopped
+   there since -- with no re-plan in between to see it stopped. A GO into
+   it now is a GO: a re-plan before its frame lights A keeps the pre-set
+   (it was taken for "running elsewhere" for good). */
+void MarkPlanner_Test::aCueStoppedElsewhereThenGoneIntoIsHandedOver()
+{
+    Scene *now = new Scene(m_doc);
+    now->setName("Now");
+    now->setValue(m_fixtureA, 0, 10);       // A's pan, now
+    now->setValue(m_fixtureB, 1, 100);
+    m_doc->addFunction(now);
+    Scene *next = new Scene(m_doc);
+    next->setName("Next");
+    next->setValue(m_fixtureA, 1, 200);     // Dimmer
+    next->setValue(m_fixtureA, 0, 128);     // Pan
+    m_doc->addFunction(next);
+    Scene *later = new Scene(m_doc);
+    later->setName("Later");
+    later->setValue(m_fixtureB, 1, 255);
+    m_doc->addFunction(later);
+    Chaser *chaser = new Chaser(m_doc);
+    chaser->setDuration(MasterTimer::tick() * 1000);
+    chaser->addStep(now->id());
+    chaser->addStep(next->id());
+    chaser->addStep(later->id());
+    m_doc->addFunction(chaser);
+
+    MasterTimer timer(m_doc);
+    const FunctionParent button(FunctionParent::AutoVCWidget, 4244);
+    next->start(&timer, button);            // elsewhere, at no level
+    next->adjustAttribute(0.0, Function::Intensity);
+    timer.timerTick();
+    chaser->start(&timer, FunctionParent::master());
+    for (int i = 0; i < 3; ++i)
+        timer.timerTick();
+    QCOMPARE(live(m_doc, 1), 0);
+    QCOMPARE(live(m_doc, 0), 10);
+
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(true);
+    QVERIFY(m_mark->isMarked(m_fixtureA));
+
+    next->stop(button);                     // the button lets it go,
+    for (int i = 0; i < 4; ++i)             // and no re-plan sees it stopped
+        timer.timerTick();
+    QVERIFY(!next->isRunning());
+
+    ChaserAction go;
+    go.m_action = ChaserNextStep;
+    go.m_masterIntensity = 1.0;
+    go.m_stepIntensity = 1.0;
+    go.m_fadeMode = Chaser::FromFunction;
+    chaser->setAction(go);
+    for (int i = 0; i < 4 && chaser->currentStepIndex() != 1; ++i)
+        timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 1);
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(m_mark->isMarked(m_fixtureA));  // GO'd into: kept for the hand-off
+
+    chaser->stop(FunctionParent::master());
+    for (int i = 0; i < 4; ++i)
+        timer.timerTick();
+}
+
+void MarkPlanner_Test::aJumpToACueThatLightsItLeavesItAsItIs_data()
+{
+    QTest::addColumn<bool>("handedOverFirst");
+    QTest::newRow("the hand-off, then the re-plan") << true;
+    QTest::newRow("the re-plan before the hand-off") << false;
+}
+
+/* A is moved in black for next; the operator jumps past it straight to
+   after, which brings A's level alone. Next never played, but A is lit
+   now: nothing of it moves -- after's own values take it as they are
+   (its pan where the pre-set left it), not put back to the pan before. A
+   fixture is only put back while it is dark
+   (aPresetIsPutBackWhenItsCueIsJumpedPast). */
+void MarkPlanner_Test::aJumpToACueThatLightsItLeavesItAsItIs()
+{
+    QFETCH(bool, handedOverFirst);
+    Scene *now = new Scene(m_doc);
+    now->setName("Now");
+    now->setValue(m_fixtureB, 1, 100);
+    m_doc->addFunction(now);
+    Scene *next = new Scene(m_doc);
+    next->setName("Next");
+    next->setValue(m_fixtureA, 1, 200);     // Dimmer
+    next->setValue(m_fixtureA, 0, 128);     // Pan
+    m_doc->addFunction(next);
+    Scene *after = new Scene(m_doc);
+    after->setName("After");
+    after->setValue(m_fixtureA, 1, 255);    // A's level alone
+    m_doc->addFunction(after);
+    Chaser *chaser = new Chaser(m_doc);
+    chaser->setDuration(MasterTimer::tick() * 1000);
+    chaser->addStep(now->id());
+    chaser->addStep(next->id());
+    chaser->addStep(after->id());
+    m_doc->addFunction(chaser);
+
+    Universe *uni = m_doc->inputOutputMap()->universes().first();
+    uni->setChannelDefaultValue(0, 10);     // A's pan, as an earlier cue left it
+
+    MasterTimer timer(m_doc);
+    chaser->start(&timer, FunctionParent::master());
+    timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 0);
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(true);
+    QVERIFY(m_mark->isMarked(m_fixtureA));
+
+    ChaserAction jump;
+    jump.m_action = ChaserSetStepIndex;
+    jump.m_stepIndex = 2;
+    jump.m_masterIntensity = 1.0;
+    jump.m_stepIntensity = 1.0;
+    jump.m_fadeMode = Chaser::FromFunction;
+    chaser->setAction(jump);
+    for (int i = 0; i < 4 && chaser->currentStepIndex() != 2; ++i)
+        timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 2);
+    QVERIFY(!next->isRunning());            // never played
+    QVERIFY(live(m_doc, 1) > 8);            // A lit by after
+    QCOMPARE(live(m_doc, 0), 128);          // where the pre-set has it
+
+    if (handedOverFirst)
+    {
+        handOff(m_doc, m_mark);
+        QVERIFY(!m_mark->isMarked(m_fixtureA));
+    }
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(!m_mark->isMarked(m_fixtureA));
+    QCOMPARE(planner.plannedCount(), 0);
+    for (int i = 0; i < 4; ++i)
+    {
+        timer.timerTick();
+        QVERIFY(live(m_doc, 1) > 8);
+        QCOMPARE(live(m_doc, 0), 128);      // lit: not moved
+    }
+
+    chaser->stop(FunctionParent::master());
+    for (int i = 0; i < 4; ++i)
+        timer.timerTick();
+}
+
+/* Next is started by a button, at no level, while this list still waits
+   on now: not this list's GO. The list then jumps past next; A, dark, is
+   put back, as for any cue jumped past -- not left in next's look as if
+   next had been GO'd into. */
+void MarkPlanner_Test::aCueStartedByAnotherIsNotThisListsGo()
+{
+    Scene *now = new Scene(m_doc);
+    now->setName("Now");
+    now->setValue(m_fixtureB, 1, 100);
+    m_doc->addFunction(now);
+    Scene *next = new Scene(m_doc);
+    next->setName("Next");
+    next->setValue(m_fixtureA, 1, 200);     // Dimmer
+    next->setValue(m_fixtureA, 0, 128);     // Pan
+    m_doc->addFunction(next);
+    Scene *later = new Scene(m_doc);
+    later->setName("Later");
+    later->setValue(m_fixtureB, 1, 255);
+    m_doc->addFunction(later);
+    Chaser *chaser = new Chaser(m_doc);
+    chaser->setDuration(MasterTimer::tick() * 1000);
+    chaser->addStep(now->id());
+    chaser->addStep(next->id());
+    chaser->addStep(later->id());
+    m_doc->addFunction(chaser);
+
+    Universe *uni = m_doc->inputOutputMap()->universes().first();
+    uni->setChannelDefaultValue(0, 10);     // A's pan, as an earlier cue left it
+
+    MasterTimer timer(m_doc);
+    chaser->start(&timer, FunctionParent::master());
+    timer.timerTick();
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(true);
+    QVERIFY(m_mark->isMarked(m_fixtureA));
+
+    const FunctionParent button(FunctionParent::AutoVCWidget, 4245);
+    next->start(&timer, button);            // a button, at no level
+    next->adjustAttribute(0.0, Function::Intensity);
+    for (int i = 0; i < 3; ++i)
+        timer.timerTick();
+    QVERIFY(next->isRunning());
+    QCOMPARE(chaser->currentStepIndex(), 0);
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(m_mark->isMarked(m_fixtureA));  // still next's, next still to come
+
+    ChaserAction jump;
+    jump.m_action = ChaserSetStepIndex;
+    jump.m_stepIndex = 2;
+    jump.m_masterIntensity = 1.0;
+    jump.m_stepIntensity = 1.0;
+    jump.m_fadeMode = Chaser::FromFunction;
+    chaser->setAction(jump);
+    for (int i = 0; i < 4 && chaser->currentStepIndex() != 2; ++i)
+        timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 2);
+    QCOMPARE(live(m_doc, 1), 0);            // A dark
+
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(!m_mark->isMarked(m_fixtureA));
+    QCOMPARE(planner.plannedCount(), 0);
+    QCOMPARE(int(uni->preGMValue(0)), 10);  // put back (next's own fader, still running, writes over it)
+
+    chaser->stop(FunctionParent::master());
+    next->stop(button);
+    for (int i = 0; i < 4; ++i)
+        timer.timerTick();
+}
+
+/* A fixture moved in black whose mode changes mid-show to one with no
+   master dimmer and no shutter: nothing says whether it is dark any more.
+   Let go of (the list jumps past its cue), it is not written to -- what
+   can't be told dark is not touched. */
+void MarkPlanner_Test::aFixtureThatCannotBeToldDarkIsNotPutBack()
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("TwoModes");
+    QLCChannel *pan = new QLCChannel();
+    pan->setName("Pan");
+    pan->setGroup(QLCChannel::Pan);
+    def->addChannel(pan);
+    QLCChannel *dim = new QLCChannel();
+    dim->setName("Dimmer");
+    dim->setGroup(QLCChannel::Intensity);
+    def->addChannel(dim);
+    QLCChannel *wheel = new QLCChannel();
+    wheel->setName("Colour wheel");
+    wheel->setGroup(QLCChannel::Colour);
+    def->addChannel(wheel);
+    QLCFixtureMode *full = new QLCFixtureMode(def);
+    full->setName("Full");
+    full->insertChannel(pan, 0);
+    full->insertChannel(dim, 1);
+    full->cacheHeads();
+    def->addMode(full);
+    QLCFixtureMode *plain = new QLCFixtureMode(def);
+    plain->setName("No dimmer");
+    plain->insertChannel(pan, 0);
+    plain->insertChannel(wheel, 1);
+    plain->cacheHeads();
+    def->addMode(plain);
+    Fixture *c = new Fixture(m_doc);
+    c->setFixtureDefinition(def, full);
+    c->setUniverse(0);
+    c->setAddress(20);
+    m_doc->addFixture(c);
+    const quint32 cid = c->id();
+    QVERIFY(c->masterIntensityChannel() != QLCChannel::invalid());
+
+    Scene *now = new Scene(m_doc);
+    now->setName("Now");
+    now->setValue(m_fixtureB, 1, 100);
+    m_doc->addFunction(now);
+    Scene *next = new Scene(m_doc);
+    next->setName("Next");
+    next->setValue(cid, 1, 200);            // Dimmer
+    next->setValue(cid, 0, 128);            // Pan
+    m_doc->addFunction(next);
+    Scene *later = new Scene(m_doc);
+    later->setName("Later");
+    later->setValue(m_fixtureB, 1, 255);
+    m_doc->addFunction(later);
+    Chaser *chaser = new Chaser(m_doc);
+    chaser->setDuration(MasterTimer::tick() * 1000);
+    chaser->addStep(now->id());
+    chaser->addStep(next->id());
+    chaser->addStep(later->id());
+    m_doc->addFunction(chaser);
+
+    Universe *uni = m_doc->inputOutputMap()->universes().first();
+    uni->setChannelDefaultValue(20, 10);    // C's pan, as an earlier cue left it
+
+    MasterTimer timer(m_doc);
+    chaser->start(&timer, FunctionParent::master());
+    timer.timerTick();
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(true);
+    QVERIFY(m_mark->isMarked(cid));
+    QCOMPARE(live(m_doc, 20), 128);
+
+    c->setFixtureDefinition(def, plain);    // its mode changed: no dimmer now
+    QCOMPARE(c->masterIntensityChannel(), QLCChannel::invalid());
+    QVERIFY(ShutterAutoOpen::closingShutters(c).isEmpty());
+
+    ChaserAction jump;
+    jump.m_action = ChaserSetStepIndex;
+    jump.m_stepIndex = 2;
+    jump.m_masterIntensity = 1.0;
+    jump.m_stepIntensity = 1.0;
+    jump.m_fadeMode = Chaser::FromFunction;
+    chaser->setAction(jump);
+    for (int i = 0; i < 4 && chaser->currentStepIndex() != 2; ++i)
+        timer.timerTick();
+    QCOMPARE(chaser->currentStepIndex(), 2);
+
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    QVERIFY(!m_mark->isMarked(cid));
+    QCOMPARE(int(uni->preGMValue(20)), 128); // nothing written
+    for (int i = 0; i < 3; ++i)
+    {
+        timer.timerTick();
+        QCOMPARE(live(m_doc, 20), 128);
+    }
+
+    chaser->stop(FunctionParent::master());
+    for (int i = 0; i < 4; ++i)
+        timer.timerTick();
+}

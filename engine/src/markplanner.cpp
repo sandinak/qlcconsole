@@ -19,6 +19,7 @@
 #include "markeffect.h"
 #include "cueoutput.h"
 #include "cuelookahead.h"
+#include "chaser.h"
 #include "showtreecontroller.h"
 #include "shutterautoopen.h"
 
@@ -53,18 +54,129 @@ void MarkPlanner::setEnabled(bool enable)
     emit enabledChanged(enable);
 }
 
-void MarkPlanner::clearPlanned()
+void MarkPlanner::clearPlanned(bool handOver)
 {
-    for (quint32 fid : m_planned)
+    noteStarted();
+    QSet<quint32> kept;
+    for (quint32 fid : std::as_const(m_planned))
         if (m_mark != nullptr && m_mark->isMarked(fid))
         {
+            if (handOver && handingOver(fid))
+            {
+                kept.insert(fid);
+                continue;
+            }
             m_mark->unmarkFixture(fid);
-            putBack(fid);
+            letGoOf(fid);
         }
-    m_planned.clear();
-    m_shutterHeld.clear();
-    m_before.clear();
-    m_plannedFor.clear();
+    m_planned = kept;
+    m_shutterHeld.intersect(kept);
+    for (auto it = m_before.begin(); it != m_before.end();)
+        it = kept.contains(it.key()) ? std::next(it) : m_before.erase(it);
+    for (auto it = m_plannedFor.begin(); it != m_plannedFor.end();)
+        it = kept.contains(it.key()) ? std::next(it) : m_plannedFor.erase(it);
+}
+
+void MarkPlanner::noteStarted()
+{
+    for (auto it = m_plannedFor.begin(); it != m_plannedFor.end(); ++it)
+    {
+        const Function *f = m_doc != nullptr ? m_doc->function(it->function) : nullptr;
+        const bool running = f != nullptr && f->isRunning();
+        if (!running)
+            it->wasRunning = false;     // stopped elsewhere: a start from now is a GO
+        else if (!it->wasRunning && atItsStep(*it))
+            it->started = true;
+    }
+}
+
+void MarkPlanner::slotFunctionRunning(quint32 id)
+{
+    /* running() is a fresh start (preRun): one running when it was planned
+       has stopped and started again since. A GO when its own list is at its
+       step; started by anything else (a button, a Show, a collection) it
+       is not this list's GO */
+    for (auto it = m_plannedFor.begin(); it != m_plannedFor.end(); ++it)
+        if (it->function == id)
+        {
+            it->wasRunning = false;
+            if (atItsStep(*it))
+                it->started = true;
+        }
+}
+
+bool MarkPlanner::atItsStep(const PlannedFor &p) const
+{
+    if (p.chaserId == Function::invalidId())
+        return true;                    // a Show's item: running is playing
+    const Chaser *list = m_doc != nullptr ? qobject_cast<const Chaser *>(m_doc->function(p.chaserId))
+                                          : nullptr;
+    return list != nullptr && list->isRunning() && list->currentStepIndex() == p.step;
+}
+
+void MarkPlanner::letGoOf(quint32 fid)
+{
+    /* Its cue was GO'd into: it played, and the fixture was (or is being)
+       lit by it -- what the pre-set held is that cue's, and a lit fixture
+       is never touched (put back now, it would move on stage: a second GO
+       straight after stops the first cue, and its values settle at once).
+       Only a cue that never started gets the fixture's old look back. */
+    /* Nor is one lit now by another cue -- a jump straight to a cue that
+       lights it: that cue's own values take it as they are; put back, it
+       would move on stage. Only a fixture still dark gets its old look
+       back, before anything shows it (UX-70). */
+    const bool started = m_plannedFor.value(fid).started;
+    if (started || !darkNow(fid))
+    {
+        m_before.remove(fid);
+        m_plannedFor.remove(fid);
+    }
+    else
+        putBack(fid);
+}
+
+bool MarkPlanner::darkNow(quint32 fid) const
+{
+    const Fixture *fxi = m_doc != nullptr ? m_doc->fixture(fid) : nullptr;
+    if (fxi == nullptr)
+        return true;
+    const QList<Universe *> unis = m_doc->inputOutputMap()->universes();
+    const quint32 master = fxi->masterIntensityChannel();
+    if (master != QLCChannel::invalid()
+        && liveValue(unis, int(fxi->universe()), int(fxi->address()) + int(master)) <= DARK_LEVEL)
+        return true;
+    const QVector<quint32> shutters = ShutterAutoOpen::closingShutters(fxi);
+    if (shutters.isEmpty())
+        return false;   // lit by its master, or nothing says (its mode changed since): not touched
+    for (quint32 c : shutters)
+    {
+        const quint32 abs = fxi->universeAddress() + c;
+        const int u = int(abs >> 9);
+        const uchar v = (u < unis.size() && unis.at(u) != nullptr)
+                ? unis.at(u)->postGMValue(int(abs & 511)) : 0;
+        if (!ShutterAutoOpen::closesAt(fxi->channel(c), v))
+            return false;               // a shutter open: lit
+    }
+    return true;                        // every shutter closed
+}
+
+bool MarkPlanner::handingOver(quint32 fid) const
+{
+    /* GO'd into the cue it was for: that cue plays, and the fixture is lit
+       -- the mark hands it over (MarkEffect) -- once a frame with its level
+       has gone out. Until then the pre-set stays: what the cue draws on its
+       own a frame later (a WLED look's effect) is not there yet, and let go
+       of and put back, the fixture would come up in its old look for that
+       frame. A busy machine widens that gap past a re-plan (every 300 ms).
+       Not lit after all: the cue stops (or the list moves on), and the
+       mark is let go of -- the look the cue played stays (letGoOf()). */
+    if (m_doc == nullptr || !m_plannedFor.contains(fid))
+        return false;
+    const PlannedFor p = m_plannedFor.value(fid);
+    const Function *forCue = m_doc->function(p.function);
+    if (forCue == nullptr || p.wasRunning || !forCue->isRunning())
+        return false;
+    return atItsStep(p);
 }
 
 QHash<quint32, uchar> MarkPlanner::withoutShutters(const Fixture *fxi,
@@ -137,7 +249,7 @@ QList<quint32> MarkPlanner::dangleFixtures() const
 
     QList<quint32> dangling;
     for (quint32 fid : marked)
-        if (!litSoon.contains(fid))
+        if (!litSoon.contains(fid) && !(m_planned.contains(fid) && handingOver(fid)))
             dangling << fid;
     std::sort(dangling.begin(), dangling.end());
     return dangling;
@@ -193,17 +305,9 @@ void MarkPlanner::evaluatePlan()
     const QSet<quint32> stillMarked(stillMarkedList.begin(), stillMarkedList.end());
     QSet<quint32> letGo = m_planned;
     letGo.subtract(stillMarked);
+    noteStarted();
     for (quint32 fid : std::as_const(letGo))
-    {
-        Function *forCue = m_doc->function(m_plannedFor.value(fid, Function::invalidId()));
-        if (forCue != nullptr && forCue->isRunning())
-        {
-            m_before.remove(fid);
-            m_plannedFor.remove(fid);
-        }
-        else
-            putBack(fid);
-    }
+        letGoOf(fid);
     m_planned.intersect(stillMarked);
     m_shutterHeld.intersect(m_planned);
 
@@ -211,7 +315,7 @@ void MarkPlanner::evaluatePlan()
         CueLookahead::upcoming(m_doc, HORIZON_MS);
     if (cues.isEmpty())
     {
-        clearPlanned();      // nothing driving cues → no pre-sets
+        clearPlanned(true);  // nothing driving cues → no pre-sets (a GO into the last one hands over)
         return;
     }
     const CueLookahead::UpcomingCue cue = cues.first();
@@ -219,7 +323,7 @@ void MarkPlanner::evaluatePlan()
     // is off and the list doesn't say On): release what we pre-set.
     if (!wantsMoveInBlack(cue))
     {
-        clearPlanned();
+        clearPlanned(true);
         return;
     }
     // Too soon to move in black? Leave existing pre-sets be, add nothing new.
@@ -247,7 +351,26 @@ void MarkPlanner::evaluatePlan()
             const quint32 abs = fxi->universeAddress() + vit.key();
             was.insert(vit.key(), liveValue(unis, int(abs >> 9), int(abs & 511)));
         }
-        m_plannedFor.insert(fid, cue.functionId);
+        PlannedFor &p = m_plannedFor[fid];
+        if (p.function != cue.functionId || p.chaserId != cue.chaserId || p.step != cue.step)
+        {
+            p.function = cue.functionId;
+            p.chaserId = cue.chaserId;
+            p.step = cue.step;
+            const Function *f = m_doc->function(cue.functionId);
+            p.wasRunning = f != nullptr && f->isRunning();
+            p.started = false;
+            if (f != nullptr)
+                connect(f, &Function::running, this, &MarkPlanner::slotFunctionRunning,
+                        Qt::UniqueConnection);
+        }
+        else if (p.wasRunning)
+        {
+            // Running elsewhere when it was planned, stopped since: a GO now is one
+            const Function *f = m_doc->function(cue.functionId);
+            if (f == nullptr || !f->isRunning())
+                p.wasRunning = false;
+        }
     };
 
     for (auto it = cueOut.constBegin(); it != cueOut.constEnd(); ++it)
@@ -269,6 +392,10 @@ void MarkPlanner::evaluatePlan()
         if (master == QLCChannel::invalid() && shutters.isEmpty())
             continue;                        // nothing that can keep it dark
 
+        // Handed over to the cue it was for, which plays now: not this one's.
+        if (m_planned.contains(fid) && m_plannedFor.value(fid).function != cue.functionId
+            && handingOver(fid))
+            continue;
         // Already ours → keep it (and refresh values for the current next-cue).
         // Skip the "would move" test: the mark itself now drives the non-intensity
         // channels, so they'd read as matching and it would oscillate.
@@ -336,17 +463,24 @@ void MarkPlanner::evaluatePlan()
     // Drop the planner's marks that are no longer wanted (cue advanced / changed).
     QSet<quint32> toRelease = m_planned;
     toRelease.subtract(desired);
+    QSet<quint32> handedOver;
     for (quint32 fid : toRelease)
-        if (m_mark->isMarked(fid))
+    {
+        if (!m_mark->isMarked(fid))
+            continue;
+        if (handingOver(fid))
         {
-            m_mark->unmarkFixture(fid);
-            putBack(fid);
+            handedOver.insert(fid);
+            continue;
         }
+        m_mark->unmarkFixture(fid);
+        letGoOf(fid);
+    }
 
     // Apply / refresh the desired pre-sets.
     for (quint32 fid : desired)
         m_mark->markFixture(fid, holdValues.value(fid));
 
-    m_planned = desired;
+    m_planned = desired + handedOver;
     m_shutterHeld.intersect(m_planned);
 }

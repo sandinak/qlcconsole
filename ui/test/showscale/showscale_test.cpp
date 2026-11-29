@@ -44,6 +44,11 @@
 #include <time.h>
 #endif
 #include <cstdio>
+#if defined(Q_OS_MACOS)
+#include <malloc/malloc.h>
+#elif defined(Q_OS_LINUX) && defined(__GLIBC__)
+#include <malloc.h>
+#endif
 
 #include "../../../engine/test/common/stdprelude.h"
 // The plugin is put in the Doc's cache by hand; the views are read inside.
@@ -60,6 +65,8 @@
 #undef private
 
 #include "systemprobe.h"
+#include "monitorproperties.h"
+#include "scenery.h"
 #include "qlcfixturedefcache.h"
 #include "rgbscriptscache.h"
 #include "inputoutputmap.h"
@@ -469,6 +476,8 @@ void ShowScale_Test::theEngineKeepsItsFrame()
     for (int u = 0; u < ScaleRig::kUniverses; ++u)
         before[u] = m_output->m_frames[u].load();
     const MasterTimer::FrameTiming t0 = mt->frameTiming();
+    QElapsedTimer window;
+    window.start();
     samples.on = true;
     for (int s = 0; s < 3; ++s)
     {
@@ -476,6 +485,7 @@ void ShowScale_Test::theEngineKeepsItsFrame()
         settle(1000);
     }
     samples.on = false;
+    const double windowMs = window.elapsed();
     const MasterTimer::FrameTiming t1 = mt->frameTiming();
     disconnect(c);
     int fewest = INT_MAX, most = 0, fewestAt = -1;
@@ -521,7 +531,34 @@ void ShowScale_Test::theEngineKeepsItsFrame()
     REPORT("universe frame tick-to-output p50 %.2f p95 %.2f p99 %.2f ms; sent per universe %d-%d (fewest: U%d)",
            histQuantile(0.5), histQuantile(0.95), histQuantile(0.99), fewest, most, fewestAt + 1);
 
-    QVERIFY(walls.size() > 50);
+    /* The timer ran every frame it had the chance to: a frame takes its
+       period, or its own time when it overran it, so the window held
+       windowMs over the frames' average of those (the frames' times
+       measured on the timer's thread; windowMs on this one, around the
+       sampling: a stall here lengthens it, which the slack and the scaling
+       below absorb) --
+       150 at 50 Hz on a machine that keeps up. CI's Linux coverage build
+       ran 45 in its 3 s (2026-11-28: ticks up to 584 ms, p95 287), and a
+       fixed "more than 50" failed it -- the count it can run is its own.
+       A timer that sat idle when it could have ticked falls short of it;
+       a slow machine does not. That is wall-clock, so a budget scaled to
+       the machine like its siblings (asserted in Release, as the late
+       frames and the p95 below), with at least 20 frames measured for that
+       p95 to read; in every build, that frames were measured at all (CI's
+       coverage build measured 20 in 4.3 s, 2026-11-29). */
+    double slotMs = 0;
+    for (double w : walls)
+        slotMs += qMax(periodMs, w);
+    const double chance = walls.empty() ? 0.0 : windowMs / (slotMs / double(walls.size()));
+    REPORT("  (%d frames in %.0f ms: the frames' own pace allowed %.0f)", int(walls.size()), windowMs, chance);
+    QVERIFY2(!walls.empty(), "no frame measured");
+#if defined(QT_NO_DEBUG)
+    QVERIFY2(walls.size() >= 20,            // where the p95 below is asserted
+             qPrintable(QString("only %1 frames measured").arg(walls.size())));
+#endif
+    BUDGET(double(walls.size()) * slowFactor() >= 0.8 * chance,
+           qPrintable(QString("the timer ran %1 frames where its frames' pace allowed %2")
+                      .arg(walls.size()).arg(chance)));
     // Every universe, every frame: as many sends as the timer had frames
     // (a frame or two either side at the window's edges).
     /* A machine running behind (a coverage build on CI: half the frames
@@ -693,15 +730,214 @@ void ShowScale_Test::whereAFrameGoes()
     mt->start();
 }
 
+/* The heap in use: what is allocated, not what the allocator holds on to.
+   On macOS every zone's in-use blocks are walked here, each zone locked
+   while it is read -- what heap(1) counts, to within a few blocks of its
+   413,000 on val. malloc_zone_statistics() is not that: on macOS 26's nano
+   allocator (val, 2026-11-28) its counts climbed 2,400 blocks a frame on a
+   still look, from 677,000 to 3.6 million over 1,200 frames, while heap(1)
+   and this walk held flat to 100 blocks; on macOS 27 the two agree.
+   Linux: mallinfo2(), every arena (no block count). Elsewhere: unknown. */
+struct HeapCount
+{
+    double mb = -1;         ///< -1: can't be asked here
+    double blocks = -1;     ///< -1: not counted here
+};
+
+#if defined(Q_OS_MACOS)
+namespace
+{
+struct HeapSum { quint64 bytes = 0, blocks = 0; };
+kern_return_t inProcessReader(task_t, vm_address_t address, vm_size_t, void **ptr)
+{
+    *ptr = reinterpret_cast<void *>(address);
+    return KERN_SUCCESS;
+}
+// Called with the zone locked: it must not allocate.
+void sumInUse(task_t, void *context, unsigned, vm_range_t *ranges, unsigned count)
+{
+    HeapSum *sum = static_cast<HeapSum *>(context);
+    for (unsigned i = 0; i < count; ++i)
+        sum->bytes += ranges[i].size;
+    sum->blocks += count;
+}
+}
+#endif
+
+static HeapCount heapInUse()
+{
+    HeapCount c;
+#if defined(Q_OS_MACOS)
+    vm_address_t *zones = nullptr;
+    unsigned count = 0;
+    if (malloc_get_all_zones(mach_task_self(), nullptr, &zones, &count) != KERN_SUCCESS)
+        return c;
+    HeapSum sum;
+    for (unsigned i = 0; i < count; ++i)
+    {
+        malloc_zone_t *zone = reinterpret_cast<malloc_zone_t *>(zones[i]);
+        if (zone == nullptr || zone->introspect == nullptr || zone->introspect->enumerator == nullptr)
+            continue;
+        zone->introspect->force_lock(zone);
+        zone->introspect->enumerator(mach_task_self(), &sum, MALLOC_PTR_IN_USE_RANGE_TYPE, zones[i],
+                                     inProcessReader, sumInUse);
+        zone->introspect->force_unlock(zone);
+    }
+    c.mb = double(sum.bytes) / 1048576.0;
+    c.blocks = double(sum.blocks);
+#elif defined(Q_OS_LINUX) && defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
+    const struct mallinfo2 mi = mallinfo2();
+    c.mb = double(mi.uordblks + mi.hblkhd) / 1048576.0;
+#endif
+    return c;
+}
+
+/* The Rig Overview on a look that holds still: the first cue going up,
+   the engine stopped, so nothing moves. Its frames throw the very same
+   rays, so after its first frames it keeps nothing new -- not a landing
+   (m_throws), not a pool's mesh (m_beamMeshes), not heap -- frame after
+   frame. A table that grows frame after frame shows here; in the show's
+   minute (memoryStaysFlatOverAMinute) the landings kept for moving beams
+   would hide it. A cloth hangs under each truss for it, so the beams
+   below land half on the cloth and half on the floor: a pool laid ray by
+   ray, whose mesh is kept (m_beamMeshes) -- whatever the first cue lights,
+   the mesh table is in the test. (One look, not the open stage as well:
+   on val a frame of this rig is 80 ms, and two looks took 12 s.)
+
+   Asserted: after 10 frames, 60 more keep under 0.5 MB and 500 blocks of
+   heap (macOS, Linux; the bytes alone on Linux). Clean code over the 60
+   (2026-11-28): val (macOS 26, Qt 6.9.3) +0.000 MB, +0 blocks; newaudio
+   (macOS 27, Qt 6.12.0) +0.000 MB, +0 (over 1,200 frames, -0.85 and
+   +0.03 MB). A leak injected into the overview's paint, 10 KB a frame,
+   kept +0.61 MB on val and +0.70 on newaudio; 200 KB a frame, +13.1 and
+   +12.2. The physical footprint is reported, not asserted: it settles for
+   hundreds of frames (val +4.7 MB over 1,200, pages the allocator keeps),
+   which is not something kept. */
+void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
+{
+    Doc *doc = m_app->doc();
+    MasterTimer *mt = doc->masterTimer();
+    MonitorProperties *props = doc->monitorProperties();
+    Monitor *mon = Monitor::instance();
+    QVERIFY(mon != nullptr);
+    StructureStudioView *overview = mon->stageOverviewView(true);
+    QVERIFY(overview != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(overview->isVisible(), 3000);
+    QElapsedTimer took;
+    took.start();
+    doc->setMode(Doc::Operate);
+    Function *list = doc->function(m_rig.cueChaser);
+    QVERIFY(list != nullptr);
+    // A cloth straight under each truss: the beams' pools split on them.
+    QList<quint32> cloths;
+    for (float y : { 7.0f, 11.0f, 2.0f })
+    {
+        Scenery *cloth = props->addScenery();
+        cloth->setKind(Scenery::Cyclorama);
+        cloth->setOriginX(10.5f);
+        cloth->setOriginY(y);
+        cloth->setWidth(22.0f);
+        cloth->setHeight(4.0f);
+        cloths << cloth->id();
+    }
+    list->start(mt, FunctionParent::master());
+    auto frame = [overview]() {
+        overview->repaint();
+        QCoreApplication::processEvents();
+    };
+    /* The first cue on its way up, until its beams' pools split on the
+       cloths -- not a time: CI's Linux coverage build had lit 660 rays and
+       no pool at 400 ms (2026-11-29). Then nothing moves. */
+    QElapsedTimer up;
+    up.start();
+    do
+    {
+        settle(100);
+        frame();
+    } while (overview->m_beamMeshes.isEmpty() && up.elapsed() < 10000);
+    mt->stop();
+    const int warmUp = 10, measured = 60;
+    struct Look { qsizetype throws = 0, meshes = 0, throwsAfter = 0, meshesAfter = 0; HeapCount from, to;
+                  double fpFrom = 0, fpTo = 0; };
+    auto still = [&]() {
+        Look l;
+        for (int i = 0; i < warmUp; ++i)
+            frame();
+        l.throws = overview->m_throws.size();
+        l.meshes = overview->m_beamMeshes.size();
+        l.fpFrom = residentMB();
+        l.from = heapInUse();
+        for (int i = 0; i < measured; ++i)
+            frame();
+        l.to = heapInUse();
+        l.fpTo = residentMB();
+        l.throwsAfter = overview->m_throws.size();
+        l.meshesAfter = overview->m_beamMeshes.size();
+        return l;
+    };
+    auto report = [&](const char *what, const Look &look) {
+        REPORT("still look, Rig Overview, %s: %lld landings, %lld meshes kept; over %d frames after %d: "
+               "heap %+.3f MB, %+.0f blocks; footprint %+.2f MB (reported)", what,
+               (long long)look.throwsAfter, (long long)look.meshesAfter, measured, warmUp,
+               look.to.mb - look.from.mb, look.from.blocks >= 0 ? look.to.blocks - look.from.blocks : 0.0,
+               look.fpTo - look.fpFrom);
+    };
+    const Look look = still();
+    report("cloths under the trusses", look);
+    for (quint32 id : cloths)
+        props->removeScenery(id);
+
+    REPORT("  (%.1f s)", took.elapsed() / 1000.0);
+    mt->start();
+    list->stop(FunctionParent::master());
+    settle(200);
+    doc->setMode(Doc::Design);
+
+    QVERIFY(look.throws > 0);                  // it does throw rays: the test means something
+    QVERIFY2(look.meshes > 0, "the cloths split no pool: the mesh table is not being tested");
+    QCOMPARE(look.throwsAfter, look.throws);    // and keeps no landing new
+    QCOMPARE(look.meshesAfter, look.meshes);    // nor a mesh
+    if (look.from.mb >= 0)
+        QVERIFY2(look.to.mb - look.from.mb < 0.5,
+                 qPrintable(QString("a still look kept %1 MB of heap over %2 frames")
+                            .arg(look.to.mb - look.from.mb, 0, 'f', 3).arg(measured)));
+    if (look.from.blocks >= 0)
+        QVERIFY2(look.to.blocks - look.from.blocks < 500,
+                 qPrintable(QString("a still look kept %1 heap blocks over %2 frames")
+                            .arg(look.to.blocks - look.from.blocks).arg(measured)));
+}
+
 /* A minute of the show (3,000 frames at 50 Hz), driven frame by frame so
    it takes the time the work does, not a minute: the timer's tick, every
    universe's frame, the values to the rig views as the app hands them
    over, a GO every two seconds. Resident memory after it against the show
-   loaded; and no growth over the second half (sampled every 5 s). */
+   loaded; and no growth over the second half (sampled every 5 s).
+
+   The Rig Overview is closed for it. What it keeps from frame to frame --
+   where each beam's rays landed (StructureStudioView::m_throws) -- grows
+   with the rays a moving show has it throw, up to its cap, and keeps the
+   room it grew to (a QHash does not shrink): it steps up 5-30 MB at a
+   time, whenever the beams the show lights and moves have thrown more rays
+   than it has room for. When that falls in the second half is the show's
+   order and the machine's pace, not a leak: GitHub's macOS runner
+   (2026-11-28) stepped up 7 MB at 35 s; on newaudio, over 300 s, the
+   table grew to 43 MB by 145 s and then held; with the overview closed
+   the same 300 s were flat to 0.3 MB. What the overview must not do --
+   keep anything new frame after frame -- is theOverviewKeepsNothingNew-
+   OnAStillLook's, where it can be told from a cache filling; here the
+   rest of the app (the engine, the scripts, the 2D plot drawing) is held
+   to flat. */
 void ShowScale_Test::memoryStaysFlatOverAMinute()
 {
     Doc *doc = m_app->doc();
     MasterTimer *mt = doc->masterTimer();
+    Monitor *mon = Monitor::instance();
+    QVERIFY(mon != nullptr);
+    StructureStudioView *overview = mon->stageOverviewView(false);
+    QVERIFY(overview != nullptr);           // open since theStudioAndOverviewKeepUp
+    overview->window()->close();
+    m_app->m_tab->setCurrentWidget(mon);    // the plot draws on
+    settle(200);
     mt->stop();                             // the frames are ours now
     startShow();
     const int perSecond = int(MasterTimer::frequency());

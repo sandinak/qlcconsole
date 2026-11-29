@@ -74,6 +74,28 @@ private slots:
     void aDarkWledIsMovedInBlackToItsNextLook();
     /** A cue jumped past: what was moved in black for it goes back. */
     void aPresetIsPutBackWhenItsCueIsJumpedPast();
+    /** A GO into the cue a fixture was moved in black for: a re-plan
+     *  before that cue's first frame lights it leaves the pre-set be. */
+    void aGoKeepsThePresetUntilItsCueLightsIt();
+    /** A cue running already elsewhere when its pre-set was made, then
+     *  jumped past: put back, not held. */
+    void aPresetForACueRunningElsewhereIsPutBackWhenJumpedPast();
+    /** A GO, and another before the first lit the fixture: the fixture,
+     *  lit by the second, keeps the first's look (never moved lit). */
+    void aSecondGoBeforeTheFirstLightsItLeavesItsLook();
+    /** A cue running elsewhere when planned, stopped there, then GO'd
+     *  into: handed over like any GO. */
+    void aCueStoppedElsewhereThenGoneIntoIsHandedOver();
+    /** A jump past the pre-set's cue to one that lights the fixture:
+     *  lit, it is not put back -- left as it is. */
+    void aJumpToACueThatLightsItLeavesItAsItIs_data();
+    void aJumpToACueThatLightsItLeavesItAsItIs();
+    /** The cue started by something else (a button) is not this list's
+     *  GO: jumped past, its dark fixture is put back. */
+    void aCueStartedByAnotherIsNotThisListsGo();
+    /** A fixture that can't be told dark (its mode changed to one with no
+     *  dimmer or shutter) is not written to when let go of. */
+    void aFixtureThatCannotBeToldDarkIsNotPutBack();
 
     /* A shutter is a dimmer too (2026-11-12) */
     /** "Closed" is the definition's close capabilities (a ShutterClose
