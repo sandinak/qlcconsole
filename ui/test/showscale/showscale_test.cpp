@@ -250,6 +250,12 @@ double slowFactor()
 #define BUDGET(cond, msg) do { if (!(cond)) qWarning("over budget (Debug build, not asserted): %s", msg); } while (0)
 #endif
 
+#if defined(Q_OS_UNIX) && defined(CLOCK_THREAD_CPUTIME_ID)
+static constexpr bool kThreadCpuClock = true;
+#else
+static constexpr bool kThreadCpuClock = false;
+#endif
+
 /** This thread's CPU time in ns (wall time where there is no such clock) */
 qint64 threadNs(const QElapsedTimer &wall)
 {
@@ -583,8 +589,13 @@ void ShowScale_Test::theEngineKeepsItsFrame()
            qPrintable(QString("a frame's p95 took %1 ms of its %2").arg(p95).arg(periodMs)));
     BUDGET(worst < periodMs * 1.25 * f,
            qPrintable(QString("the slowest frame took %1 ms of its %2").arg(worst).arg(periodMs)));
-    BUDGET(quantile(cpus, 0.95) < periodMs * 0.5 * f,
-           qPrintable(QString("a frame's p95 CPU was %1 ms").arg(quantile(cpus, 0.95))));
+    /* Only where the thread has a CPU clock: elsewhere (Windows) "CPU" is
+       the wall again, and one 15.625 ms scheduler slice on CI's two-core
+       runner failed it (2026-11-28/29) -- the wall's p95 above is the
+       budget there. */
+    if (kThreadCpuClock)
+        BUDGET(quantile(cpus, 0.95) < periodMs * 0.5 * f,
+               qPrintable(QString("a frame's p95 CPU was %1 ms").arg(quantile(cpus, 0.95))));
     BUDGET(double(late) <= double(frames) * (0.01 + 0.04 * (f - 1.0)),
            qPrintable(QString("%1 of %2 frames late").arg(late).arg(frames)));
     BUDGET(histQuantile(0.95) < periodMs * 0.25 * f,
