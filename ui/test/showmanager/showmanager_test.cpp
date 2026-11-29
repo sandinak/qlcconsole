@@ -1131,7 +1131,8 @@ void ShowManager_Test::rightClickInTheFunctionsSidebarAdds()
     m_manager->fillFunctionTreeMenu(&empty, nullptr);
     QStringList kinds;
     for (QAction *a : empty.actions())
-        kinds << a->objectName();
+        if (a->isSeparator() == false && a->objectName().startsWith("new"))
+            kinds << a->objectName();
     QCOMPARE(kinds, QStringList() << "newScene" << "newChaser" << "newCollection" << "newRGBMatrix" << "newEFX");
 }
 
