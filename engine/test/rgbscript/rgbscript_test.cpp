@@ -18,6 +18,9 @@
 */
 
 #include <QtTest>
+#include <QSemaphore>
+#include <atomic>
+#include <thread>
 
 #include "../common/stdprelude.h"
 #define private public
@@ -252,6 +255,77 @@ void RGBScript_Test::rgbMap()
         }
     }
     delete s;
+}
+
+void RGBScript_Test::propertiesOnScriptThread()
+{
+    /* A script's engine is its thread's alone: loadProperties() (runScripts
+       calls it from here) read the script on the caller's thread, beside the
+       maps the scripts' thread was making -- a crash in the engine's GC on
+       CI. It now runs on the scripts' thread, so while that thread is held
+       it cannot return. */
+    QScopedPointer<RGBScript> s(m_doc->rgbScriptsCache()->script("Stripes"));
+    QVERIFY(s->apiVersion() >= 2);
+
+    QSemaphore entered, held;
+    QVERIFY(RGBScript::runOnScriptThread([&entered, &held]() {
+        entered.release();
+        held.tryAcquire(1, 5000);
+    }));
+    QVERIFY(entered.tryAcquire(1, 5000));
+
+    std::atomic<bool> done { false };
+    bool loaded = false;
+    std::thread caller([&]() {
+        loaded = s->loadProperties();
+        done.store(true, std::memory_order_release);
+    });
+    QThread::msleep(300);
+    const bool ranBesideTheScriptsThread = done.load(std::memory_order_acquire);
+    held.release();
+    caller.join();
+    QVERIFY2(!ranBesideTheScriptsThread,
+             "loadProperties() ran on its caller's thread while the scripts' thread was busy");
+    QVERIFY(loaded);
+    QVERIFY(!s->properties().isEmpty());
+
+    /* The GUI's calls while maps run ahead on the scripts' thread (what a
+       running matrix does): none of them may touch the engine beside it */
+    std::atomic<int> queued { 0 };
+    std::atomic<int> made { 0 };
+    /* A failed check returns: the jobs, which use these, run first */
+    struct Drain { ~Drain() { RGBScript::waitForScriptThread(); } } drain;
+    RGBScript *script = s.data();
+    QElapsedTimer t;
+    t.start();
+    int round = 0;
+    while (t.elapsed() < 1500)
+    {
+        while (queued.load(std::memory_order_acquire) < 4)
+        {
+            queued.fetch_add(1, std::memory_order_acq_rel);
+            const int step = round % 8;
+            QVERIFY(RGBScript::runOnScriptThread([script, step, &queued, &made]() {
+                RGBMap map;
+                script->rgbMap(QSize(16, 16), 0xff0000, step, map);
+                if (!map.isEmpty())
+                    made.fetch_add(1, std::memory_order_relaxed);
+                queued.fetch_sub(1, std::memory_order_acq_rel);
+            }));
+        }
+        QVERIFY(script->loadProperties());
+        QVERIFY(!script->properties().isEmpty());
+        const QString orientation = (round % 2) ? "Vertical" : "Horizontal";
+        QVERIFY(script->setProperty("orientation", orientation));
+        QCOMPARE(script->property("orientation"), orientation);
+        QVERIFY(script->propertiesAsStrings().contains("orientation"));
+        QVERIFY(script->acceptColors() >= 0);
+        QVERIFY(!script->name().isEmpty());
+        round++;
+    }
+    RGBScript::waitForScriptThread();
+    QCOMPARE(queued.load(), 0);
+    QVERIFY(made.load() > 0);
 }
 
 void RGBScript_Test::runScripts()
