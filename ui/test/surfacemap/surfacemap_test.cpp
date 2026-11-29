@@ -2464,6 +2464,42 @@ void SurfaceMap_Test::keyLabelsAtTheRealKeySizes()
     MeasurementUnits::setPreferredLength(MeasurementUnits::Feet);
 }
 
+void SurfaceMap_Test::keyLabelsDialogShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    const QString prefix = qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"));
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SimMidiDevice pmj(m_doc, m_stub, QStringLiteral("PMJ Black 1"), 1, kPmj, profile("PMJ-Black-1.qxi"));
+    QVERIFY2(pmj.plug(), qPrintable(pmj.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    const QList<QSize> sizes = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    const QStringList boards = { QStringLiteral("apc40"), QStringLiteral("pmj") };
+    for (int b = 0; b < boards.size(); ++b)
+    {
+        SurfaceMapView *mv = maps.view(b);
+        QVERIFY2(mv != nullptr, qPrintable(boards.at(b)));
+        for (const QSize &size : sizes)
+        {
+            SurfaceKeyLabelsDialog dlg(mv);
+            // The dialog as its window gives it: never taller than the screen it is on.
+            dlg.resize(dlg.sizeHint().boundedTo(QSize(size.width() - 200, size.height() - 160)));
+            dlg.show();
+            settle();
+            QVERIFY(dlg.grab().save(QStringLiteral("%1/%2-keylabels-%3-%4x%5.png")
+                                        .arg(dir, prefix, boards.at(b)).arg(size.width()).arg(size.height())));
+            dlg.setTapeMm(12);
+            settle();
+            QVERIFY(dlg.grab().save(QStringLiteral("%1/%2-keylabels-%3-tape-%4x%5.png")
+                                        .arg(dir, prefix, boards.at(b)).arg(size.width()).arg(size.height())));
+        }
+    }
+}
+
 void SurfaceMap_Test::theMapScrollsRatherThanClips()
 {
     SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));

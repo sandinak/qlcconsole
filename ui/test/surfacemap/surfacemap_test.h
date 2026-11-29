@@ -157,6 +157,9 @@ private slots:
      *  as a PDF; tape labels at 180 dpi for the 12, 18 and 24 mm tapes as
      *  PNGs and a PDF; sizes through the units setting. */
     void keyLabelsAtTheRealKeySizes();
+    /** Print Key Labels…: the dialog at three window sizes, on the APC40 mkII
+     *  (frosted pads) and the PMJ (caps); shots only (QLC_SHOT_DIR). */
+    void keyLabelsDialogShots();
     /** A map never clips: under its smallest cell it asks for the width. */
     void theMapScrollsRatherThanClips();
     /** The chip's ▾ (and a right-click): Map, Send Init Again, Profile ▸
