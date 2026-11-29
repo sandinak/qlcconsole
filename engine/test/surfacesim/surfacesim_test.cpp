@@ -527,8 +527,9 @@ void SurfaceSim_Test::aStateDumpFiresNoDeskRole()
     });
     auto count = [&commands](ShowControl::Command c) { return int(commands.count(int(c))); };
 
-    // The path works: a tap on the board is one ALL OFF, one GO.
-    QVERIFY(pmj.tap(QStringLiteral("Favorites")));
+    // The path works: the stop chord on the board is one ALL OFF (a STOP on a lone PMJ key is
+    // refused: its stop is Set + O), a tap one GO.
+    QVERIFY(pmj.chord({ QStringLiteral("Set"), QStringLiteral("O") }));
     QVERIFY(pmj.tap(QStringLiteral("Go")));
     settle();
     QCOMPARE(count(ShowControl::AllOff), 1);
@@ -666,7 +667,10 @@ void SurfaceSim_Test::deskLampsAreTheControlMaps()
     QCOMPARE(dev.lamp(goCh), goReady);
 
     // The desk's STOP pressed: ALL OFF. The stop's light says it; GO goes dark.
-    QVERIFY(dev.tap(QStringLiteral("#%1").arg(stopCh)));
+    if (pmj)
+        QVERIFY(dev.chord({ QStringLiteral("Set"), QStringLiteral("O") }));     // the PMJ's stop is a chord
+    else
+        QVERIFY(dev.tap(QStringLiteral("#%1").arg(stopCh)));
     settle(20);
     QTRY_COMPARE(cm->controlLamp(0, stopCh), ControlMap::LampStopped);
     settle(20);
@@ -1787,8 +1791,8 @@ void SurfaceSim_Test::identifyHoldsTheKeysJobs()
     QCOMPARE(count(ShowControl::Go), 0);
     QCOMPARE(count(ShowControl::Back), 0);
     QVERIFY2(!sc->isRunning(), "1-Down played its scene during Identify");
-    // The desk's STOP still stops.
-    QVERIFY(pmj.tap(QStringLiteral("Favorites")));
+    // The desk's STOP still stops (the PMJ's is Set + O).
+    QVERIFY(pmj.chord({ QStringLiteral("Set"), QStringLiteral("O") }));
     settle();
     QCOMPARE(count(ShowControl::AllOff), 1);
 

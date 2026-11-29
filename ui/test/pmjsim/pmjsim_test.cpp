@@ -610,7 +610,7 @@ void PmjSim_Test::theDesksStopIsLitOnThePmj()
     QCOMPARE(m_pmj->lamp(goKey), 127);
 
     // The desk's STOP pressed: ALL OFF, and its key blinks lit and dim.
-    QVERIFY(m_pmj->tap(QStringLiteral("Favorites"), 30));
+    QVERIFY(m_pmj->chord({ QStringLiteral("Set"), QStringLiteral("O") }, 30));     // the PMJ's stop is Set + O
     settle(30);
     QTRY_VERIFY(doc->outputRuleKeeper()->emergencyStopped());
     QTRY_COMPARE(m_pmj->lamp(fav), 15);
