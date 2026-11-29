@@ -417,8 +417,9 @@ a click opens its map.
   GO, Back, STOP and Grand Master is gone (unplugged, not here) and a new
   surface with defaults for them is patched or found, the roles move to it
   by themselves; the notice line says so (*GO, Back, STOP and Grand Master
-  moved to APC64 from FaderPort 2.*) with **Undo**, which puts them back and
-  keeps them there. While the old board is still plugged in nothing moves:
+  moved to APC64 from FaderPort 2.*) with **Undo**, which puts them back,
+  keeps them there and also undoes that board's automatic set-up (one
+  click, one set-up undone). While the old board is still plugged in nothing moves:
   the new one gets only the roles nobody holds, and the rest when the old
   board lets go of them (cleared, or its Learn replaced). Its own STOP key
   or fader then says where that job is (*FaderPort: this computer's STOP is
@@ -1350,7 +1351,12 @@ APC64's display). It goes on the universe it had on this computer last time
 when that one is free, else on the first free universe (a new one when
 none is). A notice says so, *Akai APC40 mkII ready on universe 5*, with
 **Undo**: Undo lets it go, and it is not set up by itself again on this
-computer until you patch it by hand. A board the show already has, or
+computer until you patch it by hand. The desk roles that set-up gave the
+board (GO, Back, STOP, Grand Master) go with it, so the Desk chip never
+asks you to patch a board you just undid; a role you bound by hand stays, and a role that set-up took over from another
+board goes back to it. Roles seeded in an earlier session of the app are not
+released (they are then like roles you bound).
+A board the show already has, or
 waits for while it is unplugged, is left to the show's own patch.
 
 **A board already patched is put right.** When a board the show has comes

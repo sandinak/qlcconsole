@@ -1061,6 +1061,15 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
                 cut.was << m_bindings[role];
             }
             m_bindings[role] = b;
+            if (cutting && m_seededBinding.contains(int(role)))
+                m_below[int(role)].append({ m_seededBinding.value(int(role)), m_seededWas.value(int(role)) });
+            else
+                m_below.remove(int(role));
+            m_seededBinding.insert(int(role), b);
+            if (cutting)
+                m_seededWas.insert(int(role), cut.was.last());
+            else
+                m_seededWas.remove(int(role));
             m_lastUniverses[role] = kInvalid;
             if (deferred.removeAll(dk) > 0)
                 marked = true;
@@ -1098,6 +1107,81 @@ bool DeskRecord::seedFor(quint32 cutOverOn, bool cutOverAll)
         }
     }
     return learnedAny;
+}
+
+bool DeskRecord::releaseSeeded(const QString &identity)
+{
+    if (identity.isEmpty() || isLocked())
+        return false;
+    bool any = false;
+    for (int r = 0; r < RoleCount; ++r)
+    {
+        const auto it = m_seededBinding.constFind(r);
+        if (it == m_seededBinding.constEnd())
+            continue;
+        if (it->identity == identity)
+        {
+            // The top claim: what it took over goes back (to the claim under it, or the original).
+            if (m_bindings[r] == *it)
+            {
+                const Binding was = m_seededWas.value(r);
+                if (was.isSet())
+                    m_cutRefused.insert(identity + QLatin1Char('|') + was.identity);
+                m_bindings[r] = was;
+                m_lastUniverses[r] = kInvalid;
+                any = true;
+            }
+            QList<Claim> &below = m_below[r];
+            if (below.isEmpty())
+            {
+                m_seededBinding.remove(r);
+                m_seededWas.remove(r);
+            }
+            else
+            {
+                m_seededBinding.insert(r, below.last().seeded);
+                m_seededWas.insert(r, below.last().was);
+                below.removeLast();
+            }
+            continue;
+        }
+        // A claim under the top: taken out, the claim above it takes over what it had replaced.
+        QList<Claim> &below = m_below[r];
+        for (int i = below.size() - 1; i >= 0; --i)
+            if (below.at(i).seeded.identity == identity)
+            {
+                const Binding was = below.at(i).was;
+                if (i + 1 < below.size())
+                    below[i + 1].was = was;
+                else
+                    m_seededWas.insert(r, was);
+                below.removeAt(i);
+                break;
+            }
+    }
+    if (m_cut.newIdentity == identity)
+        m_cut = CutOver();
+    if (m_cutAnnounced.endsWith(identity))
+        m_cutAnnounced.clear();     // its next cut-over is announced again
+    QStringList seeded = seededDevices();
+    if (seeded.removeAll(identity) > 0)
+        QSettings().setValue(settingsGroup() + QLatin1Char('/') + kSeeded, seeded);
+    // The roles it was waiting for from another board go with it.
+    QStringList deferred = deferredRoles();
+    const QString prefix = identity + QLatin1Char('|');
+    const int before = deferred.size();
+    for (int i = deferred.size() - 1; i >= 0; --i)
+        if (deferred.at(i).startsWith(prefix))
+            deferred.removeAt(i);
+    if (deferred.size() != before)
+        QSettings().setValue(settingsGroup() + QLatin1Char('/') + kDeferred, deferred);
+    if (any)
+    {
+        save();
+        rebind();
+        emit changed();
+    }
+    return any;
 }
 
 bool DeskRecord::undoCutOver()

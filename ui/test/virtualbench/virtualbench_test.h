@@ -142,6 +142,22 @@ private slots:
      *  Undo); undone while unplugged, set up again it is back on its own
      *  universe, not a fresh one. */
     void aBoardsChipGreysUnpluggedAndGoesOnUndo();
+    /** Bench 5237: a board's set-up undone lets go of the desk roles it
+     *  seeded (only those), so the Desk chip never says "not patched" for it,
+     *  and the cut-over notice's Undo undoes that set-up as well. */
+    void undoingASetUpReleasesTheDeskRolesItSeeded();
+    void aHandBoundRoleStaysWhenItsSetUpIsUndone();
+    void theCutOverNoticesUndoUndoesTheSetUpToo();
+    /** Review of the above: another board of the same model is never released,
+     *  a later cut-over does not strand an earlier one, a locked desk or a
+     *  stale notice leaves the set-up alone. */
+    void undoingASetUpNeverReleasesAnotherBoardOfTheSameModel();
+    void undoingACutOverBoardHandsBackWhatALaterCutOverLeft();
+    void aLockedDeskOrAStaleNoticeLeavesTheSetUpAlone();
+    /** A chain A -> B -> C of boards each taking STOP: undone in either order,
+     *  it ends on A, never on a board whose set-up was undone. */
+    void aChainOfCutOversUndoneBThenCEndsOnTheFirstBoard();
+    void aChainOfCutOversUndoneCThenBEndsOnTheFirstBoard();
     /** Bench 5 (5.6): Connections ▸ Devices' pane lists a board plugged in
      *  after the pane was made (the PMJ), and a feedback chosen on another
      *  port of it (the RTP session) stays chosen, never back on the input's. */
@@ -162,6 +178,7 @@ private slots:
 
 
 private:
+    void chainOfCutOvers(bool bFirst);
     QLCIOPlugin *midi() const;
     quint32 universeOf(const QString &device) const;
     /** Empty when the footer shows at most one message, drawn over no chip. */

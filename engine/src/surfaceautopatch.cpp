@@ -293,6 +293,7 @@ quint32 SurfaceAutoPatch::setUp(QLCIOPlugin *plugin, const QString &device, cons
     if (!iom->setInputPatch(u, plugin->name(), device, quint32(line), profile))
     {
         m_patched.remove(u);
+        m_deskId.remove(u);
         if (why != nullptr)
             *why = tr("%1 could not be opened").arg(device);
         return UINT_MAX;
@@ -314,6 +315,8 @@ quint32 SurfaceAutoPatch::setUp(QLCIOPlugin *plugin, const QString &device, cons
     }
     seedJobs(u);
     noteWhatWaits(u);
+    if (DeskRecord *dr = m_doc->deskRecord())
+        m_deskId.insert(u, dr->identityOfUniverse(u));
     emit autoPatched(u, profile, device);
     emit devicesChanged();
     return u;
@@ -487,6 +490,11 @@ bool SurfaceAutoPatch::undo(quint32 universe)
     if (device.isEmpty())
         return false;
     m_patched.remove(universe);
+    DeskRecord *desk = m_doc->deskRecord();
+    QString deskId = desk != nullptr ? desk->identityOfUniverse(universe) : QString();
+    if (deskId.isEmpty())
+        deskId = m_deskId.value(universe);      // unplugged: as it was set up
+    m_deskId.remove(universe);
     /* Its feedback too, kept offline as well (undone while it was
        unplugged): a universe left with it is not free, and the board's
        next set-up went to a fresh one. */
@@ -499,6 +507,9 @@ bool SurfaceAutoPatch::undo(quint32 universe)
         iom->setOutputPatch(universe, KOutputNone, QString(), 0, true);
     iom->setInputPatch(universe, KInputNone, QString(), QLCIOPlugin::invalidLine());
     setDeclined(device, true);
+    // The desk roles its set-up seeded go with it (not the ones a person bound).
+    if (desk != nullptr)
+        desk->releaseSeeded(deskId);
     // What the set-up gave the show goes with it: its faders' jobs, its Encoder bank.
     if (ControlMap *cm = m_doc->controlMap())
     {
@@ -630,6 +641,7 @@ quint32 SurfaceAutoPatch::setUpPad(QLCIOPlugin *plugin, const QString &device, q
     if (!patched)
     {
         m_patched.remove(u);
+        m_deskId.remove(u);
         return UINT_MAX;
     }
     m_padStandIns.insert(u, device);
@@ -669,6 +681,7 @@ void SurfaceAutoPatch::slotInputSlotChanged(quint32 universe)
         if (uni != nullptr && uni->hasInputSlot())
             continue;       // a slot of its own: the show's
         m_patched.remove(u);
+        m_deskId.remove(u);
         m_settingUpPad = true;
         iom->setInputPatch(u, KInputNone, QString(), QLCIOPlugin::invalidLine());
         m_settingUpPad = false;

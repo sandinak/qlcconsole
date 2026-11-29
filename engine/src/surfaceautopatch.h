@@ -185,6 +185,7 @@ private:
     int m_delayMs = 400;
     QHash<QString, QSet<QString>> m_present;     ///< plugin -> its input lines
     QHash<quint32, QString> m_patched;           ///< universe -> device, this session
+    QHash<quint32, QString> m_deskId;            ///< universe -> the board's desk identity at set-up (undo while unplugged)
     QHash<quint32, QString> m_padStandIns;       ///< universe -> pad set up by itself (setUpPad())
     bool m_settingUpPad = false;                 ///< our own setInputPatch() in progress
     QSet<QString> m_asked;                       ///< asked this session
