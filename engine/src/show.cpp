@@ -814,13 +814,7 @@ void Show::setPause(bool enable)
 void Show::write(MasterTimer* timer, QList<Universe *> universes)
 {
     if (isPaused())
-    {
-        // The runner's write() is skipped while paused, so hand it the pause
-        // here: the children (a song above all) pause with the playhead.
-        if (m_runner != NULL)
-            m_runner->applyPendingPause();
         return;
-    }
 
     m_runner->write(timer, universes);
 }

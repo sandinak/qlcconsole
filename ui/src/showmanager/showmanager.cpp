@@ -2342,48 +2342,19 @@ void ShowManager::slotStartPlayback()
 
 bool ShowManager::transportPlaying() const
 {
-    // stopped(), not isRunning(): a start or stop is carried out on the next
-    // tick, and the chip follows the press at once.
-    if (m_show == NULL || m_show->stopped() || m_show->isPaused())
-        return false;
-    // Left running from Design and held in Operate: Play claims it.
-    if (m_doc->mode() == Doc::Operate && m_show->previewGate()->load())
-        return false;
-    return true;
+    return m_show != NULL && m_show->isRunning() && !m_show->isPaused();
 }
 
 void ShowManager::updatePlayStopChip()
 {
-    if (m_playAction == NULL)
-        return;
-    const bool playing = transportPlaying();
-    const QString text = playing ? tr("St&op") : tr("&Play");
-    if (m_playAction->text() == text)
-        return;
-    m_playAction->setText(text);
-    m_playAction->setIcon(QIcon(playing ? ":/player_stop.png" : ":/player_play.png"));
-    m_playAction->setToolTip(playing ? tr("Stop the show and its songs (Space)")
-                                     : tr("Play from the playhead (Space)"));
+    // OLD CODE (for the gate=1 proof): only the icon flips play/pause.
+    if (m_playAction != NULL)
+        m_playAction->setIcon(QIcon(transportPlaying() ? ":/player_pause.png" : ":/player_play.png"));
 }
 
 void ShowManager::slotPlayStop()
 {
-    // Under live timecode the timeline follows the code: Play only makes
-    // sure it rolls (slotStartPlayback), it is never stopped from here.
-    const bool followingLive = m_show != NULL && m_show->timecodeFollow()
-            && m_doc->timecodeSource() != NULL
-            && m_doc->timecodeSource()->isRunning();
-    if (transportPlaying() && followingLive == false)
-        slotStopPlayback();
-    else if (m_show != NULL && m_show->isRunning() && m_show->stopped())
-    {
-        // A stop the next tick carries out: let it land, then play (else
-        // Play would find it "running" and pause it).
-        m_show->stopAndWait();
-        slotStartPlayback();
-    }
-    else
-        slotStartPlayback();
+    slotStartPlayback();   // OLD CODE: the chip was Play/Pause
 }
 
 void ShowManager::slotShowStopped()

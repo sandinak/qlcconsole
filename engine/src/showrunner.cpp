@@ -185,24 +185,6 @@ void ShowRunner::setPause(bool enable)
     m_pausePendingValue = enable;
 }
 
-void ShowRunner::applyPendingPause()
-{
-    // Apply a pause/resume requested from the GUI thread (transport Pause), on
-    // the timer thread so we don't race write()'s own m_runningQueue mutation.
-    bool doPause = false, pauseVal = false;
-    {
-        QMutexLocker locker(&m_tcMutex);
-        if (m_pausePending)
-        {
-            doPause = true;
-            pauseVal = m_pausePendingValue;
-            m_pausePending = false;
-        }
-    }
-    if (doPause)
-        applyPauseToChildren(pauseVal);
-}
-
 void ShowRunner::applyPauseToChildren(bool enable)
 {
     // Timer-thread only (write()). Freeze every child on MTC-stop: the
@@ -582,7 +564,20 @@ void ShowRunner::write(MasterTimer *timer, const QList<Universe*> &universes)
         m_tcHolding = false;
     }
 
-    applyPendingPause();
+    // Apply a pause/resume requested from the GUI thread (transport Pause), on
+    // the timer thread so we don't race write()'s own m_runningQueue mutation.
+    bool doPause = false, pauseVal = false;
+    {
+        QMutexLocker locker(&m_tcMutex);
+        if (m_pausePending)
+        {
+            doPause = true;
+            pauseVal = m_pausePendingValue;
+            m_pausePending = false;
+        }
+    }
+    if (doPause)
+        applyPauseToChildren(pauseVal);
 
     // Timeline suspend (Operate-mode VC takeover). The elapsed clock above keeps
     // tracking the timecode so the playhead stays synced with Logic; here we

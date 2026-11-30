@@ -56,12 +56,6 @@ public:
      *  Thread-safe: records a request applied on the timer thread in write(). */
     void setPause(bool enable);
 
-    /** Carry out a setPause() request on the children (the songs, cues, ...).
-     *  Timer-thread only: write() calls it, and so does Show::write() while
-     *  the show is paused and write() is not called (else a pause froze the
-     *  playhead but left the song playing). */
-    void applyPendingPause();
-
     /** Stop the runner */
     void stop();
 
