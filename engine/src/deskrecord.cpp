@@ -1393,13 +1393,20 @@ void DeskRecord::sendGrandMasterToMotor()
     const quint32 channel = m_bindings[GrandMaster].channel;
     /* A motor fader is driven to the master; a touch strip shows it as its
        lit dot (the pick-up's target). */
-    if (iom->faderFact(universe, channel) != FaderFact::Motorised && !touchStripGrandMaster())
+    const bool motor = iom->faderFact(universe, channel) == FaderFact::Motorised;
+    if (!motor && !touchStripGrandMaster())
         return;
     const int gm = iom->grandMasterValue();
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
         ss->boardLog()->note(universe, tr("Motor fader sent to the Grand Master, %1 % (%2)")
                                            .arg(qRound(gm * 100.0 / 255.0)).arg(gm));
-    iom->sendFeedBack(universe, channel, gm, QVariant());
+    /* Sent to a motor: the fader is at the master now, so the hand moves it
+       from there (picked up). A touch strip's dot is only a light. */
+    if (iom->sendFeedBack(universe, channel, gm, QVariant()) && motor && !touchStripGrandMaster())
+    {
+        m_gmPickup.motorAt(gm);
+        notifyGrandMasterWaiting();
+    }
 }
 
 bool DeskRecord::touchStripGrandMaster() const
@@ -1575,6 +1582,19 @@ void DeskRecord::handReleased()
        (a hand that moved it is the master's value; a move still waiting to
        pick up is NOT echoed as taken: the master has not moved to it). */
     sendGrandMasterToMotor();
+}
+
+void DeskRecord::lampShift(quint32 universe, quint32 channel, bool down)
+{
+    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    QLCInputProfile *profile = ip != nullptr ? ip->profile() : nullptr;
+    QLCInputChannel *ich = profile != nullptr ? profile->channel(channel) : nullptr;
+    // A <Feedback> range of its own: the key has a lamp the host lights.
+    if (ich == nullptr || (ich->lowerValue() == 0 && ich->upperValue() == UCHAR_MAX))
+        return;
+    iom->sendFeedBack(universe, channel, down ? ich->upperValue() : ich->lowerValue(),
+                      profile->channelExtraParams(ich));
 }
 
 void DeskRecord::grandMaster(uchar value)
@@ -2294,6 +2314,7 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
                 m_shiftDown.insert(universe);
             else
                 m_shiftDown.remove(universe);
+            lampShift(universe, channel, value > 0);
         }
         if (lay.isValid() && lay.gmTouchChannel() != kInvalid && channel == lay.gmTouchChannel()
             && isLive(GrandMaster) && m_universes[GrandMaster] == universe)

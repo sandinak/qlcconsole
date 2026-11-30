@@ -137,11 +137,12 @@ private slots:
     /** Unplugged: "not connected", greyed; plugged back: on its universe
      *  again, its init sent again. */
     void anUnpluggedBoardIsGreyAndComesBackWithItsInit();
-    /** Bench 5 (5.2): its footer chip greys and says "not connected" while
-     *  it is unplugged, and goes when its set-up is undone (the notice's
+    /** Bench 5 (5.2), board Q393 A: unplugged, its chip folds into the one
+     *  grey "1 board unplugged: APC40" chip, and goes when its set-up is undone (the notice's
      *  Undo); undone while unplugged, set up again it is back on its own
      *  universe, not a fresh one. */
     void aBoardsChipGreysUnpluggedAndGoesOnUndo();
+    void unpluggedBoardsFoldIntoOneChip();
     /** Bench 5237: a board's set-up undone lets go of the desk roles it
      *  seeded (only those), so the Desk chip never says "not patched" for it,
      *  and the cut-over notice's Undo undoes that set-up as well. */
@@ -169,6 +170,7 @@ private slots:
      *  with it; its feedback row unpatches the feedback (not a DMX output);
      *  patched again, it has one feedback, never a stale second. */
     void aBoardUnpatchedLeavesNoFeedbackAndPatchedAgainHasOne();
+    void theFaderPortUnpatchedAndRepatchedKeepsOneChip();
     /** Bench 5: a board patched by hand, plugged in, is never said "not
      *  connected" in the Control surfaces list. */
     void aBoardPatchedByHandIsConnectedInTheList();

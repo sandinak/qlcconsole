@@ -483,6 +483,10 @@ private:
      *  settled): the motor is sent where the master is, so it stays there
      *  instead of driving back to the last position it was sent. */
     void handReleased();
+    /** The board's Shift lamp lit while Shift is held (@p down), where the
+     *  profile gives that key a lamp: the FaderPort 2 lights nothing of its
+     *  own (the bench, build 5368: "shift never lights"). */
+    void lampShift(quint32 universe, quint32 channel, bool down);
     SurfaceLayout layoutOf(quint32 universe) const;
     /** The guarded chord in the board's own words ("Pad 1 + Pad 8"), for a
      *  layout that names it (guardWords): its words while @p channel is the

@@ -39,7 +39,8 @@
  *     is never held back).
  *  3. Otherwise, after rearm() the fader waits until it is at the master
  *     (within Threshold) or passes through it; then it follows.
- *  4. Not rearmed: it follows at once, as the GM always did.
+ *  4. Not rearmed: it follows at once, as the GM always did. A motor
+ *     fader driven to the master is there: motorAt() picks it up.
  *  5. A touch strip jumps to the finger (the APC64's): each touch calls
  *     touchBegan(), and the strip then waits as in 3 but counting only
  *     within TouchWindow, and a jump to 0 is held back too: a brush at the
@@ -75,6 +76,20 @@ public:
         m_rearmedAt = -1;
         m_waiting = true;
         m_last = last;
+        m_threshold = Threshold;
+        m_zeroFree = true;
+    }
+
+    /** A motor fader driven to the master, now at @p at (0..255): it is
+     *  there, so it has picked up. A board that reports only what a hand
+     *  does never says the motor got there (the FaderPort 2): the hand then
+     *  moved it away from the master and was never taken, until it came
+     *  back through it (the bench, build 5368: "the GM doesn't pick up the
+     *  change till I move it again"). A dump window still holds. */
+    void motorAt(int at)
+    {
+        m_waiting = false;
+        m_last = at;
         m_threshold = Threshold;
         m_zeroFree = true;
     }
