@@ -1026,10 +1026,12 @@ void SurfaceKeyLabelsDialog::slotPrint()
     if (tapeMm() > 0)
         SurfaceKeyLabels::setUpPrinter(&printer, keys(), tapeMm());
     else
+    {
         printer.setPageSize(QPageSize(options().paper == SurfaceKeyLabels::Letter ? QPageSize::Letter : QPageSize::A4));
         printer.setPageMargins(QMarginsF(SurfaceKeyLabels::marginMm(), SurfaceKeyLabels::marginMm(),
                                          SurfaceKeyLabels::marginMm(), SurfaceKeyLabels::marginMm()),
                                QPageLayout::Millimeter);
+    }
     QPrintDialog dlg(&printer, this);
     dlg.setWindowTitle(tr("Print Key Labels"));
     if (dlg.exec() != QDialog::Accepted)
