@@ -851,25 +851,43 @@ void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
         cloth->setHeight(4.0f);
         cloths << cloth->id();
     }
+    /* The look up before the overview draws it, the engine ticked by hand
+       (the frames are ours): the first cue's fade (2 s) and the movers'
+       travel, every universe's frame and the values to the rig views as the
+       app hands them over. It used to run on the timer while the test drew,
+       and on the coverage build a frame whose values move throws every ray
+       again (32 s on the Linux build host, ~75 s on a slow CI runner) and
+       the values reach the fixtures only between frames: no frame had the
+       cue lit before the 180 s guard ran out ("no pool split after 413 s
+       (0 landings)", CI 46330376679 and both of 053y's runs; the same SHA
+       passed on a faster runner). */
+    mt->stop();
     list->start(mt, FunctionParent::master());
+    const int perSecond = int(MasterTimer::frequency());
+    for (int i = 0; i < 4 * perSecond; ++i)
+    {
+        mt->timerTick();
+        for (Universe *u : doc->inputOutputMap()->universes())
+            u->processFaders();
+    }
+    QCoreApplication::processEvents();
     auto frame = [overview]() {
         overview->repaint();
         QCoreApplication::processEvents();
     };
-    /* The first cue on its way up, until its beams' pools split on the
-       cloths -- not a time: CI's Linux coverage build had lit 660 rays and
-       no pool at 400 ms (2026-11-29). Then nothing moves. */
-    QElapsedTimer up;
-    up.start();
-    do
+    /* Then frames until the beams' pools split on the cloths: the heads
+       the overview draws travel to where the values put them over a frame
+       or two. Counted in frames, not seconds. */
+    int framesUp = 0;
+    while (overview->m_beamMeshes.isEmpty() && framesUp < 10)
     {
-        settle(100);
         frame();
-    } while (overview->m_beamMeshes.isEmpty() && up.elapsed() < 180000);   // a hang guard, not a budget
+        ++framesUp;
+    }
     QVERIFY2(!overview->m_beamMeshes.isEmpty(),
-             qPrintable(QStringLiteral("no pool split after %1 s (%2 landings)")
-                        .arg(up.elapsed() / 1000).arg(overview->m_throws.size())));
-    mt->stop();
+             qPrintable(QStringLiteral("no pool split after %1 frames (%2 landings)")
+                        .arg(framesUp).arg(overview->m_throws.size())));
+    REPORT("still look: the cue up by hand, the pools split on the cloths after %d frame(s)", framesUp);
     const int warmUp = 10, measured = 60;
     struct Look { qsizetype throws = 0, meshes = 0, throwsAfter = 0, meshesAfter = 0; HeapCount from, to;
                   double fpFrom = 0, fpTo = 0; };
