@@ -1092,7 +1092,11 @@ knobs.
   stops.*; **X9** alone is the Move page (it switches when you let it go, so
   a press that becomes the stop never switches the page). After a stop, one
   press of **GO** releases it. A STOP you learn on another key is refused
-  alone the same way: the chord is always the stop.
+  alone the same way: the chord is always the stop. On the map and on
+  printed key labels **X10** reads *X9+STOP*. A trigger you give **X9** or
+  **X10** in a show fires when you let the key go, and never as half of the
+  stop. A key held more than 3 seconds no longer counts as half of the
+  chord: press the two together.
 - **Blackout.** Its **BO** key is printed Blackout; the map says *Blackout
   (coming)*. Give it **Blackout** on the map: it follows the Blackout key
   guard ([A Blackout key](#a-blackout-key)), as every board does.
