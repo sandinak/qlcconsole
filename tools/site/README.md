@@ -105,3 +105,24 @@ is published. Then publish.
 
 To look at a post before its GitHub release exists (the build skips it
 otherwise), build with `QC_SITE_PREVIEW=vX.Y.Z tools/site/publish.sh --build`.
+
+## Course feedback (must-use plugin)
+
+`tools/site/wp/qlc-course-feedback.php` is the course's end-of-section
+feedback: 0-5 stars and an optional comment, with the lesson filled in from
+the link (`/course-feedback/?lesson=1-1&stars=4`). It stores no IP address,
+browser or name; entries are private posts under **Course feedback** in the
+WordPress admin, with **Download all as CSV** there. The page
+`course-feedback` holds the shortcode `[qlc_course_feedback]` and is kept
+out of search engines. Spam: a trap field, a signed time stamp (a person
+takes 3 s or more) and a site-wide cap of 200 an hour.
+
+Deploy (after `php -l` on the server):
+
+```sh
+scp tools/site/wp/qlc-course-feedback.php sandsite.org:/tmp/ &&
+ssh sandsite.org 'sudo install -o root -g root -m 0644 /tmp/qlc-course-feedback.php \
+  /var/www/sites/qlcconsole.org/wp-content/mu-plugins/ && rm /tmp/qlc-course-feedback.php'
+```
+
+The course turns it on with `feedback_url:` in `docs/course/_config.yml`.
