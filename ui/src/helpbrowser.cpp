@@ -234,6 +234,8 @@ QString HelpBrowser::movedHeading(const QString &file, const QString &fragment)
         { QStringLiteral("refine.md#refine-during-the-show"), QStringLiteral("focusing-during-the-show") },
         // The Run tab's own section (it was "The cue runner").
         { QStringLiteral("show-tree.md#the-cue-runner"), QStringLiteral("the-run-tab") },
+        // The hardware checks, now per board (Q389).
+        { QStringLiteral("control-surfaces.md#check-it-on-the-real-device"), QStringLiteral("checking-your-board") },
     };
     return moved.value(file + QLatin1Char('#') + fragment, fragment);
 }

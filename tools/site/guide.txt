@@ -10,7 +10,8 @@
 # A unit: file.md (all of it), file.md@intro (the text before its first ##),
 # file.md#section (one ## and everything under it), file.md#section@head (the
 # ## up to its first ###), file.md#section/sub (one ###), file.md#[a:b]
-# (the ## sections a to b, as in Python), @trouble-index, @ratings:NAME.
+# (the ## sections a to b, as in Python), @trouble-index, @ratings:NAME,
+# @h2:Words_of_a_heading (a heading of the site's own).
 # The build stops if any section of a guide in the app's Help is on no page
 # or on two (python3 tools/site/guide.py --check).
 #
@@ -107,16 +108,16 @@ boards/surface-map | The surface map | control-surfaces.md#the-surface-map
 boards/pages-and-stop | Pages and the emergency stop | control-surfaces.md#pages control-surfaces.md#the-emergency-stop
 boards/assigning | Giving a control a job | control-surfaces.md#the-control-map control-surfaces.md#assign-to-control control-surfaces.md#where-a-trigger-works control-surfaces.md#what-a-controls-light-says control-surfaces.md#see-also
 boards/control-map | MIDI and OSC triggers | other-improvements.md#control-map-midi-and-osc-triggers
-boards/apc40-mkii | Akai APC40 mkII | control-surfaces.md#the-akai-apc40-mkii @ratings:Akai-APC40-mkII.layout.json
-boards/apc64 | Akai APC64 | control-surfaces.md#the-akai-apc64 @ratings:Akai-APC64.layout.json
-boards/apc-mini-mk2 | Akai APC mini mk2 | control-surfaces.md#the-akai-apc-mini-mk2 @ratings:Akai-APCMini-mk2.layout.json
-boards/maizedmx | MaizeDMX Playback Controller | control-surfaces.md#the-maizedmx-playback-controller @ratings:MaizeDMX-Playback-Controller.layout.json
-boards/faderport-2 | PreSonus FaderPort 2 | control-surfaces.md#the-presonus-faderport-2 @ratings:PreSonus-FaderPort-2.layout.json
-boards/lpd8 | Akai LPD8 and LPD8 mk2 | control-surfaces.md#the-akai-lpd8-and-lpd8-mk2 @ratings:Akai-LPD8-mk2.layout.json
-boards/icon-p1-m | iCON P1-M | control-surfaces.md#the-icon-p1-m @ratings:iCON-P1-M.layout.json
-boards/pmj-black-1 | PMJ Black 1 | control-surfaces.md#the-pmj-black-1 @ratings:PMJ-Black-1.layout.json
-boards/stream-deck | Stream Deck | show-control.md#stream-deck-companion
-boards/checking | Checking your board | control-surfaces.md#check-it-on-the-real-device
+boards/apc40-mkii | Akai APC40 mkII | control-surfaces.md#the-akai-apc40-mkii @ratings:Akai-APC40-mkII.layout.json @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/akai-apc40-mkii
+boards/apc64 | Akai APC64 | control-surfaces.md#the-akai-apc64 @ratings:Akai-APC64.layout.json @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/akai-apc64
+boards/apc-mini-mk2 | Akai APC mini mk2 | control-surfaces.md#the-akai-apc-mini-mk2 @ratings:Akai-APCMini-mk2.layout.json @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/akai-apc-mini-mk2
+boards/maizedmx | MaizeDMX Playback Controller | control-surfaces.md#the-maizedmx-playback-controller @ratings:MaizeDMX-Playback-Controller.layout.json @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/maizedmx-playback-controller
+boards/faderport-2 | PreSonus FaderPort 2 | control-surfaces.md#the-presonus-faderport-2 @ratings:PreSonus-FaderPort-2.layout.json @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/presonus-faderport-2
+boards/lpd8 | Akai LPD8 and LPD8 mk2 | control-surfaces.md#the-akai-lpd8-and-lpd8-mk2 @ratings:Akai-LPD8-mk2.layout.json @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/akai-lpd8-mk2
+boards/icon-p1-m | iCON P1-M | control-surfaces.md#the-icon-p1-m @ratings:iCON-P1-M.layout.json @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/icon-p1-m
+boards/pmj-black-1 | PMJ Black 1 | control-surfaces.md#the-pmj-black-1 @ratings:PMJ-Black-1.layout.json @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/pmj-black-1
+boards/stream-deck | Stream Deck | show-control.md#stream-deck-companion @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/stream-deck-with-companion
+boards/checking | Checking your board | control-surfaces.md#checking-your-board@head control-surfaces.md#checking-your-board/any-board control-surfaces.md#checking-your-board/other-boards control-surfaces.md#checking-your-board/every-stop-one-path @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/key-labels
 pad-run | GO from a game controller (Pad Run) | show-control.md#go-from-the-game-controller-pad-run @ratings:Sony-Gamepads.ratings.json
 steam-deck | Steam Deck and gamepad remote | gamepad-remote.md@intro gamepad-remote.md#the-two-pages gamepad-remote.md#controls gamepad-remote.md#blind-and-solo gamepad-remote.md#setting-up gamepad-remote.md#how-it-stays-safe gamepad-remote.md#the-controller-test
 steam-deck/more-controllers | More than one controller | gamepad-remote.md#controller-jobs-more-than-one-controller gamepad-remote.md#latency gamepad-remote.md#hardware-checklist

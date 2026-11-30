@@ -241,7 +241,7 @@ profile chosen. Then an OSC sender (TouchOSC, QLab) on the OSC plugin.
 
 Run on the real desk after any build that changes a surface; the numbered
 steps, with what to expect, are in
-[Control surfaces ▸ Check it on the real device](../features/control-surfaces.md#check-it-on-the-real-device)
+[Control surfaces ▸ Checking your board](../features/control-surfaces.md#checking-your-board)
 (PMJ Black 1 steps 1-9, APC40 mk2 1-5, X-Touch Mini 1-3, Stream Deck with
 Companion 1-4). Record the build and the desk.
 
@@ -307,7 +307,7 @@ of the board once first; nothing may stop the show. Record the build.
 ## S2 · iCON P1-M: eight faders and the Master key (053, fix/053-p1m-eight-faders)
 
 On his P1-M (Mackie Control on Port 1, DAW 1 set up in iMap as in
-[the P1-M's check, step 1](../features/control-surfaces.md#check-it-on-the-real-device)),
+[the P1-M's check, step 1](../features/control-surfaces.md#icon-p1-m)),
 a show with ten fixture groups, in Design. Record the build and the Board
 Log's **Copy** for steps 4 and 5.
 

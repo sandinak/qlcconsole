@@ -1739,12 +1739,110 @@ and never surprises you when it comes back.
   'nanoKONTROL2': Emergency Stop, Grand Master, GO of Main. 'APC MINI' will
   do none of them.* **Cancel** leaves the patch as it was.
 
-## Check it on the real device
+## Checking your board
 
-These steps need the hardware. Do them once on the desk you will use,
-after any build that changes a surface, and say which build.
+These checks need the board itself. Do them once on the board you will run
+the show with, and again after an update that changes how boards work;
+note the app's version (**Help ▸ About**). Each step says what you should
+see (*Expect*). When a step doesn't do what it says, open the board's
+**▾ ▸ Board Log…** from its footer chip, **Copy** the log, and attach it to
+a bug report (**Help ▸ Troubleshooting ▸ Report a Bug…**) with the version.
 
-**Board jobs on the APC40 mkII (Q355)**
+### Any board
+
+**Plugged in, unplugged, patched**
+
+Start with the app open and a show loaded, every board unplugged.
+
+1. Plug in something that is no board (a keyboard, the Launchkey). *Expect:*
+   **Connections ▸ Control surfaces** lists it *…: not set up*; click it,
+   **Not a Control Surface**. *Expect:* it is gone from the list.
+2. Unplug a board that is set up. *Expect:* its row in Control surfaces is
+   grey and says *not connected*, and its footer chip stays, greyed,
+   *APC40: not connected* (no ▾); plug it back: both are back, not grey,
+   on the same universe.
+3. Click a footer chip's **Design mode** chip and then press a board's
+   Stop without Shift, one after the other. *Expect:* one message at a time
+   in the footer, never two drawn over each other, and never under another
+   chip's words.
+4. **A board plugged in while Connections ▸ Devices is open.** Open
+    **Connections ▸ Devices**, select universe 1, then plug in the PMJ.
+    Select the PMJ's universe. *Expect:* **Input** shows *MIDI: OpenDeck |
+    PMJ_BLACK_1* and the list has it; **Feedback To** shows the same port.
+    Set **Feedback To** to *Network RTP Session 1*. *Expect:* it stays
+    there (it does not jump back to the PMJ or to another board's port);
+    set it back to the PMJ's port: it stays there too.
+5. **A board unpatched keeps no feedback.** In **Connections ▸ Devices**,
+    right-click the FaderPort's universe row under its input line ▸
+    **Unpatch from This Interface**. *Expect:* the note *PreSonus FP2
+    unpatched from universe N, its feedback with it*; under the FaderPort
+    there is no *N: … feedback* row left. Patch it on universe 1 (the pane's
+    **Input**). *Expect:* one feedback row (*1: …*), never a second one on
+    another universe. A feedback row's own right-click ▸ **Unpatch from
+    This Interface** takes that feedback off (the universe's DMX output
+    stays).
+6. **A board patched by hand.** Patch the iCON P1-M's *Port 1* on a
+    universe by hand (the pane's **Input**). *Expect:* its row in Control
+    surfaces is not grey and never says *not connected* while it is
+    plugged in.
+7. **Plugged back while the app runs.** Unplug the APC64 and the P1-M, wait
+   five seconds, plug them back. *Expect:* each one's *ready on universe N*
+   notice (or, if the show has them, its chip back, not grey), without
+   restarting the app. If the APC64 still never shows up: on a Mac open **Audio MIDI
+   Setup ▸ MIDI Studio**, see whether the APC64 icon is greyed, and say so
+   in a bug report with the Board Log of any board.
+
+**The feedback line** (any board with lamps or motors)
+
+1. Patch the board's input on a universe, then in Connections remove its
+   feedback (the universe's right-click, **Remove Feedback**). *Expect:* the
+   lamps go dark and Control surfaces says *no feedback line* with a **Patch
+   Feedback** button.
+2. Unpatch the input and patch it again. *Expect:* the status beside the
+   Connections toolbar says *Feedback goes back to* the board, the lamps
+   light and the fader follows the Grand Master, without touching feedback.
+3. Remove feedback again and press **Patch Feedback** in Control surfaces
+   (or in Controller Setup). *Expect:* the lamps light at once.
+4. With two outputs of the board's name (or none that matches), press **Patch
+   Feedback** under **Boards without feedback**. *Expect:* Connections opens
+   with the board's input selected and says *Right-click the board's output,
+   Patch a Universe Here (feedback)*; nothing is patched by guess.
+
+### Akai APC40 mkII
+
+**Set up by itself**
+
+Start with the app open and a show loaded, the board unplugged.
+
+1. Plug in the **APC40 mkII**. *Expect:* within a second a notice *Akai
+   APC40 mkII ready on universe N* with **Undo**; an **APC40** chip and a
+   **▾** in the footer; the pads go dark and light only from the app
+   (Ableton mode). Click **▾ ▸ Board Log…**. *Expect:* lines *Recognised
+   APC40 mkII as Akai APC40 mkII*, then two **OUT** lines *F0 47 7F 29 60 00
+   04 41 09 00 05 F7 … Init (Ableton mode), on patch, to APC40 mkII* and
+   *… again, after its port opened*. If the pads are still not in Ableton
+   mode: **▾ ▸ Send Init Again**, then **Copy** the log and attach it to a bug report.
+2. Click **Undo** on the notice. *Expect:* the chip goes at once. Unplug and
+   replug it. *Expect:* no notice (it is not set up by itself again). In
+   **Connections ▸ Control surfaces** click its row ▸ **Set Up…**.
+   *Expect:* it is set up on the universe it had (*ready on universe N*,
+   the same N), never a new one. Patch it by hand in Connections.
+   *Expect:* from then on it is set up by itself again.
+3. **APC40 mkII on a stale channel.** Plug in the APC40 mkII. *Expect:* its
+   Board Log (**▾ ▸ Board Log…**) has *APC40 mkII listened on MIDI channel 9
+   only (a setting from before) … it now hears every channel* the first time
+   only. Press a clip pad and move track fader 2. *Expect:* **IN** lines for
+   both, and the map shows them move.
+4. Patch the **APC40 mkII**'s port with no profile (leave the profile on
+   *None*). *Expect:* it is given **Akai APC40 mkII**, the pads go to
+   Ableton mode (they light only from the app), an **APC40** chip is in the
+   footer. Unplug and replug it: *Expect:* Ableton mode again.
+5. Open Control surfaces with the old QLC+ copy of the APC40 mkII profile
+   still in your user folder. *Expect:* the Controller setup line names that
+   file as older, the knobs on the track channels move their map dials, and
+   the file is untouched.
+
+**Board jobs**
 
 Start with a show that has a fixture group and a cue list with two or more
 songs as the Run tab's list, in Design, the APC40 mkII plugged in.
@@ -1769,165 +1867,93 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    **A Group's Level ▸** your group and move the fader. *Expect:* that
    group's lights follow it, nothing else.
 
-**Plugged in, set up by itself (053 boards)**
+**Triggers, the stop and the pads' light**
 
-Start with the app open and a show loaded, every board unplugged.
+1. Patch on MIDI channel **Omni** with the **Akai-APC40-mkII** profile and
+   the feedback line, and the Initialization message **APC40 Mk2 Ableton
+   mode**. *Expect:* the pads light when idle, and all eight track faders
+   are heard.
+2. Learn a clip pad on a **hit** whose place is idle. Press it in Operate.
+   *Expect:* nothing starts and the footer says *Its place is not live.*
+   Start the list that is its place and press again: *Expect:* it fires.
+3. In Design press a pad learned on a cue in a list that is not the Run
+   tab's. *Expect:* *Not fired…armed.* Select that list in the Show Tree and
+   press again: *Expect:* it fires.
+4. Learn **Emergency Stop…** on a pad (press, release, press) and press it
+   while a scene runs, in Design and in Operate. *Expect:* ALL OFF each
+   time. Try the track fader: *Expect:* refused.
+5. Unplug and replug with a pad held. *Expect:* the lights come back and the
+   next press fires.
+6. **Does this pad dim?** With *Dim a control that is ready* on (the
+   default), look at a pad learned on a scene that is not running.
+   *Expect, if the APC dims:* it glows faintly, and brightly while the scene
+   runs. *If instead it is dark, or a surprising colour:* this pad reads the
+   velocity as a colour -- switch **Dim a control that is ready** off and
+   check that a ready pad is dark and a running one is bright. Say which it
+   was in a bug report: it decides whether the APC gets the dim light by default.
 
-1. Plug in the **APC40 mkII**. *Expect:* within a second a notice *Akai
-   APC40 mkII ready on universe N* with **Undo**; an **APC40** chip and a
-   **▾** in the footer; the pads go dark and light only from the app
-   (Ableton mode). Click **▾ ▸ Board Log…**. *Expect:* lines *Recognised
-   APC40 mkII as Akai APC40 mkII*, then two **OUT** lines *F0 47 7F 29 60 00
-   04 41 09 00 05 F7 … Init (Ableton mode), on patch, to APC40 mkII* and
-   *… again, after its port opened*. If the pads are still not in Ableton
-   mode: **▾ ▸ Send Init Again**, then **Copy** the log and send it.
-2. Click **Undo** on the notice. *Expect:* the chip goes at once. Unplug and
-   replug it. *Expect:* no notice (it is not set up by itself again). In
-   **Connections ▸ Control surfaces** click its row ▸ **Set Up…**.
-   *Expect:* it is set up on the universe it had (*ready on universe N*,
-   the same N), never a new one. Patch it by hand in Connections.
-   *Expect:* from then on it is set up by itself again.
-3. Plug in the **APC64**. *Expect:* *Akai APC64 ready on universe N*; its
+### Akai APC64
+
+1. Plug in the **APC64**. *Expect:* *Akai APC64 ready on universe N*; its
    display says *qlc console*; in **Connections ▸ Control surfaces** one
    row *APC64 DAW (APC64)* with *Notes*, *MIDI* and *Custom* folded under
    it as *part of Akai APC64 (not used by qlcconsole)*, and no *not set
    up* line for them.
-4. Plug in the **APC mini mk2**. *Expect:* *Akai APC Mini mk2 ready* on its
-   *Control* port; its *Notes* port folded under it. Open its map and move
-   fader 1. *Expect:* the fader keeps its name, and its value (*50 %*) is a
-   small number under it.
-5. Plug in the **MaizeDMX**. *Expect:* a notice *USB2.0-MIDI Port 1: is
-   this a MaizeDMX Playback Controller?* with **Use It**. Click it.
-   *Expect:* set up with its feedback line; **X7** lit (Colour page). **▾
-   ▸ Lamp Test**. *Expect:* each LED and key lamp lights in turn, then all,
-   then the show's lamps come back; the Board Log has an **OUT** line per
-   lamp. Unplug and replug: *Expect:* set up by itself, no question.
-6. Plug in something that is no board (a keyboard, the Launchkey). *Expect:*
-   **Connections ▸ Control surfaces** lists it *…: not set up*; click it,
-   **Not a Control Surface**. *Expect:* it is gone from the list.
-7. **A stale feedback.** In Connections set the PMJ's universe's
-   **Feedback** to *Network RTP Session 1* (or any other board), then unplug
-   the PMJ and plug it back. *Expect:* *PMJ Black 1: feedback repaired to
-   its own port* with **Undo**; the PMJ's lamps light; the Board Log says
-   *Repaired PMJ Black 1 … (it was Network RTP Session 1)*. Reopen the show
-   with the same stale patch: *Expect:* the same notice.
-8. Unplug a board that is set up. *Expect:* its row in Control surfaces is
-   grey and says *not connected*, and its footer chip stays, greyed,
-   *APC40: not connected* (no ▾); plug it back: both are back, not grey,
-   on the same universe.
-9. Click a footer chip's **Design mode** chip and then press a board's
-   Stop without Shift, one after the other. *Expect:* one message at a time
-   in the footer, never two drawn over each other, and never under another
-   chip's words.
-10. **A board plugged in while Connections ▸ Devices is open.** Open
-    **Connections ▸ Devices**, select universe 1, then plug in the PMJ.
-    Select the PMJ's universe. *Expect:* **Input** shows *MIDI: OpenDeck |
-    PMJ_BLACK_1* and the list has it; **Feedback To** shows the same port.
-    Set **Feedback To** to *Network RTP Session 1*. *Expect:* it stays
-    there (it does not jump back to the PMJ or to another board's port);
-    set it back to the PMJ's port: it stays there too.
-11. **A board unpatched keeps no feedback.** In **Connections ▸ Devices**,
-    right-click the FaderPort's universe row under its input line ▸
-    **Unpatch from This Interface**. *Expect:* the note *PreSonus FP2
-    unpatched from universe N, its feedback with it*; under the FaderPort
-    there is no *N: … feedback* row left. Patch it on universe 1 (the pane's
-    **Input**). *Expect:* one feedback row (*1: …*), never a second one on
-    another universe. A feedback row's own right-click ▸ **Unpatch from
-    This Interface** takes that feedback off (the universe's DMX output
-    stays).
-12. **A board patched by hand.** Patch the iCON P1-M's *Port 1* on a
-    universe by hand (the pane's **Input**). *Expect:* its row in Control
-    surfaces is not grey and never says *not connected* while it is
-    plugged in.
-
-**Board bring-up after build 5237 (053, his boards on dink)**
-
-Start with the app open, the show you tested 5237 with, every board unplugged.
-
-1. **APC40 mkII on a stale channel.** Plug in the APC40 mkII. *Expect:* its
-   Board Log (**▾ ▸ Board Log…**) has *APC40 mkII listened on MIDI channel 9
-   only (a setting from before) … it now hears every channel* the first time
-   only. Press a clip pad and move track fader 2. *Expect:* **IN** lines for
-   both, and the map shows them move.
-2. **Plugged back while the app runs.** Unplug the APC64 and the P1-M, wait
-   five seconds, plug them back. *Expect:* each one's *ready on universe N*
-   notice (or, if the show has them, its chip back, not grey), without
-   restarting the app. If the APC64 still never shows up: open **Audio MIDI
-   Setup ▸ MIDI Studio** and say whether the APC64 icon is greyed, and send
-   the Board Log of any board with the build number.
-3. **iCON P1-M beside the FaderPort.** With the FaderPort plugged in, plug in
-   the P1-M. *Expect:* its Board Log says *Not given here: GO, Back, STOP,
-   Grand Master (this computer's, on PreSonus FP2)* and, in a show with no
-   fixture group, *Faders and their keys left free: the show has no fixture
-   group yet*; a line about the **Master** key and the touchscreen's
-   **SHIFT** panel. Press **PLAY** on the P1-M. *Expect:* the footer says
-   *P1-M: this computer's GO is on PreSonus FP2.* Make a fixture group
-   (Fixture Manager). *Expect:* fader 1's map label is that group's level,
-   and the Board Log says *A new group: faders given …*.
-4. **MaizeDMX GO and BACK.** Set the MaizeDMX up (**Use It**) with no other
-   board holding GO and Back. Press the key printed **GO**. *Expect:* GO
-   (or the footer's *GO: …* if there is no list). Press **BACK**. *Expect:*
-   Back. Move each fader slowly over its whole travel with **▾ ▸ Board
-   Log…** open and **Copy** the log: send it if a fader still acts only
-   some of the time.
-5. **FaderPort Shift+Stop.** With the FaderPort holding the desk, hold
-   **Shift** and press **Stop**. *Expect:* ALL OFF. If not, copy its Board
-   Log at once and send it (it has the **IN** lines and why the STOP did
-   nothing), and say which universe(s) **Connections** shows the FaderPort
-   on.
-
-**FaderPort 2: what it really sends (053 boards)**
-
-1. Plug in the FaderPort 2. *Expect:* *PreSonus FaderPort 2 ready on
-   universe N*, a **FaderPort** chip.
-2. **▾ ▸ Board Log…**, then **Clear**.
-3. Touch the fader, move it from the bottom to about the middle, let go,
-   and wait two seconds. *Expect:* **IN** *Note 104 on … (Fader touch)*, a
-   run of **IN** *Pitch bend … (Fader)* lines, *Note 104 off*, then one
-   **--** *Motor fader sent to the Grand Master* and an **OUT** *Pitch
-   bend* at the place you left it. The fader stays there. If it drives
-   back, the log says why (a *not taken … pick-up* line, or the **OUT**
-   value).
-4. Hold **Shift**, press **Stop**, let go of both. *Expect:* **IN** *Note
-   70 on (Shift)*, *Note 93 on (Stop)* and **--** *STOP: the desk stops*;
-   the show stops. Press **Stop** alone. *Expect:* **--** *STOP refused:
-   Shift … is not held* and the footer says *FaderPort: Shift+Stop stops.*
-5. Turn the knob a few clicks each way.
-6. **Copy**, and send the log to Claude with the build number.
-
-**APC boards and the MaizeDMX (053 bench)**
-
-1. Patch the **APC40 mkII**'s port with no profile (leave the profile on
-   *None*). *Expect:* it is given **Akai APC40 mkII**, the pads go to
-   Ableton mode (they light only from the app), an **APC40** chip is in the
-   footer. Unplug and replug it: *Expect:* Ableton mode again.
-2. Open Control surfaces with the old QLC+ copy of the APC40 mkII profile
-   still in your user folder. *Expect:* the Controller setup line names that
-   file as older, the knobs on the track channels move their map dials, and
-   the file is untouched.
-3. Patch the **APC mini mk2** (its *Control* port) with no profile. *Expect:*
-   **Akai APC Mini mk2**, a map of 64 pads, the scene keys, the faders and a
-   chip; **Clip Stop** is GO, **Solo** Back, **Shift + Stop All Clips**
-   (Scene 8) STOP, **Slider 9** the Grand Master; **Left** and **Right** are lit (pages) (when no other board holds them).
-4. Patch the **APC64**'s *DAW* port with no profile, in Session mode.
+2. Patch the **APC64**'s *DAW* port with no profile, in Session mode.
    *Expect:* **Akai APC64**; its display says *qlc console*; **PLAY** is GO,
    **RECORD** Back, **Shift + STOP ALL CLIPS** STOP, touch strip 8 the Grand Master
    (a touch counts only within a tenth of its lit dot: a touch anywhere
    else changes nothing, and the footer says *GM waiting: bring the fader to N %*).
-5. Open a show with a trigger learned on the PMJ, with an APC patched.
-   *Expect:* no pad blinks at row 8, column 2 (or anywhere else the APC
-   has no control for the trigger).
-6. Patch the **MaizeDMX** with its profile and feedback line. *Expect:* the
-   LEDs above the faders look like lamps, not knobs; **X7** is lit (Colour),
-   press **X9**: it lights, X7 goes dark, faders 1-8 are pan to frost (the
-   map says so); press **X7** to go back.
-7. With the PMJ or FaderPort holding the roles and an APC64 plugged in too,
+3. With the PMJ or FaderPort holding the roles and an APC64 plugged in too,
    nothing moves. Unplug the FaderPort and patch (or replug) the APC64.
    *Expect:* a notice *GO, Back, STOP and Grand Master moved to APC64 from
    PreSonus FP2* with **Undo**; PLAY is GO at once; **Undo** puts the roles
    back on the FaderPort's controls.
 
-**PreSonus FaderPort 2**
+### Akai APC mini mk2
+
+1. Plug in the **APC mini mk2**. *Expect:* *Akai APC Mini mk2 ready* on its
+   *Control* port; its *Notes* port folded under it. Open its map and move
+   fader 1. *Expect:* the fader keeps its name, and its value (*50 %*) is a
+   small number under it.
+2. Patch the **APC mini mk2** (its *Control* port) with no profile. *Expect:*
+   **Akai APC Mini mk2**, a map of 64 pads, the scene keys, the faders and a
+   chip; **Clip Stop** is GO, **Solo** Back, **Shift + Stop All Clips**
+   (Scene 8) STOP, **Slider 9** the Grand Master; **Left** and **Right** are lit (pages) (when no other board holds them).
+3. Patch an **APC mini** (mk1 or mk2), put a VC **Grand Master** slider on
+   **Slider 9**, GM at full. Pull Slider 9 to the bottom. *Expect:* the GM
+   goes down with it at once, from the first move. Push it back up from the
+   bottom while the GM sits at 30 % (set on screen). *Expect:* nothing until
+   the fader meets 30 %.
+4. On the APC mini check the keys its profile names: **Clip Stop** (GO),
+   **Solo** (Back), **Stop All Clips** (stop) are the scene column's top,
+   second and bottom keys. *Expect:* the names match the board.
+5. Open a show with a trigger learned on the PMJ, with an APC patched.
+   *Expect:* no pad blinks at row 8, column 2 (or anywhere else the APC
+   has no control for the trigger).
+
+### MaizeDMX Playback Controller
+
+1. Plug in the **MaizeDMX**. *Expect:* a notice *USB2.0-MIDI Port 1: is
+   this a MaizeDMX Playback Controller?* with **Use It**. Click it.
+   *Expect:* set up with its feedback line; **X7** lit (Colour page). **▾
+   ▸ Lamp Test**. *Expect:* each LED and key lamp lights in turn, then all,
+   then the show's lamps come back; the Board Log has an **OUT** line per
+   lamp. Unplug and replug: *Expect:* set up by itself, no question.
+2. Patch the **MaizeDMX** with its profile and feedback line. *Expect:* the
+   LEDs above the faders look like lamps, not knobs; **X7** is lit (Colour),
+   press **X9**: it lights, X7 goes dark, faders 1-8 are pan to frost (the
+   map says so); press **X7** to go back.
+3. **MaizeDMX GO and BACK.** Set the MaizeDMX up (**Use It**) with no other
+   board holding GO and Back. Press the key printed **GO**. *Expect:* GO
+   (or the footer's *GO: …* if there is no list). Press **BACK**. *Expect:*
+   Back. Move each fader slowly over its whole travel with **▾ ▸ Board
+   Log…** open and **Copy** the log for a bug report if a fader still acts
+   only some of the time.
+
+### PreSonus FaderPort 2
+
+**Its jobs, the stop and the motor fader**
 
 1. Put the FaderPort 2 in native mode (MIDI channel 1) and patch it with the
    profile PreSonus FaderPort 2 and its feedback line. *Expect:* a map of
@@ -1966,8 +1992,32 @@ Start with the app open, the show you tested 5237 with, every board unplugged.
    stop needs Shift** (both ticked) in its header; **STOP** reads
    *Shift+STOP*, **Shift** is drawn as the board's own key. Untick **Stop
    needs Shift**: **Stop** alone now stops.
+14. **FaderPort Shift+Stop.** With the FaderPort holding the desk, hold
+   **Shift** and press **Stop**. *Expect:* ALL OFF. If not, copy its Board
+   Log at once for a bug report (it has the **IN** lines and why the STOP
+   did nothing), with the universe(s) **Connections** shows the FaderPort
+   on.
 
-**Akai LPD8 mk2 (053, his board on dink)**
+**What it sends**
+
+1. Plug in the FaderPort 2. *Expect:* *PreSonus FaderPort 2 ready on
+   universe N*, a **FaderPort** chip.
+2. **▾ ▸ Board Log…**, then **Clear**.
+3. Touch the fader, move it from the bottom to about the middle, let go,
+   and wait two seconds. *Expect:* **IN** *Note 104 on … (Fader touch)*, a
+   run of **IN** *Pitch bend … (Fader)* lines, *Note 104 off*, then one
+   **--** *Motor fader sent to the Grand Master* and an **OUT** *Pitch
+   bend* at the place you left it. The fader stays there. If it drives
+   back, the log says why (a *not taken … pick-up* line, or the **OUT**
+   value).
+4. Hold **Shift**, press **Stop**, let go of both. *Expect:* **IN** *Note
+   70 on (Shift)*, *Note 93 on (Stop)* and **--** *STOP: the desk stops*;
+   the show stops. Press **Stop** alone. *Expect:* **--** *STOP refused:
+   Shift … is not held* and the footer says *FaderPort: Shift+Stop stops.*
+5. Turn the knob a few clicks each way.
+6. **Copy** the log: it is what a bug report about the FaderPort needs.
+
+### Akai LPD8 mk2
 
 1. Plug in the LPD8 mk2 with nothing else patched on it. *Expect:* *Akai
    LPD8 mk2 ready on universe N* and an **LPD8 mk2** chip in the footer;
@@ -1978,7 +2028,7 @@ Start with the app open, the show you tested 5237 with, every board unplugged.
 3. Press each pad once, 1 to 8, then turn each knob a little, K1 to K8.
    *Expect:* **IN** *Note 36 on, ch 10 … (Pad 1)* up to *Note 43 … (Pad
    8)*, then *Control change 70, ch 1 … (Knob K1)* up to *77 … (Knob K8)*.
-   Any other number: **Copy** the log and send it (the profile is one
+   Any other number: **Copy** the log for a bug report (the profile is one
    line off).
 4. With a cue list on the Run tab, press **Pad 4**. *Expect:* GO; the pad
    bright green while the cue runs. Press **Pad 3**. *Expect:* Back.
@@ -1998,7 +2048,7 @@ Start with the app open, the show you tested 5237 with, every board unplugged.
 9. Save the show, close it and open it again with the board plugged in.
    *Expect:* the same universe, no second *ready* notice, Pad 4 still GO.
 
-**iCON P1-M (053, his board on dink)**
+### iCON P1-M
 
 Start with a show that has **ten** fixture groups, each with a fixture
 (Fixture Manager ▸ groups), a cue list of two or more cues as the Run
@@ -2016,7 +2066,16 @@ Unplug the board first if it is plugged in.
    P1-M Port 1** row with its universe and feedback **iCON P1-M Port 1**;
    **Port 2**, **Port 3** and **Port 4** listed under it as part of it, not
    set up.
-3. **What it sends.** Click the chip's **▾ ▸ Board Log…**, then **Clear**.
+3. **iCON P1-M beside the FaderPort.** With the FaderPort plugged in, plug in
+   the P1-M. *Expect:* its Board Log says *Not given here: GO, Back, STOP,
+   Grand Master (this computer's, on PreSonus FP2)* and, in a show with no
+   fixture group, *Faders and their keys left free: the show has no fixture
+   group yet*; a line about the **Master** key and the touchscreen's
+   **SHIFT** panel. Press **PLAY** on the P1-M. *Expect:* the footer says
+   *P1-M: this computer's GO is on PreSonus FP2.* Make a fixture group
+   (Fixture Manager). *Expect:* fader 1's map label is that group's level,
+   and the Board Log says *A new group: faders given …*.
+4. **What it sends.** Click the chip's **▾ ▸ Board Log…**, then **Clear**.
    Touch fader 1 without moving it, then let go; move it a little; turn
    **V-Pot 1** right, then left; press **PLAY**, **STOP**, **REW**,
    **SHIFT**, **TRACK**, **BANK ▶**, **F1**. *Expect, in that order:* **IN**
@@ -2025,56 +2084,55 @@ Unplug the board first if it is plugged in.
    left; *Note 94 (Play)*, *Note 93 (Stop)*, *Note 91 (Rewind)*, *Note 70
    (Shift)*, *Note 40 (Track)*, *Note 47 (Bank right)*, *Note 54 (F1)*. Any
    other number, or nothing at all: the board is not in a Mackie Control
-   layer (step 1); **Copy** the log and send it. (Pressing **BANK ▶** here
+   layer (step 1); **Copy** the log and attach it to a bug report. (Pressing **BANK ▶** here
    pages the strips: press **◀ BANK** once to come back.)
-4. **The faders are the groups.** *Expect:* the Board Log has *Faders
+5. **The faders are the groups.** *Expect:* the Board Log has *Faders
    given: Level of …* naming your first eight groups in order. In Fixture
    Manager (or the group master strip), pull the first group's master to
    about half. *Expect:* fader 1 drives to about half by itself. With a
    D2 or D4 attached: the first eight group names on the scribble strip.
-5. **The hand wins.** Put your hand on fader 1 and move it up slowly.
+6. **The hand wins.** Put your hand on fader 1 and move it up slowly.
    *Expect:* the motor does not push back; the group's level follows once
    the fader has passed where it was (the footer says where to bring it
    until then). Let go. *Expect:* the fader stays where you left it.
-6. **The master, only while Master is lit.** Press the board's **Master**
+7. **The master, only while Master is lit.** Press the board's **Master**
    key so it lights. Move the footer's Grand Master to about 30 %. *Expect:*
    fader 8 drives to about 30 %. Move it to full by hand. *Expect:* the Grand
    Master follows (the footer) and group 8's level does not; let go and it
    stays. Press **Master** again so it goes dark and move fader 8. *Expect:*
    group 8's level follows (the group master in Fixture Manager) and
-   the Grand Master does not move. Board Log lines for each, and which
-   message the **Master** key itself sends, are worth a **Copy** (the key's
-   own message is unknown until this step).
-7. **SEL and MUTE.** Press **SEL 2**. *Expect:* group 2's fixtures are
+   the Grand Master does not move. The Board Log shows the lines for each, and which message the **Master**
+   key itself sends.
+8. **SEL and MUTE.** Press **SEL 2**. *Expect:* group 2's fixtures are
    selected in Build and SEL 2 is lit; press it again: let go, dark. Hold
    **MUTE 1**. *Expect:* group 1 at full while held, back when let go.
-8. **Bank.** Press **BANK ▶**. *Expect:* the chip *P1-M: Cues · 9-16*, the
+9. **Bank.** Press **BANK ▶**. *Expect:* the chip *P1-M: Cues · 9-16*, the
    Board Log *Bank: groups 9-10*, faders 1 and 2 drive to groups 9 and 10's
    levels, faders 3-8 have nothing. Press **BANK ▶** again. *Expect:* the
    footer *no more groups that way*. Press **◀ BANK**. *Expect:* *Cues ·
    1-8* again. **CHANNEL ▶** moves by one: *Cues · 2-9*; **◀ CHANNEL** back.
-9. **GO and Back.** Press **PLAY**. *Expect:* GO on the Run tab's list.
+10. **GO and Back.** Press **PLAY**. *Expect:* GO on the Run tab's list.
    Press **REW**. *Expect:* Back.
-10. **The stop takes two keys.** Press **STOP** alone. *Expect:* nothing
+11. **The stop takes two keys.** Press **STOP** alone. *Expect:* nothing
     stops; the footer says *P1-M: STOP + RECORD stops.* Press **STOP** and
     **RECORD** together (either first), on any touchscreen layer. *Expect:*
     ALL OFF. **SHIFT + STOP** does not stop. Press **PLAY** alone. *Expect:* the
     stop stays; *P1-M: stopped. Shift+Play releases the stop.* Hold
     **SHIFT** and press **PLAY**. *Expect:* released, GO.
-11. **F keys.** Press **F1**. *Expect:* Sub GO (or the footer says there is
+12. **F keys.** Press **F1**. *Expect:* Sub GO (or the footer says there is
     no sub-cue). Switch to Operate. Tap **F6**. *Expect:* no blackout; the
     footer says to hold it. Hold **F6** for a second. *Expect:* the stage
     goes black; hold it again for a second: back. Switch back to Design.
     Press **SHIFT + BANK ▶**. *Expect:* the footer *P1-M: V-Pots: Colour*;
     the faders stay on their groups.
-12. **The encoders.** In Build select a fixture with a dimmer and turn
+13. **The encoders.** In Build select a fixture with a dimmer and turn
     **V-Pot 1**. *Expect:* its intensity changes; the line under the
     Workbench's title says *Intensity*.
-13. **Into the Timeline.** Open the Timeline view with your show. Press
+14. **Into the Timeline.** Open the Timeline view with your show. Press
     **TRACK**. *Expect:* the chip *P1-M: Timeline · 1-8*, TRACK lit, the
     faders drive to the tracks' levels (full unless you changed them), the
     scribble strip (if attached) shows the track names.
-14. **The Timeline's transport.** Press **PLAY**. *Expect:* the Timeline
+15. **The Timeline's transport.** Press **PLAY**. *Expect:* the Timeline
     plays from the playhead (the Run tab's list does not GO); PLAY lit.
     **PLAY** again: pause. **STOP**: stopped. Turn the **jog**. *Expect:*
     the playhead moves while stopped; **SHIFT + jog** zooms the Timeline.
@@ -2082,18 +2140,18 @@ Unplug the board first if it is plugged in.
     start, press **FF**. *Expect:* the playhead jumps to the first marker;
     **FF** again: the second; **REW**: back to the first. Press **RECORD**.
     *Expect:* a marker *Mark N* at the playhead.
-15. **Tracks on the strips.** Press **MUTE 1**. *Expect:* track 1 muted in
+16. **Tracks on the strips.** Press **MUTE 1**. *Expect:* track 1 muted in
     the Timeline, MUTE 1 lit. **SOLO 2**: track 2 soloed, lit. **REC 3**:
     track 3 armed, lit (saved with the show). **SEL 3**: track 3 selected in
     the Timeline, SEL 3 lit. Move fader 1 with your hand: track 1's level
     follows; the motor does not fight you, and stays where you leave it.
     **CHANNEL ▶**: *Timeline · 2-9*, the strips move by one track.
-16. **The stop in the Timeline.** With the Timeline playing, hold **STOP**
+17. **The stop in the Timeline.** With the Timeline playing, hold **STOP**
     and press **RECORD**. *Expect:* ALL OFF (the emergency stop, not the
     Timeline's stop). Press **PLAY** alone. *Expect:* the stop stays, the
     Timeline does not play. Hold **SHIFT** and press **PLAY**. *Expect:* the
     footer *Stop released*; the Run tab's list does not GO.
-16a. **Operate while it runs.** Switch to Operate and press **PLAY**
+18. **Operate while it runs.** Switch to Operate and press **PLAY**
     (stopped, one press plays it).
     Press **REW**, **FF** and **PLAY** one by one. *Expect:* none moves or
     pauses it; the footer says to hold SHIFT. Tap **STOP**. *Expect:* it plays
@@ -2103,35 +2161,19 @@ Unplug the board first if it is plugged in.
     (no ALL OFF); holding **STOP** and pressing **RECORD** is the stop.
     **SHIFT + FF**: it jumps to the next marker. **SHIFT +
     PLAY**: paused; now **REW** alone moves it. Switch back to Design.
-16b. **Another show.** In the Timeline pick another show in its show list.
+19. **Another show.** In the Timeline pick another show in its show list.
     *Expect:* the chip *P1-M: Cues · 1-8*, the footer *another show in the
     Timeline: back to Cues*; **PLAY** is GO.
-17. **Back to Cues in Operate.** Switch to Operate. Press **TRACK** alone.
+20. **Back to Cues in Operate.** Switch to Operate. Press **TRACK** alone.
     *Expect:* no switch; the footer says *P1-M: hold SHIFT and press TRACK
     to switch to Cues.* Hold **SHIFT** and press **TRACK**. *Expect:* *P1-M:
     Cues · 1-8*; **PLAY** is GO again; the faders drive back to the groups.
-18. **Undo.** Click the notice's **Undo** (or unplug, replug and repeat to
+21. **Undo.** Click the notice's **Undo** (or unplug, replug and repeat to
     get it again). *Expect:* the universe is let go, the faders, MUTE and F
     keys have no jobs in the map, the Encoder bank is off, and the board is
     not set up again by itself until you patch it by hand.
 
-**Feedback patch (any board with lamps or motors: FaderPort 2, APC, PMJ, MaizeDMX)**
-
-1. Patch the board's input on a universe, then in Connections remove its
-   feedback (the universe's right-click, **Remove Feedback**). *Expect:* the
-   lamps go dark and Control surfaces says *no feedback line* with a **Patch
-   Feedback** button.
-2. Unpatch the input and patch it again. *Expect:* the status beside the
-   Connections toolbar says *Feedback goes back to* the board, the lamps
-   light and the fader follows the Grand Master, without touching feedback.
-3. Remove feedback again and press **Patch Feedback** in Control surfaces
-   (or in Controller Setup). *Expect:* the lamps light at once.
-4. With two outputs of the board's name (or none that matches), press **Patch
-   Feedback** under **Boards without feedback**. *Expect:* Connections opens
-   with the board's input selected and says *Right-click the board's output,
-   Patch a Universe Here (feedback)*; nothing is patched by guess.
-
-**PMJ Black 1**
+### PMJ Black 1
 
 1. Patch the PMJ as an input on any MIDI channel with the feedback line and
    the profile PMJ Black 1 (no restart). Patching a board as a universe's
@@ -2150,7 +2192,7 @@ Unplug the board first if it is plugged in.
    Operate -- switch to Design to edit.* or *Encoders are off in
    Operate…* once a second at most.
 4. In Operate move the **Master** fader. *Expect:* the Grand Master follows.
-4a. **O, the Blackout key (Q369).** In Design press **O** once. *Expect:*
+5. **O, the Blackout key.** In Design press **O** once. *Expect:*
    the stage goes black and **O** blinks; press again, it comes back. In
    Operate tap **O**. *Expect:* nothing changes; the footer says *Blackout
    not changed: let go too soon*. Hold **O**. *Expect:* the footer says
@@ -2159,16 +2201,16 @@ Unplug the board first if it is plugged in.
    and pull the USB cable before a second passes. *Expect:* nothing
    changes. Keep **O** held and plug the cable back in. *Expect:* still
    nothing after two seconds; let go and hold **O** again and it works.
-5. Patch a second MIDI controller that can send channel 9 (or send CC 0 on
+6. Patch a second MIDI controller that can send channel 9 (or send CC 0 on
    channel 9 from a MIDI tool) on another universe. *Expect:* the Grand
    Master does not move.
-6. Without learning anything, press **Go**. *Expect:* the Run tab's list
+7. Without learning anything, press **Go**. *Expect:* the Run tab's list
    GOes (in Design too, as the Run tab's GO); press twice quickly (within
    a quarter second) and the second is held (*Second GO held: cue 1 still
    starting*). **Back** steps back. Then
    learn **Go** on the main cue list (Control Map) and press it: *Expect:*
    one GO a press, not two.
-7. Learn **Emergency Stop…** on a PMJ button: press, release, press. *Expect:*
+8. Learn **Emergency Stop…** on a PMJ button: press, release, press. *Expect:*
    the dialog asks you to press it again, then shows the control. (A PMJ
    button that does something itself, such as **O** or a Select button, is
    refused: *already does the PMJ Black 1's O (PMJ overlay)*. Use **Go**,
@@ -2176,20 +2218,20 @@ Unplug the board first if it is plugged in.
    list and a scene, press the button in Design and then in Operate.
    *Expect:* everything stops each time, with *ALL OFF* in the Control
    Map's last-fired line.
-8. Try to learn the stop on a PMJ **fader**. *Expect:* refused, saying a
+9. Try to learn the stop on a PMJ **fader**. *Expect:* refused, saying a
    fader cannot be the stop; learning goes on.
-9. Unplug the PMJ with a Momentary button held, then plug it back.
+10. Unplug the PMJ with a Momentary button held, then plug it back.
    *Expect:* what it held stopped; the lights come back; the next press of
    that button works.
-10. Patch a second input on the PMJ Black 1 profile and move a PMJ control on
+11. Patch a second input on the PMJ Black 1 profile and move a PMJ control on
     it. *Expect:* the footer names the second universe and says only the
     first is heard.
-11. **The lights.** First with nothing learned on **Go**: *Expect:* with a
+12. **The lights.** First with nothing learned on **Go**: *Expect:* with a
     cue list in the show, **Go** is **lit** and **Back** dim; after a GO,
     both lit; on the last cue Go goes dim; Stop the list and Back goes dim.
     The blinking mode button is **Looks**; press **Groups** and Groups
-    blinks, Looks lit again. Then with **Go** learned on the main cue list (step 6) and the
-    stop learned (step 7): *Expect:* Go **lit** while a GO would play a
+    blinks, Looks lit again. Then with **Go** learned on the main cue list (step 7) and the
+    stop learned (step 8): *Expect:* Go **lit** while a GO would play a
     cue; it **blinks twice** when you press Go twice inside a second, then
     lit again; the stop's button **lit** all along (it always works) and
     **blinking lit and dim** when the show is stopped, and while it blinks
@@ -2197,26 +2239,34 @@ Unplug the board first if it is plugged in.
     still. The Control Map's
     **Its light** column says the same words throughout. Move the
     **Master** fader: *Expect:* Go and the stop's button keep their light.
-12. **A hit's light.** Learn a hit that lives in one song on a free PMJ
+13. **A hit's light.** Learn a hit that lives in one song on a free PMJ
     button (a Down button or **Favorites**).
     *Expect:* dim while that song is not running, **lit** while it is (and
     while the hit plays), dim again after the list moves past it -- without
     touching anything.
-13. **One job per control.** Assign to Control… on a hit and press **O**.
+14. **One job per control.** Assign to Control… on a hit and press **O**.
     *Expect:* refused, *… already does the PMJ Black 1's O (PMJ overlay).
     One job per control.*, the reason it can't be moved, and no **Move It
     Here**. Then give a Virtual Console button's External Input the
     **1-Down** button, and Assign to Control… on a hit with the same button.
     *Expect:* refused naming the VC button; **Move It Here** binds it to the
     hit, and pressing it in Operate fires the hit and not the VC button.
-14. **A trigger at a cue.** Right-click cue 2 ▸ **Assign to Control…** on a
+15. **A trigger at a cue.** Right-click cue 2 ▸ **Assign to Control…** on a
     hit (Works: *In cue 2 …*) and press **1-Down**. Learn a scene on the
     same button from Build (Works: *Everywhere*). *Expect:* Learn says
     *… everywhere, except … in cue 2*. In Operate: before cue 2, the button
     fires the scene; GO to cue 2 -- it fires the hit; GO past it -- the
     scene again. The light follows each GO without a press.
+16. **A stale feedback.** In Connections set the PMJ's universe's
+   **Feedback** to *Network RTP Session 1* (or any other board), then unplug
+   the PMJ and plug it back. *Expect:* *PMJ Black 1: feedback repaired to
+   its own port* with **Undo**; the PMJ's lamps light; the Board Log says
+   *Repaired PMJ Black 1 … (it was Network RTP Session 1)*. Reopen the show
+   with the same stale patch: *Expect:* the same notice.
 
-**Surface types**
+### Other boards
+
+**Motor faders and masters** (a Behringer BCF2000)
 
 1. Patch a **Behringer BCF2000** with its profile, put a VC **Level**
    slider (Catch values on) on fader 1 at 80 % and the fader at the
@@ -2225,40 +2275,6 @@ Unplug the board first if it is plugged in.
 2. On the same BCF2000 put a VC **Grand Master** slider on fader 8 and
    move the GM on screen. *Expect:* the motor follows the GM; moving the
    fader moves the GM at once, up and down (a motor master follows).
-3. Patch an **APC mini** (mk1 or mk2), put a VC **Grand Master** slider on
-   **Slider 9**, GM at full. Pull Slider 9 to the bottom. *Expect:* the GM
-   goes down with it at once, from the first move. Push it back up from the
-   bottom while the GM sits at 30 % (set on screen). *Expect:* nothing until
-   the fader meets 30 %.
-4. On the APC mini check the keys its profile names: **Clip Stop** (GO),
-   **Solo** (Back), **Stop All Clips** (stop) are the scene column's top,
-   second and bottom keys. *Expect:* the names match the board (Q318: the
-   keys confirmed on the bench).
-
-**Akai APC40 mk2**
-
-1. Patch on MIDI channel **Omni** with the **Akai-APC40-mkII** profile and
-   the feedback line, and the Initialization message **APC40 Mk2 Ableton
-   mode**. *Expect:* the pads light when idle, and all eight track faders
-   are heard.
-2. Learn a clip pad on a **hit** whose place is idle. Press it in Operate.
-   *Expect:* nothing starts and the footer says *Its place is not live.*
-   Start the list that is its place and press again: *Expect:* it fires.
-3. In Design press a pad learned on a cue in a list that is not the Run
-   tab's. *Expect:* *Not fired…armed.* Select that list in the Show Tree and
-   press again: *Expect:* it fires.
-4. Learn **Emergency Stop…** on a pad (press, release, press) and press it
-   while a scene runs, in Design and in Operate. *Expect:* ALL OFF each
-   time. Try the track fader: *Expect:* refused.
-5. Unplug and replug with a pad held. *Expect:* the lights come back and the
-   next press fires.
-6. **Does this pad dim?** With *Dim a control that is ready* on (the
-   default), look at a pad learned on a scene that is not running.
-   *Expect, if the APC dims:* it glows faintly, and brightly while the scene
-   runs. *If instead it is dark, or a surprising colour:* this pad reads the
-   velocity as a colour -- switch **Dim a control that is ready** off and
-   check that a ready pad is dark and a running one is bright. **Write down
-   which it was**: it decides whether the APC gets the dim light by default.
 
 **Behringer X-Touch Mini**
 
@@ -2270,7 +2286,7 @@ Unplug the board first if it is plugged in.
    fader instead. *Expect:* the button learns after the second press; the
    fader and the encoder are refused.
 
-**Stream Deck with Companion**
+### Stream Deck with Companion
 
 1. Add the **ALL OFF (hold 1 s)** preset from **Run the show** to a key.
 2. With *Allow GO from the phone Run page* **off** (it covers Companion too)
@@ -2283,7 +2299,7 @@ Unplug the board first if it is plugged in.
 4. Fire a hit key in Design, then in Operate with the hit's place live and
    not live. *Expect:* it fires only in Operate with the place live.
 
-**Every stop, one path (phase F)**
+### Every stop, one path
 
 1. **Windows:** with a scene running, press **Ctrl+Shift+Backspace**.
    *Expect:* everything stops, and the Task Manager does not open. Press
@@ -2310,7 +2326,7 @@ Unplug the board first if it is plugged in.
    Show-only fogger at full. *Expect:* the fogger cuts at once every time
    and the footer says *held: emergency stop* until the next GO.
 
-**Key labels (Print Key Labels…, on his boards)**
+### Key labels
 
 1. Open the board's map ▸ **Print Key Labels…**, choose **Sheet**, your paper,
    **Save PDF…**. Print at **100%** (no fit to page) and lay the sheet on the

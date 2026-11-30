@@ -527,6 +527,9 @@ def guide_body(p):
     for u in p.units:
         if u == "@trouble-index":
             chunks.append(md_help(trouble_index(p.units), "docs/features/troubleshooting.md"))
+        elif u.startswith("@h2:"):        # a heading of the site's own (guide.txt: @h2:Checking_it)
+            t = u[4:].replace("_", " ")
+            chunks.append(f'<h2 id="{guide.heading_slug(t)}">{htmlmod.escape(t)}</h2>')
         elif u.startswith("@ratings:"):
             chunks.append(md_help(board_ratings(u[9:]), "docs/features/control-surfaces.md"))
         elif u.startswith("@"):
