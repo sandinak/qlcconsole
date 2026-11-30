@@ -1,7 +1,13 @@
 # User guide on qlcconsole.org: the plan
 
-Status: **proposal, nothing built.** For the owner to approve or change
-before Phase 2. Branch `site/053-guide`.
+Status: **built on `site/053-guide`, nothing published.** The owner's answers
+(Q385-Q390, all A): a Guide tab after Download; the new pictures go into the
+app's help too; Connections is its own help guide (F1 in Connections opens
+it); a guide-only search (`tools/site/wp/qlc-guide-search.php`, a must-use
+plugin of its own); the bench checklist on the site as *Checking your
+board*, per board; the three new help pages in the help's contents only.
+The map that drives the site is `tools/site/guide.txt`; the rest of this
+file is the proposal as it was approved.
 
 ## The idea in one paragraph
 
