@@ -22,6 +22,7 @@
 
 #include <QObject>
 #include <QVector>
+#include <QHash>
 #include <QMap>
 #include <QMutex>
 
@@ -226,16 +227,86 @@ public:
         QString key;
     };
 
+    /** One frame of input: each control's latest value, given out in the
+     *  order the controls first changed in it. A QHash alone gave them out
+     *  in its own order, and a press that passed straight through went out
+     *  ahead of an older one still buffered: the FaderPort's Stop reached
+     *  the desk before the Shift held for it, and Shift+Stop did not stop
+     *  (the virtual bench under load, 2026-11-29). A value keeps its first
+     *  arrival position in the frame: only a nonzero->nonzero change
+     *  updates it in place; an edge flushes the frame first. */
+    class InputFrame
+    {
+    public:
+        struct Entry
+        {
+            quint32 channel;
+            InputValue value;
+        };
+
+        /** @p channel's value: a new one at the end, a known one in place */
+        void insert(quint32 channel, const InputValue &value)
+        {
+            QHash<quint32, int>::const_iterator it = m_index.constFind(channel);
+            if (it == m_index.constEnd())
+            {
+                m_index.insert(channel, int(m_entries.size()));
+                m_entries.append(Entry{ channel, value });
+            }
+            else
+            {
+                m_entries[*it].value = value;
+            }
+        }
+        /** @p channel, known NOT to be in this frame (find() said so): at
+         *  the end, with no second lookup (the hot path) */
+        void insertNew(quint32 channel, const InputValue &value)
+        {
+            m_index.insert(channel, int(m_entries.size()));
+            m_entries.append(Entry{ channel, value });
+        }
+        /** Room for @p n channels (a frame swapped out leaves its size) */
+        void reserve(int n)
+        {
+            m_entries.reserve(n);
+            m_index.reserve(n);
+        }
+        /** @p channel's value in this frame, or nullptr */
+        InputValue *find(quint32 channel)
+        {
+            QHash<quint32, int>::const_iterator it = m_index.constFind(channel);
+            return it == m_index.constEnd() ? nullptr : &m_entries[*it].value;
+        }
+        bool isEmpty() const { return m_entries.isEmpty(); }
+        int size() const { return int(m_entries.size()); }
+        void clear()
+        {
+            m_entries.clear();
+            m_index.clear();
+        }
+        void swap(InputFrame &other)
+        {
+            m_entries.swap(other.m_entries);
+            m_index.swap(other.m_index);
+        }
+        /** In the order the channels first came */
+        const QVector<Entry> &entries() const { return m_entries; }
+
+    private:
+        QVector<Entry> m_entries;
+        QHash<quint32, int> m_index;
+    };
+
     /** Guards m_inputBuffer and m_channelMap. Held only to copy or swap
      *  them: NEVER while emitting. A receiver of inputValueChanged() on the
      *  same thread may call back in (deviceChannel(), showChannel(),
      *  channelMap(), setChannelMap()), and the mutex is not recursive. */
     QMutex m_inputBufferMutex;
-    QHash<quint32, InputValue> m_inputBuffer;
+    InputFrame m_inputBuffer;
     /** Frames flushed on a universe thread and not yet delivered on the
      *  GUI thread, oldest first (guarded by m_inputBufferMutex): kept here,
      *  not in a queued call, so deliverNow() can deliver them first. */
-    QList<QHash<quint32, InputValue>> m_pendingFrames;
+    QList<InputFrame> m_pendingFrames;
 
     /** Deliver, now and in order, every value read and not yet delivered
      *  -- the frames flushed and queued, then the buffer -- before the
@@ -244,8 +315,8 @@ public:
     void deliverNow();
 
 private:
-    /** Emit inputValueChanged() for each of @p values (GUI thread). */
-    void emitValues(const QHash<quint32, InputValue> &values);
+    /** Emit inputValueChanged() for each of @p values, in its order (GUI thread). */
+    void emitValues(const InputFrame &values);
     /** The oldest flushed frame, delivered (the universe thread's queued call). */
     void deliverPendingFrame();
 };

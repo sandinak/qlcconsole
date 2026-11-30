@@ -336,37 +336,48 @@ void InputPatch::slotValueChanged(quint32 universe, quint32 input, quint32 chann
         return;
 
     /* Every ON/OFF change must pass through: the value it replaces goes out
-       now, not at the next flush. It goes out AFTER the lock is let go --
-       never emit with m_inputBufferMutex held. A receiver on this thread
-       (the pad's role lookup: ProgrammerController::controllerRole() ->
-       deviceChannel()) takes it again, and the GUI froze for good (0.4.0
-       on ender, a game controller). Copying the value is a refcount, not
-       an allocation. */
-    bool passThrough = false;
-    InputValue previous;
+       now, not at the next flush -- and, ahead of it, everything read
+       before it and not yet given out (the frames flushed and queued, then
+       this frame's other values, in the order they came). Only the edge
+       going out alone put a press ahead of an older one: the FaderPort's
+       Shift held, Stop pressed and let go within one frame (a loaded
+       machine, a quick chord), and the desk heard Stop before Shift and
+       refused it (the virtual bench, 2026-11-29). It all goes out AFTER
+       the lock is let go -- never emit with m_inputBufferMutex held. A
+       receiver on this thread (the pad's role lookup:
+       ProgrammerController::controllerRole() -> deviceChannel()) takes it
+       again, and the GUI froze for good (0.4.0 on ender, a game
+       controller). */
+    QList<InputFrame> due;
     {
         QMutexLocker inputBufferLocker(&m_inputBufferMutex);
         if (channel < quint32(m_channelMap.size()))
             channel = m_channelMap.at(int(channel));
-        QHash<quint32, InputValue>::iterator it = m_inputBuffer.find(channel);
-        if (it == m_inputBuffer.end())
+        InputValue *was = m_inputBuffer.find(channel);
+        if (was == nullptr)
         {
-            m_inputBuffer.insert(channel, InputValue(value, key));
+            m_inputBuffer.insertNew(channel, InputValue(value, key));
         }
-        else if (it->value != value)
+        else if (was->value != value)
         {
-            if (it->value == 0 || value == 0)
+            if (was->value == 0 || value == 0)
             {
-                previous = *it;
-                passThrough = true;
+                due.swap(m_pendingFrames);
+                due.append(InputFrame());
+                due.last().swap(m_inputBuffer);
+                m_inputBuffer.reserve(due.last().size());
+                m_inputBuffer.insertNew(channel, InputValue(value, key));
             }
-            it->value = value;
-            it->key = key;
+            else
+            {
+                was->value = value;
+                was->key = key;
+            }
         }
     }
 
-    if (passThrough)
-        emit inputValueChanged(m_universe, channel, previous.value, previous.key);
+    for (const InputFrame &frame : std::as_const(due))
+        emitValues(frame);
 }
 
 void InputPatch::slotTimeCodeChanged(quint32 universe, quint32 input,
@@ -438,18 +449,21 @@ void InputPatch::flush(quint32 universe)
        would find neither, and the frame would come later -- after the
        pad was reset, as the new device's. */
     const bool here = QThread::currentThread() == thread();
-    QHash<quint32, InputValue> batch;
+    InputFrame batch;
     {
         QMutexLocker inputBufferLocker(&m_inputBufferMutex);
         if (m_inputBuffer.isEmpty())
             return;
+        const int size = m_inputBuffer.size();
         if (here)
             batch.swap(m_inputBuffer);
         else
         {
-            m_pendingFrames.append(m_inputBuffer);
-            m_inputBuffer.clear();
+            m_pendingFrames.append(InputFrame());
+            m_pendingFrames.last().swap(m_inputBuffer);
         }
+        // The next frame is likely this one's size: no regrowing from empty.
+        m_inputBuffer.reserve(size);
     }
 
     /* Universe::processFaders() flushes on the universe's own thread, once a
@@ -470,7 +484,7 @@ void InputPatch::flush(quint32 universe)
 
 void InputPatch::deliverPendingFrame()
 {
-    QHash<quint32, InputValue> batch;
+    InputFrame batch;
     {
         QMutexLocker inputBufferLocker(&m_inputBufferMutex);
         if (m_pendingFrames.isEmpty())
@@ -482,22 +496,24 @@ void InputPatch::deliverPendingFrame()
 
 void InputPatch::deliverNow()
 {
-    QList<QHash<quint32, InputValue>> frames;
+    QList<InputFrame> frames;
     {
         QMutexLocker inputBufferLocker(&m_inputBufferMutex);
         frames.swap(m_pendingFrames);
         if (!m_inputBuffer.isEmpty())
         {
-            frames.append(m_inputBuffer);
-            m_inputBuffer.clear();
+            const int size = m_inputBuffer.size();
+            frames.append(InputFrame());
+            frames.last().swap(m_inputBuffer);
+            m_inputBuffer.reserve(size);
         }
     }
-    for (const QHash<quint32, InputValue> &frame : std::as_const(frames))
+    for (const InputFrame &frame : std::as_const(frames))
         emitValues(frame);
 }
 
-void InputPatch::emitValues(const QHash<quint32, InputValue> &values)
+void InputPatch::emitValues(const InputFrame &values)
 {
-    for (QHash<quint32, InputValue>::const_iterator it = values.constBegin(); it != values.constEnd(); ++it)
-        emit inputValueChanged(m_universe, it.key(), it.value().value, it.value().key);
+    for (const InputFrame::Entry &e : values.entries())
+        emit inputValueChanged(m_universe, e.channel, e.value.value, e.value.key);
 }

@@ -221,6 +221,73 @@ void InputPatch_Test::flushFromAUniverseThreadIsOneEvent()
     QCOMPARE(ip.m_inputBuffer.size(), 1);
 }
 
+void InputPatch_Test::valuesGoOutInTheOrderTheyCame()
+{
+    InputPatch ip(0, this);
+    QList<QPair<quint32, uchar>> seen;
+    connect(&ip, &InputPatch::inputValueChanged, &ip,
+            [&seen](quint32, quint32 channel, uchar value, const QString &) { seen << qMakePair(channel, value); },
+            Qt::DirectConnection);
+    const quint32 line = QLCIOPlugin::invalidLine();
+    const quint32 shift = 198, stop = 221;      // the FaderPort 2's
+
+    /* Shift held, Stop pressed and let go, Shift let go -- all within one
+       frame (a loaded machine; a quick chord). Stop's release passes its
+       press straight through: Shift's press, read first, goes out first
+       (it waited for the frame, and the desk refused Stop, 2026-11-29). */
+    ip.slotValueChanged(UINT_MAX, line, shift, 127);
+    ip.slotValueChanged(UINT_MAX, line, stop, 127);
+    ip.slotValueChanged(UINT_MAX, line, stop, 0);
+    ip.slotValueChanged(UINT_MAX, line, shift, 0);
+    ip.flush(0);
+    const QList<QPair<quint32, uchar>> chord = { { shift, 127 }, { stop, 127 }, { stop, 0 }, { shift, 0 } };
+    QCOMPARE(seen, chord);
+
+    /* A frame flushed on a universe thread and not yet delivered: an edge
+       read after it goes out after it, never ahead. */
+    seen.clear();
+    ip.slotValueChanged(UINT_MAX, line, shift, 127);
+    QThread *worker = QThread::create([&ip]() { ip.flush(0); });
+    worker->start();
+    QVERIFY(worker->wait(5000));
+    delete worker;
+    ip.slotValueChanged(UINT_MAX, line, stop, 127);
+    ip.slotValueChanged(UINT_MAX, line, stop, 0);
+    QCoreApplication::sendPostedEvents();
+    ip.flush(0);
+    const QList<QPair<quint32, uchar>> queued = { { shift, 127 }, { stop, 127 }, { stop, 0 } };
+    QCOMPARE(seen, queued);
+
+    // A whole frame, flushed here or from a universe thread: in its order, not a hash's.
+    for (const bool elsewhere : { false, true })
+    {
+        seen.clear();
+        QList<QPair<quint32, uchar>> sent;
+        for (quint32 ch = 300; ch > 236; --ch)
+        {
+            ip.slotValueChanged(UINT_MAX, line, ch, uchar(ch & 0x7F) | 1);
+            sent << qMakePair(ch, uchar(uchar(ch & 0x7F) | 1));
+        }
+        if (elsewhere)
+        {
+            QThread *w = QThread::create([&ip]() { ip.flush(0); });
+            w->start();
+            QVERIFY(w->wait(5000));
+            delete w;
+            QCoreApplication::sendPostedEvents();
+        }
+        else
+        {
+            ip.flush(0);
+        }
+        QCOMPARE(seen, sent);
+        // Let go, for the next round.
+        for (quint32 ch = 300; ch > 236; --ch)
+            ip.slotValueChanged(UINT_MAX, line, ch, 0);
+        ip.flush(0);
+    }
+}
+
 void InputPatch_Test::receiversCanCallBackIn()
 {
     InputPatch ip(0, this);
@@ -259,17 +326,10 @@ void InputPatch_Test::receiversCanCallBackIn()
     delete worker;
     ip.flush(0);
 
-    QCOMPARE(seen.size(), 4);
-    // The press, at once, on the show's channel; the release on the frame.
-    QCOMPARE(seen.at(0), qMakePair(quint32(5), uchar(255)));
-    QCOMPARE(seen.at(1), qMakePair(quint32(6), uchar(200)));
-    QSet<quint32> released;
-    for (int i = 2; i < 4; ++i)
-    {
-        QCOMPARE(seen.at(i).second, uchar(0));
-        released << seen.at(i).first;
-    }
-    QCOMPARE(released, QSet<quint32>({ 5, 6 }));
+    // On the show's channels, in the order they came: each edge, at once,
+    // takes what was read before it along; the last release on the frame.
+    const QList<QPair<quint32, uchar>> expected = { { 5, 255 }, { 5, 0 }, { 6, 200 }, { 6, 0 } };
+    QCOMPARE(seen, expected);
     QCOMPARE(show, quint32(device == 1 ? 5 : 6));
     QCOMPARE(ip.channelMap(), map);
 }
