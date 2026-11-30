@@ -78,11 +78,14 @@ try:
             out.append("</figure>\n<!-- /wp:gallery -->")
         return "\n\n".join(out)
 
-    def upsert(ptype, slug, title, content, extra):
+    def upsert(ptype, slug, title, content, extra, parent_id=None):
         with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False) as f:
             f.write(content)
         os.chmod(f.name, 0o644)
-        ids = wp("post", "list", f"--post_type={ptype}", f"--name={slug}", "--field=ID", "--post_status=any").split()
+        # A guide page is found by its name under its parent: the guide has
+        # several pages of one name (show-tree/tracking, ...) in different places.
+        where = [f"--post_parent={parent_id}"] if parent_id is not None else []
+        ids = wp("post", "list", f"--post_type={ptype}", f"--name={slug}", "--field=ID", "--post_status=any", *where).split()
         common = [f"--post_title={title}", "--post_status=publish", "--comment_status=closed", "--ping_status=closed"] + extra
         if ids:
             wp("post", "update", ids[0], f.name, *common)
@@ -111,14 +114,23 @@ try:
     page_ids = {}
     # Parents first, so a child's parent has an ID; no parent puts it back on
     # the top bar.
-    for p in sorted(site["pages"], key=lambda p: bool(p.get("parent"))):
+    # A page is known by its key (its slug, or a guide page's whole path,
+    # guide/show-tree/tracking); parents are made before their children.
+    keyed = {p.get("key", p["slug"]): p for p in site["pages"]}
+
+    def depth(p):
+        return 0 if not p.get("parent") else 1 + depth(keyed[p["parent"]])
+
+    for p in sorted(site["pages"], key=depth):
         content = fill(p["content"])
         if p.get("gallery"):
             content += "\n\n" + gallery_blocks(p["gallery"])
         parent = page_ids[p["parent"]] if p.get("parent") else 0
-        page_ids[p["slug"]] = upsert("page", p["slug"], p["title"], content,
-                                     [f"--menu_order={p['menu_order']}", f"--post_parent={parent}"])
-        print("page", p["slug"])
+        key = p.get("key", p["slug"])
+        page_ids[key] = upsert("page", p["slug"], p["title"], content,
+                               [f"--menu_order={p['menu_order']}", f"--post_parent={parent}"],
+                               parent if p.get("match_parent") else None)
+        print("page", key)
 
     cats = {}
     for p in site["posts"]:
@@ -144,7 +156,11 @@ try:
         header = (
             # The course's feedback form is a page of its own (students reach
             # it from a lesson's link), not a tab of the top bar.
-            '<!-- wp:html -->\n<style>.wp-block-navigation li:has(> a[href$="/course-feedback/"]){display:none}</style>\n<!-- /wp:html -->\n'
+            # The guide's hundred pages stay under its tab, not in a dropdown.
+            '<!-- wp:html -->\n<style>.wp-block-navigation li:has(> a[href$="/course-feedback/"]){display:none}'
+            '.wp-block-navigation li:has(> a[href$="/guide/"]) > ul,'
+            '.wp-block-navigation li:has(> a[href$="/guide/"]) > .wp-block-navigation__submenu-icon{display:none}'
+            '.wp-block-navigation li.has-child:has(> a[href$="/guide/"]) > a{padding-right:0}</style>\n<!-- /wp:html -->\n'
             '<!-- wp:group {"align":"full","layout":{"type":"default"}} -->\n'
             '<div class="wp-block-group alignfull">'
             '<!-- wp:group {"layout":{"type":"constrained"}} -->\n<div class="wp-block-group">'

@@ -17,9 +17,10 @@ HOST="${SITE_HOST:-sandsite.org}"
 SSH=(ssh -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=20 "$HOST")
 
 VENV="${TMPDIR:-/tmp}/qlcconsole-site-venv"
-if [ ! -x "$VENV/bin/python" ] || ! "$VENV/bin/python" -c "import markdown" 2>/dev/null; then
+if [ ! -x "$VENV/bin/python" ] || ! "$VENV/bin/python" -c "import markdown, markdown_it, mdit_py_plugins, PIL" 2>/dev/null; then
     python3 -m venv "$VENV"
-    "$VENV/bin/pip" -q install markdown
+    # markdown-it: the guide's pages, as CommonMark; Pillow: the pictures' web copies
+    "$VENV/bin/pip" -q install markdown markdown-it-py mdit-py-plugins pillow
 fi
 
 OUT="$(mktemp -d)"
@@ -36,7 +37,8 @@ retry() { # a flaky link drops an upload now and then; rsync picks up where it s
     for n in 1 2 3 4 5; do "$@" && return 0; echo "upload interrupted, retry $n" >&2; sleep 5; done
     return 1
 }
-(cd "$REPO" && retry "${RSYNC[@]}" --files-from="$OUT/images.txt" ./ "$HOST:/tmp/qlcsite/img/")
+# The web copies build.py made (OUT/img/<repo path>), not the repo's originals.
+(cd "$OUT/img" && retry "${RSYNC[@]}" --files-from="$OUT/images.txt" ./ "$HOST:/tmp/qlcsite/img/")
 retry "${RSYNC[@]}" "$OUT/site.json" "$HERE/load.py" "$HOST:/tmp/qlcsite/"
 
 # Detached, so a dropped connection can't stop it halfway; then wait for it.
