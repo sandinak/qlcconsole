@@ -250,7 +250,13 @@ void KeyLabels_Test::theLabelTypeFollowsTheSurface()
         const KL::Options o = optionsFor(KL::A4, cover);
         const QList<KL::OutPage> plan = KL::plan(pmj, o);
         const QImage img = KL::previewPage(QStringLiteral("PMJ"), pmj, o, 0, px);
-        const KL::Cut cut = plan.first().cuts.first();
+        KL::Cut cut = plan.first().cuts.first();
+        for (const KL::Cut &c : plan.first().cuts)
+            if (c.mm.left() > 3 && c.mm.top() > 3)      // one not on the page's edge
+            {
+                cut = c;
+                break;
+            }
         const int x = int(cut.mm.left() * px + 0.5);
         int dark = 0;
         for (int y = int(cut.mm.top() * px) + 3; y < int(cut.mm.bottom() * px) - 3; ++y)
