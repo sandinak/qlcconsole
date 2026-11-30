@@ -4718,10 +4718,12 @@ void SurfaceSim_Test::theMaizeSlowChordDoesNothingAndSaysSo()
     const QString name = QStringLiteral("MaizeDMX Playback Controller");
     QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("MaizeDMX-Playback-Controller.qxi")) != nullptr);
     Scene *sc = maizeScene(m_doc);
+    Scene *sc10 = maizeScene(m_doc);
     ControlMap *cm = m_doc->controlMap();
     cm->setDumpWindowMs(0);
     cm->setBinding({ 0, 172, ControlMap::function(sc->id()), ControlMap::Toggle });     // X9
-    cm->setBinding({ 0, 157, ControlMap::function(sc->id()), ControlMap::Toggle });     // X10
+    cm->setBinding({ 0, 157, ControlMap::function(sc10->id()), ControlMap::Toggle });   // X10 (the desk's STOP: blocked)
+    QVERIFY(!cm->bindingsOn(0, 172).isEmpty());
     SimMidiDevice maize(m_doc, m_stub, QStringLiteral("USB2.0-MIDI Port 1"), 0, name);
     QVERIFY2(maize.plug(), qPrintable(maize.lastError()));
     settle();
@@ -4762,6 +4764,12 @@ void SurfaceSim_Test::theMaizeSlowChordDoesNothingAndSaysSo()
     settle();
     QVERIFY(rules->emergencyStopped());
     QCOMPARE(startedCount(fired), 0);
+    // And X9 alone is its trigger (the binding is live: the checks above are not empty).
+    rules->noteGo();
+    m_doc->showControl()->setGoGuardMs(0);
+    QVERIFY(maize.tap(QStringLiteral("X9")));
+    settle();
+    QCOMPARE(startedCount(fired), 1);
     m_doc->setMode(Doc::Design);
 }
 
