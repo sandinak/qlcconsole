@@ -80,11 +80,23 @@ add_shortcode('qlc_course_feedback', function () {
   <input type="hidden" name="t" value="<?php echo esc_attr($t); ?>">
   <input type="hidden" name="ts" value="<?php echo esc_attr(qlc_fb_stamp_sig($t)); ?>">
   <?php wp_nonce_field('qlc_course_feedback', 'qlc_fb_nonce'); ?>
+  <?php if ($lesson !== ''):
+      // Came from a course page's link: the lesson is fixed, shown as words, sent hidden.
+      if (preg_match('/^level-(\d+)$/i', $lesson, $m))
+          $shown = 'Level ' . $m[1];
+      elseif (preg_match('/^(\d+)-(\d+)$/', $lesson, $m))
+          $shown = 'Lesson ' . $m[1] . '.' . $m[2];
+      else
+          $shown = 'Lesson ' . $lesson; ?>
+  <p class="qlc-fb-lesson"><strong><?php echo esc_html($shown); ?></strong></p>
+  <input type="hidden" name="lesson" value="<?php echo esc_attr($lesson); ?>">
+  <?php else: ?>
   <p>
     <label for="qlc-fb-lesson">Lesson</label><br>
     <input id="qlc-fb-lesson" name="lesson" type="text" maxlength="12" pattern="[A-Za-z0-9.\-]{1,12}" required
-           value="<?php echo esc_attr($lesson); ?>" placeholder="for example 1-1">
+           value="" placeholder="for example 1-1">
   </p>
+  <?php endif; ?>
   <fieldset>
     <legend>How was this section? (0 = not useful, 5 = very useful)</legend>
     <?php for ($i = 5; $i >= 0; --$i): ?>
