@@ -80,7 +80,12 @@ Right-click a track's header:
   ⌘L; **copy / paste** — ⌘C / ⌘V (it checks the paste won't overlap or
   land on an incompatible track); **delete** — Delete (from the show only;
   Build ▸ Scenes deletes the function itself).
-- **Play / pause** — Space; **stop** — ⌘Space (twice: back to 0).
+- **Play / stop** — the play chip, or Space: it says **Play** while the
+  show is stopped and **Stop** while it plays, and a Stop stops the songs
+  on the timeline with the playhead. Play runs on from the playhead.
+  **Stop** in the chip's ▾ menu (⌘Space) is the same stop; pressed on a
+  stopped show it goes back to 0. A board's play/pause pauses the songs
+  with the playhead.
 - **Undo** — ⌘Z.
 
 ## The song and its sections

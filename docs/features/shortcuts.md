@@ -235,7 +235,8 @@ folder is **+ Scene ▾ → New scene in a new folder…**.
 
 | Keys | Does |
 |---|---|
-| Space / ⌘Space | Play / stop |
+| Space | Play / stop: the play chip (it says which); a Stop stops the songs too |
+| ⌘Space | Stop; on a stopped show, back to 0 |
 | ⌘H | New show |
 | ⌘N | Add a track or an existing function |
 | ⌘E / ⌘A / ⌘D | New sequence / audio / video |

@@ -192,12 +192,19 @@ private:
      *  changes, which bypasses the toggled()-driven slot. */
     void updateTransportVisibility(bool followingMtc);
 
+    /** True while the timeline plays (running, not paused, and not a Design
+     *  preview held in Operate, which Play claims). */
+    bool transportPlaying() const;
+    /** The play chip says what a press does: Stop while it plays, Play
+     *  when it doesn't -- from the show's real state, whatever stopped it. */
+    void updatePlayStopChip();
+
     QToolBar *m_toolbar;
     QToolBar *m_bottomToolbar;  //!< grid/snap row below the main toolbar, mirrors the 2D view's
     QToolButton *m_showButton;  //!< "Show" dropdown: New/Rename/Delete show
     QToolButton *m_editButton;  //!< "Edit" dropdown: add Track/Sequence/Audio/Video + edit actions
     QToolButton *m_lengthButton; //!< "Length…" show-duration setter
-    QToolButton *m_playStopButton; //!< Play/Pause primary action, Stop in the dropdown
+    QToolButton *m_playStopButton; //!< Play/Stop toggle, Stop (and back to 0) in the dropdown
     QWidget *m_transportManualWidget; //!< Play/Stop + time division + BPM — manual (non-MTC) mode
     QWidget *m_transportMtcWidget;    //!< MTC-following indicator + TC offset — MTC mode
     // QToolBar::addWidget() implicitly wraps a widget in a QWidgetAction; a
@@ -286,8 +293,14 @@ protected slots:
      * Playback
      *********************************************************************/
 protected slots:
+    /** The one stop: the show and everything it runs (songs included). A
+     *  stopped show goes back to the start. Every Stop calls it: the play
+     *  chip while it runs, Space, the ▾ menu, a board, the show's end. */
     void slotStopPlayback();
+    /** Play, or resume a paused show (a board's play/pause pauses). */
     void slotStartPlayback();
+    /** The play chip and Space: Stop while the show plays, else Play. */
+    void slotPlayStop();
     void slotShowStopped();
     void slotShowRunningChanged();
 

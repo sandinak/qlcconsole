@@ -458,6 +458,178 @@ void ShowManager_Test::playInOperateClaimsAShowRunningFromDesign()
     m_doc->setMode(Doc::Design);
 }
 
+/* A song on its own track. No file: the Audio function runs, counts its
+   elapsed time and pauses like a real one, with no sound card. */
+Audio *ShowManager_Test::addSong(quint32 startMs, quint32 durationMs)
+{
+    Audio *a = new Audio(m_doc);
+    a->setName("Song");
+    m_doc->addFunction(a);
+    Track *t = new Track();
+    t->setName("Music");
+    m_show->addTrack(t);
+    ShowFunction *sf = t->createShowFunction(a->id());
+    sf->setStartTime(startMs);
+    sf->setDuration(durationMs);
+    m_manager->updateMultiTrackView();
+    return a;
+}
+
+void ShowManager_Test::ticks(int n)
+{
+    for (int i = 0; i < n; i++)
+    {
+        m_doc->masterTimer()->timerTick();
+        QCoreApplication::processEvents();
+    }
+}
+
+static QString chipWord(QToolButton *b)
+{
+    return b->text().remove(QLatin1Char('&'));
+}
+
+/* A click on the chip's own face, not its ▾ */
+static void clickChip(QToolButton *b)
+{
+    QTest::mouseClick(b, Qt::LeftButton, Qt::NoModifier, QPoint(6, b->height() / 2));
+}
+
+void ShowManager_Test::thePlayChipStopsTheSongToo()
+{
+    Audio *song = addSong(0, 60000);
+    m_manager->resize(1200, 500);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    QToolButton *chip = m_manager->m_playStopButton;
+    QVERIFY(chip != nullptr && chip->isVisible());
+    QCOMPARE(chipWord(chip), QStringLiteral("Play"));
+    const QImage playFace = chip->grab().toImage();
+
+    clickChip(chip);
+    QCOMPARE(chipWord(chip), QStringLiteral("Stop"));   // at once, not a tick later
+    ticks(10);
+    QVERIFY(m_show->isRunning());
+    QVERIFY(song->isRunning());
+    QVERIFY(!song->isPaused());
+    QCOMPARE(chipWord(chip), QStringLiteral("Stop"));
+    QVERIFY(chip->grab().toImage() != playFace);          // the face changes, not only a word
+
+    clickChip(chip);                                      // Stop
+    QCOMPARE(chipWord(chip), QStringLiteral("Play"));
+    ticks(5);
+    QVERIFY(!m_show->isRunning());
+    QVERIFY(!song->isRunning());                          // the song stopped with the playhead
+    QCOMPARE(chipWord(chip), QStringLiteral("Play"));
+
+    // Play again: song and all.
+    clickChip(chip);
+    ticks(5);
+    QVERIFY(m_show->isRunning());
+    QVERIFY(song->isRunning());
+
+    // The ▾ menu's Stop is the same stop.
+    m_manager->m_stopAction->trigger();
+    ticks(5);
+    QVERIFY(!m_show->isRunning());
+    QVERIFY(!song->isRunning());
+    QCOMPARE(chipWord(chip), QStringLiteral("Play"));
+    m_manager->hide();
+}
+
+void ShowManager_Test::spacePlaysAndStopsTheSong()
+{
+    Audio *song = addSong(0, 60000);
+    m_manager->resize(1200, 500);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+    view->setFocus();
+    QToolButton *chip = m_manager->m_playStopButton;
+
+    QTest::keyClick(view, Qt::Key_Space);
+    ticks(10);
+    QVERIFY(m_show->isRunning());
+    QVERIFY(song->isRunning());
+    QCOMPARE(chipWord(chip), QStringLiteral("Stop"));
+
+    QTest::keyClick(view, Qt::Key_Space);
+    ticks(5);
+    QVERIFY(!m_show->isRunning());
+    QVERIFY(!song->isRunning());
+    QCOMPARE(chipWord(chip), QStringLiteral("Play"));
+
+    // A text field keeps its Space: the BPM box and a line edit type it.
+    QLineEdit *field = new QLineEdit(m_manager);
+    field->show();
+    field->setFocus();
+    QTest::keyClicks(field, "a b");
+    QCOMPARE(field->text(), QStringLiteral("a b"));
+    ticks(3);
+    QVERIFY(!m_show->isRunning());
+    delete field;
+    m_manager->hide();
+}
+
+void ShowManager_Test::thePlayChipFollowsAStopFromElsewhere()
+{
+    Audio *song = addSong(0, 60000);
+    QToolButton *chip = m_manager->m_playStopButton;
+    m_manager->slotPlayStop();
+    ticks(5);
+    QCOMPARE(chipWord(chip), QStringLiteral("Stop"));
+
+    // A board, a cue, All Off: the show is stopped behind the chip's back.
+    m_show->stop(FunctionParent::master());
+    ticks(3);
+    QVERIFY(!m_show->isRunning());
+    QCOMPARE(chipWord(chip), QStringLiteral("Play"));
+    QVERIFY(!song->isRunning());
+
+    // Started elsewhere (a board's play): the chip says Stop.
+    m_show->start(m_doc->masterTimer(), FunctionParent::master(), 0);
+    ticks(3);
+    QCOMPARE(chipWord(chip), QStringLiteral("Stop"));
+    m_show->stop(FunctionParent::master());
+    ticks(3);
+
+    // The show ends on its own (the song is its last item): Play again.
+    m_show->tracks().last()->showFunctions().first()->setDuration(400);
+    m_manager->updateMultiTrackView();
+    m_manager->m_showview->rewindCursor();
+    m_manager->slotPlayStop();
+    ticks(3);
+    QCOMPARE(chipWord(chip), QStringLiteral("Stop"));
+    ticks(200);                                           // 4 s: past the 3 s scene
+    QVERIFY(!m_show->isRunning());
+    QCOMPARE(chipWord(chip), QStringLiteral("Play"));
+}
+
+void ShowManager_Test::aPauseHoldsTheSongToo()
+{
+    Audio *song = addSong(0, 60000);
+    m_manager->slotStartPlayback();
+    ticks(10);
+    QVERIFY(song->isRunning());
+    m_manager->slotStartPlayback();                       // a board's play/pause: pause
+    ticks(3);
+    QVERIFY(m_show->isPaused());
+    QVERIFY(song->isPaused());
+    const quint32 heldAt = song->elapsed();
+    ticks(10);
+    QCOMPARE(song->elapsed(), heldAt);                    // the song holds with the playhead
+    QCOMPARE(chipWord(m_manager->m_playStopButton), QStringLiteral("Play"));
+    m_manager->slotStartPlayback();                       // resume
+    ticks(5);
+    QVERIFY(!song->isPaused());
+    QVERIFY(song->elapsed() > heldAt);
+    m_manager->slotStopPlayback();
+    ticks(3);
+    QVERIFY(!song->isRunning());
+}
+
 /* Show only (R6-8): a Show that external timecode starts -- and the
    section's linked manual cue list its freeze starts -- is the show only
    when the operator armed the timecode link in Operate in this session.

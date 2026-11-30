@@ -30,6 +30,19 @@ private slots:
      *  a GO -- it is the show (its gate opens), not a pause */
     void playInOperateClaimsAShowRunningFromDesign();
     void timecodeDrivesAShowOnlyFixtureOnlyWhenArmedInOperate();
+    /** The transport (TIMELINE_TRANSPORT.md): the play chip is Play when
+     *  stopped and Stop while it plays, and its Stop stops the song with the
+     *  playhead -- the same stop as the ▾ menu's. It used to pause the show
+     *  and leave the song playing. */
+    void thePlayChipStopsTheSongToo();
+    /** Space is the chip: play, then stop, song included; a text field
+     *  keeps its Space. */
+    void spacePlaysAndStopsTheSong();
+    /** The chip follows the real state: a stop from elsewhere (a board, a
+     *  cue, the ▾ menu) and the show's own end turn it back to Play. */
+    void thePlayChipFollowsAStopFromElsewhere();
+    /** A pause (a board's play/pause) pauses the song with the playhead. */
+    void aPauseHoldsTheSongToo();
     void init();
     void cleanup();
 
@@ -91,6 +104,8 @@ private slots:
 private:
     QString makeWav(const QString &name);
     bool loadAudioDecoders();
+    class Audio *addSong(quint32 startMs, quint32 durationMs);
+    void ticks(int n);
     void dropFiles(const QStringList &files, quint32 timeMs, int row, bool drop = true,
                    class MultiTrackView *view = nullptr);
     Doc *m_doc = nullptr;

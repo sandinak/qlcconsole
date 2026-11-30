@@ -461,11 +461,13 @@ void ShowManager::initActions()
     connect(m_stopAction, SIGNAL(triggered(bool)),
             this, SLOT(slotStopPlayback()));
 
+    // The play chip: Play when stopped, Stop while it plays (Space too).
+    // updatePlayStopChip() keeps its word and icon on the real state.
     m_playAction = new QAction(QIcon(":/player_play.png"),
                                  tr("&Play"), this);
     m_playAction->setShortcut(QKeySequence("SPACE"));
     connect(m_playAction, SIGNAL(triggered(bool)),
-            this, SLOT(slotStartPlayback()));
+            this, SLOT(slotPlayStop()));
 
     m_followMtcAction = new QAction(QIcon(":/clock.png"),
                                  tr("Follow &MIDI Time Code"), this);
@@ -610,9 +612,8 @@ void ShowManager::initToolbar()
     QHBoxLayout *manualLay = new QHBoxLayout(m_transportManualWidget);
     manualLay->setContentsMargins(0, 0, 0, 0);
 
-    // Play/Pause is the primary (single-click) action; Stop — a full
-    // stop-and-rewind, distinct from pausing in place — lives in the dropdown
-    // so the two don't need separate toolbar buttons.
+    // Play/Stop is the primary (single-click) action and says what a press
+    // does; the dropdown's Stop also goes back to 0 from a stopped show.
     m_playStopButton = new QToolButton(m_transportManualWidget);
     m_playStopButton->setDefaultAction(m_playAction);
     m_playStopButton->setPopupMode(QToolButton::MenuButtonPopup);
@@ -2193,8 +2194,7 @@ void ShowManager::stopForStructuralEdit()
     {
         m_show->stop(functionParent());
         m_show->stopAndWait();
-        if (m_playAction != NULL)
-            m_playAction->setIcon(QIcon(":/player_play.png"));
+        updatePlayStopChip();
     }
 }
 
@@ -2252,12 +2252,13 @@ void ShowManager::slotDelete()
 
 void ShowManager::slotStopPlayback()
 {
-    m_playAction->setIcon(QIcon(":/player_play.png"));
     if (m_show != NULL && m_show->isRunning())
     {
         m_show->stop(functionParent());
+        updatePlayStopChip();
         return;
     }
+    updatePlayStopChip();
     m_showview->rewindCursor();
     m_timeLabel->setText("00:00:00.00");
 }
@@ -2283,7 +2284,7 @@ void ShowManager::slotStartPlayback()
     {
         cursorMovedDuringPause = false;
         m_show->start(m_doc->masterTimer(), functionParent(), m_showview->getTimeFromCursor());
-        m_playAction->setIcon(QIcon(":/player_pause.png"));
+        updatePlayStopChip();
         claimForShow();
     }
     else if (m_doc->mode() == Doc::Operate && m_show->isPaused() == false
@@ -2293,7 +2294,7 @@ void ShowManager::slotStartPlayback()
            an editor's Test): an explicit run -- it is the show now, not a
            pause. */
         claimForShow();
-        m_playAction->setIcon(QIcon(":/player_pause.png"));
+        updatePlayStopChip();
     }
     else
     {
@@ -2310,14 +2311,13 @@ void ShowManager::slotStartPlayback()
         {
             if (m_show->isPaused())
                 m_show->setPause(false);
-            m_playAction->setIcon(QIcon(":/player_pause.png"));
             claimForShow();
+            updatePlayStopChip();
             return;
         }
 
         if (m_show->isPaused())
         {
-            m_playAction->setIcon(QIcon(":/player_pause.png"));
             if (cursorMovedDuringPause)
             {
                 m_show->stop(functionParent());
@@ -2330,17 +2330,65 @@ void ShowManager::slotStartPlayback()
                 m_show->setPause(false);
             }
             claimForShow();
+            updatePlayStopChip();
         }
         else
         {
-            m_playAction->setIcon(QIcon(":/player_play.png"));
             m_show->setPause(true);
+            updatePlayStopChip();
         }
     }
 }
 
+bool ShowManager::transportPlaying() const
+{
+    // stopped(), not isRunning(): a start or stop is carried out on the next
+    // tick, and the chip follows the press at once.
+    if (m_show == NULL || m_show->stopped() || m_show->isPaused())
+        return false;
+    // Left running from Design and held in Operate: Play claims it.
+    if (m_doc->mode() == Doc::Operate && m_show->previewGate()->load())
+        return false;
+    return true;
+}
+
+void ShowManager::updatePlayStopChip()
+{
+    if (m_playAction == NULL)
+        return;
+    const bool playing = transportPlaying();
+    const QString text = playing ? tr("St&op") : tr("&Play");
+    if (m_playAction->text() == text)
+        return;
+    m_playAction->setText(text);
+    m_playAction->setIcon(QIcon(playing ? ":/player_stop.png" : ":/player_play.png"));
+    m_playAction->setToolTip(playing ? tr("Stop the show and its songs (Space)")
+                                     : tr("Play from the playhead (Space)"));
+}
+
+void ShowManager::slotPlayStop()
+{
+    // Under live timecode the timeline follows the code: Play only makes
+    // sure it rolls (slotStartPlayback), it is never stopped from here.
+    const bool followingLive = m_show != NULL && m_show->timecodeFollow()
+            && m_doc->timecodeSource() != NULL
+            && m_doc->timecodeSource()->isRunning();
+    if (transportPlaying() && followingLive == false)
+        slotStopPlayback();
+    else if (m_show != NULL && m_show->isRunning() && m_show->stopped())
+    {
+        // A stop the next tick carries out: let it land, then play (else
+        // Play would find it "running" and pause it).
+        m_show->stopAndWait();
+        slotStartPlayback();
+    }
+    else
+        slotStartPlayback();
+}
+
 void ShowManager::slotShowStopped()
 {
+    updatePlayStopChip();
     slotUpdateTime(m_showview->getTimeFromCursor());
     emit timelineControlChanged();
     if (!m_boardTransport.isNull())
@@ -2349,6 +2397,7 @@ void ShowManager::slotShowStopped()
 
 void ShowManager::slotShowRunningChanged()
 {
+    updatePlayStopChip();
     emit timelineControlChanged();
     if (!m_boardTransport.isNull())
         m_boardTransport->refreshAll();
@@ -2862,7 +2911,7 @@ void ShowManager::slotFollowMtcToggled(bool enable)
         {
             m_show->stop(functionParent());
             m_showview->stopPlayhead();
-            m_playAction->setIcon(QIcon(":/player_play.png"));
+            updatePlayStopChip();
         }
     }
     updateTransportVisibility(enable);
@@ -2949,7 +2998,7 @@ void ShowManager::slotTimecodeRunningChanged(bool running)
         // only if the operator armed the link in Operate this session.
         GenericFader::StampScope byTimecode(m_show->timecodeArmEpoch());
         m_show->start(m_doc->masterTimer(), functionParent(), pos);
-        m_playAction->setIcon(QIcon(":/player_pause.png"));
+        updatePlayStopChip();
     }
     else if (running == false && m_show != NULL && m_show->timecodeFollow()
              && m_show->isRunning())
@@ -3486,6 +3535,7 @@ void ShowManager::updateMultiTrackView()
     // Refresh the global timeline-control indicator when the show starts (e.g.
     // via MTC auto-start, not just the Play button).
     connect(m_show, SIGNAL(running(quint32)), this, SLOT(slotShowRunningChanged()), Qt::UniqueConnection);
+    updatePlayStopChip();   // another show: its own state
 
     Track *firstTrack = NULL;
 
