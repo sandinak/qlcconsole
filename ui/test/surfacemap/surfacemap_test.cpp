@@ -946,7 +946,7 @@ void SurfaceMap_Test::theBoundStopReadsAsStopOnTheMiniAndTheApc64()
             {
                 QDir().mkpath(shots);
                 QVERIFY(mv->grab().save(QStringLiteral("%1/after-boundstop-%2-%3x%4.png")
-                                            .arg(shots, row.name).arg(window).arg(window * 5 / 8)));
+                                            .arg(shots, row.name).arg(window).arg(window == 1024 ? 640 : window == 1440 ? 900 : 1080)));
             }
         }
     }
