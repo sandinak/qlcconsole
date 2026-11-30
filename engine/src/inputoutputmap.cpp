@@ -2384,7 +2384,24 @@ void InputOutputMap::followInputDevices(QLCIOPlugin *plugin)
                             line = l;
         }
         else
-            line = lines.indexOf(device);
+        {
+            /* By name: the first line of it that no other universe holds
+               open. Two boards of one name with no id (MIDI): one gone, the
+               other stays on its line, and the gone one's universe is not
+               moved onto it -- it is kept offline, and says so (the footer's
+               unplugged chip). Which of the two went can't be told. */
+            QSet<int> held;
+            for (quint32 j = 0; j < universesCount(); j++)
+            {
+                InputPatch *other = j == i ? NULL : m_universeArray.at(j)->inputPatch();
+                if (other != NULL && other->plugin() == plugin && other->inputUID() == device
+                    && int(other->input()) < lines.size() && lines.at(int(other->input())) == device)
+                    held.insert(int(other->input()));
+            }
+            for (int l = 0; l < lines.size() && line < 0; ++l)
+                if (lines.at(l) == device && (l == int(ip->input()) || !held.contains(l)))
+                    line = l;
+        }
         if (line == int(ip->input()))
             continue;   // where it was: reconnect() below is enough
 
@@ -2412,6 +2429,13 @@ void InputOutputMap::followInputDevices(QLCIOPlugin *plugin)
         for (int l = 0; l < lines.size(); ++l)
             if (const quint64 here = plugin->inputDeviceId(quint32(l)))
                 rec.notTheDevice.insert(here);
+        // Boards of its name live on other universes as it went: not it.
+        for (quint32 j = 0; j < universesCount(); j++)
+        {
+            InputPatch *other = j == i ? NULL : m_universeArray.at(j)->inputPatch();
+            if (other != NULL && other->plugin() == plugin && other->inputUID() == device)
+                rec.twinsLiveOn.insert(j);
+        }
         rec.profile = ip->profileName();
         rec.hidProfile = ip->hidProfileName();
         rec.params = ip->getPluginParameters();

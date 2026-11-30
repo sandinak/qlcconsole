@@ -708,11 +708,12 @@ native mode; patch it on that channel with the profile **PreSonus FaderPort
   place the app sent it. A board with no touch sensor does the same a
   moment (150 ms) after the last move. A move still waiting to pick up is
   not taken: the motor goes to the master, not to your hand. The board
-  never says the motor arrived (it sends only what a hand does), so a
-  fader the motor was sent to counts as at the master: after a load or a
-  replug the first move takes the Grand Master with it, whichever way it
-  goes. With no feedback line the motor cannot be sent, and the fader
-  waits to pick up as any other.
+  never says the motor arrived (it sends only what a hand does), so after
+  a load, a replug, a wake or a hand letting go, the first move picks up
+  when it starts within 10 % of the master: the hand started from where
+  the motor put it, whichever way it goes. Starting further off (the motor
+  did not get there) it waits to pick up as before. A board with no touch
+  sensor always waits as before.
 - **Shift lights** while it is held (the board lights nothing of its own in
   native mode; the app lights it, with the feedback line).
 - **The knob** (CC 16) is an endless one, 1 to 63 clockwise and 65 to 127
@@ -1652,7 +1653,7 @@ greyed, *not connected*.
 A board the show knows that is unplugged keeps its universe and its patch,
 and takes them back by itself when it is plugged in again. In the footer
 the unplugged boards fold into one grey chip after the others: **1 board
-unplugged: APC40**, or **2 boards unplugged**. Click it for the list: each
+unplugged: APC40 mkII**, or **2 boards unplugged**. Click it for the list: each
 board with its universe and the profile it was set up as, and any of this
 computer's desk roles (STOP, GO, Grand Master) it holds. A board that drops
 mid-show also gets its notice (*… disconnected*), and the chip appears or
@@ -1813,7 +1814,7 @@ Start with the app open and a show loaded, every board unplugged.
    **Not a Control Surface**. *Expect:* it is gone from the list.
 2. Unplug a board that is set up. *Expect:* its row in Control surfaces is
    grey and says *not connected*, and its footer chip folds into the grey
-   **1 board unplugged: APC40** chip at once (no ▾). Unplug a second board.
+   **1 board unplugged: APC40 mkII** chip at once (no ▾). Unplug a second board.
    *Expect:* the same chip, now **2 boards unplugged**; click it: both are
    listed, each with its universe and *set up as* its profile. Plug one back.
    *Expect:* its own chip is back in its old place, not grey, on the same

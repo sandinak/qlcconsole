@@ -283,6 +283,8 @@ void SurfaceChips::setChipHeight(int h)
         b->setFixedHeight(h);
     for (QToolButton *b : std::as_const(m_menuButtons))
         b->setFixedHeight(h);
+    if (m_unpluggedChip != nullptr)
+        m_unpluggedChip->setFixedHeight(h);
 }
 
 void SurfaceChips::rebuild()
@@ -294,6 +296,9 @@ void SurfaceChips::rebuild()
     m_menuButtons.clear();
     delete m_unpluggedChip;
     m_unpluggedChip = nullptr;
+    // An unplugged list open: it said what was; closed, a click opens the new one.
+    if (m_lastMenu != nullptr && m_lastMenu->objectName() == QLatin1String("footerSurfacesUnpluggedMenu"))
+        m_lastMenu->close();
     InputOutputMap *iom = m_doc->inputOutputMap();
     /* A chip is a board's, not a universe's (the bench, build 5368: the
        FaderPort's feedback unpatched and patched again, and the footer had
@@ -386,20 +391,24 @@ void SurfaceChips::rebuild()
                live of the same name that was here when it went (another of
                one model) is another board: its record still counts. */
             bool liveElsewhere = false;
-            for (const InputPatch *ip : std::as_const(live))
-                if (ip->plugin() != nullptr && ip->plugin()->name() == op.plugin && ip->inputName() == op.uid
-                    && (ip->deviceId() == 0 || !op.notTheDevice.contains(ip->deviceId())))
+            for (quint32 v : SurfaceMaps::surfaceUniverses(m_doc))
+            {
+                const InputPatch *ip = iom->inputPatch(v);
+                if (ip->plugin() == nullptr || ip->plugin()->name() != op.plugin || ip->inputName() != op.uid)
+                    continue;
+                // A twin: by its device id where the plugin has one, else by where it stayed live.
+                const bool twin = ip->deviceId() != 0 ? op.notTheDevice.contains(ip->deviceId())
+                                                      : op.twinsLiveOn.contains(v);
+                if (!twin)
                     liveElsewhere = true;
+            }
             if (liveElsewhere)
                 continue;
             const SurfaceLayout layout = SurfaceLayout::forProfile(op.profile);
             if (!layout.isValid())
                 continue;
-            bool listed = false;    // one board kept on two universes: listed once
-            for (const Unplugged &was : std::as_const(m_unplugged))
-                listed = listed || (was.plugin == op.plugin && was.device == op.uid && was.profile == op.profile);
-            if (!listed)
-                m_unplugged << Unplugged{ u, layout.shortName(), layout.name(), op.plugin, op.uid, op.profile };
+            // Each universe's record is a board (twins are two records of one name).
+            m_unplugged << Unplugged{ u, layout.shortName(), layout.name(), op.plugin, op.uid, op.profile };
             break;
         }
     }
@@ -419,7 +428,7 @@ void SurfaceChips::rebuild()
         b->setText(unpluggedText());
         QStringList names;
         for (const Unplugged &x : std::as_const(m_unplugged))
-            names << tr("%1 (universe %2)").arg(x.name).arg(x.universe + 1);
+            names << tr("%1 (universe %2)").arg(x.device).arg(x.universe + 1);
         b->setToolTip(tr("Not connected: %1. Each universe keeps its patch and takes it back by itself when "
                          "its board is plugged in again; click for the list.").arg(names.join(QStringLiteral(", "))));
         b->setAccessibleName(unpluggedText());
@@ -446,8 +455,9 @@ QString SurfaceChips::unpluggedText() const
 {
     if (m_unplugged.isEmpty())
         return QString();
+    // Named as the notice and the Desk chip name it: its port ("APC40 mkII").
     if (m_unplugged.size() == 1)
-        return tr("1 board unplugged: %1").arg(m_unplugged.first().shortName);
+        return tr("1 board unplugged: %1").arg(m_unplugged.first().device);
     return tr("%1 boards unplugged").arg(m_unplugged.size());
 }
 
@@ -457,16 +467,13 @@ QStringList SurfaceChips::unpluggedLines() const
     QStringList out;
     for (const Unplugged &x : m_unplugged)
     {
+        // The desk's roles waiting on this universe (DeskRecord::rolesOn(): its last universe first).
         QStringList roles;
         if (desk != nullptr)
-            for (DeskRecord::Role r : DeskRecord::roles())
-            {
-                const DeskRecord::Binding b = desk->binding(r);
-                if (b.isSet() && b.device == x.device)
-                    roles << DeskRecord::roleName(r);
-            }
-        QString line = tr("%1 (%2): universe %3, set up as %4")
-                           .arg(x.name, x.device).arg(x.universe + 1).arg(x.profile);
+            for (DeskRecord::Role r : desk->rolesOn(x.universe))
+                roles << DeskRecord::roleName(r);
+        QString line = tr("%1: universe %2, set up as %3")
+                           .arg(x.device).arg(x.universe + 1).arg(x.profile);
         if (!roles.isEmpty())
             line += tr("; this computer's %1").arg(roles.join(QStringLiteral(", ")));
         out << line;

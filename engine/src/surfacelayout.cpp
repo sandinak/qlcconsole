@@ -216,6 +216,8 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     l.m_shift = quint32(root.value(QStringLiteral("shift")).toInt(-1));
     l.m_gmTouch = quint32(root.value(QStringLiteral("gmTouch")).toInt(-1));
     l.m_touchPickup = root.value(QStringLiteral("touchPickup")).toBool();
+    // "shiftLamp": the host lights the Shift key while it is held (the board does not).
+    l.m_shiftLamp = root.value(QStringLiteral("shiftLamp")).toBool();
     // "stopChord": the controls that stop only held together (see stopChord()).
     for (const QJsonValue &v : root.value(QStringLiteral("stopChord")).toArray())
         l.m_stopChord << quint32(v.toInt(-1));
@@ -527,6 +529,8 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
         out << QStringLiteral("gmTouch is on channel %1, which no control has").arg(m_gmTouch);
     if (m_touchPickup && m_gmTouch == 0xFFFFFFFF)
         out << QStringLiteral("touchPickup needs a gmTouch");
+    if (m_shiftLamp && m_shift == 0xFFFFFFFF)
+        out << QStringLiteral("shiftLamp needs a shift");
     if (!m_stopChord.isEmpty() && m_stopChord.size() != 2)
         out << QStringLiteral("stopChord is two controls, not %1").arg(m_stopChord.size());
     for (const quint32 ch : m_stopChord)

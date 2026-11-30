@@ -39,13 +39,14 @@
  *     is never held back).
  *  3. Otherwise, after rearm() the fader waits until it is at the master
  *     (within Threshold) or passes through it; then it follows.
- *  4. Not rearmed: it follows at once, as the GM always did. A motor
- *     fader driven to the master is there: motorAt() picks it up.
+ *  4. Not rearmed: it follows at once, as the GM always did.
  *  5. A touch strip jumps to the finger (the APC64's): each touch calls
  *     touchBegan(), and the strip then waits as in 3 but counting only
  *     within TouchWindow, and a jump to 0 is held back too: a brush at the
  *     bottom must not black the stage out. Once taken the finger follows
  *     everywhere, 0 included, until the next touch.
+ *  6. A board with a touch sensor whose motor was sent the master: the
+ *     first hand value within MotorWindow of it picks up (motorAt()).
  *
  * Times are the caller's clock in ms (DeskRecord's), so a test can step
  * them. Header only, no signals: the owner says what waiting means.
@@ -61,6 +62,7 @@ public:
     /** A load, a replug or a wake at @p now: wait to pick up again. */
     void rearm(qint64 now)
     {
+        m_motorAt = -1;
         m_rearmedAt = now;
         m_waiting = true;
         m_last = -1;
@@ -73,6 +75,7 @@ public:
      *  is a hand on it, and the hint says at once where to bring it). */
     void rearmFromHand(int last)
     {
+        m_motorAt = -1;
         m_rearmedAt = -1;
         m_waiting = true;
         m_last = last;
@@ -80,18 +83,31 @@ public:
         m_zeroFree = true;
     }
 
-    /** A motor fader driven to the master, now at @p at (0..255): it is
-     *  there, so it has picked up. A board that reports only what a hand
-     *  does never says the motor got there (the FaderPort 2): the hand then
-     *  moved it away from the master and was never taken, until it came
-     *  back through it (the bench, build 5368: "the GM doesn't pick up the
-     *  change till I move it again"). A dump window still holds. */
+    /** +/- on the 0..255 scale (10 %) within which a hand's first value
+     *  after motorAt() counts as starting from where the motor put it. A
+     *  hand on a fader parked at the master moves it a few per cent in the
+     *  frame before its first value is read (a fast push: about a full
+     *  travel in half a second, 4 % a 20 ms frame); 10 % leaves room for a
+     *  quick hand and a busy frame, and is far short of the jump the pick-up
+     *  is there to stop (a fader parked at 0 under a full master). The same
+     *  window as a touch strip's touch (TouchWindow). */
+    static constexpr int MotorWindow = 26;
+
+    /** A board with a touch sensor whose motor fader was sent to the master
+     *  (@p at, 0..255) on a load, a replug, a wake or a hand letting go. The
+     *  board reports only what a hand does, never that the motor arrived
+     *  (the FaderPort 2): a move away from the master was refused until the
+     *  fader came back through it (the bench, build 5368: "the GM doesn't
+     *  pick up the change till I move it again"). The next hand value is
+     *  taken if it is within MotorWindow of the master -- the motor got
+     *  there and the hand started from it. A value further off says it did
+     *  not (a board that ignored the message, a closed line, a hand holding
+     *  it elsewhere): the fader waits as ever. Nothing is taken until a
+     *  hand speaks; the dump window still holds. */
     void motorAt(int at)
     {
-        m_waiting = false;
-        m_last = at;
-        m_threshold = Threshold;
-        m_zeroFree = true;
+        if (m_waiting)
+            m_motorAt = at;
     }
 
     /** +/- on the 0..255 scale a touch strip's touch counts within (10 %). */
@@ -102,6 +118,7 @@ public:
      *  only, and no free pull to 0 until it has. */
     void touchBegan()
     {
+        m_motorAt = -1;
         m_rearmedAt = -1;
         m_waiting = true;
         m_last = -1;
@@ -117,9 +134,19 @@ public:
             return false;                       // the device's dump
         const int last = m_last;
         m_last = value;
+        const int motorAt = m_motorAt;
+        m_motorAt = -1;                         // the first hand value only
         if (value == 0 && m_zeroFree)
         {
             m_waiting = false;                  // down to 0: always, at once
+            return true;
+        }
+        if (m_waiting && motorAt >= 0 && absDiff(motorAt - current) <= Threshold
+            && absDiff(value - current) <= MotorWindow)
+        {
+            m_waiting = false;                  // from where the motor put it
+            m_threshold = Threshold;
+            m_zeroFree = true;
             return true;
         }
         if (!m_waiting)
@@ -155,6 +182,7 @@ private:
     bool m_zeroFree = true;
     bool m_waiting = false;
     int m_last = -1;
+    int m_motorAt = -1;
 };
 
 /** @} */

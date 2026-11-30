@@ -478,7 +478,12 @@ private:
      *  Motorised: the FaderPort 2's): send it where the master is now, so it
      *  drives there (FaderPickup's rule for a Motorised master). Nothing for
      *  any other fader, or while the fader itself is moving the master. */
-    void sendGrandMasterToMotor();
+    /** @p parks: a load, a replug, a wake, the board's feedback paired
+     *  just after its plug-in, or a hand letting go -- on a board with a
+     *  touch sensor the hand's next value may pick up from where the motor
+     *  put the fader (GrandMasterPickup::motorAt()). Never on a plain
+     *  follow of the master (a fade, the footer). */
+    void sendGrandMasterToMotor(bool parks = false);
     /** The hand let go of a motor fader (touch off, or its last move
      *  settled): the motor is sent where the master is, so it stays there
      *  instead of driving back to the last position it was sent. */
@@ -487,6 +492,10 @@ private:
      *  profile gives that key a lamp: the FaderPort 2 lights nothing of its
      *  own (the bench, build 5368: "shift never lights"). */
     void lampShift(quint32 universe, quint32 channel, bool down);
+    /** @p universe's Shift lamp dark, if the desk lit it. */
+    void shiftLampOff(quint32 universe);
+    /** The universes whose Shift lamp the desk lit and has not put out. */
+    QSet<quint32> m_shiftLit;
     SurfaceLayout layoutOf(quint32 universe) const;
     /** The guarded chord in the board's own words ("Pad 1 + Pad 8"), for a
      *  layout that names it (guardWords): its words while @p channel is the

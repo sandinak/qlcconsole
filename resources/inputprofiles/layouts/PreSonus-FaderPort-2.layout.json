@@ -16,6 +16,7 @@
   "height": 11.5,
   "shift": 198,
   "gmTouch": 232,
+  "shiftLamp": true,
   "guards": ["stop", "release"],
   "pages": [],
   "published": {"source": "PreSonus FaderPort (2nd generation) owner's manual sections 2.2-2.5 (24 keys, one 100 mm motor fader, one push encoder); 140 x 230 mm from retailer spec sheets (5.5 x 9 in), orientation from the layout photo", "widthMm": 140, "heightMm": 230, "counts": {"fader": 1, "encoder": 1, "key": 24}},

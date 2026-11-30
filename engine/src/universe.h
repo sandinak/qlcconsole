@@ -1264,6 +1264,10 @@ public:
          *  (QLCIOPlugin::inputDeviceId()) -- not the one to reopen it on.
          *  Not saved. */
         QSet<quint64> notTheDevice;
+        /** The universes where a board of its name stayed live as it went
+         *  (two of one model with no device id: MIDI): those are not it.
+         *  Not saved. */
+        QSet<quint32> twinsLiveOn;
     };
 
     QList<OfflinePatch> offlinePatches() const;

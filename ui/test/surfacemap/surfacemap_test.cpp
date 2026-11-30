@@ -702,6 +702,71 @@ void SurfaceMap_Test::aBoardWithNoLayoutFallsBackToTheRows()
     QVERIFY(chips.isHidden());
 }
 
+/* Two FaderPorts: one port name, no device id (MIDI). One unplugged: the
+   footer keeps the other's chip and shows the gone one in the grey chip --
+   it is not taken for an old record of the live one, and its universe is
+   not moved onto the other's line. Its list names no desk role the live
+   one holds. */
+void SurfaceMap_Test::twoBoardsOfOneNameOneUnpluggedIsGrey()
+{
+    const QString fp2 = QStringLiteral("PreSonus FP2");
+    SimMidiDevice one(m_doc, m_stub, fp2, 0, QStringLiteral("PreSonus FaderPort 2"), profile("PreSonus-FaderPort-2.qxi"));
+    QVERIFY2(one.plug(), qPrintable(one.lastError()));
+    SimMidiDevice two(m_doc, m_stub, fp2, 1, QStringLiteral("PreSonus FaderPort 2"), QString(), 1);
+    QVERIFY2(two.plug(), qPrintable(two.lastError()));
+    QCOMPARE(two.line(), 1);
+    DeskRecord *desk = m_doc->deskRecord();
+    desk->rebind();
+    settle();
+    SurfaceChips chips(m_doc);
+    chips.show();
+    settle();
+    QCOMPARE(chips.universes(), QList<quint32>({ 0, 1 }));
+    auto grey = [&chips]() -> QToolButton * {
+        QToolButton *b = chips.findChild<QToolButton *>(QStringLiteral("footerSurfacesUnplugged"));
+        return b != nullptr && b->isVisibleTo(&chips) ? b : nullptr;
+    };
+    QVERIFY(grey() == nullptr);
+
+    QVERIFY(two.unplug());
+    settle();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY2(iom->inputPatch(1) == nullptr || iom->inputPatch(1)->plugin() == nullptr,
+             "the unplugged FaderPort's universe was moved onto the other's line");
+    QCOMPARE(chips.universes(), QList<quint32>({ 0 }));
+    QVERIFY2(grey() != nullptr, "the unplugged twin is not in the footer");
+    QCOMPARE(grey()->text(), QStringLiteral("1 board unplugged: PreSonus FP2"));
+    const QStringList lines = chips.unpluggedLines();
+    QCOMPARE(int(lines.size()), 1);
+    QVERIFY2(lines.first().contains(QStringLiteral("universe 2")), qPrintable(lines.first()));
+    for (DeskRecord::Role r : desk->rolesOn(0))
+        QVERIFY2(!lines.first().contains(DeskRecord::roleName(r)),
+                 qPrintable(QStringLiteral("the live FaderPort's %1 listed under the unplugged one: %2")
+                                .arg(DeskRecord::roleName(r), lines.first())));
+
+    // Back: two live chips, no grey one.
+    QVERIFY(two.replug());
+    settle();
+    QCOMPARE(chips.universes(), QList<quint32>({ 0, 1 }));
+    QVERIFY(grey() == nullptr);
+}
+
+/* The grey chip keeps the footer's line height, as the others do. */
+void SurfaceMap_Test::theUnpluggedChipKeepsTheFootersHeight()
+{
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SurfaceChips chips(m_doc);
+    chips.show();
+    QVERIFY(apc.unplug());
+    settle();
+    QToolButton *b = chips.findChild<QToolButton *>(QStringLiteral("footerSurfacesUnplugged"));
+    QVERIFY(b != nullptr);
+    chips.setChipHeight(23);
+    QCOMPARE(b->maximumHeight(), 23);
+    QCOMPARE(b->minimumHeight(), 23);
+}
+
 void SurfaceMap_Test::theFooterChipOpensItsMap()
 {
     SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));

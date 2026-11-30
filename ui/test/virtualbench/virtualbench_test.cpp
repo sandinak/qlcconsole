@@ -33,6 +33,7 @@
 #include <QTreeWidget>
 #include <QTimer>
 #include <QColor>
+#include <QPainter>
 #include <QComboBox>
 #include <QMessageBox>
 #include <QAbstractButton>
@@ -170,6 +171,33 @@ void VirtualBench_Test::initTestCase()
 
     m_bench = new VirtualMidiBench();
     QVERIFY2(m_bench->isValid(), qPrintable(QStringLiteral("CoreMIDI refused a client: %1").arg(m_bench->status())));
+
+    /* Another program on this computer writing to every MIDI port that
+       appears (Logic Pro's control-surface scan sends its Mackie Control
+       handshake, f0 00 00 66 ..., to each new destination: a pool host,
+       2026-11-30): every bench port would hear it, and the tests that check
+       a port is sent nothing would fail for a reason that is not the app's.
+       A probe port the app never opens says whether anyone is: then the
+       bench can't run here, and says why. */
+    {
+        VirtualMidiPort *probe = m_bench->plug(QStringLiteral("qlcconsole bench probe"), false, true);
+        QVERIFY(probe != nullptr);
+        for (int i = 0; i < 30; ++i)
+        {
+            VirtualMidiBench::pumpRunLoop();
+            QTest::qWait(50);
+        }
+        const QList<QByteArray> heard = probe->received();
+        m_bench->unplug(QStringLiteral("qlcconsole bench probe"));
+        if (!heard.isEmpty())
+        {
+            QStringList bytes;
+            for (const QByteArray &m : heard.mid(0, 4))
+                bytes << QString::fromLatin1(m.toHex(' '));
+            QSKIP(qPrintable(QStringLiteral("another program writes to every new MIDI port on this computer "
+                                            "(a DAW's control-surface scan?): %1").arg(bytes.join(QStringLiteral(" | ")))));
+        }
+    }
 
     // The real MIDI plugin, alone: no stub, no other plugin.
     m_pluginDir = new QTemporaryDir();
@@ -1528,7 +1556,7 @@ void VirtualBench_Test::aBoardsChipGreysUnpluggedAndGoesOnUndo()
     }
     // Folded into the one grey chip (board Q393 A), which names it.
     QTRY_VERIFY2_WITH_TIMEOUT(chips->unpluggedChip() != nullptr
-                                  && chips->unpluggedChip()->text() == QStringLiteral("1 board unplugged: APC40"),
+                                  && chips->unpluggedChip()->text() == QStringLiteral("1 board unplugged: APC40 mkII"),
                               qPrintable(chips->unpluggedChip() != nullptr ? chips->unpluggedChip()->text()
                                                                            : QStringLiteral("no chip")), 3000);
     QTRY_VERIFY_WITH_TIMEOUT(chips->unpluggedChip()->isVisible(), 2000);
@@ -1638,7 +1666,7 @@ void VirtualBench_Test::unpluggedBoardsFoldIntoOneChip()
     m_bench->unplug(kFp2);
     QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kFp2), 3000);
     QTRY_VERIFY_WITH_TIMEOUT(folded() != nullptr, 1500);
-    QCOMPARE(folded()->text(), QStringLiteral("1 board unplugged: FaderPort"));
+    QCOMPARE(folded()->text(), QStringLiteral("1 board unplugged: PreSonus FP2"));
     m_app->m_inputNotices->settleNow();
     settle(50);
     QVERIFY2(m_app->m_viewNoticeText->text().contains(kFp2), qPrintable(m_app->m_viewNoticeText->text()));
@@ -1667,6 +1695,32 @@ void VirtualBench_Test::unpluggedBoardsFoldIntoOneChip()
     QVERIFY(folded()->isVisible());
     QCOMPARE(order(), QStringList() << QStringLiteral("2 boards unplugged"));
     QVERIFY(chips->chip(apcU) == nullptr && chips->chip(fpU) == nullptr);
+    // For review (QLC_SHOT_DIR): the list its click opens, over the window, at 1024 and 1920.
+    if (!shots.isEmpty())
+    {
+        const QSize was = m_app->size();
+        for (const QSize &sz : { QSize(1024, 640), QSize(1920, 1080) })
+        {
+            m_app->resize(sz);
+            settle(150);
+            if (folded() == nullptr)
+                continue;
+            folded()->click();
+            QTRY_VERIFY_WITH_TIMEOUT(chips->lastMenu() != nullptr && chips->lastMenu()->isVisible(), 2000);
+            settle(100);
+            QPixmap pm = m_app->grab();
+            {
+                QPainter p(&pm);
+                p.drawPixmap(m_app->mapFromGlobal(chips->lastMenu()->mapToGlobal(QPoint(0, 0))),
+                             chips->lastMenu()->grab());
+            }
+            pm.save(QStringLiteral("%1/q393-unplugged-list-%2x%3.png").arg(shots).arg(sz.width()).arg(sz.height()));
+            chips->lastMenu()->close();
+            settle(50);
+        }
+        m_app->resize(was);
+        settle(50);
+    }
     // Its click lists them, each with what it was set up as.
     folded()->click();
     QTRY_VERIFY_WITH_TIMEOUT(chips->lastMenu() != nullptr && chips->lastMenu()->isVisible(), 2000);
@@ -1692,7 +1746,7 @@ void VirtualBench_Test::unpluggedBoardsFoldIntoOneChip()
     QVERIFY(m_bench->plug(kFp2) != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(universeOf(kFp2) == fpU, 5000);
     QTRY_VERIFY_WITH_TIMEOUT(chips->chip(fpU) != nullptr && folded() != nullptr
-                                 && folded()->text() == QStringLiteral("1 board unplugged: APC40"), 3000);
+                                 && folded()->text() == QStringLiteral("1 board unplugged: APC40 mkII"), 3000);
     // And the APC40: both chips as they were, no folded chip.
     QVERIFY(m_bench->plug(kApc40) != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(universeOf(kApc40) == apcU, 5000);
