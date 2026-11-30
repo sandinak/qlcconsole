@@ -16,6 +16,30 @@ and **Check for Updates…**. In the help window ◀ ▶ go back and forward,
 have a word, with how often. The numbered pictures are shrunk to fit the
 page — click one to see it full size.
 
+## Installing
+
+qlcconsole is free and runs on a Mac, Windows and Linux; you need no
+lighting hardware to learn it or to build a show. Download it from the
+[Releases page](https://github.com/sandinak/qlcconsole/releases): under the
+newest release's **Assets**, pick your computer's file.
+
+| Computer | File | To install |
+|---|---|---|
+| Mac (macOS 12 or later, Apple or Intel chip) | `….dmg` | Open it and drag **qlcconsole** to **Applications**. It is signed and notarized, so it opens like any app. |
+| Windows 10 or 11 (64-bit) | `…-win64-setup.exe` | Run it. The installer isn't code-signed yet, so Windows warns first: **More info ▸ Run anyway**. |
+| Linux (64-bit Intel or AMD) | `….AppImage` | Make it executable (`chmod +x`, or Properties ▸ *Allow executing*) and run it. |
+
+Each release has a `SHA256SUMS` file to check a download against. The Mac
+is the main platform, the one shows are run on; the Windows and Linux
+builds are made on every release and tested less. A Raspberry Pi 5 runs it
+too, from a package built on the Pi. A Chromebook runs the Linux build only
+with its Linux environment turned on and an Intel or AMD chip.
+
+Once installed, the app checks for new versions itself and installs them
+when you quit, never during a show ([Software updates](updates.md)). How
+much a computer can drive, and how to keep its output steady:
+[Tuning your computer](system-tuning.md).
+
 ## Starting the app
 
 Open **qlcconsole** like any app. A small window shows what it's loading
@@ -226,7 +250,7 @@ The tabs follow the order a show is built in:
 
 | Tab | What it's for | Guide |
 |---|---|---|
-| **Connections** | How the console is wired: protocols, interfaces, the universes they carry, what each universe is sending | [Connections & patch](other-improvements.md#connections--patch) |
+| **Connections** | How the console is wired: protocols, interfaces, the universes they carry, what each universe is sending | [Connections & patch](connections.md) |
 | **Fixtures** | The fixtures in the show, the inventory, groups and their head layouts, patching | [Fixture Manager](fixture-manager.md) |
 | **Lighting Studio** | The physical rig: structures, where every fixture hangs, the network, the 3D Rig Overview | [Lighting Studio](lighting-studio.md) |
 | **Functions** | Every function by type, as in QLC+ (Classic QLC+ and Everything views only) | [Coming from the Functions window](build.md#coming-from-the-functions-window) |
@@ -235,9 +259,34 @@ The tabs follow the order a show is built in:
 | **Shows** | The timeline: tracks, sequences, cues, timecode | [Shows](shows.md) |
 | **Virtual Console** | The operator's surface | stock QLC+ |
 | **Simple Desk** | Raw channel faders | stock QLC+ |
-| **Run** | The operator's full-screen cue runner | [Show Tree](show-tree.md#the-cue-runner) |
+| **Run** | The operator's full-screen cue runner | [Show Tree](show-tree.md#the-run-tab) |
 
 Which of these you see depends on the view (below).
+
+### Design and Operate
+
+The app is always in one of two modes, and the mode decides what a click
+can do. **Design** is for building: you see what you make, and nothing
+you didn't start runs. **Operate** is for the show: it runs for real and
+the things that could spoil it are locked. Switch with **⌘F12**, the top
+bar's **Design | Operate** switch or the footer's mode chip; a show can
+open straight into Operate (**File ▸ Show Settings ▸ Open this show in
+Operate**, or **-p**).
+
+| | Design | Operate |
+|---|---|---|
+| The patch (Fixtures, Connections) | Edit freely | Locked: a bar says *Operate: the patch is locked*, with a **Design** button |
+| The Workbench and Show Tree previews | Play live on the rig, so you see what you build | Blind: the stage keeps the show until you click **Play Live** |
+| GO | Works, for trying a list out (a line offers **Switch to Operate**) | Runs the show |
+| Show-only fixtures (lasers, foggers, flame, curtains) | Held: nothing fires them | Fire only from the show: a GO, or a Simple Desk channel you move |
+| Triggers, a board's keys, a VC button's input | Only what is armed (selected) | All of them |
+| A Blackout key on a board | One press (by default) | Held for a second (by default: Settings ▸ General ▸ Show Controls) |
+| Going back to the other mode | — | Asks for the show's PIN when one is set |
+
+The Grand Master, the emergency stop and the footer's **Stop** work in
+both. Going back to Design while cues run asks first: **Yes** stops them
+all. See [Running the show](#running-the-show) and
+[Show only](fixture-manager.md#output-rules).
 
 ### Views
 
@@ -611,7 +660,7 @@ it is; each entry's file dialog shows only that kind:
     its target when this show has one of the same name; otherwise the
     summary says to pick it again.
   - **ETC Eos Show (ASCII .asc)…** — see
-    [Importing an Eos show](#importing-an-eos-show) below.
+    [Importing an Eos show](coming-from-eos.md#importing-an-eos-show).
 - **Fixtures &amp; patch**
   - **QLC+ Fixtures List (.qxfl)…** — the fixtures and groups of a list
     saved with **Fixtures ▸ Export fixtures** (**Fixtures ▸ Import
@@ -621,45 +670,8 @@ it is; each entry's file dialog shows only that kind:
 
 ### Importing an Eos show
 
-If the venue's rig lives on an ETC Eos-family desk (Element, Ion, Gio),
-bring its show across instead of rebuilding it. On the Eos: **File ▸
-Export ▸ USITT ASCII**. Here: **File ▸ Import ▸ ETC Eos Show (ASCII
-.asc)…** and pick the `.asc`. The wizard goes through three pages:
-
-1. **The show's files.** The `.asc`, plus any magic sheet XML exports
-   (their channels land on the 2D map, a layer per sheet).
-2. **Fixture types.** Each Eos personality and the fixture definition to
-   patch it as. Your choices can be remembered for the next import, and
-   a tick (on unless you take it off) brings the cue lists into the Show
-   Tree.
-3. **Special circuits.** Channels that aren't stage lights, read from
-   their Eos labels: **Relay (power)**, **House**, **Work**, **Backstage /
-   hall** (hall lights, backstage blues, stairs, exits) or **Normal**. The
-   most specific word wins, so *Relay Linear House Lights* is a house
-   circuit on a relay panel. Fix any row from its menu, or select several
-   and **Set** them together. A channel with the Eos patch option *GM
-   exempt* (`$$Options X`) is marked too.
-
-What comes in: the patch, groups, palettes, presets, and each cue list as
-a tracking cue list in the Show Tree. House and relay moves stay in the
-cues, so the cue that brings the house up still does. The special
-circuits come in with their
-[output rules](fixture-manager.md#output-rules) set:
-
-- **Relays**: Switch (relay), Ignore Blackout, Ignore the Grand Master,
-  On when not in use. They come on when you switch to Operate; **Settings
-  ▸ Advanced ▸ Output** (saved with the show) can make it when the show
-  opens instead.
-- **House, work and backstage**: Ignore Blackout, Ignore the Grand Master.
-- **GM exempt** (`$$Options X`): Ignore the Grand Master.
-
-The import report lists the rules each kind got. Each kind also gets a
-group under **Eos** (**Power relays**, **House &amp; Work**,
-**Backstage**). Each **sub** becomes a Playback fader on its scene,
-labelled *Sub N label*, in a new Virtual Console frame **Eos subs**,
-using the sub's up and down times. Bump
-buttons, LTP and exclusive subs, effects and links aren't carried; the
-import report lists everything that didn't come across.
+An ETC Eos show (Element, Ion, Gio) comes in with **File ▸ Import ▸ ETC
+Eos Show (ASCII .asc)…**: see [Coming from Eos](coming-from-eos.md#importing-an-eos-show).
 
 ## Workflow 4 — a row of like structures
 

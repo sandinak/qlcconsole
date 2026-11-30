@@ -78,11 +78,14 @@ try:
             out.append("</figure>\n<!-- /wp:gallery -->")
         return "\n\n".join(out)
 
-    def upsert(ptype, slug, title, content, extra):
+    def upsert(ptype, slug, title, content, extra, parent_id=None):
         with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False) as f:
             f.write(content)
         os.chmod(f.name, 0o644)
-        ids = wp("post", "list", f"--post_type={ptype}", f"--name={slug}", "--field=ID", "--post_status=any").split()
+        # A guide page is found by its name under its parent: the guide has
+        # several pages of one name (show-tree/tracking, ...) in different places.
+        where = [f"--post_parent={parent_id}"] if parent_id is not None else []
+        ids = wp("post", "list", f"--post_type={ptype}", f"--name={slug}", "--field=ID", "--post_status=any", *where).split()
         common = [f"--post_title={title}", "--post_status=publish", "--comment_status=closed", "--ping_status=closed"] + extra
         if ids:
             wp("post", "update", ids[0], f.name, *common)
@@ -91,17 +94,43 @@ try:
         os.remove(f.name)
         return ids[0]
 
+    def put_template(ptype, name, title, content, area=None):
+        """Our own template or template part for the active theme, made or
+        updated in place: it overrides the theme's file of that name."""
+        terms = "'tax_input'=>['wp_theme'=>[get_stylesheet()]" + (",'wp_template_part_area'=>[%s]" % json.dumps(area) if area else "") + "],"
+        php = ("$c = " + json.dumps(content, ensure_ascii=False) + ";"
+               "$q = get_posts(['post_type'=>%s,'name'=>%s,'post_status'=>'any','numberposts'=>1," % (json.dumps(ptype), json.dumps(name)) +
+               "'tax_query'=>[['taxonomy'=>'wp_theme','field'=>'name','terms'=>get_stylesheet()]]]);"
+               "$a = ['post_type'=>%s,'post_name'=>%s,'post_title'=>%s," % (json.dumps(ptype), json.dumps(name), json.dumps(title)) +
+               "'post_status'=>'publish','post_content'=>$c," + terms + "];"
+               "if ($q) { $a['ID'] = $q[0]->ID; }"
+               "$id = wp_insert_post(wp_slash($a), true);"
+               "if (is_wp_error($id)) { fwrite(STDERR, $id->get_error_message()); exit(1); }"
+               "wp_set_object_terms($id, get_stylesheet(), 'wp_theme');"
+               + ("wp_set_object_terms($id, %s, 'wp_template_part_area');" % json.dumps(area) if area else "") +
+               "echo $id;")
+        return wp("eval", php)
+
     page_ids = {}
     # Parents first, so a child's parent has an ID; no parent puts it back on
     # the top bar.
-    for p in sorted(site["pages"], key=lambda p: bool(p.get("parent"))):
+    # A page is known by its key (its slug, or a guide page's whole path,
+    # guide/show-tree/tracking); parents are made before their children.
+    keyed = {p.get("key", p["slug"]): p for p in site["pages"]}
+
+    def depth(p):
+        return 0 if not p.get("parent") else 1 + depth(keyed[p["parent"]])
+
+    for p in sorted(site["pages"], key=depth):
         content = fill(p["content"])
         if p.get("gallery"):
             content += "\n\n" + gallery_blocks(p["gallery"])
         parent = page_ids[p["parent"]] if p.get("parent") else 0
-        page_ids[p["slug"]] = upsert("page", p["slug"], p["title"], content,
-                                     [f"--menu_order={p['menu_order']}", f"--post_parent={parent}"])
-        print("page", p["slug"])
+        key = p.get("key", p["slug"])
+        page_ids[key] = upsert("page", p["slug"], p["title"], content,
+                               [f"--menu_order={p['menu_order']}", f"--post_parent={parent}"],
+                               parent if p.get("match_parent") else None)
+        print("page", key)
 
     cats = {}
     for p in site["posts"]:
@@ -125,6 +154,13 @@ try:
         wp("option", "update", "site_logo", str(logo))
         wp("option", "update", "site_icon", str(logo))
         header = (
+            # The course's feedback form is a page of its own (students reach
+            # it from a lesson's link), not a tab of the top bar.
+            # The guide's hundred pages stay under its tab, not in a dropdown.
+            '<!-- wp:html -->\n<style>.wp-block-navigation li:has(> a[href$="/course-feedback/"]){display:none}'
+            '.wp-block-navigation li:has(> a[href$="/guide/"]) > ul,'
+            '.wp-block-navigation li:has(> a[href$="/guide/"]) > .wp-block-navigation__submenu-icon{display:none}'
+            '.wp-block-navigation li.has-child:has(> a[href$="/guide/"]) > a{padding-right:0}</style>\n<!-- /wp:html -->\n'
             '<!-- wp:group {"align":"full","layout":{"type":"default"}} -->\n'
             '<div class="wp-block-group alignfull">'
             '<!-- wp:group {"layout":{"type":"constrained"}} -->\n<div class="wp-block-group">'
@@ -140,19 +176,36 @@ try:
             '</div>\n<!-- /wp:group -->'
             '</div>\n<!-- /wp:group -->'
             '</div>\n<!-- /wp:group -->')
-        php = ("$c = " + json.dumps(header) + ";"
-               "$q = get_posts(['post_type'=>'wp_template_part','name'=>'header','post_status'=>'any','numberposts'=>1,"
-               "'tax_query'=>[['taxonomy'=>'wp_theme','field'=>'name','terms'=>get_stylesheet()]]]);"
-               "$a = ['post_type'=>'wp_template_part','post_name'=>'header','post_title'=>'Header',"
-               "'post_status'=>'publish','post_content'=>$c,"
-               "'tax_input'=>['wp_theme'=>[get_stylesheet()],'wp_template_part_area'=>['header']]];"
-               "if ($q) { $a['ID'] = $q[0]->ID; }"
-               "$id = wp_insert_post(wp_slash($a), true);"
-               "if (is_wp_error($id)) { fwrite(STDERR, $id->get_error_message()); exit(1); }"
-               "wp_set_object_terms($id, get_stylesheet(), 'wp_theme');"
-               "wp_set_object_terms($id, 'header', 'wp_template_part_area');"
-               "echo $id;")
-        print("logo", logo, "header part", wp("eval", php))
+        print("logo", logo, "header part", put_template("wp_template_part", "header", "Header", header, "header"))
+
+    # --- the footer: ours, not the theme's (whose footer is placeholder
+    # links: Blog, FAQs, Shop... all to "#").
+    footer = (
+        '<!-- wp:group {"style":{"spacing":{"padding":{"top":"var:preset|spacing|50","bottom":"var:preset|spacing|50"}}},"layout":{"type":"constrained"}} -->\n'
+        '<div class="wp-block-group" style="padding-top:var(--wp--preset--spacing--50);padding-bottom:var(--wp--preset--spacing--50)">'
+        '<!-- wp:paragraph {"fontSize":"small"} -->\n<p class="has-small-font-size">'
+        '<a href="/download/">Download</a> &middot; <a href="/getting-started/">Getting started</a> &middot; '
+        '<a href="/getting-started/teachers/">For teachers</a> &middot; <a href="/support/">Support</a> &middot; '
+        '<a href="/about/privacy-policy/">Privacy</a> &middot; <a href="https://github.com/sandinak/qlcconsole">GitHub</a></p>\n'
+        '<!-- /wp:paragraph -->\n'
+        '<!-- wp:paragraph {"fontSize":"small"} -->\n<p class="has-small-font-size">qlcconsole is a fork of '
+        '<a href="https://www.qlcplus.org/">QLC+</a>, maintained by one person, and is not affiliated with the QLC+ '
+        'project. Apache 2.0 licence.</p>\n<!-- /wp:paragraph -->'
+        '</div>\n<!-- /wp:group -->')
+    print("footer part", put_template("wp_template_part", "footer", "Footer", footer, "footer"))
+
+    # --- the News page (the posts page): the theme's template heads it
+    # "Blog"; ours says News.
+    home_tpl = (
+        '<!-- wp:template-part {"slug":"header"} /-->\n'
+        '<!-- wp:group {"tagName":"main","style":{"spacing":{"margin":{"top":"var:preset|spacing|60"}}},"layout":{"type":"constrained"}} -->\n'
+        '<main class="wp-block-group" style="margin-top:var(--wp--preset--spacing--60)">'
+        '<!-- wp:heading {"level":1} -->\n<h1 class="wp-block-heading">News</h1>\n<!-- /wp:heading -->\n'
+        '<!-- wp:paragraph -->\n<p>One short post for each release: what changed, and whether to update.</p>\n<!-- /wp:paragraph -->\n'
+        '<!-- wp:pattern {"slug":"twentytwentyfive/template-query-loop"} /-->'
+        '</main>\n<!-- /wp:group -->\n'
+        '<!-- wp:template-part {"slug":"footer"} /-->')
+    print("news template", put_template("wp_template", "home", "Blog Home", home_tpl))
 
     wp("option", "update", "show_on_front", "page")
     wp("option", "update", "page_on_front", page_ids["home"])

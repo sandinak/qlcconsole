@@ -312,7 +312,7 @@ them:
   right-click the controller ▸ **Test Controller and Jobs…**: see
   [Controller jobs](gamepad-remote.md#controller-jobs-more-than-one-controller).
 - **The same buttons on every pad.** The map goes by button, not by
-  channel, so a [controller slot](other-improvements.md#one-input-whichever-controller-is-here) that finds a
+  channel, so a [controller slot](connections.md#one-input-whichever-controller-is-here) that finds a
   DualSense in place of the Xbox pad keeps it.
 - **One path.** A pad GO is the same GO as ⌘↩ and the Run tab's button:
   the previews hold for it, and in Design it offers Operate.
@@ -674,7 +674,7 @@ One level only: a sub-cue's own chase steps run on their own timing.
   list goes to the **current production's** main list — the same list
   GO (⌘↩) and the Run tab play. See
   [Productions](show-tree.md#productions) and
-  [The cue runner](show-tree.md#the-cue-runner).
+  [The Run tab](show-tree.md#the-run-tab).
 
 ### Sub-cues from QLab
 

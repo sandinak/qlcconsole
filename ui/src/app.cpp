@@ -760,7 +760,7 @@ void App::init()
         m_tabOriginals.append(qMakePair(text, icon));
         // F1 on this view opens its guide (helpTopicFor()).
         static const QHash<QString, QString> guide = {
-            { QStringLiteral("Connections"),     QStringLiteral("other-improvements.md#connections--patch") },
+            { QStringLiteral("Connections"),     QStringLiteral("connections.md") },
             { QStringLiteral("Fixtures"),        QStringLiteral("fixture-manager.md") },
             { QStringLiteral("Lighting Studio"), QStringLiteral("lighting-studio.md") },
             { QStringLiteral("Functions"),       QStringLiteral("other-improvements.md#window-menu") },
@@ -769,7 +769,7 @@ void App::init()
             { QStringLiteral("Shows"),           QStringLiteral("shows.md") },
             { QStringLiteral("Virtual Console"), QStringLiteral("getting-started.md#running-the-show") },
             { QStringLiteral("Simple Desk"),     QStringLiteral("getting-started.md#running-the-show") },
-            { QStringLiteral("Run"),             QStringLiteral("show-tree.md#the-cue-runner") } };
+            { QStringLiteral("Run"),             QStringLiteral("show-tree.md#the-run-tab") } };
         if (!w->property("helpTopic").isValid())
             w->setProperty("helpTopic", guide.value(text, QStringLiteral("getting-started.md")));
         // Stored as tab data (travels with the tab through detach/reattach's
@@ -9837,7 +9837,7 @@ void App::initStatusBar()
     m_statusRigNetLabel = new QLabel(this);
     m_statusRigNetLabel->setObjectName("footerRigNetwork");
     m_statusRigNetLabel->setCursor(Qt::PointingHandCursor);
-    m_statusRigNetLabel->setProperty("helpTopic", QStringLiteral("other-improvements.md#only-transmit-on-the-rig-network"));
+    m_statusRigNetLabel->setProperty("helpTopic", QStringLiteral("connections.md#only-transmit-on-the-rig-network"));
     m_statusRigNetLabel->installEventFilter(this);  // click → Settings, rig networks
     m_statusRigNetLabel->hide();
     addFooterChip(sb, m_statusRigNetLabel, QStringLiteral("rignet"));

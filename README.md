@@ -69,7 +69,7 @@ stage-side focus. What it promises QLC+ 4 users is in
 | Make looks, effects and scenes | [Build](docs/features/build.md), [Effects](docs/features/effects.md) |
 | Focus the rig in a room | [Venue focus](docs/features/focus-calls.md) |
 | Move one show between rooms | [Venues](docs/features/venues.md) |
-| Run the show | [Run tab](docs/features/show-tree.md#the-cue-runner), [game controller](docs/features/show-control.md#go-from-the-game-controller-pad-run), [phone and Steam Deck](docs/features/gamepad-remote.md), [QLab](docs/features/show-control.md) |
+| Run the show | [Run tab](docs/features/show-tree.md#the-run-tab), [game controller](docs/features/show-control.md#go-from-the-game-controller-pad-run), [phone and Steam Deck](docs/features/gamepad-remote.md), [QLab](docs/features/show-control.md) |
 | Check the show before the house opens | [Before the house opens](docs/features/dress-rehearsal.md) |
 | Teach it | [The course](docs/course/README.md) |
 
@@ -124,7 +124,8 @@ hangers, scenery and fixtures mounted on them, in Top, Front, Side or a
 free 3D angle, with plot symbols, locks per object and per layer, and
 **Plot layers** that follow the rig. The **Stage** layer holds the stage
 marks (centre line, **curtain line**, **number line**) and the **apron**,
-so every target reads in crew terms: *SL 2.4 · US 3.1 m*. **Stage
+so every target reads in crew terms (*SL 2.4 · US 3.1*, in the units
+set in **Settings ▸ Units**). **Stage
 targets** (a mark, a riser, a soloist) let moving heads aim at places
 instead of pan and tilt values. The **Rig Overview** (⇧⌘R, the picture at
 the top) is the show seen from the house: beams that land where they're
@@ -182,7 +183,7 @@ from the Fixture Manager, and has undo. Patches follow the network when a
 show opens on another machine. **Show control** sits in the same tree:
 OSC and MIDI Show Control in (QLab firing cues by number) and MIDI
 timecode.
-→ [Connections and patch](docs/features/other-improvements.md#connections--patch) ·
+→ [Connections and patch](docs/features/connections.md) ·
 [Show control](docs/features/show-control.md)
 
 ### The patch list and labels
@@ -209,7 +210,7 @@ Back, Sub GO, Pause and Stop targets, with GO on the keyboard. The
 and **Operate** keep a running show from being edited by accident, and
 the readiness footer says *Ready* only when nothing is unpatched,
 clashing or unrouted.
-→ [The cue runner](docs/features/show-tree.md#the-cue-runner)
+→ [The Run tab](docs/features/show-tree.md#the-run-tab)
 
 ### Three views: Classic QLC+, qlcconsole, Everything
 
@@ -250,7 +251,26 @@ really sends. A Steam Deck, phone or tablet is a Wi-Fi remote with the
 same rules.
 → [Pad Run](docs/features/show-control.md#go-from-the-game-controller-pad-run) ·
 [Controller jobs and the remote](docs/features/gamepad-remote.md) ·
-[Controllers coming and going](docs/features/other-improvements.md#controllers-and-midi-devices-coming-and-going)
+[Controllers coming and going](docs/features/connections.md#controllers-and-midi-devices-coming-and-going)
+
+### Control boards: plug in and run
+
+<img src="tools/site/news/images/v0.5.3-board-icon-p1m.png" alt="The iCON P1-M as Connections ▸ Control surfaces draws it: eight faders named for their groups, the touchscreen keys and the transport, each key labelled with its job" width="900" />
+
+Plug in a board the app knows and it **sets itself up**: its profile, its
+lamps, and GO, Back, STOP and the Grand Master on its own keys, with
+**Undo** if you didn't want it. It knows the Akai APC40 mkII, APC64, APC
+mini mk2 and LPD8, the iCON P1-M, the PreSonus FaderPort 2 and the PMJ
+Black 1 (the MaizeDMX asks first). **Connections ▸ Control surfaces** draws
+each board as it looks on the desk, every key labelled with its job: click
+a key to give it another, and **Print Key Labels…** makes labels to cut out
+and stick on. **No stop sits on a key a hand can brush**: a board without a
+stop key of its own stops with two keys held together (APC mini mk2
+**Shift + Scene 8**, APC64 **Shift + Stop All Clips**, PMJ **Set + O**,
+P1-M **STOP + RECORD**). Each board is rated for each job (GO, the stop, group
+levels, a cue list), so you can pick the right one.
+→ [Control surfaces](docs/features/control-surfaces.md) ·
+[Which board for which job](docs/features/control-surfaces.md#which-board-for-which-job)
 
 ### The follow spot
 
@@ -263,6 +283,8 @@ a turn of pan from swinging round on a long walk.
 [Effects: Followspot](docs/features/effects.md)
 
 ### Safe to run
+
+A running show is hard to change by accident, and one stop always works.
 
 - **Show only** output rule: a laser, fogger, flame relay or DMX curtain
   fires only from what is started in Operate, never from Design, a
@@ -331,40 +353,54 @@ is measured on the [Performance](docs/performance.md) page.
 
 ## Getting started
 
-Open the app, then **File ▸ Open** a show, or start a new one. Start with
-[Getting started](docs/features/getting-started.md): the tabs and views,
-show files and autosave, importing a QLC+ or Eos show, and four ways a
-show comes together (designing first, patch first, at a venue, a row of
+Open the app, then **File ▸ Open** a show, or start a new one. The user
+guide's [first page](docs/features/getting-started.md) covers the tabs and
+views, show files and autosave, importing a QLC+ or Eos show, and four ways
+a show comes together (designing first, patch first, at a venue, a row of
 like structures). The
 [feature guide index](docs/features/README.md#the-rough-shape-of-a-show-end-to-end)
 walks a show end to end, from inventory to GO.
 
-Coming from QLC+ 4: start with
+**Coming from QLC+ 4?** Start with
 [Coming from QLC+ 4](docs/features/coming-from-qlc4.md).
 
-To learn by doing, the course's [Lesson 1.1](docs/course/level-1/lesson-01/handout.md)
+**New to lighting?** The course's [Lesson 1.1](docs/course/level-1/lesson-01/handout.md)
 writes the first cues of a song on the teaching show, with the mouse.
 
 ## For teachers
 
 [**Lighting a show choir with the Show Tree**](docs/course/README.md) is a
-course for high-school show choir tech crews, released under CC BY 4.0:
+course for high-school show choir tech crews, released under CC BY 4.0. It
+starts with no computers and ends with a crew running a real show:
 
 - Level 0, *Lighting concepts*: why a show is lit, what the audience
   reads, lighting a song, building momentum, running a show and busking,
   with no computers; then the virtual stage.
 - Level 1, *Basics*: a song into cues (colour, intensity, direction,
-  timing, GO), written and checked against the app.
-- Level 2, *Intermediate* (tracking, palettes, effects, moving lights,
-  busking), and Level 3, *Advanced* (patching, the rig, focus and venues,
-  show control, running a real show), with four of Level 3's lessons
-  written.
+  timing, GO).
+- Level 2, *Intermediate*: tracking, palettes, effects, moving lights,
+  busking.
+- Level 3, *Advanced*: patching, the rig, focus and venues, show control,
+  running a real show.
 
-Each lesson has a teacher guide, a student handout, a slides outline, an
-exit ticket and work for home, and starts from its own show file. There
-is a [browser version](docs/course/web/index.html) of the Show Tree for
-students without the app. Start with the [course plan](docs/course/COURSE_PLAN.md);
-to help write it, see [For volunteers](docs/course/VOLUNTEER.md).
+**Where it stands:** every app step in Levels 0 to 2 is checked against
+qlcconsole 0.5.2. Level 3 is written, and parts of it wait on time with
+the real rig.
+
+**For students:** each lesson has a [student page](https://sandinak.github.io/qlcconsole/class/1-1/)
+with the show file, the steps, the exit ticket and the work for home, and
+nothing else; its teacher guide gives the link and a QR code. Students
+without the app can use the [browser version](docs/course/web/index.html)
+of the Show Tree.
+
+**Feedback:** a student page ends with *How was this lesson?*: zero to five
+stars and an optional comment, with no names. The answers are not public;
+ask for your lessons' answers as a spreadsheet (CSV) through
+[Support](SUPPORT.md).
+
+Each lesson also has a teacher guide, a slides outline and its own show
+file. Start with the [course plan](docs/course/COURSE_PLAN.md); to help
+write it, see [For volunteers](docs/course/VOLUNTEER.md).
 
 ## Documentation
 

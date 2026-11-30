@@ -59,7 +59,7 @@ The first public release since 0.4.3: it carries 0.4.4 through 0.4.13
   [Views](getting-started.md#views).
 - **Connections' DMX map** shows what each block is, with a legend and
   hover, and **Test** brings channels up by hand. See
-  [Connections and patch](other-improvements.md#connections--patch).
+  [Connections and patch](connections.md).
 - **The patch list** shows one universe and prints; right-click a universe
   in Connections for its Patch List. A multi-universe address reads
   **U3.001**. See [The patch list](fixture-manager.md#the-patch-list).
@@ -485,7 +485,7 @@ This section covers 0.4.5 through 0.4.12.
   QLC+'s every release.
 - **New and Delete input profiles** beside Edit in the universe's patch
   editor, as QLC+ 4 had them. See [Input
-  profiles](other-improvements.md#editing-a-connection).
+  profiles](connections.md#editing-a-connection).
 - **Start new shows in Classic.** **Settings ▸ General ▸ Start new shows
   in the Classic view**. See [Views](getting-started.md#views).
 - **Report a Bug.** **Help ▸ Troubleshooting ▸ Report a Bug…** opens a
@@ -903,7 +903,7 @@ their house lights, relays and subs.
   [The Library](show-tree.md#the-library).
 - **The Cue Runner widget** takes a controller input and a key for each
   action in a new **External Input** tab, and gives the cue information
-  the room as it grows. See [The cue runner](show-tree.md#the-cue-runner).
+  the room as it grows. See [The Run tab](show-tree.md#the-run-tab).
 
 - **Hits.** The busking states beside the cue lists are **Hits** now
   (**+ Hit**, the **Hits** section, **Adopt as a Hit**, **Copy to a Hit**,
@@ -1158,7 +1158,7 @@ their house lights, relays and subs.
   [output rules](fixture-manager.md#output-rules) and a group each under
   **Eos** (**Power relays**, **House &amp; Work**, **Backstage**). Each Eos
   sub becomes a Playback fader in a new Virtual Console frame, **Eos
-  subs**. See [Importing an Eos show](getting-started.md#importing-an-eos-show).
+  subs**. See [Importing an Eos show](coming-from-eos.md#importing-an-eos-show).
 
 ### Effects
 
@@ -1196,7 +1196,7 @@ their house lights, relays and subs.
   Quick focus started with the pad asleep says "No controller connected.
   Using the keyboard.", and the pad takes over by itself when you wake it:
   "Controller back."
-  See [Controllers and MIDI devices coming and going](other-improvements.md#controllers-and-midi-devices-coming-and-going).
+  See [Controllers and MIDI devices coming and going](connections.md#controllers-and-midi-devices-coming-and-going).
 
 ### Connections
 
@@ -1207,7 +1207,7 @@ their house lights, relays and subs.
   and the input, feedback and passthrough below. A patched universe opens
   filled in. One window instead of a question per step, and one entry
   instead of a dozen on the right-click. See
-  [Editing a connection](other-improvements.md#editing-a-connection).
+  [Editing a connection](connections.md#editing-a-connection).
 - **Overview is part of Devices now.** Tick **By universe** and the rows
   carry the patch as columns — Output, IP, U, Mode, Input, Profile,
   Feedback, PT — chosen from the header's right-click or **Columns**, and
@@ -1226,7 +1226,7 @@ their house lights, relays and subs.
 - **A steady RDM flag.** An Art-Net node whose poll replies carry a junk
   status byte no longer flickers between **RDM** and **no RDM**: the row
   changes only once the node says the same thing several replies running.
-  See [Connections &amp; patch](other-improvements.md#connections--patch).
+  See [Connections &amp; patch](connections.md).
 - **Universes lists this show's universes.** **Connections ▸ Universes**
   shows exactly the open show's universes, however many shows were opened
   before it, and rename, passthrough, the slot and Delete act on the
@@ -1339,7 +1339,7 @@ their house lights, relays and subs.
   sub-cues answer to their numbers. Typed: `production …`, `main`, `sub …`,
   `follow`, `subgo`. See [Productions](show-tree.md#productions),
   [Sub-cues](show-tree.md#sub-cues) and
-  [The cue runner](show-tree.md#the-cue-runner).
+  [The Run tab](show-tree.md#the-run-tab).
 - **Looks (busking) and palettes in the Library.** A production now has a
   **Looks** section beside its cue lists: looks built with the same layers
   and rows as cues, which never track and play from VC buttons over
@@ -1526,14 +1526,14 @@ their house lights, relays and subs.
   held — not on the rig network (172.18.0.0/20). Connected: en0
   10.4.12.7"; click it for the setting. **Transmit Anyway, This Session…**
   asks first and is never saved. See
-  [Only transmit on the rig network](other-improvements.md#only-transmit-on-the-rig-network).
+  [Only transmit on the rig network](connections.md#only-transmit-on-the-rig-network).
 - **Backup WLED lanterns.** A WLED universe can drive several devices: a
   backup lantern mirrors the primary, nothing programmed twice. Right-click
   the universe → **WLED Devices / Backup Lanterns…** → **Add Backup**. Each
   device is sent to on its own, so a dead one never holds up the others,
   and one that comes back is sent the look again. Connections says "1 of 2
   answering" while one is down. See
-  [Backup lanterns](other-improvements.md#backup-lanterns).
+  [Backup lanterns](connections.md#backup-lanterns).
 
 ## 0.1.0 (October 2026)
 
@@ -1598,14 +1598,14 @@ their house lights, relays and subs.
   a device's ports in the order you clicked them (more universes than ports:
   the rest are named and left alone), and **Unpatch N selected universes**
   removes them all in one go — each one undo step. See
-  [Connections &amp; patch](other-improvements.md#connections--patch).
+  [Connections &amp; patch](connections.md).
 - **Pick the port from a list.** Patching a universe to Art-Net (or WLED)
   lists every port of every device on that interface, free ones first and
   held ones saying by whom; a held port is refused. **Change interface /
   target…** asks the interface again, so a universe on the wrong network
   card can move without unpatching. "Port" is now the node's socket and
   "universe" its Art-Net address. See
-  [Connections &amp; patch](other-improvements.md#connections--patch).
+  [Connections &amp; patch](connections.md).
 - **The power estimate is believable.** A fixture whose definition gives no
   power is guessed at 150 W for a mover and 50 W for anything else (it was
   40 W per channel, so a pixel bar read kilowatts), and hovering the footer
@@ -1619,7 +1619,7 @@ their house lights, relays and subs.
   address…** sets its IP, mask, gateway or DHCP (ArtIpProg), after a
   confirmation. A node no network here can reach gets the command for a
   temporary address instead. See
-  [Setting up a new Art-Net node](other-improvements.md#setting-up-a-new-art-net-node).
+  [Setting up a new Art-Net node](connections.md#setting-up-a-new-art-net-node).
 - **A node's DHCP state reads right.** Connections had "DHCP capable" from
   the bit that says the node is *using* DHCP.
 - **Art-Net and E1.31 say when an output is in trouble** — in the footer
@@ -1627,7 +1627,7 @@ their house lights, relays and subs.
   be reached, an Art-Net node that stopped answering, a node port reporting
   a DMX short or no longer outputting. Judged with a delay each way, so they
   don't flicker, and they clear by themselves. See
-  [When an output is in trouble](other-improvements.md#when-an-output-is-in-trouble).
+  [When an output is in trouble](connections.md#when-an-output-is-in-trouble).
 - **The log no longer flaps** "is failing" / "recovered" for a node that
   isn't there: one line when it starts, one when it has really recovered.
 - **A node port's DMX short shows as a short.** Connections had the
@@ -1691,7 +1691,7 @@ their house lights, relays and subs.
   the [Build tab](build.md#layout), the effect look editor
   and the [effect browser](build.md#the-effect-browser), the
   [stack checker](effects.md#the-stack-checker),
-  [Connections by universe](other-improvements.md#connections--patch) and the
+  [Connections by universe](connections.md) and the
   [Patch dialog](fixture-manager.md#patching-the-patch-dialog).
 
 ### Lighting Studio

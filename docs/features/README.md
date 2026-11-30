@@ -19,9 +19,11 @@ In the app, **F1** opens the guide for whatever you're looking at, and
 
 | Guide | What it covers |
 |---|---|
-| [Getting started](getting-started.md) | Starting the app, show files and autosave, finding your way around (the tabs and the Classic QLC+ / qlcconsole / Everything views), importing (another show, an ETC Eos show), and the ways a show comes together — designing first, patch first, at a venue, a row of like structures |
+| [Getting started](getting-started.md) | Starting the app, show files and autosave, finding your way around (the tabs and the Classic QLC+ / qlcconsole / Everything views), importing another show, and the ways a show comes together — designing first, patch first, at a venue, a row of like structures |
+| [How do I…](how-to.md) | The jobs people do most, step by step: a first show, patching, light out of a node, drawing the rig, groups and palettes, a look as a cue, a song, busking, a board, a new venue, the check before the house opens, a class |
 | [What's new](whats-new.md) | The latest changes |
 | [Coming from QLC+ 4](coming-from-qlc4.md) | For QLC+ 4.x users: what stays the same, what's better, moving a show over and back, the old workflows and their new equivalents, what's different |
+| [Coming from Eos](coming-from-eos.md) | For people who know an ETC Eos desk: each Eos idea and where it is here, importing an Eos show (special circuits, subs), what's different |
 | [Lighting Studio](lighting-studio.md) | Building the physical rig: trusses, towers, platforms, pipes, stands, hangers, fixture mounting, plot symbols, locks, the Stage layer (curtain line, number line, apron), the Focus menu and Quick focus; the Angled 3D view and Rig Overview, lit by the show (beams, haze, gobos, lanterns) |
 | [Build Tab](build.md) | A tab of the Everything view (the qlcconsole view hides it; the Show Tree has its programmer strip and Workbench). Making the show's palettes, effects, scenes and collections: the navigator by section, the Workbench (a scene or a collection as layers, + Scene and + Effect ▾), looks out of reusable palettes instead of raw DMX, the inline look editor and effect browser, scene transitions, WLED effects |
 | [Show Tree](show-tree.md) | Writing the show as one tree of cue lists, cues and layers: tracking, cue numbers and reordering, move in black, hits for busking, the Run tab and the cue runner |
@@ -33,13 +35,15 @@ In the app, **F1** opens the guide for whatever you're looking at, and
 | [House rig and tour package](venues.md) | Owners (Tour, House, Rental), each venue's house rig, universes and outputs per venue, channels not ours, the clash check |
 | [Focus this cue](refine.md) | Focus this cue / Focus this look: changing a cue or a Build scene from the stage with the controller: position, zoom, focus, colour and gobo |
 | [Stage Targets &amp; Aim Solving](stage-targets.md) | Marking points/areas/people in the room and having fixtures aim there automatically |
-| [Other improvements](other-improvements.md) | Connections/patch overhaul, the WLED output, the readiness footer and its fixes, cloud-storage safety and the show cache, Plot layers panel, Studio groups, Blind/Park/Highlight, and more |
+| [Connections &amp; patch](connections.md) | Getting the show out to the lights: protocols, interfaces and the universes they carry, editing a connection, patches that follow the network, the rig network, an output in trouble, a new Art-Net node, the WLED output, feedback to a control surface |
+| [Other improvements](other-improvements.md) | The window menu, the readiness footer and its fixes, cloud-storage safety and the show cache, Plot layers panel, Studio groups, Blind/Park/Highlight, power, advanced settings, web access, the Control Map, and more |
 | [Shows (the timeline)](shows.md) | Tracks, items, sequences and cues, the show end, track flags, following timecode |
 | [Show control (QLab)](show-control.md) | Cue numbers and cue lists; running the show from a game controller (Pad Run: arm, safety, hit, emergency stop, venue focus from the pad); QLab (or anything else) firing cues over MIDI Show Control or OSC |
 | [Control surfaces](control-surfaces.md) | MIDI desks, OSC and Stream Deck: what hears a control, the rules a surface follows (modes, arming, hits and their place), the one emergency stop, the PMJ, per-device setup and a hardware checklist |
 | [Effects](effects.md) | Every built-in effect, by what it does, and writing your own |
 | [Keyboard and mouse](shortcuts.md) | Every shortcut, by view |
 | [Before the house opens](dress-rehearsal.md) | One page before a show (Show Review's blockers, every universe reaching its node, Local Network, the controllers, power, the screen, autosave), the channel check from the pad, and the dress-rehearsal checklist for the room |
+| [Glossary](glossary.md) | The words this help uses, each in a line, with where to read more |
 | [Troubleshooting](troubleshooting.md) | When lights, the Lighting Studio or Rig Overview, files or fixtures aren't doing what you expect |
 | [Software updates](updates.md) | Update checks from GitHub, the footer chip, installing at quit (never during a show), channels, and turning it off for a school |
 
@@ -76,7 +80,7 @@ anyone knows which node a fixture will end up on:
    place each fixture on the nearest node with room. Then wire the
    universes up in **Connections** — discover interfaces, patch them out,
    see what's actually talking (see
-   [Other improvements](other-improvements.md#connections--patch)). WLED
+   [Connections &amp; patch](connections.md)). WLED
    devices get a universe each, by IP.
 5. **Organize fixtures** into groups, laid out in the head-layout grid —
    or straight from where they stand on stage — for effects and

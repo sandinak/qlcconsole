@@ -40,7 +40,7 @@ ArtNetNodeSetup::ArtNetNodeSetup(ArtNetPlugin *plugin, const QString &address, Q
     , m_reachable(false)
 {
     setWindowTitle(tr("Art-Net node network settings"));
-    setProperty("helpTopic", QStringLiteral("other-improvements.md#setting-up-a-new-art-net-node"));
+    setProperty("helpTopic", QStringLiteral("connections.md#setting-up-a-new-art-net-node"));
 
     ArtNetNodeInfo info;
     int heardOn = -1;

@@ -198,7 +198,7 @@ CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
     , m_timer(new QTimer(this))
 {
     setObjectName(QStringLiteral("cueRunner"));
-    setProperty("helpTopic", QStringLiteral("show-tree.md#the-cue-runner"));
+    setProperty("helpTopic", QStringLiteral("show-tree.md#the-run-tab"));
     buildLayout();
 
     m_timer->setInterval(100);

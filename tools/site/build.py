@@ -12,10 +12,16 @@
 # repo paths ({{IMG:path}}); tools/site/load.py uploads them and fills them in.
 # tools/site/publish.sh runs both.
 #
-# Needs the `markdown` package (publish.sh makes a venv for it).
+# Needs `markdown`, `markdown-it-py`, `mdit-py-plugins` and Pillow (publish.sh
+# makes a venv for them).
 
-import json, os, posixpath, re, subprocess, sys
+import html as htmlmod, json, os, posixpath, re, shutil, subprocess, sys
 import markdown
+from markdown_it import MarkdownIt
+from mdit_py_plugins.anchors import anchors_plugin
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guide  # noqa: E402  (tools/site/guide.py: the user guide's map and drift check)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -27,19 +33,37 @@ COURSE = "https://sandinak.github.io/qlcconsole/"
 # Repo paths that have a page of their own on the site.
 LOCAL = {
     "SUPPORT.md": "/support/",
-    "docs/features/coming-from-qlc4.md": "/coming-from-qlc-4/",
+    "docs/features/coming-from-qlc4.md": "/getting-started/coming-from-qlc-4/",
     "docs/course/README.md": COURSE,
     "docs/course/web/index.html": COURSE + "web/",
     "docs/course/GLOSSARY.md": COURSE + "GLOSSARY.html",
     "docs/course/rig.md": COURSE + "rig.html",
 }
+# A heading of a repo page that has a page of its own on the site.
+LOCAL_ANCHORS = {
+    ("docs/features/control-surfaces.md", "which-board-for-which-job"): "/features/which-board/",
+}
+# Course pages the course site builds (its _config.yml keeps the teacher
+# material off it: that is read on GitHub).
+COURSE_OFF_SITE = re.compile(r"^docs/course/(COURSE_PLAN|VOLUNTEER)\.md$|/(teacher-guide|slides)\.md$|"
+                             r"^docs/course/(_template|tools|shows)/")
 README_ANCHORS = {
     "major-features": "/features/", "download-and-install": "/download/",
-    "getting-started": "/getting-started/", "for-teachers": "/teachers/",
+    "getting-started": "/getting-started/", "for-teachers": "/getting-started/teachers/",
     "documentation": "/getting-started/#documentation", "for-developers": "/about/#for-developers",
     "support": "/support/", "built-on-qlc": "/about/",
 }
 images = []
+link_errors = []
+
+# The user guide (/guide/): which help section is on which page. The build
+# stops here if a section of the help is on no page (guide.py --check).
+G_CARDS, G_PAGES, G_OMITTED = guide.load_map()
+_errs, _ = guide.check(G_PAGES, G_OMITTED)
+if _errs:
+    raise SystemExit("guide.txt does not place the help:\n  " + "\n  ".join(_errs))
+G_ANCHORS, G_FILES = guide.anchor_map(G_PAGES)
+G_DOCS = set(G_FILES) | {"docs/features/README.md"}
 
 STYLE = """<style>
 .qc-tag{font-size:1.25em;font-style:italic;opacity:.85}
@@ -65,6 +89,8 @@ STYLE = """<style>
 .qc-thumb figcaption{font-size:.8em;opacity:.75;margin-top:.3em;line-height:1.3;text-align:center}
 .wp-block-post-content table{border-collapse:collapse}
 .wp-block-post-content td,.wp-block-post-content th{border:1px solid rgba(127,127,127,.35);padding:.35em .6em;vertical-align:top}
+.wp-block-post-content table{display:block;max-width:100%;overflow-x:auto}
+.qc-best li{margin:.3em 0}
 </style>"""
 
 
@@ -94,11 +120,31 @@ def rewrite(html, src_file):
         if not path:
             if src_file == "README.md" and anchor in README_ANCHORS:
                 return README_ANCHORS[anchor]
-            return "#" + anchor
-        rp = posixpath.normpath(posixpath.join(base, path))
+            if src_file not in G_FILES:
+                return "#" + anchor
+            # A guide cut into pages: the heading may be on another page.
+            rp = src_file
+        else:
+            rp = posixpath.normpath(posixpath.join(base, path))
+        if (rp, anchor) in LOCAL_ANCHORS:
+            return LOCAL_ANCHORS[(rp, anchor)]
+        if rp == "docs/features/README.md" and not anchor:
+            return "/guide/"
+        if rp in G_FILES or rp == "docs/features/programming-tab.md":
+            if rp == "docs/features/programming-tab.md":     # moved, as the app forwards it
+                rp = "docs/features/build.md"
+            if not anchor:
+                return G_FILES[rp]
+            if (rp, anchor) in G_ANCHORS:
+                url = G_ANCHORS[(rp, anchor)]
+                return url + "#" + anchor
+            link_errors.append(f"{src_file}: link to {rp}#{anchor}: no such heading")
+            return G_FILES[rp]
         if rp in LOCAL:
             url = LOCAL[rp]
             return url + ("#" + anchor if anchor and not url.startswith("http") else "")
+        if rp.startswith("docs/course/") and rp.endswith(".md") and not COURSE_OFF_SITE.search(rp):
+            return COURSE + rp[len("docs/course/"):-3] + ".html" + ("#" + anchor if anchor else "")
         return BLOB + rp + ("#" + anchor if anchor else "")
 
     def img(m):
@@ -115,7 +161,15 @@ def rewrite(html, src_file):
 
 
 def md(text, src_file):
-    h = markdown.markdown(text, extensions=["tables", "fenced_code", "toc", "md_in_html", "sane_lists"])
+    # Heading ids as the app makes them (HelpBrowser::headingSlug, GitHub's
+    # rule), so a link that works in the in-app help works on the site.
+    h = markdown.markdown(text, extensions=["tables", "fenced_code", "toc", "md_in_html", "sane_lists"],
+                          extension_configs={"toc": {"slugify": lambda v, sep: guide.heading_slug(htmlmod.unescape(v))}})
+    # GitHub's badges (img.shields.io) stay on GitHub: on the site they would
+    # be the only pictures fetched from another server (a visitor's address
+    # goes with each request) and they say nothing a visitor needs.
+    h = re.sub(r'(<a[^>]*>\s*)?<img[^>]*img\.shields\.io[^>]*>(\s*</a>)?', "", h)
+    h = re.sub(r"<p>\s*</p>", "", h)
     return rewrite(h, src_file)
 
 
@@ -129,6 +183,19 @@ def section(text, heading, level=2):
     return rest[: nxt.start()] if nxt else rest
 
 
+# The help is CommonMark (the app reads it with Qt's md4c, GitHub as GFM):
+# lists nested by two spaces, a list right after a paragraph. The guide's
+# pages are rendered the same way, not with Python-Markdown's older rules.
+MDIT = (MarkdownIt("commonmark", {"html": True}).enable(["table", "strikethrough"])
+        .use(anchors_plugin, min_level=1, max_level=6, slug_func=guide.heading_slug))
+
+
+def md_help(text, src_file):
+    h = MDIT.render(text)
+    h = re.sub(r"<p>\s*</p>", "", h)
+    return rewrite(h, src_file)
+
+
 def strip_title(text):
     return re.sub(r"\A\s*(---.*?---\s*)?#\s+[^\n]*\n", "", text, flags=re.S)
 
@@ -140,7 +207,9 @@ def slug(t):
 def first_sentences(text, n):
     para = next((p.strip() for p in re.split(r"\n\s*\n", text)
                  if p.strip() and not p.strip().startswith(("<img", "→", "-"))), "")
-    return " ".join(re.split(r"(?<=[.!?])\s+", para.replace("\n", " "))[:n])
+    out = " ".join(re.split(r"(?<=[.!?])\s+", para.replace("\n", " "))[:n])
+    # A paragraph that leads into a list ends "...:"; a summary ends there.
+    return out[:-1] + "." if out.endswith(":") else out
 
 
 def inline(text):
@@ -174,7 +243,7 @@ for f in features:
                    + md(f["body"], "README.md")
                    + '<p class="qc-top"><a href="#top">↑ All features</a></p></section>')
 features_page = (STYLE + "<p>Everything QLC+ 4 does, plus a console-style way to work. Pick a feature "
-                 "for the details, or see it all in the <a href=\"/gallery/\">gallery</a>.</p>"
+                 "for the details, or see it all in the <a href=\"/features/gallery/\">gallery</a>.</p>"
                  + rewrite("".join(toc), "README.md") + "".join(details))
 
 # --- Home page
@@ -186,13 +255,18 @@ for f in features:
         cards.append(f'<div class="qc-card"><a href="/features/#{f["id"]}"><img src="{f["img"][0]}" alt="{f["img"][1]}" /></a>'
                      f'<div><h3><a href="/features/#{f["id"]}">{f["title"]}</a></h3><p>{inline(f["blurb"])}</p></div></div>')
 cards.append("</div>")
+# The buttons go right under what qlcconsole is (the first two paragraphs),
+# so a visitor on a phone meets Download before the long read.
+lead, _, rest = intro.partition("It is built for:")
+cta = ('<p class="qc-cta"><a class="qc-btn qc-primary" href="/download/">Download qlcconsole</a> '
+       '<a class="qc-btn" href="/getting-started/">Get started</a> '
+       '<a class="qc-btn" href="/features/examples/">Try an example show</a> '
+       '<a class="qc-btn" href="/features/gallery/">See it running</a></p>')
 home = (STYLE + '<p class="qc-tag">Design the rig, write the show as cues, focus it in every room, and run it live.</p>'
         + rewrite('<p><img src="docs/course/images/lesson-1-1/rig-chorus.png" alt="The Rig Overview: a show choir stage '
                   'lit by the show, with risers, trusses, towers and the cyc" /></p>', "README.md")
-        + md(intro, "README.md")
-        + '<p class="qc-cta"><a class="qc-btn qc-primary" href="/download/">Download qlcconsole</a> '
-          '<a class="qc-btn" href="/examples/">Try an example show</a> '
-          '<a class="qc-btn" href="/gallery/">See it running</a></p>'
+        + md(lead, "README.md") + cta
+        + md("It is built for:" + rest, "README.md")
         + "<h2>Major features</h2>" + rewrite("".join(cards), "README.md")
         + '<p><a href="/features/">All features →</a></p>')
 
@@ -209,9 +283,11 @@ for label, suf in [("Mac (Apple silicon or Intel, macOS 12+)", ".dmg"), ("Window
         rows.append(f'<li><strong>{label}:</strong> <a href="{a["url"]}">{a["name"]}</a></li>')
 download = (STYLE + f'<h2>Latest release: {rel["name"]}</h2><p>Published {rel["publishedAt"][:10]}. '
             f'<a href="{rel["url"]}">Release notes on GitHub</a></p><ul>' + "".join(rows) + "</ul>"
-            + md(section(readme, "Download and install"), "README.md")
+            + md(re.sub(r"\A\s*Releases are on.*?\n\n(?:\|[^\n]*\n)+", "",
+                        section(readme, "Download and install"), flags=re.S), "README.md")
             + f'<p>Older builds and pre-releases: <a href="{GH}/releases">all releases</a>. '
-              'Want something to open first? Try an <a href="/examples/">example show</a>.</p>')
+              'Want something to open first? Try an <a href="/features/examples/">example show</a>, '
+              'then <a href="/getting-started/">get started</a>.</p>')
 
 # --- Gallery: groups of pictures; load.py turns them into gallery blocks
 alts = {}
@@ -245,19 +321,353 @@ for line in read("tools/site/gallery.txt").splitlines():
         images.append(path)
     gallery[-1]["items"].append({"path": path, "caption": cap})
 
+# --- Which board for which job: made at build time from the ratings in each
+# board's layout file, as the help's table is (engine/src/surfaceratings.cpp),
+# so the page can't go stale. A page asks for it with {{RATINGS}}.
+RATING_JOBS = [("go", "GO / Back"), ("stop", "E-stop"), ("gm", "GM"), ("groups", "Group levels"),
+               ("cues", "Cue list"), ("timeline", "Timeline"), ("build", "Programming")]
+
+
+def ratings_md():
+    d = os.path.join(REPO, "resources", "inputprofiles", "layouts")
+    boards = []
+    for fn in sorted(os.listdir(d)):
+        if fn.endswith(".json"):
+            with open(os.path.join(d, fn), encoding="utf-8") as f:
+                j = json.load(f)
+            if j.get("ratings"):
+                boards.append((j["ratings"].get("order", 0), j["name"], j["ratings"]["cells"]))
+    if not boards:
+        raise SystemExit("no board ratings in resources/inputprofiles/layouts")
+    boards.sort(key=lambda b: b[0])
+    out = ["**The best boards for each job** (rated 4 or 5):", ""]
+    for key, label in RATING_JOBS:
+        groups = []
+        for score in (5, 4):
+            names = [n for _, n, c in boards if c.get(key, [-1])[0] == score]
+            if names:
+                groups.append(", ".join(names) + f" ({score})")
+        out.append(f"- **{label}:** " + ("; ".join(groups) if groups else "no board rates 4 or more"))
+    out += ["", "**Every board, every job**, with the reason for each number:", "",
+            "| Board | " + " | ".join(l for _, l in RATING_JOBS) + " |",
+            "|---|" + "---|" * len(RATING_JOBS)]
+    for _, name, cells in boards:
+        out.append(f"| **{name}** | " + " | ".join(
+            f"**{cells.get(k, [0, ''])[0]}**: {cells.get(k, [0, ''])[1]}" for k, _ in RATING_JOBS) + " |")
+    return "\n".join(out) + "\n"
+
+
 # --- pages from tools/site/pages/*.md
 extra_pages = []
 for fn in sorted(os.listdir(os.path.join(HERE, "pages"))):
     if fn.endswith(".md"):
         meta, body = front_matter(read("tools/site/pages/" + fn))
+        if "{{RATINGS}}" in body:
+            body = body.replace("{{RATINGS}}", ratings_md())
         html = md(body, "tools/site/pages/" + fn).replace("<p><img", '<p class="qc-example"><img')
         extra_pages.append({"slug": meta["slug"], "title": meta["title"],
                             "menu_order": int(meta.get("menu_order", 50)), "parent": meta.get("parent", ""),
                             "content": wrap(STYLE + html)})
 
+# --- The user guide (/guide/): the in-app help, page by page (guide.txt)
+GUIDE_STYLE = """<style>
+.qc-guide .qc-crumbs{font-size:.85em;opacity:.8;margin:0 0 .8em}
+.qc-guide .qc-crumbs a{text-decoration:none}
+.qc-guide .qc-gbar{display:flex;flex-wrap:wrap;gap:.6em 1.2em;align-items:center;margin:0 0 1.2em}
+.qc-search{display:flex;gap:.4em;margin:0}
+.qc-search input{padding:.35em .6em;border:1px solid rgba(127,127,127,.5);border-radius:6px;min-width:12em;font:inherit;background:transparent;color:inherit}
+.qc-search button,.qc-keys button{padding:.35em .8em;border:1px solid rgba(127,127,127,.5);border-radius:6px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.qc-keys{font-size:.85em;display:none;gap:.3em;align-items:center}
+.qc-guide.qc-js .qc-keys{display:flex}
+.qc-keys button[aria-pressed=true]{background:#1f6feb;border-color:#1f6feb;color:#fff}
+.qc-onpage{border:1px solid rgba(127,127,127,.3);border-radius:8px;padding:.6em 1em;margin:0 0 1.8em;font-size:.95em}
+.qc-onpage strong{display:block;margin-bottom:.3em}
+.qc-onpage ul{margin:0;padding-left:1.2em;columns:2 16em}
+.qc-onpage li{margin:.15em 0;break-inside:avoid}
+.qc-guide h2{scroll-margin-top:1.5em;margin-top:2.2em}
+.qc-guide h3,.qc-guide h4{scroll-margin-top:1.5em}
+.qc-fig{margin:1.2em 0}
+.qc-fig img{max-width:100%;height:auto;border:1px solid rgba(127,127,127,.35);border-radius:6px;cursor:zoom-in}
+.qc-fig figcaption{font-size:.8em;opacity:.75;margin-top:.3em}
+.qc-prevnext{display:flex;justify-content:space-between;gap:1em;margin:3em 0 1em;padding-top:1em;border-top:1px solid rgba(127,127,127,.3)}
+.qc-prevnext a{text-decoration:none;max-width:48%}
+.qc-prevnext span{display:block;font-size:.8em;opacity:.7}
+.qc-prevnext .qc-next{text-align:right;margin-left:auto}
+.qc-gfoot{font-size:.85em;opacity:.8}
+.qc-parts{font-size:.92em;margin:0 0 1em}
+.qc-parts ol{display:flex;flex-wrap:wrap;gap:.3em .4em;list-style:none;padding:0;margin:.3em 0 0}
+.qc-parts li{border:1px solid rgba(127,127,127,.3);border-radius:999px;padding:.15em .7em}
+.qc-parts li[aria-current]{background:rgba(31,111,235,.12);border-color:#1f6feb}
+.qc-parts a{text-decoration:none}
+.qk-mac+.qk-pc::before{content:" / "}
+.qc-guide[data-keys=mac] .qk-pc,.qc-guide[data-keys=pc] .qk-mac{display:none}
+.qc-guide[data-keys=pc] .qk-pc::before{content:none}
+.qc-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:1.2em;margin:1.5em 0 2.5em}
+.qc-cards section{border:1px solid rgba(127,127,127,.3);border-radius:8px;padding:.9em 1.1em}
+.qc-cards h2{font-size:1.15em;margin:0 0 .3em}
+.qc-cards p{margin:0 0 .6em;font-size:.92em;opacity:.85}
+.qc-cards .qc-start{font-weight:600}
+.qc-cards ul{margin:.3em 0 0;padding-left:1.1em;font-size:.95em}
+.qc-cards li{margin:.2em 0}
+.qc-find{margin:1em 0 .5em}
+.qc-find input{width:100%;max-width:30em;padding:.45em .7em;border:1px solid rgba(127,127,127,.5);border-radius:6px;font:inherit;background:transparent;color:inherit}
+.qc-find ol{list-style:none;padding:0;margin:.5em 0}
+.qc-find li{margin:.25em 0}
+.qc-find li span{font-size:.85em;opacity:.7}
+.qc-all summary{cursor:pointer;font-weight:600}
+.qc-all ol{columns:2 18em}
+</style>"""
+
+# Keys: the help writes a Mac's (⌘⇧Z); the guide shows the visitor's own, as
+# the app does off a Mac (HelpBrowser::keysForPlatform, ported).
+KEY_GLYPHS = "⌃⌥⇧⌘"
+KEY_RUN = re.compile(r"(Ctrl/)?([⌃⌥⇧⌘]+)([^\W_]+|[^\s\-+)|/<&])?")
+KEY_NOTE = "⌘ is Ctrl on Windows and Linux; ⌥ is Alt."
+
+
+def pc_keys(mods, key):
+    ctrl = any(c in "⌃⌘" for c in mods)
+    alt, shift = "⌥" in mods, "⇧" in mods
+    out = "+".join([m for m, on in (("Ctrl", ctrl), ("Alt", alt), ("Shift", shift)) if on])
+    if key:
+        out += "+" + {"↩": "Enter", "⎋": "Esc", "⌫": "Backspace"}.get(key, key)
+    return out
+
+
+def dual_keys(html):
+    """Each Mac key in the text as both: the page shows the visitor's."""
+    found = [False]
+
+    def both(mac, pc):
+        found[0] = True
+        return f'<span class="qk"><span class="qk-mac">{mac}</span><span class="qk-pc">{pc}</span></span>'
+
+    def text(t):
+        if KEY_NOTE in t:
+            t = t.replace(KEY_NOTE, "\0")
+        t = KEY_RUN.sub(lambda m: both(m.group(0), pc_keys(m.group(2), m.group(3) or "")), t)
+        return t.replace("\0", both(KEY_NOTE, "On a Mac, Ctrl is ⌘ and Alt is ⌥."))
+
+    parts = re.split(r"(<[^>]+>)", html)
+    html = "".join(p if p.startswith("<") else text(p) for p in parts)
+    return html, found[0]
+
+
+def figures(html):
+    """A help picture: as wide as the page, a click opens it full size."""
+    def fig(m):
+        tag = m.group(1)
+        src = re.search(r'src="([^"]+)"', tag).group(1)
+        alt = re.search(r'alt="([^"]*)"', tag)
+        cap = f"<figcaption>{alt.group(1)}</figcaption>" if alt and alt.group(1) else ""
+        tag = tag.replace("<img ", '<img loading="lazy" ', 1)
+        return f'<figure class="qc-fig"><a href="{src}" target="_blank" rel="noopener">{tag}</a>{cap}</figure>'
+    return re.sub(r"<p>\s*(<img[^>]*>)\s*</p>", fig, html)
+
+
+def board_ratings(fn):
+    with open(os.path.join(REPO, "resources", "inputprofiles", "layouts", fn), encoding="utf-8") as f:
+        j = json.load(f)
+    cells = j["ratings"]["cells"]
+    rows = ["## How it rates", "",
+            f"Each job from **5** (the best way to do it on any board) to **0** (it can't). "
+            f"Every board side by side: [Which board for which job](/features/which-board/).", "",
+            "| Job | Rating | Why |", "|---|---|---|"]
+    rows += [f"| {label} | **{cells.get(k, [0, ''])[0]}** | {cells.get(k, [0, ''])[1]} |" for k, label in RATING_JOBS]
+    return "\n".join(rows) + "\n"
+
+
+def trouble_index(page_units):
+    """Symptom -> page: the bold symptom lines and the ### questions of
+    troubleshooting.md, then the trouble sections elsewhere (@see:)."""
+    d = guide.doc("docs/features/troubleshooting.md")
+    out = ["Find what you see, then follow the link. "
+           "Everything here is in [Troubleshooting](troubleshooting.md) too.", ""]
+    for s in d.sections:
+        url = G_ANCHORS[(d.path, s["slug"])]
+        items, anchor = [], s["slug"]
+        fence = False
+        for line in s["text"].splitlines()[1:]:
+            if line.startswith("```"):
+                fence = not fence
+            if fence:
+                continue
+            h = re.match(r"^#{3,4}\s+(.*)", line)
+            if h:
+                anchor = guide.heading_slug(guide.plain(h.group(1)))
+                items.append((guide.plain(h.group(1)), anchor))
+                continue
+            b = re.match(r"^\*\*(.+?)\*\*", line)
+            if b and re.search(r"[.?!]$", b.group(1).strip()):
+                items.append((guide.plain(b.group(1)).rstrip("."), anchor))
+        if items:
+            out.append(f"### {s['title']}")
+            out.append("")
+            out += [f"- [{t}]({url}#{a})" for t, a in items]
+            out.append("")
+    see = [u[5:] for u in page_units if u.startswith("@see:")]
+    if see:
+        out += ["### Elsewhere in the guide", ""]
+        for u in see:
+            name, _, slug = u.partition("#")
+            path = guide.guide_path(name)
+            sec = guide.doc(path).anchor_unit
+            if (path, slug) not in G_ANCHORS:
+                link_errors.append(f"guide.txt: @see:{u}: no such heading")
+                continue
+            title = next((x["title"] for s in guide.doc(path).sections for x in [s] + s["subs"] if x["slug"] == slug), slug)
+            out.append(f"- [{title}]({G_ANCHORS[(path, slug)]}#{slug})")
+    return "\n".join(out) + "\n"
+
+
+def guide_body(p):
+    """A guide page's HTML: each unit rendered from its own file, so its
+    links resolve as the help's do."""
+    chunks = []
+    for u in p.units:
+        if u == "@trouble-index":
+            chunks.append(md_help(trouble_index(p.units), "docs/features/troubleshooting.md"))
+        elif u.startswith("@h2:"):        # a heading of the site's own (guide.txt: @h2:Checking_it)
+            t = u[4:].replace("_", " ")
+            chunks.append(f'<h2 id="{guide.heading_slug(t)}">{htmlmod.escape(t)}</h2>')
+        elif u.startswith("@ratings:"):
+            chunks.append(md_help(board_ratings(u[9:]), "docs/features/control-surfaces.md"))
+        elif u.startswith("@"):
+            continue
+        else:
+            for path, key, text in guide.expand(u):
+                if text.strip():
+                    chunks.append(md_help(text, path))
+    h = "\n".join(chunks)
+    # The page's own title is WordPress's heading: a first heading that
+    # says the same goes, its anchor stays.
+    m = re.match(r'\s*<h([23]) id="([^"]+)">(.*?)</h\1>', h, re.S)
+    same = lambda t: re.sub(r"^the\s+", "", t.strip().lower())
+    if m and same(htmlmod.unescape(re.sub(r"<[^>]+>", "", m.group(3)))) == same(p.title):
+        h = f'<span id="{m.group(2)}"></span>' + h[m.end():]
+    return figures(h)
+
+
+def on_this_page(h):
+    heads = re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', h, re.S)
+    if len(heads) < 3:
+        heads += re.findall(r'<h3 id="([^"]+)">(.*?)</h3>', h, re.S)
+        heads.sort(key=lambda x: h.index(f'id="{x[0]}"'))
+    if len(heads) < 4:
+        return ""
+    items = "".join(f'<li><a href="#{a}">{re.sub(r"<[^>]+>", "", t)}</a></li>' for a, t in heads)
+    return f'<nav class="qc-onpage" aria-label="On this page"><strong>On this page</strong><ul>{items}</ul></nav>'
+
+
+SEARCH = ('<form class="qc-search" role="search" action="/" method="get">'
+          '<input type="search" name="s" placeholder="Search the guide" aria-label="Search the guide">'
+          '<input type="hidden" name="qlc_guide" value="1"><button type="submit">Search</button></form>')
+KEYS_JS = """<script>(function(){var g=document.currentScript.parentNode;g.classList.add('qc-js');
+var k;try{k=localStorage.getItem('qc-keys')}catch(e){}
+if(!k){var p=(navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||'';k=/mac|iphone|ipad/i.test(p)?'mac':'pc'}
+function set(v){g.setAttribute('data-keys',v);g.querySelectorAll('.qc-keys button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.k===v)});try{localStorage.setItem('qc-keys',v)}catch(e){}}
+g.querySelectorAll('.qc-keys button').forEach(function(b){b.onclick=function(){set(b.dataset.k)}});set(k)})();</script>"""
+KEYS_BAR = ('<span class="qc-keys" aria-label="Keys for">Keys: <button type="button" data-k="mac">Mac</button>'
+            '<button type="button" data-k="pc">Windows &amp; Linux</button></span>')
+
+
+def guide_help_name(p):
+    """The in-app guide this page comes from, for the 'in the app' line."""
+    for u in p.units:
+        if not u.startswith("@"):
+            path = guide.guide_path(u.split("#")[0].split("@")[0])
+            return guide.doc(path).title
+    return None
+
+
+g_order = [p for p in G_PAGES if not p.link]
+g_by_path = {p.path: p for p in g_order}
+for i, p in enumerate(g_order):
+    p.prev = g_order[i - 1] if i else None
+    p.next = g_order[i + 1] if i + 1 < len(g_order) else None
+    if p.parent and p.parent not in g_by_path:
+        raise SystemExit(f"guide.txt: {p.path}: its parent {p.parent} is not a page before it")
+
+guide_pages, find_list = [], []
+for i, p in enumerate(g_order):
+    body = guide_body(p)
+    body, has_keys = dual_keys(body)
+    crumbs = ['<a href="/guide/">Guide</a>', p.card["title"]]
+    if p.parent:
+        crumbs.append(f'<a href="{g_by_path[p.parent].url}">{g_by_path[p.parent].title}</a>')
+    pn = '<nav class="qc-prevnext" aria-label="Previous and next">'
+    if p.prev:
+        pn += f'<a class="qc-prev" href="{p.prev.url}"><span>← Previous</span>{p.prev.title}</a>'
+    if p.next:
+        pn += f'<a class="qc-next" href="{p.next.url}"><span>Next →</span>{p.next.title}</a>'
+    pn += "</nav>"
+    # The pages of this topic (Show Tree: Overview, Quick start, ...), on
+    # each of them, so the parts of a long guide are one click apart.
+    topic = g_by_path[p.parent] if p.parent else p
+    parts = [topic] + [q for q in g_order if q.parent == topic.path]
+    parts_html = ""
+    if len(parts) > 1:
+        lis = "".join(f'<li aria-current="page"><strong>{q.title if q is not topic else "Overview"}</strong></li>' if q is p
+                      else f'<li><a href="{q.url}">{q.title if q is not topic else "Overview"}</a></li>' for q in parts)
+        parts_html = (f'<nav class="qc-parts" aria-label="{topic.title}: its pages">'
+                      f'<strong>{topic.title}, in {len(parts)} pages</strong><ol>{lis}</ol></nav>')
+    src = guide_help_name(p)
+    foot = ('<p class="qc-gfoot">' + (f"In the app this is in the <em>{src}</em> guide: press F1 where you are, "
+                                       "or open Help ▸ All Guides. " if src else "")
+            + 'Something wrong or missing here? Tell us through <a href="/support/">Support</a>.</p>')
+    content = (GUIDE_STYLE + f'<div class="qc-guide">'
+               + f'<p class="qc-crumbs">{" › ".join(crumbs)}</p>'
+               + f'<div class="qc-gbar">{SEARCH}{KEYS_BAR if has_keys else ""}</div>'
+               + parts_html + on_this_page(body) + body + pn + foot
+               + (KEYS_JS if has_keys else "") + "</div>")
+    guide_pages.append({"slug": p.path.rpartition("/")[2], "key": "guide/" + p.path, "title": p.title,
+                        "menu_order": i + 1, "parent": "guide/" + p.parent if p.parent else "guide",
+                        "match_parent": True, "content": wrap(content)})
+    find_list.append([p.title, p.url, p.card["title"]])
+    for a, t in re.findall(r'<h[23] id="([^"]+)">(.*?)</h[23]>', body, re.S):
+        find_list.append([htmlmod.unescape(re.sub(r"<[^>]+>", "", t)).strip(), p.url + "#" + a, p.title])
+
+# The landing page: the cards, a box that finds any heading, and every page.
+cards_html = ['<div class="qc-cards">']
+for c in G_CARDS:
+    start = g_by_path[c["start"]]
+    links = []
+    for kind, x in c["pages"]:
+        q = g_by_path[x] if kind == "ref" else x
+        if q is start or (kind == "page" and q.parent and q.parent in [y.path for k2, y in c["pages"] if k2 == "page"]):
+            continue
+        links.append(f'<li><a href="{q.url}">{q.title}</a></li>')
+    cards_html.append(f'<section><h2>{c["title"]}</h2><p>{c["blurb"]}</p>'
+                      f'<a class="qc-start" href="{start.url}">Start here: {start.title} →</a>'
+                      f'<ul>{"".join(links)}</ul></section>')
+cards_html.append("</div>")
+all_html = ['<details class="qc-all"><summary>Every page of the guide, in order</summary><ol>']
+for p in G_PAGES:
+    all_html.append(f'<li><a href="{p.url}">{p.title}</a></li>')
+all_html.append("</ol></details>")
+FIND_JS = ("<script>(function(){var L=" + json.dumps(find_list, ensure_ascii=False).replace("</", "<\\/") + ";"
+           "var i=document.getElementById('qc-find-in'),o=document.getElementById('qc-find-out');"
+           "i.parentNode.hidden=false;"
+           "i.oninput=function(){var q=i.value.trim().toLowerCase();o.innerHTML='';if(q.length<2)return;"
+           "var w=q.split(/\\s+/),n=0;for(var k=0;k<L.length&&n<15;k++){var t=L[k][0].toLowerCase();"
+           "if(w.every(function(x){return t.indexOf(x)>=0})){var li=document.createElement('li'),a=document.createElement('a');"
+           "a.href=L[k][1];a.textContent=L[k][0];li.appendChild(a);var s=document.createElement('span');"
+           "s.textContent=' — '+L[k][2];li.appendChild(s);o.appendChild(li);n++}}"
+           "if(!n)o.innerHTML='<li>No heading has that. Try the search above, it reads every word.</li>'}})();</script>")
+guide_landing = (GUIDE_STYLE + STYLE + '<div class="qc-guide">'
+                 + "<p>Find the job you're doing. Every page here is also in the app: press <strong>F1</strong> "
+                   "where you are, or open <strong>Help ▸ All Guides</strong>.</p>"
+                 + f'<div class="qc-gbar">{SEARCH}</div>'
+                 + '<div class="qc-find" hidden><label for="qc-find-in"><strong>Find a heading</strong></label><br>'
+                   '<input id="qc-find-in" type="search" placeholder="e.g. tracking, emergency stop, WLED" autocomplete="off">'
+                   '<ol id="qc-find-out" aria-live="polite"></ol></div>'
+                 + "".join(cards_html) + "".join(all_html) + FIND_JS + "</div>")
+
+
 # The top bar is the theme's page list: a page with a "parent" (a slug that
 # comes before it below) is a dropdown under that page, which keeps the bar
-# to six tabs (Home, Features, Download, Getting started, Support, About).
+# to seven tabs (Home, Features, Download, Guide, Getting started, Support,
+# About).
 pages = [
     {"slug": "home", "title": "qlcconsole", "menu_order": 0, "content": wrap(home)},
     {"slug": "features", "title": "Features", "menu_order": 1, "content": wrap(features_page)},
@@ -265,11 +675,17 @@ pages = [
      "content": wrap(STYLE + "<p>qlcconsole running, every picture taken from the app itself. "
                      "Click a picture to see it full size.</p>")},
     {"slug": "download", "title": "Download", "menu_order": 4, "content": wrap(download)},
-    {"slug": "getting-started", "title": "Getting started", "menu_order": 5,
-     "content": wrap(STYLE + md(section(readme, "Getting started"), "README.md")
+    # The guide's tab sits after Download (the owner's call, Q385); its
+    # pages hang under it and stay off the top bar (load.py's header).
+    {"slug": "guide", "title": "Guide", "menu_order": 5, "content": wrap(guide_landing)},
+    {"slug": "getting-started", "title": "Getting started", "menu_order": 6,
+     "content": wrap(STYLE + '<p class="qc-cta"><a class="qc-btn qc-primary" href="/download/">Download qlcconsole</a> '
+                     '<a class="qc-btn" href="/guide/">Read the user guide</a> '
+                     '<a class="qc-btn" href="/features/examples/">Open an example show</a></p>'
+                     + md(section(readme, "Getting started"), "README.md")
                      + '<h2 id="documentation">Documentation</h2>' + md(section(readme, "Documentation"), "README.md"))},
     {"slug": "coming-from-qlc-4", "title": "Coming from QLC+ 4", "menu_order": 6, "parent": "getting-started",
-     "content": wrap(STYLE + md(strip_title(read("docs/features/coming-from-qlc4.md")), "docs/features/coming-from-qlc4.md"))},
+     "content": wrap(STYLE + md_help(strip_title(read("docs/features/coming-from-qlc4.md")), "docs/features/coming-from-qlc4.md"))},
     {"slug": "teachers", "title": "For teachers", "menu_order": 7, "parent": "getting-started",
      "content": wrap(STYLE + f'<p class="qc-cta"><a class="qc-btn qc-primary" href="{COURSE}">Open the course site</a></p>'
                      + md(section(readme, "For teachers"), "README.md"))},
@@ -279,7 +695,7 @@ pages = [
                      + '<h2 id="for-developers">For developers</h2>' + md(section(readme, "For developers"), "README.md")
                      + "<h2>Licence</h2>" + md(section(readme, "License"), "README.md"))},
     {"slug": "news", "title": "News", "menu_order": 10, "parent": "about", "content": ""},
-] + extra_pages
+] + extra_pages + guide_pages
 
 # --- News: one short post per release in tools/site/news/
 releases = {r["tagName"]: r for r in gh_json("release", "list", "-L", "100", "--json", "tagName,publishedAt,isPrerelease,isDraft")}
@@ -328,11 +744,57 @@ if LOGO not in images:
 missing_imgs = [i for i in images if not os.path.exists(os.path.join(REPO, i))]
 if missing_imgs:
     raise SystemExit("missing pictures: " + ", ".join(missing_imgs))
+if link_errors:
+    raise SystemExit("links to headings that don't exist:\n  " + "\n  ".join(sorted(set(link_errors))))
+
+# Web copies of the pictures, in OUT/img/<repo path>: the help's are 2x
+# screenshots (400-600 KB); on the site a picture is at most 1440 wide and
+# 256 colours, as small as the site's others. The repo keeps one picture.
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+    print("note: no Pillow; pictures are copied at full size")
+WEB_W, WEB_BYTES = 1440, 200_000
+for rp in images:
+    src, dst = os.path.join(REPO, rp), os.path.join(OUT, "img", rp)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if Image is None or not rp.endswith(".png") or (os.path.getsize(src) <= WEB_BYTES and Image.open(src).width <= WEB_W):
+        shutil.copyfile(src, dst)
+        continue
+    im = Image.open(src)
+    if im.width > WEB_W:
+        im = im.resize((WEB_W, round(im.height * WEB_W / im.width)), Image.LANCZOS)
+    im = im.convert("RGBA").quantize(256, method=Image.Quantize.FASTOCTREE)
+    im.save(dst, optimize=True)
 
 os.makedirs(OUT, exist_ok=True)
 with open(os.path.join(OUT, "site.json"), "w") as f:
     json.dump({"images": images, "logo": LOGO, "pages": pages, "posts": posts}, f, indent=1)
 for p in pages:
-    with open(os.path.join(OUT, p["slug"] + ".html"), "w") as f:
+    with open(os.path.join(OUT, p.get("key", p["slug"]).replace("/", "__") + ".html"), "w") as f:
         f.write(p["content"])
-print(f"{len(pages)} pages, {len(posts)} posts, {len(images)} pictures")
+
+# A preview of the guide to click through before anything is published:
+#   python3 -m http.server -d OUT/preview   then open http://localhost:8000/guide/
+PREVIEW = os.path.join(OUT, "preview")
+for p in pages:
+    key = p.get("key", p["slug"])
+    if key != "guide" and not key.startswith("guide/"):
+        continue
+    d = os.path.join(PREVIEW, key)
+    os.makedirs(d, exist_ok=True)
+    body = re.sub(r"\{\{IMG:([^}]+)\}\}", lambda m: "/img/" + m.group(1), p["content"])
+    with open(os.path.join(d, "index.html"), "w") as f:
+        f.write('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+                '<meta name="viewport" content="width=device-width,initial-scale=1">'
+                f'<title>{p["title"]} - qlcconsole (preview)</title><style>'
+                'body{font:17px/1.55 system-ui,sans-serif;max-width:52em;margin:0 auto;padding:1em 16px;'
+                'background:#fff;color:#1d1d1f}a{color:#0b57d0}code{font-size:.92em}'
+                'pre{overflow-x:auto}@media (prefers-color-scheme:dark){body{background:#151515;color:#e6e6e6}a{color:#8ab4f8}}'
+                '</style></head><body><p style="font-size:.8em;opacity:.6">Preview: not published. '
+                'Links outside the guide go to pages this preview does not have.</p>'
+                f'<h1>{p["title"]}</h1>{body}</body></html>')
+if os.path.isdir(os.path.join(OUT, "img")):
+    shutil.copytree(os.path.join(OUT, "img"), os.path.join(PREVIEW, "img"), dirs_exist_ok=True)
+print(f"{len(pages)} pages, {len(posts)} posts, {len(images)} pictures; guide preview in {PREVIEW}")

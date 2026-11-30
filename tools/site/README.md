@@ -9,12 +9,20 @@ step with the README and the docs:
 | Home, Features, Download, Getting started, About | `README.md` (Features: the "Major features" section, a contents list at the top) |
 | Coming from QLC+ 4 | `docs/features/coming-from-qlc4.md` |
 | Support | `SUPPORT.md` |
-| Examples (and any other page) | `tools/site/pages/*.md` (front matter: slug, title, menu_order) |
+| Examples, Which board for which job, Privacy, Course feedback (and any other page) | `tools/site/pages/*.md` (front matter: slug, title, menu_order, parent) |
+| The ratings table on Which board for which job | `{{RATINGS}}` in a page, made at build time from the `"ratings"` in `resources/inputprofiles/layouts/*.json` (as the help's table is), so it can't go stale |
+| User guide (`/guide/` and its ~90 pages) | the in-app help, `docs/features/*.md`, cut into pages as `tools/site/guide.txt` says (`tools/site/guide.py`); see *The user guide* below |
 | Gallery | `tools/site/gallery.txt` (groups of pictures; captions are the docs' alt text) |
 | News | `tools/site/news/<tag>.md`, one short post per GitHub release, dated from GitHub |
 
 The top bar keeps six tabs; the rest are dropdowns under them (a page's
-`parent` in build.py, or `parent:` in a page's front matter).
+`parent` in build.py, or `parent:` in a page's front matter). The course
+feedback form keeps its own address, `/course-feedback/` (the course links
+to it), so it has no parent; the header's style keeps it off the top bar.
+
+The footer (links and the not-affiliated line) and the News page's
+template (headed *News*, not the theme's *Blog*) are ours too, rewritten
+on every publish by load.py like the header.
 
 The logo (`tools/site/assets/qlcconsole-logo.png`, rendered from
 `resources/icons/svg/qlcconsole.svg`; the command is in build.py) is the
@@ -24,6 +32,38 @@ every publish.
 
 Links to other docs go to the file on GitHub; pictures are uploaded to the
 site's media library.
+
+## The user guide
+
+`/guide/` is the in-app help, page for page, so the two never drift. Write
+new detail into `docs/features/` (the app gets it too); the guide's
+scaffolding (which section is on which page, the cards of the landing
+page, the reading order) is `tools/site/guide.txt`.
+
+- The build stops if any `##` section of a guide in the app's Help
+  (`kTopics` in `ui/src/helpbrowser.cpp`) is on no page or on two:
+  `python3 tools/site/guide.py --check` says which. A new section goes on
+  a page in guide.txt (or is named there as left off, with the reason).
+  `python3 tools/site/guide.py --outline [file.md]` lists the sections and
+  their anchors.
+- Pages are rendered as CommonMark (markdown-it), as the app and GitHub
+  read the help, with the app's anchors (`HelpBrowser::headingSlug`).
+  A link between help pages goes to the page that now holds that heading;
+  a link to a heading that doesn't exist stops the build.
+- Keys are written as on a Mac (⌘⇧Z); each page shows both and a
+  *Mac | Windows & Linux* switch picks one (`keysForPlatform`, ported).
+- Every page has breadcrumbs, the pages of its topic, *On this page*,
+  Previous / Next in guide.txt's order, and a search box. The box sends
+  `qlc_guide=1`; the must-use plugin `tools/site/wp/qlc-guide-search.php`
+  limits such a search to the guide (without it, it searches the site).
+  It is not loaded by publish.sh; put it in place once, by hand:
+  `scp tools/site/wp/qlc-guide-search.php sandsite.org:/tmp/ && ssh sandsite.org
+  'sudo install -m 644 /tmp/qlc-guide-search.php /var/www/sites/qlcconsole.org/wp-content/mu-plugins/'`
+- Pictures go up as web copies (at most 1440 wide, 256 colours) that
+  build.py makes in `OUT/img`; the repo keeps the help's originals.
+- `publish.sh --build` also writes a clickable preview of the guide:
+  `python3 -m http.server -d OUT/preview`, then open
+  `http://localhost:8000/guide/`.
 
 ## Publishing
 
@@ -40,4 +80,7 @@ whenever the README or a page changes; it updates pages and posts in place.
 
 Add `tools/site/news/vX.Y.Z.md`: a few sentences and three to five
 highlights, written for someone deciding whether to update, not the
-changelog. The full notes are one link away. Then publish.
+changelog, with a picture per highlight where there is one (in
+`tools/site/news/images/`, named `vX.Y.Z-…png`, 1440 wide or less). The
+full notes are one link away. A post is skipped until its GitHub release
+is published. Then publish.

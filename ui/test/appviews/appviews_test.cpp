@@ -742,7 +742,7 @@ void AppViews_Test::helpOpensOnWhatIsInFront()
     m_app->setWorkspaceView(App::EverythingView);
     auto back = qScopeGuard([this]() { m_app->setWorkspaceView(App::ConsoleView); });
     QHash<QString, QString> want = {
-        { "Connections", "other-improvements.md#connections--patch" },
+        { "Connections", "connections.md" },
         { "Fixtures", "fixture-manager.md" },
         { "Lighting Studio", "lighting-studio.md" },
         { "Build", "build.md" },
@@ -942,7 +942,7 @@ void AppViews_Test::theRunTabIsTheCueRunner()
     QVERIFY(runner != nullptr);
     QCOMPARE(runner->runnerSize(), CueRunner::Full);
     QCOMPARE(runner->follow(), ShowTree::invalidId());    // the current production
-    QCOMPARE(page->property("helpTopic").toString(), QString("show-tree.md#the-cue-runner"));
+    QCOMPARE(page->property("helpTopic").toString(), QString("show-tree.md#the-run-tab"));
     // The others are numbered by the view too (⇧⌘6 is the Virtual Console).
     foreach (QAction *a, m_app->m_windowJumps)
         if (a->data().toString() == QLatin1String("Virtual Console"))

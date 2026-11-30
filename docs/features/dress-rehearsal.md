@@ -11,6 +11,8 @@ Open it from **Show Review ▸ Before the House Opens…** (the footer's
 Review chip opens Show Review). Going to Operate offers it too, once a
 session, as a quiet line above the tabs: **Check Now**.
 
+![Before the house opens: each line Ready, Check, Not ready or By hand, with its fix](../images/before-the-house-opens.png)
+
 Each line says how it stands in a word and a symbol, never colour alone:
 
 | Says | Means |
@@ -29,7 +31,7 @@ the lines also follow the footer as things change.
 
 | Line | What it reads | The fix |
 |---|---|---|
-| **Every universe reaches its node** | The footer's output entries: a universe with fixtures and no output, an output kept offline, a node that stopped answering, a WLED on the wrong universe ([When an output is in trouble](other-improvements.md#when-an-output-is-in-trouble)) | **Open Connections** (or the entry's own fix) |
+| **Every universe reaches its node** | The footer's output entries: a universe with fixtures and no output, an output kept offline, a node that stopped answering, a WLED on the wrong universe ([When an output is in trouble](connections.md#when-an-output-is-in-trouble)) | **Open Connections** (or the entry's own fix) |
 | **Local Network allowed** | macOS only, with Art-Net or sACN patched: every network output failing means macOS has most likely refused the app the network ([macOS](system-tuning.md#macos)) | **Settings ▸ Performance…** |
 | **Controllers connected** | Every pad or MIDI surface the show is patched to | **Show in Connections** |
 | **Show Review** | Its blockers and warnings ([Show Review](show-review.md#the-review-chip-and-the-panel)) | **Open Show Review**, on the first blocker |
@@ -63,7 +65,7 @@ Each line says where the app helps.
   node's lamp. Connections shows each node and its universes.
 - **The staffs.** Each WLED staff answers and shows its look; they go over
   Wi-Fi, so try them with the room full of phones if you can
-  ([WLED output](other-improvements.md#wled-output)).
+  ([WLED output](connections.md#wled-output)).
 - **Candles through the IR blaster.** Fire the candle cue: every candle
   lights, Dim and Brighten step them all. The blaster needs a clear line
   to the candles ([Candles](stage-targets.md#candles)).

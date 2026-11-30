@@ -155,6 +155,20 @@ void HelpBrowser_Test::aLinkToAHeadingScrollsToIt()
     help.followLink(QUrl(QStringLiteral("programming-tab.md#the-outline")));
     QCOMPARE(help.currentFile(), QString("build.md"));
     QCOMPARE(help.currentHeading(), QString("The outline"));
+    // Connections &amp; patch left Other improvements for a guide of its own
+    // (Q387): its old headings land in connections.md; the rest stay.
+    help.showTopic(QStringLiteral("other-improvements.md#wled-output"));
+    QCOMPARE(help.currentFile(), QString("connections.md"));
+    QCOMPARE(help.currentHeading(), QString("WLED output"));
+    help.followLink(QUrl(QStringLiteral("other-improvements.md#editing-a-connection")));
+    QCOMPARE(help.currentFile(), QString("connections.md"));
+    QCOMPARE(help.currentHeading(), QString("Editing a connection"));
+    help.showTopic(QStringLiteral("other-improvements.md#readiness-footer"));
+    QCOMPARE(help.currentFile(), QString("other-improvements.md"));
+    // The cue runner's section is The Run tab's now.
+    help.showTopic(QStringLiteral("show-tree.md#the-cue-runner"));
+    QCOMPARE(help.currentFile(), QString("show-tree.md"));
+    QCOMPARE(help.currentHeading(), QString("The Run tab"));
 }
 
 void HelpBrowser_Test::searchFindsTheGuidesThatSayIt()

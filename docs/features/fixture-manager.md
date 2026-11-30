@@ -1390,7 +1390,7 @@ change.
 
 A universe row patches where the universe goes in the Connections tab's
 own connection window, with the same rules and undo (see
-[Editing a connection](other-improvements.md#editing-a-connection)):
+[Editing a connection](connections.md#editing-a-connection)):
 
 - **Patch Output…** — on a universe that goes nowhere yet: the connection
   window opens on that universe, not patched; pick the protocol, the
@@ -1594,18 +1594,4 @@ this computer has, so a collected folder opens complete even as a .qxw,
 and definitions kept beside a show are found. (A copy in the show file
 comes first, then this computer's, then the show's folder.)
 
-## Terminology
-
-| Term | Meaning |
-|---|---|
-| **Fixture group** | A named, sized grid of fixture **heads** — used for XY-pad/EFX effects and as a drag-drop target in the Build tab. Distinct from a *Channel Group* (a Simple Desk DMX-channel grouping). |
-| **Path / folder** | A group's `/`-separated organizational string; the folder UI is entirely derived from it. |
-| **Sub-group** | A per-head tag recording which group a pasted block of heads came from — lets it be color-coded, moved as a unit, and rebuilt from its live sources later. |
-| **Add group as block** | Pasting one group's whole layout into another, preserving relative positions. |
-| **LED layout** | Where each head of a model and mode sits in its LED grid, and so which rows are RGB and which white. Kept in the show; optionally also as your default for the model. |
-| **Inventory / staged fixture** | A fixture in the show with no universe or address yet. It can be placed, grouped and programmed; it sends no DMX until patched. |
-| **Connection** | Per fixture: DMX (fed by a node or wireless receiver), or Network — Art-Net/sACN or WLED — at its own IP. |
-| **Address clash** | A fixture the show file puts on channels another already uses; loaded unpatched and kept until re-patched. |
-| **Included / Local definition** | Shipped with the app, or your own file (which replaces an included one of the same make and model). |
-| **Show cache** | This computer's copy of every non-shipped definition a show uses, so the show opens without the original files. |
-| **The show's own copy** | A definition or script saved inside a .qlcc. Used when this computer has none or a different one, until you choose otherwise in **Review…**. |
+The words this guide uses are in the [Glossary](glossary.md).

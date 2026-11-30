@@ -17,7 +17,7 @@
 | ⇧⌘N | **New here**: the next thing for where you are. In the Show Tree a production, a cue list, the next cue, a layer or a hit; in Build a scene in the folder, a step or a scene layer in the Workbench, an effect; in Fixtures a group in the folder. **Edit** names it first ([Show Tree](show-tree.md#new-here), [Build](build.md#new-here)). The Virtual Console keeps ⇧⌘N for an animation widget |
 | ⌘↩ / ⌘⇧↩ | **GO** / **Back** on the main cue list ([Show control](show-control.md#whats-next-and-go-from-anywhere)); with a [venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show) waiting, ⌘↩ begins its calls instead |
 | ⌥⌘↩ / ⌥⌘⇧↩ | **Sub GO** / **Sub Back**: the next / previous [sub-cue](show-control.md#sub-cues) of the cue playing |
-| ⇧⌘1 … ⇧⌘9, ⇧⌘0 | Bring forward the view's tabs, numbered as they are on screen (⇧⌘0 the tenth). qlcconsole: Connections, Fixtures, Lighting Studio, Show Tree, Virtual Console, Simple Desk, **Run** ([the cue runner](show-tree.md#the-cue-runner)). Classic QLC+: Fixtures, Functions, Shows, Virtual Console, Simple Desk, Inputs/Outputs. Everything: Connections, Fixtures, Lighting Studio, Functions, Build, Show Tree, Shows, Virtual Console, Simple Desk, Run. They renumber when the [view](getting-started.md#views) changes; a tab the view hides has no number in the Window menu, and choosing it switches to Everything |
+| ⇧⌘1 … ⇧⌘9, ⇧⌘0 | Bring forward the view's tabs, numbered as they are on screen (⇧⌘0 the tenth). qlcconsole: Connections, Fixtures, Lighting Studio, Show Tree, Virtual Console, Simple Desk, **Run** ([the Run tab](show-tree.md#the-run-tab)). Classic QLC+: Fixtures, Functions, Shows, Virtual Console, Simple Desk, Inputs/Outputs. Everything: Connections, Fixtures, Lighting Studio, Functions, Build, Show Tree, Shows, Virtual Console, Simple Desk, Run. They renumber when the [view](getting-started.md#views) changes; a tab the view hides has no number in the Window menu, and choosing it switches to Everything |
 | Space (in the Run tab) | **GO** for the list the Run tab plays |
 | A key learned as a trigger | Fires its hit, cue, cue list or scene: in Operate, and in Design while armed (the Run tab's list, or selected in the Show Tree); never while you type or edit ([Keys on the computer keyboard](other-improvements.md#keys-on-the-computer-keyboard)) |
 | ⇧⌘M | Lighting Studio |
@@ -199,7 +199,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | ⌘N | Add a universe (Universes tab) |
 | ⌫ / Delete | Delete the selected universe (Universes tab; asks first) |
 | ⌘Z | Undo the last patch change (**Undo Patch Change**; Devices or Universes) |
-| Double-click a universe | Its connection window: protocol, interface, port, input and feedback ([Editing a connection](other-improvements.md#editing-a-connection)) |
+| Double-click a universe | Its connection window: protocol, interface, port, input and feedback ([Editing a connection](connections.md#editing-a-connection)) |
 | ⌘-click universes, then right-click | Retarget them, or set their transmit mode, all at once |
 
 ## Fixtures
@@ -268,4 +268,4 @@ folder is **+ Scene ▾ → New scene in a new folder…**.
 | ⇧S / ⇧R / ⇧⌥S | Sunken / raised / no frame |
 | ⇧C / ⇧⌥C | Choose a button's icon / no icon |
 | ⇧↑ / ⇧↓ | Raise / lower |
-| Drag a Cue Runner's dotted bars | Its buttons' height; GO's share of the row ([the cue runner](show-tree.md#the-cue-runner)) |
+| Drag a Cue Runner's dotted bars | Its buttons' height; GO's share of the row ([the Cue Runner widget](show-tree.md#the-cue-runner-vc-widget)) |

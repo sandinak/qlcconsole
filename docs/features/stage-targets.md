@@ -842,17 +842,4 @@ lands on whatever real surface is actually behind it (the floor, or a
 platform), fading out on its own if it hits nothing within range. Light
 doesn't stop just because that's where you pointed it.
 
-## Terminology
-
-| Term | Meaning |
-|---|---|
-| **Stage Target** | A named 3D point with a kind, optional structure binding, optional footprint, and color. |
-| **Kind** | What a target represents — None, Person, Drum Kit, Keyboard, Grand or Upright piano, Rack, Speaker, Structure, Area or Line — governing its default aim height and how it's drawn. |
-| **Line** | A target that is a curve: each light aimed at it gets its own, evenly spaced point along it. |
-| **Aim palette** | A palette that names a target instead of carrying fixed DMX values; resolved per-fixture through the Aim Solver. |
-| **Line of Sight** | Whether a solid stage feature (a closed drape, a wall, a riser, a tower) stands between a head and the point it's aimed at. Its own mount never counts. |
-| **Height** (Person) | How tall a person is, standing on whatever is under them: the figure is drawn that tall and light is aimed at 80% of it. A person without one is 5'9". |
-| **Follow-spot aim height (chest)** | Where a follow spot aims above the deck — a chest, not how tall anyone is — overriding a target's stored Z in follow-spot mode. It never sizes a person: a Person is aimed at 80% of its own Height. (Called "subject height" before.) |
-| **Reachable / margin** | Whether a fixture's calibrated pan/tilt range can actually get to a target, and how much spare travel it has if so. |
-| **Light footprint** | Everywhere a fixture's full pan/tilt sweep could land — as opposed to where it's currently pointed. |
-| **Bound target** | A Structure-kind target whose position is recomputed live from whatever it's bound to. |
+The words this guide uses are in the [Glossary](glossary.md).

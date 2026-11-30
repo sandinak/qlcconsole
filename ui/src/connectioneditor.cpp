@@ -78,7 +78,7 @@ ConnectionEditor::ConnectionEditor(Doc *doc, quint32 universe, const QString &pl
     Q_ASSERT(doc != nullptr);
     setObjectName(QStringLiteral("connectionEditor"));
     setWindowTitle(tr("Edit Connection"));
-    setProperty("helpTopic", QStringLiteral("other-improvements.md#editing-a-connection"));
+    setProperty("helpTopic", QStringLiteral("connections.md#editing-a-connection"));
     buildForm();
     load();
 }
