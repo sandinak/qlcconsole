@@ -466,7 +466,7 @@ void SurfaceMap_Test::noBoardPaintsAStubWithAStop()
             {
                 const QString shown = mv->paintedLabel(c.channel);
                 QVERIFY2(!shown.contains(QStringLiteral("\u2026")) && !shown.contains(QStringLiteral("..."))
-                             && !shown.endsWith(QLatin1Char('.')),
+                             && !shown.endsWith(QLatin1Char('.')) && !shown.endsWith(QLatin1Char(':')),
                          qPrintable(QStringLiteral("%1 at %2 px: \"%3\"").arg(c.face).arg(window).arg(shown)));
             }
         }
@@ -888,6 +888,67 @@ void SurfaceMap_Test::aBareStopKeySaysHowItStopsOnTheMiniAndTheP1m()
         QVERIFY(board.release(row.chordFirst));
         settle();
         QCOMPARE(fired.count(), 1);
+    }
+}
+
+/* The review's reason: with the board set up as this computer's desk the STOP
+   sits on Scene 8 (mini) or Launch 8 (APC64) behind Shift, and the key must
+   READ as STOP -- the word, in the stop colour, with its Shift words whole --
+   at the three window sizes, never "Scene 8" or "Stop All Clips" alone. */
+void SurfaceMap_Test::theBoundStopReadsAsStopOnTheMiniAndTheApc64()
+{
+    struct Row { QString port, profileName, file, name; };
+    const QList<Row> rows = {
+        { QStringLiteral("APC mini mk2 Control"), QStringLiteral("Akai APC Mini mk2"), QStringLiteral("Akai-APCMini-mk2.qxi"),
+          QStringLiteral("apcmini-mk2") },
+        { QStringLiteral("APC64 DAW"), QStringLiteral("Akai APC64"), QStringLiteral("Akai-APC64.qxi"), QStringLiteral("apc64") } };
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    for (const Row &row : rows)
+    {
+        dropDoc();
+        App app;
+        app.init();
+        Doc *doc = app.doc();
+        QDir dir(QStringLiteral("../../../engine/test/iopluginstub"));
+        dir.setFilter(QDir::Files);
+        dir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+        doc->ioPluginCache()->load(dir);
+        IOPluginStub *stub = stubOf(doc);
+        QVERIFY(stub != nullptr);
+        stub->m_lineNames.clear();
+        SimMidiDevice board(doc, stub, row.port, 0, row.profileName, profile(row.file));
+        QVERIFY2(board.plug(), qPrintable(board.lastError()));
+        app.show();
+        settle();
+        QVERIFY(doc->deskRecord()->isLive(DeskRecord::Stop));
+        SurfaceMaps maps(doc);
+        settle();
+        SurfaceMapView *mv = maps.view(0);
+        QVERIFY(mv != nullptr);
+        const quint32 stopKey = 247;
+        QCOMPARE(mv->role(stopKey), QStringLiteral("stop"));
+        for (const int window : { 1024, 1440, 1920 })
+        {
+            const int w = window - 240 - 60;
+            mv->resize(w, mv->heightForWidth(w));
+            const QImage img = mv->grab().toImage();
+            const QString painted = mv->paintedLabel(stopKey);
+            const QString where = QStringLiteral("%1 at %2 px: \"%3\"").arg(row.name).arg(window).arg(painted);
+            QVERIFY2(painted.contains(QStringLiteral("STOP")), qPrintable(where));
+            QVERIFY2(painted.contains(QStringLiteral("Shift")), qPrintable(where));     // the guard words, whole
+            QVERIFY2(!mv->elidedLabels().contains(stopKey), qPrintable(where));       // not cut, not under 8 px
+            // The key is the stop colour.
+            const QRect r = mv->cellRect(stopKey);
+            const QColor px = img.pixelColor(r.left() + 6, r.center().y());
+            QVERIFY2(qAbs(px.red() - 0xd3) < 12 && qAbs(px.green() - 0x2f) < 12 && qAbs(px.blue() - 0x2f) < 12,
+                     qPrintable(where + QStringLiteral(" colour ") + px.name()));
+            if (!shots.isEmpty())
+            {
+                QDir().mkpath(shots);
+                QVERIFY(mv->grab().save(QStringLiteral("%1/after-boundstop-%2-%3x%4.png")
+                                            .arg(shots, row.name).arg(window).arg(window * 5 / 8)));
+            }
+        }
     }
 }
 

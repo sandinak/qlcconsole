@@ -97,6 +97,7 @@ private slots:
     void theP1mLabelsAreNeverCut();
     void theMiniPrintsItsSecondJobsUnderItsKeys();
     void noBoardPaintsAStubWithAStop();
+    void theBoundStopReadsAsStopOnTheMiniAndTheApc64();
     void theP1mIsDrawnAsTheRealBoard();
     /** The control table: one row per control, the columns, a sort, the
      *  filter box, and a row and its control select each other. */

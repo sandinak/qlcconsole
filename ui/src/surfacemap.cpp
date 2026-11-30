@@ -1183,7 +1183,11 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
                stub with a stop, and nothing at all when none fits (the tooltip has it). */
             QStringList tries;
             if (!words.isEmpty())
-                tries << shortWord(words) << shortWord(words).section(QLatin1Char(' '), 0, 0);
+            {
+                /* "Scene: Stab" keeps its NAME ("Stab"), never its kind ("Scene:"). */
+                const QString name = words.contains(QStringLiteral(": ")) ? words.section(QStringLiteral(": "), 1) : words;
+                tries << shortWord(words) << name << shortWord(name) << name.section(QLatin1Char(' '), 0, 0);
+            }
             else
                 tries << shortFace(c.face) << dropNumber(shortFace(c.face)) << shortFace(dropNumber(c.face)) << dropNumber(c.face)
                       << (c.legend.isEmpty() ? QString() : c.legend);
@@ -1251,9 +1255,9 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         f.setBold(true);
         f.setPixelSize(qMax(11, int(qMin(textRect.height() * 0.5, s * 0.34))));
         f = fitted(f, words, textRect.width());
-        if (m_stripBoard && QFontMetricsF(f).horizontalAdvance(words) > textRect.width())
+        if (QFontMetricsF(f).horizontalAdvance(words) > textRect.width())
         {
-            /* A mixer board's small key ("Shift+STOP"): on two lines, broken
+            /* A small key ("Shift+STOP"): on two lines, broken
                after the "+", a step smaller before anything is cut. */
             const QString two = QString(words).replace(QLatin1Char('+'), QStringLiteral("+ "));
             f = fitted(f, two, textRect.width());
