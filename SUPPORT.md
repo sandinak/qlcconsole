@@ -30,63 +30,50 @@ fork.
 QLC+ 4.x is in maintenance upstream; qlcconsole keeps its widgets UI going.
 If you use QLC+ 5 and it works for you, keep using it.
 
-## Where to Get Help
+## Where to get help
 
+- **In the app:** **F1** opens the help page for whatever you are looking
+  at; the same pages are the [user guide](docs/features/README.md). When
+  something isn't doing what you expect, try
+  [Troubleshooting](docs/features/troubleshooting.md) first.
 - **qlcconsole:** [GitHub Issues](https://github.com/sandinak/qlcconsole/issues)
-  for anything you hit in this app, the QLC+ 4 parts included. The in-app
-  help (**F1**) and the [user guide](docs/features/README.md) cover the
-  qlcconsole features.
+  for anything you hit in this app, the QLC+ 4 parts included. Search the
+  issues first: someone may have asked already.
 - **QLC+ reference:** the [QLC+ documentation](https://www.qlcplus.org/docs/)
   still describes the stock 4.x features (fixtures, DMX/Art-Net/sACN
   setup, virtual console widgets) well.
-- **Professional Support and Training** (an upstream offering, not this
-  fork): [Book a session](https://qlcplus-merch.myshopify.com/products/1h-expert-qlc-consulting-session)
+- **Professional support and training** for QLC+ (an upstream offering,
+  not run by this fork): [book a session](https://qlcplus-merch.myshopify.com/products/1h-expert-qlc-consulting-session).
 
-## Before You Ask for Help
+## Reporting a problem
 
-Please:
+Make sure you're on the latest release first: the app checks for updates
+by itself, and its **About** box shows the version (such as 0.5.2) with
+the build under it. Then open an
+[issue](https://github.com/sandinak/qlcconsole/issues/new) with:
 
-- Search [this fork's issues](https://github.com/sandinak/qlcconsole/issues)
-  first.
-- Check the [user guide](docs/features/README.md), the
-  [QLC+ documentation](https://www.qlcplus.org/docs/) for stock 4.x
-  features, or [CLAUDE.md](CLAUDE.md)/[DONE.md](docs/project/DONE.md)/[TODO.md](docs/project/TODO.md)
-  for this fork's own architecture and development log.
-- Make sure you're on the latest qlcconsole build — check
-  Help → About for the version string
-  (`4.14.4+qlcconsole.<N>`, where `N` tracks this fork's own commit count;
-  builds before 0.3.1 say `4.14.2+qlcconsole.<N>`).
+- **The version and build** from the About box
+- **The computer:** macOS, Windows or Linux, and its version
+- **The steps** that make it happen
+- **What you expected**, and **what happened**
+- **A show file or screenshot**, if you can share one
 
-## How to Report Issues Effectively
+Please don't put a student's name or other personal details in an issue:
+issues are public.
 
-When reporting a bug, include the following:
+## Contributing
 
-- **qlcconsole version:** from Help → About, e.g. `4.14.4+qlcconsole.2390`
-- **Operating System:** e.g., Windows 11, Ubuntu 22.04, macOS Ventura
-- **Steps to Reproduce:** Clear instructions to trigger the issue
-- **Expected Behavior:** What you expected to happen
-- **Actual Behavior:** What actually happened
-- **Additional Info:** Logs, screenshots, or sample files if relevant
-
-Providing detailed information helps diagnose and fix issues faster.
-
-## Contributing to Support
-
-- Fork-specific: open an issue or a PR against
-  [sandinak/qlcconsole](https://github.com/sandinak/qlcconsole) — see
+- To qlcconsole: open an issue or a pull request against
+  [sandinak/qlcconsole](https://github.com/sandinak/qlcconsole); see
   [CONTRIBUTING.md](CONTRIBUTING.md).
-- QLC+ itself: contribute upstream at
+- To QLC+ itself: contribute upstream at
   [mcallegari/qlcplus](https://github.com/mcallegari/qlcplus); fixes that
   matter to both go upstream too.
 
-## Need Professional Support?
+## Who runs this
 
-For advanced QLC+ consulting, custom development, or priority support (an
-upstream offering, not run by this fork), [book a session here](https://qlcplus-merch.myshopify.com/products/1h-expert-qlc-consulting-session).
-
-## Disclaimer
-
-qlcconsole is a personal fork maintained by one person in their spare time —
-response times will vary. The project's direction is in
-[docs/project/STRATEGY.md](docs/project/STRATEGY.md). QLC+ itself is a much larger open-source project
-maintained by volunteers; thank you for being part of that community too.
+qlcconsole is a personal fork maintained by one person in their spare
+time, so response times vary. Where it is going is in
+[the strategy](docs/project/STRATEGY.md). QLC+ itself is a much larger
+open-source project maintained by volunteers; thank you for being part of
+that community too.

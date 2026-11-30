@@ -27,15 +27,23 @@ COURSE = "https://sandinak.github.io/qlcconsole/"
 # Repo paths that have a page of their own on the site.
 LOCAL = {
     "SUPPORT.md": "/support/",
-    "docs/features/coming-from-qlc4.md": "/coming-from-qlc-4/",
+    "docs/features/coming-from-qlc4.md": "/getting-started/coming-from-qlc-4/",
     "docs/course/README.md": COURSE,
     "docs/course/web/index.html": COURSE + "web/",
     "docs/course/GLOSSARY.md": COURSE + "GLOSSARY.html",
     "docs/course/rig.md": COURSE + "rig.html",
 }
+# A heading of a repo page that has a page of its own on the site.
+LOCAL_ANCHORS = {
+    ("docs/features/control-surfaces.md", "which-board-for-which-job"): "/features/which-board/",
+}
+# Course pages the course site builds (its _config.yml keeps the teacher
+# material off it: that is read on GitHub).
+COURSE_OFF_SITE = re.compile(r"^docs/course/(COURSE_PLAN|VOLUNTEER)\.md$|/(teacher-guide|slides)\.md$|"
+                             r"^docs/course/(_template|tools|shows)/")
 README_ANCHORS = {
     "major-features": "/features/", "download-and-install": "/download/",
-    "getting-started": "/getting-started/", "for-teachers": "/teachers/",
+    "getting-started": "/getting-started/", "for-teachers": "/getting-started/teachers/",
     "documentation": "/getting-started/#documentation", "for-developers": "/about/#for-developers",
     "support": "/support/", "built-on-qlc": "/about/",
 }
@@ -65,6 +73,8 @@ STYLE = """<style>
 .qc-thumb figcaption{font-size:.8em;opacity:.75;margin-top:.3em;line-height:1.3;text-align:center}
 .wp-block-post-content table{border-collapse:collapse}
 .wp-block-post-content td,.wp-block-post-content th{border:1px solid rgba(127,127,127,.35);padding:.35em .6em;vertical-align:top}
+.wp-block-post-content table{display:block;max-width:100%;overflow-x:auto}
+.qc-best li{margin:.3em 0}
 </style>"""
 
 
@@ -96,9 +106,13 @@ def rewrite(html, src_file):
                 return README_ANCHORS[anchor]
             return "#" + anchor
         rp = posixpath.normpath(posixpath.join(base, path))
+        if (rp, anchor) in LOCAL_ANCHORS:
+            return LOCAL_ANCHORS[(rp, anchor)]
         if rp in LOCAL:
             url = LOCAL[rp]
             return url + ("#" + anchor if anchor and not url.startswith("http") else "")
+        if rp.startswith("docs/course/") and rp.endswith(".md") and not COURSE_OFF_SITE.search(rp):
+            return COURSE + rp[len("docs/course/"):-3] + ".html" + ("#" + anchor if anchor else "")
         return BLOB + rp + ("#" + anchor if anchor else "")
 
     def img(m):
@@ -116,6 +130,11 @@ def rewrite(html, src_file):
 
 def md(text, src_file):
     h = markdown.markdown(text, extensions=["tables", "fenced_code", "toc", "md_in_html", "sane_lists"])
+    # GitHub's badges (img.shields.io) stay on GitHub: on the site they would
+    # be the only pictures fetched from another server (a visitor's address
+    # goes with each request) and they say nothing a visitor needs.
+    h = re.sub(r'(<a[^>]*>\s*)?<img[^>]*img\.shields\.io[^>]*>(\s*</a>)?', "", h)
+    h = re.sub(r"<p>\s*</p>", "", h)
     return rewrite(h, src_file)
 
 
@@ -140,7 +159,9 @@ def slug(t):
 def first_sentences(text, n):
     para = next((p.strip() for p in re.split(r"\n\s*\n", text)
                  if p.strip() and not p.strip().startswith(("<img", "→", "-"))), "")
-    return " ".join(re.split(r"(?<=[.!?])\s+", para.replace("\n", " "))[:n])
+    out = " ".join(re.split(r"(?<=[.!?])\s+", para.replace("\n", " "))[:n])
+    # A paragraph that leads into a list ends "...:"; a summary ends there.
+    return out[:-1] + "." if out.endswith(":") else out
 
 
 def inline(text):
@@ -174,7 +195,7 @@ for f in features:
                    + md(f["body"], "README.md")
                    + '<p class="qc-top"><a href="#top">↑ All features</a></p></section>')
 features_page = (STYLE + "<p>Everything QLC+ 4 does, plus a console-style way to work. Pick a feature "
-                 "for the details, or see it all in the <a href=\"/gallery/\">gallery</a>.</p>"
+                 "for the details, or see it all in the <a href=\"/features/gallery/\">gallery</a>.</p>"
                  + rewrite("".join(toc), "README.md") + "".join(details))
 
 # --- Home page
@@ -186,13 +207,18 @@ for f in features:
         cards.append(f'<div class="qc-card"><a href="/features/#{f["id"]}"><img src="{f["img"][0]}" alt="{f["img"][1]}" /></a>'
                      f'<div><h3><a href="/features/#{f["id"]}">{f["title"]}</a></h3><p>{inline(f["blurb"])}</p></div></div>')
 cards.append("</div>")
+# The buttons go right under what qlcconsole is (the first two paragraphs),
+# so a visitor on a phone meets Download before the long read.
+lead, _, rest = intro.partition("It is built for:")
+cta = ('<p class="qc-cta"><a class="qc-btn qc-primary" href="/download/">Download qlcconsole</a> '
+       '<a class="qc-btn" href="/getting-started/">Get started</a> '
+       '<a class="qc-btn" href="/features/examples/">Try an example show</a> '
+       '<a class="qc-btn" href="/features/gallery/">See it running</a></p>')
 home = (STYLE + '<p class="qc-tag">Design the rig, write the show as cues, focus it in every room, and run it live.</p>'
         + rewrite('<p><img src="docs/course/images/lesson-1-1/rig-chorus.png" alt="The Rig Overview: a show choir stage '
                   'lit by the show, with risers, trusses, towers and the cyc" /></p>', "README.md")
-        + md(intro, "README.md")
-        + '<p class="qc-cta"><a class="qc-btn qc-primary" href="/download/">Download qlcconsole</a> '
-          '<a class="qc-btn" href="/examples/">Try an example show</a> '
-          '<a class="qc-btn" href="/gallery/">See it running</a></p>'
+        + md(lead, "README.md") + cta
+        + md("It is built for:" + rest, "README.md")
         + "<h2>Major features</h2>" + rewrite("".join(cards), "README.md")
         + '<p><a href="/features/">All features →</a></p>')
 
@@ -209,9 +235,11 @@ for label, suf in [("Mac (Apple silicon or Intel, macOS 12+)", ".dmg"), ("Window
         rows.append(f'<li><strong>{label}:</strong> <a href="{a["url"]}">{a["name"]}</a></li>')
 download = (STYLE + f'<h2>Latest release: {rel["name"]}</h2><p>Published {rel["publishedAt"][:10]}. '
             f'<a href="{rel["url"]}">Release notes on GitHub</a></p><ul>' + "".join(rows) + "</ul>"
-            + md(section(readme, "Download and install"), "README.md")
+            + md(re.sub(r"\A\s*Releases are on.*?\n\n(?:\|[^\n]*\n)+", "",
+                        section(readme, "Download and install"), flags=re.S), "README.md")
             + f'<p>Older builds and pre-releases: <a href="{GH}/releases">all releases</a>. '
-              'Want something to open first? Try an <a href="/examples/">example show</a>.</p>')
+              'Want something to open first? Try an <a href="/features/examples/">example show</a>, '
+              'then <a href="/getting-started/">get started</a>.</p>')
 
 # --- Gallery: groups of pictures; load.py turns them into gallery blocks
 alts = {}
@@ -245,11 +273,49 @@ for line in read("tools/site/gallery.txt").splitlines():
         images.append(path)
     gallery[-1]["items"].append({"path": path, "caption": cap})
 
+# --- Which board for which job: made at build time from the ratings in each
+# board's layout file, as the help's table is (engine/src/surfaceratings.cpp),
+# so the page can't go stale. A page asks for it with {{RATINGS}}.
+RATING_JOBS = [("go", "GO / Back"), ("stop", "E-stop"), ("gm", "GM"), ("groups", "Group levels"),
+               ("cues", "Cue list"), ("timeline", "Timeline"), ("build", "Programming")]
+
+
+def ratings_md():
+    d = os.path.join(REPO, "resources", "inputprofiles", "layouts")
+    boards = []
+    for fn in sorted(os.listdir(d)):
+        if fn.endswith(".json"):
+            with open(os.path.join(d, fn), encoding="utf-8") as f:
+                j = json.load(f)
+            if j.get("ratings"):
+                boards.append((j["ratings"].get("order", 0), j["name"], j["ratings"]["cells"]))
+    if not boards:
+        raise SystemExit("no board ratings in resources/inputprofiles/layouts")
+    boards.sort(key=lambda b: b[0])
+    out = ["**The best boards for each job** (rated 4 or 5):", ""]
+    for key, label in RATING_JOBS:
+        groups = []
+        for score in (5, 4):
+            names = [n for _, n, c in boards if c.get(key, [-1])[0] == score]
+            if names:
+                groups.append(", ".join(names) + f" ({score})")
+        out.append(f"- **{label}:** " + ("; ".join(groups) if groups else "no board rates 4 or more"))
+    out += ["", "**Every board, every job**, with the reason for each number:", "",
+            "| Board | " + " | ".join(l for _, l in RATING_JOBS) + " |",
+            "|---|" + "---|" * len(RATING_JOBS)]
+    for _, name, cells in boards:
+        out.append(f"| **{name}** | " + " | ".join(
+            f"**{cells.get(k, [0, ''])[0]}**: {cells.get(k, [0, ''])[1]}" for k, _ in RATING_JOBS) + " |")
+    return "\n".join(out) + "\n"
+
+
 # --- pages from tools/site/pages/*.md
 extra_pages = []
 for fn in sorted(os.listdir(os.path.join(HERE, "pages"))):
     if fn.endswith(".md"):
         meta, body = front_matter(read("tools/site/pages/" + fn))
+        if "{{RATINGS}}" in body:
+            body = body.replace("{{RATINGS}}", ratings_md())
         html = md(body, "tools/site/pages/" + fn).replace("<p><img", '<p class="qc-example"><img')
         extra_pages.append({"slug": meta["slug"], "title": meta["title"],
                             "menu_order": int(meta.get("menu_order", 50)), "parent": meta.get("parent", ""),
@@ -266,7 +332,9 @@ pages = [
                      "Click a picture to see it full size.</p>")},
     {"slug": "download", "title": "Download", "menu_order": 4, "content": wrap(download)},
     {"slug": "getting-started", "title": "Getting started", "menu_order": 5,
-     "content": wrap(STYLE + md(section(readme, "Getting started"), "README.md")
+     "content": wrap(STYLE + '<p class="qc-cta"><a class="qc-btn qc-primary" href="/download/">Download qlcconsole</a> '
+                     '<a class="qc-btn" href="/features/examples/">Open an example show</a></p>'
+                     + md(section(readme, "Getting started"), "README.md")
                      + '<h2 id="documentation">Documentation</h2>' + md(section(readme, "Documentation"), "README.md"))},
     {"slug": "coming-from-qlc-4", "title": "Coming from QLC+ 4", "menu_order": 6, "parent": "getting-started",
      "content": wrap(STYLE + md(strip_title(read("docs/features/coming-from-qlc4.md")), "docs/features/coming-from-qlc4.md"))},

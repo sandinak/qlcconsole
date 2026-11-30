@@ -45,3 +45,10 @@ docs/course/images/lesson-2-7/run-subgo.png | Sub GO stepping through the chorus
 docs/course/images/lesson-2-6/vc-hits.png | Busking hits as Virtual Console buttons
 docs/images/getting-started-main-window.png
 docs/images/views-classic.png
+
+## Control boards
+tools/site/news/images/v0.5.3-board-icon-p1m.png | The iCON P1-M: eight motor faders named for their groups, the touchscreen keys, transport and jog, each key labelled with its job
+tools/site/news/images/v0.5.3-board-apc-mini-mk2.png | The Akai APC mini mk2: 64 pads, eight faders in their colours and a Master; Shift with Scene 8 is its stop
+tools/site/news/images/v0.5.3-board-apc64.png | The Akai APC64: touch strips for group levels, 64 pads, and Shift with Stop All Clips for its stop
+tools/site/news/images/v0.5.3-board-apc40-mkii.png | The Akai APC40 mkII set up: GO and Back on their own keys, STOP on its own key away from GO, the Grand Master on the Master fader, and knobs with Pan, Tilt, Focus and Zoom
+tools/site/news/images/v0.5.3-board-faderport-2.png | The PreSonus FaderPort 2: one long motor fader for the Grand Master, transport for the Timeline, and Shift with Stop for its stop
