@@ -611,7 +611,8 @@ QString SurfaceMapView::shortWord(const QString &word)
         { tr("Tap Tempo"), tr("Tap") }, { tr("Dev. On/Off"), tr("On/Off") }, { tr("Dev. Lock"), tr("Lock") },
         { tr("Clip/Dev. View"), tr("Clip/Dev") }, { tr("Detail View"), tr("Detail") }, { tr("Step Seq"), tr("Seq") },
         { tr("Cue level"), tr("Cue") }, { tr("Stop All Clips"), tr("Stop All") }, { tr("Sends"), tr("Sends") },
-        { tr("Saturation"), tr("Sat") }, { tr("Intensity"), tr("Int") } };
+        { tr("Saturation"), tr("Sat") }, { tr("Session"), tr("Sess") }, { tr("Project"), tr("Proj") },
+        { tr("Custom"), tr("Cust") }, { tr("Volume"), tr("Vol") }, { tr("Intensity"), tr("Int") } };
     for (const QPair<QString, QString> &e : table)
         if (e.first == word)
             return e.second;
@@ -1147,7 +1148,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     {
         const int startPx = qMax(8, int(s * 0.2));
         // A board with a mixer's keys keeps them as they were; any other board leaves its key's edge clear.
-        const double w = r.width() - (m_stripBoard ? 2 : 8);
+        const double w = r.width() - (m_stripBoard ? 2.0 : qBound(3.0, r.width() * 0.1, 8.0));
         auto fontFor = [&](const QString &text, int *px) {
             QFont tf = font();
             for (int size = startPx; size >= 8; --size)
@@ -1189,8 +1190,15 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
                 tries << shortWord(words) << name << shortWord(name) << name.section(QLatin1Char(' '), 0, 0);
             }
             else
+            {
+                const QString tail = c.face.section(QLatin1Char(' '), -1);
+                const bool hasDigit = tail.contains(QRegularExpression(QStringLiteral("\\d")));
+                // Pads and long-named keys in a row: the number says which ("1-2", "3") more than the word does.
+                if (hasDigit && c.face.contains(QLatin1Char(' ')) && (tail.contains(QLatin1Char('-')) || dropNumber(c.face).size() >= 5))
+                    tries << shortFace(c.face) << tail;
                 tries << shortFace(c.face) << dropNumber(shortFace(c.face)) << shortFace(dropNumber(c.face)) << dropNumber(c.face)
                       << (c.legend.isEmpty() ? QString() : c.legend);
+            }
             for (const QString &cand : std::as_const(tries))
             {
                 if (cand.isEmpty())
