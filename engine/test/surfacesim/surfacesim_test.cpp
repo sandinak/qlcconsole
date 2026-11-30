@@ -3899,6 +3899,62 @@ void SurfaceSim_Test::theFaderPortsShiftStopInOneFrameStops()
     QVERIFY(!desk->shiftHeld(0));
 }
 
+/* The FaderPort 2's fader: the pitch bend the plugin reads as @p v (0..255). */
+static QByteArray fp2Bend(int v)
+{
+    QByteArray m;
+    m.append(char(0xE0)).append(char((v & 1) << 6)).append(char(v >> 1));
+    return m;
+}
+
+/* The FaderPort 2's motor fader after a load: the motor is sent the master,
+   and the board never says it got there (it reports only a hand). The hand
+   then moves it away from the master, never through it: the master follows
+   at once (the bench, build 5368: "the GM doesn't pick up the change till I
+   move it again"). With no feedback line the motor is sent nowhere, and the
+   fader still waits to pick up. */
+void SurfaceSim_Test::theFaderPortsMotorFaderPicksUpWhereTheMotorPutIt()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("PreSonus-FaderPort-2.qxi")) != nullptr);
+    SimMidiDevice fp(m_doc, m_stub, QStringLiteral("PreSonus FP2"), 0, QStringLiteral("PreSonus FaderPort 2"));
+    QVERIFY2(fp.plug(), qPrintable(fp.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    desk->rebind();
+    QTRY_VERIFY(desk->isLive(DeskRecord::GrandMaster));
+    QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, 513u);
+    qint64 now = 10000;
+    desk->setClock([&now]() { return now; });
+    iom->setGrandMasterValue(128);
+    settle();
+
+    // A load: the motor is sent the master.
+    m_stub->m_feedback.clear();
+    desk->rearmGrandMaster();
+    QVERIFY2(m_stub->m_feedback.contains(qMakePair(quint32(513), uchar(128))), "the motor was not sent the master");
+    now += 2000;                                // past the load's dump window
+    QVERIFY(!desk->grandMasterWaiting());
+
+    // Touched, and moved up from where the motor put it.
+    QVERIFY(fp.raw(QByteArray::fromHex("90687f")));
+    for (int v : { 150, 170, 190 })
+        QVERIFY(fp.raw(fp2Bend(v)));
+    QVERIFY2(int(iom->grandMasterValue()) == 190,
+             qPrintable(QStringLiteral("a hand moving the motor fader from the master left it at %1")
+                            .arg(iom->grandMasterValue())));
+    QVERIFY(fp.raw(QByteArray::fromHex("906800")));
+    QVERIFY(!desk->grandMasterWaiting());
+
+    // No feedback line: the motor is not sent, and a fader far from the master waits.
+    QVERIFY(iom->setOutputPatch(0, KOutputNone, QString(), 0, true));
+    settle();
+    desk->rearmGrandMaster();
+    now += 2000;
+    QVERIFY(fp.raw(fp2Bend(40)));
+    QCOMPARE(int(iom->grandMasterValue()), 190);
+    QVERIFY(desk->grandMasterWaiting());
+}
+
 /* The FaderPort 2's fader, as the hand moves it with the app running on
    its own (a real MasterTimer, the universes' threads flushing the input
    each frame; nothing taken by hand): a fast burst of pitch bends, then
@@ -3922,12 +3978,7 @@ void SurfaceSim_Test::theFaderPortsLastFaderValueReachesTheMaster()
     iom->setGrandMasterValue(128);
     settle();
 
-    // The FaderPort's pitch bend for 0..255 on the master's scale (14 bits, MSB first in value).
-    auto bend = [](int v) {
-        QByteArray m;
-        m.append(char(0xE0)).append(char((v & 1) << 6)).append(char(v >> 1));
-        return m;
-    };
+    const auto bend = fp2Bend;
     // Touched, at the master: picked up.
     QVERIFY(fp.raw(QByteArray::fromHex("90687f") + bend(128)));
     QCOMPARE(int(iom->grandMasterValue()), 128);
