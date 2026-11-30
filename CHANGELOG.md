@@ -51,6 +51,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Added
 
+- **Pictures in the help**: each board's drawing in its *Control surfaces* section (APC40 mkII, APC64, APC mini mk2, MaizeDMX, FaderPort 2, LPD8 mk2, iCON P1-M, PMJ Black 1), the Board Log, the Run tab with its numbered key, Show Review's panel and the *Before the house opens* page; all taken offscreen by the tests, 256 colours, 7-45 KB each.
 - **Coming from Eos**: a new help guide (in the help's contents) for people who know an ETC Eos desk: each Eos idea and where it lives here (channels, groups, palettes, tracking, Update and Record, Live and Blind, subs, special circuits, magic sheets), importing an Eos show (moved here from *Getting started*, which points to it) and what's different.
 - **Glossary**: a new help guide (in the help's contents) of the app's words, each in a line with a link to its section; it takes over the Terminology tables of the Build, Fixture Manager, Lighting Studio and Stage Targets guides (which now point to it), worded from the course glossary without its lesson numbers or its stage.
 - **How do I…**: a new help guide (in the help's contents, no new menu item) with the twelve jobs people do most, step by step, each step linked to its detail: a first show, patching, getting light out of a node, drawing the rig, groups and palettes, a look saved as a cue, writing a song, busking with hits, plugging in a board, a new venue, the check before the house opens, setting up a class.

@@ -17,6 +17,8 @@ footer's readiness list.
 
 ## The Review chip and the panel
 
+![Show Review: a blocker with its Fix button, notes with Go There, and what this computer lacks](../images/show-review-panel.png)
+
 The footer has a **Review** chip beside the readiness chip:
 
 - **Review · 2 ⛔ 5 ⚠**: 2 blockers and 5 warnings are open (red with a

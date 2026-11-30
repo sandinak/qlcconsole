@@ -11,6 +11,8 @@ Open it from **Show Review ▸ Before the House Opens…** (the footer's
 Review chip opens Show Review). Going to Operate offers it too, once a
 session, as a quiet line above the tabs: **Check Now**.
 
+![Before the house opens: each line Ready, Check, Not ready or By hand, with its fix](../images/before-the-house-opens.png)
+
 Each line says how it stands in a word and a symbol, never colour alone:
 
 | Says | Means |

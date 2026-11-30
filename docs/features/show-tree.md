@@ -2931,6 +2931,15 @@ changing the show is the Show Tree's job; on the Run tab you only play it,
 so a stray click can't edit a cue in the middle of a scene. The **Cue
 Runner** Virtual Console widget is the same runner on a VC page.
 
+![The Run tab in Operate: the cue on STANDBY, what it changes, and GO, Back and Stop](../images/run-tab-standby.png)
+
+1. The cue on **▷ STANDBY**: what the next GO plays.
+2. What that cue changes on stage.
+3. **GO**.
+4. **Back**.
+5. **Stop**.
+6. **LIVE**: the show is in Operate.
+
 At a glance:
 
 | Where | What it says or does |

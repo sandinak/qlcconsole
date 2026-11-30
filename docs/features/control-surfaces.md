@@ -695,6 +695,8 @@ with a motor. It speaks Mackie Control on MIDI channel 1 once it is in its
 native mode; patch it on that channel with the profile **PreSonus FaderPort
 2**, with its feedback line (the lamps and the motor need it).
 
+![The FaderPort 2 as the app draws it: the motor fader as the Grand Master, Play as GO, Rewind as Back](../images/board-faderport-2.png)
+
 - **The fader** is a motor fader (pitch bend). It is the Grand Master, and
   the show moves it: when the Grand Master is somewhere else the fader is
   sent there and picked up when it arrives, as for any motor fader
@@ -754,6 +756,8 @@ are set up when plugged in: the mk2's port is **LPD8 mk2**, the original's
 **LPD8**. Use the board's factory **Program 1** with the pads in **PAD**
 (original) or **NOTE** (mk2) mode; the other programs and modes send other
 messages and the pads would do nothing.
+
+![The LPD8 mk2 as the app draws it: eight pads (GO, Back and the stop among them) and eight knobs, K1 the Grand Master](../images/board-lpd8-mk2.png)
 
 The pads are numbered as Akai prints them: **Pad 1** to **4** along the
 bottom row, **5** to **8** along the top. The knobs are **K1** to **K4** on
@@ -828,6 +832,8 @@ USB MIDI has four ports, **iCON P1-M Port 1** to **Port 4**: it is set up on
 **Port 1** when you plug it in (*iCON P1-M ready on universe 5*, with
 **Undo**), and the other three are listed under it in **Connections ▸
 Control surfaces** as part of it, never as boards of their own.
+
+![The iCON P1-M as the app draws it: eight motor faders named for their groups, the touchscreen keys and the transport](../images/board-icon-p1-m.png)
 
 **Put it in a DAW layer first.** The P1-M picks its DAW with the **DAW
 select** keys **1** to **3** on its top panel; iCON's **iMap** app says which
@@ -985,6 +991,8 @@ The board for building looks: sixteen knobs with light rings, nine
 faders and forty colour pads. It runs a cue list well too (the pads), but
 it has no transport to scrub a timeline.
 
+![The APC40 mkII as the app draws it: GO, Back and STOP on their keys, the faders named for their colours, the knobs for pan, tilt, focus and zoom](../images/board-apc40-mkii.png)
+
 - **Plugged in, it sets itself up.** A notice says *Akai APC40 mkII ready
   on universe N*, with **Undo**, and an **APC40** chip appears in the
   footer. The app sends it into Ableton mode (the pads take the app's
@@ -1015,6 +1023,8 @@ it has no transport to scrub a timeline.
 Sixty-four pads and a display make it a good cue board; its faders are
 touch strips, so it is weaker for running levels by hand.
 
+![The APC64 as the app draws it: 64 pads, the touch strips and the transport](../images/board-apc64.png)
+
 - **Plugged in, it sets itself up** on its **APC64 DAW** port (its other
   ports, *Notes*, *MIDI* and *Custom*, are listed under it as part of the
   board and need nothing). The app takes its display and writes *qlc* and
@@ -1040,6 +1050,8 @@ Small and cheap: eight short faders, a master fader and sixty-four pads.
 A good fader box for group levels; its scene keys are small for calling
 GO, and it has no transport.
 
+![The APC mini mk2 as the app draws it: 64 pads, eight faders and the master, the scene keys with GO, Back and the stop](../images/board-apc-mini-mk2.png)
+
 - **Plugged in, it sets itself up** on its *Control* port (its *Notes*
   port is listed under it, not used).
 - **This computer's jobs**: the scene column's top key, **Scene 1** (printed
@@ -1060,6 +1072,8 @@ GO, and it has no transport.
 Built for running a show: big **GO** and **BACK** keys, ten faders with
 flash keys and its own Grand Master fader. No transport and no turning
 knobs.
+
+![The MaizeDMX as the app draws it: ten faders on the Colour page, the X keys, GO and BACK](../images/board-maizedmx.png)
 
 - **Plugged in, it asks once.** It shows up as **USB2.0-MIDI**, a name many
   USB MIDI boxes share, so a notice asks *USB2.0-MIDI Port 1: is this a
@@ -1476,6 +1490,8 @@ Any other controller that happens to send the same MIDI channel 9 notes or
 CCs does nothing to it, and the PMJ's lights are sent only to the universe
 the profile is patched on.
 
+![The PMJ Black 1 as the app draws it: its faders, encoders and mode keys, Go and Back](../images/board-pmj-black-1.png)
+
 - **Master** is the Grand Master. **O** is Blackout (a toggle, not a stop):
   one press in Design, held for 1 s in Operate, as the **Blackout key guard**
   says ([A Blackout key](#a-blackout-key)). **Set** is Blind, done when
@@ -1610,6 +1626,8 @@ this computer). A board the show knows that is unplugged stays in the list,
 greyed, *not connected*.
 
 ## A board's menu and its Board Log
+
+![The Board Log: what the board sent (IN) and was sent (OUT), with the app's own steps, and Copy for a report](../images/board-log.png)
 
 Each board has a chip in the footer (**APC40**, **FaderPort**). A click on
 it opens the board's map. The **▾** beside it, or a right-click on the chip,
