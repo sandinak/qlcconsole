@@ -3899,6 +3899,74 @@ void SurfaceSim_Test::theFaderPortsShiftStopInOneFrameStops()
     QVERIFY(!desk->shiftHeld(0));
 }
 
+/* The FaderPort 2's fader, as the hand moves it with the app running on
+   its own (a real MasterTimer, the universes' threads flushing the input
+   each frame; nothing taken by hand): a fast burst of pitch bends, then
+   silence. The last one is the master within a frame or two -- not when
+   the next message comes (the bench, build 5368: "the GM doesn't pick up
+   the change till I move it again"). */
+void SurfaceSim_Test::theFaderPortsLastFaderValueReachesTheMaster()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("PreSonus-FaderPort-2.qxi")) != nullptr);
+    SimMidiDevice fp(m_doc, m_stub, QStringLiteral("PreSonus FP2"), 0, QStringLiteral("PreSonus FaderPort 2"));
+    QVERIFY2(fp.plug(), qPrintable(fp.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    desk->rebind();
+    QTRY_VERIFY(desk->isLive(DeskRecord::GrandMaster));
+    QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, 513u);
+    qint64 now = 10000;
+    desk->setClock([&now]() { return now; });
+    desk->rearmGrandMaster();
+    now += 2000;                                // past the replug's dump window
+    iom->setGrandMasterValue(128);
+    settle();
+
+    // The FaderPort's pitch bend for 0..255 on the master's scale (14 bits, MSB first in value).
+    auto bend = [](int v) {
+        QByteArray m;
+        m.append(char(0xE0)).append(char((v & 1) << 6)).append(char(v >> 1));
+        return m;
+    };
+    // Touched, at the master: picked up.
+    QVERIFY(fp.raw(QByteArray::fromHex("90687f") + bend(128)));
+    QCOMPARE(int(iom->grandMasterValue()), 128);
+
+    iom->startUniverses();
+    m_doc->masterTimer()->start();
+    QTest::qWait(60);
+
+    struct Stop
+    {
+        Doc *doc;
+        ~Stop() { doc->masterTimer()->stop(); }
+    } stop{ m_doc };
+
+    // Up: a burst faster than a frame, then the hand stops (still touching).
+    QByteArray burst;
+    for (int v = 130; v <= 200; v += 7)
+        burst += bend(v);
+    burst += bend(203);
+    QVERIFY(fp.arrive(burst));
+    const int tick = int(MasterTimer::tick());
+    QTRY_COMPARE_WITH_TIMEOUT(int(iom->grandMasterValue()), 203, tick * 4);
+
+    // Down, then let go: the release note after the last bend.
+    burst.clear();
+    for (int v = 190; v >= 90; v -= 11)
+        burst += bend(v);
+    burst += bend(77);
+    QVERIFY(fp.arrive(burst));
+    QTRY_COMPARE_WITH_TIMEOUT(int(iom->grandMasterValue()), 77, tick * 4);
+    QVERIFY(fp.arrive(QByteArray::fromHex("906800")));
+    QTest::qWait(tick * 4);
+    QCOMPARE(int(iom->grandMasterValue()), 77);
+
+    // A single small move, alone (one message, no burst): it lands too.
+    QVERIFY(fp.arrive(QByteArray::fromHex("90687f") + bend(80)));
+    QTRY_COMPARE_WITH_TIMEOUT(int(iom->grandMasterValue()), 80, tick * 4);
+}
+
 void SurfaceSim_Test::theBoardLogSaysWhatTheBoardSentAndWasSent()
 {
     const QString fp = QStringLiteral("PreSonus FaderPort 2");

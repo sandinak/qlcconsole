@@ -225,6 +225,7 @@ private slots:
     void theRepairIsTheSameAsAHandRepatch();
     /** The FaderPort's Shift+Stop, all of it read within one frame, stops. */
     void theFaderPortsShiftStopInOneFrameStops();
+    void theFaderPortsLastFaderValueReachesTheMaster();
     /** The Board Log: a fader's every step in, a lamp out, the init with
      *  where it went, timestamped and decoded with the control's name;
      *  the last 500 kept. */
