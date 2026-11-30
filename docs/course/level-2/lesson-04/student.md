@@ -39,7 +39,7 @@ Which lights move, and which stay still?
 ## Steps
 
 1. **File ▸ Open** → `lesson-2-4-start.qlcc`.
-2. Click the **Show Tree** tab (⇧⌘5); open **View ▸ Rig Overview** (⇧⌘R)
+2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. Click **1.0.5 Bridge**, **+ Cue**, type `Dance Break`, **Return**.
    **Mode**: **Block**.
@@ -48,7 +48,7 @@ Which lights move, and which stay still?
 5. In the Library click **Palettes → Colour → 01-Everybody Scream**, then
    **+ Palette → Effect**.
 6. In the browser, search `Sparkle`,
-   click **Sparkle · Dimmer**, **Done**.
+   click **Sparkle · Dimmer**, **OK**.
 
    ![The effect browser](../../images/lesson-2-4/effect-picker.png)
 
@@ -63,7 +63,7 @@ Which lights move, and which stay still?
    ![Its own colour](../../images/lesson-2-4/sparkle-row.png)
 
 10. Click the song folder again, **+ Palette → Effect**; pick **Rainbow**,
-    **Done**; name it `Truss Wave`.
+    **OK**; name it `Truss Wave`.
 11. Click **1.0.6 Dance Break**; drag **Truss Wave** onto the
     **TrussW-RGB** row: a wave of blue across the boxes.
 

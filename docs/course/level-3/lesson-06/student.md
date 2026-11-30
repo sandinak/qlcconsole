@@ -113,7 +113,7 @@ softer.
 
 20. **Export the report…** → **PDF** → `Lesson3-6-yourname focus
     report.pdf`. **This is your hand-in.**
-21. **Show Tree** tab (⇧⌘5). In the **Command** line, type each line,
+21. **Show Tree** tab (⇧⌘4). In the **Command** line, type each line,
     then **Return**:
 
     ```

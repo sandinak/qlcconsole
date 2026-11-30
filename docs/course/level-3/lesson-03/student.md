@@ -51,7 +51,7 @@ Switch after each correction.
 
    ![The Fixtures tab: the washes and the lanterns with their new icons](../../images/lesson-3-3/symbols-fixtures.png)
 
-8. Click the **Show Tree** tab (⇧⌘5) and open the Library's groups: the
+8. Click the **Show Tree** tab (⇧⌘4) and open the Library's groups: the
    same icons. A symbol is only the picture; the lights send what they
    did before.
 9. **File → Save As** → `Lesson3-3-yourname.qlcc`.

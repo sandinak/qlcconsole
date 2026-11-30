@@ -37,7 +37,7 @@ Where will the audience look first?
 ## Steps
 
 1. **File ▸ Open** → `lesson-2-3-start.qlcc`.
-2. Click the **Show Tree** tab (⇧⌘5); open **View ▸ Rig Overview** (⇧⌘R)
+2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. Click **1.0.4 Solo**, **+ Cue**, type `Bridge`, **Return**. Set
    **Mode** to **Block**.

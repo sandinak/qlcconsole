@@ -37,7 +37,7 @@ teacher says. It can be turned into a deck as it is.*
 ## 5. An effect palette
 
 - + Palette → Effect, in the song's folder.
-- The browser: search, click, **Done**.
+- The browser: search, click, **OK**.
 - Picture: `effect-picker.png`.
 - Origins: Built-in · Mine · This show; "based on"; Runs: Loop.
 

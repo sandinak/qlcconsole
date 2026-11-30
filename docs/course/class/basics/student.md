@@ -28,7 +28,7 @@ app: true
 | Save | File ▸ Save | ⌘S | Ctrl+S |
 | Save under a new name | File ▸ Save As… | ⇧⌘S | Ctrl+Shift+S |
 | Undo / redo | Edit ▸ Undo / Redo | ⌘Z / ⇧⌘Z | Ctrl+Z / Ctrl+Shift+Z |
-| Go to a tab | Window ▸ Show Tree, Run… | ⇧⌘5, ⇧⌘8… | Ctrl+Shift+5, Ctrl+Shift+8… |
+| Go to a tab | Window ▸ Show Tree, Run… | ⇧⌘4, ⇧⌘7… | Ctrl+Shift+4, Ctrl+Shift+7… |
 | See the stage | View ▸ Rig Overview | ⇧⌘R | Ctrl+Shift+R |
 | Help on what you're looking at | Help ▸ qlcconsole Help | F1 (laptop: fn F1) | F1 |
 | Full screen, and back | View ▸ Full Screen | ⌃⌘F | Ctrl+F11 |

@@ -79,7 +79,7 @@ On the projector:
    1–6). Point out: nothing moves.
 2. Click the song's folder in the Library, **+ Palette → Effect**. The
    browser opens by itself. Search `Sparkle`, pick
-   **Sparkle · Dimmer**, **Done**. Name it `Step Sparkle`.
+   **Sparkle · Dimmer**, **OK**. Name it `Step Sparkle`.
    Point at the **Built-in · Mine · This show** buttons and the grey
    **based on Sparkle** line: a show's own effects stay traceable to the
    effect they came from. Runs defaults to Loop; leave it.
@@ -178,7 +178,7 @@ Every step of the handout is run by the course test (`ui/test/courseshow`,
 offscreen, with the effect scripts the app ships with: the drops and
 their hints, **+ Palette → Effect** with the song folder selected (the
 palette is filed there), the effect browser (it opens on its own; the
-search, the click on *Sparkle · Dimmer* and *Rainbow*, **Done**), the
+search, the click on *Sparkle · Dimmer* and *Rainbow*, **OK**), the
 Look Editor's Name, **⋯ → Its Own Colour / Dimmer**, and what the rig
 sends: the steps still, then twinkling, with white pixels among them;
 the truss boxes still, then a moving wave; the step tops still

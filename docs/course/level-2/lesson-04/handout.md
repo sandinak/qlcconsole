@@ -60,7 +60,7 @@ Switch roles after each part.
 
 1. Open qlcconsole, choose **File → Open** and open
    `lesson-2-4-start.qlcc` (where Lesson 2.3 finished).
-2. Click the **Show Tree** tab (⇧⌘5) and open **View → Rig Overview**
+2. Click the **Show Tree** tab (⇧⌘4) and open **View → Rig Overview**
    (⇧⌘R) beside it.
 
 ### The dance break, still
@@ -83,11 +83,11 @@ Switch roles after each part.
    **+ Palette → Effect**.
    - *You should see:* the effect browser open, over **New Effect** in the Look Editor.
 8. In the effect browser, in the search box type `Sparkle`, click **Sparkle · Dimmer**, then
-   **Done**.
+   **OK**.
 
 ![The effect browser](../../images/lesson-2-4/effect-picker.png)
 
-   **(1)** search, **(2)** the effect, **(3)** Done.
+   **(1)** search, **(2)** the effect, **(3)** OK.
 
    The browser's **Built-in · Mine · This show** buttons narrow the list
    by where an effect came from: shipped with qlcconsole, saved on this
@@ -121,7 +121,7 @@ floor, and its **Length** is that one breath.
 12. Click the **01-Everybody Scream** folder in the Library again, then
     **+ Palette → Effect**.
 13. In the browser, search `Rainbow`,
-    click **Rainbow**, then **Done**.
+    click **Rainbow**, then **OK**.
     Name it `Truss Wave` and press **Return**.
 14. Click **1.0.6 Dance Break** and drag **Truss Wave** onto the
     **TrussW-RGB** row.
@@ -155,7 +155,7 @@ a layer, plays on every layer in it that has no effect of its own, and
 each keeps its own level. A chase across the stage then reads as a chase.
 
 1. In the song's folder, **+ Palette → Effect**; search `Color Chase`,
-   click it, **Done**; name it `Stage Chase`.
+   click it, **OK**; name it `Stage Chase`.
 2. Click **1.0.2 Chorus** and drag **Stage Chase** onto the cue itself
    (its row in the tree), not a layer. The Dance Break's washes keep
    their own Truss Wave, so the chase would not reach them.

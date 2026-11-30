@@ -48,7 +48,7 @@ Roles: Driver, Navigator, Designer. Switch after each part.
 
 1. **File ▸ Open** → `lesson-1-2-start.qlcc` (Pose, Verse and Chorus from
    Lesson 1.1).
-2. Click the **Show Tree** tab (⇧⌘5); open **View ▸ Rig Overview** (⇧⌘R)
+2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. In the tree, click **1.0.1 Verse**.
 4. On the page, click the **StepTops** row under **Layers**. Its own page
