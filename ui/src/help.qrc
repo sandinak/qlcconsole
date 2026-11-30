@@ -11,6 +11,7 @@
     <file alias="help/refine.md">../../docs/features/refine.md</file>
     <file alias="help/venues.md">../../docs/features/venues.md</file>
     <file alias="help/getting-started.md">../../docs/features/getting-started.md</file>
+    <file alias="help/how-to.md">../../docs/features/how-to.md</file>
     <file alias="help/lighting-studio.md">../../docs/features/lighting-studio.md</file>
     <file alias="help/plot-drawing.md">../../docs/features/plot-drawing.md</file>
     <file alias="help/connections.md">../../docs/features/connections.md</file>

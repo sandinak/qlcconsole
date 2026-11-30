@@ -20,6 +20,7 @@ In the app, **F1** opens the guide for whatever you're looking at, and
 | Guide | What it covers |
 |---|---|
 | [Getting started](getting-started.md) | Starting the app, show files and autosave, finding your way around (the tabs and the Classic QLC+ / qlcconsole / Everything views), importing (another show, an ETC Eos show), and the ways a show comes together — designing first, patch first, at a venue, a row of like structures |
+| [How do I…](how-to.md) | The jobs people do most, step by step: a first show, patching, light out of a node, drawing the rig, groups and palettes, a look as a cue, a song, busking, a board, a new venue, the check before the house opens, a class |
 | [What's new](whats-new.md) | The latest changes |
 | [Coming from QLC+ 4](coming-from-qlc4.md) | For QLC+ 4.x users: what stays the same, what's better, moving a show over and back, the old workflows and their new equivalents, what's different |
 | [Lighting Studio](lighting-studio.md) | Building the physical rig: trusses, towers, platforms, pipes, stands, hangers, fixture mounting, plot symbols, locks, the Stage layer (curtain line, number line, apron), the Focus menu and Quick focus; the Angled 3D view and Rig Overview, lit by the show (beams, haze, gobos, lanterns) |

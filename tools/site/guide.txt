@@ -18,7 +18,9 @@
 # The order of pages here is the reading order (Previous / Next). A page's
 # parent is its path without the last part; it must come first.
 
-= Get started | Open the app, find your way around, and see how a show comes together. | getting-started
+= Get started | Open the app, find your way around, and see how a show comes together. | how-to/run-my-first-show
+how-to | How do I… | how-to.md@intro
+how-to/run-my-first-show | Run my first show | how-to.md#run-my-first-show
 getting-started | Getting started | getting-started.md@intro getting-started.md#installing getting-started.md#starting-the-app
 getting-started/finding-your-way | Finding your way around | getting-started.md#finding-your-way-around
 getting-started/workflows | Four ways a show comes together | getting-started.md#workflow-1--a-new-show-designing-first getting-started.md#workflow-2--the-patch-comes-first getting-started.md#workflow-3--bringing-a-show-to-a-venue getting-started.md#workflow-4--a-row-of-like-structures
@@ -28,7 +30,10 @@ link /getting-started/coming-from-qlc-4/ | Coming from QLC+ 4 | coming-from-qlc4
 whats-new | What's new | whats-new.md@intro whats-new.md#[:3]
 whats-new/earlier | Earlier releases | whats-new.md#[3:]
 
-= Set up a rig | Draw the stage, hang and patch the fixtures, aim them where the performers stand. | lighting-studio
+= Set up a rig | Draw the stage, hang and patch the fixtures, aim them where the performers stand. | how-to/draw-the-rig
+how-to/patch-a-rig | Patch a rig | how-to.md#patch-a-rig
+how-to/draw-the-rig | Draw the rig | how-to.md#draw-the-rig
+how-to/make-groups-and-palettes | Make groups and palettes | how-to.md#make-groups-and-palettes
 lighting-studio | Lighting Studio | lighting-studio.md@intro lighting-studio.md#why lighting-studio.md#opening-it lighting-studio.md#the-four-planes lighting-studio.md#terminology
 lighting-studio/structures | Stage structures | lighting-studio.md#stage-structures@head lighting-studio.md#stage-structures/stretch-and-turn-by-hand lighting-studio.md#stage-structures/grouping-stage-features lighting-studio.md#stage-structures/people-on-the-stage lighting-studio.md#stage-structures/truss-socks lighting-studio.md#stage-structures/tower-faces lighting-studio.md#stage-structures/hangers
 lighting-studio/scenery | Scenery, fountains and pixel paths | lighting-studio.md#stage-structures/scenery-cyc-walls-and-drapes lighting-studio.md#stage-structures/fountains lighting-studio.md#stage-structures/pixel-paths lighting-studio.md#stage-structures/sprinkle-loops lighting-studio.md#stage-structures/pixel-paths-on-a-wleds-own-leds lighting-studio.md#stage-structures/wand lighting-studio.md#stage-structures/free-string-anchors
@@ -49,14 +54,17 @@ power | Power distribution | other-improvements.md#power-distribution
 printing-the-plot | Printing the plot | plot-drawing.md
 definition-updates | Definition updates | definition-updates.md
 
-= Connect | Get the show out to the lights: universes, nodes, WLED, the web remote. | connections
+= Connect | Get the show out to the lights: universes, nodes, WLED, the web remote. | how-to/get-light-out-of-a-node
+how-to/get-light-out-of-a-node | Get light out of a node | how-to.md#get-light-out-of-a-node
 connections | Connections and patch | connections.md@intro connections.md#editing-a-connection
 connections/networks | Networks, nodes and trouble | connections.md#patches-follow-the-network connections.md#controllers-and-midi-devices-coming-and-going connections.md#only-transmit-on-the-rig-network connections.md#when-an-output-is-in-trouble connections.md#setting-up-a-new-art-net-node
 connections/wled-and-universes | WLED, universes and feedback | connections.md#wled-output connections.md#everything-for-a-universe-is-on-devices connections.md#feedback-to-a-control-surface
 web-access | Web access and the phone Run page | other-improvements.md#web-access
 system-tuning | Tuning the computer for steady DMX | system-tuning.md
 
-= Build looks and cues | Make looks from palettes and effects, and write them into the show as cues. | build
+= Build looks and cues | Make looks from palettes and effects, and write them into the show as cues. | how-to/build-a-look-and-save-it-as-a-cue
+how-to/build-a-look-and-save-it-as-a-cue | Build a look and save it as a cue | how-to.md#build-a-look-and-save-it-as-a-cue
+how-to/write-a-song | Write a song | how-to.md#write-a-song
 build | Build tab | build.md@intro build.md#why build.md#layout build.md#design-vs-operate-mode build.md#saving-your-work build.md#terminology
 build/workbench | The Workbench | build.md#the-workbench
 build/outline | The outline and folders | build.md#the-outline build.md#filing-into-folders
@@ -82,6 +90,8 @@ ai-assist | AI Assist | ai-assist.md
 
 = Run a show | Run the cues live, take the show to a new room, and check it before the house opens. | run-tab
 run-tab | The Run tab | show-tree.md#the-run-tab
+how-to/check-the-show-before-the-house-opens | Check the show before the house opens | how-to.md#check-the-show-before-the-house-opens
+how-to/take-the-show-to-a-new-venue | Take the show to a new venue | how-to.md#take-the-show-to-a-new-venue
 show-tree/playing | Playing the Show Tree | show-tree.md#group-masters show-tree.md#playing-it show-tree.md#keys-and-mouse show-tree.md#limits-and-not-yet
 show-control | Show control and cue lists | show-control.md@intro show-control.md#cues-and-cue-lists show-control.md#whats-next-and-go-from-anywhere show-control.md#two-gos-at-once
 show-control/sub-cues | Sub-cues, commands and crashes | show-control.md#sub-cues show-control.md#what-a-command-does show-control.md#after-a-crash
@@ -99,7 +109,9 @@ venue-focus/running | Running venue focus | focus-calls.md#running-venue-focus f
 venue-focus/focus-cue | The venue focus cue | focus-calls.md#a-venue-focus-cue-pre-show focus-calls.md#telling-the-operator-where-they-are
 focus-this-cue | Focus this cue | refine.md
 
-= Control boards and pads | Plug in a board or a game controller and run the show from it. | boards
+= Control boards and pads | Plug in a board or a game controller and run the show from it. | how-to/plug-in-a-board-and-run-go-back-and-the-stop
+how-to/plug-in-a-board-and-run-go-back-and-the-stop | Plug in a board and run GO, Back and the stop | how-to.md#plug-in-a-board-and-run-go-back-and-the-stop
+how-to/busk-with-hits-and-a-board | Busk with hits and a board | how-to.md#busk-with-hits-and-a-board
 boards | Control boards | control-surfaces.md@intro control-surfaces.md#what-hears-a-control control-surfaces.md#a-fader-is-picked-up-before-it-follows control-surfaces.md#surface-types control-surfaces.md#the-rules-for-a-surface
 link /features/which-board/ | Which board for which job | control-surfaces.md#which-board-for-which-job
 boards/setting-up | Setting up a board | control-surfaces.md#a-board-is-set-up-when-you-plug-it-in control-surfaces.md#a-boards-menu-and-its-board-log control-surfaces.md#setting-up-a-controller control-surfaces.md#other-surfaces control-surfaces.md#unplugged-replugged-asleep
@@ -123,7 +135,8 @@ steam-deck | Steam Deck and gamepad remote | gamepad-remote.md@intro gamepad-rem
 steam-deck/more-controllers | More than one controller | gamepad-remote.md#controller-jobs-more-than-one-controller gamepad-remote.md#latency gamepad-remote.md#hardware-checklist
 ~ web-access
 
-= Teaching | Run a class on the app: Teaching mode, Levels and student handouts. | teaching
+= Teaching | Run a class on the app: Teaching mode, Levels and student handouts. | how-to/set-up-a-class
+how-to/set-up-a-class | Set up a class | how-to.md#set-up-a-class
 teaching | Teaching mode | teaching.md
 ~ getting-started/finding-your-way
 
