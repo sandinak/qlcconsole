@@ -19,10 +19,11 @@ In the app, **F1** opens the guide for whatever you're looking at, and
 
 | Guide | What it covers |
 |---|---|
-| [Getting started](getting-started.md) | Starting the app, show files and autosave, finding your way around (the tabs and the Classic QLC+ / qlcconsole / Everything views), importing (another show, an ETC Eos show), and the ways a show comes together — designing first, patch first, at a venue, a row of like structures |
+| [Getting started](getting-started.md) | Starting the app, show files and autosave, finding your way around (the tabs and the Classic QLC+ / qlcconsole / Everything views), importing another show, and the ways a show comes together — designing first, patch first, at a venue, a row of like structures |
 | [How do I…](how-to.md) | The jobs people do most, step by step: a first show, patching, light out of a node, drawing the rig, groups and palettes, a look as a cue, a song, busking, a board, a new venue, the check before the house opens, a class |
 | [What's new](whats-new.md) | The latest changes |
 | [Coming from QLC+ 4](coming-from-qlc4.md) | For QLC+ 4.x users: what stays the same, what's better, moving a show over and back, the old workflows and their new equivalents, what's different |
+| [Coming from Eos](coming-from-eos.md) | For people who know an ETC Eos desk: each Eos idea and where it is here, importing an Eos show (special circuits, subs), what's different |
 | [Lighting Studio](lighting-studio.md) | Building the physical rig: trusses, towers, platforms, pipes, stands, hangers, fixture mounting, plot symbols, locks, the Stage layer (curtain line, number line, apron), the Focus menu and Quick focus; the Angled 3D view and Rig Overview, lit by the show (beams, haze, gobos, lanterns) |
 | [Build Tab](build.md) | A tab of the Everything view (the qlcconsole view hides it; the Show Tree has its programmer strip and Workbench). Making the show's palettes, effects, scenes and collections: the navigator by section, the Workbench (a scene or a collection as layers, + Scene and + Effect ▾), looks out of reusable palettes instead of raw DMX, the inline look editor and effect browser, scene transitions, WLED effects |
 | [Show Tree](show-tree.md) | Writing the show as one tree of cue lists, cues and layers: tracking, cue numbers and reordering, move in black, hits for busking, the Run tab and the cue runner |

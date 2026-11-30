@@ -510,7 +510,7 @@ show*). **Restore Original…** later puts one chaser back.
 **File ▸ Import ▸ ETC Eos Show (ASCII .asc)…** brings an Eos-family
 desk's show in: its patch, groups and palettes, and each of its cue lists
 as a tracking cue list here, in Eos's cue numbers. See
-[Importing an Eos show](getting-started.md#importing-an-eos-show).
+[Importing an Eos show](coming-from-eos.md#importing-an-eos-show).
 
 ### Three cues with the mouse
 

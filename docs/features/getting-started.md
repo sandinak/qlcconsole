@@ -660,7 +660,7 @@ it is; each entry's file dialog shows only that kind:
     its target when this show has one of the same name; otherwise the
     summary says to pick it again.
   - **ETC Eos Show (ASCII .asc)…** — see
-    [Importing an Eos show](#importing-an-eos-show) below.
+    [Importing an Eos show](coming-from-eos.md#importing-an-eos-show).
 - **Fixtures &amp; patch**
   - **QLC+ Fixtures List (.qxfl)…** — the fixtures and groups of a list
     saved with **Fixtures ▸ Export fixtures** (**Fixtures ▸ Import
@@ -670,45 +670,8 @@ it is; each entry's file dialog shows only that kind:
 
 ### Importing an Eos show
 
-If the venue's rig lives on an ETC Eos-family desk (Element, Ion, Gio),
-bring its show across instead of rebuilding it. On the Eos: **File ▸
-Export ▸ USITT ASCII**. Here: **File ▸ Import ▸ ETC Eos Show (ASCII
-.asc)…** and pick the `.asc`. The wizard goes through three pages:
-
-1. **The show's files.** The `.asc`, plus any magic sheet XML exports
-   (their channels land on the 2D map, a layer per sheet).
-2. **Fixture types.** Each Eos personality and the fixture definition to
-   patch it as. Your choices can be remembered for the next import, and
-   a tick (on unless you take it off) brings the cue lists into the Show
-   Tree.
-3. **Special circuits.** Channels that aren't stage lights, read from
-   their Eos labels: **Relay (power)**, **House**, **Work**, **Backstage /
-   hall** (hall lights, backstage blues, stairs, exits) or **Normal**. The
-   most specific word wins, so *Relay Linear House Lights* is a house
-   circuit on a relay panel. Fix any row from its menu, or select several
-   and **Set** them together. A channel with the Eos patch option *GM
-   exempt* (`$$Options X`) is marked too.
-
-What comes in: the patch, groups, palettes, presets, and each cue list as
-a tracking cue list in the Show Tree. House and relay moves stay in the
-cues, so the cue that brings the house up still does. The special
-circuits come in with their
-[output rules](fixture-manager.md#output-rules) set:
-
-- **Relays**: Switch (relay), Ignore Blackout, Ignore the Grand Master,
-  On when not in use. They come on when you switch to Operate; **Settings
-  ▸ Advanced ▸ Output** (saved with the show) can make it when the show
-  opens instead.
-- **House, work and backstage**: Ignore Blackout, Ignore the Grand Master.
-- **GM exempt** (`$$Options X`): Ignore the Grand Master.
-
-The import report lists the rules each kind got. Each kind also gets a
-group under **Eos** (**Power relays**, **House &amp; Work**,
-**Backstage**). Each **sub** becomes a Playback fader on its scene,
-labelled *Sub N label*, in a new Virtual Console frame **Eos subs**,
-using the sub's up and down times. Bump
-buttons, LTP and exclusive subs, effects and links aren't carried; the
-import report lists everything that didn't come across.
+An ETC Eos show (Element, Ion, Gio) comes in with **File ▸ Import ▸ ETC
+Eos Show (ASCII .asc)…**: see [Coming from Eos](coming-from-eos.md#importing-an-eos-show).
 
 ## Workflow 4 — a row of like structures
 

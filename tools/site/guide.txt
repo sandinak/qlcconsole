@@ -27,6 +27,7 @@ getting-started/workflows | Four ways a show comes together | getting-started.md
 getting-started/running | Running the show | getting-started.md#running-the-show getting-started.md#keeping-it-quick getting-started.md#where-next
 show-end-to-end | A show, end to end | README.md#the-rough-shape-of-a-show-end-to-end
 link /getting-started/coming-from-qlc-4/ | Coming from QLC+ 4 | coming-from-qlc4.md
+coming-from-eos | Coming from Eos | coming-from-eos.md
 whats-new | What's new | whats-new.md@intro whats-new.md#[:3]
 whats-new/earlier | Earlier releases | whats-new.md#[3:]
 

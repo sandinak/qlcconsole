@@ -1158,7 +1158,7 @@ their house lights, relays and subs.
   [output rules](fixture-manager.md#output-rules) and a group each under
   **Eos** (**Power relays**, **House &amp; Work**, **Backstage**). Each Eos
   sub becomes a Playback fader in a new Virtual Console frame, **Eos
-  subs**. See [Importing an Eos show](getting-started.md#importing-an-eos-show).
+  subs**. See [Importing an Eos show](coming-from-eos.md#importing-an-eos-show).
 
 ### Effects
 
