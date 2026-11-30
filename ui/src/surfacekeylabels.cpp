@@ -53,18 +53,20 @@ namespace
 /** @p text in @p rect, the font made smaller (not under @p minPx) until it fits, two lines at most. */
 void drawFitted(QPainter &p, const QRectF &rect, const QString &text, QFont f, int flags, double minPx)
 {
+    // A word with no space is shrunk to fit on one line, never broken at its hyphen ("1-" / "Down").
+    const int wrap = text.contains(QLatin1Char(' ')) ? Qt::TextWordWrap : 0;
     double px = f.pixelSize() > 0 ? f.pixelSize() : 12;
     for (;;)
     {
         f.setPixelSize(qMax(1, int(px)));
-        const QRectF need = QFontMetricsF(f).boundingRect(rect, flags | Qt::TextWordWrap, text);
+        const QRectF need = QFontMetricsF(f).boundingRect(rect, flags | wrap, text);
         if ((need.height() <= rect.height() + 0.5 && need.width() <= rect.width() + 0.5) || px <= minPx)
             break;
         px -= 0.5;
     }
     p.setFont(f);
-    p.drawText(rect, flags | Qt::TextWordWrap, QFontMetricsF(f).elidedText(text, Qt::ElideRight,
-                                                                           int(rect.width() * 2)));
+    p.drawText(rect, flags | wrap, wrap != 0 ? QFontMetricsF(f).elidedText(text, Qt::ElideRight, int(rect.width() * 2))
+                                             : QFontMetricsF(f).elidedText(text, Qt::ElideRight, int(rect.width())));
 }
 
 QString safeName(const QString &s)
@@ -111,9 +113,9 @@ QString SurfaceKeyLabels::coverName(Cover cover)
 {
     switch (cover)
     {
-        case ClearInk: return QObject::tr("Clear film or tape: ink only, the light shows through");
-        case FullCover: return QObject::tr("Full cover: hides the printed legend");
-        default: return QObject::tr("On top: opaque ink on paper or vinyl");
+        case ClearInk: return QObject::tr("Clear film: the light shows through the letters");
+        case FullCover: return QObject::tr("Covers the whole key (hides the old label)");
+        default: return QObject::tr("On top of the pad (paper or vinyl)");
     }
 }
 
@@ -291,6 +293,7 @@ QList<SurfaceKeyLabels::OutPage> SurfaceKeyLabels::plan(const QList<Page> &pages
                     const double cy = y + r * pitch.height() + k->mm.height() / 2;
                     out.last().cuts << cutOf(QRectF(cx - sz.width() / 2, cy - sz.height() / 2, sz.width(), sz.height()),
                                              k->text, k->face);
+                    out.last().cuts.last().room = qMax(1.0, qMin(pitch.width() - sz.width(), pitch.height() - sz.height()));
                 }
                 y += blockH + kBlockGap;
             }
@@ -437,21 +440,25 @@ namespace
 void drawCut(QPainter &p, const SurfaceKeyLabels::Cut &c, SurfaceKeyLabels::Cover cover, double mm, double dx, double dy)
 {
     const QRectF r(dx + c.mm.x() * mm, dy + c.mm.y() * mm, c.mm.width() * mm, c.mm.height() * mm);
-    const QColor ink = c.grey ? QColor(0x99, 0x99, 0x99) : QColor(Qt::black);
+    // Clear film is read against the light: black, whatever the words (the darkest ink a printer has).
+    const QColor ink = (c.grey && cover != SurfaceKeyLabels::ClearInk) ? QColor(0x99, 0x99, 0x99) : QColor(Qt::black);
     if (cover == SurfaceKeyLabels::ClearInk)
     {
-        // Ink only: crop marks outside the corners and a tick at each edge's middle, no box.
-        p.setPen(QPen(QColor(0x66, 0x66, 0x66), 0.12 * mm));
-        const double m = 0.4 * mm, l = 1.0 * mm;
-        const QPointF tl = r.topLeft(), tr = r.topRight(), bl = r.bottomLeft(), br = r.bottomRight();
-        for (const QPointF &pt : { tl, tr, bl, br })
+        // Ink only: a light cut guide, and dark crop marks outside the corners and a tick at each
+        // edge's middle (as long as the room between keys allows; never into the next key's).
+        p.setPen(QPen(QColor(0x99, 0x99, 0x99), 0.12 * mm, Qt::DashLine));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(r);
+        p.setPen(QPen(QColor(0x22, 0x22, 0x22), 0.2 * mm));
+        const double m = 0.4 * mm, l = qBound(0.6, (c.room - 0.8) / 2 - 0.4, 2.0) * mm;
+        for (const QPointF &pt : { r.topLeft(), r.topRight(), r.bottomLeft(), r.bottomRight() })
         {
             const double sx = pt.x() < r.center().x() ? -1 : 1, sy = pt.y() < r.center().y() ? -1 : 1;
             p.drawLine(QPointF(pt.x() + sx * m, pt.y()), QPointF(pt.x() + sx * (m + l), pt.y()));
             p.drawLine(QPointF(pt.x(), pt.y() + sy * m), QPointF(pt.x(), pt.y() + sy * (m + l)));
         }
-        p.drawLine(QPointF(r.center().x(), r.top() - m), QPointF(r.center().x(), r.top() - m - 0.8 * mm));
-        p.drawLine(QPointF(r.left() - m, r.center().y()), QPointF(r.left() - m - 0.8 * mm, r.center().y()));
+        p.drawLine(QPointF(r.center().x(), r.top() - m), QPointF(r.center().x(), r.top() - m - l * 0.6));
+        p.drawLine(QPointF(r.left() - m, r.center().y()), QPointF(r.left() - m - l * 0.6, r.center().y()));
     }
     else if (cover == SurfaceKeyLabels::FullCover && !c.strip)
     {
@@ -479,7 +486,7 @@ void drawCut(QPainter &p, const SurfaceKeyLabels::Cut &c, SurfaceKeyLabels::Cove
             QFont f;
             f.setPixelSize(int(qMin(pr.height() * 0.4, 4.0 * mm)));
             f.setBold(!part.grey);
-            p.setPen(part.grey ? QColor(0x99, 0x99, 0x99) : QColor(Qt::black));
+            p.setPen((part.grey && cover != SurfaceKeyLabels::ClearInk) ? QColor(0x99, 0x99, 0x99) : QColor(Qt::black));
             drawFitted(p, pr.adjusted(0.6 * mm, 0.5 * mm, -0.6 * mm, -0.5 * mm), part.text, f, Qt::AlignCenter, 1.2 * mm);
         }
         return;
@@ -523,7 +530,8 @@ void drawCard(QPainter &p, const SurfaceKeyLabels::Page &pg, const SurfaceKeyLab
         if (c.kind == SurfaceLayout::Fader || c.kind == SurfaceLayout::CrossFader)
         {
             // The slot, with the job written across its top.
-            p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()));
+            const double band = qMin(r.height(), 8 * mm);    // the name's, clear of the slot
+            p.drawLine(QPointF(r.center().x(), r.top() + band), QPointF(r.center().x(), r.bottom()));
             p.drawRect(r);
         }
         else if (round)
@@ -566,7 +574,7 @@ void drawOutPage(QPainter &p, const QString &title, const QList<SurfaceKeyLabels
     if (op.kind == SurfaceKeyLabels::OutPage::Legend)
         line = QObject::tr("%1 · %2: legend card").arg(title, op.set)
                + QStringLiteral(" · ")
-               + (op.trueSize ? QObject::tr("the board at its real size") : QObject::tr("scaled to fit the page"));
+               + (op.trueSize ? QObject::tr("the board at its real size") : QObject::tr("scaled to fit inside the margins"));
     else
         line = QObject::tr("%1 · %2: key labels").arg(title, op.set)
                + QStringLiteral(" · ")
@@ -625,12 +633,15 @@ QImage SurfaceKeyLabels::previewPage(const QString &title, const QList<Page> &pa
     if (outPage < 0 || outPage >= out.size())
         return QImage();
     const QSizeF paper = paperMm(options.paper);
-    const QSizeF inner(paper.width() - 2 * marginMm(), paper.height() - 2 * marginMm());
-    QImage img(int(inner.width() * pxPerMm), int(inner.height() * pxPerMm), QImage::Format_RGB32);
+    QImage img(int(paper.width() * pxPerMm), int(paper.height() * pxPerMm), QImage::Format_RGB32);
     img.fill(Qt::white);
     QPainter p(&img);
     p.setRenderHint(QPainter::Antialiasing);
-    drawOutPage(p, title, pages, options, out.at(outPage), pxPerMm, img.width(), false);
+    // The paper's edge and the printable area, as a printer leaves it.
+    p.setPen(QPen(QColor(0xcc, 0xcc, 0xcc), 1));
+    p.drawRect(0, 0, img.width() - 1, img.height() - 1);
+    p.translate(marginMm() * pxPerMm, marginMm() * pxPerMm);
+    drawOutPage(p, title, pages, options, out.at(outPage), pxPerMm, (paper.width() - 2 * marginMm()) * pxPerMm, false);
     p.end();
     return img;
 }
@@ -763,6 +774,9 @@ SurfaceKeyLabelsDialog::SurfaceKeyLabelsDialog(const SurfaceMapView *view, QWidg
     , m_cover(new QComboBox(this))
     , m_strips(new QCheckBox(tr("Fader strips"), this))
     , m_card(new QCheckBox(tr("Legend card"), this))
+    , m_paperLabel(new QLabel(tr("Paper:"), this))
+    , m_coverLabel(new QLabel(tr("Ink:"), this))
+    , m_outputLabel(new QLabel(tr("Output:"), this))
     , m_stockLine(new QLabel(this))
     , m_sizes(new QLabel(this))
     , m_preview(new QLabel(this))
@@ -771,7 +785,7 @@ SurfaceKeyLabelsDialog::SurfaceKeyLabelsDialog(const SurfaceMapView *view, QWidg
     setWindowTitle(tr("Print Key Labels"));
     QVBoxLayout *v = new QVBoxLayout(this);
     QHBoxLayout *h = new QHBoxLayout();
-    h->addWidget(new QLabel(tr("Labels:"), this));
+    h->addWidget(m_outputLabel);
     m_stock->setObjectName(QStringLiteral("keyLabelStock"));
     m_stock->addItem(tr("Sheet, cut to the keys (PDF)"), 0);
     for (int mm : SurfaceKeyLabels::tapeWidths())
@@ -788,13 +802,13 @@ SurfaceKeyLabelsDialog::SurfaceKeyLabelsDialog(const SurfaceMapView *view, QWidg
     v->addLayout(ph);
     // The paper and the label type: what the board's keys are stuck on decides which are offered.
     QHBoxLayout *sh = new QHBoxLayout();
-    sh->addWidget(new QLabel(tr("Paper:"), this));
+    sh->addWidget(m_paperLabel);
     m_paper->setObjectName(QStringLiteral("keyLabelPaper"));
     m_paper->addItem(tr("US Letter"), SurfaceKeyLabels::Letter);
     m_paper->addItem(tr("A4"), SurfaceKeyLabels::A4);
     m_paper->setCurrentIndex(m_paper->findData(SurfaceKeyLabels::paperForLocale()));
     sh->addWidget(m_paper);
-    sh->addWidget(new QLabel(tr("Labels:"), this));
+    sh->addWidget(m_coverLabel);
     m_cover->setObjectName(QStringLiteral("keyLabelCover"));
     const int surface = m_pages.isEmpty() ? 0 : m_pages.first().surface;
     for (SurfaceKeyLabels::Cover c : SurfaceKeyLabels::coversFor(surface))
@@ -891,16 +905,23 @@ QList<SurfaceKeyLabels::Cover> SurfaceKeyLabelsDialog::covers() const
 
 QString SurfaceKeyLabelsDialog::stockLine() const
 {
+    const QString onTop = SurfaceKeyLabels::coverName(SurfaceKeyLabels::OnTop);
+    const QString clear = SurfaceKeyLabels::coverName(SurfaceKeyLabels::ClearInk);
+    const QString cover = SurfaceKeyLabels::coverName(SurfaceKeyLabels::FullCover);
+    if (tapeMm() > 0)
+        return tr("One label a key on TZe tape. Use clear TZe tape on a pad or key that lights, so the light shows through.");
     switch (m_pages.isEmpty() ? 0 : m_pages.first().surface)
     {
         case SurfaceLayout::Frosted:
-            return tr("Backlit pads under a frosted cover: a label on top keeps the pad's colour round it; clear film or clear TZe tape with ink only lets the whole pad light through.");
+            return tr("These pads light up under a frosted cover. \u201c%1\u201d keeps the pad's colour round the label; \u201c%2\u201d lets the whole pad light through.")
+                .arg(onTop, clear);
         case SurfaceLayout::Solid:
-            return tr("Unlit pads: plain paper or vinyl, opaque, high contrast.");
+            return tr("These pads do not light up: \u201c%1\u201d, plain and dark on light.").arg(onTop);
         case SurfaceLayout::Keycap:
-            return tr("Backlit keys whose caps come off: clear caps with ink only on clear film, centred on the light; or a full cover to hide a printed legend.");
+            return tr("These keys light up and their caps come off. \u201c%1\u201d on a clear cap, centred on the light; \u201c%2\u201d to hide a printed legend.")
+                .arg(clear, cover);
         case SurfaceLayout::Prelabelled:
-            return tr("These keys carry the maker's own legends: a full cover hides one where our job differs.");
+            return tr("These keys already carry the maker's label. \u201c%1\u201d where our job differs from it.").arg(cover);
         default:
             return QString();
     }
@@ -944,8 +965,9 @@ void SurfaceKeyLabelsDialog::update()
     m_stockLine->setText(stockLine());
     m_stockLine->setVisible(!m_stockLine->text().isEmpty());
     const bool sheet = tapeMm() == 0;
-    for (QWidget *w : QList<QWidget *>{ m_paper, m_cover, m_strips, m_card })
-        w->setEnabled(sheet);
+    // Tape has no paper, ink or strips: they are not shown (not greyed) so nothing there is a dead end.
+    for (QWidget *w : QList<QWidget *>{ m_paper, m_cover, m_strips, m_card, m_paperLabel, m_coverLabel })
+        w->setVisible(sheet);
     const QList<SurfaceKeyLabels::Key> k = keys();
     if (!k.isEmpty() && tapeMm() > 0)
     {

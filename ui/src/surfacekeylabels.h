@@ -126,6 +126,7 @@ public:
         bool grey = false;  //!< the face, no job
         QList<Cut> parts;   //!< a strip's fader cells
         bool strip = false;
+        double room = 5;    //!< free paper round it, millimetres: crop marks are kept inside it
     };
     /** One page of the PDF. */
     struct OutPage
@@ -245,6 +246,9 @@ private:
     QComboBox *m_cover;
     QCheckBox *m_strips;
     QCheckBox *m_card;
+    QLabel *m_paperLabel;
+    QLabel *m_coverLabel;
+    QLabel *m_outputLabel;
     QLabel *m_stockLine;
     QLabel *m_sizes;
     QLabel *m_preview;

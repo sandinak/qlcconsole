@@ -246,7 +246,8 @@ void KeyLabels_Test::theLabelTypeFollowsTheSurface()
 
     // The ink: on top is boxed, clear ink has no box, a cover is filled.
     const double px = 8;
-    auto leftEdge = [&](KL::Cover cover, bool *filled) {
+    const double off = KL::marginMm() * px;         // the preview shows the paper, margin and all
+    auto look = [&](KL::Cover cover, bool *filled, int *darkestInside, bool *markOutside) {
         const KL::Options o = optionsFor(KL::A4, cover);
         const QList<KL::OutPage> plan = KL::plan(pmj, o);
         const QImage img = KL::previewPage(QStringLiteral("PMJ"), pmj, o, 0, px);
@@ -257,22 +258,36 @@ void KeyLabels_Test::theLabelTypeFollowsTheSurface()
                 cut = c;
                 break;
             }
-        const int x = int(cut.mm.left() * px + 0.5);
-        int dark = 0;
-        for (int y = int(cut.mm.top() * px) + 3; y < int(cut.mm.bottom() * px) - 3; ++y)
+        const int x = int(off + cut.mm.left() * px + 0.5);
+        int dark = 0, darkest = 255;
+        for (int y = int(off + cut.mm.top() * px) + 3; y < int(off + cut.mm.bottom() * px) - 3; ++y)
+        {
             for (int dx = -1; dx <= 1; ++dx)
                 if (qGray(img.pixel(x + dx, y)) < 235)
                     ++dark;
+            for (int xx = x + 3; xx < int(off + cut.mm.right() * px) - 3; ++xx)
+                darkest = qMin(darkest, qGray(img.pixel(xx, y)));
+        }
         if (filled != nullptr)
-            *filled = qGray(img.pixel(x + 3, int(cut.mm.center().y() * px))) < 80;
+            *filled = qGray(img.pixel(x + 3, int(off + cut.mm.center().y() * px))) < 80;
+        if (darkestInside != nullptr)
+            *darkestInside = darkest;
+        // A crop mark one millimetre above the corner, on the corner's line.
+        if (markOutside != nullptr)
+            *markOutside = qGray(img.pixel(x, int(off + cut.mm.top() * px - 1.0 * px))) < 120;
         return dark;
     };
-    bool filled = false;
-    QVERIFY2(leftEdge(KL::OnTop, &filled) > 10, "no box on top");
+    bool filled = false, mark = false;
+    int darkest = 0;
+    QVERIFY2(look(KL::OnTop, &filled, &darkest, &mark) > 10, "no box on top");
     QVERIFY(!filled);
-    QCOMPARE(leftEdge(KL::ClearInk, &filled), 0);
+    QVERIFY2(!mark, "crop marks on a label that is cut on the line");
+    // Clear ink: a cut guide and crop marks, and black words, whatever the job says.
+    QVERIFY(look(KL::ClearInk, &filled, &darkest, &mark) > 10);
     QVERIFY(!filled);
-    QVERIFY(leftEdge(KL::FullCover, &filled) > 10);
+    QVERIFY2(mark, "no crop mark at the corner");
+    QVERIFY2(darkest < 60, qPrintable(QString::number(darkest)));
+    QVERIFY(look(KL::FullCover, &filled, &darkest, &mark) > 10);
     QVERIFY2(filled, "a full cover is not filled");
 }
 

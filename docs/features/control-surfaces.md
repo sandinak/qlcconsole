@@ -618,17 +618,21 @@ Operate, as a show's trigger does.
     for each page of the board: the board drawn with each control's job on it,
     at its real size when it fits the paper, else scaled; laminate it and keep
     it beside the board) can each be switched off.
-  - **Labels.** What the keys are decides the choices. **Frosted backlit pads**
-    (APC mini mk2, APC64, APC40 mkII): *On top* (paper or vinyl, opaque ink: the
-    pad's colour still shows round it) or *Clear film or tape: ink only* (crop
-    marks instead of a box, the legend centred, the whole pad lights through;
-    use clear laser or inkjet film, or clear TZe tape). **Solid unlit pads**
-    (LPD8): opaque labels, plain paper or vinyl. **Backlit caps that come off**
-    (the PMJ's Cherry MX): *Clear ink* on a clear cap, centred on the light, or
-    a *Full cover* the size of the cap (18.5 across) that hides the printed
-    legend. **Keys that come pre-labelled** (FaderPort 2, P1-M, MaizeDMX):
-    *Full cover* is the first choice, so the maker's legend does not fight
-    ours; the legend card says where its legend and our job differ.
+  - **Ink** (the sheet's label type). What the keys are decides the choices.
+    **Frosted backlit pads** (APC mini mk2, APC64, APC40 mkII): *On top of the
+    pad (paper or vinyl)* keeps the pad's colour round the label; *Clear film:
+    the light shows through the letters* has black ink only, a dashed cut guide
+    and crop marks, the legend centred, so the whole pad lights through (clear
+    laser or inkjet film, or clear TZe tape). **Solid unlit pads** (LPD8): *On
+    top of the pad*, plain paper or vinyl. **Backlit caps that come off** (the
+    PMJ's Cherry MX): *Clear film* on a clear cap, centred on the light, or
+    *Covers the whole key (hides the old label)*, the size of the cap (18.5
+    across). **Keys that come pre-labelled** (FaderPort 2, P1-M, MaizeDMX):
+    *Covers the whole key* is the first choice, so the maker's legend does not
+    fight ours; the legend card says where its legend and our job differ.
+    **Output** switches between the sheet and tape; with tape chosen, Paper,
+    Ink, Fader strips and Legend card are not shown. Every page keeps the
+    printer's margin, and the legend card is scaled to fit inside it.
   - **Tape.** One label a key on TZe tape, 12 mm (½ in), 18 mm (¾ in) or
     24 mm (1 in) wide, for a Brother P-touch CUBE, at its 180 dpi, saved as a
     PDF or as pictures, or printed through the system's print dialog (the
@@ -2200,12 +2204,11 @@ Unplug the board first if it is plugged in.
 2. Cut one label for a frosted pad (*On top*) and stick it. *Expect:* it sits
    inside the pad edge with no rubber covered, and the pad's colour shows
    round it.
-3. Choose **Clear film or tape: ink only**, print on clear film and stick it
+3. Choose **Clear film: the light shows through the letters**, print on clear film and stick it
    on a lit pad. *Expect:* the pad's colour comes through everywhere but the
    letters, and the legend is centred on the lit area.
-4. On the PMJ with a clear Cherry MX cap: print **Clear ink**, put the label
-   in the cap. *Expect:* the legend is centred on the light. Print **Full
-   cover** for a cap that carries a legend. *Expect:* it covers the old one
+4. On the PMJ with a clear Cherry MX cap: print **Clear film**, put the label
+   in the cap. *Expect:* the legend is centred on the light. Print **Covers the whole key** for a cap that carries a legend. *Expect:* it covers the old one
    and the cap still fits (18.5 across).
 5. Print the **legend card** at 100%. *Expect:* the board lies on its drawing
    (when the paper is big enough), and each control's job is written on it; on
