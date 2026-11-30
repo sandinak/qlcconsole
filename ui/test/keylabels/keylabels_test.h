@@ -35,6 +35,7 @@ private slots:
     /** The APC mini mk2, APC64 and APC40 mkII pads and the APC40's clip-stop row, cut at
      *  the measured size and laid out at the measured pitch (within half a millimetre). */
     void eachMeasuredPadIsCutAtItsRealSize();
+    void theMiniSceneAndTrackKeysAreCutAt7mm();
     /** One legend page for each page set, after that set's labels. */
     void oneLegendPageForEachPageSet();
     /** Frosted, solid and cap boards are offered the types that suit them; the cut and the

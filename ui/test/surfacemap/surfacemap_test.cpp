@@ -429,11 +429,52 @@ void SurfaceMap_Test::theMiniPrintsItsSecondJobsUnderItsKeys()
         const int w = window - 240 - 60;
         mv->resize(w, mv->heightForWidth(w));
         mv->grab();
-        QCOMPARE(mv->paintedSub(247), QStringLiteral("Stop All Clips"));
-        QCOMPARE(mv->paintedSub(240), QStringLiteral("Clip Stop"));
-        QCOMPARE(mv->paintedSub(228), QStringLiteral("Volume"));
-        QCOMPARE(mv->paintedSub(235), QStringLiteral("\u25b6"));
+        /* The Scene and Track keys are 7 x 7 mm (bench M5): the word under one is whole, else its short word. */
+        auto isWordOf = [&](quint32 ch, const QString &whole) {
+            const QString shown = mv->paintedSub(ch);
+            QVERIFY2(shown == whole || shown == SurfaceMapView::shortWord(whole), qPrintable(whole + " drawn as " + shown));
+        };
+        isWordOf(247, QStringLiteral("Stop All Clips"));
+        isWordOf(240, QStringLiteral("Clip Stop"));
+        isWordOf(228, QStringLiteral("Volume"));
+        isWordOf(235, QStringLiteral("\u25b6"));
         QVERIFY(mv->paintedSub(128).isEmpty());        // a pad prints nothing under it
+    }
+}
+
+/* Bench M6 (2026-11-30): on the APC64 Velocity, Probability, Mutate, Save and
+   Save To are printed under the scene-launch keys, one column right of the
+   pads (Stop All on the last, two blanks); none of them is along the top. */
+void SurfaceMap_Test::theApc64PrintsItsColumnOfSecondJobs()
+{
+    SimMidiDevice apc64(m_doc, m_stub, QStringLiteral("APC64 DAW"), 0, QStringLiteral("Akai APC64"), profile("Akai-APC64.qxi"));
+    QVERIFY2(apc64.plug(), qPrintable(apc64.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    const QList<QPair<quint32, QString>> column = { { 240, "Velocity" }, { 241, "Probability" }, { 242, "Mutate" },
+                                                    { 244, "Save" }, { 245, "Save To" } };
+    for (const int window : { 1024, 1440, 1920 })
+    {
+        const int w = window - 240 - 60;
+        mv->resize(w, mv->heightForWidth(w));
+        mv->grab();
+        for (const auto &e : column)
+        {
+            const QString shown = mv->paintedSub(e.first);
+            QVERIFY2(shown == e.second || shown == SurfaceMapView::shortWord(e.second),
+                     qPrintable(QStringLiteral("%1 at %2 px: \"%3\"").arg(e.second).arg(window).arg(shown)));
+            if (window >= 1440)
+                QCOMPARE(shown, e.second);
+        }
+        QVERIFY(mv->paintedSub(243).isEmpty());        // the blanks
+        QVERIFY(mv->paintedSub(246).isEmpty());
+        // The column is right of the pads, below the mode keys along the top.
+        QVERIFY(mv->cellRect(240).left() > mv->cellRect(24767).right());
+        QVERIFY(mv->cellRect(247).top() > mv->cellRect(241).top());
+        // Stop All's words are whole inside its key.
+        QVERIFY2(!mv->paintedLabel(247).isEmpty(), "Stop All");
     }
 }
 

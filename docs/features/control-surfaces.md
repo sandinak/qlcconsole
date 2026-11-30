@@ -481,7 +481,12 @@ a click opens its map.
   a photo. Each drawing is held to the maker's published size and control
   counts, and pads and keys are drawn at the size and spacing measured on the
   board (the APC mini mk2's wide flat pads, the APC64's square ones, the
-  APC40 mkII's wide clip pads). Where the board prints a second job under a key (the
+  APC40 mkII's wide clip pads). Measured on his boards (2026-11-30): the
+  FaderPort 2 is 141 x 204 mm, tall, its fader on the left; the MaizeDMX is
+  170 x 160 mm; the APC mini mk2's Scene keys and Track keys are each 7 x 7 mm;
+  the APC64's Velocity, Probability, Mutate, Save, Save To and Stop All are one
+  column right of the pads, under the scene-launch keys (two of the eight slots
+  are blank). Where the board prints a second job under a key (the
   APC mini mk2's *Stop All Clips* under Scene 8, *Volume* under Track 1), the
   map prints it small under the key too, and keys the board has but the app
   never hears (the APC64's mode keys, the LPD8 mk2's four mode keys, the
@@ -744,8 +749,9 @@ native mode; patch it on that channel with the profile **PreSonus FaderPort
 - Names are the board's own labels where PreSonus's documents confirm them
   (the Mackie set: Arm, Solo, Mute, Shift, Read, Write, Trim, Touch,
   Marker, Nudge, Click, Loop, Rewind, Fast Forward, Stop, Play, Record).
-  **Prev** (note 46) and key **25** are not confirmed by a PreSonus document;
-  rename them in the profile once the manual says.
+  **Prev** (note 46) is not confirmed by a PreSonus document; rename it in the
+  profile once the manual says. The keys **BYPASS**, **MASTER** (note 25) and
+  **SECTION** are named as printed on the board (checked 2026-11-30).
 
 ## The Akai LPD8 and LPD8 mk2
 
@@ -790,7 +796,7 @@ the top row, **K5** to **K8** below.
   **Shift white**, any other job **blue**; dim when ready, bright when
   running, dark with no job. On connect, a replug and a wake the pads are
   painted as the app has them. The mk2's **PROGRAM**, **NOTE**, **CC** and
-  **PROG CHNG** buttons repaint the pads in the program's own colours and
+  **PROG CHNG** buttons (named as printed on the board, checked 2026-11-30) repaint the pads in the program's own colours and
   send nothing the app can see: the app's colours return on the next lamp
   change, a replug, or **▾ ▸ Send Init Again**.
 

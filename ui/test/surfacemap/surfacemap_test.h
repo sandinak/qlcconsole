@@ -96,6 +96,7 @@ private slots:
      *  Cues or the Timeline. */
     void theP1mLabelsAreNeverCut();
     void theMiniPrintsItsSecondJobsUnderItsKeys();
+    void theApc64PrintsItsColumnOfSecondJobs();
     void noBoardPaintsAStubWithAStop();
     void theBoundStopReadsAsStopOnTheMiniAndTheApc64();
     /** Board Q391: the MaizeDMX's X10 reads as STOP in the stop colour, and

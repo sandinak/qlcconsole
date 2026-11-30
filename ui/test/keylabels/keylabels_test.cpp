@@ -180,6 +180,22 @@ void KeyLabels_Test::eachMeasuredPadIsCutAtItsRealSize()
     }
 }
 
+/* Bench answer M5 (2026-11-30): one Scene key and one Track key of the APC mini
+   mk2 are each 7 x 7 mm: the sticker sheet cuts the sixteen of them at that
+   size, not at the drawing's old 20 x 10 and 21 x 7. */
+void KeyLabels_Test::theMiniSceneAndTrackKeysAreCutAt7mm()
+{
+    for (KL::Paper paper : { KL::Letter, KL::A4 })
+    {
+        const QList<KL::Page> pages = pagesOfBoard(QStringLiteral("Akai APC Mini mk2"));
+        const QList<KL::Cut> cuts = keyCuts(KL::plan(pages, optionsFor(paper)));
+        QCOMPARE(int(ofSize(cuts, 7, 7, 0.1).size()), 16);       // 8 Scene + 8 Track
+        QCOMPARE(int(ofSize(cuts, 21, 10, 0.5).size()), 64);     // the pads are as they were
+        QVERIFY(ofSize(cuts, 20, 10, 0.5).isEmpty());            // no 20 x 10 scene key
+        QVERIFY(ofSize(cuts, 21, 7, 0.5).isEmpty());             // no 21 x 7 track key
+    }
+}
+
 void KeyLabels_Test::oneLegendPageForEachPageSet()
 {
     const QStringList sets = { QStringLiteral("Operate"), QStringLiteral("Design"), QStringLiteral("Timeline") };
