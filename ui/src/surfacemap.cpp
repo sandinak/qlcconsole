@@ -1306,10 +1306,10 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             /* A key too short for two lines even at the smallest size (the
                APC40's STOP ALL CLIPS at 1024 px): the words keep their
                lines and stand a little over the key's top and bottom edge,
-               never more than a third of it, rather than go unpainted. */
+               never more than a third of it each way, rather than go unpainted. */
             QRectF twoRect = textRect;
             const qreal need = QFontMetricsF(f).boundingRect(textRect, Qt::TextWordWrap, two).height();
-            if (need > textRect.height() + 0.5 && need <= r.height() * 4.0 / 3.0)
+            if (need > textRect.height() + 0.5 && need <= r.height() * 1.6)
                 twoRect = QRectF(textRect.left(), r.center().y() - need / 2.0, textRect.width(), need + 1.0);
             p.setFont(f);
             p.drawText(twoRect, Qt::AlignCenter | Qt::TextWordWrap, two);
