@@ -227,6 +227,7 @@ private slots:
     void theFaderPortsShiftStopInOneFrameStops();
     void theFaderPortsLastFaderValueReachesTheMaster();
     void theFaderPortsMotorFaderPicksUpWhereTheMotorPutIt();
+    void theFaderPortsShiftLightsAndIsHeldAtOnce();
     /** The Board Log: a fader's every step in, a lamp out, the init with
      *  where it went, timestamped and decoded with the control's name;
      *  the last 500 kept. */

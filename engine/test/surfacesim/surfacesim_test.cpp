@@ -4018,6 +4018,59 @@ void SurfaceSim_Test::theFaderPortsLastFaderValueReachesTheMaster()
     QTRY_COMPARE_WITH_TIMEOUT(int(iom->grandMasterValue()), 80, tick * 4);
 }
 
+/* The FaderPort 2's Shift with the app running on its own frames (nothing
+   flushed by hand): held as soon as it is pressed, with no other message
+   after it, and its lamp lit while it is held -- the board lights nothing
+   of its own (the bench, build 5368: "shift never lights when selecting
+   it"). Then Shift+Stop, each message on its own, stops. */
+void SurfaceSim_Test::theFaderPortsShiftLightsAndIsHeldAtOnce()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("PreSonus-FaderPort-2.qxi")) != nullptr);
+    SimMidiDevice fp(m_doc, m_stub, QStringLiteral("PreSonus FP2"), 0, QStringLiteral("PreSonus FaderPort 2"));
+    QVERIFY2(fp.plug(), qPrintable(fp.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    desk->rebind();
+    QTRY_VERIFY(desk->isLive(DeskRecord::Stop));
+    QCOMPARE(SurfaceLayout::forProfile(QStringLiteral("PreSonus FaderPort 2")).shiftChannel(), 198u);
+    QSignalSpy fired(desk, &DeskRecord::fired);
+
+    m_doc->inputOutputMap()->startUniverses();
+    m_doc->masterTimer()->start();
+    struct Stop
+    {
+        Doc *doc;
+        ~Stop() { doc->masterTimer()->stop(); }
+    } stop{ m_doc };
+    QTest::qWait(60);
+    const int tick = int(MasterTimer::tick());
+    auto lamp = [this]() {
+        for (int i = int(m_stub->m_feedback.size()) - 1; i >= 0; --i)
+            if (m_stub->m_feedback.at(i).first == 198u)
+                return int(m_stub->m_feedback.at(i).second);
+        return -1;
+    };
+    m_stub->m_feedback.clear();
+
+    // Shift down (note 0x46), and nothing after it.
+    QVERIFY(fp.arrive(QByteArray::fromHex("90467f")));
+    QTRY_VERIFY_WITH_TIMEOUT(desk->shiftHeld(0), tick * 5);
+    QCOMPARE(lamp(), 127);
+    // Up: dark again.
+    QVERIFY(fp.arrive(QByteArray::fromHex("904600")));
+    QTRY_VERIFY_WITH_TIMEOUT(!desk->shiftHeld(0), tick * 5);
+    QCOMPARE(lamp(), 0);
+
+    // Shift held, then Stop pressed and let go, each a moment apart, then Shift let go.
+    QVERIFY(fp.arrive(QByteArray::fromHex("90467f")));
+    QTest::qWait(tick * 3);
+    QVERIFY(fp.arrive(QByteArray::fromHex("905d7f")));
+    QTRY_VERIFY_WITH_TIMEOUT(m_doc->outputRuleKeeper()->emergencyStopped(), tick * 5);
+    QVERIFY(fp.arrive(QByteArray::fromHex("905d00")));
+    QVERIFY(fp.arrive(QByteArray::fromHex("904600")));
+    QTRY_VERIFY_WITH_TIMEOUT(!desk->shiftHeld(0), tick * 5);
+    QCOMPARE(fired.count(), 1);
+}
+
 void SurfaceSim_Test::theBoardLogSaysWhatTheBoardSentAndWasSent()
 {
     const QString fp = QStringLiteral("PreSonus FaderPort 2");
