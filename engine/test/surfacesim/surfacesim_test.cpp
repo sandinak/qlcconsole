@@ -834,6 +834,176 @@ void SurfaceSim_Test::everyLayoutHoldsToItsProfile()
     QVERIFY(!SurfaceLayout::forProfile(QStringLiteral("Akai APC Mini")).isValid());
 }
 
+namespace
+{
+QJsonObject layoutJson(const QString &file)
+{
+    QFile f(QStringLiteral(":/surfacelayouts/") + file);
+    return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
+}
+
+/* The drawing's key @a ch in millimetres, from the maker's published size. */
+QRectF mmOf(const SurfaceLayout &l, quint32 ch)
+{
+    const SurfaceLayout::Control &c = l.controls().at(l.indexOf(ch));
+    const double k = l.published().widthMm / l.size().width();
+    return QRectF(c.rect.x() * k, c.rect.y() * k, c.rect.width() * k, c.rect.height() * k);
+}
+}
+
+/* S6 of SURFACE_DEFAULTS.md: every board he owns carries the maker's figures
+   (size, counts: "published") and selfTest() holds the drawing to them --
+   counts exact, shape within 2%; the pads are the measured size on the
+   measured pitch (KEYCAP_LABELS.md). */
+void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
+{
+    struct Board
+    {
+        const char *file;
+        double wMm, hMm;
+        QHash<QString, int> counts;
+    };
+    const QList<Board> boards = {
+        { "Akai-APC40-mkII.layout.json", 424, 254, { { "fader", 10 }, { "encoder", 18 }, { "key", 119 } } },
+        { "Akai-APC64.layout.json", 371, 272, { { "fader", 8 }, { "encoder", 1 }, { "key", 118 }, { "strip", 8 } } },
+        { "Akai-APCMini-mk2.layout.json", 240, 210, { { "fader", 9 }, { "key", 81 } } },
+        { "Akai-LPD8-mk2.layout.json", 306, 81, { { "key", 12 }, { "encoder", 8 } } },
+        { "MaizeDMX-Playback-Controller.layout.json", 0, 0, { { "fader", 11 }, { "key", 45 } } },
+        { "PMJ-Black-1.layout.json", 266.7, 198.12, { { "fader", 11 }, { "encoder", 4 }, { "key", 54 } } },
+        { "PreSonus-FaderPort-2.layout.json", 140, 230, { { "fader", 1 }, { "encoder", 1 }, { "key", 24 } } },
+    };
+    QHash<QString, QString> byName;
+    QDir dir(profileDir(), QStringLiteral("*.qxi"), QDir::Name, QDir::Files);
+    for (const QString &f : dir.entryList())
+        if (QLCInputProfile *p = QLCInputProfile::loader(dir.filePath(f)))
+        {
+            byName.insert(p->name(), dir.filePath(f));
+            delete p;
+        }
+    for (const Board &b : boards)
+    {
+        const QString file = QString::fromLatin1(b.file);
+        QString error;
+        const SurfaceLayout l = SurfaceLayout::fromFile(QStringLiteral(":/surfacelayouts/") + file, &error);
+        QVERIFY2(l.isValid(), qPrintable(file + error));
+        const SurfaceLayout::Published &pub = l.published();
+        QVERIFY2(!pub.counts.isEmpty(), qPrintable(file + ": no published counts"));
+        QVERIFY2(!pub.source.isEmpty(), qPrintable(file + ": no source"));
+        QCOMPARE(pub.widthMm, b.wMm);
+        QCOMPARE(pub.heightMm, b.hMm);
+        for (auto it = b.counts.begin(); it != b.counts.end(); ++it)
+        {
+            QCOMPARE(pub.counts.value(it.key(), -1), it.value());
+            QVERIFY2(l.countOf(it.key()) == it.value(),
+                     qPrintable(QStringLiteral("%1: drew %2 %3, the board has %4")
+                                    .arg(file, QString::number(l.countOf(it.key())), it.key(), QString::number(it.value()))));
+        }
+        QCOMPARE(pub.counts.size(), b.counts.size());
+        if (pub.isValid())
+        {
+            const double drawn = l.size().width() / l.size().height();
+            QVERIFY2(qAbs(drawn / (b.wMm / b.hMm) - 1.0) <= 0.02, qPrintable(file + QStringLiteral(": aspect %1").arg(drawn)));
+            // The sticker sheet cuts to the real size: one grid unit is the board's width over the drawing's.
+            QVERIFY2(qAbs(l.unitMm() - b.wMm / l.size().width()) < 0.1,
+                     qPrintable(QStringLiteral("%1: unitMm %2").arg(file).arg(l.unitMm())));
+        }
+        QLCInputProfile *p = QLCInputProfile::loader(byName.value(l.profileName()));
+        QVERIFY2(p != nullptr, qPrintable(file));
+        const QStringList problems = l.selfTest(p);
+        QVERIFY2(problems.isEmpty(), qPrintable(file + QStringLiteral(":\n  ") + problems.join(QStringLiteral("\n  "))));
+        delete p;
+    }
+
+    auto closeTo = [](const QRectF &r, double w, double h, double tol = 0.6) {
+        return qAbs(r.width() - w) <= tol && qAbs(r.height() - h) <= tol;
+    };
+    auto sizeIs = [&](const SurfaceLayout &l, quint32 ch, double w, double h, double tol = 0.6) {
+        const QRectF r = mmOf(l, ch);
+        QVERIFY2(closeTo(r, w, h, tol), qPrintable(QStringLiteral("ch %1 is %2 x %3 mm, wanted %4 x %5")
+                                                    .arg(ch).arg(r.width()).arg(r.height()).arg(w).arg(h)));
+    };
+    auto pitchIs = [&](const SurfaceLayout &l, quint32 a, quint32 b, double dx, double dy) {
+        const QRectF ra = mmOf(l, a), rb = mmOf(l, b);
+        QVERIFY2(qAbs((rb.x() - ra.x()) - dx) <= 0.6 && qAbs((rb.y() - ra.y()) - dy) <= 0.6,
+                 qPrintable(QStringLiteral("ch %1 to %2: %3, %4 mm, wanted %5, %6").arg(a).arg(b)
+                                .arg(rb.x() - ra.x()).arg(rb.y() - ra.y()).arg(dx).arg(dy)));
+    };
+    // The APC mini mk2: 21 x 10 mm pads on a 24 x 15 mm pitch.
+    const SurfaceLayout mini = SurfaceLayout::forProfile(QStringLiteral("Akai APC Mini mk2"));
+    sizeIs(mini, 128, 21, 10);
+    pitchIs(mini, 128, 129, 24, 0);
+    pitchIs(mini, 128, 136, 0, -15);
+    // The APC64: 20 x 20 mm pads on a 23 mm pitch.
+    const SurfaceLayout a64 = SurfaceLayout::forProfile(QStringLiteral("Akai APC64"));
+    sizeIs(a64, 24704, 20, 20);
+    pitchIs(a64, 24704, 24705, 23, 0);
+    pitchIs(a64, 24704, 24712, 0, -23);
+    // The APC40 mkII: 27 x 10 mm clip pads on 31 x 14 mm, the clip-stop row 16.5 x 10.
+    const SurfaceLayout apc = SurfaceLayout::forProfile(QStringLiteral("Akai APC40 mkII"));
+    sizeIs(apc, 128, 27, 10);
+    pitchIs(apc, 128, 129, 31, 0);
+    pitchIs(apc, 128, 136, 0, -14);
+    sizeIs(apc, 180, 16.5, 10);
+    // The PMJ's keys: 18.5 mm caps on the 19.05 mm pitch.
+    const SurfaceLayout pmj = SurfaceLayout::forProfile(QStringLiteral("PMJ Black 1"));
+    sizeIs(pmj, 32934, 18.5, 18.5, 0.15);
+    pitchIs(pmj, 32934, 32935, 19.05, 0);
+    // The FaderPort 2: one fader, its travel 100 mm.
+    const SurfaceLayout fp = SurfaceLayout::forProfile(QStringLiteral("PreSonus FaderPort 2"));
+    const double travel = mmOf(fp, 513).height();
+    QVERIFY2(travel >= 100 && travel <= 125, qPrintable(QString::number(travel)));
+}
+
+/* What the boards print: the APC mini mk2's second jobs under its scene and
+   track keys, the APC64's mode keys and strip lights, the FaderPort 2's 24
+   keys by their printed names, the LPD8 mk2's four mode keys. */
+void SurfaceSim_Test::theBoardsDrawWhatTheyPrint()
+{
+    auto faces = [](const QJsonObject &root, const char *array) {
+        QStringList out;
+        for (const QJsonValue &v : root.value(QLatin1String(array)).toArray())
+            out << v.toObject().value("face").toString();
+        return out;
+    };
+    // The mini: scene keys 240-247 and track keys 228-235 name what Shift makes of them.
+    const QJsonObject mini = layoutJson(QStringLiteral("Akai-APCMini-mk2.layout.json"));
+    QHash<quint32, QString> sub;
+    for (const QJsonValue &v : mini.value("controls").toArray())
+        sub.insert(quint32(v.toObject().value("ch").toInt()), v.toObject().value("sub").toString());
+    const QStringList scene = { "Clip Stop", "Solo", "Mute", "Rec Arm", "Select", "Drum", "Note", "Stop All Clips" };
+    const QStringList track = { "Volume", "Pan", "Send", "Device", "▲", "▼", "◀", "▶" };
+    for (int i = 0; i < 8; ++i)
+    {
+        QCOMPARE(sub.value(240 + i), scene.at(i));
+        QCOMPARE(sub.value(228 + i), track.at(i));
+    }
+    // The key is the board's own "Scene 8", with the stop printed small under it.
+    const SurfaceLayout miniL = SurfaceLayout::forProfile(QStringLiteral("Akai APC Mini mk2"));
+    QCOMPARE(miniL.controls().at(miniL.indexOf(247)).face, QStringLiteral("Scene 8"));
+
+    // The APC64: six mode keys across the top (the board's own), eight strip lights.
+    const QJsonObject a64 = layoutJson(QStringLiteral("Akai-APC64.layout.json"));
+    const QStringList modes = { "Session", "Note", "Chord", "Step Seq", "Project", "Custom" };
+    for (const QString &m : modes)
+        QVERIFY2(faces(a64, "printed").contains(m), qPrintable(m));
+    int lights = 0;
+    for (const QJsonValue &v : a64.value("printed").toArray())
+        lights += v.toObject().value("kind").toString() == QLatin1String("strip");
+    QCOMPARE(lights, 8);
+
+    // The FaderPort 2: the eight keys the map lacked, named as the board prints them; none of the three old wrong names.
+    const QJsonObject fp = layoutJson(QStringLiteral("PreSonus-FaderPort-2.layout.json"));
+    const QStringList have = faces(fp, "controls") + faces(fp, "printed");
+    for (const char *k : { "BYPASS", "NEXT", "LINK", "PAN", "CHANNEL", "SCROLL", "MASTER", "SECTION" })
+        QVERIFY2(have.contains(QLatin1String(k)), k);
+    for (const char *k : { "TRIM", "NUDGE", "25" })
+        QVERIFY2(!have.contains(QLatin1String(k)), k);
+
+    // The LPD8 mk2: four mode keys drawn as keys.
+    const QJsonObject lpd = layoutJson(QStringLiteral("Akai-LPD8-mk2.layout.json"));
+    QCOMPARE(faces(lpd, "printed"), QStringList({ "PROGRAM", "NOTE", "CC", "PROG CHNG" }));
+}
+
 void SurfaceSim_Test::theLayoutSelfTestCatchesABrokenOne()
 {
     QLCInputProfile *p = QLCInputProfile::loader(apcFile());
@@ -858,7 +1028,7 @@ void SurfaceSim_Test::theLayoutSelfTestCatchesABrokenOne()
     text = problemsOf(twice);
     QVERIFY2(text.contains(QStringLiteral("channel 221 (Record) is placed 2 times")), qPrintable(text));
     QByteArray overlap = good;
-    overlap.replace("{\"ch\": 221, \"x\": 11.272", "{\"ch\": 221, \"x\": 10.281");
+    overlap.replace("{\"ch\": 221, \"x\": 11.074", "{\"ch\": 221, \"x\": 10.083");
     text = problemsOf(overlap);
     QVERIFY2(text.contains(QStringLiteral("channels 219 and 221 overlap")), qPrintable(text));
     // The Grand Master on a button.

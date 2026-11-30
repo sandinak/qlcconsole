@@ -411,6 +411,79 @@ void SurfaceMap_Test::theP1mIsDrawnAsTheRealBoard()
    ellipsis, no word wider than its control -- at the map's width in a
    1024, 1440 and 1920 px window, in Cues (its jobs as the set-up gives
    them) and in the Timeline. */
+/* The APC mini mk2 prints a second job under each scene and track key (the
+   Shift one): the map draws it small under the key at the three window sizes,
+   whole or as its short word, and says nothing of it on a board that prints
+   none. */
+void SurfaceMap_Test::theMiniPrintsItsSecondJobsUnderItsKeys()
+{
+    SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2 Control"), 0, QStringLiteral("Akai APC Mini mk2"),
+                       profile("Akai-APCMini-mk2.qxi"));
+    QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    for (const int window : { 1024, 1440, 1920 })
+    {
+        const int w = window - 240 - 60;
+        mv->resize(w, mv->heightForWidth(w));
+        mv->grab();
+        QCOMPARE(mv->paintedSub(247), QStringLiteral("Stop All Clips"));
+        QCOMPARE(mv->paintedSub(240), QStringLiteral("Clip Stop"));
+        QCOMPARE(mv->paintedSub(228), QStringLiteral("Volume"));
+        QCOMPARE(mv->paintedSub(235), QStringLiteral("\u25b6"));
+        QVERIFY(mv->paintedSub(128).isEmpty());        // a pad prints nothing under it
+    }
+}
+
+/* UX-36 on every other board: a key's word is whole, or its short word, or
+   not there -- never "Cli..." or "Rec ..." -- at the three window sizes. */
+void SurfaceMap_Test::noBoardPaintsAStubWithAStop()
+{
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SimMidiDevice apc64(m_doc, m_stub, QStringLiteral("APC64 DAW"), 1, QStringLiteral("Akai APC64"), profile("Akai-APC64.qxi"));
+    QVERIFY2(apc64.plug(), qPrintable(apc64.lastError()));
+    SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2 Control"), 2, QStringLiteral("Akai APC Mini mk2"),
+                       profile("Akai-APCMini-mk2.qxi"));
+    QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
+    SimMidiDevice fp2(m_doc, m_stub, QStringLiteral("PreSonus FP2"), 3, QStringLiteral("PreSonus FaderPort 2"),
+                      profile("PreSonus-FaderPort-2.qxi"));
+    QVERIFY2(fp2.plug(), qPrintable(fp2.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    for (quint32 u = 0; u < 4; ++u)
+    {
+        SurfaceMapView *mv = maps.view(u);
+        QVERIFY(mv != nullptr);
+        for (const int window : { 1024, 1440, 1920 })
+        {
+            const int w = window - 240 - 60;
+            mv->resize(w, mv->heightForWidth(w));
+            mv->grab();
+            for (const SurfaceLayout::Control &c : mv->layout().controls())
+            {
+                const QString shown = mv->paintedLabel(c.channel);
+                QVERIFY2(!shown.contains(QStringLiteral("\u2026")) && !shown.contains(QStringLiteral("..."))
+                             && !shown.endsWith(QLatin1Char('.')) && !shown.endsWith(QLatin1Char(':')),
+                         qPrintable(QStringLiteral("%1 at %2 px: \"%3\"").arg(c.face).arg(window).arg(shown)));
+                // A key, pad or fader with a name paints something (its short word or number at worst).
+                const bool writable = c.kind == SurfaceLayout::Button || c.kind == SurfaceLayout::Pad || c.isFader();
+                if (writable && c.shape != SurfaceLayout::Round && !c.face.isEmpty())
+                    QVERIFY2(!shown.isEmpty(), qPrintable(QStringLiteral("%1 at %2 px paints nothing").arg(c.face).arg(window)));
+                // Never a word cut mid-way ("Gree", "Whit"): a strict prefix of a word is its table entry or it is not painted.
+                const QString intended = mv->jobText(c.channel) + QLatin1Char(' ') + c.face;
+                for (const QString &word : intended.split(QRegularExpression(QStringLiteral("[ :]+")), Qt::SkipEmptyParts))
+                    if (!shown.isEmpty() && word.size() > shown.size() && word.startsWith(shown) && shown.size() >= 2)
+                        QVERIFY2(SurfaceMapView::shortWord(word) == shown || SurfaceMapView::shortFace(c.face) == shown
+                                     || SurfaceMapView::shortFace(intended) == shown,
+                                 qPrintable(QStringLiteral("%1 at %2 px: \"%3\" is \"%4\" cut").arg(c.face).arg(window).arg(shown, word)));
+            }
+        }
+    }
+}
+
 void SurfaceMap_Test::theP1mLabelsAreNeverCut()
 {
     SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 0, QStringLiteral("iCON P1-M"),
@@ -826,6 +899,67 @@ void SurfaceMap_Test::aBareStopKeySaysHowItStopsOnTheMiniAndTheP1m()
         QVERIFY(board.release(row.chordFirst));
         settle();
         QCOMPARE(fired.count(), 1);
+    }
+}
+
+/* The review's reason: with the board set up as this computer's desk the STOP
+   sits on Scene 8 (mini) or Launch 8 (APC64) behind Shift, and the key must
+   READ as STOP -- the word, in the stop colour, with its Shift words whole --
+   at the three window sizes, never "Scene 8" or "Stop All Clips" alone. */
+void SurfaceMap_Test::theBoundStopReadsAsStopOnTheMiniAndTheApc64()
+{
+    struct Row { QString port, profileName, file, name; };
+    const QList<Row> rows = {
+        { QStringLiteral("APC mini mk2 Control"), QStringLiteral("Akai APC Mini mk2"), QStringLiteral("Akai-APCMini-mk2.qxi"),
+          QStringLiteral("apcmini-mk2") },
+        { QStringLiteral("APC64 DAW"), QStringLiteral("Akai APC64"), QStringLiteral("Akai-APC64.qxi"), QStringLiteral("apc64") } };
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    for (const Row &row : rows)
+    {
+        dropDoc();
+        App app;
+        app.init();
+        Doc *doc = app.doc();
+        QDir dir(QStringLiteral("../../../engine/test/iopluginstub"));
+        dir.setFilter(QDir::Files);
+        dir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+        doc->ioPluginCache()->load(dir);
+        IOPluginStub *stub = stubOf(doc);
+        QVERIFY(stub != nullptr);
+        stub->m_lineNames.clear();
+        SimMidiDevice board(doc, stub, row.port, 0, row.profileName, profile(row.file));
+        QVERIFY2(board.plug(), qPrintable(board.lastError()));
+        app.show();
+        settle();
+        QVERIFY(doc->deskRecord()->isLive(DeskRecord::Stop));
+        SurfaceMaps maps(doc);
+        settle();
+        SurfaceMapView *mv = maps.view(0);
+        QVERIFY(mv != nullptr);
+        const quint32 stopKey = 247;
+        QCOMPARE(mv->role(stopKey), QStringLiteral("stop"));
+        for (const int window : { 1024, 1440, 1920 })
+        {
+            const int w = window - 240 - 60;
+            mv->resize(w, mv->heightForWidth(w));
+            const QImage img = mv->grab().toImage();
+            const QString painted = mv->paintedLabel(stopKey);
+            const QString where = QStringLiteral("%1 at %2 px: \"%3\"").arg(row.name).arg(window).arg(painted);
+            QVERIFY2(painted.contains(QStringLiteral("STOP")), qPrintable(where));
+            QVERIFY2(painted.contains(QStringLiteral("Shift")), qPrintable(where));     // the guard words, whole
+            QVERIFY2(!mv->elidedLabels().contains(stopKey), qPrintable(where));       // not cut, not under 8 px
+            // The key is the stop colour.
+            const QRect r = mv->cellRect(stopKey);
+            const QColor px = img.pixelColor(r.left() + 8, r.top() + 6);
+            QVERIFY2(qAbs(px.red() - 0xd3) < 12 && qAbs(px.green() - 0x2f) < 12 && qAbs(px.blue() - 0x2f) < 12,
+                     qPrintable(where + QStringLiteral(" colour ") + px.name()));
+            if (!shots.isEmpty())
+            {
+                QDir().mkpath(shots);
+                QVERIFY(mv->grab().save(QStringLiteral("%1/after-boundstop-%2-%3x%4.png")
+                                            .arg(shots, row.name).arg(window).arg(window == 1024 ? 640 : window == 1440 ? 900 : 1080)));
+            }
+        }
     }
 }
 

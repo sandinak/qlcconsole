@@ -603,11 +603,63 @@ QString SurfaceMapView::shortWord(const QString &word)
         { tr("Blackout"), tr("B.Out") }, { tr("Timeline"), tr("Tline") }, { tr("Select"), tr("Sel") },
         { tr("Sub GO"), tr("SubGO") }, { tr("◀ Song"), tr("◀ Song") }, { tr("Song ▶"), tr("Song ▶") },
         { tr("Song"), tr("Song") }, { tr("Flash"), tr("Flash") }, { tr("Release"), tr("Rel") },
-        { tr("Store"), tr("Store") }, { tr("Clear"), tr("Clr") }, { tr("Fade"), tr("Fade") } };
+        { tr("Store"), tr("Store") }, { tr("Clear"), tr("Clr") }, { tr("Fade"), tr("Fade") },
+        { tr("Previous page"), tr("Prev pg") }, { tr("Next page"), tr("Next pg") }, { tr("Scene"), tr("Scn") },
+        { tr("Master"), tr("Mstr") }, { tr("Master select"), tr("Mstr") }, { tr("Device"), tr("Dev") },
+        { tr("Record"), tr("Rec") }, { tr("RECORD"), tr("REC") }, { tr("Channel"), tr("Chan") },
+        { tr("Clip Stop"), tr("Stop") }, { tr("Clip stop"), tr("Stop") }, { tr("STOP ALL CLIPS"), tr("STOP") },
+        { tr("Rec Arm"), tr("Arm") }, { tr("Ch. Strip"), tr("Strip") }, { tr("Duplicate"), tr("Dup") },
+        { tr("Fixed Length"), tr("Fixed") }, { tr("Quantize"), tr("Quant") }, { tr("Metronome"), tr("Metro") },
+        { tr("Tap Tempo"), tr("Tap") }, { tr("Dev. On/Off"), tr("On/Off") }, { tr("Dev. Lock"), tr("Lock") },
+        { tr("Clip/Dev. View"), tr("Clip/Dev") }, { tr("Detail View"), tr("Detail") }, { tr("Step Seq"), tr("Seq") },
+        { tr("Cue level"), tr("Cue") }, { tr("Stop All Clips"), tr("Stop All") }, { tr("Sends"), tr("Sends") },
+        { tr("Saturation"), tr("Sat") }, { tr("Green"), tr("Grn") }, { tr("Amber"), tr("Amb") },
+        { tr("White"), tr("Wht") }, { tr("Blue"), tr("Blu") }, { tr("Session"), tr("Sess") }, { tr("Project"), tr("Proj") },
+        { tr("Custom"), tr("Cust") }, { tr("SESSION"), tr("SESS") }, { tr("Volume"), tr("Vol") }, { tr("Intensity"), tr("Int") } };
     for (const QPair<QString, QString> &e : table)
         if (e.first == word)
             return e.second;
     return word;
+}
+
+/* A printed name as a short word: the whole name if the table has it, else each of its words. */
+QString SurfaceMapView::shortFace(const QString &face)
+{
+    const QString whole = shortWord(face);
+    if (whole != face)
+        return whole;
+    QStringList out;
+    for (const QString &t : face.split(QLatin1Char(' ')))
+        out << shortWord(t);
+    return out.join(QLatin1Char(' '));
+}
+
+QString SurfaceMapView::abbreviate(const QString &text)
+{
+    QStringList out;
+    for (const QString &t : text.split(QLatin1Char(' '), Qt::SkipEmptyParts))
+    {
+        if (t.size() <= 3 || !t.at(0).isLetter())
+        {
+            out << t;
+            continue;
+        }
+        QString a(t.at(0));
+        for (int i = 1; i < t.size(); ++i)
+            if (!QStringLiteral("aeiou").contains(t.at(i).toLower()))
+                a += t.at(i);
+        out << a;
+    }
+    return out.join(QLatin1Char(' '));
+}
+
+/* "Arm 3" is "Arm": a key's number, left off when the word alone is what fits. */
+QString SurfaceMapView::dropNumber(const QString &face)
+{
+    const QString last = face.section(QLatin1Char(' '), -1);
+    bool numeric = false;
+    last.toInt(&numeric);
+    return numeric && face.contains(QLatin1Char(' ')) ? face.section(QLatin1Char(' '), 0, -2) : face;
 }
 
 QString SurfaceMapView::wordsOf(int i) const
@@ -836,6 +888,17 @@ void SurfaceMapView::paintPrinted(QPainter &p)
             }
             continue;
         }
+        if (pr.kind == QLatin1String("strip"))
+        {
+            // A touch strip's LED column: dots, lowest at the bottom.
+            const int n = qMax(4, int(r.height() / qMax(6.0, r.width() * 1.1)));
+            const double d = qMin(r.width(), r.height() / n) * 0.7;
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0x3a, 0x3d, 0x44));
+            for (int k = 0; k < n; ++k)
+                p.drawEllipse(QPointF(r.center().x(), r.bottom() - (k + 0.5) * r.height() / n), d / 2, d / 2);
+            continue;
+        }
         QColor fill = kFree;
         QColor text = kFreeText;
         if (pr.kind == QLatin1String("layer") && pr.colour.isValid())
@@ -850,8 +913,71 @@ void SurfaceMapView::paintPrinted(QPainter &p)
         p.setPen(pen);
         p.drawRoundedRect(r, 4, 4);
         p.setPen(text);
+        if (!m_stripBoard)
+        {
+            /* One line, as large as the key's size gives, down to 8 px; then the short word;
+               never wrapped through a word or cut with a stop. */
+            const double w = r.width() - 6;
+            bool done = false;
+            for (const QString &cand : { pr.face, shortFace(pr.face), dropNumber(shortFace(pr.face)) })
+            {
+                QFont pf = f;
+                for (int size = f.pixelSize(); size >= 8 && !done && !cand.isEmpty(); --size)
+                {
+                    pf.setPixelSize(size);
+                    if (QFontMetricsF(pf).horizontalAdvance(cand) <= w)
+                    {
+                        p.setFont(pf);
+                        p.drawText(r, Qt::AlignCenter, cand);
+                        p.setFont(f);
+                        done = true;
+                    }
+                }
+                if (done)
+                    break;
+            }
+            continue;
+        }
         p.drawText(r, Qt::AlignCenter | Qt::TextWordWrap, pr.face);
     }
+}
+
+/* What the board prints small by the key as its second job (held with
+   Shift): under the key, in the gap the real board leaves there. As large as
+   fits, down to 7 px, then its short word; never cut -- the tooltip has it. */
+void SurfaceMapView::paintSub(QPainter &p, const SurfaceLayout::Control &c, const QRectF &r)
+{
+    m_subPainted.remove(c.channel);
+    if (c.sub.isEmpty())
+        return;
+    const double s = scale();
+    const double room = r.width() + s * 0.5;
+    QFont f = font();
+    QString shown = c.sub;
+    bool fits = false;
+    for (int round = 0; round < 2 && !fits; ++round)
+    {
+        for (int px = qBound(8, int(s * 0.16), 10); px >= 8; --px)
+        {
+            f.setPixelSize(px);
+            if (QFontMetricsF(f).horizontalAdvance(shown) <= room)
+            {
+                fits = true;
+                break;
+            }
+        }
+        if (!fits)
+            shown = shortWord(c.sub);
+    }
+    if (!fits)
+        return;
+    const QFontMetricsF fm(f);
+    p.save();
+    p.setFont(f);
+    p.setPen(QColor(0xdc, 0xe1, 0xe8));
+    p.drawText(QRectF(r.center().x() - room / 2, r.bottom() + 1, room, fm.height() + 1), Qt::AlignHCenter | Qt::AlignTop, shown);
+    p.restore();
+    m_subPainted.insert(c.channel, shown);
 }
 
 void SurfaceMapView::paintCell(QPainter &p, int i)
@@ -861,6 +987,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     const double s = scale();
     const QRectF r = toWidget(c.rect).adjusted(2, 2, -2, -2);
     const bool lit = cell.movedAt >= 0 && m_clock.elapsed() - cell.movedAt < kHighlightMs;
+    paintSub(p, c, r);
 
     QColor fill;
     QColor text = Qt::white;
@@ -932,7 +1059,9 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             const int span = -int(cell.value / 255.0 * 270 * 16);
             p.drawArc(disc.adjusted(-2, -2, 2, 2), 225 * 16, span);
             const double ang = (225 - cell.value / 255.0 * 270) * M_PI / 180.0;
-            p.drawLine(disc.center(), disc.center() + QPointF(std::cos(ang), -std::sin(ang)) * d * 0.42);
+            // The needle is a tick at the rim on a board of knobs, so the knob's name in the middle stays clear of it.
+            const QPointF dir(std::cos(ang), -std::sin(ang));
+            p.drawLine(disc.center() + (m_stripBoard ? QPointF() : dir * d * 0.32), disc.center() + dir * d * 0.42);
         }
         textRect = disc.adjusted(d * 0.12, d * 0.12, -d * 0.12, -d * 0.12);
         if (d < 34)
@@ -1037,10 +1166,11 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
        to what fits with a stop; never the printed legend. A key with no job shows what the
        board prints on it (or its name) if that fits, else nothing: the tooltip and the
        table say the rest. */
-    if (m_stripBoard && !c.isFader() && !c.turns() && !textRect.isEmpty())
+    if (!c.isFader() && !c.turns() && !textRect.isEmpty())
     {
         const int startPx = qMax(8, int(s * 0.2));
-        const double w = r.width() - 2;
+        // A board with a mixer's keys keeps them as they were; any other board leaves its key's edge clear.
+        const double w = r.width() - (m_stripBoard ? 2.0 : qBound(3.0, r.width() * 0.1, 8.0));
         auto fontFor = [&](const QString &text, int *px) {
             QFont tf = font();
             for (int size = startPx; size >= 8; --size)
@@ -1069,9 +1199,54 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             draw(read, tf);
             return;
         }
-        if (px == 0)
+        if (px == 0 && !m_stripBoard && !roleLook)
         {
-            if (!words.isEmpty() && !roleLook)
+            /* Any other board: the whole word, else its short word (a bound job's, or the
+               printed name's), else that without its number, else its first word; never a
+               stub with a stop, and nothing at all when none fits (the tooltip has it). */
+            QStringList tries;
+            if (!words.isEmpty())
+            {
+                /* "Scene: Stab" keeps its NAME ("Stab"), never its kind ("Scene:"). */
+                const QString name = words.contains(QStringLiteral(": ")) ? words.section(QStringLiteral(": "), 1) : words;
+                tries << shortWord(words) << name << shortWord(name) << name.section(QLatin1Char(' '), 0, 0) << abbreviate(name);
+            }
+            else
+            {
+                const QString tail = c.face.section(QLatin1Char(' '), -1);
+                const bool hasDigit = tail.contains(QRegularExpression(QStringLiteral("\\d")));
+                // Pads and long-named keys in a row: the number says which ("1-2", "3") more than the word does.
+                if (hasDigit && c.face.contains(QLatin1Char(' ')) && (tail.contains(QLatin1Char('-')) || dropNumber(c.face).size() >= 5))
+                    tries << shortFace(c.face) << tail;
+                tries << shortFace(c.face) << dropNumber(shortFace(c.face)) << shortFace(dropNumber(c.face)) << dropNumber(c.face)
+                      << (c.legend.isEmpty() ? QString() : c.legend) << abbreviate(shortFace(c.face))
+                      << abbreviate(dropNumber(c.face)) << c.face.section(QLatin1Char(' '), -1) << c.face.left(1);
+            }
+            for (const QString &cand : std::as_const(tries))
+            {
+                if (cand.isEmpty())
+                    continue;
+                tf = fontFor(cand, &px);
+                if (px > 0)
+                {
+                    draw(cand, tf);
+                    return;
+                }
+            }
+            if (c.face.size() <= 2 && words.isEmpty())
+            {
+                // A glyph on a tiny key ("◀"): drawn at the smallest size, the key is its word.
+                tf = font();
+                tf.setPixelSize(8);
+                draw(c.face, tf);
+                return;
+            }
+            m_painted.insert(c.channel, QString());
+            return;
+        }
+        if (px == 0 && !roleLook)
+        {
+            if (!words.isEmpty())
             {
                 const QString shortForm = shortWord(words);
                 tf = fontFor(shortForm, &px);
@@ -1119,9 +1294,9 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         f.setBold(true);
         f.setPixelSize(qMax(11, int(qMin(textRect.height() * 0.5, s * 0.34))));
         f = fitted(f, words, textRect.width());
-        if (m_stripBoard && QFontMetricsF(f).horizontalAdvance(words) > textRect.width())
+        if (QFontMetricsF(f).horizontalAdvance(words) > textRect.width())
         {
-            /* A mixer board's small key ("Shift+STOP"): on two lines, broken
+            /* A small key ("Shift+STOP"): on two lines, broken
                after the "+", a step smaller before anything is cut. */
             const QString two = QString(words).replace(QLatin1Char('+'), QStringLiteral("+ "));
             f = fitted(f, two, textRect.width());
@@ -1169,7 +1344,18 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         f.setBold(!jobWords.isEmpty());
         f = fitted(f, one, textRect.width());
         p.setFont(f);
-        const QString shown = QFontMetricsF(f).elidedText(one, Qt::ElideRight, textRect.width());
+        QString shown = QFontMetricsF(f).elidedText(one, Qt::ElideRight, textRect.width());
+        if (!m_stripBoard && QFontMetricsF(f).horizontalAdvance(one) > textRect.width())
+        {
+            // Never a stub with a stop: the short word, else its number, else nothing.
+            shown.clear();
+            for (const QString &cand : { shortFace(one), dropNumber(one), one.section(QLatin1Char(' '), -1) })
+                if (!cand.isEmpty() && QFontMetricsF(f).horizontalAdvance(cand) <= textRect.width())
+                {
+                    shown = cand;
+                    break;
+                }
+        }
         p.drawText(textRect, Qt::AlignCenter, shown);
         if (!textRect.isEmpty())
             markCut(c.channel, shown, one, f, textRect.width());
@@ -1235,19 +1421,53 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     p.setFont(small);
     const QFontMetricsF sm(small);
     QRectF top(textRect.left(), textRect.top(), textRect.width(), sm.height());
-    p.drawText(top, Qt::AlignLeft | Qt::AlignTop, sm.elidedText(face, Qt::ElideRight, top.width()));
+    QString faceShown = sm.elidedText(face, Qt::ElideRight, top.width());
+    if (!m_stripBoard && sm.horizontalAdvance(face) > top.width())
+    {
+        // "Strip 1" in a narrow strip: the short word, its number alone, never a stub.
+        faceShown.clear();
+        for (const QString &cand : { shortFace(face), dropNumber(face), face.section(QLatin1Char(' '), -1) })
+            if (!cand.isEmpty() && sm.horizontalAdvance(cand) <= top.width())
+            {
+                faceShown = cand;
+                break;
+            }
+    }
+    p.drawText(top, Qt::AlignLeft | Qt::AlignTop, faceShown);
     f.setBold(true);
-    f = fitted(f, jobWords, textRect.width());
+    QString jobShown = jobWords;
+    if (!m_stripBoard)
+    {
+        /* A narrow strip's job: its words if each fits at the smallest size, else the short word
+           (Saturation, Sat), else the name of "Kind: Name", else its consonants; never a word cut. */
+        const QString name = jobWords.contains(QStringLiteral(": ")) ? jobWords.section(QStringLiteral(": "), 1) : jobWords;
+        QFont tf = f;
+        tf.setPixelSize(8);
+        auto fits = [&](const QString &t) {
+            for (const QString &w : t.split(QLatin1Char(' '), Qt::SkipEmptyParts))
+                if (QFontMetricsF(tf).horizontalAdvance(w) > textRect.width())
+                    return false;
+            return true;
+        };
+        if (!fits(jobWords))
+            for (const QString &cand : { shortWord(jobWords), name, shortWord(name), abbreviate(shortWord(name)) })
+                if (!cand.isEmpty() && fits(cand))
+                {
+                    jobShown = cand;
+                    break;
+                }
+    }
+    f = fitted(f, jobShown, textRect.width());
     p.setFont(f);
     const QRectF rest(textRect.left(), top.bottom(), textRect.width(), textRect.bottom() - top.bottom());
     const QFontMetricsF fm(f);
     // Elided to the lines that fit; the tooltip has it whole.
     const int lines = qMax(1, int(rest.height() / fm.height()));
-    QString shown = jobWords;
-    if (fm.boundingRect(rest, Qt::TextWordWrap, jobWords).height() > rest.height() + 0.5)
-        shown = fm.elidedText(jobWords, Qt::ElideRight, rest.width() * lines - fm.averageCharWidth() * 2);
+    QString shown = jobShown;
+    if (fm.boundingRect(rest, Qt::TextWordWrap, jobShown).height() > rest.height() + 0.5)
+        shown = fm.elidedText(jobShown, Qt::ElideRight, rest.width() * lines - fm.averageCharWidth() * 2);
     p.drawText(rest, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, shown);
-    markCut(c.channel, shown, jobWords, f, textRect.width());
+    markCut(c.channel, shown, jobShown, f, textRect.width());
 }
 
 

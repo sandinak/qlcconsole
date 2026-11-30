@@ -478,7 +478,14 @@ a click opens its map.
   **Go** and **Back** keys on the left under the 3 x 4 grid of keys, four
   big encoders over ten strips (a row of keys, the Load keys, the faders, and
   two rows of keys under them). The map is drawn by the app, not copied from
-  a photo.
+  a photo. Each drawing is held to the maker's published size and control
+  counts, and pads and keys are drawn at the size and spacing measured on the
+  board (the APC mini mk2's wide flat pads, the APC64's square ones, the
+  APC40 mkII's wide clip pads). Where the board prints a second job under a key (the
+  APC mini mk2's *Stop All Clips* under Scene 8, *Volume* under Track 1), the
+  map prints it small under the key too, and keys the board has but the app
+  never hears (the APC64's mode keys, the LPD8 mk2's four mode keys, the
+  FaderPort 2's Next, Link, Pan, Channel and Scroll) are drawn dashed.
 - **A table of the controls.** Above each map is a table in the look of the
   Connections lists: one row per control, with **Control**, **Page**,
   **Job**, **Lamp** and **Picks up** (a fader that waits to reach the value

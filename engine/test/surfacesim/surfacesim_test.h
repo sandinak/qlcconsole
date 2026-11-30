@@ -72,6 +72,8 @@ private slots:
      *  placed exactly once, nothing overlapping, no channel the profile
      *  lacks, its roles on a control of the right kind. */
     void everyLayoutHoldsToItsProfile();
+    void theBoardsAreDrawnToTheirMakersFigures();
+    void theBoardsDrawWhatTheyPrint();
     /** The self-test catches a broken layout (a channel missing, one
      *  twice, an overlap, one the profile lacks, a role on nothing). */
     void theLayoutSelfTestCatchesABrokenOne();
