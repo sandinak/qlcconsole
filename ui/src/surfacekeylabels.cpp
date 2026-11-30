@@ -50,26 +50,16 @@
 
 namespace
 {
-/** @p text in @p rect, the font made smaller (not under @p minPx) until it fits, two lines at most. */
-void drawFitted(QPainter &p, const QRectF &rect, const QString &text, QFont f, int flags, double minPx)
+/** @p text in @p rect, fitted (SurfaceKeyLabels::fitLegend(): never an ellipsis); @p mm: device units a millimetre,
+ *  @p f: its pixel size the largest. */
+void drawFitted(QPainter &p, const QRectF &rect, const QString &text, QFont f, int flags, double mm)
 {
-    // A word with no space is shrunk to fit on one line, never broken at its hyphen ("1-" / "Down").
-    const int wrap = text.contains(QLatin1Char(' ')) ? Qt::TextWordWrap : 0;
-    double px = f.pixelSize() > 0 ? f.pixelSize() : 12;
-    for (;;)
-    {
-        f.setPixelSize(qMax(1, int(px)));
-        const QFontMetricsF fm(f);
-        // One word: its own width (boundingRect would clip it to the box and never say it is too wide).
-        const QRectF need = wrap != 0 ? fm.boundingRect(rect, flags | wrap, text)
-                                      : QRectF(0, 0, fm.horizontalAdvance(text), fm.height());
-        if ((need.height() <= rect.height() + 0.5 && need.width() <= rect.width() + 0.5) || px <= minPx)
-            break;
-        px -= 0.5;
-    }
+    const double maxMm = (f.pixelSize() > 0 ? f.pixelSize() : 12) / mm;
+    double used = 0;
+    const QStringList lines = SurfaceKeyLabels::fitLegend(text, QSizeF(rect.width() / mm, rect.height() / mm), maxMm, &used);
+    f.setPixelSize(qMax(1, int(used * mm)));
     p.setFont(f);
-    p.drawText(rect, flags | wrap, wrap != 0 ? QFontMetricsF(f).elidedText(text, Qt::ElideRight, int(rect.width() * 2))
-                                             : QFontMetricsF(f).elidedText(text, Qt::ElideRight, int(rect.width())));
+    p.drawText(rect, flags, lines.join(QLatin1Char('\n')));
 }
 
 QString safeName(const QString &s)
@@ -490,7 +480,7 @@ void drawCut(QPainter &p, const SurfaceKeyLabels::Cut &c, SurfaceKeyLabels::Cove
             f.setPixelSize(int(qMin(pr.height() * 0.4, 4.0 * mm)));
             f.setBold(!part.grey);
             p.setPen((part.grey && cover != SurfaceKeyLabels::ClearInk) ? QColor(0x99, 0x99, 0x99) : QColor(Qt::black));
-            drawFitted(p, pr.adjusted(0.6 * mm, 0.5 * mm, -0.6 * mm, -0.5 * mm), part.text, f, Qt::AlignCenter, 1.2 * mm);
+            drawFitted(p, pr.adjusted(0.6 * mm, 0.5 * mm, -0.6 * mm, -0.5 * mm), part.text, f, Qt::AlignCenter, mm);
         }
         return;
     }
@@ -498,7 +488,7 @@ void drawCut(QPainter &p, const SurfaceKeyLabels::Cut &c, SurfaceKeyLabels::Cove
     f.setPixelSize(int(qMin(r.height() * 0.42, 4.0 * mm)));
     f.setBold(!c.grey);
     p.setPen(cover == SurfaceKeyLabels::FullCover ? (c.grey ? QColor(0xbb, 0xbb, 0xbb) : QColor(Qt::white)) : ink);
-    drawFitted(p, r.adjusted(0.4 * mm, 0.3 * mm, -0.4 * mm, -0.3 * mm), c.text, f, Qt::AlignCenter, 1.2 * mm);
+    drawFitted(p, r.adjusted(0.4 * mm, 0.3 * mm, -0.4 * mm, -0.3 * mm), c.text, f, Qt::AlignCenter, mm);
 }
 
 /** A legend card: the board's drawing with each control's job written on it. */
@@ -552,7 +542,7 @@ void drawCard(QPainter &p, const SurfaceKeyLabels::Page &pg, const SurfaceKeyLab
         QRectF t = r.adjusted(0.2 * mm, 0.2 * mm, -0.2 * mm, -0.2 * mm);
         if (c.kind == SurfaceLayout::Fader || c.kind == SurfaceLayout::CrossFader)
             t = QRectF(r.left(), r.top(), r.width(), qMin(r.height(), 8 * mm));
-        drawFitted(p, t, c.text.isEmpty() ? c.face : c.text, f, Qt::AlignCenter, 1.0 * mm);
+        drawFitted(p, t, c.text.isEmpty() ? c.face : c.text, f, Qt::AlignCenter, mm);
     }
 }
 
@@ -649,6 +639,124 @@ QImage SurfaceKeyLabels::previewPage(const QString &title, const QList<Page> &pa
     return img;
 }
 
+QString SurfaceKeyLabels::abbreviated(const QString &text)
+{
+    static const QList<QPair<QString, QString>> table = {
+        { QStringLiteral("Down"), QStringLiteral("Dn") }, { QStringLiteral("Load"), QStringLiteral("Ld") },
+        { QStringLiteral("Groups"), QStringLiteral("Grps") }, { QStringLiteral("Group"), QStringLiteral("Grp") },
+        { QStringLiteral("Macros"), QStringLiteral("Macs") }, { QStringLiteral("Macro"), QStringLiteral("Mac") },
+        { QStringLiteral("Favorites"), QStringLiteral("Fav") }, { QStringLiteral("Effects"), QStringLiteral("Fx") },
+        { QStringLiteral("Page"), QStringLiteral("Pg") }, { QStringLiteral("Master"), QStringLiteral("Mstr") },
+        { QStringLiteral("Cont"), QStringLiteral("Ct") }, { QStringLiteral("Looks"), QStringLiteral("Lks") } };
+    // Word by word, the hyphens and spaces kept.
+    QString out, word;
+    auto flush = [&]() {
+        if (word.isEmpty())
+            return;
+        QString w = SurfaceMapView::shortWord(word);
+        if (w == word)
+            for (const QPair<QString, QString> &e : table)
+                if (e.first == word)
+                    w = e.second;
+        out += w;
+        word.clear();
+    };
+    for (const QChar c : text)
+    {
+        if (c == QLatin1Char(' ') || c == QLatin1Char('-'))
+        {
+            flush();
+            out += c;
+        }
+        else
+        {
+            word += c;
+        }
+    }
+    flush();
+    return out;
+}
+
+QStringList SurfaceKeyLabels::fitLegend(const QString &text, const QSizeF &boxMm, double maxMm, double *usedMm)
+{
+    const double printMin = 6.0 * 25.4 / 72.0;      // 6 pt, the smallest that prints and reads
+    const double k = 40;                            // measuring pixels a millimetre
+    // The largest size (maxMm down to the printable minimum) at which the lines fit the box; 0: none.
+    auto size = [&](const QStringList &lines) {
+        for (double s = qMax(maxMm, printMin); s >= printMin - 1e-6; s -= 0.1)
+        {
+            QFont f;
+            f.setBold(true);
+            f.setPixelSize(qMax(1, int(s * k)));
+            const QFontMetricsF fm(f);
+            double w = 0;
+            for (const QString &l : lines)
+                w = qMax(w, fm.horizontalAdvance(l));
+            if (w / k <= boxMm.width() + 0.01 && lines.size() * fm.lineSpacing() / k <= boxMm.height() + 0.01)
+                return s;
+        }
+        return 0.0;
+    };
+    // One line, or two broken at a space or a hyphen (the break that leaves the larger size, the even one).
+    auto best = [&](const QString &t, QStringList *lines) {
+        double bestS = size(QStringList(t));
+        *lines = QStringList(t);
+        if (bestS > 0)
+            return bestS;
+        int bestGap = 1 << 20;
+        for (int i = 1; i < t.size() - 1; ++i)
+        {
+            const bool space = t.at(i) == QLatin1Char(' ');
+            if (!space && t.at(i) != QLatin1Char('-'))
+                continue;
+            const QStringList two = { t.left(space ? i : i + 1).trimmed(), t.mid(i + 1).trimmed() };
+            if (two.first().isEmpty() || two.last().isEmpty())
+                continue;
+            const double s = size(two);
+            const int gap = qAbs(two.first().size() - two.last().size());
+            if (s > bestS + 1e-6 || (s > 0 && qAbs(s - bestS) < 1e-6 && gap < bestGap))
+            {
+                bestS = s;
+                bestGap = gap;
+                *lines = two;
+            }
+        }
+        return bestS;
+    };
+    QStringList lines;
+    double s = best(text, &lines);
+    if (s <= 0)
+    {
+        const QString shorter = abbreviated(text);
+        if (shorter != text)
+            s = best(shorter, &lines);
+        if (s <= 0)
+        {
+            // The shortest that fits: the abbreviation's first letters, at the printable minimum.
+            QString t = shorter;
+            while (t.size() > 1 && size(QStringList(t)) <= 0)
+                t.chop(1);
+            lines = QStringList(t);
+            s = printMin;
+        }
+    }
+    if (usedMm != nullptr)
+        *usedMm = qMin(s, maxMm > 0 ? qMax(maxMm, printMin) : s);
+    return lines;
+}
+
+QSizeF SurfaceKeyLabels::legendBoxMm(const QRectF &cutMm, bool stripCell)
+{
+    return stripCell ? QSizeF(cutMm.width() - 1.2, cutMm.height() - 1.0) : QSizeF(cutMm.width() - 0.8, cutMm.height() - 0.6);
+}
+
+QSizeF SurfaceKeyLabels::cardBoxMm(const Cell &cell, double scale)
+{
+    const double w = cell.rect.width() * scale, h = cell.rect.height() * scale;
+    const bool fader = cell.kind == SurfaceLayout::Fader || cell.kind == SurfaceLayout::CrossFader;
+    return fader ? QSizeF(w, qMin(h, 8.0)) : QSizeF(w - 0.4, h - 0.4);
+}
+
 QList<int> SurfaceKeyLabels::tapeWidths()
 {
     return { 12, 18, 24 };
@@ -679,7 +787,7 @@ QImage SurfaceKeyLabels::tapeLabel(const Key &key, int tapeMm)
     QFont f;
     f.setPixelSize(int(h * 0.5));
     f.setBold(true);
-    drawFitted(p, QRectF(1, 1, w - 2, h - 2), key.text.isEmpty() ? key.face : key.text, f, Qt::AlignCenter, 8);
+    drawFitted(p, QRectF(1, 1, w - 2, h - 2), key.text.isEmpty() ? key.face : key.text, f, Qt::AlignCenter, pxMm);
     p.end();
     return img;
 }

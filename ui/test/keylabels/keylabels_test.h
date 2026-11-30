@@ -42,6 +42,9 @@ private slots:
     void theLabelTypeFollowsTheSurface();
     /** A strip a row of faders, 12 mm high, as wide as the row, in pieces the paper takes. */
     void aFaderRowHasItsStrip();
+    /** A printed legend is never cut short with an ellipsis: on every board's sheet (cuts and strip
+     *  cells) and legend card, and for long words in small boxes. It shrinks, wraps, abbreviates. */
+    void noLegendIsEverElided();
     /** Sample PDFs and pictures for the bench (QLC_SHOT_DIR). */
     void samples();
 };

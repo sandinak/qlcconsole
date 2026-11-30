@@ -143,6 +143,21 @@ public:
     static QSizeF paperMm(Paper paper);
     /** The margin all round, millimetres. */
     static double marginMm() { return 10; }
+    /** The words of a legend, in lines, fitted to a box @p boxMm (millimetres) at
+     *  no more than @p maxMm high: a printed label never ends in an ellipsis.
+     *  In this order: the whole text on one line shrunk to the printable minimum
+     *  (6 pt); on two lines, broken at a space or a hyphen; its words
+     *  abbreviated (Down = Dn, Load = Ld ...), again on one line and on two;
+     *  and last the abbreviation cut to the letters that fit. @p usedMm is
+     *  the size it was fitted at (the text's height). */
+    static QStringList fitLegend(const QString &text, const QSizeF &boxMm, double maxMm, double *usedMm = nullptr);
+    /** The box a key's (or a strip cell's) legend gets inside its cut. */
+    static QSizeF legendBoxMm(const QRectF &cutMm, bool stripCell);
+    /** The box a control's legend gets on the card (@p scale: millimetres a grid unit). */
+    static QSizeF cardBoxMm(const Cell &cell, double scale);
+    /** The shortest words a legend may be made of (the card's and the cuts'). */
+    static QString abbreviated(const QString &text);
+
     /** What a board's labels are made as, by default; the ones offered. */
     static Cover defaultCover(int surface);
     static QList<Cover> coversFor(int surface);

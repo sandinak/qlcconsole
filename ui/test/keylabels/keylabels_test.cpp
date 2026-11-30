@@ -340,6 +340,62 @@ void KeyLabels_Test::aFaderRowHasItsStrip()
     }
 }
 
+void KeyLabels_Test::noLegendIsEverElided()
+{
+    auto clean = [](const QStringList &lines, const QString &what) {
+        QVERIFY2(!lines.isEmpty() && !lines.join(QString()).isEmpty(), qPrintable(what));
+        const QString all = lines.join(QLatin1Char(' '));
+        QVERIFY2(!all.contains(QStringLiteral("\u2026")) && !all.contains(QStringLiteral("...")), qPrintable(what + ": " + all));
+    };
+    // The words that were cut: half-inch keys and a long job.
+    for (const QString &w : { QStringLiteral("1-Load"), QStringLiteral("10-Down"), QStringLiteral("Groups"),
+                              QStringLiteral("Macros"), QStringLiteral("Favorites"), QStringLiteral("Fade and stop (10 s)"),
+                              QStringLiteral("Next Song")})
+        for (const QSizeF &box : { QSizeF(12.5, 12.5), QSizeF(9.0, 5.0), QSizeF(6.0, 4.0) })
+        {
+            double used = 0;
+            const QStringList lines = KL::fitLegend(w, box, 4.0, &used);
+            clean(lines, w);
+            QVERIFY2(used >= 6.0 * 25.4 / 72.0 - 0.01, qPrintable(w));      // never under 6 pt
+        }
+    // A word that fits stays itself; one too wide shrinks first, then wraps, then is abbreviated.
+    QCOMPARE(KL::fitLegend(QStringLiteral("GO"), QSizeF(12, 12), 4.0), QStringList({ QStringLiteral("GO") }));
+    QCOMPARE(KL::fitLegend(QStringLiteral("Pre Page"), QSizeF(12, 12), 4.0).size(), 1);
+    QCOMPARE(KL::fitLegend(QStringLiteral("Pre Page"), QSizeF(7, 10), 4.0), QStringList({ QStringLiteral("Pre"), QStringLiteral("Page") }));
+    QCOMPARE(KL::fitLegend(QStringLiteral("10-Down"), QSizeF(5, 4), 4.0).join(QString()).contains(QStringLiteral("Down")), false);
+
+    // Every board, both papers, each ink; a long job on every key.
+    const QStringList boards = { QStringLiteral("Akai APC Mini mk2"), QStringLiteral("Akai APC64"),
+                                 QStringLiteral("Akai APC40 mkII"), QStringLiteral("Akai LPD8 mk2"),
+                                 QStringLiteral("PMJ Black 1"), QStringLiteral("PreSonus FaderPort 2"),
+                                 QStringLiteral("MaizeDMX Playback Controller"), QStringLiteral("iCON P1-M") };
+    for (const QString &profile : boards)
+        for (const QString &job : { QString(), QStringLiteral("Fade and stop (10 s)") })
+        {
+            const SurfaceLayout layout = SurfaceLayout::forProfile(profile);
+            QVERIFY2(layout.isValid(), qPrintable(profile));
+            const QList<KL::Page> pages = KL::pagesOf(layout, PageSet(), [job](quint32) { return job; });
+            for (KL::Paper paper : { KL::Letter, KL::A4 })
+                for (KL::Cover cover : { KL::OnTop, KL::ClearInk, KL::FullCover })
+                    for (const KL::OutPage &op : KL::plan(pages, optionsFor(paper, cover)))
+                    {
+                        for (const KL::Cut &c : op.cuts)
+                        {
+                            if (c.strip)
+                                for (const KL::Cut &part : c.parts)
+                                    clean(KL::fitLegend(part.text, KL::legendBoxMm(part.mm, true), 4.0), profile + " strip " + part.text);
+                            else
+                                clean(KL::fitLegend(c.text, KL::legendBoxMm(c.mm, false), 4.0), profile + " key " + c.text);
+                        }
+                        if (op.kind == KL::OutPage::Legend)
+                            for (const KL::Cell &cell : pages.first().cells)
+                                clean(KL::fitLegend(cell.text.isEmpty() ? cell.face : cell.text,
+                                                    KL::cardBoxMm(cell, op.scale), 3.2),
+                                      profile + " card " + cell.face);
+                    }
+        }
+}
+
 void KeyLabels_Test::samples()
 {
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
