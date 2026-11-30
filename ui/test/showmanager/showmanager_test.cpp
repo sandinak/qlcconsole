@@ -561,6 +561,18 @@ void ShowManager_Test::spacePlaysAndStopsTheSong()
     QVERIFY(!song->isRunning());
     QCOMPARE(chipWord(chip), QStringLiteral("Play"));
 
+    // The chip out of sight (folded into the bar's » on a narrow window):
+    // Space still plays and stops.
+    chip->hide();
+    QTest::keyClick(view, Qt::Key_Space);
+    ticks(10);
+    QVERIFY(m_show->isRunning());
+    QVERIFY(song->isRunning());
+    QTest::keyClick(view, Qt::Key_Space);
+    ticks(5);
+    QVERIFY(!song->isRunning());
+    chip->show();
+
     // A text field keeps its Space: the BPM box and a line edit type it.
     QLineEdit *field = new QLineEdit(m_manager);
     field->show();
