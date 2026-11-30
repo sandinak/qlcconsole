@@ -1231,6 +1231,14 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
                     return;
                 }
             }
+            if (c.face.size() <= 2 && words.isEmpty())
+            {
+                // A glyph on a tiny key ("◀"): drawn at the smallest size, the key is its word.
+                tf = font();
+                tf.setPixelSize(8);
+                draw(c.face, tf);
+                return;
+            }
             m_painted.insert(c.channel, QString());
             return;
         }
