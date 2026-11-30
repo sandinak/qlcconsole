@@ -10,7 +10,7 @@
     "groups": [5, "10 faders, Groups page"],
     "cues": [3, "page keys"],
     "timeline": [0, "no transport"],
-    "build": [4, "4 encoders + 10 faders"]
+    "build": [4, "4 turn knobs + 10 faders"]
   }},
   "width": 14.0,
   "height": 10.4,

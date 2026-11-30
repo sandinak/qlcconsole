@@ -2406,6 +2406,8 @@ void SurfaceMap_Test::aBoardsNameShowsItsRatings()
         settle();
         QLabel *title = maps->findChild<QLabel *>(QStringLiteral("surfaceMapTitle0"));
         QVERIFY(title != nullptr);
+        // A visible pointer to them, next to the name.
+        QVERIFY2(title->text().contains(QStringLiteral(">Ratings</a>")), qPrintable(title->text()));
         const QString tip = title->toolTip();
         QVERIFY2(tip.contains(QStringLiteral("APC40 mkII")), qPrintable(tip));
         QVERIFY2(tip.contains(QStringLiteral("Cue list")) && tip.contains(QStringLiteral("40 RGB pads")), qPrintable(tip));

@@ -6,11 +6,11 @@
   "ratings": {"order": 5, "cells": {
     "go": [3, "pads all alike: sticker"],
     "stop": [3, "Pad 1 + Pad 8"],
-    "gm": [2, "knob stops short"],
-    "groups": [2, "knobs"],
+    "gm": [2, "the knob does not reach full travel"],
+    "groups": [2, "knobs, no fader"],
     "cues": [2, "8 pads"],
     "timeline": [0, "no transport"],
-    "build": [2, "8 knobs"]
+    "build": [2, "8 knobs, no ring lights"]
   }},
   "width": 30.6,
   "height": 8.1,

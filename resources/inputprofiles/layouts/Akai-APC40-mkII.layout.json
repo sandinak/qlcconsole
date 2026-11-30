@@ -10,7 +10,7 @@
     "groups": [4, "8 faders, no motors"],
     "cues": [5, "40 RGB pads"],
     "timeline": [1, "no scrub"],
-    "build": [5, "16 ring knobs + faders"]
+    "build": [5, "16 knobs with light rings + faders"]
   }},
   "shift": 226,
   "width": 13.16,

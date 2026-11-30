@@ -10,7 +10,7 @@
     "groups": [0, "one fader, never per channel"],
     "cues": [3, "Prev/Next song"],
     "timeline": [3, "transport, markers, scrub"],
-    "build": [2, "one encoder, mode keys"]
+    "build": [2, "one turn knob, mode keys"]
   }},
   "width": 7.54,
   "height": 9.92,

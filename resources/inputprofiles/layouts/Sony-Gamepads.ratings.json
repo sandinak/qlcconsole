@@ -6,7 +6,7 @@
     "stop": [5, "four-control chord, every pad"],
     "gm": [0, "no fader"],
     "groups": [0, "no fader"],
-    "cues": [1, "Sub GO only, no list changes"],
+    "cues": [1, "sub-cue GO only, cannot change songs"],
     "timeline": [0, "no transport"],
     "build": [3, "focus, follow spot"]
   }}

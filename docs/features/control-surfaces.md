@@ -189,15 +189,15 @@ line.
 <!-- ratings:begin (generated from the layouts' "ratings"; QLC_REGEN_RATINGS=1 surfaceratings_test rewrites it) -->
 | Board | GO / Back | E-stop | GM | Group levels | Cue list | Timeline | Programming |
 |---|---|---|---|---|---|---|---|
-| **iCON P1-M** | **5**: big lit Play/Rew | **4**: STOP + RECORD together, on every layer | **3**: fader 8 is the GM only while Master is lit, else group 8 | **5**: 8 motor faders, banks by 8, meters | **4**: screen panels for songs and Sub GO | **5**: a track per fader, transport, jog | **4**: 8 V-Pots, no rings |
-| **APC40 mkII** | **4**: Play/Record, DAW labels (sticker) | **4**: own key, away from GO | **4**: Master fader, picks up | **4**: 8 faders, no motors | **5**: 40 RGB pads | **1**: no scrub | **5**: 16 ring knobs + faders |
-| **APC64** | **4**: Play/Record | **4**: Shift + Stop All Clips | **3**: touch strip, follows only near the dot | **3**: touch strips | **5**: 64 pads + display | **1**: no scrub | **3**: strips + 1 encoder |
+| **iCON P1-M** | **5**: big lit Play/Rew | **4**: STOP + RECORD together, on every layer | **3**: fader 8 is the GM only while Master is lit, else group 8 | **5**: 8 motor faders, pages of 8 groups, level lights | **4**: touchscreen buttons for songs and the sub-cue GO | **5**: a track per fader, transport, jog | **4**: 8 turn knobs (no light rings) |
+| **APC40 mkII** | **4**: Play/Record, DAW labels (sticker) | **4**: own key, away from GO | **4**: Master fader, picks up | **4**: 8 faders, no motors | **5**: 40 RGB pads | **1**: no scrub | **5**: 16 knobs with light rings + faders |
+| **APC64** | **4**: Play/Record | **4**: Shift + Stop All Clips | **3**: touch strip, follows only near the dot | **3**: touch strips | **5**: 64 pads + display | **1**: no scrub | **3**: touch strips + 1 turn knob |
 | **APC mini mk2** | **3**: small scene keys | **4**: Shift + Scene 8, the release guarded too | **4**: fader 9, short throw | **4**: 8 faders, short throw | **4**: 64 pads | **0**: no transport | **2**: faders only |
-| **Akai LPD8 mk2** | **3**: pads all alike: sticker | **3**: Pad 1 + Pad 8 | **2**: knob stops short | **2**: knobs | **2**: 8 pads | **0**: no transport | **2**: 8 knobs |
-| **MaizeDMX Playback Controller** | **5**: big GO/BACK | **4**: X10 | **5**: own GM fader | **5**: 10 faders + flash keys | **4**: X keys | **0**: no transport | **3**: faders, no encoders |
-| **PMJ Black 1** | **5**: own Go/Back | **3**: Set + O together; no stop key of its own | **5**: own Master | **5**: 10 faders, Groups page | **3**: page keys | **0**: no transport | **4**: 4 encoders + 10 faders |
-| **PreSonus FaderPort 2** | **4**: Play/Rew | **4**: Shift + Stop | **5**: long motor fader, touch | **0**: one fader, never per channel | **3**: Prev/Next song | **3**: transport, markers, scrub | **2**: one encoder, mode keys |
-| **DualSense / DS4** | **5**: armed LT+A/B, from anywhere | **5**: four-control chord, every pad | **0**: no fader | **0**: no fader | **1**: Sub GO only, no list changes | **0**: no transport | **3**: focus, follow spot |
+| **Akai LPD8 mk2** | **3**: pads all alike: sticker | **3**: Pad 1 + Pad 8 | **2**: the knob does not reach full travel | **2**: knobs, no fader | **2**: 8 pads | **0**: no transport | **2**: 8 knobs, no ring lights |
+| **MaizeDMX Playback Controller** | **5**: big GO/BACK | **4**: its own STOP key (X10) | **5**: own GM fader | **5**: 10 faders + flash keys | **4**: the X playback keys | **0**: no transport | **3**: faders, no turn knobs |
+| **PMJ Black 1** | **5**: own Go/Back | **3**: Set + O together; no stop key of its own | **5**: own Master | **5**: 10 faders, Groups page | **3**: page keys | **0**: no transport | **4**: 4 turn knobs + 10 faders |
+| **PreSonus FaderPort 2** | **4**: Play/Rew | **4**: Shift + Stop | **5**: long motor fader, touch | **0**: one fader, never per channel | **3**: Prev/Next song | **3**: transport, markers, scrub | **2**: one turn knob, mode keys |
+| **DualSense / DS4** | **5**: armed LT+A/B, from anywhere | **5**: four-control chord, every pad | **0**: no fader | **0**: no fader | **1**: sub-cue GO only, cannot change songs | **0**: no transport | **3**: focus, follow spot |
 <!-- ratings:end -->
 
 What to pick, in one line each:

@@ -10,7 +10,7 @@
     "groups": [3, "touch strips"],
     "cues": [5, "64 pads + display"],
     "timeline": [1, "no scrub"],
-    "build": [3, "strips + 1 encoder"]
+    "build": [3, "touch strips + 1 turn knob"]
   }},
   "width": 15.62,
   "height": 11.4,
