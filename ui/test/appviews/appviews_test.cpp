@@ -942,7 +942,7 @@ void AppViews_Test::theRunTabIsTheCueRunner()
     QVERIFY(runner != nullptr);
     QCOMPARE(runner->runnerSize(), CueRunner::Full);
     QCOMPARE(runner->follow(), ShowTree::invalidId());    // the current production
-    QCOMPARE(page->property("helpTopic").toString(), QString("show-tree.md#the-cue-runner"));
+    QCOMPARE(page->property("helpTopic").toString(), QString("show-tree.md#the-run-tab"));
     // The others are numbered by the view too (⇧⌘6 is the Virtual Console).
     foreach (QAction *a, m_app->m_windowJumps)
         if (a->data().toString() == QLatin1String("Virtual Console"))

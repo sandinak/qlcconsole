@@ -16,6 +16,30 @@ and **Check for Updates…**. In the help window ◀ ▶ go back and forward,
 have a word, with how often. The numbered pictures are shrunk to fit the
 page — click one to see it full size.
 
+## Installing
+
+qlcconsole is free and runs on a Mac, Windows and Linux; you need no
+lighting hardware to learn it or to build a show. Download it from the
+[Releases page](https://github.com/sandinak/qlcconsole/releases): under the
+newest release's **Assets**, pick your computer's file.
+
+| Computer | File | To install |
+|---|---|---|
+| Mac (macOS 12 or later, Apple or Intel chip) | `….dmg` | Open it and drag **qlcconsole** to **Applications**. It is signed and notarized, so it opens like any app. |
+| Windows 10 or 11 (64-bit) | `…-win64-setup.exe` | Run it. The installer isn't code-signed yet, so Windows warns first: **More info ▸ Run anyway**. |
+| Linux (64-bit Intel or AMD) | `….AppImage` | Make it executable (`chmod +x`, or Properties ▸ *Allow executing*) and run it. |
+
+Each release has a `SHA256SUMS` file to check a download against. The Mac
+is the main platform, the one shows are run on; the Windows and Linux
+builds are made on every release and tested less. A Raspberry Pi 5 runs it
+too, from a package built on the Pi. A Chromebook runs the Linux build only
+with its Linux environment turned on and an Intel or AMD chip.
+
+Once installed, the app checks for new versions itself and installs them
+when you quit, never during a show ([Software updates](updates.md)). How
+much a computer can drive, and how to keep its output steady:
+[Tuning your computer](system-tuning.md).
+
 ## Starting the app
 
 Open **qlcconsole** like any app. A small window shows what it's loading
@@ -235,9 +259,34 @@ The tabs follow the order a show is built in:
 | **Shows** | The timeline: tracks, sequences, cues, timecode | [Shows](shows.md) |
 | **Virtual Console** | The operator's surface | stock QLC+ |
 | **Simple Desk** | Raw channel faders | stock QLC+ |
-| **Run** | The operator's full-screen cue runner | [Show Tree](show-tree.md#the-cue-runner) |
+| **Run** | The operator's full-screen cue runner | [Show Tree](show-tree.md#the-run-tab) |
 
 Which of these you see depends on the view (below).
+
+### Design and Operate
+
+The app is always in one of two modes, and the mode decides what a click
+can do. **Design** is for building: you see what you make, and nothing
+you didn't start runs. **Operate** is for the show: it runs for real and
+the things that could spoil it are locked. Switch with **⌘F12**, the top
+bar's **Design | Operate** switch or the footer's mode chip; a show can
+open straight into Operate (**File ▸ Show Settings ▸ Open this show in
+Operate**, or **-p**).
+
+| | Design | Operate |
+|---|---|---|
+| The patch (Fixtures, Connections) | Edit freely | Locked: a bar says *Operate: the patch is locked*, with a **Design** button |
+| The Workbench and Show Tree previews | Play live on the rig, so you see what you build | Blind: the stage keeps the show until you click **Play Live** |
+| GO | Works, for trying a list out (a line offers **Switch to Operate**) | Runs the show |
+| Show-only fixtures (lasers, foggers, flame, curtains) | Held: nothing fires them | Fire only from the show: a GO, or a Simple Desk channel you move |
+| Triggers, a board's keys, a VC button's input | Only what is armed (selected) | All of them |
+| A Blackout key on a board | One press (by default) | Held for a second (by default: Settings ▸ General ▸ Show Controls) |
+| Going back to the other mode | — | Asks for the show's PIN when one is set |
+
+The Grand Master, the emergency stop and the footer's **Stop** work in
+both. Going back to Design while cues run asks first: **Yes** stops them
+all. See [Running the show](#running-the-show) and
+[Show only](fixture-manager.md#output-rules).
 
 ### Views
 

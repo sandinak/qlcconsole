@@ -232,6 +232,8 @@ QString HelpBrowser::movedHeading(const QString &file, const QString &fragment)
         { QStringLiteral("focus-calls.md#a-focus-call-cue-pre-show"), QStringLiteral("a-venue-focus-cue-pre-show") },
         { QStringLiteral("refine.md#on-a-build-scene"), QStringLiteral("focus-this-look-on-a-build-scene") },
         { QStringLiteral("refine.md#refine-during-the-show"), QStringLiteral("focusing-during-the-show") },
+        // The Run tab's own section (it was "The cue runner").
+        { QStringLiteral("show-tree.md#the-cue-runner"), QStringLiteral("the-run-tab") },
     };
     return moved.value(file + QLatin1Char('#') + fragment, fragment);
 }

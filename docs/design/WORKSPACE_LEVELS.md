@@ -170,7 +170,7 @@ Names come from the UI as built (the files named) and from
 | Command line | shown; a command for a hidden item answers with its level and a Switch | shown | shown |
 | Cue Sheet… / tracking sheet, Running Order…, Numbering | shown (paper is part of running a show) | shown | shown |
 
-### Run ([cuerunner.cpp](../../ui/src/cuerunner.cpp), [show-tree.md § The cue runner](../features/show-tree.md#the-cue-runner))
+### Run ([cuerunner.cpp](../../ui/src/cuerunner.cpp), [show-tree.md § The cue runner](../features/show-tree.md#the-run-tab))
 
 | Item | Student | Standard | Advanced |
 |---|---|---|---|

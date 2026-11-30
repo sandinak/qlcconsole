@@ -686,16 +686,7 @@ Operate, as a show's trigger does.
   Control…**; a scene or effect in the Classic QLC+ view) or from the
   control's click.
 
-The **MaizeDMX Playback Controller** shows up as **USB2.0-MIDI** (a name many
-USB MIDI boxes share): patch it with the profile **MaizeDMX Playback
-Controller**. The map and its default roles come from the profile, never the
-port's name. Its **BO** key is printed Blackout; the map says *Blackout
-(coming)*. Give it **Blackout** on the map: it follows the Blackout key
-guard ([A Blackout key](#a-blackout-key)), as every board does. The small circles above the
-faders (*LED 1* to *LED 11*) are lights on the board, not knobs: the map
-draws them as lamps. **X7** is its **Colour** page and **X9** its **Move**
-page (see [Pages](#pages)), each lit while it is on; its lamps need its
-feedback line patched.
+The MaizeDMX's set-up, its keys and its lamps: [its own section](#the-maizedmx-playback-controller).
 
 ## The PreSonus FaderPort 2
 
@@ -987,6 +978,109 @@ expect to be Shift, and read its **IN** line; the same for **TRACK** (note
 manual and its iMap notes give Port 1 to the DAW layer; for its sibling
 boards the other ports are the second and third DAW layers and iMap's own
 (Port 4). qlcconsole uses Port 1 only.
+
+## The Akai APC40 mkII
+
+The board for building looks: sixteen knobs with light rings, nine
+faders and forty colour pads. It runs a cue list well too (the pads), but
+it has no transport to scrub a timeline.
+
+- **Plugged in, it sets itself up.** A notice says *Akai APC40 mkII ready
+  on universe N*, with **Undo**, and an **APC40** chip appears in the
+  footer. The app sends it into Ableton mode (the pads take the app's
+  lights and stop toggling their own) when it is patched, after a replug
+  and after the computer wakes; **▾ ▸ Send Init Again** on its chip sends
+  it now. Patch it by hand on MIDI channel **Omni**, with the profile
+  **Akai-APC40-mkII** and its feedback line: each track's fader and
+  buttons send on that track's own MIDI channel (1-8, the master on 9),
+  so on one channel only track 1 is heard.
+- **This computer's jobs** (the first time it is patched here): **PLAY**
+  is GO, **RECORD** is Back, **STOP ALL CLIPS** is STOP and the
+  **MASTER** fader is the Grand Master. A role you set yourself is kept.
+- **The stop** is **STOP ALL CLIPS**, its own key, away from GO and Back.
+  **Shift** (bottom right, beside **Bank**) is its Shift for the jobs that
+  take two controls, such as Fade and stop.
+- **Pages** for building: **Pan** switches the device knobs to **Move**
+  (pan, tilt, focus, zoom, gobo) and **Sends** to **Beam** (zoom, focus,
+  iris, frost, strobe, shutter, prism); faders 1-6 are red, green, blue,
+  white, amber and UV on every page. See [Pages](#pages). The encoder bank
+  has an **APC40 (knobs)** preset.
+- **Pads.** Give a clip pad a cue, a hit or a scene with **Assign to
+  Control…**; its light says what it does ([What a control's light
+  says](#what-a-controls-light-says)). **Print Key Labels…** makes labels
+  cut to its clip pads and clip-stop keys.
+
+## The Akai APC64
+
+Sixty-four pads and a display make it a good cue board; its faders are
+touch strips, so it is weaker for running levels by hand.
+
+- **Plugged in, it sets itself up** on its **APC64 DAW** port (its other
+  ports, *Notes*, *MIDI* and *Custom*, are listed under it as part of the
+  board and need nothing). The app takes its display and writes *qlc* and
+  *console* on it; when the app closes the display is given back. Its pads
+  match the app only in **Session** mode, which no message can set: press
+  **SESSION** on the board. **Check Mode** in its set-up says so if it is
+  not.
+- **This computer's jobs**: **PLAY** is GO, **RECORD** is Back,
+  **Shift + STOP ALL CLIPS** is STOP and touch strip 8 is the Grand Master.
+- **The stop** takes two keys: hold **Shift** and press **Stop All Clips**
+  (Launch 8). The key alone does nothing and the footer says *APC64: Shift
+  + Stop All Clips stops.* After a stop, **Shift + Play** releases it.
+- **The Grand Master strip waits for its dot.** Strip 8 takes a touch only
+  near its lit dot, so a brush elsewhere on the strip changes nothing
+  ([A touch strip waits for the dot](#a-fader-is-picked-up-before-it-follows)).
+- **Pages**: turn the **encoder** for **Colour** (strips 1-7: red, green,
+  blue, white, amber, UV, intensity) or **Move** (pan, tilt, zoom, focus,
+  iris, gobo, intensity). The pads stay free for cues and hits.
+
+## The Akai APC mini mk2
+
+Small and cheap: eight short faders, a master fader and sixty-four pads.
+A good fader box for group levels; its scene keys are small for calling
+GO, and it has no transport.
+
+- **Plugged in, it sets itself up** on its *Control* port (its *Notes*
+  port is listed under it, not used).
+- **This computer's jobs**: the scene column's top key, **Scene 1** (printed
+  *Clip Stop*), is GO, **Scene 2** (*Solo*) is Back, **Slider 9** is the
+  Grand Master. **Left** and **Right** page the faders between **Colour**
+  and **Move**, each lit when there is a page that way.
+- **The stop** takes two keys: hold **Shift** and press **Scene 8**
+  (printed *Stop All Clips*). The key alone does nothing and the footer
+  says *APC mini: Shift + Scene 8 stops.* After a stop, **Shift + Scene 1**
+  releases it. **Shift** is only ever a Shift.
+- **Pads.** Give a pad a cue, a hit or a scene with **Assign to
+  Control…**; the pads light in colour. **Print Key Labels…** makes labels
+  cut to its pads (on top of the pad, or clear film so the light shows
+  through).
+
+## The MaizeDMX Playback Controller
+
+Built for running a show: big **GO** and **BACK** keys, ten faders with
+flash keys and its own Grand Master fader. No transport and no turning
+knobs.
+
+- **Plugged in, it asks once.** It shows up as **USB2.0-MIDI**, a name many
+  USB MIDI boxes share, so a notice asks *USB2.0-MIDI Port 1: is this a
+  MaizeDMX Playback Controller?* **Use It** sets it up with its profile
+  **MaizeDMX Playback Controller** and its feedback line; after that it is
+  set up by itself. The map and its jobs come from the profile, never the
+  port's name.
+- **This computer's jobs**: **GO** and **BACK** are GO and Back, **X10**
+  is STOP and the **GM** fader is the Grand Master.
+- **The stop** is **X10**, its own key, away from GO and BACK.
+- **Blackout.** Its **BO** key is printed Blackout; the map says *Blackout
+  (coming)*. Give it **Blackout** on the map: it follows the Blackout key
+  guard ([A Blackout key](#a-blackout-key)), as every board does.
+- **Lamps.** The small circles above the faders (*LED 1* to *LED 11*) are
+  lights, not knobs: the map draws them as lamps. Its keys light by the
+  note they send, once its feedback line is patched; **▾ ▸ Lamp Test** on
+  its chip lights each in turn.
+- **Pages**: **X7** is **Colour** (faders 1-6 red, green, blue, white,
+  amber, UV; 7, 8 hue and saturation; 10 intensity) and **X9** is **Move**
+  (pan, tilt, zoom, focus, iris, gobo, gobo rotation, frost), each lit
+  while it is on. See [Pages](#pages).
 
 ## Pages
 
@@ -1601,26 +1695,9 @@ and the port.*
 
 ## Other surfaces
 
-- **Akai APC40 mk2**: the input profile **Akai-APC40-mkII** gives the pads
-  their LED feedback. Patch it on MIDI channel **Omni**: each track's fader
-  and buttons send on that track's own MIDI channel (1-8, the master on 9),
-  so on one channel only track 1 is heard. For the pads to take the lights
-  and stop toggling their own, the APC must be in Ableton mode: the app
-  sends it when the APC is patched, after a replug and a wake ([Setting up
-  a controller](#setting-up-a-controller)). Learn a clip pad on a cue, a hit or a scene; the
-  encoder bank has an **APC40 (knobs)** preset.
-- **Akai APC64**: press **SESSION** on the board and patch its **APC64 DAW**
-  MIDI port with the input profile **Akai APC64**: everything is on that one
-  port. Its 64 pads send on MIDI channel 7 and its buttons on channel 1 (the
-  same note numbers, kept apart by channel), its 8 touch strips as pitch bend
-  on channels 1-8, its encoder relative. A pad's light takes the Akai colour
-  palette by its value. The encoder turns and pushes (one control on the
-  map, **Encoder (push)**, free for now); its screen shows three short
-  lines (*qlc*, *console*, then the page or role).
-- **MaizeDMX Playback Controller**: the input profile **MaizeDMX Playback
-  Controller** (ten strips of three keys, an LED and a fader; the master
-  column; ten X keys; GO and BACK). Its keys light by the note they send.
-  See [The surface map](#the-surface-map) for its default roles.
+- **Akai APC40 mkII**, **APC64** and the **MaizeDMX Playback Controller**:
+  see their own sections ([APC40 mkII](#the-akai-apc40-mkii),
+  [APC64](#the-akai-apc64), [MaizeDMX](#the-maizedmx-playback-controller)).
 - **Behringer X-Touch Mini**: no input profile yet. Set the unit to
   *Standard* mode, layer A, encoders *Relative 1*; patch it as an input; the
   encoder bank has an **X-Touch Mini** preset.

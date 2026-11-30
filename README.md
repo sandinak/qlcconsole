@@ -69,7 +69,7 @@ stage-side focus. What it promises QLC+ 4 users is in
 | Make looks, effects and scenes | [Build](docs/features/build.md), [Effects](docs/features/effects.md) |
 | Focus the rig in a room | [Venue focus](docs/features/focus-calls.md) |
 | Move one show between rooms | [Venues](docs/features/venues.md) |
-| Run the show | [Run tab](docs/features/show-tree.md#the-cue-runner), [game controller](docs/features/show-control.md#go-from-the-game-controller-pad-run), [phone and Steam Deck](docs/features/gamepad-remote.md), [QLab](docs/features/show-control.md) |
+| Run the show | [Run tab](docs/features/show-tree.md#the-run-tab), [game controller](docs/features/show-control.md#go-from-the-game-controller-pad-run), [phone and Steam Deck](docs/features/gamepad-remote.md), [QLab](docs/features/show-control.md) |
 | Check the show before the house opens | [Before the house opens](docs/features/dress-rehearsal.md) |
 | Teach it | [The course](docs/course/README.md) |
 
@@ -210,7 +210,7 @@ Back, Sub GO, Pause and Stop targets, with GO on the keyboard. The
 and **Operate** keep a running show from being edited by accident, and
 the readiness footer says *Ready* only when nothing is unpatched,
 clashing or unrouted.
-→ [The cue runner](docs/features/show-tree.md#the-cue-runner)
+→ [The Run tab](docs/features/show-tree.md#the-run-tab)
 
 ### Three views: Classic QLC+, qlcconsole, Everything
 

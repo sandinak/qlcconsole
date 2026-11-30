@@ -769,7 +769,7 @@ void App::init()
             { QStringLiteral("Shows"),           QStringLiteral("shows.md") },
             { QStringLiteral("Virtual Console"), QStringLiteral("getting-started.md#running-the-show") },
             { QStringLiteral("Simple Desk"),     QStringLiteral("getting-started.md#running-the-show") },
-            { QStringLiteral("Run"),             QStringLiteral("show-tree.md#the-cue-runner") } };
+            { QStringLiteral("Run"),             QStringLiteral("show-tree.md#the-run-tab") } };
         if (!w->property("helpTopic").isValid())
             w->setProperty("helpTopic", guide.value(text, QStringLiteral("getting-started.md")));
         // Stored as tab data (travels with the tab through detach/reattach's

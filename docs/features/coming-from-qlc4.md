@@ -42,7 +42,7 @@ any of it.
 | | What it does for you | Guide |
 |---|---|---|
 | **Show Tree** | The show written as cue lists, cues and layers, with tracking (a cue carries on what it doesn't change), Block / Cue-only, cue numbers, move in black, sub-cues and hits for busking. The scenes and chaser behind it are made for you | [Show Tree](show-tree.md) |
-| **Run tab** | A full-screen cue runner: GO, Back, Sub GO, STANDBY, what the next cue changes; the same runner as a VC widget (**Cue Runner**). GO is ⌘↩ from any window | [The cue runner](show-tree.md#the-cue-runner) |
+| **Run tab** | A full-screen cue runner: GO, Back, Sub GO, STANDBY, what the next cue changes; the same runner as a VC widget (**Cue Runner**). GO is ⌘↩ from any window | [The Run tab](show-tree.md#the-run-tab) |
 | **Build and the Workbench** | Scenes made of looks (palettes on fixture groups) instead of raw channel values; a collection or chaser edited as layers, with a live preview and one undo history | [Build](build.md) |
 | **Palettes and effects** | Reusable colour, dimmer, position, beam, gobo and effect palettes; an effect designer and a library of built-in effects that take the look's colours | [Effects](effects.md) |
 | **Lighting Studio** | The plot: trusses, towers, risers and scenery, fixtures hung on them, the network and cable runs, a 3D **Rig Overview** (⇧⌘R) lit by the show | [Lighting Studio](lighting-studio.md) |

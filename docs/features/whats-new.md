@@ -903,7 +903,7 @@ their house lights, relays and subs.
   [The Library](show-tree.md#the-library).
 - **The Cue Runner widget** takes a controller input and a key for each
   action in a new **External Input** tab, and gives the cue information
-  the room as it grows. See [The cue runner](show-tree.md#the-cue-runner).
+  the room as it grows. See [The Run tab](show-tree.md#the-run-tab).
 
 - **Hits.** The busking states beside the cue lists are **Hits** now
   (**+ Hit**, the **Hits** section, **Adopt as a Hit**, **Copy to a Hit**,
@@ -1339,7 +1339,7 @@ their house lights, relays and subs.
   sub-cues answer to their numbers. Typed: `production …`, `main`, `sub …`,
   `follow`, `subgo`. See [Productions](show-tree.md#productions),
   [Sub-cues](show-tree.md#sub-cues) and
-  [The cue runner](show-tree.md#the-cue-runner).
+  [The Run tab](show-tree.md#the-run-tab).
 - **Looks (busking) and palettes in the Library.** A production now has a
   **Looks** section beside its cue lists: looks built with the same layers
   and rows as cues, which never track and play from VC buttons over

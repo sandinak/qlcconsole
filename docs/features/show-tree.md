@@ -22,7 +22,7 @@ as cues. Everything is in one tree:
   plays ([Productions](#productions)). A cue can have **sub-cues** 4.1,
   4.2… that **Sub GO** steps through ([Sub-cues](#sub-cues)). The **Run**
   tab and the **Cue Runner** VC widget play it all
-  ([The cue runner](#the-cue-runner)).
+  ([The Run tab](#the-run-tab)).
 
 **The Build tab works alongside it** (in the Everything view; the
 qlcconsole view hides it and the Show Tree borrows its Workbench and
@@ -2923,11 +2923,24 @@ so). The menu has one item for it, its words following the selection.
   reusable cue's use that would have to change): the hint line names the
   cue and what would change.
 
-## The cue runner
+## The Run tab
 
-The **Run** tab (**⇧⌘8** in the qlcconsole view) is the operator's view of a production: big
-targets, keyboard GO, nothing else to bump. The **Cue Runner** Virtual
-Console widget is the same runner on a VC page.
+The **Run** tab (**⇧⌘8** in the qlcconsole view) is where a show is run:
+the cue list, big GO and Back, and nothing else to bump. Writing and
+changing the show is the Show Tree's job; on the Run tab you only play it,
+so a stray click can't edit a cue in the middle of a scene. The **Cue
+Runner** Virtual Console widget is the same runner on a VC page.
+
+At a glance:
+
+| Where | What it says or does |
+|---|---|
+| Header | Which list it plays (the box), the timecode, **LIVE / DESIGN**, **Venue Focus…**, the **Pad** button and the **Edit Live** switch |
+| The list | Every cue with its state (**▶** running, **▷ STANDBY**, **NEXT**, **SUB NEXT**), its timing and note, and one line on what the next cue changes |
+| Buttons | **GO**, **Sub GO**, **Sub Back**, **Back**, **Pause** / **Resume**, **Stop** |
+| Beside the list | The group masters' faders, and what is **Parked** |
+
+In more detail:
 
 - **Header:** the production and cue list it plays (switch with the box:
   the current production, or any list of any production; with only one
@@ -2967,6 +2980,24 @@ Console widget is the same runner on a VC page.
 - **One state everywhere.** The Run tab, every Cue Runner widget, the
   footer, the keys and QLab / OSC / MSC all drive the same list: what one
   does, all show.
+- **Which list.** The Run tab plays one list; pick it in the header's box.
+  That list is also the one this computer's desk, a board's GO and Back,
+  the pad and the footer's *Next:* follow
+  ([Where a trigger works](control-surfaces.md#where-a-trigger-works)).
+- **The list follows the cue.** The running cue moves down to the middle
+  of the list and stays there as the list scrolls under it; at the end,
+  blank space lets the last cue reach the middle too. A hand on the list is
+  not fought.
+- **A second GO waits.** Two GOs a moment apart would skip a cue, so a
+  second GO is held until the cue the first one started has begun (the
+  [double-GO guard](show-control.md#two-gos-at-once)).
+- **Pad** and **Edit Live** in the header: the game controller's state
+  (*Pad: armed*, *Stopped* after the emergency stop; a click for its
+  settings) and, in Operate, the switch that lets a board's page trim the
+  running cue ([Edit Live](edit-live.md)).
+- **Group masters and Parked.** A group with a group master has a fader
+  here ([Group masters](#group-masters)); a fixture parked with
+  **Selection ▸ Park Here** is listed under **Parked**, with **Unpark**.
 - **GO plays alone.** GO, Back and Sub GO hold every Design preview first
   (the Show Tree's, the Workbench's, Solo, the editors' Test plays), so
   only the run reaches the stage; **Play** brings a preview back over the
@@ -2975,7 +3006,9 @@ Console widget is the same runner on a VC page.
   unless you bind them in its profile, and then a Show Tree list moves only
   as a GO or Back.
 
-**The Cue Runner VC widget.** Virtual Console → Add → **New Cue Runner**.
+### The Cue Runner VC widget
+
+Virtual Console → Add → **New Cue Runner**.
 Its properties (double-click in Design) choose what it **plays** (the
 current production, or one list — several widgets can each follow a
 different list or production) and its **size**: **Compact** (on now, next,
@@ -3076,7 +3109,7 @@ fader, not an edit to every cue.
   `Productions/<production>` in Build ▸ Scenes. Its steps carry the
   cue numbers, fades, holds and notes.
 - Play it from the **Run** tab or a **Cue Runner** widget
-  ([The cue runner](#the-cue-runner)), pick the chaser in a Virtual Console
+  ([The Run tab](#the-run-tab)), pick the chaser in a Virtual Console
   Cue List, GO it with ⌘↩ (the footer's **Next:** says what it plays, and
   a click on it brings the Run tab forward), or fire its cues from QLab by number
   ([Show control](show-control.md)). What GO plays is the **current

@@ -45,6 +45,44 @@ them is on. Click it to let go of all of them at once (Quick focus asks
 first if it has unsaved offsets). If the rig looks wrong and you don't
 know why, look there first.
 
+## The footer, chip by chip
+
+The footer is the one place that says whether the show is safe to run and
+what is holding the rig. Each chip has an icon; hover any chip for what it
+says in full. **View ▸ Footer** puts away a chip you don't need on this
+computer; the chips that report a safety state are always shown (marked
+*always* below).
+
+| Chip | What it tells you | More |
+|---|---|---|
+| **Ready** / **Not ready (N)** (*always*) | Whether anything needs fixing before the show; a click lists it, each with its fix | [Readiness footer](#readiness-footer) |
+| **Venue** | The venue applied and its corrections | [The venue chip](venues.md#the-venue-chip) |
+| **Teaching**; **STUDENT** (*always*) | A Teaching show; the Student level | [Teaching mode](teaching.md), [Levels](getting-started.md#levels) |
+| **Review** | Show Review's findings; a click opens the panel | [Show Review](show-review.md#the-review-chip-and-the-panel) |
+| **Rig network** | Output is held to the show's rig networks, and whether one is missing; a click sets them | [Only transmit on the rig network](connections.md#only-transmit-on-the-rig-network) |
+| **Lasers held** and the other output-rule chips | A Show-only fixture is held, and why (*Design*, *Blind*) | [Design and Operate](getting-started.md#design-and-operate) |
+| **Hazards** (*always*) | A hazard (flame, CO₂, haze) is armed or held | [Hazards and arming](fixture-manager.md#hazards-and-arming) |
+| **Update** | A new version is ready; it installs when you quit, never during a show | [Software updates](updates.md#what-you-see) |
+| **GM**; a master held below full (*always*) | The Grand Master, and any master that is down | [Group masters](show-tree.md#group-masters) |
+| **Speed masters** | Each speed master's tempo; a click sets it | [Speed masters](effects.md#speed-masters) |
+| **Next:** | What GO plays next; a click brings the Run tab forward | [What's next](show-control.md#whats-next-and-go-from-anywhere) |
+| **Timecode** | The timecode coming in, or *hold* when it stops | [Following timecode](shows.md#following-timecode) |
+| **Load** | How hard the engine works (off at first) | [Tuning your computer](system-tuning.md) |
+| **Power** | The rig's estimated draw against its circuits | [Power distribution](#power-distribution) |
+| **Move in black** | A fixture moved in black (set, but dark) that no cue coming up will light | [Move in black](show-tree.md#move-in-black) |
+| **Stage:** | What the rig is showing now (*Stage: 1.0.1 Verse (Show Tree)*) | [Seeing it on the rig](show-tree.md#seeing-it-on-the-rig) |
+| **Timeline** | The Shows timeline has the rig | [Running the show](getting-started.md#running-the-show) |
+| **Selection** | How many fixtures are selected | [Building a look](build.md#building-a-look-step-by-step) |
+| **Pad** (*always*) | The game controller: armed, disarmed, **Stopped** after an emergency stop | [Pad Run](show-control.md#go-from-the-game-controller-pad-run) |
+| **Follow spot** | A follow spot is following a performer | [Follow spots](stage-targets.md#follow-spot-behavior) |
+| **Overrides** (*always*) | Park, Highlight, Hold at end, Quick focus or Blind holding the rig over the show; a click clears them | [Overrides chip](#overrides-chip) |
+| **Test** (*always*) | Test mode holding channels from Connections | [Connections](connections.md) |
+| **Desk: … not patched** (*always*) | This computer's desk (GO, Back, STOP, GM) has a board that this show has not patched yet | [This computer's desk](control-surfaces.md#this-computers-desk) |
+| **APC40**, **FaderPort**, … | One chip per board: its page, *not connected* when unplugged; **▾** opens its menu (Map, Send Init Again, Lamp Test, Board Log, Set Up) | [A board's menu](control-surfaces.md#a-boards-menu-and-its-board-log) |
+| **Edit Live** (*always*) | A board's page is trimming the running cue | [Edit Live](edit-live.md) |
+| **Programmer** | Values held in the programmer | [The programmer strip](show-tree.md#the-programmer-strip) |
+| **Saved** / **Unsaved** | Whether the show has changes not saved yet | [Show files](getting-started.md#show-files) |
+
 ## Readiness footer
 
 The status chip at the bottom of the window reads **Ready** when nothing

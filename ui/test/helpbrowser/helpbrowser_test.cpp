@@ -165,6 +165,10 @@ void HelpBrowser_Test::aLinkToAHeadingScrollsToIt()
     QCOMPARE(help.currentHeading(), QString("Editing a connection"));
     help.showTopic(QStringLiteral("other-improvements.md#readiness-footer"));
     QCOMPARE(help.currentFile(), QString("other-improvements.md"));
+    // The cue runner's section is The Run tab's now.
+    help.showTopic(QStringLiteral("show-tree.md#the-cue-runner"));
+    QCOMPARE(help.currentFile(), QString("show-tree.md"));
+    QCOMPARE(help.currentHeading(), QString("The Run tab"));
 }
 
 void HelpBrowser_Test::searchFindsTheGuidesThatSayIt()

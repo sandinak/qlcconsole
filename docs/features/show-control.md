@@ -674,7 +674,7 @@ One level only: a sub-cue's own chase steps run on their own timing.
   list goes to the **current production's** main list — the same list
   GO (⌘↩) and the Run tab play. See
   [Productions](show-tree.md#productions) and
-  [The cue runner](show-tree.md#the-cue-runner).
+  [The Run tab](show-tree.md#the-run-tab).
 
 ### Sub-cues from QLab
 
