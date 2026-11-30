@@ -413,7 +413,15 @@ void SurfaceMapView::refresh()
                 const quint32 partner = desk->chordPartnerOf(m_universe, c.channel);
                 const int pi = partner != 0xFFFFFFFF ? m_layout.indexOf(partner) : -1;
                 if (pi >= 0)
-                    cell.job = tr("%1+%2").arg(m_layout.controls().at(pi).face, cell.job);
+                {
+                    // The partner's word, not its printed glyphs (the P1-M's "● REC" is "REC").
+                    QString partnerWord = m_layout.controls().at(pi).face;
+                    while (!partnerWord.isEmpty() && !partnerWord.at(0).isLetterOrNumber())
+                        partnerWord.remove(0, 1);
+                    if (partnerWord.isEmpty())
+                        partnerWord = m_layout.controls().at(pi).face;
+                    cell.job = tr("%1+%2").arg(partnerWord, cell.job);
+                }
                 lines << tr("%1 stops everything (ALL OFF), whatever the board shows. Alone it does nothing: "
                             "the footer says so.").arg(desk->stopWords(m_universe).toHtmlEscaped());
             }
@@ -1304,8 +1312,23 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         {
             /* A small key ("Shift+STOP"): on two lines, broken
                after the "+", a step smaller before anything is cut. */
-            const QString two = QString(words).replace(QLatin1Char('+'), QStringLiteral("+ "));
+            QString two = QString(words).replace(QLatin1Char('+'), QStringLiteral("+ "));
             f = fitted(f, two, textRect.width());
+            /* A line still wider than the key at the smallest size (a font
+               wider than the Mac's): the job's own word alone ("STOP"), whole;
+               the tooltip says the rest. Never a cut word. */
+            bool tooWide = false;
+            for (const QString &w : two.split(QLatin1Char(' '), Qt::SkipEmptyParts))
+                tooWide = tooWide || QFontMetricsF(f).horizontalAdvance(w) > textRect.width() + 0.5;
+            if (tooWide && words.contains(QLatin1Char('+')))
+            {
+                const QString alone = words.section(QLatin1Char('+'), -1);
+                QFont af = fittedLine(f, alone, textRect.width());
+                p.setFont(af);
+                p.drawText(textRect, Qt::AlignCenter, alone);
+                markCut(c.channel, alone, alone, af, textRect.width());
+                return;
+            }
             while (f.pixelSize() > 8
                    && QFontMetricsF(f).boundingRect(textRect, Qt::TextWordWrap, two).height() > textRect.height() + 0.5)
                 f.setPixelSize(f.pixelSize() - 1);
