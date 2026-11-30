@@ -101,6 +101,10 @@ MultiTrackView::MultiTrackView(QWidget *parent) :
     m_header->setPos(TRACK_WIDTH, 0);
     connect(m_header, SIGNAL(itemClicked(QGraphicsSceneMouseEvent *)),
             this, SLOT(slotHeaderClicked(QGraphicsSceneMouseEvent *)));
+    connect(m_header, &ShowHeaderItem::cycleDragged, this, [this](qreal x0, qreal x1) {
+        emit cycleRangeDragged(getTimeFromPosition(TRACK_WIDTH + x0),
+                               getTimeFromPosition(TRACK_WIDTH + x1));
+    });
     m_scene->addItem(m_header);
     m_snapToGrid = false;
 
@@ -975,6 +979,27 @@ void MultiTrackView::slotDragAutoScroll()
     m_endDragValue = computeEndDragValue(mapToScene(m_dragScrollPos));
     ensureSceneWidthForDrag(m_endDragValue);
     viewport()->update();
+}
+
+void MultiTrackView::setCycleRange(bool on, quint32 startMs, quint32 endMs)
+{
+    m_cycleOn = on;
+    m_cycleStart = startMs;
+    m_cycleEnd = endMs;
+    placeCycleBand();
+}
+
+void MultiTrackView::placeCycleBand()
+{
+    if (m_header == NULL)
+        return;
+    if (m_cycleEnd <= m_cycleStart)
+    {
+        m_header->setCycleBand(0, 0, false);
+        return;
+    }
+    m_header->setCycleBand(qreal(getPositionFromTime(m_cycleStart)) - TRACK_WIDTH,
+                           qreal(getPositionFromTime(m_cycleEnd)) - TRACK_WIDTH, m_cycleOn);
 }
 
 quint32 MultiTrackView::getPositionFromTime(quint32 time) const
@@ -2101,6 +2126,7 @@ void MultiTrackView::slotTimeScaleChanged(int val)
 
     int newCursorPos = getPositionFromTime(m_cursor->getTime());
     m_cursor->setPos(newCursorPos + 2, m_cursor->y());
+    placeCycleBand();
     updateViewSize();
     // The division grid is drawn in drawBackground(); repaint it after a zoom.
     if (viewport() != NULL)

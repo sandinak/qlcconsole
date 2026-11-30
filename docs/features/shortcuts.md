@@ -237,6 +237,9 @@ folder is **+ Scene ▾ → New scene in a new folder…**.
 |---|---|
 | Space | Play / stop: the play chip (it says which); a Stop stops the songs too |
 | ⌘Space | Stop; on a stopped show, back to 0 |
+| Return (timeline focused) | The playhead to the start; a playing show plays on from there |
+| C (timeline focused) | Cycle (A-B repeat) on / off |
+| Shift-drag on the time ruler | Set the cycle's A and B, and turn it on |
 | ⌘H | New show |
 | ⌘N | Add a track or an existing function |
 | ⌘E / ⌘A / ⌘D | New sequence / audio / video |

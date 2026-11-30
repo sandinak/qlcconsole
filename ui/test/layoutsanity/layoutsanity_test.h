@@ -74,6 +74,12 @@ private slots:
      *  folded into its » menu: Build's Save Positions (UX-36). */
     void primaryActionsStayOnTheBarAt1024();
 
+    /** The Shows timeline's transport bar (docs/design/TIMELINE_TRANSPORT.md):
+     *  go to start, play chip, cycle, A, B, count-in and click all on the
+     *  bar and inside it at 1024x640, 1440x900 and 1920x1080, none
+     *  overlapping. */
+    void theTimelineTransportStaysOnTheBar();
+
     /** Small things that must be there at a screen's smallest: the Effects
      *  navigator's filter reads "Filter…", each speed master shows its beat
      *  light from the moment the panel is built. */

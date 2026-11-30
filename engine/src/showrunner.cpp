@@ -185,6 +185,13 @@ void ShowRunner::setPause(bool enable)
     m_pausePendingValue = enable;
 }
 
+void ShowRunner::requestSeek(quint32 ms)
+{
+    QMutexLocker locker(&m_tcMutex);
+    m_seekPending = true;
+    m_seekTarget = ms;
+}
+
 void ShowRunner::applyPendingPause()
 {
     // Apply a pause/resume requested from the GUI thread (transport Pause), on
@@ -640,6 +647,31 @@ void ShowRunner::write(MasterTimer *timer, const QList<Universe*> &universes)
     {
         emit timeChanged(m_elapsedTime);
         return;
+    }
+
+    // A relocate asked for by the transport (go to start).
+    bool seekNow = false;
+    quint32 seekTarget = 0;
+    {
+        QMutexLocker locker(&m_tcMutex);
+        if (m_seekPending)
+        {
+            seekNow = true;
+            seekTarget = m_seekTarget;
+            m_seekPending = false;
+        }
+    }
+    if (seekNow && following == false)
+        seekTo(seekTarget);
+
+    // The transport's cycle (A-B repeat): at B, back to A -- the relocate a
+    // timecode jump uses, so the songs and cues at A start again together.
+    // Not while following timecode: the code is the clock.
+    quint32 cycleA = 0, cycleB = 0;
+    if (following == false && m_show != NULL && m_show->cycle(&cycleA, &cycleB)
+        && m_elapsedTime >= cycleB)
+    {
+        seekTo(cycleA);
     }
 
     // Phase 1. Check all the Functions that need to be started

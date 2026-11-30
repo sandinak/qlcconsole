@@ -701,6 +701,35 @@ void Show::preRun(MasterTimer* timer)
     m_runner->start();
 }
 
+void Show::setCycle(bool on, quint32 startMs, quint32 endMs)
+{
+    // Range first, then the switch: the runner never sees "on" with a stale
+    // range.
+    m_cycleStart.store(startMs, std::memory_order_relaxed);
+    m_cycleEnd.store(endMs, std::memory_order_relaxed);
+    m_cycleOn.store(on, std::memory_order_release);
+}
+
+bool Show::cycle(quint32 *startMs, quint32 *endMs) const
+{
+    if (m_cycleOn.load(std::memory_order_acquire) == false)
+        return false;
+    const quint32 a = m_cycleStart.load(std::memory_order_relaxed);
+    const quint32 b = m_cycleEnd.load(std::memory_order_relaxed);
+    if (startMs != nullptr)
+        *startMs = a;
+    if (endMs != nullptr)
+        *endMs = b;
+    return b > a;
+}
+
+void Show::seekRunning(quint32 ms)
+{
+    QMutexLocker rlock(&m_runnerMutex);
+    if (m_runner != NULL)
+        m_runner->requestSeek(ms);
+}
+
 void Show::setTimecodeFollow(bool enable)
 {
     m_timecodeFollow = enable;

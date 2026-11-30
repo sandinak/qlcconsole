@@ -43,6 +43,22 @@ private slots:
     void thePlayChipFollowsAStopFromElsewhere();
     /** A pause (a board's play/pause) pauses the song with the playhead. */
     void aPauseHoldsTheSongToo();
+    /** Go to start: stopped, the playhead to 0; playing, it plays on from
+     *  0, song included. Its button and Return in the timeline. */
+    void goToStartFromTheButtonAndReturn();
+    /** Cycle: A and B from the playhead, or Shift-drag on the ruler; on,
+     *  playback loops A to B with the song running; the band shows on the
+     *  ruler; C toggles it, but not while a marker's name is typed. */
+    void theCycleLoopsTheSongBetweenAAndB();
+    /** Count-in: the chosen bars of clicks at the tempo (the first of each
+     *  bar accented, the position counting), then Play; a Stop cancels it. */
+    void theCountInClicksThenPlays();
+    /** Click: one per beat while playing, the bar's first accented. */
+    void theClickTicksEveryBeat();
+    /** The position reads bar.beat with a tempo, else the time. */
+    void thePositionReadsInBarsWithATempo();
+    /** The transport bar at 1024x640, 1440x900, 1920x1080 (QLC_SHOT_DIR). */
+    void shootsTheTransportBar();
     void init();
     void cleanup();
 

@@ -1894,6 +1894,50 @@ void LayoutSanity_Test::primaryActionsStayOnTheBarAt1024()
     settle();
 }
 
+void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
+{
+    const Screen s = tab(QStringLiteral("Shows"));
+    QVERIFY(s.make(m_app) != nullptr);
+    static const char *const names[] = { "transportStart", "transportPlay", "transportCycle", "transportCycleA",
+                                         "transportCycleB", "transportCountIn", "transportClick" };
+    for (const QSize &z : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        m_app->resize(z);
+        settle();
+        QTest::qWait(50);
+        settle();
+        const QString at = QStringLiteral("%1x%2").arg(z.width()).arg(z.height());
+        QList<QWidget *> controls;
+        for (const char *n : names)
+        {
+            QWidget *w = nullptr;
+            for (QWidget *c : m_app->findChildren<QWidget *>(QString::fromLatin1(n)))
+                if (c->isVisible())
+                    w = c;
+            QVERIFY2(w != nullptr, qPrintable(QStringLiteral("%1: \"%2\" is not on the bar").arg(at, QLatin1String(n))));
+            controls << w;
+        }
+        QToolBar *bar = nullptr;
+        for (QWidget *p = controls.first()->parentWidget(); p != nullptr && bar == nullptr; p = p->parentWidget())
+            bar = qobject_cast<QToolBar *>(p);
+        QVERIFY2(bar != nullptr, "the transport is not on a toolbar");
+        for (QWidget *w : controls)
+        {
+            const QRect onBar(w->mapTo(bar, QPoint(0, 0)), w->size());
+            QVERIFY2(bar->rect().contains(onBar),
+                     qPrintable(QStringLiteral("%1: \"%2\" is cut or folded into the »").arg(at, w->objectName())));
+        }
+        for (int i = 0; i < controls.size(); ++i)
+            for (int j = i + 1; j < controls.size(); ++j)
+                QVERIFY2(!controls.at(i)->geometry().intersects(controls.at(j)->geometry()),
+                         qPrintable(QStringLiteral("%1: %2 overlaps %3").arg(at, controls.at(i)->objectName(),
+                                                                            controls.at(j)->objectName())));
+        saveShot(m_app, QStringLiteral("Shows transport"), at, {});
+    }
+    m_app->resize(1280, 800);
+    settle();
+}
+
 void LayoutSanity_Test::smallThingsStayReadable()
 {
     // The Effects navigator's filter at the page's smallest.

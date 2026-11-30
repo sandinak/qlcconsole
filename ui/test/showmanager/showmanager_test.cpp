@@ -20,6 +20,8 @@
 #include "trackitem.h"
 #include "showtimelineeditor.h"
 #include "showitem.h"
+#include "headeritems.h"
+#include "transportclick.h"
 #undef protected
 #undef private
 
@@ -628,6 +630,282 @@ void ShowManager_Test::aPauseHoldsTheSongToo()
     m_manager->slotStopPlayback();
     ticks(3);
     QVERIFY(!song->isRunning());
+}
+
+void ShowManager_Test::goToStartFromTheButtonAndReturn()
+{
+    Audio *song = addSong(0, 60000);
+    m_manager->resize(1200, 500);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+    QToolButton *start = m_manager->findChild<QToolButton *>(QStringLiteral("transportStart"));
+    QVERIFY(start != nullptr && start->isVisible());
+
+    // Stopped: the playhead to 0.
+    view->moveCursor(5000);
+    QCOMPARE(view->getTimeFromCursor(), quint32(5000));
+    QTest::mouseClick(start, Qt::LeftButton);
+    QCOMPARE(view->getTimeFromCursor(), quint32(0));
+    QVERIFY(!m_show->isRunning());
+
+    // Playing: on from 0, the song with it.
+    m_manager->slotPlayStop();
+    ticks(60);                                            // 1.2 s in
+    QVERIFY(m_show->runningTime() >= 1000);
+    QTest::mouseClick(start, Qt::LeftButton);
+    ticks(3);
+    QVERIFY(m_show->isRunning());
+    QVERIFY(m_show->runningTime() < 200);
+    QVERIFY(song->isRunning());
+    QVERIFY(song->elapsed() < 200);                       // the song started again
+
+    // Return in the timeline is the same.
+    ticks(60);
+    QVERIFY(m_show->runningTime() >= 1000);
+    view->setFocus();
+    QTest::keyClick(view, Qt::Key_Return);
+    ticks(3);
+    QVERIFY(m_show->runningTime() < 200);
+    m_manager->slotStopPlayback();
+    ticks(3);
+    m_manager->hide();
+}
+
+static void shiftDragOnTheRuler(ShowHeaderItem *ruler, qreal x0, qreal x1)
+{
+    auto send = [ruler](QEvent::Type t, qreal x) {
+        QGraphicsSceneMouseEvent e(t);
+        e.setButton(Qt::LeftButton);
+        e.setButtons(t == QEvent::GraphicsSceneMouseRelease ? Qt::NoButton : Qt::LeftButton);
+        e.setModifiers(Qt::ShiftModifier);
+        e.setPos(QPointF(x, 25));
+        e.setScenePos(ruler->mapToScene(QPointF(x, 25)));
+        if (t == QEvent::GraphicsSceneMousePress)
+            ruler->mousePressEvent(&e);
+        else if (t == QEvent::GraphicsSceneMouseMove)
+            ruler->mouseMoveEvent(&e);
+        else
+            ruler->mouseReleaseEvent(&e);
+    };
+    send(QEvent::GraphicsSceneMousePress, x0);
+    send(QEvent::GraphicsSceneMouseMove, (x0 + x1) / 2);
+    send(QEvent::GraphicsSceneMouseRelease, x1);
+}
+
+void ShowManager_Test::theCycleLoopsTheSongBetweenAAndB()
+{
+    Audio *song = addSong(0, 60000);
+    m_manager->resize(1200, 500);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+    QToolButton *cycle = m_manager->findChild<QToolButton *>(QStringLiteral("transportCycle"));
+    QToolButton *a = m_manager->findChild<QToolButton *>(QStringLiteral("transportCycleA"));
+    QToolButton *b = m_manager->findChild<QToolButton *>(QStringLiteral("transportCycleB"));
+    QVERIFY(cycle && a && b && cycle->isVisible() && a->isVisible() && b->isVisible());
+
+    // A and B from the playhead; the band shows on the ruler once it's on.
+    view->moveCursor(1000);
+    QTest::mouseClick(a, Qt::LeftButton);
+    view->moveCursor(2000);
+    QTest::mouseClick(b, Qt::LeftButton);
+    QCOMPARE(m_manager->m_cycleStart, quint32(1000));
+    QCOMPARE(m_manager->m_cycleEnd, quint32(2000));
+    ShowHeaderItem *ruler = view->m_header;
+    QVERIFY(!ruler->m_cycleOn);
+    QVERIFY(!m_show->cycle());
+    QTest::mouseClick(cycle, Qt::LeftButton);
+    QVERIFY(cycle->isChecked());
+    QVERIFY(m_show->cycle());
+    QVERIFY(ruler->m_cycleOn);
+    QCOMPARE(qRound(ruler->m_cycleX0), int(view->getPositionFromTime(1000)) - TRACK_WIDTH);
+    QCOMPARE(qRound(ruler->m_cycleX1), int(view->getPositionFromTime(2000)) - TRACK_WIDTH);
+
+    // Play from A: it loops, the song running all through.
+    view->moveCursor(1000);
+    m_manager->slotPlayStop();
+    int loops = 0;
+    quint32 last = 0, highest = 0;
+    for (int i = 0; i < 150; ++i)                         // 3 s of a 1 s cycle
+    {
+        ticks(1);
+        const quint32 now = m_show->runningTime();
+        if (now + 500 < last)
+            loops++;
+        last = now;
+        highest = qMax(highest, now);
+    }
+    QVERIFY2(loops >= 2, qPrintable(QString::number(loops)));
+    QVERIFY(highest <= 2020);
+    QVERIFY(song->isRunning());
+    QVERIFY(song->elapsed() <= 2100);                     // it went back with the playhead
+
+    // C in the timeline turns it off: it plays on past B.
+    view->setFocus();
+    QTest::keyClick(view, Qt::Key_C);
+    QVERIFY(!cycle->isChecked());
+    QVERIFY(!m_show->cycle());
+    QVERIFY(!ruler->m_cycleOn);
+    ticks(80);
+    QVERIFY(m_show->runningTime() > 2000);
+    m_manager->slotStopPlayback();
+    ticks(3);
+
+    // Shift-drag on the ruler: a new cycle, and on.
+    const qreal x0 = view->getPositionFromTime(4000) - TRACK_WIDTH;
+    const qreal x1 = view->getPositionFromTime(6000) - TRACK_WIDTH;
+    shiftDragOnTheRuler(ruler, x0, x1);
+    QVERIFY(cycle->isChecked());
+    QVERIFY(qAbs(int(m_manager->m_cycleStart) - 4000) < 100);
+    QVERIFY(qAbs(int(m_manager->m_cycleEnd) - 6000) < 100);
+    QVERIFY(m_show->cycle());
+
+    // C while a marker's name is typed is a C in the name, not the cycle.
+    m_show->setMarker(0, 3000, "Verse", QColor("#4a90d9"));
+    view->setMarkers(m_show->markers());
+    view->startMarkerEdit(0);
+    QVERIFY(view->m_markerEditProxy != nullptr);
+    view->m_markerEditProxy->setFocus();
+    QVERIFY(view->scene()->focusItem() != nullptr);
+    QTest::keyClick(view, Qt::Key_C);
+    QVERIFY(cycle->isChecked());
+    m_manager->hide();
+}
+
+void ShowManager_Test::theCountInClicksThenPlays()
+{
+    Audio *song = addSong(0, 60000);
+    m_show->setTimeDivision(Show::BPM_4_4, 240);          // a beat every 250 ms
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1200, 500);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    QComboBox *countIn = m_manager->findChild<QComboBox *>(QStringLiteral("transportCountIn"));
+    QVERIFY(countIn != nullptr && countIn->isVisible());
+    countIn->setCurrentIndex(countIn->findData(1));      // one bar
+    QToolButton *chip = m_manager->m_playStopButton;
+    TransportClick *click = m_manager->m_click;
+    QCOMPARE(click->count(), 0);
+
+    clickChip(chip);
+    QVERIFY(m_manager->countingIn());
+    QCOMPARE(chipWord(chip), QStringLiteral("Stop"));     // a press stops the count-in
+    QCOMPARE(click->count(), 1);                          // the first beat at once, accented
+    QCOMPARE(click->accents(), 1);
+    QCOMPARE(m_manager->m_timeLabel->text(), QStringLiteral("-1.1"));
+    ticks(3);
+    QVERIFY(!m_show->isRunning());                        // not yet
+
+    QTRY_VERIFY_WITH_TIMEOUT(!m_manager->countingIn(), 5000);
+    QCOMPARE(click->count(), 4);                          // one bar of 4/4
+    QCOMPARE(click->accents(), 1);
+    ticks(5);
+    QVERIFY(m_show->isRunning());
+    QVERIFY(song->isRunning());
+    QCOMPARE(chipWord(chip), QStringLiteral("Stop"));
+    clickChip(chip);
+    ticks(3);
+    QVERIFY(!song->isRunning());
+
+    // A Stop (Space) during the count-in cancels it: nothing plays.
+    countIn->setCurrentIndex(countIn->findData(2));
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    m_manager->m_showview->setFocus();
+    QTest::keyClick(m_manager->m_showview, Qt::Key_Space);
+    QVERIFY(m_manager->countingIn());
+    QCOMPARE(m_manager->m_timeLabel->text(), QStringLiteral("-2.1"));
+    QTest::keyClick(m_manager->m_showview, Qt::Key_Space);
+    QVERIFY(!m_manager->countingIn());
+    QCOMPARE(chipWord(chip), QStringLiteral("Play"));
+    QTest::qWait(600);
+    ticks(5);
+    QVERIFY(!m_show->isRunning());
+    QVERIFY(!song->isRunning());
+    m_manager->hide();
+}
+
+void ShowManager_Test::theClickTicksEveryBeat()
+{
+    addSong(0, 60000);
+    m_show->setTimeDivision(Show::BPM_4_4, 120);          // a beat every 500 ms
+    m_manager->updateMultiTrackView();
+    QToolButton *clickButton = m_manager->findChild<QToolButton *>(QStringLiteral("transportClick"));
+    QVERIFY(clickButton != nullptr);
+    TransportClick *click = m_manager->m_click;
+
+    // Off: silent.
+    m_manager->slotPlayStop();
+    ticks(60);
+    QCOMPARE(click->count(), 0);
+    m_manager->slotStopPlayback();
+    ticks(3);
+    m_manager->m_showview->rewindCursor();
+
+    clickButton->click();
+    QVERIFY(clickButton->isChecked());
+    m_manager->slotPlayStop();
+    ticks(110);                                           // 2.2 s: beats 0, 1, 2, 3, 4
+    QVERIFY2(click->count() >= 4 && click->count() <= 5, qPrintable(QString::number(click->count())));
+    QVERIFY(click->accents() >= 1 && click->accents() <= 2);
+    m_manager->slotStopPlayback();
+    ticks(3);
+    const int was = click->count();
+    ticks(60);
+    QCOMPARE(click->count(), was);                        // stopped: no click
+}
+
+void ShowManager_Test::thePositionReadsInBarsWithATempo()
+{
+    m_manager->slotUpdateTime(2500);
+    QCOMPARE(m_manager->m_timeLabel->text(), QStringLiteral("00:00:02.50"));
+    m_show->setTimeDivision(Show::BPM_4_4, 120);
+    m_manager->slotUpdateTime(2500);                      // beat 5: bar 2, beat 2
+    QCOMPARE(m_manager->m_timeLabel->text(), QStringLiteral("2.2"));
+    QCOMPARE(m_manager->m_timeLabel->toolTip(), QStringLiteral("00:00:02.50"));
+    m_show->setTimeDivision(Show::BPM_3_4, 120);
+    m_manager->slotUpdateTime(2500);                      // beat 5 of 3/4: bar 2, beat 3
+    QCOMPARE(m_manager->m_timeLabel->text(), QStringLiteral("2.3"));
+}
+
+void ShowManager_Test::shootsTheTransportBar()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR unset");
+    addSong(0, 60000);
+    m_show->setMarker(0, 8000, "Verse", QColor("#4a90d9"));
+    m_show->setTimeDivision(Show::BPM_4_4, 120);
+    m_manager->updateMultiTrackView();
+    m_manager->m_showview->setMarkers(m_show->markers());
+    m_manager->m_showview->moveCursor(2000);
+    m_manager->slotSetCycleA();
+    m_manager->m_showview->moveCursor(6000);
+    m_manager->slotSetCycleB();
+    m_manager->m_cycleAction->setChecked(true);
+    m_manager->m_clickAction->setChecked(true);
+    m_manager->m_countInCombo->setCurrentIndex(2);
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        m_manager->resize(sz);
+        m_manager->show();
+        QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+        QCoreApplication::processEvents();
+        const QString tag = QString("%1x%2").arg(sz.width()).arg(sz.height());
+        // Every transport control on the bar, none folded away.
+        for (QWidget *w : QList<QWidget *>{ m_manager->m_goStartButton, m_manager->m_playStopButton,
+                                            m_manager->m_cycleButton, m_manager->m_cycleAButton,
+                                            m_manager->m_cycleBButton, m_manager->m_countInCombo,
+                                            m_manager->m_clickButton })
+            QVERIFY2(w->isVisible() && w->width() > 0, qPrintable(tag + " " + w->objectName()));
+        QVERIFY(m_manager->grab().save(QDir(dir).filePath(QString("transport-bar-%1.png").arg(tag))));
+    }
+    m_manager->hide();
 }
 
 /* Show only (R6-8): a Show that external timecode starts -- and the

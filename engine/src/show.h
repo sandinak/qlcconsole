@@ -289,6 +289,19 @@ public:
      *  (GenericFader::StampScope): the show only in that session. */
     quint32 timecodeArmEpoch() const { return m_timecodeArmEpoch.load(std::memory_order_relaxed); }
 
+    /** The transport's cycle (A-B repeat, docs/design/TIMELINE_TRANSPORT.md):
+     *  while @p on and @p endMs > @p startMs, the runner sends the playhead
+     *  back to @p startMs when it reaches @p endMs, songs and cues together.
+     *  Never while following timecode. Runtime-only, not saved. Thread-safe. */
+    void setCycle(bool on, quint32 startMs, quint32 endMs);
+    /** True when the cycle is on and its range is usable; fills the range. */
+    bool cycle(quint32 *startMs = nullptr, quint32 *endMs = nullptr) const;
+
+    /** A running show's playhead to @p ms (the transport's go to start):
+     *  the runner relocates on the timer thread, songs and cues together.
+     *  No-op when the show is not running. */
+    void seekRunning(quint32 ms);
+
     /** Push the current external absolute position (ms) to the runner. */
     void setExternalTime(quint32 ms);
 
@@ -327,6 +340,10 @@ protected:
     QSet <quint32> m_runningChildren;
     /** Whether this show follows an external timecode (persisted) */
     bool m_timecodeFollow;
+    /** setCycle(): read by the runner on the timer thread each frame */
+    std::atomic<bool> m_cycleOn { false };
+    std::atomic<quint32> m_cycleStart { 0 };
+    std::atomic<quint32> m_cycleEnd { 0 };
     /** timecodeArmEpoch() */
     std::atomic<quint32> m_timecodeArmEpoch { 0 };
     /** Timecode-to-timeline offset in ms (persisted) */

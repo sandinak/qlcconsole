@@ -18,6 +18,7 @@
 */
 
 #include <QPainter>
+#include <QGraphicsSceneMouseEvent>
 
 #include "headeritems.h"
 
@@ -39,8 +40,67 @@ ShowHeaderItem::ShowHeaderItem(int width)
 
 void ShowHeaderItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
 {
+    // Shift-drag sets the transport's cycle (as a DAW's ruler); a plain
+    // click moves the playhead.
+    if (event->button() == Qt::LeftButton && (event->modifiers() & Qt::ShiftModifier))
+    {
+        m_cycleDragging = true;
+        m_beforeX0 = m_cycleX0;
+        m_beforeX1 = m_cycleX1;
+        m_beforeOn = m_cycleOn;
+        m_dragFrom = qMax<qreal>(0, event->pos().x());
+        m_cycleX0 = m_cycleX1 = m_dragFrom;
+        m_cycleOn = true;
+        event->accept();
+        update();
+        return;
+    }
     QGraphicsItem::mousePressEvent(event);
     emit itemClicked(event);
+}
+
+void ShowHeaderItem::mouseMoveEvent(QGraphicsSceneMouseEvent *event)
+{
+    if (m_cycleDragging == false)
+    {
+        QGraphicsItem::mouseMoveEvent(event);
+        return;
+    }
+    const qreal x = qMax<qreal>(0, event->pos().x());
+    m_cycleX0 = qMin(m_dragFrom, x);
+    m_cycleX1 = qMax(m_dragFrom, x);
+    update();
+}
+
+void ShowHeaderItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
+{
+    if (m_cycleDragging == false)
+    {
+        QGraphicsItem::mouseReleaseEvent(event);
+        return;
+    }
+    m_cycleDragging = false;
+    const qreal x = qMax<qreal>(0, event->pos().x());
+    const qreal x0 = qMin(m_dragFrom, x), x1 = qMax(m_dragFrom, x);
+    if (x1 - x0 >= 4)            // a Shift-click is not a cycle
+    {
+        emit cycleDragged(x0, x1);
+    }
+    else
+    {
+        m_cycleX0 = m_beforeX0;
+        m_cycleX1 = m_beforeX1;
+        m_cycleOn = m_beforeOn;
+    }
+    update();
+}
+
+void ShowHeaderItem::setCycleBand(qreal x0, qreal x1, bool on)
+{
+    m_cycleX0 = x0;
+    m_cycleX1 = x1;
+    m_cycleOn = on;
+    update();
 }
 
 QRectF ShowHeaderItem::boundingRect() const
@@ -57,6 +117,20 @@ void ShowHeaderItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *op
     painter->setPen(QPen(QColor(100, 100, 100, 255), 1));
     painter->setBrush(QBrush(QColor(150, 150, 150, 255)));
     painter->drawRect(0, 0, m_width, 35);
+
+    // The transport's cycle: a band along the top of the ruler (amber while
+    // on, grey while off), with its A and B edges.
+    if (m_cycleX1 > m_cycleX0)
+    {
+        const QColor band = m_cycleOn ? QColor(255, 190, 40, 200) : QColor(200, 200, 200, 150);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(band);
+        painter->drawRect(QRectF(m_cycleX0, 0, m_cycleX1 - m_cycleX0, 6));
+        painter->setPen(QPen(band.darker(140), 2));
+        painter->drawLine(QPointF(m_cycleX0, 0), QPointF(m_cycleX0, 18));
+        painter->drawLine(QPointF(m_cycleX1, 0), QPointF(m_cycleX1, 18));
+        painter->setBrush(Qt::NoBrush);
+    }
 
     // draw vertical timing lines and time labels
     int tmpSec = 0;

@@ -47,6 +47,7 @@ class QTimer;
 class Doc;
 class Function;
 class FunctionsTreeWidget;
+class TransportClick;
 
 /** @addtogroup ui_shows
  * @{
@@ -254,6 +255,57 @@ private:
     QComboBox *m_timeDivisionCombo;
     QSpinBox *m_bpmField;
 
+    /*********************************************************************
+     * Transport bar (docs/design/TIMELINE_TRANSPORT.md)
+     *********************************************************************/
+    /** Go to start, cycle, A / B, count-in and click, in the manual cluster */
+    void initTransportBar(class QHBoxLayout *lay);
+    /** The show's tempo (BPM) and beats in a bar (Time: 4) */
+    int transportBpm() const;
+    int beatsPerBar() const;
+    double beatMs() const { return 60000.0 / double(qMax(1, transportBpm())); }
+    /** The position display's text for @p ms: bar.beat with a tempo, else time */
+    QString positionText(quint32 ms) const;
+    /** The cycle to the show, the ruler and the buttons */
+    void applyCycle();
+    /** A usable cycle around the playhead when none is set: the section under
+     *  it, else four bars from it */
+    void defaultCycleRange();
+    /** Count-in bars chosen (0 none) and whether one is counting now */
+    int countInBars() const;
+    bool countingIn() const;
+    void cancelCountIn();
+    /** The metronome: a click when the beat at @p ms changes while playing */
+    void clickOnBeat(quint32 ms);
+    bool eventFilter(QObject *obj, QEvent *ev) override;
+
+    QToolButton *m_goStartButton = nullptr;
+    QToolButton *m_cycleButton = nullptr;
+    QToolButton *m_cycleAButton = nullptr;
+    QToolButton *m_cycleBButton = nullptr;
+    QComboBox *m_countInCombo = nullptr;
+    QToolButton *m_clickButton = nullptr;
+    QAction *m_goStartAction = nullptr;
+    QAction *m_cycleAction = nullptr;
+    QAction *m_clickAction = nullptr;
+    TransportClick *m_click = nullptr;
+    QTimer *m_countInTimer = nullptr;
+    int m_countInLeft = 0;      //!< beats still to count in
+    int m_countInTotal = 0;     //!< beats in this count-in
+    quint32 m_cycleStart = 0;
+    quint32 m_cycleEnd = 0;
+    QPointer<Show> m_cycleShow; //!< the show the cycle was handed to
+    qint64 m_lastBeat = -1;     //!< the metronome's last beat
+
+protected slots:
+    void slotGoToStart();
+    void slotCycleToggled(bool on);
+    void slotSetCycleA();
+    void slotSetCycleB();
+    void slotCycleDragged(quint32 startMs, quint32 endMs);
+    void slotCountInBeat();
+
+private:
     /* MIDI Time Code follow */
     QAction *m_followMtcAction;
 
