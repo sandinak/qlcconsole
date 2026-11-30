@@ -230,6 +230,8 @@ private:
      *  pressed and waiting for its release, true once the chord's other key
      *  came down while it was held (the press was the stop's, never a page). */
     QHash<quint64, bool> m_chordKeyPending;
+    /** Forget @p universe's held keys (UINT_MAX: every board's): a replug, a rescan, a mode change. */
+    void forgetHeldKeys(quint32 universe);
     QHash<QString, QString> m_showSets;     //!< profile -> set name
     QSet<quint32> m_declined;
     bool m_live = false;

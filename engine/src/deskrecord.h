@@ -367,6 +367,16 @@ public:
     /** Whether @p channel is in its board's stop chord and the chord's other
      *  control is down now (an overlay leaves what a chord press is for). */
     bool chordPartnerHeld(quint32 universe, quint32 channel) const;
+    /** Whether @p channel is one of its board's stop chord's two controls. */
+    bool isChordKey(quint32 universe, quint32 channel) const;
+    /** The chord's other control for @p channel; invalid when it is none. */
+    quint32 chordPartnerOf(quint32 universe, quint32 channel) const;
+    /** How long a chord key counts as held after its press: a hand makes the
+     *  chord within a second or two; a release that was lost (a cable
+     *  pulled, a dropped MIDI note-off) must not leave the other key a
+     *  one-key stop for longer than that. The boards send no repeat while a
+     *  key is held, so the press is the only sign of it. */
+    static constexpr qint64 kChordHoldMs = 3000;
     /** Whether @p channel is the desk's STOP on a board whose stop is a
      *  chord (a bare press of it is refused, and says so). */
     bool chordGuardsStop(quint32 universe, quint32 channel) const;
@@ -563,7 +573,9 @@ private:
     QTimer *m_gmSettle = nullptr;
     /** The universes whose board has its Shift key held. */
     QSet<quint32> m_shiftDown;
-    QSet<quint64> m_chordDown;      // controlKey()s of the stop chord's controls held now
+    /** controlKey()s of the stop chord's controls held now, and when each
+     *  was pressed (now()): a key counts as held for kChordHoldMs at most. */
+    QHash<quint64, qint64> m_chordDown;
     /** The live Grand Master's identity|universe|channel, last rebind(). */
     QString m_gmLiveKey;
     QElapsedTimer m_elapsed;

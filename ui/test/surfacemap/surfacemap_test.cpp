@@ -952,6 +952,15 @@ void SurfaceMap_Test::theBoundStopReadsAsStopOnTheMiniAndTheApc64()
             QVERIFY2(painted.contains(QStringLiteral("STOP")), qPrintable(where));
             QVERIFY2(painted.contains(QStringLiteral("Shift")), qPrintable(where));     // the guard words, whole
             QVERIFY2(!mv->elidedLabels().contains(stopKey), qPrintable(where));       // not cut, not under 8 px
+            // Words that stand over a small key's edges (the APC40's at 1024) never reach another control.
+            const QRectF spilled = mv->spilledRect(stopKey);
+            if (row.name == QLatin1String("apc40-mkii") && window == 1024)
+                QVERIFY2(!spilled.isEmpty(), qPrintable(where + QStringLiteral(": its words fit on the key, no spill to check")));
+            if (!spilled.isEmpty())
+                for (const SurfaceLayout::Control &o : mv->layout().controls())
+                    if (o.channel != stopKey)
+                        QVERIFY2(!spilled.intersects(QRectF(mv->cellRect(o.channel))),
+                                 qPrintable(where + QStringLiteral(": its words reach %1").arg(o.face)));
             // The key is the stop colour (read where the words are not: the APC40's key is small).
             const QRect r = mv->cellRect(stopKey);
             QColor px;
@@ -999,6 +1008,17 @@ void SurfaceMap_Test::theMaizeStopKeySaysItsChord()
     QVERIFY(mv != nullptr);
     const quint32 x10 = 157;
     QCOMPARE(mv->role(x10), QStringLiteral("stop"));
+    // The chord on the key itself (UX review), as the APC40's Shift+ / STOP: the map's job and the printed label.
+    QCOMPARE(mv->jobText(x10), QStringLiteral("X9+STOP"));
+    bool printed = false;
+    for (const SurfaceKeyLabels::Page &pg : SurfaceKeyLabels::pages(mv))
+        for (const SurfaceKeyLabels::Key &key : pg.keys)
+            if (key.channel == x10)
+            {
+                QCOMPARE(key.text, QStringLiteral("X9+STOP"));
+                printed = true;
+            }
+    QVERIFY2(printed, "X10 has no printed label");
     const QString tip = mv->toolTipFor(x10);
     QVERIFY2(tip.contains(QStringLiteral("X10 + X9 stops everything")) && tip.contains(QStringLiteral("Alone it does nothing")),
              qPrintable(tip));
@@ -1009,7 +1029,8 @@ void SurfaceMap_Test::theMaizeStopKeySaysItsChord()
         mv->resize(w, mv->heightForWidth(w));
         const QImage img = mv->grab().toImage();
         const QString where = QStringLiteral("maizedmx at %1 px: \"%2\"").arg(window).arg(mv->paintedLabel(x10));
-        QVERIFY2(mv->paintedLabel(x10).contains(QStringLiteral("STOP")), qPrintable(where));
+        QVERIFY2(mv->paintedLabel(x10).contains(QStringLiteral("STOP")) && mv->paintedLabel(x10).contains(QStringLiteral("X9")),
+                 qPrintable(where));
         QVERIFY2(!mv->elidedLabels().contains(x10), qPrintable(where));
         const QRect r = mv->cellRect(x10);
         const QColor px = img.pixelColor(r.left() + 8, r.top() + 6);
