@@ -449,9 +449,9 @@ a click opens its map.
   big encoders over ten strips (a row of keys, the Load keys, the faders, and
   two rows of keys under them). The map is drawn by the app, not copied from
   a photo. Each drawing is held to the maker's published size and control
-  counts, and pads and keys are drawn at the size measured on the board (the
-  APC mini mk2's pads 21 x 10 mm, the APC64's 20 mm square, the APC40 mkII's
-  clip pads 27 x 10 mm). Where the board prints a second job under a key (the
+  counts, and pads and keys are drawn at the size and spacing measured on the
+  board (the APC mini mk2's wide flat pads, the APC64's square ones, the
+  APC40 mkII's wide clip pads). Where the board prints a second job under a key (the
   APC mini mk2's *Stop All Clips* under Scene 8, *Volume* under Track 1), the
   map prints it small under the key too, and keys the board has but the app
   never hears (the APC64's mode keys, the LPD8 mk2's four mode keys, the
