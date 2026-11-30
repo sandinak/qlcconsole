@@ -1303,9 +1303,17 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             while (f.pixelSize() > 8
                    && QFontMetricsF(f).boundingRect(textRect, Qt::TextWordWrap, two).height() > textRect.height() + 0.5)
                 f.setPixelSize(f.pixelSize() - 1);
+            /* A key too short for two lines even at the smallest size (the
+               APC40's STOP ALL CLIPS at 1024 px): the words keep their
+               lines and stand a little over the key's top and bottom edge,
+               never more than a third of it, rather than go unpainted. */
+            QRectF twoRect = textRect;
+            const qreal need = QFontMetricsF(f).boundingRect(textRect, Qt::TextWordWrap, two).height();
+            if (need > textRect.height() + 0.5 && need <= r.height() * 4.0 / 3.0)
+                twoRect = QRectF(textRect.left(), r.center().y() - need / 2.0, textRect.width(), need + 1.0);
             p.setFont(f);
-            p.drawText(textRect, Qt::AlignCenter | Qt::TextWordWrap, two);
-            const bool tall = QFontMetricsF(f).boundingRect(textRect, Qt::TextWordWrap, two).height() > textRect.height() + 0.5;
+            p.drawText(twoRect, Qt::AlignCenter | Qt::TextWordWrap, two);
+            const bool tall = QFontMetricsF(f).boundingRect(twoRect, Qt::TextWordWrap, two).height() > twoRect.height() + 0.5;
             markCut(c.channel, tall ? QString() : two, two, f, textRect.width());
         }
         else

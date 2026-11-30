@@ -952,9 +952,9 @@ void SurfaceMap_Test::theBoundStopReadsAsStopOnTheMiniAndTheApc64()
             QVERIFY2(painted.contains(QStringLiteral("STOP")), qPrintable(where));
             QVERIFY2(painted.contains(QStringLiteral("Shift")), qPrintable(where));     // the guard words, whole
             QVERIFY2(!mv->elidedLabels().contains(stopKey), qPrintable(where));       // not cut, not under 8 px
-            // The key is the stop colour.
+            // The key is the stop colour (read beside the words: the APC40's key is small).
             const QRect r = mv->cellRect(stopKey);
-            const QColor px = img.pixelColor(r.left() + 8, r.top() + 6);
+            const QColor px = img.pixelColor(r.left() + 3, r.center().y());
             QVERIFY2(qAbs(px.red() - 0xd3) < 12 && qAbs(px.green() - 0x2f) < 12 && qAbs(px.blue() - 0x2f) < 12,
                      qPrintable(where + QStringLiteral(" colour ") + px.name()));
             if (!shots.isEmpty())
