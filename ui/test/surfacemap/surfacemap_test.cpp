@@ -1370,7 +1370,8 @@ void SurfaceMap_Test::eachBoardIsDrawnLikeTheRealOne()
     QVERIFY(ctl(pmj, gm).rect.right() <= ctl(pmj, strip1).rect.left());
     QVERIFY(ctl(pmj, go).rect.right() <= ctl(pmj, strip1).rect.left());
     QVERIFY(ctl(pmj, back).rect.right() <= ctl(pmj, strip1).rect.left());
-    QVERIFY(ctl(pmj, go).rect.bottom() <= ctl(pmj, back).rect.top());      // the red above the white
+    // GO is the bottom-left key, Back the one over it (bench, build 5368).
+    QVERIFY(ctl(pmj, back).rect.bottom() <= ctl(pmj, go).rect.top());
     const QList<quint32> grid = { 32946, 32947, 32948, 32949, 32931, 32944, 32945, 32919, 32920, 32918, 32932, 32933 };
     QSet<int> xs, ys;
     double gridBottom = 0;
