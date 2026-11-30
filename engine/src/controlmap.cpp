@@ -111,7 +111,9 @@ ControlMap::ControlMap(Doc *doc)
         connect(iom, &InputOutputMap::inputDeviceDisconnected, this, [this](quint32 universe) {
             m_backAt.remove(universe);      // gone: no dump to wait for yet
             dropTouches(universe);          // a hand on a fader of a board that went: none now
+            dropChordKeys(universe);        // its held chord keys' releases will not come
         });
+        connect(iom, &InputOutputMap::inputDeviceConnected, this, [this](quint32 universe) { dropChordKeys(universe); });
         // Another board (or none) on the universe: no touch of the old one is held.
         connect(iom, &InputOutputMap::inputPatchChanged, this, [this](quint32 universe) { dropTouches(universe); });
     }
@@ -134,6 +136,8 @@ ControlMap::ControlMap(Doc *doc)
     connect(m_doc, &Doc::functionRemoved, this, &ControlMap::slotFunctionRemoved);
     // Where a key may fire follows the mode and the show's cue lists.
     connect(m_doc, &Doc::modeChanged, this, &ControlMap::armingChanged);
+    // A chord key held across Design and Operate: its release may go elsewhere (a page's).
+    connect(m_doc, &Doc::modeChanged, this, [this]() { dropChordKeys(UINT_MAX); });
     if (m_doc->showTree() != nullptr)
         connect(m_doc->showTree(), &ShowTreeController::hitArmingChanged, this, &ControlMap::armingChanged);
     // What may fire is what a light says (CS3): the same answer, shown.
@@ -1082,6 +1086,15 @@ bool ControlMap::stringToMode(const QString &str, Mode *mode)
 void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
 {
     const quint64 k = key(universe, channel);
+    // A stop chord's key pressed: the other key's waiting trigger is the stop's now (m_chordWait).
+    DeskRecord *chordDesk = universe != KeyboardUniverse ? m_doc->deskRecord() : nullptr;
+    const bool chordKey = !m_chordReplay && chordDesk != nullptr && chordDesk->isChordKey(universe, channel);
+    if (chordKey && value > 0)
+    {
+        const quint64 partner = key(universe, chordDesk->chordPartnerOf(universe, channel));
+        if (m_chordWait.contains(partner))
+            m_chordSpoiled.insert(partner);
+    }
     // A guarded job's second control (Q355): the board's Shift, held or not.
     if (m_guardedJobs > 0 && universe != KeyboardUniverse)
         noteShift(universe, channel, value);
@@ -1243,6 +1256,26 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
             faderJob(*fj, value);
             return;
         }
+    if (value == 0 && chordKey)
+    {
+        // A stop chord's key let go: the press the stop took is over; a waiting one fires now, unless spoiled.
+        if (m_chordEaten.remove(k))
+            return;
+        auto w = m_chordWait.find(k);
+        if (w != m_chordWait.end())
+        {
+            const uchar pressed = w.value();
+            m_chordWait.erase(w);
+            if (!m_chordSpoiled.remove(k))
+            {
+                m_chordReplay = true;
+                handleInput(universe, channel, pressed);
+                handleInput(universe, channel, 0);
+                m_chordReplay = false;
+            }
+            return;
+        }
+    }
     if (value == 0)
     {
         // A release lets go of what its press fired, as it was bound then.
@@ -1261,6 +1294,23 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
     // sending values is still the one press.
     if (m_down.contains(k))
         return;
+    /* A key of its board's stop chord: the chord's other key already down
+       makes this press the stop's (BoardTransport does the same for the
+       P1-M); else its trigger waits for the release (m_chordWait). A
+       "pressed" in a replugged device's dump is the dump's. */
+    if (chordKey)
+    {
+        if (m_chordWait.contains(k) || m_chordEaten.contains(k))
+            return;                     // the held key resending
+        if (chordDesk->chordPartnerHeld(universe, channel)
+            || (!m_backAt.isEmpty() && isTriggerDump(universe, channel, value, dumpName(k))))
+        {
+            m_chordEaten.insert(k);
+            return;
+        }
+        m_chordWait.insert(k, value);
+        return;
+    }
     /* After a replug the device dumps its state: a "pressed" with no
        release first is not the operator's, and an unwanted GO is worse
        than a missed one (phase R). The stop has its own rule above. The
@@ -1316,6 +1366,17 @@ void ControlMap::say(quint64 k, const QString &why)
         return;
     m_blockedHeld[k].start();
     emit blocked(why);
+}
+
+void ControlMap::dropChordKeys(quint32 universe)
+{
+    auto mine = [universe](quint64 k) { return universe == UINT_MAX || quint32(k >> 32) == universe; };
+    for (auto it = m_chordWait.begin(); it != m_chordWait.end();)
+        it = mine(it.key()) ? m_chordWait.erase(it) : std::next(it);
+    for (auto it = m_chordSpoiled.begin(); it != m_chordSpoiled.end();)
+        it = mine(*it) ? m_chordSpoiled.erase(it) : std::next(it);
+    for (auto it = m_chordEaten.begin(); it != m_chordEaten.end();)
+        it = mine(*it) ? m_chordEaten.erase(it) : std::next(it);
 }
 
 void ControlMap::sayNotLive(quint64 k)

@@ -95,3 +95,8 @@ ui/test/lightmapview
 # train/053t, 2026-11-28); alone it passes at once. A window that is wall
 # time cannot be given more headroom without moving the cue, so it runs alone.
 ui/test/padbenchshow
+
+# everyBoardJobFiresFromTheBoard holds a Blackout key for a 150 ms guard and
+# taps it for 40 ms: under load the tap's release came in after the hold and a
+# tap made a blackout (Release leg, 2026-11-30). The whole dir runs alone.
+ui/test/surfacemap

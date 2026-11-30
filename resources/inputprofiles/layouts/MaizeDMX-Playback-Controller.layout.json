@@ -5,7 +5,7 @@
   "short": "MaizeDMX",
   "ratings": {"order": 6, "cells": {
     "go": [5, "big GO/BACK"],
-    "stop": [4, "its own STOP key (X10)"],
+    "stop": [4, "X10 + X9 together; GO releases it"],
     "gm": [5, "own GM fader"],
     "groups": [5, "10 faders + flash keys"],
     "cues": [4, "the X playback keys"],
@@ -14,6 +14,8 @@
   }},
   "width": 13.75,
   "height": 8.75,
+  "stopChord": [157, 172],
+  "guardWords": {"stop": "X10 + X9"},
   "pages": [],
   "published": {"source": "The maker's post on ControlBooth: 45 backlit keys, 11 faders, 11 LEDs. No size is published", "widthMm": 0, "heightMm": 0, "counts": {"fader": 11, "key": 45}},
   "sections": [

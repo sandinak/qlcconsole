@@ -900,7 +900,7 @@ void DeskRecord::forgetHeld(quint32 universe)
         if (quint32(k >> 32) == universe)
             m_down.remove(k);
     m_shiftDown.remove(universe);
-    for (const quint64 k : m_chordDown.values())
+    for (const quint64 k : m_chordDown.keys())
         if (quint32(k >> 32) == universe)
             m_chordDown.remove(k);
     if (isLive(GrandMaster) && m_universes[GrandMaster] == universe)
@@ -1451,12 +1451,12 @@ bool DeskRecord::chordInput(quint32 universe, quint32 channel, uchar value)
             h->released = true;
         return false;
     }
-    if (m_chordDown.contains(k))
+    if (m_chordDown.contains(k) && now() - m_chordDown.value(k) <= kChordHoldMs)
         return false;                   // the same press heard again
-    m_chordDown.insert(k);
-    for (const quint32 c : chord)
-        if (!m_chordDown.contains(controlKey(universe, c)))
-            return false;
+    m_chordDown.insert(k, now());
+    // The other key, pressed within the hold (a lost release does not count for long).
+    if (!chordPartnerHeld(universe, channel))
+        return false;
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
         ss->boardLog()->note(universe, tr("STOP: both chord keys are down, the desk stops"));
     stopPressed(ck, value);
@@ -1468,7 +1468,24 @@ bool DeskRecord::chordPartnerHeld(quint32 universe, quint32 channel) const
     const QList<quint32> chord = layoutOf(universe).stopChord();
     if (chord.size() != 2 || !chord.contains(channel))
         return false;
-    return m_chordDown.contains(controlKey(universe, chord.first() == channel ? chord.last() : chord.first()));
+    const auto it = m_chordDown.constFind(controlKey(universe, chord.first() == channel ? chord.last() : chord.first()));
+    return it != m_chordDown.constEnd() && now() - it.value() <= kChordHoldMs;
+}
+
+quint32 DeskRecord::chordPartnerOf(quint32 universe, quint32 channel) const
+{
+    if (!isChordKey(universe, channel))
+        return kInvalid;
+    const QList<quint32> chord = layoutOf(universe).stopChord();
+    return chord.first() == channel ? chord.last() : chord.first();
+}
+
+bool DeskRecord::isChordKey(quint32 universe, quint32 channel) const
+{
+    if (universe == ControlMap::KeyboardUniverse)
+        return false;
+    const QList<quint32> chord = layoutOf(universe).stopChord();
+    return chord.size() == 2 && chord.contains(channel);
 }
 
 bool DeskRecord::chordGuardsStop(quint32 universe, quint32 channel) const
@@ -2225,8 +2242,14 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
         return;
     }
     const quint64 k = controlKey(universe, channel);
-    // The board's two-control stop, whatever else the key does.
-    chordInput(universe, channel, value);
+    /* The board's two-control stop, whatever else the key does. A device
+       that came back dumps its state first: a chord key "down" with no
+       release since is the dump's, never half of a stop (ControlMap's rule
+       for a trigger: a release, then a press). */
+    ControlMap *dumpRule = m_doc != nullptr ? m_doc->controlMap() : nullptr;
+    if (!(value > 0 && isChordKey(universe, channel) && dumpRule != nullptr
+          && dumpRule->isTriggerDump(universe, channel, value, tr("the stop chord's %1").arg(controlName(universe, channel)))))
+        chordInput(universe, channel, value);
     if (value == 0)
     {
         auto h = m_stopHold.find(k);

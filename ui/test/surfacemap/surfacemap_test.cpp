@@ -908,11 +908,13 @@ void SurfaceMap_Test::aBareStopKeySaysHowItStopsOnTheMiniAndTheP1m()
    at the three window sizes, never "Scene 8" or "Stop All Clips" alone. */
 void SurfaceMap_Test::theBoundStopReadsAsStopOnTheMiniAndTheApc64()
 {
-    struct Row { QString port, profileName, file, name; };
+    struct Row { QString port, profileName, file, name; quint32 stopKey; };
     const QList<Row> rows = {
         { QStringLiteral("APC mini mk2 Control"), QStringLiteral("Akai APC Mini mk2"), QStringLiteral("Akai-APCMini-mk2.qxi"),
-          QStringLiteral("apcmini-mk2") },
-        { QStringLiteral("APC64 DAW"), QStringLiteral("Akai APC64"), QStringLiteral("Akai-APC64.qxi"), QStringLiteral("apc64") } };
+          QStringLiteral("apcmini-mk2"), 247 },
+        { QStringLiteral("APC64 DAW"), QStringLiteral("Akai APC64"), QStringLiteral("Akai-APC64.qxi"), QStringLiteral("apc64"), 247 },
+        // Board Q391: the APC40 mkII's STOP ALL CLIPS is Shift + STOP ALL CLIPS too.
+        { QStringLiteral("APC40 mkII"), kApc, QStringLiteral("Akai-APC40-mkII.qxi"), QStringLiteral("apc40-mkii"), kStopAll } };
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
     for (const Row &row : rows)
     {
@@ -936,8 +938,10 @@ void SurfaceMap_Test::theBoundStopReadsAsStopOnTheMiniAndTheApc64()
         settle();
         SurfaceMapView *mv = maps.view(0);
         QVERIFY(mv != nullptr);
-        const quint32 stopKey = 247;
+        const quint32 stopKey = row.stopKey;
         QCOMPARE(mv->role(stopKey), QStringLiteral("stop"));
+        QVERIFY2(mv->toolTipFor(stopKey).contains(QStringLiteral("Held with Shift it stops everything")),
+                 qPrintable(mv->toolTipFor(stopKey)));
         for (const int window : { 1024, 1440, 1920 })
         {
             const int w = window - 240 - 60;
@@ -948,9 +952,25 @@ void SurfaceMap_Test::theBoundStopReadsAsStopOnTheMiniAndTheApc64()
             QVERIFY2(painted.contains(QStringLiteral("STOP")), qPrintable(where));
             QVERIFY2(painted.contains(QStringLiteral("Shift")), qPrintable(where));     // the guard words, whole
             QVERIFY2(!mv->elidedLabels().contains(stopKey), qPrintable(where));       // not cut, not under 8 px
-            // The key is the stop colour.
+            // Words that stand over a small key's edges (the APC40's at 1024) never reach another control.
+            const QRectF spilled = mv->spilledRect(stopKey);
+            if (row.name == QLatin1String("apc40-mkii") && window == 1024)
+                QVERIFY2(!spilled.isEmpty(), qPrintable(where + QStringLiteral(": its words fit on the key, no spill to check")));
+            if (!spilled.isEmpty())
+                for (const SurfaceLayout::Control &o : mv->layout().controls())
+                    if (o.channel != stopKey)
+                        QVERIFY2(!spilled.intersects(QRectF(mv->cellRect(o.channel))),
+                                 qPrintable(where + QStringLiteral(": its words reach %1").arg(o.face)));
+            // The key is the stop colour (read where the words are not: the APC40's key is small).
             const QRect r = mv->cellRect(stopKey);
-            const QColor px = img.pixelColor(r.left() + 8, r.top() + 6);
+            QColor px;
+            for (const QPoint &at : { QPoint(r.left() + 8, r.top() + 6), QPoint(r.left() + 5, r.center().y()),
+                                      QPoint(r.right() - 5, r.center().y()) })
+            {
+                px = img.pixelColor(at);
+                if (qAbs(px.red() - 0xd3) < 12 && qAbs(px.green() - 0x2f) < 12 && qAbs(px.blue() - 0x2f) < 12)
+                    break;
+            }
             QVERIFY2(qAbs(px.red() - 0xd3) < 12 && qAbs(px.green() - 0x2f) < 12 && qAbs(px.blue() - 0x2f) < 12,
                      qPrintable(where + QStringLiteral(" colour ") + px.name()));
             if (!shots.isEmpty())
@@ -959,6 +979,68 @@ void SurfaceMap_Test::theBoundStopReadsAsStopOnTheMiniAndTheApc64()
                 QVERIFY(mv->grab().save(QStringLiteral("%1/after-boundstop-%2-%3x%4.png")
                                             .arg(shots, row.name).arg(window).arg(window == 1024 ? 640 : window == 1440 ? 900 : 1080)));
             }
+        }
+    }
+}
+
+void SurfaceMap_Test::theMaizeStopKeySaysItsChord()
+{
+    dropDoc();
+    App app;
+    app.init();
+    Doc *doc = app.doc();
+    QDir dir(QStringLiteral("../../../engine/test/iopluginstub"));
+    dir.setFilter(QDir::Files);
+    dir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+    doc->ioPluginCache()->load(dir);
+    IOPluginStub *stub = stubOf(doc);
+    QVERIFY(stub != nullptr);
+    stub->m_lineNames.clear();
+    SimMidiDevice maize(doc, stub, QStringLiteral("USB2.0-MIDI Port 1"), 0, kMaize,
+                        profile("MaizeDMX-Playback-Controller.qxi"));
+    QVERIFY2(maize.plug(), qPrintable(maize.lastError()));
+    app.show();
+    settle();
+    QVERIFY(doc->deskRecord()->isLive(DeskRecord::Stop));
+    SurfaceMaps maps(doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    const quint32 x10 = 157;
+    QCOMPARE(mv->role(x10), QStringLiteral("stop"));
+    // The chord on the key itself (UX review), as the APC40's Shift+ / STOP: the map's job and the printed label.
+    QCOMPARE(mv->jobText(x10), QStringLiteral("X9+STOP"));
+    bool printed = false;
+    for (const SurfaceKeyLabels::Page &pg : SurfaceKeyLabels::pages(mv))
+        for (const SurfaceKeyLabels::Key &key : pg.keys)
+            if (key.channel == x10)
+            {
+                QCOMPARE(key.text, QStringLiteral("X9+STOP"));
+                printed = true;
+            }
+    QVERIFY2(printed, "X10 has no printed label");
+    const QString tip = mv->toolTipFor(x10);
+    QVERIFY2(tip.contains(QStringLiteral("X10 + X9 stops everything")) && tip.contains(QStringLiteral("Alone it does nothing")),
+             qPrintable(tip));
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    for (const int window : { 1024, 1440, 1920 })
+    {
+        const int w = window - 240 - 60;
+        mv->resize(w, mv->heightForWidth(w));
+        const QImage img = mv->grab().toImage();
+        const QString where = QStringLiteral("maizedmx at %1 px: \"%2\"").arg(window).arg(mv->paintedLabel(x10));
+        QVERIFY2(mv->paintedLabel(x10).contains(QStringLiteral("STOP")) && mv->paintedLabel(x10).contains(QStringLiteral("X9")),
+                 qPrintable(where));
+        QVERIFY2(!mv->elidedLabels().contains(x10), qPrintable(where));
+        const QRect r = mv->cellRect(x10);
+        const QColor px = img.pixelColor(r.left() + 8, r.top() + 6);
+        QVERIFY2(qAbs(px.red() - 0xd3) < 12 && qAbs(px.green() - 0x2f) < 12 && qAbs(px.blue() - 0x2f) < 12,
+                 qPrintable(where + QStringLiteral(" colour ") + px.name()));
+        if (!shots.isEmpty())
+        {
+            QDir().mkpath(shots);
+            QVERIFY(mv->grab().save(QStringLiteral("%1/after-boundstop-maizedmx-%2x%3.png")
+                                        .arg(shots).arg(window).arg(window == 1024 ? 640 : window == 1440 ? 900 : 1080)));
         }
     }
 }
