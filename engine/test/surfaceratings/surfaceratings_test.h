@@ -34,6 +34,8 @@ private slots:
     /** The table in docs/features/control-surfaces.md is the one the JSON
      *  makes. QLC_REGEN_RATINGS=1 rewrites it. */
     void theHelpTableIsGeneratedFromTheLayouts();
+    /** ...read the same from a Windows checkout (CRLF line ends, a BOM). */
+    void theTableCheckReadsAWindowsCheckout();
     /** The tooltip and the Good for / Not for lines. */
     void tooltipAndPicks();
     /** The P1-M's set-up step: a DAW preset such as Cubase, no Mackie Control preset. */
