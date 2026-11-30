@@ -48,6 +48,7 @@ class Doc;
 class Function;
 class FunctionsTreeWidget;
 class TransportClick;
+class QHBoxLayout;
 
 /** @addtogroup ui_shows
  * @{
@@ -259,7 +260,7 @@ private:
      * Transport bar (docs/design/TIMELINE_TRANSPORT.md)
      *********************************************************************/
     /** Go to start, cycle, A / B, count-in and click, in the manual cluster */
-    void initTransportBar(class QHBoxLayout *lay);
+    void initTransportBar(QHBoxLayout *lay);
     /** The show's tempo (BPM) and beats in a bar (Time: 4) */
     int transportBpm() const;
     int beatsPerBar() const;

@@ -477,6 +477,10 @@ void ShowManager::initActions()
     m_playAction->setShortcut(QKeySequence("SPACE"));
     connect(m_playAction, SIGNAL(triggered(bool)),
             this, SLOT(slotPlayStop()));
+    // On the page itself too: Space works while the tab is up even where
+    // the chip is out of sight (a narrow window, timecode follow).
+    addAction(m_playAction);
+    addAction(m_stopAction);
 
     m_followMtcAction = new QAction(QIcon(":/clock.png"),
                                  tr("Follow &MIDI Time Code"), this);
@@ -659,7 +663,8 @@ void ShowManager::initToolbar()
             this, SLOT(slotBPMValueChanged(int)));
     manualLay->addWidget(m_bpmField);
 
-    m_transportManualAction = m_toolbar->addWidget(m_transportManualWidget);
+    // On the transport row below (the top bar has no room for a DAW's
+    // transport at 1024 wide); see the bottom toolbar.
 
     // --- MTC-follow transport: just the timecode-offset setup, in place of
     // playback controls that would have nothing to control (the incoming
@@ -702,6 +707,17 @@ void ShowManager::initToolbar()
     m_bottomToolbar->setIconSize(QSize(20, 20));
     layout()->addWidget(m_bottomToolbar);
     m_bottomToolbar->addAction(m_snapGridAction);
+
+    // The transport row (docs/design/TIMELINE_TRANSPORT.md): to start, the
+    // play chip, cycle, A / B, count-in, click, time division and tempo,
+    // centred as a DAW's.
+    QWidget *transportLeft = new QWidget(this);
+    transportLeft->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    m_bottomToolbar->addWidget(transportLeft);
+    m_transportManualAction = m_bottomToolbar->addWidget(m_transportManualWidget);
+    QWidget *transportRight = new QWidget(this);
+    transportRight->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    m_bottomToolbar->addWidget(transportRight);
 
     // Show the manual controls or the MTC indicator, never both — driven by
     // the show's actual follow state (also handles later toggles, e.g. from

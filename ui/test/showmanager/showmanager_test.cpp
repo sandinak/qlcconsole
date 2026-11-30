@@ -44,6 +44,7 @@
 #include "audio.h"
 #include "efx.h"
 #include <QBuffer>
+#include <QDir>
 #include <QDropEvent>
 #include <QMimeData>
 #include <QTemporaryDir>
