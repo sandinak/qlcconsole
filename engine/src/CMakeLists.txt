@@ -34,6 +34,7 @@ add_library(${module_name} SHARED
     controlmap.cpp controlmap.h controlmapjobs.cpp
     deskrecord.cpp deskrecord.h
     surfacelayout.cpp surfacelayout.h
+    surfaceratings.cpp surfaceratings.h
     opendecklink.cpp opendecklink.h
     surfacesetup.cpp surfacesetup.h
     surfaceboardlog.cpp surfaceboardlog.h

@@ -3,6 +3,15 @@
   "profile": "PreSonus FaderPort 2",
   "name": "PreSonus FaderPort 2",
   "short": "FaderPort",
+  "ratings": {"order": 8, "cells": {
+    "go": [4, "Play/Rew"],
+    "stop": [4, "Shift + Stop"],
+    "gm": [5, "long motor fader, touch"],
+    "groups": [0, "one fader, never per channel"],
+    "cues": [3, "Prev/Next song"],
+    "timeline": [3, "transport, markers, scrub"],
+    "build": [2, "one turn knob, mode keys"]
+  }},
   "width": 7.54,
   "height": 9.92,
   "shift": 198,

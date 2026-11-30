@@ -46,6 +46,8 @@
 #include <QFrame>
 
 #include "surfacemap.h"
+#include "surfaceratings.h"
+#include "helpbrowser.h"
 #include "boardtransport.h"
 #include "surfacekeylabels.h"
 #include "controlowners.h"
@@ -1548,6 +1550,11 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
     QLabel *title = new QLabel(block);
     title->setObjectName(QStringLiteral("surfaceMapTitle%1").arg(universe));
     title->setTextFormat(Qt::RichText);
+    // The "Ratings" link at its end opens the help's table of boards and jobs.
+    title->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
+    connect(title, &QLabel::linkActivated, this, [](const QString &) {
+        HelpBrowser::open(QStringLiteral("control-surfaces.md#which-board-for-which-job"));
+    });
     v->addWidget(title);
     m_titles.insert(universe, title);
     updateTitle(universe);
@@ -2501,7 +2508,11 @@ void SurfaceMaps::updateTitle(quint32 universe)
     const QString mode = m_doc->controlMap()->transport()->modeText(universe);
     if (!mode.isEmpty())
         text += QStringLiteral(" · <b>%1</b>").arg(mode.toHtmlEscaped());
+    if (SurfaceRatings::forProfile(ip != nullptr ? ip->profileName() : QString()).isValid())
+        text += QStringLiteral(" · <a href=\"#ratings\">%1</a>").arg(tr("Ratings").toHtmlEscaped());
     title->setText(text);
+    // How well this board does each job (SurfaceRatings, from its layout), as a tooltip.
+    title->setToolTip(ip != nullptr ? SurfaceRatings::tooltip(SurfaceRatings::forProfile(ip->profileName())) : QString());
 }
 
 void SurfaceMaps::showOnly(quint32 universe)

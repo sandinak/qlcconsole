@@ -3,6 +3,15 @@
   "profile": "iCON P1-M",
   "name": "iCON P1-M",
   "short": "P1-M",
+  "ratings": {"order": 1, "cells": {
+    "go": [5, "big lit Play/Rew"],
+    "stop": [4, "STOP + RECORD together, on every layer"],
+    "gm": [3, "fader 8 is the GM only while Master is lit, else group 8"],
+    "groups": [5, "8 motor faders, pages of 8 groups, level lights"],
+    "cues": [4, "touchscreen buttons for songs and the sub-cue GO"],
+    "timeline": [5, "a track per fader, transport, jog"],
+    "build": [4, "8 turn knobs (no light rings)"]
+  }},
   "setupNote": "On the P1-M fader 8 is group 8, and the strips bank by 8. The Grand Master works only while the board's Master key is lit: fader 8 then sends the master fader (MIDI channel 9) and moves the Grand Master, not group 8; with Master off the Grand Master stays where it was. SHIFT, TRACK and F1-F8 are panels on its touchscreen, so the F-key jobs and the Shift + PLAY that releases a stop work only while the iMap layer showing those panels is up. STOP + RECORD, pressed together, stops on every layer.",
   "width": 18.0,
   "height": 9.07,

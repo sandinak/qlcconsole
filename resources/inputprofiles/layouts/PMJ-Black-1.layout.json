@@ -3,6 +3,15 @@
   "profile": "PMJ Black 1",
   "name": "PMJ Black 1",
   "short": "PMJ",
+  "ratings": {"order": 7, "cells": {
+    "go": [5, "own Go/Back"],
+    "stop": [3, "Set + O together; no stop key of its own"],
+    "gm": [5, "own Master"],
+    "groups": [5, "10 faders, Groups page"],
+    "cues": [3, "page keys"],
+    "timeline": [0, "no transport"],
+    "build": [4, "4 turn knobs + 10 faders"]
+  }},
   "width": 14.0,
   "height": 10.4,
   "stopChord": [32945, 32918],
