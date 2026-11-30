@@ -1,5 +1,9 @@
 {%- comment -%}
-  "How was this section?": six links, 0 to 5, at the end of a student page.
+  "How was this lesson?" (or, with `feedback: level` and `feedback_level: N`
+  in the page's front matter, "How was Level N?"): six links, 0 to 5, at the
+  end of a student page. The lesson variant is on every lesson page; the
+  level variant is on the level check's page (and Lesson 0.8's, which holds
+  Level 0's check) and asks for a comment on the next page.
   A link opens {{ site.feedback_url }}?lesson=<id>&stars=<n> in the SAME tab
   (a Chromebook has no tab-juggling to do; Back returns to the lesson). The
   form there (see VOLUNTEER.md, "Connect the feedback form") takes the
@@ -10,10 +14,15 @@
 {%- endcomment -%}
 {%- assign fb_id = page.permalink | remove: '/class/' | remove: '/' -%}
 {%- if fb_id == '' %}{% assign fb_id = page.title | slugify %}{% endif -%}
+{%- assign fb_title = 'How was this lesson?' -%}
+{%- if page.feedback == 'level' -%}
+{%- assign fb_id = 'level-' | append: page.feedback_level -%}
+{%- assign fb_title = 'How was Level ' | append: page.feedback_level | append: '?' -%}
+{%- endif -%}
 <section class="feedback" aria-labelledby="fb-h">
-<h2 id="fb-h">How was this section?</h2>
+<h2 id="fb-h">{{ fb_title }}</h2>
 {%- if site.feedback_url and site.feedback_url != '' %}
-<p id="fb-help">0 is "didn't work for me", 5 is "great". Pick a number; the next page has room for a comment.</p>
+<p id="fb-help">0 is "didn't work for me", 5 is "great".{% if page.feedback == 'level' %} You'll be asked for a comment on the next page.{% endif %}</p>
 <ul class="stars" aria-describedby="fb-help">
 {%- for n in (0..5) %}
 <li><a href="{{ site.feedback_url }}?lesson={{ fb_id | url_encode }}&amp;stars={{ n }}" aria-label="{{ n }} out of 5">{{ n }}</a></li>

@@ -2,6 +2,8 @@
 layout: student
 lesson: "Lesson 0.8"
 title: "The virtual stage"
+feedback: level
+feedback_level: 0
 permalink: /class/0-8/
 nav_exclude: true
 search_exclude: true

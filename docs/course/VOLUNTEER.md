@@ -218,19 +218,26 @@ any way you like; put them in the lesson's `images/` folder.
 
 ### Feedback from students
 
-Every student page ends with "How was this section?" and six links, 0 to 5.
-A link opens `https://qlcconsole.org/course-feedback/?lesson=1-1&stars=4`
-(the lesson's number and the star count) in the same tab; the form there
-already holds both, and the student adds a comment and sends. The course
-site stores nothing and has no script, cookie or tracking.
+Two kinds of rating, both six links, 0 to 5, no script, cookie or tracking:
+
+- **End of every lesson's student page:** "How was this lesson?". A link
+  opens `https://qlcconsole.org/course-feedback/?lesson=1-1&stars=4` (the
+  lesson's number and the star count) in the same tab; the WordPress form
+  holds both and has an optional comment box.
+- **End of each level:** "How was Level N?", with the line "You'll be asked
+  for a comment on the next page." It opens `?lesson=level-1&stars=4`. It is
+  on the level check's student page (`/class/1-check/`, `/class/2-check/`,
+  `/class/3-check/`), the last page students see in a level. Level 0 has
+  no check page of its own (its check is part 2 of Lesson 0.8), so Lesson
+  0.8's page carries the Level 0 rating instead of a lesson one.
+
+The page picks the variant from its front matter: nothing (lesson), or
+`feedback: level` with `feedback_level: N`; `feedback: false` shows none.
 
 - **Reading the answers:** the WordPress admin, under **Course feedback**
   (it has a CSV export). Nothing to set up: the form is live.
 - **The address** is `feedback_url` in `docs/course/_config.yml`. Empty
   shows "Feedback opens soon" and no links.
-- **One page without it:** `feedback: false` in its front matter. To put
-  it per level instead of per lesson, change where `_includes/feedback.html`
-  is included in `_layouts/student.html`.
 
 ## 7. How to send your changes
 
