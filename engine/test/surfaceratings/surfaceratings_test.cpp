@@ -27,10 +27,32 @@ const QString kDocs = QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral(".
 const QString kBegin = QStringLiteral("<!-- ratings:begin (generated from the layouts' \"ratings\"; QLC_REGEN_RATINGS=1 surfaceratings_test rewrites it) -->");
 const QString kEnd = QStringLiteral("<!-- ratings:end -->");
 
+/* The doc as text whatever the checkout did to it: Windows' git
+   (core.autocrlf, CI's actions/checkout) hands it over with CRLF line ends,
+   and an editor may have put a BOM in front. Neither is a different table. */
+QString docText(const QByteArray &bytes)
+{
+    QString text = QString::fromUtf8(bytes);
+    if (text.startsWith(QChar(0xFEFF)))
+        text.remove(0, 1);
+    text.replace(QLatin1String("\r\n"), QLatin1String("\n"));
+    return text;
+}
+
 QString readDocs()
 {
     QFile f(kDocs);
-    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+    return f.open(QIODevice::ReadOnly) ? docText(f.readAll()) : QString();
+}
+
+/* What lies between the markers, or a null string with no markers */
+QString ratingsBlock(const QString &doc)
+{
+    const int a = doc.indexOf(kBegin);
+    const int b = doc.indexOf(kEnd);
+    if (a < 0 || b <= a)
+        return QString();
+    return doc.mid(a + kBegin.size(), b - a - kBegin.size());
 }
 }
 
@@ -118,7 +140,7 @@ void SurfaceRatings_Test::theHelpTableIsGeneratedFromTheLayouts()
     const int a = doc.indexOf(kBegin);
     const int b = doc.indexOf(kEnd);
     QVERIFY2(a >= 0 && b > a, "the ratings markers are missing from control-surfaces.md");
-    const QString have = doc.mid(a + kBegin.size(), b - a - kBegin.size());
+    const QString have = ratingsBlock(doc);
     const QString want = QLatin1Char('\n') + table + QLatin1Char('\n');
     if (have != want && qEnvironmentVariableIsSet("QLC_REGEN_RATINGS"))
     {
@@ -130,6 +152,31 @@ void SurfaceRatings_Test::theHelpTableIsGeneratedFromTheLayouts()
     }
     QVERIFY2(have == want, qPrintable(QStringLiteral("docs/features/control-surfaces.md's table is not the layouts'. "
                                                       "Run QLC_REGEN_RATINGS=1 surfaceratings_test. Expected:\n") + want));
+}
+
+void SurfaceRatings_Test::theTableCheckReadsAWindowsCheckout()
+{
+    /* The doc as Windows' checkout writes it (CRLF, and a BOM for good
+       measure) is the same table: CI's Windows job failed the check above
+       on line ends alone. A real difference still fails. */
+    QFile f(kDocs);
+    QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable(kDocs));
+    // LF whichever way this checkout has it (the repo's copy is LF).
+    const QByteArray lf = f.readAll().replace("\r\n", "\n");
+    QByteArray crlf = lf;
+    crlf.replace("\n", "\r\n");
+    const QByteArray bom("\xEF\xBB\xBF");
+    const QString want = QLatin1Char('\n') + SurfaceRatings::markdownTable() + QLatin1Char('\n');
+    QCOMPARE(ratingsBlock(docText(lf)), want);
+    QCOMPARE(ratingsBlock(docText(crlf)), want);
+    QCOMPARE(ratingsBlock(docText(bom + crlf)), want);
+    QCOMPARE(docText(bom + crlf), docText(lf));
+    // Not a looser check: one changed score is still caught.
+    QByteArray edited = crlf;
+    const int at = edited.indexOf("**5**", edited.indexOf("<!-- ratings:begin"));
+    QVERIFY(at > 0);
+    edited.replace(at, 5, "**4**");
+    QVERIFY(ratingsBlock(docText(edited)) != want);
 }
 
 void SurfaceRatings_Test::tooltipAndPicks()

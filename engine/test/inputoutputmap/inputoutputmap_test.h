@@ -113,6 +113,10 @@ private slots:
     void universeNames();
     void addUniverse();
     void addUniverseInBlind();
+    /** A held-up GUI thread gets each universe's newest frame once, not a
+     *  queue of every frame since; a frame made on it is never followed by
+     *  an older one. */
+    void aHeldUpGuiThreadGetsEachUniversesNewestFrame();
     void review10_rigGateBackOnSendsTheClosingFrame();
     void everyRigCheckHoldsWithTheClosingFrameFirst();
     void review11_unplugReplugOneOfTwoComesBackOnItsOwnDevice();

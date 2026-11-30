@@ -1053,7 +1053,13 @@ public:
 
 void MasterTimer_Test::aBeatDuringATickIsTheNextTicksBeat()
 {
-    MasterTimer *mt = m_doc->masterTimer();
+    /* A Doc of its own whose timer is never started: ticked by hand only.
+       The shared m_doc's timer is running by now (the tests before start
+       it), and its own tick landed between these three on CI's slow macOS
+       runner: four ticks seen, not three (train/053x). */
+    Doc *doc = new Doc(this);
+    MasterTimer *mt = doc->masterTimer();
+    QVERIFY(!mt->running());
     mt->setBeatSourceType(MasterTimer::External);
     BeatProbe probe;
     mt->registerDMXSource(&probe);
@@ -1064,6 +1070,7 @@ void MasterTimer_Test::aBeatDuringATickIsTheNextTicksBeat()
     mt->setBeatSourceType(MasterTimer::None);
     QCOMPARE(probe.seen, QList<bool>({ false, true, false }));
     QVERIFY(!mt->isBeat());
+    delete doc;
 }
 
 void MasterTimer_Test::elapsedIsReadWhileTheTimerAdvancesIt()

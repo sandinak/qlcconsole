@@ -299,6 +299,16 @@ ONLYEXPORT=""
 if [ -n "${QLC_TEST_ONLY:-}" ]; then
     ONLYEXPORT="export QLC_TEST_ONLY=$(printf '%q' "$QLC_TEST_ONLY")"
 fi
+# A partial run's own build and environment (not a gate either): e.g.
+# GATE_LINUX_CMAKE="-DCMAKE_BUILD_TYPE=Debug -Dcoverage=ON" for CI's coverage
+# leg, GATE_LINUX_ENV="QLC_SLOW_BUILD=1", GATE_LINUX_WRAP="taskset -c 0-3"
+# (each test program run under it), GATE_LINUX_KEEP_LOGS=1 keeps
+# ~/gates/<id>.logs on a pass too.
+BUILDARGS="${GATE_LINUX_CMAKE:--DCMAKE_BUILD_TYPE=Release}"
+for v in ${GATE_LINUX_ENV:-}; do ONLYEXPORT="$ONLYEXPORT
+export $(printf '%q' "$v")"; done
+WRAP="${GATE_LINUX_WRAP:-}"
+KEEPLOGS="${GATE_LINUX_KEEP_LOGS:-0}"
 # The run script, on the host: configure, build, test, summary, clean up.
 RUN="$(mktemp "${TMPDIR:-/tmp}/gate-linux.XXXXXX")"
 cat > "$RUN" <<RUNEOF
@@ -313,7 +323,7 @@ nt() { echo \$(( \$(now) - \$1 )); }
 QTV=\$(qtpaths6 --qt-version 2>/dev/null || qmake6 -query QT_VERSION 2>/dev/null || echo ?)
 res=PASS; rc=0; tc=0; tb=0; tt=0; ta=0; ran=0; exp=?
 t0=\$(now)
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_AUTOMOC_PATH_PREFIX=ON \\
+cmake -S . -B build -G Ninja $BUILDARGS -DCMAKE_AUTOMOC_PATH_PREFIX=ON \\
     -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > \$L/configure.log 2>&1 \\
     || { res="FAIL(configure)"; rc=1; }
 tc=\$(nt \$t0)
@@ -324,10 +334,10 @@ if [ \$rc -eq 0 ]; then
 fi
 if [ \$rc -eq 0 ]; then
     t0=\$(now)
-    QLC_TEST_PHASE=parallel ./unittest.sh ui "\$PWD/build" > \$L/tests.log 2>&1 || { res="FAIL(check)"; rc=1; }
+    QLC_TEST_PHASE=parallel $WRAP ./unittest.sh ui "\$PWD/build" > \$L/tests.log 2>&1 || { res="FAIL(check)"; rc=1; }
     tt=\$(nt \$t0); t0=\$(now)
     echo "==================== tests (serial) ====================" >> \$L/tests.log
-    QLC_TEST_PHASE=serial ./unittest.sh ui "\$PWD/build" >> \$L/tests.log 2>&1 || { res="FAIL(check)"; rc=1; }
+    QLC_TEST_PHASE=serial $WRAP ./unittest.sh ui "\$PWD/build" >> \$L/tests.log 2>&1 || { res="FAIL(check)"; rc=1; }
     ta=\$(nt \$t0)
     ran=\$(grep -E "^Test programs run:" \$L/tests.log | awk '{ n += \$4 + \$6 + \$10 } END { print n + 0 }')
     # Every program unittest.sh runs on Linux: each plugin's too (osc and
@@ -343,7 +353,7 @@ if [ \$rc -eq 0 ]; then
 fi
 {
     echo "linux=\$rc linux_qt=\$QTV linux_host=$NAME"
-    echo "  Linux        gcc \$(gcc -dumpfullversion 2>/dev/null), Release, Ninja: configure \${tc}s   build \${tb}s   test \${tt}s   alone \${ta}s   tests \${ran}/\${exp}   \$res"
+    echo "  Linux        gcc \$(gcc -dumpfullversion 2>/dev/null), $BUILDARGS, Ninja: configure \${tc}s   build \${tb}s   test \${tt}s   alone \${ta}s   tests \${ran}/\${exp}   \$res"
     if [ \$rc -ne 0 ]; then
         echo "FAILED: Linux \$res"
         case "\$res" in
@@ -354,7 +364,7 @@ fi
         esac
     fi
 } > "\$G/\$ID.summary.txt"
-[ \$rc -eq 0 ] || cp -R \$L "\$G/\$ID.logs" 2>/dev/null
+{ [ \$rc -eq 0 ] && [ "$KEEPLOGS" != 1 ]; } || { cp -R \$L "\$G/\$ID.logs" 2>/dev/null; cp build/test-logs/* "\$G/\$ID.logs/" 2>/dev/null; }
 cd "\$G" && rm -rf "./\$ID" "./\$ID.sh"
 echo \$rc > "\$ID.rc"; rm -f "\$ID.running"
 [ "\$(sed -n 's/^id=//p' .gatelock/info 2>/dev/null)" = "\$ID" ] && rm -rf .gatelock

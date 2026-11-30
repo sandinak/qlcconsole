@@ -22,6 +22,7 @@
 #include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QScopeGuard>
 #include <QDir>
 #include <QJSEngine>
 #include <algorithm>
@@ -74,6 +75,7 @@
 #include "qlcioplugin.h"
 #include "function.h"
 #include "fixture.h"
+#include "fixturegroup.h"
 #include "chaser.h"
 #include "doc.h"
 #include "resource_paths.h"
@@ -851,25 +853,71 @@ void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
         cloth->setHeight(4.0f);
         cloths << cloth->id();
     }
+    /* The look up before the overview draws it, the engine ticked by hand
+       (the frames are ours): the first cue's fade (2 s) and the movers'
+       travel, every universe's frame and the values to the rig views as the
+       app hands them over. It used to run on the timer while the test drew,
+       and on the coverage build a frame whose values move throws every ray
+       again (32 s on the Linux build host, ~75 s on a slow CI runner) and
+       the values reach the fixtures only between frames: no frame had the
+       cue lit before the 180 s guard ran out ("no pool split after 413 s
+       (0 landings)", CI 46330376679 and both of 053y's runs; the same SHA
+       passed on a faster runner). */
+    mt->stop();
+    /* Put back however this returns (a failure returns early): the timer
+       running, the list stopped, the cloths gone -- or the next test's
+       mt->stop() waits for a tick that never comes (whereAFrameGoes timed
+       out after this one failed). */
+    auto restore = qScopeGuard([&]() {
+        mt->start();
+        list->stop(FunctionParent::master());
+        for (quint32 id : std::as_const(cloths))
+            props->removeScenery(id);
+        settle(200);
+        doc->setMode(Doc::Design);
+    });
     list->start(mt, FunctionParent::master());
+    const int perSecond = int(MasterTimer::frequency());
+    for (int i = 0; i < 4 * perSecond; ++i)
+    {
+        /* The universes' threads not woken (false): each frame is this
+           thread's alone, its values handed to the fixtures as it ends. Both
+           threads making frames, a universe only says what changed, and an
+           older frame's word could land after the newer one's and stay: the
+           coverage build's fixtures read all zero over a lit universe. */
+        mt->timerTick(false);
+        for (Universe *u : doc->inputOutputMap()->universes())
+            u->processFaders();
+    }
+    QCoreApplication::processEvents();
+    // The cue is on the fixtures the overview reads, before it draws.
+    {
+        FixtureGroup *wash = doc->fixtureGroup(m_rig.washGroup);
+        QVERIFY(wash != nullptr && !wash->fixtureList().isEmpty());
+        Fixture *head = doc->fixture(wash->fixtureList().first());
+        QVERIFY(head != nullptr);
+        int lit = 0;
+        for (char v : head->channelValues())
+            lit += uchar(v);
+        QVERIFY2(lit > 0, qPrintable(head->name() + QStringLiteral(": the cue's values never reached it")));
+    }
     auto frame = [overview]() {
         overview->repaint();
         QCoreApplication::processEvents();
     };
-    /* The first cue on its way up, until its beams' pools split on the
-       cloths -- not a time: CI's Linux coverage build had lit 660 rays and
-       no pool at 400 ms (2026-11-29). Then nothing moves. */
-    QElapsedTimer up;
-    up.start();
-    do
+    /* Then frames until the beams' pools split on the cloths: the heads
+       the overview draws travel to where the values put them over a frame
+       or two. Counted in frames, not seconds. */
+    int framesUp = 0;
+    while (overview->m_beamMeshes.isEmpty() && framesUp < 10)
     {
-        settle(100);
         frame();
-    } while (overview->m_beamMeshes.isEmpty() && up.elapsed() < 180000);   // a hang guard, not a budget
+        ++framesUp;
+    }
     QVERIFY2(!overview->m_beamMeshes.isEmpty(),
-             qPrintable(QStringLiteral("no pool split after %1 s (%2 landings)")
-                        .arg(up.elapsed() / 1000).arg(overview->m_throws.size())));
-    mt->stop();
+             qPrintable(QStringLiteral("no pool split after %1 frames (%2 landings)")
+                        .arg(framesUp).arg(overview->m_throws.size())));
+    REPORT("still look: the cue up by hand, the pools split on the cloths after %d frame(s)", framesUp);
     const int warmUp = 10, measured = 60;
     struct Look { qsizetype throws = 0, meshes = 0, throwsAfter = 0, meshesAfter = 0; HeapCount from, to;
                   double fpFrom = 0, fpTo = 0; };
@@ -904,14 +952,7 @@ void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
     };
     const Look look = still();
     report("cloths under the trusses", look);
-    for (quint32 id : cloths)
-        props->removeScenery(id);
-
     REPORT("  (%.1f s)", took.elapsed() / 1000.0);
-    mt->start();
-    list->stop(FunctionParent::master());
-    settle(200);
-    doc->setMode(Doc::Design);
 
     QVERIFY(look.throws > 0);                  // it does throw rays: the test means something
     QVERIFY2(look.meshes > 0, "the cloths split no pool: the mesh table is not being tested");
