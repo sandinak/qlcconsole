@@ -199,7 +199,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | ⌘N | Add a universe (Universes tab) |
 | ⌫ / Delete | Delete the selected universe (Universes tab; asks first) |
 | ⌘Z | Undo the last patch change (**Undo Patch Change**; Devices or Universes) |
-| Double-click a universe | Its connection window: protocol, interface, port, input and feedback ([Editing a connection](other-improvements.md#editing-a-connection)) |
+| Double-click a universe | Its connection window: protocol, interface, port, input and feedback ([Editing a connection](connections.md#editing-a-connection)) |
 | ⌘-click universes, then right-click | Retarget them, or set their transmit mode, all at once |
 
 ## Fixtures

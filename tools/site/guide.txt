@@ -49,9 +49,9 @@ printing-the-plot | Printing the plot | plot-drawing.md
 definition-updates | Definition updates | definition-updates.md
 
 = Connect | Get the show out to the lights: universes, nodes, WLED, the web remote. | connections
-connections | Connections and patch | other-improvements.md@intro other-improvements.md#connections--patch@head other-improvements.md#connections--patch/editing-a-connection
-connections/networks | Networks, nodes and trouble | other-improvements.md#connections--patch/patches-follow-the-network other-improvements.md#connections--patch/controllers-and-midi-devices-coming-and-going other-improvements.md#connections--patch/only-transmit-on-the-rig-network other-improvements.md#connections--patch/when-an-output-is-in-trouble other-improvements.md#connections--patch/setting-up-a-new-art-net-node
-connections/wled-and-universes | WLED, universes and feedback | other-improvements.md#connections--patch/wled-output other-improvements.md#connections--patch/everything-for-a-universe-is-on-devices other-improvements.md#connections--patch/feedback-to-a-control-surface
+connections | Connections and patch | connections.md@intro connections.md#editing-a-connection
+connections/networks | Networks, nodes and trouble | connections.md#patches-follow-the-network connections.md#controllers-and-midi-devices-coming-and-going connections.md#only-transmit-on-the-rig-network connections.md#when-an-output-is-in-trouble connections.md#setting-up-a-new-art-net-node
+connections/wled-and-universes | WLED, universes and feedback | connections.md#wled-output connections.md#everything-for-a-universe-is-on-devices connections.md#feedback-to-a-control-surface
 web-access | Web access and the phone Run page | other-improvements.md#web-access
 system-tuning | Tuning the computer for steady DMX | system-tuning.md
 
@@ -129,7 +129,7 @@ troubleshooting/symptoms | Troubleshooting by symptom | @trouble-index
 
 = Reference | Every key, every setting, and the words the app uses. | keys
 keys | Keyboard and mouse | shortcuts.md
-workspace | The window, the footer and settings | other-improvements.md#window-menu other-improvements.md#readiness-footer other-improvements.md#cloud-storage other-improvements.md#advanced-settings
+workspace | The window, the footer and settings | other-improvements.md@intro other-improvements.md#window-menu other-improvements.md#readiness-footer other-improvements.md#cloud-storage other-improvements.md#advanced-settings
 updates | Software updates | updates.md
 ~ definition-updates
 ~ effects/script-api

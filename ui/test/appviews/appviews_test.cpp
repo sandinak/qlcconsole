@@ -742,7 +742,7 @@ void AppViews_Test::helpOpensOnWhatIsInFront()
     m_app->setWorkspaceView(App::EverythingView);
     auto back = qScopeGuard([this]() { m_app->setWorkspaceView(App::ConsoleView); });
     QHash<QString, QString> want = {
-        { "Connections", "other-improvements.md#connections--patch" },
+        { "Connections", "connections.md" },
         { "Fixtures", "fixture-manager.md" },
         { "Lighting Studio", "lighting-studio.md" },
         { "Build", "build.md" },

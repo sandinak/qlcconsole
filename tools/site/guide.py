@@ -243,6 +243,7 @@ def anchor_map(pages):
             for path, key, _ in expand(u):
                 if key == "intro":
                     file_url[path] = p.url
+                    amap[(path, heading_slug(doc(path).title))] = p.url   # the page's own title
                     continue
                 file_url.setdefault("first:" + path, p.url)
                 for a, unit in doc(path).anchor_unit.items():

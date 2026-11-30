@@ -119,7 +119,7 @@ console's own cable and network settings, and that the address is right.
 connectors, terminator, a failed fixture. Each clears by itself once fixed
 (sends after 30 s working, nodes after two answered polls, ports after 10 s
 clean). See
-[When an output is in trouble](other-improvements.md#when-an-output-is-in-trouble).
+[When an output is in trouble](connections.md#when-an-output-is-in-trouble).
 
 **Universes say "not present — kept, will reconnect" after opening a
 show.** The show was patched to a network this computer isn't on (a laptop
@@ -127,7 +127,7 @@ away from the show VLAN, typically). Nothing is wrong and nothing is lost:
 the patches are kept and saved unchanged, and reconnect by themselves when
 any interface on that network appears — no re-patching. If the computer
 *is* on that network, check that the interface has an address on it. See
-[Patches follow the network](other-improvements.md#patches-follow-the-network).
+[Patches follow the network](connections.md#patches-follow-the-network).
 
 **The footer says "Output held — not on the rig network".** This computer
 isn't on any of the networks the show's output belongs on, so its Art-Net,
@@ -136,7 +136,7 @@ put on whatever network it is on. The footer names the show's networks and
 where this computer is connected. Join the show network and it resumes by
 itself; if it *is* on the show network, click the footer and check the
 show's rig networks in **Settings ▸ General ▸ Network**. See
-[Only transmit on the rig network](other-improvements.md#only-transmit-on-the-rig-network).
+[Only transmit on the rig network](connections.md#only-transmit-on-the-rig-network).
 
 **A new Art-Net node doesn't show up, or shows amber "set its IP".** It's
 still on its factory address (2.x.x.x, 10.x.x.x, its maker's default) or
@@ -144,7 +144,7 @@ self-assigned (169.254.x.x), not on your network. Press **Rescan**; if it
 appears, right-click it → **Set Node IP Address…**. If it doesn't, or the
 dialog says it can't be sent to, give this computer a temporary address on
 the node's network first. See
-[Setting up a new Art-Net node](other-improvements.md#setting-up-a-new-art-net-node).
+[Setting up a new Art-Net node](connections.md#setting-up-a-new-art-net-node).
 
 **A look stays on the fixtures after its function is removed.** Fixed — a
 function deleted while it runs now lets go of its channels. On an older

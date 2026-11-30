@@ -1390,7 +1390,7 @@ change.
 
 A universe row patches where the universe goes in the Connections tab's
 own connection window, with the same rules and undo (see
-[Editing a connection](other-improvements.md#editing-a-connection)):
+[Editing a connection](connections.md#editing-a-connection)):
 
 - **Patch Output…** — on a universe that goes nowhere yet: the connection
   window opens on that universe, not patched; pick the protocol, the

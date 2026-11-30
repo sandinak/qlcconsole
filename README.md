@@ -183,7 +183,7 @@ from the Fixture Manager, and has undo. Patches follow the network when a
 show opens on another machine. **Show control** sits in the same tree:
 OSC and MIDI Show Control in (QLab firing cues by number) and MIDI
 timecode.
-→ [Connections and patch](docs/features/other-improvements.md#connections--patch) ·
+→ [Connections and patch](docs/features/connections.md) ·
 [Show control](docs/features/show-control.md)
 
 ### The patch list and labels
@@ -251,7 +251,7 @@ really sends. A Steam Deck, phone or tablet is a Wi-Fi remote with the
 same rules.
 → [Pad Run](docs/features/show-control.md#go-from-the-game-controller-pad-run) ·
 [Controller jobs and the remote](docs/features/gamepad-remote.md) ·
-[Controllers coming and going](docs/features/other-improvements.md#controllers-and-midi-devices-coming-and-going)
+[Controllers coming and going](docs/features/connections.md#controllers-and-midi-devices-coming-and-going)
 
 ### Control boards: plug in and run
 

@@ -2578,7 +2578,7 @@ and the follow spot wait.
 list of controllers — the Xbox pad here, the DualShock 4 there — and the
 focus tools, the follow spot and focus calls work from whichever is
 switched on, in its own names. See
-[One input, whichever controller is here](other-improvements.md#one-input-whichever-controller-is-here).
+[One input, whichever controller is here](connections.md#one-input-whichever-controller-is-here).
 
 **Xbox controllers on a Mac.** Every Xbox One, Series X|S and Elite
 controller is read into the Xbox profile's layout, however it is connected:

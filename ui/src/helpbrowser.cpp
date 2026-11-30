@@ -52,17 +52,29 @@ const char *const kTopics[] = {
     "plot-drawing.md", "build.md", "show-tree.md", "fixture-manager.md", "definition-updates.md",
     "stage-targets.md", "focus-calls.md", "gamepad-remote.md", "venues.md", "refine.md", "shows.md", "teaching.md",
     "show-review.md", "dress-rehearsal.md", "ai-assist.md", "show-control.md", "control-surfaces.md",
-    "edit-live.md",
+    "edit-live.md", "connections.md",
     "other-improvements.md", "effects.md", "shortcuts.md", "troubleshooting.md", "system-tuning.md", "updates.md",
     "EFFECTSCRIPT_API.md"
 };
 
 /* A guide that moved: its old name, from a link or a topic kept from
    before, opens the new one (the headings came along). */
-QString movedGuide(const QString &file)
+QString movedGuide(const QString &file, const QString &fragment = QString())
 {
     if (file == QLatin1String("programming-tab.md"))     // the Programming tab is Build now
         return QStringLiteral("build.md");
+    /* Connections &amp; patch was a section of Other improvements until it
+       became a guide of its own (Q387): a link or topic to one of its
+       headings there opens it in connections.md. */
+    static const QStringList movedToConnections = {
+        QStringLiteral("connections--patch"), QStringLiteral("editing-a-connection"),
+        QStringLiteral("patches-follow-the-network"), QStringLiteral("controllers-and-midi-devices-coming-and-going"),
+        QStringLiteral("one-input-whichever-controller-is-here"), QStringLiteral("only-transmit-on-the-rig-network"),
+        QStringLiteral("when-an-output-is-in-trouble"), QStringLiteral("setting-up-a-new-art-net-node"),
+        QStringLiteral("wled-output"), QStringLiteral("backup-lanterns"),
+        QStringLiteral("everything-for-a-universe-is-on-devices"), QStringLiteral("feedback-to-a-control-surface") };
+    if (file == QLatin1String("other-improvements.md") && movedToConnections.contains(fragment))
+        return QStringLiteral("connections.md");
     return file;
 }
 
@@ -204,7 +216,7 @@ QString HelpBrowser::headingSlug(const QString &heading)
 
 void HelpBrowser::showTopic(const QString &topic)
 {
-    QString file = movedGuide(topic.section(QLatin1Char('#'), 0, 0));
+    QString file = movedGuide(topic.section(QLatin1Char('#'), 0, 0), topic.section(QLatin1Char('#'), 1));
     if (file.isEmpty() || !QFile::exists(resourcePath(file)))
         file = QStringLiteral("getting-started.md");
     load(file, topic.section(QLatin1Char('#'), 1), true);
@@ -422,7 +434,8 @@ void HelpBrowser::followLink(const QUrl &url)
     }
     // Another guide: by its name, wherever the link was written to find it
     // ("other-improvements.md", "../dev/EFFECTSCRIPT_API.md").
-    const QString file = movedGuide(QUrl(QStringLiteral("qrc:/help/") + m_file).resolved(url).fileName());
+    const QString file = movedGuide(QUrl(QStringLiteral("qrc:/help/") + m_file).resolved(url).fileName(),
+                                    url.fragment());
     if (QFile::exists(resourcePath(file)))
         load(file, url.fragment(), true);
 }

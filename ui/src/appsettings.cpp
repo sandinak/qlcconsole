@@ -558,7 +558,7 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     InputOutputMap *ioMap = m_app->doc()->inputOutputMap();
     QGroupBox *netGroup = new QGroupBox(tr("Network"), this);
     netGroup->setObjectName(QStringLiteral("settingsRigNetwork"));
-    netGroup->setProperty("helpTopic", QStringLiteral("other-improvements.md#only-transmit-on-the-rig-network"));
+    netGroup->setProperty("helpTopic", QStringLiteral("connections.md#only-transmit-on-the-rig-network"));
     QVBoxLayout *netLayout = new QVBoxLayout(netGroup);
     QHBoxLayout *rigRow = new QHBoxLayout();
     rigRow->addWidget(new QLabel(tr("This show's rig networks:"), netGroup));

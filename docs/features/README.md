@@ -33,7 +33,8 @@ In the app, **F1** opens the guide for whatever you're looking at, and
 | [House rig and tour package](venues.md) | Owners (Tour, House, Rental), each venue's house rig, universes and outputs per venue, channels not ours, the clash check |
 | [Focus this cue](refine.md) | Focus this cue / Focus this look: changing a cue or a Build scene from the stage with the controller: position, zoom, focus, colour and gobo |
 | [Stage Targets &amp; Aim Solving](stage-targets.md) | Marking points/areas/people in the room and having fixtures aim there automatically |
-| [Other improvements](other-improvements.md) | Connections/patch overhaul, the WLED output, the readiness footer and its fixes, cloud-storage safety and the show cache, Plot layers panel, Studio groups, Blind/Park/Highlight, and more |
+| [Connections &amp; patch](connections.md) | Getting the show out to the lights: protocols, interfaces and the universes they carry, editing a connection, patches that follow the network, the rig network, an output in trouble, a new Art-Net node, the WLED output, feedback to a control surface |
+| [Other improvements](other-improvements.md) | The window menu, the readiness footer and its fixes, cloud-storage safety and the show cache, Plot layers panel, Studio groups, Blind/Park/Highlight, power, advanced settings, web access, the Control Map, and more |
 | [Shows (the timeline)](shows.md) | Tracks, items, sequences and cues, the show end, track flags, following timecode |
 | [Show control (QLab)](show-control.md) | Cue numbers and cue lists; running the show from a game controller (Pad Run: arm, safety, hit, emergency stop, venue focus from the pad); QLab (or anything else) firing cues over MIDI Show Control or OSC |
 | [Control surfaces](control-surfaces.md) | MIDI desks, OSC and Stream Deck: what hears a control, the rules a surface follows (modes, arming, hits and their place), the one emergency stop, the PMJ, per-device setup and a hardware checklist |
@@ -76,7 +77,7 @@ anyone knows which node a fixture will end up on:
    place each fixture on the nearest node with room. Then wire the
    universes up in **Connections** — discover interfaces, patch them out,
    see what's actually talking (see
-   [Other improvements](other-improvements.md#connections--patch)). WLED
+   [Connections &amp; patch](connections.md)). WLED
    devices get a universe each, by IP.
 5. **Organize fixtures** into groups, laid out in the head-layout grid —
    or straight from where they stand on stage — for effects and

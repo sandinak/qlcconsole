@@ -760,7 +760,7 @@ void App::init()
         m_tabOriginals.append(qMakePair(text, icon));
         // F1 on this view opens its guide (helpTopicFor()).
         static const QHash<QString, QString> guide = {
-            { QStringLiteral("Connections"),     QStringLiteral("other-improvements.md#connections--patch") },
+            { QStringLiteral("Connections"),     QStringLiteral("connections.md") },
             { QStringLiteral("Fixtures"),        QStringLiteral("fixture-manager.md") },
             { QStringLiteral("Lighting Studio"), QStringLiteral("lighting-studio.md") },
             { QStringLiteral("Functions"),       QStringLiteral("other-improvements.md#window-menu") },
@@ -9837,7 +9837,7 @@ void App::initStatusBar()
     m_statusRigNetLabel = new QLabel(this);
     m_statusRigNetLabel->setObjectName("footerRigNetwork");
     m_statusRigNetLabel->setCursor(Qt::PointingHandCursor);
-    m_statusRigNetLabel->setProperty("helpTopic", QStringLiteral("other-improvements.md#only-transmit-on-the-rig-network"));
+    m_statusRigNetLabel->setProperty("helpTopic", QStringLiteral("connections.md#only-transmit-on-the-rig-network"));
     m_statusRigNetLabel->installEventFilter(this);  // click → Settings, rig networks
     m_statusRigNetLabel->hide();
     addFooterChip(sb, m_statusRigNetLabel, QStringLiteral("rignet"));

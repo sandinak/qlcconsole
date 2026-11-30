@@ -50,7 +50,7 @@ any of it.
 | **Focus tools** | Quick focus and Venue focus from the stage with an Xbox or PlayStation controller, a spoken voice telling the operator which light they have, Focus this cue | [Venue focus](focus-calls.md) · [Focus this cue](refine.md) |
 | **Venues** | One show, many rooms: per-venue focus corrections, house rig, patch and outputs | [House rig and tour package](venues.md) |
 | **Fixtures** | Group folders, a head-layout grid editor, an inventory of fixtures not yet patched, a Patch dialog, a patch list with labels, Definition Updates | [Fixture Manager](fixture-manager.md) · [Definition updates](definition-updates.md) |
-| **Connections** | QLC+'s Inputs/Outputs page plus a Devices view that follows the wiring (protocol, interface, nodes, universes) and controllers picked up again after sleep | [Connections and patch](other-improvements.md#connections--patch) |
+| **Connections** | QLC+'s Inputs/Outputs page plus a Devices view that follows the wiring (protocol, interface, nodes, universes) and controllers picked up again after sleep | [Connections and patch](connections.md) |
 | **Show control** | QLab (or anything speaking OSC or MIDI Show Control) fires cues by number | [Show control](show-control.md) |
 | **The footer** | Ready / Not ready, with each problem and its fix; the Grand Master, speed masters, what GO plays next | [Readiness footer](other-improvements.md#readiness-footer) |
 | **Files** | Autosave and recovery; **.qlcc** shows carry their own fixture definitions and scripts; safe saving in cloud folders; **Collect for Transfer** | [Show files](getting-started.md#show-files) |
@@ -176,7 +176,7 @@ Every left-hand column still works, in the Classic QLC+ view.
 | run a **Show Manager** timeline | **Shows** tab | The same timeline, with track flags and timecode follow ([Shows](shows.md)); for cue-by-cue shows, the Show Tree; QLab can fire cues ([Show control](show-control.md)) |
 | make **fixture groups** | Fixtures tab | Folders, the head-layout grid, groups laid out from where fixtures hang ([Fixture Manager](fixture-manager.md#fixture-group-folders)) |
 | add and address fixtures | **Add fixture** in the Fixtures tab | The inventory and the Patch dialog: place first, address later ([Inventory](fixture-manager.md#inventory-design-the-rig-before-patching)) |
-| patch universes in **Inputs/Outputs** | The same page (Connections ▸ Universes) | Connections ▸ Devices: what is wired to what ([Connections and patch](other-improvements.md#connections--patch)) |
+| patch universes in **Inputs/Outputs** | The same page (Connections ▸ Universes) | Connections ▸ Devices: what is wired to what ([Connections and patch](connections.md)) |
 | watch output in the **Monitor** | **View ▸ DMX Monitor**, or the toolbar | The Lighting Studio and the 3D Rig Overview ([Lighting Studio](lighting-studio.md)) |
 | check channels on the **Simple Desk** | Same | Same |
 | map MIDI or OSC controls to VC widgets | Same | Same; or learn a control straight onto a scene, effect, cue list, cue or hit with no VC widget ([Control Map](other-improvements.md#control-map-midi-and-osc-triggers)); game pads for focus ([The controller map](lighting-studio.md#the-controller-map)) |
