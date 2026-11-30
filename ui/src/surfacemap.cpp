@@ -613,7 +613,7 @@ QString SurfaceMapView::shortWord(const QString &word)
         { tr("Cue level"), tr("Cue") }, { tr("Stop All Clips"), tr("Stop All") }, { tr("Sends"), tr("Sends") },
         { tr("Saturation"), tr("Sat") }, { tr("Green"), tr("Grn") }, { tr("Amber"), tr("Amb") },
         { tr("White"), tr("Wht") }, { tr("Blue"), tr("Blu") }, { tr("Session"), tr("Sess") }, { tr("Project"), tr("Proj") },
-        { tr("Custom"), tr("Cust") }, { tr("Volume"), tr("Vol") }, { tr("Intensity"), tr("Int") } };
+        { tr("Custom"), tr("Cust") }, { tr("SESSION"), tr("SESS") }, { tr("Volume"), tr("Vol") }, { tr("Intensity"), tr("Int") } };
     for (const QPair<QString, QString> &e : table)
         if (e.first == word)
             return e.second;
@@ -644,7 +644,7 @@ QString SurfaceMapView::abbreviate(const QString &text)
         }
         QString a(t.at(0));
         for (int i = 1; i < t.size(); ++i)
-            if (!QStringLiteral("aeiou").contains(t.at(i)))
+            if (!QStringLiteral("aeiou").contains(t.at(i).toLower()))
                 a += t.at(i);
         out << a;
     }
@@ -1218,7 +1218,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
                     tries << shortFace(c.face) << tail;
                 tries << shortFace(c.face) << dropNumber(shortFace(c.face)) << shortFace(dropNumber(c.face)) << dropNumber(c.face)
                       << (c.legend.isEmpty() ? QString() : c.legend) << abbreviate(shortFace(c.face))
-                      << abbreviate(dropNumber(c.face)) << c.face.section(QLatin1Char(' '), -1);
+                      << abbreviate(dropNumber(c.face)) << c.face.section(QLatin1Char(' '), -1) << c.face.left(1);
             }
             for (const QString &cand : std::as_const(tries))
             {
