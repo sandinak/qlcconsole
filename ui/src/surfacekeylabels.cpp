@@ -59,7 +59,10 @@ void drawFitted(QPainter &p, const QRectF &rect, const QString &text, QFont f, i
     for (;;)
     {
         f.setPixelSize(qMax(1, int(px)));
-        const QRectF need = QFontMetricsF(f).boundingRect(rect, flags | wrap, text);
+        const QFontMetricsF fm(f);
+        // One word: its own width (boundingRect would clip it to the box and never say it is too wide).
+        const QRectF need = wrap != 0 ? fm.boundingRect(rect, flags | wrap, text)
+                                      : QRectF(0, 0, fm.horizontalAdvance(text), fm.height());
         if ((need.height() <= rect.height() + 0.5 && need.width() <= rect.width() + 0.5) || px <= minPx)
             break;
         px -= 0.5;
