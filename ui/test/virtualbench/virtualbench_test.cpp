@@ -1682,8 +1682,11 @@ void VirtualBench_Test::unpluggedBoardsFoldIntoOneChip()
              qPrintable(lines.join(" | ")));
     // Every board still listed in Connections ▸ Devices (greyed "not connected" there).
     ConnectionsTree tree(m_app->doc());
+    tree.setShowControlPanel(new QWidget(&tree));
+    tree.setShowControlRows({ { "surfaces", "Control surfaces", "" } });
     const QString rows = surfaceRows(tree).join(QStringLiteral(" | "));
-    QVERIFY2((rows.contains(QStringLiteral("FaderPort")) || rows.contains(kFp2)) && rows.contains(QStringLiteral("APC40")), qPrintable(rows));
+    QVERIFY2(rows.contains(kFp2) && rows.contains(kApc40) && rows.count(QStringLiteral("not connected")) >= 2,
+             qPrintable(rows));
 
     // The FaderPort back: its own chip in its old place, the count down to one.
     QVERIFY(m_bench->plug(kFp2) != nullptr);
