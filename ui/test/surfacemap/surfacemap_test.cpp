@@ -939,7 +939,7 @@ void SurfaceMap_Test::theBoundStopReadsAsStopOnTheMiniAndTheApc64()
             QVERIFY2(!mv->elidedLabels().contains(stopKey), qPrintable(where));       // not cut, not under 8 px
             // The key is the stop colour.
             const QRect r = mv->cellRect(stopKey);
-            const QColor px = img.pixelColor(r.left() + 6, r.center().y());
+            const QColor px = img.pixelColor(r.left() + 8, r.top() + 6);
             QVERIFY2(qAbs(px.red() - 0xd3) < 12 && qAbs(px.green() - 0x2f) < 12 && qAbs(px.blue() - 0x2f) < 12,
                      qPrintable(where + QStringLiteral(" colour ") + px.name()));
             if (!shots.isEmpty())
