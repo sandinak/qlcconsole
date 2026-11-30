@@ -216,6 +216,31 @@ pull request or a message, to show what you mean.
 Drawings that aren't app screens (a stage diagram, a cue sheet) can be made
 any way you like; put them in the lesson's `images/` folder.
 
+### Connect the feedback form
+
+Every student page ends with "How was this section?" and six links, 0 to 5.
+A link opens the form page on the WordPress site in the same tab, with the
+lesson and the number already in the address; the student adds a comment
+there. Nothing is stored on the course site, and the page has no script,
+cookie or tracking.
+
+1. On qlcconsole.org make a page with the slug `course-feedback`, so its
+   address is `https://qlcconsole.org/course-feedback/`.
+2. In Fluent Forms make a form with three fields and put it on that page:
+   - **Lesson**: a Hidden field, default value `{get.lesson}`;
+   - **Stars**: a Hidden field (or a number field, 0 to 5), default value
+     `{get.stars}`;
+   - **Comment**: a multi-line text field, optional.
+   No name, no email. In the form's settings (and Fluent Forms' global
+   settings) turn **IP address logging off**, and leave off anything that
+   asks the student who they are.
+3. Paste the page's address into `docs/course/_config.yml`:
+   `feedback_url: "https://qlcconsole.org/course-feedback/"`.
+   Empty (the default) shows "Feedback opens soon" and no links.
+4. To drop the block from one page, put `feedback: false` in its front
+   matter; to move it (per level instead of per lesson), change where
+   `_includes/feedback.html` is included in `_layouts/student.html`.
+
 ## 7. How to send your changes
 
 You don't need git or Terminal. Everything works on the GitHub website:
