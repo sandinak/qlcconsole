@@ -10,6 +10,7 @@
     <file alias="PreSonus-FaderPort-2.layout.json">../../resources/inputprofiles/layouts/PreSonus-FaderPort-2.layout.json</file>
     <file alias="iCON-P1-M.layout.json">../../resources/inputprofiles/layouts/iCON-P1-M.layout.json</file>
     <file alias="Sony-Gamepads.ratings.json">../../resources/inputprofiles/layouts/Sony-Gamepads.ratings.json</file>
+    <file alias="keys.json">../../resources/inputprofiles/layouts/keys.json</file>
     <file alias="PMJ-Black-1.layout.json">../../resources/inputprofiles/layouts/PMJ-Black-1.layout.json</file>
 </qresource>
 <!-- Their built-in page sets (PageSet, docs/design/SURFACE_PAGES.md): read-only. -->

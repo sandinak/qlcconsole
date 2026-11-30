@@ -1,0 +1,12 @@
+{
+  "_note": "What a printed key label is stuck on and the size of each kind of key, by profile name (SurfaceLayout::keySurface(), keySizes(); Print Key Labels). Millimetres, measured on the boards 2026-11-29. A layout file with its own \"keys\" block wins.",
+  "Akai APC Mini mk2": {"surface": "frosted", "sizes": [{"kind": "pad", "mm": [21, 10], "pitchMm": [24, 15]}]},
+  "Akai APC64": {"surface": "frosted", "sizes": [{"kind": "pad", "mm": [20, 20], "pitchMm": [23, 23]}]},
+  "Akai APC40 mkII": {"surface": "frosted", "sizes": [{"kind": "pad", "mm": [27, 10], "pitchMm": [31, 14]}, {"kind": "button", "face": "Clip stop", "mm": [16.5, 10], "pitchMm": [31, 14]}]},
+  "Akai LPD8 mk2": {"surface": "solid", "sizes": [{"kind": "pad", "mm": [30, 30]}]},
+  "Akai LPD8": {"surface": "solid", "sizes": [{"kind": "pad", "mm": [30, 30]}]},
+  "PMJ Black 1": {"surface": "keycap", "sizes": [{"kind": "button", "maxW": 1.2, "mm": [14, 14], "coverMm": [18.5, 18.5]}]},
+  "PreSonus FaderPort 2": {"surface": "prelabelled"},
+  "MaizeDMX Playback Controller": {"surface": "prelabelled"},
+  "iCON P1-M": {"surface": "prelabelled"}
+}

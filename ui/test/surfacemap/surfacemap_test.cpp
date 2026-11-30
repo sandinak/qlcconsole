@@ -2575,7 +2575,7 @@ void SurfaceMap_Test::keyLabelsAtTheRealKeySizes()
     const QList<SurfaceKeyLabels::Page> pages = SurfaceKeyLabels::pages(mv);
     QCOMPARE(pages.size(), int(m_doc->controlMap()->surfacePages()->pageSet(0).pages().size()));
     QVERIFY(!pages.isEmpty());
-    // Only keys and pads, at the drawing's size in millimetres.
+    // Only keys and pads, at the size measured off the board, else the drawing's in millimetres.
     int keys = 0;
     for (const SurfaceLayout::Control &c : layout.controls())
         if (c.kind == SurfaceLayout::Button || c.kind == SurfaceLayout::Pad)
@@ -2584,7 +2584,8 @@ void SurfaceMap_Test::keyLabelsAtTheRealKeySizes()
     for (const SurfaceKeyLabels::Key &k : pages.first().keys)
     {
         const SurfaceLayout::Control &c = ctl(layout, k.channel);
-        QCOMPARE(k.mm.width(), c.rect.width() * layout.unitMm());
+        if (layout.keySizeIndex(c) < 0)     // a key the layout has no measured size for
+            QCOMPARE(k.mm.width(), c.rect.width() * layout.unitMm());
         QVERIFY(k.mm.width() > 5 && k.mm.height() > 5);
     }
     // A page says its own jobs: the page key of Beam is on the Beam page.
@@ -2643,6 +2644,90 @@ void SurfaceMap_Test::keyLabelsAtTheRealKeySizes()
     QVERIFY2(dlg.savePdf(tapePdf, &error), qPrintable(error));
     QVERIFY(QFile(tapePdf).size() > 2000);
     MeasurementUnits::setPreferredLength(MeasurementUnits::Feet);
+}
+
+void SurfaceMap_Test::theKeyLabelsDialogOffersTheBoardsLabels()
+{
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SimMidiDevice pmj(m_doc, m_stub, QStringLiteral("PMJ Black 1"), 1, kPmj, profile("PMJ-Black-1.qxi"));
+    QVERIFY2(pmj.plug(), qPrintable(pmj.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    QTemporaryDir out;
+    QString error;
+    auto mediaBox = [&](const QString &path) {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly))
+            return 0.0;
+        const QRegularExpressionMatch m = QRegularExpression(QStringLiteral("/MediaBox\\s*\\[\\s*0\\s+0\\s+([0-9.]+)")).match(
+            QString::fromLatin1(f.readAll()));
+        return m.captured(1).toDouble();
+    };
+    // Frosted pads: on top, or clear ink; the PDF is on the paper chosen.
+    {
+        SurfaceKeyLabelsDialog dlg(maps.view(0));
+        QCOMPARE(dlg.covers(), QList<SurfaceKeyLabels::Cover>({ SurfaceKeyLabels::OnTop, SurfaceKeyLabels::ClearInk }));
+        QCOMPARE(dlg.options().cover, SurfaceKeyLabels::OnTop);
+        QVERIFY(dlg.options().strips && dlg.options().card);
+        QVERIFY(!dlg.stockLine().isEmpty());
+        dlg.setPaper(SurfaceKeyLabels::Letter);
+        QVERIFY2(dlg.savePdf(out.filePath(QStringLiteral("l.pdf")), &error), qPrintable(error));
+        QVERIFY(qAbs(mediaBox(out.filePath(QStringLiteral("l.pdf"))) - 612) < 1.5);
+        dlg.setPaper(SurfaceKeyLabels::A4);
+        dlg.setCover(SurfaceKeyLabels::ClearInk);
+        QCOMPARE(dlg.options().cover, SurfaceKeyLabels::ClearInk);
+        QVERIFY2(dlg.savePdf(out.filePath(QStringLiteral("a.pdf")), &error), qPrintable(error));
+        QVERIFY(qAbs(mediaBox(out.filePath(QStringLiteral("a.pdf"))) - 595.3) < 1.5);
+        // No length in a unit of its own: feet and inches, as Settings says.
+        MeasurementUnits::setPreferredLength(MeasurementUnits::Feet);
+        QVERIFY2(!dlg.sizeLine().contains(QStringLiteral("mm")) && !dlg.stockLine().contains(QStringLiteral("mm")),
+                 qPrintable(dlg.sizeLine()));
+    }
+    // Caps: clear ink first, and a full cover too.
+    {
+        SurfaceKeyLabelsDialog dlg(maps.view(1));
+        QVERIFY(dlg.covers().contains(SurfaceKeyLabels::FullCover));
+        QCOMPARE(dlg.options().cover, SurfaceKeyLabels::ClearInk);
+        dlg.setCover(SurfaceKeyLabels::FullCover);
+        QVERIFY2(dlg.savePdf(out.filePath(QStringLiteral("c.pdf")), &error), qPrintable(error));
+    }
+}
+
+void SurfaceMap_Test::keyLabelsDialogShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    const QString prefix = qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"));
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SimMidiDevice pmj(m_doc, m_stub, QStringLiteral("PMJ Black 1"), 1, kPmj, profile("PMJ-Black-1.qxi"));
+    QVERIFY2(pmj.plug(), qPrintable(pmj.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    const QList<QSize> sizes = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    const QStringList boards = { QStringLiteral("apc40"), QStringLiteral("pmj") };
+    for (int b = 0; b < boards.size(); ++b)
+    {
+        SurfaceMapView *mv = maps.view(b);
+        QVERIFY2(mv != nullptr, qPrintable(boards.at(b)));
+        for (const QSize &size : sizes)
+        {
+            SurfaceKeyLabelsDialog dlg(mv);
+            // The dialog as its window gives it: never taller than the screen it is on.
+            dlg.resize(dlg.sizeHint().boundedTo(QSize(size.width() - 200, size.height() - 160)));
+            dlg.show();
+            settle();
+            QVERIFY(dlg.grab().save(QStringLiteral("%1/%2-keylabels-%3-%4x%5.png")
+                                        .arg(dir, prefix, boards.at(b)).arg(size.width()).arg(size.height())));
+            dlg.setTapeMm(12);
+            settle();
+            QVERIFY(dlg.grab().save(QStringLiteral("%1/%2-keylabels-%3-tape-%4x%5.png")
+                                        .arg(dir, prefix, boards.at(b)).arg(size.width()).arg(size.height())));
+        }
+    }
 }
 
 void SurfaceMap_Test::theMapScrollsRatherThanClips()

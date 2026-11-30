@@ -127,6 +127,11 @@ has its own switch, and its own PIN.
   moves on the knobs. The board's page keys switch it, and its map names
   every control's job. Pages edit in Design only; in Operate the controls
   are the show's again.
+- **Labels on the board.** The map's **Print Key Labels…** makes a PDF to
+  stick on the keys at their real size, a strip for each row of faders, and a
+  legend card for each page of the desk to laminate. Backlit pads take clear
+  film with ink only, so their colour shows through; keys the maker already
+  printed take a cover. Print at 100%.
 - **Edit Live.** During a run the cue is close but a wash is too hot or a
   mover lands off its mark. Turn on **Edit Live** (Run tab, or the footer;
   the show's PIN if it has one), select the fixtures and move the page

@@ -163,6 +163,13 @@ private slots:
     /** A board's name in Connections ▸ Control surfaces has its usability
      *  ratings as its tooltip; shots of it at three sizes. */
     void aBoardsNameShowsItsRatings();
+    /** Print Key Labels…: the paper (Letter / A4), the label types the board's
+     *  pads take (frosted: on top or clear ink; caps: also a full cover), the
+     *  PDF made as chosen, none of it a length written in a unit. */
+    void theKeyLabelsDialogOffersTheBoardsLabels();
+    /** Print Key Labels…: the dialog at three window sizes, on the APC40 mkII
+     *  (frosted pads) and the PMJ (caps); shots only (QLC_SHOT_DIR). */
+    void keyLabelsDialogShots();
     /** A map never clips: under its smallest cell it asks for the width. */
     void theMapScrollsRatherThanClips();
     /** The chip's ▾ (and a right-click): Map, Send Init Again, Profile ▸
