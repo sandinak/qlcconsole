@@ -42,6 +42,7 @@ In the app, **F1** opens the guide for whatever you're looking at, and
 | [Effects](effects.md) | Every built-in effect, by what it does, and writing your own |
 | [Keyboard and mouse](shortcuts.md) | Every shortcut, by view |
 | [Before the house opens](dress-rehearsal.md) | One page before a show (Show Review's blockers, every universe reaching its node, Local Network, the controllers, power, the screen, autosave), the channel check from the pad, and the dress-rehearsal checklist for the room |
+| [Glossary](glossary.md) | The words this help uses, each in a line, with where to read more |
 | [Troubleshooting](troubleshooting.md) | When lights, the Lighting Studio or Rig Overview, files or fixtures aren't doing what you expect |
 | [Software updates](updates.md) | Update checks from GitHub, the footer chip, installing at quit (never during a show), channels, and turning it off for a school |
 

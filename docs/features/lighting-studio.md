@@ -2886,28 +2886,4 @@ come from Show Review's own patch checks (PAT-01, PAT-02, PAT-03), so the two
 never disagree, and a finding you have accepted there is left quiet. Fix the
 patch and the outline goes.
 
-## Terminology
-
-| Term | Meaning |
-|---|---|
-| **Plane** | Which of Top/Front/Side/Angled the view is currently showing (a structure editor also has Back: the Front elevation from upstage). |
-| **Bar** | A short cross-piece truss hung on a parent truss — modeled as a child truss, not a separate object type. |
-| **Placement: Inside** | A fixture centred in its host structure's volume rather than seated on its face/top — for fixtures rigged inside a truss or under a see-through platform top. |
-| **Face** | Which way a mounted fixture faces — Top, Bottom, Front, Back, Stage left, or Stage right — has to agree with how it's actually attached. |
-| **Layer lock** | Holds everything on a layer; nothing on it can be selected. An object's own lock (**Lock Position**) is separate and leaves it selectable. Both draw red. |
-| **Position lock** | A group-level lock that freezes every member's position but leaves them selectable. |
-| **Hanger** | Rigging on a truss or tower — clamp, arm, and chain to one hook a fixture hangs from. |
-| **Sock / Faces** | Fabric over a truss that bars inside glow through / opaque panels on a tower's sides. |
-| **Haze** | How visible beams are in the air (None/Light/Medium/Heavy) — doesn't change where light lands. |
-| **Count badge** | The numbered circle a structure's own fixtures collapse into when they'd otherwise cover more than 40% of it on screen. |
-| **Light footprint / coverage** | Everywhere a fixture's full pan/tilt range can reach — distinct from where it's currently pointed. |
-| **Shift-drop** | Holding Shift as you drop a fixture over a truss, pipe or deck, to hang or stand it there; a plain drop only moves it. |
-| **Beneath (faded)** | In the Top view, a fixture with a structure more than 20 in above it, drawn faded and dashed but still clickable. |
-| **Curtain line** | Where the main curtain hangs, across the stage (also called the setting line; the plaster line is the proscenium's). A stage piece on the Stage layer. |
-| **Number line** | A line across the front of the stage numbered out from centre (CL), in feet or metres, for spiking and focusing. A stage piece on the Stage layer. |
-| **Apron** | The stage downstage of the curtain line: its own piece of deck, from the curtain line out by its depth, with its front curve. A stage piece on the Stage layer. |
-| **Stage pieces** | The centre line / DSC mark, curtain line, number line and apron: objects on the plot's Stage layer, each shown, locked, dragged and set on its own. |
-| **DSC / CL** | Downstage centre: where the centre line (CL) meets the front of the stage. |
-| **Rig Overview** | The read-only, whole-rig 3D window (View → Rig Overview…, Ctrl/⌘+Shift+R). |
-| **Calibration offsets** | A head's pan/tilt offsets: in the DMX so the real light lands where intended, left out of every view so it shows the intended aim. |
-| **Quick Focus** | Stepping through the heads, each aimed at its reference, to set their calibration offsets with the controller or keyboard. |
+The words this guide uses are in the [Glossary](glossary.md).

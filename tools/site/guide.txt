@@ -34,18 +34,18 @@ whats-new/earlier | Earlier releases | whats-new.md#[3:]
 how-to/patch-a-rig | Patch a rig | how-to.md#patch-a-rig
 how-to/draw-the-rig | Draw the rig | how-to.md#draw-the-rig
 how-to/make-groups-and-palettes | Make groups and palettes | how-to.md#make-groups-and-palettes
-lighting-studio | Lighting Studio | lighting-studio.md@intro lighting-studio.md#why lighting-studio.md#opening-it lighting-studio.md#the-four-planes lighting-studio.md#terminology
+lighting-studio | Lighting Studio | lighting-studio.md@intro lighting-studio.md#why lighting-studio.md#opening-it lighting-studio.md#the-four-planes
 lighting-studio/structures | Stage structures | lighting-studio.md#stage-structures@head lighting-studio.md#stage-structures/stretch-and-turn-by-hand lighting-studio.md#stage-structures/grouping-stage-features lighting-studio.md#stage-structures/people-on-the-stage lighting-studio.md#stage-structures/truss-socks lighting-studio.md#stage-structures/tower-faces lighting-studio.md#stage-structures/hangers
 lighting-studio/scenery | Scenery, fountains and pixel paths | lighting-studio.md#stage-structures/scenery-cyc-walls-and-drapes lighting-studio.md#stage-structures/fountains lighting-studio.md#stage-structures/pixel-paths lighting-studio.md#stage-structures/sprinkle-loops lighting-studio.md#stage-structures/pixel-paths-on-a-wleds-own-leds lighting-studio.md#stage-structures/wand lighting-studio.md#stage-structures/free-string-anchors
 lighting-studio/mounting | Mounting a fixture | lighting-studio.md#mounting-a-fixture lighting-studio.md#calibration-offsets
 lighting-studio/plot | Working on the plot | lighting-studio.md#plot-symbols lighting-studio.md#locks lighting-studio.md#selecting-and-undo-on-the-plot lighting-studio.md#plot-layers other-improvements.md#plot-layers-panel lighting-studio.md#fixture-outlines-and-overlap-warnings lighting-studio.md#network-nodes-and-cable-runs other-improvements.md#studio-groups-fixture-studio other-improvements.md#dmx--power-overlay-lenses
 lighting-studio/beams | Beams, footprint and coverage | lighting-studio.md#beams-footprint-and-coverage lighting-studio.md#lanterns
 lighting-studio/focus | Focusing from the plot | lighting-studio.md#the-focus-menu lighting-studio.md#quick-focus
-fixtures | Fixtures and groups | fixture-manager.md#why fixture-manager.md#layout fixture-manager.md#the-head-layout-grid-editor fixture-manager.md#fixture-group-folders fixture-manager.md#creating-a-group fixture-manager.md#sub-groups-pasted-blocks-with-provenance fixture-manager.md#terminology
+fixtures | Fixtures and groups | fixture-manager.md#why fixture-manager.md#layout fixture-manager.md#the-head-layout-grid-editor fixture-manager.md#fixture-group-folders fixture-manager.md#creating-a-group fixture-manager.md#sub-groups-pasted-blocks-with-provenance
 fixtures/inventory | Inventory and patching | fixture-manager.md#inventory-design-the-rig-before-patching
 fixtures/output-rules | Output rules and hazards | fixture-manager.md#output-rules fixture-manager.md#behaves-as fixture-manager.md#hazards-and-arming
 fixtures/definitions | The fixture menu and definitions | fixture-manager.md#context-menu fixture-manager.md#fixture-definitions
-stage-targets | Stage targets | stage-targets.md@intro stage-targets.md#why stage-targets.md#target-kinds stage-targets.md#creating-and-binding-a-target stage-targets.md#which-targets-the-rig-shows stage-targets.md#terminology
+stage-targets | Stage targets | stage-targets.md@intro stage-targets.md#why stage-targets.md#target-kinds stage-targets.md#creating-and-binding-a-target stage-targets.md#which-targets-the-rig-shows
 stage-targets/areas-and-lines | Area and line targets | stage-targets.md#area-targets stage-targets.md#line-targets
 stage-targets/blocking | Blocking | stage-targets.md#blocking
 stage-targets/aim-solver | The Aim Solver | stage-targets.md#the-aim-solver stage-targets.md#reachability stage-targets.md#line-of-sight
@@ -65,7 +65,7 @@ system-tuning | Tuning the computer for steady DMX | system-tuning.md
 = Build looks and cues | Make looks from palettes and effects, and write them into the show as cues. | how-to/build-a-look-and-save-it-as-a-cue
 how-to/build-a-look-and-save-it-as-a-cue | Build a look and save it as a cue | how-to.md#build-a-look-and-save-it-as-a-cue
 how-to/write-a-song | Write a song | how-to.md#write-a-song
-build | Build tab | build.md@intro build.md#why build.md#layout build.md#design-vs-operate-mode build.md#saving-your-work build.md#terminology
+build | Build tab | build.md@intro build.md#why build.md#layout build.md#design-vs-operate-mode build.md#saving-your-work
 build/workbench | The Workbench | build.md#the-workbench
 build/outline | The outline and folders | build.md#the-outline build.md#filing-into-folders
 build/looks | Building a look | build.md#building-a-look-step-by-step build.md#transitions other-improvements.md#blind--park--highlight--flash other-improvements.md#overrides-chip
@@ -148,6 +148,7 @@ troubleshooting/symptoms | Troubleshooting by symptom | @trouble-index
 
 = Reference | Every key, every setting, and the words the app uses. | keys
 keys | Keyboard and mouse | shortcuts.md
+glossary | Glossary | glossary.md
 workspace | The window, the footer and settings | other-improvements.md@intro other-improvements.md#window-menu other-improvements.md#the-footer-chip-by-chip other-improvements.md#readiness-footer other-improvements.md#cloud-storage other-improvements.md#advanced-settings
 updates | Software updates | updates.md
 ~ definition-updates

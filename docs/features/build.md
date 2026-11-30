@@ -1230,18 +1230,4 @@ fully live.
 scene's *current live DMX output* into it as static values — useful for
 capturing a look you built live on an external console.
 
-## Terminology
-
-| Term | Meaning |
-|---|---|
-| **Look** | A palette as applied inside a specific scene: a look row in the outline or the Workbench. |
-| **Outline** | Build ▸ Scenes: the tree of scene folders, scenes, collections and chasers, each scene's targets and looks. |
-| **Workbench** | The editor on the right: what is loaded, its layers, and the editor pane. |
-| **Layer** | One row at the top of the Workbench: a scene, or a function that plays as it is (▣). A collection's members are its layers. |
-| **Editor pane** | The Workbench's right-hand pane: what the selected row edits. |
-| **Palette** | A reusable, named preset (Color, Dimmer, Pan/Tilt, Aim, Beam, Gobo, Shutter, Strobe, Effect) that expands per-fixture at run time. Lives in its own tree, independent of any scene. |
-| **Target** | A fixture or group a scene's looks apply to — **dynamic** (a group, membership tracked live) or **fixed** (an individual fixture, static). |
-| **Base look** | A look positioned before any Effect in the list — paints fixtures directly. |
-| **Nested look** | A Color/Dimmer look placed *under* an Effect — feeds that effect's gradient/master instead of painting fixtures itself. |
-| **Bundle** | A portable, target-free snapshot of an ordered palette stack, "stampable" onto any scene. |
-| **Snapshot** | Bakes a scene's current live output into it as static values. |
+The words this guide uses are in the [Glossary](glossary.md).
