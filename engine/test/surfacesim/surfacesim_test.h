@@ -257,6 +257,14 @@ private slots:
     void theApc64TouchStripPicksUpNearTheDot();
     /** The APC64's STOP ALL CLIPS is Shift + STOP ALL CLIPS. */
     void theApc64StopNeedsShift();
+    /** Board Q391: the APC40 mkII's STOP ALL CLIPS is Shift + STOP ALL
+     *  CLIPS, released with Shift + PLAY; no single control stops, a STOP
+     *  learned on a pad needs Shift too, and Shift is never the STOP. */
+    void theApc40StopNeedsShift();
+    /** Board Q391: the MaizeDMX stops on X10 + X9 together, either first,
+     *  and one GO releases it; X10 or X9 alone does not stop, X9 then X10
+     *  is no switch to the Move page, a STOP learned on a lone key is refused. */
+    void theMaizeStopIsX10AndX9Together();
     /** A PMJ with no role set (no overlay either): Set + O stops, and the
      *  desk's review says the chord is always on. */
     void thePmjChordStopsWithNoRoleSet();

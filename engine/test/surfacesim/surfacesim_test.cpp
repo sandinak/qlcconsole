@@ -53,6 +53,7 @@
 #include "deskrecord.h"
 #include "surfacelayout.h"
 #include "pageset.h"
+#include "surfacepages.h"
 #include <QTemporaryDir>
 #include <QRegularExpression>
 #include <memory>
@@ -4376,6 +4377,166 @@ void SurfaceSim_Test::theApc64StopNeedsShift()
     QVERIFY(apc64.chord({ shift, stop }));
     settle();
     QVERIFY2(rules->emergencyStopped(), "Shift + STOP ALL CLIPS did not stop");
+}
+
+/* Board Q391 (A): the APC40 mkII's STOP ALL CLIPS was still a one-key stop. As the
+   APC64's: Shift + STOP ALL CLIPS stops, Shift + PLAY releases it. */
+void SurfaceSim_Test::theApc40StopNeedsShift()
+{
+    QLCInputProfile *prof = mapProfile(m_doc, apcFile());
+    QVERIFY(prof != nullptr);
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc);
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    settle();
+    DeskRecord *desk = m_doc->deskRecord();
+    OutputRuleKeeper *rules = m_doc->outputRuleKeeper();
+    m_doc->controlMap()->setDumpWindowMs(0);
+    m_doc->showControl()->setGoGuardMs(0);
+    runList(m_doc);
+    QCOMPARE(desk->binding(DeskRecord::Stop).channel, kApcStopAll);
+    const QString stop = QStringLiteral("#%1").arg(kApcStopAll), shift = QStringLiteral("#226"),
+                  play = QStringLiteral("#%1").arg(kApcPlay);
+
+    // The sweep: no single control of the board stops the show.
+    int swept = 0;
+    const QMap<quint32, QLCInputChannel *> channels = prof->channels();
+    for (auto it = channels.constBegin(); it != channels.constEnd(); ++it)
+    {
+        const QString c = QStringLiteral("#%1").arg(it.key());
+        QVERIFY2(apc.tap(c), qPrintable(apc.lastError()));
+        settle();
+        QVERIFY2(!rules->emergencyStopped(),
+                 qPrintable(QStringLiteral("%1 (%2) stopped the show on one press").arg(it.value()->name(), c)));
+        ++swept;
+    }
+    QVERIFY(swept > 50);
+
+    // A bare STOP ALL CLIPS does not stop, and the footer's words say how it does.
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    QVERIFY(apc.tap(stop));
+    settle();
+    QVERIFY2(!rules->emergencyStopped(), "the APC40's STOP ALL CLIPS stopped on one press");
+    QCOMPARE(refused.count(), 1);
+    QCOMPARE(refused.first().first().toString(), QStringLiteral("APC40: Shift + Stop All Clips stops."));
+    QVERIFY(apc.chord({ shift, stop }));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "Shift + STOP ALL CLIPS did not stop");
+
+    // The release is guarded the same way: a bare PLAY keeps the stop, Shift + PLAY lets it go.
+    refused.clear();
+    QVERIFY(apc.tap(play));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "a bare PLAY released the stop");
+    QCOMPARE(refused.count(), 1);
+    QCOMPARE(refused.first().first().toString(), QStringLiteral("APC40: stopped. Shift + Play releases the stop."));
+    QVERIFY(apc.chord({ shift, play }));
+    settle();
+    QVERIFY2(!rules->emergencyStopped(), "Shift + PLAY did not release the stop");
+
+    // Shift is never the STOP; a STOP learned on a clip pad needs Shift too.
+    QVERIFY2(!desk->learnRefusal(DeskRecord::Stop, 0, 226).isEmpty(), "Shift was accepted as the STOP");
+    DeskRecord::Binding pad = desk->binding(DeskRecord::Stop);
+    pad.channel = 128 + 32;
+    pad.control = QStringLiteral("Clip 1-1");
+    QVERIFY(desk->setBinding(DeskRecord::Stop, pad));
+    refused.clear();
+    QVERIFY(apc.tap(QStringLiteral("#%1").arg(128 + 32)));
+    settle();
+    QVERIFY2(!rules->emergencyStopped(), "a STOP learned on a pad stopped on one press");
+    QCOMPARE(refused.count(), 1);
+    QVERIFY2(refused.first().first().toString().contains(QStringLiteral("Shift")), qPrintable(refused.first().first().toString()));
+    QVERIFY(apc.chord({ shift, QStringLiteral("#%1").arg(128 + 32) }));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "Shift + the learned pad did not stop");
+}
+
+/* Board Q391 (A): the MaizeDMX's X10 alone was its STOP. As the PMJ's Set + O (Q381 B):
+   X10 + X9 together, either first, and GO releases it with one press. X9 is the Move
+   page's key: X9 then X10 is the stop, never a page switch. */
+void SurfaceSim_Test::theMaizeStopIsX10AndX9Together()
+{
+    const QString name = QStringLiteral("MaizeDMX Playback Controller");
+    QLCInputProfile *prof = mapProfile(m_doc, profileDir() + QStringLiteral("MaizeDMX-Playback-Controller.qxi"));
+    QVERIFY(prof != nullptr);
+    SimMidiDevice maize(m_doc, m_stub, QStringLiteral("USB2.0-MIDI Port 1"), 0, name);
+    QVERIFY2(maize.plug(), qPrintable(maize.lastError()));
+    settle();
+    DeskRecord *desk = m_doc->deskRecord();
+    OutputRuleKeeper *rules = m_doc->outputRuleKeeper();
+    SurfacePages *pages = m_doc->controlMap()->surfacePages();
+    m_doc->controlMap()->setDumpWindowMs(0);
+    m_doc->showControl()->setGoGuardMs(0);
+    runList(m_doc);
+    const QString x10 = QStringLiteral("X10"), x9 = QStringLiteral("X9");
+
+    // The sweep: no single control of the board stops the show.
+    int swept = 0;
+    const QMap<quint32, QLCInputChannel *> channels = prof->channels();
+    for (auto it = channels.constBegin(); it != channels.constEnd(); ++it)
+    {
+        const QString c = QStringLiteral("#%1").arg(it.key());
+        QVERIFY2(maize.tap(c), qPrintable(maize.lastError()));
+        settle();
+        QVERIFY2(!rules->emergencyStopped(),
+                 qPrintable(QStringLiteral("%1 (%2) stopped the show on one press").arg(it.value()->name(), c)));
+        ++swept;
+    }
+    QVERIFY(swept > 40);
+
+    // X10 alone says how the board stops; X9 alone is the Move page, nothing about a stop.
+    QVERIFY(maize.tap(QStringLiteral("X7")));
+    settle();
+    QCOMPARE(pages->pageName(0), QStringLiteral("Colour"));
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    QVERIFY(maize.tap(x10));
+    settle();
+    QVERIFY(!rules->emergencyStopped());
+    QCOMPARE(refused.count(), 1);
+    QCOMPARE(refused.first().first().toString(), QStringLiteral("MaizeDMX: X10 + X9 stops."));
+    refused.clear();
+    QVERIFY(maize.tap(x9));
+    settle();
+    QVERIFY(!rules->emergencyStopped());
+    QCOMPARE(refused.count(), 0);
+    QCOMPARE(pages->pageName(0), QStringLiteral("Move"));
+    QVERIFY(maize.tap(QStringLiteral("X7")));
+    settle();
+    QCOMPARE(pages->pageName(0), QStringLiteral("Colour"));
+
+    // X10 then X9 stops; GO, once, releases it.
+    QVERIFY(maize.chord({ x10, x9 }));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "X10 + X9 did not stop");
+    QCOMPARE(pages->pageName(0), QStringLiteral("Colour"));
+    QVERIFY(maize.tap(QStringLiteral("GO")));
+    settle();
+    QVERIFY2(!rules->emergencyStopped(), "one GO did not release the stop");
+
+    // X9 then X10 stops too, and the X9 press is the stop's: no switch to Move.
+    QVERIFY(maize.chord({ x9, x10 }));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "X9 + X10 did not stop");
+    QCOMPARE(pages->pageName(0), QStringLiteral("Colour"));
+    QVERIFY(maize.tap(QStringLiteral("GO")));
+    settle();
+    QVERIFY(!rules->emergencyStopped());
+
+    // A STOP learned on a lone key is refused alone, and names the chord.
+    DeskRecord::Binding lone = desk->binding(DeskRecord::Stop);
+    lone.channel = 139;
+    lone.control = QStringLiteral("X1");
+    QVERIFY(desk->setBinding(DeskRecord::Stop, lone));
+    refused.clear();
+    QVERIFY(maize.tap(QStringLiteral("X1")));
+    settle();
+    QVERIFY2(!rules->emergencyStopped(), "a STOP learned on X1 stopped on one press");
+    QCOMPARE(refused.count(), 1);
+    QCOMPARE(refused.first().first().toString(), QStringLiteral("MaizeDMX: X10 + X9 stops."));
+    QVERIFY(maize.chord({ x9, x10 }));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "X9 + X10 did not stop with the STOP learned elsewhere");
+    QVERIFY2(desk->reviewLines().join(QLatin1Char('\n')).contains(QStringLiteral("X10 + X9")),
+             qPrintable(desk->reviewLines().join(QLatin1Char('\n'))));
 }
 
 /* A PMJ with no role set and no overlay (Identify Lamps, a PMJ-only rig): the

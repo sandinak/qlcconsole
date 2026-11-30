@@ -190,11 +190,11 @@ line.
 | Board | GO / Back | E-stop | GM | Group levels | Cue list | Timeline | Programming |
 |---|---|---|---|---|---|---|---|
 | **iCON P1-M** | **5**: big lit Play/Rew | **4**: STOP + RECORD together, on every layer | **3**: fader 8 is the GM only while Master is lit, else group 8 | **5**: 8 motor faders, pages of 8 groups, level lights | **4**: touchscreen buttons for songs and the sub-cue GO | **5**: a track per fader, transport, jog | **4**: 8 turn knobs (no light rings) |
-| **APC40 mkII** | **4**: Play/Record, DAW labels (sticker) | **4**: own key, away from GO | **4**: Master fader, picks up | **4**: 8 faders, no motors | **5**: 40 RGB pads | **1**: no scrub | **5**: 16 knobs with light rings + faders |
+| **APC40 mkII** | **4**: Play/Record, DAW labels (sticker) | **4**: Shift + Stop All Clips, away from GO | **4**: Master fader, picks up | **4**: 8 faders, no motors | **5**: 40 RGB pads | **1**: no scrub | **5**: 16 knobs with light rings + faders |
 | **APC64** | **4**: Play/Record | **4**: Shift + Stop All Clips | **3**: touch strip, follows only near the dot | **3**: touch strips | **5**: 64 pads + display | **1**: no scrub | **3**: touch strips + 1 turn knob |
 | **APC mini mk2** | **3**: small scene keys | **4**: Shift + Scene 8, the release guarded too | **4**: fader 9, short throw | **4**: 8 faders, short throw | **4**: 64 pads | **0**: no transport | **2**: faders only |
 | **Akai LPD8 mk2** | **3**: pads all alike: sticker | **3**: Pad 1 + Pad 8 | **2**: the knob does not reach full travel | **2**: knobs, no fader | **2**: 8 pads | **0**: no transport | **2**: 8 knobs, no ring lights |
-| **MaizeDMX Playback Controller** | **5**: big GO/BACK | **4**: its own STOP key (X10) | **5**: own GM fader | **5**: 10 faders + flash keys | **4**: the X playback keys | **0**: no transport | **3**: faders, no turn knobs |
+| **MaizeDMX Playback Controller** | **5**: big GO/BACK | **4**: X10 + X9 together; GO releases it | **5**: own GM fader | **5**: 10 faders + flash keys | **4**: the X playback keys | **0**: no transport | **3**: faders, no turn knobs |
 | **PMJ Black 1** | **5**: own Go/Back | **3**: Set + O together; no stop key of its own | **5**: own Master | **5**: 10 faders, Groups page | **3**: page keys | **0**: no transport | **4**: 4 turn knobs + 10 faders |
 | **PreSonus FaderPort 2** | **4**: Play/Rew | **4**: Shift + Stop | **5**: long motor fader, touch | **0**: one fader, never per channel | **3**: Prev/Next song | **3**: transport, markers, scrub | **2**: one turn knob, mode keys |
 | **DualSense / DS4** | **5**: armed LT+A/B, from anywhere | **5**: four-control chord, every pad | **0**: no fader | **0**: no fader | **1**: sub-cue GO only, cannot change songs | **0**: no transport | **3**: focus, follow spot |
@@ -422,9 +422,9 @@ a click opens its map.
   the board did not take what it was sent.
 - **Default roles.** A board's type can come with this computer's roles: the
   first time an **APC40 mk2** is patched here, **PLAY** is GO, **RECORD**
-  Back, **STOP ALL CLIPS** STOP and the **MASTER** fader the Grand Master;
-  on the **MaizeDMX Playback Controller** its **GO** and **BACK** keys, **X10**
-  STOP and the **GM** fader; on the **APC64**, as on the APC40, **PLAY**
+  Back, **Shift + STOP ALL CLIPS** STOP and the **MASTER** fader the Grand Master;
+  on the **MaizeDMX Playback Controller** its **GO** and **BACK** keys, **X10 + X9**
+  together STOP and the **GM** fader; on the **APC64**, as on the APC40, **PLAY**
   GO, **RECORD** Back, **Shift + STOP ALL CLIPS** STOP, and touch strip 8 the Grand
   Master; on the **APC mini mk2** the top scene key **Clip Stop** is GO,
   **Solo** Back, **Shift + Stop All Clips** (Scene 8) STOP and **Slider 9** the Grand Master; **Left** and **Right** page the faders (Colour, Move), lit when there is a page that way;
@@ -1003,11 +1003,15 @@ it has no transport to scrub a timeline.
   buttons send on that track's own MIDI channel (1-8, the master on 9),
   so on one channel only track 1 is heard.
 - **This computer's jobs** (the first time it is patched here): **PLAY**
-  is GO, **RECORD** is Back, **STOP ALL CLIPS** is STOP and the
+  is GO, **RECORD** is Back, **Shift + STOP ALL CLIPS** is STOP and the
   **MASTER** fader is the Grand Master. A role you set yourself is kept.
-- **The stop** is **STOP ALL CLIPS**, its own key, away from GO and Back.
-  **Shift** (bottom right, beside **Bank**) is its Shift for the jobs that
-  take two controls, such as Fade and stop.
+- **The stop** takes two keys: hold **Shift** (bottom right, beside
+  **Bank**) and press **Stop All Clips**. The key alone does nothing and the
+  footer says *APC40: Shift + Stop All Clips stops.* After a stop, **Shift +
+  Play** releases it; **Play** alone says so and keeps the stop. A STOP you
+  learn on another key needs Shift too, and Shift itself can't be the STOP.
+  Shift is also the Shift for the jobs that take two controls, such as Fade
+  and stop.
 - **Pages** for building: **Pan** switches the device knobs to **Move**
   (pan, tilt, focus, zoom, gobo) and **Sends** to **Beam** (zoom, focus,
   iris, frost, strobe, shutter, prism); faders 1-6 are red, green, blue,
@@ -1081,9 +1085,14 @@ knobs.
   **MaizeDMX Playback Controller** and its feedback line; after that it is
   set up by itself. The map and its jobs come from the profile, never the
   port's name.
-- **This computer's jobs**: **GO** and **BACK** are GO and Back, **X10**
-  is STOP and the **GM** fader is the Grand Master.
-- **The stop** is **X10**, its own key, away from GO and BACK.
+- **This computer's jobs**: **GO** and **BACK** are GO and Back, **X10 +
+  X9** together are STOP and the **GM** fader is the Grand Master.
+- **The stop** takes two keys: press **X10** and **X9** together, either
+  first. **X10** alone does nothing and the footer says *MaizeDMX: X10 + X9
+  stops.*; **X9** alone is the Move page (it switches when you let it go, so
+  a press that becomes the stop never switches the page). After a stop, one
+  press of **GO** releases it. A STOP you learn on another key is refused
+  alone the same way: the chord is always the stop.
 - **Blackout.** Its **BO** key is printed Blackout; the map says *Blackout
   (coming)*. Give it **Blackout** on the map: it follows the Blackout key
   guard ([A Blackout key](#a-blackout-key)), as every board does.
@@ -1897,12 +1906,19 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
 3. In Design press a pad learned on a cue in a list that is not the Run
    tab's. *Expect:* *Not fired…armed.* Select that list in the Show Tree and
    press again: *Expect:* it fires.
-4. Learn **Emergency Stop…** on a pad (press, release, press) and press it
-   while a scene runs, in Design and in Operate. *Expect:* ALL OFF each
-   time. Try the track fader: *Expect:* refused.
-5. Unplug and replug with a pad held. *Expect:* the lights come back and the
+4. **The stop takes two keys.** Start a scene. Press **STOP ALL CLIPS**
+   alone. *Expect:* nothing stops; the footer says *APC40: Shift + Stop All
+   Clips stops.* Hold **Shift** and press **STOP ALL CLIPS**. *Expect:* ALL
+   OFF. Press **PLAY** alone. *Expect:* the stop stays; the footer says
+   *APC40: stopped. Shift + Play releases the stop.* Hold **Shift** and press
+   **PLAY**. *Expect:* released, GO.
+5. Learn **Emergency Stop…** on a pad (press, release, press) and press it
+   alone while a scene runs. *Expect:* nothing stops; the footer names
+   Shift. Hold **Shift** and press the pad, in Design and in Operate.
+   *Expect:* ALL OFF each time. Try the track fader: *Expect:* refused.
+6. Unplug and replug with a pad held. *Expect:* the lights come back and the
    next press fires.
-6. **Does this pad dim?** With *Dim a control that is ready* on (the
+7. **Does this pad dim?** With *Dim a control that is ready* on (the
    default), look at a pad learned on a scene that is not running.
    *Expect, if the APC dims:* it glows faintly, and brightly while the scene
    runs. *If instead it is dark, or a surprising colour:* this pad reads the
@@ -1968,6 +1984,14 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    Back. Move each fader slowly over its whole travel with **▾ ▸ Board
    Log…** open and **Copy** the log for a bug report if a fader still acts
    only some of the time.
+4. **The stop takes two keys.** In Design, with **X7** lit (Colour), start
+   a scene. Press **X10** alone. *Expect:* nothing stops; the footer says
+   *MaizeDMX: X10 + X9 stops.* Press **X9** alone. *Expect:* nothing stops;
+   **X9** lights (Move). Press **X7** to go back to Colour.
+5. Hold **X10** and press **X9**. *Expect:* ALL OFF; **X7** stays lit (still
+   Colour). Press **GO** once. *Expect:* released, GO.
+6. Hold **X9** and press **X10**. *Expect:* ALL OFF, and the page stays
+   Colour (**X9** does not light). Press **GO** once. *Expect:* released.
 
 ### PreSonus FaderPort 2
 

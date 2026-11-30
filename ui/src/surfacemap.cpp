@@ -409,7 +409,7 @@ void SurfaceMapView::refresh()
             // A board that asks for Shift: said on the control itself.
             if (desk != nullptr && cell.role == QLatin1String("stop") && desk->chordGuardsStop(m_universe, c.channel))
             {
-                lines << tr("%1 stops everything (ALL OFF), on every screen layer. Alone it does nothing: "
+                lines << tr("%1 stops everything (ALL OFF), whatever the board shows. Alone it does nothing: "
                             "the footer says so.").arg(desk->stopWords(m_universe).toHtmlEscaped());
             }
             else if (desk != nullptr && cell.role == QLatin1String("stop") && desk->shiftGuardsStop(m_universe))

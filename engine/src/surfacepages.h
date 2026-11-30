@@ -226,6 +226,10 @@ private:
     QMap<quint32, Board> m_boards;
     QSet<QString> m_overlaid;
     QSet<quint64> m_down;
+    /** A page key that is one of its board's stop chord (the MaizeDMX's X9):
+     *  pressed and waiting for its release, true once the chord's other key
+     *  came down while it was held (the press was the stop's, never a page). */
+    QHash<quint64, bool> m_chordKeyPending;
     QHash<QString, QString> m_showSets;     //!< profile -> set name
     QSet<quint32> m_declined;
     bool m_live = false;

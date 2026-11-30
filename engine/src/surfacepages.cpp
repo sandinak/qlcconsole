@@ -441,6 +441,29 @@ void SurfacePages::handleInput(quint32 universe, quint32 channel, uchar value)
 
     // A key's release always lets go, in any mode (held across a switch).
     const quint64 k = keyOf(universe, own);
+
+    /* A page key in the board's stop chord (the MaizeDMX's X9, with X10)
+       switches on its release, and only when the chord's other key was not
+       pressed while it was held: X9 then X10 is the stop, never a page. */
+    const QList<quint32> chord = b->layout.stopChord();
+    if (chord.size() == 2 && chord.contains(own))
+    {
+        const quint64 partner = keyOf(universe, chord.first() == own ? chord.last() : chord.first());
+        auto spoiled = m_chordKeyPending.find(partner);
+        if (value > 0 && spoiled != m_chordKeyPending.end())
+            spoiled.value() = true;
+        auto pending = m_chordKeyPending.find(k);
+        if (value == 0 && pending != m_chordKeyPending.end())
+        {
+            const bool chorded = pending.value();
+            m_chordKeyPending.erase(pending);
+            m_down.remove(k);
+            if (!chorded && isActive(universe) && !standsDown() && !m_overlaid.contains(b->profile))
+                pressKey(universe, own);
+            return;
+        }
+    }
+
     if (value == 0 && m_down.remove(k))
         return;
 
@@ -480,6 +503,14 @@ void SurfacePages::handleInput(quint32 universe, quint32 channel, uchar value)
         if (m_down.contains(k))
             return;     // a held key resending is the one press
         m_down.insert(k);
+        if (chord.size() == 2 && chord.contains(own))
+        {
+            // Its chord's other key is down: this press is the stop's.
+            DeskRecord *desk = m_doc->deskRecord();
+            const bool partnerHeld = desk != nullptr && desk->chordPartnerHeld(universe, own);
+            m_chordKeyPending.insert(k, partnerHeld);
+            return;
+        }
         pressKey(universe, own);
         return;
     }
