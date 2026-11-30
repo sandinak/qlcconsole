@@ -2477,7 +2477,8 @@ void SurfaceMap_Test::theKeyLabelsDialogOffersTheBoardsLabels()
     QString error;
     auto mediaBox = [&](const QString &path) {
         QFile f(path);
-        f.open(QIODevice::ReadOnly);
+        if (!f.open(QIODevice::ReadOnly))
+            return 0.0;
         const QRegularExpressionMatch m = QRegularExpression(QStringLiteral("/MediaBox\\s*\\[\\s*0\\s+0\\s+([0-9.]+)")).match(
             QString::fromLatin1(f.readAll()));
         return m.captured(1).toDouble();
