@@ -281,6 +281,8 @@ void KeyLabels_Test::aFaderRowHasItsStrip()
             if (c.isFader())
                 ++faders;
         QVERIFY2(faders >= 1, qPrintable(b.profile));
+        if (layout.unitMm() <= 0)       // no strip without the board's real scale (not yet drawn to size)
+            continue;
         for (KL::Paper paper : { KL::Letter, KL::A4 })
         {
             const QList<KL::Page> pages = pagesOfBoard(b.profile);

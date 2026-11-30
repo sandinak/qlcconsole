@@ -245,7 +245,21 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
             const QJsonArray a = v.toArray();
             return a.size() == 2 ? QSizeF(a.at(0).toDouble(), a.at(1).toDouble()) : QSizeF();
         };
-        const QJsonObject keys = root.value(QStringLiteral("keys")).toObject();
+        // The layout's own "keys", else the board's in the shared keys.json (by profile name).
+        QJsonObject keys = root.value(QStringLiteral("keys")).toObject();
+        if (keys.isEmpty())
+        {
+            static QJsonObject shared;
+            static bool read = false;
+            if (!read)
+            {
+                read = true;
+                QFile kf(kDir + QStringLiteral("/keys.json"));
+                if (kf.open(QIODevice::ReadOnly))
+                    shared = QJsonDocument::fromJson(kf.readAll()).object();
+            }
+            keys = shared.value(l.m_profile).toObject();
+        }
         l.m_keySurface = surfaceOf(keys.value(QStringLiteral("surface")).toString());
         for (const QJsonValue &v : keys.value(QStringLiteral("sizes")).toArray())
         {

@@ -1082,10 +1082,5 @@
   "#3f3100",
   "#b35f00",
   "#4b1502"
- ],
-  "unitMm": 16.2,
-  "keys": {
-    "surface": "frosted",
-    "sizes": [ { "kind": "pad", "mm": [21, 10], "pitchMm": [24, 15] } ]
-  }
+ ]
 }

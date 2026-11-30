@@ -37,9 +37,5 @@
     {"role": "back", "ch": 166, "seed": true},
     {"role": "gm", "ch": 0, "seed": true},
     {"role": "stop", "ch": 171, "seed": true}
-  ],
-  "keys": {
-    "surface": "solid",
-    "sizes": [ { "kind": "pad", "mm": [30, 30] } ]
-  }
+  ]
 }
