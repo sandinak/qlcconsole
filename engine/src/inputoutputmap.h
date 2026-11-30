@@ -472,9 +472,29 @@ public:
 signals:
     void universeAdded(quint32 id);
     void universeRemoved(quint32 id);
+    /** A universe's newest frame, on this object's (the GUI) thread. Frames
+     *  made on a universe's own thread are coalesced: while one delivery is
+     *  waiting, a newer frame replaces the older one rather than queueing
+     *  behind it (relayUniverseWritten()). Universe::universeWritten() is
+     *  still every frame, on the thread that made it. */
     void universeWritten(quint32 index, const QByteArray& universesData);
 
 private:
+    /** Universe::universeWritten(), on whichever thread made the frame */
+    void relayUniverseWritten(quint32 id, const QByteArray &data);
+    /** On this thread: each universe's newest waiting frame, in order */
+    void deliverUniverseFrames();
+
+    /** The rig views' frames, one per universe, waiting for this thread.
+     *  Queued one event per frame, a GUI thread held up (a long paint) had
+     *  every frame since waiting behind it -- 80 universes at 50 Hz -- and
+     *  the views showed the show as it was, minutes late, and an old frame
+     *  delivered after a newer one stayed (a universe only says when it
+     *  changes). */
+    QMutex m_framesMutex;
+    QHash<quint32, QByteArray> m_pendingFrames;
+    bool m_framesQueued = false;
+
     /** The values of all universes */
     QList<Universe *> m_universeArray;
 

@@ -33,6 +33,8 @@
 #include "inputoutputmap.h"
 #include "iodeferral.h"
 #include <QTimer>
+#include <QThread>
+#include <algorithm>
 #include "patchundo.h"
 #include "qlcinputchannel.h"
 #include "qlcinputsource.h"
@@ -334,7 +336,7 @@ bool InputOutputMap::addUniverse(quint32 id)
                 // In Blind: inhibited from its first frame, as the others are.
                 uni->setInhibitOutput(m_outputInhibited);
                 uni->setLoadHold(m_loadHold);
-                connect(uni, SIGNAL(universeWritten(quint32,QByteArray)), this, SIGNAL(universeWritten(quint32,QByteArray)));
+                connect(uni, &Universe::universeWritten, this, &InputOutputMap::relayUniverseWritten, Qt::DirectConnection);
                 watchShowOnly(uni);
                 m_universeArray.append(uni);
             }
@@ -348,13 +350,53 @@ bool InputOutputMap::addUniverse(quint32 id)
         uni->setHazardFastPath(&m_hazardFast);
         uni->setInhibitOutput(m_outputInhibited);
         uni->setLoadHold(m_loadHold);
-        connect(uni, SIGNAL(universeWritten(quint32,QByteArray)), this, SIGNAL(universeWritten(quint32,QByteArray)));
+        connect(uni, &Universe::universeWritten, this, &InputOutputMap::relayUniverseWritten, Qt::DirectConnection);
         watchShowOnly(uni);
         m_universeArray.append(uni);
     }
 
     emit universeAdded(id);
     return true;
+}
+
+void InputOutputMap::relayUniverseWritten(quint32 id, const QByteArray &data)
+{
+    if (QThread::currentThread() == thread())
+    {
+        // Made here (a frame by hand): newer than anything waiting for it.
+        {
+            QMutexLocker locker(&m_framesMutex);
+            m_pendingFrames.remove(id);
+        }
+        emit universeWritten(id, data);
+        return;
+    }
+    bool post = false;
+    {
+        QMutexLocker locker(&m_framesMutex);
+        m_pendingFrames.insert(id, data);       // a newer frame replaces the one waiting
+        if (!m_framesQueued)
+        {
+            m_framesQueued = true;
+            post = true;
+        }
+    }
+    if (post)
+        QMetaObject::invokeMethod(this, &InputOutputMap::deliverUniverseFrames, Qt::QueuedConnection);
+}
+
+void InputOutputMap::deliverUniverseFrames()
+{
+    QHash<quint32, QByteArray> frames;
+    {
+        QMutexLocker locker(&m_framesMutex);
+        frames.swap(m_pendingFrames);
+        m_framesQueued = false;
+    }
+    QList<quint32> ids = frames.keys();
+    std::sort(ids.begin(), ids.end());
+    for (quint32 id : std::as_const(ids))
+        emit universeWritten(id, frames.value(id));
 }
 
 bool InputOutputMap::removeUniverse(int index)

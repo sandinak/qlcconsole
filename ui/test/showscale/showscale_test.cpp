@@ -22,6 +22,7 @@
 #include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QScopeGuard>
 #include <QDir>
 #include <QJSEngine>
 #include <algorithm>
@@ -863,6 +864,18 @@ void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
        (0 landings)", CI 46330376679 and both of 053y's runs; the same SHA
        passed on a faster runner). */
     mt->stop();
+    /* Put back however this returns (a failure returns early): the timer
+       running, the list stopped, the cloths gone -- or the next test's
+       mt->stop() waits for a tick that never comes (whereAFrameGoes timed
+       out after this one failed). */
+    auto restore = qScopeGuard([&]() {
+        mt->start();
+        list->stop(FunctionParent::master());
+        for (quint32 id : std::as_const(cloths))
+            props->removeScenery(id);
+        settle(200);
+        doc->setMode(Doc::Design);
+    });
     list->start(mt, FunctionParent::master());
     const int perSecond = int(MasterTimer::frequency());
     for (int i = 0; i < 4 * perSecond; ++i)
@@ -939,14 +952,7 @@ void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
     };
     const Look look = still();
     report("cloths under the trusses", look);
-    for (quint32 id : cloths)
-        props->removeScenery(id);
-
     REPORT("  (%.1f s)", took.elapsed() / 1000.0);
-    mt->start();
-    list->stop(FunctionParent::master());
-    settle(200);
-    doc->setMode(Doc::Design);
 
     QVERIFY(look.throws > 0);                  // it does throw rays: the test means something
     QVERIFY2(look.meshes > 0, "the cloths split no pool: the mesh table is not being tested");

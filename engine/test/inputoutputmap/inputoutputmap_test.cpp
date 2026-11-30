@@ -22,6 +22,7 @@
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
 #include <QElapsedTimer>
+#include <thread>
 
 #include "../common/stdprelude.h"
 #define private public
@@ -1148,6 +1149,57 @@ void InputOutputMap_Test::addUniverse()
 
 /* A universe created while Blind is on -- added, or recreated by a show
    loaded in Blind -- starts with its output inhibited, as the others are. */
+/* The rig views' frames (InputOutputMap::universeWritten) while the GUI
+   thread is held up: each universe's newest frame once, not every frame
+   since in a queue behind the hold. CI's coverage runner held the GUI 75 s
+   a paint; the fixtures then read frames minutes old, an old frame landing
+   after a newer one stayed (a universe says only what changed), and the
+   Rig Overview drew no beam over a lit universe (showscale, 053x/053y). */
+void InputOutputMap_Test::aHeldUpGuiThreadGetsEachUniversesNewestFrame()
+{
+    InputOutputMap iom(m_doc, 2);
+    const QList<Universe *> us = iom.m_universeArray;
+    QCOMPARE(us.size(), 2);
+    QList<QPair<quint32, QByteArray>> got;
+    connect(&iom, &InputOutputMap::universeWritten, this,
+            [&got](quint32 id, const QByteArray &data) { got << qMakePair(id, data); });
+
+    // Fifty frames of each universe made on another thread while this one is busy.
+    std::thread frames([&us]() {
+        for (int f = 1; f <= 50; ++f)
+        {
+            emit us.at(0)->universeWritten(0, QByteArray(4, char(f)));
+            emit us.at(1)->universeWritten(1, QByteArray(4, char(100 + f)));
+        }
+    });
+    frames.join();
+    QVERIFY(got.isEmpty());                 // nothing reaches this thread until it runs
+    QCoreApplication::processEvents();
+    QCOMPARE(got.size(), 2);                // each universe once...
+    QCOMPARE(got.at(0), qMakePair(quint32(0), QByteArray(4, char(50))));    // ...its newest frame
+    QCOMPARE(got.at(1), qMakePair(quint32(1), QByteArray(4, char(150))));
+    QCoreApplication::processEvents();
+    QCOMPARE(got.size(), 2);
+
+    /* A frame made on this thread (a frame by hand) is newer than one still
+       waiting: it is delivered at once, and the older one never after it. */
+    got.clear();
+    std::thread older([&us]() { emit us.at(0)->universeWritten(0, QByteArray(4, char(7))); });
+    older.join();
+    emit us.at(0)->universeWritten(0, QByteArray(4, char(8)));
+    QCOMPARE(got.size(), 1);
+    QCOMPARE(got.last().second, QByteArray(4, char(8)));
+    QCoreApplication::processEvents();
+    QCOMPARE(got.size(), 1);
+
+    // Later frames from the universe's thread still come through.
+    std::thread later([&us]() { emit us.at(0)->universeWritten(0, QByteArray(4, char(9))); });
+    later.join();
+    QCoreApplication::processEvents();
+    QCOMPARE(got.size(), 2);
+    QCOMPARE(got.last().second, QByteArray(4, char(9)));
+}
+
 void InputOutputMap_Test::addUniverseInBlind()
 {
     InputOutputMap im(m_doc, 2);
