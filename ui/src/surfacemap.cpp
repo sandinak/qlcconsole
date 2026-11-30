@@ -1205,9 +1205,9 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             m_painted.insert(c.channel, QString());
             return;
         }
-        if (px == 0)
+        if (px == 0 && !roleLook)
         {
-            if (!words.isEmpty() && !roleLook)
+            if (!words.isEmpty())
             {
                 const QString shortForm = shortWord(words);
                 tf = fontFor(shortForm, &px);
