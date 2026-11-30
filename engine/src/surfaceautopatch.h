@@ -155,7 +155,11 @@ private:
     /** @p universe's controller slot set: a pad set up by itself on
      *  another universe meanwhile is let go and the slot takes it. */
     void slotInputSlotChanged(quint32 universe);
-    void consider(QLCIOPlugin *plugin, const QString &device);
+    /** Set up @p device of @p plugin when it is a known board no universe
+     *  has; what became of it goes in the ports' log (say()). @p arrived:
+     *  it was just plugged in (else a scan: said only when it changed). */
+    void consider(QLCIOPlugin *plugin, const QString &device, bool arrived = false);
+    void say(const QString &device, const QString &what, bool arrived);
     bool known(QLCIOPlugin *plugin, const QString &device) const;
     quint32 freeUniverse(const QString &device);
     void snapshot();
@@ -189,6 +193,7 @@ private:
     QHash<quint32, QString> m_padStandIns;       ///< universe -> pad set up by itself (setUpPad())
     bool m_settingUpPad = false;                 ///< our own setInputPatch() in progress
     QSet<QString> m_asked;                       ///< asked this session
+    QHash<QString, QString> m_said;              ///< device -> what the ports' log last said of it
     QHash<quint32, QString> m_repairUndo;        ///< universe -> its repair's undo summary
     QSet<quint32> m_seededEncoders;              ///< universes whose Encoder bank seedJobs() set
 };

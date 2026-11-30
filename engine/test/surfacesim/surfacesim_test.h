@@ -73,6 +73,8 @@ private slots:
      *  lacks, its roles on a control of the right kind. */
     void everyLayoutHoldsToItsProfile();
     void theBoardsAreDrawnToTheirMakersFigures();
+    /** GO is the PMJ's bottom-left key, Back the one over it (bench 5368). */
+    void thePmjsGoIsItsBottomLeftKey();
     void theBoardsDrawWhatTheyPrint();
     /** The self-test catches a broken layout (a channel missing, one
      *  twice, an overlap, one the profile lacks, a role on nothing). */
@@ -164,6 +166,9 @@ private slots:
      *  other three ports are left alone. Undo lets it go and it is not set
      *  up by itself again. */
     void aKnownBoardIsSetUpWhenPluggedIn();
+    /** Every port that comes and goes, and why it was or was not set up, in
+     *  any board's Board Log (bench 5368: the APC64, nothing said). */
+    void aPortNotSetUpSaysWhyInAnyBoardsLog();
     /** The iCON P1-M (its four ports, only Port 1 its own) set up by
      *  itself: the desk's Play GO, Rewind Back, STOP + RECORD, the master the
      *  Grand Master; faders 1-8 the show's groups' levels; its V-Pots the

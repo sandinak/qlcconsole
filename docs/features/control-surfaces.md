@@ -474,8 +474,9 @@ a click opens its map.
   its parts: round knobs and encoders, wide clip pads, square pads, long
   fader slots, round transport keys, and the groups the panel prints
   (**DEVICE CONTROL**, **SCENE LAUNCH**, **BANK SELECT**) outlined with their
-  names. The **PMJ Black 1** has its Master fader and its red and white
-  **Go** and **Back** keys on the left under the 3 x 4 grid of keys, four
+  names. The **PMJ Black 1** has its Master fader and its two wide keys on
+  the left under the 3 x 4 grid of keys -- **Go** the bottom one, **Back**
+  the one over it -- four
   big encoders over ten strips (a row of keys, the Load keys, the faders, and
   two rows of keys under them). The map is drawn by the app, not copied from
   a photo. Each drawing is held to the maker's published size and control
@@ -1821,9 +1822,15 @@ Start with the app open and a show loaded, every board unplugged.
 7. **Plugged back while the app runs.** Unplug the APC64 and the P1-M, wait
    five seconds, plug them back. *Expect:* each one's *ready on universe N*
    notice (or, if the show has them, its chip back, not grey), without
-   restarting the app. If the APC64 still never shows up: on a Mac open **Audio MIDI
-   Setup ▸ MIDI Studio**, see whether the APC64 icon is greyed, and say so
-   in a bug report with the Board Log of any board.
+   restarting the app. If one still never shows up, open any board's
+   **▾ ▸ Board Log…**: at its end, *Ports that came and went* has a
+   *Port here:* line for each port the app saw arrive and what it did with
+   it (*set up as the Akai APC64 on universe N*, *no board profile matches
+   this name*, *its set-up was undone on this computer*, *a network MIDI
+   session*…). No *Port here:* line at all means the Mac never told the app
+   the board arrived: on a Mac open **Audio MIDI Setup ▸ Window ▸ Show MIDI
+   Studio**, see whether the board's icon is greyed and what name is under
+   it, and put both in a bug report with that Board Log.
 
 **The feedback line** (any board with lamps or motors)
 
@@ -1935,7 +1942,9 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
 ### Akai APC64
 
 1. Plug in the **APC64**. *Expect:* *Akai APC64 ready on universe N*; its
-   display says *qlc console*; in **Connections ▸ Control surfaces** one
+   display says *qlc console*; any board's Board Log ends with *Port here:
+   APC64 DAW (APC64)* and *APC64 DAW (APC64): set up as the Akai APC64 on
+   universe N*; in **Connections ▸ Control surfaces** one
    row *APC64 DAW (APC64)* with *Notes*, *MIDI* and *Custom* folded under
    it as *part of Akai APC64 (not used by qlcconsole)*, and no *not set
    up* line for them.
@@ -2305,7 +2314,12 @@ Unplug the board first if it is plugged in.
     *… everywhere, except … in cue 2*. In Operate: before cue 2, the button
     fires the scene; GO to cue 2 -- it fires the hit; GO past it -- the
     scene again. The light follows each GO without a press.
-16. **A stale feedback.** In Connections set the PMJ's universe's
+16. **Go is the bottom key.** Open the PMJ's map (its footer chip). *Expect:*
+    **GO** is drawn on the bottom-left wide key and **Back** on the wide key
+    over it. Press the bottom-left key. *Expect:* the Run tab's list GOes
+    and the map lights GO; the key over it steps back. Neither of them alone
+    stops anything: the stop is **Set + O** together.
+17. **A stale feedback.** In Connections set the PMJ's universe's
    **Feedback** to *Network RTP Session 1* (or any other board), then unplug
    the PMJ and plug it back. *Expect:* *PMJ Black 1: feedback repaired to
    its own port* with **Undo**; the PMJ's lamps light; the Board Log says
