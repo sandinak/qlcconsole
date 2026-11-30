@@ -610,7 +610,8 @@ QString SurfaceMapView::shortWord(const QString &word)
         { tr("Fixed Length"), tr("Fixed") }, { tr("Quantize"), tr("Quant") }, { tr("Metronome"), tr("Metro") },
         { tr("Tap Tempo"), tr("Tap") }, { tr("Dev. On/Off"), tr("On/Off") }, { tr("Dev. Lock"), tr("Lock") },
         { tr("Clip/Dev. View"), tr("Clip/Dev") }, { tr("Detail View"), tr("Detail") }, { tr("Step Seq"), tr("Seq") },
-        { tr("Cue level"), tr("Cue") }, { tr("Stop All Clips"), tr("Stop All") }, { tr("Sends"), tr("Sends") } };
+        { tr("Cue level"), tr("Cue") }, { tr("Stop All Clips"), tr("Stop All") }, { tr("Sends"), tr("Sends") },
+        { tr("Saturation"), tr("Sat") }, { tr("Intensity"), tr("Int") } };
     for (const QPair<QString, QString> &e : table)
         if (e.first == word)
             return e.second;
@@ -1184,7 +1185,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             if (!words.isEmpty())
                 tries << shortWord(words) << shortWord(words).section(QLatin1Char(' '), 0, 0);
             else
-                tries << shortFace(c.face) << dropNumber(shortFace(c.face)) << dropNumber(c.face)
+                tries << shortFace(c.face) << dropNumber(shortFace(c.face)) << shortFace(dropNumber(c.face)) << dropNumber(c.face)
                       << (c.legend.isEmpty() ? QString() : c.legend);
             for (const QString &cand : std::as_const(tries))
             {
