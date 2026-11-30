@@ -87,10 +87,11 @@ add_shortcode('qlc_course_feedback', function () {
   </p>
   <fieldset>
     <legend>How was this section? (0 = not useful, 5 = very useful)</legend>
-    <?php for ($i = 0; $i <= 5; ++$i): ?>
-      <label style="margin-right:1em">
+    <?php for ($i = 5; $i >= 0; --$i): ?>
+      <label style="display:block;white-space:nowrap;margin:.25em 0;cursor:pointer">
         <input type="radio" name="stars" value="<?php echo $i; ?>" required<?php checked($stars, $i); ?>>
-        <?php echo $i; ?> <span aria-hidden="true"><?php echo str_repeat('★', $i) ?: '☆'; ?></span>
+        <span style="display:inline-block;min-width:1.2em;text-align:right"><?php echo $i; ?></span>
+        <span aria-hidden="true" style="letter-spacing:.1em"><?php echo str_repeat('★', $i) . str_repeat('☆', 5 - $i); ?></span>
       </label>
     <?php endfor; ?>
   </fieldset>
