@@ -12,9 +12,9 @@
   "published": {"source": "Akai APC mini mk2 user guide p. 5 (240 x 210 mm); pads, pitch measured on the unit 2026-11-29 (21 x 10 mm pads on a 24 x 15 mm pitch)", "widthMm": 240, "heightMm": 210, "counts": {"fader": 9, "key": 81}},
   "sections": [
     {"label": "", "x": 0.758, "y": 0.467, "w": 11.2, "h": 6.942},
-    {"label": "", "x": 11.783, "y": 0.467, "w": 1.4, "h": 7.35},
+    {"label": "", "x": 11.988, "y": 0.467, "w": 1.342, "h": 7.35},
     {"label": "", "x": 0.758, "y": 7.525, "w": 11.258, "h": 0.758},
-    {"label": "", "x": 0.758, "y": 8.342, "w": 12.425, "h": 3.383}
+    {"label": "", "x": 0.758, "y": 8.342, "w": 12.6, "h": 3.383}
   ],
   "controls": [
     {"ch": 128, "x": 0.875, "y": 6.708, "w": 1.225, "h": 0.583, "kind": "pad", "face": "1-8", "lamp": "rgb"},
@@ -81,14 +81,14 @@
     {"ch": 189, "x": 7.875, "y": 0.583, "w": 1.225, "h": 0.583, "kind": "pad", "face": "6-1", "lamp": "rgb"},
     {"ch": 190, "x": 9.275, "y": 0.583, "w": 1.225, "h": 0.583, "kind": "pad", "face": "7-1", "lamp": "rgb"},
     {"ch": 191, "x": 10.675, "y": 0.583, "w": 1.225, "h": 0.583, "kind": "pad", "face": "8-1", "lamp": "rgb"},
-    {"ch": 240, "x": 11.9, "y": 0.583, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 1", "sub": "Clip Stop", "lamp": "led"},
-    {"ch": 241, "x": 11.9, "y": 1.458, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 2", "sub": "Solo", "lamp": "led"},
-    {"ch": 242, "x": 11.9, "y": 2.333, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 3", "sub": "Mute", "lamp": "led"},
-    {"ch": 243, "x": 11.9, "y": 3.208, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 4", "sub": "Rec Arm", "lamp": "led"},
-    {"ch": 244, "x": 11.9, "y": 4.083, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 5", "sub": "Select", "lamp": "led"},
-    {"ch": 245, "x": 11.9, "y": 4.958, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 6", "sub": "Drum", "lamp": "led"},
-    {"ch": 246, "x": 11.9, "y": 5.833, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 7", "sub": "Note", "lamp": "led"},
-    {"ch": 247, "x": 11.9, "y": 6.708, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 8", "sub": "Stop All Clips", "lamp": "led"},
+    {"ch": 240, "x": 12.075, "y": 0.583, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 1", "sub": "Clip Stop", "lamp": "led"},
+    {"ch": 241, "x": 12.075, "y": 1.458, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 2", "sub": "Solo", "lamp": "led"},
+    {"ch": 242, "x": 12.075, "y": 2.333, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 3", "sub": "Mute", "lamp": "led"},
+    {"ch": 243, "x": 12.075, "y": 3.208, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 4", "sub": "Rec Arm", "lamp": "led"},
+    {"ch": 244, "x": 12.075, "y": 4.083, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 5", "sub": "Select", "lamp": "led"},
+    {"ch": 245, "x": 12.075, "y": 4.958, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 6", "sub": "Drum", "lamp": "led"},
+    {"ch": 246, "x": 12.075, "y": 5.833, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 7", "sub": "Note", "lamp": "led"},
+    {"ch": 247, "x": 12.075, "y": 6.708, "w": 1.167, "h": 0.583, "kind": "button", "face": "Scene 8", "sub": "Stop All Clips", "lamp": "led"},
     {"ch": 228, "x": 0.875, "y": 7.642, "w": 1.225, "h": 0.408, "kind": "button", "face": "Track 1", "sub": "Volume", "lamp": "led"},
     {"ch": 229, "x": 2.275, "y": 7.642, "w": 1.225, "h": 0.408, "kind": "button", "face": "Track 2", "sub": "Pan", "lamp": "led"},
     {"ch": 230, "x": 3.675, "y": 7.642, "w": 1.225, "h": 0.408, "kind": "button", "face": "Track 3", "sub": "Send", "lamp": "led"},
@@ -97,7 +97,7 @@
     {"ch": 233, "x": 7.875, "y": 7.642, "w": 1.225, "h": 0.408, "kind": "button", "face": "Track 6", "sub": "▼", "lamp": "led"},
     {"ch": 234, "x": 9.275, "y": 7.642, "w": 1.225, "h": 0.408, "kind": "button", "face": "Track 7", "sub": "◀", "lamp": "led"},
     {"ch": 235, "x": 10.675, "y": 7.642, "w": 1.225, "h": 0.408, "kind": "button", "face": "Track 8", "sub": "▶", "lamp": "led"},
-    {"ch": 250, "x": 11.9, "y": 7.642, "w": 1.167, "h": 0.408, "kind": "button", "face": "Shift"},
+    {"ch": 250, "x": 12.075, "y": 7.642, "w": 1.167, "h": 0.408, "kind": "button", "face": "Shift"},
     {"ch": 48, "x": 1.079, "y": 8.4, "w": 0.817, "h": 3.267, "kind": "fader", "face": "Fader 1"},
     {"ch": 49, "x": 2.479, "y": 8.4, "w": 0.817, "h": 3.267, "kind": "fader", "face": "Fader 2"},
     {"ch": 50, "x": 3.879, "y": 8.4, "w": 0.817, "h": 3.267, "kind": "fader", "face": "Fader 3"},
@@ -106,7 +106,7 @@
     {"ch": 53, "x": 8.079, "y": 8.4, "w": 0.817, "h": 3.267, "kind": "fader", "face": "Fader 6"},
     {"ch": 54, "x": 9.479, "y": 8.4, "w": 0.817, "h": 3.267, "kind": "fader", "face": "Fader 7"},
     {"ch": 55, "x": 10.879, "y": 8.4, "w": 0.817, "h": 3.267, "kind": "fader", "face": "Fader 8"},
-    {"ch": 56, "x": 11.9, "y": 8.4, "w": 0.817, "h": 3.267, "kind": "fader", "face": "Master"}
+    {"ch": 56, "x": 12.075, "y": 8.4, "w": 0.817, "h": 3.267, "kind": "fader", "face": "Master"}
   ],
   "roles": [{"role": "go", "ch": 240, "seed": true}, {"role": "back", "ch": 241, "seed": true}, {"role": "gm", "ch": 56, "seed": true}, {"role": "stop", "ch": 247, "seed": true}],
   "lampColours": [

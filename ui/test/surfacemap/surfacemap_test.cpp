@@ -468,6 +468,17 @@ void SurfaceMap_Test::noBoardPaintsAStubWithAStop()
                 QVERIFY2(!shown.contains(QStringLiteral("\u2026")) && !shown.contains(QStringLiteral("..."))
                              && !shown.endsWith(QLatin1Char('.')) && !shown.endsWith(QLatin1Char(':')),
                          qPrintable(QStringLiteral("%1 at %2 px: \"%3\"").arg(c.face).arg(window).arg(shown)));
+                // A key, pad or fader with a name paints something (its short word or number at worst).
+                const bool writable = c.kind == SurfaceLayout::Button || c.kind == SurfaceLayout::Pad || c.isFader();
+                if (writable && c.shape != SurfaceLayout::Round && !c.face.isEmpty())
+                    QVERIFY2(!shown.isEmpty(), qPrintable(QStringLiteral("%1 at %2 px paints nothing").arg(c.face).arg(window)));
+                // Never a word cut mid-way ("Gree", "Whit"): a strict prefix of a word is its table entry or it is not painted.
+                const QString intended = mv->jobText(c.channel) + QLatin1Char(' ') + c.face;
+                for (const QString &word : intended.split(QRegularExpression(QStringLiteral("[ :]+")), Qt::SkipEmptyParts))
+                    if (!shown.isEmpty() && word.size() > shown.size() && word.startsWith(shown) && shown.size() >= 2)
+                        QVERIFY2(SurfaceMapView::shortWord(word) == shown || SurfaceMapView::shortFace(c.face) == shown
+                                     || SurfaceMapView::shortFace(intended) == shown,
+                                 qPrintable(QStringLiteral("%1 at %2 px: \"%3\" is \"%4\" cut").arg(c.face).arg(window).arg(shown, word)));
             }
         }
     }

@@ -81,6 +81,9 @@ public:
     static QString shortWord(const QString &word);
     static QString shortFace(const QString &face);
     static QString dropNumber(const QString &face);
+    /** "Tempo" as "Tmp": each word's first letter and its consonants; for the key with no room for the
+     *  word and no table entry (never a word cut mid-way). */
+    static QString abbreviate(const QString &text);
     const SurfaceLayout &layout() const { return m_layout; }
 
     /* What each control shows (by any channel it hears); for the tests. */

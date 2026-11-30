@@ -611,7 +611,8 @@ QString SurfaceMapView::shortWord(const QString &word)
         { tr("Tap Tempo"), tr("Tap") }, { tr("Dev. On/Off"), tr("On/Off") }, { tr("Dev. Lock"), tr("Lock") },
         { tr("Clip/Dev. View"), tr("Clip/Dev") }, { tr("Detail View"), tr("Detail") }, { tr("Step Seq"), tr("Seq") },
         { tr("Cue level"), tr("Cue") }, { tr("Stop All Clips"), tr("Stop All") }, { tr("Sends"), tr("Sends") },
-        { tr("Saturation"), tr("Sat") }, { tr("Session"), tr("Sess") }, { tr("Project"), tr("Proj") },
+        { tr("Saturation"), tr("Sat") }, { tr("Green"), tr("Grn") }, { tr("Amber"), tr("Amb") },
+        { tr("White"), tr("Wht") }, { tr("Blue"), tr("Blu") }, { tr("Session"), tr("Sess") }, { tr("Project"), tr("Proj") },
         { tr("Custom"), tr("Cust") }, { tr("Volume"), tr("Vol") }, { tr("Intensity"), tr("Int") } };
     for (const QPair<QString, QString> &e : table)
         if (e.first == word)
@@ -628,6 +629,25 @@ QString SurfaceMapView::shortFace(const QString &face)
     QStringList out;
     for (const QString &t : face.split(QLatin1Char(' ')))
         out << shortWord(t);
+    return out.join(QLatin1Char(' '));
+}
+
+QString SurfaceMapView::abbreviate(const QString &text)
+{
+    QStringList out;
+    for (const QString &t : text.split(QLatin1Char(' '), Qt::SkipEmptyParts))
+    {
+        if (t.size() <= 3 || !t.at(0).isLetter())
+        {
+            out << t;
+            continue;
+        }
+        QString a(t.at(0));
+        for (int i = 1; i < t.size(); ++i)
+            if (!QStringLiteral("aeiou").contains(t.at(i)))
+                a += t.at(i);
+        out << a;
+    }
     return out.join(QLatin1Char(' '));
 }
 
@@ -1187,7 +1207,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             {
                 /* "Scene: Stab" keeps its NAME ("Stab"), never its kind ("Scene:"). */
                 const QString name = words.contains(QStringLiteral(": ")) ? words.section(QStringLiteral(": "), 1) : words;
-                tries << shortWord(words) << name << shortWord(name) << name.section(QLatin1Char(' '), 0, 0);
+                tries << shortWord(words) << name << shortWord(name) << name.section(QLatin1Char(' '), 0, 0) << abbreviate(name);
             }
             else
             {
@@ -1197,7 +1217,8 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
                 if (hasDigit && c.face.contains(QLatin1Char(' ')) && (tail.contains(QLatin1Char('-')) || dropNumber(c.face).size() >= 5))
                     tries << shortFace(c.face) << tail;
                 tries << shortFace(c.face) << dropNumber(shortFace(c.face)) << shortFace(dropNumber(c.face)) << dropNumber(c.face)
-                      << (c.legend.isEmpty() ? QString() : c.legend);
+                      << (c.legend.isEmpty() ? QString() : c.legend) << abbreviate(shortFace(c.face))
+                      << abbreviate(dropNumber(c.face)) << c.face.section(QLatin1Char(' '), -1);
             }
             for (const QString &cand : std::as_const(tries))
             {
@@ -1404,17 +1425,39 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     }
     p.drawText(top, Qt::AlignLeft | Qt::AlignTop, faceShown);
     f.setBold(true);
-    f = fitted(f, jobWords, textRect.width());
+    QString jobShown = jobWords;
+    if (!m_stripBoard)
+    {
+        /* A narrow strip's job: its words if each fits at the smallest size, else the short word
+           (Saturation, Sat), else the name of "Kind: Name", else its consonants; never a word cut. */
+        const QString name = jobWords.contains(QStringLiteral(": ")) ? jobWords.section(QStringLiteral(": "), 1) : jobWords;
+        QFont tf = f;
+        tf.setPixelSize(8);
+        auto fits = [&](const QString &t) {
+            for (const QString &w : t.split(QLatin1Char(' '), Qt::SkipEmptyParts))
+                if (QFontMetricsF(tf).horizontalAdvance(w) > textRect.width())
+                    return false;
+            return true;
+        };
+        if (!fits(jobWords))
+            for (const QString &cand : { shortWord(jobWords), name, shortWord(name), abbreviate(shortWord(name)) })
+                if (!cand.isEmpty() && fits(cand))
+                {
+                    jobShown = cand;
+                    break;
+                }
+    }
+    f = fitted(f, jobShown, textRect.width());
     p.setFont(f);
     const QRectF rest(textRect.left(), top.bottom(), textRect.width(), textRect.bottom() - top.bottom());
     const QFontMetricsF fm(f);
     // Elided to the lines that fit; the tooltip has it whole.
     const int lines = qMax(1, int(rest.height() / fm.height()));
-    QString shown = jobWords;
-    if (fm.boundingRect(rest, Qt::TextWordWrap, jobWords).height() > rest.height() + 0.5)
-        shown = fm.elidedText(jobWords, Qt::ElideRight, rest.width() * lines - fm.averageCharWidth() * 2);
+    QString shown = jobShown;
+    if (fm.boundingRect(rest, Qt::TextWordWrap, jobShown).height() > rest.height() + 0.5)
+        shown = fm.elidedText(jobShown, Qt::ElideRight, rest.width() * lines - fm.averageCharWidth() * 2);
     p.drawText(rest, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, shown);
-    markCut(c.channel, shown, jobWords, f, textRect.width());
+    markCut(c.channel, shown, jobShown, f, textRect.width());
 }
 
 
