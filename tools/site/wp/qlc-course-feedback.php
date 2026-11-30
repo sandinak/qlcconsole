@@ -172,6 +172,16 @@ function qlc_fb_receive()
 add_action('admin_post_nopriv_qlc_course_feedback', 'qlc_fb_receive');
 add_action('admin_post_qlc_course_feedback', 'qlc_fb_receive');
 
+// Keep the form page out of the site's page lists (the top bar is a page-list block): it is
+// reached only from the course's star links. The admin still lists it.
+add_filter('get_pages', function ($pages) {
+    if (is_admin() || !is_array($pages))
+        return $pages;
+    return array_values(array_filter($pages, function ($p) {
+        return !(is_object($p) && has_shortcode((string) $p->post_content, 'qlc_course_feedback'));
+    }));
+});
+
 // Keep the form page out of search engines.
 add_filter('wp_robots', function ($robots) {
     if (is_singular() && has_shortcode((string) get_post_field('post_content', get_queried_object_id()), 'qlc_course_feedback'))
