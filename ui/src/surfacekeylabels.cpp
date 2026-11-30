@@ -295,8 +295,9 @@ QList<SurfaceKeyLabels::OutPage> SurfaceKeyLabels::plan(const QList<Page> &pages
                 y += blockH + kBlockGap;
             }
         }
-        // The rest: row by row.
+        // The rest: row by row (clear ink's crop marks need room between the cuts).
         {
+            const double gap = cover == ClearInk ? 5.0 : kGap;
             double x = 0, rowH = 0;
             for (const Key *k : loose)
             {
@@ -304,7 +305,7 @@ QList<SurfaceKeyLabels::OutPage> SurfaceKeyLabels::plan(const QList<Page> &pages
                 if (x + sz.width() > W && x > 0)
                 {
                     x = 0;
-                    y += rowH + kGap;
+                    y += rowH + gap;
                     rowH = 0;
                 }
                 if (y + sz.height() > H && y > kHeader)
@@ -314,7 +315,7 @@ QList<SurfaceKeyLabels::OutPage> SurfaceKeyLabels::plan(const QList<Page> &pages
                     rowH = 0;
                 }
                 out.last().cuts << cutOf(QRectF(x, y, sz.width(), sz.height()), k->text, k->face);
-                x += sz.width() + kGap;
+                x += sz.width() + gap;
                 rowH = qMax(rowH, sz.height());
             }
             if (rowH > 0)
@@ -348,8 +349,11 @@ QList<SurfaceKeyLabels::OutPage> SurfaceKeyLabels::plan(const QList<Page> &pages
                     const double own = qMax(row.at(i)->rect.width() * pg.unitMm, 14.0);
                     const double left = i > 0 ? (c + row.at(i - 1)->rect.center().x() * pg.unitMm) / 2 : -1;
                     const double right = i + 1 < row.size() ? (c + row.at(i + 1)->rect.center().x() * pg.unitMm) / 2 : -1;
-                    const double l = left >= 0 ? left : (right >= 0 ? c - (right - c) : c - own / 2);
-                    const double rr = right >= 0 ? right : (left >= 0 ? c + (c - left) : c + own / 2);
+                    // Half way to a neighbour, but no further than a fader's own width and a half
+                    // from its centre: a lone or far-off fader has a cell of its own, not a stretch.
+                    const double half = qMax(own, 14.0);
+                    const double l = left >= 0 ? qMax(left, c - half) : c - half;
+                    const double rr = right >= 0 ? qMin(right, c + half) : c + half;
                     cells << QRectF(l, 0, rr - l, kStripH);
                 }
                 int i = 0;
@@ -438,7 +442,7 @@ void drawCut(QPainter &p, const SurfaceKeyLabels::Cut &c, SurfaceKeyLabels::Cove
     {
         // Ink only: crop marks outside the corners and a tick at each edge's middle, no box.
         p.setPen(QPen(QColor(0x66, 0x66, 0x66), 0.12 * mm));
-        const double m = 0.4 * mm, l = 1.4 * mm;
+        const double m = 0.4 * mm, l = 1.0 * mm;
         const QPointF tl = r.topLeft(), tr = r.topRight(), bl = r.bottomLeft(), br = r.bottomRight();
         for (const QPointF &pt : { tl, tr, bl, br })
         {
@@ -571,6 +575,12 @@ void drawOutPage(QPainter &p, const QString &title, const QList<SurfaceKeyLabels
                                                          : QObject::tr("cut on the line"))
                + (continued ? QObject::tr(" (continued)") : QString())
                + QStringLiteral(" · ") + QObject::tr("print at 100%, not fit to page");
+    // A long line is made smaller, not cut off at the paper's edge.
+    while (head.pixelSize() > int(2.2 * mm) && QFontMetricsF(head).horizontalAdvance(line) > width)
+    {
+        head.setPixelSize(head.pixelSize() - 1);
+        p.setFont(head);
+    }
     p.drawText(QRectF(0, 0, width, 6 * mm), Qt::AlignLeft | Qt::AlignVCenter, line);
     if (op.kind == SurfaceKeyLabels::OutPage::Legend)
     {

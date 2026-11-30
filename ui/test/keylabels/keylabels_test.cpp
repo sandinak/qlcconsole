@@ -297,11 +297,12 @@ void KeyLabels_Test::aFaderRowHasItsStrip()
                         parts += int(c.parts.size());
                         QVERIFY(qAbs(c.mm.height() - 12) <= 0.5);
                         QVERIFY2(c.mm.width() <= width + 0.01, qPrintable(b.profile));
-                        // The cells run the strip's length, edge to edge.
+                        // The cells run along the strip in order, none over another, edge to edge.
                         double at = 0;
+                        QVERIFY(!c.parts.isEmpty() && qAbs(c.parts.first().mm.left()) < 0.01);
                         for (const KL::Cut &p : c.parts)
                         {
-                            QVERIFY(qAbs(p.mm.left() - at) < 0.01);
+                            QVERIFY(p.mm.left() >= at - 0.01);
                             at = p.mm.right();
                         }
                         QVERIFY(qAbs(at - c.mm.width()) < 0.01);

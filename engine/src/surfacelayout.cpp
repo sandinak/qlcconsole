@@ -268,7 +268,7 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
             k.kind = o.value(QStringLiteral("kind")).toString();
             k.facePrefix = o.value(QStringLiteral("face")).toString();
             k.maxW = o.value(QStringLiteral("maxW")).toDouble();
-            k.mm = pairOf(o.value(QStringLiteral("mm")));
+            k.mm = pairOf(o.value(QStringLiteral("mm")));      // units-ok: the file's key, millimetres as stored
             k.cover = pairOf(o.value(QStringLiteral("coverMm")));
             k.pitch = pairOf(o.value(QStringLiteral("pitchMm")));
             k.surface = o.contains(QStringLiteral("surface")) ? surfaceOf(o.value(QStringLiteral("surface")).toString())
