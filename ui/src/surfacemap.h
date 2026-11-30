@@ -79,6 +79,8 @@ public:
      *  any board's map uses where a key has no room for it ("Blackout" is
      *  "B.Out", "Timeline" "Tline"); the word itself when it has no entry. */
     static QString shortWord(const QString &word);
+    static QString shortFace(const QString &face);
+    static QString dropNumber(const QString &face);
     const SurfaceLayout &layout() const { return m_layout; }
 
     /* What each control shows (by any channel it hears); for the tests. */

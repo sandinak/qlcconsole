@@ -437,6 +437,42 @@ void SurfaceMap_Test::theMiniPrintsItsSecondJobsUnderItsKeys()
     }
 }
 
+/* UX-36 on every other board: a key's word is whole, or its short word, or
+   not there -- never "Cli..." or "Rec ..." -- at the three window sizes. */
+void SurfaceMap_Test::noBoardPaintsAStubWithAStop()
+{
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SimMidiDevice apc64(m_doc, m_stub, QStringLiteral("APC64 DAW"), 1, QStringLiteral("Akai APC64"), profile("Akai-APC64.qxi"));
+    QVERIFY2(apc64.plug(), qPrintable(apc64.lastError()));
+    SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2 Control"), 2, QStringLiteral("Akai APC Mini mk2"),
+                       profile("Akai-APCMini-mk2.qxi"));
+    QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
+    SimMidiDevice fp2(m_doc, m_stub, QStringLiteral("PreSonus FP2"), 3, QStringLiteral("PreSonus FaderPort 2"),
+                      profile("PreSonus-FaderPort-2.qxi"));
+    QVERIFY2(fp2.plug(), qPrintable(fp2.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    for (quint32 u = 0; u < 4; ++u)
+    {
+        SurfaceMapView *mv = maps.view(u);
+        QVERIFY(mv != nullptr);
+        for (const int window : { 1024, 1440, 1920 })
+        {
+            const int w = window - 240 - 60;
+            mv->resize(w, mv->heightForWidth(w));
+            mv->grab();
+            for (const SurfaceLayout::Control &c : mv->layout().controls())
+            {
+                const QString shown = mv->paintedLabel(c.channel);
+                QVERIFY2(!shown.contains(QStringLiteral("\u2026")) && !shown.contains(QStringLiteral("..."))
+                             && !shown.endsWith(QLatin1Char('.')),
+                         qPrintable(QStringLiteral("%1 at %2 px: \"%3\"").arg(c.face).arg(window).arg(shown)));
+            }
+        }
+    }
+}
+
 void SurfaceMap_Test::theP1mLabelsAreNeverCut()
 {
     SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 0, QStringLiteral("iCON P1-M"),

@@ -11,10 +11,10 @@
   "pages": [],
   "published": {"source": "Akai APC mini mk2 user guide p. 5 (240 x 210 mm); pads, pitch measured on the unit 2026-11-29 (21 x 10 mm pads on a 24 x 15 mm pitch)", "widthMm": 240, "heightMm": 210, "counts": {"fader": 9, "key": 81}},
   "sections": [
-    {"label": "Pads", "x": 0.875, "y": 0.583, "w": 11.025, "h": 6.708},
-    {"label": "Scene launch", "x": 11.9, "y": 0.583, "w": 1.167, "h": 6.708},
-    {"label": "Track buttons", "x": 0.875, "y": 7.642, "w": 11.025, "h": 0.408},
-    {"label": "Faders", "x": 0.875, "y": 8.4, "w": 11.842, "h": 3.267}
+    {"label": "", "x": 0.758, "y": 0.467, "w": 11.258, "h": 6.942},
+    {"label": "", "x": 11.783, "y": 0.467, "w": 1.4, "h": 7.35},
+    {"label": "", "x": 0.758, "y": 7.525, "w": 11.258, "h": 0.758},
+    {"label": "", "x": 0.758, "y": 8.342, "w": 12.425, "h": 3.383}
   ],
   "controls": [
     {"ch": 128, "x": 0.875, "y": 6.708, "w": 1.225, "h": 0.583, "kind": "pad", "face": "1-8", "lamp": "rgb"},
