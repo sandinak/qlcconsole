@@ -74,6 +74,7 @@
 #include "qlcioplugin.h"
 #include "function.h"
 #include "fixture.h"
+#include "fixturegroup.h"
 #include "chaser.h"
 #include "doc.h"
 #include "resource_paths.h"
@@ -866,11 +867,27 @@ void ShowScale_Test::theOverviewKeepsNothingNewOnAStillLook()
     const int perSecond = int(MasterTimer::frequency());
     for (int i = 0; i < 4 * perSecond; ++i)
     {
-        mt->timerTick();
+        /* The universes' threads not woken (false): each frame is this
+           thread's alone, its values handed to the fixtures as it ends. Both
+           threads making frames, a universe only says what changed, and an
+           older frame's word could land after the newer one's and stay: the
+           coverage build's fixtures read all zero over a lit universe. */
+        mt->timerTick(false);
         for (Universe *u : doc->inputOutputMap()->universes())
             u->processFaders();
     }
     QCoreApplication::processEvents();
+    // The cue is on the fixtures the overview reads, before it draws.
+    {
+        FixtureGroup *wash = doc->fixtureGroup(m_rig.washGroup);
+        QVERIFY(wash != nullptr && !wash->fixtureList().isEmpty());
+        Fixture *head = doc->fixture(wash->fixtureList().first());
+        QVERIFY(head != nullptr);
+        int lit = 0;
+        for (char v : head->channelValues())
+            lit += uchar(v);
+        QVERIFY2(lit > 0, qPrintable(head->name() + QStringLiteral(": the cue's values never reached it")));
+    }
     auto frame = [overview]() {
         overview->repaint();
         QCoreApplication::processEvents();
