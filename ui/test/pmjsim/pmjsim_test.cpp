@@ -1085,6 +1085,56 @@ int main(int argc, char **argv)
 
 
 
+/* Q391 second review (1): Set held 4 s, then O, armed Blackout and the Set's release toggled Blind. */
+void PmjSim_Test::aSlowSetAndOIsNothingAndSaysSo()
+{
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+    OutputRuleKeeper *rules = doc->outputRuleKeeper();
+    BlackoutKeyGuard *guard = doc->controlMap()->blackoutGuard();
+    DeskRecord *desk = doc->deskRecord();
+    qint64 t = 100000;
+    desk->setClock([&t]() { return t; });
+    auto back = qScopeGuard([&]() {
+        desk->setClock({});
+        guard->cancel();
+        iom->setBlackout(false);
+        iom->setOutputInhibited(false);
+        rules->noteGo();
+        doc->setMode(Doc::Design);
+        settle(30);
+    });
+    doc->setMode(Doc::Design);
+    settle(30);
+    iom->setBlackout(false);
+    iom->setOutputInhibited(false);
+    rules->noteGo();
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    const QString tooSlow = QStringLiteral("PMJ: press Set and O together to stop.");
+    for (const QStringList &order : { QStringList{ QStringLiteral("Set"), QStringLiteral("O") },
+                                      QStringList{ QStringLiteral("O"), QStringLiteral("Set") } })
+    {
+        const QString where = order.join(QStringLiteral(" then "));
+        refused.clear();
+        QVERIFY(m_pmj->press(order.first()));
+        settle(30);
+        t += DeskRecord::kChordHoldMs + 1000;
+        QVERIFY(m_pmj->press(order.last()));
+        settle(30);
+        QVERIFY(m_pmj->release(order.last()));
+        QVERIFY(m_pmj->release(order.first()));
+        settle(30);
+        QVERIFY2(!rules->emergencyStopped(), qPrintable(where + QStringLiteral(": a 4 s chord stopped")));
+        QVERIFY2(!iom->blackout(), qPrintable(where + QStringLiteral(": Blackout")));
+        QVERIFY2(!iom->outputInhibited(), qPrintable(where + QStringLiteral(": Blind")));
+        QStringList said;
+        for (const QList<QVariant> &r : refused)
+            said << r.first().toString();
+        QVERIFY2(said.contains(tooSlow), qPrintable(where + QStringLiteral(": ") + said.join(QStringLiteral(" | "))));
+        t += 100;
+    }
+}
+
 void PmjSim_Test::setAndOStopTheShow()
 {
     Doc *doc = m_app->doc();

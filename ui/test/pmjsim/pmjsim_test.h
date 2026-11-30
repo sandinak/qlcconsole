@@ -90,6 +90,10 @@ private slots:
      *  stops; Set + O stops, in either order; the chord is never a Blind or
      *  a Blackout as well; O alone is still the Blackout key. */
     void setAndOStopTheShow();
+    /** Second review of Q391: Set held past the chord's 3 s, then O (and O
+     *  first): no stop, no Blackout, no Blind, and the footer says to press
+     *  the two together. */
+    void aSlowSetAndOIsNothingAndSaysSo();
     /** Q369: the PMJ replugged with O held in its state dump changes
      *  nothing after 1.5 s, in Design or Operate; a release and a fresh
      *  press count. */

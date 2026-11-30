@@ -1028,6 +1028,8 @@ private:
     bool m_chordReplay = false;
     /** Forget @p universe's held chord keys (UINT_MAX: every board's). */
     void dropChordKeys(quint32 universe);
+    /** A press this map still owes a release: fired, or a chord key waiting or taken. */
+    bool heldHere(quint64 k) const { return m_down.contains(k) || m_chordWait.contains(k) || m_chordEaten.contains(k); }
     QSet<quint64> m_backHeard;
     QSet<quint64> m_backAtRest;
     /** isTriggerDump(): the controls that sent a 0 since their device came

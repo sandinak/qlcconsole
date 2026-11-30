@@ -4687,6 +4687,118 @@ void SurfaceSim_Test::theMaizeChordKeyPagesAfterAReplug()
     QVERIFY(!rules->emergencyStopped());
 }
 
+namespace
+{
+Scene *maizeScene(Doc *doc)
+{
+    Fixture *fxi = new Fixture(doc);
+    fxi->setAddress(0);
+    fxi->setUniverse(0);
+    fxi->setChannels(1);
+    doc->addFixture(fxi);
+    Scene *sc = new Scene(doc);
+    sc->addFixture(fxi->id());
+    sc->setValue(fxi->id(), 0, 255);
+    doc->addFunction(sc);
+    return sc;
+}
+
+int startedCount(const QSignalSpy &fired)
+{
+    int n = 0;
+    for (const QList<QVariant> &f : fired)
+        n += f.first().toString().startsWith(QStringLiteral("Started")) ? 1 : 0;
+    return n;
+}
+}
+
+/* Q391 second review (1): a chord made slower than its 3 s fired X9's trigger instead of stopping. */
+void SurfaceSim_Test::theMaizeSlowChordDoesNothingAndSaysSo()
+{
+    const QString name = QStringLiteral("MaizeDMX Playback Controller");
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("MaizeDMX-Playback-Controller.qxi")) != nullptr);
+    Scene *sc = maizeScene(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setDumpWindowMs(0);
+    cm->setBinding({ 0, 172, ControlMap::function(sc->id()), ControlMap::Toggle });     // X9
+    cm->setBinding({ 0, 157, ControlMap::function(sc->id()), ControlMap::Toggle });     // X10
+    SimMidiDevice maize(m_doc, m_stub, QStringLiteral("USB2.0-MIDI Port 1"), 0, name);
+    QVERIFY2(maize.plug(), qPrintable(maize.lastError()));
+    settle();
+    DeskRecord *desk = m_doc->deskRecord();
+    qint64 t = 100000;
+    desk->setClock([&t]() { return t; });
+    const auto clockBack = qScopeGuard([desk]() { desk->setClock({}); });
+    m_doc->setMode(Doc::Operate);
+    settle();
+    OutputRuleKeeper *rules = m_doc->outputRuleKeeper();
+    QSignalSpy fired(cm, &ControlMap::fired);
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    const QString tooSlow = QStringLiteral("MaizeDMX: press X10 and X9 together to stop.");
+
+    for (const QStringList &order : { QStringList{ QStringLiteral("X10"), QStringLiteral("X9") },
+                                      QStringList{ QStringLiteral("X9"), QStringLiteral("X10") } })
+    {
+        const QString where = order.join(QStringLiteral(" then "));
+        refused.clear();
+        QVERIFY(maize.press(order.first()));
+        settle();
+        t += DeskRecord::kChordHoldMs + 1000;
+        QVERIFY(maize.press(order.last()));
+        settle();
+        QVERIFY(maize.release(order.last()));
+        QVERIFY(maize.release(order.first()));
+        settle();
+        QVERIFY2(!rules->emergencyStopped(), qPrintable(where + QStringLiteral(": a 4 s chord stopped")));
+        QVERIFY2(startedCount(fired) == 0, qPrintable(where + QStringLiteral(": a key's trigger fired in a chord")));
+        QStringList said;
+        for (const QList<QVariant> &r : refused)
+            said << r.first().toString();
+        QVERIFY2(said.contains(tooSlow), qPrintable(where + QStringLiteral(": ") + said.join(QStringLiteral(" | "))));
+        t += 100;
+    }
+    // Within the hold it still stops.
+    QVERIFY(maize.chord({ QStringLiteral("X10"), QStringLiteral("X9") }));
+    settle();
+    QVERIFY(rules->emergencyStopped());
+    QCOMPARE(startedCount(fired), 0);
+    m_doc->setMode(Doc::Design);
+}
+
+/* Q391 second review (2): a stale wait or taken press made the key's next press "the held key resending". */
+void SurfaceSim_Test::theMaizeChordKeyLostReleaseStillFires()
+{
+    const QString name = QStringLiteral("MaizeDMX Playback Controller");
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("MaizeDMX-Playback-Controller.qxi")) != nullptr);
+    Scene *sc = maizeScene(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setDumpWindowMs(0);
+    cm->setBinding({ 0, 172, ControlMap::function(sc->id()), ControlMap::Toggle });     // X9
+    SimMidiDevice maize(m_doc, m_stub, QStringLiteral("USB2.0-MIDI Port 1"), 0, name);
+    QVERIFY2(maize.plug(), qPrintable(maize.lastError()));
+    settle();
+    m_doc->showControl()->setGoGuardMs(0);
+    m_doc->setMode(Doc::Operate);
+    settle();
+    OutputRuleKeeper *rules = m_doc->outputRuleKeeper();
+    QSignalSpy fired(cm, &ControlMap::fired);
+    // X10 held, X9 pressed: the stop takes X9's press. X9's release is lost; X10 is let go.
+    QVERIFY(maize.press(QStringLiteral("X10")));
+    QVERIFY(maize.press(QStringLiteral("X9")));
+    settle();
+    QVERIFY(rules->emergencyStopped());
+    QVERIFY(maize.release(QStringLiteral("X10")));
+    settle();
+    rules->noteGo();
+    QCOMPARE(startedCount(fired), 0);
+    // A fresh X9 tap is a tap: its trigger fires, once.
+    QVERIFY(maize.tap(QStringLiteral("X9")));
+    settle();
+    QCOMPARE(startedCount(fired), 1);
+    QVERIFY(!rules->emergencyStopped());
+    m_doc->setMode(Doc::Design);
+}
+
 /* A PMJ with no role set and no overlay (Identify Lamps, a PMJ-only rig): the
    chord is the board's own and always on. */
 void SurfaceSim_Test::thePmjChordStopsWithNoRoleSet()

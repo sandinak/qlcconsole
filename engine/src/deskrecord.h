@@ -367,6 +367,11 @@ public:
     /** Whether @p channel is in its board's stop chord and the chord's other
      *  control is down now (an overlay leaves what a chord press is for). */
     bool chordPartnerHeld(quint32 universe, quint32 channel) const;
+    /** Whether the chord's other control is physically down now, however
+     *  long ago it was pressed: then neither key's own job acts (a trigger,
+     *  Blackout, Blind, a page). chordPartnerHeld() (within kChordHoldMs)
+     *  decides only whether the pair stops. */
+    bool chordPartnerDown(quint32 universe, quint32 channel) const;
     /** Whether @p channel is one of its board's stop chord's two controls. */
     bool isChordKey(quint32 universe, quint32 channel) const;
     /** The chord's other control for @p channel; invalid when it is none. */

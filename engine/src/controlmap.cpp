@@ -1108,7 +1108,7 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
         m_touchSeen.insert(k, m_touchClock.elapsed());
     /* A mixer board's strips and transport in its mode (the P1-M's Timeline):
        BoardTransport's, not a trigger's. A held press still lets go. */
-    if (universe != KeyboardUniverse && m_transport->owns(universe, channel) && !(value == 0 && m_down.contains(k)))
+    if (universe != KeyboardUniverse && m_transport->owns(universe, channel) && !(value == 0 && heldHere(k)))
     {
         if (m_listening && value > 0)
             emit refused(tr("%1 is the %2's own key (its strips, BANK, TRACK and transport): choose another "
@@ -1123,7 +1123,7 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
     DeskRecord::Role role = DeskRecord::Stop;
     if (universe != KeyboardUniverse && m_doc->deskRecord() != nullptr
         && m_doc->deskRecord()->isDeskControl(universe, channel, &role)
-        && !(value == 0 && m_down.contains(k)))
+        && !(value == 0 && heldHere(k)))
     {
         if (m_listening && value > 0)
             emit refused(tr("%1 is this computer's %2 (Connections ▸ Control surfaces). Choose another control.")
@@ -1134,7 +1134,7 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
        trigger on it waits for Operate. A Learn still hears it, so a key can
        be given its Operate job from Design. */
     if (!m_listening && universe != KeyboardUniverse && m_doc->inputOutputMap() != nullptr
-        && m_doc->inputOutputMap()->isPageControl(universe, channel) && !(value == 0 && m_down.contains(k)))
+        && m_doc->inputOutputMap()->isPageControl(universe, channel) && !(value == 0 && heldHere(k)))
         return;
     // Learning: what the control sends says whether it is a fader or a latch.
     if (m_listening && universe != KeyboardUniverse)
@@ -1300,9 +1300,13 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
        "pressed" in a replugged device's dump is the dump's. */
     if (chordKey)
     {
-        if (m_chordWait.contains(k) || m_chordEaten.contains(k))
-            return;                     // the held key resending
-        if (chordDesk->chordPartnerHeld(universe, channel)
+        /* These boards send no repeat while a key is held: a press of a key
+           still waiting (or taken) is a new press, its release lost. */
+        m_chordWait.remove(k);
+        m_chordSpoiled.remove(k);
+        m_chordEaten.remove(k);
+        // The other key down, however long ago: the pair is the stop's (or too slow to be one), never this trigger's.
+        if (chordDesk->chordPartnerDown(universe, channel)
             || (!m_backAt.isEmpty() && isTriggerDump(universe, channel, value, dumpName(k))))
         {
             m_chordEaten.insert(k);

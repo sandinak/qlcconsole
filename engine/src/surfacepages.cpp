@@ -523,7 +523,7 @@ void SurfacePages::handleInput(quint32 universe, quint32 channel, uchar value)
         {
             // Its chord's other key is down: this press is the stop's.
             DeskRecord *desk = m_doc->deskRecord();
-            const bool partnerHeld = desk != nullptr && desk->chordPartnerHeld(universe, own);
+            const bool partnerHeld = desk != nullptr && desk->chordPartnerDown(universe, own);
             m_chordKeyPending.insert(k, partnerHeld);
             return;
         }

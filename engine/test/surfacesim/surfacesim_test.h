@@ -275,6 +275,13 @@ private slots:
     /** X9 held into a chord when the board was pulled: after the replug the
      *  next X9 tap switches the page. */
     void theMaizeChordKeyPagesAfterAReplug();
+    /** Second review of Q391: X10 held past the chord's 3 s, then X9 (and
+     *  the other way round): no stop, no trigger on either key, and the
+     *  footer says to press the two together. */
+    void theMaizeSlowChordDoesNothingAndSaysSo();
+    /** A chord key the stop took whose release was lost: its next tap is a
+     *  tap, and fires its trigger once. */
+    void theMaizeChordKeyLostReleaseStillFires();
     /** A PMJ with no role set (no overlay either): Set + O stops, and the
      *  desk's review says the chord is always on. */
     void thePmjChordStopsWithNoRoleSet();

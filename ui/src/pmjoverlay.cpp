@@ -794,7 +794,7 @@ void PMJOverlay::slotRoleActivated(const QString &fromDeviceId, ControlSurface::
             /* Set is down: this is the stop chord (DeskRecord::chordInput()
                stopped), not a Blackout. Whatever O had started is let go of. */
             if (value > 0 && m_universe >= 0 && oChannel != 0xFFFFFFFF && m_doc->deskRecord() != nullptr
-                && m_doc->deskRecord()->chordPartnerHeld(quint32(m_universe), oChannel))
+                && m_doc->deskRecord()->chordPartnerDown(quint32(m_universe), oChannel))
             {
                 m_setPending = false;
                 guard->release(QStringLiteral("pmj:blackout"));
@@ -823,7 +823,7 @@ void PMJOverlay::slotRoleActivated(const QString &fromDeviceId, ControlSurface::
             {
                 const quint32 setChannel = roleChannel(CS::Role(CS::RoleType::Static, ControlSurface::Blind));
                 const bool chord = m_universe >= 0 && setChannel != 0xFFFFFFFF && m_doc->deskRecord() != nullptr
-                                   && m_doc->deskRecord()->chordPartnerHeld(quint32(m_universe), setChannel);
+                                   && m_doc->deskRecord()->chordPartnerDown(quint32(m_universe), setChannel);
                 m_setPending = !chord;
                 if (chord)
                 {
