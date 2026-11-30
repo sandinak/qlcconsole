@@ -468,6 +468,10 @@ void ShowManager::initActions()
     m_playAction->setShortcut(QKeySequence("SPACE"));
     connect(m_playAction, SIGNAL(triggered(bool)),
             this, SLOT(slotPlayStop()));
+    // On the page itself too: Space works while the tab is up even where
+    // the chip is out of sight (folded into the bar's », timecode follow).
+    addAction(m_playAction);
+    addAction(m_stopAction);
 
     m_followMtcAction = new QAction(QIcon(":/clock.png"),
                                  tr("Follow &MIDI Time Code"), this);
