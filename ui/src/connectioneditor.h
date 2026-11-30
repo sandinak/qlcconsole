@@ -136,6 +136,9 @@ private slots:
     void slotSacnMulticastToggled();
     void slotInputChanged();
     void slotFeedbackChanged();
+    /** The board's "Stop needs Shift" (board Q392), shown for the profile
+     *  chosen: a board with a Shift key, or its two-key stop, else hidden. */
+    void updateStopShift();
     void slotConfigurePlugin();
     /** Make a new input profile (as the Universes tab's New…) and use it here. */
     void slotNewProfile();
@@ -267,6 +270,7 @@ private:
     QLineEdit *m_feedbackIP = nullptr;
     QLineEdit *m_feedbackPort = nullptr;
     QCheckBox *m_passthrough = nullptr;
+    QCheckBox *m_stopShift = nullptr;
 };
 
 #endif

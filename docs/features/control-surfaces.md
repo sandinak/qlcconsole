@@ -723,10 +723,16 @@ native mode; patch it on that channel with the profile **PreSonus FaderPort
   **Shift+Play** too: a bare **Play** does not release a stop (the footer
   says so); with no stop active **Play** is GO as ever. **Rewind** (Back)
   is never guarded. The keyboard's, the footer's and every other stop stay
-  one press, and the stop is always reachable with Shift held. Both are
-  options of the board's map (the **FaderPort** footer chip, one click):
-  **Stop needs Shift** and **Releasing a stop needs Shift**, saved with the
-  show; untick them for a show that wants the single press. A board's
+  one press, and the stop is always reachable with Shift held. **Stop needs
+  Shift** is this board's own setting, saved with the show, in
+  **Connections ▸ Devices** on its universe (under its profile; the map's
+  header shows it, greyed); **Releasing a stop needs Shift** is the map's
+  option (the **FaderPort** footer chip, one click). Untick them for a show
+  that wants the single press: going into Operate the footer then says
+  *FaderPort: STOP is one key. Connections ▸ Devices ▸ FaderPort ▸ Stop
+  needs Shift* and the chip blinks red for a few seconds (Operate goes on).
+  A show saved before each board had its own setting keeps what it said:
+  its one *Stop needs Shift* goes to every board with a Shift key. A board's
   layout file says which key is its Shift and what it guards by default
   (`"shift"`, `"guards"`, and `"guardWords"` for a board whose keys are
   not labelled Shift and Stop); the FaderPort 2 and the LPD8s ask for it.
@@ -772,9 +778,9 @@ the top row, **K5** to **K8** below.
   it and press **Pad 8** (top right) to stop. **Pad 8** alone does nothing
   and the footer says *LPD8 mk2: Pad 1 + Pad 8 stops.* After a stop, the
   GO that releases it is **Pad 1 + Pad 4** (a bare Pad 4 says *LPD8 mk2:
-  stopped. Pad 1 + Pad 4 releases the stop.*). These are the map's **Stop needs
-  Shift** and **Releasing a stop needs Shift** options, as on the
-  FaderPort 2. The keyboard's and the footer's stop stay one press.
+  stopped. Pad 1 + Pad 4 releases the stop.*). These are its **Stop needs
+  Shift** (Connections ▸ Devices, on its universe) and the map's
+  **Releasing a stop needs Shift**, as on the FaderPort 2. The keyboard's and the footer's stop stay one press.
 - **The other pads** (2, 5, 6, 7) and knobs **K2** to **K8** are free: give
   them a scene to flash, a hit or a fader with **Learn** like any other
   control. No pad ever picks the cue list; the Run tab does.
@@ -876,7 +882,8 @@ and the footer says so. **TRACK** is lit in Timeline mode.
   Timeline mode **SHIFT + PLAY** only releases the stop (*Stop released*):
   the Run tab's list does not GO. **Releasing a stop needs Shift** is the
   map's option, as on the FaderPort 2; the stop's own two keys are not an
-  option (**Stop needs Shift** is greyed out there). The keyboard's and
+  option (in Connections ▸ Devices its stop reads *Stop takes two keys*, with
+  nothing to untick). The keyboard's and
   the footer's stop stay one press.
 - **BANK ◀ ▶** move the strips by eight, **CHANNEL ◀ ▶** by one;
   **SHIFT + BANK ◀ ▶** step the V-Pots' banks instead (below). The chip
@@ -2045,10 +2052,16 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    takes the show live when clicked.
 13. Click the **FaderPort** chip in the footer, at 1024 x 640 too. *Expect:*
    the chip has a small controller glyph; the map of that board alone
-   opens (an **All Boards** button brings back the rest) with **Set Up…**, **Stop needs Shift** and **Releasing a
-   stop needs Shift** (both ticked) in its header; **STOP** reads
-   *Shift+STOP*, **Shift** is drawn as the board's own key. Untick **Stop
-   needs Shift**: **Stop** alone now stops.
+   opens (an **All Boards** button brings back the rest) with **Set Up…**, **Stop needs Shift** (ticked,
+   greyed: it is set in Connections) and **Releasing a stop needs Shift**
+   (ticked) in its header; **STOP** reads *Shift+STOP*, **Shift** is drawn
+   as the board's own key. In **Connections ▸ Devices** select the
+   FaderPort's universe and untick **Stop needs Shift**. *Expect:* the
+   map's box follows; **Stop** alone now stops; another board's (an APC's)
+   is still ticked on its own universe. Switch to **Operate**. *Expect:* the
+   footer says *FaderPort: STOP is one key. Connections ▸ Devices ▸
+   FaderPort ▸ Stop needs Shift* and the FaderPort chip blinks red for
+   about ten seconds; Operate is on. Tick it again before the next step.
 14. **FaderPort Shift+Stop.** With the FaderPort holding the desk, hold
    **Shift** and press **Stop**. *Expect:* ALL OFF. If not, copy its Board
    Log at once for a bug report (it has the **IN** lines and why the STOP

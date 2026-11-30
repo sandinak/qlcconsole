@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QSet>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QSettings>
@@ -1549,8 +1550,27 @@ bool DeskRecord::shiftGuardsStop(quint32 universe) const
     if (l.shiftChannel() == kInvalid)
         return false;
     const ControlMap *cm = m_doc->controlMap();
-    const int set = cm != nullptr ? cm->shiftGuardStopSetting() : int(ControlMap::GuardAuto);
+    const int set = cm != nullptr ? cm->shiftGuardStopSetting(l.profileName()) : int(ControlMap::GuardAuto);
     return set == ControlMap::GuardAuto ? l.shiftGuardsStop() : set == ControlMap::GuardOn;
+}
+
+QStringList DeskRecord::unguardedStops() const
+{
+    QStringList out;
+    QSet<QString> said;
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+    {
+        InputPatch *ip = iom->inputPatch(u);
+        if (ip == nullptr || ip->plugin() == nullptr)
+            continue;
+        const SurfaceLayout l = layoutOf(u);
+        if (!l.shiftGuardsStop() || shiftGuardsStop(u) || said.contains(l.profileName()))
+            continue;
+        said.insert(l.profileName());
+        out << tr("%1: STOP is one key. Connections ▸ Devices ▸ %1 ▸ Stop needs Shift").arg(l.shortName());
+    }
+    return out;
 }
 
 bool DeskRecord::shiftGuardsRelease(quint32 universe) const

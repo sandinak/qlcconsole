@@ -1085,7 +1085,7 @@ void DeskRecord_Test::theFaderPort2StopNeedsShift()
     send(0, kFpShift, 0);
     QVERIFY(!desk->shiftHeld(0));
     // The show's word: Stop needs no Shift here.
-    m_doc->controlMap()->setShiftGuardStop(ControlMap::GuardOff);
+    m_doc->controlMap()->setShiftGuardStop(QStringLiteral("PreSonus FaderPort 2"), ControlMap::GuardOff);
     QVERIFY(!desk->shiftGuardsStop(0));
     send(0, kFpStop, 127);
     send(0, kFpStop, 0);
@@ -1137,20 +1137,11 @@ void DeskRecord_Test::theFaderPort2ReleaseNeedsShift()
     QCOMPARE(fired.count(), firedBefore + 1);
 }
 
-void DeskRecord_Test::theShiftGuardsAreTheShowsAndKeepTheDefault()
+namespace
 {
-    ControlMap *cm = m_doc->controlMap();
-    QCOMPARE(cm->shiftGuardStopSetting(), int(ControlMap::GuardAuto));
-    // Left alone, a show saves as before.
-    QBuffer plain;
-    plain.open(QIODevice::WriteOnly);
-    {
-        QXmlStreamWriter w(&plain);
-        QVERIFY(cm->saveXML(&w));
-    }
-    QVERIFY(!plain.data().contains("ShiftStop"));
-    cm->setShiftGuardStop(ControlMap::GuardOff);
-    cm->setShiftGuardRelease(ControlMap::GuardOn);
+/* @p cm saved and loaded back, as a show does. */
+void roundTrip(ControlMap *cm)
+{
     QBuffer buf;
     buf.open(QIODevice::WriteOnly);
     {
@@ -1160,14 +1151,105 @@ void DeskRecord_Test::theShiftGuardsAreTheShowsAndKeepTheDefault()
         w.writeEndDocument();
     }
     cm->reset();
-    QCOMPARE(cm->shiftGuardStopSetting(), int(ControlMap::GuardAuto));
     buf.close();
     buf.open(QIODevice::ReadOnly);
     QXmlStreamReader r(&buf);
     QVERIFY(r.readNextStartElement());
     QVERIFY(cm->loadXML(r));
-    QCOMPARE(cm->shiftGuardStopSetting(), int(ControlMap::GuardOff));
+}
+
+QByteArray savedOf(ControlMap *cm)
+{
+    QBuffer buf;
+    buf.open(QIODevice::WriteOnly);
+    QXmlStreamWriter w(&buf);
+    w.writeStartDocument();
+    cm->saveXML(&w);
+    w.writeEndDocument();
+    return buf.data();
+}
+
+const QString kApc40 = QStringLiteral("Akai APC40 mkII");
+const QString kApc64 = QStringLiteral("Akai APC64");
+const QString kFp2 = QStringLiteral("PreSonus FaderPort 2");
+}
+
+/* Board Q392: "Stop needs Shift" is each board's own, saved with the show. */
+void DeskRecord_Test::theShiftGuardsAreTheShowsAndKeepTheDefault()
+{
+    ControlMap *cm = m_doc->controlMap();
+    QCOMPARE(cm->shiftGuardStopSetting(kApc64), int(ControlMap::GuardAuto));
+    // Left alone, a show saves as before.
+    QVERIFY(!savedOf(cm).contains("ShiftStop"));
+    QVERIFY(!savedOf(cm).contains("StopGuard"));
+    // Off on the APC64 only: the APC40 keeps its own default.
+    cm->setShiftGuardStop(kApc64, ControlMap::GuardOff);
+    cm->setShiftGuardRelease(ControlMap::GuardOn);
+    QCOMPARE(cm->shiftGuardStopSetting(kApc64), int(ControlMap::GuardOff));
+    QCOMPARE(cm->shiftGuardStopSetting(kApc40), int(ControlMap::GuardAuto));
+    const QByteArray xml = savedOf(cm);
+    QVERIFY2(xml.contains("<StopGuard Board=\"Akai APC64\" Shift=\"off\"/>"), xml.constData());
+    QVERIFY2(!xml.contains("ShiftStop"), xml.constData());
+    roundTrip(cm);
+    QCOMPARE(cm->shiftGuardStopSetting(kApc64), int(ControlMap::GuardOff));
+    QCOMPARE(cm->shiftGuardStopSetting(kApc40), int(ControlMap::GuardAuto));
     QCOMPARE(cm->shiftGuardReleaseSetting(), int(ControlMap::GuardOn));
+    QCOMPARE(cm->shiftGuardStopSettings().size(), 1);
+    cm->reset();
+    QCOMPARE(cm->shiftGuardStopSetting(kApc64), int(ControlMap::GuardAuto));
+}
+
+/* Board Q392: a show saved before had one ShiftStop for every board. Its
+   "off" goes to every board with a Shift key, so nothing changes by
+   itself; a two-key board (the PMJ, the P1-M) has no such setting. */
+void DeskRecord_Test::anOldShowsShiftStopGoesToEveryShiftBoard()
+{
+    ControlMap *cm = m_doc->controlMap();
+    for (const char *word : { "off", "on" })
+    {
+        const QByteArray old = QByteArray("<?xml version=\"1.0\"?><ControlMap ShiftStop=\"") + word + "\"/>";
+        QXmlStreamReader r(old);
+        QVERIFY(r.readNextStartElement());
+        QVERIFY(cm->loadXML(r));
+        const int want = qstrcmp(word, "off") == 0 ? int(ControlMap::GuardOff) : int(ControlMap::GuardOn);
+        for (const QString &board : { kApc40, kApc64, kFp2, QStringLiteral("Akai APC Mini mk2") })
+            QVERIFY2(cm->shiftGuardStopSetting(board) == want, qPrintable(board + " " + word));
+        for (const QString &board : { QStringLiteral("PMJ Black 1"), QStringLiteral("iCON P1-M") })
+            QVERIFY2(cm->shiftGuardStopSetting(board) == int(ControlMap::GuardAuto), qPrintable(board));
+        // Saved again, it is each board's own.
+        const QByteArray xml = savedOf(cm);
+        QVERIFY2(!xml.contains("ShiftStop"), xml.constData());
+        QVERIFY2(xml.contains(QByteArray("<StopGuard Board=\"Akai APC64\" Shift=\"") + word + "\"/>"), xml.constData());
+    }
+    // A board's own word wins over the old one.
+    const QByteArray mixed = "<?xml version=\"1.0\"?><ControlMap ShiftStop=\"off\">"
+                             "<StopGuard Board=\"Akai APC64\" Shift=\"on\"/></ControlMap>";
+    QXmlStreamReader r(mixed);
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(cm->loadXML(r));
+    QCOMPARE(cm->shiftGuardStopSetting(kApc64), int(ControlMap::GuardOn));
+    QCOMPARE(cm->shiftGuardStopSetting(kApc40), int(ControlMap::GuardOff));
+}
+
+/* Board Q392: going into Operate, the boards to warn about are exactly the
+   patched ones whose own default guards STOP and whose setting is off. */
+void DeskRecord_Test::unguardedStopsAreTheBoardsTurnedOff()
+{
+    D *desk = m_doc->deskRecord();
+    ControlMap *cm = m_doc->controlMap();
+    fpPatch();
+    QVERIFY(desk->shiftGuardsStop(0));
+    QVERIFY(desk->unguardedStops().isEmpty());
+    // Another board's setting off: not this one's.
+    cm->setShiftGuardStop(kApc64, ControlMap::GuardOff);
+    QVERIFY(desk->shiftGuardsStop(0));
+    QVERIFY(desk->unguardedStops().isEmpty());
+    // The FaderPort's off: it, by name, and where to turn it on.
+    cm->setShiftGuardStop(kFp2, ControlMap::GuardOff);
+    QCOMPARE(desk->unguardedStops(),
+             QStringList() << QStringLiteral("FaderPort: STOP is one key. Connections ▸ Devices ▸ FaderPort ▸ Stop needs Shift"));
+    cm->setShiftGuardStop(kFp2, ControlMap::GuardOn);
+    QVERIFY(desk->unguardedStops().isEmpty());
 }
 
 void DeskRecord_Test::reviewLinesSayWhatIsReachable()

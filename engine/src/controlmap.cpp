@@ -70,6 +70,9 @@
 #define KXMLLights QStringLiteral("Lights")
 #define KXMLShiftStop QStringLiteral("ShiftStop")
 #define KXMLShiftRelease QStringLiteral("ShiftRelease")
+#define KXMLStopGuard QStringLiteral("StopGuard")
+#define KXMLStopGuardBoard QStringLiteral("Board")
+#define KXMLStopGuardShift QStringLiteral("Shift")
 #define KXMLScope QStringLiteral("Scope")
 #define KXMLScopeOf QStringLiteral("ScopeOf")
 
@@ -358,7 +361,8 @@ void ControlMap::reset()
         darkenLamp(b);
     m_lampSent.clear();
     m_dimWhenReady = true;
-    m_shiftStop = m_shiftRelease = GuardAuto;
+    m_shiftStopBoards.clear();
+    m_shiftRelease = GuardAuto;
     // A Flash held, a Shift held and the faders' places: the new show's own.
     for (quint32 g : QSet<quint32>(m_flashHeld))
         flashGroup(g, false);
@@ -2945,11 +2949,14 @@ void ControlMap::setDimWhenReady(bool on)
     emit lampsChanged();
 }
 
-void ControlMap::setShiftGuardStop(int setting)
+void ControlMap::setShiftGuardStop(const QString &board, int setting)
 {
-    if (m_shiftStop == setting)
+    if (board.isEmpty() || shiftGuardStopSetting(board) == setting)
         return;
-    m_shiftStop = setting;
+    if (setting == GuardAuto)
+        m_shiftStopBoards.remove(board);
+    else
+        m_shiftStopBoards.insert(board, setting);
     m_doc->setModified();
     emit shiftGuardsChanged();
 }
@@ -3330,7 +3337,7 @@ bool ControlMap::saveXML(QXmlStreamWriter *doc) const
         return false;
     if (m_bindings.isEmpty() && m_encoderBank->device().encoders < 0 && m_runTabList == 0xFFFFFFFF
         && m_dimWhenReady && !m_surfacePages->hasShowSets()
-        && m_shiftStop == GuardAuto && m_shiftRelease == GuardAuto && m_placed.isEmpty() && m_boardBank.isEmpty())
+        && m_shiftStopBoards.isEmpty() && m_shiftRelease == GuardAuto && m_placed.isEmpty() && m_boardBank.isEmpty())
         return true;    // a show with none saves as before
     doc->writeStartElement(KXMLQLCControlMap);
     // The list the Run tab (and so the pad) plays, when it is not the main one.
@@ -3340,10 +3347,19 @@ bool ControlMap::saveXML(QXmlStreamWriter *doc) const
     if (!m_dimWhenReady)
         doc->writeAttribute(KXMLLights, QStringLiteral("onoff"));
     // Only when the show overrides the board's own default.
-    if (m_shiftStop != GuardAuto)
-        doc->writeAttribute(KXMLShiftStop, m_shiftStop == GuardOn ? QStringLiteral("on") : QStringLiteral("off"));
     if (m_shiftRelease != GuardAuto)
         doc->writeAttribute(KXMLShiftRelease, m_shiftRelease == GuardOn ? QStringLiteral("on") : QStringLiteral("off"));
+    // Each board's own "Stop needs Shift" (board Q392), in a steady order.
+    QStringList guarded = m_shiftStopBoards.keys();
+    guarded.sort();
+    for (const QString &board : std::as_const(guarded))
+    {
+        doc->writeStartElement(KXMLStopGuard);
+        doc->writeAttribute(KXMLStopGuardBoard, board);
+        doc->writeAttribute(KXMLStopGuardShift, m_shiftStopBoards.value(board) == GuardOn ? QStringLiteral("on")
+                                                                                         : QStringLiteral("off"));
+        doc->writeEndElement();
+    }
     for (const Binding &b : m_bindings)
     {
         doc->writeStartElement(KXMLTrigger);
@@ -3441,7 +3457,17 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
         const QString v = root.attributes().value(name).toString();
         return v == QLatin1String("on") ? int(GuardOn) : v == QLatin1String("off") ? int(GuardOff) : int(GuardAuto);
     };
-    m_shiftStop = guardOf(KXMLShiftStop);
+    m_shiftStopBoards.clear();
+    /* A show from before board Q392: one ShiftStop for every board. Its
+       word goes to every board with a Shift key, so nothing changes by
+       itself (a board's own StopGuard below, if any, is its own). */
+    if (const int legacy = guardOf(KXMLShiftStop); legacy != GuardAuto)
+        for (const QString &file : SurfaceLayout::builtInFiles())
+        {
+            const SurfaceLayout l = SurfaceLayout::fromFile(file);
+            if (l.isValid() && l.shiftChannel() != 0xFFFFFFFF && l.stopChord().isEmpty())
+                m_shiftStopBoards.insert(l.profileName(), legacy);
+        }
     m_shiftRelease = guardOf(KXMLShiftRelease);
     bool okList = false;
     const quint32 runList = root.attributes().value(KXMLRunList).toUInt(&okList);
@@ -3457,6 +3483,16 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
         if (root.name() == KXMLQLCSurfacePageSet)
         {
             m_surfacePages->loadXML(root);
+            continue;
+        }
+        if (root.name() == KXMLStopGuard)
+        {
+            const QXmlStreamAttributes a = root.attributes();
+            const QString board = a.value(KXMLStopGuardBoard).toString();
+            const QString v = a.value(KXMLStopGuardShift).toString();
+            if (!board.isEmpty() && (v == QLatin1String("on") || v == QLatin1String("off")))
+                m_shiftStopBoards.insert(board, v == QLatin1String("on") ? int(GuardOn) : int(GuardOff));
+            root.skipCurrentElement();
             continue;
         }
         if (root.name() == KXMLBoardJob || root.name() == KXMLBoardBank)

@@ -2072,8 +2072,11 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
     {
         QCheckBox *stop = new QCheckBox(tr("Stop needs Shift"), block);
         stop->setObjectName(QStringLiteral("surfaceMapShiftStop%1").arg(universe));
-        stop->setToolTip(tr("STOP on this board does nothing alone: Shift+STOP stops everything. The "
-                            "keyboard's and the footer's stop stay one press. Saved with this show."));
+        /* Read here, set in one place: Connections ▸ Devices, the board's
+           universe (board Q392: each board its own). */
+        stop->setEnabled(false);
+        stop->setToolTip(tr("Whether STOP on this board needs Shift held. Set it in Connections ▸ "
+                            "Devices ▸ this board's universe (Stop needs Shift). Saved with this show."));
         stop->setChecked(desk->shiftGuardsStop(universe));
         if (!layout.stopChord().isEmpty())
         {
@@ -2082,9 +2085,6 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
             stop->setToolTip(tr("%1 stops everything on this board, and nothing else does.")
                                  .arg(desk->stopWords(universe)));
         }
-        connect(stop, &QCheckBox::toggled, this, [cm](bool on) {
-            cm->setShiftGuardStop(on ? ControlMap::GuardOn : ControlMap::GuardOff);
-        });
         QCheckBox *rel = new QCheckBox(tr("Releasing a stop needs Shift"), block);
         rel->setObjectName(QStringLiteral("surfaceMapShiftRelease%1").arg(universe));
         rel->setToolTip(tr("After a stop, GO on this board needs Shift too, so a stray press does not "
