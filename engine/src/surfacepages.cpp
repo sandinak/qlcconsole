@@ -21,6 +21,7 @@
 #include <QXmlStreamWriter>
 #include <QSettings>
 #include <QUrl>
+#include <climits>
 
 #include "surfacepages.h"
 #include "editlive.h"
@@ -66,6 +67,7 @@ SurfacePages::SurfacePages(Doc *doc)
                 sendLamps(universe);
         });
         connect(iom, &InputOutputMap::inputDeviceConnected, this, [this](quint32 universe) {
+            forgetHeldKeys(universe);       // a key held when it went: its release never came
             if (board(universe) != nullptr)
                 sendLamps(universe);
         });
@@ -73,6 +75,7 @@ SurfacePages::SurfacePages(Doc *doc)
     connect(m_doc, &Doc::loaded, this, &SurfacePages::rescan);
 
     connect(m_doc, &Doc::modeChanged, this, [this]() {
+        forgetHeldKeys(UINT_MAX);
         for (Board &b : m_boards)
             b.last.clear();
         applyStatic();
@@ -93,6 +96,7 @@ void SurfacePages::rescan()
         return;
     QMap<quint32, Board> was = m_boards;
     m_boards.clear();
+    forgetHeldKeys(UINT_MAX);
     DeskRecord *desk = m_doc->deskRecord();
     for (quint32 u = 0; u < iom->universesCount(); ++u)
     {
@@ -215,6 +219,15 @@ bool SurfacePages::pressKey(quint32 universe, quint32 key)
     // Its page's key again: the lights too (a board patched before its feedback line).
     sendLamps(universe);
     return true;
+}
+
+void SurfacePages::forgetHeldKeys(quint32 universe)
+{
+    auto mine = [universe](quint64 k) { return universe == UINT_MAX || quint32(k >> 32) == universe; };
+    for (auto it = m_chordKeyPending.begin(); it != m_chordKeyPending.end();)
+        it = mine(it.key()) ? m_chordKeyPending.erase(it) : std::next(it);
+    for (auto it = m_down.begin(); it != m_down.end();)
+        it = mine(*it) ? m_down.erase(it) : std::next(it);
 }
 
 void SurfacePages::stepPage(quint32 universe, int direction)
@@ -441,6 +454,32 @@ void SurfacePages::handleInput(quint32 universe, quint32 channel, uchar value)
 
     // A key's release always lets go, in any mode (held across a switch).
     const quint64 k = keyOf(universe, own);
+
+    /* A page key in the board's stop chord (the MaizeDMX's X9, with X10)
+       switches on its release, and only when the chord's other key was not
+       pressed while it was held: X9 then X10 is the stop, never a page. */
+    const QList<quint32> chord = b->layout.stopChord();
+    if (chord.size() == 2 && chord.contains(own))
+    {
+        const quint64 partner = keyOf(universe, chord.first() == own ? chord.last() : chord.first());
+        auto spoiled = m_chordKeyPending.find(partner);
+        if (value > 0 && spoiled != m_chordKeyPending.end())
+            spoiled.value() = true;
+        auto pending = m_chordKeyPending.find(k);
+        if (value == 0 && pending != m_chordKeyPending.end())
+        {
+            const bool chorded = pending.value();
+            m_chordKeyPending.erase(pending);
+            m_down.remove(k);
+            // As at its press: the page has the key now (mode, Edit Live, a learn, a setup, the desk).
+            if (!chorded && isActive(universe) && !standsDown() && !m_overlaid.contains(b->profile)
+                && !iom->isStaticControl(universe, channel) && !iom->isSetupHeld(universe)
+                && b->layout.roleOn(own).isEmpty() && b->set.keys().contains(own))
+                pressKey(universe, own);
+            return;
+        }
+    }
+
     if (value == 0 && m_down.remove(k))
         return;
 
@@ -480,6 +519,14 @@ void SurfacePages::handleInput(quint32 universe, quint32 channel, uchar value)
         if (m_down.contains(k))
             return;     // a held key resending is the one press
         m_down.insert(k);
+        if (chord.size() == 2 && chord.contains(own))
+        {
+            // Its chord's other key is down: this press is the stop's.
+            DeskRecord *desk = m_doc->deskRecord();
+            const bool partnerHeld = desk != nullptr && desk->chordPartnerDown(universe, own);
+            m_chordKeyPending.insert(k, partnerHeld);
+            return;
+        }
         pressKey(universe, own);
         return;
     }

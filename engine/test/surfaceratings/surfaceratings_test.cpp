@@ -114,7 +114,8 @@ void SurfaceRatings_Test::theRatingsMatchWhatIsBuilt()
     }
     // The boards whose stop combinations exist now.
     for (const QString &p : { QStringLiteral("Akai APC Mini mk2"), QStringLiteral("Akai APC64"),
-                              QStringLiteral("PMJ Black 1"), QStringLiteral("iCON P1-M") })
+                              QStringLiteral("PMJ Black 1"), QStringLiteral("iCON P1-M"),
+                              QStringLiteral("Akai APC40 mkII"), QStringLiteral("MaizeDMX Playback Controller") })
     {
         const SurfaceRatings::Board b = SurfaceRatings::forProfile(p);
         QVERIFY2(b.isValid(), qPrintable(p));

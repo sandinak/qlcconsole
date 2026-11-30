@@ -257,6 +257,31 @@ private slots:
     void theApc64TouchStripPicksUpNearTheDot();
     /** The APC64's STOP ALL CLIPS is Shift + STOP ALL CLIPS. */
     void theApc64StopNeedsShift();
+    /** Board Q391: the APC40 mkII's STOP ALL CLIPS is Shift + STOP ALL
+     *  CLIPS, released with Shift + PLAY; no single control stops, a STOP
+     *  learned on a pad needs Shift too, and Shift is never the STOP. */
+    void theApc40StopNeedsShift();
+    /** Board Q391: the MaizeDMX stops on X10 + X9 together, either first,
+     *  and one GO releases it; X10 or X9 alone does not stop, X9 then X10
+     *  is no switch to the Move page, a STOP learned on a lone key is refused. */
+    void theMaizeStopIsX10AndX9Together();
+    /** Code review of Q391: in Operate a show trigger on X9 fires nothing
+     *  when X9 is half of the X10 + X9 stop, in either order; X9 alone still
+     *  fires it (when let go). */
+    void theMaizeChordKeysTriggerNothing();
+    /** A lost release (no note-off) or a replugged board's dump never leaves
+     *  X10 "down" for X9 to make a one-key stop of; both orders still stop. */
+    void theMaizeChordForgetsALostRelease();
+    /** X9 held into a chord when the board was pulled: after the replug the
+     *  next X9 tap switches the page. */
+    void theMaizeChordKeyPagesAfterAReplug();
+    /** Second review of Q391: X10 held past the chord's 3 s, then X9 (and
+     *  the other way round): no stop, no trigger on either key, and the
+     *  footer says to press the two together. */
+    void theMaizeSlowChordDoesNothingAndSaysSo();
+    /** A chord key the stop took whose release was lost: its next tap is a
+     *  tap, and fires its trigger once. */
+    void theMaizeChordKeyLostReleaseStillFires();
     /** A PMJ with no role set (no overlay either): Set + O stops, and the
      *  desk's review says the chord is always on. */
     void thePmjChordStopsWithNoRoleSet();

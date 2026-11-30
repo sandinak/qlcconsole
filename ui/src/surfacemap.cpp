@@ -409,7 +409,20 @@ void SurfaceMapView::refresh()
             // A board that asks for Shift: said on the control itself.
             if (desk != nullptr && cell.role == QLatin1String("stop") && desk->chordGuardsStop(m_universe, c.channel))
             {
-                lines << tr("%1 stops everything (ALL OFF), on every screen layer. Alone it does nothing: "
+                // The chord said on the key itself ("X9+STOP"), as Shift's is: the map and the printed label.
+                const quint32 partner = desk->chordPartnerOf(m_universe, c.channel);
+                const int pi = partner != 0xFFFFFFFF ? m_layout.indexOf(partner) : -1;
+                if (pi >= 0)
+                {
+                    // The partner's word, not its printed glyphs (the P1-M's "● REC" is "REC").
+                    QString partnerWord = m_layout.controls().at(pi).face;
+                    while (!partnerWord.isEmpty() && !partnerWord.at(0).isLetterOrNumber())
+                        partnerWord.remove(0, 1);
+                    if (partnerWord.isEmpty())
+                        partnerWord = m_layout.controls().at(pi).face;
+                    cell.job = tr("%1+%2").arg(partnerWord, cell.job);
+                }
+                lines << tr("%1 stops everything (ALL OFF), whatever the board shows. Alone it does nothing: "
                             "the footer says so.").arg(desk->stopWords(m_universe).toHtmlEscaped());
             }
             else if (desk != nullptr && cell.role == QLatin1String("stop") && desk->shiftGuardsStop(m_universe))
@@ -809,6 +822,7 @@ void SurfaceMapView::paintEvent(QPaintEvent *event)
     p.setRenderHint(QPainter::Antialiasing);
     m_elided.clear();
     m_painted.clear();
+    m_spilled.clear();
     const double s = scale();
     const QRectF board = toWidget(QRectF(QPointF(0, 0), m_layout.size())).adjusted(-kMargin / 2, -kMargin / 2,
                                                                                    kMargin / 2, kMargin / 2);
@@ -1298,14 +1312,59 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         {
             /* A small key ("Shift+STOP"): on two lines, broken
                after the "+", a step smaller before anything is cut. */
-            const QString two = QString(words).replace(QLatin1Char('+'), QStringLiteral("+ "));
+            QString two = QString(words).replace(QLatin1Char('+'), QStringLiteral("+ "));
             f = fitted(f, two, textRect.width());
+            /* A line still wider than the key at the smallest size (a font
+               wider than the Mac's): the job's own word alone ("STOP"), whole;
+               the tooltip says the rest. Never a cut word. */
+            bool tooWide = false;
+            for (const QString &w : two.split(QLatin1Char(' '), Qt::SkipEmptyParts))
+                tooWide = tooWide || QFontMetricsF(f).horizontalAdvance(w) > textRect.width() + 0.5;
+            if (tooWide && words.contains(QLatin1Char('+')))
+            {
+                const QString alone = words.section(QLatin1Char('+'), -1);
+                QFont af = fittedLine(f, alone, textRect.width());
+                p.setFont(af);
+                p.drawText(textRect, Qt::AlignCenter, alone);
+                markCut(c.channel, alone, alone, af, textRect.width());
+                return;
+            }
             while (f.pixelSize() > 8
                    && QFontMetricsF(f).boundingRect(textRect, Qt::TextWordWrap, two).height() > textRect.height() + 0.5)
                 f.setPixelSize(f.pixelSize() - 1);
+            /* A key too short for two lines even at the smallest size (the
+               APC40's STOP ALL CLIPS at 1024 px): the words keep their
+               lines and stand over the key's top and bottom edge into the
+               free space beside it, never onto another control, rather than
+               go unpainted. */
+            QRectF twoRect = textRect;
+            const qreal need = QFontMetricsF(f).boundingRect(textRect, Qt::TextWordWrap, two).height() + 1.0;
+            if (need > textRect.height() + 0.5)
+            {
+                // The free band over and under the key: up to the nearest control in its column.
+                qreal top = rect().top(), bottom = rect().bottom();
+                for (const SurfaceLayout::Control &o : m_layout.controls())
+                {
+                    if (o.channel == c.channel)
+                        continue;
+                    const QRectF orr = toWidget(o.rect);
+                    if (orr.right() <= textRect.left() || orr.left() >= textRect.right())
+                        continue;
+                    if (orr.bottom() <= r.top() + 0.5)
+                        top = qMax(top, orr.bottom() + 1.0);
+                    else if (orr.top() >= r.bottom() - 0.5)
+                        bottom = qMin(bottom, orr.top() - 1.0);
+                }
+                if (bottom - top >= need)
+                {
+                    const qreal y = qBound(top, r.center().y() - need / 2.0, bottom - need);
+                    twoRect = QRectF(textRect.left(), y, textRect.width(), need);
+                    m_spilled.insert(c.channel, twoRect);
+                }
+            }
             p.setFont(f);
-            p.drawText(textRect, Qt::AlignCenter | Qt::TextWordWrap, two);
-            const bool tall = QFontMetricsF(f).boundingRect(textRect, Qt::TextWordWrap, two).height() > textRect.height() + 0.5;
+            p.drawText(twoRect, Qt::AlignCenter | Qt::TextWordWrap, two);
+            const bool tall = QFontMetricsF(f).boundingRect(twoRect, Qt::TextWordWrap, two).height() > twoRect.height() + 0.5;
             markCut(c.channel, tall ? QString() : two, two, f, textRect.width());
         }
         else

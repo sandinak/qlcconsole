@@ -105,6 +105,9 @@ public:
     /** The words painted on the control (a mixer board's brief ones:
      *  "Front", "Sub GO", "Mute 1"), as the last paint drew them. */
     QString paintedLabel(quint32 channel) const;
+    /** Where a key's two-line words were drawn when they stand over its
+     *  edges (a small key's "Shift+ / STOP"); empty when they fit on it. */
+    QRectF spilledRect(quint32 channel) const { return m_spilled.value(channel); }
     /** What was last drawn small under the key on @a channel as the board's
      *  own second job ("sub"): empty when it has none or did not fit. */
     QString paintedSub(quint32 channel) const { return m_subPainted.value(channel); }
@@ -217,6 +220,7 @@ private:
     bool m_stripBoard = false;
     mutable QSet<quint32> m_elided;
     mutable QHash<quint32, QString> m_painted;
+    mutable QHash<quint32, QRectF> m_spilled;
     mutable QHash<quint32, QString> m_subPainted;
     void markCut(quint32 channel, const QString &shown, const QString &words, const QFont &font, double width) const;
     qint64 m_selected = -1;

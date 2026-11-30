@@ -25,6 +25,7 @@
 #include <QIcon>
 #include <QMap>
 #include <QSet>
+#include <QHash>
 #include <QPointer>
 #include <QMenu>
 
@@ -102,6 +103,8 @@ private:
     /** Whether widget point @p x of @p universe's chip is on the page name. */
     bool onPageName(quint32 universe, int x) const;
     QSet<quint32> m_flash;
+    /** Each universe's latest flash: an earlier flash's second ends no later one early. */
+    QHash<quint32, quint64> m_flashSerial;
     int m_height = -1;
     bool m_queued = false;
 };

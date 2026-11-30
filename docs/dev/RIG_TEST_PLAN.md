@@ -242,7 +242,7 @@ profile chosen. Then an OSC sender (TouchOSC, QLab) on the OSC plugin.
 Run on the real desk after any build that changes a surface; the numbered
 steps, with what to expect, are in
 [Control surfaces ▸ Checking your board](../features/control-surfaces.md#checking-your-board)
-(PMJ Black 1 steps 1-9, APC40 mk2 1-5, X-Touch Mini 1-3, Stream Deck with
+(PMJ Black 1 steps 1-9, APC40 mk2 1-5 and its stop steps 4-5, MaizeDMX stop steps 4-6, X-Touch Mini 1-3, Stream Deck with
 Companion 1-4). Record the build and the desk.
 
 ## T · A stop is never one control (053 stop guards)
@@ -292,6 +292,24 @@ of the board once first; nothing may stop the show. Record the build.
 | T5.1 | Press **Stop All Clips** (Launch 8) alone | Nothing stops; the footer says *APC64: Shift + Stop All Clips stops.* | |
 | T5.2 | Hold **Shift**, press **Stop All Clips** | ALL OFF | |
 | T5.3 | After a stop press **Play** alone, then **Shift + Play** | Bare Play says it needs Shift; Shift + Play releases | |
+
+**T6 · APC40 mkII stop** (Shift + Stop All Clips, board Q391)
+
+| # | Step | Expect | ✅/❌ |
+|---|------|--------|------|
+| T6.1 | Press **Stop All Clips** alone | Nothing stops; the footer says *APC40: Shift + Stop All Clips stops.* | |
+| T6.2 | Hold **Shift**, press **Stop All Clips** | ALL OFF | |
+| T6.3 | After a stop press **Play** alone, then **Shift + Play** | Bare Play: *APC40: stopped. Shift + Play releases the stop.*; Shift + Play releases | |
+| T6.4 | Open the APC40's map | **Stop All Clips** reads *Shift+STOP* in red | |
+
+**T7 · MaizeDMX stop** (X10 + X9 together, board Q391)
+
+| # | Step | Expect | ✅/❌ |
+|---|------|--------|------|
+| T7.1 | Press **X10** alone, then **X9** alone | Nothing stops; after X10 the footer says *MaizeDMX: X10 + X9 stops.*; X9 switches to Move when let go | |
+| T7.2 | Press **X7** (Colour), then hold **X10** and press **X9** | ALL OFF; still the Colour page | |
+| T7.3 | Press **GO** once | Released (GO) | |
+| T7.4 | Hold **X9**, press **X10**; then **GO** | ALL OFF, the page stays Colour (X9 never lights); GO releases | |
 
 **T4 · APC64** (strip 8, the Grand Master, picks up near its lit dot)
 

@@ -254,25 +254,21 @@ SurfaceChips::SurfaceChips(Doc *doc, QWidget *parent)
     connect(m_doc, &Doc::loaded, this, queue);
     // "APC40 · Move": the page on now.
     SurfacePages *pages = m_doc->controlMap()->surfacePages();
-    connect(pages, &SurfacePages::pageChanged, this, [this, queue](quint32 u) {
-        queue();
-        m_flash.insert(u);
-        QTimer::singleShot(1000, this, [this, u, queue]() {
-            m_flash.remove(u);
-            queue();
-        });
-    });
-    connect(pages, &SurfacePages::setsChanged, this, queue);
-    // A mixer board's Cues / Timeline switch and its bank, lit for a second as a page change is.
-    BoardTransport *transport = m_doc->controlMap()->transport();
+    // A page change, a mixer board's Cues / Timeline switch and its bank: the chip lit for a second.
     auto flash = [this, queue](quint32 u) {
         queue();
         m_flash.insert(u);
-        QTimer::singleShot(1000, this, [this, u, queue]() {
+        const quint64 serial = ++m_flashSerial[u];
+        QTimer::singleShot(1000, this, [this, u, queue, serial]() {
+            if (m_flashSerial.value(u) != serial)
+                return;     // a later flash has its own second
             m_flash.remove(u);
             queue();
         });
     };
+    connect(pages, &SurfacePages::pageChanged, this, [flash](quint32 u) { flash(u); });
+    connect(pages, &SurfacePages::setsChanged, this, queue);
+    BoardTransport *transport = m_doc->controlMap()->transport();
     connect(transport, &BoardTransport::modeChanged, this, flash);
     connect(transport, &BoardTransport::pageChanged, this, flash);
     rebuild();

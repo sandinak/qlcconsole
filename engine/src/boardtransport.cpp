@@ -508,7 +508,7 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
     /* The board's stop chord (the P1-M's STOP + RECORD, DeskRecord::chordInput()):
        its second control is the emergency stop's, never a Timeline job: the
        STOP held for the Timeline is let go of, and RECORD adds no marker. */
-    if (value > 0 && m_doc->deskRecord() != nullptr && m_doc->deskRecord()->chordPartnerHeld(universe, channel))
+    if (value > 0 && m_doc->deskRecord() != nullptr && m_doc->deskRecord()->chordPartnerDown(universe, channel))
     {
         if (m_stopArmed.contains(universe))
             cancelStop(universe, tr("%1: the stop chord is down: the Timeline's stop let go of.").arg(l.shortName()));

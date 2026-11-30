@@ -98,6 +98,9 @@ private slots:
     void theMiniPrintsItsSecondJobsUnderItsKeys();
     void noBoardPaintsAStubWithAStop();
     void theBoundStopReadsAsStopOnTheMiniAndTheApc64();
+    /** Board Q391: the MaizeDMX's X10 reads as STOP in the stop colour, and
+     *  says on it that X10 + X9 together stop, alone it does not. */
+    void theMaizeStopKeySaysItsChord();
     void theP1mIsDrawnAsTheRealBoard();
     /** The control table: one row per control, the columns, a sort, the
      *  filter box, and a row and its control select each other. */
