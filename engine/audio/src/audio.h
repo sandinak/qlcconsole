@@ -127,6 +127,10 @@ protected slots:
     void slotEndOfStream();
 
 private:
+    /** Stop and drop the output and rewind the decoder; the run state is left alone */
+    void releaseOutput();
+
+private:
     /** Instance of an AudioDecoder to perform actual audio decoding */
     AudioDecoder *m_decoder;
     /** output interface to render audio data got from m_decoder */
