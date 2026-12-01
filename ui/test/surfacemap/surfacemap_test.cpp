@@ -515,6 +515,13 @@ void SurfaceMap_Test::noBoardPaintsAStubWithAStop()
                 const bool writable = c.kind == SurfaceLayout::Button || c.kind == SurfaceLayout::Pad || c.isFader();
                 if (writable && c.shape != SurfaceLayout::Round && !c.face.isEmpty())
                     QVERIFY2(!shown.isEmpty(), qPrintable(QStringLiteral("%1 at %2 px paints nothing").arg(c.face).arg(window)));
+                // Words printed beside a tiny key (the APC mini's 7 mm Scene and Track keys) never reach another control.
+                const QRectF beside = mv->spilledRect(c.channel);
+                if (!beside.isEmpty())
+                    for (const SurfaceLayout::Control &o : mv->layout().controls())
+                        if (o.channel != c.channel)
+                            QVERIFY2(!beside.intersects(QRectF(mv->cellRect(o.channel))),
+                                     qPrintable(QStringLiteral("%1 at %2 px: \"%3\" reaches %4").arg(c.face).arg(window).arg(shown, o.face)));
                 // Never a word cut mid-way ("Gree", "Whit"): a strict prefix of a word is its table entry or it is not painted.
                 const QString intended = mv->jobText(c.channel) + QLatin1Char(' ') + c.face;
                 for (const QString &word : intended.split(QRegularExpression(QStringLiteral("[ :]+")), Qt::SkipEmptyParts))
