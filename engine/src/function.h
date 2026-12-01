@@ -752,6 +752,11 @@ public:
 
     quint32 elapsedBeats() const;
 
+    /** The timer restarts a running function in place (stopped and started
+        again before its next tick): postRun(), then back to where start()
+        put it -- a show's song relocated mid-way plays on from there */
+    void restartInPlace(MasterTimer *timer, QList<Universe *> universes);
+
 protected:
     /** Reset elapsed timer ticks to zero */
     void resetElapsed();
