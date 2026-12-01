@@ -28,7 +28,11 @@ install(FILES ${PRESET_FILES} DESTINATION ${INSTALLROOT}/${EFFECTPRESETDIR})
 # Copy presets into the build tree so the app finds them when run from the
 # build directory on macOS (mirrors effectscripts). Done at BUILD time so
 # editing a preset and re-running `cmake --build` refreshes the copy.
-if (APPLE)
+# A macOS dev build links each file and folder of this binary dir to its source
+# (resources/CMakeLists.txt); the file system ignores case, so build/Resources/<Kind> IS
+# this dir. A copy rule here as well made those links its OUTPUTs, and `clean` then
+# deleted the sources through them (effectscripts/lib/*.js, 2026-11-30). iOS only.
+if (APPLE AND IOS)
     set(BUILD_EFFECTPRESETDIR "${CMAKE_BINARY_DIR}/Resources/EffectPresets")
     file(MAKE_DIRECTORY ${BUILD_EFFECTPRESETDIR})
     set(COPIED_PRESETS)
