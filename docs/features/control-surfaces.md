@@ -481,9 +481,10 @@ a click opens its map.
   a photo. Each drawing is held to the maker's published size and control
   counts, and pads and keys are drawn at the size and spacing measured on the
   board (the APC mini mk2's wide flat pads, the APC64's square ones, the
-  APC40 mkII's wide clip pads). Measured on his boards (2026-11-30): the
-  FaderPort 2 is 141 x 204 mm, tall, its fader on the left; the MaizeDMX is
-  170 x 160 mm; the APC mini mk2's Scene keys and Track keys are each 7 x 7 mm;
+  APC40 mkII's wide clip pads). Measured on real boards (2026-11-30): the
+  FaderPort 2 is 5.6 × 8 in (141 × 204 mm), tall, its fader on the left; the
+  MaizeDMX is 6.7 × 6.3 in (170 × 160 mm); the APC mini mk2's Scene keys and
+  Track keys are each 0.28 × 0.28 in (7 × 7 mm);
   the APC64's Velocity, Probability, Mutate, Save, Save To and Stop All are one
   column right of the pads, under the scene-launch keys (two of the eight slots
   are blank). Where the board prints a second job under a key (the
