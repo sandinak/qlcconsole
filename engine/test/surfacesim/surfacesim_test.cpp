@@ -869,9 +869,9 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
         { "Akai-APC64.layout.json", 371, 272, { { "fader", 8 }, { "encoder", 1 }, { "key", 118 }, { "strip", 8 } } },
         { "Akai-APCMini-mk2.layout.json", 240, 210, { { "fader", 9 }, { "key", 81 } } },
         { "Akai-LPD8-mk2.layout.json", 306, 81, { { "key", 12 }, { "encoder", 8 } } },
-        { "MaizeDMX-Playback-Controller.layout.json", 0, 0, { { "fader", 11 }, { "key", 45 } } },
+        { "MaizeDMX-Playback-Controller.layout.json", 170, 160, { { "fader", 11 }, { "key", 45 } } },
         { "PMJ-Black-1.layout.json", 266.7, 198.12, { { "fader", 11 }, { "encoder", 4 }, { "key", 54 } } },
-        { "PreSonus-FaderPort-2.layout.json", 140, 230, { { "fader", 1 }, { "encoder", 1 }, { "key", 24 } } },
+        { "PreSonus-FaderPort-2.layout.json", 141, 204, { { "fader", 1 }, { "encoder", 1 }, { "key", 24 } } },
     };
     QHash<QString, QString> byName;
     QDir dir(profileDir(), QStringLiteral("*.qxi"), QDir::Name, QDir::Files);
@@ -953,6 +953,35 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
     const SurfaceLayout fp = SurfaceLayout::forProfile(QStringLiteral("PreSonus FaderPort 2"));
     const double travel = mmOf(fp, 513).height();
     QVERIFY2(travel >= 100 && travel <= 125, qPrintable(QString::number(travel)));
+    // Bench answers M1, M4, M5 (2026-11-30): the FaderPort 2 is 141 x 204 mm, portrait, the fader on the
+    // left; the MaizeDMX 170 x 160 mm; the mini's Scene and Track keys 7 x 7 mm. Drawn at those sizes.
+    QCOMPARE(fp.published().widthMm, 141.0);
+    QCOMPARE(fp.published().heightMm, 204.0);
+    QVERIFY2(qAbs(fp.size().width() * fp.unitMm() - 141) < 0.5 && qAbs(fp.size().height() * fp.unitMm() - 204) < 0.5,
+             qPrintable(QStringLiteral("%1 x %2 mm").arg(fp.size().width() * fp.unitMm()).arg(fp.size().height() * fp.unitMm())));
+    QVERIFY(fp.size().height() > fp.size().width());
+    QVERIFY(mmOf(fp, 513).right() < mmOf(fp, 144).left());      // the fader on the left
+    for (const SurfaceLayout::Control &c : fp.controls())       // nothing past the real edge
+        QVERIFY2(mmOf(fp, c.channel).bottom() <= 204.01 && mmOf(fp, c.channel).right() <= 141.01, qPrintable(c.face));
+    const SurfaceLayout maize = SurfaceLayout::forProfile(QStringLiteral("MaizeDMX Playback Controller"));
+    QCOMPARE(maize.published().widthMm, 170.0);
+    QCOMPARE(maize.published().heightMm, 160.0);
+    QVERIFY2(qAbs(maize.size().width() * maize.unitMm() - 170) < 0.5 && qAbs(maize.size().height() * maize.unitMm() - 160) < 0.5,
+             qPrintable(QStringLiteral("%1 x %2 mm").arg(maize.size().width() * maize.unitMm()).arg(maize.size().height() * maize.unitMm())));
+    for (int i = 0; i < 8; ++i)
+    {
+        sizeIs(mini, quint32(240 + i), 7, 7, 0.1);
+        sizeIs(mini, quint32(228 + i), 7, 7, 0.1);
+    }
+    for (const QString &face : { QStringLiteral("Scene 1"), QStringLiteral("Track 8") })
+    {
+        int found = -1;
+        for (const SurfaceLayout::Control &c : mini.controls())
+            if (c.face == face)
+                found = mini.keySizeIndex(c);
+        QVERIFY2(found >= 0, qPrintable(face));
+        QCOMPARE(mini.keySizes().at(found).mm, QSizeF(7, 7));      // the label is cut at 7 x 7 mm
+    }
 }
 
 /* What the boards print: the APC mini mk2's second jobs under its scene and
@@ -982,6 +1011,35 @@ void SurfaceSim_Test::theBoardsDrawWhatTheyPrint()
     const SurfaceLayout miniL = SurfaceLayout::forProfile(QStringLiteral("Akai APC Mini mk2"));
     QCOMPARE(miniL.controls().at(miniL.indexOf(247)).face, QStringLiteral("Scene 8"));
 
+    // The APC64 (M6, 2026-11-30): Velocity, Probability, Mutate, (blank), Save, Save To, (blank), Stop All are one
+    // column right of the pads, top to bottom -- on the eight scene-launch keys, the blanks Scene 4 and 7.
+    const SurfaceLayout a64L = SurfaceLayout::forProfile(QStringLiteral("Akai APC64"));
+    const QStringList column = { "Velocity", "Probability", "Mutate", "", "Save", "Save To", "", "" };
+    double padRight = 0;
+    for (const SurfaceLayout::Control &c : a64L.controls())
+        if (c.kind == SurfaceLayout::Pad)
+            padRight = qMax(padRight, c.rect.right());
+    double lastY = -1;
+    for (int i = 0; i < 8; ++i)
+    {
+        const SurfaceLayout::Control &c = a64L.controls().at(a64L.indexOf(quint32(240 + i)));
+        QCOMPARE(c.sub, column.at(i));
+        QVERIFY2(c.rect.left() > padRight, qPrintable(c.face));
+        QVERIFY2(c.rect.top() > lastY, qPrintable(c.face));         // top to bottom, in order
+        lastY = c.rect.top();
+        if (i > 0)
+            QVERIFY2(qAbs(c.rect.left() - a64L.controls().at(a64L.indexOf(240)).rect.left()) < 1e-6, "one column");
+    }
+    const SurfaceLayout::Control &stopAll = a64L.controls().at(a64L.indexOf(247));
+    QCOMPARE(stopAll.face, QStringLiteral("STOP ALL CLIPS"));
+    QVERIFY(stopAll.rect.top() > a64L.controls().at(a64L.indexOf(246)).rect.top());   // the last of the column
+    for (const SurfaceLayout::Control &c : a64L.controls())
+        if (c.face == QLatin1String("Velocity") || c.face == QLatin1String("Probability") || c.face == QLatin1String("Mutate"))
+            QFAIL("those three are second jobs of scene keys, not keys of their own along the top");
+    for (const QJsonValue &v : layoutJson(QStringLiteral("Akai-APC64.layout.json")).value("printed").toArray())
+        QVERIFY2(!QStringList({ "Velocity", "Probability", "Mutate", "Save", "Save To", "Stop All" })
+                      .contains(v.toObject().value("face").toString()), "not along the top");
+
     // The APC64: six mode keys across the top (the board's own), eight strip lights.
     const QJsonObject a64 = layoutJson(QStringLiteral("Akai-APC64.layout.json"));
     const QStringList modes = { "Session", "Note", "Chord", "Step Seq", "Project", "Custom" };
@@ -999,6 +1057,11 @@ void SurfaceSim_Test::theBoardsDrawWhatTheyPrint()
         QVERIFY2(have.contains(QLatin1String(k)), k);
     for (const char *k : { "TRIM", "NUDGE", "25" })
         QVERIFY2(!have.contains(QLatin1String(k)), k);
+
+    // M2: the FaderPort 2's MASTER key (note 25) is named as printed, not "unconfirmed".
+    QFile fpProfile(profileDir() + QStringLiteral("PreSonus-FaderPort-2.qxi"));
+    QVERIFY(fpProfile.open(QIODevice::ReadOnly));
+    QVERIFY(!fpProfile.readAll().contains("unconfirmed"));
 
     // The LPD8 mk2: four mode keys drawn as keys.
     const QJsonObject lpd = layoutJson(QStringLiteral("Akai-LPD8-mk2.layout.json"));

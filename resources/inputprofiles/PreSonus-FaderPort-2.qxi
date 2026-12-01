@@ -30,7 +30,7 @@
   <Type>Button</Type>
  </Channel>
  <Channel Number="153">
-  <Name>Button 25 (unconfirmed)</Name>
+  <Name>Master</Name>
   <Type>Button</Type>
  </Channel>
  <Channel Number="160">
