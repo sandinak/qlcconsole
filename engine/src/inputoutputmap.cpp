@@ -1562,6 +1562,17 @@ int InputOutputMap::retryOfflinePatches()
                     for (quint64 here : rec.notTheDevice)
                         if (id != 0 && plugin->inputDeviceReplacement(here) == id)
                             return false;
+                    /* With no id (MIDI), a line of the name another universe
+                       holds open is the twin that stayed, not this board:
+                       two FaderPorts, one unplugged, are not folded onto one
+                       line (the same rule as when it went). */
+                    if (id == 0 && rec.tag == Universe::InputPatchTag)
+                        for (quint32 j = 0; j < universesCount(); j++)
+                        {
+                            InputPatch *other = j == i ? NULL : m_universeArray.at(j)->inputPatch();
+                            if (other != NULL && other->plugin() == plugin && int(other->input()) == l)
+                                return false;
+                        }
                     return true;
                 };
                 if (line >= 0 && rec.tag == Universe::InputPatchTag && usable(line) == false)
