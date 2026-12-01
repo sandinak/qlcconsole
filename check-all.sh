@@ -120,6 +120,23 @@ fi
 # machine. Intel Macs have no hw.perflevel0 and use hw.ncpu; Linux, nproc.
 JOBS="${GATE_JOBS:-$(sysctl -n hw.perflevel0.logicalcpu 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || nproc)}"
 
+# ...and no more compilers than memory holds, about 1.5 GB each (2026-11-30: on
+# macOS 27 swap the build pushes out is not given back, so a build short of memory
+# leaves the Mac a little worse each time). Counts free, inactive, speculative and
+# purgeable pages; never below 2. GATE_JOBS set by hand is left alone. Only the
+# build's -j (BJOBS): the tests keep $JOBS, a test program being small next to a compiler.
+BJOBS=$JOBS
+if [ -z "${GATE_JOBS:-}" ] && [ "$(uname -s)" = Darwin ]; then
+    MEMJOBS=$(vm_stat 2>/dev/null | awk '
+        /page size of/ { ps = $8 }
+        /^Pages (free|inactive|speculative|purgeable):/ { gsub(/\./, "", $NF); n += $NF }
+        END { if (ps > 0) { j = int(n * ps / (1.5 * 1073741824)); print (j < 2 ? 2 : j) } }')
+    if [ -n "$MEMJOBS" ] && [ "$MEMJOBS" -lt "$JOBS" ]; then
+        echo "check-all: $MEMJOBS build jobs, not $JOBS: memory holds about that many compilers"
+        BJOBS=$MEMJOBS
+    fi
+fi
+
 # Where Qt 6 is: QT6_PREFIX, else Homebrew's (/opt/homebrew on Apple
 # Silicon, /usr/local on Intel), else the Apple Silicon default -- which, if
 # missing, skips the legs, and a skipped leg FAILS the gate (below).
@@ -484,7 +501,7 @@ MK="$LOGS/build.mk"
         if [ -f "$REPO/${LEG_DIR[i]}/Makefile" ]; then
             cmd='$(MAKE) -C "%s" all'
         else
-            cmd="cmake --build \"%s\" -j$(( (JOBS + 2) / 3 ))"
+            cmd="cmake --build \"%s\" -j$(( (BJOBS + 2) / 3 ))"
         fi
         printf "leg%d:\n\t@t0=\$\$(date +%%s); $cmd >> \"%s\" 2>&1; echo \$\$? \$\$(( \$\$(date +%%s) - t0 )) > \"%s\"\n" \
             $i "$REPO/${LEG_DIR[i]}" "$(log_of $i)" "$LOGS/${LEG_NAME[i]}.build"
@@ -498,8 +515,8 @@ cc_stats() { ccache --print-stats 2>/dev/null | awk -F'\t' '
 CC_BEFORE=""
 [ "${#LAUNCHER[@]}" -gt 0 ] && [ "$CCACHE_STATE" != "no ccache" ] && CC_BEFORE=$(cc_stats)
 if grep -q '^leg' "$MK"; then
-    say "building: $(for ((i = 0; i < NLEGS; i++)); do [ "${STATE[i]}" = local ] && printf '%s ' "${LEG_NAME[i]}"; done)(-j$JOBS shared)"
-    make -s -j"$JOBS" -f "$MK" all
+    say "building: $(for ((i = 0; i < NLEGS; i++)); do [ "${STATE[i]}" = local ] && printf '%s ' "${LEG_NAME[i]}"; done)(-j$BJOBS shared)"
+    make -s -j"$BJOBS" -f "$MK" all
     for ((i = 0; i < NLEGS; i++)); do
         [ "${STATE[i]}" = local ] || continue
         read rc secs < "$LOGS/${LEG_NAME[i]}.build" || { rc=1; secs=0; }

@@ -227,7 +227,7 @@ onlock() { # <i> [ssh options...]
     { cat "$LOCKLIB"; cat; } | on "$i" "$@"
 }
 
-probe() { # <i>: "perfcores load1 gates claims qt-ok"
+probe() { # <i>: "perfcores load1 gates claims qt-ok swapusedMB ramMB"
     onlock "$1" <<EOF
 gl_reap >/dev/null 2>&1
 p=\$(sysctl -n hw.perflevel0.logicalcpu 2>/dev/null || sysctl -n hw.ncpu)
@@ -235,8 +235,19 @@ l=\$(sysctl -n vm.loadavg | awk '{ print \$2 }')
 g=\$(pgrep -f '[c]heck-all\.sh' | wc -l | tr -d ' ')
 c=\$(GL_CLEAN=0 gl_holder | grep -vc '^note:')
 q=no; [ -f "$(hostpath "${QTP[$1]}")/lib/cmake/Qt6/Qt6Config.cmake" ] && q=yes
-echo "\$p \$l \$g \$c \$q"
+s=\$(sysctl -n vm.swapusage 2>/dev/null | sed -E 's/.*used = ([0-9]+).*/\1/')
+r=\$(( \$(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1048576 ))
+echo "\$p \$l \$g \$c \$q \${s:-0} \${r:-0}"
 EOF
+}
+
+# A Mac whose swap holds more than half its RAM is skipped (2026-11-30: on macOS 27 the
+# swap a gate's compilers push out is not given back after they exit; ender reached
+# 85 GB of swap on 36 GB of RAM and locked up twice). GATE_POOL_SWAP_PCT sets the limit
+# (percent of RAM); 0 turns the check off. Rebooting that Mac clears it.
+SWAPPCT="${GATE_POOL_SWAP_PCT:-50}"
+lowmem() { # <swapMB> <ramMB>: true when swap is over the limit
+    [ "$SWAPPCT" -gt 0 ] && [ "${2:-0}" -gt 0 ] && [ "${1:-0}" -gt $(( $2 * SWAPPCT / 100 )) ]
 }
 
 if [ "$WANT" = auto ] || [ "$STATUS" = 1 ]; then
@@ -248,11 +259,14 @@ if [ "$WANT" = auto ] || [ "$STATUS" = 1 ]; then
     printf '%-10s %-24s %s\n' host ssh state >&2
     for ((i = 0; i < ${#N[@]}; i++)); do
         [ "${DEST[i]}" = local ] && LOCAL=$i
-        read -r p l g c q < "$PROBES/$i"
+        read -r p l g c q s r < "$PROBES/$i"
         if [ "$p" = down ] || [ -z "${q:-}" ]; then
             state="unreachable"
         elif [ "$q" != yes ]; then
             state="no Qt at ${QTP[i]}"
+        elif lowmem "${s:-0}" "${r:-0}"; then
+            state="LOW MEMORY: swap $(( ${s:-0} / 1024 )) GB on $(( ${r:-0} / 1024 )) GB of RAM (over ${SWAPPCT}%); reboot it to clear"
+            [ "${DEST[i]}" = local ] && LOCALLOW=1
         else
             score=$(awk -v m="${MINS[i]}" -v l="$l" -v p="$p" 'BEGIN { printf "%.1f", m * (1 + l / p) }')
             state="load $l on $p perf cores, score $score"
@@ -266,6 +280,7 @@ if [ "$WANT" = auto ] || [ "$STATUS" = 1 ]; then
     done
     if [ "$BEST" -lt 0 ]; then
         [ "$LOCAL" -ge 0 ] || { echo >&2 "gate-pool.sh: nothing free and no local host in $CONF"; exit 2; }
+        [ "${LOCALLOW:-0}" = 1 ] && { echo >&2 "gate-pool.sh: nothing free, and this Mac is LOW MEMORY (above): not running here"; exit 2; }
         BEST=$LOCAL
         echo >&2 "nothing free: falling back to ${N[BEST]} (this Mac)"
     fi

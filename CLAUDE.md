@@ -30,7 +30,7 @@ separate build dirs. The Release leg is not redundant: one shipped bug
 `-O2` and was invisible to every default-build check.
 
 The gate builds the three legs together (one shared `-j` of performance
-cores, `GATE_JOBS` to change it; ccache when installed), then runs the
+cores, fewer when free memory holds fewer compilers at ~1.5 GB each, `GATE_JOBS` to change it; ccache when installed), then runs the
 three legs' tests at the same time, splitting the cores between them: each
 leg runs (cores − 2) ÷ legs test programs at once, rounded up
 (`platforms/linux/unittest.sh`; `QLC_TEST_JOBS` sets the per-leg count), then
@@ -112,7 +112,9 @@ purpose, as CI's GPU step does.
 idle: `./check-all.sh --remote auto [--rev SHA]` (= `make pool`;
 `platforms/macos/gate-pool.sh`, hosts in `platforms/macos/gate-hosts.conf`:
 ender local, newaudio, dink, val). `auto` skips hosts that are unreachable,
-lack their Qt, or already run a gate, and weighs load over perf cores by the
+lack their Qt, already run a gate, or are LOW MEMORY (swap over half the RAM,
+`GATE_POOL_SWAP_PCT`; on macOS 27 swap a build pushes out is never given back,
+so only a reboot clears it -- ender locked up twice that way, 2026-11-30), and weighs load over perf cores by the
 host's typical gate time; nothing free → this Mac. `--remote NAME` picks one;
 `make pool-status` shows what auto sees. One gate per host: it takes the
 host's `~/gates/.gatelock` first (`platforms/macos/gate-lock.sh`) and
