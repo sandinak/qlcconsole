@@ -774,6 +774,8 @@ private:
        MasterTimer thread only; read from the GUI too (an effect script's
        clock, EffectInstance), hence atomic, relaxed (TSan L5). */
     std::atomic<quint32> m_elapsed;
+    /* Where start() put it (restartInPlace() goes back there) */
+    std::atomic<quint32> m_startElapsed { 0 };
     /* The elapsed beats when tempoType is Beats */
     std::atomic<quint32> m_elapsedBeats;
 
