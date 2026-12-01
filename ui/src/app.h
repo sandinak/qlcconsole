@@ -182,6 +182,7 @@ private:
     int m_tabFit = TabFitFull;
     bool m_fittingTabs = false;
     bool m_tabsCompact = false;
+    QString m_iconStripKey;     // the tabs the window's minimum was measured for
     void setTabsCompact(bool compact);
     QList<QPair<QString, QIcon>> m_tabOriginals; // stored on first tab add
 
