@@ -1402,7 +1402,8 @@ void SurfaceMap_Test::eachBoardIsDrawnLikeTheRealOne()
         QVERIFY(ctl(pmj, ch).turns());
         QVERIFY(ctl(pmj, ch).rect.bottom() <= ctl(pmj, 32921).rect.top());
     }
-    QCOMPARE(ctl(pmj, go).rect.top(), ctl(pmj, 32908).rect.top());          // on the rows of the keys
+    QCOMPARE(ctl(pmj, back).rect.top(), ctl(pmj, 32908).rect.top());        // on the rows of the keys: Back on Up,
+    QCOMPARE(ctl(pmj, go).rect.top(), ctl(pmj, 32897).rect.top());          // GO on Down
 
     // The FaderPort 2: one long fader; its knob is round and hears its push too; Play the biggest cap.
     const SurfaceLayout fp = SurfaceLayout::forProfile(QStringLiteral("PreSonus FaderPort 2"));
