@@ -794,6 +794,35 @@ void SurfaceMap_Test::twoBoardsOfOneNameOneUnpluggedIsGrey()
     QVERIFY(grey() == nullptr);
 }
 
+/* One board patched to two universes on purpose: unplugged and back, it
+   reopens on both (not held off as if the other were its twin). */
+void SurfaceMap_Test::oneBoardOnTwoUniversesComesBackOnBoth()
+{
+    const QString fp2 = QStringLiteral("PreSonus FP2");
+    SimMidiDevice one(m_doc, m_stub, fp2, 0, QStringLiteral("PreSonus FaderPort 2"), profile("PreSonus-FaderPort-2.qxi"));
+    QVERIFY2(one.plug(), qPrintable(one.lastError()));
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    while (iom->universesCount() < 2)
+        QVERIFY(iom->addUniverse());
+    QVERIFY(iom->setInputPatch(1, m_stub->name(), fp2, quint32(one.line())));
+    settle();
+    QVERIFY(iom->inputPatch(1) != nullptr && iom->inputPatch(1)->plugin() != nullptr);
+
+    QVERIFY(one.unplug());
+    settle();
+    QVERIFY(iom->inputPatch(0) == nullptr || iom->inputPatch(0)->plugin() == nullptr);
+    QVERIFY(iom->inputPatch(1) == nullptr || iom->inputPatch(1)->plugin() == nullptr);
+
+    QVERIFY(one.replug());
+    settle();
+    for (quint32 u : { 0u, 1u })
+    {
+        InputPatch *ip = iom->inputPatch(u);
+        QVERIFY2(ip != nullptr && ip->plugin() != nullptr && int(ip->input()) == one.line(),
+                 qPrintable(QStringLiteral("universe %1 did not come back on the board").arg(u + 1)));
+    }
+}
+
 /* The grey chip keeps the footer's line height, as the others do. */
 void SurfaceMap_Test::theUnpluggedChipKeepsTheFootersHeight()
 {

@@ -1562,14 +1562,17 @@ int InputOutputMap::retryOfflinePatches()
                     for (quint64 here : rec.notTheDevice)
                         if (id != 0 && plugin->inputDeviceReplacement(here) == id)
                             return false;
-                    /* With no id (MIDI), a line of the name another universe
-                       holds open is the twin that stayed, not this board:
-                       two FaderPorts, one unplugged, are not folded onto one
-                       line (the same rule as when it went). */
+                    /* With no id (MIDI), a line held open by a universe that
+                       had a live board of this name when this one went is
+                       that twin, not this board: two FaderPorts, one
+                       unplugged, are not folded onto one line. One board
+                       patched to two universes on purpose (no twin when it
+                       went) still reopens on both (review). */
                     if (id == 0 && rec.tag == Universe::InputPatchTag)
-                        for (quint32 j = 0; j < universesCount(); j++)
+                        for (quint32 j : rec.twinsLiveOn)
                         {
-                            InputPatch *other = j == i ? NULL : m_universeArray.at(j)->inputPatch();
+                            InputPatch *other = j == i || j >= universesCount()
+                                    ? NULL : m_universeArray.at(j)->inputPatch();
                             if (other != NULL && other->plugin() == plugin && int(other->input()) == l)
                                 return false;
                         }

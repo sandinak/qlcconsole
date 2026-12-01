@@ -57,6 +57,7 @@ private slots:
     /** The footer's chip per board opens its map. */
     void theFooterChipOpensItsMap();
     void twoBoardsOfOneNameOneUnpluggedIsGrey();
+    void oneBoardOnTwoUniversesComesBackOnBoth();
     void theUnpluggedChipKeepsTheFootersHeight();
     /** The FaderPort 2 is drawn: its fader, knob and transport keys, its
      *  jobs GO / Back / STOP / GM, and what is pressed lights. */
