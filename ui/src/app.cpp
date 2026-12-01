@@ -8559,9 +8559,29 @@ void App::fitTabLabels()
     if (QWidget *c = m_tab->cornerWidget(Qt::TopRightCorner))
         room -= c->isVisible() ? c->width() : 0;
 
+    /* Ten icons fit even the window's minimum: the strip holds the window
+       at least that wide (not left to whatever page happens to be widest).
+       Measured again only when the tabs change. */
+    QStringList tabKeys;
+    for (int i = 0; i < count; ++i)
+        tabKeys << bar->tabData(i).toString();
+    const QString key = tabKeys.join(QLatin1Char('|'));
+    if (key != m_iconStripKey)
+    {
+        m_iconStripKey = key;
+        for (int i = 0; i < count; ++i)
+            m_tab->setTabText(i, QString());
+        setTabsCompact(true);
+        bar->updateGeometry();
+        int need = bar->sizeHint().width();
+        for (Qt::Corner corner : { Qt::TopLeftCorner, Qt::TopRightCorner })
+            if (QWidget *c = m_tab->cornerWidget(corner))
+                need += c->isVisible() ? c->sizeHint().width() : 0;
+        m_tab->setMinimumWidth(need);
+    }
+
     /* The words are measured with the tabs' usual padding; only the icons
-       step uses the tight padding, so ten icons fit
-       even the window's minimum. */
+       step uses the tight padding. */
     setTabsCompact(false);
     int fit = TabFitIcons;
     for (int step = TabFitFull; step <= TabFitIcons; ++step)
