@@ -9,7 +9,11 @@ set(BUNDLE_FILES
 
 install(FILES ${BUNDLE_FILES} DESTINATION ${INSTALLROOT}/${BUNDLEDIR})
 
-if (APPLE)
+# A macOS dev build links each file and folder of this binary dir to its source
+# (resources/CMakeLists.txt); the file system ignores case, so build/Resources/<Kind> IS
+# this dir. A copy rule here as well made those links its OUTPUTs, and `clean` then
+# deleted the sources through them (effectscripts/lib/*.js, 2026-11-30). iOS only.
+if (APPLE AND IOS)
     set(BUILD_BUNDLEDIR "${CMAKE_BINARY_DIR}/Resources/Bundles")
     file(MAKE_DIRECTORY ${BUILD_BUNDLEDIR})
     set(COPIED_BUNDLES)
