@@ -609,7 +609,8 @@ def self_test():
     check(slug("Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz") == "intel-core-i7-9750h", slug("Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz"))
     hc = derived_host_class()
     node = slug(platform.node().split(".")[0])
-    check(bool(hc) and (not node or node not in hc), "host class %s names the host" % hc)
+    # Whole words of the slug: a DHCP name like "mac" (mac.home.example) is not "macos-...".
+    check(bool(hc) and (not node or node not in hc.split("-")), "host class %s names the host" % hc)
     check(host_class("My Box!") == "my-box", "named host class")
     # Adding points keeps every other row exactly as it was recorded.
     d = tempfile.mkdtemp()
