@@ -3962,6 +3962,377 @@ void SurfaceSim_Test::theFaderPortsShiftStopInOneFrameStops()
     QVERIFY(!desk->shiftHeld(0));
 }
 
+/* The FaderPort 2's fader: the pitch bend the plugin reads as @p v (0..255). */
+static QByteArray fp2Bend(int v)
+{
+    QByteArray m;
+    m.append(char(0xE0)).append(char((v & 1) << 6)).append(char(v >> 1));
+    return m;
+}
+
+/* The FaderPort 2's motor fader after a load: the motor is sent the master,
+   and the board never says it got there (it reports only a hand). The hand
+   then moves it away from the master, never through it: the master follows
+   at once (the bench, build 5368: "the GM doesn't pick up the change till I
+   move it again"). With no feedback line the motor is sent nowhere, and the
+   fader still waits to pick up. */
+void SurfaceSim_Test::theFaderPortsMotorFaderPicksUpWhereTheMotorPutIt()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("PreSonus-FaderPort-2.qxi")) != nullptr);
+    SimMidiDevice fp(m_doc, m_stub, QStringLiteral("PreSonus FP2"), 0, QStringLiteral("PreSonus FaderPort 2"));
+    QVERIFY2(fp.plug(), qPrintable(fp.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    desk->rebind();
+    QTRY_VERIFY(desk->isLive(DeskRecord::GrandMaster));
+    QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, 513u);
+    qint64 now = 10000;
+    desk->setClock([&now]() { return now; });
+    iom->setGrandMasterValue(128);
+    settle();
+
+    // A load: the motor is sent the master.
+    m_stub->m_feedback.clear();
+    desk->rearmGrandMaster();
+    QVERIFY2(m_stub->m_feedback.contains(qMakePair(quint32(513), uchar(128))), "the motor was not sent the master");
+    now += 2000;                                // past the load's dump window
+    QVERIFY(!desk->grandMasterWaiting());
+
+    // Touched, and moved up from where the motor put it.
+    QVERIFY(fp.raw(QByteArray::fromHex("90687f")));
+    for (int v : { 150, 170, 190 })
+        QVERIFY(fp.raw(fp2Bend(v)));
+    QVERIFY2(int(iom->grandMasterValue()) == 190,
+             qPrintable(QStringLiteral("a hand moving the motor fader from the master left it at %1")
+                            .arg(iom->grandMasterValue())));
+    QVERIFY(fp.raw(QByteArray::fromHex("906800")));
+    QVERIFY(!desk->grandMasterWaiting());
+
+    // No feedback line: the motor is not sent, and a fader far from the master waits.
+    QVERIFY(iom->setOutputPatch(0, KOutputNone, QString(), 0, true));
+    settle();
+    desk->rearmGrandMaster();
+    now += 2000;
+    QVERIFY(fp.raw(fp2Bend(40)));
+    QCOMPARE(int(iom->grandMasterValue()), 190);
+    QVERIFY(desk->grandMasterWaiting());
+}
+
+/* The motor was sent the master, but the hand's first value is far from
+   it: the motor did not get there (a closed line, a hand holding the fader
+   elsewhere). The Grand Master does not jump to it; it waits to pick up. */
+void SurfaceSim_Test::theFaderPortsFirstValueFarFromTheMasterWaits()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("PreSonus-FaderPort-2.qxi")) != nullptr);
+    SimMidiDevice fp(m_doc, m_stub, QStringLiteral("PreSonus FP2"), 0, QStringLiteral("PreSonus FaderPort 2"));
+    QVERIFY2(fp.plug(), qPrintable(fp.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    desk->rebind();
+    QTRY_VERIFY(desk->isLive(DeskRecord::GrandMaster));
+    qint64 now = 10000;
+    desk->setClock([&now]() { return now; });
+    iom->setGrandMasterValue(128);
+    settle();
+    m_stub->m_feedback.clear();
+    desk->rearmGrandMaster();
+    QVERIFY(m_stub->m_feedback.contains(qMakePair(quint32(513), uchar(128))));
+    now += 2000;
+    QVERIFY(fp.raw(QByteArray::fromHex("90687f")));
+    QVERIFY(fp.raw(fp2Bend(60)));              // 26 % below the master: not where the motor put it
+    QVERIFY2(int(iom->grandMasterValue()) == 128,
+             qPrintable(QStringLiteral("the master jumped to a fader far from it: %1").arg(iom->grandMasterValue())));
+    QVERIFY(desk->grandMasterWaiting());
+    QVERIFY(fp.raw(fp2Bend(90)));
+    QCOMPARE(int(iom->grandMasterValue()), 128);
+    // Brought up to the master: it picks up, as ever.
+    QVERIFY(fp.raw(fp2Bend(140)));
+    QCOMPARE(int(iom->grandMasterValue()), 140);
+}
+
+/* The FaderPort's feedback patched to a line whose port is closed (the
+   board replugged and its output not reopened): the motor message goes
+   nowhere, though the send "succeeds". The fader is where the hand left
+   it; its value does not move the master. */
+void SurfaceSim_Test::aMotorSentToAClosedLineDoesNotPickUp()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("PreSonus-FaderPort-2.qxi")) != nullptr);
+    SimMidiDevice fp(m_doc, m_stub, QStringLiteral("PreSonus FP2"), 0, QStringLiteral("PreSonus FaderPort 2"));
+    QVERIFY2(fp.plug(), qPrintable(fp.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    desk->rebind();
+    QTRY_VERIFY(desk->isLive(DeskRecord::GrandMaster));
+    qint64 now = 10000;
+    desk->setClock([&now]() { return now; });
+    iom->setGrandMasterValue(200);
+    settle();
+    // Its feedback on a line of the plugin with no port of its own open.
+    m_stub->m_lineNames << QStringLiteral("(closed)");
+    const quint32 closed = quint32(m_stub->m_lineNames.size() - 1);
+    QVERIFY(iom->setOutputPatch(0, m_stub->name(), QStringLiteral("(closed)"), closed, true));
+    settle();
+    m_stub->m_feedback.clear();
+    desk->rearmGrandMaster();
+    QVERIFY(!m_stub->m_feedback.isEmpty());     // "sent"
+    now += 2000;
+    QVERIFY(fp.raw(QByteArray::fromHex("90687f")));
+    QVERIFY(fp.raw(fp2Bend(40)));
+    QVERIFY2(int(iom->grandMasterValue()) == 200,
+             qPrintable(QStringLiteral("a motor sent to a closed line let the fader at 40 take the master: %1")
+                            .arg(iom->grandMasterValue())));
+}
+
+/* The iCON P1-M: the Grand Master is fader 8 only while its Master key is
+   lit. With Master dark the board ignores the motor message for the
+   master fader; when Master is pressed later, fader 8 speaks from where
+   group 8 left it. The master never jumps there. */
+void SurfaceSim_Test::theP1mMasterOffNeverJumpsTheGrandMaster()
+{
+    loadAllProfiles(m_doc);
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), 0, QStringLiteral("iCON P1-M"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(deskOn(m_doc, DeskRecord::GrandMaster, 0, kP1mPorts.first(), kP1mMaster));
+    QVERIFY(iom->faderFact(0, kP1mMaster) == FaderFact::Motorised);
+    qint64 now = 10000;
+    desk->setClock([&now]() { return now; });
+    iom->setGrandMasterValue(200);
+    settle();
+    m_stub->m_feedback.clear();
+    desk->rearmGrandMaster();                   // a load, Master dark: the motor message is ignored
+    QVERIFY(m_stub->m_feedback.contains(qMakePair(kP1mMaster, uchar(200))));
+    now += 2000;
+    // Master pressed: fader 8, at group 8's 60, now speaks as the master fader (touch, then its value).
+    QVERIFY(p1m.noteOn(1, 112, 127));
+    QVERIFY(p1m.raw(p1mFader(9, 60)));
+    QVERIFY2(int(iom->grandMasterValue()) == 200,
+             qPrintable(QStringLiteral("the master dropped to fader 8's group position: %1").arg(iom->grandMasterValue())));
+    QVERIFY(p1m.raw(p1mFader(9, 64)));
+    QCOMPARE(int(iom->grandMasterValue()), 200);
+}
+
+/* A motor fader with no touch sensor (the BCF2000), its hand resting on it
+   far from the master: refused; 150 ms later the hand is taken for gone
+   and the motor sent the master -- against the hand. The next nudge must
+   not move the master. */
+void SurfaceSim_Test::aRestingHandOnANoTouchMotorFaderNeverJumps()
+{
+    QLCInputProfile *bcf = mapProfile(m_doc, profileDir() + QStringLiteral("Behringer-BCF2000.qxi"));
+    QVERIFY(bcf != nullptr);
+    SimMidiDevice dev(m_doc, m_stub, QStringLiteral("BCF2000"), 0, bcf->name());
+    QVERIFY2(dev.plug(), qPrintable(dev.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(deskOn(m_doc, DeskRecord::GrandMaster, 0, QStringLiteral("BCF2000"), 81));
+    QVERIFY(iom->faderFact(0, 81) == FaderFact::Motorised);
+    desk->setGrandMasterSettleMs(20);
+    qint64 now = 10000;
+    desk->setClock([&now]() { return now; });
+    iom->setGrandMasterValue(200);
+    settle();
+    m_stub->m_feedback.clear();
+    desk->rearmGrandMaster();
+    QVERIFY(m_stub->m_feedback.contains(qMakePair(quint32(81), uchar(200))));
+    now += 2000;
+    QVERIFY(dev.cc(1, 81, 30));                 // 60 on the master's scale: a hand resting there
+    QCOMPARE(int(iom->grandMasterValue()), 200);
+    m_stub->m_feedback.clear();
+    QTest::qWait(80);                           // past the settle: the motor sent against the hand
+    settle();
+    QVERIFY(m_stub->m_feedback.contains(qMakePair(quint32(81), uchar(200))));
+    QVERIFY(dev.cc(1, 81, 31));                 // the hand nudges it
+    QVERIFY2(int(iom->grandMasterValue()) == 200,
+             qPrintable(QStringLiteral("a nudge of a resting hand moved the master to %1").arg(iom->grandMasterValue())));
+}
+
+/* The FaderPort 2's fader, as the hand moves it with the app running on
+   its own (a real MasterTimer, the universes' threads flushing the input
+   each frame; nothing taken by hand): a fast burst of pitch bends, then
+   silence. The last one is the master within a frame or two -- not when
+   the next message comes (the bench, build 5368: "the GM doesn't pick up
+   the change till I move it again"). */
+void SurfaceSim_Test::theFaderPortsLastFaderValueReachesTheMaster()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("PreSonus-FaderPort-2.qxi")) != nullptr);
+    SimMidiDevice fp(m_doc, m_stub, QStringLiteral("PreSonus FP2"), 0, QStringLiteral("PreSonus FaderPort 2"));
+    QVERIFY2(fp.plug(), qPrintable(fp.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    desk->rebind();
+    QTRY_VERIFY(desk->isLive(DeskRecord::GrandMaster));
+    QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, 513u);
+    qint64 now = 10000;
+    desk->setClock([&now]() { return now; });
+    desk->rearmGrandMaster();
+    now += 2000;                                // past the replug's dump window
+    iom->setGrandMasterValue(128);
+    settle();
+
+    const auto bend = fp2Bend;
+    // Touched, at the master: picked up.
+    QVERIFY(fp.raw(QByteArray::fromHex("90687f") + bend(128)));
+    QCOMPARE(int(iom->grandMasterValue()), 128);
+
+    iom->startUniverses();
+    m_doc->masterTimer()->start();
+    QTest::qWait(60);
+
+    struct Stop
+    {
+        Doc *doc;
+        ~Stop() { doc->masterTimer()->stop(); }
+    } stop{ m_doc };
+
+    // Up: a burst faster than a frame, then the hand stops (still touching).
+    QByteArray burst;
+    for (int v = 130; v <= 200; v += 7)
+        burst += bend(v);
+    burst += bend(203);
+    QVERIFY(fp.arrive(burst));
+    const int tick = int(MasterTimer::tick());
+    QTRY_COMPARE_WITH_TIMEOUT(int(iom->grandMasterValue()), 203, tick * 4);
+
+    // Down, then let go: the release note after the last bend.
+    burst.clear();
+    for (int v = 190; v >= 90; v -= 11)
+        burst += bend(v);
+    burst += bend(77);
+    QVERIFY(fp.arrive(burst));
+    QTRY_COMPARE_WITH_TIMEOUT(int(iom->grandMasterValue()), 77, tick * 4);
+    QVERIFY(fp.arrive(QByteArray::fromHex("906800")));
+    QTest::qWait(tick * 4);
+    QCOMPARE(int(iom->grandMasterValue()), 77);
+
+    // A single small move, alone (one message, no burst): it lands too.
+    QVERIFY(fp.arrive(QByteArray::fromHex("90687f") + bend(80)));
+    QTRY_COMPARE_WITH_TIMEOUT(int(iom->grandMasterValue()), 80, tick * 4);
+}
+
+/* The FaderPort 2's Shift with the app running on its own frames (nothing
+   flushed by hand): held as soon as it is pressed, with no other message
+   after it, and its lamp lit while it is held -- the board lights nothing
+   of its own (the bench, build 5368: "shift never lights when selecting
+   it"). Then Shift+Stop, each message on its own, stops. */
+void SurfaceSim_Test::theFaderPortsShiftLightsAndIsHeldAtOnce()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("PreSonus-FaderPort-2.qxi")) != nullptr);
+    SimMidiDevice fp(m_doc, m_stub, QStringLiteral("PreSonus FP2"), 0, QStringLiteral("PreSonus FaderPort 2"));
+    QVERIFY2(fp.plug(), qPrintable(fp.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    desk->rebind();
+    QTRY_VERIFY(desk->isLive(DeskRecord::Stop));
+    QCOMPARE(SurfaceLayout::forProfile(QStringLiteral("PreSonus FaderPort 2")).shiftChannel(), 198u);
+    QSignalSpy fired(desk, &DeskRecord::fired);
+
+    m_doc->inputOutputMap()->startUniverses();
+    m_doc->masterTimer()->start();
+    struct Stop
+    {
+        Doc *doc;
+        ~Stop() { doc->masterTimer()->stop(); }
+    } stop{ m_doc };
+    QTest::qWait(60);
+    const int tick = int(MasterTimer::tick());
+    auto lamp = [this]() {
+        for (int i = int(m_stub->m_feedback.size()) - 1; i >= 0; --i)
+            if (m_stub->m_feedback.at(i).first == 198u)
+                return int(m_stub->m_feedback.at(i).second);
+        return -1;
+    };
+    m_stub->m_feedback.clear();
+
+    // Shift down (note 0x46), and nothing after it.
+    QVERIFY(fp.arrive(QByteArray::fromHex("90467f")));
+    QTRY_VERIFY_WITH_TIMEOUT(desk->shiftHeld(0), tick * 5);
+    QCOMPARE(lamp(), 127);
+    // Up: dark again.
+    QVERIFY(fp.arrive(QByteArray::fromHex("904600")));
+    QTRY_VERIFY_WITH_TIMEOUT(!desk->shiftHeld(0), tick * 5);
+    QCOMPARE(lamp(), 0);
+
+    // Shift held, then Stop pressed and let go, each a moment apart, then Shift let go.
+    QVERIFY(fp.arrive(QByteArray::fromHex("90467f")));
+    QTest::qWait(tick * 3);
+    QVERIFY(fp.arrive(QByteArray::fromHex("905d7f")));
+    QTRY_VERIFY_WITH_TIMEOUT(m_doc->outputRuleKeeper()->emergencyStopped(), tick * 5);
+    QVERIFY(fp.arrive(QByteArray::fromHex("905d00")));
+    QVERIFY(fp.arrive(QByteArray::fromHex("904600")));
+    QTRY_VERIFY_WITH_TIMEOUT(!desk->shiftHeld(0), tick * 5);
+    QCOMPARE(fired.count(), 1);
+}
+
+/* The review of the FaderPort fix: the Shift lamp is the FaderPort's need, not every
+   board's. The APC64 lights its own Shift: pressing it sends nothing. */
+void SurfaceSim_Test::onlyABoardThatAsksHasItsShiftLit()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("Akai-APC64.qxi")) != nullptr);
+    SimMidiDevice apc64(m_doc, m_stub, QStringLiteral("APC64 DAW"), 0, QStringLiteral("Akai APC64"));
+    QVERIFY2(apc64.plug(), qPrintable(apc64.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    desk->rebind();
+    QTRY_VERIFY(desk->isLive(DeskRecord::Stop));
+    QCOMPARE(SurfaceLayout::forProfile(QStringLiteral("Akai APC64")).shiftChannel(), 248u);
+    m_stub->m_feedback.clear();
+    QVERIFY(apc64.raw(QByteArray::fromHex("90787f")));
+    QVERIFY(desk->shiftHeld(0));
+    QVERIFY(apc64.raw(QByteArray::fromHex("907800")));
+    for (const auto &f : std::as_const(m_stub->m_feedback))
+        QVERIFY2(f.first != 248u, "the APC64's Shift was lit by the app");
+}
+
+/* The FaderPort's Shift lamp goes out however Shift stops being held: let
+   go while a controller's setup held the board's lights (out when the
+   setup lets go), let go after the desk's roles were cleared, and the
+   board found again (a replug) with Shift still down. */
+void SurfaceSim_Test::theFaderPortsShiftLampNeverStaysLit()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("PreSonus-FaderPort-2.qxi")) != nullptr);
+    SimMidiDevice fp(m_doc, m_stub, QStringLiteral("PreSonus FP2"), 0, QStringLiteral("PreSonus FaderPort 2"));
+    QVERIFY2(fp.plug(), qPrintable(fp.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    desk->rebind();
+    QTRY_VERIFY(desk->isLive(DeskRecord::Stop));
+    auto lamp = [this]() {
+        for (int i = int(m_stub->m_feedback.size()) - 1; i >= 0; --i)
+            if (m_stub->m_feedback.at(i).first == 198u)
+                return int(m_stub->m_feedback.at(i).second);
+        return -1;
+    };
+
+    // Let go while a setup holds the lights: out when it lets go.
+    m_stub->m_feedback.clear();
+    QVERIFY(fp.raw(QByteArray::fromHex("90467f")));
+    QCOMPARE(lamp(), 127);
+    iom->setSetupListening(0);
+    QVERIFY(fp.raw(QByteArray::fromHex("904600")));
+    iom->setSetupListening(UINT_MAX);
+    settle();
+    QVERIFY2(lamp() == 0, qPrintable(QStringLiteral("Shift lamp left at %1 after the setup let go").arg(lamp())));
+
+    // The board found again with Shift down: out.
+    m_stub->m_feedback.clear();
+    QVERIFY(fp.raw(QByteArray::fromHex("90467f")));
+    QCOMPARE(lamp(), 127);
+    emit iom->inputDeviceConnected(0, iom->inputPatch(0)->pluginName(), iom->inputPatch(0)->inputName());
+    settle();
+    QVERIFY2(lamp() == 0, qPrintable(QStringLiteral("Shift lamp left at %1 after the board was found again").arg(lamp())));
+    QVERIFY(fp.raw(QByteArray::fromHex("904600")));
+
+    // Held, the desk's roles cleared, then let go: out.
+    m_stub->m_feedback.clear();
+    QVERIFY(fp.raw(QByteArray::fromHex("90467f")));
+    QCOMPARE(lamp(), 127);
+    for (DeskRecord::Role r : DeskRecord::roles())
+        desk->setBinding(r, DeskRecord::Binding());
+    QVERIFY(!desk->anySet());
+    QVERIFY(fp.raw(QByteArray::fromHex("904600")));
+    settle();
+    QVERIFY2(lamp() == 0, qPrintable(QStringLiteral("Shift lamp left at %1 with the roles cleared").arg(lamp())));
+}
+
 void SurfaceSim_Test::theBoardLogSaysWhatTheBoardSentAndWasSent()
 {
     const QString fp = QStringLiteral("PreSonus FaderPort 2");

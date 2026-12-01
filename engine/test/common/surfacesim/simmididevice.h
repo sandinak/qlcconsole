@@ -147,6 +147,17 @@ public:
      *  these boards send each status byte). */
     bool raw(const QByteArray &midi) override
     {
+        if (!arrive(midi))
+            return false;
+        settle();
+        return true;
+    }
+
+    /** raw() with nothing taken by hand afterwards: the values wait in the
+     *  input patch for the app's own frames (a running MasterTimer and its
+     *  universe threads), as a real board's do. */
+    bool arrive(const QByteArray &midi)
+    {
         if (line() < 0)
             return fail(QStringLiteral("sent while unplugged"));
         int i = 0;
@@ -171,7 +182,6 @@ public:
             }
             i += len;
         }
-        settle();
         return true;
     }
 

@@ -32,10 +32,12 @@
 #include "inputoutputmap.h"
 #include "surfacemap.h"
 #include "inputpatch.h"
+#include "qlcioplugin.h"
 #include "surfacepages.h"
 #include "controlmap.h"
 #include "doc.h"
 #include "surfacesetup.h"
+#include "deskrecord.h"
 #include "surfaceautopatch.h"
 #include "qlcinputprofile.h"
 #include "outputpatch.h"
@@ -281,6 +283,8 @@ void SurfaceChips::setChipHeight(int h)
         b->setFixedHeight(h);
     for (QToolButton *b : std::as_const(m_menuButtons))
         b->setFixedHeight(h);
+    if (m_unpluggedChip != nullptr)
+        m_unpluggedChip->setFixedHeight(h);
 }
 
 void SurfaceChips::rebuild()
@@ -290,10 +294,30 @@ void SurfaceChips::rebuild()
     m_chips.clear();
     qDeleteAll(m_menuButtons);
     m_menuButtons.clear();
+    delete m_unpluggedChip;
+    m_unpluggedChip = nullptr;
+    // An unplugged list open: it said what was; closed, a click opens the new one.
+    if (m_lastMenu != nullptr && m_lastMenu->objectName() == QLatin1String("footerSurfacesUnpluggedMenu"))
+        m_lastMenu->close();
     InputOutputMap *iom = m_doc->inputOutputMap();
+    /* A chip is a board's, not a universe's (the bench, build 5368: the
+       FaderPort's feedback unpatched and patched again, and the footer had
+       two FaderPort chips). A board is its plugin's line: two of one model
+       are two lines of one name, and two chips. */
+    QList<InputPatch *> live;
+    auto sameBoard = [](const InputPatch *a, const InputPatch *b) {
+        return a->plugin() == b->plugin() && a->input() == b->input();
+    };
     for (quint32 u : SurfaceMaps::surfaceUniverses(m_doc))
     {
-        const SurfaceLayout layout = SurfaceLayout::forProfile(iom->inputPatch(u)->profileName());
+        InputPatch *ip = iom->inputPatch(u);
+        bool shown = false;
+        for (const InputPatch *seen : std::as_const(live))
+            shown = shown || sameBoard(seen, ip);
+        if (shown)
+            continue;       // on an earlier universe's chip already
+        live << ip;
+        const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
         QToolButton *b = new QToolButton(this);
         b->setObjectName(QStringLiteral("footerSurface%1").arg(u));
         b->setAutoRaise(true);
@@ -348,9 +372,11 @@ void SurfaceChips::rebuild()
         m_menuButtons.insert(u, m);
     }
     /* A board unplugged: its universe keeps its patch (offline) and takes
-       it back when the board is plugged in again. Its chip stays, greyed,
-       saying so (bench 5: the chip did not change when the APC40 was
-       unplugged), with no map or menu: nothing on it answers now. */
+       it back when the board is plugged in again. The unplugged ones fold
+       into ONE grey chip after the live ones ("2 boards unplugged"; board
+       Q393 A): a click lists each with what it was set up as. Plugged back
+       in, a board's own chip comes back in its universe's place. */
+    m_unplugged.clear();
     for (quint32 u = 0; u < iom->universesCount(); ++u)
     {
         Universe *uni = iom->universe(u);
@@ -360,32 +386,112 @@ void SurfaceChips::rebuild()
         {
             if (op.tag != Universe::InputPatchTag || op.uid.isEmpty())
                 continue;
+            /* The board connected and live on another universe is not
+               unplugged: an older record of it, not a second board. One
+               live of the same name that was here when it went (another of
+               one model) is another board: its record still counts. */
+            bool liveElsewhere = false;
+            for (quint32 v : SurfaceMaps::surfaceUniverses(m_doc))
+            {
+                const InputPatch *ip = iom->inputPatch(v);
+                if (ip->plugin() == nullptr || ip->plugin()->name() != op.plugin || ip->inputName() != op.uid)
+                    continue;
+                // A twin: by its device id where the plugin has one, else by where it stayed live.
+                const bool twin = ip->deviceId() != 0 ? op.notTheDevice.contains(ip->deviceId())
+                                                      : op.twinsLiveOn.contains(v);
+                if (!twin)
+                    liveElsewhere = true;
+            }
+            if (liveElsewhere)
+                continue;
             const SurfaceLayout layout = SurfaceLayout::forProfile(op.profile);
             if (!layout.isValid())
                 continue;
-            QToolButton *b = new QToolButton(this);
-            b->setObjectName(QStringLiteral("footerSurface%1").arg(u));
-            b->setAutoRaise(true);
-            const QColor grey = b->palette().color(QPalette::Disabled, QPalette::WindowText);
-            b->setIcon(boardIcon(grey));
-            b->setIconSize(QSize(14, 14));
-            b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-            b->setProperty("helpTopic", QStringLiteral("control-surfaces.md#the-surface-map"));
-            b->setProperty("notConnected", true);
-            // A state, as the Desk chip says one ("Desk: APC64 not connected"), not a command.
-            const QString state = tr("%1: not connected").arg(layout.shortName());
-            b->setText(state);
-            b->setToolTip(tr("%1 (%2) is not connected. Universe %3 keeps its patch and takes it back by "
-                             "itself when it is plugged in again.").arg(layout.name(), op.uid).arg(u + 1));
-            b->setAccessibleName(tr("%1, not connected").arg(layout.name()));
-            b->setStyleSheet(QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; color: %1; }")
-                                 .arg(grey.name()));
-            if (m_height > 0)
-                b->setFixedHeight(m_height);
-            m_box->addWidget(b);
-            m_chips.insert(u, b);
+            // Each universe's record is a board (twins are two records of one name).
+            m_unplugged << Unplugged{ u, layout.shortName(), layout.name(), op.plugin, op.uid, op.profile };
             break;
         }
     }
-    setVisible(!m_chips.isEmpty());
+    if (!m_unplugged.isEmpty())
+    {
+        QToolButton *b = new QToolButton(this);
+        b->setObjectName(QStringLiteral("footerSurfacesUnplugged"));
+        b->setAutoRaise(true);
+        const QColor grey = b->palette().color(QPalette::Disabled, QPalette::WindowText);
+        b->setIcon(boardIcon(grey));
+        b->setIconSize(QSize(14, 14));
+        b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        b->setCursor(Qt::PointingHandCursor);
+        b->setProperty("helpTopic", QStringLiteral("control-surfaces.md#the-surface-map"));
+        b->setProperty("notConnected", true);
+        // A state, as the Desk chip says one, not a command.
+        b->setText(unpluggedText());
+        QStringList names;
+        for (const Unplugged &x : std::as_const(m_unplugged))
+            names << tr("%1 (universe %2)").arg(x.device).arg(x.universe + 1);
+        b->setToolTip(tr("Not connected: %1. Each universe keeps its patch and takes it back by itself when "
+                         "its board is plugged in again; click for the list.").arg(names.join(QStringLiteral(", "))));
+        b->setAccessibleName(unpluggedText());
+        b->setStyleSheet(QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; color: %1; }")
+                             .arg(grey.name()));
+        if (m_height > 0)
+            b->setFixedHeight(m_height);
+        connect(b, &QToolButton::clicked, this, [this]() {
+            m_lastMenu = unpluggedMenu();
+            if (QMenu *menu = m_lastMenu)
+            {
+                menu->setAttribute(Qt::WA_DeleteOnClose);
+                if (m_unpluggedChip != nullptr)
+                    menu->popup(m_unpluggedChip->mapToGlobal(QPoint(0, m_unpluggedChip->height())));
+            }
+        });
+        m_box->addWidget(b);
+        m_unpluggedChip = b;
+    }
+    setVisible(!m_chips.isEmpty() || m_unpluggedChip != nullptr);
+}
+
+QString SurfaceChips::unpluggedText() const
+{
+    if (m_unplugged.isEmpty())
+        return QString();
+    // Named as the notice and the Desk chip name it: its port ("APC40 mkII").
+    if (m_unplugged.size() == 1)
+        return tr("1 board unplugged: %1").arg(m_unplugged.first().device);
+    return tr("%1 boards unplugged").arg(m_unplugged.size());
+}
+
+QStringList SurfaceChips::unpluggedLines() const
+{
+    DeskRecord *desk = m_doc->deskRecord();
+    QStringList out;
+    for (const Unplugged &x : m_unplugged)
+    {
+        // The desk's roles waiting on this universe (DeskRecord::rolesOn(): its last universe first).
+        QStringList roles;
+        if (desk != nullptr)
+            for (DeskRecord::Role r : desk->rolesOn(x.universe))
+                roles << DeskRecord::roleName(r);
+        QString line = tr("%1: universe %2, set up as %3")
+                           .arg(x.device).arg(x.universe + 1).arg(x.profile);
+        if (!roles.isEmpty())
+            line += tr("; this computer's %1").arg(roles.join(QStringLiteral(", ")));
+        out << line;
+    }
+    return out;
+}
+
+QMenu *SurfaceChips::unpluggedMenu()
+{
+    if (m_unplugged.isEmpty())
+        return nullptr;
+    QMenu *menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("footerSurfacesUnpluggedMenu"));
+    menu->setToolTipsVisible(true);
+    for (const QString &line : unpluggedLines())
+    {
+        QAction *a = menu->addAction(line);
+        a->setEnabled(false);       // a state to read: it comes back by itself when plugged in
+    }
+    return menu;
 }

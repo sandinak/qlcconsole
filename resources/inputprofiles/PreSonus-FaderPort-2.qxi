@@ -44,6 +44,7 @@
  <Channel Number="198">
   <Name>Shift</Name>
   <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="202">
   <Name>Read</Name>

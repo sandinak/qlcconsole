@@ -144,9 +144,14 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
            pairs it just after the input, when the motor was sent nowhere):
            its motor fader is sent the master now (the virtual bench,
            2026-11-27: the FaderPort plugged in was never sent it). */
+        // A controller's setup let go of a board's lights: a Shift lamp it kept lit goes out.
+        connect(iom, &InputOutputMap::boardLampsReleased, this, [this](quint32 universe) {
+            if (!m_shiftDown.contains(universe))
+                shiftLampOff(universe);
+        });
         connect(iom, &InputOutputMap::feedbackPatchChanged, this, [this](quint32 universe) {
             if (isLive(GrandMaster) && m_universes[GrandMaster] == universe)
-                sendGrandMasterToMotor();
+                sendGrandMasterToMotor(true);       // the plug-in's re-arm, completed
         });
         /* A motor fader as the Grand Master follows the master when
            something else moves it (the footer, a VC slider, a fade). */
@@ -900,6 +905,7 @@ void DeskRecord::forgetHeld(quint32 universe)
         if (quint32(k >> 32) == universe)
             m_down.remove(k);
     m_shiftDown.remove(universe);
+    shiftLampOff(universe);
     for (const quint64 k : m_chordDown.keys())
         if (quint32(k >> 32) == universe)
             m_chordDown.remove(k);
@@ -1375,10 +1381,10 @@ void DeskRecord::rearmGrandMaster()
     m_gmPickup.rearm(now());
     notifyGrandMasterWaiting();
     // A motor fader is sent to the master: it is picked up when it arrives.
-    sendGrandMasterToMotor();
+    sendGrandMasterToMotor(true);
 }
 
-void DeskRecord::sendGrandMasterToMotor()
+void DeskRecord::sendGrandMasterToMotor(bool parks)
 {
     if (m_gmFromFader || m_gmTouched || m_doc == nullptr || !isLive(GrandMaster))
         return;
@@ -1393,13 +1399,26 @@ void DeskRecord::sendGrandMasterToMotor()
     const quint32 channel = m_bindings[GrandMaster].channel;
     /* A motor fader is driven to the master; a touch strip shows it as its
        lit dot (the pick-up's target). */
-    if (iom->faderFact(universe, channel) != FaderFact::Motorised && !touchStripGrandMaster())
+    const bool motor = iom->faderFact(universe, channel) == FaderFact::Motorised;
+    if (!motor && !touchStripGrandMaster())
         return;
     const int gm = iom->grandMasterValue();
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
         ss->boardLog()->note(universe, tr("Motor fader sent to the Grand Master, %1 % (%2)")
                                            .arg(qRound(gm * 100.0 / 255.0)).arg(gm));
-    iom->sendFeedBack(universe, channel, gm, QVariant());
+    /* Parked on a board with a touch sensor (the FaderPort 2): the hand's
+       next value, near the master, picks up from where the motor put it.
+       A sent message is no proof the fader moved (a closed line, the
+       P1-M's master fader while its Master key is dark), so it is the
+       hand's value that says so (GrandMasterPickup::motorAt()). A board
+       with no touch sensor never: a hand resting on it is taken for gone
+       after a moment, and the motor sent against it. A touch strip's dot
+       is only a light. */
+    const SurfaceLayout lay = layoutOf(universe);
+    const bool touchSensor = lay.isValid() && lay.gmTouchChannel() != kInvalid;
+    if (iom->sendFeedBack(universe, channel, gm, QVariant()) && parks && motor && touchSensor
+        && !touchStripGrandMaster())
+        m_gmPickup.motorAt(gm);
 }
 
 bool DeskRecord::touchStripGrandMaster() const
@@ -1574,7 +1593,48 @@ void DeskRecord::handReleased()
        back there when let go: send it where the master is now, so it stays
        (a hand that moved it is the master's value; a move still waiting to
        pick up is NOT echoed as taken: the master has not moved to it). */
-    sendGrandMasterToMotor();
+    sendGrandMasterToMotor(true);
+}
+
+void DeskRecord::lampShift(quint32 universe, quint32 channel, bool down)
+{
+    if (!down)
+    {
+        shiftLampOff(universe);
+        return;
+    }
+    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    QLCInputProfile *profile = ip != nullptr ? ip->profile() : nullptr;
+    QLCInputChannel *ich = profile != nullptr ? profile->channel(channel) : nullptr;
+    // Only a board that lights nothing there itself, with a lamp in its profile.
+    if (ich == nullptr || !layoutOf(universe).shiftLamp()
+        || (ich->lowerValue() == 0 && ich->upperValue() == UCHAR_MAX))
+        return;
+    if (iom->sendFeedBack(universe, channel, ich->upperValue(), profile->channelExtraParams(ich)))
+        m_shiftLit.insert(universe);
+}
+
+void DeskRecord::shiftLampOff(quint32 universe)
+{
+    /* Every way a Shift stops being held ends dark: its release, the board
+       gone or back (forgetHeld()), the desk no longer listening (its roles
+       cleared). Refused while a controller's setup holds the board's
+       lights: tried again when it lets go (boardLampsReleased). */
+    if (!m_shiftLit.contains(universe))
+        return;
+    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    QLCInputProfile *profile = ip != nullptr ? ip->profile() : nullptr;
+    const quint32 channel = layoutOf(universe).shiftChannel();
+    QLCInputChannel *ich = profile != nullptr ? profile->channel(channel) : nullptr;
+    if (ich == nullptr)
+    {
+        m_shiftLit.remove(universe);    // no board there now: nothing to light
+        return;
+    }
+    if (iom->sendFeedBack(universe, channel, ich->lowerValue(), profile->channelExtraParams(ich)))
+        m_shiftLit.remove(universe);
 }
 
 void DeskRecord::grandMaster(uchar value)
@@ -2243,7 +2303,13 @@ void DeskRecord::updateConnections()
     if (want)
         connect(iom, &InputOutputMap::inputValueChanged, this, &DeskRecord::handleInput);
     else
+    {
         disconnect(iom, &InputOutputMap::inputValueChanged, this, &DeskRecord::handleInput);
+        // Deaf now: a Shift held is never heard let go.
+        m_shiftDown.clear();
+        for (const quint32 u : m_shiftLit.values())
+            shiftLampOff(u);
+    }
     m_inputConnected = want;
 }
 
@@ -2283,6 +2349,12 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
     Role role = Stop;
     const bool desk = isDeskControl(universe, channel, &role);
 
+    // Shift let go with the desk's roles cleared meanwhile: its lamp still goes out.
+    if (value == 0 && !anySet() && m_shiftLit.contains(universe) && channel == layoutOf(universe).shiftChannel())
+    {
+        m_shiftDown.remove(universe);
+        shiftLampOff(universe);
+    }
     /* The board's Shift key and its fader's touch sensor: not roles, but
        the guards and the motor read them. */
     if (anySet())
@@ -2294,6 +2366,7 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
                 m_shiftDown.insert(universe);
             else
                 m_shiftDown.remove(universe);
+            lampShift(universe, channel, value > 0);
         }
         if (lay.isValid() && lay.gmTouchChannel() != kInvalid && channel == lay.gmTouchChannel()
             && isLive(GrandMaster) && m_universes[GrandMaster] == universe)

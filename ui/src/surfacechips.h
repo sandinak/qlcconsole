@@ -28,6 +28,7 @@
 #include <QHash>
 #include <QPointer>
 #include <QMenu>
+#include <QStringList>
 
 #include "qlcui_export.h"
 
@@ -46,8 +47,11 @@ class Doc;
  * surfaceUniverses()), named as its type is ("APC40", "PMJ"); a click
  * opens its map in Connections ▸ Control surfaces. A board with surface
  * pages says the page on now ("APC40 · Move"). A chip as the footer's
- * others are (DeskChip: a flat QToolButton, bold, 6 px padding). Hidden
- * while there is none.
+ * others are (DeskChip: a flat QToolButton, bold, 6 px padding). One
+ * chip per board, never per universe record. The boards unplugged (their
+ * patches kept offline) fold into one grey chip after the others, "2
+ * boards unplugged"; its click lists them (board Q393 A). Hidden while
+ * there is none.
  */
 class QLC_UI_EXPORT SurfaceChips final : public QWidget
 {
@@ -58,7 +62,8 @@ public:
 
     /** The generic controller glyph on each chip. */
     static QIcon boardIcon(const QColor &colour, int size = 14);
-    /** The chip of @p universe; null when it has none. */
+    /** The chip of @p universe's board; null when it has none (an
+     *  unplugged board is in unpluggedChip(), not here). */
     QToolButton *chip(quint32 universe) const { return m_chips.value(universe); }
     QList<quint32> universes() const { return m_chips.keys(); }
     /** Each chip's height (the footer's line). */
@@ -75,6 +80,23 @@ public:
     QMenu *boardMenu(quint32 universe);
     /** The ▾ beside @p universe's chip (its board menu). */
     QToolButton *menuButton(quint32 universe) const { return m_menuButtons.value(universe); }
+    /** The one grey chip for every unplugged board ("2 boards unplugged",
+     *  board Q393 A); null while none is. */
+    QToolButton *unpluggedChip() const { return m_unpluggedChip; }
+    /** Its words: "1 board unplugged: APC40", "2 boards unplugged". */
+    QString unpluggedText() const;
+    /** What its click lists: each board, its universe and what it was set up as. */
+    QStringList unpluggedLines() const;
+    /** That list as a menu (the chip's click); null while none is unplugged. The caller owns it. */
+    QMenu *unpluggedMenu();
+    /** The universes of the boards it lists, in order. */
+    QList<quint32> unpluggedUniverses() const
+    {
+        QList<quint32> out;
+        for (const Unplugged &x : m_unplugged)
+            out << x.universe;
+        return out;
+    }
     /** The board menu opened last (tests); null once closed. */
     QMenu *lastMenu() const { return m_lastMenu; }
 
@@ -99,6 +121,14 @@ private:
     QHBoxLayout *m_box;
     QMap<quint32, QToolButton *> m_chips;
     QMap<quint32, QToolButton *> m_menuButtons;
+    /** A board unplugged, its patch kept on its universe. */
+    struct Unplugged
+    {
+        quint32 universe;
+        QString shortName, name, plugin, device, profile;
+    };
+    QList<Unplugged> m_unplugged;
+    QToolButton *m_unpluggedChip = nullptr;
     QPointer<QMenu> m_lastMenu;
     /** Whether widget point @p x of @p universe's chip is on the page name. */
     bool onPageName(quint32 universe, int x) const;

@@ -713,7 +713,15 @@ native mode; patch it on that channel with the profile **PreSonus FaderPort
   the fader stays where you left it instead of driving back to the last
   place the app sent it. A board with no touch sensor does the same a
   moment (150 ms) after the last move. A move still waiting to pick up is
-  not taken: the motor goes to the master, not to your hand.
+  not taken: the motor goes to the master, not to your hand. The board
+  never says the motor arrived (it sends only what a hand does), so after
+  a load, a replug, a wake or a hand letting go, the first move picks up
+  when it starts within 10 % of the master: the hand started from where
+  the motor put it, whichever way it goes. Starting further off (the motor
+  did not get there) it waits to pick up as before. A board with no touch
+  sensor always waits as before.
+- **Shift lights** while it is held (the board lights nothing of its own in
+  native mode; the app lights it, with the feedback line).
 - **The knob** (CC 16) is an endless one, 1 to 63 clockwise and 65 to 127
   counter-clockwise; its push is note 32.
 - **Roles** (this computer's desk, seeded the first time it is patched, as
@@ -1647,6 +1655,20 @@ profile, **Another Profile**, or **Not a Control Surface** (it is hidden on
 this computer). A board the show knows that is unplugged stays in the list,
 greyed, *not connected*.
 
+### Unplugged boards
+
+A board the show knows that is unplugged keeps its universe and its patch,
+and takes them back by itself when it is plugged in again. In the footer
+the unplugged boards fold into one grey chip after the others: **1 board
+unplugged: APC40 mkII**, or **2 boards unplugged**. Click it for the list: each
+board with its universe and the profile it was set up as, and any of this
+computer's desk roles (STOP, GO, Grand Master) it holds. A board that drops
+mid-show also gets its notice (*… disconnected*), and the chip appears or
+counts up at once. Plug a board back in and its own chip returns in its
+place; the count drops, and the grey chip goes when none is left. Every
+board stays listed in **Connections ▸ Devices** and **Control surfaces**,
+greyed while it is away.
+
 ## A board's menu and its Board Log
 
 ![The Board Log: what the board sent (IN) and was sent (OUT), with the app's own steps, and Copy for a report](../images/board-log.png)
@@ -1798,9 +1820,12 @@ Start with the app open and a show loaded, every board unplugged.
    **Connections ▸ Control surfaces** lists it *…: not set up*; click it,
    **Not a Control Surface**. *Expect:* it is gone from the list.
 2. Unplug a board that is set up. *Expect:* its row in Control surfaces is
-   grey and says *not connected*, and its footer chip stays, greyed,
-   *APC40: not connected* (no ▾); plug it back: both are back, not grey,
-   on the same universe.
+   grey and says *not connected*, and its footer chip folds into the grey
+   **1 board unplugged: APC40 mkII** chip at once (no ▾). Unplug a second board.
+   *Expect:* the same chip, now **2 boards unplugged**; click it: both are
+   listed, each with its universe and *set up as* its profile. Plug one back.
+   *Expect:* its own chip is back in its old place, not grey, on the same
+   universe, and the grey chip says **1 board unplugged: …** for the other.
 3. Click a footer chip's **Design mode** chip and then press a board's
    Stop without Shift, one after the other. *Expect:* one message at a time
    in the footer, never two drawn over each other, and never under another
@@ -1820,7 +1845,9 @@ Start with the app open and a show loaded, every board unplugged.
     **Input**). *Expect:* one feedback row (*1: …*), never a second one on
     another universe. A feedback row's own right-click ▸ **Unpatch from
     This Interface** takes that feedback off (the universe's DMX output
-    stays).
+    stays). Then patch its feedback to universe 1 again (its output line's
+    right-click ▸ **Patch a Universe Here (feedback)…**). *Expect:* still
+    one FaderPort chip in the footer, never a second.
 6. **A board patched by hand.** Patch the iCON P1-M's *Port 1* on a
     universe by hand (the pane's **Input**). *Expect:* its row in Control
     surfaces is not grey and never says *not connected* while it is
@@ -2047,7 +2074,14 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    stop needs Shift** (both ticked) in its header; **STOP** reads
    *Shift+STOP*, **Shift** is drawn as the board's own key. Untick **Stop
    needs Shift**: **Stop** alone now stops.
-14. **FaderPort Shift+Stop.** With the FaderPort holding the desk, hold
+14. **Load the show again** (or unplug the FaderPort and plug it back),
+   wait two seconds, then touch the fader and push it up from where the
+   motor put it, without first bringing it down through the master.
+   *Expect:* the Grand Master follows at once, and stops exactly where the
+   fader stops, with no second move.
+15. Hold **Shift** alone. *Expect:* its lamp lights while held and goes
+   dark when let go.
+16. **FaderPort Shift+Stop.** With the FaderPort holding the desk, hold
    **Shift** and press **Stop**. *Expect:* ALL OFF. If not, copy its Board
    Log at once for a bug report (it has the **IN** lines and why the STOP
    did nothing), with the universe(s) **Connections** shows the FaderPort

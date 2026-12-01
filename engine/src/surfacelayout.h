@@ -286,6 +286,10 @@ public:
      *  near the master (DeskRecord, GrandMasterPickup::touchBegan()). Needs
      *  a gmTouch. */
     bool touchPicksUp() const { return m_touchPickup; }
+    /** The board lights nothing of its own on its Shift key: the app lights
+     *  it while Shift is held ("shiftLamp": the FaderPort 2 in native mode).
+     *  A board that lights its own, or has no lamp there, never says it. */
+    bool shiftLamp() const { return m_shiftLamp; }
     /** The board's stop chord ("stopChord": [a, b], profile channels): the
      *  controls that stop only when held together, in either order (the P1-M's
      *  STOP + RECORD, the PMJ's Set + O). Empty: none. The one two-control
@@ -359,6 +363,7 @@ private:
     quint32 m_shift = 0xFFFFFFFF;
     quint32 m_gmTouch = 0xFFFFFFFF;
     bool m_touchPickup = false;
+    bool m_shiftLamp = false;
     QList<quint32> m_stopChord;
     bool m_guardStop = false;
     bool m_guardRelease = false;
