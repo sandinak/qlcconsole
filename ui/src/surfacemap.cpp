@@ -994,6 +994,35 @@ void SurfaceMapView::paintSub(QPainter &p, const SurfaceLayout::Control &c, cons
     m_subPainted.insert(c.channel, shown);
 }
 
+/* A key too small for its words (the APC mini's 7 mm Scene and Track keys) has them
+   printed beside it, as the board itself does: to its right, else under it (unless its
+   second job is there), on free board only -- never over another control or off the board. */
+QRectF SurfaceMapView::freeBeside(const SurfaceLayout::Control &c, const QRectF &r, const QSizeF &need) const
+{
+    const QRectF board = toWidget(QRectF(QPointF(0, 0), m_layout.size()))
+                             .adjusted(-kMargin / 2.0, -kMargin / 2.0, kMargin / 2.0, kMargin / 2.0);
+    // Taller than the key: it grows upward, so it stays clear of the words under the next key.
+    const qreal y = qMin(r.center().y() - need.height() / 2.0, r.bottom() - need.height());
+    QList<QRectF> places = { QRectF(r.right() + 3, y, need.width(), need.height()) };
+    if (!m_subPainted.contains(c.channel))
+        places << QRectF(r.center().x() - need.width() / 2.0, r.bottom() + 2, need.width(), need.height());
+    for (const QRectF &at : std::as_const(places))
+    {
+        if (!board.contains(at))
+            continue;
+        bool clear = true;
+        for (const SurfaceLayout::Control &o : m_layout.controls())
+            if (o.channel != c.channel && at.intersects(toWidget(o.rect)))
+            {
+                clear = false;
+                break;
+            }
+        if (clear)
+            return at;
+    }
+    return QRectF();
+}
+
 void SurfaceMapView::paintCell(QPainter &p, int i)
 {
     const SurfaceLayout::Control &c = m_layout.controls().at(i);
@@ -1173,6 +1202,49 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         p.drawText(at, Qt::AlignCenter, valueWords);
         p.setPen(text);
     }
+    /* A key smaller than half a grid unit each way (a 7 mm key) cannot hold a word at
+       the map's key size: words that do not fit on it go beside it (freeBeside()), on one
+       line, else on two broken at a space or after a "+", from the key size down to 8 px. */
+    const bool tinyKey = !c.isFader() && !c.turns() && c.shape != SurfaceLayout::Round
+                         && c.rect.width() <= 0.45 && c.rect.height() <= 0.45;
+    auto drawBeside = [&](const QString &shown, bool bold) {
+        if (!tinyKey || shown.isEmpty())
+            return false;
+        QString two = shown;
+        if (two.contains(QLatin1Char('+')))
+            two.replace(QLatin1Char('+'), QStringLiteral("+\n"));
+        else if (two.indexOf(QLatin1Char(' ')) > 0)
+            two[two.indexOf(QLatin1Char(' '))] = QLatin1Char('\n');
+        QFont bf = font();
+        bf.setBold(bold);
+        for (int size = qMax(8, int(s * 0.2)); size >= 8; --size)
+        {
+            bf.setPixelSize(size);
+            const QFontMetricsF fm(bf);
+            for (int n = 0; n < (two == shown ? 1 : 2); ++n)
+            {
+                const QString &lines = n == 0 ? shown : two;
+                qreal wide = 0;
+                const QStringList parts = lines.split(QLatin1Char('\n'));
+                for (const QString &l : parts)
+                    wide = qMax(wide, fm.horizontalAdvance(l));
+                const QRectF at = freeBeside(c, r, QSizeF(wide + 2, fm.lineSpacing() * parts.size() + 1));
+                if (at.isNull())
+                    continue;
+                p.save();
+                p.setFont(bf);
+                p.setPen(QColor(0xdc, 0xe1, 0xe8));
+                const bool right = at.left() > r.right();
+                p.drawText(at, (right ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter, lines);
+                p.restore();
+                const QString painted = parts.join(QLatin1Char(' '));
+                m_spilled.insert(c.channel, at);
+                markCut(c.channel, painted, painted, bf, wide + 2);
+                return true;
+            }
+        }
+        return false;
+    };
     /* A mixer board's small keys and screen panels: the label is the size of the board's
        printed keys (the map's key size, never under 8 px), one line, stepped down a pixel
        at a time to fit its key. A bound job that still does not fit is its short word
@@ -1236,6 +1308,9 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
                       << (c.legend.isEmpty() ? QString() : c.legend) << abbreviate(shortFace(c.face))
                       << abbreviate(dropNumber(c.face)) << c.face.section(QLatin1Char(' '), -1) << c.face.left(1);
             }
+            // A tiny key: its whole words beside it first, then each shorter form on it, else beside it.
+            if (tinyKey)
+                tries.prepend(read);
             for (const QString &cand : std::as_const(tries))
             {
                 if (cand.isEmpty())
@@ -1246,6 +1321,8 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
                     draw(cand, tf);
                     return;
                 }
+                if (drawBeside(cand, false))
+                    return;
             }
             if (c.face.size() <= 2 && words.isEmpty())
             {
@@ -1308,6 +1385,9 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         f.setBold(true);
         f.setPixelSize(qMax(11, int(qMin(textRect.height() * 0.5, s * 0.34))));
         f = fitted(f, words, textRect.width());
+        // A tiny key ("Shift+STOP" on the APC mini's 7 mm Scene 8): the words whole, beside it.
+        if (QFontMetricsF(f).horizontalAdvance(words) > textRect.width() && drawBeside(words, true))
+            return;
         if (QFontMetricsF(f).horizontalAdvance(words) > textRect.width())
         {
             /* A small key ("Shift+STOP"): on two lines, broken
