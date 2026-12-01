@@ -44,8 +44,13 @@
 #include <QFileInfo>
 #include <QTreeWidget>
 #include <QUrl>
+#include <QPainter>
+#include <QPainterPath>
+#include <QKeyEvent>
+#include <QApplication>
 
 #include "mainbar.h"
+#include "transportclick.h"
 #include "qlcfile.h"
 #include "functioneditorguard.h"
 #include "functionselection.h"
@@ -256,6 +261,10 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
         keys.clearSelection = [this]() { m_showview->scene()->clearSelection(); };
         EditKeys::install(m_showview, keys);
     }
+    // The transport's keys on the timeline: Return to the start, C cycle.
+    m_showview->installEventFilter(this);
+    connect(m_showview, &MultiTrackView::cycleRangeDragged,
+            this, &ShowManager::slotCycleDragged);
     connect(m_showview, SIGNAL(addAtRequested(quint32,Track*)),
             this, SLOT(slotAddAtRequested(quint32,Track*)));
     connect(m_showview, SIGNAL(newTrackRequested()),
@@ -461,11 +470,17 @@ void ShowManager::initActions()
     connect(m_stopAction, SIGNAL(triggered(bool)),
             this, SLOT(slotStopPlayback()));
 
+    // The play chip: Play when stopped, Stop while it plays (Space too).
+    // updatePlayStopChip() keeps its word and icon on the real state.
     m_playAction = new QAction(QIcon(":/player_play.png"),
                                  tr("&Play"), this);
     m_playAction->setShortcut(QKeySequence("SPACE"));
     connect(m_playAction, SIGNAL(triggered(bool)),
-            this, SLOT(slotStartPlayback()));
+            this, SLOT(slotPlayStop()));
+    // On the page itself too: Space works while the tab is up even where
+    // the chip is out of sight (a narrow window, timecode follow).
+    addAction(m_playAction);
+    addAction(m_stopAction);
 
     m_followMtcAction = new QAction(QIcon(":/clock.png"),
                                  tr("Follow &MIDI Time Code"), this);
@@ -610,16 +625,19 @@ void ShowManager::initToolbar()
     QHBoxLayout *manualLay = new QHBoxLayout(m_transportManualWidget);
     manualLay->setContentsMargins(0, 0, 0, 0);
 
-    // Play/Pause is the primary (single-click) action; Stop — a full
-    // stop-and-rewind, distinct from pausing in place — lives in the dropdown
-    // so the two don't need separate toolbar buttons.
+    // Play/Stop is the primary (single-click) action and says what a press
+    // does; the dropdown's Stop also goes back to 0 from a stopped show.
     m_playStopButton = new QToolButton(m_transportManualWidget);
+    m_playStopButton->setObjectName(QStringLiteral("transportPlay"));
     m_playStopButton->setDefaultAction(m_playAction);
     m_playStopButton->setPopupMode(QToolButton::MenuButtonPopup);
     QMenu *playStopMenu = new QMenu(m_playStopButton);
     playStopMenu->addAction(m_stopAction);
     m_playStopButton->setMenu(playStopMenu);
     manualLay->addWidget(m_playStopButton);
+
+    // Go to start before the chip; cycle, A / B, count-in and click after it.
+    initTransportBar(manualLay);
 
     manualLay->addWidget(new QLabel(tr("Time division:"), m_transportManualWidget));
 
@@ -638,12 +656,15 @@ void ShowManager::initToolbar()
     m_bpmField->setMinimum(10);
     m_bpmField->setMaximum(240);
     m_bpmField->setValue(120);
-    m_bpmField->setEnabled(false);
+    // The tempo: the ruler's bars (a BPM time division), the count-in and
+    // the click. Editable at Time too, for the count-in and click.
+    m_bpmField->setToolTip(tr("Tempo (BPM): the ruler's bars, the count-in and the click"));
     connect(m_bpmField, SIGNAL(valueChanged(int)),
             this, SLOT(slotBPMValueChanged(int)));
     manualLay->addWidget(m_bpmField);
 
-    m_transportManualAction = m_toolbar->addWidget(m_transportManualWidget);
+    // On the transport row below (the top bar has no room for a DAW's
+    // transport at 1024 wide); see the bottom toolbar.
 
     // --- MTC-follow transport: just the timecode-offset setup, in place of
     // playback controls that would have nothing to control (the incoming
@@ -687,6 +708,17 @@ void ShowManager::initToolbar()
     layout()->addWidget(m_bottomToolbar);
     m_bottomToolbar->addAction(m_snapGridAction);
 
+    // The transport row (docs/design/TIMELINE_TRANSPORT.md): to start, the
+    // play chip, cycle, A / B, count-in, click, time division and tempo,
+    // centred as a DAW's.
+    QWidget *transportLeft = new QWidget(this);
+    transportLeft->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    m_bottomToolbar->addWidget(transportLeft);
+    m_transportManualAction = m_bottomToolbar->addWidget(m_transportManualWidget);
+    QWidget *transportRight = new QWidget(this);
+    transportRight->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    m_bottomToolbar->addWidget(transportRight);
+
     // Show the manual controls or the MTC indicator, never both — driven by
     // the show's actual follow state (also handles later toggles, e.g. from
     // a VC Show Control widget or the global footer chip).
@@ -722,6 +754,9 @@ void ShowManager::applyToolbarLabelMode()
         m_lengthButton->setToolButtonStyle(style);
     if (m_playStopButton)
         m_playStopButton->setToolButtonStyle(style);
+    for (QToolButton *b : { m_goStartButton, m_cycleButton, m_clickButton })
+        if (b != nullptr)
+            b->setToolButtonStyle(style == Qt::ToolButtonTextOnly ? style : Qt::ToolButtonIconOnly);
     if (m_followMtcButton)
         m_followMtcButton->setToolButtonStyle(style);
 }
@@ -2193,8 +2228,7 @@ void ShowManager::stopForStructuralEdit()
     {
         m_show->stop(functionParent());
         m_show->stopAndWait();
-        if (m_playAction != NULL)
-            m_playAction->setIcon(QIcon(":/player_play.png"));
+        updatePlayStopChip();
     }
 }
 
@@ -2252,12 +2286,19 @@ void ShowManager::slotDelete()
 
 void ShowManager::slotStopPlayback()
 {
-    m_playAction->setIcon(QIcon(":/player_play.png"));
+    m_lastBeat = -1;
+    if (countingIn())
+    {
+        cancelCountIn();
+        return;
+    }
     if (m_show != NULL && m_show->isRunning())
     {
         m_show->stop(functionParent());
+        updatePlayStopChip();
         return;
     }
+    updatePlayStopChip();
     m_showview->rewindCursor();
     m_timeLabel->setText("00:00:00.00");
 }
@@ -2283,7 +2324,7 @@ void ShowManager::slotStartPlayback()
     {
         cursorMovedDuringPause = false;
         m_show->start(m_doc->masterTimer(), functionParent(), m_showview->getTimeFromCursor());
-        m_playAction->setIcon(QIcon(":/player_pause.png"));
+        updatePlayStopChip();
         claimForShow();
     }
     else if (m_doc->mode() == Doc::Operate && m_show->isPaused() == false
@@ -2293,7 +2334,7 @@ void ShowManager::slotStartPlayback()
            an editor's Test): an explicit run -- it is the show now, not a
            pause. */
         claimForShow();
-        m_playAction->setIcon(QIcon(":/player_pause.png"));
+        updatePlayStopChip();
     }
     else
     {
@@ -2310,14 +2351,13 @@ void ShowManager::slotStartPlayback()
         {
             if (m_show->isPaused())
                 m_show->setPause(false);
-            m_playAction->setIcon(QIcon(":/player_pause.png"));
             claimForShow();
+            updatePlayStopChip();
             return;
         }
 
         if (m_show->isPaused())
         {
-            m_playAction->setIcon(QIcon(":/player_pause.png"));
             if (cursorMovedDuringPause)
             {
                 m_show->stop(functionParent());
@@ -2330,17 +2370,78 @@ void ShowManager::slotStartPlayback()
                 m_show->setPause(false);
             }
             claimForShow();
+            updatePlayStopChip();
         }
         else
         {
-            m_playAction->setIcon(QIcon(":/player_play.png"));
             m_show->setPause(true);
+            updatePlayStopChip();
         }
     }
 }
 
+bool ShowManager::transportPlaying() const
+{
+    // stopped(), not isRunning(): a start or stop is carried out on the next
+    // tick, and the chip follows the press at once.
+    if (m_show == NULL || m_show->stopped() || m_show->isPaused())
+        return false;
+    // Left running from Design and held in Operate: Play claims it.
+    if (m_doc->mode() == Doc::Operate && m_show->previewGate()->load())
+        return false;
+    return true;
+}
+
+void ShowManager::updatePlayStopChip()
+{
+    if (m_playAction == NULL)
+        return;
+    // Counting in is playing as far as the chip goes: a press stops it.
+    const bool playing = transportPlaying() || countingIn();
+    const QString text = playing ? tr("St&op") : tr("&Play");
+    if (m_playAction->text() == text)
+        return;
+    m_playAction->setText(text);
+    m_playAction->setIcon(QIcon(playing ? ":/player_stop.png" : ":/player_play.png"));
+    m_playAction->setToolTip(playing ? tr("Stop the show and its songs (Space)")
+                                     : tr("Play from the playhead (Space)"));
+}
+
+void ShowManager::slotPlayStop()
+{
+    // Under live timecode the timeline follows the code: Play only makes
+    // sure it rolls (slotStartPlayback), it is never stopped from here.
+    const bool followingLive = m_show != NULL && m_show->timecodeFollow()
+            && m_doc->timecodeSource() != NULL
+            && m_doc->timecodeSource()->isRunning();
+    if (countingIn())
+        slotStopPlayback();             // a Stop during the count-in cancels it
+    else if (transportPlaying() && followingLive == false)
+        slotStopPlayback();
+    else if (followingLive == false && countInBars() > 0 && m_show != NULL
+             && m_show->isRunning() == false)
+    {
+        // The count-in: bars of clicks at the tempo, then Play.
+        m_countInTotal = countInBars() * beatsPerBar();
+        m_countInLeft = m_countInTotal;
+        m_countInTimer->start(qMax(1, int(beatMs() + 0.5)));
+        slotCountInBeat();
+        updatePlayStopChip();
+    }
+    else if (m_show != NULL && m_show->isRunning() && m_show->stopped())
+    {
+        // A stop the next tick carries out: let it land, then play (else
+        // Play would find it "running" and pause it).
+        m_show->stopAndWait();
+        slotStartPlayback();
+    }
+    else
+        slotStartPlayback();
+}
+
 void ShowManager::slotShowStopped()
 {
+    updatePlayStopChip();
     slotUpdateTime(m_showview->getTimeFromCursor());
     emit timelineControlChanged();
     if (!m_boardTransport.isNull())
@@ -2349,9 +2450,341 @@ void ShowManager::slotShowStopped()
 
 void ShowManager::slotShowRunningChanged()
 {
+    updatePlayStopChip();
     emit timelineControlChanged();
     if (!m_boardTransport.isNull())
         m_boardTransport->refreshAll();
+}
+
+/*********************************************************************
+ * Transport bar (docs/design/TIMELINE_TRANSPORT.md)
+ *********************************************************************/
+
+namespace
+{
+/* The bar's own icons, drawn in the palette's text colour so they read in
+   light and dark: go to start, cycle, click (metronome). */
+QIcon transportIcon(const QString &kind)
+{
+    const int px = 40;
+    QPixmap pm(px, px);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QColor ink = QApplication::palette().color(QPalette::ButtonText);
+    p.setPen(Qt::NoPen);
+    p.setBrush(ink);
+    if (kind == QLatin1String("start"))
+    {
+        p.drawRect(QRectF(8, 9, 5, 22));
+        QPainterPath tri;
+        tri.moveTo(32, 9);
+        tri.lineTo(14, 20);
+        tri.lineTo(32, 31);
+        tri.closeSubpath();
+        p.drawPath(tri);
+    }
+    else if (kind == QLatin1String("cycle"))
+    {
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(ink, 4, Qt::SolidLine, Qt::RoundCap));
+        p.drawArc(QRectF(7, 9, 26, 22), 30 * 16, 300 * 16);
+        p.setPen(Qt::NoPen);
+        p.setBrush(ink);
+        QPainterPath head;
+        head.moveTo(36, 8);
+        head.lineTo(36, 20);
+        head.lineTo(25, 13);
+        head.closeSubpath();
+        p.drawPath(head);
+    }
+    else // click: a metronome
+    {
+        QPainterPath body;
+        body.moveTo(14, 6);
+        body.lineTo(26, 6);
+        body.lineTo(33, 34);
+        body.lineTo(7, 34);
+        body.closeSubpath();
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(ink, 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPath(body);
+        p.drawLine(QPointF(20, 28), QPointF(29, 9));
+        p.setPen(Qt::NoPen);
+        p.setBrush(ink);
+        p.drawEllipse(QPointF(25, 17), 3.5, 3.5);
+    }
+    return QIcon(pm);
+}
+}
+
+void ShowManager::initTransportBar(QHBoxLayout *lay)
+{
+    QWidget *host = m_transportManualWidget;
+
+    m_goStartAction = new QAction(transportIcon(QStringLiteral("start")), tr("To Start"), this);
+    m_goStartAction->setToolTip(tr("The playhead to the start (Return in the timeline). "
+                                   "A playing show plays on from there."));
+    connect(m_goStartAction, &QAction::triggered, this, &ShowManager::slotGoToStart);
+    m_goStartButton = new QToolButton(host);
+    m_goStartButton->setObjectName(QStringLiteral("transportStart"));
+    m_goStartButton->setDefaultAction(m_goStartAction);
+    m_goStartButton->setAutoRaise(true);
+    lay->insertWidget(0, m_goStartButton);
+
+    m_cycleAction = new QAction(transportIcon(QStringLiteral("cycle")), tr("Cycle"), this);
+    m_cycleAction->setCheckable(true);
+    m_cycleAction->setToolTip(tr("Cycle: play A to B over and over, songs and cues together "
+                                 "(C in the timeline). Shift-drag on the ruler to set it."));
+    connect(m_cycleAction, &QAction::toggled, this, &ShowManager::slotCycleToggled);
+    m_cycleButton = new QToolButton(host);
+    m_cycleButton->setObjectName(QStringLiteral("transportCycle"));
+    m_cycleButton->setDefaultAction(m_cycleAction);
+    m_cycleButton->setAutoRaise(true);
+    lay->addWidget(m_cycleButton);
+
+    m_cycleAButton = new QToolButton(host);
+    m_cycleAButton->setObjectName(QStringLiteral("transportCycleA"));
+    m_cycleAButton->setText(QStringLiteral("A"));
+    m_cycleAButton->setToolTip(tr("The cycle starts at the playhead"));
+    m_cycleAButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    connect(m_cycleAButton, &QToolButton::clicked, this, &ShowManager::slotSetCycleA);
+    lay->addWidget(m_cycleAButton);
+
+    m_cycleBButton = new QToolButton(host);
+    m_cycleBButton->setObjectName(QStringLiteral("transportCycleB"));
+    m_cycleBButton->setText(QStringLiteral("B"));
+    m_cycleBButton->setToolTip(tr("The cycle ends at the playhead"));
+    m_cycleBButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    connect(m_cycleBButton, &QToolButton::clicked, this, &ShowManager::slotSetCycleB);
+    lay->addWidget(m_cycleBButton);
+
+    m_countInCombo = new QComboBox(host);
+    m_countInCombo->setObjectName(QStringLiteral("transportCountIn"));
+    m_countInCombo->addItem(tr("No count-in"), 0);
+    m_countInCombo->addItem(tr("Count 1 bar"), 1);
+    m_countInCombo->addItem(tr("Count 2 bars"), 2);
+    m_countInCombo->addItem(tr("Count 4 bars"), 4);
+    m_countInCombo->setToolTip(tr("Count-in: bars of clicks at the tempo before Play rolls"));
+    m_countInCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    lay->addWidget(m_countInCombo);
+
+    m_clickAction = new QAction(transportIcon(QStringLiteral("click")), tr("Click"), this);
+    m_clickAction->setCheckable(true);
+    m_clickAction->setToolTip(tr("Click: a metronome on every beat while the show plays"));
+    connect(m_clickAction, &QAction::toggled, this, [this](bool) { m_lastBeat = -1; });
+    m_clickButton = new QToolButton(host);
+    m_clickButton->setObjectName(QStringLiteral("transportClick"));
+    m_clickButton->setDefaultAction(m_clickAction);
+    m_clickButton->setAutoRaise(true);
+    lay->addWidget(m_clickButton);
+
+    m_click = new TransportClick(this);
+    // Each click flashes the position display.
+    connect(m_click, &TransportClick::clicked, this, [this](bool accent) {
+        if (m_timeLabel == NULL)
+            return;
+        m_timeLabel->setStyleSheet(accent ? QStringLiteral("color: #e8a317;")
+                                          : QStringLiteral("color: #4a90d9;"));
+        QTimer::singleShot(90, m_timeLabel, [this]() { m_timeLabel->setStyleSheet(QString()); });
+    });
+
+    m_countInTimer = new QTimer(this);
+    m_countInTimer->setTimerType(Qt::PreciseTimer);
+    connect(m_countInTimer, &QTimer::timeout, this, &ShowManager::slotCountInBeat);
+}
+
+int ShowManager::transportBpm() const
+{
+    if (m_show != NULL && m_show->timeDivisionBPM() > 0)
+        return m_show->timeDivisionBPM();
+    return m_bpmField != NULL ? m_bpmField->value() : 120;
+}
+
+int ShowManager::beatsPerBar() const
+{
+    if (m_show == NULL)
+        return 4;
+    switch (m_show->timeDivisionType())
+    {
+        case Show::BPM_3_4: return 3;
+        case Show::BPM_2_4: return 2;
+        default: return 4;
+    }
+}
+
+QString ShowManager::positionText(quint32 ms) const
+{
+    if (m_show == NULL || m_show->timeDivisionType() == Show::Time)
+        return QString();
+    const qint64 beat = qint64(double(ms) / beatMs());
+    return QStringLiteral("%1.%2").arg(beat / beatsPerBar() + 1).arg(beat % beatsPerBar() + 1);
+}
+
+int ShowManager::countInBars() const
+{
+    return m_countInCombo != NULL ? m_countInCombo->currentData().toInt() : 0;
+}
+
+bool ShowManager::countingIn() const
+{
+    return m_countInTimer != NULL && m_countInTimer->isActive();
+}
+
+void ShowManager::cancelCountIn()
+{
+    if (m_countInTimer != NULL)
+        m_countInTimer->stop();
+    m_countInLeft = 0;
+    updatePlayStopChip();
+    slotUpdateTime(m_showview->getTimeFromCursor());
+}
+
+void ShowManager::slotCountInBeat()
+{
+    if (m_countInLeft <= 0)
+    {
+        // Counted in: roll.
+        m_countInTimer->stop();
+        m_lastBeat = -1;
+        slotStartPlayback();
+        updatePlayStopChip();
+        return;
+    }
+    const int done = m_countInTotal - m_countInLeft;     // beats counted so far
+    const int bpb = beatsPerBar();
+    const int barsLeft = (m_countInLeft + bpb - 1) / bpb;
+    m_timeLabel->setText(QStringLiteral("-%1.%2").arg(barsLeft).arg(done % bpb + 1));
+    m_click->click(done % bpb == 0);
+    m_countInLeft--;
+}
+
+void ShowManager::clickOnBeat(quint32 ms)
+{
+    if (m_clickAction == nullptr || m_clickAction->isChecked() == false || transportPlaying() == false)
+        return;
+    const qint64 beat = qint64(double(ms) / beatMs());
+    if (beat == m_lastBeat)
+        return;
+    m_lastBeat = beat;
+    m_click->click(beat % beatsPerBar() == 0);
+}
+
+void ShowManager::slotGoToStart()
+{
+    if (m_show == NULL)
+        return;
+    m_lastBeat = -1;
+    if (m_show->isRunning() && m_show->isPaused() == false && m_show->stopped() == false)
+    {
+        // Playing: it plays on from the start (the runner relocates on its
+        // own thread, songs and cues together). Not under live timecode.
+        if (m_show->timecodeFollow() && m_doc->timecodeSource() != NULL
+            && m_doc->timecodeSource()->isRunning())
+            return;
+        m_show->seekRunning(0);
+    }
+    else if (m_show->isPaused())
+    {
+        cursorMovedDuringPause = true;   // Play restarts it there
+    }
+    m_showview->moveCursor(0);
+    slotUpdateTime(0);
+}
+
+void ShowManager::defaultCycleRange()
+{
+    const quint32 at = m_showview->getTimeFromCursor();
+    if (m_show != NULL)
+    {
+        // The section the playhead is in.
+        const QMap<quint32, ShowMarker> markers = m_show->markers();
+        for (auto it = markers.constBegin(); it != markers.constEnd(); ++it)
+            if (it.key() <= at && it.value().end > at)
+            {
+                m_cycleStart = it.key();
+                m_cycleEnd = it.value().end;
+                return;
+            }
+    }
+    m_cycleStart = at;
+    m_cycleEnd = at + quint32(4 * beatsPerBar() * beatMs());
+}
+
+void ShowManager::applyCycle()
+{
+    const bool on = m_cycleAction != nullptr && m_cycleAction->isChecked();
+    if (!m_cycleShow.isNull() && m_cycleShow != m_show)
+        m_cycleShow->setCycle(false, 0, 0);
+    m_cycleShow = m_show;
+    if (m_show != NULL)
+        m_show->setCycle(on, m_cycleStart, m_cycleEnd);
+    m_showview->setCycleRange(on, m_cycleStart, m_cycleEnd);
+}
+
+void ShowManager::slotCycleToggled(bool on)
+{
+    if (on && m_cycleEnd <= m_cycleStart)
+        defaultCycleRange();
+    applyCycle();
+}
+
+void ShowManager::slotSetCycleA()
+{
+    m_cycleStart = m_showview->getTimeFromCursor();
+    if (m_cycleEnd <= m_cycleStart)
+        m_cycleEnd = m_cycleStart + quint32(4 * beatsPerBar() * beatMs());
+    applyCycle();
+}
+
+void ShowManager::slotSetCycleB()
+{
+    const quint32 at = m_showview->getTimeFromCursor();
+    const quint32 fourBars = quint32(4 * beatsPerBar() * beatMs());
+    if (at == 0)
+        return;                          // nothing before 0 to cycle
+    m_cycleEnd = at;
+    if (m_cycleStart >= m_cycleEnd)
+        m_cycleStart = m_cycleEnd > fourBars ? m_cycleEnd - fourBars : 0;
+    applyCycle();
+}
+
+void ShowManager::slotCycleDragged(quint32 startMs, quint32 endMs)
+{
+    if (endMs <= startMs)
+        return;
+    m_cycleStart = startMs;
+    m_cycleEnd = endMs;
+    if (m_cycleAction->isChecked())
+        applyCycle();
+    else
+        m_cycleAction->setChecked(true);  // toggled() applies it
+}
+
+bool ShowManager::eventFilter(QObject *obj, QEvent *ev)
+{
+    if (obj == m_showview && ev->type() == QEvent::KeyPress)
+    {
+        QKeyEvent *ke = static_cast<QKeyEvent *>(ev);
+        // Only when nothing in the timeline takes keys (a marker's or a
+        // track's name being typed is a focus item in the scene).
+        const bool free = m_showview->scene() == NULL || m_showview->scene()->focusItem() == NULL;
+        const Qt::KeyboardModifiers mods = ke->modifiers() & ~Qt::KeypadModifier;
+        if (free && mods == Qt::NoModifier && m_followMtcAction->isChecked() == false)
+        {
+            if (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter)
+            {
+                slotGoToStart();
+                return true;
+            }
+            if (ke->key() == Qt::Key_C)
+            {
+                m_cycleAction->toggle();
+                return true;
+            }
+        }
+    }
+    return QWidget::eventFilter(obj, ev);
 }
 
 void ShowManager::registerBoardTransport()
@@ -2862,7 +3295,7 @@ void ShowManager::slotFollowMtcToggled(bool enable)
         {
             m_show->stop(functionParent());
             m_showview->stopPlayhead();
-            m_playAction->setIcon(QIcon(":/player_play.png"));
+            updatePlayStopChip();
         }
     }
     updateTransportVisibility(enable);
@@ -2949,7 +3382,7 @@ void ShowManager::slotTimecodeRunningChanged(bool running)
         // only if the operator armed the link in Operate this session.
         GenericFader::StampScope byTimecode(m_show->timecodeArmEpoch());
         m_show->start(m_doc->masterTimer(), functionParent(), pos);
-        m_playAction->setIcon(QIcon(":/player_pause.png"));
+        updatePlayStopChip();
     }
     else if (running == false && m_show != NULL && m_show->timecodeFollow()
              && m_show->isRunning())
@@ -2988,10 +3421,6 @@ void ShowManager::slotTimeDivisionTypeChanged(int idx)
     if (var.isValid())
     {
         m_showview->setHeaderType((Show::TimeDivision)var.toInt());
-        if (idx > 0)
-            m_bpmField->setEnabled(true);
-        else
-            m_bpmField->setEnabled(false);
         if (m_show != NULL)
             m_show->setTimeDivision((Show::TimeDivision)var.toInt(), m_bpmField->value());
     }
@@ -3103,10 +3532,14 @@ void ShowManager::slotUpdateTimeAndCursor(quint32 msec_time)
 
     slotUpdateTime(msec_time);
     m_showview->setPlayheadTarget(msec_time);
+    clickOnBeat(msec_time);
 }
 
 void ShowManager::slotUpdateTime(quint32 msec_time)
 {
+    if (countingIn())
+        return;                 // the display counts the bars in
+    const quint32 at = msec_time;
     uint h, m, s;
 
     h = msec_time / MS_PER_HOUR;
@@ -3128,7 +3561,10 @@ void ShowManager::slotUpdateTime(quint32 msec_time)
         str = QString("%1:%2:%3.%4").arg(h, 2, 10, QChar('0')).arg(m, 2, 10, QChar('0'))
               .arg(s, 2, 10, QChar('0')).arg(msec_time / 10, 2, 10, QChar('0'));
 
-    m_timeLabel->setText(str);
+    // A show with a tempo reads in bars and beats (the time in the tip).
+    const QString bars = positionText(at);
+    m_timeLabel->setText(bars.isEmpty() ? str : bars);
+    m_timeLabel->setToolTip(bars.isEmpty() ? QString() : str);
 
     if (m_show != NULL && m_show->isPaused())
         cursorMovedDuringPause = true;
@@ -3486,6 +3922,8 @@ void ShowManager::updateMultiTrackView()
     // Refresh the global timeline-control indicator when the show starts (e.g.
     // via MTC auto-start, not just the Play button).
     connect(m_show, SIGNAL(running(quint32)), this, SLOT(slotShowRunningChanged()), Qt::UniqueConnection);
+    updatePlayStopChip();   // another show: its own state
+    applyCycle();           // the cycle goes with the timeline, to this show
 
     Track *firstTrack = NULL;
 

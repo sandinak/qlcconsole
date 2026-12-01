@@ -153,6 +153,82 @@ void Show_Test::copyExactly()
     QVERIFY(m_doc->deleteFunction(scene->id()));
 }
 
+void Show_Test::theCycleLoopsFromBBackToA()
+{
+    Doc doc(this);
+    Fixture *fxi = new Fixture(&doc);
+    fxi->setAddress(0);
+    fxi->setUniverse(0);
+    fxi->setChannels(4);
+    doc.addFixture(fxi);
+
+    Scene *a = new Scene(&doc);
+    a->setValue(fxi->id(), 0, 200);
+    doc.addFunction(a);
+    Scene *b = new Scene(&doc);
+    b->setValue(fxi->id(), 1, 100);
+    doc.addFunction(b);
+
+    Show *show = new Show(&doc);
+    doc.addFunction(show);
+    Track *t1 = new Track(Function::invalidId(), show);
+    show->addTrack(t1);
+    ShowFunction *sa = t1->createShowFunction(a->id());
+    sa->setStartTime(0);
+    sa->setDuration(1000);
+    Track *t2 = new Track(Function::invalidId(), show);
+    show->addTrack(t2);
+    ShowFunction *sb = t2->createShowFunction(b->id());
+    sb->setStartTime(1500);
+    sb->setDuration(1500);
+
+    Universe *u = doc.inputOutputMap()->universes().first();
+    auto out = [&](int ch) { return int(uchar(u->postGMValues()->at(ch))); };
+
+    QVERIFY(!show->cycle());
+    show->setCycle(true, 1200, 600);                 // B before A: not a cycle
+    QVERIFY(!show->cycle());
+    show->setCycle(true, 200, 1200);
+    quint32 ca = 0, cb = 0;
+    QVERIFY(show->cycle(&ca, &cb));
+    QCOMPARE(ca, quint32(200));
+    QCOMPARE(cb, quint32(1200));
+
+    show->start(doc.masterTimer(), FunctionParent::master());
+    int loops = 0, maxB = 0, litAAfterALoop = 0;
+    quint32 last = 0, highest = 0;
+    for (int i = 0; i < 200; ++i)                    // 4 s of a 3 s show
+    {
+        doc.masterTimer()->timerTick();
+        u->processFaders();
+        const quint32 now = show->runningTime();
+        if (now + 500 < last)
+            loops++;
+        last = now;
+        highest = qMax(highest, now);
+        maxB = qMax(maxB, out(1));
+        if (loops > 0)
+            litAAfterALoop = qMax(litAAfterALoop, out(0));
+    }
+    QVERIFY(loops >= 3);                             // 1 s cycle, 4 s played
+    QVERIFY(highest <= 1220);                        // never past B (one tick slack)
+    QVERIFY(!show->stopped());                       // a cycle never reaches the end
+    QCOMPARE(maxB, 0);                               // B's scene (at 1.5 s) never started
+    QCOMPARE(litAAfterALoop, 200);                   // A's scene starts again in the loop
+
+    // Off: it plays on through B to the end.
+    show->setCycle(false, 200, 1200);
+    for (int i = 0; i < 60 && out(1) == 0; ++i)
+    {
+        doc.masterTimer()->timerTick();
+        u->processFaders();
+    }
+    QCOMPARE(out(1), 100);
+    show->stop(FunctionParent::master());
+    doc.masterTimer()->timerTick();
+    doc.masterTimer()->timerTick();
+}
+
 // A function deleted from the Doc while a Show that holds it plays (0.4.0 upstream
 // fixes: a deleted function leaves no stale block): no crash, the other track keeps
 // playing, and the show saved afterwards no longer refers to it.

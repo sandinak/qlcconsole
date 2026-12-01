@@ -305,6 +305,7 @@ add_library(${module_name}
     showmanager/showtimelineeditor.cpp showmanager/showtimelineeditor.h
     showmanager/timingstool.cpp showmanager/timingstool.h
     showmanager/trackitem.cpp showmanager/trackitem.h
+    showmanager/transportclick.cpp showmanager/transportclick.h
     showmanager/videoitem.cpp showmanager/videoitem.h
     showstatus.cpp showstatus.h
     systemtuning.cpp systemtuninghost.cpp systemtuning.h

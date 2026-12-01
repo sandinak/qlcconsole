@@ -216,6 +216,11 @@ void Audio::slotEndOfStream()
     if (!stopped())
         stop(FunctionParent::master());
 
+    releaseOutput();
+}
+
+void Audio::releaseOutput()
+{
     if (m_audio_out != NULL)
     {
         m_audio_out->stop();
@@ -401,7 +406,11 @@ void Audio::postRun(MasterTimer* timer, QList<Universe*> universes)
 
     if (fadeout == 0)
     {
-        slotEndOfStream();
+        // Only the output: no stop(). When the timer restarts a running song
+        // in place (a show's go to start, its A-B cycle, a timecode jump) it
+        // calls postRun then preRun with the song started again, and a stop
+        // here would end it on the next tick.
+        releaseOutput();
     }
     else
     {

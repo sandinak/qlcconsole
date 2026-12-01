@@ -35,6 +35,10 @@ private slots:
     void copy();
     void copyExactly();
     void aSceneDeletedWhileTheShowPlaysLeavesTheRestPlaying();
+    /** The transport's cycle (A-B repeat): at B the playhead goes back to A
+     *  and what plays at A starts again; what is past B never starts; off,
+     *  the show plays through. */
+    void theCycleLoopsFromBBackToA();
     void timeDivision();
     void tracks();
     void duration();

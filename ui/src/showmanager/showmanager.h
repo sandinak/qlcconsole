@@ -47,6 +47,8 @@ class QTimer;
 class Doc;
 class Function;
 class FunctionsTreeWidget;
+class TransportClick;
+class QHBoxLayout;
 
 /** @addtogroup ui_shows
  * @{
@@ -192,12 +194,19 @@ private:
      *  changes, which bypasses the toggled()-driven slot. */
     void updateTransportVisibility(bool followingMtc);
 
+    /** True while the timeline plays (running, not paused, and not a Design
+     *  preview held in Operate, which Play claims). */
+    bool transportPlaying() const;
+    /** The play chip says what a press does: Stop while it plays, Play
+     *  when it doesn't -- from the show's real state, whatever stopped it. */
+    void updatePlayStopChip();
+
     QToolBar *m_toolbar;
     QToolBar *m_bottomToolbar;  //!< grid/snap row below the main toolbar, mirrors the 2D view's
     QToolButton *m_showButton;  //!< "Show" dropdown: New/Rename/Delete show
     QToolButton *m_editButton;  //!< "Edit" dropdown: add Track/Sequence/Audio/Video + edit actions
     QToolButton *m_lengthButton; //!< "Length…" show-duration setter
-    QToolButton *m_playStopButton; //!< Play/Pause primary action, Stop in the dropdown
+    QToolButton *m_playStopButton; //!< Play/Stop toggle, Stop (and back to 0) in the dropdown
     QWidget *m_transportManualWidget; //!< Play/Stop + time division + BPM — manual (non-MTC) mode
     QWidget *m_transportMtcWidget;    //!< MTC-following indicator + TC offset — MTC mode
     // QToolBar::addWidget() implicitly wraps a widget in a QWidgetAction; a
@@ -247,6 +256,57 @@ private:
     QComboBox *m_timeDivisionCombo;
     QSpinBox *m_bpmField;
 
+    /*********************************************************************
+     * Transport bar (docs/design/TIMELINE_TRANSPORT.md)
+     *********************************************************************/
+    /** Go to start, cycle, A / B, count-in and click, in the manual cluster */
+    void initTransportBar(QHBoxLayout *lay);
+    /** The show's tempo (BPM) and beats in a bar (Time: 4) */
+    int transportBpm() const;
+    int beatsPerBar() const;
+    double beatMs() const { return 60000.0 / double(qMax(1, transportBpm())); }
+    /** The position display's text for @p ms: bar.beat with a tempo, else time */
+    QString positionText(quint32 ms) const;
+    /** The cycle to the show, the ruler and the buttons */
+    void applyCycle();
+    /** A usable cycle around the playhead when none is set: the section under
+     *  it, else four bars from it */
+    void defaultCycleRange();
+    /** Count-in bars chosen (0 none) and whether one is counting now */
+    int countInBars() const;
+    bool countingIn() const;
+    void cancelCountIn();
+    /** The metronome: a click when the beat at @p ms changes while playing */
+    void clickOnBeat(quint32 ms);
+    bool eventFilter(QObject *obj, QEvent *ev) override;
+
+    QToolButton *m_goStartButton = nullptr;
+    QToolButton *m_cycleButton = nullptr;
+    QToolButton *m_cycleAButton = nullptr;
+    QToolButton *m_cycleBButton = nullptr;
+    QComboBox *m_countInCombo = nullptr;
+    QToolButton *m_clickButton = nullptr;
+    QAction *m_goStartAction = nullptr;
+    QAction *m_cycleAction = nullptr;
+    QAction *m_clickAction = nullptr;
+    TransportClick *m_click = nullptr;
+    QTimer *m_countInTimer = nullptr;
+    int m_countInLeft = 0;      //!< beats still to count in
+    int m_countInTotal = 0;     //!< beats in this count-in
+    quint32 m_cycleStart = 0;
+    quint32 m_cycleEnd = 0;
+    QPointer<Show> m_cycleShow; //!< the show the cycle was handed to
+    qint64 m_lastBeat = -1;     //!< the metronome's last beat
+
+protected slots:
+    void slotGoToStart();
+    void slotCycleToggled(bool on);
+    void slotSetCycleA();
+    void slotSetCycleB();
+    void slotCycleDragged(quint32 startMs, quint32 endMs);
+    void slotCountInBeat();
+
+private:
     /* MIDI Time Code follow */
     QAction *m_followMtcAction;
 
@@ -286,8 +346,14 @@ protected slots:
      * Playback
      *********************************************************************/
 protected slots:
+    /** The one stop: the show and everything it runs (songs included). A
+     *  stopped show goes back to the start. Every Stop calls it: the play
+     *  chip while it runs, Space, the ▾ menu, a board, the show's end. */
     void slotStopPlayback();
+    /** Play, or resume a paused show (a board's play/pause pauses). */
     void slotStartPlayback();
+    /** The play chip and Space: Stop while the show plays, else Play. */
+    void slotPlayStop();
     void slotShowStopped();
     void slotShowRunningChanged();
 

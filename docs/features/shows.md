@@ -80,8 +80,28 @@ Right-click a track's header:
   ⌘L; **copy / paste** — ⌘C / ⌘V (it checks the paste won't overlap or
   land on an incompatible track); **delete** — Delete (from the show only;
   Build ▸ Scenes deletes the function itself).
-- **Play / pause** — Space; **stop** — ⌘Space (twice: back to 0).
+- **Play / stop** — the play chip, or Space: see the transport bar below.
 - **Undo** — ⌘Z.
+
+## The transport bar
+
+The middle of the toolbar is the transport, as a DAW's, for rehearsing a
+song: it is there while the show runs on its own clock (following
+timecode, the code is the transport and these are hidden).
+
+| Control | What it does |
+|---|---|
+| **Position** | Where the playhead is: **bar.beat** when the Time division is a BPM one (4/4, 3/4, 2/4), the time otherwise (the time is also in its tip). It counts a count-in as **-2.1**, **-2.2** ... and flashes on each click. |
+| **To Start** (⏮) | The playhead to the start. A playing show plays on from there, songs and cues together. **Return** while the timeline has the focus. |
+| **Play / Stop** | The play chip says what a press does: **Play** while the show is stopped, **Stop** while it plays (or counts in). Stop stops the songs with the playhead; Play runs on from the playhead. **Space** anywhere in the tab but a text field. **Stop** in its ▾ menu (⌘Space) is the same stop, and on a stopped show goes back to 0. A board's play/pause pauses the songs with the playhead. |
+| **Cycle** (⟳) | Plays from **A** to **B** over and over, songs and cues together, the band on the ruler showing where. **C** while the timeline has the focus. Turned on with no range set, it takes the section the playhead is in (else four bars from it). |
+| **A** / **B** | The cycle's start / end at the playhead. Or **Shift-drag on the time ruler**: that sets both and turns Cycle on. |
+| **Count-in** | None, 1, 2 or 4 bars of clicks at the tempo before Play rolls; the first click of each bar is higher. A Stop (the chip or Space) during the count-in cancels it. |
+| **Click** (metronome) | A click on every beat while the show plays, higher on the first of the bar. |
+| **Time division**, **BPM** | The ruler in time or in bars, and the tempo. The count-in and the click use the BPM (also at Time). |
+
+The cycle is not saved with the show. The timeline has no record: it
+doesn't capture playback into items, so there is no record button.
 
 ## The song and its sections
 

@@ -76,15 +76,24 @@ public:
     void setWidth(int);
     void setHeight(int);
 
+    /** The transport's cycle, drawn as a band across the ruler from @p x0
+     *  to @p x1 (item pixels): bright while on, dim while off; none when
+     *  @p x1 <= @p x0. */
+    void setCycleBand(qreal x0, qreal x1, bool on);
+
 private:
     /** Recompute m_timeStep from the current type / BPM / scale. */
     void updateTimeStep();
 
 signals:
     void itemClicked(QGraphicsSceneMouseEvent *);
+    /** Shift-drag on the ruler: the cycle from @p x0 to @p x1 (item pixels). */
+    void cycleDragged(qreal x0, qreal x1);
 
 protected:
     void mousePressEvent(QGraphicsSceneMouseEvent *event) override;
+    void mouseMoveEvent(QGraphicsSceneMouseEvent *event) override;
+    void mouseReleaseEvent(QGraphicsSceneMouseEvent *event) override;
 
 private:
     /** Total width of the item */
@@ -101,6 +110,16 @@ private:
     int m_BPMValue;
     /** The type of time division */
     Show::TimeDivision m_type;
+    /** The cycle band (setCycleBand) and a Shift-drag making one */
+    qreal m_cycleX0 = 0;
+    qreal m_cycleX1 = 0;
+    bool m_cycleOn = false;
+    bool m_cycleDragging = false;
+    qreal m_dragFrom = 0;
+    /** The band before a Shift-drag, put back when it was only a click */
+    qreal m_beforeX0 = 0;
+    qreal m_beforeX1 = 0;
+    bool m_beforeOn = false;
 };
 
 /**

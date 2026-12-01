@@ -56,6 +56,16 @@ public:
      *  Thread-safe: records a request applied on the timer thread in write(). */
     void setPause(bool enable);
 
+    /** Carry out a setPause() request on the children (the songs, cues, ...).
+     *  Timer-thread only: write() calls it, and so does Show::write() while
+     *  the show is paused and write() is not called (else a pause froze the
+     *  playhead but left the song playing). */
+    void applyPendingPause();
+
+    /** Relocate to @p ms on the next frame (thread-safe; the transport's
+     *  go to start). */
+    void requestSeek(quint32 ms);
+
     /** Stop the runner */
     void stop();
 
@@ -98,6 +108,8 @@ private:
 
     bool m_suspended;        // effective state, owned by the timer thread
     bool m_suspendRequest;   // requested state, guarded by m_tcMutex
+    bool m_seekPending = false;   // requestSeek(), guarded by m_tcMutex
+    quint32 m_seekTarget = 0;     // requestSeek()'s target, guarded by m_tcMutex
     bool m_pausePending;     // GUI-thread pause request, guarded by m_tcMutex
     bool m_pausePendingValue;// requested pause state, guarded by m_tcMutex
     bool m_tcHolding;        // TC stopped while following → children paused (fades freeze)

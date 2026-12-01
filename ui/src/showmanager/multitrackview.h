@@ -238,6 +238,10 @@ public:
     /** Return the time (in msec) from a given X position */
     quint32 getTimeFromPosition(qreal pos) const;
 
+    /** The transport's cycle band on the ruler (docs/design/TIMELINE_TRANSPORT.md):
+     *  @p startMs to @p endMs, bright while @p on. endMs <= startMs: none. */
+    void setCycleRange(bool on, quint32 startMs, quint32 endMs);
+
     /** End (ms) of the last placed item — the auto length. */
     quint32 contentEndMs() const;
     /** The show's effective end: the configured length if set, else content end. */
@@ -264,6 +268,13 @@ public:
     void updateDragAutoScroll(const QPoint &viewportPos);
 
 private:
+    /** setCycleRange(), kept to redraw the band after a zoom */
+    bool m_cycleOn = false;
+    quint32 m_cycleStart = 0;
+    quint32 m_cycleEnd = 0;
+    /** The band from the kept range at the current zoom */
+    void placeCycleBand();
+
     QGraphicsScene *m_scene;
     QSlider *m_timeSlider;
     QGraphicsProxyWidget *m_sliderProxy = nullptr; //!< zoom slider in the frozen corner
@@ -390,6 +401,9 @@ protected slots:
     void slotAnimatePlayhead();
 
 signals:
+    /** Shift-drag on the time ruler: the cycle from @p startMs to @p endMs. */
+    void cycleRangeDragged(quint32 startMs, quint32 endMs);
+
     /** Files were dragged onto the timeline (first time they enter): the
      *  host may work out their lengths for the ghost. */
     void filesDragEntered(const QStringList &paths);
