@@ -1414,7 +1414,7 @@ void SurfaceMap_Test::operateWarnsOfAStopThatIsOneKey()
     QVERIFY(!chips->warnsStop(0));
     QToolButton *chip64 = chips->chip(1);
     QVERIFY(chip64 != nullptr && chip64->isVisible());
-    QCOMPARE(chip64->text(), QStringLiteral("APC64 · STOP is one key"));
+    QCOMPARE(chip64->text(), QStringLiteral("APC64 · One-Key STOP"));
     QVERIFY(chips->chip(0) != nullptr && !chips->chip(0)->text().contains(QStringLiteral("STOP")));
     if (!qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
     {
