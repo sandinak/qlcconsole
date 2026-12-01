@@ -2826,6 +2826,16 @@ void App::slotModeChanged(Doc::Mode mode)
     }
     updateTeachingStatus();
 
+    /* A board whose own default guards its STOP with Shift, set off in this
+       show (board Q392): said in the footer going into Operate (its chip
+       blinks too, SurfaceChips). Operate is not held up. */
+    if (mode == Doc::Operate && m_doc->deskRecord() != nullptr)
+    {
+        const QStringList open = m_doc->deskRecord()->unguardedStops();
+        if (!open.isEmpty())
+            statusBar()->showMessage(open.join(QStringLiteral("   ")), SurfaceChips::kStopWarnMs);
+    }
+
     if (mode == Doc::Operate)
     {
         /* Disable editing features */

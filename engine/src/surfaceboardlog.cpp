@@ -176,6 +176,18 @@ void SurfaceBoardLog::logSysExOut(quint32 universe, const QByteArray &message, b
     add(universe, Out, message, t);
 }
 
+void SurfaceBoardLog::notePort(const QString &text)
+{
+    Entry e;
+    e.msecs = QDateTime::currentMSecsSinceEpoch();
+    e.dir = Note;
+    e.text = text;
+    m_ports << e;
+    while (m_ports.size() > kPortsSize)
+        m_ports.removeFirst();
+    emit logged(kPorts);
+}
+
 void SurfaceBoardLog::clear(quint32 universe)
 {
     m_entries.remove(universe);
@@ -256,5 +268,12 @@ QString SurfaceBoardLog::text(quint32 universe) const
         out << tr("Nothing yet: move or press something on the board.");
     for (const Entry &e : list)
         out << entryText(e);
+    if (!m_ports.isEmpty())
+    {
+        out << QString();
+        out << tr("Ports that came and went, and what the auto set-up did with each:");
+        for (const Entry &e : m_ports)
+            out << entryText(e);
+    }
     return out.join(QLatin1Char('\n'));
 }

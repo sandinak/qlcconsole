@@ -474,8 +474,9 @@ a click opens its map.
   its parts: round knobs and encoders, wide clip pads, square pads, long
   fader slots, round transport keys, and the groups the panel prints
   (**DEVICE CONTROL**, **SCENE LAUNCH**, **BANK SELECT**) outlined with their
-  names. The **PMJ Black 1** has its Master fader and its red and white
-  **Go** and **Back** keys on the left under the 3 x 4 grid of keys, four
+  names. The **PMJ Black 1** has its Master fader and its two wide keys on
+  the left under the 3 x 4 grid of keys -- **Go** the bottom one, **Back**
+  the one over it -- four
   big encoders over ten strips (a row of keys, the Load keys, the faders, and
   two rows of keys under them). The map is drawn by the app, not copied from
   a photo. Each drawing is held to the maker's published size and control
@@ -736,10 +737,16 @@ native mode; patch it on that channel with the profile **PreSonus FaderPort
   **Shift+Play** too: a bare **Play** does not release a stop (the footer
   says so); with no stop active **Play** is GO as ever. **Rewind** (Back)
   is never guarded. The keyboard's, the footer's and every other stop stay
-  one press, and the stop is always reachable with Shift held. Both are
-  options of the board's map (the **FaderPort** footer chip, one click):
-  **Stop needs Shift** and **Releasing a stop needs Shift**, saved with the
-  show; untick them for a show that wants the single press. A board's
+  one press, and the stop is always reachable with Shift held. **Stop needs
+  Shift** is this board's own setting, saved with the show, in
+  **Connections ▸ Devices** on its universe (under its profile; the map's
+  header shows it, greyed); **Releasing a stop needs Shift** is the map's
+  option (the **FaderPort** footer chip, one click). Untick them for a show
+  that wants the single press: going into Operate the footer then says
+  *FaderPort: STOP is one key. Connections ▸ Devices ▸ FaderPort ▸ Stop
+  needs Shift* and the chip blinks red for a few seconds (Operate goes on).
+  A show saved before each board had its own setting keeps what it said:
+  its one *Stop needs Shift* goes to every board with a Shift key. A board's
   layout file says which key is its Shift and what it guards by default
   (`"shift"`, `"guards"`, and `"guardWords"` for a board whose keys are
   not labelled Shift and Stop); the FaderPort 2 and the LPD8s ask for it.
@@ -786,9 +793,9 @@ the top row, **K5** to **K8** below.
   it and press **Pad 8** (top right) to stop. **Pad 8** alone does nothing
   and the footer says *LPD8 mk2: Pad 1 + Pad 8 stops.* After a stop, the
   GO that releases it is **Pad 1 + Pad 4** (a bare Pad 4 says *LPD8 mk2:
-  stopped. Pad 1 + Pad 4 releases the stop.*). These are the map's **Stop needs
-  Shift** and **Releasing a stop needs Shift** options, as on the
-  FaderPort 2. The keyboard's and the footer's stop stay one press.
+  stopped. Pad 1 + Pad 4 releases the stop.*). These are its **Stop needs
+  Shift** (Connections ▸ Devices, on its universe) and the map's
+  **Releasing a stop needs Shift**, as on the FaderPort 2. The keyboard's and the footer's stop stay one press.
 - **The other pads** (2, 5, 6, 7) and knobs **K2** to **K8** are free: give
   them a scene to flash, a hit or a fader with **Learn** like any other
   control. No pad ever picks the cue list; the Run tab does.
@@ -890,7 +897,8 @@ and the footer says so. **TRACK** is lit in Timeline mode.
   Timeline mode **SHIFT + PLAY** only releases the stop (*Stop released*):
   the Run tab's list does not GO. **Releasing a stop needs Shift** is the
   map's option, as on the FaderPort 2; the stop's own two keys are not an
-  option (**Stop needs Shift** is greyed out there). The keyboard's and
+  option (in Connections ▸ Devices its stop reads *Stop takes two keys*, with
+  nothing to untick). The keyboard's and
   the footer's stop stay one press.
 - **BANK ◀ ▶** move the strips by eight, **CHANNEL ◀ ▶** by one;
   **SHIFT + BANK ◀ ▶** step the V-Pots' banks instead (below). The chip
@@ -1855,9 +1863,15 @@ Start with the app open and a show loaded, every board unplugged.
 7. **Plugged back while the app runs.** Unplug the APC64 and the P1-M, wait
    five seconds, plug them back. *Expect:* each one's *ready on universe N*
    notice (or, if the show has them, its chip back, not grey), without
-   restarting the app. If the APC64 still never shows up: on a Mac open **Audio MIDI
-   Setup ▸ MIDI Studio**, see whether the APC64 icon is greyed, and say so
-   in a bug report with the Board Log of any board.
+   restarting the app. If one still never shows up, open any board's
+   **▾ ▸ Board Log…**: at its end, *Ports that came and went* has a
+   *Port here:* line for each port the app saw arrive and what it did with
+   it (*set up as the Akai APC64 on universe N*, *no board profile matches
+   this name*, *its set-up was undone on this computer*, *a network MIDI
+   session*…). No *Port here:* line at all means the Mac never told the app
+   the board arrived: on a Mac open **Audio MIDI Setup ▸ Window ▸ Show MIDI
+   Studio**, see whether the board's icon is greyed and what name is under
+   it, and put both in a bug report with that Board Log.
 
 **The feedback line** (any board with lamps or motors)
 
@@ -1969,7 +1983,9 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
 ### Akai APC64
 
 1. Plug in the **APC64**. *Expect:* *Akai APC64 ready on universe N*; its
-   display says *qlc console*; in **Connections ▸ Control surfaces** one
+   display says *qlc console*; any board's Board Log ends with *Port here:
+   APC64 DAW (APC64)* and *APC64 DAW (APC64): set up as the Akai APC64 on
+   universe N*; in **Connections ▸ Control surfaces** one
    row *APC64 DAW (APC64)* with *Notes*, *MIDI* and *Custom* folded under
    it as *part of Akai APC64 (not used by qlcconsole)*, and no *not set
    up* line for them.
@@ -2070,10 +2086,16 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    takes the show live when clicked.
 13. Click the **FaderPort** chip in the footer, at 1024 x 640 too. *Expect:*
    the chip has a small controller glyph; the map of that board alone
-   opens (an **All Boards** button brings back the rest) with **Set Up…**, **Stop needs Shift** and **Releasing a
-   stop needs Shift** (both ticked) in its header; **STOP** reads
-   *Shift+STOP*, **Shift** is drawn as the board's own key. Untick **Stop
-   needs Shift**: **Stop** alone now stops.
+   opens (an **All Boards** button brings back the rest) with **Set Up…**, **Stop needs Shift** (ticked,
+   greyed: it is set in Connections) and **Releasing a stop needs Shift**
+   (ticked) in its header; **STOP** reads *Shift+STOP*, **Shift** is drawn
+   as the board's own key. In **Connections ▸ Devices** select the
+   FaderPort's universe and untick **Stop needs Shift**. *Expect:* the
+   map's box follows; **Stop** alone now stops; another board's (an APC's)
+   is still ticked on its own universe. Switch to **Operate**. *Expect:* the
+   footer says *FaderPort: STOP is one key. Connections ▸ Devices ▸
+   FaderPort ▸ Stop needs Shift* and the FaderPort chip blinks red for
+   about ten seconds; Operate is on. Tick it again before the next step.
 14. **Load the show again** (or unplug the FaderPort and plug it back),
    wait two seconds, then touch the fader and push it up from where the
    motor put it, without first bringing it down through the master.
@@ -2346,7 +2368,12 @@ Unplug the board first if it is plugged in.
     *… everywhere, except … in cue 2*. In Operate: before cue 2, the button
     fires the scene; GO to cue 2 -- it fires the hit; GO past it -- the
     scene again. The light follows each GO without a press.
-16. **A stale feedback.** In Connections set the PMJ's universe's
+16. **Go is the bottom key.** Open the PMJ's map (its footer chip). *Expect:*
+    **GO** is drawn on the bottom-left wide key and **Back** on the wide key
+    over it. Press the bottom-left key. *Expect:* the Run tab's list GOes
+    and the map lights GO; the key over it steps back. Neither of them alone
+    stops anything: the stop is **Set + O** together.
+17. **A stale feedback.** In Connections set the PMJ's universe's
    **Feedback** to *Network RTP Session 1* (or any other board), then unplug
    the PMJ and plug it back. *Expect:* *PMJ Black 1: feedback repaired to
    its own port* with **Undo**; the PMJ's lamps light; the Board Log says

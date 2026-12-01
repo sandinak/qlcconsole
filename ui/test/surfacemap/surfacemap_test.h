@@ -72,6 +72,10 @@ private slots:
     /** The map says each job, the Shift combos too; its header has the
      *  board's options: Set Up…, the Shift guards (the show's). */
     void theFaderPortMapSaysTheShiftCombosAndHasItsOptions();
+    /** Board Q392: Stop needs Shift per board, in Connections ▸ Devices. */
+    void stopNeedsShiftIsEachBoardsOwnInConnections();
+    /** Board Q392: into Operate, a board whose STOP is one key says so in the footer. */
+    void operateWarnsOfAStopThatIsOneKey();
     /** Bench 2026-11-27: a footer click never takes a Design show to Operate. */
     void aFooterClickNeverGoesLive();
     /** A surface chip has a controller glyph and says it opens the map. */

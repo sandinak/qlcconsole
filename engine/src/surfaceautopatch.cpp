@@ -139,8 +139,27 @@ void SurfaceAutoPatch::slotPluginChanged(const QString &pluginName)
     m_present.insert(pluginName, now);
     if (now != before)
         emit devicesChanged();
+    /* Every port that comes or goes is said in the ports' log (any board's
+       Board Log): a board plugged in that nothing happens to says why. */
+    SurfaceBoardLog *log = m_doc->surfaceSetup() != nullptr ? m_doc->surfaceSetup()->boardLog() : nullptr;
+    if (log != nullptr)
+    {
+        for (const QString &device : lines)
+            if (!before.contains(device))
+                log->notePort(tr("Port here: %1 (%2)").arg(device, pluginName));
+        for (const QString &device : before)
+            if (!now.contains(device))
+            {
+                log->notePort(tr("Port gone: %1 (%2)").arg(device, pluginName));
+                m_said.remove(device);
+            }
+    }
     if (!m_enabled)
+    {
+        if (log != nullptr && now != before)
+            log->notePort(tr("The auto set-up is not on yet: a port here now is set up when it starts"));
         return;
+    }
     for (const QString &device : now)
         if (!before.contains(device))
         {
@@ -149,7 +168,7 @@ void SurfaceAutoPatch::slotPluginChanged(const QString &pluginName)
             QPointer<QLCIOPlugin> guard(plugin);
             QTimer::singleShot(m_delayMs, this, [this, guard, device]() {
                 if (guard != nullptr)
-                    consider(guard, device);
+                    consider(guard, device, true);
             });
         }
 }
@@ -180,28 +199,70 @@ bool SurfaceAutoPatch::known(QLCIOPlugin *plugin, const QString &device) const
     return false;
 }
 
-void SurfaceAutoPatch::consider(QLCIOPlugin *plugin, const QString &device)
+void SurfaceAutoPatch::say(const QString &device, const QString &what, bool arrived)
 {
-    if (!m_enabled || device.trimmed().isEmpty() || !plugin->inputs().contains(device))
+    /* What became of a port, in the ports' log: each time it arrives, and
+       from a scan (show loaded, app started) only when that changed. */
+    if (!arrived && m_said.value(device) == what)
         return;
+    m_said.insert(device, what);
+    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+        ss->boardLog()->notePort(QStringLiteral("%1: %2").arg(device, what));
+}
+
+void SurfaceAutoPatch::consider(QLCIOPlugin *plugin, const QString &device, bool arrived)
+{
+    if (!m_enabled || device.trimmed().isEmpty())
+        return;
+    if (!plugin->inputs().contains(device))
+    {
+        if (arrived)
+            say(device, tr("gone again before it could be set up"), arrived);
+        return;
+    }
     InputOutputMap *iom = m_doc->inputOutputMap();
     if (known(plugin, device))
     {
         // Already patched: its patch put right where it is wrong.
+        QStringList live, waits;
         for (quint32 u = 0; u < iom->universesCount(); ++u)
         {
             InputPatch *ip = iom->inputPatch(u);
             if (ip != nullptr && ip->plugin() == plugin && ip->inputName() == device)
             {
+                live << QString::number(u + 1);
                 repair(u);
                 hearEveryChannel(u);
                 seedIfNeverGiven(u);
             }
+            else if (Universe *uni = iom->universe(u))
+            {
+                for (const Universe::OfflinePatch &op : uni->offlinePatches())
+                    if (op.tag == Universe::InputPatchTag && op.plugin == plugin->name() && op.uid == device)
+                        waits << QString::number(u + 1);
+            }
         }
+        if (!live.isEmpty())
+        {
+            if (arrived)    // a scan's board in its place is no news
+                say(device, tr("the show's patch has it, on universe %1").arg(live.join(QStringLiteral(", "))), arrived);
+        }
+        else
+            say(device, tr("universe %1 waits for it (the show's patch) but has not taken it: patch it there in "
+                           "Connections ▸ Devices").arg(waits.join(QStringLiteral(", "))), arrived);
         return;
     }
-    if (isDeclined(device) || InputOutputMap::isNotSurface(device))
+    if (isDeclined(device))
+    {
+        say(device, tr("not set up by itself: its set-up was undone on this computer. "
+                       "Connections ▸ Control surfaces, its row ▸ Set Up… sets it up"), arrived);
         return;
+    }
+    if (InputOutputMap::isNotSurface(device))
+    {
+        say(device, tr("not set up: marked Not a Control Surface on this computer"), arrived);
+        return;
+    }
     // A game pad: patched as the pad, no click (build 4910: the DualShock
     // 4 had to be patched and its profile set by hand).
     const int padLine = int(plugin->inputs().indexOf(device));
@@ -218,14 +279,31 @@ void SurfaceAutoPatch::consider(QLCIOPlugin *plugin, const QString &device)
             Universe *uni = iom->universe(u);
             hasPad = (uni != nullptr && uni->hasInputSlot()) || (pc != nullptr && pc->isPadUniverse(u));
         }
-        if (!hasPad)
-            setUpPad(plugin, device, quint32(padLine));
+        const quint32 pu = hasPad ? UINT_MAX : setUpPad(plugin, device, quint32(padLine));
+        if (hasPad)
+            say(device, tr("a game pad; the show has its pad already"), arrived);
+        else if (pu == UINT_MAX)
+            say(device, tr("a game pad, not set up"), arrived);
+        else
+            say(device, tr("set up as the game pad on universe %1").arg(pu + 1), arrived);
         return;
     }
     const QString profile = iom->profileForDevice(device);
     if (profile.isEmpty())
     {
         const QString maybe = iom->profileToAskFor(device);
+        const QString partOf = iom->profileOfOtherPort(device);
+        if (!maybe.isEmpty())
+            say(device, tr("may be a %1 (its name is shared): asked").arg(maybe), arrived);
+        else if (!partOf.isEmpty())
+            say(device, tr("another port of the %1, not the one it is used on").arg(partOf), arrived);
+        else if (isNetworkSession(device))
+            say(device, tr("a network MIDI session: its name says nothing of the board on it, so it is never "
+                           "set up by itself. Connections ▸ Control surfaces, its row ▸ Set Up… picks the board"),
+                arrived);
+        else
+            say(device, tr("no board profile matches this name. Connections ▸ Control surfaces, its row ▸ "
+                           "Set Up… picks one"), arrived);
         if (!maybe.isEmpty() && !m_asked.contains(device))
         {
             m_asked.insert(device);
@@ -233,7 +311,12 @@ void SurfaceAutoPatch::consider(QLCIOPlugin *plugin, const QString &device)
         }
         return;
     }
-    setUp(plugin, device, profile);
+    QString why;
+    const quint32 u = setUp(plugin, device, profile, &why);
+    if (u == UINT_MAX)
+        say(device, tr("is the %1, but was not set up: %2").arg(profile, why), arrived);
+    else
+        say(device, tr("set up as the %1 on universe %2").arg(profile).arg(u + 1), arrived);
 }
 
 quint32 SurfaceAutoPatch::freeUniverse(const QString &device)

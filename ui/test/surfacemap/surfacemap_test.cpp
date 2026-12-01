@@ -66,9 +66,11 @@
 #include "footerbar.h"
 #include <QMainWindow>
 #include "connectionstree.h"
+#include "connectioneditor.h"
 #include "inputpatch.h"
 #include "outputpatch.h"
 #include <QTreeWidget>
+#include <QVBoxLayout>
 #include <QPlainTextEdit>
 #include <QClipboard>
 #include <QMenu>
@@ -1257,13 +1259,146 @@ void SurfaceMap_Test::theFaderPortMapSaysTheShiftCombosAndHasItsOptions()
     QSignalSpy setUpAsked(&maps, &SurfaceMaps::controllerSetupRequested);
     setUp->click();
     QCOMPARE(setUpAsked.count(), 1);
-    // Unticking is the show's word, kept; the map's words follow.
-    stop->setChecked(false);
+    // Board Q392: read here, set in Connections ▸ Devices (one place); the map follows.
+    QVERIFY2(!stop->isEnabled(), "the map's Stop needs Shift is a second place to set it");
+    QVERIFY(stop->toolTip().contains(QStringLiteral("Connections ▸ Devices")));
+    m_doc->controlMap()->setShiftGuardStop(QStringLiteral("PreSonus FaderPort 2"), ControlMap::GuardOff);
     settle();
-    QCOMPARE(m_doc->controlMap()->shiftGuardStopSetting(), int(ControlMap::GuardOff));
+    QVERIFY(!stop->isChecked());
     QVERIFY(!m_doc->deskRecord()->shiftGuardsStop(0));
     QCOMPARE(mv->jobText(kStopKey), QStringLiteral("STOP"));
     // A board with no Shift key has no such boxes (the APC).
+}
+
+/* Board Q392: "Stop needs Shift" is set per board in Connections ▸
+   Devices, on that board's universe: off on the APC64 leaves the APC40
+   guarded; a two-key board shows its chord, not a box to untick; a board
+   with no Shift key shows nothing. */
+void SurfaceMap_Test::stopNeedsShiftIsEachBoardsOwnInConnections()
+{
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SimMidiDevice apc64(m_doc, m_stub, QStringLiteral("APC64 DAW"), 1, QStringLiteral("Akai APC64"), profile("Akai-APC64.qxi"));
+    QVERIFY2(apc64.plug(), qPrintable(apc64.lastError()));
+    SimMidiDevice pmj(m_doc, m_stub, QStringLiteral("OpenDeck | PMJ_BLACK_1"), 2, QStringLiteral("PMJ Black 1"),
+                      profile("PMJ-Black-1.qxi"));
+    QVERIFY2(pmj.plug(), qPrintable(pmj.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    QVERIFY(desk->shiftGuardsStop(0) && desk->shiftGuardsStop(1));
+
+    QWidget host;
+    QVBoxLayout *lay = new QVBoxLayout(&host);
+    ConnectionEditor *pane = ConnectionEditor::createPane(m_doc, &host);
+    lay->addWidget(pane);
+    host.resize(520, 900);
+    host.show();
+    QCheckBox *box = pane->findChild<QCheckBox *>(QStringLiteral("connStopNeedsShift"));
+    QVERIFY(box != nullptr);
+
+    // The APC64's universe: its own box, on by default; off there, the APC40 still guarded.
+    pane->setUniverse(1);
+    settle();
+    QVERIFY(box->isVisible() && box->isEnabled());
+    QCOMPARE(box->text(), QStringLiteral("Stop needs Shift"));
+    QVERIFY(box->isChecked());
+    box->click();
+    settle();
+    QVERIFY(!box->isChecked());
+    QVERIFY2(!desk->shiftGuardsStop(1), "the APC64's STOP still needs Shift");
+    QVERIFY2(desk->shiftGuardsStop(0), "turning the APC64's off took the APC40's too");
+    QCOMPARE(m_doc->controlMap()->shiftGuardStopSetting(QStringLiteral("Akai APC64")), int(ControlMap::GuardOff));
+    QCOMPARE(m_doc->controlMap()->shiftGuardStopSetting(kApc), int(ControlMap::GuardAuto));
+    if (!qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
+    {
+        const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+        QDir().mkpath(dir);
+        host.grab().save(dir + QStringLiteral("/stop-needs-shift-apc64-off.png"));
+    }
+
+    // The APC40's universe: its box says its own, on.
+    pane->setUniverse(0);
+    settle();
+    QVERIFY(box->isVisible() && box->isChecked());
+
+    // The PMJ: two keys, always; nothing to take off.
+    pane->setUniverse(2);
+    settle();
+    QVERIFY(box->isVisible());
+    QVERIFY(!box->isEnabled() && box->isChecked());
+    QVERIFY2(box->text().contains(QStringLiteral("Set + O")), qPrintable(box->text()));
+    if (!qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
+        host.grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + QStringLiteral("/stop-needs-shift-pmj-chord.png"));
+
+    // A universe with no board: no box.
+    pane->setUniverse(3);
+    settle();
+    QVERIFY(!box->isVisible());
+}
+
+/* Board Q392: going into Operate, the board whose own default guards its
+   STOP but whose setting is off says so in the footer, by name and where
+   to turn it on, and its chip blinks; a guarded board says nothing. Operate
+   is not held up. */
+void SurfaceMap_Test::operateWarnsOfAStopThatIsOneKey()
+{
+    dropDoc();
+    App app;
+    app.init();
+    Doc *doc = app.doc();
+    QDir dir(QStringLiteral("../../../engine/test/iopluginstub"));
+    dir.setFilter(QDir::Files);
+    dir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+    doc->ioPluginCache()->load(dir);
+    IOPluginStub *stub = stubOf(doc);
+    QVERIFY(stub != nullptr);
+    stub->m_lineNames.clear();
+    SimMidiDevice apc(doc, stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SimMidiDevice apc64(doc, stub, QStringLiteral("APC64 DAW"), 1, QStringLiteral("Akai APC64"), profile("Akai-APC64.qxi"));
+    QVERIFY2(apc64.plug(), qPrintable(apc64.lastError()));
+    app.resize(1440, 900);
+    app.show();
+    settle();
+    SurfaceChips *chips = app.m_statusSurfaceChips;
+    QVERIFY(chips != nullptr);
+    const QString warn = QStringLiteral("APC64: STOP is one key. Connections ▸ Devices ▸ APC64 ▸ Stop needs Shift");
+
+    // Every board guarded: Operate says nothing of a stop.
+    doc->setMode(Doc::Operate);
+    settle();
+    QVERIFY(doc->mode() == Doc::Operate);
+    QVERIFY2(!app.statusBar()->currentMessage().contains(QStringLiteral("STOP is one key")),
+             qPrintable(app.statusBar()->currentMessage()));
+    QVERIFY(!chips->warnsStop(0) && !chips->warnsStop(1));
+    doc->setMode(Doc::Design);
+    settle();
+
+    // The APC64's off: it, and only it.
+    doc->controlMap()->setShiftGuardStop(QStringLiteral("Akai APC64"), ControlMap::GuardOff);
+    doc->setMode(Doc::Operate);
+    settle();
+    QVERIFY2(doc->mode() == Doc::Operate, "the warning held Operate up");
+    QVERIFY2(app.statusBar()->currentMessage().contains(warn), qPrintable(app.statusBar()->currentMessage()));
+    QVERIFY2(!app.statusBar()->currentMessage().contains(QStringLiteral("APC40")),
+             qPrintable(app.statusBar()->currentMessage()));
+    QVERIFY(chips->warnsStop(1));
+    QVERIFY(!chips->warnsStop(0));
+    QToolButton *chip64 = chips->chip(1);
+    QVERIFY(chip64 != nullptr && chip64->isVisible());
+    QCOMPARE(chip64->text(), QStringLiteral("APC64 · STOP is one key"));
+    QVERIFY(chips->chip(0) != nullptr && !chips->chip(0)->text().contains(QStringLiteral("STOP")));
+    if (!qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
+    {
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        QDir().mkpath(shots);
+        app.statusBar()->grab().save(shots + QStringLiteral("/operate-warns-apc64-stop-footer.png"));
+        app.grab().save(shots + QStringLiteral("/operate-warns-apc64-stop-1440x900.png"));
+    }
+    // It blinks, then goes: the chip is its own again.
+    QTRY_VERIFY_WITH_TIMEOUT(!chips->warnsStop(1), SurfaceChips::kStopWarnMs + 3000);
+    QVERIFY(!chips->chip(1)->text().contains(QStringLiteral("STOP")));
+    doc->setMode(Doc::Design);
+    settle();
 }
 
 void SurfaceMap_Test::theMaizeLedsAreLightsNotKnobs()
@@ -1341,7 +1476,8 @@ void SurfaceMap_Test::eachBoardIsDrawnLikeTheRealOne()
     QVERIFY(ctl(pmj, gm).rect.right() <= ctl(pmj, strip1).rect.left());
     QVERIFY(ctl(pmj, go).rect.right() <= ctl(pmj, strip1).rect.left());
     QVERIFY(ctl(pmj, back).rect.right() <= ctl(pmj, strip1).rect.left());
-    QVERIFY(ctl(pmj, go).rect.bottom() <= ctl(pmj, back).rect.top());      // the red above the white
+    // GO is the bottom-left key, Back the one over it (bench, build 5368).
+    QVERIFY(ctl(pmj, back).rect.bottom() <= ctl(pmj, go).rect.top());
     const QList<quint32> grid = { 32946, 32947, 32948, 32949, 32931, 32944, 32945, 32919, 32920, 32918, 32932, 32933 };
     QSet<int> xs, ys;
     double gridBottom = 0;

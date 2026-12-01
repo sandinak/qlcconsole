@@ -701,6 +701,15 @@ Select a universe on **Devices** (the tick on **By universe** lists them all)
 and its settings are the pane beside the list: **Name**, **Slot** (Tour or
 House), the protocol and interface, the input with its **Input Profile**
 (**Edit…**, **New…** and **Delete** beside it work on the profile), **Feedback**, **Passthrough**.
+A board with a Shift key (APC40 mkII, APC64, APC mini mk2, FaderPort 2,
+LPD8s) has **Stop needs Shift** under its profile: on by default, it is this
+board's own, saved with the show -- untick it on the APC64 and the APC40
+stays guarded. A board that stops with two keys of its own (the PMJ's **Set
++ O**, the P1-M's **STOP + RECORD**, the MaizeDMX's **X10 + X9**) says so
+there instead, with nothing to untick. Going into Operate with a board's
+**Stop needs Shift** off, the footer says *APC64: STOP is one key.
+Connections ▸ Devices ▸ APC64 ▸ Stop needs Shift* and that board's chip
+blinks red for ten seconds; Operate goes on.
 **Add Universe** and **Delete Universe…** are on any row's right-click,
 **Undo Patch Change** and **Rescan** are above the list. The **Universes**
 tab is QLC+'s own page, kept for people who know it: nothing is only there. The computer's audio input and output device, sample rate, channels and level meter are the **Audio** box at the bottom of the pane.

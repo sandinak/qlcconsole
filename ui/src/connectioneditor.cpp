@@ -51,6 +51,8 @@
 #include "qlcioplugin.h"
 #include "outputpatch.h"
 #include "inputpatch.h"
+#include "controlmap.h"
+#include "surfacelayout.h"
 #include "patchundo.h"
 #include "universe.h"
 #include "doc.h"
@@ -413,11 +415,25 @@ void ConnectionEditor::buildForm()
        no width at all (layoutsanity: zero-size Edit…, New…, Delete). They
        share the row instead. */
     inf->addRow(QString(), profileRow);
+    /* The board's own stop guard (board Q392): set here, once a board, and
+       saved with the show; its map shows it. Not a patch setting: it takes
+       effect at once, nothing to commit. */
+    m_stopShift = new QCheckBox(tr("Stop needs Shift"), m_inputBox);
+    m_stopShift->setObjectName(QStringLiteral("connStopNeedsShift"));
+    inf->addRow(QString(), m_stopShift);
+    connect(m_stopShift, &QCheckBox::toggled, this, [this](bool on) {
+        if (m_loading || !m_stopShift->isEnabled())
+            return;
+        const QString board = m_profileCombo->currentData().toString();
+        if (ControlMap *cm = m_doc->controlMap())
+            cm->setShiftGuardStop(board, on ? ControlMap::GuardOn : ControlMap::GuardOff);
+    });
     connect(m_profileCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this](int) {
                 const bool has = !m_profileCombo->currentData().toString().isEmpty();
                 m_profileEdit->setEnabled(has);
                 m_profileDelete->setEnabled(has);
+                updateStopShift();
             });
     connect(m_profileEdit, &QPushButton::clicked, this, [this]() {
         InputOutputMap *iom = m_doc->inputOutputMap();
@@ -755,6 +771,7 @@ void ConnectionEditor::load()
         ? UniversePatcher::portAddressText(fbParams.value(QStringLiteral("outputUni")).toUInt())
         : QString());
     m_passthrough->setChecked(iom->getUniversePassthrough(int(m_universe)));
+    updateStopShift();
     /* The rows that apply, as the patch is: never a feedback moved because
        the form was filled (bench 5: every feedback chosen on another MIDI
        port bounced back to the input's own one after each commit). */
@@ -764,6 +781,38 @@ void ConnectionEditor::load()
     m_prevInput = qMakePair(m_inputCombo->currentData(ROLE_PLUGIN).toString(),
                             m_inputCombo->currentData(ROLE_NAME).toString());
     markClean();
+}
+
+void ConnectionEditor::updateStopShift()
+{
+    if (m_stopShift == nullptr)
+        return;
+    const QString board = m_profileCombo->currentData().toString();
+    const SurfaceLayout l = board.isEmpty() ? SurfaceLayout() : SurfaceLayout::forProfile(board);
+    const bool chord = l.isValid() && !l.stopChord().isEmpty();
+    const bool shift = l.isValid() && l.shiftChannel() != 0xFFFFFFFF;
+    m_stopShift->setVisible(chord || shift);
+    const QSignalBlocker block(m_stopShift);
+    if (chord)
+    {
+        // Two keys together, always: nothing to take off.
+        m_stopShift->setText(tr("Stop takes two keys: %1").arg(l.guardedStopWords().isEmpty()
+                                                                   ? tr("pressed together") : l.guardedStopWords()));
+        m_stopShift->setChecked(true);
+        m_stopShift->setEnabled(false);
+        m_stopShift->setToolTip(tr("This board stops only with its two stop keys held together. There is no "
+                                   "setting to make it one key."));
+        return;
+    }
+    m_stopShift->setText(tr("Stop needs Shift"));
+    m_stopShift->setEnabled(shift);
+    const ControlMap *cm = m_doc->controlMap();
+    const int set = cm != nullptr ? cm->shiftGuardStopSetting(board) : int(ControlMap::GuardAuto);
+    m_stopShift->setChecked(set == ControlMap::GuardAuto ? l.shiftGuardsStop() : set == ControlMap::GuardOn);
+    m_stopShift->setToolTip(l.shiftGuardsStop()
+        ? tr("On (this board's default): STOP alone does nothing, Shift+STOP stops everything. Off: "
+             "STOP is one key, and going into Operate says so. Saved with this show, for this board only.")
+        : tr("On: STOP needs Shift held on this board. Saved with this show, for this board only."));
 }
 
 QLCIOPlugin *ConnectionEditor::pickedPlugin() const

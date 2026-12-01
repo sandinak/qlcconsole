@@ -36,6 +36,7 @@
 #include "surfacepages.h"
 #include "controlmap.h"
 #include "doc.h"
+#include "deskrecord.h"
 #include "surfacesetup.h"
 #include "deskrecord.h"
 #include "surfaceautopatch.h"
@@ -273,6 +274,39 @@ SurfaceChips::SurfaceChips(Doc *doc, QWidget *parent)
     BoardTransport *transport = m_doc->controlMap()->transport();
     connect(transport, &BoardTransport::modeChanged, this, flash);
     connect(transport, &BoardTransport::pageChanged, this, flash);
+    /* Into Operate with a board's STOP one key that its own default guards
+       (board Q392): its chip says so, red and blinking, for a few seconds.
+       Operate is not held up. */
+    m_stopWarnTimer = new QTimer(this);
+    m_stopWarnTimer->setInterval(500);
+    connect(m_stopWarnTimer, &QTimer::timeout, this, [this, queue]() {
+        m_stopWarnLit = !m_stopWarnLit;
+        if (++m_stopWarnTicks * m_stopWarnTimer->interval() >= kStopWarnMs)
+        {
+            m_stopWarnTimer->stop();
+            m_stopWarn.clear();
+        }
+        queue();
+    });
+    connect(m_doc, &Doc::modeChanged, this, [this, queue](Doc::Mode mode) {
+        m_stopWarn.clear();
+        m_stopWarnTimer->stop();
+        DeskRecord *desk = m_doc->deskRecord();
+        if (mode == Doc::Operate && desk != nullptr)
+            for (quint32 u : SurfaceMaps::surfaceUniverses(m_doc))
+            {
+                const SurfaceLayout l = SurfaceLayout::forProfile(m_doc->inputOutputMap()->inputPatch(u)->profileName());
+                if (l.shiftGuardsStop() && !desk->shiftGuardsStop(u))
+                    m_stopWarn.insert(u);
+            }
+        if (!m_stopWarn.isEmpty())
+        {
+            m_stopWarnLit = true;
+            m_stopWarnTicks = 0;
+            m_stopWarnTimer->start();
+        }
+        queue();
+    });
     rebuild();
 }
 
@@ -346,7 +380,18 @@ void SurfaceChips::rebuild()
         b->setToolTip(tip);
         b->installEventFilter(this);
         b->setAccessibleName(tr("Map of the %1").arg(layout.name()));
-        b->setStyleSheet(m_flash.contains(u)
+        if (m_stopWarn.contains(u))
+        {
+            b->setText(tr("%1 · STOP is one key").arg(layout.shortName()));
+            b->setToolTip(tr("%1: STOP is one key. Connections ▸ Devices ▸ %1 ▸ Stop needs Shift").arg(layout.shortName())
+                          + QStringLiteral("\n") + tip);
+        }
+        b->setStyleSheet(m_stopWarn.contains(u)
+                             ? (m_stopWarnLit ? QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; "
+                                                               "background: #b3261e; color: white; border-radius: 3px; }")
+                                              : QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; "
+                                                               "color: #b3261e; }"))
+                         : m_flash.contains(u)
                              ? QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; "
                                               "background: #5b4a9e; color: white; border-radius: 3px; }")
                              : QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; }"));

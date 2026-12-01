@@ -337,7 +337,7 @@ public:
      * Shift guards: a board with a Shift key (SurfaceLayout::shiftChannel())
      * asks for it on STOP, and on the GO that releases a stop, so neither
      * is hit by a stray press. The board's own default, or the show's word
-     * (ControlMap::shiftGuardStopSetting()). The keyboard's, the footer's
+     * (ControlMap::shiftGuardStopSetting(board), each board its own). The keyboard's, the footer's
      * and every other stop stay one press.
      *********************************************************************/
 public:
@@ -347,6 +347,11 @@ public:
     bool shiftGuardsRelease(quint32 universe) const;
     /** Whether @p universe's board has a Shift key at all. */
     bool hasShift(quint32 universe) const;
+    /** Going into Operate (board Q392): one line for each patched board
+     *  whose own layout guards its STOP with Shift but whose show setting
+     *  takes it off -- "APC64: STOP is one key. Connections ▸ Devices ▸
+     *  APC64 ▸ Stop needs Shift". Empty when every board is as it should be. */
+    QStringList unguardedStops() const;
     bool shiftHeld(quint32 universe) const { return m_shiftDown.contains(universe); }
 
     /*********************************************************************

@@ -681,9 +681,16 @@ public:
      *  default, or this show's word, saved with it (ShiftStop /
      *  ShiftRelease). Auto follows the board. */
     enum ShiftGuard { GuardAuto = -1, GuardOff = 0, GuardOn = 1 };
-    int shiftGuardStopSetting() const { return m_shiftStop; }
+    /** "Stop needs Shift" is each board's own (board Q392): @p board is
+     *  its input profile's name ("Akai APC64"); Auto follows the board's
+     *  layout. Saved with the show (StopGuard Board= Shift=). A show from
+     *  before, whose one ShiftStop said off (or on) for every board, gives
+     *  that word to every board with a Shift key when it loads. */
+    int shiftGuardStopSetting(const QString &board) const { return m_shiftStopBoards.value(board, GuardAuto); }
+    void setShiftGuardStop(const QString &board, int setting);
+    /** The boards this show has a word for (board -> GuardOn / GuardOff). */
+    QHash<QString, int> shiftGuardStopSettings() const { return m_shiftStopBoards; }
     int shiftGuardReleaseSetting() const { return m_shiftRelease; }
-    void setShiftGuardStop(int setting);
     void setShiftGuardRelease(int setting);
     /** The light a running hit or function shows on universe @a universe's
      *  board, in place of its profile's lit level: a board that blinks by
@@ -1085,7 +1092,7 @@ private:
     /** A control that is ready glows dim; off for a pad whose LEDs take a
      *  colour in the velocity (the APCs) and show nothing at a dim level. */
     bool m_dimWhenReady = true;
-    int m_shiftStop = GuardAuto;
+    QHash<QString, int> m_shiftStopBoards;    ///< board (profile) -> GuardOn / GuardOff
     int m_shiftRelease = GuardAuto;
     QHash<quint32, uchar> m_runningLamp;     ///< setRunningLampValue()
     /** Each place a trigger has, while it is in the show: its production

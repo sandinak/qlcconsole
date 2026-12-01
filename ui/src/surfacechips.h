@@ -99,6 +99,11 @@ public:
     }
     /** The board menu opened last (tests); null once closed. */
     QMenu *lastMenu() const { return m_lastMenu; }
+    /** Going into Operate, a board whose own default guards its STOP with
+     *  Shift but whose setting is off (board Q392): its chip says *STOP is
+     *  one key* in red, blinking, for kStopWarnMs. */
+    bool warnsStop(quint32 universe) const { return m_stopWarn.contains(universe); }
+    static constexpr int kStopWarnMs = 10000;
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -136,6 +141,10 @@ private:
     /** Each universe's latest flash: an earlier flash's second ends no later one early. */
     QHash<quint32, quint64> m_flashSerial;
     int m_height = -1;
+    QSet<quint32> m_stopWarn;        ///< boards whose STOP is one key (warnsStop())
+    bool m_stopWarnLit = false;      ///< the blink's phase
+    class QTimer *m_stopWarnTimer = nullptr;
+    int m_stopWarnTicks = 0;
     bool m_queued = false;
 };
 

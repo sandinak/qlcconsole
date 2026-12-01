@@ -91,7 +91,7 @@ BoardLogDialog::BoardLogDialog(Doc *doc, quint32 universe, QWidget *parent)
         coalesce->setInterval(50);
         connect(coalesce, &QTimer::timeout, this, &BoardLogDialog::refresh);
         connect(log, &SurfaceBoardLog::logged, this, [this, coalesce](quint32 u) {
-            if (u == m_universe && !coalesce->isActive())
+            if ((u == m_universe || u == SurfaceBoardLog::kPorts) && !coalesce->isActive())
                 coalesce->start();
         });
         connect(clear, &QPushButton::clicked, this, [this, log]() { log->clear(m_universe); });

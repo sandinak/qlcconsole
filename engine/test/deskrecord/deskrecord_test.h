@@ -86,6 +86,8 @@ private slots:
     void theFaderPort2StopNeedsShift();
     void theFaderPort2ReleaseNeedsShift();
     void theShiftGuardsAreTheShowsAndKeepTheDefault();
+    void anOldShowsShiftStopGoesToEveryShiftBoard();
+    void unguardedStopsAreTheBoardsTurnedOff();
 
 private:
     /** The FaderPort 2's input profile, patched on universe 0 with a feedback line. */

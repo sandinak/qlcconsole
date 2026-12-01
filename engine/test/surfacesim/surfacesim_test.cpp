@@ -984,6 +984,34 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
     }
 }
 
+/* Bench, build 5368: "go and back are swapped .. go is bottom left". GO is
+   the PMJ's bottom-left key, Back the key over it. The board says so too:
+   OpenDeck numbers its keys a row at a time, Go (note 0) with the Down row
+   (notes 1-10, the bottom row) and Back (note 11) with the Up row (12-21).
+   The stop is still Set + O together, never one key. */
+void SurfaceSim_Test::thePmjsGoIsItsBottomLeftKey()
+{
+    const SurfaceLayout pmj = SurfaceLayout::forProfile(kPmj);
+    QVERIFY(pmj.isValid());
+    QCOMPARE(pmj.roleChannel(QStringLiteral("go")), kGo);
+    QCOMPARE(pmj.roleChannel(QStringLiteral("back")), kBack);
+    const QRectF go = pmj.controls().at(pmj.indexOf(kGo)).rect;
+    const QRectF back = pmj.controls().at(pmj.indexOf(kBack)).rect;
+    const QRectF down1 = pmj.controls().at(pmj.indexOf(32897)).rect;    // 1-Down, note 1
+    const QRectF up1 = pmj.controls().at(pmj.indexOf(32908)).rect;      // 1-Up, note 12
+    QVERIFY2(go.top() > back.top(), qPrintable(QStringLiteral("Go is drawn at y %1, over Back at y %2")
+                                                   .arg(go.top()).arg(back.top())));
+    QCOMPARE(go.top(), down1.top());
+    QCOMPARE(back.top(), up1.top());
+    QCOMPARE(go.left(), back.left());
+    // Nothing of the board's is drawn lower than GO.
+    for (const SurfaceLayout::Control &c : pmj.controls())
+        QVERIFY2(c.rect.bottom() <= go.bottom() + 1e-6,
+                 qPrintable(QStringLiteral("ch %1 is drawn below GO").arg(c.channel)));
+    QCOMPARE(pmj.stopChord(), (QList<quint32>{ 32945, 32918 }));    // Set + O
+    QVERIFY(!pmj.stopChord().contains(kGo) && !pmj.stopChord().contains(kBack));
+}
+
 /* What the boards print: the APC mini mk2's second jobs under its scene and
    track keys, the APC64's mode keys and strip lights, the FaderPort 2's 24
    keys by their printed names, the LPD8 mk2's four mode keys. */
@@ -2265,6 +2293,77 @@ void SurfaceSim_Test::aKnownBoardIsSetUpWhenPluggedIn()
     ap->setEnabled(false);
     m_stub->m_hasFeedback = false;
     m_stub->m_acceptShowControl = false;
+}
+
+/* Bench, build 5368: the APC64 plugged in with the app running, and
+   nothing happened and nothing said why. Every port that comes and goes,
+   and what the auto set-up did with it, is in the ports' log at the end of
+   any board's Board Log: set up, the show's own, undone here before (no
+   set-up by itself), another port of a board, a network session, no
+   profile for its name. */
+void SurfaceSim_Test::aPortNotSetUpSaysWhyInAnyBoardsLog()
+{
+    loadAllProfiles(m_doc);
+    const QString pmjPort = QStringLiteral("OpenDeck | PMJ_BLACK_1");
+    const QString rtp = QStringLiteral("Network RTP Session 1");
+    const QString keys = QStringLiteral("Launchkey MK4 49 MIDI Out");
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    SurfaceAutoPatch::setDeclined(pmjPort, false);
+    SurfaceAutoPatch::setDeclined(kApc64Ports.first(), true);   // its set-up undone here once
+    ap->setDelay(0);
+    ap->setEnabled(true, false);
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_networkDmx = false;
+    m_stub->m_hasFeedback = true;
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    m_stub->m_lineNames = QStringList() << pmjPort << rtp << keys << kApc64Ports;
+    emit m_stub->configurationChanged();
+    QTRY_COMPARE(patched.count(), 1);
+    settle(50);
+    const quint32 u = patched.first().at(0).toUInt();
+    QCOMPARE(patched.first().at(2).toString(), pmjPort);
+
+    SurfaceBoardLog *log = m_doc->surfaceSetup()->boardLog();
+    const QString text = log->text(u);
+    const QStringList want = {
+        QStringLiteral("Port here: APC64 DAW (APC64)"),
+        QStringLiteral("OpenDeck | PMJ_BLACK_1: set up as the PMJ Black 1 on universe %1").arg(u + 1),
+        QStringLiteral("APC64 DAW (APC64): not set up by itself: its set-up was undone on this computer"),
+        QStringLiteral("APC64 Notes (APC64): another port of the Akai APC64"),
+        QStringLiteral("Network RTP Session 1: a network MIDI session"),
+        QStringLiteral("Launchkey MK4 49 MIDI Out: no board profile matches this name"),
+    };
+    for (const QString &w : want)
+        QVERIFY2(text.contains(w), qPrintable(QStringLiteral("no \"%1\" in:\n%2").arg(w, text)));
+
+    // Any board's log has them: a universe with no board too.
+    QVERIFY(log->text(u == 0 ? 1 : 0).contains(QStringLiteral("Launchkey MK4 49 MIDI Out: no board profile")));
+
+    // Gone, and back: said again, each time.
+    m_stub->m_lineNames = QStringList() << pmjPort << rtp << kApc64Ports;
+    emit m_stub->configurationChanged();
+    settle(50);
+    QVERIFY(log->text(u).contains(QStringLiteral("Port gone: %1").arg(keys)));
+    const int before = log->portEntries().size();
+    m_stub->m_lineNames = QStringList() << pmjPort << rtp << keys << kApc64Ports;
+    emit m_stub->configurationChanged();
+    settle(50);
+    int noProfile = 0;
+    for (const SurfaceBoardLog::Entry &e : log->portEntries())
+        if (e.text.startsWith(keys + QStringLiteral(": no board profile")))
+            ++noProfile;
+    QCOMPARE(noProfile, 2);
+    QVERIFY(log->portEntries().size() > before);
+
+    // A scan (the show loaded again) says only what changed: nothing here.
+    const int afterPlug = log->portEntries().size();
+    ap->scanNow();
+    settle(50);
+    QCOMPARE(log->portEntries().size(), afterPlug);
+
+    SurfaceAutoPatch::setDeclined(kApc64Ports.first(), false);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
 }
 
 /* The iCON P1-M's four ports, as CoreMIDI named his unit's (dink,

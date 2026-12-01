@@ -84,6 +84,19 @@ public:
     /** Clear @p universe's log. */
     void clear(quint32 universe);
 
+    /** The ports' own log (logged() says it with this "universe"). */
+    static constexpr quint32 kPorts = 0xFFFFFFFF;
+    /** Note a MIDI or game controller port that came or went, or what the
+     *  auto set-up did with it ("APC64 DAW (APC64): no board profile
+     *  matches this name"). Kept apart from the boards (a port no
+     *  universe has belongs to none) and printed at the end of every
+     *  board's text(), so any board's log says why another was not set
+     *  up (bench, build 5368: the APC64 plugged in, nothing said). */
+    void notePort(const QString &text);
+    /** The ports' entries, oldest first (the last kPortsSize). */
+    QList<Entry> portEntries() const { return m_ports; }
+    static constexpr int kPortsSize = 100;
+
     /** The MIDI bytes of QLC+ channel @p channel at @p value (0-255), as the
      *  MIDI plugin sends or reads them; @p midiChannel 0-15, or -1 for the
      *  channel's own. Empty when it is no channel message. */
@@ -110,6 +123,7 @@ private:
 
     Doc *m_doc;
     QHash<quint32, QList<Entry>> m_entries;
+    QList<Entry> m_ports;
     QList<QPointer<QLCIOPlugin>> m_watched;
 };
 
