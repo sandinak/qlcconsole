@@ -1153,11 +1153,11 @@ quint32 Function::elapsedBeats() const
 
 void Function::restartInPlace(MasterTimer *timer, QList<Universe *> universes)
 {
-    const quint32 at = m_elapsed.load(std::memory_order_relaxed);
-    const quint32 beats = m_elapsedBeats.load(std::memory_order_relaxed);
+    // Not elapsed() now: a tick of it may have run since start() (it was
+    // still in the timer's list), and a GO's restart is from its start.
     postRun(timer, universes);
-    m_elapsed.store(at, std::memory_order_relaxed);
-    m_elapsedBeats.store(beats, std::memory_order_relaxed);
+    m_elapsed.store(m_startElapsed.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    m_elapsedBeats.store(0, std::memory_order_relaxed);
 }
 
 void Function::resetElapsed()
@@ -1239,6 +1239,7 @@ void Function::start(MasterTimer* timer, FunctionParent source, quint32 startTim
     }
 
     m_elapsed.store(startTime, std::memory_order_relaxed);
+    m_startElapsed.store(startTime, std::memory_order_relaxed);
     m_elapsedBeats.store(0, std::memory_order_relaxed);
     m_overrideFadeInSpeed = overrideFadeIn;
     m_overrideFadeOutSpeed = overrideFadeOut;
