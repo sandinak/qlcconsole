@@ -4253,7 +4253,7 @@ void SurfaceSim_Test::theFaderPortsShiftLampNeverStaysLit()
     m_stub->m_feedback.clear();
     QVERIFY(fp.raw(QByteArray::fromHex("90467f")));
     QCOMPARE(lamp(), 127);
-    emit iom->inputDeviceConnected(0);
+    emit iom->inputDeviceConnected(0, iom->inputPatch(0)->pluginName(), iom->inputPatch(0)->inputName());
     settle();
     QVERIFY2(lamp() == 0, qPrintable(QStringLiteral("Shift lamp left at %1 after the board was found again").arg(lamp())));
     QVERIFY(fp.raw(QByteArray::fromHex("904600")));
