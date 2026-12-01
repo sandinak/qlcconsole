@@ -358,7 +358,7 @@ void SurfaceChips::rebuild()
         b->setAccessibleName(tr("Map of the %1").arg(layout.name()));
         if (m_stopWarn.contains(u))
         {
-            b->setText(tr("%1 · STOP is one key").arg(layout.shortName()));
+            b->setText(tr("%1 · One-Key STOP").arg(layout.shortName()));
             b->setToolTip(tr("%1: STOP is one key. Connections ▸ Devices ▸ %1 ▸ Stop needs Shift").arg(layout.shortName())
                           + QStringLiteral("\n") + tip);
         }
