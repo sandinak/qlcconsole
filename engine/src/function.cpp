@@ -1151,6 +1151,15 @@ quint32 Function::elapsedBeats() const
     return m_elapsedBeats.load(std::memory_order_relaxed);
 }
 
+void Function::restartInPlace(MasterTimer *timer, QList<Universe *> universes)
+{
+    const quint32 at = m_elapsed.load(std::memory_order_relaxed);
+    const quint32 beats = m_elapsedBeats.load(std::memory_order_relaxed);
+    postRun(timer, universes);
+    m_elapsed.store(at, std::memory_order_relaxed);
+    m_elapsedBeats.store(beats, std::memory_order_relaxed);
+}
+
 void Function::resetElapsed()
 {
     qDebug() << Q_FUNC_INFO;

@@ -629,7 +629,8 @@ void MasterTimer::timerTickFunctions(QList<Universe *> universes)
             GenericFader::CreationScope faderScope(&f->previewGate(), &f->showStamp(), f->id());
             if (m_functionList.contains(f))
             {
-                f->postRun(this, universes);
+                // Started again while running: from where start() put it.
+                f->restartInPlace(this, universes);
             }
             else
             {

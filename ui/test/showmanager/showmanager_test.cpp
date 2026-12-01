@@ -758,6 +758,8 @@ void ShowManager_Test::theCycleLoopsTheSongBetweenAAndB()
     QVERIFY(highest <= m_manager->m_cycleEnd + 20);
     QVERIFY(song->isRunning());
     QVERIFY(song->elapsed() <= 2100);                     // it went back with the playhead
+    QVERIFY2(qAbs(int(song->elapsed()) - int(m_show->runningTime())) < 200,   // to A, not to 0:00
+             qPrintable(QStringLiteral("song at %1, show at %2").arg(song->elapsed()).arg(m_show->runningTime())));
 
     // C in the timeline turns it off: it plays on past B.
     view->setFocus();
