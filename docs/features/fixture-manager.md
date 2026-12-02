@@ -1168,7 +1168,10 @@ picked in **Behaves as**:
     Log. It fires again only after its next standby call; **Spotter may
     resume** does not override it. The output itself holds the limit too,
     a quarter of a second later at most, if the computer is too busy to
-    cut it on time. Show Review warns (**FIX-25**) about a
+    cut it on time. That backstop is one for every Burst: when the
+    computer is more than a quarter second late, another Burst firing at
+    the same time can go dark with it for a moment and come back without
+    a new press once the computer catches up. Show Review warns (**FIX-25**) about a
     Burst that tracks on past its own cue.
   - **Let go mid-cue.** It stays off for the rest of that cue and the cues
     it tracks on into — **CO2 jet cut by its spotter — stays off until the
@@ -1185,15 +1188,15 @@ picked in **Behaves as**:
     cue firing it keeps a spotter who is READY and still holding READY.
     A plain **Stop** of one list keeps a READY spotter READY while they
     keep holding: when the list is GO'd again and the call comes back, the
-    press still counts. Let go meanwhile, and the next call needs a fresh
-    press.
+    press still counts. Any let-go — even a bounce of the button too quick
+    to see — spends it: the next call needs a fresh press.
     **Fade and stop**, **Stop ALL**, **Hazard kill**, the emergency stop
     and every disarm clear it: the spotter lets go and presses again after
     the next call.
   - **One Hazard hold for every hazard** (a spotter per hazard is to
     come). While it is held for one hazard in its cue, another hazard the
     next cue calls cannot be readied: its call says **Hazard hold is in
-    use for CO2 jet**, and the next GO skips it.
+    use for CO2 jet**, and the next GO skips it while the Hold is held.
   - A cue reached while the Hold is up **skips** it — **CO2 jet skipped
     — not held** — and a Hold that comes after fires nothing in that cue.
 - **Hazard — Running** (fog, haze, Class 3R/3B/4 lasers): **Hazard arm**

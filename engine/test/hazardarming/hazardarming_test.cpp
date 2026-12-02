@@ -2419,4 +2419,59 @@ void HazardArming_Test::theFastPathCountsALetGo()
     fast.detach();
 }
 
+void HazardArming_Test::aLetGoBeforeAStopSpendsThePress()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    // Let go while the call still stands, THEN a plain Stop.
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    ShowControl::Request stop;
+    stop.command = ShowControl::Stop;
+    stop.chaser = m_chaser->id();
+    m_doc->showControl()->execute(stop);
+    tick(3);
+    QCoreApplication::processEvents();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));        // down with no call standing
+    go();                                   // the preset: the blast called again
+    waitForCheck();
+    QCOMPARE(k->hazardHoldCall(jet), K::CallRefused);
+    go();
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aLetGoOnlyTheFastPathSawSpendsThePress()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    /* A bounce, 255 -> 0 -> 255: the input thread saw the 0 (the fast
+       path), the main thread's input coalesced it and saw only 255. */
+    HazardFastPath *fast = m_doc->inputOutputMap()->hazardFastPath();
+    fast->feed(kBoardUniverse, m_pmj->channelOf(QStringLiteral("1-Down")), 0);
+    QVERIFY(!k->hazardHeld());
+    k->setHazardHold(true);                 // the main thread: still down, no fresh press
+    QVERIFY(k->hazardHeld());
+    QVERIFY(k->hazardHoldCall(jet) != K::CallReady);
+    go();                                   // the blast: skipped
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    k->setHazardHold(false);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
 QTEST_GUILESS_MAIN(HazardArming_Test)

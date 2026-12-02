@@ -1478,9 +1478,10 @@ void OutputRuleKeeper::holdPressed()
                 continue;
             HoldState &st = it.value();
             // Pressed after its call: the GO fires it.
-            if (st.called && !st.refused && spotterDown(id) && !m_callCleared.contains(id))
+            if (st.called && !st.refused && spotterDown(id) && !pressStands(id))
             {
                 m_callCleared.insert(id, st.calledFor);
+                m_callClearedGen.insert(id, m_letGoGen.load(std::memory_order_acquire));
                 ready << m_hazards.value(id).name;
             }
         }
@@ -1513,17 +1514,12 @@ void OutputRuleKeeper::holdLetGo()
         // A refused call is a plain standby again: the next press counts.
         for (auto it = m_holdStates.begin(); it != m_holdStates.end(); ++it)
             it.value().refused = false;
-        /* A press kept for a call that is not standing now (its list
-           stopped, the call moved away) is spent by the let-go (safety
-           re-review N1): it comes back READY only while the same press is
-           still down. */
-        for (auto it = m_callCleared.begin(); it != m_callCleared.end();)
-        {
-            if (!m_holdStates.value(it.key()).called)
-                it = m_callCleared.erase(it);
-            else
-                ++it;
-        }
+        /* Every press is spent by the let-go (safety re-review N1): READY
+           needs the Hold down since a press made while its call stood. A
+           fresh press while a call stands readies it again (holdPressed());
+           a step already reached keeps its own copy and let-go count. */
+        m_callCleared.clear();
+        m_callClearedGen.clear();
         for (auto it = m_burstGrant.constBegin(); it != m_burstGrant.constEnd(); ++it)
         {
             live.insert(it.key(), m_holdStates.value(it.key()).spanCue);
@@ -1646,6 +1642,13 @@ QSet<quint32> OutputRuleKeeper::cuesOfStoppedLists() const
     return cues;
 }
 
+bool OutputRuleKeeper::pressStands(quint32 id) const
+{
+    auto it = m_callClearedGen.constFind(id);
+    return m_callCleared.contains(id) && it != m_callClearedGen.constEnd()
+           && it.value() == m_letGoGen.load(std::memory_order_acquire);
+}
+
 bool OutputRuleKeeper::spotterMayResume(quint32 cueId) const
 {
     ShowTreeController *st = m_doc->showTree();
@@ -1679,6 +1682,7 @@ void OutputRuleKeeper::resetHoldCalls()
             return;
         m_holdStates.clear();
         m_callCleared.clear();
+        m_callClearedGen.clear();
     }
     scheduleHazardCall();
 }
@@ -1775,7 +1779,9 @@ void OutputRuleKeeper::updateHazardCall()
         const QHash<quint32, QByteArray> levels = hazardStepLevels(it.key(), r.step);
         for (auto l = levels.constBegin(); l != levels.constEnd(); ++l)
             if (std::any_of(l.value().cbegin(), l.value().cend(), [](char ch) { return ch != 0; })
-                && (r.spanCarry.contains(l.key()) || r.callCleared.value(l.key(), ShowTree::invalidId()) == cue))
+                && (r.spanCarry.contains(l.key())
+                    || (r.callCleared.value(l.key(), ShowTree::invalidId()) == cue
+                        && r.callClearedGen.value(l.key()) == r.letGo)))
                 inSpan.insert(l.key());
     }
     const QSet<quint32> ahead = cuesAhead();
@@ -1799,7 +1805,7 @@ void OutputRuleKeeper::updateHazardCall()
                 /* The call moved to another cue before its own fired it (a
                    jump, a LOAD, the list stopped and GO'd again): a spotter
                    READY for it, still holding, stays READY. */
-                if (h.called && !h.refused && m_callCleared.contains(id) && spotterDown(id))
+                if (h.called && !h.refused && pressStands(id) && spotterDown(id))
                 {
                     h.calledFor = cue;
                     m_callCleared.insert(id, cue);
@@ -1809,7 +1815,7 @@ void OutputRuleKeeper::updateHazardCall()
                 }
                 /* Its call back after a plain Stop of its list (the press
                    kept, board Q404): READY as it was. */
-                if (m_callCleared.value(id, ShowTree::invalidId()) == cue && spotterDown(id))
+                if (pressStands(id) && m_callCleared.value(id) == cue && spotterDown(id))
                 {
                     h.called = true;
                     h.calledFor = cue;
@@ -1867,7 +1873,7 @@ OutputRuleKeeper::HoldCall OutputRuleKeeper::hazardHoldCall(quint32 fixtureId) c
         return NoCall;
     if (it.value().refused)
         return CallRefused;
-    return m_callCleared.contains(fixtureId) && spotterDown(fixtureId) ? CallReady : CallStandby;
+    return pressStands(fixtureId) && spotterDown(fixtureId) ? CallReady : CallStandby;
 }
 
 QList<quint32> OutputRuleKeeper::hazardsCalled() const
@@ -2267,6 +2273,7 @@ void OutputRuleKeeper::hazardStepReached(Chaser *chaser, int step)
                before was granted it -- a step whose grant never came (an
                auto-follow at once, a double GO) carries nothing on. */
             r.callCleared = m_callCleared;
+            r.callClearedGen = m_callClearedGen;
             if (was != m_reach.constEnd() && was.value().decided)
                 r.spanCarry = was.value().granted;
             r.serial = ++m_reachSerial;
@@ -2494,7 +2501,9 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
                 {
                     letGoSince = r.letGo != letGoNow;
                     counted = r.held && !letGoSince
-                              && (r.spanCarry.contains(id) || r.callCleared.value(id, ShowTree::invalidId()) == cue);
+                              && (r.spanCarry.contains(id)
+                                  || (r.callCleared.value(id, ShowTree::invalidId()) == cue
+                                      && r.callClearedGen.value(id) == r.letGo));
                 }
             }
             const bool let = run && !r.blind && !h.parked && (h.burst ? counted : r.armed);

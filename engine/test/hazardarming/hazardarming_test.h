@@ -115,6 +115,13 @@ private slots:
     void theBurstLimitHoldsWithTheMainThreadBusy();
     /** The input thread's let-go is counted (HazardFastPath). */
     void theFastPathCountsALetGo();
+    /* The scoped verify of 0a19df262 (each fails there). */
+    /** N1: READY, let go while the call stands, then a plain Stop, then
+     *  down with no call: the call back is REFUSED, the GO skips it. */
+    void aLetGoBeforeAStopSpendsThePress();
+    /** N1: a let-go only the input thread saw (a bounce the main thread's
+     *  input coalesced) spends the press too. */
+    void aLetGoOnlyTheFastPathSawSpendsThePress();
     /** A cue reached while not held skips the burst: the footer says
      *  "CO2 jet skipped — not held", and a hold after fires nothing. */
     void aCueReachedUnheldSkipsTheBurst();

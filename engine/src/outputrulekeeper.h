@@ -707,6 +707,8 @@ private:
          *  list's step before was granted (its span going on; empty when
          *  that step was never granted). The let-go count then. */
         QHash<quint32, quint32> callCleared;
+        /** The let-go count each of those presses was made under */
+        QHash<quint32, quint32> callClearedGen;
         QSet<quint32> spanCarry;
         quint32 letGo = 0;
         /** Which reach this is: a step reached again is another */
@@ -771,6 +773,13 @@ private:
     /** Each press after a call: hazard -> the cue it was called for (only
      *  that cue fires on it); a step's Reach takes a copy (m_hazardMutex) */
     QHash<quint32, quint32> m_callCleared;
+    /** The let-go count each press was made under (safety re-review N1):
+     *  any let-go since -- the input thread's too, which the main thread
+     *  may never see as a 0 -- spends it */
+    QHash<quint32, quint32> m_callClearedGen;
+    /** A press still standing for hazard @p id: made, and no let-go since
+     *  (m_hazardMutex held) */
+    bool pressStands(quint32 id) const;
     /** Every let-go of the Hold, the input thread's too (HazardFastPath):
      *  a step reached held whose grant comes after a let-go grants no
      *  Burst (safety review S1) */
