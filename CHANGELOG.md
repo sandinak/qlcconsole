@@ -12,6 +12,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+- **Course site: pictures click to zoom on every page** (2026-12-02): the course's own pages are squeezed onto one line by the theme, so a `//` comment in the zoom script swallowed the rest of it and clicking a picture did nothing there (it worked only on the /class/ pages). The script uses `/* */` comments, and `student-pages.py` (run before every course publish) refuses a `//` comment in the site's inline scripts.
+
 ### Docs/course
 
 - **Course: every picture opens full size**: on the course website a click
