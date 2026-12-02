@@ -3,7 +3,7 @@
   "profile": "Akai APC64",
   "name": "APC64",
   "short": "APC64",
-  "ratings": {"order": 3, "cells": {
+  "ratings": {"order": 4, "cells": {
     "go": [4, "Play/Record"],
     "stop": [4, "Shift + Stop All Clips"],
     "gm": [3, "touch strip, follows only near the dot"],

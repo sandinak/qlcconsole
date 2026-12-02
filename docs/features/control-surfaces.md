@@ -190,6 +190,7 @@ line.
 | Board | GO / Back | E-stop | GM | Group levels | Cue list | Timeline | Programming |
 |---|---|---|---|---|---|---|---|
 | **iCON P1-M** | **5**: big lit Play/Rew | **4**: STOP + RECORD together, on every layer | **3**: fader 8 is the GM only while Master is lit, else group 8 | **5**: 8 motor faders, pages of 8 groups, level lights | **4**: touchscreen buttons for songs and the sub-cue GO | **5**: a track per fader, transport, jog | **4**: 8 turn knobs (no light rings) |
+| **Behringer X-Touch** | **4**: lit Play/Rew | **4**: Shift + Stop | **5**: own motor master fader, touch | **5**: 8 motor faders, pages of 8 groups, level lights | **3**: F-keys for songs and the sub-cue GO | **5**: a track per fader, transport, jog | **4**: 8 turn knobs (no ring lights yet) |
 | **APC40 mkII** | **4**: Play/Record, DAW labels (sticker) | **4**: Shift + Stop All Clips, away from GO | **4**: Master fader, picks up | **4**: 8 faders, no motors | **5**: 40 RGB pads | **1**: no scrub | **5**: 16 knobs with light rings + faders |
 | **APC64** | **4**: Play/Record | **4**: Shift + Stop All Clips | **3**: touch strip, follows only near the dot | **3**: touch strips | **5**: 64 pads + display | **1**: no scrub | **3**: touch strips + 1 turn knob |
 | **APC mini mk2** | **3**: small scene keys | **4**: Shift + Scene 8, the release guarded too | **4**: fader 9, short throw | **4**: 8 faders, short throw | **4**: 64 pads | **0**: no transport | **2**: faders only |
@@ -202,8 +203,8 @@ line.
 
 What to pick, in one line each:
 
-- **Running a show:** a pad for GO plus a fader box (MaizeDMX, PMJ or P1-M).
-- **Running a Timeline show:** the P1-M.
+- **Running a show:** a pad for GO plus a fader box (MaizeDMX, PMJ, P1-M or X-Touch).
+- **Running a Timeline show:** the P1-M or the X-Touch.
 - **Building looks:** the APC40 mkII.
 - **The smallest kit:** the FaderPort 2, for the Grand Master, GO and stop.
 
@@ -1007,6 +1008,69 @@ expect to be Shift, and read its **IN** line; the same for **TRACK** (note
 manual and its iMap notes give Port 1 to the DAW layer; for its sibling
 boards the other ports are the second and third DAW layers and iMap's own
 (Port 4). qlcconsole uses Port 1 only.
+
+## The Behringer X-Touch
+
+The full-size Behringer X-Touch (the *Universal Control Surface*) is a desk
+of nine touch-sensitive 100 mm motor faders (eight channels and a master),
+eight V-Pot encoders with LED rings, a scribble strip above each channel,
+**REC**, **SOLO**, **MUTE** and **SELECT** keys under each V-Pot, the assign,
+function (**F1**-**F8**), view, modifier (**SHIFT**, **OPTION**, **CONTROL**,
+**ALT**), automation and utility keys, a transport row, a cursor cluster and a
+jog wheel. It is about 17.8 x 11.9 inches (452 x 301 mm) and 3.9 inches
+(100 mm) high. Its **Compact**, **Mini** and **Extender** are other boards. It
+speaks Mackie Control in its **MC** mode, which is how it leaves the factory;
+qlcconsole uses that over USB. Its USB port is **X-TOUCH**: it is set up on it
+when you plug it in (*Behringer X-Touch ready on universe 5*, with **Undo**),
+with its feedback line (the lamps, the motors and the scribble strips need it).
+
+It works as the iCON P1-M does ([above](#the-icon-p1-m)): the same two modes,
+**Cues** and **Timeline** (**TRACK** switches; in Operate it takes **SHIFT +
+TRACK**), faders 1-8 are groups 1-8 (**MUTE** flashes the group, **SEL**
+selects it), **BANK** and **CHANNEL** move the strips by eight and one, **F1**
+to **F8** do the P1-M's jobs, and the V-Pots turn the Build selection (preset
+**Behringer X-Touch (V-Pots)**; the rings stay dark). What differs:
+
+- **The master fader is the Grand Master**, always, and it is a motor
+  fader with a touch sensor, as the FaderPort 2's: when the Grand Master moves
+  anywhere else the fader is sent there, while a hand is on it nothing is sent
+  to the motor, and when the hand lets go it is sent the Grand Master, so it
+  stays where you left it. After a load, a replug or a wake the first move
+  picks up when it starts within 10 % of the master
+  ([above](#a-fader-is-picked-up-before-it-follows)). Fader 8 is only group 8.
+- **The stop is Shift + STOP**, never one key. **SHIFT** is a real key on
+  this board. **STOP** alone does nothing and the footer says *X-Touch:
+  Shift+Stop stops.* After a stop the GO that releases it is **Shift + PLAY**;
+  a bare **PLAY** does not release a stop (the footer says so). **Stop needs
+  Shift** is on by default for this board and is its own setting in
+  **Connections ▸ Devices** on its universe, as the FaderPort 2's. **SHIFT**
+  lights while it is held (the app lights it, with the feedback line).
+- **GO is PLAY, Back is REW** (this computer's desk, seeded the first time it
+  is patched). **PLAY**, **STOP**, **REC**, **REW**, **FF** and **CYCLE** and
+  the other keys have lamps and follow [the lamp rule](#what-a-controls-light-says).
+- **The scribble strips** show the names of the groups (Cues) or tracks
+  (Timeline) on the eight strips, six characters each, with the Mackie Control
+  message the P1-M sends; the Board Log has a *scribble strip:* line.
+- The other keys (assign, view, automation, utility, cursor, **ZOOM**,
+  **SCRUB**, **OPTION**, **CONTROL**, **ALT**) are drawn on the map and free
+  to assign.
+
+**What is known, and from where.** Every MIDI number in the profile is the
+Mackie Control protocol's, which the X-Touch speaks in its MC mode: faders 1-8 and the master are pitch bend on MIDI
+channels 1-9, both ways; their touch sensors notes 104-112 (0x68-0x70); the
+V-Pots CC 16-23 turned as sign-magnitude steps, their pushes notes 32-39; REC,
+SOLO, MUTE, SELECT notes 0-7, 8-15, 16-23, 24-31; the assign, view, function,
+modifier, automation, utility, transport and cursor keys notes 40-101 (**Shift**
+70, **Cycle** 86, **Rewind** 91, **Fast Forward** 92, **Stop** 93, **Play** 94,
+**Record** 95, **Zoom** 100, **Scrub** 101); the jog wheel CC 60. **Not yet
+checked on the unit:** every one of those numbers (the profile was written from
+the Mackie Control protocol, not from a capture), the port name on each system
+(CoreMIDI *X-TOUCH*; Windows *X-TOUCH* and *MIDIIN2 (X-TOUCH)*), the scribble
+strip message (`F0 00 00 66 14 12 00`, 8 names of 7 characters, `F7`: the
+Mackie one, with the device id 14 the X-Touch answers to in MC mode), and the
+sizes of the drawing, which are the 452 x 301 mm overall size from retailers'
+data sheets with the keys placed by eye. If a key does nothing, open **▾ ▸
+Board Log…**, press it, and read its **IN** line.
 
 ## The Akai APC40 mkII
 
@@ -2283,6 +2347,55 @@ Unplug the board first if it is plugged in.
     get it again). *Expect:* the universe is let go, the faders, MUTE and F
     keys have no jobs in the map, the Encoder bank is off, and the board is
     not set up again by itself until you patch it by hand.
+
+### Behringer X-Touch
+
+**Its jobs, the stop and the motor faders**
+
+1. Put the X-Touch in MC mode (the factory mode) and plug it in over USB.
+   *Expect:* *Behringer X-Touch ready on universe N*, a map of the board under
+   Control surfaces, an **X-Touch** chip in the footer, *GO is PLAY · Back is
+   REW · STOP is STOP · GM is Master fader*.
+2. Look at the scribble strips. *Expect:* each shows the name of a fixture
+   group of the show, from the first (blank where the show has fewer).
+3. Move the Grand Master on screen. *Expect:* the master fader's motor
+   follows it to the new place and the Grand Master does not jump.
+4. Set the Grand Master to 50 %, then pull the master fader to the bottom and
+   push it up past 50 %. *Expect:* a pull down is taken at once; a raise takes
+   over where the fader meets the master.
+5. Touch the master fader without moving it, then let go. *Expect:* the
+   **Master touch** key lights on the map while touched; nothing changes.
+6. Put a finger on the master fader, move it from 100 % to about 30 % and let
+   go. *Expect:* the Grand Master follows your hand to 30 % and the fader stays
+   at 30 % (it does not drive back).
+7. **Load the show again** (or unplug and replug the X-Touch), wait two
+   seconds, touch the master fader and push it up from where the motor put
+   it. *Expect:* the Grand Master follows at once and stops where the fader stops.
+8. Move faders 1, 2 and 3. *Expect:* each moves its group's level (Build
+   shows it); **MUTE** under a fader flashes that group while held. Change a
+   group's level on screen. *Expect:* its fader's motor follows, and never
+   while your hand is on it.
+9. Press **PLAY**, then **REW**. *Expect:* GO fires the Run tab's list, Back
+   steps back. **PLAY** is lit.
+10. Press **STOP** alone. *Expect:* nothing stops; the footer says *X-Touch:
+    Shift+Stop stops.*
+11. Hold **SHIFT** and press **STOP**. *Expect:* ALL OFF (the footer says *held:
+    emergency stop*); **STOP** is lit.
+12. Press **PLAY** alone. *Expect:* the show does not restart; the footer says
+    the stop is held and **Shift+Play** releases it. Hold **SHIFT** and press
+    **PLAY**. *Expect:* the stop is released and the list GOes.
+13. Hold **SHIFT** alone. *Expect:* its lamp lights while held and goes dark
+    when let go.
+14. In **Connections ▸ Devices** select the X-Touch's universe. *Expect:*
+    **Stop needs Shift** is ticked. Untick it. *Expect:* **STOP** alone now
+    stops. Tick it again.
+15. Press **TRACK** with a Timeline open. *Expect:* the chip says *X-Touch:
+    Timeline · 1-8*, **TRACK** is lit, the scribble strips show track names,
+    **PLAY** plays the Timeline and **Shift + STOP** still stops everything.
+16. Turn a V-Pot a click each way. *Expect:* its dial on the map turns the
+    way it does (the ring stays dark).
+17. If anything above does nothing, open **▾ ▸ Board Log…**, press the key
+    and copy the log (its **IN** lines say what the board sent) for a bug report.
 
 ### PMJ Black 1
 

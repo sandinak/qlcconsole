@@ -3,7 +3,7 @@
   "profile": "Akai APC40 mkII",
   "name": "APC40 mkII",
   "short": "APC40",
-  "ratings": {"order": 2, "cells": {
+  "ratings": {"order": 3, "cells": {
     "go": [4, "Play/Record, DAW labels (sticker)"],
     "stop": [4, "Shift + Stop All Clips, away from GO"],
     "gm": [4, "Master fader, picks up"],

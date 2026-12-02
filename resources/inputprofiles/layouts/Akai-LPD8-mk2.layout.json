@@ -3,7 +3,7 @@
   "profile": "Akai LPD8 mk2",
   "name": "Akai LPD8 mk2",
   "short": "LPD8 mk2",
-  "ratings": {"order": 5, "cells": {
+  "ratings": {"order": 6, "cells": {
     "go": [3, "pads all alike: sticker"],
     "stop": [3, "Pad 1 + Pad 8"],
     "gm": [2, "the knob does not reach full travel"],

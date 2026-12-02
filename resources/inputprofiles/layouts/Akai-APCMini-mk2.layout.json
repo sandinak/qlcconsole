@@ -3,7 +3,7 @@
   "profile": "Akai APC Mini mk2",
   "name": "APC mini mk2",
   "short": "APC mini",
-  "ratings": {"order": 4, "cells": {
+  "ratings": {"order": 5, "cells": {
     "go": [3, "small scene keys"],
     "stop": [4, "Shift + Scene 8, the release guarded too"],
     "gm": [4, "fader 9, short throw"],

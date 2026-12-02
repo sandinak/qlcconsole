@@ -2901,6 +2901,189 @@ void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
     m_stub->m_hasFeedback = false;
 }
 
+/* The Behringer X-Touch (MC mode): its USB port is "X-TOUCH"; its Compact,
+   Mini and Extender are other boards, never taken for it. */
+void SurfaceSim_Test::theXTouchIsFoundByItsPortAndNotMistakenForItsSmallerSiblings()
+{
+    loadAllProfiles(m_doc);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    for (const char *name : { "X-TOUCH", "x-touch", "X-TOUCH (X-TOUCH)", "Behringer X-TOUCH" })
+        QCOMPARE(iom->profileForDevice(QString::fromLatin1(name)), QString("Behringer X-Touch"));
+    for (const char *name : { "X-TOUCH COMPACT", "X-TOUCH MINI", "X-TOUCH EXT", "X-TOUCH INT", "MIDIIN2 (X-TOUCH COMPACT)" })
+        QVERIFY2(iom->profileForDevice(QString::fromLatin1(name)) != QString("Behringer X-Touch"), name);
+}
+
+/* The X-Touch's drawing: nine faders (eight strips and the master), nine
+   encoders (eight V-Pots and the jog), the board's published size (452 x 301
+   mm) within 2 %, every key of the Mackie set, the master on the right. */
+void SurfaceSim_Test::theXTouchIsDrawnWithNineFadersAtItsPublishedSize()
+{
+    const QJsonObject root = layoutJson(QStringLiteral("Behringer-X-Touch.layout.json"));
+    QVERIFY(!root.isEmpty());
+    const SurfaceLayout l = SurfaceLayout::forProfile(QStringLiteral("Behringer X-Touch"));
+    QVERIFY(l.isValid());
+    QCOMPARE(l.countOf(QStringLiteral("fader")), 9);
+    QCOMPARE(l.countOf(QStringLiteral("encoder")), 9);
+    QCOMPARE(int(l.published().counts.value(QStringLiteral("fader"))), 9);
+    QCOMPARE(l.published().widthMm, 452.0);
+    QCOMPARE(l.published().heightMm, 301.0);
+    const double aspect = l.size().width() / l.size().height();
+    QVERIFY2(qAbs(aspect / (452.0 / 301.0) - 1.0) <= 0.02, qPrintable(QString::number(aspect)));
+    // Each fader is 100 mm of travel (5 units of 20 mm).
+    int faders = 0;
+    double lastX = -1;
+    for (const SurfaceLayout::Control &c : l.controls())
+        if (c.isFader())
+        {
+            ++faders;
+            QVERIFY(c.rect.x() > lastX);
+            lastX = c.rect.x();
+            QVERIFY2(qAbs(c.rect.height() * l.unitMm() - 100.0) < 1.0, qPrintable(c.face));
+        }
+    QCOMPARE(faders, 9);
+    // The master is the last fader, right of everything else, with its own touch sensor.
+    const quint32 master = (8u << 12) | 513u;
+    QCOMPARE(l.roleChannel(QStringLiteral("gm")), master);
+    QCOMPARE(l.controls().at(l.indexOf(master)).touch, 240u);
+    QCOMPARE(l.gmTouchChannel(), 240u);
+    QCOMPARE(l.shiftChannel(), 198u);
+    QVERIFY(l.shiftLamp());
+    QVERIFY(l.shiftGuardsStop() && l.shiftGuardsRelease());
+    QVERIFY(l.stopChord().isEmpty());
+    QCOMPARE(l.roleChannel(QStringLiteral("go")), 128u + 94);
+    QCOMPARE(l.roleChannel(QStringLiteral("back")), 128u + 91);
+    QCOMPARE(l.roleChannel(QStringLiteral("stop")), 128u + 93);
+    for (const SurfaceLayout::Control &c : l.controls())
+        if (c.channel != master && c.channel != 240u)
+            QVERIFY2(c.isFader() ? c.rect.x() < l.controls().at(l.indexOf(master)).rect.x()
+                                  : c.rect.right() < l.controls().at(l.indexOf(master)).rect.left() + 0.5,
+                     qPrintable(c.face));
+    // The Mackie set: every note 40-101 is a key on it, once.
+    for (int note = 40; note <= 101; ++note)
+        QVERIFY2(l.indexOf(128u + note) >= 0, qPrintable(QString::number(note)));
+}
+
+/* Plugged in: set up on its port with a feedback line; Play GO, Rewind Back,
+   Stop the stop, the master fader the Grand Master; faders 1-3 the groups; its
+   motors follow. */
+void SurfaceSim_Test::theXTouchSetsItselfUpAndItsMotorsFollow()
+{
+    loadAllProfiles(m_doc);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    runList(m_doc);
+    QList<quint32> groups;
+    for (const FixtureGroup *g : m_doc->fixtureGroups())
+        groups << g->id();
+    std::sort(groups.begin(), groups.end());
+    QVERIFY(!groups.isEmpty());
+    const QString port = QStringLiteral("X-TOUCH");
+
+    m_doc->controlMap()->setDumpWindowMs(0);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    SurfaceAutoPatch::setDeclined(port, false);
+    ap->setDelay(0);
+    ap->setEnabled(true, false);
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_networkDmx = false;
+    m_stub->m_hasFeedback = true;
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    m_stub->m_lineNames = QStringList() << port;
+    emit m_stub->configurationChanged();
+    QTRY_COMPARE(patched.count(), 1);
+    const quint32 u = patched.first().at(0).toUInt();
+    QCOMPARE(patched.first().at(1).toString(), QString("Behringer X-Touch"));
+    QCOMPARE(iom->inputPatch(u)->inputName(), port);
+    QVERIFY(iom->feedbackPatch(u) != nullptr && iom->feedbackPatch(u)->isPatched());
+    QCOMPARE(iom->feedbackPatch(u)->outputName(), port);
+    settle();
+
+    DeskRecord *desk = m_doc->deskRecord();
+    QCOMPARE(desk->binding(DeskRecord::Go).channel, 222u);
+    QCOMPARE(desk->binding(DeskRecord::Back).channel, 219u);
+    QCOMPARE(desk->binding(DeskRecord::Stop).channel, 221u);
+    QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, kP1mMaster);
+    QVERIFY(desk->shiftGuardsStop(u));         // "Stop needs Shift" is on by default for it
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Binding *b = cm->bindingOn(u, kP1mFader1);
+    QVERIFY(b != nullptr);
+    QCOMPARE(b->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.first()));
+    QCOMPARE(cm->encoderBank()->presetKey(), QString("xtouch"));
+    const QString log = m_doc->surfaceSetup()->boardLog()->text(u);
+    QVERIFY2(log.contains("Recognised X-TOUCH as Behringer X-Touch"), qPrintable(log));
+
+    SimMidiDevice xt(m_doc, m_stub, port, u, QStringLiteral("Behringer X-Touch"));
+    xt.takeOutput();
+    // The Grand Master moved on screen: the master fader follows (pitch bend, MIDI channel 9).
+    iom->setGrandMasterValue(200);
+    settle();
+    const QList<int> gm = sentTo(xt, kP1mMaster);
+    QVERIFY2(!gm.isEmpty() && gm.last() == 200, "the master fader did not follow the Grand Master");
+    // The Grand Master's own touch (note 112): the hand is not fought.
+    QVERIFY(xt.noteOn(1, 112, 127));
+    iom->setGrandMasterValue(100);
+    settle();
+    QVERIFY2(sentTo(xt, kP1mMaster).isEmpty(), "the motor was driven while a hand was on the master");
+    QVERIFY(xt.noteOn(1, 112, 0));
+    const QList<int> after = sentTo(xt, kP1mMaster);
+    QVERIFY2(!after.isEmpty() && after.last() == 100, "the motor was not sent the master when the hand let go");
+
+    // Bare STOP stops nothing and says so; Shift + STOP stops.
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    QVERIFY(xt.tap(QStringLiteral("Stop")));
+    settle();
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    QVERIFY(refused.count() >= 1);
+    QVERIFY2(refused.last().first().toString().contains(QStringLiteral("Shift")), qPrintable(refused.last().first().toString()));
+    QVERIFY(xt.raw(QByteArray::fromHex("90467f905d7f905d00904600")));
+    settle();
+    QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
+
+    QVERIFY(ap->undo(u));
+    SurfaceAutoPatch::setDeclined(port, false);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
+}
+
+/* The X-Touch's master fader is picked up where the motor put it, as the
+   FaderPort 2's; Shift lights while held. */
+void SurfaceSim_Test::theXTouchsMasterFaderPicksUpAndItsShiftLights()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("Behringer-X-Touch.qxi")) != nullptr);
+    SimMidiDevice xt(m_doc, m_stub, QStringLiteral("X-TOUCH"), 0, QStringLiteral("Behringer X-Touch"));
+    QVERIFY2(xt.plug(), qPrintable(xt.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    desk->rebind();
+    QTRY_VERIFY(desk->isLive(DeskRecord::GrandMaster));
+    QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, kP1mMaster);
+    qint64 now = 10000;
+    desk->setClock([&now]() { return now; });
+    iom->setGrandMasterValue(128);
+    settle();
+    m_stub->m_feedback.clear();
+    desk->rearmGrandMaster();
+    QVERIFY2(m_stub->m_feedback.contains(qMakePair(kP1mMaster, uchar(128))), "the motor was not sent the master");
+    now += 2000;
+    QVERIFY(!desk->grandMasterWaiting());
+    // Touched (note 112), and moved up from where the motor put it: the master follows at once.
+    QVERIFY(xt.raw(QByteArray::fromHex("90707f")));
+    for (int v : { 150, 170, 190 })
+        QVERIFY(xt.raw(p1mFader(9, v)));
+    QCOMPARE(int(iom->grandMasterValue()), 190);
+    QVERIFY(xt.raw(QByteArray::fromHex("907000")));
+    QVERIFY(!desk->grandMasterWaiting());
+    // Shift (note 70) lights while held.
+    m_stub->m_feedback.clear();
+    QVERIFY(xt.raw(QByteArray::fromHex("90467f")));
+    QVERIFY(desk->shiftHeld(0));
+    bool lit = false;
+    for (const auto &f : std::as_const(m_stub->m_feedback))
+        lit = lit || (f.first == 198u && f.second == 127);
+    QVERIFY(lit);
+    QVERIFY(xt.raw(QByteArray::fromHex("904600")));
+    QVERIFY(!desk->shiftHeld(0));
+}
+
 void SurfaceSim_Test::theIconP1mLeavesAShowsOwnJobsAlone()
 {
     loadAllProfiles(m_doc);

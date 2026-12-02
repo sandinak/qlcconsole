@@ -3,7 +3,7 @@
   "profile": "PMJ Black 1",
   "name": "PMJ Black 1",
   "short": "PMJ",
-  "ratings": {"order": 7, "cells": {
+  "ratings": {"order": 8, "cells": {
     "go": [5, "own Go/Back"],
     "stop": [3, "Set + O together; no stop key of its own"],
     "gm": [5, "own Master"],

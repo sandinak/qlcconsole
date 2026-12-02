@@ -669,6 +669,7 @@ void EncoderBank_Test::everyPresetIsAWholeMapping()
     QVERIFY(keys.contains("twister"));
     QVERIFY(keys.contains("apc40"));
     QVERIFY(keys.contains("icon-p1m"));
+    QVERIFY(keys.contains("xtouch"));
     QVERIFY(keys.contains("generic-twos"));
     QVERIFY(keys.contains("generic-offset"));
     QVERIFY(keys.contains("generic-signmag"));
@@ -694,6 +695,14 @@ void EncoderBank_Test::everyPresetIsAWholeMapping()
     EncoderBank::preset("icon-p1m", &d);
     QCOMPARE(d.encoding, EncoderBank::SignedBit);
     QVERIFY(d.invert);                  // Mackie's bit 6 is counter-clockwise
+    QCOMPARE(d.encoders, 16);
+    QCOMPARE(d.pushes, 128 + 32);
+    QCOMPARE(d.bankNext, 128 + 47);
+    QCOMPARE(d.bankPrevious, 128 + 46);
+    // The Behringer X-Touch in MC mode speaks the same protocol.
+    EncoderBank::preset("xtouch", &d);
+    QCOMPARE(d.encoding, EncoderBank::SignedBit);
+    QVERIFY(d.invert);
     QCOMPARE(d.encoders, 16);
     QCOMPARE(d.pushes, 128 + 32);
     QCOMPARE(d.bankNext, 128 + 47);
