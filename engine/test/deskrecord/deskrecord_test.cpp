@@ -1169,6 +1169,8 @@ void DeskRecord_Test::aBareStopReleasesTheCueListNeverTheEmergencyStop()
     QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteRunTab));
     auto level = [this]() {
         QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+        for (Universe *u : ua)
+            u->processFaders();
         const int v = ua.first()->preGMValue(0);
         m_doc->inputOutputMap()->releaseUniverses(false);
         return v;

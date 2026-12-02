@@ -4751,7 +4751,6 @@ void SurfaceSim_Test::theApcMiniMk2StopNeedsShiftAndScene8()
    whatever its screen shows. */
 void SurfaceSim_Test::theP1mStopIsStopAndRecordTogether()
 {
-    m_doc->setMode(Doc::Operate);   // Q397 A: a bare STOP says its chord in Operate
     const quint32 u = plugP1m(m_doc, m_stub, 3);
     QVERIFY(u != UINT_MAX);
     SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
@@ -4775,10 +4774,12 @@ void SurfaceSim_Test::theP1mStopIsStopAndRecordTogether()
     }
     QVERIFY(swept > 50);
 
-    // A bare STOP says how it stops.
+    // A bare STOP says how it stops (in Operate, nothing running: Q397 A).
     refused.clear();
+    m_doc->setMode(Doc::Operate);
     QVERIFY(p1m.tap(QStringLiteral("Stop")));
     settle();
+    m_doc->setMode(Doc::Design);
     QVERIFY(!rules->emergencyStopped());
     QCOMPARE(refused.count(), 1);
     QCOMPARE(refused.first().first().toString(), QStringLiteral("P1-M: STOP + RECORD stops."));
@@ -5082,8 +5083,10 @@ void SurfaceSim_Test::theMaizeStopIsX10AndX9Together()
     settle();
     QCOMPARE(pages->pageName(0), QStringLiteral("Colour"));
     QSignalSpy refused(desk, &DeskRecord::refused);
+    m_doc->setMode(Doc::Operate);   // Q397 A: in Design with nothing running a bare STOP says nothing
     QVERIFY(maize.tap(x10));
     settle();
+    m_doc->setMode(Doc::Design);
     QVERIFY(!rules->emergencyStopped());
     QCOMPARE(refused.count(), 1);
     QCOMPARE(refused.first().first().toString(), QStringLiteral("MaizeDMX: X10 + X9 stops."));

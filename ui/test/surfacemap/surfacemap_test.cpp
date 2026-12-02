@@ -1014,6 +1014,7 @@ void SurfaceMap_Test::aBareStopSaysShiftStopInTheFooter()
     settle();
     QVERIFY(doc->deskRecord()->isLive(DeskRecord::Stop));
     QSignalSpy fired(doc->deskRecord(), &DeskRecord::fired);
+    doc->setMode(Doc::Operate);     // Q397 A: in Design with nothing running a bare STOP says nothing
     QVERIFY(fp.press(QStringLiteral("Stop")));
     QVERIFY(fp.release(QStringLiteral("Stop")));
     settle();
@@ -1056,6 +1057,7 @@ void SurfaceMap_Test::aBareStopKeySaysHowItStopsOnTheMiniAndTheP1m()
         settle();
         QVERIFY(doc->deskRecord()->isLive(DeskRecord::Stop));
         QSignalSpy fired(doc->deskRecord(), &DeskRecord::fired);
+        doc->setMode(Doc::Operate);     // Q397 A: in Design with nothing running a bare STOP says nothing
         QVERIFY(board.press(row.bare));
         QVERIFY(board.release(row.bare));
         settle();
