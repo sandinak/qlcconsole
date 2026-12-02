@@ -102,7 +102,7 @@ void BoardLogFile_Test::aFileRotatesAndOnlyTheNewestTwentyStay()
     QCOMPARE(logs(dir.path(), QStringLiteral("PMJ-*.log")).size(), 20);
     // Old files go at start too.
     for (int i = 0; i < 5; ++i)
-        QFile(dir.path() + QStringLiteral("/PMJ-2020010%1-000000.log").arg(i + 1)).open(QIODevice::WriteOnly);
+        QVERIFY(QFile(dir.path() + QStringLiteral("/PMJ-2020010%1-000000.log").arg(i + 1)).open(QIODevice::WriteOnly));
     BoardLogWriter again(dir.path(), 100, 20);
     QCOMPARE(logs(dir.path(), QStringLiteral("PMJ-*.log")).size(), 20);
     QVERIFY(!QFileInfo::exists(dir.path() + QStringLiteral("/PMJ-20200101-000000.log")));

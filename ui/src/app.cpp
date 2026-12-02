@@ -51,6 +51,7 @@
 #include "surfacechips.h"
 #include "footericons.h"
 #include "surfacesetup.h"
+#include "surfaceboardlog.h"
 #include "surfaceautopatch.h"
 #include "surfacesetupdialog.h"
 #include "boardlogdialog.h"
