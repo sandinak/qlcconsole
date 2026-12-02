@@ -57,6 +57,18 @@
 # "linux=skipped", like a skipped Mac leg). Not run for --quick or --leg
 # (partial runs, not gates), or with GATE_LINUX=off.
 #
+# Linux and the Pi as targets (--quick / --strict only; not gates): --remote
+# linux runs the selected tests on the Linux build host, --remote pi on the
+# Raspberry Pi, --remote NAME on any host of gate-linux-hosts.conf. The run is
+# gate-linux.sh in a partial mode: Ninja, GCC (-Werror, its own set; the
+# clang-only classes of the Mac Werror leg don't exist there), Debug for
+# --quick (Release on the Pi) and Debug + Release for --strict, the host's
+# lock (waits like a Mac), and the same result line. --remote auto takes the
+# Linux host for --quick/--strict only when every Mac is busy or down; the Pi
+# never (it is slow: --remote pi). --status lists the Macs, the Linux host and
+# the Pi. Hosts are probed by the address in the conf files, never an mDNS
+# name. A conf host with the flag "bench" (dink) is only ever picked by name.
+#
 # The last block is the gate's summary; its first line is the result:
 #     gate=0 host=newaudio qt=6.12.0 rev=3c423d721a5f linux=0 linux_qt=6.8.2
 # (gate=99: the host couldn't be reached or the copy failed; 98: lost
@@ -87,7 +99,7 @@ while [ $# -gt 0 ]; do
         --shots)  shift; SHOTS="${1:?--shots needs a directory}" ;;
         --self-test) SELFTEST=1 ;;
         --)       shift; break ;;
-        -h|--help) sed -n '2,59p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,70p' "$0"; exit 0 ;;
         *) echo >&2 "gate-pool.sh: unknown option '$1' (try --help)"; exit 2 ;;
     esac
     shift
@@ -205,12 +217,22 @@ gp_selftest() {
 if [ "$SELFTEST" = 1 ]; then gp_selftest; exit $?; fi
 
 # The hosts, in file order.
-N=(); DEST=(); QTP=(); XPATH=(); MINS=()
-while read -r name dest qt xpath mins _; do
+N=(); DEST=(); QTP=(); XPATH=(); MINS=(); FLAGS=()
+while read -r name dest qt xpath mins flags _; do
     case "$name" in ''|'#'*) continue ;; esac
-    N+=("$name"); DEST+=("$dest"); QTP+=("$qt"); XPATH+=("$xpath"); MINS+=("${mins:-30}")
+    N+=("$name"); DEST+=("$dest"); QTP+=("$qt"); XPATH+=("$xpath"); MINS+=("${mins:-30}"); FLAGS+=("${flags:-}")
 done < "$CONF"
 [ ${#N[@]} -gt 0 ] || { echo >&2 "gate-pool.sh: no hosts in $CONF"; exit 2; }
+flag() { [[ ",${FLAGS[$1]}," == *",$2,"* ]]; }
+
+# The Linux hosts (gate-linux-hosts.conf): --remote linux or a name from it.
+LXCONF="${GATE_LINUX_HOSTS:-$HERE/gate-linux-hosts.conf}"
+lx_is_target() { # <word>: linux, or a host name of that file
+    [ "$1" = linux ] && return 0
+    [ -r "$LXCONF" ] && awk -v w="$1" '$1 !~ /^#/ && $1 == w { f = 1 } END { exit !f }' "$LXCONF"
+}
+LXT=""
+quick_asked() { case " ${ARGS[*]-} " in *" --quick "*|*" --strict "*) return 0 ;; esac; return 1; }
 
 
 #############################################################################
@@ -258,27 +280,40 @@ if [ "$WANT" = auto ] || [ "$STATUS" = 1 ]; then
             state="load $l on $p perf cores, score $score"
             if [ "$g" -gt 0 ] || [ "$c" -gt 0 ]; then
                 state="BUSY: a gate is running ($g check-all, $c gate locks/claims); $state"
+            elif flag "$i" bench && [ "${GATE_AUTO_BENCH:-0}" != 1 ]; then
+                state="bench Mac, only by name (--remote ${N[i]}); $state"
             elif [ -z "$BESTSCORE" ] || awk -v a="$score" -v b="$BESTSCORE" 'BEGIN { exit !(a < b) }'; then
                 BEST=$i; BESTSCORE=$score
             fi
         fi
         printf '%-10s %-24s %s\n' "${N[i]}" "${DEST[i]}" "$state" >&2
     done
-    if [ "$BEST" -lt 0 ]; then
+    if [ "$BEST" -lt 0 ] && quick_asked && [ "$STATUS" != 1 ] && [ "${GATE_LINUX:-on}" != off ] \
+        && "$HERE/gate-linux.sh" --mode quick --dry-run 2>&1 | grep -q 'would pick'; then
+        LXT=linux
+        echo >&2 "nothing free among the Macs: the Linux build host is free, quick/strict goes there"
+    elif [ "$BEST" -lt 0 ]; then
         [ "$LOCAL" -ge 0 ] || { echo >&2 "gate-pool.sh: nothing free and no local host in $CONF"; exit 2; }
         BEST=$LOCAL
         echo >&2 "nothing free: falling back to ${N[BEST]} (this Mac)"
     fi
-    echo >&2 "auto: ${N[BEST]}"
+    [ -n "$LXT" ] || echo >&2 "auto: ${N[BEST]}"
     if [ "$STATUS" = 1 ]; then
+        echo >&2
+        echo >&2 "Linux build host and the Pi (gate-linux-hosts.conf; --remote linux | pi):"
+        [ "${GATE_LINUX:-on}" = off ] || "$HERE/gate-linux.sh" --list 2>&1 | sed 's/^/  /' >&2
         [ "${GATE_LINUX:-on}" = off ] || "$HERE/gate-linux.sh" --dry-run 2>&1 | sed 's/^/  /' >&2
+        echo >&2 "  (--quick/--strict: auto takes the Linux host only when every Mac is busy; the Pi only by name)"
         exit 0
     fi
-    H=$BEST
+    H=$BEST; [ -n "$LXT" ] && H=0
 else
     H=-1
     for ((i = 0; i < ${#N[@]}; i++)); do [ "${N[i]}" = "$WANT" ] && H=$i; done
-    [ "$H" -ge 0 ] || { echo >&2 "gate-pool.sh: no host '$WANT' in $CONF (${N[*]}, or auto)"; exit 2; }
+    if [ "$H" -lt 0 ] && lx_is_target "$WANT"; then
+        LXT=$WANT; H=0
+    fi
+    [ "$H" -ge 0 ] || { echo >&2 "gate-pool.sh: no host '$WANT' in $CONF (${N[*]}, linux, pi, or auto)"; exit 2; }
 fi
 
 #############################################################################
@@ -288,6 +323,39 @@ fi
 SHA=$(git -C "$REPO" rev-parse --verify "$REV^{commit}" 2>/dev/null) \
     || { echo >&2 "gate-pool.sh: '$REV' is not a commit here"; exit 2; }
 ID="${SHA:0:12}-$(date +%Y%m%d-%H%M%S)-$$"
+
+# A Linux host / the Pi: gate-linux.sh in a partial mode, then the same result
+# line as a Mac's.
+if [ -n "$LXT" ]; then
+    quick_asked || { echo >&2 "gate-pool.sh: $LXT runs --quick or --strict only (the full gate is a Mac plus the Linux leg: --remote auto)"; exit 2; }
+    case " ${ARGS[*]-} " in *" --leg "*) echo >&2 "gate-pool.sh: --leg is not for a Linux host"; exit 2 ;; esac
+    [ -z "$SHOTS" ] || echo "gate pool: --shots does nothing on a Linux host (no screenshots come back)"
+    MODE=quick; case " ${ARGS[*]-} " in *" --strict "*) MODE=strict ;; esac
+    T0=$(date +%s)
+    LXARGS=(--rev "$SHA" --out "$PROBES/lx.txt" --mode "$MODE")
+    [ "$LXT" = linux ] || LXARGS+=(--name "$LXT")
+    if [ -n "${QLC_TEST_ONLY:-}" ]; then
+        LXARGS+=(--tests "$QLC_TEST_ONLY")
+    elif QMB=$(git -C "$REPO" merge-base "${QUICK_BASE:-origin/main}" "$SHA" 2>/dev/null); then
+        git -C "$REPO" diff --name-only "$QMB" "$SHA" > "$PROBES/quick-changed"
+        LXARGS+=(--changed "$PROBES/quick-changed")
+    fi
+    "$HERE/gate-linux.sh" "${LXARGS[@]}"
+    HEAD1=$(head -n 1 "$PROBES/lx.txt" 2>/dev/null)
+    LXRC=$(printf '%s\n' "$HEAD1" | sed -n 's/^linux=\([0-9]*\) .*/\1/p')
+    LXQT=$(printf '%s\n' "$HEAD1" | sed -n 's/.* linux_qt=\([^ ]*\).*/\1/p')
+    LXHOST=$(printf '%s\n' "$HEAD1" | sed -n 's/.* linux_host=\([^ ]*\).*/\1/p')
+    if [ -z "$LXRC" ]; then LXRC=98; LXQT=?; LXHOST=${LXT}; set -- "(no result from the Linux host)"; REST="$1"; else REST=$(tail -n +2 "$PROBES/lx.txt"); fi
+    SUMMARY="gate=$LXRC host=$LXHOST qt=$LXQT rev=${SHA:0:12}
+$REST
+QUICK: $([ "$MODE" = strict ] && echo "Debug + Release (--strict)" || echo "one Debug/GCC build (--quick)") on $LXHOST -- not the gate."
+    mkdir -p "$REPO/build-gate-logs"; printf '%s\n' "$SUMMARY" > "$REPO/build-gate-logs/pool-$ID.txt"
+    echo
+    echo "gate pool: $LXHOST, $(( $(date +%s) - T0 ))s from start to result"
+    printf '%s\n' "$SUMMARY"
+    exit "$LXRC"
+fi
+
 NAME="${N[H]}"
 QT="$(hostpath "${QTP[H]}")"
 XP=""; [ "${XPATH[H]}" != - ] && XP="$(hostpath "${XPATH[H]}"):"
@@ -383,7 +451,7 @@ fi || fail 99 "could not start"
 # tmux session there instead: `tmux attach -t gate-<id>` on that host
 # watches it. Its pid file is the session's shell, a process-group leader,
 # so stop() and the reaper work the same.
-if [[ " ${GATE_TMUX_HOSTS:-} " == *" $NAME "* ]]; then
+if [[ " ${GATE_TMUX_HOSTS:-} " == *" $NAME "* ]] || flag "$H" tmux; then
     printf '%s\n' 'echo $$ > "$HOME/gates/'"$ID"'.pid"; rm -f "$0"' \
         'exec bash "$HOME/gates/'"$ID"'.sh" > /dev/null 2>&1 < /dev/null' > "$PROBES/start.sh"
     if [ "${DEST[H]}" = local ]; then
