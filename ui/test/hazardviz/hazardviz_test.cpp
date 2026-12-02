@@ -122,6 +122,7 @@ void HazardViz_Test::init()
     QVERIFY(m_chaser != nullptr);
     m_doc->controlMap()->setRunTabList(list);
     m_doc->outputRuleKeeper()->rebuild();
+    m_doc->masterTimer()->start();
     m_doc->setMode(Doc::Operate);
 }
 
@@ -129,6 +130,7 @@ void HazardViz_Test::cleanup()
 {
     m_doc->masterTimer()->stopAllFunctions();
     m_doc->setMode(Doc::Design);
+    m_doc->masterTimer()->stop();
     settle();
     delete m_doc;
     m_doc = nullptr;
@@ -142,17 +144,9 @@ quint32 HazardViz_Test::id(const char *name) const
     return Fixture::invalidId();
 }
 
-/* The master timer by hand, as the engine's hazard tests do. */
 void HazardViz_Test::tick(int n)
 {
-    for (int i = 0; i < n; ++i)
-    {
-        m_doc->masterTimer()->timerTick();
-        QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
-        for (Universe *u : ua)
-            u->processFaders();
-        m_doc->inputOutputMap()->releaseUniverses(false);
-    }
+    QTest::qWait(n * int(MasterTimer::tick()) + 40);
 }
 
 void HazardViz_Test::go()
@@ -162,9 +156,7 @@ void HazardViz_Test::go()
     r.chaser = m_chaser->id();
     m_doc->showControl()->setMainCueList(m_chaser->id());
     m_doc->showControl()->execute(r);
-    tick(2);
-    QTest::qWait(int(4 * MasterTimer::tick()) + 120);     // the hazard check's own frames
-    tick(10);
+    tick(10);                                   // the hazard check's own frames too
 }
 
 int HazardViz_Test::ringHits(const QImage &img, const QPointF &c, qreal radius, const QColor &colour) const
