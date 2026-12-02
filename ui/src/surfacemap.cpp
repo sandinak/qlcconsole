@@ -750,7 +750,16 @@ bool SurfaceMapView::isDim(quint32 channel) const
 bool SurfaceMapView::isHighlighted(quint32 channel) const
 {
     const int i = cellIndex(channel);
-    return i >= 0 && m_cells.at(i).movedAt >= 0 && m_clock.elapsed() - m_cells.at(i).movedAt < kHighlightMs;
+    return i >= 0 && (isHeld(i) || (m_cells.at(i).movedAt >= 0 && m_clock.elapsed() - m_cells.at(i).movedAt < kHighlightMs));
+}
+
+bool SurfaceMapView::isHeld(int i) const
+{
+    /* A key held down stays lit until it is let go (bench 9, build 5414:
+       "the Shift chip in the view NEVER CHANGES" while Shift was held):
+       a flash that fades while the hand is still on it says nothing. */
+    const SurfaceLayout::Control &c = m_layout.controls().at(i);
+    return (c.kind == SurfaceLayout::Button || c.kind == SurfaceLayout::Pad) && m_cells.at(i).value > 0;
 }
 
 int SurfaceMapView::value(quint32 channel) const
@@ -1029,7 +1038,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     const Cell &cell = m_cells.at(i);
     const double s = scale();
     const QRectF r = toWidget(c.rect).adjusted(2, 2, -2, -2);
-    const bool lit = cell.movedAt >= 0 && m_clock.elapsed() - cell.movedAt < kHighlightMs;
+    const bool lit = isHeld(i) || (cell.movedAt >= 0 && m_clock.elapsed() - cell.movedAt < kHighlightMs);
     paintSub(p, c, r);
 
     QColor fill;

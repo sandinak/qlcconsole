@@ -36,6 +36,8 @@
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
 #include "outputrulekeeper.h"
+#include "surfacesetup.h"
+#include "surfaceboardlog.h"
 #include "inputoutputmap.h"
 #include "functionparent.h"
 #include "ioplugincache.h"
@@ -1092,6 +1094,41 @@ void DeskRecord_Test::theFaderPort2StopNeedsShift()
     QCOMPARE(fired.count(), 2);
     // A board with no Shift key is never guarded (the APC test profile).
     QVERIFY(!desk->shiftGuardsStop(1));
+}
+
+/* Bench 9 (build 5414): the FaderPort's Shift lit, Stop lit, and Shift+Stop
+   stopped nothing -- this computer's STOP was on another board (the
+   MaizeDMX beside it). A board's own STOP with its Shift held is two hands
+   on purpose: it stops wherever the STOP role is. Its Stop alone still only
+   says where STOP is, and the Board Log says what each press did. */
+void DeskRecord_Test::theFaderPort2ShiftStopStopsWithTheStopElsewhere()
+{
+    D *desk = m_doc->deskRecord();
+    fpPatch();
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(1, m_stub->name(), QString(), 1));
+    desk->rebind();
+    learn(D::Stop, 1, 50);
+    QCOMPARE(desk->universeOf(D::Stop), 1u);
+    QVERIFY(desk->shiftGuardsStop(0));
+    QSignalSpy fired(desk, &D::fired);
+    QSignalSpy refused(desk, &D::refused);
+    // Stop alone: says where STOP is, stops nothing.
+    send(0, kFpStop, 127);
+    send(0, kFpStop, 0);
+    QCOMPARE(fired.count(), 0);
+    QCOMPARE(refused.count(), 1);
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    // Shift held, Stop pressed and let go, Shift let go: ALL OFF.
+    send(0, kFpShift, 127);
+    QVERIFY(desk->shiftHeld(0));
+    send(0, kFpStop, 127);
+    send(0, kFpStop, 0);
+    send(0, kFpShift, 0);
+    QCOMPARE(fired.count(), 1);
+    QCOMPARE(fired.first().first().toString(), QString("ALL OFF"));
+    const QString log = m_doc->surfaceSetup()->boardLog()->text(0);
+    QVERIFY2(log.contains(QStringLiteral("Shift held (FaderPort)")), qPrintable(log));
+    QVERIFY2(log.contains(QStringLiteral("STOP with Shift held: stop")), qPrintable(log));
 }
 
 void DeskRecord_Test::theFaderPort2ReleaseNeedsShift()

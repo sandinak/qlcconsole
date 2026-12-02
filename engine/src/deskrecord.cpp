@@ -152,7 +152,10 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
         });
         connect(iom, &InputOutputMap::feedbackPatchChanged, this, [this](quint32 universe) {
             if (isLive(GrandMaster) && m_universes[GrandMaster] == universe)
+            {
                 sendGrandMasterToMotor(true);       // the plug-in's re-arm, completed
+                sendMotorAgainLater();
+            }
         });
         /* A motor fader as the Grand Master follows the master when
            something else moves it (the footer, a VC slider, a fade). */
@@ -1383,6 +1386,34 @@ void DeskRecord::rearmGrandMaster()
     notifyGrandMasterWaiting();
     // A motor fader is sent to the master: it is picked up when it arrives.
     sendGrandMasterToMotor(true);
+    sendMotorAgainLater();
+}
+
+void DeskRecord::sendMotorAgainLater()
+{
+    /* Bench 9 (build 5414): the FaderPort plugged in, or replugged, went to
+       the top and stayed there with the master at 50 %: a board that has
+       just powered up moves its own fader and drops what it is sent
+       meanwhile. Once it has settled it is sent the master again (never
+       while a hand is on it: sendGrandMasterToMotor() checks). */
+    if (m_motorAgain == nullptr)
+    {
+        m_motorAgain = new QTimer(this);
+        m_motorAgain->setSingleShot(true);
+        connect(m_motorAgain, &QTimer::timeout, this, [this]() {
+            if (!isLive(GrandMaster))
+                return;
+            InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+            const quint32 u = m_universes[GrandMaster];
+            if (iom == nullptr || iom->faderFact(u, m_bindings[GrandMaster].channel) != FaderFact::Motorised)
+                return;
+            if (SurfaceSetup *ss = m_doc->surfaceSetup())
+                ss->boardLog()->note(u, m_gmTouched ? tr("Motor not sent again: a hand is on the fader")
+                                                    : tr("Motor sent again, the board settled"));
+            sendGrandMasterToMotor(true);
+        });
+    }
+    m_motorAgain->start(m_motorAgainMs);
 }
 
 void DeskRecord::sendGrandMasterToMotor(bool parks)
@@ -1734,6 +1765,21 @@ bool DeskRecord::sayRoleElsewhere(quint32 universe, quint32 channel, uchar value
             continue;
         if (r.channel != channel || !isSet(role) || universeOf(role) == universe)
             continue;
+        /* Bench 9 (build 5414): Shift+Stop on the FaderPort with this
+           computer's STOP on another board stopped nothing. A board's own
+           STOP with its Shift held is two hands on purpose: it stops
+           wherever the STOP role is (an extra ALL OFF beats a missed one).
+           A STOP that is one key here still only says where STOP is. */
+        if (role == Stop && shiftGuardsStop(universe) && shiftHeld(universe) && channel != lay.shiftChannel())
+        {
+            m_down.insert(k);
+            if (SurfaceSetup *ss = m_doc->surfaceSetup())
+                ss->boardLog()->note(universe, tr("STOP with Shift held: stop (this computer's STOP is on %1)")
+                                                   .arg(m_bindings[Stop].device.isEmpty() ? m_bindings[Stop].identity
+                                                                                          : m_bindings[Stop].device));
+            stopPressed(k, value);
+            return true;
+        }
         /* GO and Back (bench 053, the P1-M beside the FaderPort that has
            them): said too, unless the show gave the key a job of its own
            or the board's Timeline mode has it. */
@@ -2382,10 +2428,15 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
         const SurfaceLayout lay = layoutOf(universe);
         if (lay.isValid() && channel == lay.shiftChannel())
         {
+            const bool was = m_shiftDown.contains(universe);
             if (value > 0)
                 m_shiftDown.insert(universe);
             else
                 m_shiftDown.remove(universe);
+            if (was != (value > 0))
+                if (SurfaceSetup *ss = m_doc->surfaceSetup())
+                    ss->boardLog()->note(universe, value > 0 ? tr("Shift held (%1)").arg(lay.shortName())
+                                                             : tr("Shift let go (%1)").arg(lay.shortName()));
             lampShift(universe, channel, value > 0);
         }
         if (lay.isValid() && lay.gmTouchChannel() != kInvalid && channel == lay.gmTouchChannel()
@@ -2493,7 +2544,8 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
             return;
         }
         if (SurfaceSetup *ss = m_doc->surfaceSetup())
-            ss->boardLog()->note(universe, tr("STOP: the desk stops"));
+            ss->boardLog()->note(universe, shiftGuardsStop(universe) ? tr("STOP with Shift held: stop")
+                                                                     : tr("STOP: the desk stops"));
         stopPressed(k, value);
         return;
     }

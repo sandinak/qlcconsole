@@ -4149,6 +4149,60 @@ void SurfaceSim_Test::theFaderPortsFirstValueFarFromTheMasterWaits()
     QCOMPARE(int(iom->grandMasterValue()), 140);
 }
 
+/* Bench 9 (build 5414): the FaderPort's feedback came up and its fader went
+   to the top with the master at 50 %; set somewhere, unplugged, moved and
+   plugged back, it stayed where the hand left it. A board that has just
+   powered up drives its own fader and drops what it is sent meanwhile: the
+   one motor message the app sent at once was lost. The board is sent the
+   master again once it has settled -- after a plug and after a replug --
+   and never while a hand is on it. */
+void SurfaceSim_Test::theFaderPortsMotorIsSentTheMasterAgainOnceItSettles()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("PreSonus-FaderPort-2.qxi")) != nullptr);
+    SimMidiDevice fp(m_doc, m_stub, QStringLiteral("PreSonus FP2"), 0, QStringLiteral("PreSonus FaderPort 2"));
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    iom->setGrandMasterValue(128);
+    QVERIFY2(fp.plug(), qPrintable(fp.lastError()));
+    desk->rebind();
+    QTRY_VERIFY(desk->isLive(DeskRecord::GrandMaster));
+    QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, 513u);
+    auto motor = [this]() {
+        QList<int> out;
+        for (const auto &f : std::as_const(m_stub->m_feedback))
+            if (f.first == 513u)
+                out << int(f.second);
+        return out;
+    };
+    // Plugged: whatever went at once, the master goes again once the board has settled.
+    QTest::qWait(100);
+    m_stub->m_feedback.clear();         // what the board dropped while it powered up
+    QTRY_VERIFY2_WITH_TIMEOUT(motor().contains(128),
+                              "the FaderPort was sent the master only as it powered up, never again", 4000);
+    QVERIFY(m_doc->surfaceSetup()->boardLog()->text(0).contains(QStringLiteral("Motor sent again")));
+
+    // Unplugged, the master moved meanwhile, plugged back: the master again once it settled.
+    QVERIFY(fp.unplug());
+    iom->setGrandMasterValue(60);
+    QVERIFY(fp.replug());
+    QTRY_VERIFY(desk->isLive(DeskRecord::GrandMaster));
+    QTest::qWait(100);
+    m_stub->m_feedback.clear();
+    QTRY_VERIFY2_WITH_TIMEOUT(motor().contains(60),
+                              "the FaderPort plugged back was sent the master only as it powered up", 4000);
+
+    // A hand on it when the board settles: nothing is sent against it.
+    QVERIFY(fp.unplug());
+    QVERIFY(fp.replug());
+    QTRY_VERIFY(desk->isLive(DeskRecord::GrandMaster));
+    QTest::qWait(100);
+    QVERIFY(fp.raw(QByteArray::fromHex("90687f")));
+    m_stub->m_feedback.clear();
+    QTest::qWait(2000);
+    QVERIFY2(motor().isEmpty(), "the motor was driven with the hand on it");
+    QVERIFY(fp.raw(QByteArray::fromHex("906800")));
+}
+
 /* The FaderPort's feedback patched to a line whose port is closed (the
    board replugged and its output not reopened): the motor message goes
    nowhere, though the send "succeeds". The fader is where the hand left

@@ -234,6 +234,7 @@ private slots:
     void theFaderPortsMotorFaderPicksUpWhereTheMotorPutIt();
     void theFaderPortsShiftLightsAndIsHeldAtOnce();
     void theFaderPortsFirstValueFarFromTheMasterWaits();
+    void theFaderPortsMotorIsSentTheMasterAgainOnceItSettles();
     void aMotorSentToAClosedLineDoesNotPickUp();
     void theP1mMasterOffNeverJumpsTheGrandMaster();
     void aRestingHandOnANoTouchMotorFaderNeverJumps();
