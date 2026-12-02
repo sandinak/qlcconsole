@@ -1274,7 +1274,7 @@ static void fix25(ReviewContext &ctx, QList<ReviewFinding> &out)
                         const ShowTree::Cue &c = l.cues.at(at);
                         const Fixture *fx = doc->fixture(id);
                         out << ReviewContext::make(QStringLiteral("FIX-25"), ReviewFinding::Warning,
-                            tr("%1 stays up past %2 -- a burst usually ends in its own cue.")
+                            tr("%1 stays up past %2 — a burst usually ends in its own cue.")
                                 .arg(fx != nullptr ? fx->name() : tr("A hazard"), ctx.cueText(l, at)),
                             { QStringLiteral("list:%1/cue:%2").arg(l.id).arg(c.id) },
                             "fix25:" + QByteArray::number(l.id) + ':' + QByteArray::number(c.id) + ':'

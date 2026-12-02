@@ -99,6 +99,22 @@ private slots:
     void aTrackingSpanCountsTowardsTheLimit();
     /** A: FIX-25 flags a Burst that tracks past its cue, not one that ends there. */
     void showReviewFlagsABurstThatTracksOn();
+    /* The safety re-review of a0aaec72a (each fails there). */
+    /** N1: READY kept through a plain Stop, let go, down again with no
+     *  call standing: the call back is REFUSED and the GO skips it. */
+    void aPressKeptThroughAStopIsSpentByALetGo();
+    /** N1: the same for a list never started whose call moved away. */
+    void aPressForANeverStartedListIsSpentByALetGo();
+    /** S-a: a let-go between a step's reads of the Hold grants nothing. */
+    void aLetGoBetweenTheHoldReadsGrantsNothing();
+    /** S-b: a step reached again while its grant is worked out keeps
+     *  nothing of the reach before (each reach its own serial). */
+    void aStepReachedAgainNeverInheritsTheOldAnswer();
+    /** S-c: the Burst limit holds on the output's thread with the main
+     *  thread's timer never running. */
+    void theBurstLimitHoldsWithTheMainThreadBusy();
+    /** The input thread's let-go is counted (HazardFastPath). */
+    void theFastPathCountsALetGo();
     /** A cue reached while not held skips the burst: the footer says
      *  "CO2 jet skipped — not held", and a hold after fires nothing. */
     void aCueReachedUnheldSkipsTheBurst();

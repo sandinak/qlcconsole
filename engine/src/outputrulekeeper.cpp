@@ -185,6 +185,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
     m_burstGate.flag = &m_hazardHold;
     m_burstGate.grant = &m_hazardGrant;
     m_burstGate.epoch = &m_hazardStep;
+    m_burstGate.deadline = &m_burstDeadline;
     m_runningGate.flag = &m_hazardArmed;
     m_runningGate.grant = &m_hazardGrant;
     m_runningGate.epoch = &m_hazardStep;
@@ -243,6 +244,9 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         });
     }
 }
+
+std::function<void()> OutputRuleKeeper::s_testBetweenHoldReads;
+std::function<void()> OutputRuleKeeper::s_testMidGrant;
 
 OutputRuleKeeper::~OutputRuleKeeper()
 {
@@ -1402,9 +1406,13 @@ void OutputRuleKeeper::updateBurstClocks()
         logHazardOutputs(tr("its Burst limit"));
         emitHazardsChanged();
     }
+    // The output's own thread holds the earliest one too (FaderGate::deadline).
+    m_burstDeadline.store(next >= 0 ? FaderGate::nowMs() + next + kBurstDeadlineGraceMs : -1,
+                          std::memory_order_release);
     if (m_burstLimitTimer == nullptr)
     {
         m_burstLimitTimer = new QTimer(this);
+        m_burstLimitTimer->setTimerType(Qt::PreciseTimer);
         m_burstLimitTimer->setSingleShot(true);
         connect(m_burstLimitTimer, &QTimer::timeout, this, &OutputRuleKeeper::updateBurstClocks);
     }
@@ -1505,6 +1513,17 @@ void OutputRuleKeeper::holdLetGo()
         // A refused call is a plain standby again: the next press counts.
         for (auto it = m_holdStates.begin(); it != m_holdStates.end(); ++it)
             it.value().refused = false;
+        /* A press kept for a call that is not standing now (its list
+           stopped, the call moved away) is spent by the let-go (safety
+           re-review N1): it comes back READY only while the same press is
+           still down. */
+        for (auto it = m_callCleared.begin(); it != m_callCleared.end();)
+        {
+            if (!m_holdStates.value(it.key()).called)
+                it = m_callCleared.erase(it);
+            else
+                ++it;
+        }
         for (auto it = m_burstGrant.constBegin(); it != m_burstGrant.constEnd(); ++it)
         {
             live.insert(it.key(), m_holdStates.value(it.key()).spanCue);
@@ -1901,8 +1920,8 @@ QString OutputRuleKeeper::hazardCallText(bool compact) const
         return parts.join(QStringLiteral(" · "));
     }
     if (!refused.isEmpty() && !inUse.isEmpty())
-        parts << tr("Call: %1 spotter — Hazard hold is in use for %2: %1 can be readied only once %2's cue has "
-                    "ended (let go and press again then)")
+        parts << tr("Call: %1 spotter — Hazard hold is in use for %2: %1 cannot be readied while it is held, "
+                    "so the next GO skips %1")
                      .arg(refused.join(QStringLiteral(", ")), inUse.join(QStringLiteral(", ")));
     else if (!refused.isEmpty())
         parts << tr("Call: %1 spotter — Hazard hold was down before the call — let go and press again")
@@ -2184,6 +2203,13 @@ void OutputRuleKeeper::hazardStepReached(Chaser *chaser, int step)
     const quint32 chaserId = chaser->id();
     Reach r;
     r.step = step;
+    /* The let-go count first, then the Hold (safety re-review S-a): a
+       let-go stores the Hold up before it counts, so one between the two
+       reads is either seen as up or counted -- never held with the new
+       count. */
+    r.letGo = m_letGoGen.load(std::memory_order_acquire);
+    if (s_testBetweenHoldReads)
+        s_testBetweenHoldReads();
     r.held = m_hazardHold.load(std::memory_order_acquire);
     r.armed = m_hazardArmed.load(std::memory_order_acquire);
     r.blind = m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->outputInhibited();
@@ -2243,7 +2269,7 @@ void OutputRuleKeeper::hazardStepReached(Chaser *chaser, int step)
             r.callCleared = m_callCleared;
             if (was != m_reach.constEnd() && was.value().decided)
                 r.spanCarry = was.value().granted;
-            r.letGo = m_letGoGen.load(std::memory_order_acquire);
+            r.serial = ++m_reachSerial;
             m_reach.insert(chaserId, r);
         }
     }
@@ -2500,6 +2526,8 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
             granting.insert(it.key());
         }
     }
+    if (s_testMidGrant)
+        s_testMidGrant();
     /* A Running hazard armed at the step before that this one sets lower
        or not at all: it fades down with this step (N7), not cut -- a Kill,
        a stop or a loss still cut it (the gate). */
@@ -2535,7 +2563,7 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
         for (auto it = reachedCues.constBegin(); it != reachedCues.constEnd(); ++it)
         {
             auto r = m_reach.find(it.key());
-            if (r == m_reach.end() || r.value().step != reach.value(it.key()).step)
+            if (r == m_reach.end() || r.value().serial != reach.value(it.key()).serial)
                 continue;
             r.value().decided = true;
             r.value().granted = grantedBy.value(it.key());

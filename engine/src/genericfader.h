@@ -28,6 +28,7 @@
 #include <mutex>
 #include <memory>
 #include <atomic>
+#include <chrono>
 #if defined(Q_OS_WIN)
 #include <QRecursiveMutex>
 #endif
@@ -59,10 +60,27 @@ struct FaderGate
     const std::atomic<bool> *flag = nullptr;
     const std::atomic<quint32> *grant = nullptr;
     const std::atomic<quint32> *epoch = nullptr;
+    /** Board Q404 B (safety re-review S-c): closed from this time on, ms of
+     *  std::chrono::steady_clock (-1: no deadline) -- a Burst limit holds
+     *  on the output's own thread, however busy the main thread is. */
+    const std::atomic<qint64> *deadline = nullptr;
+    static qint64 nowMs()
+    {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
     bool open() const
     {
-        return flag->load(std::memory_order_acquire)
-               && grant->load(std::memory_order_acquire) == epoch->load(std::memory_order_acquire);
+        if (!flag->load(std::memory_order_acquire)
+            || grant->load(std::memory_order_acquire) != epoch->load(std::memory_order_acquire))
+            return false;
+        if (deadline != nullptr)
+        {
+            const qint64 d = deadline->load(std::memory_order_acquire);
+            if (d >= 0 && nowMs() >= d)
+                return false;
+        }
+        return true;
     }
 };
 

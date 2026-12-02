@@ -31,6 +31,7 @@
 #include <QVector>
 #include <QSet>
 #include <memory>
+#include <functional>
 
 #include "fixture.h"
 #include "doc.h"
@@ -708,6 +709,8 @@ private:
         QHash<quint32, quint32> callCleared;
         QSet<quint32> spanCarry;
         quint32 letGo = 0;
+        /** Which reach this is: a step reached again is another */
+        quint32 serial = 0;
         /** Worked out once, by its first grant: which Bursts it granted */
         bool decided = false;
         QSet<quint32> granted;
@@ -781,6 +784,17 @@ private:
     /** The Burst limit of cue @p cueId, ms (the default for none) */
     uint burstLimitMs(quint32 cueId) const;
     QTimer *m_burstLimitTimer = nullptr;
+    /** The earliest Burst limit due, on the output's thread (FaderGate::
+     *  deadline; -1: none), with a little grace: the main thread's timer
+     *  cuts first, this holds if it is late (safety re-review S-c) */
+    std::atomic<qint64> m_burstDeadline { -1 };
+    static constexpr qint64 kBurstDeadlineGraceMs = 250;
+    /** Each Reach's own number (safety re-review S-b) */
+    quint32 m_reachSerial = 0;
+    /** Tests only: run between the two reads of a step's Hold state, and
+     *  in a grant between its working out and its write-back */
+    static std::function<void()> s_testBetweenHoldReads;
+    static std::function<void()> s_testMidGrant;
     QElapsedTimer m_burstClock;
     /** The Hold went down fresh (from up) / was let go (main thread) */
     void holdPressed();

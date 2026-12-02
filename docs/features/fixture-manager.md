@@ -1166,7 +1166,9 @@ picked in **Behaves as**:
     into, counted together — it is cut, held or not: **CO2 jet cut at its
     10 s limit**, in the footer, the Run tab, the hazard log and the Board
     Log. It fires again only after its next standby call; **Spotter may
-    resume** does not override it. Show Review warns (**FIX-25**) about a
+    resume** does not override it. The output itself holds the limit too,
+    a quarter of a second later at most, if the computer is too busy to
+    cut it on time. Show Review warns (**FIX-25**) about a
     Burst that tracks on past its own cue.
   - **Let go mid-cue.** It stays off for the rest of that cue and the cues
     it tracks on into — **CO2 jet cut by its spotter — stays off until the
@@ -1181,15 +1183,17 @@ picked in **Behaves as**:
     called for: a jump to another cue that fires the same hazard skips it
     until that cue is called. A **LOAD** that moves the call to another
     cue firing it keeps a spotter who is READY and still holding READY.
-    A plain **Stop** of one list keeps a READY spotter READY: when the
-    list is GO'd again and the call comes back, the press still counts.
+    A plain **Stop** of one list keeps a READY spotter READY while they
+    keep holding: when the list is GO'd again and the call comes back, the
+    press still counts. Let go meanwhile, and the next call needs a fresh
+    press.
     **Fade and stop**, **Stop ALL**, **Hazard kill**, the emergency stop
     and every disarm clear it: the spotter lets go and presses again after
     the next call.
   - **One Hazard hold for every hazard** (a spotter per hazard is to
     come). While it is held for one hazard in its cue, another hazard the
     next cue calls cannot be readied: its call says **Hazard hold is in
-    use for CO2 jet**, and it can be readied only once that cue has ended.
+    use for CO2 jet**, and the next GO skips it.
   - A cue reached while the Hold is up **skips** it — **CO2 jet skipped
     — not held** — and a Hold that comes after fires nothing in that cue.
 - **Hazard — Running** (fog, haze, Class 3R/3B/4 lasers): **Hazard arm**
