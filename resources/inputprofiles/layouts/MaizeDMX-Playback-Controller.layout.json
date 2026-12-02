@@ -3,7 +3,7 @@
   "profile": "MaizeDMX Playback Controller",
   "name": "MaizeDMX Playback Controller",
   "short": "MaizeDMX",
-  "ratings": {"order": 6, "cells": {
+  "ratings": {"order": 7, "cells": {
     "go": [5, "big GO/BACK"],
     "stop": [4, "X10 + X9 together; GO releases it"],
     "gm": [5, "own GM fader"],

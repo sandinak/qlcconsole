@@ -8,5 +8,6 @@
   "PMJ Black 1": {"surface": "keycap", "sizes": [{"kind": "button", "maxW": 1.2, "mm": [14, 14], "coverMm": [18.5, 18.5]}]},
   "PreSonus FaderPort 2": {"surface": "prelabelled"},
   "MaizeDMX Playback Controller": {"surface": "prelabelled"},
-  "iCON P1-M": {"surface": "prelabelled"}
+  "iCON P1-M": {"surface": "prelabelled"},
+  "Behringer X-Touch": {"surface": "prelabelled"}
 }

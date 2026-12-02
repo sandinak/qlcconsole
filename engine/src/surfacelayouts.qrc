@@ -8,6 +8,7 @@
     <file alias="Akai-LPD8-mk2.layout.json">../../resources/inputprofiles/layouts/Akai-LPD8-mk2.layout.json</file>
     <file alias="MaizeDMX-Playback-Controller.layout.json">../../resources/inputprofiles/layouts/MaizeDMX-Playback-Controller.layout.json</file>
     <file alias="PreSonus-FaderPort-2.layout.json">../../resources/inputprofiles/layouts/PreSonus-FaderPort-2.layout.json</file>
+    <file alias="Behringer-X-Touch.layout.json">../../resources/inputprofiles/layouts/Behringer-X-Touch.layout.json</file>
     <file alias="iCON-P1-M.layout.json">../../resources/inputprofiles/layouts/iCON-P1-M.layout.json</file>
     <file alias="Sony-Gamepads.ratings.json">../../resources/inputprofiles/layouts/Sony-Gamepads.ratings.json</file>
     <file alias="keys.json">../../resources/inputprofiles/layouts/keys.json</file>

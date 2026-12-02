@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "DualSense / DS4",
-  "ratings": {"order": 9, "cells": {
+  "ratings": {"order": 10, "cells": {
     "go": [5, "armed LT+A/B, from anywhere"],
     "stop": [5, "four-control chord, every pad"],
     "gm": [0, "no fader"],

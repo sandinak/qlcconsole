@@ -190,6 +190,14 @@ private slots:
     /** ... over a show that has its own job on fader 1 and its own Encoder
      *  bank: both left, and left by Undo. */
     void theIconP1mLeavesAShowsOwnJobsAlone();
+    /** The Behringer X-Touch (MC mode): found by its "X-TOUCH" port and not
+     *  mistaken for its siblings; drawn with nine faders at 452 x 301 mm;
+     *  set up on plug-in with the P1-M's roles, Shift + STOP and a motor
+     *  master with a touch sensor that picks up where the motor put it. */
+    void theXTouchIsFoundByItsPortAndNotMistakenForItsSmallerSiblings();
+    void theXTouchIsDrawnWithNineFadersAtItsPublishedSize();
+    void theXTouchSetsItselfUpAndItsMotorsFollow();
+    void theXTouchsMasterFaderPicksUpAndItsShiftLights();
     /** The P1-M's strips and transport (BoardTransport): BANK and CHANNEL
      *  page the groups (their jobs move) and the tracks, said on the chip
      *  and in the Board Log; SEL selects a group in Cues, lit; TRACK

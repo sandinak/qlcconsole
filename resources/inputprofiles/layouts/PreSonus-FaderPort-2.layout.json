@@ -4,7 +4,7 @@
   "name": "PreSonus FaderPort 2",
   "short": "FaderPort",
   "daw": "FaderPort",
-  "ratings": {"order": 8, "cells": {
+  "ratings": {"order": 9, "cells": {
     "go": [4, "Play/Rew"],
     "stop": [4, "Shift + Stop"],
     "gm": [5, "long motor fader, touch"],
