@@ -357,7 +357,7 @@ public:
     /*********************************************************************
      * The stop chord: a board whose layout names two controls
      * (SurfaceLayout::stopChord(): the P1-M's STOP + RECORD, the PMJ's
-     * Set + O) stops only while both are down, in either order. It is the
+     * Seq + O) stops only while both are down, in either order. It is the
      * same two-control stop as Shift's, for a board whose Shift is not on
      * its panel or whose stop key does another job. A bare press of the
      * stop's own key says how it stops (guardedWords()); the keyboard's and

@@ -266,7 +266,7 @@ each board as it looks on the desk, every key labelled with its job: click
 a key to give it another, and **Print Key Labels…** makes labels to cut out
 and stick on. **No stop sits on a key a hand can brush**: a board without a
 stop key of its own stops with two keys held together (APC mini mk2
-**Shift + Scene 8**, APC64 **Shift + Stop All Clips**, PMJ **Set + O**,
+**Shift + Scene 8**, APC64 **Shift + Stop All Clips**, PMJ **Seq + O**,
 P1-M **STOP + RECORD**). Each board is rated for each job (GO, the stop, group
 levels, a cue list), so you can pick the right one.
 → [Control surfaces](docs/features/control-surfaces.md) ·

@@ -1024,7 +1024,7 @@ private:
      *  guard is off). */
     QHash<quint32, QElapsedTimer> m_backAt;
     /** A show trigger on a key of its board's stop chord (the MaizeDMX's X9,
-     *  the PMJ's Set and O) fires when the key is let go, and only when the
+     *  the PMJ's Seq and O) fires when the key is let go, and only when the
      *  chord's other key was not pressed meanwhile: the chord is the stop's,
      *  never the trigger's too. Waiting presses (their value), the ones the
      *  other key spoiled, and the presses the stop took (the other key was

@@ -757,7 +757,7 @@ void PMJOverlay::slotInputValueChanged(quint32 universe, quint32 channel, uchar 
     if (it == m_channelToIndex.constEnd())
         return;   // not a PMJ control
 
-    /* The board's stop: Set + O held together, in either order (the layout's
+    /* The board's stop: Seq + O held together, in either order (the layout's
        stopChord, DeskRecord's one two-control stop). Heard here as well as by
        the desk's own input, which only listens when a role is set. */
     if (m_doc->deskRecord() != nullptr)
@@ -791,7 +791,7 @@ void PMJOverlay::slotRoleActivated(const QString &fromDeviceId, ControlSurface::
                               && cm->isTriggerDump(quint32(m_universe), oChannel, value, tr("the PMJ's O (Blackout)"));
             if (value > 0 && dump)
                 break;
-            /* Set is down: this is the stop chord (DeskRecord::chordInput()
+            /* Seq is down: this is the stop chord (DeskRecord::chordInput()
                stopped), not a Blackout. Whatever O had started is let go of. */
             if (value > 0 && m_universe >= 0 && oChannel != 0xFFFFFFFF && m_doc->deskRecord() != nullptr
                 && m_doc->deskRecord()->chordPartnerDown(quint32(m_universe), oChannel))
@@ -817,7 +817,7 @@ void PMJOverlay::slotRoleActivated(const QString &fromDeviceId, ControlSurface::
         {
             /* One rule with the console's Blind button (App::slotControlBlind()):
                a mute in Design, the Blind view in Operate -- never a mute of a
-               live show. It acts when Set is let go, so Set + O (the stop) is
+               live show. It acts when Seq is let go, so Seq + O (the stop) is
                never a Blind as well: O pressed meanwhile (or first) is a chord. */
             if (value > 0)
             {

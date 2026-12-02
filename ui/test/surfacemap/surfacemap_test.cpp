@@ -1361,7 +1361,7 @@ void SurfaceMap_Test::stopNeedsShiftIsEachBoardsOwnInConnections()
     settle();
     QVERIFY(box->isVisible());
     QVERIFY(!box->isEnabled() && box->isChecked());
-    QVERIFY2(box->text().contains(QStringLiteral("Set + O")), qPrintable(box->text()));
+    QVERIFY2(box->text().contains(QStringLiteral("Seq + O")), qPrintable(box->text()));
     if (!qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
         host.grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + QStringLiteral("/stop-needs-shift-pmj-chord.png"));
 
@@ -1524,6 +1524,30 @@ void SurfaceMap_Test::eachBoardIsDrawnLikeTheRealOne()
         gridBottom = qMax(gridBottom, ctl(pmj, ch).rect.bottom());
         QVERIFY2(ctl(pmj, ch).rect.right() <= ctl(pmj, strip1).rect.left(), "a grid key right of the strips");
     }
+    // The key block reads as the photographed board, row by row, left to right:
+    //   Groups Looks Macros / Favs Seq Effects / Fix Cont < > / O Pre Page Next Page
+    const QList<QList<quint32>> photo = { { 32947, 32948, 32949 }, { 32944, 32945, 32946 },
+                                          { 32931, 32932, 32933 }, { 32918, 32919, 32920 } };
+    for (int r = 0; r < photo.size(); ++r)
+    {
+        for (int c = 0; c < 3; ++c)
+        {
+            const quint32 ch = photo[r][c];
+            if (c > 0)
+            {
+                QVERIFY2(ctl(pmj, ch).rect.left() > ctl(pmj, photo[r][c - 1]).rect.left(),
+                         qPrintable(QStringLiteral("key %1 is right of key %2").arg(ch).arg(photo[r][c - 1])));
+                QCOMPARE(qRound(ctl(pmj, ch).rect.top() * 100), qRound(ctl(pmj, photo[r][0]).rect.top() * 100));
+            }
+            if (r > 0)
+                QVERIFY2(ctl(pmj, ch).rect.top() > ctl(pmj, photo[r - 1][c]).rect.top(),
+                         qPrintable(QStringLiteral("key %1 is under key %2").arg(ch).arg(photo[r - 1][c])));
+        }
+    }
+    QCOMPARE(ctl(pmj, 32945).face, QStringLiteral("Seq"));
+    QCOMPARE(ctl(pmj, 32944).face, QStringLiteral("Favs"));
+    QCOMPARE(ctl(pmj, 32932).face, QStringLiteral("<"));
+    QCOMPARE(ctl(pmj, 32933).face, QStringLiteral(">"));
     QCOMPARE(xs.size(), 3);
     QCOMPARE(ys.size(), 4);
     QVERIFY(ctl(pmj, gm).rect.top() >= gridBottom);
@@ -3446,6 +3470,18 @@ void SurfaceMap_Test::shots()
             if (SurfaceMapView *whole = hub->surfaceMaps()->view(b.first))
                 QVERIFY(whole->grab().save(QStringLiteral("%1/%2-board-%3-%4x%5.png")
                                                .arg(dir, prefix, b.second).arg(size.width()).arg(size.height())));
+            // The PMJ's keys read what is printed on them; the job is the small caption.
+            if (b.first == 1)
+                if (SurfaceMapView *whole = hub->surfaceMaps()->view(b.first))
+                {
+                    whole->grab();
+                    QCOMPARE(whole->paintedLabel(32945), QStringLiteral("Seq"));
+                    QCOMPARE(whole->paintedSub(32945), QStringLiteral("Blind"));
+                    QCOMPARE(whole->paintedLabel(32918), QStringLiteral("O"));
+                    QCOMPARE(whole->paintedSub(32918), QStringLiteral("Blackout"));
+                    QCOMPARE(whole->paintedLabel(32949), QStringLiteral("Macros"));
+                    QVERIFY2(whole->paintedSub(32949).contains(QStringLiteral("coming")), qPrintable(whole->paintedSub(32949)));
+                }
             // And the table above it.
             if (SurfaceControlTable *t = hub->surfaceMaps()->table(b.first))
                 QVERIFY(t->grab().save(QStringLiteral("%1/%2-table-%3-%4x%5.png")

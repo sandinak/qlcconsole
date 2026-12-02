@@ -87,10 +87,10 @@ private slots:
      *  three choices, the default first; OK applies it. */
     void settingsChoosesTheBlackoutKeyGuard();
     /** Board Q380: the PMJ has a stop and it is two keys: no single control
-     *  stops; Set + O stops, in either order; the chord is never a Blind or
+     *  stops; Seq + O stops, in either order; the chord is never a Blind or
      *  a Blackout as well; O alone is still the Blackout key. */
     void setAndOStopTheShow();
-    /** Second review of Q391: Set held past the chord's 3 s, then O (and O
+    /** Second review of Q391: Seq held past the chord's 3 s, then O (and O
      *  first): no stop, no Blackout, no Blind, and the footer says to press
      *  the two together. */
     void aSlowSetAndOIsNothingAndSaysSo();

@@ -122,9 +122,9 @@ Board connected and patched as a MIDI input for the whole section.
 
 | # | Step | Expect | ✅/❌ |
 |---|------|--------|------|
-| H1 | Launch with the PMJ connected | Blackout (`O`)/Blind (`Set`) LEDs dim when idle; everything else that doesn't do anything yet stays dark (not lit-for-no-reason) | |
+| H1 | Launch with the PMJ connected | Blackout (`O`)/Blind (`Seq`) LEDs dim when idle; everything else that doesn't do anything yet stays dark (not lit-for-no-reason) | |
 | H2 | Press `O` | Output blacks out; `O` LED goes bright | |
-| H3 | Press `Set` | Blind engages; `Set` LED lights bright (was a hardware LED-channel wiring bug, since rewritten to the board — confirm it actually lights now, not just toggles) | |
+| H3 | Press `Seq` | Blind engages; `Seq` LED lights bright (was a hardware LED-channel wiring bug, since rewritten to the board — confirm it actually lights now, not just toggles) | |
 | H4 | Turn the Master fader | Grand Master follows | |
 | H5 | Focus a Look with a **PanTilt** palette; turn Enc 1 clockwise | On-screen XY pad dot moves **right**, live output pans with it | |
 | H6 | Turn Enc 2 (tilt) clockwise | Dot moves down/up consistently — same "clockwise = increase" rule as pan | |
@@ -274,15 +274,15 @@ of the board once first; nothing may stop the show. Record the build.
 | T2.6 | After a stop, press **PLAY** alone, then **SHIFT + PLAY** | The bare PLAY says *Shift+Play releases the stop*; with Shift it is released | |
 | T2.7 | Hold **STOP** alone for 3 s | Never an e-stop (in the Timeline in Operate it stops the Timeline only) | |
 
-**T3 · PMJ Black 1** (Set + O)
+**T3 · PMJ Black 1** (Seq + O)
 
 | # | Step | Expect | ✅/❌ |
 |---|------|--------|------|
 | T3.1 | Press **O** alone (Design) | Blackout toggles as before; nothing else | |
-| T3.2 | Press **Set** alone | Blind toggles when you let go of it | |
-| T3.3 | Hold **Set**, press **O** | ALL OFF; no Blackout and no Blind change | |
-| T3.4 | Hold **O**, press **Set** | ALL OFF (in Design the O may have toggled Blackout first: say if it did) | |
-| T3.5 | In Operate: hold **Set**, press and hold **O** for 2 s | ALL OFF at once; no Blackout follows after the hold | |
+| T3.2 | Press **Seq** alone | Blind toggles when you let go of it | |
+| T3.3 | Hold **Seq**, press **O** | ALL OFF; no Blackout and no Blind change | |
+| T3.4 | Hold **O**, press **Seq** | ALL OFF (in Design the O may have toggled Blackout first: say if it did) | |
+| T3.5 | In Operate: hold **Seq**, press and hold **O** for 2 s | ALL OFF at once; no Blackout follows after the hold | |
 | T3.6 | Press every other key and move every fader and encoder | None stops the show | |
 
 **T5 · APC64 stop** (Shift + Stop All Clips)

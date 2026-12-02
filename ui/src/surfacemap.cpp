@@ -1277,6 +1277,63 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             p.drawText(r, Qt::AlignCenter, shown);
             markCut(c.channel, shown, shown, tf, w + 2);
         };
+        /* A board whose keycaps are the owner's own (the PMJ): the map matches the board, so the key
+           reads what is printed on it ("Seq", "O") and its job is a small caption under it ("Blind",
+           "Blackout", "coming"), never the job in place of the face. */
+        if (m_layout.keySurface() == SurfaceLayout::Keycap && !m_stripBoard && !roleLook && !tinyKey && !c.face.isEmpty())
+        {
+            QString sub = words;
+            if (sub.startsWith(c.face + QStringLiteral(": ")))
+                sub = sub.mid(c.face.size() + 2);
+            if (sub.compare(c.face, Qt::CaseInsensitive) == 0 || sub.startsWith(c.face + QLatin1Char(' ')))
+                sub.clear();
+            const int facePx = qMax(8, int(s * 0.2));
+            QFont ff = font();
+            int fpx = 0;
+            for (int size = facePx; size >= 8; --size)
+            {
+                ff.setPixelSize(size);
+                if (QFontMetricsF(ff).horizontalAdvance(c.face) <= w)
+                {
+                    fpx = size;
+                    break;
+                }
+            }
+            if (fpx > 0)
+            {
+                const QRectF faceRect = sub.isEmpty() ? r : QRectF(r.left(), r.top(), r.width(), r.height() * 0.6);
+                p.setFont(ff);
+                p.drawText(faceRect, Qt::AlignCenter, c.face);
+                markCut(c.channel, c.face, c.face, ff, w + 2);
+                if (!sub.isEmpty())
+                {
+                    QFont sf = font();
+                    const QRectF subRect(r.left(), r.top() + r.height() * 0.55, r.width(), r.height() * 0.38);
+                    for (const QString &cand : { sub, shortWord(sub) })
+                    {
+                        bool fit = false;
+                        for (int size = qMax(10, int(s * 0.17)); size >= 10; --size)
+                        {
+                            sf.setPixelSize(size);
+                            fit = QFontMetricsF(sf).horizontalAdvance(cand) <= w;
+                            if (fit)
+                                break;
+                        }
+                        if (fit)
+                        {
+                            p.setFont(sf);
+                            QColor sc = text;
+                            sc.setAlpha(210);
+                            p.setPen(sc);
+                            p.drawText(subRect, Qt::AlignHCenter | Qt::AlignTop, cand);
+                            m_subPainted.insert(c.channel, cand);
+                            break;
+                        }
+                    }
+                }
+                return;
+            }
+        }
         const QString read = words.isEmpty() ? c.face : words;
         int px = 0;
         QFont tf = fontFor(read, &px);
