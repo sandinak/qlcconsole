@@ -37,6 +37,7 @@
 #include "connectionstree.h"
 #include "desksetuppanel.h"
 #include "desksetupwindow.h"
+#include "surfacemap.h"
 #include <QTabWidget>
 #include "inputoutputmap.h"
 #include "ioplugincache.h"
