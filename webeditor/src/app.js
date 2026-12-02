@@ -19,11 +19,20 @@
    in place (File System Access) or as a download. */
 
 import { Show } from './show.js';
+import { Session } from './session.js';
+import { mountPages } from './pages.js';
+import './cuespage.js';
+import './palettespage.js';
 import { Library } from './library.js';
 import { preferredUnit, setPreferredUnit } from './units.js';
 
 const $ = (id) => document.getElementById(id);
-const state = { show: null, handle: null, fileName: '' };
+const state = {
+    session: null, handle: null, fileName: '',
+    get show() { return this.session === null ? null : this.session.show; },
+};
+let pages = null;
+
 export const library = new Library('fixtures/');
 
 function message(text, error = false)
@@ -38,12 +47,22 @@ function render()
     $('empty').hidden = s !== null;
     $('summary').hidden = s === null;
     $('save').disabled = s === null;
+    $('undo').disabled = s === null || !state.session.canUndo();
+    $('redo').disabled = s === null || !state.session.canRedo();
+    if (s !== null)
+    {
+        $('undo').title = state.session.canUndo() ? `Undo: ${state.session.undoLabel()}` : 'Nothing to undo';
+        $('redo').title = state.session.canRedo() ? `Redo: ${state.session.redoLabel()}` : 'Nothing to redo';
+    }
+    $('tabs').hidden = s === null;
+    if (pages !== null)
+        pages.refresh();
     if (s === null)
         return;
     const c = s.counts();
     $('show-name').textContent = s.name() || state.fileName;
     $('file-name').textContent = state.fileName;
-    $('state').textContent = s.isModified() ? '(changed)' : '';
+    $('state').textContent = state.session.isDirty() ? '(changed)' : '';
     $('n-fixtures').textContent = c.fixtures;
     $('n-groups').textContent = c.groups;
     $('n-palettes').textContent = c.palettes;
@@ -56,7 +75,8 @@ function load(bytes, fileName, handle)
 {
     try
     {
-        state.show = new Show(bytes, fileName);
+        state.session = new Session(new Show(bytes, fileName));
+        state.session.onChange(() => render());
         state.fileName = fileName;
         state.handle = handle;
         message('');
@@ -108,8 +128,8 @@ async function saveFile()
             const w = await state.handle.createWritable();
             await w.write(bytes);
             await w.close();
-            // What was saved is now what is open.
-            load(bytes, state.fileName, state.handle);
+            // What was saved is now what is open (the undo steps stay).
+            state.session.markSaved();
             message(`Saved ${state.fileName}.`);
             return;
         }
@@ -147,7 +167,7 @@ async function registerWorker()
         const b = $('update');
         b.hidden = false;
         b.onclick = () => {
-            if (state.show !== null && state.show.isModified()
+            if (state.session !== null && state.session.isDirty()
                 && !window.confirm('Your changes are not saved. Load the new version anyway?'))
                 return;
             worker.postMessage('take-new-version');
@@ -169,8 +189,45 @@ async function registerWorker()
     });
 }
 
+/* What the editing pages (Cues, Palettes, ...) get: see pages.js. */
+const pageContext = {
+    get show() { return state.show; },
+    get session() { return state.session; },
+    message,
+    refresh: () => render(),
+    /** One undoable step; a refusal is said in words and changes nothing. */
+    act(label, fn)
+    {
+        try
+        {
+            const r = state.session.run(label, fn);
+            message('');
+            return r;
+        }
+        catch (e)
+        {
+            message(e.message, true);
+            render();
+            return undefined;
+        }
+    },
+};
+
 function init()
 {
+    pages = mountPages($('tabs'), $('pages'), pageContext);
+    $('undo').addEventListener('click', () => { if (state.session && state.session.undo()) message(''); });
+    $('redo').addEventListener('click', () => { if (state.session && state.session.redo()) message(''); });
+    window.addEventListener('keydown', (ev) => {
+        const t = ev.target && ev.target.tagName;
+        if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || !(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== 'z' || state.session === null)
+            return;
+        ev.preventDefault();
+        if (ev.shiftKey)
+            state.session.redo();
+        else
+            state.session.undo();
+    });
     $('open').addEventListener('click', openFile);
     $('save').addEventListener('click', saveFile);
     $('file').addEventListener('change', async (ev) => {
@@ -180,9 +237,9 @@ function init()
         ev.target.value = '';
     });
     $('units').value = preferredUnit();
-    $('units').addEventListener('change', (ev) => setPreferredUnit(ev.target.value));
+    $('units').addEventListener('change', (ev) => { setPreferredUnit(ev.target.value); render(); });
     window.addEventListener('beforeunload', (ev) => {
-        if (state.show !== null && state.show.isModified())
+        if (state.session !== null && state.session.isDirty())
             ev.preventDefault();
     });
     // Opened from the file manager (installed app, manifest file_handlers).

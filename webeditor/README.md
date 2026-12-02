@@ -5,10 +5,10 @@ browser, edits a defined part of it and saves it back, for school-managed
 Chromebooks that can not run the app. The plan, the subset and the phases:
 [docs/design/WEB_EDITOR.md](../docs/design/WEB_EDITOR.md).
 
-This is **phase 1, the core**: open, show what is in the show, save in
-place, offline, and the fixture library packed for the page. It edits
-nothing by hand yet; the phases after it (patch, groups, Show Tree,
-palettes) build on the API below.
+This is **phase 1, the core** (open, show what is in the show, save in
+place, offline, the fixture library packed for the page) with **phase 4,
+the Cues page** and **phase 5, the Palettes page** on top: the phases
+after the core build on the API below.
 
 Needs **node 20 or later** to build and test (`brew install node`,
 `sudo apt install nodejs`, or https://nodejs.org). The page itself needs
@@ -44,6 +44,12 @@ finds node on PATH, in /opt/homebrew/bin, /usr/local/bin or /usr/bin, or at
 | `src/edits.js` | Edits as JSON data (what apply-edits and the gate test drive) |
 | `src/library.js` | The packed fixture library in the page |
 | `src/units.js` | Lengths in the Units setting, feet and inches by default |
+| `src/cuenumbers.js` | Cue numbers: the app's rules (compare, between, insert, S.P.II sections), ported |
+| `src/cues.js` | Phase 4: the tree as a model; add, set, number, move, renumber, delete cues; layers (group x palette), Release |
+| `src/palettes.js` | Phase 5: palette values as the app writes them; create, edit, rename, folder; aim stage points |
+| `src/cueedits.js` | The cue / layer / palette edits as data (`cue.add`, `layer.look`, `palette.add`...), run by `edits.js`; `"$N"` is the id edit N made |
+| `src/session.js` | Session undo / redo (bytes before each step; a failed step is rolled back) |
+| `src/pages.js`, `ui.js`, `cuespage.js`, `palettespage.js` | The tabs: a page registers itself with `registerPage`; `ctx.act(label, fn)` is one undoable step |
 | `src/app.js`, `index.html`, `styles.css`, `sw.js`, `manifest.webmanifest` | The page shell |
 | `tools/build.mjs`, `pack-fixtures.mjs`, `serve.mjs`, `apply-edits.mjs` | Build, library pack, local server, headless edits |
 | `test/*.test.mjs` | node:test tests |
@@ -144,3 +150,46 @@ Things to know:
   definition never fetched is not available offline. A new page version
   waits until the person reloads ("New version: reload" in the footer), so
   an open page never mixes two versions' files.
+
+## Cues and palettes (phases 4 and 5)
+
+Both pages edit through `cues.js` / `palettes.js`, which check everything
+before the file changes and throw a sentence a person can read, so a
+refusal changes nothing. What they keep to:
+
+- **The tree only.** Tracking, Release/Untrack and what a cue plays are the
+  app's: a layer's `Release` is the flag, nothing is computed. A new cue,
+  list or layer gets ids from `NextId`, never a `Collection` or `Chaser`;
+  an existing id is never changed; a cue moved in the list is the same
+  element (same bytes, same ids) in its new place. `EditedBy="web"` is set
+  by any change to the tree, a palette, a fixture or a group, or to a stage
+  point an aim palette uses.
+- **Numbers** follow `showtreenumbering.cpp`: digits and dots, compared part
+  by part as numbers (0.0.4 < 0.0.4.5 < 0.0.5, 1.10 > 1.9); a typed number
+  that is taken, or that a sub-cue's 4.1 holds, is refused; a typed number
+  moves the cue to its place; a move numbers the cue between its new
+  neighbours (D23) and renumbers nothing else; a new cue stays in its song
+  under S.P.II (`ShowPartIteration`) or Hundreds; Renumber this level takes
+  start and step. A cue with no Number answers to its position; it is
+  numbered for good before cues move.
+- **Left to the app:** deleting a cue that sub-cues, a song head, a script
+  anchor or a hit's scope point at; a reusable cue's layers; a layer that
+  plays fixtures, a set or a function; a look holding a cue's own (inline)
+  palette. The page says so and changes nothing.
+- **Palettes.** Colour `#rrggbb`, or `#rrggbbWWAAUV` (White, Amber, UV bytes;
+  the 7-character form means "white from RGB" and stays that way until the
+  extras are set by hand); dimmer and shutter 0-100 % shown, 0-255 stored;
+  pan/tilt whole degrees; an aim palette is `StageTarget="id"` and the point
+  is a `<StageTarget X Y Z>` in `Engine > Monitor`, which the **file stores
+  in metres with three decimals** (a millimetre exactly); the page holds
+  and shows millimetres in the Units setting. A point only this palette
+  aims at moves in place; one anything else uses stays, and the palette gets
+  a point of its own. Effect, gobo, zoom, beam, strobe and formation
+  palettes are view-only. A folder is `Path="Palettes/<folder>"` with
+  `Folders="1"`.
+- **Undo** is per session: `Session.run` keeps the bytes from before each
+  step (40 at most), so undo is exact, and a step that throws half way is put
+  back whole.
+- **Touch.** 44 px targets, no hover, no drag (move up/down buttons), a
+  text field commits on change and the redraw waits until the pointer is up
+  so the next tap is not lost.

@@ -16,6 +16,8 @@
   <h1>qlcconsole <span>Web Editor</span></h1>
   <div class="actions">
     <button id="open" type="button">Open show…</button>
+    <button id="undo" type="button" disabled title="Nothing to undo">Undo</button>
+    <button id="redo" type="button" disabled title="Nothing to redo">Redo</button>
     <button id="save" type="button" disabled>Save</button>
     <input id="file" type="file" accept=".qlcc,.qxw" hidden>
   </div>
@@ -36,6 +38,8 @@
       <div><dt>Cues</dt><dd id="n-cues">0</dd></div>
     </dl>
   </section>
+  <nav id="tabs" role="tablist" aria-label="Pages" hidden></nav>
+  <div id="pages"></div>
   <p id="message" role="status" aria-live="polite"></p>
 </main>
 <footer>
