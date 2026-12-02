@@ -1,0 +1,117 @@
+# qlcconsole Web Editor
+
+A page that opens a qlcconsole show file (`.qlcc`, or a QLC+ `.qxw`) in the
+browser, edits a defined part of it and saves it back, for school-managed
+Chromebooks that can not run the app. The plan, the subset and the phases:
+[docs/design/WEB_EDITOR.md](../docs/design/WEB_EDITOR.md).
+
+This is **phase 1, the core**: open, show what is in the show, save in
+place, offline, and the fixture library packed for the page. It edits
+nothing by hand yet; the phases after it (patch, groups, Show Tree,
+palettes) build on the API below.
+
+Needs **node 20 or later** to build and test (`brew install node`,
+`sudo apt install nodejs`, or https://nodejs.org). The page itself needs
+no node: it is static files, no framework, nothing from a CDN.
+
+## Build, run, test
+
+```sh
+node webeditor/tools/build.mjs        # -> webeditor/dist/ (never committed)
+node webeditor/tools/serve.mjs        # http://localhost:8080/
+cd webeditor && npm test              # the node tests (no npm packages needed)
+```
+
+`dist/` holds the page's files from `src/`, `fixtures/index.json` and
+`fixtures/defs/<maker>/<file>.qxf.gz` (packed from `resources/fixtures` by
+`tools/pack-fixtures.mjs`), and `sw.js` with its version and file list. A
+service worker needs http(s): open the page through `serve.mjs`, not as a
+file.
+
+In the gate, `engine/test/webeditor` (WebEditor_Test) runs the node tests
+and the contract test: `tools/apply-edits.mjs` edits sample shows with the
+page's own code, then the engine opens the result as the app does, checks
+the edits took and that nothing else moved, saves and opens it again. It
+finds node on PATH, in /opt/homebrew/bin, /usr/local/bin or /usr/bin, or at
+`QLC_NODE`; without node 20+ it **fails** and says how to install it.
+
+## Files
+
+| File | What |
+|---|---|
+| `src/xmldoc.js` | The XML document that edits in place (below) |
+| `src/show.js` | The show on top of it: fixtures, groups, palettes, the Show Tree, ids, the EditedBy mark, embedded definitions |
+| `src/edits.js` | Edits as JSON data (what apply-edits and the gate test drive) |
+| `src/library.js` | The packed fixture library in the page |
+| `src/units.js` | Lengths in the Units setting, feet and inches by default |
+| `src/app.js`, `index.html`, `styles.css`, `sw.js`, `manifest.webmanifest` | The page shell |
+| `tools/build.mjs`, `pack-fixtures.mjs`, `serve.mjs`, `apply-edits.mjs` | Build, library pack, local server, headless edits |
+| `test/*.test.mjs` | node:test tests |
+
+## How a file stays byte-identical
+
+The page never re-serializes a show from a model. `XmlDoc` keeps the file's
+text as it came and a tokenizer records, for every element, where its
+pieces are in that text: the start tag, each attribute's name and value, the
+content, the end tag. An edit replaces only the characters it changes (one
+attribute value, one element's text, one new element's range, one removed
+element's line) and moves the offsets after it. Whitespace, attribute order
+and quotes, entities, CDATA, comments, the DOCTYPE and every element the
+page does not know are therefore never touched. With no edit, `toBytes()`
+returns the very bytes that were opened; after an edit the text is encoded
+as UTF-8 again, which gives back the same bytes for every untouched
+character (the file is opened as strict UTF-8, its BOM kept). The tests
+check that every sample show saves identical, that an edit changes only its
+element's bytes, and that the kept offsets always equal a fresh parse.
+
+New elements are written the way the app writes them (QXmlStreamWriter's
+escaping), indented like their siblings, with the file's own line ending.
+
+## The API the later phases use
+
+```js
+import { Show, sha256Hex } from './show.js';
+const show = new Show(bytes, 'My Show.qlcc');
+show.fixtures(); show.fixtureGroups(); show.palettes();       // Engine's own children
+show.productions(); show.cueLists(); show.cues(); show.layers(); show.looks();
+show.fixtureById(3); show.groupById(0); show.paletteById(12);
+el.attr('Name'); el.setAttr('Name', 'x'); el.removeAttr('Note');
+el.childText('Address'); el.setChildText('Address', '40'); el.text(); el.setText('...');
+show.doc.insert(parent, { name: 'Look', attrs: [['Key', 'Colour'], ['Palettes', '9']] },
+                { after: el } /* or { before: el }, or last */);
+el.remove();
+show.addFixture({...}); show.addFixtureGroup({...}); show.addPalette({...});
+show.newFixtureId(); show.newGroupId(); show.newPaletteId(); show.newTreeId();
+show.embedDefinition({ manufacturer, model, file, bytes, sha256 });
+show.toBytes();
+```
+
+Things to know:
+
+- **Definitions vs references.** A `<Palette ID=../>` or `<FixtureGroup
+  ID=../>` inside a `<Function>` is a reference; the definitions are
+  `Engine`'s own children. `show.palettes()` etc. return only definitions.
+- **Ids** follow `Doc::create*Id()`: a fixture gets the first free id at or
+  above the file's last fixture (every `<Fixture><ID>` in the file is taken,
+  staged and venue house fixtures too; a venue sidecar file `*.venues.xml`
+  is not seen), groups, palettes and functions the first free id from 0.
+  `newTreeId()` takes `ShowTree NextId`, raised over every id in the tree,
+  and moves NextId on.
+- **EditedBy.** Any change inside `Engine > ShowTree`, to a palette
+  definition, or a palette added or removed sets `<ShowTree
+  EditedBy="web">`, so the app bakes the tree when it opens the file (phase
+  0). The page never writes generated scenes, collections or chasers.
+- **Addresses** in `<Fixture><Address>` are 0-based (DMX address 1 is `0`);
+  a page shows them 1-based.
+- **Embedding.** `embedDefinition` writes `<Embedded><FixtureDefinition
+  Manufacturer Model File SHA256 From="web" Embedded>` with the `.qxf`'s
+  exact bytes in CDATA, or base64 when CDATA can not hold them (a CR, `]]>`,
+  a control character), as `ShowEmbedding::saveXML`. `<Embedded>` goes
+  after `<Creator>`, before `<Engine>`. A definition the show already
+  carries is left as it is. On a computer with the same library the app
+  finds the copy identical and says nothing.
+- **Lengths** go through `units.js` (`formatLength`, `parseLength`), never
+  a hard-coded unit; storage stays millimetres.
+- **Offline.** The shell and the library index are cached on install; a
+  definition is cached once fetched. A definition never fetched is not
+  available offline.

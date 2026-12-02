@@ -257,6 +257,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
   window stop going chunky while a spread runs.
 ### Added
 
+- **The web editor's core (phase 1, not published)**: `webeditor/` opens a show file in the browser and saves it back with every byte it did not edit as it was (the start of a show editor for school Chromebooks, docs/design/WEB_EDITOR.md); works offline, packs the fixture library for it, and a gate test has the app open what it wrote. Building and testing it needs node 20 or later.
 - **A lost window is easy to find**: while Fixture Properties holds the 2D
   plot still, the plot reads "Fixture Properties is open." with a **Show
   it** button that brings the editor back in front, on the main window's
