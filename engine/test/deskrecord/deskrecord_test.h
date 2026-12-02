@@ -85,6 +85,7 @@ private slots:
     /** A board with a Shift key: STOP and the GO that releases a stop need it. */
     void theFaderPort2StopNeedsShift();
     void theFaderPort2ShiftStopStopsWithTheStopElsewhere();
+    void aBareStopReleasesTheCueListNeverTheEmergencyStop();
     void theFaderPort2ReleaseNeedsShift();
     void theShiftGuardsAreTheShowsAndKeepTheDefault();
     void anOldShowsShiftStopGoesToEveryShiftBoard();

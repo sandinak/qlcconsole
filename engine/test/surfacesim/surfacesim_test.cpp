@@ -1452,6 +1452,7 @@ void SurfaceSim_Test::theLpd8sSeedTheirDefaultsAndGuardTheStop()
     QCOMPARE(int(commands.count(int(ShowControl::Back))), 1);
 
     // Pad 8 alone: no stop, and the footer is told why.
+    m_doc->setMode(Doc::Operate);   // Q397 A: in Design with nothing running it says nothing
     QSignalSpy fired(desk, &DeskRecord::fired);
     QSignalSpy refused(desk, &DeskRecord::refused);
     QVERIFY(lpd.tap(padStop));
@@ -2880,8 +2881,10 @@ void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
     settle();
     QCOMPARE(int(commands.count(int(ShowControl::Back))), 1);
     QSignalSpy refused(desk, &DeskRecord::refused);
+    m_doc->setMode(Doc::Operate);   // Q397 A: in Design with nothing running it says nothing
     QVERIFY(p1m.tap(QStringLiteral("Stop")));
     settle();
+    m_doc->setMode(Doc::Design);
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
     QCOMPARE(refused.count(), 1);
     QCOMPARE(refused.first().first().toString(), QStringLiteral("P1-M: STOP + RECORD stops."));
@@ -4646,6 +4649,7 @@ QTEST_MAIN(SurfaceSim_Test)
    8 (its printed "Stop All Clips"); the stop is released by Shift + Scene 1. */
 void SurfaceSim_Test::theApcMiniMk2StopNeedsShiftAndScene8()
 {
+    m_doc->setMode(Doc::Operate);   // Q397 A: a bare STOP says its chord in Operate
     QLCInputProfile *miniProfile = mapProfile(m_doc, profileDir() + QStringLiteral("Akai-APCMini-mk2.qxi"));
     QVERIFY(miniProfile != nullptr);
     SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2 Control"), 0);
@@ -4747,6 +4751,7 @@ void SurfaceSim_Test::theApcMiniMk2StopNeedsShiftAndScene8()
    whatever its screen shows. */
 void SurfaceSim_Test::theP1mStopIsStopAndRecordTogether()
 {
+    m_doc->setMode(Doc::Operate);   // Q397 A: a bare STOP says its chord in Operate
     const quint32 u = plugP1m(m_doc, m_stub, 3);
     QVERIFY(u != UINT_MAX);
     SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
@@ -4943,6 +4948,7 @@ void SurfaceSim_Test::theApc64TouchStripPicksUpNearTheDot()
    rule that no stop is on one control): Shift + STOP ALL CLIPS. */
 void SurfaceSim_Test::theApc64StopNeedsShift()
 {
+    m_doc->setMode(Doc::Operate);   // Q397 A: a bare STOP says its chord in Operate
     QLCInputProfile *prof = mapProfile(m_doc, profileDir() + QStringLiteral("Akai-APC64.qxi"));
     QVERIFY(prof != nullptr);
     SimMidiDevice apc64(m_doc, m_stub, QStringLiteral("APC64 DAW"), 0, QStringLiteral("Akai APC64"));
@@ -4970,6 +4976,7 @@ void SurfaceSim_Test::theApc64StopNeedsShift()
    APC64's: Shift + STOP ALL CLIPS stops, Shift + PLAY releases it. */
 void SurfaceSim_Test::theApc40StopNeedsShift()
 {
+    m_doc->setMode(Doc::Operate);   // Q397 A: a bare STOP says its chord in Operate
     QLCInputProfile *prof = mapProfile(m_doc, apcFile());
     QVERIFY(prof != nullptr);
     SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc);

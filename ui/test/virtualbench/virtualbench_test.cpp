@@ -880,13 +880,15 @@ void VirtualBench_Test::theFaderPortMotorStaysAndShiftStopStops()
     QCOMPARE(lastMotor(fp), int(iom->grandMasterValue()));
     QCOMPARE(int(iom->grandMasterValue()), 100);
 
-    // Stop alone: refused, and said.
+    // Stop alone: refused, and said (in Operate: Q397 A, Design with nothing running says nothing).
     QSignalSpy fired(desk, &DeskRecord::fired);
     QSignalSpy refused(desk, &DeskRecord::refused);
+    m_app->doc()->setMode(Doc::Operate);
     QVERIFY(fp->send("90 5D 7F"));
     settle(30);
     QVERIFY(fp->send("90 5D 00"));
     QTRY_COMPARE_WITH_TIMEOUT(refused.count(), 1, 2000);
+    m_app->doc()->setMode(Doc::Design);
     QCOMPARE(fired.count(), 0);
     QVERIFY(!m_app->doc()->outputRuleKeeper()->emergencyStopped());
     QVERIFY2(m_footerMessages.join(QLatin1Char('\n')).contains(QStringLiteral("Shift+Stop")),
@@ -1193,10 +1195,12 @@ void VirtualBench_Test::theLpd8Mk2PadsReachTheirJobs()
     pad(3, false);
     QTRY_VERIFY_WITH_TIMEOUT(refused.count() >= 2, 2000);
     QVERIFY2(refused.last().first().toString().startsWith(QStringLiteral("Back")), qPrintable(refused.last().first().toString()));
-    // Pad 8 alone: refused, and said in the footer.
+    // Pad 8 alone: refused, and said in the footer (in Operate: Q397 A, Design with nothing running says nothing).
+    m_app->doc()->setMode(Doc::Operate);
     pad(8, true);
     pad(8, false);
     QTRY_VERIFY_WITH_TIMEOUT(refused.count() >= 3, 2000);
+    m_app->doc()->setMode(Doc::Design);
     QCOMPARE(refused.last().first().toString(), QStringLiteral("LPD8 mk2: Pad 1 + Pad 8 stops."));
     QCOMPARE(fired.count(), 0);
     QVERIFY(!m_app->doc()->outputRuleKeeper()->emergencyStopped());

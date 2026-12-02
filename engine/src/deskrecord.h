@@ -598,6 +598,14 @@ private:
      *  touched while that role is another device's on this computer: said,
      *  never silent. True when it was said. */
     bool sayRoleElsewhere(quint32 universe, quint32 channel, uchar value, quint64 k);
+    /** Q397 A: the board's printed STOP pressed alone (Shift not held, the
+     *  chord's other key not held): the running cue lists released, as the
+     *  Run tab's Stop (their fade out), never the emergency stop. Says so in
+     *  the footer; with nothing running, in Operate the chord's words (not
+     *  @p elsewhere), in Design nothing. True when it said something. */
+    bool bareStop(quint32 universe, quint32 channel, bool chord, bool elsewhere = false);
+    /** Every running Show Tree cue list stopped as the Run tab's Stop; how many. */
+    int releaseCueLists();
     QTimer *m_gmSettle = nullptr;
     int m_motorAgainMs = 1200;
     QTimer *m_motorAgain = nullptr;

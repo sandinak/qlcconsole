@@ -38,6 +38,8 @@
 #include "outputrulekeeper.h"
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
+#include "universe.h"
+#include "chaser.h"
 #include "inputoutputmap.h"
 #include "functionparent.h"
 #include "ioplugincache.h"
@@ -1063,6 +1065,7 @@ void DeskRecord_Test::aMoveWaitingToPickUpIsNotEchoedAsTaken()
 
 void DeskRecord_Test::theFaderPort2StopNeedsShift()
 {
+    m_doc->setMode(Doc::Operate);   // Q397 A: in Design with nothing running it says nothing
     D *desk = m_doc->deskRecord();
     fpPatch();
     QVERIFY(desk->isLive(D::Stop));     // seeded by the board's layout
@@ -1129,6 +1132,82 @@ void DeskRecord_Test::theFaderPort2ShiftStopStopsWithTheStopElsewhere()
     const QString log = m_doc->surfaceSetup()->boardLog()->text(0);
     QVERIFY2(log.contains(QStringLiteral("Shift held (FaderPort)")), qPrintable(log));
     QVERIFY2(log.contains(QStringLiteral("STOP with Shift held: stop")), qPrintable(log));
+}
+
+/* Board Q397 A: the FaderPort's printed Stop pressed alone is an ordinary
+   stop -- the running cue list is released as the Run tab's Stop does it
+   (its fade out), never ALL OFF and never a Blackout. Shift + Stop is the
+   emergency stop as before. In Design with nothing running a bare Stop
+   does nothing and says nothing. */
+void DeskRecord_Test::aBareStopReleasesTheCueListNeverTheEmergencyStop()
+{
+    D *desk = m_doc->deskRecord();
+    fpPatch();
+    QVERIFY(desk->isLive(D::Stop));
+    QSignalSpy fired(desk, &D::fired);
+    QSignalSpy refused(desk, &D::refused);
+    QSignalSpy struck(m_doc->outputRuleKeeper(), &OutputRuleKeeper::emergencyStopStruck);
+
+    // Design, nothing running: nothing done, nothing said.
+    send(0, kFpStop, 127);
+    send(0, kFpStop, 0);
+    QCOMPARE(refused.count(), 0);
+    QCOMPARE(fired.count(), 0);
+
+    quint32 act2 = 0;
+    const quint32 act1 = twoLists(&act2);
+    const ShowTree::CueList *list = m_doc->showTree()->cueList(act1);
+    QVERIFY(list != nullptr);
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(list->chaser));
+    QVERIFY(chaser != nullptr);
+    chaser->setFadeOutMode(Chaser::Common);
+    chaser->setFadeOutSpeed(1000);
+    m_doc->setMode(Doc::Operate);
+    ShowControl::Request go;
+    go.command = ShowControl::Go;
+    go.chaser = list->chaser;
+    QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteRunTab));
+    auto level = [this]() {
+        QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+        const int v = ua.first()->preGMValue(0);
+        m_doc->inputOutputMap()->releaseUniverses(false);
+        return v;
+    };
+    for (int i = 0; i < 100 && level() < 255; ++i)
+        tick();
+    QCOMPARE(level(), 255);
+    QVERIFY(chaser->isRunning());
+
+    // Stop alone: the list released, with its fade out; the e-stop never struck.
+    send(0, kFpStop, 127);
+    send(0, kFpStop, 0);
+    tick(2);
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    QCOMPARE(struck.count(), 0);
+    QCOMPARE(fired.count(), 0);
+    QVERIFY(!m_doc->inputOutputMap()->blackout());
+    QCOMPARE(refused.count(), 1);
+    QCOMPARE(refused.first().first().toString(),
+             QString("FaderPort: cue list released. Shift + STOP stops everything."));
+    const int fading = level();
+    QVERIFY2(fading > 0 && fading < 255,
+             qPrintable(QString("a bare Stop cut the cue list at once (level %1), not a release").arg(fading)));
+    for (int i = 0; i < 200 && level() > 0; ++i)
+        tick();
+    QCOMPARE(level(), 0);
+    QVERIFY(!chaser->isRunning());
+    QVERIFY(m_doc->surfaceSetup()->boardLog()->text(0).contains(QStringLiteral("cue list(s) released")));
+
+    // Shift + Stop: the emergency stop, as ever.
+    QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteRunTab));
+    tick(3);
+    send(0, kFpShift, 127);
+    send(0, kFpStop, 127);
+    send(0, kFpStop, 0);
+    send(0, kFpShift, 0);
+    QCOMPARE(fired.count(), 1);
+    QCOMPARE(fired.first().first().toString(), QString("ALL OFF"));
+    QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
 }
 
 void DeskRecord_Test::theFaderPort2ReleaseNeedsShift()
