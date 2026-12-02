@@ -134,7 +134,7 @@ from the Library lands in the tree right beside it.
     name, **Text colour**, layers, cue looks), **Tracking** (mode, base,
     mix, includes, blocking, **Tracked in**, *Next cue receives*),
     **Timing** (fades, hold, sub-cues, **At timecode**, skip, **Fast**,
-    **Spotter may resume**) and
+    **Spotter may resume**, **Burst limit**) and
     **Notes** (the note, **Needs work**, venue focus, **Focus This
     Cue…**), the same here as in the Workbench
     ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)).
@@ -1416,6 +1416,11 @@ when the spotter lets go of **Hazard hold** while that cue is running
   on or off.
 - **Undo.** Each tick is one undo step. **Saved with the show**; an older
   build opens the show without it.
+- **Burst limit** sits beside it (10 s unless set, 0.1 s to 10 min): once
+  the hazard has been out that long in its span (this cue and the cues it
+  tracks on into), it is cut, held or not, until its next standby call.
+  Spotter may resume does not override it. One undo step; saved with the
+  show.
 
 ### Blocking
 

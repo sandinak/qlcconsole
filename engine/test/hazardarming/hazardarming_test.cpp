@@ -1553,18 +1553,11 @@ void HazardArming_Test::fadeAndStopThenRestart(bool byGo)
     // Started again from its first cue, as after a stop.
     QVERIFY(m_chaser->isRunning());
     QCOMPARE(m_chaser->currentStepIndex(), 0);
-    K *k = m_doc->outputRuleKeeper();
-    const QString log = k->hazardLog().join(QLatin1Char('\n'));
-    QVERIFY2(at("CO2 jet") == 0, qPrintable(log));
-    if (byGo)
-    {
-        /* The GO's step is a run's: the jet is skipped only for the Hold
-           (board Q402 A: the stop ended its output, so a Hold down since
-           before the restart's call counts once pressed again) -- not
-           "fire it from Run". */
-        QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("CO2 jet skipped — Hazard hold not pressed after its "
-                                                                 "standby call")), qPrintable(log));
-        QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    /* A plain stop keeps the spotter's press (board Q404): the GO from
+       the Run fires; a plain start never does. */
+    QVERIFY2(at("CO2 jet") == (byGo ? 255 : 0),
+             qPrintable(m_doc->outputRuleKeeper()->hazardLog().join(QLatin1Char('\n'))));
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
         QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
         go();                               // the blast, from the restarted list
         waitForCheck();
@@ -1963,13 +1956,11 @@ void HazardArming_Test::stopThenGoAndBackCallAgain()
     m_doc->showControl()->execute(stop);
     tick(3);
     QCoreApplication::processEvents();
+    QVERIFY(k->hazardsCalled().isEmpty());  // the preset is next: no call
     go();
     waitForCheck();
     QCOMPARE(m_chaser->currentStepIndex(), 0);
-    QCOMPARE(k->hazardHoldCall(jet), K::CallRefused);
-    // Let go, press: READY; the blast fires; Back to the preset (jet out).
-    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
-    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    // A plain Stop keeps the spotter's press (board Q404): READY again.
     QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
     go();
     waitForCheck();
@@ -2045,6 +2036,16 @@ void HazardArming_Test::killAndTheEmergencyStopForgetReady()
     QCOMPARE(k->hazardHoldCall(jet), K::CallRefused);       // called again, the hold still down
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
     QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    // Stop ALL / Fade and stop (what they call first): disarmed, READY gone.
+    k->holdStageMachinery();
+    QCoreApplication::processEvents();
+    QVERIFY(k->hazardHoldCall(jet) != K::CallReady);
+    k->releaseStageMachinery();
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    go();
+    waitForCheck();
     QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
     ShowControl::Request off;
     off.command = ShowControl::AllOff;
@@ -2122,6 +2123,104 @@ void HazardArming_Test::theFooterSaysEachStateShort()
     QCOMPARE(k->hazardChipText(true), QStringLiteral("Hazards: DISARMED · CO2 jet CUT · Hazer skipped — not armed"));
     QCOMPARE(k->hazardChipVariants().last(), QStringLiteral("Hazards: CUT"));
     m_doc->setMode(Doc::Design);
+}
+
+/****************************************************************************
+ * Board Q404: the Burst limit and FIX-25
+ ****************************************************************************/
+
+void HazardArming_Test::theBurstLimitCutsEvenWhileHeld()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    ShowTreeController *st = m_doc->showTree();
+    QCOMPARE(st->cueBurstLimit(m_c2), 10000u);              // the default
+    QVERIFY(st->setCuesBurstLimit({ m_c2 }, 400));
+    QVERIFY(st->setCuesSpotterResume({ m_c2 }, true));      // does not override the limit
+    m_chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(m_list)->chaser));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    go();
+    QCOMPARE(at("CO2 jet"), 255);
+    QTest::qWait(700);                      // held all along, past 0.4 s
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(k->hazardHeld());
+    QCOMPARE(k->hazardCutAtLimit(jet), 400u);
+    QVERIFY2(k->hazardChipText().contains(QStringLiteral("CO2 jet cut at its 0.4 s limit")),
+             qPrintable(k->hazardChipText()));
+    QVERIFY(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("CO2 jet cut at its 0.4 s limit")));
+    QVERIFY(m_doc->surfaceSetup()->boardLog()->text(kBoardUniverse).contains(QStringLiteral("CO2 jet cut at its 0.4 s limit")));
+    // Let go and pressed again: still off (Spotter may resume does not override it).
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    tick(2);
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+    // Saved with the cue.
+    QBuffer buf;
+    buf.open(QIODevice::WriteOnly);
+    QXmlStreamWriter w(&buf);
+    w.writeStartElement(QStringLiteral("Root"));
+    st->saveXML(&w);
+    w.writeEndElement();
+    buf.close();
+    QVERIFY(buf.data().contains("BurstLimit=\"400\""));
+}
+
+void HazardArming_Test::aTrackingSpanCountsTowardsTheLimit()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setCuesBurstLimit({ m_c2 }, 1500));
+    m_chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(m_list)->chaser));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    go();                                   // the blast
+    QTest::qWait(600);
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 255);
+    go();                                   // "After" tracks it on: the same span
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 255);           // ~0.8 s up so far
+    QTest::qWait(900);
+    tick(1);
+    // Counted across both cues: past 1.5 s, cut.
+    QCOMPARE(at("CO2 jet"), 0);
+    QCOMPARE(k->hazardCutAtLimit(jet), 1500u);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::showReviewFlagsABurstThatTracksOn()
+{
+    auto fix25 = [this]() {
+        ShowReview::Options o;
+        o.checks = QStringList() << QStringLiteral("FIX-25");
+        o.record = false;
+        QStringList got;
+        for (const ReviewFinding &f : m_doc->showReview()->run(o).findings)
+            got << QString::number(int(f.severity)) + QLatin1Char(':') + f.message + QLatin1Char(':')
+                       + f.jump + QLatin1Char(':') + f.jumpData.value(0).toString();
+        return got;
+    };
+    // "The blast" fires the jet and "After" tracks it on: flagged, on the blast.
+    QStringList got = fix25();
+    QCOMPARE(got.size(), 1);
+    QVERIFY2(got.first().startsWith(QStringLiteral("1:CO2 jet stays up past ")), qPrintable(got.first()));
+    QVERIFY2(got.first().contains(QStringLiteral("a burst usually ends in its own cue")), qPrintable(got.first()));
+    QVERIFY2(got.first().endsWith(QStringLiteral(":cue:%1").arg(m_c2)), qPrintable(got.first()));
+    // Ended in its own cue: nothing.
+    QVERIFY(setLevel(m_c3, "CO2 jet", "Out"));
+    QVERIFY(fix25().isEmpty());
 }
 
 QTEST_GUILESS_MAIN(HazardArming_Test)

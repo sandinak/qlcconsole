@@ -758,6 +758,11 @@ public:
      *  when nothing changed. Not on a look. */
     bool setCuesSpotterResume(const QList<quint32> &cueIds, bool on);
     bool isCueSpotterResume(quint32 cueId) const;
+    /** Board Q404 B: the Burst limit of cues @a cueIds, ms (0.1 s to
+     *  10 min). One undo step; false when nothing changed. Not on a look. */
+    bool setCuesBurstLimit(const QList<quint32> &cueIds, uint ms);
+    /** A cue's Burst limit, ms (the default for none) */
+    uint cueBurstLimit(quint32 cueId) const;
     /** The cues marked Needs work, in tree order. */
     QList<quint32> needsWorkCues() const;
     /** The show's own setting, read from Doc's programmer (false: none). */

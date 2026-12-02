@@ -247,6 +247,11 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   matrix, an effect look or a chase inside the cue reaches a hazard. A
   hazard takes only its cue's own level, so the effect never drives it:
   set the level in the cue itself.
+- **FIX-25** A Burst hazard that stays up past its cue (a warning, on the
+  cue that fires it): a flame or CO₂ jet whose level tracks on into the
+  next cue. It stays out there too: the spotter keeps holding through it,
+  and the cue's **Burst limit** counts the whole span. Set it to **Out** in
+  the next cue, or accept it if it is meant.
 - **FIX-19** Loaded gobo missing from a light: a Gobo look named after
   glass you loaded and named in some lights (Gobo Wheels, "Moon") reaches a
   light that has no glass of that name, so that light ignores it. A warning,

@@ -77,19 +77,28 @@ private slots:
      *  firing the same hazard keeps READY, one withdrawn then called again
      *  is REFUSED. */
     void aPressCountsForItsOwnCue();
-    /** S2: a plain Stop then GO starts the list again: the call is made
-     *  again and the hold still down is REFUSED. Back to a cue that sets it
-     *  out ends its span the same way. */
+    /** Board Q404: a plain Stop then GO keeps a READY spotter READY (the
+     *  blast fires); Back to a cue that sets it out ends its span, and the
+     *  hold still down is REFUSED at its call. */
     void stopThenGoAndBackCallAgain();
     /** S4: one Hold for two hazards: the jet in its span, the next cue
      *  calls the flame -- REFUSED, saying the Hold is in use for the jet. */
     void oneHoldForTwoHazardsSaysItIsInUse();
-    /** Kill and the emergency stop forget READY. */
+    /** Kill, Stop ALL / Fade and stop and the emergency stop forget READY. */
     void killAndTheEmergencyStopForgetReady();
     /** A cue's sub-cue on Sub GO is called, readied and fired. */
     void aSubGoSubCueIsCalled();
     /** The footer's short words for READY, REFUSED and CUT. */
     void theFooterSaysEachStateShort();
+    /* Board Q404 C. */
+    /** B: a cue's Burst limit cuts the burst even with the Hold down (and
+     *  Spotter may resume on); said in the chip, the hazard log and the
+     *  Board Log; saved with the cue. */
+    void theBurstLimitCutsEvenWhileHeld();
+    /** B: a tracking span counts towards its first cue's limit. */
+    void aTrackingSpanCountsTowardsTheLimit();
+    /** A: FIX-25 flags a Burst that tracks past its cue, not one that ends there. */
+    void showReviewFlagsABurstThatTracksOn();
     /** A cue reached while not held skips the burst: the footer says
      *  "CO2 jet skipped — not held", and a hold after fires nothing. */
     void aCueReachedUnheldSkipsTheBurst();

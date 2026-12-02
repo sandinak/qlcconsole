@@ -1473,6 +1473,30 @@ bool ShowTreeController::isCueSpotterResume(quint32 cueId) const
     return c != nullptr && c->spotterResume;
 }
 
+bool ShowTreeController::setCuesBurstLimit(const QList<quint32> &cueIds, uint ms)
+{
+    ms = qBound(100u, ms, 600000u);
+    return edit(tr("Set Burst limit"), [&](QList<Production> &ps) {
+        bool changed = false;
+        for (quint32 cueId : cueIds)
+        {
+            CueList *l = nullptr;
+            Cue *c = cueIn(ps, cueId, &l);
+            if (c == nullptr || l->looks || c->burstLimit == ms)
+                continue;
+            c->burstLimit = ms;
+            changed = true;
+        }
+        return changed;
+    });
+}
+
+uint ShowTreeController::cueBurstLimit(quint32 cueId) const
+{
+    const Cue *c = cue(cueId);
+    return c != nullptr ? c->burstLimit : Cue::kBurstLimitDefault;
+}
+
 bool ShowTreeController::isCueNeedsWork(quint32 cueId) const
 {
     const Cue *c = cue(cueId);

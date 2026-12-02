@@ -650,6 +650,9 @@ void CueRunner::refreshHazards()
             state = tr("OUT NOW");
         else if (burst && k->hazardResumable(id))
             state = tr("LET GO — its cue lets the spotter resume: press Hazard hold to fire again");
+        else if (burst && k->hazardCutAtLimit(id) > 0)
+            state = tr("CUT at its %1 limit — off until the next standby call")
+                        .arg(OutputRuleKeeper::limitText(k->hazardCutAtLimit(id)));
         else if (burst && k->hazardCutBySpotter(id))
             state = tr("CUT by its spotter — stays off until the next standby call");
         else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallRefused)
@@ -677,7 +680,13 @@ void CueRunner::refreshHazards()
         for (quint32 id : ids)
             if (k->hazardCutBySpotter(id))
                 if (const Fixture *fx = m_doc->fixture(id))
-                    cut << fx->name();
+                {
+                    if (const uint limit = k->hazardCutAtLimit(id))
+                        callLines << tr("%1 CUT at its %2 limit — off until the next standby call")
+                                         .arg(fx->name(), OutputRuleKeeper::limitText(limit));
+                    else
+                        cut << fx->name();
+                }
         if (!cut.isEmpty())
             callLines << tr("%1 CUT by its spotter — off until the next standby call").arg(cut.join(QStringLiteral(", ")));
         look = k->hazardCallLook();

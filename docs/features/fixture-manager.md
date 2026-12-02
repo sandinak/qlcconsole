@@ -1156,11 +1156,19 @@ picked in **Behaves as**:
     go and press again** (REFUSED), and a GO then skips the hazard
     (**CO2 jet skipped — Hazard hold not pressed after its standby
     call**). Let go and press again: READY.
-  - **No time limit during its cue.** From the GO it fires while the Hold
-    is held, for as long as the cue that fires it is live — including the
-    cues after it that track it on, which still need the Hold. Letting go
-    cuts it the same frame. A Burst goes out at its cue's level at once
-    (no fade).
+  - **For its cue, up to its Burst limit.** From the GO it fires while
+    the Hold is held, for as long as the cue that fires it is live —
+    including the cues after it that track it on, which still need the
+    Hold. Letting go cuts it the same frame. A Burst goes out at its cue's
+    level at once (no fade).
+  - **Burst limit.** Each cue that fires a Burst has a **Burst limit**
+    (Show Tree ▸ the cue ▸ **Timing**, 10 s unless set): once the hazard
+    has been out that long in its span — the cue and the cues it tracks on
+    into, counted together — it is cut, held or not: **CO2 jet cut at its
+    10 s limit**, in the footer, the Run tab, the hazard log and the Board
+    Log. It fires again only after its next standby call; **Spotter may
+    resume** does not override it. Show Review warns (**FIX-25**) about a
+    Burst that tracks on past its own cue.
   - **Let go mid-cue.** It stays off for the rest of that cue and the cues
     it tracks on into — **CO2 jet cut by its spotter — stays off until the
     next standby call** — unless the cue has **Spotter may resume** ticked
@@ -1174,9 +1182,11 @@ picked in **Behaves as**:
     called for: a jump to another cue that fires the same hazard skips it
     until that cue is called. A **LOAD** that moves the call to another
     cue firing it keeps a spotter who is READY and still holding READY.
-    A plain **Stop** of the list does not disarm, but the next GO starts
-    the list from its first cue: the call is made again, so a Hold still
-    down then is REFUSED — let go and press again.
+    A plain **Stop** of one list keeps a READY spotter READY: when the
+    list is GO'd again and the call comes back, the press still counts.
+    **Fade and stop**, **Stop ALL**, **Hazard kill**, the emergency stop
+    and every disarm clear it: the spotter lets go and presses again after
+    the next call.
   - **One Hazard hold for every hazard** (a spotter per hazard is to
     come). While it is held for one hazard in its cue, another hazard the
     next cue calls cannot be readied: its call says **Hazard hold is in

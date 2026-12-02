@@ -1230,6 +1230,63 @@ static void fix24(ReviewContext &ctx, QList<ReviewFinding> &out)
             }
 }
 
+/* A Burst hazard whose level carries on into the cue after the one that
+   fires it (board Q404 A): a burst usually ends in its own cue. Each cue
+   it tracks on into still needs the spotter's Hold, and its Burst limit
+   counts the whole span -- said once per span, on the cue that fires it. */
+static void fix25(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    Doc *doc = ctx.doc();
+    ShowTreeController *st = doc->showTree();
+    if (st == nullptr)
+        return;
+    QList<quint32> bursts;
+    for (Fixture *fx : doc->fixtures())
+        if (fx != nullptr && FixtureRest::behaviour(fx) == Fixture::HazardBurstBehaviour)
+            bursts << fx->id();
+    if (bursts.isEmpty())
+        return;
+    auto up = [](const QByteArray &v) { return std::any_of(v.cbegin(), v.cend(), [](char c) { return c != 0; }); };
+    for (const ShowTree::Production &p : st->productions())
+        for (const ShowTree::CueList &l : p.lists)
+        {
+            if (l.looks || l.isSubCues())
+                continue;
+            QHash<quint32, int> start;          // hazard -> the cue that began its span
+            QSet<quint32> said;
+            QHash<quint32, QByteArray> before;
+            for (int ci = 0; ci < l.cues.count(); ++ci)
+            {
+                const QHash<quint32, QByteArray> now = st->cueLevels(l.cues.at(ci).id);
+                for (quint32 id : std::as_const(bursts))
+                {
+                    const bool was = ci > 0 && up(before.value(id));
+                    const bool is = up(now.value(id));
+                    if (is && !was)
+                    {
+                        start.insert(id, ci);
+                        said.remove(id);
+                    }
+                    else if (is && was && !said.contains(id))
+                    {
+                        said.insert(id);
+                        const int at = start.value(id, ci - 1);
+                        const ShowTree::Cue &c = l.cues.at(at);
+                        const Fixture *fx = doc->fixture(id);
+                        out << ReviewContext::make(QStringLiteral("FIX-25"), ReviewFinding::Warning,
+                            tr("%1 stays up past %2 -- a burst usually ends in its own cue.")
+                                .arg(fx != nullptr ? fx->name() : tr("A hazard"), ctx.cueText(l, at)),
+                            { QStringLiteral("list:%1/cue:%2").arg(l.id).arg(c.id) },
+                            "fix25:" + QByteArray::number(l.id) + ':' + QByteArray::number(c.id) + ':'
+                                + QByteArray::number(id),
+                            QStringLiteral("cue"), QVariantList() << c.id);
+                    }
+                }
+                before = now;
+            }
+        }
+}
+
 /* Every hazard and every switch, guessed or set: what a stop and a run do
    to it differ from a light, so a show handed on says so. The kind is in
    the fingerprint: a rename that changes it comes back. */
@@ -1821,6 +1878,11 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
           tr("A hazard takes only its cue's own level: an EFX, an RGB matrix, an effect look or a chase "
              "inside the cue never drives it (a Running hazard follows the cue's fade, a Burst snaps). "
              "Set its level in the cue itself."), fix24 },
+        { QStringLiteral("FIX-25"), tr("A Burst hazard that stays up past its cue"), S::Fixtures,
+          tr("A Burst (flame, CO2, confetti) usually ends in the cue that fires it. One whose level tracks "
+             "on into the next cue stays out there too: the spotter has to keep holding through it, and "
+             "its Burst limit counts the whole span. Set it to Out in the next cue, or accept it if it is "
+             "meant."), fix25 },
         { QStringLiteral("FIX-18"), tr("No beam angle or pan/tilt range"), S::Fixtures,
           tr("A definition that says 0 for its lens or its pan/tilt range gives the rig view nothing to "
              "draw and the aim solver nothing to turn. They assume a default by fixture type (a moving "

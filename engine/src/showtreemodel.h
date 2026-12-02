@@ -350,6 +350,13 @@ namespace ShowTree
          *  into. This use's, like its number. Saved as SpotterResume="1",
          *  which an older build ignores. */
         bool spotterResume = false;
+        /** "Burst limit" (board Q404 B), ms: a Burst hazard this cue fires
+         *  is cut once its output has been up this long in its span (the
+         *  cue and the cues it tracks on into, counted together), the Hold
+         *  down or not, and fires again only after its next standby call.
+         *  Saved as BurstLimit= when not the default. */
+        static constexpr uint kBurstLimitDefault = 10000;
+        uint burstLimit = kBurstLimitDefault;
         /** A focus-call cue (docs/design/FOCUS_REFINE_DESIGN.md section 7): GO plays its
          *  own looks as a preset and ARMS the show's focus calls; the
          *  controller's Start begins them, and leaving them goes on to the

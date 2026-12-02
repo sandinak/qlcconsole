@@ -21,6 +21,7 @@
 #define OUTPUTRULEKEEPER_H
 
 #include <QObject>
+#include <QElapsedTimer>
 #include <atomic>
 #include <QByteArray>
 #include <QList>
@@ -403,6 +404,9 @@ public:
      *  disarm a hold already down counts only once it has been let go and
      *  pressed again. Any thread. */
     void setHazardHold(bool down);
+    /** Board Q404 B: each live Burst's time up counted, and cut at its
+     *  cue's Burst limit; the next check timed. Main thread. */
+    void updateBurstClocks();
     bool hazardHeld() const { return m_hazardHold.load(std::memory_order_relaxed); }
     /** The spotter's Arm control: the Running hazards armed (fired by the
      *  next cue that sets them). Any thread. */
@@ -489,6 +493,11 @@ public:
     /** Let go mid-cue in a cue with "Spotter may resume": off now, a fresh
      *  press of Hazard hold fires it again (main thread) */
     bool hazardResumable(quint32 fixtureId) const;
+    /** Board Q404 B: cut at its cue's Burst limit -- the limit, ms; 0 when
+     *  not (main thread) */
+    uint hazardCutAtLimit(quint32 fixtureId) const;
+    /** "10 s", "0.4 s" */
+    static QString limitText(uint ms);
     /** "CO2 jet cut by its spotter — stays off until the next standby
      *  call"; empty when none is */
     QString hazardCutText(bool compact = false) const;
@@ -747,6 +756,12 @@ private:
         quint32 calledFor = 0xFFFFFFFF; //!< the cue that call is for
         bool refused = false;       //!< its Hold was down as it was called
         bool cut = false;           //!< let go mid-span, may not resume
+        /** Board Q404 B: how long its output has been up in its span (ms,
+         *  plus since upSince while up; -1: down), and the limit it was cut
+         *  at (0: not cut at a limit) */
+        qint64 upMs = 0;
+        qint64 upSince = -1;
+        uint cutLimit = 0;
         quint32 spanCue = 0xFFFFFFFF; //!< the cue that fired it (its span)
     };
     QHash<quint32, HoldState> m_holdStates;
@@ -762,6 +777,11 @@ private:
      *  for every hazard today; a spotter per hazard (board Q403) answers
      *  here per hazard. Main thread. */
     bool spotterDown(quint32 hazardId) const { Q_UNUSED(hazardId) return m_holdDown; }
+    void applyHazardHold(bool down);
+    /** The Burst limit of cue @p cueId, ms (the default for none) */
+    uint burstLimitMs(quint32 cueId) const;
+    QTimer *m_burstLimitTimer = nullptr;
+    QElapsedTimer m_burstClock;
     /** The Hold went down fresh (from up) / was let go (main thread) */
     void holdPressed();
     void holdLetGo();
@@ -769,6 +789,8 @@ private:
     quint32 cueOfStep(quint32 chaserId, int step) const;
     /** The cues playing now or on standby (with their sub-cues) */
     QSet<quint32> cuesAhead() const;
+    /** The cues (and sub-cues) of every list that is not playing */
+    QSet<quint32> cuesOfStoppedLists() const;
     /** Whether cue @p cueId says "Spotter may resume" */
     bool spotterMayResume(quint32 cueId) const;
     /** updateHazardCall() once the event loop turns (any thread) */
