@@ -1553,8 +1553,24 @@ void HazardArming_Test::fadeAndStopThenRestart(bool byGo)
     // Started again from its first cue, as after a stop.
     QVERIFY(m_chaser->isRunning());
     QCOMPARE(m_chaser->currentStepIndex(), 0);
-    QVERIFY2(at("CO2 jet") == (byGo ? 255 : 0),
-             qPrintable(m_doc->outputRuleKeeper()->hazardLog().join(QLatin1Char('\n'))));
+    K *k = m_doc->outputRuleKeeper();
+    const QString log = k->hazardLog().join(QLatin1Char('\n'));
+    QVERIFY2(at("CO2 jet") == 0, qPrintable(log));
+    if (byGo)
+    {
+        /* The GO's step is a run's: the jet is skipped only for the Hold
+           (board Q402 A: the stop ended its output, so a Hold down since
+           before the restart's call counts once pressed again) -- not
+           "fire it from Run". */
+        QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("CO2 jet skipped — Hazard hold not pressed after its "
+                                                                 "standby call")), qPrintable(log));
+        QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+        QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+        go();                               // the blast, from the restarted list
+        waitForCheck();
+        QCOMPARE(m_chaser->currentStepIndex(), 1);
+        QVERIFY2(at("CO2 jet") == 255, qPrintable(k->hazardLog().join(QLatin1Char('\n'))));
+    }
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
     m_doc->setMode(Doc::Design);
 }

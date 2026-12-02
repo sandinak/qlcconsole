@@ -168,7 +168,9 @@ private slots:
     void aSubCueTheRunBringsStillFires();
     /** 2: a step already being taken keeps its own (no) stamp. */
     void aStepInFlightKeepsItsOwnStamp();
-    /** 3: a GO while Fade and stop fades keeps its stamp and fires. */
+    /** 3: a GO while Fade and stop fades keeps its stamp: its steps are
+     *  a run's (skipped only for the Hold, which the stop's end of output
+     *  makes press again; then the next GO fires, board Q402 A). */
     void aGoDuringFadeAndStopStillFires();
     /** Sixth review: a plain start then (the web's, a VC button's) restarts
      *  it unstamped: nothing fires. */
