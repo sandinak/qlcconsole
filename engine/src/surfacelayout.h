@@ -202,6 +202,11 @@ public:
     QString name() const { return m_name; }
     /** For a footer chip: "APC40" */
     QString shortName() const { return m_short.isEmpty() ? m_name : m_short; }
+    /** The DAW protocol the board speaks as set up here ("daw": "Mackie
+     *  Control" for the P1-M, "FaderPort" for the FaderPort 2 in its native
+     *  mode): a DAW running on this computer may grab it too
+     *  (SurfaceSetup::dawWarning()). Empty: none. */
+    QString daw() const { return m_daw; }
     QSizeF size() const { return m_size; }
     /** Millimetres of the real board in one grid unit (its key sizes for
      *  the key label sheets); 0: not known. Measured off the board's
@@ -281,6 +286,13 @@ public:
     /** Touch of the Grand Master's motor fader (profile channel); invalid
      *  when the board has none. */
     quint32 gmTouchChannel() const { return m_gmTouch; }
+    /** Whether @p channel is a touch of the Grand Master's motor fader:
+     *  "gmTouch" is one channel or a list of them (the P1-M's master
+     *  touch, note 112, and fader 8's, note 111: fader 8 is the master
+     *  fader while its Master key is lit, and which touch note it sends
+     *  then is the board's). */
+    bool isGmTouch(quint32 channel) const
+    { return channel != 0xFFFFFFFF && (channel == m_gmTouch || m_gmTouchAlso.contains(channel)); }
     /** The board's touch strip is the Grand Master and jumps to the finger
      *  ("touchPickup": the APC64): each touch picks up first, counting only
      *  near the master (DeskRecord, GrandMasterPickup::touchBegan()). Needs
@@ -355,6 +367,7 @@ private:
     QString m_profile;
     QString m_name;
     QString m_short;
+    QString m_daw;
     QString m_setupNote;
     QString m_lampKind;
     int m_displayLines = 0;
@@ -362,6 +375,7 @@ private:
     QStringList m_displayShows;
     quint32 m_shift = 0xFFFFFFFF;
     quint32 m_gmTouch = 0xFFFFFFFF;
+    QList<quint32> m_gmTouchAlso;
     bool m_touchPickup = false;
     bool m_shiftLamp = false;
     QList<quint32> m_stopChord;

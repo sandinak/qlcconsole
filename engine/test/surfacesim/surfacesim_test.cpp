@@ -4212,6 +4212,92 @@ void SurfaceSim_Test::theP1mMasterOffNeverJumpsTheGrandMaster()
     QCOMPARE(int(iom->grandMasterValue()), 200);
 }
 
+/* Bench 5414 (the iCON P1-M on dink): "If I move the fader it will bump
+   it back a few steps because that's when it was last read." A hand on
+   the master fader is never sent a motor message: not in a pause of a
+   slow move (the settle ran out while the touch was on fader 8's note),
+   not when the master's change signal comes late, and never its own value
+   back. Something else moving the master is still followed. */
+void SurfaceSim_Test::theP1mHandOnTheMasterIsNeverFought()
+{
+    loadAllProfiles(m_doc);
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), 0, QStringLiteral("iCON P1-M"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(deskOn(m_doc, DeskRecord::GrandMaster, 0, kP1mPorts.first(), kP1mMaster));
+    QVERIFY(iom->faderFact(0, kP1mMaster) == FaderFact::Motorised);
+    desk->setGrandMasterSettleMs(20);
+    qint64 now = 10000;
+    desk->setClock([&now]() { return now; });
+    iom->setGrandMasterValue(100);
+    settle();
+    desk->rearmGrandMaster();
+    now += 2000;
+    auto motor = [this]() {
+        QList<int> out;
+        for (const auto &f : std::as_const(m_stub->m_feedback))
+            if (f.first == kP1mMaster)
+                out << f.second;
+        return out;
+    };
+
+    for (int touchNote : { 111, 112 })
+    {
+        // Touched (fader 8's note or the master's), moved, a pause, moved on.
+        m_stub->m_feedback.clear();
+        QVERIFY(p1m.noteOn(1, touchNote, 127));
+        const int from = int(iom->grandMasterValue());
+        for (int v = from; v <= from + 20; v += 4)
+            QVERIFY(p1m.raw(p1mFader(9, v)));
+        QTest::qWait(80);                       // a pause, the hand still on it
+        settle();
+        emit iom->grandMasterValueChanged(uchar(from));    // a late change signal
+        for (int v = from + 24; v <= from + 40; v += 4)
+            QVERIFY(p1m.raw(p1mFader(9, v)));
+        QTest::qWait(80);
+        settle();
+        QCOMPARE(int(iom->grandMasterValue()), from + 40);
+        QVERIFY2(motor().isEmpty(),
+                 qPrintable(QStringLiteral("touch note %1: the motor was sent %2 while the hand was on it")
+                                .arg(touchNote).arg(QString::number(motor().value(0)))));
+        // Let go: sent where the hand left it, nothing older.
+        QVERIFY(p1m.noteOn(1, touchNote, 0));
+        settle();
+        QCOMPARE(motor(), QList<int>({ from + 40 }));
+    }
+
+    // No touch heard (a board whose sensor says nothing): a burst, a pause, more.
+    m_stub->m_feedback.clear();
+    const int from = int(iom->grandMasterValue());
+    for (int v = from + 2; v <= from + 20; v += 6)
+        QVERIFY(p1m.raw(p1mFader(9, v)));
+    emit iom->grandMasterValueChanged(uchar(from));        // late, mid-burst
+    QTest::qWait(80);
+    settle();
+    for (int v = from + 26; v <= from + 44; v += 6)
+        QVERIFY(p1m.raw(p1mFader(9, v)));
+    QTest::qWait(80);
+    settle();
+    QCOMPARE(int(iom->grandMasterValue()), from + 44);
+    QVERIFY2(motor().isEmpty(),
+             qPrintable(QStringLiteral("the fader was sent its own value back: %1").arg(QString::number(motor().value(0)))));
+
+    // The footer moves the master while the hand is on it: sent once the hand is still.
+    QVERIFY(p1m.raw(p1mFader(9, from + 46)));
+    iom->setGrandMasterValue(50);
+    settle();
+    QVERIFY(motor().isEmpty());
+    QTest::qWait(80);
+    settle();
+    QCOMPARE(motor(), QList<int>({ 50 }));
+    // ... and at once with no hand on it.
+    m_stub->m_feedback.clear();
+    iom->setGrandMasterValue(70);
+    settle();
+    QCOMPARE(motor(), QList<int>({ 70 }));
+}
+
 /* A motor fader with no touch sensor (the BCF2000), its hand resting on it
    far from the master: refused; 150 ms later the hand is taken for gone
    and the motor sent the master -- against the hand. The next nudge must

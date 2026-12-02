@@ -3130,6 +3130,135 @@ QAction *menuAction(QMenu *menu, const QString &name)
 }
 }
 
+void SurfaceMap_Test::aDawRunningTurnsTheChipYellow()
+{
+    m_stub->m_hasFeedback = true;
+    auto restore = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
+    SurfaceSetup *ss = m_doc->surfaceSetup();
+    QStringList processes{ QStringLiteral("Finder"), QStringLiteral("Dock") };
+    ss->setProcessLister([&processes]() { return processes; });
+    ss->setDawCheckMs(30);
+    // No board a DAW grabs: no process list is read at all.
+    const int before = ss->dawChecks();
+    ss->checkDaws();
+    QCOMPARE(ss->dawChecks(), before);
+
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 0, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    QCOMPARE(SurfaceSetup::dawProtocolOf(QStringLiteral("iCON P1-M")), QStringLiteral("Mackie Control"));
+    QCOMPARE(SurfaceSetup::dawProtocolOf(QStringLiteral("Behringer X-Touch Compact")), QStringLiteral("Mackie Control"));
+    QVERIFY(SurfaceSetup::dawProtocolOf(QStringLiteral("Akai APC40 mkII")).isEmpty());
+    QWidget host;
+    host.resize(1024, 40);
+    QVBoxLayout *lay = new QVBoxLayout(&host);
+    SurfaceChips *chips = new SurfaceChips(m_doc, &host);
+    lay->addWidget(chips, 0, Qt::AlignRight);
+    settle();
+    QToolButton *chip = chips->chip(0);
+    QVERIFY(chip != nullptr);
+    const QString text = chip->text();
+    QVERIFY(ss->dawWarning(0).isEmpty());
+    QVERIFY(!chip->property("dawWarning").toBool());
+
+    // Logic Pro starts: found within the check's few seconds (here 30 ms).
+    processes << QStringLiteral("Logic Pro X");
+    QTRY_VERIFY_WITH_TIMEOUT(!ss->dawWarning(0).isEmpty(), 2000);
+    QCOMPARE(ss->dawWarning(0),
+             QStringLiteral("P1-M: Logic Pro is running and may also drive this board. Quit it, or remove the "
+                            "board in Logic Pro's Control Surfaces Setup."));
+    settle();
+    chip = chips->chip(0);
+    QVERIFY(chip->property("dawWarning").toBool());
+    QCOMPARE(chip->text(), text);                           // no words added to the footer
+    QVERIFY2(chip->styleSheet().contains(QStringLiteral("#f2c230")), qPrintable(chip->styleSheet()));
+    QVERIFY2(chip->toolTip().startsWith(ss->dawWarning(0)), qPrintable(chip->toolTip()));
+    QVERIFY2(ss->boardLog()->text(0).contains(QStringLiteral("Logic Pro is running")),
+             qPrintable(ss->boardLog()->text(0)));
+    // Windows' names and the others are known too.
+    QCOMPARE(SurfaceSetup::dawsIn({ QStringLiteral("Ableton Live 12 Suite.exe"), QStringLiteral("REAPER.exe"),
+                                    QStringLiteral("Cubase14.exe"), QStringLiteral("Live") }).size(), 3);
+    QVERIFY(SurfaceSetup::dawsIn({ QStringLiteral("LiveSync"), QStringLiteral("logicd") }).isEmpty());
+
+    if (!qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
+    {
+        const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+        QDir().mkpath(dir);
+        const QPalette light = host.palette();
+        QPalette dark = light;
+        dark.setColor(QPalette::Window, QColor(0x2b, 0x2b, 0x2b));
+        dark.setColor(QPalette::WindowText, QColor(0xe6, 0xe6, 0xe6));
+        dark.setColor(QPalette::Button, QColor(0x3a, 0x3a, 0x3a));
+        dark.setColor(QPalette::ButtonText, QColor(0xe6, 0xe6, 0xe6));
+        for (int w : { 1024, 1440, 1920 })
+            for (bool isDark : { false, true })
+            {
+                host.setPalette(isDark ? dark : light);
+                host.setAutoFillBackground(true);
+                host.resize(w, 40);
+                host.show();
+                settle();
+                chips->rebuild();
+                settle();
+                host.grab().save(QStringLiteral("%1/daw-chip-%2-%3.png").arg(dir).arg(isDark ? "dark" : "light").arg(w));
+            }
+        host.setPalette(light);
+    }
+
+    // Logic quits: the chip is as it was, said in the log.
+    processes.removeLast();
+    QTRY_VERIFY_WITH_TIMEOUT(ss->dawWarning(0).isEmpty(), 2000);
+    settle();
+    QVERIFY(!chips->chip(0)->property("dawWarning").toBool());
+    QVERIFY(ss->boardLog()->text(0).contains(QStringLiteral("No DAW that may drive this board is running now.")));
+    ss->setProcessLister(nullptr);
+}
+
+void SurfaceMap_Test::sendToBoardAgainPutsTheP1mRight()
+{
+    m_stub->m_hasFeedback = true;
+    auto restore = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 0, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Front"));
+    m_doc->addFixtureGroup(g);
+    QVERIFY(!m_doc->controlMap()->seedBoardJobs(0).isEmpty());
+    DeskRecord *desk = m_doc->deskRecord();
+    const quint32 master = (8u << 12) | 513u;
+    desk->rebind();
+    QTRY_VERIFY(desk->isLive(DeskRecord::GrandMaster));
+    QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, master);
+    m_doc->inputOutputMap()->setGrandMasterValue(180);
+    SurfaceChips chips(m_doc);
+    settle();
+    std::unique_ptr<QMenu> menu(chips.boardMenu(0));
+    QAction *again = menuAction(menu.get(), "chipMenuSendAgain");
+    QVERIFY(again != nullptr);
+    QCOMPARE(again->text(), QStringLiteral("Send to Board Again"));
+    // No init on the P1-M, but there is still something to send: enabled.
+    QVERIFY(again->isEnabled());
+    QVERIFY2(again->toolTip().contains(QStringLiteral("every lamp and motor fader"))
+                 && again->toolTip().contains(QStringLiteral("the Grand Master's motor"))
+                 && !again->toolTip().contains(QStringLiteral("init")),
+             qPrintable(again->toolTip()));
+    settle();
+    m_stub->m_feedback.clear();
+    again->trigger();
+    settle();
+    QVERIFY2(m_stub->m_feedback.contains(qMakePair(master, uchar(180))), "the Grand Master's motor was not sent again");
+    // Fader 1, Front's level, is sent its level again (a lamp sent with force).
+    bool fader1 = false;
+    for (const auto &f : std::as_const(m_stub->m_feedback))
+        fader1 = fader1 || f.first == 513u;
+    QVERIFY2(fader1, "the board's motor faders were not sent again");
+    QVERIFY2(m_doc->surfaceSetup()->boardLog()->text(0).contains(
+                 QStringLiteral("Sent to the board again (asked from its chip): every lamp and motor fader, "
+                                "the Grand Master's motor")),
+             qPrintable(m_doc->surfaceSetup()->boardLog()->text(0)));
+}
+
 void SurfaceMap_Test::theChipMenuDoesWhatTheBoardNeeds()
 {
     m_stub->m_hasFeedback = true;
@@ -3153,11 +3282,15 @@ void SurfaceMap_Test::theChipMenuDoesWhatTheBoardNeeds()
     for (QAction *a : menu->actions())
         if (!a->isSeparator())
             titles << a->text();
-    QCOMPARE(titles, QStringList({ "Map", "Send Init Again", "Profile", "Feedback", "Lamp Test",
+    QCOMPARE(titles, QStringList({ "Map", "Send to Board Again", "Profile", "Feedback", "Lamp Test",
                                    QString::fromUtf8("Board Log…"), QString::fromUtf8("Set Up…") }));
-    // Send Init Again: its Ableton mode, out of its port.
+    // Send to Board Again: its Ableton mode, out of its port, and its lamps.
+    QAction *again0 = menuAction(menu.get(), "chipMenuSendAgain");
+    QVERIFY2(again0->isEnabled() && again0->toolTip().contains(QStringLiteral("init (Ableton mode)"))
+                 && again0->toolTip().contains(QStringLiteral("every lamp")),
+             qPrintable(again0->toolTip()));
     m_stub->m_showControlSent.clear();
-    menuAction(menu.get(), "chipMenuInit")->trigger();
+    again0->trigger();
     QCOMPARE(m_stub->m_showControlSent.size(), 1);
     QCOMPARE(QString::fromLatin1(m_stub->m_showControlSent.first().second.toHex(' ')),
              QString("f0 47 7f 29 60 00 04 41 09 00 05 f7"));

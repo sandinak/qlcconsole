@@ -236,6 +236,12 @@ private slots:
     void theFaderPortsFirstValueFarFromTheMasterWaits();
     void aMotorSentToAClosedLineDoesNotPickUp();
     void theP1mMasterOffNeverJumpsTheGrandMaster();
+    /** Bench 5414: a hand on the P1-M's master fader is never fought. Its
+     *  touch is heard on note 111 (fader 8's) as on 112; a pause in a move
+     *  sends nothing; with no touch heard a settle never sends the fader
+     *  its own value back, nor does a late change signal; something else
+     *  moving the master is sent once the hand is still. */
+    void theP1mHandOnTheMasterIsNeverFought();
     void aRestingHandOnANoTouchMotorFaderNeverJumps();
     void onlyABoardThatAsksHasItsShiftLit();
     void theFaderPortsShiftLampNeverStaysLit();

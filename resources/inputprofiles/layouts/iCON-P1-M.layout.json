@@ -3,6 +3,7 @@
   "profile": "iCON P1-M",
   "name": "iCON P1-M",
   "short": "P1-M",
+  "daw": "Mackie Control",
   "ratings": {"order": 1, "cells": {
     "go": [5, "big lit Play/Rew"],
     "stop": [4, "STOP + RECORD together, on every layer"],
@@ -16,7 +17,7 @@
   "width": 18.0,
   "height": 9.07,
   "shift": 198,
-  "gmTouch": 240,
+  "gmTouch": [240, 239],
   "guards": ["release"],
   "guardWords": {"stop": "STOP + RECORD"},
   "stopChord": [221, 223],

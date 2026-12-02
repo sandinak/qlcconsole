@@ -489,10 +489,19 @@ private:
      *  put the fader (GrandMasterPickup::motorAt()). Never on a plain
      *  follow of the master (a fade, the footer). */
     void sendGrandMasterToMotor(bool parks = false);
-    /** The hand let go of a motor fader (touch off, or its last move
-     *  settled): the motor is sent where the master is, so it stays there
-     *  instead of driving back to the last position it was sent. */
-    void handReleased();
+    /** The hand let go of a motor fader (@p touchOff: its touch sensor
+     *  let go; else its last move settled): the motor is sent where the
+     *  master is, so it stays there instead of driving back to the last
+     *  position it was sent. A settle never sends the fader its own last
+     *  value back (the iCON P1-M, bench 5414: the echo of a value the hand
+     *  had already left pulled the fader back a few steps). */
+    void handReleased(bool touchOff = true);
+    /** The settle timer ran out: handReleased(false), but only after every
+     *  fader value already queued for this thread is read (@p gen: the
+     *  hand's move it was started for; a later move starts its own). A
+     *  busy GUI thread may run an overdue timer before the input that
+     *  came meanwhile. */
+    void handSettled(quint64 gen);
     /** The board's Shift lamp lit while Shift is held (@p down), where the
      *  profile gives that key a lamp: the FaderPort 2 lights nothing of its
      *  own (the bench, build 5368: "shift never lights"). */
@@ -586,6 +595,10 @@ private:
     bool m_gmTouched = false;
     /** The fader moved the master (or tried to) since the motor was last sent. */
     bool m_gmMoved = false;
+    /** The fader's last value (0..255; -1: none since it was bound) and a
+     *  count of its values, so a settle knows a later move came. */
+    int m_gmHandValue = -1;
+    quint64 m_gmHandGen = 0;
     int m_gmSettleMs = 150;
     qint64 m_gmRefusedNoteAt = -100000;   ///< when the board log last said a move was not taken
     qint64 m_elsewhereSaidAt = -100000;   ///< when a board's own STOP/GM last said it is another's

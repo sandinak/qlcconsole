@@ -146,9 +146,13 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
            its motor fader is sent the master now (the virtual bench,
            2026-11-27: the FaderPort plugged in was never sent it). */
         // A controller's setup let go of a board's lights: a Shift lamp it kept lit goes out.
+        /* ... and the Grand Master's motor, sent the master again (a lamp
+           test over, Send to Board Again on its chip). */
         connect(iom, &InputOutputMap::boardLampsReleased, this, [this](quint32 universe) {
             if (!m_shiftDown.contains(universe))
                 shiftLampOff(universe);
+            if (isLive(GrandMaster) && m_universes[GrandMaster] == universe)
+                sendGrandMasterToMotor(true);
         });
         connect(iom, &InputOutputMap::feedbackPatchChanged, this, [this](quint32 universe) {
             if (isLive(GrandMaster) && m_universes[GrandMaster] == universe)
@@ -911,7 +915,10 @@ void DeskRecord::forgetHeld(quint32 universe)
         if (quint32(k >> 32) == universe)
             m_chordDown.remove(k);
     if (isLive(GrandMaster) && m_universes[GrandMaster] == universe)
+    {
         m_gmTouched = false;
+        m_gmHandValue = -1;     // where its fader is, it says again
+    }
 }
 
 void DeskRecord::endSwallow(quint64 k)
@@ -1602,13 +1609,34 @@ bool DeskRecord::shiftGuardsRelease(quint32 universe) const
     return set == ControlMap::GuardAuto ? l.shiftGuardsRelease() : set == ControlMap::GuardOn;
 }
 
-void DeskRecord::handReleased()
+void DeskRecord::handSettled(quint64 gen)
+{
+    // A value came after the timer ran out (queued behind it): still moving.
+    if (gen != m_gmHandGen || m_gmTouched || (m_gmSettle != nullptr && m_gmSettle->isActive()))
+        return;
+    handReleased(false);
+}
+
+void DeskRecord::handReleased(bool touchOff)
 {
     if (m_gmSettle != nullptr)
         m_gmSettle->stop();
     m_gmTouched = false;
     if (!m_gmMoved)
         return;
+    /* A settle (no touch-off heard) never sends the fader its own value:
+       it is there already, and the hand may be moving it on (a pause in a
+       slow move; values still on their way). Only a master that is not
+       where the hand left it -- moved from elsewhere meanwhile, or a move
+       still waiting to pick up -- is sent. A touch-off always sends: a
+       board with a touch sensor drives back to the last place it was sent
+       when let go (the FaderPort 2). */
+    if (!touchOff && m_doc != nullptr && m_doc->inputOutputMap() != nullptr && m_gmHandValue >= 0
+        && int(m_doc->inputOutputMap()->grandMasterValue()) == m_gmHandValue)
+    {
+        m_gmMoved = false;
+        return;
+    }
     /* The motor fader holds the last position the host sent it and drives
        back there when let go: send it where the master is now, so it stays
        (a hand that moved it is the master's value; a move still waiting to
@@ -1670,6 +1698,8 @@ void DeskRecord::grandMaster(uchar value)
        picks up again. */
     if (!m_gmTouched && touchStripGrandMaster())
         m_gmPickup.touchBegan();
+    m_gmHandValue = value;
+    ++m_gmHandGen;
     const bool taken = m_gmPickup.accept(value, current, now());
     if (!taken && m_universes[GrandMaster] != kInvalid && now() - m_gmRefusedNoteAt > 1000)
         if (SurfaceSetup *ss = m_doc->surfaceSetup())
@@ -1697,7 +1727,12 @@ void DeskRecord::grandMaster(uchar value)
         {
             m_gmSettle = new QTimer(this);
             m_gmSettle->setSingleShot(true);
-            connect(m_gmSettle, &QTimer::timeout, this, &DeskRecord::handReleased);
+            /* Settled: read once the input already queued is in (a busy
+               GUI thread runs an overdue timer before it). */
+            connect(m_gmSettle, &QTimer::timeout, this, [this]() {
+                const quint64 gen = m_gmHandGen;
+                QMetaObject::invokeMethod(this, [this, gen]() { handSettled(gen); }, Qt::QueuedConnection);
+            });
         }
         m_gmSettle->start(m_gmSettleMs);
     }
@@ -2388,7 +2423,7 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
                 m_shiftDown.remove(universe);
             lampShift(universe, channel, value > 0);
         }
-        if (lay.isValid() && lay.gmTouchChannel() != kInvalid && channel == lay.gmTouchChannel()
+        if (lay.isValid() && lay.isGmTouch(channel)
             && isLive(GrandMaster) && m_universes[GrandMaster] == universe)
         {
             if (value > 0)

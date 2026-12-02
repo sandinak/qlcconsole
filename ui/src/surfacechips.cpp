@@ -96,14 +96,17 @@ QMenu *SurfaceChips::boardMenu(quint32 universe)
     map->setObjectName(QStringLiteral("chipMenuMap"));
     connect(map, &QAction::triggered, this, [this, universe]() { emit mapRequested(universe); });
 
-    const SurfaceSetup::Spec *spec = ss->specOf(universe);
-    QAction *init = menu->addAction(tr("Send Init Again"));
-    init->setObjectName(QStringLiteral("chipMenuInit"));
-    init->setEnabled(spec != nullptr && !spec->init.isEmpty());
-    init->setToolTip(spec != nullptr && !spec->init.isEmpty()
-                         ? tr("Send the board its init again (%1). It is in the Board Log.").arg(spec->initText)
-                         : tr("This board needs no init."));
-    connect(init, &QAction::triggered, this, [ss, universe]() { ss->sendInit(universe, tr("asked from its chip")); });
+    /* Send to Board Again: its init when it has one, then its lamps, motor
+       faders and the Grand Master's motor -- a board another program drove
+       meanwhile (a DAW) is put right. */
+    const QString again = ss->sendAgainText(universe);
+    QAction *init = menu->addAction(tr("Send to Board Again"));
+    init->setObjectName(QStringLiteral("chipMenuSendAgain"));
+    init->setEnabled(!again.isEmpty());
+    init->setToolTip(!again.isEmpty()
+                         ? tr("Send the board %1 again, as after a replug. It is in the Board Log.").arg(again)
+                         : tr("Nothing to send: it needs no init and has no feedback line (Feedback ▸ Pair first)."));
+    connect(init, &QAction::triggered, this, [ss, universe]() { ss->sendToBoardAgain(universe, tr("asked from its chip")); });
 
     // The profiles that fit this device, the one in use ticked.
     QMenu *prof = menu->addMenu(tr("Profile"));
@@ -271,6 +274,8 @@ SurfaceChips::SurfaceChips(Doc *doc, QWidget *parent)
     };
     connect(pages, &SurfacePages::pageChanged, this, [flash](quint32 u) { flash(u); });
     connect(pages, &SurfacePages::setsChanged, this, queue);
+    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+        connect(ss, &SurfaceSetup::dawWarningChanged, this, queue);
     BoardTransport *transport = m_doc->controlMap()->transport();
     connect(transport, &BoardTransport::modeChanged, this, flash);
     connect(transport, &BoardTransport::pageChanged, this, flash);
@@ -369,7 +374,7 @@ void SurfaceChips::rebuild()
         const QString withPage = !mode.isEmpty() ? mode : pages->chipText(u);
         b->setText(withPage.isEmpty() ? layout.shortName() : withPage);
         QString tip = tr("%1 on Universe %2: click for its map (what each control does now); ▾ or a "
-                         "right-click for its menu (init, profile, feedback, lamp test, board log).")
+                         "right-click for its menu (send to the board again, profile, feedback, lamp test, board log).")
                           .arg(layout.name()).arg(u + 1);
         if (!mode.isEmpty())
             tip += QStringLiteral(" ") + tr("Its mode key (Shift with it in Operate) switches the transport and the "
@@ -377,6 +382,12 @@ void SurfaceChips::rebuild()
         else if (!withPage.isEmpty())
             tip += QStringLiteral(" ") + (pages->isActive(u) ? tr("Click the page name to pick a page.")
                                                              : tr("The page is on again in Design: in Operate the controls are the show's."));
+        /* A DAW running here that may drive this board too: the chip is
+           yellow, the words in its tooltip and the Board Log. */
+        const QString daw = m_doc->surfaceSetup() != nullptr ? m_doc->surfaceSetup()->dawWarning(u) : QString();
+        if (!daw.isEmpty())
+            tip = daw + QStringLiteral("\n") + tip;
+        b->setProperty("dawWarning", !daw.isEmpty());
         b->setToolTip(tip);
         b->installEventFilter(this);
         b->setAccessibleName(tr("Map of the %1").arg(layout.name()));
@@ -394,6 +405,10 @@ void SurfaceChips::rebuild()
                          : m_flash.contains(u)
                              ? QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; "
                                               "background: #5b4a9e; color: white; border-radius: 3px; }")
+                         : !daw.isEmpty()
+                             // Yellow with dark text: the same in a light and a dark theme.
+                             ? QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; "
+                                              "background: #f2c230; color: #1d1d1d; border-radius: 3px; }")
                              : QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; }"));
         if (m_height > 0)
             b->setFixedHeight(m_height);
@@ -406,7 +421,7 @@ void SurfaceChips::rebuild()
         m->setAutoRaise(true);
         m->setText(QStringLiteral("\u25BE"));
         m->setCursor(Qt::PointingHandCursor);
-        m->setToolTip(tr("%1's menu: send its init again, its profile and feedback, a lamp test, its board log.")
+        m->setToolTip(tr("%1's menu: send to the board again, its profile and feedback, a lamp test, its board log.")
                           .arg(layout.shortName()));
         m->setAccessibleName(tr("Menu of the %1").arg(layout.name()));
         m->setStyleSheet(QStringLiteral("QToolButton { padding: 0 4px 0 0; border: none; }"));
