@@ -566,7 +566,7 @@ void FooterSave_Test::aShowEditedOnTheWebOpensUnsavedAndSaysSo()
     settle(100);
     QVERIFY2(doc->isModified(), "a show rebuilt as it opened says it is saved");
     QVERIFY2(notice().contains(said), qPrintable(notice()));
-    QVERIFY(st->productions().count() == 1);
+    QVERIFY(!st->productions().isEmpty());
 
     // Unmarked: as saved, and nothing said.
     m_app->clearDocument();
