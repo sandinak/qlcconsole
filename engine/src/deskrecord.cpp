@@ -1394,12 +1394,17 @@ void DeskRecord::rearmGrandMaster()
 
 void DeskRecord::sendGrandMasterToMotor(bool parks)
 {
-    if (m_gmFromFader || m_gmTouched || m_doc == nullptr || !isLive(GrandMaster))
+    if (m_gmFromFader || m_doc == nullptr || !isLive(GrandMaster))
         return;
-    /* A hand about to let go settles first: handReleased() sends it. */
-    if (m_gmSettle != nullptr && m_gmSettle->isActive())
+    /* A hand on it, or about to let go: handReleased() sends it (what is
+       held back here is pending, so a touch-off with no move still sends). */
+    if (m_gmTouched || (m_gmSettle != nullptr && m_gmSettle->isActive()))
+    {
+        m_gmPending = true;
         return;
+    }
     m_gmMoved = false;
+    m_gmPending = false;
     InputOutputMap *iom = m_doc->inputOutputMap();
     if (iom == nullptr)
         return;
@@ -1422,8 +1427,7 @@ void DeskRecord::sendGrandMasterToMotor(bool parks)
        with no touch sensor never: a hand resting on it is taken for gone
        after a moment, and the motor sent against it. A touch strip's dot
        is only a light. */
-    const SurfaceLayout lay = layoutOf(universe);
-    const bool touchSensor = lay.isValid() && lay.gmTouchChannel() != kInvalid;
+    const bool touchSensor = grandMasterHasTouch();
     if (iom->sendFeedBack(universe, channel, gm, QVariant()) && parks && motor && touchSensor
         && !touchStripGrandMaster())
         m_gmPickup.motorAt(gm);
@@ -1436,6 +1440,61 @@ bool DeskRecord::touchStripGrandMaster() const
     const SurfaceLayout lay = layoutOf(m_universes[GrandMaster]);
     return lay.isValid() && lay.touchPicksUp()
            && lay.roleChannel(QStringLiteral("gm")) == m_bindings[GrandMaster].channel;
+}
+
+bool DeskRecord::isGmTouch(quint32 universe, quint32 channel) const
+{
+    /* Review S1: the touch of the fader the Grand Master is bound to. The
+       layout's "gmTouch" (the P1-M's 112 and fader 8's 111) only while the
+       master is on the layout's own GM fader; a master learned on another
+       motor fader has that fader's touch ("touch"), if any. */
+    if (!isLive(GrandMaster) || m_universes[GrandMaster] != universe || channel == kInvalid)
+        return false;
+    const SurfaceLayout lay = layoutOf(universe);
+    if (!lay.isValid())
+        return false;
+    const quint32 bound = m_bindings[GrandMaster].channel;
+    if (lay.roleChannel(QStringLiteral("gm")) == bound && lay.isGmTouch(channel))
+        return true;
+    return lay.touchOf(bound) == channel;
+}
+
+bool DeskRecord::grandMasterHasTouch() const
+{
+    if (!isLive(GrandMaster))
+        return false;
+    const SurfaceLayout lay = layoutOf(m_universes[GrandMaster]);
+    if (!lay.isValid())
+        return false;
+    const quint32 bound = m_bindings[GrandMaster].channel;
+    return (lay.roleChannel(QStringLiteral("gm")) == bound && lay.gmTouchChannel() != kInvalid)
+           || lay.touchOf(bound) != kInvalid;
+}
+
+void DeskRecord::watchGrandMasterTouch()
+{
+    /* Review S2: a touch-off that never comes (a lost message, a sticky
+       sensor) must not hold the motor for good: a touch with no fader
+       value for m_gmTouchExpiryMs is let go of. */
+    if (m_gmTouchWatch == nullptr)
+    {
+        m_gmTouchWatch = new QTimer(this);
+        connect(m_gmTouchWatch, &QTimer::timeout, this, [this]() {
+            if (!m_gmTouched)
+            {
+                m_gmTouchWatch->stop();
+                return;
+            }
+            if (now() - m_gmTouchSeenAt < m_gmTouchExpiryMs)
+                return;
+            if (SurfaceSetup *ss = m_doc != nullptr ? m_doc->surfaceSetup() : nullptr)
+                ss->boardLog()->note(m_universes[GrandMaster],
+                                     tr("Grand Master touch held %1 s with no move: taken as let go")
+                                         .arg(m_gmTouchExpiryMs / 1000.0, 0, 'f', 1));
+            handReleased();
+        });
+    }
+    m_gmTouchWatch->start(qMax(50, m_gmTouchExpiryMs / 5));
 }
 
 SurfaceLayout DeskRecord::layoutOf(quint32 universe) const
@@ -1472,7 +1531,8 @@ bool DeskRecord::chordInput(quint32 universe, quint32 channel, uchar value)
     const quint64 ck = controlKey(universe, chord.first());
     if (value == 0)
     {
-        m_chordDown.remove(k);
+        if (m_chordDown.remove(k) > 0)
+            m_chordUpAt.insert(universe, now());    // the hand leaving the chord (chordHandOn())
         auto h = m_stopHold.find(ck);
         if (h != m_stopHold.end())
             h->released = true;
@@ -1500,6 +1560,7 @@ bool DeskRecord::chordInput(quint32 universe, quint32 channel, uchar value)
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
         ss->boardLog()->note(universe, tr("STOP: both chord keys are down, the desk stops"));
     stopPressed(ck, value);
+    m_chordStopAt.insert(universe, now());
     /* How it is let go, said at once (bench 9.11, the P1-M: its SHIFT is a
        touchscreen panel, not always up). A chord board's release is one
        press of its GO unless its map asks for Shift. */
@@ -1508,6 +1569,20 @@ bool DeskRecord::chordInput(quint32 universe, quint32 channel, uchar value)
         emit said(tr("%1: stopped. %2 releases the stop.")
                        .arg(lay.shortName(), controlName(universe, m_bindings[Go].channel).toUpper()));
     return true;
+}
+
+bool DeskRecord::chordHandOn(quint32 universe) const
+{
+    /* A chord key still down (one gone longer than kChordHoldMs is a lost
+       release, never a hand), or the stop or the hand's leaving the chord
+       less than kChordReleaseMs ago. */
+    for (auto it = m_chordDown.constBegin(); it != m_chordDown.constEnd(); ++it)
+        if (quint32(it.key() >> 32) == universe && now() - it.value() <= kChordHoldMs)
+            return true;
+    for (const QHash<quint32, qint64> *at : { &m_chordStopAt, &m_chordUpAt })
+        if (at->contains(universe) && now() - at->value(universe) < kChordReleaseMs)
+            return true;
+    return false;
 }
 
 bool DeskRecord::chordPartnerHeld(quint32 universe, quint32 channel) const
@@ -1616,6 +1691,11 @@ bool DeskRecord::shiftGuardsRelease(quint32 universe) const
     return set == ControlMap::GuardAuto ? l.shiftGuardsRelease() : set == ControlMap::GuardOn;
 }
 
+bool DeskRecord::grandMasterHandOn() const
+{
+    return m_gmTouched || (m_gmSettle != nullptr && m_gmSettle->isActive());
+}
+
 void DeskRecord::handSettled(quint64 gen)
 {
     // A value came after the timer ran out (queued behind it): still moving.
@@ -1629,7 +1709,9 @@ void DeskRecord::handReleased(bool touchOff)
     if (m_gmSettle != nullptr)
         m_gmSettle->stop();
     m_gmTouched = false;
-    if (!m_gmMoved)
+    if (m_gmTouchWatch != nullptr)
+        m_gmTouchWatch->stop();
+    if (!m_gmMoved && !m_gmPending)
         return;
     /* On a board with a touch sensor a settle (no touch-off heard) never
        sends the fader its own value: it is there already, the hand may be
@@ -1639,12 +1721,12 @@ void DeskRecord::handReleased(bool touchOff)
        hand left it (moved from elsewhere meanwhile, or a move still
        waiting to pick up) is sent. A board with no touch sensor keeps the
        hold-off: it is sent the master once the hand has been still. */
-    const bool touchSensor = isLive(GrandMaster) && layoutOf(m_universes[GrandMaster]).isValid()
-                             && layoutOf(m_universes[GrandMaster]).gmTouchChannel() != kInvalid;
+    const bool touchSensor = grandMasterHasTouch();
     if (!touchOff && touchSensor && m_doc != nullptr && m_doc->inputOutputMap() != nullptr
         && m_gmHandValue >= 0 && int(m_doc->inputOutputMap()->grandMasterValue()) == m_gmHandValue)
     {
         m_gmMoved = false;
+        m_gmPending = false;
         return;
     }
     /* The motor fader holds the last position the host sent it and drives
@@ -1710,6 +1792,7 @@ void DeskRecord::grandMaster(uchar value)
         m_gmPickup.touchBegan();
     m_gmHandValue = value;
     ++m_gmHandGen;
+    m_gmTouchSeenAt = now();        // a touch with moves is a hand, not a stuck sensor
     const bool taken = m_gmPickup.accept(value, current, now());
     if (!taken && m_universes[GrandMaster] != kInvalid && now() - m_gmRefusedNoteAt > 1000)
         if (SurfaceSetup *ss = m_doc->surfaceSetup())
@@ -2433,8 +2516,7 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
                 m_shiftDown.remove(universe);
             lampShift(universe, channel, value > 0);
         }
-        if (lay.isValid() && lay.isGmTouch(channel)
-            && isLive(GrandMaster) && m_universes[GrandMaster] == universe)
+        if (isGmTouch(universe, channel))
         {
             if (value > 0)
             {
@@ -2443,12 +2525,16 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
                 if (lay.touchPicksUp() && lay.roleChannel(QStringLiteral("gm")) == m_bindings[GrandMaster].channel)
                     m_gmPickup.touchBegan();
                 m_gmTouched = true;
+                m_gmTouchSeenAt = now();
                 if (m_gmSettle != nullptr)
                     m_gmSettle->stop();
+                watchGrandMasterTouch();
             }
             else
             {
-                m_gmMoved = true;   // the master may have moved meanwhile (a fade)
+                /* Review S3: sent only when the master moved meanwhile (the
+                   hand, or a fade held back while touched). A touch of the
+                   P1-M's fader 8 as group 8 (Master dark) sends nothing. */
                 handReleased();
             }
         }
@@ -2609,6 +2695,20 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
                Grand Master still follows its fader. */
             if (m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->assignListening())
                 break;
+            /* Review B1: on the P1-M PLAY sits between STOP and RECORD. A
+               finger catching it as the hand lands on the chord, or lifts
+               off it, must not release the stop just made: no release while
+               a chord key is down or for kChordReleaseMs after. */
+            if (role == Go && !layoutOf(universe).stopChord().isEmpty() && chordHandOn(universe)
+                && m_doc->outputRuleKeeper() != nullptr && m_doc->outputRuleKeeper()->emergencyStopped())
+            {
+                m_down.insert(k);
+                const QList<quint32> chord = layoutOf(universe).stopChord();
+                emit refused(tr("Let go of %1, then press %2.")
+                                 .arg(guardedWords(universe, chord.first(), QStringLiteral("stop")),
+                                      controlName(universe, channel).toUpper()));
+                break;
+            }
             /* After an emergency stop, the GO that would release it needs
                Shift on a board that asks for it: Shift+GO. Back, and GO with
                no stop to release, are as ever. */
@@ -2624,8 +2724,9 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
             }
             m_down.insert(k);
             /* A mixer board in its Timeline mode (BoardTransport): its PLAY
-               is not the Run tab's GO. After a stop, Shift+PLAY only releases
-               the stop; the cue list does not move. */
+               is not the Run tab's GO. After a stop, PLAY (Shift+PLAY where
+               the map asks for Shift) only releases the stop; the cue list
+               does not move. */
             if (role == Go && m_doc->controlMap() != nullptr
                 && m_doc->controlMap()->transport()->mode(universe) == BoardTransport::Timeline
                 && m_doc->outputRuleKeeper() != nullptr && m_doc->outputRuleKeeper()->emergencyStopped())

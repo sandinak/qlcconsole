@@ -2894,6 +2894,7 @@ void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
     QCOMPARE(said.last().first().toString(), QStringLiteral("P1-M: stopped. PLAY releases the stop."));
     // (The run handler here stands in for the run: a GO that reaches it is the release.)
     refused.clear();
+    settle(600);     // the hand off the chord (DeskRecord::kChordReleaseMs)
     QVERIFY(p1m.tap(QStringLiteral("Play")));
     settle();
     QVERIFY2(refused.isEmpty(), qPrintable(refused.isEmpty() ? QString() : refused.last().first().toString()));
@@ -3313,6 +3314,7 @@ void SurfaceSim_Test::theP1mTimelineReleasesTheStopWithOnePlayOnly()
     QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
     // One PLAY: released, said; no GO of the Run tab's list, no play.
     QSignalSpy fired(m_doc->deskRecord(), &DeskRecord::fired);
+    settle(600);     // the hand off the chord (DeskRecord::kChordReleaseMs)
     QVERIFY(p1m.tap(QStringLiteral("Play")));
     settle();
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
@@ -4304,6 +4306,176 @@ void SurfaceSim_Test::theP1mHandOnTheMasterIsNeverFought()
     QCOMPARE(motor(), QList<int>({ 70 }));
 }
 
+/* Review B1: on the P1-M PLAY sits between STOP (x 15.33) and RECORD (x
+   17.05). A middle finger catching it as the hand lands on the chord or
+   lifts off it must not release the stop just made. */
+void SurfaceSim_Test::theP1mStopIsNotReleasedByAFingerOnPlay()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    DeskRecord *desk = m_doc->deskRecord();
+    qint64 now = 50000;
+    desk->setClock([&now]() { return now; });
+    QList<int> commands;
+    ShowControl *sc = m_doc->showControl();
+    sc->setGoGuardMs(0);
+    sc->setRunHandler([&commands, sc](const ShowControl::Request &r, ShowControl::Route) {
+        commands << int(r.command);
+        return r.command == ShowControl::AllOff ? sc->execute(r) : true;
+    });
+    auto gos = [&commands]() { return int(commands.count(int(ShowControl::Go))); };
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    const QString letGo = QStringLiteral("Let go of STOP + RECORD, then press PLAY.");
+
+    QVERIFY(p1m.press(QStringLiteral("Stop")));
+    QVERIFY(p1m.press(QStringLiteral("Record")));
+    settle();
+    QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
+    // PLAY caught while both are held: nothing released.
+    QVERIFY(p1m.tap(QStringLiteral("Play")));
+    settle();
+    QCOMPARE(gos(), 0);
+    QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
+    QVERIFY(!refused.isEmpty());
+    QCOMPARE(refused.last().first().toString(), letGo);
+    // One key let go, PLAY caught as the hand lifts: still nothing.
+    QVERIFY(p1m.release(QStringLiteral("Record")));
+    QVERIFY(p1m.tap(QStringLiteral("Play")));
+    settle();
+    QCOMPARE(gos(), 0);
+    QVERIFY(p1m.release(QStringLiteral("Stop")));
+    // 100 ms after the hand left the chord: still nothing.
+    now += 100;
+    refused.clear();
+    QVERIFY(p1m.tap(QStringLiteral("Play")));
+    settle();
+    QCOMPARE(gos(), 0);
+    QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
+    QCOMPARE(refused.count(), 1);
+    QCOMPARE(refused.last().first().toString(), letGo);
+    // 600 ms after: PLAY releases (the GO reaches the run).
+    now += 500;
+    QVERIFY(p1m.tap(QStringLiteral("Play")));
+    settle();
+    QCOMPARE(gos(), 1);
+}
+
+/* Review S1, S3. */
+void SurfaceSim_Test::theGrandMasterTouchIsItsOwnFaders()
+{
+    loadAllProfiles(m_doc);
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), 0, QStringLiteral("iCON P1-M"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    SurfaceBoardLog *log = m_doc->surfaceSetup()->boardLog();
+    QVERIFY(deskOn(m_doc, DeskRecord::GrandMaster, 0, kP1mPorts.first(), kP1mMaster));
+    desk->setGrandMasterSettleMs(20);
+    qint64 now = 10000;
+    desk->setClock([&now]() { return now; });
+    iom->setGrandMasterValue(100);
+    settle();
+    desk->rearmGrandMaster();
+    now += 2000;
+    auto sentTo = [this](quint32 ch) {
+        QList<int> out;
+        for (const auto &f : std::as_const(m_stub->m_feedback))
+            if (f.first == ch)
+                out << f.second;
+        return out;
+    };
+
+    // S3: Master dark, fader 8 touched and let go as group 8: no GM motor, no log line.
+    m_stub->m_feedback.clear();
+    log->clear(0);
+    QVERIFY(p1m.noteOn(1, 111, 127));
+    QVERIFY(p1m.noteOn(1, 111, 0));
+    settle();
+    QVERIFY2(sentTo(kP1mMaster).isEmpty(), "a touch of fader 8 as group 8 sent the GM motor");
+    QVERIFY2(!log->text(0).contains(QStringLiteral("Motor fader sent to the Grand Master")), qPrintable(log->text(0)));
+    // ... but a fade while touched is sent at the touch-off.
+    QVERIFY(p1m.noteOn(1, 112, 127));
+    iom->setGrandMasterValue(120);
+    settle();
+    QVERIFY(sentTo(kP1mMaster).isEmpty());
+    QVERIFY(p1m.noteOn(1, 112, 0));
+    settle();
+    QCOMPARE(sentTo(kP1mMaster), QList<int>({ 120 }));
+
+    // S1: the Grand Master learned on fader 1: its touch is fader 1's (note 104), not the master's.
+    QVERIFY(deskOn(m_doc, DeskRecord::GrandMaster, 0, kP1mPorts.first(), kP1mFader1));
+    QVERIFY(iom->faderFact(0, kP1mFader1) == FaderFact::Motorised);
+    settle();
+    m_stub->m_feedback.clear();
+    QVERIFY(p1m.noteOn(1, 112, 127));          // the master fader's touch: not this fader
+    iom->setGrandMasterValue(140);
+    settle();
+    QCOMPARE(sentTo(kP1mFader1), QList<int>({ 140 }));
+    QVERIFY(p1m.noteOn(1, 112, 0));
+    m_stub->m_feedback.clear();
+    QVERIFY(p1m.noteOn(1, 104, 127));          // fader 1's own touch: held
+    iom->setGrandMasterValue(160);
+    settle();
+    QVERIFY2(sentTo(kP1mFader1).isEmpty(), "the motor was sent while fader 1 was touched");
+    QVERIFY(p1m.noteOn(1, 104, 0));
+    settle();
+    QCOMPARE(sentTo(kP1mFader1), QList<int>({ 160 }));
+}
+
+/* Review S2. */
+void SurfaceSim_Test::aLostGrandMasterTouchLetsTheMotorGo()
+{
+    loadAllProfiles(m_doc);
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), 0, QStringLiteral("iCON P1-M"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    SurfaceSetup *ss = m_doc->surfaceSetup();
+    QVERIFY(deskOn(m_doc, DeskRecord::GrandMaster, 0, kP1mPorts.first(), kP1mMaster));
+    desk->setGrandMasterTouchExpiryMs(300);
+    qint64 now = 10000;
+    desk->setClock([&now]() { return now; });
+    iom->setGrandMasterValue(100);
+    settle();
+    desk->rearmGrandMaster();
+    now += 2000;
+    auto sentToMaster = [this]() {
+        QList<int> out;
+        for (const auto &f : std::as_const(m_stub->m_feedback))
+            if (f.first == kP1mMaster)
+                out << f.second;
+        return out;
+    };
+
+    // A hand on it: Send to Board Again sends no GM motor, and says so.
+    QVERIFY(p1m.noteOn(1, 112, 127));
+    QVERIFY(desk->grandMasterHandOn());
+    QVERIFY2(ss->sendAgainText(0).contains(QStringLiteral("Grand Master's motor: not sent, a hand is on it")),
+             qPrintable(ss->sendAgainText(0)));
+    m_stub->m_feedback.clear();
+    QVERIFY(ss->sendToBoardAgain(0, QStringLiteral("a test")));
+    settle();
+    QVERIFY2(sentToMaster().isEmpty(), "Send to Board Again drove the GM motor under the hand");
+    QVERIFY2(ss->boardLog()->text(0).contains(QStringLiteral("Grand Master's motor: not sent, a hand is on it")),
+             qPrintable(ss->boardLog()->text(0)));
+
+    // The touch-off is lost: the motor is held only until the expiry.
+    iom->setGrandMasterValue(90);
+    settle();
+    QVERIFY(sentToMaster().isEmpty());
+    now += 400;                                 // no fader value for longer than the expiry
+    QTRY_VERIFY_WITH_TIMEOUT(!desk->grandMasterHandOn(), 2000);
+    settle();
+    QVERIFY2(sentToMaster().contains(90), "the motor was not sent the master after the touch expired");
+    m_stub->m_feedback.clear();
+    iom->setGrandMasterValue(60);
+    settle();
+    QCOMPARE(sentToMaster(), QList<int>({ 60 }));
+    QVERIFY(ss->sendAgainText(0).contains(QStringLiteral("the Grand Master's motor"))
+            && !ss->sendAgainText(0).contains(QStringLiteral("not sent")));
+}
+
 /* A motor fader with no touch sensor (the BCF2000), its hand resting on it
    far from the master: refused; 150 ms later the hand is taken for gone
    and the motor sent the master -- against the hand. The next nudge must
@@ -5133,6 +5305,7 @@ void SurfaceSim_Test::theMaizeStopIsX10AndX9Together()
     settle();
     QVERIFY2(rules->emergencyStopped(), "X10 + X9 did not stop");
     QCOMPARE(pages->pageName(0), QStringLiteral("Colour"));
+    settle(600);     // the hand off the chord (DeskRecord::kChordReleaseMs)
     QVERIFY(maize.tap(QStringLiteral("GO")));
     settle();
     QVERIFY2(!rules->emergencyStopped(), "one GO did not release the stop");
@@ -5142,6 +5315,7 @@ void SurfaceSim_Test::theMaizeStopIsX10AndX9Together()
     settle();
     QVERIFY2(rules->emergencyStopped(), "X9 + X10 did not stop");
     QCOMPARE(pages->pageName(0), QStringLiteral("Colour"));
+    settle(600);     // the hand off the chord (DeskRecord::kChordReleaseMs)
     QVERIFY(maize.tap(QStringLiteral("GO")));
     settle();
     QVERIFY(!rules->emergencyStopped());

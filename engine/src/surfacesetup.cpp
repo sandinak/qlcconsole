@@ -488,7 +488,8 @@ QString SurfaceSetup::sendAgainText(quint32 universe) const
         DeskRecord *desk = m_doc->deskRecord();
         if (desk != nullptr && desk->rolesOn(universe).contains(DeskRecord::GrandMaster)
             && desk->isLive(DeskRecord::GrandMaster))
-            what << tr("the Grand Master's motor");
+            what << (desk->grandMasterHandOn() ? tr("the Grand Master's motor: not sent, a hand is on it")
+                                               : tr("the Grand Master's motor"));
     }
     return what.join(QStringLiteral(", "));
 }
@@ -1082,11 +1083,16 @@ QString SurfaceSetup::dawProtocolOf(const QString &profileName)
         return l.daw();
     /* A board with no layout: what its profile's name says (the
        Behringer X-Touch family, a BCF2000 in its Mackie Control mode). */
-    static const QRegularExpression mcu(QStringLiteral("mackie|x-?touch|\\bmcu\\b|p1-?m\\b"),
+    /* The X-Touch family speaks Mackie Control only in its MC mode: the
+       X-Touch Mini and Compact in their standard mode (plain notes and CCs)
+       are grabbed by no DAW, unless the profile says "Mackie" / "MC". */
+    static const QRegularExpression mcu(QStringLiteral("mackie|\\bmcu\\b|\\bmc mode\\b|p1-?m\\b"),
                                         QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression xtouch(QStringLiteral("x-?touch(?! ?(mini|compact))"),
+                                           QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression hui(QStringLiteral("\\bhui\\b"), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression fp(QStringLiteral("faderport"), QRegularExpression::CaseInsensitiveOption);
-    if (mcu.match(profileName).hasMatch())
+    if (mcu.match(profileName).hasMatch() || xtouch.match(profileName).hasMatch())
         return QStringLiteral("Mackie Control");
     if (hui.match(profileName).hasMatch())
         return QStringLiteral("HUI");
@@ -1125,10 +1131,17 @@ QList<SurfaceSetup::Daw> SurfaceSetup::dawsIn(const QStringList &processNames)
         { "^digital ?performer", QT_TRANSLATE_NOOP("SurfaceSetup", "Digital Performer"),
           QT_TRANSLATE_NOOP("SurfaceSetup", "remove the board in Digital Performer's Control Surface Setup") },
     };
+    static const QList<QRegularExpression> patterns = []() {
+        QList<QRegularExpression> out;
+        for (const Known &k : known)
+            out << QRegularExpression(QString::fromLatin1(k.pattern));
+        return out;
+    }();
     QList<Daw> out;
-    for (const Known &k : known)
+    for (int i = 0; i < int(sizeof(known) / sizeof(known[0])); ++i)
     {
-        const QRegularExpression re(QString::fromLatin1(k.pattern));
+        const Known &k = known[i];
+        const QRegularExpression &re = patterns.at(i);
         for (QString p : processNames)
         {
             p = p.trimmed().toLower();
@@ -1232,6 +1245,14 @@ void SurfaceSetup::checkDaws()
 
 /* The process list, per platform. Last in the file: the system headers it
    needs (windows.h above all) touch nothing else here. */
+/* A test program never reads this computer's processes (testguard sets
+   QLC_TEST_NO_PROCESS_LIST: a DAW open on a gate host must not change a
+   test); a test that wants some gives its own (setProcessLister()). */
+static bool processListOff()
+{
+    return qEnvironmentVariableIntValue("QLC_TEST_NO_PROCESS_LIST") == 1;
+}
+
 #if defined(Q_OS_MACOS)
 #include <sys/param.h>
 #include <libproc.h>
@@ -1239,6 +1260,8 @@ void SurfaceSetup::checkDaws()
 QStringList SurfaceSetup::runningProcessNames()
 {
     QStringList out;
+    if (processListOff())
+        return out;
     const int n = proc_listallpids(nullptr, 0);
     if (n <= 0)
         return out;
@@ -1262,6 +1285,8 @@ QStringList SurfaceSetup::runningProcessNames()
 QStringList SurfaceSetup::runningProcessNames()
 {
     QStringList out;
+    if (processListOff())
+        return out;
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snap == INVALID_HANDLE_VALUE)
         return out;
@@ -1276,6 +1301,8 @@ QStringList SurfaceSetup::runningProcessNames()
 QStringList SurfaceSetup::runningProcessNames()
 {
     QStringList out;
+    if (processListOff())
+        return out;
     // Linux: /proc/<pid>/comm (elsewhere there is no /proc: none found).
     const QDir proc(QStringLiteral("/proc"));
     for (const QString &pid : proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot))

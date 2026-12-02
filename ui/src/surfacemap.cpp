@@ -1869,9 +1869,18 @@ SurfaceMaps::SurfaceMaps(Doc *doc, QWidget *parent)
                 mv->noteInput(u, ch, v);
                 /* A press no control of the drawing hears: named over the
                    drawing, so "nothing lit" says what came instead. */
+                QLabel *heard = m_heardLines.value(u);
+                if (heard != nullptr && v > 0 && mv->knows(ch) && heard->property("heard").toBool())
+                {
+                    // A press the map knows: the line is the hint again.
+                    heard->setText(heard->property("hint").toString());
+                    heard->setStyleSheet(QStringLiteral("color: gray;"));
+                    heard->setProperty("heard", false);
+                }
                 if (v > 0 && !mv->knows(ch))
-                    if (QLabel *l = m_heardLines.value(u))
+                    if (QLabel *l = heard)
                     {
+                        l->setProperty("heard", true);
                         QString name = m_doc->controlMap()->controlName(u, ch & 0xFFFF);
                         const int dot = name.indexOf(QStringLiteral(" · "));
                         if (dot >= 0)
@@ -2059,6 +2068,7 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
     QLabel *hint = new QLabel(tr("Press or move a control on the board: it lights here. Click a control, or "
                                  "its row, to select it; clicking the drawing offers the control a job."), block);
     hint->setObjectName(QStringLiteral("surfaceMapHeard%1").arg(universe));
+    hint->setProperty("hint", hint->text());
     hint->setWordWrap(true);
     hint->setStyleSheet(QStringLiteral("color: gray;"));
     v->addWidget(hint);

@@ -3150,7 +3150,12 @@ void SurfaceMap_Test::aDawRunningTurnsTheChipYellow()
                       profile("iCON-P1-M.qxi"));
     QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
     QCOMPARE(SurfaceSetup::dawProtocolOf(QStringLiteral("iCON P1-M")), QStringLiteral("Mackie Control"));
-    QCOMPARE(SurfaceSetup::dawProtocolOf(QStringLiteral("Behringer X-Touch Compact")), QStringLiteral("Mackie Control"));
+    QCOMPARE(SurfaceSetup::dawProtocolOf(QStringLiteral("Behringer X-Touch Extender")), QStringLiteral("Mackie Control"));
+    QCOMPARE(SurfaceSetup::dawProtocolOf(QStringLiteral("Behringer BCF2000 in Mackie Control Mode")),
+             QStringLiteral("Mackie Control"));
+    // The X-Touch Mini and Compact in their standard mode: plain notes and CCs, no DAW grabs them.
+    QVERIFY(SurfaceSetup::dawProtocolOf(QStringLiteral("Behringer X-Touch Compact")).isEmpty());
+    QVERIFY(SurfaceSetup::dawProtocolOf(QStringLiteral("Behringer X-Touch Mini")).isEmpty());
     QVERIFY(SurfaceSetup::dawProtocolOf(QStringLiteral("Akai APC40 mkII")).isEmpty());
     QWidget host;
     host.resize(1024, 40);
@@ -3246,6 +3251,10 @@ void SurfaceMap_Test::everyP1mKeyLightsOnItsMap()
     settle();
     QVERIFY2(maps.heardLine(0).startsWith(QStringLiteral("Heard from the board, not on its map:")),
              qPrintable(maps.heardLine(0)));
+    // The next press the map knows: the line is the hint again.
+    QVERIFY(p1m.tap(QStringLiteral("Play")));
+    settle();
+    QVERIFY2(maps.heardLine(0).startsWith(QStringLiteral("Press or move a control")), qPrintable(maps.heardLine(0)));
 }
 
 void SurfaceMap_Test::sendToBoardAgainPutsTheP1mRight()

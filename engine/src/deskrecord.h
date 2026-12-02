@@ -330,6 +330,12 @@ public:
     /** How long after the hand's last move a motor fader is sent the master
      *  again, on a board that has no touch sensor (ms); tests shorten it. */
     void setGrandMasterSettleMs(int ms) { m_gmSettleMs = ms; }
+    /** How long a touch of the Grand Master's motor fader with no fader
+     *  value holds the motor (a lost touch-off); tests shorten it. */
+    void setGrandMasterTouchExpiryMs(int ms) { m_gmTouchExpiryMs = ms; }
+    /** A hand is on the Grand Master's motor fader (its touch held, or a
+     *  move not yet settled): nothing is sent to its motor now. */
+    bool grandMasterHandOn() const;
     /** A clock in ms for the pick-up's dump window (a test's). */
     void setClock(const std::function<qint64()> &clock) { m_clock = clock; }
 
@@ -387,6 +393,10 @@ public:
      *  one-key stop for longer than that. The boards send no repeat while a
      *  key is held, so the press is the only sign of it. */
     static constexpr qint64 kChordHoldMs = 3000;
+    /** After a chord stop, and after the hand leaves the chord, the board's
+     *  GO releases nothing for this long (review B1: the P1-M's PLAY sits
+     *  between STOP and RECORD). */
+    static constexpr qint64 kChordReleaseMs = 500;
     /** Whether @p channel is the desk's STOP on a board whose stop is a
      *  chord (a bare press of it is refused, and says so). */
     bool chordGuardsStop(quint32 universe, quint32 channel) const;
@@ -602,6 +612,16 @@ private:
      *  count of its values, so a settle knows a later move came. */
     int m_gmHandValue = -1;
     quint64 m_gmHandGen = 0;
+    /** A motor send held back while the hand was on it: sent at its release. */
+    bool m_gmPending = false;
+    qint64 m_gmTouchSeenAt = 0;
+    int m_gmTouchExpiryMs = 10000;
+    QTimer *m_gmTouchWatch = nullptr;
+    /** @p channel of @p universe is the touch of the fader the Grand Master is on. */
+    bool isGmTouch(quint32 universe, quint32 channel) const;
+    /** The fader the Grand Master is on has a touch sensor. */
+    bool grandMasterHasTouch() const;
+    void watchGrandMasterTouch();
     int m_gmSettleMs = 150;
     qint64 m_gmRefusedNoteAt = -100000;   ///< when the board log last said a move was not taken
     qint64 m_elsewhereSaidAt = -100000;   ///< when a board's own STOP/GM last said it is another's
@@ -615,6 +635,12 @@ private:
     /** controlKey()s of the stop chord's controls held now, and when each
      *  was pressed (now()): a key counts as held for kChordHoldMs at most. */
     QHash<quint64, qint64> m_chordDown;
+    /** Per universe: when its chord last stopped, and when a chord key was
+     *  last let go (now()). */
+    QHash<quint32, qint64> m_chordStopAt;
+    QHash<quint32, qint64> m_chordUpAt;
+    /** A hand is on @p universe's stop chord, or just left it (kChordReleaseMs). */
+    bool chordHandOn(quint32 universe) const;
     /** The live Grand Master's identity|universe|channel, last rebind(). */
     QString m_gmLiveKey;
     QElapsedTimer m_elapsed;

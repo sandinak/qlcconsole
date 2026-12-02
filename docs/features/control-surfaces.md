@@ -224,7 +224,7 @@ These come as surface types:
 | **Akai APC mini** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
 | **Akai APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** (Scene 1) = GO, **Solo** = Back, **Shift + Stop All Clips** (Scene 8) = stop (Shift + Scene 1 releases it); **Shift** is a Shift | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
-| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (group 8 otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (Shift+Play releases it); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; F1-F8 board jobs; V-Pots = the Encoder bank; **TRACK** switches to the Timeline | motor |
+| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (group 8 otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; F1-F8 board jobs; V-Pots = the Encoder bank; **TRACK** switches to the Timeline | motor |
 | **Akai LPD8** and **LPD8 mk2** | Knob **K1** = Grand Master; **Pad 4** = GO, **Pad 3** = Back, **Pad 1 + Pad 8** = stop (Pad 1 + Pad 4 releases it) | knobs, plain |
 | **PMJ 9 Faders**, **KORG nanoKONTROL2**, **Behringer BCF2000** | the last fader = Grand Master | plain (BCF2000: motor) |
 
@@ -897,7 +897,10 @@ and the footer says so. **TRACK** is lit in Timeline mode.
   a panel on its touchscreen, so it is not asked for the stop (it was, and the
   stop worked only while the layer holding the SHIFT panel was showing).
   After a stop the footer says *P1-M: stopped. PLAY releases the stop.*:
-  one press of **PLAY** releases it (and GOes), as on the MaizeDMX and the
+  one press of **PLAY** releases it (and GOes) once STOP and RECORD are
+  both let go and half a second has passed (PLAY sits between them: a
+  finger catching it as the hand lands or lifts releases nothing, and the
+  footer says *Let go of STOP + RECORD, then press PLAY.*), as on the MaizeDMX and the
   PMJ, whose stop is a chord too -- the SHIFT panel is not on every layer
   (bench 9.11). In the Timeline mode **PLAY** only releases the stop
   (*Stop released*): the Run tab's list does not GO and the Timeline does

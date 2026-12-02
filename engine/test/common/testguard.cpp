@@ -160,6 +160,8 @@ struct TestGuard
         setEnv("QLC_TEST_OFFSCREEN_GUARD", "1");
         // Pad Run is refused on Windows (board Q257); the tests that arm run there as on a Mac.
         setEnv("QLC_PADRUN_PLATFORM", "any");
+        // This computer's processes are never read (a DAW open on a gate host): SurfaceSetup::setProcessLister() opts in.
+        setEnv("QLC_TEST_NO_PROCESS_LIST", "1");
         if (!isSet("QLC_TEST_REAL_SCREEN"))
             setEnv("QT_QPA_PLATFORM", "offscreen");
 #if defined(__APPLE__)

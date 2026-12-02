@@ -348,11 +348,14 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
         if (l.touchOf(f) == channel)
             return true;
     const bool shift = m_shift.contains(universe);
-    // The emergency stop and its release stay the desk's: Shift+STOP, and Shift+PLAY after a stop.
+    // The emergency stop and its release stay the desk's: its STOP, and PLAY after a stop.
     if (channel == l.transportKey(QStringLiteral("stop")))
         return !shift;
     /* After an emergency stop PLAY is never the Timeline's: the desk has it,
-       so a bare PLAY is refused and Shift+PLAY only releases the stop. */
+       and PLAY only releases the stop (Shift+PLAY where the map asks for
+       Shift; never while the hand is still on the stop chord).
+       DeskRecord::handleInput() asks this before it takes a key (after its
+       chordInput()): a no here is what gives PLAY to the desk. */
     if (channel == l.transportKey(QStringLiteral("play")))
         return !(m_doc->outputRuleKeeper() != nullptr && m_doc->outputRuleKeeper()->emergencyStopped());
     for (const char *k : { "rewind", "ff", "record", "jog" })
