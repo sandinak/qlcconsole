@@ -1533,7 +1533,9 @@ void VirtualBench_Test::aBoardsChipGreysUnpluggedAndGoesOnUndo()
     QTRY_VERIFY_WITH_TIMEOUT(chips->chip(u) != nullptr && chips->chip(u)->isVisible(), 2000);
     settle(300);
 
-    // Unplugged: the chip stays, greyed, and says so.
+    // Unplugged: the chip stays, greyed, and says so (the show uses the board: a trigger on it).
+    m_app->doc()->controlMap()->setBinding(
+        ControlMap::Binding(u, 100, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
     m_bench->unplug(kApc40);
     QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kApc40), 3000);
     settle(600);

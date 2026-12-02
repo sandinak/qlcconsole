@@ -1677,6 +1677,26 @@ place; the count drops, and the grey chip goes when none is left. Every
 board stays listed in **Connections ▸ Devices** and **Control surfaces**,
 greyed while it is away.
 
+**Which unplugged boards are counted.** Only boards the show *uses*. A board
+that holds nothing but what its auto set-up gave it is not counted, and not
+in the list: nothing is lost while it is away. A board is *used* when any of
+these is true:
+
+- a trigger sits on one of its controls that its set-up did not place, or one
+  it placed that a person has since changed (**Assign to Control…**, a job
+  given on the board map);
+- one of this computer's desk roles (GO, Back, STOP, Grand Master...) it holds
+  is not on its layout's own default key for that role;
+- the show's Encoder bank is on it and is not its layout's preset;
+- the show names a page set for its model other than the default.
+
+Its patch, feedback and profile records never count: the auto set-up makes
+them. In the list, **Remove from This Show** under a board takes it out of
+the show: its kept input, feedback and profile and what its set-up placed (its
+default jobs and Encoder bank). A notice says so with **Undo**, which puts all
+back. The item is offered only in this list, never for a plugged-in board. A
+board plugged in again later is set up afresh by itself.
+
 ## A board's menu and its Board Log
 
 ![The Board Log: what the board sent (IN) and was sent (OUT), with the app's own steps, and Copy for a report](../images/board-log.png)

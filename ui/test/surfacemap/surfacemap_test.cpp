@@ -752,6 +752,64 @@ void SurfaceMap_Test::aBoardWithNoLayoutFallsBackToTheRows()
     QVERIFY(chips.isHidden());
 }
 
+void SurfaceMap_Test::unpluggedChipCountsOnlyUsedBoardsAndRemoves()
+{
+    const QString fp2 = QStringLiteral("PreSonus FP2");
+    SimMidiDevice one(m_doc, m_stub, fp2, 0, QStringLiteral("PreSonus FaderPort 2"), profile("PreSonus-FaderPort-2.qxi"));
+    QVERIFY2(one.plug(), qPrintable(one.lastError()));
+    SimMidiDevice two(m_doc, m_stub, fp2, 1, QStringLiteral("PreSonus FaderPort 2"), QString(), 1);
+    QVERIFY2(two.plug(), qPrintable(two.lastError()));
+    m_doc->deskRecord()->rebind();
+    settle();
+    SurfaceChips chips(m_doc);
+    chips.show();
+    settle();
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    auto grey = [&chips]() -> QToolButton * {
+        QToolButton *b = chips.findChild<QToolButton *>(QStringLiteral("footerSurfacesUnplugged"));
+        return b != nullptr && b->isVisibleTo(&chips) ? b : nullptr;
+    };
+
+    // Unplugged with nothing but its defaults: not in the chip at all.
+    QVERIFY(two.unplug());
+    settle();
+    QVERIFY2(!ap->isUsed(1), qPrintable(ap->usedBy(1).join("; ")));
+    QVERIFY2(grey() == nullptr, "a default-only unplugged board is in the footer");
+    QVERIFY(chips.unpluggedUniverses().isEmpty());
+
+    // The show uses it (a trigger a person assigned): counted, listed, with Remove from This Show.
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding(ControlMap::Binding(1, 5, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
+    settle();
+    QVERIFY2(grey() != nullptr, "a used unplugged board is not in the footer");
+    QCOMPARE(grey()->text(), QStringLiteral("1 board unplugged: PreSonus FP2"));
+    QMenu *menu = chips.unpluggedMenu();
+    QVERIFY(menu != nullptr);
+    QAction *remove = nullptr;
+    for (QAction *a : menu->actions())
+        if (a->text() == QStringLiteral("Remove from This Show"))
+            remove = a;
+    QVERIFY2(remove != nullptr, "no Remove from This Show in the list");
+    QCOMPARE(int(menu->actions().size()), 2);       // the board's line, and its one action
+
+    QSignalSpy removed(ap, &SurfaceAutoPatch::boardRemoved);
+    remove->trigger();
+    QCOMPARE(removed.count(), 1);
+    settle();
+    QVERIFY2(grey() == nullptr, "the removed board is still in the footer");
+    QVERIFY(ap->canUndoRemove(1));
+    delete menu;
+
+    // Undo: back, as it was.
+    QVERIFY(ap->undoRemove(1));
+    settle();
+    QVERIFY2(grey() != nullptr, "Undo did not bring the board back");
+    QCOMPARE(grey()->text(), QStringLiteral("1 board unplugged: PreSonus FP2"));
+
+    // A plugged-in board is never offered it from the list, and removing it by call is refused.
+    QVERIFY(!ap->removeFromShow(0));
+}
+
 /* Two FaderPorts: one port name, no device id (MIDI). One unplugged: the
    footer keeps the other's chip and shows the gone one in the grey chip --
    it is not taken for an old record of the live one, and its universe is
@@ -777,6 +835,8 @@ void SurfaceMap_Test::twoBoardsOfOneNameOneUnpluggedIsGrey()
         return b != nullptr && b->isVisibleTo(&chips) ? b : nullptr;
     };
     QVERIFY(grey() == nullptr);
+    // The show uses the second board (a trigger on it): only then is its absence worth a chip.
+    m_doc->controlMap()->setBinding(ControlMap::Binding(1, 5, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
 
     QVERIFY(two.unplug());
     settle();
