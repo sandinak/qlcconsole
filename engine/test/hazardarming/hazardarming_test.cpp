@@ -1594,7 +1594,7 @@ void HazardArming_Test::theNextCueFiringABurstIsCalled()
     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
     K *k = m_doc->outputRuleKeeper();
     const quint32 jet = named("CO2 jet")->id();
-    const QString call = QStringLiteral("Call: CO2 jet spotter, standby — hold Hazard hold");
+    const QString call = QStringLiteral("Call: CO2 jet spotter, standby — press and hold Hazard hold");
     m_doc->setMode(Doc::Operate);
     // The preset is on standby: it sets the jet out, so no call.
     QCOMPARE(k->hazardHoldCall(jet), K::NoCall);
@@ -1605,6 +1605,10 @@ void HazardArming_Test::theNextCueFiringABurstIsCalled()
     QCOMPARE(k->hazardHoldCall(jet), K::CallStandby);
     QCOMPARE(k->hazardCallText(), call);
     QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: DISARMED · ") + call);
+    // The footer's lines, longest first: the state word in the shortest.
+    QCOMPARE(k->hazardChipVariants(), QStringList({ QStringLiteral("Hazards: DISARMED · Call CO2 jet: STANDBY"),
+                                                    QStringLiteral("Hazards: CO2 jet STANDBY"),
+                                                    QStringLiteral("Hazards: STANDBY") }));
     // Once, in the hazard log and the Hold's board's log.
     QCOMPARE(k->hazardLog().filter(call).size(), 1);
     SurfaceBoardLog *board = m_doc->surfaceSetup()->boardLog();

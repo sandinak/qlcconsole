@@ -1141,7 +1141,7 @@ picked in **Behaves as**:
   pyro): the spotter's **deadman**, with a **standby call**:
   - **The call.** When the cue the next GO runs fires a Burst hazard, the
     Run tab's **Hazards** box shows the call to make in bold: **Call: CO2
-    jet spotter, standby — hold Hazard hold** (several named together); the
+    jet spotter, standby — press and hold Hazard hold** (several named together); the
     footer chip says it short, **Call CO2 jet: standby** (its tooltip has
     the full words). Call the spotter on standby.
   - **Ready.** The spotter presses **Hazard hold** after the call: the
@@ -1264,7 +1264,7 @@ APC64 — any MIDI button box):
 6. In Operate, GO to a CO₂ cue **without** holding: the jet stays off and
    the footer says **CO2 jet skipped — not held**. Hold now: nothing.
 7. GO to the cue before the jet's: the footer reads **Call: CO2 jet
-   spotter, standby — hold Hazard hold**. Hold **Hazard hold**: **CO2 jet
+   spotter, standby — press and hold Hazard hold**. Hold **Hazard hold**: **CO2 jet
    spotter READY**. GO: it fires, and stays out as long as it is held; let
    go mid-cue: it stops at once and stays off (**cut by its spotter**).
    Push the jet up on the Simple Desk: nothing.

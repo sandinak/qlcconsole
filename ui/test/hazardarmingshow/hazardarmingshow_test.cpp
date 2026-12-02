@@ -471,6 +471,9 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
         doc->showControl()->execute(r);
         settle(150);
     };
+    QLabel *badge = run->findChild<QLabel *>(QStringLiteral("crHazardCallState"));
+    QVERIFY(badge != nullptr);
+    // Every state at the three sizes, in the light theme and the dark.
     auto shots = [&](const QString &name) {
         const QString d = qEnvironmentVariable("QLC_SHOT_DIR");
         if (d.isEmpty())
@@ -479,16 +482,41 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
         // The load notice (a status message) covers the footer's chips.
         m_app->statusBar()->clearMessage();
         const QSize was = m_app->size();
-        for (const QSize &size : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        const struct { int theme; const char *suffix; } themes[] = { { App::ThemeDefault, "" },
+                                                                     { App::ThemeVSCodeDark, "-dark" } };
+        for (const auto &t : themes)
         {
-            m_app->resize(size);
-            settle(60);
-            QVERIFY(m_app->grab().save(QStringLiteral("%1/%2-%3x%4.png").arg(d, name).arg(size.width()).arg(size.height())));
+            m_app->setTheme(t.theme);
+            for (const QSize &size : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+            {
+                m_app->resize(size);
+                settle(60);
+                QVERIFY(m_app->grab().save(QStringLiteral("%1/%2%3-%4x%5.png").arg(d, name, QLatin1String(t.suffix))
+                                               .arg(size.width()).arg(size.height())));
+            }
         }
+        m_app->setTheme(App::ThemeDefault);
         m_app->resize(was);
         settle(30);
     };
-    const QString standby = QStringLiteral("Call: CO2 jet spotter, standby — hold Hazard hold");
+    /* At the narrowest window the footer still carries the hazards chip
+       with the state's word (it shortens, never goes), and the Run tab's
+       badge says the same word. */
+    auto stateShown = [&](const QString &word) {
+        m_app->statusBar()->clearMessage();
+        const QSize was = m_app->size();
+        m_app->resize(1024, 640);
+        settle(150);
+        QVERIFY2(chip->isVisible() && chip->width() > 0 && !chip->property("statusSqueezed").toBool(),
+                 qPrintable(word + ": " + chip->text()));
+        QVERIFY2(chip->text().contains(word), qPrintable(word + ": " + chip->text()));
+        QVERIFY2(chip->width() >= chip->sizeHint().width(), qPrintable(chip->text()));
+        QVERIFY(badge->isVisible());
+        QCOMPARE(badge->text(), word);
+        m_app->resize(was);
+        settle(50);
+    };
+    const QString standby = QStringLiteral("Call: CO2 jet spotter, standby — press and hold Hazard hold");
 
     // The preset on stage, the CO2 hit next: the call, in the box and the footer.
     QVERIFY(call->text().isEmpty() || !call->isVisible());
@@ -497,14 +525,16 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     QVERIFY(call->isVisible());
     QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · STANDBY")), qPrintable(rows->text()));
     // The footer in a few words; the full call is its tooltip.
-    QVERIFY2(chip->text().contains(QStringLiteral("Call CO2 jet: standby")), qPrintable(chip->text()));
+    QVERIFY2(chip->text().contains(QStringLiteral("Call CO2 jet: STANDBY")), qPrintable(chip->text()));
     QVERIFY2(chip->toolTip().contains(standby), qPrintable(chip->toolTip()));
+    stateShown(QStringLiteral("STANDBY"));
     shots(QStringLiteral("hazard-call-standby"));
     // Pressed after the call: READY.
     k->setHazardHold(true);
     settle(50);
     QCOMPARE(call->text(), QStringLiteral("CO2 jet spotter READY — fires with the GO"));
     QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · READY")), qPrintable(rows->text()));
+    stateShown(QStringLiteral("READY"));
     shots(QStringLiteral("hazard-call-ready"));
     go();                                   // the CO2 hit, held
     QTRY_VERIFY_WITH_TIMEOUT(k->hazardLive(jet), 2000);
@@ -518,17 +548,10 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     QVERIFY2(chip->text().contains(QStringLiteral("CO2 jet CUT")), qPrintable(chip->text()));
     QVERIFY2(chip->toolTip().contains(QStringLiteral("CO2 jet cut by its spotter — stays off until the next standby call")),
              qPrintable(chip->toolTip()));
-    // Short enough to stay in the footer at 1024 wide.
-    m_app->statusBar()->clearMessage();
-    {
-        const QSize was = m_app->size();
-        m_app->resize(1024, 640);
-        settle(150);
-        QVERIFY2(chip->isVisible() && chip->width() > 0 && !chip->property("statusSqueezed").toBool(),
-                 qPrintable(chip->text()));
-        m_app->resize(was);
-        settle(50);
-    }
+    // A call line of its own, with its look.
+    QVERIFY2(call->isVisible() && call->text().contains(QStringLiteral("CO2 jet CUT by its spotter — off until the "
+                                                                       "next standby call")), qPrintable(call->text()));
+    stateShown(QStringLiteral("CUT"));
     shots(QStringLiteral("hazard-cut"));
 
     // From the top, the Hold down before the call: REFUSED.
@@ -539,6 +562,7 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     QTRY_VERIFY_WITH_TIMEOUT(call->text().contains(QStringLiteral("Hazard hold was down before the call — let go "
                                                                   "and press again")), 2000);
     QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · REFUSED")), qPrintable(rows->text()));
+    stateShown(QStringLiteral("REFUSED"));
     shots(QStringLiteral("hazard-call-refused"));
     k->setHazardHold(false);
     settle(50);

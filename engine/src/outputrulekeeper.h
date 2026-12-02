@@ -458,6 +458,18 @@ public:
      *  ("Call CO2 jet: standby", "CO2 jet READY", "CO2 jet REFUSED: let go,
      *  press again", "CO2 jet CUT"); the full words are its tooltip. */
     QString hazardChipText(bool compact = false) const;
+    /** The footer chip's lines, longest first, each shorter than the one
+     *  before; the last is never more than "Hazards: CO2 jet REFUSED"
+     *  (the state word always kept), so the chip shortens before the
+     *  footer drops it. */
+    QStringList hazardChipVariants() const;
+    /** The call state that matters most now, over every Burst hazard:
+     *  REFUSED, then CUT, then READY, then STANDBY; NoCall when none.
+     *  @p names: the hazards in that state. */
+    enum CallLook { LookNone, LookStandby, LookReady, LookRefused, LookCut };
+    CallLook hazardCallLook(QStringList *names = nullptr) const;
+    /** The state word of a look ("STANDBY", "READY", "REFUSED", "CUT") */
+    static QString callLookWord(CallLook look);
     /** A Burst hazard's standby call (board Q402 A): none, STANDBY (the
      *  call shown, its Hold not down since), READY (pressed after the
      *  call: the GO fires it), REFUSED (the Hold was already down when the
@@ -466,7 +478,7 @@ public:
     HoldCall hazardHoldCall(quint32 fixtureId) const;
     /** The Burst hazards called now (the next cue fires them), in order */
     QList<quint32> hazardsCalled() const;
-    /** "Call: CO2 jet spotter, standby — hold Hazard hold", "CO2 jet
+    /** "Call: CO2 jet spotter, standby — press and hold Hazard hold", "CO2 jet
      *  spotter READY — fires with the GO", "Call: CO2 jet spotter — Hazard
      *  hold was down before the call — let go and press again"; several
      *  hazards in one state named together. Empty: no call. */

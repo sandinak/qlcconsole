@@ -1376,6 +1376,11 @@ private:
     QLabel *m_followChipMeasure = nullptr;      ///< measures a variant, never shown
     QString followChipHtml(const QString &plain) const;
     int followChipWidth(const QString &plain);
+    /** The hazards chip's lines, longest first (OutputRuleKeeper::
+     *  hazardChipVariants()): the footer shows the longest that fits. */
+    QStringList m_hazardChipVariants;
+    QLabel *m_hazardChipMeasure = nullptr;      ///< measures a line, never shown
+    int hazardChipWidth(const QString &text);
     /** Rig network transmit gate: red while network output is held because
      *  this machine is not on the show's rig network, amber when the show
      *  has none set or the check is off/lifted. Click opens the setting. */

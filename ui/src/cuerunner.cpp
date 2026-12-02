@@ -657,7 +657,7 @@ void CueRunner::refreshHazards()
         else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallReady)
             state = tr("READY — fires with the GO while held");
         else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallStandby)
-            state = tr("STANDBY — the next cue fires it: hold Hazard hold");
+            state = tr("STANDBY — the next cue fires it: press and hold Hazard hold");
         else if (burst)
             state = k->hazardHeld() ? tr("HELD — counts only when pressed after its call")
                                     : tr("DISARMED — fires only while held");
@@ -666,9 +666,38 @@ void CueRunner::refreshHazards()
         lines << tr("%1 · %2 · %3").arg(fx->name(), burst ? tr("Burst") : tr("Running"), state);
     }
     m_hazardList->setText(lines.join(QLatin1Char('\n')));
-    const QString call = k != nullptr ? k->hazardCallText() : QString();
-    m_hazardCall->setText(call);
-    m_hazardCall->setVisible(!call.isEmpty());
+    QStringList callLines;
+    OutputRuleKeeper::CallLook look = OutputRuleKeeper::LookNone;
+    if (k != nullptr)
+    {
+        const QString call = k->hazardCallText();
+        if (!call.isEmpty())
+            callLines << call;
+        QStringList cut;
+        for (quint32 id : ids)
+            if (k->hazardCutBySpotter(id))
+                if (const Fixture *fx = m_doc->fixture(id))
+                    cut << fx->name();
+        if (!cut.isEmpty())
+            callLines << tr("%1 CUT by its spotter — off until the next standby call").arg(cut.join(QStringLiteral(", ")));
+        look = k->hazardCallLook();
+    }
+    m_hazardCall->setText(callLines.join(QLatin1Char('\n')));
+    m_hazardCall->setVisible(!callLines.isEmpty());
+    QString bg;
+    switch (look)
+    {
+        case OutputRuleKeeper::LookStandby: bg = QStringLiteral("#b26a00"); break;
+        case OutputRuleKeeper::LookReady: bg = QStringLiteral("#2e7d32"); break;
+        case OutputRuleKeeper::LookRefused: bg = QStringLiteral("#c62828"); break;
+        case OutputRuleKeeper::LookCut: bg = QStringLiteral("#616161"); break;
+        case OutputRuleKeeper::LookNone: break;
+    }
+    m_hazardBadge->setText(OutputRuleKeeper::callLookWord(look));
+    m_hazardBadge->setStyleSheet(bg.isEmpty() ? QString()
+                                              : QStringLiteral("QLabel { background: %1; color: #ffffff; "
+                                                               "border-radius: 3px; padding: 2px 8px; }").arg(bg));
+    m_hazardBadge->setVisible(look != OutputRuleKeeper::LookNone && !callLines.isEmpty());
     m_hazardBox->setVisible(!lines.isEmpty());
 }
 
@@ -1035,16 +1064,36 @@ void CueRunner::buildFullLayout()
         hv->setSpacing(2);
         /* Board Q402: the call to make, when the next cue fires a Burst
            hazard -- standby, ready, or refused (held before the call). */
+        QHBoxLayout *callRow = new QHBoxLayout();
+        callRow->setContentsMargins(0, 0, 0, 0);
+        callRow->setSpacing(6);
+        /* Its state as a word on a badge (never colour alone): STANDBY
+           amber, READY green, REFUSED red, CUT grey. */
+        m_hazardBadge = new QLabel(m_hazardBox);
+        m_hazardBadge->setObjectName(QStringLiteral("crHazardCallState"));
+        m_hazardBadge->setAlignment(Qt::AlignCenter);
+        callRow->addWidget(m_hazardBadge, 0, Qt::AlignTop);
         m_hazardCall = new QLabel(m_hazardBox);
         m_hazardCall->setObjectName(QStringLiteral("crHazardCall"));
         m_hazardCall->setWordWrap(true);
         QFont cf = m_hazardCall->font();
         cf.setBold(true);
+        auto scaled = [](QFont f, qreal by) {
+            if (f.pointSizeF() > 0)
+                f.setPointSizeF(f.pointSizeF() * by);
+            else if (f.pixelSize() > 0)
+                f.setPixelSize(qRound(f.pixelSize() * by));
+            return f;
+        };
+        cf = scaled(cf, 1.3);
         m_hazardCall->setFont(cf);
+        const QFont bf = scaled(cf, 0.85);
+        m_hazardBadge->setFont(bf);
+        callRow->addWidget(m_hazardCall, 1);
         m_hazardCall->setToolTip(tr("Call the spotter on standby when this shows. Their Hazard hold counts only "
                                     "when pressed after the call: one held down before it (taped down) never "
                                     "fires anything until it is let go and pressed again."));
-        hv->addWidget(m_hazardCall);
+        hv->addLayout(callRow);
         m_hazardList = new QLabel(m_hazardBox);
         m_hazardList->setObjectName(QStringLiteral("crHazards"));
         m_hazardList->setWordWrap(true);

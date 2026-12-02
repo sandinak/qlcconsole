@@ -332,6 +332,8 @@ private:
     QLabel *m_hazardList = nullptr;
     /** Board Q402: the standby call (OutputRuleKeeper::hazardCallText()) */
     QLabel *m_hazardCall = nullptr;
+    /** Board Q402 review: the call's state word on a coloured badge */
+    QLabel *m_hazardBadge = nullptr;
     void refreshHazards();
     QToolButton *m_go = nullptr;
     QToolButton *m_subGo = nullptr;

@@ -1672,7 +1672,7 @@ void OutputRuleKeeper::updateHazardCall()
     }
     if (!standby.isEmpty())
     {
-        const QString line = tr("Call: %1 spotter, standby — hold Hazard hold").arg(standby.join(QStringLiteral(", ")));
+        const QString line = tr("Call: %1 spotter, standby — press and hold Hazard hold").arg(standby.join(QStringLiteral(", ")));
         logHazard(line);
         logBoard(line);
     }
@@ -1731,7 +1731,7 @@ QString OutputRuleKeeper::hazardCallText(bool compact) const
         if (!refused.isEmpty())
             parts << tr("%1 REFUSED: let go, press again").arg(refused.join(QStringLiteral(", ")));
         if (!standby.isEmpty())
-            parts << tr("Call %1: standby").arg(standby.join(QStringLiteral(", ")));
+            parts << tr("Call %1: STANDBY").arg(standby.join(QStringLiteral(", ")));
         if (!ready.isEmpty())
             parts << tr("%1 READY").arg(ready.join(QStringLiteral(", ")));
         return parts.join(QStringLiteral(" · "));
@@ -1740,7 +1740,7 @@ QString OutputRuleKeeper::hazardCallText(bool compact) const
         parts << tr("Call: %1 spotter — Hazard hold was down before the call — let go and press again")
                      .arg(refused.join(QStringLiteral(", ")));
     if (!standby.isEmpty())
-        parts << tr("Call: %1 spotter, standby — hold Hazard hold").arg(standby.join(QStringLiteral(", ")));
+        parts << tr("Call: %1 spotter, standby — press and hold Hazard hold").arg(standby.join(QStringLiteral(", ")));
     if (!ready.isEmpty())
         parts << tr("%1 spotter READY — fires with the GO").arg(ready.join(QStringLiteral(", ")));
     return parts.join(QStringLiteral(" · "));
@@ -1750,6 +1750,81 @@ bool OutputRuleKeeper::hazardCutBySpotter(quint32 fixtureId) const
 {
     QMutexLocker locker(&m_hazardMutex);
     return m_holdStates.value(fixtureId).cut;
+}
+
+OutputRuleKeeper::CallLook OutputRuleKeeper::hazardCallLook(QStringList *names) const
+{
+    QHash<int, QStringList> by;
+    for (quint32 id : hazards())
+    {
+        const Fixture *fx = m_doc->fixture(id);
+        const QString name = fx != nullptr ? fx->name() : tr("A hazard");
+        if (hazardCutBySpotter(id))
+            by[LookCut] << name;
+        switch (hazardHoldCall(id))
+        {
+            case CallStandby: by[LookStandby] << name; break;
+            case CallReady: by[LookReady] << name; break;
+            case CallRefused: by[LookRefused] << name; break;
+            case NoCall: break;
+        }
+    }
+    for (CallLook look : { LookRefused, LookCut, LookReady, LookStandby })
+        if (by.contains(look))
+        {
+            if (names != nullptr)
+                *names = by.value(look);
+            return look;
+        }
+    if (names != nullptr)
+        names->clear();
+    return LookNone;
+}
+
+QString OutputRuleKeeper::callLookWord(CallLook look)
+{
+    switch (look)
+    {
+        case LookStandby: return tr("STANDBY");
+        case LookReady: return tr("READY");
+        case LookRefused: return tr("REFUSED");
+        case LookCut: return tr("CUT");
+        case LookNone: break;
+    }
+    return QString();
+}
+
+QStringList OutputRuleKeeper::hazardChipVariants() const
+{
+    QStringList out;
+    const QString full = hazardChipText(true);
+    if (full.isEmpty())
+        return out;
+    auto add = [&out](const QString &t) {
+        if (!t.isEmpty() && !out.contains(t) && (out.isEmpty() || t.size() < out.last().size()))
+            out << t;
+    };
+    add(full);
+    // Without what the last cue skipped.
+    QString state = full.section(QStringLiteral(" · "), 0, 0);
+    if (hazardHeld() && hazardsArmed())
+        state = tr("Hazards: %1").arg(tr("ARMED · HELD"));
+    QString noSkips = state;
+    for (const QString &p : { hazardCallText(true), hazardCutText(true) })
+        if (!p.isEmpty())
+            noSkips += QStringLiteral(" · ") + p;
+    add(noSkips);
+    // The one state that matters most, with its word.
+    QStringList names;
+    const CallLook look = hazardCallLook(&names);
+    if (look != LookNone)
+    {
+        add(tr("Hazards: %1 %2").arg(names.join(QStringLiteral(", ")), callLookWord(look)));
+        add(tr("Hazards: %1").arg(callLookWord(look)));
+    }
+    else
+        add(state);
+    return out;
 }
 
 bool OutputRuleKeeper::hazardResumable(quint32 fixtureId) const
