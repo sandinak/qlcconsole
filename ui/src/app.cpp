@@ -4071,7 +4071,7 @@ QFile::FileError App::slotFileOpen()
     /* Load the file */
     QFile::FileError error = loadShowFile(fn, choice);
     if (handleFileError(error) == true && choice != RecoverAutosave)
-        m_doc->resetModified();
+        settleOpenedShow();
 
 #ifdef DEBUG_SPEED
     qDebug() << "[App] Project loaded in" << speedTime.elapsed() << "ms.";
@@ -6486,6 +6486,26 @@ bool App::offerOperateAfterGo(bool held)
     return true;
 }
 
+QString App::webEditsRebuiltText()
+{
+    return tr("Cues edited on the web were rebuilt. Save to keep them.");
+}
+
+bool App::noticeWebEditsRebuilt()
+{
+    if (m_doc == nullptr || !m_doc->showTree()->webEditsRebuilt())
+        return false;
+    showViewNotice(webEditsRebuiltText());
+    return true;
+}
+
+void App::settleOpenedShow()
+{
+    m_doc->resetModified();
+    if (m_doc->showTree()->webEditsRebuilt())
+        m_doc->setModified();
+}
+
 bool App::noticeDifferingDefinitions()
 {
     if (m_doc == nullptr || m_doc->showEmbedding() == nullptr)
@@ -7023,7 +7043,7 @@ void App::slotRecentFileClicked(QAction *recent)
     /* Load the file */
     QFile::FileError error = loadShowFile(recentAbsPath, choice);
     if (handleFileError(error) == true && choice != RecoverAutosave)
-        m_doc->resetModified();
+        settleOpenedShow();
 
 #ifdef DEBUG_SPEED
     qDebug() << "[App] Project loaded in" << speedTime.elapsed() << "ms.";
@@ -7389,8 +7409,9 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
                when the file had no such group yet -- derived again the same
                on every open, so not an edit. Before, a show saved without
                them (Office.qlcc) asked "Save changes?" on close and wrote
-               an autosave at open (F3). */
-            m_doc->resetModified();
+               an autosave at open (F3). Cues edited on the web and rebuilt
+               as it opened are a change, though (settleOpenedShow()). */
+            settleOpenedShow();
 
             /* Opened after a session that ended without closing it (a
                crash, a force-quit, the power): the Run tab offers the cue
@@ -7602,7 +7623,19 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
     // RC8: a fixture drawn from the show's own, different definition: said
     // once as the show opens (never switched by itself).
     if (fromMemory == false)
-        noticeDifferingDefinitions();
+    {
+        // The definitions' notice has a button to act on: it wins the bar,
+        // and the rebuild is said in the status bar instead.
+        if (noticeDifferingDefinitions())
+        {
+            if (m_doc->showTree()->webEditsRebuilt() && statusBar() != nullptr)
+                statusBar()->showMessage(webEditsRebuiltText(), 15000);
+        }
+        else
+        {
+            noticeWebEditsRebuilt();
+        }
+    }
 
     /* Cut short or not well formed, wherever it was (the Engine says so
        itself; the Virtual Console and the rest after it do not). */

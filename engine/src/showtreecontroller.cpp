@@ -6995,7 +6995,11 @@ bool ShowTreeController::loadXML(QXmlStreamReader &root)
         root.skipCurrentElement();
         return false;
     }
+    // Read before reset() and loadState() move on: the web editor's mark
+    // (rebuildWebEdits() acts on it once the whole show is read).
+    const bool web = root.attributes().value(QStringLiteral("EditedBy")) == QLatin1String("web");
     reset();
+    m_webEdited = web;
     loadState(root, false);
     remapLegacySectionNotes();          // a show saved with the first Section note targets
     // Q212: an older show's cue notes (and Needs work) become entries.
@@ -7003,6 +7007,22 @@ bool ShowTreeController::loadXML(QXmlStreamReader &root)
     if (production(m_current) == nullptr)
         m_current = invalidId();
     applyProductionTimecode();
+    emit changed();
+    return true;
+}
+
+bool ShowTreeController::rebuildWebEdits()
+{
+    if (!m_webEdited)
+        return false;
+    m_webEdited = false;        // never saved again (saveState() has no such attribute)
+    // Nothing planned before counts: every cue is planned from the tree
+    // and the palettes as they were read, not from what the file played.
+    forgetPlans();
+    ++m_planWorld;
+    bake();
+    m_webEditsRebuilt = true;
+    m_doc->setModified();
     emit changed();
     return true;
 }
@@ -7071,6 +7091,8 @@ void ShowTreeController::reset()
     m_generatedLabels.clear();
     m_planCache.clear();
     m_planGroupSets.clear();
+    m_webEdited = false;
+    m_webEditsRebuilt = false;
     m_targetUnits.clear();
     m_undo.clear();
     m_redo.clear();

@@ -2907,6 +2907,12 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
 
     postLoad();
 
+    /* Cues edited on the web (docs/design/WEB_EDITOR.md): the page changes
+       the tree and the palettes, never the functions the tree generates, so
+       they are baked again now that every one of them is read and post-
+       loaded. A show without the mark plays its functions as saved. */
+    m_showTree->rebuildWebEdits();
+
     /* An object's lock is its own again, beside its layer's: a show from
        when it only mirrored the layer is put right, and its "Locked" layer
        taken apart (MonitorProperties::migrateLegacyLocks()). */

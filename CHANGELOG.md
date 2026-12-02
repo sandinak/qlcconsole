@@ -14,6 +14,11 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Changed
 
+- **Cues edited on the web are rebuilt as the show opens**: a show the
+  web editor marked (`<ShowTree EditedBy="web">`) has its cues baked again
+  from the tree and the palettes as it opens, so each plays the edited look;
+  the notice bar says "Cues edited on the web were rebuilt" and Save drops
+  the mark. A show without the mark opens as before.
 - **A replug never presses the desk**: this computer's STOP, GO and Back and
   the PMJ's Go and Back now ignore a controller's state dump after a replug,
   by the Control Map's own rules; every trigger ignores any press in the

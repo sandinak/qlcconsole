@@ -309,6 +309,15 @@ public:
      *  dealt with), say so once in the notice bar, with Review… -- never
      *  switch by itself. True when it said so. */
     bool noticeDifferingDefinitions();
+    /** A show whose cues were edited on the web was rebuilt as it opened
+     *  (ShowTreeController::rebuildWebEdits()): said once in the notice
+     *  bar. True when it said so. */
+    bool noticeWebEditsRebuilt();
+    /** The tr() text of that notice. */
+    static QString webEditsRebuiltText();
+    /** After a show is opened: not modified -- unless its web edits were
+     *  rebuilt as it opened, which the file does not hold yet. */
+    void settleOpenedShow();
 
 private:
     /** The current view's tabs, in order, with Functions in or out by
