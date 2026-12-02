@@ -30,6 +30,7 @@
 #include "controllerkeepalive.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
+#include "function.h"
 #include "qlcinputprofile.h"
 #include "qlcinputchannel.h"
 #include "inputoutputmap.h"
@@ -152,7 +153,10 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
         });
         connect(iom, &InputOutputMap::feedbackPatchChanged, this, [this](quint32 universe) {
             if (isLive(GrandMaster) && m_universes[GrandMaster] == universe)
+            {
                 sendGrandMasterToMotor(true);       // the plug-in's re-arm, completed
+                sendMotorAgainLater();
+            }
         });
         /* A motor fader as the Grand Master follows the master when
            something else moves it (the footer, a VC slider, a fade). */
@@ -1383,6 +1387,43 @@ void DeskRecord::rearmGrandMaster()
     notifyGrandMasterWaiting();
     // A motor fader is sent to the master: it is picked up when it arrives.
     sendGrandMasterToMotor(true);
+    sendMotorAgainLater();
+}
+
+void DeskRecord::sendMotorAgainLater()
+{
+    /* Bench 9 (build 5414): the FaderPort plugged in, or replugged, went to
+       the top and stayed there with the master at 50 %: a board that has
+       just powered up moves its own fader and drops what it is sent
+       meanwhile. Once it has settled it is sent the master again (never
+       while a hand is on it: sendGrandMasterToMotor() checks). */
+    if (m_motorAgain == nullptr)
+    {
+        m_motorAgain = new QTimer(this);
+        m_motorAgain->setSingleShot(true);
+        connect(m_motorAgain, &QTimer::timeout, this, [this]() {
+            if (!isLive(GrandMaster))
+                return;
+            InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+            const quint32 u = m_universes[GrandMaster];
+            if (iom == nullptr || iom->faderFact(u, m_bindings[GrandMaster].channel) != FaderFact::Motorised)
+                return;
+            const quint32 ch = m_bindings[GrandMaster].channel;
+            bool sent = false;
+            const QMetaObject::Connection c = connect(iom, &InputOutputMap::feedbackSent, this,
+                                                      [&sent, u, ch](quint32 uu, quint32 cc, uchar, const QVariant &) {
+                                                          if (uu == u && cc == ch)
+                                                              sent = true;
+                                                      });
+            sendGrandMasterToMotor(true);
+            disconnect(c);
+            if (SurfaceSetup *ss = m_doc->surfaceSetup())
+                ss->boardLog()->note(u, sent ? tr("Motor sent again, the board settled")
+                                             : m_gmTouched ? tr("Motor not sent again: a hand is on the fader")
+                                                           : tr("Motor not sent again (no feedback line, or the fader is moving)"));
+        });
+    }
+    m_motorAgain->start(m_motorAgainMs);
 }
 
 void DeskRecord::sendGrandMasterToMotor(bool parks)
@@ -1714,6 +1755,7 @@ bool DeskRecord::sayRoleElsewhere(quint32 universe, quint32 channel, uchar value
     if (value == 0)
     {
         m_down.remove(k);
+        bareStopIsDump(universe, channel, value);   // a release arms the next press (strict rule)
         return false;
     }
     if (m_down.contains(k))
@@ -1734,6 +1776,37 @@ bool DeskRecord::sayRoleElsewhere(quint32 universe, quint32 channel, uchar value
             continue;
         if (r.channel != channel || !isSet(role) || universeOf(role) == universe)
             continue;
+        if (role == Stop)
+        {
+            ControlMap *cm = m_doc->controlMap();
+            /* A mixer board's STOP in its Timeline mode (the P1-M's TRACK) is
+               the Timeline's, whoever has this computer's STOP (review B1). */
+            if (cm != nullptr && cm->transport()->owns(universe, channel))
+                return true;
+            /* The chord's second press: chordInput() stopped (or said why
+               not). Nothing more here (review S1). */
+            if (chordGuardsStop(universe, channel) && chordPartnerDown(universe, channel))
+            {
+                m_down.insert(k);
+                return true;
+            }
+        }
+        /* Bench 9 (build 5414): Shift+Stop on the FaderPort with this
+           computer's STOP on another board stopped nothing. A board's own
+           STOP with its Shift held is two hands on purpose: it stops
+           wherever the STOP role is (an extra ALL OFF beats a missed one).
+           A STOP that is one key here still only says where STOP is. */
+        if (role == Stop && !chordGuardsStop(universe, channel) && shiftGuardsStop(universe) && shiftHeld(universe)
+            && channel != lay.shiftChannel())
+        {
+            m_down.insert(k);
+            if (SurfaceSetup *ss = m_doc->surfaceSetup())
+                ss->boardLog()->note(universe, tr("STOP with Shift held: stop (this computer's STOP is on %1)")
+                                                   .arg(m_bindings[Stop].device.isEmpty() ? m_bindings[Stop].identity
+                                                                                          : m_bindings[Stop].device));
+            stopPressed(k, value);
+            return true;
+        }
         /* GO and Back (bench 053, the P1-M beside the FaderPort that has
            them): said too, unless the show gave the key a job of its own
            or the board's Timeline mode has it. */
@@ -1743,6 +1816,17 @@ bool DeskRecord::sayRoleElsewhere(quint32 universe, quint32 channel, uchar value
             if (cm != nullptr && (!cm->bindingsOn(universe, channel).isEmpty()
                                   || cm->transport()->owns(universe, channel)))
                 continue;
+        }
+        /* Q397 A: the board's printed STOP alone releases the running cue
+           lists, wherever this computer's STOP is; with nothing running it
+           says where STOP is. */
+        if (role == Stop && (shiftGuardsStop(universe) || chordGuardsStop(universe, channel)))
+        {
+            m_down.insert(k);
+            if (bareStopIsDump(universe, channel, value))
+                return true;            // a replugged board's dump: no release, nothing said
+            if (bareStop(universe, channel, chordGuardsStop(universe, channel), true))
+                return true;
         }
         if (role == Stop || role == Go || role == Back)
             m_down.insert(k);       // once a press
@@ -1777,6 +1861,82 @@ void DeskRecord::goPressed(bool back)
     // The one run path, with its double-GO guard (Q317: one press, no arm).
     if (m_doc->showControl()->run(r, ShowControl::RouteControlMap))
         emit fired(back ? tr("Back: %1").arg(list->name) : tr("GO %1").arg(list->name));
+}
+
+bool DeskRecord::bareStopIsDump(quint32 universe, quint32 channel, uchar value)
+{
+    ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
+    return cm != nullptr && cm->isTriggerDump(universe, channel, value, tr("the board's STOP alone"));
+}
+
+int DeskRecord::releaseCueLists()
+{
+    ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    ShowControl *sc = m_doc != nullptr ? m_doc->showControl() : nullptr;
+    if (st == nullptr || sc == nullptr)
+        return 0;
+    QList<quint32> running;
+    for (const ShowTree::Production &p : st->productions())
+        for (const ShowTree::CueList &l : p.lists)
+        {
+            // A Looks section or a cue's sub-cues are not a cue list of their own (productionOfChaser()).
+            if (l.looks || l.isSubCues())
+                continue;
+            Function *f = l.chaser != ShowTree::invalidId() ? m_doc->function(l.chaser) : nullptr;
+            if (f != nullptr && f->isRunning() && !running.contains(l.chaser))
+                running << l.chaser;
+        }
+    int released = 0;
+    m_releaseHeld = 0;
+    const QMetaObject::Connection heldConn = connect(sc, &ShowControl::commandHeld, this,
+                                                     [this](const QString &, quint32, ShowControl::Route) { ++m_releaseHeld; });
+    for (quint32 chaser : std::as_const(running))
+    {
+        /* The Run tab's Stop, the one run path: the list stops with its
+           cues' fade out (a release), never ALL OFF or a Blackout. */
+        ShowControl::Request r;
+        r.command = ShowControl::Stop;
+        r.chaser = chaser;
+        if (sc->run(r, ShowControl::RouteControlMap))
+            ++released;
+    }
+    disconnect(heldConn);
+    return released;
+}
+
+bool DeskRecord::bareStop(quint32 universe, quint32 channel, bool chord, bool elsewhere)
+{
+    const SurfaceLayout lay = layoutOf(universe);
+    const QString words = guardedWords(universe, channel, QStringLiteral("stop"));
+    const int released = releaseCueLists();
+    SurfaceSetup *ss = m_doc->surfaceSetup();
+    if (released == 0 && m_releaseHeld > 0)
+    {
+        /* Running, but the double-GO guard held the Stop (a GO a moment
+           ago): never "nothing running" (review S3). */
+        if (ss != nullptr)
+            ss->boardLog()->note(universe, tr("STOP alone: held by the double-GO guard"));
+        emit refused(tr("%1: STOP held by the double-GO guard. Press it again.").arg(lay.shortName()));
+        return true;
+    }
+    if (released > 0)
+    {
+        if (ss != nullptr)
+            ss->boardLog()->note(universe, tr("STOP alone: %n cue list(s) released (not the emergency stop)", "",
+                                              released));
+        emit refused(tr("%1: cue list released. %2 stops everything.")
+                         .arg(lay.shortName(), words.isEmpty() ? tr("Shift + STOP") : words));
+        return true;
+    }
+    if (ss != nullptr)
+        ss->boardLog()->note(universe, chord ? tr("STOP alone: nothing running to release (its chord key is not held)")
+                                             : tr("STOP alone: nothing running to release (Shift is not held)"));
+    // Nothing running: in Design it says nothing; elsewhere, where STOP is is said by the caller.
+    if (elsewhere || m_doc->mode() != Doc::Operate)
+        return false;
+    emit refused(words.isEmpty() ? tr("%1: Shift+Stop stops.").arg(lay.shortName())
+                                 : tr("%1: %2 stops.").arg(lay.shortName(), words));
+    return true;
 }
 
 void DeskRecord::stopPressed(quint64 k, uchar value)
@@ -2382,10 +2542,15 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
         const SurfaceLayout lay = layoutOf(universe);
         if (lay.isValid() && channel == lay.shiftChannel())
         {
+            const bool was = m_shiftDown.contains(universe);
             if (value > 0)
                 m_shiftDown.insert(universe);
             else
                 m_shiftDown.remove(universe);
+            if (was != (value > 0))
+                if (SurfaceSetup *ss = m_doc->surfaceSetup())
+                    ss->boardLog()->note(universe, value > 0 ? tr("Shift held (%1)").arg(lay.shortName())
+                                                             : tr("Shift let go (%1)").arg(lay.shortName()));
             lampShift(universe, channel, value > 0);
         }
         if (lay.isValid() && lay.gmTouchChannel() != kInvalid && channel == lay.gmTouchChannel()
@@ -2476,24 +2641,25 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
             if (m_down.contains(k))
                 return;
             m_down.insert(k);
-            if (SurfaceSetup *ss = m_doc->surfaceSetup())
-                ss->boardLog()->note(universe, chordStop
-                                                   ? tr("STOP refused: its chord key is not held")
-                                                   : tr("STOP refused: Shift (channel %1) is not held")
-                                                         .arg(layoutOf(universe).shiftChannel()));
-            const SurfaceLayout lay = layoutOf(universe);
-            const QString words = guardedWords(universe, channel, QStringLiteral("stop"));
             if (!relearn.isEmpty())
             {
+                if (SurfaceSetup *ss = m_doc->surfaceSetup())
+                    ss->boardLog()->note(universe, tr("STOP refused: Shift (channel %1) is not held")
+                                                       .arg(layoutOf(universe).shiftChannel()));
                 emit refused(relearn);
                 return;
             }
-            emit refused(words.isEmpty() ? tr("%1: Shift+Stop stops.").arg(lay.shortName())
-                                         : tr("%1: %2 stops.").arg(lay.shortName(), words));
+            /* Q397 A: the printed STOP alone is an ordinary stop (the running
+               cue lists released) -- never from a replugged board's dump: GO's
+               strict rule, a release then a press (review S2). */
+            if (bareStopIsDump(universe, channel, value))
+                return;
+            bareStop(universe, channel, chordStop);
             return;
         }
         if (SurfaceSetup *ss = m_doc->surfaceSetup())
-            ss->boardLog()->note(universe, tr("STOP: the desk stops"));
+            ss->boardLog()->note(universe, shiftGuardsStop(universe) ? tr("STOP with Shift held: stop")
+                                                                     : tr("STOP: the desk stops"));
         stopPressed(k, value);
         return;
     }
@@ -2505,7 +2671,10 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
             return;
     }
     if (desk && role == Stop && value == 0)
+    {
         m_down.remove(k);
+        bareStopIsDump(universe, channel, value);   // a release arms its next press (strict rule)
+    }
 
     if (m_learning)
     {

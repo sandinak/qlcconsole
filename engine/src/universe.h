@@ -599,6 +599,7 @@ protected:
     friend class ShowTree_Test; // drives frames by hand, no `#define protected public`
     friend class PixelBoxes_Test;
     friend class FocusMode_Test;      // the focus light's DMX at the emergency stop (Q258)
+    friend class DeskRecord_Test;     // a bare STOP's release fades (board Q397)
 
     /** DMX writer thread worker method */
     void run() override;

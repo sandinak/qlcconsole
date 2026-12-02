@@ -1452,6 +1452,7 @@ void SurfaceSim_Test::theLpd8sSeedTheirDefaultsAndGuardTheStop()
     QCOMPARE(int(commands.count(int(ShowControl::Back))), 1);
 
     // Pad 8 alone: no stop, and the footer is told why.
+    m_doc->setMode(Doc::Operate);   // Q397 A: in Design with nothing running it says nothing
     QSignalSpy fired(desk, &DeskRecord::fired);
     QSignalSpy refused(desk, &DeskRecord::refused);
     QVERIFY(lpd.tap(padStop));
@@ -2880,8 +2881,10 @@ void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
     settle();
     QCOMPARE(int(commands.count(int(ShowControl::Back))), 1);
     QSignalSpy refused(desk, &DeskRecord::refused);
+    m_doc->setMode(Doc::Operate);   // Q397 A: in Design with nothing running it says nothing
     QVERIFY(p1m.tap(QStringLiteral("Stop")));
     settle();
+    m_doc->setMode(Doc::Design);
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
     QCOMPARE(refused.count(), 1);
     QCOMPARE(refused.first().first().toString(), QStringLiteral("P1-M: STOP + RECORD stops."));
@@ -4149,6 +4152,60 @@ void SurfaceSim_Test::theFaderPortsFirstValueFarFromTheMasterWaits()
     QCOMPARE(int(iom->grandMasterValue()), 140);
 }
 
+/* Bench 9 (build 5414): the FaderPort's feedback came up and its fader went
+   to the top with the master at 50 %; set somewhere, unplugged, moved and
+   plugged back, it stayed where the hand left it. A board that has just
+   powered up drives its own fader and drops what it is sent meanwhile: the
+   one motor message the app sent at once was lost. The board is sent the
+   master again once it has settled -- after a plug and after a replug --
+   and never while a hand is on it. */
+void SurfaceSim_Test::theFaderPortsMotorIsSentTheMasterAgainOnceItSettles()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("PreSonus-FaderPort-2.qxi")) != nullptr);
+    SimMidiDevice fp(m_doc, m_stub, QStringLiteral("PreSonus FP2"), 0, QStringLiteral("PreSonus FaderPort 2"));
+    DeskRecord *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    iom->setGrandMasterValue(128);
+    QVERIFY2(fp.plug(), qPrintable(fp.lastError()));
+    desk->rebind();
+    QTRY_VERIFY(desk->isLive(DeskRecord::GrandMaster));
+    QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, 513u);
+    auto motor = [this]() {
+        QList<int> out;
+        for (const auto &f : std::as_const(m_stub->m_feedback))
+            if (f.first == 513u)
+                out << int(f.second);
+        return out;
+    };
+    // Plugged: whatever went at once, the master goes again once the board has settled.
+    QTest::qWait(100);
+    m_stub->m_feedback.clear();         // what the board dropped while it powered up
+    QTRY_VERIFY2_WITH_TIMEOUT(motor().contains(128),
+                              "the FaderPort was sent the master only as it powered up, never again", 4000);
+    QVERIFY(m_doc->surfaceSetup()->boardLog()->text(0).contains(QStringLiteral("Motor sent again")));
+
+    // Unplugged, the master moved meanwhile, plugged back: the master again once it settled.
+    QVERIFY(fp.unplug());
+    iom->setGrandMasterValue(60);
+    QVERIFY(fp.replug());
+    QTRY_VERIFY(desk->isLive(DeskRecord::GrandMaster));
+    QTest::qWait(100);
+    m_stub->m_feedback.clear();
+    QTRY_VERIFY2_WITH_TIMEOUT(motor().contains(60),
+                              "the FaderPort plugged back was sent the master only as it powered up", 4000);
+
+    // A hand on it when the board settles: nothing is sent against it.
+    QVERIFY(fp.unplug());
+    QVERIFY(fp.replug());
+    QTRY_VERIFY(desk->isLive(DeskRecord::GrandMaster));
+    QTest::qWait(100);
+    QVERIFY(fp.raw(QByteArray::fromHex("90687f")));
+    m_stub->m_feedback.clear();
+    QTest::qWait(2000);
+    QVERIFY2(motor().isEmpty(), "the motor was driven with the hand on it");
+    QVERIFY(fp.raw(QByteArray::fromHex("906800")));
+}
+
 /* The FaderPort's feedback patched to a line whose port is closed (the
    board replugged and its output not reopened): the motor message goes
    nowhere, though the send "succeeds". The fader is where the hand left
@@ -4592,6 +4649,7 @@ QTEST_MAIN(SurfaceSim_Test)
    8 (its printed "Stop All Clips"); the stop is released by Shift + Scene 1. */
 void SurfaceSim_Test::theApcMiniMk2StopNeedsShiftAndScene8()
 {
+    m_doc->setMode(Doc::Operate);   // Q397 A: a bare STOP says its chord in Operate
     QLCInputProfile *miniProfile = mapProfile(m_doc, profileDir() + QStringLiteral("Akai-APCMini-mk2.qxi"));
     QVERIFY(miniProfile != nullptr);
     SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2 Control"), 0);
@@ -4716,10 +4774,12 @@ void SurfaceSim_Test::theP1mStopIsStopAndRecordTogether()
     }
     QVERIFY(swept > 50);
 
-    // A bare STOP says how it stops.
+    // A bare STOP says how it stops (in Operate, nothing running: Q397 A).
     refused.clear();
+    m_doc->setMode(Doc::Operate);
     QVERIFY(p1m.tap(QStringLiteral("Stop")));
     settle();
+    m_doc->setMode(Doc::Design);
     QVERIFY(!rules->emergencyStopped());
     QCOMPARE(refused.count(), 1);
     QCOMPARE(refused.first().first().toString(), QStringLiteral("P1-M: STOP + RECORD stops."));
@@ -4799,11 +4859,80 @@ void SurfaceSim_Test::theP1mStopIsStopAndRecordTogether()
     // A STOP learned on any other key of the board is no one-press stop either.
     QVERIFY(deskOn(m_doc, DeskRecord::Stop, u, kP1mPorts.first(), 150));
     refused.clear();
+    m_doc->setMode(Doc::Operate);   // Q397 A: in Design with nothing running a bare STOP says nothing
     QVERIFY(p1m.tap(QStringLiteral("#150")));
     settle();
+    m_doc->setMode(Doc::Design);
     QVERIFY2(!rules->emergencyStopped(), "a STOP learned on another key stopped on one press");
     QVERIFY(!refused.isEmpty());
     QCOMPARE(refused.last().first().toString(), QStringLiteral("P1-M: STOP + RECORD stops."));
+}
+
+/* Review of Q397 A (B1, S1): this computer's STOP on another board, a cue
+   list running. The P1-M's STOP in its Timeline mode is the Timeline's: it
+   never releases the cue list. Out of it, STOP + RECORD is the emergency
+   stop and nothing says "cue list released" after it. */
+void SurfaceSim_Test::theP1mStopWithTheStopElsewhereKeepsItsTimelineAndChord()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    DeskRecord *desk = m_doc->deskRecord();
+    OutputRuleKeeper *rules = m_doc->outputRuleKeeper();
+    m_doc->showControl()->setGoGuardMs(0);
+    // This computer's STOP on another board (not plugged in now).
+    DeskRecord::Binding other;
+    other.identity = QStringLiteral("midi:Other Board");
+    other.device = QStringLiteral("Other Board");
+    other.plugin = QStringLiteral("MIDI");
+    other.channel = 50;
+    other.control = QStringLiteral("#50");
+    QVERIFY(desk->setBinding(DeskRecord::Stop, other));
+    QVERIFY(desk->universeOf(DeskRecord::Stop) != u);
+    // A cue list running.
+    ShowControl::Request go;
+    go.command = ShowControl::Go;
+    go.chaser = m_doc->showTree()->cueList(m_doc->controlMap()->runList())->chaser;
+    QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteRunTab));
+    for (int i = 0; i < 3; ++i)
+        m_doc->masterTimer()->timerTick();
+    Function *chaser = m_doc->function(go.chaser);
+    QVERIFY(chaser->isRunning());
+
+    // TRACK: the Timeline mode. A bare STOP is the Timeline's.
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    tl.playing = true;
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    QVERIFY(p1m.tap(QStringLiteral("Stop")));
+    settle();
+    for (int i = 0; i < 3; ++i)
+        m_doc->masterTimer()->timerTick();
+    QVERIFY2(chaser->isRunning(), "the P1-M's STOP in its Timeline mode released the cue list");
+    QCOMPARE(tl.stops, 1);
+    for (const QList<QVariant> &r : std::as_const(refused))
+        QVERIFY2(!r.first().toString().contains(QStringLiteral("released")), qPrintable(r.first().toString()));
+    QVERIFY(!rules->emergencyStopped());
+
+    // Out of the Timeline: STOP + RECORD stops everything, and says nothing of a release.
+    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QVERIFY(bt->mode(u) != BoardTransport::Timeline);
+    refused.clear();
+    QVERIFY(p1m.press(QStringLiteral("Record")));
+    QVERIFY(p1m.press(QStringLiteral("Stop")));
+    settle();
+    QVERIFY(p1m.release(QStringLiteral("Stop")));
+    QVERIFY(p1m.release(QStringLiteral("Record")));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "STOP + RECORD did not stop with this computer's STOP elsewhere");
+    for (const QList<QVariant> &r : std::as_const(refused))
+        QVERIFY2(!r.first().toString().contains(QStringLiteral("cue list released")),
+                 qPrintable(QStringLiteral("said after the emergency stop: %1").arg(r.first().toString())));
 }
 
 /* Board Q375 (S4): the APC64's touch strip 8 jumps to the finger; the Grand
@@ -4889,6 +5018,7 @@ void SurfaceSim_Test::theApc64TouchStripPicksUpNearTheDot()
    rule that no stop is on one control): Shift + STOP ALL CLIPS. */
 void SurfaceSim_Test::theApc64StopNeedsShift()
 {
+    m_doc->setMode(Doc::Operate);   // Q397 A: a bare STOP says its chord in Operate
     QLCInputProfile *prof = mapProfile(m_doc, profileDir() + QStringLiteral("Akai-APC64.qxi"));
     QVERIFY(prof != nullptr);
     SimMidiDevice apc64(m_doc, m_stub, QStringLiteral("APC64 DAW"), 0, QStringLiteral("Akai APC64"));
@@ -4916,6 +5046,7 @@ void SurfaceSim_Test::theApc64StopNeedsShift()
    APC64's: Shift + STOP ALL CLIPS stops, Shift + PLAY releases it. */
 void SurfaceSim_Test::theApc40StopNeedsShift()
 {
+    m_doc->setMode(Doc::Operate);   // Q397 A: a bare STOP says its chord in Operate
     QLCInputProfile *prof = mapProfile(m_doc, apcFile());
     QVERIFY(prof != nullptr);
     SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc);
@@ -5021,8 +5152,10 @@ void SurfaceSim_Test::theMaizeStopIsX10AndX9Together()
     settle();
     QCOMPARE(pages->pageName(0), QStringLiteral("Colour"));
     QSignalSpy refused(desk, &DeskRecord::refused);
+    m_doc->setMode(Doc::Operate);   // Q397 A: in Design with nothing running a bare STOP says nothing
     QVERIFY(maize.tap(x10));
     settle();
+    m_doc->setMode(Doc::Design);
     QVERIFY(!rules->emergencyStopped());
     QCOMPARE(refused.count(), 1);
     QCOMPARE(refused.first().first().toString(), QStringLiteral("MaizeDMX: X10 + X9 stops."));
@@ -5060,8 +5193,10 @@ void SurfaceSim_Test::theMaizeStopIsX10AndX9Together()
     lone.control = QStringLiteral("X1");
     QVERIFY(desk->setBinding(DeskRecord::Stop, lone));
     refused.clear();
+    m_doc->setMode(Doc::Operate);   // Q397 A: in Design with nothing running a bare STOP says nothing
     QVERIFY(maize.tap(QStringLiteral("X1")));
     settle();
+    m_doc->setMode(Doc::Design);
     QVERIFY2(!rules->emergencyStopped(), "a STOP learned on X1 stopped on one press");
     QCOMPARE(refused.count(), 1);
     QCOMPARE(refused.first().first().toString(), QStringLiteral("MaizeDMX: X10 + X9 stops."));

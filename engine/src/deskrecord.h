@@ -330,6 +330,11 @@ public:
     /** How long after the hand's last move a motor fader is sent the master
      *  again, on a board that has no touch sensor (ms); tests shorten it. */
     void setGrandMasterSettleMs(int ms) { m_gmSettleMs = ms; }
+    /** How long after a plug, a replug, a load or a new feedback line the
+     *  motor fader is sent the master a second time (ms): a board that has
+     *  just powered up drives its fader by itself (the FaderPort 2 runs it
+     *  to the top) and drops what it is sent meanwhile (bench 9). */
+    void setMotorAgainMs(int ms) { m_motorAgainMs = ms; }
     /** A clock in ms for the pick-up's dump window (a test's). */
     void setClock(const std::function<qint64()> &clock) { m_clock = clock; }
 
@@ -593,7 +598,24 @@ private:
      *  touched while that role is another device's on this computer: said,
      *  never silent. True when it was said. */
     bool sayRoleElsewhere(quint32 universe, quint32 channel, uchar value, quint64 k);
+    /** Q397 A: the board's printed STOP pressed alone (Shift not held, the
+     *  chord's other key not held): the running cue lists released, as the
+     *  Run tab's Stop (their fade out), never the emergency stop. Says so in
+     *  the footer; with nothing running, in Operate the chord's words (not
+     *  @p elsewhere), in Design nothing. True when it said something. */
+    bool bareStop(quint32 universe, quint32 channel, bool chord, bool elsewhere = false);
+    /** Every running Show Tree cue list stopped as the Run tab's Stop; how many. */
+    int releaseCueLists();
+    /** How many Stops of the last releaseCueLists() the double-GO guard held. */
+    int m_releaseHeld = 0;
+    /** A bare STOP's value is a replugged board's dump (ControlMap::isTriggerDump(),
+     *  GO's strict rule: a release, then a press); a release arms the next press. */
+    bool bareStopIsDump(quint32 universe, quint32 channel, uchar value);
     QTimer *m_gmSettle = nullptr;
+    int m_motorAgainMs = 1200;
+    QTimer *m_motorAgain = nullptr;
+    /** The motor sent the master once more, m_motorAgainMs after a re-arm. */
+    void sendMotorAgainLater();
     /** The universes whose board has its Shift key held. */
     QSet<quint32> m_shiftDown;
     /** controlKey()s of the stop chord's controls held now, and when each

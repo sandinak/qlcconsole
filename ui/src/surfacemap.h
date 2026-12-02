@@ -204,6 +204,8 @@ private:
         qint64 movedAt = -1;
     };
     int cellIndex(quint32 channel) const { return m_layout.indexOf(channel); }
+    /** Whether cell @p i is a key held down now (its last value not 0). */
+    bool isHeld(int i) const;
     QRectF toWidget(const QRectF &grid) const;
     QPointF origin() const;
     void paintCell(QPainter &p, int i);

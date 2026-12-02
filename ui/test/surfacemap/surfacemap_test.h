@@ -62,6 +62,7 @@ private slots:
     /** The FaderPort 2 is drawn: its fader, knob and transport keys, its
      *  jobs GO / Back / STOP / GM, and what is pressed lights. */
     void theFaderPort2IsDrawn();
+    void aHeldKeyStaysLitUntilLetGo();
     /** Bench 2026-11-27: with the FaderPort patched and a show running, its
      *  footer chip is there at 1024x640 and 1440x900, and a click opens the map. */
     void theFaderPortChipIsInTheFooterAtSmallSizes();

@@ -904,6 +904,39 @@ void SurfaceMap_Test::theFaderPort2IsDrawn()
     QVERIFY(fp.release(QStringLiteral("Play")));
 }
 
+/* Bench 9 (build 5414): "the Shift chip in the view NEVER CHANGES" while
+   Shift was held for Shift+Stop. A press only flashed for under a second:
+   a key held stays lit on the map until it is let go, and the drawing
+   says so (its pixels), not only a flag. */
+void SurfaceMap_Test::aHeldKeyStaysLitUntilLetGo()
+{
+    SimMidiDevice fp(m_doc, m_stub, QStringLiteral("PreSonus FP2"), 0, QStringLiteral("PreSonus FaderPort 2"),
+                     profile("PreSonus-FaderPort-2.qxi"));
+    QVERIFY2(fp.plug(), qPrintable(fp.lastError()));
+    SurfaceMaps maps(m_doc);
+    maps.resize(900, 700);
+    maps.show();
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY2(mv != nullptr, "no map of the FaderPort 2");
+    const quint32 kShift = 128 + 0x46;
+    QCOMPARE(mv->layout().shiftChannel(), kShift);
+    const QImage idle = mv->grab().toImage();
+    QVERIFY(fp.raw(QByteArray::fromHex("90467f")));
+    settle();
+    QVERIFY2(mv->isHighlighted(kShift), "Shift pressed is not lit on the map");
+    QTest::qWait(1500);         // longer than a press's flash
+    settle();
+    QVERIFY2(mv->isHighlighted(kShift), "Shift still held went dark on the map");
+    const QImage held = mv->grab().toImage();
+    QVERIFY2(held != idle, "the map is drawn the same with Shift held as with nothing pressed");
+    QVERIFY(fp.raw(QByteArray::fromHex("904600")));
+    settle();
+    QTRY_VERIFY_WITH_TIMEOUT(!mv->isHighlighted(kShift), 3000);
+    QTest::qWait(200);
+    QCOMPARE(mv->grab().toImage(), idle);
+}
+
 /* The stub plugin is one instance per process: an App's cache takes it over,
    so the test's own Doc lets go of it first (cleanup() copes with none). */
 void SurfaceMap_Test::dropDoc()
@@ -981,6 +1014,7 @@ void SurfaceMap_Test::aBareStopSaysShiftStopInTheFooter()
     settle();
     QVERIFY(doc->deskRecord()->isLive(DeskRecord::Stop));
     QSignalSpy fired(doc->deskRecord(), &DeskRecord::fired);
+    doc->setMode(Doc::Operate);     // Q397 A: in Design with nothing running a bare STOP says nothing
     QVERIFY(fp.press(QStringLiteral("Stop")));
     QVERIFY(fp.release(QStringLiteral("Stop")));
     settle();
@@ -1023,6 +1057,7 @@ void SurfaceMap_Test::aBareStopKeySaysHowItStopsOnTheMiniAndTheP1m()
         settle();
         QVERIFY(doc->deskRecord()->isLive(DeskRecord::Stop));
         QSignalSpy fired(doc->deskRecord(), &DeskRecord::fired);
+        doc->setMode(Doc::Operate);     // Q397 A: in Design with nothing running a bare STOP says nothing
         QVERIFY(board.press(row.bare));
         QVERIFY(board.release(row.bare));
         settle();
