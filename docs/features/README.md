@@ -47,7 +47,7 @@ In the app, **F1** opens the guide for whatever you're looking at, and
 
 These are on GitHub, not built into the app:
 
-- [The course](https://github.com/sandinak/qlcconsole/blob/main/docs/course/README.md) — *Lighting a show choir with the Show
+- [The course](https://sandinak.github.io/qlcconsole/) (the course website; sources in [docs/course](https://github.com/sandinak/qlcconsole/blob/main/docs/course/README.md)) — *Lighting a show choir with the Show
   Tree*, for high-school tech crews and their teachers: each lesson's
   teacher guide, handout, slides, exit ticket and at-home work, on a
   virtual copy of a show choir stage. Its lessons link back to the pages

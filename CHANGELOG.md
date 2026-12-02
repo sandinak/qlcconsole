@@ -14,6 +14,11 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Changed
 
+- **The course has a link**: Help's Getting Started and All Guides pages, the
+  README and the docs hub give the course website
+  (sandinak.github.io/qlcconsole); the qlcconsole.org drafts add a Course tab
+  and `/course/`, which goes to it.
+
 - **A replug never presses the desk**: this computer's STOP, GO and Back and
   the PMJ's Go and Back now ignore a controller's state dump after a replug,
   by the Control Map's own rules; every trigger ignores any press in the
