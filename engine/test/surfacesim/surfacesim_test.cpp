@@ -2358,6 +2358,123 @@ void SurfaceSim_Test::anUnpluggedBoardIsUsedOnlyWhenTheShowGaveItSomething()
     m_stub->m_acceptShowControl = false;
 }
 
+namespace
+{
+void forgetBoard(const QString &port)
+{
+    QSettings s;
+    s.remove(QStringLiteral("surfaces/seen/") + port);
+    s.remove(QStringLiteral("surfaces/lastUniverse/") + port);
+    SurfaceAutoPatch::setDeclined(port, false);
+}
+}
+
+/* Board Q398 A: a board this computer has not seen is asked about, never set
+   up by itself the first time; one it has seen sets itself up as before. */
+void SurfaceSim_Test::aBoardNewToThisComputerAsksBeforeItIsSetUp()
+{
+    loadAllProfiles(m_doc);
+    const QString port = QStringLiteral("APC40 mkII");
+    forgetBoard(port);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    ap->setDelay(0);
+    ap->setAskForNewBoards(true);
+    ap->setEnabled(true, false);
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_networkDmx = false;
+    m_stub->m_hasFeedback = true;
+    m_stub->m_acceptShowControl = true;
+    QVERIFY(!SurfaceAutoPatch::seenHere(port));
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    QSignalSpy asked(ap, &SurfaceAutoPatch::newBoard);
+    m_stub->m_lineNames = QStringList() << port;
+    emit m_stub->configurationChanged();
+    QTRY_COMPARE(asked.count(), 1);
+    QCOMPARE(asked.first().at(1).toString(), port);
+    QCOMPARE(asked.first().at(2).toString(), QStringLiteral("Akai APC40 mkII"));        // the default
+    const QStringList layouts = asked.first().at(3).toStringList();
+    QVERIFY2(!layouts.isEmpty() && layouts.first() == QStringLiteral("Akai APC40 mkII"), qPrintable(layouts.join("|")));
+    settle(100);
+    QCOMPARE(patched.count(), 0);                      // not by itself
+    QVERIFY(ap->boardsIn(SurfaceAutoPatch::BoardPresent).isEmpty());
+    // Asked once a session, however often its port is looked at.
+    emit m_stub->configurationChanged();
+    settle(100);
+    QCOMPARE(asked.count(), 1);
+
+    // Set Up: the answer sets it up with the layout picked, and it is seen.
+    QString why;
+    const quint32 u = ap->setUp(m_stub, port, layouts.first(), &why);
+    QVERIFY2(u != UINT_MAX, qPrintable(why));
+    QVERIFY(SurfaceAutoPatch::seenHere(port));
+    // Unplugged and back: no question this time, it sets itself up as ever.
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    emit m_stub->configurationChanged();
+    settle(50);
+    QVERIFY(ap->undo(u));
+    SurfaceAutoPatch::setDeclined(port, false);
+    patched.clear();
+    m_stub->m_lineNames = QStringList() << port;
+    emit m_stub->configurationChanged();
+    QTRY_COMPARE(patched.count(), 1);
+    QCOMPARE(asked.count(), 1);
+
+    QVERIFY(ap->undo(patched.first().at(0).toUInt()));
+    forgetBoard(port);
+    ap->setAskForNewBoards(false);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
+    m_stub->m_acceptShowControl = false;
+}
+
+void SurfaceSim_Test::notNowAsksAgainAndNeverNeverDoes()
+{
+    loadAllProfiles(m_doc);
+    const QString port = QStringLiteral("PreSonus FP2");
+    forgetBoard(port);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    ap->setDelay(0);
+    ap->setAskForNewBoards(true);
+    ap->setEnabled(true, false);
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_networkDmx = false;
+    QSignalSpy asked(ap, &SurfaceAutoPatch::newBoard);
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    m_stub->m_lineNames = QStringList() << port;
+    emit m_stub->configurationChanged();
+    QTRY_COMPARE(asked.count(), 1);
+    // Not Now: nothing is remembered; the next plug-in asks again.
+    QVERIFY(!SurfaceAutoPatch::seenHere(port) && !SurfaceAutoPatch::isDeclined(port));
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    emit m_stub->configurationChanged();
+    settle(50);
+    // Plugged in again: asked again. Still plugged in, a look at its port does not ask twice.
+    m_stub->m_lineNames = QStringList() << port;
+    emit m_stub->configurationChanged();
+    QTRY_COMPARE(asked.count(), 2);
+    emit m_stub->configurationChanged();
+    settle(100);
+    QCOMPARE(asked.count(), 2);
+    QCOMPARE(patched.count(), 0);
+    // Never: remembered on this computer (see below). Unplugged first.
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    emit m_stub->configurationChanged();
+    settle(50);
+    // Never: remembered on this computer, and nothing sets it up by itself.
+    SurfaceAutoPatch::setDeclined(port, true);
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    emit m_stub->configurationChanged();
+    settle(50);
+    m_stub->m_lineNames = QStringList() << port;
+    emit m_stub->configurationChanged();
+    settle(100);
+    QCOMPARE(patched.count(), 0);
+    QVERIFY(ap->boardsIn(SurfaceAutoPatch::BoardPresent).isEmpty());
+    forgetBoard(port);
+    ap->setAskForNewBoards(false);
+    ap->setEnabled(false);
+}
+
 void SurfaceSim_Test::removingAnUnpluggedBoardFromTheShowIsUndoable()
 {
     loadAllProfiles(m_doc);

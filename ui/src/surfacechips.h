@@ -42,16 +42,20 @@ class Doc;
  */
 
 /**
- * The footer's chips for the patched surfaces (Q311): one per universe
- * whose input is a surface with a drawn map (SurfaceMaps::
- * surfaceUniverses()), named as its type is ("APC40", "PMJ"); a click
- * opens its map in Connections ▸ Control surfaces. A board with surface
- * pages says the page on now ("APC40 · Move"). A chip as the footer's
- * others are (DeskChip: a flat QToolButton, bold, 6 px padding). One
- * chip per board, never per universe record. The boards unplugged (their
- * patches kept offline) fold into one grey chip after the others, "2
- * boards unplugged"; its click lists them (board Q393 A). Hidden while
- * there is none.
+ * The footer's ONE chip for every control surface (board Q399): one board
+ * says its name ("MaizeDMX", the board's, never its port's "USB 2.0"), two
+ * or more "3 Surfaces". Red with a warning sign when a board configured
+ * for this computer is missing (unplugged, and the show uses it); yellow
+ * with the sign when a configured board has a conflict (a control with two
+ * jobs on it, a DAW that may drive it too). The state is never colour
+ * alone. Its hover says what is wrong, board by board; with nothing wrong,
+ * the boards configured and their modes. A click opens the map (the one
+ * board's, else the Control surfaces list); the arrow beside it or a
+ * right-click opens a menu of every board, each a submenu: Map, Send to
+ * Board Again, Profile, Feedback, Lamp Test, Board Log, its stop guard and,
+ * for a board unplugged, Remove from This Show; then Desk Set-Up. An
+ * unplugged board that holds only its automatic set-up is not listed. Hidden
+ * while there is no board.
  */
 class QLC_UI_EXPORT SurfaceChips final : public QWidget
 {
@@ -60,48 +64,49 @@ class QLC_UI_EXPORT SurfaceChips final : public QWidget
 public:
     explicit SurfaceChips(Doc *doc, QWidget *parent = nullptr);
 
-    /** The generic controller glyph on each chip. */
+    /** What the chip says of the boards, worst first. */
+    enum State { Normal, Conflict, Missing };
+
+    /** The generic controller glyph on the chip. */
     static QIcon boardIcon(const QColor &colour, int size = 14);
-    /** The chip of @p universe's board; null when it has none (an
-     *  unplugged board is in unpluggedChip(), not here). */
-    QToolButton *chip(quint32 universe) const { return m_chips.value(universe); }
-    QList<quint32> universes() const { return m_chips.keys(); }
+    /** The one chip; null while there is no board. */
+    QToolButton *chip() const { return m_chip; }
+    /** The arrow beside it (the menu); null while there is no board. */
+    QToolButton *menuButton() const { return m_menuButton; }
+    /** Its words without the warning sign: the board's name, or "N Surfaces". */
+    QString chipText() const;
+    State state() const { return m_state; }
+    /** The sign ahead of the words while the state is not Normal. */
+    static QString warningGlyph() { return QStringLiteral("\u26A0"); }
+    /** What its hover says. */
+    QString hoverText() const;
+    /** The universes of the boards it lists (plugged in or missing), ascending. */
+    QList<quint32> universes() const;
+    /** @p universe's board is plugged in. */
+    bool isPlugged(quint32 universe) const;
     /** Each chip's height (the footer's line). */
     void setChipHeight(int h);
-    /** The menu that picks a page of @p universe's board (the page name on
-     *  the chip, Q356); null when the board has no pages. The caller owns it. */
+    /** The menu that picks a page of @p universe's board; null when the
+     *  board has no pages. The caller owns it. */
     QMenu *pageMenu(quint32 universe);
-    /** The chip of @p universe is lit (about a second) after a page change, so a
-     *  board with no lamps and no screen still shows it. */
+    /** The chip is lit (about a second) after a page change, so a board
+     *  with no lamps and no screen still shows it. */
     bool isFlashing(quint32 universe) const { return m_flash.contains(universe); }
-    /** @p universe's board menu (the chip's ▾ or a right-click): Map, Send to
-     *  Board Again, Profile ▸, Feedback ▸, Lamp Test, Board Log…, Set Up….
-     *  Null when it is no board. The caller owns it. */
+    /** The whole menu (the arrow, a right-click): each listed board a
+     *  submenu, then Desk Set-Up. The caller owns it. */
+    QMenu *menu();
+    /** @p universe's submenu's content: Map, Send to Board Again, Profile,
+     *  Feedback, Lamp Test, Board Log, Page, its stop guard, Remove from
+     *  This Show (unplugged only). Null when it is no listed board. The
+     *  caller owns it. */
     QMenu *boardMenu(quint32 universe);
-    /** The ▾ beside @p universe's chip (its board menu). */
-    QToolButton *menuButton(quint32 universe) const { return m_menuButtons.value(universe); }
-    /** The one grey chip for every unplugged board ("2 boards unplugged",
-     *  board Q393 A); null while none is. */
-    QToolButton *unpluggedChip() const { return m_unpluggedChip; }
-    /** Its words: "1 board unplugged: APC40", "2 boards unplugged". */
-    QString unpluggedText() const;
-    /** What its click lists: each board, its universe and what it was set up as. */
-    QStringList unpluggedLines() const;
-    /** That list as a menu (the chip's click); null while none is unplugged. The caller owns it. */
-    QMenu *unpluggedMenu();
-    /** The universes of the boards it lists, in order. */
-    QList<quint32> unpluggedUniverses() const
-    {
-        QList<quint32> out;
-        for (const Unplugged &x : m_unplugged)
-            out << x.universe;
-        return out;
-    }
-    /** The board menu opened last (tests); null once closed. */
+    /** The menu opened last (tests); null once closed. */
     QMenu *lastMenu() const { return m_lastMenu; }
+    /** The board's name as the chip says it. */
+    QString boardName(quint32 universe) const;
     /** Going into Operate, a board whose own default guards its STOP with
-     *  Shift but whose setting is off (board Q392): its chip says *STOP is
-     *  one key* in red, blinking, for kStopWarnMs. */
+     *  Shift but whose setting is off (board Q392): the chip says so in
+     *  red, blinking, for kStopWarnMs. */
     bool warnsStop(quint32 universe) const { return m_stopWarn.contains(universe); }
     static constexpr int kStopWarnMs = 10000;
 
@@ -112,31 +117,36 @@ public slots:
     void rebuild();
 
 signals:
-    /** Open @p universe's map. */
+    /** Open @p universe's map; UINT_MAX: the Control surfaces list (more than one board). */
     void mapRequested(quint32 universe);
     /** Open @p universe's Board Log (and, for lampTestRequested, start its lamp test). */
     void boardLogRequested(quint32 universe);
     void lampTestRequested(quint32 universe);
-    /** Open @p universe's controller setup. */
-    void setUpRequested(quint32 universe);
+    /** Open Desk Set-Up. */
+    void deskSetUpRequested();
 
 private:
-    void popupBoardMenu(quint32 universe);
+    struct Board
+    {
+        quint32 universe = 0;
+        bool plugged = true;
+        QString name;           ///< "MaizeDMX"
+        QString mode;           ///< "Move", "Cues", empty
+        QString layoutName;
+        QStringList problems;   ///< what is wrong, in words
+        bool missing = false;
+        bool conflict = false;
+    };
+    void popupMenu();
+    void fillPages(QMenu *into, quint32 universe);
+    const Board *boardOf(quint32 universe) const;
     Doc *m_doc;
     QHBoxLayout *m_box;
-    QMap<quint32, QToolButton *> m_chips;
-    QMap<quint32, QToolButton *> m_menuButtons;
-    /** A board unplugged, its patch kept on its universe. */
-    struct Unplugged
-    {
-        quint32 universe;
-        QString shortName, name, plugin, device, profile;
-    };
-    QList<Unplugged> m_unplugged;
-    QToolButton *m_unpluggedChip = nullptr;
+    QToolButton *m_chip = nullptr;
+    QToolButton *m_menuButton = nullptr;
+    QList<Board> m_boards;
+    State m_state = Normal;
     QPointer<QMenu> m_lastMenu;
-    /** Whether widget point @p x of @p universe's chip is on the page name. */
-    bool onPageName(quint32 universe, int x) const;
     QSet<quint32> m_flash;
     /** Each universe's latest flash: an earlier flash's second ends no later one early. */
     QHash<quint32, quint64> m_flashSerial;

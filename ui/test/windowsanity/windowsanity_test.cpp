@@ -88,6 +88,7 @@
 #include "pmjlamplogdialog.h"
 #include "boardlogdialog.h"
 #include "desksetupwindow.h"
+#include "newboarddialog.h"
 
 #include "windowsanity_test.h"
 
@@ -399,7 +400,13 @@ QList<Row> windows()
          // The Run tab's Set Up Hazard Buttons…, Connections ▸ Control surfaces ▸ Desk Set-Up…
          << row("DeskSetupWindow", QStringLiteral("Desk Set-Up"),
                 [](App *a) { DeskSetupWindow::open(a->doc(), a, true); })
-         // A footer board chip ▸ ▾ ▸ Board Log… (App::openBoardLog()).
+         // A board this computer has not seen is plugged in: "Set up APC40 on this computer?" (board Q398 A).
+         << row("NewBoardDialog", QStringLiteral("New board"), [](App *a) {
+                NewBoardDialog::ask(a->doc(), a, QStringLiteral("MIDI"), QStringLiteral("APC40 mkII"),
+                                    QStringLiteral("Akai APC40 mkII"),
+                                    QStringList() << QStringLiteral("Akai APC40 mkII") << QStringLiteral("Akai APC40"));
+            })
+         // A footer surfaces chip ▸ ▾ ▸ a board ▸ Board Log… (App::openBoardLog()).
          << row("BoardLogDialog", QStringLiteral("Board log"),
                 [](App *a) { a->openBoardLog(0, false); });
 
