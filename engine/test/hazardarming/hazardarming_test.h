@@ -45,8 +45,25 @@ private slots:
      *  hand; 0.5.3's one-kind "Hazard" loads as the guessed kind. */
     void twoKindsGuessedSetAndLoaded();
     /** A Burst fires its cue only while the Hold is held; let go, it is
-     *  safe the very next frame. The chip says HELD, then DISARMED. */
+     *  safe the very next frame and stays cut for its cue (Spotter may
+     *  resume off). The chip says READY, then the cut. */
     void aBurstFiresOnlyWhileHeld();
+    /* Board Q402 A: the standby call, no tape-down, no time limit. */
+    /** The call shows (chip, Run's text, the log) when the next cue fires
+     *  a Burst; READY after a press; gone once its cue fires it. */
+    void theNextCueFiringABurstIsCalled();
+    /** A Hold down before the call is REFUSED: the GO skips the burst
+     *  until it is let go and pressed again; then READY and it fires. */
+    void aHoldDownBeforeTheCallIsRefused();
+    /** Held through a GO into a cue that tracks it on: still out; the
+     *  tracking cue reached with the Hold up: off, the span over. */
+    void trackingAcrossCuesStillNeedsTheHold();
+    /** "Spotter may resume" on the cue: a fresh press mid-cue fires it
+     *  again (each logged); saved with the cue. */
+    void spotterMayResumeLetsAFreshPressFireAgain();
+    /** The output ended (a cue that sets it out, the emergency stop): the
+     *  hold no longer matters, the next call starts it again. */
+    void theOutputEndedStartsTheCycleAgain();
     /** A cue reached while not held skips the burst: the footer says
      *  "CO2 jet skipped — not held", and a hold after fires nothing. */
     void aCueReachedUnheldSkipsTheBurst();
@@ -113,10 +130,11 @@ private slots:
     void aVcOrTestStepNeverFires();
     /** N2: another Doc made and deleted never kills this show's fast path. */
     void aSecondDocNeverKillsTheFastPath();
-    /** N3: the Hold refused on a network MIDI session; held past its limit
-     *  it counts as let go and the footer says so. */
+    /** N3: the Hold refused on a network MIDI session. */
     void holdIsRefusedOverTheAir();
-    void aHoldHeldTooLongTimesOut();
+    /** Board Q402 (replacing N3's limit): a Hold kept down through its
+     *  cue for longer than the old limit never times out. */
+    void aHoldKeptThroughTheCueNeverTimesOut();
     /** N4: a show with a live hazard deleted with its timer running. */
     void teardownUnderLoad();
     /** N5: the same step said again (a crossfade ending) is no new step. */
