@@ -255,6 +255,12 @@ SurfaceChips::SurfaceChips(Doc *doc, QWidget *parent)
     connect(iom, &InputOutputMap::inputDeviceConnected, this, queue);
     connect(iom, &InputOutputMap::inputDeviceDisconnected, this, queue);
     connect(m_doc, &Doc::loaded, this, queue);
+    // What the show uses of a board decides whether its unplugged chip shows.
+    connect(m_doc->controlMap(), &ControlMap::bindingsChanged, this, queue);
+    if (m_doc->deskRecord() != nullptr)
+        connect(m_doc->deskRecord(), &DeskRecord::changed, this, queue);
+    if (m_doc->surfaceSetup() != nullptr)
+        connect(m_doc->surfaceSetup()->autoPatch(), &SurfaceAutoPatch::devicesChanged, this, queue);
     // "APC40 · Move": the page on now.
     SurfacePages *pages = m_doc->controlMap()->surfacePages();
     // A page change, a mixer board's Cues / Timeline switch and its bank: the chip lit for a second.
@@ -452,6 +458,11 @@ void SurfaceChips::rebuild()
             const SurfaceLayout layout = SurfaceLayout::forProfile(op.profile);
             if (!layout.isValid())
                 continue;
+            /* A board that holds only what its auto set-up gave it is nothing
+               to care about unplugged (bench 9.2): the chip is for the ones
+               the show uses (SurfaceAutoPatch::usedBy()). */
+            if (m_doc->surfaceSetup() != nullptr && !m_doc->surfaceSetup()->autoPatch()->isUsed(u))
+                break;
             // Each universe's record is a board (twins are two records of one name).
             m_unplugged << Unplugged{ u, layout.shortName(), layout.name(), op.plugin, op.uid, op.profile };
             break;
@@ -533,10 +544,22 @@ QMenu *SurfaceChips::unpluggedMenu()
     QMenu *menu = new QMenu(this);
     menu->setObjectName(QStringLiteral("footerSurfacesUnpluggedMenu"));
     menu->setToolTipsVisible(true);
+    int lineNo = 0;
     for (const QString &line : unpluggedLines())
     {
         QAction *a = menu->addAction(line);
         a->setEnabled(false);       // a state to read: it comes back by itself when plugged in
+        const Unplugged x = m_unplugged.value(lineNo++);
+        const quint32 u = x.universe;
+        const QString device = x.device;
+        QAction *rm = menu->addAction(tr("Remove from This Show"));
+        rm->setObjectName(QStringLiteral("removeUnplugged%1").arg(u));
+        rm->setToolTip(tr("Takes %1 (universe %2) out of this show: its kept patch, feedback and profile, "
+                          "and what its set-up placed. Undo puts it back.").arg(device).arg(u + 1));
+        connect(rm, &QAction::triggered, this, [this, u]() {
+            if (SurfaceSetup *ss = m_doc->surfaceSetup())
+                ss->autoPatch()->removeFromShow(u);
+        });
     }
     return menu;
 }

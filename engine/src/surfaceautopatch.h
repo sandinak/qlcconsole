@@ -28,6 +28,9 @@
 #include <QString>
 #include <QStringList>
 #include "qlcengine_export.h"
+#include "controlmap.h"
+#include "encoderbank.h"
+#include "universe.h"
 
 class Doc;
 class QLCIOPlugin;
@@ -135,7 +138,31 @@ public:
      *  it, and its init goes out. */
     bool setProfile(quint32 universe, const QString &profile);
 
+    /** Why @p universe's board is USED by the show (words; empty: it holds
+     *  only what its auto set-up gave it). Used means any of:
+     *   - a Control Map trigger on one of its controls that its set-up did
+     *     not place, or one it placed that a person has since changed
+     *     (Assign to Control, a job given on the board map);
+     *   - a desk role (GO, Back, STOP, Grand Master...) it holds that is not
+     *     its layout's own default for that role;
+     *   - the show's Encoder bank on it, other than its layout's preset;
+     *   - a page set the show names for its model (not the default one).
+     *  The patch, feedback and profile records do not count: they are what
+     *  the auto set-up makes. Boards with a live input are asked too. */
+    QStringList usedBy(quint32 universe) const;
+    bool isUsed(quint32 universe) const { return !usedBy(universe).isEmpty(); }
+
+    /** Take the unplugged board of @p universe out of the show: its kept
+     *  input, feedback and profile records and what its set-up placed (jobs,
+     *  Encoder bank). False: the board is plugged in, or nothing is kept
+     *  there. boardRemoved() says it; undoRemove() puts all back. */
+    bool removeFromShow(quint32 universe);
+    bool undoRemove(quint32 universe);
+    bool canUndoRemove(quint32 universe) const { return m_removed.contains(universe); }
+
 signals:
+    /** @p universe's unplugged board (@p name, "APC40 mkII") was removed from the show. */
+    void boardRemoved(quint32 universe, const QString &name);
     /** @p device was set up on @p universe with @p profile: "APC40 mkII
      *  ready on universe 5" (with Undo). */
     void autoPatched(quint32 universe, const QString &profile, const QString &device);
@@ -195,6 +222,17 @@ private:
     QSet<QString> m_asked;                       ///< asked this session
     QHash<QString, QString> m_said;              ///< device -> what the ports' log last said of it
     QHash<quint32, QString> m_repairUndo;        ///< universe -> its repair's undo summary
+    struct Removed
+    {
+        QList<Universe::OfflinePatch> patches;
+        QList<ControlMap::PlacedRecord> placed;
+        int bank = 0;
+        bool hadEncoders = false;
+        EncoderBank::Device encoders;
+        QString encoderPreset;
+        QString deskId;
+    };
+    QHash<quint32, Removed> m_removed;           ///< removeFromShow(): what undoRemove() puts back
     QSet<quint32> m_seededEncoders;              ///< universes whose Encoder bank seedJobs() set
 };
 

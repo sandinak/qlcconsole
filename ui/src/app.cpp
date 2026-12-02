@@ -1116,6 +1116,14 @@ void App::init()
                 ap->undo(universe);
             });
         });
+        // An unplugged board taken out of the show (the footer chip's list): Undo puts it back.
+        connect(ap, &SurfaceAutoPatch::boardRemoved, this,
+                [this, ap](quint32 universe, const QString &name) {
+            showViewNotice(tr("%1 removed from this show").arg(name), tr("Undo"), [this, ap, universe]() {
+                hideViewNotice();
+                ap->undoRemove(universe);
+            });
+        });
         // A board back with a wrong patch, put right: "PMJ Black 1: feedback
         // repaired to its own port", with Undo (it is then left as it is).
         connect(ap, &SurfaceAutoPatch::repaired, this,

@@ -172,6 +172,15 @@ SurfaceSetup::SurfaceSetup(Doc *doc)
             [this](quint32 universe, const QString &) { slotPatchChanged(universe); });
     connect(iom, &InputOutputMap::inputDeviceConnected, this,
             [this](quint32 universe, const QString &, const QString &) { slotPatchChanged(universe); });
+    // Its feedback line given (an auto-set-up pairs it just after the input): its lights.
+    connect(iom, &InputOutputMap::feedbackPatchChanged, this, [this](quint32 universe) { lampsAgain(universe); });
+    // A show loaded with its boards present: every board is told its lights.
+    connect(m_doc, &Doc::loaded, this, [this]() {
+        InputOutputMap *map = m_doc->inputOutputMap();
+        for (quint32 u = 0; u < map->universesCount(); ++u)
+            if (map->inputPatch(u) != nullptr && map->inputPatch(u)->plugin() != nullptr)
+                lampsAgain(u);
+    });
     connect(iom, &InputOutputMap::universeRemoved, this, [this](quint32 universe) {
         m_checks.remove(universe);
         m_padColours.remove(universe);
@@ -466,8 +475,28 @@ bool SurfaceSetup::sendInit(quint32 universe, const QString &why)
     if (!s->sysExPads.isEmpty())
         ok = sendTo(universe, lpd8Mk2Colours(m_padColours.value(universe)), what) && ok;
     if (ok)
+    {
         ++m_initsSent;
+        lampsAgain(universe);   // a mode change may have cleared them
+    }
     return ok;
+}
+
+void SurfaceSetup::lampsAgain(quint32 universe)
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom->inputPatch(universe);
+    if (ip == nullptr || ip->plugin() == nullptr || m_lampsAgain.contains(universe))
+        return;
+    m_lampsAgain.insert(universe);
+    QTimer::singleShot(0, this, [this, universe]() {
+        if (!m_lampsAgain.remove(universe))
+            return;
+        // A setup holding the board's lights (Identify, a lamp test) repaints when it lets go.
+        if (m_doc->inputOutputMap()->isSetupHeld(universe))
+            return;
+        emit m_doc->inputOutputMap()->boardLampsReleased(universe);
+    });
 }
 
 void SurfaceSetup::slotPatchChanged(quint32 universe)

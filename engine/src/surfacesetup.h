@@ -125,6 +125,12 @@ public:
     /** Send @p universe's surface its init now (false: none, or no way out).
      *  @p why is said in its board log ("on patch", "asked"). */
     bool sendInit(quint32 universe, const QString &why = QString());
+    /** Every light of @p universe's board sent again, once the event loop
+     *  turns (many asks in one turn are one): the lamp owners repaint through
+     *  InputOutputMap::boardLampsReleased(). A board set up, its feedback
+     *  line given or its init sent has not been told its lights yet (APC mini
+     *  mk2, bench 9.8: dark until the first press). */
+    void lampsAgain(quint32 universe);
     /** How long after a patch its init goes once more (ms; tests shorten it). */
     void setInitAgainDelay(int ms) { m_initAgainMs = ms; }
     /** An init went out moments ago and goes once more when the port has
@@ -273,6 +279,7 @@ private:
     class SurfaceBoardLog *m_boardLog = nullptr;
     class SurfaceAutoPatch *m_autoPatch = nullptr;
     QSet<quint32> m_initAgain;
+    QSet<quint32> m_lampsAgain;
     int m_initAgainMs = 600;
     void lampTestStep();
     quint32 m_lampTestUniverse = UINT_MAX;
