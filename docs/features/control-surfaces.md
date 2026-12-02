@@ -1012,12 +1012,12 @@ boards the other ports are the second and third DAW layers and iMap's own
 ## The Behringer X-Touch
 
 The full-size Behringer X-Touch (the *Universal Control Surface*) is a desk
-of nine touch-sensitive 100 mm motor faders (eight channels and a master),
+of nine touch-sensitive 3.9 in (100 mm) motor faders (eight channels and a master),
 eight V-Pot encoders with LED rings, a scribble strip above each channel,
 **REC**, **SOLO**, **MUTE** and **SELECT** keys under each V-Pot, the assign,
 function (**F1**-**F8**), view, modifier (**SHIFT**, **OPTION**, **CONTROL**,
 **ALT**), automation and utility keys, a transport row, a cursor cluster and a
-jog wheel. It is about 17.8 x 11.9 inches (452 x 301 mm) and 3.9 inches
+jog wheel. It is 17.8 × 11.9 in (452 × 301 mm) and about 3.9 in
 (100 mm) high. Its **Compact**, **Mini** and **Extender** are other boards. It
 speaks Mackie Control in its **MC** mode, which is how it leaves the factory;
 qlcconsole uses that over USB. Its USB port is **X-TOUCH**: it is set up on it
@@ -1068,7 +1068,7 @@ the Mackie Control protocol, not from a capture), the port name on each system
 (CoreMIDI *X-TOUCH*; Windows *X-TOUCH* and *MIDIIN2 (X-TOUCH)*), the scribble
 strip message (`F0 00 00 66 14 12 00`, 8 names of 7 characters, `F7`: the
 Mackie one, with the device id 14 the X-Touch answers to in MC mode), and the
-sizes of the drawing, which are the 452 x 301 mm overall size from retailers'
+sizes of the drawing, which are the 17.8 × 11.9 in (452 × 301 mm) overall size from retailers'
 data sheets with the keys placed by eye. If a key does nothing, open **▾ ▸
 Board Log…**, press it, and read its **IN** line.
 
