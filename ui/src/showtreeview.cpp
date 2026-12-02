@@ -2419,10 +2419,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_cueSpotterResume = new QCheckBox(tr("Spotter may resume"), inner);
         m_cueSpotterResume->setObjectName("stCueSpotterResume");
         m_cueSpotterResume->setToolTip(
-            tr("For a cue that fires a Burst hazard (flame, CO2, confetti). Off, the safe default: once the "
-               "spotter lets go of Hazard hold during the cue, the hazard stays off for the rest of the cue "
-               "and the cues it tracks on into, until its next standby call. On: a fresh press fires it again "
-               "while held, for a spotter timing several bursts within one cue."));
+            tr("Off (safe): a let-go of Hazard hold mid-cue keeps the hazard off until its next standby "
+               "call. On: a fresh press fires it again, for several bursts in one cue."));
         f->addRow(QString(), m_cueSpotterResume);
         connect(m_cueSpotterResume, &QCheckBox::toggled, this, [this](bool on) {
             if (m_inspectorUpdating || m_pageCue == invalidId())

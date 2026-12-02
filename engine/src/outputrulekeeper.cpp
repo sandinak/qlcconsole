@@ -2233,8 +2233,10 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
             h.clearedFor = h.spanCue;
             cleared.insert(it.key());
         }
+        // Its call still standing (it may move: updateHazardCall()), or its cue still to come.
         for (quint32 id : std::as_const(m_cleared))
-            if (!burst.contains(id) && !setNow.contains(id) && ahead.contains(m_holdStates.value(id).clearedFor))
+            if (!burst.contains(id) && !setNow.contains(id)
+                && (m_holdStates.value(id).called || ahead.contains(m_holdStates.value(id).clearedFor)))
                 cleared.insert(id);
         for (auto it = m_holdStates.begin(); it != m_holdStates.end(); ++it)
         {

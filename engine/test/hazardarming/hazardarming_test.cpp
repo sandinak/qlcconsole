@@ -1553,7 +1553,8 @@ void HazardArming_Test::fadeAndStopThenRestart(bool byGo)
     // Started again from its first cue, as after a stop.
     QVERIFY(m_chaser->isRunning());
     QCOMPARE(m_chaser->currentStepIndex(), 0);
-    QCOMPARE(at("CO2 jet"), byGo ? 255 : 0);
+    QVERIFY2(at("CO2 jet") == (byGo ? 255 : 0),
+             qPrintable(m_doc->outputRuleKeeper()->hazardLog().join(QLatin1Char('\n'))));
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
     m_doc->setMode(Doc::Design);
 }
