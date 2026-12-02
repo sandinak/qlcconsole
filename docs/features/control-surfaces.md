@@ -1706,8 +1706,21 @@ not go), the motor fader sent to the Grand Master, a fader move not taken
 because the Grand Master waits for it to pick up, a STOP refused because
 Shift was not held. **Copy** puts the whole log, with the board's input,
 profile and feedback line at the top, on the clipboard for a report.
-**Clear** empties it. The map's options row has **Lamp Test…** and **Board
-Log…** too.
+**Clear** empties the window's view (the file below keeps its history and
+gets a *-- cleared --* line). The map's options row has **Lamp Test…** and
+**Board Log…** too.
+
+The log is also kept **on disk**, as it happens, so it can be read without
+the window: one file for each board each time the app runs,
+`<board>-<yyyyMMdd-HHmmss>.log`, a line for each entry with its date and
+millisecond, and `<board>-latest.txt` naming the newest. On a Mac the folder
+is `~/Library/Logs/qlcconsole/boards/`, on Linux
+`~/.local/state/qlcconsole/boards/`, on Windows
+`%LOCALAPPDATA%\qlcconsole\Logs\boards\`; the window's **Show in Finder**
+(**Open Folder**) opens it. A file is closed at 5 MB, and the newest 20 of a
+board are kept. It is written a few times a second, off the MIDI path.
+**Settings ▸ Control surfaces ▸ Keep board logs on disk** (on by default)
+turns it off.
 
 ## Setting up a controller
 

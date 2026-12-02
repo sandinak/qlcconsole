@@ -12,6 +12,10 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+### Added
+
+- **The Board Log is kept on disk** (a bench ask: it could only be read by copying it out of the window): each board's log, decoded and timestamped to the millisecond, is also written to a file for each run in `~/Library/Logs/qlcconsole/boards/` (Linux `~/.local/state/qlcconsole/boards/`, Windows `%LOCALAPPDATA%\qlcconsole\Logs\boards\`), with a `-latest.txt` naming the newest. It is written a few times a second on its own thread, never on the MIDI path; a file closes at 5 MB and the newest 20 of a board are kept. **Settings ▸ Control surfaces ▸ Keep board logs on disk** (on) turns it off, and the Board Log window has **Show in Finder** (**Open Folder**). Clear empties the window and writes *-- cleared --* to the file.
+
 ### Fixed
 
 - **Shows timeline: the play chip stops the song** (bench 5368): the chip paused the show, so the playhead stopped and the music played on, and Space did the same. The chip (and Space) is now **Play** while the show is stopped and **Stop** while it plays, and its Stop is the ▾ menu's: show and songs stop together. It follows the real state, so a stop from a board, a cue or the show's end turns it back to Play. A board's play/pause now pauses the songs with the playhead too.
