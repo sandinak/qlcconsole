@@ -184,7 +184,19 @@ private slots:
     void keyLabelsDialogShots();
     /** A map never clips: under its smallest cell it asks for the width. */
     void theMapScrollsRatherThanClips();
-    /** The chip's ▾ (and a right-click): Map, Send Init Again, Profile ▸
+    /** Bench 5414: a DAW running here that may drive the P1-M too turns
+     *  its chip yellow (no new words on it); the full message is in its
+     *  tooltip and the Board Log, and goes when the DAW quits. Shots at
+     *  1024, 1440 and 1920, light and dark (QLC_SHOT_DIR). */
+    void aDawRunningTurnsTheChipYellow();
+    /** Bench 9.11 ("nothing in the screen buttons changed"): every key and
+     *  touchscreen panel of the P1-M lights on its map when pressed, and a
+     *  press the map has no control for is named over the drawing. */
+    void everyP1mKeyLightsOnItsMap();
+    /** Send to Board Again on the P1-M (no init): its lamps and the Grand
+     *  Master's motor again, said in its tooltip and Board Log. */
+    void sendToBoardAgainPutsTheP1mRight();
+    /** The chip's ▾ (and a right-click): Map, Send to Board Again, Profile ▸
      *  (the one in use ticked; another re-patches and sends the init),
      *  Feedback ▸ (paired, Pair, None), Lamp Test, Board Log…, Set Up…. */
     void theChipMenuDoesWhatTheBoardNeeds();

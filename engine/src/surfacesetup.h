@@ -32,6 +32,7 @@
 #include <QHash>
 #include <QSet>
 #include <QColor>
+#include <functional>
 
 #include "qlcengine_export.h"
 #include "opendecklink.h"
@@ -130,6 +131,52 @@ public:
     /** An init went out moments ago and goes once more when the port has
      *  settled: another now would be a third. */
     bool initAgainPending(quint32 universe) const { return m_initAgain.contains(universe); }
+
+    /** Send to Board Again (its chip's menu): its init when it has one,
+     *  then every lamp and motor fader the show has on it and the Grand
+     *  Master's motor, as after a replug -- a board another program drove
+     *  meanwhile (a DAW) is put right. Said in its Board Log. False when
+     *  there is nothing to send (no init and no feedback line). */
+    bool sendToBoardAgain(quint32 universe, const QString &why = QString());
+    /** What sendToBoardAgain() sends @p universe's board, in words
+     *  ("its init (Ableton mode), every lamp and motor fader, the Grand
+     *  Master's motor"); empty when nothing. */
+    QString sendAgainText(quint32 universe) const;
+
+    /* ---- a DAW on this computer that may drive the board too ---- */
+
+    /** A DAW that grabs control surfaces, as found running. */
+    struct Daw
+    {
+        QString name;       ///< "Logic Pro"
+        QString remedy;     ///< "remove the board in Logic Pro's Control Surfaces Setup"
+    };
+    /** The DAW protocol @p profileName's board speaks ("Mackie Control"):
+     *  its layout's "daw", else what its name says (Mackie, X-Touch, HUI,
+     *  FaderPort, P1-M). Empty: none a DAW grabs. */
+    static QString dawProtocolOf(const QString &profileName);
+    /** The known DAWs among @p processNames (Logic Pro, MainStage, Ableton
+     *  Live, Pro Tools, Cubase, Nuendo, Studio One, Reaper, Bitwig Studio,
+     *  Digital Performer), each once. */
+    static QList<Daw> dawsIn(const QStringList &processNames);
+    /** The names of the processes running on this computer (macOS,
+     *  Windows, Linux; empty elsewhere). */
+    static QStringList runningProcessNames();
+    /** A test's process list in place of runningProcessNames(). */
+    void setProcessLister(const std::function<QStringList()> &lister) { m_processLister = lister; }
+    /** How often the DAWs are looked for while a board a DAW grabs is set
+     *  up (ms; never while none is). */
+    void setDawCheckMs(int ms);
+    /** "P1-M: Logic Pro is running and may also drive this board. Quit it,
+     *  or remove the board in Logic Pro's Control Surfaces Setup."; empty
+     *  when no DAW is found or the board speaks no DAW protocol. */
+    QString dawWarning(quint32 universe) const { return m_dawWarnings.value(universe); }
+    /** Look for the DAWs now (also on every patch, and every few seconds
+     *  while a board a DAW grabs is set up). */
+    void checkDaws();
+    /** Process lists read so far (a test checks that none is read with no
+     *  such board set up). */
+    int dawChecks() const { return m_dawChecks; }
 
     /* ---- lamp test: any board with a feedback line ---- */
     /** Light each of @p universe's lamps in turn (the layout's lamps, else
@@ -238,6 +285,8 @@ public:
 signals:
     /** A check, an align, an undo or an init changed what is known. */
     void changed(quint32 universe);
+    /** @p universe's dawWarning() came or went. */
+    void dawWarningChanged(quint32 universe);
     /** The lamp test moved on: @p step says what is lit ("" when over). */
     void lampTestStepped(quint32 universe, const QString &step);
 
@@ -280,6 +329,14 @@ private:
     int m_lampTestIndex = 0;
     int m_lampStepMs = 250;
     class QTimer *m_lampTimer = nullptr;
+
+    void queueDawCheck();
+    std::function<QStringList()> m_processLister;
+    QHash<quint32, QString> m_dawWarnings;
+    class QTimer *m_dawTimer = nullptr;
+    int m_dawCheckMs = 5000;
+    int m_dawChecks = 0;
+    bool m_dawCheckQueued = false;
 };
 
 /** @} */

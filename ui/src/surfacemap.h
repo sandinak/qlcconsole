@@ -97,6 +97,8 @@ public:
     bool isDim(quint32 channel) const;
     /** Pressed or moved in the last moments. */
     bool isHighlighted(quint32 channel) const;
+    /** Whether a control of the drawing hears profile channel @p channel. */
+    bool knows(quint32 channel) const { return cellIndex(channel & 0xFFFF) >= 0; }
     /** The last value the board sent (0..255); -1: none yet. */
     int value(quint32 channel) const;
     /** The words drawn on the control: its job, else its name ("Fader 1"),
@@ -297,6 +299,10 @@ public:
     /** "Pages: Build · on now: Move (Pan, Sends pick the page)" of
      *  @p universe's board; empty when it has no page set. */
     QString pageLine(quint32 universe) const;
+    /** The line over @p universe's drawing: how to use it, or what the board
+     *  last sent that no control of the drawing hears (bench 9.11, the P1-M:
+     *  a press that lights nothing is named, not silent). */
+    QString heardLine(quint32 universe) const;
     /** The offer of the show's own page set; empty when none. */
     QString offerLine(quint32 universe) const;
     /** Export @p universe's page set to @p path / import one (the Export…
@@ -398,6 +404,7 @@ private:
     QMap<quint32, QLabel *> m_titles;
     void updateTitle(quint32 universe);
     QMap<quint32, QLabel *> m_pageLines;
+    QMap<quint32, QLabel *> m_heardLines;
     QMap<quint32, QWidget *> m_offers;
     QMap<quint32, class QComboBox *> m_setBoxes;
     QMap<quint32, QPair<class QCheckBox *, class QCheckBox *>> m_guardBoxes;

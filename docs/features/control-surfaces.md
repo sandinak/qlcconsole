@@ -224,7 +224,7 @@ These come as surface types:
 | **Akai APC mini** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
 | **Akai APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** (Scene 1) = GO, **Solo** = Back, **Shift + Stop All Clips** (Scene 8) = stop (Shift + Scene 1 releases it); **Shift** is a Shift | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
-| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (group 8 otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (Shift+Play releases it); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; F1-F8 board jobs; V-Pots = the Encoder bank; **TRACK** switches to the Timeline | motor |
+| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (group 8 otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; F1-F8 board jobs; V-Pots = the Encoder bank; **TRACK** switches to the Timeline | motor |
 | **Akai LPD8** and **LPD8 mk2** | Knob **K1** = Grand Master; **Pad 4** = GO, **Pad 3** = Back, **Pad 1 + Pad 8** = stop (Pad 1 + Pad 4 releases it) | knobs, plain |
 | **PMJ 9 Faders**, **KORG nanoKONTROL2**, **Behringer BCF2000** | the last fader = Grand Master | plain (BCF2000: motor) |
 
@@ -423,6 +423,10 @@ a click opens its map.
 - **Live.** Press or move a control on the board: it lights on the map, a
   fader or a knob with where it is now. The GM shows **Pick up** while it
   waits for the fader (see [A fader is picked up before it follows](#a-fader-is-picked-up-before-it-follows)).
+  A press that no control on the drawing hears lights nothing; the line over
+  the drawing then names what came (*Heard from the board, not on its map:
+  Note 120 …*): the board is in another mode or layer than its profile
+  expects (on the P1-M, another iMap layer).
 - **The lights.** Each light on the map is what the app last sent the
   board (its colour on the APC40's pads): if the map and the board differ,
   the board did not take what it was sent.
@@ -832,7 +836,7 @@ the top row, **K5** to **K8** below.
   painted as the app has them. The mk2's **PROGRAM**, **NOTE**, **CC** and
   **PROG CHNG** buttons (named as printed on the board, checked 2026-11-30) repaint the pads in the program's own colours and
   send nothing the app can see: the app's colours return on the next lamp
-  change, a replug, or **▾ ▸ Send Init Again**.
+  change, a replug, or **▾ ▸ Send to Board Again**.
 
 **What is known, and from where.** Facts that a later reader should be able
 to check:
@@ -910,11 +914,16 @@ and the footer says so. **TRACK** is lit in Timeline mode.
   RECORD stops.* The two keys count in either order. The P1-M's **SHIFT** is
   a panel on its touchscreen, so it is not asked for the stop (it was, and the
   stop worked only while the layer holding the SHIFT panel was showing).
-  After a stop, **SHIFT + PLAY** releases it, and a bare **PLAY** never does
-  (in either mode; in the Timeline mode it plays nothing either). In the
-  Timeline mode **SHIFT + PLAY** only releases the stop (*Stop released*):
-  the Run tab's list does not GO. **Releasing a stop needs Shift** is the
-  map's option, as on the FaderPort 2; the stop's own two keys are not an
+  After a stop the footer says *P1-M: stopped. PLAY releases the stop.*:
+  one press of **PLAY** releases it (and GOes) once STOP and RECORD are
+  both let go and half a second has passed (PLAY sits between them: a
+  finger catching it as the hand lands or lifts releases nothing, and the
+  footer says *Let go of STOP + RECORD, then press PLAY.*), as on the MaizeDMX and the
+  PMJ, whose stop is a chord too -- the SHIFT panel is not on every layer
+  (bench 9.11). In the Timeline mode **PLAY** only releases the stop
+  (*Stop released*): the Run tab's list does not GO and the Timeline does
+  not play. **Releasing a stop needs Shift** is the map's option (off on
+  the P1-M); the stop's own two keys are not an
   option (in Connections ▸ Devices its stop reads *Stop takes two keys*, with
   nothing to untick). The keyboard's and
   the footer's stop stay one press.
@@ -1018,7 +1027,7 @@ left and right notes 46-49; Track (the mode key) note 40; F1-F8 notes
 MIDI table of its own, and older firmware names the ports with its version
 (*iCON P1-M V1.02 Port 1*; on Windows *P1-M V1.02*), which also match. Which
 key iMap sends as Shift (note 70) is not printed in iCON's manual: if
-**SHIFT + PLAY** does not release a stop, open **▾ ▸ Board Log…**, press the key you
+**SHIFT + BANK** does not step the V-Pots, open **▾ ▸ Board Log…**, press the key you
 expect to be Shift, and read its **IN** line; the same for **TRACK** (note
 40) and **F1**-**F8**. The scribble strip message is the Mackie one (`F0 00
 00 66 14 12 00`, 8 names of 7 characters, `F7`). Of the four ports, iCON's
@@ -1038,7 +1047,7 @@ it has no transport to scrub a timeline.
   on universe N*, with **Undo**, and an **APC40** chip appears in the
   footer. The app sends it into Ableton mode (the pads take the app's
   lights and stop toggling their own) when it is patched, after a replug
-  and after the computer wakes; **▾ ▸ Send Init Again** on its chip sends
+  and after the computer wakes; **▾ ▸ Send to Board Again** on its chip sends
   it now. Patch it by hand on MIDI channel **Omni**, with the profile
   **Akai-APC40-mkII** and its feedback line: each track's fader and
   buttons send on that track's own MIDI channel (1-8, the master on 9),
@@ -1704,7 +1713,15 @@ it opens the board's map. The **▾** beside it, or a right-click on the chip,
 opens the board's menu:
 
 - **Map**: the board's map.
-- **Send Init Again**: its init now (Ableton mode, the APC64's display).
+- **Send to Board Again**: everything the app keeps on the board, sent
+  again as after a replug: its init when it has one (Ableton mode, the
+  APC64's display), every lamp and motor fader, and the Grand Master's
+  motor when the master is on it. Its tooltip says what it sends and the
+  Board Log has a *Sent to the board again* line. Use it after another
+  program (a DAW) drove the board.
+- **A yellow chip**: a DAW is running on this computer that may also drive
+  the board (below). The chip's words stay as they are; hold the pointer
+  on it for the message.
 - **Profile**: the profiles that fit this device, the one in use ticked.
   Choosing another patches the board again with it and sends its init.
 - **Feedback**: *Paired to* its output, **Pair**, or **None**.
@@ -1713,6 +1730,20 @@ opens the board's menu:
   one the menu says *Feedback ▸ Pair first*.
 - **Board Log…**: what the board sent and was sent.
 - **Set Up…**: the board's [controller setup](#setting-up-a-controller).
+
+**A DAW on the same computer.** A board that speaks Mackie Control, HUI or
+the FaderPort's own protocol (the P1-M, the X-Touch family, the FaderPort)
+is grabbed by a DAW that has it set up as a control surface, even with the
+DAW in the background: the DAW sends its own fader and lamp values, so the
+board is slow and the motors fight. While such a board is set up, the app
+looks every few seconds for Logic Pro, MainStage, Ableton Live, Pro Tools,
+Cubase, Nuendo, Studio One, Reaper, Bitwig Studio and Digital Performer
+(macOS, Windows, Linux). One running turns the board's chip **yellow**; its
+tooltip and the Board Log say which, for example *P1-M: Logic Pro is
+running and may also drive this board. Quit it, or remove the board in
+Logic Pro's Control Surfaces Setup.* When it quits the chip is as before
+and the log says so; then **▾ ▸ Send to Board Again** puts the board's
+lamps and motors back. With no such board set up nothing is looked for.
 
 The **Board Log** keeps the last 500 MIDI messages in and out of each
 board, newest last: the time to the millisecond, **IN** or **OUT**, the
@@ -1920,7 +1951,7 @@ Start with the app open and a show loaded, the board unplugged.
    APC40 mkII as Akai APC40 mkII*, then two **OUT** lines *F0 47 7F 29 60 00
    04 41 09 00 05 F7 … Init (Ableton mode), on patch, to APC40 mkII* and
    *… again, after its port opened*. If the pads are still not in Ableton
-   mode: **▾ ▸ Send Init Again**, then **Copy** the log and attach it to a bug report.
+   mode: **▾ ▸ Send to Board Again**, then **Copy** the log and attach it to a bug report.
 2. Click **Undo** on the notice. *Expect:* the chip goes at once. Unplug and
    replug it. *Expect:* no notice (it is not set up by itself again). In
    **Connections ▸ Control surfaces** click its row ▸ **Set Up…**.
@@ -2200,8 +2231,8 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
 7. **▾ ▸ Lamp Test**. *Expect:* each pad lights in turn, all eight, then
    the show's colours come back.
 8. Press **CC** on the board, then **NOTE**. *Expect:* the pads show the
-   program's own colours (the app cannot see the button). **▾ ▸ Send Init
-   Again**. *Expect:* the app's colours are back.
+   program's own colours (the app cannot see the button). **▾ ▸ Send to
+   Board Again**. *Expect:* the app's colours are back.
 9. Save the show, close it and open it again with the board plugged in.
    *Expect:* the same universe, no second *ready* notice, Pad 4 still GO.
 
@@ -2275,9 +2306,8 @@ Unplug the board first if it is plugged in.
     RECORD stops.* (A running cue list is released, outside the Timeline
     mode: board Q397.) Press **STOP** and
     **RECORD** together (either first), on any touchscreen layer. *Expect:*
-    ALL OFF. **SHIFT + STOP** does not stop. Press **PLAY** alone. *Expect:* the
-    stop stays; *P1-M: stopped. Shift+Play releases the stop.* Hold
-    **SHIFT** and press **PLAY**. *Expect:* released, GO.
+    ALL OFF and the footer *P1-M: stopped. PLAY releases the stop.* **SHIFT +
+    STOP** does not stop. Press **PLAY** alone. *Expect:* released, GO.
 12. **F keys.** Press **F1**. *Expect:* Sub GO (or the footer says there is
     no sub-cue). Switch to Operate. Tap **F6**. *Expect:* no blackout; the
     footer says to hold it. Hold **F6** for a second. *Expect:* the stage
@@ -2307,9 +2337,8 @@ Unplug the board first if it is plugged in.
     **CHANNEL ▶**: *Timeline · 2-9*, the strips move by one track.
 17. **The stop in the Timeline.** With the Timeline playing, hold **STOP**
     and press **RECORD**. *Expect:* ALL OFF (the emergency stop, not the
-    Timeline's stop). Press **PLAY** alone. *Expect:* the stop stays, the
-    Timeline does not play. Hold **SHIFT** and press **PLAY**. *Expect:* the
-    footer *Stop released*; the Run tab's list does not GO.
+    Timeline's stop). Press **PLAY** alone. *Expect:* the footer *Stop
+    released*; the Timeline does not play and the Run tab's list does not GO.
 18. **Operate while it runs.** Switch to Operate and press **PLAY**
     (stopped, one press plays it).
     Press **REW**, **FF** and **PLAY** one by one. *Expect:* none moves or
@@ -2327,7 +2356,39 @@ Unplug the board first if it is plugged in.
     *Expect:* no switch; the footer says *P1-M: hold SHIFT and press TRACK
     to switch to Cues.* Hold **SHIFT** and press **TRACK**. *Expect:* *P1-M:
     Cues · 1-8*; **PLAY** is GO again; the faders drive back to the groups.
-21. **Undo.** Click the notice's **Undo** (or unplug, replug and repeat to
+21. **The hand on the master is never fought** (bench 5414). Quit every
+    DAW first. Press **Master** so it lights. **▾ ▸ Board Log…**, **Clear**.
+    Move fader 8 slowly up by hand over about five seconds, pausing twice
+    for a second with your hand still on it, then let go. *Expect:* the
+    fader never moves under your hand or jumps back when you pause or let
+    go; the Grand Master follows it. The log shows *Fader 8 touch* or
+    *Master touch* **IN** lines, and one *Motor fader sent to the Grand
+    Master* line, after the touch off, at the value you left it. Now move
+    the footer's Grand Master. *Expect:* fader 8 drives there.
+22. **A DAW grabbing the board.** Start Logic Pro with the P1-M in its
+    Control Surfaces Setup (or any DAW from [the list](#a-boards-menu-and-its-board-log)).
+    *Expect:* within a few seconds the P1-M chip turns yellow (its words do
+    not change); the tooltip says *P1-M: Logic Pro is running and may also
+    drive this board. Quit it, or remove the board in Logic Pro's Control
+    Surfaces Setup.*; the Board Log has the same line. Quit Logic Pro.
+    *Expect:* within a few seconds the chip is as before and the log says
+    *No DAW that may drive this board is running now.*
+23. **Send to Board Again.** After step 22 (the DAW left its own lamps and
+    fader places), open the chip's **▾**. *Expect:* **Send to Board Again**
+    is enabled; its tooltip says *every lamp and motor fader, the Grand
+    Master's motor* (no init: the P1-M has none). Click it. *Expect:* the
+    strips' lamps and faders 1-7 go back to the show's groups, fader 8
+    (Master lit) to the Grand Master, and the Board Log says *Sent to the
+    board again (asked from its chip): …*.
+24. **The keys on the map.** Open **Connections ▸ Control surfaces** with
+    the P1-M's map showing. Press each key and each touchscreen panel
+    (SHIFT, TRACK, F1-F8, and the others on each layer). *Expect:* each
+    lights on the map as you press it. A panel that lights nothing makes
+    the line over the drawing say *Heard from the board, not on its map: …*
+    with its note: copy that line (or the Board Log) into a bug report. If a
+    panel lights nothing and that line does not change either, the panel
+    sends on another of the board's ports (Port 2-4): say which layer.
+25. **Undo.** Click the notice's **Undo** (or unplug, replug and repeat to
     get it again). *Expect:* the universe is let go, the faders, MUTE and F
     keys have no jobs in the map, the Encoder bank is off, and the board is
     not set up again by itself until you patch it by hand.

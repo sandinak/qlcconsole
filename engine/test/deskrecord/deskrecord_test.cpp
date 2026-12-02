@@ -1038,8 +1038,17 @@ void DeskRecord_Test::aMotorFaderWithNoTouchSettles()
     send(0, kFpFader, 70);
     send(0, kFpFader, 55);
     QVERIFY2(sentOn(m_stub, kFpFader).isEmpty(), "echoed while still moving");
+    /* Bench 5414 (the P1-M): the FaderPort has a touch sensor, so a settle
+       with no touch heard never sends the fader its own value back -- the
+       hand may still be on it; its touch-off sends it. */
+    QTest::qWait(120);
+    QVERIFY2(sentOn(m_stub, kFpFader).isEmpty(), "the fader was sent its own value back after a settle");
+    // Moved from elsewhere while the hand was on it: sent once the hand is still.
+    send(0, kFpFader, 50);
+    iom->setGrandMasterValue(90);
+    QVERIFY(sentOn(m_stub, kFpFader).isEmpty());
     QTRY_VERIFY_WITH_TIMEOUT(!sentOn(m_stub, kFpFader).isEmpty(), 1000);
-    QCOMPARE(sentOn(m_stub, kFpFader).last(), 55);
+    QCOMPARE(sentOn(m_stub, kFpFader).last(), 90);
 }
 
 void DeskRecord_Test::aMoveWaitingToPickUpIsNotEchoedAsTaken()

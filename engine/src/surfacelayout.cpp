@@ -210,11 +210,25 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     l.m_profile = root.value(QStringLiteral("profile")).toString();
     l.m_name = root.value(QStringLiteral("name")).toString(l.m_profile);
     l.m_short = root.value(QStringLiteral("short")).toString();
+    l.m_daw = root.value(QStringLiteral("daw")).toString();
     l.m_setupNote = root.value(QStringLiteral("setupNote")).toString();
     l.m_lampKind = root.value(QStringLiteral("lampKind")).toString();
     // "shift": the modifier's channel; "guards": what it guards by default.
     l.m_shift = quint32(root.value(QStringLiteral("shift")).toInt(-1));
-    l.m_gmTouch = quint32(root.value(QStringLiteral("gmTouch")).toInt(-1));
+    // "gmTouch": a channel, or a list (the first is the touch; the others count too).
+    const QJsonValue gmTouch = root.value(QStringLiteral("gmTouch"));
+    if (gmTouch.isArray())
+    {
+        for (const QJsonValue &v : gmTouch.toArray())
+        {
+            if (l.m_gmTouch == 0xFFFFFFFF)
+                l.m_gmTouch = quint32(v.toInt(-1));
+            else
+                l.m_gmTouchAlso << quint32(v.toInt(-1));
+        }
+    }
+    else
+        l.m_gmTouch = quint32(gmTouch.toInt(-1));
     l.m_touchPickup = root.value(QStringLiteral("touchPickup")).toBool();
     // "shiftLamp": the host lights the Shift key while it is held (the board does not).
     l.m_shiftLamp = root.value(QStringLiteral("shiftLamp")).toBool();
@@ -527,6 +541,9 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
         out << QStringLiteral("shift is on channel %1, which no control has").arg(m_shift);
     if (m_gmTouch != 0xFFFFFFFF && indexOf(m_gmTouch) < 0)
         out << QStringLiteral("gmTouch is on channel %1, which no control has").arg(m_gmTouch);
+    for (quint32 t : m_gmTouchAlso)
+        if (indexOf(t) < 0)
+            out << QStringLiteral("gmTouch is on channel %1, which no control has").arg(t);
     if (m_touchPickup && m_gmTouch == 0xFFFFFFFF)
         out << QStringLiteral("touchPickup needs a gmTouch");
     if (m_shiftLamp && m_shift == 0xFFFFFFFF)

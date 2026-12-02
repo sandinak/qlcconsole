@@ -74,8 +74,8 @@ public:
     /** The chip of @p universe is lit (about a second) after a page change, so a
      *  board with no lamps and no screen still shows it. */
     bool isFlashing(quint32 universe) const { return m_flash.contains(universe); }
-    /** @p universe's board menu (the chip's ▾ or a right-click): Map, Send
-     *  Init Again, Profile ▸, Feedback ▸, Lamp Test, Board Log…, Set Up….
+    /** @p universe's board menu (the chip's ▾ or a right-click): Map, Send to
+     *  Board Again, Profile ▸, Feedback ▸, Lamp Test, Board Log…, Set Up….
      *  Null when it is no board. The caller owns it. */
     QMenu *boardMenu(quint32 universe);
     /** The ▾ beside @p universe's chip (its board menu). */

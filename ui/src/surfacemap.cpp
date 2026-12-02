@@ -1929,8 +1929,33 @@ SurfaceMaps::SurfaceMaps(Doc *doc, QWidget *parent)
     // Live: the board's own input, and what the app sends its lights.
     connect(iom, &InputOutputMap::inputValueChanged, this,
             [this](quint32 u, quint32 ch, uchar v) {
-                if (SurfaceMapView *mv = m_views.value(u))
-                    mv->noteInput(u, ch, v);
+                SurfaceMapView *mv = m_views.value(u);
+                if (mv == nullptr)
+                    return;
+                mv->noteInput(u, ch, v);
+                /* A press no control of the drawing hears: named over the
+                   drawing, so "nothing lit" says what came instead. */
+                QLabel *heard = m_heardLines.value(u);
+                if (heard != nullptr && v > 0 && mv->knows(ch) && heard->property("heard").toBool())
+                {
+                    // A press the map knows: the line is the hint again.
+                    heard->setText(heard->property("hint").toString());
+                    heard->setStyleSheet(QStringLiteral("color: gray;"));
+                    heard->setProperty("heard", false);
+                }
+                if (v > 0 && !mv->knows(ch))
+                    if (QLabel *l = heard)
+                    {
+                        l->setProperty("heard", true);
+                        QString name = m_doc->controlMap()->controlName(u, ch & 0xFFFF);
+                        const int dot = name.indexOf(QStringLiteral(" · "));
+                        if (dot >= 0)
+                            name = name.mid(dot + 3);
+                        l->setText(tr("Heard from the board, not on its map: %1. Its Board Log has every "
+                                      "message; a key that sends this is in another mode or layer than "
+                                      "its profile expects.").arg(name));
+                        l->setStyleSheet(QStringLiteral("color: #b9770e;"));
+                    }
             });
     connect(iom, &InputOutputMap::feedbackSent, this,
             [this](quint32 u, quint32 ch, uchar v) {
@@ -2108,9 +2133,12 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
     addPagesRow(v, block, universe);
     QLabel *hint = new QLabel(tr("Press or move a control on the board: it lights here. Click a control, or "
                                  "its row, to select it; clicking the drawing offers the control a job."), block);
+    hint->setObjectName(QStringLiteral("surfaceMapHeard%1").arg(universe));
+    hint->setProperty("hint", hint->text());
     hint->setWordWrap(true);
     hint->setStyleSheet(QStringLiteral("color: gray;"));
     v->addWidget(hint);
+    m_heardLines.insert(universe, hint);
 
     SurfaceMapView *mv = new SurfaceMapView(m_doc, universe, layout, block);
     QPushButton *labels = new QPushButton(tr("Print Key Labels…"), block);
@@ -2146,6 +2174,7 @@ void SurfaceMaps::rebuild()
     m_roleLines.clear();
     m_titles.clear();
     m_pageLines.clear();
+    m_heardLines.clear();
     m_offers.clear();
     m_setBoxes.clear();
     m_guardBoxes.clear();
@@ -2335,6 +2364,12 @@ void SurfaceMaps::addPagesRow(QVBoxLayout *v, QWidget *block, quint32 universe)
             QMessageBox::warning(block, tr("Import Page Set"),
                                  tr("This page set can't be used on this board:\n%1").arg(why));
     });
+}
+
+QString SurfaceMaps::heardLine(quint32 universe) const
+{
+    const QLabel *l = m_heardLines.value(universe);
+    return l != nullptr ? l->text() : QString();
 }
 
 QString SurfaceMaps::pageLine(quint32 universe) const

@@ -192,9 +192,9 @@ private slots:
      *  track's level with its motor never fighting a hand. Closing the
      *  Timeline goes back to Cues, said. */
     void theIconP1mPagesItsStripsAndPlaysTheTimeline();
-    /** Safety review F1, F7: after a stop in the Timeline mode a bare PLAY
-     *  releases nothing; Shift+PLAY releases it with no GO. */
-    void theP1mTimelineNeverReleasesTheStopWithABarePlay();
+    /** Safety review F1, F7, amended by bench 9.11: after a stop in the
+     *  Timeline mode one PLAY releases it, with no GO and no play. */
+    void theP1mTimelineReleasesTheStopWithOnePlayOnly();
     /** F2: Operate, the Timeline running: STOP alone refused, PLAY / REW /
      *  FF take Shift; stopped or in Design one press. */
     void theP1mTimelineInOperateTakesShift();
@@ -237,6 +237,24 @@ private slots:
     void theFaderPortsMotorIsSentTheMasterAgainOnceItSettles();
     void aMotorSentToAClosedLineDoesNotPickUp();
     void theP1mMasterOffNeverJumpsTheGrandMaster();
+    /** Bench 5414: a hand on the P1-M's master fader is never fought. Its
+     *  touch is heard on note 111 (fader 8's) as on 112; a pause in a move
+     *  sends nothing; with no touch heard a settle never sends the fader
+     *  its own value back, nor does a late change signal; something else
+     *  moving the master is sent once the hand is still. */
+    void theP1mHandOnTheMasterIsNeverFought();
+    /** Review B1: PLAY sits between STOP and RECORD. A PLAY while the chord
+     *  is held, or just after the hand left it, releases nothing (and says
+     *  to let go first); a PLAY after kChordReleaseMs releases. */
+    void theP1mStopIsNotReleasedByAFingerOnPlay();
+    /** Review S1, S3: the Grand Master's touch is the touch of the fader it
+     *  is on (fader 1's when learned there, never the master's 112); a
+     *  touch of fader 8 as group 8 with nothing moved sends no GM motor. */
+    void theGrandMasterTouchIsItsOwnFaders();
+    /** Review S2: a touch-off that never comes holds the GM motor only for
+     *  the expiry; Send to Board Again with a hand on it sends no GM motor
+     *  and says so in the Board Log. */
+    void aLostGrandMasterTouchLetsTheMotorGo();
     void aRestingHandOnANoTouchMotorFaderNeverJumps();
     void onlyABoardThatAsksHasItsShiftLit();
     void theFaderPortsShiftLampNeverStaysLit();

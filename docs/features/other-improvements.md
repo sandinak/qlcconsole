@@ -78,7 +78,7 @@ computer; the chips that report a safety state are always shown (marked
 | **Overrides** (*always*) | Park, Highlight, Hold at end, Quick focus or Blind holding the rig over the show; a click clears them | [Overrides chip](#overrides-chip) |
 | **Test** (*always*) | Test mode holding channels from Connections | [Connections](connections.md) |
 | **Desk: … not patched** (*always*) | This computer's desk (GO, Back, STOP, GM) has a board that this show has not patched yet | [This computer's desk](control-surfaces.md#this-computers-desk) |
-| **APC40**, **FaderPort**, … | One chip per board, never two for one board: its page; **▾** opens its menu (Map, Send Init Again, Lamp Test, Board Log, Set Up) | [A board's menu](control-surfaces.md#a-boards-menu-and-its-board-log) |
+| **APC40**, **FaderPort**, … | One chip per board, never two for one board: its page; **▾** opens its menu (Map, Send to Board Again, Lamp Test, Board Log, Set Up) | [A board's menu](control-surfaces.md#a-boards-menu-and-its-board-log) |
 | **1 board unplugged: APC40 mkII**, **2 boards unplugged** | The boards the show knows that are unplugged, in one grey chip; a click lists each with its universe and what it was set up as. Plug one back and its own chip returns in its place | [Unplugged boards](control-surfaces.md#unplugged-boards) |
 | **Edit Live** (*always*) | A board's page is trimming the running cue | [Edit Live](edit-live.md) |
 | **Programmer** | Values held in the programmer | [The programmer strip](show-tree.md#the-programmer-strip) |

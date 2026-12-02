@@ -25,6 +25,8 @@
 #include <QTimer>
 #include <QFile>
 #include <QSet>
+#include <QDir>
+#include <QRegularExpression>
 #include <climits>
 
 #include "surfacesetup.h"
@@ -40,6 +42,7 @@
 #include "outputpatch.h"
 #include "inputpatch.h"
 #include "qlcioplugin.h"
+#include "deskrecord.h"
 #include "doc.h"
 
 namespace
@@ -175,6 +178,7 @@ SurfaceSetup::SurfaceSetup(Doc *doc)
     connect(iom, &InputOutputMap::universeRemoved, this, [this](quint32 universe) {
         m_checks.remove(universe);
         m_padColours.remove(universe);
+        queueDawCheck();
     });
     connect(iom, &InputOutputMap::inputValueChanged, this,
             [this](quint32 u, quint32 ch, uchar v, const QString &) { slotInput(u, ch, v); });
@@ -470,8 +474,46 @@ bool SurfaceSetup::sendInit(quint32 universe, const QString &why)
     return ok;
 }
 
+QString SurfaceSetup::sendAgainText(quint32 universe) const
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const Spec *s = specOf(universe);
+    QStringList what;
+    if (s != nullptr && !s->init.isEmpty())
+        what << tr("its init (%1)").arg(s->initText);
+    OutputPatch *op = iom->feedbackPatch(universe);
+    if (op != nullptr && op->isPatched())
+    {
+        what << tr("every lamp and motor fader");
+        DeskRecord *desk = m_doc->deskRecord();
+        if (desk != nullptr && desk->rolesOn(universe).contains(DeskRecord::GrandMaster)
+            && desk->isLive(DeskRecord::GrandMaster))
+            what << (desk->grandMasterHandOn() ? tr("the Grand Master's motor: not sent, a hand is on it")
+                                               : tr("the Grand Master's motor"));
+    }
+    return what.join(QStringLiteral(", "));
+}
+
+bool SurfaceSetup::sendToBoardAgain(quint32 universe, const QString &why)
+{
+    const QString what = sendAgainText(universe);
+    if (what.isEmpty())
+        return false;
+    m_boardLog->note(universe, tr("Sent to the board again (%1): %2")
+                                   .arg(why.isEmpty() ? tr("asked") : why, what));
+    sendInit(universe, tr("sent to the board again"));
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    OutputPatch *op = iom->feedbackPatch(universe);
+    // Every lamp owner sends its own again (the Control Map with its motor
+    // faders, the strips, the encoder bank, the desk's Shift lamp and GM motor).
+    if (op != nullptr && op->isPatched() && !iom->isSetupHeld(universe))
+        emit iom->boardLampsReleased(universe);
+    return true;
+}
+
 void SurfaceSetup::slotPatchChanged(quint32 universe)
 {
+    queueDawCheck();        // a board a DAW may grab, set up or gone
     // Another device or profile there: what was read of the last one says nothing.
     if (m_modeWait.remove(universe))
         holdPresses(universe, false);
@@ -1027,3 +1069,250 @@ QString SurfaceSetup::rescanControllers(Doc *doc, QStringList *found)
               "(the APC40 mk2 and many pads need their own adapter), the cable (charge-only "
               "cables carry no data), and the port.");
 }
+
+/****************************************************************************
+ * A DAW that may drive the board too
+ ****************************************************************************/
+
+QString SurfaceSetup::dawProtocolOf(const QString &profileName)
+{
+    if (profileName.isEmpty())
+        return QString();
+    const SurfaceLayout l = SurfaceLayout::forProfile(profileName);
+    if (l.isValid() && !l.daw().isEmpty())
+        return l.daw();
+    /* A board with no layout: what its profile's name says (the
+       Behringer X-Touch family, a BCF2000 in its Mackie Control mode). */
+    /* The X-Touch family speaks Mackie Control only in its MC mode: the
+       X-Touch Mini and Compact in their standard mode (plain notes and CCs)
+       are grabbed by no DAW, unless the profile says "Mackie" / "MC". */
+    static const QRegularExpression mcu(QStringLiteral("mackie|\\bmcu\\b|\\bmc mode\\b|p1-?m\\b"),
+                                        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression xtouch(QStringLiteral("x-?touch(?! ?(mini|compact))"),
+                                           QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression hui(QStringLiteral("\\bhui\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression fp(QStringLiteral("faderport"), QRegularExpression::CaseInsensitiveOption);
+    if (mcu.match(profileName).hasMatch() || xtouch.match(profileName).hasMatch())
+        return QStringLiteral("Mackie Control");
+    if (hui.match(profileName).hasMatch())
+        return QStringLiteral("HUI");
+    if (fp.match(profileName).hasMatch())
+        return QStringLiteral("FaderPort");
+    return QString();
+}
+
+QList<SurfaceSetup::Daw> SurfaceSetup::dawsIn(const QStringList &processNames)
+{
+    struct Known
+    {
+        const char *pattern;    // on the process name, lower case, no ".exe"
+        const char *name;
+        const char *remedy;
+    };
+    static const Known known[] = {
+        { "^logic ?pro", QT_TRANSLATE_NOOP("SurfaceSetup", "Logic Pro"),
+          QT_TRANSLATE_NOOP("SurfaceSetup", "remove the board in Logic Pro's Control Surfaces Setup") },
+        { "^mainstage", QT_TRANSLATE_NOOP("SurfaceSetup", "MainStage"),
+          QT_TRANSLATE_NOOP("SurfaceSetup", "remove the board in MainStage's Control Surfaces Setup") },
+        { "^(ableton ?live|live$)", QT_TRANSLATE_NOOP("SurfaceSetup", "Ableton Live"),
+          QT_TRANSLATE_NOOP("SurfaceSetup", "set its Control Surface to None in Live's Link, Tempo & MIDI settings") },
+        { "^pro ?tools", QT_TRANSLATE_NOOP("SurfaceSetup", "Pro Tools"),
+          QT_TRANSLATE_NOOP("SurfaceSetup", "remove the board in Pro Tools' Peripherals ▸ MIDI Controllers") },
+        { "^cubase", QT_TRANSLATE_NOOP("SurfaceSetup", "Cubase"),
+          QT_TRANSLATE_NOOP("SurfaceSetup", "remove the board in Cubase's Studio Setup") },
+        { "^nuendo", QT_TRANSLATE_NOOP("SurfaceSetup", "Nuendo"),
+          QT_TRANSLATE_NOOP("SurfaceSetup", "remove the board in Nuendo's Studio Setup") },
+        { "^studio ?one", QT_TRANSLATE_NOOP("SurfaceSetup", "Studio One"),
+          QT_TRANSLATE_NOOP("SurfaceSetup", "remove the board in Studio One's External Devices") },
+        { "^reaper", QT_TRANSLATE_NOOP("SurfaceSetup", "Reaper"),
+          QT_TRANSLATE_NOOP("SurfaceSetup", "remove the board in Reaper's Control/OSC/Web preferences") },
+        { "^bitwig", QT_TRANSLATE_NOOP("SurfaceSetup", "Bitwig Studio"),
+          QT_TRANSLATE_NOOP("SurfaceSetup", "remove the board in Bitwig Studio's Controllers settings") },
+        { "^digital ?performer", QT_TRANSLATE_NOOP("SurfaceSetup", "Digital Performer"),
+          QT_TRANSLATE_NOOP("SurfaceSetup", "remove the board in Digital Performer's Control Surface Setup") },
+    };
+    static const QList<QRegularExpression> patterns = []() {
+        QList<QRegularExpression> out;
+        for (const Known &k : known)
+            out << QRegularExpression(QString::fromLatin1(k.pattern));
+        return out;
+    }();
+    QList<Daw> out;
+    for (int i = 0; i < int(sizeof(known) / sizeof(known[0])); ++i)
+    {
+        const Known &k = known[i];
+        const QRegularExpression &re = patterns.at(i);
+        for (QString p : processNames)
+        {
+            p = p.trimmed().toLower();
+            if (p.endsWith(QLatin1String(".exe")))
+                p.chop(4);
+            if (re.match(p).hasMatch())
+            {
+                out << Daw{ tr(k.name), tr(k.remedy) };
+                break;
+            }
+        }
+    }
+    return out;
+}
+
+void SurfaceSetup::setDawCheckMs(int ms)
+{
+    m_dawCheckMs = ms;
+    if (m_dawTimer != nullptr && m_dawTimer->isActive())
+        m_dawTimer->start(ms);
+}
+
+void SurfaceSetup::queueDawCheck()
+{
+    if (m_dawCheckQueued)
+        return;
+    m_dawCheckQueued = true;
+    QTimer::singleShot(0, this, [this]() {
+        m_dawCheckQueued = false;
+        checkDaws();
+    });
+}
+
+void SurfaceSetup::checkDaws()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    // The boards set up here that speak a protocol a DAW grabs.
+    QHash<quint32, QString> boards;
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+    {
+        const InputPatch *ip = iom->inputPatch(u);
+        if (ip == nullptr || ip->plugin() == nullptr || ip->profileName().isEmpty())
+            continue;
+        if (!dawProtocolOf(ip->profileName()).isEmpty())
+            boards.insert(u, ip->profileName());
+    }
+    QList<Daw> daws;
+    if (!boards.isEmpty())
+    {
+        // Nothing read, no timer, while no such board is set up.
+        ++m_dawChecks;
+        daws = dawsIn(m_processLister ? m_processLister() : runningProcessNames());
+        if (m_dawTimer == nullptr)
+        {
+            m_dawTimer = new QTimer(this);
+            connect(m_dawTimer, &QTimer::timeout, this, &SurfaceSetup::checkDaws);
+        }
+        if (!m_dawTimer->isActive())
+            m_dawTimer->start(m_dawCheckMs);
+    }
+    else if (m_dawTimer != nullptr)
+        m_dawTimer->stop();
+
+    QSet<quint32> all(boards.keyBegin(), boards.keyEnd());
+    for (auto it = m_dawWarnings.constBegin(); it != m_dawWarnings.constEnd(); ++it)
+        all.insert(it.key());
+    for (quint32 u : std::as_const(all))
+    {
+        QString text;
+        if (boards.contains(u) && !daws.isEmpty())
+        {
+            const SurfaceLayout l = SurfaceLayout::forProfile(boards.value(u));
+            const QString board = l.isValid() ? l.shortName() : boards.value(u);
+            if (daws.size() == 1)
+                text = tr("%1: %2 is running and may also drive this board. Quit it, or %3.")
+                           .arg(board, daws.first().name, daws.first().remedy);
+            else
+            {
+                QStringList names;
+                for (const Daw &d : std::as_const(daws))
+                    names << d.name;
+                text = tr("%1: %2 are running and may also drive this board. Quit them, or remove the "
+                          "board in each one's control surface settings.")
+                           .arg(board, names.join(QStringLiteral(", ")));
+            }
+        }
+        if (text == m_dawWarnings.value(u))
+            continue;
+        const bool had = m_dawWarnings.contains(u);
+        if (text.isEmpty())
+            m_dawWarnings.remove(u);
+        else
+            m_dawWarnings.insert(u, text);
+        if (!text.isEmpty())
+            m_boardLog->note(u, text);
+        else if (had && boards.contains(u))
+            m_boardLog->note(u, tr("No DAW that may drive this board is running now."));
+        emit dawWarningChanged(u);
+    }
+}
+
+/* The process list, per platform. Last in the file: the system headers it
+   needs (windows.h above all) touch nothing else here. */
+/* A test program never reads this computer's processes (testguard sets
+   QLC_TEST_NO_PROCESS_LIST: a DAW open on a gate host must not change a
+   test); a test that wants some gives its own (setProcessLister()). */
+static bool processListOff()
+{
+    return qEnvironmentVariableIntValue("QLC_TEST_NO_PROCESS_LIST") == 1;
+}
+
+#if defined(Q_OS_MACOS)
+#include <sys/param.h>
+#include <libproc.h>
+#include <vector>
+QStringList SurfaceSetup::runningProcessNames()
+{
+    QStringList out;
+    if (processListOff())
+        return out;
+    const int n = proc_listallpids(nullptr, 0);
+    if (n <= 0)
+        return out;
+    std::vector<pid_t> pids(size_t(n) + 64);
+    const int got = proc_listallpids(pids.data(), int(pids.size() * sizeof(pid_t)));
+    char name[2 * MAXCOMLEN + 1];
+    for (int i = 0; i < got && i < int(pids.size()); ++i)
+        if (pids[size_t(i)] > 0 && proc_name(pids[size_t(i)], name, sizeof(name)) > 0)
+            out << QString::fromUtf8(name);
+    return out;
+}
+#elif defined(Q_OS_WIN)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <tlhelp32.h>
+QStringList SurfaceSetup::runningProcessNames()
+{
+    QStringList out;
+    if (processListOff())
+        return out;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE)
+        return out;
+    PROCESSENTRY32W e;
+    e.dwSize = sizeof(e);
+    for (BOOL ok = Process32FirstW(snap, &e); ok; ok = Process32NextW(snap, &e))
+        out << QString::fromWCharArray(e.szExeFile);
+    CloseHandle(snap);
+    return out;
+}
+#else
+QStringList SurfaceSetup::runningProcessNames()
+{
+    QStringList out;
+    if (processListOff())
+        return out;
+    // Linux: /proc/<pid>/comm (elsewhere there is no /proc: none found).
+    const QDir proc(QStringLiteral("/proc"));
+    for (const QString &pid : proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+    {
+        if (pid.isEmpty() || !pid.at(0).isDigit())
+            continue;
+        QFile f(proc.filePath(pid + QStringLiteral("/comm")));
+        if (f.open(QIODevice::ReadOnly))
+            out << QString::fromUtf8(f.readAll()).trimmed();
+    }
+    return out;
+}
+#endif
