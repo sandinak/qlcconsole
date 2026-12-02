@@ -39,6 +39,7 @@
 #include "desksetupwindow.h"
 #include "surfacemap.h"
 #include <QTabWidget>
+#include <QScrollArea>
 #include "inputoutputmap.h"
 #include "ioplugincache.h"
 #include "iopluginstub.h"
@@ -538,7 +539,7 @@ void DeskSetup_Test::deskSetUpWindowShots()
     QVERIFY(desk->learn(D::Go));
     send(0, 202, 127);
     send(0, 202, 0);
-    settle();
+    QTest::qWait(150);
     DeskSetupWindow *w = DeskSetupWindow::open(m_doc, nullptr);
     QVERIFY(w != nullptr);
     for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
@@ -567,11 +568,11 @@ void DeskSetup_Test::deskSetUpWindowShots()
         scroll.setWidget(hub);
         scroll.resize(sz.width() - 240, sz.height() - 120);
         scroll.show();
-        settle();
+        QTest::qWait(150);
         for (const QString &page : { QStringLiteral("surfacesRolesPage"), QStringLiteral("surfacesHazardsPage") })
         {
             hub->showTab(page);
-            settle();
+            QTest::qWait(150);
             if (page == QLatin1String("surfacesRolesPage"))
                 scroll.ensureWidgetVisible(hub->deskPanel()->exportButton());
             QVERIFY(scroll.grab().save(out.absoluteFilePath(QString("hub-%1-%2-%3x%4.png")
