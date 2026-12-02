@@ -12570,7 +12570,7 @@ bool StructureStudioView::hazardNamed(quint32 fid) const
 }
 
 /* A name on a dark backing, so it reads over a ring, a plume or the rig. */
-static void ssvBackedName(QPainter &p, const QPointF &at, const QString &text)
+static QRectF ssvBackedName(QPainter &p, const QPointF &at, const QString &text)
 {
     const QFontMetricsF fm(p.font());
     const QRectF r(at.x() - 3, at.y() - fm.ascent() - 1, fm.horizontalAdvance(text) + 6, fm.height() + 2);
@@ -12579,6 +12579,7 @@ static void ssvBackedName(QPainter &p, const QPointF &at, const QString &text)
     p.drawRoundedRect(r, 3, 3);
     p.setPen(QColor(225, 228, 235));
     p.drawText(at, text);
+    return r;
 }
 
 void StructureStudioView::drawHazards(QPainter &p) const
@@ -12602,7 +12603,7 @@ void StructureStudioView::drawHazards(QPainter &p) const
             const QPointF c = w2s(fixtureCentre(fid));
             const QRectF r(c.x() + 12, c.y() - 16, 8.0 * fx->name().size() + 6, 16);
             if (claimNameSpace(r))
-                ssvBackedName(p, QPointF(c.x() + 12, c.y() - 4), fx->name());
+                m_nameLabels << ssvBackedName(p, QPointF(c.x() + 12, c.y() - 4), fx->name());
         }
     }
     for (quint32 fid : hazards)
@@ -12655,7 +12656,7 @@ void StructureStudioView::drawHazards(QPainter &p) const
         }
         HazardViz::drawState(p, c, s);
         if (namesEveryone() || m_highlight.contains(fid))
-            ssvBackedName(p, QPointF(c.x() + HazardViz::kRingRadius + 8, c.y() + 4), fx->name());
+            m_nameLabels << ssvBackedName(p, QPointF(c.x() + HazardViz::kRingRadius + 8, c.y() + 4), fx->name());
     }
     p.restore();
 }
