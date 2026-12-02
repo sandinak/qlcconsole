@@ -221,7 +221,7 @@ public:
     /** The beat grid at @p ms: a beat's length and where beat 0 falls (ms),
      *  and the beats in a bar. Inside a song with its own tempo (in a BPM
      *  division) the song's, else the show's division (Time: a beat is
-     *  the half second mark, a bar the second). */
+     *  the ruler's half second mark at this zoom, a bar the labelled one). */
     void beatGridAt(quint32 ms, double *beatMs, double *originMs, int *beatsPerBar) const;
 
     /** @p ms on the nearest line of the snap division there (whatever the

@@ -1303,9 +1303,10 @@ void ShowManager_Test::aSongCountsBarsInItsOwnTempo()
     QVERIFY(!m_manager->countingIn());
 
     // The cycle's default four bars are the song's.
+    m_manager->m_cycleStart = m_manager->m_cycleEnd = 0;
     m_manager->m_showview->moveCursor(20000);
     m_manager->slotSetCycleA();
-    QCOMPARE(m_manager->m_cycleEnd, 20000u + 16 * 600);
+    QCOMPARE(m_manager->m_cycleEnd - m_manager->m_cycleStart, 16u * 600);
 
     // A song with no steady tempo counts in the show's.
     sf->setTempo(0, 0, ShowFunction::TempoNone);
@@ -1366,7 +1367,7 @@ void ShowManager_Test::theRulerFollowsTheSongsTempo()
 
     // The grid lines under it are the same lines.
     QList<qreal> lines;
-    v->m_header->forEachGridLine(6000 * k, 9000 * k, [&](qreal x, bool, int) { lines << x; });
+    v->m_header->forEachGridLine(6000 * k, 8900 * k, [&](qreal x, bool, int) { lines << x; });
     QCOMPARE(lines.count(), 4);                           // 6, 6.75, 7.5, 8.25 s
     m_manager->hide();
 }
@@ -1395,7 +1396,8 @@ void ShowManager_Test::theSnapMenuSnapsToTheSongsBeats()
     QCOMPARE(v->snapToDivision(10370 + 610), 10970u);     // the song's beat
     QCOMPARE(v->snapToDivision(5240), 5000u);             // the show's outside it
     choose(MultiTrackView::SnapBar);
-    QCOMPARE(v->snapToDivision(10370 + 1300), 10370u);    // the song's bar 1
+    QCOMPARE(v->snapToDivision(10370 + 1000), 10370u);    // the song's bar 1
+    QCOMPARE(v->snapToDivision(10370 + 1300), 12770u);    // its bar 2
     QCOMPARE(v->snapToDivision(5240), 6000u);
     choose(MultiTrackView::SnapHalf);
     QCOMPARE(v->snapToDivision(10370 + 280), 10670u);

@@ -921,9 +921,13 @@ bool MultiTrackView::snapBypassed()
 
 void MultiTrackView::beatGridAt(quint32 ms, double *beatMs, double *originMs, int *beatsPerBar) const
 {
+    // Time: the ruler's half second marks at this zoom (a mark is wider in
+    // time zoomed out), a bar the labelled ones
     double beat = 500.0;
     double origin = 0.0;
     int bar = 2;
+    if (m_header != NULL && m_header->pxPerMs() > 0.0)
+        beat = double(m_header->getTimeStep()) / m_header->pxPerMs();
     if (m_header != NULL && m_header->getTimeDivisionType() != Show::Time)
     {
         beat = 60000.0 / double(qMax(1, m_header->getBPMValue()));
