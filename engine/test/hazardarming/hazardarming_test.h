@@ -64,6 +64,31 @@ private slots:
     /** The output ended (a cue that sets it out, the emergency stop): the
      *  hold no longer matters, the next call starts it again. */
     void theOutputEndedStartsTheCycleAgain();
+    /* The safety review of 52baf8993 (each fails there). */
+    /** B1: a cue that sets the jet out and follows at once into one that
+     *  fires it again, its grant not yet run: the next never inherits the
+     *  span -- skipped, and the call after it REFUSED (the hold still down). */
+    void aFollowAtOnceNeverCarriesTheSpan();
+    /** S1: a let-go between a step and its grant grants nothing; a press
+     *  after never fires it (Spotter may resume off), no "resumed". */
+    void aLetGoBeforeTheGrantNeverFires();
+    /** S2: a press counts for the cue it was called for: a jump to
+     *  another cue that fires it skips it; a call moved by LOAD to a cue
+     *  firing the same hazard keeps READY, one withdrawn then called again
+     *  is REFUSED. */
+    void aPressCountsForItsOwnCue();
+    /** S2: a plain Stop then GO starts the list again: the call is made
+     *  again and the hold still down is REFUSED. Back to a cue that sets it
+     *  out ends its span the same way. */
+    void stopThenGoAndBackCallAgain();
+    /** S4: one Hold for two hazards: the jet in its span, the next cue
+     *  calls the flame -- REFUSED, saying the Hold is in use for the jet. */
+    void oneHoldForTwoHazardsSaysItIsInUse();
+    /** Kill and the emergency stop forget READY. */
+    void killAndTheEmergencyStopForgetReady();
+    /** A cue's sub-cue on Sub GO is called, readied and fired. */
+    void aSubGoSubCueIsCalled();
+
     /** A cue reached while not held skips the burst: the footer says
      *  "CO2 jet skipped — not held", and a hold after fires nothing. */
     void aCueReachedUnheldSkipsTheBurst();
@@ -179,6 +204,11 @@ private slots:
 private:
     void setHold(quint32 cue, uint ms);
     quint32 jetSubCues();
+    /** Cue @p cue sets group @p group to palette @p palette (by names) */
+    bool setLevel(quint32 cue, const char *group, const char *palette);
+    /** A GO, its step taken on another thread with the main thread's event
+     *  loop held back (as a busy GUI does): @p ticks timer ticks there. */
+    void goOffThread(int ticks);
     void fadeAndStopThenRestart(bool byGo);
     void tick(int n = 1);
     int at(const char *fixture);
