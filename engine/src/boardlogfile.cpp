@@ -96,7 +96,7 @@ bool BoardLogWriter::openFile(const QString &board, Open &o)
     const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
     QString name = QStringLiteral("%1-%2.log").arg(board, stamp);
     for (int n = 1; QFileInfo::exists(m_dir + QLatin1Char('/') + name); ++n)
-        name = QStringLiteral("%1-%2-%3.log").arg(board, stamp).arg(n);
+        name = QStringLiteral("%1-%2-%3.log").arg(board, stamp).arg(n, 4, 10, QLatin1Char('0'));
     o.file.setFileName(m_dir + QLatin1Char('/') + name);
     if (!o.file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
         return false;
