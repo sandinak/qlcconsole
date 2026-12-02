@@ -324,20 +324,27 @@ void HazardViz_Test::theViewDrawsTheColoursAndTheBurstOnlyWhileLive()
     QCOMPARE(view->hazardsDrawn().value(jet), int(HazardViz::Firing) + 16);   // the effect too
     QVERIFY2(ringHits(img, c, HazardViz::kRingRadius, kRed) > 12, "no red ring");
 
-    k->setHazardHold(false);                           // the output drops
-    tick(3);
-    img = frame();
-    QCOMPARE(view->hazardsDrawn().value(jet) & 16, 0);   // no plume once it is not live
-    QCOMPARE(ringHits(img, c, HazardViz::kRingRadius, kRed), 0);
-
-    // Held again within the cue: it is out again (the deadman), and the
-    // angled view draws its plume while it is live.
-    k->setHazardHold(true);
-    tick(3);
+    // The angled view draws its plume while it is live.
     view->setPlane(StructureStudioView::Angled);
     host.update();
     img = frame();
     QCOMPARE(view->hazardsDrawn().value(jet), int(HazardViz::Firing) + 16);
+
+    // Let go mid-cue (no "Spotter may resume"): the output drops and it is
+    // CUT for the rest of its cue -- no plume, no ring, and pressed again it
+    // stays off and is not yellow.
+    k->setHazardHold(false);
+    tick(3);
+    img = frame();
+    QVERIFY(k->hazardCutBySpotter(jet));
+    QCOMPARE(view->hazardsDrawn().value(jet) & 16, 0);
+    QCOMPARE(view->hazardsDrawn().value(jet), int(HazardViz::Idle));
+    k->setHazardHold(true);
+    tick(3);
+    img = frame();
+    QVERIFY(!k->hazardLive(jet));
+    QCOMPARE(view->hazardsDrawn().value(jet), int(HazardViz::Idle));
+    k->setHazardHold(false);
 }
 
 void HazardViz_Test::fixtureNamesToggle()
