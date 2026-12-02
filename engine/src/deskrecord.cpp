@@ -1500,6 +1500,13 @@ bool DeskRecord::chordInput(quint32 universe, quint32 channel, uchar value)
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
         ss->boardLog()->note(universe, tr("STOP: both chord keys are down, the desk stops"));
     stopPressed(ck, value);
+    /* How it is let go, said at once (bench 9.11, the P1-M: its SHIFT is a
+       touchscreen panel, not always up). A chord board's release is one
+       press of its GO unless its map asks for Shift. */
+    if (!shiftGuardsRelease(universe) && isLive(Go) && m_universes[Go] == universe
+        && m_doc->outputRuleKeeper() != nullptr && m_doc->outputRuleKeeper()->emergencyStopped())
+        emit fired(tr("%1: stopped. %2 releases the stop.")
+                       .arg(lay.shortName(), controlName(universe, m_bindings[Go].channel).toUpper()));
     return true;
 }
 

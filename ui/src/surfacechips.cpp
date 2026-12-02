@@ -388,6 +388,8 @@ void SurfaceChips::rebuild()
         if (!daw.isEmpty())
             tip = daw + QStringLiteral("\n") + tip;
         b->setProperty("dawWarning", !daw.isEmpty());
+        if (!daw.isEmpty())
+            b->setIcon(boardIcon(QColor(0x1d, 0x1d, 0x1d)));     // dark on the yellow, in either theme
         b->setToolTip(tip);
         b->installEventFilter(this);
         b->setAccessibleName(tr("Map of the %1").arg(layout.name()));

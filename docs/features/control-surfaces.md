@@ -417,6 +417,10 @@ a click opens its map.
 - **Live.** Press or move a control on the board: it lights on the map, a
   fader or a knob with where it is now. The GM shows **Pick up** while it
   waits for the fader (see [A fader is picked up before it follows](#a-fader-is-picked-up-before-it-follows)).
+  A press that no control on the drawing hears lights nothing; the line over
+  the drawing then names what came (*Heard from the board, not on its map:
+  Note 120 …*): the board is in another mode or layer than its profile
+  expects (on the P1-M, another iMap layer).
 - **The lights.** Each light on the map is what the app last sent the
   board (its colour on the APC40's pads): if the map and the board differ,
   the board did not take what it was sent.
@@ -892,11 +896,13 @@ and the footer says so. **TRACK** is lit in Timeline mode.
   RECORD stops.* The two keys count in either order. The P1-M's **SHIFT** is
   a panel on its touchscreen, so it is not asked for the stop (it was, and the
   stop worked only while the layer holding the SHIFT panel was showing).
-  After a stop, **SHIFT + PLAY** releases it, and a bare **PLAY** never does
-  (in either mode; in the Timeline mode it plays nothing either). In the
-  Timeline mode **SHIFT + PLAY** only releases the stop (*Stop released*):
-  the Run tab's list does not GO. **Releasing a stop needs Shift** is the
-  map's option, as on the FaderPort 2; the stop's own two keys are not an
+  After a stop the footer says *P1-M: stopped. PLAY releases the stop.*:
+  one press of **PLAY** releases it (and GOes), as on the MaizeDMX and the
+  PMJ, whose stop is a chord too -- the SHIFT panel is not on every layer
+  (bench 9.11). In the Timeline mode **PLAY** only releases the stop
+  (*Stop released*): the Run tab's list does not GO and the Timeline does
+  not play. **Releasing a stop needs Shift** is the map's option (off on
+  the P1-M); the stop's own two keys are not an
   option (in Connections ▸ Devices its stop reads *Stop takes two keys*, with
   nothing to untick). The keyboard's and
   the footer's stop stay one press.
@@ -1000,7 +1006,7 @@ left and right notes 46-49; Track (the mode key) note 40; F1-F8 notes
 MIDI table of its own, and older firmware names the ports with its version
 (*iCON P1-M V1.02 Port 1*; on Windows *P1-M V1.02*), which also match. Which
 key iMap sends as Shift (note 70) is not printed in iCON's manual: if
-**SHIFT + PLAY** does not release a stop, open **▾ ▸ Board Log…**, press the key you
+**SHIFT + BANK** does not step the V-Pots, open **▾ ▸ Board Log…**, press the key you
 expect to be Shift, and read its **IN** line; the same for **TRACK** (note
 40) and **F1**-**F8**. The scribble strip message is the Mackie one (`F0 00
 00 66 14 12 00`, 8 names of 7 characters, `F7`). Of the four ports, iCON's
@@ -2249,9 +2255,8 @@ Unplug the board first if it is plugged in.
 11. **The stop takes two keys.** Press **STOP** alone. *Expect:* nothing
     stops; the footer says *P1-M: STOP + RECORD stops.* Press **STOP** and
     **RECORD** together (either first), on any touchscreen layer. *Expect:*
-    ALL OFF. **SHIFT + STOP** does not stop. Press **PLAY** alone. *Expect:* the
-    stop stays; *P1-M: stopped. Shift+Play releases the stop.* Hold
-    **SHIFT** and press **PLAY**. *Expect:* released, GO.
+    ALL OFF and the footer *P1-M: stopped. PLAY releases the stop.* **SHIFT +
+    STOP** does not stop. Press **PLAY** alone. *Expect:* released, GO.
 12. **F keys.** Press **F1**. *Expect:* Sub GO (or the footer says there is
     no sub-cue). Switch to Operate. Tap **F6**. *Expect:* no blackout; the
     footer says to hold it. Hold **F6** for a second. *Expect:* the stage
@@ -2281,9 +2286,8 @@ Unplug the board first if it is plugged in.
     **CHANNEL ▶**: *Timeline · 2-9*, the strips move by one track.
 17. **The stop in the Timeline.** With the Timeline playing, hold **STOP**
     and press **RECORD**. *Expect:* ALL OFF (the emergency stop, not the
-    Timeline's stop). Press **PLAY** alone. *Expect:* the stop stays, the
-    Timeline does not play. Hold **SHIFT** and press **PLAY**. *Expect:* the
-    footer *Stop released*; the Run tab's list does not GO.
+    Timeline's stop). Press **PLAY** alone. *Expect:* the footer *Stop
+    released*; the Timeline does not play and the Run tab's list does not GO.
 18. **Operate while it runs.** Switch to Operate and press **PLAY**
     (stopped, one press plays it).
     Press **REW**, **FF** and **PLAY** one by one. *Expect:* none moves or
@@ -2325,7 +2329,15 @@ Unplug the board first if it is plugged in.
     strips' lamps and faders 1-7 go back to the show's groups, fader 8
     (Master lit) to the Grand Master, and the Board Log says *Sent to the
     board again (asked from its chip): …*.
-24. **Undo.** Click the notice's **Undo** (or unplug, replug and repeat to
+24. **The keys on the map.** Open **Connections ▸ Control surfaces** with
+    the P1-M's map showing. Press each key and each touchscreen panel
+    (SHIFT, TRACK, F1-F8, and the others on each layer). *Expect:* each
+    lights on the map as you press it. A panel that lights nothing makes
+    the line over the drawing say *Heard from the board, not on its map: …*
+    with its note: copy that line (or the Board Log) into a bug report. If a
+    panel lights nothing and that line does not change either, the panel
+    sends on another of the board's ports (Port 2-4): say which layer.
+25. **Undo.** Click the notice's **Undo** (or unplug, replug and repeat to
     get it again). *Expect:* the universe is let go, the faders, MUTE and F
     keys have no jobs in the map, the Encoder bank is off, and the board is
     not set up again by itself until you patch it by hand.

@@ -2885,9 +2885,17 @@ void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
     QCOMPARE(refused.count(), 1);
     QCOMPARE(refused.first().first().toString(), QStringLiteral("P1-M: STOP + RECORD stops."));
+    QSignalSpy fired(desk, &DeskRecord::fired);
     QVERIFY(p1m.chord({ QStringLiteral("Stop"), QStringLiteral("Record") }));
     settle();
     QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
+    // Bench 9.11: how it is let go is said at once, and one PLAY releases it (and GOes).
+    QVERIFY(!fired.isEmpty());
+    QCOMPARE(fired.last().first().toString(), QStringLiteral("P1-M: stopped. PLAY releases the stop."));
+    QVERIFY(p1m.tap(QStringLiteral("Play")));
+    settle();
+    QVERIFY2(!m_doc->outputRuleKeeper()->emergencyStopped(), "one PLAY did not release the P1-M's stop");
+    QCOMPARE(int(commands.count(int(ShowControl::Go))), 2);
 
     // Undo: let go, and what the set-up gave the show goes too.
     QVERIFY(ap->undo(u));
@@ -3275,10 +3283,11 @@ struct FakeTimeline
     }
 };
 
-/* Safety review F1, F7: after an emergency stop in the Timeline mode a bare
-   PLAY neither plays the Timeline nor releases the stop; Shift+PLAY
-   releases it and GOes nothing. */
-void SurfaceSim_Test::theP1mTimelineNeverReleasesTheStopWithABarePlay()
+/* Safety review F1, F7, amended by bench 9.11 (the P1-M's SHIFT is a
+   touchscreen panel, not on every layer): after an emergency stop in the
+   Timeline mode one press of PLAY releases the stop and does nothing else
+   -- no GO of the Run tab's list, no play of the Timeline. */
+void SurfaceSim_Test::theP1mTimelineReleasesTheStopWithOnePlayOnly()
 {
     const quint32 u = plugP1m(m_doc, m_stub, 3);
     QVERIFY(u != UINT_MAX);
@@ -3300,14 +3309,9 @@ void SurfaceSim_Test::theP1mTimelineNeverReleasesTheStopWithABarePlay()
     QVERIFY(p1m.chord({ QStringLiteral("Record"), QStringLiteral("Stop") }));
     settle();
     QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
-    // A bare PLAY: the stop stays, the Timeline does not play.
-    QVERIFY(p1m.tap(QStringLiteral("Play")));
-    settle();
-    QVERIFY2(m_doc->outputRuleKeeper()->emergencyStopped(), "a bare PLAY released the emergency stop");
-    QCOMPARE(tl.plays, 0);
-    // Shift+PLAY: released, said; no GO of the Run tab's list, no play.
+    // One PLAY: released, said; no GO of the Run tab's list, no play.
     QSignalSpy fired(m_doc->deskRecord(), &DeskRecord::fired);
-    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Play") }));
+    QVERIFY(p1m.tap(QStringLiteral("Play")));
     settle();
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
     QCOMPARE(int(commands.count(int(ShowControl::Go))), 0);

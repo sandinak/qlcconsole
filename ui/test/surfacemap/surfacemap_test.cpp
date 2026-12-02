@@ -3214,6 +3214,37 @@ void SurfaceMap_Test::aDawRunningTurnsTheChipYellow()
     ss->setProcessLister(nullptr);
 }
 
+void SurfaceMap_Test::everyP1mKeyLightsOnItsMap()
+{
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 0, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    QVERIFY2(maps.heardLine(0).startsWith(QStringLiteral("Press or move a control")), qPrintable(maps.heardLine(0)));
+    int keys = 0, panels = 0;
+    for (const SurfaceLayout::Control &c : mv->layout().controls())
+    {
+        if (c.isFader() || c.turns() || c.kind == SurfaceLayout::Indicator)
+            continue;
+        QVERIFY2(p1m.tap(QStringLiteral("#%1").arg(c.channel)), qPrintable(p1m.lastError()));
+        settle();
+        QVERIFY2(mv->isHighlighted(c.channel),
+                 qPrintable(QStringLiteral("%1 (channel %2) pressed, not lit on the map").arg(c.face).arg(c.channel)));
+        ++keys;
+        panels += c.shape == SurfaceLayout::Panel ? 1 : 0;
+    }
+    QVERIFY2(keys > 40 && panels >= 10, qPrintable(QStringLiteral("%1 keys, %2 panels").arg(keys).arg(panels)));
+    QVERIFY2(maps.heardLine(0).startsWith(QStringLiteral("Press or move a control")), qPrintable(maps.heardLine(0)));
+    // A note the drawing has no control for (another layer of iMap): named, not silent.
+    QVERIFY(p1m.noteOn(1, 120, 127));
+    settle();
+    QVERIFY2(maps.heardLine(0).startsWith(QStringLiteral("Heard from the board, not on its map:")),
+             qPrintable(maps.heardLine(0)));
+}
+
 void SurfaceMap_Test::sendToBoardAgainPutsTheP1mRight()
 {
     m_stub->m_hasFeedback = true;

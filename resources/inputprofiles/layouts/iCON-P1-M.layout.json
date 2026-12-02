@@ -13,12 +13,11 @@
     "timeline": [5, "a track per fader, transport, jog"],
     "build": [4, "8 turn knobs (no light rings)"]
   }},
-  "setupNote": "On the P1-M fader 8 is group 8, and the strips bank by 8. The Grand Master works only while the board's Master key is lit: fader 8 then sends the master fader (MIDI channel 9) and moves the Grand Master, not group 8; with Master off the Grand Master stays where it was. SHIFT, TRACK and F1-F8 are panels on its touchscreen, so the F-key jobs and the Shift + PLAY that releases a stop work only while the iMap layer showing those panels is up. STOP + RECORD, pressed together, stops on every layer.",
+  "setupNote": "On the P1-M fader 8 is group 8, and the strips bank by 8. The Grand Master works only while the board's Master key is lit: fader 8 then sends the master fader (MIDI channel 9) and moves the Grand Master, not group 8; with Master off the Grand Master stays where it was. SHIFT, TRACK and F1-F8 are panels on its touchscreen, so the F-key jobs work only while the iMap layer showing those panels is up. STOP + RECORD, pressed together, stops on every layer, and one press of PLAY releases the stop.",
   "width": 18.0,
   "height": 9.07,
   "shift": 198,
   "gmTouch": [240, 239],
-  "guards": ["release"],
   "guardWords": {"stop": "STOP + RECORD"},
   "stopChord": [221, 223],
   "pages": [],

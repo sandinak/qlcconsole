@@ -192,9 +192,9 @@ private slots:
      *  track's level with its motor never fighting a hand. Closing the
      *  Timeline goes back to Cues, said. */
     void theIconP1mPagesItsStripsAndPlaysTheTimeline();
-    /** Safety review F1, F7: after a stop in the Timeline mode a bare PLAY
-     *  releases nothing; Shift+PLAY releases it with no GO. */
-    void theP1mTimelineNeverReleasesTheStopWithABarePlay();
+    /** Safety review F1, F7, amended by bench 9.11: after a stop in the
+     *  Timeline mode one PLAY releases it, with no GO and no play. */
+    void theP1mTimelineReleasesTheStopWithOnePlayOnly();
     /** F2: Operate, the Timeline running: STOP alone refused, PLAY / REW /
      *  FF take Shift; stopped or in Design one press. */
     void theP1mTimelineInOperateTakesShift();

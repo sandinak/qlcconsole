@@ -188,6 +188,10 @@ private slots:
      *  tooltip and the Board Log, and goes when the DAW quits. Shots at
      *  1024, 1440 and 1920, light and dark (QLC_SHOT_DIR). */
     void aDawRunningTurnsTheChipYellow();
+    /** Bench 9.11 ("nothing in the screen buttons changed"): every key and
+     *  touchscreen panel of the P1-M lights on its map when pressed, and a
+     *  press the map has no control for is named over the drawing. */
+    void everyP1mKeyLightsOnItsMap();
     /** Send to Board Again on the P1-M (no init): its lamps and the Grand
      *  Master's motor again, said in its tooltip and Board Log. */
     void sendToBoardAgainPutsTheP1mRight();
