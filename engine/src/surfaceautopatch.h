@@ -150,6 +150,17 @@ public:
      *  The patch, feedback and profile records do not count: they are what
      *  the auto set-up makes. Boards with a live input are asked too. */
     QStringList usedBy(quint32 universe) const;
+    /** What @p universe holds, for the footer and the Connections lists. */
+    enum BoardState
+    {
+        NoBoard,                    ///< no control surface here (or none kept)
+        BoardPresent,               ///< plugged in
+        BoardUnpluggedUsed,         ///< unplugged, the show uses it (usedBy()): worth a chip
+        BoardUnpluggedDefaultOnly   ///< unplugged, only its auto set-up: not worth one
+    };
+    BoardState boardState(quint32 universe) const;
+    /** Every universe whose board is in @p state (ascending). */
+    QList<quint32> boardsIn(BoardState state) const;
     bool isUsed(quint32 universe) const { return !usedBy(universe).isEmpty(); }
 
     /** Take the unplugged board of @p universe out of the show: its kept

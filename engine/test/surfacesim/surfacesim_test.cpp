@@ -2238,6 +2238,10 @@ void SurfaceSim_Test::realPortNamesFindTheirProfiles()
     QCOMPARE(iom->profileOfOtherPort("Launchkey MK4 49 MIDI Out"), QString());
 }
 
+/* The iCON P1-M's four ports (Port 1 is its DAW port), as CoreMIDI names them. */
+const QStringList kP1mPorts = { QStringLiteral("iCON P1-M Port 1"), QStringLiteral("iCON P1-M Port 2"),
+                                QStringLiteral("iCON P1-M Port 3"), QStringLiteral("iCON P1-M Port 4") };
+
 void SurfaceSim_Test::aBoardSetUpByItselfIsLitWithoutAPress_data()
 {
     QTest::addColumn<QStringList>("ports");
@@ -2246,6 +2250,7 @@ void SurfaceSim_Test::aBoardSetUpByItselfIsLitWithoutAPress_data()
     QTest::newRow("APC mini mk2") << QStringList({ "APC mini mk2 Control", "APC mini mk2 Notes" })
                                   << QString("APC mini mk2 Control") << QString("Akai APC Mini mk2");
     QTest::newRow("APC40 mkII") << QStringList({ "APC40 mkII" }) << QString("APC40 mkII") << QString("Akai APC40 mkII");
+    QTest::newRow("iCON P1-M") << kP1mPorts << kP1mPorts.first() << QString("iCON P1-M");
     QTest::newRow("APC64") << kApc64Ports << kApc64Ports.first() << QString("Akai APC64");
 }
 
@@ -2320,11 +2325,15 @@ void SurfaceSim_Test::anUnpluggedBoardIsUsedOnlyWhenTheShowGaveItSomething()
     QVERIFY2(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr, "it is still plugged in");
     // Only its auto set-up: its jobs (placed), its desk roles at the layout's own keys: not used.
     QVERIFY2(!ap->isUsed(u), qPrintable(ap->usedBy(u).join("; ")));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedDefaultOnly);
+    QCOMPARE(ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedDefaultOnly), QList<quint32>({ u }));
+    QVERIFY(ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedUsed).isEmpty());
 
     // A trigger a person assigned on one of its controls: used.
     ControlMap *cm = m_doc->controlMap();
     cm->setBinding(ControlMap::Binding(u, 100, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
     QVERIFY(ap->isUsed(u));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
     QVERIFY(!ap->usedBy(u).isEmpty());
     QVERIFY(cm->removeBinding(ControlMap::job(ControlMap::BlackoutTarget)));
     QVERIFY(!ap->isUsed(u));
@@ -2519,8 +2528,6 @@ void SurfaceSim_Test::aPortNotSetUpSaysWhyInAnyBoardsLog()
 
 /* The iCON P1-M's four ports, as CoreMIDI named his unit's (dink,
    2026-11-28: USB 1d03:0807); Port 1 is its DAW port. */
-const QStringList kP1mPorts = { QStringLiteral("iCON P1-M Port 1"), QStringLiteral("iCON P1-M Port 2"),
-                                QStringLiteral("iCON P1-M Port 3"), QStringLiteral("iCON P1-M Port 4") };
 const quint32 kP1mFader1 = 513, kP1mMaster = (8u << 12) | 513u;
 
 /* Fader @p n (1-9, 9 the master) at 8-bit @p value, as the board sends

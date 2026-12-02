@@ -653,6 +653,33 @@ QStringList SurfaceAutoPatch::usedBy(quint32 universe) const
     return why;
 }
 
+SurfaceAutoPatch::BoardState SurfaceAutoPatch::boardState(quint32 universe) const
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (iom == nullptr || universe >= iom->universesCount())
+        return NoBoard;
+    if (const InputPatch *ip = iom->inputPatch(universe))
+        if (ip->plugin() != nullptr)
+            return SurfaceLayout::forProfile(ip->profileName()).isValid() ? BoardPresent : NoBoard;
+    Universe *uni = iom->universe(universe);
+    if (uni == nullptr)
+        return NoBoard;
+    for (const Universe::OfflinePatch &op : uni->offlinePatches())
+        if (op.tag == Universe::InputPatchTag && !op.uid.isEmpty() && SurfaceLayout::forProfile(op.profile).isValid())
+            return isUsed(universe) ? BoardUnpluggedUsed : BoardUnpluggedDefaultOnly;
+    return NoBoard;
+}
+
+QList<quint32> SurfaceAutoPatch::boardsIn(BoardState state) const
+{
+    QList<quint32> out;
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    for (quint32 u = 0; iom != nullptr && u < iom->universesCount(); ++u)
+        if (boardState(u) == state)
+            out << u;
+    return out;
+}
+
 bool SurfaceAutoPatch::removeFromShow(quint32 universe)
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
