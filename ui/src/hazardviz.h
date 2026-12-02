@@ -1,0 +1,118 @@
+/*
+  Q Light Controller Plus
+  hazardviz.h
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#ifndef HAZARDVIZ_H
+#define HAZARDVIZ_H
+
+#include <QElapsedTimer>
+#include <QColor>
+#include <QHash>
+#include <QList>
+#include <QObject>
+#include <QPointF>
+#include <QSet>
+
+#include "qlcui_export.h"
+
+class QPainter;
+class QTimer;
+class Doc;
+class OutputRuleKeeper;
+
+/** What a rig view shows of the show's hazards (fog, haze, CO2, flame,
+ *  confetti), so an operator can SEE them without reading a list:
+ *
+ *   Idle    drawn as it is;
+ *   Next    YELLOW: ready (a Burst's Hold is down, a Running hazard is
+ *           armed) and the NEXT cue -- the one GO plays -- fires it;
+ *   Firing  RED: its output is live now (OutputRuleKeeper::hazardLive()).
+ *
+ *  One per view. It only READS the keeper and the cue runner's list; it
+ *  polls on a timer that runs while the view is shown (setActive()), 5 Hz
+ *  while quiet and 25 Hz while something is out, and tells the view when a
+ *  state changed or a plume is animating. Nothing is allocated in the
+ *  drawing calls. */
+class QLC_UI_EXPORT HazardViz : public QObject
+{
+    Q_OBJECT
+
+public:
+    enum State { Idle = 0, Next, Firing };
+
+    explicit HazardViz(Doc *doc, QObject *parent = nullptr);
+
+    /** The hazards the NEXT cue (what GO plays on the Run tab's list)
+     *  sets above off. Empty when there is no next cue. Main thread. */
+    static QSet<quint32> nextCueHazards(Doc *doc);
+    /** The state of @p fixtureId given what the next cue fires. */
+    static State stateOf(const OutputRuleKeeper *keeper, quint32 fixtureId,
+                         const QSet<quint32> &nextCue);
+
+    static QColor stateColour(State s);
+    static QString stateName(State s);
+
+    /** Poll while true (the view is shown), not otherwise. */
+    void setActive(bool on);
+    bool active() const { return m_active; }
+    /** Poll now. */
+    void refresh();
+
+    bool hasHazards() const { return !m_hazards.isEmpty(); }
+    QList<quint32> hazards() const { return m_hazards; }
+    State state(quint32 fixtureId) const { return State(m_state.value(fixtureId, Idle)); }
+    bool isBurst(quint32 fixtureId) const { return m_burst.contains(fixtureId); }
+    /** Seconds since @p fixtureId went out; negative when it is not. */
+    qreal age(quint32 fixtureId) const;
+    /** Something is out: the view keeps repainting. */
+    bool animating() const { return m_firing > 0; }
+
+    /** A state ring and tint at @p c (pixels) for @p s; nothing for Idle. */
+    static void drawState(QPainter &p, const QPointF &c, State s, qreal radius = 13.0);
+    /** The flat views' effect: rings opening out from @p c while the hazard
+     *  is out (@p burst), or a soft haze (running). @p age in seconds. */
+    static void drawMark(QPainter &p, const QPointF &c, bool burst, qreal age, qreal scale = 1.0);
+    /** The angled view's burst: a cone of particles from @p c along the
+     *  screen vector @p along (its tip, in pixels). */
+    static void drawPlume(QPainter &p, const QPointF &c, const QPointF &along, qreal age);
+    /** The angled view's haze: a soft cloud about @p c. */
+    static void drawHaze(QPainter &p, const QPointF &c, qreal radius, qreal age);
+
+signals:
+    /** A state changed (or a plume is moving): repaint. */
+    void changed();
+
+private:
+    void poll();
+
+    Doc *m_doc;
+    QTimer *m_timer = nullptr;
+    bool m_active = false;
+    QList<quint32> m_hazards;
+    QSet<quint32> m_burst;
+    QHash<quint32, int> m_state;
+    QHash<quint32, qint64> m_since;     ///< when each went out (m_clock ms)
+    QElapsedTimer m_clock;
+    int m_firing = 0;
+
+    // The next cue is looked up about once a second, not at every poll.
+    QSet<quint32> m_next;
+    qint64 m_nextAt = -1000000;
+};
+
+#endif

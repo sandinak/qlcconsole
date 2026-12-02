@@ -495,6 +495,13 @@ public:
      *  (MountInSituView) turns them off. */
     void setDecorations(bool on) { m_decorations = on; update(); }
     bool decorations() const { return m_decorations; }
+    /** Every fixture's name beside it, in any kind of view. The editors for
+     *  one structure always write them; the whole-rig views (the Rig
+     *  Overview) write only the selected fixtures' unless this is on. */
+    void setShowNames(bool on) { if (m_showNames != on) { m_showNames = on; update(); } }
+    bool showNames() const { return m_showNames; }
+    /** The hazards' states and effects drawn here (a HazardViz, per view). */
+    class HazardViz *hazardViz() const { return m_hazards; }
     /** Where a world point is drawn, in this view's pixels. */
     QPointF worldToScreen(const QVector3D &w) const { return w2s(w); }
 
@@ -1669,6 +1676,13 @@ private:
     QVector3D m_focusCentre;
     double   m_focusHalfM = 1.0;
     bool     m_decorations = true;
+    bool     m_showNames = false;
+    class HazardViz *m_hazards = nullptr;
+    /** The hazard fixtures: their state ring (yellow: the next cue fires
+     *  it; red: out now) and their effect, over the rig. */
+    void drawHazards(QPainter &p) const;
+    bool hazardDrawnHere(quint32 fid) const;
+    bool namesEveryone() const { return m_decorations && (m_kind != StageKind || m_showNames); }
     bool     m_zoomed = false;       ///< zoomed or panned by hand: refit() must not stomp it
     bool     m_orbiting = false;     ///< dragging the empty canvas to swing the camera
     QPointF  m_orbitLast;

@@ -4018,6 +4018,24 @@ void Monitor::showStageOverview()
     });
     positionsAct->setChecked(m_props->targetPositionsVisible());
     {
+        /* Every fixture's name beside it, as the plot's Fixture Labels do.
+           Off by default (a whole rig's names are a wall of text); remembered
+           for this view on this computer. */
+        QAction *namesAct = showMenu->addAction(tr("Fixture Names"));
+        namesAct->setObjectName(QStringLiteral("rigShowFixtureNames"));
+        namesAct->setCheckable(true);
+        namesAct->setToolTip(tr("Write each fixture's name beside it (otherwise only the selected ones)"));
+        const bool on = QSettings().value(QStringLiteral("monitor/rig/overviewNames"), false).toBool();
+        namesAct->setChecked(on);
+        view->setShowNames(on);
+        QPointer<StructureStudioView> nv(view);
+        connect(namesAct, &QAction::toggled, &dlg, [nv](bool now) {
+            QSettings().setValue(QStringLiteral("monitor/rig/overviewNames"), now);
+            if (nv != nullptr)
+                nv->setShowNames(now);
+        });
+    }
+    {
         QAction *allAct = showMenu->addAction(tr("All Targets"));
         allAct->setObjectName(QStringLiteral("rigShowAllTargets"));
         allAct->setCheckable(true);

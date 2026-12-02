@@ -1059,8 +1059,15 @@ protected:
      *  the window and the stage came up zoomed in. Resizing "fixed" it only
      *  because that finally ran updateGrid() against real dimensions. */
     void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
+    /** The hazards' state rings and effects, over the plot (HazardViz). */
+    void drawForeground(QPainter *painter, const QRectF &rect) override;
+
+public:
+    class HazardViz *hazardViz() const { return m_hazardViz; }
 
 private:
+    class HazardViz *m_hazardViz = nullptr;
     /** Viewport size the grid was last fitted to. The scale is derived from
      *  the widget's dimensions, so any size we have NOT fitted to is a scale
      *  that does not match the window -- which is what "opens zoomed in" was.
