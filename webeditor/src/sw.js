@@ -1,36 +1,51 @@
 /*
   Q Light Controller Plus - qlcconsole
   webeditor/src/sw.js -- the offline cache. tools/build.mjs fills in the
-  version and the list of the page's own files.
+  page's version, the library's version and the list of the page's files.
+
+  A new page version installs beside the old one and waits: the open page
+  keeps its own files (no mix of versions) until the person takes the new
+  one (app.js asks, then reloads). Fetched definitions stay cached across
+  page versions; only a new library starts them afresh.
 */
 const VERSION = '__VERSION__';
+const LIBRARY = '__LIBRARY__';
 const SHELL = __PRECACHE__;
 const CACHE = `qlcconsole-web-${VERSION}`;
-const DEFS = `qlcconsole-web-defs-${VERSION}`;   // a new library, a new cache
+const DEFS = `qlcconsole-web-defs-${LIBRARY}`;
 
 self.addEventListener('install', (ev) => {
-    ev.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+    // From the network, never the browser's HTTP cache: an old file under
+    // a new version's name would be kept for good.
+    ev.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))));
 });
 
 self.addEventListener('activate', (ev) => {
     ev.waitUntil(caches.keys().then((keys) => Promise.all(
-        keys.filter((k) => k !== CACHE && k !== DEFS).map((k) => caches.delete(k))))
-        .then(() => self.clients.claim()));
+        keys.filter((k) => k.startsWith('qlcconsole-web-') && k !== CACHE && k !== DEFS)
+            .map((k) => caches.delete(k)))));
 });
 
-// The shell from its cache; a definition, once fetched, kept for offline.
+// The page asks for the new version (app.js) once the person agrees.
+self.addEventListener('message', (ev) => {
+    if (ev.data === 'take-new-version')
+        self.skipWaiting();
+});
+
+// The shell from this version's cache; a definition, once fetched, kept.
 self.addEventListener('fetch', (ev) => {
     const req = ev.request;
     if (req.method !== 'GET' || new URL(req.url).origin !== location.origin)
         return;
-    const isDef = req.url.includes('/fixtures/defs/');
+    const isDef = new URL(req.url).pathname.includes('/fixtures/defs/');
     ev.respondWith((async () => {
-        const hit = await caches.match(req, { ignoreSearch: true });
+        const cache = await caches.open(isDef ? DEFS : CACHE);
+        const hit = await cache.match(req, { ignoreSearch: true });
         if (hit)
             return hit;
         const res = await fetch(req);
         if (res.ok && isDef)
-            (await caches.open(DEFS)).put(req, res.clone());
+            cache.put(req, res.clone());
         return res;
     })());
 });

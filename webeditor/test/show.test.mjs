@@ -35,13 +35,26 @@ test('the tree id: NextId, raised over the ids in the tree, then moved on', () =
     assert.equal(t.newTreeId(), 10);
 });
 
-test('EditedBy="web" when the tree or a palette changes, not for a fixture', () => {
+test('EditedBy="web" when the tree, a palette, a fixture or a group changes; not elsewhere', () => {
     let s = padBench();
-    s.fixtures()[0].setChildText('Name', 'X');
-    s.addFixtureGroup({ name: 'New' });
+    s.engine.child('InputOutputMap').setAttr('X', '1');
+    s.workspace.child('Creator').setChildText('Author', 'someone');
     assert.equal(s.showTree().attr('EditedBy'), null);
     s.cues()[0].setAttr('Name', 'Renamed');
     assert.equal(s.showTree().attr('EditedBy'), 'web');
+
+    // What the layers play: a fixture's mode/address, a group's heads (S7).
+    for (const edit of [(x) => x.fixtures()[0].setChildText('Address', '300'),
+                        (x) => x.fixtureById(0).setChildText('Mode', 'Other'),
+                        (x) => x.groupById(0).children.find((c) => c.name === 'Head').remove(),
+                        (x) => x.addFixtureGroup({ name: 'New' }),
+                        (x) => x.fixtureById(4).remove()])
+    {
+        s = padBench();
+        edit(s);
+        assert.equal(s.showTree().attr('EditedBy'), 'web', edit.toString());
+        assert.equal(offsetsDiffer(s.doc), null);
+    }
 
     s = padBench();
     s.paletteById(0).setAttr('Value', '200');

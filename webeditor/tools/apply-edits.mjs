@@ -23,7 +23,9 @@
     node webeditor/tools/apply-edits.mjs IN.qlcc EDITS.json OUT.qlcc [--library DIR]
 
   --library: where addFixture finds definitions (default resources/fixtures).
-  Prints one JSON line: { "ok": true, "results": [...], "modified": bool }.
+  Prints one JSON line: { "ok": true, "results": [...], "modified": bool,
+  "changes": [{ "in": [a, b], "out": [c, d] }, ...] } -- the input's bytes
+  [a, b) became the output's [c, d); nothing else differs.
   Exit 0 on success, 1 on a bad edit, 2 on a usage error.
 */
 
@@ -64,7 +66,10 @@ async function main(argv)
         },
     });
     writeFileSync(outPath, show.toBytes());
-    console.log(JSON.stringify({ ok: true, results, modified: show.isModified() }));
+    // changes: the original file's byte ranges replaced, and where they are
+    // in the saved file; every other byte is the same (the gate test checks).
+    console.log(JSON.stringify({ ok: true, results, modified: show.isModified(),
+                                 changes: show.doc.changedByteRanges() }));
     return 0;
 }
 

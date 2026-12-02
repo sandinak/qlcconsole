@@ -32,15 +32,31 @@ for (const path of shows)
         const el = show.fixtures()[0] || show.palettes()[0] || show.functions()[0] || show.engine;
         const before = new TextDecoder().decode(bytes);
         const start = el.start, end = el.end;
+        const tree = show.showTree();
+        const treeTag = tree === null ? null : [tree.start, tree.openEnd];
         if (el.name === 'Fixture')
             el.setChildText('Name', 'Edited <by> the web & "co"');
         else
             el.setAttr('Name', 'Edited <by> the web & "co"');
+        // Every changed range is inside the element, or the ShowTree's start
+        // tag (EditedBy="web": the tree's layers play the fixtures).
+        const changes = show.doc.changes;
+        assert.ok(changes.length >= 1 && changes.length <= 2, `${changes.length} changes`);
+        for (const c of changes)
+            assert.ok((c.o0 >= start && c.o1 <= end) || (treeTag !== null && c.o0 >= treeTag[0] && c.o1 <= treeTag[1]),
+                      `a change at ${c.o0}-${c.o1} is outside the element (${start}-${end})`);
+        // and the bytes between the changes are the same
         const after = show.doc.text;
-        const grown = after.length - before.length;
-        assert.equal(after.slice(0, start), before.slice(0, start), 'bytes before the element changed');
-        assert.equal(after.slice(end + grown), before.slice(end), 'bytes after the element changed');
-        assert.notEqual(after.slice(start, end + grown), before.slice(start, end));
+        let po = 0, pc = 0;
+        for (const c of changes)
+        {
+            assert.equal(after.slice(pc, c.c0), before.slice(po, c.o0));
+            po = c.o1;
+            pc = c.c1;
+        }
+        assert.equal(after.slice(pc), before.slice(po));
+        if (tree !== null && (el.name === 'Fixture' || el.name === 'Palette'))
+            assert.equal(show.showTree().attr('EditedBy'), 'web');
         assert.equal(offsetsDiffer(show.doc), null);
         // and it reads back
         const again = new Show(show.toBytes(), name);

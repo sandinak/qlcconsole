@@ -61,6 +61,14 @@ test('the whole library packs into a small index and one file per definition', a
             assert.equal(d.file, 'Chauvet-SlimPAR-56.qxf');
             assert.equal(d.sha256, createHash('sha256').update(raw).digest('hex'));
             assert.equal(await lib.definition('Nobody', 'Nothing'), null);
+            // A server that sends Content-Encoding: gzip: the browser hands
+            // over the bytes unpacked already.
+            globalThis.fetch = async (url) => {
+                const gz = readFileSync(join(out, decodeURIComponent(url.slice('fixtures/'.length))));
+                return new Response(url.endsWith('.gz') ? gunzipSync(gz) : gz);
+            };
+            const plain = await lib.definition('Chauvet', 'SlimPAR 56');
+            assert.ok(Buffer.from(plain.bytes).equals(raw));
         }
         finally
         {

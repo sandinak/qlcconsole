@@ -94,19 +94,25 @@ Things to know:
 - **Definitions vs references.** A `<Palette ID=../>` or `<FixtureGroup
   ID=../>` inside a `<Function>` is a reference; the definitions are
   `Engine`'s own children. `show.palettes()` etc. return only definitions.
-- **Ids** follow `Doc::create*Id()`: a fixture gets the first free id at or
-  above the file's last fixture (every `<Fixture><ID>` in the file is taken,
-  staged and venue house fixtures too; a venue sidecar file `*.venues.xml`
-  is not seen), groups, palettes and functions the first free id from 0.
+- **Ids.** Groups, palettes and functions get the first free id from 0, as
+  `Doc::create*Id()`. A fixture gets the first free id at or above the
+  file's last fixture's: the app would take the lowest free id from 0, but
+  the page picks higher on purpose, because a venue's house fixtures in a
+  `*.venues.xml` sidecar reserve ids the page can not see. Taken: the
+  patch's, staged and in-file venue house fixtures' ids, never an effect's
+  `<Fixture>` reference.
   `newTreeId()` takes `ShowTree NextId`, raised over every id in the tree,
   and moves NextId on.
-- **EditedBy.** Any change inside `Engine > ShowTree`, to a palette
-  definition, or a palette added or removed sets `<ShowTree
-  EditedBy="web">`, so the app bakes the tree when it opens the file (phase
-  0). The page never writes generated scenes, collections or chasers:
+- **EditedBy.** Any change inside `Engine > ShowTree`, or to a palette, a
+  fixture or a group (what the tree's layers play: a fixture's mode and
+  address, a group's members and heads), or one of those added or removed,
+  sets `<ShowTree EditedBy="web">`, so the app bakes the tree when it opens
+  the file (phase 0). The page never writes generated scenes, collections or chasers:
   `Show` refuses (throws, nothing changed) any edit to a function listed
   in `<ShowTree><Generated>`, to a function inside the tree, to the
-  `<Generated>` and `<InlinePalettes>` lists, and any new `<Function>`.
+  `<Generated>` and `<InlinePalettes>` lists, removing the tree, Engine,
+  the root, an inline palette or anything holding one of those, and any
+  new `<Function>` (raw XML is parsed before it is judged).
   Existing cue, layer and list ids are never changed; `insertTreeNode`
   gives a new node (and its node children) ids from NextId and refuses a
   cue's `Collection` or a list's `Chaser`: the app's bake makes those.
@@ -119,8 +125,20 @@ Things to know:
   after `<Creator>`, before `<Engine>`. A definition the show already
   carries is left as it is. On a computer with the same library the app
   finds the copy identical and says nothing.
+- **Every edit is all or nothing.** A new element is parsed on its own
+  before a byte changes; an edit to an element already removed, or text set
+  over a comment or CDATA, is refused. Characters XML can not hold are
+  dropped (a lone surrogate becomes U+FFFD), names are checked.
+- **addFixture** refuses an address outside 1-512 for its channels and an
+  overlap in its universe (the app would drop the fixture).
+- **`doc.changedByteRanges()`** lists the original byte ranges replaced and
+  where they are in the saved file; apply-edits prints it and the gate test
+  checks every other byte is the input's.
 - **Lengths** go through `units.js` (`formatLength`, `parseLength`), never
   a hard-coded unit; storage stays millimetres.
-- **Offline.** The shell and the library index are cached on install; a
-  definition is cached once fetched. A definition never fetched is not
-  available offline.
+- **Offline.** The shell and the library index are cached on install (from
+  the network, not the HTTP cache); a definition is cached once fetched,
+  kept across page versions until the library itself changes. A
+  definition never fetched is not available offline. A new page version
+  waits until the person reloads ("New version: reload" in the footer), so
+  an open page never mixes two versions' files.

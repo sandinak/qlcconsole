@@ -86,8 +86,14 @@ export class Library
         const r = await fetch(url);
         if (!r.ok)
             throw new Error(`${manufacturer} ${model}: the definition could not be fetched (${r.status})`);
-        const stream = r.body.pipeThrough(new DecompressionStream('gzip'));
-        const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+        let bytes = new Uint8Array(await r.arrayBuffer());
+        // A server that sends .gz with Content-Encoding: gzip has the browser
+        // unpack it already: only gzip's magic number means it is still packed.
+        if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b)
+        {
+            const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+            bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+        }
         return { bytes, file: e.path.split('/').pop(), modes: e.modes, sha256: await sha256Hex(bytes) };
     }
 }

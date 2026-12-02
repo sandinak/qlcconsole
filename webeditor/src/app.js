@@ -128,6 +128,47 @@ async function saveFile()
     setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
+/* A new version of the page waits until the person takes it: the open page
+   never mixes its files with a newer version's mid-session. */
+async function registerWorker()
+{
+    let reg;
+    try
+    {
+        reg = await navigator.serviceWorker.register('sw.js');
+    }
+    catch (e)
+    {
+        return;     // no offline copy; the page still works online
+    }
+    const offer = (worker) => {
+        if (worker === null || worker === undefined || !navigator.serviceWorker.controller)
+            return;
+        const b = $('update');
+        b.hidden = false;
+        b.onclick = () => {
+            if (state.show !== null && state.show.isModified()
+                && !window.confirm('Your changes are not saved. Load the new version anyway?'))
+                return;
+            worker.postMessage('take-new-version');
+        };
+    };
+    offer(reg.waiting);
+    reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        if (w !== null)
+            w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); });
+    });
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!reloading)
+        {
+            reloading = true;
+            window.location.reload();
+        }
+    });
+}
+
 function init()
 {
     $('open').addEventListener('click', openFile);
@@ -162,7 +203,7 @@ function init()
     window.addEventListener('offline', net);
     net();
     if ('serviceWorker' in navigator && location.protocol !== 'file:')
-        navigator.serviceWorker.register('sw.js').catch(() => {});
+        registerWorker();
     render();
 }
 

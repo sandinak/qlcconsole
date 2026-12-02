@@ -78,3 +78,5 @@ engine/test/qlci18n/qlci18n_*.ts_
 
 # The web editor's build product (webeditor/tools/build.mjs)
 /webeditor/dist/
+# ...but not the web editor's build script (the `build*` rule above caught it)
+!/webeditor/tools/build.mjs

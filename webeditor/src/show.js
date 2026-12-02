@@ -33,6 +33,7 @@ import { XmlDoc } from './xmldoc.js';
 
 export const WEB_MARK = 'web';
 const INVALID_ID = 4294967295;      // Fixture::invalidId() etc. (UINT_MAX)
+const MAX_TREE_ID = 4294967294;     // the tree's ids are quint32, UINT_MAX invalid
 
 function idOf(el, fromChild)
 {
@@ -64,7 +65,7 @@ export class Show
             throw new Error(`Not a show file: its root is <${root.name}>, not <Workspace>`);
         this.workspace = root;
         this._marking = false;
-        this._paletteCount = this.palettes().length;
+        this._kindCounts = ['Palette', 'Fixture', 'FixtureGroup'].map((k) => this._engineChildren(k).length).join(',');
         this.doc.onChange((el, what) => this._noteChange(el, what));
         this.doc.onBeforeChange((el, what, spec) => this._refuse(el, what, spec));
     }
@@ -148,14 +149,24 @@ export class Show
 
     /* Ids, as the app gives them */
 
-    /** Doc::createFixtureId(): the first free id at or above the last one
-        loaded (the file's last fixture). Every <Fixture><ID> in the file is
-        taken -- staged fixtures and a venue's house fixtures too. */
+    /** A new fixture's id: the first free one at or above the file's last
+        fixture's. The app (Doc::createFixtureId) would take the lowest free
+        id from 0, since loading never raises its counter; the page picks
+        higher on purpose: a venue's house fixtures in a *.venues.xml sidecar
+        reserve ids the page can not see, and a low gap is where one of
+        those, or a stale reference, is most likely. Taken: the patch's,
+        staged and in-file venue house fixtures' ids (not an effect's
+        <Fixture> references). */
     newFixtureId()
     {
+        // Ids in use: the patch's fixtures, staged ones, and a venue's house
+        // fixtures kept in the file -- never an effect's <Fixture> reference.
         const taken = new Set();
         for (const f of this.workspace.descendants('Fixture'))
         {
+            const p = f.parent === null ? '' : f.parent.name;
+            if (p !== 'Engine' && p !== 'StagedFixtures' && p !== 'House')
+                continue;
             const id = idOf(f, true);
             if (id !== null)
                 taken.add(id);
@@ -172,8 +183,19 @@ export class Show
     newFunctionId()     { return freeId(new Set(this.functions().map((f) => idOf(f, false)))); }
 
     /** ShowTreeController's next id: NextId, raised above every id in the
-        tree (as the app does on load), then NextId moves on by one. */
-    newTreeId()
+        tree (as the app does on load), then NextId moves on by `count`.
+        Never past 4294967294 (UINT_MAX is the invalid id). */
+    newTreeId(count = 1)
+    {
+        const first = this.peekTreeId();
+        if (first + count - 1 > MAX_TREE_ID)
+            throw new Error('The Show Tree has run out of ids');
+        this.showTree().setAttr('NextId', String(first + count));
+        return first;
+    }
+
+    /** The next tree id, NextId moved on by nothing. */
+    peekTreeId()
     {
         const t = this.showTree();
         if (t === null)
@@ -182,16 +204,20 @@ export class Show
         const walk = (el) => {
             for (const c of el.children)
             {
-                if (c.name === 'Function' || c.name === 'Generated' || c.name === 'Inline')
+                // Function ids are another numbering: generated functions,
+                // the lists, <Original ID> references to functions.
+                if (c.name === 'Function' || c.name === 'Generated' || c.name === 'InlinePalettes'
+                    || c.name === 'Original')
                     continue;
                 const id = idOf(c, false);
-                if (id !== null)
+                if (id !== null && id < INVALID_ID)
                     next = Math.max(next, id + 1);
                 walk(c);
             }
         };
         walk(t);
-        t.setAttr('NextId', String(next + 1));
+        if (next > MAX_TREE_ID)
+            throw new Error('The Show Tree has run out of ids');
         return next;
     }
 
@@ -208,6 +234,9 @@ export class Show
         if (parent !== t && !parent.ancestors().includes(t))
             throw new Error('insertTreeNode: the parent is not in the Show Tree');
         const NODES = new Set(['Production', 'CueList', 'Cue', 'Layer', 'GroupSet', 'ReusableLayer', 'ReusableCue', 'Note']);
+        // Ids first, NextId untouched: it moves on only once the node is in.
+        let next = this.peekTreeId();
+        const first = next;
         const stamp = (sp) => {
             if (typeof sp !== 'object' || sp === null)
                 throw new Error('insertTreeNode takes a spec, not XML text');
@@ -216,12 +245,18 @@ export class Show
             for (const [k] of attrs)
                 if ((sp.name === 'Cue' && k === 'Collection') || (sp.name === 'CueList' && k === 'Chaser'))
                     throw new Error(`A new ${sp.name} takes no ${k}: the app makes that function`);
-            const out = { ...sp, attrs: NODES.has(sp.name) ? [['ID', String(this.newTreeId())], ...attrs] : attrs };
+            const out = { ...sp, attrs: NODES.has(sp.name) ? [['ID', String(next++)], ...attrs] : attrs };
             if (sp.children)
                 out.children = sp.children.map(stamp);
             return out;
         };
-        return this.doc.insert(parent, stamp(spec), where);
+        const stamped = stamp(spec);
+        if (next - 1 > MAX_TREE_ID)
+            throw new Error('The Show Tree has run out of ids');
+        const el = this.doc.insert(parent, stamped, where);
+        if (next > first)
+            t.setAttr('NextId', String(next));
+        return el;
     }
 
     /* Inserting in the app's order */
@@ -247,8 +282,24 @@ export class Show
 
     addFixture({ manufacturer, model, mode, name, universe, address, channels, id })
     {
+        universe = Number(universe);
+        address = Number(address);
+        channels = Number(channels);
+        if (!Number.isInteger(universe) || universe < 0)
+            throw new Error(`Universe ${universe} is not a universe`);
+        if (!Number.isInteger(channels) || channels < 1 || channels > 512)
+            throw new Error(`${channels} channels can not be patched`);
+        // The file's address is 0-based: DMX 1 is 0.
+        if (!Number.isInteger(address) || address < 0 || address + channels > 512)
+            throw new Error(`Address ${address + 1} with ${channels} channels does not fit in a universe (1-512)`);
+        // Doc::addFixture refuses an overlap: the fixture would be lost.
+        const clash = this.patchedIn(universe).find((f) => address < f.address + f.channels && f.address < address + channels);
+        if (clash !== undefined)
+            throw new Error(`Address ${address + 1}-${address + channels} overlaps ${clash.name} (${clash.address + 1}-${clash.address + clash.channels})`);
         if (id === undefined)
             id = this.newFixtureId();
+        else if (this.fixtureById(Number(id)) !== null)
+            throw new Error(`A fixture with ID ${id} is already there`);
         const el = this.insertInEngine({
             name: 'Fixture',
             children: [
@@ -263,6 +314,23 @@ export class Show
             ],
         }, ['InputOutputMap', 'Teaching']);
         return el;
+    }
+
+    /** The patched fixtures of a universe (0-based, as the file): { el, name,
+        address (0-based), channels }. An unpatched (inventory) one claims nothing. */
+    patchedIn(universe)
+    {
+        const out = [];
+        for (const f of this.fixtures())
+        {
+            if (Number(f.childText('Universe')) !== universe)
+                continue;
+            if ((f.childText('Patched') || '').trim() === 'False')
+                continue;
+            out.push({ el: f, name: f.childText('Name') || '', address: Number(f.childText('Address')),
+                       channels: Number(f.childText('Channels')) });
+        }
+        return out;
     }
 
     addFixtureGroup({ name, id, width = 1, height = 1 })
@@ -307,29 +375,63 @@ export class Show
     {
         const t = this.showTree();
         const engine = this.engine;
-        if (what === 'insert' && spec && typeof spec === 'object' && spec.name === 'Function'
-            && (el === engine || el === t))
-            throw new Error('The page does not write functions: the app makes them');
-        if (what === 'insert' && typeof spec === 'string' && /^\s*<Function[\s>/]/.test(spec)
-            && (el === engine || el === t))
-            throw new Error('The page does not write functions: the app makes them');
-        if (what === 'insert' && el === t && spec && (spec.name === 'Generated' || spec.name === 'InlinePalettes'))
-            throw new Error(`<${spec.name}> is the app's to write`);
-        let generated = null;
+        const gen = this.generatedFunctionIds();
+        const inline = this.inlinePaletteIds();
+        // What the page never writes, wherever it is in a subtree.
+        const forbidden = (x, top) => {
+            if (x.name === 'Generated' || x.name === 'InlinePalettes')
+                return `<${x.name}> is the app's to write`;
+            if (x.name === 'Function' && top === 'insert')
+                return 'The page does not write functions: the app makes them';
+            if (x.name === 'Function' && x.parent !== undefined && x.parent !== null
+                && (x.parent === engine ? gen.has(Number(x.attr('ID'))) : t !== null && x.ancestors().includes(t)))
+                return `Function ${x.attr('ID')} is generated by the Show Tree: the app writes it`;
+            for (const c of x.children || [])
+            {
+                const why = forbidden(c, top);
+                if (why !== null)
+                    return why;
+            }
+            return null;
+        };
+        if (what === 'insert')
+        {
+            const why = forbidden(spec, 'insert');
+            if (why !== null)
+                throw new Error(why);
+        }
+        if (what === 'remove')
+        {
+            if (el === engine || el === t || el === this.workspace)
+                throw new Error(`<${el.name}> can not be removed`);
+            if (el.name === 'Palette' && el.parent === engine && inline.has(Number(el.attr('ID'))))
+                throw new Error(`Palette ${el.attr('ID')} belongs to a cue (inline): the app writes it`);
+            const why = forbidden(el, 'remove');
+            if (why !== null)
+                throw new Error(why);
+        }
         for (let e = el; e !== null && e.name !== '#document'; e = e.parent)
         {
-            if (e.parent === t && t !== null && (e.name === 'Generated' || e.name === 'InlinePalettes'))
+            if (t !== null && e.parent === t && (e.name === 'Generated' || e.name === 'InlinePalettes'))
                 throw new Error(`<${e.name}> is the app's to write`);
             if (e.name === 'Function' && t !== null && e.ancestors().includes(t))
                 throw new Error('A function the Show Tree generates is the app\'s to write');
-            if (e.name === 'Function' && e.parent === engine)
-            {
-                if (generated === null)
-                    generated = this.generatedFunctionIds();
-                if (generated.has(Number(e.attr('ID'))))
-                    throw new Error(`Function ${e.attr('ID')} is generated by the Show Tree: the app writes it`);
-            }
+            if (e.name === 'Function' && e.parent === engine && gen.has(Number(e.attr('ID'))))
+                throw new Error(`Function ${e.attr('ID')} is generated by the Show Tree: the app writes it`);
         }
+    }
+
+    /** The ids of the palettes the tree keeps for its own cues. */
+    inlinePaletteIds()
+    {
+        const out = new Set();
+        const t = this.showTree();
+        const i = t === null ? null : t.child('InlinePalettes');
+        if (i !== null)
+            for (const v of (i.attr('IDs') || '').split(/[,\s]+/))
+                if (v !== '' && Number.isInteger(Number(v)))
+                    out.add(Number(v));
+        return out;
     }
 
     /* The mark: ShowTree EditedBy="web" once the tree or a palette changed,
@@ -341,17 +443,21 @@ export class Show
             return;
         const engine = this.engine;
         let touches = false;
+        // The tree, and what its layers play: palettes, fixtures (mode,
+        // address, channels) and groups (members, head layout).
+        const kinds = ['Palette', 'Fixture', 'FixtureGroup'];
         for (let e = el; e !== null && e.name !== '#document'; e = e.parent)
         {
             if (e.name === 'ShowTree' && e.parent === engine)
                 touches = true;
-            if (e.name === 'Palette' && e.parent === engine)
+            if (kinds.includes(e.name) && e.parent === engine)
                 touches = true;
         }
-        // A palette added to or taken from Engine.
-        if (el === engine && (what === 'insert' || what === 'remove'))
-            touches = touches || this._paletteCount !== this.palettes().length;
-        this._paletteCount = this.palettes().length;
+        // One of those added to or taken from Engine.
+        const counts = kinds.map((k) => this._engineChildren(k).length).join(',');
+        if (el === engine && (what === 'insert' || what === 'remove') && counts !== this._kindCounts)
+            touches = true;
+        this._kindCounts = counts;
         if (touches)
             this.markWebEdited();
     }

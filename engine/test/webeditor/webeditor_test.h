@@ -40,13 +40,15 @@ private slots:
     void nodeUnitTests();
 
     /** apply-edits.mjs on a sample show, opened by the engine as the app
-     *  opens a show, saved and opened again. */
+     *  opens a show, saved and opened again; every byte outside the edited
+     *  elements is the input's. A row with no fixture library on this
+     *  computer opens the new fixture from the show's embedded copy. */
     void editsTakeAndNothingElseMoves_data();
     void editsTakeAndNothingElseMoves();
 
 private:
     QString runNode(const QStringList &args, int *exitCode, int timeoutMs = 180000) const;
-    Doc *newDoc();
+    Doc *newDoc(bool library);
     bool open(Doc *doc, const QString &path);
 
     QString m_node;

@@ -74,18 +74,6 @@ namespace
         return c;
     }
 
-    /* The text of the first <name>...</name> in a file (the whole element). */
-    QByteArray elementBytes(const QByteArray &file, const QByteArray &name)
-    {
-        const int s = file.indexOf("<" + name + ">");
-        const int s2 = s >= 0 ? s : file.indexOf("<" + name + " ");
-        if (s2 < 0)
-            return QByteArray();
-        const QByteArray close = "</" + name + ">";
-        const int e = file.indexOf(close, s2);
-        return e < 0 ? QByteArray() : file.mid(s2, e + close.size() - s2);
-    }
-
     QByteArray readAll(const QString &path)
     {
         QFile f(path);
@@ -160,10 +148,11 @@ void WebEditor_Test::nodeUnitTests()
     QVERIFY2(out.contains("# fail 0") || out.contains("fail 0"), qPrintable(out.right(2000)));
 }
 
-Doc *WebEditor_Test::newDoc()
+Doc *WebEditor_Test::newDoc(bool library)
 {
     Doc *doc = new Doc(this);
-    doc->fixtureDefCache()->loadMap(QDir(INTERNAL_FIXTUREDIR));
+    if (library)
+        doc->fixtureDefCache()->loadMap(QDir(INTERNAL_FIXTUREDIR));
     return doc;
 }
 
@@ -200,19 +189,24 @@ bool WebEditor_Test::open(Doc *doc, const QString &path)
 void WebEditor_Test::editsTakeAndNothingElseMoves_data()
 {
     QTest::addColumn<QString>("show");
-    QTest::newRow("PadBench (a Show Tree)") << "test-workspaces/PadBench.qlcc";
-    QTest::newRow("DanceHysteria 0.1 (202 fixtures)") << "test-workspaces/DanceHysteria-0.1.qlcc";
-    QTest::newRow("Sample.qxw") << "resources/samples/Sample.qxw";
+    QTest::addColumn<bool>("library");
+    QTest::newRow("PadBench (a Show Tree)") << "test-workspaces/PadBench.qlcc" << true;
+    QTest::newRow("DanceHysteria 0.1 (202 fixtures)") << "test-workspaces/DanceHysteria-0.1.qlcc" << true;
+    QTest::newRow("Sample.qxw") << "resources/samples/Sample.qxw" << true;
+    // No fixture library on this computer: the new fixture's definition can
+    // only come from the show's embedded copy (materialized, loaded, matched).
+    QTest::newRow("PadBench, no fixture library here") << "test-workspaces/PadBench.qlcc" << false;
 }
 
 void WebEditor_Test::editsTakeAndNothingElseMoves()
 {
     QFETCH(QString, show);
+    QFETCH(bool, library);
     const QString in = m_root + "/" + show;
     QVERIFY2(QFileInfo::exists(in), qPrintable(in));
 
     // What the show holds, by the engine.
-    Doc *doc = newDoc();
+    Doc *doc = newDoc(library);
     QVERIFY2(open(doc, in), qPrintable("the engine does not open " + in));
     const Counts before = countsOf(doc);
     QVERIFY(before.fixtures > 0);
@@ -279,16 +273,66 @@ void WebEditor_Test::editsTakeAndNothingElseMoves()
     const quint32 newCue = hasCue ? quint32(result.value("results").toArray().last().toObject().value("id").toInt(-1))
                                   : 0;
 
-    // Outside the subset, byte for byte.
+    // Outside the edited elements, byte for byte: the page's changes are
+    // [in) -> [out) ranges; every gap between them must be the input's, and
+    // each changed input range must lie in an element an edit names (or be
+    // a pure insertion of an element an edit adds).
     const QByteArray inBytes = readAll(in), outBytes = readAll(out);
-    for (const QByteArray &name : { QByteArray("InputOutputMap"), QByteArray("VirtualConsole"),
-                                    QByteArray("SimpleDesk"), QByteArray("Monitor") })
-        QCOMPARE(elementBytes(outBytes, name), elementBytes(inBytes, name));
-    // Everything up to the end of <Creator> (the new <Embedded> goes after it).
-    const int creatorEnd = inBytes.indexOf("</Creator>");
-    QVERIFY(creatorEnd > 0);
-    QCOMPARE(outBytes.left(creatorEnd), inBytes.left(creatorEnd));
-    QCOMPARE(outBytes.contains("EditedBy=\"web\""), inBytes.contains("<ShowTree") && (pal != nullptr || hasCue));
+    const QJsonArray changes = result.value("changes").toArray();
+    QVERIFY2(!changes.isEmpty(), qPrintable(log));
+    const auto lineAt = [&](const QByteArray &needle) -> QPair<int, int> {
+        const int a = inBytes.indexOf(needle);
+        if (a < 0)
+            return qMakePair(-1, -1);
+        const int e = inBytes.indexOf('\n', a);
+        return qMakePair(a, e < 0 ? int(inBytes.size()) : e);
+    };
+    QList<QPair<int, int>> allowed;
+    {
+        // The renamed fixture: the first <Fixture> block holding its <ID>.
+        const QByteArray idTag = "<ID>" + QByteArray::number(renamed) + "</ID>";
+        for (int a = inBytes.indexOf("<Fixture>"); a >= 0; a = inBytes.indexOf("<Fixture>", a + 1))
+        {
+            const int e = inBytes.indexOf("</Fixture>", a);
+            if (e > a && inBytes.mid(a, e - a).contains(idTag))
+            {
+                allowed << qMakePair(a, e + 10);
+                break;
+            }
+        }
+        if (pal != nullptr)
+            allowed << lineAt("<Palette ID=\"" + QByteArray::number(palId) + "\" ");
+        if (hasCue)
+            allowed << lineAt("<Cue ID=\"" + QByteArray::number(cueId) + "\" ");
+        // EditedBy="web" and NextId: the tree's start tag.
+        if (inBytes.contains("<ShowTree "))
+            allowed << lineAt("<ShowTree ");
+    }
+    const QList<QByteArray> addedTags = { "<Fixture>", "<FixtureGroup ", "<Embedded>", "<FixtureDefinition ", "<Cue " };
+    int pi = 0, po = 0;
+    for (const QJsonValue &v : changes)
+    {
+        const QJsonArray ci = v.toObject().value("in").toArray(), co = v.toObject().value("out").toArray();
+        const int i0 = ci.at(0).toInt(), i1 = ci.at(1).toInt(), o0 = co.at(0).toInt(), o1 = co.at(1).toInt();
+        QVERIFY2(i0 >= pi && o0 >= po && i1 >= i0 && o1 >= o0, "changes out of order");
+        QVERIFY2(outBytes.mid(po, o0 - po) == inBytes.mid(pi, i0 - pi),
+                 qPrintable(QString("bytes %1-%2 outside the changes differ").arg(pi).arg(i0)));
+        bool ok = false;
+        if (i0 == i1)
+        {
+            const QByteArray what = outBytes.mid(o0, o1 - o0).trimmed();
+            for (const QByteArray &tag : addedTags)
+                ok = ok || what.startsWith(tag);
+        }
+        for (const QPair<int, int> &r : allowed)
+            ok = ok || (r.first >= 0 && i0 >= r.first && i1 <= r.second);
+        QVERIFY2(ok, qPrintable(QString("input bytes %1-%2 changed, outside every edited element: %3")
+                                .arg(i0).arg(i1).arg(QString::fromUtf8(inBytes.mid(i0, qMin(i1 - i0, 200))))));
+        pi = i1;
+        po = o1;
+    }
+    QVERIFY2(outBytes.mid(po) == inBytes.mid(pi), "the bytes after the last change differ");
+    QCOMPARE(outBytes.contains("EditedBy=\"web\""), inBytes.contains("<ShowTree"));
 
     // The engine opens it, and the edits mean what they said.
     auto check = [&](Doc *d, const char *when) {
@@ -328,7 +372,7 @@ void WebEditor_Test::editsTakeAndNothingElseMoves()
                          && g2->universe() == f->universe() && g2->channels() == f->channels(), when);
             }
     };
-    Doc *edited = newDoc();
+    Doc *edited = newDoc(library);
     QVERIFY2(open(edited, out), qPrintable("the engine does not open the edited show:\n" + log));
     check(edited, "opened");
     if (QTest::currentTestFailed())
@@ -338,6 +382,8 @@ void WebEditor_Test::editsTakeAndNothingElseMoves()
     QCOMPARE(item.manufacturer, QString("Chauvet"));
     QCOMPARE(item.bytes, readAll(QString(INTERNAL_FIXTUREDIR) + "Chauvet/Chauvet-SlimPAR-56.qxf"));
     QVERIFY(edited->showEmbedding()->problems().isEmpty());
+    if (!library)
+        QVERIFY2(item.usingShow, "with no library here, the show's own copy is the one in use");
 
     // The app saves it, and it opens the same again.
     const QString again = m_tmp.filePath(QFileInfo(in).baseName() + ".saved." + QFileInfo(in).suffix());
@@ -355,7 +401,7 @@ void WebEditor_Test::editsTakeAndNothingElseMoves()
         w.writeEndElement();
         w.writeEndDocument();
     }
-    Doc *reopened = newDoc();
+    Doc *reopened = newDoc(library);
     QVERIFY(open(reopened, again));
     check(reopened, "saved by the engine and opened again");
 

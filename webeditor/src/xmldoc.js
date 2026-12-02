@@ -67,14 +67,33 @@ export function decodeEntities(s)
             case 'apos': return "'";
         }
         const cp = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+        if (!isXmlChar(cp))
+            throw new XmlError(`${m} is not a character XML can hold`);
         return String.fromCodePoint(cp);
     });
+}
+
+/* XML 1.0 Char: tab, LF, CR, U+0020-D7FF, E000-FFFD, 10000-10FFFF. */
+function isXmlChar(cp)
+{
+    return cp === 0x9 || cp === 0xA || cp === 0xD || (cp >= 0x20 && cp <= 0xD7FF)
+        || (cp >= 0xE000 && cp <= 0xFFFD) || (cp >= 0x10000 && cp <= 0x10FFFF);
+}
+
+/** What a page writes into the file: the characters XML 1.0 can not hold
+    (control characters but tab, LF and CR; U+FFFE, U+FFFF) are dropped, a
+    lone surrogate becomes U+FFFD -- QXmlStreamReader would refuse the show. */
+export function cleanText(s)
+{
+    return String(s)
+        .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD')
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '');
 }
 
 /* As QXmlStreamWriter writes them. */
 export function escapeAttr(s)
 {
-    return String(s).replace(/[&<>"\n\r\t]/g, (c) => {
+    return cleanText(s).replace(/[&<>"\n\r\t]/g, (c) => {
         switch (c)
         {
             case '&': return '&amp;';
@@ -90,7 +109,7 @@ export function escapeAttr(s)
 
 export function escapeText(s)
 {
-    return String(s).replace(/[&<>\r]/g, (c) => {
+    return cleanText(s).replace(/[&<>\r]/g, (c) => {
         switch (c)
         {
             case '&': return '&amp;';
@@ -288,6 +307,13 @@ function parseRange(doc, from, to, parent)
                     if (c === q)
                         q = null;
                 }
+                else if (depth > 0 && text.startsWith('<!--', j))
+                {
+                    const ce = text.indexOf('-->', j + 4);
+                    if (ce < 0 || ce >= to)
+                        throw new XmlError('A comment is not closed', text, j);
+                    j = ce + 2;
+                }
                 else if (c === '"' || c === "'")
                     q = c;
                 else if (c === '[')
@@ -394,14 +420,23 @@ function attrList(attrs)
     return Object.entries(attrs);
 }
 
+const NAME = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
+
+export function checkName(n, what = 'name')
+{
+    if (typeof n !== 'string' || !NAME.test(n))
+        throw new XmlError(`${JSON.stringify(n)} is not a valid ${what}`);
+    return n;
+}
+
 export function serialize(spec, indent, unit, nl)
 {
     if (typeof spec === 'string')
         return spec;
-    let s = '<' + spec.name;
+    let s = '<' + checkName(spec.name, 'element name');
     for (const [k, v] of attrList(spec.attrs))
         if (v !== undefined && v !== null)
-            s += ` ${k}="${escapeAttr(v)}"`;
+            s += ` ${checkName(k, 'attribute name')}="${escapeAttr(v)}"`;
     const kids = spec.children || [];
     if (kids.length > 0)
     {
@@ -411,7 +446,11 @@ export function serialize(spec, indent, unit, nl)
         return s + nl + indent + `</${spec.name}>`;
     }
     if (spec.cdata !== undefined)
+    {
+        if (String(spec.cdata).includes(']]>'))
+            throw new XmlError('CDATA can not hold "]]>"');
         return s + `><![CDATA[${spec.cdata}]]></${spec.name}>`;
+    }
     if (spec.text !== undefined && spec.text !== null && String(spec.text).length > 0)
         return s + '>' + escapeText(spec.text) + `</${spec.name}>`;
     return s + '/>';
@@ -443,6 +482,7 @@ export class XmlDoc
         this.modified = false;
         this.listeners = [];
         this.guards = [];
+        this.changes = [];      // { o0, o1, c0, c1 }: original [o0,o1) is now [c0,c1)
         this.document = new XElement(this, '#document');
         this.document.end = this.text.length;
         parseRange(this, 0, this.text.length, this.document);
@@ -592,6 +632,7 @@ export class XmlDoc
        follows the change), an end-like one at e stays (what precedes it). */
     _splice(s, e, str)
     {
+        this._track(s, e, str.length);
         this.text = this.text.slice(0, s) + str + this.text.slice(e);
         const delta = str.length - (e - s);
         if (delta === 0)
@@ -623,6 +664,64 @@ export class XmlDoc
         shift(this.document);
     }
 
+    /* Which ranges of the original text changed, kept merged: a splice of
+       current [s, e) widens to every change it touches. */
+    _track(s, e, len)
+    {
+        const toOrig = (x) => {
+            let d = 0;
+            for (const c of this.changes)
+            {
+                if (c.c1 <= x)
+                    d = c.o1 - c.c1;
+                else
+                    break;
+            }
+            return x + d;
+        };
+        let o0 = toOrig(s), o1 = toOrig(e), c0 = s, c1 = e;
+        const keep = [];
+        for (const c of this.changes)
+        {
+            if (c.c1 < s || c.c0 > e)
+                keep.push(c);
+            else
+            {
+                // overlapping or touching: one change
+                if (c.c0 < c0) { c0 = c.c0; o0 = c.o0; }
+                if (c.c1 > c1) { o1 = c.o1; c1 = c.c1; }
+            }
+        }
+        const delta = len - (e - s);
+        const merged = { o0, o1, c0, c1: c1 + delta };
+        const out = [];
+        for (const c of keep)
+            out.push(c.c0 > e ? { o0: c.o0, o1: c.o1, c0: c.c0 + delta, c1: c.c1 + delta } : c);
+        out.push(merged);
+        out.sort((a, b) => a.c0 - b.c0);
+        this.changes = out;
+    }
+
+    /** The changes as UTF-8 byte ranges: [{ in: [a, b], out: [c, d] }], the
+        original file's [a, b) replaced by the saved file's [c, d), in order;
+        every other byte is the same. */
+    changedByteRanges()
+    {
+        const enc = new TextEncoder();
+        const b = (t, i) => enc.encode(t.slice(0, i)).length;
+        return this.changes.map((c) => ({ in: [b(this.original, c.o0), b(this.original, c.o1)],
+                                          out: [b(this.text, c.c0), b(this.text, c.c1)] }));
+    }
+
+    _attached(el)
+    {
+        let e = el;
+        while (e !== null && e !== this.document)
+            e = e.parent;
+        if (e !== this.document)
+            throw new Error(`<${el.name}> is no longer in the file (it was removed)`);
+    }
+
     _changed(el, what)
     {
         for (const fn of this.listeners)
@@ -633,7 +732,9 @@ export class XmlDoc
 
     setAttr(el, name, value)
     {
-        value = String(value);
+        this._attached(el);
+        checkName(name, 'attribute name');
+        value = cleanText(value);
         const a = el.attrs.find((x) => x.name === name);
         if (a !== undefined && this._attrValue(a) === value)
             return;
@@ -647,6 +748,8 @@ export class XmlDoc
                 v = v.replace(/&quot;/g, '"').replace(/'/g, '&apos;');
             const vs = a.valueStart, ve = a.valueEnd;
             this._splice(vs, ve, v);
+            // An empty value (vs == ve) is a point _splice moves past: put it back.
+            a.valueStart = vs;
             a.valueEnd = vs + v.length;
             a.end = a.valueEnd + 1;
         }
@@ -663,6 +766,7 @@ export class XmlDoc
 
     removeAttr(el, name)
     {
+        this._attached(el);
         const idx = el.attrs.findIndex((x) => x.name === name);
         if (idx < 0)
             return;
@@ -693,9 +797,12 @@ export class XmlDoc
 
     setText(el, value)
     {
+        this._attached(el);
         if (el.children.length > 0)
             throw new Error(`<${el.name}> holds elements: its text can not be set`);
-        value = String(value);
+        if (!el.selfClosing && this.text.slice(el.openEnd, el.closeStart).includes('<'))
+            throw new Error(`<${el.name}> holds a comment, CDATA or an instruction: its text is not set over it`);
+        value = cleanText(value);
         if (el.text() === value)
             return;
         this._guard(el, 'text');
@@ -711,10 +818,30 @@ export class XmlDoc
         Returns the new element. */
     insert(parent, spec, where = {})
     {
-        this._guard(parent, 'insert', spec);
+        this._attached(parent);
+        for (const w of [where.before, where.after])
+            if (w !== undefined && w !== null && w.parent !== parent)
+                throw new Error('insert: "before"/"after" is not a child of the parent');
         const indent = this.childIndent(parent);
         const nl = this.newline;
         const xml = serialize(spec, indent, this.unit, nl);
+        // The new XML on its own first: one well-formed element and nothing
+        // else, or nothing is changed.
+        let alone;
+        try
+        {
+            alone = new XmlDoc(xml);
+        }
+        catch (e)
+        {
+            throw new Error(`insert: the new XML is not one well-formed element (${e.message})`);
+        }
+        if (alone.root.start !== 0 || alone.root.end !== xml.length)
+            throw new Error('insert: the new XML must be exactly one element, nothing around it');
+        this._guard(parent, 'insert', typeof spec === 'string' ? alone.root : spec);
+        if (!parent.selfClosing && parent.children.length === 0
+            && this.text.slice(parent.openEnd, parent.closeStart).trim().length > 0)
+            throw new Error(`<${parent.name}> holds text: an element can not go in it`);
         const kids = parent.children;
         let at, str, offsetInStr, index;
         if (where.before)
@@ -749,9 +876,6 @@ export class XmlDoc
                 this._open(parent);
                 index = 0;
                 const pIndent = this.indentOf(parent) || '';
-                const content = this.text.slice(parent.openEnd, parent.closeStart);
-                if (content.trim().length > 0)
-                    throw new Error(`<${parent.name}> holds text: an element can not go in it`);
                 at = parent.openEnd;
                 str = nl + indent + xml + nl + pIndent;
                 offsetInStr = nl.length + indent.length;
@@ -785,6 +909,7 @@ export class XmlDoc
         line break before it), nothing else. */
     remove(el)
     {
+        this._attached(el);
         const parent = el.parent;
         if (parent === null || parent === this.document)
             throw new Error('The root element can not be removed');
