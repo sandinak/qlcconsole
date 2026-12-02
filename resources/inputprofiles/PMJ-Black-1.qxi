@@ -386,7 +386,7 @@
   <Feedback LowerValue="15" UpperValue="127"/>
  </Channel>
  <Channel Number="32945">
-  <Name>Set</Name>
+  <Name>Seq</Name>
   <Type>Button</Type>
   <Feedback LowerValue="15" UpperValue="127"/>
   <Role>Blind</Role>

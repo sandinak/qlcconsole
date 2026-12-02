@@ -9,7 +9,7 @@
 
   P1 slice 1: full role table registered (so every control lights up
   sensibly and every press/turn is at least received by the engine). Wired:
-  Master fader to Grand Master, O to Blackout, Set to Blind, Go and Back to
+  Master fader to Grand Master, O to Blackout, Seq to Blind, Go and Back to
   the Run tab's GO and Back (CueRunner::runTabCommand()), Select/Load, the
   faders and Enc 1/2. The mode buttons only say which page is open (its lamp);
   per-page jobs, Left/Right and the page arrows are the next slice.
@@ -217,9 +217,9 @@ private:
      *  (and guessing a fixed one, e.g. 0, silently sends LED feedback nowhere
      *  if that guess is wrong). -1 = not yet known, LED sends are skipped. */
     int m_universe = -1;
-    /** Set was pressed and Blind waits for its release: a Set + O chord is the stop's, not Blind's. */
+    /** Seq was pressed and Blind waits for its release: a Seq + O chord is the stop's, not Blind's. */
     bool m_setPending = false;
-    /** O's own press toggled Blackout (Design, unguarded) and from what: Set then joins it as the stop chord, and gives it back. */
+    /** O's own press toggled Blackout (Design, unguarded) and from what: Seq then joins it as the stop chord, and gives it back. */
     bool m_oToggled = false;
     bool m_blackoutBefore = false;
     QString m_lastRefusal;

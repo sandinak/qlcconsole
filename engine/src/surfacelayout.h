@@ -292,7 +292,7 @@ public:
     bool shiftLamp() const { return m_shiftLamp; }
     /** The board's stop chord ("stopChord": [a, b], profile channels): the
      *  controls that stop only when held together, in either order (the P1-M's
-     *  STOP + RECORD, the PMJ's Set + O). Empty: none. The one two-control
+     *  STOP + RECORD, the PMJ's Seq + O). Empty: none. The one two-control
      *  stop beside Shift's (shiftGuardsStop()); DeskRecord::chordInput(). */
     const QList<quint32> &stopChord() const { return m_stopChord; }
     /** The touch sensor of motor fader @p fader (its "touch"); invalid

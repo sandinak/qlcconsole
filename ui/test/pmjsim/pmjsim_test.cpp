@@ -273,7 +273,7 @@ void PmjSim_Test::theRolesFromItsTypeAreTheOldTable()
     QList<quint32> expected;
     for (quint32 ch = 32768; ch <= 32780; ++ch)
         expected << ch;                                         // Master, Ch 1-10, Enc 1-2
-    expected << 32918 << 32945;                                 // O, Set
+    expected << 32918 << 32945;                                 // O, Seq
     expected << 32946 << 32947 << 32948 << 32949 << 32931;      // the page keys
     for (quint32 n = 1; n <= 10; ++n)
         expected << 32933 + n << 32920 + n << 32907 + n;        // Select, Load, Up
@@ -610,7 +610,7 @@ void PmjSim_Test::theDesksStopIsLitOnThePmj()
     QCOMPARE(m_pmj->lamp(goKey), 127);
 
     // The desk's STOP pressed: ALL OFF, and its key blinks lit and dim.
-    QVERIFY(m_pmj->chord({ QStringLiteral("Set"), QStringLiteral("O") }, 30));     // the PMJ's stop is Set + O
+    QVERIFY(m_pmj->chord({ QStringLiteral("Seq"), QStringLiteral("O") }, 30));     // the PMJ's stop is Seq + O
     settle(30);
     QTRY_VERIFY(doc->outputRuleKeeper()->emergencyStopped());
     QTRY_COMPARE(m_pmj->lamp(fav), 15);
@@ -721,7 +721,7 @@ void PmjSim_Test::anUnalignedBoardLightsNoButtonOfItsOwn()
     QVERIFY2(lit.isEmpty(), qPrintable(QStringLiteral("lit on an unaligned board: ") + lit.join(QStringLiteral(", "))));
     QVERIFY(m_pmj->lamp(QStringLiteral("Go")) > 0);       // sent all the same
     // His 4667 symptoms, as the board takes channel-1 lamps: the Effects
-    // page lamp (note 50) lights the LED under 1-Load, Set's (49) the one
+    // page lamp (note 50) lights the LED under 1-Load, Seq's (49) the one
     // under Effects, O's (22) the one under 10-Load; Go's (0) none.
     m_pmj->boardReceives(QByteArray::fromHex("90327f"));
     m_pmj->boardReceives(QByteArray::fromHex("90317f"));
@@ -1085,7 +1085,7 @@ int main(int argc, char **argv)
 
 
 
-/* Q391 second review (1): Set held 4 s, then O, armed Blackout and the Set's release toggled Blind. */
+/* Q391 second review (1): Seq held 4 s, then O, armed Blackout and the Seq's release toggled Blind. */
 void PmjSim_Test::aSlowSetAndOIsNothingAndSaysSo()
 {
     Doc *doc = m_app->doc();
@@ -1110,9 +1110,9 @@ void PmjSim_Test::aSlowSetAndOIsNothingAndSaysSo()
     iom->setOutputInhibited(false);
     rules->noteGo();
     QSignalSpy refused(desk, &DeskRecord::refused);
-    const QString tooSlow = QStringLiteral("PMJ: press Set and O together to stop.");
-    for (const QStringList &order : { QStringList{ QStringLiteral("Set"), QStringLiteral("O") },
-                                      QStringList{ QStringLiteral("O"), QStringLiteral("Set") } })
+    const QString tooSlow = QStringLiteral("PMJ: press Seq and O together to stop.");
+    for (const QStringList &order : { QStringList{ QStringLiteral("Seq"), QStringLiteral("O") },
+                                      QStringList{ QStringLiteral("O"), QStringLiteral("Seq") } })
     {
         const QString where = order.join(QStringLiteral(" then "));
         refused.clear();
@@ -1169,50 +1169,50 @@ void PmjSim_Test::setAndOStopTheShow()
     settle(30);
     rules->noteGo();
 
-    // O alone is still Blackout; Set alone is still Blind (when it is let go).
+    // O alone is still Blackout; Seq alone is still Blind (when it is let go).
     QVERIFY(m_pmj->tap(QStringLiteral("O"), 40));
     settle(30);
     QVERIFY(iom->blackout());
     QVERIFY(m_pmj->tap(QStringLiteral("O"), 40));
     settle(30);
     QVERIFY(!iom->blackout());
-    QVERIFY(m_pmj->tap(QStringLiteral("Set"), 40));
+    QVERIFY(m_pmj->tap(QStringLiteral("Seq"), 40));
     settle(30);
     QVERIFY(iom->outputInhibited());
-    QVERIFY(m_pmj->tap(QStringLiteral("Set"), 40));
+    QVERIFY(m_pmj->tap(QStringLiteral("Seq"), 40));
     settle(30);
     QVERIFY(!iom->outputInhibited());
     QVERIFY(!rules->emergencyStopped());
 
-    // Set held, then O: the stop, and neither a Blackout nor a Blind.
-    QVERIFY(m_pmj->chord({ QStringLiteral("Set"), QStringLiteral("O") }, 60));
+    // Seq held, then O: the stop, and neither a Blackout nor a Blind.
+    QVERIFY(m_pmj->chord({ QStringLiteral("Seq"), QStringLiteral("O") }, 60));
     settle(30);
-    QVERIFY2(rules->emergencyStopped(), "Set + O did not stop the show");
-    QVERIFY2(!iom->blackout(), "Set + O blacked out as well");
-    QVERIFY2(!iom->outputInhibited(), "Set + O toggled Blind as well");
+    QVERIFY2(rules->emergencyStopped(), "Seq + O did not stop the show");
+    QVERIFY2(!iom->blackout(), "Seq + O blacked out as well");
+    QVERIFY2(!iom->outputInhibited(), "Seq + O toggled Blind as well");
     rules->noteGo();
 
-    // O first, then Set: the stop too.
-    QVERIFY(m_pmj->chord({ QStringLiteral("O"), QStringLiteral("Set") }, 60));
+    // O first, then Seq: the stop too.
+    QVERIFY(m_pmj->chord({ QStringLiteral("O"), QStringLiteral("Seq") }, 60));
     settle(30);
-    QVERIFY2(rules->emergencyStopped(), "O + Set did not stop the show");
-    QVERIFY2(!iom->outputInhibited(), "O + Set toggled Blind as well");
+    QVERIFY2(rules->emergencyStopped(), "O + Seq did not stop the show");
+    QVERIFY2(!iom->outputInhibited(), "O + Seq toggled Blind as well");
     QVERIFY2(!iom->blackout(), "O's own press blacked out and the stop chord left it so");
     rules->noteGo();
 
-    // Operate: Set held, O held through the hold: stopped, and O never blacks out.
+    // Operate: Seq held, O held through the hold: stopped, and O never blacks out.
     doc->setMode(Doc::Operate);
     settle(30);
     guard->setHoldMs(200);
-    QVERIFY(m_pmj->press(QStringLiteral("Set")));
+    QVERIFY(m_pmj->press(QStringLiteral("Seq")));
     QVERIFY(m_pmj->press(QStringLiteral("O")));
     settle(30);
-    QVERIFY2(rules->emergencyStopped(), "Set + O did not stop in Operate");
+    QVERIFY2(rules->emergencyStopped(), "Seq + O did not stop in Operate");
     QVERIFY(!guard->isArming());
     QTest::qWait(400);
     QVERIFY2(!iom->blackout(), "the O of the stop chord blacked out after the hold");
     QVERIFY(m_pmj->release(QStringLiteral("O")));
-    QVERIFY(m_pmj->release(QStringLiteral("Set")));
+    QVERIFY(m_pmj->release(QStringLiteral("Seq")));
     settle(30);
     QVERIFY(!iom->outputInhibited());
     guard->setHoldMs(BlackoutKeyGuard::kHoldMs);

@@ -195,7 +195,7 @@ line.
 | **APC mini mk2** | **3**: small scene keys | **4**: Shift + Scene 8, the release guarded too | **4**: fader 9, short throw | **4**: 8 faders, short throw | **4**: 64 pads | **0**: no transport | **2**: faders only |
 | **Akai LPD8 mk2** | **3**: pads all alike: sticker | **3**: Pad 1 + Pad 8 | **2**: the knob does not reach full travel | **2**: knobs, no fader | **2**: 8 pads | **0**: no transport | **2**: 8 knobs, no ring lights |
 | **MaizeDMX Playback Controller** | **5**: big GO/BACK | **4**: X10 + X9 together; GO releases it | **5**: own GM fader | **5**: 10 faders + flash keys | **4**: the X playback keys | **0**: no transport | **3**: faders, no turn knobs |
-| **PMJ Black 1** | **5**: own Go/Back | **3**: Set + O together; no stop key of its own | **5**: own Master | **5**: 10 faders, Groups page | **3**: page keys | **0**: no transport | **4**: 4 turn knobs + 10 faders |
+| **PMJ Black 1** | **5**: own Go/Back | **3**: Seq + O together; no stop key of its own | **5**: own Master | **5**: 10 faders, Groups page | **3**: page keys | **0**: no transport | **4**: 4 turn knobs + 10 faders |
 | **PreSonus FaderPort 2** | **4**: Play/Rew | **4**: Shift + Stop | **5**: long motor fader, touch | **0**: one fader, never per channel | **3**: Prev/Next song | **3**: transport, markers, scrub | **2**: one turn knob, mode keys |
 | **DualSense / DS4** | **5**: armed LT+A/B, from anywhere | **5**: four-control chord, every pad | **0**: no fader | **0**: no fader | **1**: sub-cue GO only, cannot change songs | **0**: no transport | **3**: focus, follow spot |
 <!-- ratings:end -->
@@ -220,7 +220,7 @@ These come as surface types:
 
 | Profile | Roles | Faders |
 |---|---|---|
-| **PMJ Black 1** | Master = Grand Master; Go, Back, Left, Right, page arrows; O = Blackout, Set = Blind; **Set + O** = stop; the five mode keys = pages; strip keys Select / Load / Up (reset); encoders | plain |
+| **PMJ Black 1** | Master = Grand Master; Go, Back, Left, Right, page arrows; O = Blackout, Seq = Blind; **Seq + O** = stop; the five mode keys = pages; strip keys Select / Load / Up (reset); encoders | plain |
 | **Akai APC mini** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
 | **Akai APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** (Scene 1) = GO, **Solo** = Back, **Shift + Stop All Clips** (Scene 8) = stop (Shift + Scene 1 releases it); **Shift** is a Shift | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
@@ -519,7 +519,7 @@ a click opens its map.
 | On a key | What a press does | Its lamp |
 |---|---|---|
 | **GO**, **Back** | GO or Back on the Run tab's list (this computer's desk). | Ready while there is a cue to play. |
-| **STOP (all off)** | The emergency stop. On a board that asks for it (the FaderPort 2, the APC mini mk2), only with Shift held: **Shift+Stop**; the P1-M and the PMJ take two keys pressed together (**STOP + RECORD**, **Set + O**), see their sections. | Lit; blinks after a stop. |
+| **STOP (all off)** | The emergency stop. On a board that asks for it (the FaderPort 2, the APC mini mk2), only with Shift held: **Shift+Stop**; the P1-M and the PMJ take two keys pressed together (**STOP + RECORD**, **Seq + O**), see their sections. | Lit; blinks after a stop. |
 | **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing. | Ready while the cue playing has sub-cues. |
 | **Next Song**, **Previous Song** | The next (or previous) song's first cue is put on standby in the Run tab's list. Nothing plays until GO. | Dark when there is no song that way. |
 | **Jump to Cue ▸ N** | GO cue N of the Run tab's list. | Ready while it can play. |
@@ -572,7 +572,7 @@ the stop's key alone (the keyboard's and the footer's stop stay one press):
 | **FaderPort 2** | **Shift + Stop** | *FaderPort: Shift+Stop stops.* |
 | **APC mini mk2** | **Shift + Scene 8** (printed *Stop All Clips*). **Shift** is a Shift. After a stop **Shift + Scene 1** releases it | *APC mini: Shift + Scene 8 stops.* |
 | **iCON P1-M** | **STOP + RECORD** pressed together, in either order, on every touchscreen layer | *P1-M: STOP + RECORD stops.* |
-| **PMJ Black 1** | **Set + O**, in either order. Set alone is Blind (when you let go), O alone the Blackout key; together they are only the stop | |
+| **PMJ Black 1** | **Seq + O**, in either order. Seq alone is Blind (when you let go), O alone the Blackout key; together they are only the stop | |
 | **APC64** | **Shift + Stop All Clips** (Launch 8). After a stop **Shift + Play** releases it | *APC64: Shift + Stop All Clips stops.* |
 | **LPD8 / LPD8 mk2** | **Pad 1 + Pad 8** | *LPD8 mk2: Pad 1 + Pad 8 stops.* |
 
@@ -1532,9 +1532,9 @@ the profile is patched on.
 
 - **Master** is the Grand Master. **O** is Blackout (a toggle, not a stop):
   one press in Design, held for 1 s in Operate, as the **Blackout key guard**
-  says ([A Blackout key](#a-blackout-key)). **Set** is Blind, done when
+  says ([A Blackout key](#a-blackout-key)). **Seq** is Blind, done when
   you let go of it.
-- **Set + O is the stop.** Hold **Set** and press **O** (or the other way
+- **Seq + O is the stop.** Hold **Seq** and press **O** (or the other way
   round): ALL OFF, and the pair is never a Blind or a Blackout as well. Neither
   key alone stops anything: **O** alone is still the Blackout key.
 - **Ch 1-10** and **Enc 1-4** do the job of the page on now ([Pages](#pages)):
@@ -1578,7 +1578,7 @@ One rule for the whole board:
 | **Mode buttons** (Effects, Groups, Looks, Macros, Fix Cont) | A page you can switch to. | The page in use: **Looks** until you press another (see [Pages](#pages)). | Dim: a page with no jobs yet (Effects, Macros). |
 | **1-10**, **1-Load…10-Load** | That strip has a fixture of the scene open in Build (strip 1 the first). | That fixture is selected. | Dark: no scene open, or the scene has no fixture for that strip. |
 | **1-Up…10-Up** | That fader edits the open palette now (the Looks page). | | Dark: it edits nothing now. |
-| **O**, **Set** | Ready: a press turns Blackout or Blind on. | Blackout or Blind is on. | |
+| **O**, **Seq** | Ready: a press turns Blackout or Blind on. | Blackout or Blind is on. | |
 | **A key you learned** | A press would fire it now. | What it fires (a hit, a scene) is running. | Dim otherwise ([What a control's light says](#what-a-controls-light-says)). |
 | **The emergency stop's key** | At every moment: it always works. | Lit and dim in turn: the show is stopped (ALL OFF) until the next GO. | |
 
@@ -1591,7 +1591,7 @@ plugin's feedback line is set to.
 The board's own setup decides which note each LED listens on. Out of the
 box an OpenDeck board's LEDs listen on MIDI channel 1 in factory order, so
 the app's lamps light nothing, or light the LED under another button (on
-one such board the Effects page lamp lit under 1-Load, Set's under
+one such board the Effects page lamp lit under 1-Load, Seq's under
 Effects, Blackout's under 10-Load, and Go's under none). The app cannot fix that from
 here; the board's setup can. With **qlcplus-midi-profiler**:
 
@@ -2291,7 +2291,7 @@ Unplug the board first if it is plugged in.
    input (in Inputs/Outputs, or its universe's editor) moves the feedback to
    the board's own MIDI output too, when the feedback was empty or on
    another MIDI line -- left there by the board patched before; a feedback
-   on another plugin is left as it is. *Expect:* **O** and **Set** glow
+   on another plugin is left as it is. *Expect:* **O** and **Seq** glow
    lit at once and **Looks** blinks (the page in use; Groups and Fix Cont
    lit, Effects and Macros dim); **Go** is lit when
    the show has a cue list. The strip buttons light only with a scene open
@@ -2372,7 +2372,7 @@ Unplug the board first if it is plugged in.
     **GO** is drawn on the bottom-left wide key and **Back** on the wide key
     over it. Press the bottom-left key. *Expect:* the Run tab's list GOes
     and the map lights GO; the key over it steps back. Neither of them alone
-    stops anything: the stop is **Set + O** together.
+    stops anything: the stop is **Seq + O** together.
 17. **A stale feedback.** In Connections set the PMJ's universe's
    **Feedback** to *Network RTP Session 1* (or any other board), then unplug
    the PMJ and plug it back. *Expect:* *PMJ Black 1: feedback repaired to

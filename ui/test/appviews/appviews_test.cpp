@@ -2744,17 +2744,17 @@ void AppViews_Test::aControlSurfaceBlindFollowsTheConsolesRule()
     doc->setMode(Doc::Operate);
     QCoreApplication::processEvents();
     m_app->m_pmjOverlay->slotRoleActivated(PMJOverlay::deviceId, blind, 255);
-    m_app->m_pmjOverlay->slotRoleActivated(PMJOverlay::deviceId, blind, 0);   // Blind acts when Set is let go
+    m_app->m_pmjOverlay->slotRoleActivated(PMJOverlay::deviceId, blind, 0);   // Blind acts when Seq is let go
     QVERIFY(doc->inputOutputMap()->outputInhibited() == false);   // the Blind view, not a mute
     m_app->m_pmjOverlay->slotRoleActivated(PMJOverlay::deviceId, blind, 255);
     m_app->m_pmjOverlay->slotRoleActivated(PMJOverlay::deviceId, blind, 0);
     doc->setMode(Doc::Design);
     QCoreApplication::processEvents();
     m_app->m_pmjOverlay->slotRoleActivated(PMJOverlay::deviceId, blind, 255);
-    m_app->m_pmjOverlay->slotRoleActivated(PMJOverlay::deviceId, blind, 0);   // Blind acts when Set is let go
+    m_app->m_pmjOverlay->slotRoleActivated(PMJOverlay::deviceId, blind, 0);   // Blind acts when Seq is let go
     QVERIFY(doc->inputOutputMap()->outputInhibited());           // Design: a mute
     m_app->m_pmjOverlay->slotRoleActivated(PMJOverlay::deviceId, blind, 255);
-    m_app->m_pmjOverlay->slotRoleActivated(PMJOverlay::deviceId, blind, 0);   // Blind acts when Set is let go
+    m_app->m_pmjOverlay->slotRoleActivated(PMJOverlay::deviceId, blind, 0);   // Blind acts when Seq is let go
     QVERIFY(doc->inputOutputMap()->outputInhibited() == false);
 }
 
