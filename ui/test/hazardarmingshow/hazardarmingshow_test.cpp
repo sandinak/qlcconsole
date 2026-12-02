@@ -23,6 +23,7 @@
 #include <QFileInfo>
 #include <QFile>
 #include <QLabel>
+#include <QStatusBar>
 #include <QTabWidget>
 #include <QDir>
 #include <QtTest>
@@ -475,6 +476,8 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
         if (d.isEmpty())
             return;
         QDir().mkpath(d);
+        // The load notice (a status message) covers the footer's chips.
+        m_app->statusBar()->clearMessage();
         const QSize was = m_app->size();
         for (const QSize &size : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
         {

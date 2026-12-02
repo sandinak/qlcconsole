@@ -541,7 +541,9 @@ void HazardArming_Test::theSpottersDeviceLostDisarms()
     QCOMPARE(at("Hazer"), 0);
     QVERIFY(!k->hazardsArmed());
     QVERIFY(!k->hazardHeld());
-    QVERIFY(k->hazardLog().last().contains(QStringLiteral("Disarmed")));
+    // Disarmed, said (the next cue's standby call may follow it, board Q402 A).
+    QVERIFY2(!k->hazardLog().filter(QStringLiteral("Disarmed: ")).isEmpty(),
+             qPrintable(k->hazardLog().join(QLatin1Char('\n'))));
     // Back in: nothing fires until armed again and a cue sets it.
     QVERIFY(m_pmj->replug({ { QStringLiteral("1-Down"), 127 } }));
     QCoreApplication::processEvents();

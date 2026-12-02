@@ -1619,7 +1619,7 @@ void OutputRuleKeeper::updateHazardCall()
         }
     }
     const QSet<quint32> ahead = cuesAhead();
-    QStringList standby, refused;
+    QStringList standby, refused, moved;
     bool changed = false;
     {
         QMutexLocker locker(&m_hazardMutex);
@@ -1635,6 +1635,17 @@ void OutputRuleKeeper::updateHazardCall()
                 const quint32 cue = next.value(id);
                 if (h.called && h.calledFor == cue)
                     continue;           // the same call, still standing
+                /* The call moved to another cue before its own fired it (a
+                   jump, a LOAD, the list stopped and GO'd again): a spotter
+                   READY for it, still holding, stays READY. */
+                if (h.called && !h.refused && m_cleared.contains(id) && spotterDown(id))
+                {
+                    h.calledFor = cue;
+                    h.clearedFor = cue;
+                    moved << hazards.value(id).name;
+                    changed = true;
+                    continue;
+                }
                 // A new call: only a press from now on counts.
                 h.called = true;
                 h.calledFor = cue;
@@ -1672,6 +1683,8 @@ void OutputRuleKeeper::updateHazardCall()
         logHazard(line);
         logBoard(line);
     }
+    if (!moved.isEmpty())
+        logHazard(tr("%1 spotter still READY: the call moved to another cue").arg(moved.join(QStringLiteral(", "))));
     if (changed)
         emitHazardsChanged();
 }
