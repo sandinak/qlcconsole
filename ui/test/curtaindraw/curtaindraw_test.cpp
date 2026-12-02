@@ -53,6 +53,7 @@
 #include "fixturegroup.h"
 #include "fixturerest.h"
 #include "programmercontroller.h"
+#include "deskrecord.h"
 #include "doc.h"
 #include "chaser.h"
 #include "chaseraction.h"
@@ -579,6 +580,23 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
         QCOMPARE(hset->text(), QStringLiteral("Set Up Hazard Buttons…"));
         QVERIFY2(hlist->text().contains(QStringLiteral("CO2 jet · Burst · DISARMED")), qPrintable(hlist->text()));
         QVERIFY2(hlist->text().contains(QStringLiteral("Sky laser · Running · DISARMED")), qPrintable(hlist->text()));
+        // The box offers where to set the buttons: unset, then with one set.
+        shoot(run, QStringLiteral("hazards-run-box-set-up-buttons"), true);
+        {
+            DeskRecord::Binding b;
+            b.identity = QStringLiteral("midi:APC MINI");
+            b.device = QStringLiteral("APC MINI");
+            b.plugin = QStringLiteral("MIDI");
+            b.channel = 5;
+            b.control = QStringLiteral("Note 5, MIDI ch 1");
+            QVERIFY(doc->deskRecord()->setBinding(DeskRecord::HazardKill, b));
+            settle(50);
+            QCOMPARE(hset->text(), QStringLiteral("Hazard Buttons…"));
+            shoot(run, QStringLiteral("hazards-run-box-hazard-buttons"), true);
+            doc->deskRecord()->setBinding(DeskRecord::HazardKill, DeskRecord::Binding());
+            settle(50);
+            QCOMPARE(hset->text(), QStringLiteral("Set Up Hazard Buttons…"));
+        }
         QLabel *chip = m_app->findChild<QLabel *>(QStringLiteral("footerHazard"));
         QVERIFY(chip != nullptr);
         QVERIFY(chip->isVisibleTo(m_app));

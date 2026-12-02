@@ -521,6 +521,66 @@ void DeskSetup_Test::theDeskSetUpWindowOpens()
     QSettings().remove(QStringLiteral("deskSetup"));
 }
 
+void DeskSetup_Test::deskSetUpWindowShots()
+{
+    const QByteArray env = qgetenv("QLC_SHOT_DIR");
+    if (env.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    const QDir out(QString::fromLocal8Bit(env));
+    QDir().mkpath(out.absolutePath());
+    D *desk = m_doc->deskRecord();
+    // STOP and GO set, so the Desk Roles tab has rows to show beside Export…/Import….
+    QVERIFY(desk->learn(D::Stop));
+    send(0, 200, 127);
+    send(0, 200, 0);
+    send(0, 200, 127);
+    send(0, 200, 0);
+    QVERIFY(desk->learn(D::Go));
+    send(0, 202, 127);
+    send(0, 202, 0);
+    settle();
+    DeskSetupWindow *w = DeskSetupWindow::open(m_doc, nullptr);
+    QVERIFY(w != nullptr);
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        // The window must fit the screen it is on (less a title bar and a dock).
+        QVERIFY2(w->sizeHint().height() <= sz.height() - 100 && w->sizeHint().width() <= sz.width(),
+                 qPrintable(QString("%1x%2 does not fit %3x%4").arg(w->sizeHint().width())
+                                .arg(w->sizeHint().height()).arg(sz.width()).arg(sz.height())));
+        for (int tab = 0; tab < 2; ++tab)
+        {
+            w->panel()->tabs()->setCurrentIndex(tab);
+            QCoreApplication::processEvents();
+            QVERIFY(w->grab().save(out.absoluteFilePath(QString("desk-setup-window-%1-%2x%3.png")
+                                       .arg(tab == 0 ? "roles" : "hazards").arg(sz.width()).arg(sz.height()))));
+        }
+    }
+    QVERIFY(w->panel()->exportButton()->isVisibleTo(w->panel()));
+    QVERIFY(w->panel()->importButton()->isVisibleTo(w->panel()));
+    w->close();
+    // The hub's Desk Roles tab, with Export… and Import… in view, and the Hazards tab empty.
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        QScrollArea scroll;
+        scroll.setWidgetResizable(true);
+        ControlSurfacesPanel *hub = new ControlSurfacesPanel(m_doc);
+        scroll.setWidget(hub);
+        scroll.resize(sz.width() - 240, sz.height() - 120);
+        scroll.show();
+        settle();
+        for (const QString &page : { QStringLiteral("surfacesRolesPage"), QStringLiteral("surfacesHazardsPage") })
+        {
+            hub->showTab(page);
+            settle();
+            if (page == QLatin1String("surfacesRolesPage"))
+                scroll.ensureWidgetVisible(hub->deskPanel()->exportButton());
+            QVERIFY(scroll.grab().save(out.absoluteFilePath(QString("hub-%1-%2-%3x%4.png")
+                        .arg(page == QLatin1String("surfacesRolesPage") ? "roles-export-import" : "hazards-empty")
+                        .arg("scrolled").arg(sz.width()).arg(sz.height()))));
+        }
+    }
+}
+
 void DeskSetup_Test::deskShots()
 {
     const QByteArray env = qgetenv("QLC_SHOT_DIR");
