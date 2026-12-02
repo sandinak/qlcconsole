@@ -2238,6 +2238,157 @@ void SurfaceSim_Test::realPortNamesFindTheirProfiles()
     QCOMPARE(iom->profileOfOtherPort("Launchkey MK4 49 MIDI Out"), QString());
 }
 
+void SurfaceSim_Test::aBoardSetUpByItselfIsLitWithoutAPress_data()
+{
+    QTest::addColumn<QStringList>("ports");
+    QTest::addColumn<QString>("port");
+    QTest::addColumn<QString>("profile");
+    QTest::newRow("APC mini mk2") << QStringList({ "APC mini mk2 Control", "APC mini mk2 Notes" })
+                                  << QString("APC mini mk2 Control") << QString("Akai APC Mini mk2");
+    QTest::newRow("APC40 mkII") << QStringList({ "APC40 mkII" }) << QString("APC40 mkII") << QString("Akai APC40 mkII");
+    QTest::newRow("APC64") << kApc64Ports << kApc64Ports.first() << QString("Akai APC64");
+}
+
+void SurfaceSim_Test::aBoardSetUpByItselfIsLitWithoutAPress()
+{
+    QFETCH(QStringList, ports);
+    QFETCH(QString, port);
+    QFETCH(QString, profile);
+    loadAllProfiles(m_doc);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    SurfaceAutoPatch::setDeclined(port, false);
+    ap->setDelay(0);
+    ap->setEnabled(true, false);
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_networkDmx = false;
+    m_stub->m_hasFeedback = true;
+    m_stub->m_acceptShowControl = true;
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    m_stub->m_lineNames = ports;
+    emit m_stub->configurationChanged();
+    QTRY_COMPARE(patched.count(), 1);
+    const quint32 u = patched.first().at(0).toUInt();
+    QCOMPARE(patched.first().at(1).toString(), profile);
+    settle(50);
+    // Every message the app sent its feedback line since the board appeared; nothing was pressed.
+    SimMidiDevice board(m_doc, m_stub, port, u, profile);
+    const QMap<quint32, int> lamps = board.lamps();
+    QVERIFY2(!lamps.isEmpty(), "no lamp was sent to the board after its set-up");
+    QVERIFY(ap->undo(u));
+    SurfaceAutoPatch::setDeclined(port, false);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
+    m_stub->m_acceptShowControl = false;
+}
+
+/* Sets up the APC40 mkII by itself on the stub (a universe, a profile, a
+   feedback line), then unplugs it: the universe holds the kept patch. */
+namespace
+{
+quint32 setUpAndUnplug(Doc *doc, IOPluginStub *stub, const QString &port, QSignalSpy *patched, SurfaceAutoPatch *ap)
+{
+    SurfaceAutoPatch::setDeclined(port, false);
+    ap->setDelay(0);
+    ap->setEnabled(true, false);
+    stub->m_linesAreHardware = true;
+    stub->m_networkDmx = false;
+    stub->m_hasFeedback = true;
+    stub->m_acceptShowControl = true;
+    stub->m_lineNames = QStringList() << port;
+    emit stub->configurationChanged();
+    if (!QTest::qWaitFor([&]() { return patched->count() == 1; }, 5000))
+        return UINT_MAX;
+    const quint32 u = patched->first().at(0).toUInt();
+    settle(50);
+    stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    emit stub->configurationChanged();
+    settle(50);
+    Q_UNUSED(doc)
+    return u;
+}
+}
+
+void SurfaceSim_Test::anUnpluggedBoardIsUsedOnlyWhenTheShowGaveItSomething()
+{
+    loadAllProfiles(m_doc);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    const QString port = QStringLiteral("APC40 mkII");
+    const quint32 u = setUpAndUnplug(m_doc, m_stub, port, &patched, ap);
+    QVERIFY(u != UINT_MAX);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY2(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr, "it is still plugged in");
+    // Only its auto set-up: its jobs (placed), its desk roles at the layout's own keys: not used.
+    QVERIFY2(!ap->isUsed(u), qPrintable(ap->usedBy(u).join("; ")));
+
+    // A trigger a person assigned on one of its controls: used.
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding(ControlMap::Binding(u, 100, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
+    QVERIFY(ap->isUsed(u));
+    QVERIFY(!ap->usedBy(u).isEmpty());
+    QVERIFY(cm->removeBinding(ControlMap::job(ControlMap::BlackoutTarget)));
+    QVERIFY(!ap->isUsed(u));
+
+    // A desk role moved off the layout's default key: used.
+    DeskRecord *desk = m_doc->deskRecord();
+    const QList<DeskRecord::Role> roles = desk->rolesOn(u);
+    if (!roles.isEmpty())
+    {
+        DeskRecord::Binding b = desk->binding(roles.first());
+        const DeskRecord::Binding was = b;
+        b.channel = was.channel + 1;
+        QVERIFY(desk->setBinding(roles.first(), b));
+        QVERIFY(ap->isUsed(u));
+        QVERIFY(desk->setBinding(roles.first(), was));
+        QVERIFY(!ap->isUsed(u));
+    }
+    ap->setEnabled(false);
+    SurfaceAutoPatch::setDeclined(port, false);
+    m_stub->m_hasFeedback = false;
+    m_stub->m_acceptShowControl = false;
+}
+
+void SurfaceSim_Test::removingAnUnpluggedBoardFromTheShowIsUndoable()
+{
+    loadAllProfiles(m_doc);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    QSignalSpy removed(ap, &SurfaceAutoPatch::boardRemoved);
+    const QString port = QStringLiteral("APC40 mkII");
+    const quint32 u = setUpAndUnplug(m_doc, m_stub, port, &patched, ap);
+    QVERIFY(u != UINT_MAX);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    Universe *uni = iom->universe(u);
+    auto kept = [&](Universe::PatchTagType tag) {
+        int n = 0;
+        for (const Universe::OfflinePatch &op : uni->offlinePatches())
+            n += op.tag == tag;
+        return n;
+    };
+    QVERIFY(kept(Universe::InputPatchTag) > 0);
+    const int before = int(uni->offlinePatches().size());
+    const int placedBefore = int(m_doc->controlMap()->placedRecords(u).size());
+
+    QVERIFY(ap->removeFromShow(u));
+    QCOMPARE(removed.count(), 1);
+    QCOMPARE(removed.first().at(0).toUInt(), u);
+    QCOMPARE(kept(Universe::InputPatchTag), 0);
+    QCOMPARE(kept(Universe::FeedbackPatchTag), 0);
+    QCOMPARE(int(m_doc->controlMap()->placedRecords(u).size()), 0);
+    QVERIFY(ap->canUndoRemove(u));
+
+    QVERIFY(ap->undoRemove(u));
+    QCOMPARE(int(uni->offlinePatches().size()), before);
+    QVERIFY(kept(Universe::InputPatchTag) > 0);
+    QCOMPARE(int(m_doc->controlMap()->placedRecords(u).size()), placedBefore);
+    QVERIFY(!ap->canUndoRemove(u));
+
+    ap->setEnabled(false);
+    SurfaceAutoPatch::setDeclined(port, false);
+    m_stub->m_hasFeedback = false;
+    m_stub->m_acceptShowControl = false;
+}
+
 void SurfaceSim_Test::aKnownBoardIsSetUpWhenPluggedIn()
 {
     loadAllProfiles(m_doc);
