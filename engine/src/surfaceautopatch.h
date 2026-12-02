@@ -209,6 +209,8 @@ signals:
 
 private:
     void slotPluginChanged(const QString &pluginName);
+    /** Not Now (board Q398 A): a board gone from every port is asked about again when it comes back. */
+    void forgetGoneAsks();
     /** @p universe's controller slot set: a pad set up by itself on
      *  another universe meanwhile is let go and the slot takes it. */
     void slotInputSlotChanged(quint32 universe);

@@ -1691,7 +1691,10 @@ void VirtualBench_Test::unpluggedBoardsFoldIntoOneChip()
         m_app->resize(was);
         settle(50);
     }
-    QTRY_COMPARE_WITH_TIMEOUT(visibleChips(), QStringList() << SurfaceChips::warningGlyph() + QStringLiteral(" 2 Surfaces"), 2000);
+    QTRY_VERIFY2_WITH_TIMEOUT(visibleChips() == QStringList() << SurfaceChips::warningGlyph() + QStringLiteral(" 2 Surfaces"),
+                              qPrintable(QStringLiteral("chips [%1] states apc %2 fp %3 listed %4")
+                                             .arg(visibleChips().join('|')).arg(ap->boardState(apcU)).arg(ap->boardState(fpU))
+                                             .arg(chips->universes().size())), 2000);
     QCOMPARE(chips->universes().size(), 2);
     // Its menu lists each board; the missing ones can be removed from the show.
     QMenu *menu = chips->menu();

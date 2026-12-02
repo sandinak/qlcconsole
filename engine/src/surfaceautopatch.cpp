@@ -180,6 +180,7 @@ void SurfaceAutoPatch::slotPluginChanged(const QString &pluginName)
                 m_said.remove(device);
             }
     }
+    forgetGoneAsks();       // before the arrivals below are looked at
     if (!m_enabled)
     {
         if (log != nullptr && now != before)
@@ -199,10 +200,8 @@ void SurfaceAutoPatch::slotPluginChanged(const QString &pluginName)
         }
 }
 
-void SurfaceAutoPatch::scanNow()
+void SurfaceAutoPatch::forgetGoneAsks()
 {
-    if (m_doc->ioPluginCache() == nullptr)
-        return;
     // A board unplugged is asked about again when it is plugged in (Not Now, board Q398 A).
     QSet<QString> here;
     for (QLCIOPlugin *p : m_doc->ioPluginCache()->plugins())
@@ -212,6 +211,13 @@ void SurfaceAutoPatch::scanNow()
     for (const QString &d : QList<QString>(m_askedNew.begin(), m_askedNew.end()))
         if (!here.contains(d))
             m_askedNew.remove(d);
+}
+
+void SurfaceAutoPatch::scanNow()
+{
+    if (m_doc->ioPluginCache() == nullptr)
+        return;
+    forgetGoneAsks();
     for (QLCIOPlugin *p : m_doc->ioPluginCache()->plugins())
         if (p != nullptr && p->linesAreHardware() && (p->capabilities() & QLCIOPlugin::Input))
             for (const QString &device : p->inputs())
