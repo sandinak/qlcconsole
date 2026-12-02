@@ -1625,6 +1625,57 @@ void ShowTree_Test::aTreeWithoutTheWebMarkPlaysAsSaved()
     QVERIFY(!engineXml(m_doc).contains("EditedBy"));
 }
 
+void ShowTree_Test::aDamagedWebEditedShowIsNotRebuilt()
+{
+    FixtureGroup *a = group("Towers", { m_fixtures[0] });
+    FixtureGroup *b = group("USTs", { m_fixtures[2] });
+    const quint32 d50 = dimmer(127, "Half");
+    const quint32 d100 = dimmer(255, "Full");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 c2 = st->addCue(listId, 0, "Two");
+    st->setLayerLook(c1, st->addLayer(c1, groupTarget(a->id())), st->lookForPalette(d50));
+    st->setLayerLook(c2, st->addLayer(c2, groupTarget(b->id())), st->lookForPalette(d100));
+    QList<quint32> functions, palettes;
+    for (Function *f : m_doc->functions())
+        functions << f->id();
+    for (QLCPalette *p : m_doc->palettes())
+        palettes << p->id();
+    QVERIFY(functions.count() >= 4);        // the chaser, two collections, their scenes
+
+    // Marked, and cut short at the tree's second cue: the functions (saved
+    // before the tree) are all read, the tree only up to its first cue.
+    QString xml = QString::fromUtf8(engineXml(m_doc));
+    QCOMPARE(xml.count(QStringLiteral("<ShowTree ")), 1);
+    xml.replace(QStringLiteral("<ShowTree "), QStringLiteral("<ShowTree EditedBy=\"web\" "));
+    const int tree = xml.indexOf(QStringLiteral("<ShowTree "));
+    const int first = xml.indexOf(QStringLiteral("<Cue "), tree);
+    const int second = xml.indexOf(QStringLiteral("<Cue "), first + 1);
+    QVERIFY(first > tree && second > first);
+    QVERIFY(xml.indexOf(QStringLiteral("<Function "), second) < 0);
+    xml.truncate(second);
+
+    stopAll();
+    m_doc->clearContents();
+    {
+        QXmlStreamReader r(xml);
+        r.readNextStartElement();
+        QVERIFY(!m_doc->loadXML(r, false));      // damaged: said so
+    }
+    // Nothing the file held is deleted by a bake of half a tree.
+    for (quint32 id : functions)
+        QVERIFY2(m_doc->function(id) != nullptr, qPrintable(QString("function %1 deleted").arg(id)));
+    for (quint32 id : palettes)
+        QVERIFY2(m_doc->palette(id) != nullptr, qPrintable(QString("palette %1 deleted").arg(id)));
+    // ...and nothing is made: the functions are exactly the file's.
+    QCOMPARE(m_doc->functions().count(), functions.count());
+    // Not rebuilt, and the mark is kept: saved, the next open rebuilds it.
+    QVERIFY(st->webEdited());
+    QVERIFY(!st->webEditsRebuilt());
+    QVERIFY(engineXml(m_doc).contains("EditedBy=\"web\""));
+}
+
 void ShowTree_Test::aShowWithoutATreeSavesAsBefore()
 {
     QVERIFY(!engineXml(m_doc).contains("ShowTree"));

@@ -1443,6 +1443,7 @@ void App::clearDocument()
     m_loadedCreator.clear();
     m_upgradeOfferMade = false;
     m_showTreeNoticeDismissed = false;
+    m_webNoticePending.clear();         // of the show that is going
     hideViewNotice();
     if (m_inputNotices != nullptr)
         m_inputNotices->reset();
@@ -6445,6 +6446,13 @@ void App::hideViewNotice()
     m_viewNotice->hide();
     m_viewNoticeAction = nullptr;
     m_viewNoticeAction2 = nullptr;
+    // A notice that waited for this one (noticeWebEditsRebuilt()).
+    if (!m_webNoticePending.isEmpty())
+    {
+        const QString text = m_webNoticePending;
+        m_webNoticePending.clear();
+        showViewNotice(text);
+    }
 }
 
 void App::showInputDeviceNotice(const QString &text, bool warning)
@@ -6491,11 +6499,29 @@ QString App::webEditsRebuiltText()
     return tr("Cues edited on the web were rebuilt. Save to keep them.");
 }
 
+QString App::webEditsNotRebuiltText()
+{
+    return tr("Cues edited on the web were not rebuilt: this show file is damaged, so its cues "
+              "play as the app last saved them. Opening a complete copy rebuilds them.");
+}
+
 bool App::noticeWebEditsRebuilt()
 {
-    if (m_doc == nullptr || !m_doc->showTree()->webEditsRebuilt())
+    if (m_doc == nullptr)
         return false;
-    showViewNotice(webEditsRebuiltText());
+    QString text;
+    if (m_doc->showTree()->webEditsRebuilt())
+        text = webEditsRebuiltText();
+    else if (m_doc->showTree()->webEdited())
+        text = webEditsNotRebuiltText();
+    if (text.isEmpty())
+        return false;
+    // Another notice in the bar (one with a button to act on, said as the
+    // show opened): this one follows when it is closed, not over it.
+    if (m_viewNotice != nullptr && !m_viewNotice->isHidden())
+        m_webNoticePending = text;
+    else
+        showViewNotice(text);
     return true;
 }
 
@@ -7623,19 +7649,10 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
     // RC8: a fixture drawn from the show's own, different definition: said
     // once as the show opens (never switched by itself).
     if (fromMemory == false)
-    {
-        // The definitions' notice has a button to act on: it wins the bar,
-        // and the rebuild is said in the status bar instead.
-        if (noticeDifferingDefinitions())
-        {
-            if (m_doc->showTree()->webEditsRebuilt() && statusBar() != nullptr)
-                statusBar()->showMessage(webEditsRebuiltText(), 15000);
-        }
-        else
-        {
-            noticeWebEditsRebuilt();
-        }
-    }
+        noticeDifferingDefinitions();
+    // Cues edited on the web, rebuilt or not (a damaged file), however the
+    // show came (a file, web access): after the definitions' notice.
+    noticeWebEditsRebuilt();
 
     /* Cut short or not well formed, wherever it was (the Engine says so
        itself; the Virtual Console and the rest after it do not). */

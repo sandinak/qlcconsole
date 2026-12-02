@@ -1297,13 +1297,17 @@ public:
     /** The web editor's mark (docs/design/WEB_EDITOR.md): the show was
      *  loaded from a <ShowTree EditedBy="web">, whose cues, layers, looks
      *  or palette values were changed in a browser, which never writes the
-     *  functions the tree generates. Set by loadXML(), never saved. */
+     *  functions the tree generates. Set by loadXML() and cleared by
+     *  rebuildWebEdits(); still set after a load means the show was not
+     *  rebuilt (a damaged file: Doc::loadXML does not bake it), and a save
+     *  then keeps the mark, so the next open rebuilds it. */
     bool webEdited() const { return m_webEdited; }
     /** Run once after a show is loaded (Doc::loadXML, when every fixture,
      *  group, palette and function is read): a tree with the web mark is
      *  baked afresh -- no plan kept, every palette read as loaded -- so its
      *  generated functions play what the tree now says; the mark is
-     *  dropped and the show is modified. No undo step: the functions as
+     *  dropped and the show is modified. Not for a damaged file (Doc::
+     *  loadXML checks). No undo step: the functions as
      *  saved never played this tree, so there is nothing to go back to.
      *  Returns whether it baked. */
     bool rebuildWebEdits();

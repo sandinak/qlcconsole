@@ -63,6 +63,12 @@ private slots:
      *  (a QStringLiteral with \\xE2\\x96... bytes is Latin-1 in a QString) */
     void noTextIsUtf8ReadAsLatin1();
 
+    /** WEB_EDITOR.md: a show whose <ShowTree> the web editor marked opens
+     *  rebuilt and unsaved, and the notice bar says so; the same show
+     *  without the mark opens saved, with no such notice. Last: it opens
+     *  other shows. */
+    void aShowEditedOnTheWebOpensUnsavedAndSaysSo();
+
 private:
     void sweepSaves();
 
