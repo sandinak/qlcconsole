@@ -1265,7 +1265,7 @@ Art-Net 0:0:0.
    patch the board to a universe's input with its profile, if it is not.
 2. Choose **Connections ▸ Devices ▸ Show control &amp; sync ▸ Control
    surfaces**. Expected: the page shows tabs **Map**, **Desk Roles**,
-   **Hazards**, **Board Options**, **Triggers &amp; Jobs**, **Map** first.
+   **Hazards**, **Board Options**, **Triggers and Jobs**, **Map** first.
 3. Click the **Hazards** tab. Expected: three rows, **Hazard hold**,
    **Hazard arm**, **Hazard kill**, each *not set*, each with **Learn…**.
    There is no *This show has no hazard fixtures yet* line, because the

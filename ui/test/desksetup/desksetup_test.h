@@ -48,7 +48,7 @@ private slots:
     void patchItFromTheChipIsNamedAndUndone();
     void theChipNamesWhatGoPlays();
     void theHubShowsTheDeskFirst();
-    /** The hub is tabs: Map first, then Desk Roles, Hazards, Board Options, Triggers & Jobs; remembered */
+    /** The hub is tabs: Map first, then Desk Roles, Hazards, Board Options, Triggers and Jobs; remembered */
     void theHubIsTabs();
     /** The Hazards tab is there with no hazard in the show, and says so */
     void theHazardsTabIsAlwaysThere();

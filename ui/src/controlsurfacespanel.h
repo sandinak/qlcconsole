@@ -79,7 +79,7 @@ public:
     DeskSetupPanel *deskPanel() const { return m_desk; }
     /** The spotter's Hazard hold / arm / kill: the Hazards tab. */
     DeskSetupPanel *hazardsPanel() const { return m_deskHazards; }
-    /** The page's tabs: Map, Desk Roles, Hazards, Board Options, Triggers & Jobs. */
+    /** The page's tabs: Map, Desk Roles, Hazards, Board Options, Triggers and Jobs. */
     QTabWidget *tabs() const { return m_tabs; }
     /** Bring a tab forward by its page's object name (surfacesMapPage,
      *  surfacesRolesPage, surfacesHazardsPage, surfacesOptionsPage,

@@ -177,7 +177,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
 
     /* One tab each (2026-12-02): the board's Map first, then this
        computer's Desk Roles and the spotter's Hazards (also the Desk Set-Up
-       window), the Board Options, and the Triggers & Jobs rows. The
+       window), the Board Options, and the Triggers and Jobs rows. The
        selected tab is remembered. */
     QVBoxLayout *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
@@ -274,7 +274,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
     QMap<QString, QGridLayout *> gridOf;
     QMap<QGridLayout *, int> rowOf;
     QWidget *optionsPage = page(QStringLiteral("surfacesOptionsPage"), tr("Board Options"));
-    QWidget *jobsPage = page(QStringLiteral("surfacesJobsPage"), tr("Triggers & Jobs"));
+    QWidget *jobsPage = page(QStringLiteral("surfacesJobsPage"), tr("Triggers and Jobs"));
     QGridLayout *optionsGrid = new QGridLayout(optionsPage);
     QGridLayout *jobsGrid = new QGridLayout(jobsPage);
     for (QGridLayout *g : { optionsGrid, jobsGrid })

@@ -419,7 +419,7 @@ void DeskSetup_Test::theHubIsTabs()
         for (int i = 0; i < tabs->count(); ++i)
             names << tabs->tabText(i);
         QCOMPARE(names, QStringList() << "Map" << "Desk Roles" << "Hazards" << "Board Options"
-                                      << "Triggers & Jobs");
+                                      << "Triggers and Jobs");
         // The board's map is first, and what opens.
         QCOMPARE(tabs->currentIndex(), 0);
         QCOMPARE(tabs->currentWidget()->objectName(), QStringLiteral("surfacesMapPage"));
@@ -727,6 +727,15 @@ void DeskSetup_Test::theSpottersControlsAreSetHere()
             QCoreApplication::processEvents();
             QVERIFY(mgr.grab().save(out.absoluteFilePath(
                 QString("hazards-desk-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+            if (ControlSurfacesPanel *hub = mgr.findChild<ControlSurfacesPanel *>())
+                for (const QString &page : { QStringLiteral("surfacesRolesPage"), QStringLiteral("surfacesHazardsPage"),
+                                             QStringLiteral("surfacesOptionsPage"), QStringLiteral("surfacesJobsPage") })
+                {
+                    hub->showTab(page);
+                    QCoreApplication::processEvents();
+                    QVERIFY(mgr.grab().save(out.absoluteFilePath(
+                        QString("hub-%1-%2x%3.png").arg(page).arg(sz.width()).arg(sz.height()))));
+                }
         }
         mgr.hide();
     }

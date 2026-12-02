@@ -17,7 +17,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 - **Control surfaces is tabs; Desk Set-Up…** Connections ▸ Control surfaces
   is now **Map** (first), **Desk Roles**, **Hazards**, **Board Options** and
-  **Triggers & Jobs**, and remembers the tab. The spotter's Hazard hold /
+  **Triggers and Jobs**, and remembers the tab. The spotter's Hazard hold /
   arm / kill are always on the **Hazards** tab (with no hazard in the show
   it says so, so they can be set up in advance; bench 9.20 could not find
   them). The desk lives in a **Desk Set-Up** window too (**Desk Set-Up…**

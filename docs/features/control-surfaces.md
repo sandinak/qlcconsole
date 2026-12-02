@@ -307,7 +307,7 @@ kill; always there, and when the show has no hazard fixture yet it says
 *This show has no hazard fixtures yet*, so the buttons can be set up in
 advance), **Board Options** (the PMJ Black 1, boards without feedback,
 controller setup and Rescan, game pads, other connected devices) and
-**Triggers &amp; Jobs** (the Control Map, emergency stop, encoder bank,
+**Triggers and Jobs** (the Control Map, emergency stop, encoder bank,
 Virtual Console, speed masters, Grand Master input, Companion, Who has it
 now and Triggers by place). The tab you last used is remembered.
 
