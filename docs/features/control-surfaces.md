@@ -2108,6 +2108,23 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    Log at once for a bug report (it has the **IN** lines and why the STOP
    did nothing), with the universe(s) **Connections** shows the FaderPort
    on.
+17. **Shift held on the map** (bench 9). Open the FaderPort's map, hold
+   **Shift** for two seconds. *Expect:* its key on the map stays lit the
+   whole time you hold it and goes dark when you let go; the Board Log
+   says *Shift held (FaderPort)* and *Shift let go (FaderPort)*.
+18. **Shift+Stop with STOP on another board** (bench 9). Plug in another
+   board that takes this computer's STOP (the MaizeDMX), so the footer
+   says STOP is on it. On the FaderPort press **Stop** alone. *Expect:*
+   nothing stops; the footer says this computer's STOP is on the other
+   board. Hold **Shift** and press **Stop**. *Expect:* ALL OFF; the Board
+   Log says *STOP with Shift held: stop (this computer's STOP is on …)*.
+19. **The motor after a plug** (bench 9). Set the Grand Master to about
+   50 %, unplug the FaderPort, push its fader to the top, plug it back
+   and keep your hands off it for two seconds. *Expect:* the fader goes
+   to 50 % (if the board runs its fader to the top as it powers up, it
+   comes back down to 50 % about a second later); the Board Log has
+   *Motor fader sent to the Grand Master, 50 %* and *Motor sent again,
+   the board settled*. Then push it up: the Grand Master follows at once.
 
 **What it sends**
 
@@ -2122,7 +2139,7 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    back, the log says why (a *not taken … pick-up* line, or the **OUT**
    value).
 4. Hold **Shift**, press **Stop**, let go of both. *Expect:* **IN** *Note
-   70 on (Shift)*, *Note 93 on (Stop)* and **--** *STOP: the desk stops*;
+   70 on (Shift)*, *Note 93 on (Stop)* and **--** *Shift held (FaderPort)* then *STOP with Shift held: stop*;
    the show stops. Press **Stop** alone. *Expect:* **--** *STOP refused:
    Shift … is not held* and the footer says *FaderPort: Shift+Stop stops.*
 5. Turn the knob a few clicks each way.
