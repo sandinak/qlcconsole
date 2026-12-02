@@ -414,7 +414,8 @@ EOF
 if [ "${DEST[H]}" = local ]; then
     git -C "$REPO" archive "$SHA" | tar -x -C "$HOME/gates/$ID"
 else
-    git -C "$REPO" archive "$SHA" | ssh "${SSHOPT[@]}" "${DEST[H]}" "tar -x -C \"\$HOME/gates/$ID\""
+    # gzip: brm2 takes about 170 KB/s (the raw 172 MB archive took 17 min there)
+    git -C "$REPO" archive "$SHA" | gzip -1 | ssh "${SSHOPT[@]}" "${DEST[H]}" "tar -xz -C \"\$HOME/gates/$ID\""
 fi || { on $H <<<"rm -rf \"\$HOME/gates/$ID\" \"\$HOME/gates/$ID.running\"" >/dev/null 2>&1; fail 99 "copy failed"; }
 
 # --quick picks its tests from what changed since QUICK_BASE, but the copy

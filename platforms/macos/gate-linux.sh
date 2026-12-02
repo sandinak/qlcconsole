@@ -373,7 +373,7 @@ say "${SHA:0:12} on $NAME ($HOST), ~/gates/$ID"
 on <<EOF || fail 99 "the Linux host $HOST is unreachable (ALLOW_SKIP=1 to gate without it)"
 mkdir -p "\$HOME/gates/$ID" && touch "\$HOME/gates/$ID.running"
 EOF
-git -C "$REPO" archive "$SHA" | ssh "${SSHOPT[@]}" "$HOST" "tar -x -C \"\$HOME/gates/$ID\"" \
+git -C "$REPO" archive "$SHA" | gzip -1 | ssh "${SSHOPT[@]}" "$HOST" "tar -xz -C \"\$HOME/gates/$ID\"" \
     || { on <<<"rm -rf \"\$HOME/gates/$ID\" \"\$HOME/gates/$ID.running\"" >/dev/null 2>&1; fail 99 "copy to the Linux host failed"; }
 
 # A quick run's list of changed files (the pool computed it) goes up with the copy.
