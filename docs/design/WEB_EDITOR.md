@@ -4,15 +4,21 @@
 > on chrome books and generate files usable by the full version?" (user,
 > 2026-12-02)
 
-Status: **proposal, nothing decided, nothing built.** A new surface, so it
-needs an explicit yes on the board (STRATEGY guardrail) and this ROI line
-first. Candidate for 0.6.
+Status: **approved as a 0.6 candidate (Q394, 2026-12-02); nothing built.**
+
+Decisions (board, 2026-12-02):
+- **Q394** Build the MVP as a 0.6 candidate: **yes**.
+- **Q395** The students' Chromebooks are school-managed with Linux apps off:
+  the full app can not run there, so this page is the only route.
+- **Q396** Palettes editable in the MVP **if possible**: colour, dimmer,
+  shutter, pan/tilt and aim palettes are in the MVP (below); effect and gobo
+  palettes stay view-only.
 
 ## Why
 
-Students have Chromebooks; school-managed ones usually have Linux apps
-switched off, so the full app (AppImage in the Linux container) is not an
-option there. Today a student can only prepare a show at the lab Mac.
+Students have Chromebooks, school-managed with Linux apps switched off
+(Q395), so the full app (AppImage in the Linux container) is not an option
+there. Today a student can only prepare a show at the lab Mac.
 A page in Chrome that opens a show file, lets them patch, group and lay out
 cues, and saves a file the full app opens, moves the paperwork part of a
 show out of lab time. The same page serves the iPad editing direction
@@ -20,7 +26,7 @@ parked on 2026-11-03.
 
 **ROI line:** students prepare at their desks, the lab Mac is for focus and
 programming with light; one page covers Chromebook, iPad and any laptop.
-Cost about 5-6 agent-weeks for the MVP, then a ~10-15 % tax on file-format
+Cost about 7-8 agent-weeks for the MVP (palettes editable), then a ~10-15 % tax on file-format
 work, held honest by one gate test.
 
 ## What it is, and is not
@@ -47,7 +53,7 @@ so it can not drop what it does not know, today or after a format change.
 | Patch | `<Fixture>` (manufacturer, model, mode, universe, address), `<Embedded><FixtureDefinition>` | add, remove, readdress, rename; clash check; universes | positions on the plot |
 | Fixture types | the show's embedded definitions; the library for new types | types already in the show; search the library, embed the one picked | full library browse with modes and channels |
 | Groups | `<FixtureGroup>` with `Path` folders and `<Head>` grid | create, rename, folders, members | the head-layout grid editor |
-| Palettes | `<Palette Type=...>` (abstract values: colour, dimmer, aim) | view, rename, folder | create colour/dimmer/aim palettes with pickers |
+| Palettes | `<Palette Type= Value=>`: abstract values, never channels (Color `#rrggbb` plus extra emitters, Dimmer and Shutter 0-255, PanTilt degrees, Aim a stage point) | create, edit, rename, folder: colour picker, level, pan/tilt, aim on a plan of the stage (Q396) | effect and gobo palettes (view-only in the MVP) |
 | Show Tree | `<ShowTree><Production><CueList><Cue><Layer Groups= Release=><Look Key= Palettes=>` | cue lists, cues with S.P.II numbering, names, fades, notes; layers as group x palette | Release/Untrack, sub-cues, hits |
 
 Lengths follow a Units setting like the app's Settings ▸ Units, with the
@@ -113,11 +119,12 @@ patch.
 | 2 | Patch | ~1.5 wk |
 | 3 | Groups (folders, members) | ~1 wk |
 | 4 | Show Tree cue lists (MVP: numbering, names, fades, notes, layers) | ~1.5 wk |
-| **MVP** | phases 0-4 | **~5-6 wk** |
-| 5 | Palettes with pickers, head grid, 2D plot | ~2-3 wk |
+| 5 | Palettes editable: colour, dimmer, shutter, pan/tilt, aim (Q396) | ~2 wk |
+| **MVP** | phases 0-5 | **~7-8 wk** |
+| 5b | Head grid, 2D plot, effect/gobo palettes | ~1-2 wk |
 | 6 | Release/Untrack, sub-cues; touch polish, iPad | ~1.5-2 wk |
 
-Calendar: phases 2-4 run in parallel after phase 1, so the MVP is about 3-4
+Calendar: phases 2-5 run in parallel after phase 1, so the MVP is about 4-5
 weeks of calendar with his reviews and one classroom trial setting the pace.
 
 ## Risks
@@ -126,14 +133,16 @@ weeks of calendar with his reviews and one classroom trial setting the pace.
   the page only edits the tree, and bake-on-open keeps the engine the judge.
 - **Format tax.** Every new Show Tree or patch attribute needs a look from
   the page; the contract test makes the miss loud.
-- **Managed Chromebooks may block file-system access or installs.** Check
-  with the school's admin settings before phase 1 (download/upload still
-  works).
+- **Managed Chromebooks may block file-system access or installs** (they
+  are managed, Q395). Check the school's admin settings before phase 1;
+  download/upload still works when they do.
+- **An aim palette is a stage point** (millimetres in the file): its field
+  follows the Units setting, and the plan view needs the venue's stage
+  size, read from the show.
 - **Token cost.** MVP first; phases 5-6 only after a classroom trial.
 
-## Questions for the board
+## Answered
 
-1. Build the MVP as a 0.6 candidate (yes/no)?
-2. Are the students' Chromebooks school-managed (Linux apps off)?
-3. MVP scope: patch + groups + cue lists, palettes view-only (as above), or
-   palettes editable from the start?
+Q394 yes, Q395 managed / no Linux, Q396 palettes editable (see Status).
+Still to check before phase 1: the school's Chromebook admin settings for
+file-system access and installed web apps.
