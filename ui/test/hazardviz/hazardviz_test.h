@@ -44,6 +44,7 @@ private slots:
     void fixtureNamesToggle();
     void nothingIsPolledWhileHidden();
     void thePlotAlsoKnowsTheStates();
+    void shots();
 
 private:
     void go();

@@ -20,6 +20,7 @@
 #include <QApplication>
 #include <QImage>
 #include <QTemporaryDir>
+#include <QDir>
 #include <QtTest>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -363,6 +364,46 @@ void HazardViz_Test::thePlotAlsoKnowsTheStates()
     host.hide();
     settle();
     QVERIFY(!plot->hazardViz()->active());
+}
+
+/* The pool's --shots (QLC_SHOT_DIR): the rig with a hazard ready (yellow) and
+   firing (red), flat and angled, at the three sizes. */
+void HazardViz_Test::shots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("no QLC_SHOT_DIR");
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const QList<QSize> sizes = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    for (const QSize &sz : sizes)
+    {
+        QWidget host;
+        StructureStudioView *view = new StructureStudioView(m_doc, StructureStudioView::StageKind, 0, &host);
+        host.resize(sz);
+        view->resize(sz);
+        view->setShowNames(true);
+        view->setAmbient(1.0);
+        host.show();
+        settle();
+        for (int plane : { int(StructureStudioView::Top), int(StructureStudioView::Angled) })
+        {
+            view->setPlane(StructureStudioView::Plane(plane));
+            view->reload();
+            const QString base = QDir(dir).filePath(QStringLiteral("hazard-%1x%2-%3").arg(sz.width()).arg(sz.height()).arg(plane == StructureStudioView::Top ? "top" : "angled"));
+            k->setHazardHold(false);
+            m_doc->masterTimer()->stopAllFunctions();
+            tick(5);
+            go();                                  // Preset
+            view->hazardViz()->refresh();
+            view->grab().save(base + "-idle.png");
+            k->setHazardHold(true);
+            view->hazardViz()->refresh();
+            view->grab().save(base + "-next.png");
+            go();                                  // CO2 hit
+            view->hazardViz()->refresh();
+            view->grab().save(base + "-firing.png");
+        }
+    }
 }
 
 int main(int argc, char **argv)
