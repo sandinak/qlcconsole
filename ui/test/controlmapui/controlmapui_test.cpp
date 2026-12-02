@@ -2449,6 +2449,7 @@ void ControlMapUi_Test::surfacesOffKeepsTheStop()
     // The stop row stays, with its button.
     QVERIFY(hub->setUpButton("estop")->isEnabled());
     QVERIFY(hub->status("estop").startsWith("Emergency stop"));
+    hub->showTab(QStringLiteral("surfacesJobsPage"));    // the emergency stop is on Triggers & Jobs
     QVERIFY(hub->findChild<QWidget *>("surfaceEmergencyStopSetUp")->isVisibleTo(hub));
 
     ShowFeatures::instance()->setOn(ShowFeatures::ControlSurfaces, true);
@@ -3797,6 +3798,7 @@ void ControlMapUi_Test::pressAnyControlNamesOwners()
     panel.resize(1000, 900);
     panel.show();
     QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    panel.showTab(QStringLiteral("surfacesMapPage"));   // the press-any line is on the Map tab
     QLabel *line = panel.findChild<QLabel *>("surfacesPressAny");
     QVERIFY(line != nullptr && line->isVisibleTo(&panel));
     QVERIFY2(panel.pressAnyText().startsWith("Press or move any control"), qPrintable(panel.pressAnyText()));

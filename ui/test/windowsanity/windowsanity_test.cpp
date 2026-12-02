@@ -87,6 +87,7 @@
 #include "showreviewpanel.h"
 #include "pmjlamplogdialog.h"
 #include "boardlogdialog.h"
+#include "desksetupwindow.h"
 
 #include "windowsanity_test.h"
 
@@ -395,6 +396,9 @@ QList<Row> windows()
          // Connections ▸ Control surfaces ▸ Controller setup ▸ Set Up…
          << row("SurfaceSetupDialog", QStringLiteral("Controller setup"),
                 [](App *a) { SurfaceSetupDialog::open(a->doc(), a); })
+         // The Run tab's Set Up Hazard Buttons…, Connections ▸ Control surfaces ▸ Desk Set-Up…
+         << row("DeskSetupWindow", QStringLiteral("Desk Set-Up"),
+                [](App *a) { DeskSetupWindow::open(a->doc(), a, true); })
          // A footer board chip ▸ ▾ ▸ Board Log… (App::openBoardLog()).
          << row("BoardLogDialog", QStringLiteral("Board log"),
                 [](App *a) { a->openBoardLog(0, false); });

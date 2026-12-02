@@ -281,6 +281,7 @@ void SurfaceSetupUi_Test::patchFeedbackIsOneClick()
     ControlSurfacesPanel hub(m_doc);
     hub.show();
     QVERIFY(hub.pmjFeedbackButton() != nullptr);
+    hub.showTab(QStringLiteral("surfacesOptionsPage"));    // Board Options
     QVERIFY(hub.pmjFeedbackButton()->isVisibleTo(&hub));
     QVERIFY2(hub.status("pmj").contains("no feedback line"), qPrintable(hub.status("pmj")));
 
@@ -314,6 +315,7 @@ void SurfaceSetupUi_Test::patchFeedbackIsOneClick()
     QVERIFY(m_doc->inputOutputMap()->setOutputPatch(0, QString(), QString(), 0, true, 0));
     settle();
     QVERIFY(m_doc->inputOutputMap()->feedbackPatch(0) == nullptr);
+    hub.showTab(QStringLiteral("surfacesOptionsPage"));    // Board Options
     QVERIFY(hub.pmjFeedbackButton()->isVisibleTo(&hub));
     hub.pmjFeedbackButton()->click();
     settle();
@@ -339,6 +341,7 @@ void SurfaceSetupUi_Test::everyBoardOffersPatchFeedback()
     hub.show();
     settle();
     QPushButton *b = hub.setUpButton("feedback");
+    hub.showTab(QStringLiteral("surfacesOptionsPage"));
     QVERIFY(b != nullptr && b->isVisibleTo(&hub));
     QVERIFY2(hub.status("feedback").contains("Universe 1:") && hub.status("feedback").contains("Universe 2:"),
              qPrintable(hub.status("feedback")));
@@ -473,6 +476,7 @@ void SurfaceSetupUi_Test::shots()
         mgr.showShowControlPage();
         mgr.findChild<ConnectionsTree *>()->selectShowControlRow(QStringLiteral("surfaces"));
         settle();
+        mgr.findChild<ControlSurfacesPanel *>()->showTab(QStringLiteral("surfacesOptionsPage"));
         if (QPushButton *r = mgr.findChild<QPushButton *>("surfaceRescan"))
             r->click();
         settle();

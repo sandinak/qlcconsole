@@ -28,6 +28,7 @@
 
 class QLabel;
 class QPushButton;
+class QTabWidget;
 class DeskSetupPanel;
 class SurfaceMaps;
 class Doc;
@@ -73,8 +74,17 @@ public:
     /** Open the PMJ's lamp log (PmjLampLogDialog). */
     void openPmjLampLog();
     QPushButton *rescanButton() const { return m_rescan; }
-    /** This computer's desk, at the top (DeskSetupPanel). */
+    /** This computer's desk roles (GO, Back, STOP, Grand Master): the
+     *  Desk Roles tab (DeskSetupPanel). */
     DeskSetupPanel *deskPanel() const { return m_desk; }
+    /** The spotter's Hazard hold / arm / kill: the Hazards tab. */
+    DeskSetupPanel *hazardsPanel() const { return m_deskHazards; }
+    /** The page's tabs: Map, Desk Roles, Hazards, Board Options, Triggers and Jobs. */
+    QTabWidget *tabs() const { return m_tabs; }
+    /** Bring a tab forward by its page's object name (surfacesMapPage,
+     *  surfacesRolesPage, surfacesHazardsPage, surfacesOptionsPage,
+     *  surfacesJobsPage). */
+    void showTab(const QString &name);
     /** Each patched board drawn (SurfaceMaps). */
     SurfaceMaps *surfaceMaps() const { return m_maps; }
 
@@ -86,6 +96,9 @@ public:
     QString summary() const;
 
 public slots:
+    /** The Desk Set-Up window (this computer's desk), on the Hazards tab
+     *  when @p hazards. The one entry point the surfaces chip can call. */
+    void openDeskSetUp(bool hazards = false);
     /** Read every status line again. */
     void refresh();
     /** Look for controllers now; what came of it is said on the setup row. */
@@ -152,6 +165,8 @@ private:
 
     Doc *m_doc;
     DeskSetupPanel *m_desk = nullptr;
+    DeskSetupPanel *m_deskHazards = nullptr;
+    QTabWidget *m_tabs = nullptr;
     SurfaceMaps *m_maps = nullptr;
     QLabel *m_featureOff = nullptr;
     QLabel *m_pressAny = nullptr;

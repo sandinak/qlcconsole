@@ -48,7 +48,17 @@ private slots:
     void patchItFromTheChipIsNamedAndUndone();
     void theChipNamesWhatGoPlays();
     void theHubShowsTheDeskFirst();
+    /** The hub is tabs: Map first, then Desk Roles, Hazards, Board Options, Triggers and Jobs; remembered */
+    void theHubIsTabs();
+    /** The Hazards tab is there with no hazard in the show, and says so */
+    void theHazardsTabIsAlwaysThere();
+    /** A show loaded after the page was built: the Hazards tab follows */
+    void theHazardsFollowAShowLoaded();
+    /** Desk Set-Up…: one window, both tabs, Hazards on request, from the hub's button */
+    void theDeskSetUpWindowOpens();
     void deskShots();
+    /** Shots: the Desk Set-Up window, the Roles tab with Export/Import, the empty Hazards tab */
+    void deskSetUpWindowShots();
     /** Hazard arming (Q352/Q353): the spotter's three rows show once the
      *  show has a hazard; GO's control and a computer key are refused,
      *  said on the panel; sharing GO's device is noted. Shots. */

@@ -22,11 +22,15 @@
 #include <climits>
 #include <QLabel>
 #include <QShowEvent>
+#include <QTabWidget>
+#include <QHBoxLayout>
+#include <QSettings>
 #include <QFrame>
 
 #include "controlsurfacespanel.h"
 #include "boardlogdialog.h"
 #include "desksetuppanel.h"
+#include "desksetupwindow.h"
 #include "surfacemap.h"
 #include "deskrecord.h"
 #include "controlowners.h"
@@ -171,26 +175,81 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
             QString(), QString() } },
     };
 
-    QGridLayout *grid = new QGridLayout(this);
-    grid->setContentsMargins(0, 0, 0, 0);
-    grid->setColumnStretch(1, 1);
-    /* On this computer first (CONTROL_SCOPES.md §3): the desk's static
-       roles, the same in every show; then where this show sets things up. */
-    m_desk = new DeskSetupPanel(m_doc, this);
-    // Each patched board drawn, under the desk (Q311; surfacemap.h).
-    m_maps = new SurfaceMaps(m_doc, this);
-    QVBoxLayout *top = new QVBoxLayout();
-    top->setContentsMargins(0, 0, 0, 0);
+    /* One tab each (2026-12-02): the board's Map first, then this
+       computer's Desk Roles and the spotter's Hazards (also the Desk Set-Up
+       window), the Board Options, and the Triggers and Jobs rows. The
+       selected tab is remembered. */
+    QVBoxLayout *outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    QHBoxLayout *head = new QHBoxLayout();
     QLabel *purpose = new QLabel(tr("Control surfaces are the boards you run the show from: their jobs "
                                     "(GO, Back, GM…), lamps and map."), this);
     purpose->setObjectName(QStringLiteral("surfacesPurpose"));
     purpose->setWordWrap(true);
-    top->addWidget(purpose);
-    top->addWidget(m_desk);
-    top->addWidget(m_maps);
-    grid->addLayout(top, 0, 0, 1, 3);
+    head->addWidget(purpose, 1);
+    QPushButton *deskWindow = new QPushButton(tr("Desk Set-Up…"), this);
+    deskWindow->setObjectName(QStringLiteral("surfacesDeskSetUp"));
+    deskWindow->setToolTip(tr("This computer's desk (GO, Back, STOP, Grand Master and the Hazard buttons) "
+                              "in a window of its own."));
+    connect(deskWindow, &QPushButton::clicked, this, [this]() { openDeskSetUp(false); });
+    head->addWidget(deskWindow, 0, Qt::AlignTop);
+    outer->addLayout(head);
+    m_featureOff = new QLabel(tr("Control surfaces are off for this show: triggers and the encoder "
+                                 "bank are put away. Turn them on in View ▸ Workspace ▸ Tabs & "
+                                 "Features…. The emergency stop is always here."), this);
+    m_featureOff->setObjectName(QStringLiteral("surfacesFeatureOff"));
+    m_featureOff->setWordWrap(true);
+    m_featureOff->setStyleSheet(QStringLiteral("color: gray;"));
+    outer->addWidget(m_featureOff);
+
+    m_tabs = new QTabWidget(this);
+    m_tabs->setObjectName(QStringLiteral("surfacesTabs"));
+    outer->addWidget(m_tabs);
+    auto page = [this](const QString &name, const QString &title) {
+        QWidget *w = new QWidget(m_tabs);
+        w->setObjectName(name);
+        m_tabs->addTab(w, title);
+        return w;
+    };
+    // Map: each patched board drawn (Q311; surfacemap.h), and the press-any line.
+    QWidget *mapPage = page(QStringLiteral("surfacesMapPage"), tr("Map"));
+    QVBoxLayout *mapLay = new QVBoxLayout(mapPage);
+    mapLay->setContentsMargins(0, 6, 0, 0);
+    m_maps = new SurfaceMaps(m_doc, mapPage);
+    mapLay->addWidget(m_maps);
+    /* Press or move any control (phase A): the line names who has it, so a
+       control is found by pressing it, not by reading the rows. */
+    m_pressAny = new QLabel(mapPage);
+    m_pressAny->setObjectName(QStringLiteral("surfacesPressAny"));
+    m_pressAny->setWordWrap(true);
+    m_pressAny->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_pressAny->setText(pressAnyIdleText());
+    mapLay->addWidget(m_pressAny);
+    mapLay->addStretch(1);
+    connect(m_doc->inputOutputMap(), &InputOutputMap::inputValueChanged, this,
+            [this](quint32 universe, quint32 channel, uchar) { pressedAny(universe, channel); });
+
+    // Desk Roles and Hazards: this computer's desk, the same in every show.
+    QWidget *rolesPage = page(QStringLiteral("surfacesRolesPage"), tr("Desk Roles"));
+    QVBoxLayout *rolesLay = new QVBoxLayout(rolesPage);
+    rolesLay->setContentsMargins(0, 6, 0, 0);
+    m_desk = new DeskSetupPanel(m_doc, rolesPage, DeskSetupPanel::RolesOnly);
+    rolesLay->addWidget(m_desk);
+    rolesLay->addStretch(1);
+    QWidget *hazardsPage = page(QStringLiteral("surfacesHazardsPage"), tr("Hazards"));
+    QVBoxLayout *hazardsLay = new QVBoxLayout(hazardsPage);
+    hazardsLay->setContentsMargins(0, 6, 0, 0);
+    m_deskHazards = new DeskSetupPanel(m_doc, hazardsPage, DeskSetupPanel::HazardsOnly);
+    hazardsLay->addWidget(m_deskHazards);
+    hazardsLay->addStretch(1);
+
     connect(m_maps, &SurfaceMaps::deskLearnRequested, this, [this](int role) {
-        if (QPushButton *learn = m_desk->learnButton(DeskRecord::Role(role)))
+        const DeskRecord::Role r = DeskRecord::Role(role);
+        DeskSetupPanel *p = DeskRecord::isHazardRole(r) ? m_deskHazards : m_desk;
+        // The tab that has the button, so the learn line is seen.
+        showTab(DeskRecord::isHazardRole(r) ? QStringLiteral("surfacesHazardsPage")
+                                            : QStringLiteral("surfacesRolesPage"));
+        if (QPushButton *learn = p->learnButton(r))
             learn->click();
     });
     connect(m_maps, &SurfaceMaps::controllerSetupRequested, this, [this]() { emit setUpRequested(QStringLiteral("setup")); });
@@ -211,32 +270,28 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
         dlg->setAttribute(Qt::WA_DeleteOnClose);
         dlg->show();
     });
-    QFrame *rule = new QFrame(this);
-    rule->setFrameShape(QFrame::HLine);
-    rule->setFrameShadow(QFrame::Sunken);
-    grid->addWidget(rule, 1, 0, 1, 3);
-    m_featureOff = new QLabel(tr("Control surfaces are off for this show: triggers and the encoder "
-                                 "bank are put away. Turn them on in View ▸ Workspace ▸ Tabs & "
-                                 "Features…. The emergency stop is always here."), this);
-    m_featureOff->setObjectName(QStringLiteral("surfacesFeatureOff"));
-    m_featureOff->setWordWrap(true);
-    m_featureOff->setStyleSheet(QStringLiteral("color: gray;"));
-    grid->addWidget(m_featureOff, 2, 0, 1, 3);
-    /* Press or move any control (phase A): the line names who has it, so a
-       control is found by pressing it, not by reading the rows below. */
-    m_pressAny = new QLabel(this);
-    m_pressAny->setObjectName(QStringLiteral("surfacesPressAny"));
-    m_pressAny->setWordWrap(true);
-    m_pressAny->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_pressAny->setText(pressAnyIdleText());
-    grid->addWidget(m_pressAny, 3, 0, 1, 3);
-    connect(m_doc->inputOutputMap(), &InputOutputMap::inputValueChanged, this,
-            [this](quint32 universe, quint32 channel, uchar) { pressedAny(universe, channel); });
 
-    int r = 4;
+    QMap<QString, QGridLayout *> gridOf;
+    QMap<QGridLayout *, int> rowOf;
+    QWidget *optionsPage = page(QStringLiteral("surfacesOptionsPage"), tr("Board Options"));
+    QWidget *jobsPage = page(QStringLiteral("surfacesJobsPage"), tr("Triggers and Jobs"));
+    QGridLayout *optionsGrid = new QGridLayout(optionsPage);
+    QGridLayout *jobsGrid = new QGridLayout(jobsPage);
+    for (QGridLayout *g : { optionsGrid, jobsGrid })
+    {
+        g->setContentsMargins(0, 6, 0, 0);
+        g->setColumnStretch(1, 1);
+    }
+    for (const char *k : { "pmj", "feedback", "setup", "pads", "devices" })
+        gridOf.insert(QString::fromLatin1(k), optionsGrid);
+    for (const char *k : { "map", "estop", "encoder", "vc", "masters", "gm", "web", "collisions", "places" })
+        gridOf.insert(QString::fromLatin1(k), jobsGrid);
+
     for (const Row &row : kRows)
     {
         const QString key = QString::fromLatin1(row.key);
+        QGridLayout *grid = gridOf.value(key);
+        int &r = rowOf[grid];
         const Text &t = text.value(key);
         QLabel *what = new QLabel(QStringLiteral("<b>%1</b><br>%2").arg(t.name.toHtmlEscaped(), t.what.toHtmlEscaped()), this);
         what->setObjectName(QString::fromLatin1(row.object) + QStringLiteral("What"));
@@ -308,7 +363,16 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
         m_buttons.insert(key, btn);
         ++r;
     }
-    grid->setRowStretch(r, 1);
+    optionsGrid->setRowStretch(rowOf[optionsGrid], 1);
+    jobsGrid->setRowStretch(rowOf[jobsGrid], 1);
+    {
+        QSettings settings;
+        m_tabs->setCurrentIndex(qBound(0, settings.value(QStringLiteral("controlSurfaces/tab"), 0).toInt(),
+                                       m_tabs->count() - 1));
+    }
+    connect(m_tabs, &QTabWidget::currentChanged, this, [](int index) {
+        QSettings().setValue(QStringLiteral("controlSurfaces/tab"), index);
+    });
 
     ControlMap *cm = m_doc->controlMap();
     connect(cm, &ControlMap::bindingsChanged, this, &ControlSurfacesPanel::refresh);
@@ -359,6 +423,18 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
     // A device found: what the last rescan said is old news.
     connect(iom, &InputOutputMap::inputDeviceConnected, this, [this]() { m_rescanNote.clear(); });
     refresh();
+}
+
+void ControlSurfacesPanel::openDeskSetUp(bool hazards)
+{
+    DeskSetupWindow::open(m_doc, this, hazards);
+}
+
+void ControlSurfacesPanel::showTab(const QString &name)
+{
+    for (int i = 0; i < m_tabs->count(); ++i)
+        if (m_tabs->widget(i)->objectName() == name)
+            m_tabs->setCurrentIndex(i);
 }
 
 void ControlSurfacesPanel::rescan()

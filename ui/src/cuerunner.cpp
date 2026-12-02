@@ -60,6 +60,8 @@
 #include "padrun.h"
 #include "controllerjobs.h"
 #include "cuerunner.h"
+#include "desksetupwindow.h"
+#include "deskrecord.h"
 #include "fixture.h"
 #include "outputrulekeeper.h"
 #include "cuelistfollow.h"
@@ -655,6 +657,11 @@ void CueRunner::refreshHazards()
         lines << tr("%1 · %2 · %3").arg(fx->name(), burst ? tr("Burst") : tr("Running"), state);
     }
     m_hazardList->setText(lines.join(QLatin1Char('\n')));
+    const DeskRecord *desk = m_doc->deskRecord();
+    const bool anySet = desk != nullptr && (desk->isSet(DeskRecord::HazardHold) || desk->isSet(DeskRecord::HazardArm)
+                                            || desk->isSet(DeskRecord::HazardKill));
+    m_hazardSetUp->setText(anySet ? tr("Hazard Buttons…") : tr("Set Up Hazard Buttons…"));
+    m_hazardSetUp->setToolTip(tr("This computer's Hazard hold, arm and kill buttons: set them in the Desk Set-Up window."));
     m_hazardBox->setVisible(!lines.isEmpty());
 }
 
@@ -1013,12 +1020,18 @@ void CueRunner::buildFullLayout()
         title->setFont(tf);
         title->setToolTip(tr("A Burst hazard fires only while the spotter's Hazard hold is held down; a "
                              "Running one once their Hazard arm has armed it, until their Hazard kill. Set "
-                             "the controls in Connections ▸ Control surfaces ▸ This computer's desk."));
+                             "the controls with Set Up Hazard Buttons… (the Desk Set-Up window)."));
         hh->addWidget(title, 0, Qt::AlignTop);
         m_hazardList = new QLabel(m_hazardBox);
         m_hazardList->setObjectName(QStringLiteral("crHazards"));
         m_hazardList->setWordWrap(true);
         hh->addWidget(m_hazardList, 1);
+        m_hazardSetUp = new QPushButton(m_hazardBox);
+        m_hazardSetUp->setObjectName(QStringLiteral("crHazardSetUp"));
+        connect(m_hazardSetUp, &QPushButton::clicked, this, [this]() { DeskSetupWindow::open(m_doc, this, true); });
+        hh->addWidget(m_hazardSetUp, 0, Qt::AlignTop);
+        if (DeskRecord *desk = m_doc->deskRecord())
+            connect(desk, &DeskRecord::changed, this, &CueRunner::refreshHazards);
         v->addWidget(m_hazardBox);
         if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
             connect(k, &OutputRuleKeeper::hazardsChanged, this, &CueRunner::refreshHazards);
