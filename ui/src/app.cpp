@@ -10189,6 +10189,9 @@ void App::initStatusBar()
                 this, SLOT(slotTimelineControlChanged()));
         connect(ShowManager::instance(), SIGNAL(followTimecodeChanged(bool)),
                 this, SLOT(slotFollowTimecodeChanged(bool)));
+        // A transport press the timeline refused (following MTC): why, here.
+        connect(ShowManager::instance(), &ShowManager::said, this,
+                [this](const QString &why) { statusBar()->showMessage(why, 6000); });
         slotFollowTimecodeChanged(ShowManager::instance()->followTimecode());
     }
     slotTimelineControlChanged();

@@ -324,6 +324,8 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
         return say(tr("Mark ▶"), tr("Next marker"));
     if (is("record"))
         return say(tr("+ Mark"), tr("Marker here"));
+    if (is("cycle"))
+        return say(tr("Cycle"), tr("Cycle A-B on the Timeline"));
     if (is("jog"))
         return say(tr("Scrub"), tr("Scrub (Shift: zoom)"));
     return QString();
@@ -358,10 +360,24 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
        chordInput()): a no here is what gives PLAY to the desk. */
     if (channel == l.transportKey(QStringLiteral("play")))
         return !(m_doc->outputRuleKeeper() != nullptr && m_doc->outputRuleKeeper()->emergencyStopped());
-    for (const char *k : { "rewind", "ff", "record", "jog" })
+    for (const char *k : { "rewind", "ff", "record", "cycle", "jog" })
         if (l.transportKey(QLatin1String(k)) == channel)
             return true;
     return false;
+}
+
+bool BoardTransport::timelineCycleOn() const
+{
+    return m_timeline.cycleOn && m_timeline.cycleOn();
+}
+
+bool BoardTransport::toggleTimelineCycle()
+{
+    if (!m_timeline.toggleCycle)
+        return false;
+    m_timeline.toggleCycle();
+    refreshAll();
+    return true;
 }
 
 bool BoardTransport::setMode(quint32 universe, Mode to, QString *why)
@@ -768,6 +784,12 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
                            .arg(m_doc->deskRecord() != nullptr ? m_doc->deskRecord()->stopWords(universe)
                                                                : tr("Shift + STOP")));
     }
+    else if (is("cycle") && m_timeline.toggleCycle)
+    {
+        m_timeline.toggleCycle();
+        note(universe, timelineCycleOn() ? tr("CYCLE: the Timeline's cycle on")
+                                         : tr("CYCLE: the Timeline's cycle off"));
+    }
     else if (is("rewind") && m_timeline.jumpMarker)
         m_timeline.jumpMarker(-1);
     else if (is("ff") && m_timeline.jumpMarker)
@@ -884,6 +906,7 @@ void BoardTransport::stripLights(quint32 universe)
     }
     const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
     send(universe, l.transportKey(QStringLiteral("play")), playing ? 255 : 0);
+    send(universe, l.transportKey(QStringLiteral("cycle")), timelineCycleOn() ? 255 : 0);
 }
 
 QByteArray BoardTransport::mcuStripText(const QStringList &names)

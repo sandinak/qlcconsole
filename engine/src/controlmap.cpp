@@ -861,6 +861,7 @@ bool ControlMap::targetExists(const Target &target) const
         case EditLiveStoreTarget:
         case ClearSelectionTarget:
         case EffectSizeTarget:
+        case CycleTimelineTarget:
             return true;
     }
     return false;
@@ -947,6 +948,8 @@ QString ControlMap::targetName(const Target &target) const
         }
         case EffectSizeTarget:
             return tr("Effect size");
+        case CycleTimelineTarget:
+            return tr("Cycle (Timeline)");
     }
     return tr("(gone)");
 }
@@ -960,7 +963,7 @@ QString ControlMap::modeName(Mode mode, TargetType type)
         return tr("Follows the fader");
     if (type == FlashGroupTarget)
         return tr("While held");
-    if (type == BlackoutTarget || type == BlindTarget)
+    if (type == BlackoutTarget || type == BlindTarget || type == CycleTimelineTarget)
         return tr("On, then off");
     if (isJobType(type))
         return tr("Each press");
@@ -993,6 +996,7 @@ QList<ControlMap::Mode> ControlMap::modesFor(TargetType type)
             break;
         case BlackoutTarget:
         case BlindTarget:
+        case CycleTimelineTarget:
             return { Toggle };
         case FlashGroupTarget:
             return { Momentary };
@@ -1034,6 +1038,7 @@ QString ControlMap::typeToString(TargetType type)
         case GroupLevelTarget: return QStringLiteral("GroupLevel");
         case EffectSpeedTarget: return QStringLiteral("EffectSpeed");
         case EffectSizeTarget: return QStringLiteral("EffectSize");
+        case CycleTimelineTarget: return QStringLiteral("CycleTimeline");
     }
     return QString();
 }
@@ -1045,7 +1050,8 @@ bool ControlMap::stringToType(const QString &str, TargetType *type)
                                       SubGoTarget, FadeStopTarget, BlackoutTarget, BlindTarget,
                                       FlashGroupTarget, NextSongTarget, PreviousSongTarget,
                                       EditLiveStoreTarget, ClearSelectionTarget, TapTarget,
-                                      GroupLevelTarget, EffectSpeedTarget, EffectSizeTarget };
+                                      GroupLevelTarget, EffectSpeedTarget, EffectSizeTarget,
+                                      CycleTimelineTarget };
     for (TargetType t : all)
     {
         if (typeToString(t) == str)
@@ -1690,6 +1696,7 @@ bool ControlMap::press(const Binding &b, bool placeLive)
         case GroupLevelTarget:
         case EffectSpeedTarget:
         case EffectSizeTarget:
+        case CycleTimelineTarget:
             return placeLive && pressJob(b);
     }
     return false;
@@ -1735,6 +1742,7 @@ void ControlMap::release(const Binding &b)
         case GroupLevelTarget:
         case EffectSpeedTarget:
         case EffectSizeTarget:
+        case CycleTimelineTarget:
             releaseJob(b);
             break;
     }
@@ -2685,6 +2693,7 @@ bool ControlMap::isArmed(const Target &target) const
         case GroupLevelTarget:
         case EffectSpeedTarget:
         case EffectSizeTarget:
+        case CycleTimelineTarget:
             // The console's own job: armed in either mode, as the desk is.
             return true;
     }
@@ -2713,6 +2722,7 @@ bool ControlMap::surfaceMayFire(const Target &target) const
         case GroupLevelTarget:
         case EffectSpeedTarget:
         case EffectSizeTarget:
+        case CycleTimelineTarget:
             /* The console's own job, as the toolbar's buttons: in either
                mode (a guarded one still takes Shift: pressJob()). */
             return true;
@@ -2765,6 +2775,7 @@ quint32 ControlMap::feedbackFunction(const Binding &b) const
         case GroupLevelTarget:
         case EffectSpeedTarget:
         case EffectSizeTarget:
+        case CycleTimelineTarget:
             return 0xFFFFFFFF;
     }
     return 0xFFFFFFFF;

@@ -57,7 +57,9 @@ class SurfaceLayout;
  *    mute, solo and arm it, each lit. PLAY plays (or pauses), STOP stops
  *    (Shift+STOP is still the emergency stop, and Shift+PLAY still
  *    releases one), REW and FF go to the previous and next marker,
- *    RECORD drops a marker at the playhead, the jog scrubs (Shift: zooms).
+ *    RECORD drops a marker at the playhead, CYCLE (the P1-M's LOOP) turns
+ *    the Timeline's Cycle on / off and is lit while it is on, the jog
+ *    scrubs (Shift: zooms).
  *
  * BANK and CHANNEL left / right page the strips by 8 and by 1, in both
  * modes; the page is said in the Board Log and on the chip, and a board
@@ -91,11 +93,20 @@ public:
         std::function<Track *()> selectedTrack;
         /** The show follows live timecode (it is slaved): never sought from a board. */
         std::function<bool()> followsTimecode;
+        /** The transport's Cycle (A-B repeat): on, and the toggle (as C). */
+        std::function<bool()> cycleOn;
+        std::function<void()> toggleCycle;
     };
     void setTimeline(const TimelineHandler &handler);
     /** The Timeline went away: every board in Timeline mode goes back to Cues, and says so. */
     void clearTimeline();
     bool hasTimeline() const;
+    /** The Timeline's Cycle: on, and turned on / off (as its button and C).
+     *  For the board's Timeline-mode CYCLE key and the map's "Cycle
+     *  (Timeline)" job (ControlMap::CycleTimelineTarget). False: no
+     *  Timeline open. */
+    bool timelineCycleOn() const;
+    bool toggleTimelineCycle();
 
     /** Whether @p universe's board has strips or transport keys. */
     bool isBoard(quint32 universe) const;

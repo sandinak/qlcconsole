@@ -3416,6 +3416,7 @@ struct FakeTimeline
 {
     Show *show = nullptr;
     bool playing = false;
+    bool cycle = false;
     int plays = 0, stops = 0;
     QList<int> jumps;
     BoardTransport::TimelineHandler handler()
@@ -3431,6 +3432,8 @@ struct FakeTimeline
         h.zoom = [](int) {};
         h.selectTrack = [](Track *) {};
         h.selectedTrack = []() { return static_cast<Track *>(nullptr); };
+        h.cycleOn = [this]() { return cycle; };
+        h.toggleCycle = [this]() { cycle = !cycle; };
         return h;
     }
     static Show *make(Doc *doc, int tracks)
@@ -3686,6 +3689,55 @@ void SurfaceSim_Test::theP1msOwnKeysSayWhyAndAreRelit()
     for (const SimMidiDevice::Out &o : p1m.takeOutput())
         relit = relit || (o.channel == 128 + 16 && o.value == 255);
     QVERIFY2(relit, "MUTE 1 was not lit again after the board was given back");
+    bt->clearTimeline();
+}
+
+void SurfaceSim_Test::theP1mLoopKeyCyclesTheTimeline()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });   // never a dead Timeline left behind
+    const quint32 loop = 128 + 86;                  // Mackie CYCLE, the P1-M's LOOP
+    // Cues: not the Timeline's.
+    QVERIFY(!bt->owns(u, loop));
+    QVERIFY(p1m.tap(QStringLiteral("Loop")));
+    settle();
+    QVERIFY(!tl.cycle);
+    // Timeline: a press toggles the cycle, its lamp lit while on.
+    QVERIFY(bt->setMode(u, BoardTransport::Timeline));
+    QVERIFY(bt->owns(u, loop));
+    QCOMPARE(bt->jobWords(u, loop, BoardTransport::Timeline, true), QStringLiteral("Cycle"));
+    p1m.takeOutput();
+    QVERIFY(p1m.tap(QStringLiteral("Loop")));
+    settle();
+    QVERIFY(tl.cycle);
+    bool lit = false;
+    for (const SimMidiDevice::Out &o : p1m.takeOutput())
+        if (o.channel == loop)
+            lit = o.value == 255;
+    QVERIFY2(lit, "LOOP was not lit with the cycle on");
+    QVERIFY(p1m.tap(QStringLiteral("Loop")));
+    settle();
+    QVERIFY(!tl.cycle);
+    bool dark = false;
+    for (const SimMidiDevice::Out &o : p1m.takeOutput())
+        if (o.channel == loop)
+            dark = o.value == 0;
+    QVERIFY2(dark, "LOOP stayed lit with the cycle off");
+    // The screen's toggle (C, the button): the lamp follows on a refresh.
+    QVERIFY(bt->toggleTimelineCycle());
+    settle();
+    QVERIFY(tl.cycle);
+    lit = false;
+    for (const SimMidiDevice::Out &o : p1m.takeOutput())
+        if (o.channel == loop)
+            lit = o.value == 255;
+    QVERIFY(lit);
     bt->clearTimeline();
 }
 

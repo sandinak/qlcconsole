@@ -39,6 +39,7 @@
 #include "programmercontroller.h"
 #include "inputoutputmap.h"
 #include "surfaceboardlog.h"
+#include "boardtransport.h"
 #include "surfacelayout.h"
 #include "surfacesetup.h"
 #include "speedmasters.h"
@@ -337,6 +338,16 @@ bool ControlMap::pressJob(const Binding &b)
             else if (iom != nullptr)
                 iom->setOutputInhibited(!iom->outputInhibited());
             emit fired(blindIsOn() ? tr("Blind on") : tr("Blind off"));
+            acted = true;
+            break;
+        case CycleTimelineTarget:
+            // The Shows timeline's Cycle, as its button and C.
+            if (m_transport == nullptr || !m_transport->toggleTimelineCycle())
+            {
+                emit fired(tr("Cycle: no Timeline open"));
+                break;
+            }
+            emit fired(m_transport->timelineCycleOn() ? tr("Cycle on") : tr("Cycle off"));
             acted = true;
             break;
         case FlashGroupTarget:
@@ -800,6 +811,8 @@ ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const
                        ? LampRunning : LampStandby;
         case BlindTarget:
             return blindIsOn() ? LampRunning : LampStandby;
+        case CycleTimelineTarget:
+            return m_transport != nullptr && m_transport->timelineCycleOn() ? LampRunning : LampStandby;
         case FlashGroupTarget:
             return isFlashing(b.target.id) ? LampRunning : LampStandby;
         case NextSongTarget:
