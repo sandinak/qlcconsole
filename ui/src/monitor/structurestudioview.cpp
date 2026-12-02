@@ -36,6 +36,7 @@
 #include <cmath>
 
 #include "structurestudioview.h"
+#include "hazardviz.h"
 #include "outputrulekeeper.h"
 #include "candleremote.h"
 #include "whyonpanel.h"
@@ -100,6 +101,11 @@ StructureStudioView::StructureStudioView(Doc *doc, Kind kind, quint32 id, QWidge
     setProperty("helpTopic", kind == StageKind ? QStringLiteral("lighting-studio.md#angled--the-free-3d-view")
                                                : QStringLiteral("lighting-studio.md#mounting-a-fixture"));
     setMinimumSize(360, 320);
+    m_hazards = new HazardViz(doc, this);
+    connect(m_hazards, &HazardViz::changed, this, [this]() {
+        m_valueFrame = true;        // a moving plume: the light frame, one full one after
+        update();
+    });
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     setAcceptDrops(true);   // fixtures dragged in from the source tree
@@ -1257,7 +1263,7 @@ void StructureStudioView::drawRigDepthSorted(QPainter &p) const
        flushOps(), so a long truss and a wide deck interleave face by face
        instead of one winning outright on where its centre sits. */
 
-    const bool nameEveryone = (m_kind != StageKind) && m_decorations;
+    const bool nameEveryone = namesEveryone();
     p.setFont(QFont("Arial", 8));
 
     m_ops.clear();
@@ -9191,7 +9197,7 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
         if (fx != nullptr)
         {
             p.setPen(QColor(210, 214, 220));
-            if (nameEveryone || hi)
+            if ((nameEveryone || hi) && !hazardNamed(fid))
                 drawFixtureName(p, QPointF(r.right() + 4, c.y() - 6), fx->name());
         }
         return;
@@ -9574,7 +9580,7 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
     if (fx != nullptr)
     {
         p.setPen(QColor(210, 214, 220));
-        if (nameEveryone || hi)
+        if ((nameEveryone || hi) && !hazardNamed(fid))
             drawFixtureName(p, QPointF(c.x() + 8, c.y() - 6), fx->name());
     }
 }
@@ -9727,7 +9733,7 @@ void StructureStudioView::drawFixtures(QPainter &p) const
        the WHOLE rig they are a wall of overlapping text that hides the thing
        you opened the overview to look at. Show them only for what is selected
        there. */
-    const bool nameEveryone = (m_kind != StageKind);
+    const bool nameEveryone = namesEveryone();
     m_pendingNames.clear();
     foreach (quint32 fid, fixturesInDrawOrder())
         drawOneFixture(p, fid, nameEveryone);
@@ -11289,6 +11295,7 @@ void StructureStudioView::paintEvent(QPaintEvent *)
     if (m_lightMapOn)
         drawLightMap(p);  // over the rig, under the marks: read like a plot's overlay
     drawStageMarks(p);   // on top: a reference is read through the rig
+    drawHazards(p);      // the hazards' state and effect, over the rig
     drawOperatorMark(p);
     drawTargetPositions(p);
     drawUnsavedMarks(p);
@@ -12256,11 +12263,15 @@ quint32 StructureStudioView::hitTestHanger(const QPointF &px) const
 void StructureStudioView::showEvent(QShowEvent *e)
 {
     QWidget::showEvent(e);
+    if (m_hazards != nullptr)
+        m_hazards->setActive(true);
     m_lanternPixels->setActive(true);   // ask devices what they show, while seen
 }
 
 void StructureStudioView::hideEvent(QHideEvent *e)
 {
+    if (m_hazards != nullptr)
+        m_hazards->setActive(false);       // nothing polled or drawn while hidden
     m_lanternPixels->setActive(false);
     QWidget::hideEvent(e);
 }
@@ -12538,4 +12549,114 @@ void StructureStudioView::drawLanternSolid(QPainter &p, const QVector3D corner[8
     }
     if (!tag.isEmpty())
         emitLabel(QPointF(c.x() + r + 4, c.y() + r + 10), z, tag, roomInk(QColor(230, 200, 120)), p);
+}
+
+
+/*****************************************************************************
+ * Hazards
+ *****************************************************************************/
+
+bool StructureStudioView::hazardDrawnHere(quint32 fid) const
+{
+    if (m_kind == StageKind)
+        return m_doc->monitorProperties()->fixtureItemsID().contains(fid) && fixtureShown(fid);
+    return mountedFixtures(m_kind, m_id).contains(fid);
+}
+
+/* A hazard's name is written by drawHazards(), clear of its ring. */
+bool StructureStudioView::hazardNamed(quint32 fid) const
+{
+    return m_decorations && m_hazards != nullptr && m_hazards->active() && m_hazards->hazards().contains(fid);
+}
+
+/* A name on a dark backing, so it reads over a ring, a plume or the rig. */
+static QRectF ssvBackedName(QPainter &p, const QPointF &at, const QString &text)
+{
+    const QFontMetricsF fm(p.font());
+    const QRectF r(at.x() - 3, at.y() - fm.ascent() - 1, fm.horizontalAdvance(text) + 6, fm.height() + 2);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(18, 20, 26, 215));
+    p.drawRoundedRect(r, 3, 3);
+    p.setPen(QColor(225, 228, 235));
+    p.drawText(at, text);
+    return r;
+}
+
+void StructureStudioView::drawHazards(QPainter &p) const
+{
+    m_hazardDrawn.clear();
+    if (!m_decorations || m_hazards == nullptr || !m_hazards->active())
+        return;
+    MonitorProperties *props = m_doc->monitorProperties();
+    p.save();
+    p.setFont(QFont("Arial", 8));
+    const QList<quint32> hazards = m_hazards->hazards();
+    // The angled view names no fixture by itself: with Fixture Names on, each (not a hazard) here.
+    if (m_plane == Angled && m_showNames && m_kind == StageKind)
+    {
+        const QList<quint32> ids = m_doc->monitorProperties()->fixtureItemsID();
+        for (quint32 fid : ids)
+        {
+            Fixture *fx = m_doc->fixture(fid);
+            if (fx == nullptr || hazards.contains(fid) || !fixtureShown(fid))
+                continue;
+            const QPointF c = w2s(fixtureCentre(fid));
+            const QRectF r(c.x() + 12, c.y() - 16, 8.0 * fx->name().size() + 6, 16);
+            if (claimNameSpace(r))
+                m_nameLabels << ssvBackedName(p, QPointF(c.x() + 12, c.y() - 4), fx->name());
+        }
+    }
+    for (quint32 fid : hazards)
+    {
+        Fixture *fx = m_doc->fixture(fid);
+        if (fx == nullptr || !hazardDrawnHere(fid))
+            continue;
+        const QVector3D centre = fixtureCentre(fid);
+        const QPointF c = w2s(centre);
+        const HazardViz::State s = m_hazards->state(fid);
+        const bool burst = m_hazards->isBurst(fid);
+        const qreal age = m_hazards->age(fid);
+        m_hazardDrawn.insert(fid, int(s) + (s == HazardViz::Firing ? 16 : 0));
+        if (s == HazardViz::Firing)
+        {
+            if (m_plane == Angled)
+            {
+                if (burst)
+                {
+                    // Along the fixture's aim (up when it says none), about three metres.
+                    QVector3D dir(0, 0, 1);
+                    const FixtureRigProps rp = props->fixtureRigProps(fid);
+                    const FixtureVisualTraits traits = classifyFixture(fx);
+                    QVector3D d;
+                    if (emitDirection(fx, rp, traits, d) && !d.isNull())
+                        dir = d.normalized();
+                    QPointF along = w2s(centre + dir * 3.0f) - c;
+                    qreal len = std::hypot(along.x(), along.y());
+                    if (len < 70.0)     // seen end on, or far away: still a plume
+                        along = len > 0.5 ? along * (70.0 / len) : QPointF(0, -70.0);
+                    len = std::hypot(along.x(), along.y());
+                    // Kept on the screen: shortened until its far end (and its width) is in view.
+                    QPointF tip = c + along;
+                    for (int tries = 0; tries < 6 && !rect().contains(tip.toPoint()) && len > 40.0; ++tries)
+                    {
+                        along *= 0.8;
+                        len *= 0.8;
+                        tip = c + along;
+                    }
+                    HazardViz::drawPlume(p, c, along, age);
+                }
+                else
+                {
+                    const QPointF r = w2s(centre + QVector3D(1.5f, 0, 0)) - c;
+                    HazardViz::drawHaze(p, c, qBound(40.0, 1.6 * std::hypot(r.x(), r.y()), 190.0), age);
+                }
+            }
+            else
+                HazardViz::drawMark(p, c, burst, age, 1.4);
+        }
+        HazardViz::drawState(p, c, s);
+        if (namesEveryone() || m_highlight.contains(fid))
+            m_nameLabels << ssvBackedName(p, QPointF(c.x() + HazardViz::kRingRadius + 8, c.y() + 4), fx->name());
+    }
+    p.restore();
 }

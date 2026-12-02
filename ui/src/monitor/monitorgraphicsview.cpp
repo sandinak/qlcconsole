@@ -59,6 +59,7 @@
 #include "monitorproperties.h"
 #include <cmath>
 #include "monitorgraphicsview.h"
+#include "hazardviz.h"
 #include "outputrulekeeper.h"
 #include "blockingview.h"
 #include "selectionmenu.h"
@@ -147,6 +148,10 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
     m_scene = new QGraphicsScene();
     m_scene->setSceneRect(this->rect());
     setScene(m_scene);
+
+    // The hazards' state and effect, polled only while the plot is shown.
+    m_hazardViz = new HazardViz(m_doc, this);
+    connect(m_hazardViz, &HazardViz::changed, this, [this]() { viewport()->update(); });
 
     // Select-together grouping: whenever the selection changes, pull in the
     // group-mates of any selected grouped item. Also re-emitted for the toolbar
@@ -962,9 +967,37 @@ MonitorGraphicsView::~MonitorGraphicsView()
     m_scene = nullptr;
 }
 
+void MonitorGraphicsView::hideEvent(QHideEvent *event)
+{
+    m_hazardViz->setActive(false);
+    QGraphicsView::hideEvent(event);
+}
+
+void MonitorGraphicsView::drawForeground(QPainter *painter, const QRectF &rect)
+{
+    QGraphicsView::drawForeground(painter, rect);
+    if (!m_hazardViz->hasHazards())
+        return;
+    const QList<quint32> hazards = m_hazardViz->hazards();
+    for (quint32 fid : hazards)
+    {
+        MonitorFixtureItem *item = m_fixtures.value(fid, nullptr);
+        if (item == nullptr || !item->isVisible())
+            continue;
+        const QRectF box = item->sceneBoundingRect();
+        const QPointF c = box.center();
+        const qreal r = qMax<qreal>(10.0, qMax(box.width(), box.height()) * 0.65);
+        const HazardViz::State s = m_hazardViz->state(fid);
+        if (s == HazardViz::Firing)
+            HazardViz::drawMark(*painter, c, m_hazardViz->isBurst(fid), m_hazardViz->age(fid), r / 13.0);
+        HazardViz::drawState(*painter, c, s, r);
+    }
+}
+
 void MonitorGraphicsView::showEvent(QShowEvent *event)
 {
     QGraphicsView::showEvent(event);
+    m_hazardViz->setActive(true);
     // paintEvent() does the real work; this just guarantees one repaint.
     update();
     // The lasers' output follows again (it rests while the plot is hidden).
