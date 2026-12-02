@@ -12,6 +12,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+- **Dev: the gate pool reaches Linux and the Pi** (2026-12-02): `--remote linux|pi` for `--quick`/`--strict`, `--remote auto` overflows quick/strict to the Linux host when every Mac is busy, `make pool-status` lists them; the Mac list is current (evoms, brm, brm2 by IP; dink is bench, by name only); a dead gate's leftover copy is swept after a day.
 - **Course site: pictures click to zoom on every page** (2026-12-02): the course's own pages are squeezed onto one line by the theme, so a `//` comment in the zoom script swallowed the rest of it and clicking a picture did nothing there (it worked only on the /class/ pages). The script uses `/* */` comments, and `student-pages.py` (run before every course publish) refuses a `//` comment in the site's inline scripts.
 
 ### Docs/course
