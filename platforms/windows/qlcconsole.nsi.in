@@ -33,7 +33,11 @@
 ;General
 Name "qlcconsole ${VERSION}"
 OutFile "qlcconsole-${VERSION}-win64-setup.exe"
-InstallDir C:\qlcconsole
+; Per user, no admin: %LOCALAPPDATA%\Programs\qlcconsole (the folder Windows
+; itself uses for per-user programs), not C:\qlcconsole, which a standard user
+; on a managed PC cannot create. An existing install keeps its folder (the
+; InstallDirRegKey below wins, so an update lands where the app already is).
+InstallDir "$LOCALAPPDATA\Programs\qlcconsole"
 InstallDirRegKey HKCU "Software\qlcconsole" "Install_Dir"
 RequestExecutionLevel user
 Unicode true

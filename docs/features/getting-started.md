@@ -1,5 +1,7 @@
 # Getting started
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 This guide walks through starting qlcconsole and the ways a show usually
 comes together — from an empty workspace, from a patch you already have, and
 from a show file you're bringing to a venue. Each step links to the guide

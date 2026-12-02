@@ -1,5 +1,7 @@
 # Show control (QLab)
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 QLab — or anything else that speaks **MIDI Show Control** (MSC) or **OSC**
 — can fire qlcconsole's cues by number: QLab runs the sound and video, and
 its cues GO the lights.

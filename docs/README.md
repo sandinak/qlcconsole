@@ -128,6 +128,15 @@ Keeping the docs honest:
 - `tools/check-doc-links.py` fails on a relative link in any tracked
   Markdown file (docs, README, the help, the course) that points at a
   missing file. The gate and CI run it.
+- **Shortcuts** are written the Mac way (⌘S, ⌥⌘D) and a page that uses
+  ⌘ or ⌥ carries one line near its top: "On Windows and Linux ⌘ is Ctrl and
+  ⌥ is Alt". The app defines a shortcut once, as Qt's Ctrl (`Qt::CTRL`,
+  `QKeySequence::StandardKey`); Qt shows it as ⌘ on a Mac (Ctrl -> Cmd,
+  Meta -> Ctrl). A shortcut that differs per OS (Full Screen: ⌃⌘F on a Mac,
+  Ctrl+F11 elsewhere) spells both on the line. `tools/check-shortcuts-docs.py`
+  fails the gate on a page without the legend or a bare ⌃; course pages not
+  yet done are listed in `tools/check-shortcuts-docs.course.txt` (it only
+  shrinks).
 - `tools/help-shots.sh` retakes the user guide's pictures from the app,
   offscreen; `courseshow_test` does the course's lessons and takes their
   pictures.

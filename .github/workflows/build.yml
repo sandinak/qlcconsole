@@ -496,6 +496,45 @@ jobs:
           path: qlcconsole-${{env.QLCCONSOLE_VERSION}}-${{env.BUILD_DATE}}-${{env.GIT_REV}}-win64-setup.exe
           if-no-files-found: error
 
+      # The MSI for school IT (platforms/windows/qlcconsole.wxs, WiX v4): per
+      # machine, Start menu + file associations for every user, update checks
+      # off. Built from the same deploy folder, installed /qn on the runner
+      # (an admin), checked, then removed.
+      - name: Build MSI (school IT)
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 4.0.5
+          $msi = "qlcconsole-${env:QLCCONSOLE_VERSION}-${env:BUILD_DATE}-${env:GIT_REV}-win64.msi"
+          wix build -arch x64 `
+            -d SourceDir=C:\qlcconsole -d Version=${env:QLCCONSOLE_VERSION} `
+            -d IconFile="${env:GITHUB_WORKSPACE}\resources\icons\qlcconsole.ico" `
+            platforms\windows\qlcconsole.wxs -o $msi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-Item $msi | Format-List Name, Length
+          $p = Start-Process msiexec.exe -ArgumentList @('/i', (Resolve-Path $msi).Path, '/qn', '/l*v', 'msi-install.log') -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content msi-install.log -Tail 60; exit 1 }
+          $d = "${env:ProgramFiles}\qlcconsole"
+          foreach ($f in 'qlcconsole.exe', 'qlcconsole-fixtureeditor.exe', 'Qt6Core.dll') {
+            if (-not (Test-Path "$d\$f")) { Write-Error "MSI did not install $f"; exit 1 }
+          }
+          if ((Get-ItemProperty 'HKLM:\Software\qlcplus\qlcconsole\updates').disabled -ne 'true') { Write-Error "updates not disabled"; exit 1 }
+          foreach ($k in 'Registry::HKEY_CLASSES_ROOT\.qlcc', 'Registry::HKEY_CLASSES_ROOT\.qxw', 'Registry::HKEY_CLASSES_ROOT\.qxf') {
+            if (-not (Test-Path $k)) { Write-Error "no association $k"; exit 1 }
+          }
+          if (-not (Test-Path "${env:ProgramData}\Microsoft\Windows\Start Menu\Programs\qlcconsole\qlcconsole.lnk")) { Write-Error "no Start menu shortcut"; exit 1 }
+          $out = & "$d\qlcconsole.exe" --version 2>&1
+          Write-Host $out
+          $p = Start-Process msiexec.exe -ArgumentList @('/x', (Resolve-Path $msi).Path, '/qn') -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
+          if (Test-Path $d) { Write-Error "MSI uninstall left $d"; exit 1 }
+
+      - name: Store MSI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qlcconsole-${{env.QLCCONSOLE_VERSION}}-${{env.BUILD_DATE}}-${{env.GIT_REV}}-win64.msi
+          path: qlcconsole-${{env.QLCCONSOLE_VERSION}}-${{env.BUILD_DATE}}-${{env.GIT_REV}}-win64.msi
+          if-no-files-found: error
+
       # The pre-release check (docs/dev/RELEASE.md): a silent NSIS install into a temp
       # folder on the runner, files, DLL imports, registry, associations,
       # shortcuts, --version and a headless load (offscreen, with the

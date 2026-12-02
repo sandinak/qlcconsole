@@ -1,6 +1,6 @@
 # Keyboard and mouse
 
-⌘ is Ctrl on Windows and Linux; ⌥ is Alt.
+On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift. The app defines each shortcut once, as Qt's Ctrl, and a Mac shows it as ⌘.
 
 ## Everywhere
 

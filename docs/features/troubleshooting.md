@@ -1,5 +1,7 @@
 # Troubleshooting
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 Start with the **footer**: if it says **Not ready (N)**, click it — most
 problems that stop a show (unpatched or clashing fixtures, universes going
 nowhere, missing definitions, network outputs that can't send or nodes

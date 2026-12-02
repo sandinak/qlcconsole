@@ -1,5 +1,7 @@
 # Venue focus
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 Focusing the rig when the show moves into a new room, call by call, with
 the controller in your hand on the stage.
 

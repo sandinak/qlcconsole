@@ -26,6 +26,7 @@
     <file alias="help/system-tuning.md">../../docs/features/system-tuning.md</file>
     <file alias="help/troubleshooting.md">../../docs/features/troubleshooting.md</file>
     <file alias="help/updates.md">../../docs/features/updates.md</file>
+    <file alias="help/windows-lab.md">../../docs/features/windows-lab.md</file>
     <file alias="help/whats-new.md">../../docs/features/whats-new.md</file>
     <file alias="help/EFFECTSCRIPT_API.md">../../docs/dev/EFFECTSCRIPT_API.md</file>
     <file alias="images/connections-by-universe.png">../../docs/images/connections-by-universe.png</file>

@@ -1,5 +1,7 @@
 # Show Tree: cue lists, cues and hits
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 The Show Tree tab (**⇧⌘4** in the qlcconsole view; Build is a tab of the Everything view) is where you write a show
 as cues. Everything is in one tree:
 

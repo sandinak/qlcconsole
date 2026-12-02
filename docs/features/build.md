@@ -1,5 +1,7 @@
 # Build Tab
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 *"Scenes hold looks. Looks are made of palettes."* — the app's own guide text.
 
 **Build** (it was the *Programming* tab; its tab wears a yellow hard hat)

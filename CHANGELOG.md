@@ -12,6 +12,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+- **Windows lab install** (2026-12-02): the setup program now installs per user into `%LOCALAPPDATA%\Programs\qlcconsole` by default (no admin, nothing written to `C:\`; an install already in `C:\qlcconsole` stays and updates there), CI builds an **MSI** for school IT (`msiexec /i ... /qn`: Program Files, Start menu and file associations for every user, update checks off), a new help page **Running qlcconsole in a Windows lab** (install options, where settings and logs live, MIDI port names), and the release check covers the default folder. Every guide page that shows a Mac shortcut now says once that on Windows and Linux ⌘ is Ctrl and ⌥ is Alt; `tools/check-shortcuts-docs.py` fails the gate on a page that does not (the course's pages are listed for follow-up).
 - **Course site: pictures click to zoom on every page** (2026-12-02): the course's own pages are squeezed onto one line by the theme, so a `//` comment in the zoom script swallowed the rest of it and clicking a picture did nothing there (it worked only on the /class/ pages). The script uses `/* */` comments, and `student-pages.py` (run before every course publish) refuses a `//` comment in the site's inline scripts.
 
 ### Docs/course

@@ -1,5 +1,7 @@
 # Control surfaces
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 A control surface is anything with buttons, faders or encoders that is not
 the mouse: a MIDI desk (an APC, a Launchpad, an X-Touch Mini, the PMJ), an
 OSC app on a tablet, a Stream Deck through Companion, a game pad. This page

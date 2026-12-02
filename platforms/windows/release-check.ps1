@@ -577,6 +577,27 @@ try {
         Uninstall-From $InstB | Out-Null
         Uninstall-From $InstA | Out-Null
     }
+
+    # =========================================================================
+    # School PCs: no admin, no folder to choose. A silent install with no /D=
+    # goes under %LOCALAPPDATA%\Programs (not C:\, which a standard user
+    # cannot write), and needs no elevation.
+    Section "Default folder (/S alone, no /D=)"
+    $DefDir = Join-Path $env:LOCALAPPDATA 'Programs\qlcconsole'
+    if (Test-Path -LiteralPath $DefDir) {
+        Skip 'win.defaultdir' "$DefDir already exists on this machine"
+    } else {
+        $p = Start-Process -FilePath $Setup -ArgumentList @('/S') -PassThru -WindowStyle Hidden
+        $p.WaitForExit(); $rcD = $p.ExitCode
+        Check 'win.defaultdir' (($rcD -eq 0) -and (Test-Path -LiteralPath (Join-Path $DefDir 'qlcconsole.exe'))) "exit $rcD; qlcconsole.exe not in $DefDir"
+        $il = RegVal $Uk 'InstallLocation'
+        Check 'win.defaultdir.entry' ($il -eq $DefDir) "Apps & features InstallLocation is '$il', not $DefDir"
+        $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        Note "the check itself runs elevated: $isAdmin (the installer asks for no elevation either way: RequestExecutionLevel user)"
+        $u = Join-Path $DefDir 'uninstall.exe'
+        if (Test-Path -LiteralPath $u) { Uninstall-From $DefDir | Out-Null }
+        Check 'win.defaultdir.clean' (-not (Test-Path -LiteralPath $DefDir)) "$DefDir remains after the uninstall"
+    }
 }
 catch {
     Fail 'win.check-ran' "the check stopped: $($_.Exception.Message)"
