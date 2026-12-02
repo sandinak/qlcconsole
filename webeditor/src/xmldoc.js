@@ -442,6 +442,7 @@ export class XmlDoc
         this.original = this.text;
         this.modified = false;
         this.listeners = [];
+        this.guards = [];
         this.document = new XElement(this, '#document');
         this.document.end = this.text.length;
         parseRange(this, 0, this.text.length, this.document);
@@ -458,6 +459,21 @@ export class XmlDoc
     onChange(fn)
     {
         this.listeners.push(fn);
+    }
+
+    /** Called with (element, what, spec) before each change; a guard that
+        throws stops it (nothing is changed). what: 'attr', 'text',
+        'insert' (element = the parent, spec = the new element) or 'remove'
+        (element = the one going). */
+    onBeforeChange(fn)
+    {
+        this.guards.push(fn);
+    }
+
+    _guard(el, what, spec)
+    {
+        for (const fn of this.guards)
+            fn(el, what, spec);
     }
 
     /** The file's text now. */
@@ -619,10 +635,11 @@ export class XmlDoc
     {
         value = String(value);
         const a = el.attrs.find((x) => x.name === name);
+        if (a !== undefined && this._attrValue(a) === value)
+            return;
+        this._guard(el, 'attr');
         if (a !== undefined)
         {
-            if (this._attrValue(a) === value)
-                return;
             // Keep the file's quote character.
             const q = this.text[a.valueEnd];
             let v = escapeAttr(value);
@@ -649,6 +666,7 @@ export class XmlDoc
         const idx = el.attrs.findIndex((x) => x.name === name);
         if (idx < 0)
             return;
+        this._guard(el, 'attr');
         const a = el.attrs[idx];
         let s = a.start;
         while (s > el.nameEnd && isSpace(this.text[s - 1]))
@@ -680,6 +698,7 @@ export class XmlDoc
         value = String(value);
         if (el.text() === value)
             return;
+        this._guard(el, 'text');
         this._open(el);
         const v = escapeText(value);
         const s = el.openEnd, e = el.closeStart;
@@ -692,6 +711,7 @@ export class XmlDoc
         Returns the new element. */
     insert(parent, spec, where = {})
     {
+        this._guard(parent, 'insert', spec);
         const indent = this.childIndent(parent);
         const nl = this.newline;
         const xml = serialize(spec, indent, this.unit, nl);
@@ -768,6 +788,7 @@ export class XmlDoc
         const parent = el.parent;
         if (parent === null || parent === this.document)
             throw new Error('The root element can not be removed');
+        this._guard(el, 'remove');
         let s = el.start;
         while (s > parent.openEnd && (this.text[s - 1] === ' ' || this.text[s - 1] === '\t'))
             s--;

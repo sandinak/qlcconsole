@@ -82,6 +82,9 @@ show.doc.insert(parent, { name: 'Look', attrs: [['Key', 'Colour'], ['Palettes', 
 el.remove();
 show.addFixture({...}); show.addFixtureGroup({...}); show.addPalette({...});
 show.newFixtureId(); show.newGroupId(); show.newPaletteId(); show.newTreeId();
+show.insertTreeNode(cueList, { name: 'Cue', attrs: [['Number', '6'], ['Name', 'Top']] });  // ids from NextId
+show.markTreeEdited();          // set by the API itself; for anything done another way
+show.generatedFunctionIds();
 show.embedDefinition({ manufacturer, model, file, bytes, sha256 });
 show.toBytes();
 ```
@@ -100,7 +103,13 @@ Things to know:
 - **EditedBy.** Any change inside `Engine > ShowTree`, to a palette
   definition, or a palette added or removed sets `<ShowTree
   EditedBy="web">`, so the app bakes the tree when it opens the file (phase
-  0). The page never writes generated scenes, collections or chasers.
+  0). The page never writes generated scenes, collections or chasers:
+  `Show` refuses (throws, nothing changed) any edit to a function listed
+  in `<ShowTree><Generated>`, to a function inside the tree, to the
+  `<Generated>` and `<InlinePalettes>` lists, and any new `<Function>`.
+  Existing cue, layer and list ids are never changed; `insertTreeNode`
+  gives a new node (and its node children) ids from NextId and refuses a
+  cue's `Collection` or a list's `Chaser`: the app's bake makes those.
 - **Addresses** in `<Fixture><Address>` are 0-based (DMX address 1 is `0`);
   a page shows them 1-based.
 - **Embedding.** `embedDefinition` writes `<Embedded><FixtureDefinition

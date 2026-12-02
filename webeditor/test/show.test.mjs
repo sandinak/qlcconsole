@@ -107,3 +107,41 @@ test('fitsCDATA is the app\'s rule', () => {
     assert.equal(fitsCDATA(e('a\u0001b')), null);
     assert.equal(fitsCDATA(new Uint8Array([0xc3])), null);
 });
+
+test('phase 0 rules: generated functions and the Generated lists are the app\'s', () => {
+    const s = padBench();
+    assert.deepEqual([...s.generatedFunctionIds()].slice(0, 3), [10, 13, 15]);
+    const gen = s.functions().find((f) => f.attr('ID') === '3');      // a cue's collection
+    const before = s.doc.text;
+    assert.throws(() => gen.setAttr('Name', 'x'), /generated/);
+    assert.throws(() => gen.remove(), /generated/);
+    assert.throws(() => s.showTree().child('Generated').setAttr('Scenes', ''), /app's to write/);
+    assert.throws(() => s.showTree().child('InlinePalettes').remove(), /app's to write/);
+    assert.throws(() => s.doc.insert(s.engine, { name: 'Function', attrs: { ID: '99' } }), /does not write functions/);
+    assert.equal(s.doc.text, before, 'a refused edit changes nothing');
+    assert.equal(s.showTree().attr('EditedBy'), null);
+    assert.equal(offsetsDiffer(s.doc), null);
+});
+
+test('phase 0 rules: a new tree node takes NextId on, keeps the others, needs no Collection', () => {
+    const s = padBench();
+    const list = s.cueLists()[0];
+    const ids = s.cues().map((c) => c.attr('ID'));
+    const cue = s.insertTreeNode(list, { name: 'Cue', attrs: [['Number', '6'], ['Name', 'New'], ['FadeIn', '0']],
+                                         children: [{ name: 'Layer', attrs: { Groups: '1' },
+                                                      children: [{ name: 'Look', attrs: { Key: 'Dimmer', Palettes: '0' } }] }] });
+    assert.equal(cue.attr('ID'), '46');
+    assert.equal(cue.child('Layer').attr('ID'), '47');
+    assert.equal(cue.child('Layer').child('Look').attr('ID'), null);
+    assert.equal(cue.attr('Collection'), null);
+    assert.equal(s.showTree().attr('NextId'), '48');
+    assert.equal(s.showTree().attr('EditedBy'), 'web');
+    assert.deepEqual(s.cues().map((c) => c.attr('ID')).filter((id) => id !== '46'), ids);
+    assert.throws(() => s.insertTreeNode(list, { name: 'Cue', attrs: { Collection: '3' } }), /no Collection/);
+    assert.throws(() => s.insertTreeNode(s.engine, { name: 'Cue' }), /not in the Show Tree/);
+    // a new palette never collides
+    const p = s.addPalette({ type: 'Dimmer', name: 'Low', value: '20' });
+    assert.equal(s.palettes().filter((x) => x.attr('ID') === p.attr('ID')).length, 1);
+    s.markTreeEdited();
+    assert.equal(offsetsDiffer(s.doc), null);
+});

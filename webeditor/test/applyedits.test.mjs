@@ -21,6 +21,7 @@ test('apply-edits: a list of edits, a fixture from the library embedded', () => 
             { op: 'addFixture', manufacturer: 'Chauvet', model: 'SlimPAR 56', mode: '3-Ch',
               name: 'Wash 3', universe: 1, address: 0 },
             { op: 'addPalette', type: 'Dimmer', name: 'Low', value: '30' },
+            { op: 'addTreeNode', target: { cueList: 2 }, element: { name: 'Cue', attrs: [['Number', '6'], ['Name', 'Web']] } },
         ];
         writeFileSync(join(dir, 'e.json'), JSON.stringify(edits));
         const out = execFileSync(process.execPath, [CLI, join(REPO, 'test-workspaces', 'PadBench.qlcc'),
@@ -29,6 +30,7 @@ test('apply-edits: a list of edits, a fixture from the library embedded', () => 
         assert.equal(r.ok, true);
         assert.equal(r.results[3].id, 5);
         assert.equal(r.results[4].id, 13);
+        assert.equal(r.results[5].id, 46);
         const s = new Show(new Uint8Array(readFileSync(join(dir, 'out.qlcc'))), 'out.qlcc');
         assert.equal(offsetsDiffer(s.doc), null);
         assert.equal(s.fixtureById(1).childText('Name'), 'Spot Two');

@@ -38,6 +38,8 @@
          "address" }   -- the definition from the library, embedded in the show
     { "op": "addGroup", "name" }
     { "op": "addPalette", "type", "name", "value" }
+    { "op": "addTreeNode", "target": T, "element": SPEC, "after"|"before": T2 }
+         -- a Production/CueList/Cue/Layer with the next tree ids
 */
 
 function treeKind(show, name, id)
@@ -138,6 +140,16 @@ async function applyOne(show, e, ctx)
                 where.before = resolve(show, e.before);
             show.doc.insert(parent, e.element, where);
             return {};
+        }
+        case 'addTreeNode':
+        {
+            const where = {};
+            if (e.after !== undefined)
+                where.after = resolve(show, e.after);
+            if (e.before !== undefined)
+                where.before = resolve(show, e.before);
+            const el = show.insertTreeNode(resolve(show, e.target), e.element, where);
+            return { id: Number(el.attr('ID')) };
         }
         case 'addGroup':
         {

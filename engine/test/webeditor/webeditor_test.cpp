@@ -220,7 +220,7 @@ void WebEditor_Test::editsTakeAndNothingElseMoves()
     const quint32 renamed = first->id();
     const QLCPalette *pal = doc->palettes().isEmpty() ? nullptr : doc->palettes().first();
     const quint32 palId = pal == nullptr ? QLCPalette::invalidId() : pal->id();
-    quint32 cueId = 0;
+    quint32 cueId = 0, listId = 0;
     bool hasCue = false;
     if (doc->showTree() != nullptr)
         for (const ShowTree::Production &p : doc->showTree()->productions())
@@ -228,6 +228,7 @@ void WebEditor_Test::editsTakeAndNothingElseMoves()
                 if (!l.cues.isEmpty() && !hasCue)
                 {
                     cueId = l.cues.first().id;
+                    listId = l.id;
                     hasCue = true;
                 }
     // A free 3-channel stretch in universe 1 for the new fixture.
@@ -251,8 +252,14 @@ void WebEditor_Test::editsTakeAndNothingElseMoves()
         edits << QJsonObject{ { "op", "setAttr" }, { "target", QJsonObject{ { "palette", int(palId) } } },
                               { "name", "Name" }, { "value", "Web Palette" } };
     if (hasCue)
+    {
         edits << QJsonObject{ { "op", "setAttr" }, { "target", QJsonObject{ { "cue", int(cueId) } } },
                               { "name", "Name" }, { "value", "Web Cue" } };
+        // A new cue: the next tree id, no Collection (the app's bake makes it).
+        edits << QJsonObject{ { "op", "addTreeNode" }, { "target", QJsonObject{ { "cueList", int(listId) } } },
+                              { "element", QJsonObject{ { "name", "Cue" },
+                                    { "attrs", QJsonArray{ QJsonArray{ "Number", "99" }, QJsonArray{ "Name", "Web New Cue" } } } } } };
+    }
     const QString editsPath = m_tmp.filePath(QFileInfo(in).baseName() + ".edits.json");
     QFile ef(editsPath);
     QVERIFY(ef.open(QIODevice::WriteOnly));
@@ -269,6 +276,8 @@ void WebEditor_Test::editsTakeAndNothingElseMoves()
     QVERIFY2(result.value("ok").toBool(), qPrintable(log));
     const quint32 added = quint32(result.value("results").toArray().at(1).toObject().value("id").toInt(-1));
     const quint32 group = quint32(result.value("results").toArray().at(2).toObject().value("id").toInt(-1));
+    const quint32 newCue = hasCue ? quint32(result.value("results").toArray().last().toObject().value("id").toInt(-1))
+                                  : 0;
 
     // Outside the subset, byte for byte.
     const QByteArray inBytes = readAll(in), outBytes = readAll(out);
@@ -288,7 +297,7 @@ void WebEditor_Test::editsTakeAndNothingElseMoves()
         QVERIFY2(now.groups == before.groups + 1, when);
         QVERIFY2(now.palettes == before.palettes, when);
         QVERIFY2(now.functions == before.functions, when);
-        QVERIFY2(now.cues == before.cues, when);
+        QVERIFY2(now.cues == before.cues + (hasCue ? 1 : 0), when);
         const Fixture *r = d->fixture(renamed);
         QVERIFY2(r != nullptr && r->name() == "Web <Renamed> & \"Co\"", when);
         const Fixture *n = d->fixture(added);
@@ -306,6 +315,9 @@ void WebEditor_Test::editsTakeAndNothingElseMoves()
         {
             const ShowTree::Cue *c = d->showTree()->cue(cueId);
             QVERIFY2(c != nullptr && c->name == "Web Cue", when);
+            const ShowTree::Cue *nc = d->showTree()->cue(newCue);
+            QVERIFY2(nc != nullptr && nc->name == "Web New Cue", when);
+            QVERIFY2(d->showTree()->listOfCue(newCue) != nullptr && d->showTree()->listOfCue(newCue)->id == listId, when);
         }
         // Everything else is where it was.
         for (const Fixture *f : doc->fixtures())
