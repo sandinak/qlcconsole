@@ -60,6 +60,11 @@
 #include <QToolButton>
 #include <QContextMenuEvent>
 #include <QScrollBar>
+#include <QSignalSpy>
+#include <QToolBar>
+#include "controlmap.h"
+#include "boardtransport.h"
+#include "timecodesource.h"
 #include "video.h"
 #include "audioplugincache.h"
 #include <QXmlStreamWriter>
@@ -645,6 +650,8 @@ void ShowManager_Test::aPauseHoldsTheSongToo()
     QVERIFY(!song->isRunning());
 }
 
+static void shiftDragOnTheRuler(ShowHeaderItem *ruler, qreal x0, qreal x1);
+
 void ShowManager_Test::goToStartFromTheButtonAndReturn()
 {
     Audio *song = addSong(0, 60000);
@@ -664,26 +671,244 @@ void ShowManager_Test::goToStartFromTheButtonAndReturn()
     QCOMPARE(view->getTimeFromCursor(), quint32(0));
     QVERIFY(!m_show->isRunning());
 
-    // Playing: on from 0, the song with it.
-    m_manager->slotPlayStop();
+    // Playing (Space): the playhead moves with the song.
+    view->setFocus();
+    QTest::keyClick(view, Qt::Key_Space);
     ticks(60);                                            // 1.2 s in
     QVERIFY(m_show->runningTime() >= 1000);
+    QVERIFY(song->isRunning());
+    QTRY_VERIFY(view->getTimeFromCursor() > 800);        // the playhead is not frozen
+    // Greyed while playing: To Start is for a stopped show.
+    QVERIFY(start->isVisible());
+    QVERIFY(!start->isEnabled());
     QTest::mouseClick(start, Qt::LeftButton);
     ticks(3);
-    QVERIFY(m_show->isRunning());
-    QVERIFY(m_show->runningTime() < 200);
-    QVERIFY(song->isRunning());
-    QVERIFY(song->elapsed() < 200);                       // the song started again
-
-    // Return in the timeline is the same.
-    ticks(60);
     QVERIFY(m_show->runningTime() >= 1000);
-    view->setFocus();
+
+    // Return while playing: no jump, the song plays on.
+    const quint32 before = m_show->runningTime();
+    const quint32 songBefore = song->elapsed();
     QTest::keyClick(view, Qt::Key_Return);
     ticks(3);
-    QVERIFY(m_show->runningTime() < 200);
+    QVERIFY(m_show->isRunning());
+    QVERIFY2(m_show->runningTime() >= before, qPrintable(QStringLiteral("%1 -> %2")
+                                                        .arg(before).arg(m_show->runningTime())));
+    QVERIFY(song->elapsed() >= songBefore);
+
+    // Stopped again: Return takes the playhead to the start.
     m_manager->slotStopPlayback();
     ticks(3);
+    QVERIFY(!m_show->isRunning());
+    QVERIFY(start->isEnabled());
+    view->moveCursor(4000);
+    QVERIFY(view->getTimeFromCursor() > 3900);
+    QTest::keyClick(view, Qt::Key_Return);
+    QCOMPARE(view->getTimeFromCursor(), quint32(0));
+    QVERIFY(!m_show->isRunning());
+    m_manager->hide();
+}
+
+/* Every transport control, as found by its name on the manager. */
+static QList<QWidget *> transportControls(QWidget *manager)
+{
+    QList<QWidget *> out;
+    for (const char *n : { "transportStart", "transportPlay", "transportCycle", "transportCycleA",
+                           "transportCycleB", "transportCountIn", "transportClick" })
+        out << manager->findChild<QWidget *>(QString::fromLatin1(n));
+    return out;
+}
+
+void ShowManager_Test::theTransportStaysOnTheBarInEveryTimecodeMode()
+{
+    addSong(0, 60000);
+    const QString why = ShowManager::followingTimecodeWhy();
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    enum TcMode { NotFollowing, FollowingNoCode, FollowingCodeArriving };
+    for (int mode : { NotFollowing, FollowingNoCode, FollowingCodeArriving })
+    {
+        m_manager->setFollowTimecode(mode != NotFollowing);
+        QCOMPARE(m_show->timecodeFollow(), mode != NotFollowing);
+        if (mode == FollowingCodeArriving)
+            m_doc->timecodeSource()->updateTimeCode(0, 3600000 + 2000, 30);
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            m_manager->resize(sz);
+            m_manager->show();
+            QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+            for (int i = 0; i < 4; ++i)
+                QCoreApplication::processEvents();
+            if (mode == FollowingCodeArriving)
+                m_doc->timecodeSource()->updateTimeCode(0, 3600000 + 2100, 30);
+            const QString tag = QStringLiteral("%1x%2 mode %3").arg(sz.width()).arg(sz.height()).arg(mode);
+            QToolBar *top = m_manager->m_toolbar;
+            const QList<QWidget *> controls = transportControls(m_manager);
+            for (QWidget *w : controls)
+            {
+                QVERIFY2(w != nullptr, qPrintable(tag));
+                QVERIFY2(w->isVisible(), qPrintable(tag + " hidden: " + w->objectName()));
+                QVERIFY2(w->width() > 0, qPrintable(tag + " no width: " + w->objectName()));
+                // On the clock's row, inside it (never folded into the »).
+                QToolBar *bar = nullptr;
+                for (QWidget *p = w->parentWidget(); p != nullptr && bar == nullptr; p = p->parentWidget())
+                    bar = qobject_cast<QToolBar *>(p);
+                QVERIFY2(bar == top, qPrintable(tag + " not on the clock's row: " + w->objectName()));
+                QVERIFY2(bar->rect().contains(QRect(w->mapTo(bar, QPoint(0, 0)), w->size())),
+                         qPrintable(tag + " cut or folded: " + w->objectName()));
+                if (mode == NotFollowing)
+                {
+                    if (w->objectName() != QLatin1String("transportStart") || !m_show->isRunning())
+                        QVERIFY2(w->isEnabled(), qPrintable(tag + " greyed: " + w->objectName()));
+                }
+                else
+                {
+                    QVERIFY2(!w->isEnabled(), qPrintable(tag + " not greyed: " + w->objectName()));
+                    QCOMPARE(w->toolTip(), why);
+                }
+            }
+            // The clock is on the same row, in the same panel as the buttons.
+            QVERIFY(m_manager->m_timeLabel->isVisible());
+            QCOMPARE(m_manager->m_timeLabel->parentWidget(), controls.first()->parentWidget());
+            QVERIFY(!m_manager->m_bottomToolbar->isVisible());
+            if (!dir.isEmpty())
+                QVERIFY(m_manager->grab().save(QDir(dir).filePath(
+                    QStringLiteral("transport-tc%1-%2x%3.png").arg(mode).arg(sz.width()).arg(sz.height()))));
+        }
+        m_manager->hide();
+        m_manager->m_show->stop(FunctionParent::master());
+        ticks(3);
+    }
+    m_manager->setFollowTimecode(false);
+}
+
+void ShowManager_Test::followingMtcSpaceStartsNothingAndSaysWhy()
+{
+    Audio *song = addSong(0, 60000);
+    m_manager->resize(1200, 500);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    m_manager->setFollowTimecode(true);
+    QVERIFY(m_show->timecodeFollow());
+    QVERIFY(!m_doc->timecodeSource()->isRunning());      // no timecode arriving
+    QSignalSpy said(m_manager, &ShowManager::said);
+    MultiTrackView *view = m_manager->m_showview;
+    view->moveCursor(3000);
+    view->setFocus();
+
+    QTest::keyClick(view, Qt::Key_Space);
+    ticks(20);
+    QVERIFY2(!m_show->isRunning(), "Space played the show while following MTC");
+    QVERIFY2(!song->isRunning(), "Space started the song while following MTC");
+    QCOMPARE(m_doc->masterTimer()->runningFunctions(), 0);
+    QVERIFY(said.count() >= 1);
+    QCOMPARE(said.last().first().toString(), ShowManager::followingTimecodeWhy());
+    QVERIFY(said.last().first().toString().contains(QStringLiteral("Turn off Follow MTC")));
+    QVERIFY(m_manager->m_statusLabel->isVisible());
+    QCOMPARE(m_manager->m_statusLabel->text(), ShowManager::followingTimecodeWhy());
+
+    // Return and C: nothing, said; the playhead and the cycle stay.
+    const int saidBefore = said.count();
+    QTest::keyClick(view, Qt::Key_Return);
+    QVERIFY(view->getTimeFromCursor() > 2900);
+    QTest::keyClick(view, Qt::Key_C);
+    QVERIFY(!m_manager->m_cycleAction->isChecked());
+    QCOMPARE(said.count(), saidBefore + 2);
+
+    // The chip is greyed: a click plays nothing; a board's play neither.
+    QTest::mouseClick(m_manager->m_playStopButton, Qt::LeftButton, Qt::NoModifier,
+                      QPoint(6, m_manager->m_playStopButton->height() / 2));
+    m_manager->slotStartPlayback();
+    ticks(10);
+    QVERIFY(!m_show->isRunning());
+    QVERIFY(!song->isRunning());
+
+    // Follow off: Space plays again and the playhead moves with the song.
+    m_manager->setFollowTimecode(false);
+    view->setFocus();
+    QTest::keyClick(view, Qt::Key_Space);
+    ticks(50);
+    QVERIFY(m_show->isRunning());
+    QVERIFY(song->isRunning());
+    QTRY_VERIFY(view->getTimeFromCursor() > 3500);
+    m_manager->slotStopPlayback();
+    ticks(3);
+    m_manager->hide();
+}
+
+void ShowManager_Test::theCycleButtonShowsTheModeAndBoardsToggleIt()
+{
+    addSong(0, 60000);
+    m_manager->resize(1440, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+    QToolButton *cycle = m_manager->findChild<QToolButton *>(QStringLiteral("transportCycle"));
+    QVERIFY(cycle != nullptr && cycle->isVisible() && cycle->isEnabled());
+    QCOMPARE(cycle->toolTip(), QStringLiteral("Cycle A-B (C)"));
+    QVERIFY(cycle->isCheckable());
+    const QImage offFace = cycle->grab().toImage();
+
+    // A click: on, and its face says so; again: off.
+    QTest::mouseClick(cycle, Qt::LeftButton);
+    QVERIFY(cycle->isChecked());
+    QVERIFY(m_show->cycle());
+    QVERIFY(cycle->grab().toImage() != offFace);
+    QTest::mouseClick(cycle, Qt::LeftButton);
+    QVERIFY(!cycle->isChecked());
+    QVERIFY(!m_show->cycle());
+
+    // C both ways (not following).
+    view->setFocus();
+    QTest::keyClick(view, Qt::Key_C);
+    QVERIFY(cycle->isChecked());
+    QTest::keyClick(view, Qt::Key_C);
+    QVERIFY(!cycle->isChecked());
+
+    // A Shift-drag A-B on the ruler turns it on; C turns it off.
+    ShowHeaderItem *ruler = view->m_header;
+    shiftDragOnTheRuler(ruler, view->getPositionFromTime(2000) - TRACK_WIDTH,
+                        view->getPositionFromTime(4000) - TRACK_WIDTH);
+    QVERIFY(cycle->isChecked());
+    QTest::keyClick(view, Qt::Key_C);
+    QVERIFY(!cycle->isChecked());
+
+    // A board's CYCLE key (its Timeline mode) goes through the handler.
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    QVERIFY(bt->hasTimeline());
+    QVERIFY(!bt->timelineCycleOn());
+    QVERIFY(bt->toggleTimelineCycle());
+    QVERIFY(cycle->isChecked());
+    QVERIFY(bt->timelineCycleOn());
+    QVERIFY(bt->toggleTimelineCycle());
+    QVERIFY(!cycle->isChecked());
+
+    // The map's Cycle (Timeline) job on any key: a press toggles, the lamp follows.
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Binding b(0, 7, ControlMap::job(ControlMap::CycleTimelineTarget));
+    cm->setBinding(b);
+    const ControlMap::Binding *bound = cm->binding(ControlMap::job(ControlMap::CycleTimelineTarget));
+    QVERIFY(bound != nullptr);
+    QCOMPARE(cm->targetName(bound->target), QStringLiteral("Cycle (Timeline)"));
+    QCOMPARE(cm->lamp(*bound), ControlMap::LampStandby);
+    cm->handleInput(0, 7, 255);
+    cm->handleInput(0, 7, 0);
+    QVERIFY(cycle->isChecked());
+    QCOMPARE(cm->lamp(*bound), ControlMap::LampRunning);
+    // The button's click: the lamp follows it too.
+    QTest::mouseClick(cycle, Qt::LeftButton);
+    QVERIFY(!cycle->isChecked());
+    QCOMPARE(cm->lamp(*bound), ControlMap::LampStandby);
+
+    // Following MTC: greyed like the rest, and a board's press changes nothing.
+    m_manager->setFollowTimecode(true);
+    QVERIFY(!cycle->isEnabled());
+    bt->toggleTimelineCycle();
+    QVERIFY(!cycle->isChecked());
+    m_manager->setFollowTimecode(false);
+    QVERIFY(cycle->isEnabled());
     m_manager->hide();
 }
 

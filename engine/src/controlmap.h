@@ -155,7 +155,10 @@ public:
         TapTarget,          //!< tap speed master id (0-based): its tempo from the taps
         GroupLevelTarget,   //!< a fader: fixture group id's master level (FixtureGroup::setMasterLevel())
         EffectSpeedTarget,  //!< a fader: speed master id's rate (middle: as set, top: twice)
-        EffectSizeTarget    //!< a fader: how far every playing effect goes (EffectScriptRunner::setSizeMaster())
+        EffectSizeTarget,   //!< a fader: how far every playing effect goes (EffectScriptRunner::setSizeMaster())
+        /** The Shows timeline's Cycle (A-B repeat) on / off, as its button
+         *  and C (id 0); lit while it is on (BoardTransport::toggleTimelineCycle()). */
+        CycleTimelineTarget
     };
 
     /** How a press acts. On a cue list or a cue, Toggle and Start only GO,

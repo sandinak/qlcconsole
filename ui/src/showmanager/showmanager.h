@@ -23,6 +23,7 @@
 #include <QGraphicsView>
 #include <QWidget>
 #include <QList>
+#include <QHash>
 
 #include <QPointer>
 #include "multitrackview.h"
@@ -115,6 +116,10 @@ signals:
     /** Emitted when the current show's timecode-follow arming changes. */
     void followTimecodeChanged(bool enabled);
 
+    /** A line for the app's footer: why a transport press did nothing
+     *  (following timecode). */
+    void said(const QString &text);
+
 protected:
     /** @reimp */
     void showEvent(QShowEvent* ev) override;
@@ -194,6 +199,18 @@ private:
      *  changes, which bypasses the toggled()-driven slot. */
     void updateTransportVisibility(bool followingMtc);
 
+    /** The show follows timecode (the show's own flag, whichever surface
+     *  armed it): the transport bar is shown greyed out, Space and the
+     *  timeline keys do nothing to the show and say so. */
+    bool followingTimecode() const;
+    /** The transport controls enabled, and their tooltips, for the follow
+     *  state and the play state (To Start only when stopped). */
+    void updateTransportEnabled();
+    /** Why a transport control does nothing while following: to the
+     *  timeline's status line and the app's footer. */
+    void sayFollowingTimecode();
+    static QString followingTimecodeWhy();
+
     /** True while the timeline plays (running, not paused, and not a Design
      *  preview held in Operate, which Play claims). */
     bool transportPlaying() const;
@@ -216,6 +233,20 @@ private:
     // instead so it sticks — see updateTransportVisibility().
     QAction *m_transportManualAction;
     QAction *m_transportMtcAction;
+    QAction *m_lengthAction = nullptr;  //!< the transport sits before it on the clock's row
+    QAction *m_editAction = nullptr;
+    QAction *m_transportBottomAnchor = nullptr; //!< in the row below, when the clock's can't hold it
+    QLabel *m_timeDivisionLabel = nullptr;
+    /** The transport on the clock's row, compacted step by step as the row
+     *  narrows (applyTransportCompaction()); a row of its own below only
+     *  where even the most compact does not fit. Never folded into the ». */
+    void updateTransportFit();
+    void applyTransportCompaction(int level);
+    bool m_transportOnTop = true;
+    bool m_fittingTransport = false;
+    int m_transportFitLevel = -1;
+    int m_transportFitWidth = -1;
+    Qt::ToolButtonStyle m_baseToolStyle = Qt::ToolButtonTextUnderIcon;
     QToolButton *m_followMtcButton; //!< authoritative Timer/MTC toggle for this show (m_followMtcAction)
     QComboBox *m_showsCombo;
     QLabel *m_timeLabel;
@@ -289,6 +320,8 @@ private:
     QAction *m_goStartAction = nullptr;
     QAction *m_cycleAction = nullptr;
     QAction *m_clickAction = nullptr;
+    /** Each control's own tooltip, put back when follow is turned off */
+    QHash<QObject *, QString> m_transportTips;
     TransportClick *m_click = nullptr;
     QTimer *m_countInTimer = nullptr;
     int m_countInLeft = 0;      //!< beats still to count in

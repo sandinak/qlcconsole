@@ -43,9 +43,24 @@ private slots:
     void thePlayChipFollowsAStopFromElsewhere();
     /** A pause (a board's play/pause) pauses the song with the playhead. */
     void aPauseHoldsTheSongToo();
-    /** Go to start: stopped, the playhead to 0; playing, it plays on from
-     *  0, song included. Its button and Return in the timeline. */
+    /** Go to start: stopped, the playhead to 0; playing, nothing (no jump,
+     *  bench 9.14, as Logic): its button is greyed and Return does nothing.
+     *  Space plays and the playhead moves with the song. */
     void goToStartFromTheButtonAndReturn();
+    /** Bench 9.16: the transport is on the bar in every timecode mode (not
+     *  following; following, no timecode; following, timecode arriving) at
+     *  1024x640, 1440x900 and 1920x1080, on the clock's row, never folded;
+     *  greyed with the reason while following, working when not. */
+    void theTransportStaysOnTheBarInEveryTimecodeMode();
+    /** Bench 9.13: following MTC, Space (and Return, C, the chip) start
+     *  nothing -- no song with a frozen playhead -- and the footer says why
+     *  and how to turn Follow MTC off. */
+    void followingMtcSpaceStartsNothingAndSaysWhy();
+    /** Bench 9.15 + the Cycle button: a click toggles it, C toggles it both
+     *  ways, a Shift-drag A-B turns it on; its face shows the mode; the
+     *  board's CYCLE (the timeline handler) and the map's Cycle (Timeline)
+     *  job toggle it, their lamp following. */
+    void theCycleButtonShowsTheModeAndBoardsToggleIt();
     /** Cycle: A and B from the playhead, or Shift-drag on the ruler; on,
      *  playback loops A to B with the song running; the band shows on the
      *  ruler; C toggles it, but not while a marker's name is typed. */

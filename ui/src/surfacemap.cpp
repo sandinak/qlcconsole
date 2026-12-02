@@ -162,6 +162,7 @@ QString briefJob(Doc *doc, const ControlMap::Target &t)
         case ControlMap::PreviousSongTarget: return QObject::tr("◀ Song");
         case ControlMap::NextSongTarget: return QObject::tr("Song ▶");
         case ControlMap::BlindTarget: return QObject::tr("Blind");
+        case ControlMap::CycleTimelineTarget: return QObject::tr("Cycle");
         case ControlMap::EditLiveStoreTarget: return QObject::tr("Store");
         case ControlMap::BlackoutTarget: return QObject::tr("Blackout");
         case ControlMap::FadeStopTarget: return QObject::tr("Fade");
@@ -2473,6 +2474,7 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
         for (int m = 0; m < masters; ++m)
             add(QStringLiteral("tap:%1").arg(m), speed->name(m), isJob(ControlMap::TapTarget, quint32(m)), true, tap);
         add(QStringLiteral("blind"), tr("Blind"), isJob(ControlMap::BlindTarget, 0));
+        add(QStringLiteral("cycle"), tr("Cycle (Timeline)"), isJob(ControlMap::CycleTimelineTarget, 0));
         add(QStringLiteral("store"), tr("Edit Live: Store"), isJob(ControlMap::EditLiveStoreTarget, 0));
         /* Blackout follows the Blackout key guard on every board (Q369):
            held for a second where it says (Settings ▸ General ▸ Show
@@ -2688,6 +2690,7 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         { QStringLiteral("flash"), ControlMap::FlashGroupTarget },
         { QStringLiteral("tap"), ControlMap::TapTarget },
         { QStringLiteral("blind"), ControlMap::BlindTarget },
+        { QStringLiteral("cycle"), ControlMap::CycleTimelineTarget },
         { QStringLiteral("store"), ControlMap::EditLiveStoreTarget },
         { QStringLiteral("blackout"), ControlMap::BlackoutTarget },
         { QStringLiteral("fadestop"), ControlMap::FadeStopTarget },

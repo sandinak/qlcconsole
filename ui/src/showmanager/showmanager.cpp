@@ -36,6 +36,7 @@
 #include <QSplitter>
 #include <QSettings>
 #include <QToolBar>
+#include <QWidgetAction>
 #include <QSpinBox>
 #include <QLabel>
 #include <QTimer>
@@ -88,6 +89,30 @@
 #define SETTINGS_VSPLITTER "showmanager/vsplitter"
 
 ShowManager* ShowManager::s_instance = NULL;
+
+namespace
+{
+/* The panel behind the position display and the transport buttons: a
+   rounded field of the palette's Base (the colour a text field's inside
+   has) edged with Mid, so the transport reads as one control on the
+   toolbar's Window colour in light and dark alike. Painted, not a style
+   sheet: the position display flashes with the click through its own. */
+class TransportPanel : public QWidget
+{
+public:
+    explicit TransportPanel(QWidget *parent = nullptr) : QWidget(parent) {}
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(palette().color(QPalette::Mid), 1));
+        p.setBrush(palette().color(QPalette::Base));
+        p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6);
+    }
+};
+}
 
 ShowManager::ShowManager(QWidget* parent, Doc* doc)
     : QWidget(parent)
@@ -549,7 +574,7 @@ void ShowManager::initToolbar()
     editButtonMenu->addAction(m_lockAction);
     editButtonMenu->addAction(m_timingsAction);
     m_editButton->setMenu(editButtonMenu);
-    m_toolbar->addWidget(m_editButton);
+    m_editAction = m_toolbar->addWidget(m_editButton);
 
     // Flanking stretches center the transport cluster below, the way a DAW
     // (e.g. Logic) centers its transport regardless of what's docked left/right.
@@ -568,7 +593,7 @@ void ShowManager::initToolbar()
     timeFont.setBold(true);
     timeFont.setPixelSize(20);
     m_timeLabel->setFont(timeFont);
-    m_toolbar->addWidget(m_timeLabel);
+    // The clock goes first in the transport's panel (below), on this row.
 
     // Show LENGTH: not superfluous even with the timeline's own draggable end
     // handle — that handle can sit off-screen when the content runs long, so
@@ -602,7 +627,7 @@ void ShowManager::initToolbar()
             slotShowLengthChangeRequested(m_showview->getTimeFromCursor());
     });
     m_lengthButton->setMenu(lenMenu);
-    m_toolbar->addWidget(m_lengthButton);
+    m_lengthAction = m_toolbar->addWidget(m_lengthButton);
 
     // Follow-MTC toggle: the authoritative place to switch between manual
     // (Timer) and MTC-driven timing for THIS show — reuses m_followMtcAction
@@ -618,12 +643,14 @@ void ShowManager::initToolbar()
     m_toolbar->addWidget(m_followMtcButton);
     m_toolbar->addSeparator();
 
-    // --- Manual (non-MTC) transport: Play/Pause + Stop, time division, BPM.
-    // Hidden while following MTC — there's nothing for a local transport to
-    // do when Logic (or whatever's upstream) is driving the timeline. ---
-    m_transportManualWidget = new QWidget(this);
+    // --- The transport: Play/Stop, to start, cycle, count-in, click, time
+    // division, BPM. Always on the bar (bench 9.16: hidden while following
+    // MTC, it was gone for a show that follows); greyed out while following,
+    // each control saying why (updateTransportEnabled()). ---
+    m_transportManualWidget = new TransportPanel(this);
+    m_transportManualWidget->setObjectName(QStringLiteral("transportPanel"));
     QHBoxLayout *manualLay = new QHBoxLayout(m_transportManualWidget);
-    manualLay->setContentsMargins(0, 0, 0, 0);
+    manualLay->setContentsMargins(6, 2, 6, 2);
 
     // Play/Stop is the primary (single-click) action and says what a press
     // does; the dropdown's Stop also goes back to 0 from a stopped show.
@@ -638,8 +665,13 @@ void ShowManager::initToolbar()
 
     // Go to start before the chip; cycle, A / B, count-in and click after it.
     initTransportBar(manualLay);
+    // The clock first, in the same panel (bench 9: one row, the clock and
+    // its buttons together, as a DAW's control bar).
+    manualLay->insertWidget(0, m_timeLabel);
+    manualLay->insertSpacing(1, 4);
 
-    manualLay->addWidget(new QLabel(tr("Time division:"), m_transportManualWidget));
+    m_timeDivisionLabel = new QLabel(tr("Time division:"), m_transportManualWidget);
+    manualLay->addWidget(m_timeDivisionLabel);
 
     m_timeDivisionCombo = new QComboBox(m_transportManualWidget);
     m_timeDivisionCombo->setFixedWidth(100);
@@ -663,13 +695,12 @@ void ShowManager::initToolbar()
             this, SLOT(slotBPMValueChanged(int)));
     manualLay->addWidget(m_bpmField);
 
-    // On the transport row below (the top bar has no room for a DAW's
-    // transport at 1024 wide); see the bottom toolbar.
+    // On this row, before Length (see below: the bar's own row only where
+    // this one cannot hold it, updateTransportFit()).
 
-    // --- MTC-follow transport: just the timecode-offset setup, in place of
-    // playback controls that would have nothing to control (the incoming
-    // code IS the transport while following; m_followMtcButton above already
-    // shows the "● FOLLOWING MTC" state, so no separate indicator here). ---
+    // --- MTC-follow setup: the timecode offset, beside the (greyed) transport
+    // while following (m_followMtcButton above already shows the
+    // "● FOLLOWING MTC" state, so no separate indicator here). ---
     m_transportMtcWidget = new QWidget(this);
     QHBoxLayout *mtcLay = new QHBoxLayout(m_transportMtcWidget);
     mtcLay->setContentsMargins(0, 0, 0, 0);
@@ -701,27 +732,34 @@ void ShowManager::initToolbar()
     rightStretch->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     m_toolbar->addWidget(rightStretch);
 
-    // Grid/Snap row, below the main toolbar — mirrors the 2D view's own
-    // Grid/Subdiv/Snap row at the bottom of its canvas.
+    // Snap to grid on this row too (it had a row of its own below).
+    m_toolbar->insertAction(m_editAction, m_snapGridAction);
+
+    // The transport (docs/design/TIMELINE_TRANSPORT.md): the clock, to start,
+    // the play chip, cycle, A / B, count-in, click, time division and tempo,
+    // on the clock's row before Length, centred as a DAW's. One QWidgetAction
+    // so it can move to a row of its own below when this one can't hold it
+    // even compacted (updateTransportFit()): never folded into the ».
+    QWidgetAction *transportAction = new QWidgetAction(this);
+    transportAction->setDefaultWidget(m_transportManualWidget);
+    m_transportManualAction = transportAction;
+    m_toolbar->insertAction(m_lengthAction, m_transportManualAction);
+
     m_bottomToolbar = new QToolBar(this);
     m_bottomToolbar->setIconSize(QSize(20, 20));
     layout()->addWidget(m_bottomToolbar);
-    m_bottomToolbar->addAction(m_snapGridAction);
-
-    // The transport row (docs/design/TIMELINE_TRANSPORT.md): to start, the
-    // play chip, cycle, A / B, count-in, click, time division and tempo,
-    // centred as a DAW's.
     QWidget *transportLeft = new QWidget(this);
     transportLeft->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     m_bottomToolbar->addWidget(transportLeft);
-    m_transportManualAction = m_bottomToolbar->addWidget(m_transportManualWidget);
     QWidget *transportRight = new QWidget(this);
     transportRight->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    m_bottomToolbar->addWidget(transportRight);
+    m_transportBottomAnchor = m_bottomToolbar->addWidget(transportRight);
+    m_bottomToolbar->hide();
+    m_toolbar->installEventFilter(this);
 
-    // Show the manual controls or the MTC indicator, never both — driven by
-    // the show's actual follow state (also handles later toggles, e.g. from
-    // a VC Show Control widget or the global footer chip).
+    // The transport enabled or greyed, and the offset setup shown, by the
+    // show's actual follow state (also handles later toggles, e.g. from a VC
+    // Show Control widget or the global footer chip).
     slotFollowMtcToggled(m_followMtcAction->isChecked());
 
     // Match the main window's icon/text display preference.
@@ -759,6 +797,85 @@ void ShowManager::applyToolbarLabelMode()
             b->setToolButtonStyle(style == Qt::ToolButtonTextOnly ? style : Qt::ToolButtonIconOnly);
     if (m_followMtcButton)
         m_followMtcButton->setToolButtonStyle(style);
+    m_baseToolStyle = style;
+    m_transportFitWidth = -1;
+    updateTransportFit();
+}
+
+void ShowManager::applyTransportCompaction(int level)
+{
+    /* Each step makes the row narrower, the controls all staying: 1 the
+       "Time division:" words go (its box says it in a tooltip) and the
+       shows list narrows, 2 the row's buttons show their icons only, 3 the
+       count-in's words shorten, the clock and the shows list narrow again. */
+    const bool iconsOnly = level >= 2 && m_baseToolStyle != Qt::ToolButtonTextOnly;
+    const Qt::ToolButtonStyle style = iconsOnly ? Qt::ToolButtonIconOnly : m_baseToolStyle;
+    if (m_timeDivisionLabel != nullptr)
+        m_timeDivisionLabel->setVisible(level < 1);
+    if (m_timeDivisionCombo != nullptr)
+        m_timeDivisionCombo->setToolTip(level >= 1 ? tr("Time division") : QString());
+    if (m_showsCombo != nullptr)
+        m_showsCombo->setFixedWidth(level >= 3 ? 130 : level >= 1 ? 170 : 250);
+    for (QToolButton *b : { m_showButton, m_editButton, m_playStopButton, m_followMtcButton })
+        if (b != nullptr)
+            b->setToolButtonStyle(style);
+    if (m_toolbar != nullptr)
+        m_toolbar->setToolButtonStyle(style);
+    if (m_lengthButton != nullptr)
+        m_lengthButton->setText(level >= 2 ? tr("Len…") : tr("Length…"));
+    if (m_countInCombo != nullptr)
+    {
+        static const char *const longWords[] = { QT_TR_NOOP("No count-in"), QT_TR_NOOP("Count 1 bar"),
+                                                 QT_TR_NOOP("Count 2 bars"), QT_TR_NOOP("Count 4 bars") };
+        static const char *const shortWords[] = { QT_TR_NOOP("No count"), QT_TR_NOOP("1 bar"),
+                                                  QT_TR_NOOP("2 bars"), QT_TR_NOOP("4 bars") };
+        for (int i = 0; i < m_countInCombo->count() && i < 4; ++i)
+            m_countInCombo->setItemText(i, tr(level >= 3 ? shortWords[i] : longWords[i]));
+    }
+    if (m_timeLabel != nullptr)
+        m_timeLabel->setFixedWidth(level >= 3 ? 118 : 150);
+}
+
+void ShowManager::updateTransportFit()
+{
+    if (m_toolbar == nullptr || m_bottomToolbar == nullptr || m_transportManualAction == nullptr
+        || m_fittingTransport)
+        return;
+    const int width = m_toolbar->width();
+    if (width <= 0 || width == m_transportFitWidth)
+        return;
+    m_fittingTransport = true;
+    m_transportFitWidth = width;
+    auto needed = [this]() {
+        m_toolbar->layout()->invalidate();
+        return m_toolbar->sizeHint().width();
+    };
+    // On the clock's row first, as wide as it fits.
+    if (m_transportOnTop == false)
+    {
+        m_bottomToolbar->removeAction(m_transportManualAction);
+        m_toolbar->insertAction(m_lengthAction, m_transportManualAction);
+        m_transportOnTop = true;
+    }
+    int level = 0;
+    applyTransportCompaction(level);
+    while (needed() > width && level < 3)
+        applyTransportCompaction(++level);
+    if (needed() > width)
+    {
+        // Not even compacted: a row of its own below, the controls all kept.
+        m_toolbar->removeAction(m_transportManualAction);
+        m_bottomToolbar->insertAction(m_transportBottomAnchor, m_transportManualAction);
+        m_transportOnTop = false;
+        level = 0;
+        while (needed() > width && level < 3)
+            applyTransportCompaction(++level);
+    }
+    m_transportManualAction->setVisible(true);
+    m_transportManualWidget->show();
+    m_bottomToolbar->setVisible(m_transportOnTop == false);
+    m_transportFitLevel = level;
+    m_fittingTransport = false;
 }
 
 /*********************************************************************
@@ -2308,6 +2425,15 @@ void ShowManager::slotStartPlayback()
     if (m_showsCombo->count() == 0 || m_show == NULL)
         return;
 
+    // Following timecode with none arriving: nothing to play to (a board's
+    // play would start the songs with the playhead waiting for the code).
+    if (m_show->timecodeFollow() && m_show->isRunning() == false
+        && (m_doc->timecodeSource() == NULL || m_doc->timecodeSource()->isRunning() == false))
+    {
+        sayFollowingTimecode();
+        return;
+    }
+
     if (qEnvironmentVariableIntValue("QLC_SHOW_DEBUG") != 0)
     {
         QFile f(QLCFile::showDebugLogPath());
@@ -2399,16 +2525,25 @@ void ShowManager::updatePlayStopChip()
     // Counting in is playing as far as the chip goes: a press stops it.
     const bool playing = transportPlaying() || countingIn();
     const QString text = playing ? tr("St&op") : tr("&Play");
-    if (m_playAction->text() == text)
-        return;
-    m_playAction->setText(text);
-    m_playAction->setIcon(QIcon(playing ? ":/player_stop.png" : ":/player_play.png"));
-    m_playAction->setToolTip(playing ? tr("Stop the show and its songs (Space)")
-                                     : tr("Play from the playhead (Space)"));
+    if (m_playAction->text() != text)
+    {
+        m_playAction->setText(text);
+        m_playAction->setIcon(QIcon(playing ? ":/player_stop.png" : ":/player_play.png"));
+    }
+    // Tooltips, and To Start (only when stopped), follow the state.
+    updateTransportEnabled();
 }
 
 void ShowManager::slotPlayStop()
 {
+    // Following timecode the code is the transport: Space (and the chip, which
+    // is greyed) do nothing to the show, and say so (bench 9.13: Space started
+    // the song while the playhead waited for timecode that never came).
+    if (followingTimecode())
+    {
+        sayFollowingTimecode();
+        return;
+    }
     // Under live timecode the timeline follows the code: Play only makes
     // sure it rolls (slotStartPlayback), it is never stopped from here.
     const bool followingLive = m_show != NULL && m_show->timecodeFollow()
@@ -2463,7 +2598,7 @@ void ShowManager::slotShowRunningChanged()
 namespace
 {
 /* The bar's own icons, drawn in the palette's text colour so they read in
-   light and dark: go to start, cycle, click (metronome). */
+   light and dark: go to start, click (metronome); the cycle's is cycleIcon(). */
 QIcon transportIcon(const QString &kind)
 {
     const int px = 40;
@@ -2483,20 +2618,6 @@ QIcon transportIcon(const QString &kind)
         tri.lineTo(32, 31);
         tri.closeSubpath();
         p.drawPath(tri);
-    }
-    else if (kind == QLatin1String("cycle"))
-    {
-        p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(ink, 4, Qt::SolidLine, Qt::RoundCap));
-        p.drawArc(QRectF(7, 9, 26, 22), 30 * 16, 300 * 16);
-        p.setPen(Qt::NoPen);
-        p.setBrush(ink);
-        QPainterPath head;
-        head.moveTo(36, 8);
-        head.lineTo(36, 20);
-        head.lineTo(25, 13);
-        head.closeSubpath();
-        p.drawPath(head);
     }
     else // click: a metronome
     {
@@ -2518,13 +2639,54 @@ QIcon transportIcon(const QString &kind)
 }
 }
 
+/* The Cycle button's face: the hourglass dim when the cycle is off and in the
+   accent (the palette's Highlight) when it is on, so the bar shows the mode
+   at a glance in light and dark alike. */
+namespace
+{
+QIcon cycleIcon()
+{
+    auto face = [](const QColor &ink) {
+        const int px = 40;
+        QPixmap pm(px, px);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing);
+        QPainterPath bow;
+        bow.moveTo(6, 9);
+        bow.lineTo(20, 20);
+        bow.lineTo(6, 31);
+        bow.closeSubpath();
+        bow.moveTo(34, 9);
+        bow.lineTo(20, 20);
+        bow.lineTo(34, 31);
+        bow.closeSubpath();
+        QColor fill = ink;
+        fill.setAlphaF(ink.alphaF() * 0.35);
+        p.setBrush(fill);
+        p.setPen(QPen(ink, 2.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPath(bow);
+        return pm;
+    };
+    const QPalette pal = QApplication::palette();
+    QColor dim = pal.color(QPalette::ButtonText);
+    dim.setAlphaF(0.55);
+    QColor accent = pal.color(QPalette::Highlight);
+    QIcon icon;
+    icon.addPixmap(face(dim), QIcon::Normal, QIcon::Off);
+    icon.addPixmap(face(accent), QIcon::Normal, QIcon::On);
+    icon.addPixmap(face(accent), QIcon::Active, QIcon::On);
+    return icon;
+}
+}
+
 void ShowManager::initTransportBar(QHBoxLayout *lay)
 {
     QWidget *host = m_transportManualWidget;
 
     m_goStartAction = new QAction(transportIcon(QStringLiteral("start")), tr("To Start"), this);
-    m_goStartAction->setToolTip(tr("The playhead to the start (Return in the timeline). "
-                                   "A playing show plays on from there."));
+    m_goStartAction->setToolTip(tr("The playhead to the start (Return in the timeline), "
+                                   "when the show is stopped."));
     connect(m_goStartAction, &QAction::triggered, this, &ShowManager::slotGoToStart);
     m_goStartButton = new QToolButton(host);
     m_goStartButton->setObjectName(QStringLiteral("transportStart"));
@@ -2532,10 +2694,9 @@ void ShowManager::initTransportBar(QHBoxLayout *lay)
     m_goStartButton->setAutoRaise(true);
     lay->insertWidget(0, m_goStartButton);
 
-    m_cycleAction = new QAction(transportIcon(QStringLiteral("cycle")), tr("Cycle"), this);
+    m_cycleAction = new QAction(cycleIcon(), tr("Cycle"), this);
     m_cycleAction->setCheckable(true);
-    m_cycleAction->setToolTip(tr("Cycle: play A to B over and over, songs and cues together "
-                                 "(C in the timeline). Shift-drag on the ruler to set it."));
+    m_cycleAction->setToolTip(tr("Cycle A-B (C)"));
     connect(m_cycleAction, &QAction::toggled, this, &ShowManager::slotCycleToggled);
     m_cycleButton = new QToolButton(host);
     m_cycleButton->setObjectName(QStringLiteral("transportCycle"));
@@ -2588,6 +2749,16 @@ void ShowManager::initTransportBar(QHBoxLayout *lay)
                                           : QStringLiteral("color: #4a90d9;"));
         QTimer::singleShot(90, m_timeLabel, [this]() { m_timeLabel->setStyleSheet(QString()); });
     });
+
+    for (QObject *o : QList<QObject *>{ m_goStartAction, m_cycleAction, m_cycleAButton,
+                                        m_cycleBButton, m_countInCombo, m_clickAction,
+                                        m_stopAction })
+    {
+        if (QAction *a = qobject_cast<QAction *>(o))
+            m_transportTips.insert(o, a->toolTip());
+        else if (QWidget *w = qobject_cast<QWidget *>(o))
+            m_transportTips.insert(o, w->toolTip());
+    }
 
     m_countInTimer = new QTimer(this);
     m_countInTimer->setTimerType(Qt::PreciseTimer);
@@ -2674,17 +2845,17 @@ void ShowManager::slotGoToStart()
 {
     if (m_show == NULL)
         return;
-    m_lastBeat = -1;
-    if (m_show->isRunning() && m_show->isPaused() == false && m_show->stopped() == false)
+    if (followingTimecode())
     {
-        // Playing: it plays on from the start (the runner relocates on its
-        // own thread, songs and cues together). Not under live timecode.
-        if (m_show->timecodeFollow() && m_doc->timecodeSource() != NULL
-            && m_doc->timecodeSource()->isRunning())
-            return;
-        m_show->seekRunning(0);
+        sayFollowingTimecode();
+        return;
     }
-    else if (m_show->isPaused())
+    // Only when stopped (bench 9.14, as Logic): a playing show is never
+    // jumped back; stop it first.
+    if (transportPlaying() || countingIn())
+        return;
+    m_lastBeat = -1;
+    if (m_show->isPaused())
     {
         cursorMovedDuringPause = true;   // Play restarts it there
     }
@@ -2727,6 +2898,11 @@ void ShowManager::slotCycleToggled(bool on)
     if (on && m_cycleEnd <= m_cycleStart)
         defaultCycleRange();
     applyCycle();
+    // A board's CYCLE lamp and a Cycle (Timeline) key's light follow it.
+    if (!m_boardTransport.isNull())
+        m_boardTransport->refreshAll();
+    if (m_doc->controlMap() != nullptr)
+        m_doc->controlMap()->refreshLamps();
 }
 
 void ShowManager::slotSetCycleA()
@@ -2753,6 +2929,11 @@ void ShowManager::slotCycleDragged(quint32 startMs, quint32 endMs)
 {
     if (endMs <= startMs)
         return;
+    if (followingTimecode())
+    {
+        sayFollowingTimecode();     // the cycle is the transport's: greyed
+        return;
+    }
     m_cycleStart = startMs;
     m_cycleEnd = endMs;
     if (m_cycleAction->isChecked())
@@ -2763,6 +2944,8 @@ void ShowManager::slotCycleDragged(quint32 startMs, quint32 endMs)
 
 bool ShowManager::eventFilter(QObject *obj, QEvent *ev)
 {
+    if (obj == m_toolbar && ev->type() == QEvent::Resize)
+        QTimer::singleShot(0, this, [this]() { updateTransportFit(); });
     if (obj == m_showview && ev->type() == QEvent::KeyPress)
     {
         QKeyEvent *ke = static_cast<QKeyEvent *>(ev);
@@ -2770,7 +2953,15 @@ bool ShowManager::eventFilter(QObject *obj, QEvent *ev)
         // track's name being typed is a focus item in the scene).
         const bool free = m_showview->scene() == NULL || m_showview->scene()->focusItem() == NULL;
         const Qt::KeyboardModifiers mods = ke->modifiers() & ~Qt::KeypadModifier;
-        if (free && mods == Qt::NoModifier && m_followMtcAction->isChecked() == false)
+        const bool transportKey = ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter
+                                  || ke->key() == Qt::Key_C;
+        if (free && mods == Qt::NoModifier && transportKey && followingTimecode())
+        {
+            // The transport is greyed while following (bench 9.15): say why.
+            sayFollowingTimecode();
+            return true;
+        }
+        if (free && mods == Qt::NoModifier)
         {
             if (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter)
             {
@@ -2857,6 +3048,14 @@ void ShowManager::registerBoardTransport()
     h.followsTimecode = [this]() {
         return m_show != NULL && m_show->timecodeFollow() && m_doc->timecodeSource() != NULL
                && m_doc->timecodeSource()->isRunning();
+    };
+    h.cycleOn = [this]() { return m_cycleAction != nullptr && m_cycleAction->isChecked(); };
+    // A board's CYCLE key and the map's Cycle (Timeline) job: as C.
+    h.toggleCycle = [this]() {
+        if (followingTimecode())
+            sayFollowingTimecode();
+        else if (m_cycleAction != nullptr)
+            m_cycleAction->toggle();
     };
     m_boardTransport->setTimeline(h);
 }
@@ -3321,10 +3520,77 @@ void ShowManager::updateTransportVisibility(bool followingMtc)
     if (m_followMtcAction != NULL)
         m_followMtcAction->setText(followingMtc ? tr("● FOLLOWING MTC")
                                                  : tr("Follow MTC (off)"));
+    // The transport bar stays: greyed while following, never hidden.
     if (m_transportManualAction != NULL)
-        m_transportManualAction->setVisible(!followingMtc);
+        m_transportManualAction->setVisible(true);
     if (m_transportMtcAction != NULL)
         m_transportMtcAction->setVisible(followingMtc);
+    updateTransportEnabled();
+    // The row's chips changed width (the offset setup, the follow words).
+    m_transportFitWidth = -1;
+    updateTransportFit();
+}
+
+bool ShowManager::followingTimecode() const
+{
+    return m_show != NULL && m_show->timecodeFollow();
+}
+
+QString ShowManager::followingTimecodeWhy()
+{
+    return tr("Following MTC: the timecode drives the show. "
+              "Turn off Follow MTC to play from here.");
+}
+
+void ShowManager::sayFollowingTimecode()
+{
+    const QString why = followingTimecodeWhy();
+    setStatus(why);
+    emit said(why);
+}
+
+void ShowManager::updateTransportEnabled()
+{
+    if (m_playAction == NULL || m_goStartAction == nullptr)
+        return;
+    const bool following = followingTimecode();
+    const bool playing = transportPlaying() || countingIn();
+    const QString why = followingTimecodeWhy();
+
+    auto apply = [this, following, &why](QObject *o, bool enabled, const QString &ownTip) {
+        if (o == nullptr)
+            return;
+        const QString tip = following ? why : ownTip;
+        if (QAction *a = qobject_cast<QAction *>(o))
+        {
+            a->setEnabled(enabled);
+            if (a->toolTip() != tip)
+                a->setToolTip(tip);
+        }
+        else if (QWidget *w = qobject_cast<QWidget *>(o))
+        {
+            w->setEnabled(enabled);
+            if (w->toolTip() != tip)
+                w->setToolTip(tip);
+        }
+    };
+    auto own = [this](QObject *o) { return m_transportTips.value(o); };
+
+    apply(m_playAction, !following, playing ? tr("Stop the show and its songs (Space)")
+                                            : tr("Play from the playhead (Space)"));
+    apply(m_stopAction, !following, own(m_stopAction));
+    // To Start only when stopped: a playing show is never jumped.
+    apply(m_goStartAction, !following && !playing,
+          playing ? tr("To Start moves the playhead when the show is stopped: stop it first")
+                  : own(m_goStartAction));
+    apply(m_cycleAction, !following, own(m_cycleAction));
+    apply(m_cycleAButton, !following, own(m_cycleAButton));
+    apply(m_cycleBButton, !following, own(m_cycleBButton));
+    apply(m_countInCombo, !following, own(m_countInCombo));
+    apply(m_clickAction, !following, own(m_clickAction));
+    // The chip follows its action, but say why on the button itself too.
+    if (m_playStopButton != NULL)
+        m_playStopButton->setToolTip(m_playAction->toolTip());
 }
 
 void ShowManager::slotTimecodePosition(quint32 msPosition)
