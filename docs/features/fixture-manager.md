@@ -1140,10 +1140,13 @@ picked in **Behaves as**:
 - **Hazard — Burst** (flame, CO₂ jets, confetti, cannons, sparkulars,
   pyro): the spotter's **deadman**, with a **standby call**:
   - **The call.** When the cue the next GO runs fires a Burst hazard, the
-    Run tab's **Hazards** box shows the call to make in bold: **Call: CO2
+    Run tab's **Hazards** box shows the call to make, large, after a
+    badge with its state word (**STANDBY** amber, **READY** green,
+    **REFUSED** red, **CUT** grey): **Call: CO2
     jet spotter, standby — press and hold Hazard hold** (several named together); the
-    footer chip says it short, **Call CO2 jet: standby** (its tooltip has
-    the full words). Call the spotter on standby.
+    footer chip says it short, **Call CO2 jet: STANDBY** (its tooltip has
+    the full words; in a narrow window it shortens to **Hazards: CO2 jet
+    STANDBY**, never leaving the footer). Call the spotter on standby.
   - **Ready.** The spotter presses **Hazard hold** after the call: the
     call reads **CO2 jet spotter READY — fires with the GO** (footer:
     **CO2 jet READY**).
