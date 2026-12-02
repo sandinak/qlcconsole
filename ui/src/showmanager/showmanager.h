@@ -33,6 +33,7 @@
 #include "scene.h"
 #include "show.h"
 #include "doc.h"
+#include "qlcui_export.h"
 
 class QComboBox;
 class QCheckBox;
@@ -56,7 +57,7 @@ class QHBoxLayout;
  * @{
  */
 
-class ShowManager final : public QWidget
+class QLC_UI_EXPORT ShowManager final : public QWidget
 {
     Q_OBJECT
     Q_DISABLE_COPY(ShowManager)

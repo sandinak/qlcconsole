@@ -862,7 +862,12 @@ void ShowManager::applyTransportCompaction(int level)
             m_countInCombo->setItemText(i, tr(level >= 3 ? shortWords[i] : longWords[i]));
     }
     if (m_timeLabel != nullptr)
-        m_timeLabel->setFixedWidth(level >= 3 ? 118 : 150);
+    {
+        /* Never narrower than the clock itself in its own font: Linux's
+           bold 20 px digits need 135, more than the 118 a Mac does. */
+        const int clock = m_timeLabel->fontMetrics().horizontalAdvance(QStringLiteral("00:00:00.00")) + 6;
+        m_timeLabel->setFixedWidth(qMax(level >= 3 ? 118 : 150, clock));
+    }
 }
 
 void ShowManager::updateTransportFit()
