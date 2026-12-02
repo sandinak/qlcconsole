@@ -92,9 +92,15 @@ void BoardLogFile_Test::aFileRotatesAndOnlyTheNewestTwentyStay()
     }
     const QStringList files = logs(dir.path());
     QCOMPARE(files.size(), 20);
-    // The newest ones: the last line is in the last file, the first lines are gone.
-    QVERIFY(slurp(dir.path() + '/' + files.last()).contains(QStringLiteral("n059")));
-    QVERIFY(!slurp(dir.path() + '/' + files.first()).contains(QStringLiteral("n000")));
+    // The newest ones: the last line is in the newest file, the first lines are gone.
+    const QString newest = slurp(dir.path() + QStringLiteral("/PMJ-latest.txt")).trimmed();
+    QVERIFY(slurp(newest).contains(QStringLiteral("n059")));
+    QString all;
+    for (const QString &f : files)
+        all += slurp(dir.path() + '/' + f);
+    QVERIFY(all.contains(QStringLiteral("n040")));
+    QVERIFY(!all.contains(QStringLiteral("n000")));
+    QVERIFY(!all.contains(QStringLiteral("n039")));
     // Another board's files are not counted against it.
     w.append(QStringLiteral("APC"), 1, QStringLiteral("x"));
     w.flush();
