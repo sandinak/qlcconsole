@@ -40,7 +40,7 @@ Should the scream still have the white flash? Why?
 ## Steps
 
 1. **File ▸ Open** → `lesson-2-1-start.qlcc`.
-2. Click the **Show Tree** tab (⇧⌘5); open **View ▸ Rig Overview** (⇧⌘R)
+2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. Click **1.0.2 Chorus**. Four grey ⤳ rows track in; its row reads
    **1** under **S**, **4** under **T**.

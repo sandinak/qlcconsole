@@ -40,6 +40,7 @@
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #include <QSettings>
+#include <QStandardPaths>
 
 namespace
 {
@@ -53,6 +54,20 @@ namespace
             qFatal("no temporary folder for the test's settings");
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
         qputenv("QLC_NO_RECOVERY_PROMPT", "1");
+        // A home of its own per test program, so user libraries, fixtures and
+        // the like are never the person's, nor another test's (programs run
+        // in parallel). A test that sets its own HOME still wins.
+        static QTemporaryDir home;
+        if (home.isValid() && qEnvironmentVariableIsEmpty("QLC_TEST_KEEP_HOME"))
+        {
+            const QByteArray h = home.path().toLocal8Bit();
+            qputenv("HOME", h);
+            qputenv("USERPROFILE", h);
+            qputenv("XDG_DATA_HOME", h + "/.local/share");
+            qputenv("XDG_CONFIG_HOME", h + "/.config");
+            qputenv("XDG_CACHE_HOME", h + "/.cache");
+        }
+        QStandardPaths::setTestModeEnabled(true);
         // Says to the program, and to the gate's check, that this ran
         // (platforms/linux/check-test-settings.sh looks for this name).
         qputenv("QLC_TEST_SETTINGS_ISOLATED", "1");

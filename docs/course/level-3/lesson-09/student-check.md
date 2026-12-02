@@ -2,6 +2,8 @@
 layout: student
 lesson: "Level 3 check"
 title: "Preshow check and a song"
+feedback: level
+feedback_level: 3
 permalink: /class/3-check/
 nav_exclude: true
 search_exclude: true

@@ -960,7 +960,9 @@ void WindowSanity_Test::cleanupTestCase()
     }
     if (m_app != nullptr)
     {
-        m_app->doc()->programmer()->venueCorrections()->setActiveVenue(QString());
+        VenueCorrections *vc = m_app->doc()->programmer()->venueCorrections();
+        vc->setActiveVenue(QString());
+        vc->removeVenue(QStringLiteral("Window Hall"));
         m_app->doc()->resetModified();
         delete m_app;
         m_app = nullptr;

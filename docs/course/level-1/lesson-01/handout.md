@@ -71,7 +71,7 @@ Switch roles after each cue.
 2. Save it under your name now, so your work goes in your own file:
    **File → Save As** → `Lesson01-yourname.qlcc`. The lesson file stays
    as it came.
-3. Click the **Show Tree** tab at the bottom (or press ⇧⌘5).
+3. Click the **Show Tree** tab at the bottom (or press ⇧⌘4).
 4. Open the stage with **View → Rig Overview** (⇧⌘R), and arrange it so
    you can see it and the Show Tree together.
    - *You should see:* a dark stage with three rows of risers, a white cyc
@@ -168,7 +168,7 @@ later), and **(6)** the tabs.
 Your production is the one GO plays. It's the only production in the
 show, so there's nothing to choose.
 
-14. Click the **Run** tab (⇧⌘8) and press **GO** (or **Space**) three
+14. Click the **Run** tab (⇧⌘7) and press **GO** (or **Space**) three
     times.
     - *You should see:* NEXT steps down the list as the stage goes from
       Pose to Verse to Chorus.

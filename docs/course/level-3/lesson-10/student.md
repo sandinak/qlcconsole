@@ -58,7 +58,7 @@ page of the wizard.
    output rules each circuit got.
 7. **Fixtures** tab (⇧⌘2): ten fixtures named after their Eos channels,
    and groups in the folder **Eos**.
-8. **Show Tree** tab (⇧⌘5): the cue list with the Eos numbers, 1 to 4,
+8. **Show Tree** tab (⇧⌘4): the cue list with the Eos numbers, 1 to 4,
    tracking.
 9. **Virtual Console** tab: the frame **Eos subs**, with **Sub 1 Work**.
 10. **File → Save As** → `Lesson3-10-yourname.qlcc`.

@@ -74,7 +74,7 @@ Roles: Driver, Navigator, Designer. Switch after each fixture.
 
 8. **Settings** (⌘,) → **Advanced**: leave **"On when not in use"
    fixtures come on** at **When you switch to Operate**. Close Settings.
-9. Click the **Show Tree** tab (⇧⌘5), click the **Command** line, and type
+9. Click the **Show Tree** tab (⇧⌘4), click the **Command** line, and type
    each line, then **Return**:
 
    ```

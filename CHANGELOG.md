@@ -344,6 +344,19 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
   Ported from qlcplus-midi-profiler.
 - **Assign to Control…** (was Learn Trigger…; Q310, Q325): one item per cue list, cue and hit (scenes and effects in the Classic QLC+ view only). The window lists every control with who has it before you press, this computer's desk roles as this computer's; a press or move selects its row and fires nothing, in Design and Operate -- a fader pulled to 0, in steps or in one jump, and a game pad's Run buttons included (the emergency stop still stops); on closing the window each control moved meanwhile is heard where it ended up, so a submaster or the Grand Master never keeps a level its fader has left, while an encoder turned in it (the encoder bank's, a Virtual Console relative input) turns nothing on the close and its next turn counts from where it is; a fader is refused for a GO, Back or hit and a latching button is told to go momentary on its row; with a phone or Companion on the Run page it says Stream Deck keys are set in Companion. Control surfaces gains a **Press or move any control** line that names the owners.
 - **This computer's desk chip** is grey, not red, when its device is here but this show has not patched it yet: not set up is not a fault (*Desk: … not patched · Patch It* still patches it).
+### Docs/course
+
+- **Course: every picture opens full size**: on the course website a click
+  (or Enter on the focused picture) shows it at full resolution over the
+  page; Esc, Close or a click outside closes it, and a click on the picture
+  toggles actual size. Works on phones and Chromebooks, no library
+  (`docs/course/_includes/zoom.html`). With it, the refreshed course: 72
+  pictures retaken on 0.5.2, the tab shortcuts fixed, the feedback stars.
+
+### Changed
+
+- Tests (dev): each test program gets its own HOME, XDG folders and Qt test-mode standard paths, and windowsanity / layoutsanity load a copy of the course show, so a venue saved beside the show by one parallel test no longer shows up in another (LayoutSanity "Set Venue…" failed under load).
+
 - **A replug never presses the desk**: this computer's STOP, GO and Back and
   the PMJ's Go and Back now ignore a controller's state dump after a replug,
   by the Control Map's own rules; every trigger ignores any press in the

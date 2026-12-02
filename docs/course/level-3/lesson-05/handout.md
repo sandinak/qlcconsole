@@ -40,7 +40,7 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
 **On Windows or Linux:** where it says ⌘, press **Ctrl**.
 
 1. **File ▸ Open** → `lesson-3-5-start.qlcc` (the song as Lesson 2.7
-   left it). Open the **Show Tree** tab (⇧⌘5).
+   left it). Open the **Show Tree** tab (⇧⌘4).
 2. **Connections ▸ Devices**: scroll to **Show control & sync**. Click
    its three rows in turn: **OSC in**, **MIDI Show Control in**, **MIDI
    timecode**. Each says what it is listening to, and what it last heard.
@@ -68,7 +68,7 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
 
    Leave **1.0.2.5 Flash** empty. A stab that lands on a drum hit is
    fired by hand, not by the clock.
-5. Open the **Run** tab (⇧⌘8).
+5. Open the **Run** tab (⇧⌘7).
    - *You should see:* **at 00:00:10:00** on the Verse's row, and the
      other times down the list. The Flash has none.
 

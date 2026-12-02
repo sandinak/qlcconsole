@@ -38,7 +38,7 @@ A snap or a quick sweep for the button? Why?
 ## Steps
 
 1. **File ▸ Open** → `lesson-2-5-start.qlcc`.
-2. Click the **Show Tree** tab (⇧⌘5); open **View ▸ Rig Overview** (⇧⌘R)
+2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. Click **1.0.6 Dance Break**, **+ Cue**, type `Fan`, **Return**.
    **Mode**: **Block**.

@@ -2,6 +2,8 @@
 layout: student
 lesson: "Lesson 0.8"
 title: "The virtual stage"
+feedback: level
+feedback_level: 0
 permalink: /class/0-8/
 nav_exclude: true
 search_exclude: true
@@ -84,9 +86,9 @@ Roles: Driver, Navigator, Designer. Switch after each part.
 
 6. Set **View** to **Front**, then back to **45°**.
 7. Set **Room** back to **House**.
-8. In the main window, click the **Run** tab (⇧⌘8).
+8. In the main window, click the **Run** tab (⇧⌘7).
 
-   {% include inapp.html do="Go to a tab" path="Window ▸ Run" mac="⇧⌘8" win="Ctrl+Shift+8" see="Or click the tab: the tabs run along the bottom of the window." %}
+   {% include inapp.html do="Go to a tab" path="Window ▸ Run" mac="⇧⌘7" win="Ctrl+Shift+7" see="Or click the tab: the tabs run along the bottom of the window." %}
 
 9. Press **GO** (or Space) three times: a blue cyc, then warm risers, then
    magenta on the risers. Close the **Switch to Operate** line with **×**.
