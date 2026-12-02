@@ -1964,6 +1964,12 @@ void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
             saveShot(m_app, following ? QStringLiteral("Shows transport following MTC")
                                       : QStringLiteral("Shows transport"),
                      QStringLiteral("%1x%2").arg(z.width()).arg(z.height()), {});
+            // The pool's --shots too (QLC_SHOT_DIR): the whole window, the main bar and all.
+            const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+            if (!shots.isEmpty())
+                m_app->grab().save(QDir(shots).filePath(QStringLiteral("app-shows-transport-%1-%2x%3.png")
+                                       .arg(following ? QStringLiteral("following-mtc") : QStringLiteral("own-clock"))
+                                       .arg(z.width()).arg(z.height())));
         }
     }
     sm->setFollowTimecode(false);
