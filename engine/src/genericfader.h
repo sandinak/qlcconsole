@@ -28,7 +28,6 @@
 #include <mutex>
 #include <memory>
 #include <atomic>
-#include <chrono>
 #if defined(Q_OS_WIN)
 #include <QRecursiveMutex>
 #endif
@@ -64,11 +63,9 @@ struct FaderGate
      *  std::chrono::steady_clock (-1: no deadline) -- a Burst limit holds
      *  on the output's own thread, however busy the main thread is. */
     const std::atomic<qint64> *deadline = nullptr;
-    static qint64 nowMs()
-    {
-        return std::chrono::duration_cast<std::chrono::milliseconds>(
-                   std::chrono::steady_clock::now().time_since_epoch()).count();
-    }
+    /** Monotonic ms (steady_clock), any thread (genericfader.cpp: no std
+     *  header here, tests include this under #define private public) */
+    static qint64 nowMs();
     bool open() const
     {
         if (!flag->load(std::memory_order_acquire)

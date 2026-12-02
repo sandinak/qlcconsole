@@ -21,6 +21,7 @@
 #include <cmath>
 
 #include "genericfader.h"
+#include <chrono>
 #include "fadechannel.h"
 #include "doc.h"
 #include "fixture.h"
@@ -869,4 +870,10 @@ void GenericFader::resetCrossfade()
         FadeChannel& fc(it.next().value());
         fc.removeFlag(FadeChannel::CrossFade);
     }
+}
+
+qint64 FaderGate::nowMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch()).count();
 }
