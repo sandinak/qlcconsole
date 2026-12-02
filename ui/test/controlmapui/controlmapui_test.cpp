@@ -2449,6 +2449,7 @@ void ControlMapUi_Test::surfacesOffKeepsTheStop()
     // The stop row stays, with its button.
     QVERIFY(hub->setUpButton("estop")->isEnabled());
     QVERIFY(hub->status("estop").startsWith("Emergency stop"));
+    hub->showTab(QStringLiteral("surfacesJobsPage"));    // the emergency stop is on Triggers & Jobs
     QVERIFY(hub->findChild<QWidget *>("surfaceEmergencyStopSetUp")->isVisibleTo(hub));
 
     ShowFeatures::instance()->setOn(ShowFeatures::ControlSurfaces, true);
