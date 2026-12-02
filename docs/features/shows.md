@@ -85,16 +85,26 @@ Right-click a track's header:
 
 ## The transport bar
 
-The middle of the toolbar is the transport, as a DAW's, for rehearsing a
-song: it is there while the show runs on its own clock (following
-timecode, the code is the transport and these are hidden).
+The transport sits on the toolbar's top row, in one panel with the clock,
+as a DAW's control bar, for rehearsing a song. It is always there, in every
+timecode mode and at every window size: on a narrow window the row's
+buttons show their icons only and the words around them get shorter
+before anything else gives way. Only a window too narrow for even that
+puts the transport on a row of its own below.
+
+**Following timecode** (the toolbar says **● FOLLOWING MTC**) the timecode
+drives the show, so the transport is greyed out, each control's tip saying
+why. Space, Return and C do nothing to the show then, and the footer says
+"Following MTC: the timecode drives the show. Turn off Follow MTC to play
+from here." Click **● FOLLOWING MTC** to turn it off. Beside it, **TC 0…**
+sets which timecode lines up with the start of the timeline.
 
 | Control | What it does |
 |---|---|
 | **Position** | Where the playhead is: **bar.beat** when the Time division is a BPM one (4/4, 3/4, 2/4), the time otherwise (the time is also in its tip). It counts a count-in as **-2.1**, **-2.2** ... and flashes on each click. |
-| **To Start** (⏮) | The playhead to the start. A playing show plays on from there, songs and cues together. **Return** while the timeline has the focus. |
+| **To Start** (⏮) | The playhead to the start, on a stopped (or paused) show. While the show plays it is greyed and **Return** does nothing: stop first, as in Logic. **Return** while the timeline has the focus. |
 | **Play / Stop** | The play chip says what a press does: **Play** while the show is stopped, **Stop** while it plays (or counts in). Stop stops the songs with the playhead; Play runs on from the playhead. **Space** anywhere in the tab but a text field. **Stop** in its ▾ menu (⌘Space) is the same stop, and on a stopped show goes back to 0. A board's play/pause pauses the songs with the playhead. |
-| **Cycle** (⟳) | Plays from **A** to **B** over and over, songs and cues together, the band on the ruler showing where. **C** while the timeline has the focus. Turned on with no range set, it takes the section the playhead is in (else four bars from it). |
+| **Cycle** (⧓) | Plays from **A** to **B** over and over, songs and cues together, the band on the ruler showing where. The button shows the mode: its hourglass is in the accent colour while Cycle is on, dim while off. **C** while the timeline has the focus. Turned on with no range set, it takes the section the playhead is in (else four bars from it). On a control surface: give any key the job **Cycle (Timeline)** (Connections ▸ Control surfaces), lit while it is on; the iCON P1-M's **LOOP** key is Cycle in its Timeline mode. |
 | **A** / **B** | The cycle's start / end at the playhead. Or **Shift-drag on the time ruler**: that sets both and turns Cycle on. |
 | **Count-in** | None, 1, 2 or 4 bars of clicks at the tempo before Play rolls; the first click of each bar is higher. A Stop (the chip or Space) during the count-in cancels it. |
 | **Click** (metronome) | A click on every beat while the show plays, higher on the first of the bar. |

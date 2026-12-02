@@ -79,6 +79,7 @@
 #include "programmingoutline.h"
 #include "monitor.h"
 #include "showtreeview.h"
+#include "showmanager.h"
 #undef protected
 #undef private
 
@@ -97,6 +98,7 @@
 #include "rgbmatrix.h"
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
+#include "show.h"
 #include "effectscriptcache.h"
 #include "effectscriptrunner.h"
 #include "inputoutputmap.h"
@@ -1898,42 +1900,73 @@ void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
 {
     const Screen s = tab(QStringLiteral("Shows"));
     QVERIFY(s.make(m_app) != nullptr);
+    // A show of its own, so the timecode modes below have one to follow.
+    ShowManager *sm = ShowManager::instance();
+    QVERIFY(sm != nullptr);
+    Doc *doc = docOf(m_app);
+    Show *show = new Show(doc);
+    show->setName(QStringLiteral("Transport"));
+    QVERIFY(doc->addFunction(show));
+    sm->updateShowsCombo();
+    sm->m_showsCombo->setCurrentIndex(sm->m_showsCombo->findData(show->id()) >= 0
+                                          ? sm->m_showsCombo->findData(show->id())
+                                          : sm->m_showsCombo->count() - 1);
+    settle();
+    QCOMPARE(sm->m_show, show);
     static const char *const names[] = { "transportStart", "transportPlay", "transportCycle", "transportCycleA",
                                          "transportCycleB", "transportCountIn", "transportClick" };
-    for (const QSize &z : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    // Bench 9.16: in every timecode mode, not only on its own clock.
+    for (const bool following : { false, true })
     {
-        m_app->resize(z);
-        settle();
-        QTest::qWait(50);
-        settle();
-        const QString at = QStringLiteral("%1x%2").arg(z.width()).arg(z.height());
-        QList<QWidget *> controls;
-        for (const char *n : names)
+        sm->setFollowTimecode(following);
+        QCOMPARE(show->timecodeFollow(), following);
+        for (const QSize &z : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
         {
-            QWidget *w = nullptr;
-            for (QWidget *c : m_app->findChildren<QWidget *>(QString::fromLatin1(n)))
-                if (c->isVisible())
-                    w = c;
-            QVERIFY2(w != nullptr, qPrintable(QStringLiteral("%1: \"%2\" is not on the bar").arg(at, QLatin1String(n))));
-            controls << w;
+            m_app->resize(z);
+            settle();
+            QTest::qWait(50);
+            settle();
+            const QString at = QStringLiteral("%1x%2%3").arg(z.width()).arg(z.height())
+                                   .arg(following ? QStringLiteral(" following MTC") : QString());
+            QList<QWidget *> controls;
+            for (const char *n : names)
+            {
+                QWidget *w = nullptr;
+                for (QWidget *c : m_app->findChildren<QWidget *>(QString::fromLatin1(n)))
+                    if (c->isVisible())
+                        w = c;
+                QVERIFY2(w != nullptr, qPrintable(QStringLiteral("%1: \"%2\" is not on the bar").arg(at, QLatin1String(n))));
+                QVERIFY2(w->isEnabled() != following,
+                         qPrintable(QStringLiteral("%1: \"%2\" %3").arg(at, QLatin1String(n),
+                                    following ? QStringLiteral("is not greyed") : QStringLiteral("is greyed"))));
+                controls << w;
+            }
+            QToolBar *bar = nullptr;
+            for (QWidget *p = controls.first()->parentWidget(); p != nullptr && bar == nullptr; p = p->parentWidget())
+                bar = qobject_cast<QToolBar *>(p);
+            QVERIFY2(bar != nullptr, "the transport is not on a toolbar");
+            // The clock is in the transport's panel.
+            QVERIFY2(sm->m_timeLabel->isVisible() && sm->m_timeLabel->parentWidget() == controls.first()->parentWidget(),
+                     qPrintable(at + ": the clock is not with the transport"));
+            qInfo("%s: the transport is on %s (compaction %d)", qPrintable(at),
+                  bar == sm->m_toolbar ? "the clock's row" : "a row of its own", sm->m_transportFitLevel);
+            for (QWidget *w : controls)
+            {
+                const QRect onBar(w->mapTo(bar, QPoint(0, 0)), w->size());
+                QVERIFY2(bar->rect().contains(onBar),
+                         qPrintable(QStringLiteral("%1: \"%2\" is cut or folded into the »").arg(at, w->objectName())));
+            }
+            for (int i = 0; i < controls.size(); ++i)
+                for (int j = i + 1; j < controls.size(); ++j)
+                    QVERIFY2(!controls.at(i)->geometry().intersects(controls.at(j)->geometry()),
+                             qPrintable(QStringLiteral("%1: %2 overlaps %3").arg(at, controls.at(i)->objectName(),
+                                                                                controls.at(j)->objectName())));
+            saveShot(m_app, following ? QStringLiteral("Shows transport following MTC")
+                                      : QStringLiteral("Shows transport"),
+                     QStringLiteral("%1x%2").arg(z.width()).arg(z.height()), {});
         }
-        QToolBar *bar = nullptr;
-        for (QWidget *p = controls.first()->parentWidget(); p != nullptr && bar == nullptr; p = p->parentWidget())
-            bar = qobject_cast<QToolBar *>(p);
-        QVERIFY2(bar != nullptr, "the transport is not on a toolbar");
-        for (QWidget *w : controls)
-        {
-            const QRect onBar(w->mapTo(bar, QPoint(0, 0)), w->size());
-            QVERIFY2(bar->rect().contains(onBar),
-                     qPrintable(QStringLiteral("%1: \"%2\" is cut or folded into the »").arg(at, w->objectName())));
-        }
-        for (int i = 0; i < controls.size(); ++i)
-            for (int j = i + 1; j < controls.size(); ++j)
-                QVERIFY2(!controls.at(i)->geometry().intersects(controls.at(j)->geometry()),
-                         qPrintable(QStringLiteral("%1: %2 overlaps %3").arg(at, controls.at(i)->objectName(),
-                                                                            controls.at(j)->objectName())));
-        saveShot(m_app, QStringLiteral("Shows transport"), at, {});
     }
+    sm->setFollowTimecode(false);
     m_app->resize(1280, 800);
     settle();
 }

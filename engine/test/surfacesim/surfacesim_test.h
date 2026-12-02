@@ -209,6 +209,10 @@ private slots:
     void bankKeysPageAndShiftBankStepsTheVPots();
     /** Minors: an owned key's Learn says why; the lights come back after a lamp test. */
     void theP1msOwnKeysSayWhyAndAreRelit();
+    /** The P1-M's LOOP is the Timeline's CYCLE in its Timeline mode: a
+     *  press toggles the Timeline's Cycle and its lamp follows; in Cues it
+     *  is not the Timeline's. */
+    void theP1mLoopKeyCyclesTheTimeline();
     /** Re-review R1: the Timeline's touch never drives a track fader to the group's level. */
     void aTouchInTheTimelineNeverDrivesTheGroupLevel();
     /** Re-review 6: STOP held a second stops a running Timeline in Operate. */

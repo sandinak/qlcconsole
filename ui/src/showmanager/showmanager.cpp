@@ -3557,7 +3557,7 @@ void ShowManager::updateTransportEnabled()
     const bool playing = transportPlaying() || countingIn();
     const QString why = followingTimecodeWhy();
 
-    auto apply = [this, following, &why](QObject *o, bool enabled, const QString &ownTip) {
+    auto apply = [following, &why](QObject *o, bool enabled, const QString &ownTip) {
         if (o == nullptr)
             return;
         const QString tip = following ? why : ownTip;
