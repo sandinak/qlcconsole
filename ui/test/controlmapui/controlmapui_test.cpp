@@ -3798,6 +3798,7 @@ void ControlMapUi_Test::pressAnyControlNamesOwners()
     panel.resize(1000, 900);
     panel.show();
     QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    panel.showTab(QStringLiteral("surfacesMapPage"));   // the press-any line is on the Map tab
     QLabel *line = panel.findChild<QLabel *>("surfacesPressAny");
     QVERIFY(line != nullptr && line->isVisibleTo(&panel));
     QVERIFY2(panel.pressAnyText().startsWith("Press or move any control"), qPrintable(panel.pressAnyText()));
