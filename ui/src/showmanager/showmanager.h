@@ -49,6 +49,7 @@ class Doc;
 class Function;
 class FunctionsTreeWidget;
 class TransportClick;
+class QShortcut;
 class QHBoxLayout;
 
 /** @addtogroup ui_shows
@@ -322,6 +323,7 @@ private:
     QAction *m_clickAction = nullptr;
     /** Each control's own tooltip, put back when follow is turned off */
     QHash<QObject *, QString> m_transportTips;
+    QShortcut *m_followSpaceShortcut = nullptr;
     TransportClick *m_click = nullptr;
     QTimer *m_countInTimer = nullptr;
     int m_countInLeft = 0;      //!< beats still to count in

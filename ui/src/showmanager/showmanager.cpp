@@ -37,6 +37,7 @@
 #include <QSettings>
 #include <QToolBar>
 #include <QWidgetAction>
+#include <QShortcut>
 #include <QSpinBox>
 #include <QLabel>
 #include <QTimer>
@@ -506,6 +507,11 @@ void ShowManager::initActions()
     // the chip is out of sight (a narrow window, timecode follow).
     addAction(m_playAction);
     addAction(m_stopAction);
+    // Following timecode the chip is greyed (its Space with it): Space then
+    // says why instead of doing nothing silently (updateTransportEnabled()).
+    m_followSpaceShortcut = new QShortcut(QKeySequence(Qt::Key_Space), this);
+    m_followSpaceShortcut->setEnabled(false);
+    connect(m_followSpaceShortcut, &QShortcut::activated, this, &ShowManager::sayFollowingTimecode);
 
     m_followMtcAction = new QAction(QIcon(":/clock.png"),
                                  tr("Follow &MIDI Time Code"), this);
@@ -3576,6 +3582,8 @@ void ShowManager::updateTransportEnabled()
     };
     auto own = [this](QObject *o) { return m_transportTips.value(o); };
 
+    if (m_followSpaceShortcut != nullptr)
+        m_followSpaceShortcut->setEnabled(following);
     apply(m_playAction, !following, playing ? tr("Stop the show and its songs (Space)")
                                             : tr("Play from the playhead (Space)"));
     apply(m_stopAction, !following, own(m_stopAction));
