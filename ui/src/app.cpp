@@ -12130,7 +12130,8 @@ void App::updateHazardFooter()
     if (m_statusHazardLabel == nullptr || m_doc == NULL || m_doc->outputRuleKeeper() == nullptr)
         return;
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    const QString text = k->hazardChipText();
+    // In a few words: the footer has room for little (the full words are its tooltip).
+    const QString text = k->hazardChipText(true);
     if (text.isEmpty())
     {
         if (!m_statusHazardLabel->isHidden())
@@ -12152,6 +12153,9 @@ void App::updateHazardFooter()
     setChipStyle(m_statusHazardLabel, QStringLiteral("QLabel { color: %1; font-weight: bold; }").arg(colour));
     m_statusHazardLabel->setProperty("hazardState", int(st));
     QStringList tip;
+    const QString full = k->hazardChipText();
+    if (full != text)
+        tip << full << QString();
     tip << tr("The show's hazards fire only as the spotter lets them: a Burst (flame, CO2, confetti) "
               "while their Hazard hold is held down, a Running one (fog, haze, a laser) once their Hazard "
               "arm has armed it, until their Hazard kill. A cue reached otherwise skips it.")

@@ -453,8 +453,11 @@ public:
     HazardState hazardState() const;
     /** "Hazards: DISARMED" / "ARMED" / "HELD", "Hazards: ARMED · HELD",
      *  then " · " and hazardCallText(), hazardCutText() and
-     *  hazardSkippedText(), each when there is one; empty with no hazard. */
-    QString hazardChipText() const;
+     *  hazardSkippedText(), each when there is one; empty with no hazard.
+     *  @p compact: the call and the cut in a few words, for the footer
+     *  ("Call CO2 jet: standby", "CO2 jet READY", "CO2 jet REFUSED: let go,
+     *  press again", "CO2 jet CUT"); the full words are its tooltip. */
+    QString hazardChipText(bool compact = false) const;
     /** A Burst hazard's standby call (board Q402 A): none, STANDBY (the
      *  call shown, its Hold not down since), READY (pressed after the
      *  call: the GO fires it), REFUSED (the Hold was already down when the
@@ -467,7 +470,7 @@ public:
      *  spotter READY — fires with the GO", "Call: CO2 jet spotter — Hazard
      *  hold was down before the call — let go and press again"; several
      *  hazards in one state named together. Empty: no call. */
-    QString hazardCallText() const;
+    QString hazardCallText(bool compact = false) const;
     /** Let go mid-cue with "Spotter may resume" off: cut for the rest of
      *  its cue's span (main thread) */
     bool hazardCutBySpotter(quint32 fixtureId) const;
@@ -476,7 +479,7 @@ public:
     bool hazardResumable(quint32 fixtureId) const;
     /** "CO2 jet cut by its spotter — stays off until the next standby
      *  call"; empty when none is */
-    QString hazardCutText() const;
+    QString hazardCutText(bool compact = false) const;
     /** Work out the call again now (it follows every step, GO, LOAD, edit
      *  of the show and change of the rig by itself). Main thread. */
     void updateHazardCall();

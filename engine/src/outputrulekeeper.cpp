@@ -1710,7 +1710,7 @@ QList<quint32> OutputRuleKeeper::hazardsCalled() const
     return out;
 }
 
-QString OutputRuleKeeper::hazardCallText() const
+QString OutputRuleKeeper::hazardCallText(bool compact) const
 {
     QStringList standby, ready, refused;
     for (quint32 id : hazardsCalled())
@@ -1726,6 +1726,16 @@ QString OutputRuleKeeper::hazardCallText() const
         }
     }
     QStringList parts;
+    if (compact)
+    {
+        if (!refused.isEmpty())
+            parts << tr("%1 REFUSED: let go, press again").arg(refused.join(QStringLiteral(", ")));
+        if (!standby.isEmpty())
+            parts << tr("Call %1: standby").arg(standby.join(QStringLiteral(", ")));
+        if (!ready.isEmpty())
+            parts << tr("%1 READY").arg(ready.join(QStringLiteral(", ")));
+        return parts.join(QStringLiteral(" · "));
+    }
     if (!refused.isEmpty())
         parts << tr("Call: %1 spotter — Hazard hold was down before the call — let go and press again")
                      .arg(refused.join(QStringLiteral(", ")));
@@ -1750,7 +1760,7 @@ bool OutputRuleKeeper::hazardResumable(quint32 fixtureId) const
     return m_burstGrant.contains(fixtureId);
 }
 
-QString OutputRuleKeeper::hazardCutText() const
+QString OutputRuleKeeper::hazardCutText(bool compact) const
 {
     QStringList names;
     for (quint32 id : hazards())
@@ -1759,6 +1769,8 @@ QString OutputRuleKeeper::hazardCutText() const
                 names << fx->name();
     if (names.isEmpty())
         return QString();
+    if (compact)
+        return tr("%1 CUT").arg(names.join(QStringLiteral(", ")));
     return tr("%1 cut by its spotter — stays off until the next standby call").arg(names.join(QStringLiteral(", ")));
 }
 
@@ -2317,7 +2329,7 @@ OutputRuleKeeper::HazardState OutputRuleKeeper::hazardState() const
     return hazardsArmed() ? HazardsArmed : HazardsDisarmed;
 }
 
-QString OutputRuleKeeper::hazardChipText() const
+QString OutputRuleKeeper::hazardChipText(bool compact) const
 {
     QString state;
     switch (hazardState())
@@ -2335,10 +2347,10 @@ QString OutputRuleKeeper::hazardChipText() const
             break;
     }
     QString text = tr("Hazards: %1").arg(state);
-    const QString call = hazardCallText();
+    const QString call = hazardCallText(compact);
     if (!call.isEmpty())
         text += QStringLiteral(" · ") + call;
-    const QString cut = hazardCutText();
+    const QString cut = hazardCutText(compact);
     if (!cut.isEmpty())
         text += QStringLiteral(" · ") + cut;
     const QString skipped = hazardSkippedText();

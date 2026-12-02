@@ -496,7 +496,9 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     QTRY_COMPARE_WITH_TIMEOUT(call->text(), standby, 2000);
     QVERIFY(call->isVisible());
     QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · STANDBY")), qPrintable(rows->text()));
-    QVERIFY2(chip->text().contains(standby), qPrintable(chip->text()));
+    // The footer in a few words; the full call is its tooltip.
+    QVERIFY2(chip->text().contains(QStringLiteral("Call CO2 jet: standby")), qPrintable(chip->text()));
+    QVERIFY2(chip->toolTip().contains(standby), qPrintable(chip->toolTip()));
     shots(QStringLiteral("hazard-call-standby"));
     // Pressed after the call: READY.
     k->setHazardHold(true);
@@ -513,8 +515,20 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     settle(50);
     QVERIFY(!k->hazardLive(jet));
     QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · CUT by its spotter")), qPrintable(rows->text()));
-    QVERIFY2(chip->text().contains(QStringLiteral("CO2 jet cut by its spotter — stays off until the next standby call")),
-             qPrintable(chip->text()));
+    QVERIFY2(chip->text().contains(QStringLiteral("CO2 jet CUT")), qPrintable(chip->text()));
+    QVERIFY2(chip->toolTip().contains(QStringLiteral("CO2 jet cut by its spotter — stays off until the next standby call")),
+             qPrintable(chip->toolTip()));
+    // Short enough to stay in the footer at 1024 wide.
+    m_app->statusBar()->clearMessage();
+    {
+        const QSize was = m_app->size();
+        m_app->resize(1024, 640);
+        settle(150);
+        QVERIFY2(chip->isVisible() && chip->width() > 0 && !chip->property("statusSqueezed").toBool(),
+                 qPrintable(chip->text()));
+        m_app->resize(was);
+        settle(50);
+    }
     shots(QStringLiteral("hazard-cut"));
 
     // From the top, the Hold down before the call: REFUSED.
