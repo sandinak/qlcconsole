@@ -56,6 +56,9 @@ private slots:
      *  nothing -- no song with a frozen playhead -- and the footer says why
      *  and how to turn Follow MTC off. */
     void followingMtcSpaceStartsNothingAndSaysWhy();
+    /** Shots for the UX review (QLC_SHOT_DIR): dark theme, Cycle on / off,
+     *  playing with To Start greyed */
+    void shootsTheTransportForReview();
     /** Bench 9.15 + the Cycle button: a click toggles it, C toggles it both
      *  ways, a Shift-drag A-B turns it on; its face shows the mode; the
      *  board's CYCLE (the timeline handler) and the map's Cycle (Timeline)

@@ -324,6 +324,11 @@ private:
     /** Each control's own tooltip, put back when follow is turned off */
     QHash<QObject *, QString> m_transportTips;
     QShortcut *m_followSpaceShortcut = nullptr;
+    /** The timecode offset's button: "Timeline 0 = 01:00:00", short only
+     *  at the narrowest step */
+    QToolButton *m_tcOffsetButton = nullptr;
+    bool m_tcOffsetShort = false;
+    void updateTcOffsetText();
     TransportClick *m_click = nullptr;
     QTimer *m_countInTimer = nullptr;
     int m_countInLeft = 0;      //!< beats still to count in

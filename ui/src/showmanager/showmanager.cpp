@@ -513,8 +513,26 @@ void ShowManager::initActions()
     m_followSpaceShortcut->setEnabled(false);
     connect(m_followSpaceShortcut, &QShortcut::activated, this, &ShowManager::sayFollowingTimecode);
 
-    m_followMtcAction = new QAction(QIcon(":/clock.png"),
-                                 tr("Follow &MIDI Time Code"), this);
+    {
+        // On, the clock sits on the accent (the checked look reads on its own,
+        // icon only on a narrow window).
+        const QPixmap clock = QIcon(QStringLiteral(":/clock.png")).pixmap(32, 32);
+        QPixmap on(clock.size());
+        on.fill(Qt::transparent);
+        {
+            QPainter p(&on);
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QApplication::palette().color(QPalette::Highlight));
+            p.drawRoundedRect(QRectF(on.rect()), 6, 6);
+            p.drawPixmap(QRect(3, 3, on.width() - 6, on.height() - 6), clock);
+        }
+        QIcon followIcon;
+        followIcon.addPixmap(clock, QIcon::Normal, QIcon::Off);
+        followIcon.addPixmap(on, QIcon::Normal, QIcon::On);
+        followIcon.addPixmap(on, QIcon::Active, QIcon::On);
+        m_followMtcAction = new QAction(followIcon, tr("Follow &MIDI Time Code"), this);
+    }
     m_followMtcAction->setCheckable(true);
     m_followMtcAction->setToolTip(tr("Follow incoming MIDI Time Code (e.g. from Logic). "
                                      "The timeline chases the timecode; when it stops, the "
@@ -714,21 +732,23 @@ void ShowManager::initToolbar()
     // Timecode offset: which incoming SMPTE time maps to timeline 0. Logic
     // usually rolls from 01:00:00:00, so offer that as a one-click default.
     QToolButton *tcOffBtn = new QToolButton(m_transportMtcWidget);
-    tcOffBtn->setText(tr("TC 0…"));
-    tcOffBtn->setToolTip(tr("Set which incoming timecode value lines up with the "
-                            "start of this show's timeline."));
+    tcOffBtn->setObjectName(QStringLiteral("timecodeOffset"));
+    m_tcOffsetButton = tcOffBtn;
     tcOffBtn->setPopupMode(QToolButton::InstantPopup);
     QMenu *tcMenu = new QMenu(tcOffBtn);
     QAction *tcHour = tcMenu->addAction(tr("Timeline 0 = 01:00:00:00 (Logic default)"));
     QAction *tcNow  = tcMenu->addAction(tr("Timeline 0 = Current Timecode"));
     QAction *tcZero = tcMenu->addAction(tr("No Offset (timeline 0 = 00:00:00:00)"));
     connect(tcHour, &QAction::triggered, this, [this]() {
-        if (m_show) { m_show->setTimecodeOffset(3600000); m_doc->setModified(); } });
+        if (m_show) { m_show->setTimecodeOffset(3600000); m_doc->setModified(); }
+        updateTcOffsetText(); });
     connect(tcNow, &QAction::triggered, this, [this]() {
         if (m_show) { m_show->setTimecodeOffset(m_doc->timecodeSource()->positionMs());
-                      m_doc->setModified(); } });
+                      m_doc->setModified(); }
+        updateTcOffsetText(); });
     connect(tcZero, &QAction::triggered, this, [this]() {
-        if (m_show) { m_show->setTimecodeOffset(0); m_doc->setModified(); } });
+        if (m_show) { m_show->setTimecodeOffset(0); m_doc->setModified(); }
+        updateTcOffsetText(); });
     tcOffBtn->setMenu(tcMenu);
     mtcLay->addWidget(tcOffBtn);
 
@@ -813,7 +833,8 @@ void ShowManager::applyTransportCompaction(int level)
     /* Each step makes the row narrower, the controls all staying: 1 the
        "Time division:" words go (its box says it in a tooltip) and the
        shows list narrows, 2 the row's buttons show their icons only, 3 the
-       count-in's words shorten, the clock and the shows list narrow again. */
+       count-in's words shorten, the clock and the shows list narrow again,
+       4 the timecode offset's "Timeline 0 = 01:00:00" becomes "TC 0…". */
     const bool iconsOnly = level >= 2 && m_baseToolStyle != Qt::ToolButtonTextOnly;
     const Qt::ToolButtonStyle style = iconsOnly ? Qt::ToolButtonIconOnly : m_baseToolStyle;
     if (m_timeDivisionLabel != nullptr)
@@ -828,7 +849,9 @@ void ShowManager::applyTransportCompaction(int level)
     if (m_toolbar != nullptr)
         m_toolbar->setToolButtonStyle(style);
     if (m_lengthButton != nullptr)
-        m_lengthButton->setText(level >= 2 ? tr("Len…") : tr("Length…"));
+        m_lengthButton->setText(level >= 3 ? tr("Len…") : tr("Length…"));
+    m_tcOffsetShort = level >= 4;     // the offset's words go last
+    updateTcOffsetText();
     if (m_countInCombo != nullptr)
     {
         static const char *const longWords[] = { QT_TR_NOOP("No count-in"), QT_TR_NOOP("Count 1 bar"),
@@ -865,7 +888,7 @@ void ShowManager::updateTransportFit()
     }
     int level = 0;
     applyTransportCompaction(level);
-    while (needed() > width && level < 3)
+    while (needed() > width && level < 4)
         applyTransportCompaction(++level);
     if (needed() > width)
     {
@@ -874,7 +897,7 @@ void ShowManager::updateTransportFit()
         m_bottomToolbar->insertAction(m_transportBottomAnchor, m_transportManualAction);
         m_transportOnTop = false;
         level = 0;
-        while (needed() > width && level < 3)
+        while (needed() > width && level < 4)
             applyTransportCompaction(++level);
     }
     m_transportManualAction->setVisible(true);
@@ -3524,8 +3547,17 @@ void ShowManager::updateTransportVisibility(bool followingMtc)
     // Qt does sync automatically via setDefaultAction) would say one thing
     // while its stale text and the transport widgets said another.
     if (m_followMtcAction != NULL)
+    {
         m_followMtcAction->setText(followingMtc ? tr("● FOLLOWING MTC")
                                                  : tr("Follow MTC (off)"));
+        // Said in full on the tip: on a narrow window the chip is its icon only.
+        m_followMtcAction->setToolTip(followingMtc
+            ? tr("Following MTC (on): the incoming timecode drives the show and the transport "
+                 "is greyed. Click to turn it off and play from here.")
+            : tr("Follow MTC is off: the show plays on its own clock. Click to follow incoming "
+                 "MIDI Time Code (e.g. from Logic)."));
+    }
+    updateTcOffsetText();
     // The transport bar stays: greyed while following, never hidden.
     if (m_transportManualAction != NULL)
         m_transportManualAction->setVisible(true);
@@ -3535,6 +3567,23 @@ void ShowManager::updateTransportVisibility(bool followingMtc)
     // The row's chips changed width (the offset setup, the follow words).
     m_transportFitWidth = -1;
     updateTransportFit();
+}
+
+void ShowManager::updateTcOffsetText()
+{
+    if (m_tcOffsetButton == nullptr)
+        return;
+    if (!m_fittingTransport)
+        m_transportFitWidth = -1;       // its width changes: fit the row again
+    const quint32 off = m_show != NULL ? m_show->timecodeOffset() : 0;
+    const QString at = QStringLiteral("%1:%2:%3").arg(off / 3600000, 2, 10, QLatin1Char('0'))
+                           .arg((off / 60000) % 60, 2, 10, QLatin1Char('0'))
+                           .arg((off / 1000) % 60, 2, 10, QLatin1Char('0'));
+    const QString full = tr("Timeline 0 = %1").arg(at);
+    // The whole words on a wide row; "TC 0…" only at the narrowest step.
+    m_tcOffsetButton->setText(m_tcOffsetShort ? tr("TC 0…") : full);
+    m_tcOffsetButton->setToolTip(tr("%1: the incoming timecode that lines up with the start of "
+                                    "this show's timeline. Click to change it.").arg(full));
 }
 
 bool ShowManager::followingTimecode() const
@@ -3615,6 +3664,7 @@ void ShowManager::slotTimecodePosition(quint32 msPosition)
     {
         offset = (msPosition / 3600000) * 3600000;
         m_show->setTimecodeOffset(offset);
+        updateTcOffsetText();
     }
     quint32 pos = (msPosition > offset) ? msPosition - offset : 0;
 

@@ -1948,6 +1948,11 @@ void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
             // The clock is in the transport's panel.
             QVERIFY2(sm->m_timeLabel->isVisible() && sm->m_timeLabel->parentWidget() == controls.first()->parentWidget(),
                      qPrintable(at + ": the clock is not with the transport"));
+            // The offset setup says what it is set to (UX review): in full on a wide window.
+            if (following && z.width() >= 1440)
+                QVERIFY2(sm->m_tcOffsetButton->isVisible()
+                             && sm->m_tcOffsetButton->text().startsWith(QStringLiteral("Timeline 0 = ")),
+                         qPrintable(at + ": the timecode offset reads " + sm->m_tcOffsetButton->text()));
             qInfo("%s: the transport is on %s (compaction %d)", qPrintable(at),
                   bar == sm->m_toolbar ? "the clock's row" : "a row of its own", sm->m_transportFitLevel);
             for (QWidget *w : controls)

@@ -61,6 +61,8 @@
 #include <QContextMenuEvent>
 #include <QScrollBar>
 #include <QSignalSpy>
+#include <QApplication>
+#include <QPalette>
 #include <QToolBar>
 #include "controlmap.h"
 #include "boardtransport.h"
@@ -681,6 +683,7 @@ void ShowManager_Test::goToStartFromTheButtonAndReturn()
     // Greyed while playing: To Start is for a stopped show.
     QVERIFY(start->isVisible());
     QVERIFY(!start->isEnabled());
+    QVERIFY2(start->toolTip().contains(QStringLiteral("stop it first")), qPrintable(start->toolTip()));
     QTest::mouseClick(start, Qt::LeftButton);
     ticks(3);
     QVERIFY(m_show->runningTime() >= 1000);
@@ -769,6 +772,21 @@ void ShowManager_Test::theTransportStaysOnTheBarInEveryTimecodeMode()
             QVERIFY(m_manager->m_timeLabel->isVisible());
             QCOMPARE(m_manager->m_timeLabel->parentWidget(), controls.first()->parentWidget());
             QVERIFY(!m_manager->m_bottomToolbar->isVisible());
+            if (mode != NotFollowing)
+            {
+                // The offset setup says what it is set to, in full on a wide row.
+                QToolButton *tc = m_manager->m_tcOffsetButton;
+                QVERIFY(tc != nullptr && tc->isVisible());
+                if (sz.width() >= 1440)
+                    QVERIFY2(tc->text().startsWith(QStringLiteral("Timeline 0 = ")), qPrintable(tag + " " + tc->text()));
+                QVERIFY(tc->toolTip().contains(QStringLiteral("Timeline 0 = ")));
+                if (sz.width() >= 1440)
+                    QCOMPARE(m_manager->m_lengthButton->text(), QStringLiteral("Length…"));
+                QVERIFY(m_manager->m_followMtcButton->isChecked());
+                QVERIFY(m_manager->m_followMtcButton->toolTip().startsWith(QStringLiteral("Following MTC (on)")));
+            }
+            else
+                QVERIFY(m_manager->m_followMtcButton->toolTip().startsWith(QStringLiteral("Follow MTC is off")));
             if (!dir.isEmpty())
                 QVERIFY(m_manager->grab().save(QDir(dir).filePath(
                     QStringLiteral("transport-tc%1-%2x%3.png").arg(mode).arg(sz.width()).arg(sz.height()))));
@@ -778,6 +796,78 @@ void ShowManager_Test::theTransportStaysOnTheBarInEveryTimecodeMode()
         ticks(3);
     }
     m_manager->setFollowTimecode(false);
+}
+
+/* For the UX review: the dark theme (own clock and following MTC), Cycle on
+   and off, and a playing show with To Start greyed, at 1440x900. The
+   tooltips are asserted in the tests above (a shot can't show one). */
+void ShowManager_Test::shootsTheTransportForReview()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR unset");
+    const QPalette light = QApplication::palette();
+    auto shoot = [this, &dir](const QString &name) {
+        m_manager->resize(1440, 900);
+        m_manager->show();
+        QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+        for (int i = 0; i < 4; ++i)
+            QCoreApplication::processEvents();
+        QVERIFY(m_manager->grab().save(QDir(dir).filePath(name + QStringLiteral("-1440x900.png"))));
+        // The panel alone, close up.
+        QVERIFY(m_manager->m_transportManualWidget->grab().save(
+            QDir(dir).filePath(name + QStringLiteral("-panel.png"))));
+    };
+    addSong(0, 60000);
+
+    // Cycle off, then on.
+    shoot(QStringLiteral("review-cycle-off"));
+    m_manager->m_cycleAction->setChecked(true);
+    QVERIFY(m_manager->m_cycleButton->isChecked());
+    shoot(QStringLiteral("review-cycle-on"));
+    m_manager->m_cycleAction->setChecked(false);
+
+    // Playing: To Start greyed, the chip says Stop.
+    m_manager->slotPlayStop();
+    ticks(40);
+    QVERIFY(m_show->isRunning());
+    QVERIFY(!m_manager->m_goStartButton->isEnabled());
+    shoot(QStringLiteral("review-playing-tostart-greyed"));
+    m_manager->slotStopPlayback();
+    ticks(3);
+    m_manager->hide();
+
+    // Dark: a new manager drawn in a dark palette (its icons take it as made).
+    QPalette dark;
+    dark.setColor(QPalette::Window, QColor(0x32, 0x32, 0x32));
+    dark.setColor(QPalette::WindowText, QColor(0xe6, 0xe6, 0xe6));
+    dark.setColor(QPalette::Base, QColor(0x1e, 0x1e, 0x1e));
+    dark.setColor(QPalette::AlternateBase, QColor(0x2a, 0x2a, 0x2a));
+    dark.setColor(QPalette::Text, QColor(0xe6, 0xe6, 0xe6));
+    dark.setColor(QPalette::Button, QColor(0x3c, 0x3c, 0x3c));
+    dark.setColor(QPalette::ButtonText, QColor(0xe6, 0xe6, 0xe6));
+    dark.setColor(QPalette::Mid, QColor(0x5a, 0x5a, 0x5a));
+    dark.setColor(QPalette::Highlight, QColor(0x2f, 0x7d, 0xe1));
+    dark.setColor(QPalette::HighlightedText, Qt::white);
+    dark.setColor(QPalette::Disabled, QPalette::ButtonText, QColor(0x80, 0x80, 0x80));
+    dark.setColor(QPalette::Disabled, QPalette::Text, QColor(0x80, 0x80, 0x80));
+    dark.setColor(QPalette::Disabled, QPalette::WindowText, QColor(0x80, 0x80, 0x80));
+    delete m_manager;
+    QApplication::setPalette(dark);
+    m_manager = new ShowManager(nullptr, m_doc);
+    m_manager->updateShowsCombo();
+    shoot(QStringLiteral("review-dark-tc0-own-clock"));
+    m_manager->m_cycleAction->setChecked(true);
+    shoot(QStringLiteral("review-dark-cycle-on"));
+    m_manager->m_cycleAction->setChecked(false);
+    m_manager->setFollowTimecode(true);
+    shoot(QStringLiteral("review-dark-tc1-following-mtc"));
+    m_manager->setFollowTimecode(false);
+    m_manager->hide();
+    delete m_manager;
+    QApplication::setPalette(light);
+    m_manager = new ShowManager(nullptr, m_doc);
+    m_manager->updateShowsCombo();
 }
 
 void ShowManager_Test::followingMtcSpaceStartsNothingAndSaysWhy()

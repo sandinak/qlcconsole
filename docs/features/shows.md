@@ -96,8 +96,10 @@ puts the transport on a row of its own below.
 drives the show, so the transport is greyed out, each control's tip saying
 why. Space, Return and C do nothing to the show then, and the footer says
 "Following MTC: the timecode drives the show. Turn off Follow MTC to play
-from here." Click **● FOLLOWING MTC** to turn it off. Beside it, **TC 0…**
-sets which timecode lines up with the start of the timeline.
+from here." Click **● FOLLOWING MTC** to turn it off. Beside it,
+**Timeline 0 = 01:00:00** (for example) says which incoming timecode lines
+up with the start of the timeline; click it to change that. Only on the
+narrowest window does it shorten to **TC 0…**.
 
 | Control | What it does |
 |---|---|
