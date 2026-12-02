@@ -1553,10 +1553,24 @@ void HazardArming_Test::fadeAndStopThenRestart(bool byGo)
     // Started again from its first cue, as after a stop.
     QVERIFY(m_chaser->isRunning());
     QCOMPARE(m_chaser->currentStepIndex(), 0);
-    /* A plain stop keeps the spotter's press (board Q404): the GO from
-       the Run fires; a plain start never does. */
-    QVERIFY2(at("CO2 jet") == (byGo ? 255 : 0),
-             qPrintable(m_doc->outputRuleKeeper()->hazardLog().join(QLatin1Char('\n'))));
+    K *k = m_doc->outputRuleKeeper();
+    const QString log = k->hazardLog().join(QLatin1Char('\n'));
+    QVERIFY2(at("CO2 jet") == 0, qPrintable(log));
+    if (byGo)
+    {
+        /* The GO's steps are a run's: the press was spent on the step the
+           GO reached as the list was stopping (its log says it fired), so
+           the restart's first cue skips it for the Hold -- not "fire it
+           from Run". A fresh press after the call fires the next GO. */
+        QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("CO2 jet skipped — Hazard hold not pressed after its "
+                                                                 "standby call")), qPrintable(log));
+        QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+        QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+        go();                               // the blast, from the restarted list
+        waitForCheck();
+        QCOMPARE(m_chaser->currentStepIndex(), 1);
+        QVERIFY2(at("CO2 jet") == 255, qPrintable(k->hazardLog().join(QLatin1Char('\n'))));
+    }
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
     m_doc->setMode(Doc::Design);
 }
@@ -2037,8 +2051,6 @@ void HazardArming_Test::killAndTheEmergencyStopForgetReady()
     k->releaseStageMachinery();
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
     QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
-    go();
-    waitForCheck();
     QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
     ShowControl::Request off;
     off.command = ShowControl::AllOff;
