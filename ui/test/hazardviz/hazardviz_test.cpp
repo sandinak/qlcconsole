@@ -297,12 +297,14 @@ void HazardViz_Test::theViewDrawsTheColoursAndTheBurstOnlyWhileLive()
     QCOMPARE(view->hazardsDrawn().value(jet) & 16, 0);   // no plume once it is not live
     QCOMPARE(ringHits(img, c, 13.0, kRed), 0);
 
-    // The angled view draws the plume while it is live too.
+    // Held again within the cue: it is out again (the deadman), and the
+    // angled view draws its plume while it is live.
     k->setHazardHold(true);
+    tick(3);
     view->setPlane(StructureStudioView::Angled);
     host.update();
     img = frame();
-    QCOMPARE(view->hazardsDrawn().value(jet) & 16, 0);   // held again but no cue fired yet
+    QCOMPARE(view->hazardsDrawn().value(jet), int(HazardViz::Firing) + 16);
 }
 
 void HazardViz_Test::fixtureNamesToggle()
