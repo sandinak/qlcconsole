@@ -2152,6 +2152,9 @@ void App::initDoc()
     // This computer's desk: a press that did nothing says why ("FaderPort: Shift+Stop stops.").
     connect(m_doc->deskRecord(), &DeskRecord::refused, this,
             [this](const QString &why) { statusBar()->showMessage(why, 4000); });
+    // ... and how a stop is let go ("P1-M: stopped. PLAY releases the stop.").
+    connect(m_doc->deskRecord(), &DeskRecord::said, this,
+            [this](const QString &what) { statusBar()->showMessage(what, 8000); });
     // A mixer board's mode, page or a refused key ("P1-M: Timeline · 1-8").
     connect(m_doc->controlMap()->transport(), &BoardTransport::said, this,
             [this](const QString &what) { statusBar()->showMessage(what, 4000); });

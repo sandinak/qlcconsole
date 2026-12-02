@@ -1505,7 +1505,7 @@ bool DeskRecord::chordInput(quint32 universe, quint32 channel, uchar value)
        press of its GO unless its map asks for Shift. */
     if (!shiftGuardsRelease(universe) && isLive(Go) && m_universes[Go] == universe
         && m_doc->outputRuleKeeper() != nullptr && m_doc->outputRuleKeeper()->emergencyStopped())
-        emit fired(tr("%1: stopped. %2 releases the stop.")
+        emit said(tr("%1: stopped. %2 releases the stop.")
                        .arg(lay.shortName(), controlName(universe, m_bindings[Go].channel).toUpper()));
     return true;
 }

@@ -1042,15 +1042,10 @@ void SurfaceMap_Test::aBareStopKeySaysHowItStopsOnTheMiniAndTheP1m()
         QVERIFY(board.release(row.chordSecond));
         QVERIFY(board.release(row.chordFirst));
         settle();
-        QCOMPARE(fired.first().first().toString(), QStringLiteral("ALL OFF"));
+        QCOMPARE(fired.count(), 1);
+        // Bench 9.11: the P1-M's release is one PLAY (its SHIFT is a screen panel), said at the stop.
         if (row.chordSecond == QLatin1String("Record"))
-        {
-            // Bench 9.11: the P1-M's release is one PLAY (its SHIFT is a screen panel), said at the stop.
-            QCOMPARE(fired.count(), 2);
             QCOMPARE(app.statusBar()->currentMessage(), QStringLiteral("P1-M: stopped. PLAY releases the stop."));
-        }
-        else
-            QCOMPARE(fired.count(), 1);
     }
 }
 

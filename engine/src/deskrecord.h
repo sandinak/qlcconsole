@@ -446,6 +446,9 @@ signals:
     void fired(const QString &what);
     /** A press did nothing, and why ("GO: the Run tab has no cue list"). */
     void refused(const QString &why);
+    /** A line for the footer that is neither a refusal nor a firing (how a
+     *  stop on a chord board is let go). */
+    void said(const QString &what);
     void grandMasterWaitingChanged(bool waiting);
     /** The Run tab's list changed: what GO plays now. */
     void goTargetChanged(const QString &text);

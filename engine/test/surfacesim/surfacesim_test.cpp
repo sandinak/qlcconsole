@@ -2885,13 +2885,13 @@ void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
     QCOMPARE(refused.count(), 1);
     QCOMPARE(refused.first().first().toString(), QStringLiteral("P1-M: STOP + RECORD stops."));
-    QSignalSpy fired(desk, &DeskRecord::fired);
+    QSignalSpy said(desk, &DeskRecord::said);
     QVERIFY(p1m.chord({ QStringLiteral("Stop"), QStringLiteral("Record") }));
     settle();
     QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
     // Bench 9.11: how it is let go is said at once, and one PLAY releases it (and GOes).
-    QVERIFY(!fired.isEmpty());
-    QCOMPARE(fired.last().first().toString(), QStringLiteral("P1-M: stopped. PLAY releases the stop."));
+    QCOMPARE(said.count(), 1);
+    QCOMPARE(said.last().first().toString(), QStringLiteral("P1-M: stopped. PLAY releases the stop."));
     // (The run handler here stands in for the run: a GO that reaches it is the release.)
     refused.clear();
     QVERIFY(p1m.tap(QStringLiteral("Play")));
