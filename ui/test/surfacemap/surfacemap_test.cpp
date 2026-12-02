@@ -3470,6 +3470,18 @@ void SurfaceMap_Test::shots()
             if (SurfaceMapView *whole = hub->surfaceMaps()->view(b.first))
                 QVERIFY(whole->grab().save(QStringLiteral("%1/%2-board-%3-%4x%5.png")
                                                .arg(dir, prefix, b.second).arg(size.width()).arg(size.height())));
+            // The PMJ's keys read what is printed on them; the job is the small caption.
+            if (b.first == 1)
+                if (SurfaceMapView *whole = hub->surfaceMaps()->view(b.first))
+                {
+                    whole->grab();
+                    QCOMPARE(whole->paintedLabel(32945), QStringLiteral("Seq"));
+                    QCOMPARE(whole->paintedSub(32945), QStringLiteral("Blind"));
+                    QCOMPARE(whole->paintedLabel(32918), QStringLiteral("O"));
+                    QCOMPARE(whole->paintedSub(32918), QStringLiteral("Blackout"));
+                    QCOMPARE(whole->paintedLabel(32949), QStringLiteral("Macros"));
+                    QVERIFY2(whole->paintedSub(32949).contains(QStringLiteral("coming")), qPrintable(whole->paintedSub(32949)));
+                }
             // And the table above it.
             if (SurfaceControlTable *t = hub->surfaceMaps()->table(b.first))
                 QVERIFY(t->grab().save(QStringLiteral("%1/%2-table-%3-%4x%5.png")
