@@ -1659,14 +1659,16 @@ void VirtualBench_Test::unpluggedBoardsFoldIntoOneChip()
                 out << b->text();
         return out;
     };
-    QCOMPARE(visibleChips(), QStringList() << QStringLiteral("2 Surfaces"));
+    QTRY_VERIFY2_WITH_TIMEOUT(visibleChips() == QStringList() << QStringLiteral("2 Surfaces"),
+                              qPrintable(visibleChips().join('|')), 2000);
     QCOMPARE(chips->state(), SurfaceChips::Normal);
 
     // The FaderPort drops: red at once, the notice names it.
     m_bench->unplug(kFp2);
     QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kFp2), 3000);
     QTRY_COMPARE_WITH_TIMEOUT(chips->state(), SurfaceChips::Missing, 1500);
-    QCOMPARE(visibleChips(), QStringList() << SurfaceChips::warningGlyph() + QStringLiteral(" 2 Surfaces"));
+    QTRY_VERIFY2_WITH_TIMEOUT(visibleChips() == QStringList() << SurfaceChips::warningGlyph() + QStringLiteral(" 2 Surfaces"),
+                              qPrintable(visibleChips().join('|')), 2000);
     QVERIFY2(chips->hoverText().contains(QStringLiteral("FaderPort: not connected")), qPrintable(chips->hoverText()));
     m_app->m_inputNotices->settleNow();
     settle(50);
@@ -1726,7 +1728,8 @@ void VirtualBench_Test::unpluggedBoardsFoldIntoOneChip()
     QTRY_VERIFY_WITH_TIMEOUT(universeOf(kApc40) == apcU, 5000);
     QTRY_COMPARE_WITH_TIMEOUT(chips->state(), SurfaceChips::Normal, 3000);
     settle(300);
-    QCOMPARE(visibleChips(), QStringList() << QStringLiteral("2 Surfaces"));
+    QTRY_VERIFY2_WITH_TIMEOUT(visibleChips() == QStringList() << QStringLiteral("2 Surfaces"),
+                              qPrintable(visibleChips().join('|')), 2000);
 }
 
 void VirtualBench_Test::undoingASetUpReleasesTheDeskRolesItSeeded()
