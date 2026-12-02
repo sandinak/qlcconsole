@@ -502,6 +502,7 @@ public:
     bool showNames() const { return m_showNames; }
     /** The hazards' states and effects drawn here (a HazardViz, per view). */
     class HazardViz *hazardViz() const { return m_hazards; }
+    QHash<quint32, int> hazardsDrawn() const { return m_hazardDrawn; }
     /** Where a world point is drawn, in this view's pixels. */
     QPointF worldToScreen(const QVector3D &w) const { return w2s(w); }
 
@@ -1681,6 +1682,9 @@ private:
     /** The hazard fixtures: their state ring (yellow: the next cue fires
      *  it; red: out now) and their effect, over the rig. */
     void drawHazards(QPainter &p) const;
+    /** Last frame, per hazard drawn: its state, +16 when its effect was
+     *  drawn (tests: a burst is drawn only while its output is live). */
+    mutable QHash<quint32, int> m_hazardDrawn;
     bool hazardDrawnHere(quint32 fid) const;
     bool namesEveryone() const { return m_decorations && (m_kind != StageKind || m_showNames); }
     bool     m_zoomed = false;       ///< zoomed or panned by hand: refit() must not stomp it

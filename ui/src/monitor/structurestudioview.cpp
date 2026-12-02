@@ -12565,6 +12565,7 @@ bool StructureStudioView::hazardDrawnHere(quint32 fid) const
 
 void StructureStudioView::drawHazards(QPainter &p) const
 {
+    m_hazardDrawn.clear();
     if (!m_decorations || m_hazards == nullptr || !m_hazards->hasHazards() || !m_hazards->active())
         return;
     MonitorProperties *props = m_doc->monitorProperties();
@@ -12579,6 +12580,7 @@ void StructureStudioView::drawHazards(QPainter &p) const
         const HazardViz::State s = m_hazards->state(fid);
         const bool burst = m_hazards->isBurst(fid);
         const qreal age = m_hazards->age(fid);
+        m_hazardDrawn.insert(fid, int(s) + (s == HazardViz::Firing ? 16 : 0));
         if (s == HazardViz::Firing)
         {
             if (m_plane == Angled)

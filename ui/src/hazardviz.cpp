@@ -34,7 +34,7 @@ namespace
 {
 const int kQuietMs = 200;       // 5 Hz while nothing is out
 const int kFiringMs = 40;       // 25 Hz while something is
-const qint64 kNextLookupMs = 1000;
+const qint64 kNextLookupMs = 300;
 }
 
 HazardViz::HazardViz(Doc *doc, QObject *parent)
@@ -135,6 +135,7 @@ void HazardViz::setActive(bool on)
 
 void HazardViz::refresh()
 {
+    m_nextAt = -1000000;      // look at the next cue again, now
     poll();
 }
 

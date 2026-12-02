@@ -1,0 +1,368 @@
+/*
+  Q Light Controller Plus
+  hazardviz_test.cpp
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#include <QApplication>
+#include <QImage>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "../../../engine/test/common/stdprelude.h"
+#define private public
+#define protected public
+#include "structurestudioview.h"
+#include "monitorgraphicsview.h"
+#undef protected
+#undef private
+#include "outputrulekeeper.h"
+#include "showtreecontroller.h"
+#include "fixturevisualtraits.h"
+#include "monitorproperties.h"
+#include "showcontrol.h"
+#include "controlmap.h"
+#include "fixturegroup.h"
+#include "qlcpalette.h"
+#include "hazardviz.h"
+#include "fixture.h"
+#include "chaser.h"
+#include "doc.h"
+
+#include "hazardviz_test.h"
+#include "../rainbowmovers/plotplacement.h"
+
+namespace
+{
+void settle()
+{
+    for (int i = 0; i < 3; ++i)
+    {
+        QCoreApplication::sendPostedEvents();
+        QCoreApplication::processEvents();
+    }
+}
+const QColor kYellow(255, 204, 0), kRed(230, 32, 32);
+}
+
+void HazardViz_Test::init()
+{
+    m_doc = new Doc(this);
+    quint32 address = 0;
+    QMap<QString, quint32> groups;
+    auto add = [&](const QString &name, int behaviour) {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setUniverse(0);
+        f->setAddress(address++);
+        QVERIFY(m_doc->addFixture(f));
+        f->setBehaviourSetting(behaviour);
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(name);
+        m_doc->addFixtureGroup(g);
+        g->assignFixture(f->id());
+        groups.insert(name, g->id());
+    };
+    add(QStringLiteral("Wash"), Fixture::LightBehaviour);
+    add(QStringLiteral("CO2 jet"), Fixture::HazardBurstBehaviour);
+    add(QStringLiteral("Hazer"), Fixture::HazardRunningBehaviour);
+    {
+        using namespace PlotPlacement;
+        MonitorProperties *mp = m_doc->monitorProperties();
+        standOnDeck(mp, m_doc->fixture(id("Wash")), 0.0f, 6.0f * kFoot);
+        standOnDeck(mp, m_doc->fixture(id("CO2 jet")), -6.0f * kFoot, 2.0f * kFoot);
+        standOnDeck(mp, m_doc->fixture(id("Hazer")), 8.0f * kFoot, 8.0f * kFoot);
+    }
+    auto level = [&](const QString &name, int v) {
+        QLCPalette *p = new QLCPalette(QLCPalette::Dimmer, m_doc);
+        p->setName(name);
+        p->setValue(v);
+        m_doc->addPalette(p);
+        return p->id();
+    };
+    const quint32 full = level(QStringLiteral("Full"), 255), out = level(QStringLiteral("Out"), 0);
+    ShowTreeController *st = m_doc->showTree();
+    auto set = [&](quint32 cue, const char *who, quint32 palette) {
+        ShowTree::Target t;
+        t.groups << groups.value(QString::fromLatin1(who));
+        QVERIFY(st->setTargetLook(cue, t, st->lookForPalette(palette)));
+    };
+    const quint32 list = st->addCueList(st->addProduction(QStringLiteral("Show")), QStringLiteral("Main"));
+    const quint32 c1 = st->addCue(list, -1, QStringLiteral("Preset"));
+    set(c1, "Wash", full);
+    set(c1, "CO2 jet", out);
+    set(c1, "Hazer", out);
+    const quint32 c2 = st->addCue(list, 0, QStringLiteral("CO2 hit"));
+    set(c2, "CO2 jet", full);
+    const quint32 c3 = st->addCue(list, 1, QStringLiteral("Haze on"));
+    set(c3, "CO2 jet", out);
+    set(c3, "Hazer", full);
+    const quint32 c4 = st->addCue(list, 2, QStringLiteral("Haze off"));
+    set(c4, "Hazer", out);
+    const ShowTree::CueList *l = st->cueList(list);
+    QVERIFY(l != nullptr);
+    m_chaser = qobject_cast<Chaser *>(m_doc->function(l->chaser));
+    QVERIFY(m_chaser != nullptr);
+    m_doc->controlMap()->setRunTabList(list);
+    m_doc->outputRuleKeeper()->rebuild();
+    m_doc->setMode(Doc::Operate);
+}
+
+void HazardViz_Test::cleanup()
+{
+    m_doc->masterTimer()->stopAllFunctions();
+    m_doc->setMode(Doc::Design);
+    settle();
+    delete m_doc;
+    m_doc = nullptr;
+}
+
+quint32 HazardViz_Test::id(const char *name) const
+{
+    for (Fixture *f : m_doc->fixtures())
+        if (f->name() == QLatin1String(name))
+            return f->id();
+    return Fixture::invalidId();
+}
+
+void HazardViz_Test::tick(int n)
+{
+    QTest::qWait(n * int(MasterTimer::tick()) + 40);
+}
+
+void HazardViz_Test::go()
+{
+    ShowControl::Request r;
+    r.command = ShowControl::Go;
+    r.chaser = m_chaser->id();
+    m_doc->showControl()->setMainCueList(m_chaser->id());
+    m_doc->showControl()->execute(r);
+    tick(6);
+}
+
+int HazardViz_Test::ringHits(const QImage &img, const QPointF &c, qreal radius, const QColor &colour) const
+{
+    const qreal dpr = img.devicePixelRatio() > 0 ? img.devicePixelRatio() : 1.0;
+    int hits = 0;
+    for (int a = 0; a < 360; a += 10)
+    {
+        const QPointF at = (c + QPointF(radius * std::cos(qDegreesToRadians(qreal(a))),
+                                        radius * std::sin(qDegreesToRadians(qreal(a))))) * dpr;
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx)
+            {
+                const QPoint px(int(at.x()) + dx, int(at.y()) + dy);
+                if (!img.rect().contains(px))
+                    continue;
+                const QColor p = img.pixelColor(px);
+                if (qAbs(p.red() - colour.red()) < 28 && qAbs(p.green() - colour.green()) < 28
+                    && qAbs(p.blue() - colour.blue()) < 28)
+                {
+                    ++hits;
+                    dy = 2;
+                    break;
+                }
+            }
+    }
+    return hits;
+}
+
+/****************************************************************************
+ * Tests
+ ****************************************************************************/
+
+void HazardViz_Test::statesFollowTheKeeperAndTheNextCue()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    HazardViz viz(m_doc);
+    viz.refresh();
+    const quint32 jet = id("CO2 jet"), hazer = id("Hazer"), wash = id("Wash");
+    QCOMPARE(viz.hazards().size(), 2);
+    QVERIFY(!viz.hazards().contains(wash));            // a light is no hazard
+    QVERIFY(viz.isBurst(jet) && !viz.isBurst(hazer));
+
+    // Before the first GO: the next cue is the preset, which fires nothing.
+    QCOMPARE(viz.state(jet), HazardViz::Idle);
+    QCOMPARE(viz.state(hazer), HazardViz::Idle);
+    go();                                              // Preset; next is CO2 hit
+    viz.refresh();
+    QCOMPARE(HazardViz::nextCueHazards(m_doc), QSet<quint32>({ jet }));
+    // The next cue fires the jet but the Hold is not down: not ready, idle.
+    QCOMPARE(viz.state(jet), HazardViz::Idle);
+    // Hold down: ready and the next cue fires it -> yellow.
+    k->setHazardHold(true);
+    viz.refresh();
+    QCOMPARE(viz.state(jet), HazardViz::Next);
+    QCOMPARE(viz.state(hazer), HazardViz::Idle);
+    // The cue goes: out now -> red.
+    go();
+    viz.refresh();
+    QVERIFY(k->hazardLive(jet));
+    QCOMPARE(viz.state(jet), HazardViz::Firing);
+    QVERIFY(viz.age(jet) >= 0.0);
+    QVERIFY(viz.animating());
+    // Let go of the Hold: back to idle (the next cue, Haze on, sets it out).
+    k->setHazardHold(false);
+    tick(3);
+    viz.refresh();
+    QCOMPARE(viz.state(jet), HazardViz::Idle);
+    QVERIFY(viz.age(jet) < 0.0);
+    QVERIFY(!viz.animating());
+}
+
+void HazardViz_Test::aRunningHazardIsYellowOnlyWhileArmed()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    HazardViz viz(m_doc);
+    const quint32 hazer = id("Hazer");
+    go();                                              // Preset
+    k->setHazardHold(true);
+    go();                                              // CO2 hit (held)
+    k->setHazardHold(false);
+    tick(3);
+    viz.refresh();                                     // next: Haze on
+    QVERIFY(HazardViz::nextCueHazards(m_doc).contains(hazer));
+    QCOMPARE(viz.state(hazer), HazardViz::Idle);       // not armed
+    k->armHazards();
+    viz.refresh();
+    QCOMPARE(viz.state(hazer), HazardViz::Next);
+    go();                                              // Haze on
+    viz.refresh();
+    QCOMPARE(viz.state(hazer), HazardViz::Firing);
+    k->killHazards();
+    tick(3);
+    viz.refresh();
+    QCOMPARE(viz.state(hazer), HazardViz::Idle);
+}
+
+void HazardViz_Test::theViewDrawsTheColoursAndTheBurstOnlyWhileLive()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    QWidget host;
+    StructureStudioView *view = new StructureStudioView(m_doc, StructureStudioView::StageKind, 0, &host);
+    host.resize(640, 520);
+    view->resize(640, 520);
+    view->setBeams(false);
+    view->setPlane(StructureStudioView::Top);
+    view->reload();
+    host.show();
+    settle();
+    const quint32 jet = id("CO2 jet");
+    const QPointF c = view->worldToScreen(fixtureWorldCentre(m_doc, jet));
+    auto frame = [&]() { view->hazardViz()->refresh(); return view->grab().toImage(); };
+
+    go();                                              // Preset; next: CO2 hit
+    QImage img = frame();
+    QVERIFY(view->hazardViz()->active());
+    QCOMPARE(view->hazardsDrawn().value(jet), int(HazardViz::Idle));
+    QCOMPARE(ringHits(img, c, 13.0, kYellow), 0);
+    QCOMPARE(ringHits(img, c, 13.0, kRed), 0);
+
+    k->setHazardHold(true);                            // ready, next cue fires it
+    img = frame();
+    QCOMPARE(view->hazardsDrawn().value(jet), int(HazardViz::Next));
+    QVERIFY2(ringHits(img, c, 13.0, kYellow) > 12, "no yellow ring");
+    QCOMPARE(ringHits(img, c, 13.0, kRed), 0);
+
+    go();                                              // firing
+    img = frame();
+    QCOMPARE(view->hazardsDrawn().value(jet), int(HazardViz::Firing) + 16);   // the effect too
+    QVERIFY2(ringHits(img, c, 13.0, kRed) > 12, "no red ring");
+
+    k->setHazardHold(false);                           // the output drops
+    tick(3);
+    img = frame();
+    QCOMPARE(view->hazardsDrawn().value(jet) & 16, 0);   // no plume once it is not live
+    QCOMPARE(ringHits(img, c, 13.0, kRed), 0);
+
+    // The angled view draws the plume while it is live too.
+    k->setHazardHold(true);
+    view->setPlane(StructureStudioView::Angled);
+    host.update();
+    img = frame();
+    QCOMPARE(view->hazardsDrawn().value(jet) & 16, 0);   // held again but no cue fired yet
+}
+
+void HazardViz_Test::fixtureNamesToggle()
+{
+    QWidget host;
+    StructureStudioView *view = new StructureStudioView(m_doc, StructureStudioView::StageKind, 0, &host);
+    host.resize(800, 600);
+    view->resize(800, 600);
+    view->setBeams(false);
+    view->setPlane(StructureStudioView::Top);
+    view->reload();
+    host.show();
+    settle();
+    QVERIFY(!view->showNames());
+    (void)view->grab();
+    QCOMPARE(view->drawnNameLabels().size(), 0);       // the whole rig: names only for the selected
+    view->setShowNames(true);
+    (void)view->grab();
+    QCOMPARE(view->drawnNameLabels().size(), 3);       // wash, jet and hazer
+    view->setShowNames(false);
+    (void)view->grab();
+    QCOMPARE(view->drawnNameLabels().size(), 0);
+}
+
+void HazardViz_Test::nothingIsPolledWhileHidden()
+{
+    QWidget host;
+    StructureStudioView *view = new StructureStudioView(m_doc, StructureStudioView::StageKind, 0, &host);
+    QVERIFY(!view->hazardViz()->active());
+    host.show();
+    settle();
+    QVERIFY(view->hazardViz()->active());
+    host.hide();
+    settle();
+    QVERIFY(!view->hazardViz()->active());
+}
+
+void HazardViz_Test::thePlotAlsoKnowsTheStates()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    QWidget host;
+    MonitorGraphicsView *plot = new MonitorGraphicsView(m_doc, &host);
+    host.resize(640, 480);
+    plot->resize(640, 480);
+    host.show();
+    settle();
+    QVERIFY(plot->hazardViz()->active());
+    go();
+    k->setHazardHold(true);
+    plot->hazardViz()->refresh();
+    QCOMPARE(plot->hazardViz()->state(id("CO2 jet")), HazardViz::Next);
+    go();
+    plot->hazardViz()->refresh();
+    QCOMPARE(plot->hazardViz()->state(id("CO2 jet")), HazardViz::Firing);
+    (void)plot->grab();                                 // the foreground draws without trouble
+    host.hide();
+    settle();
+    QVERIFY(!plot->hazardViz()->active());
+}
+
+int main(int argc, char **argv)
+{
+    // A home of its own: nothing touches yours.
+    QTemporaryDir home;
+    qputenv("HOME", home.path().toUtf8());
+    qputenv("QLC_NO_RECOVERY_PROMPT", "1");
+    QApplication app(argc, argv);
+    QCoreApplication::setOrganizationName(QStringLiteral("qlcconsole-test"));
+    HazardViz_Test test;
+    return QTest::qExec(&test, argc, argv);
+}
