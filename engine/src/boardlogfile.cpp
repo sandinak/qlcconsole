@@ -94,9 +94,17 @@ void BoardLogWriter::append(const QString &board, qint64 msecs, const QString &l
 bool BoardLogWriter::openFile(const QString &board, Open &o)
 {
     const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
-    QString name = QStringLiteral("%1-%2.log").arg(board, stamp);
-    for (int n = 1; QFileInfo::exists(m_dir + QLatin1Char('/') + name); ++n)
-        name = QStringLiteral("%1-%2-%3.log").arg(board, stamp).arg(n, 4, 10, QLatin1Char('0'));
+    // The same second again: a number, counted up here (a pruned file's number is not reused).
+    int n = stamp == m_lastStamp ? ++m_lastN : 0;
+    m_lastStamp = stamp;
+    m_lastN = n;
+    auto nameFor = [&](int k) {
+        return k == 0 ? QStringLiteral("%1-%2.log").arg(board, stamp)
+                      : QStringLiteral("%1-%2-%3.log").arg(board, stamp).arg(k, 4, 10, QLatin1Char('0'));
+    };
+    while (QFileInfo::exists(m_dir + QLatin1Char('/') + nameFor(n)))
+        m_lastN = ++n;
+    const QString name = nameFor(n);
     o.file.setFileName(m_dir + QLatin1Char('/') + name);
     if (!o.file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
         return false;

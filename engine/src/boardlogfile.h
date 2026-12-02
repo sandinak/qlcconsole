@@ -96,6 +96,8 @@ private:
     QList<QPair<QString, QString>> m_pending;
     QHash<QString, Open *> m_open;
     QThread *m_lastThread = nullptr;
+    QString m_lastStamp;
+    int m_lastN = 0;
 };
 
 /** @} */
