@@ -394,6 +394,11 @@ export class Show
             }
             return null;
         };
+        // An EditedBy mark stays: the app keeps it through a save when it
+        // could not rebuild a damaged show (phase 0), and only the app clears it.
+        if (what === 'attr' && el === t && spec && spec.attr === 'EditedBy' && spec.value !== WEB_MARK
+            && el.hasAttr('EditedBy'))
+            throw new Error('EditedBy is the app\'s to clear');
         if (what === 'insert')
         {
             const why = forbidden(spec, 'insert');

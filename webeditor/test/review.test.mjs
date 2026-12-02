@@ -227,3 +227,25 @@ test('changedByteRanges: the original ranges replaced, everything else the same'
     assert.deepEqual(Buffer.from(outB.slice(po)), Buffer.from(inB.slice(pi)));
     assert.ok(r.length >= 2);
 });
+
+/* Phase 0 (cc2ce5737): a mark the app kept is never taken away */
+
+test('an existing EditedBy mark stays through every edit and a save', () => {
+    const src = '<Workspace>\n <Engine>\n  <Palette ID="0" Type="Dimmer" Name="Full" Value="255"/>\n'
+              + '  <ShowTree NextId="3" EditedBy="web">\n   <Production ID="1" Name="P"/>\n  </ShowTree>\n'
+              + ' </Engine>\n</Workspace>\n';
+    const s = new Show(src);
+    const t = s.showTree();
+    assert.throws(() => t.removeAttr('EditedBy'), /app's to clear/);
+    assert.throws(() => t.setAttr('EditedBy', ''), /app's to clear/);
+    assert.throws(() => t.setAttr('EditedBy', 'app'), /app's to clear/);
+    s.paletteById(0).setAttr('Name', 'Fuller');
+    s.productions()[0].setAttr('Name', 'Q');
+    s.markTreeEdited();
+    const again = new Show(s.toBytes());
+    assert.equal(again.showTree().attr('EditedBy'), 'web');
+    assert.equal((again.doc.text.match(/EditedBy=/g) || []).length, 1);
+    // an edit through the edit list can not take it away either
+    return assert.rejects(applyEdits(again, [{ op: 'removeAttr', target: { showTree: true }, name: 'EditedBy' }]),
+                          /app's to clear/);
+});

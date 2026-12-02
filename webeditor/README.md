@@ -107,7 +107,9 @@ Things to know:
   fixture or a group (what the tree's layers play: a fixture's mode and
   address, a group's members and heads), or one of those added or removed,
   sets `<ShowTree EditedBy="web">`, so the app bakes the tree when it opens
-  the file (phase 0). The page never writes generated scenes, collections or chasers:
+  the file (phase 0). A mark already there is never removed or changed:
+  the app keeps it through a save when it could not rebuild a damaged
+  show, and only the app clears it. The page never writes generated scenes, collections or chasers:
   `Show` refuses (throws, nothing changed) any edit to a function listed
   in `<ShowTree><Generated>`, to a function inside the tree, to the
   `<Generated>` and `<InlinePalettes>` lists, removing the tree, Engine,

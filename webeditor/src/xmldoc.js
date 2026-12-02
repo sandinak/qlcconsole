@@ -502,7 +502,8 @@ export class XmlDoc
     }
 
     /** Called with (element, what, spec) before each change; a guard that
-        throws stops it (nothing is changed). what: 'attr', 'text',
+        throws stops it (nothing is changed). what: 'attr' (spec = { attr,
+        value }, value null when it is removed), 'text',
         'insert' (element = the parent, spec = the new element) or 'remove'
         (element = the one going). */
     onBeforeChange(fn)
@@ -738,7 +739,7 @@ export class XmlDoc
         const a = el.attrs.find((x) => x.name === name);
         if (a !== undefined && this._attrValue(a) === value)
             return;
-        this._guard(el, 'attr');
+        this._guard(el, 'attr', { attr: name, value });
         if (a !== undefined)
         {
             // Keep the file's quote character.
@@ -770,7 +771,7 @@ export class XmlDoc
         const idx = el.attrs.findIndex((x) => x.name === name);
         if (idx < 0)
             return;
-        this._guard(el, 'attr');
+        this._guard(el, 'attr', { attr: name, value: null });
         const a = el.attrs[idx];
         let s = a.start;
         while (s > el.nameEnd && isSpace(this.text[s - 1]))
