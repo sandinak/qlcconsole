@@ -40,7 +40,22 @@
     { "op": "addPalette", "type", "name", "value" }
     { "op": "addTreeNode", "target": T, "element": SPEC, "after"|"before": T2 }
          -- a Production/CueList/Cue/Layer with the next tree ids
+  The Patch and Groups pages' own actions (webeditor/src/patch.js, groups.js;
+  addresses and universes 1-based, as a person reads them):
+    { "op": "patch.add", "manufacturer", "model", "mode", "name", "universe", "address" }
+    { "op": "patch.rename", "fixture": ID, "name" }
+    { "op": "patch.readdress", "fixture": ID, "universe"?, "address"? }
+    { "op": "patch.remove", "fixture": ID }
+    { "op": "group.create", "name", "path"? }   { "op": "group.rename", "group": ID, "name" }
+    { "op": "group.path", "group": ID, "path" }  { "op": "group.renameFolder", "from", "to" }
+    { "op": "group.delete", "group": ID, "force"? }
+    { "op": "group.addMember", "group": ID, "fixture": ID, "heads"? }
+    { "op": "group.removeMember", "group": ID, "fixture": ID }
+    { "op": "group.moveMember", "group": ID, "fixture": ID, "to": index }
 */
+
+import * as patch from './patch.js';
+import * as groups from './groups.js';
 
 function treeKind(show, name, id)
 {
@@ -178,6 +193,48 @@ async function applyOne(show, e, ctx)
                                          channels: mode[1], id: e.id });
             return { id: Number(el.childText('ID')) };
         }
+        case 'patch.add':
+        {
+            if (typeof ctx.definition !== 'function')
+                throw new Error('no fixture library to take the definition from');
+            const def = await ctx.definition(e.manufacturer, e.model);
+            if (def === null || def === undefined)
+                throw new Error(`${e.manufacturer} ${e.model} is not in the library`);
+            return { id: patch.addFixture(show, { def: { manufacturer: e.manufacturer, model: e.model, ...def },
+                                                  mode: e.mode, name: e.name, universe: e.universe ?? 1,
+                                                  address: e.address ?? 1 }) };
+        }
+        case 'patch.rename':
+            patch.renameFixture(show, e.fixture, e.name);
+            return {};
+        case 'patch.readdress':
+            patch.readdressFixture(show, e.fixture, { universe: e.universe, address: e.address });
+            return {};
+        case 'patch.remove':
+            patch.removeFixture(show, e.fixture);
+            return {};
+        case 'group.create':
+            return { id: groups.createGroup(show, { name: e.name, path: e.path }) };
+        case 'group.rename':
+            groups.renameGroup(show, e.group, e.name);
+            return {};
+        case 'group.path':
+            groups.setGroupPath(show, e.group, e.path);
+            return {};
+        case 'group.renameFolder':
+            return { moved: groups.renameFolder(show, e.from, e.to) };
+        case 'group.delete':
+            groups.deleteGroup(show, e.group, { force: e.force === true });
+            return {};
+        case 'group.addMember':
+            groups.addMember(show, e.group, e.fixture, e.heads);
+            return {};
+        case 'group.removeMember':
+            groups.removeMember(show, e.group, e.fixture);
+            return {};
+        case 'group.moveMember':
+            groups.moveMember(show, e.group, e.fixture, e.to);
+            return {};
         default:
             throw new Error('unknown op');
     }

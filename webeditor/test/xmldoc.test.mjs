@@ -102,3 +102,26 @@ test('many mixed edits keep every offset right', () => {
         assert.equal(offsetsDiffer(d), null, `after edit ${i}`);
     }
 });
+
+test('changedByteRanges: removals next to each other cover all they took', () => {
+    const text = '<a>\n <b>1</b>\n <b>2</b>\n <b>3</b>\n <c/>\n</a>';
+    const d = new XmlDoc(text);
+    const bytes = new TextEncoder().encode(text);
+    for (const b of d.root.childrenNamed('b').slice(0, 2))
+        b.remove();
+    d.root.child('c').setAttr('x', '1');
+    const out = d.toBytes();
+    let pi = 0, po = 0;
+    for (const c of d.changedByteRanges())
+    {
+        assert.deepEqual(out.subarray(po, c.out[0]), bytes.subarray(pi, c.in[0]));
+        pi = c.in[1];
+        po = c.out[1];
+    }
+    assert.deepEqual(out.subarray(po), bytes.subarray(pi));
+    // an insert into text a change inserted keeps the original span
+    const e = new XmlDoc('<a>\n <b/>\n</a>');
+    const n = e.insert(e.root, { name: 'x' }, { after: e.root.child('b') });
+    e.insert(n, { name: 'y' });
+    assert.deepEqual(e.changedByteRanges().map((c) => c.in), [[9, 9]]);
+});

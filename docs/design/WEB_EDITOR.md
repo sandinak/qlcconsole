@@ -4,7 +4,7 @@
 > on chrome books and generate files usable by the full version?" (user,
 > 2026-12-02)
 
-Status: **approved as a 0.6 candidate (Q394, 2026-12-02); nothing built.**
+Status: **approved as a 0.6 candidate (Q394, 2026-12-02); phases 1-3 built on feat/web-editor-* (core, Patch, Groups), not published.**
 
 Decisions (board, 2026-12-02):
 - **Q394** Build the MVP as a 0.6 candidate: **yes**.
