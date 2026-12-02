@@ -1883,16 +1883,20 @@ void HazardArming_Test::aLetGoBeforeTheGrantNeverFires()
     QVERIFY(m_pmj->press(QStringLiteral("1-Down")));        // READY
     goOffThread(2);                                          // the blast reached held...
     QCOMPARE(m_chaser->currentStepIndex(), 1);
-    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));      // ...let go before its grant
+    /* ...let go before its grant: said to the keeper straight, as the
+       desk does, with no turn of the event loop between (the board's own
+       path would run the queued grant first). */
+    k->setHazardHold(false);
     QCoreApplication::processEvents();
     tick(2);
     QCOMPARE(at("CO2 jet"), 0);
     // Spotter may resume is off: a press now never fires it.
-    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    k->setHazardHold(true);
     QCoreApplication::processEvents();
     tick(2);
     QCOMPARE(at("CO2 jet"), 0);
     QVERIFY(!k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("resumed")));
+    k->setHazardHold(false);
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
     m_doc->setMode(Doc::Design);
 }
