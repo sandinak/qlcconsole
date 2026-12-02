@@ -3199,10 +3199,13 @@ void SurfaceSim_Test::theXTouchSetsItselfUpAndItsMotorsFollow()
     const QList<int> after = sentTo(xt, kP1mMaster);
     QVERIFY2(!after.isEmpty() && after.last() == 100, "the motor was not sent the master when the hand let go");
 
-    // Bare STOP stops nothing and says so; Shift + STOP stops.
+    // Bare STOP stops nothing and says so (in Operate, nothing running:
+    // Q397 A); Shift + STOP stops.
     QSignalSpy refused(desk, &DeskRecord::refused);
+    m_doc->setMode(Doc::Operate);
     QVERIFY(xt.tap(QStringLiteral("Stop")));
     settle();
+    m_doc->setMode(Doc::Design);
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
     QVERIFY(refused.count() >= 1);
     QVERIFY2(refused.last().first().toString().contains(QStringLiteral("Shift")), qPrintable(refused.last().first().toString()));
