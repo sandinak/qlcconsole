@@ -135,7 +135,11 @@ void WebEditor_Test::nodeUnitTests()
 {
     const QDir dir(m_root + "/webeditor/test");
     const QStringList tests = dir.entryList(QStringList() << "*.test.mjs", QDir::Files, QDir::Name);
-    QVERIFY2(tests.size() >= 5, qPrintable("webeditor/test has only " + tests.join(' ')));
+    // Each by name: a file git never had (a .gitignore rule) is a failure,
+    // not a silently smaller run.
+    for (const char *name : { "xmldoc", "roundtrip", "show", "units", "pack", "applyedits", "review", "page" })
+        QVERIFY2(tests.contains(QString("%1.test.mjs").arg(name)),
+                 qPrintable(QString("webeditor/test/%1.test.mjs is missing").arg(name)));
     QStringList args;
     args << "--test";
     for (const QString &t : tests)
