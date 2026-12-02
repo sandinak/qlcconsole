@@ -4859,8 +4859,10 @@ void SurfaceSim_Test::theP1mStopIsStopAndRecordTogether()
     // A STOP learned on any other key of the board is no one-press stop either.
     QVERIFY(deskOn(m_doc, DeskRecord::Stop, u, kP1mPorts.first(), 150));
     refused.clear();
+    m_doc->setMode(Doc::Operate);   // Q397 A: in Design with nothing running a bare STOP says nothing
     QVERIFY(p1m.tap(QStringLiteral("#150")));
     settle();
+    m_doc->setMode(Doc::Design);
     QVERIFY2(!rules->emergencyStopped(), "a STOP learned on another key stopped on one press");
     QVERIFY(!refused.isEmpty());
     QCOMPARE(refused.last().first().toString(), QStringLiteral("P1-M: STOP + RECORD stops."));
@@ -5191,8 +5193,10 @@ void SurfaceSim_Test::theMaizeStopIsX10AndX9Together()
     lone.control = QStringLiteral("X1");
     QVERIFY(desk->setBinding(DeskRecord::Stop, lone));
     refused.clear();
+    m_doc->setMode(Doc::Operate);   // Q397 A: in Design with nothing running a bare STOP says nothing
     QVERIFY(maize.tap(QStringLiteral("X1")));
     settle();
+    m_doc->setMode(Doc::Design);
     QVERIFY2(!rules->emergencyStopped(), "a STOP learned on X1 stopped on one press");
     QCOMPARE(refused.count(), 1);
     QCOMPARE(refused.first().first().toString(), QStringLiteral("MaizeDMX: X10 + X9 stops."));
