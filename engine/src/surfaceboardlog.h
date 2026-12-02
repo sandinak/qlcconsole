@@ -31,6 +31,8 @@
 
 class Doc;
 class QLCIOPlugin;
+class QThread;
+class BoardLogWriter;
 
 /** @addtogroup engine Engine
  * @{
@@ -67,6 +69,22 @@ public:
     };
 
     explicit SurfaceBoardLog(Doc *doc, QObject *parent = nullptr);
+    ~SurfaceBoardLog() override;
+
+    /** Keep the log on disk too (BoardLogWriter: a file per board per run,
+     *  written on its own thread). Off until called; the setting
+     *  keepOnDiskSetting() decides whether it writes. @p dir empty = the
+     *  platform's folder. */
+    void startFileLog(const QString &dir = QString());
+    /** The writer, when started (tests: its thread, its files). */
+    BoardLogWriter *fileWriter() const { return m_writer; }
+    /** Write to the files (the setting's value; off writes nothing). */
+    void setKeepOnDisk(bool on) { m_keepOnDisk = on; }
+    bool keepOnDisk() const { return m_keepOnDisk; }
+    /** The QSettings key of "Keep board logs on disk" (default on). */
+    static QString keepOnDiskSetting() { return QStringLiteral("boardlog/keepondisk"); }
+    /** The board's name as the file's start: its profile, else "universe-N". */
+    QString boardName(quint32 universe) const;
 
     /** The entries of @p universe's board, oldest first. */
     QList<Entry> entries(quint32 universe) const { return m_entries.value(universe); }
@@ -111,6 +129,8 @@ public:
 signals:
     /** @p universe's log grew. */
     void logged(quint32 universe);
+    /** One line for the files (queued to the writer's thread). */
+    void fileLine(const QString &board, qint64 msecs, const QString &line);
 
 private slots:
     /** A plugin's raw value (connected by name: plugin DLLs). */
@@ -121,7 +141,12 @@ private:
     QString controlName(quint32 universe, quint32 channel) const;
     void slotRawInput(QLCIOPlugin *plugin, quint32 input, quint32 channel, uchar value);
 
+    void toFile(const QString &board, const Entry &e);
+
     Doc *m_doc;
+    QThread *m_thread = nullptr;
+    BoardLogWriter *m_writer = nullptr;
+    bool m_keepOnDisk = true;
     QHash<quint32, QList<Entry>> m_entries;
     QList<Entry> m_ports;
     QList<QPointer<QLCIOPlugin>> m_watched;

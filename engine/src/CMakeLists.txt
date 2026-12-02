@@ -38,6 +38,7 @@ add_library(${module_name} SHARED
     opendecklink.cpp opendecklink.h
     surfacesetup.cpp surfacesetup.h
     surfaceboardlog.cpp surfaceboardlog.h
+    boardlogfile.cpp boardlogfile.h
     surfaceautopatch.cpp surfaceautopatch.h
     pageset.cpp pageset.h
     surfacepages.cpp surfacepages.h

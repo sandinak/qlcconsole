@@ -19,7 +19,10 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
+#include <QDir>
+#include <QUrl>
 #include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -31,6 +34,7 @@
 
 #include "boardlogdialog.h"
 #include "surfaceboardlog.h"
+#include "boardlogfile.h"
 #include "surfacesetup.h"
 #include "inputoutputmap.h"
 #include "inputpatch.h"
@@ -50,7 +54,8 @@ BoardLogDialog::BoardLogDialog(Doc *doc, quint32 universe, QWidget *parent)
     QLabel *what = new QLabel(tr("What this board sent (IN) and was sent (OUT), newest last, with the app's own "
                                  "steps (--): its init, its profile, the motor fader sent to the Grand Master. "
                                  "The last %1 are kept. To report a problem: do the thing on the board, then "
-                                 "Copy and paste it into your report.").arg(SurfaceBoardLog::kSize), this);
+                                 "Copy and paste it into your report. It is also kept on disk, a file for each run "
+                                 "(Settings ▸ Control surfaces).").arg(SurfaceBoardLog::kSize), this);
     what->setWordWrap(true);
     lay->addWidget(what);
     m_log = new QPlainTextEdit(this);
@@ -77,6 +82,21 @@ BoardLogDialog::BoardLogDialog(Doc *doc, quint32 universe, QWidget *parent)
     copy->setToolTip(tr("Copy the whole log as text, to paste into a report."));
     QPushButton *clear = bb->addButton(tr("Clear"), QDialogButtonBox::ActionRole);
     clear->setObjectName(QStringLiteral("boardLogClear"));
+#ifdef Q_OS_MACOS
+    const QString showText = tr("Show in Finder");
+#else
+    const QString showText = tr("Open Folder");
+#endif
+    QPushButton *folder = bb->addButton(showText, QDialogButtonBox::ActionRole);
+    folder->setObjectName(QStringLiteral("boardLogFolder"));
+    folder->setToolTip(tr("The folder this board's log is kept in on disk, one file for each run."));
+    connect(folder, &QPushButton::clicked, this, [this]() {
+        SurfaceSetup *ss = m_doc->surfaceSetup();
+        BoardLogWriter *w = ss != nullptr ? ss->boardLog()->fileWriter() : nullptr;
+        const QString dir = w != nullptr ? w->dir() : BoardLogWriter::defaultDir();
+        QDir().mkpath(dir);
+        QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
+    });
     connect(copy, &QPushButton::clicked, this, [this]() { QApplication::clipboard()->setText(logText()); });
     connect(bb, &QDialogButtonBox::rejected, this, &QDialog::reject);
     lay->addWidget(bb);

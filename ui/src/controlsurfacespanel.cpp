@@ -16,6 +16,8 @@
 */
 
 #include <QApplication>
+#include <QCheckBox>
+#include <QSettings>
 #include <QGridLayout>
 #include <QVBoxLayout>
 #include <QPushButton>
@@ -54,6 +56,7 @@
 #include "pmjoverlay.h"
 #include "pmjlamplogdialog.h"
 #include "surfacesetup.h"
+#include "surfaceboardlog.h"
 #include "doc.h"
 
 namespace
@@ -363,6 +366,20 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
         m_buttons.insert(key, btn);
         ++r;
     }
+    /* The Board Log also goes to a file a run (BoardLogWriter), so a bug
+       report need not be copied out of the window. */
+    QCheckBox *keepLogs = new QCheckBox(tr("Keep board logs on disk"), optionsPage);
+    keepLogs->setObjectName(QStringLiteral("surfacesKeepBoardLogs"));
+    keepLogs->setToolTip(tr("Write each board's Board Log to a file, one for each run, so it can be read "
+                            "without the window (Board Log ▸ Show in Finder / Open Folder). The newest 20 "
+                            "files of a board are kept."));
+    keepLogs->setChecked(QSettings().value(SurfaceBoardLog::keepOnDiskSetting(), true).toBool());
+    connect(keepLogs, &QCheckBox::toggled, this, [this](bool on) {
+        QSettings().setValue(SurfaceBoardLog::keepOnDiskSetting(), on);
+        if (SurfaceSetup *ss = m_doc->surfaceSetup())
+            ss->boardLog()->setKeepOnDisk(on);
+    });
+    optionsGrid->addWidget(keepLogs, rowOf[optionsGrid]++, 0, 1, 3);
     optionsGrid->setRowStretch(rowOf[optionsGrid], 1);
     jobsGrid->setRowStretch(rowOf[jobsGrid], 1);
     {

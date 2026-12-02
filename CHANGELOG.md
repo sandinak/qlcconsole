@@ -12,6 +12,9 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+### Added
+
+- **The Board Log is kept on disk** (a bench ask: it could only be read by copying it out of the window): each board's log, decoded and timestamped to the millisecond, is also written to a file for each run in `~/Library/Logs/qlcconsole/boards/` (Linux `~/.local/state/qlcconsole/boards/`, Windows `%LOCALAPPDATA%\qlcconsole\Logs\boards\`), with a `-latest.txt` naming the newest. It is written a few times a second on its own thread, never on the MIDI path; a file closes at 5 MB and the newest 20 of a board are kept. **Settings ▸ Control surfaces ▸ Keep board logs on disk** (on) turns it off, and the Board Log window has **Show in Finder** (**Open Folder**). Clear empties the window and writes *-- cleared --* to the file.
 
 ### Fixed
 
