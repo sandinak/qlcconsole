@@ -336,7 +336,7 @@ private slots:
     /** A chord key the stop took whose release was lost: its next tap is a
      *  tap, and fires its trigger once. */
     void theMaizeChordKeyLostReleaseStillFires();
-    /** A PMJ with no role set (no overlay either): Set + O stops, and the
+    /** A PMJ with no role set (no overlay either): Seq + O stops, and the
      *  desk's review says the chord is always on. */
     void thePmjChordStopsWithNoRoleSet();
 

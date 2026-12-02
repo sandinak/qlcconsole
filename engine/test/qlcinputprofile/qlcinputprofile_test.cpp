@@ -476,7 +476,7 @@ void QLCInputProfile_Test::pmjBlack1RolesAreItsOldTable()
         { 32781, "Enc 3", "Param 3" }, { 32782, "Enc 4", "Param 4" },
         { 32896, "Go", "Go" }, { 32907, "Back", "Back" }, { 32932, "Left", "Left" },
         { 32933, "Right", "Right" }, { 32919, "Pre Page", "Prev" }, { 32920, "Next Page", "Next" },
-        { 32918, "O", "Blackout" }, { 32945, "Set", "Blind" }, { 32944, "Favorites", "" },
+        { 32918, "O", "Blackout" }, { 32945, "Seq", "Blind" }, { 32944, "Favorites", "" },
         { 32946, "Effects", "Page 0" }, { 32947, "Groups", "Page 1" }, { 32948, "Looks", "Page 2" },
         { 32949, "Macros", "Page 3" }, { 32931, "Fix Cont", "Page 4" },
     };

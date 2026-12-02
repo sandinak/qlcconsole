@@ -532,8 +532,8 @@ void SurfaceSim_Test::aStateDumpFiresNoDeskRole()
     auto count = [&commands](ShowControl::Command c) { return int(commands.count(int(c))); };
 
     // The path works: the stop chord on the board is one ALL OFF (a STOP on a lone PMJ key is
-    // refused: its stop is Set + O), a tap one GO.
-    QVERIFY(pmj.chord({ QStringLiteral("Set"), QStringLiteral("O") }));
+    // refused: its stop is Seq + O), a tap one GO.
+    QVERIFY(pmj.chord({ QStringLiteral("Seq"), QStringLiteral("O") }));
     QVERIFY(pmj.tap(QStringLiteral("Go")));
     settle();
     QCOMPARE(count(ShowControl::AllOff), 1);
@@ -672,7 +672,7 @@ void SurfaceSim_Test::deskLampsAreTheControlMaps()
 
     // The desk's STOP pressed: ALL OFF. The stop's light says it; GO goes dark.
     if (pmj)
-        QVERIFY(dev.chord({ QStringLiteral("Set"), QStringLiteral("O") }));     // the PMJ's stop is a chord
+        QVERIFY(dev.chord({ QStringLiteral("Seq"), QStringLiteral("O") }));     // the PMJ's stop is a chord
     else
         QVERIFY(dev.tap(QStringLiteral("#%1").arg(stopCh)));
     settle(20);
@@ -988,7 +988,7 @@ void SurfaceSim_Test::theBoardsAreDrawnToTheirMakersFigures()
    the PMJ's bottom-left key, Back the key over it. The board says so too:
    OpenDeck numbers its keys a row at a time, Go (note 0) with the Down row
    (notes 1-10, the bottom row) and Back (note 11) with the Up row (12-21).
-   The stop is still Set + O together, never one key. */
+   The stop is still Seq + O together, never one key. */
 void SurfaceSim_Test::thePmjsGoIsItsBottomLeftKey()
 {
     const SurfaceLayout pmj = SurfaceLayout::forProfile(kPmj);
@@ -1008,7 +1008,7 @@ void SurfaceSim_Test::thePmjsGoIsItsBottomLeftKey()
     for (const SurfaceLayout::Control &c : pmj.controls())
         QVERIFY2(c.rect.bottom() <= go.bottom() + 1e-6,
                  qPrintable(QStringLiteral("ch %1 is drawn below GO").arg(c.channel)));
-    QCOMPARE(pmj.stopChord(), (QList<quint32>{ 32945, 32918 }));    // Set + O
+    QCOMPARE(pmj.stopChord(), (QList<quint32>{ 32945, 32918 }));    // Seq + O
     QVERIFY(!pmj.stopChord().contains(kGo) && !pmj.stopChord().contains(kBack));
 }
 
@@ -2057,8 +2057,8 @@ void SurfaceSim_Test::identifyHoldsTheKeysJobs()
     QCOMPARE(count(ShowControl::Go), 0);
     QCOMPARE(count(ShowControl::Back), 0);
     QVERIFY2(!sc->isRunning(), "1-Down played its scene during Identify");
-    // The desk's STOP still stops (the PMJ's is Set + O).
-    QVERIFY(pmj.chord({ QStringLiteral("Set"), QStringLiteral("O") }));
+    // The desk's STOP still stops (the PMJ's is Seq + O).
+    QVERIFY(pmj.chord({ QStringLiteral("Seq"), QStringLiteral("O") }));
     settle();
     QCOMPARE(count(ShowControl::AllOff), 1);
 
@@ -5771,7 +5771,7 @@ void SurfaceSim_Test::theApc40StopNeedsShift()
     QVERIFY2(rules->emergencyStopped(), "Shift + the learned pad did not stop");
 }
 
-/* Board Q391 (A): the MaizeDMX's X10 alone was its STOP. As the PMJ's Set + O (Q381 B):
+/* Board Q391 (A): the MaizeDMX's X10 alone was its STOP. As the PMJ's Seq + O (Q381 B):
    X10 + X9 together, either first, and GO releases it with one press. X9 is the Move
    page's key: X9 then X10 is the stop, never a page switch. */
 void SurfaceSim_Test::theMaizeStopIsX10AndX9Together()
@@ -6146,16 +6146,16 @@ void SurfaceSim_Test::thePmjChordStopsWithNoRoleSet()
     OutputRuleKeeper *rules = m_doc->outputRuleKeeper();
     QVERIFY(!desk->isLive(DeskRecord::Stop));
     QVERIFY(pmj.tap(QStringLiteral("O")));
-    QVERIFY(pmj.tap(QStringLiteral("Set")));
+    QVERIFY(pmj.tap(QStringLiteral("Seq")));
     settle();
     QVERIFY(!rules->emergencyStopped());
-    QVERIFY(pmj.chord({ QStringLiteral("Set"), QStringLiteral("O") }));
+    QVERIFY(pmj.chord({ QStringLiteral("Seq"), QStringLiteral("O") }));
     settle();
-    QVERIFY2(rules->emergencyStopped(), "Set + O did not stop a PMJ with no role set");
+    QVERIFY2(rules->emergencyStopped(), "Seq + O did not stop a PMJ with no role set");
     rules->noteGo();
-    QVERIFY(pmj.chord({ QStringLiteral("O"), QStringLiteral("Set") }));
+    QVERIFY(pmj.chord({ QStringLiteral("O"), QStringLiteral("Seq") }));
     settle();
     QVERIFY2(rules->emergencyStopped(), "O + Set did not stop a PMJ with no role set");
-    QVERIFY2(desk->reviewLines().join(QLatin1Char('\n')).contains(QStringLiteral("Set + O")),
+    QVERIFY2(desk->reviewLines().join(QLatin1Char('\n')).contains(QStringLiteral("Seq + O")),
              qPrintable(desk->reviewLines().join(QLatin1Char('\n'))));
 }
