@@ -1821,14 +1821,26 @@ bool HazardArming_Test::setLevel(quint32 cue, const char *group, const char *pal
 
 void HazardArming_Test::goOffThread(int ticks)
 {
+    /* A GO whose steps reach the keeper as from the MasterTimer's own
+       thread, their grants queued behind a main thread that is busy (as a
+       busy GUI is): the list's signals to the keeper let go of, the steps
+       taken here, then each step said to the keeper from another thread,
+       in order. */
+    K *k = m_doc->outputRuleKeeper();
+    for (const QMetaObject::Connection &c : std::as_const(k->m_chaserConnections))
+        QObject::disconnect(c);
+    k->m_chaserConnections.clear();
+    const int from = m_chaser->currentStepIndex();
     ShowControl::Request r;
     r.command = ShowControl::Go;
     r.chaser = m_chaser->id();
     m_doc->showControl()->setMainCueList(m_chaser->id());
     m_doc->showControl()->execute(r);
-    // The MasterTimer's own thread; nothing of the main thread's queue runs.
-    for (int i = 0; i < ticks; ++i)
-        std::thread([this]() { m_doc->masterTimer()->timerTick(); }).join();
+    tick(ticks);
+    const int to = m_chaser->currentStepIndex();
+    Chaser *chaser = m_chaser;
+    for (int step = from + 1; step <= to; ++step)
+        std::thread([k, chaser, step]() { k->hazardStepReached(chaser, step); }).join();
 }
 
 void HazardArming_Test::aFollowAtOnceNeverCarriesTheSpan()
