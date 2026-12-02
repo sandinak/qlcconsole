@@ -64,6 +64,10 @@ public:
     static State stateOf(const OutputRuleKeeper *keeper, quint32 fixtureId,
                          const QSet<quint32> &nextCue);
 
+    /** Ready to fire when its cue comes: a Burst's Hold is down, a Running
+     *  hazard is armed. The only keeper read behind the yellow. */
+    static bool readyToFire(const OutputRuleKeeper *keeper, quint32 fixtureId);
+
     static QColor stateColour(State s);
     static QString stateName(State s);
 
@@ -83,7 +87,8 @@ public:
     bool animating() const { return m_firing > 0; }
 
     /** A state ring and tint at @p c (pixels) for @p s; nothing for Idle. */
-    static void drawState(QPainter &p, const QPointF &c, State s, qreal radius = 13.0);
+    static void drawState(QPainter &p, const QPointF &c, State s, qreal radius = kRingRadius);
+    static constexpr qreal kRingRadius = 20.0;
     /** The flat views' effect: rings opening out from @p c while the hazard
      *  is out (@p burst), or a soft haze (running). @p age in seconds. */
     static void drawMark(QPainter &p, const QPointF &c, bool burst, qreal age, qreal scale = 1.0);

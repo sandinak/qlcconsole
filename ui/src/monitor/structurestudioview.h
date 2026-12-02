@@ -1686,6 +1686,7 @@ private:
      *  drawn (tests: a burst is drawn only while its output is live). */
     mutable QHash<quint32, int> m_hazardDrawn;
     bool hazardDrawnHere(quint32 fid) const;
+    bool hazardNamed(quint32 fid) const;
     bool namesEveryone() const { return m_decorations && (m_kind != StageKind || m_showNames); }
     bool     m_zoomed = false;       ///< zoomed or panned by hand: refit() must not stomp it
     bool     m_orbiting = false;     ///< dragging the empty canvas to swing the camera

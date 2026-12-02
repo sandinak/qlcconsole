@@ -278,25 +278,25 @@ void HazardViz_Test::theViewDrawsTheColoursAndTheBurstOnlyWhileLive()
     QImage img = frame();
     QVERIFY(view->hazardViz()->active());
     QCOMPARE(view->hazardsDrawn().value(jet), int(HazardViz::Idle));
-    QCOMPARE(ringHits(img, c, 13.0, kYellow), 0);
-    QCOMPARE(ringHits(img, c, 13.0, kRed), 0);
+    QCOMPARE(ringHits(img, c, HazardViz::kRingRadius, kYellow), 0);
+    QCOMPARE(ringHits(img, c, HazardViz::kRingRadius, kRed), 0);
 
     k->setHazardHold(true);                            // ready, next cue fires it
     img = frame();
     QCOMPARE(view->hazardsDrawn().value(jet), int(HazardViz::Next));
-    QVERIFY2(ringHits(img, c, 13.0, kYellow) > 12, "no yellow ring");
-    QCOMPARE(ringHits(img, c, 13.0, kRed), 0);
+    QVERIFY2(ringHits(img, c, HazardViz::kRingRadius, kYellow) > 12, "no yellow ring");
+    QCOMPARE(ringHits(img, c, HazardViz::kRingRadius, kRed), 0);
 
     go();                                              // firing
     img = frame();
     QCOMPARE(view->hazardsDrawn().value(jet), int(HazardViz::Firing) + 16);   // the effect too
-    QVERIFY2(ringHits(img, c, 13.0, kRed) > 12, "no red ring");
+    QVERIFY2(ringHits(img, c, HazardViz::kRingRadius, kRed) > 12, "no red ring");
 
     k->setHazardHold(false);                           // the output drops
     tick(3);
     img = frame();
     QCOMPARE(view->hazardsDrawn().value(jet) & 16, 0);   // no plume once it is not live
-    QCOMPARE(ringHits(img, c, 13.0, kRed), 0);
+    QCOMPARE(ringHits(img, c, HazardViz::kRingRadius, kRed), 0);
 
     // Held again within the cue: it is out again (the deadman), and the
     // angled view draws its plume while it is live.
@@ -391,6 +391,7 @@ void HazardViz_Test::shots()
             view->reload();
             const QString base = QDir(dir).filePath(QStringLiteral("hazard-%1x%2-%3").arg(sz.width()).arg(sz.height()).arg(plane == StructureStudioView::Top ? "top" : "angled"));
             k->setHazardHold(false);
+            k->killHazards();
             m_doc->masterTimer()->stopAllFunctions();
             tick(5);
             go();                                  // Preset
@@ -402,6 +403,16 @@ void HazardViz_Test::shots()
             go();                                  // CO2 hit
             view->hazardViz()->refresh();
             view->grab().save(base + "-firing.png");
+            // The hazer: armed, then running.
+            k->setHazardHold(false);
+            tick(3);
+            k->armHazards();
+            view->hazardViz()->refresh();
+            view->grab().save(base + "-haze-next.png");
+            go();                                  // Haze on
+            view->hazardViz()->refresh();
+            view->grab().save(base + "-haze.png");
+            k->killHazards();
         }
     }
 }
