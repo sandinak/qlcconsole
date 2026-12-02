@@ -25,6 +25,7 @@
 #include "surfaceautopatch.h"
 #include "surfaceboardlog.h"
 #include "surfacelayout.h"
+#include "surfacepages.h"
 #include "encoderbank.h"
 #include "controlmap.h"
 #include "surfacesetup.h"
@@ -400,6 +401,9 @@ quint32 SurfaceAutoPatch::setUp(QLCIOPlugin *plugin, const QString &device, cons
     noteWhatWaits(u);
     if (DeskRecord *dr = m_doc->deskRecord())
         m_deskId.insert(u, dr->identityOfUniverse(u));
+    // Its lights, now its jobs and desk roles are seeded: not only on the first press.
+    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+        ss->lampsAgain(u);
     emit autoPatched(u, profile, device);
     emit devicesChanged();
     return u;
@@ -607,6 +611,154 @@ bool SurfaceAutoPatch::undo(quint32 universe)
     }
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
         ss->boardLog()->note(universe, tr("Auto-patch of %1 undone: not set up by itself again").arg(device));
+    emit devicesChanged();
+    return true;
+}
+
+QStringList SurfaceAutoPatch::usedBy(quint32 universe) const
+{
+    QStringList why;
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    ControlMap *cm = m_doc->controlMap();
+    if (iom == nullptr || cm == nullptr)
+        return why;
+    QString profile;
+    if (const InputPatch *ip = iom->inputPatch(universe))
+        profile = ip->profileName();
+    if (profile.isEmpty())
+        if (Universe *uni = iom->universe(universe))
+            for (const Universe::OfflinePatch &op : uni->offlinePatches())
+                if (op.tag == Universe::InputPatchTag && !op.profile.isEmpty())
+                    profile = op.profile;
+    const SurfaceLayout layout = SurfaceLayout::forProfile(profile);
+    if (cm->hasPersonalBindings(universe))
+        why << tr("a trigger or job a person gave one of its controls");
+    if (DeskRecord *desk = m_doc->deskRecord())
+        for (DeskRecord::Role r : desk->rolesOn(universe))
+        {
+            bool isDefault = false;
+            const DeskRecord::Binding b = desk->binding(r);
+            for (const SurfaceLayout::Role &lr : layout.roles())
+                if (lr.seed && lr.role == DeskRecord::roleKey(r) && lr.channel == b.channel)
+                    isDefault = true;
+            if (!isDefault)
+                why << tr("this computer's %1 is on a control of its own choosing").arg(DeskRecord::roleName(r));
+        }
+    if (EncoderBank *enc = cm->encoderBank())
+        if (enc->device().universe == universe && enc->device().encoders >= 0
+            && (enc->presetKey().isEmpty() || enc->presetKey() != layout.encoderPreset()))
+            why << tr("the show's Encoder bank is set up on it by hand");
+    if (!profile.isEmpty() && cm->surfacePages() != nullptr && !cm->surfacePages()->showSet(profile).isEmpty())
+        why << tr("the show names a page set for it");
+    return why;
+}
+
+SurfaceAutoPatch::BoardState SurfaceAutoPatch::boardState(quint32 universe) const
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (iom == nullptr || universe >= iom->universesCount())
+        return NoBoard;
+    if (const InputPatch *ip = iom->inputPatch(universe))
+        if (ip->plugin() != nullptr)
+            return SurfaceLayout::forProfile(ip->profileName()).isValid() ? BoardPresent : NoBoard;
+    Universe *uni = iom->universe(universe);
+    if (uni == nullptr)
+        return NoBoard;
+    for (const Universe::OfflinePatch &op : uni->offlinePatches())
+        if (op.tag == Universe::InputPatchTag && !op.uid.isEmpty() && SurfaceLayout::forProfile(op.profile).isValid())
+            return isUsed(universe) ? BoardUnpluggedUsed : BoardUnpluggedDefaultOnly;
+    return NoBoard;
+}
+
+QList<quint32> SurfaceAutoPatch::boardsIn(BoardState state) const
+{
+    QList<quint32> out;
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    for (quint32 u = 0; iom != nullptr && u < iom->universesCount(); ++u)
+        if (boardState(u) == state)
+            out << u;
+    return out;
+}
+
+bool SurfaceAutoPatch::removeFromShow(quint32 universe)
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    Universe *uni = iom != nullptr ? iom->universe(universe) : nullptr;
+    if (uni == nullptr)
+        return false;
+    const InputPatch *ip = iom->inputPatch(universe);
+    if (ip != nullptr && ip->plugin() != nullptr)
+        return false;       // plugged in: not for this
+    Removed r;
+    QString profile, name;
+    for (const Universe::OfflinePatch &op : uni->offlinePatches())
+        if (op.tag == Universe::InputPatchTag || op.tag == Universe::FeedbackPatchTag)
+        {
+            r.patches << op;
+            if (op.tag == Universe::InputPatchTag && profile.isEmpty())
+            {
+                profile = op.profile;
+                name = op.uid;
+            }
+        }
+    if (r.patches.isEmpty())
+        return false;
+    const SurfaceLayout layout = SurfaceLayout::forProfile(profile);
+    r.deskId = m_deskId.value(universe);
+    ControlMap *cm = m_doc->controlMap();
+    if (cm != nullptr)
+    {
+        r.placed = cm->placedRecords(universe);
+        r.bank = cm->boardBank(universe);
+        cm->removePlaced(universe, profile);
+        EncoderBank *enc = cm->encoderBank();
+        if (enc != nullptr && enc->device().universe == universe && enc->device().encoders >= 0
+            && enc->presetKey() == layout.encoderPreset() && !enc->presetKey().isEmpty())
+        {
+            r.hadEncoders = true;
+            r.encoders = enc->device();
+            r.encoderPreset = enc->presetKey();
+            enc->setDevice(EncoderBank::Device());
+        }
+    }
+    uni->clearOfflinePatches(Universe::InputPatchTag);
+    uni->clearOfflinePatches(Universe::FeedbackPatchTag);
+    m_patched.remove(universe);
+    m_deskId.remove(universe);
+    m_removed.insert(universe, r);
+    m_doc->setModified();
+    emit iom->offlinePatchesChanged();
+    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+        ss->boardLog()->note(universe, tr("%1 removed from this show").arg(name));
+    emit boardRemoved(universe, layout.isValid() ? layout.shortName() : name);
+    emit devicesChanged();
+    return true;
+}
+
+bool SurfaceAutoPatch::undoRemove(quint32 universe)
+{
+    auto it = m_removed.find(universe);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    Universe *uni = iom != nullptr ? iom->universe(universe) : nullptr;
+    if (it == m_removed.end() || uni == nullptr)
+        return false;
+    const Removed r = it.value();
+    m_removed.erase(it);
+    uni->clearOfflinePatches(Universe::InputPatchTag);
+    uni->clearOfflinePatches(Universe::FeedbackPatchTag);
+    for (const Universe::OfflinePatch &op : r.patches)
+        uni->addOfflinePatch(op);
+    ControlMap *cm = m_doc->controlMap();
+    if (cm != nullptr)
+    {
+        cm->restorePlaced(universe, r.placed, r.bank);
+        if (r.hadEncoders)
+            cm->encoderBank()->setDevice(r.encoders, r.encoderPreset);
+    }
+    if (!r.deskId.isEmpty())
+        m_deskId.insert(universe, r.deskId);
+    m_doc->setModified();
+    emit iom->offlinePatchesChanged();
     emit devicesChanged();
     return true;
 }

@@ -941,6 +941,8 @@ void ControlMap_Test::aLightThatDidNotChangeIsNotSentAgain()
     cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle });
     cm->setBinding({ 0, kNote + 1, ControlMap::function(b->id()), ControlMap::Toggle });
 
+    // The feedback line just given has its lights sent once (SurfaceSetup::lampsAgain()): let that land first.
+    QCoreApplication::processEvents();
     m_stub->m_feedback.clear();
     m_doc->setMode(Doc::Operate);               // a scene fires in both modes
     QCoreApplication::processEvents();

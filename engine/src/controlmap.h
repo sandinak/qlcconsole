@@ -753,6 +753,23 @@ public:
      *  that board placed (another board's record on the universe stays).
      *  Returns how many. */
     int removePlaced(quint32 universe, const QString &profile = QString());
+    /** One control a board's set-up placed, as it was (for putting it back). */
+    struct PlacedRecord
+    {
+        quint32 channel = 0;
+        Target target;
+        QString by;             ///< the profile of the board that placed it
+        bool held = false;      ///< the binding was still the board's own
+        Binding binding;
+    };
+    /** What @a universe's board placed (the record removePlaced() empties). */
+    QList<PlacedRecord> placedRecords(quint32 universe) const;
+    /** Put back what placedRecords() listed before removePlaced(), and the bank. */
+    void restorePlaced(quint32 universe, const QList<PlacedRecord> &records, int bank);
+    /** Whether @a universe has a trigger the board's own set-up did not
+     *  place (or one a person has since changed): what a person gave it
+     *  (Assign to Control, a job on a placed control). */
+    bool hasPersonalBindings(quint32 universe) const;
     /** How long a touch with no fader move counts (a sensor stuck on, a
      *  touch-off lost): after it the motor follows again. */
     void setTouchExpiryMs(int ms) { m_touchExpiryMs = ms; }

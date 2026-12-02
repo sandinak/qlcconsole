@@ -700,6 +700,51 @@ int ControlMap::removePlaced(quint32 universe, const QString &profile)
     return n;
 }
 
+QList<ControlMap::PlacedRecord> ControlMap::placedRecords(quint32 universe) const
+{
+    QList<PlacedRecord> out;
+    for (auto it = m_placed.constBegin(); it != m_placed.constEnd(); ++it)
+    {
+        if (quint32(it.key() >> 32) != universe)
+            continue;
+        PlacedRecord r;
+        r.channel = quint32(it.key() & 0xFFFFFFFF);
+        r.target = it.value();
+        r.by = m_placedBy.value(it.key());
+        if (r.target.isValid() && stillPlaced(universe, r.channel))
+        {
+            const QList<Binding> on = bindingsOn(universe, r.channel);
+            r.held = true;
+            r.binding = on.first();
+        }
+        out << r;
+    }
+    return out;
+}
+
+void ControlMap::restorePlaced(quint32 universe, const QList<PlacedRecord> &records, int bank)
+{
+    for (const PlacedRecord &r : records)
+    {
+        if (r.held)
+            setBinding(r.binding);
+        const quint64 k = key(universe, r.channel);
+        m_placed.insert(k, r.target);
+        m_placedBy.insert(k, r.by);
+    }
+    if (bank != 0)
+        setBoardBank(universe, bank);
+    m_doc->setModified();
+}
+
+bool ControlMap::hasPersonalBindings(quint32 universe) const
+{
+    for (const Binding &b : std::as_const(m_bindings))
+        if (b.universe == universe && !stillPlaced(universe, b.channel))
+            return true;
+    return false;
+}
+
 void ControlMap::expireTouches()
 {
     const qint64 now = m_touchClock.elapsed();

@@ -103,6 +103,14 @@ private slots:
     void aProfileIsChosenByTheDevice();
     /** The APC mini mk2 is a drawn surface with the APC40's default roles. */
     void theApcMiniMk2SeedsItsDefaults();
+    /** Bench 9.8: a board set up by itself (plug-in) has its lamps sent
+     *  right after, not on the first press: the APC mini mk2, APC40 mkII
+     *  and APC64. */
+    void aBoardSetUpByItselfIsLitWithoutAPress_data();
+    void aBoardSetUpByItselfIsLitWithoutAPress();
+    /** Bench 9.2: a board's unplugged chip is for boards the show uses. */
+    void anUnpluggedBoardIsUsedOnlyWhenTheShowGaveItSomething();
+    void removingAnUnpluggedBoardFromTheShowIsUndoable();
     /** The Akai LPD8 and LPD8 mk2, patched by their port names alone:
      *  Pad 4 GO, Pad 3 Back, K1 the Grand Master; STOP is Pad 8 with Pad 1
      *  (Shift) held, and Pad 8 alone is refused and said. */
