@@ -4866,6 +4866,73 @@ void SurfaceSim_Test::theP1mStopIsStopAndRecordTogether()
     QCOMPARE(refused.last().first().toString(), QStringLiteral("P1-M: STOP + RECORD stops."));
 }
 
+/* Review of Q397 A (B1, S1): this computer's STOP on another board, a cue
+   list running. The P1-M's STOP in its Timeline mode is the Timeline's: it
+   never releases the cue list. Out of it, STOP + RECORD is the emergency
+   stop and nothing says "cue list released" after it. */
+void SurfaceSim_Test::theP1mStopWithTheStopElsewhereKeepsItsTimelineAndChord()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    DeskRecord *desk = m_doc->deskRecord();
+    OutputRuleKeeper *rules = m_doc->outputRuleKeeper();
+    m_doc->showControl()->setGoGuardMs(0);
+    // This computer's STOP on another board (not plugged in now).
+    DeskRecord::Binding other;
+    other.identity = QStringLiteral("midi:Other Board");
+    other.device = QStringLiteral("Other Board");
+    other.plugin = QStringLiteral("MIDI");
+    other.channel = 50;
+    other.control = QStringLiteral("#50");
+    QVERIFY(desk->setBinding(DeskRecord::Stop, other));
+    QVERIFY(desk->universeOf(DeskRecord::Stop) != u);
+    // A cue list running.
+    ShowControl::Request go;
+    go.command = ShowControl::Go;
+    go.chaser = m_doc->showTree()->cueList(m_doc->controlMap()->runList())->chaser;
+    QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteRunTab));
+    for (int i = 0; i < 3; ++i)
+        m_doc->masterTimer()->timerTick();
+    Function *chaser = m_doc->function(go.chaser);
+    QVERIFY(chaser->isRunning());
+
+    // TRACK: the Timeline mode. A bare STOP is the Timeline's.
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    tl.playing = true;
+    QSignalSpy refused(desk, &DeskRecord::refused);
+    QVERIFY(p1m.tap(QStringLiteral("Stop")));
+    settle();
+    for (int i = 0; i < 3; ++i)
+        m_doc->masterTimer()->timerTick();
+    QVERIFY2(chaser->isRunning(), "the P1-M's STOP in its Timeline mode released the cue list");
+    QCOMPARE(tl.stops, 1);
+    for (const QList<QVariant> &r : std::as_const(refused))
+        QVERIFY2(!r.first().toString().contains(QStringLiteral("released")), qPrintable(r.first().toString()));
+    QVERIFY(!rules->emergencyStopped());
+
+    // Out of the Timeline: STOP + RECORD stops everything, and says nothing of a release.
+    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QVERIFY(bt->mode(u) != BoardTransport::Timeline);
+    refused.clear();
+    QVERIFY(p1m.press(QStringLiteral("Record")));
+    QVERIFY(p1m.press(QStringLiteral("Stop")));
+    settle();
+    QVERIFY(p1m.release(QStringLiteral("Stop")));
+    QVERIFY(p1m.release(QStringLiteral("Record")));
+    settle();
+    QVERIFY2(rules->emergencyStopped(), "STOP + RECORD did not stop with this computer's STOP elsewhere");
+    for (const QList<QVariant> &r : std::as_const(refused))
+        QVERIFY2(!r.first().toString().contains(QStringLiteral("cue list released")),
+                 qPrintable(QStringLiteral("said after the emergency stop: %1").arg(r.first().toString())));
+}
+
 /* Board Q375 (S4): the APC64's touch strip 8 jumps to the finger; the Grand
    Master takes a touch only near the lit dot. */
 void SurfaceSim_Test::theApc64TouchStripPicksUpNearTheDot()

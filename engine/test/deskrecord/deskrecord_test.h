@@ -86,6 +86,9 @@ private slots:
     void theFaderPort2StopNeedsShift();
     void theFaderPort2ShiftStopStopsWithTheStopElsewhere();
     void aBareStopReleasesTheCueListNeverTheEmergencyStop();
+    void aBareStopInAReplugDumpReleasesNothing();
+    void shiftOnOneBoardAndStopOnAnotherDoNothing();
+    void stopNeedsShiftOffWithTheStopElsewhereOnlySaysWhere();
     void theFaderPort2ReleaseNeedsShift();
     void theShiftGuardsAreTheShowsAndKeepTheDefault();
     void anOldShowsShiftStopGoesToEveryShiftBoard();

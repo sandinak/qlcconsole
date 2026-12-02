@@ -1212,6 +1212,94 @@ void DeskRecord_Test::aBareStopReleasesTheCueListNeverTheEmergencyStop()
     QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
 }
 
+/* Review S2 (Q397 A): a board plugged back dumps its keys' state; a STOP
+   "pressed" in that dump is no bare STOP -- the running list is not
+   released. GO's strict rule: a release, then a press. */
+void DeskRecord_Test::aBareStopInAReplugDumpReleasesNothing()
+{
+    D *desk = m_doc->deskRecord();
+    fpPatch();
+    QVERIFY(desk->isLive(D::Stop));
+    m_doc->controlMap()->setDumpWindowMs(5000);
+    m_doc->controlMap()->setDumpBurstMs(50);
+    quint32 act2 = 0;
+    const quint32 act1 = twoLists(&act2);
+    const ShowTree::CueList *list = m_doc->showTree()->cueList(act1);
+    QVERIFY(list != nullptr);
+    Function *chaser = m_doc->function(list->chaser);
+    m_doc->setMode(Doc::Operate);
+    ShowControl::Request go;
+    go.command = ShowControl::Go;
+    go.chaser = list->chaser;
+    QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteRunTab));
+    tick(3);
+    QVERIFY(chaser->isRunning());
+    QSignalSpy refused(desk, &D::refused);
+
+    // The board comes back and dumps Stop as "down".
+    emit m_doc->inputOutputMap()->inputDeviceConnected(0, QStringLiteral("MIDI"), QStringLiteral("APC MINI"));
+    QCoreApplication::processEvents();
+    send(0, kFpStop, 127);
+    tick(3);
+    QVERIFY2(chaser->isRunning(), "a replugged board's dump released the cue list");
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    // A real release, then a press: released.
+    QTest::qWait(100);
+    send(0, kFpStop, 0);
+    send(0, kFpStop, 127);
+    send(0, kFpStop, 0);
+    tick(3);
+    QVERIFY(!refused.isEmpty());
+    QVERIFY2(refused.last().first().toString().contains(QStringLiteral("cue list released")),
+             qPrintable(refused.last().first().toString()));
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+}
+
+/* Review N6: Shift held on one FaderPort and Stop pressed on another is not
+   the chord: the emergency stop never comes from two boards' keys. */
+void DeskRecord_Test::shiftOnOneBoardAndStopOnAnotherDoNothing()
+{
+    D *desk = m_doc->deskRecord();
+    fpPatch();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setInputPatch(1, m_stub->name(), QString(), 1));
+    QVERIFY(iom->setInputProfile(1, iom->inputPatch(0)->profileName()));
+    desk->rebind();
+    learn(D::Stop, 1, kFpStop);
+    QCOMPARE(desk->universeOf(D::Stop), 1u);
+    QSignalSpy fired(desk, &D::fired);
+    send(0, kFpShift, 127);
+    send(1, kFpStop, 127);
+    send(1, kFpStop, 0);
+    send(0, kFpShift, 0);
+    QCOMPARE(fired.count(), 0);
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+}
+
+/* Review N6: Stop needs Shift turned off on the FaderPort while this
+   computer's STOP is on another board: its Stop is one key there, so it
+   only says where STOP is -- no stop, no release. */
+void DeskRecord_Test::stopNeedsShiftOffWithTheStopElsewhereOnlySaysWhere()
+{
+    D *desk = m_doc->deskRecord();
+    fpPatch();
+    m_doc->controlMap()->setShiftGuardStop(QStringLiteral("PreSonus FaderPort 2"), ControlMap::GuardOff);
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(1, m_stub->name(), QString(), 1));
+    desk->rebind();
+    learn(D::Stop, 1, 50);
+    QSignalSpy fired(desk, &D::fired);
+    QSignalSpy refused(desk, &D::refused);
+    send(0, kFpShift, 127);
+    send(0, kFpStop, 127);
+    send(0, kFpStop, 0);
+    send(0, kFpShift, 0);
+    QCOMPARE(fired.count(), 0);
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    QCOMPARE(refused.count(), 1);
+    QVERIFY2(refused.first().first().toString().contains(QStringLiteral("this computer's STOP is on")),
+             qPrintable(refused.first().first().toString()));
+}
+
 void DeskRecord_Test::theFaderPort2ReleaseNeedsShift()
 {
     D *desk = m_doc->deskRecord();

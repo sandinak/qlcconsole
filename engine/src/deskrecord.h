@@ -606,6 +606,11 @@ private:
     bool bareStop(quint32 universe, quint32 channel, bool chord, bool elsewhere = false);
     /** Every running Show Tree cue list stopped as the Run tab's Stop; how many. */
     int releaseCueLists();
+    /** How many Stops of the last releaseCueLists() the double-GO guard held. */
+    int m_releaseHeld = 0;
+    /** A bare STOP's value is a replugged board's dump (ControlMap::isTriggerDump(),
+     *  GO's strict rule: a release, then a press); a release arms the next press. */
+    bool bareStopIsDump(quint32 universe, quint32 channel, uchar value);
     QTimer *m_gmSettle = nullptr;
     int m_motorAgainMs = 1200;
     QTimer *m_motorAgain = nullptr;

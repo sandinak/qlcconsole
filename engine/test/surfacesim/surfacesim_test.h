@@ -266,6 +266,7 @@ private slots:
      *  either order; Shift + STOP no longer does; a bare STOP says how; in
      *  the Timeline's hold the chord lets go of the Timeline's stop. */
     void theP1mStopIsStopAndRecordTogether();
+    void theP1mStopWithTheStopElsewhereKeepsItsTimelineAndChord();
     /** The APC64's touch strip 8, the Grand Master: a touch far from the
      *  lit dot changes nothing (down to 0 too), one near it follows, and
      *  the next touch picks up again; a sweep of where a touch starts. */
