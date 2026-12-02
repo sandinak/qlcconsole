@@ -133,7 +133,8 @@ from the Library lands in the tree right beside it.
   - **A cue**'s page is in four tabs under its header: **Edit** (number,
     name, **Text colour**, layers, cue looks), **Tracking** (mode, base,
     mix, includes, blocking, **Tracked in**, *Next cue receives*),
-    **Timing** (fades, hold, sub-cues, **At timecode**, skip, **Fast**) and
+    **Timing** (fades, hold, sub-cues, **At timecode**, skip, **Fast**,
+    **Spotter may resume**) and
     **Notes** (the note, **Needs work**, venue focus, **Focus This
     Cue…**), the same here as in the Workbench
     ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)).
@@ -1394,6 +1395,27 @@ long.
 - **Undo.** Each tick is one undo step.
 - **Saved with the show.** Off for every cue until you tick it. An older
   build opens the show as it was, without it.
+
+### Spotter may resume
+
+A cue that fires a **Burst** hazard (flame, CO₂, confetti) has a
+**Spotter may resume** tick on its **Timing** tab. It says what happens
+when the spotter lets go of **Hazard hold** while that cue is running
+(see [Hazards and arming](fixture-manager.md#hazards-and-arming)):
+
+- **Off — the safe default.** Let go, the hazard stops at once and stays
+  off for the rest of the cue, and through the cues it tracks on into.
+  The footer and the Run tab say **CO2 jet cut by its spotter — stays off
+  until the next standby call**. Pressing again does nothing until the
+  next standby call for it.
+- **On.** Each let-go still stops it at once, and each fresh press fires
+  it again while held. Use it when the spotter times several bursts within
+  one cue (a flame operator's hits on the beat). Each resume is logged.
+- **Only where it means something.** The tick shows only on a cue that
+  fires a Burst hazard. A hold down before the standby call never counts,
+  on or off.
+- **Undo.** Each tick is one undo step. **Saved with the show**; an older
+  build opens the show without it.
 
 ### Blocking
 

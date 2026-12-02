@@ -752,6 +752,12 @@ public:
      *  One undo step; false when nothing changed. */
     bool setCuesFast(const QList<quint32> &cueIds, bool on);
     bool isCueFast(quint32 cueId) const;
+    /** Board Q402: "Spotter may resume" on cues @a cueIds (Cue::
+     *  spotterResume): a Burst hazard they fire may fire again on a fresh
+     *  press of Hazard hold after a let-go mid-cue. One undo step; false
+     *  when nothing changed. Not on a look. */
+    bool setCuesSpotterResume(const QList<quint32> &cueIds, bool on);
+    bool isCueSpotterResume(quint32 cueId) const;
     /** The cues marked Needs work, in tree order. */
     QList<quint32> needsWorkCues() const;
     /** The show's own setting, read from Doc's programmer (false: none). */

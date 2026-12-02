@@ -1446,6 +1446,33 @@ bool ShowTreeController::isCueFast(quint32 cueId) const
     return c != nullptr && c->fast;
 }
 
+bool ShowTreeController::setCuesSpotterResume(const QList<quint32> &cueIds, bool on)
+{
+    const QString label = on ? (cueIds.count() == 1 ? tr("Let the spotter resume in cue")
+                                                    : tr("Let the spotter resume in %1 cues").arg(cueIds.count()))
+                             : (cueIds.count() == 1 ? tr("Spotter may not resume in cue")
+                                                    : tr("Spotter may not resume in %1 cues").arg(cueIds.count()));
+    return edit(label, [&](QList<Production> &ps) {
+        bool changed = false;
+        for (quint32 cueId : cueIds)
+        {
+            CueList *l = nullptr;
+            Cue *c = cueIn(ps, cueId, &l);
+            if (c == nullptr || l->looks || c->spotterResume == on)
+                continue;
+            c->spotterResume = on;
+            changed = true;
+        }
+        return changed;
+    });
+}
+
+bool ShowTreeController::isCueSpotterResume(quint32 cueId) const
+{
+    const Cue *c = cue(cueId);
+    return c != nullptr && c->spotterResume;
+}
+
 bool ShowTreeController::isCueNeedsWork(quint32 cueId) const
 {
     const Cue *c = cue(cueId);

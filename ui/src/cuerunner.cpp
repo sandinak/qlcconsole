@@ -648,13 +648,25 @@ void CueRunner::refreshHazards()
         QString state;
         if (k->hazardLive(id))
             state = tr("OUT NOW");
+        else if (burst && k->hazardCutBySpotter(id))
+            state = tr("CUT by its spotter — stays off until the next standby call");
+        else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallRefused)
+            state = tr("REFUSED — Hazard hold was down before the call: let go and press again");
+        else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallReady)
+            state = tr("READY — fires with the GO while held");
+        else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallStandby)
+            state = tr("STANDBY — the next cue fires it: hold Hazard hold");
         else if (burst)
-            state = k->hazardHeld() ? tr("HELD — fires with its cue") : tr("DISARMED — fires only while held");
+            state = k->hazardHeld() ? tr("HELD — counts only when pressed after its call")
+                                    : tr("DISARMED — fires only while held");
         else
             state = k->hazardsArmed() ? tr("ARMED — on from its next cue") : tr("DISARMED");
         lines << tr("%1 · %2 · %3").arg(fx->name(), burst ? tr("Burst") : tr("Running"), state);
     }
     m_hazardList->setText(lines.join(QLatin1Char('\n')));
+    const QString call = k != nullptr ? k->hazardCallText() : QString();
+    m_hazardCall->setText(call);
+    m_hazardCall->setVisible(!call.isEmpty());
     m_hazardBox->setVisible(!lines.isEmpty());
 }
 
@@ -1011,14 +1023,31 @@ void CueRunner::buildFullLayout()
         QFont tf = title->font();
         tf.setBold(true);
         title->setFont(tf);
-        title->setToolTip(tr("A Burst hazard fires only while the spotter's Hazard hold is held down; a "
-                             "Running one once their Hazard arm has armed it, until their Hazard kill. Set "
-                             "the controls in Connections ▸ Control surfaces ▸ This computer's desk."));
+        title->setToolTip(tr("A Burst hazard fires only while the spotter's Hazard hold is held down, "
+                             "pressed after its standby call; a Running one once their Hazard arm has "
+                             "armed it, until their Hazard kill. Set the controls in Connections ▸ "
+                             "Control surfaces ▸ This computer's desk."));
         hh->addWidget(title, 0, Qt::AlignTop);
+        QVBoxLayout *hv = new QVBoxLayout();
+        hv->setContentsMargins(0, 0, 0, 0);
+        hv->setSpacing(2);
+        /* Board Q402: the call to make, when the next cue fires a Burst
+           hazard -- standby, ready, or refused (held before the call). */
+        m_hazardCall = new QLabel(m_hazardBox);
+        m_hazardCall->setObjectName(QStringLiteral("crHazardCall"));
+        m_hazardCall->setWordWrap(true);
+        QFont cf = m_hazardCall->font();
+        cf.setBold(true);
+        m_hazardCall->setFont(cf);
+        m_hazardCall->setToolTip(tr("Call the spotter on standby when this shows. Their Hazard hold counts only "
+                                    "when pressed after the call: one held down before it (taped down) never "
+                                    "fires anything until it is let go and pressed again."));
+        hv->addWidget(m_hazardCall);
         m_hazardList = new QLabel(m_hazardBox);
         m_hazardList->setObjectName(QStringLiteral("crHazards"));
         m_hazardList->setWordWrap(true);
-        hh->addWidget(m_hazardList, 1);
+        hv->addWidget(m_hazardList);
+        hh->addLayout(hv, 1);
         v->addWidget(m_hazardBox);
         if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
             connect(k, &OutputRuleKeeper::hazardsChanged, this, &CueRunner::refreshHazards);

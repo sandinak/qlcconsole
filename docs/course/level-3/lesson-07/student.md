@@ -66,7 +66,9 @@ Roles: Driver, Navigator, Designer. Switch after each fixture.
    as it is. Fog, flame and strong lasers are **Hazards**: a click never
    fires them, and a GO fires them only as the **spotter** lets it. A
    flame or CO₂ jet (**Burst**) fires only while the spotter holds their
-   **Hazard hold** button; fog, haze and lasers (**Running**) once the
+   **Hazard hold** button, pressed after you call them on standby (the
+   footer shows the call; a button held down before it never counts); fog,
+   haze and lasers (**Running**) once the
    spotter has pressed **Hazard arm**, until **Hazard kill**. Why: the
    person who can see the stage decides, not the operator at the desk. A
    cue that reaches a hazard the spotter hasn't let fire skips it, and the

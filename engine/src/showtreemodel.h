@@ -343,6 +343,13 @@ namespace ShowTree
          *  follows too closely). This use's, like its number. Saved as
          *  NoMoveInBlack="1", which an older build ignores. */
         bool noMoveInBlack = false;
+        /** "Spotter may resume" (board Q402): a Burst hazard this cue fires
+         *  may fire again when its spotter, having let go of Hazard hold
+         *  mid-cue, presses it again. Off (the safe default): let go, it
+         *  stays off for the rest of the cue and the cues it tracks on
+         *  into. This use's, like its number. Saved as SpotterResume="1",
+         *  which an older build ignores. */
+        bool spotterResume = false;
         /** A focus-call cue (docs/design/FOCUS_REFINE_DESIGN.md section 7): GO plays its
          *  own looks as a preset and ARMS the show's focus calls; the
          *  controller's Start begins them, and leaving them goes on to the

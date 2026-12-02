@@ -330,6 +330,8 @@ private:
      *  armed, held or out now; hidden while the show has none. */
     QWidget *m_hazardBox = nullptr;
     QLabel *m_hazardList = nullptr;
+    /** Board Q402: the standby call (OutputRuleKeeper::hazardCallText()) */
+    QLabel *m_hazardCall = nullptr;
     void refreshHazards();
     QToolButton *m_go = nullptr;
     QToolButton *m_subGo = nullptr;

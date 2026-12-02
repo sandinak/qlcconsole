@@ -12145,14 +12145,19 @@ void App::updateHazardFooter()
     // Red while anything may fire; amber while one was skipped; grey at rest.
     const OutputRuleKeeper::HazardState st = k->hazardState();
     const QString colour = st == OutputRuleKeeper::HazardsDisarmed
-                               ? (k->hazardsSkipped().isEmpty() ? QStringLiteral("#909090") : QStringLiteral("#d08000"))
+                               ? (k->hazardsSkipped().isEmpty() && k->hazardCallText().isEmpty()
+                                          && k->hazardCutText().isEmpty()
+                                      ? QStringLiteral("#909090") : QStringLiteral("#d08000"))
                                : QStringLiteral("#d32f2f");
     setChipStyle(m_statusHazardLabel, QStringLiteral("QLabel { color: %1; font-weight: bold; }").arg(colour));
     m_statusHazardLabel->setProperty("hazardState", int(st));
     QStringList tip;
     tip << tr("The show's hazards fire only as the spotter lets them: a Burst (flame, CO2, confetti) "
               "while their Hazard hold is held down, a Running one (fog, haze, a laser) once their Hazard "
-              "arm has armed it, until their Hazard kill. A cue reached otherwise skips it.");
+              "arm has armed it, until their Hazard kill. A cue reached otherwise skips it.")
+        << tr("When the next cue fires a Burst, the chip gives the call: the spotter's Hazard hold counts only "
+              "when pressed after it (one held down before the call is refused), and fires for the whole cue "
+              "while held.");
     QStringList names;
     foreach (quint32 id, k->hazards())
         if (const Fixture *fx = m_doc->fixture(id))

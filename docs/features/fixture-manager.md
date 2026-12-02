@@ -1137,17 +1137,35 @@ next GO — the footer says **CO2 jet held — fire it from Run**. A GO during
 picked in **Behaves as**:
 
 - **Hazard — Burst** (flame, CO₂ jets, confetti, cannons, sparkulars,
-  pyro): the spotter's **deadman**. When a cue is reached by a run it
-  fires only if **Hazard hold is held down at that moment**, and only while it stays
-  held: let go, it is off that same frame. **Pressing it again within the
-  same cue fires again**: that is how a flame operator gives repeated
-  bursts. A Burst goes out at its cue's level at once (no fade). The Hold
-  counts for **15 seconds** at most: held longer (a stuck button, a weight
-  on it) it counts as let go — the footer says **Hold timed out — release
-  and press again**, and the next burst needs a fresh press. A cue reached
-  while the hold is up **skips** it — the footer
-  says **CO2 jet skipped — not held** — and a hold that comes after
-  fires nothing until a later cue is reached held.
+  pyro): the spotter's **deadman**, with a **standby call**:
+  - **The call.** When the cue the next GO runs fires a Burst hazard, the
+    footer and the Run tab's **Hazards** box show the call to make:
+    **Call: CO2 jet spotter, standby — hold Hazard hold** (several named
+    together). Call the spotter on standby.
+  - **Ready.** The spotter presses **Hazard hold** after the call: the
+    call reads **CO2 jet spotter READY — fires with the GO**.
+  - **Not held until the call.** A Hold that was already down when the
+    call appeared does not count — a button taped down never fires
+    anything. The call reads **Hazard hold was down before the call — let
+    go and press again** (REFUSED), and a GO then skips the hazard
+    (**CO2 jet skipped — Hazard hold not pressed after its standby
+    call**). Let go and press again: READY.
+  - **No time limit during its cue.** From the GO it fires while the Hold
+    is held, for as long as the cue that fires it is live — including the
+    cues after it that track it on, which still need the Hold. Letting go
+    cuts it the same frame. A Burst goes out at its cue's level at once
+    (no fade).
+  - **Let go mid-cue.** It stays off for the rest of that cue and the cues
+    it tracks on into — **CO2 jet cut by its spotter — stays off until the
+    next standby call** — unless the cue has **Spotter may resume** ticked
+    ([Show Tree](show-tree.md#spotter-may-resume)): then a fresh press
+    fires it again (a flame operator's repeated bursts). Off is the safe
+    default.
+  - **The end of its output** — a cue that sets it out, a stop, the
+    emergency stop, a Kill — ends it: the Hold no longer matters, and the
+    next standby call starts again.
+  - A cue reached while the Hold is up **skips** it — **CO2 jet skipped
+    — not held** — and a Hold that comes after fires nothing in that cue.
 - **Hazard — Running** (fog, haze, Class 3R/3B/4 lasers): **Hazard arm**
   arms it with one press, and it stays armed; each cue reached while
   armed sends its own level (tracking and includes count, so a hazer a
@@ -1182,16 +1200,19 @@ change re-reads every guess at once.
 
 **Where to see it.** The footer's **Hazards** chip, whenever the show has
 one: **DISARMED**, **ARMED** (the Running ones), **HELD** (the Hold is
-down), with what the last cue skipped; its tooltip lists each hazard and
-the last events, and a click opens the spotter's controls. The **Run**
-tab lists every hazard with its kind and state (**OUT NOW**, **HELD**,
-**ARMED**, **DISARMED**). Opening a show whose cues fire hazards says
+down), with the standby call, a cut, and what the last cue skipped; its
+tooltip lists each hazard and the last events, and a click opens the
+spotter's controls. The **Run** tab's **Hazards** box shows the call in
+bold over a line per hazard with its kind and state (**OUT NOW**,
+**STANDBY**, **READY**, **REFUSED**, **CUT**, **HELD**, **ARMED**,
+**DISARMED**). Opening a show whose cues fire hazards says
 how many stay off until the spotter lets them. Show Review errors when
 cues set a hazard and no Hazard hold (for a Burst) or Hazard arm (for a
 Running one) is set on this computer (**FIX-22**), and lists every
 hazard with its kind (**FIX-23**).
 
-**The log.** Every fire, skip, arm, kill and disarm is kept, with its
+**The log.** Every call, ready, refusal, cut, resume, fire, skip, arm,
+kill and disarm is kept, with its
 time, in the hazard log: the footer chip's tooltip shows the last ones,
 a Teaching show's GO log has every one, and with `qlcconsole --log -d 1`
 each is a `hazard:` line in `~/qlcconsole.log`.
@@ -1239,16 +1260,21 @@ APC64 — any MIDI button box):
    and its kind.
 6. In Operate, GO to a CO₂ cue **without** holding: the jet stays off and
    the footer says **CO2 jet skipped — not held**. Hold now: nothing.
-7. Hold **Hazard hold**, GO the next cue that sets the jet: it fires; let
-   go mid-cue: it stops at once; press again: it fires again. The chip
-   reads **HELD** while held. Push the jet up on the Simple Desk: nothing.
-8. Press **Hazard arm** (chip **ARMED**), GO the hazer's cue: it runs, and
+7. GO to the cue before the jet's: the footer reads **Call: CO2 jet
+   spotter, standby — hold Hazard hold**. Hold **Hazard hold**: **CO2 jet
+   spotter READY**. GO: it fires, and stays out as long as it is held; let
+   go mid-cue: it stops at once and stays off (**cut by its spotter**).
+   Push the jet up on the Simple Desk: nothing.
+8. Hold **Hazard hold** down *before* the call appears, then GO to the cue
+   before the jet's: the call says the Hold was down before it; GO the jet
+   cue: it stays off. Let go, press again, and the next jet cue fires.
+9. Press **Hazard arm** (chip **ARMED**), GO the hazer's cue: it runs, and
    stays on through the next cues. Press **Hazard kill**: it is off at
    once and the chip reads **DISARMED**.
-9. Arm again and GO the hazer on; unplug the board: everything is off
-   and disarmed. Plug it back in: nothing fires until armed again and a
-   cue sets it.
-10. Arm, then hit the emergency stop: disarmed. Open the show again:
+10. Arm again and GO the hazer on; unplug the board: everything is off
+    and disarmed. Plug it back in: nothing fires until armed again and a
+    cue sets it.
+11. Arm, then hit the emergency stop: disarmed. Open the show again:
     disarmed.
 
 ## Context menu

@@ -45,6 +45,9 @@
 #include "hazardfastpath.h"
 #include "controllerkeepalive.h"
 #include "showtreecontroller.h"
+#include "showcontrol.h"
+#include "surfacesetup.h"
+#include "surfaceboardlog.h"
 #include "chaserstep.h"
 #include "collection.h"
 #include "chaser.h"
@@ -193,23 +196,15 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
     m_runningLayer->setOnTop(true);
     m_burstLayer->setGate(&m_burstGate);
     m_runningLayer->setGate(&m_runningGate);
-    // The Hold let go and the Kill, from the input thread itself.
-    // The Hold held too long counts as let go (N3; 15 s).
-    m_holdLimitMs = qEnvironmentVariableIsSet("QLC_TEST_HAZARD_HOLD_MS")
-                        ? qMax(100, qEnvironmentVariableIntValue("QLC_TEST_HAZARD_HOLD_MS")) : 15000;
-    m_holdLimit = new QTimer(this);
-    m_holdLimit->setSingleShot(true);
-    connect(m_holdLimit, &QTimer::timeout, this, [this]() {
-        if (!m_hazardHold.exchange(false, std::memory_order_acq_rel))
-            return;
-        m_hazardHoldNeedsRelease.store(true, std::memory_order_relaxed);
-        m_holdShown = false;
-        m_holdTimedOut = true;
-        logHazard(tr("Hold timed out after %n s: release and press again", "", m_holdLimitMs / 1000));
-        logHazardOutputs(tr("Hold timed out"));
-        emitMachineryChanged();
-        emitHazardsChanged();
-    });
+    /* No time limit on the Hold (board Q402 A, replacing N3's 15 s): it
+       counts only when pressed after its standby call (updateHazardCall()),
+       and fires for as long as the cue that fires the hazard is live. */
+    // The standby call follows every command, step and edit of the show.
+    if (ShowControl *sc = doc->showControl())
+        connect(sc, &ShowControl::commandHandled, this, [this](const QString &, bool) { scheduleHazardCall(); },
+                Qt::QueuedConnection);
+    if (ShowTreeController *st = doc->showTree())
+        connect(st, &ShowTreeController::changed, this, [this]() { scheduleHazardCall(); });
     // This show's own (its InputOutputMap's): another Doc has its own.
     m_fast = doc->inputOutputMap()->hazardFastPath();
     m_fast->attach(&m_hazardHold, &m_hazardArmed, &m_hazardStep);
@@ -1076,6 +1071,7 @@ void OutputRuleKeeper::layHazards()
         applyHazards();
     if (changed)
         emitHazardsChanged();
+    scheduleHazardCall();
 }
 
 void OutputRuleKeeper::layHazardNow(quint32 fixtureId)
@@ -1321,13 +1317,22 @@ void OutputRuleKeeper::logHazardOutputs(const QString &why)
 
 void OutputRuleKeeper::setHazardHold(bool down)
 {
+    // Fresh only from up: a hold already down when its call came never counts.
+    const bool fresh = down && !m_holdDown;
+    const bool letGo = !down && m_holdDown;
+    m_holdDown = down;
     if (!down)
     {
-        m_holdLimit->stop();
         m_hazardHoldNeedsRelease.store(false, std::memory_order_relaxed);
         m_hazardHold.store(false, std::memory_order_release);
+        if (letGo)
+            holdLetGo();
         if (!m_holdShown)
+        {
+            if (letGo)
+                emitHazardsChanged();
             return;
+        }
         m_holdShown = false;
     }
     else
@@ -1335,16 +1340,405 @@ void OutputRuleKeeper::setHazardHold(bool down)
         // A Hold that was down through a disarm counts once let go of.
         if (m_hazardHoldNeedsRelease.load(std::memory_order_relaxed))
             return;
+        if (fresh)
+            holdPressed();
         if (m_hazardHold.exchange(true, std::memory_order_acq_rel) && m_holdShown)
             return;
         m_holdShown = true;
-        m_holdTimedOut = false;
-        /* A Hold held longer than a burst ever needs (N3) -- a stuck
-           button, a weight on it -- counts as let go. */
-        m_holdLimit->start(m_holdLimitMs);
     }
     logHazardOutputs(down ? tr("Hold held") : tr("Hold let go"));
     emitHazardsChanged();
+}
+
+void OutputRuleKeeper::holdPressed()
+{
+    QStringList ready, resumed;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        for (quint32 id : std::as_const(m_hazardOrder))
+        {
+            auto it = m_holdStates.find(id);
+            if (it == m_holdStates.end())
+                continue;
+            HoldState &st = it.value();
+            // Pressed after its call: the GO fires it.
+            if (st.called && !st.refused && spotterDown(id) && !m_cleared.contains(id))
+            {
+                m_cleared.insert(id);
+                st.clearedFor = st.calledFor;
+                ready << m_hazards.value(id).name;
+            }
+        }
+        /* Still granted after a let-go: its cue lets the spotter resume
+           (a cue that does not cut it at the let-go, holdLetGo()). */
+        for (auto it = m_burstGrant.constBegin(); it != m_burstGrant.constEnd(); ++it)
+            resumed << m_hazards.value(it.key()).name;
+    }
+    if (!ready.isEmpty())
+    {
+        const QString line = tr("%1 spotter ready: fires with the GO while Hazard hold is held")
+                                 .arg(ready.join(QStringLiteral(", ")));
+        logHazard(line);
+        logBoard(line);
+    }
+    for (const QString &name : std::as_const(resumed))
+    {
+        const QString line = tr("%1 resumed by its spotter").arg(name);
+        logHazard(line);
+        logBoard(line);
+    }
+}
+
+void OutputRuleKeeper::holdLetGo()
+{
+    QHash<quint32, quint32> live;          // granted -> the cue of its span
+    QHash<quint32, QString> names;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        // A refused call is a plain standby again: the next press counts.
+        for (auto it = m_holdStates.begin(); it != m_holdStates.end(); ++it)
+            it.value().refused = false;
+        for (auto it = m_burstGrant.constBegin(); it != m_burstGrant.constEnd(); ++it)
+        {
+            live.insert(it.key(), m_holdStates.value(it.key()).spanCue);
+            names.insert(it.key(), m_hazards.value(it.key()).name);
+        }
+    }
+    QList<quint32> cut;
+    QStringList resumable;
+    for (auto it = live.constBegin(); it != live.constEnd(); ++it)
+    {
+        if (spotterMayResume(it.value()))
+            resumable << names.value(it.key());
+        else
+            cut << it.key();
+    }
+    if (!cut.isEmpty())
+    {
+        {
+            QMutexLocker locker(&m_hazardMutex);
+            for (quint32 id : std::as_const(cut))
+            {
+                m_burstGrant.remove(id);
+                m_cleared.remove(id);
+                m_holdStates[id].cut = true;
+            }
+        }
+        applyHazards();
+    }
+    for (quint32 id : std::as_const(cut))
+    {
+        const QString line = tr("%1 cut by its spotter — stays off until the next standby call").arg(names.value(id));
+        logHazard(line);
+        logBoard(line);
+    }
+    for (const QString &name : std::as_const(resumable))
+    {
+        const QString line = tr("%1 cut by its spotter — its cue lets them resume: press Hazard hold again").arg(name);
+        logHazard(line);
+        logBoard(line);
+    }
+}
+
+quint32 OutputRuleKeeper::cueOfStep(quint32 chaserId, int step) const
+{
+    ShowTreeController *st = m_doc->showTree();
+    if (st == nullptr || step < 0)
+        return ShowTree::invalidId();
+    for (const ShowTree::Production &p : st->productions())
+        for (const ShowTree::CueList &l : p.lists)
+        {
+            if (l.looks || l.chaser != chaserId)
+                continue;
+            if (!l.isSubCues())
+                return st->cueOfStep(l.id, step);
+            return step < l.cues.count() ? l.cues.at(step).id : ShowTree::invalidId();
+        }
+    return ShowTree::invalidId();
+}
+
+QSet<quint32> OutputRuleKeeper::cuesAhead() const
+{
+    QSet<quint32> ahead;
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    if (st == nullptr || sc == nullptr)
+        return ahead;
+    QSet<quint32> mains;
+    for (const ShowTree::Production &p : st->productions())
+        for (const ShowTree::CueList &l : p.lists)
+        {
+            if (l.looks)
+                continue;
+            Chaser *c = qobject_cast<Chaser *>(m_doc->function(l.chaser));
+            if (c == nullptr)
+                continue;
+            const int standby = sc->standbyStep(c);
+            const quint32 next = standby >= 0 ? cueOfStep(c->id(), standby) : ShowTree::invalidId();
+            const quint32 now = c->isRunning() ? cueOfStep(c->id(), c->currentStepIndex()) : ShowTree::invalidId();
+            for (quint32 cue : { next, now })
+                if (cue != ShowTree::invalidId())
+                {
+                    ahead.insert(cue);
+                    if (!l.isSubCues())
+                        mains.insert(cue);
+                }
+        }
+    // A cue playing or on standby: its sub-cues too.
+    for (quint32 cue : std::as_const(mains))
+        if (const ShowTree::CueList *subs = st->cueList(st->subCueList(cue)))
+            for (const ShowTree::Cue &c : subs->cues)
+                ahead.insert(c.id);
+    return ahead;
+}
+
+bool OutputRuleKeeper::spotterMayResume(quint32 cueId) const
+{
+    ShowTreeController *st = m_doc->showTree();
+    if (st == nullptr || cueId == ShowTree::invalidId())
+        return false;
+    const ShowTree::Cue *c = st->cue(cueId);
+    return c != nullptr && c->spotterResume;
+}
+
+void OutputRuleKeeper::scheduleHazardCall()
+{
+    if (thread() != QThread::currentThread())
+    {
+        QMetaObject::invokeMethod(this, [this]() { scheduleHazardCall(); }, Qt::QueuedConnection);
+        return;
+    }
+    if (m_callPending)
+        return;
+    m_callPending = true;
+    QTimer::singleShot(0, this, [this]() {
+        if (m_callPending)
+            updateHazardCall();
+    });
+}
+
+void OutputRuleKeeper::resetHoldCalls()
+{
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        if (m_holdStates.isEmpty() && m_cleared.isEmpty())
+            return;
+        m_holdStates.clear();
+        m_cleared.clear();
+    }
+    scheduleHazardCall();
+}
+
+void OutputRuleKeeper::logBoard(const QString &line)
+{
+    const quint64 k = m_fast != nullptr ? m_fast->holdKey.load() : HazardFastPath::kNone;
+    if (k == HazardFastPath::kNone || m_doc->surfaceSetup() == nullptr || m_doc->surfaceSetup()->boardLog() == nullptr)
+        return;
+    m_doc->surfaceSetup()->boardLog()->note(quint32(k >> 32), tr("Hazard: %1").arg(line));
+}
+
+void OutputRuleKeeper::updateHazardCall()
+{
+    m_callPending = false;
+    if (m_clearing || m_shutDown)
+        return;
+    QHash<quint32, Hazard> hazards;
+    QList<quint32> order;
+    QHash<quint32, Reach> reach;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        hazards = m_hazards;
+        order = m_hazardOrder;
+        reach = m_reach;
+    }
+    bool anyBurst = false;
+    for (quint32 id : std::as_const(order))
+        anyBurst = anyBurst || (hazards.value(id).burst && !hazards.value(id).parked);
+    /* What the next GO -- or Sub GO -- fires: each Burst hazard and the
+       cue that fires it (tracking and includes in, as it would play). */
+    QHash<quint32, quint32> next;
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    auto add = [&](quint32 chaserId, int step, quint32 cue) {
+        const QHash<quint32, QByteArray> levels = hazardStepLevels(chaserId, step);
+        for (quint32 id : std::as_const(order))
+        {
+            const Hazard &h = hazards[id];
+            if (!h.burst || h.parked || next.contains(id))
+                continue;
+            const QByteArray v = levels.value(id);
+            if (std::any_of(v.cbegin(), v.cend(), [](char ch) { return ch != 0; }))
+                next.insert(id, cue);
+        }
+    };
+    if (anyBurst && st != nullptr && sc != nullptr)
+        for (const ShowTree::Production &p : st->productions())
+            for (const ShowTree::CueList &l : p.lists)
+            {
+                if (l.looks)
+                    continue;
+                Chaser *c = qobject_cast<Chaser *>(m_doc->function(l.chaser));
+                if (c == nullptr)
+                    continue;
+                if (!l.isSubCues())
+                {
+                    const int step = sc->standbyStep(c);
+                    if (step < 0)
+                        continue;
+                    const quint32 cue = st->cueOfStep(l.id, step);
+                    add(c->id(), step, cue);
+                    // The GO plays its first sub-cue with it.
+                    if (const ShowTree::CueList *subs = st->cueList(st->subCueList(cue)))
+                        if (!subs->cues.isEmpty() && m_doc->function(subs->chaser) != nullptr)
+                            add(subs->chaser, 0, subs->cues.first().id);
+                    continue;
+                }
+                // Sub GO: the next sub-cue of the cue that is playing.
+                const ShowTree::CueList *parent = st->listOfCue(l.subOf);
+                Chaser *pc = parent != nullptr ? qobject_cast<Chaser *>(m_doc->function(parent->chaser)) : nullptr;
+                if (pc == nullptr || !pc->isRunning() || !c->isRunning()
+                    || st->cueOfStep(parent->id, pc->currentStepIndex()) != l.subOf)
+                    continue;
+                const int step = sc->standbyStep(c);
+                if (step >= 0 && step < l.cues.count())
+                    add(c->id(), step, l.cues.at(step).id);
+            }
+    /* Firing now, or about to from a step just reached held (its grant on
+       its way): its span, no call -- a cue that tracks it on keeps it. */
+    QSet<quint32> inSpan;
+    for (auto it = reach.constBegin(); it != reach.constEnd(); ++it)
+    {
+        if (!it.value().held || it.value().cleared.isEmpty())
+            continue;
+        const QHash<quint32, QByteArray> levels = hazardStepLevels(it.key(), it.value().step);
+        for (quint32 id : it.value().cleared)
+        {
+            const QByteArray v = levels.value(id);
+            if (std::any_of(v.cbegin(), v.cend(), [](char ch) { return ch != 0; }))
+                inSpan.insert(id);
+        }
+    }
+    const QSet<quint32> ahead = cuesAhead();
+    QStringList standby, refused;
+    bool changed = false;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        for (quint32 id : std::as_const(order))
+        {
+            const bool live = m_burstGrant.contains(id) || inSpan.contains(id);
+            const bool callNow = next.contains(id) && !live && !m_holdStates.value(id).cut;
+            if (!callNow && !m_holdStates.contains(id))
+                continue;
+            HoldState &h = m_holdStates[id];
+            if (callNow)
+            {
+                const quint32 cue = next.value(id);
+                if (h.called && h.calledFor == cue)
+                    continue;           // the same call, still standing
+                // A new call: only a press from now on counts.
+                h.called = true;
+                h.calledFor = cue;
+                h.refused = spotterDown(id);
+                m_cleared.remove(id);
+                h.clearedFor = ShowTree::invalidId();
+                (h.refused ? refused : standby) << hazards.value(id).name;
+                changed = true;
+            }
+            else if (h.called)
+            {
+                h.called = false;
+                h.refused = false;
+                h.calledFor = ShowTree::invalidId();
+                changed = true;
+                // Its cue gone by without firing it: the press is spent.
+                if (!live && !ahead.contains(h.clearedFor))
+                {
+                    m_cleared.remove(id);
+                    h.clearedFor = ShowTree::invalidId();
+                }
+            }
+        }
+    }
+    if (!standby.isEmpty())
+    {
+        const QString line = tr("Call: %1 spotter, standby — hold Hazard hold").arg(standby.join(QStringLiteral(", ")));
+        logHazard(line);
+        logBoard(line);
+    }
+    if (!refused.isEmpty())
+    {
+        const QString line = tr("Call: %1 spotter — Hazard hold was down before the call — let go and press again")
+                                 .arg(refused.join(QStringLiteral(", ")));
+        logHazard(line);
+        logBoard(line);
+    }
+    if (changed)
+        emitHazardsChanged();
+}
+
+OutputRuleKeeper::HoldCall OutputRuleKeeper::hazardHoldCall(quint32 fixtureId) const
+{
+    QMutexLocker locker(&m_hazardMutex);
+    auto it = m_holdStates.constFind(fixtureId);
+    if (it == m_holdStates.constEnd() || !it.value().called)
+        return NoCall;
+    if (it.value().refused)
+        return CallRefused;
+    return m_cleared.contains(fixtureId) && spotterDown(fixtureId) ? CallReady : CallStandby;
+}
+
+QList<quint32> OutputRuleKeeper::hazardsCalled() const
+{
+    QList<quint32> out;
+    QMutexLocker locker(&m_hazardMutex);
+    for (quint32 id : m_hazardOrder)
+        if (m_holdStates.value(id).called)
+            out << id;
+    return out;
+}
+
+QString OutputRuleKeeper::hazardCallText() const
+{
+    QStringList standby, ready, refused;
+    for (quint32 id : hazardsCalled())
+    {
+        const Fixture *fx = m_doc->fixture(id);
+        const QString name = fx != nullptr ? fx->name() : tr("A hazard");
+        switch (hazardHoldCall(id))
+        {
+            case CallStandby: standby << name; break;
+            case CallReady: ready << name; break;
+            case CallRefused: refused << name; break;
+            case NoCall: break;
+        }
+    }
+    QStringList parts;
+    if (!refused.isEmpty())
+        parts << tr("Call: %1 spotter — Hazard hold was down before the call — let go and press again")
+                     .arg(refused.join(QStringLiteral(", ")));
+    if (!standby.isEmpty())
+        parts << tr("Call: %1 spotter, standby — hold Hazard hold").arg(standby.join(QStringLiteral(", ")));
+    if (!ready.isEmpty())
+        parts << tr("%1 spotter READY — fires with the GO").arg(ready.join(QStringLiteral(", ")));
+    return parts.join(QStringLiteral(" · "));
+}
+
+bool OutputRuleKeeper::hazardCutBySpotter(quint32 fixtureId) const
+{
+    QMutexLocker locker(&m_hazardMutex);
+    return m_holdStates.value(fixtureId).cut;
+}
+
+QString OutputRuleKeeper::hazardCutText() const
+{
+    QStringList names;
+    for (quint32 id : hazards())
+        if (hazardCutBySpotter(id))
+            if (const Fixture *fx = m_doc->fixture(id))
+                names << fx->name();
+    if (names.isEmpty())
+        return QString();
+    return tr("%1 cut by its spotter — stays off until the next standby call").arg(names.join(QStringLiteral(", ")));
 }
 
 void OutputRuleKeeper::armHazards()
@@ -1376,6 +1770,7 @@ void OutputRuleKeeper::killHazards()
         any = !m_reach.isEmpty() || !m_burstGrant.isEmpty() || !m_runningGrant.isEmpty();
     }
     revokeHazards();
+    resetHoldCalls();
     logHazard(any ? tr("Kill: every hazard off, disarmed") : tr("Kill pressed (nothing was armed)"));
     emitHazardsChanged();
 }
@@ -1397,6 +1792,8 @@ void OutputRuleKeeper::disarmHazards(const QString &why)
         m_runningGrant.clear();
     }
     m_hazardStep.fetch_add(1, std::memory_order_acq_rel);
+    // The hold no longer matters: the next standby call starts afresh.
+    resetHoldCalls();
     if (!armed && !held && !granted)
         return;
     if (thread() != QThread::currentThread())
@@ -1420,6 +1817,7 @@ void OutputRuleKeeper::disarmHazards(const QString &why)
 void OutputRuleKeeper::revokeHazards()
 {
     m_hazardStep.fetch_add(1, std::memory_order_acq_rel);
+    resetHoldCalls();
     {
         QMutexLocker locker(&m_hazardMutex);
         if (m_reach.isEmpty() && m_burstGrant.isEmpty() && m_runningGrant.isEmpty())
@@ -1554,6 +1952,7 @@ void OutputRuleKeeper::hazardStepReached(Chaser *chaser, int step)
             /* Every step of a list that has a reach closes the grants (N6): a
                grant worked out for the step before never opens under this one. */
             close = had;
+            r.cleared = m_cleared;      // whom the Hold counts for, as reached
             m_reach.insert(chaserId, r);
         }
     }
@@ -1620,6 +2019,7 @@ void OutputRuleKeeper::noteUnrunStep(quint32 chaserId)
     QHash<quint32, int> why;
     for (quint32 id : std::as_const(skipped))
         why.insert(id, 2);
+    scheduleHazardCall();
     if (skipped == m_hazardsSkipped && why == m_hazardSkippedBurst)
         return;
     m_hazardsSkipped = skipped;
@@ -1710,12 +2110,21 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
     QHash<quint32, Reach> reach;
     QHash<quint32, Hazard> hazards;
     QList<quint32> order;
+    QSet<quint32> cutNow;
     {
         QMutexLocker locker(&m_hazardMutex);
         reach = m_reach;
         hazards = m_hazards;
         order = m_hazardOrder;
+        for (auto it = m_holdStates.constBegin(); it != m_holdStates.constEnd(); ++it)
+            if (it.value().cut)
+                cutNow.insert(it.key());
     }
+    const QSet<quint32> ahead = cuesAhead();
+    /* Each Burst a current step sets (its span goes on), and the cue
+       that fires each one granted (board Q402 A). */
+    QSet<quint32> setNow;
+    QHash<quint32, quint32> burstCue;
     QHash<quint32, QByteArray> burst, running;
     QHash<quint32, uint> runningMs;
     QSet<quint32> granting;
@@ -1741,17 +2150,25 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
                 any = any || ch != 0;
             if (!any)
                 continue;           // the cue sets it to 0, or not at all: 0
+            if (h.burst)
+                setNow.insert(id);
+            /* A Burst: held as it was reached, by a press after its standby
+               call (or in its span), and not cut by its spotter since. */
+            const bool counted = it.value().cleared.contains(id) && !cutNow.contains(id);
             const bool let = run && !it.value().blind && !h.parked
-                             && (h.burst ? it.value().held : it.value().armed);
+                             && (h.burst ? it.value().held && counted : it.value().armed);
             if (!let)
             {
-                if (it.key() == stepped && !h.parked && !skipped.contains(id))
+                // Cut by its spotter: said as that, not as a skip.
+                if (it.key() == stepped && !h.parked && !skipped.contains(id) && !(h.burst && cutNow.contains(id)))
                 {
                     skipped << id;
-                    skippedWhy.insert(id, !run ? 2 : h.burst ? 0 : 1);
+                    skippedWhy.insert(id, !run ? 2 : h.burst ? (it.value().held ? 3 : 0) : 1);
                 }
                 continue;
             }
+            if (h.burst && !burstCue.contains(id))
+                burstCue.insert(id, cueOfStep(it.key(), it.value().step));
             if (!h.burst)
                 runningMs.insert(id, fade);
             QHash<quint32, QByteArray> &into = h.burst ? burst : running;
@@ -1790,6 +2207,33 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
             from.insert(it.key(), m_runningGrant.value(it.key(), QByteArray(it.value().size(), 0)));
         m_runningFrom = from;
         m_runningFadeMs = runningMs;
+        /* The spans (board Q402 A): a Burst granted keeps its Hold counted
+           for as long as a current step sets it -- tracking on included;
+           one whose cue no longer sets it is over, cut or not. A press for
+           a call whose cue is still to come stays counted. */
+        QSet<quint32> cleared;
+        for (auto it = burst.constBegin(); it != burst.constEnd(); ++it)
+        {
+            HoldState &h = m_holdStates[it.key()];
+            if (!m_burstGrant.contains(it.key()) || h.spanCue == ShowTree::invalidId())
+                h.spanCue = burstCue.value(it.key(), ShowTree::invalidId());
+            h.clearedFor = h.spanCue;
+            cleared.insert(it.key());
+        }
+        for (quint32 id : std::as_const(m_cleared))
+            if (!burst.contains(id) && !setNow.contains(id) && ahead.contains(m_holdStates.value(id).clearedFor))
+                cleared.insert(id);
+        for (auto it = m_holdStates.begin(); it != m_holdStates.end(); ++it)
+        {
+            HoldState &h = it.value();
+            if (h.cut && !setNow.contains(it.key()))
+                h.cut = false;
+            if (!burst.contains(it.key()) && !h.cut)
+                h.spanCue = ShowTree::invalidId();
+            if (!cleared.contains(it.key()))
+                h.clearedFor = ShowTree::invalidId();
+        }
+        m_cleared = cleared;
         m_burstGrant = burst;
         m_runningGrant = running;
         m_granting = granting;
@@ -1800,6 +2244,8 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
     for (quint32 id : std::as_const(skipped))
         logHazard(skippedWhy.value(id) == 2 ? tr("%1 held: not fired from Run").arg(hazards.value(id).name)
                   : skippedWhy.value(id) == 0 ? tr("%1 skipped: not held").arg(hazards.value(id).name)
+                  : skippedWhy.value(id) == 3 ? tr("%1 skipped: Hazard hold not pressed after its standby call")
+                                                    .arg(hazards.value(id).name)
                                               : tr("%1 skipped: not armed").arg(hazards.value(id).name));
     if (stepped != Function::invalidId() && (skipped != m_hazardsSkipped || skippedWhy != m_hazardSkippedBurst))
     {
@@ -1808,24 +2254,29 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
         emitMachineryChanged();
     }
     logHazardOutputs(tr("cue reached"));
+    // The next cue's call, now that this step is in.
+    updateHazardCall();
     emitHazardsChanged();
 }
 
 QString OutputRuleKeeper::hazardSkippedText() const
 {
-    QStringList notHeld, notArmed, notRun;
+    QStringList notHeld, notArmed, notRun, notCalled;
     for (quint32 id : m_hazardsSkipped)
     {
         const Fixture *fx = m_doc->fixture(id);
         const QString name = fx != nullptr ? fx->name() : tr("A hazard");
         const int why = m_hazardSkippedBurst.value(id);
-        (why == 2 ? notRun : why == 0 ? notHeld : notArmed) << name;
+        (why == 2 ? notRun : why == 0 ? notHeld : why == 3 ? notCalled : notArmed) << name;
     }
     QStringList parts;
     if (!notRun.isEmpty())
         parts << tr("%1 held — fire it from Run").arg(notRun.join(QStringLiteral(", ")));
     if (!notHeld.isEmpty())
         parts << tr("%1 skipped — not held").arg(notHeld.join(QStringLiteral(", ")));
+    if (!notCalled.isEmpty())
+        parts << tr("%1 skipped — Hazard hold not pressed after its standby call")
+                     .arg(notCalled.join(QStringLiteral(", ")));
     if (!notArmed.isEmpty())
         parts << tr("%1 skipped — not armed").arg(notArmed.join(QStringLiteral(", ")));
     return parts.join(QStringLiteral(" · "));
@@ -1861,8 +2312,12 @@ QString OutputRuleKeeper::hazardChipText() const
             break;
     }
     QString text = tr("Hazards: %1").arg(state);
-    if (m_holdTimedOut)
-        text += QStringLiteral(" · ") + tr("Hold timed out — release and press again");
+    const QString call = hazardCallText();
+    if (!call.isEmpty())
+        text += QStringLiteral(" · ") + call;
+    const QString cut = hazardCutText();
+    if (!cut.isEmpty())
+        text += QStringLiteral(" · ") + cut;
     const QString skipped = hazardSkippedText();
     if (!skipped.isEmpty())
         text += QStringLiteral(" · ") + skipped;
