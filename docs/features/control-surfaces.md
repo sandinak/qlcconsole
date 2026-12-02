@@ -283,6 +283,12 @@ can check a desk against them.
    else while it is held does not turn the release into a Stop of something
    else.
 
+10. **A board's STOP alone is an ordinary stop; the emergency stop takes
+   two controls** (board Q397). The printed STOP key pressed alone releases
+   the running cue lists with their fade out (never ALL OFF, never a
+   Blackout); **Shift + STOP**, or the board's chord, is the emergency stop
+   ([A stop is never one control](#a-stop-is-never-one-control)).
+
 After an emergency stop, one press of a GO button on a desk starts the list
 again. That is by design (rule 6); the pad needs two controls to come back,
 a desk does not.
@@ -563,11 +569,23 @@ its Shift; the **FaderPort 2**'s is its own. Blackout is held instead
 
 ### A stop is never one control
 
-A board's stop is never on a single control that a hand can hit by accident.
-Each board asks for two, said in its own words in the footer when you press
-the stop's key alone (the keyboard's and the footer's stop stay one press):
+A board's emergency stop is never on a single control that a hand can hit
+by accident. Each board asks for two (the keyboard's and the footer's stop
+stay one press).
 
-| Board | The stop | A key alone |
+**The printed STOP key alone is an ordinary stop** (board Q397): it releases
+the running cue lists as the Run tab's **Stop** does, each fading out with
+its cues' fade out. It is never ALL OFF, never a Blackout and never the
+emergency stop, and the STOP lamp does not light for it (that lamp is the
+emergency stop's). The footer says *FaderPort: cue list released. Shift +
+STOP stops everything.* (a chord board says its chord). With nothing
+running: in Operate the footer says the board's chord, in Design nothing
+happens and nothing is said. A mixer board's STOP in its Timeline mode (the
+P1-M's TRACK) keeps its Timeline meaning. The same STOP pressed while this
+computer's STOP is on another board releases the lists too; with **Shift**
+held it is the emergency stop wherever the STOP role is.
+
+| Board | The emergency stop | In Operate with nothing running, a key alone says |
 |---|---|---|
 | **FaderPort 2** | **Shift + Stop** | *FaderPort: Shift+Stop stops.* |
 | **APC mini mk2** | **Shift + Scene 8** (printed *Stop All Clips*). **Shift** is a Shift. After a stop **Shift + Scene 1** releases it | *APC mini: Shift + Scene 8 stops.* |
@@ -1961,8 +1979,8 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    tab's. *Expect:* *Not fired…armed.* Select that list in the Show Tree and
    press again: *Expect:* it fires.
 4. **The stop takes two keys.** Start a scene. Press **STOP ALL CLIPS**
-   alone. *Expect:* nothing stops; the footer says *APC40: Shift + Stop All
-   Clips stops.* Hold **Shift** and press **STOP ALL CLIPS**. *Expect:* ALL
+   alone in Operate, no cue list running. *Expect:* nothing stops; the footer says *APC40: Shift + Stop All
+   Clips stops.* (A running cue list is released instead: board Q397.) Hold **Shift** and press **STOP ALL CLIPS**. *Expect:* ALL
    OFF. Press **PLAY** alone. *Expect:* the stop stays; the footer says
    *APC40: stopped. Shift + Play releases the stop.* Hold **Shift** and press
    **PLAY**. *Expect:* released, GO.
@@ -2041,7 +2059,8 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    Log…** open and **Copy** the log for a bug report if a fader still acts
    only some of the time.
 4. **The stop takes two keys.** In Design, with **X7** lit (Colour), start
-   a scene. Press **X10** alone. *Expect:* nothing stops; the footer says
+   a scene. Press **X10** alone. *Expect:* nothing stops (a running cue
+   list is released: board Q397); in Operate the footer says
    *MaizeDMX: X10 + X9 stops.* Press **X9** alone. *Expect:* nothing stops;
    **X9** lights (Move). Press **X7** to go back to Colour.
 5. Hold **X10** and press **X9**. *Expect:* ALL OFF; **X7** stays lit (still
@@ -2068,8 +2087,13 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    and **Record** as the show says; **Stop** is lit while ALL OFF holds.
 6. Press **Play**, then **Rewind**. *Expect:* GO fires the Run tab's list,
    Back steps back.
-7. Press **Stop** alone. *Expect:* nothing stops; the footer says *FaderPort:
-   Shift+Stop stops.* and the Stop lamp stays dim.
+7. In Operate with no cue list running, press **Stop** alone. *Expect:*
+   nothing stops; the footer says *FaderPort: Shift+Stop stops.* and the
+   Stop lamp stays dim. In Design it does nothing and says nothing. GO a
+   cue list and press **Stop** alone (board Q397). *Expect:* the list fades
+   out over its fade out (not a cut), the footer says *FaderPort: cue list
+   released. Shift + STOP stops everything.*, there is no ALL OFF and the
+   Stop lamp stays dim; the next GO plays as usual.
 8. Hold **Shift** and press **Stop**. *Expect:* ALL OFF (the footer says
    *held: emergency stop*); the Stop lamp is lit.
 9. Press **Play** alone. *Expect:* the show does not restart; the footer says
@@ -2114,9 +2138,10 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    says *Shift held (FaderPort)* and *Shift let go (FaderPort)*.
 18. **Shift+Stop with STOP on another board** (bench 9). Plug in another
    board that takes this computer's STOP (the MaizeDMX), so the footer
-   says STOP is on it. On the FaderPort press **Stop** alone. *Expect:*
-   nothing stops; the footer says this computer's STOP is on the other
-   board. Hold **Shift** and press **Stop**. *Expect:* ALL OFF; the Board
+   says STOP is on it. With nothing running, on the FaderPort press
+   **Stop** alone. *Expect:* nothing stops; the footer says this
+   computer's STOP is on the other board. (With a cue list running it is
+   released.) Hold **Shift** and press **Stop**. *Expect:* ALL OFF; the Board
    Log says *STOP with Shift held: stop (this computer's STOP is on …)*.
 19. **The motor after a plug** (bench 9). Set the Grand Master to about
    50 %, unplug the FaderPort, push its fader to the top, plug it back
@@ -2140,8 +2165,11 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    value).
 4. Hold **Shift**, press **Stop**, let go of both. *Expect:* **IN** *Note
    70 on (Shift)*, *Note 93 on (Stop)* and **--** *Shift held (FaderPort)* then *STOP with Shift held: stop*;
-   the show stops. Press **Stop** alone. *Expect:* **--** *STOP refused:
-   Shift … is not held* and the footer says *FaderPort: Shift+Stop stops.*
+   the show stops. In Operate, nothing running, press **Stop** alone.
+   *Expect:* **--** *STOP alone: nothing running to release (Shift is not
+   held)* and the footer says *FaderPort: Shift+Stop stops.* With a list
+   running: **--** *STOP alone: 1 cue list(s) released (not the emergency
+   stop)*.
 5. Turn the knob a few clicks each way.
 6. **Copy** the log: it is what a bug report about the FaderPort needs.
 
@@ -2160,8 +2188,9 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    line off).
 4. With a cue list on the Run tab, press **Pad 4**. *Expect:* GO; the pad
    bright green while the cue runs. Press **Pad 3**. *Expect:* Back.
-5. Press **Pad 8** alone. *Expect:* nothing stops; the footer says *LPD8
-   mk2: Pad 1 + Pad 8 stops.* Hold **Pad 1**, press **Pad 8**. *Expect:* the
+5. In Operate, nothing running, press **Pad 8** alone. *Expect:* nothing
+   stops; the footer says *LPD8 mk2: Pad 1 + Pad 8 stops.* (A running cue
+   list is released: board Q397.) Hold **Pad 1**, press **Pad 8**. *Expect:* the
    show stops (ALL OFF), **Pad 8** bright red. Press **Pad 4** alone.
    *Expect:* the stop stays and the footer says *LPD8 mk2: stopped. Pad 1 +
    Pad 4 releases the stop.* Hold **Pad 1** and press **Pad 4**. *Expect:* released, GO.
@@ -2241,8 +2270,10 @@ Unplug the board first if it is plugged in.
    1-8* again. **CHANNEL ▶** moves by one: *Cues · 2-9*; **◀ CHANNEL** back.
 10. **GO and Back.** Press **PLAY**. *Expect:* GO on the Run tab's list.
    Press **REW**. *Expect:* Back.
-11. **The stop takes two keys.** Press **STOP** alone. *Expect:* nothing
-    stops; the footer says *P1-M: STOP + RECORD stops.* Press **STOP** and
+11. **The stop takes two keys.** In Operate, nothing running, press
+    **STOP** alone. *Expect:* nothing stops; the footer says *P1-M: STOP +
+    RECORD stops.* (A running cue list is released, outside the Timeline
+    mode: board Q397.) Press **STOP** and
     **RECORD** together (either first), on any touchscreen layer. *Expect:*
     ALL OFF. **SHIFT + STOP** does not stop. Press **PLAY** alone. *Expect:* the
     stop stays; *P1-M: stopped. Shift+Play releases the stop.* Hold
