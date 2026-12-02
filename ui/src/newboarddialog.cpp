@@ -15,8 +15,6 @@
   limitations under the License.
 */
 
-#ifndef DESKSETUPWINDOW_H
-
 #include <QButtonGroup>
 #include <QDialogButtonBox>
 #include <QLabel>

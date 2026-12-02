@@ -15,8 +15,6 @@
   limitations under the License.
 */
 
-#ifndef DESKSETUPWINDOW_H
-
 #ifndef NEWBOARDDIALOG_H
 #define NEWBOARDDIALOG_H
 
