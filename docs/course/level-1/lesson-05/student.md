@@ -62,7 +62,7 @@ may want it for the check.
 ## Steps
 
 1. **File ▸ Open** → `lesson-1-5-start.qlcc`.
-2. Click the **Run** tab (⇧⌘8); open **View ▸ Rig Overview** (⇧⌘R)
+2. Click the **Run** tab (⇧⌘7); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. Click **Operate** at the top right. The Run tab shows **LIVE**.
 

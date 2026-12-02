@@ -62,7 +62,7 @@ Roles: **Driver** (mouse), **Navigator** (reads each step), **Designer**
 
    {% include inapp.html do="Save under a new name" path="File ▸ Save As…" see="Type the name, click **Save**. The window title shows the new name; the lesson file stays as it came." %}
 
-3. Click the **Show Tree** tab (⇧⌘5).
+3. Click the **Show Tree** tab (⇧⌘4).
 4. **View ▸ Rig Overview** (⇧⌘R), beside the Show Tree. The footer reads
    *No outputs: preview only*: expected in class.
 
@@ -97,7 +97,7 @@ Roles: **Driver** (mouse), **Navigator** (reads each step), **Designer**
 12. **+ Cue**, `Chorus`, **Return**.
 13. Drag **Steps** onto the dashed box, then **Magenta** and **Full** onto
     its row.
-14. Click the **Run** tab (⇧⌘8) and press **GO** (or Space) three times.
+14. Click the **Run** tab (⇧⌘7) and press **GO** (or Space) three times.
     If a line offers **Switch to Operate**, close it with **×**.
 
     ![The Run tab](../../images/lesson-1-1/run-tab.png)

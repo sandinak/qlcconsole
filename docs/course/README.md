@@ -10,13 +10,15 @@ A course for high-school show choir tech crews: from "why does a show
 have lighting?" to programming and running a real show in **qlcconsole**, on a
 virtual copy of a show choir stage.
 
-> **Status (2026-11-02):** **Level 0** (8 lessons: seven short lighting
-> concepts lessons, then the virtual stage), **Level 1** (5 lessons and
-> the Level 1 check), **Level 2** (7 lessons and the Level 2 check) and
-> all ten **Level 3** lessons (3.1 to 3.9 and
-> the optional 3.10) are written; 3.1, 3.2 and 3.4 have a Part 3 that waits on the real rig. Every app step of the written lessons is
-> checked by the course test on qlcconsole 0.4.0. The pictures of Levels
-> 0, 1, 2 and 3 were taken on it; photos of real hardware are marked in the lessons.
+> **Status (2026-11-29, qlcconsole 0.5.2):** **Levels 0, 1 and 2 are ready**:
+> every app step is checked by the course test on 0.5.2, and their pictures
+> (Level 0 and Lesson 0.8, Levels 1 and 2) were retaken on it. **Level 0**
+> has 8 lessons (seven short lighting concepts lessons, then the virtual
+> stage), **Level 1** 5 lessons and the Level 1 check, **Level 2** 7 lessons
+> and the Level 2 check. All ten **Level 3** lessons (3.1 to 3.9 and the
+> optional 3.10) are written, but Level 3 is not ready: the Part 3 of 3.1,
+> 3.2 and 3.4 waits on the real rig, and 3.3, 3.7 and 3.10 have no pictures from 0.5.2
+> yet. Photos of real hardware are marked in the lessons.
 
 ## Start here
 

@@ -40,7 +40,7 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
 **On Windows or Linux:** where it says ⌘, press **Ctrl**.
 
 1. **File ▸ Open** → `lesson-3-8-start.qlcc` (Lesson 3.5's finish). Open
-   the **Show Tree** tab (⇧⌘5) and **View ▸ Rig Overview** (⇧⌘R).
+   the **Show Tree** tab (⇧⌘4) and **View ▸ Rig Overview** (⇧⌘R).
 2. Click **Spring Show**. In **Numbering**, pick **Show.Part.Iteration**.
    - *You should see:* the song's cues fold under a header, **1**.
 
@@ -84,7 +84,7 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
    - *You should see:* **Hush** marked **override** in the tree, and a
      button for it on the Virtual Console (⇧⌘6).
 9. **File ▸ Save As** → `Lesson3-8-yourname.qlcc`.
-10. Click **Operate**. In the **Run** tab (⇧⌘8), double-click **1.0.8 Button**: the
+10. Click **Operate**. In the **Run** tab (⇧⌘7), double-click **1.0.8 Button**: the
     list jumps there. Then **GO**.
     - *You should see:* **2.0.1 Slow Dance**: blue cyc, amber lanterns,
       and none of the Button's red.

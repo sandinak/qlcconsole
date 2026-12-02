@@ -86,7 +86,7 @@ our rig). Switch roles after each correction.
      too.
 
      ![The Fixtures tab: the washes and the lanterns with their new icons](../../images/lesson-3-3/symbols-fixtures.png)
-8. Click the **Show Tree** tab (⇧⌘5) and open the Library's groups.
+8. Click the **Show Tree** tab (⇧⌘4) and open the Library's groups.
    - *You should see:* the same icons there: the app uses one icon per
      fixture everywhere.
 

@@ -59,7 +59,7 @@ Switch roles after each part.
 
 1. Open qlcconsole, choose **File ▸ Open** and open
    `lesson-2-7-start.qlcc` (where Lesson 2.6 finished).
-2. Click the **Show Tree** tab (⇧⌘5) and open **View ▸ Rig Overview**
+2. Click the **Show Tree** tab (⇧⌘4) and open **View ▸ Rig Overview**
    (⇧⌘R) beside it.
 
 ### The sub-cues
@@ -90,7 +90,7 @@ Switch roles after each part.
 
 ### Play it
 
-10. In the **Run** tab (⇧⌘8), click **1.0.2 Chorus** to load it, then
+10. In the **Run** tab (⇧⌘7), click **1.0.2 Chorus** to load it, then
     press **GO**.
     - *You should see:* the chorus, and **1.0.2.1 Chorus** with it: the
       first sub-cue plays with GO. The lanterns are dark.

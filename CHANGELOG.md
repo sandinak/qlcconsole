@@ -12,6 +12,15 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+### Docs/course
+
+- **Course: every picture opens full size**: on the course website a click
+  (or Enter on the focused picture) shows it at full resolution over the
+  page; Esc, Close or a click outside closes it, and a click on the picture
+  toggles actual size. Works on phones and Chromebooks, no library
+  (`docs/course/_includes/zoom.html`). With it, the refreshed course: 72
+  pictures retaken on 0.5.2, the tab shortcuts fixed, the feedback stars.
+
 ### Changed
 
 - Tests (dev): each test program gets its own HOME, XDG folders and Qt test-mode standard paths, and windowsanity / layoutsanity load a copy of the course show, so a venue saved beside the show by one parallel test no longer shows up in another (LayoutSanity "Set Venue…" failed under load).

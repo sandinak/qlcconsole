@@ -2,6 +2,8 @@
 layout: student
 lesson: "Level 2 check"
 title: "Design and program one full song"
+feedback: level
+feedback_level: 2
 permalink: /class/2-check/
 nav_exclude: true
 search_exclude: true
