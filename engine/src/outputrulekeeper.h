@@ -21,6 +21,7 @@
 #define OUTPUTRULEKEEPER_H
 
 #include <QObject>
+#include <QElapsedTimer>
 #include <atomic>
 #include <QByteArray>
 #include <QList>
@@ -30,6 +31,7 @@
 #include <QVector>
 #include <QSet>
 #include <memory>
+#include <functional>
 
 #include "fixture.h"
 #include "doc.h"
@@ -365,8 +367,22 @@ public:
      *  step -- what it granted before is closed at once (on the thread the
      *  step comes on) and the new step is granted on the main thread: a
      *  Burst if the Hold was down as it was reached, a Running hazard if
-     *  armed then; never in Blind. Re-pressing the Hold within the same cue
-     *  fires a Burst again (a flame operator's repeated bursts).
+     *  armed then; never in Blind.
+     *
+     *  A Burst's Hold counts only after its standby call (board Q402 A):
+     *  when the cue GO (or Sub GO) runs next fires a Burst hazard, that
+     *  hazard is called (hazardCallText()); a Hold already down then does
+     *  not count (REFUSED) until it is let go and pressed again -- a hold
+     *  taped down never fires anything. From the GO there is no time
+     *  limit: it fires while held for as long as the cue that fires it is
+     *  live, tracking on through the cues after it, and letting go cuts
+     *  it at once. Let go mid-cue, it stays cut for the rest of that span
+     *  unless the cue says "Spotter may resume" (ShowTree::Cue::
+     *  spotterResume), when a fresh press fires it again. The span ends
+     *  with the cue's output (a step that no longer sets it, a stop, the
+     *  emergency stop); the next call starts it all again. Each hazard
+     *  keeps its own call state (HoldState), so a spotter per hazard can
+     *  replace the one Hold later (spotterDown()).
      *
      *  Disarmed on a show opened, the emergency stop, Stop ALL / Fade and
      *  stop, sleep and wake, and the spotter's device lost (DeskRecord); a
@@ -389,6 +405,9 @@ public:
      *  disarm a hold already down counts only once it has been let go and
      *  pressed again. Any thread. */
     void setHazardHold(bool down);
+    /** Board Q404 B: each live Burst's time up counted, and cut at its
+     *  cue's Burst limit; the next check timed. Main thread. */
+    void updateBurstClocks();
     bool hazardHeld() const { return m_hazardHold.load(std::memory_order_relaxed); }
     /** The spotter's Arm control: the Running hazards armed (fired by the
      *  next cue that sets them). Any thread. */
@@ -438,8 +457,55 @@ public:
      *  Running ones), HELD (the Hold is down; HELD wins over ARMED). */
     HazardState hazardState() const;
     /** "Hazards: DISARMED" / "ARMED" / "HELD", "Hazards: ARMED · HELD",
-     *  then " · " and hazardSkippedText(); empty with no hazard. */
-    QString hazardChipText() const;
+     *  then " · " and hazardCallText(), hazardCutText() and
+     *  hazardSkippedText(), each when there is one; empty with no hazard.
+     *  @p compact: the call and the cut in a few words, for the footer
+     *  ("Call CO2 jet: standby", "CO2 jet READY", "CO2 jet REFUSED: let go,
+     *  press again", "CO2 jet CUT"); the full words are its tooltip. */
+    QString hazardChipText(bool compact = false) const;
+    /** The footer chip's lines, longest first, each shorter than the one
+     *  before; the last is never more than "Hazards: CO2 jet REFUSED"
+     *  (the state word always kept), so the chip shortens before the
+     *  footer drops it. */
+    QStringList hazardChipVariants() const;
+    /** The call state that matters most now, over every Burst hazard:
+     *  REFUSED, then CUT, then READY, then STANDBY; NoCall when none.
+     *  @p names: the hazards in that state. */
+    enum CallLook { LookNone, LookStandby, LookReady, LookRefused, LookCut };
+    CallLook hazardCallLook(QStringList *names = nullptr) const;
+    /** The state word of a look ("STANDBY", "READY", "REFUSED", "CUT") */
+    static QString callLookWord(CallLook look);
+    /** A Burst hazard's standby call (board Q402 A): none, STANDBY (the
+     *  call shown, its Hold not down since), READY (pressed after the
+     *  call: the GO fires it), REFUSED (the Hold was already down when the
+     *  call came: let go and press again). */
+    enum HoldCall { NoCall, CallStandby, CallReady, CallRefused };
+    HoldCall hazardHoldCall(quint32 fixtureId) const;
+    /** The Burst hazards called now (the next cue fires them), in order */
+    QList<quint32> hazardsCalled() const;
+    /** "Call: CO2 jet spotter, standby — press and hold Hazard hold", "CO2 jet
+     *  spotter READY — fires with the GO", "Call: CO2 jet spotter — Hazard
+     *  hold was down before the call — let go and press again"; several
+     *  hazards in one state named together. Empty: no call. */
+    QString hazardCallText(bool compact = false) const;
+    /** Let go mid-cue with "Spotter may resume" off: cut for the rest of
+     *  its cue's span (main thread) */
+    bool hazardCutBySpotter(quint32 fixtureId) const;
+    /** Let go mid-cue in a cue with "Spotter may resume": off now, a fresh
+     *  press of Hazard hold fires it again (main thread) */
+    bool hazardResumable(quint32 fixtureId) const;
+    /** Board Q404 B: cut at its cue's Burst limit -- the limit, ms; 0 when
+     *  not (main thread) */
+    uint hazardCutAtLimit(quint32 fixtureId) const;
+    /** "10 s", "0.4 s" */
+    static QString limitText(uint ms);
+    /** "CO2 jet cut by its spotter — stays off until the next standby
+     *  call"; empty when none is */
+    QString hazardCutText(bool compact = false) const;
+    /** Work out the call again now (it follows every step, GO, LOAD, edit
+     *  of the show and change of the rig by itself). Main thread. */
+    void updateHazardCall();
+
     /** The hazard log, oldest first, each line with its time: every fire,
      *  skip, arm, kill and disarm this session (at most kHazardLogLines).
      *  Each line goes to the app's log too (qInfo, "hazard:"; kept in
@@ -635,6 +701,21 @@ private:
         bool armed = false;
         bool blind = false;
         quint32 epoch = 0;
+        /** Board Q402 (safety review B1/S1): what the Hold counted for as
+         *  it was reached -- each press for a call, with the cue it was
+         *  called for (it counts only for that cue) -- and the Bursts the
+         *  list's step before was granted (its span going on; empty when
+         *  that step was never granted). The let-go count then. */
+        QHash<quint32, quint32> callCleared;
+        /** The let-go count each of those presses was made under */
+        QHash<quint32, quint32> callClearedGen;
+        QSet<quint32> spanCarry;
+        quint32 letGo = 0;
+        /** Which reach this is: a step reached again is another */
+        quint32 serial = 0;
+        /** Worked out once, by its first grant: which Bursts it granted */
+        bool decided = false;
+        QSet<quint32> granted;
     };
     QHash<quint32, Reach> m_reach;
     /** The lists whose step grants something now (guarded): only their
@@ -670,10 +751,78 @@ private:
     std::unique_ptr<OutputLayer> m_burstLayer, m_runningLayer;
     /** The Hold as the log last said it (main thread) */
     bool m_holdShown = false;
-    /** The Hold timed out (N3): said until the next fresh press */
-    bool m_holdTimedOut = false;
-    QTimer *m_holdLimit = nullptr;
-    int m_holdLimitMs = 15000;
+    /** The Hold as the device has it, down or up (main thread): a press
+     *  is fresh only from up */
+    bool m_holdDown = false;
+    /** One Burst hazard's call and span (board Q402 A; m_hazardMutex) */
+    struct HoldState
+    {
+        bool called = false;        //!< the next cue fires it
+        quint32 calledFor = 0xFFFFFFFF; //!< the cue that call is for
+        bool refused = false;       //!< its Hold was down as it was called
+        bool cut = false;           //!< let go mid-span, may not resume
+        /** Board Q404 B: how long its output has been up in its span (ms,
+         *  plus since upSince while up; -1: down), and the limit it was cut
+         *  at (0: not cut at a limit) */
+        qint64 upMs = 0;
+        qint64 upSince = -1;
+        uint cutLimit = 0;
+        quint32 spanCue = 0xFFFFFFFF; //!< the cue that fired it (its span)
+    };
+    QHash<quint32, HoldState> m_holdStates;
+    /** Each press after a call: hazard -> the cue it was called for (only
+     *  that cue fires on it); a step's Reach takes a copy (m_hazardMutex) */
+    QHash<quint32, quint32> m_callCleared;
+    /** The let-go count each press was made under (safety re-review N1):
+     *  any let-go since -- the input thread's too, which the main thread
+     *  may never see as a 0 -- spends it */
+    QHash<quint32, quint32> m_callClearedGen;
+    /** A press still standing for hazard @p id: made, and no let-go since
+     *  (m_hazardMutex held) */
+    bool pressStands(quint32 id) const;
+    /** Every let-go of the Hold, the input thread's too (HazardFastPath):
+     *  a step reached held whose grant comes after a let-go grants no
+     *  Burst (safety review S1) */
+    std::atomic<quint32> m_letGoGen { 0 };
+    bool m_callPending = false;
+    /** Whether hazard @p hazardId's spotter holds their Hold down. One Hold
+     *  for every hazard today; a spotter per hazard (board Q403) answers
+     *  here per hazard. Main thread. */
+    bool spotterDown(quint32 hazardId) const { Q_UNUSED(hazardId) return m_holdDown; }
+    void applyHazardHold(bool down);
+    /** The Burst limit of cue @p cueId, ms (the default for none) */
+    uint burstLimitMs(quint32 cueId) const;
+    QTimer *m_burstLimitTimer = nullptr;
+    /** The earliest Burst limit due, on the output's thread (FaderGate::
+     *  deadline; -1: none), with a little grace: the main thread's timer
+     *  cuts first, this holds if it is late (safety re-review S-c) */
+    std::atomic<qint64> m_burstDeadline { -1 };
+    static constexpr qint64 kBurstDeadlineGraceMs = 250;
+    /** Each Reach's own number (safety re-review S-b) */
+    quint32 m_reachSerial = 0;
+    /** Tests only: run between the two reads of a step's Hold state, and
+     *  in a grant between its working out and its write-back */
+    static std::function<void()> s_testBetweenHoldReads;
+    static std::function<void()> s_testMidGrant;
+    QElapsedTimer m_burstClock;
+    /** The Hold went down fresh (from up) / was let go (main thread) */
+    void holdPressed();
+    void holdLetGo();
+    /** The Show Tree cue that step @p step of list @p chaserId plays */
+    quint32 cueOfStep(quint32 chaserId, int step) const;
+    /** The cues playing now or on standby (with their sub-cues) */
+    QSet<quint32> cuesAhead() const;
+    /** The cues (and sub-cues) of every list that is not playing */
+    QSet<quint32> cuesOfStoppedLists() const;
+    /** Whether cue @p cueId says "Spotter may resume" */
+    bool spotterMayResume(quint32 cueId) const;
+    /** updateHazardCall() once the event loop turns (any thread) */
+    void scheduleHazardCall();
+    /** Every call, readiness and cut forgotten (a disarm, a kill, a
+     *  take-back): the next call starts afresh. Any thread. */
+    void resetHoldCalls();
+    /** A line in the Hold's own board's log too (Board Log) */
+    void logBoard(const QString &line);
     class HazardFastPath *m_fast = nullptr;
     QList<QMetaObject::Connection> m_chaserConnections;
     bool m_shutDown = false;
@@ -682,7 +831,8 @@ private:
     bool m_clearing = false;
     /** hazardsSkipped() and why each (true: a Burst not held) (main thread) */
     QList<quint32> m_hazardsSkipped;
-    /** Why each was skipped: 0 not held, 1 not armed, 2 not from Run */
+    /** Why each was skipped: 0 not held, 1 not armed, 2 not from Run,
+     *  3 held, but not pressed after its standby call */
     QHash<quint32, int> m_hazardSkippedBurst;
     QStringList m_hazardLog;
     QHash<quint32, qint64> m_handSaidAt;

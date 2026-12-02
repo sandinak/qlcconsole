@@ -100,3 +100,8 @@ ui/test/padbenchshow
 # taps it for 40 ms: under load the tap's release came in after the hold and a
 # tap made a blackout (Release leg, 2026-11-30). The whole dir runs alone.
 ui/test/surfacemap
+
+# Hazard arming's Burst limit (board Q404) is wall-clock: a burst held past a
+# cue's limit (0.3 s to 2.5 s) is cut, and one under it is not; under load
+# the short side's margin (about a second) is not to be counted on.
+engine/test/hazardarming

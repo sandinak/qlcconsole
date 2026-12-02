@@ -45,6 +45,11 @@ private slots:
     void buildSaveAndCheck();
     /** The committed test-workspaces/hazard-arming.qlcc passes the same. */
     void theCommittedShowChecksOut();
+    /** Board Q402 A on the bench show: the Run tab's Hazards box and the
+     *  footer give the standby call for the CO2 hit, READY after a press,
+     *  REFUSED for a Hold down before the call, CUT after a let-go mid-cue
+     *  (shots at three sizes where the pool gives QLC_SHOT_DIR). */
+    void theRunTabShowsTheStandbyCall();
 
 private:
     bool open(const QString &path);

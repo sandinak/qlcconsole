@@ -1647,6 +1647,10 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
                 doc->writeAttribute(QStringLiteral("Colour"), cue.colour);
             if (cue.noMoveInBlack && !list.looks)
                 doc->writeAttribute(QStringLiteral("NoMoveInBlack"), QStringLiteral("1"));
+            if (cue.spotterResume && !list.looks)
+                doc->writeAttribute(QStringLiteral("SpotterResume"), QStringLiteral("1"));
+            if (cue.burstLimit != Cue::kBurstLimitDefault && !list.looks)
+                doc->writeAttribute(QStringLiteral("BurstLimit"), QString::number(cue.burstLimit));
             if (cue.blocking != 0xFFFFFFFF && !list.looks)
                 doc->writeAttribute(QStringLiteral("Blocking"), QString::number(cue.blocking));
             if (cue.focusCall && !list.looks)
@@ -1926,6 +1930,9 @@ bool loadXML(QXmlStreamReader &root, Production &production)
             cue.fast = !looks && !subs && a.value(QStringLiteral("Fast")).toString() == QLatin1String("1");
             cue.colour = readColour(a);
             cue.noMoveInBlack = !looks && a.value(QStringLiteral("NoMoveInBlack")).toString() == QLatin1String("1");
+            cue.spotterResume = !looks && a.value(QStringLiteral("SpotterResume")).toString() == QLatin1String("1");
+            if (!looks && a.hasAttribute(QStringLiteral("BurstLimit")))
+                cue.burstLimit = qBound(100u, a.value(QStringLiteral("BurstLimit")).toString().toUInt(), 600000u);
             cue.blocking = looks ? 0xFFFFFFFF : readId(a, QStringLiteral("Blocking"));
             cue.focusCall = !looks && a.value(QStringLiteral("FocusCall")).toString() == QLatin1String("1");
             cue.timecode = (!looks && !subs && a.hasAttribute(QStringLiteral("Timecode")))

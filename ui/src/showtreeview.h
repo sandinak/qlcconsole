@@ -1248,6 +1248,11 @@ private:
     QCheckBox *m_cueSkip = nullptr;
     /** Q328: Fast -- no double-GO guard after the cue (ShowTree::Cue::fast). */
     QCheckBox *m_cueFast = nullptr;
+    /** Board Q402: "Spotter may resume" (ShowTree::Cue::spotterResume),
+     *  shown on a cue that fires a Burst hazard. */
+    QCheckBox *m_cueSpotterResume = nullptr;
+    /** Board Q404 B: "Burst limit" (ShowTree::Cue::burstLimit) */
+    QDoubleSpinBox *m_cueBurstLimit = nullptr;
     /** 0.4: a hit's Override (ShowTree::Cue::override). */
     QCheckBox *m_hitOverride = nullptr;
     /** Q38: "Don't move in black into this cue"; the list's Move in black. */

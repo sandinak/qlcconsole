@@ -5701,6 +5701,20 @@ void App::fitStatusBar()
                 m_statusFollowLabel->setText(followChipHtml(m_followChipVariants.at(at)));
             }
         }
+        if (w == m_statusHazardLabel && m_hazardChipVariants.size() > 1)
+        {
+            /* The hazards chip shortens before it goes (board Q402 review):
+               a call's state word is never dropped from the footer. */
+            int at = m_hazardChipVariants.size() - 1;
+            for (int i = 0; i < m_hazardChipVariants.size(); ++i)
+                if (qMax(hazardChipWidth(m_hazardChipVariants.at(i)), minW) <= roomForText)
+                {
+                    at = i;
+                    break;
+                }
+            want = qMax(hazardChipWidth(m_hazardChipVariants.at(at)), minW);
+            setChipText(m_statusHazardLabel, m_hazardChipVariants.at(at));
+        }
         const bool fits = !userHidden && want <= roomForText;
         if (fits)
             room -= want + iconW;
@@ -12149,7 +12163,11 @@ void App::updateHazardFooter()
     if (m_statusHazardLabel == nullptr || m_doc == NULL || m_doc->outputRuleKeeper() == nullptr)
         return;
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    const QString text = k->hazardChipText();
+    /* In a few words: the footer has room for little (the full words are
+       its tooltip). Shorter lines kept ready: the chip shortens before the
+       footer would drop it (fitStatusBar()), its state word always in. */
+    const QStringList variants = k->hazardChipVariants();
+    const QString text = variants.value(0);
     if (text.isEmpty())
     {
         if (!m_statusHazardLabel->isHidden())
@@ -12160,18 +12178,43 @@ void App::updateHazardFooter()
         }
         return;
     }
-    setChipText(m_statusHazardLabel, text);
-    // Red while anything may fire; amber while one was skipped; grey at rest.
+    const bool variantsChanged = variants != m_hazardChipVariants;
+    m_hazardChipVariants = variants;
+    if (variantsChanged)
+        setChipText(m_statusHazardLabel, text);
+    /* A standby call has its own look, and its word (never colour alone):
+       STANDBY amber, READY green, REFUSED red, CUT grey italic. Else red
+       while anything may fire, amber while one was skipped, grey at rest. */
     const OutputRuleKeeper::HazardState st = k->hazardState();
-    const QString colour = st == OutputRuleKeeper::HazardsDisarmed
-                               ? (k->hazardsSkipped().isEmpty() ? QStringLiteral("#909090") : QStringLiteral("#d08000"))
-                               : QStringLiteral("#d32f2f");
-    setChipStyle(m_statusHazardLabel, QStringLiteral("QLabel { color: %1; font-weight: bold; }").arg(colour));
+    const OutputRuleKeeper::CallLook look = k->hazardCallLook();
+    QString colour = st == OutputRuleKeeper::HazardsDisarmed
+                         ? (k->hazardsSkipped().isEmpty() ? QStringLiteral("#909090") : QStringLiteral("#d08000"))
+                         : QStringLiteral("#d32f2f");
+    QString extra;
+    switch (look)
+    {
+        case OutputRuleKeeper::LookStandby: colour = QStringLiteral("#d08000"); break;
+        case OutputRuleKeeper::LookReady: colour = QStringLiteral("#43a047"); break;
+        case OutputRuleKeeper::LookRefused: colour = QStringLiteral("#e53935"); break;
+        case OutputRuleKeeper::LookCut:
+            colour = QStringLiteral("#8a8a8a");
+            extra = QStringLiteral(" font-style: italic;");
+            break;
+        case OutputRuleKeeper::LookNone: break;
+    }
+    setChipStyle(m_statusHazardLabel, QStringLiteral("QLabel { color: %1; font-weight: bold;%2 }").arg(colour, extra));
     m_statusHazardLabel->setProperty("hazardState", int(st));
+    m_statusHazardLabel->setProperty("hazardLook", OutputRuleKeeper::callLookWord(look));
     QStringList tip;
+    const QString full = k->hazardChipText();
+    if (full != text)
+        tip << full << QString();
     tip << tr("The show's hazards fire only as the spotter lets them: a Burst (flame, CO2, confetti) "
               "while their Hazard hold is held down, a Running one (fog, haze, a laser) once their Hazard "
-              "arm has armed it, until their Hazard kill. A cue reached otherwise skips it.");
+              "arm has armed it, until their Hazard kill. A cue reached otherwise skips it.")
+        << tr("When the next cue fires a Burst, the chip gives the call: the spotter's Hazard hold counts only "
+              "when pressed after it (one held down before the call is refused), and fires for the whole cue "
+              "while held.");
     QStringList names;
     foreach (quint32 id, k->hazards())
         if (const Fixture *fx = m_doc->fixture(id))
@@ -12183,13 +12226,28 @@ void App::updateHazardFooter()
         tip << QString() << tr("Last:") << QStringList(log.mid(qMax(0, int(log.size()) - 5)));
     tip << QString() << tr("Click to set the spotter's controls (This computer's desk).");
     m_statusHazardLabel->setToolTip(tip.join(QLatin1Char('\n')));
-    m_statusHazardLabel->setAccessibleName(text);
+    m_statusHazardLabel->setAccessibleName(k->hazardChipText());
     if (m_statusHazardLabel->isHidden())
     {
         m_statusHazardLabel->show();
         if (m_statusFitTimer != nullptr)
             m_statusFitTimer->start();
     }
+    else if (variantsChanged)
+        fitStatusBar();
+}
+
+int App::hazardChipWidth(const QString &text)
+{
+    // Measured as the chip draws it: the same font, sheet and margins.
+    if (m_hazardChipMeasure == nullptr)
+        m_hazardChipMeasure = new QLabel(this);
+    m_hazardChipMeasure->hide();
+    m_hazardChipMeasure->setFont(m_statusHazardLabel->font());
+    m_hazardChipMeasure->setStyleSheet(m_statusHazardLabel->styleSheet());
+    m_hazardChipMeasure->setContentsMargins(m_statusHazardLabel->contentsMargins());
+    m_hazardChipMeasure->setText(text);
+    return qMax(m_hazardChipMeasure->sizeHint().width(), m_hazardChipMeasure->minimumSizeHint().width());
 }
 
 void App::updateReviewStatus()

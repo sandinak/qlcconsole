@@ -59,10 +59,25 @@ struct FaderGate
     const std::atomic<bool> *flag = nullptr;
     const std::atomic<quint32> *grant = nullptr;
     const std::atomic<quint32> *epoch = nullptr;
+    /** Board Q404 B (safety re-review S-c): closed from this time on, ms of
+     *  std::chrono::steady_clock (-1: no deadline) -- a Burst limit holds
+     *  on the output's own thread, however busy the main thread is. */
+    const std::atomic<qint64> *deadline = nullptr;
+    /** Monotonic ms (steady_clock), any thread (genericfader.cpp: no std
+     *  header here, tests include this under #define private public) */
+    static qint64 nowMs();
     bool open() const
     {
-        return flag->load(std::memory_order_acquire)
-               && grant->load(std::memory_order_acquire) == epoch->load(std::memory_order_acquire);
+        if (!flag->load(std::memory_order_acquire)
+            || grant->load(std::memory_order_acquire) != epoch->load(std::memory_order_acquire))
+            return false;
+        if (deadline != nullptr)
+        {
+            const qint64 d = deadline->load(std::memory_order_acquire);
+            if (d >= 0 && nowMs() >= d)
+                return false;
+        }
+        return true;
     }
 };
 

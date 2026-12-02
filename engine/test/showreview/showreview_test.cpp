@@ -1248,6 +1248,16 @@ void ShowReview_Test::fix22fix23()
     QVERIFY(coll->addFunction(efx->id()));
     QVERIFY(fires("FIX-24"));
     QCOMPARE(findings("FIX-24").first().severity, ReviewFinding::Note);
+
+    // FIX-25 (board Q404 A): a Burst that tracks on past its cue, said on that cue.
+    QVERIFY(quiet("FIX-25"));               // one cue: it ends there
+    QVERIFY(st->addCue(list, 0, QStringLiteral("After")) != ShowTree::invalidId());
+    QVERIFY(fires("FIX-25"));
+    const ReviewFinding f25 = findings("FIX-25").first();
+    QCOMPARE(f25.severity, ReviewFinding::Warning);
+    QVERIFY2(f25.message.startsWith(QStringLiteral("CO2 jet stays up past")), qPrintable(f25.message));
+    QCOMPARE(f25.jump, QStringLiteral("cue"));
+    QCOMPARE(f25.jumpData.value(0).toUInt(), cueId);
 }
 
 /****************************************************************************

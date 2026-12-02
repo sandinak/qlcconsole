@@ -143,6 +143,7 @@
 #include "teachingsettings.h"
 #include "teachingtips.h"
 #include "doc.h"
+#include "outputrulekeeper.h"
 
 #include "virtualconsole.h"
 #include "vccuelist.h"
@@ -2412,6 +2413,34 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             if (m_inspectorUpdating || m_pageCue == invalidId())
                 return;
             m_st->setCuesFast({ m_pageCue }, on);
+        });
+        /* Board Q402: a Burst hazard this cue fires may fire again when
+           its spotter lets go of Hazard hold mid-cue and presses again. */
+        m_cueSpotterResume = new QCheckBox(tr("Spotter may resume"), inner);
+        m_cueSpotterResume->setObjectName("stCueSpotterResume");
+        m_cueSpotterResume->setToolTip(
+            tr("Off (safe): a let-go of Hazard hold mid-cue keeps the hazard off until its next standby "
+               "call. On: a fresh press fires it again, for several bursts in one cue."));
+        f->addRow(QString(), m_cueSpotterResume);
+        connect(m_cueSpotterResume, &QCheckBox::toggled, this, [this](bool on) {
+            if (m_inspectorUpdating || m_pageCue == invalidId())
+                return;
+            m_st->setCuesSpotterResume({ m_pageCue }, on);
+        });
+        /* Board Q404 B: how long a Burst this cue fires may be up in its
+           span before it is cut, the Hold down or not. */
+        m_cueBurstLimit = new SecondsSpinBox(inner);
+        m_cueBurstLimit->setObjectName("stCueBurstLimit");
+        m_cueBurstLimit->setDecimals(1);
+        m_cueBurstLimit->setRange(0.1, 600);
+        m_cueBurstLimit->setSuffix(tr(" s"));
+        m_cueBurstLimit->setToolTip(tr("A Burst this cue fires is cut once it has been out this long (with the cues "
+                                       "it tracks into), held or not, until its next standby call."));
+        f->addRow(tr("Burst limit"), m_cueBurstLimit);
+        connect(m_cueBurstLimit, &QDoubleSpinBox::editingFinished, this, [this]() {
+            if (m_inspectorUpdating || m_pageCue == invalidId())
+                return;
+            m_st->setCuesBurstLimit({ m_pageCue }, uint(qRound(m_cueBurstLimit->value() * 1000)));
         });
         m_cueNoMib = new QCheckBox(tr("Don't move in black into this cue"), inner);
         m_cueNoMib->setObjectName("stCueNoMib");
@@ -5027,6 +5056,21 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
             setCueRow(w, cueRows);
         setCueRow(m_cueTcRow, cueRows && !list.isSubCues());
         setCueRow(m_cueFast, cueRows && !list.isSubCues());
+        // Only where it means something: a cue that fires a Burst hazard.
+        bool firesBurst = false;
+        if (cueRows && m_doc->outputRuleKeeper() != nullptr)
+        {
+            const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+            const QHash<quint32, QByteArray> levels = m_st->cueLevels(cue.id);
+            for (quint32 id : k->hazards())
+            {
+                const QByteArray v = levels.value(id);
+                if (k->isBurstHazard(id) && std::any_of(v.cbegin(), v.cend(), [](char ch) { return ch != 0; }))
+                    firesBurst = true;
+            }
+        }
+        setCueRow(m_cueSpotterResume, firesBurst);
+        setCueRow(m_cueBurstLimit, firesBurst);
         setCueRow(m_lookFiredBy, list.looks);
         setCueRow(m_hitWhen, list.looks);
         setCueRow(m_hitOverride, list.looks);
@@ -5116,6 +5160,15 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
     {
         QSignalBlocker block(m_cueFast);
         m_cueFast->setChecked(cue.fast);
+    }
+    {
+        QSignalBlocker block(m_cueSpotterResume);
+        m_cueSpotterResume->setChecked(cue.spotterResume);
+    }
+    {
+        QSignalBlocker block(m_cueBurstLimit);
+        if (!m_cueBurstLimit->hasFocus())
+            m_cueBurstLimit->setValue(cue.burstLimit / 1000.0);
     }
     fillCueBlocking();
     {
@@ -5294,7 +5347,7 @@ void ShowTreeView::registerCueTabs()
     put({ m_cueMode, m_cueBlockingRow, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
           m_cueNext }, CueTrackingTab);
     put({ m_cueFadeIn, m_cueFadeOut, m_cueHold, m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueNoMib, m_cueSkip,
-          m_cueFast }, CueTimingTab);
+          m_cueFast, m_cueSpotterResume, m_cueBurstLimit }, CueTimingTab);
     put({ m_cueNote, m_cueNeedsWork, m_cueFocusCall, m_cueFocusState, m_cueRefine }, CueNotesTab);
 }
 

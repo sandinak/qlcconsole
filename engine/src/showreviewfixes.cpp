@@ -64,6 +64,7 @@ const QHash<QString, Row> &rows()
     { "FIX-21", { F::GoThere, tr("Treat %f as a laser: mark it as a laser in Fixtures and set its safety zones. This is a safety decision, so it is never done for you.") } },
     { "FIX-22", { F::GoThere, tr("Give the hazard cues a spotter's control: put a Hold or Go button for them on the board, where the spotter has it. Safety: only you can decide who holds it.") } },
     { "FIX-23", { F::GoThere, tr("Look at %f in Fixtures and confirm it is a hazard (fog, haze, pyro, a switch) with its safe state set. Safety: never changed for you.") } },
+    { "FIX-25", { F::GoThere, tr("In the cue after the one that fires the burst, set the hazard to Out, or accept it if it is meant to stay up. Safety: never changed for you.") } },
     { "FIX-24", { F::GoThere, tr("Take the effect off the hazard %f in its cue, or make it a plain on and off. Safety: never changed for you.") } },
     { "FX-02", { F::GoThere, tr("Point the RGB matrix at lights that mix colour, or change the look to a dimmer or chase.") } },
     { "FX-03", { F::GoThere, tr("Open the effect and give it something to move: more than one step, a size above 0, a speed above 0.") } },

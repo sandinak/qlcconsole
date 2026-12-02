@@ -45,8 +45,83 @@ private slots:
      *  hand; 0.5.3's one-kind "Hazard" loads as the guessed kind. */
     void twoKindsGuessedSetAndLoaded();
     /** A Burst fires its cue only while the Hold is held; let go, it is
-     *  safe the very next frame. The chip says HELD, then DISARMED. */
+     *  safe the very next frame and stays cut for its cue (Spotter may
+     *  resume off). The chip says READY, then the cut. */
     void aBurstFiresOnlyWhileHeld();
+    /* Board Q402 A: the standby call, no tape-down, no time limit. */
+    /** The call shows (chip, Run's text, the log) when the next cue fires
+     *  a Burst; READY after a press; gone once its cue fires it. */
+    void theNextCueFiringABurstIsCalled();
+    /** A Hold down before the call is REFUSED: the GO skips the burst
+     *  until it is let go and pressed again; then READY and it fires. */
+    void aHoldDownBeforeTheCallIsRefused();
+    /** Held through a GO into a cue that tracks it on: still out; the
+     *  tracking cue reached with the Hold up: off, the span over. */
+    void trackingAcrossCuesStillNeedsTheHold();
+    /** "Spotter may resume" on the cue: a fresh press mid-cue fires it
+     *  again (each logged); saved with the cue. */
+    void spotterMayResumeLetsAFreshPressFireAgain();
+    /** The output ended (a cue that sets it out, the emergency stop): the
+     *  hold no longer matters, the next call starts it again. */
+    void theOutputEndedStartsTheCycleAgain();
+    /* The safety review of 52baf8993 (each fails there). */
+    /** B1: a cue that sets the jet out and follows at once into one that
+     *  fires it again, its grant not yet run: the next never inherits the
+     *  span -- skipped, and the call after it REFUSED (the hold still down). */
+    void aFollowAtOnceNeverCarriesTheSpan();
+    /** S1: a let-go between a step and its grant grants nothing; a press
+     *  after never fires it (Spotter may resume off), no "resumed". */
+    void aLetGoBeforeTheGrantNeverFires();
+    /** S2: a press counts for the cue it was called for: a jump to
+     *  another cue that fires it skips it; a call moved by LOAD to a cue
+     *  firing the same hazard keeps READY, one withdrawn then called again
+     *  is REFUSED. */
+    void aPressCountsForItsOwnCue();
+    /** Board Q404: a plain Stop then GO keeps a READY spotter READY (the
+     *  blast fires); Back to a cue that sets it out ends its span, and the
+     *  hold still down is REFUSED at its call. */
+    void stopThenGoAndBackCallAgain();
+    /** S4: one Hold for two hazards: the jet in its span, the next cue
+     *  calls the flame -- REFUSED, saying the Hold is in use for the jet. */
+    void oneHoldForTwoHazardsSaysItIsInUse();
+    /** Kill, Stop ALL / Fade and stop and the emergency stop forget READY. */
+    void killAndTheEmergencyStopForgetReady();
+    /** A cue's sub-cue on Sub GO is called, readied and fired. */
+    void aSubGoSubCueIsCalled();
+    /** The footer's short words for READY, REFUSED and CUT. */
+    void theFooterSaysEachStateShort();
+    /* Board Q404 C. */
+    /** B: a cue's Burst limit cuts the burst even with the Hold down (and
+     *  Spotter may resume on); said in the chip, the hazard log and the
+     *  Board Log; saved with the cue. */
+    void theBurstLimitCutsEvenWhileHeld();
+    /** B: a tracking span counts towards its first cue's limit. */
+    void aTrackingSpanCountsTowardsTheLimit();
+    /** A: FIX-25 flags a Burst that tracks past its cue, not one that ends there. */
+    void showReviewFlagsABurstThatTracksOn();
+    /* The safety re-review of a0aaec72a (each fails there). */
+    /** N1: READY kept through a plain Stop, let go, down again with no
+     *  call standing: the call back is REFUSED and the GO skips it. */
+    void aPressKeptThroughAStopIsSpentByALetGo();
+    /** N1: the same for a list never started whose call moved away. */
+    void aPressForANeverStartedListIsSpentByALetGo();
+    /** S-a: a let-go between a step's reads of the Hold grants nothing. */
+    void aLetGoBetweenTheHoldReadsGrantsNothing();
+    /** S-b: a step reached again while its grant is worked out keeps
+     *  nothing of the reach before (each reach its own serial). */
+    void aStepReachedAgainNeverInheritsTheOldAnswer();
+    /** S-c: the Burst limit holds on the output's thread with the main
+     *  thread's timer never running. */
+    void theBurstLimitHoldsWithTheMainThreadBusy();
+    /** The input thread's let-go is counted (HazardFastPath). */
+    void theFastPathCountsALetGo();
+    /* The scoped verify of 0a19df262 (each fails there). */
+    /** N1: READY, let go while the call stands, then a plain Stop, then
+     *  down with no call: the call back is REFUSED, the GO skips it. */
+    void aLetGoBeforeAStopSpendsThePress();
+    /** N1: a let-go only the input thread saw (a bounce the main thread's
+     *  input coalesced) spends the press too. */
+    void aLetGoOnlyTheFastPathSawSpendsThePress();
     /** A cue reached while not held skips the burst: the footer says
      *  "CO2 jet skipped — not held", and a hold after fires nothing. */
     void aCueReachedUnheldSkipsTheBurst();
@@ -113,10 +188,11 @@ private slots:
     void aVcOrTestStepNeverFires();
     /** N2: another Doc made and deleted never kills this show's fast path. */
     void aSecondDocNeverKillsTheFastPath();
-    /** N3: the Hold refused on a network MIDI session; held past its limit
-     *  it counts as let go and the footer says so. */
+    /** N3: the Hold refused on a network MIDI session. */
     void holdIsRefusedOverTheAir();
-    void aHoldHeldTooLongTimesOut();
+    /** Board Q402 (replacing N3's limit): a Hold kept down through its
+     *  cue for longer than the old limit never times out. */
+    void aHoldKeptThroughTheCueNeverTimesOut();
     /** N4: a show with a live hazard deleted with its timer running. */
     void teardownUnderLoad();
     /** N5: the same step said again (a crossfade ending) is no new step. */
@@ -150,7 +226,8 @@ private slots:
     void aSubCueTheRunBringsStillFires();
     /** 2: a step already being taken keeps its own (no) stamp. */
     void aStepInFlightKeepsItsOwnStamp();
-    /** 3: a GO while Fade and stop fades keeps its stamp and fires. */
+    /** 3: a GO while Fade and stop fades keeps its stamp: its steps are
+     *  a run's (skipped only for the Hold, then the next GO fires). */
     void aGoDuringFadeAndStopStillFires();
     /** Sixth review: a plain start then (the web's, a VC button's) restarts
      *  it unstamped: nothing fires. */
@@ -159,6 +236,11 @@ private slots:
 private:
     void setHold(quint32 cue, uint ms);
     quint32 jetSubCues();
+    /** Cue @p cue sets group @p group to palette @p palette (by names) */
+    bool setLevel(quint32 cue, const char *group, const char *palette);
+    /** A GO, its step taken on another thread with the main thread's event
+     *  loop held back (as a busy GUI does): @p ticks timer ticks there. */
+    void goOffThread(int ticks);
     void fadeAndStopThenRestart(bool byGo);
     void tick(int n = 1);
     int at(const char *fixture);
