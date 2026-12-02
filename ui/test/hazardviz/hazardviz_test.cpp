@@ -30,6 +30,9 @@
 #undef protected
 #undef private
 #include "outputrulekeeper.h"
+#include "inputoutputmap.h"
+#include "mastertimer.h"
+#include "universe.h"
 #include "showtreecontroller.h"
 #include "fixturevisualtraits.h"
 #include "monitorproperties.h"
@@ -139,9 +142,17 @@ quint32 HazardViz_Test::id(const char *name) const
     return Fixture::invalidId();
 }
 
+/* The master timer by hand, as the engine's hazard tests do. */
 void HazardViz_Test::tick(int n)
 {
-    QTest::qWait(n * int(MasterTimer::tick()) + 40);
+    for (int i = 0; i < n; ++i)
+    {
+        m_doc->masterTimer()->timerTick();
+        QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+        for (Universe *u : ua)
+            u->processFaders();
+        m_doc->inputOutputMap()->releaseUniverses(false);
+    }
 }
 
 void HazardViz_Test::go()
@@ -151,7 +162,9 @@ void HazardViz_Test::go()
     r.chaser = m_chaser->id();
     m_doc->showControl()->setMainCueList(m_chaser->id());
     m_doc->showControl()->execute(r);
-    tick(6);
+    tick(2);
+    QTest::qWait(int(4 * MasterTimer::tick()) + 120);     // the hazard check's own frames
+    tick(10);
 }
 
 int HazardViz_Test::ringHits(const QImage &img, const QPointF &c, qreal radius, const QColor &colour) const
@@ -200,7 +213,10 @@ void HazardViz_Test::statesFollowTheKeeperAndTheNextCue()
     QCOMPARE(viz.state(hazer), HazardViz::Idle);
     go();                                              // Preset; next is CO2 hit
     viz.refresh();
-    QCOMPARE(HazardViz::nextCueHazards(m_doc), QSet<quint32>({ jet }));
+    QVERIFY2(HazardViz::nextCueHazards(m_doc) == QSet<quint32>({ jet }),
+             qPrintable(QStringLiteral("running %1 current %2 standby %3")
+                        .arg(m_chaser->isRunning()).arg(m_chaser->currentStepIndex())
+                        .arg(m_doc->showControl()->standbyStep(m_chaser))));
     // The next cue fires the jet but the Hold is not down: not ready, idle.
     QCOMPARE(viz.state(jet), HazardViz::Idle);
     // Hold down: ready and the next cue fires it -> yellow.

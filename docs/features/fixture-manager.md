@@ -1191,6 +1191,24 @@ cues set a hazard and no Hazard hold (for a Burst) or Hazard arm (for a
 Running one) is set on this computer (**FIX-22**), and lists every
 hazard with its kind (**FIX-23**).
 
+**On the rig.** The Rig Overview, the Lighting Studio's planes and the plot
+draw each hazard with its state, so you can see it without reading a list:
+
+- **Normal** — idle: nothing special is drawn.
+- **Yellow ring** — ready, and **the next cue fires it**: a Burst whose Hazard
+  hold is down, or a Running hazard that is armed, and the cue GO plays next
+  sets it above off. This is "as we approach the cue".
+- **Red ring** — **firing**: its output is live now (the Run tab says OUT NOW).
+
+While a hazard is out its effect is drawn too: a **Burst** (CO₂, flame,
+confetti) throws a plume of particles along the fixture's aim in the angled
+view, and opens rings from it in the flat views and the plot; a **Running**
+hazard (haze, fog) shows a soft haze. They stop the moment the output does,
+and nothing is drawn or polled while the view is hidden. The Rig Overview's
+**Show ▸ Fixture Names** writes every fixture's name beside it (off, only the
+selected ones are named); it is remembered. The plot's names are **Show ▸
+Fixture Labels**.
+
 **The log.** Every fire, skip, arm, kill and disarm is kept, with its
 time, in the hazard log: the footer chip's tooltip shows the last ones,
 a Teaching show's GO log has every one, and with `qlcconsole --log -d 1`
