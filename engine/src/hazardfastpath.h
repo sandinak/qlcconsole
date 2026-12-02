@@ -49,8 +49,10 @@ public:
 
     /** The keeper's flags (attach()); until then and after detach(), the
      *  path does nothing. */
-    void attach(std::atomic<bool> *hold, std::atomic<bool> *armed, std::atomic<quint32> *epoch)
+    void attach(std::atomic<bool> *hold, std::atomic<bool> *armed, std::atomic<quint32> *epoch,
+                std::atomic<quint32> *letGo = nullptr)
     {
+        m_letGo = letGo;
         m_hold = hold;
         m_armed = armed;
         m_epoch = epoch;
@@ -75,7 +77,11 @@ public:
         {
             const quint64 k = key(universe, channel);
             if (value == 0 && k == holdKey.load(std::memory_order_relaxed))
+            {
                 m_hold->store(false, std::memory_order_release);
+                if (m_letGo != nullptr)
+                    m_letGo->fetch_add(1, std::memory_order_acq_rel);
+            }
             else if (value > 0 && k == killKey.load(std::memory_order_relaxed))
             {
                 m_hold->store(false, std::memory_order_release);
@@ -90,6 +96,7 @@ private:
     std::atomic<bool> *m_hold = nullptr;
     std::atomic<bool> *m_armed = nullptr;
     std::atomic<quint32> *m_epoch = nullptr;
+    std::atomic<quint32> *m_letGo = nullptr;
     std::atomic<bool> m_alive { false };
     std::atomic<int> m_users { 0 };
 };

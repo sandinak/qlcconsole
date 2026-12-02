@@ -1170,6 +1170,17 @@ picked in **Behaves as**:
   - **The end of its output** — a cue that sets it out, a stop, the
     emergency stop, a Kill — ends it: the Hold no longer matters, and the
     next standby call starts again.
+  - **A press is for its own cue.** It counts only for the cue it was
+    called for: a jump to another cue that fires the same hazard skips it
+    until that cue is called. A **LOAD** that moves the call to another
+    cue firing it keeps a spotter who is READY and still holding READY.
+    A plain **Stop** of the list does not disarm, but the next GO starts
+    the list from its first cue: the call is made again, so a Hold still
+    down then is REFUSED — let go and press again.
+  - **One Hazard hold for every hazard** (a spotter per hazard is to
+    come). While it is held for one hazard in its cue, another hazard the
+    next cue calls cannot be readied: its call says **Hazard hold is in
+    use for CO2 jet**, and it can be readied only once that cue has ended.
   - A cue reached while the Hold is up **skips** it — **CO2 jet skipped
     — not held** — and a Hold that comes after fires nothing in that cue.
 - **Hazard — Running** (fog, haze, Class 3R/3B/4 lasers): **Hazard arm**

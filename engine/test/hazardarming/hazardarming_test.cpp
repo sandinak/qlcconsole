@@ -1798,4 +1798,330 @@ void HazardArming_Test::theOutputEndedStartsTheCycleAgain()
     m_doc->setMode(Doc::Design);
 }
 
+/****************************************************************************
+ * The safety review of 52baf8993
+ ****************************************************************************/
+
+bool HazardArming_Test::setLevel(quint32 cue, const char *group, const char *palette)
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowTree::Target t;
+    for (FixtureGroup *g : m_doc->fixtureGroups())
+        if (g->name() == QLatin1String(group))
+            t.groups << g->id();
+    quint32 pal = 0;
+    for (QLCPalette *p : m_doc->palettes())
+        if (p->name() == QLatin1String(palette))
+            pal = p->id();
+    if (t.groups.isEmpty() || pal == 0 || !st->setTargetLook(cue, t, st->lookForPalette(pal)))
+        return false;
+    m_chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(m_list)->chaser));
+    return m_chaser != nullptr;
+}
+
+void HazardArming_Test::goOffThread(int ticks)
+{
+    ShowControl::Request r;
+    r.command = ShowControl::Go;
+    r.chaser = m_chaser->id();
+    m_doc->showControl()->setMainCueList(m_chaser->id());
+    m_doc->showControl()->execute(r);
+    // The MasterTimer's own thread; nothing of the main thread's queue runs.
+    for (int i = 0; i < ticks; ++i)
+        std::thread([this]() { m_doc->masterTimer()->timerTick(); }).join();
+}
+
+void HazardArming_Test::aFollowAtOnceNeverCarriesTheSpan()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    // "After" sets the jet out and follows at once into "Low haze", which fires it.
+    QVERIFY(setLevel(m_c3, "CO2 jet", "Out"));
+    QVERIFY(setLevel(m_c4, "CO2 jet", "Full"));
+    setHold(m_c3, 0);
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));        // READY for the blast
+    go();
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 255);
+    // GO "After": its step and the follow into "Low haze" come before its grant.
+    goOffThread(6);
+    QCOMPARE(m_chaser->currentStepIndex(), 3);
+    QCoreApplication::processEvents();
+    tick(3);
+    QCoreApplication::processEvents();
+    QVERIFY2(at("CO2 jet") == 0, qPrintable(k->hazardLog().join(QLatin1Char('\n'))));
+    QVERIFY(!k->hazardLive(jet));
+    // "Haze out" tracks it on: called, the hold still down -- REFUSED.
+    QCOMPARE(k->hazardHoldCall(jet), K::CallRefused);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aLetGoBeforeTheGrantNeverFires()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));        // READY
+    goOffThread(2);                                          // the blast reached held...
+    QCOMPARE(m_chaser->currentStepIndex(), 1);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));      // ...let go before its grant
+    QCoreApplication::processEvents();
+    tick(2);
+    QCOMPARE(at("CO2 jet"), 0);
+    // Spotter may resume is off: a press now never fires it.
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QCoreApplication::processEvents();
+    tick(2);
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(!k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("resumed")));
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aPressCountsForItsOwnCue()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    auto request = [this](ShowControl::Command c, const QString &cue) {
+        ShowControl::Request r;
+        r.command = c;
+        r.cue = cue;
+        r.chaser = m_chaser->id();
+        m_doc->showControl()->execute(r);
+        QCoreApplication::processEvents();
+        tick(2);
+        QCoreApplication::processEvents();
+    };
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));        // READY for the blast (cue 2)
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    // A jump to cue 3, which tracks the jet on: not the cue it was readied for.
+    request(ShowControl::Go, QStringLiteral("3"));
+    waitForCheck();
+    QCOMPARE(m_chaser->currentStepIndex(), 2);
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("CO2 jet skipped — Hazard hold not pressed after its "
+                                                             "standby call")), qPrintable(k->hazardSkippedText()));
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_chaser->stop(FunctionParent::master());
+    tick(3);
+
+    // The call moved by LOAD to another cue that fires it: READY kept, and it fires there.
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    request(ShowControl::Load, QStringLiteral("3"));
+    QCoreApplication::processEvents();
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    QVERIFY(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("CO2 jet spotter still READY")));
+    go();
+    waitForCheck();
+    QCOMPARE(m_chaser->currentStepIndex(), 2);
+    QCOMPARE(at("CO2 jet"), 255);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_chaser->stop(FunctionParent::master());
+    tick(3);
+
+    // Withdrawn (LOAD a cue that sets it out), then called again: REFUSED.
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    request(ShowControl::Load, QStringLiteral("4"));
+    QCOMPARE(k->hazardHoldCall(jet), K::NoCall);
+    request(ShowControl::Load, QStringLiteral("2"));
+    QCOMPARE(k->hazardHoldCall(jet), K::CallRefused);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::stopThenGoAndBackCallAgain()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    // A plain Stop (no disarm), then GO: the list starts again at the preset.
+    ShowControl::Request stop;
+    stop.command = ShowControl::Stop;
+    stop.chaser = m_chaser->id();
+    m_doc->showControl()->execute(stop);
+    tick(3);
+    QCoreApplication::processEvents();
+    go();
+    waitForCheck();
+    QCOMPARE(m_chaser->currentStepIndex(), 0);
+    QCOMPARE(k->hazardHoldCall(jet), K::CallRefused);
+    // Let go, press: READY; the blast fires; Back to the preset (jet out).
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    go();
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 255);
+    ShowControl::Request back;
+    back.command = ShowControl::Back;
+    back.chaser = m_chaser->id();
+    m_doc->showControl()->execute(back);
+    tick(3);
+    waitForCheck();
+    QCOMPARE(m_chaser->currentStepIndex(), 0);
+    QCOMPARE(at("CO2 jet"), 0);
+    // Its span over, the blast is called again with the hold still down.
+    QCOMPARE(k->hazardHoldCall(jet), K::CallRefused);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::oneHoldForTwoHazardsSaysItIsInUse()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    // A second Burst: a flame, fired by "After" (where the jet tracks on).
+    Fixture *f = new Fixture(m_doc);
+    f->setName(QStringLiteral("Flame left"));
+    f->setChannels(1);
+    f->setUniverse(0);
+    f->setAddress(10);
+    QVERIFY(m_doc->addFixture(f));
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Flame left"));
+    m_doc->addFixtureGroup(g);
+    g->assignFixture(f->id());
+    QVERIFY(setLevel(m_c3, "Flame left", "Full"));
+    k->rebuild();
+    QVERIFY(k->isBurstHazard(f->id()));
+    const quint32 jet = named("CO2 jet")->id();
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    go();                                   // the blast: the jet out, held
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 255);
+    // "After" calls the flame; the Hold is down for the jet: REFUSED, said why.
+    QCOMPARE(k->hazardHoldCall(f->id()), K::CallRefused);
+    QCOMPARE(k->hazardHoldCall(jet), K::NoCall);
+    QVERIFY2(k->hazardCallText().contains(QStringLiteral("Flame left spotter — Hazard hold is in use for CO2 jet")),
+             qPrintable(k->hazardCallText()));
+    QVERIFY2(k->hazardChipText(true).contains(QStringLiteral("Flame left REFUSED: hold in use")),
+             qPrintable(k->hazardChipText(true)));
+    go();                                   // "After": the jet tracks on, the flame stays off
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 255);
+    QCOMPARE(at("Flame left"), 0);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::killAndTheEmergencyStopForgetReady()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    QVERIFY(m_pmj->tap(QStringLiteral("3-Down")));          // Kill
+    QCoreApplication::processEvents();
+    QCOMPARE(k->hazardHoldCall(jet), K::CallRefused);       // called again, the hold still down
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    ShowControl::Request off;
+    off.command = ShowControl::AllOff;
+    m_doc->showControl()->execute(off);
+    tick(2);
+    QCoreApplication::processEvents();
+    QVERIFY(k->hazardHoldCall(jet) != K::CallReady);
+    go();                                   // the list from the top: the blast called again
+    waitForCheck();
+    QVERIFY(k->hazardHoldCall(jet) != K::CallReady);
+    go();
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aSubGoSubCueIsCalled()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    ShowTreeController *st = m_doc->showTree();
+    // "Low haze" (jet out): a quiet first sub-cue, then one on Sub GO that sends the jet.
+    const quint32 quiet = st->addSubCue(m_c4, QStringLiteral("Quiet"));
+    QVERIFY(quiet != ShowTree::invalidId());
+    const quint32 hit = st->addSubCue(m_c4, QStringLiteral("Jet hit"));
+    QVERIFY(hit != ShowTree::invalidId());
+    QVERIFY(setLevel(hit, "CO2 jet", "Full"));
+    k->rebuild();
+    m_doc->setMode(Doc::Operate);
+    for (int i = 0; i < 4; ++i)             // to "Low haze", unheld
+    {
+        go();
+        waitForCheck();
+    }
+    QCOMPARE(m_chaser->currentStepIndex(), 3);
+    QCOMPARE(at("CO2 jet"), 0);
+    // Sub GO plays "Jet hit" next: called.
+    QTRY_COMPARE_WITH_TIMEOUT(k->hazardHoldCall(jet), K::CallStandby, 2000);
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    ShowControl::Request sub;
+    sub.command = ShowControl::SubGo;
+    sub.chaser = m_chaser->id();
+    m_doc->showControl()->execute(sub);
+    tick(3);
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 255);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::theFooterSaysEachStateShort()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));        // down before the call
+    go();
+    waitForCheck();
+    QCOMPARE(k->hazardChipText(true), QStringLiteral("Hazards: HELD · CO2 jet REFUSED: let go, press again"));
+    QCOMPARE(k->hazardChipVariants().last(), QStringLiteral("Hazards: REFUSED"));
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    QCOMPARE(k->hazardChipText(true), QStringLiteral("Hazards: DISARMED · Call CO2 jet: STANDBY"));
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QCOMPARE(k->hazardChipText(true), QStringLiteral("Hazards: HELD · CO2 jet READY"));
+    QCOMPARE(k->hazardChipVariants().last(), QStringLiteral("Hazards: READY"));
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    tick(1);
+    QCOMPARE(k->hazardChipText(true), QStringLiteral("Hazards: DISARMED · CO2 jet CUT · Hazer skipped — not armed"));
+    QCOMPARE(k->hazardChipVariants().last(), QStringLiteral("Hazards: CUT"));
+    m_doc->setMode(Doc::Design);
+}
+
 QTEST_GUILESS_MAIN(HazardArming_Test)

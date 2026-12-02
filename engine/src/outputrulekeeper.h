@@ -691,8 +691,17 @@ private:
         bool armed = false;
         bool blind = false;
         quint32 epoch = 0;
-        /** The Burst hazards the Hold counted for as it was reached */
-        QSet<quint32> cleared;
+        /** Board Q402 (safety review B1/S1): what the Hold counted for as
+         *  it was reached -- each press for a call, with the cue it was
+         *  called for (it counts only for that cue) -- and the Bursts the
+         *  list's step before was granted (its span going on; empty when
+         *  that step was never granted). The let-go count then. */
+        QHash<quint32, quint32> callCleared;
+        QSet<quint32> spanCarry;
+        quint32 letGo = 0;
+        /** Worked out once, by its first grant: which Bursts it granted */
+        bool decided = false;
+        QSet<quint32> granted;
     };
     QHash<quint32, Reach> m_reach;
     /** The lists whose step grants something now (guarded): only their
@@ -737,14 +746,17 @@ private:
         bool called = false;        //!< the next cue fires it
         quint32 calledFor = 0xFFFFFFFF; //!< the cue that call is for
         bool refused = false;       //!< its Hold was down as it was called
-        quint32 clearedFor = 0xFFFFFFFF; //!< the cue its press was for
         bool cut = false;           //!< let go mid-span, may not resume
         quint32 spanCue = 0xFFFFFFFF; //!< the cue that fired it (its span)
     };
     QHash<quint32, HoldState> m_holdStates;
-    /** The Burst hazards the Hold counts for (pressed after their call, or
-     *  firing in their span); a step's Reach takes a copy (m_hazardMutex) */
-    QSet<quint32> m_cleared;
+    /** Each press after a call: hazard -> the cue it was called for (only
+     *  that cue fires on it); a step's Reach takes a copy (m_hazardMutex) */
+    QHash<quint32, quint32> m_callCleared;
+    /** Every let-go of the Hold, the input thread's too (HazardFastPath):
+     *  a step reached held whose grant comes after a let-go grants no
+     *  Burst (safety review S1) */
+    std::atomic<quint32> m_letGoGen { 0 };
     bool m_callPending = false;
     /** Whether hazard @p hazardId's spotter holds their Hold down. One Hold
      *  for every hazard today; a spotter per hazard (board Q403) answers
