@@ -52,6 +52,20 @@ struct ShowMarker
  * @{
  */
 
+/** A song on the timeline with its own tempo: the audio item's span, its
+ *  beats per minute and where its bar 1 beat 1 falls (show time, ms; may
+ *  be before the item's start when the downbeat is negative) */
+struct ShowSongTempo
+{
+    quint32 start = 0;
+    quint32 end = 0;
+    double bpm = 0;
+    double originMs = 0;
+
+    double beatMs() const { return 60000.0 / bpm; }
+    bool contains(quint32 ms) const { return ms >= start && ms < end; }
+};
+
 class Show final : public Function
 {
     Q_OBJECT
@@ -237,6 +251,18 @@ public:
 
 private:
     QMap<quint32, ShowMarker> m_markers;
+
+    /*********************************************************************
+     * Song tempos
+     *********************************************************************/
+public:
+    /** Every item with a song tempo (ShowFunction::hasTempo), by start;
+     *  where two overlap, the later one starts where it does */
+    QList<ShowSongTempo> songTempos() const;
+    /** The same for any items (a view's) */
+    static QList<ShowSongTempo> songTemposOf(const QList<ShowFunction *> &items);
+    /** The song under @p ms in @p songs, else null (the show's tempo) */
+    static const ShowSongTempo *songTempoAt(const QList<ShowSongTempo> &songs, quint32 ms);
 
     /*********************************************************************
      * Save & Load

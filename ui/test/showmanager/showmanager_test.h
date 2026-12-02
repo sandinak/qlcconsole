@@ -77,6 +77,26 @@ private slots:
     void thePositionReadsInBarsWithATempo();
     /** The transport bar at 1024x640, 1440x900, 1920x1080 (QLC_SHOT_DIR). */
     void shootsTheTransportBar();
+    /** Q400: inside a song with its own tempo the position counts the
+     *  song's bars from its first downbeat (the lead-in reads 0.x) and the
+     *  count-in runs at its tempo; outside it the show's, as before; the
+     *  item says its tempo. */
+    void aSongCountsBarsInItsOwnTempo();
+    /** The ruler's marks (pixels) are the song's beats inside it and the
+     *  show's outside it. */
+    void theRulerFollowsTheSongsTempo();
+    /** The Snap menu on the bar: Bar / Beat / 1/2 / 1/4 / Off, each at the
+     *  tempo where the item lands (the song's own inside it); Cmd+G turns
+     *  it on and off; a Shift-drag places an item where it is dropped, and
+     *  Shift held leaves a dropped time as it is. */
+    void theSnapMenuSnapsToTheSongsBeats();
+    /** Song Tempo... (the audio item's menu): the dialog sets it, one
+     *  Undo puts it back; a tempo set by hand wins over a later detection,
+     *  a detected one is replaced, no steady tempo says so on the item. */
+    void aSongTempoIsOneUndoAndASetOneWins();
+    /** Shots (QLC_SHOT_DIR): a song with its own tempo on the ruler at the
+     *  three sizes, and the Song Tempo dialog */
+    void shootsTheSongTempo();
     void init();
     void cleanup();
 

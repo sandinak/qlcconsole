@@ -23,6 +23,7 @@
 #include <qmath.h>
 #include <QDebug>
 #include <QMenu>
+#include <QFontMetrics>
 
 #include "audioitem.h"
 #include "trackitem.h"
@@ -68,6 +69,64 @@ AudioItem::AudioItem(Audio *aud, ShowFunction *func)
     connect(WaveformService::instance(), &WaveformService::ready,
             this, &AudioItem::slotWaveformReady);
     requestWaveform();
+
+    m_tempoAction = new QAction(tr("Song Tempo..."), this);
+    m_tempoAction->setObjectName(QStringLiteral("songTempo"));
+    m_tempoAction->setToolTip(tr("The song's tempo and first downbeat: the ruler, count-in, "
+                                 "click and snap inside it"));
+    connect(m_tempoAction, &QAction::triggered, this, &AudioItem::songTempoRequested);
+    connect(TempoService::instance(), &TempoService::detected,
+            this, &AudioItem::slotTempoDetected);
+    connect(func, &ShowFunction::tempoChanged, this, [this]() { update(); });
+}
+
+bool AudioItem::detectTempo(int beatsPerBar, bool replaceManual)
+{
+    const QString path = m_audio->getSourceFileName();
+    Doc *doc = m_audio->doc();
+    m_tempoWanted = TempoService::instance()->request(path, beatsPerBar, [doc, path]() -> AudioDecoder *
+    {
+        return doc->audioPluginCache()->getDecoderForFile(path);
+    });
+    m_tempoReplaceManual = replaceManual;
+    update();
+    return m_tempoWanted;
+}
+
+void AudioItem::slotTempoDetected(const QString &path, const TempoResult &result)
+{
+    if (m_tempoWanted == false || path != m_audio->getSourceFileName() || m_function == NULL)
+        return;
+    m_tempoWanted = false;
+    if (m_function->tempoSource() == ShowFunction::TempoManual && m_tempoReplaceManual == false)
+    {
+        update();
+        return;     // a tempo set by hand wins
+    }
+    if (result.steady)
+        m_function->setTempo(result.bpm, result.downbeatMs, ShowFunction::TempoDetected);
+    else
+        m_function->setTempo(0, 0, ShowFunction::TempoNone);
+    m_audio->doc()->setModified();
+    update();
+}
+
+QString AudioItem::tempoText() const
+{
+    if (m_tempoWanted)
+        return tr("Finding the tempo...");
+    if (m_function == NULL)
+        return QString();
+    if (m_function->hasTempo())
+    {
+        const QString bpm = QString::number(m_function->tempoBpm(), 'f',
+                                            m_function->tempoBpm() == qRound(m_function->tempoBpm()) ? 0 : 1);
+        return m_function->tempoSource() == ShowFunction::TempoManual
+                ? tr("%1 BPM (set)").arg(bpm) : tr("%1 BPM").arg(bpm);
+    }
+    if (m_function->tempoSource() == ShowFunction::TempoNone)
+        return tr("No steady tempo");
+    return QString();
 }
 
 void AudioItem::calculateWidth()
@@ -115,6 +174,28 @@ void AudioItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
         int fadeXpos = (timeScale * (float)m_audio->fadeOutSpeed()) / 1000;
         painter->setPen(QPen(Qt::gray, 1));
         painter->drawLine(m_width - fadeXpos, 2, m_width - 1, TRACK_HEIGHT - 4);
+    }
+
+    // The song's tempo, top right, where it fits.
+    const QString tempo = tempoText();
+    if (tempo.isEmpty() == false)
+    {
+        QFont f = painter->font();
+        f.setPixelSize(11);
+        f.setBold(true);
+        painter->setFont(f);
+        const QFontMetrics fm(f);
+        const int w = fm.horizontalAdvance(tempo) + 8;
+        if (w + 40 < m_width)
+        {
+            const QRectF box(m_width - w - 3, 3, w, fm.height() + 2);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(QColor(0, 0, 0, 150));
+            painter->drawRoundedRect(box, 3, 3);
+            painter->setPen(Qt::white);
+            painter->drawText(box, Qt::AlignCenter, tempo);
+            painter->setBrush(Qt::NoBrush);
+        }
     }
 
     ShowItem::postPaint(painter);
@@ -208,6 +289,9 @@ void AudioItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *)
         }
         menu.addSeparator();
     }
+
+    menu.addAction(m_tempoAction);
+    menu.addSeparator();
 
     foreach (QAction *action, getDefaultActions())
         menu.addAction(action);

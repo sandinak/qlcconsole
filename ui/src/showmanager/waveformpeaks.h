@@ -65,6 +65,9 @@ public:
     int minAt(int channel, int bucket) const;
     int maxAt(int channel, int bucket) const;
 
+    /** One decoded sample at @p p as a signed 16 bit value */
+    static int sample16(const char *p, AudioFormat fmt);
+
     /** Decode a whole file with @p decoder (consumed from its start). A set
      *  @p cancel stops early and returns an empty envelope. Runs anywhere. */
     static WaveformPeaks compute(AudioDecoder *decoder, const std::atomic_bool *cancel = nullptr);

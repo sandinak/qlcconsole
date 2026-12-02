@@ -51,8 +51,12 @@
 #include <QKeyEvent>
 #include <QApplication>
 
+#include <cmath>
+
 #include "mainbar.h"
 #include "transportclick.h"
+#include "songtempodialog.h"
+#include "audioitem.h"
 #include "qlcfile.h"
 #include "functioneditorguard.h"
 #include "functionselection.h"
@@ -291,6 +295,13 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     m_showview->installEventFilter(this);
     connect(m_showview, &MultiTrackView::cycleRangeDragged,
             this, &ShowManager::slotCycleDragged);
+    // A song's own tempo (Q400): its dialog, and the position follows it.
+    connect(m_showview, &MultiTrackView::songTempoRequested, this, &ShowManager::editSongTempo);
+    connect(m_showview, &MultiTrackView::songTemposChanged, this, [this]()
+    {
+        if (countingIn() == false)
+            slotUpdateTime(m_showview->getTimeFromCursor());
+    });
     connect(m_showview, SIGNAL(addAtRequested(quint32,Track*)),
             this, SLOT(slotAddAtRequested(quint32,Track*)));
     connect(m_showview, SIGNAL(newTrackRequested()),
@@ -758,8 +769,9 @@ void ShowManager::initToolbar()
     rightStretch->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     m_toolbar->addWidget(rightStretch);
 
-    // Snap to grid on this row too (it had a row of its own below).
-    m_toolbar->insertAction(m_editAction, m_snapGridAction);
+    // Snap to grid: the transport's Snap menu (Bar / Beat / 1/2 / 1/4 /
+    // Off) took its button; Cmd+G still turns it on and off.
+    addAction(m_snapGridAction);
 
     // The transport (docs/design/TIMELINE_TRANSPORT.md): the clock, to start,
     // the play chip, cycle, A / B, count-in, click, time division and tempo,
@@ -860,6 +872,17 @@ void ShowManager::applyTransportCompaction(int level)
                                                   QT_TR_NOOP("2 bars"), QT_TR_NOOP("4 bars") };
         for (int i = 0; i < m_countInCombo->count() && i < 4; ++i)
             m_countInCombo->setItemText(i, tr(level >= 3 ? shortWords[i] : longWords[i]));
+    }
+    if (m_snapCombo != nullptr)
+    {
+        static const char *const longSnap[] = { QT_TR_NOOP("Snap: Bar"), QT_TR_NOOP("Snap: Beat"),
+                                                QT_TR_NOOP("Snap: 1/2"), QT_TR_NOOP("Snap: 1/4"),
+                                                QT_TR_NOOP("Snap: Off") };
+        static const char *const shortSnap[] = { QT_TR_NOOP("Bar"), QT_TR_NOOP("Beat"),
+                                                 QT_TR_NOOP("1/2"), QT_TR_NOOP("1/4"),
+                                                 QT_TR_NOOP("No snap") };
+        for (int i = 0; i < m_snapCombo->count() && i < 5; ++i)
+            m_snapCombo->setItemText(i, tr(level >= 3 ? shortSnap[i] : longSnap[i]));
     }
     if (m_timeLabel != nullptr)
     {
@@ -1244,6 +1267,9 @@ ShowManager::TimelineSnapshot ShowManager::captureSnapshot() const
             fs.duration = sf->duration();
             fs.color = sf->color();
             fs.locked = sf->isLocked();
+            fs.tempoBpm = sf->tempoBpm();
+            fs.downbeatMs = sf->downbeatMs();
+            fs.tempoSource = int(sf->tempoSource());
             ts.funcs.append(fs);
         }
         snap.tracks.append(ts);
@@ -1306,6 +1332,7 @@ void ShowManager::restoreSnapshot(const TimelineSnapshot &snap)
             sf->setDuration(fs.duration);
             sf->setColor(fs.color);
             sf->setLocked(fs.locked);
+            sf->setTempo(fs.tempoBpm, fs.downbeatMs, ShowFunction::TempoSource(fs.tempoSource));
         }
         // Last: a locked track takes no more items.
         track->setLocked(ts.locked);
@@ -1703,6 +1730,7 @@ void ShowManager::slotAddAudio()
     if (m_doc->addFunction(f) == true)
     {
         m_showview->addAudio(audio, m_currentTrack);
+        detectSongTempos(QList<quint32>() << audio->id());
     }
 }
 
@@ -1834,6 +1862,7 @@ void ShowManager::slotFilesDropped(const QStringList &paths, quint32 startTime, 
     m_showview->activateTrack(track);
 
     quint32 t = startTime;
+    QList<quint32> songs;
     foreach (Function *f, made)
     {
         if (m_doc->addFunction(f) == false)
@@ -1846,7 +1875,10 @@ void ShowManager::slotFilesDropped(const QStringList &paths, quint32 startTime, 
             continue;
         m_showview->resolveCollisions(track, sf);
         t += (sf->duration() > 0) ? sf->duration() : 10000;
+        if (f->type() == Function::AudioType)
+            songs.append(f->id());
     }
+    detectSongTempos(songs);
 
     m_doc->setModified();
     m_addSequenceAction->setEnabled(true);
@@ -2126,6 +2158,7 @@ void ShowManager::duplicateTrack(Track *track)
         n->setStartTime(sf->startTime());
         n->setDuration(sf->duration());
         n->setColor(sf->color());
+        n->copyTempoFrom(sf);
     }
     m_currentTrack = copy;
     m_doc->setModified();
@@ -2163,6 +2196,7 @@ void ShowManager::duplicateItem(ShowItem *item)
     n->setStartTime(start);
     n->setDuration(sf->duration());
     n->setColor(sf->color());
+    n->copyTempoFrom(sf);
     m_doc->setModified();
     updateMultiTrackView();
 }
@@ -2595,7 +2629,8 @@ void ShowManager::slotPlayStop()
         // The count-in: bars of clicks at the tempo, then Play.
         m_countInTotal = countInBars() * beatsPerBar();
         m_countInLeft = m_countInTotal;
-        m_countInTimer->start(qMax(1, int(beatMs() + 0.5)));
+        // at the tempo where Play rolls from: a song's own inside it
+        m_countInTimer->start(qMax(1, int(beatMsAt(m_showview->getTimeFromCursor()) + 0.5)));
         slotCountInBeat();
         updatePlayStopChip();
     }
@@ -2776,6 +2811,23 @@ void ShowManager::initTransportBar(QHBoxLayout *lay)
     m_clickButton->setAutoRaise(true);
     lay->addWidget(m_clickButton);
 
+    // Snap: what a dragged or dropped item lands on, at the tempo where it
+    // lands (a song's own beats inside it). Shift-drag places it freely.
+    m_snapCombo = new QComboBox(host);
+    m_snapCombo->setObjectName(QStringLiteral("transportSnap"));
+    m_snapCombo->addItem(tr("Snap: Bar"), int(MultiTrackView::SnapBar));
+    m_snapCombo->addItem(tr("Snap: Beat"), int(MultiTrackView::SnapBeat));
+    m_snapCombo->addItem(tr("Snap: 1/2"), int(MultiTrackView::SnapHalf));
+    m_snapCombo->addItem(tr("Snap: 1/4"), int(MultiTrackView::SnapQuarter));
+    m_snapCombo->addItem(tr("Snap: Off"), -1);
+    m_snapCombo->setCurrentIndex(4);
+    m_snapCombo->setToolTip(tr("Snap: dragged and dropped items land on a bar, a beat, or half or a "
+                               "quarter of one, at the song's own tempo inside a song "
+                               "(Cmd+G on and off). Hold Shift to place one freely."));
+    m_snapCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    connect(m_snapCombo, &QComboBox::activated, this, &ShowManager::slotSnapChosen);
+    lay->addWidget(m_snapCombo);
+
     m_click = new TransportClick(this);
     // Each click flashes the position display.
     connect(m_click, &TransportClick::clicked, this, [this](bool accent) {
@@ -2788,7 +2840,7 @@ void ShowManager::initTransportBar(QHBoxLayout *lay)
 
     for (QObject *o : QList<QObject *>{ m_goStartAction, m_cycleAction, m_cycleAButton,
                                         m_cycleBButton, m_countInCombo, m_clickAction,
-                                        m_stopAction })
+                                        m_snapCombo, m_stopAction })
     {
         if (QAction *a = qobject_cast<QAction *>(o))
             m_transportTips.insert(o, a->toolTip());
@@ -2820,12 +2872,69 @@ int ShowManager::beatsPerBar() const
     }
 }
 
+const ShowSongTempo *ShowManager::songAt(quint32 ms) const
+{
+    if (m_show == NULL || m_showview == NULL)
+        return NULL;
+    return Show::songTempoAt(m_showview->songTempos(), ms);
+}
+
+double ShowManager::beatMsAt(quint32 ms) const
+{
+    if (const ShowSongTempo *t = songAt(ms))
+        return t->beatMs();
+    return beatMs();
+}
+
+qint64 ShowManager::beatIndexAt(quint32 ms) const
+{
+    if (const ShowSongTempo *t = songAt(ms))
+        return qint64(std::floor((double(ms) - t->originMs) / t->beatMs()));
+    return qint64(double(ms) / beatMs());
+}
+
 QString ShowManager::positionText(quint32 ms) const
 {
     if (m_show == NULL || m_show->timeDivisionType() == Show::Time)
         return QString();
-    const qint64 beat = qint64(double(ms) / beatMs());
-    return QStringLiteral("%1.%2").arg(beat / beatsPerBar() + 1).arg(beat % beatsPerBar() + 1);
+    const qint64 beat = beatIndexAt(ms);
+    const qint64 bpb = beatsPerBar();
+    // the lead-in before a song's first downbeat counts bar 0, -1 ...
+    const qint64 bar = (beat >= 0) ? beat / bpb : -((-beat + bpb - 1) / bpb);
+    return QStringLiteral("%1.%2").arg(bar + 1).arg(beat - bar * bpb + 1);
+}
+
+void ShowManager::editSongTempo(AudioItem *item)
+{
+    if (item == NULL || item->showFunction() == NULL || m_show == NULL)
+        return;
+    if (m_doc->isShowLocked())
+    {
+        setStatus(tr("Can't change the tempo: the show is locked."));
+        return;
+    }
+    if (SongTempoDialog::editItem(item, beatsPerBar(), transportBpm(), m_showview->getTimeFromCursor(),
+                                  this, [this]() { pushUndoSnapshot(); }) == false)
+        return;
+    ShowFunction *sf = item->showFunction();
+    setStatus(sf->hasTempo()
+              ? tr("%1: %2 BPM inside the song.").arg(item->functionName())
+                .arg(QString::number(sf->tempoBpm(), 'f', 2))
+              : tr("%1: the show's tempo inside the song.").arg(item->functionName()));
+}
+
+void ShowManager::detectSongTempos(const QList<quint32> &functions)
+{
+    if (functions.isEmpty() || m_showview == NULL)
+        return;
+    foreach (ShowItem *item, m_showview->getItems())
+    {
+        AudioItem *au = qobject_cast<AudioItem *>(item);
+        if (au != NULL && functions.contains(au->functionID())
+            && au->showFunction() != NULL
+            && au->showFunction()->tempoSource() == ShowFunction::TempoUnknown)
+            au->detectTempo(beatsPerBar());
+    }
 }
 
 int ShowManager::countInBars() const
@@ -2870,11 +2979,15 @@ void ShowManager::clickOnBeat(quint32 ms)
 {
     if (m_clickAction == nullptr || m_clickAction->isChecked() == false || transportPlaying() == false)
         return;
-    const qint64 beat = qint64(double(ms) / beatMs());
-    if (beat == m_lastBeat)
+    const ShowSongTempo *song = songAt(ms);
+    const qint64 songKey = song != NULL ? qint64(song->start) : -1;
+    const qint64 beat = beatIndexAt(ms);
+    if (beat == m_lastBeat && songKey == m_lastBeatSong)
         return;
     m_lastBeat = beat;
-    m_click->click(beat % beatsPerBar() == 0);
+    m_lastBeatSong = songKey;
+    const qint64 bpb = beatsPerBar();
+    m_click->click(((beat % bpb) + bpb) % bpb == 0);
 }
 
 void ShowManager::slotGoToStart()
@@ -2915,7 +3028,7 @@ void ShowManager::defaultCycleRange()
             }
     }
     m_cycleStart = at;
-    m_cycleEnd = at + quint32(4 * beatsPerBar() * beatMs());
+    m_cycleEnd = at + quint32(4 * beatsPerBar() * beatMsAt(at));
 }
 
 void ShowManager::applyCycle()
@@ -2945,14 +3058,14 @@ void ShowManager::slotSetCycleA()
 {
     m_cycleStart = m_showview->getTimeFromCursor();
     if (m_cycleEnd <= m_cycleStart)
-        m_cycleEnd = m_cycleStart + quint32(4 * beatsPerBar() * beatMs());
+        m_cycleEnd = m_cycleStart + quint32(4 * beatsPerBar() * beatMsAt(m_cycleStart));
     applyCycle();
 }
 
 void ShowManager::slotSetCycleB()
 {
     const quint32 at = m_showview->getTimeFromCursor();
-    const quint32 fourBars = quint32(4 * beatsPerBar() * beatMs());
+    const quint32 fourBars = quint32(4 * beatsPerBar() * beatMsAt(at));
     if (at == 0)
         return;                          // nothing before 0 to cycle
     m_cycleEnd = at;
@@ -4064,6 +4177,21 @@ void ShowManager::slotShowItemDurationChanged(ShowItem *item, int msec, bool str
 void ShowManager::slotToggleSnapToGrid(bool enable)
 {
     m_showview->setSnapToGrid(enable);
+    if (m_snapCombo != nullptr)
+    {
+        const QSignalBlocker block(m_snapCombo);
+        m_snapCombo->setCurrentIndex(enable ? m_snapCombo->findData(int(m_showview->snapDivision()))
+                                            : m_snapCombo->findData(-1));
+    }
+}
+
+void ShowManager::slotSnapChosen(int index)
+{
+    const int division = m_snapCombo->itemData(index).toInt();
+    if (division >= 0)
+        m_showview->setSnapDivision(MultiTrackView::SnapDivision(division));
+    m_snapGridAction->setChecked(division >= 0);
+    m_showview->setSnapToGrid(division >= 0);
 }
 
 void ShowManager::slotChangeSize(int width, int height)

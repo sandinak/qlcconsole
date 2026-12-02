@@ -1914,7 +1914,8 @@ void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
     settle();
     QCOMPARE(sm->m_show, show);
     static const char *const names[] = { "transportStart", "transportPlay", "transportCycle", "transportCycleA",
-                                         "transportCycleB", "transportCountIn", "transportClick" };
+                                         "transportCycleB", "transportCountIn", "transportClick",
+                                         "transportSnap" };
     // Bench 9.16: in every timecode mode, not only on its own clock.
     for (const bool following : { false, true })
     {
@@ -1936,7 +1937,8 @@ void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
                     if (c->isVisible())
                         w = c;
                 QVERIFY2(w != nullptr, qPrintable(QStringLiteral("%1: \"%2\" is not on the bar").arg(at, QLatin1String(n))));
-                QVERIFY2(w->isEnabled() != following,
+                // Snap is editing, not the transport: it works while following.
+                QVERIFY2(w->isEnabled() != following || qstrcmp(n, "transportSnap") == 0,
                          qPrintable(QStringLiteral("%1: \"%2\" %3").arg(at, QLatin1String(n),
                                     following ? QStringLiteral("is not greyed") : QStringLiteral("is greyed"))));
                 controls << w;

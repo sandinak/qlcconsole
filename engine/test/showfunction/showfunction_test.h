@@ -30,6 +30,10 @@ private slots:
     void defaults();
     void load();
     void save();
+    /** A song's tempo (Q400): saved and loaded with its first downbeat and
+     *  where it came from (a set one stays set); none when never looked at;
+     *  a copy of the item keeps it; the show lists the songs with one */
+    void aSongsTempoIsSavedWithTheItem();
 };
 
 #endif

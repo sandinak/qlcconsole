@@ -28,6 +28,7 @@
 #include "showitem.h"
 #include "audio.h"
 #include "waveformpeaks.h"
+#include "tempodetect.h"
 
 /** @addtogroup ui_functions
  * @{
@@ -69,9 +70,24 @@ public:
     void setWaveformMode(int mode);
     int waveformMode() const { return m_waveMode; }
 
+    /** Find the song's tempo and first downbeat in the background
+     *  (TempoService) and keep them on the item. A tempo set by hand stays
+     *  unless @p replaceManual. False: the file can't be read. */
+    bool detectTempo(int beatsPerBar, bool replaceManual = false);
+    /** The menu's Song Tempo... */
+    QAction *tempoAction() const { return m_tempoAction; }
+    /** True while the song's tempo is being found */
+    bool tempoPending() const { return m_tempoWanted; }
+
+    /** What the item says about its tempo: "128 BPM", "No steady tempo",
+     *  "Finding the tempo…" (empty: never looked at) */
+    QString tempoText() const;
+
 signals:
     /** The waveform became available (or its mode changed) */
     void waveformChanged();
+    /** Song Tempo… was chosen in the item's menu */
+    void songTempoRequested();
 
 protected:
     /** @reimp */
@@ -81,6 +97,7 @@ protected slots:
     void slotAudioChanged(quint32);
 
     void slotWaveformReady(const QString &path);
+    void slotTempoDetected(const QString &path, const TempoResult &result);
 
 private:
     /** Calculate sequence width for paint() and boundingRect() */
@@ -100,6 +117,10 @@ public:
 private:
     WaveformService::PeaksPtr m_peaks;
     int m_waveMode;
+    /** detectTempo() asked, and whether its result replaces a manual one */
+    bool m_tempoWanted = false;
+    bool m_tempoReplaceManual = false;
+    QAction *m_tempoAction = nullptr;
 };
 
 /** @} */

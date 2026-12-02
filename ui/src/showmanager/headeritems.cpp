@@ -19,6 +19,9 @@
 
 #include <QPainter>
 #include <QGraphicsSceneMouseEvent>
+#include <QStyleOptionGraphicsItem>
+
+#include <cmath>
 
 #include "headeritems.h"
 
@@ -110,7 +113,6 @@ QRectF ShowHeaderItem::boundingRect() const
 
 void ShowHeaderItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget)
 {
-    Q_UNUSED(option);
     Q_UNUSED(widget);
 
     // draw base background
@@ -133,53 +135,122 @@ void ShowHeaderItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *op
     }
 
     // draw vertical timing lines and time labels
-    int tmpSec = 0;
-    for (int i = 0; i < m_width / m_timeStep; i++)
+    const QRectF exposed = option != nullptr ? option->exposedRect : boundingRect();
+    forEachGridLine(exposed.left() - 40, exposed.right() + 1,
+                    [&](qreal at, bool major, int label)
     {
-        float xpos = ((float)i * m_timeStep) + 1;
+        const qreal xpos = std::floor(at) + 0.5;     // crisp, on a pixel
         painter->setPen(QPen(QColor(250, 250, 250, 255), 1));
-        if (i%m_timeHit == 0)
+        painter->drawLine(QPointF(xpos, major ? 20 : 25), QPointF(xpos, 34));
+        if (m_height > HEADER_HEIGHT)
         {
-            painter->drawLine(xpos, 20, xpos, 34);
-            if (m_height > HEADER_HEIGHT)
-            {
-                painter->setPen(QPen(QColor(105, 105, 105, 255), 1));
-                painter->drawLine(xpos, HEADER_HEIGHT, xpos, m_height);
-            }
-            painter->setPen(QPen(Qt::black, 1));
-            if (m_type == Show::Time)
-            {
-                tmpSec = (i/2) * m_timeScale;
-                if (tmpSec < 60)
-                    painter->drawText(xpos - 4, 15, QString("%1s").arg(tmpSec));
-                else
-                {
-                    int tmpMin = tmpSec / 60;
-                    tmpSec = tmpSec - (tmpMin * 60);
-                    // units-ok: minutes and seconds
-                    painter->drawText(xpos - 4, 15, QString("%1m%2s").arg(tmpMin).arg(tmpSec));
-                }
-            }
+            painter->setPen(QPen(QColor(105, 105, 105, 255), 1));
+            painter->drawLine(QPointF(xpos, HEADER_HEIGHT), QPointF(xpos, m_height));
+        }
+        if (major == false)
+            return;
+        painter->setPen(QPen(Qt::black, 1));
+        if (m_type == Show::Time)
+        {
+            int tmpSec = label;
+            if (tmpSec < 60)
+                painter->drawText(QPointF(xpos - 4, 15), QString("%1s").arg(tmpSec));
             else
             {
-                tmpSec++;
-                painter->drawText(xpos - 4, 15, QString("%1").arg(tmpSec));
+                int tmpMin = tmpSec / 60;
+                tmpSec = tmpSec - (tmpMin * 60);
+                // units-ok: minutes and seconds
+                painter->drawText(QPointF(xpos - 4, 15), QString("%1m%2s").arg(tmpMin).arg(tmpSec));
             }
         }
         else
-        {
-            if (m_timeStep > 5)
-            {
-                painter->drawLine(xpos, 25, xpos, 34);
-                if (m_height > HEADER_HEIGHT)
-                {
-                    painter->setPen(QPen(QColor(105, 105, 105, 255), 1));
-                    painter->drawLine(xpos, HEADER_HEIGHT, xpos, m_height);
-                }
-            }
-        }
+            painter->drawText(QPointF(xpos - 4, 15), QString("%1").arg(label));
+    });
+
+    // A song with its own tempo: a strip along the ruler's foot.
+    if (m_type != Show::Time)
+    {
+        const double k = pxPerMs();
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(QColor(74, 144, 217, 200));
+        for (const ShowSongTempo &t : m_songs)
+            painter->drawRect(QRectF(t.start * k, 31, (t.end - t.start) * k, 4));
+        painter->setBrush(Qt::NoBrush);
+    }
+}
+
+double ShowHeaderItem::pxPerMs() const
+{
+    return double(HALF_SECOND_WIDTH) / (500.0 * double(qMax(1, m_timeScale)));
+}
+
+void ShowHeaderItem::setSongTempos(const QList<ShowSongTempo> &songs)
+{
+    m_songs = songs;
+    update();
+}
+
+void ShowHeaderItem::forEachGridLine(qreal x0, qreal x1,
+                                     const std::function<void(qreal, bool, int)> &fn) const
+{
+    if (m_timeStep < 1.0f)
+        return;
+    const double k = pxPerMs();
+    const bool songs = (m_type != Show::Time) && m_songs.isEmpty() == false;
+    auto inSong = [&](qreal x) -> bool
+    {
+        if (songs == false)
+            return false;
+        for (const ShowSongTempo &t : m_songs)
+            if (x >= t.start * k && x < t.end * k)
+                return true;
+        return false;
+    };
+
+    // The show's own division, outside the songs.
+    const int first = qMax(0, int(x0 / m_timeStep));
+    for (int i = first; ; i++)
+    {
+        const qreal xpos = (qreal(i) * m_timeStep) + 1;
+        if (xpos > x1 || xpos > m_width)
+            break;
+        const bool major = (i % m_timeHit == 0);
+        if (major == false && m_timeStep <= 5)
+            continue;
+        if (inSong(xpos - 1))
+            continue;
+        int label = 0;
+        if (major)
+            label = (m_type == Show::Time) ? (i / 2) * m_timeScale : i / m_timeHit + 1;
+        fn(xpos, major, label);
     }
 
+    // Each song's beats from its downbeat (bar 1), the lead-in counting
+    // back from it.
+    if (songs == false)
+        return;
+    for (const ShowSongTempo &t : m_songs)
+    {
+        if (t.bpm <= 0)
+            continue;
+        const double beatPx = t.beatMs() * k;
+        const qreal s0 = qMax<qreal>(x0, t.start * k);
+        const qreal s1 = qMin<qreal>(x1, t.end * k);
+        if (s1 <= s0 || beatPx < 1.0)
+            continue;
+        const double originPx = t.originMs * k;
+        for (qint64 b = qint64(std::ceil((s0 - originPx) / beatPx)); ; b++)
+        {
+            const qreal x = originPx + b * beatPx;
+            if (x >= s1)
+                break;
+            const qint64 bar = (b >= 0) ? b / m_timeHit : -((-b + m_timeHit - 1) / m_timeHit);
+            const bool major = (b - bar * m_timeHit) == 0;
+            if (major == false && beatPx <= 5)
+                continue;
+            fn(x + 1, major, major ? int(bar + 1) : 0);
+        }
+    }
 }
 
 void ShowHeaderItem::updateTimeStep()

@@ -23,6 +23,7 @@
 #include <QColor>
 
 #include "showtimelineeditor.h"
+#include "songtempodialog.h"
 #include "functionselection.h"
 #include "multitrackview.h"
 #include "timelinefiledrop.h"
@@ -125,6 +126,16 @@ ShowTimelineEditor::ShowTimelineEditor(QWidget *parent, Show *show, Doc *doc)
             this, &ShowTimelineEditor::slotFilesDropped);
     connect(m_showview, &MultiTrackView::filesDragEntered,
             this, &ShowTimelineEditor::slotFilesDragEntered);
+    // An audio item's Song Tempo... (Q400)
+    connect(m_showview, &MultiTrackView::songTempoRequested, this, [this](AudioItem *item)
+    {
+        if (m_show == NULL || m_doc->isShowLocked())
+            return;
+        const int bpb = m_show->timeDivisionType() == Show::BPM_3_4 ? 3
+                      : m_show->timeDivisionType() == Show::BPM_2_4 ? 2 : 4;
+        SongTempoDialog::editItem(item, bpb, qMax(1, m_show->timeDivisionBPM()),
+                                  m_showview->getTimeFromCursor(), this, nullptr);
+    });
 
     // Building
     connect(m_showview, SIGNAL(functionDropped(quint32,quint32,Track*)),
