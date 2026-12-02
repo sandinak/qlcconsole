@@ -886,9 +886,11 @@ void ShowManager::updateTransportFit()
         m_toolbar->insertAction(m_lengthAction, m_transportManualAction);
         m_transportOnTop = true;
     }
+    /* Sharing the row, the offset's words stay whole (step 4 is not taken):
+       the transport goes below first. */
     int level = 0;
     applyTransportCompaction(level);
-    while (needed() > width && level < 4)
+    while (needed() > width && level < 3)
         applyTransportCompaction(++level);
     if (needed() > width)
     {
