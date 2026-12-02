@@ -12,8 +12,18 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+
 ### Fixed
 
+- **Control surfaces is tabs; Desk Set-Up…** Connections ▸ Control surfaces
+  is now **Map** (first), **Desk Roles**, **Hazards**, **Board Options** and
+  **Triggers & Jobs**, and remembers the tab. The spotter's Hazard hold /
+  arm / kill are always on the **Hazards** tab (with no hazard in the show
+  it says so, so they can be set up in advance; bench 9.20 could not find
+  them). The desk lives in a **Desk Set-Up** window too (**Desk Set-Up…**
+  on the page, **Set Up Hazard Buttons…** in the Run tab's Hazards box), the
+  same widget. Help: control-surfaces, fixture-manager (a full hardware
+  checklist for the hazards on any board).
 - **Shows timeline: the play chip stops the song** (bench 5368): the chip paused the show, so the playhead stopped and the music played on, and Space did the same. The chip (and Space) is now **Play** while the show is stopped and **Stop** while it plays, and its Stop is the ▾ menu's: show and songs stop together. It follows the real state, so a stop from a board, a cue or the show's end turns it back to Play. A board's play/pause now pauses the songs with the playhead too.
 - **Board drawings follow what he measured** (bench M1-M6, 2026-11-30): the FaderPort 2 is drawn 141 x 204 mm (tall, fader on the left) with its keys re-laid to fit, and its BYPASS, MASTER and SECTION are named as printed (no more *unconfirmed*); the MaizeDMX is 170 x 160 mm; the APC mini mk2's Scene and Track keys are 7 x 7 mm on the map and on the key-label sheet; on the APC64 Velocity, Probability, Mutate, Save, Save To and Stop All are one column right of the pads (under the scene-launch keys, two slots blank); the LPD8 mk2's PROGRAM, NOTE, CC and PROG CHNG are confirmed. Every control keeps its MIDI number and job.
 - **FaderPort 2: the Grand Master takes the first move after a load** (bench, build 5368): the motor puts the fader on the master, but the board never says it got there, so a hand moving it away was not taken until the fader came back through the master ("the GM doesn't pick up the change till I move it again"). On a board with a touch sensor, after a load, replug, wake or a hand letting go, the motor is sent the master and the hand's first value is taken when it is within 10 % of the master (the hand started from where the motor put it); a value further off waits as before (a board that ignored the motor, a closed line, a hand holding it elsewhere). A board with no touch sensor, and a plain follow of the master (a fade, the footer), keep the old pick-up. The input path itself was checked with the real frames running: the last value of a burst reaches the master within a few frames with no further input.

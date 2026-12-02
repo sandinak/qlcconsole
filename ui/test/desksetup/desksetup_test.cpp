@@ -25,6 +25,7 @@
 #include <QLabel>
 #include <QTreeWidget>
 #include <QDialogButtonBox>
+#include <QXmlStreamReader>
 #include <QtTest>
 #include <QDir>
 
@@ -35,6 +36,8 @@
 #include "showtreecontroller.h"
 #include "connectionstree.h"
 #include "desksetuppanel.h"
+#include "desksetupwindow.h"
+#include <QTabWidget>
 #include "inputoutputmap.h"
 #include "ioplugincache.h"
 #include "iopluginstub.h"
@@ -391,7 +394,8 @@ void DeskSetup_Test::theHubShowsTheDeskFirst()
     ControlSurfacesPanel hub(m_doc);
     DeskSetupPanel *desk = hub.deskPanel();
     QVERIFY(desk != nullptr);
-    QCOMPARE(desk->parentWidget(), &hub);
+    QVERIFY(hub.isAncestorOf(desk));
+    QVERIFY(hub.tabs()->widget(1)->isAncestorOf(desk));   // the Desk Roles tab
     // Who has it now names a show trigger the desk blocks (Q309).
     learnGo();
     ControlMap *cm = m_doc->controlMap();
@@ -402,6 +406,118 @@ void DeskSetup_Test::theHubShowsTheDeskFirst()
     const QString who = hub.status(QStringLiteral("collisions"));
     QVERIFY2(who.contains("blocked on this computer"), qPrintable(who));
     QVERIFY(who.contains("this computer's GO"));
+}
+
+void DeskSetup_Test::theHubIsTabs()
+{
+    QSettings().remove(QStringLiteral("controlSurfaces"));
+    {
+        ControlSurfacesPanel hub(m_doc);
+        QTabWidget *tabs = hub.tabs();
+        QStringList names;
+        for (int i = 0; i < tabs->count(); ++i)
+            names << tabs->tabText(i);
+        QCOMPARE(names, QStringList() << "Map" << "Desk Roles" << "Hazards" << "Board Options"
+                                      << "Triggers & Jobs");
+        // The board's map is first, and what opens.
+        QCOMPARE(tabs->currentIndex(), 0);
+        QCOMPARE(tabs->currentWidget()->objectName(), QStringLiteral("surfacesMapPage"));
+        QVERIFY(hub.surfaceMaps()->parentWidget() == tabs->widget(0));
+        // Each control is on the tab its name says.
+        QVERIFY(tabs->widget(1)->isAncestorOf(hub.deskPanel()));
+        QVERIFY(tabs->widget(2)->isAncestorOf(hub.hazardsPanel()));
+        QVERIFY(tabs->widget(3)->isAncestorOf(hub.findChild<QLabel *>("surfaceFeedbackWhat")));
+        QVERIFY(tabs->widget(4)->isAncestorOf(hub.findChild<QLabel *>("surfaceEmergencyStopWhat")));
+        QVERIFY(tabs->widget(4)->isAncestorOf(hub.findChild<QLabel *>("surfaceCollisionsWhat")));
+        hub.showTab(QStringLiteral("surfacesHazardsPage"));
+        QCOMPARE(tabs->currentIndex(), 2);
+    }
+    // Remembered: the next page opens on it.
+    ControlSurfacesPanel again(m_doc);
+    QCOMPARE(again.tabs()->currentIndex(), 2);
+    QSettings().remove(QStringLiteral("controlSurfaces"));
+}
+
+void DeskSetup_Test::theHazardsTabIsAlwaysThere()
+{
+    QSettings().remove(QStringLiteral("controlSurfaces"));
+    ControlSurfacesPanel hub(m_doc);
+    hub.show();
+    hub.showTab(QStringLiteral("surfacesHazardsPage"));
+    QCoreApplication::processEvents();
+    DeskSetupPanel *h = hub.hazardsPanel();
+    QVERIFY(!h->hazardRowsShown());
+    QVERIFY(h->isVisible());
+    for (D::Role r : { D::HazardHold, D::HazardArm, D::HazardKill })
+        QVERIFY(h->learnButton(r)->isVisible());
+    QVERIFY(h->noHazardsLine()->isVisible());
+    QVERIFY(h->noHazardsLine()->text().contains("Fixture Manager"));
+    QVERIFY(h->noHazardsLine()->text().contains("Behaves as Hazard"));
+    QSettings().remove(QStringLiteral("controlSurfaces"));
+}
+
+void DeskSetup_Test::theHazardsFollowAShowLoaded()
+{
+    // The page is built first, with no hazard; then a show loads through Doc::loadXML.
+    DeskSetupPanel panel(m_doc, nullptr, DeskSetupPanel::HazardsOnly);
+    panel.show();
+    QVERIFY(!panel.hazardRowsShown());
+    QVERIFY(panel.noHazardsLine()->isVisible());
+    const QByteArray xml =
+        "<Engine xmlns=\"http://www.qlcplus.org/Workspace\">"
+        "<Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>1 Channel</Mode>"
+        "<ID>0</ID><Name>CO2 jet</Name><Universe>0</Universe><Address>0</Address><Channels>1</Channels>"
+        "<BehavesAs>HazardBurst</BehavesAs></Fixture>"
+        "<Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>1 Channel</Mode>"
+        "<ID>1</ID><Name>Hazer</Name><Universe>0</Universe><Address>1</Address><Channels>1</Channels>"
+        "<BehavesAs>HazardRunning</BehavesAs></Fixture>"
+        "</Engine>";
+    QXmlStreamReader reader(xml);
+    QVERIFY(reader.readNextStartElement());
+    QVERIFY(m_doc->loadXML(reader));
+    QCoreApplication::processEvents();
+    QCOMPARE(m_doc->outputRuleKeeper()->hazards().count(), 2);
+    QVERIFY(panel.hazardRowsShown());
+    QVERIFY(!panel.noHazardsLine()->isVisible());
+    QVERIFY(panel.learnButton(D::HazardHold)->isVisible());
+    // And a page built after the load shows them the same.
+    DeskSetupPanel later(m_doc, nullptr, DeskSetupPanel::HazardsOnly);
+    QVERIFY(later.hazardRowsShown());
+}
+
+void DeskSetup_Test::theDeskSetUpWindowOpens()
+{
+    QSettings().remove(QStringLiteral("controlSurfaces"));
+    QSettings().remove(QStringLiteral("deskSetup"));
+    DeskSetupWindow *w = DeskSetupWindow::open(m_doc, nullptr);
+    QVERIFY(w != nullptr);
+    QVERIFY(w->isVisible());
+    QVERIFY(!w->isModal());
+    QCOMPARE(w->windowTitle(), QStringLiteral("Desk Set-Up"));
+    QTabWidget *tabs = w->panel()->tabs();
+    QCOMPARE(tabs->tabText(0), QStringLiteral("Desk Roles"));
+    QCOMPARE(tabs->tabText(1), QStringLiteral("Hazards"));
+    QVERIFY(w->panel()->exportButton()->isVisible());
+    // Opened again on the Hazards tab: the same window.
+    QCOMPARE(DeskSetupWindow::open(m_doc, nullptr, true), w);
+    QCOMPARE(tabs->currentIndex(), 1);
+    // The hub's button opens it.
+    w->close();
+    QCoreApplication::processEvents();
+    ControlSurfacesPanel hub(m_doc);
+    hub.show();
+    QPushButton *b = hub.findChild<QPushButton *>("surfacesDeskSetUp");
+    QVERIFY(b != nullptr);
+    b->click();
+    DeskSetupWindow *again = nullptr;
+    for (QWidget *top : QApplication::topLevelWidgets())
+        if (DeskSetupWindow *d = qobject_cast<DeskSetupWindow *>(top))
+            if (d->isVisible())
+                again = d;
+    QVERIFY(again != nullptr);
+    again->close();
+    QCoreApplication::processEvents();
+    QSettings().remove(QStringLiteral("deskSetup"));
 }
 
 void DeskSetup_Test::deskShots()
@@ -555,7 +671,9 @@ void DeskSetup_Test::theSpottersControlsAreSetHere()
     DeskSetupPanel panel(m_doc);
     D *desk = m_doc->deskRecord();
     QVERIFY(!panel.hazardRowsShown());
-    QVERIFY(panel.learnButton(D::HazardHold)->isHidden());
+    // The Hazards tab is always there; with no hazard it says so.
+    QVERIFY(!panel.learnButton(D::HazardHold)->isHidden());
+    QVERIFY(!panel.noHazardsLine()->isHidden());
     // A hazard in the show: the rows show.
     Fixture *jet = new Fixture(m_doc);
     jet->setName(QStringLiteral("CO2 jet"));
@@ -564,6 +682,7 @@ void DeskSetup_Test::theSpottersControlsAreSetHere()
     QVERIFY(m_doc->addFixture(jet));
     QCoreApplication::processEvents();
     QVERIFY(panel.hazardRowsShown());
+    QVERIFY(panel.noHazardsLine()->isHidden());
     QVERIFY(!panel.learnButton(D::HazardHold)->isHidden());
     QCOMPARE(panel.statusLabel(D::HazardHold)->text(), QStringLiteral("not set"));
 

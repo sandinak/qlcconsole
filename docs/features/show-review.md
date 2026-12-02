@@ -237,8 +237,8 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
 - **FIX-22** Hazard cues with no spotter's control (an error): cues set
   a **Hazard — Burst** but no **Hazard hold** is set on this computer, or
   a **Hazard — Running** but no **Hazard arm**. Every such cue skips its
-  hazard. Set them in **Connections ▸ Control surfaces ▸ This computer's
-  desk** ([Hazards and arming](fixture-manager.md#hazards-and-arming)).
+  hazard. Set them on the **Hazards** tab of **Connections ▸ Control surfaces**
+  (or **Desk Set-Up…**) ([Hazards and arming](fixture-manager.md#hazards-and-arming)).
 - **FIX-23** Hazards and switches (a note per fixture): every hazard
   with its kind and every switch, guessed or set by hand. Accept each once
   checked; one whose behaviour changes (a rename can change a guess) is

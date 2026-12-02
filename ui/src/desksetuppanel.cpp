@@ -22,6 +22,9 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QCheckBox>
+#include <QTabWidget>
+#include <QVBoxLayout>
+#include <QSettings>
 #include <QLabel>
 #include <QKeyEvent>
 
@@ -51,17 +54,40 @@ void DeskSetupPanel::setFileAsker(const std::function<QString(QWidget *, bool)> 
     s_fileAsker = asker;
 }
 
-DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent)
+DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
     : QWidget(parent)
     , m_doc(doc)
     , m_desk(doc->deskRecord())
+    , m_part(part)
 {
     setObjectName(QStringLiteral("deskSetupPanel"));
     setProperty("helpTopic", QStringLiteral("control-surfaces.md#this-computers-desk"));
 
-    QGridLayout *grid = new QGridLayout(this);
-    grid->setContentsMargins(0, 0, 0, 0);
-    grid->setColumnStretch(1, 1);
+    /* Two pages, Desk Roles and Hazards, in one tab widget. In the Desk
+       Set-Up window both tabs show; on Connections ▸ Control surfaces each
+       page is its own tab of that page, so the tab bar here is hidden. */
+    QVBoxLayout *outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    m_tabs = new QTabWidget(this);
+    m_tabs->setObjectName(QStringLiteral("deskSetupTabs"));
+    m_tabs->setDocumentMode(true);
+    QWidget *rolesPage = new QWidget(m_tabs);
+    rolesPage->setObjectName(QStringLiteral("deskRolesPage"));
+    QWidget *hazardsPage = new QWidget(m_tabs);
+    hazardsPage->setObjectName(QStringLiteral("deskHazardsPage"));
+    QGridLayout *rolesGrid = new QGridLayout(rolesPage);
+    rolesGrid->setContentsMargins(0, 6, 0, 0);
+    rolesGrid->setColumnStretch(1, 1);
+    QGridLayout *hazardGrid = new QGridLayout(hazardsPage);
+    hazardGrid->setContentsMargins(0, 6, 0, 0);
+    hazardGrid->setColumnStretch(1, 1);
+    m_tabs->addTab(rolesPage, tr("Desk Roles"));
+    m_tabs->addTab(hazardsPage, tr("Hazards"));
+    outer->addWidget(m_tabs, 1);
+    QGridLayout *grid = rolesGrid;
+    QGridLayout *common = new QGridLayout();
+    common->setColumnStretch(1, 1);
+    outer->addLayout(common);
 
     QLabel *head = new QLabel(QStringLiteral("<b>%1</b><br>%2")
                                   .arg(tr("This computer's desk").toHtmlEscaped(),
@@ -88,8 +114,13 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent)
         { tr("Hazard kill"), tr("Every hazard off at once, and disarmed. Learn: press the button.") },
     };
     int r = 1;
+    int hr = 0;
     for (DeskRecord::Role role : DeskRecord::roles())
     {
+        const bool hazardRole = DeskRecord::isHazardRole(role);
+        QGridLayout *g = hazardRole ? hazardGrid : rolesGrid;
+        QWidget *host = hazardRole ? hazardsPage : rolesPage;
+        int &row = hazardRole ? hr : r;
         if (role == DeskRecord::HazardHold)
         {
             m_hazardHead = new QLabel(QStringLiteral("<b>%1</b><br>%2")
@@ -98,36 +129,42 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent)
                                                   "never GO's, Back's, a STOP's or each other's control, never a "
                                                   "computer key; Hold and Arm only on a plugged-in device, not the "
                                                   "network. Lost (unplugged), every hazard is disarmed.").toHtmlEscaped()),
-                                      this);
+                                      host);
             m_hazardHead->setObjectName(QStringLiteral("deskHazardHead"));
             m_hazardHead->setWordWrap(true);
             m_hazardHead->setTextFormat(Qt::RichText);
-            grid->addWidget(m_hazardHead, r++, 0, 1, 4);
-            m_hazardWidgets << m_hazardHead;
+            g->addWidget(m_hazardHead, row++, 0, 1, 4);
+            /* Always there, so the buttons can be set up before the show
+               has a hazard; this line says so when it has none. */
+            m_noHazards = new QLabel(tr("This show has no hazard fixtures yet (Fixture Manager ▸ Output "
+                                        "rules ▸ Behaves as Hazard). The buttons can be set up now."),
+                                     host);
+            m_noHazards->setObjectName(QStringLiteral("deskNoHazards"));
+            m_noHazards->setWordWrap(true);
+            m_noHazards->setStyleSheet(QStringLiteral("color: #a06000;"));
+            g->addWidget(m_noHazards, row++, 0, 1, 4);
         }
         const QString base = QString::fromLatin1(kObject[role]);
         QLabel *what = new QLabel(QStringLiteral("<b>%1</b><br>%2").arg(text[role].name.toHtmlEscaped(),
-                                                                       text[role].what.toHtmlEscaped()), this);
+                                                                       text[role].what.toHtmlEscaped()), host);
         what->setObjectName(base + QStringLiteral("What"));
         what->setWordWrap(true);
         what->setTextFormat(Qt::RichText);
-        m_status[role] = new QLabel(this);
+        m_status[role] = new QLabel(host);
         m_status[role]->setObjectName(base + QStringLiteral("Status"));
         m_status[role]->setWordWrap(true);
-        m_on[role] = new QCheckBox(tr("On"), this);
+        m_on[role] = new QCheckBox(tr("On"), host);
         m_on[role]->setObjectName(base + QStringLiteral("On"));
         m_on[role]->setToolTip(tr("Turn %1 off on this computer only: the control is then free for the show.")
                                    .arg(text[role].name));
         m_on[role]->setAccessibleName(tr("%1 on this computer").arg(text[role].name));
-        m_learn[role] = new QPushButton(tr("Learn…"), this);
+        m_learn[role] = new QPushButton(tr("Learn…"), host);
         m_learn[role]->setObjectName(base + QStringLiteral("Learn"));
         m_learn[role]->setAccessibleName(tr("Learn %1").arg(text[role].name));
-        grid->addWidget(what, r, 0);
-        grid->addWidget(m_status[role], r, 1);
-        grid->addWidget(m_on[role], r, 2, Qt::AlignTop);
-        grid->addWidget(m_learn[role], r, 3, Qt::AlignTop);
-        if (DeskRecord::isHazardRole(role))
-            m_hazardWidgets << what << m_status[role] << m_on[role] << m_learn[role];
+        g->addWidget(what, row, 0);
+        g->addWidget(m_status[role], row, 1);
+        g->addWidget(m_on[role], row, 2, Qt::AlignTop);
+        g->addWidget(m_learn[role], row, 3, Qt::AlignTop);
         connect(m_learn[role], &QPushButton::clicked, this, [this, role]() { startLearn(role); });
         connect(m_on[role], &QCheckBox::toggled, this, [this, role](bool on) {
             if (m_desk->binding(role).on == on)
@@ -140,8 +177,12 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent)
             m_desk->setOn(role, on);
             m_desk->relock();   // Q319: one PIN, one change
         });
-        ++r;
+        ++row;
     }
+    rolesGrid->setRowStretch(r, 1);
+    hazardGrid->setRowStretch(hr, 1);
+    grid = common;
+    r = 0;
 
     m_learnLine = new QLabel(this);
     m_learnLine->setObjectName(QStringLiteral("deskLearnLine"));
@@ -200,7 +241,30 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent)
     connect(m_desk, &DeskRecord::grandMasterWaitingChanged, this, &DeskSetupPanel::refresh);
     if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
         connect(k, &OutputRuleKeeper::hazardsChanged, this, &DeskSetupPanel::refresh);
+    // A show loaded after this was built: its hazards are read again.
+    connect(m_doc, &Doc::loaded, this, &DeskSetupPanel::refresh);
+
+    if (m_part == RolesOnly || m_part == HazardsOnly)
+    {
+        m_tabs->tabBar()->hide();
+        m_tabs->setCurrentIndex(m_part == RolesOnly ? 0 : 1);
+        m_export->setVisible(m_part == RolesOnly);
+        m_import->setVisible(m_part == RolesOnly);
+    }
+    else
+    {
+        QSettings settings;
+        m_tabs->setCurrentIndex(qBound(0, settings.value(QStringLiteral("deskSetup/tab"), 0).toInt(), 1));
+        connect(m_tabs, &QTabWidget::currentChanged, this, [](int index) {
+            QSettings().setValue(QStringLiteral("deskSetup/tab"), index);
+        });
+    }
     refresh();
+}
+
+void DeskSetupPanel::showHazards()
+{
+    m_tabs->setCurrentIndex(1);
 }
 
 void DeskSetupPanel::keyPressEvent(QKeyEvent *event)
@@ -290,11 +354,11 @@ void DeskSetupPanel::refresh()
     for (DeskRecord::Role role : { DeskRecord::HazardHold, DeskRecord::HazardArm, DeskRecord::HazardKill })
         hazards = hazards || m_desk->isSet(role);
     m_hazardRowsShown = hazards;
-    for (QWidget *w : std::as_const(m_hazardWidgets))
-        w->setVisible(hazards);
+    // The Hazards tab is always there; with no hazard in the show it says so.
+    m_noHazards->setVisible(k == nullptr || k->hazards().isEmpty());
     const QString note = m_desk->hazardDeviceNote();
     m_hazardNote->setText(note);
-    m_hazardNote->setVisible(hazards && !note.isEmpty());
+    m_hazardNote->setVisible(m_part != RolesOnly && !note.isEmpty());
     const QString dup = m_desk->duplicateWarning();
     m_warning->setText(dup);
     m_warning->setVisible(!dup.isEmpty());

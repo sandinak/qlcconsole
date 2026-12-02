@@ -1197,8 +1197,10 @@ a Teaching show's GO log has every one, and with `qlcconsole --log -d 1`
 each is a `hazard:` line in `~/qlcconsole.log`.
 
 **The controls** are three of this computer's desk roles — **Hazard
-hold**, **Hazard arm** and **Hazard kill** — in **Connections ▸ Control
-surfaces ▸ This computer's desk** (they show once the show has a hazard).
+hold**, **Hazard arm** and **Hazard kill** — on the **Hazards** tab of
+**Connections ▸ Control surfaces**, and in the **Desk Set-Up** window
+(**Set Up Hazard Buttons…** in the Run tab's Hazards box opens it on that
+tab). The tab is always there, with or without a hazard in the show.
 Each is learned with **Learn…**: the Hold by **pressing a button, holding
 it about a second and letting go**; the others with a press. Limits:
 
@@ -1228,7 +1230,8 @@ APC64 — any MIDI button box):
 2. Check **Behaves as** for every hazard (Fixture Properties): the CO₂
    jets and flame **Hazard — Burst**, the hazer and lasers **Hazard —
    Running**; give each 3R+ laser its **Laser class**.
-3. Open **Connections ▸ Control surfaces ▸ This computer's desk**. Under
+3. Open **Connections ▸ Control surfaces** and click the **Hazards** tab
+   (or click **Desk Set-Up…** there, then the **Hazards** tab). Under
    **Hazards — the spotter's controls**, press **Learn…** beside **Hazard
    hold**, then press the button the spotter will hold, keep it down
    about a second and let go. Learn **Hazard arm** and **Hazard kill**
@@ -1250,6 +1253,56 @@ APC64 — any MIDI button box):
    cue sets it.
 10. Arm, then hit the emergency stop: disarmed. Open the show again:
     disarmed.
+
+**Hardware check, any board, in full.** For the bench: any MIDI button box
+(three buttons), plugged in by USB, and a show with a Burst hazard and a
+Running hazard (the test show `test-workspaces/hazard-arming.qlcc`: a
+*CO2 jet* and a *Hazer*, a cue list *Main*). Use a universe that is not
+Art-Net 0:0:0.
+
+1. Plug the board in. Start qlcconsole. Choose **File ▸ Open…**, pick
+   `hazard-arming.qlcc`, press **Open**. In **Connections ▸ Inputs/Outputs**
+   patch the board to a universe's input with its profile, if it is not.
+2. Choose **Connections ▸ Devices ▸ Show control &amp; sync ▸ Control
+   surfaces**. Expected: the page shows tabs **Map**, **Desk Roles**,
+   **Hazards**, **Board Options**, **Triggers &amp; Jobs**, **Map** first.
+3. Click the **Hazards** tab. Expected: three rows, **Hazard hold**,
+   **Hazard arm**, **Hazard kill**, each *not set*, each with **Learn…**.
+   There is no *This show has no hazard fixtures yet* line, because the
+   show has two.
+4. Click **Learn…** beside **Hazard hold**. Press button 1 on the board,
+   keep it down for about a second, let go. Expected: the line under the
+   rows says *Hazard hold learned: …* and the row names the board and the
+   button.
+5. Click **Learn…** beside **Hazard arm**, press button 2 once. Click
+   **Learn…** beside **Hazard kill**, press button 3 once. Expected: each
+   row names its board and button.
+6. Click **Learn…** beside **Hazard kill** again and press button 1.
+   Expected: refused, naming the Hazard hold. Click **Cancel**.
+7. Click the **Desk Roles** tab, **Learn…** beside **GO**, press button 1.
+   Expected: refused (it is the Hazard hold's).
+8. Switch to Operate. On the Run tab, select **Main**. Expected: the
+   **Hazards** box lists *CO2 jet · Burst · DISARMED — fires only while
+   held* and *Hazer · Running · DISARMED*, and a button **Hazard
+   Buttons…**.
+9. Press GO to the CO2 cue without touching the board. Expected: the jet
+   stays off; the footer says the cue skipped it, not held.
+10. Hold button 1, press GO to the next CO2 cue. Expected: the jet fires
+    (its DMX goes up) and the footer chip reads **HELD**. Let go of
+    button 1. Expected: the jet drops at once.
+11. Press button 2. Expected: the chip reads **ARMED**. Press GO to the
+    haze cue. Expected: the hazer runs, and stays on through the next
+    cue.
+12. Press button 3. Expected: the hazer is off at once, chip
+    **DISARMED**.
+13. Press button 2 and GO the haze cue again. Unplug the board. Expected:
+    the hazer goes off and the chip reads **DISARMED**. Plug it back in.
+    Expected: nothing fires until button 2 is pressed and a cue sets it.
+14. With a hazard armed, press the emergency stop. Expected: DISARMED.
+    Choose **File ▸ Open…** and open the show again. Expected: DISARMED.
+15. Click **Desk Set-Up…** on the Control surfaces page, and choose the
+    **Hazards** tab. Expected: a window titled **Desk Set-Up** with the
+    same three rows and their buttons. Click **Close**.
 
 ## Context menu
 

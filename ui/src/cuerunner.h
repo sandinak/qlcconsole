@@ -330,6 +330,7 @@ private:
      *  armed, held or out now; hidden while the show has none. */
     QWidget *m_hazardBox = nullptr;
     QLabel *m_hazardList = nullptr;
+    QPushButton *m_hazardSetUp = nullptr;
     void refreshHazards();
     QToolButton *m_go = nullptr;
     QToolButton *m_subGo = nullptr;

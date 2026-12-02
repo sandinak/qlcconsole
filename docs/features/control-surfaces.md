@@ -101,7 +101,7 @@ to fix it; the Devices line adds *1 control with two jobs*.
 | What | Where you set it (or **Set Up…** in Control surfaces) | What it does |
 |---|---|---|
 | **Control Map** | Right-click a cue list, cue or hit (a scene or effect in the Classic QLC+ view) ▸ **Assign to Control…** ([the window](#assign-to-control)); the table is **Connections ▸ Devices ▸ Show control &amp; sync ▸ Control Map** | One button fires one thing. See [Control Map](other-improvements.md#control-map-midi-and-osc-triggers). |
-| **This computer's desk** | The top of Control surfaces: **Learn…** per role | STOP, Grand Master, GO and Back for every show on this computer ([below](#this-computers-desk)). |
+| **This computer's desk** | Control surfaces ▸ **Desk Roles** and **Hazards** tabs, or **Desk Set-Up…**: **Learn…** per role | STOP, Grand Master, GO and Back for every show on this computer ([below](#this-computers-desk)). |
 | **Emergency stop** | The **Emergency Stop…** button under the Control Map table | One button is ALL OFF (below). |
 | **Encoder bank** | The section under the Control Map table | Endless encoders turn the Workbench selection in Design. See [Build](build.md#encoder-banks-a-midi-controller-turns-the-selection). |
 | **Virtual Console input** | A widget's **External Input** | A button, a slider (the one to use for a fader that sets a level) or a cue list, as in QLC+. |
@@ -292,10 +292,24 @@ a desk does not.
 **STOP, the Grand Master, GO and Back belong to this computer, not to the
 show.** Learn them once and they work in every show you open here: a lab
 computer, the show-day laptop and the bench Mac each keep their own. They
-sit at the top of **Connections ▸ Devices ▸ Show control &amp; sync ▸
-Control surfaces**, under **This computer's desk**, one row each: what the
-role is on now (*APC MINI · Note 82 · on Universe 1*), an **On** tick and
-**Learn…**.
+have two homes, the same widget in both: the **Desk Roles** tab of
+**Connections ▸ Devices ▸ Show control &amp; sync ▸ Control surfaces**, and
+the **Desk Set-Up** window (the **Desk Set-Up…** button beside the page's
+first line, or **Set Up Hazard Buttons…** in the Run tab's Hazards box).
+One row each: what the role is on now (*APC MINI · Note 82 · on Universe
+1*), an **On** tick and **Learn…**. The window is not modal: the Run tab
+stays usable. It remembers its tab.
+
+**The page is tabs, the board's Map first.** **Map** (each patched board
+drawn, and the *Press or move any control* line), **Desk Roles** (GO,
+Back, STOP, Grand Master), **Hazards** (the spotter's Hazard hold, arm and
+kill; always there, and when the show has no hazard fixture yet it says
+*This show has no hazard fixtures yet*, so the buttons can be set up in
+advance), **Board Options** (the PMJ Black 1, boards without feedback,
+controller setup and Rescan, game pads, other connected devices) and
+**Triggers &amp; Jobs** (the Control Map, emergency stop, encoder bank,
+Virtual Console, speed masters, Grand Master input, Companion, Who has it
+now and Triggers by place). The tab you last used is remembered.
 
 - **Four learns, each for its own kind of control.** **STOP** takes a
   button pressed, released and pressed again (the panel asks for the second
@@ -1382,7 +1396,7 @@ The window is your desk as a list:
   through the qlcconsole module's presets.
 
 **Control surfaces** has the same finder for any control: the line
-**Press or move any control** under this computer's desk names who has
+**Press or move any control** under the Map tab names who has
 the control you touched last, or says it is free. Unlike the window, the
 press there still does its job.
 

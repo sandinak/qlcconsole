@@ -573,6 +573,10 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
         QLabel *hlist = run->findChild<QLabel *>(QStringLiteral("crHazards"));
         QVERIFY(hbox != nullptr && hlist != nullptr);
         QVERIFY(hbox->isVisible());
+        // None of the spotter's buttons is set: the box says where to set them up.
+        QPushButton *hset = hbox->findChild<QPushButton *>(QStringLiteral("crHazardSetUp"));
+        QVERIFY(hset != nullptr);
+        QCOMPARE(hset->text(), QStringLiteral("Set Up Hazard Buttons…"));
         QVERIFY2(hlist->text().contains(QStringLiteral("CO2 jet · Burst · DISARMED")), qPrintable(hlist->text()));
         QVERIFY2(hlist->text().contains(QStringLiteral("Sky laser · Running · DISARMED")), qPrintable(hlist->text()));
         QLabel *chip = m_app->findChild<QLabel *>(QStringLiteral("footerHazard"));

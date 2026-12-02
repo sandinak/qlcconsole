@@ -473,6 +473,7 @@ void SurfaceSetupUi_Test::shots()
         mgr.showShowControlPage();
         mgr.findChild<ConnectionsTree *>()->selectShowControlRow(QStringLiteral("surfaces"));
         settle();
+        mgr.findChild<ControlSurfacesPanel *>()->showTab(QStringLiteral("surfacesOptionsPage"));
         if (QPushButton *r = mgr.findChild<QPushButton *>("surfaceRescan"))
             r->click();
         settle();

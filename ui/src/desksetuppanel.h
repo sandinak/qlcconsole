@@ -27,6 +27,7 @@
 class QPushButton;
 class QCheckBox;
 class QLabel;
+class QTabWidget;
 class Doc;
 
 /** @addtogroup ui_io
@@ -45,7 +46,11 @@ class QLC_UI_EXPORT DeskSetupPanel final : public QWidget
     Q_OBJECT
 
 public:
-    explicit DeskSetupPanel(Doc *doc, QWidget *parent = nullptr);
+    /** Both: the Desk Roles and Hazards tabs (the Desk Set-Up window).
+     *  RolesOnly / HazardsOnly: one page, no tab bar of its own -- each is
+     *  a tab of Connections ▸ Control surfaces. */
+    enum Part { Both, RolesOnly, HazardsOnly };
+    explicit DeskSetupPanel(Doc *doc, QWidget *parent = nullptr, Part part = Both);
     ~DeskSetupPanel() override;
 
     QPushButton *learnButton(DeskRecord::Role role) const { return m_learn[role]; }
@@ -56,8 +61,13 @@ public:
     QPushButton *importButton() const { return m_import; }
     /** "Hazard hold on APC MINI, the same device as GO…" (hidden when not) */
     QLabel *hazardNote() const { return m_hazardNote; }
-    /** Whether the spotter's three rows show: the show has a hazard, or
-     *  one of them is set. */
+    /** The line "This show has no hazard fixtures yet…" (shown while none). */
+    QLabel *noHazardsLine() const { return m_noHazards; }
+    QTabWidget *tabs() const { return m_tabs; }
+    /** Bring the Hazards tab to the front (Both). */
+    void showHazards();
+    /** Whether the show has a hazard, or one of the spotter's three is set.
+     *  The rows show either way. */
     bool hazardRowsShown() const { return m_hazardRowsShown; }
 
     /** Asks for the show's PIN (a test's answer instead of the dialog). */
@@ -91,7 +101,9 @@ private:
     QLabel *m_warning = nullptr;
     QLabel *m_hazardNote = nullptr;
     QLabel *m_hazardHead = nullptr;
-    QList<QWidget *> m_hazardWidgets;
+    QLabel *m_noHazards = nullptr;
+    QTabWidget *m_tabs = nullptr;
+    Part m_part = Both;
     bool m_hazardRowsShown = false;
     QPushButton *m_export = nullptr;
     QPushButton *m_import = nullptr;
