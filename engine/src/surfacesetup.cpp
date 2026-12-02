@@ -1233,6 +1233,7 @@ void SurfaceSetup::checkDaws()
 /* The process list, per platform. Last in the file: the system headers it
    needs (windows.h above all) touch nothing else here. */
 #if defined(Q_OS_MACOS)
+#include <sys/param.h>
 #include <libproc.h>
 #include <vector>
 QStringList SurfaceSetup::runningProcessNames()

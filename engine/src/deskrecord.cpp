@@ -1624,15 +1624,18 @@ void DeskRecord::handReleased(bool touchOff)
     m_gmTouched = false;
     if (!m_gmMoved)
         return;
-    /* A settle (no touch-off heard) never sends the fader its own value:
-       it is there already, and the hand may be moving it on (a pause in a
-       slow move; values still on their way). Only a master that is not
-       where the hand left it -- moved from elsewhere meanwhile, or a move
-       still waiting to pick up -- is sent. A touch-off always sends: a
-       board with a touch sensor drives back to the last place it was sent
-       when let go (the FaderPort 2). */
-    if (!touchOff && m_doc != nullptr && m_doc->inputOutputMap() != nullptr && m_gmHandValue >= 0
-        && int(m_doc->inputOutputMap()->grandMasterValue()) == m_gmHandValue)
+    /* On a board with a touch sensor a settle (no touch-off heard) never
+       sends the fader its own value: it is there already, the hand may be
+       moving it on (a pause in a slow move; values still on their way),
+       and its touch-off -- what makes such a board drive back to the last
+       place it was sent -- sends it. Only a master that is not where the
+       hand left it (moved from elsewhere meanwhile, or a move still
+       waiting to pick up) is sent. A board with no touch sensor keeps the
+       hold-off: it is sent the master once the hand has been still. */
+    const bool touchSensor = isLive(GrandMaster) && layoutOf(m_universes[GrandMaster]).isValid()
+                             && layoutOf(m_universes[GrandMaster]).gmTouchChannel() != kInvalid;
+    if (!touchOff && touchSensor && m_doc != nullptr && m_doc->inputOutputMap() != nullptr
+        && m_gmHandValue >= 0 && int(m_doc->inputOutputMap()->grandMasterValue()) == m_gmHandValue)
     {
         m_gmMoved = false;
         return;

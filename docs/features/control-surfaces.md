@@ -814,7 +814,7 @@ the top row, **K5** to **K8** below.
   painted as the app has them. The mk2's **PROGRAM**, **NOTE**, **CC** and
   **PROG CHNG** buttons (named as printed on the board, checked 2026-11-30) repaint the pads in the program's own colours and
   send nothing the app can see: the app's colours return on the next lamp
-  change, a replug, or **▾ ▸ Send Init Again**.
+  change, a replug, or **▾ ▸ Send to Board Again**.
 
 **What is known, and from where.** Facts that a later reader should be able
 to check:
@@ -1020,7 +1020,7 @@ it has no transport to scrub a timeline.
   on universe N*, with **Undo**, and an **APC40** chip appears in the
   footer. The app sends it into Ableton mode (the pads take the app's
   lights and stop toggling their own) when it is patched, after a replug
-  and after the computer wakes; **▾ ▸ Send Init Again** on its chip sends
+  and after the computer wakes; **▾ ▸ Send to Board Again** on its chip sends
   it now. Patch it by hand on MIDI channel **Omni**, with the profile
   **Akai-APC40-mkII** and its feedback line: each track's fader and
   buttons send on that track's own MIDI channel (1-8, the master on 9),
@@ -1686,7 +1686,15 @@ it opens the board's map. The **▾** beside it, or a right-click on the chip,
 opens the board's menu:
 
 - **Map**: the board's map.
-- **Send Init Again**: its init now (Ableton mode, the APC64's display).
+- **Send to Board Again**: everything the app keeps on the board, sent
+  again as after a replug: its init when it has one (Ableton mode, the
+  APC64's display), every lamp and motor fader, and the Grand Master's
+  motor when the master is on it. Its tooltip says what it sends and the
+  Board Log has a *Sent to the board again* line. Use it after another
+  program (a DAW) drove the board.
+- **A yellow chip**: a DAW is running on this computer that may also drive
+  the board (below). The chip's words stay as they are; hold the pointer
+  on it for the message.
 - **Profile**: the profiles that fit this device, the one in use ticked.
   Choosing another patches the board again with it and sends its init.
 - **Feedback**: *Paired to* its output, **Pair**, or **None**.
@@ -1695,6 +1703,20 @@ opens the board's menu:
   one the menu says *Feedback ▸ Pair first*.
 - **Board Log…**: what the board sent and was sent.
 - **Set Up…**: the board's [controller setup](#setting-up-a-controller).
+
+**A DAW on the same computer.** A board that speaks Mackie Control, HUI or
+the FaderPort's own protocol (the P1-M, the X-Touch family, the FaderPort)
+is grabbed by a DAW that has it set up as a control surface, even with the
+DAW in the background: the DAW sends its own fader and lamp values, so the
+board is slow and the motors fight. While such a board is set up, the app
+looks every few seconds for Logic Pro, MainStage, Ableton Live, Pro Tools,
+Cubase, Nuendo, Studio One, Reaper, Bitwig Studio and Digital Performer
+(macOS, Windows, Linux). One running turns the board's chip **yellow**; its
+tooltip and the Board Log say which, for example *P1-M: Logic Pro is
+running and may also drive this board. Quit it, or remove the board in
+Logic Pro's Control Surfaces Setup.* When it quits the chip is as before
+and the log says so; then **▾ ▸ Send to Board Again** puts the board's
+lamps and motors back. With no such board set up nothing is looked for.
 
 The **Board Log** keeps the last 500 MIDI messages in and out of each
 board, newest last: the time to the millisecond, **IN** or **OUT**, the
@@ -1902,7 +1924,7 @@ Start with the app open and a show loaded, the board unplugged.
    APC40 mkII as Akai APC40 mkII*, then two **OUT** lines *F0 47 7F 29 60 00
    04 41 09 00 05 F7 … Init (Ableton mode), on patch, to APC40 mkII* and
    *… again, after its port opened*. If the pads are still not in Ableton
-   mode: **▾ ▸ Send Init Again**, then **Copy** the log and attach it to a bug report.
+   mode: **▾ ▸ Send to Board Again**, then **Copy** the log and attach it to a bug report.
 2. Click **Undo** on the notice. *Expect:* the chip goes at once. Unplug and
    replug it. *Expect:* no notice (it is not set up by itself again). In
    **Connections ▸ Control surfaces** click its row ▸ **Set Up…**.
@@ -2154,8 +2176,8 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
 7. **▾ ▸ Lamp Test**. *Expect:* each pad lights in turn, all eight, then
    the show's colours come back.
 8. Press **CC** on the board, then **NOTE**. *Expect:* the pads show the
-   program's own colours (the app cannot see the button). **▾ ▸ Send Init
-   Again**. *Expect:* the app's colours are back.
+   program's own colours (the app cannot see the button). **▾ ▸ Send to
+   Board Again**. *Expect:* the app's colours are back.
 9. Save the show, close it and open it again with the board plugged in.
    *Expect:* the same universe, no second *ready* notice, Pad 4 still GO.
 
@@ -2279,7 +2301,31 @@ Unplug the board first if it is plugged in.
     *Expect:* no switch; the footer says *P1-M: hold SHIFT and press TRACK
     to switch to Cues.* Hold **SHIFT** and press **TRACK**. *Expect:* *P1-M:
     Cues · 1-8*; **PLAY** is GO again; the faders drive back to the groups.
-21. **Undo.** Click the notice's **Undo** (or unplug, replug and repeat to
+21. **The hand on the master is never fought** (bench 5414). Quit every
+    DAW first. Press **Master** so it lights. **▾ ▸ Board Log…**, **Clear**.
+    Move fader 8 slowly up by hand over about five seconds, pausing twice
+    for a second with your hand still on it, then let go. *Expect:* the
+    fader never moves under your hand or jumps back when you pause or let
+    go; the Grand Master follows it. The log shows *Fader 8 touch* or
+    *Master touch* **IN** lines, and one *Motor fader sent to the Grand
+    Master* line, after the touch off, at the value you left it. Now move
+    the footer's Grand Master. *Expect:* fader 8 drives there.
+22. **A DAW grabbing the board.** Start Logic Pro with the P1-M in its
+    Control Surfaces Setup (or any DAW from [the list](#a-boards-menu-and-its-board-log)).
+    *Expect:* within a few seconds the P1-M chip turns yellow (its words do
+    not change); the tooltip says *P1-M: Logic Pro is running and may also
+    drive this board. Quit it, or remove the board in Logic Pro's Control
+    Surfaces Setup.*; the Board Log has the same line. Quit Logic Pro.
+    *Expect:* within a few seconds the chip is as before and the log says
+    *No DAW that may drive this board is running now.*
+23. **Send to Board Again.** After step 22 (the DAW left its own lamps and
+    fader places), open the chip's **▾**. *Expect:* **Send to Board Again**
+    is enabled; its tooltip says *every lamp and motor fader, the Grand
+    Master's motor* (no init: the P1-M has none). Click it. *Expect:* the
+    strips' lamps and faders 1-7 go back to the show's groups, fader 8
+    (Master lit) to the Grand Master, and the Board Log says *Sent to the
+    board again (asked from its chip): …*.
+24. **Undo.** Click the notice's **Undo** (or unplug, replug and repeat to
     get it again). *Expect:* the universe is let go, the faders, MUTE and F
     keys have no jobs in the map, the Encoder bank is off, and the board is
     not set up again by itself until you patch it by hand.
