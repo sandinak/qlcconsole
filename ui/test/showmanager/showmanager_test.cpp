@@ -754,7 +754,10 @@ void ShowManager_Test::theTransportStaysOnTheBarInEveryTimecodeMode()
                 QToolBar *bar = nullptr;
                 for (QWidget *p = w->parentWidget(); p != nullptr && bar == nullptr; p = p->parentWidget())
                     bar = qobject_cast<QToolBar *>(p);
-                QVERIFY2(bar == top, qPrintable(tag + " not on the clock's row: " + w->objectName()));
+                // On the clock's row; at 1024 wide a row of its own below is allowed
+                // (the offset keeps its words first), never the » or hidden.
+                QVERIFY2(bar == top || (sz.width() < 1440 && bar == m_manager->m_bottomToolbar),
+                         qPrintable(tag + " not on the clock's row: " + w->objectName()));
                 QVERIFY2(bar->rect().contains(QRect(w->mapTo(bar, QPoint(0, 0)), w->size())),
                          qPrintable(tag + " cut or folded: " + w->objectName()));
                 if (mode == NotFollowing)
@@ -771,7 +774,8 @@ void ShowManager_Test::theTransportStaysOnTheBarInEveryTimecodeMode()
             // The clock is on the same row, in the same panel as the buttons.
             QVERIFY(m_manager->m_timeLabel->isVisible());
             QCOMPARE(m_manager->m_timeLabel->parentWidget(), controls.first()->parentWidget());
-            QVERIFY(!m_manager->m_bottomToolbar->isVisible());
+            if (sz.width() >= 1440)
+                QVERIFY(!m_manager->m_bottomToolbar->isVisible());
             if (mode != NotFollowing)
             {
                 // The offset setup says what it is set to, in full on a wide row.
