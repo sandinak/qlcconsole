@@ -113,7 +113,7 @@ puts the whole stage back in view after you have zoomed or dragged it.
 
 7. Set **Room** back to **House**, and arrange the Rig Overview so you can
    see it beside the main window.
-8. In the main window, click the **Run** tab at the bottom (⇧⌘8).
+8. In the main window, click the **Run** tab at the bottom (⇧⌘7).
 9. Press **GO** (or **Space**) and watch the stage. Press it twice more,
    for three cues in all.
    - *You should see:* first the cyc turns **blue**, then the risers are

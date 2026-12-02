@@ -213,7 +213,7 @@ press **OK**.
 
 ### E. Focus this cue: changing a cue, not the rig
 
-21. Click the **Show Tree** tab (⇧⌘5). Click the **Command** line and
+21. Click the **Show Tree** tab (⇧⌘4). Click the **Command** line and
     type each line, then **Return**:
 
     ```

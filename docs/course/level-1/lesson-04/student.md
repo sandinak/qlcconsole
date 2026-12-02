@@ -42,7 +42,7 @@ To enter a time: click the box, **⌘A**, type the number, press
 ## Steps
 
 1. **File ▸ Open** → `lesson-1-4-start.qlcc`.
-2. Click the **Show Tree** tab (⇧⌘5); open **View ▸ Rig Overview** (⇧⌘R)
+2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. Click **1.0.0 Pose**; set **Fade in** to **3**.
 4. Click **1.0.1 Verse**; set **Fade in** to **2**.
@@ -53,7 +53,7 @@ To enter a time: click the box, **⌘A**, type the number, press
    ![The Scream's timing](../../images/lesson-1-4/cue-timing.png)
 
 7. Click **1.0.4 Solo**; set **Fade in** to **3**.
-8. Click **Spring Show** in the tree, then the **Run** tab (⇧⌘8). The
+8. Click **Spring Show** in the tree, then the **Run** tab (⇧⌘7). The
    **Timing** column reads *fade 3s*, *fade 2s*, nothing, *follow 2s*,
    *fade 3s*. (Clicking cues shows them instantly; fades play only with
    GO.)

@@ -42,7 +42,7 @@ connected to real lights**, so you can't break anything. Try everything.
    and finish files are in the same folder.
 2. Make a folder **Documents → qlcconsole** and keep your files there.
 3. In qlcconsole: **File → Open**, then pick the file.
-4. Click the **Show Tree** tab at the bottom (⇧⌘5).
+4. Click the **Show Tree** tab at the bottom (⇧⌘4).
 5. **View → Rig Overview** (⇧⌘R) opens the stage in its own window.
 6. The footer says **No outputs: preview only**, in grey. That's expected:
    the show has no outputs on purpose. Red in the footer means a real
@@ -215,6 +215,29 @@ pull request or a message, to show what you mean.
 
 Drawings that aren't app screens (a stage diagram, a cue sheet) can be made
 any way you like; put them in the lesson's `images/` folder.
+
+### Feedback from students
+
+Two kinds of rating, both six links, 0 to 5, no script, cookie or tracking:
+
+- **End of every lesson's student page:** "How was this lesson?". A link
+  opens `https://qlcconsole.org/course-feedback/?lesson=1-1&stars=4` (the
+  lesson's number and the star count) in the same tab; the WordPress form
+  holds both and has an optional comment box.
+- **End of each level:** "How was Level N?", with the line "You'll be asked
+  for a comment on the next page." It opens `?lesson=level-1&stars=4`. It is
+  on the level check's student page (`/class/1-check/`, `/class/2-check/`,
+  `/class/3-check/`), the last page students see in a level. Level 0 has
+  no check page of its own (its check is part 2 of Lesson 0.8), so Lesson
+  0.8's page carries the Level 0 rating instead of a lesson one.
+
+The page picks the variant from its front matter: nothing (lesson), or
+`feedback: level` with `feedback_level: N`; `feedback: false` shows none.
+
+- **Reading the answers:** the WordPress admin, under **Course feedback**
+  (it has a CSV export). Nothing to set up: the form is live.
+- **The address** is `feedback_url` in `docs/course/_config.yml`. Empty
+  shows "Feedback opens soon" and no links.
 
 ## 7. How to send your changes
 
