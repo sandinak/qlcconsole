@@ -14,6 +14,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Changed
 
+- Tests (dev): each test program gets its own HOME, XDG folders and Qt test-mode standard paths, and windowsanity / layoutsanity load a copy of the course show, so a venue saved beside the show by one parallel test no longer shows up in another (LayoutSanity "Set Venue…" failed under load).
+
 - **A replug never presses the desk**: this computer's STOP, GO and Back and
   the PMJ's Go and Back now ignore a controller's state dump after a replug,
   by the Control Map's own rules; every trigger ignores any press in the

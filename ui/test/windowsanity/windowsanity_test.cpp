@@ -883,7 +883,14 @@ void WindowSanity_Test::initTestCase()
     m_app = new App();
     m_app->init();
     QVERIFY(m_app->doc()->fixtureDefCache()->loadMap(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures")));
-    QCOMPARE(m_app->loadXML(QStringLiteral(COURSE_DIR "/shows/lesson-3-9-finish.qlcc")), QFile::NoError);
+    // A copy of the course show in a folder of our own: a venue's corrections
+    // are saved beside the show (<show>.venues.xml), and the source tree's copy
+    // is also loaded by layoutsanity, running at the same time.
+    static QTemporaryDir showDir;
+    QVERIFY(showDir.isValid());
+    const QString showCopy = showDir.filePath(QStringLiteral("lesson-3-9-finish.qlcc"));
+    QVERIFY(QFile::copy(QStringLiteral(COURSE_DIR "/shows/lesson-3-9-finish.qlcc"), showCopy));
+    QCOMPARE(m_app->loadXML(showCopy), QFile::NoError);
 
     // Something for each Lighting Studio editor to open on, and a venue.
     MonitorProperties *props = m_app->doc()->monitorProperties();
@@ -922,7 +929,9 @@ void WindowSanity_Test::cleanupTestCase()
     }
     if (m_app != nullptr)
     {
-        m_app->doc()->programmer()->venueCorrections()->setActiveVenue(QString());
+        VenueCorrections *vc = m_app->doc()->programmer()->venueCorrections();
+        vc->setActiveVenue(QString());
+        vc->removeVenue(QStringLiteral("Window Hall"));
         m_app->doc()->resetModified();
         delete m_app;
         m_app = nullptr;
