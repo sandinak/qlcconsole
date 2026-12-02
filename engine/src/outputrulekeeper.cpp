@@ -1742,6 +1742,14 @@ bool OutputRuleKeeper::hazardCutBySpotter(quint32 fixtureId) const
     return m_holdStates.value(fixtureId).cut;
 }
 
+bool OutputRuleKeeper::hazardResumable(quint32 fixtureId) const
+{
+    if (hazardHeld())
+        return false;
+    QMutexLocker locker(&m_hazardMutex);
+    return m_burstGrant.contains(fixtureId);
+}
+
 QString OutputRuleKeeper::hazardCutText() const
 {
     QStringList names;

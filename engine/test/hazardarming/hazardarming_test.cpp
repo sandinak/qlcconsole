@@ -1725,6 +1725,7 @@ void HazardArming_Test::spotterMayResumeLetsAFreshPressFireAgain()
         tick(1);
         QCOMPARE(at("CO2 jet"), 0);
         QVERIFY(!k->hazardCutBySpotter(named("CO2 jet")->id()));
+        QVERIFY(k->hazardResumable(named("CO2 jet")->id()));
         QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
         tick(1);
         QCOMPARE(at("CO2 jet"), 255);

@@ -648,6 +648,8 @@ void CueRunner::refreshHazards()
         QString state;
         if (k->hazardLive(id))
             state = tr("OUT NOW");
+        else if (burst && k->hazardResumable(id))
+            state = tr("LET GO — its cue lets the spotter resume: press Hazard hold to fire again");
         else if (burst && k->hazardCutBySpotter(id))
             state = tr("CUT by its spotter — stays off until the next standby call");
         else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallRefused)

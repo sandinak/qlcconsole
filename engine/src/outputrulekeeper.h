@@ -471,6 +471,9 @@ public:
     /** Let go mid-cue with "Spotter may resume" off: cut for the rest of
      *  its cue's span (main thread) */
     bool hazardCutBySpotter(quint32 fixtureId) const;
+    /** Let go mid-cue in a cue with "Spotter may resume": off now, a fresh
+     *  press of Hazard hold fires it again (main thread) */
+    bool hazardResumable(quint32 fixtureId) const;
     /** "CO2 jet cut by its spotter — stays off until the next standby
      *  call"; empty when none is */
     QString hazardCutText() const;
