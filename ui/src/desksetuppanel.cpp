@@ -23,6 +23,7 @@
 #include <QPushButton>
 #include <QCheckBox>
 #include <QTabWidget>
+#include <QTabBar>
 #include <QVBoxLayout>
 #include <QSettings>
 #include <QLabel>
