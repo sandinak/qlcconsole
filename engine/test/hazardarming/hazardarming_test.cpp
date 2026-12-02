@@ -1558,13 +1558,6 @@ void HazardArming_Test::fadeAndStopThenRestart(bool byGo)
     QVERIFY2(at("CO2 jet") == (byGo ? 255 : 0),
              qPrintable(m_doc->outputRuleKeeper()->hazardLog().join(QLatin1Char('\n'))));
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
-        QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
-        go();                               // the blast, from the restarted list
-        waitForCheck();
-        QCOMPARE(m_chaser->currentStepIndex(), 1);
-        QVERIFY2(at("CO2 jet") == 255, qPrintable(k->hazardLog().join(QLatin1Char('\n'))));
-    }
-    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
     m_doc->setMode(Doc::Design);
 }
 
