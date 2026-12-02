@@ -369,6 +369,9 @@ writes the first cues of a song on the teaching show, with the mouse.
 
 ## For teachers
 
+**The course website: <https://sandinak.github.io/qlcconsole/>** (also
+qlcconsole.org/course).
+
 [**Lighting a show choir with the Show Tree**](docs/course/README.md) is a
 course for high-school show choir tech crews, released under CC BY 4.0. It
 starts with no computers and ends with a crew running a real show:

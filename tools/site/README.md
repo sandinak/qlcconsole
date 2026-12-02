@@ -15,7 +15,8 @@ step with the README and the docs:
 | Gallery | `tools/site/gallery.txt` (groups of pictures; captions are the docs' alt text) |
 | News | `tools/site/news/<tag>.md`, one short post per GitHub release, dated from GitHub |
 
-The top bar keeps six tabs; the rest are dropdowns under them (a page's
+The top bar keeps eight tabs (Course, a page that sends a visitor to the
+course site, is one); the rest are dropdowns under them (a page's
 `parent` in build.py, or `parent:` in a page's front matter). The course
 feedback form keeps its own address, `/course-feedback/` (the course links
 to it), so it has no parent; the header's style keeps it off the top bar.

@@ -16,6 +16,10 @@ and **Check for Updates…**. In the help window ◀ ▶ go back and forward,
 have a word, with how often. The numbered pictures are shrunk to fit the
 page — click one to see it full size.
 
+**The Show Tree course** (lessons, handouts and a teaching show for crews and
+their teachers) is on the web: <https://sandinak.github.io/qlcconsole/>
+(also qlcconsole.org/course).
+
 ## Installing
 
 qlcconsole is free and runs on a Mac, Windows and Linux; you need no

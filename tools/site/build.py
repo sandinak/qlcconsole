@@ -260,6 +260,7 @@ cards.append("</div>")
 lead, _, rest = intro.partition("It is built for:")
 cta = ('<p class="qc-cta"><a class="qc-btn qc-primary" href="/download/">Download qlcconsole</a> '
        '<a class="qc-btn" href="/getting-started/">Get started</a> '
+       '<a class="qc-btn" href="/course/">The course</a> '
        '<a class="qc-btn" href="/features/examples/">Try an example show</a> '
        '<a class="qc-btn" href="/features/gallery/">See it running</a></p>')
 home = (STYLE + '<p class="qc-tag">Design the rig, write the show as cues, focus it in every room, and run it live.</p>'
@@ -666,8 +667,8 @@ guide_landing = (GUIDE_STYLE + STYLE + '<div class="qc-guide">'
 
 # The top bar is the theme's page list: a page with a "parent" (a slug that
 # comes before it below) is a dropdown under that page, which keeps the bar
-# to seven tabs (Home, Features, Download, Guide, Getting started, Support,
-# About).
+# to eight tabs (Home, Features, Download, Guide, Getting started, Course,
+# Support, About).
 pages = [
     {"slug": "home", "title": "qlcconsole", "menu_order": 0, "content": wrap(home)},
     {"slug": "features", "title": "Features", "menu_order": 1, "content": wrap(features_page)},
@@ -689,6 +690,15 @@ pages = [
     {"slug": "teachers", "title": "For teachers", "menu_order": 7, "parent": "getting-started",
      "content": wrap(STYLE + f'<p class="qc-cta"><a class="qc-btn qc-primary" href="{COURSE}">Open the course site</a></p>'
                      + md(section(readme, "For teachers"), "README.md"))},
+    # /course/ is a real page (a tab of the top bar) so the address works and
+    # the course is findable; it sends a visitor on to the course site (GitHub
+    # Pages, built from docs/course) and says where it went if scripts are off.
+    {"slug": "course", "title": "Course", "menu_order": 7,
+     "content": wrap(STYLE + f'<script>location.replace("{COURSE}");</script>'
+                     '<p>The qlcconsole course teaches the Show Tree, from the rig to calling the show, one lesson '
+                     'at a time. It is a site of its own.</p>'
+                     f'<p class="qc-cta"><a class="qc-btn qc-primary" href="{COURSE}">Open the course</a></p>'
+                     '<p>Teaching it? <a href="/getting-started/teachers/">For teachers</a> says where to start.</p>')},
     {"slug": "support", "title": "Support", "menu_order": 8, "content": wrap(STYLE + md(strip_title(read("SUPPORT.md")), "SUPPORT.md"))},
     {"slug": "about", "title": "About", "menu_order": 9,
      "content": wrap(STYLE + md(section(readme, "Built on QLC+"), "README.md")

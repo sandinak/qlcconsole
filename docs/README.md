@@ -64,6 +64,8 @@ baseline and the nightly trend ([Keeping it fast](performance.md#keeping-it-fast
 
 ## The course
 
+**Course website: <https://sandinak.github.io/qlcconsole/>**; the sources are here.
+
 [**docs/course/**](course/README.md) — *Lighting a show choir with the
 Show Tree*: a course for high-school show choir tech crews, from "what
 does lighting do?" to running a real show, on a virtual stage.
