@@ -88,6 +88,8 @@
 #include "pmjlamplogdialog.h"
 #include "boardlogdialog.h"
 #include "desksetupwindow.h"
+#include "showmanager/songtempodialog.h"
+#include "showmanager/showmanager.h"
 
 #include "windowsanity_test.h"
 
@@ -401,7 +403,16 @@ QList<Row> windows()
                 [](App *a) { DeskSetupWindow::open(a->doc(), a, true); })
          // A footer board chip ▸ ▾ ▸ Board Log… (App::openBoardLog()).
          << row("BoardLogDialog", QStringLiteral("Board log"),
-                [](App *a) { a->openBoardLog(0, false); });
+                [](App *a) { a->openBoardLog(0, false); })
+         // Shows: right-click an audio clip ▸ Song Tempo… (ShowManager::editSongTempo(),
+         // modal over the Shows tab).
+         << row("SongTempoDialog", QStringLiteral("Song tempo"), [](App *a) {
+                QWidget *parent = ShowManager::instance() != nullptr
+                        ? static_cast<QWidget *>(ShowManager::instance()) : static_cast<QWidget *>(a);
+                SongTempoDialog d(QStringLiteral("/no/such/song.wav"), nullptr, 4, 120, -1, parent);
+                d.setTempo(128, 370, ShowFunction::TempoDetected);
+                d.exec();
+            });
 
     return list;
 }

@@ -1411,12 +1411,12 @@ void ShowManager_Test::theSnapMenuSnapsToTheSongsBeats()
 
     // A dropped time: on the beat; Shift held leaves it.
     const double msPerPx = double(v->getTimeFromPosition(TRACK_WIDTH + 200)) / 200.0;
-    const quint32 near = 10970 + quint32(3 * msPerPx);
-    QCOMPARE(v->snapTimeMs(near), 10970u);
+    const quint32 nearBeat = 10970 + quint32(3 * msPerPx);
+    QCOMPARE(v->snapTimeMs(nearBeat), 10970u);
     QTest::keyPress(v, Qt::Key_Shift, Qt::ShiftModifier);
-    QCOMPARE(v->snapTimeMs(near), near);
+    QCOMPARE(v->snapTimeMs(nearBeat), nearBeat);
     QTest::keyRelease(v, Qt::Key_Shift, Qt::NoModifier);
-    QCOMPARE(v->snapTimeMs(near), 10970u);
+    QCOMPARE(v->snapTimeMs(nearBeat), 10970u);
 
     // An item dragged into the song lands on its beat; Shift-dragged, where dropped.
     ShowItem *item = nullptr;
