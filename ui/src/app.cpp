@@ -1107,6 +1107,10 @@ void App::init()
        share (the MaizeDMX's "USB2.0-MIDI") is asked about, once. */
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
     {
+        /* The Board Log on disk, a file a board a run (not in the tests'
+           offscreen runs, which would fill the real folder). */
+        if (QGuiApplication::platformName() != QLatin1String("offscreen") || qEnvironmentVariableIsSet("QLC_BOARDLOG_DIR"))
+            ss->boardLog()->startFileLog();
         SurfaceAutoPatch *ap = ss->autoPatch();
         connect(ap, &SurfaceAutoPatch::autoPatched, this,
                 [this, ap](quint32 universe, const QString &profile, const QString &) {

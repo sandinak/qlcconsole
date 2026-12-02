@@ -21,7 +21,11 @@
 #include <QDateTime>
 #include <initializer_list>
 
+#include <QSettings>
+#include <QThread>
+
 #include "surfaceboardlog.h"
+#include "boardlogfile.h"
 #include "inputoutputmap.h"
 #include "qlcinputchannel.h"
 #include "qlcinputprofile.h"
@@ -96,6 +100,49 @@ SurfaceBoardLog::SurfaceBoardLog(Doc *doc, QObject *parent)
                 watchPlugin(ip->plugin());
 }
 
+SurfaceBoardLog::~SurfaceBoardLog()
+{
+    if (m_thread != nullptr)
+    {
+        // The writer flushes what it holds on its way out.
+        m_thread->quit();
+        m_thread->wait();
+    }
+}
+
+QString SurfaceBoardLog::boardName(quint32 universe) const
+{
+    if (universe == kPorts)
+        return QStringLiteral("ports");
+    InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
+    if (ip != nullptr && !ip->profileName().isEmpty())
+        return ip->profileName();
+    return QStringLiteral("universe-%1").arg(universe + 1);
+}
+
+void SurfaceBoardLog::startFileLog(const QString &dir)
+{
+    if (m_writer != nullptr)
+        return;
+    m_keepOnDisk = QSettings().value(keepOnDiskSetting(), true).toBool();
+    // The folder and its old files are the writer's, on its own thread.
+    m_thread = new QThread(this);
+    m_thread->setObjectName(QStringLiteral("boardLogFile"));
+    m_writer = new BoardLogWriter(dir.isEmpty() ? BoardLogWriter::defaultDir() : dir);
+    m_writer->moveToThread(m_thread);
+    connect(m_thread, &QThread::finished, m_writer, [w = m_writer]() { w->flush(); });
+    connect(m_thread, &QThread::finished, m_writer, &QObject::deleteLater);
+    connect(this, &SurfaceBoardLog::fileLine, m_writer, &BoardLogWriter::append, Qt::QueuedConnection);
+    m_thread->start(QThread::LowPriority);
+}
+
+void SurfaceBoardLog::toFile(const QString &board, const Entry &e)
+{
+    if (m_writer == nullptr || !m_keepOnDisk)
+        return;
+    emit fileLine(board, e.msecs, entryText(e).mid(14));   // the writer's own date and time lead
+}
+
 void SurfaceBoardLog::watchPlugin(QLCIOPlugin *plugin)
 {
     if (plugin == nullptr || !plugin->linesAreHardware())
@@ -156,6 +203,7 @@ void SurfaceBoardLog::add(quint32 universe, Direction dir, const QByteArray &byt
     e.bytes = bytes;
     e.text = text;
     list << e;
+    toFile(boardName(universe), e);
     while (list.size() > kSize)
         list.removeFirst();
     emit logged(universe);
@@ -183,6 +231,7 @@ void SurfaceBoardLog::notePort(const QString &text)
     e.dir = Note;
     e.text = text;
     m_ports << e;
+    toFile(boardName(kPorts), e);
     while (m_ports.size() > kPortsSize)
         m_ports.removeFirst();
     emit logged(kPorts);
@@ -190,6 +239,11 @@ void SurfaceBoardLog::notePort(const QString &text)
 
 void SurfaceBoardLog::clear(quint32 universe)
 {
+    // The window's view goes; the file keeps its history and says so.
+    Entry e;
+    e.msecs = QDateTime::currentMSecsSinceEpoch();
+    e.text = QStringLiteral("-- cleared --");
+    toFile(boardName(universe), e);
     m_entries.remove(universe);
     emit logged(universe);
 }
