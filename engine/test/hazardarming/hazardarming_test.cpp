@@ -1802,11 +1802,11 @@ bool HazardArming_Test::setLevel(quint32 cue, const char *group, const char *pal
     for (FixtureGroup *g : m_doc->fixtureGroups())
         if (g->name() == QLatin1String(group))
             t.groups << g->id();
-    quint32 pal = 0;
+    quint32 pal = QLCPalette::invalidId();
     for (QLCPalette *p : m_doc->palettes())
         if (p->name() == QLatin1String(palette))
             pal = p->id();
-    if (t.groups.isEmpty() || pal == 0 || !st->setTargetLook(cue, t, st->lookForPalette(pal)))
+    if (t.groups.isEmpty() || pal == QLCPalette::invalidId() || !st->setTargetLook(cue, t, st->lookForPalette(pal)))
         return false;
     m_chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(m_list)->chaser));
     return m_chaser != nullptr;
