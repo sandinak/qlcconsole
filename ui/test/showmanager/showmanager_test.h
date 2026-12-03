@@ -31,6 +31,11 @@ private slots:
     void severalSongsInlineOnATrack();
     /** A song's left-edge trim skips that much of the file: it starts later
      *  and plays from there (Logic-style), and the offset is saved. */
+    /** A place left of the timeline's 0 is time 0, never a wrapped
+     *  unsigned (GCC on x86-64 turned -19940 ms into 4294947356 and a left
+     *  trim dragged past the file's start kept that as its offset); past the
+     *  end of quint32 is its largest. */
+    void aPlaceLeftOfZeroIsTimeZero();
     void aLeftTrimSkipsTheFile();
     /** Pictures of songs one after another on a track (QLC_SHOT_DIR) */
     void songsInlineShots();

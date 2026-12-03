@@ -48,6 +48,7 @@
 #include <QInputDialog>
 #include <QElapsedTimer>
 #include <atomic>
+#include <climits>
 #include "efx.h"
 #include <QBuffer>
 #include <QDir>
@@ -235,6 +236,20 @@ void ShowManager_Test::severalSongsInlineOnATrack()
     QCOMPARE(songs[1].start, quint32(30000));
     QCOMPARE(songs[1].end, quint32(35000));
     QCOMPARE(songs[2].end, quint32(55000));
+}
+
+void ShowManager_Test::aPlaceLeftOfZeroIsTimeZero()
+{
+    MultiTrackView *v = m_manager->m_showview;
+    const qreal zero = v->getPositionFromTime(0);
+    const qreal perSecond = v->getPositionFromTime(1000) - zero;
+    QCOMPARE(v->getTimeFromPosition(zero), quint32(0));
+    QVERIFY(qAbs(int(v->getTimeFromPosition(zero + 10 * perSecond)) - 10000) < 100);
+    // 20 s before 0, and the track-header column far left of it: 0
+    QCOMPARE(v->getTimeFromPosition(zero - 20 * perSecond), quint32(0));
+    QCOMPARE(v->getTimeFromPosition(-100000.0), quint32(0));
+    // beyond what a quint32 of ms holds: its largest, not wrapped
+    QCOMPARE(v->getTimeFromPosition(zero + 5.0e6 * perSecond), quint32(UINT_MAX));
 }
 
 void ShowManager_Test::aLeftTrimSkipsTheFile()

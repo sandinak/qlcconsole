@@ -30,6 +30,7 @@
 #include <QContextMenuEvent>
 #include <QMouseEvent>
 #include <QKeyEvent>
+#include <climits>
 #include <QMessageBox>
 #include <QScrollBar>
 #include <QPainter>
@@ -920,9 +921,18 @@ quint32 MultiTrackView::getTimeFromCursor() const
 
 quint32 MultiTrackView::getTimeFromPosition(qreal pos) const
 {
-    return ((double)(pos - TRACK_WIDTH) *
-            (double)(m_header->getTimeScale() * 1000) /
-            (double)(m_header->getHalfSecondWidth() * 2));
+    /* Left of the timeline's 0 (an item's left edge dragged past it, the
+       track-header column) is time 0. A negative double converted to an
+       unsigned is undefined: clang on arm64 gave 0, GCC on x86-64 wrapped
+       it (a left trim dragged 20 s before 0 read as 4294947356 ms). */
+    const double ms = (double)(pos - TRACK_WIDTH) *
+                      (double)(m_header->getTimeScale() * 1000) /
+                      (double)(m_header->getHalfSecondWidth() * 2);
+    if (!(ms > 0.0))
+        return 0;
+    if (ms >= double(UINT_MAX))
+        return UINT_MAX;
+    return quint32(ms);
 }
 
 quint32 MultiTrackView::snapToMarker(quint32 timeMs, bool *snapped) const
