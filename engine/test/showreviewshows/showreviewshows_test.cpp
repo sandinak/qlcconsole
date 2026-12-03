@@ -150,6 +150,15 @@ QString reviewed(const QString &path, QString *detail)
         for (const QJsonValue &t : f.value("targets").toArray())
             targets << t.toString();
         targets.sort();
+        // A finding about dozens of things: the first few, the count, and a hash of
+        // the whole list (a changed list still fails; the file stays readable).
+        if (targets.count() > 4)
+        {
+            const quint16 sum = qChecksum(targets.join(',').toUtf8());
+            const int n = targets.count();
+            targets = targets.mid(0, 4);
+            targets << QStringLiteral("...%1total#%2").arg(n).arg(sum, 4, 16, QLatin1Char('0'));
+        }
         lines << QStringLiteral("%1 %2 %3").arg(f.value("check").toString(), f.value("severity").toString(),
                                                targets.join(','));
         if (detail)
@@ -194,7 +203,9 @@ void ShowReviewShows_Test::everyShippedShowReviewsAsExpected()
         QString detail;
         const QString got = reviewed(s.path, &detail);
         QVERIFY2(!got.startsWith(QLatin1String("UNREADABLE")), qPrintable(s.id + " " + got));
-        QVERIFY2(!got.contains(QLatin1String(" blocker ")) || update,
+        // The shows students open are never blocked; a test show may be, on purpose.
+        const bool shipped = s.path.contains(QLatin1String("/docs/course/")) || s.path == QString(SAMPLE_SHOW);
+        QVERIFY2(!shipped || !got.contains(QLatin1String(" blocker ")),
                  qPrintable(s.id + " has a blocker\n" + detail));
         bool ok = false;
         const QString want = readText(expectedFile(s), &ok);
@@ -206,6 +217,15 @@ void ShowReviewShows_Test::everyShippedShowReviewsAsExpected()
                 QFile f(expectedFile(s));
                 if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
                     f.write(got.toUtf8());
+            }
+            // Where a gate pool run's shots are collected (--shots DIR), for a copy that is thrown away.
+            const QString keep = qEnvironmentVariable("QLC_SHOT_DIR");
+            if (!keep.isEmpty())
+            {
+                QDir(keep).mkpath(QStringLiteral("expected"));
+                QFile k(keep + "/expected/" + s.id + ".txt");
+                if (k.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                    k.write(got.toUtf8());
             }
             fprintf(stderr, "=== EXPECTED %s.txt\n%s=== END\n", qPrintable(s.id), qPrintable(got));
             continue;

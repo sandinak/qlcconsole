@@ -28,7 +28,13 @@ that patches no output). Then regenerate and read the diff:
     QLC_REVIEW_UPDATE=1 ./showreviewshows_test    # in build/engine/test/showreviewshows
     git diff engine/test/showreviewshows/expected
 
-On the gate pool the copy is thrown away, so the test also prints every file
-between `=== EXPECTED name.txt` and `=== END` lines in the log
-(`GATE_ENV="QLC_REVIEW_UPDATE=1"` with `QLC_TEST_ONLY="engine/test/showreviewshows"`).
-Say why each moved line moved in the commit message.
+On the gate pool the copy is thrown away, so with `--shots DIR` the test also
+leaves the files in `DIR/expected/` (the pool brings that directory back):
+
+    QLC_REVIEW_UPDATE=1 GATE_ENV="QLC_REVIEW_UPDATE" QLC_TEST_ONLY="engine/test/showreviewshows" \
+        ./check-all.sh --quick --shots shots/review --remote auto --rev <SHA>
+    cp shots/review/expected/*.txt engine/test/showreviewshows/expected/
+
+A finding about more than four things lists the first four, then
+`...<count>total#<hash>` (the hash is of the whole list, so a changed list
+still fails). Say why each moved line moved in the commit message.
