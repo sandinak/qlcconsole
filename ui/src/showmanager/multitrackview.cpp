@@ -2261,12 +2261,12 @@ void MultiTrackView::wheelEvent(QWheelEvent *event)
         int d = event->angleDelta().y() != 0 ? event->angleDelta().y() : event->angleDelta().x();
         if (d == 0)
             d = event->pixelDelta().y() != 0 ? event->pixelDelta().y() : event->pixelDelta().x();
-        // A trackpad sends many small deltas: a step for each 40 of them.
+        // A wheel notch is 120; a trackpad sends many small deltas: a step per 120.
         m_wheelZoom += d;
-        const int steps = m_wheelZoom / 40;
+        const int steps = m_wheelZoom / 120;
         if (steps != 0)
         {
-            m_wheelZoom -= steps * 40;
+            m_wheelZoom -= steps * 120;
             zoomAt(steps, int(event->position().x()));
         }
         event->accept();
