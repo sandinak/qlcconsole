@@ -69,6 +69,9 @@ li .c{display:block;font-size:15px;color:var(--dim)}
 #nolink{display:none;text-align:center;font-size:24px;font-weight:800;letter-spacing:.06em;color:#fff;background:var(--stop);border-radius:12px;padding:12px 8px;margin:4px 0 8px}
 #nolink.show{display:block}
 #change:disabled{opacity:.3}
+#stale{display:none;font-size:15px;font-weight:700;letter-spacing:.08em;color:var(--dim);padding:0 0 4px}
+#main.stale #stale{display:block}
+#main.stale #call,#main.stale #hz{opacity:.35;filter:grayscale(1)}
 #hint{text-align:center;font-size:15px;color:var(--warn);min-height:1.3em;padding-bottom:6px}
 #lock{position:fixed;inset:0;background:rgba(10,12,14,.96);display:none;flex-direction:column;justify-content:center;gap:14px;padding:24px}
 #lock.show{display:flex}
@@ -82,6 +85,7 @@ li .c{display:block;font-size:15px;color:var(--dim)}
 <header><span id="dot"></span><span id="who">Connecting&hellip;</span><button id="change" type="button">Change</button><span class="chip" id="mode">&nbsp;</span></header>
 <div id="pick"><p>Which spotter are you? Each hazard fires only while its own spotter holds.</p><div id="names"></div></div>
 <div id="main">
+<div id="stale">LAST KNOWN (NO LINK)</div>
 <div id="call"><b id="word">NO CALL</b><div id="say"></div></div>
 <ul id="hz"></ul>
 <div id="hint"></div>
@@ -105,6 +109,10 @@ function linked(){return !!ws&&ws.readyState===1&&heard>=0&&performance.now()-he
 /* The button says, in words, what a touch does now. */
 function label(){var h=$('hold'),ok=linked();
  $('nolink').className=ok?'':'show';$('dot').className=ok?'on':'';
+ /* With no link the call and the cues are only what was last heard: dimmed
+    and said so, and the mode is what it was, not what the console sees. */
+ $('main').className=ok?'':'stale';
+ $('mode').textContent=ok?(st.mode||''):(st.mode?'WAS '+st.mode:'');$('mode').className=ok&&st.mode==='LIVE'?'chip live':'chip';
  var off=!ok?'NO LINK':st.elsewhere?'HELD ELSEWHERE':st.pin?'LOCKED':'';
  h.disabled=off!=='';
  if(off!==''){if(down)lift();h.className='';h.textContent=off}

@@ -1274,12 +1274,22 @@ void PageScript_Test::theSpotterPageSaysNoLinkInWords()
     QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("NO LINK"));
     QVERIFY(!enabled(QStringLiteral("hold")));
     QVERIFY(sent().contains(QStringLiteral("QLC+SPOT|hold|0")));
+    // Nothing says the console is there: the dot is off, the call and the
+    // cues are dimmed as the last known, the mode is what it was.
+    QCOMPARE(js(QStringLiteral("document.getElementById('dot').className")).toString(), QString());
+    QCOMPARE(js(QStringLiteral("document.getElementById('main').className")).toString(), QStringLiteral("stale"));
+    QCOMPARE(text(QStringLiteral("stale")), QStringLiteral("LAST KNOWN (NO LINK)"));
+    QCOMPARE(text(QStringLiteral("mode")), QStringLiteral("WAS LIVE"));
+    QVERIFY(!js(QStringLiteral("document.getElementById('mode').className")).toString().contains(QStringLiteral("live")));
     // Word again: linked, and holding only after a new touch.
     hear(QStringLiteral("SPOT|alive"));
     js(QStringLiteral("__advance(260)"));
     QVERIFY(!noLink());
     QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("HOLD"));
     QVERIFY(!sent().contains(QStringLiteral("QLC+SPOT|hold|1")));
+    QCOMPARE(js(QStringLiteral("document.getElementById('dot').className")).toString(), QStringLiteral("on"));
+    QCOMPARE(js(QStringLiteral("document.getElementById('main').className")).toString(), QString());
+    QCOMPARE(text(QStringLiteral("mode")), QStringLiteral("LIVE"));
     // Change is refused while holding, and while the hazard fires.
     js(QStringLiteral("__fire('hold','pointerdown')"));
     sent();
