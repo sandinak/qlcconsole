@@ -1535,7 +1535,10 @@ now. Learned from a scene or effect in Build it starts at Everywhere. Under the 
 - At the **same place**, Learn refuses it, naming the trigger that is
   there, with **Move It Here** -- and, on a button or key, **Step Through
   Them**: both stay and each press fires the next one (as a VC button with
-  two hits at one place does). A pair you stepped through is not listed
+  two hits at one place does). Each place keeps its own turn: when a cue's
+  own trigger has the control for that cue, the list's pair carries on
+  where it was in the next cue, and the control's light is the one that
+  fires next. A pair you stepped through is not listed
   under **Who has it now**: it is your choice, not two jobs.
 - The table's **Works** does not offer a place another trigger on that
   control already has: moving there would take that trigger. Learn the

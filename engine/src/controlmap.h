@@ -982,9 +982,12 @@ private:
     /** control -> indexes in m_bindings (several: at different places, or
      *  stepping through at one) */
     QHash<quint64, QList<int>> m_byControl;
-    /** Q303: per control, the armed ones it last stepped through and the
-     *  next one's index; a change of what is armed starts again at the first */
-    mutable QHash<quint64, QPair<QList<Target>, int>> m_step;
+    /** Q303: per control and per place on it (placeKey()), the ones it
+     *  last stepped through there and the next one's index; a change of
+     *  what is at that place starts again at the first. Per place, so a
+     *  narrower place taking the control for a cue leaves the wider one's
+     *  turn where it was (stepping through its cues keeps it). */
+    mutable QHash<quint64, QHash<quint64, QPair<QList<Target>, int>>> m_step;
     /** controls held down (a press is an edge from 0) */
     QSet<quint64> m_down;
     /** the press a learn heard, until its release */
