@@ -249,7 +249,7 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
     settle();
     SurfaceMapView *mv = maps.view(0);
     QVERIFY(mv != nullptr);
-    const quint32 fader1 = 513, mute1 = 128 + 16, sel1 = 128 + 24, play = 128 + 94, track = 128 + 40;
+    const quint32 fader1 = 513, mute1 = 128 + 16, sel1 = 128 + 24, play = 128 + 94, track = 128 + 50;   // FLIP: the mode key
     QVERIFY2(maps.titleText(0).contains(QStringLiteral("Cues · 1-8")), qPrintable(maps.titleText(0)));
     QCOMPARE(mv->jobText(fader1), QStringLiteral("Level: Front"));
     QCOMPARE(mv->jobText(mute1), QStringLiteral("Flash: Front"));
@@ -373,7 +373,7 @@ void SurfaceMap_Test::theP1mIsDrawnAsTheRealBoard()
         }
         QCOMPARE(seen.value("meter"), 8);
         QCOMPARE(seen.value("layer"), 5);
-        QCOMPARE(seen.value("panel"), 6);       // the ten with a job are cells, below
+        QCOMPARE(seen.value("panel"), 8);       // the eight with a job (F1-F8) are cells, below
         // Each cell is drawn: the strips' keys, the panels, the transport row.
         int panels = 0;
         for (const SurfaceLayout::Control &c : lay.controls())
@@ -3330,7 +3330,7 @@ void SurfaceMap_Test::everyP1mKeyLightsOnItsMap()
         ++keys;
         panels += c.shape == SurfaceLayout::Panel ? 1 : 0;
     }
-    QVERIFY2(keys > 40 && panels >= 10, qPrintable(QStringLiteral("%1 keys, %2 panels").arg(keys).arg(panels)));
+    QVERIFY2(keys > 40 && panels >= 8, qPrintable(QStringLiteral("%1 keys, %2 panels").arg(keys).arg(panels)));
     QVERIFY2(maps.heardLine(0).startsWith(QStringLiteral("Press or move a control")), qPrintable(maps.heardLine(0)));
     // A note the drawing has no control for (another layer of iMap): named, not silent.
     QVERIFY(p1m.noteOn(1, 120, 127));

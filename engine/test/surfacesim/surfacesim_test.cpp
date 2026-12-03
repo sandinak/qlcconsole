@@ -2790,7 +2790,7 @@ void SurfaceSim_Test::theIconP1mIsDrawnWithEightFadersAndItsRightHandSection()
             if (num(v.toObject(), "x") > strips + 0.5)
                 right << v.toObject();
     QVERIFY2(right.size() >= 16 + 5 + 3 + 6 + 6 + 6, qPrintable(QString::number(right.size())));
-    // 4 x 4 screen panels: four columns, four rows, SHIFT and TRACK on the first row, F1-F8 under them.
+    // 4 x 4 screen panels: four columns, four rows, a blank first row, F1-F8 under it.
     QSet<int> px, py;
     for (const QJsonObject &o : std::as_const(right))
         if (o.value("shape").toString() == QLatin1String("panel") || o.value("kind").toString() == QLatin1String("panel"))
@@ -2800,12 +2800,11 @@ void SurfaceSim_Test::theIconP1mIsDrawnWithEightFadersAndItsRightHandSection()
         }
     QCOMPARE(int(px.size()), 4);
     QCOMPARE(int(py.size()), 4);
-    QCOMPARE(num(byFace("SHIFT"), "y"), num(byFace("TRACK"), "y"));
-    QVERIFY(num(byFace("SHIFT"), "x") < num(byFace("TRACK"), "x"));
-    QVERIFY(num(byFace("F1"), "y") > num(byFace("SHIFT"), "y"));
+    // The first row is blank panels now (SHIFT and TRACK were there: the board has neither as a key).
+    QVERIFY(num(byFace("F1"), "y") > *std::min_element(py.cbegin(), py.cend()) / 10.0);
     QCOMPARE(num(byFace("F5"), "y"), num(byFace("F8"), "y"));
     QVERIFY(num(byFace("F5"), "y") > num(byFace("F1"), "y"));
-    QCOMPARE(byFace("SHIFT").value("shape").toString(), QStringLiteral("panel"));
+    QCOMPARE(byFace("F1").value("shape").toString(), QStringLiteral("panel"));
     // Layer keys in a column, left of the screen: blue, green, orange, U1, U2.
     QStringList layerFaces;
     double layerX = -1, lastY = -1;
@@ -2817,7 +2816,7 @@ void SurfaceSim_Test::theIconP1mIsDrawnWithEightFadersAndItsRightHandSection()
             QCOMPARE(num(v.toObject(), "x"), layerX);
             QVERIFY(num(v.toObject(), "y") > lastY);
             lastY = num(v.toObject(), "y");
-            QVERIFY(num(v.toObject(), "x") + num(v.toObject(), "w") <= num(byFace("SHIFT"), "x"));
+            QVERIFY(num(v.toObject(), "x") + num(v.toObject(), "w") <= num(byFace("F1"), "x"));
         }
     QCOMPARE(layerFaces, QStringList({ "Blue", "Green", "Orange", "U1", "U2" }));
     // DAW 1-3 on top; then channel, bank, Flip, Lock; the automation row; ONE row of six transport keys.
@@ -2843,6 +2842,52 @@ void SurfaceSim_Test::theIconP1mIsDrawnWithEightFadersAndItsRightHandSection()
     QVERIFY(num(byFace("Focus"), "x") > num(byFace("Jog"), "x") + num(byFace("Jog"), "w") - 0.01);
     QCOMPARE(byFace("Master").value("local").toBool(), true);       // the board's own key
     QCOMPARE(byFace("Lock").value("local").toBool(), true);
+}
+
+/* Bench 2.1 (053): the P1-M has no Shift key and no TRACK key (both are
+   panels on its touchscreen, up only on one iMap layer). Every binding the
+   app gives the P1-M -- its modifier, its mode key, its transport, the stop
+   chord, the strips, the roles, the jobs -- is a control the drawn board
+   has, and what must always be pressable (modifier, mode key, transport,
+   chord, strips) is a hard key, never a screen panel. */
+void SurfaceSim_Test::everyP1mBindingIsAKeyTheBoardHas()
+{
+    const SurfaceLayout l = SurfaceLayout::forProfile(QStringLiteral("iCON P1-M"));
+    QVERIFY(l.isValid());
+    auto has = [&](quint32 ch) { return l.indexOf(ch) >= 0; };
+    auto hard = [&](quint32 ch, const QString &what) {
+        const int i = l.indexOf(ch);
+        QVERIFY2(i >= 0, qPrintable(what + QStringLiteral(": no control has channel ") + QString::number(ch)));
+        QVERIFY2(l.controls().at(i).shape != SurfaceLayout::Shape::Panel,
+                 qPrintable(what + QStringLiteral(" is a touchscreen panel, not a key: ") + l.controls().at(i).face));
+    };
+    hard(l.shiftChannel(), QStringLiteral("the modifier"));
+    hard(l.transportKey(QStringLiteral("mode")), QStringLiteral("the mode key"));
+    QVERIFY(l.shiftChannel() != l.transportKey(QStringLiteral("mode")));
+    for (const QString &name : l.transportKeys())
+        hard(l.transportKey(name), name);
+    for (quint32 ch : l.stopChord())
+        hard(ch, QStringLiteral("the stop chord"));
+    const SurfaceLayout::Strips &s = l.strips();
+    for (const QList<quint32> *list : { &s.faders, &s.sel, &s.mute, &s.solo, &s.rec })
+        for (quint32 ch : *list)
+            hard(ch, QStringLiteral("a strip"));
+    for (const SurfaceLayout::Role &r : l.roles())
+        QVERIFY2(has(r.channel), qPrintable(r.role));
+    for (const SurfaceLayout::JobSeed &j : l.jobSeeds())
+        QVERIFY2(has(j.channel), qPrintable(j.job));
+    // No control is called SHIFT or TRACK: the board has neither.
+    for (const SurfaceLayout::Control &c : l.controls())
+    {
+        QVERIFY2(c.face.compare(QStringLiteral("SHIFT"), Qt::CaseInsensitive) != 0, "the P1-M has no Shift key");
+        QVERIFY2(c.face.compare(QStringLiteral("TRACK"), Qt::CaseInsensitive) != 0, "the P1-M has no TRACK key");
+    }
+    // The profile (what the board's notes are called) agrees: no Shift, no Track.
+    QLCInputProfile *prof = QLCInputProfile::loader(profileDir() + QStringLiteral("iCON-P1-M.qxi"));
+    QVERIFY(prof != nullptr);
+    const auto cleanup = qScopeGuard([prof]() { delete prof; });
+    for (const QLCInputChannel *c : prof->channels())
+        QVERIFY2(c->name() != QStringLiteral("Shift") && c->name() != QStringLiteral("Track"), qPrintable(c->name()));
 }
 
 /* Q371 B: fader 8 is group 8; the Grand Master is fader 8 only while the
@@ -3502,7 +3547,7 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
     QCOMPARE(p1m.lamp(QStringLiteral("Sel 2")), 0);
 
     // TRACK with no Timeline open: refused, said.
-    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QVERIFY(p1m.tap(QStringLiteral("Flip")));
     QCOMPARE(bt->mode(u), BoardTransport::Cues);
     QVERIFY2(said.last().first().toString().contains("no Timeline"), qPrintable(said.last().first().toString()));
 
@@ -3543,12 +3588,12 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
     // In Design TRACK switches; the chip says so; the faders are sent their tracks' levels.
     tracks.at(1)->setIntensity(0.5);
     p1m.takeOutput();
-    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QVERIFY(p1m.tap(QStringLiteral("Flip")));
     settle();
     QCOMPARE(bt->mode(u), BoardTransport::Timeline);
     QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Timeline · 1-8"));
     QCOMPARE(sentTo(p1m, 4609).value(0, -1), 128);          // track 2 at half
-    QCOMPARE(p1m.lamp(QStringLiteral("Track")), 127);
+    QCOMPARE(p1m.lamp(QStringLiteral("Flip")), 127);
 
     // PLAY plays the Timeline, not the cue list; STOP stops it; Shift+STOP is still the stop.
     QVERIFY(p1m.tap(QStringLiteral("Play")));
@@ -3566,14 +3611,14 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
     QCOMPARE(int(commands.count(int(ShowControl::Back))), 0);
     QVERIFY(p1m.tap(QStringLiteral("Record")));
     QCOMPARE(marks, 1);
-    // The jog scrubs (CC 60: 3 clockwise); with Shift it zooms (65: 1 counter-clockwise).
+    // The jog scrubs (CC 60: 3 clockwise); with LATCH it zooms (65: 1 counter-clockwise).
     QVERIFY(p1m.cc(1, 60, 3));
     QCOMPARE(scrubbed, 3);
-    QVERIFY(p1m.noteOn(1, 70, 127));
+    QVERIFY(p1m.noteOn(1, 78, 127));
     QVERIFY(p1m.cc(1, 60, 65));
     QCOMPARE(zoomed, -1);
     QCOMPARE(scrubbed, 3);
-    QVERIFY(p1m.noteOn(1, 70, 0));
+    QVERIFY(p1m.noteOn(1, 78, 0));
 
     // The strips are the tracks: MUTE, SOLO, REC, SEL, each lit.
     QVERIFY(p1m.tap(QStringLiteral("Mute 1")));
@@ -3625,10 +3670,10 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
 
     // Operate: TRACK alone does not switch (two controls); Shift + TRACK does.
     m_doc->setMode(Doc::Operate);
-    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QVERIFY(p1m.tap(QStringLiteral("Flip")));
     QCOMPARE(bt->mode(u), BoardTransport::Timeline);
-    QVERIFY2(said.last().first().toString().contains("hold SHIFT"), qPrintable(said.last().first().toString()));
-    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Track") }));
+    QVERIFY2(said.last().first().toString().contains("hold LATCH and press FLIP"), qPrintable(said.last().first().toString()));
+    QVERIFY(p1m.chord({ QStringLiteral("Latch"), QStringLiteral("Flip") }));
     settle();
     QCOMPARE(bt->mode(u), BoardTransport::Cues);
     QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues · 1-8"));
@@ -3640,7 +3685,7 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
 
     // In the Timeline, STOP + RECORD is still the emergency stop (not the Timeline's stop).
     m_doc->setMode(Doc::Design);
-    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QVERIFY(p1m.tap(QStringLiteral("Flip")));
     QCOMPARE(bt->mode(u), BoardTransport::Timeline);
     const int stopsBefore = stops;
     QVERIFY(p1m.chord({ QStringLiteral("Record"), QStringLiteral("Stop") }));
@@ -3774,7 +3819,7 @@ void SurfaceSim_Test::theP1mTimelineReleasesTheStopWithOnePlayOnly()
         commands << int(r.command);
         return r.command == ShowControl::AllOff ? sc->execute(r) : true;
     });
-    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QVERIFY(p1m.tap(QStringLiteral("Flip")));
     QCOMPARE(bt->mode(u), BoardTransport::Timeline);
     QVERIFY(p1m.chord({ QStringLiteral("Record"), QStringLiteral("Stop") }));
     settle();
@@ -3795,6 +3840,63 @@ void SurfaceSim_Test::theP1mTimelineReleasesTheStopWithOnePlayOnly()
 /* Safety review F2: in Operate with the Timeline running, STOP alone is
    refused (Shift+STOP is the emergency stop), and PLAY (pause), REW and
    FF take Shift; stopped, one press. In Design one press. */
+/* Review (053): a LATCH whose release is lost (the cable, or the app's mode
+   change) must never leave the modifier held: in Operate one press of REW or
+   FF would act under a running Timeline. */
+void SurfaceSim_Test::aLostLatchReleaseDoesNotArmOperate()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    QVERIFY(bt->setMode(u, BoardTransport::Timeline));
+    m_doc->setMode(Doc::Design);
+    tl.playing = true;
+    // LATCH goes down in Design and its release is lost; then Operate.
+    QVERIFY(p1m.press(QStringLiteral("Latch")));
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(p1m.tap(QStringLiteral("Rewind")));
+    settle();
+    QVERIFY2(tl.jumps.isEmpty(), "REW acted on a LATCH held before Operate");
+    // The same when the board goes away holding LATCH.
+    QVERIFY(p1m.press(QStringLiteral("Latch")));
+    emit m_doc->inputOutputMap()->inputDeviceDisconnected(u, QString(), QString());
+    QVERIFY(p1m.tap(QStringLiteral("Fast Forward")));
+    settle();
+    QVERIFY2(tl.jumps.isEmpty(), "FF acted on a LATCH held as the cable went");
+    // A LATCH held now still works.
+    QVERIFY(p1m.chord({ QStringLiteral("Latch"), QStringLiteral("Fast Forward") }));
+    settle();
+    QVERIFY(!tl.jumps.isEmpty());
+}
+
+/* Review (053): a show saved when SHIFT and TRACK were the P1-M's screen
+   panels keeps a binding on their notes (70, 40): it follows to LATCH and FLIP,
+   on load and when the board is patched. */
+void SurfaceSim_Test::aBindingOnTheOldP1mShiftAndTrackNotesMovesToLatchAndFlip()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    Scene *s = new Scene(m_doc);
+    m_doc->addFunction(s);
+    const QByteArray xml = QString("<ControlMap><Trigger Universe=\"%1\" Channel=\"198\" Target=\"Function\" ID=\"%2\"/>"
+                                   "<Trigger Universe=\"%1\" Channel=\"168\" Target=\"Function\" ID=\"%2\"/></ControlMap>")
+                               .arg(u).arg(s->id()).toUtf8();
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    ControlMap *cm = m_doc->controlMap();
+    QVERIFY(cm->loadXML(r));
+    QVERIFY(cm->bindingsOn(u, 198).isEmpty() && cm->bindingsOn(u, 168).isEmpty());
+    QCOMPARE(cm->bindingsOn(u, 206).size() + cm->bindingsOn(u, 178).size(), 1);   // one thing, one control
+    // Another board's channel 198 is not touched.
+    cm->setBinding({ u + 7, 198, ControlMap::function(s->id()), ControlMap::Toggle });
+    QCOMPARE(cm->bindingsOn(u + 7, 198).size(), 1);
+}
+
 void SurfaceSim_Test::theP1mTimelineInOperateTakesShift()
 {
     const quint32 u = plugP1m(m_doc, m_stub, 3);
@@ -3816,12 +3918,12 @@ void SurfaceSim_Test::theP1mTimelineInOperateTakesShift()
     QCOMPARE(tl.plays, 0);
     QVERIFY(tl.jumps.isEmpty());
     QVERIFY(tl.playing);
-    QVERIFY2(lastSaid(said).contains(QStringLiteral("hold SHIFT")), qPrintable(lastSaid(said)));
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("hold LATCH")), qPrintable(lastSaid(said)));
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
     // With Shift: FF goes to the next marker, PLAY pauses.
-    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Fast Forward") }));
+    QVERIFY(p1m.chord({ QStringLiteral("Latch"), QStringLiteral("Fast Forward") }));
     QCOMPARE(tl.jumps, QList<int>({ 1 }));
-    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Play") }));
+    QVERIFY(p1m.chord({ QStringLiteral("Latch"), QStringLiteral("Play") }));
     QCOMPARE(tl.plays, 1);
     QVERIFY(!tl.playing);
     // Not running: one press.
@@ -3954,7 +4056,7 @@ void SurfaceSim_Test::bankKeysPageAndShiftBankStepsTheVPots()
     settle();
     QCOMPARE(enc->bank(), bank);
     QCOMPARE(m_doc->controlMap()->transport()->bankOffset(u), 8);
-    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Bank right") }));
+    QVERIFY(p1m.chord({ QStringLiteral("Latch"), QStringLiteral("Bank right") }));
     settle();
     QCOMPARE(enc->bank(), (bank + 1) % EncoderBank::bankCount());
     QCOMPARE(m_doc->controlMap()->transport()->bankOffset(u), 8);
@@ -4112,13 +4214,13 @@ void SurfaceSim_Test::theP1mHoldsStopToStopARunningTimeline()
     // SHIFT during the hold: let go of, not stopped, and no emergency stop.
     tl.playing = true;
     QVERIFY(p1m.press(QStringLiteral("Stop")));
-    QVERIFY(p1m.press(QStringLiteral("Shift")));
+    QVERIFY(p1m.press(QStringLiteral("Latch")));
     QVERIFY(!bt->isStopArming(u));
     settle(400);
     QCOMPARE(tl.stops, 1);
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
     QVERIFY(p1m.release(QStringLiteral("Stop")));
-    QVERIFY(p1m.release(QStringLiteral("Shift")));
+    QVERIFY(p1m.release(QStringLiteral("Latch")));
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
     // Stopped on the screen during the hold: the hold does nothing when it runs out.
     QVERIFY(p1m.press(QStringLiteral("Stop")));
@@ -5561,9 +5663,9 @@ void SurfaceSim_Test::theP1mStopIsStopAndRecordTogether()
     QCOMPARE(refused.count(), 1);
     QCOMPARE(refused.first().first().toString(), QStringLiteral("P1-M: STOP + RECORD stops."));
     // Shift + STOP is no stop (the SHIFT panel is on its screen, not always up).
-    QVERIFY(p1m.chord({ QStringLiteral("Shift"), QStringLiteral("Stop") }));
+    QVERIFY(p1m.chord({ QStringLiteral("Latch"), QStringLiteral("Stop") }));
     settle();
-    QVERIFY2(!rules->emergencyStopped(), "Shift + STOP still stops the P1-M");
+    QVERIFY2(!rules->emergencyStopped(), "LATCH + STOP still stops the P1-M");
     // RECORD then STOP, and STOP then RECORD, each stop.
     QVERIFY(p1m.chord({ QStringLiteral("Record"), QStringLiteral("Stop") }));
     settle();
@@ -5612,7 +5714,7 @@ void SurfaceSim_Test::theP1mStopIsStopAndRecordTogether()
     bt->setTimeline(tl.handler());
     const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
     QSignalSpy said(bt, &BoardTransport::said);
-    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QVERIFY(p1m.tap(QStringLiteral("Flip")));
     QCOMPARE(bt->mode(u), BoardTransport::Timeline);
     m_doc->setMode(Doc::Operate);
     tl.playing = true;
@@ -5682,7 +5784,7 @@ void SurfaceSim_Test::theP1mStopWithTheStopElsewhereKeepsItsTimelineAndChord()
     tl.show = FakeTimeline::make(m_doc, 2);
     bt->setTimeline(tl.handler());
     const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
-    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QVERIFY(p1m.tap(QStringLiteral("Flip")));
     QCOMPARE(bt->mode(u), BoardTransport::Timeline);
     tl.playing = true;
     QSignalSpy refused(desk, &DeskRecord::refused);
@@ -5697,7 +5799,7 @@ void SurfaceSim_Test::theP1mStopWithTheStopElsewhereKeepsItsTimelineAndChord()
     QVERIFY(!rules->emergencyStopped());
 
     // Out of the Timeline: STOP + RECORD stops everything, and says nothing of a release.
-    QVERIFY(p1m.tap(QStringLiteral("Track")));
+    QVERIFY(p1m.tap(QStringLiteral("Flip")));
     QVERIFY(bt->mode(u) != BoardTransport::Timeline);
     refused.clear();
     QVERIFY(p1m.press(QStringLiteral("Record")));

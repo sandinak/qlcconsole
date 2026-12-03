@@ -1357,7 +1357,7 @@ void VirtualBench_Test::theP1mSaysWhatWaitsAndTakesANewGroup()
     qInfo().noquote() << "[VirtualBench] P1-M's Board Log:" << log;
     QVERIFY2(log.contains(QStringLiteral("no fixture group yet")), qPrintable(log));
     QVERIFY2(log.contains(QStringLiteral("Not given here")) && log.contains(QStringLiteral("PreSonus FP2")), qPrintable(log));
-    QVERIFY2(log.contains(QStringLiteral("Master key")) && log.contains(QStringLiteral("SHIFT")), qPrintable(log));
+    QVERIFY2(log.contains(QStringLiteral("Master key")) && log.contains(QStringLiteral("LATCH")), qPrintable(log));
     // PLAY: GO is on the FaderPort, and the footer says so.
     QSignalSpy refused(desk, &DeskRecord::refused);
     VirtualMidiPort *p1 = ports.first();

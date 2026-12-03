@@ -1907,7 +1907,7 @@ bool DeskRecord::sayRoleElsewhere(quint32 universe, quint32 channel, uchar value
         if (role == Stop)
         {
             ControlMap *cm = m_doc->controlMap();
-            /* A mixer board's STOP in its Timeline mode (the P1-M's TRACK) is
+            /* A mixer board's STOP in its Timeline mode (the P1-M's FLIP) is
                the Timeline's, whoever has this computer's STOP (review B1). */
             if (cm != nullptr && cm->transport()->owns(universe, channel))
                 return true;

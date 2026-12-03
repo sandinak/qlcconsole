@@ -43,7 +43,7 @@ class SurfaceLayout;
  * "transport". The board is in one of two modes, said on its footer chip
  * ("P1-M: Cues · 1-8", "P1-M: Timeline · 1-8") and switched only by its
  * mode key ("transport": "mode", the P1-M's TRACK), never by where the
- * mouse is: in Operate the switch takes Shift too (two controls), so a
+ * mouse is: in Operate the switch takes the modifier too (the P1-M's LATCH: two controls), so a
  * show is never surprised by it.
  *
  *  - Cues: the transport is this computer's desk (PLAY GO, REW Back,
@@ -210,6 +210,8 @@ private:
     /** In Operate with the Timeline running, a key that changes what it does
      *  (STOP, pause, REW, FF) takes Shift: alone it is refused and said. */
     bool guardedInOperate(quint32 universe, const SurfaceLayout &l, const QString &what);
+    /** The modifier key's face in capitals ("SHIFT"; the P1-M has no Shift key, its modifier is "LATCH"). */
+    static QString shiftFace(const SurfaceLayout &l);
 };
 
 /** @} */

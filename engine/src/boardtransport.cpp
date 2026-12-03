@@ -58,6 +58,10 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
     {
         connect(iom, &InputOutputMap::inputValueChanged, this,
                 [this](quint32 u, quint32 ch, uchar v, const QString &) { handleInput(u, ch, v); });
+        /* The board went away or came back: its modifier's release never comes,
+           so a LATCH held as the cable went is let go (as ControlMap's Shift). */
+        connect(iom, &InputOutputMap::inputDeviceConnected, this, [this](quint32 u) { m_shift.remove(u); });
+        connect(iom, &InputOutputMap::inputDeviceDisconnected, this, [this](quint32 u) { m_shift.remove(u); });
         // A board patched, or its profile changed: back to Cues, its strips lit.
         connect(iom, &InputOutputMap::inputPatchChanged, this, [this](quint32 u) {
             m_mode.remove(u);
@@ -75,6 +79,8 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
                 refresh(u);
         });
     }
+    // Entering Operate: no modifier counts as held (a lost release must not arm it).
+    connect(m_doc, &Doc::modeChanged, this, [this]() { m_shift.clear(); });
     // SEL's lights follow the Build selection.
     if (ProgrammerController *pc = m_doc->programmer())
         connect(pc, &ProgrammerController::programmerSelectionChanged, this, &BoardTransport::refreshAll);
@@ -586,8 +592,8 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
         // Two controls in Operate: the transport never changes under a running show by one press.
         if (m_doc->mode() == Doc::Operate && !m_shift.contains(universe))
         {
-            emit said(tr("%1: hold SHIFT and press %2 to switch to %3.")
-                          .arg(l.shortName(), key, want == Timeline ? tr("the Timeline") : tr("Cues")));
+            emit said(tr("%1: hold %2 and press %3 to switch to %4.")
+                          .arg(l.shortName(), shiftFace(l), key.toUpper(), want == Timeline ? tr("the Timeline") : tr("Cues")));
             return;
         }
         QString why;
@@ -697,13 +703,22 @@ void BoardTransport::pressStrip(quint32 universe, const SurfaceLayout &l, quint3
     refresh(universe);
 }
 
+/* The board's modifier as its own face says it (the P1-M has no Shift key:
+   its modifier is LATCH), the word "SHIFT" where the face is that. */
+QString BoardTransport::shiftFace(const SurfaceLayout &l)
+{
+    const int i = l.indexOf(l.shiftChannel());
+    const QString face = i >= 0 ? l.controls().at(i).face.toUpper() : QString();
+    return face.isEmpty() ? tr("SHIFT") : face;
+}
+
 bool BoardTransport::guardedInOperate(quint32 universe, const SurfaceLayout &l, const QString &what)
 {
     const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
     if (m_doc->mode() != Doc::Operate || !playing || m_shift.contains(universe))
         return false;
-    emit said(tr("%1: the Timeline is running: hold SHIFT and press %2.").arg(l.shortName(), what));
-    note(universe, tr("%1 refused: the Timeline runs in Operate and Shift is not held").arg(what));
+    emit said(tr("%1: the Timeline is running: hold %2 and press %3.").arg(l.shortName(), shiftFace(l), what));
+    note(universe, tr("%1 refused: the Timeline runs in Operate and %2 is not held").arg(what, shiftFace(l)));
     return true;
 }
 
