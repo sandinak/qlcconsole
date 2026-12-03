@@ -11510,6 +11510,7 @@ void ShowTreeView::reloadLibrary()
             item->setExpanded(open.contains(key) || (kind == LibSection && item != all
                                                      ? true : open.contains(key)));
     }
+    applyNoteMarks();           // the ✎ on Library rows that have notes
     if (!m_filter->text().isEmpty())
         slotFilterChanged(m_filter->text());
     /* Board Q264: an effect just saved from the designer is named here.

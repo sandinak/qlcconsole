@@ -43,7 +43,7 @@ class QXmlStreamWriter;
 namespace ShowTree
 {
     /** What a note is on. */
-    enum class NoteKind { Production, List, Cue, Layer, Palette, Section };
+    enum class NoteKind { Production, List, Cue, Layer, Palette, Section, ReusableLayer, ReusableCue, GroupSet };
     /** The target of a Section note: its list's id and its sectionId() (a
      *  key, or "#" and its head cue) made one number; the note's cue is the
      *  list. Never invalid. */
@@ -85,7 +85,7 @@ namespace ShowTree
     {
         quint32 id = 0xFFFFFFFF;
         NoteKind kind = NoteKind::Cue;
-        quint32 target = 0xFFFFFFFF;    //!< the production, list, cue, layer or palette
+        quint32 target = 0xFFFFFFFF;    //!< the production, list, cue, layer, palette, reusable layer / cue or group set
         quint32 cue = 0xFFFFFFFF;       //!< a layer's cue
         QString text;
         QString author;

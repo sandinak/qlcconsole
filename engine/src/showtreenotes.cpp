@@ -62,6 +62,9 @@ QString ShowTree::noteKindToString(NoteKind kind)
         case NoteKind::Layer: return QStringLiteral("Layer");
         case NoteKind::Palette: return QStringLiteral("Palette");
         case NoteKind::Section: return QStringLiteral("Section");
+        case NoteKind::ReusableLayer: return QStringLiteral("ReusableLayer");
+        case NoteKind::ReusableCue: return QStringLiteral("ReusableCue");
+        case NoteKind::GroupSet: return QStringLiteral("GroupSet");
     }
     return QStringLiteral("Cue");
 }
@@ -130,7 +133,8 @@ void ShowTreeController::remapLegacySectionNotes()
 NoteKind ShowTree::stringToNoteKind(const QString &str, bool *ok)
 {
     static const NoteKind all[] = { NoteKind::Production, NoteKind::List, NoteKind::Cue,
-                                    NoteKind::Layer, NoteKind::Palette, NoteKind::Section };
+                                    NoteKind::Layer, NoteKind::Palette, NoteKind::Section,
+                                    NoteKind::ReusableLayer, NoteKind::ReusableCue, NoteKind::GroupSet };
     for (NoteKind k : all)
         if (noteKindToString(k) == str)
         {
@@ -347,6 +351,9 @@ bool ShowTreeController::noteTargetExists(const Note &n) const
         }
         case NoteKind::Palette: return m_doc != nullptr && m_doc->palette(n.target) != nullptr;
         case NoteKind::Section: return sectionOfNote(n) >= 0;
+        case NoteKind::ReusableLayer: return reusableLayer(n.target) != nullptr;
+        case NoteKind::ReusableCue: return reusableCue(n.target) != nullptr;
+        case NoteKind::GroupSet: return groupSet(n.target) != nullptr;
     }
     return false;
 }
@@ -389,6 +396,18 @@ QString ShowTreeController::noteTargetLabel(const Note &n) const
                     return tr("Section %1 (%2)").arg(sectionTitle(sectionsOf(*l, listNumbering(l->id)).at(at)),
                                                      l->name);
         }
+        break;
+        case NoteKind::ReusableLayer:
+            if (const ReusableLayer *r = reusableLayer(n.target))
+                return tr("Reusable layer %1").arg(r->name);
+        break;
+        case NoteKind::ReusableCue:
+            if (const ReusableCue *r = reusableCue(n.target))
+                return tr("Reusable cue %1").arg(r->name);
+        break;
+        case NoteKind::GroupSet:
+            if (const GroupSet *g = groupSet(n.target))
+                return tr("Group set %1").arg(g->name);
         break;
     }
     return tr("(deleted)");

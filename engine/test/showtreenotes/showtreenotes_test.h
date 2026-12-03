@@ -40,6 +40,7 @@ private slots:
     /** A show's and a song section's plain-text note is its first Notes
      *  entry, edited both ways, saved and loaded. */
     void showAndSectionNotesAreTheFirstEntry();
+    void reusablesAndGroupSetsTakeNotes();
     /** Renaming a section or renumbering its song keeps its note; saved after. */
     void aSectionNoteSurvivesRenameAndRenumber();
     /** A hand-edited first-level number carries the section (name, start,
