@@ -98,6 +98,10 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
     hazardsScroll->setWidgetResizable(true);
     hazardsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     hazardsScroll->setWidget(hazardsPage);
+    /* On Control surfaces the page is the tab, as tall as it needs; only
+       the Desk Set-Up window, sized to its Desk Roles tab, scrolls. */
+    if (part == HazardsOnly)
+        hazardsScroll->setSizeAdjustPolicy(QAbstractScrollArea::AdjustToContents);
     m_tabs->addTab(hazardsScroll, tr("Hazards"));
     outer->addWidget(m_tabs, 1);
     QGridLayout *grid = rolesGrid;

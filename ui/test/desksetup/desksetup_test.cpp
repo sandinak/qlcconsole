@@ -870,6 +870,10 @@ void DeskSetup_Test::eachHazardIsGivenItsSpotterHere()
                      qPrintable(QString("%1x%2 does not fit %3x%4").arg(w->sizeHint().width())
                                     .arg(w->sizeHint().height()).arg(sz.width()).arg(sz.height())));
             QCoreApplication::processEvents();
+            // The Hazards tab scrolls in this window: the spotters in view.
+            if (QScrollArea *scroll = w->findChild<QScrollArea *>(QStringLiteral("deskHazardsScroll")))
+                scroll->ensureWidgetVisible(w->panel()->spotterTable());
+            QCoreApplication::processEvents();
             QVERIFY(w->grab().save(out.absoluteFilePath(
                 QString("desk-setup-spotters-%1x%2.png").arg(sz.width()).arg(sz.height()))));
         }
