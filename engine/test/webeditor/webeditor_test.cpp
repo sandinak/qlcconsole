@@ -446,7 +446,6 @@ void WebEditor_Test::cuesAndPalettesLoadInTheEngine()
     const int functionsBefore = countsOf(doc).functions;
     const QString paletteLine = QStringLiteral("<Palette ID=\"%1\" ").arg(oldDimmer);
 
-    auto num = [](int v) { return QJsonValue(v); };
     auto obj = [](std::initializer_list<QPair<QString, QJsonValue>> kv) {
         QJsonObject o;
         for (const auto &p : kv)
