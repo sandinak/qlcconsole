@@ -8552,8 +8552,9 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
 
     saved = true;
     /* A .qxw for QLC+ 4: what it will leave out, said once, after the save
-       is done -- never in its way. */
-    if (!autosave)
+       is done -- never in its way. Not for a show on the newer root: neither
+       QLC+ 4 nor an older qlcconsole opens it at all (Q419 C). */
+    if (!autosave && !newRoot)
         noticeStockLosses(fileName);
     return QFile::NoError;
 }
