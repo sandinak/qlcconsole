@@ -6456,7 +6456,13 @@ void CourseShow_Test::lessonTwoOneWhyIsItOn()
     QTRY_VERIFY_WITH_TIMEOUT(WhyOn::explain(doc, id).out > 0, kRigWait);
     const WhyOn::Answer a = WhyOn::explain(doc, id);
     qInfo().noquote() << "[2.1x] why:" << a.headline << "|" << a.texts().join(" | ");
-    QVERIFY2(a.headline.contains(QStringLiteral("Cue 1.0.1 Verse")) && a.headline.contains(QStringLiteral("AT-W-ALL")),
+    // The chorus is only selected here (Design previews it, not a GO), and a
+    // show just opened knows which scene each layer plays, so the preview owns
+    // the wash and the line leads with it -- "Preview of cue 1.0.2 Chorus ...
+    // (not a GO) sets 100 %, tracked from cue 1.0.1 Verse". The lesson's
+    // answer is the same: the Verse is named as where the level tracked in from.
+    QVERIFY2(a.headline.contains(QStringLiteral("tracked from cue 1.0.1 Verse"))
+                 && a.headline.contains(QStringLiteral("AT-W-ALL")),
              qPrintable(a.toText()));
     doc->resetModified();
 }
