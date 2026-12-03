@@ -76,14 +76,17 @@ Q_DECLARE_METATYPE(TempoResult)
  *    passed on the tempo it had; a clear one moves it (the stronger, the
  *    more), so a song that drifts is followed.
  * 4. The steady part: from the first three clear bars in a row to the last
- *    three. Before it is an intro with no steady beat (marked free, counted
- *    on the first tempo); none: no steady tempo.
+ *    three, with half its bars on the beat followed (moved under 30 ms, an
+ *    onset on three of four beats). Before it is an intro with no steady
+ *    beat (marked free, counted on the first tempo); none: no steady tempo.
  * 5. The tempo map: the beat times as a continuous line of beat number
  *    against time with as few bends as fit (a bend where the tempo moves;
  *    those that move it less than 0.6 % dropped), weighted by each bar's
  *    clearness, so the bars never jump at a change.
  * 6. The first downbeat: the first beat of the steady part with an onset,
  *    moved to the bar position whose beats are clearly the loudest.
+ * 7. A song too short to follow bar by bar (or with no steady part): one
+ *    tempo for the whole of it, if it has one (analyseWhole()).
  *
  * Runs anywhere (no Qt event loop); the TempoService runs it on the global
  * thread pool, never on the GUI thread.
