@@ -50,6 +50,7 @@
 #include "qlcpalette.h"
 #include "previewkeep.h"
 #include "outputrulekeeper.h"
+#include "scene.h"
 #include "qlcfile.h"
 #include "qlcconfig.h"
 #include "footersave_test.h"
@@ -796,7 +797,11 @@ void FooterSave_Test::aBurstOnAPhoneListIsTheQ421Question()
     m_app->hideViewNotice();
     QCOMPARE(m_app->saveXML(path), QFile::NoError);
     QVERIFY(!m_app->m_viewNotice->isVisibleTo(m_app));
-    // Show Review says it too.
+    // Show Review says it too, once cues fire the jet.
+    Scene *blast = new Scene(doc);
+    blast->setName(QStringLiteral("Blast"));
+    blast->setValue(jet->id(), 0, 255);
+    doc->addFunction(blast);
     ShowReview::Options o;
     o.checks = QStringList() << QStringLiteral("FIX-22");
     o.record = false;
