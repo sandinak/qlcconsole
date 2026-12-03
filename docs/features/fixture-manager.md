@@ -1320,7 +1320,9 @@ them disarms every hazard and lets every hold go: a spotter presses
 again afterwards.
 
 The spotter opens **this computer's address/spotter** on their phone
-(web access on, as for the Run page; the show's PIN when it has one),
+(web access on and reachable from the network: **Connections ▸ Devices ▸
+Show control &amp; sync ▸ Web access**, as for the Run page; the show's PIN
+when it has one),
 picks their name, and sees:
 
 - **The call** for their own hazards, large: **STANDBY** (amber), **READY**
@@ -1366,7 +1368,9 @@ spotters: its hazards go back to that computer's Hazard hold.
 left*, added to the CO₂ cue; never Art-Net 0:0:0):
 
 1. Choose **File ▸ Open…**, pick `hazard-arming.qlcc`, press **Open**. In
-   **Show Settings**, tick **Web access** and give the show a PIN, 2468.
+   **Connections ▸ Devices ▸ Show control &amp; sync ▸ Web access**, tick
+   **Start web access with this show** and **Reachable from other devices
+   on the network**; in **Show Settings**, give the show a PIN, 2468.
 2. Choose **Connections ▸ Devices ▸ Show control &amp; sync ▸ Control
    surfaces**, click the **Hazards** tab. Expected: under **Spotters — one
    per hazard**, a row for *CO2 jet* and one for *Flame left*, each

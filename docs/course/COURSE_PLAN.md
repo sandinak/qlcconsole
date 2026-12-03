@@ -614,12 +614,12 @@ child layers (2.3), effects (2.4), formations (2.5), hits (2.6), sub-cues
 
 ### Before the first Chromebook lesson
 
-- [ ] **The address.** The page is static files (`node webeditor/tools/build.mjs`
-  makes `webeditor/dist/`, node 20 or later). No address is published yet: host it
-  on any HTTPS site the school allows, check it opens on a Chromebook, and put
-  the address on the board and in the class's page. Chrome saves a file in
-  place only for a page on HTTPS or localhost; once the page has loaded it
-  works offline.
+- [ ] **The address.** The web editor is at <https://qlcconsole.org/edit/>
+  (HTTPS, so Chrome saves in place). Put it on the board and in the class's
+  page; check it opens on a school Chromebook (the school's filter must
+  allow qlcconsole.org). Once the page has loaded it works offline. After a
+  change to `webeditor/`, `tools/site/publish-webeditor.sh` puts the new
+  build there (`--dry-run` first).
 - [ ] **`lesson-1-1-web-start.qlcc`.** The page can't make the first
   Production or cue list. Once, in the app: open `lesson-1-1-start.qlcc`,
   do steps 5 and 6 of Lesson 1.1 (**+ Production** `Spring Show`, **+ Cue

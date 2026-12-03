@@ -194,6 +194,15 @@ protected:
 private:
     bool checkOverlapping(quint32 startTime, quint32 duration);
 
+    /** The earliest start at or after @p start where a clip of @p duration
+     *  fits on @p track without overlapping one already there (touching is
+     *  fine: songs sit one after another). */
+    quint32 firstFreeStart(Track *track, quint32 start, quint32 duration) const;
+    /** Put @p audio on @p track at the cursor, or after the clip in the way
+     *  (said in the footer). @p duration 0 = the file's own length; @p at
+     *  < 0 = the cursor. */
+    ShowFunction *placeAudio(Audio *audio, Track *track, quint32 duration = 0, qint64 at = -1);
+
     /** Show exactly one of the manual-transport / MTC-indicator toolbar
      *  widgets, matching @p followingMtc. Called from both
      *  slotFollowMtcToggled() and updateMultiTrackView() — the latter
@@ -508,6 +517,7 @@ private:
         bool    locked;
         double  tempoBpm;
         qint32  downbeatMs;
+        quint32 sourceOffset = 0;
         int     tempoSource;
         QVector<TempoPoint> tempoPoints;
         qint32  tempoSteadyFrom;

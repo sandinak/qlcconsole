@@ -1,0 +1,58 @@
+/*
+  Q Light Controller Plus
+  showplayback_test.h
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#ifndef SHOWPLAYBACK_TEST_H
+#define SHOWPLAYBACK_TEST_H
+
+#include <QObject>
+#include <QList>
+
+class Chaser;
+class Doc;
+
+/* A real show played from the top, GO by GO, its output sampled tick by
+   tick: what is meant to stand still stands still, and an effect a cue
+   starts tracks on through the cues after it without starting over. */
+class ShowPlayback_Test final : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+
+    /** His show (QLC_PLAYBACK_SHOW; skipped without it): the setup cue's
+     *  USTs stand still, AT-Washes' breathe from 0.0.3 runs on through
+     *  0.0.4-0.0.7 without starting over, and a second run (Stop, GO from
+     *  the top) breathes as the first did. */
+    void hisShowPlaysAsItReads();
+
+private:
+    bool loadShow(const QString &path);
+    void stopAll();
+    void tick(int n = 1);
+    QByteArray frame();
+    void go(Chaser *c);
+    void stop(Chaser *c);
+
+private:
+    Doc *m_doc = nullptr;
+};
+
+#endif

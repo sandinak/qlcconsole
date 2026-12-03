@@ -58,8 +58,8 @@ ALLOW_GROUPS = {
         "Truss Sides (Trusses SR + Trusses SL)",
     ],
     "a section header the lesson spells out, not a button": ["1 — …"],
-    "the web editor's own page (webeditor/src/cuespage.js, patchpage.js), not the app": [
-        "+ Layer on a group…", "add…", "Search the fixture library",
+    "the web editor's own page (webeditor/src/fixturesview.js), not the app": [
+        "Search the fixture library",
     ],
 }
 ALLOW = set()

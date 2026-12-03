@@ -523,6 +523,15 @@ void ShowManager::initActions()
     addAction(m_stopAction);
     // Following timecode the chip is greyed (its Space with it): Space then
     // says why instead of doing nothing silently (updateTransportEnabled()).
+    // Zoom the timeline with Logic's keys (no menu item: the count stays).
+    for (int dir : { 1, -1 })
+    {
+        QAction *z = new QAction(dir > 0 ? tr("Zoom Timeline In") : tr("Zoom Timeline Out"), this);
+        z->setShortcut(QKeySequence(dir > 0 ? QStringLiteral("CTRL+RIGHT") : QStringLiteral("CTRL+LEFT")));
+        z->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        connect(z, &QAction::triggered, this, [this, dir]() { m_showview->zoomKey(dir); });
+        addAction(z);
+    }
     m_followSpaceShortcut = new QShortcut(QKeySequence(Qt::Key_Space), this);
     m_followSpaceShortcut->setEnabled(false);
     connect(m_followSpaceShortcut, &QShortcut::activated, this, &ShowManager::sayFollowingTimecode);
@@ -1268,6 +1277,7 @@ ShowManager::TimelineSnapshot ShowManager::captureSnapshot() const
             fs.functionID = sf->functionID();
             fs.startTime = sf->startTime();
             fs.duration = sf->duration();
+            fs.sourceOffset = sf->sourceOffset();
             fs.color = sf->color();
             fs.locked = sf->isLocked();
             fs.tempoBpm = sf->tempoBpm();
@@ -1335,6 +1345,7 @@ void ShowManager::restoreSnapshot(const TimelineSnapshot &snap)
             ShowFunction *sf = track->createShowFunction(fs.functionID);
             sf->setStartTime(fs.startTime);
             sf->setDuration(fs.duration);
+            sf->setSourceOffset(fs.sourceOffset);
             sf->setColor(fs.color);
             sf->setLocked(fs.locked);
             sf->setTempo(fs.tempoBpm, fs.downbeatMs, ShowFunction::TempoSource(fs.tempoSource));
@@ -1489,7 +1500,7 @@ void ShowManager::slotAddItem()
                 /** 5.1) add audio to the currently selected track */
                 if (m_currentTrack != NULL)
                 {
-                    m_showview->addAudio(qobject_cast<Audio*>(selectedFunc), m_currentTrack);
+                    placeAudio(qobject_cast<Audio*>(selectedFunc), m_currentTrack);
                     m_doc->setModified();
                     return;
                 }
@@ -1725,19 +1736,53 @@ void ShowManager::slotAddAudio()
         delete f;
         return;
     }
-    // Overlapping check
-    if (checkOverlapping(m_showview->getTimeFromCursor(), audio->totalDuration()) == true)
-    {
-        QMessageBox::warning(this, tr("Overlapping error"), tr("Overlapping not allowed. Operation canceled."));
-        delete f;
-        return;
-    }
     pushUndoSnapshot();
     if (m_doc->addFunction(f) == true)
     {
-        m_showview->addAudio(audio, m_currentTrack);
+        // Songs sit one after another on a track: a second one lands at
+        // the cursor, or after whatever is there, never over it.
+        placeAudio(audio, m_currentTrack);
         detectSongTempos(QList<quint32>() << audio->id());
     }
+}
+
+quint32 ShowManager::firstFreeStart(Track *track, quint32 start, quint32 duration) const
+{
+    if (track == NULL)
+        return start;
+    if (duration == 0)
+        duration = 1;
+    QList<ShowFunction *> items = track->showFunctions();
+    std::sort(items.begin(), items.end(), [](ShowFunction *a, ShowFunction *b)
+              { return a->startTime() < b->startTime(); });
+    foreach (ShowFunction *sf, items)
+    {
+        if (sf->startTime() == UINT_MAX)
+            continue;
+        const quint32 end = sf->startTime() + sf->duration(m_doc);
+        if (sf->startTime() < start + duration && end > start)
+            start = end;
+    }
+    return start;
+}
+
+ShowFunction *ShowManager::placeAudio(Audio *audio, Track *track, quint32 duration, qint64 at)
+{
+    if (audio == NULL || track == NULL)
+        return NULL;
+    if (duration == 0)
+        duration = audio->totalDuration();
+    const quint32 want = at >= 0 ? quint32(at) : m_showview->getTimeFromCursor();
+    const quint32 start = firstFreeStart(track, want, duration);
+    ShowFunction *sf = track->createShowFunction(audio->id());
+    sf->setStartTime(start);
+    if (duration > 0)
+        sf->setDuration(duration);
+    m_showview->addAudio(audio, track, sf);
+    if (start != want)
+        setStatus(tr("\"%1\" went after the clip already on \"%2\" (clips on a track can't overlap).")
+                  .arg(audio->name(), track->name()));
+    return sf;
 }
 
 void ShowManager::slotAddVideo()
@@ -2357,7 +2402,7 @@ void ShowManager::slotPaste()
                 return;
             }
             Audio *audio = qobject_cast<Audio*>(newCopy);
-            m_showview->addAudio(audio, m_currentTrack);
+            placeAudio(audio, m_currentTrack);
         }
         else if (clipboardCopy->type() == Function::RGBMatrixType)
         {
@@ -3014,6 +3059,7 @@ void ShowManager::slotGoToStart()
     {
         cursorMovedDuringPause = true;   // Play restarts it there
     }
+    m_showview->resumeFollow();
     m_showview->moveCursor(0);
     slotUpdateTime(0);
 }
@@ -3229,6 +3275,7 @@ void ShowManager::boardSeek(quint32 ms)
         m_show->start(m_doc->masterTimer(), functionParent(), ms);
         claimForShow();
     }
+    m_showview->resumeFollow();
     m_showview->moveCursor(ms);
     slotUpdateTime(ms);
 }
@@ -4501,9 +4548,10 @@ bool ShowManager::checkOverlapping(quint32 startTime, quint32 duration)
         Function *func = m_doc->function(sf->functionID());
         if (func != NULL)
         {
+            // The clip's own (trimmed) span; touching is not overlapping.
             quint32 fst = sf->startTime();
-            if ((startTime >= fst && startTime <= fst + sf->duration()) ||
-                (fst >= startTime && fst <= startTime + duration))
+            const quint32 fend = fst + sf->duration(m_doc);
+            if (startTime < fend && fst < startTime + duration)
             {
                 return true;
             }

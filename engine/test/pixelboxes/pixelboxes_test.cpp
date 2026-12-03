@@ -19,6 +19,8 @@
 
 #include <QRegularExpression>
 #include <QElapsedTimer>
+#include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 #include <QScopeGuard>
 #include <QtTest>
 #include <QFile>
@@ -171,6 +173,22 @@ quint32 PixelBoxes_Test::oneCue()
 void PixelBoxes_Test::go()
 {
     QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+}
+
+bool PixelBoxes_Test::reopenTree()
+{
+    QByteArray xml;
+    {
+        QXmlStreamWriter w(&xml);
+        w.writeStartDocument();
+        m_doc->showTree()->saveXML(&w);
+        w.writeEndDocument();
+    }
+    QXmlStreamReader r(xml);
+    while (!r.atEnd())
+        if (r.readNextStartElement() && r.name() == KXMLQLCShowTree)
+            return m_doc->showTree()->loadXML(r);
+    return false;
 }
 
 /* @a ms of show time: the master timer on its own thread and the
@@ -781,6 +799,120 @@ void PixelBoxes_Test::aOnceBreatheTrackedThroughStaysDone()
         const int v = int(uchar(sends("US Step 1 Top SR", kTopWhite, 1).at(0)));
         QVERIFY2(qAbs(v - floor) <= 1, qPrintable(QString::number(v)));
     }
+}
+
+void PixelBoxes_Test::aOnceBreatheTrackedThroughStaysDoneInAShowJustOpened()
+{
+    QVERIFY(breatheOnTheStepTops(1.0, 1));
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->listOfCue(m_cue)->id;
+    QVERIFY(st->addCue(listId, 0, QStringLiteral("Tracked")) != 0);
+    QVERIFY(st->addCue(listId, 1, QStringLiteral("Tracked again")) != 0);
+    QVERIFY(reopenTree());
+    go();
+    run(1400);                                      // breathed, on its floor
+    const int floor = qRound(kTwentyPercent * 0.05);
+    for (int cue = 2; cue <= 3; ++cue)
+    {
+        go();                                       // a tracking cue
+        for (int i = 0; i < 6; ++i)
+        {
+            run(100);
+            const int v = int(uchar(sends("US Step 1 Top SR", kTopWhite, 1).at(0)));
+            QVERIFY2(qAbs(v - floor) <= 1, qPrintable(QString("cue %1: %2").arg(cue).arg(v)));
+        }
+    }
+}
+
+void PixelBoxes_Test::aPersistentOnceBreathesAgainOnTheNextRun()
+{
+    QVERIFY(breatheOnTheStepTops(1.0, 1));
+    QLCPalette *b = m_doc->palette(palette(QStringLiteral("Breathe")));
+    QVERIFY(b != nullptr);
+    b->setPersistent(true);
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->addCue(st->listOfCue(m_cue)->id, 0, QStringLiteral("Tracked")) != 0);
+    for (int pass = 1; pass <= 2; ++pass)
+    {
+        go();                                       // the cue that sets it
+        /* Waited for, not read at a set time (aOnceBreatheInAHitFiredAgain):
+           one that doesn't breathe stays on its floor the whole second. */
+        QElapsedTimer since;
+        since.start();
+        int mid = 0;
+        while (mid <= kTwentyPercent / 2 && since.elapsed() < 1000)
+        {
+            run(20);
+            mid = qMax(mid, int(uchar(sends("US Step 1 Top SR", kTopWhite, 1).at(0))));
+        }
+        QVERIFY2(mid > kTwentyPercent / 2, qPrintable(QString("run %1: %2").arg(pass).arg(mid)));
+        run(int(qMax<qint64>(0, 1400 - since.elapsed())));
+        go();                                       // tracked through
+        run(200);
+        QVERIFY(m_doc->showControl()->execute({ ShowControl::Stop, QString(), QString() }));
+        run(200);
+    }
+}
+
+void PixelBoxes_Test::aOnceBreatheTrackedIntoANewColourStaysDone_data()
+{
+    QTest::addColumn<bool>("persist");
+    QTest::newRow("Persist") << true;
+    QTest::newRow("not Persist") << false;
+}
+
+void PixelBoxes_Test::aOnceBreatheTrackedIntoANewColourStaysDone()
+{
+    QFETCH(bool, persist);
+    QVERIFY(breatheOnTheStepTops(1.0, 1));
+    QLCPalette *b = m_doc->palette(palette(QStringLiteral("Breathe")));
+    QVERIFY(b != nullptr);
+    b->setPersistent(persist);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->listOfCue(m_cue)->id;
+    const quint32 red = st->addCue(listId, 0, QStringLiteral("Red"));
+    QVERIFY(red != 0);
+    const Target tops = groupTarget(group("StepTops"));
+    const quint32 layer = st->addLayer(red, tops);
+    QVERIFY(st->setLayerLook(red, layer, st->lookForPalette(palette("Red"))));
+    // Another scene: the breathe's engine changes hands at the GO.
+    QVERIFY(st->layerScene(m_cue, tops) != Function::invalidId());
+    QVERIFY(st->layerScene(red, tops) != Function::invalidId());
+    QVERIFY(st->layerScene(red, tops) != st->layerScene(m_cue, tops));
+
+    // The whole fixture, whatever colour: the breath's floor is 5% of 20%.
+    const auto level = [this]() {
+        int most = 0;
+        for (char c : sends("US Step 1 Top SR", 0, kTopWhite + 1))
+            most = qMax(most, int(uchar(c)));
+        return most;
+    };
+    go();
+    int top = 0;
+    QElapsedTimer since;
+    since.start();
+    while (since.elapsed() < 1400)
+    {
+        run(20);
+        top = qMax(top, level());
+    }
+    QVERIFY2(top > kTwentyPercent / 2, qPrintable(QString("it breathed: %1").arg(top)));
+    const int floor = level();
+    QVERIFY2(floor <= 4, qPrintable(QString("done, on its floor: %1").arg(floor)));
+
+    go();                                           // Red: tracks the breathe through
+    int after = 0;
+    for (int i = 0; i < 30; ++i)
+    {
+        run(20);
+        after = qMax(after, level());
+    }
+    /* Known, not from this change (review NIT 5): a Once that does not
+       Persist is let go with its scene and made afresh for the next one,
+       so it breathes again. Pinned here: an XPASS says it was fixed. */
+    if (!persist)
+        QEXPECT_FAIL("", "a non-Persist Once is made afresh with the new scene and breathes again", Continue);
+    QVERIFY2(after <= 4, qPrintable(QString("the 600 ms after the GO rose to %1").arg(after)));
 }
 
 QTEST_MAIN(PixelBoxes_Test)

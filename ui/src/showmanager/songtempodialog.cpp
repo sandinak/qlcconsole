@@ -472,7 +472,7 @@ bool SongTempoDialog::editItem(AudioItem *item, int beatsPerBar, int showBpm, qu
     const QString path = audio->getSourceFileName();
     Doc *doc = audio->doc();
     const qint64 playhead = (playheadMs >= sf->startTime() && playheadMs < sf->startTime() + sf->duration())
-                            ? qint64(playheadMs - sf->startTime()) : -1;
+                            ? qint64(playheadMs - sf->startTime()) + qint64(sf->sourceOffset()) : -1;   // a point of the file
     SongTempoDialog dialog(path, [doc, path]() -> AudioDecoder *
                            { return doc->audioPluginCache()->getDecoderForFile(path); },
                            beatsPerBar, showBpm, playhead, parent);

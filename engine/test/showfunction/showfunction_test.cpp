@@ -127,6 +127,49 @@ void ShowFunction_Test::save()
     QVERIFY(xmlReader.attributes().value("Locked").toString() == "1");
 }
 
+void ShowFunction_Test::aLeftTrimIsSavedWithTheItem()
+{
+    ShowFunction sf(1);
+    sf.setFunctionID(5);
+    sf.setStartTime(25000);
+    sf.setDuration(50000);
+    sf.setSourceOffset(10000);
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+    QXmlStreamWriter w(&buffer);
+    sf.saveXML(&w);
+    w.setDevice(NULL);
+    buffer.close();
+    const QString xml = QString::fromUtf8(buffer.data());
+    QVERIFY2(xml.contains("SourceOffset=\"10000\""), qPrintable(xml));
+    buffer.open(QIODevice::ReadOnly | QIODevice::Text);
+    QXmlStreamReader r(&buffer);
+    r.readNextStartElement();
+    ShowFunction back(2);
+    QVERIFY(back.loadXML(r));
+    QCOMPARE(back.sourceOffset(), quint32(10000));
+    // An old show (no attribute) plays from the file's start; none is written for 0.
+    ShowFunction plain(3);
+    QCOMPARE(plain.sourceOffset(), quint32(0));
+    plain.setFunctionID(5);
+    QBuffer b2;
+    b2.open(QIODevice::WriteOnly | QIODevice::Text);
+    QXmlStreamWriter w2(&b2);
+    plain.saveXML(&w2);
+    w2.setDevice(NULL);
+    QVERIFY(!QString::fromUtf8(b2.data()).contains("SourceOffset"));
+    // A copy keeps the trim, and the song's bar 1 follows the file, not the clip.
+    sf.setTempo(120, 500, ShowFunction::TempoManual);
+    ShowFunction copy(4);
+    copy.copyTempoFrom(&sf);
+    QCOMPARE(copy.sourceOffset(), quint32(10000));
+    copy.setStartTime(25000);
+    copy.setDuration(50000);
+    const QList<ShowSongTempo> songs = Show::songTemposOf(QList<ShowFunction *>() << &copy);
+    QCOMPARE(songs.count(), 1);
+    QCOMPARE(songs[0].originMs, 25000.0 - 10000.0 + 500.0);
+}
+
 void ShowFunction_Test::aSongsTempoIsSavedWithTheItem()
 {
     auto roundTrip = [](const ShowFunction &sf, ShowFunction &out, QString *xml)

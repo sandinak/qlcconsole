@@ -74,6 +74,7 @@ Right-click a track's header:
   space: all of them, then the Edit menu's add entries (New sequence, audio, video, Add a track). A new one is selected in the list, ready to drag or
   add.
 - **New sequence on a track** — ⌘E; **audio** — ⌘A; **video** — ⌘D.
+- **Several songs on a track** — songs sit one after another on a lane, never over each other. A new, existing or pasted audio goes at the playhead, or right after the clip in the way (the footer says so); touching clips are fine. To fit a song into the space left by a longer one, drag the longer one's right edge in: the trimmed-off part is free again.
 - **Edit an item** — double-click it (a scene clip opens its scene).
 - **Time an item exactly** — ⌘T: its start and length. A sequence or
   chaser stretches its steps to fit; an EFX or RGB matrix can stretch or
@@ -84,6 +85,18 @@ Right-click a track's header:
   Build ▸ Scenes deletes the function itself).
 - **Play / stop** — the play chip, or Space: see the transport bar below.
 - **Undo** — ⌘Z.
+
+## Following, scrolling and zooming
+
+While a show plays the playhead runs from the left to the middle of the
+timeline, then stays there while the timeline scrolls under it. Scroll by
+hand (wheel, trackpad or the scroll bar) and the view stays where you put
+it; press Play, or click the ruler to locate, and it follows again.
+
+Zoom with ⌘← / ⌘→ (Ctrl+Left / Ctrl+Right on Windows and Linux), about
+the playhead; ⌥-scroll (Alt-scroll) or a trackpad pinch zooms about the
+pointer. It is the same zoom as the slider by the track names, so the
+ruler, grid, snap and clips stay in step.
 
 ## The transport bar
 

@@ -73,7 +73,10 @@ export class El
 
     find(pred) { return this.all(pred)[0] || null; }
     byLabel(label) { return this.all((e) => e.attrs['aria-label'] === label); }
+    byKey(key) { return this.find((e) => e.attrs['data-key'] === key); }
+    keys(prefix) { return this.all((e) => e.attrs.role === 'treeitem' && e.attrs['data-key'].startsWith(prefix)).map((e) => e.attrs['data-key']); }
     button(text) { return this.find((e) => e.tagName === 'BUTTON' && e.textContent === text); }
+    selRow() { return this.find((e) => e.attrs.role === 'treeitem' && e.attrs['aria-selected'] === 'true'); }
 }
 
 export function installDom()

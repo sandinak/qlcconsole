@@ -18,7 +18,7 @@ const root = opt('--dir', join(dirname(fileURLToPath(import.meta.url)), '..', 'd
 const port = Number(opt('--port', 8080));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
                 '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json',
-                '.gz': 'application/gzip' };
+                '.gz': 'application/gzip', '.png': 'image/png' };
 
 createServer(async (req, res) => {
     let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);

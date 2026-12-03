@@ -333,7 +333,10 @@ probe() { # <i>: "perfcores load1 gates claims qt-ok swapusedMB ramMB"
 gl_reap >/dev/null 2>&1
 p=\$(sysctl -n hw.perflevel0.logicalcpu 2>/dev/null || sysctl -n hw.ncpu)
 l=\$(sysctl -n vm.loadavg | awk '{ print \$2 }')
-g=\$(pgrep -f '[c]heck-all\.sh' | wc -l | tr -d ' ')
+# Only processes RUNNING the script (it is argv 0 or 1), never a --remote
+# client and never a shell whose command text merely mentions it (an agent's
+# zsh -c waiting on a remote run kept ender "busy" with no gate on it).
+g=\$(ps -axo command= | awk '(\$1 ~ /check-all\.sh\$/ || \$2 ~ /check-all\.sh\$/) && !/--remote/' | wc -l | tr -d ' ')
 c=\$(GL_CLEAN=0 gl_holder | grep -vc '^note:')
 q=no; [ -f "$(hostpath "${QTP[$1]}")/lib/cmake/Qt6/Qt6Config.cmake" ] && q=yes
 s=\$(sysctl -n vm.swapusage 2>/dev/null | sed -E 's/.*used = ([0-9]+).*/\1/')

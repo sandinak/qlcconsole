@@ -3426,11 +3426,87 @@ static QString layerKey(quint32 cueId, const Target &target)
 
 quint32 ShowTreeController::layerScene(quint32 cueId, const Target &target) const
 {
+    if (!m_layerScenesKnown)
+        learnLayerScenes();
     return m_layerScenes.value(layerKey(cueId, target), Function::invalidId());
+}
+
+void ShowTreeController::learnLayerScenes(bool fresh) const
+{
+    /* As bake() finds a layer's scene again (by what it plays), without
+       making or changing anything: a show just opened has its functions
+       as saved and none of the bake's map, and with no map a GO onto a cue
+       that only tracks a Once effect through started it over (his show,
+       2026-12-03: AT-Washes' breathe from every cue on). */
+    ShowTreeController *self = const_cast<ShowTreeController *>(this);
+    if (fresh)
+    {
+        self->m_layerScenes.clear();
+        self->m_spanMembers.clear();
+    }
+    else if (m_layerScenesKnown)
+        return;
+    m_layerScenesKnown = true;
+    if (m_productions.isEmpty() || m_generatedScenes.isEmpty())
+        return;
+
+    const QString overrideMark = QStringLiteral("|override");
+    QSet<quint32> overrideScenes;
+    for (const Production &p : m_productions)
+        for (const CueList &l : p.lists)
+            if (l.looks)
+                for (const Cue &c : l.cues)
+                    if (c.override)
+                        if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(c.collection)))
+                            for (quint32 fid : coll->functions())
+                                overrideScenes.insert(fid);
+    QHash<QString, quint32> bySignature;
+    QList<quint32> existing = m_generatedScenes.values();
+    std::sort(existing.begin(), existing.end());
+    for (quint32 id : existing)
+    {
+        const Scene *s = qobject_cast<const Scene *>(m_doc->function(id));
+        if (s == nullptr || (s->palettes().isEmpty() && !s->values().isEmpty()))
+            continue;       // a press guard: never a layer's
+        const QString sig = sceneSignature(s) + (overrideScenes.contains(id) ? overrideMark : QString());
+        if (!bySignature.contains(sig))
+            bySignature.insert(sig, id);
+    }
+    if (bySignature.isEmpty())
+        return;
+
+    for (const Production &prod : m_productions)
+        for (const CueList &list : prod.lists)
+        {
+            const QList<ResolvedCue> resolved = this->resolved(list);
+            for (int i = 0; i < list.cues.count() && i < resolved.count(); ++i)
+            {
+                const Cue &cue = list.cues.at(i);
+                for (const ScenePlan &plan : planCue(list, resolved, i))
+                {
+                    const ResolvedLayer &rl = resolved.at(i).layers.at(plan.layer);
+                    const QString sig = plan.signature() + (list.looks && cue.override ? overrideMark : QString());
+                    const quint32 sid = bySignature.value(sig, Function::invalidId());
+                    if (sid == Function::invalidId())
+                        continue;
+                    const QString lk = layerKey(cue.id, rl.target);
+                    self->m_layerScenes.insert(lk, sid);
+                    for (auto it = plan.spanMembers.constBegin(); it != plan.spanMembers.constEnd(); ++it)
+                    {
+                        QList<Target> ts;
+                        for (int m : it.value())
+                            ts << resolved.at(i).layers.at(m).target;
+                        self->m_spanMembers[lk].insert(it.key(), ts);
+                    }
+                }
+            }
+        }
 }
 
 QList<Target> ShowTreeController::spanMembers(quint32 cueId, const Target &target, const QString &key) const
 {
+    if (!m_layerScenesKnown)
+        learnLayerScenes();
     return m_spanMembers.value(layerKey(cueId, target)).value(key);
 }
 
@@ -5088,6 +5164,7 @@ void ShowTreeController::bake()
     m_lastChanged.clear();
     m_layerScenes.clear();
     m_spanMembers.clear();
+    m_layerScenesKnown = true;          // filled below
 
     // Generated scenes are found again by what they play. An override
     // hit's are its own (they play over the show, so never share one with
@@ -7173,6 +7250,7 @@ void ShowTreeController::reset()
     m_inlinePalettes.clear();
     m_layerScenes.clear();
     m_spanMembers.clear();
+    m_layerScenesKnown = false;         // learnt again for the next show
     m_madeReusable.clear();
     m_detached.clear();
     m_generatedLabels.clear();

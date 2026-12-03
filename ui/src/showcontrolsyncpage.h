@@ -168,6 +168,8 @@ private:
     QCheckBox *m_webLoginCheck;
     QLabel *m_webWhere;
     QLabel *m_webQr;
+    class QComboBox *m_webReach = nullptr;
+    class QComboBox *m_webPhone = nullptr;
     QLabel *m_webStatus;
 
     // The Control Map's bindings

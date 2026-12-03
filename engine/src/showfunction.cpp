@@ -29,6 +29,7 @@
 
 #define KXMLShowFunctionID QStringLiteral("ID")
 #define KXMLShowFunctionStartTime QStringLiteral("StartTime")
+#define KXMLShowFunctionSourceOffset QStringLiteral("SourceOffset")
 #define KXMLShowFunctionDuration QStringLiteral("Duration")
 #define KXMLShowFunctionColor QStringLiteral("Color")
 #define KXMLShowFunctionLocked QStringLiteral("Locked")
@@ -80,6 +81,14 @@ void ShowFunction::setStartTime(quint32 time)
 
     m_startTime = time;
     emit startTimeChanged();
+}
+
+void ShowFunction::setSourceOffset(quint32 ms)
+{
+    if (ms == m_sourceOffset)
+        return;
+    m_sourceOffset = ms;
+    emit sourceOffsetChanged();
 }
 
 quint32 ShowFunction::startTime() const
@@ -236,6 +245,8 @@ void ShowFunction::copyTempoFrom(const ShowFunction *other)
         setTempo(other->m_tempoBpm, other->m_downbeatMs, other->m_tempoSource);
         setTempoMap(other->m_tempoPoints, other->m_tempoSteadyFrom);
     }
+    if (other != NULL)
+        setSourceOffset(other->m_sourceOffset);
 }
 
 /************************************************************************
@@ -258,6 +269,8 @@ bool ShowFunction::loadXML(QXmlStreamReader &root)
         setStartTime(attrs.value(KXMLShowFunctionStartTime).toString().toUInt());
     if (attrs.hasAttribute(KXMLShowFunctionDuration))
         setDuration(attrs.value(KXMLShowFunctionDuration).toString().toUInt());
+    if (attrs.hasAttribute(KXMLShowFunctionSourceOffset))
+        setSourceOffset(attrs.value(KXMLShowFunctionSourceOffset).toString().toUInt());
     if (attrs.hasAttribute(KXMLShowFunctionColor))
         setColor(QColor(attrs.value(KXMLShowFunctionColor).toString()));
     if (attrs.hasAttribute(KXMLShowFunctionLocked))
@@ -302,6 +315,8 @@ bool ShowFunction::saveXML(QXmlStreamWriter *doc, quint32 trackId) const
     doc->writeAttribute(KXMLShowFunctionStartTime, QString::number(startTime()));
     if (m_duration)
         doc->writeAttribute(KXMLShowFunctionDuration, QString::number(m_duration));
+    if (m_sourceOffset)
+        doc->writeAttribute(KXMLShowFunctionSourceOffset, QString::number(m_sourceOffset));
     if (color().isValid())
         doc->writeAttribute(KXMLShowFunctionColor, color().name());
     if (isLocked())

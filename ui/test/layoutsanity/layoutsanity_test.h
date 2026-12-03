@@ -92,6 +92,11 @@ private slots:
      *  chip or icon clipped by the window or by a neighbour */
     void theFooterIconsFitAt1024x640InDesignAndOperate();
     void aLongBuildBarReplyWrapsAndLeavesTheLine();
+    /** Connections ▸ Show control & sync ▸ Web access: the status (a long
+     *  failure message) wraps full width and is as tall as its text at
+     *  1024x640, 1440x900 and 1920x1080 -- never squashed (bench, dink).
+     *  Shots of the box at each size. */
+    void theWebAccessStatusIsReadable();
 
     /** The tab strip in Auto mode, in each tool view at 1920 to the window's
      *  minimum: every tab whole (no scroll buttons, no elision), Run in

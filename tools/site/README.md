@@ -77,6 +77,23 @@ It needs `gh` (signed in), ssh with sudo on the server (`SITE_HOST`, default
 `sandsite.org`) and WP-CLI there at `~/bin/wp-cli.phar`. Run it again
 whenever the README or a page changes; it updates pages and posts in place.
 
+## The web editor at /edit/
+
+```sh
+tools/site/publish-webeditor.sh --dry-run   # build; list what would change
+tools/site/publish-webeditor.sh             # build and upload
+```
+
+Builds `webeditor/` (needs node 20+) and syncs it into `<docroot>/edit/`
+only (`/var/www/sites/qlcconsole.org/edit/`, apache-owned) with
+`rsync --delete` limited to that directory. Apache serves a real directory
+before WordPress's rewrite, so no server config is involved, and WordPress
+(its pages, `.htaccess`, `publish.sh`) is not touched. It needs ssh with
+passwordless sudo (`SITE_HOST`, `SITE_DOCROOT`). The script adds an
+`edit/.htaccess` (the `.webmanifest` type, no-cache for `sw.js`; the server's
+MIME table lacks `.webmanifest`). The page uses relative URLs, so its service
+worker scope is `/edit/`. Students open <https://qlcconsole.org/edit/>.
+
 ## After a release
 
 Add `tools/site/news/vX.Y.Z.md`: a few sentences and three to five

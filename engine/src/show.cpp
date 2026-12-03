@@ -849,8 +849,10 @@ QList<ShowSongTempo> Show::songTemposOf(const QList<ShowFunction *> &items)
         t.start = sf->startTime();
         t.end = sf->startTime() + sf->duration();
         t.bpm = sf->tempoBpm();
-        t.originMs = double(sf->startTime()) + double(sf->downbeatMs());
-        t.map = sf->tempoMap().shifted(double(sf->startTime()));
+        // the downbeat and the map are in the file; its time 0 is sourceOffset before the start
+        const double fileZero = double(sf->startTime()) - double(sf->sourceOffset());
+        t.originMs = fileZero + double(sf->downbeatMs());
+        t.map = sf->tempoMap().shifted(fileZero);
         songs.append(t);
     }
     std::sort(songs.begin(), songs.end(),

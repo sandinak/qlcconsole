@@ -5491,6 +5491,7 @@ void App::updateStageIndicator()
 {
     if (m_statusStage == nullptr || m_doc == NULL)
         return;
+    expireHeldNotice();
     Stage stage = Stage::NoList;
     QString tip;
     const QString full = stageIndicatorText(&stage, &tip);
@@ -7089,6 +7090,8 @@ bool App::offerOperateAfterGo(bool held)
         hideViewNotice();
         slotModeOperate();
     });
+    if (held)
+        armHeldNotice();
     return true;
 }
 
@@ -7195,9 +7198,46 @@ void App::setGoGuardMs(int ms)
         m_doc->showControl()->setGoGuardMs(goGuardMs());
 }
 
+void App::showHeldNotice(const QString &text)
+{
+    showViewNotice(text);
+    armHeldNotice();
+}
+
+void App::armHeldNotice()
+{
+    const ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    m_heldNoticeText = m_viewNoticeText != nullptr ? m_viewNoticeText->text() : QString();
+    m_heldNoticeCue = st != nullptr ? st->previewedCue() : ShowTree::invalidId();
+    // Read once, then gone (like the good-news input-device notice).
+    const QString text = m_heldNoticeText;
+    QTimer::singleShot(8000, this, [this, text]() {
+        if (m_heldNoticeText == text)
+            expireHeldNotice(true);
+    });
+}
+
+void App::expireHeldNotice(bool force)
+{
+    if (m_heldNoticeText.isEmpty())
+        return;
+    const ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    const bool stillTrue = st != nullptr
+        && st->previewState() == ShowTreeController::PreviewState::Held
+        && st->previewedCue() == m_heldNoticeCue
+        && !st->listsRunning().isEmpty();
+    if (stillTrue && !force)
+        return;
+    const QString text = m_heldNoticeText;
+    m_heldNoticeText.clear();
+    if (m_viewNotice != nullptr && m_viewNotice->isVisible() && m_viewNoticeText->text() == text)
+        hideViewNotice();
+}
+
 QString App::heldForRunText()
 {
-    return tr("Stopped the Show Tree preview so GO plays alone \u2014 Play brings it back.");
+    return tr("GO stopped the Show Tree preview so the cue list plays alone. "
+              "Press Play in the Show Tree toolbar to bring the preview back.");
 }
 
 bool App::runCommand(const ShowControl::Request &request, ShowControl::Route route)
@@ -7250,7 +7290,7 @@ bool App::runCommand(const ShowControl::Request &request, ShowControl::Route rou
     if (request.command == ShowControl::Go && offerOperateAfterGo(!held.isEmpty()))
         return ok;
     if (!held.isEmpty())
-        showViewNotice(heldForRunText());
+        showHeldNotice(heldForRunText());
     return ok;
 }
 

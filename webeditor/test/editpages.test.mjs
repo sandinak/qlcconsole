@@ -15,157 +15,192 @@
   limitations under the License.
 */
 
-// The two pages drive their actions: a tiny fake DOM (no browser, no
-// packages) renders them, finds a button by its text, clicks it, types.
+// The Fixtures tab (the app's Fixture Manager: the patch by universe and the
+// Fixture Groups, an editor for the selection) drives its actions: a tiny
+// fake DOM (no browser, no packages) renders it, clicks, types.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from '../src/session.js';
-import { renderPatch } from '../src/patchpage.js';
-import { renderGroups } from '../src/groupspage.js';
 import * as patch from '../src/patch.js';
-import { padBench, lookup, slimpar, assertOnlyChanged } from './webhelpers.mjs';
+import { El, installDom } from './fakedom.mjs';
+import { padBench, lookup, slimpar } from './webhelpers.mjs';
 
-class Node_
+installDom();
+const { mountPages } = await import('../src/pages.js');
+const fv = await import('../src/fixturesview.js');
+await import('../src/showtreeview.js');
+
+/** Until `cond()` (an async step: a definition read, a head count), at most 5 s. */
+async function until(cond)
 {
-    constructor(tag) { this.tag = tag; this.kids = []; this.attrs = {}; this.handlers = {}; this.value = ''; this.className = ''; this.disabled = false; this.parent = null; this.textData = null; }
-    get firstChild() { return this.kids[0] || null; }
-    append(...n) { for (const k of n) { k.parent = this; this.kids.push(k); } }
-    removeChild(k) { this.kids.splice(this.kids.indexOf(k), 1); return k; }
-    setAttribute(k, v) { this.attrs[k] = v; }
-    addEventListener(t, f) { (this.handlers[t] ||= []).push(f); }
-    focus() {}
-    get text() { return this.textData !== null ? this.textData : this.kids.map((k) => k.text).join(''); }
-    get textContent() { return this.text; }
-    set textContent(v) { this.kids = []; this.textData = String(v); }
-    *walk() { yield this; for (const k of this.kids) yield* k.walk(); }
-    async fire(type, extra = {}) { for (const h of this.handlers[type] || []) await h({ preventDefault() {}, key: '', ...extra }); }
+    for (let i = 0; i < 500 && !cond(); i++)
+        await new Promise((r) => setTimeout(r, 10));
 }
-globalThis.document = {
-    createElement: (t) => new Node_(t),
-    createTextNode: (s) => { const n = new Node_('#text'); n.textData = String(s); return n; },
-};
-
-const button = (root, text, nth = 0) => [...root.walk()].filter((n) => n.tag === 'button' && n.text.includes(text) && !n.disabled)[nth];
-const input = (root, idx) => [...root.walk()].filter((n) => n.tag === 'input' || n.tag === 'select')[idx];
-async function click(n) { assert.ok(n, 'no such button'); await n.fire('click'); }
-async function type(n, v) { n.value = v; await n.fire('input'); await n.fire('change'); }
 
 function setup()
 {
+    fv.resetState();
     const history = new Session(padBench());
     const log = { say: [], asked: [] };
     let answer = true;
-    const entries = new Map();
     const lib = {
         index: {},
+        find: () => null,
         search: (q) => (q.toLowerCase().includes('slimpar') ? [{ manufacturer: 'Chauvet', model: 'SlimPAR 56', type: 'Color Changer', modes: lookup('Chauvet', 'SlimPAR 56').modes }] : []),
         definition: async () => { const d = await slimpar(); return { bytes: d.bytes, file: d.file, modes: d.modes, sha256: d.sha256 }; },
     };
-    const root = new Node_('div');
+    let pages = null;
     const ctx = {
-        show: () => history.show,
-        run: (label, fn) => history.run(label, fn),
-        say: (t, e) => log.say.push([t, !!e]),
-        ask: (t) => { log.asked.push(t); return answer; },
-        prompt: (t, v) => 'Renamed',
+        get show() { return history.show; },
+        session: history,
         library: lib,
+        message: (t, e) => log.say.push([t, !!e]),
+        refresh: () => pages.refresh(),
+        confirm: (t) => { log.asked.push(t); return answer; },
+        prompt: () => 'Renamed',
+        act(label, fn)
+        {
+            try { return history.run(label, fn); }
+            catch (e) { log.say.push([e.message, true]); pages.refresh(); return undefined; }
+        },
     };
-    return { history, log, root, ctx, setAnswer: (a) => { answer = a; } };
+    globalThis.window.prompt = () => 'Renamed';
+    const tabs = new El('nav'), host = new El('div'), toolbar = new El('span');
+    pages = mountPages(tabs, host, ctx, { toolbar, start: 'fixtures' });
+    history.onChange(() => pages.refresh());
+    const pane = (cls) => host.find((e) => e.className.split(' ').includes(cls));
+    return { history, log, host, toolbar, pages, ctx, pane, ed: () => pane('wbpane'), list: () => pane('fmpane'),
+             setAnswer: (a) => { answer = a; } };
 }
 
-test('patch page: search, pick, the next free address is suggested, add', async () => {
-    const { history, root, ctx, log } = setup();
-    renderPatch(root, ctx);
-    const original = history.show.toBytes();
-    const search = input(root, 0);
-    await type(search, 'slimpar');
-    await click(button(root, 'SlimPAR 56'));
-    const [, , name, uni, addr] = [...root.walk()].filter((n) => n.tag === 'input' || n.tag === 'select');
-    assert.equal(name.value, 'SlimPAR 56');
-    uni.value = '1';
-    const modeSel = [...root.walk()].find((n) => n.tag === 'select');
-    modeSel.value = '3-Ch';
-    await modeSel.fire('change');
-    const free = patch.nextFreeAddress(history.show, 1, 3);
-    assert.equal(addr.value, String(free));
-    // a clash is said and the button is off
-    await type(addr, '5');
-    const problem = [...root.walk()].find((n) => n.className === 'problem');
-    assert.match(problem.text, /Overlaps Spot 1/);
-    assert.equal([...root.walk()].find((n) => n.tag === 'button' && n.text === 'Add').disabled, true);
-    await type(addr, String(free));
-    const form = [...root.walk()].find((n) => n.tag === 'form' && n.handlers.submit);
-    await form.fire('submit');
-    assert.equal(history.show.fixtures().length, 6);
-    assert.equal(history.show.fixtureById(5).childText('Address'), String(free - 1));
-    assert.equal(history.undoStack.length, 1);
-    assert.match(log.say.at(-1)[0], /Added SlimPAR 56/);
-    assert.ok(root.text.includes('SlimPAR 56'));
-    history.undo();
-    assert.deepEqual(history.show.toBytes(), original);
+const field = (root, label) => root.byLabel(label)[0];
+function type(el, v)
+{
+    el.value = v;
+    el.dispatch('input');
+    el.dispatch('change');
+}
+
+test('Fixtures: the patch by universe with Universe and Address columns, the groups by folder', () => {
+    const t = setup();
+    const list = t.list();
+    const head = list.find((e) => e.className === 'thead');
+    assert.deepEqual(head.children.map((c) => c.textContent), ['Name', 'Universe', 'Address', 'Make / model']);
+    // In the app's order: Fixture Groups, Universes > Universe 1 > fixtures.
+    const keys = list.keys('');
+    assert.ok(keys.indexOf('root:groups') < keys.indexOf('root:patch'));
+    assert.ok(keys.includes('u:1'));
+    const spot = patch.listFixtures(t.history.show).find((f) => f.name === 'Spot 1');
+    const row = list.byKey(`f:${spot.id}`);
+    assert.deepEqual(row.children.slice(1).map((c) => c.textContent), [String(spot.universe), `${spot.address}–${spot.last}`, `${spot.manufacturer} ${spot.model}`]);
+    // The first fixture is selected, its information and properties shown.
+    assert.ok(t.ed().find((e) => e.className === 'fixtureeditor'));
+    assert.match(t.ed().textContent, /Manufacturer/);
 });
 
-test('patch page: edit moves a fixture, a clash is refused; remove asks and warns', async () => {
-    const { history, root, ctx, log, setAnswer } = setup();
-    renderPatch(root, ctx);
-    await click(button(root, 'Edit', 1));                     // Spot 2
-    const [name, uni, addr] = [...root.walk()].filter((n) => n.tag === 'input').slice(-3);
-    await type(addr, '10');
-    assert.match([...root.walk()].find((n) => n.className === 'problem').text, /Overlaps Spot 1/);
-    assert.equal([...root.walk()].find((n) => n.tag === 'button' && n.text === 'Save').disabled, true);
-    await type(addr, '300');
-    await type(name, 'Spot Two');
-    await [...root.walk()].find((n) => n.tag === 'form' && n.handlers.submit).fire('submit');
-    assert.equal(history.show.fixtureById(1).childText('Name'), 'Spot Two');
-    assert.equal(history.show.fixtureById(1).childText('Address'), '299');
-    // remove: the warning names the group, a no keeps it, a yes removes it
-    setAnswer(false);
-    await click(button(root, 'Remove', 0));
-    assert.match(log.asked.at(-1), /Remove Spot 1\?\nIt is in 1 group: Spots\./);
-    assert.equal(history.show.fixtures().length, 5);
-    setAnswer(true);
-    await click(button(root, 'Remove', 0));
-    assert.equal(history.show.fixtures().length, 4);
-    assert.equal(history.undoStack.length, 2);
+test('Fixtures: Add Fixture: search, pick, the next free address is suggested, add', async () => {
+    const t = setup();
+    const original = t.history.show.toBytes();
+    t.toolbar.find((e) => e.tagName === 'BUTTON' && e.textContent === 'Add Fixture…').click();
+    type(field(t.ed(), 'Search the fixture library'), 'slimpar');
+    t.ed().find((e) => e.tagName === 'BUTTON' && e.textContent.includes('SlimPAR 56')).click();
+    const ed = t.ed();
+    assert.equal(field(ed, 'Name').value, 'SlimPAR 56');
+    const mode = field(ed, 'Mode');
+    mode.value = '3-Ch';
+    mode.dispatch('change');
+    const free = patch.nextFreeAddress(t.history.show, 1, 3);
+    assert.equal(field(ed, 'Address').value, String(free));
+    // a clash is said and Add is off
+    type(field(ed, 'Address'), '5');
+    assert.match(ed.find((e) => e.className === 'problem').textContent, /Overlaps Spot 1/);
+    assert.equal(ed.button('Add').disabled, true);
+    type(field(ed, 'Address'), String(free));
+    assert.equal(ed.button('Add').disabled, false);
+    ed.find((e) => e.tagName === 'FORM' && e.listeners.submit).dispatch('submit');
+    await until(() => t.history.show.fixtures().length === 6);
+    assert.equal(t.history.show.fixtures().length, 6);
+    assert.equal(t.history.show.fixtureById(5).childText('Address'), String(free - 1));
+    assert.equal(t.history.undoStack.length, 1);
+    assert.match(t.log.say.at(-1)[0], /Added SlimPAR 56/);
+    // it is in the list, selected
+    assert.equal(t.list().selRow().attrs['data-key'], 'f:5');
+    t.history.undo();
+    assert.deepEqual(t.history.show.toBytes(), original);
 });
 
-test('groups page: create in a folder, add members, order, remove, delete', async () => {
-    const { history, root, ctx, log, setAnswer } = setup();
-    const original = history.show.toBytes();
-    renderGroups(root, ctx);
-    const [name, path] = [...root.walk()].filter((n) => n.tag === 'input');
-    await type(name, 'Fronts');
-    await type(path, 'Stage/Left');
-    await [...root.walk()].find((n) => n.tag === 'form' && n.handlers.submit).fire('submit');
-    const gid = Math.max(...history.show.fixtureGroups().map((g) => Number(g.attr('ID'))));
-    assert.equal(history.show.groupById(gid).childText('Path'), 'Stage/Left');
-    assert.ok(root.text.includes('Stage / Left'));
-    // its editor is open: add two fixtures
+test('Fixtures: Fixture Properties moves a fixture, a clash is refused; Delete asks and warns', () => {
+    const t = setup();
+    t.list().byKey('f:1').click();                        // Spot 2
+    let ed = t.ed();
+    type(field(ed, 'Address'), '10');
+    assert.match(ed.find((e) => e.className === 'problem').textContent, /Overlaps Spot 1/);
+    assert.equal(ed.button('Save').disabled, true);
+    type(field(ed, 'Address'), '300');
+    type(field(ed, 'Name'), 'Spot Two');
+    ed.find((e) => e.tagName === 'FORM' && e.listeners.submit).dispatch('submit');
+    assert.equal(t.history.show.fixtureById(1).childText('Name'), 'Spot Two');
+    assert.equal(t.history.show.fixtureById(1).childText('Address'), '299');
+    assert.ok(t.list().byKey('f:1').textContent.includes('Spot Two'));
+    // Delete: the warning names the group, a no keeps it, a yes removes it
+    t.list().byKey('f:0').click();
+    t.setAnswer(false);
+    t.ed().button('Delete…').click();
+    assert.match(t.log.asked.at(-1), /Remove Spot 1\?\nIt is in 1 group: Spots\./);
+    assert.equal(t.history.show.fixtures().length, 5);
+    t.setAnswer(true);
+    t.ed().button('Delete…').click();
+    assert.equal(t.history.show.fixtures().length, 4);
+    assert.equal(t.history.undoStack.length, 2);
+    // ⌫ in the list deletes too (asks first)
+    const tree = t.list().find((e) => e.attrs.role === 'tree');
+    t.list().byKey('f:1').click();
+    tree.dispatch('keydown', { key: 'Backspace' });
+    assert.equal(t.history.show.fixtures().length, 3);
+});
+
+test('Fixtures: + Group, rename, folder, add members, order, remove, delete', async () => {
+    const t = setup();
+    const original = t.history.show.toBytes();
+    t.toolbar.find((e) => e.tagName === 'BUTTON' && e.textContent === '+ Group').click();
+    const gid = Math.max(...t.history.show.fixtureGroups().map((g) => Number(g.attr('ID'))));
+    assert.equal(t.history.show.groupById(gid).childText('Name'), 'New Group');
+    assert.equal(t.list().selRow().attrs['data-key'], `g:${gid}`);
+    const name = field(t.ed(), 'Group name');
+    name.value = 'Fronts';
+    name.dispatch('change');
+    const folder = field(t.ed(), 'Folder');
+    folder.value = 'Stage/Left';
+    folder.dispatch('change');
+    assert.equal(t.history.show.groupById(gid).childText('Name'), 'Fronts');
+    assert.equal(t.history.show.groupById(gid).childText('Path'), 'Stage/Left');
+    assert.ok(t.list().byKey('gf:Stage/Left').textContent.includes('Stage / Left'));
+    // add two fixtures
+    const members = () => t.history.show.groupById(gid).childrenNamed('Head').map((h) => h.attr('Fixture'));
     for (let i = 0; i < 2; i++)
     {
-        const add = [...root.walk()].filter((n) => n.tag === 'form' && n.className === 'inline')[0];
-        const pick = [...add.walk()].find((n) => n.tag === 'select');
-        pick.value = [...pick.walk()].filter((n) => n.tag === 'option')[0].value;
-        await add.fire('submit');
+        const pick = field(t.ed(), 'Fixture to add');
+        pick.value = pick.children.filter((o) => o.value !== '')[0].value;
+        pick.dispatch('change');
+        await until(() => new Set(members()).size === i + 1);
     }
-    const members = () => history.show.groupById(gid).childrenNamed('Head').map((h) => h.attr('Fixture'));
     assert.equal(members().length, 2);
     const first = members()[0];
-    await click(button(root, '↓', 0));
+    t.ed().byLabel(t.ed().all((e) => /^Move .* down$/.test(e.attrs['aria-label'] || ''))[0].attrs['aria-label'])[0].click();
     assert.equal(members()[1], first);
-    await click(button(root, '✕', 0));
+    t.ed().all((e) => /^Remove .* from the group$/.test(e.attrs['aria-label'] || ''))[0].click();
     assert.equal(members().length, 1);
-    // a rename of the folder asks for a name
-    await click(button(root, 'Rename folder'));
-    assert.equal(history.show.groupById(gid).childText('Path'), 'Renamed');
-    // delete a group a cue plays: warned
-    setAnswer(false);
-    await click(button(root, 'Delete group'));
-    assert.equal(history.show.groupById(gid) !== null, true);
-    setAnswer(true);
-    await click(button(root, 'Delete group'));
-    assert.equal(history.show.groupById(gid), null);
-    while (history.canUndo())
-        history.undo();
-    assert.deepEqual(history.show.toBytes(), original);
+    // Rename Folder… asks for a name
+    t.ed().button('Rename Folder…').click();
+    assert.equal(t.history.show.groupById(gid).childText('Path'), 'Renamed');
+    // Delete Group…: a no keeps it, a yes deletes it
+    t.setAnswer(false);
+    t.ed().button('Delete Group…').click();
+    assert.notEqual(t.history.show.groupById(gid), null);
+    t.setAnswer(true);
+    t.ed().button('Delete Group…').click();
+    assert.equal(t.history.show.groupById(gid), null);
+    while (t.history.canUndo())
+        t.history.undo();
+    assert.deepEqual(t.history.show.toBytes(), original);
 });

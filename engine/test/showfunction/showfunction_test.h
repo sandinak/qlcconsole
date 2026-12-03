@@ -41,6 +41,7 @@ private slots:
      *  tempo, copied with the item, put on the timeline at the item's start;
      *  a detection keeps the points set by hand */
     void aSongsTempoMapCountsAcrossItsChanges();
+    void aLeftTrimIsSavedWithTheItem();
 };
 
 #endif

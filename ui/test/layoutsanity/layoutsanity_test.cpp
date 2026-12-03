@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include <QScopeGuard>
 #include "../common/fixtureeditor.h"
 #include <QAbstractButton>
 #include <QAbstractScrollArea>
@@ -84,6 +85,9 @@
 #undef private
 
 #include "doc.h"
+#include "showwebaccess.h"
+#include "networkroute.h"
+#include "showcontrolsyncpage.h"
 #include "fixture.h"
 #include "fixturegroup.h"
 #include "qlcfixturedef.h"
@@ -1467,6 +1471,99 @@ void LayoutSanity_Test::aLongBuildBarReplyWrapsAndLeavesTheLine()
     QVERIFY(msg->geometry().top() >= line->geometry().bottom());
     QVERIFY(msg->height() >= 2 * msg->fontMetrics().height());
     QVERIFY2(bar.minimumSizeHint().width() < 700, qPrintable(QString::number(bar.minimumSizeHint().width())));
+}
+
+void LayoutSanity_Test::theWebAccessStatusIsReadable()
+{
+    Doc *doc = docOf(m_app);
+    ShowWebAccess *web = doc->webAccess();
+    using LA = NetworkRoute::LocalAddress;
+    const QList<LA> list = {
+        { QStringLiteral("en0"), QHostAddress(QStringLiteral("192.168.1.17")), 24 },
+        { QStringLiteral("vlan0"), QHostAddress(QStringLiteral("172.18.2.17")), 24 },
+    };
+    NetworkRoute::setResolverForTest([list]() { return list; }, [](const QHostAddress &) {
+        return QHostAddress(QStringLiteral("192.168.1.17"));
+    });
+    auto restore = qScopeGuard([doc, web]() {
+        NetworkRoute::setResolverForTest(nullptr, nullptr);
+        doc->inputOutputMap()->setRigNetworks(QStringList());
+        web->reset();
+        web->setStatus(ShowWebAccess::Off, QString());
+    });
+    /* Each state as the server reports it for that setting (no server in
+       this test): the status always says the reach that is chosen. */
+    struct State { const char *name; bool on; bool network; ShowWebAccess::Reach reach; const char *rig; };
+    const State states[] = {
+        { "off", false, false, ShowWebAccess::AllNetworks, "" },
+        { "all-networks", true, true, ShowWebAccess::AllNetworks, "172.18.2.0/24" },
+        { "show-network", true, true, ShowWebAccess::ShowNetworkOnly, "172.18.2.0/24" },
+        { "show-network-none", true, true, ShowWebAccess::ShowNetworkOnly, "10.40.0.0/16" },
+    };
+    const QByteArray env = qgetenv("QLC_SHOT_DIR");
+    for (const State &st : states)
+    {
+        doc->inputOutputMap()->setRigNetworks(QString::fromLatin1(st.rig).isEmpty() ? QStringList()
+                                                                                    : QStringList{ QString::fromLatin1(st.rig) });
+        web->setEnabled(st.on);
+        web->setNetwork(st.network);
+        web->setReach(st.reach);
+        if (!st.on)
+            web->setStatus(ShowWebAccess::Off, QString());
+        else if (web->bindHost().isEmpty())
+            web->setStatus(ShowWebAccess::Failed, QString(),
+                           QStringLiteral("Show network only: this computer has no address on the show network "
+                                          "(10.40.0.0/16). Join it, or reach it from all networks."));
+        else
+            web->setStatus(ShowWebAccess::Running, QStringLiteral("http://%1:9999/")
+                               .arg(web->bindHost() == QLatin1String("0.0.0.0") ? QStringLiteral("<this computer's address>")
+                                                                                 : web->bindHost()));
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            QScrollArea scroll;
+            scroll.setWidgetResizable(true);
+            ShowControlSyncPage *page = new ShowControlSyncPage(doc);
+            scroll.setWidget(page);
+            // The page's share of Connections at that window size.
+            scroll.resize(sz.width() * 6 / 10, sz.height() - 140);
+            scroll.show();
+            page->showSection(QStringLiteral("web"));
+            settle();
+            QLabel *status = page->findChild<QLabel *>(QStringLiteral("scWebStatus"));
+            QGroupBox *box = page->findChild<QGroupBox *>(QStringLiteral("scWebGroup"));
+            QCheckBox *network = page->findChild<QCheckBox *>(QStringLiteral("scWebNetwork"));
+            QComboBox *reach = page->findChild<QComboBox *>(QStringLiteral("scWebReach"));
+            QVERIFY(status != nullptr && box != nullptr && network != nullptr && reach != nullptr);
+            scroll.ensureWidgetVisible(status);
+            settle();
+            const QString at = QStringLiteral("%1 %2x%3").arg(QLatin1String(st.name)).arg(sz.width()).arg(sz.height());
+            // The shots first: they are the before/after whatever the checks find.
+            if (!env.isEmpty())
+            {
+                const QDir out(QString::fromLocal8Bit(env));
+                QDir().mkpath(out.absolutePath());
+                const QString file = QStringLiteral("%1-%2x%3.png").arg(QLatin1String(st.name)).arg(sz.width()).arg(sz.height());
+                QVERIFY(box->grab().save(out.absoluteFilePath(QStringLiteral("web-access-box-") + file)));
+                QVERIFY(scroll.grab().save(out.absoluteFilePath(QStringLiteral("web-access-page-") + file)));
+            }
+            // The boxes show the setting, and the status says that same reach.
+            QCOMPARE(network->isChecked(), st.network);
+            QCOMPARE(reach->currentData().toInt(), int(st.reach));
+            const bool saysShow = status->text().contains(QStringLiteral("show network"));
+            QVERIFY2(saysShow == (st.on && st.reach == ShowWebAccess::ShowNetworkOnly),
+                     qPrintable(at + QStringLiteral(": ") + status->text()));
+            QVERIFY2(status->isVisible(), qPrintable(at));
+            // Full width of its box, and as tall as its wrapped text.
+            QVERIFY2(status->width() >= box->width() * 3 / 4,
+                     qPrintable(at + QStringLiteral(": %1 of %2").arg(status->width()).arg(box->width())));
+            QVERIFY2(status->height() >= status->heightForWidth(status->width()) - 1,
+                     qPrintable(at + QStringLiteral(": %1 tall, needs %2").arg(status->height())
+                                         .arg(status->heightForWidth(status->width()))));
+            // On a row of its own: from the box's left edge, not squeezed beside "Status:".
+            QVERIFY2(status->x() <= box->contentsRect().left() + 24,
+                     qPrintable(at + QStringLiteral(": starts at %1").arg(status->x())));
+        }
+    }
 }
 
 void LayoutSanity_Test::theStudioEditorsFitALaptop()

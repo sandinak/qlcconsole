@@ -15,15 +15,19 @@
   limitations under the License.
 */
 
-/* The page shell (phase 1): open a show, show what is in it, save it back
-   in place (File System Access) or as a download. */
+/* The page shell: the app's window in a page. A toolbar (Open, Save, Undo,
+   Redo and the tab's own tools), the tabs along the bottom (Fixtures, Show
+   Tree), the status bar. Opens a show, saves it back in place (File System
+   Access) or as a download. */
 
 import { Show } from './show.js';
 import { Session } from './session.js';
 import { mountPages } from './pages.js';
-import './editpages.js';
-import './cuespage.js';
-import './palettespage.js';
+import './fixturesview.js';
+import { resetState as resetFixtures } from './fixturesview.js';
+import './showtreeview.js';
+import { resetState as resetShowTree } from './showtreeview.js';
+import { setIconTheme } from './icons.js';
 import { Library } from './library.js';
 import { preferredUnit, setPreferredUnit } from './units.js';
 
@@ -46,37 +50,36 @@ function render()
 {
     const s = state.show;
     $('empty').hidden = s !== null;
-    $('summary').hidden = s === null;
+    $('pages').hidden = s === null;
+    $('tabs').hidden = s === null;
     $('save').disabled = s === null;
     $('undo').disabled = s === null || !state.session.canUndo();
     $('redo').disabled = s === null || !state.session.canRedo();
-    if (s !== null)
-    {
-        $('undo').title = state.session.canUndo() ? `Undo: ${state.session.undoLabel()}` : 'Nothing to undo';
-        $('redo').title = state.session.canRedo() ? `Redo: ${state.session.redoLabel()}` : 'Nothing to redo';
-    }
-    $('tabs').hidden = s === null;
+    $('undo').title = s !== null && state.session.canUndo() ? `Undo: ${state.session.undoLabel()} (⌘Z)` : 'Nothing to undo';
+    $('redo').title = s !== null && state.session.canRedo() ? `Redo: ${state.session.redoLabel()} (⇧⌘Z)` : 'Nothing to redo';
     if (pages !== null)
         pages.refresh();
     if (s === null)
+    {
+        $('docname').textContent = '';
+        $('state').textContent = '';
         return;
-    const c = s.counts();
-    $('show-name').textContent = s.name() || state.fileName;
-    $('file-name').textContent = state.fileName;
-    $('state').textContent = state.session.isDirty() ? '(changed)' : '';
-    $('n-fixtures').textContent = c.fixtures;
-    $('n-groups').textContent = c.groups;
-    $('n-palettes').textContent = c.palettes;
-    $('n-cuelists').textContent = c.cueLists;
-    $('n-cues').textContent = c.cues;
-    document.title = `${s.name() || state.fileName} – qlcconsole Web Editor`;
+    }
+    const dirty = state.session.isDirty();
+    $('docname').textContent = `${s.name() || state.fileName}${s.name() && s.name() !== state.fileName ? ' — ' + state.fileName : ''}`;
+    $('state').textContent = dirty ? '● Changed' : '✓ Saved';
+    $('state').className = 'state' + (dirty ? ' dirty' : '');
+    document.title = `${dirty ? '• ' : ''}${s.name() || state.fileName} – qlcconsole Web Editor`;
 }
 
 function load(bytes, fileName, handle)
 {
     try
     {
-        state.session = new Session(new Show(bytes, fileName));
+        const session = new Session(new Show(bytes, fileName));
+        resetShowTree();
+        resetFixtures();
+        state.session = session;
         state.session.onChange(() => render());
         state.fileName = fileName;
         state.handle = handle;
@@ -197,6 +200,8 @@ const pageContext = {
     message,
     get library() { return library; },
     refresh: () => render(),
+    confirm: (text) => window.confirm(text),
+    prompt: (text, value) => window.prompt(text, value),
     /** One undoable step; a refusal is said in words and changes nothing. */
     act(label, fn)
     {
@@ -215,27 +220,49 @@ const pageContext = {
     },
 };
 
+function typing(target)
+{
+    const t = target && target.tagName;
+    return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || (target && target.isContentEditable);
+}
+
 function init()
 {
-    pages = mountPages($('tabs'), $('pages'), pageContext);
+    pages = mountPages($('tabs'), $('pages'), pageContext, { toolbar: $('pagetools'), start: 'showtree' });
     $('undo').addEventListener('click', () => { if (state.session && state.session.undo()) message(''); });
     $('redo').addEventListener('click', () => { if (state.session && state.session.redo()) message(''); });
     window.addEventListener('keydown', (ev) => {
-        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's' && state.session !== null)
+        const mod = ev.ctrlKey || ev.metaKey;
+        const key = ev.key.toLowerCase();
+        if (mod && key === 's')
         {
             ev.preventDefault();
-            saveFile();
+            if (state.session !== null)
+                saveFile();
             return;
         }
-        const t = ev.target && ev.target.tagName;
-        if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || !(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== 'z' || state.session === null)
+        if (mod && key === 'o')
+        {
+            ev.preventDefault();
+            openFile();
             return;
-        ev.preventDefault();
-        if (ev.shiftKey)
-            state.session.redo();
-        else
-            state.session.undo();
+        }
+        if (state.session === null)
+            return;
+        if (mod && (key === 'z' || key === 'y') && !typing(ev.target))
+        {
+            ev.preventDefault();
+            if (ev.shiftKey || key === 'y')
+                state.session.redo();
+            else
+                state.session.undo();
+            return;
+        }
+        const page = pages.page();
+        if (page !== null && page.onKey && page.onKey(ev, pageContext))
+            ev.preventDefault();
     });
+    $('open2').addEventListener('click', openFile);
     $('open').addEventListener('click', openFile);
     $('save').addEventListener('click', saveFile);
     $('file').addEventListener('change', async (ev) => {
@@ -269,7 +296,17 @@ function init()
     net();
     if ('serviceWorker' in navigator && location.protocol !== 'file:')
         registerWorker();
-    render();
+    // Light and dark follow the system, as the app does.
+    const dark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    const scheme = () => {
+        setIconTheme(dark !== null && dark.matches);
+        render();
+    };
+    if (dark !== null && dark.addEventListener)
+        dark.addEventListener('change', scheme);
+    // The library tells the icons what kind each fixture is.
+    library.load().then(() => render(), () => {});
+    scheme();
 }
 
 init();

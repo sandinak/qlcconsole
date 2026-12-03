@@ -3264,6 +3264,14 @@ void SurfaceMap_Test::aDawRunningTurnsTheChipYellow()
     QCOMPARE(SurfaceSetup::dawsIn({ QStringLiteral("Ableton Live 12 Suite.exe"), QStringLiteral("REAPER.exe"),
                                     QStringLiteral("Cubase14.exe"), QStringLiteral("Live") }).size(), 3);
     QVERIFY(SurfaceSetup::dawsIn({ QStringLiteral("LiveSync"), QStringLiteral("logicd") }).isEmpty());
+    // A DAW's helpers are not the DAW (dink, 2026-12-03: Logic closed, its
+    // Finder thumbnail extension still running, the FaderPort said Logic).
+    QVERIFY(SurfaceSetup::dawsIn({ QStringLiteral("LogicProThumbnailExtension"),
+                                   QStringLiteral("Logic Pro Crash Reporter"),
+                                   QStringLiteral("Ableton Live 12 Suite Helper"),
+                                   QStringLiteral("Pro Tools Agent"), QStringLiteral("Cubase14 Updater.exe") }).isEmpty());
+    QCOMPARE(SurfaceSetup::dawsIn({ QStringLiteral("LogicProThumbnailExtension"), QStringLiteral("Logic Pro") }).size(), 1);
+    QCOMPARE(SurfaceSetup::dawsIn({ QStringLiteral("Logic Pro X") }).size(), 1);
 
     if (!qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
     {
