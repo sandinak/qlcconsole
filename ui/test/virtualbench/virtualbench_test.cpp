@@ -18,6 +18,13 @@
 */
 
 #include <functional>
+#include <atomic>
+#include <thread>
+#include <chrono>
+#include <csignal>
+#include <execinfo.h>
+#include <pthread.h>
+#include <unistd.h>
 #include <QScopeGuard>
 #include <QAbstractEventDispatcher>
 #include <QApplication>
@@ -256,8 +263,24 @@ void VirtualBench_Test::cleanupTestCase()
     }
 }
 
+namespace
+{
+std::atomic<qint64> g_testStart{ 0 };       ///< ms since epoch the running test began (0: none)
+pthread_t g_mainThread;
+
+void dumpMainStack(int)
+{
+    void *frames[64];
+    const int n = backtrace(frames, 64);
+    const char head[] = "virtualbench: the test is still running after 60 s; the main thread is at:\n";
+    (void) !write(2, head, sizeof(head) - 1);
+    backtrace_symbols_fd(frames, n, 2);
+}
+}
+
 void VirtualBench_Test::init()
 {
+    g_testStart = QDateTime::currentMSecsSinceEpoch();
     // What this computer learned of the boards in an earlier test: forgotten.
     QSettings s;
     s.remove(QStringLiteral("surfaces"));
@@ -1494,6 +1517,23 @@ int main(int argc, char **argv)
         qputenv("QTEST_FUNCTION_TIMEOUT", "120000");
     QTEST_SET_MAIN_SOURCE_PATH
     QApplication app(argc, argv);
+    /* A test stuck for 60 s says where the main thread is (once per test), so a
+       hang names its call instead of timing out blind. */
+    g_mainThread = pthread_self();
+    signal(SIGUSR1, dumpMainStack);
+    std::thread([]() {
+        qint64 said = 0;
+        for (;;)
+        {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            const qint64 start = g_testStart;
+            if (start != 0 && start != said && QDateTime::currentMSecsSinceEpoch() - start > 60000)
+            {
+                said = start;
+                pthread_kill(g_mainThread, SIGUSR1);
+            }
+        }
+    }).detach();
     VirtualBench_Test tc;
     return QTest::qExec(&tc, argc, argv);
 }
