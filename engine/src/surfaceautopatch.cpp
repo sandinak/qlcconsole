@@ -51,6 +51,7 @@ QString keyOf(const QString &device)
 }
 const QString kLastUniverse = QStringLiteral("surfaces/lastUniverse/");
 const QString kDeclined = QStringLiteral("surfaces/declined/");
+const QString kSeen = QStringLiteral("surfaces/seen/");
 const QString kKeepPatch = QStringLiteral("surfaces/keepPatch/");
 /* A port a network MIDI session has (macOS "Network Session 1", a custom
    "Network RTP Session 1", rtpMIDI's): never a board's own feedback. */
@@ -74,6 +75,9 @@ SurfaceAutoPatch::SurfaceAutoPatch(Doc *doc, QObject *parent)
         InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
         if (ip != nullptr && ip->plugin() != nullptr && !m_patched.contains(universe))
             setDeclined(ip->inputName(), false);
+        // A board patched here, by anyone, is one this computer has seen.
+        if (ip != nullptr && ip->plugin() != nullptr && SurfaceLayout::forProfile(ip->profileName()).isValid())
+            QSettings().setValue(kSeen + keyOf(ip->inputName()), true);
         // Patched by anyone but the pad set-up: no longer its stand-in.
         if (!m_settingUpPad)
             m_padStandIns.remove(universe);
@@ -113,6 +117,27 @@ void SurfaceAutoPatch::setEnabled(bool on, bool scan)
     snapshot();
     if (on && scan)
         scanNow();
+}
+
+bool SurfaceAutoPatch::seenHere(const QString &device)
+{
+    QSettings s;
+    return s.value(kSeen + keyOf(device), false).toBool() || s.contains(kLastUniverse + keyOf(device));
+}
+
+QStringList SurfaceAutoPatch::layoutsFor(const QString &device) const
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const QString best = iom->profileForDevice(device);
+    QStringList out;
+    if (!best.isEmpty())
+        out << best;
+    for (const QString &pn : iom->profileNames())
+        if (QLCInputProfile *p = iom->profile(pn))
+            if (!out.contains(p->name()) && p->deviceMatchScore(device) > 0
+                && SurfaceLayout::forProfile(p->name()).isValid())
+                out << p->name();
+    return out;
 }
 
 bool SurfaceAutoPatch::isDeclined(const QString &device)
@@ -155,6 +180,7 @@ void SurfaceAutoPatch::slotPluginChanged(const QString &pluginName)
                 m_said.remove(device);
             }
     }
+    forgetGoneAsks();       // before the arrivals below are looked at
     if (!m_enabled)
     {
         if (log != nullptr && now != before)
@@ -174,10 +200,25 @@ void SurfaceAutoPatch::slotPluginChanged(const QString &pluginName)
         }
 }
 
+void SurfaceAutoPatch::forgetGoneAsks()
+{
+    /* A board unplugged is asked about again when it is plugged in (Not Now,
+       board Q398 A). From the ports last seen (m_present): this runs inside
+       a plugin's own change signal, where asking every other plugin for its
+       lines is a call into code that may be mid-change (the pane's patch). */
+    QSet<QString> here;
+    for (const QSet<QString> &lines : std::as_const(m_present))
+        here.unite(lines);
+    for (const QString &d : QList<QString>(m_askedNew.begin(), m_askedNew.end()))
+        if (!here.contains(d))
+            m_askedNew.remove(d);
+}
+
 void SurfaceAutoPatch::scanNow()
 {
     if (m_doc->ioPluginCache() == nullptr)
         return;
+    forgetGoneAsks();
     for (QLCIOPlugin *p : m_doc->ioPluginCache()->plugins())
         if (p != nullptr && p->linesAreHardware() && (p->capabilities() & QLCIOPlugin::Input))
             for (const QString &device : p->inputs())
@@ -310,6 +351,17 @@ void SurfaceAutoPatch::consider(QLCIOPlugin *plugin, const QString &device, bool
             m_asked.insert(device);
             emit askToUse(plugin->name(), device, maybe);
         }
+        return;
+    }
+    if (m_askNew && !seenHere(device))
+    {
+        // A board this computer has not set up before: asked once a session, never by itself.
+        if (!m_askedNew.contains(device))
+        {
+            m_askedNew.insert(device);
+            emit newBoard(plugin->name(), device, profile, layoutsFor(device));
+        }
+        say(device, tr("is the %1, new on this computer: asked before it is set up").arg(profile), arrived);
         return;
     }
     QString why;

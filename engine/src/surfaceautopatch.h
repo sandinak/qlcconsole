@@ -103,6 +103,18 @@ public:
     static bool isDeclined(const QString &device);
     static void setDeclined(const QString &device, bool declined);
 
+    /** A board plugged in that this computer has not set up before is not
+     *  set up by itself while this is on: newBoard() asks first (board Q398
+     *  A). Off by default (a test's devices stay as it patches them); the
+     *  app turns it on. Boards seen before (seenHere()) are set up as ever. */
+    void setAskForNewBoards(bool on) { m_askNew = on; }
+    bool asksForNewBoards() const { return m_askNew; }
+    /** This computer has had @p device set up (by itself, or patched by hand
+     *  in some show) before. */
+    static bool seenHere(const QString &device);
+    /** The layouts that fit @p device, the default first (empty: none). */
+    QStringList layoutsFor(const QString &device) const;
+
     /** The universes set up by this object this session (for undo). */
     QList<quint32> patchedUniverses() const { return m_patched.keys(); }
 
@@ -183,6 +195,13 @@ signals:
     /** The game pad @p device was set up on @p universe: "DUALSHOCK 4
      *  ready as the pad" (with Undo: undo()). @p name: its short name. */
     void padPatched(quint32 universe, const QString &name, const QString &device);
+    /** @p device is a board this computer has not seen: "Set up APC40 on this
+     *  computer?" -- @p layouts fit it, @p defaultProfile first and
+     *  preselected. The answer: setUp() (Set Up), nothing (Not Now: it asks
+     *  again the next time it is plugged in), setDeclined(device, true)
+     *  (Never for this board). */
+    void newBoard(const QString &plugin, const QString &device, const QString &defaultProfile,
+                  const QStringList &layouts);
     /** @p device may be the board of @p profile (a shared port name): ask. */
     void askToUse(const QString &plugin, const QString &device, const QString &profile);
     /** A device of @p plugin came or went (the Control surfaces list follows). */
@@ -190,6 +209,8 @@ signals:
 
 private:
     void slotPluginChanged(const QString &pluginName);
+    /** Not Now (board Q398 A): a board gone from every port is asked about again when it comes back. */
+    void forgetGoneAsks();
     /** @p universe's controller slot set: a pad set up by itself on
      *  another universe meanwhile is let go and the slot takes it. */
     void slotInputSlotChanged(quint32 universe);
@@ -231,6 +252,8 @@ private:
     QHash<quint32, QString> m_padStandIns;       ///< universe -> pad set up by itself (setUpPad())
     bool m_settingUpPad = false;                 ///< our own setInputPatch() in progress
     QSet<QString> m_asked;                       ///< asked this session
+    QSet<QString> m_askedNew;                    ///< newBoard() asked this session
+    bool m_askNew = false;
     QHash<QString, QString> m_said;              ///< device -> what the ports' log last said of it
     QHash<quint32, QString> m_repairUndo;        ///< universe -> its repair's undo summary
     struct Removed

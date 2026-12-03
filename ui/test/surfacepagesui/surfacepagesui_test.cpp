@@ -345,22 +345,23 @@ void SurfacePagesUi_Test::theMapAndTheChipNameThePage()
     QVERIFY(mv->pageColour(kFader1).red() > mv->pageColour(kFader1).blue());
     // The GM (MASTER) is never the page's.
     QVERIFY(mv->group(14) != SurfaceMapView::Page);
-    QVERIFY(chips.chip(0) != nullptr);
-    QCOMPARE(chips.chip(0)->text(), QStringLiteral("APC40 · Move"));
+    QVERIFY(chips.chip() != nullptr);
+    QCOMPARE(chips.chip()->text(), QStringLiteral("APC40"));
+    QVERIFY2(chips.hoverText().contains(QStringLiteral("Move")), qPrintable(chips.hoverText()));
     QVERIFY2(maps.pageLine(0).contains(QStringLiteral("Move")), qPrintable(maps.pageLine(0)));
 
     QVERIFY(m_apc->tap(knob(kSends)));
     settle();
     QCOMPARE(mv->jobText(kKnob1), QStringLiteral("Zoom"));
     QCOMPARE(mv->jobText(kFader1), QStringLiteral("Red"));
-    QCOMPARE(chips.chip(0)->text(), QStringLiteral("APC40 · Beam"));
+    QVERIFY2(chips.hoverText().contains(QStringLiteral("Beam")), qPrintable(chips.hoverText()));
     QVERIFY(maps.pageLine(0).contains(QStringLiteral("Beam")));
 
     // Operate: the controls are the show's; the chip still says the page (Q356).
     m_doc->setMode(Doc::Operate);
     settle();
     QVERIFY(mv->group(kKnob1) != SurfaceMapView::Page);
-    QCOMPARE(chips.chip(0)->text(), QStringLiteral("APC40 · Beam"));
+    QVERIFY2(chips.hoverText().contains(QStringLiteral("Beam")), qPrintable(chips.hoverText()));
     QVERIFY(maps.pageLine(0).contains(QStringLiteral("Operate")));
     m_doc->setMode(Doc::Design);
 }

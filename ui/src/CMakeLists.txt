@@ -239,6 +239,7 @@ add_library(${module_name}
     desksetuppanel.cpp desksetuppanel.h
     desksetupwindow.cpp desksetupwindow.h
     deskchip.cpp deskchip.h
+    newboarddialog.cpp newboarddialog.h
     surfacechips.cpp surfacechips.h
     footericons.cpp footericons.h
     footerbar.cpp footerbar.h

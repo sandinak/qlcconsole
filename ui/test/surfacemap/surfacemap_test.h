@@ -203,6 +203,11 @@ private slots:
     /** A fader moved on the map keeps its name ("Fader 1"); its value is
      *  its own small number. */
     void aMovedFaderKeepsItsName();
+    void theOneChipNamesTheBoardNotItsPort();
+    void aMissingBoardTheShowUsesTurnsTheChipRed();
+    void theChipMenuListsEveryBoardAsASubmenu();
+    void theNewBoardWindowHasThreeAnswers();
+    void theChipStatesMenuTooltipAndWindowAreShot();
     /** Connections ▸ Control surfaces lists every plugged-in device before
      *  any patch: a known board (its other ports folded under it), an
      *  unknown one a click from its profile or "Not a Control Surface";

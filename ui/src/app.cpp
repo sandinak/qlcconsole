@@ -49,6 +49,8 @@
 #include "inputoutputmanager.h"
 #include "deskchip.h"
 #include "surfacechips.h"
+#include "desksetupwindow.h"
+#include "newboarddialog.h"
 #include "footericons.h"
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
@@ -1153,6 +1155,13 @@ void App::init()
                 hideViewNotice();
                 ap->useAs(m_doc->ioPluginCache()->plugin(plugin), device, profile);
             });
+        });
+        // A board this computer has not seen: "Set up APC40 on this computer?" (board Q398 A).
+        /* (Not in the tests' offscreen runs, whose boards are all new: a test turns it on to see the window.) */
+        ap->setAskForNewBoards(QGuiApplication::platformName() != QLatin1String("offscreen"));
+        connect(ap, &SurfaceAutoPatch::newBoard, this,
+                [this](const QString &plugin, const QString &device, const QString &profile, const QStringList &layouts) {
+            NewBoardDialog::ask(m_doc, this, plugin, device, profile, layouts);
         });
         // After the start-up show has loaded (Doc::loaded scans again then).
         QTimer::singleShot(1500, ap, [ap]() { ap->setEnabled(true); });
@@ -10366,7 +10375,7 @@ void App::initStatusBar()
     });
     addFooterChip(sb, m_statusDeskChip, QStringLiteral("desk"), true);
 
-    /* A chip per patched surface with a drawn map (Q311): a click opens its
+    /* ONE chip for every patched surface (Q399): a click opens its
        map in Connections ▸ Control surfaces. */
     m_statusSurfaceChips = new SurfaceChips(m_doc, this);
     connect(m_statusSurfaceChips, &SurfaceChips::mapRequested, this, [this](quint32 universe) {
@@ -10375,7 +10384,12 @@ void App::initStatusBar()
             switchToTabContaining(io);
             io->showShowControlSection(QStringLiteral("surfaces"));
             if (SurfaceMaps *maps = io->findChild<SurfaceMaps *>())
-                maps->showOnly(universe);   // this board alone, not every board stacked
+            {
+                if (universe != UINT_MAX)
+                    maps->showOnly(universe);   // this board alone, not every board stacked
+                else
+                    maps->showAll();
+            }
         }
     });
     // The chip's menu (▾, right-click): its Board Log, a lamp test, its setup.
@@ -10394,8 +10408,8 @@ void App::initStatusBar()
         }
         openBoardLog(universe, true);
     });
-    connect(m_statusSurfaceChips, &SurfaceChips::setUpRequested, this, [this](quint32 universe) {
-        SurfaceSetupDialog::open(m_doc, this, universe);
+    connect(m_statusSurfaceChips, &SurfaceChips::deskSetUpRequested, this, [this]() {
+        DeskSetupWindow::open(m_doc, this, false);
     });
     addFooterChip(sb, m_statusSurfaceChips, QStringLiteral("surfaces"), true, false);
 

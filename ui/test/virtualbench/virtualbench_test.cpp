@@ -18,6 +18,13 @@
 */
 
 #include <functional>
+#include <atomic>
+#include <thread>
+#include <chrono>
+#include <csignal>
+#include <execinfo.h>
+#include <pthread.h>
+#include <unistd.h>
 #include <QScopeGuard>
 #include <QAbstractEventDispatcher>
 #include <QApplication>
@@ -256,8 +263,24 @@ void VirtualBench_Test::cleanupTestCase()
     }
 }
 
+namespace
+{
+std::atomic<qint64> g_testStart{ 0 };       ///< ms since epoch the running test began (0: none)
+pthread_t g_mainThread;
+
+void dumpMainStack(int)
+{
+    void *frames[64];
+    const int n = backtrace(frames, 64);
+    const char head[] = "virtualbench: the test is still running after 60 s; the main thread is at:\n";
+    (void) !write(2, head, sizeof(head) - 1);
+    backtrace_symbols_fd(frames, n, 2);
+}
+}
+
 void VirtualBench_Test::init()
 {
+    g_testStart = QDateTime::currentMSecsSinceEpoch();
     // What this computer learned of the boards in an earlier test: forgotten.
     QSettings s;
     s.remove(QStringLiteral("surfaces"));
@@ -465,7 +488,7 @@ void VirtualBench_Test::theApc40IsSetUpWhenPluggedIn()
              qPrintable(m_app->m_viewNoticeText->text()));
     SurfaceChips *chips = m_app->surfaceChips();
     QVERIFY(chips != nullptr);
-    QTRY_VERIFY_WITH_TIMEOUT(chips->chip(u) != nullptr && chips->chip(u)->isVisible(), 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(chips->chip() != nullptr && chips->chip()->isVisible() && chips->universes().contains(u), 2000);
     // A pad pressed on the board reaches its Board Log, decoded.
     QVERIFY(apc->send("90 00 7F 80 00 00"));
     QTRY_VERIFY_WITH_TIMEOUT(m_app->doc()->surfaceSetup()->boardLog()->text(u).contains(QStringLiteral("in")), 2000);
@@ -1136,7 +1159,7 @@ void VirtualBench_Test::theLpd8Mk2IsSetUpAndPaintedWhenPluggedIn()
              qPrintable(m_app->m_viewNoticeText->text()));
     SurfaceChips *chips = m_app->surfaceChips();
     QVERIFY(chips != nullptr);
-    QTRY_VERIFY_WITH_TIMEOUT(chips->chip(u) != nullptr && chips->chip(u)->isVisible(), 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(chips->chip() != nullptr && chips->chip()->isVisible() && chips->universes().contains(u), 2000);
     // The lamp test lights each pad through that message.
     lpd->clear();
     SurfaceSetup *ss = m_app->doc()->surfaceSetup();
@@ -1486,7 +1509,34 @@ void VirtualBench_Test::twoBoardsEachGetOnlyTheirOwnLamps()
                                            + " (before: " + hexOf(apc->received().mid(0, seen)) + ")"));
 }
 
-QTEST_MAIN(VirtualBench_Test)
+/* A test that blocks (a call that never returns) fails in two minutes, not
+   the five Qt allows; QTEST_FUNCTION_TIMEOUT overrides it. */
+int main(int argc, char **argv)
+{
+    if (!qEnvironmentVariableIsSet("QTEST_FUNCTION_TIMEOUT"))
+        qputenv("QTEST_FUNCTION_TIMEOUT", "120000");
+    QTEST_SET_MAIN_SOURCE_PATH
+    QApplication app(argc, argv);
+    /* A test stuck for 60 s says where the main thread is (once per test), so a
+       hang names its call instead of timing out blind. */
+    g_mainThread = pthread_self();
+    signal(SIGUSR1, dumpMainStack);
+    std::thread([]() {
+        qint64 said = 0;
+        for (;;)
+        {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            const qint64 start = g_testStart;
+            if (start != 0 && start != said && QDateTime::currentMSecsSinceEpoch() - start > 60000)
+            {
+                said = start;
+                pthread_kill(g_mainThread, SIGUSR1);
+            }
+        }
+    }).detach();
+    VirtualBench_Test tc;
+    return QTest::qExec(&tc, argc, argv);
+}
 
 
 /****************************************************************************
@@ -1534,7 +1584,14 @@ void VirtualBench_Test::aBoardsChipGreysUnpluggedAndGoesOnUndo()
     QVERIFY(m_bench->plug(kApc40) != nullptr);
     QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 1, 5000);
     const quint32 u = patched.first().at(0).toUInt();
-    QTRY_VERIFY_WITH_TIMEOUT(chips->chip(u) != nullptr && chips->chip(u)->isVisible(), 2000);
+    // The show uses it (a trigger a person assigned): only then is its absence worth the footer's red.
+    // (Taken off again at the end: the doc is shared, and a job left on a universe asks the next test's pane to confirm.)
+    const auto dropJob = qScopeGuard([this]() {
+        m_app->doc()->controlMap()->removeBinding(ControlMap::job(ControlMap::BlackoutTarget));
+    });
+    m_app->doc()->controlMap()->setBinding(ControlMap::Binding(u, 100, ControlMap::job(ControlMap::BlackoutTarget),
+                                                               ControlMap::StartOnly));
+    QTRY_VERIFY_WITH_TIMEOUT(chips->chip() != nullptr && chips->chip()->isVisible() && chips->universes().contains(u), 2000);
     settle(300);
 
     // Unplugged: the chip stays, greyed, and says so.
@@ -1558,23 +1615,20 @@ void VirtualBench_Test::aBoardsChipGreysUnpluggedAndGoesOnUndo()
         m_app->resize(was);
         settle(50);
     }
-    // Folded into the one grey chip (board Q393 A), which names it.
-    QTRY_VERIFY2_WITH_TIMEOUT(chips->unpluggedChip() != nullptr
-                                  && chips->unpluggedChip()->text() == QStringLiteral("1 board unplugged: APC40 mkII"),
-                              qPrintable(chips->unpluggedChip() != nullptr ? chips->unpluggedChip()->text()
-                                                                           : QStringLiteral("no chip")), 3000);
-    QTRY_VERIFY_WITH_TIMEOUT(chips->unpluggedChip()->isVisible(), 2000);
-    QCOMPARE(chips->unpluggedUniverses(), QList<quint32>() << u);
-    QVERIFY(chips->chip(u) == nullptr);
-    QVERIFY(chips->menuButton(u) == nullptr);
+    // Missing: the one chip, red, with the sign, and its hover names the board.
+    QTRY_COMPARE_WITH_TIMEOUT(chips->state(), SurfaceChips::Missing, 3000);
+    QCOMPARE(chips->chip()->text(), SurfaceChips::warningGlyph() + QStringLiteral(" APC40"));
+    QTRY_VERIFY_WITH_TIMEOUT(chips->chip()->isVisible(), 2000);
+    QCOMPARE(chips->universes(), QList<quint32>() << u);
+    QVERIFY(!chips->isPlugged(u));
+    QVERIFY2(chips->hoverText().contains(QStringLiteral("APC40: not connected")), qPrintable(chips->hoverText()));
     /* What is said of it names it, and every word is filled in (bench 5:
        a placeholder, or another board's name, where this one went). */
     m_app->m_inputNotices->settleNow();
     settle(50);
     const QRegularExpression unfilled(QStringLiteral("%\\d|\\$\\w|\\{\\w+\\}"));
     QStringList said;
-    said << m_app->m_viewNoticeText->text() << chips->unpluggedChip()->text() << chips->unpluggedChip()->toolTip()
-         << chips->unpluggedLines() << m_footerMessages;
+    said << m_app->m_viewNoticeText->text() << chips->chip()->text() << chips->chip()->toolTip() << m_footerMessages;
     if (DeskChip *dc = m_app->deskChip())
         said << dc->text() << dc->toolTip();
     for (const QString &t : std::as_const(said))
@@ -1588,8 +1642,8 @@ void VirtualBench_Test::aBoardsChipGreysUnpluggedAndGoesOnUndo()
     // Back: lit again, on its universe.
     QVERIFY(m_bench->plug(kApc40) != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(universeOf(kApc40) == u, 5000);
-    QTRY_VERIFY_WITH_TIMEOUT(chips->chip(u) != nullptr && !chips->chip(u)->property("notConnected").toBool(), 3000);
-    QVERIFY(chips->unpluggedChip() == nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(chips->isPlugged(u) && chips->state() == SurfaceChips::Normal, 3000);
+    QVERIFY(!chips->chip()->text().startsWith(SurfaceChips::warningGlyph()));
     settle(300);
 
     // Unplugged, then its set-up undone while away (the notice still up): its chip goes.
@@ -1597,7 +1651,7 @@ void VirtualBench_Test::aBoardsChipGreysUnpluggedAndGoesOnUndo()
     QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kApc40), 3000);
     settle(300);
     QVERIFY(ap->undo(u));
-    QTRY_VERIFY_WITH_TIMEOUT(chips->chip(u) == nullptr && chips->unpluggedChip() == nullptr, 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(chips->chip() == nullptr, 2000);
     InputOutputMap *iom = m_app->doc()->inputOutputMap();
     QVERIFY2(iom->universe(u)->offlinePatches().isEmpty(), "the undone board's feedback was still kept offline there");
     // Set up again (Set Up…, by hand): on its own universe, never a fresh one.
@@ -1622,14 +1676,15 @@ void VirtualBench_Test::aBoardsChipGreysUnpluggedAndGoesOnUndo()
     QTRY_VERIFY_WITH_TIMEOUT(m_app->m_viewNotice->isVisible() && m_app->m_viewNoticeButton->isVisible(), 2000);
     QCOMPARE(m_app->m_viewNoticeButton->text(), QStringLiteral("Undo"));
     m_app->m_viewNoticeButton->click();
-    QTRY_VERIFY_WITH_TIMEOUT(chips->chip(u) == nullptr, 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(chips->chip() == nullptr, 2000);
     QCOMPARE(universeOf(kApc40), UINT_MAX);
 }
 
-/* Board Q393 A: the boards unplugged fold into ONE grey footer chip, "2
-   boards unplugged"; its click lists each with what it was set up as. A
-   board plugged back has its own chip again, in its universe's place, and
-   the count drops. The unplugged notice still says which board went. */
+/* Board Q399: every board is ONE footer chip: its name for one, "2 Surfaces"
+   for two; a board of them unplugged that the show uses turns it red with the
+   sign, and the right-click menu lists each (the missing one with Remove from
+   This Show). A board plugged back: normal again. The unplugged notice still
+   says which board went. */
 void VirtualBench_Test::unpluggedBoardsFoldIntoOneChip()
 {
     if (realBoard(kApc40) || realBoard(kFp2))
@@ -1643,39 +1698,41 @@ void VirtualBench_Test::unpluggedBoardsFoldIntoOneChip()
     QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 2, 5000);
     const quint32 apcU = universeOf(kApc40), fpU = universeOf(kFp2);
     QVERIFY(apcU != UINT_MAX && fpU != UINT_MAX && apcU != fpU);
-    QTRY_VERIFY_WITH_TIMEOUT(chips->chip(apcU) != nullptr && chips->chip(fpU) != nullptr, 2000);
+    // The show uses both (a trigger on each).
+    ControlMap *cm = m_app->doc()->controlMap();
+    const auto dropJobs = qScopeGuard([cm]() {
+        cm->removeBinding(ControlMap::job(ControlMap::BlackoutTarget));
+        cm->removeBinding(ControlMap::job(ControlMap::BlindTarget));
+    });
+    cm->setBinding(ControlMap::Binding(apcU, 100, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
+    cm->setBinding(ControlMap::Binding(fpU, 100, ControlMap::job(ControlMap::BlindTarget), ControlMap::StartOnly));
+    QTRY_VERIFY_WITH_TIMEOUT(chips->chip() != nullptr && chips->universes().size() == 2, 2000);
     settle(800);
-    // The footer's chips left to right: the boards, by their text.
-    auto order = [chips]() {
-        QList<QPair<int, QString>> at;
+    // One chip in the footer, whatever the boards.
+    auto visibleChips = [chips]() {
+        QStringList out;
         for (QToolButton *b : chips->findChildren<QToolButton *>())
             if (b->objectName().startsWith(QStringLiteral("footerSurface"))
-                && !b->objectName().startsWith(QStringLiteral("footerSurfaceMenu")) && b->isVisibleTo(chips))
-                at << qMakePair(b->x(), b->text());
-        std::sort(at.begin(), at.end());
-        QStringList out;
-        for (const auto &p : at)
-            out << p.second;
+                && !b->objectName().startsWith(QStringLiteral("footerSurfacesMenu")) && b->isVisibleTo(chips))
+                out << b->text();
         return out;
     };
-    // The folded chip, as the footer shows it (null: none).
-    auto folded = [chips]() -> QToolButton * {
-        QToolButton *b = chips->findChild<QToolButton *>(QStringLiteral("footerSurfacesUnplugged"));
-        return b != nullptr && b->isVisibleTo(chips) ? b : nullptr;
-    };
-    const QStringList before = order();
-    QCOMPARE(int(before.size()), 2);
+    QTRY_VERIFY2_WITH_TIMEOUT(visibleChips() == QStringList() << QStringLiteral("2 Surfaces"),
+                              qPrintable(visibleChips().join('|')), 2000);
+    QCOMPARE(chips->state(), SurfaceChips::Normal);
 
-    // The FaderPort drops: the folded chip at once, and the notice names it.
+    // The FaderPort drops: red at once, the notice names it.
     m_bench->unplug(kFp2);
     QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kFp2), 3000);
-    QTRY_VERIFY_WITH_TIMEOUT(folded() != nullptr, 1500);
-    QCOMPARE(folded()->text(), QStringLiteral("1 board unplugged: PreSonus FP2"));
+    QTRY_COMPARE_WITH_TIMEOUT(chips->state(), SurfaceChips::Missing, 1500);
+    QTRY_VERIFY2_WITH_TIMEOUT(visibleChips() == QStringList() << SurfaceChips::warningGlyph() + QStringLiteral(" 2 Surfaces"),
+                              qPrintable(visibleChips().join('|')), 2000);
+    QVERIFY2(chips->hoverText().contains(QStringLiteral("FaderPort: not connected")), qPrintable(chips->hoverText()));
     m_app->m_inputNotices->settleNow();
     settle(50);
     QVERIFY2(m_app->m_viewNoticeText->text().contains(kFp2), qPrintable(m_app->m_viewNoticeText->text()));
 
-    // Both gone: one chip, both listed.
+    // Both gone: still one chip, both listed.
     m_bench->unplug(kApc40);
     QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kApc40), 3000);
     settle(600);
@@ -1689,55 +1746,29 @@ void VirtualBench_Test::unpluggedBoardsFoldIntoOneChip()
         {
             m_app->resize(sz);
             settle(150);
-            m_app->grab().save(QStringLiteral("%1/q393-two-unplugged-%2x%3.png").arg(shots).arg(sz.width()).arg(sz.height()));
+            m_app->grab().save(QStringLiteral("%1/q399-two-unplugged-%2x%3.png").arg(shots).arg(sz.width()).arg(sz.height()));
         }
         m_app->resize(was);
         settle(50);
     }
-    QTRY_VERIFY_WITH_TIMEOUT(folded() != nullptr
-                                 && folded()->text() == QStringLiteral("2 boards unplugged"), 2000);
-    QVERIFY(folded()->isVisible());
-    QCOMPARE(order(), QStringList() << QStringLiteral("2 boards unplugged"));
-    QVERIFY(chips->chip(apcU) == nullptr && chips->chip(fpU) == nullptr);
-    // For review (QLC_SHOT_DIR): the list its click opens, over the window, at 1024 and 1920.
-    if (!shots.isEmpty())
-    {
-        const QSize was = m_app->size();
-        for (const QSize &sz : { QSize(1024, 640), QSize(1920, 1080) })
+    QTRY_VERIFY2_WITH_TIMEOUT(visibleChips() == QStringList() << SurfaceChips::warningGlyph() + QStringLiteral(" 2 Surfaces"),
+                              qPrintable(QStringLiteral("chips [%1] states apc %2 fp %3 listed %4")
+                                             .arg(visibleChips().join('|')).arg(ap->boardState(apcU)).arg(ap->boardState(fpU))
+                                             .arg(chips->universes().size())), 2000);
+    QCOMPARE(chips->universes().size(), 2);
+    // Its menu lists each board; the missing ones can be removed from the show.
+    QMenu *menu = chips->menu();
+    QVERIFY(menu != nullptr);
+    QStringList boards;
+    for (QAction *a : menu->actions())
+        if (a->menu() != nullptr)
         {
-            m_app->resize(sz);
-            settle(150);
-            if (folded() == nullptr)
-                continue;
-            folded()->click();
-            QTRY_VERIFY_WITH_TIMEOUT(chips->lastMenu() != nullptr && chips->lastMenu()->isVisible(), 2000);
-            settle(100);
-            QPixmap pm = m_app->grab();
-            {
-                QPainter p(&pm);
-                p.drawPixmap(m_app->mapFromGlobal(chips->lastMenu()->mapToGlobal(QPoint(0, 0))),
-                             chips->lastMenu()->grab());
-            }
-            pm.save(QStringLiteral("%1/q393-unplugged-list-%2x%3.png").arg(shots).arg(sz.width()).arg(sz.height()));
-            chips->lastMenu()->close();
-            settle(50);
+            boards << a->menu()->title();
+            QVERIFY(a->menu()->findChild<QAction *>(QStringLiteral("chipMenuRemove")) != nullptr);
         }
-        m_app->resize(was);
-        settle(50);
-    }
-    // Its click lists them, each with what it was set up as.
-    folded()->click();
-    QTRY_VERIFY_WITH_TIMEOUT(chips->lastMenu() != nullptr && chips->lastMenu()->isVisible(), 2000);
-    QStringList lines;
-    for (QAction *a : chips->lastMenu()->actions())
-        lines << a->text();
-    chips->lastMenu()->close();
-    settle(50);
-    QCOMPARE(int(lines.size()), 2);
-    QVERIFY2(lines.join(QLatin1Char('\n')).contains(QStringLiteral("universe %1, set up as PreSonus FaderPort 2").arg(fpU + 1)),
-             qPrintable(lines.join(" | ")));
-    QVERIFY2(lines.join(QLatin1Char('\n')).contains(QStringLiteral("universe %1, set up as").arg(apcU + 1)),
-             qPrintable(lines.join(" | ")));
+    QCOMPARE(int(boards.size()), 2);
+    QVERIFY2(boards.join(QLatin1Char('|')).contains(QStringLiteral("Not Connected")), qPrintable(boards.join(" | ")));
+    delete menu;
     // Every board still listed in Connections ▸ Devices (greyed "not connected" there).
     ConnectionsTree tree(m_app->doc());
     tree.setShowControlPanel(new QWidget(&tree));
@@ -1746,17 +1777,17 @@ void VirtualBench_Test::unpluggedBoardsFoldIntoOneChip()
     QVERIFY2(rows.contains(kFp2) && rows.contains(kApc40) && rows.count(QStringLiteral("not connected")) >= 2,
              qPrintable(rows));
 
-    // The FaderPort back: its own chip in its old place, the count down to one.
+    // The FaderPort back: one missing board left, its name still the count.
     QVERIFY(m_bench->plug(kFp2) != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(universeOf(kFp2) == fpU, 5000);
-    QTRY_VERIFY_WITH_TIMEOUT(chips->chip(fpU) != nullptr && folded() != nullptr
-                                 && folded()->text() == QStringLiteral("1 board unplugged: APC40 mkII"), 3000);
-    // And the APC40: both chips as they were, no folded chip.
+    QTRY_VERIFY_WITH_TIMEOUT(chips->isPlugged(fpU) && !chips->isPlugged(apcU) && chips->state() == SurfaceChips::Missing, 3000);
+    // And the APC40: normal again.
     QVERIFY(m_bench->plug(kApc40) != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(universeOf(kApc40) == apcU, 5000);
-    QTRY_VERIFY_WITH_TIMEOUT(chips->chip(apcU) != nullptr && folded() == nullptr, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(chips->state(), SurfaceChips::Normal, 3000);
     settle(300);
-    QCOMPARE(order(), before);
+    QTRY_VERIFY2_WITH_TIMEOUT(visibleChips() == QStringList() << QStringLiteral("2 Surfaces"),
+                              qPrintable(visibleChips().join('|')), 2000);
 }
 
 void VirtualBench_Test::undoingASetUpReleasesTheDeskRolesItSeeded()
@@ -1858,7 +1889,7 @@ void VirtualBench_Test::theCutOverNoticesUndoUndoesTheSetUpToo()
     QVERIFY2(m_app->m_viewNoticeText->text().contains(QStringLiteral("moved to")), qPrintable(m_app->m_viewNoticeText->text()));
     m_app->m_viewNoticeButton->click();
     // The set-up is undone, not only the cut-over: the board lets go, the old one holds its roles.
-    QTRY_VERIFY_WITH_TIMEOUT(chips->chip(u) == nullptr, 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(!chips->universes().contains(u), 2000);
     QCOMPARE(universeOf(kApc40), UINT_MAX);
     QCOMPARE(desk->binding(DeskRecord::Stop).identity, fpId);
     for (DeskRecord::Role r : DeskRecord::roles())
@@ -1972,7 +2003,7 @@ void VirtualBench_Test::aLockedDeskOrAStaleNoticeLeavesTheSetUpAlone()
     QVERIFY(desk->isLocked());
     m_app->m_viewNoticeButton->click();
     settle(200);
-    QVERIFY2(chips->chip(u) != nullptr, "a locked desk's Undo unpatched the board");
+    QVERIFY2(chips->universes().contains(u), "a locked desk's Undo unpatched the board");
     QVERIFY(desk->isSet(DeskRecord::Stop));
     desk->m_unlocked = true;
     // 2. Stale: a newer cut-over (another board) since the notice was shown.
@@ -1983,7 +2014,7 @@ void VirtualBench_Test::aLockedDeskOrAStaleNoticeLeavesTheSetUpAlone()
     desk->m_cut.newIdentity = QStringLiteral("midi:newer|board");
     m_app->m_viewNoticeButton->click();
     settle(200);
-    QVERIFY2(chips->chip(u) != nullptr, "a stale notice's Undo unpatched a board");
+    QVERIFY2(chips->universes().contains(u), "a stale notice's Undo unpatched a board");
     QCOMPARE(desk->m_cut.newIdentity, QStringLiteral("midi:newer|board"));
     Q_UNUSED(fpU);
 }
@@ -2193,7 +2224,7 @@ void VirtualBench_Test::theFaderPortUnpatchedAndRepatchedKeepsOneChip()
         QStringList out;
         for (QToolButton *b : chips->findChildren<QToolButton *>())
             if (b->objectName().startsWith(QStringLiteral("footerSurface"))
-                && !b->objectName().startsWith(QStringLiteral("footerSurfaceMenu"))
+                && !b->objectName().startsWith(QStringLiteral("footerSurfacesMenu"))
                 && b->isVisibleTo(chips) && b->text().contains(QStringLiteral("FaderPort")))
                 out << QStringLiteral("%1 \"%2\"").arg(b->objectName(), b->text());
         return out;
@@ -2238,10 +2269,9 @@ void VirtualBench_Test::theFaderPortUnpatchedAndRepatchedKeepsOneChip()
     qInfo().noquote() << "[VirtualBench] FaderPort chips with a stale offline patch of it on universe"
                       << other + 1 << ":" << fpChips().join(QStringLiteral(", "));
     QVERIFY2(fpChips().size() == 1, qPrintable(fpChips().join(QStringLiteral(", "))));
-    QVERIFY(chips->chip(u) != nullptr && chips->chip(u)->isVisibleTo(chips));
-    QVERIFY(!chips->chip(u)->property("notConnected").toBool());
-    QVERIFY2(chips->findChild<QToolButton *>(QStringLiteral("footerSurfacesUnplugged")) == nullptr,
-             "a board live on its universe was also said to be unplugged");
+    QVERIFY(chips->chip() != nullptr && chips->chip()->isVisibleTo(chips) && chips->universes().contains(u));
+    QVERIFY2(chips->state() == SurfaceChips::Normal && chips->universes().size() == 1,
+             "a board live on its universe was also said to be missing");
 }
 
 void VirtualBench_Test::aBoardPatchedByHandIsConnectedInTheList()

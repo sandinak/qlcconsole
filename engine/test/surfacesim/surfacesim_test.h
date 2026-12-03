@@ -110,6 +110,8 @@ private slots:
     void aBoardSetUpByItselfIsLitWithoutAPress();
     /** Bench 9.2: a board's unplugged chip is for boards the show uses. */
     void anUnpluggedBoardIsUsedOnlyWhenTheShowGaveItSomething();
+    void aBoardNewToThisComputerAsksBeforeItIsSetUp();
+    void notNowAsksAgainAndNeverNeverDoes();
     void removingAnUnpluggedBoardFromTheShowIsUndoable();
     /** The Akai LPD8 and LPD8 mk2, patched by their port names alone:
      *  Pad 4 GO, Pad 3 Back, K1 the Grand Master; STOP is Pad 8 with Pad 1

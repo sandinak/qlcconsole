@@ -1774,16 +1774,12 @@ greyed, *not connected*.
 ### Unplugged boards
 
 A board the show knows that is unplugged keeps its universe and its patch,
-and takes them back by itself when it is plugged in again. In the footer
-the unplugged boards fold into one grey chip after the others: **1 board
-unplugged: APC40 mkII**, or **2 boards unplugged**. Click it for the list: each
-board with its universe and the profile it was set up as, and any of this
-computer's desk roles (STOP, GO, Grand Master) it holds. A board that drops
-mid-show also gets its notice (*… disconnected*), and the chip appears or
-counts up at once. Plug a board back in and its own chip returns in its
-place; the count drops, and the grey chip goes when none is left. Every
-board stays listed in **Connections ▸ Devices** and **Control surfaces**,
-greyed while it is away.
+and takes them back by itself when it is plugged in again. In the footer it
+is part of the one [surfaces chip](#the-surfaces-chip): when the show uses
+the board, the chip turns **red** and says *APC40: not connected*. A board
+that drops mid-show also gets its notice (*... disconnected*). Plug it back
+in and the chip is normal again. Every board stays listed in **Connections
+▸ Devices** and **Control surfaces**, greyed while it is away.
 
 **Which unplugged boards matter.** Only boards the show *uses*. A board
 that holds nothing but what its auto set-up gave it is nothing to worry about
@@ -1808,9 +1804,24 @@ board plugged in again later is set up afresh by itself.
 
 ![The Board Log: what the board sent (IN) and was sent (OUT), with the app's own steps, and Copy for a report](../images/board-log.png)
 
-Each board has a chip in the footer (**APC40**, **FaderPort**). A click on
-it opens the board's map. The **▾** beside it, or a right-click on the chip,
-opens the board's menu:
+### The surfaces chip
+
+The footer has **one** chip for every control surface. One board: its name
+(**MaizeDMX**, **APC40**: the board's, never its port's *USB 2.0*). Two or
+more: **3 Surfaces**. A click opens the board's map (with several boards, the
+Control surfaces list). Hold the pointer on it: with nothing wrong it lists
+the boards set up and the mode or page each is on; with a problem, what is
+wrong, board by board.
+
+- **Red, with a warning sign**: a board set up on this computer is missing
+  (unplugged, and the show uses it).
+- **Yellow, with a warning sign**: a board has a conflict: a DAW running here
+  may also drive it (below), or a control of it has two jobs. The sign is
+  there as well as the colour.
+
+The **▾** beside the chip, or a right-click on it, lists every board set up
+and configured, each a submenu. An unplugged board that holds only its
+automatic set-up is not listed. Each board's submenu holds:
 
 - **Map**: the board's map.
 - **Send to Board Again**: everything the app keeps on the board, sent
@@ -1829,7 +1840,25 @@ opens the board's menu:
   them, then gives them back to the show. It needs a feedback line; without
   one the menu says *Feedback ▸ Pair first*.
 - **Board Log…**: what the board sent and was sent.
-- **Set Up…**: the board's [controller setup](#setting-up-a-controller).
+- **Page**: a board with pages (the page on is ticked).
+- **Stop Needs Shift**: this board's stop guard (each board its own, saved
+  with the show); a board whose stop is a chord shows its two keys here
+  (*Stop Needs Seq + O*) and has no setting to change.
+- **Remove from This Show**: only for an unplugged board; it can be undone.
+
+The menu's last entry is **Desk Set-Up...**, this computer's GO, Back, STOP
+and Grand Master. A board's [controller setup](#setting-up-a-controller) is
+under Connections ▸ Control surfaces.
+
+#### A board this computer has not seen
+
+Plug in a board this computer has not set up before and a small window asks
+**Set up APC40 on this computer?** It lists the layouts that fit the board,
+the default selected. **Set Up** sets it up with the one picked; **Not Now**
+leaves it and asks again the next time it is plugged in; **Never for This
+Board** is remembered on this computer (Connections ▸ Control surfaces, its
+row, still sets it up). A board this computer has seen sets itself up as
+before.
 
 **A DAW on the same computer.** A board that speaks Mackie Control, HUI or
 the FaderPort's own protocol (the P1-M, the X-Touch family, the FaderPort)
@@ -1838,11 +1867,11 @@ DAW in the background: the DAW sends its own fader and lamp values, so the
 board is slow and the motors fight. While such a board is set up, the app
 looks every few seconds for Logic Pro, MainStage, Ableton Live, Pro Tools,
 Cubase, Nuendo, Studio One, Reaper, Bitwig Studio and Digital Performer
-(macOS, Windows, Linux). One running turns the board's chip **yellow**; its
+(macOS, Windows, Linux). One running turns the surfaces chip **yellow**; its
 tooltip and the Board Log say which, for example *P1-M: Logic Pro is
 running and may also drive this board. Quit it, or remove the board in
 Logic Pro's Control Surfaces Setup.* When it quits the chip is as before
-and the log says so; then **▾ ▸ Send to Board Again** puts the board's
+and the log says so; then **▾ ▸ the board ▸ Send to Board Again** puts the board's
 lamps and motors back. With no such board set up nothing is looked for.
 
 The **Board Log** keeps the last 500 MIDI messages in and out of each

@@ -43,51 +43,106 @@
 #include "qlcinputprofile.h"
 #include "outputpatch.h"
 #include "universe.h"
-#include <QMouseEvent>
+#include "controlowners.h"
+#include "desksetupwindow.h"
+#include "qlcinputprofile.h"
 #include <QFontMetrics>
 #include <QMenu>
 #include <QAction>
 
-bool SurfaceChips::onPageName(quint32 universe, int x) const
-{
-    QToolButton *b = m_chips.value(universe);
-    if (b == nullptr)
-        return false;
-    const int dot = b->text().indexOf(QStringLiteral(" · "));
-    if (dot < 0)
-        return false;
-    QFont f = b->font();
-    f.setBold(true);
-    // The name's end, and the 6 px padding either side of the text (the chip's style).
-    return x >= 6 + QFontMetrics(f).horizontalAdvance(b->text().left(dot)) + 2;
-}
-
-QMenu *SurfaceChips::pageMenu(quint32 universe)
+void SurfaceChips::fillPages(QMenu *into, quint32 universe)
 {
     SurfacePages *pages = m_doc->controlMap()->surfacePages();
     const PageSet set = pages->pageSet(universe);
-    if (!set.isValid())
-        return nullptr;
-    QMenu *menu = new QMenu(this);
-    menu->setObjectName(QStringLiteral("footerSurfacePages%1").arg(universe));
     for (int i = 0; i < set.pages().size(); ++i)
     {
-        QAction *a = menu->addAction(set.pages().at(i).name);
+        QAction *a = into->addAction(set.pages().at(i).name);
         a->setCheckable(true);
         a->setChecked(i == pages->page(universe));
         connect(a, &QAction::triggered, this, [pages, universe, i]() { pages->setPage(universe, i); });
     }
+}
+
+QMenu *SurfaceChips::pageMenu(quint32 universe)
+{
+    if (!m_doc->controlMap()->surfacePages()->pageSet(universe).isValid())
+        return nullptr;
+    QMenu *menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("footerSurfacePages%1").arg(universe));
+    fillPages(menu, universe);
     return menu;
+}
+
+const SurfaceChips::Board *SurfaceChips::boardOf(quint32 universe) const
+{
+    for (const Board &b : m_boards)
+        if (b.universe == universe)
+            return &b;
+    return nullptr;
+}
+
+QString SurfaceChips::boardName(quint32 universe) const
+{
+    const Board *b = boardOf(universe);
+    return b != nullptr ? b->name : QString();
+}
+
+QList<quint32> SurfaceChips::universes() const
+{
+    QList<quint32> out;
+    for (const Board &b : m_boards)
+        out << b.universe;
+    return out;
+}
+
+bool SurfaceChips::isPlugged(quint32 universe) const
+{
+    const Board *b = boardOf(universe);
+    return b != nullptr && b->plugged;
+}
+
+QString SurfaceChips::chipText() const
+{
+    if (m_boards.isEmpty())
+        return QString();
+    return m_boards.size() == 1 ? m_boards.first().name : tr("%1 Surfaces").arg(m_boards.size());
+}
+
+QString SurfaceChips::hoverText() const
+{
+    QStringList lines;
+    for (const Board &b : m_boards)
+        for (const QString &p : b.problems)
+            lines << QStringLiteral("%1: %2").arg(b.name, p);
+    if (!lines.isEmpty())
+    {
+        if (!m_stopWarn.isEmpty())
+            lines << tr("STOP is one key on a board whose own default guards it (see Desk Set-Up).");
+        return lines.join(QLatin1Char('\n'));
+    }
+    for (const Board &b : m_boards)
+    {
+        QString line = tr("%1 (universe %2): %3").arg(b.name).arg(b.universe + 1).arg(b.layoutName);
+        if (!b.mode.isEmpty())
+            line += tr(", now %1").arg(b.mode);
+        lines << line;
+    }
+    if (!m_stopWarn.isEmpty())
+        lines << tr("STOP is one key on a board whose own default guards it (see Desk Set-Up).");
+    lines << tr("Click for the map (what each control does now); the arrow or a right-click lists every board.");
+    return lines.join(QLatin1Char('\n'));
 }
 
 QMenu *SurfaceChips::boardMenu(quint32 universe)
 {
-    InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom->inputPatch(universe);
-    SurfaceSetup *ss = m_doc->surfaceSetup();
-    if (ip == nullptr || ip->plugin() == nullptr || ss == nullptr)
+    const Board *bd = boardOf(universe);
+    if (bd == nullptr)
         return nullptr;
-    SurfaceAutoPatch *ap = ss->autoPatch();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    SurfaceSetup *ss = m_doc->surfaceSetup();
+    InputPatch *ip = iom->inputPatch(universe);
+    SurfaceAutoPatch *ap = ss != nullptr ? ss->autoPatch() : nullptr;
+    const bool live = bd->plugged && ip != nullptr && ip->plugin() != nullptr && ss != nullptr;
     QMenu *menu = new QMenu(this);
     menu->setObjectName(QStringLiteral("footerSurfaceMenu%1").arg(universe));
     menu->setToolTipsVisible(true);
@@ -96,115 +151,173 @@ QMenu *SurfaceChips::boardMenu(quint32 universe)
     map->setObjectName(QStringLiteral("chipMenuMap"));
     connect(map, &QAction::triggered, this, [this, universe]() { emit mapRequested(universe); });
 
-    /* Send to Board Again: its init when it has one, then its lamps, motor
-       faders and the Grand Master's motor -- a board another program drove
-       meanwhile (a DAW) is put right. */
-    const QString again = ss->sendAgainText(universe);
-    QAction *init = menu->addAction(tr("Send to Board Again"));
-    init->setObjectName(QStringLiteral("chipMenuSendAgain"));
-    init->setEnabled(!again.isEmpty());
-    init->setToolTip(!again.isEmpty()
-                         ? tr("Send the board %1 again, as after a replug. It is in the Board Log.").arg(again)
-                         : tr("Nothing to send: it needs no init and has no feedback line (Feedback ▸ Pair first)."));
-    connect(init, &QAction::triggered, this, [ss, universe]() { ss->sendToBoardAgain(universe, tr("asked from its chip")); });
-
-    // The profiles that fit this device, the one in use ticked.
-    QMenu *prof = menu->addMenu(tr("Profile"));
-    prof->setObjectName(QStringLiteral("chipMenuProfile"));
-    QStringList names;
-    for (const QString &pn : iom->profileNames())
-        if (QLCInputProfile *p = iom->profile(pn))
-            if (p->deviceMatchScore(ip->inputName()) > 0 || p->asksForDevice(ip->inputName()))
-                names << p->name();
-    if (!ip->profileName().isEmpty() && !names.contains(ip->profileName()))
-        names.prepend(ip->profileName());
-    for (const QString &n : std::as_const(names))
+    if (live)
     {
-        QAction *a = prof->addAction(n);
-        a->setCheckable(true);
-        a->setChecked(n == ip->profileName());
-        connect(a, &QAction::triggered, this, [ap, universe, n]() { ap->setProfile(universe, n); });
-    }
+        /* Send to Board Again: its init when it has one, then its lamps, motor
+           faders and the Grand Master's motor -- a board another program drove
+           meanwhile (a DAW) is put right. */
+        const QString again = ss->sendAgainText(universe);
+        QAction *init = menu->addAction(tr("Send to Board Again"));
+        init->setObjectName(QStringLiteral("chipMenuSendAgain"));
+        init->setEnabled(!again.isEmpty());
+        init->setToolTip(!again.isEmpty()
+                             ? tr("Send the board %1 again, as after a replug. It is in the Board Log.").arg(again)
+                             : tr("Nothing to send: it needs no init and has no feedback line (Feedback ▸ Pair first)."));
+        connect(init, &QAction::triggered, this, [ss, universe]() { ss->sendToBoardAgain(universe, tr("asked from its chip")); });
 
-    QMenu *fb = menu->addMenu(tr("Feedback"));
-    fb->setObjectName(QStringLiteral("chipMenuFeedback"));
-    OutputPatch *op = iom->feedbackPatch(universe);
-    const bool paired = op != nullptr && op->isPatched();
-    if (paired)
-    {
-        QAction *a = fb->addAction(tr("Paired to %1").arg(op->outputName()));
-        a->setCheckable(true);
-        a->setChecked(true);
-        a->setEnabled(false);
-    }
-    const InputOutputMap::FeedbackLine line = iom->feedbackLineFor(universe);
-    QAction *pair = fb->addAction(line.plugin.isEmpty() ? tr("Pair (no output of this name)")
-                                                         : tr("Pair to %1").arg(line.name));
-    pair->setObjectName(QStringLiteral("chipMenuPair"));
-    pair->setEnabled(!line.plugin.isEmpty() && !(paired && op->outputName() == line.name));
-    connect(pair, &QAction::triggered, this, [ap, universe, line]() { ap->setFeedback(universe, line.name); });
-    QAction *none = fb->addAction(tr("None"));
-    none->setObjectName(QStringLiteral("chipMenuFeedbackNone"));
-    none->setCheckable(true);
-    none->setChecked(!paired);
-    none->setEnabled(paired);
-    connect(none, &QAction::triggered, this, [ap, universe]() { ap->setFeedback(universe, QString()); });
+        // The profiles that fit this device, the one in use ticked.
+        QMenu *prof = menu->addMenu(tr("Profile"));
+        prof->setObjectName(QStringLiteral("chipMenuProfile"));
+        QStringList names;
+        for (const QString &pn : iom->profileNames())
+            if (QLCInputProfile *p = iom->profile(pn))
+                if (p->deviceMatchScore(ip->inputName()) > 0 || p->asksForDevice(ip->inputName()))
+                    names << p->name();
+        if (!ip->profileName().isEmpty() && !names.contains(ip->profileName()))
+            names.prepend(ip->profileName());
+        for (const QString &n : std::as_const(names))
+        {
+            QAction *a = prof->addAction(n);
+            a->setCheckable(true);
+            a->setChecked(n == ip->profileName());
+            connect(a, &QAction::triggered, this, [ap, universe, n]() { ap->setProfile(universe, n); });
+        }
 
-    QAction *lamp = menu->addAction(tr("Lamp Test"));
-    lamp->setObjectName(QStringLiteral("chipMenuLampTest"));
-    lamp->setEnabled(paired);
-    lamp->setToolTip(paired ? tr("Light each lamp in turn (its Board Log opens).")
-                            : tr("It has no feedback line: Feedback ▸ Pair first."));
-    connect(lamp, &QAction::triggered, this, [this, universe]() { emit lampTestRequested(universe); });
+        QMenu *fb = menu->addMenu(tr("Feedback"));
+        fb->setObjectName(QStringLiteral("chipMenuFeedback"));
+        OutputPatch *op = iom->feedbackPatch(universe);
+        const bool paired = op != nullptr && op->isPatched();
+        if (paired)
+        {
+            QAction *a = fb->addAction(tr("Paired to %1").arg(op->outputName()));
+            a->setCheckable(true);
+            a->setChecked(true);
+            a->setEnabled(false);
+        }
+        const InputOutputMap::FeedbackLine line = iom->feedbackLineFor(universe);
+        QAction *pair = fb->addAction(line.plugin.isEmpty() ? tr("Pair (No Output of This Name)")
+                                                             : tr("Pair to %1").arg(line.name));
+        pair->setObjectName(QStringLiteral("chipMenuPair"));
+        pair->setEnabled(!line.plugin.isEmpty() && !(paired && op->outputName() == line.name));
+        connect(pair, &QAction::triggered, this, [ap, universe, line]() { ap->setFeedback(universe, line.name); });
+        QAction *none = fb->addAction(tr("None"));
+        none->setObjectName(QStringLiteral("chipMenuFeedbackNone"));
+        none->setCheckable(true);
+        none->setChecked(!paired);
+        none->setEnabled(paired);
+        connect(none, &QAction::triggered, this, [ap, universe]() { ap->setFeedback(universe, QString()); });
+
+        QAction *lamp = menu->addAction(tr("Lamp Test"));
+        lamp->setObjectName(QStringLiteral("chipMenuLampTest"));
+        lamp->setEnabled(paired);
+        lamp->setToolTip(paired ? tr("Light each lamp in turn (its Board Log opens).")
+                                : tr("It has no feedback line: Feedback ▸ Pair first."));
+        connect(lamp, &QAction::triggered, this, [this, universe]() { emit lampTestRequested(universe); });
+    }
 
     QAction *log = menu->addAction(tr("Board Log…"));
     log->setObjectName(QStringLiteral("chipMenuBoardLog"));
     connect(log, &QAction::triggered, this, [this, universe]() { emit boardLogRequested(universe); });
 
-    menu->addSeparator();
-    QAction *setUp = menu->addAction(tr("Set Up…"));
-    setUp->setObjectName(QStringLiteral("chipMenuSetUp"));
-    connect(setUp, &QAction::triggered, this, [this, universe]() { emit setUpRequested(universe); });
+    if (live && m_doc->controlMap()->surfacePages()->pageSet(universe).isValid())
+    {
+        QMenu *pg = menu->addMenu(tr("Page"));
+        pg->setObjectName(QStringLiteral("chipMenuPage"));
+        fillPages(pg, universe);
+    }
+
+    // Its stop guard: Shift's, per board, or the two keys its own chord asks.
+    DeskRecord *desk = m_doc->deskRecord();
+    const QString profile = ip != nullptr && ip->plugin() != nullptr ? ip->profileName() : QString();
+    const SurfaceLayout layout = SurfaceLayout::forProfile(profile.isEmpty() ? bd->layoutName : profile);
+    if (desk != nullptr && layout.isValid() && !layout.stopChord().isEmpty())
+    {
+        const QString words = layout.guardedStopWords().isEmpty() ? tr("Two Keys Together") : layout.guardedStopWords();
+        QAction *g = menu->addAction(tr("Stop Needs %1").arg(words));
+        g->setObjectName(QStringLiteral("chipMenuStopGuard"));
+        g->setCheckable(true);
+        g->setChecked(true);
+        g->setEnabled(false);
+        g->setToolTip(tr("This board stops only with its two stop keys held together. There is no setting to make it one key."));
+    }
+    else if (desk != nullptr && layout.isValid() && layout.shiftChannel() != 0xFFFFFFFF)
+    {
+        ControlMap *cm = m_doc->controlMap();
+        const QString board = layout.profileName();
+        QAction *g = menu->addAction(tr("Stop Needs Shift"));
+        g->setObjectName(QStringLiteral("chipMenuStopGuard"));
+        g->setCheckable(true);
+        const int set = cm->shiftGuardStopSetting(board);
+        g->setChecked(set == ControlMap::GuardAuto ? layout.shiftGuardsStop() : set == ControlMap::GuardOn);
+        g->setToolTip(tr("On: STOP alone does nothing, Shift with STOP stops everything. Off: STOP is one key. "
+                         "Saved with this show, for this board only."));
+        connect(g, &QAction::triggered, this, [cm, board](bool on) {
+            cm->setShiftGuardStop(board, on ? ControlMap::GuardOn : ControlMap::GuardOff);
+        });
+    }
+
+    if (!bd->plugged && ap != nullptr)
+    {
+        menu->addSeparator();
+        QAction *rm = menu->addAction(tr("Remove from This Show"));
+        rm->setObjectName(QStringLiteral("chipMenuRemove"));
+        rm->setToolTip(tr("Take this unplugged board out of the show. Undo is offered."));
+        connect(rm, &QAction::triggered, this, [ap, universe]() { ap->removeFromShow(universe); });
+    }
     return menu;
 }
 
-void SurfaceChips::popupBoardMenu(quint32 universe)
+QMenu *SurfaceChips::menu()
 {
-    QToolButton *b = m_chips.value(universe);
-    if (b == nullptr)
-        return;
-    m_lastMenu = boardMenu(universe);
-    if (QMenu *menu = m_lastMenu)
+    if (m_boards.isEmpty())
+        return nullptr;
+    QMenu *menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("footerSurfacesMenu"));
+    menu->setToolTipsVisible(true);
+    for (const Board &b : std::as_const(m_boards))
     {
-        menu->setAttribute(Qt::WA_DeleteOnClose);
-        menu->popup(b->mapToGlobal(QPoint(0, b->height())));
+        QString title = b.name;
+        if (!b.plugged)
+            title = tr("%1 (Not Connected)").arg(b.name);
+        else if (b.conflict)
+            title = QStringLiteral("%1 %2").arg(warningGlyph(), b.name);
+        if (m_boards.size() > 1)
+            title = tr("%1 · Universe %2").arg(title).arg(b.universe + 1);
+        QMenu *sub = boardMenu(b.universe);
+        if (sub == nullptr)
+            continue;
+        sub->setTitle(title);
+        sub->setParent(menu, Qt::Popup);
+        QAction *a = menu->addMenu(sub);
+        a->setObjectName(QStringLiteral("chipBoard%1").arg(b.universe));
+        if (!b.problems.isEmpty())
+            a->setToolTip(b.problems.join(QLatin1Char('\n')));
+    }
+    menu->addSeparator();
+    QAction *desk = menu->addAction(tr("Desk Set-Up…"));
+    desk->setObjectName(QStringLiteral("chipMenuDeskSetUp"));
+    connect(desk, &QAction::triggered, this, [this]() { emit deskSetUpRequested(); });
+    return menu;
+}
+
+void SurfaceChips::popupMenu()
+{
+    if (m_chip == nullptr)
+        return;
+    m_lastMenu = menu();
+    if (QMenu *m = m_lastMenu)
+    {
+        m->setAttribute(Qt::WA_DeleteOnClose);
+        m->popup(m_chip->mapToGlobal(QPoint(0, m_chip->height())));
     }
 }
 
 bool SurfaceChips::eventFilter(QObject *watched, QEvent *event)
 {
-    if (event->type() == QEvent::ContextMenu)
+    if (watched == m_chip && event->type() == QEvent::ContextMenu)
     {
-        for (auto it = m_chips.constBegin(); it != m_chips.constEnd(); ++it)
-            if (it.value() == watched)
-            {
-                popupBoardMenu(it.key());
-                return true;
-            }
-    }
-    if (event->type() == QEvent::MouseButtonPress)
-    {
-        QMouseEvent *me = static_cast<QMouseEvent *>(event);
-        for (auto it = m_chips.constBegin(); it != m_chips.constEnd(); ++it)
-            if (it.value() == watched && me->button() == Qt::LeftButton && onPageName(it.key(), int(me->position().x())))
-            {
-                if (QMenu *menu = pageMenu(it.key()))
-                {
-                    menu->setAttribute(Qt::WA_DeleteOnClose);
-                    menu->popup(it.value()->mapToGlobal(QPoint(0, it.value()->height())));
-                    return true;
-                }
-            }
+        popupMenu();
+        return true;
     }
     return QWidget::eventFilter(watched, event);
 }
@@ -252,13 +365,14 @@ SurfaceChips::SurfaceChips(Doc *doc, QWidget *parent)
     connect(iom, &InputOutputMap::inputPatchChanged, this, queue);
     connect(iom, &InputOutputMap::profileChanged, this, queue);
     connect(iom, &InputOutputMap::universeAdded, this, queue);
+    connect(m_doc->controlMap(), &ControlMap::bindingsChanged, this, queue);
+    connect(m_doc->controlMap(), &ControlMap::shiftGuardsChanged, this, queue);
     connect(iom, &InputOutputMap::universeRemoved, this, queue);
     // A board unplugged (its patch kept offline) or back: its chip greys or lights.
     connect(iom, &InputOutputMap::offlinePatchesChanged, this, queue);
     connect(iom, &InputOutputMap::inputDeviceConnected, this, queue);
     connect(iom, &InputOutputMap::inputDeviceDisconnected, this, queue);
     connect(m_doc, &Doc::loaded, this, queue);
-    // "APC40 · Move": the page on now.
     SurfacePages *pages = m_doc->controlMap()->surfacePages();
     // A page change, a mixer board's Cues / Timeline switch and its bank: the chip lit for a second.
     auto flash = [this, queue](quint32 u) {
@@ -315,34 +429,38 @@ SurfaceChips::SurfaceChips(Doc *doc, QWidget *parent)
     rebuild();
 }
 
+
 void SurfaceChips::setChipHeight(int h)
 {
     m_height = h;
-    for (QToolButton *b : std::as_const(m_chips))
-        b->setFixedHeight(h);
-    for (QToolButton *b : std::as_const(m_menuButtons))
-        b->setFixedHeight(h);
-    if (m_unpluggedChip != nullptr)
-        m_unpluggedChip->setFixedHeight(h);
+    if (m_chip != nullptr)
+        m_chip->setFixedHeight(h);
+    if (m_menuButton != nullptr)
+        m_menuButton->setFixedHeight(h);
 }
 
 void SurfaceChips::rebuild()
 {
     m_queued = false;
-    qDeleteAll(m_chips);
-    m_chips.clear();
-    qDeleteAll(m_menuButtons);
-    m_menuButtons.clear();
-    delete m_unpluggedChip;
-    m_unpluggedChip = nullptr;
-    // An unplugged list open: it said what was; closed, a click opens the new one.
-    if (m_lastMenu != nullptr && m_lastMenu->objectName() == QLatin1String("footerSurfacesUnpluggedMenu"))
+    delete m_chip;
+    m_chip = nullptr;
+    delete m_menuButton;
+    m_menuButton = nullptr;
+    // A list open said what was; closed, the next click opens the new one.
+    if (m_lastMenu != nullptr && m_lastMenu->objectName() == QLatin1String("footerSurfacesMenu"))
         m_lastMenu->close();
+    m_boards.clear();
+    m_state = Normal;
     InputOutputMap *iom = m_doc->inputOutputMap();
-    /* A chip is a board's, not a universe's (the bench, build 5368: the
-       FaderPort's feedback unpatched and patched again, and the footer had
-       two FaderPort chips). A board is its plugin's line: two of one model
-       are two lines of one name, and two chips. */
+    SurfaceSetup *ss = m_doc->surfaceSetup();
+    SurfaceAutoPatch *ap = ss != nullptr ? ss->autoPatch() : nullptr;
+    SurfacePages *pages = m_doc->controlMap()->surfacePages();
+    QList<ControlOwners::Collision> collisions;
+    bool collisionsRead = false;
+
+    /* A board is its plugin's line, not a universe's (the bench, build 5368:
+       the FaderPort's feedback unpatched and patched again, and the footer
+       had two FaderPort chips). Two of one model are two lines of one name. */
     QList<InputPatch *> live;
     auto sameBoard = [](const InputPatch *a, const InputPatch *b) {
         return a->plugin() == b->plugin() && a->input() == b->input();
@@ -354,206 +472,141 @@ void SurfaceChips::rebuild()
         for (const InputPatch *seen : std::as_const(live))
             shown = shown || sameBoard(seen, ip);
         if (shown)
-            continue;       // on an earlier universe's chip already
+            continue;       // on an earlier universe's entry already
         live << ip;
         const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
-        QToolButton *b = new QToolButton(this);
-        b->setObjectName(QStringLiteral("footerSurface%1").arg(u));
-        b->setAutoRaise(true);
-        // A small controller glyph, so the chip reads as "a board".
-        b->setIcon(boardIcon(b->palette().color(QPalette::WindowText)));
-        b->setIconSize(QSize(14, 14));
-        b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setProperty("helpTopic", QStringLiteral("control-surfaces.md#the-surface-map"));
-        // In Operate the controls are the show's: the page is not said.
-        SurfacePages *pages = m_doc->controlMap()->surfacePages();
-        // The page is always said, in Operate too (where the controls are the show's: the tooltip says so).
-        // A mixer board says its mode and bank ("P1-M: Cues · 1-8"); else the page.
+        Board b;
+        b.universe = u;
+        b.name = layout.shortName();
+        b.layoutName = layout.name();
         const QString mode = m_doc->controlMap()->transport()->chipText(u);
-        const QString withPage = !mode.isEmpty() ? mode : pages->chipText(u);
-        b->setText(withPage.isEmpty() ? layout.shortName() : withPage);
-        QString tip = tr("%1 on Universe %2: click for its map (what each control does now); ▾ or a "
-                         "right-click for its menu (send to the board again, profile, feedback, lamp test, board log).")
-                          .arg(layout.name()).arg(u + 1);
-        if (!mode.isEmpty())
-            tip += QStringLiteral(" ") + tr("Its mode key (Shift with it in Operate) switches the transport and the "
-                                            "strips between Cues and the Timeline; Bank and Channel page the strips.");
-        else if (!withPage.isEmpty())
-            tip += QStringLiteral(" ") + (pages->isActive(u) ? tr("Click the page name to pick a page.")
-                                                             : tr("The page is on again in Design: in Operate the controls are the show's."));
-        /* A DAW running here that may drive this board too: the chip is
-           yellow, the words in its tooltip and the Board Log. */
-        const QString daw = m_doc->surfaceSetup() != nullptr ? m_doc->surfaceSetup()->dawWarning(u) : QString();
+        b.mode = !mode.isEmpty() ? mode : pages->chipText(u);
+        const QString daw = ss != nullptr ? ss->dawWarning(u) : QString();
         if (!daw.isEmpty())
-            tip = daw + QStringLiteral("\n") + tip;
-        b->setProperty("dawWarning", !daw.isEmpty());
-        if (!daw.isEmpty())
-            b->setIcon(boardIcon(QColor(0x1d, 0x1d, 0x1d)));     // dark on the yellow, in either theme
-        b->setToolTip(tip);
-        b->installEventFilter(this);
-        b->setAccessibleName(tr("Map of the %1").arg(layout.name()));
-        if (m_stopWarn.contains(u))
         {
-            b->setText(tr("%1 · One-Key STOP").arg(layout.shortName()));
-            b->setToolTip(tr("%1: STOP is one key. Connections ▸ Devices ▸ %1 ▸ Stop needs Shift").arg(layout.shortName())
-                          + QStringLiteral("\n") + tip);
+            b.conflict = true;
+            b.problems << daw;
         }
-        b->setStyleSheet(m_stopWarn.contains(u)
-                             ? (m_stopWarnLit ? QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; "
-                                                               "background: #b3261e; color: white; border-radius: 3px; }")
-                                              : QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; "
-                                                               "color: #b3261e; }"))
-                         : m_flash.contains(u)
-                             ? QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; "
-                                              "background: #5b4a9e; color: white; border-radius: 3px; }")
-                         : !daw.isEmpty()
-                             // Yellow with dark text: the same in a light and a dark theme.
-                             ? QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; "
-                                              "background: #f2c230; color: #1d1d1d; border-radius: 3px; }")
-                             : QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; }"));
-        if (m_height > 0)
-            b->setFixedHeight(m_height);
-        connect(b, &QToolButton::clicked, this, [this, u]() { emit mapRequested(u); });
-        m_box->addWidget(b);
-        m_chips.insert(u, b);
-        // The ▾ beside it: the board's menu (a right-click on the chip too).
-        QToolButton *m = new QToolButton(this);
-        m->setObjectName(QStringLiteral("footerSurfaceMenu%1").arg(u));
-        m->setAutoRaise(true);
-        m->setText(QStringLiteral("\u25BE"));
-        m->setCursor(Qt::PointingHandCursor);
-        m->setToolTip(tr("%1's menu: send to the board again, its profile and feedback, a lamp test, its board log.")
-                          .arg(layout.shortName()));
-        m->setAccessibleName(tr("Menu of the %1").arg(layout.name()));
-        m->setStyleSheet(QStringLiteral("QToolButton { padding: 0 4px 0 0; border: none; }"));
-        if (m_height > 0)
-            m->setFixedHeight(m_height);
-        connect(m, &QToolButton::clicked, this, [this, u]() { popupBoardMenu(u); });
-        m_box->addWidget(m);
-        m_menuButtons.insert(u, m);
-    }
-    /* A board unplugged: its universe keeps its patch (offline) and takes
-       it back when the board is plugged in again. The unplugged ones fold
-       into ONE grey chip after the live ones ("2 boards unplugged"; board
-       Q393 A): a click lists each with what it was set up as. Plugged back
-       in, a board's own chip comes back in its universe's place. */
-    m_unplugged.clear();
-    for (quint32 u = 0; u < iom->universesCount(); ++u)
-    {
-        Universe *uni = iom->universe(u);
-        if (uni == nullptr || m_chips.contains(u) || (iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr))
-            continue;
-        for (const Universe::OfflinePatch &op : uni->offlinePatches())
+        if (!collisionsRead)      // only with a board to say it of
         {
-            if (op.tag != Universe::InputPatchTag || op.uid.isEmpty())
+            collisions = ControlOwners::collisions(m_doc);
+            collisionsRead = true;
+        }
+        int clashes = 0;
+        for (const ControlOwners::Collision &c : collisions)
+            clashes += c.universe == u ? 1 : 0;
+        if (clashes > 0)
+        {
+            b.conflict = true;
+            b.problems << tr("%n control(s) on universe %1 have two jobs (Connections ▸ Control surfaces ▸ Who has it now).", nullptr, clashes)
+                              .arg(u + 1);
+        }
+        m_boards << b;
+    }
+    /* A board unplugged keeps its patch (offline) and takes it back when it
+       is plugged in again. Only one the show uses is listed (one holding just
+       its automatic set-up is not worth the room, board Q393). */
+    if (ap != nullptr)
+        for (quint32 u : ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedUsed))
+        {
+            Universe *uni = iom->universe(u);
+            if (uni == nullptr)
                 continue;
-            /* The board connected and live on another universe is not
-               unplugged: an older record of it, not a second board. One
-               live of the same name that was here when it went (another of
-               one model) is another board: its record still counts. */
-            bool liveElsewhere = false;
-            for (quint32 v : SurfaceMaps::surfaceUniverses(m_doc))
+            for (const Universe::OfflinePatch &op : uni->offlinePatches())
             {
-                const InputPatch *ip = iom->inputPatch(v);
-                if (ip->plugin() == nullptr || ip->plugin()->name() != op.plugin || ip->inputName() != op.uid)
+                if (op.tag != Universe::InputPatchTag || op.uid.isEmpty())
                     continue;
-                // A twin: by its device id where the plugin has one, else by where it stayed live.
-                const bool twin = ip->deviceId() != 0 ? op.notTheDevice.contains(ip->deviceId())
-                                                      : op.twinsLiveOn.contains(v);
-                if (!twin)
-                    liveElsewhere = true;
+                const SurfaceLayout layout = SurfaceLayout::forProfile(op.profile);
+                if (!layout.isValid())
+                    continue;
+                Board b;
+                b.universe = u;
+                b.plugged = false;
+                b.missing = true;
+                b.name = layout.shortName();
+                b.layoutName = layout.name();
+                b.problems << tr("not connected (universe %1, set up as %2): plug it in, or remove it from this show.")
+                                  .arg(u + 1).arg(op.profile);
+                m_boards << b;
+                break;
             }
-            if (liveElsewhere)
-                continue;
-            const SurfaceLayout layout = SurfaceLayout::forProfile(op.profile);
-            if (!layout.isValid())
-                continue;
-            // Each universe's record is a board (twins are two records of one name).
-            m_unplugged << Unplugged{ u, layout.shortName(), layout.name(), op.plugin, op.uid, op.profile };
-            break;
         }
-    }
-    if (!m_unplugged.isEmpty())
+    std::sort(m_boards.begin(), m_boards.end(), [](const Board &a, const Board &b) { return a.universe < b.universe; });
+    if (m_boards.isEmpty())
     {
-        QToolButton *b = new QToolButton(this);
-        b->setObjectName(QStringLiteral("footerSurfacesUnplugged"));
-        b->setAutoRaise(true);
-        const QColor grey = b->palette().color(QPalette::Disabled, QPalette::WindowText);
-        b->setIcon(boardIcon(grey));
-        b->setIconSize(QSize(14, 14));
-        b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setProperty("helpTopic", QStringLiteral("control-surfaces.md#the-surface-map"));
-        b->setProperty("notConnected", true);
-        // A state, as the Desk chip says one, not a command.
-        b->setText(unpluggedText());
-        QStringList names;
-        for (const Unplugged &x : std::as_const(m_unplugged))
-            names << tr("%1 (universe %2)").arg(x.device).arg(x.universe + 1);
-        b->setToolTip(tr("Not connected: %1. Each universe keeps its patch and takes it back by itself when "
-                         "its board is plugged in again; click for the list.").arg(names.join(QStringLiteral(", "))));
-        b->setAccessibleName(unpluggedText());
-        b->setStyleSheet(QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; color: %1; }")
-                             .arg(grey.name()));
-        if (m_height > 0)
-            b->setFixedHeight(m_height);
-        connect(b, &QToolButton::clicked, this, [this]() {
-            m_lastMenu = unpluggedMenu();
-            if (QMenu *menu = m_lastMenu)
-            {
-                menu->setAttribute(Qt::WA_DeleteOnClose);
-                if (m_unpluggedChip != nullptr)
-                    menu->popup(m_unpluggedChip->mapToGlobal(QPoint(0, m_unpluggedChip->height())));
-            }
-        });
-        m_box->addWidget(b);
-        m_unpluggedChip = b;
+        setVisible(false);
+        return;
     }
-    setVisible(!m_chips.isEmpty() || m_unpluggedChip != nullptr);
-}
-
-QString SurfaceChips::unpluggedText() const
-{
-    if (m_unplugged.isEmpty())
-        return QString();
-    // Named as the notice and the Desk chip name it: its port ("APC40 mkII").
-    if (m_unplugged.size() == 1)
-        return tr("1 board unplugged: %1").arg(m_unplugged.first().device);
-    return tr("%1 boards unplugged").arg(m_unplugged.size());
-}
-
-QStringList SurfaceChips::unpluggedLines() const
-{
-    DeskRecord *desk = m_doc->deskRecord();
-    QStringList out;
-    for (const Unplugged &x : m_unplugged)
+    for (const Board &b : std::as_const(m_boards))
     {
-        // The desk's roles waiting on this universe (DeskRecord::rolesOn(): its last universe first).
-        QStringList roles;
-        if (desk != nullptr)
-            for (DeskRecord::Role r : desk->rolesOn(x.universe))
-                roles << DeskRecord::roleName(r);
-        QString line = tr("%1: universe %2, set up as %3")
-                           .arg(x.device).arg(x.universe + 1).arg(x.profile);
-        if (!roles.isEmpty())
-            line += tr("; this computer's %1").arg(roles.join(QStringLiteral(", ")));
-        out << line;
+        if (b.missing)
+            m_state = Missing;
+        else if (b.conflict && m_state != Missing)
+            m_state = Conflict;
     }
-    return out;
-}
+    // A one-key STOP (board Q392) is a red warning of its own.
+    const bool stopRed = !m_stopWarn.isEmpty();
+    if (stopRed && m_state == Normal)
+        m_state = Missing;
+    const bool flashing = !m_flash.isEmpty();
 
-QMenu *SurfaceChips::unpluggedMenu()
-{
-    if (m_unplugged.isEmpty())
-        return nullptr;
-    QMenu *menu = new QMenu(this);
-    menu->setObjectName(QStringLiteral("footerSurfacesUnpluggedMenu"));
-    menu->setToolTipsVisible(true);
-    for (const QString &line : unpluggedLines())
+    QToolButton *b = new QToolButton(this);
+    b->setObjectName(QStringLiteral("footerSurfaces1"));
+    b->setAutoRaise(true);
+    b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    b->setIconSize(QSize(14, 14));
+    b->setCursor(Qt::PointingHandCursor);
+    b->setProperty("helpTopic", QStringLiteral("control-surfaces.md#the-surface-map"));
+    b->setProperty("surfaceState", m_state == Missing ? QStringLiteral("missing")
+                                   : m_state == Conflict ? QStringLiteral("conflict") : QStringLiteral("ok"));
+    b->setProperty("notConnected", m_state == Missing && !stopRed);
+    b->setText(m_state == Normal ? chipText() : warningGlyph() + QLatin1Char(' ') + chipText());
+    b->setToolTip(hoverText());
+    b->setAccessibleName(m_state == Normal ? tr("Control surfaces: %1").arg(chipText())
+                         : tr("Control surfaces: %1, needs attention").arg(chipText()));
+    const QString base = QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; ");
+    const bool blinkLit = m_stopWarnLit;
+    QString style;
+    if (m_state == Missing)
     {
-        QAction *a = menu->addAction(line);
-        a->setEnabled(false);       // a state to read: it comes back by itself when plugged in
+        // Red; a one-key STOP blinks.
+        style = (!stopRed || blinkLit) ? base + QStringLiteral("background: #b3261e; color: white; border-radius: 3px; }")
+                                       : base + QStringLiteral("color: #b3261e; }");
     }
-    return menu;
+    else if (m_state == Conflict)
+        style = base + QStringLiteral("background: #f2c230; color: #1d1d1d; border-radius: 3px; }");   // the same in either theme
+    else if (flashing)
+        style = base + QStringLiteral("background: #5b4a9e; color: white; border-radius: 3px; }");
+    else
+        style = base + QStringLiteral("}");
+    b->setStyleSheet(style);
+    const QColor ink = m_state == Conflict ? QColor(0x1d, 0x1d, 0x1d)
+                       : (m_state == Missing && (!stopRed || blinkLit)) || flashing ? QColor(Qt::white)
+                       : b->palette().color(QPalette::WindowText);
+    b->setIcon(boardIcon(ink));
+    if (m_height > 0)
+        b->setFixedHeight(m_height);
+    b->installEventFilter(this);
+    connect(b, &QToolButton::clicked, this, [this]() {
+        emit mapRequested(m_boards.size() == 1 ? m_boards.first().universe : UINT_MAX);
+    });
+    m_box->addWidget(b);
+    m_chip = b;
+
+    // The arrow beside it: every board's menu (a right-click on the chip too).
+    QToolButton *m = new QToolButton(this);
+    m->setObjectName(QStringLiteral("footerSurfacesMenuButton"));
+    m->setAutoRaise(true);
+    m->setText(QStringLiteral("▾"));
+    m->setCursor(Qt::PointingHandCursor);
+    m->setToolTip(tr("Every control surface set up on this show: its map, send to the board again, profile, "
+                     "feedback, lamp test, board log and stop guard; Desk Set-Up."));
+    m->setAccessibleName(tr("Menu of the control surfaces"));
+    m->setStyleSheet(QStringLiteral("QToolButton { padding: 0 4px 0 0; border: none; }"));
+    if (m_height > 0)
+        m->setFixedHeight(m_height);
+    connect(m, &QToolButton::clicked, this, [this]() { popupMenu(); });
+    m_box->addWidget(m);
+    m_menuButton = m;
+    setVisible(true);
 }

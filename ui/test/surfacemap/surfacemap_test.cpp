@@ -29,6 +29,10 @@
 #include <QDir>
 #include <QStatusBar>
 #include <QCheckBox>
+#include <QToolTip>
+#include <QPainter>
+#include <QRadioButton>
+#include <QPointer>
 #include <QtTest>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -45,6 +49,7 @@
 #include "controlsurfacespanel.h"
 #include "desksetuppanel.h"
 #include "surfacechips.h"
+#include "newboarddialog.h"
 #include "surfacemap.h"
 #include "track.h"
 #include "show.h"
@@ -752,11 +757,11 @@ void SurfaceMap_Test::aBoardWithNoLayoutFallsBackToTheRows()
     QVERIFY(chips.isHidden());
 }
 
-/* Two FaderPorts: one port name, no device id (MIDI). One unplugged: the
-   footer keeps the other's chip and shows the gone one in the grey chip --
-   it is not taken for an old record of the live one, and its universe is
-   not moved onto the other's line. Its list names no desk role the live
-   one holds. */
+/* Two FaderPorts: one port name, no device id (MIDI). One unplugged that
+   holds only its automatic set-up: the footer keeps the other's name and
+   lists no ghost (board Q399). It is not taken for an old record of the
+   live one either, and its universe is not moved onto the other's line.
+   Used by the show, it is listed as missing: red. */
 void SurfaceMap_Test::twoBoardsOfOneNameOneUnpluggedIsGrey()
 {
     const QString fp2 = QStringLiteral("PreSonus FP2");
@@ -772,33 +777,25 @@ void SurfaceMap_Test::twoBoardsOfOneNameOneUnpluggedIsGrey()
     chips.show();
     settle();
     QCOMPARE(chips.universes(), QList<quint32>({ 0, 1 }));
-    auto grey = [&chips]() -> QToolButton * {
-        QToolButton *b = chips.findChild<QToolButton *>(QStringLiteral("footerSurfacesUnplugged"));
-        return b != nullptr && b->isVisibleTo(&chips) ? b : nullptr;
-    };
-    QVERIFY(grey() == nullptr);
+    QCOMPARE(chips.chip()->text(), QStringLiteral("2 Surfaces"));
+    QCOMPARE(chips.state(), SurfaceChips::Normal);
 
     QVERIFY(two.unplug());
     settle();
     InputOutputMap *iom = m_doc->inputOutputMap();
     QVERIFY2(iom->inputPatch(1) == nullptr || iom->inputPatch(1)->plugin() == nullptr,
              "the unplugged FaderPort's universe was moved onto the other's line");
+    // Default only: no ghost, and no alarm.
+    QCOMPARE(m_doc->surfaceSetup()->autoPatch()->boardState(1), SurfaceAutoPatch::BoardUnpluggedDefaultOnly);
     QCOMPARE(chips.universes(), QList<quint32>({ 0 }));
-    QVERIFY2(grey() != nullptr, "the unplugged twin is not in the footer");
-    QCOMPARE(grey()->text(), QStringLiteral("1 board unplugged: PreSonus FP2"));
-    const QStringList lines = chips.unpluggedLines();
-    QCOMPARE(int(lines.size()), 1);
-    QVERIFY2(lines.first().contains(QStringLiteral("universe 2")), qPrintable(lines.first()));
-    for (DeskRecord::Role r : desk->rolesOn(0))
-        QVERIFY2(!lines.first().contains(DeskRecord::roleName(r)),
-                 qPrintable(QStringLiteral("the live FaderPort's %1 listed under the unplugged one: %2")
-                                .arg(DeskRecord::roleName(r), lines.first())));
+    QCOMPARE(chips.chip()->text(), QStringLiteral("FaderPort"));
+    QCOMPARE(chips.state(), SurfaceChips::Normal);
 
-    // Back: two live chips, no grey one.
+    // Back: two live boards again.
     QVERIFY(two.replug());
     settle();
     QCOMPARE(chips.universes(), QList<quint32>({ 0, 1 }));
-    QVERIFY(grey() == nullptr);
+    QCOMPARE(chips.chip()->text(), QStringLiteral("2 Surfaces"));
 }
 
 /* One board patched to two universes on purpose: unplugged and back, it
@@ -830,20 +827,21 @@ void SurfaceMap_Test::oneBoardOnTwoUniversesComesBackOnBoth()
     }
 }
 
-/* The grey chip keeps the footer's line height, as the others do. */
+/* The one chip and its arrow keep the footer's line height. */
 void SurfaceMap_Test::theUnpluggedChipKeepsTheFootersHeight()
 {
     SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
     QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
     SurfaceChips chips(m_doc);
     chips.show();
-    QVERIFY(apc.unplug());
     settle();
-    QToolButton *b = chips.findChild<QToolButton *>(QStringLiteral("footerSurfacesUnplugged"));
-    QVERIFY(b != nullptr);
     chips.setChipHeight(23);
-    QCOMPARE(b->maximumHeight(), 23);
-    QCOMPARE(b->minimumHeight(), 23);
+    QCOMPARE(chips.chip()->maximumHeight(), 23);
+    QCOMPARE(chips.chip()->minimumHeight(), 23);
+    QCOMPARE(chips.menuButton()->maximumHeight(), 23);
+    // It survives a rebuild (a board came or went).
+    chips.rebuild();
+    QCOMPARE(chips.chip()->maximumHeight(), 23);
 }
 
 void SurfaceMap_Test::theFooterChipOpensItsMap()
@@ -856,13 +854,24 @@ void SurfaceMap_Test::theFooterChipOpensItsMap()
     SurfaceChips chips(m_doc);
     settle();
     QCOMPARE(chips.universes(), QList<quint32>({ 0, 1 }));
-    // Each with the surface page on now (Design).
-    QCOMPARE(chips.chip(0)->text(), QStringLiteral("APC40 · Move"));
-    QCOMPARE(chips.chip(1)->text(), QStringLiteral("MaizeDMX · Colour"));
+    // One chip for both; each board's page is in the hover.
+    QCOMPARE(chips.chip()->text(), QStringLiteral("2 Surfaces"));
+    QVERIFY2(chips.hoverText().contains(QStringLiteral("APC40")) && chips.hoverText().contains(QStringLiteral("Move")),
+             qPrintable(chips.hoverText()));
+    QVERIFY2(chips.hoverText().contains(QStringLiteral("MaizeDMX")) && chips.hoverText().contains(QStringLiteral("Colour")),
+             qPrintable(chips.hoverText()));
     QSignalSpy asked(&chips, &SurfaceChips::mapRequested);
-    chips.chip(1)->click();
+    chips.chip()->click();
+    QCOMPARE(asked.count(), 1);
+    QCOMPARE(asked.first().first().toUInt(), UINT_MAX);     // two boards: the list, not one map
+    // The menu's Map opens that board's.
+    QMenu *menu = chips.boardMenu(1);
+    QVERIFY(menu != nullptr);
+    asked.clear();
+    menu->actions().first()->trigger();
     QCOMPARE(asked.count(), 1);
     QCOMPARE(asked.first().first().toUInt(), 1u);
+    delete menu;
 
     // Its map, scrolled to in the page.
     QScrollArea scroll;
@@ -984,7 +993,7 @@ void SurfaceMap_Test::theFaderPortChipIsInTheFooterAtSmallSizes()
         SurfaceChips *chips = app.m_statusSurfaceChips;
         QVERIFY(chips != nullptr);
         QVERIFY2(chips->isVisibleTo(app.statusBar()), qPrintable(QStringLiteral("no chip at %1").arg(size.width())));
-        QToolButton *chip = chips->chip(0);
+        QToolButton *chip = chips->chip();
         QVERIFY(chip != nullptr);
         QCOMPARE(chip->text(), QStringLiteral("FaderPort"));
         const QRect where(chip->mapTo(app.statusBar(), QPoint(0, 0)), chip->size());
@@ -1249,12 +1258,10 @@ void SurfaceMap_Test::aFooterClickNeverGoesLive()
     QCOMPARE(doc->mode(), Doc::Design);
     // (The footer has no Design/Operate chip: nothing there to click into Operate.)
     // A board's chip does not take the show live either (it opens a map).
-    for (quint32 u : app.m_statusSurfaceChips->universes())
-    {
-        app.m_statusSurfaceChips->chip(u)->click();
-        settle();
-        QCOMPARE(doc->mode(), Doc::Design);
-    }
+    QVERIFY(app.m_statusSurfaceChips->chip() != nullptr);
+    app.m_statusSurfaceChips->chip()->click();
+    settle();
+    QCOMPARE(doc->mode(), Doc::Design);
 }
 
 void SurfaceMap_Test::aSurfaceChipReadsAsABoard()
@@ -1264,12 +1271,12 @@ void SurfaceMap_Test::aSurfaceChipReadsAsABoard()
     QVERIFY2(fp.plug(), qPrintable(fp.lastError()));
     SurfaceChips chips(m_doc);
     settle();
-    QToolButton *chip = chips.chip(0);
+    QToolButton *chip = chips.chip();
     QVERIFY(chip != nullptr);
     QVERIFY2(!chip->icon().isNull(), "no controller glyph on the chip");
     QCOMPARE(chip->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
     QCOMPARE(chip->text(), QStringLiteral("FaderPort"));
-    QVERIFY(chip->toolTip().contains("click for its map"));
+    QVERIFY(chip->toolTip().contains("Click for the map"));
 }
 
 void SurfaceMap_Test::aChipOpensOnlyItsBoard()
@@ -1457,10 +1464,12 @@ void SurfaceMap_Test::operateWarnsOfAStopThatIsOneKey()
              qPrintable(app.statusBar()->currentMessage()));
     QVERIFY(chips->warnsStop(1));
     QVERIFY(!chips->warnsStop(0));
-    QToolButton *chip64 = chips->chip(1);
+    QToolButton *chip64 = chips->chip();
     QVERIFY(chip64 != nullptr && chip64->isVisible());
-    QCOMPARE(chip64->text(), QStringLiteral("APC64 · One-Key STOP"));
-    QVERIFY(chips->chip(0) != nullptr && !chips->chip(0)->text().contains(QStringLiteral("STOP")));
+    // The one chip: red with the sign (never colour alone), and its hover says why.
+    QCOMPARE(chips->state(), SurfaceChips::Missing);
+    QVERIFY2(chip64->text().startsWith(SurfaceChips::warningGlyph()), qPrintable(chip64->text()));
+    QVERIFY2(chips->hoverText().contains(QStringLiteral("STOP is one key")), qPrintable(chips->hoverText()));
     if (!qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
     {
         const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -1470,7 +1479,8 @@ void SurfaceMap_Test::operateWarnsOfAStopThatIsOneKey()
     }
     // It blinks, then goes: the chip is its own again.
     QTRY_VERIFY_WITH_TIMEOUT(!chips->warnsStop(1), SurfaceChips::kStopWarnMs + 3000);
-    QVERIFY(!chips->chip(1)->text().contains(QStringLiteral("STOP")));
+    QTRY_COMPARE_WITH_TIMEOUT(chips->state(), SurfaceChips::Normal, 2000);
+    QVERIFY(!chips->chip()->text().startsWith(SurfaceChips::warningGlyph()));
     doc->setMode(Doc::Design);
     settle();
 }
@@ -1508,7 +1518,8 @@ void SurfaceMap_Test::theApcMiniMk2IsDrawnAndAnOlderCopyIsSaid()
     ControlSurfacesPanel hub(m_doc);
     settle();
     QCOMPARE(chips.universes(), QList<quint32>({ 0 }));
-    QCOMPARE(chips.chip(0)->text(), QStringLiteral("APC mini \u00B7 Colour"));
+    QCOMPARE(chips.chip()->text(), QStringLiteral("APC mini"));
+    QVERIFY2(chips.hoverText().contains(QStringLiteral("Colour")), qPrintable(chips.hoverText()));
     SurfaceMapView *mv = hub.surfaceMaps()->view(0);
     QVERIFY(mv != nullptr);
     QCOMPARE(mv->layout().roleOn(240), QStringLiteral("go"));
@@ -1925,18 +1936,18 @@ void SurfaceMap_Test::pagesHaveKeysTheMapChooses()
     QCOMPARE(pages->stepKey(0, -1), nudge);
 
     // The chip says the page, in Operate too, and its page name picks one.
-    QCOMPARE(chips.chip(0)->text(), QStringLiteral("APC40 · %1").arg(pages->pageName(0)));
+    QVERIFY2(chips.hoverText().contains(pages->pageName(0)), qPrintable(chips.hoverText()));
     m_doc->setMode(Doc::Operate);
     settle();
-    QVERIFY(chips.chip(0)->text().contains(pages->pageName(0)));
+    QVERIFY(chips.hoverText().contains(pages->pageName(0)));
     m_doc->setMode(Doc::Design);
     settle();
     // A page change lights the chip for a moment, and the text is the new page (no lamps, no screen needed).
     pages->setPage(0, 1);
     settle();
     QVERIFY(chips.isFlashing(0));
-    QCOMPARE(chips.chip(0)->text(), QStringLiteral("APC40 · %1").arg(pages->pageName(0)));
-    QVERIFY(chips.chip(0)->styleSheet().contains(QStringLiteral("5b4a9e")));
+    QVERIFY(chips.hoverText().contains(pages->pageName(0)));
+    QVERIFY(chips.chip()->styleSheet().contains(QStringLiteral("5b4a9e")));
     QTRY_VERIFY_WITH_TIMEOUT(!chips.isFlashing(0), 2500);
     QMenu *menu = chips.pageMenu(0);
     QVERIFY(menu != nullptr);
@@ -1944,13 +1955,18 @@ void SurfaceMap_Test::pagesHaveKeysTheMapChooses()
     menu->actions().last()->trigger();
     QCOMPARE(pages->page(0), count - 1);
     delete menu;
+    // The page menu is in the board's submenu (Page), the chip's click opens the map.
+    QMenu *board = chips.boardMenu(0);
+    QVERIFY(board != nullptr);
+    QAction *pageAction = nullptr;
+    for (QAction *a : board->actions())
+        if (a->menu() != nullptr && a->menu()->objectName() == QLatin1String("chipMenuPage"))
+            pageAction = a;
+    QVERIFY(pageAction != nullptr);
+    QCOMPARE(int(pageAction->menu()->actions().size()), count);
+    delete board;
     QSignalSpy asked(&chips, &SurfaceChips::mapRequested);
-    QToolButton *chip = chips.chip(0);
-    QTest::mouseClick(chip, Qt::LeftButton, Qt::NoModifier, QPoint(chip->width() - 10, chip->height() / 2));
-    QCOMPARE(asked.count(), 0);     // on the page name: the menu, not the map
-    while (QWidget *pop = QApplication::activePopupWidget())
-        pop->close();
-    QTest::mouseClick(chip, Qt::LeftButton, Qt::NoModifier, QPoint(4, chip->height() / 2));
+    chips.chip()->click();
     QCOMPARE(asked.count(), 1);
 }
 
@@ -3222,7 +3238,7 @@ void SurfaceMap_Test::aDawRunningTurnsTheChipYellow()
     SurfaceChips *chips = new SurfaceChips(m_doc, &host);
     lay->addWidget(chips, 0, Qt::AlignRight);
     settle();
-    QToolButton *chip = chips->chip(0);
+    QToolButton *chip = chips->chip();
     QVERIFY(chip != nullptr);
     const QString text = chip->text();
     QVERIFY(ss->dawWarning(0).isEmpty());
@@ -3235,11 +3251,13 @@ void SurfaceMap_Test::aDawRunningTurnsTheChipYellow()
              QStringLiteral("P1-M: Logic Pro is running and may also drive this board. Quit it, or remove the "
                             "board in Logic Pro's Control Surfaces Setup."));
     settle();
-    chip = chips->chip(0);
-    QVERIFY(chip->property("dawWarning").toBool());
-    QCOMPARE(chip->text(), text);                           // no words added to the footer
+    chip = chips->chip();
+    QCOMPARE(chips->state(), SurfaceChips::Conflict);
+    QCOMPARE(chip->property("surfaceState").toString(), QStringLiteral("conflict"));
+    // Yellow, and the sign ahead of the same words: never colour alone.
+    QCOMPARE(chip->text(), SurfaceChips::warningGlyph() + QStringLiteral(" ") + text);
     QVERIFY2(chip->styleSheet().contains(QStringLiteral("#f2c230")), qPrintable(chip->styleSheet()));
-    QVERIFY2(chip->toolTip().startsWith(ss->dawWarning(0)), qPrintable(chip->toolTip()));
+    QVERIFY2(chip->toolTip().contains(ss->dawWarning(0)), qPrintable(chip->toolTip()));
     QVERIFY2(ss->boardLog()->text(0).contains(QStringLiteral("Logic Pro is running")),
              qPrintable(ss->boardLog()->text(0)));
     // Windows' names and the others are known too.
@@ -3276,7 +3294,8 @@ void SurfaceMap_Test::aDawRunningTurnsTheChipYellow()
     processes.removeLast();
     QTRY_VERIFY_WITH_TIMEOUT(ss->dawWarning(0).isEmpty(), 2000);
     settle();
-    QVERIFY(!chips->chip(0)->property("dawWarning").toBool());
+    QCOMPARE(chips->state(), SurfaceChips::Normal);
+    QCOMPARE(chips->chip()->text(), text);
     QVERIFY(ss->boardLog()->text(0).contains(QStringLiteral("No DAW that may drive this board is running now.")));
     ss->setProcessLister(nullptr);
 }
@@ -3369,14 +3388,15 @@ void SurfaceMap_Test::theChipMenuDoesWhatTheBoardNeeds()
     QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
     SurfaceChips chips(m_doc);
     settle();
-    QToolButton *mark = chips.menuButton(0);
+    QToolButton *mark = chips.menuButton();
     QVERIFY(mark != nullptr);
     QCOMPARE(mark->text(), QStringLiteral("▾"));
-    // The chip's own text is as it was; a click on it still opens the map.
-    QCOMPARE(chips.chip(0)->text(), QStringLiteral("APC40 · Move"));
+    // One board: its name; a click on it opens its map.
+    QCOMPARE(chips.chip()->text(), QStringLiteral("APC40"));
     QSignalSpy map(&chips, &SurfaceChips::mapRequested);
-    chips.chip(0)->click();
+    chips.chip()->click();
     QCOMPARE(map.count(), 1);
+    QCOMPARE(map.first().first().toUInt(), 0u);
 
     std::unique_ptr<QMenu> menu(chips.boardMenu(0));
     QVERIFY(menu != nullptr);
@@ -3384,8 +3404,11 @@ void SurfaceMap_Test::theChipMenuDoesWhatTheBoardNeeds()
     for (QAction *a : menu->actions())
         if (!a->isSeparator())
             titles << a->text();
-    QCOMPARE(titles, QStringList({ "Map", "Send to Board Again", "Profile", "Feedback", "Lamp Test",
-                                   QString::fromUtf8("Board Log…"), QString::fromUtf8("Set Up…") }));
+    QCOMPARE(titles.mid(0, 6), QStringList({ "Map", "Send to Board Again", "Profile", "Feedback", "Lamp Test",
+                                             QString::fromUtf8("Board Log…") }));
+    QVERIFY2(titles.contains(QStringLiteral("Page")), qPrintable(titles.join('|')));
+    QVERIFY2(titles.contains(QStringLiteral("Stop Needs Shift")), qPrintable(titles.join('|')));
+    QVERIFY2(!titles.contains(QStringLiteral("Remove from This Show")), "a plugged-in board cannot be removed");
     // Send to Board Again: its Ableton mode, out of its port, and its lamps.
     QAction *again0 = menuAction(menu.get(), "chipMenuSendAgain");
     QVERIFY2(again0->isEnabled() && again0->toolTip().contains(QStringLiteral("init (Ableton mode)"))
@@ -3423,22 +3446,391 @@ void SurfaceMap_Test::theChipMenuDoesWhatTheBoardNeeds()
     // Board Log… and Lamp Test ask for their windows.
     QSignalSpy log(&chips, &SurfaceChips::boardLogRequested);
     QSignalSpy test(&chips, &SurfaceChips::lampTestRequested);
-    QSignalSpy setUp(&chips, &SurfaceChips::setUpRequested);
+    QSignalSpy deskSetUp(&chips, &SurfaceChips::deskSetUpRequested);
     std::unique_ptr<QMenu> third(chips.boardMenu(0));
     menuAction(third.get(), "chipMenuBoardLog")->trigger();
     menuAction(third.get(), "chipMenuLampTest")->trigger();
-    menuAction(third.get(), "chipMenuSetUp")->trigger();
     QCOMPARE(log.count(), 1);
     QCOMPARE(test.count(), 1);
-    QCOMPARE(setUp.count(), 1);
-    // A right-click on the chip opens the same menu.
-    QContextMenuEvent ctx(QContextMenuEvent::Mouse, QPoint(4, 4), chips.chip(0)->mapToGlobal(QPoint(4, 4)));
-    QApplication::sendEvent(chips.chip(0), &ctx);
+    // A right-click on the chip opens the whole menu: each board a submenu, then Desk Set-Up….
+    QContextMenuEvent ctx(QContextMenuEvent::Mouse, QPoint(4, 4), chips.chip()->mapToGlobal(QPoint(4, 4)));
+    QApplication::sendEvent(chips.chip(), &ctx);
     QVERIFY(chips.lastMenu() != nullptr);
-    QCOMPARE(chips.lastMenu()->objectName(), QStringLiteral("footerSurfaceMenu0"));
+    QCOMPARE(chips.lastMenu()->objectName(), QStringLiteral("footerSurfacesMenu"));
+    QAction *desk = menuAction(chips.lastMenu(), "chipMenuDeskSetUp");
+    QVERIFY(desk != nullptr);
+    QCOMPARE(desk->text(), QString::fromUtf8("Desk Set-Up…"));
+    desk->trigger();
+    QCOMPARE(deskSetUp.count(), 1);
     chips.lastMenu()->close();
     m_stub->m_hasFeedback = false;
     m_stub->m_acceptShowControl = false;
+}
+
+/* Board Q399: the one chip says the board's name -- "MaizeDMX", never its
+   port's "USB2.0-MIDI Port 1" -- and "N Surfaces" for two or more. With
+   nothing wrong its hover lists the boards and their modes. */
+void SurfaceMap_Test::theOneChipNamesTheBoardNotItsPort()
+{
+    SurfaceChips chips(m_doc);
+    QVERIFY(chips.chip() == nullptr);
+    QVERIFY(chips.isHidden());
+    SimMidiDevice maize(m_doc, m_stub, QStringLiteral("USB2.0-MIDI Port 1"), 0, kMaize,
+                        profile("MaizeDMX-Playback-Controller.qxi"));
+    QVERIFY2(maize.plug(), qPrintable(maize.lastError()));
+    settle();
+    QVERIFY(chips.chip() != nullptr);
+    QCOMPARE(chips.chip()->text(), QStringLiteral("MaizeDMX"));
+    QVERIFY2(!chips.chip()->text().contains(QStringLiteral("USB")), qPrintable(chips.chip()->text()));
+    QCOMPARE(chips.state(), SurfaceChips::Normal);
+    QVERIFY(!chips.chip()->text().contains(SurfaceChips::warningGlyph()));
+    QVERIFY(chips.chip()->styleSheet().contains(QStringLiteral("background")) == false);
+    // Nothing wrong: the boards and their modes.
+    QVERIFY2(chips.hoverText().contains(QStringLiteral("MaizeDMX (universe 1)")) && chips.hoverText().contains(QStringLiteral("Colour")),
+             qPrintable(chips.hoverText()));
+    QCOMPARE(chips.chip()->toolTip(), chips.hoverText());
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 1, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    settle();
+    QCOMPARE(chips.chip()->text(), QStringLiteral("2 Surfaces"));
+    QVERIFY(chips.hoverText().contains(QStringLiteral("APC40 (universe 2)")));
+    QVERIFY(chips.hoverText().contains(QStringLiteral("MaizeDMX (universe 1)")));
+}
+
+/* RED (with the sign) when a board configured for this computer is missing:
+   unplugged and used by the show. One that holds only its automatic set-up is
+   not worth a word. */
+void SurfaceMap_Test::aMissingBoardTheShowUsesTurnsTheChipRed()
+{
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SurfaceChips chips(m_doc);
+    chips.show();
+    settle();
+    QVERIFY(apc.unplug());
+    settle();
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    // Default only: not listed, nothing red (and no chip at all with no other board).
+    QCOMPARE(ap->boardState(0), SurfaceAutoPatch::BoardUnpluggedDefaultOnly);
+    QVERIFY(chips.universes().isEmpty());
+    QVERIFY(chips.chip() == nullptr);
+    // The show gives it a job: used, so missing.
+    m_doc->controlMap()->setBinding(ControlMap::Binding(0, 100, ControlMap::job(ControlMap::BlackoutTarget),
+                                                       ControlMap::StartOnly));
+    settle();
+    QCOMPARE(ap->boardState(0), SurfaceAutoPatch::BoardUnpluggedUsed);
+    QCOMPARE(chips.universes(), QList<quint32>({ 0 }));
+    QCOMPARE(chips.state(), SurfaceChips::Missing);
+    QToolButton *chip = chips.chip();
+    QVERIFY(chip != nullptr && chip->isVisibleTo(&chips));
+    QCOMPARE(chip->text(), SurfaceChips::warningGlyph() + QStringLiteral(" APC40"));      // never colour alone
+    QVERIFY2(chip->styleSheet().contains(QStringLiteral("#b3261e")), qPrintable(chip->styleSheet()));
+    QVERIFY2(chips.hoverText().startsWith(QStringLiteral("APC40: not connected")), qPrintable(chips.hoverText()));
+    // Pixels: the chip is red, not the footer's own colour.
+    const QImage red = chip->grab().toImage();
+    int redPixels = 0;
+    for (int y = 0; y < red.height(); ++y)
+        for (int x = 0; x < red.width(); ++x)
+            redPixels += qRed(red.pixel(x, y)) > 150 && qGreen(red.pixel(x, y)) < 70 ? 1 : 0;
+    QVERIFY2(redPixels > red.width() * red.height() / 3, qPrintable(QString::number(redPixels)));
+    // Back: normal again.
+    QVERIFY(apc.replug());
+    settle();
+    QCOMPARE(chips.state(), SurfaceChips::Normal);
+    QCOMPARE(chips.chip()->text(), QStringLiteral("APC40"));
+}
+
+/* The menu: every board a submenu -- Map, Send to Board Again, Profile,
+   Feedback, Lamp Test, Board Log…, its stop guard (Stop Needs Shift, or its
+   chord's words), Remove from This Show (unplugged only) -- then Desk Set-Up…. */
+void SurfaceMap_Test::theChipMenuListsEveryBoardAsASubmenu()
+{
+    m_stub->m_hasFeedback = true;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 1, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    SurfaceChips chips(m_doc);
+    settle();
+    std::unique_ptr<QMenu> menu(chips.menu());
+    QVERIFY(menu != nullptr);
+    QList<QMenu *> subs;
+    for (QAction *a : menu->actions())
+        if (a->menu() != nullptr)
+            subs << a->menu();
+    QCOMPARE(int(subs.size()), 2);
+    QVERIFY2(subs.at(0)->title().contains(QStringLiteral("APC40")) && subs.at(1)->title().contains(QStringLiteral("P1-M")),
+             qPrintable(subs.at(0)->title() + "|" + subs.at(1)->title()));
+    auto titles = [](QMenu *m) {
+        QStringList out;
+        for (QAction *a : m->actions())
+            if (!a->isSeparator())
+                out << a->text();
+        return out;
+    };
+    for (QMenu *sub : subs)
+    {
+        const QStringList t = titles(sub);
+        for (const char *want : { "Map", "Send to Board Again", "Profile", "Feedback", "Lamp Test" })
+            QVERIFY2(t.contains(QString::fromLatin1(want)), qPrintable(sub->title() + ": " + t.join('|')));
+        QVERIFY2(t.contains(QString::fromUtf8("Board Log…")), qPrintable(t.join('|')));
+        QVERIFY(!t.contains(QStringLiteral("Remove from This Show")));      // plugged in
+    }
+    // The stop guard: Shift's on the APC40, the chord's words on the P1-M.
+    QStringList apcT = titles(subs.at(0));
+    QVERIFY2(apcT.contains(QStringLiteral("Stop Needs Shift")), qPrintable(apcT.join('|')));
+    QAction *guard = subs.at(0)->findChild<QAction *>(QStringLiteral("chipMenuStopGuard"));
+    QVERIFY(guard != nullptr && guard->isCheckable() && guard->isEnabled());
+    const bool was = guard->isChecked();
+    guard->trigger();
+    QCOMPARE(m_doc->controlMap()->shiftGuardStopSetting(QStringLiteral("Akai APC40 mkII")),
+             was ? int(ControlMap::GuardOff) : int(ControlMap::GuardOn));
+    QStringList p1T = titles(subs.at(1));
+    QAction *chord = subs.at(1)->findChild<QAction *>(QStringLiteral("chipMenuStopGuard"));
+    QVERIFY2(chord != nullptr && chord->text().startsWith(QStringLiteral("Stop Needs ")) && !chord->isEnabled(),
+             qPrintable(p1T.join('|')));
+    QVERIFY2(chord->text() != QStringLiteral("Stop Needs Shift"), qPrintable(chord->text()));
+    // The menu's last entry.
+    QVERIFY(!menu->actions().isEmpty());
+    QCOMPARE(menu->actions().last()->text(), QString::fromUtf8("Desk Set-Up…"));
+    QSignalSpy desk(&chips, &SurfaceChips::deskSetUpRequested);
+    menu->actions().last()->trigger();
+    QCOMPARE(desk.count(), 1);
+
+    // An unplugged board the show uses: its submenu has Remove from This Show, and it does.
+    subs.clear();
+    menu.reset();
+    QVERIFY(p1m.unplug());
+    m_doc->controlMap()->setBinding(ControlMap::Binding(1, 100, ControlMap::job(ControlMap::BlackoutTarget),
+                                                       ControlMap::StartOnly));
+    settle();
+    QVERIFY(chips.universes().contains(1u));
+    QMenu *gone = chips.boardMenu(1);
+    QVERIFY(gone != nullptr);
+    QAction *remove = gone->findChild<QAction *>(QStringLiteral("chipMenuRemove"));
+    QVERIFY(remove != nullptr);
+    QCOMPARE(remove->text(), QStringLiteral("Remove from This Show"));
+    // Nothing that needs the hardware is offered for it.
+    QVERIFY(gone->findChild<QAction *>(QStringLiteral("chipMenuSendAgain")) == nullptr);
+    remove->trigger();
+    delete gone;
+    settle();
+    QVERIFY(m_doc->surfaceSetup()->autoPatch()->canUndoRemove(1));
+    QVERIFY(!chips.universes().contains(1u));
+    m_stub->m_hasFeedback = false;
+}
+
+/* "Set up APC40 on this computer?" -- the layouts that fit with the default
+   preselected; Set Up, Not Now, Never for This Board. */
+void SurfaceMap_Test::theNewBoardWindowHasThreeAnswers()
+{
+    m_doc->inputOutputMap()->loadProfiles(QDir(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("inputprofiles")));
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    const QString port = QStringLiteral("APC40 mkII");
+    QSettings().remove(QStringLiteral("surfaces/seen/") + port);
+    QSettings().remove(QStringLiteral("surfaces/lastUniverse/") + port);
+    SurfaceAutoPatch::setDeclined(port, false);
+    const QStringList layouts = ap->layoutsFor(port);
+    QVERIFY(!layouts.isEmpty());
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_networkDmx = false;
+    m_stub->m_lineNames = QStringList() << port;
+    QWidget host;
+    auto open = [&]() {
+        NewBoardDialog *d = NewBoardDialog::ask(m_doc, &host, m_stub->name(), port, layouts.first(), layouts);
+        return QPointer<NewBoardDialog>(d);
+    };
+
+    QPointer<NewBoardDialog> d = open();
+    QVERIFY(d != nullptr);
+    QVERIFY(d->isVisible());
+    QCOMPARE(d->windowTitle(), QStringLiteral("Set up APC40 on this computer?"));
+    QCOMPARE(d->pickedLayout(), layouts.first());           // the default preselected
+    QVERIFY2(d->findChild<QPushButton *>(QStringLiteral("newBoardSetUp")) != nullptr
+                 && d->findChild<QPushButton *>(QStringLiteral("newBoardNotNow")) != nullptr
+                 && d->findChild<QPushButton *>(QStringLiteral("newBoardNever")) != nullptr,
+             "a button is missing");
+    QCOMPARE(d->findChild<QPushButton *>(QStringLiteral("newBoardNever"))->text(), QStringLiteral("Never for This Board"));
+    QCOMPARE(int(d->findChildren<QRadioButton *>().size()), int(layouts.size()));
+    // A second ask for the same board raises this one.
+    QCOMPARE(open().data(), d.data());
+
+    // Not Now: gone, nothing set up, nothing remembered.
+    d->findChild<QPushButton *>(QStringLiteral("newBoardNotNow"))->click();
+    QCOMPARE(d->answer(), NewBoardDialog::NotNow);
+    QTRY_VERIFY(d.isNull());
+    QVERIFY(!SurfaceAutoPatch::seenHere(port) && !SurfaceAutoPatch::isDeclined(port));
+    QVERIFY(ap->boardsIn(SurfaceAutoPatch::BoardPresent).isEmpty());
+
+    // Never for This Board: remembered on this computer.
+    d = open();
+    QVERIFY(d != nullptr);
+    d->findChild<QPushButton *>(QStringLiteral("newBoardNever"))->click();
+    QTRY_VERIFY(d.isNull());
+    QVERIFY(SurfaceAutoPatch::isDeclined(port));
+    QVERIFY(ap->boardsIn(SurfaceAutoPatch::BoardPresent).isEmpty());
+    SurfaceAutoPatch::setDeclined(port, false);
+
+    // Set Up: patched with the layout picked.
+    d = open();
+    QVERIFY(d != nullptr);
+    d->findChild<QPushButton *>(QStringLiteral("newBoardSetUp"))->click();
+    QTRY_VERIFY(d.isNull());
+    QCOMPARE(ap->boardsIn(SurfaceAutoPatch::BoardPresent).size(), 1);
+    const quint32 u = ap->boardsIn(SurfaceAutoPatch::BoardPresent).first();
+    QCOMPARE(m_doc->inputOutputMap()->inputPatch(u)->profileName(), layouts.first());
+    QVERIFY(SurfaceAutoPatch::seenHere(port));
+    QSettings().remove(QStringLiteral("surfaces/seen/") + port);
+    QSettings().remove(QStringLiteral("surfaces/lastUniverse/") + port);
+    m_stub->m_lineNames.clear();
+}
+
+/* For review (QLC_SHOT_DIR): the one chip fine, yellow (a control with two
+   jobs) and red (a used board unplugged); each with its hover; the whole menu
+   open with a board's submenu beside it (and Remove from This Show on the
+   unplugged one); and the new-board window. At the three sizes. */
+void SurfaceMap_Test::theChipStatesMenuTooltipAndWindowAreShot()
+{
+    if (qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
+        QSKIP("QLC_SHOT_DIR is not set");
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    QDir().mkpath(dir);
+    m_stub->m_hasFeedback = true;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 1, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    m_doc->deskRecord()->rebind();
+    QWidget host;
+    host.setAutoFillBackground(true);
+    QVBoxLayout *lay = new QVBoxLayout(&host);
+    lay->setContentsMargins(0, 0, 16, 0);
+    SurfaceChips *chips = new SurfaceChips(m_doc, &host);
+    chips->setChipHeight(23);
+    lay->addWidget(chips, 0, Qt::AlignRight | Qt::AlignTop);
+    settle();
+
+    auto save = [&](const QPixmap &pm, const QString &name, int w) {
+        QVERIFY2(pm.save(QStringLiteral("%1/%2-%3.png").arg(dir, name).arg(w)), qPrintable(name));
+    };
+    // The footer's tooltip, drawn: the chip's text in the tip's own widget (offscreen shows it too).
+    auto tip = [&](int w) -> QPixmap {
+        QToolTip::showText(chips->chip()->mapToGlobal(QPoint(0, chips->chip()->height())), chips->chip()->toolTip(),
+                           chips->chip());
+        settle();
+        QTest::qWait(50);
+        QPixmap pm;
+        for (QWidget *tw : QApplication::topLevelWidgets())
+            if (tw->isVisible() && QLatin1String(tw->metaObject()->className()) == QLatin1String("QTipLabel"))
+                pm = tw->grab();
+        QToolTip::hideText();
+        Q_UNUSED(w)
+        return pm;
+    };
+    // The chip with its tooltip under it, one picture.
+    auto chipAndTip = [&](int w) -> QPixmap {
+        const QPixmap chipPm = host.grab();
+        const QPixmap tipPm = tip(w);
+        QPixmap out(chipPm.width(), chipPm.height() + tipPm.height() + 8);
+        out.fill(host.palette().color(QPalette::Window));
+        QPainter p(&out);
+        p.drawPixmap(0, 0, chipPm);
+        p.drawPixmap(qMax(0, chipPm.width() - tipPm.width() - 16), chipPm.height() + 8, tipPm);
+        return out;
+    };
+    // The whole menu with each board's submenu beside it (a submenu opens to the side).
+    auto menuPicture = [&]() -> QPixmap {
+        std::unique_ptr<QMenu> menu(chips->menu());
+        QList<QPixmap> parts;
+        parts << menu->grab();
+        for (QAction *a : menu->actions())
+            if (a->menu() != nullptr)
+            {
+                a->menu()->setTitle(a->menu()->title());
+                parts << a->menu()->grab();
+            }
+        int w = 0, h = 0;
+        for (const QPixmap &pm : parts)
+        {
+            w += pm.width() + 12;
+            h = qMax(h, pm.height());
+        }
+        QPixmap out(w, h);
+        out.fill(Qt::white);
+        QPainter p(&out);
+        int x = 0;
+        for (const QPixmap &pm : parts)
+        {
+            p.drawPixmap(x, 0, pm);
+            x += pm.width() + 12;
+        }
+        return out;
+    };
+
+    for (int w : { 1024, 1440, 1920 })
+    {
+        host.resize(w, 40);
+        host.show();
+        settle();
+        chips->rebuild();
+        settle();
+        // 1. Fine: the boards and their modes.
+        QCOMPARE(chips->state(), SurfaceChips::Normal);
+        save(chipAndTip(w), QStringLiteral("q399-fine-chip-and-hover"), w);
+        save(menuPicture(), QStringLiteral("q399-menu-fine"), w);
+    }
+
+    // 2. Yellow: a trigger on the control this computer's GO is on (two jobs).
+    DeskRecord *desk = m_doc->deskRecord();
+    const quint32 goChannel = desk->binding(DeskRecord::Go).channel;
+    const quint32 goUniverse = desk->universeOf(DeskRecord::Go);
+    m_doc->controlMap()->setBinding(ControlMap::Binding(goUniverse, goChannel, ControlMap::job(ControlMap::BlackoutTarget),
+                                                       ControlMap::StartOnly));
+    settle();
+    chips->rebuild();
+    QCOMPARE(chips->state(), SurfaceChips::Conflict);
+    for (int w : { 1024, 1440, 1920 })
+    {
+        host.resize(w, 40);
+        settle();
+        save(chipAndTip(w), QStringLiteral("q399-yellow-two-jobs-chip-and-hover"), w);
+    }
+    m_doc->controlMap()->removeBinding(ControlMap::job(ControlMap::BlackoutTarget));
+
+    // 3. Red: the P1-M unplugged and used by the show.
+    QVERIFY(p1m.unplug());
+    m_doc->controlMap()->setBinding(ControlMap::Binding(1, 100, ControlMap::job(ControlMap::BlindTarget),
+                                                       ControlMap::StartOnly));
+    settle();
+    chips->rebuild();
+    QCOMPARE(chips->state(), SurfaceChips::Missing);
+    for (int w : { 1024, 1440, 1920 })
+    {
+        host.resize(w, 40);
+        settle();
+        save(chipAndTip(w), QStringLiteral("q399-red-missing-chip-and-hover"), w);
+        save(menuPicture(), QStringLiteral("q399-menu-with-unplugged-remove"), w);
+    }
+
+    // 4. The new-board window.
+    m_doc->inputOutputMap()->loadProfiles(QDir(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("inputprofiles")));
+    const QString port = QStringLiteral("APC40 mkII");
+    const QStringList layouts = m_doc->surfaceSetup()->autoPatch()->layoutsFor(port);
+    QVERIFY(!layouts.isEmpty());
+    QWidget top;
+    NewBoardDialog *d = NewBoardDialog::ask(m_doc, &top, m_stub->name(), port, layouts.first(), layouts);
+    QVERIFY(d != nullptr);
+    for (int w : { 1024, 1440, 1920 })
+    {
+        d->resize(d->sizeHint().expandedTo(QSize(420, 0)));
+        settle();
+        QTest::qWait(50);
+        save(d->grab(), QStringLiteral("q399-new-board-window"), w);
+    }
+    d->close();
+    m_stub->m_hasFeedback = false;
 }
 
 void SurfaceMap_Test::aMovedFaderKeepsItsName()
