@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include <QDir>
 #include <QTabWidget>
 #include <QTabBar>
 #include <QToolBar>
@@ -1223,6 +1224,21 @@ void MainBar_Test::buskOverCueIsSaidAndParkable()
     QTRY_VERIFY(!chip->isHidden());
     QTRY_VERIFY2(chip->text().contains("Busking over cue"), qPrintable(chip->text()));
     QTRY_VERIFY2(chip->toolTip().contains("park the cue list"), qPrintable(chip->toolTip()));
+
+    // The chip at the three sizes, for the UX review (QLC_SHOT_DIR, else nothing).
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        const QSize before = m_app->size();
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            m_app->resize(sz);
+            QTest::qWait(300);
+            QVERIFY(m_app->statusBar()->grab().save(QStringLiteral("%1/busk-footer-%2x%3.png").arg(shots).arg(sz.width()).arg(sz.height())));
+        }
+        m_app->resize(before);
+    }
 
     // Park: the list stops, the busk look stays, the chip goes.
     QVERIFY(m_app->parkBuskedList());
