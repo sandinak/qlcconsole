@@ -1065,7 +1065,13 @@ void SystemTuning_Test::theLookRunsBelowTheShow()
     errno = 0;
     const int own = getpriority(PRIO_PROCESS, 0);
     QVERIFY(errno == 0);
-    QVERIFY2(nice > own && nice >= 10, qPrintable(QString("tool %1, app %2").arg(nice).arg(own)));
+    /* A gate run whole at nice 20 (the pool's `nice` hosts) leaves no room
+       below the app: then the tool can only match it, which is still below
+       everything the show runs beside it. */
+    if (own >= 19)
+        QVERIFY2(nice >= own, qPrintable(QString("tool %1, app %2 (already at the floor)").arg(nice).arg(own)));
+    else
+        QVERIFY2(nice > own && nice >= 10, qPrintable(QString("tool %1, app %2").arg(nice).arg(own)));
 #endif
 }
 
