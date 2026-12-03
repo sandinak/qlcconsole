@@ -18,6 +18,7 @@
 #include <QStringList>
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 
 #include "showsongtempo.h"
@@ -26,7 +27,7 @@ TempoMap::TempoMap(const QVector<TempoPoint> &points, double originMs)
     : m_origin(originMs)
 {
     for (const TempoPoint &p : points)
-        if (p.bpm > 0)
+        if (p.bpm > 0 && p.bpm < 1000 && qAbs(qint64(p.ms)) <= TempoPoint::MaxMs)
             m_points.append(p);
     std::stable_sort(m_points.begin(), m_points.end(),
                      [](const TempoPoint &a, const TempoPoint &b) { return a.ms < b.ms; });
@@ -39,7 +40,7 @@ TempoMap::TempoMap(const QVector<TempoPoint> &points, double originMs)
     for (int i = 0; i < m_points.count(); i++)
     {
         if (i > 0)
-            beats += double(m_points[i].ms - m_points[i - 1].ms) * m_points[i - 1].bpm / 60000.0;
+            beats += (double(m_points[i].ms) - double(m_points[i - 1].ms)) * m_points[i - 1].bpm / 60000.0;
         m_cum[i] = beats;
     }
     m_originRaw = m_points.isEmpty() ? 0 : rawAt(m_origin);
@@ -121,10 +122,17 @@ double TempoMap::maxBpm() const
 
 TempoMap TempoMap::shifted(double deltaMs) const
 {
-    QVector<TempoPoint> pts = m_points;
-    const qint32 d = qint32(std::lround(deltaMs));
-    for (TempoPoint &p : pts)
-        p.ms += d;
+    // In 64 bits: a point the shift takes out of range is dropped
+    QVector<TempoPoint> pts;
+    const qint64 d = qint64(std::llround(deltaMs));
+    for (TempoPoint p : m_points)
+    {
+        const qint64 ms = qint64(p.ms) + d;
+        if (ms < -qint64(INT_MAX) || ms > qint64(INT_MAX))
+            continue;
+        p.ms = qint32(ms);
+        pts.append(p);
+    }
     return TempoMap(pts, m_origin + deltaMs);
 }
 
@@ -156,7 +164,7 @@ QVector<TempoPoint> TempoMap::pointsFromString(const QString &str)
         bool okMs = false, okBpm = false;
         p.ms = part.left(colon).trimmed().toInt(&okMs);
         p.bpm = value.toDouble(&okBpm);
-        if (okMs && okBpm && p.bpm > 0 && p.bpm < 1000)
+        if (okMs && okBpm && p.bpm > 0 && p.bpm < 1000 && qAbs(qint64(p.ms)) <= TempoPoint::MaxMs)
             points.append(p);
     }
     return points;

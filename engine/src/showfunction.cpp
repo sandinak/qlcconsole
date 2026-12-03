@@ -200,7 +200,7 @@ void ShowFunction::setTempoMap(const QVector<TempoPoint> &points, qint32 steadyF
     QVector<TempoPoint> pts;
     for (TempoPoint p : points)
     {
-        if (p.bpm <= 0 || p.bpm > 999)
+        if (!(p.bpm > 0 && p.bpm <= 999) || qAbs(qint64(p.ms)) > TempoPoint::MaxMs)
             continue;
         p.bpm = qRound(p.bpm * 100.0) / 100.0;
         pts.append(p);

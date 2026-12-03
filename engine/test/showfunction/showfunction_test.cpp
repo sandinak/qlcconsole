@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <cmath>
 #include <QtTest>
 #include <QSignalSpy>
 #include <QXmlStreamReader>
@@ -250,6 +251,31 @@ void ShowFunction_Test::aSongsTempoMapCountsAcrossItsChanges()
     QCOMPARE(text, QStringLiteral("2000:120.00;6000:100.00;12000:150.00m"));
     QCOMPARE(TempoMap::pointsFromString(text), map.points());
     QVERIFY(TempoMap::pointsFromString(QStringLiteral("junk;5:;:7;10:-3")).isEmpty());
+    // Review S2: a broken file's far-off points are none (no overflow when
+    // the map is put on the timeline or counted)
+    QVERIFY(TempoMap::pointsFromString(QStringLiteral("2147483000:120;-2147483000:121;-2147483648:90")).isEmpty());
+    QCOMPARE(TempoMap::pointsFromString(QStringLiteral("100000000:120;100000001:121")).count(), 1);
+    {
+        TempoPoint far;
+        far.ms = 2147483000; far.bpm = 120;
+        TempoPoint ok;
+        ok.ms = 1000; ok.bpm = 100;
+        const TempoMap m(QVector<TempoPoint>() << far << ok, 1000);
+        QCOMPARE(m.points().count(), 1);
+        const TempoMap moved = m.shifted(10000);
+        QCOMPARE(moved.beatAt(11600), 1.0);
+        TempoPoint edge;
+        edge.ms = TempoPoint::MaxMs; edge.bpm = 120;
+        // shifted past what a qint32 holds: dropped, nothing wraps
+        QVERIFY(!TempoMap(QVector<TempoPoint>() << edge, 0).shifted(4.0e9).isValid());
+        ShowFunction sf(9);
+        sf.setTempo(120, 0, ShowFunction::TempoDetected);
+        TempoPoint nan;
+        nan.ms = 0; nan.bpm = std::nan("");
+        sf.setTempoMap(QVector<TempoPoint>() << far << nan << ok);
+        QCOMPARE(sf.tempoPoints().count(), 1);
+        QCOMPARE(sf.tempoPoints().first().ms, 1000);
+    }
 
     // A detection keeps the points set by hand: a found one a beat before
     // to a bar after a set one gives way

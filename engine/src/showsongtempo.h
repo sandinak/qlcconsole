@@ -32,6 +32,10 @@
  *  until the next point. Set by hand (@p manual) or found in the audio. */
 struct TempoPoint
 {
+    /** Points further than this from a song's start (about 27 hours) are
+     *  none: a broken file, never a song */
+    static constexpr qint32 MaxMs = 100000000;
+
     qint32 ms = 0;
     double bpm = 0;
     bool manual = false;
