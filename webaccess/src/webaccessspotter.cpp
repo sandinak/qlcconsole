@@ -103,10 +103,22 @@ void WebAccessSpotter::syncSpotters()
        so no phone holds one until it is touched again. */
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     const QStringList now = k != nullptr ? k->spotters() : QStringList();
-    if (now == m_spotters)
+    if (now != m_spotters)
+    {
+        m_spotters = now;
+        m_holder.clear();
         return;
-    m_spotters = now;
-    m_holder.clear();
+    }
+    /* A hold the console let go of and wants pressed again (its phone's
+       lease ran out, a disarm): no phone holds it now, so a phone that
+       came back on a new connection -- or another -- may press it. */
+    for (auto it = m_holder.begin(); it != m_holder.end();)
+    {
+        if (k != nullptr && !k->spotterHeld(it.key()) && k->spotterNeedsRelease(it.key()))
+            it = m_holder.erase(it);
+        else
+            ++it;
+    }
 }
 
 WebAccessSpotter::Result WebAccessSpotter::hold(const void *client, bool down)
@@ -119,8 +131,9 @@ WebAccessSpotter::Result WebAccessSpotter::hold(const void *client, bool down)
     const void *holder = m_holder.value(name, nullptr);
     if (!down)
     {
-        // Only the phone that holds it lets it go.
-        if (holder == client)
+        /* Only the phone that holds it lets it go (or any, when none
+           does: an up then only says a finger left the glass). */
+        if (holder == client || holder == nullptr)
         {
             k->setSpotterHold(name, false);
             m_holder.remove(name);

@@ -100,6 +100,10 @@ private slots:
     /** Saved with the show; another show has none; a change of spotters
      *  disarms and lets every phone go; at most kMaxSpotters. */
     void spottersAreSavedWithTheShow();
+    /** Show Review: a Burst held from a spotter's phone needs no Hazard
+     *  hold on this computer (no FIX-22 error for it); with no show PIN,
+     *  a warning that anyone on the Wi-Fi could hold it. */
+    void showReviewKnowsThePhoneHeldHazards();
     /** Kill, Stop ALL / Fade and stop and the emergency stop forget READY. */
     void killAndTheEmergencyStopForgetReady();
     /** A cue's sub-cue on Sub GO is called, readied and fired. */

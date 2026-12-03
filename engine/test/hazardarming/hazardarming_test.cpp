@@ -47,6 +47,7 @@
 #include "mastertimer.h"
 #include "showcontrol.h"
 #include "showreview.h"
+#include "showoperate.h"
 #include "deskrecord.h"
 #include "hazardfastpath.h"
 #include "surfacesetup.h"
@@ -2286,6 +2287,31 @@ void HazardArming_Test::spottersAreSavedWithTheShow()
     m_doc->clearContents();
     QVERIFY(k->spotters().isEmpty());
     QVERIFY(k->spotterOf(jet).isEmpty());
+}
+
+void HazardArming_Test::showReviewKnowsThePhoneHeldHazards()
+{
+    auto findings = [this]() {
+        ShowReview::Options o;
+        o.checks = QStringList() << QStringLiteral("FIX-22");
+        o.record = false;
+        QStringList got;
+        for (const ReviewFinding &f : m_doc->showReview()->run(o).findings)
+            got << f.check + QLatin1Char(':') + QString::number(int(f.severity)) + QLatin1Char(':') + f.message;
+        return got;
+    };
+    // The jet held on a phone: no error asks for a Hazard hold here for it.
+    QVERIFY(m_doc->outputRuleKeeper()->setSpotterOf(named("CO2 jet")->id(), QStringLiteral("SL pyro")));
+    QStringList got = findings();
+    QVERIFY2(got.filter(QStringLiteral("CO2 jet (a Burst hazard)")).isEmpty(), qPrintable(got.join('\n')));
+    // The hazer still wants its Arm.
+    QVERIFY2(got.filter(QStringLiteral("Hazer (a Running hazard)")).size() == 1, qPrintable(got.join('\n')));
+    // No show PIN: anyone on the Wi-Fi could hold it.
+    QVERIFY2(got.filter(QStringLiteral("FIX-22:1:CO2 jet held from a spotter's phone, but the show has no PIN"))
+                 .size() == 1, qPrintable(got.join('\n')));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
+    got = findings();
+    QVERIFY2(got.filter(QStringLiteral("spotter's phone")).isEmpty(), qPrintable(got.join('\n')));
 }
 
 void HazardArming_Test::killAndTheEmergencyStopForgetReady()
