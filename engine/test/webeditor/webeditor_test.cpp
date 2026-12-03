@@ -721,7 +721,9 @@ void WebEditor_Test::cuesAndPalettesLoadInTheEngine()
         QCOMPARE(c->fadeOut, 1000u);
         QCOMPARE(c->hold, 4000u);
         QCOMPARE(c->note, QString("from the web & <page>"));
-        QCOMPARE(c->collection, ShowTree::invalidId());
+        // The page writes no Collection; the app bakes the web-edited tree as it
+        // opens the file (EditedBy="web"), so the cue has its own by now.
+        QVERIFY2(c->collection != ShowTree::invalidId(), when);
         QVERIFY2(!c->number.isEmpty() && ShowTree::compareCueNumbers(c->number, l->cues.at(1).number) < 0, when);
         QCOMPARE(c->layers.size(), 1);
         const ShowTree::Layer *ly = c->layer(layer);

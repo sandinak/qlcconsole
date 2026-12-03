@@ -165,7 +165,7 @@ test('groups page: create in a folder, add members, order, remove, delete', asyn
     setAnswer(true);
     await click(button(root, 'Delete group'));
     assert.equal(history.show.groupById(gid), null);
-    while (history.canUndo)
+    while (history.canUndo())
         history.undo();
     assert.deepEqual(history.show.toBytes(), original);
 });
