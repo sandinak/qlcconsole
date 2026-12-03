@@ -3499,6 +3499,9 @@ void App::initMenuBar()
                                 "Grand Master) and its hazard keys"));
         connect(surfaces, &QAction::triggered, this, [this]() { ControlSurfacesWindow::open(m_doc, this); });
         fileMenu->addAction(surfaces);
+        // Student keeps its quarter-smaller menu (levels_test): a board plugged in at
+        // Student is still offered its set-up, and the footer chip opens the window.
+        level->bind(surfaces, QStringLiteral("file.controlsurfaces"));
     }
     fileMenu->addSeparator();
     fileMenu->addAction(m_appSettingsAction);      // → app menu on macOS

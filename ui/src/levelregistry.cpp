@@ -47,6 +47,7 @@ const QList<LevelRegistry::Row> &LevelRegistry::rows()
         makeRow("file.collect",         L::Standard, L::Fold, tr("Collecting a show for another computer")),
         makeRow("file.showdefinitions", L::Standard, L::Fold, tr("The definitions a show carries")),
         makeRow("file.upgrade",         L::Standard, L::Fold, tr("Upgrading a QLC+ show")),
+        makeRow("file.controlsurfaces", L::Standard, L::Fold, tr("Setting up this computer's control surfaces")),
         // View
         makeRow("view.addresstool",     L::Standard, L::Fold, tr("The DIP-switch address tool")),
         makeRow("view.dmxmonitor",      L::Standard, L::Fold, tr("Raw DMX values")),
