@@ -202,7 +202,7 @@ void ShowHeaderItem::forEachGridLine(qreal x0, qreal x1,
         if (songs == false)
             return false;
         for (const ShowSongTempo &t : m_songs)
-            if (x >= t.start * k && x < t.end * k)
+            if (x >= t.start * k - 0.5 && x < t.end * k - 0.5)   // a song's own line at its start
                 return true;
         return false;
     };
