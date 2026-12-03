@@ -51,6 +51,7 @@
 #include "surfacechips.h"
 #include "newboarddialog.h"
 #include "controlsurfaceboards.h"
+#include <QComboBox>
 #include "controlsurfaceswindow.h"
 #include "surfacemap.h"
 #include "track.h"
