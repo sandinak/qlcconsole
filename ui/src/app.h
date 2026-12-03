@@ -470,6 +470,8 @@ public:
     bool footerChipWanted(FooterChip chip) const;
     /** The footer's right-click: a tick for each chip, and Tabs &
      *  Features…. Opened at @p globalPos when @p exec. */
+    /** The Load chip, clicked: the heaviest running functions (measured while open) */
+    void showLoadBreakdown();
     class QMenu *footerChipMenu(const QPoint &globalPos, bool exec = true);
     /** The speed masters' beat (SpeedMastersFooter's settings) read again. */
     void reloadFooterBeatOptions();
@@ -1503,6 +1505,8 @@ private:
     ShowControl::Route m_lastRunRoute = ShowControl::RouteOther;
     int m_runCommands = 0;
     bool m_showFooterLoad = false;
+    /** The Load chip's popup while open (showLoadBreakdown()) */
+    QPointer<class LoadBreakdown> m_loadBreakdown;
     bool m_showFooterPower = true;
     bool m_showFooterGM = true;
     bool m_showFooterSpeed = true;

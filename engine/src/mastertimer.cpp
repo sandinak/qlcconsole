@@ -24,6 +24,8 @@
 #include <QMutexLocker>
 #include <cmath>
 #include <utility>
+#include <chrono>
+#include <algorithm>
 
 #if defined(WIN32) || defined(Q_OS_WIN)
 #   include "mastertimer-win32.h"
@@ -547,6 +549,41 @@ int MasterTimer::runningFunctions() const
     return m_functionList.size();
 }
 
+void MasterTimer::setFunctionCostProbe(bool on)
+{
+    QMutexLocker locker(&m_functionListMutex);
+    m_costNs.clear();
+    m_costTicks = 0;
+    m_costProbe.store(on, std::memory_order_relaxed);
+}
+
+QList<MasterTimer::FunctionCost> MasterTimer::takeFunctionCosts(int top)
+{
+    QMutexLocker locker(&m_functionListMutex);
+    QList<FunctionCost> out;
+    if (m_costProbe.load(std::memory_order_relaxed) && m_costTicks > 0)
+    {
+        double total = 0;
+        for (auto it = m_costNs.constBegin(); it != m_costNs.constEnd(); ++it)
+            total += double(it.value());
+        for (auto it = m_costNs.constBegin(); it != m_costNs.constEnd(); ++it)
+        {
+            FunctionCost c;
+            c.id = it.key();
+            c.msPerTick = double(it.value()) / double(m_costTicks) / 1.0e6;
+            c.share = total > 0 ? double(it.value()) / total : 0.0;
+            out << c;
+        }
+        std::sort(out.begin(), out.end(), [](const FunctionCost &a, const FunctionCost &b)
+                  { return a.msPerTick > b.msPerTick || (a.msPerTick == b.msPerTick && a.id < b.id); });
+        if (top >= 0 && out.size() > top)
+            out.erase(out.begin() + top, out.end());
+    }
+    m_costNs.clear();
+    m_costTicks = 0;
+    return out;
+}
+
 void MasterTimer::timerTickFunctions(QList<Universe *> universes)
 {
     // Hold the function-list lock for the whole tick. The mutex is recursive so
@@ -563,6 +600,23 @@ void MasterTimer::timerTickFunctions(QList<Universe *> universes)
     bool functionListHasChanged = false;
     bool stoppedAFunction = true;
     bool firstIteration = true;
+
+    /* The cost probe is read once per tick: off, this is the whole price. */
+    const bool probe = m_costProbe.load(std::memory_order_relaxed);
+    auto timedWrite = [&](Function *f)
+    {
+        if (!probe)
+        {
+            f->write(this, universes);
+            return;
+        }
+        const auto t0 = std::chrono::steady_clock::now();
+        f->write(this, universes);
+        m_costNs[f->id()] += std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                 std::chrono::steady_clock::now() - t0).count();
+    };
+    if (probe)
+        m_costTicks++;
 
     while (stoppedAFunction)
     {
@@ -582,7 +636,7 @@ void MasterTimer::timerTickFunctions(QList<Universe *> universes)
                 if (function->stopped() == false && m_stopAllFunctions == false)
                 {
                     if (firstIteration)
-                        function->write(this, universes);
+                        timedWrite(function);
                 }
                 else
                 {
@@ -638,7 +692,7 @@ void MasterTimer::timerTickFunctions(QList<Universe *> universes)
                 functionListHasChanged = true;
             }
             f->preRun(this);
-            f->write(this, universes);
+            timedWrite(f);
             emit functionStarted(f->id());
         }
     }

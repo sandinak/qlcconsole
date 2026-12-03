@@ -252,6 +252,30 @@ public:
 
     int runningFunctions() const;
 
+    /** What one running function costs the tick: the time its write()
+     *  took, averaged over the ticks measured. */
+    struct FunctionCost
+    {
+        quint32 id = 0;
+        double msPerTick = 0;   //!< mean write() time per measured tick
+        double share = 0;       //!< of the cost of all running functions, 0..1
+    };
+
+    /** Measure what each running function's write() costs the tick, while
+     *  @a on. Off (the default) the tick pays one relaxed atomic load per
+     *  tick and nothing per function; on, two steady-clock reads per
+     *  function per tick, taken on the timer thread under the lock the tick
+     *  already holds. Turning it on or off starts a fresh window. The
+     *  footer's Load popup turns it on while it is open. */
+    void setFunctionCostProbe(bool on);
+    bool functionCostProbe() const { return m_costProbe.load(std::memory_order_relaxed); }
+
+    /** The @a top costliest functions of the window since the probe was
+     *  turned on or this was last called (heaviest first), and start a new
+     *  window. Empty while the probe is off or nothing ran. Safe from any
+     *  thread (waits at most one tick). */
+    QList<FunctionCost> takeFunctionCosts(int top);
+
 signals:
     /** Tells that the list of running functions has changed */
     void functionListChanged();
@@ -282,6 +306,13 @@ private:
      *  the whole tick; recursive so Function::write() -> startFunction() (same
      *  thread) can re-lock it. */
     mutable QRecursiveMutex m_functionListMutex;
+
+    /** The cost probe (setFunctionCostProbe()): nanoseconds of write() per
+     *  function id and the ticks measured, both guarded by
+     *  m_functionListMutex. */
+    std::atomic<bool> m_costProbe{false};
+    QHash<quint32, qint64> m_costNs;
+    qint64 m_costTicks = 0;
 
     /** Flag for stopping all functions: set on the GUI thread, read by the
      *  tick on the MasterTimer thread. */

@@ -259,6 +259,7 @@ add_library(${module_name}
     universeusagewidget.cpp universeusagewidget.h
     programmingmanager.cpp programmingmanager.h
     programmerstrip.cpp programmerstrip.h
+    loadbreakdown.cpp loadbreakdown.h
     programmingoutline.cpp programmingoutline.h
     workbenchcommand.cpp workbenchcommand.h
     splitterhandles.cpp splitterhandles.h

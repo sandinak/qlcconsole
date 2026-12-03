@@ -755,7 +755,9 @@ says, whatever this is set to.
   time of **Smooth**, and hiding layers you don't need leaves less to draw.
 - The footer's **Load** (right-click the footer and tick **Engine Load**) shows how much of each 20 ms DMX tick the show uses; as
   it nears the whole tick, the output can't keep time and starts to
-  stutter.
+  stutter. Click the chip to see which running functions cost the most
+  (milliseconds per tick and share); click one to open it, click away to
+  close the list. The engine only measures while the list is open.
 
 ## Where next
 

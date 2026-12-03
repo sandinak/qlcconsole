@@ -65,6 +65,8 @@
 #include "itemicons.h"
 #include "functionmanager.h"
 #include "programmingmanager.h"
+#include <QScreen>
+#include "loadbreakdown.h"
 #include "programmerstrip.h"
 #include "showtreecontroller.h"
 #include "unsavedchangesdialog.h"
@@ -10181,7 +10183,10 @@ void App::initStatusBar()
     m_statusLoadLabel->setFixedWidth(
         QFontMetrics(chipFont).horizontalAdvance(QStringLiteral("Load: 00.00 / 00 ms (000%)  stall 000 ms")) + 14);
     m_statusLoadLabel->setToolTip(tr("Engine tick compute time vs the per-tick "
-        "budget. Amber above 60%, red at/over budget (dropped frames likely)."));
+        "budget. Amber above 60%, red at/over budget (dropped frames likely).\n\n"
+        "Click for the heaviest running functions."));
+    m_statusLoadLabel->setCursor(Qt::PointingHandCursor);
+    m_statusLoadLabel->installEventFilter(this);   // click → LoadBreakdown
     m_statusLoadLabel->setVisible(footerChipWanted(FooterLoad));   // the footer's right-click, Settings ▸ Appearance
     addFooterChip(sb, m_statusLoadLabel, QStringLiteral("load"));
 
@@ -10700,6 +10705,14 @@ bool App::eventFilter(QObject *watched, QEvent *event)
                 return true;
             }
         }
+    }
+
+    // Click the Load chip → the heaviest running functions (measured while open).
+    if (watched == m_statusLoadLabel && event->type() == QEvent::MouseButtonRelease
+        && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton && m_doc != NULL)
+    {
+        showLoadBreakdown();
+        return true;
     }
 
     // Click the status-bar MTC chip → a menu to BIND the timecode: arm Follow
@@ -11494,6 +11507,27 @@ void App::slotTimecodeStatusChanged()
         m_statusTimecodeLabel->setText(QString("%1 ❚❚ %2 (holding)%3").arg(tag, code, ctx));
         applyStyle(amber);
     }
+}
+
+void App::showLoadBreakdown()
+{
+    if (m_doc == NULL || m_statusLoadLabel == NULL)
+        return;
+    LoadBreakdown *pop = new LoadBreakdown(m_doc, this);
+    pop->setAttribute(Qt::WA_DeleteOnClose);
+    connect(pop, &LoadBreakdown::jumpTo, this, [](quint32 id) { ProgrammingManager::openFunction(id); });
+    pop->show();
+    pop->adjustSize();
+    // Above the chip, right edges together, kept on screen.
+    QPoint at = m_statusLoadLabel->mapToGlobal(QPoint(m_statusLoadLabel->width() - pop->width(), -pop->height() - 4));
+    if (const QScreen *sc = screen())
+    {
+        const QRect r = sc->availableGeometry();
+        at.setX(qBound(r.left(), at.x(), qMax(r.left(), r.right() - pop->width())));
+        at.setY(qMax(r.top(), at.y()));
+    }
+    pop->move(at);
+    m_loadBreakdown = pop;
 }
 
 void App::slotUpdateHealthFooter()
