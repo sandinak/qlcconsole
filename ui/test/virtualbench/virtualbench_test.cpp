@@ -877,6 +877,14 @@ void VirtualBench_Test::theFaderPortMotorStaysAndShiftStopStops()
     // The motor is sent where the master is.
     QTRY_COMPARE_WITH_TIMEOUT(lastMotor(fp), 200, 2000);
     settle(1000);     // past the plug's dump window
+    /* The board is sent the master once more, m_motorAgainMs after the plug
+       (sendMotorAgainLater: a board that powers up drops what it is sent).
+       That is no hand on the fader yet, so it may land after clear() on a
+       loaded host and read as a drive against the touch below (CI, 2026-12-03:
+       "e0 00 64", the master as it was). Waited for, not slept past. */
+    QVERIFY(desk->m_motorAgain != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(!desk->m_motorAgain->isActive(), 5000);
+    settle(100);      // what it sent has reached the port
 
     // Touch, move, let go.
     fp->clear();
