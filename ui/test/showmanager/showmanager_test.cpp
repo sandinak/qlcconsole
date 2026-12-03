@@ -230,15 +230,6 @@ void ShowManager_Test::severalSongsInlineOnATrack()
     QCOMPARE(songs[1].start, quint32(30000));
     QCOMPARE(songs[1].end, quint32(35000));
     QCOMPARE(songs[2].end, quint32(55000));
-
-    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
-    if (!shotDir.isEmpty())
-    {
-        m_manager->resize(1440, 600);
-        m_manager->show();
-        QCoreApplication::processEvents();
-        m_manager->grab().save(QDir(shotDir).filePath("songs-inline-1440.png"));
-    }
 }
 
 void ShowManager_Test::aLeftTrimSkipsTheFile()
@@ -290,6 +281,40 @@ void ShowManager_Test::aLeftTrimSkipsTheFile()
     m_manager->slotFunctionDropped(m_sceneB, 0, m_show->tracks().first());
     m_manager->slotUndo();
     QCOMPARE(m_show->tracks().last()->showFunctions().first()->sourceOffset(), quint32(10000));
+}
+
+/* The same picture on any code: three songs on one lane, the first trimmed
+   at both ends, built with the model only (no placement helper). */
+void ShowManager_Test::songsInlineShots()
+{
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (shotDir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    Track *t = new Track();
+    t->setName("Music");
+    m_show->addTrack(t);
+    const struct { const char *name; quint32 start, dur, off; } songs[] =
+        { { "Opening", 20000, 30000, 10000 }, { "Second", 52000, 60000, 0 }, { "Third", 112000, 45000, 0 } };
+    foreach (const auto &sg, songs)
+    {
+        Audio *a = new Audio(m_doc);
+        a->setName(sg.name);
+        m_doc->addFunction(a);
+        ShowFunction *sf = t->createShowFunction(a->id());
+        sf->setStartTime(sg.start);
+        sf->setDuration(sg.dur);
+        sf->setSourceOffset(sg.off);
+    }
+    m_manager->updateMultiTrackView();
+    static const QSize sizes[] = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    foreach (const QSize &sz, sizes)
+    {
+        m_manager->resize(sz);
+        m_manager->show();
+        QCoreApplication::processEvents();
+        QVERIFY(m_manager->grab().save(QDir(shotDir).filePath(
+            QString("songs-inline-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+    }
 }
 
 void ShowManager_Test::drawsWithoutTheAudioFile()

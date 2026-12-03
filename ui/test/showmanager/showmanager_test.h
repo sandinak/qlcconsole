@@ -32,6 +32,8 @@ private slots:
     /** A song's left-edge trim skips that much of the file: it starts later
      *  and plays from there (Logic-style), and the offset is saved. */
     void aLeftTrimSkipsTheFile();
+    /** Pictures of songs one after another on a track (QLC_SHOT_DIR) */
+    void songsInlineShots();
     /** Show only: Play in Operate on a show left running from Design is
      *  a GO -- it is the show (its gate opens), not a pause */
     void playInOperateClaimsAShowRunningFromDesign();
