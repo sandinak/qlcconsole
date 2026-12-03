@@ -611,7 +611,7 @@ void FooterSave_Test::aPhoneArmedHazardSavesARootOlderBuildsRefuse()
     k->rebuild();
     QVERIFY(k->hazards().contains(hazer->id()) && !k->isBurstHazard(hazer->id()));
     // No spotter list: the root every build opens.
-    const QString path = m_dir.filePath(QStringLiteral("hazer.qxw"));
+    const QString path = m_dir.filePath(QStringLiteral("hazer.qlcc"));
     QCOMPARE(m_app->saveXML(path), QFile::NoError);
     QString text = fileText(path);
     QVERIFY2(text.contains(QStringLiteral("<Workspace ")) && !text.contains(QStringLiteral("MinVersion")),
@@ -636,6 +636,18 @@ void FooterSave_Test::aPhoneArmedHazardSavesARootOlderBuildsRefuse()
     m_app->hideViewNotice();
     QCOMPARE(m_app->saveXML(path), QFile::NoError);
     QVERIFY(!m_app->m_viewNotice->isVisibleTo(m_app));
+    /* Saved as a .qxw (the file type for QLC+ 4) on the newer root: said
+       every time -- QLC+ 4 can't open it either (review S3). */
+    const QString qxw = m_dir.filePath(QStringLiteral("hazer-for-qlc4.qxw"));
+    for (int i = 0; i < 2; ++i)
+    {
+        m_app->hideViewNotice();
+        QCOMPARE(m_app->saveXML(qxw), QFile::NoError);
+        QVERIFY(m_app->m_viewNotice->isVisibleTo(m_app));
+        QVERIFY2(m_app->m_viewNoticeText->text().contains(QStringLiteral("QLC+ 4 can't open this .qxw")),
+                 qPrintable(m_app->m_viewNoticeText->text()));
+    }
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
     // Show Review says why, as a note.
     ShowReview::Options o;
     o.checks = QStringList() << QStringLiteral("FIX-22");
@@ -672,44 +684,111 @@ void FooterSave_Test::aPhoneArmedHazardSavesARootOlderBuildsRefuse()
 
 void FooterSave_Test::aShowNeedingANewerReleaseIsRefused()
 {
-    // The rule itself.
+    const QString own = QStringLiteral(QLCCONSOLE_VERSION);
+    // The rule: release numbers only, a "-rc1" suffix read as its numbers (N4).
     QVERIFY(QLCFile::compareVersions(QStringLiteral("0.5.3"), QStringLiteral("0.5.10")) < 0);
-    QVERIFY(QLCFile::compareVersions(QStringLiteral("4.14.4+qlcconsole.900"),
-                                     QStringLiteral("4.14.4+qlcconsole.1000")) < 0);
     QVERIFY(QLCFile::compareVersions(QStringLiteral("0.6"), QStringLiteral("0.6.0")) == 0);
-    const QString newer = QStringLiteral("99.0.0+qlcconsole.1");
-    QVERIFY(!QLCFile::loadRefusal(newer, QStringLiteral("0.9.0"), QStringLiteral("4.14.4+qlcconsole.5"),
-                                  QStringLiteral("0.5.3")).isEmpty());
-    QVERIFY(QLCFile::loadRefusal(newer, QStringLiteral("0.5.3"), QStringLiteral("4.14.4+qlcconsole.5"),
-                                 QStringLiteral("0.5.3")).isEmpty());           // this release meets it
-    QVERIFY(QLCFile::loadRefusal(QStringLiteral("4.14.4+qlcconsole.5"), QStringLiteral("0.9.0"),
-                                 QStringLiteral("4.14.4+qlcconsole.5"), QStringLiteral("0.5.3")).isEmpty()); // its own
-    // A file a newer build wrote for a release past this one: refused, said.
-    const QString path = m_dir.filePath(QStringLiteral("future.qxw"));
-    {
+    QVERIFY(QLCFile::compareVersions(QStringLiteral("0.5.3-rc1"), QStringLiteral("0.5.3")) == 0);
+    QVERIFY(QLCFile::compareVersions(QStringLiteral("0.5.3-rc1"), QStringLiteral("0.5.2")) > 0);
+    QVERIFY(QLCFile::isReleaseVersion(QStringLiteral("0.6.0-rc1")));
+    QVERIFY(!QLCFile::isReleaseVersion(QStringLiteral("v0.6")));
+    QVERIFY(!QLCFile::isReleaseVersion(QStringLiteral("next")));
+    QVERIFY(QLCFile::loadRefusal(QString(), QStringLiteral("0.5.3")).isEmpty());          // none named
+    QVERIFY(QLCFile::loadRefusal(QStringLiteral("0.5.3"), QStringLiteral("0.5.3")).isEmpty());
+    QVERIFY(QLCFile::loadRefusal(QStringLiteral("0.5.2"), QStringLiteral("0.5.3")).isEmpty());
+    QVERIFY(!QLCFile::loadRefusal(QStringLiteral("0.5.4"), QStringLiteral("0.5.3")).isEmpty());
+    // Fails closed (review S1): a version it can't read is refused.
+    for (const char *bad : { "v0.6", "next", "0.6.x", "?" })
+        QVERIFY2(!QLCFile::loadRefusal(QLatin1String(bad), QStringLiteral("0.5.3")).isEmpty(), bad);
+    // What a show on the newer root writes: never above this build's own release.
+    QVERIFY(QLCFile::compareVersions(QLCFile::newWorkspaceMinVersion(), own) <= 0);
+    QVERIFY(QLCFile::loadRefusal(QLCFile::newWorkspaceMinVersion(), own).isEmpty());
+
+    auto write = [this](const QString &name, const QString &rootAttrs, bool creator) {
+        const QString path = m_dir.filePath(name);
         QFile f(path);
-        QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write(QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE Workspace>\n"
-                               "<ShowWorkspace xmlns=\"http://www.qlcplus.org/Workspace\" MinVersion=\"99.1\">\n"
-                               " <Creator><Name>qlcconsole</Name><Version>%1</Version></Creator>\n"
-                               " <Engine/>\n</ShowWorkspace>\n").arg(newer).toUtf8());
-    }
-    const QString why = QLCFile::showLoadRefusal(path);
-    QVERIFY2(why.contains(QStringLiteral("99.1")) && why.contains(QStringLiteral(QLCCONSOLE_VERSION)), qPrintable(why));
+        if (f.open(QIODevice::WriteOnly))
+            f.write(QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE Workspace>\n"
+                                   "<ShowWorkspace xmlns=\"http://www.qlcplus.org/Workspace\"%1>\n%2"
+                                   " <Engine/>\n</ShowWorkspace>\n")
+                        .arg(rootAttrs, creator ? QStringLiteral(" <Creator><Name>qlcconsole</Name>"
+                                                                 "<Version>4.14.4+qlcconsole.1</Version></Creator>\n")
+                                                : QString())
+                        .toUtf8());
+        return path;
+    };
+    // Above this release, with or without a Creator (S1: no build ids, no escape).
+    const QString future = write(QStringLiteral("future.qxw"), QStringLiteral(" MinVersion=\"99.1\""), true);
+    const QString bare = write(QStringLiteral("future-bare.qxw"), QStringLiteral(" MinVersion=\"99.1\""), false);
+    const QString garbled = write(QStringLiteral("garbled.qxw"), QStringLiteral(" MinVersion=\"next\""), true);
+    const QString empty = write(QStringLiteral("empty.qxw"), QStringLiteral(" MinVersion=\"\""), true);
+    for (const QString &path : { future, bare, garbled, empty })
+        QVERIFY2(!QLCFile::showLoadRefusal(path).isEmpty(), qPrintable(path));
+    QVERIFY(QLCFile::showLoadRefusal(future).contains(QStringLiteral("99.1")));
+    QVERIFY(QLCFile::showLoadRefusal(future).contains(own));
+
+    // Refused before the show on the desk is cleared (N2), and said.
     m_app->clearDocument();
-    QCOMPARE(m_app->loadXML(path), QFile::ReadError);
-    QCOMPARE(m_app->m_loadRefusal, why);
+    Fixture *keep = new Fixture(m_app->doc());
+    keep->setName(QStringLiteral("Keep me"));
+    keep->setChannels(1);
+    QVERIFY(m_app->doc()->addFixture(keep));
+    const bool wasNoGui = m_app->m_noGui;
+    m_app->m_noGui = true;
+    QVERIFY(m_app->refuseNewerShow(future));
+    QVERIFY(m_app->m_loadRefusal.contains(QStringLiteral("99.1")));
     m_app->m_loadRefusal.clear();
-    // The same file needing only this release: it opens.
-    {
-        QFile f(path);
-        QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write(QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE Workspace>\n"
-                               "<ShowWorkspace xmlns=\"http://www.qlcplus.org/Workspace\" MinVersion=\"%2\">\n"
-                               " <Creator><Name>qlcconsole</Name><Version>%1</Version></Creator>\n"
-                               " <Engine/>\n</ShowWorkspace>\n").arg(newer, QStringLiteral(QLCCONSOLE_VERSION)).toUtf8());
-    }
-    QVERIFY(QLCFile::showLoadRefusal(path).isEmpty());
-    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    QCOMPARE(m_app->doc()->fixtures().size(), 1);
+    // A web-access upload (S2): refused before anything is cleared.
+    QFile f(future);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    m_app->slotLoadDocFromMemory(QString::fromUtf8(f.readAll()));
+    QCOMPARE(m_app->doc()->fixtures().size(), 1);
+    QVERIFY(m_app->m_loadRefusal.contains(QStringLiteral("99.1")));
+    QVERIFY(m_app->m_viewNoticeText->text().contains(QStringLiteral("99.1")));
+    m_app->m_loadRefusal.clear();
+    // Import (S2): not read at all.
+    QString err;
+    QVERIFY(m_app->loadScratchDoc(future, err) == nullptr);
+    QVERIFY2(err.contains(QStringLiteral("99.1")), qPrintable(err));
+    m_app->m_noGui = wasNoGui;
+    // loadXML itself refuses too, and a refusal is cleared after it is said (N1).
+    QCOMPARE(m_app->loadXML(future), QFile::ReadError);
+    QVERIFY(!m_app->m_loadRefusal.isEmpty());
+    m_app->m_loadRefusal.clear();
+    // The same show needing only this release: it opens.
+    const QString fine = write(QStringLiteral("fine.qxw"), QStringLiteral(" MinVersion=\"%1\"").arg(own), true);
+    QVERIFY(QLCFile::showLoadRefusal(fine).isEmpty());
+    QCOMPARE(m_app->loadXML(fine), QFile::NoError);
+    QVERIFY(m_app->m_loadRefusal.isEmpty());
+    m_app->clearDocument();
+}
+
+void FooterSave_Test::aBurstOnAPhoneListIsTheQ421Question()
+{
+    /* Released 0.5.0-0.5.2 have no hazard arming: they would fire this jet
+       on its cue, ungated, whoever is on its list. Whether such a show takes
+       the newer root is board Q421: the rule is one constant. */
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    Fixture *jet = new Fixture(doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    QVERIFY(doc->addFixture(jet));
+    OutputRuleKeeper *k = doc->outputRuleKeeper();
+    k->rebuild();
+    QVERIFY(k->isBurstHazard(jet->id()));
+    const quint32 sm = k->addSpotter(QStringLiteral("Stage manager"));
+    QVERIFY(k->setSpottersOf(jet->id(), { sm }));
+    QCOMPARE(k->olderBuildsMustNotOpen(jet, { sm }), OutputRuleKeeper::kEveryHazardKeepsOlderBuildsOut);
+    QCOMPARE(k->hazardsOlderBuildsCannotHonour().contains(QStringLiteral("CO2 jet")),
+             OutputRuleKeeper::kEveryHazardKeepsOlderBuildsOut);
+    // A light is never a reason.
+    Fixture *par = new Fixture(doc);
+    par->setName(QStringLiteral("Par 1"));
+    par->setChannels(1);
+    par->setAddress(5);
+    QVERIFY(doc->addFixture(par));
+    QVERIFY(!k->olderBuildsMustNotOpen(par, { sm }));
     m_app->clearDocument();
 }

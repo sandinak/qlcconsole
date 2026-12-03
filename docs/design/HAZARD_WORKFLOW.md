@@ -334,20 +334,33 @@ His answers on the board; where they differ from §0-§7, these win.
   spotter lists it cannot honour. 0.5.x reads no file version at all
   (App::loadXML reads only Creator/Name; unknown elements are skipped);
   the only thing it refuses is a root element that is not `Workspace`.
+- **The premise, corrected** (safety review of Q419 C, X1): released
+  0.5.0-0.5.2 have **no hazard arming at all** -- every hazard plays its
+  cue there, ungated, with no hold, arm or spotter; they ignore
+  `<OutputRuleSettings>` entirely. Only development builds between
+  0d334c301 (2026-11-26) and H1 arm a Running hazard from the desk alone.
 - **Q419 C** (2026-12-03, built): a show with any Running hazard whose
-  spotter list is not the Board operator alone (a phone arms it, or
-  nobody; or a venue's house fixture switched away with such a list) is
-  saved with the root `<ShowWorkspace MinVersion="0.5.3">` (same DOCTYPE,
-  same children), which 0.5.x refuses ("Workspace node not found"). Every
-  other show keeps `<Workspace>`, so ordinary shows still open in older
-  builds; the last such list gone, the show is saved as `<Workspace>`
-  again. This build, the web editor (which writes back the root it read)
-  and every engine reader take both roots. The first save that moves a
-  show to the newer root says so once; Show Review (FIX-22) carries a
-  note. From now on every build reads the root's `MinVersion` with
-  Creator/Version: a show written by a newer build for a release this one
-  is below is refused, naming the release it needs. `MinVersion` is
-  written only when a show needs it (today: the newer root).
+  spotter list is not the Board operator alone (or a venue's house
+  fixture switched away with such a list) is saved with the root
+  `<ShowWorkspace MinVersion="0.5.3">` (same DOCTYPE, same children),
+  which 0.5.x refuses ("Workspace node not found"). Every other show keeps
+  `<Workspace>` -- **and so still opens in 0.5.0-0.5.2, its hazards
+  playing ungated**. The rule is one function
+  (`OutputRuleKeeper::olderBuildsMustNotOpen()`); **board Q421** asks
+  whether every show with a hazard should take the new root (one line:
+  `kEveryHazardKeepsOlderBuildsOut`). This build, the web editor (which
+  writes back the root it read) and every engine reader take both roots.
+  The first save onto the new root says so once; a .qxw on it says QLC+ 4
+  can't open it; Show Review (FIX-22) notes it.
+- **MinVersion, from now on**: every build reads the root's `MinVersion`
+  and refuses, before the open show is cleared, a show naming a release
+  above its own (QLCCONSOLE_VERSION) or one it can't read (fails closed).
+  Release versions only, no build ids. File ▸ Open, recent files, startup
+  (said in the notice bar), a web-access upload and Import check it;
+  venue and configuration import and `--review` read only parts of a show
+  and don't. A show on the newer root writes the release that first reads
+  it, never above the writer's own (so a development build before the
+  VERSION bump opens what it wrote).
 
 **Still open** (H4, H5 and the order; the proposal stands until answered):
 

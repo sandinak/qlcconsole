@@ -480,13 +480,22 @@ public:
         QList<quint32> listOf(quint32 fixtureId) const;
     };
     SpotterPlan spotterPlan() const { return m_plan; }
-    /** Board Q419 C: the Running hazards whose spotter list is not the
-     *  Board operator alone (a phone arms them, or nobody), by name -- and a
-     *  venue's house fixture switched away with such a list (its kind not
-     *  known here). A build before 0.5.3 would arm them on its desk's
-     *  Hazard arm alone, so a show with any is saved with a root it
-     *  refuses (QLCFile::newWorkspaceRoot()). Empty: the usual root. */
+    /** Board Q419 C: the hazards that make a show unsafe in an older build,
+     *  by name -- so a show with any is saved with a root those builds
+     *  refuse (QLCFile::newWorkspaceRoot()). Empty: the usual root.
+     *  Released 0.5.0-0.5.2 have no hazard arming at all: they play every
+     *  hazard on its cue, ungated. Development builds before 0.5.3 arm a
+     *  Running hazard on their desk alone. Today (until board Q421) the
+     *  rule is olderBuildsMustNotOpen(): a Running hazard whose list is not
+     *  the Board operator alone, and a venue's house fixture switched away
+     *  with such a list. Every other hazard still opens -- and runs
+     *  ungated -- in 0.5.0-0.5.2. */
     QStringList hazardsOlderBuildsCannotHonour() const;
+    /** The rule, in one place: whether hazard @p fx with spotter list
+     *  @p list keeps older builds out (Q421 may widen it to every hazard:
+     *  kEveryHazardKeepsOlderBuildsOut) */
+    bool olderBuildsMustNotOpen(const Fixture *fx, const QList<quint32> &list) const;
+    static constexpr bool kEveryHazardKeepsOlderBuildsOut = false;
     /** Why @p name cannot be a spotter in @p plan (empty: it can): empty,
      *  the Board operator's, taken by another (any case), or holding " + "
      *  or the words an older build is given (safety re-review S5, S1).

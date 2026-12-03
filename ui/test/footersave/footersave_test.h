@@ -76,9 +76,14 @@ private slots:
      *  <Workspace> again. A show without spotter lists keeps <Workspace>. */
     void aPhoneArmedHazardSavesARootOlderBuildsRefuse();
     /** Q419 C: from now on a show names the release it needs (MinVersion):
-     *  a newer build's show this release is below is refused, saying which
-     *  release; one this release meets, or one it wrote itself, opens. */
+     *  above this release, unreadable, or empty is refused (fails closed),
+     *  saying which release; refused before the open show is cleared, from
+     *  a web-access upload and Import too; one this release meets opens. */
     void aShowNeedingANewerReleaseIsRefused();
+    /** The safety review of Q419 C, X1: a Burst on a phone list -- 0.5.0 to
+     *  0.5.2 would fire it ungated -- takes the newer root exactly when the
+     *  one rule says so (board Q421: kEveryHazardKeepsOlderBuildsOut). */
+    void aBurstOnAPhoneListIsTheQ421Question();
 
 private:
     void sweepSaves();

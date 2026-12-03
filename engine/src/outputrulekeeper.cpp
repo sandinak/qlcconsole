@@ -1935,24 +1935,28 @@ QStringList OutputRuleKeeper::hazardsOlderBuildsCannotHonour() const
     QStringList out;
     const VenueCorrections *venues = m_doc->programmer() != nullptr ? m_doc->programmer()->venueCorrections()
                                                                      : nullptr;
+    // Every fixture in the show, by the one rule.
+    for (const Fixture *fx : m_doc->fixtures())
+        if (fx != nullptr && olderBuildsMustNotOpen(fx, m_plan.listOf(fx->id())))
+            out << fx->name();
+    // Out of the show but coming back with a venue, with a list: its kind unknown here.
     QList<quint32> ids = m_plan.lists.keys();
     std::sort(ids.begin(), ids.end());
     for (quint32 id : std::as_const(ids))
-    {
-        if (m_plan.lists.value(id) == QList<quint32>({ kBoardOperator }))
-            continue;
-        const Fixture *fx = m_doc->fixture(id);
-        if (fx == nullptr)
-        {
-            // Out of the show but coming back with a venue: its kind unknown here.
-            if (venues != nullptr && venues->isReservedFixtureId(id))
-                out << tr("a house fixture of another venue (id %1)").arg(id);
-            continue;
-        }
-        if (FixtureRest::behaviour(fx) == Fixture::HazardRunningBehaviour)
-            out << fx->name();
-    }
+        if (m_doc->fixture(id) == nullptr && venues != nullptr && venues->isReservedFixtureId(id)
+            && m_plan.lists.value(id) != QList<quint32>({ kBoardOperator }))
+            out << tr("a house fixture of another venue (id %1)").arg(id);
     return out;
+}
+
+bool OutputRuleKeeper::olderBuildsMustNotOpen(const Fixture *fx, const QList<quint32> &list) const
+{
+    if (fx == nullptr || !FixtureRest::isHazard(fx))
+        return false;
+    if (kEveryHazardKeepsOlderBuildsOut)
+        return true;
+    return FixtureRest::behaviour(fx) == Fixture::HazardRunningBehaviour
+           && list != QList<quint32>({ kBoardOperator });
 }
 
 QString OutputRuleKeeper::spotterName(quint32 id) const

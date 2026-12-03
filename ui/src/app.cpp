@@ -564,6 +564,13 @@ void App::startup(const QString &cliWorkspaceFile)
         const RecoveryChoice choice = askAboutAutosave(workspaceFile);
         if (choice != CancelOpen && loadShowFile(workspaceFile, choice) == QFile::NoError)
             updateFileOpenMenu(workspaceFile);
+        // A show for a newer release, refused at startup: said, not silent (N1).
+        if (!m_loadRefusal.isEmpty())
+        {
+            const QString why = m_loadRefusal;
+            m_loadRefusal.clear();
+            QTimer::singleShot(0, this, [this, why]() { showViewNotice(why, QString(), nullptr); });
+        }
     }
 
     delete m_startupWindow;
@@ -4331,6 +4338,9 @@ QFile::FileError App::slotFileOpen()
     const RecoveryChoice choice = askAboutAutosave(fn);
     if (choice == CancelOpen)
         return QFile::NoError;
+    // A show for a newer release: refused before the open one is cleared.
+    if (refuseNewerShow(choice == RecoverAutosave ? fn + QStringLiteral(".autosave") : fn))
+        return QFile::NoError;
 
     /* Clear existing document data */
     clearDocument();
@@ -4366,6 +4376,11 @@ QFile::FileError App::slotFileOpen()
 
 Doc *App::loadScratchDoc(const QString &fileName, QString &error)
 {
+    // A show for a newer release is not read at all (review S2).
+    error = QLCFile::showLoadRefusal(fileName);
+    if (!error.isEmpty())
+        return NULL;
+
     /* Load a workspace file into a throwaway Doc -- NOT m_doc. Doc::loadXML()
        reads IDs verbatim from the XML and silently drops anything that
        collides with what's already present, which is fine for a Doc that
@@ -7737,6 +7752,9 @@ void App::slotRecentFileClicked(QAction *recent)
     m_workingDirectory = QFileInfo(recentAbsPath).absoluteDir();
     QSettings settings;
     settings.setValue(SETTINGS_WORKINGPATH, m_workingDirectory.absolutePath());
+    // A show for a newer release: refused before the open one is cleared.
+    if (refuseNewerShow(choice == RecoverAutosave ? recentAbsPath + QStringLiteral(".autosave") : recentAbsPath))
+        return;
 
     /* Clear existing document data */
     clearDocument();
@@ -8372,6 +8390,26 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
     return true;
 }
 
+QString App::newRootReason() const
+{
+    // Said one way everywhere (Q421 may widen what needs the newer root).
+    return tr("it has phone-armed hazards");
+}
+
+bool App::refuseNewerShow(const QString &fileName)
+{
+    /* Before anything is cleared (review N2): the show on the desk stays. */
+    const QString why = QLCFile::showLoadRefusal(fileName);
+    if (why.isEmpty())
+        return false;
+    qWarning() << Q_FUNC_INFO << why;
+    if (m_noGui)
+        m_loadRefusal = why;
+    else
+        QMessageBox::warning(this, tr("Open Show"), why);
+    return true;
+}
+
 bool App::writeShowRoot(QXmlStreamWriter &doc) const
 {
     const OutputRuleKeeper *k = m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr;
@@ -8379,7 +8417,7 @@ bool App::writeShowRoot(QXmlStreamWriter &doc) const
     doc.writeStartElement(newRoot ? QLCFile::newWorkspaceRoot() : KXMLQLCWorkspace);
     doc.writeAttribute("xmlns", QString("%1%2").arg(KXMLQLCplusNamespace).arg(KXMLQLCWorkspace));
     if (newRoot)
-        doc.writeAttribute(QLCFile::minVersionAttribute(), QLCFile::newWorkspaceSince());
+        doc.writeAttribute(QLCFile::minVersionAttribute(), QLCFile::newWorkspaceMinVersion());
     return newRoot;
 }
 
@@ -8543,9 +8581,14 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         m_doc->resetModified();
         cacheShowDefinitions();     // what it uses, kept on this computer
         /* The first save that gives the show the newer root says so, once
-           (Q419 C); a show back on the usual root is quiet. */
-        if (newRoot && !m_showRootNew)
-            showViewNotice(tr("Older qlcconsole versions can't open this show (it has phone-armed hazards)."),
+           (Q419 C); a show back on the usual root is quiet. A .qxw on it --
+           the file type for QLC+ 4 -- says so every time (review S3). */
+        if (newRoot && !ShowEmbedding::embedsIn(fileName))
+            showViewNotice(tr("QLC+ 4 can't open this .qxw, nor can qlcconsole before %1: %2.")
+                               .arg(QLCFile::newWorkspaceSince(), newRootReason()),
+                           QString(), nullptr);
+        else if (newRoot && !m_showRootNew)
+            showViewNotice(tr("Older qlcconsole versions can't open this show: %1.").arg(newRootReason()),
                            QString(), nullptr);
         m_showRootNew = newRoot;
     }
@@ -8566,6 +8609,18 @@ void App::slotLoadDocFromMemory(QString xmlData)
 
     QBuffer databuf;
     databuf.setData(xmlData.simplified().toUtf8());
+    /* A show for a newer release: refused before anything is cleared (the
+       review of Q419 C, S2) -- the show on the desk stays. */
+    {
+        const QString why = QLCFile::showDataRefusal(databuf.data());
+        if (!why.isEmpty())
+        {
+            qWarning() << Q_FUNC_INFO << why << ": the show is left as it was";
+            m_loadRefusal = why;
+            showViewNotice(why, QString(), nullptr);
+            return;
+        }
+    }
     databuf.open(QIODevice::ReadOnly | QIODevice::Text);
 
     //qDebug() << "Buffer data:" << databuf.data();

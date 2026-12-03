@@ -1202,16 +1202,18 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                "opens the spotter page could hold it. Give the show a PIN (Show Settings).")
                 .arg(phoned.join(QStringLiteral(", "))),
             fixtureKeys(phonedIds), QByteArray("phonepin"), QStringLiteral("hazards"), variantIds(phonedIds));
-    /* Board Q419 C: a Running hazard armed from a phone -- a build before
-       0.5.3 would arm it on its desk alone -- so the show is saved in a form
-       such builds refuse to open. Said, so nobody is surprised at the door. */
+    /* Board Q419 C: the show is saved in a form older builds refuse to
+       open, because of these hazards (released 0.5.0-0.5.2 have no hazard
+       arming and play every hazard on its cue, ungated). Said, so nobody
+       is surprised at the door. */
     if (keeper != nullptr)
     {
         const QStringList newer = keeper->hazardsOlderBuildsCannotHonour();
         if (!newer.isEmpty())
             out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Note,
-                tr("Older qlcconsole versions (before %1) can't open this show: %2 is armed from a phone, and "
-                   "they would arm it from the desk alone. It is saved so that they refuse it.")
+                tr("Older qlcconsole versions (before %1) can't open this show: %2 needs its spotters, and "
+                   "0.5.0 to 0.5.2 have no hazard arming -- they play every hazard on its cue, ungated. It is "
+                   "saved so that they refuse it.")
                     .arg(QLCFile::newWorkspaceSince(), newer.join(QStringLiteral(", "))),
                 QStringList() << QStringLiteral("show"), QByteArray("newerroot"), QStringLiteral("hazards"));
     }

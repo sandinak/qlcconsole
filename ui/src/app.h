@@ -415,6 +415,11 @@ private:
      *  MinVersion when OutputRuleKeeper::hazardsOlderBuildsCannotHonour()
      *  names any (true), else "Workspace" */
     bool writeShowRoot(class QXmlStreamWriter &doc) const;
+    /** Why a show is on the newer root, in a few words */
+    QString newRootReason() const;
+    /** A show for a newer release (QLCFile::showLoadRefusal()): said and
+     *  true, before anything is cleared */
+    bool refuseNewerShow(const QString &fileName);
     class QLabel *m_viewNoticeText = nullptr;
     class QPushButton *m_viewNoticeButton = nullptr;
     std::function<void()> m_viewNoticeAction;
