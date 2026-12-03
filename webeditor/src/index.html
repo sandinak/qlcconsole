@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qlcconsole Web Editor</title>
+<meta name="description" content="Open a qlcconsole show file, edit it, save it back. Works offline.">
+<meta name="theme-color" content="#1d2430">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <h1>qlcconsole <span>Web Editor</span></h1>
+  <div class="actions">
+    <button id="open" type="button">Open show…</button>
+    <button id="undo" type="button" disabled title="Nothing to undo">Undo</button>
+    <button id="redo" type="button" disabled title="Nothing to redo">Redo</button>
+    <button id="save" type="button" disabled>Save</button>
+    <input id="file" type="file" accept=".qlcc,.qxw" hidden>
+  </div>
+</header>
+<main>
+  <section id="empty" class="card">
+    <p>Open a show file (<code>.qlcc</code>) to see what is in it. The file stays on this
+    computer: nothing is uploaded.</p>
+  </section>
+  <section id="summary" class="card" hidden>
+    <h2 id="show-name"></h2>
+    <p class="file"><span id="file-name"></span> <span id="state"></span></p>
+    <dl class="counts">
+      <div><dt>Fixtures</dt><dd id="n-fixtures">0</dd></div>
+      <div><dt>Groups</dt><dd id="n-groups">0</dd></div>
+      <div><dt>Palettes</dt><dd id="n-palettes">0</dd></div>
+      <div><dt>Cue lists</dt><dd id="n-cuelists">0</dd></div>
+      <div><dt>Cues</dt><dd id="n-cues">0</dd></div>
+    </dl>
+  </section>
+  <nav id="tabs" role="tablist" aria-label="Pages" hidden></nav>
+  <div id="pages"></div>
+  <p id="message" role="status" aria-live="polite"></p>
+</main>
+<footer>
+  <span id="library">Fixture library: loading…</span>
+  <label>Units
+    <select id="units">
+      <option value="ft-in">feet and inches</option>
+      <option value="ft">feet</option>
+      <option value="in">inches</option>
+      <option value="m">metres</option>
+      <option value="cm">centimetres</option>
+      <option value="mm">millimetres</option>
+    </select>
+  </label>
+  <span id="offline"></span>
+  <button id="update" type="button" hidden>New version: reload</button>
+</footer>
+</body>
+</html>

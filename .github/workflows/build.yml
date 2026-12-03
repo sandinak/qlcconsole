@@ -139,6 +139,13 @@ jobs:
       - name: Install python-lxml for fixtures-tool # with the now-registered aqt python
         run: pip install --only-binary=lxml lxml  # a new lxml can ship as source first; take the newest wheel
 
+      # The web editor's tests (engine/test/webeditor) run the page's code
+      # under node: 20 or later (webeditor/README.md).
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
@@ -326,6 +333,19 @@ jobs:
           submodules: false
           # APPVERSION counts commits since the fork point.
           fetch-depth: 0
+
+      # The web editor's tests (engine/test/webeditor) run the page's code
+      # under node 20+. MSYS2's shell does not see the Windows PATH, so the
+      # test is told where node is (QLC_NODE).
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Tell the tests where node is
+        shell: pwsh
+        run: |
+          "QLC_NODE=$((Get-Command node).Source)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Install MSYS2 (UCRT64) and dependencies
         uses: msys2/setup-msys2@v2
@@ -722,6 +742,13 @@ jobs:
           # whatever python brew actually has, and never fail the build on it.
           brew link --overwrite --force python3 2>/dev/null || true
     
+      # The web editor's tests (engine/test/webeditor) run the page's code
+      # under node: 20 or later (webeditor/README.md).
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:

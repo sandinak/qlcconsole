@@ -1,0 +1,12 @@
+{
+  "name": "qlcconsole-webeditor",
+  "private": true,
+  "description": "The qlcconsole show file editor for the browser (docs/design/WEB_EDITOR.md)",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test test/xmldoc.test.mjs test/roundtrip.test.mjs test/show.test.mjs test/units.test.mjs test/pack.test.mjs test/applyedits.test.mjs test/review.test.mjs test/page.test.mjs test/patch.test.mjs test/groups.test.mjs test/cues.test.mjs test/palettes.test.mjs test/editpages.test.mjs test/pages.test.mjs",
+    "serve": "node tools/serve.mjs"
+  }
+}

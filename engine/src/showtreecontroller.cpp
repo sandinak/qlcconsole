@@ -6730,6 +6730,9 @@ void ShowTreeController::saveState(QXmlStreamWriter *doc, bool snapshot) const
     // What GO plays is the operator's, not an edit: never on undo.
     if (!snapshot && m_current != invalidId())
         doc->writeAttribute(QStringLiteral("Current"), QString::number(m_current));
+    // Web edits not rebuilt yet (a damaged file): still to do on the next open.
+    if (!snapshot && m_webEdited)
+        doc->writeAttribute(QStringLiteral("EditedBy"), QStringLiteral("web"));
 
     for (const GroupSet &gs : m_groupSets)
         ShowTree::saveXML(doc, gs);
@@ -7079,7 +7082,11 @@ bool ShowTreeController::loadXML(QXmlStreamReader &root)
         root.skipCurrentElement();
         return false;
     }
+    // Read before reset() and loadState() move on: the web editor's mark
+    // (rebuildWebEdits() acts on it once the whole show is read).
+    const bool web = root.attributes().value(QStringLiteral("EditedBy")) == QLatin1String("web");
     reset();
+    m_webEdited = web;
     loadState(root, false);
     remapLegacySectionNotes();          // a show saved with the first Section note targets
     // Q212: an older show's cue notes (and Needs work) become entries.
@@ -7087,6 +7094,22 @@ bool ShowTreeController::loadXML(QXmlStreamReader &root)
     if (production(m_current) == nullptr)
         m_current = invalidId();
     applyProductionTimecode();
+    emit changed();
+    return true;
+}
+
+bool ShowTreeController::rebuildWebEdits()
+{
+    if (!m_webEdited)
+        return false;
+    m_webEdited = false;        // not saved again (saveState())
+    // Nothing planned before counts: every cue is planned from the tree
+    // and the palettes as they were read, not from what the file played.
+    forgetPlans();
+    ++m_planWorld;
+    bake();
+    m_webEditsRebuilt = true;
+    m_doc->setModified();
     emit changed();
     return true;
 }
@@ -7155,6 +7178,8 @@ void ShowTreeController::reset()
     m_generatedLabels.clear();
     m_planCache.clear();
     m_planGroupSets.clear();
+    m_webEdited = false;
+    m_webEditsRebuilt = false;
     m_targetUnits.clear();
     m_undo.clear();
     m_redo.clear();

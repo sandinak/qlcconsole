@@ -336,6 +336,18 @@ public:
      *  dealt with), say so once in the notice bar, with Review… -- never
      *  switch by itself. True when it said so. */
     bool noticeDifferingDefinitions();
+    /** A show whose cues were edited on the web was rebuilt as it opened
+     *  (ShowTreeController::rebuildWebEdits()), or, from a damaged file,
+     *  was not: said once in the notice bar -- after the notice already
+     *  there, when one is (m_webNoticePending). True when there was
+     *  something to say. */
+    bool noticeWebEditsRebuilt();
+    /** The tr() texts of that notice: rebuilt, and not rebuilt. */
+    static QString webEditsRebuiltText();
+    static QString webEditsNotRebuiltText();
+    /** After a show is opened: not modified -- unless its web edits were
+     *  rebuilt as it opened, which the file does not hold yet. */
+    void settleOpenedShow();
 
 private:
     /** The current view's tabs, in order, with Functions in or out by
@@ -399,6 +411,9 @@ private:
     std::function<void()> m_viewNoticeAction;
     class QPushButton *m_viewNoticeButton2 = nullptr;
     std::function<void()> m_viewNoticeAction2;
+    /** noticeWebEditsRebuilt()'s text, waiting for the notice in the bar
+     *  to be closed; empty: none waits. */
+    QString m_webNoticePending;
     class InputDeviceNotices *m_inputNotices = nullptr;
 
     /*********************************************************************

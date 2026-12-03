@@ -392,6 +392,11 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Changed
 
+- **Cues edited on the web are rebuilt as the show opens**: a show the
+  web editor marked (`<ShowTree EditedBy="web">`) has its cues baked again
+  from the tree and the palettes as it opens, so each plays the edited look;
+  the notice bar says "Cues edited on the web were rebuilt" and Save drops
+  the mark. A show without the mark opens as before.
 - Tests (dev): each test program gets its own HOME, XDG folders and Qt test-mode standard paths, and windowsanity / layoutsanity load a copy of the course show, so a venue saved beside the show by one parallel test no longer shows up in another (LayoutSanity "Set Venue…" failed under load).
 - **The course has a link**: Help's Getting Started and All Guides pages, the
   README and the docs hub give the course website
@@ -707,6 +712,9 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
   computer's desk the first time it is patched (APC40 mk2: PLAY, RECORD,
   STOP ALL CLIPS, MASTER), never over a role you learned. New input profiles:
   MaizeDMX Playback Controller, Akai APC64 (Session mode).
+- **The web editor's core (phase 1, not published)**: `webeditor/` opens a show file in the browser and saves it back with every byte it did not edit as it was (the start of a show editor for school Chromebooks, docs/design/WEB_EDITOR.md); works offline, packs the fixture library for it, and a gate test has the app open what it wrote. Building and testing it needs node 20 or later.
+- **The web editor's Patch and Groups pages (phases 2-3, not published)**: add fixtures from the library (the next free address is filled in, a clash is said before it is saved), rename, readdress and remove them with a warning when groups and cues use them; make, rename and fold groups, add, remove and reorder their fixtures; undo for the session. Touch and keyboard friendly, offline, and the app opens what the pages write (a gate test).
+- **The web editor's Cues and Palettes pages (phases 4-5, not published)**: the page edits the Show Tree's cue lists and cues (numbers by the app's rules, S.P.II included; names, fades, hold, notes; add, insert, move, renumber, delete; a cue's layers as group x palette, Release) and creates and edits colour, dimmer, shutter, pan/tilt and aim palettes (levels in percent, an aim's stage point in the Units setting; effect and gobo palettes are shown only), with session undo and redo. Every change marks the Show Tree `EditedBy="web"`; the page never writes the scenes, collections or chasers the app builds. Node tests cover every action; `webeditor_test` has the engine load a cue, layer and new palettes the page made.
 - **A lost window is easy to find**: while Fixture Properties holds the 2D
   plot still, the plot reads "Fixture Properties is open." with a **Show
   it** button that brings the editor back in front, on the main window's

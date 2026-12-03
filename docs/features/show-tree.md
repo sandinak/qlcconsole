@@ -2320,6 +2320,19 @@ In the command line, ⌘Z undoes your typing. Type `undo` to undo the tree
   - a palette a command made (`dimmer 30` with none at 30%): undo takes the
     value off the cue, and the palette stays, as an ordinary palette;
   - a VC page made by **Make VC Page** (delete the frame on the console).
+- **Cues edited on the web were rebuilt.** A show whose cues, layers or
+  palette values were changed in the web editor carries a mark saying so.
+  Opening it, the app makes each cue's scenes, collections and chaser again
+  from the tree as it now reads, so every cue plays what the web edit says,
+  and the notice bar says **Cues edited on the web were rebuilt**. The show
+  is then unsaved: **Save** keeps the rebuilt cues and drops the mark. The
+  rebuild is not a step: there is nothing before it to undo to. A show
+  without the mark opens exactly as it was saved. Importing from such a
+  show, or checking it with Show Review from the command line, rebuilds it
+  the same way first. If the file is damaged (cut short), nothing is
+  rebuilt: the notice says **Cues edited on the web were not rebuilt**, the
+  cues play as the app last saved them, and the mark stays, so opening a
+  complete copy rebuilds them.
 - **The Build tab is on the same history.** ⌘Z / ⇧⌘Z there take
   back whatever was done last: an edit in the Workbench, a
   Bundle stamp, or a step of this one history (a tree change or a palette

@@ -75,3 +75,8 @@ engine/test/qlci18n/qlci18n_*.ts_
 /[0-9]
 /[0-9][0-9]
 /uxwalk-out/
+
+# The web editor's build product (webeditor/tools/build.mjs)
+/webeditor/dist/
+# ...but not the web editor's build script (the `build*` rule above caught it)
+!/webeditor/tools/build.mjs

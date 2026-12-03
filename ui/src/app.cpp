@@ -1585,6 +1585,7 @@ void App::clearDocument()
     m_loadedCreator.clear();
     m_upgradeOfferMade = false;
     m_showTreeNoticeDismissed = false;
+    m_webNoticePending.clear();         // of the show that is going
     hideViewNotice();
     if (m_inputNotices != nullptr)
         m_inputNotices->reset();
@@ -4313,7 +4314,7 @@ QFile::FileError App::slotFileOpen()
     /* Load the file */
     QFile::FileError error = loadShowFile(fn, choice);
     if (handleFileError(error) == true && choice != RecoverAutosave)
-        m_doc->resetModified();
+        settleOpenedShow();
 
 #ifdef DEBUG_SPEED
     qDebug() << "[App] Project loaded in" << speedTime.elapsed() << "ms.";
@@ -6987,6 +6988,13 @@ void App::hideViewNotice()
     m_viewNotice->hide();
     m_viewNoticeAction = nullptr;
     m_viewNoticeAction2 = nullptr;
+    // A notice that waited for this one (noticeWebEditsRebuilt()).
+    if (!m_webNoticePending.isEmpty())
+    {
+        const QString text = m_webNoticePending;
+        m_webNoticePending.clear();
+        showViewNotice(text);
+    }
 }
 
 void App::showInputDeviceNotice(const QString &text, bool warning)
@@ -7026,6 +7034,44 @@ bool App::offerOperateAfterGo(bool held)
         slotModeOperate();
     });
     return true;
+}
+
+QString App::webEditsRebuiltText()
+{
+    return tr("Cues edited on the web were rebuilt. Save to keep them.");
+}
+
+QString App::webEditsNotRebuiltText()
+{
+    return tr("Cues edited on the web were not rebuilt: this show file is damaged, so its cues "
+              "play as the app last saved them. Opening a complete copy rebuilds them.");
+}
+
+bool App::noticeWebEditsRebuilt()
+{
+    if (m_doc == nullptr)
+        return false;
+    QString text;
+    if (m_doc->showTree()->webEditsRebuilt())
+        text = webEditsRebuiltText();
+    else if (m_doc->showTree()->webEdited())
+        text = webEditsNotRebuiltText();
+    if (text.isEmpty())
+        return false;
+    // Another notice in the bar (one with a button to act on, said as the
+    // show opened): this one follows when it is closed, not over it.
+    if (m_viewNotice != nullptr && !m_viewNotice->isHidden())
+        m_webNoticePending = text;
+    else
+        showViewNotice(text);
+    return true;
+}
+
+void App::settleOpenedShow()
+{
+    m_doc->resetModified();
+    if (m_doc->showTree()->webEditsRebuilt())
+        m_doc->setModified();
 }
 
 bool App::noticeDifferingDefinitions()
@@ -7629,7 +7675,7 @@ void App::slotRecentFileClicked(QAction *recent)
     /* Load the file */
     QFile::FileError error = loadShowFile(recentAbsPath, choice);
     if (handleFileError(error) == true && choice != RecoverAutosave)
-        m_doc->resetModified();
+        settleOpenedShow();
 
 #ifdef DEBUG_SPEED
     qDebug() << "[App] Project loaded in" << speedTime.elapsed() << "ms.";
@@ -7995,8 +8041,9 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
                when the file had no such group yet -- derived again the same
                on every open, so not an edit. Before, a show saved without
                them (Office.qlcc) asked "Save changes?" on close and wrote
-               an autosave at open (F3). */
-            m_doc->resetModified();
+               an autosave at open (F3). Cues edited on the web and rebuilt
+               as it opened are a change, though (settleOpenedShow()). */
+            settleOpenedShow();
 
             /* Opened after a session that ended without closing it (a
                crash, a force-quit, the power): the Run tab offers the cue
@@ -8217,6 +8264,9 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
     // once as the show opens (never switched by itself).
     if (fromMemory == false)
         noticeDifferingDefinitions();
+    // Cues edited on the web, rebuilt or not (a damaged file), however the
+    // show came (a file, web access): after the definitions' notice.
+    noticeWebEditsRebuilt();
 
     /* Cut short or not well formed, wherever it was (the Engine says so
        itself; the Virtual Console and the rest after it do not). */
