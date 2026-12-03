@@ -721,10 +721,10 @@ TempoResult TempoDetector::analyseMap(const std::vector<float> &onset, int beats
         std::vector<double> c2;
         for (double c : candidates)
         {
-            bool near = false;
+            bool tooClose = false;
             for (double b : bends)
-                near = near || std::fabs(b - c) < kBendSpacing;
-            if (near)
+                tooClose = tooClose || std::fabs(b - c) < kBendSpacing;
+            if (tooClose)
                 continue;
             std::vector<double> trial = bends;
             trial.push_back(c);
