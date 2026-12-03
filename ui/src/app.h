@@ -1182,7 +1182,7 @@ public:
      *  (StockQlcCheck, and a venue's house fixtures), in one sentence in
      *  the notice bar with "Save as .qlcc…". Once a file a session; the
      *  save is done by then. True when it said so. */
-    bool noticeStockLosses(const QString &fileName);
+    bool noticeStockLosses(const QString &fileName, const QString &lead = QString());
     /** What the last noticeStockLosses() found (tests). */
     QStringList lastStockLosses() const { return m_lastStockLosses; }
 private:

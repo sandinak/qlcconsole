@@ -491,8 +491,9 @@ public:
      *  switched away with such a list. A hazard on the Board operator alone
      *  still opens -- and runs ungated -- in 0.5.0-0.5.2 (said on Save). */
     QStringList hazardsOlderBuildsCannotHonour() const;
-    /** The show has a hazard at all (a patched one) */
-    bool hasHazards() const { return !hazards().isEmpty(); }
+    /** The show has a hazard at all: a patched one, or a venue's house
+     *  fixture switched away that is one (review N-a) */
+    bool hasHazards() const;
     /** The rule, in one place: whether hazard @p fx with spotter list
      *  @p list keeps older builds out (Q421 B; every hazard whatever its
      *  list would be kEveryHazardKeepsOlderBuildsOut) */

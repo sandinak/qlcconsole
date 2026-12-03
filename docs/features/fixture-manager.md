@@ -1368,7 +1368,11 @@ that QLC+ 4 can't open it either; Show Review notes it under FIX-22. **A
 show whose hazards are all on the Board operator alone still opens in 0.5.0
 to 0.5.2 — and its hazards fire there on their cues, ungated:** its first
 Save of a session says *qlcconsole 0.5.2 and older open this show and play
-its hazards on their cues with no hold or arm*, and Show Review notes it.
+its hazards on their cues with no hold or arm* (for a .qxw: *QLC+ 4 and
+qlcconsole 0.5.2 and older …*), and Show Review notes it under FIX-22
+when cues fire the hazards. Giving such a hazard a spotter besides the
+Board operator keeps older versions out — and here it then also needs
+that spotter's hold or arm.
 Don't run a show with hazards on a qlcconsole before 0.5.3. A
 show that needs a newer qlcconsole than this one says which version to use
 when you try to open it, before the open show is cleared.

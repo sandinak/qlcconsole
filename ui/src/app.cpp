@@ -4899,7 +4899,7 @@ QFile::FileError App::slotFileSaveAs()
     return error;
 }
 
-bool App::noticeStockLosses(const QString &fileName)
+bool App::noticeStockLosses(const QString &fileName, const QString &lead)
 {
     if (!fileName.endsWith(KExtWorkspace, Qt::CaseInsensitive))
         return false;
@@ -4924,8 +4924,11 @@ bool App::noticeStockLosses(const QString &fileName)
     if (losses.count() > 1)
         list = tr("%1 and %2").arg(QStringList(losses.mid(0, losses.count() - 1)).join(QStringLiteral(", ")),
                                    losses.last());
-    showViewNotice(tr("Saved. QLC+ 4 can open this .qxw but leaves out what only qlcconsole has: %1. "
-                      "Save it as .qlcc as well to keep everything.").arg(list),
+    /* @p lead first: what must not be lost under this notice (the ungated
+       warning, review Q1). */
+    const QString body = tr("Saved. QLC+ 4 can open this .qxw but leaves out what only qlcconsole has: %1. "
+                            "Save it as .qlcc as well to keep everything.").arg(list);
+    showViewNotice(lead.isEmpty() ? body : lead + QLatin1Char(' ') + body,
                    tr("Save as .qlcc…"), [this]() {
         m_saveAsQlccOnce = true;
         slotFileSaveAs();
@@ -8590,25 +8593,32 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         else if (newRoot && !m_showRootNew)
             showViewNotice(tr("Older qlcconsole versions can't open this show: %1.").arg(newRootReason()),
                            QString(), nullptr);
-        /* Hazards left on the Board operator alone keep the usual root, so
-           0.5.0-0.5.2 open the show -- and they have no hazard arming
-           (Q421 B): said once a session. */
-        else if (!newRoot && !m_ungatedWarned && m_doc->outputRuleKeeper() != nullptr
-                 && m_doc->outputRuleKeeper()->hasHazards())
-        {
-            m_ungatedWarned = true;
-            showViewNotice(tr("qlcconsole 0.5.2 and older open this show and play its hazards on their cues "
-                              "with no hold or arm."), QString(), nullptr);
-        }
         m_showRootNew = newRoot;
     }
 
     saved = true;
+    /* Hazards left on the Board operator alone keep the usual root, so
+       0.5.0-0.5.2 -- and QLC+ 4, for a .qxw -- open the show and have no
+       hazard arming (Q421 B): said once a session. Said last, or folded
+       into the .qxw notice, so nothing covers it before it is read (Q1). */
+    QString ungated;
+    if (!autosave && !newRoot && !m_ungatedWarned && m_doc->outputRuleKeeper() != nullptr
+        && m_doc->outputRuleKeeper()->hasHazards())
+        ungated = ShowEmbedding::embedsIn(fileName)
+                      ? tr("qlcconsole 0.5.2 and older open this show and play its hazards on their cues with no "
+                           "hold or arm.")
+                      : tr("QLC+ 4 and qlcconsole 0.5.2 and older open this show and play its hazards on their "
+                           "cues with no hold or arm.");
     /* A .qxw for QLC+ 4: what it will leave out, said once, after the save
        is done -- never in its way. Not for a show on the newer root: neither
        QLC+ 4 nor an older qlcconsole opens it at all (Q419 C). */
-    if (!autosave && !newRoot)
-        noticeStockLosses(fileName);
+    const bool stock = !autosave && !newRoot && noticeStockLosses(fileName, ungated);
+    if (!ungated.isEmpty())
+    {
+        if (!stock)
+            showViewNotice(ungated, QString(), nullptr);
+        m_ungatedWarned = true;
+    }
     return QFile::NoError;
 }
 

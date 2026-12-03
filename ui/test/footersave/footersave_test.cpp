@@ -797,6 +797,19 @@ void FooterSave_Test::aBurstOnAPhoneListIsTheQ421Question()
     m_app->hideViewNotice();
     QCOMPARE(m_app->saveXML(path), QFile::NoError);
     QVERIFY(!m_app->m_viewNotice->isVisibleTo(m_app));
+    /* As a .qxw (QLC+ 4's file type): the warning names QLC+ 4 too, and is
+       not covered by the .qxw notice that follows it (review Q1, N-b). */
+    m_app->m_ungatedWarned = false;
+    const QString qxw = m_dir.filePath(QStringLiteral("jet.qxw"));
+    QCOMPARE(m_app->saveXML(qxw), QFile::NoError);
+    QVERIFY(olderBuildOpens(fileText(qxw)));
+    QVERIFY(m_app->m_viewNotice->isVisibleTo(m_app));
+    QVERIFY2(m_app->m_viewNoticeText->text().contains(
+                 QStringLiteral("QLC+ 4 and qlcconsole 0.5.2 and older open this show and play its hazards on their "
+                                "cues with no hold or arm.")),
+             qPrintable(m_app->m_viewNoticeText->text()));
+    QVERIFY(m_app->m_ungatedWarned);
+    m_app->hideViewNotice();
     // Show Review says it too, once cues fire the jet.
     Scene *blast = new Scene(doc);
     blast->setName(QStringLiteral("Blast"));

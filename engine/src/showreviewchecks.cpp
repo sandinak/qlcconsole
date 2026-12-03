@@ -1216,15 +1216,23 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
             out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Note,
                 tr("qlcconsole 0.5.2 and older open this show and play its hazards on their cues with no hold "
                    "or arm (they have no hazard arming). Run it on %1 or later only, or give a hazard a "
-                   "spotter besides the Board operator: older versions then refuse to open it.")
+                   "spotter besides the Board operator: older versions then refuse to open it (and here it "
+                   "then also needs that spotter's hold or arm).")
                     .arg(QLCFile::newWorkspaceSince()),
                 QStringList() << QStringLiteral("show"), QByteArray("olderungated"), QStringLiteral("hazards"));
         if (!newer.isEmpty())
             out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Note,
-                tr("Older qlcconsole versions (before %1) can't open this show: %2 needs its spotters, and "
-                   "0.5.0 to 0.5.2 have no hazard arming -- they play every hazard on its cue, ungated. It is "
-                   "saved so that they refuse it.")
-                    .arg(QLCFile::newWorkspaceSince(), newer.join(QStringLiteral(", "))),
+                (newer.size() <= 1
+                     ? tr("Older qlcconsole versions (before %2) can't open this show: %1 needs its spotters, and "
+                          "0.5.0 to 0.5.2 have no hazard arming -- they play every hazard on its cue, ungated. It "
+                          "is saved so that they refuse it.")
+                     : tr("Older qlcconsole versions (before %2) can't open this show: %1 need their spotters, "
+                          "and 0.5.0 to 0.5.2 have no hazard arming -- they play every hazard on its cue, "
+                          "ungated. It is saved so that they refuse it."))
+                    .arg(newer.size() <= 1 ? newer.value(0)
+                                           : tr("%1 and %2").arg(QStringList(newer.mid(0, newer.size() - 1))
+                                                                     .join(QStringLiteral(", ")), newer.last()),
+                         QLCFile::newWorkspaceSince()),
                 QStringList() << QStringLiteral("show"), QByteArray("newerroot"), QStringLiteral("hazards"));
     }
 }

@@ -1949,6 +1949,31 @@ QStringList OutputRuleKeeper::hazardsOlderBuildsCannotHonour() const
     return out;
 }
 
+bool OutputRuleKeeper::hasHazards() const
+{
+    if (!hazards().isEmpty())
+        return true;
+    for (const Fixture *fx : m_doc->fixtures())
+        if (fx != nullptr && FixtureRest::isHazard(fx))
+            return true;
+    /* A venue's house fixture switched away comes back with the venue: read
+       as the venue keeps it, never added to the show. */
+    const VenueCorrections *venues = m_doc->programmer() != nullptr ? m_doc->programmer()->venueCorrections()
+                                                                     : nullptr;
+    if (venues == nullptr)
+        return false;
+    for (const QByteArray &xml : venues->houseFixturesAway())
+    {
+        QXmlStreamReader r(xml);
+        if (!r.readNextStartElement())
+            continue;
+        std::unique_ptr<Fixture> fx(new Fixture(m_doc));
+        if (fx->loadXML(r, m_doc, m_doc->fixtureDefCache()) && FixtureRest::isHazard(fx.get()))
+            return true;
+    }
+    return false;
+}
+
 bool OutputRuleKeeper::olderBuildsMustNotOpen(const Fixture *fx, const QList<quint32> &list) const
 {
     if (fx == nullptr || !FixtureRest::isHazard(fx))
