@@ -3688,6 +3688,7 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
     SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2"), 2, QStringLiteral("Akai APC Mini mk2"),
                        profile("Akai-APCMini-mk2.qxi"));
     QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
+    m_doc->inputOutputMap()->setOutputPatch(2, KOutputNone, QString(), 0, true);     // its feedback line too
     m_doc->inputOutputMap()->setInputPatch(2, KInputNone, QString(), QLCIOPlugin::invalidLine());
     emit m_stub->configurationChanged();
     settle();
