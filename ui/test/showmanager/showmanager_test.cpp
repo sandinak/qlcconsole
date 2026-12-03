@@ -491,6 +491,7 @@ Audio *ShowManager_Test::addSong(quint32 startMs, quint32 durationMs)
 void ShowManager_Test::theTimelineKeepsThePlayheadCentred()
 {
     addSong(0, 600000);
+    m_manager->m_showview->setConfiguredLength(600000);
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
     const QList<QSize> sizes = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
     MultiTrackView *v = m_manager->m_showview;
@@ -516,7 +517,7 @@ void ShowManager_Test::theTimelineKeepsThePlayheadCentred()
         // Past the middle: it stays there while the timeline scrolls, on
         // every frame (50 Hz: 20 ms steps), no jump of a page.
         int last = -1;
-        for (quint32 t = 0; t <= 120000; t += 20)
+        for (quint32 t = 0; t <= 200000; t += 20)
         {
             v->moveCursor(t);
             if (screenX() >= centre)
@@ -541,7 +542,7 @@ void ShowManager_Test::theTimelineKeepsThePlayheadCentred()
         h->triggerAction(QAbstractSlider::SliderPageStepSub);
         QVERIFY(!v->isFollowing());
         const int held = h->value();
-        v->moveCursor(130000);
+        v->moveCursor(210000);
         QCOMPARE(h->value(), held);
 
         // A locate brings it back, and the play after it.
@@ -561,6 +562,7 @@ void ShowManager_Test::theTimelineKeepsThePlayheadCentred()
 void ShowManager_Test::aHandScrollWorksWhilePlayingAndTheKeysZoom()
 {
     addSong(0, 600000);
+    m_manager->m_showview->setConfiguredLength(600000);
     m_manager->resize(1440, 900);
     m_manager->show();
     QVERIFY(QTest::qWaitForWindowExposed(m_manager));
@@ -570,8 +572,8 @@ void ShowManager_Test::aHandScrollWorksWhilePlayingAndTheKeysZoom()
 
     // Playing past the middle, then a wheel scroll back: the view moves
     // and stays (it used to snap back to the playhead on the next tick).
-    v->setPlayheadTarget(60000);
-    for (quint32 t = 60000; t < 62000; t += 20)
+    v->setPlayheadTarget(200000);
+    for (quint32 t = 0; t < 200000; t += 20)
         v->moveCursor(t);
     const int playing = h->value();
     QVERIFY(playing > 0);
@@ -580,7 +582,7 @@ void ShowManager_Test::aHandScrollWorksWhilePlayingAndTheKeysZoom()
     QApplication::sendEvent(vp, &back);
     QVERIFY(h->value() != playing);
     const int scrolled = h->value();
-    for (quint32 t = 62000; t < 64000; t += 20)
+    for (quint32 t = 200000; t < 202000; t += 20)
         v->moveCursor(t);
     QCOMPARE(h->value(), scrolled);
     v->stopPlayhead();
