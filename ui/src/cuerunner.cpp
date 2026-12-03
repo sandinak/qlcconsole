@@ -647,27 +647,35 @@ void CueRunner::refreshHazards()
         if (fx == nullptr)
             continue;
         const bool burst = k->isBurstHazard(id);
+        // Its own hold (board Q403 A): this desk's Hazard hold, or its spotter's phone.
+        const QString hold = k->holdNameFor(id);
         QString state;
         if (k->hazardLive(id))
             state = tr("OUT NOW");
         else if (burst && k->hazardResumable(id))
-            state = tr("LET GO — its cue lets the spotter resume: press Hazard hold to fire again");
+            state = tr("LET GO — its cue lets the spotter resume: press %1 to fire again").arg(hold);
         else if (burst && k->hazardCutAtLimit(id) > 0)
             state = tr("CUT at its %1 limit — off until the next standby call")
                         .arg(OutputRuleKeeper::limitText(k->hazardCutAtLimit(id)));
         else if (burst && k->hazardCutBySpotter(id))
             state = tr("CUT by its spotter — stays off until the next standby call");
         else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallRefused)
-            state = tr("REFUSED — Hazard hold was down before the call: let go and press again");
+            state = tr("REFUSED — %1 was down before the call: let go and press again").arg(hold);
         else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallReady)
             state = tr("READY — fires with the GO while held");
         else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallStandby)
-            state = tr("STANDBY — the next cue fires it: press and hold Hazard hold");
+            state = tr("STANDBY — the next cue fires it: press and hold %1").arg(hold);
         else if (burst)
-            state = k->hazardHeld() ? tr("HELD — counts only when pressed after its call")
-                                    : tr("DISARMED — fires only while held");
+            state = k->holdHeldFor(id) ? tr("HELD — counts only when pressed after its call")
+                                       : tr("DISARMED — fires only while held");
         else
             state = k->hazardsArmed() ? tr("ARMED — on from its next cue") : tr("DISARMED");
+        const QString spotter = burst ? k->spotterOf(id) : QString();
+        if (!spotter.isEmpty())
+        {
+            lines << tr("%1 · %2 · spotter %3 · %4").arg(fx->name(), tr("Burst"), spotter, state);
+            continue;
+        }
         lines << tr("%1 · %2 · %3").arg(fx->name(), burst ? tr("Burst") : tr("Running"), state);
     }
     m_hazardList->setText(lines.join(QLatin1Char('\n')));

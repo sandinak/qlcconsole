@@ -63,6 +63,11 @@ struct FaderGate
      *  std::chrono::steady_clock (-1: no deadline) -- a Burst limit holds
      *  on the output's own thread, however busy the main thread is. */
     const std::atomic<qint64> *deadline = nullptr;
+    /** Board Q403 A: a spotter's phone keeps its hold alive with a
+     *  heartbeat -- closed from this time on (ms of steady_clock, -1: no
+     *  lease kept), so a phone gone quiet lets go on the output's own
+     *  thread, however busy the main thread is. */
+    const std::atomic<qint64> *lease = nullptr;
     /** Monotonic ms (steady_clock), any thread (genericfader.cpp: no std
      *  header here, tests include this under #define private public) */
     static qint64 nowMs();
@@ -74,6 +79,12 @@ struct FaderGate
         if (deadline != nullptr)
         {
             const qint64 d = deadline->load(std::memory_order_acquire);
+            if (d >= 0 && nowMs() >= d)
+                return false;
+        }
+        if (lease != nullptr)
+        {
+            const qint64 d = lease->load(std::memory_order_acquire);
             if (d >= 0 && nowMs() >= d)
                 return false;
         }

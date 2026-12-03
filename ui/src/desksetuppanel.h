@@ -18,6 +18,7 @@
 #ifndef DESKSETUPPANEL_H
 #define DESKSETUPPANEL_H
 
+#include <QStringList>
 #include <QWidget>
 #include <functional>
 
@@ -28,6 +29,7 @@ class QPushButton;
 class QCheckBox;
 class QLabel;
 class QTabWidget;
+class QTableWidget;
 class Doc;
 
 /** @addtogroup ui_io
@@ -64,6 +66,11 @@ public:
     /** The line "This show has no hazard fixtures yet…" (shown while none). */
     QLabel *noHazardsLine() const { return m_noHazards; }
     QTabWidget *tabs() const { return m_tabs; }
+    /** Board Q403 A: each Burst hazard and its spotter (saved with the
+     *  show), on the Hazards tab; hidden with no Burst hazard. */
+    QTableWidget *spotterTable() const { return m_spotterTable; }
+    /** What the spotter box says for this desk's Hazard hold */
+    static QString deskHoldText();
     /** Bring the Hazards tab to the front (Both). */
     void showHazards();
     /** Whether the show has a hazard, or one of the spotter's three is set.
@@ -90,6 +97,7 @@ private:
     void startLearn(DeskRecord::Role role);
     void slotExport();
     void slotImport();
+    void refreshSpotters();
 
 private:
     Doc *m_doc;
@@ -102,6 +110,10 @@ private:
     QLabel *m_hazardNote = nullptr;
     QLabel *m_hazardHead = nullptr;
     QLabel *m_noHazards = nullptr;
+    QLabel *m_spotterHead = nullptr;
+    QTableWidget *m_spotterTable = nullptr;
+    QStringList m_spotterSig;
+    bool m_applyingSpotter = false;
     QTabWidget *m_tabs = nullptr;
     Part m_part = Both;
     bool m_hazardRowsShown = false;

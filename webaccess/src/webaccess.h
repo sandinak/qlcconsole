@@ -25,6 +25,7 @@
 #include "webaccessbase.h"
 
 class WebAccessRun;
+class WebAccessSpotter;
 class WebAccessFocus;
 
 class VCAudioTriggers;
@@ -113,6 +114,8 @@ protected slots:
     void slotRunState(const QByteArray &json);
     /** The focus remote's state changed: to every focus page open. */
     void slotFocusState(const QByteArray &json);
+    /** A spotter's phone page's state changed: to that page (board Q403 A). */
+    void slotSpotterState(const void *client, const QByteArray &json);
 
 protected:
     /** QLC+RUN|hello, pin|<PIN>, go, back, stop, subgo, subback from the
@@ -126,8 +129,15 @@ protected:
      *  FOCUS|ack|<what>|ok|refused|needpin|nothing and FOCUS|pong|<t>. */
     void handleFocusCommand(QHttpConnection *conn, WebAccessUser *user, const QStringList &cmdList);
 
+    /** QLC+SPOT|hello, pick|<spotter>, hold|1|0, beat|1|0 from a spotter's
+     *  phone (/spotter, board Q403 A); the PIN is the Run page's
+     *  (QLC+RUN|pin). Answered SPOT|state|{json} and
+     *  SPOT|ack|hold|ok|elsewhere|release|needpin|nospotter. */
+    void handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user, const QStringList &cmdList);
+
     WebAccessRun *m_run = nullptr;
     WebAccessFocus *m_focus = nullptr;
+    WebAccessSpotter *m_spotter = nullptr;
     QSet<QHttpConnection *> m_focusClients;  ///< focus pages that said hello
     QSet<QHttpConnection *> m_runClients;    ///< connections that said hello
     QSet<QHttpConnection *> m_runUnlocked;   ///< ... and gave the show's PIN

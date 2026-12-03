@@ -26,6 +26,7 @@
 #include "webaccessfocus.h"
 #include "webaccessgamepad.h"
 #include "webaccessrun.h"
+#include "webaccessspotter.h"
 #include "gamepadrole.h"
 
 #include "chaser.h"
@@ -143,7 +144,7 @@ QJSValue PageScript_Test::js(const QString &code)
     return v;
 }
 
-void PageScript_Test::loadPage(const QString &html)
+void PageScript_Test::loadPage(const QString &html, int scripts)
 {
     // The markup, then every script of the page in order, as a browser would.
     m_js->globalObject().setProperty(QStringLiteral("__html"), html);
@@ -153,7 +154,7 @@ void PageScript_Test::loadPage(const QString &html)
     int n = 0;
     for (auto it = script.globalMatch(html); it.hasNext(); ++n)
         js(it.next().captured(1));
-    QVERIFY2(n >= 2, "the page has its own script and the gamepad's");
+    QVERIFY2(n >= scripts, "the page has its own script (and the gamepad's)");
 }
 
 void PageScript_Test::hear(const QString &message)
@@ -1120,6 +1121,125 @@ void PageScript_Test::noStopIsShownThatWasNotSent()
     QCOMPARE(text(QStringLiteral("armed")), QStringLiteral("STOP NOT SENT"));
     QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("lost the console")));
     pad(QJsonObject(), 50);
+}
+
+/*****************************************************************************
+ * The spotter's phone
+ *****************************************************************************/
+
+namespace
+{
+/** The spotter page's state as the console sends it: SL pyro picked, the
+ *  CO2 jet on standby. */
+QJsonObject spotterState(const QJsonObject &extra = QJsonObject())
+{
+    return merged(QJsonObject{
+        { "api", 1 }, { "mode", "LIVE" }, { "beat", 250 }, { "lease", 1000 }, { "pin", false },
+        { "spotters", QJsonArray{ "SL pyro", "SR pyro" } }, { "spotter", "SL pyro" }, { "known", true },
+        { "held", false }, { "mine", false }, { "elsewhere", false }, { "release", false },
+        { "call", "STANDBY" }, { "say", "Standby CO2 jet — press and hold" },
+        { "hazards", QJsonArray{ QJsonObject{ { "id", 3 }, { "name", "CO2 jet" }, { "state", "STANDBY" },
+                                              { "cues", QJsonArray{ QJsonObject{ { "num", "12" },
+                                                                                 { "name", "Blast" } } } } } } },
+    }, extra);
+}
+}
+
+void PageScript_Test::theSpotterPageHoldsOnlyWhileTouched()
+{
+    js(QStringLiteral("sessionStorage.setItem('spotter','SL pyro')"));
+    loadPage(WebAccessSpotter::html(), 1);
+    js(QStringLiteral("__open()"));
+    QCOMPARE(sent(), QStringList({ QStringLiteral("QLC+SPOT|hello"), QStringLiteral("QLC+SPOT|pick|SL pyro") }));
+    // Nothing to hold until the console says who this is.
+    QVERIFY(!enabled(QStringLiteral("hold")));
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState()));
+    QCOMPARE(text(QStringLiteral("who")), QStringLiteral("SL pyro"));
+    QCOMPARE(text(QStringLiteral("word")), QStringLiteral("STANDBY"));
+    QVERIFY(text(QStringLiteral("hz")).contains(QStringLiteral("Next: 12 Blast")));
+    QVERIFY(enabled(QStringLiteral("hold")));
+    // Not touched: every beat says up.
+    js(QStringLiteral("__advance(260)"));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|beat|0") });
+    // A touch holds; the beats say down while the finger stays.
+    QVERIFY(js(QStringLiteral("__fire('hold','pointerdown')")).toBool());
+    QCOMPARE(sent(), QStringList({ QStringLiteral("QLC+SPOT|hold|1"), QStringLiteral("QLC+SPOT|beat|1") }));
+    QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("HOLDING"));
+    js(QStringLiteral("__advance(500)"));
+    QCOMPARE(sent(), QStringList({ QStringLiteral("QLC+SPOT|beat|1"), QStringLiteral("QLC+SPOT|beat|1") }));
+    // A second touch event of the same press sends nothing more.
+    js(QStringLiteral("__fire('hold','touchstart')"));
+    QVERIFY(sent().isEmpty());
+    // Lifted: up.
+    js(QStringLiteral("__fire('hold','pointerup')"));
+    QCOMPARE(sent(), QStringList({ QStringLiteral("QLC+SPOT|hold|0"), QStringLiteral("QLC+SPOT|beat|0") }));
+    // The finger sliding off or the touch cancelled lets go too.
+    for (const char *type : { "pointerleave", "pointercancel", "touchcancel" })
+    {
+        js(QStringLiteral("__fire('hold','pointerdown')"));
+        sent();
+        js(QStringLiteral("__fire('hold','%1')").arg(QLatin1String(type)));
+        QVERIFY2(sent().contains(QStringLiteral("QLC+SPOT|hold|0")), type);
+    }
+    // Hidden (another app, the screen off): let go at once.
+    js(QStringLiteral("__fire('hold','pointerdown')"));
+    sent();
+    js(QStringLiteral("__hide()"));
+    QVERIFY(sent().contains(QStringLiteral("QLC+SPOT|hold|0")));
+    js(QStringLiteral("document.hidden=false"));
+    // The socket lost while holding: not holding, and it says so.
+    js(QStringLiteral("__fire('hold','pointerdown')"));
+    sent();
+    js(QStringLiteral("__ws().close()"));
+    QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("HOLD"));
+    QVERIFY(text(QStringLiteral("hint")).contains(QStringLiteral("not holding")));
+    // Back: hello and its spotter again, and no hold until touched again.
+    js(QStringLiteral("__advance(600)"));
+    js(QStringLiteral("__open()"));
+    const QStringList again = sent();
+    QVERIFY(again.contains(QStringLiteral("QLC+SPOT|hello")));
+    QVERIFY(!again.contains(QStringLiteral("QLC+SPOT|hold|1")));
+    js(QStringLiteral("__advance(260)"));
+    QVERIFY(sent().contains(QStringLiteral("QLC+SPOT|beat|0")));
+}
+
+void PageScript_Test::theSpotterPageFollowsTheConsole()
+{
+    js(QStringLiteral("sessionStorage.setItem('spotter','SL pyro')"));
+    loadPage(WebAccessSpotter::html(), 1);
+    js(QStringLiteral("__open()"));
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState()));
+    js(QStringLiteral("__fire('hold','pointerdown')"));
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "held", true }, { "mine", true }, { "call", "GO" },
+                                              { "say", "CO2 jet firing — keep holding; lift to cut it" } })));
+    QCOMPARE(text(QStringLiteral("word")), QStringLiteral("GO"));
+    sent();
+    // The console let go (the lease ran out): the page sends its up, says why.
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "held", false }, { "mine", true }, { "release", true },
+                                              { "call", "CUT" } })));
+    QVERIFY(sent().contains(QStringLiteral("QLC+SPOT|hold|0")));
+    QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("HOLD"));
+    QVERIFY(text(QStringLiteral("hint")).contains(QStringLiteral("lift your finger")));
+    // A refused press (still to let go) sends its up at once.
+    js(QStringLiteral("__fire('hold','pointerdown')"));
+    sent();
+    hear(QStringLiteral("SPOT|ack|release"));
+    QVERIFY(sent().contains(QStringLiteral("QLC+SPOT|hold|0")));
+    // Another phone holds this spotter: the button is off, a touch sends nothing.
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "elsewhere", true } })));
+    QVERIFY(!enabled(QStringLiteral("hold")));
+    QVERIFY(text(QStringLiteral("hint")).contains(QStringLiteral("another phone")));
+    js(QStringLiteral("__fire('hold','pointerdown')"));
+    QVERIFY(!sent().contains(QStringLiteral("QLC+SPOT|hold|1")));
+    // Change: back to the list of spotters, the hold let go.
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState()));
+    QVERIFY(click(QStringLiteral("change")));
+    QVERIFY(sent().contains(QStringLiteral("QLC+SPOT|pick|")));
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "known", false }, { "spotter", "" } })));
+    QVERIFY(shown(QStringLiteral("pick")));
+    QVERIFY(text(QStringLiteral("names")).contains(QStringLiteral("SR pyro")));
 }
 
 QTEST_MAIN(PageScript_Test)

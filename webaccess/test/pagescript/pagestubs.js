@@ -247,6 +247,19 @@ function __key(type, key, shift, target) {
     (document.__listeners[type] || []).forEach(function (fn) { fn(e); });
     return e;
 }
+/** A pointer or touch event @a type on element @a id (the spotter's hold). */
+function __fire(id, type) {
+    var e = document.getElementById(id);
+    if (e === null) throw new Error('no element #' + id);
+    var ev = { type: type, target: e, defaultPrevented: false, preventDefault: function () { this.defaultPrevented = true; } };
+    (e['__on' + type] || []).forEach(function (fn) { fn(ev); });
+    return ev.defaultPrevented;
+}
+/** The page hidden (another app, the screen locked). */
+function __hide() {
+    document.hidden = true;
+    (document.__listeners['visibilitychange'] || []).forEach(function (fn) { fn({}); });
+}
 function __click(id) {
     var e = document.getElementById(id);
     if (e === null) throw new Error('no element #' + id);

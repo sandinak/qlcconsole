@@ -125,6 +125,15 @@ private slots:
     void companionWordsFollowRemoteGoPinAndMode();
     void aSpinIsOneNudge();
 
+    /* A spotter's phone (/spotter, board Q403 A) */
+    void theSpotterPageIsServed();
+    /** Over the socket: a phone picks its spotter and holds (the console's
+     *  spotter hold down); a second phone on the same spotter is refused
+     *  and its up lets nothing go; the holder's up and its closed page let
+     *  go; the PIN is asked when the show has one; the state names the
+     *  call and the next cue that fires the hazard. */
+    void aSpottersPhoneHoldsAndLetsGo();
+
     /* The focus remote and the gamepad (Steam Deck, phone) */
     void theFocusPageIsServed();
     void theGamepadTablesAreTheConsoles();

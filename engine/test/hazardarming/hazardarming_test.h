@@ -84,6 +84,22 @@ private slots:
     /** S4: one Hold for two hazards: the jet in its span, the next cue
      *  calls the flame -- REFUSED, saying the Hold is in use for the jet. */
     void oneHoldForTwoHazardsSaysItIsInUse();
+    /* Board Q403 A: a spotter per hazard, holding on their phone. */
+    /** Two Burst hazards in one cue, each given its own spotter: each
+     *  fires only under its own spotter's hold; this desk's Hazard hold
+     *  readies neither, and each call names its own phone. */
+    void aSpotterPerHazardNeedsEachOwnHold();
+    /** One spotter's hold down before the call is REFUSED for their hazard
+     *  alone; the other spotter readies and fires theirs. One spotter
+     *  letting go mid-cue cuts only their hazard. */
+    void aSpottersLetGoCutsOnlyTheirHazard();
+    /** A phone gone quiet: the output's own thread closes its hazard once
+     *  the lease runs out (main thread busy); a late heartbeat never
+     *  revives it; let go, and the next down counts only after an up. */
+    void aPhoneThatGoesQuietLetsGo();
+    /** Saved with the show; another show has none; a change of spotters
+     *  disarms and lets every phone go; at most kMaxSpotters. */
+    void spottersAreSavedWithTheShow();
     /** Kill, Stop ALL / Fade and stop and the emergency stop forget READY. */
     void killAndTheEmergencyStopForgetReady();
     /** A cue's sub-cue on Sub GO is called, readied and fired. */
@@ -249,6 +265,8 @@ private:
     void waitForCheck();
     Fixture *named(const char *name) const;
     bool bindRole(int role, const QString &control);
+    /** A second Burst hazard, @p name at @p address, in a group of its own */
+    Fixture *addBurst(const char *name, quint32 address);
 
     QTemporaryDir m_settings;
     Doc *m_doc = nullptr;
