@@ -2032,6 +2032,8 @@ void AppViews_Test::goHoldsThePreviewSoOnlyTheRunPlays()
     m_app->updateStageIndicator();
     QVERIFY(m_app->m_viewNotice->isHidden());
     st->previewCue(c2);
+    st->resumePreview();                    // GO only says it held a playing preview
+    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Playing));
     runTab.go();
     QVERIFY(!m_app->m_viewNotice->isHidden());
     QTRY_VERIFY_WITH_TIMEOUT(m_app->m_viewNotice->isHidden(), 10000);

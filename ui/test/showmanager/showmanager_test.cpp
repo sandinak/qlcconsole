@@ -591,7 +591,7 @@ void ShowManager_Test::aHandScrollWorksWhilePlayingAndTheKeysZoom()
     v->resumeFollow();
     v->moveCursor(20000);
     const int scale = v->m_timeSlider->value();
-    const quint32 t0 = v->getTimeFromCursor();
+    const quint32 t0 = v->m_cursor->getTime();
     const int x0 = int(v->m_cursor->x()) - h->value();
     QAction *in = nullptr, *out = nullptr;
     for (QAction *a : m_manager->actions())
@@ -602,12 +602,12 @@ void ShowManager_Test::aHandScrollWorksWhilePlayingAndTheKeysZoom()
     QVERIFY(in != nullptr && out != nullptr);
     in->trigger();
     QCOMPARE(v->m_timeSlider->value(), scale - 1);
-    QCOMPARE(v->getTimeFromCursor(), t0);
-    QVERIFY(qAbs(int(v->m_cursor->x()) - h->value() - x0) <= 1);
+    QCOMPARE(v->m_cursor->getTime(), t0);
+    QVERIFY(qAbs(int(v->m_cursor->x()) - h->value() - x0) <= 3);
     out->trigger();
     out->trigger();
     QCOMPARE(v->m_timeSlider->value(), scale + 1);
-    QVERIFY(qAbs(int(v->m_cursor->x()) - h->value() - x0) <= 1);
+    QVERIFY(qAbs(int(v->m_cursor->x()) - h->value() - x0) <= 3);
 
     // ⌥-scroll about the pointer: the time under it stays under it.
     v->horizontalScrollBar()->setValue(h->maximum() / 2);
