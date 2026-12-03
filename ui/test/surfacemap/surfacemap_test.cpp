@@ -4100,7 +4100,11 @@ void SurfaceMap_Test::theBoardLogDialogCopiesTheLog()
     QVERIFY(text->toPlainText().contains("hello from the bench"));
     QVERIFY(text->toPlainText().contains("Input: APC40 mkII"));
     d.findChild<QPushButton *>("boardLogCopy")->click();
-    QCOMPARE(QApplication::clipboard()->text(), d.logText());
+    // The header's time is made when the text is built: the copy and the check
+    // below can fall either side of a second, so compare after the first line.
+    const auto afterHeader = [](const QString &t) { return t.section(QLatin1Char('\n'), 1); };
+    QVERIFY(QApplication::clipboard()->text().startsWith(QStringLiteral("Board log, universe 1, ")));
+    QCOMPARE(afterHeader(QApplication::clipboard()->text()), afterHeader(d.logText()));
     // No feedback line: the lamp test says why.
     m_doc->inputOutputMap()->setOutputPatch(0, KOutputNone, QString(), 0, true);
     d.findChild<QPushButton *>("boardLogLampTest")->click();
