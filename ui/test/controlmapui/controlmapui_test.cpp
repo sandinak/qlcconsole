@@ -3899,18 +3899,7 @@ void ControlMapUi_Test::phaseAShots()
         ControlSurfacesPanel *panel = mgr.findChild<ControlSurfacesPanel *>();
         QVERIFY(panel != nullptr);
         QVERIFY2(panel->pressAnyText().contains("House lights"), qPrintable(panel->pressAnyText()));
-        // The desk's rows: each whole (no wrapped line cut) and none over the next.
-        int below = -1;
-        for (const char *base : { "deskStop", "deskGrandMaster", "deskGo", "deskBack" })
-        {
-            QLabel *what = panel->findChild<QLabel *>(QString::fromLatin1(base) + "What");
-            QVERIFY(what != nullptr);
-            const QString tag = QString("%1 at %2x%3").arg(base).arg(sz.width()).arg(sz.height());
-            QVERIFY2(what->height() >= what->heightForWidth(what->width()), qPrintable(tag));
-            const QRect g(what->mapTo(panel, QPoint(0, 0)), what->size());
-            QVERIFY2(g.top() >= below, qPrintable(tag));
-            below = g.bottom();
-        }
+        // (The desk's rows are in File ▸ Control Surfaces…, not on this page.)
         if (QScrollArea *scroll = mgr.findChild<QScrollArea *>())
             scroll->ensureWidgetVisible(panel->findChild<QLabel *>("surfacesPressAny"));
         QCoreApplication::processEvents();
