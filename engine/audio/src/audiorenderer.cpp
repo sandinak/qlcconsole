@@ -170,8 +170,9 @@ void AudioRenderer::run()
     if (m_hold.load())
     {
         const AudioParameters ap = m_adec->audioParameters();
-        const qint64 want = qBound<qint64>(8192, qint64(ap.sampleRate()) * ap.channels()
-                                                     * qMax(1, ap.sampleSize()) / 2, 512 * 1024);
+        const qint64 half = qint64(ap.sampleRate()) * qint64(ap.channels())
+                            * qint64(qMax(1, ap.sampleSize())) / 2;
+        const qint64 want = qMin(qMax(half, qint64(8192)), qint64(512 * 1024));
         m_preroll.clear();
         m_prerollPos = 0;
         while (m_hold.load() && !m_userStop && m_preroll.size() < want)
