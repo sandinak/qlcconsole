@@ -103,7 +103,7 @@ to fix it; the Devices line adds *1 control with two jobs*.
 | What | Where you set it (or **Set Up…** in Control surfaces) | What it does |
 |---|---|---|
 | **Control Map** | Right-click a cue list, cue or hit (a scene or effect in the Classic QLC+ view) ▸ **Assign to Control…** ([the window](#assign-to-control)); the table is **Connections ▸ Devices ▸ Show control &amp; sync ▸ Control Map** | One button fires one thing. See [Control Map](other-improvements.md#control-map-midi-and-osc-triggers). |
-| **This computer's desk** | Control surfaces ▸ **Desk Roles** and **Hazards** tabs, or **Desk Set-Up…**: **Learn…** per role | STOP, Grand Master, GO and Back for every show on this computer ([below](#this-computers-desk)). |
+| **This computer's desk** | **File ▸ Control Surfaces… ▸ Desk Roles** and **Hazards** tabs: **Learn…** per role | STOP, Grand Master, GO and Back for every show on this computer ([below](#this-computers-desk)). |
 | **Emergency stop** | The **Emergency Stop…** button under the Control Map table | One button is ALL OFF (below). |
 | **Encoder bank** | The section under the Control Map table | Endless encoders turn the Workbench selection in Design. See [Build](build.md#encoder-banks-a-midi-controller-turns-the-selection). |
 | **Virtual Console input** | A widget's **External Input** | A button, a slider (the one to use for a fader that sets a level) or a cue list, as in QLC+. |
@@ -296,25 +296,54 @@ After an emergency stop, one press of a GO button on a desk starts the list
 again. That is by design (rule 6); the pad needs two controls to come back,
 a desk does not.
 
+## The Control Surfaces window
+
+**File ▸ Control Surfaces…** is the one window where this computer's
+control surfaces are set up, the way Logic Pro's Control Surfaces ▸ Setup
+is. It replaces Desk Set-Up: the desk and the hazard keys are two of its
+three tabs, and nothing it held is lost. It opens from **File ▸ Control
+Surfaces…**, from the footer's surfaces chip menu (**Control Surfaces…**),
+from the desk chip, from **Set Up Hazard Buttons…** in the Run tab's Hazards
+box (on its **Hazards** tab), from **Control Surfaces…** on Connections ▸
+Devices ▸ Control surfaces, and from the **Set up APC40 on this computer?**
+window. The window is not modal: the Run tab stays usable. It remembers its
+tab.
+
+- **Boards.** Every board this computer has found, plugged in or not, one
+  row each: its name, its status in words (**Connected**, **Not Connected**,
+  **Connected, Not Set Up**, **Connected, Never Set Up by Itself**; a
+  warning sign and the reason when a DAW may drive it too; never colour
+  alone), the layout it has in a menu (the default is marked **(Default)**),
+  and three buttons. **Set Up** gives a board the layout picked (a board
+  already set up with that layout has its set-up sent to it again); it is
+  off for a board that is not plugged in. **Remove** takes an unplugged
+  board out of the show (Undo is offered); it is off while the board is
+  plugged in. **Never for This Board** keeps this computer from setting the
+  board up by itself; the button then says **Allow Set-Up by Itself**.
+  **Set Up** still works for a board marked Never.
+- **Desk Roles**: this computer's desk, below.
+- **Hazards**: this computer's Hazard hold, Hazard arm and Hazard kill
+  keys. The show's spotters are not here: they are the show's, in **File ▸
+  Show Settings ▸ Hazards**.
+
+What each control of a board does (its map, jobs, lamps and the Control Map)
+stays in **Connections ▸ Devices ▸ Show control &amp; sync ▸ Control
+surfaces**, whose first line leads here.
+
 ## This computer's desk
 
 **STOP, the Grand Master, GO and Back belong to this computer, not to the
 show.** Learn them once and they work in every show you open here: a lab
 computer, the show-day laptop and the bench Mac each keep their own. They
-have two homes, the same widget in both: the **Desk Roles** tab of
-**Connections ▸ Devices ▸ Show control &amp; sync ▸ Control surfaces**, and
-the **Desk Set-Up** window (the **Desk Set-Up…** button beside the page's
-first line, or **Set Up Hazard Buttons…** in the Run tab's Hazards box).
-One row each: what the role is on now (*APC MINI · Note 82 · on Universe
-1*), an **On** tick and **Learn…**. The window is not modal: the Run tab
-stays usable. It remembers its tab.
+live in the **Desk Roles** tab of **File ▸ Control Surfaces…** (see [the
+window](#the-control-surfaces-window)), and the **Hazards** tab next to it
+(also **Set Up Hazard Buttons…** in the Run tab's Hazards box). One row
+each: what the role is on now (*APC MINI · Note 82 · on Universe 1*), an
+**On** tick and **Learn…**.
 
-**The page is tabs, the board's Map first.** **Map** (each patched board
-drawn, and the *Press or move any control* line), **Desk Roles** (GO,
-Back, STOP, Grand Master), **Hazards** (the spotter's Hazard hold, arm and
-kill; always there, and when the show has no hazard fixture yet it says
-*This show has no hazard fixtures yet*, so the buttons can be set up in
-advance), **Board Options** (the PMJ Black 1, boards without feedback,
+**Connections ▸ Control surfaces is tabs, the board's Map first.** **Map**
+(each patched board drawn, and the *Press or move any control* line),
+**Board Options** (the PMJ Black 1, boards without feedback,
 controller setup and Rescan, game pads, other connected devices, Keep
 board logs on disk) and
 **Triggers and Jobs** (the Control Map, emergency stop, encoder bank,
@@ -1852,8 +1881,8 @@ automatic set-up is not listed. Each board's submenu holds:
   (*Stop Needs Seq + O*) and has no setting to change.
 - **Remove from This Show**: only for an unplugged board; it can be undone.
 
-The menu's last entry is **Desk Set-Up...**, this computer's GO, Back, STOP
-and Grand Master. A board's [controller setup](#setting-up-a-controller) is
+The menu's last entry is **Control Surfaces…**, the window of every board
+this computer has found, its GO, Back, STOP and Grand Master and its hazard keys. A board's [controller setup](#setting-up-a-controller) is
 under Connections ▸ Control surfaces.
 
 #### A board this computer has not seen
@@ -1862,8 +1891,8 @@ Plug in a board this computer has not set up before and a small window asks
 **Set up APC40 on this computer?** It lists the layouts that fit the board,
 the default selected. **Set Up** sets it up with the one picked; **Not Now**
 leaves it and asks again the next time it is plugged in; **Never for This
-Board** is remembered on this computer (Connections ▸ Control surfaces, its
-row, still sets it up). A board this computer has seen sets itself up as
+Board** is remembered on this computer (File ▸ Control Surfaces…, its row,
+still sets it up). **Control Surfaces…** in the same window opens that list. A board this computer has seen sets itself up as
 before.
 
 **A DAW on the same computer.** A board that speaks Mackie Control, HUI or

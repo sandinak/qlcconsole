@@ -393,8 +393,9 @@ void SurfaceSetupUi_Test::theSurfacesRowExplainsItselfAndListsBoards()
     // The pane begins with one plain sentence.
     QLabel *purpose = panel->findChild<QLabel *>("surfacesPurpose");
     QVERIFY(purpose != nullptr);
-    QCOMPARE(purpose->text(), QString("Control surfaces are the boards you run the show from: their "
-                                      "jobs (GO, Back, GM…), lamps and map."));
+    QCOMPARE(purpose->text(), QString::fromUtf8("What each control of a control surface does: its jobs (GO, Back, GM…), "
+                                                "lamps and map. Set up in File ▸ Control Surfaces…: the boards, this "
+                                                "computer's desk and its hazard keys."));
 
     auto surfaceRow = [tree]() -> QTreeWidgetItem * {
         QTreeWidgetItemIterator it(tree->m_tree);

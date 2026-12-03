@@ -80,7 +80,7 @@ public:
     bool isReadOnly() const { return m_readOnly; }
 
     /** Open Show Settings on @p page: every hazard surface (the footer
-     *  chip, the Run tab, Fixture Properties, Show Review, Desk Set-Up)
+     *  chip, the Run tab, Fixture Properties, Show Review, File ▸ Control Surfaces…)
      *  opens the Hazards tab this way. The app's opener runs it (modal,
      *  then a handout or reset it asked for); with none (tests), a dialog
      *  is shown and returned. */

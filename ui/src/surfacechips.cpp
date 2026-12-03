@@ -44,7 +44,7 @@
 #include "outputpatch.h"
 #include "universe.h"
 #include "controlowners.h"
-#include "desksetupwindow.h"
+#include "controlsurfaceswindow.h"
 #include "qlcinputprofile.h"
 #include <QFontMetrics>
 #include <QMenu>
@@ -117,7 +117,7 @@ QString SurfaceChips::hoverText() const
     if (!lines.isEmpty())
     {
         if (!m_stopWarn.isEmpty())
-            lines << tr("STOP is one key on a board whose own default guards it (see Desk Set-Up).");
+            lines << tr("STOP is one key on a board whose own default guards it (see File ▸ Control Surfaces…).");
         return lines.join(QLatin1Char('\n'));
     }
     for (const Board &b : m_boards)
@@ -128,7 +128,7 @@ QString SurfaceChips::hoverText() const
         lines << line;
     }
     if (!m_stopWarn.isEmpty())
-        lines << tr("STOP is one key on a board whose own default guards it (see Desk Set-Up).");
+        lines << tr("STOP is one key on a board whose own default guards it (see File ▸ Control Surfaces…).");
     lines << tr("Click for the map (what each control does now); the arrow or a right-click lists every board.");
     return lines.join(QLatin1Char('\n'));
 }
@@ -294,9 +294,10 @@ QMenu *SurfaceChips::menu()
             a->setToolTip(b.problems.join(QLatin1Char('\n')));
     }
     menu->addSeparator();
-    QAction *desk = menu->addAction(tr("Desk Set-Up…"));
-    desk->setObjectName(QStringLiteral("chipMenuDeskSetUp"));
-    connect(desk, &QAction::triggered, this, [this]() { emit deskSetUpRequested(); });
+    QAction *desk = menu->addAction(tr("Control Surfaces…"));
+    desk->setObjectName(QStringLiteral("chipMenuControlSurfaces"));
+    desk->setToolTip(tr("File ▸ Control Surfaces…: every board this computer has found, its desk and its hazard keys."));
+    connect(desk, &QAction::triggered, this, [this]() { emit controlSurfacesRequested(); });
     return menu;
 }
 
@@ -600,7 +601,7 @@ void SurfaceChips::rebuild()
     m->setText(QStringLiteral("▾"));
     m->setCursor(Qt::PointingHandCursor);
     m->setToolTip(tr("Every control surface set up on this show: its map, send to the board again, profile, "
-                     "feedback, lamp test, board log and stop guard; Desk Set-Up."));
+                     "feedback, lamp test, board log and stop guard; Control Surfaces."));
     m->setAccessibleName(tr("Menu of the control surfaces"));
     m->setStyleSheet(QStringLiteral("QToolButton { padding: 0 4px 0 0; border: none; }"));
     if (m_height > 0)

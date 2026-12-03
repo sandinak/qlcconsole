@@ -53,7 +53,7 @@ class Doc;
  * board's, else the Control surfaces list); the arrow beside it or a
  * right-click opens a menu of every board, each a submenu: Map, Send to
  * Board Again, Profile, Feedback, Lamp Test, Board Log, its stop guard and,
- * for a board unplugged, Remove from This Show; then Desk Set-Up. An
+ * for a board unplugged, Remove from This Show; then Control Surfaces…. An
  * unplugged board that holds only its automatic set-up is not listed. Hidden
  * while there is no board.
  */
@@ -93,7 +93,7 @@ public:
      *  with no lamps and no screen still shows it. */
     bool isFlashing(quint32 universe) const { return m_flash.contains(universe); }
     /** The whole menu (the arrow, a right-click): each listed board a
-     *  submenu, then Desk Set-Up. The caller owns it. */
+     *  submenu, then Control Surfaces…. The caller owns it. */
     QMenu *menu();
     /** @p universe's submenu's content: Map, Send to Board Again, Profile,
      *  Feedback, Lamp Test, Board Log, Page, its stop guard, Remove from
@@ -122,8 +122,8 @@ signals:
     /** Open @p universe's Board Log (and, for lampTestRequested, start its lamp test). */
     void boardLogRequested(quint32 universe);
     void lampTestRequested(quint32 universe);
-    /** Open Desk Set-Up. */
-    void deskSetUpRequested();
+    /** Open File ▸ Control Surfaces…. */
+    void controlSurfacesRequested();
 
 private:
     struct Board

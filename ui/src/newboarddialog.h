@@ -40,7 +40,7 @@ class QRadioButton;
  * listed, the default one preselected. Set Up sets it up with the layout
  * picked; Not Now leaves it (it asks again the next time it is plugged in);
  * Never for This Board remembers, on this computer, that it is not to be
- * set up by itself (Connections ▸ Control surfaces, its row, still sets it
+ * set up by itself (File ▸ Control Surfaces…, its row, still sets it
  * up). Not modal: the show stays usable. One window per device.
  */
 class QLC_UI_EXPORT NewBoardDialog final : public QDialog

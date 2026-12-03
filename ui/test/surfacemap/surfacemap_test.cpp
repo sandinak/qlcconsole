@@ -50,6 +50,9 @@
 #include "desksetuppanel.h"
 #include "surfacechips.h"
 #include "newboarddialog.h"
+#include "controlsurfaceboards.h"
+#include <QComboBox>
+#include "controlsurfaceswindow.h"
 #include "surfacemap.h"
 #include "track.h"
 #include "show.h"
@@ -3454,20 +3457,20 @@ void SurfaceMap_Test::theChipMenuDoesWhatTheBoardNeeds()
     // Board Log… and Lamp Test ask for their windows.
     QSignalSpy log(&chips, &SurfaceChips::boardLogRequested);
     QSignalSpy test(&chips, &SurfaceChips::lampTestRequested);
-    QSignalSpy deskSetUp(&chips, &SurfaceChips::deskSetUpRequested);
+    QSignalSpy deskSetUp(&chips, &SurfaceChips::controlSurfacesRequested);
     std::unique_ptr<QMenu> third(chips.boardMenu(0));
     menuAction(third.get(), "chipMenuBoardLog")->trigger();
     menuAction(third.get(), "chipMenuLampTest")->trigger();
     QCOMPARE(log.count(), 1);
     QCOMPARE(test.count(), 1);
-    // A right-click on the chip opens the whole menu: each board a submenu, then Desk Set-Up….
+    // A right-click on the chip opens the whole menu: each board a submenu, then Control Surfaces….
     QContextMenuEvent ctx(QContextMenuEvent::Mouse, QPoint(4, 4), chips.chip()->mapToGlobal(QPoint(4, 4)));
     QApplication::sendEvent(chips.chip(), &ctx);
     QVERIFY(chips.lastMenu() != nullptr);
     QCOMPARE(chips.lastMenu()->objectName(), QStringLiteral("footerSurfacesMenu"));
-    QAction *desk = menuAction(chips.lastMenu(), "chipMenuDeskSetUp");
+    QAction *desk = menuAction(chips.lastMenu(), "chipMenuControlSurfaces");
     QVERIFY(desk != nullptr);
-    QCOMPARE(desk->text(), QString::fromUtf8("Desk Set-Up…"));
+    QCOMPARE(desk->text(), QString::fromUtf8("Control Surfaces…"));
     desk->trigger();
     QCOMPARE(deskSetUp.count(), 1);
     chips.lastMenu()->close();
@@ -3550,7 +3553,7 @@ void SurfaceMap_Test::aMissingBoardTheShowUsesTurnsTheChipRed()
 
 /* The menu: every board a submenu -- Map, Send to Board Again, Profile,
    Feedback, Lamp Test, Board Log…, its stop guard (Stop Needs Shift, or its
-   chord's words), Remove from This Show (unplugged only) -- then Desk Set-Up…. */
+   chord's words), Remove from This Show (unplugged only) -- then Control Surfaces…. */
 void SurfaceMap_Test::theChipMenuListsEveryBoardAsASubmenu()
 {
     m_stub->m_hasFeedback = true;
@@ -3601,8 +3604,8 @@ void SurfaceMap_Test::theChipMenuListsEveryBoardAsASubmenu()
     QVERIFY2(chord->text() != QStringLiteral("Stop Needs Shift"), qPrintable(chord->text()));
     // The menu's last entry.
     QVERIFY(!menu->actions().isEmpty());
-    QCOMPARE(menu->actions().last()->text(), QString::fromUtf8("Desk Set-Up…"));
-    QSignalSpy desk(&chips, &SurfaceChips::deskSetUpRequested);
+    QCOMPARE(menu->actions().last()->text(), QString::fromUtf8("Control Surfaces…"));
+    QSignalSpy desk(&chips, &SurfaceChips::controlSurfacesRequested);
     menu->actions().last()->trigger();
     QCOMPARE(desk.count(), 1);
 
@@ -3626,6 +3629,114 @@ void SurfaceMap_Test::theChipMenuListsEveryBoardAsASubmenu()
     settle();
     QVERIFY(m_doc->surfaceSetup()->autoPatch()->canUndoRemove(1));
     QVERIFY(!chips.universes().contains(1u));
+    m_stub->m_hasFeedback = false;
+}
+
+/* File ▸ Control Surfaces… ▸ Boards: every board this computer has found, one
+   row each -- its layout (the default marked), its status in words, Set Up,
+   Remove (unplugged only) and Never for This Board. */
+void SurfaceMap_Test::theBoardsTabListsEveryBoardFound()
+{
+    m_stub->m_hasFeedback = true;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 1, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    settle();
+    ControlSurfaceBoards boards(m_doc);
+    QCOMPARE(boards.rowCount(), 2);
+    QVERIFY2(boards.nameLabel(0)->text().contains(QStringLiteral("APC40")), qPrintable(boards.nameLabel(0)->text()));
+    QCOMPARE(boards.statusLabel(0)->text(), QStringLiteral("Connected"));
+    QVERIFY(boards.board(0).plugged);
+    QVERIFY(boards.layoutBox(0)->count() >= 1);
+    QCOMPARE(boards.layoutBox(0)->currentData().toString(), boards.board(0).current);
+    bool marked = false;
+    for (int i = 0; i < boards.layoutBox(0)->count(); ++i)
+        marked = marked || boards.layoutBox(0)->itemText(i).endsWith(QStringLiteral("(Default)"));
+    QVERIFY2(marked, "no layout is marked (Default)");
+    QVERIFY(boards.setUpButton(0)->isEnabled());
+    QVERIFY(!boards.removeButton(0)->isEnabled());           // plugged in: unplug it first
+    QCOMPARE(boards.neverButton(0)->text(), QStringLiteral("Never for This Board"));
+
+    // An unplugged board stays listed, said in words with a warning sign, and Remove takes it out.
+    QVERIFY(p1m.unplug());
+    m_doc->controlMap()->setBinding(ControlMap::Binding(1, 100, ControlMap::job(ControlMap::BlackoutTarget),
+                                                       ControlMap::StartOnly));
+    settle();
+    QTRY_COMPARE(boards.rowCount(), 2);
+    QTRY_VERIFY(!boards.board(1).plugged);
+    QCOMPARE(boards.statusLabel(1)->text(), QString::fromUtf8("\u26A0 Not Connected"));
+    QVERIFY(!boards.setUpButton(1)->isEnabled());
+    QVERIFY(boards.removeButton(1)->isEnabled());
+    boards.removeButton(1)->click();
+    QVERIFY(m_doc->surfaceSetup()->autoPatch()->canUndoRemove(1));
+    QTRY_COMPARE(boards.rowCount(), 1);
+    m_stub->m_hasFeedback = false;
+}
+
+/* The Boards tab with each kind of row at once: a board connected and set up,
+   one unplugged (warning sign, Remove on) and one connected but not set up.
+   Each says its status in words and has the right buttons; shot at three
+   sizes for review (QLC_SHOT_DIR). */
+void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
+{
+    m_stub->m_hasFeedback = true;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 1, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    QVERIFY(p1m.unplug());
+    m_doc->controlMap()->setBinding(ControlMap::Binding(1, 100, ControlMap::job(ControlMap::BlackoutTarget),
+                                                       ControlMap::StartOnly));
+    // A known board plugged in that no universe has: patched (no feedback line, so its port is not
+    // taken as an output), then let go; its line stays.
+    m_stub->m_hasFeedback = false;
+    SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2"), 2, QStringLiteral("Akai APC Mini mk2"),
+                       profile("Akai-APCMini-mk2.qxi"));
+    QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
+    m_doc->inputOutputMap()->setOutputPatch(2, KOutputNone, QString(), 0, true);     // its feedback line too
+    m_doc->inputOutputMap()->setInputPatch(2, KInputNone, QString(), QLCIOPlugin::invalidLine());
+    emit m_stub->configurationChanged();
+    settle();
+    QVERIFY2(!ControlSurfacesPanel::freeDevices(m_doc).isEmpty(), "the third board is not a free device");
+
+    ControlSurfaceBoards boards(m_doc);
+    QCOMPARE(boards.rowCount(), 3);
+    // Connected and set up.
+    QVERIFY(boards.nameLabel(0)->text().contains(QStringLiteral("APC40")));
+    QCOMPARE(boards.statusLabel(0)->text(), QStringLiteral("Connected"));
+    QVERIFY(boards.setUpButton(0)->isEnabled() && !boards.removeButton(0)->isEnabled());
+    QCOMPARE(boards.removeButton(0)->toolTip(), QStringLiteral("Unplug the board to remove it from this show"));
+    // Unplugged.
+    QVERIFY(boards.nameLabel(1)->text().contains(QStringLiteral("P1-M")));
+    QCOMPARE(boards.statusLabel(1)->text(), QString::fromUtf8("\u26A0 Not Connected"));
+    QVERIFY(!boards.setUpButton(1)->isEnabled() && boards.removeButton(1)->isEnabled());
+    // Connected, not set up.
+    QVERIFY(boards.nameLabel(2)->text().contains(QStringLiteral("mini"), Qt::CaseInsensitive));
+    QCOMPARE(boards.statusLabel(2)->text(), QStringLiteral("Connected, Not Set Up"));
+    QCOMPARE(boards.board(2).universe, UINT_MAX);
+    QVERIFY(boards.setUpButton(2)->isEnabled() && !boards.removeButton(2)->isEnabled());
+    QCOMPARE(boards.neverButton(2)->text(), QStringLiteral("Never for This Board"));
+    for (int i = 0; i < 3; ++i)
+        QVERIFY(boards.layoutBox(i)->count() >= 1);
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        QDir().mkpath(dir);
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+            QVERIFY(w != nullptr);
+            w->resize(qMin(sz.width() - 100, 900), qMin(sz.height() - 100, 560));
+            QCoreApplication::processEvents();
+            QTest::qWait(100);
+            QVERIFY(w->grab().save(QStringLiteral("%1/boards-rows-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height())));
+            w->close();
+        }
+    }
     m_stub->m_hasFeedback = false;
 }
 
@@ -3660,6 +3771,18 @@ void SurfaceMap_Test::theNewBoardWindowHasThreeAnswers()
                  && d->findChild<QPushButton *>(QStringLiteral("newBoardNever")) != nullptr,
              "a button is missing");
     QCOMPARE(d->findChild<QPushButton *>(QStringLiteral("newBoardNever"))->text(), QStringLiteral("Never for This Board"));
+    // It leads to File ▸ Control Surfaces….
+    QPushButton *all = d->findChild<QPushButton *>(QStringLiteral("newBoardControlSurfaces"));
+    QVERIFY(all != nullptr);
+    QCOMPARE(all->text(), QString::fromUtf8("Control Surfaces…"));
+    all->click();
+    ControlSurfacesWindow *csw = nullptr;
+    for (QWidget *top : QApplication::topLevelWidgets())
+        if (ControlSurfacesWindow *c = qobject_cast<ControlSurfacesWindow *>(top))
+            if (c->isVisible())
+                csw = c;
+    QVERIFY(csw != nullptr);
+    csw->close();
     QCOMPARE(int(d->findChildren<QRadioButton *>().size()), int(layouts.size()));
     // A second ask for the same board raises this one.
     QCOMPARE(open().data(), d.data());
@@ -3678,6 +3801,20 @@ void SurfaceMap_Test::theNewBoardWindowHasThreeAnswers()
     QTRY_VERIFY(d.isNull());
     QVERIFY(SurfaceAutoPatch::isDeclined(port));
     QVERIFY(ap->boardsIn(SurfaceAutoPatch::BoardPresent).isEmpty());
+    // File ▸ Control Surfaces… still lists it, said in words, and lets it be set up by itself again.
+    {
+        ControlSurfaceBoards boards(m_doc);
+        QCOMPARE(boards.rowCount(), 1);
+        QCOMPARE(boards.board(0).universe, UINT_MAX);
+        QVERIFY(boards.board(0).declined);
+        QVERIFY2(boards.statusLabel(0)->text().contains(QStringLiteral("Never Set Up")), qPrintable(boards.statusLabel(0)->text()));
+        QCOMPARE(boards.neverButton(0)->text(), QStringLiteral("Allow Set-Up by Itself"));
+        boards.neverButton(0)->click();
+        QVERIFY(!SurfaceAutoPatch::isDeclined(port));
+        QCOMPARE(boards.neverButton(0)->text(), QStringLiteral("Never for This Board"));
+        boards.neverButton(0)->click();
+        QVERIFY(SurfaceAutoPatch::isDeclined(port));
+    }
     SurfaceAutoPatch::setDeclined(port, false);
 
     // Set Up: patched with the layout picked.

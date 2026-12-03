@@ -1667,7 +1667,7 @@ bool DeskRecord::chordGuardsStop(quint32 universe, quint32 channel) const
 QString DeskRecord::stopNeedsRelearning(quint32 universe, const SurfaceLayout &layout) const
 {
     Q_UNUSED(universe)
-    return tr("%1: %2 is in use -- learn STOP on another key in Connections ▸ Control surfaces")
+    return tr("%1: %2 is in use -- learn STOP on another key in File ▸ Control Surfaces… ▸ Desk Roles")
         .arg(layout.shortName(), controlName(universe, layout.roleChannel(QStringLiteral("stop"))));
 }
 

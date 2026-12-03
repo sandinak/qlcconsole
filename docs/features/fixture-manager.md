@@ -1284,9 +1284,8 @@ each is a `hazard:` line in `~/qlcconsole.log`.
 
 **The controls** are three of this computer's desk roles — **Hazard
 hold**, **Hazard arm** and **Hazard kill** — on the **Hazards** tab of
-**Connections ▸ Control surfaces**, and in the **Desk Set-Up** window
-(**Set Up Hazard Buttons…** in the Run tab's Hazards box opens it on that
-tab). The tab is always there, with or without a hazard in the show.
+**File ▸ Control Surfaces…** (**Set Up Hazard Buttons…** in the Run tab's
+Hazards box opens it on that tab). The tab is always there, with or without a hazard in the show.
 Each is learned with **Learn…**: the Hold by **pressing a button, holding
 it about a second and letting go**; the others with a press. Limits:
 
@@ -1317,8 +1316,8 @@ show; a hold per hazard, or per group of hazards, is a spotter's phone
 **Who must hold each hazard is the show's**, set in one place: **File ▸
 Show Settings ▸ Hazards**. The footer's **Hazards** chip, the Run tab's
 **Spotters…** button, **Edit Spotters…** in Fixture Properties, Show
-Review's FIX-22 and **Open the Show's Spotters…** in Desk Set-Up all open
-it. (Desk Set-Up keeps only **this computer's keys**: which control is
+Review's FIX-22 and **Open the Show's Spotters…** in Control Surfaces all open
+it. (File ▸ Control Surfaces… keeps only **this computer's keys**: which control is
 Hazard hold, arm and kill.)
 
 - **Spotters** (left): the people. **Board operator** is always there:
@@ -1508,8 +1507,7 @@ APC64 — any MIDI button box):
 2. Check **Behaves as** for every hazard (Fixture Properties): the CO₂
    jets and flame **Hazard — Burst**, the hazer and lasers **Hazard —
    Running**; give each 3R+ laser its **Laser class**.
-3. Open **Connections ▸ Control surfaces** and click the **Hazards** tab
-   (or click **Desk Set-Up…** there, then the **Hazards** tab). Under
+3. Choose **File ▸ Control Surfaces…** and click the **Hazards** tab. Under
    **Hazards — this computer's keys**, press **Learn…** beside **Hazard
    hold**, then press the button the spotter will hold, keep it down
    about a second and let go. Learn **Hazard arm** and **Hazard kill**
@@ -1583,9 +1581,11 @@ Art-Net 0:0:0.
     Expected: nothing fires until button 2 is pressed and a cue sets it.
 14. With a hazard armed, press the emergency stop. Expected: DISARMED.
     Choose **File ▸ Open…** and open the show again. Expected: DISARMED.
-15. Click **Desk Set-Up…** on the Control surfaces page, and choose the
-    **Hazards** tab. Expected: a window titled **Desk Set-Up** with the
-    same three rows and their buttons. Click **Close**.
+15. Open **Connections ▸ Devices ▸ Show control & sync ▸ Control surfaces**
+    and click **Control Surfaces…** beside its first line. Expected: a
+    window titled **Control Surfaces** with the tabs **Boards**, **Desk
+    Roles** and **Hazards**; click **Hazards**: the same three rows and
+    their buttons. Click **Close**.
 
 ## Context menu
 
