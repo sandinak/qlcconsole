@@ -31,6 +31,9 @@ private slots:
      *  Operate, saved to QLC_SHOT_DIR when it is set (the UX review's
      *  before/after pictures); the footer is always whole inside the window */
     void theFooterAtThreeSizesInDesignAndOperate();
+    /** Click the Load chip: the heaviest running functions, measured only
+     *  while the popup is open, a row jumping to its function. */
+    void theLoadChipListsTheHeaviestFunctions();
 };
 
 #endif

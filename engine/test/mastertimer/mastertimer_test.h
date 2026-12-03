@@ -81,6 +81,10 @@ private slots:
     /** The timer thread says how it is scheduled (Settings ▸ Performance) */
     void theTimerSaysHowItIsScheduled();
 
+    /** The Load chip's breakdown: per-function write() cost, measured only
+     *  while the probe is on, heaviest first. */
+    void theCostProbeRanksTheFunctions();
+
 private:
     Doc* m_doc;
 };

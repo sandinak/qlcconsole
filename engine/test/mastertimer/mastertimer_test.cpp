@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include <QScopeGuard>
 #include <functional>
 #include <future>
 #include <chrono>
@@ -113,6 +114,65 @@ static int clockSlack()
         if (untrustworthyClock()) \
             QSKIP("asserts on tick RATE; CI runners can't hold a 20 ms tick"); \
     } while (0)
+
+/* A function whose write() takes a known time */
+class SlowFunction final : public Function_Stub
+{
+public:
+    SlowFunction(Doc *doc, int ms) : Function_Stub(doc), m_ms(ms) {}
+    void write(MasterTimer *timer, QList<Universe *> universes) override
+    {
+        if (m_ms > 0)
+            QThread::msleep(m_ms);
+        Function_Stub::write(timer, universes);
+    }
+    int m_ms;
+};
+
+void MasterTimer_Test::theCostProbeRanksTheFunctions()
+{
+    MasterTimer *mt = m_doc->masterTimer();
+    SlowFunction heavy(m_doc, 6);
+    SlowFunction light(m_doc, 0);
+    heavy.setID(9001);                      // not in the Doc: ids of their own
+    light.setID(9002);
+    const auto stopBoth = qScopeGuard([&]() {
+        heavy.stop(FunctionParent::master());
+        light.stop(FunctionParent::master());
+        mt->setFunctionCostProbe(false);
+        mt->timerTick();
+    });
+    heavy.start(mt, FunctionParent::master());
+    light.start(mt, FunctionParent::master());
+
+    /* Off: ticks are not measured, nothing to take */
+    QVERIFY(!mt->functionCostProbe());
+    for (int i = 0; i < 4; i++)
+        mt->timerTick();
+    QVERIFY(mt->takeFunctionCosts(8).isEmpty());
+
+    mt->setFunctionCostProbe(true);
+    QVERIFY(mt->functionCostProbe());
+    for (int i = 0; i < 10; i++)
+        mt->timerTick();
+    const QList<MasterTimer::FunctionCost> c = mt->takeFunctionCosts(8);
+    QCOMPARE(c.size(), 2);
+    QCOMPARE(c.at(0).id, heavy.id());
+    QCOMPARE(c.at(1).id, light.id());
+    QVERIFY2(c.at(0).msPerTick > 5.0 && c.at(0).msPerTick < 50.0, qPrintable(QString::number(c.at(0).msPerTick)));
+    QVERIFY(c.at(1).msPerTick < c.at(0).msPerTick / 2);   // relative: a busy host stays honest
+    QVERIFY(c.at(0).share > 0.6);
+    QVERIFY(qAbs(c.at(0).share + c.at(1).share - 1.0) < 1e-9);
+    QCOMPARE(mt->takeFunctionCosts(1).size(), 0);       // a taken window starts fresh
+
+    for (int i = 0; i < 3; i++)
+        mt->timerTick();
+    QCOMPARE(mt->takeFunctionCosts(1).size(), 1);       // top-N
+
+    mt->setFunctionCostProbe(false);
+    mt->timerTick();
+    QVERIFY(mt->takeFunctionCosts(8).isEmpty());
+}
 
 void MasterTimer_Test::initTestCase()
 {
