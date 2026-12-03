@@ -55,6 +55,8 @@ private slots:
     void aMasterFollowsTheShowTimeline();
     void aTimelineMasterStartsWithTheSong();
     void aTimelineMasterTakesTheSongsOwnTempo();
+    void aStoppedShowIsNeverTakenUpAgain();
+    void twoShowsHandTheTimelineBack();
     void aControlSurfaceDrivesAMaster();
     void aFaderIsPickedUpBeforeItFollows();
     void declaredFactsSetThePickUpRule();

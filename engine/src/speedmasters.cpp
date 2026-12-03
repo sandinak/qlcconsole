@@ -366,61 +366,95 @@ bool SpeedMasters::anyFollowsTimelineLocked() const
 
 bool SpeedMasters::timelineClockLocked(double *pos, double *bpm) const
 {
-    if (m_tlShow == nullptr)
+    if (m_timelines.isEmpty())
         return false;
-    const double ms = double(m_tlMs);
-    for (const ShowSongTempo &t : m_tlSongs)
+    const Timeline &tl = m_timelines.last();
+    const double ms = double(tl.ms);
+    // The song under the playhead: the last starting at or before it
+    const QList<ShowSongTempo> &songs = tl.songs;
+    int lo = 0, hi = int(songs.count()) - 1, at = -1;
+    while (lo <= hi)
     {
-        if (t.contains(m_tlMs) && t.bpm > 0)
+        const int mid = (lo + hi) / 2;
+        if (songs[mid].start <= tl.ms)
         {
-            *pos = t.beatAt(ms);
-            *bpm = t.bpmAt(ms);
-            return true;
+            at = mid;
+            lo = mid + 1;
         }
+        else
+            hi = mid - 1;
     }
-    if (m_tlGridBpm <= 0)
+    if (at >= 0 && songs[at].contains(tl.ms) && songs[at].bpm > 0)
+    {
+        *pos = songs[at].beatAt(ms);
+        *bpm = songs[at].bpmAt(ms);
+        return true;
+    }
+    if (tl.gridBpm <= 0)
         return false;
-    *bpm = m_tlGridBpm;
-    *pos = ms / (60000.0 / m_tlGridBpm);
+    *bpm = tl.gridBpm;
+    *pos = ms / (60000.0 / tl.gridBpm);
     return true;
 }
 
-void SpeedMasters::timelineStarted(const void *show, double gridBpm, const QList<ShowSongTempo> &songs)
+int SpeedMasters::timelineIndexLocked(const void *show) const
+{
+    for (int i = 0; i < m_timelines.count(); ++i)
+        if (m_timelines[i].show == show)
+            return i;
+    return -1;
+}
+
+void SpeedMasters::timelineStarted(const void *show, double gridBpm, quint32 ms,
+                                   const QList<ShowSongTempo> &songs)
 {
     if (show == nullptr)
         return;
     {
         QMutexLocker locker(&m_mutex);
-        if (m_tlShow != show)
-            m_tlMs = 0;
-        m_tlShow = show;
-        m_tlGridBpm = gridBpm;
-        m_tlSongs = songs;
+        const int i = timelineIndexLocked(show);
+        if (i >= 0)
+            m_timelines.removeAt(i);
+        Timeline tl;
+        tl.show = show;
+        tl.gridBpm = gridBpm;
+        tl.ms = ms;
+        tl.songs = songs;
+        m_timelines.append(tl);         // the last started is followed
     }
     m_usageDirty.storeRelaxed(1);
+}
+
+void SpeedMasters::timelineSongs(const void *show, double gridBpm, const QList<ShowSongTempo> &songs)
+{
+    QMutexLocker locker(&m_mutex);
+    const int i = timelineIndexLocked(show);
+    if (i < 0)
+        return;                         // not playing (or stopping): never taken up here
+    m_timelines[i].gridBpm = gridBpm;
+    m_timelines[i].songs = songs;
 }
 
 void SpeedMasters::timelineAt(const void *show, quint32 ms)
 {
     QMutexLocker locker(&m_mutex);
-    if (m_tlShow == show)
-        m_tlMs = ms;
+    const int i = timelineIndexLocked(show);
+    if (i >= 0)
+        m_timelines[i].ms = ms;
 }
 
 void SpeedMasters::timelineStopped(const void *show)
 {
     QMutexLocker locker(&m_mutex);
-    if (m_tlShow != show)
-        return;
-    m_tlShow = nullptr;
-    m_tlSongs.clear();
-    m_tlMs = 0;
+    const int i = timelineIndexLocked(show);
+    if (i >= 0)
+        m_timelines.removeAt(i);
 }
 
 bool SpeedMasters::timelineRunning() const
 {
     QMutexLocker locker(&m_mutex);
-    return m_tlShow != nullptr;
+    return m_timelines.isEmpty() == false;
 }
 
 double SpeedMasters::positionLocked(int index, qint64 now, double mainPos, int depth) const
@@ -610,8 +644,10 @@ quint32 SpeedMasters::playingMask() const
         }
     }
     QMutexLocker locker(&m_mutex);
-    // Following the timeline: it plays while a show does (the song's beat).
-    if (m_tlShow != nullptr)
+    // Following the timeline: it plays while a show gives it a beat (a
+    // song's tempo or the show's grid; else it is on the main clock).
+    double tlPos = 0, tlBpm = 0;
+    if (timelineClockLocked(&tlPos, &tlBpm))
         for (int i = 0; i < m_count; ++i)
             if (m_masters[i].mode == Follow && m_masters[i].follows == ShowTimeline)
                 mask |= 1u << i;

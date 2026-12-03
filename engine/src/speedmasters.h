@@ -183,13 +183,16 @@ public:
      *  it is not waiting */
     int pickupDirection(int index) const;
 
-    /** The running show's timeline, told by the show itself (any thread,
-     *  the timer's above all) so the masters that follow it never look
-     *  for it: started with its BPM grid (0: none, a Time show) and its
-     *  songs' own tempos, its playhead each tick, stopped. Another show's
-     *  call takes over; a stop from one that is not the timeline does
-     *  nothing. */
-    void timelineStarted(const void *show, double gridBpm, const QList<ShowSongTempo> &songs);
+    /** The running shows' timelines, told by each show itself (any thread,
+     *  the timer's above all) so the masters that follow them never look
+     *  for them. A show starts with its BPM grid (0: none, a Time show), its
+     *  playhead and its songs' own tempos, and is the timeline until it
+     *  stops or another starts (that one stopping hands it back). Its
+     *  playhead each tick; its songs again when one's tempo changes
+     *  (timelineSongs: only a show that is a timeline, never one that has
+     *  stopped). */
+    void timelineStarted(const void *show, double gridBpm, quint32 ms, const QList<ShowSongTempo> &songs);
+    void timelineSongs(const void *show, double gridBpm, const QList<ShowSongTempo> &songs);
     void timelineAt(const void *show, quint32 ms);
     void timelineStopped(const void *show);
     /** A show is playing (its timeline drives what follows it) */
@@ -245,11 +248,17 @@ private:
     /** Whether any master follows the timeline (only then is it read). */
     bool anyFollowsTimelineLocked() const;
     double m_timelinePos = 0, m_timelineBpm = 0;   //!< set by mainClock()
-    /** The timeline (timelineStarted/At/Stopped), under m_mutex */
-    const void *m_tlShow = nullptr;
-    double m_tlGridBpm = 0;
-    quint32 m_tlMs = 0;
-    QList<ShowSongTempo> m_tlSongs;
+    /** The running shows' timelines (timelineStarted/Songs/At/Stopped), the
+     *  last started the one followed; under m_mutex */
+    struct Timeline
+    {
+        const void *show = nullptr;
+        double gridBpm = 0;
+        quint32 ms = 0;
+        QList<ShowSongTempo> songs;     //!< by start, not overlapping
+    };
+    QList<Timeline> m_timelines;
+    int timelineIndexLocked(const void *show) const;
 
     Doc *m_doc;
     mutable QAtomicInt m_usageDirty { 1 };

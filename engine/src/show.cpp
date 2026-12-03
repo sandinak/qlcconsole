@@ -874,14 +874,18 @@ void Show::tellSpeedMastersTimeline()
     SpeedMasters *sm = doc() != NULL ? doc()->speedMasters() : NULL;
     if (sm == NULL)
         return;
+    // From where it starts (a start part way in, a resume)
     sm->timelineStarted(this, timeDivisionType() == Time ? 0.0 : double(timeDivisionBPM()),
-                        songTempos());
+                        elapsed(), songTempos());
 }
 
 void Show::songTemposChanged()
 {
-    if (isRunning())
-        tellSpeedMastersTimeline();
+    // Only a show that is the timeline now: one stopping (postRun has let
+    // it go) is never taken up again.
+    if (SpeedMasters *sm = doc() != NULL ? doc()->speedMasters() : NULL)
+        sm->timelineSongs(this, timeDivisionType() == Time ? 0.0 : double(timeDivisionBPM()),
+                          songTempos());
 }
 
 QMap<quint32, ShowMarker> Show::markers() const

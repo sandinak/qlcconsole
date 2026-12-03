@@ -839,6 +839,75 @@ void SpeedMasters_Test::aTimelineMasterTakesTheSongsOwnTempo()
     QCOMPARE(sm->bpm(0), timer->bpm());
 }
 
+/* Review S1: a song's tempo edited as a show stops (or after) never brings
+   its timeline back -- the master would say "playing" on a frozen beat. */
+void SpeedMasters_Test::aStoppedShowIsNeverTakenUpAgain()
+{
+    SpeedMasters *sm = m_doc->speedMasters();
+    MasterTimer *timer = m_doc->masterTimer();
+    QVERIFY(sm->setFollow(2, SpeedMasters::ShowTimeline, 1.0));
+    Scene *look = new Scene(m_doc);
+    m_doc->addFunction(look);
+    Show *show = new Show(m_doc);
+    show->setTimeDivision(Show::BPM_4_4, 120);
+    QVERIFY(m_doc->addFunction(show));
+    Track *track = new Track(Function::invalidId(), show);
+    ShowFunction *item = new ShowFunction(show->getLatestShowFunctionId());
+    item->setFunctionID(look->id());
+    item->setStartTime(0);
+    item->setDuration(60000);
+    track->addShowFunction(item);
+    show->addTrack(track);
+
+    // Never started: an edit takes nothing up
+    item->setTempo(100, 0, ShowFunction::TempoManual);
+    show->songTemposChanged();
+    QVERIFY(!sm->timelineRunning());
+
+    show->start(timer, FunctionParent::master());
+    for (int i = 0; i < 10; ++i)
+        timer->timerTick();
+    QVERIFY(sm->timelineRunning());
+    show->stop(FunctionParent::master());
+    for (int i = 0; i < 5; ++i)
+        timer->timerTick();
+    QVERIFY(!sm->timelineRunning());
+    // An edit after the stop (the UI catching up): still not playing
+    item->setTempo(140, 0, ShowFunction::TempoManual);
+    show->songTemposChanged();
+    QVERIFY(!sm->timelineRunning());
+    QVERIFY(!((sm->playingMask() >> 2) & 1u));
+    QCOMPARE(sm->bpm(2), timer->bpm());                 // the main clock again
+
+    // The race itself: told it stopped, then an edit, then the last tick
+    sm->timelineStarted(show, 120, 0, QList<ShowSongTempo>());
+    sm->timelineStopped(show);
+    show->songTemposChanged();
+    QVERIFY(!sm->timelineRunning());
+}
+
+/* Review N2/N1: two shows at once -- the last started is followed; it
+   stopping hands the timeline back to the other. A show starting part way
+   in is where it starts from the first read. */
+void SpeedMasters_Test::twoShowsHandTheTimelineBack()
+{
+    SpeedMasters *sm = m_doc->speedMasters();
+    QVERIFY(sm->setFollow(0, SpeedMasters::ShowTimeline, 1.0));
+    int a = 0, b = 0;
+    sm->timelineStarted(&a, 120, 5000, QList<ShowSongTempo>());
+    QCOMPARE(sm->bpm(0), 120.0);
+    QVERIFY(qAbs(sm->beatPosition(0) - 10.0) < 1e-9);  // 5 s at 500 ms, before any tick
+    sm->timelineStarted(&b, 90, 0, QList<ShowSongTempo>());
+    QCOMPARE(sm->bpm(0), 90.0);
+    sm->timelineAt(&a, 6000);                          // the other still ticks
+    sm->timelineStopped(&b);
+    QVERIFY(sm->timelineRunning());
+    QCOMPARE(sm->bpm(0), 120.0);
+    QVERIFY(qAbs(sm->beatPosition(0) - 12.0) < 1e-9);
+    sm->timelineStopped(&a);
+    QVERIFY(!sm->timelineRunning());
+}
+
 /* "in the window have mapping to midi targets": Tap, Rate and Pause, each
    from an input channel, saved with the show. */
 void SpeedMasters_Test::aControlSurfaceDrivesAMaster()

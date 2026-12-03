@@ -250,8 +250,9 @@ public:
     static QList<ShowSongTempo> songTemposOf(const QList<ShowFunction *> &items);
     /** The song under @p ms in @p songs, else null (the show's tempo) */
     static const ShowSongTempo *songTempoAt(const QList<ShowSongTempo> &songs, quint32 ms);
-    /** A song's tempo changed: a running show tells the speed masters that
-     *  follow its timeline (SpeedMasters::timelineStarted) */
+    /** A song's tempo changed: a show that is a timeline now tells the
+     *  speed masters that follow it (SpeedMasters::timelineSongs); a
+     *  stopped or stopping one does nothing */
     void songTemposChanged();
 
 private:
