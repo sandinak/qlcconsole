@@ -1193,6 +1193,11 @@ void MainBar_Test::buskOverCueIsSaidAndParkable()
     Chaser *chaser = qobject_cast<Chaser *>(doc->function(st->cueList(list)->chaser));
     QVERIFY(chaser != nullptr);
     doc->setMode(Doc::Operate);
+    const auto backToDesign = qScopeGuard([doc, this]() {
+        doc->masterTimer()->stopAllFunctions();
+        doc->setMode(Doc::Design);
+        removeAddedFunctionsAndFixtures();
+    });
     ChaserAction action;
     action.m_action = ChaserNextStep;
     action.m_stepIndex = -1;
@@ -1221,13 +1226,10 @@ void MainBar_Test::buskOverCueIsSaidAndParkable()
 
     // Park: the list stops, the busk look stays, the chip goes.
     QVERIFY(m_app->parkBuskedList());
-    QVERIFY(!chaser->isRunning());
+    QTRY_VERIFY_WITH_TIMEOUT(!chaser->isRunning(), 3000);   // the master timer stops it on its tick
     QVERIFY(busk->isRunning());
-    QVERIFY(m_app->buskOverCueText().isEmpty());
+    QTRY_VERIFY(m_app->buskOverCueText().isEmpty());
     QTRY_VERIFY(chip->isHidden());
-    doc->masterTimer()->stopAllFunctions();
-    doc->setMode(Doc::Design);
-    removeAddedFunctionsAndFixtures();
 }
 
 /* A 540/270 spot -- pan, tilt, dimmer -- at (x, 2) metres, hung at 5 m: one
