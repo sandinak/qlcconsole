@@ -132,6 +132,9 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         m_editLayer->clear();
         // Every show opens with its hazards disarmed (Q352/Q353).
         disarmHazards(tr("another show was opened"));
+        // A Kill still to finish is finished, not carried into this show (F2).
+        if (killPending())
+            killHazards();
         m_hazardsSkipped.clear();
         m_hazardSkippedBurst.clear();
         Function::clearAutoSources();
@@ -212,9 +215,11 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         h.armGate.grant = &m_hazardGrant;
         h.armGate.epoch = &m_hazardStep;
         h.armGate.lease = i == 0 ? nullptr : &h.armLease;
-        // Shut while a Kill from the input thread waits for the main thread.
-        h.gate.veto = &m_killed;
-        h.armGate.veto = &m_killed;
+        // Shut while a Kill waits for the main thread to finish it.
+        h.gate.killsAsked = &m_killsAsked;
+        h.gate.killsDone = &m_killsDone;
+        h.armGate.killsAsked = &m_killsAsked;
+        h.armGate.killsDone = &m_killsDone;
     }
     /* No time limit on the Hold (board Q402 A, replacing N3's 15 s): it
        counts only when pressed after its standby call (updateHazardCall()),
@@ -227,7 +232,12 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         connect(st, &ShowTreeController::changed, this, [this]() { scheduleHazardCall(); });
     // This show's own (its InputOutputMap's): another Doc has its own.
     m_fast = doc->inputOutputMap()->hazardFastPath();
-    m_fast->attach(&m_holds[0].held, &m_hazardArmed, &m_hazardStep, &m_holds[0].letGoGen, &m_killGen, &m_killed);
+    m_fast->attach(&m_holds[0].held, &m_hazardArmed, &m_hazardStep, &m_holds[0].letGoGen, &m_killGen, &m_killsAsked,
+                   [](void *keeper) {
+                       // From the input thread: finished on the main thread (F2).
+                       OutputRuleKeeper *k = static_cast<OutputRuleKeeper *>(keeper);
+                       QMetaObject::invokeMethod(k, [k]() { k->finishInputKill(); }, Qt::QueuedConnection);
+                   }, this);
     // Every list's every step, whatever moves it.
     foreach (Function *f, doc->functions())
         watchChaser(qobject_cast<Chaser *>(f));
@@ -3284,11 +3294,24 @@ void OutputRuleKeeper::armHazards()
     emitHazardsChanged();
 }
 
+bool OutputRuleKeeper::killPending() const
+{
+    return m_killsAsked.load(std::memory_order_seq_cst) != m_killsDone.load(std::memory_order_seq_cst);
+}
+
+void OutputRuleKeeper::finishInputKill()
+{
+    if (m_shutDown || !killPending())
+        return;                 // the slow path, or another Kill, finished it
+    killHazards();
+}
+
 void OutputRuleKeeper::killHazards(const QString &from)
 {
     const bool wasArmed = hazardsArmed();
-    // Every gate shut while the holds are let go (R1).
-    m_killed.store(true, std::memory_order_release);
+    /* Every gate shut while the holds are let go (R1); a Kill the input
+       thread takes meanwhile keeps them shut until its own finish (F4). */
+    const quint32 asked = m_killsAsked.fetch_add(1, std::memory_order_seq_cst) + 1;
     // Counted first: no grant from a step reached before it (S2).
     m_killGen.fetch_add(1, std::memory_order_acq_rel);
     // The input thread may have closed it all already (HazardFastPath).
@@ -3311,11 +3334,14 @@ void OutputRuleKeeper::killHazards(const QString &from)
         QMutexLocker locker(&m_hazardMutex);
         any = wasArmed || !m_reach.isEmpty() || !m_burstGrant.isEmpty() || !m_runningGrant.isEmpty();
     }
+    /* Counted again now every hold and arm is let go (F4): a step reached
+       in between -- a stale "held" read -- grants nothing. */
+    m_killGen.fetch_add(1, std::memory_order_acq_rel);
     revokeHazards();
     resetHoldCalls();
     /* Every hold and arm let go, every grant taken back: the gates may read
-       their own state again (an input-thread Kill shut them all, R1). */
-    m_killed.store(false, std::memory_order_release);
+       their own state again -- unless another Kill came meanwhile (F4). */
+    m_killsDone.store(asked, std::memory_order_seq_cst);
     if (from.isEmpty())
         logHazard(any ? tr("Kill: every hazard off, disarmed") : tr("Kill pressed (nothing was armed)"));
     else
@@ -3998,6 +4024,9 @@ QString OutputRuleKeeper::hazardChipText(bool compact) const
             state = tr("DISARMED");
             break;
     }
+    // A Kill taken, not yet finished: every hazard shut, said (F2).
+    if (killPending())
+        state = tr("KILL PENDING");
     QString text = tr("Hazards: %1").arg(state);
     const QString call = hazardCallText(compact);
     if (!call.isEmpty())

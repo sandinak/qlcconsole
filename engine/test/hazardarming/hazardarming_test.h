@@ -157,6 +157,19 @@ private slots:
     /** R2: a venue's house hazard switched away keeps its list across a
      *  save and a reopen. */
     void aVenueHazardKeepsItsListAcrossASave();
+    /* The safety re-review of 9c46d6b0d (each fails there or before). */
+    /** F3: the R1 order for a phone-armed Running hazard alone (a hazer on
+     *  [LSO]): 0 on the wire. */
+    void aKillBeforeTheStepShutsAPhoneArm();
+    /** F3: the R1 order for a list of two (a jet on [SL, SR], both held). */
+    void aKillBeforeTheStepShutsAListOfTwo();
+    /** F1: the gates are shut before the Kill is counted: a thread that
+     *  sees the count finds every gate closed. */
+    void aKillShutsTheGatesBeforeItIsCounted();
+    /** F2/F3: a Kill only the input thread took (the slow path dropped it)
+     *  is finished by the keeper: the chip says KILL PENDING meanwhile, and
+     *  after a fresh standby the hazards fire again. */
+    void anInputKillIsAlwaysFinished();
     /* The safety review of 510df4ba3 (each fails there). */
     /** B1: after a let-go, a lapse or a change of spotters, the gate reads
      *  closed even to an output thread that read "held" just before. */

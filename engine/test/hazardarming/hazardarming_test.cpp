@@ -3020,6 +3020,144 @@ void HazardArming_Test::aVenueHazardKeepsItsListAcrossASave()
     QVERIFY(!k->spottersOf(id).contains(K::kBoardOperator));
 }
 
+/* The input thread's Kill, fed straight to the fast path on its own thread. */
+static void fastKill(K *k)
+{
+    const quint64 key = k->m_fast->killKey.load();
+    QVERIFY(key != HazardFastPath::kNone);
+    std::thread([k, key]() { k->m_fast->feed(quint32(key >> 32), quint32(key & 0xffffffff), 127); }).join();
+}
+
+void HazardArming_Test::aKillBeforeTheStepShutsAPhoneArm()
+{
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 hazer = named("Hazer")->id();
+    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
+    QVERIFY(k->setSpottersOf(hazer, { lso }));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(k->setSpotterArmed(lso, true));
+    fastKill(k);
+    goOffThread(2);                         // the blast: the hazer to full
+    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 0);
+    k->renewSpotterArm(lso);
+    tick(1);
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(!k->hazardLive(hazer));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aKillBeforeTheStepShutsAListOfTwo()
+{
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    const quint32 sr = k->addSpotter(QStringLiteral("SR pyro"));
+    QVERIFY(k->setSpottersOf(jet, { sl, sr }));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(k->setSpotterHeld(sl, true));
+    QVERIFY(k->setSpotterHeld(sr, true));
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    fastKill(k);
+    goOffThread(2);
+    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 0);
+    k->renewSpotterHold(sl);
+    k->renewSpotterHold(sr);
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(!k->hazardLive(jet));
+    m_doc->setMode(Doc::Design);
+}
+
+namespace
+{
+K *g_killKeeper = nullptr;
+int g_killHold = -1;
+int g_openAtCount = -1;
+}
+
+void HazardArming_Test::aKillShutsTheGatesBeforeItIsCounted()
+{
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(k->setSpottersOf(jet, { sl }));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(k->setSpotterHeld(sl, true));
+    QVERIFY(k->m_holds[k->holdOfSpotter(sl)].gate.open());     // held, granted, no Kill
+    /* As the input thread counts the Kill (another thread could read the
+       count now and grant from it): the gate must read shut already. */
+    g_killKeeper = k;
+    g_killHold = k->holdOfSpotter(sl);
+    g_openAtCount = -1;
+    HazardFastPath::s_testAfterKillCount = []() {
+        g_openAtCount = g_killKeeper->m_holds[g_killHold].gate.open() ? 1 : 0;
+    };
+    fastKill(k);
+    HazardFastPath::s_testAfterKillCount = nullptr;
+    QCOMPARE(g_openAtCount, 0);
+    QCoreApplication::processEvents();
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::anInputKillIsAlwaysFinished()
+{
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id(), hazer = named("Hazer")->id();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
+    QVERIFY(k->setSpottersOf(jet, { sl }));
+    QVERIFY(k->setSpottersOf(hazer, { lso }));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(k->setSpotterHeld(sl, true));
+    QVERIFY(k->setSpotterArmed(lso, true));
+    /* Only the input thread takes the Kill: the slow path never hears of it
+       (a swallowed learn press, an unplug). Until the keeper finishes it,
+       every hazard is shut and the chip says so. */
+    fastKill(k);
+    QVERIFY(k->killPending());
+    QVERIFY2(k->hazardChipText().startsWith(QStringLiteral("Hazards: KILL PENDING")), qPrintable(k->hazardChipText()));
+    QTRY_VERIFY(!k->killPending());
+    QVERIFY(!k->hazardChipText().contains(QStringLiteral("KILL PENDING")));
+    QVERIFY(!k->isSpotterArmed(lso));
+    QVERIFY(!k->isSpotterHeld(sl));
+    // Back to the preset, a fresh standby, a fresh press and arm: both fire again.
+    ShowControl::Request stop;
+    stop.command = ShowControl::Stop;
+    stop.chaser = m_chaser->id();
+    m_doc->showControl()->execute(stop);
+    tick(3);
+    QCoreApplication::processEvents();
+    go();
+    waitForCheck();
+    QVERIFY(k->setSpotterHeld(sl, false));
+    QVERIFY(k->setSpotterHeld(sl, true));
+    QVERIFY(k->setSpotterArmed(lso, true));
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    go();                                   // the blast
+    k->renewSpotterHold(sl);
+    k->renewSpotterArm(lso);
+    waitForCheck();
+    k->renewSpotterHold(sl);
+    k->renewSpotterArm(lso);
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 255);
+    QCOMPARE(at("Hazer"), 255);
+    QVERIFY(k->setSpotterHeld(sl, false));
+    m_doc->setMode(Doc::Design);
+}
+
 void HazardArming_Test::aLetGoNeverLeavesTheGateOpen()
 {
     K *k = m_doc->outputRuleKeeper();

@@ -79,9 +79,11 @@ struct FaderGate
      *  allocation; never nested deeper than one. */
     const FaderGate *const *also = nullptr;
     int alsoCount = 0;
-    /** Closed while this is set (the hazards' Kill from the input thread,
-     *  until the main thread has let every phone go: safety re-review R1) */
-    const std::atomic<bool> *veto = nullptr;
+    /** Closed while these two differ: the hazards' Kills asked (the input
+     *  thread's, the main thread's) and those the main thread has finished,
+     *  every hold and arm let go (safety re-reviews R1, F4) */
+    const std::atomic<quint32> *killsAsked = nullptr;
+    const std::atomic<quint32> *killsDone = nullptr;
     /** Monotonic ms (steady_clock), any thread (genericfader.cpp: no std
      *  header here, tests include this under #define private public) */
     static qint64 nowMs();
@@ -90,7 +92,8 @@ struct FaderGate
         if (!flag->load(std::memory_order_acquire)
             || grant->load(std::memory_order_acquire) != epoch->load(std::memory_order_acquire))
             return false;
-        if (veto != nullptr && veto->load(std::memory_order_acquire))
+        if (killsAsked != nullptr
+            && killsAsked->load(std::memory_order_seq_cst) != killsDone->load(std::memory_order_seq_cst))
             return false;
         if (deadline != nullptr)
         {

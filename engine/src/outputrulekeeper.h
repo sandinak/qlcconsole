@@ -603,6 +603,11 @@ public:
     /** The spotter's Kill control: every hazard off at once and disarmed.
      *  @p from: who pressed it, for the log ("the SL pyro phone"). */
     void killHazards(const QString &from = QString());
+    /** A Kill the input thread took and no killHazards() has finished yet
+     *  (every gate shut meanwhile): said on the chip */
+    bool killPending() const;
+    /** Finish a Kill the input thread took (queued by it, F2) */
+    void finishInputKill();
     /** Where the spotter's Hold and Kill are (universe, channel), for the
      *  input thread's own path (HazardFastPath); invalid universe: none. */
     void setHazardControls(quint32 holdUniverse, quint32 holdChannel,
@@ -1004,9 +1009,11 @@ private:
     /** Every Kill, the input thread's (HazardFastPath) and the main
      *  thread's: a step reached before one grants nothing after it */
     std::atomic<quint32> m_killGen { 0 };
-    /** Set by the input thread's Kill, cleared only by killHazards() once
-     *  every hold and arm is let go: every fire gate reads it (R1) */
-    std::atomic<bool> m_killed { false };
+    /** Kills asked (the input thread's and killHazards()'s) and finished
+     *  (killHazards() done, every hold and arm let go): every fire gate is
+     *  shut while they differ (R1, F1, F4) */
+    std::atomic<quint32> m_killsAsked { 0 };
+    std::atomic<quint32> m_killsDone { 0 };
     /** The plans handed out (SpotterPlan::generation) */
     quint64 m_planGen = 1;
     /** The step epoch: moved on by every step that closes a grant, a Kill,

@@ -51,9 +51,12 @@ public:
      *  path does nothing. */
     void attach(std::atomic<bool> *hold, std::atomic<bool> *armed, std::atomic<quint32> *epoch,
                 std::atomic<quint32> *letGo = nullptr, std::atomic<quint32> *killGen = nullptr,
-                std::atomic<bool> *killed = nullptr)
+                std::atomic<quint32> *killsAsked = nullptr, void (*onKill)(void *) = nullptr,
+                void *onKillContext = nullptr)
     {
-        m_killed = killed;
+        m_killsAsked = killsAsked;
+        m_onKill = onKill;
+        m_onKillContext = onKillContext;
         m_killGen = killGen;
         m_letGo = letGo;
         m_hold = hold;
@@ -87,6 +90,12 @@ public:
             }
             else if (value > 0 && k == killKey.load(std::memory_order_relaxed))
             {
+                /* First of all, every gate shut -- the phones' too -- until
+                   the main thread has let each go (a Kill asked, not yet done:
+                   safety re-reviews R1, F1, F4): whoever sees anything below
+                   sees this. */
+                if (m_killsAsked != nullptr)
+                    m_killsAsked->fetch_add(1, std::memory_order_seq_cst);
                 m_hold->store(false, std::memory_order_release);
                 m_armed->store(false, std::memory_order_release);
                 /* The Kill counted before the epoch moves (safety re-review
@@ -94,12 +103,14 @@ public:
                    before it -- a phone still held then -- grants nothing. */
                 if (m_killGen != nullptr)
                     m_killGen->fetch_add(1, std::memory_order_acq_rel);
-                /* Every gate shut, the phones' too, until the main thread has
-                   let each go (killHazards()): a step reached after this and
-                   granted before that opens nothing (safety re-review R1). */
-                if (m_killed != nullptr)
-                    m_killed->store(true, std::memory_order_release);
+                if (s_testAfterKillCount != nullptr)
+                    s_testAfterKillCount();
                 m_epoch->fetch_add(1, std::memory_order_acq_rel);
+                /* The keeper finishes it itself (F2): a Kill the slow path
+                   drops (a swallowed learn press, an unplug) never leaves
+                   everything shut with no word. */
+                if (m_onKill != nullptr)
+                    m_onKill(m_onKillContext);
             }
         }
         m_users.fetch_sub(1, std::memory_order_seq_cst);
@@ -111,7 +122,13 @@ private:
     std::atomic<quint32> *m_epoch = nullptr;
     std::atomic<quint32> *m_letGo = nullptr;
     std::atomic<quint32> *m_killGen = nullptr;
-    std::atomic<bool> *m_killed = nullptr;
+    std::atomic<quint32> *m_killsAsked = nullptr;
+    void (*m_onKill)(void *) = nullptr;
+    void *m_onKillContext = nullptr;
+
+public:
+    /** Tests only: run on the input thread right after a Kill is counted */
+    static inline void (*s_testAfterKillCount)() = nullptr;
     std::atomic<bool> m_alive { false };
     std::atomic<int> m_users { 0 };
 };
