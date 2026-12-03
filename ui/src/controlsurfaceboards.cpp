@@ -247,8 +247,9 @@ void ControlSurfaceBoards::refresh()
         r.remove = new QPushButton(tr("Remove"), this);
         r.remove->setObjectName(QStringLiteral("controlSurfaceBoardRemove"));
         r.remove->setEnabled(!b.plugged && b.universe != UINT_MAX);
-        r.remove->setToolTip(b.plugged ? tr("A board that is plugged in is not removed: unplug it first.")
-                                       : tr("Take this unplugged board out of the show. Undo is offered."));
+        r.remove->setToolTip(!b.plugged ? tr("Take this unplugged board out of the show. Undo is offered.")
+                             : b.universe == UINT_MAX ? tr("This board is not in this show yet: there is nothing to remove.")
+                                                      : tr("Unplug the board to remove it from this show"));
         r.never = new QPushButton(b.declined ? tr("Allow Set-Up by Itself") : tr("Never for This Board"), this);
         r.never->setObjectName(QStringLiteral("controlSurfaceBoardNever"));
         r.never->setToolTip(b.declined ? tr("Let this computer set this board up by itself again when it is plugged in.")

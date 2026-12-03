@@ -3700,6 +3700,7 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
     QVERIFY(boards.nameLabel(0)->text().contains(QStringLiteral("APC40")));
     QCOMPARE(boards.statusLabel(0)->text(), QStringLiteral("Connected"));
     QVERIFY(boards.setUpButton(0)->isEnabled() && !boards.removeButton(0)->isEnabled());
+    QCOMPARE(boards.removeButton(0)->toolTip(), QStringLiteral("Unplug the board to remove it from this show"));
     // Unplugged.
     QVERIFY(boards.nameLabel(1)->text().contains(QStringLiteral("P1-M")));
     QCOMPARE(boards.statusLabel(1)->text(), QString::fromUtf8("\u26A0 Not Connected"));
