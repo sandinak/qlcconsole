@@ -3719,7 +3719,8 @@ void SurfaceMap_Test::theChipStatesMenuTooltipAndWindowAreShot()
     auto tip = [&](int w) -> QPixmap {
         QToolTip::showText(chips->chip()->mapToGlobal(QPoint(0, chips->chip()->height())), chips->chip()->toolTip(),
                            chips->chip());
-        settle(50);
+        settle();
+        QTest::qWait(50);
         QPixmap pm;
         for (QWidget *tw : QApplication::topLevelWidgets())
             if (tw->isVisible() && QLatin1String(tw->metaObject()->className()) == QLatin1String("QTipLabel"))
@@ -3824,7 +3825,8 @@ void SurfaceMap_Test::theChipStatesMenuTooltipAndWindowAreShot()
     for (int w : { 1024, 1440, 1920 })
     {
         d->resize(d->sizeHint().expandedTo(QSize(420, 0)));
-        settle(50);
+        settle();
+        QTest::qWait(50);
         save(d->grab(), QStringLiteral("q399-new-board-window"), w);
     }
     d->close();
