@@ -126,7 +126,7 @@ the lab computer. Copy and open your file as in
 [Editing on a Chromebook](../chromebook/).
 
 1. **Show Tree** tab. Above the Library, **+ Palette** → **Dimmer**. It
-   opens in the Workbench: type `Verse 40%` over its name and move the
+   opens on its page: type `Verse 40%` over its name and move the
    **Level** slider to **40 %**.
 
    ![A new dimmer palette set to 40 %](../../images/web-editor/palette.png)

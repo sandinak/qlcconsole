@@ -137,10 +137,10 @@ already in it. Follow
 [Editing on a Chromebook](../chromebook/) to copy, open and save it.
 
 The page is laid out like the app's **Show Tree** tab: the Library on
-the left, the Show in the middle, the Workbench on the right.
+the left, the Show in the middle, the cue page on the right.
 
 1. **Show Tree** tab. Click **01-Everybody Scream**, then **+ Cue**. In the
-   Workbench type `Pose` in **Name**. The page numbers it **1.0.0**.
+   cue page type `Pose` in **Name**. The page numbers it **1.0.0**.
 2. **+ Layer** → **TrussC-RGB**. In the layer's **Colour** row click
    **Blue**; in **Dimmer**, **Full**.
 3. **+ Cue**: `Verse`, **1.0.1**. **+ Layer** → **StepTops**, **Warm
@@ -150,7 +150,7 @@ the left, the Show in the middle, the Workbench on the right.
 5. **Save**. On the lab computer open the file, press **Ctrl+S** at the
    footer line, then do steps 14 and 15: **Run** tab, **GO** three times.
 
-![A cue in the Workbench: its layer, with a colour and a level](../../images/web-editor/cue-layer.png)
+![A cue on its page: its layer, with a colour and a level](../../images/web-editor/cue-layer.png)
 
 The grey tracked rows of steps 10 to 13 are not on the page: the app adds
 them when it opens the file.
