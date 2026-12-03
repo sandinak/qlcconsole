@@ -43,6 +43,7 @@
 #include <QComboBox>
 #include <QLineEdit>
 #include <QScrollArea>
+#include <QScrollBar>
 #include "inputoutputmap.h"
 #include "ioplugincache.h"
 #include "iopluginstub.h"
@@ -976,11 +977,19 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
     // On a 1024x640 screen, Add, Rename and Remove are in view, unscrolled.
     dlg.resize(768, 540);
     QCoreApplication::processEvents();
+    QScrollArea *tabScroll = dlg.findChild<QScrollArea *>(QStringLiteral("showSettingsHazardsScroll"));
+    QVERIFY(tabScroll != nullptr);
+    tabScroll->verticalScrollBar()->setValue(0);
+    QCoreApplication::processEvents();
+    const QRect inView = tabScroll->viewport()->rect();
     for (const char *button : { "hazardSpotterAdd", "hazardSpotterRename", "hazardSpotterRemove" })
     {
         QPushButton *b = page->findChild<QPushButton *>(QLatin1String(button));
         QVERIFY(b != nullptr);
-        QVERIFY2(!b->visibleRegion().isEmpty(), button);
+        const QRect at(b->mapTo(tabScroll->viewport(), QPoint(0, 0)), b->size());
+        QVERIFY2(inView.contains(at), qPrintable(QStringLiteral("%1 at %2,%3 %4x%5, view %6x%7").arg(QLatin1String(button))
+                                                     .arg(at.x()).arg(at.y()).arg(at.width()).arg(at.height())
+                                                     .arg(inView.width()).arg(inView.height())));
     }
     // Nothing applied before OK.
     QCOMPARE(k->spottersOf(jetId), QList<quint32>({ OutputRuleKeeper::kBoardOperator }));
