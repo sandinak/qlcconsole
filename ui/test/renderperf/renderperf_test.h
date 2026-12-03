@@ -54,6 +54,7 @@ private slots:
     void theRateRecoversAfterABurst();
     void operatePointerFramesWait();
     void aPlayingRigViewClosesMidFrame();
+    void theMixedRigHangsAtAStageHeight();
     void beamShortcutsDrawTheSamePicture();
     void pickingDrawsOneRow();
     void aGelFiltersTheLight();
