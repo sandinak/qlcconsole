@@ -79,6 +79,12 @@ ControlSurfacesWindow *ControlSurfacesWindow::open(Doc *doc, QWidget *parent, in
 {
     static QPointer<ControlSurfacesWindow> s_open;
     QWidget *top = parent != nullptr ? parent->window() : nullptr;
+    // A window just closed is waiting to be deleted: never raised again, only replaced.
+    if (s_open != nullptr && !s_open->isVisible())
+    {
+        s_open->hide();
+        delete s_open;
+    }
     if (s_open != nullptr && s_open->parentWidget() == top)
     {
         if (tab >= 0)
