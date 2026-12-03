@@ -513,7 +513,8 @@ static void vc13(ReviewContext &ctx, QList<ReviewFinding> &out)
         for (quint32 fid : vc.widgets.at(i).allFunctions())
         {
             Function *f = ctx.doc()->function(fid);
-            if (f == nullptr || !f->isVisible() || own.contains(fid))
+            if (f == nullptr || !f->isVisible() || own.contains(fid)
+                || st->lookOfFunction(fid) != kInvalid)     // a hit is the tree's, not Build's
                 continue;
             busk.insert(fid);
             if (!widgetOf.contains(fid))

@@ -154,7 +154,8 @@ QSet<quint32> ShowTreeController::runningBuskFunctions() const
     QSet<quint32> out;
     for (Function *f : m_doc->functions())
     {
-        if (f == nullptr || !f->isRunning() || !f->isVisible() || own.contains(f->id()))
+        if (f == nullptr || !f->isRunning() || !f->isVisible() || own.contains(f->id())
+            || lookOfFunction(f->id()) != invalidId())
             continue;
         if (qobject_cast<Scene *>(f) || qobject_cast<Chaser *>(f) || qobject_cast<Collection *>(f)
             || qobject_cast<EFX *>(f) || qobject_cast<RGBMatrix *>(f))

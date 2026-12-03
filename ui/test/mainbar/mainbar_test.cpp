@@ -1171,6 +1171,7 @@ void MainBar_Test::buskOverCueIsSaidAndParkable()
 {
     Doc *doc = m_app->doc();
     QToolButton *chip = m_app->m_statusOverridesChip;
+    removeAddedFunctionsAndFixtures();                  // an earlier case's dimmer holds the address
     quint32 fid = Fixture::invalidId();
     const quint32 sceneId = addDimmerScene(&fid);
     QVERIFY(sceneId != Function::invalidId());
@@ -1226,6 +1227,7 @@ void MainBar_Test::buskOverCueIsSaidAndParkable()
     QTRY_VERIFY(chip->isHidden());
     doc->masterTimer()->stopAllFunctions();
     doc->setMode(Doc::Design);
+    removeAddedFunctionsAndFixtures();
 }
 
 /* A 540/270 spot -- pan, tilt, dimmer -- at (x, 2) metres, hung at 5 m: one

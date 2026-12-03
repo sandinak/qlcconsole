@@ -2184,6 +2184,13 @@ void ShowReview_Test::vc13()
     chaser->addStep(step);
     console(button(1, "Strobe", QString::number(chaser->id())));
     QVERIFY(fires("VC-13"));
+    // A hit is the tree's own (VC-01/02 read it), not a Build busk look.
+    const quint32 hit = st->addLook(pid, "Stab");
+    QVERIFY(st->setLayerLook(hit, st->addLayer(hit, t), look));
+    console(button(1, "Stab", QString::number(st->lookFunction(hit))).replace(
+        "<Function ID=\"" + QString::number(st->lookFunction(hit)) + "\"/>",
+        QStringLiteral("<Function ID=\"%1\" Hit=\"%2\"/>").arg(st->lookFunction(hit)).arg(hit)));
+    QVERIFY(quiet("VC-13"));
 }
 
 void ShowReview_Test::vc07()
