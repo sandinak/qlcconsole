@@ -143,6 +143,7 @@ void FooterShots_Test::theLoadChipListsTheHeaviestFunctions()
         {
             app.resize(sz);
             settle(250);
+            settle(300);                        // a click straight after a close is that click's release
             QTest::mouseClick(chip, Qt::LeftButton);
             LoadBreakdown *p2 = visiblePopup(app);
             QVERIFY(p2 != nullptr && p2->isVisible());
@@ -155,7 +156,13 @@ void FooterShots_Test::theLoadChipListsTheHeaviestFunctions()
             QVERIFY(p2->grab().save(QStringLiteral("%1/loadchip-popup-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height())));
             p2->hide();
         }
+        settle(300);
         QTest::mouseClick(chip, Qt::LeftButton);
+        QTest::mouseClick(chip, Qt::LeftButton);   // while open: no second popup
+        int open = 0;
+        for (LoadBreakdown *p : app.findChildren<LoadBreakdown *>(QStringLiteral("loadBreakdown")))
+            open += p->isVisible() ? 1 : 0;
+        QCOMPARE(open, 1);
         pop = visiblePopup(app);
         QVERIFY(pop != nullptr);
         for (int i = 0; i < 40 && (row = pop->findChild<QPushButton *>(QStringLiteral("loadRow"))) == nullptr; i++)

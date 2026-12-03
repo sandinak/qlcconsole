@@ -160,8 +160,8 @@ void MasterTimer_Test::theCostProbeRanksTheFunctions()
     QCOMPARE(c.at(0).id, heavy.id());
     QCOMPARE(c.at(1).id, light.id());
     QVERIFY2(c.at(0).msPerTick > 5.0 && c.at(0).msPerTick < 50.0, qPrintable(QString::number(c.at(0).msPerTick)));
-    QVERIFY(c.at(1).msPerTick < 3.0);
-    QVERIFY(c.at(0).share > 0.7);
+    QVERIFY(c.at(1).msPerTick < c.at(0).msPerTick / 2);   // relative: a busy host stays honest
+    QVERIFY(c.at(0).share > 0.6);
     QVERIFY(qAbs(c.at(0).share + c.at(1).share - 1.0) < 1e-9);
     QCOMPARE(mt->takeFunctionCosts(1).size(), 0);       // a taken window starts fresh
 

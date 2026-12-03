@@ -565,9 +565,12 @@ QList<MasterTimer::FunctionCost> MasterTimer::takeFunctionCosts(int top)
     {
         double total = 0;
         for (auto it = m_costNs.constBegin(); it != m_costNs.constEnd(); ++it)
-            total += double(it.value());
+            if (it.key() != Function::invalidId())
+                total += double(it.value());
         for (auto it = m_costNs.constBegin(); it != m_costNs.constEnd(); ++it)
         {
+            if (it.key() == Function::invalidId())
+                continue;               // not in the Doc: nothing to open
             FunctionCost c;
             c.id = it.key();
             c.msPerTick = double(it.value()) / double(m_costTicks) / 1.0e6;

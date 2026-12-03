@@ -54,6 +54,8 @@ public:
 signals:
     /** A row was clicked: show this function */
     void jumpTo(quint32 functionId);
+    /** Hidden (a row, a click away, Escape) */
+    void closed();
 
 protected:
     void showEvent(QShowEvent *event) override;

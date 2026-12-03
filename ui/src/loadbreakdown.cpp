@@ -69,26 +69,54 @@ void LoadBreakdown::hideEvent(QHideEvent *event)
     QFrame::hideEvent(event);
     m_timer->stop();
     m_doc->masterTimer()->setFunctionCostProbe(false);
+    emit closed();
     deleteLater();      // a click away or a row: one popup per click
 }
 
 void LoadBreakdown::refresh()
 {
     const QList<MasterTimer::FunctionCost> costs = m_doc->masterTimer()->takeFunctionCosts(kRows);
-    while (QLayoutItem *item = m_rows->takeAt(0))
-    {
-        delete item->widget();
-        delete item;
-    }
     const double budget = double(MasterTimer::tick());
+    auto clearRows = [this]() {
+        while (QLayoutItem *item = m_rows->takeAt(0))
+        {
+            delete item->widget();
+            delete item;
+        }
+    };
     if (costs.isEmpty())
     {
+        clearRows();
         m_head->setText(tr("No function is running: the engine's load is the outputs and the DMX sources."));
         layout()->activate();
         adjustSize();
         return;
     }
     m_head->setText(tr("Heaviest running functions, ms per %1 ms tick (click to open):").arg(int(budget)));
+    /* The same functions in the same order: the rows keep their buttons and
+       only their numbers change (a click is not lost, a hover does not flicker) */
+    bool same = m_rows->count() == costs.size();
+    for (int i = 0; same && i < costs.size(); i++)
+    {
+        QWidget *w = m_rows->itemAt(i)->widget();
+        same = w != nullptr && w->property("functionId").toUInt() == costs.at(i).id;
+    }
+    auto rowText = [this](const MasterTimer::FunctionCost &c) {
+        const Function *f = m_doc->function(c.id);
+        const QString name = f != nullptr ? f->name() : tr("(function %1)").arg(c.id);
+        return tr("%1    %2 ms   %3%").arg(name).arg(c.msPerTick, 0, 'f', 3).arg(int(c.share * 100.0 + 0.5));
+    };
+    if (same)
+    {
+        for (int i = 0; i < costs.size(); i++)
+        {
+            QPushButton *row = static_cast<QPushButton *>(m_rows->itemAt(i)->widget());
+            row->setText(rowText(costs.at(i)));
+            row->setProperty("msPerTick", costs.at(i).msPerTick);
+        }
+        return;
+    }
+    clearRows();
     for (const MasterTimer::FunctionCost &c : costs)
     {
         const Function *f = m_doc->function(c.id);

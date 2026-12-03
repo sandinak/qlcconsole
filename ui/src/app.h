@@ -1507,6 +1507,7 @@ private:
     bool m_showFooterLoad = false;
     /** The Load chip's popup while open (showLoadBreakdown()) */
     QPointer<class LoadBreakdown> m_loadBreakdown;
+    QElapsedTimer m_loadClosedAt;
     bool m_showFooterPower = true;
     bool m_showFooterGM = true;
     bool m_showFooterSpeed = true;

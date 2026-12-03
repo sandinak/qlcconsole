@@ -11513,8 +11513,15 @@ void App::showLoadBreakdown()
 {
     if (m_doc == NULL || m_statusLoadLabel == NULL)
         return;
+    // One popup, one owner of the probe. A click on the chip that closed the
+    // popup (its press, outside it) is not a click to open it again.
+    if (m_loadBreakdown != nullptr && m_loadBreakdown->isVisible())
+        return;
+    if (m_loadClosedAt.isValid() && m_loadClosedAt.elapsed() < 250)
+        return;
     LoadBreakdown *pop = new LoadBreakdown(m_doc, this);
     pop->setAttribute(Qt::WA_DeleteOnClose);
+    connect(pop, &LoadBreakdown::closed, this, [this]() { m_loadClosedAt.start(); });
     connect(pop, &LoadBreakdown::jumpTo, this, [](quint32 id) { ProgrammingManager::openFunction(id); });
     pop->show();
     pop->adjustSize();
