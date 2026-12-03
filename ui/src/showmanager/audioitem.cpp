@@ -176,7 +176,7 @@ void AudioItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
         painter->drawLine(m_width - fadeXpos, 2, m_width - 1, TRACK_HEIGHT - 4);
     }
 
-    // The song's tempo, top right, where it fits.
+    // The song's tempo, bottom right (the icon is top right), where it fits.
     const QString tempo = tempoText();
     if (tempo.isEmpty() == false)
     {
@@ -186,9 +186,9 @@ void AudioItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
         painter->setFont(f);
         const QFontMetrics fm(f);
         const int w = fm.horizontalAdvance(tempo) + 8;
-        if (w + 40 < m_width)
+        if (w + 30 < m_width)
         {
-            const QRectF box(m_width - w - 3, 3, w, fm.height() + 2);
+            const QRectF box(m_width - w - 3, TRACK_HEIGHT - fm.height() - 10, w, fm.height() + 2);
             painter->setPen(Qt::NoPen);
             painter->setBrush(QColor(0, 0, 0, 150));
             painter->drawRoundedRect(box, 3, 3);
