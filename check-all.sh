@@ -546,7 +546,13 @@ elif [ "$QUICK" = 1 ]; then
         CHANGED=$( (git -C "$REPO" diff --name-only "$MB"; git -C "$REPO" ls-files --others --exclude-standard) | sort -u)
     fi
     if [ "$QUICK_TESTS" != ALL ]; then
-        QUICK_TESTS=$(printf '%s\n' "$CHANGED" | "$REPO/platforms/linux/quick-tests.sh" "$REPO")
+        # run through bash (a lost executable bit once made every unscoped
+        # --quick/--strict test nothing and still say gate=0, 2026-12-02), and a
+        # picker that fails tests everything rather than nothing
+        if ! QUICK_TESTS=$(printf '%s\n' "$CHANGED" | bash "$REPO/platforms/linux/quick-tests.sh" "$REPO"); then
+            say "quick: the test picker failed -- all of the tests"
+            QUICK_TESTS=ALL
+        fi
     fi
     if [ "$QUICK_TESTS" = ALL ]; then
         say "quick: the build or the test runner changed -- all of the tests"
