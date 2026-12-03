@@ -1319,9 +1319,25 @@ group). The names are saved with the show, up to 15 spotters. Changing
 them disarms every hazard and lets every hold go: a spotter presses
 again afterwards.
 
-The spotter opens **this computer's address/spotter** on their phone
-(web access on, as for the Run page; the show's PIN when it has one),
-picks their name, and sees:
+**The phones line**, under the spotter list, says whether a phone can
+reach this computer and what it opens:
+
+- **Phones: web access is OFF** (or *on for this computer only*) with
+  **Turn On Web Access** (or **Let Phones Reach It**): it starts web
+  access with the show, reachable from other devices on the network —
+  the same setting as **Connections ▸ Devices ▸ Show control &amp; sync
+  ▸ Web access** (*Start web access with this show* and *Reachable from
+  other devices on the network*), which **Open Web Access Settings…**
+  opens.
+- Once on: **Phones open http://…:9999/spotter on the show Wi-Fi** —
+  this computer's own addresses, the show's (private) network first —
+  with **Copy Address** and a QR code a phone camera opens.
+- The PIN: **No PIN: anyone on the Wi-Fi can hold a hazard** with **Set
+  PIN…** (Show Settings, in Design), or **PIN set: a phone asks for it
+  before it can hold**.
+
+The spotter opens that address on their phone (the show's PIN when it
+has one), picks their name, and sees:
 
 - **The call** for their own hazards, large: **STANDBY** (amber), **READY**
   (green), **GO** (red, firing now), **REFUSED**, **CUT**, with the words
@@ -1365,17 +1381,22 @@ spotters: its hazards go back to that computer's Hazard hold.
 `test-workspaces/hazard-arming.qlcc` with a second Burst hazard, *Flame
 left*, added to the CO₂ cue; never Art-Net 0:0:0):
 
-1. Choose **File ▸ Open…**, pick `hazard-arming.qlcc`, press **Open**. In
-   **Show Settings**, tick **Web access** and give the show a PIN, 2468.
+1. Choose **File ▸ Open…**, pick `hazard-arming.qlcc`, press **Open**.
 2. Choose **Connections ▸ Devices ▸ Show control &amp; sync ▸ Control
    surfaces**, click the **Hazards** tab. Expected: under **Spotters — one
    per hazard**, a row for *CO2 jet* and one for *Flame left*, each
-   saying **Hazard hold (this desk)**; no row for the hazer.
+   saying **Hazard hold (this desk)**; no row for the hazer. Under the
+   list: **Phones: web access is OFF** and **No PIN: anyone on the Wi-Fi
+   can hold a hazard**. Click **Turn On Web Access**. Expected: the line
+   reads **Phones open http://…:9999/spotter on the show Wi-Fi**, with
+   **Copy Address** and a QR code. Click **Set PIN…**, set the PIN 2468,
+   close Show Settings. Expected: **PIN set: a phone asks for it before it
+   can hold**.
 3. Click the *CO2 jet* row's box, type **SL pyro**, press Return. Click
    the *Flame left* box, type **SR pyro**, press Return. Expected: each
    row names its spotter; each box lists both names.
-4. On phone 1 open this computer's address with `:9999/spotter` after it
-   (the Run page's address, ending in /spotter). Expected: a
+4. On phone 1 open the address the phones line shows (or scan its QR
+   code). Expected: a
    PIN screen. Type 2468, tap **Unlock**, tap **SL pyro**. Expected: the
    page says *SL pyro*, **NO CALL**, and lists *CO2 jet* with its next
    cue. On phone 2 do the same and tap **SR pyro**.

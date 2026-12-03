@@ -68,6 +68,12 @@ private slots:
      *  show, every list offers it); back to Hazard hold; hidden with no
      *  Burst hazard. Shots of the Desk Set-Up window with two spotters. */
     void eachHazardIsGivenItsSpotterHere();
+    /** The phones line under the spotters: web access OFF with Turn On Web
+     *  Access, which turns on the show's own web access setting (reachable
+     *  from the network) and shows this computer's /spotter address with
+     *  Copy and a QR; the PIN line and Set PIN…; Open Web Access Settings…
+     *  goes to Connections. Shots at three sizes. */
+    void thePhonesLineTurnsWebAccessOnHere();
 
 private:
     void send(quint32 universe, quint32 channel, uchar value);
