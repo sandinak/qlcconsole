@@ -1612,14 +1612,16 @@ void ShowManager_Test::theCountInLandsOnABar()
     QCOMPARE(m_manager->nextBarAt(3990), quint32(4000));  // a hair before a bar is on it
     m_manager->slotPlayStop();
     QVERIFY(m_manager->countingIn());
-    QCOMPARE(m_manager->m_showview->getTimeFromCursor(), quint32(4000));
+    QCOMPARE(m_manager->m_countInFrom, quint32(4000));
+    const qreal px = m_manager->m_showview->getPositionFromTime(1000) - m_manager->m_showview->getPositionFromTime(0);
+    QVERIFY(qAbs(int(m_manager->m_showview->getTimeFromCursor()) - 4000) <= int(1000.0 / px) + 1);   // a pixel
     QCOMPARE(m_manager->m_countInTotal, 4);
     m_manager->slotPlayStop();                            // cancel
     QVERIFY(!m_manager->countingIn());
 
     m_manager->m_showview->moveCursor(6000);              // on a bar: stays
     m_manager->slotPlayStop();
-    QCOMPARE(m_manager->m_showview->getTimeFromCursor(), quint32(6000));
+    QCOMPARE(m_manager->m_countInFrom, quint32(6000));
     QTRY_VERIFY_WITH_TIMEOUT(!m_manager->countingIn(), 5000);
     ticks(5);
     QVERIFY(m_show->isRunning());
@@ -1655,7 +1657,8 @@ void ShowManager_Test::theShowKeepsPlayingWhenTheTabIsLeft()
         ticks(5);
         QVERIFY(m_show->isRunning());
         QVERIFY(song->isRunning());
-        QVERIFY(m_manager->m_showview->getTimeFromCursor() > 0);   // where it plays, not back at 0
+        // where it plays, not back at 0 (the playhead glides there)
+        QTRY_VERIFY_WITH_TIMEOUT(m_manager->m_showview->getTimeFromCursor() > 0, 2000);
         m_manager->slotStopPlayback();
         ticks(3);
         QVERIFY(!m_show->isRunning());

@@ -1096,7 +1096,7 @@ void MultiTrackView::refreshSongTempos()
     for (int i = 0; same && i < songs.count(); i++)
         same = songs[i].start == m_songTempos[i].start && songs[i].end == m_songTempos[i].end
                && songs[i].bpm == m_songTempos[i].bpm && songs[i].originMs == m_songTempos[i].originMs
-               && songs[i].map == m_songTempos[i].map;
+               && songs[i].map == m_songTempos[i].map && songs[i].beatsPerBar == m_songTempos[i].beatsPerBar;
     if (same)
         return;
     m_songTempos = songs;

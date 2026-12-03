@@ -382,6 +382,9 @@ private:
     QElapsedTimer m_countInClock;
     double m_countInBeatMs = 0;
     qint64 m_countInRolledAt = -1;
+    /** Where the count-in rolls from (a bar line, to the ms) */
+    quint32 m_countInFrom = 0;
+    bool m_rollFromCountIn = false;
     /** The songs primed during the count-in (bench 1.10b): their outputs open
      *  and read ahead, so the song starts on its first sample at the roll */
     QList<quint32> m_primedSongs;

@@ -2606,7 +2606,10 @@ void ShowManager::slotStartPlayback()
     if (m_show->isRunning() == false)
     {
         cursorMovedDuringPause = false;
-        m_show->start(m_doc->masterTimer(), functionParent(), m_showview->getTimeFromCursor());
+        // the count-in's bar, to the ms; else the playhead
+        const quint32 from = m_rollFromCountIn ? m_countInFrom : m_showview->getTimeFromCursor();
+        m_rollFromCountIn = false;
+        m_show->start(m_doc->masterTimer(), functionParent(), from);
         updatePlayStopChip();
         claimForShow();
     }
@@ -2716,25 +2719,26 @@ void ShowManager::slotPlayStop()
         // The count-in: bars of clicks at the tempo, then Play.
         // On a bar (bench A9): the playhead between bars goes to the next
         // bar line, and the count-in meets it there.
+        // (kept to the ms: the cursor's own place is a whole pixel)
         {
             const quint32 here = m_showview->getTimeFromCursor();
-            const quint32 bar = nextBarAt(here);
-            if (bar != here)
+            m_countInFrom = nextBarAt(here);
+            if (m_countInFrom != here)
             {
-                m_showview->moveCursor(bar);
-                slotUpdateTime(bar);
+                m_showview->moveCursor(m_countInFrom);
+                slotUpdateTime(m_countInFrom);
             }
         }
-        m_countInTotal = countInBars() * beatsPerBarAt(m_showview->getTimeFromCursor());
+        m_countInTotal = countInBars() * beatsPerBarAt(m_countInFrom);
         m_countInLeft = m_countInTotal;
         m_countInRolledAt = -1;
         // at the tempo where Play rolls from: a song's own inside it
-        m_countInBeatMs = beatMsAt(m_showview->getTimeFromCursor());
+        m_countInBeatMs = beatMsAt(m_countInFrom);
         m_countInClock.start();
         m_countInTimer->start(qMax(1, int(m_countInBeatMs + 0.5)));
         slotCountInBeat();
         // the songs that play from here: open and read ahead while it counts
-        primeSongsAt(m_showview->getTimeFromCursor());
+        primeSongsAt(m_countInFrom);
         updatePlayStopChip();
     }
     else if (m_show != NULL && m_show->isRunning() && m_show->stopped())
@@ -3175,7 +3179,9 @@ void ShowManager::slotCountInBeat()
         m_countInTimer->stop();
         m_countInRolledAt = m_countInClock.isValid() ? m_countInClock.elapsed() : -1;
         m_lastBeat = -1;
+        m_rollFromCountIn = true;
         slotStartPlayback();
+        m_rollFromCountIn = false;
         updatePlayStopChip();
         QPointer<ShowManager> self(this);
         const QList<quint32> primed = m_primedSongs;
@@ -3191,7 +3197,7 @@ void ShowManager::slotCountInBeat()
         return;
     }
     const int done = m_countInTotal - m_countInLeft;     // beats counted so far
-    const int bpb = beatsPerBarAt(m_showview->getTimeFromCursor());
+    const int bpb = beatsPerBarAt(m_countInFrom);
     const int barsLeft = (m_countInLeft + bpb - 1) / bpb;
     m_timeLabel->setText(QStringLiteral("-%1.%2").arg(barsLeft).arg(done % bpb + 1));
     m_click->click(done % bpb == 0);
