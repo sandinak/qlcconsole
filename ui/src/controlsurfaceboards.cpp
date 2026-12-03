@@ -230,8 +230,7 @@ void ControlSurfaceBoards::refresh()
         r.layout = new QComboBox(this);
         r.layout->setObjectName(QStringLiteral("controlSurfaceBoardLayout"));
         r.layout->setAccessibleName(tr("Layout of %1").arg(b.name));
-        r.layout->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-        r.layout->setMinimumContentsLength(14);
+        r.layout->setSizeAdjustPolicy(QComboBox::AdjustToContents);     // "(Default)" is never cut off
         for (const QString &l : b.layouts)
         {
             r.layout->addItem(l == b.defaultLayout ? tr("%1 (Default)").arg(l) : l, l);
