@@ -92,7 +92,12 @@ void FooterShots_Test::theLoadChipListsTheHeaviestFunctions()
     MasterTimer *mt = app.doc()->masterTimer();
     QVERIFY(!mt->functionCostProbe());          // closed: nothing measured
 
+    Fixture *fx = new Fixture(app.doc());
+    fx->setName(QStringLiteral("Dimmer"));
+    fx->setChannels(1);
+    QVERIFY(app.doc()->addFixture(fx));
     Scene *scene = new Scene(app.doc());
+    scene->setValue(fx->id(), 0, 255);      // an empty scene stops itself at once
     scene->setName(QStringLiteral("01-01.01-Wash"));
     QVERIFY(app.doc()->addFunction(scene));
     scene->start(mt, FunctionParent::master());
@@ -135,6 +140,7 @@ void FooterShots_Test::theLoadChipListsTheHeaviestFunctions()
     scene->stop(FunctionParent::master());
     settle(100);
     app.doc()->deleteFunction(scene->id());
+    app.doc()->deleteFixture(fx->id());
 }
 
 int main(int argc, char **argv)
