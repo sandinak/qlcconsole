@@ -82,20 +82,18 @@ grey TrussC-RGB row too.
 
 Why: a palette is one value used by many layers, so editing the palette is
 the one change. The web editor makes and edits palettes and files them in
-folders. It has no **Duplicate** and no **Used by**: make the new palette
-and use it. Copy and open your file as in
-[Editing on a Chromebook](../chromebook/).
+folders. It has no **Duplicate**: make the new palette and use it. Copy
+and open your file as in [Editing on a Chromebook](../chromebook/).
 
-1. **Palettes** tab. Set the type box beside **New palette** to
-   **Colour**, type `Chorus Colour`, click **New palette**. Click its
-   colour swatch and pick a magenta. In **Folder** type
-   `01-Everybody Scream`.
-2. **Cues** tab. **Open** **1.0.2 Chorus**. On its **Steps** layer, click
-   the **×** on *Magenta* and pick **Chorus Colour** from **add…**. Then
-   **+ Layer on a group…** → **TrussC-RGB** and pick **Chorus Colour** on
-   its **Colour** line: the chorus's own cyc layer, as in step 8.
-3. **Palettes** tab. Change **Chorus Colour**'s swatch to the violet. Every
-   layer that uses it follows.
+1. **Show Tree** tab. **+ Palette** → **Colour**. In the Workbench type
+   `Chorus Colour` over its name, click **Magenta** in the stage colours
+   and type `01-Everybody Scream` in **Folder**.
+2. Click **1.0.2 Chorus**, then its **Steps** layer. In the **Colour** row
+   click **Chorus Colour**. Then **+ Layer** → **TrussC-RGB** and click
+   **Chorus Colour** in its **Colour** row: the chorus's own cyc layer, as
+   in step 8.
+3. In the Library, **Palettes ▸ Colour ▸ Chorus Colour**. Click **Violet**.
+   **Used by** lists the cues that follow it.
 4. **Save**. On the lab computer: open the file, **Ctrl+S**, click
    **1.0.3 Scream**: its cyc is violet too.
 

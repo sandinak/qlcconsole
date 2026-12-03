@@ -4,7 +4,7 @@
 > on chrome books and generate files usable by the full version?" (user,
 > 2026-12-02)
 
-Status: **approved as a 0.6 candidate (Q394, 2026-12-02); phases 1-3 built on feat/web-editor-* (core, Patch, Groups), not published.**
+Status: **approved as a 0.6 candidate (Q394, 2026-12-02); phases 1-5 built; hosted at https://qlcconsole.org/edit/. Q405 A (2026-12-03): the page looks and works like the app (the Show Tree, Workbench, Fixture Manager, the app's colours, icons, names and keys).**
 
 Decisions (board, 2026-12-02):
 - **Q394** Build the MVP as a 0.6 candidate: **yes**.
@@ -13,6 +13,11 @@ Decisions (board, 2026-12-02):
 - **Q396** Palettes editable in the MVP **if possible**: colour, dimmer,
   shutter, pan/tilt and aim palettes are in the MVP (below); effect and gobo
   palettes stay view-only.
+- **Q405 A** (2026-12-03) Make it look and work like the app: the Show
+  Tree on the left, a Workbench-style editor on the right (layer rows,
+  palette swatches and chips), Patch as the Fixture Manager list, the app's
+  colours, icons, names and keys. Still a light page: fast, offline, safe
+  with the file. See *The page's layout* below.
 
 ## Why
 
@@ -100,6 +105,40 @@ test the day it lands, never a student's file.
 file per definition, fetched when picked and embedded in the show on save,
 as the app does. The step runs from `resources/fixtures` in the same tree,
 so the page and the app ship the same library.
+
+## The page's layout (Q405 A)
+
+The page is the app's window: a toolbar on top (Open…, Save, Undo, Redo
+and the tab's own tools: + Cue List, + Cue, + Layer, Delete; Add Fixture…,
++ Group, Delete…), the tabs along the bottom with the app's icons
+(**Fixtures**, **Show Tree**), the status bar (the fixture library, Units,
+what just happened, ✓ Saved / ● Changed).
+
+- **Show Tree**: the Library (In this cue list; All > Groups, Palettes by
+  type, as the app's), the Show (productions > cue lists > cues > layers,
+  the app's numbers and names, sub-cues and hits shown, not edited) and the
+  Workbench for the selection: a cue (number, name, fade in/out, hold,
+  note; its layer rows with their looks; the picked layer's groups,
+  Release and a row per look of palette chips), a cue list (name, mode), a
+  palette (the app's stage colours, level, pan/tilt, aim; Used by; folder)
+  or a group. Under 1200 px the Library and the Show share the left column
+  (a Show | Library switch); under 700 px the Workbench goes below.
+- **Fixtures**: the Fixture Manager's list (Fixture Groups by folder,
+  Inventory, Universes > Universe N, columns Name, Universe, Address,
+  Make / model) and the selection's editor: the fixture's information and
+  Fixture Properties (name, universe, address, Next Free; an overlap is said
+  before Save works), Add Fixture (the library search), or the group editor.
+- **Colours**: light is the palette the app draws with on a light system
+  (window #efefef, base #fff, highlight #308cc6); dark is the app's Blue
+  theme (`App::themePalette`, as the docs show). Both follow the system.
+- **Icons**: the app's PNGs (`resources/icons/png`, copied by the build)
+  and its painted icons (`ui/src/itemicons.cpp`: a palette's swatch, a
+  level's dial, a shutter, an aim's bullseye, a group's kind with its badge,
+  the Show Tree tab) drawn from the same shapes as SVG.
+- **Keys**: arrows, Home / End, → / ← in a tree (one focus stop), Return,
+  Delete / Backspace, F2, ⌘Z / ⇧⌘Z (Ctrl elsewhere), ⌘S, ⌘O, ⌘F.
+- **Touch**: rows and buttons are 44 px under a finger (`any-pointer:
+  coarse`), the app's denser 30 px with a mouse.
 
 ## Technology
 

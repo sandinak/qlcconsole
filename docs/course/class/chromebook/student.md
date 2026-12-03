@@ -26,21 +26,30 @@ It never plays a cue and never sends DMX. If a step says *Run tab*,
    The web editor saves into the file you open, so open your copy, never
    the course file.
 2. Open the web editor: **https://qlcconsole.org/edit/** in Chrome.
-3. **Open show…** and choose your copy. The page lists what is in it:
-   fixtures, groups, palettes, cue lists, cues. The file stays on your
+3. **Open show…** and choose your copy. The file stays on your
    Chromebook; nothing is uploaded.
-4. Work in the tabs: **Patch**, **Groups**, **Cues**, **Palettes**.
-   **Undo** and **Redo** (**Ctrl+Z**, **Ctrl+Shift+Z**) go back through
-   the last steps you made on any tab.
+4. The page looks like the app: the tabs along the bottom are
+   **Fixtures** (the patch and the groups, as the Fixture Manager) and
+   **Show Tree** (the Library, the Show and the Workbench). Click a cue in
+   the Show and the Workbench shows it: its fade and hold, its layers, and
+   for the layer you pick, its groups and a row of palettes for
+   **Colour**, **Dimmer**, **Position** and **Shutter**. **Undo** and
+   **Redo** (**Ctrl+Z**, **Ctrl+Shift+Z**) go back through the last steps
+   you made on either tab.
 
-   ![The Cues tab: a cue list with its cues](../../images/web-editor/cues-list.png)
+   ![The Show Tree tab: the Library, the Show and a cue in the Workbench](../../images/web-editor/cues-list.png)
+
+   The keys are the app's: the arrow keys move through the Show (→ opens a
+   cue, ← closes it), **Delete** deletes the selected cue or layer
+   (**Ctrl+Z** brings it back), **F2** goes to its name, **Ctrl+F** to the
+   Library's filter.
 
 5. **Save** (**Ctrl+S**). Chrome asks once whether the page may change the
    file: allow it. If it downloads a copy instead, the copy is in
    **Downloads** (a second save may add *(1)* to its name): rename it to
    your file name before you hand it in.
 
-The title bar says **(changed)** until you save.
+The status bar says **● Changed** until you save, then **✓ Saved**.
 
 ## Finish on the lab computer
 
@@ -59,12 +68,11 @@ stick or an email to yourself. Ask your teacher which one the class uses.
 
 ## What the web editor does
 
-| Tab | You can |
+| Where | You can |
 |---|---|
-| **Patch** | Search the fixture library, pick a mode, add a fixture at the next free address, move or rename one, remove one. It says why before **Add** works if two fixtures overlap. |
-| **Groups** | Make a group (a folder like `Front/Spots` is optional), add and order its fixtures, rename, delete. |
-| **Cues** | Make cue lists and cues, number and name them, set fade in, fade out, hold and notes, put a group and a colour, level, position or shutter palette on a layer, set a layer to **Release**. |
-| **Palettes** | Make a colour, dimmer, shutter, pan/tilt or aim palette, change its value, rename it, file it in a folder. |
+| **Fixtures** | **Add Fixture…**: search the fixture library, pick a mode, add it at the next free address. Click a fixture to rename or move it, **Delete…** to remove it. It says why before **Add** or **Save** works if two fixtures overlap. **+ Group**: name it, give it a folder (`Front/Spots`), add and order its fixtures, delete it. |
+| **Show Tree**: the Show and the Workbench | Make cue lists and cues, number and name them, set fade in, fade out, hold and notes, put groups on a layer and click a colour, level, position or shutter palette for it, set a layer to **Release**. |
+| **Show Tree**: the Library | **+ Palette**: a colour, dimmer, shutter, pan/tilt or aim palette. Click one to change its value (a colour from the stage colours or the picker), rename it, file it in a folder, and see which cues use it. |
 
 ## What stays in the app
 

@@ -20,7 +20,8 @@ test('the page builds: every precached file is there, the worker filled in', () 
         const list = JSON.parse(/const SHELL = (\[.*?\]);/.exec(sw)[1]);
         for (const f of list)
             assert.ok(f === './' || existsSync(join(out, f)), `${f} is precached but not built`);
-        for (const f of ['index.html', 'app.js', 'xmldoc.js', 'show.js', 'manifest.webmanifest', 'fixtures/index.json'])
+        for (const f of ['index.html', 'app.js', 'xmldoc.js', 'show.js', 'manifest.webmanifest', 'fixtures/index.json',
+                         'icons/group.png', 'icons/fixture.png', 'icons/folder.png'])
             assert.ok(list.includes(f), `${f} is not precached`);
         assert.ok(sw.includes(`qlcconsole-web-defs-\${LIBRARY}`), 'definitions are cached by the library version');
         assert.ok(!/clients\.claim/.test(sw), 'a new version never takes an open page over mid-session');
