@@ -26,6 +26,9 @@ class ShowManager_Test : public QObject
     Q_OBJECT
 
 private slots:
+    /** Songs one after another on a track: a trimmed song frees its tail,
+     *  a drop on a song's visible part snaps after it. */
+    void severalSongsInlineOnATrack();
     /** Show only: Play in Operate on a show left running from Design is
      *  a GO -- it is the show (its gate opens), not a pause */
     void playInOperateClaimsAShowRunningFromDesign();

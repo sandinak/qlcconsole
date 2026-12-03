@@ -167,6 +167,64 @@ void ShowManager_Test::aCueSnapsToAMarker()
     QVERIFY(!snapped);
 }
 
+void ShowManager_Test::severalSongsInlineOnATrack()
+{
+    Audio *a = new Audio(m_doc);
+    a->setName("One");
+    m_doc->addFunction(a);
+    Track *t = new Track();
+    t->setName("Music");
+    m_show->addTrack(t);
+    m_manager->m_currentTrack = t;
+    ShowFunction *s1 = m_manager->placeAudio(a, t, 60000, 0);
+    QVERIFY(s1 != nullptr);
+    AudioItem *au = nullptr;
+    foreach (ShowItem *it, m_manager->m_showview->m_items)
+        if (it->showFunction() == s1)
+            au = qobject_cast<AudioItem *>(it);
+    QVERIFY(au != nullptr);
+
+    // Trim the end off the first song: its clip is 30 s now.
+    au->setDuration(30000, false);
+    QCOMPARE(s1->duration(), quint32(30000));
+    QVERIFY(au->getWidth() < 60000 / 20);   // shorter on screen too
+    // The trimmed-off tail is free ...
+    QVERIFY(!m_manager->checkOverlapping(35000, 20000));
+    QVERIFY(!m_manager->checkOverlapping(30000, 20000));   // touching is not overlap
+    // ... its visible part is not.
+    QVERIFY(m_manager->checkOverlapping(10000, 5000));
+
+    Audio *b = new Audio(m_doc);
+    b->setName("Two");
+    m_doc->addFunction(b);
+    ShowFunction *s2 = m_manager->placeAudio(b, t, 20000, 35000);
+    QCOMPARE(s2->startTime(), quint32(35000));       // inside the old tail: accepted
+
+    // A third dropped on song one's visible part snaps after it, before song two.
+    Audio *c = new Audio(m_doc);
+    c->setName("Three");
+    m_doc->addFunction(c);
+    ShowFunction *s3 = m_manager->placeAudio(c, t, 5000, 10000);
+    QCOMPARE(s3->startTime(), quint32(30000));
+    // One that does not fit before song two goes after it.
+    Audio *d = new Audio(m_doc);
+    m_doc->addFunction(d);
+    ShowFunction *s4 = m_manager->placeAudio(d, t, 10000, 31000);
+    QCOMPARE(s4->startTime(), quint32(55000));
+    QVERIFY(!m_manager->m_statusLabel->text().isEmpty());
+
+    QCOMPARE(t->showFunctions().count(), 4);
+    // Each song keeps its own tempo span, on its clip.
+    foreach (ShowFunction *sf, t->showFunctions())
+        sf->setTempo(120, 0, ShowFunction::TempoManual);
+    const QList<ShowSongTempo> songs = Show::songTemposOf(t->showFunctions());
+    QCOMPARE(songs.count(), 4);
+    QCOMPARE(songs[0].end, quint32(30000));
+    QCOMPARE(songs[1].start, quint32(30000));
+    QCOMPARE(songs[1].end, quint32(35000));
+    QCOMPARE(songs[2].end, quint32(55000));
+}
+
 void ShowManager_Test::drawsWithoutTheAudioFile()
 {
     Audio *a = new Audio(m_doc);

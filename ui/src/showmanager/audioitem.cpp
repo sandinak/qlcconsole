@@ -132,7 +132,10 @@ QString AudioItem::tempoText() const
 void AudioItem::calculateWidth()
 {
     int newWidth = 0;
-    qint64 audio_duration = m_audio->totalDuration();
+    // The item is as long as it is on the timeline: a trimmed song is
+    // shorter than its file, and the free tail is free for the next song.
+    qint64 audio_duration = (m_function != NULL && m_function->duration() != 0)
+                            ? qint64(m_function->duration()) : qint64(m_audio->totalDuration());
 
     if (audio_duration != 0)
         newWidth = ((50/(float)getTimeScale()) * (float)audio_duration) / 1000;
@@ -209,9 +212,19 @@ void AudioItem::setTimeScale(int val)
 
 void AudioItem::setDuration(quint32 msec, bool stretch)
 {
-    Q_UNUSED(msec)
     Q_UNUSED(stretch)
-    // nothing to do
+    if (m_function == NULL)
+        return;
+    // A trim: the clip ends here (never past the file's own end).
+    const quint32 total = m_audio->totalDuration();
+    if (total != 0 && msec > total)
+        msec = total;
+    if (msec == 0)
+        return;
+    m_function->setDuration(msec);
+    prepareGeometryChange();
+    calculateWidth();
+    updateTooltip();
 }
 
 QString AudioItem::functionName() const

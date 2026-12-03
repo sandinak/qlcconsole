@@ -1568,9 +1568,15 @@ AudioItem *MultiTrackView::firstAudioItem() const
 
 bool MultiTrackView::paintLaneWaveform(QPainter *painter, const QRectF &rect, qreal leftX)
 {
-    AudioItem *au = firstAudioItem();
-    if (au == NULL || au->waveformMode() == AudioItem::Hidden || au->peaks().isNull()
-        || m_header == NULL)
+    // Every song on the timeline, each as far as its (trimmed) clip runs.
+    QList<AudioItem *> songs;
+    foreach (ShowItem *item, m_items)
+    {
+        AudioItem *au = qobject_cast<AudioItem *>(item);
+        if (au != NULL && au->waveformMode() != AudioItem::Hidden && !au->peaks().isNull())
+            songs.append(au);
+    }
+    if (songs.isEmpty() || m_header == NULL)
         return false;
 
     const qreal laneTop = HEADER_HEIGHT;
@@ -1583,13 +1589,19 @@ bool MultiTrackView::paintLaneWaveform(QPainter *painter, const QRectF &rect, qr
         return false;
 
     const QRectF lane(x0, laneTop, rect.right() - x0, MARKER_LANE_HEIGHT);
-    const QRectF target(getPositionFromTime(au->getStartTime()), laneTop + 1,
-                        au->peaks()->durationMs() / msPerPx, MARKER_LANE_HEIGHT - 2);
     painter->save();
     painter->setClipRect(lane);
     painter->fillRect(lane, QColor(40, 52, 62));
     painter->setPen(QPen(QColor(150, 180, 205, 210), 1));
-    au->peaks()->paint(painter, target, msPerPx, lane, WaveformPeaks::Mixed);
+    foreach (AudioItem *au, songs)
+    {
+        quint32 ms = au->peaks()->durationMs();
+        if (au->getDuration() != 0 && au->getDuration() < ms)
+            ms = au->getDuration();
+        const QRectF target(getPositionFromTime(au->getStartTime()), laneTop + 1,
+                            ms / msPerPx, MARKER_LANE_HEIGHT - 2);
+        au->peaks()->paint(painter, target, msPerPx, lane, WaveformPeaks::Mixed);
+    }
     painter->restore();
     return true;
 }
