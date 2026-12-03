@@ -742,8 +742,14 @@ void ShowControlSyncPage::refreshWeb()
     QString text;
     if (running)
     {
-        text = network ? tr("Running on port %1, reachable from the network.").arg(port)
-                       : tr("Running on port %1, this computer only.").arg(port);
+        // The reach it runs with, in words: all networks, or the show's alone.
+        if (!network)
+            text = tr("Running on port %1, this computer only.").arg(port);
+        else if (web->reach() == ShowWebAccess::ShowNetworkOnly)
+            text = tr("Running on port %1, reachable from the show network only (%2) and this computer.")
+                       .arg(port).arg(web->bindHost());
+        else
+            text = tr("Running on port %1, reachable from the network.").arg(port);
         if (!web->message().isEmpty())
             text += QLatin1Char(' ') + web->message();
     }
