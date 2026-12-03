@@ -2494,6 +2494,27 @@ void HazardArming_Test::aSpotterPastTheLastNeverFires()
              qPrintable(got.join('\n')));
 }
 
+void HazardArming_Test::aShowWithTooManySpottersCanBeRepaired()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QByteArray xml = "<OutputRuleSettings>";
+    for (int i = 1; i <= K::kMaxSpotters + 2; ++i)
+        xml += QStringLiteral("<Spotter Fixture=\"%1\" Name=\"A%2\"/>").arg(5000 + i).arg(i, 2, 10, QLatin1Char('0')).toUtf8();
+    xml += "</OutputRuleSettings>";
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    k->loadXML(r);
+    QVERIFY(!k->spotterHasHold(QStringLiteral("A17")));
+    // 17 -> 16: accepted; still one too many: a new name is refused.
+    QVERIFY(k->setSpotterOf(5000 + K::kMaxSpotters + 2, QString()));
+    QVERIFY(!k->setSpotterOf(6000, QStringLiteral("Brand new")));
+    // Given to one that exists: fine; 16 -> 15: every spotter has a hold.
+    QVERIFY(k->setSpotterOf(6000, QStringLiteral("A01")));
+    QVERIFY(k->setSpotterOf(5000 + K::kMaxSpotters + 1, QStringLiteral("A02")));
+    QVERIFY(k->spotterHasHold(QStringLiteral("A15")));
+    QCOMPARE(k->spotters().size(), K::kMaxSpotters);
+}
+
 void HazardArming_Test::killAndStopWhileAPhoneHolds()
 {
     K *k = m_doc->outputRuleKeeper();

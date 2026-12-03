@@ -2458,6 +2458,57 @@ void WebAccess_Test::aSpotterPhoneIsCheapAndKeptHonest()
     dropPage(other);
 }
 
+void WebAccess_Test::aReopenedShowWantsEachPhoneLifted()
+{
+    auto addJet = [this]() {
+        Fixture *jet = new Fixture(m_doc);
+        jet->setName(QStringLiteral("CO2 jet"));
+        jet->setChannels(1);
+        jet->setUniverse(0);
+        jet->setAddress(20);
+        m_doc->addFixture(jet);
+        OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+        k->rebuild();
+        k->setSpotterOf(jet->id(), QStringLiteral("SL pyro"));
+        return jet;
+    };
+    addJet();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    startWeb(false);
+    QStringList heard, heard2;
+    QWebSocket *ws = runPage(&heard);
+    QWebSocket *other = runPage(&heard2);
+    for (QWebSocket *w : { ws, other })
+    {
+        w->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+        w->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
+    }
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
+    // The show opened again, the same spotter: all in one turn of the loop.
+    m_doc->clearContents();
+    addJet();
+    QCOMPARE(k->spotters(), QStringList{ QStringLiteral("SL pyro") });
+    QVERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
+    // The holder's press in flight: refused until it lifts.
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|ack|")));
+    QVERIFY2(heardAn(heard, QStringLiteral("SPOT|ack|release")), qPrintable(heard.join('\n')));
+    QVERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
+    // The other phone is not stuck on "held elsewhere": a lift, a press, held.
+    heard2.clear();
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(heardAn(heard2, QStringLiteral("SPOT|ack|")));
+    QVERIFY2(!heardAn(heard2, QStringLiteral("SPOT|ack|elsewhere")), qPrintable(heard2.join('\n')));
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+    dropPage(ws);
+    dropPage(other);
+}
+
 void WebAccess_Test::theFocusPageIsServed()
 {
     startWeb(false);

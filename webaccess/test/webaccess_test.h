@@ -139,6 +139,10 @@ private slots:
      *  lets its hold go; S2 a change of spotters wants each phone's lift
      *  before its next press. */
     void aSpotterPhoneIsCheapAndKeptHonest();
+    /** Re-review R1: the show opened again (same spotters) while a phone
+     *  holds: its press in flight is refused until an up, and no other
+     *  phone is left on "held elsewhere". */
+    void aReopenedShowWantsEachPhoneLifted();
 
     /* The focus remote and the gamepad (Steam Deck, phone) */
     void theFocusPageIsServed();

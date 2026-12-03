@@ -1353,7 +1353,9 @@ phone holds a hazard and the show has no PIN (anyone on the Wi-Fi could
 hold it): give the show a PIN in Show Settings. Changing the PIN locks
 every phone again and lets its hold go. A changed spotter list, Kill, the
 emergency stop and every disarm want each phone lifted before its next
-press counts. A show loaded with more than 15 spotters (hand-edited, or
+press counts: after a spotter is added, renamed or removed, or the show
+opened again, a spotter's first press is refused (**Let go: lift your
+finger, then press again**) and the second holds. A show loaded with more than 15 spotters (hand-edited, or
 from a later version): the hazards past the 15th have no hold and never
 fire — Show Review says so (FIX-22) — never this desk's Hazard hold. A
 show with spotters opened in a qlcconsole older than 0.5.3 has no

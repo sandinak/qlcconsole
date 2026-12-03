@@ -53,6 +53,16 @@ WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
     connect(m_doc, &Doc::fixtureChanged, this, stale);
     connect(m_doc, &Doc::fixtureRemoved, this, stale);
     connect(m_doc, &Doc::functionChanged, this, stale);
+    /* Another show (or the same one opened again, same names and all):
+       no phone holds anything, and each must lift before its next press
+       counts -- a press in flight across it is no fresh one (re-review R1). */
+    connect(m_doc, &Doc::cleared, this, [this]() {
+        m_holder.clear();
+        for (auto it = m_spotterOf.constBegin(); it != m_spotterOf.constEnd(); ++it)
+            m_mustLift.insert(it.key());
+        m_cuesValid = false;
+        m_last.clear();
+    });
     /* The show's PIN changed (set, changed, cleared): no page keeps the
        old unlock, and what an unlocked page held is let go (review N5). */
     if (ShowOperate *op = m_doc->operateSettings())

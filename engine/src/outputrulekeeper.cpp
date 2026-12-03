@@ -1479,11 +1479,16 @@ bool OutputRuleKeeper::setSpotterOf(quint32 fixtureId, const QString &name)
         m_spotterOf.remove(fixtureId);
     else
         m_spotterOf.insert(fixtureId, n);
-    QStringList names;
+    QStringList names, before;
     for (const QString &v : std::as_const(m_spotterOf))
         if (!names.contains(v))
             names << v;
-    if (names.size() > kMaxSpotters)
+    for (const QString &v : std::as_const(was))
+        if (!before.contains(v))
+            before << v;
+    /* Refused only when it adds a spotter past the most a show has: a show
+       loaded with more (re-review R2) can always be brought back down. */
+    if (names.size() > kMaxSpotters && names.size() > before.size())
     {
         m_spotterOf = was;
         return false;

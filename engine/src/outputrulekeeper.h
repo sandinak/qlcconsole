@@ -437,7 +437,8 @@ public:
     /** Give hazard @p fixtureId to spotter @p name (trimmed; empty: back to
      *  the Hazard hold). Saved with the show. Every hazard is disarmed --
      *  holds change hands -- and a hold still down counts only once let go
-     *  of. False (nothing changed): a name past kMaxSpotters. Main thread. */
+     *  of. False (nothing changed): a new name past kMaxSpotters (a show
+     *  loaded with more may always lose some). Main thread. */
     bool setSpotterOf(quint32 fixtureId, const QString &name);
     /** The hazards spotter @p name holds, in the show's order */
     QList<quint32> hazardsOfSpotter(const QString &name) const;

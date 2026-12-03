@@ -118,6 +118,10 @@ private slots:
     /** S3: a spotter past the last hold (a show loaded with 16) never
      *  fires -- never on this desk's Hazard hold -- and Show Review errors. */
     void aSpotterPastTheLastNeverFires();
+    /** Re-review R2: a show loaded with 17 spotters can be brought down
+     *  (17 -> 16 accepted); only a change adding a spotter past 15 is
+     *  refused. */
+    void aShowWithTooManySpottersCanBeRepaired();
     /** S4b: Kill and the emergency stop with a phone holding: off at once,
      *  and the phone's next down counts only after an up. */
     void killAndStopWhileAPhoneHolds();
