@@ -1422,8 +1422,8 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
    **Show Settings**, General tab, give the show a PIN, 2468; turn on
    **Web access** in Connections ▸ Devices ▸ Show control &amp; sync.
 2. Choose **File ▸ Show Settings…** and click the **Hazards** tab.
-   Expected: the Spotters list holds only **Board operator — this
-   computer's Hazard hold, arm and kill keys**; under **Who holds each
+   Expected: the Spotters list holds only **Board operator (this
+   computer's keys)**; under **Who holds each
    hazard**, *CO2 jet*, *Flame left* and the hazer each have **✓ Board
    operator** ticked and **Fires while all hold: Board operator** (the
    hazer: **On once all have armed**).

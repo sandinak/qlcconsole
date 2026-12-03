@@ -339,7 +339,7 @@ void HazardSettingsPage::rebuildList()
                                                              : OutputRuleKeeper::kNoSpotter;
     const QSignalBlocker block(m_list);
     m_list->clear();
-    QListWidgetItem *board = new QListWidgetItem(tr("%1 — this computer's Hazard hold, arm and kill keys")
+    QListWidgetItem *board = new QListWidgetItem(tr("%1 (this computer's keys)")
                                                      .arg(OutputRuleKeeper::boardOperatorName()));
     board->setData(Qt::UserRole, OutputRuleKeeper::kBoardOperator);
     board->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
