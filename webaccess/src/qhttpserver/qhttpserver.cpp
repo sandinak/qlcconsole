@@ -118,10 +118,32 @@ bool QHttpServer::listen(quint16 port)
     return listen(QHostAddress::Any, port);
 }
 
+bool QHttpServer::listenAlso(const QHostAddress &address, quint16 port)
+{
+    if (m_tcpServer == NULL)
+        return false;
+    CustomTcpServer *also = new CustomTcpServer(this);
+    connect(also, SIGNAL(newRequest(QHttpRequest *, QHttpResponse *)), this,
+            SIGNAL(newRequest(QHttpRequest *, QHttpResponse *)));
+    connect(also, SIGNAL(webSocketDataReady(QHttpConnection*,QString)),
+            this, SIGNAL(webSocketDataReady(QHttpConnection*,QString)));
+    connect(also, SIGNAL(webSocketConnectionClose(QHttpConnection*)),
+            this, SIGNAL(webSocketConnectionClose(QHttpConnection*)));
+    if (!also->listen(address, port))
+    {
+        delete also;
+        return false;
+    }
+    m_alsoServers << also;
+    return true;
+}
+
 void QHttpServer::close()
 {
     if (m_tcpServer)
         m_tcpServer->close();
+    for (QTcpServer *s : m_alsoServers)
+        s->close();
 }
 
 CustomTcpServer::CustomTcpServer(QObject *parent)

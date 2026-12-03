@@ -20,13 +20,20 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 
+#include <QHostAddress>
+#include <algorithm>
+
 #include "showwebaccess.h"
+#include "inputoutputmap.h"
+#include "networkroute.h"
 #include "doc.h"
 
 #define KXMLWebAccessEnabled QStringLiteral("Enabled")
 #define KXMLWebAccessPort    QStringLiteral("Port")
 #define KXMLWebAccessNetwork QStringLiteral("Network")
 #define KXMLWebAccessLogin   QStringLiteral("Login")
+#define KXMLWebAccessReach   QStringLiteral("Reach")
+#define KXMLWebAccessPhone   QStringLiteral("PhoneAddress")
 
 ShowWebAccess::ShowWebAccess(Doc *doc)
     : QObject(doc)
@@ -73,14 +80,114 @@ void ShowWebAccess::setLogin(bool on)
     changed();
 }
 
+void ShowWebAccess::setReach(Reach reach)
+{
+    if (reach == m_reach)
+        return;
+    m_reach = reach;
+    changed();
+}
+
+void ShowWebAccess::setPhoneAddress(const QString &address)
+{
+    if (address == m_phoneAddress)
+        return;
+    m_phoneAddress = address;
+    changed();
+}
+
+QStringList ShowWebAccess::showNetworks() const
+{
+    InputOutputMap *io = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    if (io == nullptr)
+        return QStringList();
+    const QStringList set = io->rigNetworks();
+    return set.isEmpty() ? io->suggestedRigNetworks() : set;
+}
+
+QStringList ShowWebAccess::usableAddresses() const
+{
+    const QStringList shows = showNetworks();
+    // The address the default route leaves by (a public target: no packet sent).
+    const QHostAddress viaDefault = NetworkRoute::sourceFor(QHostAddress(QStringLiteral("1.1.1.1")));
+    struct Ranked { QString ip; int rank; int order; };
+    QList<Ranked> ranked;
+    int order = 0;
+    for (const NetworkRoute::LocalAddress &a : NetworkRoute::localAddresses())
+    {
+        const QHostAddress &ip = a.ip;
+        if (ip.protocol() != QAbstractSocket::IPv4Protocol || ip.isLoopback() || ip.isLinkLocal()
+            || a.tunnel || a.prefix == 32)
+            continue;
+        int rank = 2;
+        for (const QString &net : shows)
+        {
+            const QPair<QHostAddress, int> subnet = QHostAddress::parseSubnet(net);
+            if (subnet.second >= 0 && ip.isInSubnet(subnet))
+                rank = 0;
+        }
+        if (rank == 2 && !viaDefault.isNull() && ip.isEqual(viaDefault))
+            rank = 1;
+        ranked << Ranked { ip.toString(), rank, order++ };
+    }
+    std::stable_sort(ranked.begin(), ranked.end(), [](const Ranked &a, const Ranked &b) {
+        return a.rank < b.rank;
+    });
+    QStringList out;
+    for (const Ranked &r : std::as_const(ranked))
+        if (!out.contains(r.ip))
+            out << r.ip;
+    return out;
+}
+
+QString ShowWebAccess::phoneHost() const
+{
+    const QStringList usable = usableAddresses();
+    if (m_network && m_reach == ShowNetworkOnly)
+        return bindHost();
+    if (!m_phoneAddress.isEmpty() && usable.contains(m_phoneAddress))
+        return m_phoneAddress;
+    return usable.value(0);
+}
+
+QString ShowWebAccess::bindHost() const
+{
+    if (!m_network)
+        return QStringLiteral("127.0.0.1");
+    if (m_reach == AllNetworks)
+        return QStringLiteral("0.0.0.0");
+    // The show network's address on this computer (the pick, when it is one).
+    const QStringList shows = showNetworks();
+    auto onShow = [&shows](const QString &ip) {
+        const QHostAddress a(ip);
+        for (const QString &net : shows)
+        {
+            const QPair<QHostAddress, int> subnet = QHostAddress::parseSubnet(net);
+            if (subnet.second >= 0 && a.isInSubnet(subnet))
+                return true;
+        }
+        return false;
+    };
+    const QStringList usable = usableAddresses();
+    if (!m_phoneAddress.isEmpty() && usable.contains(m_phoneAddress) && onShow(m_phoneAddress))
+        return m_phoneAddress;
+    for (const QString &ip : usable)
+        if (onShow(ip))
+            return ip;
+    return QString();
+}
+
 void ShowWebAccess::reset()
 {
-    if (!m_enabled && m_port == DefaultPort && !m_network && !m_login)
+    if (!m_enabled && m_port == DefaultPort && !m_network && !m_login && m_reach == AllNetworks
+        && m_phoneAddress.isEmpty())
         return;
     m_enabled = false;
     m_port = DefaultPort;
     m_network = false;
     m_login = false;
+    m_reach = AllNetworks;
+    m_phoneAddress.clear();
     emit settingsChanged();
 }
 
@@ -88,7 +195,8 @@ void ShowWebAccess::saveXML(QXmlStreamWriter *doc) const
 {
     Q_ASSERT(doc != nullptr);
     // A new show's settings: nothing, so the file is what it was before.
-    if (!m_enabled && m_port == DefaultPort && !m_network && !m_login)
+    if (!m_enabled && m_port == DefaultPort && !m_network && !m_login && m_reach == AllNetworks
+        && m_phoneAddress.isEmpty())
         return;
 
     doc->writeStartElement(KXMLQLCWebAccess);
@@ -98,6 +206,10 @@ void ShowWebAccess::saveXML(QXmlStreamWriter *doc) const
         doc->writeAttribute(KXMLWebAccessNetwork, QStringLiteral("1"));
     if (m_login)
         doc->writeAttribute(KXMLWebAccessLogin, QStringLiteral("1"));
+    if (m_reach == ShowNetworkOnly)
+        doc->writeAttribute(KXMLWebAccessReach, QStringLiteral("Show"));
+    if (!m_phoneAddress.isEmpty())
+        doc->writeAttribute(KXMLWebAccessPhone, m_phoneAddress);
     doc->writeEndElement();
 }
 
@@ -111,6 +223,8 @@ void ShowWebAccess::loadXML(QXmlStreamReader &root)
     m_port = (ok && port >= 1 && port <= 65535) ? port : DefaultPort;
     m_network = attrs.value(KXMLWebAccessNetwork) == QLatin1String("1");
     m_login = attrs.value(KXMLWebAccessLogin) == QLatin1String("1");
+    m_reach = attrs.value(KXMLWebAccessReach) == QLatin1String("Show") ? ShowNetworkOnly : AllNetworks;
+    m_phoneAddress = attrs.value(KXMLWebAccessPhone).toString();
     root.skipCurrentElement();
 
     // Loading doesn't modify the show.
