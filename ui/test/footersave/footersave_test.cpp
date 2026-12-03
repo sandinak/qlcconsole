@@ -626,7 +626,7 @@ void FooterSave_Test::aPhoneArmedHazardSavesARootOlderBuildsRefuse()
     text = fileText(path);
     QVERIFY2(text.contains(QStringLiteral("<!DOCTYPE Workspace>")), qPrintable(text.left(400)));
     QVERIFY2(text.contains(QStringLiteral("<ShowWorkspace ")) && text.contains(QStringLiteral("</ShowWorkspace>"))
-                 && text.contains(QStringLiteral("MinVersion=\"%1\"").arg(QLCFile::newWorkspaceSince())),
+                 && text.contains(QStringLiteral("MinVersion=\"%1\"").arg(QLCFile::newWorkspaceMinVersion())),
              qPrintable(text.left(400)));
     QVERIFY(!olderBuildOpens(text));
     // Said once, at the save that moved it.
