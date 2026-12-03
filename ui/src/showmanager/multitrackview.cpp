@@ -419,9 +419,11 @@ void MultiTrackView::setItemCommonProperties(ShowItem *item, ShowFunction *func,
         });
         connect(au, &AudioItem::songTempoRequested, this, [this, au]() { emit songTempoRequested(au); });
         // the ruler and grid follow the song's tempo, start and length
-        for (auto sig : { &ShowFunction::tempoChanged, &ShowFunction::startTimeChanged,
-                          &ShowFunction::durationChanged })
-            connect(func, sig, this, &MultiTrackView::refreshSongTempos, Qt::UniqueConnection);
+        // one connect() per signal: a braced list of another DLL's signals
+        // connects none of them on Windows (dllsignals_test)
+        connect(func, &ShowFunction::tempoChanged, this, &MultiTrackView::refreshSongTempos, Qt::UniqueConnection);
+        connect(func, &ShowFunction::startTimeChanged, this, &MultiTrackView::refreshSongTempos, Qt::UniqueConnection);
+        connect(func, &ShowFunction::durationChanged, this, &MultiTrackView::refreshSongTempos, Qt::UniqueConnection);
         refreshSongTempos();
     }
     bool trackLocked = (trackNum >= 0 && trackNum < m_tracks.count())
