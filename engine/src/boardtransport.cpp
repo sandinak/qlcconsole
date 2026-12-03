@@ -587,7 +587,7 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
         if (m_doc->mode() == Doc::Operate && !m_shift.contains(universe))
         {
             emit said(tr("%1: hold %2 and press %3 to switch to %4.")
-                          .arg(l.shortName(), shiftFace(l), key, want == Timeline ? tr("the Timeline") : tr("Cues")));
+                          .arg(l.shortName(), shiftFace(l), key.toUpper(), want == Timeline ? tr("the Timeline") : tr("Cues")));
             return;
         }
         QString why;
