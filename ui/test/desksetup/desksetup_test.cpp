@@ -36,7 +36,8 @@
 #include "showtreecontroller.h"
 #include "connectionstree.h"
 #include "desksetuppanel.h"
-#include "desksetupwindow.h"
+#include "controlsurfaceswindow.h"
+#include "controlsurfaceboards.h"
 #include "surfacemap.h"
 #include <QTabWidget>
 #include <QTableWidget>
@@ -406,10 +407,11 @@ void DeskSetup_Test::theChipNamesWhatGoPlays()
 void DeskSetup_Test::theHubShowsTheDeskFirst()
 {
     ControlSurfacesPanel hub(m_doc);
-    DeskSetupPanel *desk = hub.deskPanel();
+    ControlSurfacesWindow win(m_doc);
+    DeskSetupPanel *desk = win.rolesPanel();
     QVERIFY(desk != nullptr);
-    QVERIFY(hub.isAncestorOf(desk));
-    QVERIFY(hub.tabs()->widget(1)->isAncestorOf(desk));   // the Desk Roles tab
+    QVERIFY(win.isAncestorOf(desk));
+    QVERIFY(win.tabs()->widget(1)->isAncestorOf(desk));   // the Desk Roles tab of File ▸ Control Surfaces…
     // Who has it now names a show trigger the desk blocks (Q309).
     learnGo();
     ControlMap *cm = m_doc->controlMap();
@@ -431,22 +433,21 @@ void DeskSetup_Test::theHubIsTabs()
         QStringList names;
         for (int i = 0; i < tabs->count(); ++i)
             names << tabs->tabText(i);
-        QCOMPARE(names, QStringList() << "Map" << "Desk Roles" << "Hazards" << "Board Options"
-                                      << "Triggers and Jobs");
+        // The desk and the hazard keys moved to File ▸ Control Surfaces….
+        QCOMPARE(names, QStringList() << "Map" << "Board Options" << "Triggers and Jobs");
         // The board's map is first, and what opens.
         QCOMPARE(tabs->currentIndex(), 0);
         QCOMPARE(tabs->currentWidget()->objectName(), QStringLiteral("surfacesMapPage"));
         QVERIFY(hub.surfaceMaps()->parentWidget() == tabs->widget(0));
         // Each control is on the tab its name says.
-        QVERIFY(tabs->widget(1)->isAncestorOf(hub.deskPanel()));
-        QVERIFY(tabs->widget(2)->isAncestorOf(hub.hazardsPanel()));
-        QVERIFY(tabs->widget(3)->isAncestorOf(hub.findChild<QLabel *>("surfaceFeedbackWhat")));
-        QVERIFY(tabs->widget(4)->isAncestorOf(hub.findChild<QLabel *>("surfaceEmergencyStopWhat")));
-        QVERIFY(tabs->widget(4)->isAncestorOf(hub.findChild<QLabel *>("surfaceCollisionsWhat")));
-        hub.showTab(QStringLiteral("surfacesHazardsPage"));
+        QVERIFY(tabs->widget(1)->isAncestorOf(hub.findChild<QLabel *>("surfaceFeedbackWhat")));
+        QVERIFY(tabs->widget(2)->isAncestorOf(hub.findChild<QLabel *>("surfaceEmergencyStopWhat")));
+        QVERIFY(tabs->widget(2)->isAncestorOf(hub.findChild<QLabel *>("surfaceCollisionsWhat")));
+        QVERIFY(hub.findChildren<DeskSetupPanel *>().isEmpty());
+        hub.showTab(QStringLiteral("surfacesJobsPage"));
         QCOMPARE(tabs->currentIndex(), 2);
     }
-    // Remembered: the next page opens on it.
+    // Remembered (by the page's name): the next page opens on it.
     ControlSurfacesPanel again(m_doc);
     QCOMPARE(again.tabs()->currentIndex(), 2);
     QSettings().remove(QStringLiteral("controlSurfaces"));
@@ -455,9 +456,9 @@ void DeskSetup_Test::theHubIsTabs()
 void DeskSetup_Test::theHazardsTabIsAlwaysThere()
 {
     QSettings().remove(QStringLiteral("controlSurfaces"));
-    ControlSurfacesPanel hub(m_doc);
+    ControlSurfacesWindow hub(m_doc);
     hub.show();
-    hub.showTab(QStringLiteral("surfacesHazardsPage"));
+    hub.showTab(ControlSurfacesWindow::HazardsTab);
     QCoreApplication::processEvents();
     DeskSetupPanel *h = hub.hazardsPanel();
     QVERIFY(!h->hazardRowsShown());
@@ -502,36 +503,41 @@ void DeskSetup_Test::theHazardsFollowAShowLoaded()
 void DeskSetup_Test::theDeskSetUpWindowOpens()
 {
     QSettings().remove(QStringLiteral("controlSurfaces"));
-    QSettings().remove(QStringLiteral("deskSetup"));
-    DeskSetupWindow *w = DeskSetupWindow::open(m_doc, nullptr);
+    QSettings().remove(QStringLiteral("controlSurfacesWindow"));
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr);
     QVERIFY(w != nullptr);
     QVERIFY(w->isVisible());
     QVERIFY(!w->isModal());
-    QCOMPARE(w->windowTitle(), QStringLiteral("Desk Set-Up"));
-    QTabWidget *tabs = w->panel()->tabs();
-    QCOMPARE(tabs->tabText(0), QStringLiteral("Desk Roles"));
-    QCOMPARE(tabs->tabText(1), QStringLiteral("Hazards"));
-    QVERIFY(w->panel()->exportButton()->isVisible());
+    QCOMPARE(w->windowTitle(), QStringLiteral("Control Surfaces"));
+    QTabWidget *tabs = w->tabs();
+    QCOMPARE(tabs->tabText(0), QStringLiteral("Boards"));
+    QCOMPARE(tabs->tabText(1), QStringLiteral("Desk Roles"));
+    QCOMPARE(tabs->tabText(2), QStringLiteral("Hazards"));
+    QCOMPARE(tabs->currentIndex(), 0);
+    w->showTab(ControlSurfacesWindow::DeskRolesTab);
+    QVERIFY(w->rolesPanel()->exportButton()->isVisible());
     // Opened again on the Hazards tab: the same window.
-    QCOMPARE(DeskSetupWindow::open(m_doc, nullptr, true), w);
-    QCOMPARE(tabs->currentIndex(), 1);
-    // The hub's button opens it.
+    QCOMPARE(ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::HazardsTab), w);
+    QCOMPARE(tabs->currentIndex(), 2);
+    // Connections' own button opens it.
     w->close();
     QCoreApplication::processEvents();
     ControlSurfacesPanel hub(m_doc);
     hub.show();
-    QPushButton *b = hub.findChild<QPushButton *>("surfacesDeskSetUp");
+    QVERIFY(hub.findChild<QPushButton *>("surfacesDeskSetUp") == nullptr);    // Desk Set-Up is gone
+    QPushButton *b = hub.findChild<QPushButton *>("surfacesControlSurfaces");
     QVERIFY(b != nullptr);
+    QCOMPARE(b->text(), QString::fromUtf8("Control Surfaces…"));
     b->click();
-    DeskSetupWindow *again = nullptr;
+    ControlSurfacesWindow *again = nullptr;
     for (QWidget *top : QApplication::topLevelWidgets())
-        if (DeskSetupWindow *d = qobject_cast<DeskSetupWindow *>(top))
+        if (ControlSurfacesWindow *d = qobject_cast<ControlSurfacesWindow *>(top))
             if (d->isVisible())
                 again = d;
     QVERIFY(again != nullptr);
     again->close();
     QCoreApplication::processEvents();
-    QSettings().remove(QStringLiteral("deskSetup"));
+    QSettings().remove(QStringLiteral("controlSurfacesWindow"));
 }
 
 void DeskSetup_Test::deskSetUpWindowShots()
@@ -552,26 +558,28 @@ void DeskSetup_Test::deskSetUpWindowShots()
     send(0, 202, 127);
     send(0, 202, 0);
     QTest::qWait(150);
-    DeskSetupWindow *w = DeskSetupWindow::open(m_doc, nullptr);
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr);
     QVERIFY(w != nullptr);
+    const char *tabNames[] = { "boards", "roles", "hazards" };
     for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
     {
         // The window must fit the screen it is on (less a title bar and a dock).
         QVERIFY2(w->sizeHint().height() <= sz.height() - 100 && w->sizeHint().width() <= sz.width(),
                  qPrintable(QString("%1x%2 does not fit %3x%4").arg(w->sizeHint().width())
                                 .arg(w->sizeHint().height()).arg(sz.width()).arg(sz.height())));
-        for (int tab = 0; tab < 2; ++tab)
+        for (int tab = 0; tab < 3; ++tab)
         {
-            w->panel()->tabs()->setCurrentIndex(tab);
+            w->tabs()->setCurrentIndex(tab);
             QCoreApplication::processEvents();
-            QVERIFY(w->grab().save(out.absoluteFilePath(QString("desk-setup-window-%1-%2x%3.png")
-                                       .arg(tab == 0 ? "roles" : "hazards").arg(sz.width()).arg(sz.height()))));
+            QVERIFY(w->grab().save(out.absoluteFilePath(QString("control-surfaces-window-%1-%2x%3.png")
+                                       .arg(tabNames[tab]).arg(sz.width()).arg(sz.height()))));
         }
     }
-    QVERIFY(w->panel()->exportButton()->isVisibleTo(w->panel()));
-    QVERIFY(w->panel()->importButton()->isVisibleTo(w->panel()));
+    w->showTab(ControlSurfacesWindow::DeskRolesTab);
+    QVERIFY(w->rolesPanel()->exportButton()->isVisibleTo(w->rolesPanel()));
+    QVERIFY(w->rolesPanel()->importButton()->isVisibleTo(w->rolesPanel()));
     w->close();
-    // The hub's Desk Roles tab, with Export… and Import… in view, and the Hazards tab empty.
+    // Connections ▸ Devices ▸ Control surfaces: the mappings, with the way to the window.
     for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
     {
         QScrollArea scroll;
@@ -581,16 +589,7 @@ void DeskSetup_Test::deskSetUpWindowShots()
         scroll.resize(sz.width() - 240, sz.height() - 120);
         scroll.show();
         QTest::qWait(150);
-        for (const QString &page : { QStringLiteral("surfacesRolesPage"), QStringLiteral("surfacesHazardsPage") })
-        {
-            hub->showTab(page);
-            QTest::qWait(150);
-            if (page == QLatin1String("surfacesRolesPage"))
-                scroll.ensureWidgetVisible(hub->deskPanel()->exportButton());
-            QVERIFY(scroll.grab().save(out.absoluteFilePath(QString("hub-%1-%2-%3x%4.png")
-                        .arg(page == QLatin1String("surfacesRolesPage") ? "roles-export-import" : "hazards-empty")
-                        .arg("scrolled").arg(sz.width()).arg(sz.height()))));
-        }
+        QVERIFY(scroll.grab().save(out.absoluteFilePath(QString("hub-link-%1x%2.png").arg(sz.width()).arg(sz.height()))));
     }
 }
 
@@ -801,8 +800,7 @@ void DeskSetup_Test::theSpottersControlsAreSetHere()
             QVERIFY(mgr.grab().save(out.absoluteFilePath(
                 QString("hazards-desk-%1x%2.png").arg(sz.width()).arg(sz.height()))));
             if (ControlSurfacesPanel *hub = mgr.findChild<ControlSurfacesPanel *>())
-                for (const QString &page : { QStringLiteral("surfacesRolesPage"), QStringLiteral("surfacesHazardsPage"),
-                                             QStringLiteral("surfacesOptionsPage"), QStringLiteral("surfacesJobsPage") })
+                for (const QString &page : { QStringLiteral("surfacesOptionsPage"), QStringLiteral("surfacesJobsPage") })
                 {
                     hub->showTab(page);
                     QCoreApplication::processEvents();
@@ -857,7 +855,7 @@ void DeskSetup_Test::deskSetUpKeepsOnlyThisComputersKeys()
     {
         const QDir out(QString::fromLocal8Bit(env));
         QDir().mkpath(out.absolutePath());
-        DeskSetupWindow *w = DeskSetupWindow::open(m_doc, nullptr, true);
+        ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::HazardsTab);
         QVERIFY(w != nullptr);
         for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
         {
@@ -866,8 +864,8 @@ void DeskSetup_Test::deskSetUpKeepsOnlyThisComputersKeys()
                      qPrintable(QString("%1x%2 does not fit %3x%4").arg(w->sizeHint().width())
                                     .arg(w->sizeHint().height()).arg(sz.width()).arg(sz.height())));
             QCoreApplication::processEvents();
-            if (QScrollArea *scroll = w->findChild<QScrollArea *>(QStringLiteral("deskHazardsScroll")))
-                scroll->ensureWidgetVisible(w->panel()->openSpottersButton());
+            if (QScrollArea *scroll = w->findChild<QScrollArea *>(QStringLiteral("controlSurfacesHazardsScroll")))
+                scroll->ensureWidgetVisible(w->hazardsPanel()->openSpottersButton());
             QCoreApplication::processEvents();
             QVERIFY(w->grab().save(out.absoluteFilePath(
                 QString("desk-setup-spotters-%1x%2.png").arg(sz.width()).arg(sz.height()))));

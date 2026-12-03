@@ -48,7 +48,7 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     QLabel *intro = new QLabel(tr("Who must hold each hazard before it fires. A Burst (flame, CO2, confetti) fires "
                                   "only while every spotter ticked on its row holds; a Running one (haze, a "
                                   "laser) only once every one of them has armed it. The Board operator holds "
-                                  "and arms with this computer's keys (Desk Set-Up ▸ Hazards); everyone else "
+                                  "and arms with this computer's keys (File ▸ Control Surfaces… ▸ Hazards); everyone else "
                                   "from their phone (web access, then /spotter). Saved with the show."), this);
     intro->setObjectName(QStringLiteral("hazardSettingsIntro"));
     intro->setWordWrap(true);
@@ -340,7 +340,7 @@ void HazardSettingsPage::rebuildList()
     board->setData(Qt::UserRole, OutputRuleKeeper::kBoardOperator);
     board->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
     board->setToolTip(tr("Built in: whoever runs this computer. Holds with its Hazard hold key and arms with "
-                         "its Hazard arm key (Desk Set-Up ▸ Hazards). Cannot be renamed or removed."));
+                         "its Hazard arm key (File ▸ Control Surfaces… ▸ Hazards). Cannot be renamed or removed."));
     m_list->addItem(board);
     for (int i = 0; i < m_plan.people.size(); ++i)
     {

@@ -60,7 +60,7 @@
 #include "padrun.h"
 #include "controllerjobs.h"
 #include "cuerunner.h"
-#include "desksetupwindow.h"
+#include "controlsurfaceswindow.h"
 #include "showsettingsdialog.h"
 #include "deskrecord.h"
 #include "fixture.h"
@@ -689,7 +689,7 @@ void CueRunner::refreshHazards()
     const bool anySet = desk != nullptr && (desk->isSet(DeskRecord::HazardHold) || desk->isSet(DeskRecord::HazardArm)
                                             || desk->isSet(DeskRecord::HazardKill));
     m_hazardSetUp->setText(anySet ? tr("Hazard Buttons…") : tr("Set Up Hazard Buttons…"));
-    m_hazardSetUp->setToolTip(tr("This computer's Hazard hold, arm and kill buttons: set them in the Desk Set-Up window."));
+    m_hazardSetUp->setToolTip(tr("This computer's Hazard hold, arm and kill buttons: set them in File ▸ Control Surfaces… ▸ Hazards."));
     QStringList callLines;
     OutputRuleKeeper::CallLook look = OutputRuleKeeper::LookNone;
     if (k != nullptr)
@@ -1087,7 +1087,7 @@ void CueRunner::buildFullLayout()
         title->setToolTip(tr("A Burst hazard fires only while the spotter's Hazard hold is held down, "
                              "pressed after its standby call; a Running one once their Hazard arm has "
                              "armed it, until their Hazard kill. Set the controls with Set Up Hazard "
-                             "Buttons… (the Desk Set-Up window)."));
+                             "Buttons… (File ▸ Control Surfaces… ▸ Hazards)."));
         hh->addWidget(title, 0, Qt::AlignTop);
         QVBoxLayout *hv = new QVBoxLayout();
         hv->setContentsMargins(0, 0, 0, 0);
@@ -1131,7 +1131,7 @@ void CueRunner::buildFullLayout()
         hh->addLayout(hv, 1);
         m_hazardSetUp = new QPushButton(m_hazardBox);
         m_hazardSetUp->setObjectName(QStringLiteral("crHazardSetUp"));
-        connect(m_hazardSetUp, &QPushButton::clicked, this, [this]() { DeskSetupWindow::open(m_doc, this, true); });
+        connect(m_hazardSetUp, &QPushButton::clicked, this, [this]() { ControlSurfacesWindow::open(m_doc, this, ControlSurfacesWindow::HazardsTab); });
         /* Who spots what is the show's (H1, board Q406 A): Show Settings ▸
            Hazards; the button beside it is this computer's keys. */
         m_hazardSpotters = new QPushButton(tr("Spotters…"), m_hazardBox);

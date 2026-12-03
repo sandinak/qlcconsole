@@ -32,7 +32,7 @@
 #include "controlsurfacespanel.h"
 #include "boardlogdialog.h"
 #include "desksetuppanel.h"
-#include "desksetupwindow.h"
+#include "controlsurfaceswindow.h"
 #include "surfacemap.h"
 #include "deskrecord.h"
 #include "controlowners.h"
@@ -178,23 +178,24 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
             QString(), QString() } },
     };
 
-    /* One tab each (2026-12-02): the board's Map first, then this
-       computer's Desk Roles and the spotter's Hazards (also the Desk Set-Up
-       window), the Board Options, and the Triggers and Jobs rows. The
-       selected tab is remembered. */
+    /* One tab each (2026-12-02): the board's Map first, then the Board
+       Options and the Triggers and Jobs rows. The selected tab is
+       remembered. The boards, this computer's desk and its hazard keys are
+       File ▸ Control Surfaces… (board Q417 A). */
     QVBoxLayout *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     QHBoxLayout *head = new QHBoxLayout();
-    QLabel *purpose = new QLabel(tr("Control surfaces are the boards you run the show from: their jobs "
-                                    "(GO, Back, GM…), lamps and map."), this);
+    QLabel *purpose = new QLabel(tr("What each control of a control surface does: its jobs (GO, Back, GM…), "
+                                    "lamps and map. Set up in File ▸ Control Surfaces…: the boards, this "
+                                    "computer's desk and its hazard keys."), this);
     purpose->setObjectName(QStringLiteral("surfacesPurpose"));
     purpose->setWordWrap(true);
     head->addWidget(purpose, 1);
-    QPushButton *deskWindow = new QPushButton(tr("Desk Set-Up…"), this);
-    deskWindow->setObjectName(QStringLiteral("surfacesDeskSetUp"));
-    deskWindow->setToolTip(tr("This computer's desk (GO, Back, STOP, Grand Master and the Hazard buttons) "
-                              "in a window of its own."));
-    connect(deskWindow, &QPushButton::clicked, this, [this]() { openDeskSetUp(false); });
+    QPushButton *deskWindow = new QPushButton(tr("Control Surfaces…"), this);
+    deskWindow->setObjectName(QStringLiteral("surfacesControlSurfaces"));
+    deskWindow->setToolTip(tr("File ▸ Control Surfaces…: the boards this computer has found, its desk (GO, "
+                              "Back, STOP, Grand Master) and the Hazard buttons, in a window of its own."));
+    connect(deskWindow, &QPushButton::clicked, this, [this]() { openControlSurfaces(); });
     head->addWidget(deskWindow, 0, Qt::AlignTop);
     outer->addLayout(head);
     m_featureOff = new QLabel(tr("Control surfaces are off for this show: triggers and the encoder "
@@ -232,26 +233,14 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
     connect(m_doc->inputOutputMap(), &InputOutputMap::inputValueChanged, this,
             [this](quint32 universe, quint32 channel, uchar) { pressedAny(universe, channel); });
 
-    // Desk Roles and Hazards: this computer's desk, the same in every show.
-    QWidget *rolesPage = page(QStringLiteral("surfacesRolesPage"), tr("Desk Roles"));
-    QVBoxLayout *rolesLay = new QVBoxLayout(rolesPage);
-    rolesLay->setContentsMargins(0, 6, 0, 0);
-    m_desk = new DeskSetupPanel(m_doc, rolesPage, DeskSetupPanel::RolesOnly);
-    rolesLay->addWidget(m_desk);
-    rolesLay->addStretch(1);
-    QWidget *hazardsPage = page(QStringLiteral("surfacesHazardsPage"), tr("Hazards"));
-    QVBoxLayout *hazardsLay = new QVBoxLayout(hazardsPage);
-    hazardsLay->setContentsMargins(0, 6, 0, 0);
-    m_deskHazards = new DeskSetupPanel(m_doc, hazardsPage, DeskSetupPanel::HazardsOnly);
-    hazardsLay->addWidget(m_deskHazards);
-    hazardsLay->addStretch(1);
-
+    /* This computer's desk and hazard keys are in File ▸ Control Surfaces…;
+       the map's Learn… opens it on the tab that has the control. */
     connect(m_maps, &SurfaceMaps::deskLearnRequested, this, [this](int role) {
         const DeskRecord::Role r = DeskRecord::Role(role);
-        DeskSetupPanel *p = DeskRecord::isHazardRole(r) ? m_deskHazards : m_desk;
-        // The tab that has the button, so the learn line is seen.
-        showTab(DeskRecord::isHazardRole(r) ? QStringLiteral("surfacesHazardsPage")
-                                            : QStringLiteral("surfacesRolesPage"));
+        const bool hazard = DeskRecord::isHazardRole(r);
+        ControlSurfacesWindow *w = ControlSurfacesWindow::open(
+            m_doc, this, hazard ? ControlSurfacesWindow::HazardsTab : ControlSurfacesWindow::DeskRolesTab);
+        DeskSetupPanel *p = hazard ? w->hazardsPanel() : w->rolesPanel();
         if (QPushButton *learn = p->learnButton(r))
             learn->click();
     });
@@ -382,13 +371,10 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
     optionsGrid->addWidget(keepLogs, rowOf[optionsGrid]++, 0, 1, 3);
     optionsGrid->setRowStretch(rowOf[optionsGrid], 1);
     jobsGrid->setRowStretch(rowOf[jobsGrid], 1);
-    {
-        QSettings settings;
-        m_tabs->setCurrentIndex(qBound(0, settings.value(QStringLiteral("controlSurfaces/tab"), 0).toInt(),
-                                       m_tabs->count() - 1));
-    }
-    connect(m_tabs, &QTabWidget::currentChanged, this, [](int index) {
-        QSettings().setValue(QStringLiteral("controlSurfaces/tab"), index);
+    // By the page's name, not its place: the Desk Roles and Hazards tabs moved to File ▸ Control Surfaces….
+    showTab(QSettings().value(QStringLiteral("controlSurfaces/tabName")).toString());
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
+        QSettings().setValue(QStringLiteral("controlSurfaces/tabName"), m_tabs->widget(index)->objectName());
     });
 
     ControlMap *cm = m_doc->controlMap();
@@ -442,9 +428,9 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
     refresh();
 }
 
-void ControlSurfacesPanel::openDeskSetUp(bool hazards)
+void ControlSurfacesPanel::openControlSurfaces(int tab)
 {
-    DeskSetupWindow::open(m_doc, this, hazards);
+    ControlSurfacesWindow::open(m_doc, this, tab);
 }
 
 void ControlSurfacesPanel::showTab(const QString &name)

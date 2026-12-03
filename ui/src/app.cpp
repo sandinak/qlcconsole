@@ -49,7 +49,7 @@
 #include "inputoutputmanager.h"
 #include "deskchip.h"
 #include "surfacechips.h"
-#include "desksetupwindow.h"
+#include "controlsurfaceswindow.h"
 #include "newboarddialog.h"
 #include "footericons.h"
 #include "surfacesetup.h"
@@ -3490,6 +3490,15 @@ void App::initMenuBar()
                                                 "and a PIN that going back to Design asks for"));
         connect(m_fileShowSettingsAction, &QAction::triggered, this, &App::openShowSettings);
         fileMenu->addAction(m_fileShowSettingsAction);
+
+        // This computer's boards, desk and hazard keys (board Q417 A): the one
+        // window that replaced Desk Set-Up.
+        QAction *surfaces = new QAction(tr("Control Sur&faces…"), this);
+        surfaces->setObjectName(QStringLiteral("fileControlSurfaces"));
+        surfaces->setToolTip(tr("The control surfaces this computer has found, its desk (GO, Back, STOP, "
+                                "Grand Master) and its hazard keys"));
+        connect(surfaces, &QAction::triggered, this, [this]() { ControlSurfacesWindow::open(m_doc, this); });
+        fileMenu->addAction(surfaces);
     }
     fileMenu->addSeparator();
     fileMenu->addAction(m_appSettingsAction);      // → app menu on macOS
@@ -10548,17 +10557,13 @@ void App::initStatusBar()
 
     /* This computer's desk (STOP, GM, GO, Back): green, amber or red, red
        with Patch It when this show's patch lacks its device; hidden while
-       nothing is learned. A click opens Connections ▸ Control surfaces. */
+       nothing is learned. A click opens File ▸ Control Surfaces… ▸ Desk Roles. */
     m_statusDeskChip = new DeskChip(m_doc, this);
     connect(m_statusDeskChip, &DeskChip::said, this, [this](const QString &text) {
         statusBar()->showMessage(text, 8000);
     });
     connect(m_statusDeskChip, &DeskChip::setUpRequested, this, [this]() {
-        if (InputOutputManager *io = InputOutputManager::instance())
-        {
-            switchToTabContaining(io);
-            io->showShowControlSection(QStringLiteral("surfaces"));
-        }
+        ControlSurfacesWindow::open(m_doc, this, ControlSurfacesWindow::DeskRolesTab);
     });
     addFooterChip(sb, m_statusDeskChip, QStringLiteral("desk"), true);
 
@@ -10595,8 +10600,8 @@ void App::initStatusBar()
         }
         openBoardLog(universe, true);
     });
-    connect(m_statusSurfaceChips, &SurfaceChips::deskSetUpRequested, this, [this]() {
-        DeskSetupWindow::open(m_doc, this, false);
+    connect(m_statusSurfaceChips, &SurfaceChips::controlSurfacesRequested, this, [this]() {
+        ControlSurfacesWindow::open(m_doc, this);
     });
     addFooterChip(sb, m_statusSurfaceChips, QStringLiteral("surfaces"), true, false);
 
@@ -12690,7 +12695,7 @@ bool App::reviewJump(QWidget *parent, const QString &jump, const QVariantList &d
     }
     if (jump == QLatin1String("hazardkeys"))
     {
-        DeskSetupWindow::open(m_doc, parent != nullptr ? parent : this, true);
+        ControlSurfacesWindow::open(m_doc, parent != nullptr ? parent : this, ControlSurfacesWindow::HazardsTab);
         return true;
     }
     if (jump == QLatin1String("gobowheels"))

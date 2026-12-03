@@ -87,7 +87,7 @@
 #include "showreviewpanel.h"
 #include "pmjlamplogdialog.h"
 #include "boardlogdialog.h"
-#include "desksetupwindow.h"
+#include "controlsurfaceswindow.h"
 #include "showmanager/songtempodialog.h"
 #include "showmanager/showmanager.h"
 #include "newboarddialog.h"
@@ -399,9 +399,11 @@ QList<Row> windows()
          // Connections ▸ Control surfaces ▸ Controller setup ▸ Set Up…
          << row("SurfaceSetupDialog", QStringLiteral("Controller setup"),
                 [](App *a) { SurfaceSetupDialog::open(a->doc(), a); })
-         // The Run tab's Set Up Hazard Buttons…, Connections ▸ Control surfaces ▸ Desk Set-Up…
-         << row("DeskSetupWindow", QStringLiteral("Desk Set-Up"),
-                [](App *a) { DeskSetupWindow::open(a->doc(), a, true); })
+         // File ▸ Control Surfaces…, the Run tab's Set Up Hazard Buttons…, the footer chip's menu
+         << row("ControlSurfacesWindow", QStringLiteral("Control Surfaces"),
+                [](App *a) { ControlSurfacesWindow::open(a->doc(), a, ControlSurfacesWindow::HazardsTab); })
+         << row("ControlSurfacesWindow", QStringLiteral("Control Surfaces, Boards"),
+                [](App *a) { ControlSurfacesWindow::open(a->doc(), a, ControlSurfacesWindow::BoardsTab); })
          // A board this computer has not seen is plugged in: "Set up APC40 on this computer?" (board Q398 A).
          << row("NewBoardDialog", QStringLiteral("New board"), [](App *a) {
                 NewBoardDialog::ask(a->doc(), a, QStringLiteral("MIDI"), QStringLiteral("APC40 mkII"),
