@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include <QScopeGuard>
 #include <functional>
 #include <future>
 #include <chrono>
@@ -133,6 +134,14 @@ void MasterTimer_Test::theCostProbeRanksTheFunctions()
     MasterTimer *mt = m_doc->masterTimer();
     SlowFunction heavy(m_doc, 6);
     SlowFunction light(m_doc, 0);
+    heavy.setID(9001);                      // not in the Doc: ids of their own
+    light.setID(9002);
+    const auto stopBoth = qScopeGuard([&]() {
+        heavy.stop(FunctionParent::master());
+        light.stop(FunctionParent::master());
+        mt->setFunctionCostProbe(false);
+        mt->timerTick();
+    });
     heavy.start(mt, FunctionParent::master());
     light.start(mt, FunctionParent::master());
 
@@ -163,10 +172,6 @@ void MasterTimer_Test::theCostProbeRanksTheFunctions()
     mt->setFunctionCostProbe(false);
     mt->timerTick();
     QVERIFY(mt->takeFunctionCosts(8).isEmpty());
-
-    heavy.stop(FunctionParent::master());
-    light.stop(FunctionParent::master());
-    mt->timerTick();
 }
 
 void MasterTimer_Test::initTestCase()
