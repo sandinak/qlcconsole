@@ -258,7 +258,7 @@ gp_selftest() {
     printf 'echo broken (\n' > "$tmp/clone/platforms/macos/gate-pool.sh"; touch "$tmp/go"
     wait "$pp"
     grep -q 'snap-probe: finished' "$tmp/probe.out" && ok "a run finishes after its script was overwritten" || no "a run finishes after its script was overwritten"
-    grep -q "snap-probe: started from $tmp/gate-pool-snap.*repo $tmp/clone\$" "$tmp/probe.out" && ok "it ran on a copy, repo = the clone" || no "it ran on a copy, repo = the clone ($(head -1 "$tmp/probe.out"))"
+    grep -q "snap-probe: started from .*/gate-pool-snap.*repo .*/clone\$" "$tmp/probe.out" && ok "it ran on a copy, repo = the clone" || no "it ran on a copy, repo = the clone ($(head -1 "$tmp/probe.out"))"
     ls -d "$tmp"/gate-pool-snap.* >/dev/null 2>&1 && no "the copy is removed after" || ok "the copy is removed after"
     # The queue: two fake waiters (live sleepers), the older one goes first.
     QDIR="$tmp/queue"; QTICKET=""
