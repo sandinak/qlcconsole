@@ -47,7 +47,7 @@ button#open { background: transparent; color: var(--accent); }
 select { font: inherit; }
 button.secondary { background: transparent; color: var(--accent); }
 button.danger { background: transparent; color: var(--warn); border-color: var(--warn); }
-button.small { min-height: 36px; padding: 4px 12px; }
+button.small { min-height: 44px; padding: 4px 12px; }
 button.icon { min-width: 44px; padding: 8px; }
 button, input, select { min-height: 44px; }
 input, select { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px;
