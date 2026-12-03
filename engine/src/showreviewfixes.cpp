@@ -62,7 +62,7 @@ const QHash<QString, Row> &rows()
     { "FIX-19", { F::GoThere, tr("Load the missing gobo into %f in Gobo Wheels, or choose another slot in the cues that use it.") } },
     { "FIX-20", { F::GoThere, tr("Check the by-hand setting on %f in Fixtures; clear it if the show should drive it normally.") } },
     { "FIX-21", { F::GoThere, tr("Treat %f as a laser: mark it as a laser in Fixtures and set its safety zones. This is a safety decision, so it is never done for you.") } },
-    { "FIX-22", { F::GoThere, tr("Give the hazard cues a spotter's control: put a Hold or Go button for them on the board, where the spotter has it. Safety: only you can decide who holds it.") } },
+    { "FIX-22", { F::GoThere, tr("Give each hazard the spotters who must hold it (Show Settings ▸ Hazards), and this computer the keys its Board operator holds, arms and kills with (Desk Set-Up ▸ Hazards). Safety: only you can decide who holds it.") } },
     { "FIX-23", { F::GoThere, tr("Look at %f in Fixtures and confirm it is a hazard (fog, haze, pyro, a switch) with its safe state set. Safety: never changed for you.") } },
     { "FIX-25", { F::GoThere, tr("In the cue after the one that fires the burst, set the hazard to Out, or accept it if it is meant to stay up. Safety: never changed for you.") } },
     { "FIX-24", { F::GoThere, tr("Take the effect off the hazard %f in its cue, or make it a plain on and off. Safety: never changed for you.") } },

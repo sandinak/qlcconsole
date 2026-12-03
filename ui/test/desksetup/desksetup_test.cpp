@@ -56,6 +56,14 @@
 #include "doc.h"
 #include "fixture.h"
 #include "outputrulekeeper.h"
+#include "showsettingsdialog.h"
+#include "hazardsettingspage.h"
+#include "fixturegroup.h"
+#include "qlcpalette.h"
+#include <QApplication>
+#include <QListWidget>
+#include <QToolButton>
+#include <QScopeGuard>
 
 using D = DeskRecord;
 
@@ -805,59 +813,43 @@ void DeskSetup_Test::theSpottersControlsAreSetHere()
     }
 }
 
-void DeskSetup_Test::eachHazardIsGivenItsSpotterHere()
+void DeskSetup_Test::deskSetUpKeepsOnlyThisComputersKeys()
 {
     DeskSetupPanel panel(m_doc, nullptr, DeskSetupPanel::HazardsOnly);
     panel.resize(900, 700);
     panel.show();
     QVERIFY(QTest::qWaitForWindowExposed(&panel));
-    QTableWidget *table = panel.spotterTable();
-    QVERIFY(table != nullptr);
-    // No Burst hazard: nothing to give.
-    QVERIFY(!table->isVisible());
-    quint32 address = 100;
-    auto add = [&](const QString &name) {
-        Fixture *f = new Fixture(m_doc);
-        f->setName(name);
-        f->setChannels(1);
-        f->setAddress(address++);
-        m_doc->addFixture(f);
-        return f;
-    };
-    Fixture *jet = add(QStringLiteral("CO2 jet"));
-    Fixture *flame = add(QStringLiteral("Flame bar 1"));
-    add(QStringLiteral("Hazer USR"));
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setAddress(100);
+    m_doc->addFixture(jet);
     QCoreApplication::processEvents();
-    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    QCOMPARE(k->hazards().count(), 3);
-    QVERIFY(table->isVisible());
-    // The two Bursts, not the hazer; each on this desk's Hazard hold.
-    QCOMPARE(table->rowCount(), 3);
-    QCOMPARE(table->item(0, 0)->text(), QStringLiteral("CO2 jet"));
-    QCOMPARE(table->item(1, 0)->text(), QStringLiteral("Flame bar 1"));
-    // A visible last row says how to add a spotter (UX review).
-    QVERIFY(table->item(2, 0)->text().contains(QStringLiteral("Add a spotter")));
-    QCOMPARE(table->columnSpan(2, 0), 2);
-    auto box = [&](const Fixture *f) {
-        return panel.findChild<QComboBox *>(QStringLiteral("deskSpotter%1").arg(f->id()));
-    };
-    QVERIFY(box(jet) != nullptr && box(flame) != nullptr);
-    QCOMPARE(box(jet)->currentText(), DeskSetupPanel::deskHoldText());
-    // A name typed gives the jet its spotter.
-    box(jet)->setEditText(QStringLiteral("SL pyro"));
-    emit box(jet)->lineEdit()->editingFinished();
-    QCoreApplication::processEvents();
-    QCOMPARE(k->spotterOf(jet->id()), QStringLiteral("SL pyro"));
-    QVERIFY(m_doc->isModified());
-    // Laid out again: every list offers SL pyro now.
-    QTRY_VERIFY(box(flame) != nullptr && box(flame)->findText(QStringLiteral("SL pyro")) >= 0);
-    QCOMPARE(box(jet)->currentText(), QStringLiteral("SL pyro"));
-    box(flame)->setEditText(QStringLiteral("SR pyro"));
-    emit box(flame)->lineEdit()->editingFinished();
-    QCoreApplication::processEvents();
-    QCOMPARE(k->spotters(), QStringList({ QStringLiteral("SL pyro"), QStringLiteral("SR pyro") }));
-    // The Run tab's words: whose phone it is.
-    QCOMPARE(k->holdNameFor(flame->id()), QStringLiteral("the SR pyro phone"));
+    // No spotter table, no spotter box: only the keys and the way to the show's.
+    QVERIFY(panel.findChild<QTableWidget *>() == nullptr);
+    QVERIFY(panel.findChildren<QComboBox *>().isEmpty());
+    QVERIFY(panel.learnButton(D::HazardHold)->isVisible());
+    QVERIFY(panel.learnButton(D::HazardArm)->isVisible());
+    QVERIFY(panel.learnButton(D::HazardKill)->isVisible());
+    QLabel *head = panel.findChild<QLabel *>(QStringLiteral("deskHazardHead"));
+    QVERIFY(head != nullptr && head->text().contains(QStringLiteral("this computer's keys")));
+    QPushButton *open = panel.openSpottersButton();
+    QVERIFY(open != nullptr && open->isVisible());
+    QCOMPARE(open->text(), QStringLiteral("Open the Show's Spotters…"));
+    // It opens Show Settings on its Hazards tab.
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    open->click();
+    ShowSettingsDialog *dlg = nullptr;
+    QTRY_VERIFY((dlg = [this]() -> ShowSettingsDialog * {
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (ShowSettingsDialog *d = qobject_cast<ShowSettingsDialog *>(w))
+                if (d->isVisible())
+                    return d;
+        return nullptr;
+    }()) != nullptr);
+    QCOMPARE(dlg->tabs()->currentWidget(), static_cast<QWidget *>(dlg->hazardsPage()));
+    QVERIFY(dlg->hazardsPage()->chip(jet->id(), OutputRuleKeeper::kBoardOperator) != nullptr);
+    dlg->close();
 
     const QByteArray env = qgetenv("QLC_SHOT_DIR");
     if (!env.isEmpty())
@@ -873,23 +865,155 @@ void DeskSetup_Test::eachHazardIsGivenItsSpotterHere()
                      qPrintable(QString("%1x%2 does not fit %3x%4").arg(w->sizeHint().width())
                                     .arg(w->sizeHint().height()).arg(sz.width()).arg(sz.height())));
             QCoreApplication::processEvents();
-            // The Hazards tab scrolls in this window: the spotters in view.
             if (QScrollArea *scroll = w->findChild<QScrollArea *>(QStringLiteral("deskHazardsScroll")))
-                scroll->ensureWidgetVisible(w->panel()->spotterTable());
+                scroll->ensureWidgetVisible(w->panel()->openSpottersButton());
             QCoreApplication::processEvents();
             QVERIFY(w->grab().save(out.absoluteFilePath(
                 QString("desk-setup-spotters-%1x%2.png").arg(sz.width()).arg(sz.height()))));
         }
         w->close();
     }
+}
 
-    // Back to this desk's Hazard hold: the spotter is gone with its last hazard.
-    QTRY_VERIFY(box(flame) != nullptr);
-    box(flame)->setCurrentIndex(0);
-    emit box(flame)->activated(0);
-    QCoreApplication::processEvents();
-    QVERIFY(k->spotterOf(flame->id()).isEmpty());
-    QCOMPARE(k->spotters(), QStringList({ QStringLiteral("SL pyro") }));
+void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() { ShowSettingsDialog::setTestMode(false); });
+    quint32 address = 100;
+    auto add = [&](const QString &name) {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setAddress(address++);
+        m_doc->addFixture(f);
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(name);
+        m_doc->addFixtureGroup(g);
+        g->assignFixture(f->id());
+        return qMakePair(f, g->id());
+    };
+    const auto jet = add(QStringLiteral("CO2 jet"));
+    const auto flame = add(QStringLiteral("Flame bar 1"));
+    const auto hazer = add(QStringLiteral("Hazer USR"));
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    QCOMPARE(k->hazards().count(), 3);
+    // A cue that fires the jet and the hazer.
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    full->setName(QStringLiteral("Full"));
+    full->setValue(255);
+    m_doc->addPalette(full);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction(QStringLiteral("Show")), QStringLiteral("Main"));
+    const quint32 blast = st->addCue(list, -1, QStringLiteral("Blast"));
+    for (quint32 group : { jet.second, hazer.second })
+    {
+        ShowTree::Target t;
+        t.groups << group;
+        QVERIFY(st->setTargetLook(blast, t, st->lookForPalette(full->id())));
+    }
+    const quint32 jetId = jet.first->id(), flameId = flame.first->id();
+
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
+    dlg.resize(1000, 640);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    HazardSettingsPage *page = dlg.hazardsPage();
+    QCOMPARE(dlg.tabs()->currentWidget(), static_cast<QWidget *>(page));
+    QCOMPARE(dlg.tabs()->tabText(1), QStringLiteral("Hazards"));
+    // Every hazard starts on the Board operator: ticked, in words.
+    QToolButton *board = page->chip(jetId, OutputRuleKeeper::kBoardOperator);
+    QVERIFY(board != nullptr && board->isChecked());
+    QCOMPARE(board->text(), QStringLiteral("✓ Board operator"));
+    QCOMPARE(page->needsLabel(jetId)->text(), QStringLiteral("Fires while all hold: Board operator"));
+    QCOMPARE(page->needsLabel(hazer.first->id())->text(), QStringLiteral("On once all have armed: Board operator"));
+    QCOMPARE(page->spotterList()->count(), 1);
+    // Two spotters added by name (Add, or Return in the box).
+    QLineEdit *name = page->findChild<QLineEdit *>(QStringLiteral("hazardSpotterName"));
+    QPushButton *addButton = page->findChild<QPushButton *>(QStringLiteral("hazardSpotterAdd"));
+    QVERIFY(name != nullptr && addButton != nullptr);
+    QVERIFY(!addButton->isEnabled());
+    name->setText(QStringLiteral("SL pyro"));
+    QVERIFY(addButton->isEnabled());
+    addButton->click();
+    QVERIFY(name->text().isEmpty());
+    QVERIFY(page->addSpotter(QStringLiteral("SR pyro")));
+    QVERIFY(!page->addSpotter(QStringLiteral("sl PYRO")));          // taken
+    QVERIFY(page->messageLine()->text().contains(QStringLiteral("taken")));
+    QCOMPARE(page->spotterList()->count(), 3);
+    quint32 sl = OutputRuleKeeper::kNoSpotter, sr = OutputRuleKeeper::kNoSpotter;
+    for (const OutputRuleKeeper::Spotter &p : page->plan().people)
+        (p.name == QLatin1String("SL pyro") ? sl : sr) = p.id;
+    QVERIFY(sl != OutputRuleKeeper::kNoSpotter && sr != OutputRuleKeeper::kNoSpotter);
+    // Tick both on the jet: cumulative, all three must hold.
+    QToolButton *slChip = page->chip(jetId, sl);
+    QVERIFY(slChip != nullptr && !slChip->isChecked());
+    QCOMPARE(slChip->text(), QStringLiteral("SL pyro"));
+    slChip->click();
+    QTRY_VERIFY(page->chip(jetId, sl) != nullptr && page->chip(jetId, sl)->isChecked());
+    QCOMPARE(page->chip(jetId, sl)->text(), QStringLiteral("✓ SL pyro"));
+    page->chip(jetId, sr)->click();
+    QTRY_VERIFY(page->chip(jetId, sr) != nullptr && page->chip(jetId, sr)->isChecked());
+    QCOMPARE(page->needsLabel(jetId)->text(),
+             QStringLiteral("Fires while all hold: Board operator, SL pyro and SR pyro"));
+    // The cue says whom it needs: the union of the lists of what it fires.
+    bool said = false;
+    for (int i = 0; i < page->cueList()->count(); ++i)
+        said = said || page->cueList()->item(i)->text().contains(
+                           QStringLiteral("needs Board operator, SL pyro and SR pyro"));
+    QVERIFY(said);
+    // Renamed in the list: every chip and line follows.
+    QListWidgetItem *srItem = page->spotterList()->item(2);
+    QCOMPARE(srItem->text(), QStringLiteral("SR pyro"));
+    srItem->setText(QStringLiteral("SR flame"));
+    QTRY_VERIFY(page->needsLabel(jetId)->text().contains(QStringLiteral("SR flame")));
+    // The flame left with nobody: said, in words and in bold red.
+    page->chip(flameId, OutputRuleKeeper::kBoardOperator)->click();
+    QTRY_COMPARE(page->needsLabel(flameId)->text(), QStringLiteral("No spotter: never fires"));
+    QVERIFY(page->problemLine()->isVisible());
+    QVERIFY(page->problemLine()->text().contains(QStringLiteral("Flame bar 1 has no spotter")));
+    // Nothing applied before OK.
+    QCOMPARE(k->spottersOf(jetId), QList<quint32>({ OutputRuleKeeper::kBoardOperator }));
+    QVERIFY(k->spotterPeople().isEmpty());
+
+    const QByteArray env = qgetenv("QLC_SHOT_DIR");
+    if (!env.isEmpty())
+    {
+        const QDir out(QString::fromLocal8Bit(env));
+        QDir().mkpath(out.absolutePath());
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            QVERIFY2(dlg.minimumSizeHint().height() <= sz.height() - 100
+                         && dlg.minimumSizeHint().width() <= sz.width(),
+                     qPrintable(QString("%1x%2 does not fit %3x%4").arg(dlg.minimumSizeHint().width())
+                                    .arg(dlg.minimumSizeHint().height()).arg(sz.width()).arg(sz.height())));
+            dlg.resize(qMin(sz.width(), qMax(dlg.minimumSizeHint().width(), sz.width() * 3 / 4)),
+                       qMin(sz.height() - 100, qMax(dlg.minimumSizeHint().height(), sz.height() * 3 / 4)));
+            QCoreApplication::processEvents();
+            QVERIFY(dlg.grab().save(out.absoluteFilePath(
+                QString("show-settings-hazards-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+        }
+    }
+
+    // OK: the show's lists, by id, the rename with them.
+    dlg.accept();
+    QCOMPARE(k->spottersOf(jetId), QList<quint32>({ OutputRuleKeeper::kBoardOperator, sl, sr }));
+    QCOMPARE(k->spotterName(sr), QStringLiteral("SR flame"));
+    QVERIFY(k->spottersOf(flameId).isEmpty());
+    QCOMPARE(k->spottersForCue(blast), QList<quint32>({ OutputRuleKeeper::kBoardOperator, sl, sr }));
+    QVERIFY(m_doc->isModified());
+
+    // Running the show: the tab opens to read, General closed.
+    m_doc->setMode(Doc::Operate);
+    {
+        ShowSettingsDialog ro(m_doc, nullptr, ShowSettingsDialog::General);
+        QCOMPARE(ro.tabs()->currentWidget(), static_cast<QWidget *>(ro.hazardsPage()));
+        QVERIFY(!ro.tabs()->isTabEnabled(0));
+        QVERIFY(ro.hazardsPage()->isReadOnly());
+        QVERIFY(!ro.hazardsPage()->chip(jetId, sl)->isEnabled());
+        QVERIFY(!ro.hazardsPage()->addSpotter(QStringLiteral("LSO")));
+    }
+    m_doc->setMode(Doc::Design);
 }
 
 QTEST_MAIN(DeskSetup_Test)

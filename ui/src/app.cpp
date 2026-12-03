@@ -407,6 +407,9 @@ App::~App()
 {
     QSettings settings;
 
+    // The Hazards tab's opener points at this App: not once it is gone.
+    ShowSettingsDialog::setOpener(nullptr);
+
     // The one GO path points at this App: not once it is gone.
     if (m_doc != NULL)
     {
@@ -2633,11 +2636,13 @@ void App::slotModeOperate()
     }
 }
 
-void App::openShowSettings()
+void App::openShowSettings(int page)
 {
-    if (m_doc->mode() != Doc::Design)
+    const ShowSettingsDialog::Page at = page == ShowSettingsDialog::Hazards ? ShowSettingsDialog::Hazards
+                                                                            : ShowSettingsDialog::General;
+    if (m_doc->mode() != Doc::Design && at != ShowSettingsDialog::Hazards)
         return;
-    ShowSettingsDialog dlg(m_doc, this);
+    ShowSettingsDialog dlg(m_doc, this, at);
     dlg.exec();
     if (dlg.resetRequested())
     {
@@ -9943,6 +9948,10 @@ void App::initStatusBar()
         ShowReviewPanel::setJumper([this](QWidget *parent, const QString &jump, const QVariantList &data) {
             return reviewJump(parent, jump, data);
         });
+        // Every hazard surface opens the show's Hazards tab here (H1).
+        ShowSettingsDialog::setOpener([this](QWidget *, ShowSettingsDialog::Page page) {
+            openShowSettings(page);
+        });
         // Before the House Opens (docs/features/dress-rehearsal.md): what
         // the app knows about being ready, on one page. These are the parts
         // only the app holds; the rest it reads itself.
@@ -11011,11 +11020,9 @@ bool App::eventFilter(QObject *watched, QEvent *event)
 
     if (watched == m_statusHazardLabel && event->type() == QEvent::MouseButtonPress)
     {
-        if (InputOutputManager *io = InputOutputManager::instance())
-        {
-            switchToTabContaining(io);
-            io->showShowControlSection(QStringLiteral("surfaces"));
-        }
+        // Who spots what: the show's Hazards tab (H1, board Q406 A).
+        if (static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton)
+            openShowSettings(ShowSettingsDialog::Hazards);
         return true;
     }
 
@@ -12395,7 +12402,7 @@ void App::updateHazardFooter()
     const QStringList log = k->hazardLog();
     if (!log.isEmpty())
         tip << QString() << tr("Last:") << QStringList(log.mid(qMax(0, int(log.size()) - 5)));
-    tip << QString() << tr("Click to set the spotter's controls (This computer's desk).");
+    tip << QString() << tr("Click to set who spots each hazard (Show Settings ▸ Hazards).");
     m_statusHazardLabel->setToolTip(tip.join(QLatin1Char('\n')));
     m_statusHazardLabel->setAccessibleName(k->hazardChipText());
     if (m_statusHazardLabel->isHidden())
@@ -12566,6 +12573,17 @@ bool App::reviewJump(QWidget *parent, const QString &jump, const QVariantList &d
     if (jump == QLatin1String("showsettings"))
     {
         openShowSettings();
+        return true;
+    }
+    // FIX-22 (hazard workflow H1): who spots what is the show's; the keys this computer's.
+    if (jump == QLatin1String("hazards"))
+    {
+        openShowSettings(ShowSettingsDialog::Hazards);
+        return true;
+    }
+    if (jump == QLatin1String("hazardkeys"))
+    {
+        DeskSetupWindow::open(m_doc, parent != nullptr ? parent : this, true);
         return true;
     }
     if (jump == QLatin1String("gobowheels"))

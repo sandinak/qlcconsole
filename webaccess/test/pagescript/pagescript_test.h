@@ -93,6 +93,10 @@ private slots:
     /** The console let go (a lapse, a disarm): the page sends its up and
      *  says to lift and press again; another phone holding: disabled. */
     void theSpotterPageFollowsTheConsole();
+    /** Hazard workflow H1 (board Q411/Q412): ARM shown for a spotter with a
+     *  Running hazard, saying armed in words; KILL on every page; both
+     *  locked without the PIN or a link; who else is on a hazard's list. */
+    void theSpotterPageArmsAndKills();
     /** UX review: no word from the console (socket open or not) is a
      *  full-width "NO LINK — NOT HOLDING" and a disabled button that says
      *  NO LINK, letting go; the idle button is outlined on STANDBY;

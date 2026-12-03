@@ -61,6 +61,7 @@
 #include "controllerjobs.h"
 #include "cuerunner.h"
 #include "desksetupwindow.h"
+#include "showsettingsdialog.h"
 #include "deskrecord.h"
 #include "fixture.h"
 #include "outputrulekeeper.h"
@@ -669,11 +670,16 @@ void CueRunner::refreshHazards()
             state = k->holdHeldFor(id) ? tr("HELD — counts only when pressed after its call")
                                        : tr("DISARMED — fires only while held");
         else
-            state = k->hazardsArmed() ? tr("ARMED — on from its next cue") : tr("DISARMED");
-        const QString spotter = burst ? k->spotterOf(id) : QString();
-        if (!spotter.isEmpty())
+            state = k->armedFor(id) ? tr("ARMED — on from its next cue") : tr("DISARMED");
+        /* Its spotters (H1): every one on its list holds (arms) it. The
+           Board operator's alone, as every show before H1: not said. */
+        const QList<quint32> list = k->spottersOf(id);
+        if (list != QList<quint32>({ OutputRuleKeeper::kBoardOperator }))
         {
-            lines << tr("%1 · %2 · spotter %3 · %4").arg(fx->name(), tr("Burst"), spotter, state);
+            lines << tr("%1 · %2 · needs %3 · %4").arg(fx->name(), burst ? tr("Burst") : tr("Running"),
+                                                     list.isEmpty() ? tr("nobody (never fires)")
+                                                                    : k->spotterNames(list),
+                                                     state);
             continue;
         }
         lines << tr("%1 · %2 · %3").arg(fx->name(), burst ? tr("Burst") : tr("Running"), state);
@@ -1126,7 +1132,19 @@ void CueRunner::buildFullLayout()
         m_hazardSetUp = new QPushButton(m_hazardBox);
         m_hazardSetUp->setObjectName(QStringLiteral("crHazardSetUp"));
         connect(m_hazardSetUp, &QPushButton::clicked, this, [this]() { DeskSetupWindow::open(m_doc, this, true); });
-        hh->addWidget(m_hazardSetUp, 0, Qt::AlignTop);
+        /* Who spots what is the show's (H1, board Q406 A): Show Settings ▸
+           Hazards; the button beside it is this computer's keys. */
+        m_hazardSpotters = new QPushButton(tr("Spotters…"), m_hazardBox);
+        m_hazardSpotters->setObjectName(QStringLiteral("crHazardSpotters"));
+        m_hazardSpotters->setToolTip(tr("Who must hold each hazard: the show's spotters, in Show Settings ▸ Hazards."));
+        connect(m_hazardSpotters, &QPushButton::clicked, this, [this]() {
+            ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::Hazards);
+        });
+        QVBoxLayout *hb = new QVBoxLayout();
+        hb->addWidget(m_hazardSpotters);
+        hb->addWidget(m_hazardSetUp);
+        hb->addStretch(1);
+        hh->addLayout(hb);
         if (DeskRecord *desk = m_doc->deskRecord())
             connect(desk, &DeskRecord::changed, this, &CueRunner::refreshHazards);
         v->addWidget(m_hazardBox);

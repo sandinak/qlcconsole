@@ -331,6 +331,7 @@ private:
     QWidget *m_hazardBox = nullptr;
     QLabel *m_hazardList = nullptr;
     QPushButton *m_hazardSetUp = nullptr;
+    QPushButton *m_hazardSpotters = nullptr;
     /** Board Q402: the standby call (OutputRuleKeeper::hazardCallText()) */
     QLabel *m_hazardCall = nullptr;
     /** Board Q402 review: the call's state word on a coloured badge */

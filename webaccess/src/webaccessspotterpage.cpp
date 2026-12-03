@@ -61,6 +61,13 @@ li{background:var(--card);border:1px solid var(--line);border-radius:12px;paddin
 li .n{font-weight:700}
 li .s{float:right;font-size:14px;font-weight:700;letter-spacing:.06em;color:var(--dim)}
 li .c{display:block;font-size:15px;color:var(--dim)}
+li .w{display:block;font-size:15px;color:var(--warn)}
+#acts{display:flex;gap:10px;margin-bottom:10px}
+#acts button{flex:1;font:inherit;font-size:20px;font-weight:800;letter-spacing:.06em;min-height:56px;border-radius:16px;border:3px solid var(--line);background:var(--card);color:var(--fg)}
+#arm{display:none}
+#arm.on{background:var(--go);border-color:var(--go2);color:#fff}
+#kill{border-color:var(--stop)!important;color:#ff8a80!important}
+#acts button:disabled{opacity:.4}
 #hold{margin-top:auto;margin-bottom:14px;min-height:38vh;min-height:38dvh;width:100%;border-radius:24px;border:4px solid #b0bec5;background:#2a333b;color:#fff;font:inherit;font-size:40px;font-weight:800;letter-spacing:.06em;touch-action:none}
 #hold.standby{border-color:var(--warn);color:var(--warn)}
 #hold.ready{border-color:var(--go2)}
@@ -88,6 +95,7 @@ li .c{display:block;font-size:15px;color:var(--dim)}
 <div id="stale">LAST KNOWN (NO LINK)</div>
 <div id="call"><b id="word">NO CALL</b><div id="say"></div></div>
 <ul id="hz"></ul>
+<div id="acts"><button id="arm" type="button">ARM</button><button id="kill" type="button">KILL</button></div>
 <div id="hint"></div>
 <button id="hold" type="button" disabled>HOLD</button>
 </div>
@@ -118,7 +126,12 @@ function label(){var h=$('hold'),ok=linked();
  if(off!==''){if(down)lift();h.className='';h.textContent=off}
  else if(down){h.className='down';h.textContent='HOLDING'}
  else{h.className=st.call==='STANDBY'||st.call==='REFUSED'?'standby':st.call==='READY'?'ready':'';h.textContent='HOLD'}
- $('change').disabled=down||st.call==='GO'}
+ $('change').disabled=down||st.call==='GO';
+ /* ARM (a Running hazard on their list) and KILL: words, never colour alone. */
+ var a=$('arm');a.style.display=st.arms?'':'none';
+ a.disabled=!ok||!!st.pin||!!st.armElsewhere;
+ a.className=st.armed?'on':'';a.textContent=!ok?'ARM — NO LINK':st.armElsewhere?'ARMED ELSEWHERE':st.armed?'ARMED — TAP TO DISARM':'ARM';
+ $('kill').disabled=!ok||!!st.pin}
 /* The hold: down only by a touch on the button, up by anything else. */
 function press(){if(down||$('hold').disabled)return;down=true;send('QLC+SPOT|hold|1');beat();label();
  if(navigator.vibrate)navigator.vibrate(30);
@@ -144,13 +157,15 @@ function draw(){
  $('lock').className=st.pin?'show':'';
  if(picking){var n=$('names');clear(n);
   (st.spotters||[]).forEach(function(s){var b=el('button','',s);b.onclick=function(){save('spotter',s);send('QLC+SPOT|pick|'+s)};n.appendChild(b)});
-  if(!(st.spotters||[]).length)n.appendChild(el('p','','No spotters in this show yet: the console gives each hazard its spotter (Desk Set-Up, Hazards tab).'));
+  if(!(st.spotters||[]).length)n.appendChild(el('p','','No spotters in this show yet: the console names them and gives each hazard its spotters (Show Settings, Hazards tab).'));
   label();return}
  var c=st.call||'';$('call').className=c;$('word').textContent=c===''?'NO CALL':c;$('say').textContent=st.say||'';
  var l=$('hz');clear(l);
  (st.hazards||[]).forEach(function(z){var li=el('li');li.appendChild(el('span','s',z.state||'idle'));li.appendChild(el('span','n',z.name));
   var cues=(z.cues||[]).map(function(q){return (q.num?q.num+' ':'')+q.name}).join(' · ');
-  li.appendChild(el('span','c',cues?'Next: '+cues:'No cue to come fires it'));l.appendChild(li)});
+  li.appendChild(el('span','c',(z.kind==='Running'?'Running (arm) · ':'')+(cues?'Next: '+cues:'No cue to come fires it')));
+  if((z.with||[]).length)li.appendChild(el('span','w','Also needs: '+z.with.join(', ')));
+  l.appendChild(li)});
  var hint='';
  if(st.elsewhere)hint='Held on another phone: only that phone can hold this spotter.';
  else if(st.release)hint='Let go: lift your finger, then press again.';
@@ -163,6 +178,10 @@ function draw(){
 }
 /* Changing who you are is refused while holding or firing. */
 $('change').onclick=function(){if(down||st.call==='GO')return;save('spotter',null);send('QLC+SPOT|pick|')};
+/* ARM toggles; DISARM always goes. KILL: every hazard off at once. */
+$('arm').onclick=function(){if(this.disabled)return;send('QLC+SPOT|arm|'+(st.armed?0:1))};
+$('kill').onclick=function(){if(this.disabled)return;send('QLC+SPOT|kill');if(navigator.vibrate)navigator.vibrate(60);
+ $('hint').textContent='KILL sent: every hazard off and disarmed.'};
 $('pinok').onclick=function(){var p=$('pin').value;if(p){save('pin',p);send('QLC+RUN|pin|'+p)}};
 function connect(){
  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/qlcplusWS');
@@ -181,7 +200,11 @@ function connect(){
    if(p[2]==='elsewhere')$('hint').textContent='Held on another phone.';
    else if(p[2]==='release')$('hint').textContent='Let go: lift your finger, then press again.';
    else if(p[2]==='needpin')$('lock').className='show';
-   lift()}};
+   lift()}
+  else if(p[0]==='SPOT'&&(p[1]==='armack'||p[1]==='killack')&&p[2]!=='ok'){
+   if(p[2]==='needpin')$('lock').className='show';
+   else if(p[2]==='elsewhere')$('hint').textContent='Armed on another phone.';
+   else if(p[2]==='noarm')$('hint').textContent='No Running hazard is on your list.'}};
 }
 connect();
 })();

@@ -2509,6 +2509,93 @@ void WebAccess_Test::aReopenedShowWantsEachPhoneLifted()
     dropPage(other);
 }
 
+void WebAccess_Test::aSpotterPhoneArmsKillsAndFollowsARename()
+{
+    auto add = [this](const QString &name, quint32 address) {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setUniverse(0);
+        f->setAddress(address);
+        m_doc->addFixture(f);
+        return f;
+    };
+    Fixture *jet = add(QStringLiteral("CO2 jet"), 20);
+    Fixture *hazer = add(QStringLiteral("Hazer"), 21);
+    runShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    QVERIFY(k->hazards().contains(hazer->id()) && !k->isBurstHazard(hazer->id()));
+    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
+    QVERIFY(lso != OutputRuleKeeper::kNoSpotter);
+    QVERIFY(k->setSpottersOf(hazer->id(), { lso }));
+    QVERIFY(k->setSpottersOf(jet->id(), { OutputRuleKeeper::kBoardOperator, lso }));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    startWeb(false);
+    auto state = [](const QStringList &h) {
+        for (int i = h.size() - 1; i >= 0; --i)
+            if (h.at(i).startsWith(QLatin1String("SPOT|state|")))
+                return h.at(i);
+        return QString();
+    };
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|LSO"));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":true")));
+    // A Running hazard on their list: the page offers ARM; the jet's list is shared.
+    QVERIFY2(state(heard).contains(QStringLiteral("\"arms\":true")), qPrintable(state(heard)));
+    QVERIFY2(state(heard).contains(QStringLiteral("\"armed\":false")), qPrintable(state(heard)));
+    QVERIFY2(state(heard).contains(QStringLiteral("\"kind\":\"Running\"")), qPrintable(state(heard)));
+    QVERIFY2(state(heard).contains(QStringLiteral("\"with\":[\"Board operator\"]")), qPrintable(state(heard)));
+
+    // ARM before the PIN: refused.
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|needpin")));
+    QVERIFY(!k->isSpotterArmed(lso));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(k->isSpotterArmed(lso));
+    QVERIFY(k->armedFor(hazer->id()));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"armMine\":true")));
+    // Its beats keep the arm past a lease (no hold down).
+    for (int i = 0; i < 6; ++i)
+    {
+        ws->sendTextMessage(QStringLiteral("QLC+SPOT|beat|0"));
+        QTest::qWait(OutputRuleKeeper::kSpotterLeaseMs / 3);
+    }
+    QVERIFY(k->isSpotterArmed(lso));
+
+    // Renamed on the console: the phone stays on its spotter, still armed.
+    QVERIFY(k->renameSpotter(lso, QStringLiteral("Laser safety")));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"spotter\":\"Laser safety\"")));
+    QVERIFY(state(heard).contains(QStringLiteral("\"known\":true")));
+    QVERIFY(k->isSpotterArmed(lso));
+
+    // DISARM, ARM again.
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|0"));
+    QTRY_VERIFY(!k->isSpotterArmed(lso));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(k->isSpotterArmed(lso));
+
+    // KILL from the phone: every hazard off and disarmed, the desk's arm too.
+    k->armHazards();
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|kill"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|killack|ok")));
+    QVERIFY(!k->hazardsArmed());
+    QVERIFY(!k->isSpotterArmed(lso));
+    QVERIFY2(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("Kill from the Laser safety phone")),
+             qPrintable(k->hazardLog().join(QLatin1Char('\n'))));
+
+    // Armed, then the page closed: disarmed at once.
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(k->isSpotterArmed(lso));
+    dropPage(ws);
+    QTRY_VERIFY_WITH_TIMEOUT(!k->isSpotterArmed(lso), OutputRuleKeeper::kSpotterLeaseMs / 2);
+}
+
 void WebAccess_Test::theFocusPageIsServed()
 {
     startWeb(false);

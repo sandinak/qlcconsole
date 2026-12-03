@@ -45,6 +45,7 @@
 #include "wleddevicewrite.h"
 #include "powerprofiledialog.h"
 #include "showsettingsdialog.h"
+#include "outputrulekeeper.h"
 #include "lightcontrols.h"
 #include "monitor.h"
 #include "fixture.h"
@@ -263,6 +264,29 @@ FixtureFields::FixtureFields(Monitor *monitor, QFormLayout *form, QWidget *paren
                 fx->setBehaviourSetting(b);     // changed() -> the rules, the lists
         finishEdit();
     });
+
+    /* A hazard's spotters (hazard workflow H1): who must hold (arm) it,
+       and the way to the show's Hazards tab where they are given. */
+    m_spotters = new QWidget(parent);
+    m_spotters->setObjectName(QStringLiteral("fixtureSpotters"));
+    {
+        QHBoxLayout *sl = new QHBoxLayout(m_spotters);
+        sl->setContentsMargins(0, 0, 0, 0);
+        m_spottersText = new QLabel(m_spotters);
+        m_spottersText->setObjectName(QStringLiteral("fixtureSpottersText"));
+        m_spottersText->setWordWrap(true);
+        sl->addWidget(m_spottersText, 1);
+        QPushButton *edit = new QPushButton(tr("Edit Spotters…"), m_spotters);
+        edit->setObjectName(QStringLiteral("fixtureEditSpotters"));
+        edit->setToolTip(tr("Show Settings ▸ Hazards: the show's spotters and who holds each hazard."));
+        connect(edit, &QPushButton::clicked, this, [this]() {
+            ShowSettingsDialog::openPage(m_monitor->m_doc, m_parent, ShowSettingsDialog::Hazards);
+        });
+        sl->addWidget(edit, 0, Qt::AlignTop);
+    }
+    m_spotters->setToolTip(tr("A hazard fires only while every spotter on its list holds it (Burst) or has "
+                              "armed it (Running)."));
+    form->addRow(tr("Spotters:"), m_spotters);
 
     /* WHAT it is mounted on: how it sits ("Top", "Inside") says nothing about
        what it sits on. */
@@ -721,7 +745,7 @@ void FixtureFields::setPowerCompact()
 void FixtureFields::hideAll()
 {
     for (QWidget *w : { static_cast<QWidget *>(m_look), static_cast<QWidget *>(m_owner),
-                        static_cast<QWidget *>(m_behaves),
+                        static_cast<QWidget *>(m_behaves), m_spotters,
                         static_cast<QWidget *>(m_mountOn), static_cast<QWidget *>(m_towerPos),
                         static_cast<QWidget *>(m_colour), static_cast<QWidget *>(m_orientation),
                         static_cast<QWidget *>(m_face), static_cast<QWidget *>(m_placement),
@@ -909,6 +933,19 @@ void FixtureFields::setFixtures(const QList<quint32> &fids, quint32 shown)
             return o != nullptr && o->behaviourSetting() == fx->behaviourSetting(); }));
     }
     row(m_behaves, true);
+
+    // A hazard's spotters (H1): every one on its list holds (arms) it.
+    {
+        const OutputRuleKeeper *k = doc->outputRuleKeeper();
+        const bool hazard = k != nullptr && k->hazards().contains(fx->id());
+        if (hazard)
+        {
+            const QList<quint32> list = k->spottersOf(fx->id());
+            m_spottersText->setText(list.isEmpty() ? tr("Nobody: it never fires")
+                                                   : k->spotterNames(list));
+        }
+        row(m_spotters, hazard);
+    }
 
     m_mountOn->setText(many ? tr("%1 (and %n more)", "", m_fids.size() - 1)
                                   .arg(m_monitor->mountDescription(rp, m_shown))

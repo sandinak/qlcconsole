@@ -38,11 +38,12 @@ WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
     /* The next cues that fire each hazard are worked out again only when
        the show moves or changes (safety review S1), never per poll: the
        walk reads every cue's levels. */
-    if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
-        m_spotters = k->spotters();
     auto stale = [this]() { m_cuesValid = false; };
     if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
     {
+        for (const OutputRuleKeeper::Spotter &p : k->spotterPeople())
+            if (k->spotterHasHoldId(p.id))
+                m_spotters << p.id;
         connect(k, &OutputRuleKeeper::hazardsChanged, this, stale);
         connect(k, &OutputRuleKeeper::hazardsChanged, this, &WebAccessSpotter::poll, Qt::QueuedConnection);
     }
@@ -54,17 +55,27 @@ WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
     connect(m_doc, &Doc::fixtureRemoved, this, stale);
     connect(m_doc, &Doc::functionChanged, this, stale);
     /* Another show (or the same one opened again, same names and all):
-       no phone holds anything, and each must lift before its next press
-       counts -- a press in flight across it is no fresh one (re-review R1). */
+       no phone holds or arms anything, and each must lift before its next
+       press counts -- a press in flight across it is no fresh one
+       (re-review R1). Its spotters are another show's: picked again. */
     connect(m_doc, &Doc::cleared, this, [this]() {
         m_holder.clear();
-        for (auto it = m_spotterOf.constBegin(); it != m_spotterOf.constEnd(); ++it)
+        m_armer.clear();
+        for (auto it = m_spotterOf.begin(); it != m_spotterOf.end(); ++it)
+        {
             m_mustLift.insert(it.key());
+            // Its spotter by name in the show opened next (ids are each show's).
+            const QString name = m_names.value(it.value());
+            if (!name.isEmpty())
+                m_pickAgain.insert(it.key(), name);
+            it.value() = OutputRuleKeeper::kNoSpotter;
+        }
         m_cuesValid = false;
         m_last.clear();
     });
     /* The show's PIN changed (set, changed, cleared): no page keeps the
-       old unlock, and what an unlocked page held is let go (review N5). */
+       old unlock, and what an unlocked page held or armed is let go
+       (review N5). */
     if (ShowOperate *op = m_doc->operateSettings())
     {
         m_pinHash = op->pinHash();
@@ -77,8 +88,12 @@ WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
             OutputRuleKeeper *k = m_doc->outputRuleKeeper();
             for (auto it = m_holder.constBegin(); it != m_holder.constEnd(); ++it)
                 if (k != nullptr)
-                    k->setSpotterHold(it.key(), false);
+                    k->setSpotterHeld(it.key(), false);
+            for (auto it = m_armer.constBegin(); it != m_armer.constEnd(); ++it)
+                if (k != nullptr)
+                    k->setSpotterArmed(it.key(), false);
             m_holder.clear();
+            m_armer.clear();
             m_last.clear();
             poll();
         });
@@ -111,10 +126,17 @@ bool WebAccessSpotter::pinRequired() const
     return m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin();
 }
 
+quint32 WebAccessSpotter::spotterOf(const void *client) const
+{
+    const quint32 id = m_spotterOf.value(client, OutputRuleKeeper::kNoSpotter);
+    // A phone is never the Board operator: that one holds on this computer.
+    return id != OutputRuleKeeper::kBoardOperator && m_spotters.contains(id) ? id : OutputRuleKeeper::kNoSpotter;
+}
+
 void WebAccessSpotter::addClient(const void *client)
 {
     if (!m_spotterOf.contains(client))
-        m_spotterOf.insert(client, QString());
+        m_spotterOf.insert(client, OutputRuleKeeper::kNoSpotter);
     m_last.remove(client);
     if (!m_timer.isActive())
         m_timer.start();
@@ -123,19 +145,32 @@ void WebAccessSpotter::addClient(const void *client)
 
 void WebAccessSpotter::removeClient(const void *client)
 {
-    // Its hold, if it had one, is let go now: a closed page holds nothing.
+    // Its hold and its arm, if it had them, let go now: a closed page holds nothing.
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     for (auto it = m_holder.begin(); it != m_holder.end();)
     {
         if (it.value() == client)
         {
-            if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
-                k->setSpotterHold(it.key(), false);
+            if (k != nullptr)
+                k->setSpotterHeld(it.key(), false);
             it = m_holder.erase(it);
         }
         else
             ++it;
     }
+    for (auto it = m_armer.begin(); it != m_armer.end();)
+    {
+        if (it.value() == client)
+        {
+            if (k != nullptr)
+                k->setSpotterArmed(it.key(), false);
+            it = m_armer.erase(it);
+        }
+        else
+            ++it;
+    }
     m_spotterOf.remove(client);
+    m_pickAgain.remove(client);
     m_unlocked.remove(client);
     m_mustLift.remove(client);
     m_last.remove(client);
@@ -148,14 +183,25 @@ void WebAccessSpotter::pick(const void *client, const QString &name)
 {
     if (!m_spotterOf.contains(client))
         addClient(client);
-    const QString was = m_spotterOf.value(client);
-    if (was != name && m_holder.value(was) == client)
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 was = m_spotterOf.value(client, OutputRuleKeeper::kNoSpotter);
+    quint32 id = k != nullptr ? k->spotterId(name) : OutputRuleKeeper::kNoSpotter;
+    if (id == OutputRuleKeeper::kBoardOperator)
+        id = OutputRuleKeeper::kNoSpotter;
+    if (was != id && m_holder.value(was) == client)
     {
-        if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
-            k->setSpotterHold(was, false);
+        if (k != nullptr)
+            k->setSpotterHeld(was, false);
         m_holder.remove(was);
     }
-    m_spotterOf.insert(client, name);
+    if (was != id && m_armer.value(was) == client)
+    {
+        if (k != nullptr)
+            k->setSpotterArmed(was, false);
+        m_armer.remove(was);
+    }
+    m_spotterOf.insert(client, id);
+    m_pickAgain.remove(client);
     m_last.remove(client);
     poll();
 }
@@ -170,17 +216,38 @@ void WebAccessSpotter::setUnlocked(const void *client)
 void WebAccessSpotter::syncSpotters()
 {
     /* The show's spotters changed: each hold starts over on the console,
-       so no phone holds one until it is touched again. */
+       so no phone holds one until it is touched again. By id: a rename
+       keeps every phone on its spotter. */
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    const QStringList now = k != nullptr ? k->spotters() : QStringList();
+    QList<quint32> now;
+    if (k != nullptr)
+        for (const OutputRuleKeeper::Spotter &p : k->spotterPeople())
+            if (k->spotterHasHoldId(p.id))
+            {
+                now << p.id;
+                m_names.insert(p.id, p.name);
+            }
+    // A page from the show before, its spotter found again by name.
+    for (auto it = m_pickAgain.begin(); it != m_pickAgain.end();)
+    {
+        const quint32 id = k != nullptr ? k->spotterId(it.value()) : OutputRuleKeeper::kNoSpotter;
+        if (id != OutputRuleKeeper::kNoSpotter && id != OutputRuleKeeper::kBoardOperator && now.contains(id))
+        {
+            m_spotterOf.insert(it.key(), id);
+            it = m_pickAgain.erase(it);
+        }
+        else
+            ++it;
+    }
     if (now != m_spotters)
     {
-        /* Every hold changes hands: no phone holds one, and each must lift
-           before its next press counts -- a press in flight across the
-           change is not a fresh one (safety review S2). */
+        /* Every hold changes hands: no phone holds or arms one, and each
+           must lift before its next press counts -- a press in flight
+           across the change is not a fresh one (safety review S2). */
         const bool had = !m_spotters.isEmpty();
         m_spotters = now;
         m_holder.clear();
+        m_armer.clear();
         if (had)
             for (auto it = m_spotterOf.constBegin(); it != m_spotterOf.constEnd(); ++it)
                 m_mustLift.insert(it.key());
@@ -188,11 +255,19 @@ void WebAccessSpotter::syncSpotters()
     }
     /* A hold the console let go of and wants pressed again (its phone's
        lease ran out, a disarm): no phone holds it now, so a phone that
-       came back on a new connection -- or another -- may press it. */
+       came back on a new connection -- or another -- may press it. An arm
+       the console dropped (a kill, a lapse): nobody arms it now. */
     for (auto it = m_holder.begin(); it != m_holder.end();)
     {
-        if (k != nullptr && !k->spotterHeld(it.key()) && k->spotterNeedsRelease(it.key()))
+        if (k != nullptr && !k->isSpotterHeld(it.key()) && k->spotterMustLetGo(it.key()))
             it = m_holder.erase(it);
+        else
+            ++it;
+    }
+    for (auto it = m_armer.begin(); it != m_armer.end();)
+    {
+        if (k == nullptr || !k->isSpotterArmed(it.key()))
+            it = m_armer.erase(it);
         else
             ++it;
     }
@@ -202,10 +277,10 @@ WebAccessSpotter::Result WebAccessSpotter::hold(const void *client, bool down)
 {
     syncSpotters();
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    const QString name = m_spotterOf.value(client);
-    if (k == nullptr || name.isEmpty() || !k->spotters().contains(name))
+    const quint32 id = spotterOf(client);
+    if (k == nullptr || id == OutputRuleKeeper::kNoSpotter)
         return NoSpotter;
-    const void *holder = m_holder.value(name, nullptr);
+    const void *holder = m_holder.value(id, nullptr);
     if (!down)
     {
         m_mustLift.remove(client);
@@ -213,8 +288,8 @@ WebAccessSpotter::Result WebAccessSpotter::hold(const void *client, bool down)
            does: an up then only says a finger left the glass). */
         if (holder == client || holder == nullptr)
         {
-            k->setSpotterHold(name, false);
-            m_holder.remove(name);
+            k->setSpotterHeld(id, false);
+            m_holder.remove(id);
         }
         poll();
         return Done;
@@ -225,8 +300,8 @@ WebAccessSpotter::Result WebAccessSpotter::hold(const void *client, bool down)
         return NeedsRelease;
     if (holder != nullptr && holder != client)
         return HeldElsewhere;
-    m_holder.insert(name, client);
-    if (!k->setSpotterHold(name, true))
+    m_holder.insert(id, client);
+    if (!k->setSpotterHeld(id, true))
     {
         poll();
         return NeedsRelease;
@@ -235,22 +310,76 @@ WebAccessSpotter::Result WebAccessSpotter::hold(const void *client, bool down)
     return Done;
 }
 
+WebAccessSpotter::Result WebAccessSpotter::arm(const void *client, bool on)
+{
+    syncSpotters();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 id = spotterOf(client);
+    if (k == nullptr || id == OutputRuleKeeper::kNoSpotter)
+        return NoSpotter;
+    const void *armer = m_armer.value(id, nullptr);
+    if (!on)
+    {
+        // Disarming is always allowed from the phone that armed (or any, when none did).
+        if (armer == client || armer == nullptr)
+        {
+            k->setSpotterArmed(id, false);
+            m_armer.remove(id);
+        }
+        poll();
+        return Done;
+    }
+    if (pinRequired() && !m_unlocked.contains(client))
+        return NeedPin;
+    if (armer != nullptr && armer != client)
+        return HeldElsewhere;
+    bool running = false;
+    for (quint32 f : k->hazardsOf(id))
+        running = running || !k->isBurstHazard(f);
+    if (!running)
+        return NothingToArm;
+    m_armer.insert(id, client);
+    k->setSpotterArmed(id, true);
+    poll();
+    return Done;
+}
+
+WebAccessSpotter::Result WebAccessSpotter::kill(const void *client)
+{
+    syncSpotters();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 id = spotterOf(client);
+    if (k == nullptr || id == OutputRuleKeeper::kNoSpotter)
+        return NoSpotter;
+    if (pinRequired() && !m_unlocked.contains(client))
+        return NeedPin;
+    k->killHazards(tr("the %1 phone").arg(k->spotterName(id)));
+    m_holder.clear();
+    m_armer.clear();
+    poll();
+    return Done;
+}
+
 void WebAccessSpotter::beat(const void *client, bool down)
 {
     syncSpotters();
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    const QString name = m_spotterOf.value(client);
-    if (k == nullptr || name.isEmpty() || m_holder.value(name, nullptr) != client)
+    const quint32 id = spotterOf(client);
+    if (k == nullptr || id == OutputRuleKeeper::kNoSpotter)
         return;
-    if (down)
-        k->renewSpotterLease(name);
-    else
+    const bool holds = m_holder.value(id, nullptr) == client;
+    const bool arms = m_armer.value(id, nullptr) == client;
+    if (!holds && !arms)
+        return;
+    if (holds && !down)
     {
         // The page is up: an up the console never heard (a lost message).
-        k->setSpotterHold(name, false);
-        m_holder.remove(name);
+        k->setSpotterHeld(id, false);
+        m_holder.remove(id);
         poll();
     }
+    // Still there: the hold's lease (if down) and the arm's.
+    k->renewSpotter(id);
 }
 
 void WebAccessSpotter::poll()
@@ -269,7 +398,7 @@ void WebAccessSpotter::poll()
 QByteArray WebAccessSpotter::stateJson(const void *client) const
 {
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    const QString name = m_spotterOf.value(client);
+    const quint32 id = spotterOf(client);
     QJsonObject o;
     o[QStringLiteral("api")] = 1;
     o[QStringLiteral("mode")] = m_doc->mode() == Doc::Operate ? QStringLiteral("LIVE") : QStringLiteral("DESIGN");
@@ -281,54 +410,83 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
     for (const QString &s : spotters)
         names.append(s);
     o[QStringLiteral("spotters")] = names;
-    const bool known = k != nullptr && spotters.contains(name);
-    o[QStringLiteral("spotter")] = known ? name : QString();
+    const bool known = k != nullptr && id != OutputRuleKeeper::kNoSpotter;
+    const QString name = known ? k->spotterName(id) : QString();
+    o[QStringLiteral("spotter")] = name;
+    o[QStringLiteral("id")] = known ? double(id) : -1.0;
     o[QStringLiteral("known")] = known;
     if (!known)
         return QJsonDocument(o).toJson(QJsonDocument::Compact);
 
-    const void *holder = m_holder.value(name, nullptr);
-    o[QStringLiteral("held")] = k->spotterHeld(name);
+    const void *holder = m_holder.value(id, nullptr);
+    o[QStringLiteral("held")] = k->isSpotterHeld(id);
     o[QStringLiteral("mine")] = holder == client;
     o[QStringLiteral("elsewhere")] = holder != nullptr && holder != client;
-    o[QStringLiteral("release")] = k->spotterNeedsRelease(name);
+    o[QStringLiteral("release")] = k->spotterMustLetGo(id);
+    const void *armer = m_armer.value(id, nullptr);
+    o[QStringLiteral("armed")] = k->isSpotterArmed(id);
+    o[QStringLiteral("armMine")] = armer == client;
+    o[QStringLiteral("armElsewhere")] = armer != nullptr && armer != client;
 
     /* Each hazard's state, and the one that matters most: GO (out now),
-       REFUSED, CUT, READY, STANDBY -- the console's own words. */
+       REFUSED, CUT, READY, STANDBY -- the console's own words, for this
+       spotter's own part of the call (H1: READY for them while the others
+       on its list still have to press: "waiting for SR pyro"). */
     static const QStringList order { QStringLiteral("GO"), QStringLiteral("REFUSED"), QStringLiteral("CUT"),
                                      QStringLiteral("READY"), QStringLiteral("STANDBY") };
     QHash<QString, QStringList> by;
+    QStringList waitingFor;
     bool resumable = false;
+    bool arms = false;
     QJsonArray hazards;
-    for (quint32 id : k->hazardsOfSpotter(name))
+    for (quint32 hz : k->hazardsOf(id))
     {
-        const Fixture *fx = m_doc->fixture(id);
-        const QString hz = fx != nullptr ? fx->name() : tr("A hazard");
+        const Fixture *fx = m_doc->fixture(hz);
+        const QString hzName = fx != nullptr ? fx->name() : tr("A hazard");
+        const bool burst = k->isBurstHazard(hz);
+        QJsonArray with;
+        QStringList others;
+        for (quint32 s : k->spottersOf(hz))
+            if (s != id)
+            {
+                with.append(k->spotterName(s));
+                others << k->spotterName(s);
+            }
         QString state;
-        if (k->hazardLive(id))
-            state = QStringLiteral("GO");
+        if (k->hazardLive(hz))
+            state = burst ? QStringLiteral("GO") : QStringLiteral("ON");
+        else if (!burst)
+            state = k->isSpotterArmed(id) ? QStringLiteral("ARMED") : QString();
         else
-            switch (k->hazardHoldCall(id))
+            switch (k->hazardHoldCallFor(hz, id))
             {
                 case OutputRuleKeeper::CallRefused: state = QStringLiteral("REFUSED"); break;
-                case OutputRuleKeeper::CallReady: state = QStringLiteral("READY"); break;
+                case OutputRuleKeeper::CallReady:
+                    state = QStringLiteral("READY");
+                    if (k->hazardHoldCall(hz) != OutputRuleKeeper::CallReady)
+                        waitingFor << others;
+                    break;
                 case OutputRuleKeeper::CallStandby: state = QStringLiteral("STANDBY"); break;
                 case OutputRuleKeeper::NoCall: break;
             }
-        if (state.isEmpty() && k->hazardResumable(id))
+        if (burst && state.isEmpty() && k->hazardResumable(hz))
         {
             state = QStringLiteral("CUT");
             resumable = true;
         }
-        else if (state.isEmpty() && k->hazardCutBySpotter(id))
+        else if (burst && state.isEmpty() && k->hazardCutBySpotter(hz))
             state = QStringLiteral("CUT");
-        if (!state.isEmpty())
-            by[state] << hz;
-        const QJsonArray cues = cuesOf(id);
-        hazards.append(QJsonObject{ { QStringLiteral("id"), double(id) }, { QStringLiteral("name"), hz },
-                                    { QStringLiteral("state"), state }, { QStringLiteral("cues"), cues } });
+        if (burst && !state.isEmpty())
+            by[state] << hzName;
+        arms = arms || !burst;
+        const QJsonArray cues = cuesOf(hz);
+        hazards.append(QJsonObject{ { QStringLiteral("id"), double(hz) }, { QStringLiteral("name"), hzName },
+                                    { QStringLiteral("kind"), burst ? QStringLiteral("Burst") : QStringLiteral("Running") },
+                                    { QStringLiteral("state"), state }, { QStringLiteral("with"), with },
+                                    { QStringLiteral("cues"), cues } });
     }
     o[QStringLiteral("hazards")] = hazards;
+    o[QStringLiteral("arms")] = arms;
     QString call, say;
     for (const QString &w : order)
     {
@@ -344,6 +502,12 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
             say = tr("%1 cut — this cue lets you resume: press and hold").arg(who);
         else if (w == QLatin1String("CUT"))
             say = tr("%1 cut — off until the next standby call").arg(who);
+        else if (w == QLatin1String("READY") && !waitingFor.isEmpty())
+        {
+            waitingFor.removeDuplicates();
+            say = tr("%1 READY for you — keep holding; it also needs %2")
+                      .arg(who, waitingFor.join(QStringLiteral(", ")));
+        }
         else if (w == QLatin1String("READY"))
             say = tr("%1 READY — fires with the GO while you hold").arg(who);
         else
@@ -351,8 +515,8 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
         break;
     }
     if (call.isEmpty())
-        say = k->hazardsOfSpotter(name).isEmpty() ? tr("No hazard is given to you in this show")
-                                                  : tr("No call: wait for your standby");
+        say = k->hazardsOf(id).isEmpty() ? tr("No hazard is given to you in this show")
+                                         : tr("No call: wait for your standby");
     o[QStringLiteral("call")] = call;
     o[QStringLiteral("say")] = say;
     return QJsonDocument(o).toJson(QJsonDocument::Compact);

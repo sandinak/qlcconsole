@@ -59,6 +59,10 @@ private slots:
     void aMatrixComputesAMapPerStepNotPerTick();
     void aGroupMasterAddsNoAllocationPerFrame();
     void whoLetGoAddsNoAllocationPerFrame();
+    /** Hazard workflow H1: a hazard with a list of spotters is gated by
+     *  all of their gates -- read per frame, O(list), atomics only, no
+     *  allocation; any one closed (or its lease run out) closes it. */
+    void aSpotterListGateReadsAtomicsOnly();
     void aBeamSizeReaimAddsNoFadersAndReadsFadesFree();
     void anAreaAimThatDimsWorksOutItsZonesOnce();
     /* Fire, Spell and Lightning Spread over a 64-head step bar: where each

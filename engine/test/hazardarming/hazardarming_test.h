@@ -104,6 +104,37 @@ private slots:
      *  hold on this computer (no FIX-22 error for it); with no show PIN,
      *  a warning that anyone on the Wi-Fi could hold it. */
     void showReviewKnowsThePhoneHeldHazards();
+    /* Hazard workflow H1 (board Q406-Q412): spotters are named people
+       with ids, the Board operator one of them; each hazard has a list,
+       and fires only while every one on it holds (arms). Each fails on
+       the model before H1 (one spotter per hazard). */
+    /** Q408/Q409: the Board operator alone on its list -- every show
+     *  before H1 -- their Hazard hold is all it needs; a phone's hold
+     *  neither readies nor blocks it. */
+    void theBoardOperatorAloneIsEnough();
+    /** Q408/Q409: the Board operator and spotters 1 and 3: all three must
+     *  press after the call (spotter 2, not on it, counts for nothing);
+     *  each phone sees its own READY; any one letting go cuts it. */
+    void everySpotterOnTheListMustHold();
+    /** A GO with one spotter of the list not holding skips the burst. */
+    void aGoWithOneSpotterMissingSkips();
+    /** Q411: a Running hazard armed by a phone spotter (and the Board
+     *  operator's arm when on its list too); lost with the phone. */
+    void aRunningHazardArmedByAPhoneSpotter();
+    /** A rename keeps every assignment and every hold (no disarm). */
+    void aRenameKeepsTheAssignment();
+    /** A list changed: every hazard disarmed, a hold still down must be
+     *  let go and pressed again. */
+    void aReassignmentNeedsFreshPresses();
+    /** An empty list, a spotter no longer in the show, the last spotter
+     *  removed: never fires, the desk's Hazard hold neither; Show Review
+     *  says so. */
+    void anUnmappedHazardNeverFires();
+    /** A show from before H1: one spotter per hazard becomes a spotter
+     *  each and a list of one, "Hazard hold (this desk)" the Board
+     *  operator; saved both ways, and what a build before H1 reads of a
+     *  list of several never fires on its desk's Hazard hold. */
+    void anOldShowMigrates();
     /* The safety review of 510df4ba3 (each fails there). */
     /** B1: after a let-go, a lapse or a change of spotters, the gate reads
      *  closed even to an output thread that read "held" just before. */

@@ -1113,58 +1113,86 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
 {
     const DeskRecord *desk = ctx.doc()->deskRecord();
     const OutputRuleKeeper *keeper = ctx.doc()->outputRuleKeeper();
-    QStringList burst, running, phoned, unheld;
-    QList<quint32> ids, phonedIds, unheldIds;
+    QStringList burst, running, phoned, unheld, alone;
+    QList<quint32> burstIds, runningIds, phonedIds, unheldIds, aloneIds;
     for (quint32 id : hazardsCued(ctx.doc()))
     {
         const Fixture *fx = ctx.doc()->fixture(id);
         const bool isBurst = FixtureRest::behaviour(fx) == Fixture::HazardBurstBehaviour;
-        /* Board Q403 A: a Burst given a spotter is held on their phone,
-           not this desk's Hazard hold. */
-        if (isBurst && keeper != nullptr && !keeper->spotterOf(id).isEmpty())
+        /* Hazard workflow H1 (board Q408/Q409/Q411): each hazard has a list
+           of spotters and fires only while every one of them holds (arms).
+           The Board operator's hold and arm are this computer's keys; the
+           others' are their phones. */
+        const QList<quint32> list = keeper != nullptr ? keeper->spottersOf(id)
+                                                      : QList<quint32>({ OutputRuleKeeper::kBoardOperator });
+        // The show is incomplete: nobody, or somebody with no hold -- never fires.
+        if (list.isEmpty())
         {
-            // A spotter with no hold (past the most a show has): never fires.
-            if (!keeper->spotterHasHold(keeper->spotterOf(id)))
-            {
-                unheld << QStringLiteral("%1 (%2)").arg(fx->name(), keeper->spotterOf(id));
-                unheldIds << id;
-                continue;
-            }
-            phoned << fx->name();
-            phonedIds << id;
+            alone << fx->name();
+            aloneIds << id;
             continue;
         }
+        QStringList lost;
+        for (quint32 s : list)
+            if (keeper != nullptr && !keeper->spotterHasHoldId(s))
+                lost << (keeper->spotterName(s).isEmpty() ? tr("a spotter no longer in the show")
+                                                          : keeper->spotterName(s));
+        if (!lost.isEmpty())
+        {
+            unheld << QStringLiteral("%1 (%2)").arg(fx->name(), lost.join(QStringLiteral(", ")));
+            unheldIds << id;
+            continue;
+        }
+        bool phone = false;
+        for (quint32 s : list)
+            phone = phone || s != OutputRuleKeeper::kBoardOperator;
+        if (phone)
+        {
+            phoned << fx->name();
+            phonedIds << id;
+        }
+        // This computer cannot hold (arm) for the Board operator.
+        if (!list.contains(OutputRuleKeeper::kBoardOperator))
+            continue;
         const DeskRecord::Role needs = isBurst ? DeskRecord::HazardHold : DeskRecord::HazardArm;
         if (desk != nullptr && desk->isSet(needs))
             continue;
         (isBurst ? burst : running) << fx->name();
-        ids << id;
+        (isBurst ? burstIds : runningIds) << id;
     }
+    if (!alone.isEmpty())
+        out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
+            tr("Cues fire %1, but it has no spotter: it never fires. Give it its spotters in "
+               "Show Settings ▸ Hazards.").arg(alone.join(QStringLiteral(", "))),
+            fixtureKeys(aloneIds), QByteArray("nospotter"), QStringLiteral("hazards"), variantIds(aloneIds));
     if (!burst.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
-            tr("Cues fire %1 (a Burst hazard), but no Hazard hold is set on this computer: they never "
-               "fire. Set the spotter's Hazard hold in Connections ▸ Control surfaces.")
+            tr("Cues fire %1 (a Burst hazard) with the Board operator among its spotters, but no Hazard hold "
+               "is set on this computer: they never fire. Set Hazard hold in Desk Set-Up ▸ Hazards, or "
+               "give it other spotters in Show Settings ▸ Hazards.")
                 .arg(burst.join(QStringLiteral(", "))),
-            fixtureKeys(ids), QByteArray("hold"), QStringLiteral("fixtures"), variantIds(ids));
+            fixtureKeys(burstIds), QByteArray("hold"), QStringLiteral("hazardkeys"), variantIds(burstIds));
     // A show that fires hazards with no Kill: nothing turns one off at once.
     const QList<quint32> cued = hazardsCued(ctx.doc());
     if (!cued.isEmpty() && (desk == nullptr || !desk->isSet(DeskRecord::HazardKill)))
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Warning,
             tr("Cues fire hazards, but no Hazard kill is set on this computer: the spotter has nothing "
-               "that turns them all off at once. Set it in Connections ▸ Control surfaces."),
-            fixtureKeys(cued), QByteArray("kill"), QStringLiteral("fixtures"), variantIds(cued));
+               "that turns them all off at once. Set it in Desk Set-Up ▸ Hazards."),
+            fixtureKeys(cued), QByteArray("kill"), QStringLiteral("hazardkeys"), variantIds(cued));
     if (!running.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
-            tr("Cues fire %1 (a Running hazard), but no Hazard arm is set on this computer: they never "
-               "fire. Set the spotter's Hazard arm in Connections ▸ Control surfaces.")
+            tr("Cues fire %1 (a Running hazard) with the Board operator among its spotters, but no Hazard arm "
+               "is set on this computer: they never fire. Set Hazard arm in Desk Set-Up ▸ Hazards, or "
+               "give it other spotters in Show Settings ▸ Hazards.")
                 .arg(running.join(QStringLiteral(", "))),
-            fixtureKeys(ids), QByteArray("arm"), QStringLiteral("fixtures"), variantIds(ids));
+            fixtureKeys(runningIds), QByteArray("arm"), QStringLiteral("hazardkeys"), variantIds(runningIds));
     if (!unheld.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
-            tr("Cues fire %1, but that spotter has no hold: a show has at most %2 spotters, so it never "
-               "fires. Give it to one of the first %2 spotters on the Hazards tab.")
+            tr("Cues fire %1, but that spotter has no hold: a show has at most %2 spotters (the first %2 "
+               "in the list), or the spotter is gone, so it never fires. Remove a spotter or change its "
+               "spotters in Show Settings ▸ Hazards.")
                 .arg(unheld.join(QStringLiteral(", "))).arg(OutputRuleKeeper::kMaxSpotters),
-            fixtureKeys(unheldIds), QByteArray("nohold"), QStringLiteral("fixtures"), variantIds(unheldIds));
+            fixtureKeys(unheldIds), QByteArray("nohold"), QStringLiteral("hazards"), variantIds(unheldIds));
     /* Spotters' phones with no show PIN: anyone on the show Wi-Fi who opens
        the spotter page could hold a hazard for them. */
     if (!phoned.isEmpty() && (ctx.doc()->operateSettings() == nullptr || !ctx.doc()->operateSettings()->hasPin()))
@@ -1172,7 +1200,7 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
             tr("%1 held from a spotter's phone, but the show has no PIN: anyone on the show Wi-Fi who "
                "opens the spotter page could hold it. Give the show a PIN (Show Settings).")
                 .arg(phoned.join(QStringLiteral(", "))),
-            fixtureKeys(phonedIds), QByteArray("phonepin"), QStringLiteral("fixtures"), variantIds(phonedIds));
+            fixtureKeys(phonedIds), QByteArray("phonepin"), QStringLiteral("hazards"), variantIds(phonedIds));
 }
 
 /* Third review N7: a hazard takes only its cue's own level -- an effect on

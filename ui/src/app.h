@@ -741,8 +741,10 @@ public:
      *  save the open one first (false on Cancel, or when it can't be read).
      *  Save asks for a name, so the template itself is never written. */
     bool newFromTemplate(const QString &resource);
-    /** File ▸ Show Settings (Design only). */
-    void openShowSettings();
+    /** File ▸ Show Settings, on @p page (ShowSettingsDialog::Page: 0
+     *  General, 1 Hazards). Design only, except the Hazards tab, which
+     *  opens read-only in Operate. */
+    void openShowSettings(int page = 0);
 public:
     /** Make Student Handout: write a copy of the show for students (Teaching
      *  on, the PIN, practice venues left out). The open show, its file name

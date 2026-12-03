@@ -777,6 +777,56 @@ void HotPath_Test::whoLetGoAddsNoAllocationPerFrame()
    replaced, its running fade read (GenericFader::runningFade()) and kept --
    adds no faders and no channels, keeps the fade going, and the fade read
    allocates nothing. */
+void HotPath_Test::aSpotterListGateReadsAtomicsOnly()
+{
+    // The Board operator and 15 phones, every one on the hazard's list.
+    const int n = 16;
+    std::atomic<bool> held[n];
+    std::atomic<qint64> lease[n];
+    std::atomic<quint32> grant { 7 }, epoch { 7 };
+    std::atomic<qint64> deadline { -1 };
+    FaderGate one[n];
+    const FaderGate *others[n] = {};
+    for (int i = 0; i < n; ++i)
+    {
+        held[i].store(true);
+        lease[i].store(FaderGate::nowMs() + 60000);
+        one[i].flag = &held[i];
+        one[i].grant = &grant;
+        one[i].epoch = &epoch;
+        one[i].deadline = &deadline;
+        one[i].lease = i == 0 ? nullptr : &lease[i];
+        if (i > 0)
+            others[i - 1] = &one[i];
+    }
+    FaderGate all = one[0];
+    all.also = others;
+    all.alsoCount = n - 1;
+    QVERIFY(all.open());
+    bool sink = true;
+    const long allocs = allocationsIn([&]() {
+        for (int i = 0; i < 10000; ++i)
+            sink = all.open() && sink;
+    });
+    QVERIFY(sink);
+    QCOMPARE(allocs, 0L);
+    // Any one let go: closed. Back: open again.
+    held[9].store(false);
+    QVERIFY(!all.open());
+    held[9].store(true);
+    QVERIFY(all.open());
+    // Any one phone's lease run out: closed, and latched so.
+    lease[15].store(FaderGate::nowMs() - 1);
+    QVERIFY(!all.open());
+    QCOMPARE(lease[15].load(), FaderGate::kLeaseLapsed);
+    lease[15].store(FaderGate::nowMs() + 60000);
+    // A step, a Kill or a stop moves the epoch on: closed.
+    epoch.fetch_add(1);
+    QVERIFY(!all.open());
+    const double ns = nsPerOp([&]() { sink = all.open() && sink; }, 200000);
+    qInfo("a 16-spotter gate: %.1f ns a read", ns);
+}
+
 void HotPath_Test::aBeamSizeReaimAddsNoFadersAndReadsFadesFree()
 {
     // Four movers of the mixed rig's kind, on a universe of their own.

@@ -143,6 +143,12 @@ private slots:
      *  holds: its press in flight is refused until an up, and no other
      *  phone is left on "held elsewhere". */
     void aReopenedShowWantsEachPhoneLifted();
+    /** Hazard workflow H1 (board Q411/Q412): a spotter on a Running
+     *  hazard's list ARMs it from the phone (PIN first; kept by the beats;
+     *  let go with the page), the phone follows a rename on the console,
+     *  shows who else is on a hazard's list, and its KILL turns every
+     *  hazard off and disarms. */
+    void aSpotterPhoneArmsKillsAndFollowsARename();
 
     /* The focus remote and the gamepad (Steam Deck, phone) */
     void theFocusPageIsServed();

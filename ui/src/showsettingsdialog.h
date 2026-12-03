@@ -22,11 +22,14 @@
 
 #include <QDialog>
 #include <QStringList>
+#include <functional>
 
 class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QTabWidget;
+class HazardSettingsPage;
 class Doc;
 
 /** What Make Student Handout writes: a copy of the show for students. */
@@ -54,9 +57,10 @@ struct HandoutOptions
 
 /**
  * File ▸ Show Settings: settings saved with the show that aren't about
- * its patch or its cues. Today the Operate ones: open the show in
- * Operate, and a PIN that going back to Design asks for (Teaching mode
- * will add its own here). Changes apply on OK.
+ * its patch or its cues. Two tabs: General (open in Operate, the PIN,
+ * Teaching mode) and Hazards (hazard workflow H1, board Q406: the show's
+ * spotters and who holds each hazard, HazardSettingsPage). Changes apply
+ * on OK. In Operate only the Hazards tab opens, read-only.
  */
 class ShowSettingsDialog final : public QDialog
 {
@@ -67,7 +71,19 @@ public:
      *  layout's plain minimum says. */
     QSize minimumSizeHint() const override;
 
-    explicit ShowSettingsDialog(Doc *doc, QWidget *parent = nullptr);
+    enum Page { General, Hazards };
+    explicit ShowSettingsDialog(Doc *doc, QWidget *parent = nullptr, Page page = General);
+
+    QTabWidget *tabs() const { return m_tabs; }
+    HazardSettingsPage *hazardsPage() const { return m_hazards; }
+
+    /** Open Show Settings on @p page: every hazard surface (the footer
+     *  chip, the Run tab, Fixture Properties, Show Review, Desk Set-Up)
+     *  opens the Hazards tab this way. The app's opener runs it (modal,
+     *  then a handout or reset it asked for); with none (tests), a dialog
+     *  is shown and returned. */
+    static ShowSettingsDialog *openPage(Doc *doc, QWidget *parent, Page page);
+    static void setOpener(const std::function<void(QWidget *, Page)> &opener);
 
     /** The PIN the dialog will set on OK: empty for none. */
     bool pinWillBeSet() const { return !m_newPinHash.isEmpty(); }
@@ -136,6 +152,8 @@ private:
     bool m_handoutRequested = false;
     bool m_resetRequested = false;
     QPushButton *m_reset;
+    QTabWidget *m_tabs = nullptr;
+    HazardSettingsPage *m_hazards = nullptr;
     QLabel *m_pinText;
     QPushButton *m_setPin;
     QPushButton *m_removePin;
