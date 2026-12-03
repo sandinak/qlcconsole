@@ -350,9 +350,11 @@ public:
      *  scene plays (the bake's own match), so layerScene() -- and what
      *  asks it: whether a GO only tracks an effect through, Why is it on,
      *  the Workbench -- answers before the first edit as after it.
-     *  Nothing is made or changed. Doc::loadXML() calls it; layerScene()
-     *  too, the first time, if nothing did. */
-    void learnLayerScenes() const;
+     *  Nothing is made or changed. Doc::loadXML() calls it with @a fresh
+     *  once the whole show is read (a map learnt earlier in the load, by
+     *  a listener asking layerScene(), is thrown away); layerScene() too,
+     *  the first time, if nothing did. */
+    void learnLayerScenes(bool fresh = false) const;
     /** The layers @a target's @a key is ONE effect / ONE formation with in
      *  cue @a cueId (itself included; fewer than two: on its own). */
     QList<ShowTree::Target> spanMembers(quint32 cueId, const ShowTree::Target &target,

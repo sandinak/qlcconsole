@@ -2928,12 +2928,13 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
        from a damaged file: a bake of the part of the tree that was read
        would delete what the cues of the lost part play. The mark stays
        (webEdited()), so the app says the cues were not rebuilt. */
-    if (!doc.hasError())
-        m_showTree->rebuildWebEdits();
-    /* Which scene each cue's layer plays, found again now rather than at
-       the first GO (a GO that only tracks a Once effect through must know
-       it does; ShowTreeController::learnLayerScenes()). */
-    m_showTree->learnLayerScenes();
+    /* Which scene each cue's layer plays, found again now that every
+       function is read and post-loaded, rather than at the first GO (a GO
+       that only tracks a Once effect through must know it does;
+       ShowTreeController::learnLayerScenes()). Afresh: a listener may have
+       asked during the load, before postLoad(). A rebuild just baked it. */
+    if (doc.hasError() || !m_showTree->rebuildWebEdits())
+        m_showTree->learnLayerScenes(true);
 
     /* An object's lock is its own again, beside its layer's: a show from
        when it only mirrored the layer is put right, and its "Locked" layer

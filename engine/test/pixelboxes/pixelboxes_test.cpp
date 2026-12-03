@@ -854,4 +854,65 @@ void PixelBoxes_Test::aPersistentOnceBreathesAgainOnTheNextRun()
     }
 }
 
+void PixelBoxes_Test::aOnceBreatheTrackedIntoANewColourStaysDone_data()
+{
+    QTest::addColumn<bool>("persist");
+    QTest::newRow("Persist") << true;
+    QTest::newRow("not Persist") << false;
+}
+
+void PixelBoxes_Test::aOnceBreatheTrackedIntoANewColourStaysDone()
+{
+    QFETCH(bool, persist);
+    QVERIFY(breatheOnTheStepTops(1.0, 1));
+    QLCPalette *b = m_doc->palette(palette(QStringLiteral("Breathe")));
+    QVERIFY(b != nullptr);
+    b->setPersistent(persist);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->listOfCue(m_cue)->id;
+    const quint32 red = st->addCue(listId, 0, QStringLiteral("Red"));
+    QVERIFY(red != 0);
+    const Target tops = groupTarget(group("StepTops"));
+    const quint32 layer = st->addLayer(red, tops);
+    QVERIFY(st->setLayerLook(red, layer, st->lookForPalette(palette("Red"))));
+    // Another scene: the breathe's engine changes hands at the GO.
+    QVERIFY(st->layerScene(m_cue, tops) != Function::invalidId());
+    QVERIFY(st->layerScene(red, tops) != Function::invalidId());
+    QVERIFY(st->layerScene(red, tops) != st->layerScene(m_cue, tops));
+
+    // The whole fixture, whatever colour: the breath's floor is 5% of 20%.
+    const auto level = [this]() {
+        int most = 0;
+        for (char c : sends("US Step 1 Top SR", 0, kTopWhite + 1))
+            most = qMax(most, int(uchar(c)));
+        return most;
+    };
+    go();
+    int top = 0;
+    QElapsedTimer since;
+    since.start();
+    while (since.elapsed() < 1400)
+    {
+        run(20);
+        top = qMax(top, level());
+    }
+    QVERIFY2(top > kTwentyPercent / 2, qPrintable(QString("it breathed: %1").arg(top)));
+    const int floor = level();
+    QVERIFY2(floor <= 4, qPrintable(QString("done, on its floor: %1").arg(floor)));
+
+    go();                                           // Red: tracks the breathe through
+    int after = 0;
+    for (int i = 0; i < 30; ++i)
+    {
+        run(20);
+        after = qMax(after, level());
+    }
+    /* Known, not from this change (review NIT 5): a Once that does not
+       Persist is let go with its scene and made afresh for the next one,
+       so it breathes again. Pinned here: an XPASS says it was fixed. */
+    if (!persist)
+        QEXPECT_FAIL("", "a non-Persist Once is made afresh with the new scene and breathes again", Continue);
+    QVERIFY2(after <= 4, qPrintable(QString("the 600 ms after the GO rose to %1").arg(after)));
+}
+
 QTEST_MAIN(PixelBoxes_Test)

@@ -3431,17 +3431,22 @@ quint32 ShowTreeController::layerScene(quint32 cueId, const Target &target) cons
     return m_layerScenes.value(layerKey(cueId, target), Function::invalidId());
 }
 
-void ShowTreeController::learnLayerScenes() const
+void ShowTreeController::learnLayerScenes(bool fresh) const
 {
     /* As bake() finds a layer's scene again (by what it plays), without
        making or changing anything: a show just opened has its functions
        as saved and none of the bake's map, and with no map a GO onto a cue
        that only tracks a Once effect through started it over (his show,
        2026-12-03: AT-Washes' breathe from every cue on). */
-    if (m_layerScenesKnown)
+    ShowTreeController *self = const_cast<ShowTreeController *>(this);
+    if (fresh)
+    {
+        self->m_layerScenes.clear();
+        self->m_spanMembers.clear();
+    }
+    else if (m_layerScenesKnown)
         return;
     m_layerScenesKnown = true;
-    ShowTreeController *self = const_cast<ShowTreeController *>(this);
     if (m_productions.isEmpty() || m_generatedScenes.isEmpty())
         return;
 
