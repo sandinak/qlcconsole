@@ -104,7 +104,7 @@ function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=c
 function linked(){return !!ws&&ws.readyState===1&&heard>=0&&performance.now()-heard<QUIET}
 /* The button says, in words, what a touch does now. */
 function label(){var h=$('hold'),ok=linked();
- $('nolink').className=ok?'':'show';
+ $('nolink').className=ok?'':'show';$('dot').className=ok?'on':'';
  var off=!ok?'NO LINK':st.elsewhere?'HELD ELSEWHERE':st.pin?'LOCKED':'';
  h.disabled=off!=='';
  if(off!==''){if(down)lift();h.className='';h.textContent=off}
