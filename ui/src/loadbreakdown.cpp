@@ -86,9 +86,6 @@ void LoadBreakdown::refresh()
         adjustSize();
         return;
     }
-    double sum = 0;
-    for (const MasterTimer::FunctionCost &c : costs)
-        sum += c.msPerTick;
     m_head->setText(tr("Heaviest running functions, ms per %1 ms tick (click to open):").arg(int(budget)));
     for (const MasterTimer::FunctionCost &c : costs)
     {
