@@ -21,8 +21,10 @@
 #include <QDateTime>
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstring>
+#include <map>
 
 #include "tempodetect.h"
 #include "waveformpeaks.h"
@@ -232,7 +234,7 @@ void TempoDetector::endFrame()
  * The tempo of an envelope
  *****************************************************************************/
 
-TempoResult TempoDetector::analyse(const std::vector<float> &o, int beatsPerBar)
+TempoResult TempoDetector::analyseWhole(const std::vector<float> &o, int beatsPerBar)
 {
     TempoResult res;
     const int N = int(o.size());
@@ -373,6 +375,499 @@ TempoResult TempoDetector::analyse(const std::vector<float> &o, int beatsPerBar)
     }
     const double downbeat = phase + (k0 + bar) * P;
     res.downbeatMs = qint32(std::lround(downbeat * 1000.0 / FramesPerSecond));
+    res.steady = true;
+    return res;
+}
+
+/*****************************************************************************
+ * The tempo map of an envelope
+ *****************************************************************************/
+
+namespace
+{
+/** Beats in a tracked bar (whatever the song's bar is) */
+const int kChunkBeats = 4;
+/** A bar's beat is clear from this strength (its comb over the mean), and
+ *  moves the tempo fully from kFullStrength */
+const double kClearStrength = 2.0;
+const double kFullStrength = 5.0;
+/** How far a bar's period may move from the one before (4 %, in 0.5 %) */
+const double kPeriodRange = 0.04;
+const double kPeriodStep = 0.005;
+/** The anchor: windows of 8 s every 2 s */
+const int kAnchorFrames = 8 * TempoDetector::FramesPerSecond;
+const int kAnchorHop = 2 * TempoDetector::FramesPerSecond;
+/** The anchor's confidence at least (the tracking checks the rest) */
+const double kAnchorConfidence = 0.3;
+/** A steady part: three clear bars in a row at each end, and at least
+ *  kMinLockedChunks bars, half of all its bars, on the beat followed
+ *  (locked: moved less than kLockedShift frames, 30 ms). Clicks at random
+ *  make a clear bar now and then, but seldom one on the beat before. */
+const double kLockedShift = 6.0;
+const int kMinLockedChunks = 6;
+const double kMinLockedShare = 0.5;
+/** A tempo map bend: at least this many beats from another and from the
+ *  ends, worth this much weighted squared error (frames²), and moving the
+ *  tempo at least this much */
+const double kBendSpacing = 8.0;
+const double kBendGain = 200.0;
+const double kBendMinChange = 0.006;
+const int kMaxBends = 64;
+/** The envelope's first frames (15 ms) are its own start, not the song's */
+const int kStartFrames = 3;
+
+/** The envelope at fractional frame @p t, smoothed over five frames */
+double onsetAt(const std::vector<float> &o, double t)
+{
+    double s = 0.0, w = 0.0;
+    for (int d = -2; d <= 2; d++)
+    {
+        const double tt = t + d;
+        const double fl = std::floor(tt);
+        const long a = long(fl);
+        const double f = tt - fl;
+        double v = 0.0;
+        if (a >= 0 && a + 1 < long(o.size()))
+            v = o[size_t(a)] * (1.0 - f) + o[size_t(a + 1)] * f;
+        const double ww = 3 - std::abs(d);
+        s += v * ww;
+        w += ww;
+    }
+    return s / w;
+}
+
+/** The shift (within @p range frames) and the period (within kPeriodRange
+ *  of @p P) that put kChunkBeats beats from @p T on the strongest onsets,
+ *  and how clear that is: the comb there over its mean across a period */
+void fitChunk(const std::vector<float> &o, double T, double P, double range,
+              double *shift, double *period, double *strength)
+{
+    double best = -1.0;
+    *shift = 0.0;
+    *period = P;
+    const int steps = int(std::lround(kPeriodRange / kPeriodStep));
+    for (int e = -steps; e <= steps; e++)
+    {
+        const double Pc = P * (1.0 + e * kPeriodStep);
+        for (double dl = -range; dl <= range + 1e-9; dl += 0.25)
+        {
+            double s = 0.0;
+            for (int k = 0; k < kChunkBeats; k++)
+                s += onsetAt(o, T + k * Pc + dl);
+            if (s > best)
+            {
+                best = s;
+                *shift = dl;
+                *period = Pc;
+            }
+        }
+    }
+    double total = 0.0;
+    int n = 0;
+    for (double dl = -P / 2.0; dl < P / 2.0; dl += 1.0, n++)
+        for (int k = 0; k < kChunkBeats; k++)
+            total += onsetAt(o, T + k * P + dl);
+    const double mean = (n > 0) ? total / n : 0.0;
+    *strength = (mean > 0.0) ? best / mean - 1.0 : 0.0;
+}
+
+/** A beat's time (frames) as seen in one bar, weighted by its clearness */
+struct BeatSeen
+{
+    double k;
+    double t;
+    double w;
+};
+
+/** Beat time against beat number as one continuous line bent at @p bends:
+ *  the weighted least squares fit of @p seen. Returns the error. */
+double fitLine(const std::vector<BeatSeen> &seen, const std::vector<double> &bends,
+               std::vector<double> *coef)
+{
+    const int K = int(bends.size()) + 2;
+    std::vector<double> A(size_t(K * K), 0.0), b(size_t(K), 0.0), f(size_t(K), 0.0);
+    auto basis = [&](double x)
+    {
+        f[0] = 1.0;
+        f[1] = x;
+        for (size_t q = 0; q < bends.size(); q++)
+            f[2 + q] = std::max(0.0, x - bends[q]);
+    };
+    for (const BeatSeen &s : seen)
+    {
+        basis(s.k);
+        for (int r = 0; r < K; r++)
+        {
+            b[size_t(r)] += s.w * f[size_t(r)] * s.t;
+            for (int c = 0; c < K; c++)
+                A[size_t(r * K + c)] += s.w * f[size_t(r)] * f[size_t(c)];
+        }
+    }
+    for (int r = 0; r < K; r++)
+        A[size_t(r * K + r)] += 1e-9;
+    // Gauss-Jordan with partial pivoting
+    std::vector<double> x = b;
+    for (int c = 0; c < K; c++)
+    {
+        int pv = c;
+        for (int r = c + 1; r < K; r++)
+            if (std::fabs(A[size_t(r * K + c)]) > std::fabs(A[size_t(pv * K + c)]))
+                pv = r;
+        for (int q = 0; q < K; q++)
+            std::swap(A[size_t(c * K + q)], A[size_t(pv * K + q)]);
+        std::swap(x[size_t(c)], x[size_t(pv)]);
+        const double d = A[size_t(c * K + c)];
+        if (std::fabs(d) < 1e-12)
+            continue;
+        for (int r = 0; r < K; r++)
+        {
+            if (r == c)
+                continue;
+            const double fc = A[size_t(r * K + c)] / d;
+            if (fc == 0.0)
+                continue;
+            for (int q = 0; q < K; q++)
+                A[size_t(r * K + q)] -= fc * A[size_t(c * K + q)];
+            x[size_t(r)] -= fc * x[size_t(c)];
+        }
+    }
+    for (int c = 0; c < K; c++)
+    {
+        const double d = A[size_t(c * K + c)];
+        x[size_t(c)] = (std::fabs(d) < 1e-12) ? 0.0 : x[size_t(c)] / d;
+    }
+    double err = 0.0;
+    for (const BeatSeen &s : seen)
+    {
+        basis(s.k);
+        double y = 0.0;
+        for (int r = 0; r < K; r++)
+            y += x[size_t(r)] * f[size_t(r)];
+        err += s.w * (s.t - y) * (s.t - y);
+    }
+    *coef = x;
+    return err;
+}
+
+double lineAt(const std::vector<double> &bends, const std::vector<double> &coef, double k)
+{
+    double y = coef[0] + coef[1] * k;
+    for (size_t q = 0; q < bends.size(); q++)
+        y += coef[2 + q] * std::max(0.0, k - bends[q]);
+    return y;
+}
+}
+
+TempoResult TempoDetector::analyse(const std::vector<float> &onset, int beatsPerBar)
+{
+    TempoResult res = analyseMap(onset, beatsPerBar);
+    if (res.steady)
+        return res;
+    // Too short to follow bar by bar (or no steady part found): one tempo
+    // for the whole song, if it has one.
+    TempoResult whole = analyseWhole(onset, beatsPerBar);
+    if (whole.steady)
+    {
+        TempoPoint p;
+        p.ms = whole.downbeatMs;
+        p.bpm = whole.bpm;
+        whole.points.append(p);
+    }
+    return whole;
+}
+
+TempoResult TempoDetector::analyseMap(const std::vector<float> &onset, int beatsPerBar)
+{
+    TempoResult res;
+    const int N = int(onset.size());
+    if (N < kMinFrames)
+        return res;
+    // The first frames rise from nothing whatever the song does: no onset.
+    std::vector<float> o = onset;
+    for (int n = 0; n < kStartFrames && n < N; n++)
+        o[size_t(n)] = 0.0f;
+    beatsPerBar = std::max(1, std::min(beatsPerBar, 16));
+
+    // 1. The anchor: the clearest 8 s (the whole of a shorter song).
+    TempoResult anchor;
+    int anchorAt = 0;
+    int anchorLen = std::min(N, kAnchorFrames);
+    for (int s = 0; s + anchorLen <= N; s += kAnchorHop)
+    {
+        const std::vector<float> sub(o.begin() + s, o.begin() + s + anchorLen);
+        const TempoResult r = analyseWhole(sub, beatsPerBar);
+        if (r.bpm > 0 && r.confidence > anchor.confidence)
+        {
+            anchor = r;
+            anchorAt = s;
+        }
+    }
+    res.bpm = anchor.bpm;
+    res.confidence = anchor.confidence;
+    if (anchor.bpm <= 0 || anchor.confidence < kAnchorConfidence)
+        return res;
+    const double P0 = bpmToFrames(anchor.bpm);
+    double phase = 0.0;
+    {
+        const std::vector<float> sub(o.begin() + anchorAt, o.begin() + anchorAt + anchorLen);
+        foldScore(sub, P0, &phase);
+    }
+    const double anchorT = anchorAt + phase;
+
+    // 2. Follow the beat a bar at a time from the anchor, both ways.
+    const double minP = std::max(bpmToFrames(kMaxBpm), P0 * 0.75);
+    const double maxP = std::min(bpmToFrames(kMinBpm), P0 * 1.33);
+    std::vector<BeatSeen> seen;
+    std::map<long, double> clear;      // a clear bar's first beat -> strength
+    std::map<long, double> locked;     // and those on the beat followed
+    for (int dir = 1; dir >= -1; dir -= 2)
+    {
+        double P = P0;
+        long k = (dir > 0) ? 0 : -kChunkBeats;
+        double T = anchorT + k * P;
+        while (T + (kChunkBeats - 1) * P > 0 && T < N)
+        {
+            double sh = 0.0, Pc = P, st = 0.0;
+            fitChunk(o, T, P, std::min(P / 4.0, 12.0), &sh, &Pc, &st);
+            // Its beats with an onset (at least half the comb's mean)
+            double comb = 0.0;
+            for (int q = 0; q < kChunkBeats; q++)
+                comb += onsetAt(o, T + sh + q * Pc);
+            bool onset[kChunkBeats];
+            int hits = 0;
+            for (int q = 0; q < kChunkBeats; q++)
+            {
+                onset[q] = onsetAt(o, T + sh + q * Pc) >= 0.5 * comb / kChunkBeats;
+                hits += onset[q] ? 1 : 0;
+            }
+            if (st >= kClearStrength && hits >= 2)
+            {
+                // the beats it saw (one with no onset, or outside the
+                // song, says nothing about where the beat is)
+                for (int q = 0; q < kChunkBeats; q++)
+                {
+                    const double t = T + sh + q * Pc;
+                    if (onset[q] == false || t < 0.0 || t >= N)
+                        continue;
+                    BeatSeen b;
+                    b.k = double(k + q);
+                    b.t = t;
+                    b.w = st;
+                    seen.push_back(b);
+                }
+                clear[k] = st;
+                // on the beat followed, with an onset on most of its beats
+                if (std::fabs(sh) < kLockedShift && hits >= kChunkBeats - 1)
+                    locked[k] = st;
+                T += sh;
+                // its period, when most of its beats show it
+                const double pull = (hits < kChunkBeats - 1) ? 0.0
+                                  : 0.5 * std::min(1.0, (st - kClearStrength) / (kFullStrength - kClearStrength));
+                P = std::max(minP, std::min(maxP, (1.0 - pull) * P + pull * Pc));
+            }
+            T += dir * kChunkBeats * P;
+            k += dir * kChunkBeats;
+        }
+    }
+
+    // 3. The steady part: three clear bars in a row at each end, and half
+    // the bars between locked.
+    if (int(locked.size()) < kMinLockedChunks)
+        return res;
+    std::vector<long> ks;
+    for (const auto &c : clear)
+        ks.push_back(c.first);
+    long kFirst = LONG_MIN, kLast = LONG_MIN;
+    for (size_t i = 0; i + 2 < ks.size(); i++)
+        if (ks[i + 1] == ks[i] + kChunkBeats && ks[i + 2] == ks[i] + 2 * kChunkBeats)
+        {
+            kFirst = ks[i];
+            break;
+        }
+    for (size_t i = ks.size(); i-- > 2; )
+        if (ks[i - 1] == ks[i] - kChunkBeats && ks[i - 2] == ks[i] - 2 * kChunkBeats)
+        {
+            kLast = ks[i] + kChunkBeats - 1;
+            break;
+        }
+    if (kFirst == LONG_MIN || kLast == LONG_MIN || kLast < kFirst + 3 * kChunkBeats - 1)
+        return res;
+    {
+        int inSpan = 0;
+        for (const auto &c : locked)
+            if (c.first >= kFirst && c.first <= kLast)
+                inSpan++;
+        const double chunks = double(kLast + 1 - kFirst) / kChunkBeats;
+        if (inSpan < kMinLockedChunks || inSpan < kMinLockedShare * chunks)
+            return res;
+    }
+    std::vector<BeatSeen> span;
+    for (const BeatSeen &b : seen)
+        if (b.k >= kFirst && b.k <= kLast)
+            span.push_back(b);
+    std::sort(span.begin(), span.end(), [](const BeatSeen &a, const BeatSeen &b) { return a.k < b.k; });
+
+    // 4. The tempo map: the fewest bends that fit.
+    std::vector<double> bends, coef;
+    double err = fitLine(span, bends, &coef);
+    std::vector<double> candidates;
+    for (const auto &c : clear)
+        if (c.first >= kFirst + kBendSpacing && c.first <= kLast + 1 - kBendSpacing)
+            candidates.push_back(double(c.first));
+    for (int it = 0; it < kMaxBends; it++)
+    {
+        double bestErr = err, bestBend = 0.0;
+        bool found = false;
+        std::vector<double> c2;
+        for (double c : candidates)
+        {
+            bool near = false;
+            for (double b : bends)
+                near = near || std::fabs(b - c) < kBendSpacing;
+            if (near)
+                continue;
+            std::vector<double> trial = bends;
+            trial.push_back(c);
+            std::sort(trial.begin(), trial.end());
+            const double e = fitLine(span, trial, &c2);
+            if (e < bestErr)
+            {
+                bestErr = e;
+                bestBend = c;
+                found = true;
+            }
+        }
+        if (found == false || err - bestErr < kBendGain)
+            break;
+        bends.push_back(bestBend);
+        std::sort(bends.begin(), bends.end());
+        err = fitLine(span, bends, &coef);
+    }
+    // Bends that hardly move the tempo go: one steady tempo is one point.
+    while (bends.empty() == false)
+    {
+        int weakest = -1;
+        double change = 1e9;
+        double slope = coef[1];
+        for (size_t q = 0; q < bends.size(); q++)
+        {
+            const double after = slope + coef[2 + q];
+            const double c = (slope != 0.0) ? std::fabs(after / slope - 1.0) : 1e9;
+            if (c < change)
+            {
+                change = c;
+                weakest = int(q);
+            }
+            slope = after;
+        }
+        if (change >= kBendMinChange)
+            break;
+        bends.erase(bends.begin() + weakest);
+        err = fitLine(span, bends, &coef);
+    }
+    if (coef.size() < 2 || coef[1] <= 0.0)
+        return res;
+
+    // 5. Where the steady beat starts: its first beat with an onset, going
+    // back into a bar too short to show the beat (the song's first beats).
+    const long kStart = kFirst - (kChunkBeats - 1);
+    std::vector<double> onBeat;
+    for (long k = kStart; k <= kLast; k++)
+        onBeat.push_back(localMax(o, lineAt(bends, coef, double(k)), 2));
+    std::vector<double> sortedOn(onBeat.begin() + (kFirst - kStart), onBeat.end());
+    std::sort(sortedOn.begin(), sortedOn.end());
+    const double medianOn = sortedOn[sortedOn.size() / 2];
+    auto entryOk = [&](long k)
+    {
+        return lineAt(bends, coef, double(k)) >= 0.0 && onBeat[size_t(k - kStart)] >= 0.3 * medianOn;
+    };
+    long kEntry = kFirst;
+    if (entryOk(kEntry))
+    {
+        while (kEntry > kStart && entryOk(kEntry - 1))
+            kEntry--;
+    }
+    else
+    {
+        while (kEntry < kLast && entryOk(kEntry) == false)
+            kEntry++;
+    }
+    // A beat right at the file's start (its first frames show no onset)
+    {
+        const double before = lineAt(bends, coef, double(kEntry - 1));
+        if (before >= -1.0 && before < kStartFrames)
+            kEntry--;
+    }
+
+    // 6. The first downbeat: the entry, moved to the bar position whose
+    // beats are clearly the loudest.
+    std::vector<double> accent(size_t(beatsPerBar), 0.0);
+    std::vector<int> counted(size_t(beatsPerBar), 0);
+    for (long k = kEntry; k <= kLast; k++)
+    {
+        if (lineAt(bends, coef, double(k)) < kStartFrames)
+            continue;
+        const size_t j = size_t((k - kEntry) % beatsPerBar);
+        accent[j] += (k >= kStart) ? onBeat[size_t(k - kStart)] : 0.0;
+        counted[j]++;
+    }
+    int bar = 0;
+    for (int j = 0; j < beatsPerBar; j++)
+    {
+        if (counted[size_t(j)] > 0)
+            accent[size_t(j)] /= counted[size_t(j)];
+        if (accent[size_t(j)] > accent[size_t(bar)] * 1.5)
+            bar = j;
+    }
+    const long kDown = kEntry + bar;
+
+    // The points: the steady start, then each bend, at its beat.
+    auto toMs = [](double frames) { return qint32(std::lround(frames * 1000.0 / FramesPerSecond)); };
+    auto bpmAfter = [&](double k) { return framesToBpm(lineAt(bends, coef, k + 1.0) - lineAt(bends, coef, k)); };
+    TempoPoint first;
+    first.ms = toMs(lineAt(bends, coef, double(kEntry)));
+    first.bpm = bpmAfter(double(kEntry));
+    res.points.append(first);
+    for (double b : bends)
+    {
+        if (b <= double(kEntry))
+        {
+            res.points[0].bpm = bpmAfter(double(kEntry));
+            continue;
+        }
+        TempoPoint p;
+        p.ms = toMs(lineAt(bends, coef, b));
+        p.bpm = bpmAfter(b);
+        res.points.append(p);
+    }
+    res.steadyFromMs = first.ms;
+    const double downFrames = lineAt(bends, coef, double(kDown));
+    res.downbeatMs = toMs(downFrames);
+    res.bpm = bpmAfter(double(kDown));
+
+    // How much of the strong onsets' strength in the steady part is on its
+    // beats (as analyseWhole's confidence)
+    {
+        const double from = lineAt(bends, coef, double(kEntry)) - 2.0;
+        const double to = lineAt(bends, coef, double(kLast)) + 2.0;
+        double on = 0.0, all = 0.0;
+        for (int n = std::max(1, int(from)); n + 1 < N && n <= int(to); n++)
+        {
+            if (!(o[size_t(n)] > o[size_t(n - 1)] && o[size_t(n)] >= o[size_t(n + 1)]))
+                continue;
+            if (o[size_t(n)] < 0.25 * medianOn)
+                continue;
+            all += o[size_t(n)];
+            // the nearest beat: the line is monotonic, search near n
+            double kk = double(kEntry) + (n - from) / std::max(1.0, (to - from)) * double(kLast - kEntry);
+            for (int it = 0; it < 4; it++)
+                kk += (n - lineAt(bends, coef, kk)) / std::max(1.0, bpmToFrames(bpmAfter(std::floor(kk))));
+            const double d = n - lineAt(bends, coef, std::round(kk));
+            if (std::fabs(d) <= kOnBeatFrames)
+                on += o[size_t(n)];
+        }
+        res.confidence = (all > 0.0) ? on / all : 0.0;
+    }
     res.steady = true;
     return res;
 }

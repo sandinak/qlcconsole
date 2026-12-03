@@ -120,6 +120,7 @@ private:
     /** detectTempo() asked, and whether its result replaces a manual one */
     bool m_tempoWanted = false;
     bool m_tempoReplaceManual = false;
+    int m_tempoBeatsPerBar = 4;
     QAction *m_tempoAction = nullptr;
 };
 

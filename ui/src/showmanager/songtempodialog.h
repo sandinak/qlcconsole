@@ -31,6 +31,7 @@ class AudioItem;
 class QDoubleSpinBox;
 class QPushButton;
 class QLabel;
+class QTreeWidget;
 
 /** @addtogroup ui_functions
  * @{
@@ -41,6 +42,12 @@ class QLabel;
  * the beats per minute and the first downbeat, found in the audio or set
  * by hand -- typed, tapped (Tap), halved or doubled. A value set by hand
  * wins over a later detection.
+ *
+ * Its tempo map (Q400): the tempo points found across the song (where the
+ * steady beat starts, and each place the tempo moves), listed with any
+ * intro that has no steady beat. Pick a point to type or tap its tempo;
+ * Add at Playhead sets a point by hand, Remove takes one away. A point set
+ * by hand stays when the song is listened to again.
  */
 class SongTempoDialog final : public QDialog
 {
@@ -56,8 +63,24 @@ public:
     /** The item's values to start from */
     void setTempo(double bpm, qint32 downbeatMs, ShowFunction::TempoSource source);
 
+    /** The item's tempo map to start from (ShowFunction::tempoPoints) */
+    void setTempoMap(const QVector<TempoPoint> &points, qint32 steadyFromMs);
+
+    /** The song's tempo at its first downbeat (0: none) */
     double bpm() const;
     qint32 downbeatMs() const;
+    /** The tempo map as it stands (empty: the one tempo, bpm()) */
+    QVector<TempoPoint> points() const { return m_points; }
+    qint32 steadyFromMs() const { return m_steadyFrom; }
+
+    /** Add a point set by hand at @p ms from the song's start, at the tempo
+     *  playing there; it becomes the point picked. False: no tempo yet. */
+    bool addPoint(qint32 ms);
+    /** Remove the point picked (the map's row @p row) */
+    void removePoint(int row);
+    /** The point the Tempo field edits (-1: none, the one tempo) */
+    int currentPoint() const { return m_current; }
+    void setCurrentPoint(int index);
     ShowFunction::TempoSource source() const { return m_source; }
 
     /** A tap at @p ms (the Tap button's clock): from the second tap on, the
@@ -83,6 +106,10 @@ private slots:
 private:
     void setValues(double bpm, qint32 downbeatMs);
     void updateStatus();
+    /** The map's list again, the picked point selected */
+    void refreshMap();
+    /** "1:02.350" from ms */
+    static QString timeText(qint32 ms);
 
     QString m_path;
     TempoService::DecoderFactory m_makeDecoder;
@@ -101,6 +128,13 @@ private:
     QPushButton *m_hereButton;
     QPushButton *m_detectButton;
     QLabel *m_status;
+    QTreeWidget *m_mapList;
+    QPushButton *m_addPointButton;
+    QPushButton *m_removePointButton;
+
+    QVector<TempoPoint> m_points;
+    qint32 m_steadyFrom = 0;
+    int m_current = -1;
 
     QElapsedTimer m_tapClock;
     QList<qint64> m_taps;

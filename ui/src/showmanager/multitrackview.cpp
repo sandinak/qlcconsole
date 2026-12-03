@@ -936,8 +936,9 @@ void MultiTrackView::beatGridAt(quint32 ms, double *beatMs, double *originMs, in
         bar = qMax(1, m_header->getTimeHit());
         if (const ShowSongTempo *t = Show::songTempoAt(m_songTempos, ms))
         {
-            beat = t->beatMs();
-            origin = t->originMs;
+            // the beat there, and the line of it at or before ms
+            beat = t->beatMsAt(ms);
+            origin = t->msAtBeat(std::floor(t->beatAt(ms)));
         }
     }
     if (beatMs != NULL)
@@ -953,18 +954,37 @@ quint32 MultiTrackView::snapToDivision(quint32 ms) const
     double beat = 0, origin = 0;
     int bar = 4;
     beatGridAt(ms, &beat, &origin, &bar);
-    double step = beat;
+    double steps = 1.0;     // in beats
     switch (m_snapDivision)
     {
-        case SnapBar: step = beat * bar; break;
-        case SnapHalf: step = beat / 2.0; break;
-        case SnapQuarter: step = beat / 4.0; break;
+        case SnapBar: steps = bar; break;
+        case SnapHalf: steps = 0.5; break;
+        case SnapQuarter: steps = 0.25; break;
         default: break;
     }
+    // A song with its own tempo: on its beats, through its tempo map (a
+    // bar counts from its first downbeat).
+    if (m_header != NULL && m_header->getTimeDivisionType() != Show::Time)
+    {
+        if (const ShowSongTempo *t = Show::songTempoAt(m_songTempos, ms))
+        {
+            if (beat * steps < 1.0)
+                return ms;
+            double b = std::round(t->beatAt(ms) / steps) * steps;
+            double at = t->msAtBeat(b);
+            // a song's first line may be before its start: never before 0
+            while (at < 0.0)
+            {
+                b += steps;
+                at = t->msAtBeat(b);
+            }
+            return quint32(std::llround(at));
+        }
+    }
+    const double step = beat * steps;
     if (step < 1.0)
         return ms;
     double t = origin + std::round((double(ms) - origin) / step) * step;
-    // a song's first line may be before its start: never before 0
     if (t < 0.0)
         t += step * std::ceil(-t / step);
     return quint32(std::llround(t));
@@ -980,7 +1000,8 @@ void MultiTrackView::refreshSongTempos()
     bool same = songs.count() == m_songTempos.count();
     for (int i = 0; same && i < songs.count(); i++)
         same = songs[i].start == m_songTempos[i].start && songs[i].end == m_songTempos[i].end
-               && songs[i].bpm == m_songTempos[i].bpm && songs[i].originMs == m_songTempos[i].originMs;
+               && songs[i].bpm == m_songTempos[i].bpm && songs[i].originMs == m_songTempos[i].originMs
+               && songs[i].map == m_songTempos[i].map;
     if (same)
         return;
     m_songTempos = songs;

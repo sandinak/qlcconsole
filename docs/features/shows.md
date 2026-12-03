@@ -141,25 +141,32 @@ screen, so a 5-minute song stays smooth.
 
 An audio file put on the timeline (the toolbar's audio button, ⌘A, or a drop
 from Finder) is listened to in the background, the way the waveform is
-built: the app finds the song's tempo and where its first downbeat (bar 1,
-beat 1) falls, and keeps them on the clip, saved with the show. The clip
-says what it found in its top right corner: **128 BPM**, **128 BPM (set)**
-for one you set, or **No steady tempo** (a song that speeds up and slows
-down, speech, silence). While the playhead is inside the song:
+built: the app finds the song's **tempo map** and where its first downbeat
+(bar 1, beat 1) falls, and keeps them on the clip, saved with the show. A
+recording seldom holds one tempo: like a DAW's tempo track, the map follows
+the beat a bar at a time across the song and puts a tempo point wherever it
+moves, and the bars are counted on through each change (they never jump).
+An intro with no drums has no steady beat: the map starts where the beat
+comes in, and the intro is counted back on that first tempo. The clip says
+what it found in its top right corner: **128 BPM**, **118–124 BPM** for a
+tempo that moves, **128 BPM (set)** for one you set, or **No steady tempo**
+(speech, silence, a song with no beat to follow). While the playhead is
+inside the song:
 
 - the **position** counts the song's bars, from its first downbeat;
-- the **count-in** and the **click** run at its tempo;
+- the **count-in** and the **click** run at its tempo there;
 - the **ruler** and the grid under it mark its beats and bars (a blue strip
   along the foot of the ruler shows where), when the Time division is a BPM
   one;
-- **Snap** puts items on its beats.
+- **Snap** puts items on its beats, where the tempo map puts them.
 
 Outside any song the show's own Time division and BPM count, as before; so
 does a song with no steady tempo.
 
 A speed master set to follow the **Show timeline** (Beat ▸ Speed Masters…)
-beats on the song's beats while the playhead is in it, so effects on that
-master keep time with the song.
+beats on the song's beats while the playhead is in it, through its tempo
+map, so effects on that master keep time with the song when it speeds up
+or slows down.
 
 **Right-click the clip ▸ Song Tempo…** to check or change it:
 
@@ -170,14 +177,25 @@ master keep time with the song.
   the song. **At the Playhead**: put the playhead on the first downbeat
   first, then press it.
 - **Find in the Audio** — listen to the song again.
+- **Tempo map** — each tempo point (**From** where in the song, its
+  **Tempo**, *found* or *by hand*), after a **Free** line for an intro with
+  no steady beat. Pick a point and **Tempo**, **Tap** set its tempo (by
+  hand); **½×** and **2×** halve or double the whole map. **Add at
+  Playhead**: put the playhead where the tempo changes, press it, then type
+  or tap the tempo from there on. **Remove** takes the picked point away.
 
-A tempo you type, tap, halve or double is **set by hand** and wins: the song
-is never listened to over it, unless you press **Find in the Audio**. Set the
-tempo to 0 to count the show's tempo in the song. Each change is one ⌘Z.
+A tempo or point you type, tap, halve or double is **set by hand** and wins:
+the song is never listened to over it, unless you press **Find in the
+Audio**, and even then the points you set stay (a point found within a beat
+before to a bar after one you set gives way). Set the tempo to 0 to count
+the show's tempo in the song. Each change is one ⌘Z.
 
-How it listens: the song's loudness rises (its onsets) in four bands, the
-tempo whose beats line up with them best between 50 and 220 BPM, nearer
-120 when two fit (a song at 70 also fits 140), checked over the whole song.
+How it listens: the song's loudness rises (its onsets) in four bands; the
+clearest 8 seconds give the tempo (the one whose beats line up with them
+best between 50 and 220 BPM, nearer 120 when two fit: a song at 70 also
+fits 140); from there the beat is followed a bar at a time to both ends,
+each bar's beats put on its strongest onsets; then the fewest tempo points
+that fit every beat make the map (a change of less than 0.6 % is not one).
 It is our own code and needs no internet.
 
 Markers are the timeline's own sections. The Show Tree has its own: a cue

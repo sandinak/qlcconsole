@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "qlcui_export.h"
+#include "showsongtempo.h"
 
 class AudioDecoder;
 
@@ -46,28 +47,43 @@ struct TempoResult
     qint32 downbeatMs = 0;
     /** How much of the song's onset strength sits on the beat grid, 0..1 */
     double confidence = 0;
+    /** The tempo map (ms from the file's start -> BPM, each until the
+     *  next): the first point where the steady beat starts, one more where
+     *  the tempo moves. Empty when not steady. */
+    QVector<TempoPoint> points;
+    /** Where the steady beat starts, ms (before it: an intro with no steady
+     *  beat, counted on the first tempo) */
+    qint32 steadyFromMs = 0;
 };
 Q_DECLARE_METATYPE(TempoResult)
 
 /**
- * The tempo of a song and where its first downbeat falls, from the decoded
- * audio (the same decoders as the waveform and the playback). Our own code:
+ * The tempo map of a song and where its first downbeat falls, from the
+ * decoded audio (the same decoders as the waveform and the playback). Our
+ * own code:
  *
  * 1. An onset strength envelope at 200 frames a second (5 ms): the mono mix
  *    split into four bands by one-pole filters, each band's log power per
  *    frame, and the sum of each band's rise over the highest of its last
  *    four frames (so a low note's ripple is not an onset).
- * 2. The tempo: the envelope's autocorrelation over 50..220 BPM, weighted
- *    towards 120 BPM by a log-normal prior (a click at 70 BPM is also one at
- *    140; the prior picks the one people tap), then refined to a hundredth
- *    of a frame by folding the whole envelope at each candidate period
- *    around it: the period whose fold has the sharpest peak wins, and the
- *    peak is the beat's phase.
- * 3. Steady or not: the share of the strong onsets' strength within 30 ms
- *    of a beat. Below a threshold (rubato, speech, silence) there is no
- *    steady tempo and the show's own is used.
- * 4. The first downbeat: the beat nearest the first strong onset, moved to
- *    the bar position whose beats are loudest when one clearly is.
+ * 2. An anchor: the 8 s stretch whose tempo is clearest (the envelope's
+ *    autocorrelation over 50..220 BPM under a log-normal prior around 120,
+ *    refined by folding the stretch at each candidate period, with a twice-
+ *    as-fast check), and its beat's phase.
+ * 3. The beat followed from the anchor to both ends a bar (four beats) at a
+ *    time: the shift and the period (within 4 %) that put the bar's beats on
+ *    the strongest onsets. A bar with no clear beat (a break, an intro) is
+ *    passed on the tempo it had; a clear one moves it (the stronger, the
+ *    more), so a song that drifts is followed.
+ * 4. The steady part: from the first three clear bars in a row to the last
+ *    three. Before it is an intro with no steady beat (marked free, counted
+ *    on the first tempo); none: no steady tempo.
+ * 5. The tempo map: the beat times as a continuous line of beat number
+ *    against time with as few bends as fit (a bend where the tempo moves;
+ *    those that move it less than 0.6 % dropped), weighted by each bar's
+ *    clearness, so the bars never jump at a change.
+ * 6. The first downbeat: the first beat of the steady part with an onset,
+ *    moved to the bar position whose beats are clearly the loudest.
  *
  * Runs anywhere (no Qt event loop); the TempoService runs it on the global
  * thread pool, never on the GUI thread.
@@ -85,9 +101,13 @@ public:
     /** The onset envelope so far */
     const std::vector<float> &envelope() const { return m_onset; }
 
-    /** The tempo of an onset envelope (FramesPerSecond), counting
+    /** The tempo map of an onset envelope (FramesPerSecond), counting
      *  @p beatsPerBar beats in a bar for the downbeat */
     static TempoResult analyse(const std::vector<float> &onset, int beatsPerBar = 4);
+    /** One tempo for a whole envelope (the anchor's): the strongest period
+     *  and its confidence; steady and the downbeat as analyse() did before
+     *  the map */
+    static TempoResult analyseWhole(const std::vector<float> &onset, int beatsPerBar = 4);
 
     /** Mono samples at @p sampleRate, start to end */
     static TempoResult detect(const float *samples, qint64 count, int sampleRate,
@@ -99,6 +119,8 @@ public:
                               const std::atomic_bool *cancel = nullptr);
 
 private:
+    /** analyse() bar by bar; not steady when it can't follow the song */
+    static TempoResult analyseMap(const std::vector<float> &onset, int beatsPerBar);
     void endFrame();
 
     int m_rate;

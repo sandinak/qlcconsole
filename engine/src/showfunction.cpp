@@ -22,6 +22,8 @@
 #include <QDebug>
 
 #include "showfunction.h"
+#include <algorithm>
+
 #include "function.h"
 #include "doc.h"
 
@@ -33,6 +35,8 @@
 #define KXMLShowFunctionTempo QStringLiteral("Tempo")
 #define KXMLShowFunctionDownbeat QStringLiteral("Downbeat")
 #define KXMLShowFunctionTempoSource QStringLiteral("TempoSource")
+#define KXMLShowFunctionTempoMap QStringLiteral("TempoMap")
+#define KXMLShowFunctionTempoFrom QStringLiteral("TempoFrom")
 
 ShowFunction::ShowFunction(quint32 id, QObject *parent)
     : QObject(parent)
@@ -46,6 +50,7 @@ ShowFunction::ShowFunction(quint32 id, QObject *parent)
     , m_tempoBpm(0)
     , m_downbeatMs(0)
     , m_tempoSource(TempoUnknown)
+    , m_tempoSteadyFrom(0)
 {
 }
 
@@ -174,13 +179,49 @@ void ShowFunction::setTempo(double bpm, qint32 downbeatMs, TempoSource source)
         bpm = 0;
     // two decimals, as saved
     bpm = qRound(bpm * 100.0) / 100.0;
+    const bool clearMap = (bpm <= 0) && (m_tempoPoints.isEmpty() == false || m_tempoSteadyFrom != 0);
     if (qFuzzyCompare(bpm + 1.0, m_tempoBpm + 1.0) && downbeatMs == m_downbeatMs
-        && source == m_tempoSource)
+        && source == m_tempoSource && clearMap == false)
         return;
     m_tempoBpm = bpm;
     m_downbeatMs = downbeatMs;
     m_tempoSource = source;
+    if (clearMap)
+    {
+        m_tempoPoints.clear();
+        m_tempoSteadyFrom = 0;
+    }
     emit tempoChanged();
+}
+
+void ShowFunction::setTempoMap(const QVector<TempoPoint> &points, qint32 steadyFromMs)
+{
+    // two decimals, as saved; by time
+    QVector<TempoPoint> pts;
+    for (TempoPoint p : points)
+    {
+        if (p.bpm <= 0 || p.bpm > 999)
+            continue;
+        p.bpm = qRound(p.bpm * 100.0) / 100.0;
+        pts.append(p);
+    }
+    std::stable_sort(pts.begin(), pts.end(),
+                     [](const TempoPoint &a, const TempoPoint &b) { return a.ms < b.ms; });
+    steadyFromMs = qMax(0, steadyFromMs);
+    if (pts == m_tempoPoints && steadyFromMs == m_tempoSteadyFrom)
+        return;
+    m_tempoPoints = pts;
+    m_tempoSteadyFrom = steadyFromMs;
+    emit tempoChanged();
+}
+
+TempoMap ShowFunction::tempoMap() const
+{
+    if (hasTempo() == false)
+        return TempoMap();
+    if (m_tempoPoints.isEmpty())
+        return TempoMap::constant(m_tempoBpm, double(m_downbeatMs));
+    return TempoMap(m_tempoPoints, double(m_downbeatMs));
 }
 
 bool ShowFunction::hasTempo() const
@@ -191,7 +232,10 @@ bool ShowFunction::hasTempo() const
 void ShowFunction::copyTempoFrom(const ShowFunction *other)
 {
     if (other != NULL)
+    {
         setTempo(other->m_tempoBpm, other->m_downbeatMs, other->m_tempoSource);
+        setTempoMap(other->m_tempoPoints, other->m_tempoSteadyFrom);
+    }
 }
 
 /************************************************************************
@@ -230,6 +274,10 @@ bool ShowFunction::loadXML(QXmlStreamReader &root)
             source = TempoNone;
         setTempo(attrs.value(KXMLShowFunctionTempo).toString().toDouble(),
                  attrs.value(KXMLShowFunctionDownbeat).toString().toInt(), source);
+        // A map (Q400 tempo map): an older show has the one tempo
+        if (attrs.hasAttribute(KXMLShowFunctionTempoMap) && tempoBpm() > 0)
+            setTempoMap(TempoMap::pointsFromString(attrs.value(KXMLShowFunctionTempoMap).toString()),
+                        attrs.value(KXMLShowFunctionTempoFrom).toString().toInt());
     }
 
     root.skipCurrentElement();
@@ -266,6 +314,10 @@ bool ShowFunction::saveXML(QXmlStreamWriter *doc, quint32 trackId) const
         {
             doc->writeAttribute(KXMLShowFunctionTempo, QString::number(m_tempoBpm, 'f', 2));
             doc->writeAttribute(KXMLShowFunctionDownbeat, QString::number(m_downbeatMs));
+            if (m_tempoPoints.isEmpty() == false)
+                doc->writeAttribute(KXMLShowFunctionTempoMap, TempoMap::pointsToString(m_tempoPoints));
+            if (m_tempoSteadyFrom > 0)
+                doc->writeAttribute(KXMLShowFunctionTempoFrom, QString::number(m_tempoSteadyFrom));
         }
     }
 

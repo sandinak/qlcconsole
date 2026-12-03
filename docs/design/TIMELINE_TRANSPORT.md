@@ -90,21 +90,51 @@ Not built:
 - `TempoDetector` (`ui/src/showmanager/tempodetect.*`, our own code, no
   library): an onset envelope at 200 frames a second from the decoded mono
   mix (four one-pole bands, each band's log power rising over the highest
-  of its last four frames), the tempo by autocorrelation over 50..220 BPM
-  under a log-normal prior around 120, refined by folding the whole song at
-  each candidate period (a hundredth of a frame), a twice-as-fast check
-  (off-beats as strong as the beats), steadiness as the share of strong
-  onsets within 30 ms of a beat (under 0.45: no steady tempo), the first
-  downbeat at the first strong onset, moved to a clearly louder bar
-  position. `TempoService` runs it on the global thread pool, once per file
-  (path, size, date) per session; never on the GUI thread, never near DMX.
+  of its last four frames). **The tempo map** (bench 2026-12-03: "mp3s
+  typically don't hold a static tempo ... Logic solves this with a tempo
+  track"): an anchor, the clearest 8 s window (`analyseWhole()`: the tempo
+  by autocorrelation over 50..220 BPM under a log-normal prior around 120,
+  refined by folding, a twice-as-fast check); from it the beat is followed
+  a bar (4 beats) at a time to both ends, each bar's shift (±P/4) and period
+  (±4 %) put on its strongest onsets; a clear bar (comb over its mean ≥ 2,
+  an onset on two beats) moves the tempo (the clearer, the more), an
+  unclear one (a break) is passed on the tempo it had. The steady part runs
+  from three clear bars in a row to the last three, and needs half its bars
+  *locked* (moved < 30 ms, an onset on three of four beats: clicks at random
+  make a clear bar now and then, seldom a locked one). The map is the beat
+  time against beat number as one continuous line with the fewest bends
+  (weighted least squares, a bend at least 8 beats from another, kept when
+  it moves the tempo ≥ 0.6 %): a tempo point at the steady start and at each
+  bend, so the bar grid never jumps. Before the steady start: an intro with
+  no beat (`steadyFromMs`), counted back on the first tempo. The first
+  downbeat: the first beat of the steady part with an onset (back into a
+  bar too short to show the beat), moved to a clearly louder bar position.
+  Too short to follow (or no steady part): the whole-song tempo as before.
+  `TempoService` runs it on the global thread pool, once per file (path,
+  size, date) per session; never on the GUI thread, never near DMX.
 - Kept on the `ShowFunction` (`Tempo`, `Downbeat`, `TempoSource` =
-  None/Detected/Manual attributes), so copies, duplicates and Undo carry it.
-  A Manual one is never replaced by a detection that was not asked for.
-- `Show::songTemposOf()` gives the songs (start, end, BPM, the downbeat in
-  show time); `MultiTrackView` keeps them for the ruler, grid and snap
-  (`ShowHeaderItem::forEachGridLine`), `ShowManager` for the position, the
-  count-in, the click and the cycle's four bars.
+  None/Detected/Manual attributes, and `TempoMap="ms:bpm[m];…"`,
+  `TempoFrom` for the map; an older show has the one tempo), so copies,
+  duplicates and Undo carry it. A Manual one is never replaced by a
+  detection that was not asked for; a point set by hand (`m`) stays through
+  any detection (`TempoMap::merged`).
+- `TempoMap` (`engine/src/showsongtempo.*`): points (time → BPM, each until
+  the next, the first running back), bar 1 beat 1; `beatAt()`/`msAtBeat()`
+  integrate through the points (O(log n)), so a beat part way through a
+  change is part long, part short.
+- `Show::songTemposOf()` gives the songs (start, end, BPM, the downbeat and
+  the tempo map in show time); `MultiTrackView` keeps them for the ruler,
+  grid and snap (`ShowHeaderItem::forEachGridLine`, through the map),
+  `ShowManager` for the position, the count-in, the click and the cycle's
+  four bars.
+- **Speed masters on the timeline**: a running `Show` tells
+  `SpeedMasters` its BPM grid and songs when it starts
+  (`timelineStarted`), its playhead each tick (`timelineAt`, one uncontended
+  lock) and when it stops; a master following `ShowTimeline` reads the song
+  under the playhead through its map (else the show's grid; neither: the
+  main clock). It used to walk every function on each read, and skipped a
+  show laid out in time. A master set to follow the timeline counts as used
+  (it shows) and as playing while a show runs (its beat shows).
 - Detection runs when audio is added (toolbar, Cmd+A, drop from Finder);
   an existing clip is looked at on demand (Song Tempo... ▸ Find in the
   Audio). Real recordings are not in the gate: synthesised click tracks

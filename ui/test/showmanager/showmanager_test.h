@@ -90,6 +90,11 @@ private slots:
      *  it on and off; a Shift-drag places an item where it is dropped, and
      *  Shift held leaves a dropped time as it is. */
     void theSnapMenuSnapsToTheSongsBeats();
+    /** A song's tempo map (Q400 tempo map): the ruler's lines, the
+     *  position, Snap, the count-in and the click's beat follow it across a
+     *  tempo change, the bars counted on through it; the item says its
+     *  range; Undo puts a map back. */
+    void theTimelineFollowsTheSongsTempoMap();
     /** Song Tempo... (the audio item's menu): the dialog sets it, one
      *  Undo puts it back; a tempo set by hand wins over a later detection,
      *  a detected one is replaced, no steady tempo says so on the item. */

@@ -908,6 +908,59 @@ void SpeedMasters_Test::twoShowsHandTheTimelineBack()
     QVERIFY(!sm->timelineRunning());
 }
 
+/* "once we get tempo right, we should be able to feed a speed master on
+   the beat": a song whose tempo moves (its tempo map, Q400) moves a
+   timeline master with it, beats counted on through the change. */
+void SpeedMasters_Test::aTimelineMasterFollowsTheSongsTempoMap()
+{
+    SpeedMasters *sm = m_doc->speedMasters();
+    MasterTimer *timer = m_doc->masterTimer();
+    QVERIFY(sm->setFollow(0, SpeedMasters::ShowTimeline, 1.0));
+
+    Scene *song = new Scene(m_doc);
+    m_doc->addFunction(song);
+    Show *show = new Show(m_doc);
+    show->setTimeDivision(Show::Time, 120);
+    QVERIFY(m_doc->addFunction(show));
+    Track *track = new Track(Function::invalidId(), show);
+    ShowFunction *item = new ShowFunction(show->getLatestShowFunctionId());
+    item->setFunctionID(song->id());
+    item->setStartTime(0);
+    item->setDuration(60000);
+    // 100 BPM from bar 1 at 0.3 s, 150 BPM from beat 10 (6.3 s)
+    item->setTempo(100, 300, ShowFunction::TempoDetected);
+    QVector<TempoPoint> pts;
+    TempoPoint a, b;
+    a.ms = 300; a.bpm = 100;
+    b.ms = 6300; b.bpm = 150;
+    pts << a << b;
+    item->setTempoMap(pts, 300);
+    track->addShowFunction(item);
+    show->addTrack(track);
+
+    show->start(timer, FunctionParent::master(), 5000);    // from 5 s: before the change
+    for (int i = 0; i < 10; ++i)
+        timer->timerTick();
+    QVERIFY(show->isRunning());
+    QCOMPARE(sm->bpm(0), 100.0);
+    double rt = show->runningTime();
+    QVERIFY2(rt < 6300, qPrintable(QString::number(rt)));
+    QVERIFY2(qAbs(sm->beatPosition(0) - (rt - 300.0) / 600.0) < 0.01,
+             qPrintable(QString("%1 at %2 ms").arg(sm->beatPosition(0)).arg(rt)));
+
+    for (int i = 0; i < 80; ++i)                           // past 6.3 s
+        timer->timerTick();
+    rt = show->runningTime();
+    QVERIFY2(rt > 6300, qPrintable(QString::number(rt)));
+    QCOMPARE(sm->bpm(0), 150.0);
+    QVERIFY2(qAbs(sm->beatPosition(0) - (10.0 + (rt - 6300.0) / 400.0)) < 0.01,
+             qPrintable(QString("%1 at %2 ms").arg(sm->beatPosition(0)).arg(rt)));
+
+    show->stop(FunctionParent::master());
+    for (int i = 0; i < 5; ++i)
+        timer->timerTick();
+}
+
 /* "in the window have mapping to midi targets": Tap, Rate and Pause, each
    from an input channel, saved with the show. */
 void SpeedMasters_Test::aControlSurfaceDrivesAMaster()

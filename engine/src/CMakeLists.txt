@@ -246,7 +246,7 @@ add_library(${module_name} SHARED
     scriptwrapper.h
     sequence.cpp sequence.h
     show.cpp show.h
-    showsongtempo.h
+    showsongtempo.cpp showsongtempo.h
     showfunction.cpp showfunction.h
     timecodesource.cpp timecodesource.h
     timecodecues.cpp timecodecues.h

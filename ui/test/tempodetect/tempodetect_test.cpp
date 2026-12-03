@@ -15,10 +15,13 @@
 #include <QPushButton>
 #include <QLabel>
 #include <QThread>
+#include <QTreeWidget>
+#include <QDir>
 
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <algorithm>
 #include <random>
 #include <vector>
 
@@ -108,6 +111,56 @@ static std::vector<float> song(Kind kind, double bpm, double lead, double secs)
         }
     }
     return s;
+}
+
+/** Kick on 1 and 3, snare on 2 and 4, hats on the eighths at @p beats
+ *  (seconds) over a quiet pad and hiss from the start; @p intro clicks at
+ *  random (0.3 to 0.9 s apart) before the first beat: an intro with no
+ *  steady beat */
+static std::vector<float> songOnBeats(const std::vector<double> &beats, double secs, bool intro)
+{
+    std::vector<float> s(size_t(secs * kRate), 0.f);
+    std::mt19937 rng(5);
+    std::normal_distribution<float> hiss(0.f, 0.003f);
+    for (size_t i = 0; i < s.size(); i++)
+        s[i] += float(0.05 * std::sin(2 * kPi * 110.0 * double(i) / kRate)) + hiss(rng);
+    if (intro)
+    {
+        std::uniform_real_distribution<double> gap(0.3, 0.9);
+        for (double t = 0.5; t < beats.front() - 0.5; t += gap(rng))
+            addTone(s, t, 700.0, 0.25);
+    }
+    for (size_t k = 0; k < beats.size(); k++)
+    {
+        const double t = beats[k];
+        const double beat = (k + 1 < beats.size()) ? beats[k + 1] - t : beats[k] - beats[k - 1];
+        if (k % 2 == 0)
+            addKick(s, t, 0.8);
+        else
+        {
+            addNoise(s, t, 0.15, 0.05, 0.4, false, rng);
+            addTone(s, t, 200.0, 0.3);
+        }
+        addNoise(s, t, 0.04, 0.01, 0.15, true, rng);
+        addNoise(s, t + beat / 2, 0.04, 0.01, 0.12, true, rng);
+    }
+    return s;
+}
+
+/** Each beat's error (ms) of @p map against @p truth (seconds): the map's
+ *  nearest beat; median and largest of their sizes */
+static void beatErrors(const TempoMap &map, const std::vector<double> &truth, double *median, double *largest)
+{
+    std::vector<double> err;
+    for (double t : truth)
+    {
+        const double ms = t * 1000.0;
+        const double b = std::round(map.beatAt(ms));
+        err.push_back(std::fabs(map.msAtBeat(b) - ms));
+    }
+    std::sort(err.begin(), err.end());
+    *median = err[err.size() / 2];
+    *largest = err.back();
 }
 
 /** Clicks 0.3 to 0.9 s apart at random: no steady tempo */
@@ -227,6 +280,52 @@ void TempoDetect_Test::rubatoAndSilenceHaveNoSteadyTempo()
     QVERIFY(!TempoDetector::detect(static_cast<AudioDecoder *>(nullptr), 4).steady);
 }
 
+void TempoDetect_Test::aSongThatDriftsGetsATempoMap()
+{
+    // 16 s of pad, then 100 BPM for 20 s, up to 112 over 24 s, 112 for 20 s
+    std::vector<double> beats;
+    double t = 16.0, bpm = 100.0;
+    while (t < 36.0) { beats.push_back(t); t += 60.0 / bpm; }
+    while (t < 60.0) { bpm = 100.0 + 12.0 * (t - 36.0) / 24.0; beats.push_back(t); t += 60.0 / bpm; }
+    while (t < 80.0) { beats.push_back(t); t += 60.0 / 112.0; }
+    SamplesDecoder decoder(songOnBeats(beats, 82.0, false));
+    const TempoResult r = TempoDetector::detect(&decoder, 4);
+    QVERIFY(r.steady);
+    QVERIFY2(r.points.count() >= 2, qPrintable(QString::number(r.points.count())));
+    const TempoMap map(r.points, r.downbeatMs);
+    double median = 0, largest = 0;
+    beatErrors(map, beats, &median, &largest);
+    qInfo("drift: %d points, %.1f..%.1f BPM, beats off by %.1f ms (median), %.1f ms (most)",
+          int(r.points.count()), map.minBpm(), map.maxBpm(), median, largest);
+    QVERIFY2(std::fabs(map.bpmAt(20000) - 100.0) <= 1.0, qPrintable(QString::number(map.bpmAt(20000))));
+    QVERIFY2(std::fabs(map.bpmAt(75000) - 112.0) <= 1.0, qPrintable(QString::number(map.bpmAt(75000))));
+    QVERIFY2(median <= 6.0 && largest <= 30.0, qPrintable(QString("%1 / %2 ms").arg(median).arg(largest)));
+    // the beat starts after the pad: free before it; bar 1 where it starts
+    QVERIFY2(std::abs(r.steadyFromMs - 16000) <= 30, qPrintable(QString::number(r.steadyFromMs)));
+    QVERIFY2(std::abs(r.downbeatMs - 16000) <= 30, qPrintable(QString::number(r.downbeatMs)));
+}
+
+void TempoDetect_Test::anIntroWithNoBeatIsFree()
+{
+    // 24 s of notes at random over the pad (no drums), then 120 BPM: one
+    // tempo, from where the beat comes in; the intro counts on it
+    std::vector<double> beats;
+    for (double t = 24.0; t < 70.0; t += 0.5)
+        beats.push_back(t);
+    SamplesDecoder decoder(songOnBeats(beats, 72.0, true));
+    const TempoResult r = TempoDetector::detect(&decoder, 4);
+    QVERIFY(r.steady);
+    QCOMPARE(r.points.count(), 1);
+    QVERIFY2(std::fabs(r.points.first().bpm - 120.0) <= 0.2, qPrintable(QString::number(r.points.first().bpm)));
+    QVERIFY2(std::abs(r.steadyFromMs - 24000) <= 30, qPrintable(QString::number(r.steadyFromMs)));
+    QVERIFY2(std::abs(r.downbeatMs - 24000) <= 30, qPrintable(QString::number(r.downbeatMs)));
+    const TempoMap map(r.points, r.downbeatMs);
+    double median = 0, largest = 0;
+    beatErrors(map, beats, &median, &largest);
+    QVERIFY2(median <= 5.0 && largest <= 15.0, qPrintable(QString("%1 / %2 ms").arg(median).arg(largest)));
+    QCOMPARE(map.beatAt(20000), -8.0);                     // the intro: two bars before bar 1
+}
+
 void TempoDetect_Test::aCancelledDetectionFindsNothing()
 {
     std::atomic_bool cancel(false);
@@ -325,6 +424,101 @@ void TempoDetect_Test::theDialogTapsHalvesDoublesAndFinds()
     bpm->setValue(0);
     QCOMPARE(dialog.source(), ShowFunction::TempoNone);
     QVERIFY(status->text().contains("the show's tempo (120 BPM)"));
+}
+
+void TempoDetect_Test::theDialogShowsAndEditsTheTempoMap()
+{
+    QTemporaryDir dir;
+    const QString path = makeFile(dir, "map-song.wav");
+    const std::vector<float> samples = song(SimpleBeat, 92, 0.37, 20.0);
+    // the playhead 30 s into the song
+    SongTempoDialog dialog(path, [&]() -> AudioDecoder * { return new SamplesDecoder(samples); },
+                           4, 120, 30000, nullptr);
+    dialog.setTempo(120, 2000, ShowFunction::TempoDetected);
+    QVector<TempoPoint> pts;
+    TempoPoint a, b;
+    a.ms = 2000; a.bpm = 120;
+    b.ms = 20000; b.bpm = 128;
+    pts << a << b;
+    dialog.setTempoMap(pts, 2000);
+    QDoubleSpinBox *bpm = dialog.findChild<QDoubleSpinBox *>("tempoBpm");
+    QTreeWidget *list = dialog.findChild<QTreeWidget *>("tempoMap");
+    QPushButton *add = dialog.findChild<QPushButton *>("tempoPointAdd");
+    QPushButton *remove = dialog.findChild<QPushButton *>("tempoPointRemove");
+    QPushButton *half = dialog.findChild<QPushButton *>("tempoHalf");
+    QPushButton *find = dialog.findChild<QPushButton *>("tempoDetect");
+    QLabel *status = dialog.findChild<QLabel *>("tempoStatus");
+    QVERIFY(bpm && list && add && remove && half && find && status);
+
+    // The map: the intro with no steady beat, then each point
+    QCOMPARE(list->topLevelItemCount(), 3);
+    QCOMPARE(list->topLevelItem(0)->text(1), QStringLiteral("Free"));
+    QCOMPARE(list->topLevelItem(1)->text(0), QStringLiteral("0:02.000"));
+    QCOMPARE(list->topLevelItem(2)->text(1), QStringLiteral("128.00 BPM"));
+    QCOMPARE(list->topLevelItem(2)->text(2), QStringLiteral("found"));
+    QVERIFY2(status->text().contains("No steady beat before 0:02.000"), qPrintable(status->text()));
+    QVERIFY2(status->text().contains("between 120.0 and 128.0 BPM"), qPrintable(status->text()));
+    QCOMPARE(dialog.currentPoint(), 0);                     // the one bar 1 plays at
+    QCOMPARE(bpm->value(), 120.0);
+    QVERIFY(add->isEnabled());
+
+    // Pick the second point: the Tempo field is its tempo, typed by hand
+    list->setCurrentItem(list->topLevelItem(2));
+    QCOMPARE(dialog.currentPoint(), 1);
+    QCOMPARE(bpm->value(), 128.0);
+    bpm->setValue(130);
+    QCOMPARE(dialog.points()[1].bpm, 130.0);
+    QVERIFY(dialog.points()[1].manual);
+    QCOMPARE(list->topLevelItem(2)->text(2), QStringLiteral("by hand"));
+    QCOMPARE(dialog.bpm(), 120.0);                          // bar 1's tempo is unchanged
+    QCOMPARE(dialog.source(), ShowFunction::TempoManual);
+
+    // Add at Playhead: a point set by hand at the tempo playing there
+    QTest::mouseClick(add, Qt::LeftButton);
+    QCOMPARE(dialog.points().count(), 3);
+    QCOMPARE(dialog.points()[2].ms, 30000);
+    QCOMPARE(dialog.points()[2].bpm, 130.0);
+    QVERIFY(dialog.points()[2].manual);
+    QCOMPARE(dialog.currentPoint(), 2);
+    bpm->setValue(140);
+    QCOMPARE(dialog.points()[2].bpm, 140.0);
+    QCOMPARE(list->topLevelItemCount(), 4);
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (shots.isEmpty() == false)
+    {
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        QVERIFY(dialog.grab().save(QDir(shots).filePath("song-tempo-map.png")));
+        dialog.hide();
+    }
+
+    // Remove takes the picked one away
+    QTest::mouseClick(remove, Qt::LeftButton);
+    QCOMPARE(dialog.points().count(), 2);
+    QCOMPARE(dialog.currentPoint(), 1);
+
+    // Found in the audio: the map found, the point set by hand stays
+    QTest::mouseClick(find, Qt::LeftButton);
+    QTRY_COMPARE_WITH_TIMEOUT(dialog.source(), ShowFunction::TempoDetected, 20000);
+    QVERIFY2(std::fabs(dialog.bpm() - 92.0) <= 1.0, qPrintable(QString::number(dialog.bpm())));
+    QCOMPARE(dialog.points().count(), 2);
+    QVERIFY(!dialog.points()[0].manual);
+    QCOMPARE(dialog.points()[1].ms, 20000);
+    QCOMPARE(dialog.points()[1].bpm, 130.0);
+    QVERIFY(dialog.points()[1].manual);
+    QVERIFY(status->text().startsWith("Found in the audio: 92"));
+
+    // Half: the whole map (the beat was counted twice as fast)
+    const double first = dialog.points()[0].bpm;
+    QTest::mouseClick(half, Qt::LeftButton);
+    QVERIFY(std::fabs(dialog.points()[0].bpm - first / 2.0) < 0.01);
+    QCOMPARE(dialog.points()[1].bpm, 65.0);
+
+    // No tempo: no map
+    bpm->setValue(0);
+    QVERIFY(dialog.points().isEmpty());
+    QCOMPARE(dialog.source(), ShowFunction::TempoNone);
 }
 
 QTEST_MAIN(TempoDetect_Test)

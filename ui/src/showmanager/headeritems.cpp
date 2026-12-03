@@ -233,20 +233,23 @@ void ShowHeaderItem::forEachGridLine(qreal x0, qreal x1,
     {
         if (t.bpm <= 0)
             continue;
-        const double beatPx = t.beatMs() * k;
+        // The shortest beat (its fastest tempo): too close to draw, none
+        const double fastest = t.map.isValid() ? t.map.maxBpm() : t.bpm;
+        const double minBeatPx = 60000.0 / fastest * k;
         const qreal s0 = qMax<qreal>(x0, t.start * k);
         const qreal s1 = qMin<qreal>(x1, t.end * k);
-        if (s1 <= s0 || beatPx < 1.0)
+        if (s1 <= s0 || minBeatPx < 1.0)
             continue;
-        const double originPx = t.originMs * k;
-        for (qint64 b = qint64(std::ceil((s0 - originPx) / beatPx)); ; b++)
+        // Through its tempo map: the beats as the song plays them
+        for (qint64 b = qint64(std::ceil(t.beatAt(s0 / k) - 1e-9)); ; b++)
         {
-            const qreal x = originPx + b * beatPx;
+            const double ms = t.msAtBeat(double(b));
+            const qreal x = ms * k;
             if (x >= s1)
                 break;
             const qint64 bar = (b >= 0) ? b / m_timeHit : -((-b + m_timeHit - 1) / m_timeHit);
             const bool major = (b - bar * m_timeHit) == 0;
-            if (major == false && beatPx <= 5)
+            if (major == false && t.beatMsAt(ms) * k <= 5)
                 continue;
             fn(x + 1, major, major ? int(bar + 1) : 0);
         }

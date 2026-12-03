@@ -1273,6 +1273,8 @@ ShowManager::TimelineSnapshot ShowManager::captureSnapshot() const
             fs.tempoBpm = sf->tempoBpm();
             fs.downbeatMs = sf->downbeatMs();
             fs.tempoSource = int(sf->tempoSource());
+            fs.tempoPoints = sf->tempoPoints();
+            fs.tempoSteadyFrom = sf->tempoSteadyFromMs();
             ts.funcs.append(fs);
         }
         snap.tracks.append(ts);
@@ -1336,6 +1338,7 @@ void ShowManager::restoreSnapshot(const TimelineSnapshot &snap)
             sf->setColor(fs.color);
             sf->setLocked(fs.locked);
             sf->setTempo(fs.tempoBpm, fs.downbeatMs, ShowFunction::TempoSource(fs.tempoSource));
+            sf->setTempoMap(fs.tempoPoints, fs.tempoSteadyFrom);
         }
         // Last: a locked track takes no more items.
         track->setLocked(ts.locked);
@@ -2885,14 +2888,14 @@ const ShowSongTempo *ShowManager::songAt(quint32 ms) const
 double ShowManager::beatMsAt(quint32 ms) const
 {
     if (const ShowSongTempo *t = songAt(ms))
-        return t->beatMs();
+        return t->beatMsAt(double(ms));
     return beatMs();
 }
 
 qint64 ShowManager::beatIndexAt(quint32 ms) const
 {
     if (const ShowSongTempo *t = songAt(ms))
-        return qint64(std::floor((double(ms) - t->originMs) / t->beatMs()));
+        return qint64(std::floor(t->beatAt(double(ms)) + 1e-9));
     return qint64(double(ms) / beatMs());
 }
 

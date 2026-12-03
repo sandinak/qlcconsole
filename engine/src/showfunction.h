@@ -24,6 +24,7 @@
 #include <QColor>
 
 #include "function.h"
+#include "showsongtempo.h"
 
 class QXmlStreamReader;
 class Doc;
@@ -98,6 +99,16 @@ public:
     TempoSource tempoSource() const { return m_tempoSource; }
     /** A tempo the timeline can count in (detected or set, BPM > 0) */
     bool hasTempo() const;
+    /** The song's tempo map (Q400): tempo points in ms from the file's
+     *  start, each until the next (empty: setTempo's one tempo all through),
+     *  and where its steady beat starts (an intro before it has none: 0, all
+     *  of it). Cleared with the tempo (setTempo(0, ...)). */
+    void setTempoMap(const QVector<TempoPoint> &points, qint32 steadyFromMs = 0);
+    const QVector<TempoPoint> &tempoPoints() const { return m_tempoPoints; }
+    qint32 tempoSteadyFromMs() const { return m_tempoSteadyFrom; }
+    /** The map the timeline counts in, in the file's time: its points (or
+     *  the one tempo) from the first downbeat; invalid without a tempo */
+    TempoMap tempoMap() const;
     /** The song tempo of @p other (a copy of an item keeps its tempo) */
     void copyTempoFrom(const ShowFunction *other);
 
@@ -136,6 +147,8 @@ private:
     double m_tempoBpm;
     qint32 m_downbeatMs;
     TempoSource m_tempoSource;
+    QVector<TempoPoint> m_tempoPoints;
+    qint32 m_tempoSteadyFrom;
 
     /************************************************************************
      * Load & Save

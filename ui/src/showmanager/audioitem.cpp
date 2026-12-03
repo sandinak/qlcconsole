@@ -89,6 +89,7 @@ bool AudioItem::detectTempo(int beatsPerBar, bool replaceManual)
         return doc->audioPluginCache()->getDecoderForFile(path);
     });
     m_tempoReplaceManual = replaceManual;
+    m_tempoBeatsPerBar = beatsPerBar;
     update();
     return m_tempoWanted;
 }
@@ -104,7 +105,13 @@ void AudioItem::slotTempoDetected(const QString &path, const TempoResult &result
         return;     // a tempo set by hand wins
     }
     if (result.steady)
+    {
+        // The song's tempo map; a point set by hand stays.
+        const QVector<TempoPoint> points = TempoMap::merged(result.points, m_function->tempoPoints(),
+                                                            m_tempoBeatsPerBar);
         m_function->setTempo(result.bpm, result.downbeatMs, ShowFunction::TempoDetected);
+        m_function->setTempoMap(points, result.steadyFromMs);
+    }
     else
         m_function->setTempo(0, 0, ShowFunction::TempoNone);
     m_audio->doc()->setModified();
@@ -119,8 +126,12 @@ QString AudioItem::tempoText() const
         return QString();
     if (m_function->hasTempo())
     {
-        const QString bpm = QString::number(m_function->tempoBpm(), 'f',
-                                            m_function->tempoBpm() == qRound(m_function->tempoBpm()) ? 0 : 1);
+        auto number = [](double v) { return QString::number(v, 'f', v == qRound(v) ? 0 : 1); };
+        // A tempo that moves: its range (the tempo map is in Song Tempo...)
+        const TempoMap map = m_function->tempoMap();
+        const QString bpm = map.varies(0.5) ? QStringLiteral("%1–%2").arg(number(map.minBpm()))
+                                                                      .arg(number(map.maxBpm()))
+                                            : number(m_function->tempoBpm());
         return m_function->tempoSource() == ShowFunction::TempoManual
                 ? tr("%1 BPM (set)").arg(bpm) : tr("%1 BPM").arg(bpm);
     }

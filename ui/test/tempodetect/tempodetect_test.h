@@ -32,6 +32,14 @@ private slots:
     /** Clicks at random intervals, a silent file and a too-short one: no
      *  steady tempo. */
     void rubatoAndSilenceHaveNoSteadyTempo();
+    /** A song that speeds up (100 to 112 BPM) after a pad: a tempo map
+     *  with the two tempos, every beat of it within 30 ms (median 6), the
+     *  steady beat and bar 1 where the drums come in (Q400 tempo map). */
+    void aSongThatDriftsGetsATempoMap();
+    /** An intro of notes at random (no drums), then 120 BPM: one tempo
+     *  point where the beat starts (the intro free before it, counted back
+     *  on its tempo), bar 1 there. */
+    void anIntroWithNoBeatIsFree();
     /** A cancelled detection stops early and finds nothing. */
     void aCancelledDetectionFindsNothing();
     /** The service runs off the GUI thread, once per file; asked again it
@@ -41,6 +49,11 @@ private slots:
      *  double, typed -- each one set by hand, and the line says so; Find in
      *  the Audio replaces it with what the song says. */
     void theDialogTapsHalvesDoublesAndFinds();
+    /** Its tempo map: the free intro and each point listed; a picked point's
+     *  tempo typed (set by hand, bar 1's unchanged), Add at Playhead, Remove,
+     *  Find in the Audio keeping the point set by hand, Half the whole map,
+     *  no tempo no map. */
+    void theDialogShowsAndEditsTheTempoMap();
 };
 
 #endif

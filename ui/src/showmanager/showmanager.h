@@ -509,6 +509,8 @@ private:
         double  tempoBpm;
         qint32  downbeatMs;
         int     tempoSource;
+        QVector<TempoPoint> tempoPoints;
+        qint32  tempoSteadyFrom;
     };
     /** One track's identity + its placed functions. */
     struct TrackSnapshot

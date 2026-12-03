@@ -21,6 +21,8 @@
 #include <QHBoxLayout>
 #include <QPushButton>
 #include <QLabel>
+#include <QHeaderView>
+#include <QTreeWidget>
 
 #include "songtempodialog.h"
 #include "audioplugincache.h"
@@ -105,6 +107,35 @@ SongTempoDialog::SongTempoDialog(const QString &path, const TempoService::Decode
     detectRow->addStretch();
     lay->addLayout(detectRow);
 
+    // The tempo map: the points found across the song, and those set here.
+    QLabel *mapLabel = new QLabel(tr("Tempo map"), this);
+    lay->addWidget(mapLabel);
+    m_mapList = new QTreeWidget(this);
+    m_mapList->setObjectName(QStringLiteral("tempoMap"));
+    m_mapList->setRootIsDecorated(false);
+    m_mapList->setHeaderLabels(QStringList() << tr("From") << tr("Tempo") << tr("Set"));
+    m_mapList->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_mapList->setMinimumHeight(110);
+    m_mapList->setToolTip(tr("The song's tempo from each point to the next. Pick one to type or "
+                             "tap its tempo."));
+    lay->addWidget(m_mapList);
+    QHBoxLayout *mapButtons = new QHBoxLayout();
+    m_addPointButton = new QPushButton(tr("Add at Playhead"), this);
+    m_addPointButton->setObjectName(QStringLiteral("tempoPointAdd"));
+    m_addPointButton->setAutoDefault(false);
+    m_addPointButton->setToolTip(m_playheadMs >= 0
+                                 ? tr("A tempo point set by hand where the playhead is: type or tap "
+                                      "the tempo from there on")
+                                 : tr("Put the playhead where the tempo changes to use this"));
+    mapButtons->addWidget(m_addPointButton);
+    m_removePointButton = new QPushButton(tr("Remove"), this);
+    m_removePointButton->setObjectName(QStringLiteral("tempoPointRemove"));
+    m_removePointButton->setAutoDefault(false);
+    m_removePointButton->setToolTip(tr("Take the picked tempo point away"));
+    mapButtons->addWidget(m_removePointButton);
+    mapButtons->addStretch();
+    lay->addLayout(mapButtons);
+
     m_status = new QLabel(this);
     m_status->setObjectName(QStringLiteral("tempoStatus"));
     m_status->setWordWrap(true);
@@ -116,7 +147,22 @@ SongTempoDialog::SongTempoDialog(const QString &path, const TempoService::Decode
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     lay->addWidget(buttons);
 
-    connect(m_bpmSpin, &QDoubleSpinBox::valueChanged, this, &SongTempoDialog::slotEdited);
+    connect(m_bpmSpin, &QDoubleSpinBox::valueChanged, this, [this](double v)
+    {
+        // The picked point's tempo, set by hand; none: the song has no tempo
+        if (v <= 0)
+        {
+            m_points.clear();
+            m_current = -1;
+        }
+        else if (m_current >= 0 && m_current < m_points.count())
+        {
+            m_points[m_current].bpm = v;
+            m_points[m_current].manual = true;
+        }
+        refreshMap();
+        slotEdited();
+    });
     connect(m_downbeatSpin, &QDoubleSpinBox::valueChanged, this, &SongTempoDialog::slotEdited);
     connect(m_tapButton, &QPushButton::clicked, this, [this]()
     {
@@ -124,24 +170,39 @@ SongTempoDialog::SongTempoDialog(const QString &path, const TempoService::Decode
             m_tapClock.start();
         tap(m_tapClock.elapsed());
     });
-    connect(m_halfButton, &QPushButton::clicked, this, [this]()
+    // Half and double: the whole map (the beat was counted at the wrong speed)
+    auto scale = [this](double f)
     {
-        if (m_bpmSpin->value() > 0)
-            m_bpmSpin->setValue(m_bpmSpin->value() / 2.0);
-    });
-    connect(m_doubleButton, &QPushButton::clicked, this, [this]()
-    {
-        if (m_bpmSpin->value() > 0)
-            m_bpmSpin->setValue(qMin(m_bpmSpin->maximum(), m_bpmSpin->value() * 2.0));
-    });
+        if (m_bpmSpin->value() <= 0)
+            return;
+        for (TempoPoint &p : m_points)
+            p.bpm = qBound(1.0, p.bpm * f, m_bpmSpin->maximum());
+        m_bpmSpin->setValue(qMin(m_bpmSpin->maximum(), m_bpmSpin->value() * f));
+    };
+    connect(m_halfButton, &QPushButton::clicked, this, [scale]() { scale(0.5); });
+    connect(m_doubleButton, &QPushButton::clicked, this, [scale]() { scale(2.0); });
     connect(m_hereButton, &QPushButton::clicked, this, [this]()
     {
         m_downbeatSpin->setValue(double(m_playheadMs) / 1000.0);
     });
     connect(m_detectButton, &QPushButton::clicked, this, &SongTempoDialog::detect);
+    connect(m_mapList, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item)
+    {
+        if (item != nullptr && item->data(0, Qt::UserRole).isValid())
+            setCurrentPoint(item->data(0, Qt::UserRole).toInt());
+    });
+    connect(m_addPointButton, &QPushButton::clicked, this, [this]()
+    {
+        addPoint(qint32(m_playheadMs));
+    });
+    connect(m_removePointButton, &QPushButton::clicked, this, [this]()
+    {
+        removePoint(m_current);
+    });
     connect(TempoService::instance(), &TempoService::detected,
             this, &SongTempoDialog::slotDetected);
 
+    refreshMap();
     updateStatus();
 }
 
@@ -160,8 +221,140 @@ void SongTempoDialog::setTempo(double bpm, qint32 downbeatMs, ShowFunction::Temp
     updateStatus();
 }
 
+void SongTempoDialog::setTempoMap(const QVector<TempoPoint> &points, qint32 steadyFromMs)
+{
+    m_points = points;
+    m_steadyFrom = steadyFromMs;
+    // The point the first downbeat plays at
+    m_current = -1;
+    for (int i = 0; i < m_points.count(); i++)
+        if (m_current < 0 || m_points[i].ms <= downbeatMs())
+            m_current = i;
+    if (m_current >= 0)
+    {
+        const QSignalBlocker b(m_bpmSpin);
+        m_bpmSpin->setValue(m_points[m_current].bpm);
+    }
+    refreshMap();
+    updateStatus();
+}
+
+void SongTempoDialog::setCurrentPoint(int index)
+{
+    if (index < 0 || index >= m_points.count() || index == m_current)
+        return;
+    m_current = index;
+    {
+        const QSignalBlocker b(m_bpmSpin);
+        m_bpmSpin->setValue(m_points[index].bpm);
+    }
+    refreshMap();
+}
+
+bool SongTempoDialog::addPoint(qint32 ms)
+{
+    if (ms < 0 || m_bpmSpin->value() <= 0)
+        return false;
+    // The one tempo so far: a point of it at the downbeat first, so the new
+    // one changes the song from here on only.
+    if (m_points.isEmpty())
+    {
+        TempoPoint first;
+        first.ms = downbeatMs();
+        first.bpm = m_bpmSpin->value();
+        first.manual = (m_source == ShowFunction::TempoManual);
+        m_points.append(first);
+    }
+    const TempoMap map(m_points, double(downbeatMs()));
+    TempoPoint p;
+    p.ms = ms;
+    p.bpm = map.bpmAt(double(ms));
+    p.manual = true;
+    int at = 0;
+    while (at < m_points.count() && m_points[at].ms < ms)
+        at++;
+    if (at < m_points.count() && m_points[at].ms == ms)
+        m_points[at] = p;
+    else
+        m_points.insert(at, p);
+    m_current = at;
+    {
+        const QSignalBlocker b(m_bpmSpin);
+        m_bpmSpin->setValue(p.bpm);
+    }
+    refreshMap();
+    slotEdited();
+    return true;
+}
+
+void SongTempoDialog::removePoint(int index)
+{
+    if (index < 0 || index >= m_points.count())
+        return;
+    m_points.remove(index);
+    m_current = qMin(index, int(m_points.count()) - 1);
+    if (m_current >= 0)
+    {
+        const QSignalBlocker b(m_bpmSpin);
+        m_bpmSpin->setValue(m_points[m_current].bpm);
+    }
+    refreshMap();
+    slotEdited();
+}
+
+QString SongTempoDialog::timeText(qint32 ms)
+{
+    const QString sign = ms < 0 ? QStringLiteral("-") : QString();
+    const qint64 a = qAbs(qint64(ms));
+    // units-ok: minutes and seconds
+    return QStringLiteral("%1%2:%3.%4").arg(sign).arg(a / 60000)
+                                       .arg((a / 1000) % 60, 2, 10, QLatin1Char('0'))
+                                       .arg(a % 1000, 3, 10, QLatin1Char('0'));
+}
+
+void SongTempoDialog::refreshMap()
+{
+    const QSignalBlocker b(m_mapList);
+    m_mapList->clear();
+    // An intro with no steady beat: counted on the first tempo
+    if (m_steadyFrom > 0 && m_points.isEmpty() == false)
+    {
+        QTreeWidgetItem *free = new QTreeWidgetItem(m_mapList);
+        free->setText(0, timeText(0));
+        free->setText(1, tr("Free"));
+        free->setText(2, tr("no steady beat before %1").arg(timeText(m_steadyFrom)));
+        free->setFlags(Qt::ItemIsEnabled);
+        free->setToolTip(1, tr("No steady beat here (an intro): the grid counts it on the first tempo"));
+    }
+    if (m_points.isEmpty() && m_bpmSpin->value() > 0)
+    {
+        QTreeWidgetItem *one = new QTreeWidgetItem(m_mapList);
+        one->setText(0, tr("All through"));
+        one->setText(1, tr("%1 BPM").arg(m_bpmSpin->value(), 0, 'f', 2));
+        one->setText(2, m_source == ShowFunction::TempoManual ? tr("by hand") : QString());
+        one->setFlags(Qt::ItemIsEnabled);
+    }
+    for (int i = 0; i < m_points.count(); i++)
+    {
+        const TempoPoint &p = m_points[i];
+        QTreeWidgetItem *item = new QTreeWidgetItem(m_mapList);
+        item->setText(0, timeText(p.ms));
+        item->setText(1, tr("%1 BPM").arg(p.bpm, 0, 'f', 2));
+        item->setText(2, p.manual ? tr("by hand") : tr("found"));
+        item->setData(0, Qt::UserRole, i);
+        if (i == m_current)
+            m_mapList->setCurrentItem(item);
+    }
+    m_addPointButton->setEnabled(m_playheadMs >= 0 && m_bpmSpin->value() > 0);
+    m_removePointButton->setEnabled(m_current >= 0 && m_current < m_points.count());
+}
+
 double SongTempoDialog::bpm() const
 {
+    // With a map: the tempo at the first downbeat (the Tempo field is the
+    // picked point's)
+    if (m_points.isEmpty() == false && m_bpmSpin->value() > 0)
+        return TempoMap(m_points, double(downbeatMs())).bpmAt(double(downbeatMs()));
     return m_bpmSpin->value();
 }
 
@@ -214,11 +407,14 @@ void SongTempoDialog::slotDetected(const QString &path, const TempoResult &resul
     {
         setValues(result.bpm, result.downbeatMs);
         m_source = ShowFunction::TempoDetected;
+        // the map found, with the points set here by hand
+        setTempoMap(TempoMap::merged(result.points, m_points, m_beatsPerBar), result.steadyFromMs);
     }
     else
     {
         setValues(0, 0);
         m_source = ShowFunction::TempoNone;
+        setTempoMap(QVector<TempoPoint>(), 0);
     }
     updateStatus();
 }
@@ -232,10 +428,24 @@ QString SongTempoDialog::statusText() const
     switch (m_source)
     {
         case ShowFunction::TempoDetected:
-            return tr("Found in the audio: %1 BPM, the first downbeat at %2 s. "
-                      "Inside the song the position, ruler, count-in, click and snap use it.")
-                    .arg(QString::number(bpm(), 'f', 2))
-                    .arg(QString::number(double(downbeatMs()) / 1000.0, 'f', 2));
+        {
+            const TempoMap map(m_points, double(downbeatMs()));
+            QString text = map.varies(0.5)
+                    ? tr("Found in the audio: %1 BPM at the first downbeat (%2 s), moving between "
+                         "%3 and %4 BPM (the tempo map below).")
+                          .arg(QString::number(bpm(), 'f', 2))
+                          .arg(QString::number(double(downbeatMs()) / 1000.0, 'f', 2))
+                          .arg(QString::number(map.minBpm(), 'f', 1))
+                          .arg(QString::number(map.maxBpm(), 'f', 1))
+                    : tr("Found in the audio: %1 BPM, the first downbeat at %2 s.")
+                          .arg(QString::number(bpm(), 'f', 2))
+                          .arg(QString::number(double(downbeatMs()) / 1000.0, 'f', 2));
+            if (m_steadyFrom > 0)
+                text += QLatin1Char(' ') + tr("No steady beat before %1 (an intro): it counts on "
+                                              "the first tempo.").arg(timeText(m_steadyFrom));
+            return text + QLatin1Char(' ')
+                   + tr("Inside the song the position, ruler, count-in, click and snap use it.");
+        }
         case ShowFunction::TempoManual:
             return tr("Set by hand: it stays when the audio is looked at again.");
         case ShowFunction::TempoNone:
@@ -268,16 +478,22 @@ bool SongTempoDialog::editItem(AudioItem *item, int beatsPerBar, int showBpm, qu
                            beatsPerBar, showBpm, playhead, parent);
     dialog.setTempo(sf->tempoBpm(), sf->downbeatMs(),
                     item->tempoPending() ? ShowFunction::TempoUnknown : sf->tempoSource());
+    dialog.setTempoMap(sf->tempoPoints(), sf->tempoSteadyFromMs());
     if (dialog.exec() != QDialog::Accepted)
         return false;
     const ShowFunction::TempoSource src = dialog.bpm() > 0 ? dialog.source() : ShowFunction::TempoNone;
     const double bpm = (src == ShowFunction::TempoNone) ? 0.0 : dialog.bpm();
+    const QVector<TempoPoint> points = (src == ShowFunction::TempoNone) ? QVector<TempoPoint>()
+                                                                        : dialog.points();
+    const qint32 steadyFrom = points.isEmpty() ? 0 : dialog.steadyFromMs();
     if (src == sf->tempoSource() && qFuzzyCompare(bpm + 1.0, sf->tempoBpm() + 1.0)
-        && dialog.downbeatMs() == sf->downbeatMs())
+        && dialog.downbeatMs() == sf->downbeatMs() && points == sf->tempoPoints()
+        && steadyFrom == sf->tempoSteadyFromMs())
         return false;
     if (beforeChange)
         beforeChange();
     sf->setTempo(bpm, dialog.downbeatMs(), src);
+    sf->setTempoMap(points, steadyFrom);
     doc->setModified();
     return true;
 }

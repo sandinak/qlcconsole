@@ -34,6 +34,13 @@ private slots:
      *  where it came from (a set one stays set); none when never looked at;
      *  a copy of the item keeps it; the show lists the songs with one */
     void aSongsTempoIsSavedWithTheItem();
+    /** A song's tempo map (Q400 tempo map): beats counted through its
+     *  points without a jump at a change, the first tempo running back
+     *  before it; saved and loaded (points, set by hand, where the steady
+     *  beat starts), an older show's one tempo as before, cleared with the
+     *  tempo, copied with the item, put on the timeline at the item's start;
+     *  a detection keeps the points set by hand */
+    void aSongsTempoMapCountsAcrossItsChanges();
 };
 
 #endif

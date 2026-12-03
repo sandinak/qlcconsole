@@ -1506,6 +1506,88 @@ void ShowManager_Test::aSongTempoIsOneUndoAndASetOneWins()
     QCOMPARE(sf->tempoBpm(), 0.0);
 }
 
+void ShowManager_Test::theTimelineFollowsTheSongsTempoMap()
+{
+    addSong(10000, 60000);
+    m_show->setTimeDivision(Show::BPM_4_4, 120);
+    m_manager->updateMultiTrackView();
+    ShowFunction *sf = songItemOf(m_show);
+    QVERIFY(sf != nullptr);
+    // 100 BPM from bar 1 at 0.37 s (show 10.37 s), 150 BPM from beat 10
+    // (6.37 s into the song: show 16.37 s)
+    sf->setTempo(100, 370, ShowFunction::TempoDetected);
+    QVector<TempoPoint> pts;
+    TempoPoint a, b;
+    a.ms = 370; a.bpm = 100;
+    b.ms = 6370; b.bpm = 150;
+    pts << a << b;
+    sf->setTempoMap(pts, 370);
+    MultiTrackView *v = m_manager->m_showview;
+    QCOMPARE(v->songTempos().count(), 1);
+    QVERIFY(v->songTempos().first().map.varies());
+    AudioItem *au = audioItemOf(v);
+    QCOMPARE(au->tempoText(), QStringLiteral("100–150 BPM"));
+
+    // The position: bars counted on through the change
+    QLabel *pos = m_manager->m_timeLabel;
+    m_manager->slotUpdateTime(16370 - 10);                 // beat 9 (0-based), bar 3 beat 2
+    QCOMPARE(pos->text(), QStringLiteral("3.2"));
+    m_manager->slotUpdateTime(16370 + 10);                 // beat 10: bar 3 beat 3
+    QCOMPARE(pos->text(), QStringLiteral("3.3"));
+    m_manager->slotUpdateTime(16370 + 6 * 400 + 10);       // beat 16: bar 5 beat 1
+    QCOMPARE(pos->text(), QStringLiteral("5.1"));
+    QCOMPARE(m_manager->beatMsAt(12000), 600.0);
+    QCOMPARE(m_manager->beatMsAt(20000), 400.0);
+
+    // The count-in: the tempo where Play rolls from
+    m_manager->m_countInCombo->setCurrentIndex(m_manager->m_countInCombo->findData(1));
+    m_manager->m_showview->moveCursor(20000);
+    m_manager->slotPlayStop();
+    QVERIFY(m_manager->countingIn());
+    QCOMPARE(m_manager->m_countInTimer->interval(), 400);
+    m_manager->slotPlayStop();
+    QVERIFY(!m_manager->countingIn());
+
+    // The ruler's lines: 600 ms apart before the change, 400 after
+    m_manager->resize(1600, 500);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    const double k = v->m_header->pxPerMs();
+    QList<qreal> lines;
+    v->m_header->forEachGridLine(14000 * k, 18000 * k, [&](qreal x, bool, int) { lines << (x - 1) / k; });
+    QList<qreal> want;
+    for (double ms : { 14570.0, 15170.0, 15770.0, 16370.0, 16770.0, 17170.0, 17570.0, 17970.0 })
+        want << ms;
+    QCOMPARE(lines.count(), want.count());
+    for (int i = 0; i < want.count(); i++)
+        QVERIFY2(qAbs(lines[i] - want[i]) < 1.0, qPrintable(QString("%1: %2 vs %3").arg(i).arg(lines[i]).arg(want[i])));
+    m_manager->hide();
+
+    // Snap: the beat there, the bar counted through the change
+    QComboBox *snap = m_manager->m_snapCombo;
+    auto choose = [&](int division)
+    {
+        const int i = snap->findData(division);
+        snap->setCurrentIndex(i);
+        emit snap->activated(i);
+    };
+    choose(MultiTrackView::SnapBeat);
+    QCOMPARE(v->snapToDivision(15770 + 250), 15770u);      // a 600 ms beat
+    QCOMPARE(v->snapToDivision(16770 + 250), 17170u);      // a 400 ms one
+    choose(MultiTrackView::SnapBar);
+    QCOMPARE(v->snapToDivision(17500), 17170u);            // bar 4: beat 12
+    choose(-1);
+
+    // Undo puts the map back
+    m_manager->pushUndoSnapshot();
+    sf->setTempoMap(QVector<TempoPoint>(), 0);
+    QVERIFY(!v->songTempos().first().map.varies());
+    m_manager->slotUndo();
+    sf = songItemOf(m_show);
+    QCOMPARE(sf->tempoPoints().count(), 2);
+    QCOMPARE(sf->tempoSteadyFromMs(), 370);
+}
+
 void ShowManager_Test::shootsTheSongTempo()
 {
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -1515,6 +1597,13 @@ void ShowManager_Test::shootsTheSongTempo()
     m_show->setTimeDivision(Show::BPM_4_4, 120);
     m_manager->updateMultiTrackView();
     songItemOf(m_show)->setTempo(92, 370, ShowFunction::TempoDetected);
+    // A tempo map: 92 BPM, then 120 from 12.37 s into the song
+    QVector<TempoPoint> map;
+    TempoPoint p1, p2;
+    p1.ms = 370; p1.bpm = 92;
+    p2.ms = 12370; p2.bpm = 120;
+    map << p1 << p2;
+    songItemOf(m_show)->setTempoMap(map, 370);
     QComboBox *snap = m_manager->m_snapCombo;
     snap->setCurrentIndex(snap->findData(int(MultiTrackView::SnapBeat)));
     emit snap->activated(snap->currentIndex());
@@ -1535,6 +1624,7 @@ void ShowManager_Test::shootsTheSongTempo()
     SongTempoDialog d(QStringLiteral("/no/such/song.wav"), []() -> AudioDecoder * { return nullptr; },
                       4, 120, 4630, nullptr);
     d.setTempo(92, 370, ShowFunction::TempoDetected);
+    d.setTempoMap(map, 370);
     d.show();
     QVERIFY(QTest::qWaitForWindowExposed(&d));
     QVERIFY(d.grab().save(QDir(dir).filePath(QStringLiteral("song-tempo-dialog.png"))));
