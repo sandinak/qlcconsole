@@ -66,10 +66,6 @@ public:
     /** Return a pointer to the Collection Function associated to this item */
     Collection *getCollection() const;
 
-protected:
-    /** @reimp */
-    void contextMenuEvent(QGraphicsSceneContextMenuEvent *event) override;
-
 protected slots:
     void slotCollectionChanged(quint32);
 

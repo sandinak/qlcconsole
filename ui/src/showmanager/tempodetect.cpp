@@ -188,7 +188,12 @@ TempoDetector::TempoDetector(int sampleRate)
         m_coef[i] = 1.0 - std::exp(-2.0 * kPi * cutoffs[i] / double(m_rate));
     }
     for (int b = 0; b < 4; b++)
+    {
         m_energy[b] = 0.0;
+        // from silence: a sound in the first frame is an onset (a count-in's
+        // first click at the file's very start)
+        m_hist[b].push_back(std::log(kPowerFloor));
+    }
 }
 
 void TempoDetector::feed(const float *samples, qint64 count)
@@ -1027,6 +1032,21 @@ TempoResult TempoDetector::analyseMap(const std::vector<float> &onset, int beats
         const double before = lineAt(bends, coef, double(kEntry - 1));
         if (before >= -1.0 && before < kStartFrames)
             kEntry--;
+    }
+    // A count-in in half notes ("1 . 2 . 1 2 3 4", bench 1.1c): a strong
+    // onset two beats before, the beat between silent -- bar 1 is there.
+    // At the file's very start it is the raw envelope's (zeroed above).
+    for (;;)
+    {
+        const double t = lineAt(bends, coef, double(kEntry - 2));
+        double v = 0.0;
+        if (t >= -1.0 && t < kStartFrames)
+            v = localMax(onset, std::max(0.0, t), 2);
+        else if (t >= kStartFrames)
+            v = localMax(o, t, kEntryRadius);
+        if (v < medianOn || localMax(o, lineAt(bends, coef, double(kEntry - 1)), 2) >= 0.3 * medianOn)
+            break;
+        kEntry -= 2;
     }
 
     // 6. The first downbeat: the entry, moved to the bar position whose

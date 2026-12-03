@@ -79,6 +79,12 @@ private slots:
     /** Count-in: the chosen bars of clicks at the tempo (the first of each
      *  bar accented, the position counting), then Play; a Stop cancels it. */
     void theCountInClicksThenPlays();
+    /** Count-in then Play (bench 1.10b): the song at the playhead is primed
+     *  while it counts -- its output opened and the song read ahead, nothing
+     *  played; the count-in's beats keep their own time, so Play rolls at
+     *  the count's end; the roll starts the primed output (no output opened
+     *  then) and its first sample goes out at once. A Stop lets it go. */
+    void theCountInPrimesTheSongSoItStartsAtOnce();
     /** Click: one per beat while playing, the bar's first accented. */
     void theClickTicksEveryBeat();
     /** The position reads bar.beat with a tempo, else the time. */
@@ -157,6 +163,14 @@ private slots:
      *  can't be used says why; the whole drop is one Undo. */
     void droppedAudioLandsOnTheTrack();
     void droppedAudioBelowTheTracksMakesATrack();
+    /** No show yet (bench 1.1a): a song dropped on the empty timeline asks
+     *  for a show's name (the song's filled in) and makes the show, a track
+     *  and the clip; cancelled, nothing is made. */
+    void aSongDroppedWithNoShowStartsOne();
+    /** A song's clip (bench 1.1b): its right-click menu has the song's own
+     *  entries and every item's, Delete Clip last, which takes it off the
+     *  timeline; ⌫ on a selected clip does the same; Undo puts it back. */
+    void aClipIsDeletedFromItsMenuOrWithTheDeleteKey();
     void droppedVideoLandsOnTheTrack();
     /** Scrolled sideways and down: a drop on the pinned track-header column
      *  is refused, one beside it lands at the time shown, on the row under
@@ -177,7 +191,7 @@ private slots:
     void renameInPlaceAndMoveUpDown();
 
 private:
-    QString makeWav(const QString &name);
+    QString makeWav(const QString &name, int seconds = 1);
     bool loadAudioDecoders();
     class Audio *addSong(quint32 startMs, quint32 durationMs);
     void ticks(int n);

@@ -63,10 +63,6 @@ public:
     /** Return a pointer to a EFX Function associated to this item */
     EFX *getEFX() const;
 
-protected:
-    /** @reimp */
-    void contextMenuEvent(QGraphicsSceneContextMenuEvent *event) override;
-
 protected slots:
     void slotEFXChanged(quint32);
 

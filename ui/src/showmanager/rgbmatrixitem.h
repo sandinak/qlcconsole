@@ -63,10 +63,6 @@ public:
     /** Return a pointer to a RGBMatrix Function associated to this item */
     RGBMatrix *getRGBMatrix() const;
 
-protected:
-    /** @reimp */
-    void contextMenuEvent(QGraphicsSceneContextMenuEvent *event) override;
-
 protected slots:
     void slotRGBMatrixChanged(quint32);
 

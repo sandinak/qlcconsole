@@ -130,19 +130,6 @@ void SceneItem::slotSceneChanged(quint32)
     updateTooltip();
 }
 
-void SceneItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *)
-{
-    QMenu menu;
-    QFont menuFont = qApp->font();
-    menuFont.setPixelSize(14);
-    menu.setFont(menuFont);
-
-    foreach (QAction *action, getDefaultActions())
-        menu.addAction(action);
-
-    menu.exec(QCursor::pos());
-}
-
 void SceneItem::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
 {
     Q_UNUSED(event)

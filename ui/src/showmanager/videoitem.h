@@ -60,8 +60,8 @@ public:
     Video *getVideo() const;
 
 protected:
-    /** @reimp */
-    void contextMenuEvent(QGraphicsSceneContextMenuEvent *event) override;
+    /** The screen and full screen (@reimp) */
+    void addOwnEntries(QMenu *menu) override;
 
 protected slots:
     void slotVideoChanged(quint32);

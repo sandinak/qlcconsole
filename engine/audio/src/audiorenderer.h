@@ -22,6 +22,9 @@
 
 #include <QThread>
 #include <QMutex>
+#include <QByteArray>
+
+#include <atomic>
 
 #include "audiodecoder.h"
 
@@ -122,6 +125,18 @@ public:
     void stop();
     void setUserStop(bool stop);
 
+    /** Before start(): open the output and read the song ahead from the
+     *  decoder's position, but play nothing until releaseHold() -- a song
+     *  primed during a count-in starts on its first sample, with no device
+     *  to open and nothing to decode first (bench 1.10b). */
+    void setHold(bool hold);
+    /** Play now (from the first sample read ahead) */
+    void releaseHold();
+    /** Held, its output open and the song read ahead */
+    bool isPrimed() const { return m_primed.load(); }
+    /** How much is read ahead while held (bytes); tests */
+    qint64 prerollBytes() const { return m_preroll.size(); }
+
 protected:
     /** State machine variables */
     bool m_userStop, m_pause, m_isEos;
@@ -149,6 +164,16 @@ private:
     /** Reference to the decoder to be used as data source */
     AudioDecoder *m_adec;
     QMutex m_mutex;
+
+    /** The next bytes to play: what was read ahead while held, then the
+     *  decoder's */
+    qint64 readSource(unsigned char *data, qint64 maxSize);
+
+    /** Held (see setHold()), and read ahead */
+    std::atomic_bool m_hold;
+    std::atomic_bool m_primed;
+    QByteArray m_preroll;
+    qint64 m_prerollPos;
 
     /** Data buffer for audio */
     unsigned char audioData[8 * 1024];

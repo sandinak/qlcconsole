@@ -269,6 +269,9 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     m_showview->setAcceptFileDrops(true);
     connect(m_showview, &MultiTrackView::filesDropped,
             this, &ShowManager::slotFilesDropped);
+    // ⌫ / Delete on the selected clips: Edit ▸ Delete
+    connect(m_showview, &MultiTrackView::deleteSelectedRequested,
+            this, &ShowManager::slotDelete);
     connect(m_showview, &MultiTrackView::filesDragEntered,
             this, &ShowManager::slotFilesDragEntered);
     m_showview->setContextMenuHook([this](QMenu *m, Track *t, ShowItem *i)
@@ -1002,7 +1005,7 @@ void ShowManager::updateShowsCombo()
         m_showview->resetView();
         m_showview->setEmptyMessage(tr("No show yet.\n\nClick the “New Show” button "
             "(top-left) to create one, then drop scenes, chasers or collections "
-            "onto its tracks."));
+            "onto its tracks -- or drop a song here to start a show with it."));
         m_show = NULL;
         m_currentScene = NULL;
         m_currentTrack = NULL;
@@ -1153,40 +1156,50 @@ void ShowManager::showRightEditor(Function *function)
 
 }
 
+bool ShowManager::askShowName(const QString &suggested, QString *name)
+{
+    bool ok = false;
+    const QString typed = QInputDialog::getText(this, tr("Show name setup"), tr("Show name:"),
+                                                QLineEdit::Normal, suggested, &ok);
+    if (ok == false)
+        return false;
+    *name = typed.isEmpty() ? suggested : typed;
+    return true;
+}
+
+Show *ShowManager::createShow(const QString &name)
+{
+    Show *show = new Show(m_doc);
+    show->setName(name);
+    if (m_doc->addFunction(show) == false)
+    {
+        delete show;
+        return NULL;
+    }
+    m_show = show;
+    // modify the new selected Show index
+    int insertPosition = 0;
+    while (insertPosition < m_showsCombo->count() &&
+            QString::localeAwareCompare(m_showsCombo->itemText(insertPosition), m_show->name()) <= 0)
+        ++insertPosition;
+    m_selectedShowIndex = insertPosition;
+    updateShowsCombo();
+    m_copyAction->setEnabled(false);
+    if (m_doc->clipboard()->hasFunction())
+        m_pasteAction->setEnabled(true);
+    showSceneEditor(NULL);
+    hideRightEditor();
+    m_currentScene = NULL;
+    m_currentTrack = NULL;
+    return m_show;
+}
+
 void ShowManager::slotAddShow()
 {
-    bool ok;
-    QString defaultName = QString("%1 %2").arg(tr("New Show")).arg(m_doc->nextFunctionID());
-    QString showName = QInputDialog::getText(this, tr("Show name setup"),
-                                         tr("Show name:"), QLineEdit::Normal,
-                                         defaultName, &ok);
-
-    if (ok == true)
-    {
-        m_show = new Show(m_doc);
-        if (showName.isEmpty() == false)
-            m_show->setName(showName);
-        else
-            m_show->setName(defaultName);
-        Function *f = qobject_cast<Function*>(m_show);
-        if (m_doc->addFunction(f) == true)
-        {
-            // modify the new selected Show index
-            int insertPosition = 0;
-            while (insertPosition < m_showsCombo->count() &&
-                    QString::localeAwareCompare(m_showsCombo->itemText(insertPosition), m_show->name()) <= 0)
-                ++insertPosition;
-            m_selectedShowIndex = insertPosition;
-            updateShowsCombo();
-            m_copyAction->setEnabled(false);
-            if (m_doc->clipboard()->hasFunction())
-                m_pasteAction->setEnabled(true);
-            showSceneEditor(NULL);
-            hideRightEditor();
-            m_currentScene = NULL;
-            m_currentTrack = NULL;
-        }
-    }
+    const QString defaultName = QString("%1 %2").arg(tr("New Show")).arg(m_doc->nextFunctionID());
+    QString showName;
+    if (askShowName(defaultName, &showName))
+        createShow(showName);
 }
 
 void ShowManager::slotRenameShow()
@@ -1874,11 +1887,6 @@ void ShowManager::slotFilesDragEntered(const QStringList &paths)
 
 void ShowManager::slotFilesDropped(const QStringList &paths, quint32 startTime, Track *track)
 {
-    if (m_show == NULL)
-    {
-        setStatus(tr("Can't add files: no show is open."));
-        return;
-    }
     if (m_doc->isShowLocked())
     {
         setStatus(tr("Can't add files: the show is locked."));
@@ -1899,6 +1907,20 @@ void ShowManager::slotFilesDropped(const QStringList &paths, quint32 startTime, 
     {
         setStatus(errors.join(QStringLiteral("  ")));
         return;
+    }
+
+    // No show yet (bench 1.1a): a song dropped on the empty timeline starts
+    // one, named after the song; cancelled, nothing is made.
+    if (m_show == NULL)
+    {
+        QString name;
+        if (askShowName(QFileInfo(paths.first()).completeBaseName(), &name) == false
+            || createShow(name) == NULL)
+        {
+            qDeleteAll(made);
+            return;
+        }
+        track = NULL;
     }
 
     pushUndoSnapshot();   // the whole drop is one step
@@ -2012,7 +2034,18 @@ void ShowManager::fillContextMenu(QMenu *menu, Track *track, ShowItem *item)
             }
         });
         menu->addSeparator();
-        menu->addAction(m_deleteAction);
+        // A song or a video is a clip (bench 1.1b): Delete Clip, as ⌫ does
+        Function *fn = m_doc->function(item->functionID());
+        if (fn != NULL && (fn->type() == Function::AudioType || fn->type() == Function::VideoType))
+        {
+            QAction *del = mk(tr("Delete Clip"), "deleteClip");
+            del->setToolTip(tr("Take the clip off the timeline (the song's file and function stay); "
+                               "Undo puts it back. ⌫ does the same."));
+            del->setEnabled(editable);
+            connect(del, &QAction::triggered, this, &ShowManager::slotDelete);
+        }
+        else
+            menu->addAction(m_deleteAction);
         return;
     }
 
@@ -2680,9 +2713,14 @@ void ShowManager::slotPlayStop()
         // The count-in: bars of clicks at the tempo, then Play.
         m_countInTotal = countInBars() * beatsPerBar();
         m_countInLeft = m_countInTotal;
+        m_countInRolledAt = -1;
         // at the tempo where Play rolls from: a song's own inside it
-        m_countInTimer->start(qMax(1, int(beatMsAt(m_showview->getTimeFromCursor()) + 0.5)));
+        m_countInBeatMs = beatMsAt(m_showview->getTimeFromCursor());
+        m_countInClock.start();
+        m_countInTimer->start(qMax(1, int(m_countInBeatMs + 0.5)));
         slotCountInBeat();
+        // the songs that play from here: open and read ahead while it counts
+        primeSongsAt(m_showview->getTimeFromCursor());
         updatePlayStopChip();
     }
     else if (m_show != NULL && m_show->isRunning() && m_show->stopped())
@@ -2998,10 +3036,40 @@ bool ShowManager::countingIn() const
     return m_countInTimer != NULL && m_countInTimer->isActive();
 }
 
+void ShowManager::primeSongsAt(quint32 ms)
+{
+    releasePrimedSongs();
+    if (m_show == NULL)
+        return;
+    foreach (Track *track, m_show->tracks())
+    {
+        if (track->isMute())
+            continue;
+        foreach (ShowFunction *sf, track->showFunctions())
+        {
+            Audio *audio = qobject_cast<Audio *>(m_doc->function(sf->functionID()));
+            if (audio == NULL || ms < sf->startTime() || ms >= sf->startTime() + sf->duration())
+                continue;
+            // where the runner starts it: the time into it, past a left trim
+            if (audio->primeOutput(ms - sf->startTime() + sf->sourceOffset()))
+                m_primedSongs.append(audio->id());
+        }
+    }
+}
+
+void ShowManager::releasePrimedSongs()
+{
+    foreach (quint32 id, m_primedSongs)
+        if (Audio *audio = qobject_cast<Audio *>(m_doc->function(id)))
+            audio->releasePrimedOutput();     // not one the roll started
+    m_primedSongs.clear();
+}
+
 void ShowManager::cancelCountIn()
 {
     if (m_countInTimer != NULL)
         m_countInTimer->stop();
+    releasePrimedSongs();
     m_countInLeft = 0;
     updatePlayStopChip();
     slotUpdateTime(m_showview->getTimeFromCursor());
@@ -3011,11 +3079,24 @@ void ShowManager::slotCountInBeat()
 {
     if (m_countInLeft <= 0)
     {
-        // Counted in: roll.
+        // Counted in: roll. The primed songs start on their first sample
+        // (Audio::preRun takes the output); one that did not start is let go.
         m_countInTimer->stop();
+        m_countInRolledAt = m_countInClock.isValid() ? m_countInClock.elapsed() : -1;
         m_lastBeat = -1;
         slotStartPlayback();
         updatePlayStopChip();
+        QPointer<ShowManager> self(this);
+        const QList<quint32> primed = m_primedSongs;
+        m_primedSongs.clear();
+        QTimer::singleShot(2000, this, [self, primed]()
+        {
+            if (self.isNull())
+                return;
+            foreach (quint32 id, primed)
+                if (Audio *audio = qobject_cast<Audio *>(self->m_doc->function(id)))
+                    audio->releasePrimedOutput();
+        });
         return;
     }
     const int done = m_countInTotal - m_countInLeft;     // beats counted so far
@@ -3024,6 +3105,13 @@ void ShowManager::slotCountInBeat()
     m_timeLabel->setText(QStringLiteral("-%1.%2").arg(barsLeft).arg(done % bpb + 1));
     m_click->click(done % bpb == 0);
     m_countInLeft--;
+    // The next beat at its own time on the count-in's clock (a timer's
+    // lateness is not carried on to the beats after it, nor the roll)
+    if (done > 0 && m_countInClock.isValid() && m_countInBeatMs > 0)
+    {
+        const double next = double(done + 1) * m_countInBeatMs;
+        m_countInTimer->start(qMax(0, int(next - double(m_countInClock.elapsed()) + 0.5)));
+    }
 }
 
 void ShowManager::clickOnBeat(quint32 ms)

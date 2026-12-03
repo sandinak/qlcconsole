@@ -26,6 +26,7 @@
 #include <QHash>
 
 #include <QPointer>
+#include <QElapsedTimer>
 #include "multitrackview.h"
 #include "boardtransport.h"
 #include "sequenceitem.h"
@@ -264,6 +265,12 @@ private:
     /** The timeline's status line: what a drop did, or why it didn't. */
     QLabel *m_statusLabel = nullptr;
     void setStatus(const QString &text);
+    /** The New Show dialog (the show's name, @p suggested filled in):
+     *  false when cancelled */
+    bool askShowName(const QString &suggested, QString *name);
+    /** A new show named @p name, made the current one; NULL if it could
+     *  not be added */
+    Show *createShow(const QString &name);
     /** Right-click entries of the track sidebar / an item (the hook of the view). */
     void fillContextMenu(QMenu *menu, Track *track, ShowItem *item);
     /** The Edit menu's add actions (track, sequence, audio, video), appended. */
@@ -360,6 +367,16 @@ private:
     QTimer *m_countInTimer = nullptr;
     int m_countInLeft = 0;      //!< beats still to count in
     int m_countInTotal = 0;     //!< beats in this count-in
+    /** The count-in's beats are kept on this clock (each timer re-armed to
+     *  the next beat's time, so they never drift); the roll's time on it */
+    QElapsedTimer m_countInClock;
+    double m_countInBeatMs = 0;
+    qint64 m_countInRolledAt = -1;
+    /** The songs primed during the count-in (bench 1.10b): their outputs open
+     *  and read ahead, so the song starts on its first sample at the roll */
+    QList<quint32> m_primedSongs;
+    void primeSongsAt(quint32 ms);
+    void releasePrimedSongs();
     quint32 m_cycleStart = 0;
     quint32 m_cycleEnd = 0;
     QPointer<Show> m_cycleShow; //!< the show the cycle was handed to

@@ -388,6 +388,9 @@ void ShowItem::buildContextMenu(QMenu *menu)
     menuFont.setPixelSize(14);
     menu->setFont(menuFont);
 
+    addOwnEntries(menu);
+    if (menu->isEmpty() == false)
+        menu->addSeparator();
     m_alignToCursor->setObjectName("alignToCursor");
     m_lockAction->setObjectName("lockItem");
     menu->addAction(m_alignToCursor);

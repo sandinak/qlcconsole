@@ -60,6 +60,7 @@ Audio::Audio(Doc* doc)
 
 Audio::~Audio()
 {
+    releasePrimedOutput();
     if (m_audio_out != NULL)
     {
         m_audio_out->stop();
@@ -132,6 +133,7 @@ void Audio::setTotalDuration(quint32 msec)
 
 bool Audio::setSourceFileName(QString filename)
 {
+    releasePrimedOutput();     // it reads the old file's decoder
     if (m_sourceFileName.isEmpty() == false)
     {
         // unload previous source
@@ -331,6 +333,79 @@ void Audio::postLoad()
 /*********************************************************************
  * Running
  *********************************************************************/
+namespace
+{
+/** A primed output starts a song this close to where it was primed (ms) */
+const qint64 kPrimeSlackMs = 30;
+
+Audio::RendererFactory &rendererFactory()
+{
+    static Audio::RendererFactory f;
+    return f;
+}
+}
+
+void Audio::setRendererFactory(const RendererFactory &factory)
+{
+    rendererFactory() = factory;
+}
+
+AudioRenderer *Audio::makeRenderer()
+{
+    m_outputsOpened++;
+    if (rendererFactory())
+        return rendererFactory()(this);
+    return new AudioRendererQt6(m_audioDevice, doc());
+}
+
+void Audio::dropRenderer(AudioRenderer *r)
+{
+    if (r == NULL)
+        return;
+    r->stop();
+    r->deleteLater();
+}
+
+bool Audio::primeOutput(quint32 fromMs)
+{
+    QMutexLocker locker(&m_primeMutex);
+    if (m_decoder == NULL || isRunning())
+        return false;
+    dropRenderer(m_primed);
+    m_primed = NULL;
+
+    m_decoder->seek(fromMs);
+    const AudioParameters ap = m_decoder->audioParameters();
+    AudioRenderer *r = makeRenderer();
+    r->setDecoder(m_decoder);
+    r->initialize(ap.sampleRate(), ap.channels(), ap.format());
+    r->setUserStop(false);
+    r->setHold(true);
+    r->start();
+    m_primed = r;
+    m_primedAt = fromMs;
+    return true;
+}
+
+void Audio::releasePrimedOutput()
+{
+    QMutexLocker locker(&m_primeMutex);
+    dropRenderer(m_primed);
+    m_primed = NULL;
+}
+
+bool Audio::hasPrimedOutput() const
+{
+    QMutexLocker locker(&m_primeMutex);
+    return m_primed != NULL;
+}
+
+AudioRenderer *Audio::primedOutput() const
+{
+    QMutexLocker locker(&m_primeMutex);
+    return m_primed;
+}
+
 void Audio::preRun(MasterTimer* timer)
 {
     if (m_decoder != NULL)
@@ -343,16 +418,38 @@ void Audio::preRun(MasterTimer* timer)
             m_audio_out = NULL;
         }
 
-        m_decoder->seek(elapsed());
-        AudioParameters ap = m_decoder->audioParameters();
-        m_audio_out = new AudioRendererQt6(m_audioDevice, doc());
-        m_audio_out->setDecoder(m_decoder);
-        m_audio_out->initialize(ap.sampleRate(), ap.channels(), ap.format());
+        // Primed where it starts (a count-in): that output, already open and
+        // read ahead; primed elsewhere: let it go and open one here.
+        AudioRenderer *primed = NULL;
+        {
+            QMutexLocker locker(&m_primeMutex);
+            if (m_primed != NULL && qAbs(qint64(elapsed()) - qint64(m_primedAt)) <= kPrimeSlackMs)
+                primed = m_primed;
+            else
+                dropRenderer(m_primed);
+            m_primed = NULL;
+        }
+
+        if (primed != NULL)
+            m_audio_out = primed;
+        else
+        {
+            m_decoder->seek(elapsed());
+            AudioParameters ap = m_decoder->audioParameters();
+            m_audio_out = makeRenderer();
+            m_audio_out->setDecoder(m_decoder);
+            m_audio_out->initialize(ap.sampleRate(), ap.channels(), ap.format());
+        }
         m_audio_out->adjustIntensity(m_volume * getAttributeValue(Intensity));
         m_audio_out->setFadeIn(elapsed() ? 0 : fadeIn);
         m_audio_out->setLooped(runOrder() == Audio::Loop);
-        m_audio_out->setUserStop(false);
-        m_audio_out->start();
+        if (primed != NULL)
+            primed->releaseHold();
+        else
+        {
+            m_audio_out->setUserStop(false);
+            m_audio_out->start();
+        }
     }
 
     Function::preRun(timer);

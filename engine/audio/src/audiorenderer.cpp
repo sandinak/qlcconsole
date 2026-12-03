@@ -19,6 +19,7 @@
 
 #include <QDebug>
 #include <QMutexLocker>
+#include <cstring>
 
 #include "audiorenderer.h"
 #include "qlcmacros.h"
@@ -33,9 +34,39 @@ AudioRenderer::AudioRenderer (QObject* parent)
     , m_intensity(1.0)
     , m_currentIntensity(1.0)
     , m_adec(NULL)
+    , m_hold(false)
+    , m_primed(false)
+    , m_prerollPos(0)
     , audioDataRead(0)
     , pendingAudioBytes(0)
 {
+}
+
+void AudioRenderer::setHold(bool hold)
+{
+    m_hold.store(hold);
+}
+
+void AudioRenderer::releaseHold()
+{
+    m_hold.store(false);
+}
+
+qint64 AudioRenderer::readSource(unsigned char *data, qint64 maxSize)
+{
+    if (m_prerollPos < m_preroll.size())
+    {
+        const qint64 n = qMin(maxSize, qint64(m_preroll.size()) - m_prerollPos);
+        memcpy(data, m_preroll.constData() + m_prerollPos, size_t(n));
+        m_prerollPos += n;
+        if (m_prerollPos >= m_preroll.size())
+        {
+            m_preroll.clear();
+            m_prerollPos = 0;
+        }
+        return n;
+    }
+    return m_adec->read((char *)data, maxSize);
 }
 
 void AudioRenderer::setDecoder(AudioDecoder *adec)
@@ -133,6 +164,28 @@ void AudioRenderer::run()
     if (sampleSize > 2)
         sampleSize = 2;
 
+    // Held (a count-in): the output is open (a backend opens it before
+    // this); read half a second ahead, then wait for the go, so the first
+    // write is the song's first sample at once.
+    if (m_hold.load())
+    {
+        const AudioParameters ap = m_adec->audioParameters();
+        const qint64 want = qBound<qint64>(8192, qint64(ap.sampleRate()) * ap.channels()
+                                                     * qMax(1, ap.sampleSize()) / 2, 512 * 1024);
+        m_preroll.clear();
+        m_prerollPos = 0;
+        while (m_hold.load() && !m_userStop && m_preroll.size() < want)
+        {
+            const qint64 n = m_adec->read((char *)audioData, sizeof(audioData));
+            if (n <= 0)
+                break;
+            m_preroll.append((const char *)audioData, int(n));
+        }
+        m_primed.store(true);
+        while (m_hold.load() && !m_userStop)
+            usleep(500);
+    }
+
     while (!m_userStop)
     {
         QMutexLocker locker(&m_mutex);
@@ -142,7 +195,7 @@ void AudioRenderer::run()
             //qDebug() << "Pending audio bytes: " << pendingAudioBytes;
             if (pendingAudioBytes == 0)
             {
-                audioDataRead = m_adec->read((char *)audioData, 8192);
+                audioDataRead = readSource(audioData, 8192);
                 if (audioDataRead == 0)
                 {
                     if (m_looped)

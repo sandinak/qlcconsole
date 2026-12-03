@@ -29,6 +29,7 @@
 #include <QDataStream>
 #include <QContextMenuEvent>
 #include <QMouseEvent>
+#include <QKeyEvent>
 #include <QMessageBox>
 #include <QScrollBar>
 #include <QPainter>
@@ -1400,6 +1401,25 @@ void MultiTrackView::dragMoveEvent(QDragMoveEvent *event)
     }
     else
         event->ignore();
+}
+
+void MultiTrackView::keyPressEvent(QKeyEvent *event)
+{
+    // ⌫ (the Mac's delete key) or Delete on the selected items -- a song's
+    // clip as much as a scene. Not while a marker's name is being typed
+    // (its editor in the scene has the focus) and not on a locked timeline.
+    const bool delKey = event->key() == Qt::Key_Backspace || event->key() == Qt::Key_Delete;
+    const bool typing = m_scene->focusItem() != NULL
+                        && m_scene->focusItem()->isWidget()
+                        && qgraphicsitem_cast<QGraphicsProxyWidget *>(m_scene->focusItem()) != NULL;
+    if (delKey && (event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier
+        && m_editable && typing == false && selectedItems().isEmpty() == false)
+    {
+        event->accept();
+        emit deleteSelectedRequested();
+        return;
+    }
+    QGraphicsView::keyPressEvent(event);
 }
 
 void MultiTrackView::dropEvent(QDropEvent *event)

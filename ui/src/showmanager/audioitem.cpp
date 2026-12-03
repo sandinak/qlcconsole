@@ -297,34 +297,23 @@ void AudioItem::slotAudioChanged(quint32)
                                 : m_audio->totalDuration());
 }
 
-void AudioItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *)
+void AudioItem::addOwnEntries(QMenu *menu)
 {
-    QMenu menu;
-    QFont menuFont = qApp->font();
-    menuFont.setPixelSize(14);
-    menu.setFont(menuFont);
-
     if (m_audio->getAudioDecoder() != NULL)
     {
         AudioDecoder *ad = m_audio->getAudioDecoder();
         AudioParameters ap = ad->audioParameters();
 
-        menu.addAction(m_waveActions[0]);
-        menu.addAction(m_waveActions[1]);
+        menu->addAction(m_waveActions[0]);
+        menu->addAction(m_waveActions[1]);
         if (ap.channels() == 2)
         {
-            menu.addAction(m_waveActions[2]);
-            menu.addAction(m_waveActions[3]);
-            menu.addAction(m_waveActions[4]);
+            menu->addAction(m_waveActions[2]);
+            menu->addAction(m_waveActions[3]);
+            menu->addAction(m_waveActions[4]);
         }
-        menu.addSeparator();
+        menu->addSeparator();
     }
 
-    menu.addAction(m_tempoAction);
-    menu.addSeparator();
-
-    foreach (QAction *action, getDefaultActions())
-        menu.addAction(action);
-
-    menu.exec(QCursor::pos());
+    menu->addAction(m_tempoAction);
 }

@@ -351,6 +351,28 @@ void TempoDetect_Test::aLooseBandIsSteadyFromItsFirstBeat()
     }
 }
 
+void TempoDetect_Test::aCountInPutsBarOneOnItsFirstClick()
+{
+    for (double bpm : { 100.0, 117.0, 126.0 })
+    {
+        const double beat = 60.0 / bpm;
+        std::vector<float> s = pop(bpm, 8 * beat, 60.0);
+        for (int k : { 0, 2, 4, 5, 6, 7 })
+            addTone(s, k * beat, k % 4 == 0 ? 1500.0 : 1000.0, 0.8);
+        SamplesDecoder decoder(s);
+        const TempoResult r = TempoDetector::detect(&decoder, 4);
+        const double barMs = 4 * beat * 1000.0;
+        double off = std::fmod(double(r.downbeatMs), barMs);
+        if (off > barMs / 2)
+            off -= barMs;
+        qInfo("count-in %.0f: found %.2f BPM, bar 1 at %d ms (%.0f ms from a bar of the count)",
+              bpm, r.bpm, r.downbeatMs, off);
+        QVERIFY2(r.steady, qPrintable(QString::number(bpm)));
+        QVERIFY2(std::fabs(r.bpm - bpm) <= 0.5, qPrintable(QString("%1: %2").arg(bpm).arg(r.bpm)));
+        QVERIFY2(std::fabs(off) <= 30.0, qPrintable(QString("%1: bar 1 at %2 ms").arg(bpm).arg(r.downbeatMs)));
+    }
+}
+
 void TempoDetect_Test::rubatoAndSilenceHaveNoSteadyTempo()
 {
     for (unsigned seed : { 11u, 12u, 13u })

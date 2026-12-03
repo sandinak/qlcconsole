@@ -41,6 +41,11 @@ private slots:
      *  on its first beat within 30 ms (the first beat missed by 10 ms used
      *  to put bar 1 on the second). */
     void aLooseBandIsSteadyFromItsFirstBeat();
+    /** A count-in of clicks "1 . 2 . 1 2 3 4" from the file's first sample,
+     *  then the song (his bench song's layout, 02-LetsDance-clickin): bar 1
+     *  on the count-in's first click (or a whole number of bars after it),
+     *  within 30 ms -- not half a bar off on its second click. */
+    void aCountInPutsBarOneOnItsFirstClick();
     /** Clicks at random intervals, a silent file and a too-short one: no
      *  steady tempo. */
     void rubatoAndSilenceHaveNoSteadyTempo();

@@ -404,6 +404,8 @@ protected:
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dragLeaveEvent(QDragLeaveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
+    /** ⌫ (Delete on a Mac) or Delete with items selected: deleteSelectedRequested() */
+    void keyPressEvent(QKeyEvent *event) override;
 
     /** Right-click on an empty part of the timeline to insert a function at
      *  that track row / time position. */
@@ -444,6 +446,8 @@ protected slots:
     void slotAnimatePlayhead();
 
 signals:
+    /** ⌫ or Delete with items selected (not while a name is being typed) */
+    void deleteSelectedRequested();
     /** The songs' tempos changed (refreshSongTempos) */
     void songTemposChanged();
     /** An audio item's Song Tempo… was chosen */

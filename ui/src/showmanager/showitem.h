@@ -211,7 +211,8 @@ public:
      */
     ShowFunction *showFunction() const;
 
-    /** Fill @p menu with the right-click entries (see contextMenuEvent). */
+    /** Fill @p menu with the right-click entries (see contextMenuEvent):
+     *  the item's own (addOwnEntries()), then every item's. */
     void buildContextMenu(QMenu *menu);
 
     /**
@@ -319,6 +320,10 @@ protected:
     void contextMenuEvent(QGraphicsSceneContextMenuEvent *event) override;
 
 protected:
+    /** The item's own right-click entries, above every item's (a song's
+     *  waveform and tempo, a video's screen) */
+    virtual void addOwnEntries(QMenu *menu) { Q_UNUSED(menu) }
+
     /** Font used for the item's labels */
     QFont m_font;
 

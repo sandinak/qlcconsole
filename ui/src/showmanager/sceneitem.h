@@ -75,10 +75,6 @@ public:
     /** Default clip length (ms) for a freshly-dropped Scene. */
     static quint32 defaultDuration() { return 5000; }
 
-protected:
-    /** @reimp */
-    void contextMenuEvent(QGraphicsSceneContextMenuEvent *event) override;
-
 protected slots:
     void slotSceneChanged(quint32);
 

@@ -171,32 +171,21 @@ void VideoItem::slotFullscreenToggled(bool toggle)
     m_video->setFullscreen(toggle);
 }
 
-void VideoItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *)
+void VideoItem::addOwnEntries(QMenu *menu)
 {
-    QMenu menu;
-    QFont menuFont = qApp->font();
-    menuFont.setPixelSize(14);
-    menu.setFont(menuFont);
-
     int screenCount = QGuiApplication::screens().count();
 
-    if (screenCount > 0)
+    for (int i = 0; i < screenCount; i++)
     {
-        for (int i = 0; i < screenCount; i++)
-        {
-            QAction *scrAction = new QAction(tr("Screen %1").arg(i + 1), this);
-            scrAction->setCheckable(true);
-            if (m_video->screen() == i)
-                scrAction->setChecked(true);
-            scrAction->setData(i);
-            connect(scrAction, SIGNAL(triggered()),
-                    this, SLOT(slotScreenChanged()));
-            menu.addAction(scrAction);
-        }
+        // the menu's own: gone with it
+        QAction *scrAction = new QAction(tr("Screen %1").arg(i + 1), menu);
+        scrAction->setCheckable(true);
+        if (m_video->screen() == i)
+            scrAction->setChecked(true);
+        scrAction->setData(i);
+        connect(scrAction, SIGNAL(triggered()),
+                this, SLOT(slotScreenChanged()));
+        menu->addAction(scrAction);
     }
-    menu.addAction(m_fullscreenAction);
-    foreach (QAction *action, getDefaultActions())
-        menu.addAction(action);
-
-    menu.exec(QCursor::pos());
+    menu->addAction(m_fullscreenAction);
 }

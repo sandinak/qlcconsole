@@ -130,16 +130,3 @@ void RGBMatrixItem::slotRGBMatrixChanged(quint32)
     calculateWidth();
     updateTooltip();
 }
-
-void RGBMatrixItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *)
-{
-    QMenu menu;
-    QFont menuFont = qApp->font();
-    menuFont.setPixelSize(14);
-    menu.setFont(menuFont);
-
-    foreach (QAction *action, getDefaultActions())
-        menu.addAction(action);
-
-    menu.exec(QCursor::pos());
-}

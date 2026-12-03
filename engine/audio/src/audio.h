@@ -21,6 +21,10 @@
 #define AUDIO_H
 
 #include <QColor>
+#include <QMutex>
+
+#include <atomic>
+#include <functional>
 
 #include "audiorenderer.h"
 #include "audiodecoder.h"
@@ -119,6 +123,40 @@ public:
     QString audioDevice();
 
     int adjustAttribute(qreal fraction, int attributeId) override;
+
+    /*********************************************************************
+     * A primed start (bench 1.10b)
+     *********************************************************************/
+public:
+    /** Open the output and read the song ahead from @p fromMs of its file,
+     *  silent until it starts there (a count-in's clicks): its first sample
+     *  then plays at once, with no device to open. A start elsewhere lets
+     *  it go. False: nothing to prime (no file, or running). */
+    bool primeOutput(quint32 fromMs);
+    /** Let a primed output go (a count-in cancelled, or the song did not
+     *  start); not one already playing */
+    void releasePrimedOutput();
+    /** Primed and not started yet */
+    bool hasPrimedOutput() const;
+    /** The primed output (tests) */
+    AudioRenderer *primedOutput() const;
+    /** How many outputs this song opened (tests) */
+    int outputsOpened() const { return m_outputsOpened.load(); }
+
+    /** Outputs made by @p factory instead of for the sound card (tests);
+     *  empty: the sound card's */
+    typedef std::function<AudioRenderer *(Audio *)> RendererFactory;
+    static void setRendererFactory(const RendererFactory &factory);
+
+private:
+    AudioRenderer *makeRenderer();
+    /** Stop and drop @p r (on its owner's thread) */
+    static void dropRenderer(AudioRenderer *r);
+
+    mutable QMutex m_primeMutex;
+    AudioRenderer *m_primed = nullptr;
+    quint32 m_primedAt = 0;
+    std::atomic<int> m_outputsOpened{0};
 
 signals:
     void sourceFilenameChanged();

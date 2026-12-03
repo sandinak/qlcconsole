@@ -90,8 +90,8 @@ signals:
     void songTempoRequested();
 
 protected:
-    /** @reimp */
-    void contextMenuEvent(QGraphicsSceneContextMenuEvent *event) override;
+    /** The waveform's display and Song Tempo… (@reimp) */
+    void addOwnEntries(QMenu *menu) override;
 
 protected slots:
     void slotAudioChanged(quint32);

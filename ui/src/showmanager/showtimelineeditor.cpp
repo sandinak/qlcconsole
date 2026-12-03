@@ -187,6 +187,8 @@ ShowTimelineEditor::ShowTimelineEditor(QWidget *parent, Show *show, Doc *doc)
     // Delete key removes the selected clip(s).
     QShortcut *del = new QShortcut(QKeySequence::Delete, this);
     connect(del, SIGNAL(activated()), this, SLOT(slotDeleteSelected()));
+    // and ⌫ (the Mac's delete key) on the timeline with clips selected
+    connect(m_showview, SIGNAL(deleteSelectedRequested()), this, SLOT(slotDeleteSelected()));
 
     // The Show can be deleted (Functions window) or the workspace cleared while this
     // editor is still alive (it's torn down via deleteLater, which defers past the

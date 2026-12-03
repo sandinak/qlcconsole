@@ -44,6 +44,10 @@
 #include "mastertimer.h"
 #include "fixture.h"
 #include "audio.h"
+#include "audiorenderer.h"
+#include <QInputDialog>
+#include <QElapsedTimer>
+#include <atomic>
 #include "efx.h"
 #include <QBuffer>
 #include <QDir>
@@ -106,6 +110,7 @@ void ShowManager_Test::init()
 
 void ShowManager_Test::cleanup()
 {
+    Audio::setRendererFactory(Audio::RendererFactory());
     delete m_manager;
     m_manager = nullptr;
     delete m_doc;
@@ -1458,6 +1463,121 @@ void ShowManager_Test::theCountInClicksThenPlays()
     m_manager->hide();
 }
 
+namespace
+{
+/** An output with no sound card: says when its first bytes went out */
+class FakeOutput : public AudioRenderer
+{
+public:
+    explicit FakeOutput(const QElapsedTimer *clock) : m_clock(clock) {}
+    bool initialize(quint32, int, AudioFormat) override { return true; }
+    qint64 latency() const override { return 0; }
+    void drain() override {}
+    void reset() override {}
+    void suspend() override {}
+    void resume() override {}
+    std::atomic<qint64> firstWrite { -1 };
+    std::atomic<qint64> written { 0 };
+
+protected:
+    qint64 writeAudio(unsigned char *, qint64 maxSize) override
+    {
+        qint64 none = -1;
+        firstWrite.compare_exchange_strong(none, m_clock->elapsed());
+        written += maxSize;
+        QThread::usleep(20000);     // about as fast as it plays
+        return maxSize;
+    }
+
+private:
+    const QElapsedTimer *m_clock;
+};
+}
+
+void ShowManager_Test::theCountInPrimesTheSongSoItStartsAtOnce()
+{
+    if (!loadAudioDecoders())
+        QSKIP("no wav decoder (libsndfile) in this build");
+    QElapsedTimer clock;
+    clock.start();
+    QList<FakeOutput *> outputs;
+    Audio::setRendererFactory([&](Audio *) -> AudioRenderer * {
+        FakeOutput *o = new FakeOutput(&clock);
+        outputs.append(o);
+        return o;
+    });
+    Audio *song = new Audio(m_doc);
+    m_doc->addFunction(song);
+    QVERIFY(song->setSourceFileName(makeWav("primed.wav", 10)));
+    Track *t = new Track();
+    t->setName("Music");
+    m_show->addTrack(t);
+    ShowFunction *sf = t->createShowFunction(song->id());
+    sf->setStartTime(0);
+    sf->setDuration(10000);
+    m_show->setTimeDivision(Show::BPM_4_4, 240);          // a beat every 250 ms
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1200, 500);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->m_countInCombo->setCurrentIndex(m_manager->m_countInCombo->findData(1));
+
+    // Counting in: the song's output is open and read ahead, nothing played.
+    m_manager->slotPlayStop();
+    QVERIFY(m_manager->countingIn());
+    QVERIFY(song->hasPrimedOutput());
+    QCOMPARE(song->outputsOpened(), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(song->primedOutput() != nullptr && song->primedOutput()->isPrimed(), 2000);
+    QVERIFY(song->primedOutput()->prerollBytes() > 0);
+    QCOMPARE(outputs.first()->firstWrite.load(), qint64(-1));
+
+    // The roll at the count's end (its beats on their own clock, never late
+    // by more than a timer's lateness), and the primed output starts at once.
+    QTRY_VERIFY_WITH_TIMEOUT(!m_manager->countingIn(), 5000);
+    const qint64 rolled = m_manager->m_countInRolledAt;
+    qInfo("count-in of 4 x 250 ms: rolled at %lld ms", rolled);
+    QVERIFY2(rolled >= 995 && rolled <= 1150, qPrintable(QString::number(rolled)));
+    qint64 started = -1;
+    for (int i = 0; i < 10 && started < 0; i++)
+    {
+        ticks(1);
+        if (song->isRunning())
+            started = clock.elapsed();
+    }
+    QVERIFY(song->isRunning());
+    QCOMPARE(song->outputsOpened(), 1);                   // none opened at the roll
+    QVERIFY(!song->hasPrimedOutput());
+    QTRY_VERIFY_WITH_TIMEOUT(outputs.first()->firstWrite.load() >= 0, 2000);
+    const qint64 gap = outputs.first()->firstWrite.load() - started;
+    qInfo("the song's first bytes out %lld ms after its start", gap);
+    QVERIFY2(gap <= 20, qPrintable(QString::number(gap)));
+    m_manager->slotPlayStop();
+    ticks(3);
+    QVERIFY(!song->isRunning());
+
+    // A Stop during the count-in lets the primed output go.
+    m_manager->m_showview->rewindCursor();
+    m_manager->slotPlayStop();
+    QVERIFY(m_manager->countingIn());
+    QVERIFY(song->hasPrimedOutput());
+    m_manager->slotPlayStop();
+    QVERIFY(!m_manager->countingIn());
+    QVERIFY(!song->hasPrimedOutput());
+
+    // No count-in: the output is opened as the song starts, as before.
+    m_manager->m_countInCombo->setCurrentIndex(m_manager->m_countInCombo->findData(0));
+    const int opened = song->outputsOpened();
+    m_manager->slotPlayStop();
+    for (int i = 0; i < 10 && !song->isRunning(); i++)
+        ticks(1);
+    QVERIFY(song->isRunning());
+    QCOMPARE(song->outputsOpened(), opened + 1);
+    m_manager->slotPlayStop();
+    ticks(3);
+    m_manager->hide();
+    Audio::setRendererFactory(Audio::RendererFactory());
+}
+
 void ShowManager_Test::theClickTicksEveryBeat()
 {
     addSong(0, 60000);
@@ -1992,16 +2112,17 @@ static QTemporaryDir *dropDir()
     return &dir;
 }
 
-QString ShowManager_Test::makeWav(const QString &name)
+QString ShowManager_Test::makeWav(const QString &name, int seconds)
 {
-    // One second of 8 kHz mono 8-bit silence.
+    // @p seconds of 8 kHz mono 8-bit silence.
     const int rate = 8000;
+    const quint32 bytes = quint32(rate * seconds);
     QByteArray d;
     auto le32 = [&d](quint32 v) { for (int i = 0; i < 4; i++) d.append(char((v >> (8 * i)) & 0xff)); };
     auto le16 = [&d](quint16 v) { d.append(char(v & 0xff)); d.append(char(v >> 8)); };
-    d.append("RIFF"); le32(36 + rate); d.append("WAVEfmt "); le32(16);
+    d.append("RIFF"); le32(36 + bytes); d.append("WAVEfmt "); le32(16);
     le16(1); le16(1); le32(rate); le32(rate); le16(1); le16(8);
-    d.append("data"); le32(rate); d.append(QByteArray(rate, char(0x80)));
+    d.append("data"); le32(bytes); d.append(QByteArray(int(bytes), char(0x80)));
     const QString path = dropDir()->filePath(name);
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly))
@@ -2096,6 +2217,118 @@ void ShowManager_Test::droppedAudioBelowTheTracksMakesATrack()
              QStringLiteral("song.wav"));
     m_manager->slotUndo();
     QCOMPARE(m_show->tracks().count(), 1);
+}
+
+void ShowManager_Test::aSongDroppedWithNoShowStartsOne()
+{
+    if (!loadAudioDecoders())
+        QSKIP("no wav decoder (libsndfile) in this build");
+    m_doc->deleteFunction(m_show->id());
+    m_show = nullptr;
+    m_manager->updateShowsCombo();
+    QVERIFY(m_manager->m_show == nullptr);
+    const int shows = m_doc->functionsByType(Function::ShowType).count();
+    const QString song = makeWav("Everybody Scream.wav");
+
+    // Cancelled: nothing made.
+    QString asked;
+    QTimer::singleShot(0, [&asked]() {
+        if (QInputDialog *d = qobject_cast<QInputDialog *>(QApplication::activeModalWidget()))
+        {
+            asked = d->textValue();
+            d->reject();
+        }
+    });
+    dropFiles(QStringList() << song, 0, 0);
+    QCOMPARE(asked, QStringLiteral("Everybody Scream"));
+    QCOMPARE(m_doc->functionsByType(Function::ShowType).count(), shows);
+    QCOMPARE(m_doc->functionsByType(Function::AudioType).count(), 0);
+    QVERIFY(m_manager->m_show == nullptr);
+
+    // Accepted (the name kept): the show, a track and the clip.
+    QTimer::singleShot(0, []() {
+        if (QInputDialog *d = qobject_cast<QInputDialog *>(QApplication::activeModalWidget()))
+            d->accept();
+    });
+    dropFiles(QStringList() << song, 0, 0);
+    QCOMPARE(m_doc->functionsByType(Function::ShowType).count(), shows + 1);
+    Show *made = m_manager->m_show;
+    QVERIFY(made != nullptr);
+    QCOMPARE(made->name(), QStringLiteral("Everybody Scream"));
+    QCOMPARE(m_manager->m_showsCombo->currentText(), QStringLiteral("Everybody Scream"));
+    QCOMPARE(made->tracks().count(), 1);
+    QCOMPARE(made->tracks().first()->showFunctions().count(), 1);
+    QCOMPARE(m_doc->function(made->tracks().first()->showFunctions().first()->functionID())->type(),
+             Function::AudioType);
+    QCOMPARE(m_manager->m_showview->m_items.count(), 1);
+}
+
+void ShowManager_Test::aClipIsDeletedFromItsMenuOrWithTheDeleteKey()
+{
+    if (!loadAudioDecoders())
+        QSKIP("no wav decoder (libsndfile) in this build");
+    dropFiles(QStringList() << makeWav("clip.wav"), 20000, 0);
+    Track *t = m_show->tracks().first();
+    QCOMPARE(t->showFunctions().count(), 2);
+    MultiTrackView *v = m_manager->m_showview;
+    auto clip = [v]() -> AudioItem * {
+        for (ShowItem *it : v->m_items)
+            if (AudioItem *a = qobject_cast<AudioItem *>(it))
+                return a;
+        return nullptr;
+    };
+    QVERIFY(clip() != nullptr);
+
+    // The right-click: the song's own entries, then every item's, Delete Clip last.
+    QMenu menu;
+    clip()->buildContextMenu(&menu);
+    QStringList names;
+    for (QAction *a : menu.actions())
+        names << a->objectName();
+    QVERIFY(names.contains("songTempo"));
+    QVERIFY(names.contains("duplicate"));
+    QCOMPARE(menu.actions().last()->objectName(), QStringLiteral("deleteClip"));
+    QCOMPARE(menu.actions().last()->text(), QStringLiteral("Delete Clip"));
+    QVERIFY(menu.actions().last()->isEnabled());
+    // A scene's menu still has Edit ▸ Delete
+    for (ShowItem *it : v->m_items)
+        if (qobject_cast<AudioItem *>(it) == nullptr)
+        {
+            QMenu other;
+            it->buildContextMenu(&other);
+            QCOMPARE(other.actions().last(), m_manager->m_deleteAction);
+        }
+
+    // Delete Clip takes the selected clip off; Undo puts it back.
+    v->scene()->clearSelection();
+    clip()->setSelected(true);
+    menu.actions().last()->trigger();
+    QCOMPARE(m_show->tracks().first()->showFunctions().count(), 1);
+    QVERIFY(clip() == nullptr);
+    QCOMPARE(m_doc->functionsByType(Function::AudioType).count(), 1);   // the song stays
+    m_manager->slotUndo();
+    QCOMPARE(m_show->tracks().first()->showFunctions().count(), 2);
+
+    // ⌫ (the Mac's delete key) on the selected clip
+    m_manager->resize(1200, 500);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    v = m_manager->m_showview;
+    QVERIFY(clip() != nullptr);
+    v->scene()->clearSelection();
+    clip()->setSelected(true);
+    v->setFocus();
+    QTest::keyClick(v, Qt::Key_Backspace);
+    QCOMPARE(m_show->tracks().first()->showFunctions().count(), 1);
+    m_manager->slotUndo();
+    QCOMPARE(m_show->tracks().first()->showFunctions().count(), 2);
+    // Nothing selected: ⌫ deletes nothing
+    v->scene()->clearSelection();
+    QTest::keyClick(v, Qt::Key_Backspace);
+    QCOMPARE(m_show->tracks().first()->showFunctions().count(), 2);
+    m_manager->hide();
 }
 
 void ShowManager_Test::droppedVideoLandsOnTheTrack()
