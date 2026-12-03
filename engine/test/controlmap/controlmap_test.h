@@ -127,6 +127,7 @@ private slots:
     void aTriggerAtACueIsArmedOnlyWhileItIsLive();
     void theNarrowestArmedTriggerWins();
     void twoAtOnePlaceStepThrough();
+    void aStepThroughKeepsItsTurnAcrossANarrowerCue();
     void placesAreSavedAndAnOldShowIsEverywhere();
     void theStopIsEverywhereAndAboveEveryPlace();
     void aKeyAtAPlaceFollowsItToo();
