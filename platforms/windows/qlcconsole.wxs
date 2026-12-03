@@ -36,7 +36,7 @@
             <Shortcut Id="MainShortcut" Directory="AppMenuFolder" Name="qlcconsole"
                       WorkingDirectory="INSTALLFOLDER" Advertise="no" />
           </File>
-          <ProgId Id="QLCConsole.Document" Description="qlcconsole Workspace" Icon="qlcconsole.ico">
+          <ProgId Id="QLCConsole.Document" Description="qlcconsole Workspace" Icon="qlcconsole.exe" IconIndex="0">
             <Extension Id="qlcc"><Verb Id="open" Command="Open" TargetFile="qlcconsole.exe" Argument="--open &quot;%1&quot;" /></Extension>
             <Extension Id="qxw"><Verb Id="open" Command="Open" TargetFile="qlcconsole.exe" Argument="--open &quot;%1&quot;" /></Extension>
           </ProgId>
@@ -47,7 +47,7 @@
             <Shortcut Id="EditorShortcut" Directory="AppMenuFolder" Name="Fixture Definition Editor"
                       WorkingDirectory="INSTALLFOLDER" Advertise="no" />
           </File>
-          <ProgId Id="QLCConsoleFixture.Document" Description="qlcconsole Fixture" Icon="qlcconsole.ico">
+          <ProgId Id="QLCConsoleFixture.Document" Description="qlcconsole Fixture" Icon="qlcconsole_fixtureeditor.exe" IconIndex="0">
             <Extension Id="qxf"><Verb Id="open" Command="Open" TargetFile="qlcconsole_fixtureeditor.exe" Argument="--open &quot;%1&quot;" /></Extension>
           </ProgId>
         </Component>
