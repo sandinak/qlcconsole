@@ -242,14 +242,17 @@ void ShowManager_Test::aPlaceLeftOfZeroIsTimeZero()
 {
     MultiTrackView *v = m_manager->m_showview;
     const qreal zero = v->getPositionFromTime(0);
-    const qreal perSecond = v->getPositionFromTime(1000) - zero;
+    // pixels per ms at this zoom (from a long time: positions are whole pixels)
+    const qreal perMs = (v->getPositionFromTime(600000) - zero) / 600000.0;
+    QVERIFY(perMs > 0);
     QCOMPARE(v->getTimeFromPosition(zero), quint32(0));
-    QVERIFY(qAbs(int(v->getTimeFromPosition(zero + 10 * perSecond)) - 10000) < 100);
-    // 20 s before 0, and the track-header column far left of it: 0
-    QCOMPARE(v->getTimeFromPosition(zero - 20 * perSecond), quint32(0));
+    const qint64 tenS = v->getTimeFromPosition(zero + 10000 * perMs);
+    QVERIFY2(qAbs(tenS - 10000) <= qint64(2.0 / perMs) + 1, qPrintable(QString::number(tenS)));
+    // 20 s before 0 (where the left-trim test drags), and far left of it: 0
+    QCOMPARE(v->getTimeFromPosition(zero - 20000 * perMs), quint32(0));
     QCOMPARE(v->getTimeFromPosition(-100000.0), quint32(0));
     // beyond what a quint32 of ms holds: its largest, not wrapped
-    QCOMPARE(v->getTimeFromPosition(zero + 5.0e6 * perSecond), quint32(UINT_MAX));
+    QCOMPARE(v->getTimeFromPosition(zero + 5.0e9 * perMs), quint32(UINT_MAX));
 }
 
 void ShowManager_Test::aLeftTrimSkipsTheFile()
