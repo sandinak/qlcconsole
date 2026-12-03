@@ -218,6 +218,13 @@ void SongTempoDialog::setTempo(double bpm, qint32 downbeatMs, ShowFunction::Temp
 {
     setValues(bpm, downbeatMs);
     m_source = source;
+    // The grid found in the audio this session, when it is the one shown
+    m_gridMs = -1;
+    TempoResult found;
+    if (source == ShowFunction::TempoDetected
+        && TempoService::instance()->known(m_path, m_beatsPerBar, &found)
+        && found.steady && found.downbeatMs == downbeatMs)
+        m_gridMs = found.gridMs;
     updateStatus();
 }
 
@@ -403,6 +410,7 @@ void SongTempoDialog::slotDetected(const QString &path, const TempoResult &resul
     if (m_pending == false || path != m_path)
         return;
     m_pending = false;
+    m_gridMs = result.steady ? result.gridMs : -1;
     if (result.steady)
     {
         setValues(result.bpm, result.downbeatMs);
@@ -440,6 +448,12 @@ QString SongTempoDialog::statusText() const
                     : tr("Found in the audio: %1 BPM, the first downbeat at %2 s.")
                           .arg(QString::number(bpm(), 'f', 2))
                           .arg(QString::number(double(downbeatMs()) / 1000.0, 'f', 2));
+            // The beat grid: where it starts and how well it lands on the song's beats
+            if (m_gridMs >= 0)
+                text += QLatin1Char(' ') + tr("The beat grid starts there (bar 1 beat 1 at %1) and "
+                                              "lands on the song's beats within %2 ms.")
+                                               .arg(timeText(downbeatMs()))
+                                               .arg(qMax(1, qRound(m_gridMs)));
             if (m_steadyFrom > 0)
                 text += QLatin1Char(' ') + tr("No steady beat before %1 (an intro): it counts on "
                                               "the first tempo.").arg(timeText(m_steadyFrom));

@@ -119,6 +119,8 @@ private:
     ShowFunction::TempoSource m_source = ShowFunction::TempoUnknown;
     bool m_pending = false;
     bool m_unreadable = false;
+    /** How far the song's beats are from the grid found, ms (-1: not known) */
+    double m_gridMs = -1;
 
     QDoubleSpinBox *m_bpmSpin;
     QDoubleSpinBox *m_downbeatSpin;

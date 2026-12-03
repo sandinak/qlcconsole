@@ -147,6 +147,55 @@ static std::vector<float> songOnBeats(const std::vector<double> &beats, double s
     return s;
 }
 
+/** Pop: a kick on 1 and 3 (and the "and" of 3), a snare louder than the
+ *  kick on 2 and 4, hats on every sixteenth (the eighths louder) and a bass
+ *  note on each beat; the first beat at @p lead seconds */
+static std::vector<float> pop(double bpm, double lead, double secs)
+{
+    std::vector<float> s(size_t(secs * kRate), 0.f);
+    std::mt19937 rng(3);
+    const double beat = 60.0 / bpm;
+    int k = 0;
+    for (double t = lead; t < secs - 0.3; t += beat, k++)
+    {
+        if (k % 4 == 0 || k % 4 == 2)
+            addKick(s, t, 0.7);
+        if (k % 4 == 2)
+            addKick(s, t + beat / 2, 0.5);
+        if (k % 2 == 1)
+        {
+            addNoise(s, t, 0.18, 0.06, 0.9, false, rng);
+            addTone(s, t, 220.0, 0.3);
+        }
+        for (int q = 0; q < 4; q++)
+            addNoise(s, t + q * beat / 4, 0.03, 0.008, q % 2 == 0 ? 0.2 : 0.12, true, rng);
+        addTone(s, t, 82.0, 0.25);
+    }
+    return s;
+}
+
+/** A band a little ahead and behind: each hit off by a normal spread of
+ *  @p jitter seconds; a kick on 1 and 3, a snare on 2 and 4, hats between */
+static std::vector<float> looseBand(double bpm, double lead, double secs, double jitter)
+{
+    std::vector<float> s(size_t(secs * kRate), 0.f);
+    std::mt19937 rng(9);
+    std::normal_distribution<double> off(0.0, jitter);
+    const double beat = 60.0 / bpm;
+    int k = 0;
+    for (double t = lead; t < secs - 0.3; t += beat, k++)
+    {
+        const double tt = t + off(rng);
+        if (k % 2 == 0)
+            addKick(s, tt, 0.5);
+        else
+            addNoise(s, tt, 0.2, 0.08, 0.3, false, rng);
+        addNoise(s, t + beat / 2 + off(rng), 0.05, 0.02, 0.1, true, rng);
+        addTone(s, tt, 110.0, 0.15);
+    }
+    return s;
+}
+
 /** Each beat's error (ms) of @p map against @p truth (seconds): the map's
  *  nearest beat; median and largest of their sizes */
 static void beatErrors(const TempoMap &map, const std::vector<double> &truth, double *median, double *largest)
@@ -263,6 +312,43 @@ void TempoDetect_Test::findsTheTempoAndTheFirstDownbeat()
     QVERIFY2(flag.isEmpty(), qPrintable(QString("found %1 BPM for %2:%3").arg(r.bpm).arg(bpm).arg(flag)));
     QVERIFY2(std::fabs(r.bpm - bpm) <= 1.0, qPrintable(QString::number(r.bpm)));
     QVERIFY2(std::abs(downErr) <= 30, qPrintable(QString::number(r.downbeatMs)));
+}
+
+void TempoDetect_Test::aPopSongIsHeardAtItsTempo_data()
+{
+    QTest::addColumn<double>("bpm");
+    for (double bpm : { 96.0, 100.0, 105.0, 126.0 })
+        QTest::newRow(qPrintable(QString::number(bpm))) << bpm;
+}
+
+void TempoDetect_Test::aPopSongIsHeardAtItsTempo()
+{
+    QFETCH(double, bpm);
+    const double lead = 0.81;
+    SamplesDecoder decoder(pop(bpm, lead, 60.0));
+    const TempoResult r = TempoDetector::detect(&decoder, 4);
+    qInfo("pop %.0f: found %.2f BPM, bar 1 at %d ms, the grid %.1f ms off, confidence %.2f",
+          bpm, r.bpm, r.downbeatMs, r.gridMs, r.confidence);
+    QVERIFY(r.steady);
+    QVERIFY2(std::fabs(r.bpm - 2 * bpm) > 1.0, qPrintable(QString("twice the tempo: %1").arg(r.bpm)));
+    QVERIFY2(std::fabs(r.bpm - bpm) <= 0.5, qPrintable(QString::number(r.bpm)));
+    QVERIFY2(std::abs(r.downbeatMs - qint32(lead * 1000)) <= 30, qPrintable(QString::number(r.downbeatMs)));
+    QVERIFY2(r.gridMs >= 0 && r.gridMs <= 10.0, qPrintable(QString::number(r.gridMs)));
+}
+
+void TempoDetect_Test::aLooseBandIsSteadyFromItsFirstBeat()
+{
+    for (double bpm : { 96.0, 105.0, 124.0 })
+    {
+        SamplesDecoder decoder(looseBand(bpm, 0.5, 120.0, 0.008));
+        const TempoResult r = TempoDetector::detect(&decoder, 4);
+        qInfo("loose %.0f: found %.2f BPM, bar 1 at %d ms, the grid %.1f ms off",
+              bpm, r.bpm, r.downbeatMs, r.gridMs);
+        QVERIFY2(r.steady, qPrintable(QString::number(bpm)));
+        QVERIFY2(std::fabs(r.bpm - bpm) <= 0.5, qPrintable(QString("%1: %2").arg(bpm).arg(r.bpm)));
+        QVERIFY2(std::abs(r.downbeatMs - 500) <= 30,
+                 qPrintable(QString("%1: bar 1 at %2 ms").arg(bpm).arg(r.downbeatMs)));
+    }
 }
 
 void TempoDetect_Test::rubatoAndSilenceHaveNoSteadyTempo()
@@ -419,6 +505,11 @@ void TempoDetect_Test::theDialogTapsHalvesDoublesAndFinds()
     QVERIFY2(std::fabs(bpm->value() - 92.0) <= 1.0, qPrintable(QString::number(bpm->value())));
     QVERIFY2(std::abs(dialog.downbeatMs() - 370) <= 30, qPrintable(QString::number(dialog.downbeatMs())));
     QVERIFY(status->text().startsWith("Found in the audio: 92"));
+    // the beat grid: where it starts and how close it lands (1.1d)
+    QVERIFY2(status->text().contains(QStringLiteral("The beat grid starts there (bar 1 beat 1 at %1)")
+                                         .arg(QStringLiteral("0:00.%1").arg(dialog.downbeatMs(), 3, 10, QLatin1Char('0')))),
+             qPrintable(status->text()));
+    QVERIFY2(status->text().contains("lands on the song's beats within"), qPrintable(status->text()));
     QVERIFY(find->isEnabled());
 
     // No tempo: the show's.

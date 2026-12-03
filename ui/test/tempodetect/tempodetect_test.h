@@ -29,6 +29,18 @@ private slots:
      *  within 30 ms. Prints the table. */
     void findsTheTempoAndTheFirstDownbeat_data();
     void findsTheTempoAndTheFirstDownbeat();
+    /** Pop (bench 1.1c): a kick on 1 and 3, a snare louder than it on 2
+     *  and 4, hats on every sixteenth, at 96, 100, 105 and 126 BPM: the
+     *  tempo within 0.5 BPM, never twice it (the eighths heard as beats,
+     *  what the whole-song detector found), and bar 1 on the kick, not on
+     *  the louder snare, within 30 ms; the grid within 10 ms of the beats. */
+    void aPopSongIsHeardAtItsTempo_data();
+    void aPopSongIsHeardAtItsTempo();
+    /** A band a little ahead and behind the beat (each hit up to ~8 ms off)
+     *  at 96, 105 and 124 BPM: steady, the tempo within 0.5 BPM and bar 1
+     *  on its first beat within 30 ms (the first beat missed by 10 ms used
+     *  to put bar 1 on the second). */
+    void aLooseBandIsSteadyFromItsFirstBeat();
     /** Clicks at random intervals, a silent file and a too-short one: no
      *  steady tempo. */
     void rubatoAndSilenceHaveNoSteadyTempo();
@@ -47,7 +59,8 @@ private slots:
     void theServiceRunsOnceAndRemembers();
     /** The Song Tempo dialog: Tap (four taps at 500 ms is 120), half and
      *  double, typed -- each one set by hand, and the line says so; Find in
-     *  the Audio replaces it with what the song says. */
+     *  the Audio replaces it with what the song says, and says where the
+     *  beat grid starts and how close it lands on the song's beats (1.1d). */
     void theDialogTapsHalvesDoublesAndFinds();
     /** Its tempo map: the free intro and each point listed; a picked point's
      *  tempo typed (set by hand, bar 1's unchanged), Add at Playhead, Remove,

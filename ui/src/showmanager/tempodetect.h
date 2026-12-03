@@ -54,6 +54,9 @@ struct TempoResult
     /** Where the steady beat starts, ms (before it: an intro with no steady
      *  beat, counted on the first tempo) */
     qint32 steadyFromMs = 0;
+    /** How far the song's beats are from the grid (the map and the first
+     *  downbeat), ms: the median over the steady part. -1: not known. */
+    double gridMs = -1;
 };
 Q_DECLARE_METATYPE(TempoResult)
 
@@ -66,10 +69,15 @@ Q_DECLARE_METATYPE(TempoResult)
  *    split into four bands by one-pole filters, each band's log power per
  *    frame, and the sum of each band's rise over the highest of its last
  *    four frames (so a low note's ripple is not an onset).
- * 2. An anchor: the 8 s stretch whose tempo is clearest (the envelope's
- *    autocorrelation over 50..220 BPM under a log-normal prior around 120,
- *    refined by folding the stretch at each candidate period, with a twice-
- *    as-fast check), and its beat's phase.
+ * 2. The song's tempo (findTempo()): each 8 s stretch's autocorrelation,
+ *    averaged, scored at each lag with its double (the bar) under a log-
+ *    normal prior around 120 BPM (50..220), refined by folding the song;
+ *    then the octave by what is heard half way between the beats: next to
+ *    nothing, or weak above 160 BPM (eighth notes taken for beats), half as
+ *    fast; as strong as the beats (a click counted every other beat), twice
+ *    as fast -- within 60..200. An anchor: the 8 s stretch whose beat at
+ *    that tempo is clearest (with a beat's worth of onsets on it), and its
+ *    phase.
  * 3. The beat followed from the anchor to both ends a bar (four beats) at a
  *    time: the shift and the period (within 4 %) that put the bar's beats on
  *    the strongest onsets. A bar with no clear beat (a break, an intro) is
@@ -77,14 +85,19 @@ Q_DECLARE_METATYPE(TempoResult)
  *    more), so a song that drifts is followed.
  * 4. The steady part: from the first three clear bars in a row to the last
  *    three, with half its bars on the beat followed (moved under 30 ms, an
- *    onset on three of four beats). Before it is an intro with no steady
+ *    onset on three of four beats) -- or, for a band a little ahead and
+ *    behind, 60 % of its bars clear over 40 % of the song with half their
+ *    beats within 20 ms of the map. Before it is an intro with no steady
  *    beat (marked free, counted on the first tempo); none: no steady tempo.
  * 5. The tempo map: the beat times as a continuous line of beat number
  *    against time with as few bends as fit (a bend where the tempo moves;
  *    those that move it less than 0.6 % dropped), weighted by each bar's
  *    clearness, so the bars never jump at a change.
- * 6. The first downbeat: the first beat of the steady part with an onset,
- *    moved to the bar position whose beats are clearly the loudest.
+ * 6. The first downbeat: the first beat of the steady part with an onset
+ *    (within 20 ms), moved to the bar position whose beats are twice as
+ *    loud only when the low band (the kick) agrees -- a snare on 2 and 4 is
+ *    often louder than the kick on 1. How far the beats are from the grid
+ *    (gridMs) is kept for the Song Tempo dialog.
  * 7. A song too short to follow bar by bar (or with no steady part): one
  *    tempo for the whole of it, if it has one (analyseWhole()).
  *
@@ -103,14 +116,26 @@ public:
     void feed(const float *samples, qint64 count);
     /** The onset envelope so far */
     const std::vector<float> &envelope() const { return m_onset; }
+    /** The low band's (under 150 Hz: the kick, the bass) onsets so far */
+    const std::vector<float> &lowEnvelope() const { return m_low; }
 
     /** The tempo map of an onset envelope (FramesPerSecond), counting
-     *  @p beatsPerBar beats in a bar for the downbeat */
-    static TempoResult analyse(const std::vector<float> &onset, int beatsPerBar = 4);
-    /** One tempo for a whole envelope (the anchor's): the strongest period
-     *  and its confidence; steady and the downbeat as analyse() did before
-     *  the map */
-    static TempoResult analyseWhole(const std::vector<float> &onset, int beatsPerBar = 4);
+     *  @p beatsPerBar beats in a bar for the downbeat; @p low (the low
+     *  band's onsets, optional) tells the bar's first beat */
+    static TempoResult analyse(const std::vector<float> &onset, int beatsPerBar = 4,
+                               const std::vector<float> *low = nullptr);
+    /** One tempo for a whole envelope: the song's tempo (findTempo()) and
+     *  its confidence; steady and the downbeat as analyse() did before the
+     *  map */
+    static TempoResult analyseWhole(const std::vector<float> &onset, int beatsPerBar = 4,
+                                    const std::vector<float> *low = nullptr);
+
+    /** The song's tempo from its onset envelope, BPM (0: none): the
+     *  autocorrelation of each 8 s, averaged, with each lag's double (the
+     *  bar) under a prior around 120 BPM; then the octave by what is heard
+     *  between the beats (eighths taken for beats go half as fast, a click
+     *  counted every other beat twice as fast) */
+    static double findTempo(const std::vector<float> &onset);
 
     /** Mono samples at @p sampleRate, start to end */
     static TempoResult detect(const float *samples, qint64 count, int sampleRate,
@@ -123,7 +148,12 @@ public:
 
 private:
     /** analyse() bar by bar; not steady when it can't follow the song */
-    static TempoResult analyseMap(const std::vector<float> &onset, int beatsPerBar);
+    static TempoResult analyseMap(const std::vector<float> &onset, int beatsPerBar,
+                                  const std::vector<float> *low);
+    /** analyseWhole() at a period near @p period frames (0: findTempo()'s);
+     *  @p onBeat: how many strong onsets fell on its beats */
+    static TempoResult fitWhole(const std::vector<float> &onset, int beatsPerBar, double period,
+                                const std::vector<float> *low, int *onBeat);
     void endFrame();
 
     int m_rate;
@@ -138,6 +168,7 @@ private:
     /** each band's last four log powers */
     std::vector<double> m_hist[4];
     std::vector<float> m_onset;
+    std::vector<float> m_low;
 };
 
 /**
@@ -162,6 +193,10 @@ public:
 
     /** True while @p path is being analysed */
     bool pending(const QString &path) const;
+
+    /** What was found in @p path (unchanged since) counting @p beatsPerBar,
+     *  if it has been looked at this session */
+    bool known(const QString &path, int beatsPerBar, TempoResult *result) const;
 
     /** How many detections ran (tests) */
     int runs() const { return m_runs; }
