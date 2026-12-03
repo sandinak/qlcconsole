@@ -683,6 +683,9 @@ Show Review v1 ─> laser C, no-light zones, move speed checks (0.5)
 4. **New surface area costs something.** A new menu item, tab, panel or
    mode either replaces one or is justified in writing. Count the menu
    items each release and keep the number flat or falling.
+   *An exception decided Q420, 2026-12-03:* **File ▸ Control Surfaces…**
+   is the one added File item (it replaces Desk Set-Up as a window, but
+   Desk Set-Up was never a File item); no File item goes with it.
 5. **Hardware-touching features land with a rig check entry**, and a
    release lists what's still offscreen-only.
 6. **Upstream intake every release** (fixtures always, engine fixes after
