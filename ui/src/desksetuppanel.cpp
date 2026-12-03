@@ -32,6 +32,7 @@
 #include <QLineEdit>
 #include <QHeaderView>
 #include <QTableWidget>
+#include <QScrollArea>
 
 #include "showsettingsdialog.h"
 #include "desksetuppanel.h"
@@ -88,7 +89,16 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
     hazardGrid->setContentsMargins(0, 6, 0, 0);
     hazardGrid->setColumnStretch(1, 1);
     m_tabs->addTab(rolesPage, tr("Desk Roles"));
-    m_tabs->addTab(hazardsPage, tr("Hazards"));
+    /* The Hazards page scrolls (board Q403 A: the spotter list grows with
+       the show), so the window keeps the Desk Roles tab's size and fits a
+       1024x640 screen. */
+    QScrollArea *hazardsScroll = new QScrollArea(m_tabs);
+    hazardsScroll->setObjectName(QStringLiteral("deskHazardsScroll"));
+    hazardsScroll->setFrameShape(QFrame::NoFrame);
+    hazardsScroll->setWidgetResizable(true);
+    hazardsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    hazardsScroll->setWidget(hazardsPage);
+    m_tabs->addTab(hazardsScroll, tr("Hazards"));
     outer->addWidget(m_tabs, 1);
     QGridLayout *grid = rolesGrid;
     QGridLayout *common = new QGridLayout();
