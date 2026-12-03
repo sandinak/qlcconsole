@@ -1356,6 +1356,18 @@ as that spotter, and a list of several as one name no spotter has
 (**All of: Board operator + SL pyro**), which it never fires on its
 desk's Hazard hold alone.
 
+**A show with phone-armed hazards needs this version or later.** A
+qlcconsole before 0.5.3 would arm a Running hazard (haze, a laser) from
+its desk's Hazard arm alone, whoever is on its list. So a show where any
+Running hazard has spotters other than the Board operator alone is saved
+in a form those versions refuse to open (they say they can't read the
+file). The first save that does this says *Older qlcconsole versions
+can't open this show (it has phone-armed hazards)*, and Show Review notes
+it under FIX-22. Put every Running hazard back on the Board operator
+alone and the next save opens in older versions again. A show that needs
+a newer qlcconsole than this one says which version to use when you try
+to open it.
+
 ### Spotters on phones
 
 A spotter other than the Board operator holds and arms from **their

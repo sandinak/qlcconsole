@@ -513,3 +513,84 @@ void QLCFile::forgetSkippedOnlineOnly(const QString &path)
         list.removeAll(path);
     writeOnlineOnly(list);
 }
+
+/*****************************************************************************
+ * A show's root and the version it needs (Q419 C)
+ *****************************************************************************/
+
+int QLCFile::compareVersions(const QString &a, const QString &b)
+{
+    auto parts = [](const QString &v) {
+        QList<int> out;
+        const int plus = v.indexOf(QLatin1Char('+'));
+        const QString base = plus < 0 ? v : v.left(plus);
+        for (const QString &p : base.split(QLatin1Char('.')))
+            out << p.trimmed().toInt();
+        while (out.size() < 3)
+            out << 0;
+        // The build after "+qlcconsole.", counted last.
+        int build = 0;
+        if (plus >= 0)
+        {
+            const QString tail = v.mid(plus + 1);
+            const int dot = tail.lastIndexOf(QLatin1Char('.'));
+            build = (dot < 0 ? tail : tail.mid(dot + 1)).toInt();
+        }
+        out << build;
+        return out;
+    };
+    const QList<int> x = parts(a), y = parts(b);
+    for (int i = 0; i < qMax(x.size(), y.size()); ++i)
+    {
+        const int l = x.value(i), r = y.value(i);
+        if (l != r)
+            return l < r ? -1 : 1;
+    }
+    return 0;
+}
+
+QString QLCFile::loadRefusal(const QString &fileVersion, const QString &minVersion,
+                             const QString &appVersion, const QString &appRelease)
+{
+    if (minVersion.trimmed().isEmpty() || fileVersion.trimmed().isEmpty())
+        return QString();
+    // Written by this build or an older one: it can read it.
+    if (compareVersions(fileVersion, appVersion) <= 0)
+        return QString();
+    if (compareVersions(appRelease, minVersion) >= 0)
+        return QString();
+    return QCoreApplication::translate("QLCFile",
+               "This show needs qlcconsole %1 or later; this is %2. Open it in qlcconsole %1 or later.")
+        .arg(minVersion.trimmed(), appRelease);
+}
+
+QString QLCFile::showLoadRefusal(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return QString();
+    QXmlStreamReader r(&file);
+    if (!r.readNextStartElement() || !isWorkspaceRoot(r.name()))
+        return QString();
+    const QString min = r.attributes().value(minVersionAttribute()).toString();
+    if (min.isEmpty())
+        return QString();
+    QString version;
+    while (r.readNextStartElement())
+    {
+        if (r.name() != KXMLQLCCreator)
+        {
+            r.skipCurrentElement();
+            continue;
+        }
+        while (r.readNextStartElement())
+        {
+            if (r.name() == KXMLQLCCreatorVersion)
+                version = r.readElementText().trimmed();
+            else
+                r.skipCurrentElement();
+        }
+        break;
+    }
+    return loadRefusal(version, min, QStringLiteral(APPVERSION), QStringLiteral(QLCCONSOLE_VERSION));
+}

@@ -79,6 +79,37 @@ public:
      */
     static QXmlStreamReader *getXMLReader(const QString& path);
 
+    /*********************************************************************
+     * A show's root and the version it needs (hazard workflow H1, board
+     * Q419 C; docs/design/HAZARD_WORKFLOW.md)
+     *********************************************************************/
+    /** A show is saved with root "Workspace" -- or "ShowWorkspace" when a
+     *  qlcconsole before 0.5.3 must not open it (a Running hazard armed from
+     *  a phone: such a build would arm it on its desk alone). Both are read. */
+    static QString workspaceRoot() { return QStringLiteral("Workspace"); }
+    static QString newWorkspaceRoot() { return QStringLiteral("ShowWorkspace"); }
+    static bool isWorkspaceRoot(QStringView name)
+    {
+        return name == QLatin1String("Workspace") || name == QLatin1String("ShowWorkspace");
+    }
+    /** The qlcconsole release that first reads a "ShowWorkspace" show:
+     *  what such a show writes as its MinVersion */
+    static QString newWorkspaceSince() { return QStringLiteral("0.5.3"); }
+    /** The root attribute naming the qlcconsole release a show needs */
+    static QString minVersionAttribute() { return QStringLiteral("MinVersion"); }
+    /** Compare two dotted versions ("0.5.3", "4.14.4+qlcconsole.812": the
+     *  build number after '+' counts last): <0, 0, >0. Unreadable parts
+     *  count as 0. */
+    static int compareVersions(const QString &a, const QString &b);
+    /** Why this build cannot open the show at @p path, in words; empty when
+     *  it can. Refused only when the file was written by a newer build than
+     *  this one (its Creator/Version) AND names a MinVersion this release
+     *  (QLCCONSOLE_VERSION) is below. Reads only the root and the Creator. */
+    static QString showLoadRefusal(const QString &path);
+    /** The same, from what the file says and this build's versions */
+    static QString loadRefusal(const QString &fileVersion, const QString &minVersion,
+                               const QString &appVersion, const QString &appRelease);
+
     /**
      * Release an existing instance of an XML reader, by closing
      * the device file, and freeing the resources

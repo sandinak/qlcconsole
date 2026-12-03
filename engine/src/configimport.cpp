@@ -25,6 +25,7 @@
 #include <climits>
 #include <memory>
 
+#include "qlcfile.h"
 #include "configimport.h"
 #include "inputoutputmap.h"
 #include "ioplugincache.h"
@@ -223,8 +224,8 @@ ConfigImport::Source ConfigImport::readSource(const QString &path)
     {
         if (!r.readNextStartElement())
             continue;
-        if (r.name() == QLatin1String("Workspace"))
-            continue;       // descend
+        if (QLCFile::isWorkspaceRoot(r.name()))
+            continue;       // descend (either root, Q419 C)
         if (r.name() != QLatin1String("Engine"))
         {
             r.skipCurrentElement();

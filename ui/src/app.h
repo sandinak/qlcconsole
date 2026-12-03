@@ -406,6 +406,15 @@ private:
     bool m_classicAllowed = false;             ///< Back to Classic QLC+ chosen at Student, this show
     int m_levelSaveOverride = -1;              ///< Make Student Handout's level, while it writes
     QWidget *m_viewNotice = nullptr;
+    /** Board Q419 C: the show was read, or last saved, with the newer root
+     *  (older builds refuse it); the first save that moves it there says so */
+    bool m_showRootNew = false;
+    /** Why the last loadXML(fileName) refused the file (a newer release's) */
+    QString m_loadRefusal;
+    /** The show's root element and its attributes: "ShowWorkspace" with a
+     *  MinVersion when OutputRuleKeeper::hazardsOlderBuildsCannotHonour()
+     *  names any (true), else "Workspace" */
+    bool writeShowRoot(class QXmlStreamWriter &doc) const;
     class QLabel *m_viewNoticeText = nullptr;
     class QPushButton *m_viewNoticeButton = nullptr;
     std::function<void()> m_viewNoticeAction;

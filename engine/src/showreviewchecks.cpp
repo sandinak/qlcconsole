@@ -35,6 +35,7 @@
 #include <algorithm>
 
 #include "showreviewcontext.h"
+#include "qlcfile.h"
 #include "fixturerest.h"
 #include "outputrulekeeper.h"
 #include "showoperate.h"
@@ -1201,6 +1202,19 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                "opens the spotter page could hold it. Give the show a PIN (Show Settings).")
                 .arg(phoned.join(QStringLiteral(", "))),
             fixtureKeys(phonedIds), QByteArray("phonepin"), QStringLiteral("hazards"), variantIds(phonedIds));
+    /* Board Q419 C: a Running hazard armed from a phone -- a build before
+       0.5.3 would arm it on its desk alone -- so the show is saved in a form
+       such builds refuse to open. Said, so nobody is surprised at the door. */
+    if (keeper != nullptr)
+    {
+        const QStringList newer = keeper->hazardsOlderBuildsCannotHonour();
+        if (!newer.isEmpty())
+            out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Note,
+                tr("Older qlcconsole versions (before %1) can't open this show: %2 is armed from a phone, and "
+                   "they would arm it from the desk alone. It is saved so that they refuse it.")
+                    .arg(QLCFile::newWorkspaceSince(), newer.join(QStringLiteral(", "))),
+                QStringList() << QStringLiteral("show"), QByteArray("newerroot"), QStringLiteral("hazards"));
+    }
 }
 
 /* Third review N7: a hazard takes only its cue's own level -- an effect on

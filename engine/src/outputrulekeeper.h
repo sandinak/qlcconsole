@@ -480,6 +480,13 @@ public:
         QList<quint32> listOf(quint32 fixtureId) const;
     };
     SpotterPlan spotterPlan() const { return m_plan; }
+    /** Board Q419 C: the Running hazards whose spotter list is not the
+     *  Board operator alone (a phone arms them, or nobody), by name -- and a
+     *  venue's house fixture switched away with such a list (its kind not
+     *  known here). A build before 0.5.3 would arm them on its desk's
+     *  Hazard arm alone, so a show with any is saved with a root it
+     *  refuses (QLCFile::newWorkspaceRoot()). Empty: the usual root. */
+    QStringList hazardsOlderBuildsCannotHonour() const;
     /** Why @p name cannot be a spotter in @p plan (empty: it can): empty,
      *  the Board operator's, taken by another (any case), or holding " + "
      *  or the words an older build is given (safety re-review S5, S1).

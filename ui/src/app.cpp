@@ -1577,6 +1577,7 @@ void App::slotLoadProgress(const QString& stage, int count)
 
 void App::clearDocument()
 {
+    m_showRootNew = false;      // a new show is on the usual root (Q419 C)
     // The show closes cleanly: nothing to resume of it.
     if (m_cueResume != nullptr)
         m_cueResume->showClosed();
@@ -3995,7 +3996,9 @@ bool App::handleFileError(QFile::FileError error, const QString &fileName)
             return true;
         break;
         case QFile::ReadError:
-            msg = tr("Unable to read from file");
+            // A show this release is too old for says which it needs.
+            msg = m_loadRefusal.isEmpty() ? tr("Unable to read from file") : m_loadRefusal;
+            m_loadRefusal.clear();
         break;
         case QFile::WriteError:
             msg = tr("Unable to write to file");
@@ -4394,7 +4397,7 @@ Doc *App::loadScratchDoc(const QString &fileName, QString &error)
     scratchDoc->modifiersCache()->load(QLCModifiersCache::userTemplateDirectory());
 
     bool loaded = false;
-    if (reader->readNextStartElement() == true && reader->name() == KXMLQLCWorkspace)
+    if (reader->readNextStartElement() == true && QLCFile::isWorkspaceRoot(reader->name()))
     {
         while (reader->readNextStartElement())
         {
@@ -7990,6 +7993,15 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
     if (fileName.isEmpty() == true)
         return QFile::OpenError;
 
+    /* A show a newer release wrote for releases from MinVersion on, and
+       this one is older: refused, saying which release it needs (Q419 C). */
+    m_loadRefusal = QLCFile::showLoadRefusal(fileName);
+    if (!m_loadRefusal.isEmpty())
+    {
+        qWarning() << Q_FUNC_INFO << m_loadRefusal;
+        return QFile::ReadError;
+    }
+
     /* Read from fileName; the show it is (a recovered autosave is read from
        Show.qlcc.autosave and is Show.qlcc). */
     const QString show = asShow.isEmpty() ? fileName : asShow;
@@ -8149,11 +8161,13 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
     if (doc.readNextStartElement() == false)
         return false;
 
-    if (doc.name() != KXMLQLCWorkspace)
+    // Either root (Q419 C): the newer one older builds refuse.
+    if (!QLCFile::isWorkspaceRoot(doc.name()))
     {
         qWarning() << Q_FUNC_INFO << "Workspace node not found";
         return false;
     }
+    m_showRootNew = doc.name() == QLCFile::newWorkspaceRoot();
 
     QString activeWindowName = doc.attributes().value(KXMLQLCWorkspaceWindow).toString();
     // The view it was saved in (absent: an older show; see below).
@@ -8358,6 +8372,17 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
     return true;
 }
 
+bool App::writeShowRoot(QXmlStreamWriter &doc) const
+{
+    const OutputRuleKeeper *k = m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr;
+    const bool newRoot = k != nullptr && !k->hazardsOlderBuildsCannotHonour().isEmpty();
+    doc.writeStartElement(newRoot ? QLCFile::newWorkspaceRoot() : KXMLQLCWorkspace);
+    doc.writeAttribute("xmlns", QString("%1%2").arg(KXMLQLCplusNamespace).arg(KXMLQLCWorkspace));
+    if (newRoot)
+        doc.writeAttribute(QLCFile::minVersionAttribute(), QLCFile::newWorkspaceSince());
+    return newRoot;
+}
+
 QFile::FileError App::saveXML(const QString& fileName, bool autosave)
 {
     /* A save (not an autosave or a copy) makes this file the show, so its
@@ -8388,8 +8413,10 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
     doc.writeStartDocument();
     doc.writeDTD(QString("<!DOCTYPE %1>").arg(KXMLQLCWorkspace));
 
-    doc.writeStartElement(KXMLQLCWorkspace);
-    doc.writeAttribute("xmlns", QString("%1%2").arg(KXMLQLCplusNamespace).arg(KXMLQLCWorkspace));
+    /* Board Q419 C: a show older qlcconsole builds cannot honour (a Running
+       hazard armed from a phone) gets a root they refuse, and the release
+       it needs; every other show the root it always had. */
+    const bool newRoot = writeShowRoot(doc);
     /* Currently active window */
     QWidget* widget = m_tab->currentWidget();
     if (widget != NULL)
@@ -8515,6 +8542,12 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         m_doc->programmer()->venueCorrections()->setShowFile(fileName, false);
         m_doc->resetModified();
         cacheShowDefinitions();     // what it uses, kept on this computer
+        /* The first save that gives the show the newer root says so, once
+           (Q419 C); a show back on the usual root is quiet. */
+        if (newRoot && !m_showRootNew)
+            showViewNotice(tr("Older qlcconsole versions can't open this show (it has phone-armed hazards)."),
+                           QString(), nullptr);
+        m_showRootNew = newRoot;
     }
 
     saved = true;
@@ -9472,8 +9505,7 @@ void App::slotAutosave()
     doc.writeStartDocument();
     doc.writeDTD(QString("<!DOCTYPE %1>").arg(KXMLQLCWorkspace));
 
-    doc.writeStartElement(KXMLQLCWorkspace);
-    doc.writeAttribute("xmlns", QString("%1%2").arg(KXMLQLCplusNamespace).arg(KXMLQLCWorkspace));
+    writeShowRoot(doc);         // as the show itself would be (Q419 C)
 
     doc.writeStartElement(KXMLQLCCreator);
     doc.writeTextElement(KXMLQLCCreatorName, APPNAME);

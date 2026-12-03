@@ -24,6 +24,7 @@
 #include <QFile>
 #include <QSet>
 
+#include "qlcfile.h"
 #include "stockqlccheck.h"
 
 namespace
@@ -204,7 +205,7 @@ QStringList StockQlcCheck::losses(QIODevice *device)
     Found out;
     QMap<QString, QHash<QString, int>> seen;
     QXmlStreamReader xml(device);
-    if (!xml.readNextStartElement() || xml.name() != QLatin1String("Workspace"))
+    if (!xml.readNextStartElement() || !QLCFile::isWorkspaceRoot(xml.name()))
         return result;
     while (xml.readNextStartElement())
     {

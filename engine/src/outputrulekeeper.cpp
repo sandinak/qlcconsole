@@ -1930,6 +1930,31 @@ bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
     return true;
 }
 
+QStringList OutputRuleKeeper::hazardsOlderBuildsCannotHonour() const
+{
+    QStringList out;
+    const VenueCorrections *venues = m_doc->programmer() != nullptr ? m_doc->programmer()->venueCorrections()
+                                                                     : nullptr;
+    QList<quint32> ids = m_plan.lists.keys();
+    std::sort(ids.begin(), ids.end());
+    for (quint32 id : std::as_const(ids))
+    {
+        if (m_plan.lists.value(id) == QList<quint32>({ kBoardOperator }))
+            continue;
+        const Fixture *fx = m_doc->fixture(id);
+        if (fx == nullptr)
+        {
+            // Out of the show but coming back with a venue: its kind unknown here.
+            if (venues != nullptr && venues->isReservedFixtureId(id))
+                out << tr("a house fixture of another venue (id %1)").arg(id);
+            continue;
+        }
+        if (FixtureRest::behaviour(fx) == Fixture::HazardRunningBehaviour)
+            out << fx->name();
+    }
+    return out;
+}
+
 QString OutputRuleKeeper::spotterName(quint32 id) const
 {
     return m_plan.nameOf(id);

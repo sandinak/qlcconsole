@@ -69,6 +69,17 @@ private slots:
      *  other shows. */
     void aShowEditedOnTheWebOpensUnsavedAndSaysSo();
 
+    /** Board Q419 C: a show with a hazer on [LSO] (armed from a phone) is
+     *  saved as <ShowWorkspace MinVersion="0.5.3">, which a 0.5.x loader (it
+     *  takes only <Workspace>) refuses; the first such save says so once;
+     *  it opens again here with its list; the list gone, it is saved as
+     *  <Workspace> again. A show without spotter lists keeps <Workspace>. */
+    void aPhoneArmedHazardSavesARootOlderBuildsRefuse();
+    /** Q419 C: from now on a show names the release it needs (MinVersion):
+     *  a newer build's show this release is below is refused, saying which
+     *  release; one this release meets, or one it wrote itself, opens. */
+    void aShowNeedingANewerReleaseIsRefused();
+
 private:
     void sweepSaves();
 
