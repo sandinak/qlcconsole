@@ -548,7 +548,8 @@ void Levels_Test::theMenuCountFallsOrStaysFlat()
     QVERIFY(m_app->requestLevel(ShowLevel::Standard));
 
     const int atStandard = menuCount(m_app, &standard);
-    QVERIFY2(atStandard <= 68, qPrintable(standard.join(QStringLiteral(", "))));
+    // 69 since 2026-12-03: File > Control Surfaces... (Q420's decided exception).
+    QVERIFY2(atStandard <= 69, qPrintable(standard.join(QStringLiteral(", "))));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
     const int atStudent = menuCount(m_app, &student);
     QVERIFY2(atStudent <= 52, qPrintable(student.join(QStringLiteral(", "))));
