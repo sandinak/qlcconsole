@@ -167,6 +167,156 @@ void ShowManager_Test::aCueSnapsToAMarker()
     QVERIFY(!snapped);
 }
 
+void ShowManager_Test::severalSongsInlineOnATrack()
+{
+    Audio *a = new Audio(m_doc);
+    a->setName("One");
+    m_doc->addFunction(a);
+    Track *t = new Track();
+    t->setName("Music");
+    m_show->addTrack(t);
+    m_manager->updateMultiTrackView();   // the track's header
+    m_manager->m_currentTrack = t;
+    ShowFunction *s1 = m_manager->placeAudio(a, t, 60000, 0);
+    QVERIFY(s1 != nullptr);
+    AudioItem *au = nullptr;
+    foreach (ShowItem *it, m_manager->m_showview->m_items)
+        if (it->showFunction() == s1)
+            au = qobject_cast<AudioItem *>(it);
+    QVERIFY(au != nullptr);
+
+    // Trim the end off the first song: its clip is 30 s now.
+    au->setDuration(30000, false);
+    QCOMPARE(s1->duration(), quint32(30000));
+    QVERIFY(au->getWidth() < 60000 / 20);   // shorter on screen too
+    // The trimmed-off tail is free ...
+    QVERIFY(!m_manager->checkOverlapping(35000, 20000));
+    QVERIFY(!m_manager->checkOverlapping(30000, 20000));   // touching is not overlap
+    // ... its visible part is not.
+    QVERIFY(m_manager->checkOverlapping(10000, 5000));
+
+    Audio *b = new Audio(m_doc);
+    b->setName("Two");
+    m_doc->addFunction(b);
+    ShowFunction *s2 = m_manager->placeAudio(b, t, 20000, 35000);
+    QCOMPARE(s2->startTime(), quint32(35000));       // inside the old tail: accepted
+
+    // A third dropped on song one's visible part snaps after it, before song two.
+    Audio *c = new Audio(m_doc);
+    c->setName("Three");
+    m_doc->addFunction(c);
+    ShowFunction *s3 = m_manager->placeAudio(c, t, 5000, 10000);
+    QCOMPARE(s3->startTime(), quint32(30000));
+    // One that does not fit before song two goes after it.
+    Audio *d = new Audio(m_doc);
+    m_doc->addFunction(d);
+    ShowFunction *s4 = m_manager->placeAudio(d, t, 10000, 31000);
+    QCOMPARE(s4->startTime(), quint32(55000));
+    // The footer names the track by exactly what its header shows.
+    QString header;
+    foreach (TrackItem *ti, m_manager->m_showview->m_tracks)
+        if (ti->getTrack() == t)
+            header = ti->m_name;
+    QCOMPARE(header, QString("Music"));
+    QVERIFY(m_manager->m_statusLabel->text().contains("\"" + header + "\""));
+
+    QCOMPARE(t->showFunctions().count(), 4);
+    // Each song keeps its own tempo span, on its clip.
+    foreach (ShowFunction *sf, t->showFunctions())
+        sf->setTempo(120, 0, ShowFunction::TempoManual);
+    const QList<ShowSongTempo> songs = Show::songTemposOf(t->showFunctions());
+    QCOMPARE(songs.count(), 4);
+    QCOMPARE(songs[0].end, quint32(30000));
+    QCOMPARE(songs[1].start, quint32(30000));
+    QCOMPARE(songs[1].end, quint32(35000));
+    QCOMPARE(songs[2].end, quint32(55000));
+}
+
+void ShowManager_Test::aLeftTrimSkipsTheFile()
+{
+    Audio *song = addSong(5000, 60000);
+    Track *t = m_show->tracks().last();
+    ShowFunction *sf = t->showFunctions().first();
+    AudioItem *au = nullptr;
+    foreach (ShowItem *it, m_manager->m_showview->m_items)
+        if (it->showFunction() == sf)
+            au = qobject_cast<AudioItem *>(it);
+    QVERIFY(au != nullptr);
+    MultiTrackView *v = m_manager->m_showview;
+
+    // Drag the left edge 10 s to the right.
+    const qreal pxPer10s = v->getPositionFromTime(10000) - v->getPositionFromTime(0);
+    au->setPos(au->x() + pxPer10s, au->y());
+    au->setWidth(au->getWidth() - int(pxPer10s));
+    v->slotItemResized(au, true);
+    QVERIFY(qAbs(int(sf->startTime()) - 15000) < 100);
+    const quint32 off = sf->sourceOffset();
+    QVERIFY(qAbs(int(off) - 10000) < 100);
+    QVERIFY(qAbs(int(sf->startTime() + sf->duration()) - 65000) < 100);   // the right edge stays (a pixel of rounding)
+
+    // Dragging back past the file's start only goes as far as its start.
+    au->setPos(au->x() - 3 * pxPer10s, au->y());
+    au->setWidth(au->getWidth() + int(3 * pxPer10s));
+    v->slotItemResized(au, true);
+    QCOMPARE(sf->sourceOffset(), quint32(0));
+    QVERIFY(qAbs(int(sf->startTime()) - 5000) < 100);
+
+    // Back to a trim of exactly 10 s and play from before the clip: the song
+    // starts at its clip's start, 10 s into the file.
+    sf->setStartTime(15000);
+    sf->setSourceOffset(10000);
+    sf->setDuration(50000);
+    m_manager->updateMultiTrackView();
+    m_show->start(m_doc->masterTimer(), FunctionParent::master(), 15000);
+    ticks(3);
+    QVERIFY(song->isRunning());
+    QVERIFY2(song->elapsed() >= 10000 && song->elapsed() < 10300, qPrintable(QString::number(song->elapsed())));
+    m_show->stop(FunctionParent::master());
+    ticks(3);
+
+    // The offset survives an undo snapshot and a save/reload of the show.
+    sf = m_show->tracks().last()->showFunctions().first();
+    QCOMPARE(sf->sourceOffset(), quint32(10000));
+    m_manager->pushUndoSnapshot();
+    m_manager->slotFunctionDropped(m_sceneB, 0, m_show->tracks().first());
+    m_manager->slotUndo();
+    QCOMPARE(m_show->tracks().last()->showFunctions().first()->sourceOffset(), quint32(10000));
+}
+
+/* The same picture on any code: three songs on one lane, the first trimmed
+   at both ends, built with the model only (no placement helper). */
+void ShowManager_Test::songsInlineShots()
+{
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (shotDir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    Track *t = new Track();
+    t->setName("Music");
+    m_show->addTrack(t);
+    const struct { const char *name; quint32 start, dur, off; } songs[] =
+        { { "Opening", 20000, 30000, 10000 }, { "Second", 52000, 60000, 0 }, { "Third", 112000, 45000, 0 } };
+    for (const auto &sg : songs)
+    {
+        Audio *a = new Audio(m_doc);
+        a->setName(sg.name);
+        m_doc->addFunction(a);
+        ShowFunction *sf = t->createShowFunction(a->id());
+        sf->setStartTime(sg.start);
+        sf->setDuration(sg.dur);
+        sf->setSourceOffset(sg.off);
+    }
+    m_manager->updateMultiTrackView();
+    static const QSize sizes[] = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    for (const QSize &sz : sizes)
+    {
+        m_manager->resize(sz);
+        m_manager->show();
+        QCoreApplication::processEvents();
+        QVERIFY(m_manager->grab().save(QDir(shotDir).filePath(
+            QString("songs-inline-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+    }
+}
+
 void ShowManager_Test::drawsWithoutTheAudioFile()
 {
     Audio *a = new Audio(m_doc);

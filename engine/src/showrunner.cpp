@@ -428,6 +428,9 @@ void ShowRunner::startChild(ShowFunction *sf, Track *track, quint32 offset)
     // A chaser block runs under the SHOW clock (never self-advances).
     if (Chaser *ch = qobject_cast<Chaser *>(f))
         ch->setShowClocked(true);
+    // A trimmed-left song plays from that point of its file
+    if (f->type() == Function::AudioType)
+        offset += sf->sourceOffset();
     f->start(m_doc->masterTimer(), functionParent(), offset);
     m_runningQueue.append(QPair<Function *, quint32>(f, sf->startTime() + sf->duration(m_doc)));
     m_childStartMs.insert(f, sf->startTime());

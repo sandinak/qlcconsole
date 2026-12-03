@@ -69,6 +69,12 @@ public:
     quint32 duration() const;
     quint32 duration(const Doc *doc) const;
 
+    /** An audio clip's left-edge trim: how many ms of the file are skipped,
+     *  so the clip plays from this point of the file (0: from its start).
+     *  The clip's start on the timeline is where that point sounds. */
+    void setSourceOffset(quint32 ms);
+    quint32 sourceOffset() const { return m_sourceOffset; }
+
     /** Get/Set the color of the item when rendered in the Show Manager */
     void setColor(QColor color);
     QColor color() const;
@@ -91,7 +97,8 @@ public:
     enum TempoSource { TempoUnknown = 0, TempoNone, TempoDetected, TempoManual };
 
     /** The song's beats per minute (0: none) and its first downbeat, in ms
-     *  from the item's start (the file's time 0), and where they came from */
+     *  of the FILE (its time 0 is sourceOffset() before the clip's start), and
+     *  where they came from */
     void setTempo(double bpm, qint32 downbeatMs, TempoSource source);
     double tempoBpm() const { return m_tempoBpm; }
     qint32 downbeatMs() const { return m_downbeatMs; }
@@ -104,6 +111,7 @@ public:
 signals:
     void functionIDChanged();
     void startTimeChanged();
+    void sourceOffsetChanged();
     void durationChanged();
     void colorChanged();
     void lockedChanged();
@@ -121,6 +129,9 @@ private:
 
     /** Duration of the Function in milliseconds */
     quint32 m_duration;
+
+    /** Milliseconds of an audio file skipped at the left (trim) */
+    quint32 m_sourceOffset = 0;
 
     /** Background color to be used when displaying the Function in
      *  the Show Manager */

@@ -1649,9 +1649,15 @@ AudioItem *MultiTrackView::firstAudioItem() const
 
 bool MultiTrackView::paintLaneWaveform(QPainter *painter, const QRectF &rect, qreal leftX)
 {
-    AudioItem *au = firstAudioItem();
-    if (au == NULL || au->waveformMode() == AudioItem::Hidden || au->peaks().isNull()
-        || m_header == NULL)
+    // Every song on the timeline, each as far as its (trimmed) clip runs.
+    QList<AudioItem *> songs;
+    foreach (ShowItem *item, m_items)
+    {
+        AudioItem *au = qobject_cast<AudioItem *>(item);
+        if (au != NULL && au->waveformMode() != AudioItem::Hidden && !au->peaks().isNull())
+            songs.append(au);
+    }
+    if (songs.isEmpty() || m_header == NULL)
         return false;
 
     const qreal laneTop = HEADER_HEIGHT;
@@ -1664,13 +1670,23 @@ bool MultiTrackView::paintLaneWaveform(QPainter *painter, const QRectF &rect, qr
         return false;
 
     const QRectF lane(x0, laneTop, rect.right() - x0, MARKER_LANE_HEIGHT);
-    const QRectF target(getPositionFromTime(au->getStartTime()), laneTop + 1,
-                        au->peaks()->durationMs() / msPerPx, MARKER_LANE_HEIGHT - 2);
     painter->save();
     painter->setClipRect(lane);
     painter->fillRect(lane, QColor(40, 52, 62));
     painter->setPen(QPen(QColor(150, 180, 205, 210), 1));
-    au->peaks()->paint(painter, target, msPerPx, lane, WaveformPeaks::Mixed);
+    foreach (AudioItem *au, songs)
+    {
+        quint32 ms = au->peaks()->durationMs();
+        if (au->getDuration() != 0 && au->getDuration() < ms)
+            ms = au->getDuration();
+        // the file's time 0 sits sourceOffset before the clip; only the clip shows
+        const qreal clipX = getPositionFromTime(au->getStartTime());
+        const quint32 off = au->showFunction() != NULL ? au->showFunction()->sourceOffset() : 0;
+        const QRectF target(clipX - off / msPerPx, laneTop + 1,
+                            (ms + off) / msPerPx, MARKER_LANE_HEIGHT - 2);
+        const QRectF clipRect = lane.intersected(QRectF(clipX, laneTop, ms / msPerPx, MARKER_LANE_HEIGHT));
+        au->peaks()->paint(painter, target, msPerPx, clipRect, WaveformPeaks::Mixed);
+    }
     painter->restore();
     return true;
 }
@@ -2515,6 +2531,32 @@ void MultiTrackView::slotItemResized(ShowItem *item, bool leftEdge)
 
     if (leftEdge)
     {
+        // A song's left trim skips that much of the file (never before its
+        // start): what plays is what is shown.
+        if (AudioItem *au = qobject_cast<AudioItem *>(item))
+        {
+            ShowFunction *sf = au->showFunction();
+            const quint32 oldStart = au->getStartTime();
+            if (sf != NULL)
+            {
+                qint64 off = qint64(sf->sourceOffset()) + qint64(startTime) - qint64(oldStart);
+                if (off < 0)
+                {
+                    startTime = oldStart - sf->sourceOffset();
+                    off = 0;
+                }
+                const quint32 total = au->getAudio()->totalDuration();
+                if (total != 0 && off > qint64(total))
+                {
+                    startTime -= quint32(off - total);
+                    off = total;
+                }
+                sf->setSourceOffset(quint32(off));
+                if (endTime < startTime)
+                    endTime = startTime;
+                duration = endTime - startTime;
+            }
+        }
         item->setStartTime(startTime);
         // Snap the left edge to the computed start time.
         item->setPos(getPositionFromTime(startTime) + 2, item->y());
