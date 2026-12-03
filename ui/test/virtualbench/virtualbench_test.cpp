@@ -1486,7 +1486,17 @@ void VirtualBench_Test::twoBoardsEachGetOnlyTheirOwnLamps()
                                            + " (before: " + hexOf(apc->received().mid(0, seen)) + ")"));
 }
 
-QTEST_MAIN(VirtualBench_Test)
+/* A test that blocks (a call that never returns) fails in two minutes, not
+   the five Qt allows; QTEST_FUNCTION_TIMEOUT overrides it. */
+int main(int argc, char **argv)
+{
+    if (!qEnvironmentVariableIsSet("QTEST_FUNCTION_TIMEOUT"))
+        qputenv("QTEST_FUNCTION_TIMEOUT", "120000");
+    QTEST_SET_MAIN_SOURCE_PATH
+    QApplication app(argc, argv);
+    VirtualBench_Test tc;
+    return QTest::qExec(&tc, argc, argv);
+}
 
 
 /****************************************************************************

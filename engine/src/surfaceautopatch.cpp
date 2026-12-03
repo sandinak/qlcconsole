@@ -202,12 +202,13 @@ void SurfaceAutoPatch::slotPluginChanged(const QString &pluginName)
 
 void SurfaceAutoPatch::forgetGoneAsks()
 {
-    // A board unplugged is asked about again when it is plugged in (Not Now, board Q398 A).
+    /* A board unplugged is asked about again when it is plugged in (Not Now,
+       board Q398 A). From the ports last seen (m_present): this runs inside
+       a plugin's own change signal, where asking every other plugin for its
+       lines is a call into code that may be mid-change (the pane's patch). */
     QSet<QString> here;
-    for (QLCIOPlugin *p : m_doc->ioPluginCache()->plugins())
-        if (p != nullptr && p->linesAreHardware() && (p->capabilities() & QLCIOPlugin::Input))
-            for (const QString &device : p->inputs())
-                here.insert(device);
+    for (const QSet<QString> &lines : std::as_const(m_present))
+        here.unite(lines);
     for (const QString &d : QList<QString>(m_askedNew.begin(), m_askedNew.end()))
         if (!here.contains(d))
             m_askedNew.remove(d);
