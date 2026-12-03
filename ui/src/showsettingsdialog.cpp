@@ -198,7 +198,8 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     QScrollArea *hazardsArea = scrolled(m_hazards, QStringLiteral("showSettingsHazardsScroll"));
     m_tabs->addTab(hazardsArea, tr("Hazards"));
     // Running the show: only the Hazards tab, to read (spotters change in Design).
-    if (m_doc->mode() == Doc::Operate)
+    m_readOnly = m_doc->mode() == Doc::Operate;
+    if (m_readOnly)
     {
         m_hazards->setReadOnly(true);
         m_tabs->setTabEnabled(0, false);
@@ -308,8 +309,9 @@ void ShowSettingsDialog::accept()
     ShowOperate *op = m_doc->operateSettings();
     TeachingSettings *teach = m_doc->teachingSettings();
 
-    // Running the show: only the Hazards tab was open, to read.
-    if (m_doc->mode() == Doc::Operate)
+    /* Opened while the show ran: only the Hazards tab, to read -- it
+       applies nothing, even if the show went back to Design meanwhile. */
+    if (m_readOnly)
     {
         QDialog::accept();
         return;

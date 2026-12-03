@@ -135,6 +135,20 @@ private slots:
      *  operator; saved both ways, and what a build before H1 reads of a
      *  list of several never fires on its desk's Hazard hold. */
     void anOldShowMigrates();
+    /* The safety review of ca6c766a5 (each fails there). */
+    /** S5: names unique in any case: two old names that differ by case,
+     *  and a person called "Board operator", each get their own name and
+     *  keep their hazards; the same rules when typing. */
+    void spotterNamesAreEachOnesOwn();
+    /** S4: a plan edited from before another change is refused, a stale
+     *  rename too; a fresh one applies. */
+    void aStalePlanIsRefused();
+    /** S3: a hazard removed and put back with its id (a venue switched
+     *  away and back) still needs its spotters, never the desk alone. */
+    void aRemovedHazardComesBackNeedingItsSpotters();
+    /** S2: the input thread's Kill between a step reached (a phone held)
+     *  and its queued grant: nothing opens. */
+    void aKillBeforeAQueuedGrantGrantsNothing();
     /* The safety review of 510df4ba3 (each fails there). */
     /** B1: after a let-go, a lapse or a change of spotters, the gate reads
      *  closed even to an output thread that read "held" just before. */

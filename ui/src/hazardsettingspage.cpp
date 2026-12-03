@@ -69,7 +69,7 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     m_list->setObjectName(QStringLiteral("hazardSpotterList"));
     m_list->setAccessibleName(tr("The show's spotters"));
     m_list->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
-    pl->addWidget(m_list, 1);
+    // Add, Rename and Remove above the list: in view on a 1024x640 screen.
     QHBoxLayout *addRow = new QHBoxLayout();
     m_name = new QLineEdit(people);
     m_name->setObjectName(QStringLiteral("hazardSpotterName"));
@@ -93,6 +93,7 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     editRow->addWidget(m_remove);
     editRow->addStretch(1);
     pl->addLayout(editRow);
+    pl->addWidget(m_list, 1);
     top->addWidget(people, 1);
 
     // Each hazard and its spotters, as chips.
@@ -229,12 +230,15 @@ bool HazardSettingsPage::addSpotter(const QString &name)
         say(tr("A show has at most %1 spotters besides the Board operator.").arg(OutputRuleKeeper::kMaxSpotters));
         return false;
     }
-    const quint32 id = m_plan.add(n);
-    if (id == OutputRuleKeeper::kNoSpotter)
+    const QString bad = OutputRuleKeeper::spotterNameProblem(m_plan, n);
+    if (!bad.isEmpty())
     {
-        say(tr("“%1” is taken: give each spotter their own name.").arg(n));
+        say(bad);
         return false;
     }
+    const quint32 id = m_plan.add(n);
+    if (id == OutputRuleKeeper::kNoSpotter)
+        return false;
     say(tr("%1 added. Tick them on the hazards they hold.").arg(n));
     rebuild();
     for (int i = 0; i < m_list->count(); ++i)
@@ -251,17 +255,12 @@ bool HazardSettingsPage::renameSpotter(quint32 id, const QString &name)
     if (i < 0)
         return false;
     const QString n = name.simplified();
-    if (n.isEmpty() || n.compare(OutputRuleKeeper::boardOperatorName(), Qt::CaseInsensitive) == 0)
+    const QString bad = OutputRuleKeeper::spotterNameProblem(m_plan, n, id);
+    if (!bad.isEmpty())
     {
-        say(tr("A spotter needs a name of their own."));
+        say(bad);
         return false;
     }
-    for (const OutputRuleKeeper::Spotter &p : std::as_const(m_plan.people))
-        if (p.id != id && p.name.compare(n, Qt::CaseInsensitive) == 0)
-        {
-            say(tr("“%1” is taken: give each spotter their own name.").arg(n));
-            return false;
-        }
     const QString was = m_plan.people.at(i).name;
     m_plan.people[i].name = n;
     say(tr("%1 is now %2: their hazards and phone stay theirs.").arg(was, n));

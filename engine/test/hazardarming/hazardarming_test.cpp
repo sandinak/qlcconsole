@@ -76,6 +76,16 @@
 using D = DeskRecord;
 using K = OutputRuleKeeper;
 
+/* No spotters, no lists: edited from the keeper's own plan (a plan made
+   from nothing is a stale one, refused). */
+static K::SpotterPlan emptyPlan(const K *k)
+{
+    K::SpotterPlan p = k->spotterPlan();
+    p.people.clear();
+    p.lists.clear();
+    return p;
+}
+
 namespace
 {
 const QString kPmj = QStringLiteral("PMJ Black 1");
@@ -2259,7 +2269,7 @@ void HazardArming_Test::spottersAreSavedWithTheShow()
     QVERIFY(k->setSpotterOf(jet, QString()));
     QCOMPARE(k->spottersOf(jet), QList<quint32>({ K::kBoardOperator }));
     QCOMPARE(k->spotters(), QStringList({ QStringLiteral("SL pyro") }));
-    QVERIFY(k->setSpotterPlan(K::SpotterPlan()));
+    QVERIFY(k->setSpotterPlan(emptyPlan(k)));
     QVERIFY(k->spotters().isEmpty());
     QXmlStreamReader r(xml);
     QVERIFY(r.readNextStartElement());
@@ -2340,9 +2350,9 @@ void HazardArming_Test::theBoardOperatorAloneIsEnough()
     // Spotter 1 holds on a phone: not on the jet's list, so nothing to it.
     QVERIFY(k->setSpotterHeld(s1, true));
     go();                                   // the preset: the blast is called
-    k->renewSpotter(s1);
+    k->renewSpotterHold(s1);
     waitForCheck();
-    k->renewSpotter(s1);
+    k->renewSpotterHold(s1);
     QCOMPARE(k->hazardHoldCall(jet), K::CallStandby);
     QCOMPARE(k->hazardHoldCallFor(jet, s1), K::NoCall);
     // The Board operator's Hazard hold is all it needs.
@@ -2350,9 +2360,9 @@ void HazardArming_Test::theBoardOperatorAloneIsEnough()
     QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
     QVERIFY2(k->hazardCallText().contains(QStringLiteral("CO2 jet spotter READY")), qPrintable(k->hazardCallText()));
     go();                                   // the blast
-    k->renewSpotter(s1);
+    k->renewSpotterHold(s1);
     waitForCheck();
-    k->renewSpotter(s1);
+    k->renewSpotterHold(s1);
     tick(1);
     QCOMPARE(at("CO2 jet"), 255);
     // The phone letting go is not the Board operator's let-go: still out.
@@ -2383,7 +2393,7 @@ void HazardArming_Test::everySpotterOnTheListMustHold()
     QCOMPARE(k->spotterNames(k->spottersForCue(m_c2)), QStringLiteral("Board operator, Spotter 1 and Spotter 3"));
     auto renew = [&]() {
         for (quint32 s : { s1, s2, s3 })
-            k->renewSpotter(s);
+            k->renewSpotterHold(s);
     };
     m_doc->setMode(Doc::Operate);
     go();                                   // the preset: the blast is called
@@ -2457,7 +2467,7 @@ void HazardArming_Test::aGoWithOneSpotterMissingSkips()
     QVERIFY(k->setSpotterHeld(s1, true));
     tick(5);
     QTest::qWait(150);
-    k->renewSpotter(s1);
+    k->renewSpotterHold(s1);
     tick(5);
     QCOMPARE(at("CO2 jet"), 0);
     QVERIFY(!k->hazardLive(jet));
@@ -2493,16 +2503,16 @@ void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
     tick(3);
     QCOMPARE(at("Hazer"), 0);
     go();                                   // "After": the hazer tracks on
-    k->renewSpotter(lso);
+    k->renewSpotterArm(lso);
     waitForCheck();
-    k->renewSpotter(lso);
+    k->renewSpotterArm(lso);
     tick(1);
     QCOMPARE(at("Hazer"), 255);
     // Heartbeats keep it.
     for (int i = 0; i < 4; ++i)
     {
         QThread::msleep(K::kSpotterLeaseMs / 3);
-        k->renewSpotter(lso);
+        k->renewSpotterArm(lso);
         tick(1);
     }
     QCOMPARE(at("Hazer"), 255);
@@ -2520,9 +2530,9 @@ void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
     tick(3);
     QCOMPARE(at("Hazer"), 0);
     go();
-    k->renewSpotter(lso);
+    k->renewSpotterArm(lso);
     waitForCheck();
-    k->renewSpotter(lso);
+    k->renewSpotterArm(lso);
     tick(3);
     QCOMPARE(at("Hazer"), 50);
     // DISARM from the phone: off at once.
@@ -2563,9 +2573,9 @@ void HazardArming_Test::aRenameKeepsTheAssignment()
     QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
     QCOMPARE(int(k->hazardLog().filter(QStringLiteral("Disarmed")).size()), disarms);
     go();                                   // the blast
-    k->renewSpotter(sl);
+    k->renewSpotterHold(sl);
     waitForCheck();
-    k->renewSpotter(sl);
+    k->renewSpotterHold(sl);
     tick(1);
     QCOMPARE(at("CO2 jet"), 255);
     QVERIFY(k->setSpotterHeld(sl, false));
@@ -2582,7 +2592,7 @@ void HazardArming_Test::aRenameKeepsTheAssignment()
              xml.constData());
     QVERIFY2(xml.contains(QStringLiteral("<Hazard Fixture=\"%1\" Spotters=\"%2\"/>").arg(jet).arg(sl).toUtf8()),
              xml.constData());
-    QVERIFY(k->setSpotterPlan(K::SpotterPlan()));
+    QVERIFY(k->setSpotterPlan(emptyPlan(k)));
     QVERIFY(k->spotterPeople().isEmpty());
     QXmlStreamReader r(xml);
     QVERIFY(r.readNextStartElement());
@@ -2631,11 +2641,11 @@ void HazardArming_Test::aReassignmentNeedsFreshPresses()
     QVERIFY(k->setSpotterHeld(sl, true));
     QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
     go();
-    k->renewSpotter(sl);
-    k->renewSpotter(sr);
+    k->renewSpotterHold(sl);
+    k->renewSpotterHold(sr);
     waitForCheck();
-    k->renewSpotter(sl);
-    k->renewSpotter(sr);
+    k->renewSpotterHold(sl);
+    k->renewSpotterHold(sr);
     tick(1);
     QCOMPARE(at("CO2 jet"), 255);
     QVERIFY(k->setSpotterHeld(sl, false));
@@ -2697,7 +2707,7 @@ void HazardArming_Test::anUnmappedHazardNeverFires()
         else
         {
             // Its only spotter removed from the show.
-            QVERIFY(k->setSpotterPlan(K::SpotterPlan()));
+            QVERIFY(k->setSpotterPlan(emptyPlan(k)));
             const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
             QVERIFY(k->setSpottersOf(jet, { sl }));
             QVERIFY(k->removeSpotter(sl));
@@ -2757,9 +2767,9 @@ void HazardArming_Test::anOldShowMigrates()
     QVERIFY(k->setSpotterHeld(sr, true));
     QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
     go();
-    k->renewSpotter(sr);
+    k->renewSpotterHold(sr);
     waitForCheck();
-    k->renewSpotter(sr);
+    k->renewSpotterHold(sr);
     tick(1);
     QCOMPARE(at("CO2 jet"), 255);
     QVERIFY(k->setSpotterHeld(sr, false));
@@ -2785,8 +2795,10 @@ void HazardArming_Test::anOldShowMigrates()
              qPrintable(xml));
     /* What a build before H1 reads: only its spotter lines. A list of one
        is the same spotter as before; a list of several is one name no
-       spotter has -- held on purpose from a phone, never by that build's
-       desk Hazard hold alone. (Read here the way that build reads it.) */
+       spotter has -- never by that build's desk Hazard hold alone. Saved
+       again by that build and opened here (the safety re-review S1): the
+       words are read back as the list, never as a person a phone could
+       pick. */
     QString before = xml;
     before.remove(QRegularExpression(QStringLiteral("<Spotters[^>]*/>|<Spotters[^>]*>.*</Spotters>|<Hazard [^>]*/>")));
     QVERIFY2(!before.contains(QStringLiteral("<Hazard ")) && !before.contains(QStringLiteral("<Person ")),
@@ -2796,8 +2808,144 @@ void HazardArming_Test::anOldShowMigrates()
     k->loadXML(r2);
     k->rebuild();
     QCOMPARE(k->spotterOf(jet), QStringLiteral("SR pyro"));
-    QVERIFY(!k->spottersOf(flame->id()).contains(K::kBoardOperator));
-    QCOMPARE(k->spotterOf(flame->id()), QStringLiteral("All of: Board operator + SL pyro"));
+    const quint32 sl2 = k->spotterId(QStringLiteral("SL pyro"));
+    QVERIFY(sl2 != K::kNoSpotter);
+    QCOMPARE(k->spottersOf(flame->id()), QList<quint32>({ K::kBoardOperator, sl2 }));
+    QCOMPARE(k->spotters(), QStringList({ QStringLiteral("SL pyro"), QStringLiteral("SR pyro") }));
+    for (const K::Spotter &p : k->spotterPeople())
+        QVERIFY2(!p.name.contains(QStringLiteral("All of")), qPrintable(p.name));
+    // A list of nobody, and one naming a spotter that was gone: never fires.
+    const QByteArray none = QStringLiteral("<OutputRuleSettings><Spotter Fixture=\"%1\" Name=\"(no spotter: never fires)\"/>"
+                                           "<Spotter Fixture=\"%2\" Name=\"All of: SL pyro + (gone)\"/></OutputRuleSettings>")
+                                .arg(jet).arg(flame->id()).toUtf8();
+    QXmlStreamReader r3(none);
+    QVERIFY(r3.readNextStartElement());
+    k->loadXML(r3);
+    QVERIFY(k->spottersOf(jet).isEmpty());
+    QVERIFY(k->spottersOf(flame->id()).isEmpty());
+    QVERIFY(k->spotterPeople().isEmpty());
+    QCOMPARE(k->spotterId(QStringLiteral("(no spotter: never fires)")), K::kNoSpotter);
+}
+
+void HazardArming_Test::spotterNamesAreEachOnesOwn()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    Fixture *flame = addBurst("Flame left", 10);
+    QVERIFY(flame != nullptr);
+    k->rebuild();
+    // An older show with two names that differ only by case.
+    const QByteArray old = QStringLiteral("<OutputRuleSettings><Spotter Fixture=\"%1\" Name=\"SL pyro\"/>"
+                                          "<Spotter Fixture=\"%2\" Name=\"SL Pyro\"/></OutputRuleSettings>")
+                               .arg(jet).arg(flame->id()).toUtf8();
+    QXmlStreamReader r(old);
+    QVERIFY(r.readNextStartElement());
+    k->loadXML(r);
+    const QList<K::Spotter> people = k->spotterPeople();
+    QCOMPARE(people.size(), 2);
+    QVERIFY2(people.at(0).name.compare(people.at(1).name, Qt::CaseInsensitive) != 0,
+             qPrintable(people.at(0).name + QLatin1Char('|') + people.at(1).name));
+    // Each hazard keeps its own person; a phone picking a name gets that one.
+    const quint32 a = k->spottersOf(jet).value(0), b = k->spottersOf(flame->id()).value(0);
+    QVERIFY(a != b);
+    QCOMPARE(k->spotterId(k->spotterName(a)), a);
+    QCOMPARE(k->spotterId(k->spotterName(b)), b);
+    // A person called "Board operator" (hand-edited): renamed, their hazard kept.
+    const QByteArray board = QStringLiteral("<OutputRuleSettings><Spotters Next=\"8\"><Person Id=\"7\" Name=\"board OPERATOR\"/>"
+                                            "</Spotters><Hazard Fixture=\"%1\" Spotters=\"7\"/></OutputRuleSettings>")
+                                 .arg(jet).toUtf8();
+    QXmlStreamReader r2(board);
+    QVERIFY(r2.readNextStartElement());
+    k->loadXML(r2);
+    QCOMPARE(k->spottersOf(jet), QList<quint32>({ 7 }));
+    QVERIFY(k->spotterHasHoldId(7));
+    QVERIFY(k->spotterName(7).compare(QStringLiteral("Board operator"), Qt::CaseInsensitive) != 0);
+    QCOMPARE(k->spotterId(k->spotterName(7)), quint32(7));
+    // The same rules when typing.
+    QCOMPARE(k->addSpotter(QStringLiteral("SL + SR")), K::kNoSpotter);
+    QCOMPARE(k->addSpotter(QStringLiteral("All of: us")), K::kNoSpotter);
+    QCOMPARE(k->addSpotter(QStringLiteral("BOARD operator")), K::kNoSpotter);
+}
+
+void HazardArming_Test::aStalePlanIsRefused()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    // A window opened now ...
+    const K::SpotterPlan opened = k->spotterPlan();
+    // ... and a change made elsewhere meanwhile.
+    QVERIFY(k->setSpottersOf(jet, { K::kBoardOperator, sl }));
+    K::SpotterPlan stale = opened;
+    stale.lists.insert(jet, { sl });
+    QString why;
+    QVERIFY(!k->setSpotterPlan(stale, &why));
+    QVERIFY2(why.contains(QStringLiteral("changed since")), qPrintable(why));
+    QCOMPARE(k->spottersOf(jet), QList<quint32>({ K::kBoardOperator, sl }));
+    // A stale rename (another person on that id now) is refused too.
+    K::SpotterPlan rename = opened;
+    rename.people[0].name = QStringLiteral("Somebody else");
+    QVERIFY(!k->setSpotterPlan(rename));
+    QCOMPARE(k->spotterName(sl), QStringLiteral("SL pyro"));
+    // Fresh from the keeper: applied.
+    K::SpotterPlan fresh = k->spotterPlan();
+    fresh.lists.insert(jet, { sl });
+    QVERIFY(k->setSpotterPlan(fresh));
+    QCOMPARE(k->spottersOf(jet), QList<quint32>({ sl }));
+}
+
+void HazardArming_Test::aRemovedHazardComesBackNeedingItsSpotters()
+{
+    K *k = m_doc->outputRuleKeeper();
+    Fixture *jet = named("CO2 jet");
+    const quint32 id = jet->id();
+    const quint32 address = jet->address();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(k->setSpottersOf(id, { sl }));
+    // A venue switched away and back: the same fixture, the same id.
+    QVERIFY(m_doc->deleteFixture(id));
+    Fixture *back = new Fixture(m_doc);
+    back->setName(QStringLiteral("CO2 jet"));
+    back->setChannels(1);
+    back->setUniverse(0);
+    back->setAddress(address);
+    QVERIFY(m_doc->addFixture(back, id));
+    k->rebuild();
+    // Still SL pyro's -- never the Board operator alone.
+    QCOMPARE(k->spottersOf(id), QList<quint32>({ sl }));
+    QVERIFY(!k->spottersOf(id).contains(K::kBoardOperator));
+    QCOMPARE(k->holdNameFor(id), QStringLiteral("the SL pyro phone"));
+}
+
+void HazardArming_Test::aKillBeforeAQueuedGrantGrantsNothing()
+{
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(k->setSpottersOf(jet, { sl }));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(k->setSpotterHeld(sl, true));
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    /* The blast reached on the MasterTimer's thread, its grant queued
+       behind a busy main thread; the Kill comes in on the input thread
+       before the grant runs -- and before the main thread hears of it. */
+    goOffThread(2);
+    const quint64 key = k->m_fast->killKey.load();
+    QVERIFY(key != HazardFastPath::kNone);
+    std::thread([k, key]() { k->m_fast->feed(quint32(key >> 32), quint32(key & 0xffffffff), 127); }).join();
+    // Now the queued grant runs (the phone still says held).
+    QCoreApplication::processEvents();
+    k->renewSpotterHold(sl);
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(!k->hazardLive(jet));
+    tick(3);
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(k->setSpotterHeld(sl, false));
+    m_doc->setMode(Doc::Design);
 }
 
 void HazardArming_Test::aLetGoNeverLeavesTheGateOpen()

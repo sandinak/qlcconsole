@@ -2596,6 +2596,64 @@ void WebAccess_Test::aSpotterPhoneArmsKillsAndFollowsARename()
     QTRY_VERIFY_WITH_TIMEOUT(!k->isSpotterArmed(lso), OutputRuleKeeper::kSpotterLeaseMs / 2);
 }
 
+void WebAccess_Test::eachPhoneKeepsOnlyItsOwnLease()
+{
+    auto add = [this](const QString &name, quint32 address) {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setUniverse(0);
+        f->setAddress(address);
+        m_doc->addFixture(f);
+        return f;
+    };
+    Fixture *jet = add(QStringLiteral("CO2 jet"), 20);
+    Fixture *hazer = add(QStringLiteral("Hazer"), 21);
+    runShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(k->setSpottersOf(jet->id(), { sl }));
+    QVERIFY(k->setSpottersOf(hazer->id(), { sl }));
+    startWeb(false);
+    QStringList heardA, heardB;
+    QWebSocket *a = runPage(&heardA);
+    QWebSocket *b = runPage(&heardB);
+    for (QWebSocket *w : { a, b })
+    {
+        w->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+        w->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
+    }
+    // A holds, B arms: one spotter, two phones.
+    a->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(k->isSpotterHeld(sl));
+    b->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(k->isSpotterArmed(sl));
+    // A goes quiet; B keeps beating: A's hold lapses all the same.
+    for (int i = 0; i < 12 && k->isSpotterHeld(sl); ++i)
+    {
+        b->sendTextMessage(QStringLiteral("QLC+SPOT|beat|0"));
+        QTest::qWait(OutputRuleKeeper::kSpotterLeaseMs / 4);
+    }
+    QVERIFY2(!k->isSpotterHeld(sl), "another phone's beats kept a quiet phone's hold");
+    QVERIFY(k->spotterMustLetGo(sl));
+    QVERIFY(k->isSpotterArmed(sl));          // B's own arm: still there
+    // A lifts and holds again; now B goes quiet while A beats: B's arm lapses.
+    a->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+    a->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(k->isSpotterHeld(sl));
+    for (int i = 0; i < 12 && k->isSpotterArmed(sl); ++i)
+    {
+        a->sendTextMessage(QStringLiteral("QLC+SPOT|beat|1"));
+        QTest::qWait(OutputRuleKeeper::kSpotterLeaseMs / 4);
+    }
+    QVERIFY2(!k->isSpotterArmed(sl), "another phone's beats kept a quiet phone's arm");
+    QVERIFY(k->isSpotterHeld(sl));          // A's own hold: still there
+    a->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+    dropPage(a);
+    dropPage(b);
+}
+
 void WebAccess_Test::theFocusPageIsServed()
 {
     startWeb(false);

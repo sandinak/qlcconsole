@@ -76,6 +76,8 @@ public:
 
     QTabWidget *tabs() const { return m_tabs; }
     HazardSettingsPage *hazardsPage() const { return m_hazards; }
+    /** Opened to read only (in Operate): OK applies nothing */
+    bool isReadOnly() const { return m_readOnly; }
 
     /** Open Show Settings on @p page: every hazard surface (the footer
      *  chip, the Run tab, Fixture Properties, Show Review, Desk Set-Up)
@@ -154,6 +156,9 @@ private:
     QPushButton *m_reset;
     QTabWidget *m_tabs = nullptr;
     HazardSettingsPage *m_hazards = nullptr;
+    /** Opened while the show ran (Operate): only to read, whatever the
+     *  mode at OK (safety re-review S4) */
+    bool m_readOnly = false;
     QLabel *m_pinText;
     QPushButton *m_setPin;
     QPushButton *m_removePin;

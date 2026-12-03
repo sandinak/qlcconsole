@@ -84,9 +84,10 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
     connect(doc, &Doc::fixtureAdded, this, changed);
     connect(doc, &Doc::fixtureRemoved, this, [this](quint32 id) {
         layHazardNow(id);       // gone now: its id may come back as another fixture
-        // Its spotters go with it (the id may come back as another fixture).
-        if (!m_clearing && m_plan.lists.contains(id))
-            dropSpotterList(id);
+        /* Its spotters stay (safety re-review S3): a venue switched away and
+           back, or a sidecar imported, puts the same fixture back with the
+           same id, and it must come back needing whom it needed -- never
+           the Board operator alone. Saved only for fixtures in the show. */
         scheduleRebuild();
     });
     connect(doc, &Doc::fixtureChanged, this, changed);
@@ -137,6 +138,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         m_onAtOpenWhen = defaultOnAtOpenWhen();
         // Another show's spotters are its own (board Q403 A, H1).
         m_plan = SpotterPlan();
+        m_plan.generation = ++m_planGen;
         assignHolds();
         m_seenOperate = m_doc->mode() == Doc::Operate;
         scheduleRebuild();
@@ -221,7 +223,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         connect(st, &ShowTreeController::changed, this, [this]() { scheduleHazardCall(); });
     // This show's own (its InputOutputMap's): another Doc has its own.
     m_fast = doc->inputOutputMap()->hazardFastPath();
-    m_fast->attach(&m_holds[0].held, &m_hazardArmed, &m_hazardStep, &m_holds[0].letGoGen);
+    m_fast->attach(&m_holds[0].held, &m_hazardArmed, &m_hazardStep, &m_holds[0].letGoGen, &m_killGen);
     // Every list's every step, whatever moves it.
     foreach (Function *f, doc->functions())
         watchChaser(qobject_cast<Chaser *>(f));
@@ -435,14 +437,14 @@ void OutputRuleKeeper::saveXML(QXmlStreamWriter *doc) const
         if (list.size() == 1 && list.first() != kBoardOperator && m_plan.indexOf(list.first()) >= 0)
             name = m_plan.nameOf(list.first());
         else if (list.isEmpty())
-            name = tr("(no spotter: never fires)");
+            name = noSpotterWords();
         else
         {
             QStringList names;
             for (quint32 s : list)
-                names << (s == kBoardOperator ? boardOperatorName()
-                                              : m_plan.indexOf(s) >= 0 ? m_plan.nameOf(s) : tr("(gone)"));
-            name = tr("All of: %1").arg(names.join(QStringLiteral(" + ")));
+                names << (s == kBoardOperator ? QStringLiteral("Board operator")
+                                              : m_plan.indexOf(s) >= 0 ? m_plan.nameOf(s) : QStringLiteral("(gone)"));
+            name = allOfWords() + names.join(QStringLiteral(" + "));
         }
         doc->writeStartElement(QStringLiteral("Spotter"));
         doc->writeAttribute(QStringLiteral("Fixture"), QString::number(id));
@@ -525,10 +527,43 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
        so) -- never this desk's Hazard hold (safety review S3). */
     if (!listsH1)
     {
+        /* The words this build gives an older one for a list it cannot
+           hold (saveXML()), read back as that list -- never as a person a
+           phone could pick (safety re-review S1): "(no spotter: never
+           fires)" is no spotter; "All of: Board operator + SL pyro" is
+           those spotters, and with a part that is no one (gone) it is none. */
+        QHash<quint32, QStringList> parts;
+        for (auto it = legacy.constBegin(); it != legacy.constEnd(); ++it)
+        {
+            const QString n = it.value();
+            if (n.compare(noSpotterWords(), Qt::CaseInsensitive) == 0
+                || n.compare(tr("(no spotter: never fires)"), Qt::CaseInsensitive) == 0)
+                parts.insert(it.key(), QStringList());
+            else if (n.startsWith(allOfWords(), Qt::CaseInsensitive)
+                     || n.startsWith(tr("All of: %1").arg(QString()), Qt::CaseInsensitive))
+            {
+                const int at = n.indexOf(QLatin1Char(':'));
+                QStringList names;
+                bool gone = false;
+                for (const QString &part : n.mid(at + 1).split(QStringLiteral(" + ")))
+                {
+                    const QString one = part.simplified();
+                    if (one.isEmpty() || one.startsWith(QLatin1Char('(')))
+                        gone = true;
+                    else
+                        names << one;
+                }
+                parts.insert(it.key(), gone ? QStringList() : names);
+            }
+            else
+                parts.insert(it.key(), { n });
+        }
         QStringList names;
-        for (const QString &n : std::as_const(legacy))
-            if (!names.contains(n))
-                names << n;
+        for (const QStringList &list : std::as_const(parts))
+            for (const QString &n : list)
+                if (n.compare(boardOperatorName(), Qt::CaseInsensitive) != 0
+                    && n.compare(QStringLiteral("Board operator"), Qt::CaseInsensitive) != 0 && !names.contains(n))
+                    names << n;
         std::sort(names.begin(), names.end(), [](const QString &a, const QString &b) {
             return QString::localeAwareCompare(a, b) < 0;
         });
@@ -539,13 +574,27 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
             plan.people << Spotter { id, n };
             ids.insert(n, id);
         }
-        for (auto it = legacy.constBegin(); it != legacy.constEnd(); ++it)
-            plan.lists.insert(it.key(), { ids.value(it.value()) });
+        for (auto it = parts.constBegin(); it != parts.constEnd(); ++it)
+        {
+            QList<quint32> list;
+            for (const QString &n : it.value())
+            {
+                const bool board = n.compare(boardOperatorName(), Qt::CaseInsensitive) == 0
+                                   || n.compare(QStringLiteral("Board operator"), Qt::CaseInsensitive) == 0;
+                const quint32 id = board ? kBoardOperator : ids.value(n, kNoSpotter);
+                if (!list.contains(id))
+                    list << id;
+            }
+            plan.lists.insert(it.key(), list);
+        }
     }
+    // Every name a person's own, in any case (S5).
+    fixNames(plan);
     m_onAtOpenWhen = v == QLatin1String("ShowOpen") ? OnAtShowOpen : OnAtOperate;
     pushPolicy();
     // Loaded as it is: every show opens disarmed (Doc::loaded).
     m_plan = plan;
+    m_plan.generation = ++m_planGen;
     assignHolds();
     // The hazards read with their holds when laid.
     scheduleRebuild();
@@ -1570,14 +1619,59 @@ QString OutputRuleKeeper::boardOperatorName()
 quint32 OutputRuleKeeper::SpotterPlan::add(const QString &name)
 {
     const QString n = name.simplified();
-    if (n.isEmpty() || n.compare(boardOperatorName(), Qt::CaseInsensitive) == 0)
+    if (!spotterNameProblem(*this, n).isEmpty())
         return kNoSpotter;
-    for (const Spotter &p : std::as_const(people))
-        if (p.name.compare(n, Qt::CaseInsensitive) == 0)
-            return kNoSpotter;
     const quint32 id = nextId++;
     people << Spotter { id, n };
     return id;
+}
+
+QString OutputRuleKeeper::spotterNameProblem(const SpotterPlan &plan, const QString &name, quint32 except)
+{
+    const QString n = name.simplified();
+    if (n.isEmpty())
+        return tr("Every spotter needs a name.");
+    if (n.compare(boardOperatorName(), Qt::CaseInsensitive) == 0
+        || n.compare(QStringLiteral("Board operator"), Qt::CaseInsensitive) == 0)
+        return tr("“%1” is the built-in spotter at this computer: give the person another name.").arg(n);
+    /* The words an older build is given, and the "+" they are joined with,
+       are never a person's (read back on load, S1). */
+    if (n.contains(QStringLiteral(" + ")) || n.startsWith(allOfWords().trimmed(), Qt::CaseInsensitive)
+        || n.compare(noSpotterWords(), Qt::CaseInsensitive) == 0)
+        return tr("“%1”: a spotter's name may not hold “ + ” or start with “All of:”.").arg(n);
+    for (const Spotter &p : plan.people)
+        if (p.id != except && p.name.compare(n, Qt::CaseInsensitive) == 0)
+            return tr("Two spotters are called “%1”: give each their own name.").arg(n);
+    return QString();
+}
+
+QString OutputRuleKeeper::uniqueName(const SpotterPlan &plan, const QString &name)
+{
+    QString base = name.simplified();
+    base.replace(QStringLiteral(" + "), QStringLiteral(" and "));
+    if (base.isEmpty())
+        base = tr("Spotter");
+    QString n = base;
+    for (int i = 2; !spotterNameProblem(plan, n).isEmpty() && i < 1000; ++i)
+        n = QStringLiteral("%1 (%2)").arg(base).arg(i);
+    return n;
+}
+
+void OutputRuleKeeper::fixNames(SpotterPlan &plan)
+{
+    /* Loaded names made each one's own (safety re-review S5): a second
+       "SL Pyro" beside "SL pyro", or a person called "Board operator",
+       gets "(2)" -- same id, same hazards -- so a phone picking a name is
+       always that person. */
+    SpotterPlan kept = plan;
+    kept.people.clear();
+    for (Spotter p : std::as_const(plan.people))
+    {
+        if (!spotterNameProblem(kept, p.name).isEmpty())
+            p.name = uniqueName(kept, p.name);
+        kept.people << p;
+    }
+    plan.people = kept.people;
 }
 
 int OutputRuleKeeper::SpotterPlan::indexOf(quint32 id) const
@@ -1722,21 +1816,24 @@ void OutputRuleKeeper::assignHolds()
 
 bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
 {
-    SpotterPlan next = plan;
-    QSet<QString> seen;
-    QSet<quint32> ids;
-    for (Spotter &p : next.people)
+    /* Edited from the plan as it is now, or refused (safety re-review S4):
+       a window opened before another change never undoes it. */
+    if (plan.generation != m_plan.generation)
     {
+        if (why != nullptr)
+            *why = tr("The show's spotters changed since this was opened: open it again.");
+        return false;
+    }
+    SpotterPlan next = plan;
+    QSet<quint32> ids;
+    for (int i = 0; i < next.people.size(); ++i)
+    {
+        Spotter &p = next.people[i];
         p.name = p.name.simplified();
-        const QString key = p.name.toCaseFolded();
-        QString bad;
-        if (p.name.isEmpty())
-            bad = tr("Every spotter needs a name.");
-        else if (key == boardOperatorName().toCaseFolded())
-            bad = tr("“%1” is the built-in spotter at this computer: give the person another name.").arg(p.name);
-        else if (seen.contains(key))
-            bad = tr("Two spotters are called “%1”: give each their own name.").arg(p.name);
-        else if (p.id == kBoardOperator || p.id == kNoSpotter || ids.contains(p.id))
+        SpotterPlan others = next;
+        others.people.removeAt(i);
+        QString bad = spotterNameProblem(others, p.name);
+        if (bad.isEmpty() && (p.id == kBoardOperator || p.id == kNoSpotter || ids.contains(p.id)))
             bad = tr("A spotter's id is not valid.");
         if (!bad.isEmpty())
         {
@@ -1744,7 +1841,6 @@ bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
                 *why = bad;
             return false;
         }
-        seen.insert(key);
         ids.insert(p.id);
         next.nextId = qMax(next.nextId, p.id + 1);
     }
@@ -1806,6 +1902,7 @@ bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
         }
     }
     m_plan = next;
+    m_plan.generation = ++m_planGen;
     assignHolds();
     if (m_doc->loadStatus() != Doc::Loading)
         m_doc->setModified();
@@ -1826,6 +1923,10 @@ quint32 OutputRuleKeeper::spotterId(const QString &name) const
         return kNoSpotter;
     if (n.compare(boardOperatorName(), Qt::CaseInsensitive) == 0)
         return kBoardOperator;
+    // The name as given first, then any case (names are unique in any case, S5).
+    for (const Spotter &p : m_plan.people)
+        if (p.name == n)
+            return p.id;
     for (const Spotter &p : m_plan.people)
         if (p.name.compare(n, Qt::CaseInsensitive) == 0)
             return p.id;
@@ -1870,13 +1971,6 @@ bool OutputRuleKeeper::setSpottersOf(quint32 fixtureId, const QList<quint32> &id
     SpotterPlan p = m_plan;
     p.lists.insert(fixtureId, ids);
     return setSpotterPlan(p);
-}
-
-void OutputRuleKeeper::dropSpotterList(quint32 fixtureId)
-{
-    SpotterPlan p = m_plan;
-    p.lists.remove(fixtureId);
-    setSpotterPlan(p);
 }
 
 QList<quint32> OutputRuleKeeper::hazardsOf(quint32 id) const
@@ -2013,8 +2107,8 @@ bool OutputRuleKeeper::setSpotterHeld(quint32 id, bool down)
             return false;
         if (h.down)
         {
-            // A down said again: only the lease, by the renewal's own rule.
-            renewSpotter(id);
+            // A down said again: only the hold's lease, by the renewal's own rule.
+            renewSpotterHold(id);
             return h.held.load(std::memory_order_acquire);
         }
         // A fresh press: the lease first, so the gate never opens without one.
@@ -2035,34 +2129,45 @@ bool OutputRuleKeeper::setSpotterHeld(quint32 id, bool down)
     return !down || h.held.load(std::memory_order_acquire);
 }
 
-void OutputRuleKeeper::renewSpotter(quint32 id)
+void OutputRuleKeeper::renewSpotterHold(quint32 id)
 {
     const int hold = id == kBoardOperator ? kNeverHold : holdOfSpotter(id);
     if (hold <= 0 || hold == kNeverHold)
         return;
     HoldLine &h = m_holds[hold];
+    if (!h.down)
+        return;
     /* Only a lease still running is renewed, and only from the very value
        read (safety review B2): if the output's thread found it run out in
        between, it latched it lapsed, the exchange fails, and it is a
        lapse -- never a gate closed and opened again. */
-    bool lapsed = false;
+    qint64 lease = h.lease.load(std::memory_order_acquire);
     const qint64 now = FaderGate::nowMs();
-    for (std::atomic<qint64> *l : { &h.lease, &h.armLease })
+    if (lease > FaderGate::kLeaseLapsed && now < lease)
     {
-        if (l == &h.lease ? !h.down : !h.armed.load(std::memory_order_acquire))
-            continue;
-        qint64 lease = l->load(std::memory_order_acquire);
-        if (lease > FaderGate::kLeaseLapsed && now < lease)
-        {
-            if (s_testMidRenew)
-                s_testMidRenew();
-            if (l->compare_exchange_strong(lease, now + kSpotterLeaseMs, std::memory_order_acq_rel))
-                continue;
-        }
-        lapsed = true;
+        if (s_testMidRenew)
+            s_testMidRenew();
+        if (h.lease.compare_exchange_strong(lease, now + kSpotterLeaseMs, std::memory_order_acq_rel))
+            return;
     }
-    if (lapsed)
-        checkLeases();
+    checkLeases();
+}
+
+void OutputRuleKeeper::renewSpotterArm(quint32 id)
+{
+    const int hold = id == kBoardOperator ? kNeverHold : holdOfSpotter(id);
+    if (hold <= 0 || hold == kNeverHold)
+        return;
+    HoldLine &h = m_holds[hold];
+    if (!h.armed.load(std::memory_order_acquire))
+        return;
+    // The arm's own lease, by the same rule as the hold's.
+    qint64 lease = h.armLease.load(std::memory_order_acquire);
+    const qint64 now = FaderGate::nowMs();
+    if (lease > FaderGate::kLeaseLapsed && now < lease
+        && h.armLease.compare_exchange_strong(lease, now + kSpotterLeaseMs, std::memory_order_acq_rel))
+        return;
+    checkLeases();
 }
 
 bool OutputRuleKeeper::isSpotterHeld(quint32 id) const
@@ -2095,7 +2200,7 @@ bool OutputRuleKeeper::setSpotterArmed(quint32 id, bool armed)
     {
         if (h.armed.load(std::memory_order_acquire))
         {
-            renewSpotter(id);
+            renewSpotterArm(id);
             return h.armed.load(std::memory_order_acquire);
         }
         // The lease first, so the gate never opens without one.
@@ -3173,6 +3278,8 @@ void OutputRuleKeeper::armHazards()
 void OutputRuleKeeper::killHazards(const QString &from)
 {
     const bool wasArmed = hazardsArmed();
+    // Counted first: no grant from a step reached before it (S2).
+    m_killGen.fetch_add(1, std::memory_order_acq_rel);
     // The input thread may have closed it all already (HazardFastPath).
     m_hazardArmed.store(false, std::memory_order_release);
     for (int i = 0; i < kHolds; ++i)
@@ -3348,6 +3455,8 @@ void OutputRuleKeeper::hazardStepReached(Chaser *chaser, int step)
        let-go stores the Hold up before it counts, so one between the two
        reads is either seen as up or counted -- never held with the new
        count. */
+    // The Kill count first of all (S2): a Kill after it is seen as one.
+    r.killGen = m_killGen.load(std::memory_order_acquire);
     for (int i = 0; i < kHolds; ++i)
         r.letGo[i] = m_holds[i].letGoGen.load(std::memory_order_acquire);
     if (s_testBetweenHoldReads)
@@ -3588,6 +3697,7 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
         }
     }
     const quint32 epoch = m_hazardStep.load(std::memory_order_acquire);
+    const quint32 killNow = m_killGen.load(std::memory_order_acquire);
     QHash<quint32, Reach> reach;
     QHash<quint32, Hazard> hazards;
     QList<quint32> order;
@@ -3622,6 +3732,11 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
         Chaser *c = qobject_cast<Chaser *>(m_doc->function(it.key()));
         // Only while that step is current.
         if (c == nullptr || !c->isRunning() || c->currentStepIndex() != it.value().step)
+            continue;
+        /* Reached before a Kill (the input thread's, its grant queued
+           behind it -- safety re-review S2): it grants nothing, whatever a
+           phone still said then. */
+        if (it.value().killGen != killNow)
             continue;
         /* Only a run's step is reached at all (N1, R1): hazardStepReached()
            records none for any other route. */

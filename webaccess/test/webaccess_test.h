@@ -149,6 +149,10 @@ private slots:
      *  shows who else is on a hazard's list, and its KILL turns every
      *  hazard off and disarms. */
     void aSpotterPhoneArmsKillsAndFollowsARename();
+    /** Safety review of ca6c766a5, B1: one spotter, two phones -- A holds,
+     *  B arms. A goes quiet: its hold lapses however B beats; B goes
+     *  quiet: its arm lapses however A beats. */
+    void eachPhoneKeepsOnlyItsOwnLease();
 
     /* The focus remote and the gamepad (Steam Deck, phone) */
     void theFocusPageIsServed();

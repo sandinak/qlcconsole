@@ -304,6 +304,35 @@ His answers on the board; where they differ from §0-§7, these win.
   while they are in the show; the first 15 in list order have one, so a
   show loaded with more is repaired by removing spotters.
 
+**After the safety review of ca6c766a5:**
+
+- *Leases are each phone's own*: a hold's lease is renewed only by the
+  phone that holds, an arm's only by the phone that armed.
+- *Older builds' words read back*: the placeholder names a build before H1
+  is given are written untranslated and read back as the list (or as no
+  spotter), never as a person a phone could pick. A name may not hold
+  " + " or start with "All of:".
+- *Names*: unique in any case; "Board operator" is reserved. A loaded
+  case-duplicate or a person called "Board operator" gets "(2)", keeping
+  their id and hazards. A phone's pick prefers the exact name.
+- *Kill*: every Kill (the input thread's too) is counted; a step reached
+  before one grants nothing after it, whatever a phone still said.
+- *A fixture removed keeps its list*: put back with the same id (a venue
+  switched away and back, a sidecar imported) it needs whom it needed,
+  never the Board operator alone. Lists are saved only for fixtures in
+  the show.
+- *Stale edits*: Show Settings edits the plan it copied; a plan copied
+  before a later change is refused, and a window opened read-only (in
+  Operate) applies nothing.
+- **Q418 A** (2026-12-03): an older build must not open a show whose
+  spotter lists it cannot honour (a Running hazard on any list but the
+  Board operator alone; to be safe, any show with spotter lists): the new
+  build writes a newer file marker that 0.5.x refuses or opens read-only.
+  *Not built yet*: 0.5.x reads no file version at all (App::loadXML reads
+  only Creator/Name; Creator/Version is written, never read; unknown
+  elements are skipped). The only thing it refuses is a root element that
+  is not `Workspace`. The fallback is awaiting a decision.
+
 **Still open** (H4, H5 and the order; the proposal stands until answered):
 
 - **Q-HW8. Spotter status on a board: how is it bound?**

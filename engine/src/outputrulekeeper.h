@@ -467,6 +467,10 @@ public:
         QHash<quint32, QList<quint32> > lists;
         /** The id the next new spotter gets (ids are never reused) */
         quint32 nextId = 1;
+        /** Which of the keeper's plans this was copied from (spotterPlan()):
+         *  setSpotterPlan() refuses one copied before a later change
+         *  (safety re-review S4), so a stale editor never overwrites */
+        quint64 generation = 0;
         /** Add @p name (simplified): its id, or kNoSpotter for an empty
          *  name, one taken (any case), or the Board operator's */
         quint32 add(const QString &name);
@@ -476,6 +480,11 @@ public:
         QList<quint32> listOf(quint32 fixtureId) const;
     };
     SpotterPlan spotterPlan() const { return m_plan; }
+    /** Why @p name cannot be a spotter in @p plan (empty: it can): empty,
+     *  the Board operator's, taken by another (any case), or holding " + "
+     *  or the words an older build is given (safety re-review S5, S1).
+     *  @p except: the spotter being renamed. */
+    static QString spotterNameProblem(const SpotterPlan &plan, const QString &name, quint32 except = kNoSpotter);
     /** Apply @p plan (Show Settings' OK). A rename alone keeps every hold;
      *  anything else that changes who holds what -- a list, a spotter
      *  added or removed -- disarms every hazard, and a hold still down
@@ -517,13 +526,18 @@ public:
 
     /** Spotter @p id's hold down (their phone's button touched) or let
      *  go. Down counts only from up, opens a lease of kSpotterLeaseMs
-     *  (renewSpotter() keeps it), and is refused after a lapse or a disarm
-     *  until let go of. The Board operator's is setHazardHold(). False:
-     *  refused, or no such spotter. Main thread. */
+     *  (renewSpotterHold() keeps it), and is refused after a lapse or a
+     *  disarm until let go of. The Board operator's is setHazardHold().
+     *  False: refused, or no such spotter. Main thread. */
     bool setSpotterHeld(quint32 id, bool down);
-    /** The phone holding or arming for spotter @p id is still there: its
-     *  leases run kSpotterLeaseMs from now. Main thread. */
-    void renewSpotter(quint32 id);
+    /** The phone holding spotter @p id's hold is still there: the hold's
+     *  lease runs kSpotterLeaseMs from now. Only the phone that holds may
+     *  say so (safety re-review B1: another phone's word never keeps a lost
+     *  phone's hold). Main thread. */
+    void renewSpotterHold(quint32 id);
+    /** The phone that armed for spotter @p id is still there: the arm's
+     *  own lease, likewise only from that phone. Main thread. */
+    void renewSpotterArm(quint32 id);
     bool isSpotterHeld(quint32 id) const;
     /** A lapse or a disarm let it go while it was down: a down counts only
      *  after an up */
@@ -558,7 +572,7 @@ public:
     bool setSpotterOf(quint32 fixtureId, const QString &name);
     QList<quint32> hazardsOfSpotter(const QString &name) const;
     bool setSpotterHold(const QString &name, bool down);
-    void renewSpotterLease(const QString &name) { renewSpotter(spotterId(name)); }
+    void renewSpotterLease(const QString &name) { renewSpotterHold(spotterId(name)); }
     bool spotterHeld(const QString &name) const { return isSpotterHeld(spotterId(name)); }
     bool spotterNeedsRelease(const QString &name) const { return spotterMustLetGo(spotterId(name)); }
 
@@ -896,6 +910,9 @@ private:
         bool held[kHolds] = {};
         /** Each arm, as the step was reached (0: the Board operator's) */
         bool armed[kHolds] = {};
+        /** The Kill count as it was reached (safety re-review S2): a Kill
+         *  since -- the input thread's too -- grants nothing from it */
+        quint32 killGen = 0;
         bool blind = false;
         quint32 epoch = 0;
         /** Board Q402 (safety review B1/S1): what the Hold counted for as
@@ -984,6 +1001,11 @@ private:
     /** Whether every gate of @p mask is open now (any thread) */
     bool gatesOpen(bool burst, quint32 mask) const;
     std::atomic<bool> m_hazardArmed { false };
+    /** Every Kill, the input thread's (HazardFastPath) and the main
+     *  thread's: a step reached before one grants nothing after it */
+    std::atomic<quint32> m_killGen { 0 };
+    /** The plans handed out (SpotterPlan::generation) */
+    quint64 m_planGen = 1;
     /** The step epoch: moved on by every step that closes a grant, a Kill,
      *  a stop; the grant is open only while m_hazardGrant equals it */
     std::atomic<quint32> m_hazardStep { 1 };
@@ -1031,6 +1053,14 @@ private:
     QString holdName(int hold) const;
     /** "Hazard hold and the SL pyro phone": every hold of @p mask */
     QString holdsName(quint32 mask) const;
+    /** The words an older build is given for a list it cannot hold
+     *  (untranslated: read back on load, safety re-review S1) */
+    static QString noSpotterWords() { return QStringLiteral("(no spotter: never fires)"); }
+    static QString allOfWords() { return QStringLiteral("All of: "); }
+    /** A name made unique in @p plan ("SL pyro (2)") */
+    static QString uniqueName(const SpotterPlan &plan, const QString &name);
+    /** Every name of @p plan made a spotter's own (unique, not reserved) */
+    static void fixNames(SpotterPlan &plan);
     /** Spotter @p id's hold: 0 the Board operator, 1..kMaxSpotters a
      *  named one's, kNeverHold for none */
     int holdOfSpotter(quint32 id) const;
@@ -1047,8 +1077,6 @@ private:
     /** One hold line back to rest: not held, no lease, no arm, its presses
      *  spent */
     void resetHoldLine(int hold);
-    /** Hazard @p fixtureId's spotter list dropped (it was removed) */
-    void dropSpotterList(quint32 fixtureId);
     /** A spotter's arm went off (a disarm from the phone, a lapse): what it
      *  let on is taken back (main thread) */
     void takeBackArm(int hold);

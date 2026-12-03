@@ -367,19 +367,22 @@ void WebAccessSpotter::beat(const void *client, bool down)
     const quint32 id = spotterOf(client);
     if (k == nullptr || id == OutputRuleKeeper::kNoSpotter)
         return;
-    const bool holds = m_holder.value(id, nullptr) == client;
-    const bool arms = m_armer.value(id, nullptr) == client;
-    if (!holds && !arms)
-        return;
-    if (holds && !down)
+    /* Each lease only from the page that owns it (safety re-review B1):
+       another phone's beats never keep a lost phone's hold or arm. */
+    if (m_holder.value(id, nullptr) == client)
     {
-        // The page is up: an up the console never heard (a lost message).
-        k->setSpotterHeld(id, false);
-        m_holder.remove(id);
-        poll();
+        if (down)
+            k->renewSpotterHold(id);
+        else
+        {
+            // The page is up: an up the console never heard (a lost message).
+            k->setSpotterHeld(id, false);
+            m_holder.remove(id);
+            poll();
+        }
     }
-    // Still there: the hold's lease (if down) and the arm's.
-    k->renewSpotter(id);
+    if (m_armer.value(id, nullptr) == client)
+        k->renewSpotterArm(id);
 }
 
 void WebAccessSpotter::poll()

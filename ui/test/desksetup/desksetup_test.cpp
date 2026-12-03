@@ -939,7 +939,7 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
     QVERIFY(name->text().isEmpty());
     QVERIFY(page->addSpotter(QStringLiteral("SR pyro")));
     QVERIFY(!page->addSpotter(QStringLiteral("sl PYRO")));          // taken
-    QVERIFY(page->messageLine()->text().contains(QStringLiteral("taken")));
+    QVERIFY(page->messageLine()->text().contains(QStringLiteral("Two spotters are called")));
     QCOMPARE(page->spotterList()->count(), 3);
     quint32 sl = OutputRuleKeeper::kNoSpotter, sr = OutputRuleKeeper::kNoSpotter;
     for (const OutputRuleKeeper::Spotter &p : page->plan().people)
@@ -973,6 +973,15 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
     QTRY_COMPARE(page->needsLabel(flameId)->text(), QStringLiteral("No spotter: never fires"));
     QVERIFY(page->problemLine()->isVisible());
     QVERIFY(page->problemLine()->text().contains(QStringLiteral("Flame bar 1 has no spotter")));
+    // On a 1024x640 screen, Add, Rename and Remove are in view, unscrolled.
+    dlg.resize(768, 540);
+    QCoreApplication::processEvents();
+    for (const char *button : { "hazardSpotterAdd", "hazardSpotterRename", "hazardSpotterRemove" })
+    {
+        QPushButton *b = page->findChild<QPushButton *>(QLatin1String(button));
+        QVERIFY(b != nullptr);
+        QVERIFY2(!b->visibleRegion().isEmpty(), button);
+    }
     // Nothing applied before OK.
     QCOMPARE(k->spottersOf(jetId), QList<quint32>({ OutputRuleKeeper::kBoardOperator }));
     QVERIFY(k->spotterPeople().isEmpty());
@@ -1014,7 +1023,15 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
         QVERIFY(!ro.hazardsPage()->chip(jetId, sl)->isEnabled());
         QVERIFY(!ro.hazardsPage()->addSpotter(QStringLiteral("LSO")));
     }
+    /* Opened to read while the show ran, OK pressed after a switch to
+       Design and a change elsewhere: it applies nothing (S4). */
+    ShowSettingsDialog *view = new ShowSettingsDialog(m_doc, nullptr, ShowSettingsDialog::Hazards);
+    QVERIFY(view->isReadOnly());
     m_doc->setMode(Doc::Design);
+    QVERIFY(k->setSpottersOf(jetId, { sl }));
+    view->accept();
+    QCOMPARE(k->spottersOf(jetId), QList<quint32>({ sl }));
+    delete view;
 }
 
 QTEST_MAIN(DeskSetup_Test)
