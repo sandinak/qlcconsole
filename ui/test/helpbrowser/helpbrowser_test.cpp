@@ -33,6 +33,7 @@
 #undef private
 
 #include "helpbrowser_test.h"
+#include "houserole.h"
 
 static QString guideText(const QString &file)
 {
@@ -300,6 +301,28 @@ void HelpBrowser_Test::controlSurfacesMatchesCode()
     QVERIFY(flat.contains(QStringLiteral("### What the lamps mean")));
     QVERIFY(flat.contains(QStringLiteral("are the Run tab's GO and Back")));
     QVERIFY(flat.contains(QStringLiteral("The page in use")));
+}
+
+/* The PMS visit's checklist (board Q281 a): five checks up front, each naming
+   its steps; the roles and cues it names are the ones the code makes. */
+void HelpBrowser_Test::venueChecklistMatchesCode()
+{
+    const QString text = guideText(QStringLiteral("venues.md"));
+    QVERIFY(!text.isEmpty());
+    const QString flat = QString(text).replace(QRegularExpression(QStringLiteral("\\s+")), QStringLiteral(" "));
+    QVERIFY(flat.contains(QStringLiteral("### On site: the five checks")));
+    QVERIFY(flat.indexOf(QStringLiteral("### On site: the five checks"))
+            < flat.indexOf(QStringLiteral("### On site: checklist")));
+    for (const char *w : { "**The datum is right.**", "**The house roles are filled.**", "**The house cues work.**",
+                           "**The patch reaches the room.**", "**Follow-through.**" })
+        QVERIFY2(flat.contains(QString::fromLatin1(w)), w);
+    // The roles and cues named are the ones the code makes.
+    for (HouseRole::Role r : { HouseRole::HouseLights, HouseRole::Front, HouseRole::Top, HouseRole::Work })
+        QVERIFY2(flat.contains(HouseRole::groupName(r)), qPrintable(HouseRole::groupName(r)));
+    for (const HouseRole::StandardCue &c : HouseRole::standardCues())
+        QVERIFY2(flat.contains(c.name), qPrintable(c.name));
+    // Lengths follow Settings > Units, never a hard-coded unit.
+    QVERIFY(flat.contains(QStringLiteral("Settings ▸ Units")));
 }
 
 QTEST_MAIN(HelpBrowser_Test)
