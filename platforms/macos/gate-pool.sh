@@ -363,11 +363,15 @@ in_maint() { # <name>
     [ -r "$f" ] && grep -qxF "$1" <(sed -e 's/[[:space:]]*#.*//' -e 's/[[:space:]]*$//' "$f")
 }
 survey() { # <quiet>
-    local i p l g c q score state sc=() lines
+    local i p l g c q score state sc=() lines pids=()
     for ((i = 0; i < ${#N[@]}; i++)); do
         ( probe $i > "$PROBES/$i" 2>/dev/null || echo "down" > "$PROBES/$i" ) &
+        pids+=($!)
     done
-    wait
+    # Only the probes: a bare `wait` also waits for the full gate's Linux leg
+    # (started in the background before the auto queue), which froze a queued
+    # run until its Linux leg finished (2026-12-02: 8 min with val idle).
+    wait "${pids[@]}"
     FREE_LIST=(); ALL_LIST=(); LOCAL=-1
     [ "$1" = 1 ] || printf '%-10s %-24s %s\n' host ssh state >&2
     local freel="" alll=""
