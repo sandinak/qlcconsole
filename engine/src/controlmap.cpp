@@ -118,7 +118,11 @@ ControlMap::ControlMap(Doc *doc)
         });
         connect(iom, &InputOutputMap::inputDeviceConnected, this, [this](quint32 universe) { dropChordKeys(universe); });
         // Another board (or none) on the universe: no touch of the old one is held.
-        connect(iom, &InputOutputMap::inputPatchChanged, this, [this](quint32 universe) { dropTouches(universe); });
+        connect(iom, &InputOutputMap::inputPatchChanged, this, [this](quint32 universe) {
+            dropTouches(universe);
+            if (migrateP1mKeys(universe))
+                changed(true);
+        });
     }
     m_encoderBank->setParent(this);
     m_surfacePages = new SurfacePages(doc);
@@ -1404,6 +1408,38 @@ void ControlMap::sayNotLive(quint64 k)
     }
     say(k, tr("Not fired: %1 is not live here. %2")
                .arg(controlName(universe, channel), placesText(bindingsOn(universe, channel))));
+}
+
+/* The iCON P1-M's SHIFT and TRACK were panels of its touchscreen (notes 70 and
+   40); it has no such keys, and its Shift is LATCH (78), its mode key FLIP (50)
+   (053, bench 2.1). A show saved with a binding on the old notes keeps it on
+   the new keys. */
+quint32 ControlMap::p1mKeyNow(quint32 universe, quint32 channel) const
+{
+    if (channel != 198 && channel != 168)
+        return channel;
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    if (ip == nullptr || ip->profileName() != QStringLiteral("iCON P1-M"))
+        return channel;
+    const quint32 to = channel == 198 ? 206 : 178;
+    return bindingsOn(universe, to).isEmpty() ? to : channel;
+}
+
+bool ControlMap::migrateP1mKeys(quint32 universe)
+{
+    bool any = false;
+    for (Binding &b : m_bindings)
+        if (b.universe == universe)
+        {
+            const quint32 to = p1mKeyNow(universe, b.channel);
+            if (to != b.channel)
+            {
+                b.channel = to;
+                any = true;
+            }
+        }
+    return any;
 }
 
 void ControlMap::slotInputDeviceChanged(quint32 universe)
@@ -3612,6 +3648,8 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
             emit blocked(why);
             continue;
         }
+        // A P1-M binding on its old SHIFT / TRACK panel notes goes to LATCH / FLIP.
+        b.channel = p1mKeyNow(b.universe, b.channel);
         // One control per thing; one control may have several things (at
         // different places, or stepping through at one), never beside the stop.
         bool dup = false;

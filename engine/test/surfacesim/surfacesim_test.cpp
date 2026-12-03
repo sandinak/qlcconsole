@@ -3840,6 +3840,63 @@ void SurfaceSim_Test::theP1mTimelineReleasesTheStopWithOnePlayOnly()
 /* Safety review F2: in Operate with the Timeline running, STOP alone is
    refused (Shift+STOP is the emergency stop), and PLAY (pause), REW and
    FF take Shift; stopped, one press. In Design one press. */
+/* Review (053): a LATCH whose release is lost (the cable, or the app's mode
+   change) must never leave the modifier held: in Operate one press of REW or
+   FF would act under a running Timeline. */
+void SurfaceSim_Test::aLostLatchReleaseDoesNotArmOperate()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    QVERIFY(bt->setMode(u, BoardTransport::Timeline));
+    m_doc->setMode(Doc::Design);
+    tl.playing = true;
+    // LATCH goes down in Design and its release is lost; then Operate.
+    QVERIFY(p1m.press(QStringLiteral("Latch")));
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(p1m.tap(QStringLiteral("Rewind")));
+    settle();
+    QVERIFY2(tl.jumps.isEmpty(), "REW acted on a LATCH held before Operate");
+    // The same when the board goes away holding LATCH.
+    QVERIFY(p1m.press(QStringLiteral("Latch")));
+    emit m_doc->inputOutputMap()->inputDeviceDisconnected(u, QString(), QString());
+    QVERIFY(p1m.tap(QStringLiteral("Fast Forward")));
+    settle();
+    QVERIFY2(tl.jumps.isEmpty(), "FF acted on a LATCH held as the cable went");
+    // A LATCH held now still works.
+    QVERIFY(p1m.chord({ QStringLiteral("Latch"), QStringLiteral("Fast Forward") }));
+    settle();
+    QVERIFY(!tl.jumps.isEmpty());
+}
+
+/* Review (053): a show saved when SHIFT and TRACK were the P1-M's screen
+   panels keeps a binding on their notes (70, 40): it follows to LATCH and FLIP,
+   on load and when the board is patched. */
+void SurfaceSim_Test::aBindingOnTheOldP1mShiftAndTrackNotesMovesToLatchAndFlip()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    Scene *s = new Scene(m_doc);
+    m_doc->addFunction(s);
+    const QByteArray xml = QString("<ControlMap><Trigger Universe=\"%1\" Channel=\"198\" Target=\"Function\" ID=\"%2\"/>"
+                                   "<Trigger Universe=\"%1\" Channel=\"168\" Target=\"Function\" ID=\"%2\"/></ControlMap>")
+                               .arg(u).arg(s->id()).toUtf8();
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    ControlMap *cm = m_doc->controlMap();
+    QVERIFY(cm->loadXML(r));
+    QVERIFY(cm->bindingsOn(u, 198).isEmpty() && cm->bindingsOn(u, 168).isEmpty());
+    QCOMPARE(cm->bindingsOn(u, 206).size() + cm->bindingsOn(u, 178).size(), 1);   // one thing, one control
+    // Another board's channel 198 is not touched.
+    cm->setBinding({ u + 7, 198, ControlMap::function(s->id()), ControlMap::Toggle });
+    QCOMPARE(cm->bindingsOn(u + 7, 198).size(), 1);
+}
+
 void SurfaceSim_Test::theP1mTimelineInOperateTakesShift()
 {
     const quint32 u = plugP1m(m_doc, m_stub, 3);

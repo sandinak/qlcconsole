@@ -245,7 +245,7 @@ public:
     int keySizeIndex(const Control &c) const;
     /** What its Board Log says when the board is set up ("setupNote"):
      *  what of its defaults needs a key or a screen of the board's own
-     *  (the iCON P1-M's Master key, its touchscreen's SHIFT panel). */
+     *  (the iCON P1-M's Master key, its LATCH key: it has no Shift). */
     QString setupNote() const { return m_setupNote; }
 
     const QList<Control> &controls() const { return m_controls; }

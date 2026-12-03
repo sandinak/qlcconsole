@@ -97,7 +97,7 @@ const Preset kPresets[] = {
        above (V-Pots CC 16-23 sign-magnitude, pushes notes 32-39, Bank keys notes 46-47). */
     { "xtouch", "Behringer X-Touch (V-Pots)",
       "Its MC (Mackie Control) mode: the V-Pots send CC 16-23 (bit 6 the direction), their pushes are notes "
-      "32-39, LATCH + BANK right and left (notes 47 and 46) step the banks (BANK alone pages the faders). The rings stay dark.",
+      "32-39, SHIFT + BANK right and left (notes 47 and 46) step the banks (BANK alone pages the faders). The rings stay dark.",
       EncoderBank::SignedBit, true, 8, CC(16), NOTE(32), -1, NOTE(47), NOTE(46), -1, -1 },
     { "apc40", "Akai APC40 (knobs)",
       "The Device Control knobs, CC 16-23, sending their position (they stop at the ends); the rings are CC 24-31. "

@@ -58,6 +58,10 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
     {
         connect(iom, &InputOutputMap::inputValueChanged, this,
                 [this](quint32 u, quint32 ch, uchar v, const QString &) { handleInput(u, ch, v); });
+        /* The board went away or came back: its modifier's release never comes,
+           so a LATCH held as the cable went is let go (as ControlMap's Shift). */
+        connect(iom, &InputOutputMap::inputDeviceConnected, this, [this](quint32 u) { m_shift.remove(u); });
+        connect(iom, &InputOutputMap::inputDeviceDisconnected, this, [this](quint32 u) { m_shift.remove(u); });
         // A board patched, or its profile changed: back to Cues, its strips lit.
         connect(iom, &InputOutputMap::inputPatchChanged, this, [this](quint32 u) {
             m_mode.remove(u);
@@ -75,6 +79,8 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
                 refresh(u);
         });
     }
+    // Entering Operate: no modifier counts as held (a lost release must not arm it).
+    connect(m_doc, &Doc::modeChanged, this, [this]() { m_shift.clear(); });
     // SEL's lights follow the Build selection.
     if (ProgrammerController *pc = m_doc->programmer())
         connect(pc, &ProgrammerController::programmerSelectionChanged, this, &BoardTransport::refreshAll);

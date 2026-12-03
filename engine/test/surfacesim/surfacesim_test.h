@@ -217,6 +217,8 @@ private slots:
     /** F2: Operate, the Timeline running: STOP alone refused, PLAY / REW /
      *  FF take Shift; stopped or in Design one press. */
     void theP1mTimelineInOperateTakesShift();
+    void aLostLatchReleaseDoesNotArmOperate();
+    void aBindingOnTheOldP1mShiftAndTrackNotesMovesToLatchAndFlip();
     /** F3: the Timeline mode ends with its Timeline (another show, a new show). */
     void theP1mTimelineModeEndsWithItsTimeline();
     /** F4: a stuck touch lets the motor go; a touch-off always reaches the map. */

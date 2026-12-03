@@ -1180,6 +1180,9 @@ private:
     void expireTouches();
     /** every touch held on @a universe forgotten (its board went or changed) */
     void dropTouches(quint32 universe);
+    /** The iCON P1-M's old SHIFT / TRACK panel notes (198, 168) are LATCH / FLIP (206, 178). */
+    quint32 p1mKeyNow(quint32 universe, quint32 channel) const;
+    bool migrateP1mKeys(quint32 universe);
     /** the controls a board placed (notePlaced()) and its bank */
     QHash<quint64, Target> m_placed;
     QHash<quint64, QString> m_placedBy;     ///< the profile of the board that placed it
