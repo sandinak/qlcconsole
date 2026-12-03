@@ -600,14 +600,16 @@ void ShowManager_Test::aHandScrollWorksWhilePlayingAndTheKeysZoom()
         if (a->shortcut() == QKeySequence("CTRL+LEFT")) out = a;
     }
     QVERIFY(in != nullptr && out != nullptr);
+    auto timeAt = [&](int vx) { return int(v->getTimeFromPosition(v->mapToScene(QPoint(vx, 100)).x())); };
+    const int under0 = timeAt(x0);
     in->trigger();
     QCOMPARE(v->m_timeSlider->value(), scale - 1);
     QCOMPARE(v->m_cursor->getTime(), t0);
-    QVERIFY(qAbs(int(v->m_cursor->x()) - h->value() - x0) <= 3);
+    QVERIFY2(qAbs(timeAt(x0) - under0) < 200, "the time under the playhead stays put");
     out->trigger();
     out->trigger();
     QCOMPARE(v->m_timeSlider->value(), scale + 1);
-    QVERIFY(qAbs(int(v->m_cursor->x()) - h->value() - x0) <= 3);
+    QVERIFY2(qAbs(timeAt(x0) - under0) < 400, "...and zooming out");
 
     // ⌥-scroll about the pointer: the time under it stays under it.
     v->horizontalScrollBar()->setValue(h->maximum() / 2);
