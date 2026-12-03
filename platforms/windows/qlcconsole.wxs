@@ -5,7 +5,7 @@
   shortcuts and the .qlcc/.qxw/.qxf associations for every user, and the
   update checks turned off machine-wide (a pushed copy is updated by pushing
   the next MSI; the in-app updater runs the per-user installer and would not
-  work in Program Files). Built by CI with WiX v4 from the same deploy folder
+  work in Program Files). Built by CI with WiX v5 from the same deploy folder
   as the NSIS installer:
 
     wix build -arch x64 -d SourceDir=C:\qlcconsole -d Version=0.5.2 \

@@ -496,14 +496,14 @@ jobs:
           path: qlcconsole-${{env.QLCCONSOLE_VERSION}}-${{env.BUILD_DATE}}-${{env.GIT_REV}}-win64-setup.exe
           if-no-files-found: error
 
-      # The MSI for school IT (platforms/windows/qlcconsole.wxs, WiX v4): per
+      # The MSI for school IT (platforms/windows/qlcconsole.wxs, WiX v5): per
       # machine, Start menu + file associations for every user, update checks
       # off. Built from the same deploy folder, installed /qn on the runner
       # (an admin), checked, then removed.
       - name: Build MSI (school IT)
         shell: pwsh
         run: |
-          dotnet tool install --global wix --version 4.0.5
+          dotnet tool install --global wix --version 5.0.2
           $msi = "qlcconsole-${env:QLCCONSOLE_VERSION}-${env:BUILD_DATE}-${env:GIT_REV}-win64.msi"
           wix build -arch x64 `
             -d SourceDir=C:\qlcconsole -d Version=${env:QLCCONSOLE_VERSION} `
