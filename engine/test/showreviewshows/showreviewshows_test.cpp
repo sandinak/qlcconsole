@@ -64,7 +64,8 @@ QString idOf(const QString &path)
 {
     QString rel = QDir(rootDir()).relativeFilePath(path);
     rel.replace('/', QLatin1String("__"));
-    return rel;
+    // .gitignore drops "ui_*": a name may not start that way.
+    return QStringLiteral("show__") + rel;
 }
 
 bool isShow(const QString &name)
