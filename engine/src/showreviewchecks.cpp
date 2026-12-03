@@ -1209,6 +1209,16 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
     if (keeper != nullptr)
     {
         const QStringList newer = keeper->hazardsOlderBuildsCannotHonour();
+        /* Q421 B: hazards on the Board operator alone keep the usual root,
+           so 0.5.0-0.5.2 open the show and play them ungated -- said when
+           cues fire them. */
+        if (newer.isEmpty() && !hazardsCued(ctx.doc()).isEmpty())
+            out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Note,
+                tr("qlcconsole 0.5.2 and older open this show and play its hazards on their cues with no hold "
+                   "or arm (they have no hazard arming). Run it on %1 or later only, or give a hazard a "
+                   "spotter besides the Board operator: older versions then refuse to open it.")
+                    .arg(QLCFile::newWorkspaceSince()),
+                QStringList() << QStringLiteral("show"), QByteArray("olderungated"), QStringLiteral("hazards"));
         if (!newer.isEmpty())
             out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Note,
                 tr("Older qlcconsole versions (before %1) can't open this show: %2 needs its spotters, and "

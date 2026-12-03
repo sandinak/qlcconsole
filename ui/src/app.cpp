@@ -8392,8 +8392,8 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
 
 QString App::newRootReason() const
 {
-    // Said one way everywhere (Q421 may widen what needs the newer root).
-    return tr("it has phone-armed hazards");
+    // Said one way everywhere (Q421 B).
+    return tr("it has hazards that need their spotters");
 }
 
 bool App::refuseNewerShow(const QString &fileName)
@@ -8590,6 +8590,16 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         else if (newRoot && !m_showRootNew)
             showViewNotice(tr("Older qlcconsole versions can't open this show: %1.").arg(newRootReason()),
                            QString(), nullptr);
+        /* Hazards left on the Board operator alone keep the usual root, so
+           0.5.0-0.5.2 open the show -- and they have no hazard arming
+           (Q421 B): said once a session. */
+        else if (!newRoot && !m_ungatedWarned && m_doc->outputRuleKeeper() != nullptr
+                 && m_doc->outputRuleKeeper()->hasHazards())
+        {
+            m_ungatedWarned = true;
+            showViewNotice(tr("qlcconsole 0.5.2 and older open this show and play its hazards on their cues "
+                              "with no hold or arm."), QString(), nullptr);
+        }
         m_showRootNew = newRoot;
     }
 

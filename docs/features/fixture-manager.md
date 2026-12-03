@@ -1359,14 +1359,17 @@ desk's Hazard hold alone.
 **Older versions and hazards.** qlcconsole 0.5.0 to 0.5.2 have **no
 hazard arming at all**: they play every hazard (pyro, CO₂, flame, haze, a
 laser) on its cue, with no hold, no arm and no spotter. A show where any
-Running hazard (haze, a laser) has spotters other than the Board operator
-alone is saved in a form those versions refuse to open (they say they
-can't read the file). The first save that does this says *Older qlcconsole
-versions can't open this show: it has phone-armed hazards*; saving it as a
-.qxw (the file type for QLC+ 4) says every time that QLC+ 4 can't open it
-either; Show Review notes it under FIX-22. **Every other show with hazards
-still opens in 0.5.0 to 0.5.2 — and its hazards fire there on their cues,
-ungated.** Don't run a show with hazards on a qlcconsole before 0.5.3. A
+hazard has spotters other than the Board operator alone (a phone, an LSO,
+a mix, or nobody) is saved in a form those versions refuse to open (they
+say they can't read the file). The first save that does this says *Older
+qlcconsole versions can't open this show: it has hazards that need their
+spotters*; saving it as a .qxw (the file type for QLC+ 4) says every time
+that QLC+ 4 can't open it either; Show Review notes it under FIX-22. **A
+show whose hazards are all on the Board operator alone still opens in 0.5.0
+to 0.5.2 — and its hazards fire there on their cues, ungated:** its first
+Save of a session says *qlcconsole 0.5.2 and older open this show and play
+its hazards on their cues with no hold or arm*, and Show Review notes it.
+Don't run a show with hazards on a qlcconsole before 0.5.3. A
 show that needs a newer qlcconsole than this one says which version to use
 when you try to open it, before the open show is cleared.
 

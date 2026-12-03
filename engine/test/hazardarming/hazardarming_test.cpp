@@ -665,7 +665,9 @@ void HazardArming_Test::showReviewSaysWhatIsMissing()
     QCOMPARE(got.filter(QStringLiteral("FIX-22:1:")).size(), 1);
     QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
     got = findings();
-    QCOMPARE(got.filter(QStringLiteral("FIX-22")).size(), 0);
+    // Nothing missing; only the note that 0.5.2 and older play them ungated (Q421 B).
+    QCOMPARE(got.filter(QStringLiteral("FIX-22:1:")).size() + got.filter(QStringLiteral("FIX-22:2:")).size(), 0);
+    QCOMPARE(got.filter(QStringLiteral("FIX-22:0:qlcconsole 0.5.2 and older open this show")).size(), 1);
     QCOMPARE(got.filter(QStringLiteral("FIX-23")).size(), 2);
     // This computer's lines name the spotter's controls.
     QVERIFY(m_doc->deskRecord()->reviewLines().filter(QStringLiteral("Hazard hold: PMJ Black 1")).size() == 1);

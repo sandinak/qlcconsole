@@ -485,15 +485,17 @@ public:
      *  refuse (QLCFile::newWorkspaceRoot()). Empty: the usual root.
      *  Released 0.5.0-0.5.2 have no hazard arming at all: they play every
      *  hazard on its cue, ungated. Development builds before 0.5.3 arm a
-     *  Running hazard on their desk alone. Today (until board Q421) the
-     *  rule is olderBuildsMustNotOpen(): a Running hazard whose list is not
-     *  the Board operator alone, and a venue's house fixture switched away
-     *  with such a list. Every other hazard still opens -- and runs
-     *  ungated -- in 0.5.0-0.5.2. */
+     *  Running hazard on their desk alone. The rule (board Q421 B) is
+     *  olderBuildsMustNotOpen(): any hazard, Burst or Running, whose list
+     *  is not the Board operator alone, and a venue's house fixture
+     *  switched away with such a list. A hazard on the Board operator alone
+     *  still opens -- and runs ungated -- in 0.5.0-0.5.2 (said on Save). */
     QStringList hazardsOlderBuildsCannotHonour() const;
+    /** The show has a hazard at all (a patched one) */
+    bool hasHazards() const { return !hazards().isEmpty(); }
     /** The rule, in one place: whether hazard @p fx with spotter list
-     *  @p list keeps older builds out (Q421 may widen it to every hazard:
-     *  kEveryHazardKeepsOlderBuildsOut) */
+     *  @p list keeps older builds out (Q421 B; every hazard whatever its
+     *  list would be kEveryHazardKeepsOlderBuildsOut) */
     bool olderBuildsMustNotOpen(const Fixture *fx, const QList<quint32> &list) const;
     static constexpr bool kEveryHazardKeepsOlderBuildsOut = false;
     /** Why @p name cannot be a spotter in @p plan (empty: it can): empty,

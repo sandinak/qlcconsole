@@ -409,6 +409,9 @@ private:
     /** Board Q419 C: the show was read, or last saved, with the newer root
      *  (older builds refuse it); the first save that moves it there says so */
     bool m_showRootNew = false;
+    /** Q421 B: the "0.5.2 and older play its hazards ungated" warning was
+     *  given this session */
+    bool m_ungatedWarned = false;
     /** Why the last loadXML(fileName) refused the file (a newer release's) */
     QString m_loadRefusal;
     /** The show's root element and its attributes: "ShowWorkspace" with a

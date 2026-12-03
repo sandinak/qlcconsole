@@ -766,10 +766,13 @@ void FooterSave_Test::aShowNeedingANewerReleaseIsRefused()
 
 void FooterSave_Test::aBurstOnAPhoneListIsTheQ421Question()
 {
-    /* Released 0.5.0-0.5.2 have no hazard arming: they would fire this jet
-       on its cue, ungated, whoever is on its list. Whether such a show takes
-       the newer root is board Q421: the rule is one constant. */
+    /* Board Q421 B: any hazard, Burst or Running, whose spotters are not
+       the Board operator alone keeps 0.5.0-0.5.2 out (they have no hazard
+       arming and would fire it on its cue, ungated); one on the Board
+       operator alone keeps the usual root, and Save says what that means. */
+    QCOMPARE(OutputRuleKeeper::kEveryHazardKeepsOlderBuildsOut, false);
     m_app->clearDocument();
+    m_app->m_ungatedWarned = false;
     Doc *doc = m_app->doc();
     Fixture *jet = new Fixture(doc);
     jet->setName(QStringLiteral("CO2 jet"));
@@ -778,17 +781,50 @@ void FooterSave_Test::aBurstOnAPhoneListIsTheQ421Question()
     OutputRuleKeeper *k = doc->outputRuleKeeper();
     k->rebuild();
     QVERIFY(k->isBurstHazard(jet->id()));
+    const QString path = m_dir.filePath(QStringLiteral("jet.qlcc"));
+    // On the Board operator alone: <Workspace>, and the warning, once a session.
+    m_app->hideViewNotice();
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    QString text = fileText(path);
+    QVERIFY2(text.contains(QStringLiteral("<Workspace ")) && !text.contains(QStringLiteral("ShowWorkspace")),
+             qPrintable(text.left(300)));
+    QVERIFY(olderBuildOpens(text));
+    QVERIFY(m_app->m_viewNotice->isVisibleTo(m_app));
+    QCOMPARE(m_app->m_viewNoticeText->text(),
+             QStringLiteral("qlcconsole 0.5.2 and older open this show and play its hazards on their cues "
+                            "with no hold or arm."));
+    m_app->hideViewNotice();
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    QVERIFY(!m_app->m_viewNotice->isVisibleTo(m_app));
+    // Show Review says it too.
+    ShowReview::Options o;
+    o.checks = QStringList() << QStringLiteral("FIX-22");
+    o.record = false;
+    bool said = false;
+    for (const ReviewFinding &f : doc->showReview()->run(o).findings)
+        said = said || (f.severity == ReviewFinding::Note
+                        && f.message.contains(QStringLiteral("0.5.2 and older open this show")));
+    QVERIFY(said);
+    // On [Stage manager] (a Burst, a phone): <ShowWorkspace>, older builds refused.
     const quint32 sm = k->addSpotter(QStringLiteral("Stage manager"));
     QVERIFY(k->setSpottersOf(jet->id(), { sm }));
-    QCOMPARE(k->olderBuildsMustNotOpen(jet, { sm }), OutputRuleKeeper::kEveryHazardKeepsOlderBuildsOut);
-    QCOMPARE(k->hazardsOlderBuildsCannotHonour().contains(QStringLiteral("CO2 jet")),
-             OutputRuleKeeper::kEveryHazardKeepsOlderBuildsOut);
-    // A light is never a reason.
+    QVERIFY(k->olderBuildsMustNotOpen(jet, { sm }));
+    QCOMPARE(k->hazardsOlderBuildsCannotHonour(), QStringList({ QStringLiteral("CO2 jet") }));
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    text = fileText(path);
+    QVERIFY2(text.contains(QStringLiteral("<ShowWorkspace ")), qPrintable(text.left(300)));
+    QVERIFY(!olderBuildOpens(text));
+    // A mixed list, and nobody: the same.
+    QVERIFY(k->olderBuildsMustNotOpen(jet, { OutputRuleKeeper::kBoardOperator, sm }));
+    QVERIFY(k->olderBuildsMustNotOpen(jet, {}));
+    // A light never counts.
     Fixture *par = new Fixture(doc);
     par->setName(QStringLiteral("Par 1"));
     par->setChannels(1);
     par->setAddress(5);
     QVERIFY(doc->addFixture(par));
     QVERIFY(!k->olderBuildsMustNotOpen(par, { sm }));
+    QVERIFY(k->setSpottersOf(par->id(), { sm }));
+    QVERIFY(!k->hazardsOlderBuildsCannotHonour().contains(QStringLiteral("Par 1")));
     m_app->clearDocument();
 }

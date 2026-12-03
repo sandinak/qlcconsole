@@ -1955,8 +1955,9 @@ bool OutputRuleKeeper::olderBuildsMustNotOpen(const Fixture *fx, const QList<qui
         return false;
     if (kEveryHazardKeepsOlderBuildsOut)
         return true;
-    return FixtureRest::behaviour(fx) == Fixture::HazardRunningBehaviour
-           && list != QList<quint32>({ kBoardOperator });
+    /* Board Q421 B: any hazard, Burst or Running, whose list is not the
+       Board operator alone -- a phone, a mixed list, nobody. */
+    return list != QList<quint32>({ kBoardOperator });
 }
 
 QString OutputRuleKeeper::spotterName(quint32 id) const

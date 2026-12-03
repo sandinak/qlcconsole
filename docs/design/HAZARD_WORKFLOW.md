@@ -339,16 +339,22 @@ His answers on the board; where they differ from §0-§7, these win.
   cue there, ungated, with no hold, arm or spotter; they ignore
   `<OutputRuleSettings>` entirely. Only development builds between
   0d334c301 (2026-11-26) and H1 arm a Running hazard from the desk alone.
-- **Q419 C** (2026-12-03, built): a show with any Running hazard whose
-  spotter list is not the Board operator alone (or a venue's house
-  fixture switched away with such a list) is saved with the root
+- **Q419 C** (2026-12-03, built): a show some hazard of which older
+  builds cannot honour is saved with the root
   `<ShowWorkspace MinVersion="0.5.3">` (same DOCTYPE, same children),
-  which 0.5.x refuses ("Workspace node not found"). Every other show keeps
-  `<Workspace>` -- **and so still opens in 0.5.0-0.5.2, its hazards
-  playing ungated**. The rule is one function
-  (`OutputRuleKeeper::olderBuildsMustNotOpen()`); **board Q421** asks
-  whether every show with a hazard should take the new root (one line:
-  `kEveryHazardKeepsOlderBuildsOut`). This build, the web editor (which
+  which 0.5.x refuses ("Workspace node not found"). The rule is one
+  function, `OutputRuleKeeper::olderBuildsMustNotOpen()`.
+- **Q421 B** (2026-12-03, built): that rule is **any hazard, Burst or
+  Running, whose spotter list is not exactly the Board operator alone** --
+  a phone or LSO list, a mixed list, an empty list -- and a venue's house
+  fixture switched away with such a list. A hazard left on the Board
+  operator alone keeps `<Workspace>`, so 0.5.0-0.5.2 still open such a show
+  and play its hazards ungated: the first Save of a session that writes a
+  show with hazards on `<Workspace>` says "qlcconsole 0.5.2 and older open
+  this show and play its hazards on their cues with no hold or arm.", and
+  Show Review (FIX-22) notes it when cues fire hazards.
+  (`kEveryHazardKeepsOlderBuildsOut`, every hazard whatever its list, stays
+  off.) This build, the web editor (which
   writes back the root it read) and every engine reader take both roots.
   The first save onto the new root says so once; a .qxw on it says QLC+ 4
   can't open it; Show Review (FIX-22) notes it.

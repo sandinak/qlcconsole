@@ -80,9 +80,11 @@ private slots:
      *  saying which release; refused before the open show is cleared, from
      *  a web-access upload and Import too; one this release meets opens. */
     void aShowNeedingANewerReleaseIsRefused();
-    /** The safety review of Q419 C, X1: a Burst on a phone list -- 0.5.0 to
-     *  0.5.2 would fire it ungated -- takes the newer root exactly when the
-     *  one rule says so (board Q421: kEveryHazardKeepsOlderBuildsOut). */
+    /** Board Q421 B: a jet on [Stage manager] saves as <ShowWorkspace>
+     *  (0.5.0 to 0.5.2 would fire it ungated); on the Board operator alone
+     *  it saves as <Workspace> and Save warns, once a session, that older
+     *  versions play its hazards with no hold or arm (FIX-22 notes it); a
+     *  mixed or empty list counts; a light never does. */
     void aBurstOnAPhoneListIsTheQ421Question();
 
 private:
