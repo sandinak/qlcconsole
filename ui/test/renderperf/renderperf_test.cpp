@@ -481,9 +481,25 @@ QLCFixtureDef *moverDefinition(double beamDeg)
    all -- draw exactly the picture of every ray thrown afresh against
    everything. Twenty-four heads over a stage with a cyc, a proscenium, a
    wall and a drape its motor opens: the same pixels, the curtain still and
-   moving, the heads still and moving. (The mixed rig hangs its fixtures at
-   6000 m -- showbuilder.cpp gives Z in mm where it is metres -- so its
-   beams land on nothing; this stage is built to be landed on.) */
+   moving, the heads still and moving. */
+/* The mixed rig hangs every fixture a plausible height up: Z of a placed
+   fixture is metres, and showbuilder.cpp once gave 6000 (mm) -- 6 km up, so
+   the rig's beams landed on nothing and the `gui` perf point measured an
+   empty stage. */
+void RenderPerf_Test::theMixedRigHangsAtAStageHeight()
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    int checked = 0;
+    for (Fixture *fx : m_doc->fixtures())
+    {
+        const QVector3D p = props->fixturePosition(fx->id(), 0, 0);
+        QVERIFY2(p.z() > 1.0f && p.z() < 15.0f,
+                 qPrintable(QString("fixture %1 hangs at Z=%2 (metres)").arg(fx->id()).arg(double(p.z()))));
+        ++checked;
+    }
+    QCOMPARE(checked, kUniverses * ShowSpec::mixedFixturesPerUni);
+}
+
 void RenderPerf_Test::beamShortcutsDrawTheSamePicture()
 {
     const bool moveSpeedWas = StructureStudioView::s_moveSpeed;
