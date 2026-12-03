@@ -223,6 +223,15 @@ void ShowManager_Test::severalSongsInlineOnATrack()
     QCOMPARE(songs[1].start, quint32(30000));
     QCOMPARE(songs[1].end, quint32(35000));
     QCOMPARE(songs[2].end, quint32(55000));
+
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shotDir.isEmpty())
+    {
+        m_manager->resize(1440, 600);
+        m_manager->show();
+        QCoreApplication::processEvents();
+        m_manager->grab().save(QDir(shotDir).filePath("songs-inline-1440.png"));
+    }
 }
 
 void ShowManager_Test::drawsWithoutTheAudioFile()
