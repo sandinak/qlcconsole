@@ -1,2 +1,0 @@
-FIX-18 note fx:0,fx:1,fx:10,fx:11,...90total#7cda
-PAT-06 note uni:none

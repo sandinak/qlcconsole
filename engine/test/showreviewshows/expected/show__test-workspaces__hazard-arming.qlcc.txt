@@ -1,8 +1,0 @@
-FIX-07 note fx:0,fx:1
-FIX-18 note fx:0
-FIX-18 note fx:1
-FIX-22 blocker fx:0,fx:1
-FIX-22 blocker fx:0,fx:1
-FIX-22 warning fx:0,fx:1
-FIX-23 note fx:0
-FIX-23 note fx:1

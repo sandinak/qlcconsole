@@ -33,7 +33,7 @@
 namespace
 {
 /* Every show the repo ships or tracks (docs/course/shows, resources/samples,
-   test-workspaces, the shows under the test directories) has a file in
+   the shows under the test directories; not test-workspaces, dev scratch) has a file in
    expected/ listing what Show Review finds in it: one line per finding, "CHECK
    severity target,target" (what it is about, not its wording), sorted, open
    findings only. A change that makes a show newly warn, or stop warning,
@@ -99,7 +99,9 @@ QList<ShowFile> allShows()
     QList<ShowFile> shows;
     for (const QString &p : paths)
     {
-        if (!isShow(p) || p.contains(QLatin1String("/build")) || p.endsWith(QLatin1String("notashow.qxw")))
+        // test-workspaces are dev scratch shows: they change whenever someone works
+        // with them, and say nothing about the classroom.
+        if (!isShow(p) || p.contains(QLatin1String("/test-workspaces/")) || p.contains(QLatin1String("/build")) || p.endsWith(QLatin1String("notashow.qxw")))
             continue;
         // evo26.qxw is shipped three times as the same import fixture: one copy.
         if (p.endsWith(QLatin1String("/evo26.qxw")) && !p.contains(QLatin1String("engine/test/configimport")))

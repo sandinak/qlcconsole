@@ -1,5 +1,0 @@
-FIX-01 blocker fx:2
-FIX-07 note fx:2
-FIX-18 note fx:0,fx:1
-FIX-18 note fx:2
-NAME-02 note fn:6
