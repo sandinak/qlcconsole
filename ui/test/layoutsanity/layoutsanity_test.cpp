@@ -1511,7 +1511,9 @@ void LayoutSanity_Test::theWebAccessStatusIsReadable()
         QVERIFY2(status->height() >= status->heightForWidth(status->width()) - 1,
                  qPrintable(at + QStringLiteral(": %1 tall, needs %2").arg(status->height())
                                      .arg(status->heightForWidth(status->width()))));
-        QVERIFY(status->height() >= 2 * status->fontMetrics().height());
+        // On a row of its own: from the box's left edge, not squeezed beside "Status:".
+        QVERIFY2(status->x() <= box->contentsRect().left() + 24,
+                 qPrintable(at + QStringLiteral(": starts at %1").arg(status->x())));
     }
     web->setStatus(ShowWebAccess::Off, QString());
 }
