@@ -219,6 +219,10 @@ gp_selftest() {
     [ ! -d "$H/gates/id2.shots" ] && ok "and removes it on the host" || no "and removes it on the host"
     out=$(HOME="$H" fetch_shots 0 nosuch "$tmp/out2")
     [ "$out" = 0 ] && ok "no shots: nothing, no error" || no "no shots: nothing, no error ($out)"
+    printf '# c\nbrm2 # x\n' > "$tmp/maint.txt"
+    GATE_MAINT="$tmp/maint.txt"
+    in_maint brm2 && ! in_maint brm && ok "maintenance list: brm2 yes, brm no" || no "maintenance list: brm2 yes, brm no"
+    GATE_MAINT=/nonexistent
     # The queue: two fake waiters (live sleepers), the older one goes first.
     QDIR="$tmp/queue"; QTICKET=""
     sleep 60 & local pa=$!; sleep 60 & local pb=$!
@@ -302,6 +306,13 @@ EOF
 # One survey of every host: probes them at once, then sets FREE_LIST (hosts
 # that can take a gate now, best score first), ALL_LIST (every host auto may
 # use, busy or not, best score first) and LOCAL. <quiet> 1 prints no table.
+# Hosts in maintenance (names, one a line, in ${GATE_MAINT:-~/qlcconsole-tools/
+# maint.txt} when it exists) are out of rotation for auto -- whichever conf is
+# used -- and only picked by name.
+in_maint() { # <name>
+    local f="${GATE_MAINT:-$HOME/qlcconsole-tools/maint.txt}"
+    [ -r "$f" ] && grep -qxF "$1" <(sed -e 's/[[:space:]]*#.*//' -e 's/[[:space:]]*$//' "$f")
+}
 survey() { # <quiet>
     local i p l g c q score state sc=() lines
     for ((i = 0; i < ${#N[@]}; i++)); do
@@ -321,7 +332,9 @@ survey() { # <quiet>
         else
             score=$(awk -v m="${MINS[i]}" -v l="$l" -v p="$p" 'BEGIN { printf "%.1f", m * (1 + l / p) }')
             state="load $l on $p perf cores, score $score"
-            if flag "$i" bench && [ "${GATE_AUTO_BENCH:-0}" != 1 ]; then
+            if in_maint "${N[i]}"; then
+                state="in maintenance (maint.txt), only by name (--remote ${N[i]}); $state"
+            elif flag "$i" bench && [ "${GATE_AUTO_BENCH:-0}" != 1 ]; then
                 state="bench Mac, only by name (--remote ${N[i]}); $state"
             else
                 alll="$alll$score $i

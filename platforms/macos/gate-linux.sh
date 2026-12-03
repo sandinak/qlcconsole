@@ -32,7 +32,9 @@
 # qtpaths6|qmake6) and a free lock; if every one is busy it waits, and the
 # gates that wait are served first come, first served: a ticket in
 # ${GATE_LINUX_QUEUE:-~/gates/.linux-queue} (on this Mac) keeps the
-# longest-waiting gate at the head, and only the head tries the hosts.
+# longest-waiting gate at the head, and only the head tries the hosts. The
+# queue is for "any Linux host" only: a run that names its host (--name, i.e.
+# --remote pi) takes no ticket and waits for that host's own lock alone.
 # GATE_LINUX_HOST=user@ip uses that one host and nothing else. linux_host= in
 # the result line is the host's name from the file.
 #
@@ -75,6 +77,12 @@ need_for() { if [ "$MODE" = full ]; then echo "$NEED"; else echo "${GATE_LINUX_N
 # (gate = the full gate's Linux leg and auto may take it; explicit = only when
 # named), HJ[] build jobs (- = the build tool's own), HQ[] the Build type of a
 # quick run (- = Debug).
+# Hosts in maintenance (one name a line in ${GATE_MAINT:-~/qlcconsole-tools/maint.txt}
+# when that file exists) are out of rotation: never picked unless named.
+in_maint() { # <name>
+    local f="${GATE_MAINT:-$HOME/qlcconsole-tools/maint.txt}"
+    [ -r "$f" ] && grep -qxF "$1" <(sed -e 's/[[:space:]]*#.*//' -e 's/[[:space:]]*$//' "$f")
+}
 HN=(); HA=(); HU=(); HJ=(); HQ=()
 lx_hosts() {
     HN=(); HA=(); HU=(); HJ=(); HQ=()
@@ -89,7 +97,8 @@ lx_hosts() {
         [ -n "$a" ] || continue
         u=${u:-gate}
         if [ -n "$PICK" ]; then [ "$n" = "$PICK" ] || continue
-        elif [ "$u" = explicit ]; then continue; fi
+        elif [ "$u" = explicit ]; then continue
+        elif in_maint "$n"; then continue; fi
         HN+=("$n"); HA+=("$a"); HU+=("$u"); HJ+=("${j:--}"); HQ+=("${q:--}")
     done < "$CONF"
     [ ${#HN[@]} -gt 0 ] || { echo >&2 "gate-linux.sh: $CONF lists no host${PICK:+ named $PICK}"; return 1; }
@@ -152,6 +161,9 @@ lq_head() { # prints the head ticket's name
         rm -f "${QDIR:?}/${f:?}"
     done
     return 1
+}
+lq_may_try() { # <ticket>: a named host (--name) never queues; any host: the head
+    [ -n "$PICK" ] || [ "$(lq_head)" = "$1" ]
 }
 lq_ahead() { # <name>: how many live tickets are older
     local f n=0
@@ -256,6 +268,28 @@ FAKE
     check "...and swept" [ ! -e "$QDIR/1000-1" ]
     lq_leave 1000-2
     check "leaving passes the head on" [ "$(lq_head)" = 1005-3 ]
+    printf '# c\nalpha\n\nbeta # x\n' > "$T/maint.txt"
+    GATE_MAINT="$T/maint.txt"
+    in_maint alpha && in_maint beta && ! in_maint gamma && ! in_maint alph && check "maint list read" true || check "maint list read" false
+    CONF="$T/hosts.conf"; PICK=""; lx_hosts
+    check "a host in maintenance is not in the any-host list" [ "${HN[*]}" = "gamma dead" ]
+    PICK=alpha; lx_hosts
+    check "...but a named one still works" [ "${HN[*]}" = alpha ]
+    PICK=""; unset GATE_MAINT; GATE_MAINT=/nonexistent
+    # Per target: the Pi idle, the Linux host busy with two legs queued ahead:
+    # a run that names the Pi starts at once; an any-host run waits its turn.
+    printf 'alpha fa gate\npi fb explicit 3 Release\n' > "$T/hosts3.conf"
+    CONF="$T/hosts3.conf"; PICK=""; lock "$T/ha" gbusy
+    echo $p2 > "$QDIR/1000-2"; echo $p3 > "$QDIR/1005-3"; sleep 120 & local p4=$!; echo $p4 > "$QDIR/2000-4"
+    PICK=pi; lx_hosts
+    check "named pi: no queue wait (may try at once)" lq_may_try 2000-4
+    out=$(lx_try_all x y dry; echo "$NAME")
+    check "named pi: the idle Pi is picked while the Linux host is busy" [ "$out" = pi ]
+    PICK=""; lx_hosts
+    lq_may_try 2000-4 && check "any host: a newer ticket must queue" false || check "any host: a newer ticket must queue" true
+    lx_try_all x y dry; rc=$?
+    check "any host: the only gate host is busy" [ "$rc" = 1 ]
+    unlock "$T/ha"; kill $p4 2>/dev/null
     kill $p2 $p3 $sleeper 2>/dev/null; wait 2>/dev/null
     rm -rf "${T:?}"
     if [ "$fails" -eq 0 ]; then echo "gate-linux.sh self-test: ok"; return 0; fi
@@ -346,9 +380,9 @@ trap '[ -n "$RUN" ] && rm -f "$RUN"; lq_leave "$TICKET"; [ -n "$HOST" ] && onloc
 # A host: the first free one, once this gate is the head of the queue.
 WAITED=0; DOWN=0; SAID=""
 trap 'fail 130 "stopped while waiting for the Linux host"' INT TERM
-lq_join "$TICKET"
+[ -n "$PICK" ] || lq_join "$TICKET"
 while :; do
-    if [ "$(lq_head)" = "$TICKET" ]; then
+    if lq_may_try "$TICKET"; then
         if lx_try_all "$ID" "$SHA"; then lq_leave "$TICKET"; break; fi
         if [ "$LX_UP" -gt 0 ]; then
             DOWN=0
