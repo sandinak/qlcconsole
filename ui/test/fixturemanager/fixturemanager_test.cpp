@@ -16,6 +16,7 @@
 */
 
 #include <QtTest>
+#include "../common/fixtureeditor.h"
 #include <QDir>
 #include <QTreeWidgetItemIterator>
 #include <QMenu>
@@ -64,6 +65,7 @@
 #include "addfixture.h"
 #include "creategroupsdialog.h"
 #include "fixturegroupsource.h"
+#include "monitorinventorypanel.h"
 #include "outputrulesdialog.h"
 #include "doc.h"
 #undef private
@@ -96,7 +98,7 @@
 static void driveDialog(const std::function<bool(QWidget *)> &fill)
 {
     QTimer::singleShot(0, [fill]() {
-        QWidget *modal = QApplication::activeModalWidget();
+        QWidget *modal = modalOrFixtureEditor();
         const bool filled = (modal != nullptr) && fill(modal);
         QDialogButtonBox *btns = modal ? modal->findChild<QDialogButtonBox *>() : nullptr;
         QPushButton *btn = btns ? btns->button(QDialogButtonBox::Ok) : nullptr;
@@ -202,7 +204,7 @@ void FixtureManager_Test::theDeleteKeyDeletesTheSelectionAskingFirst()
         QTimer *poll = new QTimer;
         poll->setInterval(10);
         QObject::connect(poll, &QTimer::timeout, [poll, b, asked]() {
-            QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            QMessageBox *box = qobject_cast<QMessageBox *>(modalOrFixtureEditor());
             if (box == nullptr || box->button(b) == nullptr)
                 return;
             *asked = true;
@@ -894,9 +896,18 @@ static QStringList contextMenuTexts(FixtureManager &mgr, QTreeWidgetItem *item)
             QTimer::singleShot(10, *poll);
             return;
         }
-        foreach (QAction *a, m->actions())
-            if (!a->isSeparator())
-                texts << a->text();
+        /* Submenus as "Sub ▸ Item" (Fixture Setup holds this tab's own). */
+        std::function<void(QMenu *, const QString &)> flat = [&](QMenu *menu, const QString &prefix) {
+            foreach (QAction *a, menu->actions())
+            {
+                if (a->isSeparator())
+                    continue;
+                texts << prefix + a->text();
+                if (a->menu() != nullptr && a->menu()->objectName() == QLatin1String("fixtureSetupMenu"))
+                    flat(a->menu(), a->text() + QStringLiteral(" ▸ "));
+            }
+        };
+        flat(m, QString());
         m->close();
     };
     QTimer::singleShot(0, *poll);
@@ -953,7 +964,7 @@ void FixtureManager_Test::addFixtureWithInventorySelectedStagesIt()
     // Accept whatever dialog opens, and record which kind it was.
     bool sawInventoryDialog = false;
     QTimer::singleShot(0, [&sawInventoryDialog]() {
-        QWidget *modal = QApplication::activeModalWidget();
+        QWidget *modal = modalOrFixtureEditor();
         if (modal == nullptr)
             return;
         sawInventoryDialog = modal->windowTitle().contains("Inventory");
@@ -1009,8 +1020,8 @@ void FixtureManager_Test::returnToInventoryIsOfferedForPatchedFixturesOnly()
        submenus) on top, then the fixture's own menu as everywhere --
        Fixture Properties…, Patch… -- and deleting it last. */
     const QStringList rt = contextMenuTexts(mgr, realRow);
-    const QStringList order = { "Return to Inventory…", "Test Fixture…", "Group", "Power",
-                                "Fixture Properties…", "Patch…", "Delete…" };
+    const QStringList order = { "Test Fixture…", "Group", "Fixture Setup",
+                                "Fixture Properties…", "Patch…", "Return to Inventory…", "Delete…" };
     int last = -1;
     foreach (const QString &t, order)
     {
@@ -1034,7 +1045,7 @@ void FixtureManager_Test::returningToInventoryReleasesTheAddress()
 
     FixtureManager mgr(nullptr, m_doc);
     QTimer::singleShot(0, []() {
-        if (QMessageBox *mb = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        if (QMessageBox *mb = qobject_cast<QMessageBox *>(modalOrFixtureEditor()))
             mb->button(QMessageBox::Yes)->click();
     });
     mgr.returnToInventory(QList<quint32>() << real->id());
@@ -1086,7 +1097,7 @@ void whenModal(const std::function<void(T *)> &act)
 {
     auto poll = std::make_shared<std::function<void()>>();
     *poll = [act, poll]() {
-        T *w = qobject_cast<T *>(QApplication::activeModalWidget());
+        T *w = qobject_cast<T *>(modalOrFixtureEditor());
         if (w == nullptr)
         {
             QTimer::singleShot(10, *poll);
@@ -1118,6 +1129,21 @@ bool chooseFromContextMenu(FixtureManager &mgr, QTreeWidgetItem *item, const QSt
                 QTest::keyClick(m, Qt::Key_Return);   // exec() only reports a real pick
                 return;
             }
+        /* In Fixture Setup: open the submenu, and look again in it. */
+        foreach (QAction *a, m->actions())
+        {
+            if (a->menu() == nullptr || a->menu()->objectName() != QLatin1String("fixtureSetupMenu"))
+                continue;
+            foreach (QAction *b, a->menu()->actions())
+            {
+                if (b->text() != text)
+                    continue;
+                m->setActiveAction(a);
+                QTest::keyClick(m, Qt::Key_Right);
+                QTimer::singleShot(10, *poll);
+                return;
+            }
+        }
         m->close();
     };
     QTimer::singleShot(0, *poll);
@@ -1871,6 +1897,91 @@ void FixtureManager_Test::outputRulesForFixturesAndGroups()
     QVERIFY2(texts.contains("Output Rules…"), qPrintable(texts.join(" | ")));
 }
 
+/* 0.5.1: a 95-universe, 2,800-fixture show never finished opening on
+   Windows. Each list that follows the show rebuilt itself once per fixture
+   (or group) the load added -- Build's Groups & fixtures and the plot's
+   Inventory on every fixtureAdded, the Fixture Manager's tree re-sorting the
+   whole tree for every fixture row -- O(n^2). Counted, not timed: a show
+   read rebuilds each of them a bounded number of times, however big. */
+void FixtureManager_Test::aShowLoadBuildsEachListOnce()
+{
+    const int universes = 4;
+    const int perUniverse = 40;
+    const int fixtures = universes * perUniverse;
+
+    QByteArray xml;
+    {
+        Doc src(this);
+        for (int u = 0; u < universes; u++)
+            QVERIFY(src.inputOutputMap()->addUniverse());
+        QList<quint32> ids;
+        for (int i = 0; i < fixtures; i++)
+        {
+            Fixture *fxi = new Fixture(&src);
+            fxi->setName(QString("Par %1").arg(i + 1, 3, 10, QChar('0')));
+            fxi->setChannels(4);
+            fxi->setUniverse(quint32(i / perUniverse));
+            // Patched back to front: the list's order is its sort, not the file's.
+            fxi->setAddress(quint32((perUniverse - 1 - i % perUniverse) * 4));
+            QVERIFY(src.addFixture(fxi));
+            ids << fxi->id();
+        }
+        for (int g = 0; g < 8; g++)
+        {
+            FixtureGroup *grp = new FixtureGroup(&src);
+            grp->setName(QString("Group %1").arg(g));
+            QVERIFY(src.addFixtureGroup(grp));
+            for (int i = g; i < fixtures; i += 8)
+                grp->assignFixture(ids.at(i));
+        }
+        QXmlStreamWriter w(&xml);
+        w.writeStartDocument();
+        QVERIFY(src.saveXML(&w));
+        w.writeEndDocument();
+    }
+
+    FixtureManager mgr(nullptr, m_doc);
+    FixtureGroupSource groups(m_doc);
+    MonitorInventoryPanel inventory(m_doc, nullptr);
+
+    int groupRebuilds = 0, inventoryRebuilds = 0, managerSorts = 0;
+    connect(groups.model(), &QAbstractItemModel::modelReset, this, [&]() { groupRebuilds++; });
+    connect(inventory.m_tree->model(), &QAbstractItemModel::modelReset,
+            this, [&]() { inventoryRebuilds++; });
+    connect(mgr.m_fixtures_tree->model(), &QAbstractItemModel::layoutChanged,
+            this, [&]() { managerSorts++; });
+
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(m_doc->loadXML(r));
+    QCoreApplication::processEvents();
+
+    QCOMPARE(m_doc->fixtures().size(), fixtures);
+    QCOMPARE(m_doc->fixtureGroups().size(), 8);
+    // Old code: one each per fixture (and per group): 160+.
+    QVERIFY2(groupRebuilds <= 2, qPrintable(QString::number(groupRebuilds)));
+    QVERIFY2(inventoryRebuilds <= 2, qPrintable(QString::number(inventoryRebuilds)));
+    QVERIFY2(managerSorts <= 4, qPrintable(QString::number(managerSorts)));
+
+    // And each list shows the whole show once it is read.
+    int groupRows = 0;
+    for (QTreeWidgetItemIterator it(&groups); *it; ++it)
+        if ((*it)->data(0, FixtureGroupSource::KindRole).toInt() == FixtureGroupSource::GroupNode)
+            groupRows++;
+    QCOMPARE(groupRows, 8);
+    QCOMPARE(mgr.m_fixtures_tree->fixturesCount(), fixtures);
+    // Sorted by address, as before: universe 1's rows run Par 040 .. Par 001.
+    QTreeWidgetItem *uni1 = nullptr;
+    for (QTreeWidgetItemIterator it(mgr.m_fixtures_tree); *it; ++it)
+        if ((*it)->data(KColumnName, PROP_UNIVERSE).isValid()
+            && (*it)->data(KColumnName, PROP_UNIVERSE).toUInt() == 0)
+            uni1 = *it;
+    QVERIFY(uni1 != nullptr);
+    QCOMPARE(uni1->childCount(), perUniverse);
+    QCOMPARE(uni1->child(0)->text(KColumnName), QString("Par 040"));
+    QCOMPARE(uni1->child(perUniverse - 1)->text(KColumnName), QString("Par 001"));
+}
+
 void FixtureManager_Test::theGroupMenuKeepsOneActionPerGroup()
 {
     for (int i = 0; i < 3; i++)
@@ -1947,8 +2058,8 @@ void FixtureManager_Test::editDefinitionForFixturesSharingOne()
     QCOMPARE(defs, 2);
 
     FixtureManager mgr(nullptr, m_doc);
-    const QString edit = QStringLiteral("Edit Fixture Definition…");
-    const QString several = QStringLiteral("Edit Fixture Definition… (several definitions)");
+    const QString edit = QStringLiteral("Fixture Setup ▸ Edit Fixture Definition…");
+    const QString several = QStringLiteral("Fixture Setup ▸ Edit Fixture Definition… (several definitions)");
 
     // One fixture, as before.
     selectOnly(mgr.m_fixtures_tree, { fixtureRow(mgr, spots[0]) });
@@ -1984,8 +2095,8 @@ void FixtureManager_Test::stageLookIsOfferedInOperate()
     selectOnly(mgr.m_fixtures_tree, { fixtureRow(mgr, two[0]), fixtureRow(mgr, two[1]) });
     const QStringList texts = contextMenuTree(mgr);
     m_doc->setMode(Doc::Design);
-    QVERIFY2(texts.contains("Plot Symbol"), qPrintable(texts.join(" | ")));
-    QVERIFY2(!texts.filter(QStringLiteral("Plot Symbol ▸ ")).isEmpty(), qPrintable(texts.join(" | ")));
+    QVERIFY2(texts.contains("Fixture Setup ▸ Plot Symbol"), qPrintable(texts.join(" | ")));
+    QVERIFY2(!texts.filter(QStringLiteral("Fixture Setup ▸ Plot Symbol ▸ ")).isEmpty(), qPrintable(texts.join(" | ")));
 }
 
 void FixtureManager_Test::stageLookMenuHasAScenerySectionWithCurtain()
@@ -2049,7 +2160,7 @@ void FixtureManager_Test::toolbarPropertiesEditsEverySelectedFixture()
     QString title;
     bool found = false;
     QTimer::singleShot(0, [&]() {
-        QWidget *modal = QApplication::activeModalWidget();
+        QWidget *modal = modalOrFixtureEditor();
         if (modal == nullptr)
             return;
         title = modal->windowTitle();

@@ -2,6 +2,154 @@
 
 The latest changes, newest first. Each links to the guide with the detail.
 
+## 0.5.2 (November 2026)
+
+- **Lightning Spread**, a new effect: **One Burst** blasts out from the
+  look's Aim target in a fraction of a second, each light flashing to full
+  and flickering out; **Static Generator** keeps the centre glowing and
+  crawls arcs out from it. A strike burns white-hot at its core with a cold
+  blue edge, then fades out in the look's colour. See
+  [Lightning Spread](effects.md#lightning-spread).
+- **Fire Spread, Firelight and Candle Flicker look like flames.** Every
+  head and every pixel of a bar flickers on its own; the rig no longer
+  shows bands and diagonal stripes running across the bars. See
+  [Fire Spread](effects.md#fire-spread).
+- **Turn features off per show.** **View ▸ Workspace ▸ Tabs & Features…**
+  puts away Venues, the power estimate, the Grand Master, speed masters,
+  engine load, Show Review, control surfaces or focus calls for one show,
+  and a right-click on the footer shows or hides its chips. The emergency
+  stop is never hidden. See [Features](getting-started.md#features).
+- **Show Tree: fold a level in one click.** A Production or Show row wears
+  two small buttons at its right edge: fold to songs, and open all.
+- **Notes on a Show and on a song section**, plain text like a cue's note,
+  first in the Notes pane and in the Markdown export.
+- **Several layers, one change.** Select layers across cues and
+  right-click: **Release After This Cue** and **Untrack From This Cue** act
+  on all of them in one undo step.
+- **Every cue and list tick box says what it does on hover** -- the base
+  cue's had none.
+- **Fire Spread's two colours are findable**, and each effect's settings
+  sit on a faint tint, so you can see where one effect ends and the next
+  begins. An effect that takes colours says which it plays.
+- **A song keeps its name, start and note when its number is edited.**
+- **Updates are found sooner:** a check at every launch and every 4 hours
+  while the app runs.
+
+## 0.5.1 (November 2026)
+
+- **A big show opens on Windows.** A 95-universe, 2,800-fixture show took
+  230 s to open and now takes 18 s; it is faster on every machine.
+- **Control surfaces are safer:** an emergency stop you learn once from a
+  pad, presses that follow Design/Operate and the hit's place, and an
+  unplugged controller lets go of what it held. See
+  [The emergency stop](focus-calls.md#a-venue-focus-cue-pre-show).
+- **New Venue from a Show,** and the room lined up under the tour show.
+- **House roles and six standard cues** (House to half, House out, House
+  full, Stage up, Stage out, Work lights), filled by Fill Roles.
+- **Run tab hit row:** a button under GO for each hit armed right now.
+
+## 0.5.0 (November 2026)
+
+The first public release since 0.4.3: it carries 0.4.4 through 0.4.13
+(their sections follow). New since 0.4.12:
+
+- **Choose your tabs.** **View ▸ Workspace ▸ Tabs…** picks the tabs a show
+  uses, saved with the show; Run and Connections always stay. The Simple
+  Desk opens when you want it: **Window ▸ Simple Desk**. See
+  [Views](getting-started.md#views).
+- **Connections' DMX map** shows what each block is, with a legend and
+  hover, and **Test** brings channels up by hand. See
+  [Connections and patch](other-improvements.md#connections--patch).
+- **The patch list** shows one universe and prints; right-click a universe
+  in Connections for its Patch List. A multi-universe address reads
+  **U3.001**. See [The patch list](fixture-manager.md#the-patch-list).
+- **Right-click menus are shorter**: at most 14 items, in the order you
+  work, Delete last. See [Context menu](fixture-manager.md#context-menu).
+- **Fire Spread** comes in two colours, burns over what is already lit,
+  has an Intensity and can hold as it ends. See
+  [Fire Spread](effects.md#fire-spread).
+- **The emergency stop is Everything is off**, from every pad, the phone,
+  OSC and MSC. The phone's stop needs only the PIN. A venue focus stopped
+  by it keeps its unsaved changes: **Pick Up Where You Stopped**. See
+  [A venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show).
+- **The Rig Overview in a Blackout** shows only the light the rig puts
+  out: no clash red and no selection edge until Dim.
+- **Every fixture not on the plot is listed** in the Inventory and the
+  Plot layers panel, and can be dragged on.
+- **On Windows, Pad Run, the pad's focus, walk and follow spot, MSC in and
+  MIDI timecode in are off for now**; the emergency stop works on every
+  pad. Controls you bind yourself in the Control Map or Virtual Console
+  still work.
+
+## 0.4.12 (November 2026)
+
+This section covers 0.4.5 through 0.4.12.
+
+### Running the show from a game controller
+
+- **Pad Run follows five rules.** The pad never picks the list (the Run
+  tab does). The bumpers are the mode and only that: hold **LB + RB** to
+  arm, hold them again to disarm. **LT** is the safety for every cue
+  command: armed, hold LT and press **A** (GO), **B** (Back), **X** (Sub
+  GO) or **Y** (Sub Back). **RT** fires the armed hit. **LB + RB + LT +
+  RT** is the emergency stop, on every pad. See [GO from the game
+  controller](show-control.md#go-from-the-game-controller-pad-run).
+- **One state everywhere.** The Run tab's **Pad:** button, the frame round
+  the tab, the footer's Pad chip and the pad's light read one state:
+  **Pad: Run**, **ARMED** (orange), **STOPPED** (red), **Walk**, **FOCUS**
+  (blue). The Run tab names the hit RT will fire before you pull it.
+- **Run / Tools is switched on the computer**, with the Run tab's **Pad:**
+  button, never by a chord on the pad. Holding View + Menu (Create +
+  Options) only says so.
+- **Venue focus from the pad.** In the Run role a waiting venue focus cue
+  starts with **LT + Menu** and ends the same way; the list stays on the
+  focus cue until a GO. See [Venue focus](focus-calls.md#a-venue-focus-cue-pre-show).
+- **Controller jobs.** Each pad has three jobs, **Run cues**, **Follow
+  spot** and **Focus**, set in **Connections**, right-click the
+  controller, **Test Controller and Jobs...**. A pad that runs cues stays
+  armed while a Focus pad works a venue focus, and a Focus pad can walk the
+  show beside it. See [Controller jobs](gamepad-remote.md#controller-jobs-more-than-one-controller).
+- **See and check a controller.** The Controller Test shows every button
+  and stick as it answers, **Check Mapping** walks the pad through its
+  controls, and a pad that stops answering is skipped and named in the
+  footer instead of freezing the app.
+- **The phone and Deck Run page** plays the list the Run tab plays and
+  follows the same pad rules.
+
+### Safety
+
+- **Show only output.** A laser, fogger, flame relay or DMX curtain given
+  the **Show only** output rule fires only from what is started in
+  Operate. In Design, Blind, the Workbench, previews and Test buttons it
+  stays off, and the emergency stop cuts it at once. See [Output
+  rules](fixture-manager.md#output-rules).
+- **The Workbench opens Blind in Operate.** What you load there stays off
+  the stage until **Play Live**.
+- **Two GOs a moment apart play one cue.** See [Two GOs at
+  once](show-control.md#two-gos-at-once).
+- **After a crash**, the Run tab offers the cue the show was on, as a
+  standby.
+- **Before the house opens.** One page of Show Review checks the universes
+  reaching their nodes, Local Network, the controllers, power and the
+  screen. See [Before the house opens](dress-rehearsal.md).
+
+### The show and the rig
+
+- **Cues from the calling script.** **Make Cues...** turns the script's
+  SCENE, LIGHTING and LIGHTS lines into numbered cues, as one undo step.
+- **Follow spot.** The operator's position turns the sticks to where they
+  stand, and a head with more than a turn of pan keeps a **pan turn** so a
+  walk across the stage never swings it round. See [Moving a follow
+  spot](stage-targets.md#moving-a-follow-spot).
+- **WLED.** Patching a universe to a WLED sets the device up for the show
+  and says what it did.
+- **Props in a hand, and IR candles.** A staff or candle target can be held
+  by a performer cue by cue, and the **Generic > IR Candle Remote** fixture
+  lights hand-held candles from the show. See
+  [Candles](stage-targets.md#candles).
+- **Connections by universe** edits in place and reads where each universe
+  goes in one cell.
+
 ## 0.4.4 (November 2026)
 
 ### Lighting Studio
@@ -1150,8 +1298,8 @@ their house lights, relays and subs.
 
 ### Software updates
 
-- **Update check and install.** qlcconsole checks GitHub Releases once a day
-  in the background, and from **Help → Check for Updates…**. A newer
+- **Update check and install.** qlcconsole checks GitHub Releases at every launch
+  and every 4 hours after, in the background, and from **Help → Check for Updates…**. A newer
   version shows as a footer chip, **Update available: 0.2.0**, never as a
   pop-up. Its window shows the release notes, with **Install**, **Later**
   and **Skip This Version**. On macOS and Windows, Install downloads the
@@ -1595,7 +1743,7 @@ their house lights, relays and subs.
   ([Mounting](lighting-studio.md#mounting-a-fixture))
 - **Height counts when attaching.** A fixture mounted on something (the
   foot of a tower, a deck) is only offered a truss or pipe within 20 in
-  (0.5 m) of its own height — no more lights at a tower's base hung on the
+  of its own height — no more lights at a tower's base hung on the
   bar on top.
 - **Mount on → Deck.** Stands every selected fixture on the deck under it
   (or a named one): on its top, upright, nothing floating, nudged inside a

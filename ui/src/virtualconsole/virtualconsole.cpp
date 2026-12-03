@@ -129,6 +129,7 @@ VirtualConsole::VirtualConsole(QWidget* parent, Doc* doc)
     , m_stackingLowerAction(NULL)
     , m_customMenu(NULL)
     , m_editMenu(NULL)
+    , m_editDeleteSeparator(NULL)
     , m_addMenu(NULL)
     , m_bgMenu(NULL)
     , m_fgMenu(NULL)
@@ -240,6 +241,20 @@ quint32 VirtualConsole::newWidgetId()
 VCProperties VirtualConsole::properties() const
 {
     return m_properties;
+}
+
+void VirtualConsole::clearGrandMasterInput()
+{
+    if (m_properties.grandMasterInputUniverse() == InputOutputMap::invalidUniverse())
+        return;
+    m_properties.setGrandMasterInputSource(InputOutputMap::invalidUniverse(), QLCChannel::invalid());
+    m_doc->setModified();
+}
+
+void VirtualConsole::restoreGrandMasterInput(quint32 universe, quint32 channel)
+{
+    m_properties.setGrandMasterInputSource(universe, channel);
+    m_doc->setModified();
 }
 
 /*****************************************************************************
@@ -591,11 +606,8 @@ void VirtualConsole::initMenuBar()
     /* Edit menu */
     m_editMenu = new QMenu(this);
     m_editMenu->setTitle(tr("&Edit"));
-    m_editMenu->addAction(m_editCutAction);
-    m_editMenu->addAction(m_editCopyAction);
-    m_editMenu->addAction(m_editPasteAction);
-    m_editMenu->addAction(m_editDeleteAction);
-    m_editMenu->addSeparator();
+    // Open and edit first, the clipboard next, the widget's own, and Delete
+    // last (UX-79).
     m_editMenu->addAction(m_editPropertiesAction);
     m_editMenu->addAction(m_editRenameAction);
     m_editMenu->addAction(m_editSwapAction);
@@ -638,10 +650,15 @@ void VirtualConsole::initMenuBar()
     stackMenu->addAction(m_stackingRaiseAction);
     stackMenu->addAction(m_stackingLowerAction);
 
-    /* Add a separator that separates the common edit items from a custom
-       widget menu that gets appended to the edit menu when a selected
-       widget provides one. */
     m_editMenu->addSeparator();
+    m_editMenu->addAction(m_editCutAction);
+    m_editMenu->addAction(m_editCopyAction);
+    m_editMenu->addAction(m_editPasteAction);
+    /* A custom widget menu goes in before this separator, and Delete is the
+       last item. */
+    m_editMenu->addSeparator();
+    m_editDeleteSeparator = m_editMenu->actions().last();
+    m_editMenu->addAction(m_editDeleteAction);
 
     /* Toolbar */
     m_toolbar = new QToolBar(this);
@@ -731,7 +748,7 @@ void VirtualConsole::updateCustomMenu()
         VCWidget* latestWidget = m_selectedWidgets.last();
         m_customMenu = latestWidget->customMenu(m_editMenu);
         if (m_customMenu != NULL)
-            m_editMenu->addMenu(m_customMenu);
+            m_editMenu->insertMenu(m_editDeleteSeparator, m_customMenu);
     }
     else
     {
@@ -739,7 +756,7 @@ void VirtualConsole::updateCustomMenu()
         Q_ASSERT(contents() != NULL);
         m_customMenu = contents()->customMenu(m_editMenu);
         if (m_customMenu != NULL)
-            m_editMenu->addMenu(m_customMenu);
+            m_editMenu->insertMenu(m_editDeleteSeparator, m_customMenu);
     }
 }
 
@@ -965,6 +982,7 @@ void VirtualConsole::slotAddSlider()
         return;
 
     VCSlider* slider = new VCSlider(parent, m_doc);
+    slider->setCatchValues(true);   // pick-up on for a new fader (Q299); loaded ones keep theirs
     setupWidget(slider, parent);
     m_doc->setModified();
 }
@@ -996,6 +1014,7 @@ void VirtualConsole::slotAddSliderMatrix()
     for (int i = 0; i < count; i++)
     {
         VCSlider* slider = new VCSlider(frame, m_doc);
+        slider->setCatchValues(true);
         Q_ASSERT(slider != NULL);
         addWidgetInMap(slider);
         connectWidgetToParent(slider, frame);
@@ -1020,6 +1039,7 @@ void VirtualConsole::slotAddKnob()
         return;
 
     VCSlider* knob = new VCSlider(parent, m_doc);
+    knob->setCatchValues(true);     // an absolute knob is picked up too (Q299)
     setupWidget(knob, parent);
     knob->resize(QSize(60, 90));
     knob->setWidgetStyle(VCSlider::WKnob);
@@ -1239,7 +1259,15 @@ void VirtualConsole::slotAddProgrammerFrame()
 
 void VirtualConsole::slotToolsSettings()
 {
-    VCPropertiesEditor vcpe(this, m_properties, m_doc->inputOutputMap());
+    editSettings(this, QString());
+}
+
+void VirtualConsole::editSettings(QWidget *parent, const QString &page)
+{
+    VCPropertiesEditor vcpe(parent != nullptr ? parent : this, m_properties, m_doc->inputOutputMap());
+    if (!page.isEmpty())
+        if (QWidget *w = vcpe.m_tab->findChild<QWidget *>(page))
+            vcpe.m_tab->setCurrentWidget(w);
     if (vcpe.exec() == QDialog::Accepted)
     {
         m_properties = vcpe.properties();

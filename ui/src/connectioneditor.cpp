@@ -34,6 +34,7 @@
 #include <QTimer>
 
 #include "connectioneditor.h"
+#include "inputdevicenotices.h"
 #include "wleddevicesdialog.h"
 #include "wledconfigcheck.h"
 #include "ioplugincache.h"
@@ -1198,6 +1199,31 @@ bool ConnectionEditor::apply()
     if (m_error.isEmpty() == false)
         return false;
 
+    /* Phase R: an input repatch that moves the show's controls on this
+       universe (the stop, the Grand Master, GO...) says what moves before
+       anything changes; Cancel leaves everything as it was. */
+    {
+        const QString inPlugin = m_inputCombo->currentData(ROLE_PLUGIN).toString();
+        const quint32 inLine = m_inputCombo->currentData(ROLE_LINE).toUInt();
+        InputPatch *ip = u->inputPatch();
+        const bool inSame = (ip == nullptr || ip->plugin() == nullptr)
+            ? inPlugin.isEmpty()
+            : (ip->plugin()->name() == inPlugin && ip->input() == inLine);
+        if (inSame == false)
+        {
+            const QStringList lines = inPlugin.isEmpty() ? QStringList() : iom->pluginInputs(inPlugin);
+            const QString device = inPlugin.isEmpty() ? QString()
+                                 : int(inLine) < lines.count() ? lines.at(int(inLine)) : inPlugin;
+            if (InputDeviceNotices::confirmRepatch(this, m_doc, m_universe, device) == false)
+            {
+                if (m_pane)
+                    load();
+                m_error = tr("The input was left as it was.");
+                return false;
+            }
+        }
+    }
+
     // One step for all of it.
     if (iom->patchUndo() != nullptr)
         iom->patchUndo()->capture(QList<quint32>() << m_universe,
@@ -1218,11 +1244,52 @@ bool ConnectionEditor::apply()
            for its interface included), as patching it always has. */
         const int index = m_origIndex >= 0 ? m_origIndex : 0;
         const bool samePlugin = m_origIndex >= 0 && plugin == m_origPlugin;
+        /* The whole target in one step (review 21): on its line still, one
+           closing frame for the old node, then address, port and mode
+           together (setPluginParameters() below); onto another line, the
+           leg opens already aimed (setOutputPatch(..., values)), the old
+           line closed to its own node -- never a frame to the plugin's
+           default target, nor to a new address on the old port, on the
+           way. */
+        QMap<QString, QVariant> values;
+        QStringList unset;
+        switch (kindOf(p))
+        {
+            case KindTargets:
+                if (address.isEmpty())
+                    unset << QStringLiteral("outputIP") << QStringLiteral("outputUni");
+                else
+                {
+                    values.insert(QStringLiteral("outputIP"), address);
+                    values.insert(QStringLiteral("outputUni"), portAddress);
+                }
+                values.insert(QStringLiteral("transmitMode"), m_transmitMode->currentText());
+            break;
+            case KindSacn:
+                values.insert(QStringLiteral("multicast"), m_sacnMulticast->isChecked() ? 1 : 0);
+                if (m_sacnMulticast->isChecked())
+                    unset << QStringLiteral("ucastIP");
+                else
+                    values.insert(QStringLiteral("ucastIP"), m_sacnIP->text().trimmed());
+                values.insert(QStringLiteral("universe"), m_sacnUniverse->value());
+                values.insert(QStringLiteral("priority"), m_sacnPriority->value());
+                values.insert(QStringLiteral("transmitMode"), m_sacnMode->currentText());
+            break;
+            case KindMidi:
+                values.insert(QStringLiteral("mode"), m_midiMode->currentText());
+            break;
+            case KindWled:
+            case KindDevice:
+            case KindNone:
+            break;
+        }
         if (samePlugin == false || line != m_origLine)
         {
-            if (iom->setOutputPatch(m_universe, plugin, QString(), line, false, index) == false)
+            if (iom->setOutputPatch(m_universe, plugin, QString(), line, false, index, values) == false)
             {
-                m_error = tr("Could not patch that universe to %1.").arg(plugin);
+                m_error = iom->lastPatchRefusal().isEmpty() == false
+                          ? iom->lastPatchRefusal()
+                          : tr("Could not patch that universe to %1.").arg(plugin);
                 return false;
             }
         }
@@ -1236,42 +1303,13 @@ bool ConnectionEditor::apply()
         if (samePlugin == false)
         {
             foreach (const QString &key, op->getPluginParameters().keys())
-                op->unSetPluginParameter(key);
+            {
+                if (values.contains(key) == false && unset.contains(key) == false)
+                    unset << key;
+            }
         }
-
-        switch (kindOf(p))
-        {
-            case KindTargets:
-                if (address.isEmpty())
-                {
-                    op->unSetPluginParameter(QStringLiteral("outputIP"));
-                    op->unSetPluginParameter(QStringLiteral("outputUni"));
-                }
-                else
-                {
-                    op->setPluginParameter(QStringLiteral("outputIP"), address);
-                    op->setPluginParameter(QStringLiteral("outputUni"), portAddress);
-                }
-                op->setPluginParameter(QStringLiteral("transmitMode"), m_transmitMode->currentText());
-            break;
-            case KindSacn:
-                op->setPluginParameter(QStringLiteral("multicast"), m_sacnMulticast->isChecked() ? 1 : 0);
-                if (m_sacnMulticast->isChecked())
-                    op->unSetPluginParameter(QStringLiteral("ucastIP"));
-                else
-                    op->setPluginParameter(QStringLiteral("ucastIP"), m_sacnIP->text().trimmed());
-                op->setPluginParameter(QStringLiteral("universe"), m_sacnUniverse->value());
-                op->setPluginParameter(QStringLiteral("priority"), m_sacnPriority->value());
-                op->setPluginParameter(QStringLiteral("transmitMode"), m_sacnMode->currentText());
-            break;
-            case KindMidi:
-                op->setPluginParameter(QStringLiteral("mode"), m_midiMode->currentText());
-            break;
-            case KindWled:
-            case KindDevice:
-            case KindNone:
-            break;
-        }
+        if (values.isEmpty() == false || unset.isEmpty() == false)
+            op->setPluginParameters(values, unset);
     }
 
     // ---- Input, profile ----
@@ -1311,16 +1349,12 @@ bool ConnectionEditor::apply()
     fb = u->feedbackPatch();
     if (fb != nullptr && fbPlugin.isEmpty() == false && m_feedbackIP->isEnabled())
     {
+        // In one step, as an output's target (review 21).
         if (fbAddress.isEmpty())
-        {
-            fb->unSetPluginParameter(QStringLiteral("outputIP"));
-            fb->unSetPluginParameter(QStringLiteral("outputUni"));
-        }
+            fb->setPluginParameters({}, { QStringLiteral("outputIP"), QStringLiteral("outputUni") });
         else
-        {
-            fb->setPluginParameter(QStringLiteral("outputIP"), fbAddress);
-            fb->setPluginParameter(QStringLiteral("outputUni"), fbPort);
-        }
+            fb->setPluginParameters({ { QStringLiteral("outputIP"), fbAddress },
+                                      { QStringLiteral("outputUni"), fbPort } });
     }
 
     // ---- The universe itself ----

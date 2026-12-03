@@ -135,6 +135,8 @@ MonitorInventoryPanel::MonitorInventoryPanel(Doc *doc, MonitorGraphicsView *view
         connect(m_doc, &Doc::fixtureRemoved, this, [this](quint32) { reload(); });
         connect(m_doc, &Doc::fixtureChanged, this, [this](quint32) { reload(); });
         connect(m_doc, &Doc::stageLooksChanged, this, [this]() { reload(); });
+        // Once a show is read: reload() skips while it is (see there).
+        connect(m_doc, &Doc::loaded, this, [this]() { reload(); });
     }
 
     reload();
@@ -142,6 +144,12 @@ MonitorInventoryPanel::MonitorInventoryPanel(Doc *doc, MonitorGraphicsView *view
 
 void MonitorInventoryPanel::reload()
 {
+    /* A show being read adds its fixtures one by one: rebuilding the list
+       for each was O(n^2) (2,800 fixtures: minutes, never finished on
+       Windows). Doc::loaded rebuilds it once. */
+    if (m_doc != NULL && m_doc->loadStatus() == Doc::Loading)
+        return;
+
     const QString needle = m_filter->text().trimmed();
     const QList<quint32> onPlot = m_view != NULL ? m_view->fixturesID() : QList<quint32>();
 
@@ -164,7 +172,7 @@ void MonitorInventoryPanel::reload()
     int total = 0, network = 0;
     foreach (Fixture *fx, m_doc->fixtures())
     {
-        if (fx == NULL || fx->isPatched() || onPlot.contains(fx->id()))
+        if (fx == NULL || onPlot.contains(fx->id()))
             continue;
         // A curtain is on the plot as its drape, not as a fixture to place.
         if (Scenery::isCurtainFixture(fx))
@@ -231,8 +239,8 @@ void MonitorInventoryPanel::reload()
     }
 
     if (total == 0)
-        m_count->setText(tr("Nothing waiting. Fixtures staged with Add to inventory appear here "
-                            "until they are placed."));
+        m_count->setText(tr("Nothing waiting. Fixtures that are not on the plot yet, staged or patched, "
+                            "appear here until they are placed."));
     else
         m_count->setText(tr("%1 waiting to be placed (%2 network).").arg(total).arg(network));
 }

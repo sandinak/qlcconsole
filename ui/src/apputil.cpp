@@ -1072,6 +1072,37 @@ void AppUtil::updateFixtureReadiness(Doc *doc)
                 items, ips);
     }
 
+    /* Game controllers that stopped answering while the HID plugin opened
+       them (a pad switching USB mode, held "busy" by the system): skipped;
+       the show runs on meanwhile. The call that hangs may never return
+       (dink, 0.4.10: it held the USB hub until a restart), so a replug is
+       not promised to fix it: the restart is what frees the USB. */
+    {
+        QLCIOPlugin *hid = doc->ioPluginCache() != NULL
+                         ? doc->ioPluginCache()->plugin(QStringLiteral("HID")) : NULL;
+        const QStringList items = hid != NULL ? hid->targetProblems() : QStringList();
+        if (items.isEmpty())
+            status->clearStatus("controllers.notAnswering");
+        else
+            status->setStatus("controllers.notAnswering", ShowStatus::Warning,
+                QCoreApplication::translate("AppUtil", "%n controller(s) not answering",
+                                            "", items.count()),
+#if defined(Q_OS_MACOS)
+                QCoreApplication::translate("AppUtil", "Skipped: the show keeps running, and the "
+                                            "other controllers and the emergency stop still work. "
+                                            "The system is holding the controller and may not let "
+                                            "go: after the show, restart this Mac to free its USB. "
+                                            "Until then qlcconsole may not finish quitting."),
+#else
+                QCoreApplication::translate("AppUtil", "Skipped: the show keeps running, and the "
+                                            "other controllers and the emergency stop still work. "
+                                            "The system is holding the controller and may not let "
+                                            "go: after the show, restart this computer to free its "
+                                            "USB. Until then qlcconsole may not finish quitting."),
+#endif
+                items);
+    }
+
     /* Network outputs in trouble, as their plugins judge it -- sends that
        keep failing, Art-Net nodes that stopped answering, node ports that
        report a fault (QLCIOPlugin::outputProblems()). Asked per patch so

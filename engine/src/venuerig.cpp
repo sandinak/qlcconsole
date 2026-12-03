@@ -21,7 +21,9 @@
 #include <QXmlStreamWriter>
 #include <QRegularExpression>
 #include <algorithm>
+#include <cmath>
 
+#include "measurementunits.h"
 #include "monitorproperties.h"
 #include "inputoutputmap.h"
 #include "fixturegroup.h"
@@ -29,6 +31,7 @@
 #include "qlcfile.h"
 #include "venuerig.h"
 #include "rigowner.h"
+#include "outputpatch.h"
 #include "fixture.h"
 #include "doc.h"
 
@@ -39,6 +42,44 @@ const QString kFill = QStringLiteral("Fill");
 const QString kHead = QStringLiteral("Head");
 const QString kPatch = QStringLiteral("Patch");
 const QString kNotOurs = QStringLiteral("NotOurs");
+const QString kRoom = QStringLiteral("Room");
+const QString kImported = QStringLiteral("Imported");
+const QString kGroup = QStringLiteral("Group");
+const QString kDatum = QStringLiteral("Datum");
+
+void writeHeads(QXmlStreamWriter &w, const QList<VenueRig::FillHead> &heads)
+{
+    for (const VenueRig::FillHead &h : heads)
+    {
+        w.writeStartElement(kHead);
+        w.writeAttribute(QStringLiteral("Fixture"), QString::number(h.fixture));
+        w.writeAttribute(QStringLiteral("Head"), QString::number(h.head));
+        w.writeAttribute(QStringLiteral("X"), QString::number(h.x));
+        w.writeAttribute(QStringLiteral("Y"), QString::number(h.y));
+        w.writeEndElement();
+    }
+}
+
+/* The <Head>s inside the element the reader is at; left at its end. */
+QList<VenueRig::FillHead> readHeads(QXmlStreamReader &r)
+{
+    QList<VenueRig::FillHead> out;
+    while (r.readNextStartElement())
+    {
+        if (r.name() == kHead)
+        {
+            const QXmlStreamAttributes a = r.attributes();
+            VenueRig::FillHead h;
+            h.fixture = a.value(QStringLiteral("Fixture")).toUInt();
+            h.head = a.value(QStringLiteral("Head")).toInt();
+            h.x = a.value(QStringLiteral("X")).toInt();
+            h.y = a.value(QStringLiteral("Y")).toInt();
+            out << h;
+        }
+        r.skipCurrentElement();
+    }
+    return out;
+}
 
 /* The element the reader is at, whole, as its own little document; the
    reader is left at its end element. */
@@ -132,10 +173,14 @@ VenueRig::VenueRig(Doc *doc, QObject *parent)
     connect(m_doc, &Doc::fixtureGroupRemoved, this, &VenueRig::sync);
     connect(m_doc, &Doc::fixtureGroupChanged, this, &VenueRig::sync);
     if (m_doc->monitorProperties() != nullptr)
+    {
         connect(m_doc->monitorProperties(), &MonitorProperties::rigPropsChanged, this, [this](quint32 fid) {
             if (m_applied && !m_writing && m_ids.contains(fid))
                 emit rigChanged(true);
         });
+        // The show's upstage line moved: a room lined up on it follows.
+        connect(m_doc->monitorProperties(), &MonitorProperties::stageLinesChanged, this, &VenueRig::followShowLines);
+    }
 }
 
 VenueRig::~VenueRig()
@@ -179,15 +224,7 @@ void VenueRig::writeXml(QXmlStreamWriter &w, const Data &d)
             w.writeStartElement(kFill);
             w.writeAttribute(QStringLiteral("Group"), QString::number(f.group));
             w.writeAttribute(QStringLiteral("Name"), f.groupName);
-            for (const FillHead &h : f.heads)
-            {
-                w.writeStartElement(kHead);
-                w.writeAttribute(QStringLiteral("Fixture"), QString::number(h.fixture));
-                w.writeAttribute(QStringLiteral("Head"), QString::number(h.head));
-                w.writeAttribute(QStringLiteral("X"), QString::number(h.x));
-                w.writeAttribute(QStringLiteral("Y"), QString::number(h.y));
-                w.writeEndElement();
-            }
+            writeHeads(w, f.heads);
             w.writeEndElement();
         }
         writeKept(w, d.houseUnknown);
@@ -198,22 +235,7 @@ void VenueRig::writeXml(QXmlStreamWriter &w, const Data &d)
         w.writeStartElement(kPatch);
         w.writeAttribute(QStringLiteral("Universe"), QString::number(it.key()));
         for (const Universe::OfflinePatch &p : it.value())
-        {
-            w.writeStartElement(KXMLQLCUniverseOutputPatch);
-            w.writeAttribute(KXMLQLCUniversePlugin, p.plugin);
-            w.writeAttribute(KXMLQLCUniverseLineUID, p.uid);
-            w.writeAttribute(KXMLQLCUniverseLine, QString::number(p.line));
-            if (!p.network.isEmpty())
-                w.writeAttribute(KXMLQLCUniverseNetwork, p.network);
-            if (!p.params.isEmpty())
-            {
-                w.writeStartElement(KXMLQLCUniversePluginParameters);
-                for (auto pit = p.params.constBegin(); pit != p.params.constEnd(); ++pit)
-                    w.writeAttribute(pit.key(), pit.value().toString());
-                w.writeEndElement();
-            }
-            w.writeEndElement();
-        }
+            writeOutput(w, p);
         w.writeEndElement();
     }
     for (const NotOurs &n : d.notOurs)
@@ -227,6 +249,121 @@ void VenueRig::writeXml(QXmlStreamWriter &w, const Data &d)
         }
         w.writeEndElement();
     }
+    if (d.room.isSet() || !d.room.groups.isEmpty())
+    {
+        w.writeStartElement(kRoom);
+        if (d.room.isSet())
+            w.writeAttribute(QStringLiteral("Universe"), QString::number(d.room.universe + 1));
+        if (!d.room.from.isEmpty())
+            w.writeAttribute(QStringLiteral("From"), d.room.from);
+        if (!d.room.imported.isEmpty())
+        {
+            w.writeStartElement(kImported);
+            for (const Universe::OfflinePatch &p : d.room.imported)
+                writeOutput(w, p);
+            w.writeEndElement();
+        }
+        for (const Fill &g : d.room.groups)
+        {
+            w.writeStartElement(kGroup);
+            w.writeAttribute(QStringLiteral("Name"), g.groupName);
+            writeHeads(w, g.heads);
+            w.writeEndElement();
+        }
+        w.writeEndElement();
+    }
+    if (d.datum.isSet())
+    {
+        w.writeStartElement(kDatum);
+        w.writeAttribute(QStringLiteral("CentreX"), QString::number(d.datum.centreX));
+        w.writeAttribute(QStringLiteral("Drape"), QString::number(d.datum.drape));
+        if (!d.datum.piece.isEmpty())
+            w.writeAttribute(QStringLiteral("Piece"), d.datum.piece);
+        if (d.datum.downstage != 0)
+            w.writeAttribute(QStringLiteral("Downstage"), QString::number(d.datum.downstage));
+        writeKept(w, d.datum.unknown);
+        w.writeEndElement();
+    }
+}
+
+void VenueRig::writeOutput(QXmlStreamWriter &w, const Universe::OfflinePatch &p)
+{
+    w.writeStartElement(KXMLQLCUniverseOutputPatch);
+    w.writeAttribute(KXMLQLCUniversePlugin, p.plugin);
+    w.writeAttribute(KXMLQLCUniverseLineUID, p.uid);
+    w.writeAttribute(KXMLQLCUniverseLine, QString::number(p.line));
+    if (!p.network.isEmpty())
+        w.writeAttribute(KXMLQLCUniverseNetwork, p.network);
+    if (!p.params.isEmpty())
+    {
+        w.writeStartElement(KXMLQLCUniversePluginParameters);
+        for (auto pit = p.params.constBegin(); pit != p.params.constEnd(); ++pit)
+            w.writeAttribute(pit.key(), pit.value().toString());
+        w.writeEndElement();
+    }
+    w.writeEndElement();
+}
+
+Universe::OfflinePatch VenueRig::readOutput(QXmlStreamReader &r)
+{
+    const QXmlStreamAttributes a = r.attributes();
+    Universe::OfflinePatch p;
+    p.tag = Universe::OutputPatchTag;
+    p.plugin = a.value(KXMLQLCUniversePlugin).toString();
+    p.uid = a.value(KXMLQLCUniverseLineUID).toString();
+    p.line = a.hasAttribute(KXMLQLCUniverseLine) ? a.value(KXMLQLCUniverseLine).toUInt() : UINT_MAX;
+    p.network = a.value(KXMLQLCUniverseNetwork).toString();
+    p.profile = QString();
+    while (r.readNextStartElement())
+    {
+        if (r.name() == KXMLQLCUniversePluginParameters)
+            for (const QXmlStreamAttribute &pa : r.attributes())
+                p.params.insert(pa.name().toString(), pa.value().toString());
+        r.skipCurrentElement();
+    }
+    return p;
+}
+
+bool VenueRig::roomOutputLive(const Data &d) const
+{
+    if (m_doc == nullptr || !d.room.isSet() || d.room.universe >= m_doc->inputOutputMap()->universesCount())
+        return false;
+    const Universe *u = m_doc->inputOutputMap()->universes().at(int(d.room.universe));
+    for (int i = 0; i < u->outputPatchesCount(); ++i)
+    {
+        const OutputPatch *op = u->outputPatch(i);
+        if (op != nullptr && op->isPatched() && !op->isPending())
+            return true;
+    }
+    return false;
+}
+
+QString VenueRig::outputText(const QList<Universe::OfflinePatch> &patches)
+{
+    QStringList out;
+    for (const Universe::OfflinePatch &p : patches)
+    {
+        const QString ip = p.params.value(QStringLiteral("outputIP")).toString();
+        if (p.plugin == QLatin1String("ArtNet"))
+        {
+            QString t = ip.isEmpty() ? tr("Art-Net") : tr("Art-Net to %1").arg(ip);
+            if (!p.uid.isEmpty())
+                t += tr(" (from %1)").arg(p.uid);
+            out << t;
+        }
+        else if (p.plugin == QLatin1String("DMX USB"))
+        {
+            out << (p.uid.isEmpty() ? tr("USB DMX interface") : tr("USB DMX: %1").arg(p.uid));
+        }
+        else
+        {
+            QString t = p.uid.isEmpty() ? p.plugin : QStringLiteral("%1: %2").arg(p.plugin, p.uid);
+            if (!ip.isEmpty())
+                t += tr(" to %1").arg(ip);
+            out << t;
+        }
+    }
+    return out.isEmpty() ? tr("none") : out.join(QStringLiteral("; "));
 }
 
 bool VenueRig::readXml(QXmlStreamReader &r, Data &d)
@@ -252,20 +389,7 @@ bool VenueRig::readXml(QXmlStreamReader &r, Data &d)
                 Fill f;
                 f.group = r.attributes().value(QStringLiteral("Group")).toUInt();
                 f.groupName = r.attributes().value(QStringLiteral("Name")).toString();
-                while (r.readNextStartElement())
-                {
-                    if (r.name() == kHead)
-                    {
-                        const QXmlStreamAttributes a = r.attributes();
-                        FillHead h;
-                        h.fixture = a.value(QStringLiteral("Fixture")).toUInt();
-                        h.head = a.value(QStringLiteral("Head")).toInt();
-                        h.x = a.value(QStringLiteral("X")).toInt();
-                        h.y = a.value(QStringLiteral("Y")).toInt();
-                        f.heads << h;
-                    }
-                    r.skipCurrentElement();
-                }
+                f.heads = readHeads(r);
                 d.fills << f;
             }
             else
@@ -287,22 +411,7 @@ bool VenueRig::readXml(QXmlStreamReader &r, Data &d)
                 r.skipCurrentElement();
                 continue;
             }
-            const QXmlStreamAttributes a = r.attributes();
-            Universe::OfflinePatch p;
-            p.tag = Universe::OutputPatchTag;
-            p.plugin = a.value(KXMLQLCUniversePlugin).toString();
-            p.uid = a.value(KXMLQLCUniverseLineUID).toString();
-            p.line = a.hasAttribute(KXMLQLCUniverseLine) ? a.value(KXMLQLCUniverseLine).toUInt() : UINT_MAX;
-            p.network = a.value(KXMLQLCUniverseNetwork).toString();
-            p.profile = QString();
-            while (r.readNextStartElement())
-            {
-                if (r.name() == KXMLQLCUniversePluginParameters)
-                    for (const QXmlStreamAttribute &pa : r.attributes())
-                        p.params.insert(pa.name().toString(), pa.value().toString());
-                r.skipCurrentElement();
-            }
-            list << p;
+            list << readOutput(r);
         }
         if (ok)
             d.patch.insert(uni, list);
@@ -327,7 +436,134 @@ bool VenueRig::readXml(QXmlStreamReader &r, Data &d)
         r.skipCurrentElement();
         return true;
     }
+    if (r.name() == kRoom)
+    {
+        const QXmlStreamAttributes a = r.attributes();
+        bool ok = false;
+        const int u = a.value(QStringLiteral("Universe")).toInt(&ok);
+        d.room.universe = ok && u >= 1 ? quint32(u - 1) : UINT_MAX;
+        d.room.from = a.value(QStringLiteral("From")).toString();
+        while (r.readNextStartElement())
+        {
+            if (r.name() == kImported)
+            {
+                while (r.readNextStartElement())
+                {
+                    if (r.name() == KXMLQLCUniverseOutputPatch)
+                        d.room.imported << readOutput(r);
+                    else
+                        r.skipCurrentElement();
+                }
+            }
+            else if (r.name() == kGroup)
+            {
+                Fill g;
+                g.groupName = r.attributes().value(QStringLiteral("Name")).toString();
+                g.heads = readHeads(r);
+                d.room.groups << g;
+            }
+            else
+            {
+                r.skipCurrentElement();
+            }
+        }
+        return true;
+    }
+    if (r.name() == kDatum)
+    {
+        const QXmlStreamAttributes a = r.attributes();
+        bool okX = false, okY = false;
+        Datum dt;
+        dt.centreX = a.value(QStringLiteral("CentreX")).toLongLong(&okX);
+        dt.drape = a.value(QStringLiteral("Drape")).toLongLong(&okY);
+        dt.piece = a.value(QStringLiteral("Piece")).toString();
+        dt.downstage = a.value(QStringLiteral("Downstage")).toLongLong();
+        dt.set = okX && okY;
+        while (r.readNextStartElement())
+            dt.unknown << captureElement(r);    // a newer build's (the room's <Stage>): kept
+        if (dt.set)
+            d.datum = dt;
+        return true;
+    }
     return false;
+}
+
+/*****************************************************************************
+ * Lining up the room
+ *****************************************************************************/
+
+QPointF VenueRig::offsetFor(const Datum &datum, const MonitorProperties *show)
+{
+    if (!datum.isSet() || show == nullptr)
+        return QPointF();
+    const double cx = double(qRound64(double(show->stageCentre().x()) * 1000.0));
+    const double up = double(qRound64(double(show->upstageLineY()) * 1000.0));
+    return QPointF(cx - double(datum.centreX), up - double(datum.drape));
+}
+
+QString VenueRig::datumText(const Datum &datum, const MonitorProperties *show)
+{
+    if (!datum.isSet())
+        return tr("Not lined up with this show: its house rig stands where the room's own file has it.");
+    const QString drape = datum.piece.isEmpty() ? tr("its drape line") : tr("its drape (%1)").arg(datum.piece);
+    QString out = tr("Lined up: the room's centre line on the show's, %1 on the show's upstage line.").arg(drape);
+    if (show == nullptr)
+        return out;
+    const QPointF off = offsetFor(datum, show);
+    QStringList moves;
+    if (std::fabs(off.x()) >= 0.5)
+        moves << (off.x() > 0 ? tr("%1 toward stage left") : tr("%1 toward stage right"))
+                     .arg(MeasurementUnits::formatLength(std::fabs(off.x())));
+    if (std::fabs(off.y()) >= 0.5)
+        moves << (off.y() > 0 ? tr("%1 downstage") : tr("%1 upstage"))
+                     .arg(MeasurementUnits::formatLength(std::fabs(off.y())));
+    out += QLatin1Char(' ');
+    out += moves.isEmpty() ? tr("The room stands where its file has it.")
+                           : tr("The room stands %1 of where its file has it.").arg(moves.join(tr(" and ")));
+    return out;
+}
+
+void VenueRig::shiftHouse(const QPointF &delta)
+{
+    MonitorProperties *props = m_doc != nullptr ? m_doc->monitorProperties() : nullptr;
+    if (props == nullptr || delta.isNull())
+        return;
+    const bool was = m_writing;
+    m_writing = true;
+    for (quint32 id : m_ids)
+    {
+        if (!props->containsFixture(id))
+            continue;
+        FixturePreviewItem fp = props->fixtureProperties(id);
+        fp.m_baseItem.m_position += QVector3D(float(delta.x()), float(delta.y()), 0.0f);
+        props->setFixtureProperties(id, fp);
+    }
+    m_writing = was;
+    emit houseMoved();
+}
+
+void VenueRig::lineUp(const Datum &datum)
+{
+    m_datum = datum;
+    if (!m_applied || m_doc == nullptr)
+        return;
+    const QPointF now = offsetFor(datum, m_doc->monitorProperties());
+    const QPointF delta = now - m_offset;
+    m_offset = now;
+    shiftHouse(delta);
+}
+
+void VenueRig::followShowLines(bool moved)
+{
+    if (!m_applied || m_doc == nullptr)
+        return;
+    const QPointF now = offsetFor(m_datum, m_doc->monitorProperties());
+    const QPointF delta = now - m_offset;
+    m_offset = now;
+    /* A rig snapshot put back already has the house rig where that line
+       had it: only the offset is taken. */
+    if (moved)
+        shiftHouse(delta);
 }
 
 /*****************************************************************************
@@ -420,8 +656,11 @@ void VenueRig::putFixture(HouseFixture &hf, QMap<quint32, quint32> &remap, const
 
 void VenueRig::apply(Data &d)
 {
+    /* N2 (outputpatch.h, review 16 F2): one marking scope for a venue's house fixtures --
+       all Show only before a non-network output is held. */
     if (m_doc == nullptr)
         return;
+    InputOutputMap::ShowOnlyMarks showOnlyMarks(m_doc->inputOutputMap());
     const bool was = m_doc->isModified();
     m_writing = true;
     m_applied = true;
@@ -448,6 +687,13 @@ void VenueRig::apply(Data &d)
         m_ids.insert(id);
     }
 
+    /* Lined up (docs/design/VENUE_ROLES_DATUM.md section 2.3): the room
+       moved under the show's centre and upstage lines; heights, aims and
+       calibration are not moved. */
+    m_datum = d.datum;
+    m_offset = offsetFor(d.datum, props);
+    const QVector3D shift(float(m_offset.x()), float(m_offset.y()), 0.0f);
+
     // Their places, before they arrive, so a view drawing them finds them.
     MonitorProperties house;
     if (!d.monitorXml.isEmpty() && props != nullptr)
@@ -458,7 +704,11 @@ void VenueRig::apply(Data &d)
         for (auto it = remap.constBegin(); it != remap.constEnd(); ++it)
         {
             if (house.containsFixture(it.key()))
-                props->setFixtureProperties(it.value(), house.fixtureProperties(it.key()));
+            {
+                FixturePreviewItem fp = house.fixtureProperties(it.key());
+                fp.m_baseItem.m_position += shift;
+                props->setFixtureProperties(it.value(), fp);
+            }
             if (house.fixtureRigPropsMap().contains(it.key()))
                 props->setFixtureRigProps(it.value(), house.fixtureRigProps(it.key()));
         }
@@ -468,35 +718,11 @@ void VenueRig::apply(Data &d)
 
     // The fills: its heads in the show's groups.
     for (Fill &f : d.fills)
-    {
-        FixtureGroup *grp = m_doc->fixtureGroup(f.group);
-        if (grp == nullptr)
-            for (FixtureGroup *g : m_doc->fixtureGroups())
-                if (g->name() == f.groupName)
-                {
-                    grp = g;
-                    f.group = g->id();
-                    break;
-                }
-        if (grp == nullptr)
-            continue;
-        bool any = false;
-        for (FillHead &h : f.heads)
-        {
+        putFill(f, remap);
+    // The room's groups wait for a match: their ids follow a renumber too.
+    for (Fill &g : d.room.groups)
+        for (FillHead &h : g.heads)
             h.fixture = remap.value(h.fixture, h.fixture);
-            if (!m_ids.contains(h.fixture) || m_doc->fixture(h.fixture) == nullptr)
-                continue;
-            QLCPoint pt(h.x, h.y);
-            const GroupHead gh(h.fixture, h.head);
-            if (grp->head(pt).isValid())
-                pt = QLCPoint();    // the show put a head there since: the next free cell
-            else if (h.x >= grp->size().width() || h.y >= grp->size().height())
-                grp->setSize(QSize(qMax(grp->size().width(), h.x + 1), qMax(grp->size().height(), h.y + 1)));
-            any = grp->assignHead(pt, gh) || any;
-        }
-        if (any)
-            grp->notifyChanged();   // a scene playing on the group follows
-    }
 
     // The room's network: the show's own patch held for the show file.
     InputOutputMap *iom = m_doc->inputOutputMap();
@@ -512,6 +738,38 @@ void VenueRig::apply(Data &d)
 
     m_writing = false;
     keepUnmodified(was);
+}
+
+bool VenueRig::putFill(Fill &f, const QMap<quint32, quint32> &remap)
+{
+    FixtureGroup *grp = m_doc->fixtureGroup(f.group);
+    if (grp == nullptr)
+        for (FixtureGroup *g : m_doc->fixtureGroups())
+            if (g->name() == f.groupName)
+            {
+                grp = g;
+                f.group = g->id();
+                break;
+            }
+    if (grp == nullptr)
+        return false;
+    bool any = false;
+    for (FillHead &h : f.heads)
+    {
+        h.fixture = remap.value(h.fixture, h.fixture);
+        if (!m_ids.contains(h.fixture) || m_doc->fixture(h.fixture) == nullptr)
+            continue;
+        QLCPoint pt(h.x, h.y);
+        const GroupHead gh(h.fixture, h.head);
+        if (grp->head(pt).isValid())
+            pt = QLCPoint();    // the show put a head there since: the next free cell
+        else if (h.x >= grp->size().width() || h.y >= grp->size().height())
+            grp->setSize(QSize(qMax(grp->size().width(), h.x + 1), qMax(grp->size().height(), h.y + 1)));
+        any = grp->assignHead(pt, gh) || any;
+    }
+    if (any)
+        grp->notifyChanged();   // a scene playing on the group follows
+    return true;
 }
 
 void VenueRig::unapply()
@@ -542,6 +800,8 @@ void VenueRig::unapply()
     applyNotOurs(QList<NotOurs>());
 
     m_applied = false;
+    m_offset = QPointF();
+    m_datum = Datum();
     m_writing = false;
     keepUnmodified(was);
 }
@@ -572,8 +832,15 @@ bool VenueRig::capture(Data &d) const
         n.fixtures << hf;
         if (props != nullptr)
         {
+            /* In the room's own coordinates: a house fixture moved on the
+               plot is kept less the offset, so lining up again never piles
+               one offset on another. */
             if (props->containsFixture(id))
-                house.setFixtureProperties(id, props->fixtureProperties(id));
+            {
+                FixturePreviewItem fp = props->fixtureProperties(id);
+                fp.m_baseItem.m_position -= QVector3D(float(m_offset.x()), float(m_offset.y()), 0.0f);
+                house.setFixtureProperties(id, fp);
+            }
             if (props->fixtureRigPropsMap().contains(id))
                 house.setFixtureRigProps(id, props->fixtureRigProps(id));
         }
@@ -661,6 +928,8 @@ void VenueRig::forget()
     m_ids.clear();
     m_unloaded.clear();
     m_applied = false;
+    m_offset = QPointF();
+    m_datum = Datum();
     if (m_doc == nullptr)
         return;
     for (Universe *u : m_doc->inputOutputMap()->universes())
@@ -670,10 +939,31 @@ void VenueRig::forget()
     }
 }
 
+void VenueRig::hold(bool on)
+{
+    if (on)
+    {
+        ++m_hold;
+        return;
+    }
+    if (m_hold == 0 || --m_hold > 0)
+        return;
+    if (m_heldChange)
+    {
+        m_heldChange = false;
+        sync();
+    }
+}
+
 void VenueRig::sync()
 {
     if (!m_applied || m_writing || m_doc == nullptr)
         return;
+    if (m_hold > 0)
+    {
+        m_heldChange = true;
+        return;
+    }
     const QHash<quint32, RigOwner::Owner> owners = RigOwner::effectiveAll(m_doc);
     for (quint32 id : m_ids.values())
         if (m_doc->fixture(id) == nullptr)
@@ -774,6 +1064,9 @@ bool VenueRig::patchChanged(const Data &d) const
     const QMap<quint32, QList<Universe::OfflinePatch>> show = showPatch();
     for (auto it = now.constBegin(); it != now.constEnd(); ++it)
     {
+        // A venue made from another show owns its own universe only.
+        if (d.room.isSet() && it.key() != d.room.universe)
+            continue;
         const QList<Universe::OfflinePatch> expected = d.patch.contains(it.key()) ? d.patch.value(it.key())
                                                                                   : show.value(it.key());
         if (!samePatch(it.value(), expected))
@@ -797,6 +1090,47 @@ void VenueRig::restoreShowPatch()
     m_writing = was;
 }
 
+void VenueRig::putPatch(quint32 universe, const QList<Universe::OfflinePatch> &patch)
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (universe >= iom->universesCount())
+        return;
+    Universe *u = iom->universes().at(int(universe));
+    if (!u->hasShowOutputBase())
+        u->setShowOutputBase(u->outputPatchDescriptions());
+    const bool was = m_writing;
+    const bool modified = m_doc->isModified();
+    m_writing = true;
+    if (!samePatch(u->outputPatchDescriptions(), patch))
+        iom->replaceOutputPatches(universe, patch);
+    m_writing = was;
+    keepUnmodified(modified);   // the venue's patch, not the show's
+}
+
+bool VenueRig::sameDestination(const QList<Universe::OfflinePatch> &a, const QList<Universe::OfflinePatch> &b)
+{
+    if (a.size() != b.size())
+        return false;
+    const QString ip = QStringLiteral("outputIP"), uni = QStringLiteral("outputUni");
+    for (int i = 0; i < a.size(); ++i)
+    {
+        const Universe::OfflinePatch &x = a.at(i), &y = b.at(i);
+        if (x.plugin != y.plugin)
+            return false;
+        if (x.params.contains(ip) || y.params.contains(ip))
+        {
+            if (x.params.value(ip).toString() != y.params.value(ip).toString()
+                || x.params.value(uni, 0).toInt() != y.params.value(uni, 0).toInt())
+                return false;
+        }
+        else if (x.uid != y.uid)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool VenueRig::samePatch(const QList<Universe::OfflinePatch> &a, const QList<Universe::OfflinePatch> &b)
 {
     if (a.size() != b.size())
@@ -804,6 +1138,16 @@ bool VenueRig::samePatch(const QList<Universe::OfflinePatch> &a, const QList<Uni
     for (int i = 0; i < a.size(); ++i)
     {
         const Universe::OfflinePatch &x = a.at(i), &y = b.at(i);
+        /* Saved by where it goes, not by an interface (a venue's room
+           output): the same when it goes to the same place, whichever of
+           this computer's lines it resolved to. */
+        if ((x.uid.isEmpty() || y.uid.isEmpty()) && (x.params.contains(QStringLiteral("outputIP"))
+                                                     || y.params.contains(QStringLiteral("outputIP"))))
+        {
+            if (!sameDestination({ x }, { y }))
+                return false;
+            continue;
+        }
         if (x.plugin != y.plugin || x.uid != y.uid || x.line != y.line || x.network != y.network
             || paramsKey(x.params) != paramsKey(y.params))
             return false;
@@ -870,6 +1214,7 @@ QString VenueRig::kindName(Clash::Kind kind)
         case Clash::Overlap:     return tr("Overlap");
         case Clash::NotOursKind: return tr("Not ours");
         case Clash::Slot:        return tr("Slot");
+        case Clash::Output:      return tr("Output");
     }
     return QString();
 }
@@ -976,5 +1321,54 @@ QList<VenueRig::Clash> VenueRig::clashes(const Data &d, bool applied) const
                                                                             e.name);
             out << c;
         }
+
+    // A venue made from another show: its own universe (VENUE_FROM_SHOW.md section 7).
+    if (d.room.isSet())
+    {
+        const quint32 u = d.room.universe;
+        const bool listedAsSlot = anyHouseSlot && u < quint32(unis.size())
+                                  && unis.at(int(u))->slotOwner() == RigOwner::House;
+        if (!listedAsSlot)
+            for (const Entry &e : entries)
+            {
+                if (e.house || e.universe != u)
+                    continue;
+                Clash c;
+                c.kind = Clash::Slot;
+                c.universe = e.universe;
+                c.address = e.address;
+                c.channels = e.channels;
+                c.text = tr("%1: %2 (%3) is on the venue's own universe")
+                             .arg(range(e.universe, e.address, e.channels), e.name, ownerWord(e));
+                out << c;
+            }
+        Clash c;
+        c.kind = Clash::Output;
+        c.universe = u;
+        c.channels = 512;
+        const QString where = tr("U%1").arg(u + 1);
+        const bool own = d.patch.contains(u);
+        const QList<Universe::OfflinePatch> used = own ? d.patch.value(u) : showPatch().value(u);
+        if (u >= quint32(unis.size()))
+            c.text = tr("%1: the show has no universe %2, so the house rig goes nowhere: add it on the "
+                        "Connections tab").arg(where).arg(u + 1);
+        else if (used.isEmpty())
+            c.text = tr("%1: no output in this room yet. Choose the USB DMX interface or the Art-Net node "
+                        "in Rig and Universes").arg(where);
+        else if (own && !d.room.imported.isEmpty() && sameDestination(used, d.room.imported))
+            c.text = tr("%1 still sends what %2 had: %3. Choose this room's output in Rig and Universes")
+                         .arg(where, d.room.from.isEmpty() ? tr("the imported show") : d.room.from,
+                              outputText(used));
+        else if (!own)
+            c.text = tr("%1 goes out the show's own output in this room (%2). Choose this room's output in "
+                        "Rig and Universes").arg(where, outputText(used));
+        else if (applied && !roomOutputLive(d))
+            c.text = used.first().plugin == QLatin1String("DMX USB")
+                ? tr("%1: %2 is chosen, but it isn't plugged in yet. Waiting for it").arg(where, outputText(used))
+                : tr("%1: %2 is chosen, but nothing on this computer reaches it yet. Waiting for it (check "
+                     "the cable and the network)").arg(where, outputText(used));
+        if (!c.text.isEmpty())
+            out << c;
+    }
     return out;
 }

@@ -22,9 +22,12 @@
 #define VCSLIDER_H
 
 #include <QToolButton>
+
+#include "faderpickup.h"
 #include <QMutex>
 #include <QList>
 #include <climits>
+#include <atomic>
 
 #include "clickandgoslider.h"
 #include "clickandgowidget.h"
@@ -383,6 +386,10 @@ public:
      *********************************************************************/
 public:
     bool catchValues() const;
+
+    /** "Slider: move it to 75% to take over" while the external fader waits
+     *  to be picked up; empty otherwise. Shown on the slider's tooltip. */
+    QString pickupHint() const;
     void setCatchValues(bool enable);
 
 protected:
@@ -520,6 +527,12 @@ protected:
     uchar m_levelLowLimit;
     uchar m_levelHighLimit;
 
+    /** Show only: the live session it was last really moved in */
+    std::atomic<quint32> m_liveEpoch { 0 };
+    /** The emergency stop that let go of it (0: none), until it is moved */
+    std::atomic<quint32> m_stopSession { 0 };
+    /** The stop whose let-go is done (m_levelValueMutex), so it is once */
+    quint32 m_stopLetGo = 0;
     QMutex m_levelValueMutex;
     bool m_levelValueChanged;
     uchar m_levelValue;
@@ -740,6 +753,9 @@ private slots:
     void slotClickAndGoLevelAndPresetChanged(uchar level, QImage img);
 
 protected:
+    /** A Click & Go pick moved it by hand: it is live again after ALL OFF */
+    void markPickedByHand();
+
     ClickAndGoWidget::ClickAndGo m_cngType;
     QHBoxLayout *m_cngBox;
     QToolButton *m_cngButton;
@@ -803,12 +819,24 @@ private:
     /*********************************************************************
      * External input
      *********************************************************************/
+public:
+    /** Phase R: the slider forgets where @p universe's fader was (the
+     *  replugged one picks up), and a flash held from it goes off. */
+    void inputDeviceLost(quint32 universe) override;
+
 protected slots:
     /** Called when an external input device produces input data */
     void slotInputValueChanged(quint32 universe, quint32 channel, uchar value) override;
 
 protected:
-    int m_lastInputValue;
+    FaderPickup m_pickup;
+    void updatePickupHint();
+    /** Catch values is on and the mode is not a master (those never wait) */
+    bool picksUp() const;
+    /** An input value as the slider reads it (flipped when inverted) */
+    int pickupValue(uchar input) const;
+    /** The slider's value on the input's 0..255 scale */
+    int pickupCurrent() const;
 
     /*********************************************************************
      * Intensity

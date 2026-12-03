@@ -83,6 +83,7 @@ how it shows up in the look editor and how the host knows what to inject.
 | `targetDistance` | bool | The script spreads **out from a point**: each fixture gets `fromTarget`, how far it stands from the look's Aim target on the floor (metres; centre stage when the look has no Aim; each pixel of a pixel fixture by its own place), and inputs carry `_fromTargetFar` (the farthest head's) and `_targetAimed` (an Aim target was found). Worked out only when the heads, where they stand or the target change. Fire Spread and Spell Spread use it. |
 | `floorPlace` | bool | The script sweeps **in from a side of the stage**: each fixture gets `floorX` and `floorY`, where it stands on the floor (metres; +X stage left, +Y downstage; each pixel of a pixel fixture by its own place), and inputs carry `_floorBox` (`{x0, y0, x1, y1}`, the heads' extent). Worked out with `targetDistance`'s distances, only when the heads or where they stand change. Spell Spread's From uses it. |
 | `cueTime` | bool | The script reads the **cue's time** as `inputs._cueTime` (seconds): the look's Length when set, else the chase step or Show Tree cue it plays in (its fade in when the cue waits for Go), else `naturalDurationMs`. For a looping effect whose opening fits the cue (Fire Spread's Spread over: The cue's time). |
+| `endsWhenDone` | bool | Run **Once** with **At the end: Hold** and its Length on auto, the run ends when the script sets `state.done` (true once it has finished), not at the cue's time; At the end: Hold then keeps that frame. A set Length, N times, or Loop are as ever. Fire Spread sets `state.done` once the fire has reached every head and settled. (A `lifecycle: "oneshot"` script may also end early on `state.done`, but never later than its run length.) |
 | `description` | string | One-line tooltip. |
 | `notes` | string | Long help shown in the editor panel. |
 | `author` | string | Credit. |
@@ -177,7 +178,7 @@ One object per (filtered) fixture in the scene. Fields:
 | `headRGB` | bool | **This head** has additive R, G and B. |
 | `headWhite` | bool | **This head** has a white emitter. A box of RGB rows and white rows (the Warmdance XL-450's 165ch mode) has heads that are one or the other: send a white head only `w`, an RGB head no `w` (on a head with no white, `w` is made of its R, G and B, and a `w` of 0 there blacks out its colour). |
 | `hasColorWheel` | bool | Has a colour wheel channel. |
-| `hasDimmer` | bool | Has a master/intensity dimmer. |
+| `hasDimmer` | bool | Has a master/intensity dimmer: a channel that sets the level, not a white, amber or UV emitter (an RGBW wash with no dimmer says no). |
 | `hasGobo` | bool | Has a gobo channel. |
 | `hasShutter` | bool | Has a shutter/strobe channel. |
 | `pos` | `{x,y,z}` | 3-D rig world position in **metres** (`{0,0,0}` if unplaced). |
@@ -273,6 +274,7 @@ colours than they declare slots for (e.g. an N-way spread):
 |---|---|
 | `palettes.look.colors` | `[{ r, g, b }, …]` — every Colour look, **precedence order** |
 | `palettes.look.dimmer` | `0..1` — the look's master dimmer (`1.0` if none) |
+| `palettes.look.ownDimmer` | `0..1` — the effect's own Dimmer look (one under it in the list), absent when it has none. A script that reads `palettes.look` takes its colours itself, so the host no longer adds that Dimmer to its intents: apply it yourself (Fire Spread does). The look's own Dimmer (above the effects) the host still applies |
 
 ### `params` — user parameter values
 
@@ -352,6 +354,7 @@ palette retains that channel. Return `{}` to drive nothing for a fixture.
 | `aimX`,`aimY`,`aimZ` | metres (absolute world) | **World-space aim.** Give `aimX`+`aimY` (and optional `aimZ`, default 0) and the host solves this fixture's pan/tilt with the shared **AimSolver** — the same rig geometry the Aim palette uses, so the beam points the same way in Edit and Run. Lets every head converge on its **own** stage point (e.g. a different point on a shape's outline). Needs the fixture placed in the 2D Monitor; unsolvable fixtures are skipped. Explicit `pan`/`tilt` override this if both are present. |
 | `panSpin`, `tiltSpin` | -1..1 | **Free rotation** (heads with `fixture.spin`): > 0 clockwise, < 0 counter-clockwise, its size from the slowest the head goes (just above 0) to its fastest (1); **0 stops it** (the definition's stop value; a `band` head has none: send `pan` to point it). The host finds the channel and the DMX in the head's own capability ranges (`FreeRotation`, engine/src/freerotation.h): a channel of its own or a band on the pan channel, slow-to-fast or fast-to-slow, presets or the words of the definition. A head that only goes one way goes that way. Written whole, never mixed part way during a fade (`DmxWrite::snap`). Gobo and prism rotation are never touched. |
 | `dimmer` | 0.0–1.0 | Master intensity channel. |
+| `level` | 0.0–1.0 | On a head with no dimmer channel, and only without `dimmer` or a colour in the same intent: each of the head's emitters is **what is under the effect** (the cue, a layer below, the look's own colour) times this. It brightens and dims the colour already there: an emitter at 0 stays at 0, no white is added. Spotlight Chase uses it on a wash with no dimmer when the look gives it no colour. |
 | `r`,`g`,`b`,`w`,`a`,`uv` | 0–255 | Additive colour channels (Red/Green/Blue/White/Amber/UV). If `r/g/b` are given but the fixture has **no** additive RGB, the host falls back to the **closest colour-wheel slot**. |
 
 > Units recap: **degrees** for angles, **0..1** for normalized levels, **0..255**
@@ -478,14 +481,18 @@ shipped scripts for colour/position patterns.
 
 - **Order matters:** the returned array must match `fixtures[]` order and length.
   Returning fewer entries silently drops the tail.
-- **The fixture objects are kept between ticks.** The host builds each
-  fixture's object once and updates only what changes (its `pos` when it
-  moves, `aimAt`/`sceneTarget`/`lastSpot` each tick when present), so a big
-  pixel rig costs little to hand over. Treat them as **read-only**: anything
-  you set on one would still be there next tick. Keep your own per-fixture
-  data in `state` (keyed by `id`/`head`). The *array* is new every tick, so
-  sorting or reversing `fixtures` in place is safe — but return the intents
-  in the original order.
+- **The fixture objects are kept between ticks**, and so are the objects
+  hanging off them. The host builds each fixture's object once and changes
+  only what moved -- its `pos` when it moves, and the `aimAt`,
+  `sceneTarget`, `lastSpot` and `lookAim` objects **in place**, so the
+  values in them are always this tick's and the fixture object itself is
+  touched only when one of them appears or goes. A big pixel rig therefore
+  costs little to hand over. Treat them all as **read-only**: anything you
+  set on one would still be there next tick, and a reference you keep to
+  `f.sceneTarget` sees the *current* aim, not the one you kept it from.
+  Keep your own per-fixture data in `state` (keyed by `id`/`head`). The
+  *array* is new every tick, so sorting or reversing `fixtures` in place is
+  safe -- but return the intents in the original order.
 - **Answers: only the keys you mean.** The host reads each intent's own keys
   (an intent is usually `{r,g,b}`); a key it doesn't know is ignored.
 - **`fixtureTypes` filters the array:** if you tag `["moving"]`, wash fixtures

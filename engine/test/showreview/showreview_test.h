@@ -63,6 +63,7 @@ private slots:
     void fix16Save();
     void fx07();
     void pwr01();
+    void pwr01Palette();
     void pwr03();
     void pwr05();
     void pwr06();
@@ -94,6 +95,7 @@ private slots:
     void maskCutsTheWindow();
     void laserClassPwr09();
     void pwr11Band();
+    void pwr13LaserInZone();
     void pwr11BehindCyc();
     void pwr11BandedPan();
     void pwr12Backwash();
@@ -116,6 +118,7 @@ private slots:
     void mov02();
     void mov08();
     void mov13();
+    void mov14();
     /** The VcIndex reads the Virtual Console without it */
     void vcIndexReads();
     void vc03();
@@ -127,14 +130,20 @@ private slots:
     void vc02();
     void vc07();
     void vc09();
+    /** Phase R: the stop's device missing (CTL-01). */
+    void stopDeviceMissing();
     void cue15();
     /** CUE-17: a press (the candles' Dim) that tracks; quiet released */
     void cue17();
+    void cue18();
     void ven01();
     void ven02();
     void ven05();
     void ven09();
     void ven10();
+    /** VEN-11: a standard house cue whose every role is empty in the
+     *  venue applied; one with a light is not said */
+    void ven11();
     void blk01();
     /** CUE-12's Virtual Console button */
     void cue12Vc();

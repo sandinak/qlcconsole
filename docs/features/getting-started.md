@@ -189,7 +189,7 @@ The measurements, charts and method are on the
 **Settings ▸ General ▸ Show Controls** can put the show controls in the status bar
 instead, at its right end beside Ready and the other show chips: the top
 is then the tab's own tools alone. It changes at once, no restart, and the
-shortcuts are the same either way (⌘⇧Esc Stop all, ⌘F12 Design / Operate).
+shortcuts are the same either way (⌘⇧Esc (Ctrl+Shift+Backspace on Windows and Linux) Stop all, ⌘F12 Design / Operate).
 There, they are icons only (their tooltips name them) unless
 **Settings ▸ Appearance ▸ Toolbar style** is **Text only**, and the footer's own DESIGN and
 BLACKOUT chips step aside for them. A tab moved to a window of its own
@@ -217,9 +217,10 @@ Which of these you see depends on the view (below).
 **View ▸ Workspace** picks which tabs the main window shows:
 
 - **qlcconsole** — seven tabs, in show order: Connections, Fixtures,
-  Lighting Studio, Show Tree, Virtual Console, Simple Desk and Run.
-  Build, Shows and Functions are in Everything (**Window** switches there
-  for them, with a line to come back). Build keeps running hidden: the
+  Lighting Studio, Show Tree, Timeline (QLC+'s Shows), Virtual Console and
+  Run. **Simple Desk** opens when you ask for it (**Window ▸ Simple Desk**, ⇧⌘D)
+  as a tab with a close button. Build and Functions are in Everything
+  (**Window** switches there for them, with a line to come back). Build keeps running hidden: the
   Show Tree borrows its Workbench and its programmer strip. The **Rig Overview** (⇧⌘R) opens in its
   own window, kept in front of the main window.
 - **Classic QLC+** — the QLC+ tabs in QLC+'s order and names: Fixtures,
@@ -229,7 +230,59 @@ Which of these you see depends on the view (below).
   address tool, Full Screen, help, dump, live edit) and the Fixtures and
   Functions tabs' full rows of buttons. The footer shows only the mode,
   the Grand Master and Ready.
-- **Everything** — every tab.
+- **Everything** — every tab (Shows reads Timeline here too).
+
+**View ▸ Workspace ▸ Tabs & Features…** picks which tabs the qlcconsole and
+Everything views show and in what order: click a tab to show or hide it,
+drag it into place. Connections (where a dead output shows) is always
+first and Run (the pad's status) always last; they have no box to untick. The choice is saved with the show and comes back when it
+opens; a show without one gets its view's tabs, and Restore Defaults puts
+them back (and turns every feature back on). Classic QLC+ keeps QLC+'s own
+tabs: there the tab list is greyed, and the features below still switch.
+
+### Features
+
+The same page turns **features** off and on for the show. A show that
+never tours needs no venue chip; a class that doesn't use a desk needs no
+Control Map. A feature turned off is **put away, not stopped**: its footer
+chip, its menu items and its pages go, the show keeps everything it had
+for it, and ticking it again brings it all back as it was. A show starts
+with every feature on, and an older show opens with every feature on. The
+choice is saved with the show, as the tabs are.
+
+| Feature | Off, it puts away |
+|---|---|
+| **Venues** | The venue chip (while no venue is applied), **View ▸ Venue…**, and **Focus ▸ Venues** and **Focus Report…** in the Lighting Studio |
+| **Power Estimate** | The footer's power chip, the **Power** folder in the Fixtures tab's tree and the fixtures' right-click **Power** menu, and the plot's **Power** overlay |
+| **Grand Master** | The footer's Grand Master fader (the Grand Master still applies) |
+| **Speed Masters** | The footer's speed masters (what follows them still does) |
+| **Engine Load** | The footer's Load chip |
+| **Show Review** | The Review chip, its marks on Show Tree cues, the re-check after each change, and the readiness list's **Show Review…** button |
+| **Control Surfaces** | The Control Map's triggers and encoder bank, **Learn Trigger…**, and the Run tab's **Pad** button while the pad has nothing to say |
+| **Focus Calls** | **Venue Focus…** and **Edit Focus Calls…** (the Lighting Studio's Focus menu, the Run tab, the Show Tree's cue Focus menu) and **Make This a Venue Focus Cue** |
+
+Some things have no switch:
+
+- **A live state is never hidden.** The Grand Master below full, or a
+  speed master away from its tempo, is said in the footer (**GM 30%**,
+  **Speed 1 ×0.50**) while its own chip is put away, by the feature or by
+  the footer's right-click. A venue applied keeps its chip with Venues off:
+  turning Venues off while one is applied asks first (**Clear the Venue
+  and Turn Off**, **Keep It Applied** or **Cancel**), and the dialog's
+  Venues row says which venue is applied. Cleared, its corrections leave
+  the rig and the chip goes; kept, the chip stays and reads **Venue: PMS ·
+  Venues off**, its tooltip saying why.
+  The Run tab's **Pad** button stays while the pad has a state to say
+  (running the show, **Stopped** after the emergency stop).
+- **The emergency stop is never hidden.** With Control Surfaces off, the
+  **Emergency Stop…** button stays under the Control Map, a learned stop
+  still fires ALL OFF. What a live control does is never put away: a
+  learned trigger still fires.
+- **WLED** is always on.
+- **The follow spot** appears by itself: the Rig Overview's **Operator**
+  and **Operator plan** views and a target's **Follow-spot aim height**
+  are offered once a scene in the show has a Followspot effect, and not in
+  a show without one.
 
 ![The Classic QLC+ view](../images/views-classic.png)
 
@@ -346,7 +399,16 @@ the footer.
 Others appear when they have something to say: **Overrides** (amber)
 while something holds the rig, **MTC** once a timecode source is picked,
 the **power estimate** for a show with its power set up, and **Load** if
-you turn it on in Settings ▸ Appearance.
+you turn it on.
+
+**Right-click the footer** to show or hide its chips: **Grand Master**,
+**Speed Masters**, **Power Estimate** and **Engine Load** (off at first).
+This is this computer's choice, the same one as **Settings ▸ Appearance ▸
+Footer**, so the two always agree. A chip whose feature is off for the show
+is greyed there, with where to turn it back on; **Tabs & Features…** at
+the foot of the menu opens that page ([Features](#features)). Chips with a
+menu of their own (Review, the venue) keep it. In Classic QLC+ it offers
+only the Grand Master, the one of the four Classic's footer shows.
 
 **The footer** says whether the show is ready to run: **Ready**, or **Not
 ready (N)** in red — click it for the list (unpatched or clashing
@@ -546,6 +608,11 @@ Steps, towers and booms usually come in sets that should all be the same:
   trying a list out; the first time you press it there in a session, a
   line at the top offers **Switch to Operate**. Going back to **Design**
   while functions run asks first: **Yes** stops them all and switches.
+- **Show only** — a laser, fogger, flame relay or DMX curtain given the
+  [Show only output rule](fixture-manager.md#output-rules) fires only from
+  a GO in Operate: Design, Blind, the Workbench, Locate, Solo and focus
+  keep it safe, and the footer says so (**Lasers held: Design**). Cues
+  left running from Design hold Show-only fixtures until a GO in Operate.
 - **Overrides** — an amber footer chip lists anything holding the rig over
   the show (Park, Highlight, Hold at end, Quick focus, Blind); click it to
   clear them all.
@@ -561,10 +628,11 @@ Steps, towers and booms usually come in sets that should all be the same:
   Console faders and XY pads change in running scenes; **Store** opens
   the list of changes to write into those scenes, and **Undo Last Store**
   takes the last one back.
-- **Stop All** (⌘⇧Esc), or its menu's **Fade and stop** (hold the button),
+- **Stop All** (⌘⇧Esc (Ctrl+Shift+Backspace on Windows and Linux)), or its menu's **Fade and stop** (hold the button),
   is the panic button. It stops everything and puts every fixture at
   rest: fog and haze off, gobos, prisms and WLED effects out, each channel
-  at its default; a mover's pan and tilt stay where they are. After **Fade and stop** that
+  at its default; a mover's pan and tilt stay where they are (a Show-only
+  mover's too, through the whole fade). After **Fade and stop** that
   happens once the fade is over, unless something was started meanwhile.
 - **From QLab**: QLab (or anything that speaks MIDI Show Control or OSC)
   can GO a chase's cues by number. See
@@ -591,8 +659,7 @@ says, whatever this is set to.
   times slower, and the screen lags behind.
 - In the Rig Overview, **Quality: Fast** draws a frame in about half the
   time of **Smooth**, and hiding layers you don't need leaves less to draw.
-- The footer's **Load** (turn it on in Settings ▸ Appearance ▸ **Show the
-  engine load**) shows how much of each 20 ms DMX tick the show uses; as
+- The footer's **Load** (right-click the footer and tick **Engine Load**) shows how much of each 20 ms DMX tick the show uses; as
   it nears the whole tick, the output can't keep time and starts to
   stutter.
 

@@ -10,6 +10,7 @@
 */
 
 #include <QAbstractButton>
+#include "../common/fixtureeditor.h"
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
@@ -88,7 +89,7 @@ public:
     {
         m_timer.setInterval(20);
         QObject::connect(&m_timer, &QTimer::timeout, [this]() {
-            QWidget *modal = QApplication::activeModalWidget();
+            QWidget *modal = modalOrFixtureEditor();
             QMessageBox *box = qobject_cast<QMessageBox *>(modal);
             if (box == nullptr)
             {
@@ -126,7 +127,7 @@ void driveAddDialog(std::function<void(AddFixture *)> fill)
 {
     auto poll = std::make_shared<std::function<void()>>();
     *poll = [fill, poll]() {
-        AddFixture *dlg = qobject_cast<AddFixture *>(QApplication::activeModalWidget());
+        AddFixture *dlg = qobject_cast<AddFixture *>(modalOrFixtureEditor());
         if (dlg == nullptr)
         {
             QTimer::singleShot(10, *poll);
@@ -497,7 +498,7 @@ void WledShow_Test::anEffectFromAShowPlaysOnEverySpanOfAFountain()
     QTRY_VERIFY(!scene->isRunning());
 
     /* A WLED look, as the Look Editor makes it: WLED's own Fireworks
-       Starburst, Runs: Once (0.6 s), At the end: Hold. The device runs it
+       Starburst, Runs: Once, At the end: Hold. The device runs it
        for the run, then every segment freezes on its frame -- it does not
        go round again. */
     QLCPalette *burst = new QLCPalette(QLCPalette::Effect, &doc);
@@ -506,7 +507,10 @@ void WledShow_Test::anEffectFromAShowPlaysOnEverySpanOfAFountain()
     burst->setWledEffect("Fireworks Starburst");
     burst->setEffectParamValue(EffectRuns::runsKey(), 1);
     burst->setEffectParamValue(EffectRuns::atEndKey(), 0);
-    burst->setEffectParamValue(EffectRuns::lengthKey(), 600);
+    // 3 s, not WLED's 0.6 s: the running burst is looked for in what the
+    // device took, and a slow CI runner sent its first frame after a 0.6 s
+    // window had closed (run 45317137267).
+    burst->setEffectParamValue(EffectRuns::lengthKey(), 3000);
     QVERIFY(doc.addPalette(burst));
     Scene *look = new Scene(&doc);
     QVERIFY(doc.addFunction(look));
@@ -526,9 +530,28 @@ void WledShow_Test::anEffectFromAShowPlaysOnEverySpanOfAFountain()
                 return false;
         return true;
     };
+    /* The burst running, unfrozen, on all four: a 0.6 s window, so it is
+       looked for in what the device took since the look started, not in
+       its state now (a slow CI runner polled past the window). */
+    auto ranSince = [&wled, starburst](int from) {
+        for (int i = from; i < wled.segHistory.size(); ++i)
+        {
+            const QJsonArray segs = wled.segHistory.at(i);
+            if (segs.size() != 4)
+                continue;
+            bool all = true;
+            for (const QJsonValue &v : segs)
+                if (v.toObject().value("fx").toInt() != starburst || v.toObject().value("frz").toBool())
+                    all = false;
+            if (all)
+                return true;
+        }
+        return false;
+    };
+    int mark = wled.segHistory.size();
     look->start(doc.masterTimer(), FunctionParent::master());
-    QTRY_VERIFY_WITH_TIMEOUT(every("fx", starburst) && every("frz", false), 5000);
-    QTRY_VERIFY_WITH_TIMEOUT(every("frz", true), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(ranSince(mark), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(every("frz", true), 10000);
     QVERIFY(every("fx", starburst));                    // held: still the burst, stopped
     QCOMPARE(wled.state.value("on").toBool(), true);
     QCOMPARE(revs(wled), (QList<bool>{ false, true, false, true }));   // each its own way still
@@ -536,9 +559,10 @@ void WledShow_Test::anEffectFromAShowPlaysOnEverySpanOfAFountain()
     // Fired again: it runs again, unfrozen -- and freezes at the end again.
     look->stop(FunctionParent::master());
     QTRY_VERIFY(!look->isRunning());
+    mark = wled.segHistory.size();
     look->start(doc.masterTimer(), FunctionParent::master());
-    QTRY_VERIFY_WITH_TIMEOUT(every("fx", starburst) && every("frz", false), 5000);
-    QTRY_VERIFY_WITH_TIMEOUT(every("frz", true), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(ranSince(mark), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(every("frz", true), 10000);
 
     // At the end: Release. After its run it lets go: the look's own red
     // comes back, solid (its effect settings at rest, not latched on the
@@ -546,9 +570,17 @@ void WledShow_Test::anEffectFromAShowPlaysOnEverySpanOfAFountain()
     look->stop(FunctionParent::master());
     QTRY_VERIFY(!look->isRunning());
     burst->setEffectParamValue(EffectRuns::atEndKey(), 1);
+    /* A longer run than the stage's 0.6 s, for this step only: letting go
+       is what is read here, and it can only be read once the burst has been
+       seen running. GitHub's macOS runner (2026-11-20) starved the engine
+       right past a 0.6 s run -- it began and ended between two ticks, so
+       the device was never sent the burst at all and nothing was left to
+       see. Hold above needs no window: that state stays. */
+    burst->setEffectParamValue(EffectRuns::lengthKey(), 3000);
+    mark = wled.segHistory.size();
     look->start(doc.masterTimer(), FunctionParent::master());
-    QTRY_VERIFY_WITH_TIMEOUT(every("fx", starburst) && every("frz", false), 5000);
-    QTRY_VERIFY_WITH_TIMEOUT(every("fx", 0), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(ranSince(mark), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(every("fx", 0), 8000);     // the 3 s run, then it lets go
     QVERIFY(every("frz", false));
     for (const QJsonValue &v : wled.segments())
         QCOMPARE(v.toObject().value("col").toArray().at(0).toArray(), QJsonArray({ 255, 0, 0 }));

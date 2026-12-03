@@ -141,6 +141,7 @@ WledDiscovery::WledDiscovery(Doc *doc, QObject *parent)
     connect(m_doc, &Doc::fixtureAdded, this, &WledDiscovery::reconcile);
     connect(m_doc, &Doc::fixtureRemoved, this, &WledDiscovery::reconcile);
     connect(m_doc, &Doc::fixtureChanged, this, &WledDiscovery::reconcile);
+    connect(m_doc, &Doc::loaded, this, &WledDiscovery::reconcile);
 }
 
 WledDiscovery::~WledDiscovery()
@@ -451,6 +452,11 @@ void WledDiscovery::takeInfo(const QString &ip, const QString &host, const QByte
  * What is found, against the show
  *********************************************************************/
 
+QString WledDiscovery::macKey(const QString &mac)
+{
+    return normalMac(mac);
+}
+
 QString WledDiscovery::keyOf(const Device &device)
 {
     return device.mac.isEmpty() ? device.ip : device.mac;
@@ -516,6 +522,10 @@ QList<WledDiscovery::Move> WledDiscovery::moves() const
 
 void WledDiscovery::reconcile()
 {
+    // Once per show read (Doc::loaded), not once per fixture it adds.
+    if (m_doc->loadStatus() == Doc::Loading)
+        return;
+
     // Gone quiet: not answered for three rounds.
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     const qint64 quiet = 3LL * m_timer->interval() + 10000;
@@ -537,6 +547,9 @@ void WledDiscovery::reconcile()
         Fixture *fx = fixtureFor(d);
         if (fx != nullptr && fx->macAddress().isEmpty())
             fx->setMacAddress(d.mac);
+        /* Known by its MAC alone: it is where it answers. */
+        else if (fx != nullptr && fx->ipAddress().trimmed().isEmpty() && !d.ip.isEmpty())
+            fx->setIPAddress(d.ip);
     }
     publish();
 }

@@ -55,6 +55,8 @@ private slots:
     void checkOffline();
     void checkTimeout();
     void checkDue();
+    void launchCheckDue();
+    void checksOnlyAtLaunchAndAtNightNeverInOperate();
     void policyDisablesEverything();
 
     void downloadVerified();

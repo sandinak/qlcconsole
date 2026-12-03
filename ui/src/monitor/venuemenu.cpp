@@ -17,7 +17,9 @@
   limitations under the License.
 */
 
+#include <QDialogButtonBox>
 #include <QActionGroup>
+#include <QPushButton>
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QListWidget>
@@ -31,9 +33,11 @@
 #include "venuecorrections.h"
 #include "focuscallsdialog.h"
 #include "venuerigdialog.h"
+#include "venuefromshowdialog.h"
 #include "focussession.h"
 #include "focusmenu.h"
 #include "venuemenu.h"
+#include "showfeatures.h"
 #include "doc.h"
 
 namespace
@@ -77,6 +81,8 @@ QString VenueMenu::chipText(Doc *doc, int clashes)
     }
     QString text = vc->needsConfirm() ? tr("Venue: %1?").arg(vc->activeVenue())
                                       : tr("Venue: %1").arg(vc->activeVenue());
+    if (!ShowFeatures::isOn(ShowFeatures::Venues))      // kept applied with the feature off
+        text += tr(" \302\267 Venues off");
     if (clashes < 0)
     {
         clashes = clashCount(doc);
@@ -107,6 +113,9 @@ QString VenueMenu::chipToolTip(Doc *doc, int clashes)
     }
     const QString name = vc->activeVenue();
     lines << tr("%1 is applied: its focus corrections, house rig and patch over the show's own.").arg(name);
+    if (!ShowFeatures::isOn(ShowFeatures::Venues))
+        lines << tr("Venue: %1 \342\200\224 applied; Venues is off for this show. It stays here while it is "
+                    "applied; clear it from the venue menu and the chip goes.").arg(name);
     if (vc->needsConfirm())
     {
         const QDateTime when = vc->lastChanged(name);
@@ -173,10 +182,11 @@ bool VenueMenu::switchTo(Doc *doc, QWidget *parent, const QString &name)
 QInputDialog *VenueMenu::askNewVenue(Doc *doc, QWidget *parent)
 {
     VenueCorrections *vc = venuesOf(doc);
-    return askName(parent, QStringLiteral("venueNewName"), tr("New venue"),
+    const QString suggested = VenueCorrections::defaultVenueName();
+    QInputDialog *d = askName(parent, QStringLiteral("venueNewName"), tr("New venue"),
                    tr("The room's name (its corrections start from %1):")
                        .arg(vc->lastVenue().isEmpty() ? tr("the show's own") : vc->lastVenue()),
-                   VenueCorrections::defaultVenueName(), [doc, parent](const QString &name) {
+                   suggested, [doc, parent](const QString &name) {
         VenueCorrections *v = venuesOf(doc);
         if (v->hasVenue(name))
         {
@@ -192,6 +202,22 @@ QInputDialog *VenueMenu::askNewVenue(Doc *doc, QWidget *parent)
             v->setActiveVenue(made);
         }
     });
+    /* New Venue from a Show (docs/design/VENUE_FROM_SHOW.md): the room's
+       house rig from another show file, offered here rather than as a menu
+       item of its own. */
+    if (QDialogButtonBox *bb = d->findChild<QDialogButtonBox *>())
+    {
+        QPushButton *from = bb->addButton(tr("From a Show\342\200\246"), QDialogButtonBox::ActionRole);
+        from->setObjectName(QStringLiteral("venueNewFromShow"));
+        from->setToolTip(tr("Take the room's house rig from another show file (a .qlcc made from the room's "
+                            "desk): its fixtures, their plot places and its groups"));
+        QObject::connect(from, &QPushButton::clicked, d, [doc, parent, d, suggested]() {
+            const QString name = d->textValue().trimmed();
+            d->close();
+            VenueFromShowDialog::open(doc, parent, name == suggested ? QString() : name);
+        });
+    }
+    return d;
 }
 
 QInputDialog *VenueMenu::askRename(Doc *doc, QWidget *parent)
@@ -377,7 +403,13 @@ void VenueChip::setAlwaysShown(bool on)
 bool VenueChip::wanted() const
 {
     VenueCorrections *vc = venuesOf(m_doc);
-    return m_alwaysShown || vc->isActive() || !vc->venueNames().isEmpty();
+    /* A venue applied is on the rig: said whatever the switch (Q293), so a
+       room's corrections are never live unseen. */
+    if (vc->isActive())
+        return true;
+    if (!ShowFeatures::isOn(ShowFeatures::Venues))      // off for the show
+        return false;
+    return m_alwaysShown || !vc->venueNames().isEmpty();
 }
 
 void VenueChip::refreshSoon()

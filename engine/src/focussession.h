@@ -122,8 +122,8 @@ public:
          *  going into Operate does not end it. */
         bool allowOperate = false;
         /** RT on the last call asks to leave (exitRequested()) instead of
-         *  going round to the first: a focus-call cue goes on to the next
-         *  cue when the calls are done. */
+         *  going round to the first (a focus-call cue: the calls are done;
+         *  setLastCallHold() may say how to finish instead). */
         bool endAfterLastCall = false;
     };
 
@@ -176,6 +176,10 @@ public:
      *  controller tool -- or this one -- has unsaved work a start would
      *  throw away (gap 5: never silently discarded). */
     void setStartGuard(const std::function<bool(QString *)> &guard) { m_startGuard = guard; }
+    /** With endAfterLastCall, a step past the last call asks @p hold first:
+     *  words back (the pad's Run role, PadRun rule 6: "LT + Menu to
+     *  finish") are said and the calls go on; empty, the calls end. */
+    void setLastCallHold(const std::function<QString()> &hold) { m_lastCallHold = hold; }
 
     /** Stop, discarding any unsaved offsets (saveAll() first to keep them).
      *  Lets go of the heads. */
@@ -239,6 +243,34 @@ public:
     /** @p fixtures front to back (downstage first), then house left to right
      *  within a row -- rows are heads within 0.75 m of the row's first. */
     static QList<quint32> stageOrder(Doc *doc, const QList<quint32> &fixtures);
+
+    /*********************************************************************
+     * The emergency stop's draft (board Q258)
+     *********************************************************************/
+public:
+    /** The emergency stop ends the session (PadRun::stopStruck()). Its
+     *  light goes out first -- the Focus layer let go of, as stop() does --
+     *  and only then are the lights not saved taken as a draft for this
+     *  show and session: copied from what the session holds in memory, no
+     *  file, no lock, nothing the stop waits on. Then stop(): every light
+     *  back to its last save, as before. */
+    void stopForEmergency();
+    /** A draft is held (until picked up, discarded or the show closed). */
+    bool hasDraft() const { return !m_draft.isEmpty(); }
+    /** How many lights of the running session the draft would change: the
+     *  draft's lights in this session, saved to the same place (the venue
+     *  applied, or the show), not changed or saved since. 0: nothing to
+     *  offer. */
+    int draftCount() const;
+    /** Put the draft's values on those lights, unsaved (to Save or put
+     *  back as any change); the draft is gone. How many. */
+    int pickUpDraft();
+    /** Drop the draft. */
+    void discardDraft();
+    /** For a test: called with what each write lays on the Focus layer
+     *  (as pendingWrites() reads), so a light set on the way out shows. */
+    void setLayerProbe(const std::function<void(const QHash<QPair<int, int>, uchar> &)> &probe)
+        { m_layerProbe = probe; }
 
     /*********************************************************************
      * Where it is
@@ -594,6 +626,11 @@ signals:
     void announce(const QString &text, int priority = ControllerScheme::WherePriority);
     /** Said because the operator asked (Say the light): always spoken. */
     void sayLight(const QString &text);
+    /** A start found the emergency stop's draft for @p count of its lights:
+     *  the screen (the focus panel) offers to pick it up or discard it. */
+    void draftOffered(int count);
+    /** The draft was taken, picked up or dropped. */
+    void draftChanged();
 
 private:
     struct Head
@@ -713,6 +750,7 @@ private:
     QTimer *m_breathTimer = nullptr;
     QElapsedTimer m_breathClock;
     std::function<bool(QString *)> m_startGuard;
+    std::function<QString()> m_lastCallHold;
     bool m_endedByOperator = false;
     bool m_targetPage = false;
     quint32 m_targetId = 0xFFFFFFFF;
@@ -739,6 +777,26 @@ private:
     int m_blinkPhase = 0;
     quint32 m_blinkFid = 0xFFFFFFFF;
     QTimer m_blinkTimer;
+
+    /** One light as the emergency stop left it (board Q258): what it was
+     *  saved as then, and what it was set to, not saved. */
+    struct DraftHead
+    {
+        Offset saved, live;
+        bool fixed = false;
+        QVector3D landSaved, first;
+        int beam = 0;
+        float lensSaved = 0.0f, lensLive = 0.0f;
+    };
+    QHash<quint32, DraftHead> m_draft;
+    std::function<void(const QHash<QPair<int, int>, uchar> &)> m_layerProbe;
+    bool m_goingDark = false;       ///< stopForEmergency(): no write lights it again
+    QString m_draftVenue;           ///< where its saves would go: the venue, or empty (the show)
+    /** The lights the draft applies to now (draftCount()). */
+    QList<quint32> draftFixtures() const;
+    QString saveDestination() const;
+    /** After a start: the draft offered, if it has any of its lights. */
+    void offerDraft();
 
     mutable QMutex m_writesMutex;
     QHash<QPair<int, int>, uchar> m_writes;

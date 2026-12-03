@@ -21,6 +21,7 @@
 #include <climits>
 #include <algorithm>
 #include <QXmlStreamReader>
+#include <QScopeGuard>
 #include <QXmlStreamWriter>
 #include <QRegularExpression>
 #include <QStringList>
@@ -74,16 +75,20 @@
 #include "shutterautoopen.h"
 #include "showwebaccess.h"
 #include "controlmap.h"
+#include "deskrecord.h"
 #include "showoperate.h"
 #include "teachingsettings.h"
 #include "showreview.h"
 #include "teachinglog.h"
 #include "outputrulekeeper.h"
+#include "testchannels.h"
 #include "bus.h"
 #include "qlcpalette.h"
 #include "qlcphysical.h"
 #include "fixturegroup.h"
 #include "programmercontroller.h"
+#include "padrun.h"
+#include "inputpatch.h"
 #include "venuecorrections.h"
 #include "parkeffect.h"
 #include "focuscalls.h"
@@ -140,7 +145,8 @@ Doc::Doc(QObject* parent, int universes)
 
     // Speed masters read the main beat clock, so after m_masterTimer too.
     m_speedMasters = new SpeedMasters(this, this);
-    connect(m_ioMap, &InputOutputMap::inputValueChanged,
+    // A show listener: never hears this computer's desk (the one dispatch point).
+    connect(m_ioMap, &InputOutputMap::showInputValueChanged,
             m_speedMasters, &SpeedMasters::slotInputValue);
 
     // Cues fired from outside (QLab): MSC arrives as SysEx on a patched
@@ -181,6 +187,41 @@ Doc::Doc(QObject* parent, int universes)
     m_goLog->attach();
     // Relays, house and work lights: Blackout / GM exempt, switch, on at open.
     m_outputRuleKeeper = new OutputRuleKeeper(this);
+    /* This computer's desk (STOP, GM, GO, Back): this computer's settings,
+       reached through the show's patch by device identity (Q322). After the
+       Control Map, Show Control, the Show Tree and the Operate settings it
+       asks. */
+    m_deskRecord = new DeskRecord(this);
+    /* The Control Map lights the desk's STOP, GO and Back (one lamp writer
+       per control) and arms the show's fallbacks by it (Q314). */
+    connect(m_deskRecord, &DeskRecord::changed, m_controlMap, &ControlMap::slotDeskChanged);
+    m_controlMap->slotDeskChanged();
+    /* The emergency stop ends the focus tools too (E9): queued to the main
+       thread when it struck on another (an OSC or MSC plugin's). */
+    connect(m_outputRuleKeeper, &OutputRuleKeeper::emergencyStopStruck,
+            m_programmer, &ProgrammerController::endToolsForStop);
+    // Test mode on the DMX map: the stop (and All Off, which strikes it) ends it.
+    m_testChannels = new TestChannels(this);
+    connect(m_outputRuleKeeper, &OutputRuleKeeper::emergencyStopStruck,
+            m_testChannels, [this](quint32) { m_testChannels->setOn(false); });
+    /* The patch moving under Test (a fixture added, removed or repatched, a
+       universe added or removed) ends it, as turning it off does: a test value
+       must never land on a fixture that moved. */
+    {
+        auto ends = [this](const QString &why) {
+            return [this, why]() { m_testChannels->endBecause(why); };
+        };
+        const QString why = QObject::tr("Test mode ended: the patch changed.");
+        connect(this, &Doc::fixtureAdded, m_testChannels, ends(why));
+        connect(this, &Doc::fixtureRemoved, m_testChannels, ends(why));
+        connect(this, &Doc::fixtureChanged, m_testChannels, ends(why));
+        connect(this, &Doc::fixturesPatched, m_testChannels, ends(why));
+        connect(m_ioMap, &InputOutputMap::universeAdded, m_testChannels, ends(why));
+        connect(m_ioMap, &InputOutputMap::universeRemoved, m_testChannels, ends(why));
+    }
+    // The pad's red ends when the stop does: one source with the footer.
+    connect(m_outputRuleKeeper, &OutputRuleKeeper::emergencyStopEnded,
+            m_programmer->padRun(), &PadRun::stopEnded);
 
     // Track running Scenes for programmer edit-routing (LTP).
     // DirectConnection: the signal is emitted from MasterTimer's worker
@@ -207,8 +248,17 @@ Doc::Doc(QObject* parent, int universes)
 
     // Route absolute input timecode (e.g. MIDI Time Code) into the shared
     // timecode source that the Show timeline can follow.
-    connect(m_ioMap, SIGNAL(inputTimeCodeChanged(quint32,quint32,uchar)),
-            timecodeSource(), SLOT(updateTimeCode(quint32,quint32,uchar)));
+    connect(m_ioMap, &InputOutputMap::inputTimeCodeChanged, this,
+            [this](quint32 universe, quint32 ms, uchar fps) {
+        // Windows (board Q257): MIDI timecode in is refused; Art-Net and LTC are not.
+        if (!PadRun::padRunSupported())
+        {
+            const InputPatch *ip = m_ioMap->inputPatch(universe);
+            if (ip != nullptr && ip->pluginName() == QLatin1String("MIDI"))
+                return;
+        }
+        timecodeSource()->updateTimeCode(universe, ms, fps);
+    });
 
     // Effect script runner — drives JS effect instances for scenes that
     // reference Effect-type palettes. These are AUTO connections: queued for
@@ -272,6 +322,9 @@ Doc::Doc(QObject* parent, int universes)
 
 Doc::~Doc()
 {
+    // First: it hears the patch and the Control Map, which go below.
+    delete m_deskRecord;
+    m_deskRecord = nullptr;
     delete m_powerLimiter;
     m_powerLimiter = nullptr;
     delete m_shutterAutoOpen;
@@ -325,6 +378,10 @@ void Doc::clearContents()
 
     if (m_lastLook != NULL)
         m_lastLook->clear();
+
+    // Closing the show ends Test mode: nothing of it is saved or carried over.
+    if (m_testChannels != NULL)
+        m_testChannels->setOn(false);
 
     m_clipboard->resetContents();
 
@@ -1062,12 +1119,17 @@ void Doc::setMode(Doc::Mode mode)
     if (m_mode == mode)
         return;
 
+    // Test values never go live: Test ends before the mode becomes Operate.
+    if (mode == Operate && m_testChannels != NULL)
+        m_testChannels->setOn(false);
+
     m_mode = mode;
 
     // Leaving Operate (→ Design) drops any held last look: you're building
     // again, not running a show.
     if (mode == Design && m_lastLook != NULL)
         m_lastLook->clear();
+
 
     // Show-mode Lock is part of Operate (board Q80): programmer parameter
     // writes and timeline edits are locked while the show runs.
@@ -1421,6 +1483,16 @@ void Doc::applyFixtureToUniverses(Fixture *fixture, bool crossUniverse)
         inputOutputMap()->startUniverses();
     }
 
+    /* R9-2: a Show-only fixture is Show only on its channels BEFORE its
+       defaults are written: setChannelDefaultValue() then writes its safe
+       value (E6), and no frame in between -- the universe thread runs on
+       its own -- sends a definition default (a laser's auto program). The
+       fixtureChanged()/fixtureAdded() mark after finds it done. Not under
+       the claim: markNow() reads the universes unclaimed. */
+    if (m_outputRuleKeeper != nullptr && fixture->isPatched()
+        && (fixture->outputRules() & Fixture::ShowOnly) && m_fixtures.contains(fixture->id()))
+        m_outputRuleKeeper->markNow(fixture->id());
+
     // Add the fixture channels capabilities to the universe they belong
     QList<Universe *> universes = inputOutputMap()->claimUniverses();
 
@@ -1561,6 +1633,11 @@ bool Doc::patchFixtures(const QList<FixturePatch> &patches, QString *why)
     if (!canPatchFixtures(patches, why))
         return false;
 
+    /* N2 (outputpatch.h): one marking scope -- every fixture is Show only
+       where it lands before a non-network output there is held, so its
+       closing frame has every one at safe (review 16 F2). */
+    InputOutputMap::ShowOnlyMarks showOnlyMarks(inputOutputMap());
+
     // Release every claim first, so the order of the list cannot matter.
     QSet<quint32> moving;
     foreach (const FixturePatch &p, patches)
@@ -1573,9 +1650,12 @@ bool Doc::patchFixtures(const QList<FixturePatch> &patches, QString *why)
             it.remove();
     }
 
+    QList<quint32> firsts;          // patched for the first time (from the inventory)
     foreach (const FixturePatch &p, patches)
     {
         Fixture *fxi = fixture(p.fixtureId);
+        if (!fxi->isPatched())
+            firsts << p.fixtureId;
         clearFixturePairs(fxi, inputOutputMap());
         fxi->blockSignals(true);
         fxi->setUniverse(p.universe);
@@ -1594,6 +1674,8 @@ bool Doc::patchFixtures(const QList<FixturePatch> &patches, QString *why)
     setModified();
     foreach (const FixturePatch &p, patches)
         emit fixtureChanged(p.fixtureId);
+    if (!firsts.isEmpty())
+        emit fixturesPatched(firsts);
     return true;
 }
 
@@ -1846,6 +1928,16 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
         }
         m_latestFixtureId = id;
     }
+
+    /* Review 16 F1: nothing here emits a fixture signal, so the output
+       rules are rebuilt now, in one marking scope: the old addresses'
+       marks go, the new ones are set, and N2 / N4 (outputpatch.h) hold or
+       let go every universe touched. */
+    if (m_outputRuleKeeper != nullptr)
+    {
+        InputOutputMap::ShowOnlyMarks showOnlyMarks(inputOutputMap());
+        m_outputRuleKeeper->rebuild();
+    }
     return true;
 }
 
@@ -1855,6 +1947,10 @@ bool Doc::updateFixtureChannelCapabilities(quint32 id, QList<int> forcedHTP, QLi
         return false;
 
     Fixture* fixture = m_fixtures[id];
+    // R9-2: Show only first (a mode change), then the defaults
+    if (m_outputRuleKeeper != nullptr && fixture->isPatched()
+        && (fixture->outputRules() & Fixture::ShowOnly))
+        m_outputRuleKeeper->markNow(id);
     // get exclusive access to the universes list
     QList<Universe *> universes = inputOutputMap()->claimUniverses();
     Universe *universe = universes.at(fixture->universe());
@@ -2617,6 +2713,16 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
     m_loadStatus = Loading;
     emit loading();
 
+    /* Review 13: while the show is read, nothing goes out -- its patches
+       are checked against the Show-only rules once its fixtures are known,
+       below, before the first frame. Let go however the load ends. */
+    if (loadIO)
+        m_ioMap->setLoadHold(true);
+    auto loadHold = qScopeGuard([this, loadIO]() {
+        if (loadIO)
+            m_ioMap->setLoadHold(false);
+    });
+
     /* Auto-open shutters as for a show saved without the setting (QLC+:
        off); its <ShutterAutoOpen>, when there is one, overrides. */
     m_shutterAutoOpen->beginLoad();
@@ -2817,6 +2923,16 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
             found = (qint32(m_ioMap->getUniverseID(i)) == m_timecodeSource->sourceUniverse());
         if (!found)
             m_timecodeSource->setSourceUniverse(-1);
+    }
+
+    /* The Show-only fixtures are known now (the I/O map is read before
+       them): N3 holds their universes' hardware outputs (outputpatch.h),
+       then output is let go. */
+    if (loadIO)
+    {
+        m_outputRuleKeeper->rebuild();
+        m_ioMap->recheckPatchesAfterLoad();
+        m_ioMap->setLoadHold(false);
     }
 
     m_loadStatus = Loaded;

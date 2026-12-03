@@ -22,6 +22,7 @@
 
 #include <QWidget>
 #include <QSet>
+#include <QPointer>
 #include "performerfill.h"
 #include <functional>
 #include <QHash>
@@ -93,6 +94,11 @@ public:
     /** Fixture Properties for several at once: the rows they share, "mixed"
      *  where they differ. */
     void editFixturesProperties(const QList<quint32> &fids);
+    /** Fixture Properties: brings @p row (one of its fields) into view --
+     *  its tab current, Aim & Mount's More unfolded if it is in it -- as a
+     *  click on them would, but not remembered as the person's choice.
+     *  False when it is not in Fixture Properties or still not shown. */
+    static bool revealFixtureEditorRow(QWidget *row);
 
     /** Constructed once as a permanent tab (see App::init()) — public like
      *  every other tab-hosted manager (FunctionManager, ShowManager, …);
@@ -120,6 +126,11 @@ public:
      *  window. Reads the same "workspace/tabLabelMode" setting; called at
      *  toolbar build and live from App when the preference changes. */
     void applyToolbarLabelMode();
+
+    /** The show's features (ShowFeatures, board Q293) on the plot: the Power
+     *  overlay only with the Power estimate on; the Rig Overview's operator
+     *  views only once the show has a follow spot. Follows them by itself. */
+    void applyShowFeatures();
 
     /** Normal public destructor */
     ~Monitor();
@@ -238,6 +249,31 @@ public:
     /** One undo step that @p undo puts back (fixtures added with their
      *  universes, say: more than a rig snapshot holds). */
     void pushUndoCallback(const std::function<void()> &undo);
+
+    /** "Centre the pan on the stage" (PanTurn::centre) for @p fids: one
+     *  undo step, and the notice line says what changed. Fixture
+     *  Properties' button for a selection, the plot's menu, Show Review's
+     *  fix. Returns what changed, a line a head (PanTurn::changeText). */
+    QStringList centrePanOnStage(const QList<quint32> &fids);
+    /** Show Review's MOV-14 fix where no turn clears the stage: each head
+     *  in @p facings turned to its new Facing (degrees), then every head of
+     *  @p fids centred on the stage -- one undo step for all of it. */
+    QStringList faceAndCentreOnStage(const QMap<quint32, float> &facings, const QList<quint32> &fids);
+    /** The person placed, moved or patched @p fids: a head's pan turn
+     *  changes only when the stage now crosses its seam
+     *  (PanTurn::proposalAfterMove), and the notice line says so. Its own
+     *  undo step unless @p ownStep is false (inside a dialog's). */
+    QStringList proposePanTurns(const QList<quint32> &fids, bool ownStep = true);
+
+private:
+    /** proposePanTurns() once a drag or a drop is over (coalesced). */
+    void schedulePanTurns(const QList<quint32> &fids);
+    QList<quint32> m_pendingTurns;
+    /** restoreRig() is putting the rig back: what it patches is not placed. */
+    bool m_restoringRig = false;
+    /** Says @p changes on the notice line and the window's status bar. */
+    void sayTurnChanges(const QStringList &changes, bool proposed);
+public:
     /** Undo the rig's last change -- a move, a dialog's edit, a patch. */
     void undo();
     /** Something to undo on the rig (Edit ▸ Undo, Q81). */
@@ -257,6 +293,9 @@ public:
     void refreshNeedsFocus();
     /** Ring the lights the footer says are buried in the stage (FIX-15). */
     void refreshBuried();
+    /** Show only: badge the Show-only fixtures "held" on the plot while
+     *  their output is kept safe (OutputRuleKeeper::showOnlyHeldBy()) */
+    void refreshShowOnlyHeld();
     /** Open Focus mode (FocusModePanel) on the selected scene and the heads
      *  selected on the plot or in the programmer. */
     void openFocusMode();
@@ -358,6 +397,10 @@ public:
      *  located at a quarter of the Locate level; a dimmer pack or a bar
      *  flashes every dimmer. */
     static QString locateRefusal(const Fixture *fxi);
+    /** Why Identify / Reset (sendMaintenance()) won't drive @p fxi, or
+     *  empty: a Show-only fixture (Output Rules) is never driven by a
+     *  maintenance tool, Design or Operate, as Locate never fires it */
+    static QString maintenanceRefusal(const Fixture *fxi);
 
     /** Send a fixture's "reset" Maintenance-channel capability once -- same
      *  detection the old Fixture Test quick-dialog uses, but callable directly
@@ -387,6 +430,14 @@ protected:
      *  any workspace) and must never be used as the sentinel. */
     void showFixtureItemEditor(quint32 onlyFid = quint32(~0u));
     void showFixtureItemEditor(const QList<quint32> &fids);
+private:
+    /** One Fixture Properties editor for @p fids; @p next is set to the fixture
+     *  clicked in a rig view meanwhile (the editor closed as OK for it). */
+    void fixtureEditorOnce(const QList<quint32> &fids, quint32 &next);
+    /** Shows @p dlg beside the usable rig views (look, zoom, pan, pick) with the
+     *  rest of the app held still, and returns its result. */
+    int execFixtureEditor(class QDialog &dlg, const QList<quint32> &fids, quint32 &next);
+public:
 
 public:
     /** A read-only angled look at the whole rig (StructureStudioView's
@@ -742,6 +793,12 @@ protected:
     int m_mapView = 0;       ///< current 2D-map overlay (0=Normal/1=Power/2=Stage; was m_viewCombo)
     QComboBox *m_povCombo;   ///< Top / Front / Side point of view
     QComboBox *m_overlayCombo = nullptr;   ///< Normal / Power / DMX / Network / Stage
+    /** The Rig Overview's View list: its Operator views come and go with the
+     *  show's follow spot (applyShowFeatures()). */
+    QPointer<QComboBox> m_overviewPlaneCombo;
+    /** applyShowFeatures() once after a burst of show edits (a joystick bake
+     *  changes a scene 50 times a second): not on every one. */
+    class QTimer *m_featuresSoon = nullptr;
     QComboBox *m_dmxViewCombo = nullptr;   ///< View selector shown in the DMX-grid toolbar
     /** Blocking (docs/design/BLOCKING.md): the footer's picker -- which
      *  blocking the plot shows and a drag edits -- and the banner over the

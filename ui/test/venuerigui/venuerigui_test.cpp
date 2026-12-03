@@ -18,14 +18,20 @@
 */
 
 #include <QTableWidget>
+#include "../common/fixtureeditor.h"
 #include <QListWidget>
 #include <QPushButton>
 #include <QComboBox>
 #include <QPointer>
 #include <QTimer>
 #include <QLabel>
+#include <QGroupBox>
 #include <QMessageBox>
 #include <QApplication>
+#include <QInputDialog>
+#include <QLineEdit>
+#include <QCheckBox>
+#include <QDir>
 #include <QtTest>
 
 #include "venuerigui_test.h"
@@ -36,6 +42,24 @@
 #include "inputoutputmanager.h"
 #include "inputoutputmap.h"
 #include "venuerigdialog.h"
+#include "rolefilldialog.h"
+#include "showtreecontroller.h"
+#include "houserole.h"
+#include "qlcfixturedefcache.h"
+#include "qlcfixturedef.h"
+#include "qlcfixturemode.h"
+#include "qlcfixturehead.h"
+#include "qlcchannel.h"
+#include "venuefromshowdialog.h"
+#include "roomoutputpicker.h"
+#include "venuemenu.h"
+#include "venueimport.h"
+#include "monitorproperties.h"
+#include "measurementunits.h"
+#include "lengthspinbox.h"
+#include "scenery.h"
+#include "../common/shotdark.h"
+#include "../../../engine/test/common/pmslikeshow.h"
 #include "fixturegroup.h"
 #include "rigowner.h"
 #include "fixture.h"
@@ -62,11 +86,49 @@ VenueCorrections *venues(Doc *doc)
 {
     return doc->programmer()->venueCorrections();
 }
+
+/* @p w grabbed at the three review sizes into $QLC_SHOT_DIR (nothing when
+   it is unset), named @p name-WxH.png. */
+void shoot(QWidget *w, const QString &name)
+{
+    const QString dir = QString::fromLocal8Bit(qgetenv("QLC_SHOT_DIR"));
+    if (dir.isEmpty())
+        return;
+    QDir().mkpath(dir);
+    const QSize was = w->size();
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        w->resize(sz);
+        QApplication::processEvents();
+        w->grab().save(QStringLiteral("%1/%2-%3x%4.png").arg(dir, name).arg(sz.width()).arg(sz.height()));
+    }
+    w->resize(was);
+    QApplication::processEvents();
+}
+
+QString pmsFile(QTemporaryDir *dir)
+{
+    const QString path = dir->filePath(QStringLiteral("PMS Stage.qlcc"));
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly))
+        f.write(PmsLikeShow::xml());
+    return path;
+}
+
+QStringList items(const QListWidget *list)
+{
+    QStringList out;
+    for (int i = 0; i < list->count(); ++i)
+        out << list->item(i)->text();
+    return out;
+}
 }
 
 void VenueRigUi_Test::init()
 {
     qputenv("QLC_NO_VOICE", "1");
+    if (!qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
+        shotUseDarkTheme();
     m_dir = new QTemporaryDir();
     m_doc = new Doc(this);
     venues(m_doc)->setShowFile(m_dir->filePath(QStringLiteral("Tour.qlcc")), false);
@@ -241,7 +303,7 @@ void VenueRigUi_Test::aClashingVenueAsksBeforeItIsApplied()
         QTimer *t = new QTimer(&d);
         t->setInterval(20);
         connect(t, &QTimer::timeout, &d, [&asked, &otherBoxes, t, anyway]() {
-            QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            QMessageBox *box = qobject_cast<QMessageBox *>(modalOrFixtureEditor());
             if (box == nullptr)
                 return;
             if (box->objectName() != QLatin1String("vrClashConfirm"))
@@ -301,6 +363,455 @@ void VenueRigUi_Test::aClashingVenueAsksBeforeItIsApplied()
     QCOMPARE(m_doc->fixture(par)->address(), 50u);
     QVERIFY(m_doc->fixture(tour)->isPatched());
     QCOMPARE(m_doc->fixture(tour)->address(), 50u);
+}
+
+/****************************************************************************
+ * New Venue from a Show (docs/design/VENUE_FROM_SHOW.md)
+ ****************************************************************************/
+
+void VenueRigUi_Test::aVenueFromAShowEndToEnd()
+{
+    VenueCorrections *v = venues(m_doc);
+    // The touring show: lights on U1, a group named as the room's is.
+    const quint32 tour = dimmer(m_doc, QStringLiteral("Tour par"), 0, 0);
+    FixtureGroup *foh = new FixtureGroup(m_doc);
+    foh->setName(QStringLiteral("FOH"));
+    m_doc->addFixtureGroup(foh);
+    foh->assignFixture(tour);
+    m_doc->resetModified();
+    const QString file = pmsFile(m_dir);
+
+    // New Venue... offers From a Show..., the name typed carried over.
+    QWidget window;
+    window.resize(1024, 640);
+    QPointer<QInputDialog> ask = VenueMenu::askNewVenue(m_doc, &window);
+    QVERIFY(ask != nullptr);
+    QPushButton *fromShow = ask->findChild<QPushButton *>(QStringLiteral("venueNewFromShow"));
+    QVERIFY(fromShow != nullptr);
+    QVERIFY(fromShow->isVisible());
+    ask->setTextValue(QStringLiteral("PMS Auditeria"));
+    fromShow->click();
+    QTRY_VERIFY(ask.isNull());
+    QPointer<VenueFromShowDialog> d = window.findChild<VenueFromShowDialog *>();
+    QVERIFY(d != nullptr);
+    QCOMPARE(d->nameEdit()->text(), QStringLiteral("PMS Auditeria"));
+    QVERIFY(v->venueNames().isEmpty());                  // nothing made yet
+    QVERIFY(!d->makeButton()->isEnabled());
+    QCOMPARE(d->summaryLabel()->text(), QStringLiteral("Choose the room's show file."));
+
+    // A file that is not a show: said on screen.
+    const QString bad = m_dir->filePath(QStringLiteral("notes.qlcc"));
+    QFile nf(bad);
+    QVERIFY(nf.open(QIODevice::WriteOnly));
+    nf.write("<QlcVenues/>");
+    nf.close();
+    QVERIFY(!d->setFile(bad));
+    QVERIFY(d->summaryLabel()->text().contains(QStringLiteral("not a show file")));
+    QVERIFY(!d->makeButton()->isEnabled());
+
+    // The room's file: read, its universe suggested (U2, nothing on it).
+    QVERIFY(d->setFile(file));
+    QCOMPARE(d->universeBox()->currentData().toUInt(), 1u);
+    QVERIFY(d->universeBox()->currentText().startsWith(QStringLiteral("U2 ")));
+    QCOMPARE(d->summaryLabel()->text(),
+             QString::fromUtf8("From PMS Stage.qlcc: 7 fixtures on U2 1\342\200\223109. Groups: 0 fill this "
+                            "show's, 3 kept for later.\nLined up: the centre line, and the drape at the stage "
+                            "grid's upstage edge."));
+    // No USB interface on this computer: Not yet, and the clash check says so.
+    QCOMPARE(d->outputPicker()->kind(), RoomOutputPicker::NotYet);
+    QVERIFY2(items(d->clashList()).filter(QString::fromUtf8("Output \342\200\224 U2: no output in this room yet")).size() == 1,
+             qPrintable(items(d->clashList()).join('\n')));
+
+    // FOH is suggested by its name and waits for the tick.
+    GroupMatchTable *table = d->groupTable();
+    QCOMPARE(table->rowCount(), 3);
+    QCOMPARE(table->item(0, GroupMatchTable::NameCol)->text(), QStringLiteral("FOH"));
+    QCOMPARE(table->groupBox(0)->currentText(), QStringLiteral("FOH (same name)"));
+    QCOMPARE(table->item(0, GroupMatchTable::ConfirmCol)->checkState(), Qt::Unchecked);
+    QCOMPARE(table->groupBox(1)->currentText(), QStringLiteral("Not matched (kept for later)"));
+    QVERIFY(!d->makeButton()->isEnabled());
+    QCOMPARE(d->makeButton()->text(), QStringLiteral("Make Venue (Confirm Each Match: 1 Left)"));
+    shoot(d, QStringLiteral("venue-from-show-confirm"));
+    table->setConfirmed(0, true);
+    QVERIFY(d->makeButton()->isEnabled());
+    QCOMPARE(d->makeButton()->text(), QStringLiteral("Make Venue"));
+    QVERIFY(d->summaryLabel()->text().contains(QStringLiteral("Groups: 1 fill this show's, 2 kept for later.")));
+
+    // An Art-Net node for the room: the address must read; then no Output clash.
+    QComboBox *kind = d->outputPicker()->findChild<QComboBox *>(QStringLiteral("roomOutputKind"));
+    QLineEdit *ip = d->outputPicker()->findChild<QLineEdit *>(QStringLiteral("roomOutputIp"));
+    QVERIFY(kind != nullptr && ip != nullptr);
+    // What the file had is offered, never chosen by itself, and flagged.
+    QCOMPARE(kind->itemText(3), QStringLiteral("As PMS Stage.qlcc had it: Art-Net to 172.18.2.10 (from 172.18.2.219)"));
+    kind->setCurrentIndex(3);
+    QVERIFY(items(d->clashList()).filter(QStringLiteral("U2 still sends what PMS Stage.qlcc had")).size() == 1);
+    kind->setCurrentIndex(kind->findData(int(RoomOutputPicker::ArtNet)));
+    ip->setText(QStringLiteral("10.0.0"));
+    QVERIFY(!d->makeButton()->isEnabled());
+    ip->setText(QStringLiteral("10.0.0.20"));
+    QVERIFY(d->makeButton()->isEnabled());
+    QVERIFY(items(d->clashList()).filter(QStringLiteral("Output")).isEmpty());
+    QCOMPARE(items(d->clashList()), QStringList({ QStringLiteral("No clashes.") }));
+    shoot(d, QStringLiteral("venue-from-show-ready"));
+
+    // Make Venue: made, applied; the show not changed; the note offers Undo.
+    d->makeButton()->click();
+    QTRY_VERIFY(d.isNull());
+    QCOMPARE(v->activeVenue(), QStringLiteral("PMS Auditeria"));
+    QCOMPARE(v->rig()->venueFixtures().size(), 7);
+    QCOMPARE(foh->headList().size(), 4);
+    QVERIFY(!m_doc->isModified());
+    QCOMPARE(VenueRig::outputText(m_doc->inputOutputMap()->universe(1)->outputPatchDescriptions()),
+             QStringLiteral("Art-Net to 10.0.0.20"));
+    QPointer<QMessageBox> note = window.findChild<QMessageBox *>(QStringLiteral("vfsDone"));
+    QVERIFY(note != nullptr);
+    QVERIFY2(note->text().startsWith(QStringLiteral("PMS Auditeria made from PMS Stage.qlcc: 7 fixtures on U2")),
+             qPrintable(note->text()));
+    shoot(note, QStringLiteral("venue-from-show-done"));
+    QPushButton *undo = note->findChild<QPushButton *>(QStringLiteral("vfsUndo"));
+    QVERIFY(undo != nullptr);
+    undo->click();
+    QTRY_VERIFY(note.isNull());
+    QVERIFY(!v->hasVenue(QStringLiteral("PMS Auditeria")));
+    QVERIFY(!v->isActive());
+    QCOMPARE(m_doc->fixtures().size(), 1);
+    QCOMPARE(foh->headList().size(), 1);
+    QVERIFY(!m_doc->isModified());
+}
+
+void VenueRigUi_Test::theVenuePageChoosesTheRoomOutput()
+{
+    VenueCorrections *v = venues(m_doc);
+    dimmer(m_doc, QStringLiteral("Tour par"), 0, 0);
+    FixtureGroup *wash = new FixtureGroup(m_doc);
+    wash->setName(QStringLiteral("House wash"));
+    m_doc->addFixtureGroup(wash);
+    m_doc->resetModified();
+    VenueImport::Source src;
+    QVERIFY(VenueImport::read(pmsFile(m_dir), src));
+    VenueImport::Options opt;
+    opt.universe = 1;
+    const QString pms = v->addVenueFromShow(QStringLiteral("PMS Auditeria"),
+                                            VenueImport::build(src, m_doc, opt, v->reservedIds()).data);
+    QVERIFY(!pms.isEmpty());
+    QVERIFY(v->setActiveVenue(pms));
+
+    VenueRigDialog page(m_doc, pms, nullptr);
+    page.resize(1024, 640);
+    page.show();
+    QWidget *room = page.findChild<QWidget *>(QStringLiteral("vrRoom"));
+    QLabel *text = page.findChild<QLabel *>(QStringLiteral("vrRoomText"));
+    QLabel *waiting = page.findChild<QLabel *>(QStringLiteral("vrWaiting"));
+    QVERIFY(room != nullptr && text != nullptr && waiting != nullptr);
+    QVERIFY(room->isVisible());
+    QVERIFY2(text->text().contains(QStringLiteral("is PMS Auditeria's own universe (its rig from PMS Stage.qlcc). "
+                                                  "Its output here: none.")), qPrintable(text->text()));
+    QCOMPARE(waiting->text(), QStringLiteral("Waiting for a match: FOH (3), Relays (4), 1st Elect. (2)"));
+    QVERIFY(items(page.clashList()).filter(QStringLiteral("U2: no output in this room yet")).size() == 1);
+    shoot(&page, QStringLiteral("venue-page-room-before"));
+
+    // Chosen here: on the universe at once, the clash gone, kept in the venue.
+    QComboBox *kind = page.roomOutput()->findChild<QComboBox *>(QStringLiteral("roomOutputKind"));
+    QLineEdit *ip = page.roomOutput()->findChild<QLineEdit *>(QStringLiteral("roomOutputIp"));
+    kind->setCurrentIndex(kind->findData(int(RoomOutputPicker::ArtNet)));
+    QVERIFY(!page.useRoomOutputButton()->isEnabled());
+    ip->setText(QStringLiteral("10.0.0.20"));
+    QVERIFY(page.useRoomOutputButton()->isEnabled());
+    page.useRoomOutputButton()->click();
+    QCOMPARE(VenueRig::outputText(m_doc->inputOutputMap()->universe(1)->outputPatchDescriptions()),
+             QStringLiteral("Art-Net to 10.0.0.20"));
+    // Chosen; with no Art-Net here it waits, and the list says that, not "no output".
+    const QStringList outputs = items(page.clashList()).filter(QStringLiteral("Output"));
+    QCOMPARE(outputs.size(), 1);
+    QVERIFY2(outputs.first().endsWith(QStringLiteral("U2: Art-Net to 10.0.0.20 is chosen, but nothing on this "
+                                                     "computer reaches it yet. Waiting for it (check the cable and "
+                                                     "the network)")), qPrintable(outputs.first()));
+    QVERIFY(text->text().contains(QStringLiteral("Its output here: Art-Net to 10.0.0.20")));
+    // No Art-Net plugin here: chosen, and said to be waiting, not sending.
+    QVERIFY2(text->text().endsWith(QStringLiteral("Art-Net to 10.0.0.20 (waiting for it: see the clash check).")),
+             qPrintable(text->text()));
+    QVERIFY(!text->text().contains(QStringLiteral("nothing on this computer")));   // said once, in the clash list
+    QCOMPARE(page.universeTable()->item(1, VenueRigDialog::PatchCol)->text(), QStringLiteral("Art-Net to 10.0.0.20"));
+    QCOMPARE(VenueRig::outputText(v->venue(pms).rig.patch.value(1)), QStringLiteral("Art-Net to 10.0.0.20"));
+    QVERIFY(!m_doc->isModified());
+
+    // Match Groups...: FOH chosen by hand into House wash (his choice: confirmed).
+    QPointer<QDialog> match = page.openMatchGroups();
+    QVERIFY(match != nullptr);
+    GroupMatchTable *table = match->findChild<GroupMatchTable *>();
+    QPushButton *ok = match->findChild<QPushButton *>(QStringLiteral("vrMatchGroupsOk"));
+    QVERIFY(table != nullptr && ok != nullptr);
+    QVERIFY(!ok->isEnabled());                           // nothing chosen yet
+    table->groupBox(0)->setCurrentIndex(table->groupBox(0)->findData(wash->id()));
+    QCOMPARE(table->item(0, GroupMatchTable::ConfirmCol)->checkState(), Qt::Checked);
+    QVERIFY(ok->isEnabled());
+    shoot(match, QStringLiteral("venue-page-match-groups"));
+    ok->click();
+    QTRY_VERIFY(match.isNull());
+    QCOMPARE(wash->headList().size(), 3);
+    QVERIFY(!m_doc->isModified());          // the fill is the venue's, not an edit to the show
+    QCOMPARE(waiting->text(), QStringLiteral("Waiting for a match: Relays (4), 1st Elect. (2)"));
+    shoot(&page, QStringLiteral("venue-page-room-after"));
+
+    // Use the Show's Patch: the room universe goes out the show's own, and says so.
+    page.findChild<QPushButton *>(QStringLiteral("vrForgetPatch"))->click();
+    QVERIFY2(text->text().endsWith(QStringLiteral("Its output here: the show's own (none).")), qPrintable(text->text()));
+
+    // A venue not made from a show: no such section.
+    const QString plain = v->addVenue(QStringLiteral("Lincoln HS"));
+    VenueRigDialog other(m_doc, plain, nullptr);
+    other.show();
+    QVERIFY(!other.findChild<QWidget *>(QStringLiteral("vrRoom"))->isVisible());
+}
+
+void VenueRigUi_Test::theVenuePageLinesUpTheRoom()
+{
+    VenueCorrections *v = venues(m_doc);
+    MonitorProperties *props = m_doc->monitorProperties();
+    // The show: a 50 ft stage, its cyc 1.5 m from the upstage edge.
+    props->setGridUnits(MonitorProperties::Feet);
+    props->setGridSize(QVector3D(50.0f, 20.0f, 30.0f));
+    Scenery *cyc = props->addScenery();
+    cyc->setKind(Scenery::Cyclorama);
+    cyc->setName(QStringLiteral("Cyclorama 1"));
+    cyc->setOriginX(7.62f);
+    cyc->setOriginY(1.5f);
+    cyc->setWidth(12.0f);
+    const quint32 tour = dimmer(m_doc, QStringLiteral("Tour par"), 0, 0);
+    props->setFixturePosition(tour, 0, 0, QVector3D(4000.0f, 5000.0f, 6.0f));
+    m_doc->resetModified();
+
+    // A venue made before lining up, its room file beside the show (with its cyc).
+    const QString file = m_dir->filePath(QStringLiteral("PMS Stage.qlcc"));
+    {
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(PmsLikeShow::xml(QStringLiteral("172.18.2.10"), true));
+    }
+    VenueImport::Source src;
+    QVERIFY(VenueImport::read(file, src));
+    VenueImport::Options opt;
+    opt.universe = 1;
+    VenueRig::Data data = VenueImport::build(src, m_doc, opt, v->reservedIds()).data;
+    data.datum = VenueRig::Datum();
+    const QString pms = v->addVenueFromShow(QStringLiteral("PMS Auditeria"), data);
+    QVERIFY(!pms.isEmpty());
+    QVERIFY(v->setActiveVenue(pms));
+    quint32 relay = Fixture::invalidId();
+    for (const Fixture *fx : m_doc->fixtures())
+        if (fx->name() == QStringLiteral("Ch 3 Relay"))
+            relay = fx->id();
+    QCOMPARE(props->fixturePosition(relay, 0, 0), QVector3D(3800.0f, 760.0f, 0.0f));
+
+    VenueRigDialog page(m_doc, pms, nullptr);
+    page.resize(1024, 640);
+    page.show();
+    QVERIFY(page.lineUpBox() != nullptr && page.lineUpBox()->isVisible());
+    QVERIFY2(page.lineUpText()->text().startsWith(QStringLiteral("Not lined up with this show")),
+             qPrintable(page.lineUpText()->text()));
+    QCOMPARE(page.lineUpButton()->text(), QStringLiteral("Line Up the Room"));
+    QVERIFY(page.lineUpButton()->isEnabled());
+    QVERIFY(!page.downstageField()->isEnabled());           // nothing to measure from yet
+    shoot(&page, QStringLiteral("venue-page-lineup-before"));
+
+    // One click: the room under the show, said in Settings > Units; the tour where it was.
+    page.lineUpButton()->click();
+    const QString said = page.lineUpText()->text();
+    QVERIFY2(said.startsWith(QStringLiteral("Lined up: the room's centre line on the show's, its drape "
+                                            "(Cyclorama 2) on the show's upstage line.")), qPrintable(said));
+    QVERIFY2(said.contains(QStringLiteral("%1 toward stage right").arg(MeasurementUnits::formatLength(3048.0)))
+             && said.contains(QStringLiteral("%1 upstage").arg(MeasurementUnits::formatLength(500.0))),
+             qPrintable(said));
+    QCOMPARE(props->fixturePosition(relay, 0, 0), QVector3D(3800.0f - 3048.0f, 760.0f - 500.0f, 0.0f));
+    QCOMPARE(props->fixturePosition(tour, 0, 0), QVector3D(4000.0f, 5000.0f, 6.0f));
+    QVERIFY(!m_doc->isModified());
+    QVERIFY(page.downstageField()->isEnabled());
+    QCOMPARE(page.downstageField()->text(), MeasurementUnits::formatLength(0.0));
+
+    // The show's drape hangs a foot in front of the room's cyc here: typed in Settings > Units.
+    page.downstageField()->setValue(304.8);
+    QCOMPARE(v->venue(pms).rig.datum.downstage, qint64(305));
+    QCOMPARE(props->fixturePosition(relay, 0, 0), QVector3D(3800.0f - 3048.0f, 760.0f - 805.0f, 0.0f));
+    QCOMPARE(page.downstageField()->text(), MeasurementUnits::formatLength(305.0));
+    shoot(&page, QStringLiteral("venue-page-lineup-after"));
+
+    // A venue of the show's own rig has no room to line up.
+    const QString plain = v->addVenue(QStringLiteral("Lincoln HS"));
+    VenueRigDialog other(m_doc, plain, nullptr);
+    other.show();
+    QVERIFY(!other.lineUpBox()->isVisible());
+}
+
+/* The two definitions PmsLikeShow's role lights need (Test "Focus Spot
+   Three Z" 3ch, Test "ColorSource CYC" 3ch RGB). */
+static void addRoleDefs(Doc *doc)
+{
+    const struct { const char *model, *mode; QLCChannel::Group g[3]; QLCChannel::PrimaryColour c[3]; } defs[] = {
+        { "Focus Spot Three Z", "3ch", { QLCChannel::Pan, QLCChannel::Tilt, QLCChannel::Intensity },
+          { QLCChannel::NoColour, QLCChannel::NoColour, QLCChannel::NoColour } },
+        { "ColorSource CYC", "3ch RGB", { QLCChannel::Intensity, QLCChannel::Intensity, QLCChannel::Intensity },
+          { QLCChannel::Red, QLCChannel::Green, QLCChannel::Blue } } };
+    for (const auto &d : defs)
+    {
+        QLCFixtureDef *def = new QLCFixtureDef();
+        def->setManufacturer(QStringLiteral("Test"));
+        def->setModel(QString::fromLatin1(d.model));
+        QLCFixtureMode *mode = new QLCFixtureMode(def);
+        mode->setName(QString::fromLatin1(d.mode));
+        QLCFixtureHead head;
+        for (int k = 0; k < 3; ++k)
+        {
+            QLCChannel *ch = new QLCChannel();
+            ch->setName(QStringLiteral("Ch %1").arg(k));
+            ch->setGroup(d.g[k]);
+            ch->setColour(d.c[k]);
+            def->addChannel(ch);
+            mode->insertChannel(ch, quint32(k));
+            head.addChannel(quint32(k));
+        }
+        mode->insertHead(-1, head);
+        def->addMode(mode);
+        if (!doc->fixtureDefCache()->addFixtureDef(def))
+            delete def;
+    }
+}
+
+void VenueRigUi_Test::theRolesBoxFillsTheRoles()
+{
+    VenueCorrections *v = venues(m_doc);
+    addRoleDefs(m_doc);
+    m_doc->showTree()->addProduction(QStringLiteral("Dance Hysteria"));
+    MonitorProperties *props = m_doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Feet);
+    props->setGridSize(QVector3D(50.0f, 20.0f, 30.0f));
+    const QString file = m_dir->filePath(QStringLiteral("PMS Stage.qlcc"));
+    {
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(PmsLikeShow::xml(QStringLiteral("172.18.2.10"), false, true));
+    }
+    VenueImport::Source src;
+    QVERIFY(VenueImport::read(file, src));
+    VenueImport::Options opt;
+    opt.universe = 1;
+    const QString pms = v->addVenueFromShow(QStringLiteral("PMS Auditeria"),
+                                            VenueImport::build(src, m_doc, opt, v->reservedIds()).data);
+    QVERIFY(!pms.isEmpty());
+
+    // Not applied: the box says so and Fill Roles waits.
+    {
+        VenueRigDialog page(m_doc, pms, nullptr);
+        page.show();
+        QVERIFY(page.rolesBox()->isVisible());
+        QVERIFY(!page.fillRolesButton()->isEnabled());
+        QVERIFY2(page.fillRolesButton()->toolTip().startsWith(QStringLiteral("Apply PMS Auditeria first")),
+                 qPrintable(page.fillRolesButton()->toolTip()));
+    }
+    QVERIFY(v->setActiveVenue(pms));
+
+    VenueRigDialog page(m_doc, pms, nullptr);
+    page.resize(1024, 640);
+    page.show();
+    QCOMPARE(page.rolesBox()->title(), QStringLiteral("Roles"));
+    QVERIFY2(page.rolesText()->text().startsWith(QStringLiteral("No roles yet.")), qPrintable(page.rolesText()->text()));
+    QCOMPARE(page.fillRolesButton()->text(), QStringLiteral("Fill Roles\u2026"));
+    QVERIFY(page.fillRolesButton()->isEnabled());
+    shoot(&page, QStringLiteral("venue-page-roles-before"));
+
+    QPointer<RoleFillDialog> d = qobject_cast<RoleFillDialog *>(page.openFillRoles());
+    QVERIFY(d != nullptr);
+    QTableWidget *t = d->table();
+    QCOMPARE(t->rowCount(), 8);
+    const int front = d->rowOf(HouseRole::Front);
+    QCOMPARE(t->item(front, RoleFillDialog::RoleCol)->text(), QStringLiteral("Stage Wash Front"));
+    QCOMPARE(t->item(front, RoleFillDialog::LightsCol)->text(), QStringLiteral("3  FOH 1, FOH 2, FOH 3"));
+    QCOMPARE(t->item(front, RoleFillDialog::WhyCol)->text(), QStringLiteral("\"FOH\" in its name"));
+    QVERIFY(d->useBox(front)->isChecked() && d->useBox(front)->isEnabled());
+    QVERIFY(d->flashButton(front)->isEnabled());
+    QCOMPARE(t->item(d->rowOf(HouseRole::Top), RoleFillDialog::WhyCol)->text(),
+             QStringLiteral("over the stage, %1 up").arg(MeasurementUnits::formatLength(6000.0)));
+    // A role the room lacks: said, nothing to tick or flash.
+    const int side = d->rowOf(HouseRole::Side);
+    QCOMPARE(t->item(side, RoleFillDialog::LightsCol)->text(), QStringLiteral("none in this room"));
+    QVERIFY(!d->useBox(side)->isChecked() && !d->useBox(side)->isEnabled());
+    QVERIFY(!d->flashButton(side)->isEnabled());
+    QVERIFY2(d->notUsedLabel()->text().startsWith(QStringLiteral("Not used (6): Ch 1 Relay (a power relay")),
+             qPrintable(d->notUsedLabel()->text()));
+    QVERIFY(!d->editButton()->isEnabled());            // no role group yet
+    d->flashButton(front)->click();
+    d->resize(1024, 640);
+    shoot(d, QStringLiteral("role-fill-before"));
+
+    // He unticks Stage Wash Top; one click fills the rest and makes the cues.
+    d->useBox(d->rowOf(HouseRole::Top))->setChecked(false);
+    QVERIFY(d->fillRoles());
+    // The rows rebuilt after the fill leave no old Use tick or Flash button
+    // drawn over the Why column (the 1440/1920 shots showed two sets).
+    {
+        int flashes = 0, ticks = 0;
+        for (const QPushButton *b : t->findChildren<QPushButton *>())
+            if (b->objectName().startsWith(QStringLiteral("rfFlash")) && b->isVisibleTo(t))
+                ++flashes;
+        for (const QCheckBox *c : t->findChildren<QCheckBox *>())
+            if (c->objectName().startsWith(QStringLiteral("rfUse")) && c->isVisibleTo(t))
+                ++ticks;
+        QCOMPARE(flashes, int(HouseRole::roles().size()));
+        QCOMPARE(ticks, int(HouseRole::roles().size()));
+    }
+    QVERIFY2(d->statusLabel()->text().startsWith(QStringLiteral("Filled 4 role(s) in PMS Auditeria. Made 8 role "
+                                                                "group(s), 4 palette(s), 6 standard cue(s), 6 Global hit(s).")),
+             qPrintable(d->statusLabel()->text()));
+    QCOMPARE(HouseRole::group(m_doc, HouseRole::Front)->fixtureList().size(), 3);
+    QVERIFY(HouseRole::group(m_doc, HouseRole::Top)->fixtureList().isEmpty());
+    QCOMPARE(m_doc->showTree()->reusableCues().size(), 6);
+    QApplication::processEvents();
+    QVERIFY2(page.rolesText()->text().startsWith(QStringLiteral("Lights in PMS Auditeria: House Lights 2, Stage Wash Front 3,")),
+             qPrintable(page.rolesText()->text()));
+    // The rows now say where each light is.
+    QCOMPARE(t->item(front, RoleFillDialog::WhyCol)->text(), QStringLiteral("in Stage Wash Front already"));
+    t->setCurrentCell(front, 0);
+    QVERIFY(d->editButton()->isEnabled());
+    shoot(d, QStringLiteral("role-fill-after"));
+    shoot(&page, QStringLiteral("venue-page-roles-after"));
+    delete d;
+}
+
+void VenueRigUi_Test::aVenueFromAShowWithEveryUniverseInUse()
+{
+    VenueCorrections *v = venues(m_doc);
+    for (quint32 u = 0; u < m_doc->inputOutputMap()->universesCount(); ++u)
+        dimmer(m_doc, QStringLiteral("Tour %1").arg(u + 1), u, 0);
+    m_doc->resetModified();
+    QWidget window;
+    VenueFromShowDialog d(m_doc, QStringLiteral("PMS Auditeria"), &window);
+    d.show();
+    QVERIFY(d.setFile(pmsFile(m_dir)));
+
+    // None free: nothing chosen for him, and nothing can be made.
+    QCOMPARE(d.universeBox()->currentData().toUInt(), uint(UINT_MAX));
+    QCOMPARE(d.universeBox()->currentText(), QString::fromUtf8("Choose a universe\342\200\246"));
+    QVERIFY(!d.makeButton()->isEnabled());
+    QCOMPARE(d.makeButton()->text(), QStringLiteral("Make Venue (Choose a universe)"));
+    QVERIFY(d.summaryLabel()->text().contains(QStringLiteral("every one has the show's fixtures on it now")));
+    QVERIFY(!d.universeConfirm()->isVisible());
+
+    // A universe with the show's fixtures: only on a tick that says what it does.
+    d.universeBox()->setCurrentIndex(d.universeBox()->findData(1u));
+    QVERIFY(d.universeConfirm()->isVisible());
+    QCOMPARE(d.universeConfirm()->text(),
+             QStringLiteral("Use it anyway: it has 1 of the show's fixtures, and this replaces the show's output "
+                            "for U2 while the venue is applied"));
+    QVERIFY(!d.makeButton()->isEnabled());
+    QCOMPARE(d.makeButton()->text(), QStringLiteral("Make Venue (Confirm the universe: it has the show's fixtures)"));
+    shoot(&d, QStringLiteral("venue-from-show-universe-in-use"));
+    d.universeConfirm()->setChecked(true);
+    d.groupTable()->setConfirmed(0, false);
+    QVERIFY(d.makeButton()->isEnabled());
+    // Another universe: confirmed again, for itself.
+    d.universeBox()->setCurrentIndex(d.universeBox()->findData(2u));
+    QVERIFY(!d.universeConfirm()->isChecked());
+    QVERIFY(!d.makeButton()->isEnabled());
+    QVERIFY(v->venueNames().isEmpty());
 }
 
 QTEST_MAIN(VenueRigUi_Test)

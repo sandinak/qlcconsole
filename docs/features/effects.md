@@ -29,28 +29,47 @@ Each setting has a slider and, beside it, its number. Click the number
 and type an exact value, in the setting's own units (a rate in cycles a
 second, a level from 0 to 1); **Return** sets it and the slider follows.
 
-Open it from any of three places:
+It is always the **Workbench's editor pane** — docked in the Show Tree in
+place of the cue's page, or in Build — never a window of its own. It comes
+in two shapes: **on a layer**, playing on that layer's lights, and on the
+**bench**, playing on the **Try on ▾** groups (remembered between
+sessions) for an effect that has no home yet.
 
-- **On a Show Tree layer.** Right-click a layer and choose **Design
-  effect…**, or use **Design Effect…** in the ⋯ menu of a layer's Effect
-  row. The designer plays on that layer's fixtures. The layer's own colour
-  and dimmer play under the effect, so it looks as it will in the cue.
-  **In Context** keeps the rest of the cue playing; **Solo** plays only the
-  effect.
-- **Build ▸ Effects** (Everything view; the Library's **Effects** heading in the qlcconsole view). **+ New**, or click an effect palette: the
-  designer opens in the Workbench's editor pane, on the **bench**
-  described next. Right-click an effect for the palette menu it has everywhere:
-  Edit Effect, Runs ▸, Used By ▸, Move to Folder ▸, Duplicate, Rename and
-  Delete Palette…. See [Making effects](build.md#making-effects).
-- Build ▸ Effects (in the qlcconsole view, the Library's Effects) is effects' one home: no window of their own any more.
-  **Try on ▾** on the bench picks the groups it plays on, and it
-  remembers them.
+Open it from any of these places:
+
+- **On a Show Tree layer.** Right-click the layer → **Design Effect…**,
+  the ⋯ menu of its **Effect** row → **Design (a New) Effect…**, or **✎**
+  on that row. The Workbench docks in place of the cue's page and the
+  designer fills its editor pane, playing on that layer's fixtures. The
+  layer's own colour and dimmer play under the effect, so it looks as it
+  will in the cue. **In Context** keeps the rest of the cue playing;
+  **Solo** plays that layer alone — the same Solo as the Workbench
+  header's, so the two never disagree. While it designs, the designer takes
+  the width the layers list was using (the split you set comes back when
+  you leave), and every control shows without scrolling sideways, down to
+  a 1024x640 window. **↩ Show Tree** puts the page back.
+- **The Library's effect palettes** (qlcconsole view). **+ Palette ▸
+  Effect** opens the designer on the bench: pick an effect, watch it on the
+  lights, then **Save in This Show…** names and files it. Nothing is made
+  until you keep it. Right-click an effect palette → **Edit Effect** opens
+  the designer on that palette, where **Update “name”** writes the design
+  back into it. (Every other palette type opens in the Look Editor, as
+  before.)
+- **Build ▸ Effects** (Everything view). **+ New**, or click an effect
+  palette: the same designer, on the bench. Right-click an effect for the
+  palette menu it has everywhere: Edit Effect, Runs ▸, Used By ▸, Move to
+  Folder ▸, Duplicate, Rename and Delete Palette…. See
+  [Making effects](build.md#making-effects).
+- **The Workbench's + Effect ▾ → Effect Palette…**. On a Show Tree cue it
+  designs the **selected layer's** effect, beside the effects that layer
+  already has; in a Build collection or scene it is the bench, and
+  **Make a Layer ▾** puts what you design there.
 
 The designer works on a copy, so nothing in the show changes until you
 pick one of these. **While the effect plays** — in a cue on stage, a
 scene in Build — your changes show on the rig at once (speed, size,
-colours, any setting, another effect picked); **Cancel** puts it back as
-it was, **Update** keeps them.
+colours, any setting, another effect picked); **leaving** the designer
+puts it back as it was, **Update** keeps them.
 
 - **Keep on This Layer** (on a layer): a one-off for that layer, named
   after the effect and the cue ("Color Chase · 0.0.3 Announcer
@@ -78,11 +97,13 @@ it was, **Update** keeps them.
   browser's presets on this computer (**Mine**), and the palette then
   plays that effect. An effect of the same name is replaced only if you
   say so. To take it to another computer, use **Export…**.
-- **Cancel** (or closing the window) throws the copy away. The show is
-  left as it was, and a show that was saved stays saved. On the bench in
-  Build, **Esc** goes back to the scene you came from and asks first if
-  the effect hasn't been kept
-  ([Backing out](build.md#backing-out-esc)).
+- **↩** (the Workbench's back) and **Esc** leave the designer and throw
+  the copy away. The show is left as it was, and a show that was saved
+  stays saved. A design nobody has kept is never dropped in silence: they
+  ask first (**Keep designing** / **Leave**), and so does clicking another
+  layer, another row or another cue while you are designing
+  ([Backing out](build.md#backing-out-esc)). Leaving the tab drops the
+  draft, as closing a window did.
 
 ### Where an effect came from
 
@@ -168,6 +189,13 @@ look's level: a Breathe (5% to 100%) on a look at 20% breathes between
 1% and 20%. On a light without a dimmer it scales the look's colour,
 white included.
 
+A light's white, amber or UV emitters are not a dimmer. A wash of RGB and
+white with no dimmer channel (an RGBW par, a bar of colour and white
+pixels) fades in its colour the way an RGB-only wash does, in a straight
+line: half the effect's level is half the light. Before 0.4.13 those
+lights were taken to have a dimmer and their mid-levels came out darker,
+a quarter at half, so check the fades you set on them.
+
 An effect written to run once (a wand sweep) starts on **Once**, with its
 own end. It can loop too: each run starts again from the beginning.
 
@@ -228,7 +256,7 @@ previews.
 | **Spatial Gradient** | A gradient laid across the rig by where each fixture really is (its 3D position), at a direction you set on a compass |
 | **Spell Spread** | The look's colour reaches each light in turn, out from the look's Aim target or in from a side of the stage; lights not yet reached keep what the cue under them gives |
 | **Warm Cool** | Alternates warm (white) and cool (blue) across the fixtures |
-| **Amber Pulse** / **UV Pulse** | A phase-shifted pulse or chase on the amber / UV emitters |
+| **Amber Pulse** / **UV Pulse** | A phase-shifted pulse or chase on the amber / UV emitters; Amber Pulse's **Variation** wanders each head on its own, like a candle |
 
 ### Spell Spread
 
@@ -294,16 +322,25 @@ colour. Once the look has stopped, starting it again spreads it again.
 
 | Effect | What it does |
 |---|---|
-| **Candle Flicker** | Organic per-fixture brightness flicker around the look's own level |
+| **Candle Flicker** | Organic brightness flicker around the look's own level, each fixture and each pixel of a bar on its own |
 | **Crackle** | Fixtures pulse up at random in their own colour and fade back to a rest level |
 | **Dimmer Phaser** | A waveform intensity chase with phase spread |
-| **Firelight** | Warm flickering fire colours, each fixture on its own |
+| **Firelight** | Warm flickering fire colours, each fixture and each pixel of a bar on its own |
 | **Fire Spread** | The stage catches fire from the look's Aim target and the fire spreads out until everything burns |
 | **Lightning** | Random storm flashes across the rig |
+| **Lightning Spread** | Lightning from the look's Aim target: one blast out in every direction that flickers out, or a static generator's arcs crawling out from the centre |
 | **Sparkle** | Random fixtures flash and fade like stars |
 | **Spotlight Chase** | A hot spot chases across the rig, with a dimmer trail |
 | **Wave** | A travelling sine wave across the fixtures |
 | **Native Strobe** | The fixture's own shutter strobe |
+
+On a wash with no dimmer channel, a **Spotlight Chase** with no colour of
+its own brightens and dims the colour already on each light: everything
+below it is scaled by the chase, the cue, the look's own colour, layers
+placed above its own in the list, and a Workbench preview playing there
+too. It never adds white or lights an emitter that is off. On a channel
+that holds its last value (forced LTP), it scales only the look's own
+colour, or leaves the light as it is.
 
 **Crackle** rests every fixture at a quiet level and, at random moments,
 snaps one up to the look's own level in the look's own colour, then fades it
@@ -330,8 +367,17 @@ nothing pulses.
 point catches first and the fire runs outward across the floor at an even
 speed, so a head twice as far away catches twice as late. As each head
 catches it flares, brighter and whiter, and within a second settles into
-Firelight's flicker. Once the whole rig has caught it keeps burning for as
-long as the look plays. Until the fire reaches a head, that head is dark.
+Firelight's flicker, each head and each pixel of a bar flickering on its
+own, so the burning rig reads as flames, not bands. Once the whole rig has caught it keeps burning for as
+long as the look plays.
+
+**It burns over what's there.** Until the fire reaches a head, Fire Spread
+leaves that head alone: it shows whatever is under it, the layers below or
+the look's own Colour and Dimmer. Where the fire is, the fire lays over
+it. Over black, nothing lit under it, a head stays dark until the fire
+reaches it. To keep the stage dark before the fire, give the look no
+Colour or Dimmer of its own above the effect (a Colour look under the
+effect is the effect's own and doesn't light anything before the fire).
 
 The point is the look's **Aim target**, the same one the Spread row's
 *out from the target* uses, so there is no setting for it: pick it the way
@@ -354,21 +400,79 @@ lantern in its Effect mode takes the fire's colour and level; its effect,
 speed and palette channels are left as they are. A relay, such as a silk
 flame's, switches on as the fire catches it and stays on: a flicker would
 chatter it. A pixel bar burns pixel by pixel as the fire crosses it, and
-each pixel is dark until the fire reaches it. On a pixel bar whose one
-dimmer serves all its pixels, a pixel the fire hasn't reached shows
-whatever is under the effect instead (that dimmer dark would darken the
-whole bar), which is dark when the look has no Colour look.
+each pixel shows what is under it until the fire reaches it.
 
 To bring a colour in the same way without the fire, use
 [Spell Spread](#spell-spread).
+
+**A front in one colour, the fire behind in another.** A fire is often played as a line of hot colour sweeping the stage with
+the burn following on: a white-hot or blue edge with red behind it, or a
+green spell's front with the stage left smouldering orange. **Colours:
+Front and Behind** does that with the look's own colours, so the fire
+can match the show's palette instead of Firelight's.
+
+- **Colour 1 is the front.** As the front reaches a head, the head snaps
+  to it, with the Flare.
+- **Colour 2 is the backfill.** A second front follows from the same
+  point, **Front Width** seconds behind. As it reaches a head, the head
+  crossfades into colour 2 and keeps burning there, flickering in level
+  like the fire. Turn **Flicker Behind** off for a steady backfill.
+- **One colour:** the front is that colour and the fire burns behind it.
+- **No colour:** it is plain Fire.
+
+The colours are the effect's own Colour looks (put them under the effect
+in the look's list, front first), else the look's. Front Width sets how
+deep the band of front colour is: at an even spread speed, a wider front
+is a deeper band across the floor. Edge makes the backfill's line ragged
+too, in its own way, but never so early that a head skips the front
+colour.
+
+To play a fire in two colours:
+
+1. Pick **Fire Spread** as the layer's effect, and set **Colours** to
+   **Front and Behind**.
+2. Click the **Front** swatch under the setting and pick the front's
+   colour, then the **Behind** swatch for the backfill's. Each is a Colour
+   look under the effect in the list (the swatch makes it, or changes it),
+   one undo step; an empty swatch shows **+**. The swatch's tooltip says when
+   other scenes or cues play the same Colour look ("Also used in 3 cues"),
+   since changing it changes them too. In the Show Tree's effect page the
+   same swatches set the layer's own colours. You can also add the Colour
+   looks yourself, front first.
+3. Set **Front Width** to how long each head holds the front's colour.
+
+Change **Colours** or **Front Width** while the effect is playing and it
+cuts over at once: heads already burning jump to what the new setting
+gives them, without a fade. Set them before the cue runs.
+
+**Intensity** sets how bright the fire is, from 0 to 100% (100% to
+start): at 50% every head burns half as bright. It scales only the fire's
+own light: a head the fire hasn't reached keeps what is under it. A relay
+stays on unless Intensity is 0%. A Dimmer look placed under the effect
+sets the fire's level the same way, and the two multiply. Both work in
+either Colours setting.
+
+A head that can't show colour keeps the plain fire. A dimmer flickers in
+level as before, and a relay switches on as the front reaches it. A colour
+wheel goes to its nearest slot for each colour, the front's and then the
+backfill's, and never stops between slots. A moving head takes colour and
+dimmer only.
 
 The spread is how the effect opens. It isn't a cycle. On **Runs: Loop**
 (the default) the fire spreads once from the start and then burns. It
 never starts again from the point, and the next cue that keeps the same
 effect keeps it burning. Once the look has stopped, starting it again lights
 it again from the point.
-**Once** burns for one **Length** (auto takes the cue's time), then
-**Hold** freezes the last frame or **Release** lets go.
+
+**Keeping the fire as it ends.** To have the fire spread once and then
+stay on stage as it stands, set **Runs** to **Once** and **At the end**
+to **Hold** (the default for Once). With **Length** on auto, Once to Hold runs
+until the fire has reached every head and settled, however long the
+spread takes, and then holds that last frame. It holds until the cue
+is released, you GO to a cue without the effect, or you use **Stop all**
+or the emergency stop (**All Off**), which clear it at once. **Release**
+instead lets go at the end of the cue's time, as before. A set **Length** ends the run at that time
+instead.
 
 | Setting | Does |
 |---|---|
@@ -376,10 +480,82 @@ it again from the point.
 | **Spread Time** | Seconds for the fire to reach the farthest head (8) |
 | **Edge** | How ragged the front is: 0 is a hard line; up to 1, heads catch a little early or late at random and kindle with a faint ember just before (0.3) |
 | **Flare** | How bright and white a head flares as it catches (0.6) |
+| **Colours** | **Fire**, the fire's own colours (the default); or **Front and Behind**, the look's first colour as the front and its second as the backfill behind it |
+| **Front Width** | Front and Behind: seconds each head holds the front's colour before the backfill reaches it (1.5; 0.1 to 20) |
+| **Flicker Behind** | Front and Behind: the backfill flickers in level like the fire; Off holds it steady (On). A fire backfill (one colour) always flickers |
 | **Flicker Speed** | How fast the fire flickers, as Firelight's (1) |
-| **Intensity** | Overall brightness (1) |
+| **Intensity** | How bright the fire is, 0 to 100%; scales only the fire's own light (100%) |
 | **Coolness** | Shifts the fire toward blue-white: 0 fire, 1 ice (0) |
 | **Seed** | The same seed gives the same fire every run (1) |
+
+### Lightning Spread
+
+**Lightning Spread** is lightning from one point, the look's **Aim
+target** (centre stage with no Aim look), the same point
+[Fire Spread](#fire-spread) starts from. **Mode** picks one of two ways
+to play it.
+
+**One Burst** is a single blast. A front races out from the point in
+every direction at once, so a head twice as far away is hit twice as
+late, but the whole rig is hit in a fraction of a second (**Burst
+Time**). Each head flashes to full the moment it is hit, then flickers
+out the way lightning does: the strike dies away, the head strikes again
+once or twice at uneven gaps, weaker each time, and goes out. The
+flicker is different on every head and the same on every run, because the
+**Seed** sets it. When the last head is out the effect is at rest: it
+leaves each head to what is under it, which is dark over black.
+
+**Static Generator** keeps going, like the arcs of a static generator.
+The heads nearest the point never go dark; they glow, jagged, at the
+**Core Glow**. Every so often, at uneven gaps (**Rate** a second on
+average), an arc crawls out from the centre through a random few heads,
+flickering on each as it passes and weaker the further it goes. No arc
+goes past the **Reach**, measured from the nearest head to the farthest:
+at 50%, the far half of the rig is never touched.
+
+To blast the stage with lightning from one point:
+
+1. Put the group that holds the whole rig on a layer.
+2. Pick **Lightning Spread** as its effect.
+3. Add an **Aim** look at the point the lightning comes from.
+4. For one blast that ends, set **Runs** to **Once**. For arcs that keep
+   crawling, set **Mode** to **Static Generator**.
+
+The colour is the effect's own Colour look (put it under the effect in
+the look's list), else the look's colour, else a cold, slightly blue
+white. With **Strike** on **White-Hot** (the default), each strike burns
+white at its core and a cold blue at its edge as it dies away, then
+fades out in that colour: a red look gives white strikes with a blue
+edge and a red afterglow. **Look's Colour** keeps every level in the
+colour. A colour wheel keeps the look's slot either way, so a flicker
+never turns the wheel. Each kind of head shows it its own way. A dimmer flickers in
+level. An RGB par flickers in the colour. A moving head takes colour and
+dimmer only and never moves. On a colour wheel it holds the nearest slot
+and flickers on its dimmer. A pixel bar is hit pixel by pixel. A relay,
+such as a silk flame's, is left alone, because a flicker would chatter
+it. The distances come from where the rig stands in the 2D plan; heads
+that aren't placed stand in one spot and are hit together.
+
+**How it ends.** A burst on **Runs: Once** (At the end: Hold, Length on
+auto) ends when the last head has flickered out, and holds that rest
+until the cue is released. On **Runs: Loop** (the
+default) it bursts once when the cue starts and then stays at rest;
+start the cue again for another blast. A Static Generator plays until the
+cue lets it go.
+
+| Setting | Does |
+|---|---|
+| **Mode** | **One Burst**, a single blast that flickers out (the default); or **Static Generator**, arcs crawling out from the centre again and again |
+| **Burst Time** | One Burst: seconds for the blast to reach the farthest head (0.3) |
+| **Edge** | One Burst: how jagged the blast's front is; 0 is a clean ring, up to 1 heads are hit a little early or late at random (0.4) |
+| **Flicker Out** | One Burst: seconds each head flickers before it is out (1.5) |
+| **Strikes** | One Burst: the most strikes a head flickers with, the first and its re-strikes; some heads get fewer (3) |
+| **Rate** | Static Generator: arcs a second, on average, at uneven gaps (4) |
+| **Reach** | Static Generator: how far out the arcs go, of the way from the nearest head to the farthest (60%) |
+| **Crawl Time** | Static Generator: seconds an arc takes to crawl out to the Reach (0.3) |
+| **Core Glow** | Static Generator: how bright the heads at the centre glow between arcs; they never go dark (25%) |
+| **Intensity** | How bright the lightning is, 0 to 100%; a Dimmer look under the effect scales it too (100%) |
+| **Seed** | The same seed gives the same lightning every run (1) |
 
 ## Position (moving heads)
 
@@ -700,8 +876,8 @@ beat** chooses how the beat shows: a **Blink**, a **Bar across each beat**
 beat**, and **Show the beat** chooses when: **Only while something on it
 plays** (the default: a look, chase or effect on that master, or on one
 following it, is running), or **Always**. Click one to open this window at
-that master. **Settings ▸ Appearance ▸ Show the speed masters** turns them
-off. With more than eight in use the names are
+that master. Right-click the footer and untick **Speed Masters** to put
+them away (the same as **Settings ▸ Appearance ▸ Show the speed masters**). With more than eight in use the names are
 shortened (an unnamed one shows its number, "S9"); the tooltip has it all.
 
 **What runs on a master** — choose **Speed** in any of these; the
@@ -808,8 +984,15 @@ so neither covers the other.
   drop them in, or **+ Effect ▾ ▸ Effect Palette…** in the Workbench. Drag a
   look's row to change the order (lower wins where two set the same
   channel; ⌥ copies).
+- **Which colours an effect plays** is said in one line at the top of its
+  settings: *the Colour looks under this effect*, else *the look's own
+  colour* (no Colour look under the effect), else *its own* colours. It
+  changes as you add or remove a Colour look. An effect that takes no
+  colours has no line.
 - **An effect's own colour or dimmer** sits under it in the list and stays
-  with it.
+  with it. Each effect's block of settings has a faint tint behind it, a
+  shade different from the next effect's, so you can see where one begins
+  and ends.
 - **Moving a look to another layer**: drag its row onto the layer in the
   Workbench (⌥ copies), one undo step. Within one layer of a cue the
   looks play in their kind's order.

@@ -338,6 +338,74 @@ LATER, with MTC out if ever.
 stock Audio function already on the timeline; Ableton Link / beat clock;
 OSCQuery; chasing reverse LTC (open TODO, separate).
 
+### 2.4a Two ways it is used (Branson, 2026-11-17)
+
+1. **Run to the music, or to the studio's timecode.** Cue lists laid out
+   by song as clips over the song's audio on the timeline. In rehearsal
+   the timeline's own clock runs them (P2). In the room, mute the song's
+   audio track and follow the timecode generator (Logic's MTC): outside
+   timecode wins (Q218), the clips still show where each cue sits, and
+   the same cue times fire. Needs: the Show follows outside timecode with
+   its audio track muted and nothing else changing; the clip's ticks
+   track the incoming time. Check that a muted audio track never seeks or
+   plays while chasing.
+2. **Cue practice for a student, at home.** The same laid-out show,
+   played back with the song, does **not** fire the cues itself: it shows
+   the student when to call each one -- the next cue's name and call, a
+   countdown into it, the standby before it -- and the student presses GO
+   (keyboard, pad, web remote). Each GO fires the cue as usual (seen in
+   the Rig Overview / virtual stage, outputs as the show has them; at
+   home, none) and is marked early or late against the laid-out time.
+   At the end of a song: each cue's early/late, no grade. Attaches to
+   Teaching / the Student level (Q249) and the course; no new playback
+   path -- the timeline's clock is read, the GO is the One GO path.
+   To decide when built: the countdown length and standby window; whether
+   a missed cue fires itself after a grace time or waits; how a late GO
+   that skips a cue is shown.
+
+### 2.4b Cue practice as a game (Branson, 2026-11-17)
+
+Make practice something a student plays: **the cue lane**. The song plays;
+each cue comes toward a hit line on a lane, early enough to read (its
+number, name and call; the section it opens drawn as a band; its look's
+colour on the marker). The student presses GO as it crosses the line.
+
+- **Timing windows** around the laid-out time, e.g. on time (within
+  ±100 ms), close (±250 ms), early or late (beyond), missed (no GO before
+  the next cue's window). Points per window, a streak for cues in a row on
+  time, a best score per song saved with the student's practice, not the
+  show.
+- **Catch the classic desk mistakes**, each named on screen and in the
+  end-of-song list: a **double tap** (a second GO inside the double-GO
+  guard, ShowControl::goGuardMs, Q233 -- held there as in the real show,
+  and counted), a GO with **no cue due** (a stray press), a **skipped cue**
+  (a late GO that lands after the next cue's time), a **held** GO where the
+  cue wants a tap.
+- **Difficulty:** Student level shows the standby and the countdown; a
+  harder level hides the countdown and leaves only the standby call, as a
+  real stage manager would give it; hardest: no lane, the call only.
+- **Its own look.** An original design built from the show's own data
+  (cue numbers, calls, look colours, sections), styled like the rest of
+  qlcconsole. Rhythm games are the genre reference only: no game's name,
+  art, layout, sounds or scoring terms are copied.
+- Same rules as 2.4a: the GO is the One GO path, so what the student fires
+  is what the show fires; outputs as the show has them (none at home).
+
+### 2.4c The double-GO guard and laid-out cues; where practice lives (2026-11-17)
+
+- The guard (Q233, ShowControl::run rules) holds only a *commanded* GO /
+  Back / Sub GO / Stop on the *same list* within goGuardMs (1.0 s default)
+  of the last one carried out. Follow cues, timecode GOs and other lists
+  are never held. **With clips:** where the laid-out time of the next cue
+  is closer than the window, the guard's window for that GO shrinks to the
+  gap (less a margin), so a designed quick GO plays and a double tap is
+  still caught everywhere else. Build with P1; tests in showcontrol_test.
+- **Practice lives in the tool** (Branson asked: unique or tied in): a mode
+  of the timeline / Run ("Practice this song"), the cue lane as its own
+  view, not a separate app and not a new top-level tab. Same GO path and
+  guard, same show file, same pads/keys/phone page. Scores per student,
+  outside the show file.
+
 ### 2.5 One source of truth
 
 **Recommendation: the Show Tree's cue times (section starts + offsets +

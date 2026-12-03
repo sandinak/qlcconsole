@@ -19,13 +19,16 @@
 #define PATCHUNDO_H
 
 #include <QObject>
+#include "universe.h"
 #include "qlcengine_export.h"
 #include <QString>
 #include <QVariant>
 #include <QList>
 #include <QMap>
+#include <climits>
 
 class InputOutputMap;
+class QLCIOPlugin;
 
 /**
  * One step of undo for patching.
@@ -85,6 +88,18 @@ public:
         /** False means "there was no patch here", which restores as a clear
             rather than as a patch to an empty plugin. */
         bool present;
+        /** An output leg that was pending (its interface away or held): its
+            identity, so undo puts it back pending, never as a deleted leg
+            (line is invalid then). */
+        bool pending = false;
+        QLCIOPlugin *pendingPlugin = nullptr;
+        QString pendingUid;
+        quint32 pendingLine = UINT_MAX;
+        QString pendingNetwork;
+        bool pendingByNumber = false;
+        int holdKind = 0;                   //!< OutputPatch::HoldKind
+        QString heldReason;
+        QString reconnectHeld;
     };
 
     /** Everything about one universe that patching can change. */
@@ -97,6 +112,10 @@ public:
         Patch input;
         QList<Patch> outputs;
         Patch feedback;
+        /** Output patches kept offline (a room output whose network is not
+            here yet, Universe::offlinePatches()): they are in no live or
+            pending leg, so they are held whole and put back exactly. */
+        QList<Universe::OfflinePatch> offlineOutputs;
     };
 
     /**
@@ -135,6 +154,7 @@ signals:
 private:
     State captureOne(quint32 universe) const;
     void restoreOne(const State &state);
+    void restorePending(quint32 universe, int index, const Patch &p);
     /** Make the universe list match what was held, from the end inwards. */
     void restoreUniverseList();
 

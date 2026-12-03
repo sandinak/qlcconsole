@@ -22,6 +22,7 @@
 
 #include <QDateTime>
 #include <QObject>
+#include <QHash>
 #include <QString>
 #include <QSet>
 #include <QList>
@@ -180,6 +181,11 @@ public:
      *********************************************************************/
 public:
     QStringList venueNames() const;
+    /** The one venue whose recorded room output (its patch's target
+     *  addresses) this machine reaches now, by a connected route
+     *  (NetworkRoute::checkRoute, a tunnel never counts): the room it is in.
+     *  Empty when none is reached, or more than one is (board Q294). */
+    QString roomReached() const;
     bool hasVenue(const QString &name) const;
     Venue venue(const QString &name) const;
 
@@ -207,6 +213,15 @@ public:
      *  the rig is the show's calibration with this venue's on top -- and
      *  remember it in the sidecar. */
     bool setActiveVenue(const QString &name);
+    /** A head whose pan turn the last setActiveVenue() changed (a venue
+     *  keeps its own turns): the views say so. */
+    struct TurnChange { quint32 fixtureId; int from; int to; };
+    QList<TurnChange> lastTurnChanges() const { return m_turnChanges; }
+    /** Heads whose venue turn waits for Design (review 0.4.10, M4):
+     *  applying a venue never swings a head in Operate, so a turn it keeps
+     *  that differs from the head's now is put on when the show goes to
+     *  Design, and said both times. fixture id -> the turn it waits for. */
+    QHash<quint32, int> deferredTurns() const { return m_deferredTurns; }
 
     /** When @p name's corrections last changed (else when it was made). */
     QDateTime lastChanged(const QString &name) const;
@@ -351,6 +366,8 @@ public:
     bool isVenueFixture(quint32 id) const { return m_rig->isVenueFixture(id); }
     /** A house fixture of some venue uses @p id: a new show fixture skips it. */
     bool isReservedFixtureId(quint32 id) const { return m_rig->isReservedId(id); }
+    /** Every venue's house fixture ids (new show fixtures skip them). */
+    QSet<quint32> reservedIds() const;
     /** @p address (zero-based) in @p universe is kept by the venue applied. */
     bool isNotOurs(quint32 universe, quint32 address) const;
 
@@ -367,6 +384,35 @@ public:
     /** The venue applied forgets its patch: the show's own goes back on. */
     bool forgetPatch(QString *why = nullptr);
     bool hasPatch(const QString &name) const { return !venue(name).rig.patch.isEmpty(); }
+
+    /** New Venue from a Show (docs/design/VENUE_FROM_SHOW.md): venue @p name
+     *  made with @p rig (VenueImport::build()), not applied. Empty, with
+     *  @p why, when the name is taken or empty. */
+    QString addVenueFromShow(const QString &name, const VenueRig::Data &rig, QString *why = nullptr);
+    /** The output of venue @p name's own universe in that room (empty: none
+     *  yet); put on at once when it is applied. */
+    bool setRoomOutput(const QString &name, const QList<Universe::OfflinePatch> &output, QString *why = nullptr);
+    /** Venue @p name's room groups (VenueRig::Room::groups, by index) to
+     *  fill the show's groups given: they become fills, on the rig at once
+     *  when it is applied. How many were matched. */
+    int matchRoomGroups(const QString &name, const QMap<int, quint32> &matches);
+    /** Line venue @p name's room up under the show by @p datum
+     *  (docs/design/VENUE_ROLES_DATUM.md section 2): kept in its file and, when
+     *  it is applied, its house rig moved at once; the show's rig never
+     *  moves and the show is not modified. */
+    bool setDatum(const QString &name, const VenueRig::Datum &datum, QString *why = nullptr);
+    /** Line Up the Room: read the room's show file again (@p path, else
+     *  roomFile()) and line the room up on its centre line and its upstage
+     *  line (its cyc), as New Venue from a Show does. False with @p why
+     *  when the file is not found or has no plot. */
+    bool lineUpRoom(const QString &name, const QString &path = QString(), QString *why = nullptr);
+    /** The room's show file of venue @p name where it still is (beside the
+     *  show); empty when it is not found. */
+    QString roomFile(const QString &name) const;
+    /** Undo of New Venue from a Show: venue @p name off the rig and removed,
+     *  and @p previous (the venue applied before it was made; empty: None)
+     *  applied again. */
+    bool undoVenueFromShow(const QString &name, const QString &previous);
 
     /** What @p name keeps for the room; applied at once if it is on. */
     bool setNotOurs(const QString &name, const QList<VenueRig::NotOurs> &notOurs, QString *why = nullptr);
@@ -431,6 +477,21 @@ private:
 
     VenueRig *m_rig = nullptr;
     class QTimer *m_rigTimer = nullptr;
+    QList<TurnChange> m_turnChanges;
+    QHash<quint32, int> m_deferredTurns;
+    /** A venue switched in Operate: the standard cues' plan waits for
+       Design (a role empty when they were planned plays nothing till then). */
+    bool m_roleBakeWaits = false;
+    /** The live turn each waiting head had when its turn was put off: a
+     *  head found on another is one turned by hand since (M-B). */
+    QHash<quint32, int> m_deferredLive;
+    /** A head turned by hand while a turn waits for it: the hand's turn
+     *  stands and nothing waits any more (review 0.4.10 verify, M-B). */
+    void noteHandTurn(quint32 fid);
+    /** The show is in Design: the turns that waited go on now, said. */
+    void applyDeferredTurns();
+    /** @p c with the turn a head waits for in place of the one it has. */
+    RigCalibration withDeferredTurn(quint32 fid, RigCalibration c) const;
 };
 
 /** @} */

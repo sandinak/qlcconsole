@@ -31,9 +31,11 @@
 #include <algorithm>
 
 #include "showtreecontroller.h"
+#include "genericfader.h"
 #include "presses.h"
 #include "blocking.h"
 #include "showcontrol.h"
+#include "chaserrunner.h"
 #include "paletteops.h"
 #include "monitorproperties.h"
 #include "stagetarget.h"
@@ -690,6 +692,7 @@ bool ShowTreeController::edit(const QString &label,
         if (!change(work))
             return false;
         normalizeLooks(work);
+        m_clashKeys << rekeySections(m_productions, work);
         resolveAllTimecodes(work);
         syncReusables(m_productions, work);
         ownOneOffs(work, &m_productions, &layersBefore, &cuesBefore);
@@ -708,6 +711,7 @@ bool ShowTreeController::edit(const QString &label,
     if (!change(work))
         return false;
     normalizeLooks(work);
+    m_clashKeys << rekeySections(m_productions, work);   // a song's number edited: its name, start and note follow
     resolveAllTimecodes(work);          // Q198: cues timed from a section follow it
 
     // A reusable's use edited: every use (P4).
@@ -727,7 +731,20 @@ bool ShowTreeController::edit(const QString &label,
     emit changed();
     if (notesBefore != m_notes.count())
         emit notesChanged();
+    flushClashes();
     return true;
+}
+
+void ShowTreeController::flushClashes()
+{
+    if (m_clashKeys.isEmpty())
+        return;
+    QStringList keys;
+    for (const QString &k : m_clashKeys)
+        if (!keys.contains(k))
+            keys << k;
+    m_clashKeys.clear();
+    emit sectionNumberClash(keys);
 }
 
 void ShowTreeController::pushUndo(const QString &label, const QByteArray &before)
@@ -793,6 +810,7 @@ void ShowTreeController::endBatch(bool keep)
         m_reusableLayers = m_batchReusableLayers;
         m_reusableCues = m_batchReusableCues;
         m_notes = m_batchNotes;
+        m_clashKeys.clear();
         bake();
         emit changed();
         emit notesChanged();
@@ -803,6 +821,7 @@ void ShowTreeController::endBatch(bool keep)
     m_doc->setModified();
     emit changed();
     emit notesChanged();
+    flushClashes();
 }
 
 quint32 ShowTreeController::addProduction(const QString &name)
@@ -1324,6 +1343,11 @@ bool ShowTreeController::setCueTimecode(quint32 cueId, qint32 ms)
 
 bool ShowTreeController::setListFollowTimecode(quint32 listId, bool follow)
 {
+    // Show only: switched on (or touched) by the operator in Operate.
+    if (follow && m_doc != nullptr && m_doc->mode() == Doc::Operate)
+        m_tcArm.insert(listId, GenericFader::stampEpoch());
+    else if (!follow)
+        m_tcArm.remove(listId);
     return edit(follow ? tr("Follow timecode") : tr("Stop following timecode"), [&](QList<Production> &ps) {
         CueList *l = listIn(ps, listId);
         if (l == nullptr || l->looks || l->isSubCues() || l->followTimecode == follow)
@@ -1976,13 +2000,32 @@ quint32 ShowTreeController::runningCue(quint32 listId) const
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(list->chaser));
     if (chaser == nullptr || !chaser->isRunning())
         return invalidId();
+    // The cue on stage deleted: held until GO, no cue of the list runs.
+    if (chaser->holdsRemovedStep())
+        return invalidId();
     const int idx = chaser->currentStepIndex();
     ChaserStep *step = idx < 0 ? nullptr : chaser->stepAt(idx);
     if (step == nullptr)
         return invalidId();
+    const quint32 fid = step->fid;
     for (const Cue &c : list->cues)
-        if (c.collection != invalidId() && c.collection == step->fid)
+        if (c.collection != invalidId() && c.collection == fid)
             return c.id;
+    /* A cue with sub-cues: its step plays their chaser (the bake), not the
+       cue's Collection -- that cue is the one running. */
+    for (const Production &p : m_productions)
+    {
+        bool here = false;
+        for (const CueList &l : p.lists)
+            here = here || l.id == listId;
+        if (!here)
+            continue;
+        for (const CueList &s : p.lists)
+            if (s.isSubCues() && s.chaser == fid)
+                for (const Cue &c : list->cues)
+                    if (c.id == s.subOf)
+                        return c.id;
+    }
     return invalidId();
 }
 
@@ -4711,6 +4754,14 @@ void ShowTreeController::restoreSnapshot(const QByteArray &xml)
     m_snapshotDetached.clear();
     if (r.name() == KXMLQLCShowTree)
         loadState(r, true);
+    // A main list picked outside the tree is no undo step: kept.
+    for (Production &p : m_productions)
+    {
+        const quint32 picked = m_outsideMain.value(p.id, invalidId());
+        for (const CueList &l : p.lists)
+            if (l.id == picked && !l.looks && !l.isSubCues())
+                p.mainList = picked;
+    }
     if (!m_snapshotRemap.isEmpty())
         for (Production &p : m_productions)
             for (CueList &l : p.lists)
@@ -5364,16 +5415,19 @@ void ShowTreeController::bake()
             const QList<ChaserStep> have = chaser->steps();
             if (!sameSteps(have, steps))
             {
-                // In place, so a running list keeps its current step.
-                for (int i = 0; i < steps.count(); ++i)
+                // At once, so a running list keeps the cue on stage: its
+                // runner follows that cue to its new place (a cue added or
+                // deleted before it), and the next GO plays the one after.
+                chaser->setSteps(steps);
+                // The cue LOADed on standby too: the same cue, not the
+                // index (GO would play the one that slid into its place).
+                ShowControl *sc = m_doc->showControl();
+                if (sc != nullptr && sameSteps(chaser->steps(), steps))
                 {
-                    if (i < have.count())
-                        chaser->replaceStep(steps.at(i), i);
-                    else
-                        chaser->addStep(steps.at(i));
+                    const int loaded = sc->loadedStep(chaser->id());
+                    if (loaded >= 0)
+                        sc->moveLoaded(chaser->id(), ChaserRunner::followStep(have, steps, loaded));
                 }
-                for (int i = chaser->stepsCount() - 1; i >= steps.count(); --i)
-                    chaser->removeStep(i);
             }
         }
     }
@@ -6699,6 +6753,7 @@ void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
     const quint32 next = root.attributes().value(KXMLShowTreeNextId).toString().toUInt();
     if (!snapshot)
     {
+        m_outsideMain.clear();
         bool ok = false;
         const quint32 cur = root.attributes().value(QStringLiteral("Current")).toString().toUInt(&ok);
         m_current = ok ? cur : invalidId();
@@ -6942,6 +6997,7 @@ bool ShowTreeController::loadXML(QXmlStreamReader &root)
     }
     reset();
     loadState(root, false);
+    remapLegacySectionNotes();          // a show saved with the first Section note targets
     // Q212: an older show's cue notes (and Needs work) become entries.
     syncCueNotes(m_productions);
     if (production(m_current) == nullptr)
@@ -7024,6 +7080,7 @@ void ShowTreeController::reset()
     m_noteImages.clear();
     m_nextId = 1;
     m_current = invalidId();
+    m_outsideMain.clear();
     applyProductionTimecode();
     emit changed();
 }

@@ -20,6 +20,8 @@
 #ifndef CUERUNNER_H
 #define CUERUNNER_H
 
+#include <QPointer>
+#include <QHash>
 #include <QWidget>
 
 #include "showcontrol.h"
@@ -27,6 +29,7 @@
 
 class QTreeWidgetItem;
 class CueRunnerHandle;
+class CueRunnerFrame;
 class QProgressBar;
 class QTreeWidget;
 class QToolButton;
@@ -34,6 +37,8 @@ class QPushButton;
 class QAction;
 class QComboBox;
 class QLabel;
+class QScrollArea;
+class VCButton;
 class QTimer;
 class Chaser;
 class Doc;
@@ -82,6 +87,10 @@ public:
     /** "Focus calls: waiting for the controller" while a focus-call cue is
      *  armed (running: that it runs); empty otherwise. */
     QString focusArmedText() const;
+    /** The double-GO guard's hold as the Run tab shows it under its header
+     *  (ShowControl::heldNotice(): the footer's and the phone's words);
+     *  empty while none is shown. */
+    QString goHeldText() const;
 
     Size runnerSize() const { return m_size; }
     void setRunnerSize(Size size);
@@ -119,9 +128,33 @@ public:
      *  App::runCommand() -- the guards, the preview hold (RC8), then
      *  ShowControl::execute(). */
     static bool runCommand(Doc *doc, const ShowControl::Request &request, ShowControl::Route route);
+    /** The chaser tree list @a listId plays (null: that list is gone);
+     *  invalid @a listId: the show's main cue list. The Run tab's chaser() and
+     *  runTabChaser() both read it. */
+    static Chaser *chaserOf(Doc *doc, quint32 listId);
+    /** The chaser the Run tab plays: the show's Run tab list
+     *  (ControlMap::runTabList()), else the main cue list. Null: none. */
+    static Chaser *runTabChaser(Doc *doc);
+    /** Whether a GO / a Back on @a chaser would do something now: the Run
+     *  tab's GO and Back buttons are enabled on exactly this, and a desk's Go
+     *  and Back lamps (the PMJ's) light on it. */
+    static bool canGo(Doc *doc, const Chaser *chaser);
+    static bool canBack(const Chaser *chaser);
+    /** @a command (GO, Back) on the Run tab's list, as its own buttons send
+     *  it (runCommand(), RouteRunTab: the double-GO guard, the preview
+     *  hold, the Operate offer after a GO in Design). A desk's Go and Back
+     *  call this, so there is one GO. False: no list, or not carried out. */
+    static bool runTabCommand(Doc *doc, ShowControl::Command command);
     /** The Run tab's empty state (no main cue list) shown now. */
     bool isEmptyStateShown() const;
     QPushButton *upgradeButton() const { return m_upgrade; }
+    /** After a crash (CueResume, Run tab only, Operate only): "The show was
+     *  at cue 2.3.1 (Main) when it stopped. Load it?", Load as Standby and
+     *  Dismiss. Shown now? Its words, and its buttons for the tests. */
+    bool isResumeOfferShown() const;
+    QString resumeOfferText() const;
+    QPushButton *resumeLoadButton() const { return m_resumeLoad; }
+    QPushButton *resumeDismissButton() const { return m_resumeDismiss; }
 
     static QString sizeToString(Size size);
     static Size stringToSize(const QString &str);
@@ -238,6 +271,10 @@ private:
     void applyInteractive();
     /** The cue number LOAD takes for main cue @a step. */
     QString stepCue(int step) const;
+    /** The step LOAD next (@a delta +1) or previous (-1) puts on standby:
+     *  the next one GO comes to from the standby cue, skipped ones passed
+     *  over; -1: none. */
+    int loadStep(int delta) const;
     void rebuildTree();
     void updateStates();
     void fillFollowBox();
@@ -307,6 +344,7 @@ private:
     QToolButton *m_focusCallsBtn = nullptr;
     /** The pad's Run role (0.4): on / off, and armed while LB is held. */
     QToolButton *m_padRunBtn = nullptr;
+    CueRunnerFrame *m_padFrame = nullptr;
     QWidget *m_focusArmed = nullptr;
     QLabel *m_focusArmedLabel = nullptr;
     /** Scoped hits (Q157): the VC buttons whose armed hit overrides a
@@ -317,7 +355,30 @@ private:
      *  2)": PadRun::armedHitText(), its hitChanged() (rule 2). */
     void refreshPadHit();
     QLabel *m_padHit = nullptr;
+    /** The hit strip under GO: a button for each hit armed now, narrowest
+     *  place first. Each fires through a VCButton that holds the hit (the
+     *  one path a Virtual Console button takes), in Operate only. */
+    void refreshHitStrip();
+    void fitHitStrip();
+    QScrollArea *m_hitScroll = nullptr;
+    QWidget *m_hitStrip = nullptr;
+    QString m_hitStripKey;
+    QHash<quint32, QPointer<VCButton>> m_hitProxies;
+    /** The proxies' home: parentless and never shown, so a rebuild or a
+     *  resize of the layout does not take an on hit's VCButton with it. */
+    QWidget *m_hitHome = nullptr;
+    void letGoProxy(VCButton *proxy);
+    void refreshGoHeld();
+    QLabel *m_goHeld = nullptr;
     QToolButton *m_focusStart = nullptr;
+    /** The crash-resume offer (Run tab): its words and buttons. */
+    void refreshResume();
+    QWidget *m_resumeBar = nullptr;
+    QLabel *m_resumeText = nullptr;
+    QPushButton *m_resumeLoad = nullptr;
+    QPushButton *m_resumeDismiss = nullptr;
+    /** The CueResume whose offerChanged() this runner follows. */
+    QPointer<QObject> m_resumeFollowed;
 };
 
 /** @} */

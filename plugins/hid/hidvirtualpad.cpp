@@ -18,6 +18,7 @@
 */
 
 #include <climits>
+#include <QDebug>
 
 #include "hidvirtualpad.h"
 #include "hidplugin.h"
@@ -30,15 +31,37 @@ HIDVirtualPad::HIDVirtualPad(HIDPlugin *parent, quint32 line, const QString &nam
 {
 }
 
+HIDVirtualPad::~HIDVirtualPad()
+{
+    if (isRunning())
+    {
+        m_running = false;
+        wait();
+    }
+}
+
 bool HIDVirtualPad::openInput()
 {
     m_open = true;
+    if (m_readHook)
+        startReading();
     return true;
 }
 
 void HIDVirtualPad::closeInput()
 {
     m_open = false;
+    if (m_readHook && stopReadingBounded() == false)
+        qWarning() << Q_FUNC_INFO << m_name << "is still reading: left to stop by itself";
+}
+
+void HIDVirtualPad::run()
+{
+    while (m_running)
+    {
+        m_readHook();
+        msleep(10);
+    }
 }
 
 QString HIDVirtualPad::connectionInfo() const
@@ -51,7 +74,7 @@ void HIDVirtualPad::inject(quint32 channel, uchar value)
 {
     // As HIDOSXJoystick sends what it reads: any universe, this line.
     if (m_open)
-        emit valueChanged(UINT_MAX, m_line, channel, value);
+        emit valueChanged(deviceId(), m_line, channel, value);
 }
 
 QList<HIDVirtualPad *> HIDVirtualPad::fromEnvironment(HIDPlugin *parent)
@@ -70,7 +93,17 @@ QList<HIDVirtualPad *> HIDVirtualPad::fromEnvironment(HIDPlugin *parent)
         const unsigned short pid = one.mid(a + 1, b - a - 1).toUShort(&okP, 16);
         if (!okV || !okP)
             continue;
-        pads << new HIDVirtualPad(parent, 0, one.mid(b + 1), vid, pid);
+        QString name = one.mid(b + 1);
+        QString location;
+        const int at = name.lastIndexOf(QLatin1Char('@'));
+        if (at > 0)
+        {
+            location = name.mid(at + 1);
+            name.truncate(at);
+        }
+        HIDVirtualPad *pad = new HIDVirtualPad(parent, 0, name, vid, pid);
+        pad->setLocation(location);
+        pads << pad;
     }
     return pads;
 }

@@ -19,6 +19,7 @@
 
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
+#include <QEventLoop>
 #include <QSignalSpy>
 #include <QBuffer>
 #include <QScopeGuard>
@@ -29,6 +30,7 @@
 #include "mastertimer.h"
 #undef private
 #include "controlmap_test.h"
+#include "outputrulekeeper.h"
 #include "qlcfile.h"
 #include "showtreecontroller.h"
 #include "inputoutputmap.h"
@@ -39,6 +41,8 @@
 #include "fixturegroup.h"
 #include "controlmap.h"
 #include "inputpatch.h"
+#include "qlcinputprofile.h"
+#include "qlcinputchannel.h"
 #include "qlcpalette.h"
 #include "universe.h"
 #include "fixture.h"
@@ -136,6 +140,10 @@ void ControlMap_Test::tick(int n)
     for (int i = 0; i < n; ++i)
         m_doc->masterTimer()->timerTick();
     QCoreApplication::processEvents();     // started / stopped, queued
+    /* The lights are worked out once per turn of the event loop, not once
+       per event (one pass asks the Chaser mutexes the MasterTimer thread
+       holds), so the pass the first round asked for lands in this one. */
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
 }
 
 Scene *ControlMap_Test::scene(const QString &name, int channel)
@@ -147,6 +155,31 @@ Scene *ControlMap_Test::scene(const QString &name, int channel)
     s->setValue(fid, 0, 255);
     m_doc->addFunction(s);
     return s;
+}
+
+quint32 ControlMap_Test::cueList(int cues, QList<quint32> *cueIds)
+{
+    ShowTreeController *st = m_doc->showTree();
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName("All");
+    m_doc->addFixtureGroup(g);
+    g->assignFixture(m_doc->fixtures().at(0)->id());
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    full->setName("Full");
+    full->setValue(255);
+    m_doc->addPalette(full);
+    const quint32 prod = st->addProduction("Show");
+    const quint32 listId = st->addCueList(prod, "Act 1");
+    for (int i = 0; i < cues; ++i)
+    {
+        ShowTree::Target t;
+        t.groups << g->id();
+        const quint32 c = st->addCue(listId, i - 1, QString("Cue %1").arg(i + 1));
+        st->setLayerLook(c, st->addLayer(c, t), st->lookForPalette(full->id()));
+        if (cueIds != nullptr)
+            *cueIds << c;
+    }
+    return listId;
 }
 
 /* Learn: the next press (not a release) binds that control; learning
@@ -314,7 +347,8 @@ void ControlMap_Test::theLightFollowsWhatItFires()
     ControlMap *cm = m_doc->controlMap();
     cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle });
     QVERIFY(!m_stub->m_feedback.isEmpty());
-    QCOMPARE(m_stub->m_feedback.last(), qMakePair(kNote, uchar(0)));   // off: it isn't running
+    // Dim: it isn't running, and a press would fire it (CS3).
+    QCOMPARE(m_stub->m_feedback.last(), qMakePair(kNote, uchar(30)));
 
     send(kNote, 127);
     tick();
@@ -322,7 +356,7 @@ void ControlMap_Test::theLightFollowsWhatItFires()
     send(kNote, 0);
     send(kNote, 127);
     tick(3);
-    QCOMPARE(m_stub->m_feedback.last(), qMakePair(kNote, uchar(0)));
+    QCOMPARE(m_stub->m_feedback.last(), qMakePair(kNote, uchar(30)));
 
     // Started from elsewhere (a VC button, the Workbench): lit too.
     a->start(m_doc->masterTimer(), FunctionParent::master());
@@ -338,6 +372,584 @@ void ControlMap_Test::theLightFollowsWhatItFires()
     // Removed: off.
     cm->removeBinding(ControlMap::function(a->id()));
     QCOMPARE(m_stub->m_feedback.last(), qMakePair(kNote, uchar(0)));
+}
+
+/* CS3. The light has five things to say, each read from the one place that
+   owns the answer: dark (a press would do nothing), dim (ready), bright
+   (running), two blinks (the guard held a GO) and the stop's own lit.
+   Here: ready, running, and a Stop-only control with nothing to stop. */
+void ControlMap_Test::theLightSaysReadyRunningAndDark()
+{
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Target target = ControlMap::function(a->id());
+    cm->setBinding({ 0, kNote, target, ControlMap::Toggle });
+
+    // Ready: dim, which is MIDI velocity 15 (the value halves on the wire).
+    QCOMPARE(cm->lamp(*cm->binding(target)), ControlMap::LampStandby);
+    QCOMPARE(lastLight(m_stub, kNote), 30);
+    QCOMPARE(ControlMap::lampName(ControlMap::LampStandby), QString("Ready"));
+
+    send(kNote, 127);
+    tick();
+    QVERIFY(a->isRunning());
+    QCOMPARE(cm->lamp(*cm->binding(target)), ControlMap::LampRunning);
+    QCOMPARE(lastLight(m_stub, kNote), 255);
+
+    // Stop only while it runs: bright, and a press stops it.
+    QVERIFY(cm->setMode(target, ControlMap::StopOnly));
+    QCOMPARE(lastLight(m_stub, kNote), 255);
+    send(kNote, 0);
+    send(kNote, 127);
+    tick(3);
+    QVERIFY(!a->isRunning());
+    // Nothing to stop: a press of it does nothing, so it is dark -- not dim.
+    QCOMPARE(cm->lamp(*cm->binding(target)), ControlMap::LampOff);
+    QCOMPARE(lastLight(m_stub, kNote), 0);
+    QCOMPARE(ControlMap::lampName(ControlMap::LampOff), QString("Dark"));
+
+    // Back to Toggle: ready again (the mode change alone sends the light).
+    QVERIFY(cm->setMode(target, ControlMap::Toggle));
+    QCOMPARE(lastLight(m_stub, kNote), 30);
+
+    // The thing it fired is gone: dark, as its binding goes with it.
+    QVERIFY(m_doc->deleteFunction(a->id()));
+    QCOMPARE(lastLight(m_stub, kNote), 0);
+}
+
+/* The press rule itself (board Q269), shown on the desk: a hit whose place
+   is not live is dark, so the operator does not find out by pressing. */
+void ControlMap_Test::aLightIsDarkWhereAPressWouldBeRefused()
+{
+    ShowTreeController *st = m_doc->showTree();
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    // A hit under cue 1: its place is live only while that cue is.
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Stab");
+    QVERIFY(hit != ShowTree::invalidId());
+    ShowTree::Target t;
+    t.groups << m_doc->fixtureGroups().at(0)->id();
+    st->setLayerLook(hit, st->addLayer(hit, t), st->lookForPalette(m_doc->palettes().at(0)->id()));
+
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 20, ControlMap::hit(hit), ControlMap::Toggle });
+    const ControlMap::Binding *b = cm->binding(ControlMap::hit(hit));
+    QVERIFY(b != nullptr);
+
+    // Operate with the list stopped: the cue is not live, so dark.
+    m_doc->setMode(Doc::Operate);
+    QCoreApplication::processEvents();
+    tick(2);
+    QVERIFY(!st->isHitArmed(hit));
+    QCOMPARE(cm->lamp(*b), ControlMap::LampOff);
+    QCOMPARE(lastLight(m_stub, 20), 0);
+
+    // Cue 1 live: the place is live, so the pad is dim -- press me.
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QVERIFY(chaser != nullptr);
+    chaser->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    QCOMPARE(st->runningCue(listId), cues.at(0));
+    QVERIFY(st->isHitArmed(hit));
+    QCOMPARE(cm->lamp(*b), ControlMap::LampStandby);
+    QCOMPARE(lastLight(m_stub, 20), 30);
+
+    // GO to cue 2: cue 1 has left the stage, so the pad goes dark -- worked
+    // out on the cue change, not per frame (hitArmingChanged).
+    ShowControl::Request r;
+    r.chaser = chaser->id();
+    r.command = ShowControl::Go;
+    QVERIFY(m_doc->showControl()->run(r, ShowControl::RouteOther));
+    tick(3);
+    QCOMPARE(st->runningCue(listId), cues.at(1));
+    QVERIFY(!st->isHitArmed(hit));
+    QCOMPARE(lastLight(m_stub, 20), 0);
+}
+
+/* The PMJ Black 1 idles at its profile's dim level (15): a ready light
+   sent at MIDI 15 was the board's idle glow, so a hit live in its place
+   looked unlit. There a press that would fire is lit at the profile's lit
+   level, and anything else is its dim level. */
+void ControlMap_Test::hitLampLitOnlyInItsPlace()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QLCInputProfile *desk = new QLCInputProfile();
+    // The PMJ Black 1's profile, the one desk that idles dim (ControlMap::idlesDim()).
+    desk->setManufacturer(QStringLiteral("PMJ"));
+    desk->setModel(QStringLiteral("Black 1"));
+    desk->setType(QLCInputProfile::MIDI);
+    QLCInputChannel *key = new QLCInputChannel();
+    key->setName(QStringLiteral("Key"));
+    key->setType(QLCInputChannel::Button);
+    key->setRange(15, 127);         // as PMJ-Black-1.qxi: <Feedback LowerValue="15" UpperValue="127"/>
+    QVERIFY(desk->insertChannel(20, key));
+    QLCInputChannel *stopKey = key->createCopy();
+    QVERIFY(desk->insertChannel(41, stopKey));
+    QVERIFY(iom->addProfile(desk));
+    QVERIFY(iom->setInputPatch(0, m_stub->name(), QString(), 0, desk->name()));
+
+    ControlMap *cm = m_doc->controlMap();
+    uchar dim = 0, lit = 0;
+    QVERIFY(cm->profileLampRange(0, 20, &dim, &lit));
+    QCOMPARE(int(dim), 30);         // MIDI 15 after the plugin halves it
+    QCOMPARE(int(lit), 255);        // MIDI 127
+    QVERIFY(!cm->profileLampRange(0, 21, nullptr, nullptr));   // a control the profile does not light
+
+    ShowTreeController *st = m_doc->showTree();
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Stab");
+    QVERIFY(hit != ShowTree::invalidId());
+    ShowTree::Target t;
+    t.groups << m_doc->fixtureGroups().at(0)->id();
+    st->setLayerLook(hit, st->addLayer(hit, t), st->lookForPalette(m_doc->palettes().at(0)->id()));
+    cm->setBinding({ 0, 20, ControlMap::hit(hit), ControlMap::Toggle });
+    const ControlMap::Binding *b = cm->binding(ControlMap::hit(hit));
+    QVERIFY(b != nullptr);
+
+    // Operate, the list stopped: its place is not live -- dim, not lit.
+    m_doc->setMode(Doc::Operate);
+    QCoreApplication::processEvents();
+    tick(2);
+    QVERIFY(!st->isHitArmed(hit));
+    QCOMPARE(cm->lamp(*b), ControlMap::LampOff);
+    QCOMPARE(lastLight(m_stub, 20), 30);
+
+    // Its cue live: lit (it was MIDI 15, the board's idle glow).
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QVERIFY(chaser != nullptr);
+    chaser->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    QVERIFY(st->isHitArmed(hit));
+    QCOMPARE(cm->lamp(*b), ControlMap::LampStandby);
+    QCOMPARE(lastLight(m_stub, 20), 255);
+
+    // Fired: lit while it runs.
+    send(20, 127);
+    send(20, 0);
+    tick(3);
+    QCOMPARE(cm->lamp(*b), ControlMap::LampRunning);
+    QCOMPARE(lastLight(m_stub, 20), 255);
+    send(20, 127);      // Toggle: let it go
+    send(20, 0);
+    tick(3);
+
+    // GO past its cue: dim again, with no press.
+    ShowControl::Request r;
+    r.chaser = chaser->id();
+    r.command = ShowControl::Go;
+    QVERIFY(m_doc->showControl()->run(r, ShowControl::RouteOther));
+    tick(3);
+    QVERIFY(!st->isHitArmed(hit));
+    QCOMPARE(lastLight(m_stub, 20), 30);
+
+    // The emergency stop on such a key: lit at rest (it always works), then
+    // lit / dim after ALL OFF until the next GO.
+    cm->setBlinkMs(20);
+    cm->setBinding({ 0, 41, ControlMap::emergencyStop(), ControlMap::StartOnly });
+    QCoreApplication::processEvents();
+    QCOMPARE(lastLight(m_stub, 41), 255);
+    const int before = m_stub->m_feedback.count();
+    m_doc->outputRuleKeeper()->emergencyStop();
+    tick(3);
+    QTest::qWait(200);
+    QSet<int> seen;
+    for (int i = before; i < m_stub->m_feedback.count(); ++i)
+        if (m_stub->m_feedback.at(i).first == 41)
+            seen.insert(m_stub->m_feedback.at(i).second);
+    QVERIFY2(seen.contains(255) && seen.contains(30), "the stop did not blink lit / dim after ALL OFF");
+    QCOMPARE(lastLight(m_stub, 20), 30);   // and nothing else is ready after ALL OFF
+    // The next GO ends it: lit and still.
+    QVERIFY(m_doc->showControl()->run(r, ShowControl::RouteOther));
+    tick(3);
+    QTRY_VERIFY_WITH_TIMEOUT(!m_doc->outputRuleKeeper()->emergencyStopped(), 2000);
+    QTest::qWait(100);
+    QCOMPARE(lastLight(m_stub, 41), 255);
+    const int still = m_stub->m_feedback.count();
+    QTest::qWait(100);
+    for (int i = still; i < m_stub->m_feedback.count(); ++i)
+        QVERIFY(m_stub->m_feedback.at(i).first != 41 || m_stub->m_feedback.at(i).second == 255);
+}
+
+/* Only the PMJ idles dim. The APC mini mk2 (Feedback 1/26) and the
+   Launchpad Mini MK3 (LowerValue 100) give a lower value too, but it is a
+   colour: their lamps are what 63dafbfa467c sent -- 30 ready, 0 ready with
+   Lights="onoff", 255 running, 0 for a press that would do nothing, the
+   stop 30 at rest whatever the switch and 255 stopped. Their real profiles. */
+void ControlMap_Test::padsWithALowerValueKeepTheirLamps()
+{
+    const struct { const char *file; quint32 channel; } pads[] = {
+        { "Akai-APCMini-mk2.qxi", 128 },
+        { "Novation-LaunchPadMiniMK3.qxi", 99 },
+    };
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    ControlMap *cm = m_doc->controlMap();
+    Scene *a = scene("Warm", 0);
+    for (const auto &pad : pads)
+    {
+        const QString path = QStringLiteral(QLC_INPUT_PROFILES_DIR "/") + QLatin1String(pad.file);
+        QLCInputProfile *loaded = QLCInputProfile::loader(path);
+        QVERIFY2(loaded != nullptr, qPrintable(path));
+        QLCInputProfile *profile = iom->profile(loaded->name());
+        if (profile == nullptr)
+        {
+            QVERIFY(iom->addProfile(loaded));
+            profile = loaded;
+        }
+        else
+        {
+            delete loaded;      // the Doc has it already
+        }
+        QLCInputChannel *ich = profile->channel(pad.channel);
+        QVERIFY(ich != nullptr && ich->lowerValue() > 0);      // the case the rule must not take
+        QVERIFY(!ControlMap::idlesDim(profile->name()));
+        QVERIFY(iom->setInputPatch(0, m_stub->name(), QString(), 0, profile->name()));
+        QVERIFY(!cm->profileLampRange(0, pad.channel, nullptr, nullptr));
+        const quint32 ch = pad.channel;
+        const ControlMap::Target target = ControlMap::function(a->id());
+        cm->setBinding({ 0, ch, target, ControlMap::Toggle });
+        QCOMPARE(lastLight(m_stub, ch), 30);                // ready, dim
+        cm->setDimWhenReady(false);
+        QCOMPARE(lastLight(m_stub, ch), 0);                 // Lights="onoff"
+        cm->setDimWhenReady(true);
+        QCOMPARE(lastLight(m_stub, ch), 30);
+        send(ch, 127);
+        tick(3);
+        QVERIFY(a->isRunning());
+        QCOMPARE(lastLight(m_stub, ch), 255);               // running
+        send(ch, 0);
+        send(ch, 127);
+        send(ch, 0);
+        tick(3);
+        QVERIFY(!a->isRunning());
+        QVERIFY(cm->setMode(target, ControlMap::StopOnly));
+        QCOMPARE(lastLight(m_stub, ch), 0);                 // a press would do nothing
+        QVERIFY(cm->removeBinding(target));
+
+        cm->setBinding({ 0, ch, ControlMap::emergencyStop(), ControlMap::StartOnly });
+        cm->setDimWhenReady(false);
+        QCOMPARE(lastLight(m_stub, ch), 30);                // the stop: never dimmed away
+        cm->setDimWhenReady(true);
+        QCOMPARE(lastLight(m_stub, ch), 30);
+        m_doc->outputRuleKeeper()->emergencyStop();
+        tick(3);
+        QCOMPARE(lastLight(m_stub, ch), 255);               // stopped: lit and still
+        QTest::qWait(100);
+        QCOMPARE(lastLight(m_stub, ch), 255);
+        m_doc->outputRuleKeeper()->noteGo();
+        tick(3);
+        QVERIFY(cm->removeBinding(ControlMap::emergencyStop()));
+    }
+}
+
+/* After an emergency stop every light is dark until the next GO, and the
+   stop's own control is lit: one status source with the footer and the pad
+   (OutputRuleKeeper::emergencyStopped()). */
+void ControlMap_Test::theLightGoesDarkAfterTheStopUntilTheNextGo()
+{
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle });
+    cm->setBinding({ 0, 40, ControlMap::emergencyStop(), ControlMap::StartOnly });
+    QCOMPARE(lastLight(m_stub, kNote), 30);
+    // The stop is ready at every moment, so it can be found in the dark.
+    QCOMPARE(lastLight(m_stub, 40), 30);
+
+    m_doc->outputRuleKeeper()->emergencyStop();
+    tick(3);
+    QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
+    QCOMPARE(cm->lamp(*cm->binding(ControlMap::emergencyStop())), ControlMap::LampStopped);
+    QCOMPARE(lastLight(m_stub, 40), 255);      // the stop says the show is stopped
+    QCOMPARE(lastLight(m_stub, kNote), 0);     // dark until the next GO
+    QCOMPARE(ControlMap::lampName(ControlMap::LampStopped), QString("Stopped"));
+
+    // The first GO after the stop ends it: the lights come back.
+    m_doc->outputRuleKeeper()->noteGo();
+    tick(3);
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    QCOMPARE(lastLight(m_stub, 40), 30);       // ready again
+    QCOMPARE(lastLight(m_stub, kNote), 30);
+}
+
+/* The double-GO guard held a command: every control that GOes that list
+   blinks twice and then says what it says now -- the same notice the Run
+   tab, the footer and the pad get (guard rule 2). */
+void ControlMap_Test::aHeldGoBlinksTheControlTwice()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(3, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QVERIFY(chaser != nullptr);
+
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBlinkMs(1);
+    cm->setBinding({ 0, 10, ControlMap::cueList(listId), ControlMap::Toggle });
+    ShowControl *sc = m_doc->showControl();
+    sc->setGoGuardMs(ShowControl::maxGoGuardMs());   // long, so a loaded
+    auto unhook = qScopeGuard([sc]() { sc->setGoGuardMs(0); });   // machine still holds
+
+    send(10, 127);                      // the first GO is carried out
+    tick(2);
+    QVERIFY(chaser->isRunning());
+    QSignalSpy held(sc, &ShowControl::commandHeld);
+    m_stub->m_feedback.clear();
+    send(10, 0);
+    send(10, 127);                      // a second GO inside the window
+    tick(2);
+    QCOMPARE(held.count(), 1);
+
+    // On, off, on, off, then the truth (bright: the list runs).
+    QTRY_COMPARE(m_stub->m_feedback.count(), 5);
+    QList<int> blink;
+    for (const auto &f : m_stub->m_feedback)
+        if (f.first == 10u)
+            blink << int(f.second);
+    QCOMPARE(blink, QList<int>({ 255, 0, 255, 0, 255 }));
+    QVERIFY(!cm->isBlinking(*cm->binding(ControlMap::cueList(listId))));
+    QVERIFY(chaser->isRunning());       // the held GO did not advance the list
+    QCOMPARE(st->runningCue(listId), cues.at(0));
+
+    /* The trigger removed in the middle of a blink: it stops at once and
+       goes dark, rather than blink on for a control that fires nothing.
+       Slow steps, so the chain is certainly still in flight. */
+    cm->setBlinkMs(50);
+    send(10, 0);
+    send(10, 127);
+    tick(2);
+    QVERIFY2(cm->isBlinking(*cm->binding(ControlMap::cueList(listId))), "the second hold did not blink");
+    QVERIFY(cm->removeBinding(ControlMap::cueList(listId)));
+    QCOMPARE(lastLight(m_stub, 10), 0);
+    m_stub->m_feedback.clear();
+    QTest::qWait(250);                  // the three steps left would have fallen here
+    QVERIFY2(m_stub->m_feedback.isEmpty(), "a removed trigger's control was still blinking");
+}
+
+/* A cue list a GO would do nothing with -- every cue cut for the rehearsal
+   -- is dark, read from ShowControl::standbyStep() and not from the
+   Control Map's own guess. */
+void ControlMap_Test::aCueListWithNothingToGoIsDark()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 10, ControlMap::cueList(listId), ControlMap::Toggle });
+    QCOMPARE(lastLight(m_stub, 10), 30);        // ready: GO plays cue 1
+
+    // Every cue cut: a GO would play nothing, so the control goes dark --
+    // and it follows the edit by itself (one pass per batch of edits).
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setCuesSkipped(cues, true));
+    tick(2);
+    QCOMPARE(cm->lamp(*cm->binding(ControlMap::cueList(listId))), ControlMap::LampOff);
+    QCOMPARE(lastLight(m_stub, 10), 0);
+
+    QVERIFY(st->setCuesSkipped({ cues.at(1) }, false));
+    tick(2);
+    QCOMPARE(lastLight(m_stub, 10), 30);
+}
+
+/* A pad whose lights take a colour in the velocity and not a brightness
+   (the APCs) shows nothing at a dim level: the dim light switches off, a
+   ready control stays dark, and running and stopped are unchanged. Saved
+   with the show; a show with it on saves as before. */
+void ControlMap_Test::theDimLightIsSwitchableAndSavedWithTheShow()
+{
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle });
+    QVERIFY(cm->dimWhenReady());
+    QCOMPARE(lastLight(m_stub, kNote), 30);
+
+    cm->setDimWhenReady(false);
+    QCOMPARE(lastLight(m_stub, kNote), 0);      // ready, and dark
+    // Still bright while it runs.
+    send(kNote, 127);
+    tick();
+    QCOMPARE(lastLight(m_stub, kNote), 255);
+    send(kNote, 0);
+    send(kNote, 127);
+    tick(3);
+    QCOMPARE(lastLight(m_stub, kNote), 0);
+    // The lamp itself still says Ready: only the value sent changes.
+    QCOMPARE(cm->lamp(*cm->binding(ControlMap::function(a->id()))), ControlMap::LampStandby);
+
+    const QByteArray xml = saveShow(m_doc);
+    QVERIFY(xml.contains("Lights=\"onoff\""));
+    QVERIFY(loadShow(m_doc, xml));
+    QVERIFY(!m_doc->controlMap()->dimWhenReady());
+    QCOMPARE(lastLight(m_stub, kNote), 0);
+
+    m_doc->controlMap()->setDimWhenReady(true);
+    const QByteArray on = saveShow(m_doc);
+    QVERIFY(!on.contains("Lights="));           // a show with it on saves as before
+    QVERIFY(loadShow(m_doc, on));
+    QVERIFY(m_doc->controlMap()->dimWhenReady());
+}
+
+/* A desk that vanishes mid-show and comes back (a USB hub, a knocked
+   cable, the same board re-enumerated as another device) has a dark board
+   when it returns: every light is sent again, changed or not, and each
+   says what it says now and not what it said when the cable went. */
+void ControlMap_Test::theLightsComeBackWhenTheControllerDoes()
+{
+    Scene *a = scene("Warm", 0);
+    Scene *b = scene("Cool", 1);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote + 1, ControlMap::function(b->id()), ControlMap::Toggle });
+    send(kNote, 127);
+    tick(2);
+    QVERIFY(a->isRunning());
+    QCOMPARE(lastLight(m_stub, kNote), 255);
+
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    emit iom->inputDeviceDisconnected(0, m_stub->name(), QString("Fake"));
+    tick(3);
+    // While it is gone the scene is stopped from the Workbench: the board
+    // cannot be told, and must not be believed when it comes back.
+    a->stop(FunctionParent::master());
+    tick(3);
+    m_stub->m_feedback.clear();
+
+    // Back -- as another device behind the same patch. (The replug's dump
+    // guard is triggerIgnoresTheReplugDump's: not under test here.)
+    cm->setDumpWindowMs(0);
+    emit iom->inputDeviceConnected(0, m_stub->name(), QString("Fake 2"));
+    QCoreApplication::processEvents();
+    QCOMPARE(m_stub->m_feedback.count(), 2);        // both lights, not only what changed
+    QCOMPARE(lastLight(m_stub, kNote), 30);         // ready, not the 255 it was left at
+    QCOMPARE(lastLight(m_stub, kNote + 1), 30);
+
+    // A universe that is no longer patched at all: nothing crashes and
+    // nothing is sent (the show runs on without a desk).
+    iom->setOutputPatch(0, QString(), QString(), 0, true);
+    QVERIFY(iom->feedbackPatch(0) == nullptr);
+    m_stub->m_feedback.clear();
+    cm->resendFeedback();
+    QVERIFY(m_stub->m_feedback.isEmpty());
+    send(kNote, 127);
+    tick(2);
+    QVERIFY(a->isRunning());                        // it still fires
+}
+
+/* Review finding 2. A new show takes the desk dark with it. Without this
+   a File > New left every learned control lit as the last show had it --
+   and with the bindings gone there was nothing left to correct them. */
+void ControlMap_Test::aNewShowTakesTheLightsWithIt()
+{
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle });
+    cm->setBinding({ 0, 40, ControlMap::emergencyStop(), ControlMap::StartOnly });
+    send(kNote, 127);
+    tick(2);
+    QVERIFY(a->isRunning());
+    QCOMPARE(lastLight(m_stub, kNote), 255);
+    QCOMPARE(lastLight(m_stub, 40), 30);
+
+    m_stub->m_feedback.clear();
+    cm->reset();                            // a new show
+    QVERIFY(cm->isEmpty());
+    // Every control it lit is sent 0: nothing of the old show is left lit.
+    QCOMPARE(m_stub->m_feedback.count(), 2);
+    QCOMPARE(lastLight(m_stub, kNote), 0);
+    QCOMPARE(lastLight(m_stub, 40), 0);
+    // And nothing is left that would light them again.
+    m_stub->m_feedback.clear();
+    cm->resendFeedback();
+    QVERIFY(m_stub->m_feedback.isEmpty());
+}
+
+/* Review finding 3. The dim switch is for a pad whose lights are colours;
+   it must never take the panic button's light away, because a stop nobody
+   can find on a dark stage is not a stop. */
+void ControlMap_Test::theDimSwitchNeverDarkensTheStop()
+{
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle });
+    cm->setBinding({ 0, 40, ControlMap::emergencyStop(), ControlMap::StartOnly });
+    QCOMPARE(lastLight(m_stub, kNote), 30);
+    QCOMPARE(lastLight(m_stub, 40), 30);
+
+    cm->setDimWhenReady(false);
+    QCOMPARE(lastLight(m_stub, kNote), 0);      // a scene's ready light goes
+    QCOMPARE(lastLight(m_stub, 40), 30);        // the stop's does not
+
+    // Still lit while the show is stopped, and dim again after a GO.
+    m_doc->outputRuleKeeper()->emergencyStop();
+    tick(3);
+    QCOMPARE(lastLight(m_stub, 40), 255);
+    m_doc->outputRuleKeeper()->noteGo();
+    tick(3);
+    QCOMPARE(lastLight(m_stub, 40), 30);
+    // Saved and loaded back, the stop still has its light.
+    QVERIFY(loadShow(m_doc, saveShow(m_doc)));
+    QVERIFY(!m_doc->controlMap()->dimWhenReady());
+    QCOMPARE(lastLight(m_stub, 40), 30);
+}
+
+/* Review finding 1. A collection starting many scenes sends one
+   functionStarted each; the lights are worked out once for the batch, not
+   once per scene -- a pass asks ShowControl for each cue-list binding's
+   standby cue, and that takes the Chaser mutexes the MasterTimer thread
+   holds while it steps. */
+void ControlMap_Test::manyFunctionsAtOnceAreOneLightPass()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 10, ControlMap::cueList(listId), ControlMap::Toggle });
+    QList<Scene *> scenes;
+    for (int i = 0; i < 4; ++i)
+        scenes << scene(QString("S%1").arg(i), i);
+    cm->setBinding({ 0, kNote, ControlMap::function(scenes.at(0)->id()), ControlMap::Toggle });
+    tick(2);
+
+    QSignalSpy passes(cm, &ControlMap::lampsChanged);
+    for (Scene *sc : scenes)
+        sc->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    for (Scene *sc : scenes)
+        QVERIFY(sc->isRunning());
+    QCOMPARE(lastLight(m_stub, kNote), 255);        // the light is right
+    QCOMPARE(passes.count(), 1);                    // and was worked out once
+
+    // The same on the way back down.
+    passes.clear();
+    for (Scene *sc : scenes)
+        sc->stop(FunctionParent::master());
+    tick(3);
+    QCOMPARE(lastLight(m_stub, kNote), 30);
+    QCOMPARE(passes.count(), 1);
+}
+
+/* A light nothing changed about is not sent again: a mode switch or a
+   production change with a bank of pads must not flood the MIDI line. */
+void ControlMap_Test::aLightThatDidNotChangeIsNotSentAgain()
+{
+    Scene *a = scene("Warm", 0);
+    Scene *b = scene("Cool", 1);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote + 1, ControlMap::function(b->id()), ControlMap::Toggle });
+
+    m_stub->m_feedback.clear();
+    m_doc->setMode(Doc::Operate);               // a scene fires in both modes
+    QCoreApplication::processEvents();
+    tick(2);
+    QCOMPARE(m_stub->m_feedback.count(), 0);    // nothing to say: nothing sent
+
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    QCOMPARE(m_stub->m_feedback.count(), 1);    // one light, not both
+    QCOMPARE(m_stub->m_feedback.last(), qMakePair(kNote, uchar(255)));
+
+    // A device plugged back in sends every light, changed or not.
+    m_stub->m_feedback.clear();
+    cm->resendFeedback();
+    QCOMPARE(m_stub->m_feedback.count(), 2);
 }
 
 void ControlMap_Test::aCueListGoesAndACueJumps()
@@ -418,7 +1030,10 @@ void ControlMap_Test::aCueListGoesAndACueJumps()
     tick(3);
     QVERIFY(!chaser->isRunning());
 
-    QCOMPARE(routes.count(), 7);   // every GO and Stop the controls above sent
+    // Every GO and Stop the controls above sent. (Not a seventh: the release
+    // of the Stop-only press, once the mode was changed to Momentary, used to
+    // send a Stop of its own; a press that started nothing has no release.)
+    QCOMPARE(routes.count(), 6);
     for (ShowControl::Route r : routes)
         QCOMPARE(r, ShowControl::RouteControlMap);
 }
@@ -522,7 +1137,8 @@ void ControlMap_Test::aHitFires()
     send(20, 0);
     tick(3);
     QVERIFY(!m_doc->function(coll)->isRunning());
-    QCOMPARE(m_stub->m_feedback.last(), qMakePair(quint32(20), uchar(0)));
+    // Dim, not dark: the hit's place is live, so a press would fire it (CS3).
+    QCOMPARE(m_stub->m_feedback.last(), qMakePair(quint32(20), uchar(30)));
 }
 
 void ControlMap_Test::savedWithTheShowAndLoadedBack()
@@ -697,7 +1313,7 @@ namespace
  *  full) and a hit of the production. */
 struct KeyShow
 {
-    quint32 prod, list, cue1, cue2, hit;
+    quint32 prod, list, cue1, cue2, hit, group, palette;
 };
 
 KeyShow keyShow(Doc *doc)
@@ -712,6 +1328,8 @@ KeyShow keyShow(Doc *doc)
     full->setValue(255);
     doc->addPalette(full);
     KeyShow s;
+    s.group = g->id();
+    s.palette = full->id();
     s.prod = st->addProduction("Show");
     s.list = st->addCueList(s.prod, "Act 1");
     ShowTree::Target t;
@@ -866,9 +1484,15 @@ void ControlMap_Test::aKeyIsArmedInDesignByTheSelection()
     // Nothing selected: nothing armed by it.
     cm->setSelectedTargets({});
     QVERIFY(!cm->isArmed(ControlMap::cue(show.cue1)));
-    // Operate: everything may fire.
+    // Operate: a cue may fire; a hit only where its place is live (Q277), so
+    // hit2, whose place is idle here, may not even in Operate.
     m_doc->setMode(Doc::Operate);
     QVERIFY(cm->keyMayFire(ControlMap::cue(show.cue1)));
+    QVERIFY(!m_doc->showTree()->isHitArmed(hit2));
+    QVERIFY(!cm->keyMayFire(ControlMap::hit(hit2)));
+    // Its place goes live (its production becomes the current one): it may.
+    QVERIFY(m_doc->showTree()->setCurrentProduction(prod2));
+    QVERIFY(m_doc->showTree()->isHitArmed(hit2));
     QVERIFY(cm->keyMayFire(ControlMap::hit(hit2)));
 }
 
@@ -900,4 +1524,2200 @@ void ControlMap_Test::keysAreSavedWithTheShow()
     delete third;
 }
 
+/*****************************************************************************
+ * CS1: the surface safety floor
+ *
+ * The invariant (board Q269): a MIDI or OSC press starts a function in any
+ * mode; a cue list or cue in Operate, and in Design only what is armed; a hit
+ * only where its place is live in Operate, and in Design only what is armed
+ * (as a computer key). What runs can always be let go. Then every target x
+ * mode x state is swept against it, never an example.
+ *****************************************************************************/
+
+void ControlMap_Test::sendAll(quint32 channel, const QList<int> &values)
+{
+    for (int v : values)
+        send(channel, uchar(v));
+}
+
+namespace
+{
+struct SurfaceShow
+{
+    KeyShow k;
+    quint32 other = 0, otherCue = 0;    // Act 2 and its cue: not the Run tab's list
+    quint32 hitList = 0, hitCue = 0;    // hits placed at Act 2, and at its cue
+};
+
+SurfaceShow surfaceShow(Doc *doc)
+{
+    SurfaceShow s;
+    s.k = keyShow(doc);
+    ShowTreeController *st = doc->showTree();
+    s.other = st->addCueList(s.k.prod, "Act 2");
+    s.otherCue = st->addCue(s.other, -1, "Elsewhere");
+    ShowTree::Target t;
+    t.groups << s.k.group;
+    const quint32 full = s.k.palette;
+    auto hitAt = [&](ShowTree::HitScope scope, quint32 place, const char *name) {
+        const quint32 h = st->addLook(s.k.prod, name);
+        st->setLayerLook(h, st->addLayer(h, t), st->lookForPalette(full));
+        st->setHitScope({ h }, scope, place);
+        return h;
+    };
+    s.hitList = hitAt(ShowTree::HitScope::List, s.other, "At Act 2");
+    s.hitCue = hitAt(ShowTree::HitScope::Cue, s.otherCue, "At its cue");
+    return s;
+}
+
+/** Whether @a target is doing its thing now (a function runs, a list plays). */
+bool going(Doc *doc, const ControlMap::Target &target)
+{
+    ShowTreeController *st = doc->showTree();
+    switch (target.type)
+    {
+        case ControlMap::FunctionTarget:
+            return doc->function(target.id)->isRunning();
+        case ControlMap::HitTarget:
+            return doc->function(st->cue(target.id)->collection)->isRunning();
+        case ControlMap::CueListTarget:
+            return doc->function(st->cueList(target.id)->chaser)->isRunning();
+        case ControlMap::CueTarget:
+            return doc->function(st->listOfCue(target.id)->chaser)->isRunning();
+        default:
+            break;
+    }
+    return false;
+}
+}
+
+void ControlMap_Test::aSurfacePressFollowsTheModeAndTheArming()
+{
+    sweepTargets(false);
+}
+
+void ControlMap_Test::aKeyFollowsTheSurfaceRule()
+{
+    // Board Q277: a computer key follows the same rule, so a hit on a key
+    // fires in Operate only where its place is live (a scene or an effect on a
+    // key stays Operate-only: a key is also typing).
+    sweepTargets(true);
+}
+
+void ControlMap_Test::sweepTargets(bool viaKey)
+{
+    const SurfaceShow show = surfaceShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    m_doc->showControl()->setGoGuardMs(0);      // not under test here
+    Scene *scn = scene("Warm", 0);
+    QCOMPARE(cm->runList(), show.k.list);       // Act 1 is the Run tab's
+
+    enum State { Plain, SelectedSelf, SelectedList, PlaceLive };
+    struct Case
+    {
+        const char *name;
+        ControlMap::Target target;
+        State state;
+        bool design, operate;
+    };
+    const ControlMap::Target act2 = ControlMap::cueList(show.other);
+    const QList<Case> cases = {
+        // A scene or an effect: Build tries them in Design, Operate runs them.
+        { "scene", ControlMap::function(scn->id()), Plain, true, true },
+        // The Run tab's list and its cue: armed by the run list.
+        { "run list", ControlMap::cueList(show.k.list), Plain, true, true },
+        { "run list cue", ControlMap::cue(show.k.cue2), Plain, true, true },
+        // Another list: Operate GOes it; Design only when it is selected.
+        { "other list", act2, Plain, false, true },
+        { "other list selected", act2, SelectedSelf, true, true },
+        { "other cue", ControlMap::cue(show.otherCue), Plain, false, true },
+        { "other cue selected", ControlMap::cue(show.otherCue), SelectedSelf, true, true },
+        { "other cue, its list selected", ControlMap::cue(show.otherCue), SelectedList, true, true },
+        // A hit whose place is the production: live while it is current.
+        { "production hit", ControlMap::hit(show.k.hit), Plain, true, true },
+        // A hit at Act 2 / at its cue: Act 2 is not playing, so not live.
+        // Operate fires only a live place, even a hit that is selected.
+        { "list hit, place idle", ControlMap::hit(show.hitList), Plain, false, false },
+        { "list hit, selected", ControlMap::hit(show.hitList), SelectedSelf, true, false },
+        { "list hit, its list selected", ControlMap::hit(show.hitList), SelectedList, true, false },
+        { "list hit, place live", ControlMap::hit(show.hitList), PlaceLive, true, true },
+        { "cue hit, place idle", ControlMap::hit(show.hitCue), Plain, false, false },
+        { "cue hit, selected", ControlMap::hit(show.hitCue), SelectedSelf, true, false },
+        { "cue hit, place live", ControlMap::hit(show.hitCue), PlaceLive, true, true },
+    };
+
+    int ran = 0;
+    for (const Case &c : cases)
+    {
+        for (Doc::Mode mode : { Doc::Design, Doc::Operate })
+        {
+            for (ControlMap::Mode how : { ControlMap::Toggle, ControlMap::StartOnly, ControlMap::Momentary })
+            {
+                const QString label = QString("%1, %2, %3").arg(c.name)
+                    .arg(mode == Doc::Design ? "Design" : "Operate").arg(ControlMap::modeToString(how));
+                // A clean stage.
+                cm->removeAll();
+                for (Function *f : m_doc->functions())
+                    f->stop(FunctionParent::master());
+                tick(3);
+                m_doc->setMode(Doc::Design);
+                cm->setRunTabList(ShowTree::invalidId());
+                cm->setSelectedTargets({});
+                if (c.state == SelectedSelf)
+                    cm->setSelectedTargets({ c.target });
+                if (c.state == SelectedList)
+                    cm->setSelectedTargets({ ControlMap::cueList(show.other) });
+                if (c.state == PlaceLive)
+                {
+                    // Act 2 plays; a cue hit is live while its cue is on.
+                    m_doc->function(st->cueList(show.other)->chaser)->start(m_doc->masterTimer(),
+                                                                          FunctionParent::master());
+                    tick(3);
+                    QVERIFY2(st->isHitArmed(c.target.id), qPrintable(label));
+                }
+                m_doc->setMode(mode);
+                tick();
+
+                const quint32 f5 = ControlMap::keyChannel(Qt::Key_F5, Qt::NoModifier);
+#ifdef CONTROLMAP_HAS_EMERGENCY_STOP
+                QSignalSpy blocked(cm, &ControlMap::blocked);
+#endif
+                if (viaKey)
+                    cm->setBinding({ ControlMap::KeyboardUniverse, f5, c.target, how });
+                else
+                    cm->setBinding({ 0, 20, c.target, how });
+                if (viaKey)
+                    cm->handleKey(f5, true);
+                else
+                    send(20, 127);
+                tick(2);
+                const bool did = going(m_doc, c.target);
+                bool want = mode == Doc::Design ? c.design : c.operate;
+                // A scene or an effect on a key: Operate only.
+                if (viaKey && c.target.type == ControlMap::FunctionTarget)
+                    want = mode == Doc::Operate;
+                QVERIFY2(did == want, qPrintable(QString("%1: fired %2, wanted %3").arg(label).arg(did).arg(want)));
+#ifdef CONTROLMAP_HAS_EMERGENCY_STOP
+                // A press held back says why, on a key too (the footer shows it).
+                if (!want && how != ControlMap::StopOnly)
+                    QVERIFY2(blocked.count() == 1, qPrintable(label + ": no reason given"));
+#endif
+                if (viaKey)
+                    cm->handleKey(f5, false);
+                else
+                    send(20, 0);
+                tick(3);
+                ++ran;
+            }
+        }
+    }
+    QCOMPARE(ran, int(cases.size()) * 2 * 3);
+}
+
+void ControlMap_Test::aRefusedPressHasNothingToRelease()
+{
+    const SurfaceShow show = surfaceShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    m_doc->showControl()->setGoGuardMs(0);
+    Chaser *act2 = qobject_cast<Chaser *>(m_doc->function(st->cueList(show.other)->chaser));
+    QVERIFY(act2 != nullptr);
+
+    // Design, Act 2 not armed: a "GO while held" is refused, and its release
+    // must not stop the list that something else is playing.
+    cm->setBinding({ 0, 20, ControlMap::cueList(show.other), ControlMap::Momentary });
+    act2->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    QVERIFY(act2->isRunning());
+    send(20, 127);
+    tick();
+    send(20, 0);
+    tick(3);
+    QVERIFY2(act2->isRunning(), "the release of a refused press stopped the list");
+}
+
+void ControlMap_Test::aRefusedPressSaysSo()
+{
+#ifdef CONTROLMAP_HAS_EMERGENCY_STOP
+    const SurfaceShow show = surfaceShow(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    m_doc->showControl()->setGoGuardMs(0);
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+
+    cm->setBinding({ 0, 20, ControlMap::cueList(show.other), ControlMap::Toggle });
+    send(20, 127);
+    tick();
+    QCOMPARE(blocked.count(), 1);
+    const QString why = blocked.last().at(0).toString();
+    QVERIFY2(why.contains("Not fired: Cue list: Act 2") && why.contains("armed"), qPrintable(why));
+    send(20, 0);
+
+    // Operate, a hit whose place is idle: says its place is not live.
+    m_doc->setMode(Doc::Operate);
+    cm->setBinding({ 0, 21, ControlMap::hit(show.hitList), ControlMap::Toggle });
+    send(21, 127);
+    tick(2);
+    QCOMPARE(blocked.count(), 2);
+    QVERIFY2(blocked.last().at(0).toString().contains("place is not live"),
+             qPrintable(blocked.last().at(0).toString()));
+    QVERIFY(!going(m_doc, ControlMap::hit(show.hitList)));
+    send(21, 0);
+#else
+    QFAIL("this build does not say why a press was refused");
+#endif
+}
+
+void ControlMap_Test::whatRunsCanAlwaysBeLetGo()
+{
+    const SurfaceShow show = surfaceShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    m_doc->showControl()->setGoGuardMs(0);
+    const ControlMap::Target hit = ControlMap::hit(show.hitList);
+    Function *act2 = m_doc->function(st->cueList(show.other)->chaser);
+    Function *coll = m_doc->function(st->cue(show.hitList)->collection);
+
+    // Live place, Operate: the hit plays. Its place then ends (Act 2 stops):
+    // a Toggle press still lets the hit go, and a Stop-only press stops it.
+    m_doc->setMode(Doc::Operate);
+    act2->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(3);
+    cm->setBinding({ 0, 20, hit, ControlMap::Toggle });
+    send(20, 127);
+    tick(2);
+    QVERIFY(coll->isRunning());
+    send(20, 0);
+    act2->stop(FunctionParent::master());
+    tick(3);
+    QVERIFY(!st->isHitArmed(hit.id));
+    QVERIFY(coll->isRunning());                  // a hit completes on its own
+    send(20, 127);
+    tick(3);
+    QVERIFY2(!coll->isRunning(), "a press could not let go of a hit whose place ended");
+    send(20, 0);
+
+    coll->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    cm->setBinding({ 0, 20, hit, ControlMap::StopOnly });
+    send(20, 127);
+    tick(3);
+    QVERIFY(!coll->isRunning());
+    send(20, 0);
+}
+
+void ControlMap_Test::aControllerGoneLetsGoOfWhatItHeld()
+{
+    // A held "on while held" button, then the controller is unplugged: its
+    // release never comes. Whatever it held is let go, and the next press on
+    // that control is a press (not swallowed as "still down").
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Momentary });
+    send(kNote, 127);
+    tick(2);
+    QVERIFY(a->isRunning());
+
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    emit iom->inputDeviceDisconnected(0, m_stub->name(), QString("Fake"));
+    tick(3);
+    QVERIFY2(!a->isRunning(), "a controller that went away left its held button on");
+    emit iom->inputDeviceConnected(0, m_stub->name(), QString("Fake"));
+    QTest::qWait(cm->dumpBurstMs() + 50);       // past the replug's dump burst
+    send(kNote, 0);                             // the replugged button at rest...
+    send(kNote, 127);                           // ...and pressed again
+    tick(2);
+    QVERIFY2(a->isRunning(), "the press after a replug was swallowed");
+    send(kNote, 0);
+    tick(3);
+    QVERIFY(!a->isRunning());
+}
+
+#ifdef CONTROLMAP_HAS_EMERGENCY_STOP
+namespace
+{
+const quint32 kStopNote = 128 + 61;
+const quint32 kCC = 20;             // a CC: could be a fader, or a pad that sends CC
+
+bool stopBound(ControlMap *cm)
+{
+    return cm->binding(ControlMap::emergencyStop()) != nullptr;
+}
+}
+#endif
+
+void ControlMap_Test::theStopIsLearnedOnAButtonWithASecondPress()
+{
+#ifdef CONTROLMAP_HAS_EMERGENCY_STOP
+    ControlMap *cm = m_doc->controlMap();
+    QSignalSpy heard(cm, &ControlMap::heard);
+    QSignalSpy confirming(cm, &ControlMap::confirming);
+    QSignalSpy refused(cm, &ControlMap::refused);
+
+    cm->learn(ControlMap::emergencyStop());
+    send(kStopNote, 0);                             // a release alone: nothing
+    QCOMPARE(confirming.count(), 0);
+    send(kStopNote, 127);                           // the first press asks for a second
+    QCOMPARE(confirming.count(), 1);
+    QCOMPARE(heard.count(), 0);
+    QVERIFY(!stopBound(cm));
+    // A held button repeating itself is still the first press.
+    sendAll(kStopNote, { 127, 127, 127 });
+    QCOMPARE(heard.count(), 0);
+    QVERIFY(!stopBound(cm));
+    // Another control in between starts over.
+    send(kStopNote + 1, 127);
+    QCOMPARE(confirming.count(), 2);
+    send(kStopNote + 1, 0);
+    send(kStopNote, 127);                           // back to the first: fresh again
+    QCOMPARE(confirming.count(), 3);
+    QVERIFY(!stopBound(cm));
+    // Released and pressed again: bound, once.
+    send(kStopNote, 0);
+    send(kStopNote, 127);
+    QCOMPARE(heard.count(), 1);
+    QCOMPARE(refused.count(), 0);
+    const ControlMap::Binding *b = cm->binding(ControlMap::emergencyStop());
+    QVERIFY(b != nullptr);
+    QCOMPARE(b->channel, kStopNote);
+    QVERIFY(!cm->isListening());
+    // The held second press and its release fire nothing.
+    QSignalSpy handled(m_doc->showControl(), &ShowControl::commandHandled);
+    send(kStopNote, 127);                           // still held
+    send(kStopNote, 0);
+    tick();
+    QCOMPARE(handled.count(), 0);
+    QCOMPARE(cm->targetName(ControlMap::emergencyStop()), QString("Emergency stop (ALL OFF)"));
+    // listen() (the plain one) still hears on one press.
+    cm->listen();
+    send(kStopNote + 2, 127);
+    QCOMPARE(heard.count(), 2);
+#else
+    QFAIL("this build has no emergency stop on the Control Map");
+#endif
+}
+
+void ControlMap_Test::theStopRefusesAFaderWhateverItSends()
+{
+#ifdef CONTROLMAP_HAS_EMERGENCY_STOP
+    ControlMap *cm = m_doc->controlMap();
+    QSignalSpy heard(cm, &ControlMap::heard);
+    QSignalSpy refused(cm, &ControlMap::refused);
+    cm->learn(ControlMap::emergencyStop());
+
+    // A fader moved up, down and up again, through every value: it is never
+    // a button, even when the sweep passes through 0 and starts over.
+    QList<int> sweep;
+    for (int v = 0; v <= 127; v += 3)
+        sweep << v;
+    for (int v = 127; v >= 0; v -= 3)
+        sweep << v;
+    sweep << 0 << 0 << 5 << 9 << 127 << 0 << 127;
+    sendAll(kCC, sweep);
+    QCOMPARE(heard.count(), 0);
+    QVERIFY(!stopBound(cm));
+    QVERIFY(refused.count() >= 1);
+    QVERIFY2(refused.first().at(0).toString().contains("fader"), qPrintable(refused.first().at(0).toString()));
+    QVERIFY(cm->isListening());                     // learning goes on for a real button
+
+    // A fader parked at the top that only ever sends 127: no release, so no
+    // confirm however many times it repeats.
+    cm->learn(ControlMap::emergencyStop());
+    sendAll(kCC + 1, { 127, 127, 127, 127 });
+    QVERIFY(!stopBound(cm));
+    // And a button after all that still learns.
+    send(kStopNote, 127);
+    send(kStopNote, 0);
+    send(kStopNote, 127);
+    QVERIFY(stopBound(cm));
+    QCOMPARE(heard.count(), 1);
+#else
+    QFAIL("this build has no emergency stop on the Control Map");
+#endif
+}
+
+void ControlMap_Test::theStopRefusesAControlTheProfileCallsAFader()
+{
+#ifdef CONTROLMAP_HAS_EMERGENCY_STOP
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QLCInputProfile *prof = new QLCInputProfile();
+    prof->setManufacturer("Fake");
+    prof->setModel("Desk");
+    QLCInputChannel *fader = new QLCInputChannel();
+    fader->setType(QLCInputChannel::Slider);
+    fader->setName("Fader 1");
+    prof->insertChannel(5, fader);
+    QLCInputChannel *knob = new QLCInputChannel();
+    knob->setType(QLCInputChannel::Encoder);
+    prof->insertChannel(6, knob);
+    QLCInputChannel *pad = new QLCInputChannel();
+    pad->setType(QLCInputChannel::Button);
+    prof->insertChannel(7, pad);
+    QVERIFY(iom->addProfile(prof));
+    QVERIFY(iom->setInputProfile(0, prof->name()));
+
+    ControlMap *cm = m_doc->controlMap();
+    QVERIFY(!cm->isButtonControl(0, 5));
+    QVERIFY(!cm->isButtonControl(0, 6));
+    QVERIFY(cm->isButtonControl(0, 7));
+    QVERIFY(cm->isButtonControl(0, 99));            // not in the profile: a button until told otherwise
+    QSignalSpy refused(cm, &ControlMap::refused);
+    cm->learn(ControlMap::emergencyStop());
+    sendAll(5, { 127, 0, 127 });                    // 0/127 only, but the profile says fader
+    sendAll(6, { 127, 0, 127 });
+    QCOMPARE(refused.count(), 4);               // each press of each, refused
+    QVERIFY(!stopBound(cm));
+    sendAll(7, { 127, 0, 127 });
+    QVERIFY(stopBound(cm));
+#else
+    QFAIL("this build has no emergency stop on the Control Map");
+#endif
+}
+
+void ControlMap_Test::everyPressOfTheStopIsAllOff()
+{
+#ifdef CONTROLMAP_HAS_EMERGENCY_STOP
+    const SurfaceShow show = surfaceShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    cm->setStopDebounceMs(0);                       // each press below is its own
+    Scene *a = scene("Warm", 0);
+    Function *act1 = m_doc->function(st->cueList(show.k.list)->chaser);
+    cm->setBinding({ 0, kStopNote, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QSignalSpy handled(m_doc->showControl(), &ShowControl::commandHandled);
+    QSignalSpy stopped(m_doc->showControl(), &ShowControl::cueListStopped);
+
+    for (Doc::Mode mode : { Doc::Design, Doc::Operate })
+    {
+        m_doc->setMode(mode);
+        // Not a toggle: the 1st, 2nd and 3rd press are each ALL OFF, never "resume".
+        for (int i = 0; i < 3; ++i)
+        {
+            a->start(m_doc->masterTimer(), FunctionParent::master());
+            act1->start(m_doc->masterTimer(), FunctionParent::master());
+            tick(2);
+            QVERIFY(a->isRunning() && act1->isRunning());
+            const int before = handled.count();
+            send(kStopNote, 127);
+            tick(3);
+            QVERIFY2(!a->isRunning() && !act1->isRunning(), "ALL OFF left something running");
+            QCOMPARE(handled.count(), before + 1);
+            QVERIFY(handled.last().at(0).toString().contains("ALL OFF"));
+            QVERIFY(handled.last().at(1).toBool());
+            // The release does nothing: nothing started, nothing more handled.
+            send(kStopNote, 0);
+            tick();
+            QCOMPARE(handled.count(), before + 1);
+            QVERIFY(!a->isRunning() && !act1->isRunning());
+        }
+    }
+    QVERIFY(stopped.count() >= 6);
+    // Any mode the binding says: the stop has one way to act.
+    cm->setBinding({ 0, kStopNote, ControlMap::emergencyStop(), ControlMap::Momentary });
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    send(kStopNote, 127);
+    tick(3);
+    QVERIFY(!a->isRunning());
+    send(kStopNote, 0);
+#else
+    QFAIL("this build has no emergency stop on the Control Map");
+#endif
+}
+
+void ControlMap_Test::theStopIsNotHeldByTheDoubleGoGuard()
+{
+#ifdef CONTROLMAP_HAS_EMERGENCY_STOP
+    const SurfaceShow show = surfaceShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    m_doc->showControl()->setGoGuardMs(1000);
+    Function *act1 = m_doc->function(st->cueList(show.k.list)->chaser);
+    cm->setBinding({ 0, 30, ControlMap::cueList(show.k.list), ControlMap::Toggle });
+    cm->setBinding({ 0, kStopNote, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QSignalSpy handled(m_doc->showControl(), &ShowControl::commandHandled);
+    m_doc->setMode(Doc::Operate);
+
+    // A GO, and within the guard's second the stop. A Stop of the list would
+    // be held ("Second GO held"); ALL OFF must not be.
+    send(30, 127);
+    send(30, 0);
+    tick(2);
+    QVERIFY(act1->isRunning());
+    send(kStopNote, 127);
+    tick(3);
+    QVERIFY2(!act1->isRunning(), "the stop was held by the double-GO guard");
+    QVERIFY(handled.last().at(0).toString().contains("ALL OFF"));
+    QVERIFY(handled.last().at(1).toBool());
+    send(kStopNote, 0);
+    // And a GO right after the stop is a fresh start, not held by the stop.
+    send(30, 127);
+    send(30, 0);
+    tick(2);
+    QVERIFY(act1->isRunning());
+#else
+    QFAIL("this build has no emergency stop on the Control Map");
+#endif
+}
+
+void ControlMap_Test::theStopSurvivesAReplugAndRepeats()
+{
+#ifdef CONTROLMAP_HAS_EMERGENCY_STOP
+    ControlMap *cm = m_doc->controlMap();
+    Scene *a = scene("Warm", 0);
+    cm->setBinding({ 0, kStopNote, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QSignalSpy handled(m_doc->showControl(), &ShowControl::commandHandled);
+
+    // A held button repeating itself (some controllers resend a held note):
+    // one ALL OFF, not a stream.
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    sendAll(kStopNote, { 127, 127, 127, 127, 127 });
+    tick(3);
+    QCOMPARE(handled.count(), 1);
+    QVERIFY(!a->isRunning());
+
+    // Unplugged while held: the release never arrives. Replugged, the next
+    // press is a press -- it is not "still down".
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    emit iom->inputDeviceDisconnected(0, m_stub->name(), QString("Fake"));
+    emit iom->inputDeviceConnected(0, m_stub->name(), QString("Fake"));
+    cm->setStopDebounceMs(0);
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    send(kStopNote, 127);
+    tick(3);
+    QCOMPARE(handled.count(), 2);
+    QVERIFY2(!a->isRunning(), "the press after a replug did not stop the show");
+
+    // Stuck down with no event at all (a silent USB reset): still a press.
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    send(kStopNote, 127);
+    tick(3);
+    QCOMPARE(handled.count(), 3);
+    QVERIFY(!a->isRunning());
+#else
+    QFAIL("this build has no emergency stop on the Control Map");
+#endif
+}
+
+void ControlMap_Test::aStopOnAProfileFaderStillFires()
+{
+#ifdef CONTROLMAP_HAS_EMERGENCY_STOP
+    // A show file (or a profile edited later) that puts the stop on a control
+    // the profile calls a fader: it still fires (board Q283), flagged.
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QLCInputProfile *prof = new QLCInputProfile();
+    prof->setManufacturer("Fake");
+    prof->setModel("Faders");
+    QLCInputChannel *fader = new QLCInputChannel();
+    fader->setType(QLCInputChannel::Slider);
+    prof->insertChannel(5, fader);
+    QVERIFY(iom->addProfile(prof));
+    QVERIFY(iom->setInputProfile(0, prof->name()));
+
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 5, ControlMap::emergencyStop(), ControlMap::Toggle });
+    Scene *a = scene("Warm", 0);
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    QSignalSpy handled(m_doc->showControl(), &ShowControl::commandHandled);
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+    sendAll(5, { 0, 10, 40, 127, 127, 0, 127 });
+    tick(3);
+    QVERIFY2(!a->isRunning(), "a fader stop did not fire");
+    QVERIFY(handled.count() >= 1);
+    QVERIFY(cm->stopHasProblem());
+    QVERIFY2(blocked.count() >= 1 && blocked.first().at(0).toString().contains("fader"),
+             "the fader warning was not said");
+#else
+    QFAIL("this build has no emergency stop on the Control Map");
+#endif
+}
+
+void ControlMap_Test::aRefusedAllOffDoesNotHoldBackTheNext()
+{
+    // The second's wait starts when ALL OFF ran, not when it was refused.
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kStopNote, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QSignalSpy handled(m_doc->showControl(), &ShowControl::commandHandled);
+    QSignalSpy fired(cm, &ControlMap::fired);
+    // Make run() refuse: a handler that says no.
+    m_doc->showControl()->setRunHandler([](const ShowControl::Request &, ShowControl::Route) { return false; });
+    send(kStopNote, 127);
+    QCOMPARE(fired.count(), 0);
+    m_doc->showControl()->setRunHandler(nullptr);
+    send(kStopNote, 127);                           // no 0 between, well inside a second
+    QCOMPARE(fired.count(), 1);
+}
+
+void ControlMap_Test::aStopWithNoIdLoadsAsTheStop()
+{
+    const QByteArray xml =
+        "<ControlMap><Trigger Universe=\"0\" Channel=\"40\" Target=\"EmergencyStop\"/></ControlMap>";
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());              // ControlMap
+    QVERIFY(m_doc->controlMap()->loadXML(r));
+    QVERIFY(m_doc->controlMap()->binding(ControlMap::emergencyStop()) != nullptr);
+}
+
+void ControlMap_Test::theStopIsSavedWithTheShow()
+{
+#ifdef CONTROLMAP_HAS_EMERGENCY_STOP
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kStopNote, ControlMap::emergencyStop(), ControlMap::Toggle });
+    cm->setBinding({ 0, 9, ControlMap::function(scene("Warm", 0)->id()), ControlMap::Toggle });
+    const QList<ControlMap::Binding> before = cm->bindings();
+    const QByteArray xml = saveShow(m_doc);
+    QVERIFY2(xml.contains("Target=\"EmergencyStop\""), xml.constData());
+    Doc *other = new Doc(this);
+    QVERIFY(loadShow(other, xml));
+    QCOMPARE(other->controlMap()->bindings(), before);
+    QVERIFY(other->controlMap()->binding(ControlMap::emergencyStop()) != nullptr);
+    delete other;
+    // One stop: binding it again elsewhere moves it.
+    cm->setBinding({ 0, kStopNote + 5, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QCOMPARE(cm->count(), 2);
+    QCOMPARE(cm->binding(ControlMap::emergencyStop())->channel, kStopNote + 5);
+#else
+    QFAIL("this build has no emergency stop on the Control Map");
+#endif
+}
+
+/*****************************************************************************
+ * CS1 review fixes
+ *****************************************************************************/
+
+namespace
+{
+/** Whether the stop is bound to a control that cannot work it. */
+bool stopFlagged(ControlMap *cm)
+{
+    return cm->stopHasProblem();
+}
+}
+
+void ControlMap_Test::theStopWorksWhileALearnIsListening()
+{
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kStopNote, ControlMap::emergencyStop(), ControlMap::Toggle });
+    cm->setStopDebounceMs(0);
+    // An Encoder learn left listening (its panel closed): the stop still stops.
+    cm->listen();
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    send(kStopNote, 127);
+    tick(3);
+    QVERIFY2(!a->isRunning(), "a learn left listening ate the emergency stop");
+    QVERIFY(cm->isListening());                     // and it did not become a choice
+    send(kStopNote, 0);
+
+    // A Learn Trigger dialog open (it listens again after each press): the
+    // same, and the stop's own control is never offered as a choice.
+    QSignalSpy heard(cm, &ControlMap::heard);
+    cm->listen();
+    send(5, 127);
+    QCOMPARE(heard.count(), 1);
+    send(5, 0);
+    cm->listen();
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    send(kStopNote, 127);
+    tick(3);
+    QVERIFY2(!a->isRunning(), "an open Learn Trigger dialog ate the emergency stop");
+    QCOMPARE(heard.count(), 1);
+    send(kStopNote, 0);
+}
+
+void ControlMap_Test::aRealSecondPressIsNotDebounced()
+{
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kStopNote, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QSignalSpy handled(m_doc->showControl(), &ShowControl::commandHandled);
+    // Stop, something else starts, stop again: all inside 250 ms.
+    for (int i = 0; i < 3; ++i)
+    {
+        a->start(m_doc->masterTimer(), FunctionParent::master());
+        tick(2);
+        send(kStopNote, 127);
+        tick(3);
+        QVERIFY2(!a->isRunning(), qPrintable(QString("press %1 did not stop").arg(i + 1)));
+        send(kStopNote, 0);
+    }
+    QCOMPARE(handled.count(), 3);
+}
+
+void ControlMap_Test::aStopOnAProfileKnobFiresAndSaysSo()
+{
+    // Learned on a CC with no profile; later a profile types the channel a
+    // knob: every press used to return in silence.
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 7, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QVERIFY(!stopFlagged(cm));
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QLCInputProfile *prof = new QLCInputProfile();
+    prof->setManufacturer("Fake");
+    prof->setModel("Late");
+    QLCInputChannel *knob = new QLCInputChannel();
+    knob->setType(QLCInputChannel::Knob);
+    prof->insertChannel(7, knob);
+    QVERIFY(iom->addProfile(prof));
+    QVERIFY(iom->setInputProfile(0, prof->name()));
+    QVERIFY(stopFlagged(cm));
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+    QSignalSpy handled(m_doc->showControl(), &ShowControl::commandHandled);
+    send(7, 127);
+    QCOMPARE(blocked.count(), 1);
+    QCOMPARE(handled.count(), 1);                   // ALL OFF ran (board Q283)
+    QVERIFY2(blocked.last().at(0).toString().contains("fader or knob"), qPrintable(blocked.last().at(0).toString()));
+    // Under the press rule: the held press repeating is not a second ALL OFF,
+    // a press after a 0 is.
+    send(7, 127);
+    QCOMPARE(handled.count(), 1);
+    send(7, 0);
+    send(7, 127);
+    QCOMPARE(handled.count(), 2);
+}
+
+void ControlMap_Test::aBoundFaderIsFlaggedLoudlyAndStillStops()
+{
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 7, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QSignalSpy handled(m_doc->showControl(), &ShowControl::commandHandled);
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+#ifdef CONTROLMAP_STOP_FLAGS
+    QSignalSpy state(cm, &ControlMap::stopStateChanged);
+#endif
+    // A show file put the stop on a CC fader the profile does not know: a
+    // fast sweep, 100 messages, is one press and one footer line.
+    QList<int> sweep;
+    for (int i = 0; i < 100; ++i)
+        sweep << (i < 50 ? i * 2 + 1 : 200 - i * 2 + 1) % 127 + 1;
+    sendAll(7, sweep);
+    QCOMPARE(handled.count(), 1);
+    QCOMPARE(blocked.count(), 1);
+    QVERIFY2(blocked.first().at(0).toString().contains("moves like a fader"), qPrintable(blocked.first().at(0).toString()));
+    QVERIFY(cm->stopHasProblem());
+#ifdef CONTROLMAP_STOP_FLAGS
+    QCOMPARE(state.count(), 1);
+    QCOMPARE(cm->stopProblem(), QString("moves like a fader"));
+#endif
+    // The flag outlives an unrelated learn and removal (the panel keeps it red).
+    Scene *b = scene("Cool", 1);
+    cm->setBinding({ 0, 9, ControlMap::function(b->id()), ControlMap::Toggle });
+    cm->removeBinding(ControlMap::function(b->id()));
+    QVERIFY(cm->stopHasProblem());
+    // The fader at rest (a 0), then moved: it stops the show again, never lost.
+    send(7, 0);
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    send(7, 30);
+    tick(3);
+    QVERIFY(!a->isRunning());
+    QCOMPARE(handled.count(), 2);
+    QCOMPARE(blocked.count(), 1);                   // said once, not on every move
+    // Bound again (on a button): the flag goes.
+    cm->setBinding({ 0, 8, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QVERIFY(!cm->stopHasProblem());
+}
+
+void ControlMap_Test::theStopFiresPerThePressRule()
+{
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 7, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QSignalSpy handled(m_doc->showControl(), &ShowControl::commandHandled);
+    struct Row
+    {
+        const char *what;
+        QList<int> values;
+        int gapMs;          // 1000: the default; 0: every message is "after a rest"
+        int delayMs;        // real time between the messages
+        int fires;
+        bool flagged;
+    };
+    const QList<Row> rows = {
+        { "a button, held and repeating", { 127, 127, 127, 127, 127, 0 }, 1000, 0, 1, false },
+        { "a velocity pad", { 127, 0, 90, 0, 60, 0 }, 1000, 0, 3, false },
+        { "a lost release then a softer press, quickly", { 100, 80, 0, 100 }, 1000, 0, 2, true },
+        { "a lost release, a softer press after a rest", { 100, 80 }, 150, 200, 2, false },
+        { "a lost release, the same value after a rest", { 100, 100 }, 0, 0, 2, false },
+        { "a relative encoder ticking, never 0", { 1, 1, 1, 127, 1, 127 }, 1000, 0, 1, true },
+        { "a slow fader, each step after a rest", { 10, 11, 12 }, 150, 200, 3, false },
+        { "a fast fader run", { 5, 20, 60, 127, 60, 5 }, 1000, 0, 1, true },
+        { "a fader that rests at 0 between moves", { 0, 10, 20, 0, 0, 10, 0 }, 1000, 0, 2, true },
+    };
+    for (const Row &r : rows)
+    {
+        cm->setBinding({ 0, 7, ControlMap::emergencyStop(), ControlMap::Toggle });   // a fresh start
+        cm->handleInput(0, 7, 0);
+        InputOutputMap *iom = m_doc->inputOutputMap();
+        emit iom->inputDeviceConnected(0, m_stub->name(), QString("Fake"));          // first message after a replug
+        cm->setDumpWindowMs(0);     // the press rule alone (stopStateDumpOnReplug has the dump guard)
+        cm->setStopDebounceMs(r.gapMs);
+        const int before = handled.count();
+        for (int v : r.values)
+        {
+            send(7, uchar(v));
+            if (r.delayMs > 0)
+                QTest::qWait(r.delayMs);
+        }
+        QVERIFY2(handled.count() - before == r.fires,
+                 qPrintable(QString("%1: %2 fires, wanted %3").arg(r.what).arg(handled.count() - before).arg(r.fires)));
+        QVERIFY2(cm->stopHasProblem() == r.flagged, qPrintable(QString("%1: flagged %2").arg(r.what).arg(cm->stopHasProblem())));
+        // Never lost: after a 0 the next press fires.
+        send(7, 0);
+        const int mid = handled.count();
+        send(7, 100);
+        QVERIFY2(handled.count() == mid + 1, qPrintable(QString("%1: the next press was lost").arg(r.what)));
+        send(7, 0);
+        cm->removeBinding(ControlMap::emergencyStop());
+    }
+}
+
+void ControlMap_Test::aDeviceThatDropsItsZerosStillStops()
+{
+    // 127 every 0.6 s for 3 s and no 0 ever: the stop is sent about once a
+    // second, never once and then dead.
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 7, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QSignalSpy handled(m_doc->showControl(), &ShowControl::commandHandled);
+    for (int i = 0; i < 6; ++i)
+    {
+        a->start(m_doc->masterTimer(), FunctionParent::master());
+        tick(2);
+        send(7, 127);
+        tick(2);
+        if (i < 5)
+            QTest::qWait(600);
+    }
+    QVERIFY2(handled.count() >= 3, qPrintable(QString("only %1 ALL OFF in 3 s").arg(handled.count())));
+    QVERIFY(!cm->stopHasProblem());                     // the same value: not a fader
+}
+
+void ControlMap_Test::aStopWithAnotherIdLoadsAsTheOneStop()
+{
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 9, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QByteArray xml = saveShow(m_doc);
+    QVERIFY2(xml.contains("Target=\"EmergencyStop\""), xml.constData());
+    // A file with the id 5, and a second stop with id 6 on another control.
+    QByteArray odd = xml;
+    odd.replace("Target=\"EmergencyStop\" ID=\"0\"", "Target=\"EmergencyStop\" ID=\"5\"");
+    QVERIFY(odd != xml);
+    Doc *other = new Doc(this);
+    QVERIFY(loadShow(other, odd));
+    QCOMPARE(other->controlMap()->count(), 1);
+    const ControlMap::Binding *b = other->controlMap()->binding(ControlMap::emergencyStop());
+    QVERIFY2(b != nullptr, "a stop with another id was loaded as a second stop the panel cannot see");
+    QCOMPARE(b->channel, 9u);
+    delete other;
+    QByteArray two = odd;
+    two.replace("</ControlMap>", "<Trigger Universe=\"0\" Channel=\"11\" Target=\"EmergencyStop\" ID=\"6\"/></ControlMap>");
+    Doc *third = new Doc(this);
+    QVERIFY(loadShow(third, two));
+    QCOMPARE(third->controlMap()->count(), 1);      // one stop
+    delete third;
+}
+
+void ControlMap_Test::aSecondValueAfterTheLearnPressEndsTheSwallow()
+{
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->learn(ControlMap::emergencyStop());
+    sendAll(kStopNote, { 127, 0, 127 });            // bound; the release of this press is lost
+    QVERIFY(cm->binding(ControlMap::emergencyStop()) != nullptr);
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    send(kStopNote, 127);                           // may be the hold repeating
+    send(kStopNote, 127);                           // a second value: a real press
+    tick(3);
+    QVERIFY2(!a->isRunning(), "real presses in the first second were swallowed");
+}
+
+void ControlMap_Test::aLearnTakesAHeldControlAndLetsGoOfIt()
+{
+    Scene *a = scene("Warm", 0);
+    Scene *b = scene("Cool", 1);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 20, ControlMap::function(a->id()), ControlMap::Momentary });
+    send(20, 127);
+    tick(2);
+    QVERIFY(a->isRunning());
+    cm->learn(ControlMap::function(b->id()));
+    send(20, 127);                                  // the held control is the one learned
+    tick(3);
+    QVERIFY2(!a->isRunning(), "the learn left what the control held running");
+    send(20, 0);
+    tick(2);
+    QVERIFY(!a->isRunning());
+    send(20, 127);                                  // B's first press is a press
+    tick(2);
+    QVERIFY2(b->isRunning(), "the first press after the learn was eaten");
+    send(20, 0);
+}
+
+void ControlMap_Test::aResetLetsGoOfTheInput()
+{
+#ifdef CONTROLMAP_HAS_INPUT_PROBE
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 20, ControlMap::function(a->id()), ControlMap::Momentary });
+    send(20, 127);
+    cm->removeBinding(ControlMap::function(a->id()));
+    QVERIFY(cm->isInputConnected());                // held: its release is still coming
+    cm->reset();                                    // a new show
+    QVERIFY2(!cm->isInputConnected(), "input stayed connected after reset with nothing bound");
+#else
+    QFAIL("this build cannot say whether input is connected");
+#endif
+}
+
+void ControlMap_Test::aLostReleaseAtLearnTimeDoesNotSwallowTheStop()
+{
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->learn(ControlMap::emergencyStop());
+    sendAll(kStopNote, { 127, 0, 127 });            // bound; the release of this press is lost
+    QVERIFY(cm->binding(ControlMap::emergencyStop()) != nullptr);
+    QTest::qWait(1100);
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    send(kStopNote, 127);                           // the first real press, no replug
+    tick(3);
+    QVERIFY2(!a->isRunning(), "a lost release at learn time swallowed the first real stop press");
+}
+
+void ControlMap_Test::aBindingRemovedWhileHeldStillLetsGo()
+{
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 20, ControlMap::function(a->id()), ControlMap::Momentary });
+    send(20, 127);
+    tick(2);
+    QVERIFY(a->isRunning());
+    cm->removeBinding(ControlMap::function(a->id()));
+    send(20, 0);
+    tick(3);
+    QVERIFY2(!a->isRunning(), "a scene held by a button stayed on after its binding was removed");
+    // Remove All the same.
+    cm->setBinding({ 0, 20, ControlMap::function(a->id()), ControlMap::Momentary });
+    send(20, 127);
+    tick(2);
+    cm->removeAll();
+    send(20, 0);
+    tick(3);
+    QVERIFY(!a->isRunning());
+}
+
+void ControlMap_Test::aStopOnAKeyDoesNothingAndSaysSo()
+{
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 f9 = ControlMap::keyChannel(Qt::Key_F9, Qt::NoModifier);
+    cm->setBinding({ ControlMap::KeyboardUniverse, f9, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QVERIFY(cm->stopHasProblem());
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+    QSignalSpy handled(m_doc->showControl(), &ShowControl::commandHandled);
+    for (int i = 0; i < 20; ++i)                    // held: auto-repeat
+        QVERIFY(!cm->handleKey(f9, true));
+    QCOMPARE(blocked.count(), 1);
+    QVERIFY(blocked.last().at(0).toString().contains("computer key"));
+    QCOMPARE(handled.count(), 0);
+    cm->handleKey(f9, false);
+    cm->handleKey(f9, true);
+    QCOMPARE(blocked.count(), 2);                   // a new press says it again
+}
+
+void ControlMap_Test::aHeldRefusedPressSaysItOnce()
+{
+    const SurfaceShow show = surfaceShow(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 key = ControlMap::keyChannel(Qt::Key_F7, Qt::NoModifier);
+    cm->setBinding({ ControlMap::KeyboardUniverse, key, ControlMap::cueList(show.other), ControlMap::Toggle });
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+    for (int i = 0; i < 30; ++i)                    // a key held: auto-repeat
+        QVERIFY(!cm->handleKey(key, true));
+    QCOMPARE(blocked.count(), 1);
+    cm->handleKey(key, false);
+    cm->handleKey(key, true);
+    QCOMPARE(blocked.count(), 2);                   // a new press says it again
+}
+
+void ControlMap_Test::aReplugFreesThePressThatTaughtTheStop()
+{
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->learn(ControlMap::emergencyStop());
+    sendAll(kStopNote, { 127, 0, 127 });            // bound; this press is still held
+    QVERIFY(cm->binding(ControlMap::emergencyStop()) != nullptr);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    emit iom->inputDeviceDisconnected(0, m_stub->name(), QString("Fake"));   // its release never comes
+    emit iom->inputDeviceConnected(0, m_stub->name(), QString("Fake"));
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    cm->setStopDebounceMs(0);
+    send(kStopNote, 127);
+    tick(3);
+    QVERIFY2(!a->isRunning(), "the first press after a replug was swallowed");
+}
+
+/* Phase R: many devices send their whole state when they are plugged in.
+   A stop whose first value after a replug is 0 is at rest: a non-zero right
+   after it is the dump, and fires nothing. A first non-zero is a press: one
+   ALL OFF, however often the dump repeats it. After the window, presses are
+   presses again. */
+void ControlMap_Test::stopStateDumpOnReplug()
+{
+    ControlMap *cm = m_doc->controlMap();
+    Scene *a = scene("Warm", 0);
+    cm->setBinding({ 0, kStopNote, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QSignalSpy handled(m_doc->showControl(), &ShowControl::commandHandled);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    cm->setDumpWindowMs(400);
+
+    QSignalSpy ignored(cm, &ControlMap::stateDumpIgnored);
+    auto replug = [&]() {
+        a->start(m_doc->masterTimer(), FunctionParent::master());
+        tick(2);
+        emit iom->inputDeviceDisconnected(0, m_stub->name(), QString("Fake"));
+        emit iom->inputDeviceConnected(0, m_stub->name(), QString("Fake"));
+    };
+
+    // First 0, then the dump: nothing stops, and it is said.
+    replug();
+    sendAll(kStopNote, { 0, 127 });
+    tick(3);
+    QCOMPARE(handled.count(), 0);
+    QVERIFY2(a->isRunning(), "the device's state dump after a replug fired ALL OFF");
+    QCOMPARE(ignored.count(), 1);
+    QCOMPARE(ignored.at(0).at(0).toUInt(), 0u);
+    QCOMPARE(ignored.at(0).at(1).toUInt(), kStopNote);
+    QCOMPARE(ignored.at(0).at(2).toString(), QString("STOP"));
+    send(kStopNote, 0);
+    QTest::qWait(cm->dumpWindowMs() + 100);
+    handled.clear();
+    ignored.clear();
+
+    // First 0, the dump, then a real release and press inside the window
+    // (the operator double-taps STOP right after the replug): at most ONE
+    // value is ignored per replug, so the press after it stops the show.
+    replug();
+    sendAll(kStopNote, { 0, 127, 0, 127 });
+    tick(3);
+    QCOMPARE(handled.count(), 1);
+    QVERIFY2(!a->isRunning(), "a real press inside the replug window was swallowed as the state dump");
+    QCOMPARE(ignored.count(), 1);
+    send(kStopNote, 0);
+    QTest::qWait(cm->dumpWindowMs() + 100);
+    handled.clear();
+    ignored.clear();
+
+    // First 0, then another 0 (a release): the guard is off, the press fires.
+    replug();
+    sendAll(kStopNote, { 0, 0, 127 });
+    tick(3);
+    QCOMPARE(handled.count(), 1);
+    QVERIFY(!a->isRunning());
+    QCOMPARE(ignored.count(), 0);
+    send(kStopNote, 0);
+    QTest::qWait(cm->dumpWindowMs() + 100);
+    handled.clear();
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+
+    // The window over: a real press stops the show.
+    QTest::qWait(cm->dumpWindowMs() + 100);
+    send(kStopNote, 0);
+    send(kStopNote, 127);
+    tick(3);
+    QCOMPARE(handled.count(), 1);
+    QVERIFY(!a->isRunning());
+    send(kStopNote, 0);
+
+    // First 127 after a replug: one ALL OFF, the dump repeating it is not a second.
+    // (The 1 s stop debounce, not the dump guard, holds the repeats.)
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    emit iom->inputDeviceDisconnected(0, m_stub->name(), QString("Fake"));
+    emit iom->inputDeviceConnected(0, m_stub->name(), QString("Fake"));
+    sendAll(kStopNote, { 127, 127, 127 });
+    tick(3);
+    QCOMPARE(handled.count(), 2);
+    QVERIFY2(!a->isRunning(), "a press right after a replug did not stop the show");
+
+    // Another control's first 0 does not guard the stop (per control).
+    cm->setStopDebounceMs(0);
+    send(kStopNote, 0);
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    emit iom->inputDeviceConnected(0, m_stub->name(), QString("Fake"));
+    send(kStopNote + 1, 0);
+    send(kStopNote, 127);
+    tick(3);
+    QCOMPARE(handled.count(), 3);
+    QVERIFY(!a->isRunning());
+}
+
+/* Phase R: a desk that comes back may dump "pressed" for its buttons. For a
+   trigger an unwanted GO is worse than a missed one (the operator sees
+   nothing happened and presses again), so inside the replug window a value
+   acts only after a 0 from that same control. The opposite of the stop. */
+void ControlMap_Test::triggerIgnoresTheReplugDump()
+{
+    ShowTreeController *st = m_doc->showTree();
+    m_doc->showControl()->setGoGuardMs(0);      // not under test here
+    QList<quint32> cues;
+    const quint32 listId = cueList(3, &cues);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setDumpWindowMs(5000);                  // never over while the test runs
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QVERIFY(chaser != nullptr);
+    QSignalSpy ignored(cm, &ControlMap::stateDumpIgnored);
+    QSignalSpy fired(cm, &ControlMap::fired);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+
+    // The desk is replugged and dumps 127 for the GO: nothing GOes, said once.
+    emit iom->inputDeviceDisconnected(0, m_stub->name(), QString("Fake"));
+    emit iom->inputDeviceConnected(0, m_stub->name(), QString("Fake"));
+    sendAll(kNote, { 127, 127 });
+    tick(3);
+    QVERIFY2(!chaser->isRunning(), "the desk's state dump after a replug fired a GO");
+    QCOMPARE(fired.count(), 0);
+    QCOMPARE(ignored.count(), 1);
+    QCOMPARE(ignored.at(0).at(0).toUInt(), 0u);
+    QCOMPARE(ignored.at(0).at(1).toUInt(), kNote);
+    QCOMPARE(ignored.at(0).at(2).toString(), QString("GO of Act 1"));
+
+    // A release, then a press, inside the window (after its burst): one GO.
+    QTest::qWait(cm->dumpBurstMs() + 50);
+    send(kNote, 0);
+    send(kNote, 127);
+    tick(3);
+    QVERIFY2(chaser->isRunning(), "a real press inside the replug window was ignored");
+    QCOMPARE(st->runningCue(listId), cues.at(0));
+    QCOMPARE(ignored.count(), 1);
+    send(kNote, 0);
+
+    // A control that sent 0 first after the burst: its first press GOes.
+    emit iom->inputDeviceDisconnected(0, m_stub->name(), QString("Fake"));
+    emit iom->inputDeviceConnected(0, m_stub->name(), QString("Fake"));
+    QTest::qWait(cm->dumpBurstMs() + 50);
+    sendAll(kNote, { 0, 127 });
+    tick(3);
+    QCOMPARE(st->runningCue(listId), cues.at(1));
+    QCOMPARE(ignored.count(), 1);
+    send(kNote, 0);
+
+    // After the window every press is a press.
+    cm->setDumpWindowMs(0);
+    emit iom->inputDeviceConnected(0, m_stub->name(), QString("Fake"));
+    send(kNote, 127);
+    tick(3);
+    QCOMPARE(st->runningCue(listId), cues.at(2));
+    QCOMPARE(ignored.count(), 1);
+}
+
+/* Phase R, the dump's two shapes: a key dumped as "pressed" ({127}) and
+   OpenDeck's at rest, lamp echo, at rest ({0, 127, 0}). Inside the burst
+   after the device came back (ControlMap::kDumpBurstMs) no value is a hand:
+   neither GOes, though the second's leading 0 looks like a release. After
+   the burst, still inside the window, a release then a press is one GO. */
+void ControlMap_Test::aTriggerIgnoresTheReplugBurst()
+{
+    ShowTreeController *st = m_doc->showTree();
+    m_doc->showControl()->setGoGuardMs(0);      // not under test here
+    QList<quint32> cues;
+    const quint32 listId = cueList(3, &cues);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setDumpWindowMs(5000);                  // never over while the test runs
+    QCOMPARE(cm->dumpBurstMs(), ControlMap::kDumpBurstMs);
+    QCOMPARE(ControlMap::kDumpBurstMs, 250);
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QVERIFY(chaser != nullptr);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QSignalSpy ignored(cm, &ControlMap::stateDumpIgnored);
+
+    const QList<QList<int>> shapes = { { 127 }, { 0, 127, 0 } };
+    for (const QList<int> &dump : shapes)
+    {
+        chaser->stop(FunctionParent::master());
+        tick(3);
+        QVERIFY(!chaser->isRunning());
+        ignored.clear();
+        emit iom->inputDeviceDisconnected(0, m_stub->name(), QString("Fake"));
+        emit iom->inputDeviceConnected(0, m_stub->name(), QString("Fake"));
+        sendAll(kNote, dump);
+        tick(3);
+        QVERIFY2(!chaser->isRunning(), qPrintable(QString("the replug's dump %1 fired a GO")
+                                                      .arg(dump.count())));
+        QCOMPARE(ignored.count(), 1);
+
+        // 300 ms on, still in the window: a release and a press are one GO.
+        QTest::qWait(300);
+        send(kNote, 0);
+        send(kNote, 127);
+        tick(3);
+        QVERIFY2(chaser->isRunning(), "a release and press after the burst did not GO");
+        send(kNote, 0);
+        QCOMPARE(ignored.count(), 1);
+    }
+    cm->setDumpWindowMs(500);
+}
+
+/* Phase R: the stop's missing device, in words, for the hub and Show Review. */
+void ControlMap_Test::stopDeviceMissingSaysWhich()
+{
+    ControlMap *cm = m_doc->controlMap();
+    QVERIFY(cm->stopDeviceMissing().isEmpty());     // no stop learned
+    cm->setBinding({ 0, kStopNote, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QVERIFY(cm->stopDeviceMissing().isEmpty());     // patched and here
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setInputPatch(0, KInputNone, QString(), QLCIOPlugin::invalidLine()));
+    QVERIFY(iom->inputPatch(0) == nullptr);
+    QVERIFY2(cm->stopDeviceMissing().contains(QStringLiteral("universe 1 has no input patched")),
+             qPrintable(cm->stopDeviceMissing()));
+    cm->setBinding({ ControlMap::KeyboardUniverse, ControlMap::keyChannel(Qt::Key_F5, Qt::NoModifier),
+                     ControlMap::emergencyStop(), ControlMap::Toggle });
+    QVERIFY(cm->stopDeviceMissing().isEmpty());     // a key: stopProblem() says that one
+}
+
+void ControlMap_Test::aReleaseActsOnWhatWasPressed()
+{
+    Scene *a = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    m_doc->showControl()->setGoGuardMs(0);
+    // The mode changes while the button is held: the release still lets go.
+    cm->setBinding({ 0, 20, ControlMap::function(a->id()), ControlMap::Momentary });
+    send(20, 127);
+    tick(2);
+    QVERIFY(a->isRunning());
+    cm->setMode(ControlMap::function(a->id()), ControlMap::StartOnly);
+    send(20, 0);
+    tick(3);
+    QVERIFY2(!a->isRunning(), "a mode change while held left the scene on");
+
+    // The control is bound to something else while held: the release is the
+    // scene's, and a list that runs for another reason is not stopped.
+    const SurfaceShow show = surfaceShow(m_doc);
+    Function *act1 = m_doc->function(m_doc->showTree()->cueList(show.k.list)->chaser);
+    cm->setMode(ControlMap::function(a->id()), ControlMap::Momentary);
+    send(20, 127);
+    tick(2);
+    QVERIFY(a->isRunning());
+    act1->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    cm->setBinding({ 0, 20, ControlMap::cueList(show.k.list), ControlMap::Momentary });
+    send(20, 0);
+    tick(3);
+    QVERIFY2(!a->isRunning(), "the release did not let go of what the press started");
+    QVERIFY2(act1->isRunning(), "the release stopped a list the press never started");
+}
+
 QTEST_GUILESS_MAIN(ControlMap_Test)
+
+/*****************************************************************************
+ * Places (Q295, Q296, Q303): a trigger is armed only while its place is live
+ *****************************************************************************/
+
+/* A scene learned "in cue 2" fires while cue 2 is the live cue and not
+   before or after it: the GO moves the control. Its light follows. */
+void ControlMap_Test::aTriggerAtACueIsArmedOnlyWhileItIsLive()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(3, &cues);
+    Scene *a = scene("Strobe", 1);
+    ControlMap *cm = m_doc->controlMap();
+    m_doc->setMode(Doc::Operate);
+    cm->setBinding({ 0, 10, ControlMap::cueList(listId), ControlMap::Toggle });      // GO, everywhere
+    ControlMap::Binding placed{ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle,
+                                ControlMap::inCue(cues.at(1)) };
+    cm->setBinding(placed);
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inCue(cues.at(1)));
+    QVERIFY(cm->placeName(ControlMap::inCue(cues.at(1))).startsWith("in cue 2"));
+    tick(2);
+
+    // Before the list runs: not live, dark, a press fires nothing and says so.
+    QVERIFY(!cm->isPlaceLive(placed.place));
+    QVERIFY(cm->bindingOn(0, kNote) == nullptr);
+    QCOMPARE(cm->controlLamp(0, kNote), ControlMap::LampOff);
+    QCOMPARE(lastLight(m_stub, kNote), 0);
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+    send(kNote, 127);
+    tick();
+    QVERIFY(!a->isRunning());
+    QCOMPARE(blocked.count(), 1);
+    QVERIFY2(blocked.last().at(0).toString().contains("in cue 2"), qPrintable(blocked.last().at(0).toString()));
+    send(kNote, 0);
+
+    // GO, GO: cue 2 is live, the light is ready, a press fires it.
+    send(10, 127); send(10, 0); tick(2);
+    QCOMPARE(m_doc->showTree()->runningCue(listId), cues.at(0));
+    QVERIFY(!cm->isPlaceLive(placed.place));
+    send(10, 127); send(10, 0); tick(2);
+    QCOMPARE(m_doc->showTree()->runningCue(listId), cues.at(1));
+    QVERIFY(cm->isPlaceLive(placed.place));
+    QCOMPARE(lastLight(m_stub, kNote), 30);
+    send(kNote, 127);
+    tick();
+    QVERIFY(a->isRunning());
+    QCOMPARE(lastLight(m_stub, kNote), 255);
+    send(kNote, 0);
+
+    // The next GO leaves cue 2: the control disarms. What it started can
+    // still be let go (letting go is always allowed), and then it is dark.
+    send(10, 127); send(10, 0); tick(2);
+    QCOMPARE(m_doc->showTree()->runningCue(listId), cues.at(2));
+    QVERIFY(!cm->isPlaceLive(placed.place));
+    QCOMPARE(lastLight(m_stub, kNote), 255);        // still running: a press stops it
+    send(kNote, 127);
+    tick(3);
+    QVERIFY(!a->isRunning());
+    send(kNote, 0);
+    tick(2);
+    QCOMPARE(lastLight(m_stub, kNote), 0);
+    send(kNote, 127);                               // and nothing starts it here
+    tick();
+    QVERIFY(!a->isRunning());
+    send(kNote, 0);
+}
+
+/* One control, three triggers: everywhere, in the list, in cue 2. The
+   narrowest live place has it (cue > list > production > everywhere), and
+   the control's light is that one's. */
+void ControlMap_Test::theNarrowestArmedTriggerWins()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(3, &cues);
+    quint32 prod = ShowTree::invalidId();
+    m_doc->showTree()->cueList(listId, &prod);
+    // A second list in the production: while it runs, Act 1 is not "the list we're in".
+    const quint32 other = m_doc->showTree()->addCueList(prod, "Act 2");
+    QVERIFY(other != ShowTree::invalidId());
+    {
+        ShowTree::Target t;
+        t.groups << m_doc->fixtureGroups().at(0)->id();
+        ShowTreeController *st = m_doc->showTree();
+        const quint32 c = st->addCue(other, -1, "Act 2 opens");
+        st->setLayerLook(c, st->addLayer(c, t), st->lookForPalette(m_doc->palettes().at(0)->id()));
+    }
+    Scene *wide = scene("Wide", 0);
+    Scene *song = scene("Song", 1);
+    Scene *cue2 = scene("Cue 2", 2);
+    Scene *show = scene("Show", 3);
+    ControlMap *cm = m_doc->controlMap();
+    m_doc->setMode(Doc::Operate);
+    cm->setBinding({ 0, 10, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote, ControlMap::function(wide->id()), ControlMap::Toggle, ControlMap::everywhere() });
+    cm->setBinding({ 0, kNote, ControlMap::function(song->id()), ControlMap::Toggle, ControlMap::inList(listId) });
+    cm->setBinding({ 0, kNote, ControlMap::function(cue2->id()), ControlMap::Toggle, ControlMap::inCue(cues.at(1)) });
+    cm->setBinding({ 0, 50, ControlMap::function(show->id()), ControlMap::Toggle, ControlMap::inProduction(prod) });
+    // Different places share the control: none replaced the others.
+    QCOMPARE(cm->bindingsOn(0, kNote).count(), 3);
+    QCOMPARE(cm->count(), 5);
+    QVERIFY2(cm->placesText(cm->bindingsOn(0, kNote)).startsWith("Scene: Wide everywhere, except Scene: Song in cue list Act 1"),
+             qPrintable(cm->placesText(cm->bindingsOn(0, kNote))));
+
+    auto owner = [cm]() {
+        const ControlMap::Binding *b = cm->bindingOn(0, kNote);
+        return b == nullptr ? quint32(0xFFFFFFFF) : b->target.id;
+    };
+    // Nothing runs: Act 1 is the production's main list, so the list has it.
+    QCOMPARE(owner(), song->id());
+    QVERIFY(cm->isPlaceLive(ControlMap::inProduction(prod)));
+    // Cue 1: still the list. Cue 2: the cue's.
+    send(10, 127); send(10, 0); tick(2);
+    QCOMPARE(owner(), song->id());
+    send(10, 127); send(10, 0); tick(2);
+    QCOMPARE(owner(), cue2->id());
+    QCOMPARE(cm->armedOn(0, kNote).count(), 1);
+    send(kNote, 127); send(kNote, 0); tick();
+    QVERIFY(cue2->isRunning());
+    QVERIFY(!song->isRunning() && !wide->isRunning());
+    // The others' lights in the table are dark: a narrower place has it.
+    QCOMPARE(cm->lamp(*cm->binding(ControlMap::function(song->id()))), ControlMap::LampOff);
+    QCOMPARE(cm->lamp(*cm->binding(ControlMap::function(wide->id()))), ControlMap::LampOff);
+    cue2->stop(FunctionParent::master());
+    // Cue 3: back to the list.
+    send(10, 127); send(10, 0); tick(2);
+    QCOMPARE(owner(), song->id());
+    send(kNote, 127); send(kNote, 0); tick();
+    QVERIFY(song->isRunning());
+    song->stop(FunctionParent::master());
+    // Act 1 stopped and Act 2 running: Act 1 is not live, so everywhere has it.
+    cm->setMode(ControlMap::cueList(listId), ControlMap::StopOnly);
+    send(10, 127); send(10, 0); tick(3);
+    Function *act2 = m_doc->function(m_doc->showTree()->cueList(other)->chaser);
+    QVERIFY(act2 != nullptr);
+    act2->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(3);
+    QCOMPARE(owner(), wide->id());
+    send(kNote, 127); send(kNote, 0); tick();
+    QVERIFY(wide->isRunning());
+    act2->stop(FunctionParent::master());
+    tick(2);
+}
+
+/* Two triggers at the same place on one button step through, one per press
+   (Q303); learned without Step Through, the second replaces the first. */
+void ControlMap_Test::twoAtOnePlaceStepThrough()
+{
+    Scene *a = scene("A", 0);
+    Scene *b = scene("B", 1);
+    Scene *c = scene("C", 2);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote, ControlMap::function(b->id()), ControlMap::Toggle }, true);
+    QCOMPARE(cm->count(), 2);
+    QCOMPARE(cm->armedOn(0, kNote).count(), 2);
+    QVERIFY(cm->placesText(cm->bindingsOn(0, kNote)).contains("each press the next"));
+
+    QCOMPARE(cm->bindingOn(0, kNote)->target, ControlMap::function(a->id()));
+    send(kNote, 127); send(kNote, 0); tick();
+    QVERIFY(a->isRunning() && !b->isRunning());
+    QCOMPARE(cm->bindingOn(0, kNote)->target, ControlMap::function(b->id()));
+    send(kNote, 127); send(kNote, 0); tick();
+    QVERIFY(b->isRunning());
+    send(kNote, 127); send(kNote, 0); tick(3);       // A again: it toggles off
+    QVERIFY(!a->isRunning() && b->isRunning());
+
+    // Without Step Through, a third at the same place replaces both.
+    cm->setBinding({ 0, kNote, ControlMap::function(c->id()), ControlMap::Toggle });
+    QCOMPARE(cm->count(), 1);
+    QCOMPARE(cm->bindingsOn(0, kNote).first().target, ControlMap::function(c->id()));
+}
+
+/* Saved as Scope= and ScopeOf= (as a hit's) and loaded back; a show saved
+   before places loads with every trigger everywhere, firing as it did. */
+void ControlMap_Test::placesAreSavedAndAnOldShowIsEverywhere()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    quint32 prod = ShowTree::invalidId();
+    m_doc->showTree()->cueList(listId, &prod);
+    Scene *a = scene("A", 0);
+    Scene *b = scene("B", 1);
+    Scene *c = scene("C", 2);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote, ControlMap::function(b->id()), ControlMap::Momentary, ControlMap::inCue(cues.at(1)) });
+    cm->setBinding({ 0, 7, ControlMap::function(c->id()), ControlMap::Toggle, ControlMap::inProduction(prod) });
+    cm->setBinding({ 0, 8, ControlMap::cueList(listId), ControlMap::Toggle, ControlMap::inList(listId) });
+    const QList<ControlMap::Binding> before = cm->bindings();
+    const QByteArray xml = saveShow(m_doc);
+    QVERIFY2(xml.contains(QString("Scope=\"Cue\" ScopeOf=\"%1\"").arg(cues.at(1)).toUtf8()), xml.constData());
+    QVERIFY(xml.contains("Scope=\"Production\""));
+    QVERIFY(xml.contains("Scope=\"List\""));
+    Doc *other = new Doc(this);
+    QVERIFY(loadShow(other, xml));
+    QCOMPARE(other->controlMap()->bindings(), before);
+    QCOMPARE(other->controlMap()->bindingsOn(0, kNote).count(), 2);
+    delete other;
+
+    // A show from before places: no Scope, so everywhere -- and a press fires.
+    const QByteArray old =
+        QString("<ControlMap><Trigger Universe=\"0\" Channel=\"%1\" Target=\"Function\" ID=\"%2\"/>"
+                "<Trigger Universe=\"0\" Channel=\"7\" Target=\"Function\" ID=\"%3\" Mode=\"Momentary\"/>"
+                "</ControlMap>").arg(kNote).arg(a->id()).arg(c->id()).toUtf8();
+    QXmlStreamReader r(old);
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(cm->loadXML(r));
+    QCOMPARE(cm->count(), 2);
+    for (const ControlMap::Binding &bd : cm->bindings())
+        QCOMPARE(bd.place, ControlMap::everywhere());
+    send(kNote, 127); send(kNote, 0); tick();
+    QVERIFY(a->isRunning());
+    // Saved again: still without a place, as an older build writes it.
+    QVERIFY(!saveShow(m_doc).contains("Scope="));
+}
+
+/* Works changed from the table (setPlace()) onto a place another trigger on
+   the control already has: refused, and both stay (it used to replace the
+   other one without a word). */
+void ControlMap_Test::aPlaceTakenIsNeverMovedOnto()
+{
+    QList<quint32> cues;
+    cueList(2, &cues);
+    Scene *warm = scene("Warm", 0);
+    Scene *stab = scene("Stab", 1);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::function(warm->id()), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote, ControlMap::function(stab->id()), ControlMap::Toggle, ControlMap::inCue(cues.at(1)) });
+    QCOMPARE(cm->bindingsOn(0, kNote).count(), 2);
+    const ControlMap::Binding warmB = *cm->binding(ControlMap::function(warm->id()));
+    QVERIFY(cm->isPlaceTaken(warmB, ControlMap::inCue(cues.at(1))));
+    QVERIFY(!cm->isPlaceTaken(warmB, ControlMap::inCue(cues.at(0))));
+    QVERIFY(!cm->isPlaceTaken(warmB, ControlMap::everywhere()));     // its own place
+
+    QVERIFY(!cm->setPlace(ControlMap::function(warm->id()), ControlMap::inCue(cues.at(1))));
+    QVERIFY(!cm->setPlace(ControlMap::function(stab->id()), ControlMap::everywhere()));
+    QCOMPARE(cm->bindingsOn(0, kNote).count(), 2);
+    QCOMPARE(cm->binding(ControlMap::function(warm->id()))->place, ControlMap::everywhere());
+    QCOMPARE(cm->binding(ControlMap::function(stab->id()))->place, ControlMap::inCue(cues.at(1)));
+    // A free place: moved.
+    QVERIFY(cm->setPlace(ControlMap::function(stab->id()), ControlMap::inCue(cues.at(0))));
+    QCOMPARE(cm->binding(ControlMap::function(stab->id()))->place, ControlMap::inCue(cues.at(0)));
+    QCOMPARE(cm->bindingsOn(0, kNote).count(), 2);
+}
+
+/* The emergency stop is everywhere, always, alone on its control and above
+   every place: no GO, no place, no trigger takes it. */
+void ControlMap_Test::theStopIsEverywhereAndAboveEveryPlace()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    Scene *a = scene("A", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setStopDebounceMs(0);
+    // Asked for at a place: it is everywhere all the same.
+    cm->setBinding({ 0, kStopNote, ControlMap::emergencyStop(), ControlMap::Toggle, ControlMap::inCue(cues.at(0)) });
+    QCOMPARE(cm->binding(ControlMap::emergencyStop())->place, ControlMap::everywhere());
+    QVERIFY(!cm->setPlace(ControlMap::emergencyStop(), ControlMap::inCue(cues.at(0))));
+    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle, ControlMap::inCue(cues.at(0)) });
+    QCOMPARE(cm->controlLamp(0, kStopNote), ControlMap::LampStandby);
+
+    // Its control is the stop's alone: a trigger there replaces it (Learn
+    // refuses that before it gets here), and the stop back replaces that.
+    Scene *b = scene("B", 1);
+    cm->setBinding({ 0, kStopNote, ControlMap::function(b->id()), ControlMap::Toggle, ControlMap::inList(listId) });
+    QVERIFY(cm->binding(ControlMap::emergencyStop()) == nullptr);
+    cm->setBinding({ 0, kStopNote, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QCOMPARE(cm->bindingsOn(0, kStopNote).count(), 1);
+    QVERIFY(cm->binding(ControlMap::function(b->id())) == nullptr);
+
+    // Whatever place is live, in either mode: ALL OFF.
+    for (Doc::Mode mode : { Doc::Design, Doc::Operate })
+    {
+        m_doc->setMode(mode);
+        a->start(m_doc->masterTimer(), FunctionParent::master());
+        tick(2);
+        QVERIFY(a->isRunning());
+        QVERIFY(!cm->isPlaceLive(ControlMap::inCue(cues.at(0))));
+        send(kStopNote, 127);
+        tick(3);
+        QVERIFY(!a->isRunning());
+        send(kStopNote, 0);
+        tick();
+    }
+    // A stop in a file with a place loads everywhere.
+    const QByteArray xml = "<ControlMap><Trigger Universe=\"0\" Channel=\"40\" Target=\"EmergencyStop\" "
+                           "Scope=\"Cue\" ScopeOf=\"7\"/></ControlMap>";
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(cm->loadXML(r));
+    QCOMPARE(cm->binding(ControlMap::emergencyStop())->place, ControlMap::everywhere());
+}
+
+/* A computer key at a place follows the same rule: in Operate it fires only
+   while its place is live, and in Design while the place is selected. */
+void ControlMap_Test::aKeyAtAPlaceFollowsItToo()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    Scene *a = scene("A", 0);
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 f5 = ControlMap::keyChannel(Qt::Key_F5, Qt::NoModifier);
+    cm->setBinding({ ControlMap::KeyboardUniverse, f5, ControlMap::function(a->id()), ControlMap::Toggle,
+                     ControlMap::inCue(cues.at(1)) });
+    m_doc->setMode(Doc::Operate);
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+    QVERIFY(!cm->handleKey(f5, true));               // not live: the key goes on
+    QCOMPARE(blocked.count(), 1);
+    QVERIFY(!a->isRunning());
+    // Design, the cue selected in the Show Tree: armed there (a scene key is
+    // still Operate-only, so it says so rather than fire).
+    m_doc->setMode(Doc::Design);
+    cm->setSelectedTargets({ ControlMap::cue(cues.at(1)) });
+    QVERIFY(cm->isPlaceLive(ControlMap::inCue(cues.at(1))));
+    QVERIFY(cm->bindingOn(ControlMap::KeyboardUniverse, f5) != nullptr);
+    cm->setSelectedTargets({});
+    QVERIFY(!cm->isPlaceLive(ControlMap::inCue(cues.at(1))));
+    // Operate, cue 2 live: it fires.
+    m_doc->setMode(Doc::Operate);
+    cm->setBinding({ 0, 11, ControlMap::cue(cues.at(1)), ControlMap::Toggle });    // jump to cue 2
+    send(11, 127); send(11, 0);
+    tick(3);
+    QCOMPARE(m_doc->showTree()->runningCue(listId), cues.at(1));
+    QVERIFY(cm->handleKey(f5, true));
+    cm->handleKey(f5, false);
+    tick();
+    QVERIFY(a->isRunning());
+}
+
+/* A key out of its place follows the key rule it follows inside it: in
+   Design a scene key never acts, not even to stop the scene that runs (it
+   used to, through the let-go path, only while its place was not live). In
+   Operate it still lets go. */
+void ControlMap_Test::aKeyOutOfItsPlaceFollowsTheKeyRule()
+{
+    QList<quint32> cues;
+    cueList(3, &cues);
+    Scene *warm = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 f6 = ControlMap::keyChannel(Qt::Key_F6, Qt::NoModifier);
+    cm->setBinding({ ControlMap::KeyboardUniverse, f6, ControlMap::function(warm->id()), ControlMap::Toggle,
+                     ControlMap::inCue(cues.at(1)) });
+    QCOMPARE(m_doc->mode(), Doc::Design);
+    warm->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(2);
+    QVERIFY(warm->isRunning());
+    QVERIFY(!cm->isPlaceLive(ControlMap::inCue(cues.at(1))));
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+    QVERIFY(!cm->handleKey(f6, true));               // the key goes on
+    cm->handleKey(f6, false);
+    tick(3);
+    QVERIFY2(warm->isRunning(), "a scene key acted in Design out of its place");
+    QCOMPARE(blocked.count(), 1);
+    QVERIFY2(blocked.last().at(0).toString().contains("Operate"), qPrintable(blocked.last().at(0).toString()));
+    // Its place selected: refused the same way.
+    cm->setSelectedTargets({ ControlMap::cue(cues.at(1)) });
+    QVERIFY(cm->isPlaceLive(ControlMap::inCue(cues.at(1))));
+    QVERIFY(!cm->handleKey(f6, true));
+    cm->handleKey(f6, false);
+    tick(3);
+    QVERIFY(warm->isRunning());
+    cm->setSelectedTargets({});
+    // Operate, out of its place: what runs can still be let go.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(cm->handleKey(f6, true));
+    cm->handleKey(f6, false);
+    tick(3);
+    QVERIFY(!warm->isRunning());
+    m_doc->setMode(Doc::Design);
+}
+
+/* Two triggers at two places of one scope (two running lists) share the
+   control, but never step through each other: nobody chose Step Through
+   Them. The run list's has it. */
+void ControlMap_Test::twoPlacesOfOneScopeDoNotStepThrough()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = ShowTree::invalidId();
+    st->cueList(listId, &prod);
+    const quint32 other = st->addCueList(prod, "Ambience");
+    QVERIFY(other != ShowTree::invalidId());
+    {
+        ShowTree::Target t;
+        t.groups << m_doc->fixtureGroups().at(0)->id();
+        const quint32 c = st->addCue(other, -1, "Rain");
+        st->setLayerLook(c, st->addLayer(c, t), st->lookForPalette(m_doc->palettes().at(0)->id()));
+    }
+    Scene *stab = scene("Stab", 1);
+    Scene *haze = scene("Haze", 2);
+    ControlMap *cm = m_doc->controlMap();
+    // Haze first in the table: "the first" alone would pick it.
+    cm->setBinding({ 0, kNote, ControlMap::function(haze->id()), ControlMap::Toggle, ControlMap::inList(other) });
+    cm->setBinding({ 0, kNote, ControlMap::function(stab->id()), ControlMap::Toggle, ControlMap::inList(listId) });
+    QCOMPARE(cm->bindingsOn(0, kNote).count(), 2);
+    m_doc->setMode(Doc::Operate);
+    cm->setRunTabList(listId);
+    Function *a = m_doc->function(st->cueList(listId)->chaser);
+    Function *b = m_doc->function(st->cueList(other)->chaser);
+    a->start(m_doc->masterTimer(), FunctionParent::master());
+    b->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(3);
+    QVERIFY(cm->isPlaceLive(ControlMap::inList(listId)));
+    QVERIFY(cm->isPlaceLive(ControlMap::inList(other)));
+    QCOMPARE(cm->armedOn(0, kNote).count(), 1);
+    QCOMPARE(cm->bindingOn(0, kNote)->target, ControlMap::function(stab->id()));
+    // Two presses: Stab on, Stab off. Haze never.
+    send(kNote, 127); send(kNote, 0); tick();
+    QVERIFY(stab->isRunning() && !haze->isRunning());
+    send(kNote, 127); send(kNote, 0); tick(3);
+    QVERIFY2(!haze->isRunning(), "two places of one scope stepped through each other");
+    QVERIFY(!stab->isRunning());
+    // The Run tab on Ambience: Haze has it.
+    cm->setRunTabList(other);
+    QCOMPARE(cm->bindingOn(0, kNote)->target, ControlMap::function(haze->id()));
+    a->stop(FunctionParent::master());
+    b->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
+}
+
+/* A hit learned at a place wider than its own: it is offered only its own
+   and narrower places, and one left wider (an older show) does not take the
+   control where the hit cannot fire, so the wider trigger still fires. */
+void ControlMap_Test::aHitLearnedWiderThanItsPlaceDoesNotHoldTheControl()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(3, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cues.at(1), "Stab");
+    QVERIFY(hit != ShowTree::invalidId());
+    {
+        ShowTree::Target t;
+        t.groups << m_doc->fixtureGroups().at(0)->id();
+        st->setLayerLook(hit, st->addLayer(hit, t), st->lookForPalette(m_doc->palettes().at(0)->id()));
+    }
+    Scene *warm = scene("Warm", 0);
+    ControlMap *cm = m_doc->controlMap();
+
+    // Learn offers the cue (and nothing wider) for a hit at cue 2.
+    const QList<ControlMap::Place> offered = cm->placeChoices(ControlMap::inCue(cues.at(1)), ControlMap::hit(hit));
+    QVERIFY(offered.contains(ControlMap::inCue(cues.at(1))));
+    QVERIFY(!offered.contains(ControlMap::everywhere()));
+    QVERIFY(!offered.contains(ControlMap::inList(listId)));
+    QVERIFY(cm->placeChoices(ControlMap::inCue(cues.at(1))).contains(ControlMap::everywhere()));   // a scene: all
+
+    cm->setBinding({ 0, 10, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote, ControlMap::function(warm->id()), ControlMap::Toggle, ControlMap::everywhere() });
+    cm->setBinding({ 0, kNote, ControlMap::hit(hit), ControlMap::Toggle, ControlMap::inList(listId) });
+    Function *coll = m_doc->function(st->cue(hit)->collection);
+    QVERIFY(coll != nullptr);
+    m_doc->setMode(Doc::Operate);
+    send(10, 127); send(10, 0); tick(2);
+    QCOMPARE(st->runningCue(listId), cues.at(0));
+    QVERIFY(!st->isHitArmed(hit));
+    // Cue 1: the hit cannot fire, so Warm has the button.
+    QCOMPARE(cm->bindingOn(0, kNote)->target, ControlMap::function(warm->id()));
+    QCOMPARE(cm->lamp(*cm->binding(ControlMap::hit(hit))), ControlMap::LampOff);
+    send(kNote, 127); send(kNote, 0); tick();
+    QVERIFY2(warm->isRunning(), "a hit armed wider than its place held the button dead");
+    QVERIFY(!coll->isRunning());
+    warm->stop(FunctionParent::master());
+    // Cue 2: the hit's place is live, it has the button.
+    send(10, 127); send(10, 0); tick(2);
+    QCOMPARE(st->runningCue(listId), cues.at(1));
+    QCOMPARE(cm->bindingOn(0, kNote)->target, ControlMap::hit(hit));
+    m_doc->setMode(Doc::Design);
+}
+
+/* A trigger's cue, list or production deleted: it moves out as a scoped
+   hit does (to its production, else everywhere) and the hub says so --
+   never left at a place that can never be live again, where it would never
+   fire, without a word. An Undo of the delete puts it back. */
+void ControlMap_Test::aTriggerWhosePlaceIsDeletedWidensAsAHitDoes()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(3, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = ShowTree::invalidId();
+    st->cueList(listId, &prod);
+    Scene *a = scene("A", 0);
+    Scene *b = scene("B", 1);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle, ControlMap::inCue(cues.at(1)) });
+    cm->setBinding({ 0, 7, ControlMap::function(b->id()), ControlMap::Toggle, ControlMap::inList(listId) });
+    QVERIFY(cm->placeNotes().isEmpty());
+
+    // Its cue deleted: in its production now (the hits' rule), and said.
+    QVERIFY(st->removeCue(cues.at(1)));
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inProduction(prod));
+    const QString note = cm->placeNote(ControlMap::function(a->id()));
+    QVERIFY2(note.contains("in cue 2") && note.contains("deleted") && note.contains("in production Show"),
+             qPrintable(note));
+    QCOMPARE(cm->placeNotes().count(), 1);
+    // ... and it fires (its production is current).
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick();
+    QVERIFY(a->isRunning());
+    a->stop(FunctionParent::master());
+    tick(2);
+
+    // Undo brings the cue back: the trigger goes back to it, nothing to say.
+    QVERIFY(st->undo());
+    QVERIFY(st->cue(cues.at(1)) != nullptr);
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inCue(cues.at(1)));
+    QVERIFY(cm->placeNote(ControlMap::function(a->id())).isEmpty());
+
+    // The list deleted: both up to the production.
+    QVERIFY(st->removeCueList(listId));
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inProduction(prod));
+    QCOMPARE(cm->binding(ControlMap::function(b->id()))->place, ControlMap::inProduction(prod));
+    QVERIFY2(cm->placeNote(ControlMap::function(b->id())).contains("in cue list Act 1"),
+             qPrintable(cm->placeNote(ControlMap::function(b->id()))));
+    // Saved so: a show reopened has it where it works.
+    const QByteArray xml = saveShow(m_doc);
+    QVERIFY(xml.contains(QString("Scope=\"Production\" ScopeOf=\"%1\"").arg(prod).toUtf8()));
+
+    // The production too: everywhere (nothing wider is left), still said
+    // with where it was first.
+    st->addProduction("Other");
+    QVERIFY(st->removeProduction(prod));
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::everywhere());
+    QVERIFY2(cm->placeNote(ControlMap::function(a->id())).contains("in cue 2"),
+             qPrintable(cm->placeNote(ControlMap::function(a->id()))));
+    send(7, 127); send(7, 0); tick();
+    QVERIFY(b->isRunning());
+    b->stop(FunctionParent::master());
+    tick(2);
+    // Set by hand afterwards: nothing more to say.
+    QVERIFY(cm->setPlace(ControlMap::function(b->id()), ControlMap::everywhere()));
+    cm->setBinding({ 0, 7, ControlMap::function(b->id()), ControlMap::Momentary });
+    QVERIFY(cm->placeNote(ControlMap::function(b->id())).isEmpty());
+    m_doc->setMode(Doc::Design);
+
+    // A show saved with a place that is not there (a cue deleted by a build
+    // before this check): widened when it loads, never left dead.
+    Doc *other = new Doc(this);
+    const QByteArray dead =
+        QString("<?xml version=\"1.0\"?><Workspace><Engine><ControlMap>"
+                "<Trigger Universe=\"0\" Channel=\"9\" Target=\"Function\" ID=\"5\" Scope=\"Cue\" ScopeOf=\"4242\"/>"
+                "</ControlMap></Engine></Workspace>").toUtf8();
+    QVERIFY(loadShow(other, dead));
+    QCOMPARE(other->controlMap()->count(), 1);
+    QCOMPARE(other->controlMap()->bindings().first().place, ControlMap::everywhere());
+    QVERIFY(!other->controlMap()->placeNotes().isEmpty());
+    delete other;
+}
+
+/* A place this build does not know (a show saved by a later one: phase 4
+   adds layer and effect places): kept, saved back exactly, disarmed --
+   never read as everywhere, which would fire a one-cue trigger all show. */
+void ControlMap_Test::aPlaceFromANewerVersionIsKeptAndNeverFires()
+{
+    QList<quint32> cues;
+    cueList(2, &cues);
+    Scene *a = scene("A", 0);
+    Scene *b = scene("B", 1);
+    ControlMap *cm = m_doc->controlMap();
+    const QByteArray xml =
+        QString("<ControlMap>"
+                "<Trigger Universe=\"0\" Channel=\"%1\" Target=\"Function\" ID=\"%2\" Scope=\"Layer\" ScopeOf=\"77\"/>"
+                "<Trigger Universe=\"0\" Channel=\"7\" Target=\"Function\" ID=\"%3\" Scope=\"Cue\" ScopeOf=\"x\"/>"
+                "</ControlMap>").arg(kNote).arg(a->id()).arg(b->id()).toUtf8();
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(cm->loadXML(r));
+    QCOMPARE(cm->count(), 2);
+    const ControlMap::Binding layer = *cm->binding(ControlMap::function(a->id()));
+    QCOMPARE(layer.place.scope, ControlMap::NewerPlace);
+    QVERIFY(layer.place != ControlMap::everywhere());
+    QCOMPARE(cm->binding(ControlMap::function(b->id()))->place.scope, ControlMap::NewerPlace);
+    QCOMPARE(ControlMap::stringToPlaceScope("Layer"), ControlMap::NewerPlace);
+
+    // Never armed, in either mode: a press fires nothing.
+    QVERIFY(!cm->isPlaceLive(layer.place));
+    for (Doc::Mode mode : { Doc::Operate, Doc::Design })
+    {
+        m_doc->setMode(mode);
+        QVERIFY(cm->bindingOn(0, kNote) == nullptr);
+        send(kNote, 127); send(kNote, 0);
+        send(7, 127); send(7, 0);
+        tick(2);
+        QVERIFY(!a->isRunning());
+        QVERIFY(!b->isRunning());
+    }
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(cm->controlLamp(0, kNote), ControlMap::LampOff);
+    // Said: in the hub's words, and its place by name.
+    QVERIFY2(cm->placeName(layer.place).contains("place from a newer version"),
+             qPrintable(cm->placeName(layer.place)));
+    QCOMPARE(cm->placeNotes().count(), 2);
+    QVERIFY2(cm->placeNote(layer.target).contains("Layer"), qPrintable(cm->placeNote(layer.target)));
+    // Not something the table can move onto, and never widened by a tree edit.
+    QVERIFY(!cm->setPlace(ControlMap::function(b->id()), layer.place));
+    QVERIFY(m_doc->showTree()->removeCue(cues.at(0)));
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, layer.place);
+
+    // Saved back as it came, for the build that wrote it.
+    const QByteArray saved = saveShow(m_doc);
+    QVERIFY2(saved.contains(QString("ID=\"%1\" Scope=\"Layer\" ScopeOf=\"77\"").arg(a->id()).toUtf8()),
+             saved.constData());
+    QVERIFY(saved.contains(QString("ID=\"%1\" Scope=\"Cue\" ScopeOf=\"x\"").arg(b->id()).toUtf8()));
+    Doc *other = new Doc(this);
+    QVERIFY(loadShow(other, saved));
+    QCOMPARE(other->controlMap()->binding(ControlMap::function(a->id()))->place, layer.place);
+    delete other;
+
+    // A place chosen for it here: it works, as any trigger.
+    QVERIFY(cm->setPlace(ControlMap::function(a->id()), ControlMap::everywhere()));
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick();
+    QVERIFY(a->isRunning());
+    a->stop(FunctionParent::master());
+    tick(2);
+    m_doc->setMode(Doc::Design);
+}
+
+/* A hit moved to another place: its trigger, left at a cue the hit is not
+   in any more, would be armed where the hit can never fire. It follows the
+   hit (said); the hit moved back (Undo), the trigger goes back too. */
+void ControlMap_Test::aHitsTriggerFollowsTheHitWhenItMoves()
+{
+    QList<quint32> cues;
+    cueList(3, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cues.at(1), "Stab");
+    QVERIFY(hit != ShowTree::invalidId());
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::hit(hit), ControlMap::Toggle, ControlMap::inCue(cues.at(1)) });
+    QVERIFY(st->setHitScope({ hit }, ShowTree::HitScope::Cue, cues.at(2)));
+    QCOMPARE(cm->binding(ControlMap::hit(hit))->place, ControlMap::inCue(cues.at(2)));
+    const QString note = cm->placeNote(ControlMap::hit(hit));
+    QVERIFY2(note.contains("where the hit is not any more"), qPrintable(note));
+    QVERIFY(st->undo());
+    QCOMPARE(cm->binding(ControlMap::hit(hit))->place, ControlMap::inCue(cues.at(1)));
+    QVERIFY(cm->placeNote(ControlMap::hit(hit)).isEmpty());
+}
+
+/* A place that goes never widens its trigger onto a place another trigger
+   on its control has: the two would step through each other, which nobody
+   chose (Learn and setPlace() refuse it). It is held, never fires, and is
+   said -- and widened once a place is free. */
+void ControlMap_Test::aPlaceThatGoesNeverWidensOntoATakenOne()
+{
+    QList<quint32> cues;
+    cueList(3, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 tour = st->addProduction("Tour");
+    QVERIFY(tour != ShowTree::invalidId());
+    Scene *warm = scene("Warm", 0);
+    Scene *strobe = scene("Strobe", 1);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::function(warm->id()), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote, ControlMap::function(strobe->id()), ControlMap::Toggle,
+                     ControlMap::inProduction(tour) });
+
+    // Tour deleted: everywhere is Warm's, so Strobe is held, not put beside it.
+    QVERIFY(st->removeProduction(tour));
+    QCOMPARE(cm->binding(ControlMap::function(strobe->id()))->place, ControlMap::inProduction(tour));
+    QCOMPARE(cm->binding(ControlMap::function(warm->id()))->place, ControlMap::everywhere());
+    const QList<ControlMap::Binding> armed = cm->armedOn(0, kNote);
+    QCOMPARE(armed.count(), 1);
+    QCOMPARE(armed.first().target, ControlMap::function(warm->id()));
+    QString note = cm->placeNote(ControlMap::function(strobe->id()));
+    QVERIFY2(note.contains("which was deleted") && note.contains("never fires"), qPrintable(note));
+    // Every press is Warm's: on, off -- Strobe never.
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick();
+    QVERIFY(warm->isRunning());
+    QVERIFY(!strobe->isRunning());
+    send(kNote, 127); send(kNote, 0); tick(2);
+    QVERIFY(!warm->isRunning());
+    QVERIFY(!strobe->isRunning());
+    m_doc->setMode(Doc::Design);
+
+    // Warm removed: the next tree edit widens Strobe where it is free.
+    QVERIFY(cm->removeBinding(ControlMap::function(warm->id())));
+    st->addProduction("Other");
+    QCOMPARE(cm->binding(ControlMap::function(strobe->id()))->place, ControlMap::everywhere());
+    QVERIFY2(cm->placeNote(ControlMap::function(strobe->id())).contains("works everywhere now"),
+             qPrintable(cm->placeNote(ControlMap::function(strobe->id()))));
+
+    // A hit's trigger never follows the hit onto a place another trigger has.
+    Scene *cool = scene("Cool", 2);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cues.at(1), "Stab");
+    QVERIFY(hit != ShowTree::invalidId());
+    cm->setBinding({ 0, 7, ControlMap::hit(hit), ControlMap::Toggle, ControlMap::inCue(cues.at(1)) });
+    cm->setBinding({ 0, 7, ControlMap::function(cool->id()), ControlMap::Toggle, ControlMap::inCue(cues.at(2)) });
+    QVERIFY(st->setHitScope({ hit }, ShowTree::HitScope::Cue, cues.at(2)));
+    QCOMPARE(cm->binding(ControlMap::hit(hit))->place, ControlMap::inCue(cues.at(1)));
+    note = cm->placeNote(ControlMap::hit(hit));
+    QVERIFY2(note.contains("where the hit is not any more") && note.contains("never fires"), qPrintable(note));
+    // Cue 3 selected: only Cool is armed on the control.
+    cm->setSelectedTargets({ ControlMap::cue(cues.at(2)) });
+    const QList<ControlMap::Binding> there = cm->armedOn(0, 7);
+    QCOMPARE(there.count(), 1);
+    QCOMPARE(there.first().target, ControlMap::function(cool->id()));
+    cm->setSelectedTargets({});
+}
+
+/* Phase F: Back on a cue list is a target of its own (the help promised
+   one; ControlMap had none). A press goes back one cue through the one run
+   path, its place arms it as a GO's does, and it is saved with the show. */
+void ControlMap_Test::cueListBackStepsBack()
+{
+#ifdef CONTROLMAP_HAS_BACK
+    ShowTreeController *st = m_doc->showTree();
+    QList<quint32> cues;
+    const quint32 listId = cueList(3, &cues);
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QVERIFY(chaser != nullptr);
+
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 10, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, 12, ControlMap::cueListBack(listId), ControlMap::Toggle });
+    QCOMPARE(cm->targetName(ControlMap::cueListBack(listId)), QString("Back: Act 1"));
+    QCOMPARE(ControlMap::modeName(ControlMap::Toggle, ControlMap::CueListBackTarget), QString("Back"));
+
+    QList<ShowControl::Command> commands;
+    QList<ShowControl::Route> routes;
+    ShowControl *sc = m_doc->showControl();
+    sc->setRunHandler([&](const ShowControl::Request &r, ShowControl::Route route) {
+        commands << r.command;
+        routes << route;
+        return sc->execute(r);
+    });
+    auto unhook = qScopeGuard([sc]() { sc->setRunHandler(nullptr); });
+
+    // Nothing playing: Back's light is dark (no cue before).
+    QCOMPARE(cm->lamp(*cm->binding(ControlMap::cueListBack(listId))), ControlMap::LampOff);
+
+    // GO, GO: cue 2. Back: cue 1 -- through ShowControl::run(), as the Control Map's.
+    send(10, 127); send(10, 0); tick(2);
+    send(10, 127); send(10, 0); tick(2);
+    QCOMPARE(st->runningCue(listId), cues.at(1));
+    QCOMPARE(cm->lamp(*cm->binding(ControlMap::cueListBack(listId))), ControlMap::LampRunning);
+    QSignalSpy fired(cm, &ControlMap::fired);
+    send(12, 127);
+    tick(2);
+    QCOMPARE(st->runningCue(listId), cues.at(0));
+    QVERIFY(chaser->isRunning());
+    QCOMPARE(commands.last(), ShowControl::Back);
+    QCOMPARE(routes.last(), ShowControl::RouteControlMap);
+    QCOMPARE(fired.count(), 1);
+    QCOMPARE(fired.first().first().toString(), QString("Back: Act 1"));
+    // The release does nothing: still cue 1, still playing, no Stop sent.
+    const int sent = commands.count();
+    send(12, 0);
+    tick(2);
+    QCOMPARE(commands.count(), sent);
+    QVERIFY(chaser->isRunning());
+    QCOMPARE(st->runningCue(listId), cues.at(0));
+
+    // It works with places: in its own list it is armed while the list runs.
+    send(10, 127); send(10, 0); tick(2);
+    QCOMPARE(st->runningCue(listId), cues.at(1));
+    QVERIFY(cm->setPlace(ControlMap::cueListBack(listId), ControlMap::inList(listId)));
+    send(12, 127); send(12, 0); tick(2);
+    QCOMPARE(st->runningCue(listId), cues.at(0));
+
+    // Armed as the list's GO is: another list on the Run tab, and Design refuses it.
+    const quint32 other = st->addCueList(st->addProduction("Other"), "Act 2");
+    cm->setPlace(ControlMap::cueListBack(listId), ControlMap::everywhere());
+    cm->setRunTabList(other);
+    QVERIFY(!cm->isArmed(ControlMap::cueListBack(listId)));
+    QVERIFY(!cm->surfaceMayFire(ControlMap::cueListBack(listId)));
+    cm->setSelectedTargets({ ControlMap::cueList(listId) });
+    QVERIFY(cm->isArmed(ControlMap::cueListBack(listId)));      // the list selected arms its Back
+    cm->setSelectedTargets({});
+
+    // Stop only on Back: a press stops the list.
+    QVERIFY(cm->setMode(ControlMap::cueListBack(listId), ControlMap::StopOnly));
+    send(12, 127); send(12, 0); tick(3);
+    QVERIFY(!chaser->isRunning());
+
+    // Saved with the show and loaded back as it was.
+    const QList<ControlMap::Binding> before = cm->bindings();
+    const QByteArray xml = saveShow(m_doc);
+    QVERIFY2(xml.contains("Target=\"CueListBack\""), xml.constData());
+    Doc *loaded = new Doc(this);
+    QVERIFY(loadShow(loaded, xml));
+    QCOMPARE(loaded->controlMap()->bindings(), before);
+    delete loaded;
+#else
+    QFAIL("this build has no Back on the Control Map");
+#endif
+}
+
+/* A GO and a Back on one list are two targets, so two controls: binding one
+   never replaces the other, each keeps its own modes, and removing one
+   leaves the other. On one control at one place they are two jobs. */
+void ControlMap_Test::backAndGoOnOneListCoexist()
+{
+#ifdef CONTROLMAP_HAS_BACK
+    const quint32 listId = cueList(2);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 10, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, 12, ControlMap::cueListBack(listId), ControlMap::Toggle });
+    QCOMPARE(cm->count(), 2);
+    QVERIFY(cm->binding(ControlMap::cueList(listId)) != nullptr);
+    QVERIFY(cm->binding(ControlMap::cueListBack(listId)) != nullptr);
+    QCOMPARE(cm->binding(ControlMap::cueList(listId))->channel, 10u);
+    QCOMPARE(cm->binding(ControlMap::cueListBack(listId))->channel, 12u);
+
+    // Each its own modes: Back has no "while held" (its release does nothing).
+    QCOMPARE(ControlMap::modesFor(ControlMap::CueListBackTarget),
+             (QList<ControlMap::Mode>{ ControlMap::Toggle, ControlMap::StopOnly }));
+    QCOMPARE(ControlMap::modesFor(ControlMap::CueListTarget),
+             (QList<ControlMap::Mode>{ ControlMap::Toggle, ControlMap::Momentary, ControlMap::StopOnly }));
+    QVERIFY(cm->setMode(ControlMap::cueListBack(listId), ControlMap::StopOnly));
+    QCOMPARE(cm->binding(ControlMap::cueList(listId))->mode, ControlMap::Toggle);
+
+    // Back moved to another control: the GO stays where it is.
+    cm->setBinding({ 0, 14, ControlMap::cueListBack(listId), ControlMap::Toggle });
+    QCOMPARE(cm->count(), 2);
+    QCOMPARE(cm->binding(ControlMap::cueList(listId))->channel, 10u);
+
+    // GO taken away: Back keeps its control.
+    QVERIFY(cm->removeBinding(ControlMap::cueList(listId)));
+    QVERIFY(cm->binding(ControlMap::cueListBack(listId)) != nullptr);
+    QCOMPARE(cm->binding(ControlMap::cueListBack(listId))->channel, 14u);
+    cm->setBinding({ 0, 10, ControlMap::cueList(listId), ControlMap::Toggle });
+
+    // One control at one place: Back there replaces the GO (one job per
+    // control; Learn refuses it first, naming the GO).
+    cm->setBinding({ 0, 10, ControlMap::cueListBack(listId), ControlMap::Toggle });
+    QCOMPARE(cm->count(), 1);
+    QVERIFY(cm->binding(ControlMap::cueList(listId)) == nullptr);
+#else
+    QFAIL("this build has no Back on the Control Map");
+#endif
+}
+
+/* What a Learn hears says what kind of control it is: a run of values with
+   no 0 between is a fader (the emergency stop's own rule), and one value
+   per press -- on, then off a press later, then on -- is a latching button.
+   A momentary button (on, off at once) is neither. Forgotten when the
+   learn ends. */
+void ControlMap_Test::aLearnHearsAFaderAndALatchingButton()
+{
+    ControlMap *cm = m_doc->controlMap();
+    cm->setLatchGapMs(100);
+    cm->listen();
+    // A fader: CC 10, 20, 30.
+    for (int v : { 10, 20, 30 })
+    {
+        send(7, uchar(v));
+        cm->listen();
+    }
+    QVERIFY(cm->learnSawFader(0, 7));
+    QVERIFY(!cm->learnSawLatching(0, 7));
+
+    // A momentary button: on, off at once, on.
+    send(8, 127); cm->listen(); send(8, 0); send(8, 127); cm->listen();
+    QVERIFY(!cm->learnSawFader(0, 8));
+    QVERIFY(!cm->learnSawLatching(0, 8));
+
+    // A latching button: on, off a press later, on a press later.
+    cm->setLatchHoldMs(300);
+    send(9, 127); cm->listen();
+    QTest::qWait(350);
+    send(9, 0);
+    QVERIFY(!cm->learnSawLatching(0, 9));       // two values are not a run yet
+    QTest::qWait(150);
+    send(9, 127); cm->listen();
+    QVERIFY(cm->learnSawLatching(0, 9));
+    QVERIFY(!cm->learnSawFader(0, 9));
+
+    /* A momentary button held a while each press (past the gap, inside a
+       press's hold): on, 0, on -- still momentary, never a latch. */
+    send(10, 127); cm->listen();
+    QTest::qWait(150);
+    send(10, 0);
+    QTest::qWait(150);
+    send(10, 127); cm->listen();
+    QTest::qWait(150);
+    send(10, 0);
+    QVERIFY(!cm->learnSawLatching(0, 10));
+    cm->setLatchGapMs(400);
+    cm->setLatchHoldMs(1500);
+
+    /* The same at the real timings: a deliberate Learn press held half a
+       second, let go, pressed again half a second later. */
+    send(11, 127); cm->listen();
+    QTest::qWait(500);
+    send(11, 0);
+    QTest::qWait(500);
+    send(11, 127); cm->listen();
+    QVERIFY(!cm->learnSawLatching(0, 11));
+
+    // The same rule the stop has: a value the same as the last, or a 0 between, is no fader.
+    QVERIFY(ControlMap::movesLikeFader(false, 10, 10, 20, 1000));
+    QVERIFY(!ControlMap::movesLikeFader(true, 10, 10, 20, 1000));
+    QVERIFY(!ControlMap::movesLikeFader(false, 10, 127, 127, 1000));
+    QVERIFY(!ControlMap::movesLikeFader(false, 1500, 10, 20, 1000));
+
+    cm->stopListening();
+    QVERIFY(!cm->learnSawFader(0, 7));
+    QVERIFY(!cm->learnSawLatching(0, 9));
+}

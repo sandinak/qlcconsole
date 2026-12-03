@@ -45,6 +45,7 @@
 #include "functionparent.h"
 #include "showtreecontroller.h"
 #include "showcontrol.h"
+#include "outputrulekeeper.h"
 #include "programmercontroller.h"
 #include "functionselection.h"
 #include "functionstreewidget.h"
@@ -60,6 +61,7 @@
 #include "universe.h"
 #undef private
 #undef protected
+#include "controlmap.h"
 
 static const QKeySequence keySequenceA(Qt::Key_A);
 static const QKeySequence keySequenceB(Qt::Key_B);
@@ -665,6 +667,56 @@ void VCButton_Test::flash()
     m_doc->setMode(Doc::Design);
 }
 
+/* Phase R: a desk that comes back may dump "pressed" for its buttons. Inside
+   the replug window a VC button acts only on a press that follows a 0 from
+   that same control (an unwanted press live is worse than a missed one). */
+void VCButton_Test::aReplugDumpDoesNotPress()
+{
+    QWidget w;
+    Scene *sc = new Scene(m_doc);
+    sc->setValue(0, 0, 255);
+    m_doc->addFunction(sc);
+
+    VCButton btn(&w, m_doc);
+    btn.setCaption("Blinder");
+    btn.setFunction(sc->id());
+    btn.setAction(VCButton::Flash);
+    btn.setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, 3)));
+    m_doc->setMode(Doc::Operate);
+
+    ControlMap *cm = m_doc->controlMap();
+    cm->setDumpWindowMs(5000);                  // never over while the test runs
+    QSignalSpy ignored(cm, &ControlMap::stateDumpIgnored);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    emit iom->inputDeviceConnected(0, QString("Stub"), QString("Desk"));
+
+    // The desk's dump: "pressed", twice, with no release first.
+    btn.slotInputValueChanged(0, 3, 255);
+    btn.slotInputValueChanged(0, 3, 255);
+    QCOMPARE(btn.state(), VCButton::Inactive);
+    QCOMPARE(ignored.count(), 1);
+    QCOMPARE(ignored.at(0).at(1).toUInt(), 3u);
+    QCOMPARE(ignored.at(0).at(2).toString(), QString("Blinder"));
+
+    // The burst's 0 is no release (OpenDeck dumps 0, 127, 0): still nothing.
+    btn.slotInputValueChanged(0, 3, 0);
+    btn.slotInputValueChanged(0, 3, 255);
+    btn.slotInputValueChanged(0, 3, 0);
+    QCOMPARE(btn.state(), VCButton::Inactive);
+    QCOMPARE(ignored.count(), 1);
+
+    // A release, then a press, inside the window after its burst: it flashes.
+    QTest::qWait(cm->dumpBurstMs() + 50);
+    btn.slotInputValueChanged(0, 3, 0);
+    btn.slotInputValueChanged(0, 3, 255);
+    QCOMPARE(btn.state(), VCButton::Active);
+    btn.slotInputValueChanged(0, 3, 0);
+    QCOMPARE(btn.state(), VCButton::Inactive);
+    QCOMPARE(ignored.count(), 1);
+
+    m_doc->setMode(Doc::Design);
+}
+
 void VCButton_Test::input()
 {
     QWidget w;
@@ -739,6 +791,38 @@ void VCButton_Test::input()
     QTest::qWait(100);
     QCOMPARE(m_doc->masterTimer()->runningFunctions(), 0);
     m_doc->masterTimer()->stop();
+}
+
+/* Phase F: a VC Stop All button (no fade) is ALL OFF through the one path,
+   ShowControl::allOff(), as the main Stop All and the desk's stop are; with
+   a fade it is a fade and stop and never comes there. */
+void VCButton_Test::stopAllIsTheOneAllOffPath()
+{
+    ShowControl *sc = m_doc->showControl();
+    QList<ShowControl::Command> seen;
+    sc->setRunHandler([&](const ShowControl::Request &r, ShowControl::Route) {
+        seen << r.command;
+        return sc->execute(r);
+    });
+    auto cleanup = qScopeGuard([&]() {
+        sc->setRunHandler(ShowControl::RunHandler());
+        m_doc->outputRuleKeeper()->noteGo();
+        m_doc->setMode(Doc::Design);
+    });
+    m_doc->setMode(Doc::Operate);
+    QWidget w;
+    VCButton stop(&w, m_doc);
+    stop.setAction(VCButton::StopAll);
+    stop.pressFunction();
+    QCOMPARE(seen, QList<ShowControl::Command>{ ShowControl::AllOff });
+    QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
+
+    m_doc->outputRuleKeeper()->noteGo();
+    seen.clear();
+    stop.setStopAllFadeOutTime(500);
+    stop.pressFunction();
+    QVERIFY(seen.isEmpty());
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
 }
 
 void VCButton_Test::stepButtonsOnATreeListGoThroughTheOneGoPath()

@@ -1,0 +1,16 @@
+{
+  "name": "qlcconsole Web Editor",
+  "short_name": "qlcconsole",
+  "description": "Edit a qlcconsole show file in the browser, offline.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14181f",
+  "theme_color": "#1d2430",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "file_handlers": [
+    { "action": "./", "accept": { "application/xml": [".qlcc", ".qxw"] } }
+  ]
+}

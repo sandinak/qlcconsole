@@ -63,6 +63,8 @@ QJsonObject liveRun(const QJsonObject &extra = QJsonObject())
         { "now", QJsonObject{ { "num", "1" }, { "name", "Open" } } },
         { "next", QJsonObject{ { "num", "2" }, { "name", "Verse" } } },
         { "pad", WebAccessRun::padMap() },
+        // ShowControl's stop rules as the console sends them (board Q256, Q323)
+        { "stopNeedsRemote", false }, { "stopNeedsPin", false }, { "listStopNeedsPin", false },
     }, extra);
 }
 
@@ -469,6 +471,7 @@ void PageScript_Test::everyPadWordNeedsTheArmAndItsTrigger()
     QVERIFY(sent().isEmpty());
     pad(QJsonObject{ { "lb", 1 }, { "rb", 1 }, { "lt", 1 }, { "rt", 1 } }, armMs + 200);
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|alloff") });
+    hear(QStringLiteral("RUN|ack|alloff|ok"));          // shown once the console has done it
     QCOMPARE(text(QStringLiteral("armed")), QStringLiteral("EMERGENCY STOP"));
     pad(QJsonObject(), 50);
     pad(QJsonObject{ { "lt", 1 } });
@@ -532,6 +535,7 @@ void PageScript_Test::theStopsOwnBumpersDoNotArmThePage()
             armPad();
         pad(QJsonObject{ { "lb", 1 }, { "rb", 1 }, { "lt", 1 }, { "rt", 1 } });
         QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|alloff") });
+        hear(QStringLiteral("RUN|ack|alloff|ok"));
         // The triggers let go first, the bumpers still squeezed past the chord's time.
         pad(QJsonObject{ { "lb", 1 }, { "rb", 1 } }, armMs + 200);
         QVERIFY2(text(QStringLiteral("armed")) == QStringLiteral("EMERGENCY STOP"),
@@ -620,6 +624,7 @@ void PageScript_Test::theArmedHitIsNamedUnderTheBanner()
     pad(QJsonObject{ { "lt", 1 }, { "rt", 1 }, { "lb", 1 } });
     pad(QJsonObject{ { "lt", 1 }, { "rt", 1 }, { "lb", 1 }, { "rb", 1 } });
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|alloff") });
+    hear(QStringLiteral("RUN|ack|alloff|ok"));
     QCOMPARE(text(QStringLiteral("armed")), QStringLiteral("EMERGENCY STOP"));
     QVERIFY(!shown(QStringLiteral("padhit")));
     pad(QJsonObject(), 50);
@@ -993,6 +998,128 @@ void PageScript_Test::focusShowsBlindAndTeaching()
     QVERIFY(shown(QStringLiteral("teach")));
     QVERIFY(text(QStringLiteral("held")).contains(QStringLiteral("rig is muted")));
     QVERIFY(text(QStringLiteral("held")).contains(QStringLiteral("Teaching holds real output")));
+}
+
+/* Board Q323: ALL OFF and STOP skip the show's PIN. The page is locked
+   (the PIN screen up, GO greyed) and still stops: STOP on the PIN screen
+   and on the page, the pad's four together. Before, STOP was greyed and the
+   PIN screen had no STOP. */
+void PageScript_Test::aLockedPageStillStops()
+{
+    loadPage(WebAccessRun::html());
+    js(QStringLiteral("__open()"));
+    sent();
+    runState(liveRun(QJsonObject{ { "pin", true } }));
+    QCOMPARE(js(QStringLiteral("document.getElementById('lock').className")).toString(), QStringLiteral("show"));
+    QVERIFY(!enabled(QStringLiteral("go")));
+    QVERIFY(!enabled(QStringLiteral("back")));
+    QVERIFY(enabled(QStringLiteral("stop")));
+    QVERIFY(enabled(QStringLiteral("lockstop")));
+    QVERIFY(text(QStringLiteral("lockwhy")).contains(QStringLiteral("STOP")));
+    // Two taps on the PIN screen's STOP: the list's stop, no PIN sent.
+    QVERIFY(click(QStringLiteral("lockstop")));
+    QCOMPARE(sent(), QStringList());
+    QCOMPARE(text(QStringLiteral("lockstop")), QStringLiteral("TAP AGAIN TO STOP"));
+    QVERIFY(click(QStringLiteral("lockstop")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|stop") });
+    // The pad's emergency stop goes too, and nothing asks for the PIN.
+    pad(QJsonObject{ { "lb", 1 }, { "rb", 1 }, { "lt", 1 }, { "rt", 1 } });
+    QVERIFY(sent().contains(QStringLiteral("QLC+RUN|alloff")));
+    QCOMPARE(text(QStringLiteral("msg")), QString());
+    pad(QJsonObject(), 50);
+    // No list: nothing to stop, so STOP is greyed there as here.
+    runState(liveRun(QJsonObject{ { "pin", true }, { "hasList", false } }));
+    QVERIFY(!enabled(QStringLiteral("lockstop")));
+}
+
+void PageScript_Test::noStopIsShownThatWasNotSent()
+{
+    /* The show's PIN not given yet: the page's pad may not send the
+       emergency stop, and the server would refuse it anyway. The page
+       turned its banner red and read EMERGENCY STOP all the same
+       (eval/0412): the person holding the pad was told the show stopped
+       when no ALL OFF went. Now it says the stop was NOT sent, and why:
+       "enter the PIN" (board Q256), with remote GO on or off. */
+    loadPage(WebAccessRun::html());
+    js(QStringLiteral("__open()"));
+    sent();
+    const QJsonObject four{ { "lb", 1 }, { "rb", 1 }, { "lt", 1 }, { "rt", 1 } };
+    // A console from before Q323 still asks the PIN for the stop: the page
+    // follows what the console says.
+    const QJsonObject older{ { "pin", true }, { "stopNeedsPin", true } };
+    const QList<QJsonObject> states = { liveRun(older),
+                                        liveRun(merged(older, QJsonObject{ { "remote", false } })) };
+    for (const QJsonObject &state : states)
+    {
+        runState(state);
+        pad(four);
+        const QStringList words = sent();
+        const bool claimsStop = shown(QStringLiteral("armed"))
+                                && text(QStringLiteral("armed")) == QStringLiteral("EMERGENCY STOP");
+        QVERIFY2(!claimsStop || words.contains(QStringLiteral("QLC+RUN|alloff")),
+                 "the page says EMERGENCY STOP and sent no ALL OFF (PIN not given)");
+        QVERIFY(!words.contains(QStringLiteral("QLC+RUN|alloff")));
+        // Said plainly: not sent, and why; the PIN asked for.
+        QVERIFY(shown(QStringLiteral("armed")));
+        QCOMPARE(text(QStringLiteral("armed")), QStringLiteral("STOP NOT SENT"));
+        QCOMPARE(text(QStringLiteral("msg")), QStringLiteral("Stop not sent: enter the PIN"));
+        QVERIFY(shown(QStringLiteral("lock")));
+        pad(QJsonObject(), 50);
+    }
+
+    /* Remote GO off, no PIN set: the stop goes (Q256), SENDING STOP until
+       the console answers, then EMERGENCY STOP -- while GO stays off. */
+    runState(liveRun(QJsonObject{ { "remote", false } }));
+    QVERIFY(!enabled(QStringLiteral("go")));
+    pad(four);
+    QVERIFY(sent().contains(QStringLiteral("QLC+RUN|alloff")));
+    QCOMPARE(text(QStringLiteral("armed")), QString::fromUtf8("SENDING STOP\u2026"));
+    hear(QStringLiteral("RUN|ack|alloff|ok"));
+    QCOMPARE(text(QStringLiteral("armed")), QStringLiteral("EMERGENCY STOP"));
+    pad(QJsonObject(), 50);
+
+    // Allowed (remote GO on, no PIN): the stop goes; SENDING STOP until the
+    // console says it is done, and only then EMERGENCY STOP.
+    runState(liveRun());
+    pad(four);
+    QVERIFY(sent().contains(QStringLiteral("QLC+RUN|alloff")));
+    QCOMPARE(text(QStringLiteral("armed")), QString::fromUtf8("SENDING STOP\u2026"));
+    hear(QStringLiteral("RUN|ack|alloff|ok"));
+    QCOMPARE(text(QStringLiteral("armed")), QStringLiteral("EMERGENCY STOP"));
+    pad(QJsonObject(), 50);
+
+    // Refused by the console (its rule said no after all): never red.
+    pad(four);
+    QVERIFY(sent().contains(QStringLiteral("QLC+RUN|alloff")));
+    hear(QStringLiteral("RUN|ack|alloff|refused"));
+    QCOMPARE(text(QStringLiteral("armed")), QStringLiteral("STOP NOT SENT"));
+    QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("GO from the phone is off")));
+    pad(QJsonObject(), 50);
+
+    // No answer at all: not confirmed, said so, after a few seconds.
+    pad(four);
+    QVERIFY(sent().contains(QStringLiteral("QLC+RUN|alloff")));
+    pad(four, 3500);
+    QCOMPARE(text(QStringLiteral("armed")), QStringLiteral("STOP NOT CONFIRMED"));
+    pad(QJsonObject(), 50);
+
+    // The connection drops while it is on its way: not confirmed.
+    pad(four);
+    QVERIFY(sent().contains(QStringLiteral("QLC+RUN|alloff")));
+    js(QStringLiteral("__ws().close()"));
+    QCOMPARE(text(QStringLiteral("armed")), QStringLiteral("STOP NOT CONFIRMED"));
+    QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("connection")));
+    pad(QJsonObject(), 50);
+
+    // A stray answer, nothing being sent: nothing shown changes.
+    hear(QStringLiteral("RUN|ack|alloff|ok"));
+    QCOMPARE(text(QStringLiteral("armed")), QStringLiteral("STOP NOT CONFIRMED"));
+
+    // A closed socket: nothing can go, and the page says so.
+    pad(four);
+    QCOMPARE(text(QStringLiteral("armed")), QStringLiteral("STOP NOT SENT"));
+    QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("lost the console")));
+    pad(QJsonObject(), 50);
 }
 
 QTEST_MAIN(PageScript_Test)

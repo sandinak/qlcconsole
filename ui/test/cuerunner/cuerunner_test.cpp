@@ -51,6 +51,7 @@
 #include "inputoutputmap.h"
 #include "virtualconsole.h"
 #include "vcbutton.h"
+#include "usedby.h"
 #include "vcframe.h"
 #include "fixturegroup.h"
 #include "showcontrol.h"
@@ -63,7 +64,9 @@
 #include "groupmasters.h"
 #include "scene.h"
 #include "padrun.h"
+#include "outputrulekeeper.h"
 #include "programmercontroller.h"
+#include "focuscalls.h"
 #include "controlmap.h"
 #include "teachingsettings.h"
 #include "teachingglossary.h"
@@ -77,7 +80,13 @@
 #include "chaser.h"
 #include "doc.h"
 
+#include "cueresume.h"
+#include <QTemporaryDir>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
 #include "cuerunner_test.h"
+#include "../common/padframe.h"
 
 using namespace ShowTree;
 
@@ -367,6 +376,397 @@ void CueRunner_Test::theRunTabShowsHitsThatOverride()
     delete b;
 }
 
+/* The hit strip under GO (Q291 a): the hits armed now, narrowest place first,
+   everywhere last; a button fires through a VC button; Operate only. */
+namespace
+{
+QList<QToolButton *> hitButtons(CueRunner &runner)
+{
+    QList<QToolButton *> out;
+    QWidget *strip = runner.findChild<QWidget *>("crHitStrip");
+    if (strip != nullptr)
+        for (QToolButton *b : strip->findChildren<QToolButton *>("crHit"))
+            out << b;
+    std::sort(out.begin(), out.end(), [](QToolButton *a, QToolButton *b) { return a->x() + a->y() * 100000 < b->x() + b->y() * 100000; });
+    return out;
+}
+QStringList hitNames(CueRunner &runner)
+{
+    QStringList l;
+    for (QToolButton *b : hitButtons(runner))
+        l << b->text();
+    return l;
+}
+} // namespace
+
+void CueRunner_Test::theHitStripShowsTheArmedHitsNarrowestFirst()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(ids[0], &prod);
+    // Made in the wrong order on purpose: the strip orders by place.
+    st->addHit(ShowTree::HitScope::Global, prod, "House Full");
+    st->addHit(ShowTree::HitScope::Production, prod, "Wash");
+    st->addHit(ShowTree::HitScope::List, ids[0], "Red");
+    st->addHit(ShowTree::HitScope::Cue, ids[2], "Strobe");
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 700);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    QWidget *scroll = runner.findChild<QWidget *>("crHitScroll");
+    QVERIFY(scroll != nullptr);
+    // Cue two is not live: its hit is not armed.
+    QCOMPARE(hitNames(runner), QStringList({ "Red", "Wash", "House Full" }));
+    QVERIFY(scroll->isVisibleTo(&runner));
+    runner.go();
+    settle();
+    runner.go();
+    settle();
+    QCoreApplication::processEvents();
+    QCOMPARE(st->runningCue(ids[0]), ids[2]);
+    QCOMPARE(hitNames(runner), QStringList({ "Strobe", "Red", "Wash", "House Full" }));
+    runner.stop();
+    settle();
+    QCoreApplication::processEvents();
+    // Nothing running: no list's, no cue's.
+    QVERIFY(!hitNames(runner).contains("Strobe"));
+    QCOMPARE(hitNames(runner).last(), QString("House Full"));
+}
+
+void CueRunner_Test::theHitStripFiresInOperateOnly()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(ids[0], &prod);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Global, prod, "Stab");
+    const quint32 layer = st->addLayer(hit, groupTarget(m_doc->fixtureGroups().first()->id()), "Fronts");
+    QLCPalette *p = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    p->setName("Hit Full");
+    p->setValue(255);
+    m_doc->addPalette(p);
+    QVERIFY(st->setLayerLook(hit, layer, st->lookForPalette(p->id())));
+    m_doc->teachingSettings()->setEnabled(true);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 700);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+
+    // Design: shown, disabled, fires nothing.
+    m_doc->setMode(Doc::Design);
+    QCoreApplication::processEvents();
+    QList<QToolButton *> bs = hitButtons(runner);
+    QCOMPARE(bs.count(), 1);
+    QVERIFY(!bs.first()->isEnabled());
+    QTest::mouseClick(bs.first(), Qt::LeftButton);
+    settle();
+    const Function *f = m_doc->function(st->lookFunction(hit));
+    QVERIFY(f != nullptr);
+    QVERIFY(!f->isRunning());
+
+    // Operate: a press starts it, shows it on; the next press turns it off.
+    m_doc->setMode(Doc::Operate);
+    QCoreApplication::processEvents();
+    bs = hitButtons(runner);
+    QCOMPARE(bs.count(), 1);
+    QVERIFY(bs.first()->isEnabled());
+    QTest::mouseClick(bs.first(), Qt::LeftButton);
+    settle();
+    QCoreApplication::processEvents();
+    QVERIFY(f->isRunning());
+    QCOMPARE(bs.first()->property("hitOn").toBool(), true);
+    QCOMPARE(settle()[0], uchar(255));
+    // Teaching narrates it as a VC button's hit.
+    QVERIFY2(m_doc->goLog()->last().contains("HIT"), qPrintable(m_doc->goLog()->last()));
+    QTest::mouseClick(bs.first(), Qt::LeftButton);
+    settle(40);
+    QCoreApplication::processEvents();
+    QVERIFY(!f->isRunning());
+    QCOMPARE(bs.first()->property("hitOn").toBool(), false);
+}
+
+void CueRunner_Test::theHitStripStaysNarrowAndOffTheKeyboard()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(ids[0], &prod);
+    CueRunner plain(m_doc, CueRunner::Full);
+    plain.show();
+    const int before = plain.minimumSizeHint().width();
+    for (int i = 0; i < 14; ++i)
+        st->addHit(ShowTree::HitScope::Global, prod, QString("A Rather Long Hit Name %1").arg(i + 1));
+    QCoreApplication::processEvents();
+    QCOMPARE(hitButtons(plain).count(), 14);
+    QVERIFY2(plain.minimumSizeHint().width() <= before, "the strip widened the Run tab");
+    for (QToolButton *b : hitButtons(plain))
+        QCOMPARE(b->focusPolicy(), Qt::NoFocus);
+    plain.resize(700, 700);
+    QCoreApplication::processEvents();
+    QCOMPARE(plain.width(), 700);
+    QWidget *scroll = plain.findChild<QWidget *>("crHitScroll");
+    QVERIFY(scroll->height() <= 2 * 46 + 8 + 2);
+    // GO still answers Space with a hit button clicked.
+    QVERIFY(plain.findChild<QToolButton *>("crGo") != nullptr);
+}
+
+namespace
+{
+/* A global hit that lights group A at Full (it runs, and shows on the stage). */
+quint32 lightingHit(Doc *doc, quint32 group, const QString &name, ShowTree::HitScope scope, quint32 placeId)
+{
+    ShowTreeController *st = doc->showTree();
+    const quint32 hit = st->addHit(scope, placeId, name);
+    const quint32 layer = st->addLayer(hit, groupTarget(group), "Fronts");
+    QLCPalette *p = new QLCPalette(QLCPalette::Dimmer, doc);
+    p->setName(name + " Level");
+    p->setValue(255);
+    doc->addPalette(p);
+    st->setLayerLook(hit, layer, st->lookForPalette(p->id()));
+    return hit;
+}
+QToolButton *theHitButton(CueRunner &runner, const QString &name)
+{
+    for (QToolButton *b : hitButtons(runner))
+        if (b->text() == name)
+            return b;
+    return nullptr;
+}
+void pressDown(QToolButton *b)
+{
+    QTest::mousePress(b, Qt::LeftButton);
+}
+} // namespace
+
+void CueRunner_Test::aFlashHitPlaysWhilePressedAndLetsGo()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(ids[0], &prod);
+    const quint32 hit = lightingHit(m_doc, m_doc->fixtureGroups().first()->id(), "Stab", ShowTree::HitScope::Global, prod);
+    VCButton *vcb = new VCButton(VirtualConsole::instance()->contents(), m_doc);
+    vcb->setHit(hit);
+    vcb->setAction(VCButton::Flash);
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 700);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    QToolButton *b = theHitButton(runner, "Stab");
+    QVERIFY(b != nullptr);
+    const Function *f = m_doc->function(st->lookFunction(hit));
+    pressDown(b);
+    settle();
+    QVERIFY(f->isRunning());
+    QCOMPARE(settle()[0], uchar(255));
+    QTest::mouseRelease(b, Qt::LeftButton);
+    settle(40);
+    QVERIFY(!f->isRunning());
+    // The mode is read at the press: the VC button turned to Toggle since.
+    vcb->setAction(VCButton::Toggle);
+    b = theHitButton(runner, "Stab");
+    QTest::mouseClick(b, Qt::LeftButton);
+    settle();
+    QVERIFY(f->isRunning());
+    QTest::mouseClick(theHitButton(runner, "Stab"), Qt::LeftButton);
+    settle(40);
+    QVERIFY(!f->isRunning());
+    delete vcb;
+}
+
+void CueRunner_Test::aFlashHitHeldLetsGoWhenTheStripRebuildsOrDesignComes()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(ids[0], &prod);
+    const quint32 hit = lightingHit(m_doc, m_doc->fixtureGroups().first()->id(), "Stab", ShowTree::HitScope::Global, prod);
+    VCButton *vcb = new VCButton(VirtualConsole::instance()->contents(), m_doc);
+    vcb->setHit(hit);
+    vcb->setAction(VCButton::Flash);
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 700);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    const Function *f = m_doc->function(st->lookFunction(hit));
+    // Held, then the hit is renamed: the button is rebuilt under the finger.
+    pressDown(theHitButton(runner, "Stab"));
+    settle();
+    QVERIFY(f->isRunning());
+    {
+        ShowTree::Cue c = *st->cue(hit);
+        c.name = "Stab Two";
+        QVERIFY(st->setCue(c));
+    }
+    QCoreApplication::processEvents();
+    QVERIFY(theHitButton(runner, "Stab Two") != nullptr);
+    settle(40);
+    QVERIFY2(!f->isRunning(), "a held Flash outlived its button");
+    // Held, then Design comes.
+    pressDown(theHitButton(runner, "Stab Two"));
+    settle();
+    QVERIFY(f->isRunning());
+    m_doc->setMode(Doc::Design);
+    QCoreApplication::processEvents();
+    settle(40);
+    QVERIFY2(!f->isRunning(), "a held Flash outlived Operate");
+    delete vcb;
+}
+
+void CueRunner_Test::anOnHitStaysOnThroughARebuildAndOnePressTurnsItOff()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(ids[0], &prod);
+    const quint32 hit = lightingHit(m_doc, m_doc->fixtureGroups().first()->id(), "Stab", ShowTree::HitScope::Global, prod);
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 700);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    const Function *f = m_doc->function(st->lookFunction(hit));
+    QTest::mouseClick(theHitButton(runner, "Stab"), Qt::LeftButton);
+    settle();
+    QVERIFY(f->isRunning());
+    // A resize of the runner's layout, then a rename: both rebuild the strip.
+    runner.setRunnerSize(CueRunner::Compact);
+    runner.setRunnerSize(CueRunner::Full);
+    {
+        ShowTree::Cue c = *st->cue(hit);
+        c.name = "Stab Again";
+        QVERIFY(st->setCue(c));
+    }
+    QCoreApplication::processEvents();
+    QToolButton *b = theHitButton(runner, "Stab Again");
+    QVERIFY(b != nullptr);
+    QVERIFY(f->isRunning());
+    QCOMPARE(b->property("hitOn").toBool(), true);
+    QTest::mouseClick(b, Qt::LeftButton);
+    settle(40);
+    QVERIFY2(!f->isRunning(), "one press must turn it off");
+}
+
+void CueRunner_Test::anOnHitLetsGoWhenItsPlaceEndsOrItIsDeleted()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(ids[0], &prod);
+    const quint32 onCue = lightingHit(m_doc, m_doc->fixtureGroups().first()->id(), "Cue Stab", ShowTree::HitScope::Cue, ids[1]);
+    const quint32 everywhere = lightingHit(m_doc, m_doc->fixtureGroups().first()->id(), "Wash", ShowTree::HitScope::Global, prod);
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 700);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.go();
+    settle();
+    QCoreApplication::processEvents();
+    QToolButton *b = theHitButton(runner, "Cue Stab");
+    QVERIFY(b != nullptr);
+    const Function *f = m_doc->function(st->lookFunction(onCue));
+    QTest::mouseClick(b, Qt::LeftButton);
+    settle();
+    QVERIFY(f->isRunning());
+    // GO moves on: the hit's place ends and it lets go.
+    runner.go();
+    settle(60);
+    QCoreApplication::processEvents();
+    settle(60);
+    QVERIFY2(!f->isRunning(), "an on hit must let go when its place ends");
+    QVERIFY(theHitButton(runner, "Cue Stab") == nullptr);
+    // A hit deleted while on: it is let go, and nothing is left running.
+    QTest::mouseClick(theHitButton(runner, "Wash"), Qt::LeftButton);
+    settle();
+    const quint32 fid = st->lookFunction(everywhere);
+    QVERIFY(m_doc->function(fid)->isRunning());
+    QVERIFY(st->removeCue(everywhere));
+    QCoreApplication::processEvents();
+    settle(60);
+    const Function *gone = m_doc->function(fid);
+    QVERIFY(gone == nullptr || !gone->isRunning());
+    QVERIFY(theHitButton(runner, "Wash") == nullptr);
+}
+
+void CueRunner_Test::theStripsButtonsAreNotVcWidgetsAndAreNotSaved()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(ids[0], &prod);
+    lightingHit(m_doc, m_doc->fixtureGroups().first()->id(), "Stab", ShowTree::HitScope::Global, prod);
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 700);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    QTest::mouseClick(theHitButton(runner, "Stab"), Qt::LeftButton);
+    settle();
+    QVERIFY(UsedBy::allVcButtons().isEmpty());
+    QByteArray xml;
+    QBuffer buf(&xml);
+    QVERIFY(buf.open(QIODevice::WriteOnly));
+    QXmlStreamWriter w(&buf);
+    w.writeStartDocument();
+    QVERIFY(VirtualConsole::instance()->saveXML(&w));
+    w.writeEndDocument();
+    QVERIFY2(!xml.contains("<Button"), xml.constData());
+}
+
+void CueRunner_Test::theHitStripShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(ids[0], &prod);
+    QLCPalette *red = new QLCPalette(QLCPalette::Color, m_doc);
+    red->setName("Red");
+    red->setValue(QColor(200, 30, 30));
+    m_doc->addPalette(red);
+    const QStringList names = { "Strobe", "Red Wash", "House To Half", "House Out", "House Full", "Stage Up", "Stage Out", "Work Lights" };
+    for (int i = 0; i < names.count(); ++i)
+    {
+        const quint32 h = st->addHit(i == 0 ? ShowTree::HitScope::Cue : ShowTree::HitScope::Global,
+                                     i == 0 ? ids[1] : prod, names[i]);
+        if (i == 1)
+        {
+            const quint32 layer = st->addLayer(h, groupTarget(m_doc->fixtureGroups().first()->id()), "Fronts");
+            st->setLayerLook(h, layer, st->lookForPalette(red->id()));
+        }
+    }
+    CueRunner runner(m_doc, CueRunner::Full);
+    m_doc->setMode(Doc::Operate);
+    runner.go();
+    settle();
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        runner.resize(sz);
+        runner.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&runner));
+        QApplication::processEvents();
+        QVERIFY(runner.grab().save(QDir(dir).filePath(
+            QString("runtab-hitstrip-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+    }
+    runner.stop();
+}
+
 void CueRunner_Test::theRunnerShowsTheListAndItsSubCues()
 {
     const QList<quint32> ids = show();
@@ -468,12 +868,88 @@ void CueRunner_Test::noMainListGreysGoAndOffersUpgrade()
     CueRunner::setUpgradeAction(nullptr);
 }
 
+void CueRunner_Test::resizingRunnerSurvivesStateChanges()
+{
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(900, 600);
+    runner.show();
+    PadRun *run = m_doc->programmer()->padRun();
+    run->setEnabled(true);
+    auto churn = [&]() {
+        QVERIFY(run->setArmed(true));
+        emit run->hitChanged();
+        run->emergencyStop();
+        QVERIFY(run->setArmed(true));
+        QVERIFY(run->setArmed(false));
+        emit m_doc->programmer()->focusCalls()->changed();
+        emit m_doc->programmer()->focusControllerChanged();
+        emit run->enabledChanged(true);
+        emit m_doc->showControl()->commandHeld(QString(), 0, ShowControl::Route());
+        QApplication::processEvents();
+    };
+    churn();
+    if (QTest::currentTestFailed())
+        return;
+    for (int round = 0; round < 3; ++round)
+    {
+        runner.setRunnerSize(CueRunner::Compact);
+        QApplication::processEvents();
+        QVERIFY(runner.findChild<QToolButton *>("crPadRun") == nullptr);
+        churn();
+        if (QTest::currentTestFailed())
+            return;
+        runner.setRunnerSize(CueRunner::Full);
+        QApplication::processEvents();
+        QToolButton *pad = runner.findChild<QToolButton *>("crPadRun");
+        QVERIFY(pad != nullptr);
+        churn();
+        if (QTest::currentTestFailed())
+            return;
+        QCOMPARE(pad->text(), QString("Pad: Run"));
+    }
+    run->setEnabled(false, false);
+}
+
+void CueRunner_Test::padFrameShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    CueRunner runner(m_doc, CueRunner::Full);
+    PadRun *run = m_doc->programmer()->padRun();
+    run->setEnabled(true);
+    const QList<QSize> sizes = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    for (const QSize &sz : sizes)
+    {
+        runner.resize(sz);
+        runner.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&runner));
+        auto shot = [&](const char *what) {
+            QApplication::processEvents();
+            QVERIFY(runner.grab().save(QDir(dir).filePath(
+                QString("runtab-padframe-%1-%2x%3.png").arg(what).arg(sz.width()).arg(sz.height()))));
+        };
+        QVERIFY(run->setArmed(true));
+        shot("armed");
+        run->emergencyStop();
+        shot("stopped");
+        QVERIFY(run->setArmed(true));
+        QVERIFY(run->setArmed(false));
+        shot("disarmed");
+    }
+    run->setEnabled(false, false);
+}
+
 void CueRunner_Test::thePadRoleShowsOnTheRunTab()
 {
     CueRunner runner(m_doc, CueRunner::Full);
     QToolButton *pad = runner.findChild<QToolButton *>("crPadRun");
     QVERIFY(pad != nullptr);
     PadRun *run = m_doc->programmer()->padRun();
+    runner.resize(900, 600);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
     QVERIFY(!run->isEnabled());
     QCOMPARE(pad->text(), QString("Pad: Tools"));
     QVERIFY(!pad->isChecked());
@@ -490,14 +966,24 @@ void CueRunner_Test::thePadRoleShowsOnTheRunTab()
         QCOMPARE(pad->text(), words);
         if (colour.isValid())
         {
-            QVERIFY2(runner.styleSheet().contains(colour.name()), qPrintable(runner.styleSheet()));
             QVERIFY2(pad->styleSheet().contains(colour.name()), qPrintable(pad->styleSheet()));
+            QVERIFY(padFrameShown(&runner));
         }
         else
         {
-            QVERIFY(runner.styleSheet().isEmpty());
             QVERIFY(pad->styleSheet().isEmpty());
+            QVERIFY(!padFrameShown(&runner));
         }
+        // The frame as DRAWN, not its style string: a cleared one must leave no pixels.
+        QApplication::processEvents();
+        const QColor drawn = padFrameDrawn(&runner);
+        if (colour.isValid())
+            QVERIFY2(drawn == colour, qPrintable(QString("frame drawn %1, state %2").arg(drawn.name(), colour.name())));
+        else
+            QVERIFY2(drawn != PadRun::armedColour() && drawn != PadRun::stoppedColour()
+                     && drawn != PadRun::focusColour(), qPrintable(QString("frame still drawn: %1").arg(drawn.name())));
+        // The overlay never moves the layout: the frame is not in contentsRect.
+        QCOMPARE(runner.contentsRect(), runner.rect());
     };
     // Armed from the pad (its chord): it stays, with nothing held.
     QVERIFY(run->setArmed(true));
@@ -505,7 +991,13 @@ void CueRunner_Test::thePadRoleShowsOnTheRunTab()
     // The emergency stop: red, until armed again.
     run->emergencyStop();
     shows("Pad: STOPPED", PadRun::stoppedColour());
+    /* Armed again while the footer still holds the show: the button says
+       so, in the arm's colour -- never a plain ARMED beside "held". */
     QVERIFY(run->setArmed(true));
+    shows(QString::fromUtf8("Pad: ARMED \u00B7 held: LT + A brings the show back"), PadRun::armedColour());
+    // A GO brings the show back (the keeper's hold ends): plain ARMED.
+    m_doc->outputRuleKeeper()->noteGo();
+    QApplication::processEvents();
     shows("Pad: ARMED", PadRun::armedColour());
     // Disarmed: gone the moment it is.
     QVERIFY(run->setArmed(false));
@@ -590,6 +1082,39 @@ void CueRunner_Test::theRunTabHasTheGroupMasters()
     // The VC's compact runner has no strip: the VC has its own sliders.
     CueRunner compact(m_doc, CueRunner::Compact);
     QVERIFY(compact.findChild<GroupMasterStrip *>() == nullptr);
+}
+
+void CueRunner_Test::theCueOnStageDeletedIsSaidHeldUntilGo()
+{
+    /* The cue on stage deleted from its list: its light is held until GO,
+       and the Run tab says so -- no cue of the list marked playing, the
+       cue now in its place is NEXT, and GO plays it. */
+    const QList<quint32> ids = show();
+    ShowTreeController *st = m_doc->showTree();
+    CueRunner runner(m_doc, CueRunner::Full);
+    QToolButton *go = runner.findChild<QToolButton *>("crGo");
+    go->click();
+    QHash<quint32, uchar> v = settle();
+    runner.refresh();
+    QCOMPARE(runner.nowText(), QString("▶ 1 One"));
+    QCOMPARE(int(v[0]), 127);
+
+    QVERIFY(st->removeCue(ids[1]));
+    v = settle();
+    runner.refresh();
+    QCOMPARE(int(v[0]), 127);                   // held
+    QCOMPARE(runner.nowText(), QString("▶ A deleted cue — held until GO"));
+    QTreeWidget *tree = runner.cueTree();
+    QCOMPARE(tree->topLevelItem(0)->text(0), QString("NEXT"));       // Two, now first
+    QVERIFY2(runner.nextText().startsWith(QString("NEXT")) && runner.nextText().contains(QString("Two")),
+             qPrintable(runner.nextText()));
+
+    go->click();
+    v = settle();
+    runner.refresh();
+    QVERIFY2(runner.nowText().startsWith(QString("▶")) && runner.nowText().contains(QString("Two")),
+             qPrintable(runner.nowText()));
+    QCOMPARE(int(v[0]), 255);
 }
 
 void CueRunner_Test::goSubGoBackAndWhatChanges()
@@ -711,6 +1236,69 @@ void CueRunner_Test::clickLoadsDoubleClickJumps()
     settle();
     QCOMPARE(ch->currentStepIndex(), 1);
     QCOMPARE(ch->currentSubCueIndex(), 0);
+    runner.hide();
+}
+
+/* LOAD next / previous with tonight's running order: they put on standby
+   the cue GO comes to next in the order the list plays -- not the cue at
+   that place in number order, and never a song left out tonight (a GO on
+   a LOADed cue plays it as if named, skipped or not). */
+void CueRunner_Test::loadNextAndPreviousFollowTheRunningOrder()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show");
+    const quint32 list = st->addCueList(prod, "Show");
+    QVERIFY(st->setNumbering(prod, Numbering::Hundreds));
+    QString why;
+    quint32 prev = invalidId();
+    for (const char *num : { "100", "200", "300", "400" })
+    {
+        const quint32 id = st->addCue(list, prev == invalidId() ? -1 : st->cueList(list)->indexOf(prev),
+                                      QStringLiteral("Song %1").arg(num));
+        Cue c = *st->cue(id);
+        c.number = QString::fromLatin1(num);
+        QVERIFY2(st->setCue(c, &why), qPrintable(why));
+        prev = id;
+    }
+    st->setCurrentProduction(prod);
+    // Tonight: 100, 300, 200 (left out), 400.
+    QList<RunningSong> order = st->runningOrder(prod);
+    QCOMPARE(order.count(), 4);
+    std::swap(order[1], order[2]);
+    order[2].skip = true;
+    QVERIFY(st->setRunningOrder(prod, order));
+
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(800, 600);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    Chaser *ch = runner.chaser();
+    QVERIFY(ch != nullptr);
+    QCOMPARE(ch->stepCue(1), QString("300"));
+    runner.refresh();
+    QVERIFY(runner.nextText().contains("100"));
+
+    // LOAD next: 300 (the next song tonight), not 200 (next by number).
+    QVERIFY(runner.canLoadNext());
+    runner.loadNext();
+    runner.refresh();
+    QVERIFY2(runner.nextText().startsWith("▷ STANDBY 300"), qPrintable(runner.nextText()));
+    QCOMPARE(rowFor(runner.cueTree(), "300")->text(0), QString("▷ STANDBY"));
+    // Again: 400 -- 200 is left out tonight.
+    runner.loadNext();
+    runner.refresh();
+    QVERIFY2(runner.nextText().startsWith("▷ STANDBY 400"), qPrintable(runner.nextText()));
+    QVERIFY(!runner.canLoadNext());
+    // LOAD previous: back to 300, over 200.
+    QVERIFY(runner.canLoadPrevious());
+    runner.loadPrevious();
+    runner.refresh();
+    QVERIFY2(runner.nextText().startsWith("▷ STANDBY 300"), qPrintable(runner.nextText()));
+    // GO plays the cue on standby: 300, and its levels are the ones out.
+    runner.go();
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 1);
+    QCOMPARE(st->cueOfStep(list, ch->currentStepIndex()), st->cueList(list)->cues.at(2).id);
     runner.hide();
 }
 
@@ -1594,6 +2182,451 @@ void CueRunner_Test::screenshots()
                            .arg(sizes.last().width()).arg(sizes.last().height())));
     m_doc->setMode(Doc::Design);
     console->hide();
+}
+
+/****************************************************************************
+ * Resume after a crash (crash-resume-cue)
+ ****************************************************************************/
+
+namespace
+{
+ShowControl::Request command(ShowControl::Command c, const QString &cue = QString())
+{
+    ShowControl::Request r;
+    r.command = c;
+    r.cue = cue;
+    return r;
+}
+
+QJsonObject readRecord(const QString &path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        return QJsonObject();
+    return QJsonDocument::fromJson(f.readAll()).object();
+}
+} // namespace
+
+void CueRunner_Test::crashedSession(const QString &path, const QString &showFile, int gos)
+{
+    show();
+    CueResume *resume = new CueResume(m_doc, path, m_doc);
+    resume->showOpened(showFile);
+    QVERIFY(!resume->hasOffer());
+    m_doc->setMode(Doc::Operate);
+    for (int i = 0; i < gos; ++i)
+    {
+        QVERIFY(m_doc->showControl()->run(command(ShowControl::Go), ShowControl::RouteRunTab));
+        settle(3);
+    }
+    QCoreApplication::processEvents();          // written once the GO is done
+    QVERIFY(QFile::exists(path));
+
+    // The show's file, as it is on disk.
+    QByteArray xml;
+    {
+        QBuffer buf(&xml);
+        buf.open(QIODevice::WriteOnly);
+        QXmlStreamWriter w(&buf);
+        w.writeStartDocument();
+        m_doc->saveXML(&w);
+        w.writeEndDocument();
+    }
+
+    /* The crash: the Doc and its CueResume go, nothing is closed. (A crash
+       runs no destructor at all: the record is only ever removed by
+       showClosed() or dismiss(), which this does not call.) */
+    for (Function *f : m_doc->functions())
+        f->stop(FunctionParent::master());
+    settle(3);
+    delete m_doc;
+    QVERIFY(QFile::exists(path));
+
+    // A fresh start: the same show opened.
+    m_doc = new Doc(this);
+    QBuffer in(&xml);
+    in.open(QIODevice::ReadOnly);
+    QXmlStreamReader r(&in);
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(m_doc->loadXML(r, false));
+    QCOMPARE(m_doc->mode(), Doc::Design);
+}
+
+void CueRunner_Test::theLiveCueIsKeptOncePerCommand()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString path = tmp.filePath("resume-cue.json");
+    const QList<quint32> ids = show();
+    const quint32 song = ids.at(0);
+    CueResume *resume = new CueResume(m_doc, path, m_doc);
+    ShowControl *sc = m_doc->showControl();
+    Chaser *ch = sc->cueList(QString());
+    QVERIFY(ch != nullptr);
+
+    // A show with no file of its own: nothing to find it by, nothing kept.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(sc->run(command(ShowControl::Go), ShowControl::RouteRunTab));
+    settle(3);
+    QCoreApplication::processEvents();
+    QCOMPARE(resume->writes(), 0);
+    QVERIFY(!QFile::exists(path));
+    QVERIFY(sc->run(command(ShowControl::Stop), ShowControl::RouteRunTab));
+    settle(3);
+
+    // Design: GO plays (Q92), but the show isn't running: nothing kept.
+    resume->showOpened(tmp.filePath("Show.qlcc"));
+    m_doc->setMode(Doc::Design);
+    QVERIFY(sc->run(command(ShowControl::Go), ShowControl::RouteRunTab));
+    settle(3);
+    QCoreApplication::processEvents();
+    QCOMPARE(resume->writes(), 0);
+    QVERIFY(sc->run(command(ShowControl::Stop), ShowControl::RouteRunTab));
+    settle(3);
+    QCoreApplication::processEvents();
+    QCOMPARE(resume->writes(), 0);
+
+    // Operate: one write per GO, after it acted.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(sc->run(command(ShowControl::Go), ShowControl::RouteRunTab));
+    QCoreApplication::processEvents();
+    QCOMPARE(resume->writes(), 1);
+    settle(3);
+    QVERIFY(sc->run(command(ShowControl::Go), ShowControl::RouteRunTab));
+    QCoreApplication::processEvents();
+    QCOMPARE(resume->writes(), 2);
+    QJsonObject rec = readRecord(path);
+    QCOMPARE(rec.value("show").toString(), QDir::cleanPath(QFileInfo(tmp.filePath("Show.qlcc")).absoluteFilePath()));
+    QJsonArray lists = rec.value("lists").toArray();
+    QCOMPARE(lists.count(), 1);
+    QCOMPARE(lists.at(0).toObject().value("number").toString(), QString("2"));
+    QCOMPARE(lists.at(0).toObject().value("listName").toString(), QString("Song"));
+    QCOMPARE(quint32(lists.at(0).toObject().value("list").toInteger()), song);
+    QCOMPARE(quint32(lists.at(0).toObject().value("cue").toInteger()), ids.at(2));
+
+    // The cost is per command, never per frame: a few seconds of frames,
+    // the fade and the cue playing, write nothing.
+    settle(200);
+    QCoreApplication::processEvents();
+    QCOMPARE(resume->writes(), 2);
+    // Neither do a Sub GO, a Pause or a LOAD: the cue each list is on is the same.
+    QVERIFY(sc->run(command(ShowControl::SubGo), ShowControl::RouteRunTab));
+    QVERIFY(sc->run(command(ShowControl::Load, "3"), ShowControl::RouteRunTab));
+    settle(3);
+    QCoreApplication::processEvents();
+    QCOMPARE(resume->writes(), 2);
+
+    // Back: the cue before.
+    QVERIFY(sc->run(command(ShowControl::Back), ShowControl::RouteRunTab));
+    QCoreApplication::processEvents();
+    QCOMPARE(resume->writes(), 3);
+    QCOMPARE(readRecord(path).value("lists").toArray().at(0).toObject().value("number").toString(),
+             QString("1"));
+    settle(3);
+
+    // Stop: the list is on no cue; with none on any, nothing to resume.
+    QVERIFY(sc->run(command(ShowControl::Stop), ShowControl::RouteRunTab));
+    QCoreApplication::processEvents();
+    QCOMPARE(resume->writes(), 4);
+    QVERIFY(!QFile::exists(path));
+    QVERIFY(resume->current().isEmpty());
+
+    // All Off the same.
+    QVERIFY(sc->run(command(ShowControl::Go), ShowControl::RouteRunTab));
+    QCoreApplication::processEvents();
+    QVERIFY(QFile::exists(path));
+    QVERIFY(sc->run(command(ShowControl::AllOff), ShowControl::RouteRunTab));
+    QCoreApplication::processEvents();
+    QVERIFY(!QFile::exists(path));
+    m_doc->setMode(Doc::Design);
+}
+
+void CueRunner_Test::afterACrashTheRunTabOffersTheCueAsStandby()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString path = tmp.filePath("resume-cue.json");
+    const QString showFile = tmp.filePath("Show.qlcc");
+    crashedSession(path, showFile, 2);         // at cue 2 when it crashed
+    if (QTest::currentTestFailed())
+        return;
+
+    ShowControl *sc = m_doc->showControl();
+    Chaser *ch = sc->cueList(QString());
+    QVERIFY(ch != nullptr);
+    CueResume *resume = new CueResume(m_doc, path, m_doc);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1024, 700);
+
+    // Another show opened: nothing offered for it.
+    resume->showOpened(tmp.filePath("Other.qlcc"));
+    QVERIFY(!resume->hasOffer());
+    // This one: offered -- but not in Design, where the app opens.
+    resume->showOpened(showFile);
+    QVERIFY(resume->hasOffer());
+    runner.refresh();
+    QVERIFY(!resume->offerShown());
+    QVERIFY(!runner.isResumeOfferShown());
+
+    m_doc->setMode(Doc::Operate);
+    runner.refresh();
+    QVERIFY(runner.isResumeOfferShown());
+    QCOMPARE(runner.resumeOfferText(), QString("The show was at cue 2 (Song) when it stopped. Load it?"));
+    QVERIFY(!runner.resumeLoadButton()->isHidden());
+    QCOMPARE(runner.resumeLoadButton()->text(), QString("Load as Standby"));
+    QCOMPARE(runner.resumeLoadButton()->focusPolicy(), Qt::NoFocus);    // Space stays GO
+
+    // Nothing played by itself: the stage is as the start left it.
+    QVERIFY(!ch->isRunning());
+    const QHash<quint32, uchar> before = settle(5);
+
+    // Load as Standby: a LOAD through the one run path, and nothing else.
+    QList<ShowControl::Command> ran;
+    sc->setRunHandler([sc, &ran](const ShowControl::Request &r, ShowControl::Route) {
+        ran << r.command;
+        return sc->execute(r);
+    });
+    auto unhook = qScopeGuard([sc]() { sc->setRunHandler(ShowControl::RunHandler()); });
+    QSignalSpy taken(sc, &ShowControl::cueTaken);
+    QSignalSpy stage(sc, &ShowControl::aboutToTakeStage);
+    runner.resumeLoadButton()->click();
+    QCOMPARE(ran, QList<ShowControl::Command>({ ShowControl::Load }));
+    QCOMPARE(taken.count(), 0);
+    QCOMPARE(stage.count(), 0);
+    QVERIFY(!runner.isResumeOfferShown());
+    QVERIFY(!resume->hasOffer());
+    QCOMPARE(sc->loadedStep(ch->id()), 1);
+    QCOMPARE(sc->loadedSubCue(ch->id()), -1);
+    // Cue 2 on standby: GO into it plays its first sub-cue, as from the top.
+    QVERIFY2(runner.nextText().startsWith("▷ STANDBY 2.1 Hit"), qPrintable(runner.nextText()));
+    // Still nothing on stage.
+    QCOMPARE(settle(10), before);
+    QVERIFY(!ch->isRunning());
+    // The record stays until the next GO: a second crash now offers it again.
+    QVERIFY(QFile::exists(path));
+
+    // The next GO plays it.
+    runner.go();
+    settle();
+    QVERIFY(ch->isRunning());
+    QCOMPARE(ch->currentStepIndex(), 1);
+    QVERIFY(settle(3) != before);
+    QCOMPARE(ran.last(), ShowControl::Go);
+    QCoreApplication::processEvents();
+    QCOMPARE(readRecord(path).value("lists").toArray().at(0).toObject().value("number").toString(),
+             QString("2"));
+    m_doc->setMode(Doc::Design);
+}
+
+void CueRunner_Test::dismissForgetsTheOffer()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString path = tmp.filePath("resume-cue.json");
+    const QString showFile = tmp.filePath("Show.qlcc");
+    crashedSession(path, showFile, 3);
+    if (QTest::currentTestFailed())
+        return;
+
+    CueResume *resume = new CueResume(m_doc, path, m_doc);
+    resume->showOpened(showFile);
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.refresh();
+    QCOMPARE(runner.resumeOfferText(), QString("The show was at cue 3 (Song) when it stopped. Load it?"));
+    runner.resumeDismissButton()->click();
+    QVERIFY(!runner.isResumeOfferShown());
+    QVERIFY(!resume->hasOffer());
+    QVERIFY(!QFile::exists(path));
+    QCOMPARE(m_doc->showControl()->loadedStep(m_doc->showControl()->cueList(QString())->id()), -1);
+
+    // The next start: nothing.
+    CueResume again(m_doc, path);
+    again.showOpened(showFile);
+    QVERIFY(!again.hasOffer());
+    m_doc->setMode(Doc::Design);
+}
+
+void CueRunner_Test::aCleanCloseOffersNothing()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString path = tmp.filePath("resume-cue.json");
+    const QString showFile = tmp.filePath("Show.qlcc");
+    show();
+    CueResume *resume = new CueResume(m_doc, path, m_doc);
+    resume->showOpened(showFile);
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_doc->showControl()->run(command(ShowControl::Go), ShowControl::RouteRunTab));
+    QCoreApplication::processEvents();
+    QVERIFY(QFile::exists(path));
+
+    // The show closed cleanly (App::clearDocument(), ~App): the record goes.
+    m_doc->setMode(Doc::Design);
+    resume->showClosed();
+    QVERIFY(!QFile::exists(path));
+
+    CueResume next(m_doc, path);
+    next.showOpened(showFile);
+    QVERIFY(!next.hasOffer());
+    QVERIFY(next.offerText().isEmpty());
+
+    // A record left for another show is not this session's to remove.
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument(QJsonObject{ { "version", 1 }, { "show", tmp.filePath("Other.qlcc") },
+                                           { "lists", QJsonArray{ QJsonObject{ { "chaser", 1 },
+                                                                               { "number", "1" },
+                                                                               { "listName", "Song" } } } } })
+                    .toJson());
+    }
+    CueResume third(m_doc, path);
+    third.showOpened(showFile);
+    QVERIFY(!third.hasOffer());
+    third.showClosed();
+    QVERIFY(QFile::exists(path));
+}
+
+void CueRunner_Test::aDeletedCueIsSaidNotLoaded()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString path = tmp.filePath("resume-cue.json");
+    const QString showFile = tmp.filePath("Show.qlcc");
+    crashedSession(path, showFile, 2);         // at cue 2 "Two"
+    if (QTest::currentTestFailed())
+        return;
+
+    // Cue 2 deleted since (an older copy of the show, an edit): cue 3 is
+    // cue 2 by position now, and is not the cue the show was at.
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    Chaser *ch = sc->cueList(QString());
+    QVERIFY(ch != nullptr);
+    QJsonObject rec = readRecord(path);
+    const quint32 two = quint32(rec.value("lists").toArray().at(0).toObject().value("cue").toInteger());
+    const quint32 listId = quint32(rec.value("lists").toArray().at(0).toObject().value("list").toInteger());
+    QVERIFY(st->removeCue(two));
+    QVERIFY(st->renumberLevel(st->cueOfStep(listId, 0)));     // "Three" is 2 now
+    ch = sc->cueList(QString());
+    QVERIFY(ch != nullptr);
+    QCOMPARE(ch->stepCue(1), QString("2"));
+
+    CueResume *resume = new CueResume(m_doc, path, m_doc);
+    resume->showOpened(showFile);
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.refresh();
+    QVERIFY(runner.isResumeOfferShown());
+    QCOMPARE(runner.resumeOfferText(),
+             QString("The show was at cue 2 (Song) when it stopped, but that cue is no longer in the show: "
+                     "nothing to load."));
+    QVERIFY(runner.resumeLoadButton()->isHidden());
+    QCOMPARE(resume->loadableCount(), 0);
+    QCOMPARE(resume->accept(), 0);
+    QCOMPARE(sc->loadedStep(ch->id()), -1);
+    QVERIFY(!ch->isRunning());
+    m_doc->setMode(Doc::Design);
+}
+
+void CueRunner_Test::aGoOvertakesTheOffer()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString path = tmp.filePath("resume-cue.json");
+    const QString showFile = tmp.filePath("Show.qlcc");
+    crashedSession(path, showFile, 3);
+    if (QTest::currentTestFailed())
+        return;
+
+    CueResume *resume = new CueResume(m_doc, path, m_doc);
+    resume->showOpened(showFile);
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.refresh();
+    QVERIFY(runner.isResumeOfferShown());
+    // The operator starts from the top instead: the offer would undo that.
+    runner.go();
+    settle(3);
+    runner.refresh();
+    QVERIFY(!runner.isResumeOfferShown());
+    QVERIFY(!resume->hasOffer());
+    QCoreApplication::processEvents();
+    QCOMPARE(readRecord(path).value("lists").toArray().at(0).toObject().value("number").toString(),
+             QString("1"));
+    m_doc->setMode(Doc::Design);
+}
+
+void CueRunner_Test::resumeOfferShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString path = tmp.filePath("resume-cue.json");
+    const QString showFile = tmp.filePath("Show.qlcc");
+    crashedSession(path, showFile, 2);
+    if (QTest::currentTestFailed())
+        return;
+    QByteArray record;
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        record = f.readAll();
+    }
+
+    const QFont appFont = QApplication::font();
+    auto restoreFont = qScopeGuard([appFont]() { QApplication::setFont(appFont); });
+    QFont mac = appFont;
+    mac.setPointSize(13);
+    QApplication::setFont(mac);
+
+    const QList<QSize> sizes { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) };
+    CueResume *resume = new CueResume(m_doc, path, m_doc);
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    auto shoot = [&](const QString &tag, const QList<QSize> &at) {
+        for (const QSize &sz : at)
+        {
+            runner.resize(sz);
+            runner.refresh();
+            QTest::qWait(50);
+            QVERIFY(runner.grab().save(QStringLiteral("%1/%2-%3x%4.png").arg(dir, tag)
+                                       .arg(sz.width()).arg(sz.height())));
+        }
+    };
+    // Before: the show opened again after the crash, nothing offered (0.4.7).
+    shoot(QStringLiteral("before-runtab"), sizes);
+    resume->showOpened(showFile);
+    QVERIFY(resume->offerShown());
+    shoot(QStringLiteral("after-runtab-offer"), sizes);
+    // Load as Standby: the cue waits on standby, nothing plays.
+    runner.resumeLoadButton()->click();
+    shoot(QStringLiteral("after-runtab-loaded"), { sizes.at(1) });
+    m_doc->showControl()->moveLoaded(m_doc->showControl()->cueList(QString())->id(), -1);
+
+    // A cue deleted since: said, nothing to load.
+    delete resume;
+    m_doc->setMode(Doc::Design);
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(record);
+    }
+    const QJsonObject rec = QJsonDocument::fromJson(record).object();
+    QVERIFY(m_doc->showTree()->removeCue(
+        quint32(rec.value("lists").toArray().at(0).toObject().value("cue").toInteger())));
+    resume = new CueResume(m_doc, path, m_doc);
+    resume->showOpened(showFile);
+    m_doc->setMode(Doc::Operate);
+    shoot(QStringLiteral("after-runtab-cue-gone"), { sizes.at(1) });
+    runner.hide();
+    m_doc->setMode(Doc::Design);
 }
 
 QTEST_MAIN(CueRunner_Test)

@@ -130,10 +130,16 @@ private slots:
     void theGamepadTablesAreTheConsoles();
     void theRunPageMapIsPadRun();
     void theRemoteEmergencyStopNeedsNoCueList();
+    /** Board Q256: the page's stop needs only the PIN (when one is set),
+     *  never remote GO; every other command needs both. */
+    void theRemoteStopsNeedNoPin();
+    void aLockedPageStopsThePlayingList();
     void theFocusRemoteWorksTheRunningSession();
     void focusFollowsTheRemoteGoAndPinRules();
     void aBurstOfNudgesIsOneMove();
     void focusRoundTripOnLoopback();
+    /** The cue on stage deleted: the page says it is held until GO. */
+    void theRunPageSaysADeletedCueIsHeld();
     void theRunStateCarriesEveryNoteOfTheCue();
     void theRunStateCarriesShowStatusAndFocus();
 

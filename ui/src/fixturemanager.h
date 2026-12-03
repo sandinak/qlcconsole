@@ -332,9 +332,11 @@ private:
     QList<quint32> m_copiedFixtures;
     QList<quint32> m_copiedGroups;
 
-private:
-    /** Select a fixture group */
+public:
+    /** Select fixture group @a id in the tree, in whichever folder it is
+     *  (a role's Edit..., the venue page). */
     void selectGroup(quint32 id);
+private:
 
     /** Get a CSS style sheet & HTML header for fixture info */
     QString fixtureInfoStyleSheetHeader();
@@ -447,6 +449,10 @@ private slots:
     void slotRemove();
     void slotProperties();
     void slotTestFixture();
+    /** Test Fixture follows the selection each time: enabled for exactly one
+     *  fixture row, else greyed with the reason (it used to keep the last
+     *  fixture's state on a group row and do nothing when clicked). */
+    void refreshTestAction();
     void slotLocateFixture();
     void slotResetFixture();
     void slotFadeConfig();

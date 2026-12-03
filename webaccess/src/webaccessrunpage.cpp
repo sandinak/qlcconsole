@@ -66,7 +66,7 @@ button:disabled{opacity:.35}
 #go{min-height:30vh;min-height:30dvh;font-size:56px;background:var(--go);border-color:var(--go2);color:#fff;margin-bottom:10px}
 #go:active{background:var(--go2)}
 .row{display:flex;gap:10px;margin-bottom:10px}
-#stop.armed{background:var(--stop);border-color:#e57368;color:#fff}
+#stop.armed,#lockstop.armed{background:var(--stop);border-color:#e57368;color:#fff}
 .notes div{font-size:15px;padding:2px 0;color:var(--dim)}
 .notes b{color:var(--fg)}
 .notes .done{text-decoration:line-through}
@@ -90,6 +90,7 @@ button:disabled{opacity:.35}
 #focuslink{display:none;color:var(--go2);font-weight:700;text-decoration:none}
 #armed{display:none;text-align:center;font-size:14px;font-weight:700;letter-spacing:.1em;color:#101214;background:var(--warn);border-radius:8px;padding:3px;margin-bottom:8px}
 #armed.stopped{background:var(--stop);color:#fff}
+#armed.refused{background:transparent;color:var(--warn);border:2px solid var(--warn)}
 #padhit{display:none;text-align:center;font-size:16px;font-weight:700;color:var(--warn);margin:-4px 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #testbtn{width:auto;min-height:32px;font-size:14px;font-weight:400;padding:0 10px;margin:0 auto 10px;display:block;background:none;border:0;color:var(--dim);text-decoration:underline}
 #statusline{display:none;flex-shrink:0;font-size:14px;color:var(--warn);padding:0 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -128,15 +129,15 @@ button:disabled{opacity:.35}
 <div class="row" id="rigrow"><button id="blind" disabled title="Blind: the rig muted, the console's screens live (Design)">BLIND</button><button id="soloprev" disabled title="Solo the previous layer">&lsaquo;</button><button id="solo" disabled title="Solo: only one layer of the cue in the Show Tree preview plays">SOLO</button><button id="solonext" disabled title="Solo the next layer">&rsaquo;</button></div>
 <button id="testbtn" type="button">Controller test</button>
 </div>
-<div id="lock"><p id="lockwhy">This show asks for its PIN before the page can send GO.</p>
+<div id="lock"><p id="lockwhy">This show asks for its PIN before the page can send GO. STOP and the pad's emergency stop work without it.</p>
 <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN">
-<div class="err" id="pinerr"></div><button id="pinok">Unlock</button></div>
+<div class="err" id="pinerr"></div><button id="pinok">Unlock</button><button id="lockstop" disabled>STOP</button></div>
 )HTML";
 
 static const char kScript[] = R"HTML(<script>
 (function(){
 var $=function(i){return document.getElementById(i)};
-var ws=null,st={},unlocked=false,retry=500,armedTimer=null,wake=null;
+var ws=null,st={},unlocked=false,retry=500,armedTimer=null,wake=null,lastHeld='';
 function store(k,v){try{if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,v)}catch(e){}}
 function load(k){try{return sessionStorage.getItem(k)}catch(e){return null}}
 function msg(t){$('msg').textContent=t||''}
@@ -149,6 +150,8 @@ function cue(n,o,sub){
     b.textContent=e.kind+': ';d.appendChild(b);d.appendChild(document.createTextNode(e.text));
     if(e.done)d.className='done';h.appendChild(d)})}
 function canSend(){return st.remote&&st.hasList&&(unlocked||!st.pin)}
+/* STOP needs no PIN (board Q323): a locked page can always stop the list. */
+function canStop(){return st.remote&&st.hasList&&(unlocked||!st.pin||st.listStopNeedsPin===false)}
 /* Blind and Solo need no cue list: the remote's rules alone. */
 function canRig(){return st.remote&&(unlocked||!st.pin)}
 function paint(){
@@ -162,7 +165,8 @@ function paint(){
   var s=st.subNext;$('sub').textContent=s?'Sub next: '+s.num+(s.name?' '+s.name:''):'';
   $('subrow').style.display=st.hasSub?'flex':'none';
   var ok=canSend();
-  ['go','back','stop','subgo','subback'].forEach(function(i){$(i).disabled=!ok});
+  ['go','back','subgo','subback'].forEach(function(i){$(i).disabled=!ok});
+  $('stop').disabled=$('lockstop').disabled=!canStop();
   $('hold').disabled=!ok||!st.running;
   $('hold').textContent=st.paused?'RESUME':'HOLD';
   $('hold').className=st.paused?'paused':'';
@@ -170,7 +174,11 @@ function paint(){
   var off='GO from the phone is off in Show Settings.';
   if(st.remote===false)msg(off);
   else if($('msg').textContent===off)msg('');
-  if(st.remote&&st.pin&&!unlocked&&$('lock').className!=='show')askPin('');
+  /* A second GO held by the double-GO guard, from anywhere: the console's words (st.goHeld). */
+  if(st.goHeld){if(st.goHeld!==lastHeld&&navigator.vibrate)navigator.vibrate(300);msg(st.goHeld);lastHeld=st.goHeld}
+  else if(lastHeld){if($('msg').textContent===lastHeld)msg('');lastHeld=''}
+  /* The PIN screen, while the show has one: STOP stays on it (Q323). */
+  if(st.pin&&!unlocked&&$('lock').className!=='show')askPin('');
   $('go').textContent=st.paused?'GO (paused)':'GO';
   rig(canRig());statusList();padLabels();showHit()}
 /* Teaching's held output, Blind and Solo (Design): what the console's footer and Show Tree say. */
@@ -217,7 +225,8 @@ function connect(){
   ws=new WebSocket(u);
   ws.onopen=function(){retry=500;$('dot').className='on';send('QLC+RUN|hello');
     var p=load('pin');if(p)send('QLC+RUN|pin|'+p)};
-  ws.onclose=function(){$('dot').className='';ws=null;setTimeout(connect,retry);retry=Math.min(retry*2,8000)};
+  ws.onclose=function(){$('dot').className='';ws=null;
+    if(stopSending)stopNotDone('STOP NOT CONFIRMED','Stop not confirmed: the connection to the console dropped. Stop from the laptop.');setTimeout(connect,retry);retry=Math.min(retry*2,8000)};
   ws.onerror=function(){try{ws.close()}catch(e){}};
   ws.onmessage=function(e){
     var p=String(e.data).split('|');
@@ -227,10 +236,11 @@ function connect(){
       if(p[2]==='ok'){unlocked=true;$('lock').className='';$('pin').value='';store('pin',pendingPin||load('pin'));paint()}
       else{unlocked=false;store('pin',null);askPin(p[2]==='locked'?'Too many tries. Wait a little.':'Wrong PIN.')}}
     else if(p[1]==='ack'){
+      if(p[2]==='alloff'){stopAck(p[3]);return}
       if(p[3]==='refused')msg('Refused: GO from the phone is off.');
       else if(p[3]==='needpin'){unlocked=false;askPin('')}
       else if(p[3]==='nothing'&&p[2]==='solo')msg('Solo needs a cue playing in the Show Tree preview.');
-      else if(p[3]==='nothing')msg('Nothing to play.');
+      else if(p[3]==='nothing')msg(st.goHeld||'Nothing to play.');
       else if(p[3]==='design')msg('Hits fire in Operate: switch the console to Operate.');
       else if(p[3]==='operate')msg('Blind and Solo are for Design: the show is running.');
       else msg('')}}}
@@ -247,11 +257,13 @@ $('blind').onclick=function(){cmd('blind|toggle')};
 $('solo').onclick=function(){cmd('solo|toggle')};
 $('soloprev').onclick=function(){cmd('solo|prev')};
 $('solonext').onclick=function(){cmd('solo|next')};
-$('stop').onclick=function(){
-  var b=$('stop');
+/* Two taps, on the page or on its PIN screen (Q323: STOP needs no PIN). */
+function stopTap(b){
   if(b.className==='armed'){b.className='';b.textContent='STOP';clearTimeout(armedTimer);cmd('stop');return}
   b.className='armed';b.textContent='TAP AGAIN TO STOP';
-  armedTimer=setTimeout(function(){b.className='';b.textContent='STOP'},2000)};
+  armedTimer=setTimeout(function(){b.className='';b.textContent='STOP'},2000)}
+$('stop').onclick=function(){stopTap($('stop'))};
+$('lockstop').onclick=function(){stopTap($('lockstop'))};
 function statusList(){
   var list=st.status||[],box=$('slist');while(box.firstChild)box.removeChild(box.firstChild);
   list.forEach(function(e){var d=document.createElement('div');d.className=e.level;d.textContent=e.text;box.appendChild(d)});
@@ -267,9 +279,45 @@ function statusList(){
    Solo (a.cmd). */
 function padAction(r){return (st.pad||{})[r]}
 function padLabels(){var l={};for(var r in (st.pad||{}))l[r]=st.pad[r].label;QPad.labels(l)}
-var padArmed=false,padStopped=false,armT=null,estopDone=false,spent=false;
-function showArm(){var e=$('armed');e.style.display=(padArmed||padStopped)?'block':'none';
-  e.className=padStopped?'stopped':'';e.textContent=padStopped?'EMERGENCY STOP':'ARMED: LT + A IS GO';showHit()}
+var padArmed=false,padStopped=false,stopRefused=false,stopSending=false,stopBanner='',stopTimer=null,
+  armT=null,estopDone=false,spent=false;
+function showArm(){var e=$('armed');e.style.display=(padArmed||padStopped||stopRefused||stopSending)?'block':'none';
+  e.className=padStopped?'stopped':(stopRefused||stopSending)?'refused':'';
+  e.textContent=padStopped?'EMERGENCY STOP':stopSending?'SENDING STOP\u2026':stopRefused?stopBanner:'ARMED: LT + A IS GO';showHit()}
+/* The page says EMERGENCY STOP only once the console has answered that the
+   stop was carried out (RUN|ack|alloff|ok); until then SENDING STOP. A stop
+   it could not send, or one refused, says so and why: never a red banner
+   for a stop that did not happen. */
+function stopNotDone(banner,why){clearTimeout(stopTimer);stopTimer=null;stopSending=false;padStopped=false;
+  stopRefused=true;stopBanner=banner;showArm();msg(why);if(navigator.vibrate)navigator.vibrate(600)}
+function stopDone(){clearTimeout(stopTimer);stopTimer=null;stopSending=false;stopRefused=false;padStopped=true;
+  showArm();msg('');if(navigator.vibrate)navigator.vibrate([150,80,150,80,150])}
+function sendStop(){
+  var no=stopRefusal();
+  if(no){stopNotDone('STOP NOT SENT',no);return}
+  if(!(ws&&ws.readyState===1)){stopNotDone('STOP NOT SENT','Stop not sent: the page has lost the console. Stop from the laptop.');return}
+  stopSending=true;padStopped=false;stopRefused=false;showArm();cmd('alloff');
+  clearTimeout(stopTimer);
+  stopTimer=setTimeout(function(){if(stopSending)stopNotDone('STOP NOT CONFIRMED',
+    'Stop not confirmed: the console did not answer. Stop from the laptop.')},3000)}
+function stopAck(answer){
+  /* Only the answer to a stop this page is sending: a late or stray one
+     (after the time ran out, or another page's) changes nothing shown. */
+  if(!stopSending)return;
+  if(answer==='ok'){stopDone();return}
+  if(answer==='needpin'){unlocked=false;askPin('')}
+  stopNotDone('STOP NOT SENT',answer==='refused'?'Stop not sent: GO from the phone is off on the laptop (Show Settings).'
+    :answer==='needpin'?'Stop not sent: enter the PIN'
+    :'Stop not done: the console refused it. Stop from the laptop.')}
+/* Why the page may not send the emergency stop, in plain words; empty when
+   it may. The page never shows a stop it did not send. The console says
+   what the stop needs (ShowControl's rules): never remote GO (Q256,
+   st.stopNeedsRemote false), never the PIN (Q323, st.stopNeedsPin false);
+   the server checks the same rules, and its ack is what shows. */
+function stopRefusal(){
+  if(st.stopNeedsRemote===true&&!st.remote)return 'Stop not sent: GO from the phone is off on the laptop (Show Settings).';
+  if(st.stopNeedsPin!==false&&st.pin&&!unlocked){askPin('');return 'Stop not sent: enter the PIN'}
+  return ''}
 /* What RT fires next, in the console's words (st.hit: PadRun's one source),
    while this pad is armed; nothing when a pull would fire nothing. */
 function showHit(){var h=$('padhit'),t=padArmed&&!padStopped&&st.hit?st.hit:'';
@@ -285,7 +333,7 @@ function chord(){var a=padAction('lb'),lb=QPad.down('lb'),rb=QPad.down('rb'),tr=
   armT=setTimeout(function(){armT=null;
     /* The controller test opened inside the chord's time: nothing pressed there arms. */
     if(!(QPad.down('lb')&&QPad.down('rb'))||QPad.down('lt')||QPad.down('rt')||spent||QPad.isOpen())return;
-    padArmed=!padArmed;padStopped=false;showArm();
+    padArmed=!padArmed;padStopped=false;stopRefused=false;stopSending=false;clearTimeout(stopTimer);showArm();
     if(navigator.vibrate)navigator.vibrate(padArmed?[30,60,30]:150)},(a&&a.hold)||500)}
 QPad.on({
   down:function(r){
@@ -293,8 +341,7 @@ QPad.on({
     if(isChord(r)){
       if(QPad.down('lb')&&QPad.down('rb')&&QPad.down('lt')&&QPad.down('rt')){
         clearTimeout(armT);armT=null;spent=true;
-        if(!estopDone){estopDone=true;padArmed=false;padStopped=true;showArm();
-          if(canRig())cmd('alloff');if(navigator.vibrate)navigator.vibrate([150,80,150,80,150])}
+        if(!estopDone){estopDone=true;padArmed=false;sendStop()}
         return}
       chord();
       /* RT's pull on its own is the hit, below -- not with a bumper or LT down (the stop in the making). */

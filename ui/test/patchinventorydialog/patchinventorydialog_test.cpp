@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include "../common/fixtureeditor.h"
 #include <QStandardItemModel>
 #include <QComboBox>
 #include <QPushButton>
@@ -423,7 +424,7 @@ void PatchInventoryDialog_Test::problemsDuringApplyAreReported()
     QString shown;
     auto poll = std::make_shared<std::function<void()>>();
     *poll = [&shown, poll]() {
-        QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        QMessageBox *box = qobject_cast<QMessageBox *>(modalOrFixtureEditor());
         if (box == nullptr)
         {
             QTimer::singleShot(10, *poll);
@@ -659,7 +660,7 @@ void PatchInventoryDialog_Test::placeMovesTheSelectionAsABlock()
     QCOMPARE(plan[1].address, quint32(120));
     QCOMPARE(plan[2].universe, quint32(0));          // C was not selected
     QCOMPARE(plan[2].address, quint32(60));
-    QVERIFY(dlg.m_table->item(0, COL_STATUS)->text().startsWith("moves from 1.21"));
+    QVERIFY(dlg.m_table->item(0, COL_STATUS)->text().startsWith("moves from U1.021"));
     QVERIFY(dlg.m_apply->isEnabled());
 }
 

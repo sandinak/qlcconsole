@@ -37,6 +37,7 @@
 #include <QMenu>
 #include <QSize>
 #include <QPen>
+#include <utility>
 
 #include "vcsliderproperties.h"
 #include "capturemanager.h"
@@ -51,6 +52,8 @@
 #include "universe.h"
 #include "speedmasters.h"
 #include "groupmasters.h"
+#include "outputrulekeeper.h"
+#include "fixturerest.h"
 #include "fixturegroup.h"
 #include "vcslider.h"
 #include "apputil.h"
@@ -60,9 +63,9 @@
  *  playback value change stable */
 #define PLAYBACK_CHANGE_THRESHOLD   5  // roughly this is 100ms
 
-/** +/- value range to catch the slider for external
+/** (the rule itself is FaderPickup::Threshold)
+ *  +/- value range to catch the slider for external
  *  controllers with no feedback support */
-#define VALUE_CATCHING_THRESHOLD    4
 
 const quint8 VCSlider::sliderInputSourceId = 0;
 const quint8 VCSlider::overrideResetInputSourceId = 1;
@@ -110,7 +113,6 @@ VCSlider::VCSlider(QWidget *parent, Doc *doc)
     , m_widgetMode(WSlider)
     , m_cngType(ClickAndGoWidget::None)
     , m_isOverriding(false)
-    , m_lastInputValue(-1)
 {
     /* Set the class name "VCSlider" as the object name as well */
     setObjectName(VCSlider::staticMetaObject.className());
@@ -184,6 +186,15 @@ VCSlider::VCSlider(QWidget *parent, Doc *doc)
             this, SLOT(slotClickAndGoLevelAndPresetChanged(uchar, QImage)));
     connect(this, SIGNAL(monitorDMXValueChanged(int)),
             this, SLOT(slotMonitorDMXValueChanged(int)));
+    /* The emergency stop (ALL OFF, Stop All): a Level slider left up is let
+       go of, on every channel, until it is really moved again -- a level
+       held with nothing running is what Stop All is for. Only marked here,
+       on the thread the stop came on; the tick drops the faders. */
+    if (OutputRuleKeeper *rules = m_doc->outputRuleKeeper())
+        connect(rules, &OutputRuleKeeper::emergencyStopStruck, this, [this](quint32 session) {
+            if (m_sliderMode == Level && m_liveEpoch.load(std::memory_order_relaxed) < session)
+                m_stopSession.store(session, std::memory_order_relaxed);
+        }, Qt::DirectConnection);
 
     m_resetButton = NULL;
     m_flashButton = NULL;
@@ -287,6 +298,9 @@ bool VCSlider::copyFrom(const VCWidget* widget)
     setValueDisplayStyle(slider->valueDisplayStyle());
     setInvertedAppearance(slider->invertedAppearance());
 
+    /* Copy fader pick-up (Q299) */
+    setCatchValues(slider->catchValues());
+
     /* Copy Click & Go feature */
     setClickAndGoType(slider->clickAndGoType());
 
@@ -346,12 +360,32 @@ void VCSlider::enableWidgetUI(bool enable)
     if (m_storeButton)
         m_storeButton->setEnabled(enable);
     if (enable == false)
-        m_lastInputValue = -1;
+    {
+        m_pickup.reset();
+    }
 }
 
 void VCSlider::hideEvent(QHideEvent *)
 {
-    m_lastInputValue = -1;
+    m_pickup.reset();
+}
+
+QString VCSlider::pickupHint() const
+{
+    const int cur = pickupCurrent();
+    if (!picksUp() || !m_pickup.waiting(cur))
+        return QString();
+    // Where on the fader's travel: an inverted slider's fader is upside down
+    return FaderPickup::hintText(caption().isEmpty() ? tr("Slider") : caption(),
+                                 int(pickupValue(uchar(cur)) * 100.0 / UCHAR_MAX + 0.5));
+}
+
+void VCSlider::updatePickupHint()
+{
+    if (m_slider == nullptr)
+        return;
+    // The slider's own tooltip: the widget's tooltip says what it drives
+    m_slider->setToolTip(pickupHint());
 }
 
 /*****************************************************************************
@@ -487,6 +521,33 @@ void VCSlider::setCatchValues(bool enable)
         return;
 
     m_catchValues = enable;
+}
+
+bool VCSlider::picksUp() const
+{
+    /* A master never waits (Q313): the Grand Master, a submaster and a group
+       master follow their fader at once, both ways. */
+    return catchValues() && m_sliderMode != GrandMaster && m_sliderMode != Submaster &&
+           m_sliderMode != GroupMaster;
+}
+
+int VCSlider::pickupValue(uchar input) const
+{
+    // An inverted slider reads its fader upside down
+    return invertedAppearance() ? UCHAR_MAX - input : input;
+}
+
+int VCSlider::pickupCurrent() const
+{
+    // The slider's value on the input's 0..255 scale: a level slider with
+    // limits spans only part of it (the input is scaled to its range)
+    if (m_slider == nullptr)
+        return 0;
+    const int lo = m_slider->minimum(), hi = m_slider->maximum();
+    if (hi <= lo)
+        return 0;
+    return qBound(0, qRound(SCALE(double(m_slider->value()), double(lo), double(hi),
+                                  0.0, double(UCHAR_MAX))), int(UCHAR_MAX));
 }
 
 /*****************************************************************************
@@ -750,6 +811,7 @@ void VCSlider::setSliderMode(SliderMode mode)
                 this, &VCSlider::slotEffectTrackerChanged);
 
     m_sliderMode = mode;
+    m_pickup.reset();           // a different control: a fresh wait
 
     if (mode == Level)
     {
@@ -1139,6 +1201,7 @@ QList <VCSlider::LevelChannel> VCSlider::levelChannels()
 void VCSlider::setLevelLowLimit(uchar value)
 {
     m_levelLowLimit = value;
+    m_pickup.reset();
     if (m_cngWidget != NULL)
         m_cngWidget->setLevelLowLimit(value);
 }
@@ -1151,6 +1214,7 @@ uchar VCSlider::levelLowLimit() const
 void VCSlider::setLevelHighLimit(uchar value)
 {
     m_levelHighLimit = value;
+    m_pickup.reset();
     if (m_cngWidget != NULL)
         m_cngWidget->setLevelHighLimit(value);
 }
@@ -1202,11 +1266,20 @@ bool VCSlider::channelsMonitorEnabled() const
 void VCSlider::setLevelValue(uchar value, bool external)
 {
     QMutexLocker locker(&m_levelValueMutex);
+    const uchar was = m_levelValue;
     m_levelValue = CLAMP(value, levelLowLimit(), levelHighLimit());
     if (m_monitorEnabled == true)
         m_monitorValue = m_levelValue;
     if (m_slider->isSliderDown() || external)
+    {
         m_levelValueChanged = true;
+        /* Show only (S3): really moved -- a new value, by a hand on it or
+           its input -- it is the show from now on. The same value again (a
+           motor fader's echo, a surface re-syncing its page) stamps
+           nothing; nor a rebuild or a trip to Design (no move at all). */
+        if (m_levelValue != was)
+            m_liveEpoch.store(GenericFader::stampEpoch(), std::memory_order_relaxed);
+    }
 }
 
 uchar VCSlider::levelValue() const
@@ -1375,9 +1448,20 @@ void VCSlider::setClickAndGoWidgetFromLevel(uchar level)
         m_cngButton->setIcon(QPixmap::fromImage(m_cngWidget->getImageFromValue(level)));
 }
 
+void VCSlider::markPickedByHand()
+{
+    /* A Click & Go pick is a hand on the slider, like a drag: stamped after
+       the new value is in, so a stopped slider (ALL OFF) comes back with the
+       pick, never with the level it held before the stop. */
+    QMutexLocker locker(&m_levelValueMutex);
+    m_liveEpoch.store(GenericFader::stampEpoch(), std::memory_order_relaxed);
+    m_levelValueChanged = true;
+}
+
 void VCSlider::slotClickAndGoLevelChanged(uchar level)
 {
     setSliderValue(level, false, false);
+    markPickedByHand();
     updateFeedback();
 
     QColor col = m_cngWidget->getColorAt(level);
@@ -1397,6 +1481,7 @@ void VCSlider::slotClickAndGoColorChanged(QRgb color)
 
     // place the slider half way to reach white@255 and black@0
     setSliderValue(128);
+    markPickedByHand();
     updateFeedback();
 
     // let's force a value change to cover all the HTP/LTP cases
@@ -1406,6 +1491,7 @@ void VCSlider::slotClickAndGoColorChanged(QRgb color)
 void VCSlider::slotClickAndGoLevelAndPresetChanged(uchar level, QImage img)
 {
     setSliderValue(level, false, false);
+    markPickedByHand();
     updateFeedback();
 
     QPixmap px = QPixmap::fromImage(img);
@@ -1566,6 +1652,10 @@ void VCSlider::setPlaybackValue(uchar value)
     QMutexLocker locker(&m_playbackValueMutex);
     m_playbackValue = value;
     m_playbackChangeCounter = 5;
+    /* Show only (S3): a new value is a move -- by a hand, its input, or an
+       audio bar (then the audio widget's session) -- and what it starts is
+       stamped with it, not with when the tick gets to it (R6-5). */
+    m_liveEpoch.store(GenericFader::stampEpoch(), std::memory_order_relaxed);
 }
 
 uchar VCSlider::playbackValue() const
@@ -1723,6 +1813,34 @@ void VCSlider::writeDMXLevel(MasterTimer *timer, QList<Universe *> universes)
 
     QMutexLocker locker(&m_levelValueMutex);
 
+    /* Let go of by the emergency stop and not moved since: nothing written,
+       every channel but pan and tilt let go of, once (the move rebuilds
+       them: m_levelValueChanged). Pan and tilt are never let go of here,
+       as Stop ALL leaves every head (FixtureRest): the slider's position
+       channels stay where they are (an ordinary LTP one has normally left
+       the fader already, its value held by the universe). */
+    const quint32 stopped = m_stopSession.load(std::memory_order_relaxed);
+    if (stopped != 0)
+    {
+        if (m_liveEpoch.load(std::memory_order_relaxed) < stopped)
+        {
+            if (m_stopLetGo == stopped)
+                return;
+            m_stopLetGo = stopped;
+            Doc *doc = m_doc;
+            QMutexLocker fLocker(&m_fadersMapMutex);
+            for (const QSharedPointer<GenericFader> &fader : std::as_const(m_fadersMap))
+                if (!fader.isNull())
+                    fader->release([doc](const FadeChannel &fc) {
+                        return !FixtureRest::holdsPosition(doc, fc.fixture(), fc.channel());
+                    }, 0);
+            return;
+        }
+        m_stopSession.store(0, std::memory_order_relaxed);
+        m_stopLetGo = 0;
+        m_levelValueChanged = true;
+    }
+
     uchar modLevel = m_levelValue;
     int r = 0, g = 0, b = 0, c = 0, m = 0, y = 0;
 
@@ -1790,6 +1908,8 @@ void VCSlider::writeDMXLevel(MasterTimer *timer, QList<Universe *> universes)
                 }
             }
 
+            // Show only: the slider's own stamp, on whatever fader it writes.
+            fader->setLiveEpoch(m_liveEpoch.load(std::memory_order_relaxed));
             GenericFader::ChannelRef fc = fader->getChannelFader(m_doc, universes[universe], lch.fixture, lch.channel);
             if (fc->universe() == Universe::invalid())
             {
@@ -1806,8 +1926,10 @@ void VCSlider::writeDMXLevel(MasterTimer *timer, QList<Universe *> universes)
             if (m_isOverriding)
                 fc->addFlag(FadeChannel::Override);
 
-            // request to autoremove LTP channels when set
-            if (qlcch->group() != QLCChannel::Intensity)
+            // request to autoremove LTP channels when set -- not on a
+            // Show-only fixture: S0 builds its channels from scratch every
+            // frame, so the slider keeps asserting what it holds there.
+            if (qlcch->group() != QLCChannel::Intensity && (fxi->outputRules() & Fixture::ShowOnly) == 0)
                 fc->addFlag(FadeChannel::AutoRemove);
 
             if (chType & FadeChannel::Intensity)
@@ -1966,6 +2088,7 @@ void VCSlider::writeDMXParameter(MasterTimer *timer, QList<Universe *> universes
                 m_fadersMap[universe] = fader;
             }
         }
+        fader->setLiveEpoch(m_liveEpoch.load(std::memory_order_relaxed));
 
         GenericFader::ChannelRef fc = fader->getChannelFader(m_doc, universes[universe],
                                                  fid, ch);
@@ -1979,7 +2102,8 @@ void VCSlider::writeDMXParameter(MasterTimer *timer, QList<Universe *> universes
         // stops asserting them so the rest of the show can take over
         // cleanly.
         const QLCChannel *qch = fxi->channel(ch);
-        if (qch != NULL && qch->group() != QLCChannel::Intensity)
+        if (qch != NULL && qch->group() != QLCChannel::Intensity
+            && (fxi->outputRules() & Fixture::ShowOnly) == 0)      // S0: kept asserting
             fc->addFlag(FadeChannel::AutoRemove);
 
         fc->setStart(fc->current());
@@ -2073,6 +2197,10 @@ void VCSlider::writeDMXPlayback(MasterTimer* timer, QList<Universe *> ua)
 
     uchar value = m_playbackValue;
     qreal pIntensity = qreal(value) / qreal(UCHAR_MAX);
+    /* Show only (R6-5): starting the function again after a stop (All Off
+       inside the five ticks) is not a move: it is as old as the last real
+       move, so a stop's new session holds it until the slider moves. */
+    GenericFader::StampScope lastMove(m_liveEpoch.load(std::memory_order_relaxed));
 
     if (value == 0)
     {
@@ -2416,18 +2544,34 @@ void VCSlider::slotInputValueChanged(quint32 universe, quint32 channel, uchar va
             /* When 'values catching" is enabled, controllers that do not have motorized faders
              * can catch up with the current slider value by entering a certain threshold
              * or by 'surpassing' the current value */
-            if (catchValues())
-            {
-                uchar currentValue = sliderValue();
+            /* An inverted slider reads its fader upside down: the pick-up
+             * judges the value the slider would take, against where the
+             * slider is on the same 0..255 scale (so lowering a master is
+             * lowering it, and an inverted slider at 0 is where its fader
+             * is at the top). */
+            value = uchar(pickupValue(value));
 
-                // filter 'out of threshold' cases
-                if (m_lastInputValue == -1 ||
-                    (m_lastInputValue < currentValue - VALUE_CATCHING_THRESHOLD && value < currentValue - VALUE_CATCHING_THRESHOLD) ||
-                    (m_lastInputValue > currentValue + VALUE_CATCHING_THRESHOLD && value > currentValue + VALUE_CATCHING_THRESHOLD))
+            /* An encoder (Relative / Encoder mode) has no position: its
+             * value is the slider's own plus a step, so it never waits to
+             * be picked up (it would wait for ever after a reset) */
+            QSharedPointer<QLCInputSource> src = inputSource(sliderInputSourceId);
+            const bool absolute = src.isNull() ||
+                                  src->workingMode() == QLCInputSource::Absolute;
+            if ((!absolute || !picksUp()) && m_pickup.last() >= 0)
+            {
+                m_pickup.reset();       // made an encoder since: no wait left
+                updatePickupHint();
+            }
+
+            if (picksUp() && absolute)
+            {
+                m_pickup.setSource(universe, pagedCh);   // another fader: start over
+                if (m_pickup.accept(value, pickupCurrent()) == false)
                 {
-                    m_lastInputValue = value;
+                    updatePickupHint();
                     return;
                 }
+                updatePickupHint();
             }
 
             if (m_monitorEnabled == true && m_isOverriding == false)
@@ -2437,11 +2581,7 @@ void VCSlider::slotInputValueChanged(quint32 universe, quint32 channel, uchar va
                 updateOverrideFeedback(true);
             }
 
-            if (invertedAppearance())
-                value = UCHAR_MAX - value;
-
             setSliderValue(value, true, true);
-            m_lastInputValue = value;
         }
     }
     else if (checkInputSource(universe, pagedCh, value, sender(), overrideResetInputSourceId))
@@ -2453,6 +2593,22 @@ void VCSlider::slotInputValueChanged(quint32 universe, quint32 channel, uchar va
     {
         flashPlayback(value ? true : false);
     }
+}
+
+void VCSlider::inputDeviceLost(quint32 universe)
+{
+    QSharedPointer<QLCInputSource> src = inputSource(sliderInputSourceId);
+    if (!src.isNull() && src->universe() == universe)
+    {
+        /* Where the fader is now is not known: a replugged fader (and the
+           state it dumps) waits to be picked up instead of jumping the
+           level to wherever it was left. The level stays where it is. */
+        m_pickup.reset();
+        updatePickupHint();
+    }
+    QSharedPointer<QLCInputSource> flash = inputSource(flashButtonInputSourceId);
+    if (!flash.isNull() && flash->universe() == universe && m_playbackIsFlashing)
+        flashPlayback(false);
 }
 
 void VCSlider::adjustIntensity(qreal val)

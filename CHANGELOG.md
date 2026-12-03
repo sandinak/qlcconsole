@@ -10,7 +10,818 @@ active work in [TODO.md](docs/project/TODO.md).
 Versions here are independent of the QLC+ base version embedded in the
 in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relate).
 
-## [0.4.7] - Unreleased
+## [Unreleased]
+
+### Changed
+
+- **A replug never presses the desk**: this computer's STOP, GO and Back and
+  the PMJ's Go and Back now ignore a controller's state dump after a replug,
+  by the Control Map's own rules; every trigger ignores any press in the
+  first quarter second (a desk's dump burst, even one that starts with a
+  release); the desk's STOP, GO and Back get their lamps like the show's
+  stop and GO; notices name this computer's roles when their device goes,
+  and a repatch says they stay with their device.
+- **This computer's desk**: STOP, the Grand Master, GO and Back belong to
+  the computer, not the show. Learn them once at the top of Connections ▸
+  Control surfaces (STOP press, release, press; GO and Back a button; the
+  Grand Master a fader; the wrong kind refused) and they work in every show
+  opened here, through the show's own patch by the device's identity, never
+  saved in the show. No show listener hears the desk's controls; a show's
+  trigger on one is kept but not armed, listed as blocked. The footer's
+  **Desk** chip is green, amber or red (red: Patch It, with Undo) and names
+  what GO plays; the Grand Master waits to pick up after a load, a replug
+  or a wake; an On tick per role, the show's PIN guards changes, Export… /
+  Import… carry it to another computer, and Show Review has a This computer
+  section (Q305-Q309, Q314-Q319, Q322).
+
+- **This computer's desk, safer learns**: a deleted universe takes its desk
+  roles off live; a learn never takes a fader pulled to 0 as a button nor
+  the show's emergency stop for GO, Back or the Grand Master, ends by itself
+  (30 s, leaving the panel, Operate, a load) and leaves the desk's other
+  roles working; a re-learned Grand Master waits to pick up; the PMJ
+  overlay and the pad no longer also act on a desk control.
+
+- **This computer's desk, PIN and load safety**: one PIN opens one change
+  (a learn, a tick, an import) and a PIN change locks it again; the Grand
+  Master hears nothing of the desk while a show loads and waits out its
+  device's dump whenever its port is patched again (a load, Patch It), so
+  a fader parked at 0 no longer blacks the stage out as the show opens.
+- **Unplugged, replugged, asleep (control surfaces phase R)**: a desk that
+  goes away lets go of everything it held (a held trigger, a VC flash, a
+  slider's flash; a slider with Catch values on picks its fader up again when
+  it is back, while a master follows the desk's first value at once); the
+  notice names what stopped working (*Emergency Stop, Grand Master, GO of
+  Main*); a stop's first 0 after a replug keeps the desk's state dump (one
+  value, never more, said in the notice) from firing ALL OFF, and a GO, hit,
+  other trigger or VC button acts in the replug's half second only after a
+  release from that button (the dump's "pressed" is ignored and said); *Slept 40 s, finding devices…* after a sleep; a repatch in
+  Inputs/Outputs says what moves first (Cancel leaves it); the hub (in amber) and
+  Show Review (CTL-01) say when the stop's desk is missing.
+- **The PMJ's Go and Back work, and its lamps say why they are lit**: Go and
+  Back are the Run tab's GO and Back (the same GO, its double-GO guard, the
+  Run tab's list, in either mode), lit when there is a cue to GO or go back
+  to and dim when not; the lit mode button is the page in use (Effects at
+  first). On the PMJ, which glows dim by itself, a learned trigger is lit
+  when a press would fire it (a hit only while its place is live) and dim
+  otherwise, so a ready key no longer looks unlit; its emergency stop key is
+  always lit and blinks after an ALL OFF until the next GO. Other pads'
+  lamps are unchanged. The Control surfaces hub and the help say what each
+  lamp means.
+
+- **A WLED known by its MAC is not "missing its IP"**: a WLED fixture saved with a hardware address but no IP now takes the address the WLED answers at on the network, the WLED devices dialog starts from it (and offers every WLED found), and when there is truly none it says nothing was found on the network and to type an IP or host name.
+- **A Show-only head holds still on every stop** (Q326): Stop All, Fade and
+  stop (timed), the desk's or Control Map's stop, the pad's and the phone's
+  ALL OFF leave a Show-only fixture's pan and tilt (fine channels too) at
+  the value they last sent, in every frame, instead of sending them to their safe value;
+  its dimmer, colour and the rest still go safe. The next GO or a pan or
+  tilt you move drives it again.
+- **Two identical boards are two controllers**: a patch asks for its own line, so a second board of the same MIDI name opens its own line instead of the first board's and is heard (found by the surface simulator); a show saved with just a name still opens the first of the name.
+
+- **Control surfaces and pads are tested as the device**: the gate now drives every input profile, the PMJ Black 1 and the DualSense, DualShock 4 and Xbox pads the way the hardware does (its MIDI bytes, its USB reports, through the plugins' own decoders) and checks every lamp, MIDI message and pad light sent back; `tools/surface-capture.py` records a device on the bench for replay (docs/dev/SURFACE_TESTS.md).
+
+- **Back on a desk, and Learn knows a fader**: a cue list's Learn Trigger…
+  learns its Back as well as its GO (two controls, one list); a GO, Back or
+  hit is refused on a fader, a latching button turns a Toggle into Start only
+  (a mode chosen by hand is kept; a held momentary press is no latch), and a game
+  pad's buttons (its Run map) or a key the app already uses are refused,
+  naming their job (Q324).
+
+- **One ALL OFF, always there**: the screen's Stop All (button, menu and
+  key), a Virtual Console Stop All button, the desk's emergency stop, the
+  pad, the phone page and Companion now all take the same ALL OFF path, so
+  they stop exactly the same way. Stop All is never greyed: a Simple Desk
+  level or a Virtual Console Level slider held with nothing running is
+  taken out too, and stays out until its fader is moved again (a Click & Go
+  pick counts as a move); pan and tilt they hold stay where they are, so no
+  head swings. On Windows and Linux its key is
+  **Ctrl+Shift+Backspace** (Ctrl+Shift+Esc opened the Task Manager on
+  Windows); the Mac keeps ⌘⇧Esc. ALL OFF and Stop from the phone page or
+  Companion no longer need the show's PIN (Q323); the PIN screen has its own
+  STOP. A desk's stop still fires with Control Surfaces switched off.
+- **Other connected devices ignores software ports and hides when empty**: Midi Through, IAC Driver, PipeWire/JACK bridges and loopMIDI/RtMidi virtual ports are not controllers waiting to be set up, and the row and its Set Up… are put away when nothing waits.
+- **A fader is picked up before it follows**: an external fader (MIDI,
+  OSC) that is not where the control is does nothing until you move it to,
+  or through, the current value, then it follows (soft takeover). Virtual
+  Console sliders could; now a speed master's Rate fader and a channel
+  group's fader do too, and every new Virtual Console slider or knob has it
+  on (not a Grand, Sub or Group master slider). A waiting fader says so in
+  its tooltip and with an arrow on the speed master's button. The Grand
+  Master and the master sliders follow their fader at once, as before, until
+  their surface type declares them (Q313).
+
+### Fixed
+
+- **Control surfaces hub and the PMJ's lamps**: moving the Grand Master no
+  longer sends a PMJ key the show learned (a GO, a hit, the stop on
+  Favorites or a Down key) dark: the Control Map is its one lamp writer. In
+  Connections ▸ Show control & sync ▸ Control surfaces, the PMJ line counts
+  only the PMJ Black 1 profile and says whether its feedback line is
+  patched; the Grand Master has its own line, whose Set Up… opens the
+  Virtual Console's Settings on the Grand Master page; a pad or MIDI device
+  plugged in but on no universe is named (*USB MIDI Device: not set up*)
+  with Set Up… to the patch, and the hub follows a plug or unplug at once
+  (a DMX interface's input, or a device used as an output or feedback line,
+  is not listed as one waiting); the Grand Master line reads again as soon
+  as its Set Up… is OK'd. Connections' bar fits at 1024 wide: its hint
+  shortens before Rescan is cut off.
+  The help says the PMJ needs no restart, how to patch the APC40 mk2 (Omni,
+  Ableton mode) and that the Allow GO switch covers Companion.
+
+- **A pad's hit count starts at 1 of n when a set of hits comes back**: going Back to a cue whose hits were counted on a moment before the screens had heard of the cue in between kept the old turn ("2 of 2"); the new set is now taken the moment it is read.
+- **A trigger that steps through reopens cleanly, and Move It Here lets go of preset buttons.** Reopening the Trigger… dialog of a trigger made with Step Through Them no longer refuses OK as a second job (and no longer offers a Move It Here that deleted its sibling); it keeps stepping while its control and place stay. Move It Here from a Speed Dial or XY Pad preset, a Matrix custom control or a Frame page shortcut now lets go of the sub-control's own input, so the old one stops answering, stays gone after save and reload, and the hub counts one job.
+- **Fixture Properties shows three pictures.** **Place** has a plan map of the stage (centre line, plaster line, the fixture as a dot): drag the dot and X / Y follow, type X / Y and the dot moves; it reads how far the fixture is *SR* or *SL* of the centre line and from the plaster line, and on a truss, pipe or tower it is not draggable and says why. **Aim & Beam** has the mask lens, the beam seen from behind with the tape on it and how much gets through: the four Masking boxes draw it, and dragging a band's edge sets them (a laser shows its scan window). A fixture on a truss, pipe or tower also has **On Its Mount** (a side view with its height offset, following the Place rows as you type): **Plan | On Its Mount** switches the one picture area. Mount view detail: the truss, pipe or tower a fixture hangs on, front-on with the fixture ringed, its face, hung or upright, angle and tilt, and the height offset on a dimension line in your unit.
+- **A bar's fixtures sit under its truss in Plot layers**: T1-S1 and
+  T1-S2 on Bar 1 of T-1 are listed T-1 ▸ Bar 1 ▸ T1-S1, as a lantern is
+  under its hanger, when the bar and its fixtures have no folder of their
+  own; a fixture group made across the bars of several trusses no longer
+  pulls them out to the top of the layer (it is still listed, under its
+  layer). A pipe hung from a truss or a stand sits under it too, and a
+  row nested under what it hangs on keeps its whole name ("Lantern A"
+  under its hanger was cut to "Lanter"). A bar left on its own layer
+  when its truss moves is listed there, and a boom in a folder made by
+  hand stays in it. The stand view's rulers read in Settings ▸ Units
+  (a millimetre show read "m" and 1, 2).
+- **Fixture Properties fits a laptop's screen**: a moving head's rows
+  (Fixture, Position, Aim & Mount, DMX Controls) scroll between its name
+  and its OK / Cancel, which stay in view; it was over 1000 px tall and
+  Locate and OK ran off the bottom. Its X and Y fields show the whole
+  length (97' 4 1/8" read "97' 4" on a 100' plot).
+- **The update channel is called Beta**: Settings ▸ General ▸ Software
+  Update offered "Pre-releases too (e.g. Show Tree)", named after the
+  Show Tree betas of 0.2. The channels are now **Stable** and **Beta
+  (stable releases too)**, and the update window says "the Beta channel".
+- **Turning Venues off with a venue applied no longer does nothing in
+  silence**: Tabs & Features asks (Clear the Venue and Turn Off, Keep It
+  Applied, Cancel), names the applied venue on its Venues row, and a kept
+  chip says "Venues off" and why; a test drives the dialog for every
+  feature, with and without a venue applied.
+- **Control surfaces in one place.** Connections ▸ Devices ▸ Show control & sync has a new **Control surfaces** row: one line for each place a surface is set up (Control Map triggers, Emergency Stop, Encoder bank, Virtual Console inputs, speed and Grand Masters, the PMJ, Companion, game pads), what is set up now, and a **Set Up…** button that goes there. With Control Surfaces off for the show it says so; the emergency stop line stays.
+- **A dialog fits on its screen**: one taller than a laptop's screen ran off
+  the bottom with OK and Cancel out of reach; now it opens shrunk to fit
+  where it can, centred over the main window. A dialog you put on another
+  screen stays there; one left across two screens is pulled onto one.
+- **Fixture Properties holds the rest of the window again, input methods
+  too**: with it open, a click on a field of the main window moved the
+  keyboard there, and accents, emoji or an input method typed into it.
+- **Fixture Properties takes clicks and keys again** (builds 4365 and
+  4367 on a Mac): opened from the 2D plot, its title bar worked but nothing
+  inside it took a click or a key, and moving the mouse dragged a selection
+  from the click that opened it. The lock that keeps the rig still while it
+  is open caught every click and key at the window, before the window could
+  hand them to the editor, and kept the plot from seeing that click's
+  release.
+- **Fixture Properties stays on qlcconsole's desktop** (macOS Spaces):
+  a Cmd-Tab back from an app on another desktop pulled the open dialog
+  onto that desktop, away from the main window. Every dialog that belongs
+  to a window (Fixture Properties, Show Review, the venue prompts, message
+  boxes) now stays on its window's desktop, and Cmd-Tab takes you there.
+- **The docked effect designer shows all of its controls at 1024x640 and up**:
+  while it designs a layer's effect it takes the width the layers column
+  was holding (the split you set comes back when you leave it), and
+  **In Context / Solo**, **Show All Effects** and the effect's own
+  Colour / Dimmer sit on lines of their own, so Solo is no longer a
+  sliver, nothing is hidden to the right, and every parameter's number box
+  shows beside its slider.
+- **The Speed choice and the effect's own Colour / Dimmer are no longer cut
+  mid-word** (*"As the look (own speed unl"*, *"the laye"*): Speed reads
+  **As the look** with the whole sentence on hover, and the Its own combos
+  keep a readable width whatever room the pane has.
+- **A crash when the Show Tree closed with an effect designer open in the
+  Workbench docked there**: the designer drops its hidden preview scene as
+  it goes, and the show's "a function was removed" reached the tree's
+  banner with its widgets already freed.
+
+### Changed
+
+- **A trigger has a place.** A Control Map trigger works where it was learned, as a hit does: in a cue (only while that cue is live), a cue list, a production or everywhere -- chosen in **Works** at Learn Trigger… (a hit by default at its own place; a cue list's GO or a jump to a cue everywhere, so it can bring that place live) and in the Control Map table's new **Works** column (a place another trigger on that control has is not offered). One control may have a trigger at each place; the narrowest live one fires (cue > list > production > everywhere), and Learn says so: *Key · F6: Scene: Warm everywhere, except Hit: Stab in cue 2.3*. Only the same place is refused, with **Step Through Them** for a button (each press the next). Lights follow what is armed now, and **Control surfaces ▸ Triggers by place** says which trigger has each control. Older shows load with every trigger everywhere, unchanged; the emergency stop is always everywhere and above all of it. Two places of one kind live at once never step through each other (the Run tab list's fires); a hit is offered only its own place and narrower ones, and one left wider never holds a control dark; a scene key in Design does nothing out of its place, as in it. A trigger whose cue, list or production is deleted moves out as a hit does (to its production, else everywhere; Undo puts it back) and a hit's trigger follows the hit, both said in Triggers by place; a place from a newer version is kept, never fires and is said. Cancel in a refusal changes nothing; Move It Here takes a control from all its owners or none; the encoder bank's preset, Custom and universe ask who has its controls, as its Learn does. In a window with OK (a widget's Properties, a speed master's Inputs…, the Virtual Console's Properties, a channel group) Move It Here takes the control on OK, so Cancel there changes nothing; a speed master's Tap, Rate and Pause never end up on one control; the encoder bank's encoders, pushes and bank buttons are never moved one by one (it took the rest of the run); a deleted place never widens a trigger onto a place another trigger on its control has (held, never fires, said); a hit's trigger whose hit is not live reads *Dark (its hit is not live here)*. A window that edits many presets with one picker (Speed Dial, Matrix, XY Pad) takes each preset's moved control on OK, whichever preset is showing; an encoder-bank Learn heard on another universe asks who has every control the bank brings there.
+
+- **One job per control.** Learning a MIDI note or CC, an OSC message or a key that something else already listens to (a trigger, the emergency stop, the encoder bank, a Virtual Console widget's input, a speed master, the Grand Master, a channel group, the PMJ Black 1) is refused, naming it: *… already does Button "House lights" (Virtual Console). One job per control.*, with **Move It Here** to take it from there. The PMJ's own controls and the emergency stop's control are never taken. A show that already has two jobs on a control loads as it is, and **Control surfaces ▸ Who has it now** lists each with where to fix it.
+
+- **Fixture Properties in tabs**: **Fixture**, **Place**, **Aim & Mount**
+  and **DMX Controls** between its name and OK / Cancel; it opens on the tab
+  you used last, Ctrl+Tab / Ctrl+Shift+Tab go round them. Place has X / Y
+  with a one-line *On stage* position, Mounted on, Orientation, Placement and
+  Tilt. Aim & Mount's **More** folds away masking, calibration, direction and
+  the test pose (its fold remembered); folded, it says what in it is set
+  (*pan cal 5.0°*). Pan works around reads in two lines, the whole on hover;
+  Max draw says *not measured* on its row. With several fixtures a tab with
+  a row they differ on has a dot. Every tab fits a 1024x640 screen.
+- **Fixture Properties relaid: Fixture | Place | Aim & Beam.** The
+  orientation dial sits beside **Front of device**, says where it points
+  always (*270° · stage left*) as you drag, and has a key; drag its box to
+  turn the plot symbol (**Symbol turn**, was Icon rotation) or **Match
+  Front**. It shows the pan seam (✕) and which way DMX up turns the head,
+  flipped live by **Invert pan**, now under **Direction** in **Calibrate**
+  (was More) with the offsets and the test pose. **Locate**, **Identify**
+  and **Reset** are one **Find it** row under DMX on Fixture (DMX Controls
+  is gone); Height offset is on Place, Laser class on Fixture; a WLED
+  string has no Aim tab.
+- **The Show Tree says what is in it** (board Q266): its tab tooltip, its
+  **Window** menu entry and its help title now read *cue lists, cues and
+  hits*. The tab keeps its name, and no menu item was added.
+- **One effect designer, where you already are** (board Q263 and Q264).
+  A cue layer's effect is designed in the **Workbench docked in the Show
+  Tree** — on that layer's lights, with the layer's colour and dimmer
+  under it, **In Context / Solo** (the cue's own Solo, not a second one),
+  **Keep on This Layer** or **Save in This Show…**, and **↩ Show Tree**
+  back. The modal "Design effect" window is gone. Opened from the layer's
+  right-click **Design Effect…**, its Effect row's **⋯** or that row's
+  **✎**; **+ Effect ▾ → Effect Palette…** on a cue now designs the
+  selected layer's effect instead of unloading the cue. In the Library,
+  **+ Palette ▸ Effect** opens the designer on the bench — pick it, watch
+  it on the lights, then **Save in This Show…** names and files it in the
+  folder you are standing in, so nothing empty is ever made — and
+  **Edit Effect** opens the designer on the palette it starts from; every
+  other palette type still opens in the Look Editor. A design nobody has
+  kept is never dropped in silence: leaving, clicking another row or
+  another cue asks first. Course lesson 2.4 teaches the new path.
+### Changed
+
+- **The venue is asked about only when it isn't clear** (board Q294): never
+  with Venues turned off for the show, not with only one venue on file, not
+  when this network reaches one venue's room output (that one is used, the
+  status bar says so), and never over a launch straight into Operate (it
+  waits for Design). When it is asked, the prompt stays in front of every
+  window and opens centred on the main window, on its screen.
+- **Update checks stay out of the way:** at launch, then once a night
+  (22:00-07:00 local) while it runs, and never in Operate (a launch straight
+  into Operate skips its check). It used to look every 4 hours, show or no
+  show.
+- **Effects cost the host less on a big rig.** Over the show's 96 step bars
+  (6,144 pixel heads) the engine's own work for one effect frame -- the
+  cells, the look's base values, the arguments each head is handed and
+  reading its answer back -- fell from about 14 ms to 3.6 ms a tick when the
+  effect draws nothing, and from 22 ms to 9 ms with every head lit (Release,
+  on an Intel Mac); a whole Fire Spread frame over that rig went from 25 ms
+  to 15 ms. Nothing changes on the wire; the rig view and the rest of the
+  window stop going chunky while a spread runs.
+### Added
+
+- **The web editor's core (phase 1, not published)**: `webeditor/` opens a show file in the browser and saves it back with every byte it did not edit as it was (the start of a show editor for school Chromebooks, docs/design/WEB_EDITOR.md); works offline, packs the fixture library for it, and a gate test has the app open what it wrote. Building and testing it needs node 20 or later.
+- **A lost window is easy to find**: while Fixture Properties holds the 2D
+  plot still, the plot reads "Fixture Properties is open." with a **Show
+  it** button that brings the editor back in front, on the main window's
+  screen, if it went behind another window or to another desktop. Every
+  dialog is now checked in the gate the way a real screen uses it (clicks
+  and keys through its window, on its main window's screen and fitting a
+  1024x640 laptop, nothing left grabbed when it closes), and a new dialog
+  without that check stops the gate.
+
+- **A control surface's lights say what a button would do** (board Q269's
+  rule, made visible; CS3 of the control-surfaces plan). A Control Map
+  control used to light only while the thing it fired was running. Now it is
+  **dark** when a press would do nothing here and now (a hit whose place is
+  not live, a cue list or cue not armed in Design, *Stop only* with nothing
+  to stop, a list with every cue cut, a target that is gone), **dim** when a
+  press would fire it, **bright** while it runs, **blinks twice** when the
+  double-GO guard holds a command on its cue list. The **emergency stop's
+  own button** is dim at every other moment -- it always works, so it can
+  always be found on a dark stage -- and **lit** from an ALL OFF until the
+  next GO, with every other light dark until then. Each of those is read from the one place that
+  owns it (ShowControl, the output rules), never worked out on the surface,
+  and a light nothing changed about is not sent again, so a mode or
+  production change never floods a MIDI line. The Control Map table gained
+  an **Its light** column saying the same words, so a desk can be read from
+  the laptop with nothing plugged in, and a row that can never light says so
+  (*A key has no light*, *No feedback line*). For a pad that reads a light's
+  velocity as a colour and not a brightness (the APCs), **Dim a control that
+  is ready** under the table switches the dim level off; it is saved with the
+  show, and it never darkens the emergency stop -- a panic button stays
+  findable whatever the rest of the board does. A new show takes the desk
+  dark with it, and the lights are worked out once per batch of changes, not
+  once per function that starts. See [Control
+  surfaces](docs/features/control-surfaces.md#what-a-controls-light-says),
+  which gained two hardware-checklist steps for it.
+### Added
+
+- **Findability gate tests for View ▸ Workspace ▸ Tabs & Features… and
+  Settings ▸ Appearance ▸ Footer.** Each shipped with tests for what it does
+  but none for whether a person could find it: new tests walk the real menu
+  path -- the menu text as shown, the entry's place in its menu, and that it
+  opens the right dialog -- so a future rename or move breaks a test instead
+  of going unnoticed.
+
+### Fixed
+
+- **Build: the Workbench's add-bar row was cut off after Own Copy at
+  1024x640.** The navigator's share of the split left the row's buttons (+
+  Scene, + Effect, the layer arrows, Remove, Own Copy, Open) narrower than
+  the row needed, so Open needed a scroll no obvious scrollbar invited; the
+  Build now hands the layer column the row's own width out of the editor
+  pane, so every button is in view at rest. (The Show Tree's docked
+  Workbench is unchanged.)
+
+## [0.5.2] - 2026-11-22
+
+0.5.2 is an effects and Show Tree release. If you only read one line: fire
+looks like fire, lightning is a new effect, and a show can put away the
+parts of the app it doesn't use.
+
+- **Lightning Spread**, a new effect: One Burst blasts out from the look's
+  Aim target in a fraction of a second, Static Generator keeps the centre
+  glowing and crawls arcs out from it. A strike burns white-hot at its core
+  with a cold blue edge, then fades out in the look's colour.
+- **Fire Spread, Firelight and Candle Flicker look like flames.** Every
+  head and every pixel flickers on its own; before, the rig showed bands
+  and diagonal stripes running across the bars.
+- **Turn features off per show:** View ▸ Workspace ▸ Tabs & Features… puts
+  away Venues, the power estimate, the Grand Master, speed masters, engine
+  load, Show Review, control surfaces or focus calls for one show. The
+  emergency stop is never hidden.
+- **Show Tree:** fold a Production or Show to its songs in one click, Notes
+  on the Show and Section pages, several layers released or untracked in one
+  undo step, and every cue and list tick box says what it does on hover.
+- **Fire Spread's two colours are findable**, and each effect's settings sit
+  on a faint tint so you can see where one effect ends and the next begins.
+- **Updates are found sooner:** a check at every launch and every 4 hours.
+- Fixture library: 0 definitions from QLC+ upstream this release (1,792
+  checked, base a9735b224). Translation catalogues refreshed.
+
+### Known issues
+
+- Why-on names a Run tab hit only as "a Virtual Console widget".
+- There is no Undo for the groups and palettes Fill Roles makes.
+- The 3D view does not draw the Upstage line.
+- On Windows, Pad Run, the pad's focus, walk and follow spot, MSC in and
+  MIDI timecode in are off for now; the emergency stop works on every pad.
+
+
+### Added
+
+- **Turn features off per show** (board Q293): **View ▸ Workspace ▸ Tabs & Features…** puts away Venues, the power estimate, the Grand Master, speed masters, engine load, Show Review, control surfaces or focus calls for one show (saved with it; everything on for older shows; the emergency stop is never hidden), the follow spot's views appear once the show has one, and a right-click on the footer shows or hides its chips (the same setting as Settings ▸ Appearance). See [Features](docs/features/getting-started.md#features).
+- **Lightning Spread**: lightning from the look's Aim target. **One
+  Burst** blasts out in every direction in a fraction of a second, each
+  light flashing to full and flickering out with a re-strike or two;
+  **Static Generator** keeps the centre glowing and sends arcs crawling
+  out from it at uneven gaps, never past its Reach. Colour from the
+  effect's own Colour, else the look's, else a cold white; dimmers flicker
+  in level, moving heads never move.
+
+### Changed
+
+- Show Review: with several rows selected, **Fix Selected (N)** fixes every
+  one that can be fixed in place in one go (pan turns, suggested cuts, the
+  footer's own fixes) and says how many need a visit. MOV-14's fix, when no
+  pan turn clears the stage, turns the head's Facing toward it too (one
+  undo step) instead of opening Fixture Properties -- except on a head that
+  is live, whose Facing is left alone (it is how the head hangs, so its beam
+  would land elsewhere until someone turned it on its pipe); the fix says
+  which heads it left and still warns that a live beam moves.
+- Lightning Spread strikes white-hot: a strike burns white at its core and
+  a cold blue at its edge, then fades out in the look's colour (**Strike**:
+  White-Hot, the default; Look's Colour keeps the old look). Colour wheels
+  keep the look's slot.
+- Amber Pulse's Variation wanders each head on its own instead of in bands
+  along the rig.
+- Lightning Spread's burst costs about half what it did per tick (a strike
+  that has died away is skipped; the same frames).
+- **Updates are found sooner.** qlcconsole checks for a new version at every
+  launch (not at most once a day) and every 4 hours while it runs. The
+  conditional request, rate-limit back-off and skipped-version rule are
+  unchanged.
+- **Show Tree: fold a level in one click.** A Production or Show row wears two
+  small buttons at its right edge (on hover and on the selected row): fold to
+  songs (the songs and sections stay, their cues close) and open all. The
+  selected row stays in view.
+- **Notes on a Show and on a song section.** The Show page and the Section
+  page have a **Notes** field, plain text like a cue's Note: your thoughts on
+  how to arrange its looks. It is the first entry in the Notes pane, saved
+  with the show (older shows open as before) and in the Markdown export.
+- **A song keeps its name, start and note when its number is edited.** Change
+  the first-level number of a song's cues and its section follows to the new
+  number, in the same undo step. If another song already has that number,
+  both sections are kept and the footer says so.
+- **Several layers, one change.** Select layers in the tree, grey rows from
+  different cues included, and right-click: **Release After This Cue** and
+  **Untrack From This Cue** act on all of them in one undo step. A mix says
+  how many are released already, and Untrack turns itself off, with the
+  reason, when a selected layer is set in its own cue.
+- **Show Tree: every cue and list tick box says what it does on hover**, in a
+  sentence or two, on the label as well as the box; the base cue's had none.
+- **Fire Spread's two colours are findable, and an effect's settings sit
+  on a faint tint.** With Colours: Front and Behind, a Front and a Behind
+  swatch sit under the setting; click one to pick the colour, which is the
+  first or second Colour look under the effect (one undo step). Each effect's
+  block of settings has a slightly tinted background, alternating from one
+  effect to the next, so you see where one ends and the next begins. An
+  effect that takes colours now says which it plays: the Colour looks under
+  it, the look's own, or its own. In the Show Tree's effect page the same
+  swatches set the layer's two own colours. The settings' headings take the
+  theme's text colour (they were near-black on a dark theme).
+
+### Fixed
+
+- **Fire Spread, Firelight and Candle Flicker look like flames.** Every head and every pixel of a bar now flickers on its own; before, each head's flicker was the last one's a step on, and the rig showed bands and diagonal stripes running across the bars instead of fire.
+
+### Docs
+
+- **Security and conduct on GitHub.** SECURITY.md says how to report a
+  vulnerability privately (the repository's private report form, now on)
+  and what counts, the emergency stop included; CODE_OF_CONDUCT.md is the
+  Contributor Covenant 2.1.
+
+## [0.5.1] - 2026-11-20
+
+0.5.1 is a stability and room-setup release. If you only read one line: a
+big show now opens on Windows, and the control surfaces have an emergency
+stop.
+
+- **A big show opens on Windows.** A 95-universe, 2,800-fixture show took
+  230 s to open in a desktop session and now takes 18 s; it is faster on
+  every machine.
+- **Control surfaces are safer.** An emergency stop you learn once from a
+  pad, presses that follow Design/Operate and the hit's place, an unplugged
+  controller lets go of what it held, and the PMJ overlay hears only the PMJ.
+- **New Venue from a Show,** and the room lined up under the tour show.
+- **House roles and six standard cues** (House to half, House out, House
+  full, Stage up, Stage out, Work lights), filled by Fill Roles, which no
+  longer draws doubled Use/Flash cells.
+- **Run tab hit row:** a button under GO for each hit armed right now.
+- **Venue fixes:** a room output kept offline comes back on Undo, and a VPN
+  no longer stands in for the room's network.
+- Fixture library: 0 definitions from QLC+ upstream this release (1,792
+  checked, base 29929e877). Translation catalogues refreshed.
+
+### Known issues
+
+- Why-on names a Run tab hit only as "a Virtual Console widget".
+- There is no Undo for the groups and palettes Fill Roles makes.
+- The 3D view does not draw the Upstage line.
+
+
+### Added
+
+- **A strip of hit buttons on the Run tab.** Under GO, a button for each
+  hit armed right now: the live cue's first, then the list's, the
+  production's, and the hits for everywhere last. Each fires the hit as
+  a Virtual Console button does (Toggle, or Flash when a VC button holds
+  it that way; its fades; Teaching narrates it), in Operate only; a hit
+  that is on shows it and turns off from the strip. It wraps and scrolls
+  at small sizes and never takes the keyboard from GO.
+- **New Venue from a Show.** New Venue… ▸ From a Show… makes a venue from
+  the room's own show file (one made from its desk's export): its
+  fixtures come in as House, at their plot places, on the one universe the
+  show keeps for the room (each at its own address), its groups matched to
+  the show's by name with each match confirmed, and the room's output
+  chosen there or on the venue page (a USB DMX interface or an Art-Net
+  node). The clash check flags an output left over from the file. The
+  show file is not changed. See House rig and tour package (F1).
+- **Lining up the room.** A venue made from a room's show file is lined up
+  under the tour: the room's centre line on the show's and its cyc on the
+  show's new **Upstage line** stage piece (Auto: the show's own cyc). The
+  tour rig, its trusses and targets never move; the room's house rig does.
+  The venue page's **Room** box says how far, with **Line Up the Room** for
+  a venue made before and the drape's distance in front of the room's cyc
+  as measured on site. The show file is not changed.
+- **Roles: house lights and stage light in any room.** Venue page ▸
+  **Roles** ▸ **Fill Roles…** suggests which of the room's lights are its
+  House Lights, Aisle, Stage Wash Front, Stage Wash Top, Side, Back, Cyc
+  and Work (by name, model and where they hang), with
+  **Flash** to check each row and one click to fill them. The first time
+  it makes the role groups and six standard cues (House to half, House out,
+  House full, Stage up, Stage out, Work lights) with an override
+  Global hit each, which play on whichever lights fill the roles in the
+  room applied (white light, so RGB-only lights come up too). A role the
+  room lacks says **none in** the venue.
+
+### Fixed
+
+- **A room output kept offline comes back on Undo, and a VPN no longer
+  stands in for the room's network.** Undoing a patch change now restores an
+  Art-Net node kept offline while its network was missing (it was not in the
+  step). And a node on 10.x is no longer counted as reached because a VPN
+  carries 10.x: only a real local interface counts (not a utun, ppp, ipsec,
+  tun or tap tunnel), and until one does the output waits, offline.
+
+- **Undoing a patch change keeps a leg whose interface is away, and two legs
+  of one universe on two interfaces each keep their node.** Undo used to
+  delete a waiting (pending) output leg and shift its neighbour's target onto
+  the wrong one; and the second leg's node was lost on save and undo because
+  the plugin keeps one target per universe. Each leg now reads and saves its
+  own; old shows load and save the same.
+- **View ▸ Workspace ▸ Tabs…: every box works, or there is none.** A click
+  anywhere on a tab's row shows or hides it (on macOS only the small box
+  did). Connections and Run, which are always there, no longer show a tick
+  that can't be unticked; they sit first and last and can't be dragged.
+- **A zoomed Rig Overview no longer zooms back out** when you open Fixture
+  Properties (picking the fixture reloaded the view and re-framed it; the
+  Overview now keeps its zoom, pan and angle through a selection change).
+- **A big show opens again on Windows, and faster everywhere.** Opening a
+  show rebuilt Build's Groups & fixtures and the plot's Inventory once for
+  every fixture and group it read, and re-sorted the Fixture Manager's whole
+  list once per fixture: a 95-universe, 2,800-fixture show never finished
+  opening on Windows and took over a minute on a fast Mac. Each list is now
+  built once, after the show is read.
+
+- **Release tooling (dev-facing).** Notarization resubmits a DMG Apple leaves "In Progress" for 20 minutes (`NZ_RESUBMIT_AFTER`) and takes whichever submission is Accepted first; the Homebrew-Qt bundler (`UNIVERSAL=0`) now copies every framework a bundled plugin links to (QtSvg for the svg plugins) and fails on any reference outside the app. Both have self-tests (`notarize-lib.sh --self-test`, `bundlefix-selftest.sh`).
+- **A MIDI or OSC press follows the mode and the hit's place.** A hit bound
+  to a pad fired anywhere, in Design or Operate, with no regard to its place.
+  Now a hit fires from a surface only in Operate where its place is live (in
+  Design only when armed, as a computer key); a cue list or cue only in
+  Operate, or in Design when armed; a scene or effect as before. A press held
+  back says why in the footer and the Control Map's last-fired line, and
+  letting go of a refused press stops nothing. What runs can still be let go.
+- **Computer keys follow the same place rule.** A key bound to a hit fires in
+  Operate only where the hit's place is live, and a cue list or cue as a pad
+  does (in Design only what is armed). A scene or effect on a key stays
+  Operate-only. A key held back says why on the footer.
+- **The emergency stop is never lost for more than one press.** Nothing marks
+  it dead for the session: a value above 0 after a 0, or the first value
+  after a load or replug, fires; any other value fires once a second has
+  passed since its last ALL OFF (so a lost release costs at most a second). A
+  fader or encoder bound as the stop, even one its input profile calls a
+  fader or knob, fires about once a second while it moves, not on every step,
+  and is flagged loudly (red button and row, one footer line) until learned
+  again on a button; the second's wait starts only when ALL OFF ran, and a
+  stop in a file with no ID loads as the stop. The Control Map's Last line
+  says *Emergency stop: <problem>* once, on the stop's own line only. A release that was lost at learn time no longer
+  swallows the first press, a stop bound to a computer key says it does
+  nothing, a scene held by a button still lets go when its binding is removed,
+  and a refused press or key says why once per hold, not on every message.
+- **The emergency stop can't be eaten or go dead in silence.** It works while
+  a learn is listening (an Encoder learn left waiting, an open Learn Trigger
+  dialog), a second press right after a GO is not dropped, a replug cannot
+  swallow it, and a stop on a control that turns out to be a fader or knob
+  fires and says so on the footer and in red on the Control Map. A release lets go of
+  what its press did, whatever was changed while it was held. A second PMJ
+  Black 1 universe is named on the footer.
+- **A controller that is unplugged lets go of what it held.** A Momentary
+  button held when the desk went away stayed on, and its next press after
+  the replug was swallowed.
+- **The PMJ overlay hears only the PMJ.** It took MIDI channel 9 notes and
+  CCs (the Grand Master, faders, buttons) from any controller and moved its
+  lights to that universe. It now listens only on the universe patched with
+  the PMJ Black 1 profile and never moves to another. Its faders, Reset
+  buttons and encoders no longer edit in Operate: they say *Encoders are off
+  in Operate -- switch to Design to edit.* on the footer, as the Encoder
+  bank does.
+
+### Added
+
+- **An emergency stop on a control surface.** **Connections ▸ Devices ▸ Show
+  control & sync ▸ Control Map ▸ Emergency Stop…** learns one button (press,
+  release, press again to confirm; a fader, knob, encoder or computer key is
+  refused) that is ALL OFF through the one path: in Design or Operate, every
+  press, never toggled or held by the double-GO guard. In Companion the new
+  **ALL OFF (hold 1 s)** preset sends `alloff` after a one-second hold and
+  works with remote GO off.
+- **Help: Control surfaces.** One page for what hears a control, the rules
+  a desk follows, the emergency stop, the PMJ, the APC40, the X-Touch Mini
+  and Companion, with a numbered hardware checklist.
+
+### Changed
+
+- **Fixture Properties stays open beside the rig.** The plot and the Rig
+  Overview remain usable for looking (zoom, scroll, swing, pan, hover); a
+  click on another fixture switches the editor to it, keeping the edits so
+  far as their own undo step. Everything else that changes the rig waits
+  until the editor closes, so Cancel stays exact.
+
+### Docs
+
+- **The student course catches up with 0.4.6 to 0.5.1.** Lesson 3.1 teaches
+  Connections' DMX map and its Test mode; 3.4 the pan turn, Fixture
+  Properties staying open beside the rig and loose fixtures; 3.5 the
+  emergency stop from every pad; 2.5 Fire Spread; 2.3 loose fixtures in New
+  Layer from Selection; 1.1 New here beyond the Show Tree; 1.2 the rest of
+  the edit keys and copying several cues; the class Using the app page
+  Choosing your tabs. Right-click steps that named items 0.4.13 moved now
+  give the path: Layer Tools ▸ Add Child Layer (2.3), New ▸ + Hit for This
+  Cue (2.6), Fixture Setup ▸ Definition & Mode… and Plot Symbol (3.2, 3.3),
+  Mounting & Masking ▸ Mount on (3.4). The glossary has four new terms.
+
+## [0.5.0] - 2026-11-18
+
+The first public release since 0.4.3. It carries everything built in
+0.4.4 to 0.4.13, which were tested on our own rigs and never published on
+their own; their detailed notes follow below this section.
+
+### Run the show from a game controller
+
+- **Pad Run is rebuilt on its rules.** Arming takes both bumpers; LT is the
+  safety for GO, Back and sub-cues; RT fires the armed hit, and the pad says
+  which hit before you pull. Each pad has jobs (Run cues, Follow spot,
+  Focus), chosen on the computer, and the footer and every pad show one
+  status. A pad that is unplugged or replaced disarms and says so; a pad
+  macOS lists twice acts once per press.
+- **LB + RB + LT + RT is the emergency stop, from every pad, in every
+  state and any role** (Run or Tools, armed or not). It, the phone or Deck page's stop and an OSC or MSC ALL OFF now
+  mean *Everything is off*: every cue stopped and every fixture at rest,
+  foggers and WLED effects included. The show is then held until a GO. The
+  phone's stop needs only the PIN; it says *STOP NOT SENT* and why when it
+  was not sent. A focus interrupted by the stop keeps its unsaved changes
+  to pick up.
+- **Follow spot and venue focus from the pad.** The follow spot steers on
+  beside another pad's tool and no longer swings round a whole turn when
+  walked across the stage; venue focus starts with LT + Menu, and the pad
+  can walk the show cue by cue.
+- **Hits:** a finished one-shot lets go, each cue starts at hit 1, and a hit
+  already playing when a cue fires plays to its end.
+- **Controllers are recorded once and checked on every change**: a guided
+  walk checks a pad's mapping, and Connections shows each control answer.
+
+### The Show Tree and playback
+
+- Two GOs a moment apart play one cue; after a crash the Run tab offers the
+  cue the show was on; Back on the first cue keeps it; deleting the cue on
+  stage holds its light until GO.
+- The Workbench opens Blind in Operate (Play Live is one click), every
+  colour and level change is one undo step, and Renumber Song… names the
+  cues.
+- Cues from the script and the command line (`hit "Slam" for cue 2.3`).
+
+### The rig and the stage
+
+- **A staff over a riser is no longer hidden, and shows its colours**: a
+  staff or lantern placed with no height rests on the deck, step or riser
+  under it (an explicit height still wins; saving doesn't freeze it), and a
+  WLED staff is drawn in the Color 1, 2 and 3 it is sent, in bands, not the
+  brightest of all of them (red and purple read yellow).
+- **The Rig Overview in a Blackout shows only the light the rig puts out**:
+  no colour, no clash red and no selection edge until Dim, House or Work
+  light.
+- Props someone holds, hand-held IR candles lit by the show, boxes with
+  LEDs on the front, a gobo on the backdrop as on the floor, and a facing
+  arrow you drag to point a fixture.
+- Every fixture not on the plot is listed and can be dragged on.
+- **Output rule *Show only*:** a laser, fogger, flame relay or DMX curtain
+  fires only from what is started in Operate.
+
+### Connections and patching
+
+- **Connections' DMX map** shows what each block is, with a legend and
+  hover, and a **Test mode** to bring up channels by hand.
+- **Patch List** per universe, with Print…; a multi-universe address reads
+  **U3.001** everywhere, and the CSV export has a *DMX address* column.
+- Patching a universe to a WLED sets the WLED up; By universe edits in
+  place; a device that hangs no longer stops the other universes' DMX.
+
+### Effects
+
+- **Fire Spread**: the stage catches from one point, in two colours (front
+  and backfill), over what is already lit, with an Intensity and a hold at
+  the end.
+- **Spell Spread**: a colour reaches the lights one by one.
+
+### The workspace
+
+- **Choose your tabs** per show (View ▸ Workspace ▸ Tabs…); the Simple Desk
+  opens on demand (Window ▸ Simple Desk).
+- Right-click menus are shorter and in the order you work: at most 14
+  items, Delete last.
+- Open the last show at start; Operate keeps the screen awake.
+- 0 fixture definitions from QLC+ upstream this release (the library was
+  already current).
+
+### Known issues
+
+- **MIDI and OSC control surfaces don't follow the game-controller safety
+  rules yet.** A key bound in the Control Map fires whenever it is pressed
+  (no arm, Design or Operate), a surface has no emergency stop of its own,
+  and the PMJ overlay listens to MIDI channel 9 from any device. Use the
+  computer, a pad or the phone page to run a show; the safety floor for
+  surfaces comes first in 0.5.x (docs/design/CONTROL_SURFACES_AUDIT_2026-11-17.md).
+- **A no-height staff's effect positions still use Z = 0.** Its body and
+  wand line rest on the riser under it, but an effect that spreads over
+  fixture positions (the spread and aim maths) reads the stored height.
+  Give such a staff an explicit height until this is fixed.
+- **Windows: a game controller runs no show tools for now.** Pad Run, the
+  pad's venue focus, walk, Quiet Refine and follow spot are off there (the
+  screen's own tools are not), as are MSC in and MIDI timecode in. The
+  emergency stop (LB + RB + LT + RT) works on every pad in every state.
+  Controls you bind yourself in the Control Map or the Virtual Console still
+  work from a pad. A proper fix is planned for 0.5.x.
+- **The Windows installer is not code-signed**, so SmartScreen warns on
+  first run (More info ▸ Run anyway).
+- **Windows: a very large show can take many minutes to open.** In the
+  overnight soak a stress show of 95 universes and 2,800 fixtures did
+  not finish loading on a 4-thread laptop, while the real 1.4 MB show opened
+  and ran clean. macOS, Linux and the Raspberry Pi open the same show in
+  one to two minutes. A fix is planned for 0.5.1.
+- **The Steam Deck as a web and focus remote is not yet tried on real
+  hardware** (a checklist is in
+  [gamepad-remote.md](docs/features/gamepad-remote.md#hardware-checklist)).
+- **The CSV patch export has a new *DMX address* column**, so the columns
+  after it move one place: a spreadsheet macro reading them by position
+  needs updating.
+- **Tabs can't yet be locked by skill level**, and the Everything view
+  still opens the Simple Desk by default.
+- **RGB colour effects** (Rainbow, Color Spread and the like) don't run on
+  colour-wheel or CMY movers, so the effect picker doesn't offer them for
+  such groups.
+- **A follow spot on a head in an 8-bit mode moves in its DMX steps.** Use
+  the head's 16-bit mode for a follow spot.
+- **A free-flying follow spot (no Aim look) is not turned by the
+  operator's facing**; aimed spots are.
+- **Fire Spread on a very large pixel rig can make the screen choppy.**
+  On a rig of about 7,700 heads (mostly pixel bars), the effect's tick
+  takes about 10 ms of the screen's thread while the fire spreads, so a
+  4-core Mac may redraw unevenly. Moving effect ticks off the screen's
+  thread is planned for 0.5.x.
+- **Hold at the end of a WLED effect can't freeze over Art-Net or E1.31**;
+  it does over Network (WLED).
+- **On macOS, Activity Monitor's Real Memory can climb during a long
+  on-screen session** (about 50 MB an hour): memory the app has freed that
+  macOS still counts. The app's own memory stays flat.
+
+## [0.4.13] - not released (ships as part of 0.5.0)
+
+### Changed and fixed
+
+- **The plot's side list names every fixture.** Only fixtures with a place on the plot had a row, so a staged or never-placed fixture (the WLED staff) was in no list; a "Not on the plot" section lists them all by name, searchable and draggable onto the plot.
+- **A patched fixture that is not on the plot can be dragged on from the Inventory.** The Rig Inventory listed only unpatched fixtures, so a patched WLED staff never placed had nowhere to be dragged from; it lists every fixture that is not on the plot.
+- **Pad Run, MSC in and MIDI timecode in are refused on Windows for now (board Q257).** An evaluation found them unsafe there (the HID plugin's hotplug and the MIDI SysEx input behave differently). On Windows the pad's arm chord says *Running the show from a controller is macOS/Linux for now.* on the footer's Pad chip and arms nothing; MIDI Show Control in cannot be turned on and MIDI timecode in cannot be chosen, and the Show control page says why. The emergency stop (LB + RB + LT + RT on the pad, ALL OFF and STOP over MSC) still works. The fix is a 0.5.x item with a Windows bench check.
+- **Right-click menus are shorter and flow by action.** The Fixture Manager's fixture and group menus put the definition, plot symbol, power and channel items in **Fixture Setup ▸** and Expand/Collapse in **View ▸**; the Functions tab has one **New ▸**; Delete is last in the sequence-item and bundle menus. **Test Fixture…** on a group row used to look enabled and do nothing: it is now greyed with its reason, and on a fixture it always opens its editor. New rules UX-79 (the order of a menu) and UX-80 (at most 14 items, no one-item submenus) in docs/dev/UX_RULES.md and docs/design/CONTEXT_MENUS.md, enforced by the contextmenus test.
+- **Fire Spread: an unreached head is read for nothing.** A head the fire has not reached says nothing (it is left to what is under it); reading its answer no longer looks up its channels. `firespreadperf_test` measures, over a real rig (the stage show; or a show read in place with `FIRE_PERF_SHOW`), the effect's tick, the effect runner's tick on the GUI thread, the values reaching the fixtures and a Rig Overview frame, while the front spreads and once everything burns.
+- **Four fixes from the 0.4.12 evaluation.** An effect's fade in and out set in one use of a reusable layer is now every use's (another use's next edit no longer puts its old fades back); in a show saved before this, uses whose fades differ keep their own, as saved, and Show Review's new **CUE-18** names them, with a Fix that makes them one. A None effect keeps its fades when the show is saved and opened again. **Load next** and **Load previous** on the Run tab and the VC Cue Runner follow tonight's running order and pass over skipped cues and songs left out tonight (they loaded the cue by number order, a skipped one included, which GO then played). On Linux and the Raspberry Pi, a wireless controller's battery no longer reads as the computer *On battery* in Settings ▸ Performance or as Not ready in the pre-show check. On Linux a game controller that drops off no longer runs a processor core flat out: the app waits for it and reads it again when it comes back on the same port, and closing it never races its reader. It is read again only if it is the same pad (model, Bluetooth address and port): another pad that takes its place is never read as it.
+- **One pad, one press, one action; each pad its own arm chord.** A pad that macOS lists twice (one address or USB port, two universes) sent each press on both: one LT + A was two GOs (a cue skipped, or *Second GO held* and a long buzz every time with the double-GO guard on), and one RT started two hits. Now each line keeps its own reading and the pad holds a control while either line does: a press acts once, and a late, low trigger sample on one line can no longer let go of a trigger the other line holds (which could have missed an emergency stop). And with two pads, a second pad squeezing and letting go of LB + RB while the runner held its own stopped the runner's chord, so the runner stayed armed: each pad now times its own chord. The emergency stop still fires from every pad, once a press; two pads of one model told apart by address or USB port are still two pads.
+- **The follow spot steers on beside another pad's tool (board Q253).** With two pads, the pad that steers the follow spot no longer freezes while another pad works Venue focus, Focus mode, Focus this cue or look, or walks the show: its sticks, fine stick and D-pad keep the spot moving. Only when the tool is working on the follow spot's own lights (the focus call, the walk's layer, the cue or look being focused) does the spot hold: it stops at once, the follow spot chip in the footer says *Follow spot holds: Venue Focus is working on its lights* (or the tool it is), and when the tool ends or moves off those lights the spot steers again once the stick has been back to centre, so a stick held through the change never jumps it. Lights the tool aims at the follow spot's subject count as its lights too, and a free-flying spot stays put through the hold. One pad with both jobs gives its sticks to the tool, as before; one pad listed twice no longer trims the spot twice as fast; the walk now belongs to the pad that started it, through every cue step. A pad that is replaced behind its patch (it re-enumerates, or on Linux another pad takes its line because one before it was unplugged) is now treated as unplugged: disarmed, saying so, nothing it held counted, and the new pad arms and GOs with its own controls; another pad being unplugged or plugged back no longer disturbs the pads that stay: each keeps its own universe (two pads of one model are told apart by device), its arm, its held LT and a stop being squeezed. A spare of the same model already connected never takes over an unplugged pad's universe by itself; the notice now says the universe waits for its own pad, and, when a spare no universe uses is connected, how to use it instead (unplug it and plug it back in, or patch it). A cue's follow spot ending while a tool aims at its subject glides back only once the tool is done. Also: pressing one bumper again on a spent arm chord says *Let go of both bumpers, then hold LB and RB again.* instead of doing nothing silently.
+- **Two "any game controller" slots keep their own pads.** With two universes each on an "any game controller" slot, unplugging a pad listed before both no longer swaps their pads (each disarmed on the other's universe): each follows its own pad, armed, its stop on its own universe. The notice for an unplugged pad now says the universe *waits for its own device* (it is not always a pad), and with two universes waiting for one model only the first, the one a replugged spare goes to, is told to unplug and plug the spare back in.
+- **The Rig Overview has no colour in a Blackout but the light the rig puts out.** With the room at Blackout and nothing playing, a selection still drew every selected step strip and bar as a lit green body, and the flat views drew a bar's rim, a dark fixture's plot colour, the aim traces, the person targets, stage marks and guides in colour. Now colour is light: in a Blackout anything that is not a fixture's own output is drawn in a neutral grey of its own brightness -- in every view, Top, Front, Side, Back and 45° (Dim, House and Work light keep their colours). A selection in a Blackout is a light grey edge round the fixture, not a lit body. What keeps its colour is information: a real clash's red, an unsaved focus change's amber badge and a Show Review warning's amber outline. Selected fixtures' names no longer pile up on top of each other: a name where another is already written is left out, the nearest kept.
+- **A Blackout in the Rig Overview has no clash red and no selection edge (board Q260).** With the room at Blackout, a clashing pair is drawn like any other unlit fixture and a selected fixture has no grey edge; both come back at Dim, House and Work light as before, and Show Review still lists the clashes. The unsaved-focus badge and a Show Review warning's amber outline are unchanged; a fixture being dragged keeps its edge.
+- **Fire Spread no longer starts with the washes lit.** A wash with white (or amber, or UV) emitters and no dimmer, such as the XL-450 bars on the trusses and the wall washers on the step tops, was taken by every effect to have a dimmer, so Fire Spread left each of its pixels the fire had not reached to the look's colour: the washes were lit from the start instead of catching as the fire reached them. Such a wash now says it has no dimmer, and is dark until the fire reaches it, as the help says. The same change reaches every effect on washes with white, amber or UV emitters and no dimmer channel: they now fade in a straight line, as RGB-only washes always did, so mid-levels look brighter than in 0.4.12 (half the level is half the light, where it was a quarter); check the fades on those lights. On those washes and on RGB-only ones with no dimmer, Spotlight Chase with no look colour of its own now brightens and dims the colour the cue already gives each head (it never adds white or lights an emitter the cue has at 0; before it showed nothing there), and Color Chase's Peak dimmer scales the chase and the background.
+- **The emergency stop is "Everything is off".** The pad's four together, the phone or Deck page's, and an OSC or MSC ALL OFF now put every fixture at rest after stopping everything, as **Stop all** does and through the same code: a fogger, hazer or WLED effect not marked Show only no longer keeps fogging or running (pan and tilt stay where they are). A Quick focus, Venue focus, Focus this cue or walk running at the time ends with it, so no focus light is left on; what it had not saved is put back (a focus's unsaved changes are kept as a draft: see below). On the phone or Deck page the stop needs only the show's PIN, when it has one, never **Allow GO from the phone Run page** (board Q256; every other page command still needs both, and the web server, the page and the console read the one rule); before the PIN is given the four together no longer turn the banner red with EMERGENCY STOP when nothing was sent: the page says **STOP NOT SENT** and *Stop not sent: enter the PIN*, and asks for it. It shows EMERGENCY STOP only once the console has answered that the stop was done (SENDING STOP until then; STOP NOT SENT or NOT CONFIRMED when the connection is gone, no answer comes or the console refuses it). An ALL OFF from anywhere (the laptop, the phone, OSC, MSC) now turns every pad red, as the pad's own stop does, said once; the red ends with the footer's **held: emergency stop** (a GO that drives the show, or Operate), not on a timecode cue, a Load, a Reset, another ALL OFF or the role switched off and on; arming while the show is held says **ARMED · held: LT + A brings the show back**, and no pad starts a venue focus until a GO brings the show back; a pad armed before a focus or a walk is never armed again by the stop ending them, and the stop lets go of a waiting focus cue (GO onto it again).
+- **The emergency stop keeps a focus's unsaved changes (board Q258).** A stop during Quick focus or Venue focus still puts the focus light out at once and the lights back as saved, but what was not saved is now kept as a draft for this show (from memory: the stop never waits on it). The next focus on those lights shows **Pick Up Where You Stopped (3 Unsaved Changes)** and **Discard** on the laptop's panel, from whichever way it started (the laptop, LT + Menu or a Focus pad); pick up puts the changes back, still to save. The pad starts fresh and never makes the choice. A light saved or changed since is left alone; closing the show drops the draft. The walk (Focus this cue) still puts back what it had not kept.
+- **Show Tree playback: four fixes from the 0.4.12 evaluation.** **Back** on the first cue a list plays (or the first one not skipped) no longer stops the list and fades its cue out: the cue stays, the list plays on, and the line says *cue 1 is the first: it stays* (nothing is logged as a cue change). A cue deleted, recorded or pasted **earlier** in a running list leaves the cue on stage where it is: the Run tab still names it, the next GO plays the cue after it (it named the next cue, and GO skipped one or stopped the list at its end, or put on the look of a cue added before it that never played), and a cue LOADed on standby stays the one loaded. Deleting the cue **on stage** holds its light until GO (the Run tab says *A deleted cue — held until GO*), and GO plays the cue now in its place (it skipped that one, and played it at once); the phone's Run page says the same, Back plays the cue before it, and Undo makes it the running cue again. A cue with **sub-cues** is now found as the running cue while it plays, so its cue-scoped hits arm, Record running records it, the pad's walk in Operate, Why is this on? and the calling script see it. A **main cue list** picked in a chaser editor is no longer taken back by undoing (or redoing) an unrelated tree edit.
+- **A pad listed twice: the last double actions, and two walk messages.** On a pad that macOS lists twice, one D-pad press now steps the follow spot's speed or size once (it stepped twice); one trigger pull steps the walk one cue even when one listing sends the trigger as a button and the other as an axis; and if one listing drops while the pad works Focus or the walk (beside the runner too), the pad keeps the tool or the walk on the other, so its sticks no longer start steering the follow spot instead and a walk beside the runner no longer ends with its changes put back. A walk refused beside the runner no longer leaves another pad's walk, started at the same moment, under the refused pad's name (with that pad told *Another controller is in use*). And with the cue on stage deleted and its light held until GO, Menu now says *The cue on stage was deleted: its light is held until the next GO* instead of *Nothing running to walk*, and both messages now give the whole way to a walk in Operate: play a cue first (GO on the laptop, or arm, GO and disarm on the pad), then press Menu. Before, they said only "GO first", but a GO from the pad needs the arm, and an armed pad does not walk.
+- **A gobo shows on the backdrop as it does on the floor.** In the Rig View a spot's gobo on a pale cyc in house light was lost: light is laid over the picture so that it adds less the lighter the surface already is, and the pattern stood out by under half what it did on the deck. A gobo's pool on a cyc, drape or wall is now drawn stronger by how light the cloth reads in the room, never putting more light there than the open beam would, so its pattern shows on the backdrop in House, Dim and Blackout. Plain pools and washes there look as before. See [Gobos and prisms](docs/features/lighting-studio.md).
+
+- **Choose your tabs (board Q262).** **View ▸ Workspace ▸ Tabs…** picks and orders the bottom tabs for the qlcconsole and Everything views, saved with the show (a show without the choice gets its view's tabs; Classic QLC+ keeps QLC+'s). Connections and Run can't be hidden. The qlcconsole view's tabs are now Connections, Fixtures, Lighting Studio, Show Tree, Timeline, Virtual Console and Run: Simple Desk opens on demand from the Window menu as a tab you can close, and QLC+'s Shows reads **Timeline** (Classic keeps "Shows").
+
+### Added
+
+- **Test mode on Connections' DMX map.** A **Test** button: while it is on, click or drag a channel's block to set its value (double-click to type 0-255, right-click to let one go). Held values sit on top of what plays; turning Test off lets them all go at once, each channel back to the show's. The emergency stop and All Off turn it off and it stays off until turned on again; it is refused in Operate (with the reason) and Operate ends it; a Show-only fixture keeps its output rule. A banner and a footer chip say **Testing channels: N held**; leaving the tab or closing the show clears it; nothing is saved.
+
+- **Connections' DMX map shows what each block is.** Blocks are coloured by the channel's kind and value, read from the fixture definition as the Simple Desk does: red, green, blue, amber, white and UV a dull shade at 0 rising to bright at 255, a dimmer a grey ramp, pan and tilt an arrow placed by the value (left-right, up-down), the other kinds a small consistent mark; unpatched channels stay plain, and a small legend explains them. Hover a channel for its fixture, mode and channel name; the names are no longer written inside the blocks.
+
+- **Patch list: one universe, and Print.** Right-click a universe in Connections and choose **Patch List for U13…** to see only the fixtures patched there (the exports and labels follow; **All universes** clears it). The Patch List itself gets a **Print…** button that opens the system print dialog directly, as Print Labels does, beside Save PDF.
+
+- **A multi-universe address reads "U3.001".** Labels, the patch list, its CSV, XLSX and PDF, the clash note in the Fixture Manager, the Patch dialog's "moves from" and Duplicate Structure's preview write universe 3, address 1 as grandMA does -- **U3.001**, the universe, a dot, the address padded to three digits -- from one shared formatter (it was "D3.1" on a label and a mix of other forms elsewhere). A saved label template with `D{address}` reads the same. The CSV gains a **DMX address** column.
+
+- **Fire Spread in two colours: a front and a backfill.** Fire Spread's new **Colours** setting, **Front and Behind**, makes the look's first colour (the effect's own Colour, else the look's) the front: a head snaps to it, with the Flare, as the fire reaches it. A second front follows from the same point **Front Width** seconds behind (1.5; ragged by the Edge in its own seeded way) and crossfades each head into the second colour, the backfill, which flickers in level like the fire, or holds steady with **Flicker Behind** off. With one colour the fire burns behind the front; a dimmer, a relay and a head with no colour burn as before, a colour wheel takes its nearest slot for each colour. **Fire**, the default, plays exactly as before. One change for an existing look: a Colour look placed under a Fire Spread is now the effect's own colour (as under Spell Spread) and is no longer painted on the heads the fire leaves dark; a Dimmer look under it sets the fire's level on every head, in both settings.
+- **Fire Spread burns over what's there, has an Intensity, and can hold as it ends (board Q259).** A light the fire hasn't reached now keeps what is under it (the layers below, or the look's own Colour and Dimmer above the effect) instead of being forced dark; where the fire is, it lays over that. Over black, as the show plays it, nothing changes: dark until the fire arrives. New **Intensity** (0 to 100 %, 100 % to start) scales the fire's own light on every head (a relay stays on unless 0 %), with the effect's other settings, saved with the show; it replaces the unnamed 0-1 *Overall brightness*: a look saved with that opens with it as its Intensity (0.5 is 50 %). And **Runs: Once** to **Hold** with **Length** on auto now runs until the fire has reached every head and settled (it stopped after a fixed 8 s, or the cue's time, part way across a slow spread), so **At the end: Hold** keeps the whole fire on stage until the cue is released, a GO moves to a cue without it, Stop all or the emergency stop. See [Fire Spread](docs/features/effects.md#fire-spread).
+
+### Developer notes
+
+- **Test quality.** Four flaky tests no longer fail under load: autosave's File > Open case (the file dialog's folder is asked for once, not restarted every tick), padhit's "every surface names the next hit" (waits for the Run tab line and chip to redraw), merge-check's self-test (its scratch repo is removed with retries), and the gate's real-preferences check, which now compares key by key and leaves out the keys the person's own running app writes (dialog geometry, splitters, the Look editor's recent effects, the update check's time; exact keys only) while still failing on any other key a test writes. Tests that could not fail now can: padrun's "held past every hold time" drives the hold ticks (the old 60 ms wait was shorter than every hold), padbench's committed shows missing is a failure not a skip, and View + Menu holds assert the "switched on the computer" notice instead of a role that can no longer change.
+
+## [0.4.12] - not released (ships as part of 0.5.0)
+
+### Changed and fixed
+
+- **Docs: README and the user guide read as one product.** The README says who qlcconsole is for, the main workflows, Pad Run's rules, the follow spot, Show only safety, WLED and candles, and platform status; Help ▸ What's New covers 0.4.5 to 0.4.12; Pad Run's real-pad checklist starts a venue focus with LT + Menu.
+- **Each controller job works on its own (board Q250).** A pad with only the Focus job now starts a waiting venue focus in the Run role with **LT + Menu**, no arm needed (Menu alone says how), and ends it the same way; before, only an armed pad could start it, and only a Run cues pad can arm, so a Run cues pad plus a Focus pad could not start it at all. The pad that runs cues **stays armed** through the focus: its GO, Back, Sub GO, Sub Back and new hits are refused with *Venue focus is running on* (that pad)*: nothing plays until it ends.*, a hit already playing completes (or is let go by its own RT), and when the focus ends its GO works at once, no re-arm. **Pad: FOCUS** and the blue light now name the pad the focus is on. One pad with every job works as before. Also swept: a touchpad swipe walks only on a pad with Focus, the focus tools read a pad with the Focus job first, a Focus pad's walk while another pad is armed says who runs cues (not "disarm first"), a Focus pad's View + Menu in Run says on the chip where Focus mode is, and the voice, Run tab and footer say "armed" for the focus start only when the start needs it.
+- **Controller jobs after their review, and a walk beside the runner (board Q252).** With two pads, buzzes, the triggers' feel and the button names in a message go to the pad they are about: the runner's firm armed triggers and GO buzz are on the runner (they went to the focus pad), and the emergency stop buzzes every pad. The laptop's Focus this cue, Quick focus or the Controller Test now disarm a runner kept armed beside a venue focus or a walk (it could end up armed with GO live). The emergency stop held across a tool taking the pad still stops. A focus started on the laptop leaves a runner without the Focus job armed, and names the first Focus pad that presses; a focus pad that loses its job or is unplugged leaves the focus running and says so. After the emergency stop a pad can't start a venue focus until a pad is armed again. In Design, a Focus pad can walk the show while another pad is armed (the runner stays armed, nothing plays from it until the walk ends); in Operate the walk waits and says who runs cues.
+- **The arm changes once a chord.** Holding LB + RB longer than the arm's half second no longer toggles the arm again (on a DualSense the triggers' resting noise restarted the chord's timer, so a long hold armed and then disarmed): once the chord has armed, disarmed or been refused, nothing changes until both bumpers are let go. A walk beside the runner also ends by itself, saying why, when the show goes into Operate, the role is switched, or the walking pad loses its Focus job or is unplugged.
+- **Run / Tools is switched on the computer, not the pad (board Q251).** Holding View + Menu (Create + Options) no longer switches the pad between Run and Tools: on a wired PlayStation clone that hold puts the pad into its Xbox mode, so it dropped off USB mid-show. The hold now changes nothing (not the role, not the arm) and the footer's Pad chip and the voice say *Run / Tools is switched on the computer: the Run tab's Pad: button*, in Tools too. The Run tab's **Pad:** button is the switch. A quick tap of View + Menu in Tools still opens Focus mode; the arm and the emergency stop are unchanged.
+- **Record a game controller once, test it on every change.** Set `QLC_HID_RECORD=<folder>` and the HID plugin writes a trace of the session there (`pads-<date-time>.jsonl`: each pad arriving and leaving, with its identity, every value it delivers, every open that failed or stuck), at no cost when unset and never holding up the reader (a file stops at about 200 MB with a final `truncated` line; a write that fails, such as a full disk, warns once and ends the recording). The gate replays traces from `engine/test/padtraces/traces/` through the real plugin into Pad Run: a DualSense clone flipping to an Xbox 360 pad, one pad listed twice, triggers resting at 8 % and noisy sticks (synthetic until a real pad is recorded; docs/dev/PAD_TRACES.md).
+- **A device that hangs while it is opened or closed no longer stops the other universes' DMX.** On a show machine a USB device re-enumerating left a system call that never returned and wedged its whole hub. Any device on it -- a USB DMX interface, a game controller, a MIDI surface -- opened, closed or reconnected while the universes were held stopped every universe's output, not just its own. Every patch change now does its bookkeeping first and opens, closes or aims the device after the universes are let go: patching, reconnecting, unpatching an output or feedback patch, and a controller that moved to another USB line, went away or came back. A patch whose device is being opened or closed sends nothing until that is done, while the other universes carry on. A HID DMX interface's input reader is now stopped with the same 300 ms limit as a game controller's. Known limits: a DMX interface that hangs while it is *sending* a frame (Blackout, Blind and the universe's own frames write to it synchronously) can still stop the output; and the opens and closes run on the app's main thread, so one that never returns still holds the app there, Pad Run's emergency stop with it.
+
+## [0.4.11] - not released (ships as part of 0.5.0)
+
+### Changed and fixed
+
+- **The Run tab's frame goes the moment Pad Run disarms (macOS).** The orange (armed), red (stopped) or blue (focus) frame round the Run tab stayed on screen on a Mac after the pad disarmed, though the button and the footer chip had changed. The frame is now drawn by a widget of its own that is repainted with every state change, so it is gone with them. It does not move anything on the tab. Also fixed: switching a Run tab between its full and compact size could leave its Pad, Venue focus and hit widgets dangling, so the next Pad Run change could crash.
+- **A game controller that stops answering no longer freezes the app.** Holding View + Menu (Create + Options) on a DualSense clone flips it to Xbox 360 mode: it drops off USB and comes back, and macOS can leave the new device half-opened for good. The whole app hung on it (bench, 0.4.10). Controllers are now found and opened off the app's main thread, each with a 2-second limit: one that doesn't answer is skipped and named in the footer ("Xbox 360 Controller for Windows (USB 2124000) — not answering"), while the other pads, the DMX output and every pad's emergency stop carry on. The system may keep holding that pad, and the USB hub it is on, until the computer restarts: the footer says to restart this Mac to free its USB after the show, not to replug it. A pad that drops out mid-Pad-Run disarms as for an unplug ("Disarmed: the controller went away."). Closing the show and quitting never wait on a stuck pad, though with one stuck the app may not finish quitting until a restart; it says so as it quits.
+
+## [0.4.10] - not released (ships as part of 0.5.0)
+
+### Changed and fixed
+
+- **Each game controller has jobs: Run cues, Follow spot and Focus.** Connections ▸ right-click a controller ▸ **Test Controller and Jobs…** (it was Test Controller…) shows three switches under the controller's picture, and how this computer knows it (its Bluetooth address, or the USB port when it has none), so two pads of one model read apart in the picker. The jobs are saved with this computer, not the show; all three are on by default, so one pad works as before. A pad without Run cues can't arm ("This controller doesn't run cues"); only one controller runs cues at a time, and another trying to arm is told who is ("DualSense (…77:93) is running cues"), and with two pads the Pad chip names the one that armed and only its light shows the arm; a pad without Follow spot never moves the follow spot and the binding skips it (the Look Editor's follow spot says where jobs are set); a pad without Focus can't start or work venue focus (LT + Menu), Focus mode or Focus this cue. The emergency stop (both bumpers and both triggers) works on every controller, whatever its jobs.
+- **A follow spot walked across the stage no longer swings round a whole turn.** A head with more than a turn of pan (540°, 630°) now keeps a **pan turn** with it in the show (and by venue): which of the two pans a turn apart it answers with, and so where its seam is, the one bearing where a move swings the head round. Turn 0 is every older show's DMX exactly. Fixture Properties ▸ Aim & Mount ▸ **Pan works around** shows the turn, the seam and how clear of it the stage is, with **Centre on Stage**, **Earlier Turn** and **Later Turn**; the plot's Facing menu centres a selection in one undo step. Nothing changes a turn on its own (a calibration nudge, a small move, a resized grid or a change of units cannot); placing, moving or patching a head changes it only when the stage now crosses its seam, and the notice line says so. Show Review's new **MOV-14** names each head whose stage crosses its seam, a follow spot out front facing away from the stage, and its **Centre the Pan on Stage…** fix says what changes first.
+- **The pan turn after its review: only on purpose.** Moving a head on the plot in Operate never changes its pan turn, nor does a re-patch of a placed head, an Undo, a Cancel or the Patch Planner putting the rig back; only a first patch or a placement in Design looks at it. A venue switch that applies a venue's own turn says so on the notice line. Show Review's MOV-14 now also names a head no turn can clear (a front truss at the stage's edge facing the audience) and says the real fix, turning its Facing toward the stage; its fix warns when the head is live, and several selected are one undo step. The action has one name everywhere: **Centre the Pan on Stage** (**Centre Their Pans on Stage** for several). A head's margin from its seam is worked out exactly, not from half-degree samples. Fixed too, older than the turn: a head that had to reach a place half a turn round, tilting back through home, landed twice its tilt calibration off the mark.
+- **Controller jobs and the pan turn after their review.** The emergency stop (both bumpers and both triggers) is now read first, on every pad, before anything else: a second pad's stop is no longer swallowed while a venue focus that was given up still held the first pad as its owner, and it stops the show with the Controller Test open too (the window still shows the presses; it now says the pad that runs cues is disarmed while it is open, to arm again with LB + RB). A venue focus start given up or refused lets its pad go. A follow spot no longer drifts on with no stick held when a pad loses its Follow spot job mid-push, or the binding changes (another pad, Bind by hand, unplugged): what that pad left pushed is let go, and only that pad's. The fine stick is kept per pad: with two pads trimming, their pushes add (up to a full push), and one pad's resting stick never hides another's push. One pad that macOS lists twice is one controller: one emergency stop (one ALL OFF, one rumble, one message), the Pad chip names no second runner and both lines get the same light. Fixture Properties' **Centre on Stage**, **Earlier Turn** and **Later Turn** warn first, as MOV-14's fix does, when the head is live (Operate, or a running look): its beam moves now, a whole turn round. A venue keeps a head's pan turn only when the turn was changed there, so the show's own turn stands otherwise; and applying a venue in Operate never swings a head round: its turn waits for Design, and the notice line says so both times. A venue left in Operate keeps its turn on the live head until Design, but the show file always gets the show's own turn; a head turned by hand in Operate keeps the turn you chose.
+
+## [0.4.9] - not released (ships as part of 0.5.0)
+
+### Changed and fixed
+
+- **Venue focus from the pad: LT + Menu, Pad: FOCUS, and the list waits.** In the pad's Run role a waiting venue focus cue now starts with two controls: armed, hold LT and press Menu (one Menu press used to start it and drop the arm). The pad is then in **Pad: FOCUS**, blue on the Run tab, the footer chip and the light bar: the focus has the pad as before, no cue or hit plays from it, and the emergency stop still stops. Hold LT + Menu again to finish (a Menu tap, or RT past the last call, only says so); the pad is ARMED again. Ending a venue focus, from the pad or the laptop, **no longer moves the list**: it stays on the focus cue (*Venue focus done: LT + A for the next cue*) until you GO. The Tools role starts and ends it with Menu as before.
+- **Hits: a finished one-shot lets go, and each cue starts at hit 1.** A hit that runs once (a Breathe) now stops by itself when its run ends, the cue's own levels come back, and the Run tab, footer and phone say **Hit ▸ Breathe** (not "off") until the next pull plays it afresh; a toggle hit works as before. A new set of armed hits, or the same cue again after another, starts at **1 of n**.
+- **Hits: a pull the moment the cue changes takes the new cue's hit 1.** On a busy computer, an RT pull right after a GO or Back could fire the turn of the cue before (hit 2 instead of 1), or fire hit 1 and lose its place so the next pull played hit 1 again. The turn now counts in the hits armed at the pull.
+- **Cues from the script.** The calling script's **Make Cues…** turns its SCENE:, LIGHTING: and LIGHTS: lines into cues: you see them first, song by song, numbered for the show (`{S}.{P}.{II}`: a song named in the script is that song, a capitals title over a LIGHTING: line is the next one, named from the script), and untick what you don't want. Each cue is called on its line with the line's words as its note, lines that already have a cue are skipped and say so, and the lot is one undo step. Cancel makes nothing.
+- **Art-Net and sACN: "broadcast" (or multicast) chosen after a node sends there at once.** Choosing broadcast in the Connection editor, Universe Patcher or a plan's placement used to keep sending to the old node, on its port, until the output was reopened (since 0.4.3). Undoing a re-aim, switching venue and moving an output to another interface (the Connection editor, Retarget patch) open it already aimed: no frame goes to broadcast on the way. Removing one of two outputs of a universe on the same interface, or its feedback there, leaves the other on its own node. Two outputs of one universe on two interfaces of one plugin still share one target setting (a known limit), and undo does not bring back an output that was waiting for its interface.
+- **Show Review's power check counts palette colours.** PWR-01 now counts colour set through palettes (and a colour set to 0) when it estimates a circuit's draw, instead of treating it as full white, which overestimated the draw.
+
+- **Before the house opens: one page.** Show Review ▸ **Before the House Opens…** (also offered once a session when you go to Operate) shows, a line each, whether every universe reaches its node, the macOS Local Network permission, the show's controllers, Show Review's blockers, the footer's other not-ready entries, mains power, the screen staying awake, DMX off Wi-Fi, the rest of Settings ▸ Performance, and autosave. Each line has a symbol and a word (never colour alone), says what is wrong, and offers the app's own fix in one click. The channel check walks every light from the pad in Quick Focus, and the dress-rehearsal checklist is its help page. **Show Review's Fix ▸ on a cue deleted since the check** now says "That cue is gone" instead of doing nothing.
+- **Course for the show's new tools.** Lesson 2.5 gains a section on props in a hand (a staff in one cue and gone in a later one, Give Each a Prop, candles lit by the IR Candle Remote's Select with Dim and Brighten as presses); Lesson 3.5 names the **Hit ▸** line on Pad Run; Lesson 3.8's teacher guide gets a Before the House Opens and dress-rehearsal note; Level 3 student pages 3.1-3.4, 3.7 and 3.10 now show their pictures.
+## [0.4.8] - not released (ships as part of 0.5.0)
+
+### Changed and fixed
+
+- **The Simple Desk sends its newest value after a fixture is patched or moved under a channel it holds.** It used to keep two faders on the one address and send the old or the new value at random, run to run.
+
+- **Show Review flags a laser that stands inside a no-light zone (PWR-13).** A laser whose place on the plot is inside a zone that keeps lasers out (the band, the pit) is a warning naming the laser and the zone; Show Me finds it on the plot. Other lights inside a zone are left alone.
+- **The Workbench opens Blind in Operate; Play Live is one click.** During a run, what you load and change in the Workbench no longer reaches the stage (it used to play what was loaded as soon as it opened). The header says *Blind: edits stay off the stage*; **Play Live** plays it on the stage and the footer says *LIVE · Workbench: name*; **Back to Blind** (the same button), loading something else, leaving the Workbench or switching to Design takes it off. Show-only fixtures still wait for a GO. Design is unchanged.
+
+- **After a crash, the Run tab offers the cue the show was on.** If qlcconsole stops mid-show without closing the show (crash, force-quit, battery or power), open the same show again and switch to Operate: the Run tab says *The show was at cue 2.3.1 (Main) when it stopped. Load it?* **Load as Standby** puts that cue on standby: nothing plays and the stage stays as it is, and the next GO plays it. **Dismiss** forgets it. Nothing is offered after a normal quit, New or opening another show. A cue deleted since is named, never loaded. The cue each list is on is kept beside the autosave on each GO, Back and Stop, never in the show file. The pad and the phone's Run page never accept it.
+
+- **Two GOs a moment apart play one cue.** On one cue list, a GO within 1.0 s of a GO that played is held, from any source (the laptop, the calling script, the pad, the phone, the VC, OSC, MSC, or a double press), and so are Back, Sub GO, Sub Back and Stop; the emergency stop and Blackout never are. The Run tab, the footer, the phone page and the pad (a long rumble) all say *Second GO held: Laptop's GO took it 0.4 s ago*. Settings ▸ General ▸ Show Controls ▸ Double-GO guard sets the time; Off turns it off.
+- **A channel modifier taken off no longer leaves its "zero" going out.** Removing a modifier (or a reset) left the old modifier's zero value (255 on an inverted channel) on the wire every frame.
+- **Output rule "Show only": a laser, fogger, flame relay or DMX curtain fires only from what is started, set or moved in Operate.** Right-click a fixture or group ▸ Output Rules… ▸ Show only. In Design, Blind, the Workbench, Locate, Solo, focus, previews and editors' Test buttons it stays at its safe value (off, closed); the plot still draws what it would do with a "held" badge, and the footer says so ("Lasers held: Design"). Cues left running from Design, and a Park, Mark, cue stack, VC slider or Simple Desk channel left from Design, hold it until a GO or a move in Operate; a GO on a list already playing makes it the show without restarting it. A cue that lets go never fades it out; a last look never holds it. Blackout always wins, even over Ignore Blackout. The emergency stop cuts every Show-only fixture at once, no fade, and starts afresh: nothing from before the stop comes back — not a fade-out, a stored level, a Park or a fader left up — until it is GO'd or moved again. Automatic writers wait for you: audio triggers and a VC Clock drive it only once you switch them on, touch them or work them (key, MIDI/OSC, web) in Operate — never on their own first peak or schedule — and what an audio bar does to a VC button, slider or cue list is the audio widget's; timecode drives it only once Follow timecode is armed in Operate; input passthrough never reaches it; opening a show (over the web in Operate too) starts afresh, and a saved Park holds it until set again. A cue a Script started keeps driving after the Script ends. Identify and Reset are refused for it and for anything patched over its addresses, as Locate is; the VC step button steps only the show's list; move-in-black never pre-sets it; a Show-only fixture moved mid-show is held at its new address at once. Every frame a Show-only channel is worked out from scratch (safe, plus only what counts now): a cue letting go cuts it on any channel, a fogger's LTP fog channel too; a GO in Blind needs a GO again after Blind; a Show Tree cue list following timecode drives it only once its Follow timecode is switched on in Operate; a VC button's flash drives it; an XY pad set by the console (a load, a page change) does not; a cue stack, fader or desk channel does not reach a Show-only fixture patched onto its addresses until moved again. Every send goes through the same rule, not only the frame: Blackout, Blind on and off, All Off, Identify and a plugin's own send put a Show-only fixture at safe or at what the GO gives it, never a preview's value; entering Blind sends the Show-only fixtures to safe (the rest of the rig keeps its look), and All Off and Blackout reach the rig in Blind. Moving, re-aiming, holding or unpatching an output (or removing its universe) sends its Show-only fixtures safe first, and the frame reaches the device -- USB interfaces and WLED included, before the rig check's own hold -- with the rest of the rig as before Blind when in Blind; a universe added in Blind is held as the others are. Show-only fixtures need a network output in this version — Art-Net, sACN (E1.31) or WLED, aimed anywhere, a visualiser on this computer included: a universe with one can't be patched to anything else (USB, MIDI, Loopback, OSC: refused, saying why); one already there is held when a fixture on it is made Show only — on its own, as a group, patched or remapped together, its last frame sends every Show-only channel safe first — or when a show is opened; while it is held, the interface it was on is kept for its lasers (every other universe on it is held too, nothing else opens onto it, and a patch onto it is refused, saying to remove that output to free it); and they all come back as before once the rule is off — such an interface can be unplugged, swapped or rescanned and come back as another device. A former laser universe that shared a USB interface comes back on that very interface, or by name if it moved; removing, moving or holding one output of a universe never stops another output of that universe on the same interface; a closing frame whose send failed is sent once more (not from an interface the rig check holds); a held WLED's closing state is never skipped while a look is on its way. A passthrough or Loopback chain from a network output on this computer on to a USB interface is not checked (a known limit, in the help). Two identical interfaces in a saved show load on their saved lines. A fixture moved by any number of channels, or re-moded, needs a fresh GO; a fixture patched over a Show-only one cannot turn it on (On when not in use and Ignore Blackout do nothing there).
+
+## [0.4.7] - not released (ships as part of 0.5.0)
 
 ### Changed and fixed
 
@@ -20,7 +831,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **Command line: `hit "Slam" for cue 2.3`** (or `for list`) makes a hit scoped to that cue; a cue that doesn't exist is refused with the reason, and a hit already there is selected, not duplicated.
 - **A new venue asks for its name in the same step.** The field comes filled with the date and selected (Enter takes it, typing replaces it), instead of an empty box that quietly became a timestamp.
 
-## [0.4.6] - Unreleased
+## [0.4.6] - not released (ships as part of 0.5.0)
 
 ### Changed and fixed
 
@@ -40,7 +851,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 - **The UX flows walk the view in use.** F-04 and F-07 now go through the Show Tree's Workbench (Build is hidden in the qlcconsole view), and F-13 (run the show from the pad) and F-14 (fire a staff hit) are added, their pad steps manual.
 
-## [0.4.5] - Unreleased
+## [0.4.5] - not released (ships as part of 0.5.0)
 
 0.4.5 is the release after 0.4.3. **0.4.4 was never published** (decided
 2026-11-14): running the show from a game controller was rebuilt before it
@@ -83,7 +894,7 @@ changes in this section on top.
 
 - **Fewer avoidable gate failures and waits (process review of 2026-11-13).** `--quick` now builds with the -Werror set CI fails on, and `--strict` adds the Release leg with the same tests; the pool brings test screenshots back (`--shots DIR`); `make rc HOSTS=…` installs a signed test build on our Macs without waiting for notarization, and notarization itself polls instead of trusting `notarytool --wait`; CHANGELOG.md and TEST_MAP.md merge without conflicts (`.gitattributes`, `Mnew` row ids numbered on the train); `tools/merge-check.py` resolves "both added" conflicts and refuses a merge that lost a brace; `tools/gitsync.sh` fetches over port 443 and pushes a gated SHA to main only with its gate line. See [RELEASE.md](docs/dev/RELEASE.md#process-tools) and the agent brief, [AGENT_BRIEF.md](docs/dev/AGENT_BRIEF.md).
 
-## [0.4.4] - not released (2026-11-13; ships as part of 0.4.5)
+## [0.4.4] - not released (2026-11-13; ships as part of 0.5.0)
 
 qlcconsole 0.4.4 follows 0.4.3 with the follow spot operator's point of
 view and more of the show run from a controller. A follow spot's **Operator**

@@ -37,6 +37,7 @@
 #include "chaser.h"
 #include "efx.h"
 #include "showtreecontroller.h"
+#include "controlmap.h"
 #include "programmercontroller.h"
 #include "powerdistribution.h"
 #include "monitorproperties.h"
@@ -53,6 +54,7 @@
 #include "focuscalls.h"
 #include "collection.h"
 #include "venuerig.h"
+#include "houserole.h"
 #include "fixture.h"
 #include "qlcfile.h"
 #include "scene.h"
@@ -62,6 +64,7 @@
 #include "gobolibrary.h"
 #include "nolightzone.h"
 #include "aimsolver.h"
+#include "panturn.h"
 #include "righeads.h"
 #include "scenery.h"
 #include "placementcheck.h"
@@ -1009,6 +1012,60 @@ void ShowReview_Test::pwr01()
     QVERIFY(findings("PWR-01").first().targets.contains(QStringLiteral("circ:0.0")));
 }
 
+void ShowReview_Test::pwr01Palette()
+{
+    // A colour set through a palette draws what the same colour typed in does,
+    // not the white an unresolved colour would.
+    Fixture *a = par("Par 1", 0);
+    PowerProfile prof;                      // measured: each colour alone at full is 1 A
+    prof.colourAmps.insert(int(QLCChannel::Red), 1.0);
+    prof.colourAmps.insert(int(QLCChannel::Green), 1.0);
+    prof.colourAmps.insert(int(QLCChannel::Blue), 1.0);
+    a->setPowerProfile(prof);
+    PowerDistribution *pd = m_doc->powerDistribution();
+    PowerSource src;
+    src.name = "Distro";
+    src.voltage = 120;
+    PowerCircuit cir;
+    cir.name = "1";
+    cir.ratedAmps = 0.2;                    // tiny: any look on the par is over it
+    cir.deratePercent = 80;
+    src.circuits << cir;
+    pd->sources() << src;
+    pd->assignFixture(a->id(), 0, 0);
+
+    Scene *s = new Scene(m_doc);
+    s->setName("Look");
+    s->addFixture(a->id());
+    s->setValue(a->id(), 3, 255);           // dimmer up
+    m_doc->addFunction(s);
+    s->addPalette(colour(QColor(255, 0, 0))->id());
+    const QList<ReviewFinding> viaPalette = findings("PWR-01");
+    QCOMPARE(viaPalette.size(), 1);
+
+    Scene *typed = new Scene(m_doc);
+    typed->setName("Typed");
+    typed->setValue(a->id(), 0, 255);
+    typed->setValue(a->id(), 1, 0);
+    typed->setValue(a->id(), 2, 0);
+    typed->setValue(a->id(), 3, 255);
+    m_doc->addFunction(typed);
+    m_doc->deleteFunction(s->id());         // one look at a time
+    const QList<ReviewFinding> viaValues = findings("PWR-01");
+    QCOMPARE(viaValues.size(), 1);
+    QCOMPARE(viaPalette.first().fingerprint, viaValues.first().fingerprint);
+
+    Scene *white = new Scene(m_doc);
+    white->setName("White");
+    white->setValue(a->id(), 3, 255);       // colour unset: counts as white
+    m_doc->addFunction(white);
+    m_doc->deleteFunction(typed->id());
+    const QList<ReviewFinding> viaWhite = findings("PWR-01");
+    QCOMPARE(viaWhite.size(), 1);
+    QVERIFY2(viaWhite.first().fingerprint != viaPalette.first().fingerprint,
+             qPrintable(viaWhite.first().message + " | " + viaPalette.first().message + " | " + viaValues.first().message));
+}
+
 void ShowReview_Test::pwr03()
 {
     Fixture *a = dimmer("Lamp 1", 0);
@@ -1942,6 +1999,34 @@ void ShowReview_Test::vc07()
     m_doc->showReview()->setVcXml(QByteArray());
 }
 
+void ShowReview_Test::stopDeviceMissing()
+{
+    ControlMap *cm = m_doc->controlMap();
+    QVERIFY(quiet("CTL-01"));                       // no stop learned
+    // Learned on universe 1, which has no input here: the stop does nothing.
+    cm->setBinding({ 0, 128 + 61, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QVERIFY(fires("CTL-01"));
+    const ReviewFinding f = findings("CTL-01").first();
+    QVERIFY2(f.message.contains("emergency stop") && f.message.contains("universe 1 has no input patched"),
+             qPrintable(f.message));
+    QCOMPARE(f.severity, ReviewFinding::Warning);
+    // Headless (--review, no plugins): the saved patch decides, not the
+    // live map, which has nothing patched there.
+    ShowReview::Options cli;
+    cli.outputsLoaded = false;
+    cli.universesWithInput = { 0 };
+    QVERIFY(quiet("CTL-01", cli));
+    cli.universesWithInput = { 1 };
+    QVERIFY(fires("CTL-01", cli));
+    QVERIFY2(findings("CTL-01", cli).first().message.contains("universe 1 has no input patched"),
+             qPrintable(findings("CTL-01", cli).first().message));
+    // On a computer key: that is stopProblem()'s, not a missing device.
+    cm->setBinding({ ControlMap::KeyboardUniverse, ControlMap::keyChannel(Qt::Key_F5, Qt::NoModifier),
+                     ControlMap::emergencyStop(), ControlMap::Toggle });
+    QVERIFY(quiet("CTL-01"));
+    cm->removeAll();
+}
+
 void ShowReview_Test::vc09()
 {
     Fixture *a = par("Par 1", 0);
@@ -2034,6 +2119,54 @@ void ShowReview_Test::cue17()
              qPrintable(f.message));
     QVERIFY(st->setLayerRelease(dim, layer, true));
     QVERIFY(quiet("CUE-17"));
+}
+
+/* CUE-18: a reusable layer whose uses kept effect fades of their own (a
+   show saved before 0.4.12); quiet while they agree, and after its Fix. */
+void ShowReview_Test::cue18()
+{
+    FixtureGroup *g = group("Wash", { par("Par 1", 0) });
+    QLCPalette *pulse = new QLCPalette(QLCPalette::Effect, m_doc);
+    pulse->setName("Pulse");
+    m_doc->addPalette(pulse);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 lid = st->addCueList(st->addProduction("Show"), "Main");
+    const quint32 c1 = st->addCue(lid, -1, "One");
+    const quint32 c2 = st->addCue(lid, 0, "Two");
+    ShowTree::Target t;
+    t.groups << g->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTree::Look fx = st->lookForPalette(pulse->id());
+    fx.fadeIn = 3000;
+    QVERIFY(st->setLayerLook(c1, l1, fx));
+    const quint32 rid = st->makeLayerReusable(c1, l1, "Back Wash");
+    const quint32 l2 = st->insertReusableLayer(c2, rid);
+    QVERIFY(l2 != ShowTree::invalidId());
+    QVERIFY(quiet("CUE-18"));                       // one fade, every use
+
+    // As an older build could save it: use 2's fade its own.
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+    QXmlStreamWriter w(&buffer);
+    st->saveXML(&w);
+    buffer.close();
+    QByteArray xml = buffer.data();
+    const int at = xml.indexOf(QStringLiteral("<Layer ID=\"%1\"").arg(l2).toUtf8());
+    const QByteArray was("FadeIn=\"3000\"");
+    const int fade = xml.indexOf(was, at);
+    QVERIFY(at >= 0 && fade > at);
+    xml.replace(fade, was.size(), "FadeIn=\"4000\"");
+    QXmlStreamReader rd(xml);
+    rd.readNextStartElement();
+    QVERIFY(st->loadXML(rd));
+    QVERIFY(fires("CUE-18"));
+    const ReviewFinding f = findings("CUE-18").first();
+    QCOMPARE(f.severity, ReviewFinding::Note);
+    QVERIFY2(f.message.contains("Back Wash") && f.message.contains("One") && f.message.contains("Two"),
+             qPrintable(f.message));
+    QCOMPARE(f.jump, QString("sharefades"));
+    QVERIFY(st->shareReusableFades(f.jumpData.first().toUInt()));
+    QVERIFY(quiet("CUE-18"));
 }
 
 /****************************************************************************
@@ -2169,6 +2302,30 @@ void ShowReview_Test::ven10()
     QVERIFY(v->removeVenue(QStringLiteral("Lincoln HS")));
     QVERIFY(fires("VEN-10"));               // a practice left, and no real venue
     QCOMPARE(findings("VEN-10").first().severity, ReviewFinding::Note);
+}
+
+void ShowReview_Test::ven11()
+{
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    QVERIFY(m_dir.isValid());
+    v->setShowFile(QDir(m_dir.path()).filePath("Tour.qlcc"), false);
+    QVERIFY(quiet("VEN-11"));                   // no roles: nothing to say
+    m_doc->showTree()->addProduction(QStringLiteral("Tour"));
+    const QString hall = v->addVenue(QStringLiteral("Grand Hall"));
+    QVERIFY(v->setActiveVenue(hall));
+    Fixture *front = par("Front 1", 0);
+    front->setOwner(RigOwner::House);
+    QVERIFY(HouseRole::fillRoles(m_doc, hall, { { HouseRole::Front, { front->id() } } }));
+    // Stage up has a light (Front); the house cues have none here.
+    QVERIFY(fires("VEN-11"));
+    const QList<ReviewFinding> f = findings("VEN-11");
+    QStringList said;
+    for (const ReviewFinding &x : f)
+        said << x.message;
+    QVERIFY2(said.filter(QStringLiteral("'Stage up'")).isEmpty(), qPrintable(said.join(QLatin1Char('\n'))));
+    QVERIFY2(said.filter(QStringLiteral("'House to half' lights nothing in Grand Hall")).size() == 1,
+             qPrintable(said.join(QLatin1Char('\n'))));
+    QCOMPARE(f.first().severity, ReviewFinding::Note);
 }
 
 void ShowReview_Test::cue12Vc()
@@ -2680,6 +2837,83 @@ void ShowReview_Test::mov13()
     QVERIFY(quiet("MOV-13"));
 }
 
+/* MOV-14: a 540 head out front whose pan zero faces away from the stage
+   has turn 0's seam on the stage. Fix: Centre the pan on the stage. */
+void ShowReview_Test::mov14()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->setGridUnits(MonitorProperties::Meters);
+    mp->setGridSize(QVector3D(10.0f, 6.0f, 8.0f));
+    Fixture *spot = mover(QStringLiteral("Spot 1"), 0);
+    Fixture *over = mover(QStringLiteral("Overhead"), 20);
+    Fixture *facing = mover(QStringLiteral("Facing it"), 40);
+    QVERIFY(spot != nullptr && over != nullptr && facing != nullptr);
+    mp->setFixturePosition(spot->id(), 0, 0, QVector3D(5000.0f, 12000.0f, 6.0f));
+    mp->setFixturePosition(over->id(), 0, 0, QVector3D(4000.0f, 3000.0f, 6.0f));
+    mp->setFixturePosition(facing->id(), 0, 0, QVector3D(3000.0f, 12000.0f, 6.0f));
+    FixtureRigProps rp = mp->fixtureRigProps(facing->id());
+    rp.panZeroDir = 180.0f;
+    mp->setFixtureRigProps(facing->id(), rp);
+
+    QVERIFY(fires("MOV-14"));
+    const QList<ReviewFinding> f = findings("MOV-14");
+    QCOMPARE(f.size(), 1);                  // not the one over the stage, not the one facing it
+    QCOMPARE(f.first().severity, ReviewFinding::Warning);
+    QCOMPARE(f.first().targets, QStringList() << QStringLiteral("fx:%1").arg(spot->id()));
+    QCOMPARE(f.first().jump, QStringLiteral("panturn"));
+    QCOMPARE(f.first().jumpData, QVariantList() << spot->id());
+    QVERIFY2(f.first().message.contains("Spot 1") && f.first().message.contains("pan seam is on the stage")
+             && f.first().message.contains("Centre the Pan on Stage (turn 1)")
+             && f.first().message.contains("pan turn 0"), qPrintable(f.first().message));
+
+    // The fix: the turn it proposes, and the finding is gone.
+    for (const QVariant &id : f.first().jumpData)
+        QVERIFY(PanTurn::centre(m_doc, id.toUInt()));
+    QCOMPARE(mp->fixtureRigProps(spot->id()).panTurn, 1);
+    QVERIFY(quiet("MOV-14"));
+    // Put back by hand (an undo): it says so again.
+    QVERIFY(PanTurn::setTurn(m_doc, spot->id(), 0));
+    QVERIFY(fires("MOV-14"));
+    QVERIFY(PanTurn::setTurn(m_doc, spot->id(), 1));
+    QVERIFY(quiet("MOV-14"));
+
+    /* No turn clears the stage (PadBench's front truss, 0.3 m inside a
+       24 x 20 ft grid): still said, with the best turn's help and the real
+       fix, its Facing. */
+    mp->setGridUnits(MonitorProperties::Feet);
+    mp->setGridSize(QVector3D(24.0f, 14.0f, 20.0f));
+    for (Fixture *fx : { over, facing })
+        mp->removeFixture(fx->id());
+    mp->setFixturePosition(spot->id(), 0, 0, QVector3D(2158.0f, 5796.0f, 4.5f));
+    QVERIFY(PanTurn::setTurn(m_doc, spot->id(), 0));
+    const PanTurn::Info in = PanTurn::info(m_doc, spot->id());
+    QVERIFY(in.crossesSeam() && in.improves() && in.proposalMargin < PanTurn::kClearDeg);
+    QVERIFY(fires("MOV-14"));
+    QString msg = findings("MOV-14").first().message;
+    QVERIFY2(msg.contains("helps") && msg.contains("no turn clears the stage")
+             && msg.contains("point the head's Facing toward the stage"), qPrintable(msg));
+    // On that best turn it is still said (nothing better to offer but Facing).
+    QVERIFY(PanTurn::centre(m_doc, spot->id()));
+    QVERIFY(fires("MOV-14"));
+    msg = findings("MOV-14").first().message;
+    QVERIFY2(msg.startsWith("Spot 1") && msg.contains("No turn clears the stage"), qPrintable(msg));
+
+    /* The fix in place (Show Review's Fix, no window): the Facing nearest its
+       own that lets a turn clear the stage, then that turn -- quiet. */
+    const float own = mp->fixtureRigProps(spot->id()).panZeroDir;
+    float room = 0.0f;
+    const float to = PanTurn::facingProposal(m_doc, spot->id(), &room);
+    QVERIFY2(room >= PanTurn::kClearDeg, qPrintable(QString("room %1").arg(room)));
+    QVERIFY(qAbs(to - own) > 1.0f);
+    rp = mp->fixtureRigProps(spot->id());
+    rp.panZeroDir = to;
+    mp->setFixtureRigProps(spot->id(), rp);
+    PanTurn::centre(m_doc, spot->id());
+    QVERIFY2(quiet("MOV-14"), qPrintable(findings("MOV-14").isEmpty() ? QString() : findings("MOV-14").first().message));
+    // A head that already clears: its own Facing back.
+    QCOMPARE(PanTurn::facingProposal(m_doc, spot->id()), to);
+}
+
 namespace
 {
 /** A cue layer lighting fixture @a f at @a dim (no position). */
@@ -2882,6 +3116,54 @@ void ShowReview_Test::pwr11()
     // A par through the same place is not a laser: a no-lasers zone leaves it alone.
     Fixture *p = par("Par 1", 20);
     QVERIFY(p != nullptr);
+}
+
+void ShowReview_Test::pwr13LaserInZone()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->setGridSize(QVector3D(10, 3, 8));
+    Fixture *l = laser("Laser 1", 0, QLCPhysical::LaserEmission, 10, QVector3D(5000, 2000, 5000), 20);
+    Fixture *p = par("Par 1", 20);
+    QVERIFY(l != nullptr && p != nullptr);
+    FixturePreviewItem item;
+    item.m_baseItem.m_position = QVector3D(5000, 2000, 5000);
+    mp->setFixtureProperties(p->id(), item);
+    const QVector3D at = RigHeads::fixtureCentre(m_doc, l->id());
+    // No zones: quiet.
+    QVERIFY(quiet("PWR-13"));
+    const quint32 zid = mp->addNoLightZone(at.x() - 1.0f, at.y() - 1.0f);
+    NoLightZone z = mp->noLightZone(zid);
+    z.name = QStringLiteral("Band");
+    z.width = 2.0f;
+    z.depth = 2.0f;
+    z.floorZ = at.z() - 1.0f;
+    z.height = 2.0f;
+    z.kind = NoLightZone::NoLasers;
+    mp->setNoLightZone(z);
+    // Inside: the laser, once; the par on the same spot is not a laser.
+    QVERIFY2(fires("PWR-13"), "a laser inside the zone");
+    QCOMPARE(findings("PWR-13").count(), 1);
+    const ReviewFinding f = findings("PWR-13").first();
+    QCOMPARE(f.severity, ReviewFinding::Warning);
+    QVERIFY(f.message.contains("Laser 1") && f.message.contains("Band"));
+    QVERIFY(f.targets.contains(QStringLiteral("fx:%1").arg(l->id())));
+    QVERIFY(f.targets.contains(QStringLiteral("zone:%1").arg(zid)));
+    QCOMPARE(f.jump, QStringLiteral("plot"));
+    QCOMPARE(f.jumpData.first().toUInt(), l->id());
+    // On the edge counts as inside.
+    z.x = at.x();
+    z.width = 1.0f;
+    mp->setNoLightZone(z);
+    QVERIFY2(fires("PWR-13"), "on the edge");
+    // Upstage of it: outside.
+    z.x = at.x() + 0.5f;
+    mp->setNoLightZone(z);
+    QVERIFY2(quiet("PWR-13"), "the zone moved off the laser");
+    // Above it: outside.
+    z.x = at.x() - 1.0f;
+    z.floorZ = at.z() + 0.5f;
+    mp->setNoLightZone(z);
+    QVERIFY2(quiet("PWR-13"), "the zone starts above the laser");
 }
 
 void ShowReview_Test::pwr11Mover()

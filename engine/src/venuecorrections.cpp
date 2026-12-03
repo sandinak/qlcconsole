@@ -30,12 +30,17 @@
 #include <cmath>
 
 #include "venuecorrections.h"
+#include "showtreecontroller.h"
+#include "houserole.h"
 #include "monitorproperties.h"
+#include "venueimport.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "stagetarget.h"
 #include "teachingsettings.h"
 #include "inputoutputmap.h"
+#include "networkroute.h"
+#include "fixturegroup.h"
 #include "fixture.h"
 #include "doc.h"
 
@@ -61,7 +66,18 @@ void writeTruth(QXmlStreamWriter &w, quint32 fid, const RigCalibration &c)
     w.writeAttribute(QStringLiteral("PanZero"), num(c.panZeroDir, 1));
     if (c.lensDeg > 0.0f)
         w.writeAttribute(QStringLiteral("Lens"), num(c.lensDeg, 1));
+    if (c.panTurn != RigCalibration::kTurnUnset)
+        w.writeAttribute(QStringLiteral("PanTurn"), QString::number(c.panTurn));
     w.writeEndElement();
+}
+
+/* A venue's pan turn: absent in a file from before turns were kept, when
+   the show's own turn stands (RigCalibration::kTurnUnset). */
+int readTurn(const QXmlStreamAttributes &a)
+{
+    bool ok = false;
+    const int k = a.value(QStringLiteral("PanTurn")).toInt(&ok);
+    return ok ? k : RigCalibration::kTurnUnset;
 }
 
 RigCalibration readTruth(const QXmlStreamAttributes &a)
@@ -71,6 +87,7 @@ RigCalibration readTruth(const QXmlStreamAttributes &a)
     c.tiltOffsetDeg = a.value(QStringLiteral("TiltOfs")).toFloat();
     c.panZeroDir = a.value(QStringLiteral("PanZero")).toFloat();
     c.lensDeg = a.value(QStringLiteral("Lens")).toFloat();
+    c.panTurn = readTurn(a);
     return c;
 }
 
@@ -102,10 +119,17 @@ VenueCorrections::VenueCorrections(Doc *doc, QObject *parent)
         else
             recordRig();
     });
+    // The house rig moved as a whole (lined up again): the views follow.
+    connect(m_rig, &VenueRig::houseMoved, this, &VenueCorrections::houseRigChanged);
     // A patch changed while a venue is applied is that room's (Q138).
     connect(m_rig, &VenueRig::patchEdited, this, [this]() {
         // Only a real change (a kept patch reconnecting is not one).
-        if (!m_writing && activeVenueData() != nullptr && m_rig->patchChanged(activeVenueData()->rig))
+        /* A venue made from another show: its universe's output is chosen
+           in Rig and Universes (or Keep This Patch), never taken from a patch
+           signal -- one fires mid-reconnect, before the patch has its target
+           back, and would keep an interface in place of the room's node. */
+        if (!m_writing && activeVenueData() != nullptr && !activeVenueData()->rig.room.isSet()
+            && m_rig->patchChanged(activeVenueData()->rig))
             keepPatch();
     });
 
@@ -123,6 +147,29 @@ VenueCorrections::VenueCorrections(Doc *doc, QObject *parent)
         connect(m_doc->monitorProperties(), &MonitorProperties::rigPropsChanged,
                 this, &VenueCorrections::syncStructure);
     }
+    /* A venue's turn that would have swung a head in Operate waited: on
+       now, in Design (review 0.4.10, M4). */
+    if (m_doc != nullptr)
+    {
+        connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode mode) {
+            if (mode == Doc::Design)
+            {
+                applyDeferredTurns();
+                if (m_roleBakeWaits)
+                {
+                    m_roleBakeWaits = false;
+                    if (m_doc->showTree() != nullptr)
+                        m_doc->showTree()->bake();
+                }
+            }
+        });
+        // Another show: nothing of this one's waits.
+        connect(m_doc, &Doc::clearing, this, [this]() {
+            m_roleBakeWaits = false;
+            m_deferredTurns.clear();
+            m_deferredLive.clear();
+        });
+    }
     // A fixture added while a venue is applied: its calibration is held too.
     if (m_doc != nullptr)
         connect(m_doc, &Doc::fixtureAdded, this, [this](quint32 fid) {
@@ -133,13 +180,16 @@ VenueCorrections::VenueCorrections(Doc *doc, QObject *parent)
 
 void VenueCorrections::onRigPropsChanged(quint32 fid)
 {
+    if (!m_writing)
+        noteHandTurn(fid);
     if (!isActive() || m_writing || m_held.contains(fid) || m_doc->fixture(fid) == nullptr)
         return;
     // A house fixture's calibration is part of its house-rig entry.
     if (houseByRig(fid))
         return;
     MonitorProperties *props = m_doc->monitorProperties();
-    const RigCalibration now = RigCalibration::of(props->fixtureRigProps(fid));
+    // A turn waiting for Design is the venue's, not the one on the rig.
+    const RigCalibration now = withDeferredTurn(fid, RigCalibration::of(props->fixtureRigProps(fid)));
     // A skipped correction (Q133) is not on the rig: compare with the base.
     const RigCalibration was = (hasCorrection(fid) && !needsFocus(fid)) ? correction(fid) : baseOf(fid);
     if (now == was)
@@ -197,7 +247,10 @@ void VenueCorrections::setShowFile(const QString &showFile, bool opened)
     {
         m_rigTimer->stop();
         recordRig();
-        if (m_rig->patchChanged(activeVenueData()->rig))
+        /* Not for a venue made from another show: its universe's output is
+           chosen in Rig and Universes, never taken from the Connections tab
+           by a save (a node tried at the office would go to the room). */
+        if (!activeVenueData()->rig.room.isSet() && m_rig->patchChanged(activeVenueData()->rig))
             keepPatch();
     }
     if (showFile == m_showFile)
@@ -462,6 +515,9 @@ QByteArray VenueCorrections::toXml(const QList<Venue> &venues, const QString &ac
             }
             if (c.lensDeg > 0.0f)
                 w.writeAttribute(QStringLiteral("Lens"), num(c.lensDeg, 1));
+            // Always (when known): absent means "the show's turn".
+            if (c.panTurn != RigCalibration::kTurnUnset)
+                w.writeAttribute(QStringLiteral("PanTurn"), QString::number(c.panTurn));
             w.writeEndElement();
         }
         for (auto it = v.trims.constBegin(); it != v.trims.constEnd(); ++it)
@@ -571,6 +627,7 @@ bool VenueCorrections::fromXml(const QByteArray &xml, QString *why)
                     if (c.fixedAim)
                         c.aimDown = a.value(QStringLiteral("AimDown")).toFloat();
                     c.lensDeg = a.value(QStringLiteral("Lens")).toFloat();
+                    c.panTurn = readTurn(a);
                     v.fixtures.insert(fid, c);
                     if (a.hasAttribute(QStringLiteral("Name")))
                         v.names.insert(fid, a.value(QStringLiteral("Name")).toString());
@@ -671,12 +728,17 @@ bool VenueCorrections::houseByRig(quint32 fid) const
     return m_rig->isVenueFixture(fid) && !isPracticeActive();
 }
 
-void VenueCorrections::updateReserved()
+QSet<quint32> VenueCorrections::reservedIds() const
 {
     QSet<quint32> ids;
     for (const Venue &v : m_venues)
         ids += v.rig.fixtureIds();
-    m_rig->setReservedIds(ids);
+    return ids;
+}
+
+void VenueCorrections::updateReserved()
+{
+    m_rig->setReservedIds(reservedIds());
 }
 
 VenueCorrections::Venue *VenueCorrections::activeVenueData()
@@ -741,7 +803,18 @@ bool VenueCorrections::keepPatch(QString *why)
             *why = tr("No venue is applied.");
         return false;
     }
-    v->rig.patch = m_rig->currentPatch();
+    if (v->rig.room.isSet())
+    {
+        /* A venue made from another show owns its own universe only: the
+           tour's universes keep the show's patch (VENUE_FROM_SHOW.md section 6). */
+        const quint32 u = v->rig.room.universe;
+        v->rig.patch.clear();
+        v->rig.patch.insert(u, m_rig->currentPatch().value(u));
+    }
+    else
+    {
+        v->rig.patch = m_rig->currentPatch();
+    }
     v->modified = QDateTime::currentDateTime();
     emit houseRigChanged();
     return save(why);
@@ -806,6 +879,31 @@ QStringList VenueCorrections::venueNames() const
     for (const Venue &v : m_venues)
         out << v.name;
     return out;
+}
+
+QString VenueCorrections::roomReached() const
+{
+    QString found;
+    for (const Venue &v : m_venues)
+    {
+        bool reached = false;
+        for (auto it = v.rig.patch.constBegin(); it != v.rig.patch.constEnd() && !reached; ++it)
+            for (const Universe::OfflinePatch &p : it.value())
+            {
+                const QString target = NetworkRoute::targetFromParameters(p.params);
+                if (!target.isEmpty() && NetworkRoute::checkRoute(target).kind == NetworkRoute::Reached)
+                {
+                    reached = true;
+                    break;
+                }
+            }
+        if (!reached)
+            continue;
+        if (!found.isEmpty())
+            return QString();       // two rooms answer: not clear
+        found = v.name;
+    }
+    return found;
 }
 
 bool VenueCorrections::hasVenue(const QString &name) const
@@ -894,12 +992,46 @@ bool VenueCorrections::setActiveVenue(const QString &name)
         return false;
     if (name == m_active)
         return true;
+    // Each head's pan turn as it was: a venue that turns one says so.
+    MonitorProperties *props = m_doc != nullptr ? m_doc->monitorProperties() : nullptr;
+    QHash<quint32, int> turnsBefore;
+    if (props != nullptr)
+        for (auto it = props->fixtureRigPropsMap().constBegin(); it != props->fixtureRigPropsMap().constEnd(); ++it)
+            turnsBefore.insert(it.key(), it.value().panTurn);
     unapply();
     m_active = name;
     // Chosen just now: the room it is.
     m_confirmed = !name.isEmpty();
     apply();
+    /* In Operate a turn waits for Design (writeRig()): said, so the
+       person knows why the head has not gone round. */
+    if (!m_deferredTurns.isEmpty())
+        emit note(tr("%n head(s) keep their pan turn until the show is in Design: changing it "
+                     "now would swing the beam a whole turn round live.", "", int(m_deferredTurns.size())));
+    m_turnChanges.clear();
+    if (props != nullptr)
+        for (auto it = turnsBefore.constBegin(); it != turnsBefore.constEnd(); ++it)
+        {
+            const int now = props->fixtureRigProps(it.key()).panTurn;
+            if (now != it.value())
+                m_turnChanges << TurnChange{ it.key(), it.value(), now };
+        }
     save();
+    /* The house roles (docs/design/VENUE_ROLES_DATUM.md section 3) are
+       filled by another room now: a standard cue baked while one was
+       empty here plans its layer on this room's lights. */
+    /* Never re-planned under a running show: in Operate it waits for
+       Design, as a venue's turns do (the layers already on the rig play on
+       whoever fills their role now; only a role that was empty when the
+       cue was planned waits). */
+    if (HouseRole::hasRoles(m_doc) && m_doc->showTree() != nullptr)
+    {
+        HouseRole::keepHouseOnly(m_doc);
+        if (m_doc->mode() == Doc::Operate)
+            m_roleBakeWaits = true;
+        else
+            m_doc->showTree()->bake();
+    }
     emit activeVenueChanged(m_active);
     emit correctionsChanged();
     return true;
@@ -927,9 +1059,28 @@ void VenueCorrections::writeRig(quint32 fid, const RigCalibration &c)
 {
     MonitorProperties *props = m_doc->monitorProperties();
     FixtureRigProps rp = props->fixtureRigProps(fid);
-    if (RigCalibration::of(rp) == c)
+    /* A venue kept before pan turns were: the show's own turn, not the one
+       the venue applied before this left on the rig. */
+    RigCalibration with = c;
+    if (with.panTurn == RigCalibration::kTurnUnset)
+        with.panTurn = baseOf(fid).panTurn;
+    /* Never a swing in Operate (review 0.4.10, M4): every head is live
+       there, and another turn takes its beam the whole way round. The turn
+       waits for Design (applyDeferredTurns()); the rest goes on now. */
+    if (m_doc->mode() == Doc::Operate && with.panTurn != rp.panTurn)
+    {
+        m_deferredTurns.insert(fid, with.panTurn);
+        m_deferredLive.insert(fid, rp.panTurn);
+        with.panTurn = rp.panTurn;
+    }
+    else
+    {
+        m_deferredTurns.remove(fid);
+        m_deferredLive.remove(fid);
+    }
+    if (RigCalibration::of(rp) == with && rp.panTurn == with.panTurn)
         return;
-    c.applyTo(rp);
+    with.applyTo(rp);
     // Its own writes are not edits to record.
     const bool was = m_writing;
     m_writing = true;
@@ -937,12 +1088,74 @@ void VenueCorrections::writeRig(quint32 fid, const RigCalibration &c)
     m_writing = was;
 }
 
+void VenueCorrections::noteHandTurn(quint32 fid)
+{
+    if (!m_deferredTurns.contains(fid) || m_doc == nullptr || m_doc->monitorProperties() == nullptr)
+        return;
+    MonitorProperties *props = m_doc->monitorProperties();
+    if (props->fixtureRigProps(fid).panTurn == m_deferredLive.value(fid))
+        return;     // something else changed: the turn still waits
+    /* Turned on purpose (Fixture Properties after its question, the plot):
+       the latest choice. With a venue applied it is recorded as any
+       change is (onRigPropsChanged); with none it is the show's own. */
+    m_deferredTurns.remove(fid);
+    m_deferredLive.remove(fid);
+    if (!isActive())
+        props->clearShowTurn(fid);
+}
+
+RigCalibration VenueCorrections::withDeferredTurn(quint32 fid, RigCalibration c) const
+{
+    if (m_deferredTurns.contains(fid))
+        c.panTurn = m_deferredTurns.value(fid);
+    return c;
+}
+
+void VenueCorrections::applyDeferredTurns()
+{
+    if (m_deferredTurns.isEmpty() || m_doc == nullptr || m_doc->monitorProperties() == nullptr)
+        return;
+    MonitorProperties *props = m_doc->monitorProperties();
+    const QHash<quint32, int> waiting = m_deferredTurns;
+    m_deferredTurns.clear();
+    m_deferredLive.clear();
+    m_turnChanges.clear();
+    const bool was = m_writing;
+    m_writing = true;
+    for (auto it = waiting.constBegin(); it != waiting.constEnd(); ++it)
+    {
+        // No venue: the head is the show's again, live and saved alike.
+        if (!isActive())
+            props->clearShowTurn(it.key());
+        if (m_doc->fixture(it.key()) == nullptr)
+            continue;
+        FixtureRigProps rp = props->fixtureRigProps(it.key());
+        if (rp.panTurn == it.value())
+            continue;
+        m_turnChanges << TurnChange{ it.key(), rp.panTurn, it.value() };
+        rp.panTurn = it.value();
+        props->setFixtureRigProps(it.key(), rp);
+    }
+    m_writing = was;
+    if (!m_turnChanges.isEmpty())
+        emit note(tr("In Design now: %n head(s) took the pan turn %1 keeps.", "", int(m_turnChanges.size()))
+                      .arg(m_active.isEmpty() ? tr("the show") : m_active));
+}
+
 void VenueCorrections::ensureBase(quint32 fid)
 {
     MonitorProperties *props = m_doc != nullptr ? m_doc->monitorProperties() : nullptr;
     if (props == nullptr || !isActive() || props->hasCalibrationBase(fid) || houseByRig(fid))
         return;
-    props->setCalibrationBase(fid, RigCalibration::of(props->fixtureRigProps(fid)));
+    /* The show's own turn, never a venue's still on the live head (a venue
+       left in Operate): the base holds it from here (M-A). */
+    RigCalibration base = RigCalibration::of(props->fixtureRigProps(fid));
+    if (props->hasShowTurn(fid))
+    {
+        base.panTurn = props->showTurn(fid);
+        props->clearShowTurn(fid);
+    }
+    props->setCalibrationBase(fid, base);
 }
 
 RigCalibration VenueCorrections::baseOf(quint32 fid) const
@@ -950,7 +1163,11 @@ RigCalibration VenueCorrections::baseOf(quint32 fid) const
     MonitorProperties *props = m_doc->monitorProperties();
     if (props->hasCalibrationBase(fid))
         return props->calibrationBase(fid);
-    return RigCalibration::of(props->fixtureRigProps(fid));
+    RigCalibration c = RigCalibration::of(props->fixtureRigProps(fid));
+    // A venue's turn still on the live head is not the show's (M-A).
+    if (props->hasShowTurn(fid))
+        c.panTurn = props->showTurn(fid);
+    return c;
 }
 
 void VenueCorrections::apply()
@@ -1149,8 +1366,14 @@ void VenueCorrections::unapply()
     }
     for (quint32 fid : props->calibrationBaseFixtures())
     {
+        const RigCalibration base = props->calibrationBase(fid);
         if (m_doc->fixture(fid) != nullptr)
-            writeRig(fid, props->calibrationBase(fid));
+            writeRig(fid, base);
+        /* Left in Operate, the venue's turn stays on the live head until
+           Design (writeRig()): the show's own is kept apart, so a save --
+           or a show closed before Design -- writes the show's turn (M-A). */
+        if (m_deferredTurns.contains(fid))
+            props->setShowTurn(fid, base.panTurn);
         props->clearCalibrationBase(fid);
     }
     const bool was = m_writing;
@@ -1172,7 +1395,13 @@ bool VenueCorrections::record(quint32 fid, QString *why)
         return recordRig(why);
     MonitorProperties *props = m_doc->monitorProperties();
     ensureBase(fid);
-    const RigCalibration now = RigCalibration::of(props->fixtureRigProps(fid));
+    // A turn waiting for Design is the venue's, not the one on the rig.
+    RigCalibration now = withDeferredTurn(fid, RigCalibration::of(props->fixtureRigProps(fid)));
+    /* A venue pins only a turn it chose (review 0.4.10, M4): one changed
+       while it was applied differs from the show's own. The show's own
+       turn is not kept (kTurnUnset), so it stands when the show's changes. */
+    if (now.panTurn == props->calibrationBase(fid).panTurn)
+        now.panTurn = RigCalibration::kTurnUnset;
     for (Venue &v : m_venues)
     {
         if (v.name != m_active)
@@ -1343,7 +1572,11 @@ bool VenueCorrections::hasCorrection(quint32 fid) const
 
 RigCalibration VenueCorrections::correction(quint32 fid) const
 {
-    return venue(m_active).fixtures.value(fid);
+    RigCalibration c = venue(m_active).fixtures.value(fid);
+    // Kept before pan turns were: the show's own turn stands.
+    if (c.panTurn == RigCalibration::kTurnUnset)
+        c.panTurn = baseOf(fid).panTurn;
+    return c;
 }
 
 int VenueCorrections::correctionCount() const
@@ -1365,6 +1598,8 @@ void VenueCorrections::reset()
     m_unknown.clear();
     m_active.clear();
     m_needsFocus.clear();
+    m_deferredTurns.clear();
+    m_deferredLive.clear();
     m_showFile.clear();
     if (had)
         emit activeVenueChanged(QString());
@@ -1399,6 +1634,216 @@ QString VenueCorrections::addVenueFrom(const QString &name, const QString &from)
     save();
     emit venuesChanged();
     return n;
+}
+
+/*****************************************************************************
+ * A new venue from another show (docs/design/VENUE_FROM_SHOW.md)
+ *****************************************************************************/
+
+QString VenueCorrections::addVenueFromShow(const QString &name, const VenueRig::Data &rig, QString *why)
+{
+    const QString n = name.trimmed();
+    if (n.isEmpty() || hasVenue(n))
+    {
+        if (why != nullptr)
+            *why = n.isEmpty() ? tr("The venue needs a name.")
+                               : tr("\342\200\234%1\342\200\235 is already a venue.").arg(n);
+        return QString();
+    }
+    Venue v;
+    v.name = n;
+    v.created = v.modified = QDateTime::currentDateTime();
+    v.rig = rig;
+    m_venues << v;
+    updateReserved();
+    if (!save(why))
+        return QString();
+    emit venuesChanged();
+    return n;
+}
+
+bool VenueCorrections::setRoomOutput(const QString &name, const QList<Universe::OfflinePatch> &output,
+                                     QString *why)
+{
+    for (Venue &v : m_venues)
+    {
+        if (v.name != name)
+            continue;
+        if (!v.rig.room.isSet())
+        {
+            if (why != nullptr)
+                *why = tr("%1 has no universe of its own.").arg(name);
+            return false;
+        }
+        const quint32 u = v.rig.room.universe;
+        v.rig.patch.insert(u, output);
+        v.modified = QDateTime::currentDateTime();
+        if (name == m_active && m_rig->isApplied())
+        {
+            const bool was = m_writing;
+            m_writing = true;
+            m_rig->putPatch(u, output);
+            m_writing = was;
+        }
+        emit houseRigChanged();
+        emit correctionsChanged();
+        return save(why);
+    }
+    if (why != nullptr)
+        *why = tr("There is no venue called %1.").arg(name);
+    return false;
+}
+
+bool VenueCorrections::setDatum(const QString &name, const VenueRig::Datum &datum, QString *why)
+{
+    Venue *v = nullptr;
+    for (Venue &each : m_venues)
+        if (each.name == name)
+            v = &each;
+    if (v == nullptr)
+    {
+        if (why != nullptr)
+            *why = tr("There is no venue called %1.").arg(name);
+        return false;
+    }
+    if (v->rig.datum == datum)
+        return true;
+    const bool applied = name == m_active && m_rig->isApplied();
+    if (applied)
+        recordRig();    // the house rig as it is, in the room's own coordinates, first
+    v->rig.datum = datum;
+    v->modified = QDateTime::currentDateTime();
+    if (applied)
+    {
+        const bool wasModified = m_doc != nullptr && m_doc->isModified();
+        const bool was = m_writing;
+        m_writing = true;
+        m_rig->lineUp(datum);
+        m_writing = was;
+        // Lining up a room is the venue's, never an edit to the show.
+        if (!wasModified && m_doc->isModified())
+            m_doc->resetModified();
+    }
+    emit houseRigChanged();
+    emit correctionsChanged();
+    return save(why);
+}
+
+QString VenueCorrections::roomFile(const QString &name) const
+{
+    const QString from = venue(name).rig.room.from;
+    if (from.isEmpty())
+        return QString();
+    QStringList where;
+    if (QFileInfo(from).isAbsolute())
+        where << from;
+    if (!m_showFile.isEmpty())
+        where << QFileInfo(m_showFile).absoluteDir().filePath(QFileInfo(from).fileName());
+    for (const QString &path : where)
+        if (QFileInfo::exists(path))
+            return path;
+    return QString();
+}
+
+bool VenueCorrections::lineUpRoom(const QString &name, const QString &path, QString *why)
+{
+    if (!hasVenue(name))
+    {
+        if (why != nullptr)
+            *why = tr("There is no venue called %1.").arg(name);
+        return false;
+    }
+    const QString file = path.isEmpty() ? roomFile(name) : path;
+    if (file.isEmpty())
+    {
+        if (why != nullptr)
+            *why = tr("The room's show file (%1) is not beside this show: choose it.")
+                       .arg(venue(name).rig.room.from);
+        return false;
+    }
+    VenueImport::Source src;
+    if (!VenueImport::read(file, src, why))
+        return false;
+    VenueRig::Datum dt = VenueImport::datum(src, m_doc);
+    if (!dt.isSet())
+    {
+        if (why != nullptr)
+            *why = tr("%1 has no plot to line the room up by.").arg(QFileInfo(file).fileName());
+        return false;
+    }
+    // What a newer build kept inside the datum stays, and so does a drape
+    // measured on site in front of the same piece.
+    const VenueRig::Datum was = venue(name).rig.datum;
+    dt.unknown = was.unknown;
+    if (was.isSet() && was.piece == dt.piece)
+    {
+        dt.downstage = was.downstage;
+        dt.drape += was.downstage;
+    }
+    return setDatum(name, dt, why);
+}
+
+bool VenueCorrections::undoVenueFromShow(const QString &name, const QString &previous)
+{
+    if (!hasVenue(name))
+        return false;
+    removeVenue(name);
+    if (!previous.isEmpty() && previous != name && hasVenue(previous))
+        setActiveVenue(previous);
+    return true;
+}
+
+int VenueCorrections::matchRoomGroups(const QString &name, const QMap<int, quint32> &matches)
+{
+    Venue *v = nullptr;
+    for (Venue &each : m_venues)
+        if (each.name == name)
+            v = &each;
+    if (v == nullptr || matches.isEmpty())
+        return 0;
+    const bool applied = name == m_active && m_rig->isApplied();
+    const bool wasModified = m_doc != nullptr && m_doc->isModified();
+    if (applied)
+        recordRig();    // what is on the rig now, first
+    QList<VenueRig::Fill> held;
+    QList<VenueRig::Fill> filled;
+    for (int i = 0; i < v->rig.room.groups.size(); ++i)
+    {
+        VenueRig::Fill f = v->rig.room.groups.at(i);
+        const FixtureGroup *g = matches.contains(i) && m_doc != nullptr ? m_doc->fixtureGroup(matches.value(i))
+                                                                        : nullptr;
+        if (g == nullptr)
+        {
+            held << f;
+            continue;
+        }
+        f.group = g->id();
+        f.groupName = g->name();
+        filled << f;
+    }
+    if (filled.isEmpty())
+        return 0;
+    v->rig.room.groups = held;
+    v->modified = QDateTime::currentDateTime();
+    if (applied)
+    {
+        const bool was = m_writing;
+        m_writing = true;
+        for (VenueRig::Fill &f : filled)
+            m_rig->putFill(f);
+        m_writing = was;
+        // A venue's fill is not an edit to the show (its file writes only the tour heads).
+        if (!wasModified && m_doc->isModified())
+            m_doc->resetModified();
+        recordRig();    // the fills, as the groups now hold them
+    }
+    else
+    {
+        v->rig.fills += filled;
+    }
+    save();
+    emit houseRigChanged();
+    return int(filled.size());
 }
 
 QString VenueCorrections::lastVenue() const

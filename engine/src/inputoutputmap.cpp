@@ -31,6 +31,7 @@
 #include <qmath.h>
 
 #include "inputoutputmap.h"
+#include "iodeferral.h"
 #include <QTimer>
 #include "patchundo.h"
 #include "qlcinputchannel.h"
@@ -106,11 +107,15 @@ InputOutputMap::InputOutputMap(const Doc *doc, quint32 universes)
 
     m_patchUndo = new PatchUndo(this, this);
     m_grandMaster = new GrandMaster(this);
+    /* The one dispatch point: show listeners hear input without the desk's
+       controls (first connection, so before any raw listener). */
+    connect(this, &InputOutputMap::inputValueChanged, this, &InputOutputMap::slotDispatchInput);
     for (quint32 i = 0; i < universes; i++)
         addUniverse();
 
     connect(doc->ioPluginCache(), SIGNAL(pluginConfigurationChanged(QLCIOPlugin*)),
             this, SLOT(slotPluginConfigurationChanged(QLCIOPlugin*)));
+
     connect(doc->masterTimer(), SIGNAL(beat()), this, SLOT(slotMasterTimerBeat()));
 
     /* Kept offline patches reconnect by themselves when their network shows
@@ -126,6 +131,15 @@ InputOutputMap::InputOutputMap(const Doc *doc, quint32 universes)
 
 InputOutputMap::~InputOutputMap()
 {
+    // The closing-frame source handed to the plugins points here.
+    if (m_doc != NULL && m_doc->ioPluginCache() != NULL)
+    {
+        foreach (QLCIOPlugin *plugin, m_doc->ioPluginCache()->plugins())
+        {
+            if (plugin != NULL)
+                plugin->clearClosingFrameSource(this);
+        }
+    }
     removeAllUniverses();
     delete m_grandMaster;
     delete m_beatTime;
@@ -166,8 +180,13 @@ bool InputOutputMap::applyBlackout(bool blackout)
                 op->setBlackout(blackout);
         }
 
-        const QByteArray postGM = universe->postGMValues()->mid(0, universe->usedChannels());
-        universe->dumpOutput(postGM, true);
+        /* S0, every send: under the frame lock, the Show-only channels
+           through the builder. In Blind, Blackout still sends (on and off):
+           the frame from before Blind, the Show-only channels at safe. */
+        if (universe->inhibitOutput())
+            universe->sendHeld();
+        else
+            universe->sendCurrent();
     }
 
     return true;
@@ -177,8 +196,11 @@ bool InputOutputMap::setBlackout(bool blackout)
 {
     // GUI entry (blackout button / menu): the caller does NOT hold
     // m_universeMutex, so take it here to serialise with the MasterTimer tick.
+    // The frames Blackout sends (sendCurrent/sendHeld -> writeUniverse) are
+    // written here, under the lock: IODeferral defers opens and closes only.
     bool changed;
     {
+        IODeferral io;
         QMutexLocker locker(&m_universeMutex);
         changed = applyBlackout(blackout);
     }
@@ -214,22 +236,38 @@ bool InputOutputMap::setOutputInhibited(bool inhibit)
         return false;
 
     m_outputInhibited = inhibit;
+    /* Show only (R7-4): Blind ending starts a new session (OutputRuleKeeper)
+       before anything is sent -- a GO taken in Blind was checked on
+       screen; it needs a GO again to fire. */
+    if (inhibit == false)
+        emit outputResuming();
 
     // GUI entry only: take m_universeMutex to serialise the universe iteration
     // and the dumpOutput() calls with the MasterTimer tick (which holds the same
     // lock via claimUniverses), so we never touch a universe's output or the
-    // array concurrently with the tick / a structural change.
+    // array concurrently with the tick / a structural change. The frames it
+    // sends are written under the lock (IODeferral defers opens and closes,
+    // not frame writes).
     {
+        IODeferral io;
         QMutexLocker locker(&m_universeMutex);
         foreach (Universe *universe, m_universeArray)
         {
             universe->setInhibitOutput(inhibit);
+            // ...and its Show-only channels at safe in what goes out now.
+            if (inhibit == false && universe->showOnlyLive() && universe->showOnlyChannelCount() > 0)
+                universe->cutShowOnly();
 
             // Push the current values through immediately: while inhibited
-            // dumpOutput() is a no-op (rig goes dark); when resuming, this forces
-            // the plugins to catch up to the latest look right away.
-            const QByteArray postGM = universe->postGMValues()->mid(0, universe->usedChannels());
-            universe->dumpOutput(postGM, true);
+            // dumpOutput() is a no-op (the rig keeps the frame from before);
+            // when resuming, this forces the plugins to catch up to the
+            // latest look right away. R8-6: entering Blind, a universe with
+            // Show-only channels sends one frame with them at safe -- what
+            // the rig keeps through Blind.
+            if (inhibit && universe->showOnlyChannelCount() > 0)
+                universe->sendHeld();
+            else
+                universe->sendCurrent();
         }
     }
 
@@ -260,6 +298,7 @@ quint32 InputOutputMap::maxUniverses()
 bool InputOutputMap::addUniverse(quint32 id)
 {
     {
+        IODeferral io;
         QMutexLocker locker(&m_universeMutex);
         Universe *uni = NULL;
 
@@ -289,15 +328,24 @@ bool InputOutputMap::addUniverse(quint32 id)
             while (id > universesCount())
             {
                 uni = new Universe(universesCount(), m_grandMaster);
+                // In Blind: inhibited from its first frame, as the others are.
+                uni->setInhibitOutput(m_outputInhibited);
+                uni->setLoadHold(m_loadHold);
                 connect(uni, SIGNAL(universeWritten(quint32,QByteArray)), this, SIGNAL(universeWritten(quint32,QByteArray)));
+                watchShowOnly(uni);
                 m_universeArray.append(uni);
             }
         }
 
         /* Woken each frame by MasterTimer::timerTick() itself, not through
-           the GUI thread's event loop (see there). */
+           the GUI thread's event loop (see there). Created while Blind is on
+           (added, or recreated by a show loaded in Blind): inhibited from
+           its first frame, matching the others. */
         uni = new Universe(id, m_grandMaster);
+        uni->setInhibitOutput(m_outputInhibited);
+        uni->setLoadHold(m_loadHold);
         connect(uni, SIGNAL(universeWritten(quint32,QByteArray)), this, SIGNAL(universeWritten(quint32,QByteArray)));
+        watchShowOnly(uni);
         m_universeArray.append(uni);
     }
 
@@ -308,6 +356,7 @@ bool InputOutputMap::addUniverse(quint32 id)
 bool InputOutputMap::removeUniverse(int index)
 {
     {
+        IODeferral io;      // its patches closed after the claim
         QMutexLocker locker(&m_universeMutex);
 
         if (index < 0 || index >= m_universeArray.count())
@@ -329,6 +378,7 @@ bool InputOutputMap::removeUniverse(int index)
 
 bool InputOutputMap::removeAllUniverses()
 {
+    IODeferral io;      // their patches closed after the claim
     QMutexLocker locker(&m_universeMutex);
     qDeleteAll(m_universeArray);
     m_universeArray.clear();
@@ -387,7 +437,10 @@ void InputOutputMap::setUniversePassthrough(int index, bool enable)
 {
     if (index < 0 || index >= m_universeArray.count())
         return;
+    if (m_universeArray.at(index)->passthrough() == enable)
+        return;
     m_universeArray.at(index)->setPassthrough(enable);
+    emit universePassthroughChanged(quint32(index));
 }
 
 bool InputOutputMap::getUniversePassthrough(int index)
@@ -429,6 +482,19 @@ QList<Universe *> InputOutputMap::universes() const
     return m_universeArray;
 }
 
+QList<Universe *> InputOutputMap::universesSnapshot()
+{
+    // tryLock, not lock: the claim is not recursive, and the tick that
+    // holds it may be the caller. Briefly waited for otherwise.
+    if (m_universeMutex.tryLock(200))
+    {
+        const QList<Universe *> copy = m_universeArray;
+        m_universeMutex.unlock();
+        return copy;
+    }
+    return m_universeArray;
+}
+
 Universe *InputOutputMap::universe(quint32 id)
 {
     for (int i = 0; i < m_universeArray.size(); i++)
@@ -440,19 +506,27 @@ Universe *InputOutputMap::universe(quint32 id)
 
 QList<Universe*> InputOutputMap::claimUniverses()
 {
+    /* A patch change made under the claim (a Show-only hold, said
+       directly) reaches its device once the claim is let go. */
+    const bool outer = IODeferral::begin();
     m_universeMutex.lock();
+    m_claimDeferral = outer;
     return m_universeArray;
 }
 
 void InputOutputMap::releaseUniverses(bool changed)
 {
     m_universeChanged = changed;
+    const bool outer = m_claimDeferral;
+    m_claimDeferral = false;
     m_universeMutex.unlock();
+    IODeferral::end(outer);
 }
 
 void InputOutputMap::resetUniverses()
 {
     {
+        IODeferral io;
         QMutexLocker locker(&m_universeMutex);
         for (int i = 0; i < m_universeArray.size(); i++)
             m_universeArray.at(i)->reset();
@@ -538,9 +612,37 @@ uchar InputOutputMap::grandMasterValue()
 
 void InputOutputMap::flushInputs()
 {
+    IODeferral io;
     QMutexLocker locker(&m_universeMutex);
     foreach (Universe *universe, m_universeArray)
         universe->flushInput();
+}
+
+int InputOutputMap::resolveInputUid(const QStringList &lines, const QString &uid, quint32 hint)
+{
+    /* The line the patch asked for, when it carries that name: two boards of
+       one model are two lines of one name, and the second must not open the
+       first (found 2026-11-25 by the surface simulator). */
+    if (hint < quint32(lines.count()) && lines.at(int(hint)) == uid)
+        return int(hint);
+    // A name only (stock QLC+ 4, an old show): the first line of it.
+    const int first = lines.indexOf(uid);
+    if (first != -1)
+        return first;
+    /* "Name #N": the N-th (from 2) line of that name, for a caller that
+       knows which of several it means. Never written to a show. */
+    const int hash = uid.lastIndexOf(QStringLiteral(" #"));
+    bool ok = false;
+    const int nth = hash > 0 ? uid.mid(hash + 2).toInt(&ok) : 0;
+    if (ok && nth >= 1)
+    {
+        const QString name = uid.left(hash);
+        int seen = 0;
+        for (int i = 0; i < lines.count(); i++)
+            if (lines.at(i) == name && ++seen == nth)
+                return i;
+    }
+    return -1;
 }
 
 bool InputOutputMap::setInputPatch(quint32 universe, const QString &pluginName,
@@ -553,6 +655,23 @@ bool InputOutputMap::setInputPatch(quint32 universe, const QString &pluginName,
         qWarning() << Q_FUNC_INFO << "Universe" << universe << "out of bounds.";
         return false;
     }
+
+    /* What the patch there read and has not delivered yet goes out first,
+       with the patch as it was -- its device's roles -- before it is
+       replaced or let go: a stop press in flight still counts (board
+       Q253, requirement D). Here, with no lock held: the receivers take
+       m_universeMutex (see the note before inputPatchChanged below). And
+       before the IODeferral below: whatever those values make the
+       receivers do reaches the old patch's device as it is, not after the
+       change. */
+    if (InputPatch *before = m_universeArray.at(universe)->inputPatch())
+        before->deliverNow();
+
+    /* The device closed and opened after the universes are let go: a
+       controller whose reader stopped answering waits there (up to
+       HIDDevice::kReaderStopMs), and a device the system never answers
+       for -- never with every universe's DMX output held. */
+    IODeferral io;
 
     /* Patched by hand to one device (or unpatched): a controller slot gives
        way, unless that device is one of its own. */
@@ -581,12 +700,11 @@ bool InputOutputMap::setInputPatch(quint32 universe, const QString &pluginName,
 
     if (!inputUID.isEmpty() && plugin != NULL)
     {
-        QStringList inputs = plugin->inputs();
-        int lIdx = inputs.indexOf(inputUID);
+        const int lIdx = resolveInputUid(plugin->inputs(), inputUID, input);
         if (lIdx != -1)
         {
             qDebug() << "[IOMAP] Found match on input by name on universe" << universe << "-" << input << "vs" << lIdx;
-            input = lIdx;
+            input = quint32(lIdx);
         }
         else
         {
@@ -626,11 +744,12 @@ bool InputOutputMap::setInputPatch(quint32 universe, const QString &pluginName,
        and anything there that takes m_universeMutex (Blackout, a re-patch)
        would lock up the GUI. */
     locker.unlock();
+    const bool opened = io.finish();
     if (ip != NULL && currProfile != ip->profile())
         emit profileChanged(universe, ip->profileName());
     emit inputPatchChanged(universe);
 
-    return true;
+    return opened;
 }
 
 bool InputOutputMap::setInputProfile(quint32 universe, const QString &profileName)
@@ -644,7 +763,15 @@ bool InputOutputMap::setInputProfile(quint32 universe, const QString &profileNam
 
     InputPatch *currInPatch = m_universeArray.at(universe)->inputPatch();
     if (currInPatch != NULL)
+    {
+        const QLCInputProfile *was = currInPatch->profile();
         currInPatch->set(profile(profileName));
+        /* A profile chosen on its own (Connections, the patch editor) is a
+           profile change too: the PMJ overlay and the Control surfaces
+           hub find the board by it. */
+        if (currInPatch->profile() != was)
+            emit profileChanged(universe, currInPatch->profileName());
+    }
 
     /* if no input patch is set, then setting a profile is useless,
        but there's no reason to cause an error here */
@@ -653,8 +780,26 @@ bool InputOutputMap::setInputProfile(quint32 universe, const QString &profileNam
 
 bool InputOutputMap::setOutputPatch(quint32 universe, const QString &pluginName,
                                     const QString &outputUID, quint32 output,
-                                    bool isFeedback, int index)
+                                    bool isFeedback, int index,
+                                    const QMap<QString, QVariant> &params)
 {
+    /* The bookkeeping under the universe claim, the device calls (the old
+       line's closing frame and close, the new one's open and target) after
+       it: a DMX interface that does not answer while it is opened or
+       closed (a USB hub wedged by a device re-enumerating) never stops the
+       other universes' output. The patch sends nothing until its calls
+       have run. (A frame write that hangs is not covered: iodeferral.h.) */
+    IODeferral io;
+    const bool done = patchOutput(universe, pluginName, outputUID, output, isFeedback, index, params);
+    return io.finish() && done;
+}
+
+bool InputOutputMap::patchOutput(quint32 universe, const QString &pluginName,
+                                 const QString &outputUID, quint32 output,
+                                 bool isFeedback, int index,
+                                 const QMap<QString, QVariant> &params)
+{
+    m_lastPatchRefusal.clear();
     /* Check that the universe that we're doing mapping for is valid */
     if (universe >= universesCount())
     {
@@ -664,6 +809,30 @@ bool InputOutputMap::setOutputPatch(quint32 universe, const QString &pluginName,
 
     QMutexLocker locker(&m_universeMutex);
     QLCIOPlugin *plugin = m_doc->ioPluginCache()->plugin(pluginName);
+    /* N1 (outputpatch.h): a universe with Show-only fixtures has no output
+       but a network DMX one -- open or waiting for its interface. */
+    const bool hasUID = outputUID.isEmpty() == false && outputUID != KOutputNone;
+    if (isFeedback == false && plugin != NULL && (output != QLCIOPlugin::invalidLine() || hasUID)
+        && m_universeArray.at(universe)->showOnlyChannelCount() > 0)
+    {
+        const QString refusal = showOnlyRefusal(plugin, hasUID ? outputUID : plugin->outputs().value(int(output)),
+                                                output);
+        if (refusal.isEmpty() == false)
+        {
+            m_lastPatchRefusal = refusal;
+            qWarning() << "[IOMAP] universe" << universe + 1 << "not patched:" << m_lastPatchRefusal;
+            return false;
+        }
+    }
+    /* Review 10 M2: a plugin whose lines go away under it (a USB device
+       unplugged, a rescan) asks this for each open output's closing frame
+       before it lets go of it. */
+    if (plugin != NULL && isFeedback == false)
+        plugin->setClosingFrameSource([this](quint32 uni, QByteArray &frame) {
+            const QList<Universe *> ua = universesSnapshot();
+            return uni < quint32(ua.size()) && ua.at(int(uni)) != NULL
+                   && ua.at(int(uni))->closingFrame(frame, false);
+        }, this);
 
     // An explicit (re)patch or unpatch replaces any feedback kept offline.
     if (isFeedback)
@@ -717,7 +886,17 @@ bool InputOutputMap::setOutputPatch(quint32 universe, const QString &pluginName,
                OutputPatch::setPending(). */
             qDebug() << "[IOMAP] No interface match for output on universe" << universe
                       << "- keeping" << outputUID << "as pending rather than trusting index" << output;
-            return m_universeArray.at(universe)->setOutputPatchPending(plugin, outputUID, index);
+        {
+            Universe *pu = m_universeArray.at(universe);
+            // The line it asked for kept, written back as it was.
+            if (pu->setOutputPatchPending(plugin, outputUID, index, output) == false)
+                return false;
+            // Its target kept with it, for when it opens (review 12 F7).
+            for (auto it = params.constBegin(); it != params.constEnd(); ++it)
+                if (OutputPatch *pop = pu->outputPatch(index))
+                    pop->setPluginParameter(it.key(), it.value());
+            return true;
+        }
         }
         else
         {
@@ -728,21 +907,38 @@ bool InputOutputMap::setOutputPatch(quint32 universe, const QString &pluginName,
 
     if (isFeedback == false)
     {
+        /* F4 (outputpatch.h): not by hand onto an interface a held laser
+           universe is cabled to. */
+        if (plugin != NULL && output != QLCIOPlugin::invalidLine())
+        {
+            Universe *ru = m_universeArray.at(universe);
+            const QString why = reservedWhy(plugin, output, index >= 0 && index < ru->outputPatchesCount()
+                                                            ? ru->outputPatch(index) : NULL);
+            if (why.isEmpty() == false)
+            {
+                m_lastPatchRefusal = why;
+                qWarning() << "[IOMAP] universe" << universe + 1 << "not patched:" << why;
+                return false;
+            }
+        }
         /* Patching by hand onto a line that is not on a rig network: keep the
            patch, open nothing (see transmitGateActive()). */
         if (plugin != NULL && output != QLCIOPlugin::invalidLine() && transmitGateActive())
         {
             const QString lineName = plugin->outputs().value(int(output));
-            QMap<QString, QVariant> params;
+            QMap<QString, QVariant> lineParams;
             Universe *uni = m_universeArray.at(universe);
             if (NetworkRoute::isAddressIdentity(lineName) == false && index < uni->outputPatchesCount()
                 && uni->outputPatch(index) != NULL)
-                params = uni->outputPatch(index)->getPluginParameters();
-            const QString reason = transmitHoldReason(lineName, params, plugin);
+                lineParams = uni->outputPatch(index)->getPluginParameters();
+            const QString reason = transmitHoldReason(lineName, lineParams, plugin);
             if (reason.isEmpty() == false && lineName.isEmpty() == false)
             {
                 holdOutputPatch(universe, index, plugin, lineName, output,
                                 NetworkRoute::networkForLine(lineName), reason);
+                for (auto it = params.constBegin(); it != params.constEnd(); ++it)
+                    if (OutputPatch *hop = m_universeArray.at(universe)->outputPatch(index))
+                        hop->setPluginParameter(it.key(), it.value());
                 QTimer::singleShot(0, this, [this]() {
                     emit offlinePatchesChanged();
                     noteTransmitGateStatus();
@@ -750,7 +946,7 @@ bool InputOutputMap::setOutputPatch(quint32 universe, const QString &pluginName,
                 return true;
             }
         }
-        return m_universeArray.at(universe)->setOutputPatch(plugin, output, index);
+        return m_universeArray.at(universe)->setOutputPatch(plugin, output, index, params);
     }
     else
         return m_universeArray.at(universe)->setFeedbackPatch(plugin, output);
@@ -808,8 +1004,10 @@ QList<InputOutputMap::DanglingPatch> InputOutputMap::danglingOutputPatches() con
                 bad.pluginName = patch->pluginName();
                 bad.line = 0;
                 bad.availableLines = 0;
-                bad.missingInterface = patch->outputName();
-                bad.heldReason = patch->heldReason();
+                // F3: "line N of <plugin>", never "None"; a hold says why.
+                bad.missingInterface = patch->deviceText();
+                bad.heldReason = patch->heldReason().isEmpty() && patch->holdKind() == OutputPatch::HeldReserved
+                               ? patch->reconnectHeld() : patch->heldReason();
                 problems << bad;
                 continue;
             }
@@ -856,7 +1054,8 @@ QList<InputOutputMap::DanglingPatch> InputOutputMap::danglingOutputPatches() con
 }
 
 int InputOutputMap::resolveSavedLine(QLCIOPlugin *plugin, bool output, const QString &uid,
-                                     const QString &network, const QString &target) const
+                                     const QString &network, const QString &target,
+                                     quint32 savedLine) const
 {
     if (plugin == NULL)
         return -1;
@@ -891,6 +1090,12 @@ int InputOutputMap::resolveSavedLine(QLCIOPlugin *plugin, bool output, const QSt
         return -1;
     }
 
+    /* H5 (outputpatch.h): a name more than one line carries (two of one
+       model with no serial) resolves to the saved line number when that
+       line carries it, else to the first, as stock does. */
+    if (lines.count(uid) > 1 && savedLine != UINT_MAX && savedLine < quint32(lines.count())
+        && lines.at(int(savedLine)) == uid)
+        return int(savedLine);
     const int idx = lines.indexOf(uid);
     if (idx != -1)
         return idx;
@@ -905,6 +1110,8 @@ void InputOutputMap::loadPatch(quint32 universe, const Universe::OfflinePatch &p
 
     if (patch.plugin.isEmpty() || patch.plugin == KOutputNone || patch.plugin == KInputNone)
         return;
+
+    IODeferral io;      // opened after the claims below (iodeferral.h)
 
     const bool hasIdentity = patch.uid.isEmpty() == false && patch.uid != KOutputNone;
     if (hasIdentity == false && patch.line == QLCIOPlugin::invalidLine())
@@ -923,10 +1130,13 @@ void InputOutputMap::loadPatch(quint32 universe, const Universe::OfflinePatch &p
     }
 
     int line = int(patch.line);
+    const bool showOnly = uni->showOnlyChannelCount() > 0;
+    QString keptWhy;
     if (hasIdentity)
     {
         line = resolveSavedLine(plugin, patch.tag != Universe::InputPatchTag, patch.uid,
-                                patch.network, NetworkRoute::targetFromParameters(patch.params));
+                                patch.network, NetworkRoute::targetFromParameters(patch.params),
+                                patch.line);
     }
     else
     {
@@ -943,6 +1153,44 @@ void InputOutputMap::loadPatch(quint32 universe, const Universe::OfflinePatch &p
             const QString target = NetworkRoute::targetFromParameters(patch.params);
             line = (target.isEmpty() && patch.network.isEmpty())
                  ? -1 : NetworkRoute::resolve(lines, QString(), patch.network, target).line;
+        }
+        /* A patch kept by where it goes, not by this computer's interface (a
+           venue's room output, "Art-Net node 10.0.0.20",
+           docs/design/VENUE_FROM_SHOW.md): with nothing here reaching it now
+           (no cable yet, a late address) it is kept offline and tried again
+           by retryOfflinePatches(), never dropped. */
+        if (patch.tag == Universe::OutputPatchTag
+            && NetworkRoute::targetFromParameters(patch.params).isEmpty() == false
+            && (line < 0 || line >= lines.count()))
+        {
+            qDebug() << "[IOMAP] universe" << universe + 1 << patch.plugin << "to"
+                     << NetworkRoute::targetFromParameters(patch.params) << "- nothing here reaches it: kept offline";
+            uni->addOfflinePatch(patch);
+            return;
+        }
+    }
+    /* N1/N3 on load (outputpatch.h), as far as the Show-only fixtures are
+       known by now (recheckPatchesAfterLoad() does the rest): never an
+       output but a network DMX one -- kept pending, said. F4: nothing else
+       onto an interface a held laser universe is cabled to. */
+    OutputPatch::HoldKind keptKind = OutputPatch::NotHeld;
+    const QString showOnlyWhy = patch.tag == Universe::OutputPatchTag && showOnly
+            ? showOnlyRefusal(plugin, hasIdentity ? patch.uid : plugin->outputs().value(line), patch.line)
+            : QString();
+    if (showOnlyWhy.isEmpty() == false)
+    {
+        keptWhy = showOnlyWhy;
+        keptKind = OutputPatch::HeldShowOnly;
+        line = -1;
+    }
+    else if (patch.tag == Universe::OutputPatchTag && line >= 0)
+    {
+        keptWhy = reservedWhy(plugin, quint32(line), NULL);
+        if (keptWhy.isEmpty() == false)
+        {
+            // By name later, as any pending patch; by number with none.
+            keptKind = hasIdentity ? OutputPatch::NotHeld : OutputPatch::HeldReserved;
+            line = -1;
         }
     }
     if (line < 0)
@@ -997,7 +1245,17 @@ void InputOutputMap::loadPatch(quint32 universe, const Universe::OfflinePatch &p
             if (line < 0)
             {
                 QMutexLocker locker(&m_universeMutex);
-                uni->setOutputPatchPending(plugin, patch.uid, index, patch.line, patch.network);
+                // F3: held with only a line number saved -- by that number.
+                const bool byNumber = hasIdentity == false && keptKind != OutputPatch::NotHeld;
+                uni->setOutputPatchPending(plugin, byNumber ? QString() : patch.uid, index, patch.line,
+                                           patch.network, byNumber);
+                if (OutputPatch *kop = uni->outputPatch(index))
+                {
+                    if (keptKind != OutputPatch::NotHeld)
+                        kop->markHold(keptKind, keptWhy);
+                    else if (keptWhy.isEmpty() == false)
+                        kop->setReconnectHeld(keptWhy);
+                }
             }
             else if (holdReason.isEmpty() == false)
             {
@@ -1010,7 +1268,15 @@ void InputOutputMap::loadPatch(quint32 universe, const Universe::OfflinePatch &p
             }
             else
             {
-                setOutputPatch(universe, patch.plugin, QString(), quint32(line), false, index);
+                /* Opened aimed, in one step (review 21, V1: a venue switch,
+                   a config import): never on the plugin's default target
+                   first, whose closing frame the first parameter's
+                   retarget sent there. */
+                setOutputPatch(universe, patch.plugin, QString(), quint32(line), false, index, patch.params);
+                // Its saved number, for the check once the show is read.
+                if (OutputPatch *lop = uni->outputPatch(index))
+                    if (lop->isPatched())
+                        lop->setLoadedLine(patch.line);
             }
             if (OutputPatch *op = outputPatch(universe, index))
             {
@@ -1061,44 +1327,114 @@ bool InputOutputMap::hasOfflinePatches() const
 
 int InputOutputMap::retryOfflinePatches()
 {
+    IODeferral io;      // each reopened after the claim (iodeferral.h)
     int reconnected = 0;
+
+    /* Review 17: the patches held off a reserved interface first (F4) --
+       one that shared its line before comes back there, as stock -- then
+       everything else, which then sees them where they are. */
+    for (int phase = 0; phase < 2; phase++)
+    {
+        for (quint32 i = 0; i < universesCount(); i++)
+        {
+            Universe *uni = m_universeArray.at(i);
+
+            for (int o = 0; o < uni->outputPatchesCount(); o++)
+            {
+                OutputPatch *op = uni->outputPatch(o);
+                if (op == NULL || op->isPending() == false
+                    || (phase == 0) != (op->holdKind() == OutputPatch::HeldReserved))
+                    continue;
+                QLCIOPlugin *plugin = op->plugin();
+                const QMap<QString, QVariant> params = op->getPluginParameters();
+                // N1: only a network DMX output while the universe has Show-only fixtures.
+                if (uni->showOnlyChannelCount() > 0)
+                {
+                    const QString refusal = showOnlyRefusal(plugin, op->outputName(), op->pendingLine());
+                    if (refusal.isEmpty() == false)
+                    {
+                        if (op->showOnlyHold() == false)
+                            op->markHold(OutputPatch::HeldShowOnly, refusal);
+                        continue;
+                    }
+                }
+                QString note;
+                int line = -1;
+                if (op->pendingByNumber() || op->holdKind() == OutputPatch::HeldReserved)
+                {
+                    // F3, F4: back by its number.
+                    if (plugin != NULL && op->pendingLine() < quint32(plugin->outputs().count()))
+                        line = int(op->pendingLine());
+                }
+                else if (op->fromShowOnlyHold() && op->sharedLine() && plugin != NULL
+                         && op->heldOnLine() < quint32(plugin->outputs().count())
+                         && plugin->outputs().value(int(op->heldOnLine())) == op->outputName())
+                {
+                    /* Review 18-19: a former laser universe that shared its
+                       line comes back on the very line it was open on, like
+                       the others there -- only while that line still names
+                       its device; else by name, as stock. */
+                    line = int(op->heldOnLine());
+                }
+                else
+                    line = resolveSavedLine(plugin, true, op->outputName(), op->pendingNetwork(),
+                                            NetworkRoute::targetFromParameters(params), op->pendingLine());
+                // F4: nothing onto an interface a held laser universe is cabled to.
+                if (line >= 0)
+                {
+                    note = reservedWhy(plugin, quint32(line), op);
+                    if (note.isEmpty() == false)
+                        line = -1;
+                }
+                /* F4: back by number, never onto a line another patch has --
+                   unless it shared that line before it was held (stock). */
+                if (line >= 0 && op->holdKind() == OutputPatch::HeldReserved && op->sharedLine() == false
+                    && lineUsedByAnother(plugin, quint32(line), op))
+                {
+                    note = tr("Waiting for %1").arg(op->deviceText());
+                    line = -1;
+                }
+                /* Its lasers gone (N4): as stock, by name -- but a name other
+                   lines carry too is not taken while another patch is on it
+                   (nobody can tell those interfaces apart). */
+                if (line >= 0 && op->fromShowOnlyHold() && op->sharedLine() == false && plugin != NULL
+                    && plugin->outputs().count(plugin->outputs().value(line)) > 1
+                    && lineUsedByAnother(plugin, quint32(line), op))
+                    line = -1;
+                if (line < 0)
+                {
+                    if (note.isEmpty() && op->fromShowOnlyHold())
+                        note = tr("Waiting for %1").arg(op->deviceText());
+                    // A stale reason goes with the reservation that gave it.
+                    op->setReconnectHeld(note);
+                    /* Nothing reaches its network. With the gate on and this
+                       machine on no rig network at all, that IS being held. */
+                    QString why;
+                    if (rigGateActive() && isNetworkOutput(op->outputName(), params)
+                        && onRigNetwork() == false)
+                        why = tr("this machine is not on the rig network");
+                    op->setHeldReason(why);
+                    continue;
+                }
+                const QString reason = plugin == NULL ? QString()
+                        : transmitHoldReason(plugin->outputs().value(line), params, plugin);
+                if (reason.isEmpty() == false)
+                {
+                    op->setHeldReason(reason);
+                    continue;
+                }
+                qDebug() << "[IOMAP] universe" << i + 1 << "output" << op->outputName()
+                         << "reconnected on line" << line;
+                QMutexLocker locker(&m_universeMutex);
+                uni->resolveOutputPatch(o, quint32(line));
+                reconnected++;
+            }
+        }
+    }
 
     for (quint32 i = 0; i < universesCount(); i++)
     {
         Universe *uni = m_universeArray.at(i);
-
-        for (int o = 0; o < uni->outputPatchesCount(); o++)
-        {
-            OutputPatch *op = uni->outputPatch(o);
-            if (op == NULL || op->isPending() == false)
-                continue;
-            const QMap<QString, QVariant> params = op->getPluginParameters();
-            const int line = resolveSavedLine(op->plugin(), true, op->outputName(),
-                    op->pendingNetwork(), NetworkRoute::targetFromParameters(params));
-            if (line < 0)
-            {
-                /* Nothing reaches its network. With the gate on and this
-                   machine on no rig network at all, that IS being held. */
-                QString why;
-                if (rigGateActive() && isNetworkOutput(op->outputName(), params)
-                    && onRigNetwork() == false)
-                    why = tr("this machine is not on the rig network");
-                op->setHeldReason(why);
-                continue;
-            }
-            const QString reason = op->plugin() == NULL ? QString()
-                    : transmitHoldReason(op->plugin()->outputs().value(line), params, op->plugin());
-            if (reason.isEmpty() == false)
-            {
-                op->setHeldReason(reason);
-                continue;
-            }
-            qDebug() << "[IOMAP] universe" << i + 1 << "output" << op->outputName()
-                     << "reconnected on line" << line;
-            QMutexLocker locker(&m_universeMutex);
-            op->resolvePending(quint32(line));
-            reconnected++;
-        }
 
         /* One at a time, re-reading the list after each: reconnecting an
            input or feedback patch clears that kind's kept entries, which
@@ -1117,14 +1453,57 @@ int InputOutputMap::retryOfflinePatches()
                 if (plugin == NULL)
                     continue;
                 const bool hasIdentity = rec.uid.isEmpty() == false && rec.uid != KOutputNone;
-                const int line = hasIdentity
+                int line = hasIdentity
                         ? resolveSavedLine(plugin, rec.tag != Universe::InputPatchTag, rec.uid,
-                                           rec.network, NetworkRoute::targetFromParameters(rec.params))
+                                           rec.network, NetworkRoute::targetFromParameters(rec.params),
+                                           rec.line)
                         : int(rec.line);
+                /* Kept by where it goes (loadPatch()): back only once a line
+                   here reaches it. */
+                const QString target = NetworkRoute::targetFromParameters(rec.params);
+                if (hasIdentity == false && rec.tag == Universe::OutputPatchTag && target.isEmpty() == false)
+                {
+                    const QStringList outs = plugin->outputs();
+                    if (line >= 0 && line < outs.count() && NetworkRoute::isAddressIdentity(outs.at(line)))
+                        line = NetworkRoute::resolve(outs, QString(), rec.network, target).line;
+                    if (line >= outs.count())
+                        line = -1;
+                }
+                /* An input back by its name: never onto a device another
+                   patch follows (two pads of one name: that pad stays its
+                   universe's); the next line of the name, if one is free
+                   (round-5 review). */
+                auto usable = [&](int l) {
+                    const quint64 id = plugin->inputDeviceId(quint32(l));
+                    if (inputDeviceFollowed(plugin, id, NULL) || (id != 0 && rec.notTheDevice.contains(id)))
+                        return false;
+                    /* Nor one of those re-enumerated where it was since (a
+                       sleep, a port's power cycle): still not the pad that
+                       went (round-7 review). */
+                    for (quint64 here : rec.notTheDevice)
+                        if (id != 0 && plugin->inputDeviceReplacement(here) == id)
+                            return false;
+                    return true;
+                };
+                if (line >= 0 && rec.tag == Universe::InputPatchTag && usable(line) == false)
+                {
+                    /* Not a device that was here when it went (a spare of
+                       that name, on charge), nor one another patch follows:
+                       the pad plugged back (round-6 review). */
+                    const QStringList names = plugin->inputs();
+                    line = -1;
+                    for (int l = 0; l < names.size() && line < 0; ++l)
+                        if (names.at(l) == rec.uid && usable(l))
+                            line = l;
+                }
                 if (line < 0)
                     continue;
+                /* Reopened on the line chosen here (two lines of one name
+                   resolve to the saved line number when it carries it). */
+                Universe::OfflinePatch chosen = rec;
+                chosen.line = quint32(line);
                 uni->removeOfflinePatch(k);
-                loadPatch(i, rec);
+                loadPatch(i, chosen);
                 reconnected++;
                 if (rec.tag == Universe::InputPatchTag && uni->inputPatch() != NULL)
                     emit inputDeviceConnected(i, rec.plugin, rec.uid.isEmpty()
@@ -1135,6 +1514,7 @@ int InputOutputMap::retryOfflinePatches()
         }
     }
 
+    io.finish();
     if (reconnected > 0)
         emit offlinePatchesChanged();
 
@@ -1410,10 +1790,14 @@ void InputOutputMap::pushTransmitNetworks()
 
 int InputOutputMap::applyTransmitGate()
 {
-    pushTransmitNetworks();
-
+    /* Review 10 H2: the patches are held first -- each held line is sent
+       its closing frame (OutputPatch::closeLine()) -- and only then are
+       the plugins told the networks: a plugin's own transmit hold (Art-Net,
+       E1.31, WLED) would drop that frame, and the node keep the laser on. */
     const bool active = transmitGateActive();
     int held = 0;
+    IODeferral io;      // closing frames and closes after the claim
+
     for (quint32 u = 0; u < universesCount(); u++)
     {
         Universe *uni = m_universeArray.at(u);
@@ -1445,6 +1829,10 @@ int InputOutputMap::applyTransmitGate()
             held++;
         }
     }
+    // Each held line's closing frame on the wire before the plugins hold it.
+    io.finish();
+
+    pushTransmitNetworks();
 
     if (held > 0)
         emit offlinePatchesChanged();
@@ -1755,6 +2143,9 @@ void InputOutputMap::followInputDevices(QLCIOPlugin *plugin)
 {
     const QStringList lines = plugin->inputs();
     bool kept = false;
+    /* Moved or gone, each closed and opened after the claim: a reader that
+       stopped answering waits up to HIDDevice::kReaderStopMs there. */
+    IODeferral io;
 
     for (quint32 i = 0; i < universesCount(); i++)
     {
@@ -1766,7 +2157,32 @@ void InputOutputMap::followInputDevices(QLCIOPlugin *plugin)
             continue;   // a controller slot: applyInputSlots() follows it
 
         const QString device = ip->inputUID();
-        const int line = lines.indexOf(device);
+        /* The device it opened, by its id where the plugin gives one: two
+           pads of one name are told apart (a Linux joystick has no
+           location), so a pad renumbered when one before it went is
+           followed, not the first of that name (board Q253's fourth
+           review). Gone, or no id: by name, as ever. */
+        int line = -1;
+        if (const quint64 id = ip->deviceId())
+        {
+            for (int l = 0; l < lines.size() && line < 0; ++l)
+                if (plugin->inputDeviceId(quint32(l)) == id)
+                    line = l;
+            /* Its device is gone. Re-enumerated where it was (the plugin
+               says which device replaced it): follow that one -- a pad
+               lost and a new one, on its own universe (the engine sees the
+               id change). Never by name: another pad of that name on the
+               line, a spare on charge, is not the pad that went (round-6
+               review). Else gone: kept offline, and the pad plugged back
+               reopens it. */
+            if (line < 0)
+                if (const quint64 again = plugin->inputDeviceReplacement(id))
+                    for (int l = 0; l < lines.size() && line < 0; ++l)
+                        if (plugin->inputDeviceId(quint32(l)) == again)
+                            line = l;
+        }
+        else
+            line = lines.indexOf(device);
         if (line == int(ip->input()))
             continue;   // where it was: reconnect() below is enough
 
@@ -1790,6 +2206,10 @@ void InputOutputMap::followInputDevices(QLCIOPlugin *plugin)
         rec.plugin = plugin->name();
         rec.uid = device;
         rec.line = ip->input();
+        // The devices here as it went: none of them is the one that went.
+        for (int l = 0; l < lines.size(); ++l)
+            if (const quint64 here = plugin->inputDeviceId(quint32(l)))
+                rec.notTheDevice.insert(here);
         rec.profile = ip->profileName();
         rec.hidProfile = ip->hidProfileName();
         rec.params = ip->getPluginParameters();
@@ -1798,9 +2218,297 @@ void InputOutputMap::followInputDevices(QLCIOPlugin *plugin)
         kept = true;
         emit inputDeviceDisconnected(i, rec.plugin, device);
     }
+    io.finish();
 
     if (kept)
         emit offlinePatchesChanged();
+}
+
+bool InputOutputMap::hasFreeInputDevice(QLCIOPlugin *plugin, const QString &name) const
+{
+    if (plugin == NULL)
+        return false;
+    const QStringList lines = plugin->inputs();
+    for (int l = 0; l < lines.size(); ++l)
+    {
+        if (lines.at(l) != name)
+            continue;
+        const quint64 id = plugin->inputDeviceId(quint32(l));
+        bool taken = false;
+        for (Universe *uni : m_universeArray)
+        {
+            const InputPatch *p = uni->inputPatch();
+            if (p != NULL && p->plugin() == plugin && (id != 0 ? p->deviceId() == id : p->input() == quint32(l)))
+                taken = true;
+        }
+        if (taken == false)
+            return true;
+    }
+    return false;
+}
+
+bool InputOutputMap::inputDeviceFollowed(const QLCIOPlugin *plugin, quint64 id, const InputPatch *except) const
+{
+    if (id == 0)
+        return false;
+    for (Universe *uni : m_universeArray)
+    {
+        const InputPatch *p = uni->inputPatch();
+        if (p != NULL && p != except && p->plugin() == plugin && p->deviceId() == id)
+            return true;
+    }
+    return false;
+}
+
+QString InputOutputMap::networkOnlyText(const QString &device)
+{
+    // N1's words, everywhere it refuses or holds.
+    return tr("Lasers, foggers and flame need a network output in this version — Art-Net, sACN "
+              "(E1.31) or WLED: %1 can't send to them. Patch this universe to one of those, or take "
+              "the Show-only rule off.").arg(device);
+}
+
+QString InputOutputMap::reservedText(const QString &device, const QString &universe, const QString &output)
+{
+    // F4's words, everywhere it refuses or holds.
+    return tr("Kept off %1: it is cabled to %2's lasers, which need a network output. Remove the %3 "
+              "output from %2 to free it.").arg(device, universe, output);
+}
+
+QString InputOutputMap::showOnlyRefusal(QLCIOPlugin *plugin, const QString &lineName, quint32 line)
+{
+    /* N1: a universe with Show-only fixtures sends only over Art-Net, sACN
+       or WLED (review 16) -- to any target, this computer's own (a
+       visualiser) too. */
+    if (plugin == NULL || plugin->isNetworkDmxOutput())
+        return QString();
+    return networkOnlyText(OutputPatch::deviceText(plugin, line, lineName));
+}
+
+QString InputOutputMap::reservedWhy(const QLCIOPlugin *plugin, quint32 line, const OutputPatch *except) const
+{
+    /* F4: the interface a universe held by N2/N3 was held off -- by name,
+       every line of that name; by number when it had none (F3). */
+    if (plugin == NULL || plugin->isNetworkDmxOutput() || line == QLCIOPlugin::invalidLine())
+        return QString();
+    const QString name = const_cast<QLCIOPlugin *>(plugin)->outputs().value(int(line));
+    for (quint32 u = 0; u < universesCount(); u++)
+    {
+        const Universe *uni = m_universeArray.at(u);
+        for (int o = 0; o < uni->outputPatchesCount(); o++)
+        {
+            const OutputPatch *op = uni->outputPatch(o);
+            /* Review 17: only while its universe still has Show-only
+               fixtures -- never one with none left. */
+            if (op == NULL || op == except || op->plugin() != plugin || op->showOnlyHold() == false
+                || op->isPending() == false || uni->showOnlyChannelCount() == 0)
+                continue;
+            const bool mine = op->pendingByNumber() ? op->pendingLine() == line
+                                                    : (name.isEmpty() == false && name == op->outputName());
+            if (mine)
+                return reservedText(op->deviceText(), uni->name(),
+                                    plugin->linesAreHardware() ? tr("USB") : plugin->name());
+        }
+    }
+    return QString();
+}
+
+QString InputOutputMap::outputPatchRefusal(quint32 universe, const QString &pluginName, quint32 line,
+                                           int index) const
+{
+    if (universe >= universesCount() || m_doc == NULL || m_doc->ioPluginCache() == NULL)
+        return QString();
+    QLCIOPlugin *plugin = m_doc->ioPluginCache()->plugin(pluginName);
+    if (plugin == NULL || line == QLCIOPlugin::invalidLine())
+        return QString();
+    const Universe *uni = m_universeArray.at(universe);
+    if (uni->showOnlyChannelCount() > 0)
+    {
+        const QString refusal = showOnlyRefusal(plugin, plugin->outputs().value(int(line)), line);
+        if (refusal.isEmpty() == false)
+            return refusal;
+    }
+    return reservedWhy(plugin, line, index >= 0 && index < uni->outputPatchesCount()
+                                     ? uni->outputPatch(index) : NULL);
+}
+
+void InputOutputMap::watchShowOnly(Universe *uni)
+{
+    /* N2: the first Show-only fixture on a universe holds its hardware
+       patches -- after every mark of that change (beginShowOnlyMarks()),
+       and not during a show load (recheckPatchesAfterLoad(), N3). Direct,
+       unclaimed: a mark can come from code that holds the universe claim;
+       the hold takes the frame lock only. */
+    connect(uni, &Universe::showOnlyStarted, this, [this, uni]() {
+        if (m_showOnlyMarks > 0)
+            m_showOnlyMarked.insert(uni->id());
+        else if (m_loadHold == false)
+            holdShowOnlyOutputs(uni, false);
+    }, Qt::DirectConnection);
+    /* N4: none left on it -- at once, its holds are plain pending (by
+       name, H5) and reserve nothing any more (review 17); they come back on
+       the retry, queued: the rules can be rebuilt under the universe claim,
+       which reopening takes. */
+    connect(uni, &Universe::showOnlyEnded, this, [this, uni]() {
+        for (int o = 0; o < uni->outputPatchesCount(); o++)
+            if (OutputPatch *op = uni->outputPatch(o))
+                if (op->showOnlyHold())
+                    op->releaseShowOnlyHold();
+        QMetaObject::invokeMethod(this, [this]() {
+            if (hasOfflinePatches())
+                retryOfflinePatches();
+        }, Qt::QueuedConnection);
+    }, Qt::DirectConnection);
+}
+
+void InputOutputMap::beginShowOnlyMarks()
+{
+    m_showOnlyMarks++;
+}
+
+void InputOutputMap::endShowOnlyMarks()
+{
+    if (m_showOnlyMarks == 0 || --m_showOnlyMarks > 0)
+        return;
+    const QSet<quint32> marked = m_showOnlyMarked;
+    m_showOnlyMarked.clear();
+    if (m_loadHold)
+        return;     // N3 checks them once the show is read
+    for (quint32 u : marked)
+        if (u < universesCount() && m_universeArray.at(u)->showOnlyChannelCount() > 0)
+            holdShowOnlyOutputs(m_universeArray.at(u), false);
+}
+
+void InputOutputMap::holdShowOnlyOutputs(Universe *universe, bool fromLoad)
+{
+    /* N2/N3: each output of a universe with Show-only fixtures that is not
+       a network DMX output is held. N2 waits on the line it was open on;
+       N3 on its saved one. On a line other patches share too (review 17,
+       at runtime as on load): they are held first (F4, the plugin only
+       forgets them), then this universe's closing frame -- its whole
+       frame, the Show-only channels at safe -- goes out and is flushed,
+       and only then is the line closed. */
+    bool held = false;
+    for (int o = 0; o < universe->outputPatchesCount(); o++)
+    {
+        OutputPatch *op = universe->outputPatch(o);
+        if (op == NULL || op->plugin() == NULL)
+            continue;
+        QLCIOPlugin *plugin = op->plugin();
+        if (op->isPatched())
+        {
+            const quint32 line = op->output();
+            const QString why = showOnlyRefusal(plugin, plugin->outputs().value(int(line)), line);
+            if (why.isEmpty())
+                continue;
+            /* Only a line that is not a network DMX output gets here (N1:
+               showOnlyRefusal() is the plugin allow-list). Every other
+               universe on it is held first (F4, only forgotten there). */
+            bool shared = false;
+            const QString kept = reservedText(op->deviceText(), universe->name(),
+                                              plugin->linesAreHardware() ? tr("USB") : plugin->name());
+            for (quint32 u = 0; u < universesCount(); u++)
+            {
+                Universe *other = m_universeArray.at(u);
+                for (int k = 0; k < other->outputPatchesCount(); k++)
+                {
+                    OutputPatch *q = other->outputPatch(k);
+                    if (q == NULL || q == op || q->plugin() != plugin || q->isPatched() == false
+                        || q->output() != line)
+                        continue;
+                    q->hold(OutputPatch::HeldReserved, kept, false, false, UINT_MAX, true);
+                    shared = true;
+                }
+            }
+            /* Then this universe: its closing frame, flushed, then closed.
+               Shared before: it comes back there by number once its lasers
+               are gone. */
+            op->hold(OutputPatch::HeldShowOnly, why, true, true, fromLoad ? op->loadedLine() : UINT_MAX, shared);
+            held = true;
+        }
+        else if (op->isPending() && op->showOnlyHold() == false)
+        {
+            const QString why = showOnlyRefusal(plugin, op->outputName(), op->pendingLine());
+            if (why.isEmpty())
+                continue;
+            op->markHold(OutputPatch::HeldShowOnly, why);
+            held = true;
+        }
+    }
+    if (held)
+        emit offlinePatchesChanged();
+}
+
+void InputOutputMap::setLoadHold(bool hold)
+{
+    m_loadHold = hold;
+    IODeferral io;
+    QMutexLocker locker(&m_universeMutex);
+    foreach (Universe *uni, m_universeArray)
+        uni->setLoadHold(hold);
+}
+
+int InputOutputMap::recheckPatchesAfterLoad()
+{
+    /* N3: the I/O map is read before the fixtures, so while a show loads
+       its patches resolve without knowing which universes have Show-only
+       fixtures. Once it is read -- before the first frame goes out
+       (setLoadHold()) -- each of their outputs that is not a network DMX
+       one is held, waiting on its saved line; then (F4) any other output
+       the load opened onto an interface those reserve. */
+    int held = 0;
+    for (quint32 u = 0; u < universesCount(); u++)
+    {
+        Universe *uni = m_universeArray.at(u);
+        if (uni->showOnlyChannelCount() == 0)
+            continue;
+        for (int o = 0; o < uni->outputPatchesCount(); o++)
+        {
+            const OutputPatch *op = uni->outputPatch(o);
+            if (op != NULL && op->plugin() != NULL && op->plugin()->isNetworkDmxOutput() == false
+                && op->showOnlyHold() == false)
+                held++;
+        }
+        holdShowOnlyOutputs(uni, true);
+    }
+    for (quint32 u = 0; u < universesCount(); u++)
+    {
+        Universe *uni = m_universeArray.at(u);
+        if (uni->showOnlyChannelCount() > 0)
+            continue;
+        for (int o = 0; o < uni->outputPatchesCount(); o++)
+        {
+            OutputPatch *op = uni->outputPatch(o);
+            if (op == NULL || op->isPatched() == false)
+                continue;
+            const QString why = reservedWhy(op->plugin(), op->output(), op);
+            if (why.isEmpty())
+                continue;
+            const bool shared = lineUsedByAnother(op->plugin(), op->output(), op);
+            op->hold(OutputPatch::HeldReserved, why, shared == false, false, UINT_MAX, shared);
+            held++;
+        }
+    }
+    if (held > 0)
+        emit offlinePatchesChanged();
+    return held;
+}
+
+bool InputOutputMap::lineUsedByAnother(const QLCIOPlugin *plugin, quint32 line,
+                                       const OutputPatch *except) const
+{
+    for (quint32 u = 0; u < universesCount(); u++)
+    {
+        const Universe *uni = m_universeArray.at(u);
+        for (int o = 0; o < uni->outputPatchesCount(); o++)
+        {
+            const OutputPatch *op = uni->outputPatch(o);
+            if (op != NULL && op != except && op->plugin() == plugin
+                && op->isPatched() && op->output() == line)
+                return true;
+        }
+    }
+    return false;
 }
 
 void InputOutputMap::slotPluginConfigurationChanged(QLCIOPlugin* plugin)
@@ -1813,40 +2521,64 @@ void InputOutputMap::slotPluginConfigurationChanged(QLCIOPlugin* plugin)
         applyInputSlots();
     }
 
+    /* Every patch reconnects by line number, as stock does: a universe
+       with Show-only fixtures has none on a hardware line (N1), and nothing
+       else opens onto the interface one was held off (F4). The bookkeeping
+       under the claim, every close and open after it (IODeferral): a
+       device that does not answer while closed or opened -- a reader
+       stuck in a call, a DMX interface on a wedged USB hub -- never stops
+       the other universes' DMX output. */
+    IODeferral io;
     QMutexLocker locker(&m_universeMutex);
     bool success = true;
+    bool keptOff = false;
+    QList<InputPatch *> inputs;
     for (quint32 i = 0; i < universesCount(); i++)
     {
         Universe *universe = m_universeArray.at(i);
         for (int oi = 0; oi < universe->outputPatchesCount(); oi++)
         {
             OutputPatch* op = universe->outputPatch(oi);
-
-            if (op != NULL && op->plugin() == plugin)
+            if (op == NULL || op->plugin() != plugin)
+                continue;
+            /* F4: not by number onto an interface a held laser universe is
+               cabled to -- held, no frame of it there; back by number once
+               that line is not reserved (retryOfflinePatches()). */
+            const QString why = op->isPatched() ? reservedWhy(plugin, op->output(), op) : QString();
+            if (why.isEmpty() == false)
             {
-                /*success = */ op->reconnect();
+                const bool shared = lineUsedByAnother(plugin, op->output(), op);
+                op->hold(OutputPatch::HeldReserved, why, shared == false, false, UINT_MAX, shared);
+                keptOff = true;
+                continue;
             }
+            /*success = */ op->reconnect();
         }
 
-        InputPatch* ip = m_universeArray.at(i)->inputPatch();
-
+        InputPatch* ip = universe->inputPatch();
         if (ip != NULL && ip->plugin() == plugin)
-        {
-            /*success = */ ip->reconnect();
-        }
+            inputs << ip;
 
-        OutputPatch* fp = m_universeArray.at(i)->feedbackPatch();
+        OutputPatch* fp = universe->feedbackPatch();
         if (fp != NULL && fp->plugin() == plugin)
-        {
             /*success = */ fp->reconnect();
-        }
     }
     locker.unlock();
+
+    /* Inputs after the lock: nothing the MasterTimer tick reads, and a
+       controller's close can wait on its reader (a pad that stopped
+       answering) -- never with every universe's DMX output held. Only
+       this thread changes patches, so each is still there. */
+    for (InputPatch *ip : std::as_const(inputs))
+        /*success = */ ip->reconnect();
+    io.finish();
 
     /* The device a kept patch waits for may be what just appeared: reopen
        it now rather than at the next retry tick. */
     if (plugin->linesAreHardware() && hasOfflinePatches())
         retryOfflinePatches();
+    if (keptOff)
+        emit offlinePatchesChanged();
 
     emit pluginConfigurationChanged(plugin->name(), success);
 }
@@ -2792,4 +3524,22 @@ bool InputOutputMap::saveXML(QXmlStreamWriter *doc) const
     doc->writeEndElement();
 
     return true;
+}
+
+/*****************************************************************************
+ * The one dispatch point (This computer's desk)
+ *****************************************************************************/
+
+void InputOutputMap::setStaticControls(const QSet<quint64> &controls)
+{
+    m_staticControls = controls;
+}
+
+void InputOutputMap::slotDispatchInput(quint32 universe, quint32 channel, uchar value, const QString &key)
+{
+    if (isStaticControl(universe, channel))
+        return;
+    if (m_deskLearning && value > 0)
+        return;
+    emit showInputValueChanged(universe, channel, value, key);
 }

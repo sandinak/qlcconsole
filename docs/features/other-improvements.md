@@ -124,7 +124,33 @@ pointer is as it moves: the address, and whose channel it is with that
 fixture's range ("124 · Front Wash 3 (121-136) · ch 4 Blue"), or the free
 run it sits in ("121 · free 121-140, 20 channels"); a pointer that rests
 gets the same with the value it sends. On a narrower window the grid
-puts fewer channels on a row; the settings keep their width. They are the
+puts fewer channels on a row; the settings keep their width.
+
+**Test.** The **Test** button on the Connections bar turns on Test mode:
+click a channel's block on the map to set it (the top of the block is 255,
+the bottom 0), drag to move it, double-click to type 0-255, right-click to let
+that channel go. The values sit **on top of whatever is playing**; held
+channels are outlined, a banner and the footer say **Testing channels: N
+held**, and turning Test off (the button, the footer chip, leaving the tab)
+lets all of them go at once, each channel back to what the show gives it.
+The **emergency stop** and **All Off** turn Test off too, and it stays off
+until you turn it on again. Test is refused in **Operate** (the banner says
+why) and Operate ends it; Test follows Operate: wherever Operate is not on (Design, or a Teaching show in Design) it works. A
+Show-only fixture keeps its rule: a channel set on it stays safe. Test values
+are never saved: closing the show clears them.
+
+**What each block is.** A block is coloured by the kind of channel it
+carries, read from the fixture definition's channel group and colour, as the
+Simple Desk reads them: red, green, blue, amber, white and UV channels are a
+dull shade of their colour at 0 and rise to the bright colour at 255; a dimmer
+is a grey ramp; a **pan** channel draws a left-right arrow that moves along
+the block with its value, a **tilt** channel an up-down arrow that moves up
+with it; gobo, colour wheel, shutter, speed, prism, beam and effect channels
+each have a small mark that brightens with the value. A channel nothing is
+patched to stays plain. Fixture names are not written in the blocks: point at
+one and the line above (and the tooltip) names its fixture, mode and channel,
+as the Simple Desk does. A small legend under the grid says what the colours
+and marks are. They are the
 universe's editor: no window opens on top of them. A double-click edits in
 place what is under it — a patch cell, or the universe's name (to rename
 it).
@@ -150,7 +176,7 @@ Each row's right-click offers what that level of the wiring owns:
   and, last, **Delete Universe…** (where it goes is in the settings beside
   the list). Those act on the one row you right-clicked; ⌘-click several
   universes first for **Retarget N Selected Universes…** and **Transmit
-  Mode of N Selected Universes**. **Collapse All Below**, **Expand All
+  Mode of N Selected Universes**. **View ▸ Collapse All Below**, **Expand All
   Below** and **Add Universe** are on top of every row's menu.
 
 ### Editing a connection
@@ -1262,11 +1288,19 @@ list (GO), one cue of a list (a jump to it) or a hit.
   next press stops it. **Momentary**: on while held. **Start only** and
   **Stop only**: a press only starts, or only stops, it. On a cue list or
   a cue: **GO**, **GO while held** (the list stops on the release) or
-  **Stop the list**. A fader or a CC that goes on sending values counts as
-  one press until it goes back to 0.
-- **One control, one thing.** Learning a control that already fires
-  something moves it (the dialog says what it fires now), and a thing has
-  one control: learning again replaces it. Once bound, the menu reads
+  **Stop the list**; a cue list also has **Back** (a second control, so
+  one list can have a GO and a Back). A fader or a CC that goes on sending
+  values counts as one press until it goes back to 0; a GO, a Back or a hit
+  is never learned on a fader, and a latching button turns a Toggle into
+  **Start only** (a mode you chose is kept)
+  ([Control surfaces](control-surfaces.md#the-control-map)).
+- **One control, one thing in one place.** A trigger has a place
+  (**Works**: a cue, a cue list, a production or everywhere), and one
+  control may have a trigger at each place: the narrowest live one fires
+  ([Where a trigger works](control-surfaces.md#where-a-trigger-works)).
+  Learning a control that already fires something at the same place is
+  refused, naming it, with **Move It Here** (or **Step Through Them** on a
+  button); a thing has one control: learning again replaces it. Once bound, the menu reads
   **Trigger:** and the control's name; the dialog's **Remove trigger**
   takes it off.
 - **The light follows.** The control's LED is on while what it fires
@@ -1289,6 +1323,11 @@ list (GO), one cue of a list (a jump to it) or a hit.
   keyboard, with any modifiers: *"Key · F5"*, *"Key · ⇧1"*. It is learned
   and works as a MIDI press does ([Keys on the computer
   keyboard](#keys-on-the-computer-keyboard)).
+- **Where it fires.** A MIDI or OSC press follows the mode: a scene or
+  effect in Design or Operate; a cue list or cue in Operate, in Design only
+  when armed; a hit in Operate only where its place is live. A press held
+  back says why in the footer. The rules, the **Emergency Stop…** button
+  and the checklist for each desk are in [Control surfaces](control-surfaces.md).
 - **Or the QLC+ way.** A Virtual Console button, slider or cue list with
   an external input works as in QLC+, and is what you want for a fader
   that sets a level. Game pads have their own map in the focus tools
@@ -1298,7 +1337,7 @@ list (GO), one cue of a list (a jump to it) or a hit.
 
 **Learn Trigger…** also takes a key on the computer keyboard: press it
 (with ⇧, ⌥, ⌘ or ⌃ if you like) while the dialog listens. The same choices
-of how a press acts, the same **one control, one thing**, the same
+of how a press acts, the same **one control, one thing in one place**, the same
 **Remove trigger**; the Control Map table lists the key (*Key · F5*); it is
 saved with the show, and deleting a scene takes its key with it. Holding
 a key is one press (auto-repeat is ignored); letting go is the release,

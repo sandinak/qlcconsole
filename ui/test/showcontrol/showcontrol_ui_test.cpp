@@ -32,6 +32,7 @@
 #include <QNetworkInterface>
 #include <QCryptographicHash>
 #include <QtTest>
+#include <QElapsedTimer>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -44,6 +45,8 @@
 #include "timecodesource.h"
 #include "functionparent.h"
 #include "showcontrol.h"
+#include "padrun.h"
+#include <QScopeGuard>
 #include "showwebaccess.h"
 #include "qrencoder.h"
 #include "chaserstep.h"
@@ -286,22 +289,79 @@ void ShowControlUi_Test::thePageShowsTheCurrentSettings()
 
     // One line per link for Connections ▸ Devices; both off here.
     const QList<QStringList> rows = page.summary();
-    QCOMPARE(rows.count(), 5);
-    QCOMPARE(rows.at(0).at(0), QString("osc"));
-    QCOMPARE(rows.at(0).at(2), QString("Off"));
-    QCOMPARE(rows.at(1).at(1), QString("MIDI Show Control in"));
+    QCOMPARE(rows.count(), 6);
+    QCOMPARE(rows.at(0).at(0), QString("surfaces"));
+    QCOMPARE(rows.at(1).at(0), QString("osc"));
     QCOMPARE(rows.at(1).at(2), QString("Off"));
-    QCOMPARE(rows.at(2).at(0), QString("mtc"));
-    QCOMPARE(rows.at(3).at(0), QString("web"));
-    QCOMPARE(rows.at(3).at(2), QString("Off"));
-    QCOMPARE(rows.at(4).at(0), QString("map"));
-    QCOMPARE(rows.at(4).at(2), QString("None"));
+    QCOMPARE(rows.at(2).at(1), QString("MIDI Show Control in"));
+    QCOMPARE(rows.at(2).at(2), QString("Off"));
+    QCOMPARE(rows.at(3).at(0), QString("mtc"));
+    QCOMPARE(rows.at(4).at(0), QString("web"));
+    QCOMPARE(rows.at(4).at(2), QString("Off"));
+    QCOMPARE(rows.at(5).at(0), QString("map"));
+    QCOMPARE(rows.at(5).at(2), QString("None"));
     QVERIFY(page.findChild<QWidget *>("scQLabOutGroup") != nullptr);       // QLab out, in the show
 
     // With no listener yet (the page is built before it), nothing to edit.
     ShowControlSyncPage early(m_doc);
     QVERIFY(!early.findChild<QCheckBox *>("scOscEnabled")->isEnabled());
     QCOMPARE(early.findChild<QSpinBox *>("scOscPort")->value(), port);
+}
+
+/* Board Q257: Windows refuses MSC cues, but the stop gets through the real
+   listener path (MSC in is off there, and ALL OFF still runs). */
+void ShowControlUi_Test::windowsMscStopStillReachesTheShow()
+{
+    PadRun::setPlatformForTest(PadRun::PlatformWindows);
+    auto restore = qScopeGuard([]() { PadRun::setPlatformForTest(PadRun::PlatformAuto); });
+    ShowControlListener::setSettings(false, freePort(), true, 1);
+    ShowControlListener listener(m_doc);        // apply(): MSC in is off on Windows
+    ShowControl *sc = m_doc->showControl();
+    QVERIFY(!sc->mscEnabled());
+    QList<ShowControl::Command> runs;
+    sc->setRunHandler([&runs](const ShowControl::Request &r, ShowControl::Route) {
+        runs << r.command;
+        return true;
+    });
+    auto unhook = qScopeGuard([sc]() { sc->setRunHandler(ShowControl::RunHandler()); });
+    auto msc = [&](int command) {
+        QByteArray b;
+        b.append(char(0xF0)).append(char(0x7F)).append(char(1)).append(char(0x02))
+         .append(char(1)).append(char(command)).append(char(0xF7));
+        sc->handleSysEx(0, b);
+    };
+    msc(0x01);      // GO: refused
+    QVERIFY(runs.isEmpty());
+    msc(0x08);      // ALL_OFF
+    QCOMPARE(runs, QList<ShowControl::Command>() << ShowControl::AllOff);
+    msc(0x02);      // STOP
+    QCOMPARE(runs.size(), 2);
+    QCOMPARE(runs.at(1), ShowControl::Pause);   // MSC STOP halts
+}
+
+void ShowControlUi_Test::windowsRefusesMscAndMidiTimecodeInOnThePage()
+{
+    PadRun::setPlatformForTest(PadRun::PlatformWindows);
+    auto restore = qScopeGuard([]() { PadRun::setPlatformForTest(PadRun::PlatformAuto); });
+    ShowControlListener::setSettings(false, freePort(), true, 1);
+    ShowControlListener listener(m_doc);
+    ShowControlSyncPage page(m_doc);
+    page.setListener(&listener);
+    page.show();
+    QCheckBox *msc = page.findChild<QCheckBox *>("scMscEnabled");
+    QLabel *why = page.findChild<QLabel *>("scMscRefused");
+    QVERIFY(msc != nullptr && why != nullptr);
+    QVERIFY(!msc->isChecked());                      // a saved "on" is not shown on
+    QVERIFY(!ShowControlListener::mscEnabled());
+    QVERIFY(why->isVisible());
+    QVERIFY2(why->text().contains("macOS/Linux for now"), qPrintable(why->text()));
+    msc->setChecked(true);
+    QVERIFY(!msc->isChecked());                      // refused
+    QVERIFY(!m_doc->showControl()->mscEnabled());
+    QVERIFY(!ShowControlListener::mscEnabled());
+    QLabel *mtc = page.findChild<QLabel *>("scMtcRefused");
+    QVERIFY(mtc != nullptr && mtc->isVisible());
+    QVERIFY2(mtc->text().contains("macOS/Linux for now"), qPrintable(mtc->text()));
 }
 
 /* Editing on the page saves the setting and puts it into effect at once. */
@@ -359,17 +419,26 @@ void ShowControlUi_Test::aCommandReceivedShowsAsLast()
 
     // Each wait is on what the page shows, for as long as a busy machine
     // could take to hand a datagram over -- never on a fixed delay.
+    // UDP may drop a datagram on a loaded machine, so each one is sent
+    // again every half second until the page shows it.
     QUdpSocket qlab;
-    qlab.writeDatagram(osc("/cue/2/start"), QHostAddress::LocalHost, quint16(port));
-    QTRY_VERIFY2_WITH_TIMEOUT(oscLast->text().contains("GO cue 2"), qPrintable(oscLast->text()),
-                              kDatagramTimeout);
+    auto sendUntil = [&](const QByteArray &dgram, const QString &shown) {
+        QElapsedTimer t;
+        t.start();
+        while (oscLast->text().contains(shown) == false && t.elapsed() < kDatagramTimeout)
+        {
+            qlab.writeDatagram(dgram, QHostAddress::LocalHost, quint16(port));
+            for (int i = 0; i < 10 && oscLast->text().contains(shown) == false; ++i)
+                QTest::qWait(50);
+        }
+        return oscLast->text().contains(shown);
+    };
+    QVERIFY2(sendUntil(osc("/cue/2/start"), "GO cue 2"), qPrintable(oscLast->text()));
     QVERIFY(oscLast->text().contains(QRegularExpression("^\\d\\d:\\d\\d:\\d\\d")));
     QCOMPARE(mscLast->text(), QString("Nothing received yet."));
 
     // An address that isn't a cue command says what it was.
-    qlab.writeDatagram(osc("/qlab/hello"), QHostAddress::LocalHost, quint16(port));
-    QTRY_VERIFY2_WITH_TIMEOUT(oscLast->text().contains("/qlab/hello"), qPrintable(oscLast->text()),
-                              kDatagramTimeout);
+    QVERIFY2(sendUntil(osc("/qlab/hello"), "/qlab/hello"), qPrintable(oscLast->text()));
     QVERIFY(oscLast->text().contains("not a cue command"));
 
     // MSC, as it arrives from a patched MIDI input.
@@ -606,12 +675,13 @@ void ShowControlUi_Test::theRowsInConnectionsDevices()
     QList<QTreeWidgetItem *> found = view->findItems("Show control & sync", Qt::MatchExactly, 0);
     QCOMPARE(found.count(), 1);
     QTreeWidgetItem *branch = found.first();
-    QCOMPARE(branch->childCount(), 5);
-    QCOMPARE(branch->child(0)->text(0), QString("OSC in"));
-    QCOMPARE(branch->child(0)->text(1), QString("Off"));
-    QCOMPARE(branch->child(2)->text(0), QString("MIDI timecode"));
-    QCOMPARE(branch->child(3)->text(0), QString("Web access"));
-    QCOMPARE(branch->child(3)->text(1), QString("Off"));
+    QCOMPARE(branch->childCount(), 6);
+    QCOMPARE(branch->child(0)->text(0), QString("Control surfaces"));
+    QCOMPARE(branch->child(1)->text(0), QString("OSC in"));
+    QCOMPARE(branch->child(1)->text(1), QString("Off"));
+    QCOMPARE(branch->child(3)->text(0), QString("MIDI timecode"));
+    QCOMPARE(branch->child(4)->text(0), QString("Web access"));
+    QCOMPARE(branch->child(4)->text(1), QString("Off"));
 
     // Pick MSC: only its box on the right.
     tree.selectShowControlRow("msc");
@@ -624,12 +694,12 @@ void ShowControlUi_Test::theRowsInConnectionsDevices()
 
     // Turning OSC on updates its row, without waiting for a rebuild.
     page.findChild<QCheckBox *>("scOscEnabled")->setChecked(true);
-    QTRY_VERIFY(branch->child(0)->text(1).startsWith(QString("Port %1").arg(port)));
+    QTRY_VERIFY(branch->child(1)->text(1).startsWith(QString("Port %1").arg(port)));
     listener.setOscEnabled(false);
 
     // Web access running: its row says where.
     m_doc->webAccess()->setStatus(ShowWebAccess::Running, QStringLiteral("http://127.0.0.1:9999/"));
-    QTRY_COMPARE(branch->child(3)->text(1), QString("Port 9999 · this computer only"));
+    QTRY_COMPARE(branch->child(4)->text(1), QString("Port 9999 · this computer only"));
     m_doc->webAccess()->setStatus(ShowWebAccess::Off, QString());
 }
 
@@ -669,15 +739,15 @@ void ShowControlUi_Test::theWebAccessBoxEditsTheShow()
     web->setStatus(ShowWebAccess::Failed, QString(), QStringLiteral("Port 8200 is in use by another program."));
     QCOMPARE(status->property("webState").toInt(), int(ShowWebAccess::Failed));
     QVERIFY(status->text().contains("in use"));
-    QCOMPARE(page.summary().value(3).value(2), QString("Port 8200 · could not start"));
+    QCOMPARE(page.summary().value(4).value(2), QString("Port 8200 · could not start"));
     web->setStatus(ShowWebAccess::Running, QStringLiteral("http://<this computer's address>:8200/"));
     QCOMPARE(status->text(), QString("Running on port 8200, reachable from the network."));
-    QCOMPARE(page.summary().value(3).value(2), QString("Port 8200 · network"));
+    QCOMPARE(page.summary().value(4).value(2), QString("Port 8200 · network"));
     // Started with -w on another port: the box says that one.
     web->setStatus(ShowWebAccess::CommandLine, QStringLiteral("http://127.0.0.1:8300/"), QStringLiteral("(-w)"));
     QCOMPARE(status->text(), QString("Running on port 8300, this computer only. (-w)"));
     QVERIFY2(where->text().contains("http://127.0.0.1:8300/"), qPrintable(where->text()));
-    QCOMPARE(page.summary().value(3).value(2), QString("Port 8300 · this computer only · from -w"));
+    QCOMPARE(page.summary().value(4).value(2), QString("Port 8300 · this computer only · from -w"));
 
     // Another show opened: the box follows it.
     m_doc->clearContents();

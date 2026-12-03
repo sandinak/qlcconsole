@@ -30,6 +30,9 @@
 #include <QMenu>
 
 #include "showreviewpanel.h"
+#include "deskrecord.h"
+#include "showtreecontroller.h"
+#include "preshowcheck.h"
 #include "monitorproperties.h"
 #include "showreviewmarker.h"
 #include "showtreeview.h"
@@ -43,7 +46,8 @@ namespace
     {
         IndexRole = Qt::UserRole,   ///< the finding's index in m_findings (-1: none)
         FooterKeyRole,              ///< a footer row: its ShowStatus key
-        FooterDataRole              ///< and its items' data
+        FooterDataRole,             ///< and its items' data
+        ThisComputerRole            ///< the "This computer" section (this computer's desk)
     };
 }
 
@@ -70,6 +74,14 @@ ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
     recheckButton->setToolTip(tr("Run every check again"));
     connect(recheckButton, &QPushButton::clicked, this, &ShowReviewPanel::recheck);
     top->addWidget(recheckButton);
+    // The show's design is one part of being ready: the page before a show
+    // has the rest (outputs, pads, this computer, autosave).
+    QPushButton *preshow = new QPushButton(tr("Before the House Opens…"), this);
+    preshow->setObjectName(QStringLiteral("showReviewPreshow"));
+    preshow->setToolTip(tr("One page before a show: Show Review's blockers, every universe reaching its "
+                           "node, the controllers, this computer, autosave, and the channel check"));
+    connect(preshow, &QPushButton::clicked, this, [this]() { PreshowCheck::openFor(m_doc, this); });
+    top->addWidget(preshow);
     lay->addLayout(top);
 
     QHBoxLayout *filters = new QHBoxLayout;
@@ -144,6 +156,9 @@ ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
     {
         connect(m_doc->showReview(), &ShowReview::reviewed, this, &ShowReviewPanel::rebuild);
         connect(m_doc->showReview(), &ShowReview::acceptancesChanged, this, &ShowReviewPanel::rebuild);
+        // This computer: the desk's roles and whether they reach the program now.
+        if (m_doc->deskRecord() != nullptr)
+            connect(m_doc->deskRecord(), &DeskRecord::changed, this, &ShowReviewPanel::rebuild);
     }
     connect(ShowStatus::instance(), &ShowStatus::changed, this, &ShowReviewPanel::rebuild);
 
@@ -382,6 +397,35 @@ void ShowReviewPanel::rebuild()
         accepted->setExpanded(true);
     }
 
+    /* This computer (the eval's risk 20): the desk's roles exist only at run
+       time and never in the show, so the file's checks can't see them; each
+       role here, and whether it reaches the program now. */
+    if (DeskRecord *desk = m_doc->deskRecord())
+    {
+        QTreeWidgetItem *computer = new QTreeWidgetItem();
+        computer->setData(0, IndexRole, -1);
+        computer->setData(0, ThisComputerRole, true);
+        computer->setFlags(computer->flags() & ~Qt::ItemIsSelectable);
+        QFont font = computer->font(0);
+        font.setBold(true);
+        computer->setFont(0, font);
+        computer->setText(0, desk->reviewNeedsAttention() ? tr("This computer (look at it)") : tr("This computer"));
+        const QStringList lines = desk->anySet()
+            ? desk->reviewLines()
+            : QStringList{ tr("No desk learned on this computer: the show's own stop and the keyboard's "
+                              "Stop All are the stops (Connections ▸ Control surfaces).") };
+        for (const QString &line : lines)
+        {
+            QTreeWidgetItem *item = new QTreeWidgetItem(computer);
+            item->setData(0, IndexRole, -1);
+            item->setFlags(item->flags() & ~Qt::ItemIsSelectable);
+            item->setText(1, line);
+        }
+        m_tree->addTopLevelItem(computer);
+        computer->setFirstColumnSpanned(true);
+        computer->setExpanded(true);
+    }
+
     QTreeWidgetItemIterator it(m_tree);
     while (*it)
     {
@@ -456,7 +500,16 @@ void ShowReviewPanel::updateButtons()
     bool footerRow = false;
     for (QTreeWidgetItem *item : m_tree->selectedItems())
         footerRow = footerRow || !item->data(0, FooterKeyRole).toString().isEmpty();
-    m_fix->setEnabled((sel.count() == 1 && !sel.first().jump.isEmpty()) || (footerRow && sel.isEmpty()));
+    // Several MOV-14 rows are one fix (one undo step for all their heads).
+    bool allPanSeam = !sel.isEmpty();
+    for (const ReviewFinding &f : sel)
+        allPanSeam = allPanSeam && f.check == QLatin1String("MOV-14");
+    // Several rows: Fix does every one that fixes in place (a pan turn, a
+    // suggested cut, the footer's own fix); the rest want a visit each.
+    const int rows = int(m_tree->selectedItems().count());
+    const int direct = directFixCount();
+    m_fix->setEnabled((rows == 1 && ((sel.count() == 1 && !sel.first().jump.isEmpty()) || footerRow))
+                      || allPanSeam || (rows > 1 && direct > 0));
     m_accept->setEnabled(anyOpen);
     /* PWR-12 (light on the cyc): Accept is "I meant it", kept on the layer
        that lights it rather than as a note; Reopen takes that back; Fix
@@ -465,7 +518,21 @@ void ShowReviewPanel::updateButtons()
     bool backwash = !sel.isEmpty();
     for (const ReviewFinding &f : sel)
         backwash = backwash && f.check == QLatin1String("PWR-12");
-    m_fix->setText(backwash ? tr("Show Me ▸") : tr("Fix ▸"));
+    // MOV-14: the fix is the action itself (it says what changes first).
+    bool panSeam = !sel.isEmpty();
+    for (const ReviewFinding &f : sel)
+        panSeam = panSeam && f.check == QLatin1String("MOV-14");
+    const bool several = rows > 1 && !panSeam;
+    m_fix->setText(backwash && !several ? tr("Show Me ▸")
+                   : panSeam ? (sel.count() > 1 ? tr("Centre Their Pans on Stage…") : tr("Centre the Pan on Stage…"))
+                   : several ? tr("Fix Selected (%1)").arg(direct)
+                             : tr("Fix ▸"));
+    m_fix->setToolTip(panSeam ? tr("Each head takes the turn of its pan that keeps the seam off the stage. "
+                                   "It says what changes first; one undo step.")
+                      : several ? tr("Fixes every selected row that can be fixed here (pan turns, suggested "
+                                     "cuts, the footer's own fixes); rows that need you to go to the place "
+                                     "stay selected, one visit each")
+                              : tr("Go to the place to fix it (or double-click the row)"));
     m_accept->setText(meantRows ? tr("I Meant It") : tr("Not a Problem…"));
     m_accept->setToolTip(meantRows ? tr("This light on the cyc is on purpose: kept on the layer that lights "
                                         "it (one undo step), so the warning goes away and stays away")
@@ -555,9 +622,182 @@ bool ShowReviewPanel::reopenSelected()
     return any || marks;
 }
 
+/* A row's fix in place, if it has one: the footer's own action ("status:"
+   with an action), a pan turn (MOV-14), a suggested cut. */
+ShowReviewPanel::DirectFix ShowReviewPanel::directFixOf(QTreeWidgetItem *item) const
+{
+    DirectFix d;
+    QString jump;
+    const QString footerKey = item->data(0, FooterKeyRole).toString();
+    if (!footerKey.isEmpty())
+    {
+        jump = QStringLiteral("status:") + footerKey;
+        d.data = item->data(0, FooterDataRole).toList();
+    }
+    else
+    {
+        const int idx = item->data(0, IndexRole).toInt();
+        if (idx < 0 || idx >= m_findings.count())
+            return d;
+        const ReviewFinding &f = m_findings.at(idx);
+        if (f.check == QLatin1String("MOV-14"))
+        {
+            d.kind = DirectFix::PanTurn;
+            d.data = f.jumpData;
+            return d;
+        }
+        if (!f.fixMask.isEmpty())
+        {
+            d.kind = DirectFix::Cut;
+            d.data = f.fixMask;
+            return d;
+        }
+        jump = f.jump;
+        d.data = f.jumpData;
+    }
+    if (jump.startsWith(QStringLiteral("status:"))
+        && !ShowStatus::instance()->actionLabel(jump.mid(7)).isEmpty())
+    {
+        d.kind = DirectFix::Footer;
+        d.key = jump.mid(7);
+    }
+    return d;
+}
+
+int ShowReviewPanel::directFixCount() const
+{
+    int n = 0;
+    for (QTreeWidgetItem *item : m_tree->selectedItems())
+        n += directFixOf(item).kind != DirectFix::None ? 1 : 0;
+    return n;
+}
+
+void ShowReviewPanel::applyCut(const QVariantList &fix)
+{
+    applyCuts({ fix });
+}
+
+void ShowReviewPanel::applyCuts(const QList<QVariantList> &cuts)
+{
+    MonitorProperties *mp = m_doc != nullptr ? m_doc->monitorProperties() : nullptr;
+    if (mp == nullptr)
+        return;
+    /* PWR-11 is found per cue AND zone, so two findings can ask for the same
+       head's cut. What the beam needs is the worst of them, taped off ONCE:
+       adding them up cut twice as much off as the spill needed (one at a time
+       was safe because recheck() recomputed the cut in between). */
+    QHash<quint32, float> worst;
+    for (const QVariantList &fix : cuts)
+        for (int i = 0; i + 1 < fix.size(); i += 2)
+        {
+            const quint32 fid = fix.at(i).toUInt();
+            worst[fid] = qMax(worst.value(fid, 0.0f), fix.at(i + 1).toFloat());
+        }
+    for (auto it = worst.constBegin(); it != worst.constEnd(); ++it)
+    {
+        FixtureRigProps rp = mp->fixtureRigProps(it.key());
+        rp.maskBottom += it.value();
+        mp->setFixtureRigProps(it.key(), rp);
+    }
+}
+
+namespace {
+/* The turn and Facing of each head, to tell what a pan fix moved from what
+   it left: the jump reports "handled" whether it wrote, was cancelled, or
+   had nothing it could do. Per head, so a row is counted by its own heads. */
+QHash<quint32, QByteArray> headRigStates(Doc *doc, const QVariantList &heads)
+{
+    QHash<quint32, QByteArray> out;
+    MonitorProperties *mp = doc != nullptr ? doc->monitorProperties() : nullptr;
+    if (mp == nullptr)
+        return out;
+    for (const QVariant &v : heads)
+    {
+        const quint32 fid = v.toUInt();
+        const FixtureRigProps rp = mp->fixtureRigProps(fid);
+        out.insert(fid, QByteArray::number(rp.panTurn) + ':'
+                            + QByteArray::number(double(rp.panZeroDir), 'f', 3));
+    }
+    return out;
+}
+} // namespace
+
 bool ShowReviewPanel::fixSelected()
 {
     const QList<QTreeWidgetItem *> items = m_tree->selectedItems();
+    /* Several rows: every one that fixes in place, in one go -- the pan
+       turns of all their heads together (one step, said first), the
+       suggested cuts, the footer's own fixes. A row that only goes to its
+       place is left for a visit of its own (m_left). */
+    if (items.count() > 1)
+    {
+        m_fixed = 0;
+        m_left = 0;
+        m_stayed = 0;
+        QVariantList heads;
+        QList<DirectFix> rest, panFixes;
+        for (QTreeWidgetItem *item : items)
+        {
+            const DirectFix d = directFixOf(item);
+            if (d.kind == DirectFix::PanTurn)
+            {
+                heads += d.data;
+                panFixes << d;
+            }
+            else if (d.kind == DirectFix::None)
+                ++m_left;
+            else
+                rest << d;
+        }
+        if (heads.isEmpty() && rest.isEmpty())
+            return false;
+        /* The pan turns first, all their heads in one step. Its dialog
+           answers for itself and reports "handled" whichever way it went --
+           turns written, Cancel, or nothing it could do -- so each row is
+           counted by what actually moved: a row whose heads all sit where
+           they were is still open and waits for a visit. The rest of the
+           batch (the cuts, the footer's own fixes) is the user's other
+           findings and goes ahead either way. */
+        if (!heads.isEmpty())
+        {
+            const QHash<quint32, QByteArray> before = headRigStates(m_doc, heads);
+            if (!runJump(this, QStringLiteral("panturn"), heads))
+                return false;
+            const QHash<quint32, QByteArray> after = headRigStates(m_doc, heads);
+            for (const DirectFix &d : panFixes)
+            {
+                bool moved = false;
+                for (const QVariant &v : d.data)
+                {
+                    const quint32 fid = v.toUInt();
+                    moved = moved || after.value(fid) != before.value(fid);
+                }
+                if (moved)
+                    ++m_fixed;
+                else
+                    ++m_stayed;     // a no, or nothing it could do: it is still here
+            }
+        }
+        QList<QVariantList> cuts;
+        for (const DirectFix &d : rest)
+        {
+            if (d.kind == DirectFix::Cut)
+            {
+                cuts << d.data;
+                ++m_fixed;
+            }
+            else if (ShowStatus::instance()->runAction(d.key, this, d.data))
+                ++m_fixed;
+        }
+        const bool cut = !cuts.isEmpty();
+        applyCuts(cuts);
+        if (cut && m_doc != nullptr)
+        {
+            m_doc->setModified();
+            recheck();
+        }
+        return m_fixed > 0;
+    }
     if (items.count() != 1)
         return false;
     QTreeWidgetItem *item = items.first();
@@ -577,14 +817,71 @@ bool ShowReviewPanel::fixSelected()
         jump = m_findings.at(idx).jump;
         data = m_findings.at(idx).jumpData;
     }
+    // A cue deleted since the check: say so, rather than go nowhere.
+    m_gone = gonePlace(m_doc, jump, data);
+    if (!m_gone.isEmpty())
+        return false;
     return runJump(this, jump, data);
+}
+
+QString ShowReviewPanel::gonePlace(Doc *doc, const QString &jump, const QVariantList &data)
+{
+    if (doc == nullptr || data.isEmpty())
+        return QString();
+    bool ok = false;
+    const quint32 id = data.first().toUInt(&ok);
+    if (!ok)
+        return QString();
+    if (jump == QLatin1String("cue") && doc->showTree()->listOfCue(id) == nullptr)
+    {
+        // A cue's place, or one of its layers' (PWR-12 goes to the layer).
+        for (const ShowTree::Production &p : doc->showTree()->productions())
+            for (const ShowTree::CueList &list : p.lists)
+                for (const ShowTree::Cue &cue : list.cues)
+                    for (const ShowTree::Layer &layer : cue.layers)
+                        if (layer.id == id)
+                            return QString();
+        return tr("That cue is gone: it was deleted after the check.");
+    }
+    if (jump == QLatin1String("list") && doc->showTree()->cueList(id) == nullptr)
+        return tr("That cue list is gone: it was deleted after the check.");
+    if (jump == QLatin1String("function") && doc->function(id) == nullptr)
+        return tr("That scene or effect is gone: it was deleted after the check.");
+    if (jump == QLatin1String("palette") && doc->palette(id) == nullptr)
+        return tr("That palette is gone: it was deleted after the check.");
+    return QString();
 }
 
 void ShowReviewPanel::fixOrSay()
 {
     // Never a click that does nothing: the finding's place may be gone.
-    if (m_tree->selectedItems().count() == 1 && !fixSelected())
-        m_summary->setText(tr("⚠ Couldn't go there: it changed or is gone. Re-check."));
+    m_gone.clear();
+    const int n = int(m_tree->selectedItems().count());
+    if (n > 1)
+    {
+        const bool any = fixSelected();
+        QStringList said;
+        if (m_fixed > 0)
+            said << tr("Fixed %1.").arg(m_fixed);
+        else
+            // Say it, rather than leave the last click's line up.
+            said << tr("Nothing fixed here.");
+        if (m_left > 0)
+            said << tr("%1 more need you at their place: select one and Fix ▸.").arg(m_left);
+        /* Left where they are: the fix for those IS here (a no to it, or
+           nothing it could do), so they are not sent anywhere. */
+        if (m_stayed > 0)
+            said << (m_stayed > 1 ? tr("%1 were left as they were.").arg(m_stayed)
+                                  : tr("1 was left as it was."));
+        if (!any && m_left == 0 && m_stayed == 0)
+            said << tr("Re-check to see what is left.");
+        m_summary->setText(said.join(QLatin1Char(' ')));
+        return;
+    }
+    if (n == 1 && !fixSelected())
+        m_summary->setText(m_gone.isEmpty()
+                           ? tr("⚠ Couldn't go there: it changed or is gone. Re-check.")
+                           : QStringLiteral("⚠ ") + m_gone + QLatin1Char(' ') + tr("Re-check to clear it."));
 }
 
 bool ShowReviewPanel::runJump(QWidget *parent, const QString &jumpTo, const QVariantList &data)
@@ -607,14 +904,7 @@ void ShowReviewPanel::applySuggestedCut()
     MonitorProperties *mp = m_doc != nullptr ? m_doc->monitorProperties() : nullptr;
     if (sel.count() != 1 || mp == nullptr)
         return;
-    const QVariantList &fix = sel.first().fixMask;
-    for (int i = 0; i + 1 < fix.size(); i += 2)
-    {
-        const quint32 fid = fix.at(i).toUInt();
-        FixtureRigProps rp = mp->fixtureRigProps(fid);
-        rp.maskBottom += fix.at(i + 1).toFloat();
-        mp->setFixtureRigProps(fid, rp);
-    }
+    applyCut(sel.first().fixMask);
     m_doc->setModified();
     recheck();
 }
@@ -692,6 +982,16 @@ void ShowReviewPanel::slotContextMenu(const QPoint &pos)
     QMenu menu(this);
     menu.setObjectName(QStringLiteral("showReviewRowMenu"));
     menu.setToolTipsVisible(true);
+    // Several rows: their fixes in place, in one go (as the Fix button).
+    const int direct = m_tree->selectedItems().count() > 1 ? directFixCount() : 0;
+    if (direct > 0)
+    {
+        QAction *all = menu.addAction(tr("Fix Selected (%1)").arg(direct));
+        all->setObjectName(QStringLiteral("reviewFixSelected"));
+        all->setToolTip(m_fix->toolTip());
+        connect(all, &QAction::triggered, this, [this]() { fixOrSay(); });
+        menu.addSeparator();
+    }
     {
         ContextMenu cm(&menu);
         ShowReviewMarker::fillMenu(cm, m_doc, sel, this, 10, false);

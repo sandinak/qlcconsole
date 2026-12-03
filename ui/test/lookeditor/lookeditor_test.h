@@ -99,6 +99,39 @@ private slots:
     void aLengthShowsAndTakesTheChosenUnit();
     void theFollowSpotEditorSaysWhatItIsDoing();
     void aWavesLengthIsOneCycle();
+    /** Fire Spread's Colours: Fire, its Front and Behind settings greyed
+     *  until Front and Behind is chosen. */
+    void fireSpreadOffersFrontAndBehindColours();
+    /** Colours: Front and Behind shows a Front and a Behind swatch for the
+     *  Colour looks under the effect: empty "+" with none, picking makes the
+     *  look under the effect (front first), undo removes it. */
+    void frontAndBehindSwatchesEditTheColourLooksUnder();
+    /** One effect's block of settings has a faint tint of its own, in light
+     *  and dark themes, alternating from one effect to the next. */
+    void anEffectsSettingsHaveATintOfTheirOwn();
+    /** The settings say which colours the effect plays: the Colour looks
+     *  under it, else the look's, else its own; live. */
+    void anEffectSaysWhichColoursItPlays();
+    /** No Colours setting: "its own" until a Colour look is under it. */
+    void anEffectWithoutAColoursSettingSaysItsOwn();
+    /** A swatch's tooltip says where else its Colour look is used. */
+    void aSharedColourLookSaysWhereElseItIsUsed();
+    /** Pictures of the colour line, swatches and tint (QLC_SHOT_DIR). */
+    void effectColourAndTintShots();
+    /** Fire Spread's settings pictured (QLC_SHOT_DIR only). */
+    void fireSpreadSettingsShots();
+    /** Lightning Spread's settings: Mode (One Burst, Static Generator), the
+     *  burst's settings live and the generator's greyed, the other way round
+     *  once Static Generator is chosen (kept on the look); pictured with
+     *  QLC_SHOT_DIR in both modes. */
+    void lightningSpreadOffersItsTwoModes();
+    /** Fire Spread's Intensity (board Q259): a row named Intensity with the
+     *  effect's other settings, 100% to start, 0 to 100 %; set to 50 % it is
+     *  kept on the look and in the show file, and the page opens on it
+     *  again; a look saved with the old 0-1 "intensity" at 0.5 opens on
+     *  50 %. Its run Length's tooltip says auto ends when the fire has
+     *  reached every light. */
+    void fireSpreadShowsItsIntensity();
     /** "if we go from Red to Dark Red .. we should auto update the title ..
      *  only update the color part .. the folder should stay consistent."
      *  The name field follows live; the value and the name are one Undo. */

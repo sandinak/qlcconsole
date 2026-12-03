@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include "../common/fixtureeditor.h"
 #include <QTreeWidgetItemIterator>
 #include <QApplication>
 #include <QMessageBox>
@@ -356,7 +357,7 @@ void FixtureTreeWidget_Test::addressClashesGetTheirOwnRootAtTheTop()
     QCOMPARE(root->childCount(), 1);
     QTreeWidgetItem *row = root->child(0);
     QCOMPARE(row->text(0), QString("Clash"));
-    QVERIFY2(row->text(tree.m_addressColumn).contains("clashes at 1.3"),
+    QVERIFY2(row->text(tree.m_addressColumn).contains("clashes at U1.003"),
              qPrintable(row->text(tree.m_addressColumn)));
     QVERIFY(row->toolTip(tree.m_addressColumn).contains("Owner"));
 
@@ -460,7 +461,7 @@ void FixtureTreeWidget_Test::duplicateNamesAreListedAndARenameToATakenNameIsRefu
     QString note;
     QTimer watch;                       // the note is modal: answer it once it shows
     QObject::connect(&watch, &QTimer::timeout, [&note, &watch]() {
-        if (QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        if (QMessageBox *box = qobject_cast<QMessageBox *>(modalOrFixtureEditor()))
         {
             note = box->text();
             box->accept();

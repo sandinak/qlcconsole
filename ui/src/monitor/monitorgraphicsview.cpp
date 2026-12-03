@@ -59,6 +59,7 @@
 #include "monitorproperties.h"
 #include <cmath>
 #include "monitorgraphicsview.h"
+#include "outputrulekeeper.h"
 #include "blockingview.h"
 #include "selectionmenu.h"
 #include "programmingmanager.h"
@@ -113,6 +114,7 @@
 #include "performerfill.h"
 #include "monitor.h"
 #include "aimsolver.h"
+#include "panturn.h"
 #include "linecurve.h"
 #include "qlcfixturemode.h"
 #include "qlcpalette.h"
@@ -4540,6 +4542,10 @@ void MonitorGraphicsView::addFixture(quint32 id, QPointF pos)
         m_doc->monitorProperties()->layer(m_doc->monitorProperties()->fixtureLayer(id));
     item->setMovable(!m_layoutLocked && !lyr.locked);
     item->setVisible(fixtureItemShouldBeVisible(id));
+    // Show only: badged "held" from the start when its output is held now.
+    if (const OutputRuleKeeper *rules = m_doc->outputRuleKeeper())
+        item->setShowOnlyHeld(rules->showOnlyHeldBy() != OutputRuleKeeper::NotHeld
+                              && rules->showOnlyFixtures().contains(id));
     // Reflect any existing truss binding (e.g. on workspace load)
     FixtureRigProps rp = m_doc->monitorProperties()->fixtureRigProps(id);
     item->setBoundToTruss(rp.trussId != Truss::invalidId());
@@ -4720,6 +4726,8 @@ void MonitorGraphicsView::slotImageMoved(MonitorImageItem *item)
 
 void MonitorGraphicsView::followParentTrusses()
 {
+    // Fixtures it moves were not placed by the person (fixtureMoved).
+    QScopedValueRollback<bool> quiet(m_quietMoves, true);
     MonitorProperties *props = m_doc->monitorProperties();
     props->recomputeChildTrusses();
     updateTrusses();
@@ -5204,6 +5212,8 @@ bool MonitorGraphicsView::elevationBarDraggable(const Truss *t) const
 
 void MonitorGraphicsView::slotTrussMoved(TrussItem *item)
 {
+    // Fixtures it moves were not placed by the person (fixtureMoved).
+    QScopedValueRollback<bool> quiet(m_quietMoves, true);
     // ELEVATION drag of a bar: convert the drop into its truss-local params
     // (Along = height, cross-shift = horizontal) instead of a world origin.
     if (isElevation())
@@ -8183,6 +8193,22 @@ void MonitorGraphicsView::markOffRowFixtures(const QList<quint32> &ids)
         it.value()->setOffRow(idSet.contains(it.key()));
 }
 
+void MonitorGraphicsView::markShowOnlyHeldFixtures(const QList<quint32> &ids)
+{
+    const QSet<quint32> idSet(ids.begin(), ids.end());
+    for (auto it = m_fixtures.begin(); it != m_fixtures.end(); ++it)
+        it.value()->setShowOnlyHeld(idSet.contains(it.key()));
+}
+
+QList<quint32> MonitorGraphicsView::showOnlyHeldFixtures() const
+{
+    QList<quint32> out;
+    for (auto it = m_fixtures.constBegin(); it != m_fixtures.constEnd(); ++it)
+        if (it.value()->isShowOnlyHeld())
+            out << it.key();
+    return out;
+}
+
 QList<quint32> MonitorGraphicsView::offRowFixtures() const
 {
     QList<quint32> out;
@@ -8537,6 +8563,7 @@ void MonitorGraphicsView::updateStageMarks()
     const QColor centreColour(170, 215, 255);      // pale blue
     const QColor curtainColour(240, 130, 130);     // house-curtain red, lightened
     const QColor numberColour(240, 210, 110);      // spike-tape yellow
+    const QColor upstageColour(150, 210, 160);     // a pale green, unlike the others
 
     /* Everything is drawn ON the stage -- upstage of the front edge, which
        is often the very edge of the plot -- and clear of the orientation
@@ -8609,6 +8636,15 @@ void MonitorGraphicsView::updateStageMarks()
         foreach (const Pipe *pp, props->pipes())
             if (pp != nullptr && !pp->isVertical())
                 overhang(pp->name(), pp->positionAt(0.0f), pp->positionAt(pp->length()));
+    }
+    if (props->stageMarkShown(MonitorProperties::UpstageLineFlag))
+    {
+        /* The show's drape: what the tour is measured from up and down
+           stage, and what a venue's room is lined up on. */
+        const qreal y = sy(props->upstageLineY());
+        line(x0, y, x1, y, pen(upstageColour, 1.4, Qt::DashDotDotLine), "upstageLine");
+        label(tr("Upstage line"), QPointF(x0, y), upstageColour,
+              Qt::AlignLeft | Qt::AlignTop, "upstageLine");
     }
     if (props->stageMarkShown(MonitorProperties::NumberLineFlag))
     {
@@ -8707,8 +8743,10 @@ void MonitorGraphicsView::updateStagePieceItems()
             }
             break;
             case MonitorProperties::CurtainPiece:
+            case MonitorProperties::UpstagePiece:
             {
-                const qreal y = sy(props->curtainLineY());
+                const qreal y = sy(piece == MonitorProperties::CurtainPiece ? props->curtainLineY()
+                                                                           : props->upstageLineY());
                 hit.addRect(QRectF(QPointF(x0, y - band), QPointF(x1, y + band)));
                 drag = hit;
                 item->setZValue(-0.6);
@@ -8774,6 +8812,7 @@ namespace
         switch (MonitorProperties::StagePiece(piece))
         {
             case MonitorProperties::CurtainPiece: return props->curtainLineY();
+            case MonitorProperties::UpstagePiece: return props->upstageLineY();
             case MonitorProperties::NumberPiece:  return props->numberLineY();
             case MonitorProperties::ApronPiece:   return props->curtainLineY() + props->apronDepth();
             default: break;
@@ -8806,6 +8845,9 @@ void MonitorGraphicsView::stagePieceDragMoved(int piece, const QPointF &scenePos
     {
         case MonitorProperties::CurtainPiece:
             props->setCurtainLineY(float(y));
+        break;
+        case MonitorProperties::UpstagePiece:
+            props->setUpstageLineY(float(y));
         break;
         case MonitorProperties::NumberPiece:
             props->setNumberLineY(float(y));
@@ -9823,6 +9865,7 @@ void MonitorGraphicsView::buildStagePieceMenu(QMenu *menu, int piece, bool inLis
     if (sp != MP::CentrePiece)
     {
         const bool isAuto = (sp == MP::CurtainPiece) ? props->curtainLineIsAuto()
+                          : (sp == MP::UpstagePiece) ? props->upstageLineIsAuto()
                           : (sp == MP::NumberPiece) ? props->numberLineIsAuto() : props->apronAuto();
         QAction *autoAct = menu->addAction(sp == MP::ApronPiece ? tr("Auto Depth (to the Deck's Front)")
                                                                : tr("Auto Position"));
@@ -9835,6 +9878,10 @@ void MonitorGraphicsView::buildStagePieceMenu(QMenu *menu, int piece, bool inLis
             if (sp == MP::CurtainPiece)
             {
                 if (on) props->setCurtainLineAuto(); else props->setCurtainLineY(props->curtainLineY());
+            }
+            else if (sp == MP::UpstagePiece)
+            {
+                if (on) props->setUpstageLineAuto(); else props->setUpstageLineY(props->upstageLineY());
             }
             else if (sp == MP::NumberPiece)
             {
@@ -10301,12 +10348,12 @@ void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
         if (holding.size() == 1)
         {
             const quint32 fgId = holding.first()->id();
-            menu->addAction(tr("Remove from Fixture Group “%1”").arg(holding.first()->name()),
+            groupMenu->addAction(tr("Remove from Fixture Group “%1”").arg(holding.first()->name()),
                             this, [removeFrom, fgId]() { removeFrom(fgId); });
         }
         else if (holding.size() > 1)
         {
-            QMenu *from = menu->addMenu(tr("Remove from Fixture Group"));
+            QMenu *from = groupMenu->addMenu(tr("Remove from Fixture Group"));
             for (FixtureGroup *fg : holding)
             {
                 const quint32 fgId = fg->id();
@@ -10343,7 +10390,8 @@ void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
     }
     // A layer of the plot, not of a cue: Selection ▸ New Layer from
     // Selection makes that.
-    menu->addAction(tr("New Map Layer from Selection…"), this, [this, objects]() {
+    moveMenu->addSeparator();
+    moveMenu->addAction(tr("New Map Layer from Selection…"), this, [this, objects]() {
         MonitorProperties *p = m_doc->monitorProperties();
         bool ok = false;
         const QString name = QInputDialog::getText(this, tr("New Map Layer"), tr("Layer name:"),
@@ -10654,6 +10702,10 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
        these: what only the plot does with it. */
     /* Where this one lands, on its own -- no need to select it first, and it
        stays drawn while you look at something else. */
+    /* What only the plot does with a fixture is one "Mounting && Masking" submenu, so
+       the menu stays short (UX-80): footprint, masking, mounting, height,
+       studio component. */
+    QMenu *plotSetup = nullptr;      // "Mounting & Masking", filed below the two rows kept at the top
     {
         const bool fpOn = fixtureFootprintShown(fid);
         QAction *fp = menu->addAction(tr("Show Light Footprint"), this, [this, fid]() {
@@ -10662,9 +10714,11 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
         fp->setCheckable(true);
         fp->setChecked(fpOn);
         fp->setToolTip(tr("Draw where this head's beam lands, in Top view"));
+        plotSetup = menu->addMenu(tr("Mounting && Masking"));
+        plotSetup->setObjectName(QStringLiteral("plotSetupMenu"));
         /* Tape over the front of the light: opens its Fixture Properties,
            where the Masking row is. */
-        QAction *mask = menu->addAction(tr("Masking…"), this, [fid]() {
+        QAction *mask = plotSetup->addAction(tr("Masking…"), this, [fid]() {
             if (Monitor *mon = Monitor::instance())
                 mon->editFixturesProperties({ fid });
         });
@@ -10673,7 +10727,7 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
         /* A free string is laid on the plan: click where it goes. */
         if (rp.pixelPath == PixelPath::FreeString)
         {
-            QAction *add = menu->addAction(tr("Add Anchor"), this, [this, fid]() { beginAddAnchors(fid); });
+            QAction *add = plotSetup->addAction(tr("Add Anchor"), this, [this, fid]() { beginAddAnchors(fid); });
             add->setObjectName(QStringLiteral("plotAddStringAnchor"));
             add->setToolTip(tr("Click on the plan for each anchor after the last: where the string "
                                "is tied or runs through"));
@@ -10682,8 +10736,8 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
     }
 
     // Mounting.
-    menu->addSeparator();
-    QMenu *mountMenu = menu->addMenu(tr("Mount on"));
+    plotSetup->addSeparator();
+    QMenu *mountMenu = plotSetup->addMenu(tr("Mount on"));
     {
         /* Every selected fixture when this one is among them ("selecting
            multiple fixtures and using attach to truss still only moves 1"),
@@ -10874,9 +10928,28 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
             a->setCheckable(true);
             a->setChecked(qAbs(rp.panZeroDir - deg) < 0.5f);
         }
+        /* The turn its pan works in (PanTurn), for this head or the whole
+           selection: one undo step, said on the notice line. */
+        QList<quint32> heads;
+        for (MonitorFixtureItem *it : selectedFixtureItems())
+            heads << it->fixtureID();
+        if (!heads.contains(fid))
+            heads = { fid };
+        bool any = false;
+        for (quint32 h : heads)
+            any = any || PanTurn::info(m_doc, h).hasTurns;
+        if (any)
+        {
+            facing->addSeparator();
+            QAction *c = facing->addAction(heads.size() > 1 ? tr("Centre Their Pans on Stage")
+                                                            : tr("Centre the Pan on Stage"),
+                                           this, [this, heads]() { emit centrePanRequested(heads); });
+            c->setObjectName(QStringLiteral("plotCentrePan"));
+            c->setToolTip(tr("The turn of its pan that keeps the seam off the stage (one undo step)"));
+        }
     }
     // In the show's units, as the plot's other dialogs.
-    QAction *heightAct = menu->addAction(MonitorFixtureItem::mountingHeightText(props, fid),
+    QAction *heightAct = plotSetup->addAction(MonitorFixtureItem::mountingHeightText(props, fid),
                     this, [this, fid]() {
         if (!MonitorFixtureItem::askMountingHeight(this, m_doc->monitorProperties(), fid))
             return;
@@ -10898,7 +10971,7 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
             if (ng != 0)
                 openStudioGroupEditor(ng);
         });
-    menu->addAction(tr("Stamp Studio Component…"), this, [this, fid]() {
+    plotSetup->addAction(tr("Stamp Studio Component…"), this, [this, fid]() {
         if (selectedFixtureCount() == 0)
             selectMapItem(QStringLiteral("fixture"), fid);
         browseStudioComponents();
@@ -12849,6 +12922,8 @@ void MonitorGraphicsView::pushUndoCallback(const std::function<void()> &undo)
 
 void MonitorGraphicsView::undoOne(const UndoEntry &entry)
 {
+    // Fixtures it moves were not placed by the person (fixtureMoved).
+    QScopedValueRollback<bool> quiet(m_quietMoves, true);
     if (entry.type == UndoEntry::Callback)
     {
         entry.callback();

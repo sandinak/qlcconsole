@@ -25,6 +25,16 @@ class E131_Test final : public QObject
     Q_OBJECT
 
 private slots:
+    /** Review 21: a cleared ucastIP / multicast / universe / group is the
+     *  controller's default at once, not at a reconnect */
+    void r21_aClearedTargetIsTheDefaultAtOnce();
+    /** A held line (rig network gate) never retries a closing frame */
+    void aHeldLineNeverRetriesTheClosingFrame();
+    /** Review 18: forgetOutput() takes the universe out of the controller */
+    void r18_aForgottenUniverseLeavesTheController();
+    /** Review 16 F5: one of the outputs a universe with Show-only
+     *  fixtures may use (QLCIOPlugin::isNetworkDmxOutput()). */
+    void showOnlyMayUseIt();
     /* Send failure reporting through SendHealth (whose rules artnet_test
        covers in full): results are injected, nothing is sent. */
     void transientFailuresAreNotReported();

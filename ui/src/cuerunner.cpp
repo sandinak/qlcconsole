@@ -31,7 +31,9 @@
 #include <QTextLayout>
 #include <QPainter>
 #include <QPointer>
+#include <QScrollArea>
 #include <QPushButton>
+#include <QFrame>
 #include <QPlainTextEdit>
 #include <QAction>
 #include <QLabel>
@@ -41,6 +43,8 @@
 
 #include <functional>
 
+#include "showfeatures.h"
+#include "app.h"
 #include "showtreecontroller.h"
 #include "timecodesource.h"
 #include "timecodecues.h"
@@ -52,14 +56,18 @@
 #include "programmercontroller.h"
 #include "focuscallcue.h"
 #include "padrun.h"
+#include "controllerjobs.h"
 #include "cuerunner.h"
 #include "controlmap.h"
 #include "groupmasterstrip.h"
 #include "teachingsettings.h"
 #include "teachingtips.h"
 #include "teachinglog.h"
+#include "flowlayout.h"
+#include "virtualconsole.h"
 #include "vcbutton.h"
 #include "usedby.h"
+#include "cueresume.h"
 #include "chaser.h"
 #include "doc.h"
 
@@ -89,6 +97,44 @@ bool CueRunner::runCommand(Doc *doc, const ShowControl::Request &request, ShowCo
     return doc != nullptr && doc->showControl()->run(request, route);
 }
 
+Chaser *CueRunner::chaserOf(Doc *doc, quint32 listId)
+{
+    if (doc == nullptr)
+        return nullptr;
+    if (listId != invalidId())
+    {
+        const ShowTree::CueList *l = doc->showTree()->cueList(listId);
+        return l == nullptr ? nullptr : qobject_cast<Chaser *>(doc->function(l->chaser));
+    }
+    return doc->showControl()->cueList(QString());
+}
+
+Chaser *CueRunner::runTabChaser(Doc *doc)
+{
+    return doc == nullptr ? nullptr : chaserOf(doc, doc->controlMap()->runTabList());
+}
+
+bool CueRunner::canGo(Doc *doc, const Chaser *chaser)
+{
+    return doc != nullptr && chaser != nullptr && doc->showControl()->standbyStep(chaser) >= 0;
+}
+
+bool CueRunner::canBack(const Chaser *chaser)
+{
+    return chaser != nullptr && chaser->isRunning();
+}
+
+bool CueRunner::runTabCommand(Doc *doc, ShowControl::Command command)
+{
+    Chaser *ch = runTabChaser(doc);
+    if (ch == nullptr)
+        return false;
+    ShowControl::Request r;
+    r.command = command;
+    r.chaser = ch->id();
+    return runCommand(doc, r, ShowControl::RouteRunTab);
+}
+
 QAction *CueRunner::upgradeAction()
 {
     return s_upgradeAction.data();
@@ -97,6 +143,42 @@ QAction *CueRunner::upgradeAction()
 bool CueRunner::isEmptyStateShown() const
 {
     return m_empty != nullptr && !m_empty->isHidden();
+}
+
+bool CueRunner::isResumeOfferShown() const
+{
+    return m_resumeBar != nullptr && !m_resumeBar->isHidden();
+}
+
+QString CueRunner::resumeOfferText() const
+{
+    return isResumeOfferShown() ? m_resumeText->text() : QString();
+}
+
+void CueRunner::refreshResume()
+{
+    if (m_resumeBar == nullptr)
+        return;
+    CueResume *resume = CueResume::of(m_doc);
+    if (resume != nullptr && m_resumeFollowed.data() != resume)
+    {
+        m_resumeFollowed = resume;
+        connect(resume, &CueResume::offerChanged, this, &CueRunner::refreshResume);
+    }
+    /* Operate only: Design isn't for running the show, and a click there
+       plays what it picks. The words are worked out again each time, so a
+       cue deleted since is said, never loaded. */
+    const bool shown = resume != nullptr && resume->offerShown();
+    if (shown)
+    {
+        const QString text = resume->offerText();
+        if (m_resumeText->text() != text)
+            m_resumeText->setText(text);
+        m_resumeText->setToolTip(resume->offerDetail());
+        m_resumeLoad->setVisible(resume->loadableCount() > 0);
+    }
+    if (shown != isResumeOfferShown())
+        m_resumeBar->setVisible(shown);
 }
 
 CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
@@ -138,6 +220,18 @@ CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
 
 CueRunner::~CueRunner()
 {
+    // What a hit button holds on does not outlive the Run tab.
+    for (const QPointer<VCButton> &proxy : std::as_const(m_hitProxies))
+        letGoProxy(proxy);
+    delete m_hitHome;
+}
+
+void CueRunner::letGoProxy(VCButton *proxy)
+{
+    if (proxy == nullptr)
+        return;
+    proxy->setProperty("stripHeld", false);
+    proxy->letGo();
 }
 
 QString CueRunner::sizeToString(Size size)
@@ -263,6 +357,46 @@ private:
 
 /* A handle inside the runner: a bar between the info and the buttons
    (dragged up and down) or between GO and Sub GO (left and right). */
+/** The frame round the Run tab while Pad Run has a state (armed, stopped,
+ *  focus). Its own child widget, painted here, so clearing it repaints on
+ *  every platform (a CueRunner stylesheet border was left on screen by
+ *  Cocoa after it was cleared). Never takes the mouse or the focus. */
+class CueRunnerFrame final : public QWidget
+{
+public:
+    explicit CueRunnerFrame(QWidget *parent)
+        : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("crPadFrame"));
+        setAttribute(Qt::WA_TransparentForMouseEvents, true);
+        setFocusPolicy(Qt::NoFocus);
+        setGeometry(parent->rect());
+    }
+    static constexpr int Thickness = 5;
+    void setColour(const QColor &c)
+    {
+        m_colour = c;
+        setVisible(c.isValid());
+        if (c.isValid())
+            raise();
+        update();
+    }
+    QColor colour() const { return m_colour; }
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        if (!m_colour.isValid())
+            return;
+        QPainter p(this);
+        p.fillRect(0, 0, width(), Thickness, m_colour);
+        p.fillRect(0, height() - Thickness, width(), Thickness, m_colour);
+        p.fillRect(0, 0, Thickness, height(), m_colour);
+        p.fillRect(width() - Thickness, 0, Thickness, height(), m_colour);
+    }
+private:
+    QColor m_colour;
+};
+
 class CueRunnerHandle final : public QWidget
 {
 public:
@@ -398,7 +532,9 @@ void CueRunner::makeButtons()
     m_subBack = makeButton(tr("Sub Back"), tr("Sub Back (⌥⌘⇧↩): the previous sub-cue"), "crSubBack");
     m_back = makeButton(tr("Back"), tr("Back (⌘⇧↩): the previous main cue (its sub-cues dropped)"), "crBack");
     m_pause = makeButton(tr("Pause"), tr("Pause / Resume: holds the fade and an auto-follow's wait"), "crPause");
-    m_stop = makeButton(tr("Stop"), tr("Stop this list (⌘⇧Esc stops everything)"), "crStop");
+    // This computer's Stop All key (never Ctrl+Shift+Esc on Windows).
+    m_stop = makeButton(tr("Stop"), tr("Stop this list (%1 stops everything)")
+                        .arg(App::stopAllShortcut().toString(QKeySequence::NativeText)), "crStop");
     // Teaching show: the terms a button names, defined on hover.
     TeachingTips::attach(m_doc, m_go, m_go->toolTip(), { QStringLiteral("go"), QStringLiteral("standby") });
     TeachingTips::attach(m_doc, m_subGo, m_subGo->toolTip(), { QStringLiteral("sub-cue") });
@@ -513,6 +649,7 @@ void CueRunner::buildFullLayout()
     });
     head->addWidget(m_focusCallsBtn);
     connect(m_doc->programmer()->focusCalls(), &FocusCalls::changed, this, &CueRunner::refreshFocusCalls);
+    connect(ShowFeatures::instance(), &ShowFeatures::changed, this, &CueRunner::refreshFocusCalls);
     connect(m_doc->programmer()->venueCorrections(), &VenueCorrections::activeVenueChanged,
             this, &CueRunner::refreshFocusCalls);
     refreshFocusCalls();
@@ -527,6 +664,7 @@ void CueRunner::buildFullLayout()
         m_doc->programmer()->padRun()->setEnabled(on);
     });
     connect(m_doc->programmer()->padRun(), &PadRun::stateChanged, this, &CueRunner::refreshPadRun);
+    connect(ShowFeatures::instance(), &ShowFeatures::changed, this, &CueRunner::refreshPadRun);
     connect(m_doc->programmer(), &ProgrammerController::focusControllerChanged,
             this, &CueRunner::refreshPadRun);
     head->addWidget(m_padRunBtn);
@@ -538,6 +676,68 @@ void CueRunner::buildFullLayout()
                           "is selected. ⌘F12 switches."));
     head->addWidget(m_mode);
     v->addLayout(head);
+
+    /* The double-GO guard's hold (ShowControl::run(), rule 2), under the
+       Pad: role button: whose GO was taken and that the second was held,
+       in the words the footer, the phone page and the pad say. Gone once
+       ShowControl::heldNotice() is. */
+    m_goHeld = new QLabel(this);
+    m_goHeld->setObjectName(QStringLiteral("crGoHeld"));
+    m_goHeld->setFont(hf);
+    m_goHeld->setWordWrap(true);
+    m_goHeld->setProperty("helpTopic", QStringLiteral("show-control.md#two-gos-at-once"));
+    m_goHeld->setStyleSheet(QStringLiteral("QLabel#crGoHeld { color: #d08a1c; border: 2px solid #d08a1c; "
+                                           "border-radius: 6px; padding: 4px 10px; }"));
+    m_goHeld->setToolTip(tr("Two GOs a moment apart on one cue list: the first plays, the second is held "
+                            "(Settings ▸ General ▸ Show Controls, Double-GO guard)."));
+    m_goHeld->hide();
+    v->addWidget(m_goHeld);
+    connect(m_doc->showControl(), &ShowControl::commandHeld, this, &CueRunner::refreshGoHeld);
+
+    /* After a crash (crash-resume-cue): the cue each list was on, offered
+       back as standby -- one click LOADs it, nothing plays, the next GO
+       goes on. Operate only; the phone and the pad never see it (the
+       screen decides). The buttons take no focus: Space stays GO. */
+    {
+        m_resumeBar = new QFrame(this);
+        m_resumeBar->setObjectName(QStringLiteral("crResume"));
+        m_resumeBar->setProperty("helpTopic", QStringLiteral("show-control.md#after-a-crash"));
+        m_resumeBar->setStyleSheet(QStringLiteral("QFrame#crResume { border: 2px solid #d08a1c; "
+                                                  "border-radius: 6px; }"));
+        QHBoxLayout *rh = new QHBoxLayout(m_resumeBar);
+        rh->setContentsMargins(10, 6, 10, 6);
+        m_resumeText = new QLabel(m_resumeBar);
+        m_resumeText->setObjectName(QStringLiteral("crResumeText"));
+        m_resumeText->setFont(hf);
+        m_resumeText->setWordWrap(true);
+        rh->addWidget(m_resumeText, 1);
+        m_resumeLoad = new QPushButton(tr("Load as Standby"), m_resumeBar);
+        m_resumeLoad->setObjectName(QStringLiteral("crResumeLoad"));
+        m_resumeLoad->setFont(big);
+        m_resumeLoad->setFocusPolicy(Qt::NoFocus);
+        m_resumeLoad->setToolTip(tr("LOAD the cue it was on: it waits on standby, nothing plays and the "
+                                    "stage stays as it is. The next GO plays it."));
+        connect(m_resumeLoad, &QPushButton::clicked, this, [this]() {
+            if (CueResume *r = CueResume::of(m_doc))
+                r->accept();
+            refresh();
+        });
+        rh->addWidget(m_resumeLoad);
+        m_resumeDismiss = new QPushButton(tr("Dismiss"), m_resumeBar);
+        m_resumeDismiss->setObjectName(QStringLiteral("crResumeDismiss"));
+        m_resumeDismiss->setFont(big);
+        m_resumeDismiss->setFocusPolicy(Qt::NoFocus);
+        m_resumeDismiss->setToolTip(tr("Forget it: GO starts from the cue on standby as usual"));
+        connect(m_resumeDismiss, &QPushButton::clicked, this, [this]() {
+            if (CueResume *r = CueResume::of(m_doc))
+                r->dismiss();
+            refreshResume();
+        });
+        rh->addWidget(m_resumeDismiss);
+        m_resumeBar->hide();
+        v->addWidget(m_resumeBar);
+        connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshResume);
+    }
 
     makeTree();
     m_tree->setFont(big);
@@ -596,13 +796,27 @@ void CueRunner::buildFullLayout()
         m_focusStart = new QToolButton(m_focusArmed);
         m_focusStart->setObjectName(QStringLiteral("crFocusStart"));
         m_focusStart->setText(tr("Start Venue Focus"));
-        m_focusStart->setToolTip(tr("Begin venue focus (Start on the controller, or \u2318\u21a9)"));
+        m_focusStart->setToolTip(tr("Begin venue focus (Start on the controller, or \u2318\u21a9; "
+                                    "the controller in the Run role: LT + Menu, armed on a controller that runs cues)"));
         connect(m_focusStart, &QToolButton::clicked, this, [this]() {
             m_doc->programmer()->focusCallCue()->start();
         });
         fh->addWidget(m_focusStart);
         v->addWidget(m_focusArmed);
         connect(m_doc->programmer()->focusCallCue(), &FocusCallCue::stateChanged,
+                this, &CueRunner::refreshFocusArmed);
+        // Done, the list waits on the cue; the words follow the pad's role.
+        connect(m_doc->programmer()->focusCallCue(), &FocusCallCue::doneChanged,
+                this, &CueRunner::refreshFocusArmed);
+        connect(m_doc->programmer()->padRun(), &PadRun::enabledChanged,
+                this, &CueRunner::refreshFocusArmed);
+        /* An arm made or dropped, a job changed, a pad plugged in or out:
+           how a pad starts it changes (PadRun::focusStart()). */
+        connect(m_doc->programmer()->padRun(), &PadRun::stateChanged,
+                this, &CueRunner::refreshFocusArmed);
+        connect(m_doc->programmer()->controllerJobs(), &ControllerJobs::jobsChanged,
+                this, [this]() { refreshFocusArmed(); });
+        connect(m_doc->programmer(), &ProgrammerController::focusControllerChanged,
                 this, &CueRunner::refreshFocusArmed);
         refreshFocusArmed();
     }
@@ -689,6 +903,27 @@ void CueRunner::buildFullLayout()
     bar->addWidget(m_pause, 1);
     bar->addWidget(m_stop, 1);
     v->addLayout(bar, 0);
+
+    /* The hits armed now, under GO (feat/052-run-hits). */
+    m_hitScroll = new QScrollArea(this);
+    m_hitScroll->setObjectName(QStringLiteral("crHitScroll"));
+    m_hitScroll->setFrameShape(QFrame::NoFrame);
+    m_hitScroll->setWidgetResizable(true);
+    m_hitScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_hitScroll->setFocusPolicy(Qt::NoFocus);
+    m_hitScroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Maximum);
+    m_hitStrip = new QWidget();
+    m_hitStrip->setObjectName(QStringLiteral("crHitStrip"));
+    new FlowLayout(m_hitStrip, 0, 6, 6);
+    m_hitScroll->setWidget(m_hitStrip);
+    m_hitScroll->hide();
+    v->addWidget(m_hitScroll, 0);
+    connect(m_doc->showTree(), &ShowTreeController::hitArmingChanged, this, &CueRunner::refreshHitStrip,
+            Qt::UniqueConnection);
+    connect(m_doc->showTree(), &ShowTreeController::changed, this, &CueRunner::refreshHitStrip,
+            Qt::UniqueConnection);
+    connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshHitStrip, Qt::UniqueConnection);
+    refreshHitStrip();
 
     // Keyboard GO in the Run tab, as QLab's: Space.
     QShortcut *space = new QShortcut(QKeySequence(Qt::Key_Space), this, nullptr, nullptr,
@@ -1028,7 +1263,14 @@ QStringList CueRunner::upcomingTexts() const
 void CueRunner::resizeEvent(QResizeEvent *ev)
 {
     QWidget::resizeEvent(ev);
+    if (m_padFrame != nullptr)
+    {
+        m_padFrame->setGeometry(rect());
+        if (m_padFrame->colour().isValid())
+            m_padFrame->raise();
+    }
     layoutPanel();
+    fitHitStrip();
 }
 
 void CueRunner::setRunnerSize(Size size)
@@ -1040,15 +1282,47 @@ void CueRunner::setRunnerSize(Size size)
     for (QShortcut *s : findChildren<QShortcut *>(QString(), Qt::FindDirectChildrenOnly))
         delete s;
     delete layout();
+    // Every widget member lives under the children deleted above: none may
+    // outlive them (the refresh slots read these on the next state change).
     m_header = nullptr;
     m_followBox = nullptr;
+    m_timecode = nullptr;
+    m_mode = nullptr;
     m_tree = nullptr;
+    m_now = nullptr;
+    m_next = nullptr;
+    m_subNext = nullptr;
+    m_tcNext = nullptr;
+    m_go = nullptr;
+    m_subGo = nullptr;
+    m_subBack = nullptr;
+    m_back = nullptr;
+    m_pause = nullptr;
+    m_stop = nullptr;
+    m_empty = nullptr;
+    m_upgrade = nullptr;
     m_info = nullptr;
     m_buttons = nullptr;
     m_secondary = nullptr;
     m_fade = nullptr;
     m_infoHandle = nullptr;
     m_goHandle = nullptr;
+    m_focusCallsBtn = nullptr;
+    m_padRunBtn = nullptr;
+    m_padFrame = nullptr;
+    m_focusArmed = nullptr;
+    m_focusArmedLabel = nullptr;
+    m_hitsNow = nullptr;
+    m_hitScroll = nullptr;
+    m_hitStrip = nullptr;
+    m_hitStripKey.clear();
+    m_padHit = nullptr;
+    m_goHeld = nullptr;
+    m_focusStart = nullptr;
+    m_resumeBar = nullptr;
+    m_resumeText = nullptr;
+    m_resumeLoad = nullptr;
+    m_resumeDismiss = nullptr;
     m_upcoming.clear();
     setMinimumSize(0, 0);
     buildLayout();
@@ -1106,12 +1380,7 @@ void CueRunner::fillFollowBox()
 
 Chaser *CueRunner::chaser() const
 {
-    if (m_follow != invalidId())
-    {
-        const CueList *l = m_doc->showTree()->cueList(m_follow);
-        return l == nullptr ? nullptr : qobject_cast<Chaser *>(m_doc->function(l->chaser));
-    }
-    return m_doc->showControl()->cueList(QString());
+    return chaserOf(m_doc, m_follow);
 }
 
 quint32 CueRunner::listId() const
@@ -1144,6 +1413,7 @@ void CueRunner::refreshFocusCalls()
 {
     if (m_focusCallsBtn == nullptr)
         return;
+    m_focusCallsBtn->setVisible(ShowFeatures::isOn(ShowFeatures::FocusCalls));   // Q293
     FocusMenu::setAvailable(m_focusCallsBtn, FocusMenu::venueFocusBlocked(m_doc),
                             tr("Pre-show: focus the rig for this venue, call by call, on the controller "
                                "(Design mode)"));
@@ -1159,6 +1429,12 @@ void CueRunner::refreshPadRun()
         const QSignalBlocker block(m_padRunBtn);
         m_padRunBtn->setChecked(run->isEnabled());
     }
+    /* Control surfaces off for the show (Q293): no Pad button -- but never
+       while the pad runs the show or has a state to say (Stopped after the
+       emergency stop, a tool or a focus holding it): a live control's state
+       is always said. */
+    m_padRunBtn->setVisible(ShowFeatures::isOn(ShowFeatures::ControlSurfaces) || run->isEnabled()
+                            || run->state() != PadRun::Tools);
     /* PadRun's one state, in its words and its colour: the button, and a
        frame round the whole tab while it has one (armed; red after the
        emergency stop) -- the same as the footer's chip and the pad's
@@ -1169,10 +1445,10 @@ void CueRunner::refreshPadRun()
         ? QStringLiteral("QToolButton { color: %1; background: %2; font-weight: bold; }")
               .arg(run->stateInk().name(), state.name())
         : QString());
-    setAttribute(Qt::WA_StyledBackground, true);
-    setStyleSheet(state.isValid()
-        ? QStringLiteral("CueRunner { border: 5px solid %1; }").arg(state.name())
-        : QString());
+    if (m_padFrame == nullptr)
+        m_padFrame = new CueRunnerFrame(this);
+    m_padFrame->setGeometry(rect());
+    m_padFrame->setColour(state);
     m_padRunBtn->setToolTip(run->helpHtml());
 }
 
@@ -1196,17 +1472,28 @@ void CueRunner::refreshFocusArmed()
 {
     if (m_focusArmed == nullptr)
         return;
-    const FocusCallCue *fcc = m_doc->programmer()->focusCallCue();
+    const ProgrammerController *pc = m_doc->programmer();
+    const FocusCallCue *fcc = pc->focusCallCue();
+    // The pad's Run role (PadRun rule 6): armed, LT + Menu starts and ends it.
+    const bool runRole = pc->padRun()->isEnabled();
     switch (fcc->state())
     {
         case FocusCallCue::Armed:
-            m_focusArmedLabel->setText((PadNames::isPlayStation(m_doc->programmer()->padFamily())
-                                       ? m_doc->programmer()->padText(tr("Venue focus: waiting for the controller \u2014 press {Menu}"))
-                                       : tr("Venue focus: waiting for the controller \u2014 press Start")));
+            m_focusArmedLabel->setText(runRole
+                ? (pc->padRun()->focusStart() == PadRun::NoArm
+                   ? pc->padText(tr("Venue focus: waiting for the controller \u2014 hold {LT} and press {Menu}"))
+                   : pc->padRun()->focusStart() == PadRun::NoFocusPad
+                   ? tr("Venue focus: no controller does focus \u2014 Start Venue Focus here")
+                   : pc->padText(tr("Venue focus: waiting for the controller \u2014 armed, hold {LT} and press {Menu}")))
+                : PadNames::isPlayStation(pc->padFamily())
+                  ? pc->padText(tr("Venue focus: waiting for the controller \u2014 press {Menu}"))
+                  : tr("Venue focus: waiting for the controller \u2014 press Start"));
             m_focusStart->show();
             break;
         case FocusCallCue::Running:
-            m_focusArmedLabel->setText(m_doc->programmer()->padText(tr("Venue focus running \u2014 {Menu} ends it and goes on")));
+            m_focusArmedLabel->setText(runRole
+                ? pc->padText(tr("Venue focus running \u2014 {LT} + {Menu} ends it; the list stays on this cue"))
+                : pc->padText(tr("Venue focus running \u2014 {Menu} ends it; the list stays on this cue")));
             m_focusStart->hide();
             break;
         case FocusCallCue::NamingVenue:
@@ -1214,9 +1501,17 @@ void CueRunner::refreshFocusArmed()
             m_focusStart->hide();
             break;
         case FocusCallCue::Idle:
+            // Done: the list waits on the focus cue for the next GO (never goes on by itself).
+            if (fcc->isDone())
+            {
+                m_focusArmedLabel->setText(runRole
+                    ? pc->padText(tr("Venue focus done: {LT} + {A} for the next cue"))
+                    : tr("Venue focus done: GO for the next cue"));
+                m_focusStart->hide();
+            }
             break;
     }
-    m_focusArmed->setVisible(fcc->state() != FocusCallCue::Idle);
+    m_focusArmed->setVisible(fcc->state() != FocusCallCue::Idle || fcc->isDone());
 }
 
 QString CueRunner::focusArmedText() const
@@ -1275,25 +1570,47 @@ QString CueRunner::stepCue(int step) const
         return QString();
     ShowTreeController *st = m_doc->showTree();
     if (const CueList *list = st->cueList(listId()))
-        return step < list->cues.count() ? st->cueNumber(*list, step) : QString();
+    {
+        // A step is the cue at that place in tonight's running order
+        // (ShowTreeController::cueOfStep), not at that place in the list.
+        const QList<int> order = st->playOrderOf(listId());
+        if (step >= order.count())
+            return QString();
+        const int at = order.at(step);
+        return at >= 0 && at < list->cues.count() ? st->cueNumber(*list, at) : QString();
+    }
     return ch->stepCue(step);
+}
+
+int CueRunner::loadStep(int delta) const
+{
+    Chaser *ch = chaser();
+    if (ch == nullptr)
+        return -1;
+    // The next cue GO would come to from the one on standby (skipped cues
+    // passed over, as GO and Back pass them): LOAD never puts a skipped
+    // cue on standby, where a GO would play it as if named.
+    const int standby = m_doc->showControl()->standbyStep(ch);
+    const int from = standby >= 0 ? standby : (delta > 0 ? -1 : ch->stepsCount());
+    return ch->nextPlayableStep(from, delta);
 }
 
 void CueRunner::loadNext()
 {
-    Chaser *ch = chaser();
-    if (ch == nullptr || !canLoadNext())
+    if (!canLoadNext())
         return;
-    load(stepCue(m_doc->showControl()->standbyStep(ch) + 1));
+    const int step = loadStep(+1);
+    if (step >= 0)
+        load(stepCue(step));
 }
 
 void CueRunner::loadPrevious()
 {
-    Chaser *ch = chaser();
-    if (ch == nullptr || !canLoadPrevious())
+    if (!canLoadPrevious())
         return;
-    const int standby = m_doc->showControl()->standbyStep(ch);
-    load(stepCue(standby < 0 ? ch->stepsCount() - 1 : standby - 1));
+    const int step = loadStep(-1);
+    if (step >= 0)
+        load(stepCue(step));
 }
 
 QString CueRunner::rowCue(const QTreeWidgetItem *item) const
@@ -1563,7 +1880,11 @@ void CueRunner::updateStates()
     }
 
     const bool running = ch != nullptr && ch->isRunning();
-    const int cur = running ? ch->currentStepIndex() : -1;
+    // The cue on stage deleted from the list: its light held until GO, no
+    // row of the list playing; the list stands just before its place.
+    const bool heldDeleted = running && ch->holdsRemovedStep();
+    const int at = running ? ch->currentStepIndex() : -1;
+    const int cur = heldDeleted ? -1 : at;
     const int curSub = running ? ch->currentSubCueIndex() : -1;
     const int standby = ch == nullptr ? -1 : sc->standbyStep(ch);
     const bool loaded = ch != nullptr && sc->loadedStep(ch->id()) >= 0;
@@ -1596,7 +1917,7 @@ void CueRunner::updateStates()
                 else if (step == standby)
                     state = loaded && loadedSub < 0 ? tr("▷ STANDBY") : tr("NEXT");
                 else
-                    done = running && step < cur;
+                    done = running && (heldDeleted ? step <= at : step < cur);
             }
             else if (step == cur)
             {
@@ -1639,6 +1960,8 @@ void CueRunner::updateStates()
         m_now->setText(QString());
     else if (!running)
         m_now->setText(tr("Stopped"));
+    else if (heldDeleted)
+        m_now->setText(tr("▶ A deleted cue — held until GO"));
     else
     {
         QString t = tr("▶ %1").arg(cueText(m_doc, ch, lid, cur, -1));
@@ -1721,10 +2044,10 @@ void CueRunner::updateStates()
         layoutPanel();
 
     // Buttons.
-    m_go->setEnabled(ch != nullptr && standby >= 0);
+    m_go->setEnabled(canGo(m_doc, ch));     // = ch && standby >= 0; a desk's Go lamp reads it too
     m_subGo->setEnabled(subNext >= 0);
     m_subBack->setEnabled(running && ch->isSubGoStep(cur) && ch->previousSubCueIndex() >= 0);
-    m_back->setEnabled(running);
+    m_back->setEnabled(canBack(ch));        // = running
     m_pause->setEnabled(running);
     m_pause->setText(running && ch->isPaused() ? tr("Resume") : tr("Pause"));
     m_stop->setEnabled(running);
@@ -1742,10 +2065,9 @@ void CueRunner::updateStates()
         flags |= FlagPaused;
     if (running)
         flags |= FlagStop;
-    const int steps = ch == nullptr ? 0 : ch->stepsCount();
-    if (standby >= 0 && standby + 1 < steps)
+    if (standby >= 0 && loadStep(+1) >= 0)
         flags |= FlagLoadNext;
-    if (steps > 0 && standby != 0)
+    if (loadStep(-1) >= 0)
         flags |= FlagLoadPrevious;
     if (flags != m_flags)
     {
@@ -1784,6 +2106,163 @@ QColor CueRunner::textColour(const QString &part) const
     return l == nullptr ? QColor() : l->palette().color(QPalette::Active, QPalette::WindowText);
 }
 
+void CueRunner::refreshHitStrip()
+{
+    if (m_hitStrip == nullptr)
+        return;
+    const ShowTreeController *st = m_doc->showTree();
+    const bool operate = m_doc->mode() == Doc::Operate;
+    const QList<quint32> armed = st->armedHitsNarrowFirst();
+
+    // Only a changed strip is rebuilt: a button under the finger stays.
+    // The button mode of a Virtual Console button holding hit @a h, else Toggle.
+    auto actionOf = [](quint32 h) {
+        for (const VCButton *b : UsedBy::allVcButtons())
+            if (b->hits().contains(h))
+                return b->action() == VCButton::Flash ? VCButton::Flash : VCButton::Toggle;
+        return VCButton::Toggle;
+    };
+    QString key = operate ? QStringLiteral("O") : QStringLiteral("D");
+    for (quint32 h : armed)
+        key += QStringLiteral("|%1:%2:%3:%4").arg(h).arg(st->cue(h) != nullptr ? st->cue(h)->name : QString(),
+                                                        st->hitColour(h).name())
+                   .arg(int(actionOf(h)));
+    if (key == m_hitStripKey && !m_hitStripKey.isEmpty())
+        return;
+    m_hitStripKey = key;
+
+    // Out of Operate nothing is held by this strip: a Flash still down lets go.
+    if (!operate)
+        for (const QPointer<VCButton> &proxy : std::as_const(m_hitProxies))
+            if (!proxy.isNull() && proxy->property("stripHeld").toBool())
+                letGoProxy(proxy);
+
+    // A proxy whose hit is gone is dropped, letting go first; one whose
+    // place ended stays, to let go of what it holds
+    // (VCButton::slotShowTreeChanged()). The proxies outlive a rebuild of the
+    // strip, so a hit that is on stays on.
+    for (auto it = m_hitProxies.begin(); it != m_hitProxies.end();)
+    {
+        if (it.value().isNull() || st->cue(it.key()) == nullptr)
+        {
+            letGoProxy(it.value());
+            delete it.value();
+            it = m_hitProxies.erase(it);
+        }
+        else
+            ++it;
+    }
+
+    QLayout *lay = m_hitStrip->layout();
+    while (QLayoutItem *item = lay->takeAt(0))
+    {
+        delete item->widget();
+        delete item;
+    }
+    VirtualConsole *vc = VirtualConsole::instance();
+    for (quint32 h : armed)
+    {
+        const ShowTree::Cue *c = st->cue(h);
+        if (c == nullptr)
+            continue;
+        const VCButton::Action action = actionOf(h);
+        QPointer<VCButton> proxy = m_hitProxies.value(h);
+        if (proxy.isNull() && vc != nullptr)
+        {
+            if (m_hitHome == nullptr)
+            {
+                m_hitHome = new QWidget();
+                m_hitHome->setObjectName(QStringLiteral("crHitHome"));
+            }
+            proxy = new VCButton(m_hitHome, m_doc);
+            proxy->hide();
+            proxy->setHit(h);
+            m_hitProxies.insert(h, proxy);
+        }
+
+        QToolButton *b = new QToolButton(m_hitStrip);
+        b->setObjectName(QStringLiteral("crHit"));
+        b->setProperty("hitId", h);
+        b->setText(c->name);
+        b->setFocusPolicy(Qt::NoFocus);
+        b->setMinimumHeight(40);
+        b->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+        const QColor col = st->hitColour(h);
+        if (col.isValid())
+            b->setStyleSheet(QStringLiteral("QToolButton { background: %1; color: %2; border: 3px solid transparent; "
+                                            "border-radius: 4px; padding: 2px 10px; }"
+                                            "QToolButton[hitOn=\"true\"] { border-color: palette(highlight); font-weight: bold; }"
+                                            "QToolButton:disabled { color: gray; }")
+                                 .arg(col.name(), qGray(col.rgb()) > 140 ? QStringLiteral("black") : QStringLiteral("white")));
+        else
+            b->setStyleSheet(QStringLiteral("QToolButton { background: palette(button); border: 3px solid palette(midlight); "
+                                            "border-radius: 4px; padding: 2px 10px; }"
+                                            "QToolButton[hitOn=\"true\"] { border-color: palette(highlight); font-weight: bold; }"));
+        b->setEnabled(operate && !proxy.isNull());
+        b->setToolTip(operate ? tr("%1, %2: %3").arg(c->name, st->hitPlace(h),
+                                                      action == VCButton::Flash ? tr("held down, plays while pressed")
+                                                                                : tr("press to start, press again to turn off"))
+                              : tr("Hits fire in Operate."));
+        auto showOn = [b, st, h, this]() {
+            const Function *f = m_doc->function(st->lookFunction(h));
+            const bool on = f != nullptr && f->isRunning();
+            b->setProperty("hitOn", on);
+            b->style()->unpolish(b);
+            b->style()->polish(b);
+        };
+        if (!proxy.isNull())
+        {
+            /* The mode is read at the press (a VC button changed since is
+               followed), and a Flash is let go of however the press ends:
+               the release, the strip rebuilt under it, Design. */
+            connect(b, &QToolButton::pressed, proxy, [proxy, actionOf, h]() {
+                if (proxy->state() != VCButton::Active)
+                    proxy->setAction(actionOf(h));
+                // On from elsewhere (the pad, a VC button): the press turns it off.
+                if (proxy->action() == VCButton::Toggle && proxy->state() == VCButton::Monitoring)
+                    proxy->setState(VCButton::Active);
+                proxy->setProperty("stripHeld", proxy->action() == VCButton::Flash);
+                proxy->pressFunction();
+            });
+            connect(b, &QToolButton::released, proxy, [proxy]() {
+                if (proxy->property("stripHeld").toBool())
+                {
+                    proxy->setProperty("stripHeld", false);
+                    proxy->letGo();
+                }
+            });
+            connect(b, &QObject::destroyed, proxy, [proxy]() {
+                if (proxy->property("stripHeld").toBool())
+                {
+                    proxy->setProperty("stripHeld", false);
+                    proxy->letGo();
+                }
+            });
+            connect(proxy, &VCButton::stateChanged, b, showOn);
+            if (Function *f = m_doc->function(st->lookFunction(h)))
+            {
+                connect(f, &Function::running, b, showOn);
+                connect(f, qOverload<quint32>(&Function::stopped), b, showOn);
+            }
+        }
+        showOn();
+        lay->addWidget(b);
+    }
+    m_hitScroll->setVisible(!armed.isEmpty());
+    fitHitStrip();
+}
+
+/* The strip is as tall as its rows at this width, two rows at most; more
+   scroll. (A scroll area does not ask its widget for the height.) */
+void CueRunner::fitHitStrip()
+{
+    if (m_hitScroll == nullptr || m_hitStrip == nullptr)
+        return;
+    const int w = qMax(1, m_hitScroll->viewport()->width());
+    const int h = m_hitStrip->layout()->heightForWidth(w);
+    m_hitScroll->setFixedHeight(qMin(h > 0 ? h : 46, 2 * 46 + 6) + 2);
+}
+
 void CueRunner::refreshHitsNow()
 {
     if (m_hitsNow == nullptr)
@@ -1814,6 +2293,23 @@ void CueRunner::refresh()
 {
     rebuildTree();
     updateStates();
+    refreshResume();
+    refreshGoHeld();
+}
+
+void CueRunner::refreshGoHeld()
+{
+    if (m_goHeld == nullptr)
+        return;
+    const QString text = m_doc->showControl()->heldNotice();
+    if (m_goHeld->text() != text)
+        m_goHeld->setText(text);
+    m_goHeld->setVisible(!text.isEmpty());
+}
+
+QString CueRunner::goHeldText() const
+{
+    return m_goHeld != nullptr && !m_goHeld->isHidden() ? m_goHeld->text() : QString();
 }
 
 QString CueRunner::headerText() const

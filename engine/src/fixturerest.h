@@ -50,6 +50,15 @@ namespace FixtureRest
      *  it is, so no head swings to its definition's default. */
     QLC_ENGINE_EXPORT bool holdsPosition(const QLCChannel *ch);
 
+    /** holdsPosition() for channel @p channel of fixture @p fixtureId:
+     *  what a stop that lets go of a held level (the Simple Desk's, a VC
+     *  slider's) keeps, so no head swings. False for no such fixture. */
+    QLC_ENGINE_EXPORT bool holdsPosition(const Doc *doc, quint32 fixtureId, quint32 channel);
+
+    /** holdsPosition() for the patched channel at @p universeAddress
+     *  (universe << 9 | address). False where nothing is patched. */
+    QLC_ENGINE_EXPORT bool holdsPositionAt(const Doc *doc, quint32 universeAddress);
+
     /** Every patched fixture's channels to their rest value, in the
      *  universes, for whatever no longer drives them: fog and haze off,
      *  effects stopped, gobos and colour wheels back to open; pan and tilt
@@ -57,6 +66,21 @@ namespace FixtureRest
      *  still drives its own channels the next frame. Returns how many
      *  channels were written. */
     QLC_ENGINE_EXPORT int putAllAtRest(Doc *doc);
+
+    /** What Stop ALL and the emergency stop do once they have stopped the
+     *  functions (both through here, so the two cannot drift apart): every
+     *  fixture put at rest now (putAllAtRest()), and again when the last fade
+     *  out is over -- only when nothing has started since. On the main
+     *  thread (the fixture list's); it takes each universe's frame lock as a
+     *  patch does and never waits for the MasterTimer. */
+    QLC_ENGINE_EXPORT void restAfterStop(Doc *doc);
+
+    /** Q326, every stop (Stop ALL timed or not, the emergency stop): each
+     *  Show-only pan and tilt channel (holdsPosition()) held at what went
+     *  out there last (Universe::holdShowOnlyPositions()), so no Show-only
+     *  head moves; the next write there that counts drives it again. Safe
+     *  from any thread. */
+    QLC_ENGINE_EXPORT void holdShowOnlyHeads(Doc *doc);
 
     /** Stop ALL: every function stops (over @p fadeMs, 0 at once) and,
      *  once they have, every fixture is put at rest (putAllAtRest()), so a

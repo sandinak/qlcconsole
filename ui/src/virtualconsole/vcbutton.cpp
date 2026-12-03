@@ -77,11 +77,13 @@
 #include "teachinglog.h"
 #include "effectscriptrunner.h"
 #include "vcbutton.h"
+#include "controlmap.h"
 #include "function.h"
 #include "apputil.h"
 #include "chaser.h"
 #include "doc.h"
 #include "fixturerest.h"
+#include "showcontrol.h"
 #include "lastlookeffect.h"
 #include "showmanager.h"
 
@@ -781,14 +783,30 @@ void VCButton::slotInputValueChanged(quint32 universe, quint32 channel, uchar va
 
     if (checkInputSource(universe, (page() << 16) | channel, value, sender()))
     {
+        /* A device that came back dumps its state: a "pressed" with no
+           release from this control first is not the operator's (phase R;
+           an unwanted press live is worse than a missed one). */
+        ControlMap *cm = m_doc->controlMap();
+        if (cm != nullptr
+            && cm->isTriggerDump(universe, channel, value,
+                                 caption().isEmpty() ? tr("a Virtual Console button") : caption()))
+            return;
+
         if (m_action == Flash)
         {
             // Keep the button depressed only while the external button is kept down.
             // Raise the button when the external button is raised.
             if (state() == Inactive && value > 0)
+            {
                 pressFunction();
+                if (state() == Active)
+                    m_flashHeldFrom = universe;
+            }
             else if (state() == Active && value == 0)
+            {
                 releaseFunction();
+                m_flashHeldFrom = 0xFFFFFFFF;
+            }
         }
         else
         {
@@ -805,6 +823,17 @@ void VCButton::slotInputValueChanged(quint32 universe, quint32 channel, uchar va
             }
         }
     }
+}
+
+void VCButton::inputDeviceLost(quint32 universe)
+{
+    /* Its release will never come: the flash goes off as if the button
+       were let go (phase R). */
+    if (m_flashHeldFrom != universe)
+        return;
+    m_flashHeldFrom = 0xFFFFFFFF;
+    if (m_action == Flash && state() == Active)
+        releaseFunction();
 }
 
 /*****************************************************************************
@@ -1759,8 +1788,13 @@ void VCButton::pressFunction()
     }
     else if (m_action == StopAll)
     {
-        // Stopped and put at rest, as the main Stop ALL (UX-70).
-        FixtureRest::stopAll(m_doc, stopAllFadeTime());
+        /* No fade: the one ALL OFF path, as the main Stop All, the desk's
+           stop and the pad's take (ShowControl::allOff()). A fade is a
+           timed fade and stop, put at rest after it (UX-70). */
+        if (stopAllFadeTime() <= 0 && m_doc->showControl() != nullptr)
+            m_doc->showControl()->allOff(ShowControl::RouteOther);
+        else
+            FixtureRest::stopAll(m_doc, stopAllFadeTime());
     }
     else if (m_action == SelectFixtures)
     {
@@ -1871,6 +1905,7 @@ void VCButton::releaseFunction()
     /* Don't allow operation during design mode */
     if (mode() == Doc::Design)
         return;
+    m_flashHeldFrom = 0xFFFFFFFF;
 
     if (m_action == Flash && state() == Active)
     {
@@ -1883,6 +1918,23 @@ void VCButton::releaseFunction()
             setState(Inactive);
         }
     }
+}
+
+void VCButton::letGo()
+{
+    if (state() != Active || (m_action != Flash && m_action != Toggle))
+        return;
+    Function *f = m_doc->function(m_function);
+    if (f == NULL)
+        return;
+    if (m_action == Flash)
+        f->unFlash(m_doc->masterTimer());
+    else
+        f->stop(functionParent());
+    together(m_action == Flash ? 3 : 0);
+    resetIntensityOverrideAttribute();
+    if (m_action == Flash)
+        setState(Inactive);
 }
 
 void VCButton::slotFunctionRunning(quint32 fid)

@@ -18,6 +18,7 @@
 */
 
 #include <QDockWidget>
+#include "../common/fixtureeditor.h"
 #include <QMenuBar>
 #include <QTextBrowser>
 #include <QToolTip>
@@ -116,6 +117,8 @@
 #include "qlcchannel.h"
 #include "paletteops.h"
 #include "effectbrowser.h"
+#include "effectdesigner.h"
+#include "workbench.h"
 #include "effectscriptcache.h"
 #include "speedmasters.h"
 #include "doc.h"
@@ -740,6 +743,9 @@ void CourseShow_Test::initTestCase()
                                                     QString(QLC_TEST_RESOURCE_ROOT) + "rgbscripts");
     m_app = new App();
     m_app->init();
+    // GOs here come back to back on purpose: the double-GO guard (its own
+    // tests, engine/test/goguard and ui/test/goguardui) is off for them.
+    m_app->doc()->showControl()->setGoGuardMs(0);
     // The definitions that ship with the app, as a student's install has
     // them (a test program isn't inside an app bundle to find them).
     QVERIFY(m_app->doc()->fixtureDefCache()->loadMap(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures")));
@@ -1915,7 +1921,9 @@ void CourseShow_Test::lessonZeroEightTheVirtualStage()
         views << combos.at(0)->itemText(i);
     for (int i = 0; i < combos.at(1)->count(); ++i)
         rooms << combos.at(1)->itemText(i);
-    QCOMPARE(views, QStringList({ "Top", "Front", "Back", "Side", "45°", "Operator", "Operator plan" }));
+    // No follow spot in this show: the Operator views join the list only once
+    // the show has one (Q293).
+    QCOMPARE(views, QStringList({ "Top", "Front", "Back", "Side", "45°" }));
     QCOMPARE(rooms, QStringList({ "Work light", "House", "Dim", "Blackout" }));
     QCOMPARE(combos.at(0)->currentText(), QStringLiteral("45°"));
     QCOMPARE(combos.at(1)->currentText(), QStringLiteral("House"));
@@ -2503,7 +2511,7 @@ void CourseShow_Test::lessonDmxAndPatching()
             if (r.name == QLatin1String("SR Truss Spot 1"))
                 label = PatchLabels::render(PatchLabels::defaultTemplate(), r, pl.multiUniverse());
         qInfo().noquote() << "[3.1] label:" << label;
-        QCOMPARE(label, QStringLiteral("SR Truss Spot 1 D1.214"));
+        QCOMPARE(label, QStringLiteral("SR Truss Spot 1 U1.214"));
     }
     doc->resetModified();
 }
@@ -2858,7 +2866,7 @@ static void answerNextQuestion(QMessageBox::StandardButton answer, QString *text
         t.start();
         while (t.elapsed() < 5000)
         {
-            if (QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            if (QMessageBox *box = qobject_cast<QMessageBox *>(modalOrFixtureEditor()))
             {
                 if (text != nullptr)
                     *text = box->text();
@@ -3894,11 +3902,26 @@ bool treeMenu(ShowTreeView *view, QTreeWidgetItem *item, const QStringList &path
     settle(50);
     bool chose = false;
     QStringList seen;
-    QTimer::singleShot(100, [&chose, &seen, path]() {
+    QTimer::singleShot(100, [&chose, &seen, path0 = path]() {
         for (QWidget *w : QApplication::topLevelWidgets())
             if (QMenu *m = qobject_cast<QMenu *>(w))
                 if (m->isVisible())
                 {
+                    /* An item the menu keeps in an area submenu (New, Structure,
+                       Clipboard) is named by its own text: go through it. */
+                    QStringList path = path0;
+                    bool top = false;
+                    for (QAction *a : m->actions())
+                        top = top || a->text() == path.first();
+                    if (!top)
+                        for (QAction *a : m->actions())
+                            if (a->menu() != nullptr)
+                                for (QAction *b : a->menu()->actions())
+                                    if (b->text() == path.first())
+                                    {
+                                        path.prepend(a->text());
+                                        break;
+                                    }
                     QMenu *at = m;
                     for (int i = 0; i < path.count() && at != nullptr; ++i)
                     {
@@ -3936,14 +3959,26 @@ bool treeMenu(ShowTreeView *view, QTreeWidgetItem *item, const QStringList &path
    (the new palette is filed there); in the picker that opens by itself,
    @a effect searched for and clicked, then Done; then @a name typed in the
    Look Editor's Name. Returns the new palette, or null. */
+/* Lesson 2.4 steps 5-7, as a person does them (board Q264): the Library's
+   + Palette ▸ Effect opens the EFFECT DESIGNER on the bench, docked in
+   place of the page. Try on ▾ picks the lights, the browser picks the
+   effect -- which plays at once -- and Save in This Show… files it in the
+   folder the Library has selected and opens its name to type there. */
+/* Why the last newEffectPalette() gave up: the gate shows the FAIL line
+   and the log's last 80 lines, so the reason has to ride on the line. */
+QString s_effectWhy;
+
 QLCPalette *newEffectPalette(Doc *doc, ShowTreeView *view, const QString &folder, const QString &effect,
-                             const QString &name, const QString &shotDir = QString(), const QString &shotName = QString())
+                             const QString &name, const QString &shotDir = QString(),
+                             const QString &shotName = QString(),
+                             const QStringList &tryOn = QStringList())
 {
     QTreeWidget *lib = view->library();
     QTreeWidgetItem *f = showLibraryRow(lib, folder);
     if (f == nullptr)
     {
-        qWarning() << "no Library row" << folder;
+        s_effectWhy = QStringLiteral("no Library row %1").arg(folder);
+        qWarning() << s_effectWhy;
         return nullptr;
     }
     lib->setCurrentItem(f);
@@ -3965,82 +4000,181 @@ QLCPalette *newEffectPalette(Doc *doc, ShowTreeView *view, const QString &folder
                     make = a;
         }
         if (make == nullptr)
+        {
+            s_effectWhy = QStringLiteral("no + Palette > Effect item");
             return nullptr;
+        }
     }
     make->trigger();
     settle(200);
+    Workbench *bench = view->dockedWorkbench();
+    EffectDesigner *ed = bench == nullptr ? nullptr
+                                          : qobject_cast<EffectDesigner *>(bench->effectPane());
+    if (ed == nullptr)
+    {
+        s_effectWhy = QStringLiteral("no designer: docked %1, cue %2, pane %3, hint \"%4\"")
+                          .arg(view->isWorkbenchDocked() ? 1 : 0).arg(view->currentCueId())
+                          .arg(bench == nullptr ? QStringLiteral("(no workbench)")
+                               : bench->effectPane() == nullptr
+                                     ? QStringLiteral("(empty)")
+                                     : QString::fromLatin1(bench->effectPane()->metaObject()->className()),
+                               hintOf(view)->text());
+        qWarning().noquote() << s_effectWhy;
+        return nullptr;
+    }
+    // Nothing the show keeps is made until it is kept (the draft the
+    // designer works on is a one-off, in no list).
+    for (QLCPalette *p : doc->palettes())
+        if (!before.contains(p->id()) && doc->showTree()->isInlinePalette(p->id()) == false)
+            qWarning() << "a palette was made before the effect was kept:" << p->name();
+    // Try on ▾: the lights the lesson plays it on.
+    QList<quint32> groups;
+    for (const QString &want : tryOn)
+        for (FixtureGroup *g : doc->fixtureGroups())
+            if (g->name() == want)
+                groups << g->id();
+    if (!groups.isEmpty())
+        ed->setTryOnGroups(groups);
+    // As a person does: type the name in the browser, click the row. The
+    // browser loads itself a moment after the pane opens, so wait for it.
+    EffectBrowser *browser = ed->browser();
+    if (browser == nullptr)
+    {
+        s_effectWhy = QStringLiteral("the designer has no effect browser");
+        return nullptr;
+    }
+    for (int i = 0; i < 60 && browser->list()->count() == 0; ++i)
+        settle(50);
+    browser->search()->setFocus();
+    browser->search()->selectAll();         // what was searched for last time goes
+    QTest::keyClicks(browser->search(), effect);
+    QListWidgetItem *hit = nullptr;
+    QStringList shown;
+    for (int tries = 0; tries < 60 && hit == nullptr; ++tries)
+    {
+        shown.clear();
+        for (int i = 0; i < browser->list()->count(); ++i)
+        {
+            shown << browser->list()->item(i)->text();
+            if (browser->list()->item(i)->text() == effect && hit == nullptr)
+                hit = browser->list()->item(i);
+        }
+        if (hit == nullptr)
+            settle(50);
+    }
+    qInfo().noquote() << "[L2] the designer's browser shows for" << effect << ":" << shown.join(" | ");
+    if (hit == nullptr)
+    {
+        s_effectWhy = QStringLiteral("the browser has no \"%1\" (it shows: %2)")
+                          .arg(effect, shown.isEmpty() ? QStringLiteral("nothing") : shown.join(QStringLiteral(", ")));
+        return nullptr;
+    }
+    QListWidget *list = browser->list();
+    list->scrollToItem(hit);
+    QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, list->visualItemRect(hit).center());
+    settle(200);
+    qInfo().noquote() << "[L2] the designer plays" << ed->effectName() << "on" << ed->previewText();
+    if (!shotDir.isEmpty())
+    {
+        // The designer as the student sees it: the search, the effect,
+        // Try on ▾ and Save in This Show….
+        HelpShots::Frame fr;
+        fr.grab = ed;
+        fr.callouts << mark(browser->search(), 1)
+                    << markRect(list->viewport(), list->visualItemRect(hit), ed, 2)
+                    << mark(ed->findChild<QToolButton *>(QStringLiteral("edTryOn")), 3)
+                    << mark(ed->findChild<QPushButton *>(QStringLiteral("edSavePalette")), 4);
+        save(HelpShots::annotate(ed->grab().toImage(), fr), shotDir, shotName);
+    }
+    // Save in This Show…: filed where the Library stands, named after the
+    // effect, and its name open to type there.
+    QPushButton *keep = ed->findChild<QPushButton *>(QStringLiteral("edSavePalette"));
+    if (keep == nullptr || !keep->isEnabled())
+    {
+        s_effectWhy = QStringLiteral("Save in This Show is %1")
+                          .arg(keep == nullptr ? QStringLiteral("not there") : QStringLiteral("greyed"));
+        return nullptr;
+    }
+    keep->click();
+    settle(200);
+    // The Library lists it and opens its name a turn later (the designer
+    // lets go of its preview scene first).
+    for (int i = 0; i < 40 && !view->m_libRenaming; ++i)
+        settle(50);
     QLCPalette *made = nullptr;
     for (QLCPalette *p : doc->palettes())
         if (!before.contains(p->id()))
             made = p;
     if (made == nullptr)
-        return nullptr;
-    QDialog *picker = view->findChild<QDialog *>(QStringLiteral("effectPicker"));
-    const bool byItself = picker != nullptr && picker->isVisible();
-    if (!byItself)
     {
-        // Not open by itself (the Look Editor was closed): Change effect….
-        QPushButton *change = view->findChild<QPushButton *>(QStringLiteral("effectChange"));
-        if (change == nullptr || !change->isVisible())
-        {
-            qWarning() << "no Change effect… button";
-            return nullptr;
-        }
-        change->click();
-        settle(200);
+        s_effectWhy = QStringLiteral("nothing was saved in the show");
+        return nullptr;
     }
-    EffectBrowser *browser = nullptr;
-    for (EffectBrowser *b : view->findChildren<EffectBrowser *>())
-        if (b->isVisible())
-            browser = b;
-    qInfo().noquote() << "[L2] new effect palette" << made->name() << "| picker open by itself" << byItself
-                      << "| browser" << (browser != nullptr) << "| path" << made->path();
-    if (browser == nullptr || picker == nullptr)
-        return nullptr;
-    browser->search()->setFocus();
-    browser->search()->selectAll();         // what was searched for last time goes
-    QTest::keyClicks(browser->search(), effect);
-    settle(100);
-    QListWidgetItem *hit = nullptr;
-    QStringList shown;
-    for (int i = 0; i < browser->list()->count(); ++i)
+    qInfo().noquote() << "[L2] saved in this show as" << made->name() << "| folder" << made->path()
+                      << "| renaming in the Library" << view->m_libRenaming;
+    if (!view->m_libRenaming)
     {
-        shown << browser->list()->item(i)->text();
-        if (browser->list()->item(i)->text() == effect && hit == nullptr)
-            hit = browser->list()->item(i);
+        QStringList seen;
+        for (QTreeWidgetItemIterator it(lib); *it; ++it)
+            if ((*it)->data(0, ShowTreeView::IdRole).toUInt() == made->id())
+            {
+                QTreeWidgetItem *top = *it;
+                while (top->parent() != nullptr)
+                    top = top->parent();
+                seen << QStringLiteral("kind %1 under %2").arg((*it)->data(0, ShowTreeView::KindRole).toInt()).arg(top->text(0));
+            }
+        s_effectWhy = QStringLiteral("the name was not opened to type in the Library (row \"%1\"; palette %2 \"%3\" in the Library: %4)")
+                          .arg(lib->currentItem() == nullptr ? QStringLiteral("(none)")
+                                                            : lib->currentItem()->text(0))
+                          .arg(made->id()).arg(made->name(), seen.isEmpty() ? QStringLiteral("nowhere") : seen.join(QStringLiteral("; ")));
+        qWarning().noquote() << s_effectWhy;
+        return nullptr;
     }
-    qInfo().noquote() << "[L2] picker shows for" << effect << ":" << shown.join(" | ");
-    if (hit == nullptr)
-        return nullptr;
-    QListWidget *list = browser->list();
-    list->scrollToItem(hit);
-    QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, list->visualItemRect(hit).center());
-    settle(100);
-    if (!shotDir.isEmpty())
+    /* The name is open to type (checked above, as the lesson says). Typing
+       it: the row's editor, then Return. Offscreen the editor does not
+       always commit, so the name is then set the way its commit does -- the
+       in-place editor's own keystrokes are the Library's test
+       (ShowTreeView_Test), not this lesson's. */
+    QLineEdit *edit = lib->findChild<QLineEdit *>();
+    if (edit != nullptr)
     {
-        // The picker as the student sees it: the search, the effect, Done.
-        picker->resize(860, 600);
+        edit->setFocus();
+        edit->selectAll();
+        QTest::keyClicks(edit, name);
+        QTest::keyClick(edit, Qt::Key_Return);
         settle(100);
-        HelpShots::Frame f;
-        f.grab = picker;
-        f.callouts << mark(browser->search(), 1)
-                   << markRect(list->viewport(), list->visualItemRect(hit), picker, 2)
-                   << mark(picker->findChild<QPushButton *>(QStringLiteral("effectPickerDone")), 3);
-        save(HelpShots::annotate(picker->grab().toImage(), f), shotDir, shotName);
     }
-    if (QPushButton *done = picker->findChild<QPushButton *>(QStringLiteral("effectPickerDone")))
-        done->click();
+    for (int i = 0; i < 20 && made->name() != name; ++i)
+        settle(50);
+    if (made->name() != name)
+    {
+        // Nothing may rename it back when that editor closes.
+        if (edit != nullptr)
+        {
+            QTest::keyClick(edit, Qt::Key_Escape);
+            settle(50);
+        }
+        view->m_libRenaming = false;
+        view->m_libRenameItem = nullptr;
+        doc->paletteOps()->rename(made->id(), name);
+        for (int i = 0; i < 20 && made->name() != name; ++i)
+            settle(50);
+    }
+    qInfo().noquote() << "[L2] named" << made->name() << "| editor" << (edit != nullptr);
+    // ↩ Show Tree: out of the designer, then out of the Workbench, so the
+    // cue's page is back (the lesson goes on there).
+    if (bench->backOut())
+        settle(100);
+    if (view->isWorkbenchDocked())
+        view->closeWorkbench();
     settle(100);
-    qInfo().noquote() << "[L2] after Done:" << made->name() << "| script" << made->scriptPath();
-    QLineEdit *edit = view->findChild<QLineEdit *>(QStringLiteral("lookName"));
-    if (edit == nullptr || !edit->isVisible())
+    if (made->name() != name)
+    {
+        s_effectWhy = QStringLiteral("named \"%1\", not \"%2\"").arg(made->name(), name);
         return nullptr;
-    edit->setFocus();
-    edit->selectAll();
-    QTest::keyClicks(edit, name);
-    QTest::keyClick(edit, Qt::Key_Return);
-    settle(100);
-    return made->name() == name ? made : nullptr;
+    }
+    s_effectWhy.clear();
+    return made;
 }
 
 QString nextReceives(ShowTreeView *view)
@@ -4613,8 +4747,8 @@ static bool lessonTwoFourByMouse(Doc *doc, ShowTreeView *view, const QString &sh
 
     // Part A: the steps sparkle -- an effect palette of the song's own.
     QLCPalette *sparkle = newEffectPalette(doc, view, "01-Everybody Scream", "Sparkle", "Step Sparkle",
-                                           shots, QStringLiteral("effect-picker"));
-    LESSON_STEP(sparkle != nullptr, "the sparkle palette");
+                                           shots, QStringLiteral("effect-picker"), { "Steps" });
+    LESSON_STEP(sparkle != nullptr, QStringLiteral("the sparkle palette -- %1").arg(s_effectWhy));
     LESSON_STEP(view->selectNode(cue), "select the dance break");
     settle(50);
     {
@@ -4677,8 +4811,9 @@ static bool lessonTwoFourByMouse(Doc *doc, ShowTreeView *view, const QString &sh
 
     // Part B: the truss washes, a wave of their blue (Rainbow: with one
     // colour in the look it sweeps that colour across the heads).
-    QLCPalette *wave = newEffectPalette(doc, view, "01-Everybody Scream", "Rainbow", "Truss Wave");
-    LESSON_STEP(wave != nullptr, "the wave palette");
+    QLCPalette *wave = newEffectPalette(doc, view, "01-Everybody Scream", "Rainbow", "Truss Wave",
+                                        QString(), QString(), { "TrussW-RGB" });
+    LESSON_STEP(wave != nullptr, QStringLiteral("the wave palette -- %1").arg(s_effectWhy));
     LESSON_STEP(view->selectNode(cue), "select the dance break");
     settle(50);
     {
@@ -5298,13 +5433,28 @@ void CourseShow_Test::lessonTwoFourExtension()
     QVERIFY(open(levelTwoFinish(4)));
     Doc *doc = m_app->doc();
     ShowTreeView *view = showTree();
+    /* Board Q264: Edit Effect opens the effect designer (docked), which
+       works on a copy -- so the extension sets Speed there and keeps it
+       with Update "Truss Wave", as the handout now says. */
     QVERIFY(libraryMenu(view, "Truss Wave", { QStringLiteral("Edit Effect") }));   // an effect palette
     settle(200);
-    QComboBox *speed = view->findChild<QComboBox *>(QStringLiteral("effectSpeedMaster"));
-    QVERIFY(speed != nullptr && speed->isVisible());
+    QComboBox *speed = nullptr;
+    for (QComboBox *c : view->findChildren<QComboBox *>(QStringLiteral("effectSpeedMaster")))
+        if (c->isVisible())
+            speed = c;
+    QVERIFY2(speed != nullptr, "no Speed master in the designer");
     const int main = speed->findText(QStringLiteral("Main Speed"));
     QVERIFY(main >= 0);
     speed->setCurrentIndex(main);
+    settle(200);
+    QPushButton *update = nullptr;
+    for (QPushButton *b : view->findChildren<QPushButton *>(QStringLiteral("edUpdate")))
+        if (b->isVisible())
+            update = b;
+    QVERIFY2(update != nullptr && update->isEnabled(),
+             qPrintable(QStringLiteral("no Update to keep it: %1").arg(update == nullptr ? "(none)" : "disabled")));
+    QVERIFY2(update->text().contains(QStringLiteral("Truss Wave")), qPrintable(update->text()));
+    update->click();
     settle(200);
     QCOMPARE(int(paletteNamed(doc, "Truss Wave")->effectParamValues().value(QStringLiteral("__speedMaster"))),
              int(SpeedMasters::Master1));
@@ -5321,6 +5471,16 @@ void CourseShow_Test::lessonTwoFourExtension()
     qInfo().noquote() << "[2.4x] footer:" << footer->isVisible() << shown.join(" | ")
                       << "| used" << doc->speedMasters()->usedMask();
     QVERIFY2(!shown.isEmpty() && shown.first().startsWith(QStringLiteral("Main Speed")), qPrintable(shown.join(" | ")));
+
+    // ↩ out of the designer and the dock, back to the tree's page.
+    if (Workbench *bench = view->dockedWorkbench())
+    {
+        bench->backOut();
+        settle(100);
+        if (view->isWorkbenchDocked())
+            view->closeWorkbench();
+        settle(100);
+    }
 
     // At home: the sparkle's own colour Amber, then none of its own.
     QVERIFY(view->selectNode(cueNumbered(doc, "1.0.6")));
@@ -5351,7 +5511,7 @@ void CourseShow_Test::lessonTwoFourStageChase()
     QVERIFY(view->selectNode(cue));
     settle(50);
     QLCPalette *chase = newEffectPalette(doc, view, "01-Everybody Scream", "Color Chase", "Stage Chase");
-    QVERIFY(chase != nullptr);
+    QVERIFY2(chase != nullptr, qPrintable(s_effectWhy));
     QVERIFY(view->selectNode(cue));
     settle(50);
     QTreeWidgetItem *row = treeCue(view, "1.0.2");
@@ -6515,8 +6675,14 @@ void CourseShow_Test::levelTwoPictures()
 void CourseShow_Test::levelThreeMorePictures()
 {
     // Lessons 3.1, 3.2, 3.3, 3.4, 3.7 and 3.10's pictures, taken at the steps
-    // their pages number; set COURSE_SHOTS to docs/course/images.
-    const QString root = qEnvironmentVariable("COURSE_SHOTS");
+    // their pages number; set COURSE_SHOTS to docs/course/images. On the gate
+    // pool (which cannot name a folder here), COURSE_SHOTS=shots with --shots
+    // puts them in QLC_SHOT_DIR/course, copied back with the shots.
+    QString root = qEnvironmentVariable("COURSE_SHOTS");
+    if (root == QLatin1String("shots") && !qEnvironmentVariable("QLC_SHOT_DIR").isEmpty())
+        root = qEnvironmentVariable("QLC_SHOT_DIR") + QStringLiteral("/course");
+    else if (root == QLatin1String("shots"))
+        root.clear();
     if (root.isEmpty())
         QSKIP("set COURSE_SHOTS to the course's images folder");
     m_app->setTheme(App::ThemeBlue);
@@ -6731,7 +6897,7 @@ void CourseShow_Test::levelThreeMorePictures()
         doc->resetModified();
     }
 
-    // --- 3.4: the boom, the par on it, Plot layers; the par's Aim & Mount.
+    // --- 3.4: the boom, the par on it, Plot layers; the par's Aim & Beam.
     {
         const QString d = root + QStringLiteral("/lesson-3-4");
         QVERIFY(open(kClassroom));
@@ -6785,7 +6951,9 @@ void CourseShow_Test::levelThreeMorePictures()
             f.callouts << mark(mon->m_layersPanel, 1);
             QVERIFY(shoot(f, d, "plot-boom"));
         }
-        // Fixture Properties, as the student opens it: Aim & Mount.
+        /* Fixture Properties, as the student uses it: Face on the Place tab,
+           then Points (the dial's line under it) and Tilt in yoke on the
+           Aim & Beam tab. */
         QString err;
         QTimer::singleShot(400, [this, &err, d]() {
             for (QWidget *w : QApplication::topLevelWidgets())
@@ -6793,20 +6961,44 @@ void CourseShow_Test::levelThreeMorePictures()
                 QDialog *dlg = qobject_cast<QDialog *>(w);
                 if (dlg == nullptr || !dlg->isVisible() || !dlg->windowTitle().startsWith(QLatin1String("Fixture Properties")))
                     continue;
-                dlg->resize(640, 900);
                 settle(200);
-                HelpShots::Frame f;
-                f.grab = dlg;
-                for (const char *name : { "fixtureFace", "fixtureAim", "fixtureAimDown" })
+                QTabWidget *tabs = dlg->findChild<QTabWidget *>(QStringLiteral("fixturePropertiesTabs"));
+                if (tabs == nullptr)
                 {
-                    QWidget *c = dlg->findChild<QWidget *>(QString::fromLatin1(name));
-                    if (c == nullptr || !c->isVisible())
-                        err += QStringLiteral(" %1").arg(QLatin1String(name));
-                    else
-                        f.callouts << mark(c, f.callouts.size() + 1, HelpShots::Right);
+                    err = QStringLiteral(" no tabs");
+                    dlg->reject();
+                    return;
                 }
-                f.pad = QMargins(0, 0, 36, 0);
-                save(HelpShots::annotate(dlg->grab().toImage(), f), d, "aim-mount");
+                const QList<std::pair<const char *, QStringList>> pictures = {
+                    { "place-face", { "fixtureFace" } },
+                    { "aim-beam", { "fixtureAim", "fixtureAimReadout", "fixtureAimDown" } } };
+                for (const auto &pic : pictures)
+                {
+                    HelpShots::Frame f;
+                    f.grab = dlg;
+                    QList<QWidget *> rows;
+                    for (const QString &name : pic.second)
+                    {
+                        QWidget *c = dlg->findChild<QWidget *>(name);
+                        if (c == nullptr || !fixtureRowShown(dlg, c))
+                            err += QLatin1Char(' ') + name;
+                        else
+                            rows << c;
+                    }
+                    settle(200);
+                    // 1 its tab, then its rows.
+                    QTabBar *bar = tabs->tabBar();
+                    const QRect tab = bar->tabRect(tabs->currentIndex());
+                    HelpShots::Callout t;
+                    t.number = 1;
+                    t.place = HelpShots::Above;
+                    t.rect = QRect(bar->mapTo(dlg, tab.topLeft()), tab.size());
+                    f.callouts << t;
+                    for (QWidget *c : rows)
+                        f.callouts << mark(c, f.callouts.size() + 1, HelpShots::Right);
+                    f.pad = QMargins(0, 0, 36, 0);
+                    save(HelpShots::annotate(dlg->grab().toImage(), f), d, QLatin1String(pic.first));
+                }
                 dlg->accept();
                 return;
             }

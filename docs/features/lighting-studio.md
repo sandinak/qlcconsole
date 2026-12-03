@@ -1,5 +1,7 @@
 # Lighting Studio
 
+Lengths in this guide are written in feet and inches, the default. The app shows and reads every length in your **Settings ▸ Units**.
+
 ## Why
 
 Stock QLC+ only has a flat 2D plot — fixture icons on a grid. That can't
@@ -54,7 +56,7 @@ Targets** — see [Stage Targets](stage-targets.md).
 
 **Fixtures underneath things.** Looking straight down, every fixture is
 drawn over every structure, so it can always be clicked. A fixture with a
-truss, deck, pipe or tower top more than 20 in (0.5 m) **above** it, over it
+truss, deck, pipe or tower top more than 20 in **above** it, over it
 on the plan, is drawn **faded with a dashed grey outline** — underneath,
 but still there to click. What it is mounted on never counts (a light hung
 on a truss is not "under" that truss). Front and Side show heights, so
@@ -121,11 +123,19 @@ never put on it.
   otherwise on every number.
 - **Apron:** the stage downstage of the curtain line, as its own piece of
   deck. See [The apron](#the-apron) below.
+- **Upstage line:** the show's drape, labelled **Upstage line** (pale
+  green). The tour rig is measured from it up and down stage, as it is from
+  the centre line left and right, and a venue's room is lined up on it
+  (see Lining up the room in House rig and tour package). On **Auto** it
+  is the most upstage **Cyclorama**, **Traveler** or **Scrim** across the
+  centre line, else a **Back wall**'s downstage face, else the upstage edge
+  of the main deck, else the upstage edge of the grid. Moving it moves a
+  lined-up venue's house rig with it; the tour stays where it is.
 
 **Selecting and dragging them.** Click a line on the plot to select it
 (a rubber band never picks them up, so dragging a selection box across the
-stage leaves them alone). Drag the **curtain line** or the **number line**
-up or downstage to move it; drag the **apron's front edge** to make it
+stage leaves them alone). Drag the **curtain line**, the **upstage line**
+or the **number line** up or downstage to move it; drag the **apron's front edge** to make it
 deeper or shallower. Each drag is one undo step. A locked piece, or one on a
 locked Stage layer, stays where it is. The centre line doesn't move: it's
 always the middle of the stage grid.
@@ -136,6 +146,9 @@ the show's unit, with what it means written under it:
 
 - **Curtain line:** **Auto**, or how far upstage of the front of the deck it
   is. A negative distance puts it downstage of the front.
+- **Upstage line:** **Auto**, or how far upstage of the curtain line it is;
+  on Auto it says what it comes from (**Cyclorama 1: 18' 9" US of the
+  curtain line**).
 - **Number line:** **Auto** (at the front of the stage), or how far
   downstage of the curtain line it is (**4' 11" DS of curtain line**). A
   negative distance puts it upstage of the curtain line.
@@ -156,7 +169,7 @@ a rounded front. A bare floor uses the front edge of the grid. The **front
 of the stage** is the front of the deck, or of the apron when it reaches
 further. On **Auto** the **curtain line** follows the most downstage **Main
 drape** across the centre line, or a **Proscenium** if there is no main
-drape; with neither, it sits 4 ft (1.2 m) upstage of the front of the deck.
+drape; with neither, it sits 4 ft upstage of the front of the deck.
 The **number line** sits at the front of the stage. A line you've set
 stays where it is on the plan: move a deck or the other line and it stays
 put, and the distance shown changes to match.
@@ -194,8 +207,8 @@ deck.
 **Where a target is, in crew terms.** Every stage target on the plot has a
 small readout under it giving where it is against these marks, in the show's
 unit, for example **SR 7' 11" · US 10' 2"** (`SL 2.4 · US 3.1 m` on a
-metric show, to the inch in feet). That's 7 ft 11 in (2.4 m) stage right of the
-centre line (**SL** for stage left, **CL** on it) and 10 ft 2 in (3.1 m) upstage of the
+metric show, to the inch in feet). That's 7 ft 11 in stage right of the
+centre line (**SL** for stage left, **CL** on it) and 10 ft 2 in upstage of the
 number line (**DS** downstage, **on line** on it). If the target stands on a deck, the deck's height
 follows: **↑ 3'** (`↑ 0.9 m` on a metric show). Distances count from the number line, or from the
 curtain line when only the curtain line is shown. The readout is
@@ -279,7 +292,18 @@ Room, Haze, Quality) to step to its next choice; its arrow lists them
 all. **Room** is how much light there is in the house apart from the
 rig: **Work light**, **House** (the default), **Dim** or **Blackout**.
 Edges follow it as surfaces do: in a Blackout an unlit deck, bar or box
-is a dim shape with a faint grey edge, not a line drawing.
+is a dim shape with a faint grey edge, not a line drawing. In a Blackout,
+**colour is light**: whatever is not a fixture's own output -- a
+fixture's plot colour, the selection, aim traces, targets, stage marks,
+rulers and guides -- is drawn in grey, in every view (at Dim and above
+it keeps its colour). What has colour then is what the rig is lighting, plus
+the marks that tell you something: the amber badge of a focus change not
+saved yet and a Show Review warning's amber outline. A Blackout also has no
+clash red and no selection edge: a clashing pair and a selected fixture
+look like any other unlit one, and both come back at **Dim** and above
+(**Show Review** still lists the clashes, whatever the room). A fixture
+being dragged keeps its light grey edge; a selected fixture's name is
+written beside it unless another name is already there.
 **Owner** shows **All** fixtures (the default), **House only** (the room's
 own rig) or **Ours only** (the tour package and rentals), by each
 fixture's owner (set in the Fixture Manager; a fixture follows its group
@@ -527,12 +551,12 @@ lines, each with its own count.
 - **Fill with people**: select the risers (steps or decks) and the same
   entry reads **Fill Selected Risers with People…** (or right-click a
   riser for **Add ▸ People on the Risers…**). It makes a line along the
-  middle of every tread — a deck gets one to every 3 ft (0.9 m) of its depth —
-  by **Apart** — 2 ft (0.6 m) is a choir, shoulder to shoulder about 1 ft 8 in (0.5 m) — or
+  middle of every tread — a deck gets one to every 3 ft of its depth —
+  by **Apart** — 2 ft is a choir, shoulder to shoulder about 1 ft 8 in — or
   **To a row**, and spaced rows can be **staggered**, so each face shows
   between the two in front. The dialog counts the people first.
-- **Height**: Children 4 ft 3 in (1.30 m), Students 5 ft 3 in (1.60 m) or Adults 5 ft 9 in (1.75 m), or
-  type one, and **Give or take** (±3 in (8 cm) unless set): some are taller than
+- **Height**: Children 4 ft 3 in, Students 5 ft 3 in or Adults 5 ft 9 in, or
+  type one, and **Give or take** (±3 in unless set): some are taller than
   others. Each person keeps their height every time the show opens;
   **Shuffle** in the line's own dialog picks again.
 - **Costume**: the colour they wear. The rig view lights the body in it,
@@ -581,7 +605,7 @@ A truss can wear a **sock** — fabric over the truss that diffuses LED bars
 rigged inside it. In the truss editor, tick **Sock** and set its colour
 (white by default) and how much of the truss it covers (**from / to**).
 Bars placed **Inside** the truss no longer throw beams of their own: they
-glow *through* the sock, in 8 in (20 cm) stretches each lit by the bars nearest
+glow *through* the sock, in 8 in stretches each lit by the bars nearest
 it, filtered by the fabric's colour. **Sock printed** adds an image
 (**Pattern…** to choose, **×** to clear) stretched over the fabric, with an
 opacity percentage beside it; the print still glows, filtering the light,
@@ -639,13 +663,13 @@ goes where you clicked) offers each kind and puts it where it usually goes:
 
 | Kind | Starts as |
 |---|---|
-| **Cyclorama** | across the back, stage width, 20 ft (6 m) tall, pale |
-| **Back wall** | across the back, 8 in (20 cm) thick |
-| **Proscenium** | framing the front: an arch 6 ft 7 in (2 m) wider than the stage, 23 ft (7 m) high, 16 in (40 cm) thick, its opening the stage's width and 18 ft (5.5 m) high |
+| **Cyclorama** | across the back, stage width, 20 ft tall, pale |
+| **Back wall** | across the back, 8 in thick |
+| **Proscenium** | framing the front: an arch 6 ft 7 in wider than the stage, 23 ft high, 16 in thick, its opening the stage's width and 18 ft high |
 | **Main drape** | across the front, house red |
 | **Traveler** | mid-stage, black |
-| **Leg** | a pair, one each side, 4 ft (1.2 m) wide, black |
-| **Border** | hung across, 4 ft (1.2 m) deep with its bottom at 15 ft 9 in (4.8 m) |
+| **Leg** | a pair, one each side, 4 ft wide, black |
+| **Border** | hung across, 4 ft deep with its bottom at 15 ft 9 in |
 | **Scrim** | just in front of the cyc, seen through |
 | **Wall** | a low built wall: a planter, a fountain's rim |
 
@@ -721,7 +745,7 @@ cyc and a scrim, by default) is checked by [Show Review](show-review.md)
   at its set state (Open, Closed, Flown).
 - **What counts as meant.** Only something the show says: the fixture's plot
   symbol is **Cyc / strip light** or **Uplight wash**; or its look aims it at
-  a target standing on that cyc (a mark, an area or a line within 1 ft 8 in (0.5 m) of
+  a target standing on that cyc (a mark, an area or a line within 1 ft 8 in of
   it — never a person or a kit, who stand in front of it); or you said so with
   **I Meant It**. Nothing is guessed.
 - **I Meant It** (the Show Review row) keeps the mark on the layer that lights
@@ -831,14 +855,15 @@ it moves and turns with it. A par (any fixed light) put inside the inner
 wall is aimed up at the middle of the flame. One put in the **gap** between
 the outer and inner wall is aimed at the inner wall instead — at the
 nearest point of its outside face, half way up — so it washes the wall and
-leaves the silk to the pars inside. Change either in Aim & Mount. Drag it
+leaves the silk to the pars inside. Change either on Fixture Properties'
+Aim & Beam tab. Drag it
 out of the base to take it out.
 
 **A WLED set in the fountain.** A pixel fixture mounted in it (a WLED
 string, a pixel tape) gets a **Pixel path** in its properties: **Inner wall
 top ring**, **Outer wall top ring**, **Base ring** (round the base's edge)
 **Wrapped up the flame** (a spiral; **Turns** sets how many, Auto about
-one every 1 ft (30 cm)) or **Sprinkle loops (over the gap)**. See
+one every 1 ft) or **Sprinkle loops (over the gap)**. See
 [Pixel paths](#pixel-paths) and [Sprinkle loops](#sprinkle-loops).
 
 ### Pixel paths
@@ -895,7 +920,7 @@ the gap)** (it has to be in a fountain):
 Each span droops between the two wall tops: its middle hangs below the
 straight line between them by 30% of that distance, more for a span with
 more LEDs than the string's average and less for one with fewer. Spans at
-one point hang 2" (5 cm) apart. The LEDs are placed by their number on
+one point hang 2" apart. The LEDs are placed by their number on
 the string, so a live WLED's pixels and its effects land where they really
 are, whatever the segments' Reverse settings.
 
@@ -950,12 +975,12 @@ driven by a WLED. Set a pixel fixture's **Pixel path** to **Wand (wound round
 a staff)**. Every length below is shown and typed in your unit (Settings ▸
 Units):
 
-- **Wand length**: the staff, 4 ft (1.2 m) unless set.
+- **Wand length**: the staff, 4 ft unless set.
 - **String length**: how long the lit string is, first LED to last. A fairy
   string of 50 LEDs on 16 ft is 16 ft; with the LED count this says how far
   apart they are. Left at **LED tape**, the LEDs are taken as tape, ¾ in
-  (2 cm) apart.
-- **Staff diameter**: how thick the staff is under the string, 1 in (25 mm)
+  apart.
+- **Staff diameter**: how thick the staff is under the string, 1 in
   unless set.
 - **First LED at**: the end the data comes in. **Top (the tip)** runs the
   string down from the tip, so an effect starts at the top; **Bottom (the
@@ -965,7 +990,7 @@ Units):
   example **Auto (58.0)** for 16 ft of string on a 5 ft, 1 in staff. Set a
   number to override it (count the wraps on the real staff).
 - **Held by**: a Person target. The wand is then in their hand: its middle
-  **Held at** 3 ft 3 in (1.0 m) above where they stand, a forearm in front
+  **Held at** 3 ft 3 in above where they stand, a forearm in front
   of them, **Leaning** 20° toward the audience, and it goes where they go.
   **Nobody**: it stands upright where it was placed.
 
@@ -1007,8 +1032,8 @@ through, in the order the string runs from its first LED.
   count up along the string, or one past its last LED, are refused, in
   words.
 - **String length**: as for a wand, the lit string first LED to last. A
-  fairy string of 50 LEDs on 16 ft is 16 ft (4.9 m); left at **LED tape**,
-  the LEDs are ¾ in (2 cm) apart.
+  fairy string of 50 LEDs on 16 ft is 16 ft; left at **LED tape**,
+  the LEDs are ¾ in apart.
 
 **Where the LEDs go.** LED 1 is at the first anchor and the rest follow
 along the line through the anchors, the String length apart, heights and
@@ -1053,6 +1078,22 @@ left and the fixture panel on the right scroll up and down, and **OK** and
 a number or a choice; the field you have clicked into takes the wheel. The **stage right** / **stage left** labels
 on the preview move along their edge, clear of the **max** height and the
 dimensions drawn there.
+
+**Fixture Properties** (double-click a fixture) stays open beside the rig:
+the plot and the Rig Overview remain usable for looking. Zoom, scroll,
+swing and pan them as you like (opening the editor never changes the
+zoom), and click another fixture there to switch the editor to it. What you
+changed so far is kept as its own undo step, as **OK** would, and a fresh
+editor opens for the fixture you clicked (with several fixtures open, a
+click picks that one). Nothing in the view itself can be dragged, deleted
+or added, and no menu or other editor changes the rig, until the editor is
+closed, so **Cancel** puts back exactly what that editor did.
+
+While it is open the plot says so across its top: **Fixture Properties is
+open. This view waits until it closes.** If the editor went out of sight
+(behind another window, onto another desktop, minimised), click **Show It**
+on that line: the editor comes back in front, on the screen the main window
+is on. The line goes away when the editor closes.
 
 ### Front, Back and Side
 
@@ -1122,9 +1163,9 @@ Click a fixture in that list (or in the preview) to see its own mount panel:
   are free (and why not, if not); **Patch…** addresses several together, or
   gives an unpatched one an address.
 
-These are the same rows, with the same names, as the **Fixture** box at the
-top of **Fixture Properties** (the **Fixture Properties…** button under
-them opens it): the panel is its quick subset, the dialog has everything —
+These are the same rows, with the same names, as the **Fixture** and
+**Place** tabs of **Fixture Properties** (the **Fixture Properties…**
+button under them opens it): the panel is its quick subset, the dialog has everything —
 name, X / Y, aim and calibration, Test and Identify.
 
 ### The Inventory panel
@@ -1144,38 +1185,97 @@ Fixture with no address. Patching is a separate step: see
 
 **Fixture Properties** (double-click a fixture, or right-click ▸
 **Fixture Properties…**) opens for every fixture, placed on the plot or
-not, in three boxes:
+not. Its name, type and live Pan / Tilt are at the top and **OK**,
+**Cancel** and **Definition & Mode…** at the bottom; between them its rows
+are in tabs. It opens on the tab you used last (Fixture the first time);
+**Ctrl+Tab** and **Ctrl+Shift+Tab** go to the next and previous tab, and
+**Esc** cancels.
 
-- **Fixture**: the panel's rows, plus **Owner** (Tour, House or Rental;
-  see [Owner](venues.md#owner-tour-house-or-rental)), **Position** on a
-  tower (top, a shelf or the base), **Colour** (a fixed light's gel; the
-  [patch list](fixture-manager.md#the-patch-list) lists it), and where they apply
-  **WLED** (**Fix on Device…**) and **Max draw**.
-- **Aim &amp; Mount**: **Height offset** (raised or lowered from its mount,
-  a followspot on a riser above the truss, say); **Aim** — a mover's front
-  of device, or a fixed light's **Points** and **Tilt in yoke**; **Beam (lens set
-  to)**, the angle a lens zoomed by hand is set to (see
-  [The beam](#the-beam)); the [calibration offsets](#calibration-offsets);
-  **Invert pan** / **Invert tilt**; **Test orientation**; and **Identify**.
-  **Identify** and **Reset** send the fixture's own value, hold it about
-  3 seconds, then put the channel back as it was. A cue that sets that
-  channel in the meantime keeps its value.
-- **Position &amp; Orientation**: X, Y and icon rotation on the plot, and
-  **Stage position**, where the light really is once its mount is counted.
-  A fixture not on the plot has these greyed, *Not on the plot*.
+- **Fixture** — what it is and how it is driven: the panel's rows, plus
+  **Owner** (Tour, House or Rental; see
+  [Owner](venues.md#owner-tour-house-or-rental)), **Colour** (a fixed
+  light's gel; the [patch list](fixture-manager.md#the-patch-list) lists
+  it), a laser's **Laser class**, **DMX** with **Patch…**, and under it
+  **Find it**: **Locate** (flashes it three times), and for a fixture
+  whose definition has them its own **Identify** and **Reset** — each
+  sends the fixture's value, holds it about 3 seconds, then puts the
+  channel back as it was (a cue that sets that channel in the meantime
+  keeps its value). All three need it patched. Then, where they apply,
+  **WLED** (**Fix on Device…**) and **Max draw**. Max draw says *measured*
+  or *not measured* beside its field; point at it for what has been
+  measured.
+- **Place** — where it is and how it sits: **X** and **Y** on the plot,
+  with a line under them saying where it really is on stage once its mount
+  is counted (*On stage: X … Y … Z …*, read-only); **Mounted on**,
+  **Position** on a tower (top, a shelf or the base), **Height offset**
+  (raised or lowered from its truss, pipe or tower, a followspot on a riser
+  above the truss, say), **Orientation**, **Face**, **Placement**,
+  **Angle** and **Tilt**. A fixture not on the plot has X and Y greyed,
+  *Not on the plot*.
+  Beside the rows is a **plan map**: the stage from above with the
+  centre line and plaster line dashed and the fixture as a dot. Drag the
+  dot and X and Y follow (live, like a typed value; **Cancel** puts it
+  back; Shift drags free of the grid); type X or Y and the dot moves. Its
+  dimension lines say how far it is from the plaster line and how far
+  *SR* or *SL* of the centre line (stage right and left as the performer
+  sees them), in your Settings ▸ Units. A fixture on a truss, pipe or
+  tower shows where its mount puts it and cannot be dragged: the map
+  says so. (With several fixtures selected there is no map: X and Y
+  differ.) A fixture on a truss, pipe or tower also has **On Its Mount**,
+  a side view of it on that structure with its height offset written
+  beside it (*2' above the truss*); **Plan | On Its Mount** above the
+  picture switches between the two, and the mount view follows Height
+  offset, Orientation, Face, Placement, Angle and Tilt as you change them.
+  A fixture not on a structure has only the map.
+- **Aim &amp; Beam** — where it points, what comes out, and calibrating
+  it. At the left, the orientation diagram (below), with where it points
+  under it in degrees and words (*270° · stage left*); beside it **Front
+  of device** — a mover's pan home, where its pan 0 points on stage — or a
+  fixed light's **Points** and **Tilt in yoke**; **Symbol turn**, which
+  turns only the plot symbol, with **Match Front** to point the symbol
+  where the light points; and for a head with more than a turn of pan,
+  **Pan works around** — its pan turn and, short, how clear of the stage
+  its seam is (point at it for the whole of it), with **Centre on Stage**,
+  **Earlier Turn** and **Later Turn** (see
+  [The pan turn and its seam](stage-targets.md#the-pan-turn-and-its-seam)).
+  Front of device is a setting of the rig, not a DMX value: the head moves
+  only while a look or **Test** runs. Under them, **Beam (lens set to)**,
+  the angle a lens zoomed by hand is set to (see [The beam](#the-beam)),
+  and **Masking (tape)**; at the left of those, the **mask lens** — the
+  beam seen from behind, the shaded bands what the tape covers and a
+  line under it the share of the beam still getting through. The four
+  Masking boxes draw it, and dragging a band's edge sets them (applied
+  live; **Cancel** puts them back). A laser shows its scan window.
+  **Calibrate** folds away what is set once at the focus call: the
+  [calibration offsets](#calibration-offsets), **Direction** (**Invert
+  pan** / **Invert tilt**) and **Test orientation** — test it, see it go
+  the wrong way, flip it, test again, all in one place. It is folded at
+  first and stays as you leave it; folded, the line beside it says what in
+  it is not at its default (*pan cal 5.0° · pan inverted*), so a
+  calibration is never hidden without a word. A WLED string has no Aim
+  &amp; Beam tab: nothing on it is a string's.
 
-**The orientation diagram** beside Position &amp; Orientation shows the
-light from above, DS at the bottom. The **green** arrow is where it
-throws: a mover's front of device (pan zero), or a fixed light's face
-(Back points upstage, Stage left to stage left) or its Pan and Tilt aim
-— the steeper it points, the shorter the arrow; straight down is a
-filled dot, straight up a ring. The **blue** arrow is the icon rotation,
-which only turns the symbol and never the aim. The diagram follows each
-field as you change it. It is drawn the way the plot is: stage right on
-the left. **Drag the green arrow's head** round to point the light, and
-the Aim field follows: it turns in 15° steps, hold **Shift** for any
-angle. Several fixtures' Fixture Properties have the same dial beside
-Aim, and dragging it sets them all.
+Several fixtures open the same tabs (no Find it row); a tab with a row
+they differ on has a dot after its name (**Aim &amp; Beam •**), and the
+row reads *mixed* until you set it.
+
+**The orientation diagram** at the left of Aim &amp; Beam shows the
+light from above, DS at the bottom, beside the rows it draws, with a key
+under it. The **green** arrow is where it throws: a mover's front of
+device (pan zero), or a fixed light's face (Back points upstage, Stage
+left to stage left) or its Pan and Tilt aim — the steeper it points, the
+shorter the arrow; straight down is a filled dot, straight up a ring. The
+**blue** arrow and the box are the symbol's turn, which only turns the
+symbol and never the aim. For a mover, the **purple** arc is its pan
+range, the small arrow on it the way DMX up turns the head (ticking
+**Invert pan** flips it), and the **red ✕** its pan seam. The diagram
+follows each field as you change it. It is drawn the way the plot is:
+stage right on the left. **Drag the green arrow's head** round to point
+the light, and Front of device and the line under the diagram follow as
+you drag: it turns in 15° steps, hold **Shift** for any angle. **Drag the
+box** round to turn the symbol (Symbol turn follows) the same way.
+Several fixtures' Fixture Properties have the same dial, and dragging it
+sets them all.
 
 **On the plot**, a selected moving head's green facing arrow has a ring
 round its head: drag the head round (no key needed) to turn its pan-zero
@@ -1202,7 +1302,7 @@ selected fixture (select a group row, or "Ungrouped" — to take
 everything in it; ⌘-click or ⇧-click on the canvas to add or remove). A row
 they differ on reads **mixed** and changes nothing until you set it — then
 it is set on all of them. **Fixture Properties…** with several selected
-opens the same rows (plus aim and icon rotation) for all of them, and so
+opens the same rows (plus aim and symbol turn) for all of them, and so
 does **double-clicking** one of the selected fixtures — on the plot, in Plot
 layers, or in a structure editor's fixture list (a group's or a truss's
 worth too; click one first to edit it alone). Dragging
@@ -1210,7 +1310,7 @@ any selected fixture moves them all, as one undo. **Distribute** spaces a
 few selected fixtures between the outermost two and lines them up.
 
 **Aiming a fixed light.** A par, a profile, a laser or anything else with no
-pan or tilt channel is aimed as it is on its yoke, in **Aim & Mount**:
+pan or tilt channel is aimed as it is on its yoke, in **Aim & Beam**:
 **Points** is which way it points seen from above (0 downstage, 90 stage
 right, 180 upstage, 270 stage left) and **Tilt in yoke** how far it is
 tipped up or down from level, written that way: "45° down" (a typical front
@@ -1219,8 +1319,8 @@ type "10 up" or "10 down" (a plain number is up, minus is down). The beam
 in the 3D view, where its light lands on the plot, Quick focus and the
 orientation diagram all take the same aim. Until you set either, it points
 as its mount says (straight down when hung). With several selected, the
-same two rows act on the fixed lights among them. A moving head's **Aim —
-front of device** is its pan home instead.
+same two rows act on the fixed lights among them. A moving head's **Front
+of device** is its pan home instead.
 
 **Face sets a fixed light's aim too.** A fixed light has the **Face** row
 as a strip does: **Back** points it upstage, level; **Front** downstage;
@@ -1274,7 +1374,7 @@ made some lanterns draw on their side, as dark squares).
 right-click one → **Mount on → Deck (N fixtures)**:
 
 - **The Deck Under Each** stands every selected fixture on the platform it
-  is over — the nearest within 20 in (0.5 m) when it sits on or just off an
+  is over — the nearest within 20 in when it sits on or just off an
   edge — with its base on the deck's top surface;
 - or pick a **platform by name** to put them all on that one.
 
@@ -1299,8 +1399,8 @@ landed along it, so their spacing is kept.
   placing it is the point of that drag.
 - **Height counts.** A fixture already mounted on something else (a tower,
   a deck, a riser, a pipe) is only offered a truss or pipe within 20 in
-  (0.5 m) of its own height, Shift or not — a light at the foot of a tower is
-  not hung on the bar 8 ft (2.4 m) above it just because it is under it on the
+  of its own height, Shift or not — a light at the foot of a tower is
+  not hung on the bar 8 ft above it just because it is under it on the
   plan. A free-standing fixture is hung by where you drop it.
 
 **Patching like structures alike.** Right-click a truss, tower, deck or
@@ -1322,8 +1422,8 @@ pressing **Duplicate**:
 - **What is copied.** The same definition, mode and settings, and the same
   place on the structure: offset along it, side, shelf or deck position,
   face and orientation, and the calibration offsets (pan / tilt offset and
-  invert). A copy is hung where the *target* puts that place, so a tower 16 ft 5 in (5 m)
-  further on holds its lights 16 ft 5 in (5 m) further on.
+  invert). A copy is hung where the *target* puts that place, so a tower 16 ft 5 in
+  further on holds its lights 16 ft 5 in further on.
 - **Hangers and child bars.** A truss's hangers and the child bars hung
   from it (with the hangers on those bars), or a tower's hangers, are copied
   onto each target with the same place, arm, drop, face and run, together
@@ -1360,7 +1460,8 @@ pressing **Duplicate**:
   would change, you are asked first ("Change the Patch"); declining makes
   nothing.
 
-**Testing which way it points.** Fixture Properties → **Test orientation**:
+**Testing which way it points.** Fixture Properties → **Aim &amp; Beam ▸
+Calibrate ▸ Test orientation**:
 the first pose centres pan and tilt, and is named for how the fixture is
 mounted — **Straight down** hung, **Straight up** upright, **Straight out**
 on a side arm — following Orientation as you change it.
@@ -1583,7 +1684,7 @@ props, images and nodes:
   right-clicked. A right-click outside the selection selects just that item
   first.
 - **Duplicate** (right-click, or **Cmd/Ctrl+D** on the plot) copies the
-  selection 20 in (0.5 m) on: a target keeps its kind, colour, size, aim and
+  selection 20 in on: a target keeps its kind, colour, size, aim and
   person heights, a line its points and people, and is numbered on
   ("Soloist" → "Soloist 2"). **Cmd/Ctrl+C** / **Cmd/Ctrl+V** copy and paste
   targets the same way, several at once, with trusses, decks and scenery.
@@ -1647,7 +1748,7 @@ props, images and nodes:
   [One selection](build.md#one-selection).
 - **Selection ▸** on a fixture's right-click menu: **New Layer from
   Selection**, **Add to Current Layer** and **Create Fixture Group from
-  Selection…**. **New Map Layer from Selection…** (in the layers part of
+  Selection…**. **Move to Layer ▸ New Map Layer from Selection…** (in the layers part of
   the menu) moves the selection onto a new layer of the plot.
 - **Select All** (Ctrl/⌘+A, or **More → Select All**) selects every
   visible, selectable object on the plot at once.
@@ -1729,8 +1830,10 @@ undo step takes the target and its palette away together.
    holding what you picked and scrolls to the first; a fixture is picked
    where it hangs, not again under each fixture group that lists it.
 3. **What hangs on what is a tree:** a bar under its truss or stand, a
-   crossbar under its boom, a fixture under the bar, hanger, tower or boom
-   it is on.
+   crossbar under its boom, a pipe under the truss it hangs from, a fixture
+   under the bar, hanger, tower or boom it is on -- even when the bar and
+   its fixtures are in no folder of their own (T-1 ▸ Bar 1 ▸ T1-S1). A
+   fixture group made across several bars is listed under the layer too.
 4. **Tower ▸ Hanger ▸ Lantern:** a hanger under its tower or truss, the
    lantern on it under the hanger. Drag a fixture onto a hanger's, bar's,
    tower's or boom's row -- or onto a fixture already hung there -- to hang
@@ -1776,7 +1879,12 @@ the Rig Overview show what it's actually doing, not just where it sits:
   optics are doing: the gobo in the current slot (an open slot, or a wheel
   spinning between slots, shows none), turned by gobo rotation, repeated by
   a prism and turned by prism rotation. It shows on the floor, a deck, or
-  the cyc, and dims the haze by how much light the gobo passes. Your own gobo
+  the cyc, and dims the haze by how much light the gobo passes. A gobo's
+  pattern stands out on a pale cyc, drape or wall as it does on the dark
+  deck, in every Room setting (it used to be lost on the cloth); its pool
+  never puts more light there than the open beam would. Plain pools and
+  washes on the cyc look as they always did, so a stack of washes keeps
+  its shading; a gobo over them is fainter, as it is in a theatre. Your own gobo
   pictures go in a slot per fixture: right-click a fixture on the plot →
   **Gobo Wheels…**, optionally for every fixture of its type.
   **Loaded gobos.** When you load your own glass in a light (the moon in
@@ -1831,7 +1939,7 @@ show it:
 
 - **What blocks a beam** — drapes and cyc, walls and proscenium, platforms
   and risers, towers, trusses, pipes and stands (trusses, pipes and stands
-  only when at least 8 in (20 cm) thick). Saved with the show; it's what a follow
+  only when at least 8 in thick). Saved with the show; it's what a follow
   spot's *Fade When Blocked*, an Aim look's *Dim lights that can't see the
   target* and the blocked traces go by. See
   [Line of sight](stage-targets.md#line-of-sight).
@@ -1978,7 +2086,7 @@ lasers:
   no-light zone that keeps lasers out (the showband between the cyc and the
   risers), the part inside it is drawn in red.
 - **Masking.** Tape over the front of any light: **Fixture Properties ▸
-  Masking (tape)** or right-click ▸ **Masking…**. Top, bottom, left and
+  Aim &amp; Beam ▸ Masking (tape)** or right-click ▸ **Masking…**. Top, bottom, left and
   right are degrees cut off the beam (or a laser's scan window), seen from
   behind the light. "Tape off the bottom 15°" is 15 in Bottom. The plot,
   Show Review (PWR-09 to 12) and area coverage all use it; it is the unit's
@@ -1992,7 +2100,7 @@ lasers:
   the apertures light in its live colour; the box itself stays dark, as the
   real one does. **Tilt in yoke** tips the box between the plates; the yoke
   turns to the way it **Points** and stays square to its clamp. A
-  definition with no size gets a sky laser's, 7 7/8 × 4 3/8 × 7 1/2 in (200 × 110 × 190 mm). Drawn so
+  definition with no size gets a sky laser's, 7 7/8 × 4 3/8 × 7 1/2 in. Drawn so
   are definitions of type **Laser**, those whose light is a laser beam or a
   star field, and any fixture given the **Laser / star projector** symbol;
   another symbol (a strobe, say) draws it as that.
@@ -2058,14 +2166,14 @@ venue file (decided, can change: a venue file carries only the power today).
 crosses one, and the lights and the zone.
 
 A fixed laser also gets its **scan window** drawn in Top: a dashed amber
-outline where its H × V window lands on the floor (100 ft (30 m) out when it doesn't
+outline where its H × V window lands on the floor (100 ft out when it doesn't
 come down), the same window PWR-09 checks against the audience and PWR-11
 against the zones.
 
 ## Calibration offsets
 
 A moving head's **Pan offset** and **Tilt offset** (Fixture Properties ▸
-**Aim &amp; Mount**, or [Quick focus](#quick-focus)) correct the *physical* head: a
+**Aim &amp; Beam ▸ Calibrate**, or [Quick focus](#quick-focus)) correct the *physical* head: a
 yoke bolted a few degrees round, a tilt that homes a little high. They are
 calibration, not design:
 
@@ -2124,7 +2232,7 @@ PlayStation pad's own names, and its touchpad, are in
 
 **Start it** from **Focus ▸ Quick Focus…** on the Lighting Studio toolbar,
 **Quick Focus** on the Rig Overview's bar, **View → Quick Focus…** (⌘⌥F),
-or by holding **View + Menu** on the controller. Choose:
+or with a tap of **View + Menu** on the controller (the pad in the Tools role). Choose:
 
 - **Heads** — **As selected** (what is selected on the plot, or in the
   programmer; greyed until something is), every moving head on the plot,
@@ -2456,7 +2564,10 @@ Controller…**. The picture only reads the controller and sends nothing
 itself. While the window is open the controller's buttons and triggers
 run nothing: no GO, no hit, no button action, and in the Run role the
 arm drops and the Run tab and the footer read **Pad: Controller Test**
-until you close it. The sticks still move a follow spot that is playing,
+until you close it (the window says so: arm again with LB + RB when you
+close). The emergency stop is the exception: both bumpers and both
+triggers together still stop the show, from any pad, while the window
+shows the presses. The sticks still move a follow spot that is playing,
 so close the test before a show.
 
 The list below the picture gives each input:
@@ -2534,7 +2645,7 @@ the other way round: you make the plot match the real light. Pick **Every
 fixed light on the plot** (or select some), and it needs no **Aim at**.
 
 Each in turn is lit, and a **person** stands where it lands, at head height
-(5 ft 3 in (1.6 m) above whatever is there), so you see what the light gives. Move
+(5 ft 3 in above whatever is there), so you see what the light gives. Move
 where it lands until it matches the real one: **right** is toward stage
 left, **up** is upstage — the left stick (fast), the right stick (fine) or
 the arrow keys (⇧ for bigger steps; **+** / **−** change the step). The panel shows the light's **Pan** (° from downstage) and **Tilt**
@@ -2633,13 +2744,15 @@ Two small but load-bearing visual cues:
   into it. In the Rig Overview that edge is in the **Room**'s light, like
   the body: at work light as bright as above, in a **Blackout** a faint
   grey, so an unlit fixture, deck or box is a dim shape and only what the
-  rig is lighting stands out. A selected fixture keeps its bright edge.
+  rig is lighting stands out. A selected fixture keeps a bright edge at
+  Dim and above (the selection's green); in a Blackout it has none.
 - **Overlap warnings** — if two fixtures' physical bodies actually occupy
   the same real-world space (two heads stacked at the same truss offset, or
   a deck fixture dragged into another's footprint), both draw with a flat
   warning-red outline instead of their normal contrast tint — deliberately
   independent of either fixture's own color and of the room, so it reads as
-  a warning rather than an odd shade. Each body is measured as it is
+  a warning rather than an odd shade. (A Blackout draws no red: it comes
+  back at Dim and above, and Show Review lists the clashes at any level.) Each body is measured as it is
   rigged: bars stood on end side by side, or strips stacked up a step's
   face each touching the next, are not in the same space.
 
@@ -2659,7 +2772,7 @@ Two small but load-bearing visual cues:
 | **Count badge** | The numbered circle a structure's own fixtures collapse into when they'd otherwise cover more than 40% of it on screen. |
 | **Light footprint / coverage** | Everywhere a fixture's full pan/tilt range can reach — distinct from where it's currently pointed. |
 | **Shift-drop** | Holding Shift as you drop a fixture over a truss, pipe or deck, to hang or stand it there; a plain drop only moves it. |
-| **Beneath (faded)** | In the Top view, a fixture with a structure more than 20 in (0.5 m) above it, drawn faded and dashed but still clickable. |
+| **Beneath (faded)** | In the Top view, a fixture with a structure more than 20 in above it, drawn faded and dashed but still clickable. |
 | **Curtain line** | Where the main curtain hangs, across the stage (also called the setting line; the plaster line is the proscenium's). A stage piece on the Stage layer. |
 | **Number line** | A line across the front of the stage numbered out from centre (CL), in feet or metres, for spiking and focusing. A stage piece on the Stage layer. |
 | **Apron** | The stage downstage of the curtain line: its own piece of deck, from the curtain line out by its depth, with its front curve. A stage piece on the Stage layer. |

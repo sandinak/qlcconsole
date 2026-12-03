@@ -54,6 +54,11 @@ private slots:
      *  mistaken for one and sent pending. */
     void noneSentinelDoesNotGoPending();
 
+    /* Two boards of one name are two lines (the name alone is not a line) */
+    void sameNameBoardsPatchTheirOwnLines();
+    void sameNameBoardsSurviveSaveLoad();
+    void aNameOnlyShowOpensTheFirstOfTheName();
+
     /* Patches follow the network, and are never lost offline */
     void offlineShowSavesPatchesByteIdentical();
     /** A network patch with no identity ("None" and a line number) is not
@@ -62,6 +67,8 @@ private slots:
     void aNetworkPatchWithOnlyALineNumberIsNotGuessed();
     void offlinePatchIsInertAndListed();
     void wledBackupsKeptOfflineUnchanged();
+    void aRoomOutputIsNotReachedOverAVpn();
+    void tunnelInterfacesAreRecognised();
     void followsNetworkToAnotherMachine();
     void followsRoutedPath();
     void defaultRouteIsNotTheShowNetwork();
@@ -105,6 +112,58 @@ private slots:
 
     void universeNames();
     void addUniverse();
+    void addUniverseInBlind();
+    void review10_rigGateBackOnSendsTheClosingFrame();
+    void everyRigCheckHoldsWithTheClosingFrameFirst();
+    void review11_unplugReplugOneOfTwoComesBackOnItsOwnDevice();
+    void review11_twoIdenticalDevicesUnplugReplugKeepTwoLines();
+    void review11_keptPendingDoesNotCloseTheLineAnotherUniverseMovedTo();
+    void h5_identicalNamesLoadOnTheirSavedLines();
+    void n1_aShowOnlyUniverseHasNoHardwareOutput();
+    void n1_undoCannotPutAShowOnlyUniverseBackOnUsb();
+    void n2_markingALaserOnUsbLeavesEveryChannelSafeOnTheWire();
+    void n2_markingAGroupHoldsOnceEveryFixtureIsSafe();
+    void n2_aHoldOnASharedLineHoldsEveryPatchOnIt();
+    void n3_aShowLoadedWithLasersOnUsbKeepsThemPending();
+    void n4_aHoldComesBackByNameAsStock();
+    void review15_aLaserUniverseIsNeverOnUsbThroughASwapUnmarkAndMark();
+    void review15_n4AfterALoadHoldOpensByNameAsStock();
+    void review15_teachingNeverOpensALaserUniverseOnUsb();
+    void review15_aLaserUniversesFeedbackLineIsAllowedItsOutputHeld();
+    void f3_aHoldWithNoNameWaitsOnItsLineNumber();
+    void f4_aHandPatchOntoAHeldLaserInterfaceIsRefused();
+    void f4_aLoadOntoAHeldLaserInterfaceIsKeptPending();
+    void f5_onlyArtNetSacnAndWledMaySendToShowOnly();
+    void r17n_aSharedLineIsHeldAlikeAtRuntimeAndOnLoad();
+    void scope_aShowOnlyUniverseMaySendToAVisualiserHere();
+    void r17n_heldPatchesSayWhy();
+    void r18n_aNetworkHoldClosesOnlyThatUniverse();
+    /** Review 19 (independent): red tests, see each */
+    void r19_aFormerLaserLoadedByNameComesBackOnTheLineItShared();
+    void r19_removingAHeldPatchStopsTheUniversesOpenOne();
+    /** Review 20 (independent), finding 3 */
+    void r20_removingOneOfTwoOpenLegsStopsTheOther();
+    /** Review 21 (independent): red tests, see each */
+    void r21_undoOfAReAimSendsTheClosingFrameToBroadcast();
+    void r21_theLegLeftAfterItsSiblingIsRemovedSendsToItsOwnNode();
+    void r21_siblingLegsNeverLeaveALineOpen();
+    /** Pending leg round-trip and per-line parameters (found in the review of c54477406) */
+    void r21r_undoKeepsAPendingLegAndTheOthersTarget();
+    void r21r_twoLegsOnTwoLinesEachKeepTheirTarget();
+    void r21r_anOldShowWithTwoLegsLoadsAndSavesTheSame();
+    /** Review of c54477406 (independent): red tests, see each */
+    void r21r_venueSwitchSendsNoClosingFrameToTheDefault();
+    void r21r_clearingTheFeedbackTargetKeepsTheOutputOnItsNode();
+    void r21r_removingFeedbackOnTheOutputsLineKeepsTheOutputOpen();
+    void r16_fixtureRemapLeavesALaserUnheldOnUsb();
+    void r16_holdingADanglingPatchKeepsIt();
+    void r16_patchingTwoLasersOntoUsbClosesWithBothSafe();
+    void r16_noOrdinaryUniverseRenumbersOntoAHeldLaserInterface();
+    void r17_aSharedLineHoldLeavesTheFoggerOnTheWire();
+    void r17_anOrdinaryUniverseKeptOffASharedLineNeverComesBack();
+    void r17_aFailedN4KeepsReservingWithNoLaserLeft();
+    void r18_aSharedLineHoldSendsTheClosingFrame();
+    void r18_aFormerLaserOnASharedIdenticalUsbLineComesBack();
     void removeUniverse();
     void universe();
     void profiles();

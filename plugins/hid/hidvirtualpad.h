@@ -20,6 +20,9 @@
 #ifndef HIDVIRTUALPAD_H
 #define HIDVIRTUALPAD_H
 
+#include <QMutex>
+#include <QVariantList>
+
 #include "hiddevice.h"
 
 /**
@@ -37,6 +40,8 @@ class HIDVirtualPad final : public HIDDevice
 public:
     HIDVirtualPad(HIDPlugin *parent, quint32 line, const QString &name,
                   unsigned short vendorId, unsigned short productId);
+    /** Stops its reader first: run() reads members this class owns. */
+    ~HIDVirtualPad() override;
 
     bool hasInput() const override { return true; }
     bool openInput() override;
@@ -49,18 +54,45 @@ public:
     int axisCount() const override { return 6; }
     int buttonCount() const override { return 22; }
     QString connectionInfo() const override;
+    /** The port it says it is in ("@USB 14200000" after its name in
+     *  QLC_HID_VIRTUAL_PAD), else none: two pads of one model with no
+     *  address, told apart by their ports (controller jobs). */
+    QString location() const override { return m_location; }
+    void setLocation(const QString &location) { m_location = location; }
+    /** A pad a test's HIDBackend lists: at the path it lists it on. */
+    void setPath(const QString &path) { m_filename = path; m_file.setFileName(path); }
+
+    /** A test's stand-in for reading the hardware (HIDFound::testRead):
+     *  with one, the pad runs a reader thread that calls it, and opening
+     *  and closing it start and stop that reader as a real pad's are. */
+    void setReadHook(const std::function<void()> &hook) { m_readHook = hook; }
 
     /** A value as the pad's reading would give it. */
     void inject(quint32 channel, uchar value);
 
+    /** What the app sent the pad (HIDPlugin::sendFeedBack()'s params: its
+     *  light, rumble, triggers), kept for a test; takeFeedback() hands it
+     *  over and clears it. */
+    void keepFeedback(const QVariantMap &params)
+    { QMutexLocker l(&m_feedbackLock); m_feedback << params; }
+    QVariantList takeFeedback()
+    { QMutexLocker l(&m_feedbackLock); QVariantList out = m_feedback; m_feedback.clear(); return out; }
+
     /** "054c:09cc: DUALSHOCK 4 Wireless Controller (DE:4C:...)" pads,
-     *  separated by ';', from QLC_HID_VIRTUAL_PAD. */
+     *  separated by ';', from QLC_HID_VIRTUAL_PAD; a name may end in
+     *  "@<location>" (its port). */
     static QList<HIDVirtualPad *> fromEnvironment(HIDPlugin *parent);
 
 private:
     unsigned short m_vendorId;
     unsigned short m_productId;
     bool m_open = false;
+    QString m_location;
+    std::function<void()> m_readHook;
+    QMutex m_feedbackLock;
+    QVariantList m_feedback;
+
+    void run() override;
 };
 
 #endif

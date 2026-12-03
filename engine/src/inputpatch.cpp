@@ -29,6 +29,7 @@
 #include "qlcinputchannel.h"
 #include "qlcioplugin.h"
 #include "inputpatch.h"
+#include "iodeferral.h"
 
 #define GRACE_MS 1
 
@@ -63,7 +64,12 @@ InputPatch::InputPatch(quint32 inputUniverse, QObject* parent)
 InputPatch::~InputPatch()
 {
     if (m_plugin != NULL)
-        m_plugin->closeInput(m_pluginLine, m_universe);
+    {
+        // After the locks (IODeferral): a reader that stopped answering waits there.
+        QLCIOPlugin *plugin = m_plugin;
+        const quint32 line = m_pluginLine, universe = m_universe;
+        IODeferral::run([plugin, line, universe]() { plugin->closeInput(line, universe); return true; });
+    }
 }
 
 /*****************************************************************************
@@ -86,7 +92,9 @@ bool InputPatch::set(QLCIOPlugin* plugin, quint32 input, QLCInputProfile* profil
                    this, SLOT(slotTimeCodeChanged(quint32,quint32,quint32,uchar)));
         disconnect(m_plugin, SIGNAL(sysExReceived(quint32,quint32,QByteArray)),
                    this, SLOT(slotSysExReceived(quint32,quint32,QByteArray)));
-        m_plugin->closeInput(m_pluginLine, m_universe);
+        QLCIOPlugin *old = m_plugin;
+        const quint32 line = m_pluginLine, universe = m_universe;
+        IODeferral::run([old, line, universe]() { old->closeInput(line, universe); return true; });
     }
 
     m_plugin = plugin;
@@ -94,6 +102,9 @@ bool InputPatch::set(QLCIOPlugin* plugin, quint32 input, QLCInputProfile* profil
     m_profile = profile;
     m_inputUID = (m_plugin != NULL && m_pluginLine != QLCIOPlugin::invalidLine())
                  ? m_plugin->inputs().value(int(m_pluginLine)) : QString();
+    // The device it is patched to (0: the plugin can't tell): followed by it.
+    m_deviceId = (m_plugin != NULL && m_pluginLine != QLCIOPlugin::invalidLine())
+                 ? m_plugin->inputDeviceId(m_pluginLine) : 0;
 
     if (m_plugin != NULL)
     {
@@ -113,7 +124,11 @@ bool InputPatch::set(QLCIOPlugin* plugin, quint32 input, QLCInputProfile* profil
                 this, SLOT(slotTimeCodeChanged(quint32,quint32,quint32,uchar)));
         connect(m_plugin, SIGNAL(sysExReceived(quint32,quint32,QByteArray)),
                 this, SLOT(slotSysExReceived(quint32,quint32,QByteArray)));
-        result = m_plugin->openInput(m_pluginLine, m_universe);
+        /* After the locks when an IODeferral is open (true for now:
+           InputOutputMap::setInputPatch() says how it went). */
+        QLCIOPlugin *plugin = m_plugin;
+        const quint32 line = m_pluginLine, universe = m_universe;
+        result = IODeferral::run([plugin, line, universe]() { return plugin->openInput(line, universe); });
 
         if (m_profile != NULL)
             setProfilePageControls();
@@ -140,23 +155,31 @@ bool InputPatch::reconnect()
 {
     if (m_plugin != NULL && m_pluginLine != QLCIOPlugin::invalidLine())
     {
-        m_plugin->closeInput(m_pluginLine, m_universe);
+        /* The device on the line now (another, if one took its place): the
+           plugin's list says, not the open -- read here, as the patch is
+           reconnected, not when the deferred open runs (IODeferral). */
+        m_deviceId = m_plugin->inputDeviceId(m_pluginLine);
+        QLCIOPlugin *plugin = m_plugin;
+        const quint32 line = m_pluginLine, universe = m_universe;
+        const QMap<QString, QVariant> params = m_parametersCache;
+        return IODeferral::run([plugin, line, universe, params]() {
+            plugin->closeInput(line, universe);
 #if defined(WIN32) || defined(Q_OS_WIN)
-        Sleep(GRACE_MS);
+            Sleep(GRACE_MS);
 #else
-        usleep(GRACE_MS * 1000);
+            usleep(GRACE_MS * 1000);
 #endif
-        bool ret = m_plugin->openInput(m_pluginLine, m_universe);
-        if (ret == true)
-        {
-            QMap<QString, QVariant>::iterator it = m_parametersCache.begin();
-            for (; it != m_parametersCache.end(); it++)
+            const bool ret = plugin->openInput(line, universe);
+            if (ret == true)
             {
-                qDebug() << "[InputPatch] restoring parameter:" << it.key() << it.value();
-                m_plugin->setParameter(m_universe, m_pluginLine, QLCIOPlugin::Input, it.key(), it.value());
+                for (auto it = params.constBegin(); it != params.constEnd(); ++it)
+                {
+                    qDebug() << "[InputPatch] restoring parameter:" << it.key() << it.value();
+                    plugin->setParameter(universe, line, QLCIOPlugin::Input, it.key(), it.value());
+                }
             }
-        }
-        return ret;
+            return ret;
+        });
     }
     return false;
 }
@@ -242,14 +265,28 @@ void InputPatch::setPluginParameter(QString prop, QVariant value)
     qDebug() << "[InputPatch] caching parameter:" << prop << value;
     m_parametersCache[prop] = value;
     if (m_plugin != NULL)
-        m_plugin->setParameter(m_universe, m_pluginLine, QLCIOPlugin::Input, prop, value);
+    {
+        QLCIOPlugin *plugin = m_plugin;
+        const quint32 line = m_pluginLine, universe = m_universe;
+        IODeferral::run([plugin, line, universe, prop, value]() {
+            plugin->setParameter(universe, line, QLCIOPlugin::Input, prop, value);
+            return true;
+        });
+    }
 }
 
 void InputPatch::unsetPluginParameter(const QString &prop)
 {
     m_parametersCache.remove(prop);
     if (m_plugin != NULL)
-        m_plugin->unSetParameter(m_universe, m_pluginLine, QLCIOPlugin::Input, prop);
+    {
+        QLCIOPlugin *plugin = m_plugin;
+        const quint32 line = m_pluginLine, universe = m_universe;
+        IODeferral::run([plugin, line, universe, prop]() {
+            plugin->unSetParameter(universe, line, QLCIOPlugin::Input, prop);
+            return true;
+        });
+    }
 }
 
 QMap<QString, QVariant> InputPatch::getPluginParameters()
@@ -333,15 +370,16 @@ void InputPatch::setProfilePageControls()
     {
         if (m_plugin != NULL)
         {
-            QMap<QString, QVariant> settings = m_profile->globalSettings();
+            const QMap<QString, QVariant> settings = m_profile->globalSettings();
             if (settings.isEmpty() == false)
             {
-                QMapIterator <QString,QVariant> it(settings);
-                while (it.hasNext() == true)
-                {
-                    it.next();
-                    m_plugin->setParameter(m_universe, m_pluginLine, QLCIOPlugin::Input, it.key(), it.value());
-                }
+                QLCIOPlugin *plugin = m_plugin;
+                const quint32 line = m_pluginLine, universe = m_universe;
+                IODeferral::run([plugin, line, universe, settings]() {
+                    for (auto it = settings.constBegin(); it != settings.constEnd(); ++it)
+                        plugin->setParameter(universe, line, QLCIOPlugin::Input, it.key(), it.value());
+                    return true;
+                });
             }
         }
         QMapIterator <quint32,QLCInputChannel*> it(m_profile->channels());
@@ -367,13 +405,24 @@ void InputPatch::flush(quint32 universe)
     if (universe != UINT_MAX && universe != m_universe)
         return;
 
+    /* Off the GUI thread, the frame goes from the buffer to the queue in
+       ONE locked step (round-5 review): a deliverNow() between the two
+       would find neither, and the frame would come later -- after the
+       pad was reset, as the new device's. */
+    const bool here = QThread::currentThread() == thread();
     QHash<quint32, InputValue> batch;
     {
         QMutexLocker inputBufferLocker(&m_inputBufferMutex);
-        batch.swap(m_inputBuffer);
+        if (m_inputBuffer.isEmpty())
+            return;
+        if (here)
+            batch.swap(m_inputBuffer);
+        else
+        {
+            m_pendingFrames.append(m_inputBuffer);
+            m_inputBuffer.clear();
+        }
     }
-    if (batch.isEmpty())
-        return;
 
     /* Universe::processFaders() flushes on the universe's own thread, once a
        frame, and every receiver lives on the GUI thread: emitting there made
@@ -381,14 +430,42 @@ void InputPatch::flush(quint32 universe)
        universes of changing Art-Net input, with the event queue's lock fought
        over by every universe thread). One queued call per universe per frame
        instead; the values go out from the GUI thread, in the same order, to
-       the same receivers (pb5). */
-    if (QThread::currentThread() == thread())
+       the same receivers (pb5). The frame waits in m_pendingFrames, so
+       deliverNow() can still deliver it first. */
+    if (here)
     {
         emitValues(batch);
         return;
     }
-    QMetaObject::invokeMethod(this, [this, batch = std::move(batch)]() { emitValues(batch); },
-                              Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, &InputPatch::deliverPendingFrame, Qt::QueuedConnection);
+}
+
+void InputPatch::deliverPendingFrame()
+{
+    QHash<quint32, InputValue> batch;
+    {
+        QMutexLocker inputBufferLocker(&m_inputBufferMutex);
+        if (m_pendingFrames.isEmpty())
+            return;     // delivered already (deliverNow())
+        batch = m_pendingFrames.takeFirst();
+    }
+    emitValues(batch);
+}
+
+void InputPatch::deliverNow()
+{
+    QList<QHash<quint32, InputValue>> frames;
+    {
+        QMutexLocker inputBufferLocker(&m_inputBufferMutex);
+        frames.swap(m_pendingFrames);
+        if (!m_inputBuffer.isEmpty())
+        {
+            frames.append(m_inputBuffer);
+            m_inputBuffer.clear();
+        }
+    }
+    for (const QHash<quint32, InputValue> &frame : std::as_const(frames))
+        emitValues(frame);
 }
 
 void InputPatch::emitValues(const QHash<quint32, InputValue> &values)

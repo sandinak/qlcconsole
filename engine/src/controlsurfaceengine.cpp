@@ -59,15 +59,17 @@ void ControlSurfaceEngine::pushDeviceLeds(const Device &dev)
 {
     if (!dev.ledSink)
         return;
+    const QSet<int> taken = dev.lampsTakenElsewhere ? dev.lampsTakenElsewhere() : QSet<int>();
     for (int i = 0; i < dev.controls.size(); ++i)
     {
         const Control &c = dev.controls.at(i);
-        if (!c.hasLed())
+        if (!c.hasLed() || taken.contains(i))
             continue;
         const Role r = dev.roleOf.value(i, Role());
         // Unbound control or no provider → State::Empty (dark).
         const State st = (r.isValid() && m_stateProvider) ? m_stateProvider(r)
                                                            : State::Empty;
-        dev.ledSink(c, brightness(st, dev.maxBrightness));
+        const int own = dev.levelOf ? dev.levelOf(r, st) : -1;
+        dev.ledSink(c, own >= 0 ? own : brightness(st, dev.maxBrightness));
     }
 }

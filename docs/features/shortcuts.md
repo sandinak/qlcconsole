@@ -12,7 +12,7 @@
 | ⌘, | **Settings…** (autosave, appearance, …): in the qlcconsole menu on a Mac, File elsewhere |
 | ⌘F12 | Switch between **Design** and **Operate** |
 | **Esc** | **Back out** of an editor to what was showing before: a palette opened from a list, a group's layout, the effect bench, a ▣ layer, the Workbench docked in the Show Tree, the Show Tree's Look Editor. What you changed stays changed. In a rename or another inline edit, Esc cancels just that edit; in a dialog it closes the dialog. Plain Esc stops nothing |
-| ⌘⇧Esc | **Stop ALL Functions** (its arrow: fade 1/5/10/30 s and stop) |
+| ⌘⇧Esc on a Mac; **Ctrl+Shift+Backspace** on Windows and Linux | **Stop ALL Functions**: ALL OFF, as the desk's stop and the pad's (its arrow: fade 1/5/10/30 s and stop). Never greyed. Not Ctrl+Shift+Esc on Windows: that opens the Task Manager |
 | ⌥⌘D | **Dump** the current DMX values into a function (Control ▸ Dump DMX Values to a Function; Ctrl+Alt+D on Windows and Linux). ⌘D is **Duplicate**, in every list ([Edit keys](#edit-keys-the-same-in-every-list)) |
 | ⇧⌘N | **New here**: the next thing for where you are. In the Show Tree a production, a cue list, the next cue, a layer or a hit; in Build a scene in the folder, a step or a scene layer in the Workbench, an effect; in Fixtures a group in the folder. **Edit** names it first ([Show Tree](show-tree.md#new-here), [Build](build.md#new-here)). The Virtual Console keeps ⇧⌘N for an animation widget |
 | ⌘↩ / ⌘⇧↩ | **GO** / **Back** on the main cue list ([Show control](show-control.md#whats-next-and-go-from-anywhere)); with a [venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show) waiting, ⌘↩ begins its calls instead |
@@ -49,7 +49,7 @@ menus are unchanged; the right-click menu has each one too.
 | ⌫ / Delete | Delete what's selected; asks first where it deletes for good | cue, layer (a list or production asks) | asks, naming where it's used | asks (the toolbar's **Delete…**) | off the plot, as the plot; a layer row: the layer (its items go to Default) | **off the plot**: fixtures back to the Inventory (they stay in the show), a structure asks first; one ⌘Z puts it all back |
 | F2 | Rename in place (Return too in the lists) | ✓ | ✓ | ✓ | ✓ | the selected item's row in Plot layers |
 | ⌘C / ⌘V | Copy, then paste | cues, layers | palettes, scenes, effects (an effect palette, EFX or RGB Matrix) | a new fixture like each copied, in the Inventory; a group's copy | as the plot | trusses, decks, targets, scenery… |
-| ⌘D | Duplicate | cues, layers | palettes, scenes, effects | a new fixture like it, unpatched in the **Inventory**, named on (Front → Front #2); a group: a copy beside it | as the plot | 20 in (0.5 m) on |
+| ⌘D | Duplicate | cues, layers | palettes, scenes, effects | a new fixture like it, unpatched in the **Inventory**, named on (Front → Front #2); a group: a copy beside it | as the plot | 20 in on |
 | ⌘F | To the search | the Library's filter | Build's search | the fixture search | the tree's search | Plot layers' search |
 | Esc | Back out first (the Workbench, the Look Editor, an assembly on the plot); with nothing to back out of, **let go of the selection** | ✓ | ✓ | ✓ | ✓ (the plot too) | ✓ |
 
@@ -74,7 +74,7 @@ a universe is not duplicated.
 | ⇧-scroll | Zoom, centred on the pointer |
 | ⌘A | Select all |
 | ⌘C / ⌘V | Copy / paste trusses, decks, targets, scenery, towers, booms and stands; a truss brings its fixtures as new copies, and the paste asks: **Patch at next free addresses** (after the originals), **Leave unpatched** (**Patch Others Like This** addresses them later), **Truss only** or **Cancel**. The status line says what happened |
-| ⌘D (on the plot, something selected) | Duplicate the selection 20 in (0.5 m) on (a target keeps its kind, size and heights, numbered on: "Soloist 2") |
+| ⌘D (on the plot, something selected) | Duplicate the selection 20 in on (a target keeps its kind, size and heights, numbered on: "Soloist 2") |
 | ⌫ / Delete | Take the selection off the plot: fixtures back to the Inventory (still in the show), a structure or target asks first; one ⌘Z undoes it |
 | F2 | Rename the selected item (its row in Plot layers) |
 | ⌘F | To Plot layers' search |
@@ -104,7 +104,10 @@ selection here and on the plot.
 or pinch to zoom, right-click a fixture for **Fixture Properties…** or
 **LED Layout…**, ⇧⌘R or ⌘W to close.
 
-**Quick Focus** (⌘⌥F, or View + Menu on the controller) and **Venue
+**In Fixture Properties:** Ctrl+Tab and Ctrl+Shift+Tab go to the next and
+previous tab (Fixture, Place, Aim & Beam); Esc cancels.
+
+**Quick Focus** (⌘⌥F, or a tap of View + Menu on the controller in the Tools role) and **Venue
 focus**: ] / [ (or Tab / ⇧Tab) next and previous light, arrows nudge 0.1°
 (⇧ for 1°), + / − step size, , / . spot down / flood out (⇧ 5°), ; / '
 softer / sharper, G one light or all, Return save (⇧Return save all),

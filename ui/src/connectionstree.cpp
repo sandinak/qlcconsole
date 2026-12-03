@@ -58,9 +58,12 @@
 #include "connectioneditor.h"
 #include "networkroute.h"
 #include "universeoutputview.h"
+#include "testchannels.h"
+#include "patchlistdialog.h"
 #include "deviceprofile.h"
 #include "qlcioplugin.h"
 #include "ioplugincache.h"
+#include "inputdevicenotices.h"
 #include "inputoutputmap.h"
 #include "patchundo.h"
 #include "inputoutputmanager.h"
@@ -258,6 +261,47 @@ private:
     ConnectionsTree *m_ct;
 };
 
+namespace
+{
+/** The bar's one-line hint, the first thing to give way when the bar is
+    narrower than its row (1024 wide: Rescan ran off the right edge, UX-34):
+    it shortens with "…" and goes when too little is left. All of it is on
+    hover either way. */
+class GivingHint final : public QLabel
+{
+public:
+    GivingHint(const QString &text, QWidget *parent)
+        : QLabel(text, parent), m_full(text)
+    {
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    }
+    QSize sizeHint() const override
+    {
+        return QSize(fontMetrics().horizontalAdvance(m_full) + 2 * margin() + 2,
+                     QLabel::sizeHint().height());
+    }
+    QSize minimumSizeHint() const override
+    {
+        return QSize(0, QLabel::minimumSizeHint().height());
+    }
+    QString fullText() const { return m_full; }
+
+protected:
+    void resizeEvent(QResizeEvent *e) override
+    {
+        QLabel::resizeEvent(e);
+        QString shown = fontMetrics().elidedText(m_full, Qt::ElideRight, width());
+        if (shown.size() < 8)          // a word and "…" or less: nothing, not a stub
+            shown.clear();
+        if (shown != text())
+            setText(shown);
+    }
+
+private:
+    const QString m_full;
+};
+}
+
 ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     : QWidget(parent)
     , m_doc(doc)
@@ -288,7 +332,7 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     /* One short line, the rest on hover: as a paragraph above everything it
        took the space the list needed ("wasting a lot of space in the
        connections view with the top panel"). */
-    QLabel *hint = new QLabel(tr("Right-click a row for what it can do"), this);
+    QLabel *hint = new GivingHint(tr("Right-click a row for what it can do"), this);
     hint->setObjectName(QStringLiteral("connectionsHint"));
     hint->setStyleSheet(QStringLiteral("QLabel { color: #8a8e99; }"));
     hint->setToolTip(
@@ -382,9 +426,29 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     bar->addSpacing(12);
     bar->addWidget(hint);
     bar->addStretch(1);
+    /* Test: set single channels from the DMX map to see what a fixture does.
+       Held values sit over the show until Test is turned off (or the e-stop,
+       or leaving the tab); not in Operate. */
+    m_testButton = new QPushButton(tr("Test"), this);
+    m_testButton->setObjectName(QStringLiteral("connectionsTest"));
+    m_testButton->setCheckable(true);
+    m_testButton->setToolTip(tr("Test channels: click or drag a channel's block on the DMX map to set "
+                                "its value (double-click to type 0-255, right-click to let it go). "
+                                "Values sit on top of what plays; turning Test off lets them all go. "
+                                "Not in Operate."));
+    connect(m_testButton, &QPushButton::clicked, this, [this](bool on) { setTestMode(on); });
+    bar->addWidget(m_testButton);
     bar->addWidget(m_undo);
     bar->addWidget(m_rescan);
     lay->addWidget(new ShrinkableBar(barRow, this));
+    m_testBanner = new QLabel(this);
+    m_testBanner->setObjectName(QStringLiteral("connectionsTestBanner"));
+    m_testBanner->setWordWrap(true);
+    m_testBanner->setStyleSheet(QStringLiteral(
+        "QLabel { background: #f5a623; color: #000; font-weight: bold; padding: 3px 8px; }"));
+    m_testBanner->hide();
+    lay->addWidget(m_testBanner);
+    connect(m_doc->testChannels(), &TestChannels::changed, this, [this]() { updateTestBanner(); });
 
     if (m_doc->inputOutputMap() != NULL
             && m_doc->inputOutputMap()->patchUndo() != NULL)
@@ -763,8 +827,58 @@ void ConnectionsTree::showEvent(QShowEvent *ev)
     m_refreshTimer->start();
 }
 
+bool ConnectionsTree::setTestMode(bool on)
+{
+    QString why;
+    TestChannels *t = m_doc->testChannels();
+    const bool done = t->setOn(on, &why);
+    if (!done)
+    {
+        // Said in the banner, not a window: why Test is not allowed now.
+        m_testBanner->setText(why);
+        m_testBanner->show();
+        QTimer::singleShot(8000, this, [this]() {
+            if (!m_doc->testChannels()->isOn())
+                m_testBanner->hide();
+        });
+    }
+    else
+    {
+        updateTestBanner();
+    }
+    m_testButton->setChecked(t->isOn());
+    m_output->setTestMode(t->isOn());
+    return done;
+}
+
+void ConnectionsTree::updateTestBanner()
+{
+    TestChannels *t = m_doc->testChannels();
+    // The engine ended it (the e-stop, Operate, a new show): the button follows.
+    m_testButton->setChecked(t->isOn());
+    m_output->setTestMode(t->isOn());
+    if (t->isOn())
+    {
+        m_testBanner->setText(t->bannerText());
+        m_testBanner->show();
+    }
+    else if (!t->endedBecause().isEmpty())
+    {
+        // Ended by itself (the patch moved under it): said, until it is turned on again.
+        m_testBanner->setText(t->endedBecause());
+        m_testBanner->show();
+    }
+    else
+    {
+        m_testBanner->hide();
+    }
+}
+
 void ConnectionsTree::hideEvent(QHideEvent *ev)
 {
+    // Leaving the tab ends Test mode: nothing is held behind the operator's back.
+    if (m_doc != nullptr && m_doc->testChannels() != nullptr && m_doc->testChannels()->isOn())
+        m_doc->testChannels()->setOn(false);
     m_refreshTimer->stop();
     /* "New" means new since you last looked. Leaving the tab is the natural
        end of looking; anything still unpatched next time is just unpatched. */
@@ -1108,7 +1222,8 @@ void ConnectionsTree::refresh()
                 OutputPatch *op = u->outputPatch(i);
                 if (op != NULL && op->isPending())
                 {
-                    pendingByPluginThenInterface[op->pluginName()][op->outputName()] << u;
+                    // F3: a held patch with no name is "line N of <plugin>", never "None".
+                    pendingByPluginThenInterface[op->pluginName()][op->deviceText()] << u;
                     pendingUniverseIds.insert(u->id());
                     break;   // one ghost row per universe is enough
                 }
@@ -1805,7 +1920,7 @@ void ConnectionsTree::refresh()
             {
                 QTreeWidgetItem *ghostLine = new QTreeWidgetItem(pitem);
                 ghostLine->setText(COL_NAME, it.key());
-                QString ghostNet, heldWhy;
+                QString ghostNet, heldWhy, deviceWhy;
                 foreach (Universe *u, it.value())
                     for (int i = 0; i < u->outputPatchesCount(); i++)
                         if (u->outputPatch(i) != NULL && u->outputPatch(i)->isPending())
@@ -1814,11 +1929,17 @@ void ConnectionsTree::refresh()
                                 ghostNet = u->outputPatch(i)->pendingNetwork();
                             if (heldWhy.isEmpty())
                                 heldWhy = u->outputPatch(i)->heldReason();
+                            if (deviceWhy.isEmpty())
+                                deviceWhy = u->outputPatch(i)->reconnectHeld();
                         }
                 /* Held by the rig network gate (InputOutputMap::
                    transmitGateActive()): the line may well be right here,
                    it is just not on one of the show's rig networks. */
-                ghostLine->setText(COL_DETAIL, heldWhy.isEmpty() == false
+                /* Held off a USB interface (reviews 11-12): the row is named
+                   after the device it was patched to, and says why. */
+                ghostLine->setText(COL_DETAIL, deviceWhy.isEmpty() == false
+                    ? tr("kept off — %1").arg(deviceWhy)
+                    : heldWhy.isEmpty() == false
                     ? tr("held: %1 — kept, resumes on the rig network").arg(heldWhy)
                     : ghostNet.isEmpty()
                     ? tr("not present — kept, will reconnect")
@@ -1826,6 +1947,15 @@ void ConnectionsTree::refresh()
                 const QBrush errBrush(QColor(220, 90, 90));
                 ghostLine->setForeground(COL_NAME, errBrush);
                 ghostLine->setForeground(COL_DETAIL, errBrush);
+                if (deviceWhy.isEmpty() == false)
+                    setRowTooltip(ghostLine, tr(
+                        "<b>%1</b><br>%2<br><br>Lasers, foggers and flame need a network output "
+                        "(Art-Net, sACN or WLED) in this version. A universe with Show-only fixtures "
+                        "is held off %1, and while it is, no other universe opens on %1 either. "
+                        "Patch that universe to a network output, or take the Show-only rule off: "
+                        "the patches here come back as before.")
+                        .arg(it.key().toHtmlEscaped(), deviceWhy.toHtmlEscaped()));
+                else
                 setRowTooltip(ghostLine, tr(
                     "<b>%1</b><br>No interface on this machine reaches the network "
                     "these universes were patched to -- typically a laptop away from "
@@ -2136,9 +2266,9 @@ void ConnectionsTree::refresh()
                     "from. The first one in this list that is connected drives it; "
                     "each keeps its own input and controller profile, and the show's "
                     "controls work from whichever it is. Right-click to change the "
-                    "order or take it out, choose Test Controller\u2026 to see each control "
-                    "light as you press it, or Check Mapping\u2026 to walk it through every "
-                    "control.")
+                    "order or take it out, choose Test Controller and Jobs\u2026 to see each "
+                    "control light as you press it and set what it is for (Run cues, Follow "
+                    "spot, Focus), or Check Mapping\u2026 to walk it through every control.")
                     .arg((dev.anyGamepad ? tr("Any game controller") : dev.uid).toHtmlEscaped())
                     .arg(u + 1));
             }
@@ -2820,6 +2950,7 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         {
             const quint32 uni = uniVar.toUInt();
             QAction *ren = menu.addAction(tr("Rename Universe…"));
+        QAction *plist = menu.addAction(tr("Patch List for U%1…").arg(uni + 1));
             QAction *retgt = (item->data(COL_NAME, ROLE_OUTPUT).toBool()
                               && pluginSupportsTargetsIn(m_doc, plugin))
                 ? menu.addAction(UniversePatcher::retargetText(plugin)) : NULL;
@@ -2834,6 +2965,8 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
                 retargetPatch(uni, plugin, line);
             else if (c == ren)
                 renameUniverse(uni);
+            else if (c == plist)
+                openPatchList(uni);
             else if (c == unp)
                 unpatchFromLine(uni, plugin, line,
                                 item->data(COL_NAME, ROLE_OUTPUT).toBool());
@@ -2991,6 +3124,7 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         /* Where it goes is set in the pane beside the list (selecting the
            row shows it there): no window for it here. */
         QAction *ren = menu.addAction(tr("Rename Universe…"));
+        QAction *plist = menu.addAction(tr("Patch List for U%1…").arg(uni + 1));
         menu.addSeparator();
         QAction *del = menu.addAction(tr("Delete Universe…"));
         appendUniversalMenuActions(menu, item, collapseAll, expandAll, addUniv, delUniv);
@@ -2999,6 +3133,8 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
             return;
         if (chosen == ren)
             renameUniverse(uni);
+        else if (chosen == plist)
+            openPatchList(uni);
         else if (chosen == del)
             deleteUniverse(uni);
         return;
@@ -3021,9 +3157,10 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         if (hasAny == false)
             any = menu.addAction(tr("Also Take Any Game Controller (last)"));
         menu.addSeparator();
-        QAction *testPad = menu.addAction(tr("Test Controller\u2026"));
+        QAction *testPad = menu.addAction(tr("Test Controller and Jobs\u2026"));
         testPad->setToolTip(tr("Open the Controller Test on this controller: a picture of it "
-                               "lights each control as you press it"));
+                               "lights each control as you press it, and its jobs on this "
+                               "computer (Run cues, Follow spot, Focus) are set there"));
         QAction *checkMap = menu.addAction(tr("Check Mapping\u2026"));
         checkMap->setToolTip(tr("Open the Controller Test and walk this controller through every "
                                 "control, to check each is read as the control it is"));
@@ -3077,6 +3214,7 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         /* Patch it to an interface that IS here: the pane beside the list,
            which says what it is waiting for and replaces it. */
         QAction *ren = menu.addAction(tr("Rename Universe…"));
+        QAction *plist = menu.addAction(tr("Patch List for U%1…").arg(uni + 1));
         menu.addSeparator();
         QAction *forget = menu.addAction(tr("Unpatch…"));
         menu.addSeparator();
@@ -3087,6 +3225,8 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
             return;
         if (chosen == ren)
             renameUniverse(uni);
+        else if (chosen == plist)
+            openPatchList(uni);
         else if (chosen == forget)
             forgetPendingPatch(uni);
         else if (chosen == del)
@@ -3106,6 +3246,7 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
            is selected. It used to be a dozen entries here, each its own small
            dialog, then one window ("Edit Connection…") the pane repeated. */
         QAction *ren = menu.addAction(tr("Rename Universe…"));
+        QAction *plist = menu.addAction(tr("Patch List for U%1…").arg(uni + 1));
         /* Wording matters here: a universe can be patched to several lines, so
            removing it from THIS one must not read as deleting the universe.
            Conflating the two would quietly destroy a fan-out. */
@@ -3120,6 +3261,8 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
             return;
         if (chosen == ren)
             renameUniverse(uni);
+        else if (chosen == plist)
+            openPatchList(uni);
         else if (chosen == unp)
             unpatchFromLine(uni, plugin, line, output);
         else if (chosen == del)
@@ -3339,12 +3482,23 @@ void ConnectionsTree::patchUniverseTo(const QString &pluginName, quint32 line,
                 return;
             }
         }
+        /* Phase R: what the show's controls on this universe move to, said
+           before they move; Cancel leaves the patch. */
+        const QStringList lines = iomap->pluginInputs(pluginName);
+        const QString device = int(line) < lines.count() ? lines.at(int(line)) : pluginName;
+        if (InputDeviceNotices::confirmRepatch(this, m_doc, uniId, device) == false)
+        {
+            refresh();
+            return;
+        }
         done = iomap->setInputPatch(uniId, pluginName, QString(), line);
     }
 
     if (done == false)
         QMessageBox::warning(this, tr("Patch universe"),
-                             tr("Could not patch that universe to %1.").arg(pluginName));
+                             output && iomap->lastPatchRefusal().isEmpty() == false
+                             ? iomap->lastPatchRefusal()
+                             : tr("Could not patch that universe to %1.").arg(pluginName));
     else
         m_doc->setModified();
     refresh();
@@ -3383,6 +3537,13 @@ void ConnectionsTree::unpatchFromLine(quint32 universe, const QString &pluginNam
 
     InputOutputMap *iomap = m_doc->inputOutputMap();
     if (iomap == NULL)
+        return;
+
+    // What stops working with it, said first (phase R). The undo step is
+    // taken only once the change is going ahead: PatchUndo holds one step,
+    // and a Cancel must leave the previous one undoable.
+    if (output == false
+            && InputDeviceNotices::confirmRepatch(this, m_doc, universe, QString()) == false)
         return;
 
     if (iomap->patchUndo() != NULL)
@@ -3481,6 +3642,16 @@ bool ConnectionsTree::handleUniversalMenuAction(QAction *chosen, QTreeWidgetItem
     return false;
 }
 
+void ConnectionsTree::openPatchList(quint32 universe)
+{
+    /* The patch list, only this universe's fixtures: not modal, so the
+       tree stays usable beside it. */
+    PatchListDialog *dlg = new PatchListDialog(m_doc, this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    dlg->setUniverse(int(universe));
+    dlg->show();
+}
+
 void ConnectionsTree::appendUniversalMenuActions(QMenu &menu, QTreeWidgetItem *item,
     QAction *&collapseAll, QAction *&expandAll, QAction *&addUniv, QAction *&delUniv)
 {
@@ -3501,7 +3672,10 @@ void ConnectionsTree::appendUniversalMenuActions(QMenu &menu, QTreeWidgetItem *i
     {
         collapseAll = new QAction(tr("Collapse All Below"), &menu);
         expandAll = new QAction(tr("Expand All Below"), &menu);
-        top << collapseAll << expandAll;
+        QMenu *view = new QMenu(tr("View"), &menu);     // two items of the list's own view (UX-80)
+        view->addAction(collapseAll);
+        view->addAction(expandAll);
+        top << view->menuAction();
     }
 
     /* Add Universe, on EVERY row, not just empty space -- empty space was
@@ -3570,6 +3744,7 @@ void ConnectionsTree::rerouteLine(const QString &pluginName, quint32 oldLine,
         iomap->patchUndo()->capture(universes,
             tr("reroute %1 from \"%2\" to \"%3\"").arg(pluginName).arg(oldName).arg(newName));
 
+    QStringList refused;
     foreach (quint32 uniId, universes)
     {
         Universe *u = iomap->universe(uniId);
@@ -3581,7 +3756,9 @@ void ConnectionsTree::rerouteLine(const QString &pluginName, quint32 oldLine,
             if (op != NULL && op->plugin() != NULL
                     && op->plugin()->name() == pluginName && op->output() == oldLine)
             {
-                iomap->setOutputPatch(uniId, pluginName, QString(), newLine, false, i);
+                if (iomap->setOutputPatch(uniId, pluginName, QString(), newLine, false, i) == false
+                    && iomap->lastPatchRefusal().isEmpty() == false)
+                    refused << tr("%1: %2").arg(u->name(), iomap->lastPatchRefusal());
                 break;
             }
         }
@@ -3589,6 +3766,9 @@ void ConnectionsTree::rerouteLine(const QString &pluginName, quint32 oldLine,
 
     m_doc->setModified();
     refresh();
+    // N1: a universe with Show-only fixtures stays where it was.
+    if (refused.isEmpty() == false)
+        QMessageBox::warning(this, tr("Reroute interface"), refused.join("\n\n"));
 }
 
 void ConnectionsTree::addUniverse()
@@ -3772,7 +3952,9 @@ void ConnectionsTree::patchUniverseToPort(const QString &pluginName, quint32 lin
     if (iomap->setOutputPatch(uniId, pluginName, QString(), line, false, index) == false)
     {
         QMessageBox::warning(this, tr("Patch to port"),
-                             tr("Could not patch that universe to %1.").arg(pluginName));
+                             iomap->lastPatchRefusal().isEmpty() == false
+                             ? iomap->lastPatchRefusal()
+                             : tr("Could not patch that universe to %1.").arg(pluginName));
         return;
     }
 
@@ -3919,8 +4101,8 @@ void ConnectionsTree::retargetFeedback(quint32 universe)
 
     if (addr.isEmpty())
     {
-        fb->unSetPluginParameter("outputIP");
-        fb->unSetPluginParameter("outputUni");
+        // Address and port back to broadcast in one step (review 21).
+        fb->setPluginParameters({}, { QStringLiteral("outputIP"), QStringLiteral("outputUni") });
         m_doc->setModified();
         refresh();
         return;

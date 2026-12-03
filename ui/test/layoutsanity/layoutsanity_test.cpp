@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include "../common/fixtureeditor.h"
 #include <QAbstractButton>
 #include <QAbstractScrollArea>
 #include <QAbstractSlider>
@@ -112,6 +113,8 @@
 #include "createfixturegroup.h"
 #include "cuerunner.h"
 #include "cuesheetdialog.h"
+#include "callingscriptview.h"
+#include "scriptcuesdialog.h"
 #include "definitionupdatesdialog.h"
 #include "dmxmonitorwindow.h"
 #include "effectspage.h"
@@ -138,6 +141,7 @@
 #include "sceneeditor.h"
 #include "showdifferencesdialog.h"
 #include "showreviewpanel.h"
+#include "preshowcheck.h"
 #include "showsettingsdialog.h"
 #include "showstatusdialog.h"
 #include "simpledesk.h"
@@ -146,6 +150,7 @@
 #include "universeoutputview.h"
 #include "venuemenu.h"
 #include "venuerigdialog.h"
+#include "venuefromshowdialog.h"
 #include "whyonpanel.h"
 #include "gobowheelsdialog.h"
 #include "workbench.h"
@@ -582,6 +587,32 @@ Doc *extraDoc()
     return d;
 }
 
+/** A show numbered {S}.{P}.{II} with a calling script of SCENE / LIGHTING
+ *  lines: the calling script and Cues from the Script (Q237). */
+Doc *scriptShow()
+{
+    Doc *doc = extraDoc();
+    ShowTreeController *st = doc->showTree();
+    const quint32 prod = st->addProduction(QStringLiteral("Dance Hysteria"));
+    const quint32 list = st->addCueList(prod, QStringLiteral("Production Show"));
+    st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration);
+    st->addSection(list, QStringLiteral("Startup"));
+    st->addSection(list, QStringLiteral("Everybody Scream"));
+    st->setScriptText(prod, QStringLiteral("OPENING\n"
+                                           "SCENE: CURTAIN closed, LIGHTS on Curtain and Announcer\n"
+                                           "ANNOUNCER: A festival.\n"
+                                           "SCENE: Lanterns light, Front stage lighting gets creepy\n"
+                                           "EVERYBODY SCREAM\n"
+                                           "LIGHTING: Primary Blue/Purple/Yellow Hi-lights\n"
+                                           "SCENE: NIGHT-TIME in the square, LANTERNS lit, LIGHTS just backlit, "
+                                           "CAST in position on RISERS wearing Formal Festival costume\n"
+                                           "HEADS WILL ROLL\n"
+                                           "LIGHTS: Orange, Green\n"),
+                      QStringLiteral("script.txt"));
+    st->anchorCue(prod, st->cueList(list)->cues.first().id, 8);
+    return doc;
+}
+
 /** The status bar as the app has it, with the speed masters' footer in it
  *  and Main Speed (and two more) in use. */
 QWidget *speedMastersInTheStatusBar(App *)
@@ -882,6 +913,9 @@ QList<Screen> screens()
          << screen(QStringLiteral("Show Review panel"), [](App *app) -> QWidget * {
                 return new ShowReviewPanel(docOf(app));
             })
+         << screen(QStringLiteral("Before the House Opens"), [](App *app) -> QWidget * {
+                return new PreshowCheck(docOf(app));
+            })
          << screen(QStringLiteral("Why is this on panel"), [](App *app) -> QWidget * {
                 // As a right-click on a fixture opens it.
                 const QList<quint32> ids = someFixtures(docOf(app), 1);
@@ -1026,6 +1060,9 @@ QList<Screen> screens()
          << screen(QStringLiteral("Venue rig"), [](App *app) -> QWidget * {
                 return new VenueRigDialog(docOf(app), QStringLiteral("Layout Hall"));
             })
+         << screen(QStringLiteral("New venue from a show"), [](App *app) -> QWidget * {
+                return new VenueFromShowDialog(docOf(app), QStringLiteral("Layout Hall"));
+            })
          << screen(QStringLiteral("Power distribution"), [](App *app) -> QWidget * {
                 return new PowerDistributionDialog(docOf(app));
             })
@@ -1047,6 +1084,15 @@ QList<Screen> screens()
          << screen(QStringLiteral("Cue sheet"), [](App *app) -> QWidget * {
                 const QList<ShowTree::Production> &p = docOf(app)->showTree()->productions();
                 return p.isEmpty() ? nullptr : new CueSheetDialog(docOf(app), p.first().id);
+            })
+         << screen(QStringLiteral("Calling script"), [](App *) -> QWidget * {
+                Doc *doc = scriptShow();
+                return new CallingScriptView(doc, doc->showTree()->productions().first().id);
+            })
+         << screen(QStringLiteral("Cues from the script"), [](App *) -> QWidget * {
+                Doc *doc = scriptShow();
+                const quint32 prod = doc->showTree()->productions().first().id;
+                return new ScriptCuesDialog(doc, prod, doc->showTree()->mainList(prod));
             })
          << screen(QStringLiteral("Create groups"), [](App *app) -> QWidget * {
                 return new CreateGroupsDialog(docOf(app), someFixtures(docOf(app), 8));
@@ -1452,7 +1498,7 @@ void LayoutSanity_Test::theStudioEditorsFitALaptop()
         poll.setInterval(5);
         int tries = 0;
         connect(&poll, &QTimer::timeout, this, [&]() {
-            QDialog *dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QDialog *dlg = qobject_cast<QDialog *>(modalOrFixtureEditor());
             if (dlg == nullptr)
             {
                 if (++tries > 400)
@@ -1964,7 +2010,9 @@ void LayoutSanity_Test::theTabStripFitsTheWindow()
                 const QString expect = fit == App::TabFitFull ? full
                                      : fit == App::TabFitShort ? m_app->tabShortLabel(label) : QString();
                 QCOMPARE(bar->tabText(i), expect);
-                QCOMPARE(bar->tabToolTip(i), full);
+                // The tab's name in full, plus what is in it where the name
+                // doesn't say (board Q266: the Show Tree's cue lists).
+                QCOMPARE(bar->tabToolTip(i), m_app->tabToolTipText(label));
                 const QRect r = bar->tabRect(i);
                 QVERIFY2(r.left() >= 0 && r.right() < bar->width() && r.width() > 0,
                          qPrintable(QStringLiteral("%1: tab \"%2\" is outside the strip (%3..%4 of %5)")

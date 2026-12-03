@@ -236,6 +236,14 @@ public:
      *  Overview footer: Real move speed). */
     static void setMoveSpeed(bool on);
     static bool moveSpeed();
+    /** The rulers' tick spacing in metres: a foot for feet or inches
+     *  (Settings > Units), else a metre */
+    static double rulerStepMetres();
+    /** What the rulers are labelled in: Settings > Units' own unit */
+    static QString rulerUnitSymbol();
+    /** Tick @a k (k steps from zero) as the rulers write it, in Settings >
+     *  Units' unit: a millimetre show reads 1000, 2000, never 1, 2 */
+    static QString rulerTickText(int k);
     /** Walk every head toward where the output puts it, to @a nowMs (a
      *  clock in ms; the view's own when drawing), before the fixtures are
      *  drawn. Public so a test can walk the clock. */
@@ -274,6 +282,13 @@ public:
      *  unlocked = drag a selected fixture / a boom top to move it. */
     void setLocked(bool on) { m_locked = on; setCursor(Qt::ArrowCursor); }
     bool locked() const { return m_locked; }
+
+    /** Look, don't touch: the view still zooms, pans, swings and hovers, but a
+     *  press moves, selects or clears nothing. A click on a fixture is only
+     *  reported (fixturePicked()). Held while Fixture Properties is open, so
+     *  its Cancel stays exact. */
+    void setLookOnly(bool on) { m_lookOnly = on; m_lookPick = UINT_MAX; }
+    bool lookOnly() const { return m_lookOnly; }
 
     /** Re-gather the structure + its fixtures and repaint (after external edits). */
     void reload();
@@ -345,6 +360,8 @@ signals:
 
     /** A fixture on the structure was double-clicked (id passed through). */
     void fixtureActivated(quint32 fid);
+    /** A click on a fixture while the view is look-only. */
+    void fixturePicked(quint32 fid);
     /** A fixture on the structure was single-clicked (selection). */
     void fixtureSelected(quint32 fid);
     /** The canvas selection is now @p fids -- after fixtureSelected(), so a
@@ -432,6 +449,19 @@ public:
     void setStandOnCentreStage(bool on) { m_standOnCentreStage = on; refit(); update(); }
     /** Back to the whole rig in view, after a zoom or a pan by hand. */
     void fitToRig() { m_zoomed = false; refit(); update(); }
+    /** Frame a small part of the rig instead of all of it: @p worldCentre in
+     *  the middle of the view and @p halfWidthM metres either side of it
+     *  across the screen. Kept across resizes and reload() until
+     *  clearFocus() or a zoom by hand. */
+    void setFocus(const QVector3D &worldCentre, double halfWidthM);
+    void clearFocus() { m_focusOn = false; m_zoomed = false; refit(); update(); }
+    /** The rulers, axis labels, stage-side words, plane badge, dimension
+     *  lines and cursor readout: on by default. A small look-only picture
+     *  (MountInSituView) turns them off. */
+    void setDecorations(bool on) { m_decorations = on; update(); }
+    bool decorations() const { return m_decorations; }
+    /** Where a world point is drawn, in this view's pixels. */
+    QPointF worldToScreen(const QVector3D &w) const { return w2s(w); }
 
     /** The follow-spot operator, drawn where they stand (the Rig Overview's
      *  Operator views): a chevron the way they face on the floor, @p label
@@ -474,6 +504,12 @@ private:
     mutable QList<QVector3D> m_floorPoints;
     mutable QList<QRectF> m_callouts;      ///< this frame's measurement texts (drawnCallouts())
     mutable QList<QRectF> m_edgeLabels;    ///< ...and the edge labels, put clear of them
+    mutable QList<QRectF> m_nameLabels;    ///< this frame's fixture names as written (drawnNameLabels())
+    mutable QList<QRectF> m_nameTaken;     ///< where a name has claimed the space (claimNameSpace())
+    mutable QList<QRectF> m_nameCandidates;///< every name this frame wanted to write
+    mutable QVector<int> m_labelOrder;     ///< flushOps(): the labels, nearest first (kept, not reallocated)
+    mutable QVector<QRectF> m_labelRects;
+    mutable QVector<bool> m_labelKeep;
     mutable QImage m_floorImage;    ///< the angled floor grid, drawn once (drawGrid())
     mutable QString m_floorKey;     ///< the view it was drawn for
     mutable QElapsedTimer m_floorPointsAge;
@@ -730,7 +766,8 @@ private:
      *  all rather than as an odd shade of whatever the fixture already is.
      *
      *  The usual tint is in the room's light (roomEdge()), as the body's faces
-     *  are, unless the fixture is selected or dragged; @p emitting (its body is
+     *  are; a selected or dragged fixture's is the selection's, bright at
+     *  Dim and above and a quieter light grey below it; @p emitting (its body is
      *  showing its own output) keeps the edge at least as bright as @p base,
      *  so a lit fixture still reads lit. @p roomLit false: the plain tint,
      *  for a mark that is not a surface (a mover's aim stub). */
@@ -742,6 +779,33 @@ private:
      *  line drawing in whatever colour its edge happens to be, yet never
      *  lost against the canvas. */
     QColor roomEdge(const QColor &edge) const;
+    /** The one rule for colour in a dark room: colour is light. Anything
+     *  drawn that is not a fixture's own output -- a selection, an aim
+     *  trace, a target, a stage mark, a guide, a fixture's unlit body or its
+     *  plot colour -- keeps its colour at Dim and above and loses it as the
+     *  room goes below Dim, to a neutral grey of the same brightness in a
+     *  Blackout: still readable, never a colour. A real
+     *  clash's warning red is the only mark that keeps its colour. */
+    QColor roomInk(const QColor &c) const;
+    /** The selection's colour, in the room's light: the plot's mint at Dim
+     *  and above, the one selection grey (selectionGrey()) in a Blackout --
+     *  the same grey as a selected body's edge at 45°. */
+    QColor selectionInk(int alpha = 255) const;
+    /** What a selected (or, with the drag's amber as @p mint, a dragged)
+     *  body is filled with: that colour at Dim and above, going to @p own (as it would be unselected) as the room
+     *  goes dark -- in a Blackout a selection is its edge, not a lit body. */
+    QColor selectionFill(const QColor &own,
+                         const QColor &mint = QColor(120, 220, 140)) const;
+    /** A fixture's name in a flat view, at @p at (its baseline), in the
+     *  pen's colour: kept until flushFixtureNames() writes them all over
+     *  the bodies, leaving out one where another is already written. */
+    void drawFixtureName(QPainter &p, const QPointF &at, const QString &name) const;
+    void flushFixtureNames(QPainter &p) const;
+    /** Whether a name may be written at @p r: false when another already
+     *  is there (the first hit ends the search); true claims the space. */
+    bool claimNameSpace(const QRectF &r) const;
+    struct PendingName { QPointF at; QString text; QColor pen; };
+    mutable QVector<PendingName> m_pendingNames;
 
     /** Whether fid's PERSISTED locks -- layout, its layer, its group chain, or
      *  the truss/pipe/tower/platform it is mounted on -- forbid moving it.
@@ -848,6 +912,10 @@ public:
      *  coordinates: what a test reads to see none is drawn over another. */
     QList<QRectF> drawnCallouts() const { return m_callouts; }
     QList<QRectF> drawnEdgeLabels() const { return m_edgeLabels; }
+    /** The last frame's fixture names, where each was written (recorded as
+     *  it is painted), and every name it wanted to write. */
+    QList<QRectF> drawnNameLabels() const { return m_nameLabels; }
+    QList<QRectF> wantedNameLabels() const { return m_nameCandidates; }
 private:
 
     /** The three stage axes as a small labelled tripod, for the angled view
@@ -1513,6 +1581,12 @@ public:
 private:
     double   m_frameMs = 0.0;        ///< smoothed repaint cost, for the live rate
     mutable int m_lastOpCount = 0;   ///< primitives in the last angled frame
+    bool     m_lookOnly = false;     ///< see setLookOnly()
+    quint32  m_lookPick = UINT_MAX;  ///< the fixture a look-only press landed on
+    bool     m_focusOn = false;      ///< setFocus(): refit() frames m_focusCentre instead
+    QVector3D m_focusCentre;
+    double   m_focusHalfM = 1.0;
+    bool     m_decorations = true;
     bool     m_zoomed = false;       ///< zoomed or panned by hand: refit() must not stomp it
     bool     m_orbiting = false;     ///< dragging the empty canvas to swing the camera
     QPointF  m_orbitLast;

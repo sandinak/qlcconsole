@@ -19,6 +19,9 @@
 */
 
 #include <QPointer>
+#include <QMenuBar>
+#include <QScrollBar>
+#include <QEventLoop>
 #include <QRegularExpression>
 #include <QCoreApplication>
 #include <QLocale>
@@ -28,6 +31,8 @@
 #include <QActionGroup>
 #include <QTabWidget>
 #include <QMainWindow>
+#include <QStatusBar>
+#include <QScopedValueRollback>
 #include <QColorDialog>
 #include <QSet>
 #include <QStyleOptionComboBox>
@@ -42,6 +47,7 @@
 #include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPolygonF>
 #include <QtMath>
 #include <cmath>
@@ -60,6 +66,7 @@
 #include <QInputDialog>
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
+#include "showfeatures.h"
 #include "showstatus.h"
 #include "studiotemplate.h"
 #include "showsettingsdialog.h"
@@ -103,6 +110,7 @@
 #include "focusmodepanel.h"
 #include "focusmenu.h"
 #include "aimsolver.h"
+#include "panturn.h"
 #include "powerdistribution.h"
 #include "networktopology.h"
 #include "networkgearcatalog.h"
@@ -167,6 +175,10 @@
 #include "outputpatch.h"
 #include "qlccapability.h"
 #include "monitor.h"
+#include "masklenswidget.h"
+#include "planmapwidget.h"
+#include "mountinsituview.h"
+#include "outputrulekeeper.h"
 #include "wledfixture.h"
 #include "contextmenus.h"
 #include "selectionmenu.h"
@@ -186,6 +198,7 @@
 #include "createfixturegroup.h"
 #include "app.h"
 #include "apputil.h"
+#include "blockingwindowbanner.h"
 #include "doc.h"
 #include "programmercontroller.h"
 #include "venuecorrections.h"
@@ -222,6 +235,37 @@ Monitor* Monitor::s_instance = NULL;
  *****************************************************************************/
 
 namespace {
+/* A turn changed on a live head moves its beam now, the whole way round to
+   the same place: said first, as Show Review's MOV-14 fix says it, and
+   only on a yes (review 0.4.10, M3). True when nothing is live or the
+   person says go. */
+bool confirmLiveTurn(Doc *doc, QWidget *parent, const QList<quint32> &fids, const QString &goText)
+{
+    QStringList live;
+    for (quint32 fid : fids)
+        if (PanTurn::isLive(doc, fid))
+            if (const Fixture *fx = doc->fixture(fid))
+                live << fx->name();
+    if (live.isEmpty())
+        return true;
+    QMessageBox box(parent);
+    box.setObjectName(QStringLiteral("panTurnLiveConfirm"));
+    box.setIcon(QMessageBox::Warning);
+    box.setWindowTitle(goText);
+    box.setText(live.size() > 1
+                ? QCoreApplication::translate("Monitor", "%1 are live: their beams move now, each a whole "
+                                                         "turn round to the same place.")
+                      .arg(live.join(QStringLiteral(", ")))
+                : QCoreApplication::translate("Monitor", "%1 is live: its beam moves now, a whole turn "
+                                                         "round to the same place.").arg(live.first()));
+    box.setInformativeText(QCoreApplication::translate("Monitor", "Cancel puts nothing in motion."));
+    QPushButton *go = box.addButton(goText, QMessageBox::AcceptRole);
+    box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(go);
+    box.exec();
+    return box.clickedButton() == go;
+}
+
 /* The structure views, in the order they read: the plan, the front plane from
    the audience and from behind, the side, the angled look. Each item carries
    its StructureStudioView::Plane, so the list order is free to read well --
@@ -309,6 +353,36 @@ Monitor::Monitor(QWidget* parent, Doc* doc, Qt::WindowFlags f)
             this, SLOT(slotFixtureChanged(quint32)));
     connect(m_doc, SIGNAL(fixtureRemoved(quint32)),
             this, SLOT(slotFixtureRemoved(quint32)));
+    // Patched: a clear moment to look at each head's pan turn (PanTurn).
+    /* A first patch (Doc::fixturesPatched names only those): a clear moment
+       to look at each head's pan turn (PanTurn). Never an undo, a Cancel or
+       a rig being put back: those are not the person patching it. */
+    connect(m_doc, &Doc::fixturesPatched, this, [this](const QList<quint32> &ids) {
+        if (m_doc->loadStatus() != Doc::Loading && !m_restoringRig
+            && (m_graphicsView == nullptr || !m_graphicsView->quietMoves()))
+            schedulePanTurns(ids);
+    });
+    /* A venue keeps its own pan turns: switching to one that turns a head
+       says so, as any change of turn does. */
+    if (m_doc->programmer() != nullptr && m_doc->programmer()->venueCorrections() != nullptr)
+    {
+        VenueCorrections *vc = m_doc->programmer()->venueCorrections();
+        connect(vc, &VenueCorrections::activeVenueChanged, this, [this, vc](const QString &name) {
+            QStringList changes;
+            for (const VenueCorrections::TurnChange &c : vc->lastTurnChanges())
+                changes << PanTurn::changeText(m_doc, c.fixtureId, c.from, c.to);
+            if (changes.isEmpty())
+                return;
+            const QString what = changes.size() == 1 ? changes.first()
+                                                     : tr("%n heads' pan turns changed", "", int(changes.size()));
+            const QString text = name.isEmpty() ? tr("The show as built: %1.").arg(what)
+                                                : tr("Venue %1: %2.").arg(name, what);
+            showNotice(text);
+            if (QMainWindow *mw = qobject_cast<QMainWindow *>(window()))
+                if (mw->statusBar() != nullptr)
+                    mw->statusBar()->showMessage(text, 8000);
+        });
+    }
     connect(m_doc->masterTimer(), SIGNAL(functionStarted(quint32)),
             this, SLOT(slotFunctionStarted(quint32)));
     // Repaint fixture ghost outlines when the mark set changes (add/remove or an
@@ -325,6 +399,11 @@ Monitor::Monitor(QWidget* parent, Doc* doc, Qt::WindowFlags f)
         highlightFixtures(m_doc->programmerSelection());
     });
     highlightFixtures(m_doc->programmerSelection());
+    // Show only: the plot still draws what a held laser or relay would do,
+    // with a "held" badge on it while its output is kept safe.
+    if (m_doc->outputRuleKeeper() != nullptr)
+        connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::showOnlyChanged,
+                this, &Monitor::refreshShowOnlyHeld);
     // Re-render targets on Design/Operate switch so their drag-ability tracks the
     // mode (editable while designing, frozen in a show).
     connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode) {
@@ -636,8 +715,19 @@ void Monitor::initGraphicsView()
             }
             applyMapView(m_mapView);
         });
-        connect(pc->venueCorrections(), &VenueCorrections::houseRigChanged, this, [this]() {
-            if (m_graphicsView != NULL && m_mapView == ViewOwner)
+        connect(pc->venueCorrections(), &VenueCorrections::houseRigChanged, this, [this, pc]() {
+            if (m_graphicsView == NULL)
+                return;
+            /* The room lined up again, or the show's upstage line moved
+               (docs/design/VENUE_ROLES_DATUM.md): the house rig where it is now. */
+            foreach (quint32 fid, pc->venueCorrections()->rig()->venueFixtures())
+            {
+                if (m_graphicsView->fixtureItemForId(fid) == NULL || !m_props->containsFixture(fid))
+                    continue;
+                const QVector3D at = m_props->fixtureProperties(fid).m_baseItem.m_position;
+                m_graphicsView->moveFixtureTo(fid, QPointF(at.x(), at.y()));
+            }
+            if (m_mapView == ViewOwner)
                 applyMapView(m_mapView);
         });
     }
@@ -742,6 +832,8 @@ void Monitor::initGraphicsView()
 
     connect(m_graphicsView, SIGNAL(fixtureMoved(quint32,QPointF)),
             this, SLOT(slotFixtureMoved(quint32,QPointF)));
+    connect(m_graphicsView, &MonitorGraphicsView::centrePanRequested, this,
+            [this](const QList<quint32> &ids) { centrePanOnStage(ids); });
     connect(m_graphicsView, SIGNAL(viewClicked(QMouseEvent*)),
             this, SLOT(slotViewClicked()));
     connect(m_graphicsView, &MonitorGraphicsView::fixtureDoubleClicked,
@@ -1346,6 +1438,7 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
     // ---- Overlay + View, RIGHT-justified ----  the single source of state.
     fl->addWidget(new QLabel(tr("Overlay:")));
     m_overlayCombo = new QComboBox(footer);
+    m_overlayCombo->setObjectName(QStringLiteral("studioOverlay"));
     m_overlayCombo->addItem(tr("Normal"),     ViewNormal);
     m_overlayCombo->addItem(tr("Power"),      ViewPower);
     m_overlayCombo->addItem(tr("DMX"),        ViewDMX);
@@ -1362,6 +1455,10 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
         m_mapView = m_overlayCombo->currentData().toInt();
         applyMapView(m_mapView);
     });
+    // The Power overlay with the Power estimate on for the show (Q293).
+    connect(ShowFeatures::instance(), &ShowFeatures::changed, m_overlayCombo,
+            [this]() { applyShowFeatures(); });
+    applyShowFeatures();
     addSep();
     fl->addWidget(new QLabel(tr("View:")));
     m_povCombo->setToolTip(tr("Point of view — click to cycle, arrow for the full list"));
@@ -1578,6 +1675,8 @@ bool Monitor::eventFilter(QObject *watched, QEvent *event)
         && event->type() == QEvent::MouseButtonPress)
     {
         QComboBox *cb = static_cast<QComboBox *>(watched);
+        if (cb == m_overviewPlaneCombo.data())
+            applyShowFeatures();        // the follow spot's views, as the show is now
         QMouseEvent *me = static_cast<QMouseEvent *>(event);
         QStyleOptionComboBox opt;
         opt.initFrom(cb);
@@ -1796,6 +1895,8 @@ QByteArray Monitor::rigSnapshot() const
 
 void Monitor::restoreRig(const QByteArray &snap)
 {
+    // What it re-patches and moves is put back, not placed (pan turns).
+    QScopedValueRollback<bool> restoring(m_restoringRig, true);
     QByteArray props;
     QHash<quint32, QString> names;
     QHash<quint32, QByteArray> power;
@@ -1893,6 +1994,8 @@ void Monitor::restoreRig(const QByteArray &snap)
     }
     if (haveRules)
     {
+        // N2: every fixture marked before a hardware output is held.
+        InputOutputMap::ShowOnlyMarks marks(m_doc->inputOutputMap());
         foreach (Fixture *fx, m_doc->fixtures())
             fx->setOutputRules(Fixture::OutputRules(rules.value(fx->id(), 0)));
     }
@@ -1937,6 +2040,125 @@ void Monitor::pushUndoCallback(const std::function<void()> &undo)
 {
     if (m_graphicsView != nullptr)
         m_graphicsView->pushUndoCallback(undo);
+}
+
+/*****************************************************************************
+ * Pan turns (PanTurn): changed only by the person, or proposed at a clear
+ * moment and said
+ *****************************************************************************/
+
+void Monitor::sayTurnChanges(const QStringList &changes, bool proposed)
+{
+    if (changes.isEmpty())
+        return;
+    const QString what = changes.size() == 1 ? changes.first()
+                                             : tr("%n heads' pan turns changed", "", int(changes.size()));
+    const QString text = proposed
+        ? tr("Its pan seam was on the stage there: %1. Undo puts it back.").arg(what)
+        : tr("Centred the pan on the stage: %1. Undo puts it back.").arg(what);
+    showNotice(text);
+    if (QMainWindow *mw = qobject_cast<QMainWindow *>(window()))
+        if (mw->statusBar() != nullptr)
+            mw->statusBar()->showMessage(text, 8000);
+}
+
+QStringList Monitor::centrePanOnStage(const QList<quint32> &fids)
+{
+    QStringList changes;
+    const QByteArray before = rigSnapshot();
+    for (quint32 fid : fids)
+    {
+        const int was = m_props->fixtureRigProps(fid).panTurn;
+        if (PanTurn::centre(m_doc, fid))
+            changes << PanTurn::changeText(m_doc, fid, was, m_props->fixtureRigProps(fid).panTurn);
+    }
+    if (changes.isEmpty())
+    {
+        showNotice(tr("The pan is already centred on the stage: nothing to change."));
+        return changes;
+    }
+    pushRigUndo(before);
+    m_doc->setModified();
+    sayTurnChanges(changes, false);
+    return changes;
+}
+
+QStringList Monitor::faceAndCentreOnStage(const QMap<quint32, float> &facings, const QList<quint32> &fids)
+{
+    QStringList changes;
+    const QByteArray before = rigSnapshot();
+    for (auto it = facings.constBegin(); it != facings.constEnd(); ++it)
+    {
+        /* A Facing is a physical re-hang: written to a live head it points
+           every look somewhere else until someone turns the head on its pipe.
+           Refused here as well as in the caller, so no path can do it
+           (proposePanTurns keeps the same rule for a turn). */
+        if (PanTurn::isLive(m_doc, it.key()))
+            continue;
+        FixtureRigProps rp = m_props->fixtureRigProps(it.key());
+        if (qAbs(rp.panZeroDir - it.value()) < 0.01f)
+            continue;
+        rp.panZeroDir = it.value();
+        m_props->setFixtureRigProps(it.key(), rp);
+        if (const Fixture *fx = m_doc->fixture(it.key()))
+            changes << tr("%1 faces %2\302\260 now.").arg(fx->name()).arg(qRound(it.value()) % 360);
+    }
+    for (quint32 fid : fids)
+    {
+        const int was = m_props->fixtureRigProps(fid).panTurn;
+        if (PanTurn::centre(m_doc, fid))
+            changes << PanTurn::changeText(m_doc, fid, was, m_props->fixtureRigProps(fid).panTurn);
+    }
+    if (changes.isEmpty())
+        return changes;
+    pushRigUndo(before);
+    m_doc->setModified();
+    if (m_graphicsView != nullptr && !facings.isEmpty())
+        m_graphicsView->refreshAllItems();      // the facing arrows
+    sayTurnChanges(changes, false);
+    return changes;
+}
+
+QStringList Monitor::proposePanTurns(const QList<quint32> &fids, bool ownStep)
+{
+    QStringList changes;
+    if (m_doc->mode() == Doc::Operate)
+        return changes;             // never a live head's turn on its own
+    const QByteArray before = ownStep ? rigSnapshot() : QByteArray();
+    for (quint32 fid : fids)
+    {
+        const int was = m_props->fixtureRigProps(fid).panTurn;
+        const int now = PanTurn::proposalAfterMove(m_doc, fid);
+        if (now != was && PanTurn::setTurn(m_doc, fid, now))
+            changes << PanTurn::changeText(m_doc, fid, was, now);
+    }
+    if (changes.isEmpty())
+        return changes;
+    if (ownStep)
+        pushRigUndo(before);
+    m_doc->setModified();
+    sayTurnChanges(changes, true);
+    return changes;
+}
+
+void Monitor::schedulePanTurns(const QList<quint32> &fids)
+{
+    /* Operate is running the show: a slip of the mouse on the plot must
+       not swing a live head a whole turn. */
+    if (m_doc->mode() == Doc::Operate)
+        return;
+    const bool first = m_pendingTurns.isEmpty();
+    for (quint32 fid : fids)
+        if (!m_pendingTurns.contains(fid))
+            m_pendingTurns << fid;
+    if (!first || m_pendingTurns.isEmpty())
+        return;
+    // Once the drag or drop is over and its own undo step is in.
+    QTimer::singleShot(0, this, [this]() {
+        const QList<quint32> fids = m_pendingTurns;
+        m_pendingTurns.clear();
+        proposePanTurns(fids);
+    });
 }
 
 void Monitor::showGraphicsView()
@@ -1990,6 +2212,16 @@ void Monitor::updateView()
     showCurrentView();
     refreshNeedsFocus();
     refreshBuried();
+    refreshShowOnlyHeld();
+}
+
+void Monitor::refreshShowOnlyHeld()
+{
+    if (m_graphicsView == NULL || m_doc->outputRuleKeeper() == nullptr)
+        return;
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    m_graphicsView->markShowOnlyHeldFixtures(k->showOnlyHeldBy() != OutputRuleKeeper::NotHeld
+                                                 ? k->showOnlyFixtures() : QList<quint32>());
 }
 
 void Monitor::refreshBuried()
@@ -2611,6 +2843,56 @@ void Monitor::initGraphicsToolbar()
     applyToolbarLabelMode();
 }
 
+void Monitor::applyShowFeatures()
+{
+    /* The Power overlay, with the Power estimate on for the show (Q293). */
+    if (m_overlayCombo != nullptr)
+    {
+        const bool power = ShowFeatures::isOn(ShowFeatures::Power);
+        const int at = m_overlayCombo->findData(int(ViewPower));
+        if (!power && at >= 0)
+        {
+            if (m_overlayCombo->currentIndex() == at)
+                m_overlayCombo->setCurrentIndex(qMax(0, m_overlayCombo->findData(int(ViewNormal))));
+            m_overlayCombo->removeItem(at);
+        }
+        else if (power && at < 0)
+            m_overlayCombo->insertItem(m_overlayCombo->findData(int(ViewNormal)) + 1, tr("Power"),
+                                       int(ViewPower));
+    }
+
+    /* The follow-spot operator's own views (where they stand is set on the
+       follow-spot look): the rig from their eye, looking the way they face,
+       and the plan turned so they are at its bottom edge -- the stick pushed
+       up then goes up the screen. Offered once the show has a follow spot,
+       with no switch (Q293). */
+    QComboBox *planes = m_overviewPlaneCombo.data();
+    if (planes != nullptr)
+    {
+        const bool follow = m_doc->programmer() != nullptr && m_doc->programmer()->showHasFollowSpot();
+        const int at = planes->findData(kOperatorView);
+        if (follow && at < 0)
+        {
+            planes->addItem(tr("Operator"), kOperatorView);
+            planes->setItemData(planes->count() - 1,
+                                tr("From where the follow-spot operator stands, at their eye height, looking "
+                                   "the way they face (set on the follow-spot look)."), Qt::ToolTipRole);
+            planes->addItem(tr("Operator plan"), kOperatorPlan);
+            planes->setItemData(planes->count() - 1,
+                                tr("The plan turned so the follow-spot operator is at the bottom: the stick "
+                                   "pushed up goes up the screen."), Qt::ToolTipRole);
+        }
+        else if (!follow && at >= 0)
+        {
+            const int d = planes->currentData().toInt();
+            if (d == kOperatorView || d == kOperatorPlan)
+                planes->setCurrentIndex(qMax(0, planes->findData(int(StructureStudioView::Angled))));
+            planes->removeItem(planes->findData(kOperatorPlan));
+            planes->removeItem(planes->findData(kOperatorView));
+        }
+    }
+}
+
 void Monitor::applyToolbarLabelMode()
 {
     // Mirror App::TabLabelMode: 0 = Icon+Text (→ text under icon),
@@ -3125,7 +3407,7 @@ void Monitor::editStagePiece(int piece)
     /* Its properties, live on the plot as they change: OK keeps them as one
        undo step, Cancel puts the stage back. In Settings > Units
        as it is now (Q147: the positions read "1.00 m" on a feet show). */
-    if (m_props == NULL || piece < MonitorProperties::CentrePiece || piece > MonitorProperties::ApronPiece)
+    if (m_props == NULL || piece < MonitorProperties::CentrePiece || piece > MonitorProperties::UpstagePiece)
         return;
     RigEditSession edit(this);
     StagePieceDialog dlg(m_props, piece, this);
@@ -3320,18 +3602,9 @@ void Monitor::showStageOverview()
     QComboBox *planeCombo = new QComboBox(footer);
     planeCombo->setObjectName(QStringLiteral("rigView"));
     fillStudioPlanes(planeCombo, false);
-    /* The follow-spot operator's own views (where they stand is set on the
-       follow-spot look): the rig from their eye, looking the way they face,
-       and the plan turned so they are at its bottom edge -- the stick pushed
-       up then goes up the screen. */
-    planeCombo->addItem(tr("Operator"), kOperatorView);
-    planeCombo->setItemData(planeCombo->count() - 1,
-                            tr("From where the follow-spot operator stands, at their eye height, looking "
-                               "the way they face (set on the follow-spot look)."), Qt::ToolTipRole);
-    planeCombo->addItem(tr("Operator plan"), kOperatorPlan);
-    planeCombo->setItemData(planeCombo->count() - 1,
-                            tr("The plan turned so the follow-spot operator is at the bottom: the stick "
-                               "pushed up goes up the screen."), Qt::ToolTipRole);
+    /* The follow-spot operator's own views come at the end of the list once
+       the show has a follow spot (applyShowFeatures()). */
+    m_overviewPlaneCombo = planeCombo;
     planeCombo->setCurrentIndex(planeCombo->findData(int(StructureStudioView::Angled)));
     planeCombo->setProperty("cycleOnClick", true);   // same as the plot's View
     planeCombo->installEventFilter(this);
@@ -3432,6 +3705,27 @@ void Monitor::showStageOverview()
         }
         view->setPlane(StructureStudioView::Plane(d));
     });
+    /* The Operator views with the show's follow spot: a look added or taken
+       away. Looked at once a burst of edits is over, not on each (a joystick
+       bake changes a scene 50 times a second); and again whenever the list
+       is pressed, which also catches a look's script changed in place. */
+    if (m_featuresSoon == nullptr)
+    {
+        m_featuresSoon = new QTimer(this);
+        m_featuresSoon->setSingleShot(true);
+        m_featuresSoon->setInterval(250);
+        connect(m_featuresSoon, &QTimer::timeout, this, &Monitor::applyShowFeatures);
+    }
+    /* One connect() per signal: a braced list of another DLL's signals
+       connects none of them on Windows (dllsignals_test). */
+    auto soon = [this]() { m_featuresSoon->start(); };
+    connect(m_doc, &Doc::functionAdded, planeCombo, soon);
+    connect(m_doc, &Doc::functionRemoved, planeCombo, soon);
+    connect(m_doc, &Doc::functionChanged, planeCombo, soon);
+    connect(m_doc, &Doc::paletteAdded, planeCombo, soon);
+    connect(m_doc, &Doc::paletteRemoved, planeCombo, soon);
+    connect(m_doc, &Doc::loaded, planeCombo, [this]() { m_featuresSoon->start(); });
+    applyShowFeatures();
 
     /* How much light is in the ROOM. Without it the rendered colours are as
        vivid as a test card whatever the rig is doing, and a blackout still
@@ -3756,8 +4050,15 @@ void Monitor::showStageOverview()
 
     /* Follow the rig while it is open: structures and fixtures move under it as
        the plot is edited, and a stale overview is worse than none. */
+    /* ...without taking the person's framing with it: a reload re-frames, and
+       a click on a light (or an editor closing) is a selection change, not a
+       new rig to look at. */
     connect(m_graphicsView, &MonitorGraphicsView::mapSelectionChanged, view,
-            [view]() { view->reload(); });
+            [view]() {
+        const StructureStudioView::Camera cam = view->camera();
+        view->reload();
+        view->setCamera(cam);
+    });
     // A layer hidden in the Studio is hidden here too.
     connect(m_graphicsView, &MonitorGraphicsView::layerStateChanged, view,
             &StructureStudioView::layersChanged);
@@ -4017,6 +4318,7 @@ void Monitor::slotAddFixture()
                 m_graphicsView->updateFixture(fid);
             m_doc->setModified();
         }
+        schedulePanTurns(fs.selection());     // placed: its pan turn looked at
     }
     if (m_layersPanel) m_layersPanel->reload();
     m_graphicsView->refreshFixtureLabels();   // apply per-layer labels to the new item
@@ -6925,6 +7227,7 @@ void Monitor::slotFixturesDropped(const QList<quint32> &fixtureIds, QPointF scen
     bool asked = false;
     quint32 layer = 0;
     QList<quint32> placed;      // already on the plot: shown, not silently skipped
+    QList<quint32> dropped;
     foreach (quint32 fid, fixtureIds)
     {
         Fixture *fx = m_doc->fixture(fid);
@@ -6948,10 +7251,12 @@ void Monitor::slotFixturesDropped(const QList<quint32> &fixtureIds, QPointF scen
         m_props->setFixtureLayer(fid, layer);
         Fountain::mountIn(m_doc, m_props, fid, mm.x() / 1000.0, mm.y() / 1000.0);
         m_graphicsView->finishFixtureDrop(fid);
+        dropped << fid;
         n++;
     }
     if (n > 0)
         m_doc->setModified();
+    schedulePanTurns(dropped);      // placed: a clear moment for each one's pan turn
     if (m_layersPanel) m_layersPanel->reload();
     m_graphicsView->refreshFixtureLabels();
     if (m_inventoryPanel) m_inventoryPanel->reload();
@@ -7681,6 +7986,10 @@ void Monitor::slotEditTarget(quint32 tid)
                             "chest. A Person is aimed at 80% of its own Height "
                             "instead.").arg(MonitorProperties::formatStageDistance(1.4f)));
     form->addRow(tr("Follow-spot aim height (chest):"), subjSpin);
+    subjSpin->setObjectName(QStringLiteral("targetFollowHeight"));
+    // Only once the show has a follow spot (Q293); the value is kept either way.
+    form->setRowVisible(subjSpin, m_doc->programmer() != nullptr
+                                  && m_doc->programmer()->showHasFollowSpot());
 
     /* WHAT this target is. A kind changes where light is aimed and what is
        drawn at the point -- a drum kit is not a vocalist, and neither is a
@@ -9884,6 +10193,7 @@ void Monitor::slotAddFixtureToTruss(quint32 trussId, float offsetMetres)
         m_props->setFixtureFlags(fid, 0, 0, 0);
         m_doc->setModified();
     }
+    schedulePanTurns(fs.selection());         // hung: its pan turn looked at
     m_graphicsView->refreshFixtureLabels();   // apply per-layer labels to the new item
 }
 
@@ -9985,6 +10295,7 @@ public:
         {
             QSharedPointer<GenericFader> fader = ua[i]->requestFader(Universe::Override);
             fader->setName(QStringLiteral("FixtureTest"));
+            fader->setHoldsShowOnly(true);      // a test never fires a Show-only fixture
             fader->setZeroAll(true);
             m_faders[i] = fader;
             m_universes[i] = ua[i];
@@ -10234,6 +10545,7 @@ public:
             }
             m_fader = m_universe->requestFader(Universe::Flash);
             m_fader->setName(QStringLiteral("FixtureLocate"));
+            m_fader->setHoldsShowOnly(true);    // refused for one anyway (locateRefusal)
         }
         m_doc->inputOutputMap()->releaseUniverses(false);
         setOn(true);
@@ -10390,6 +10702,8 @@ QString Monitor::locateRefusal(const Fixture *fxi)
         return tr("Locate doesn't flash a hazer, fogger or fan: it would fire its output");
     if (FixtureRest::isLaser(fxi))
         return tr("Locate doesn't fire a laser");
+    if (fxi != nullptr && (fxi->outputRules() & Fixture::ShowOnly))
+        return tr("Locate doesn't drive a Show-only fixture: only a GO in Operate does (Output Rules)");
     return QString();
 }
 
@@ -10454,10 +10768,39 @@ void Monitor::setMaintenanceHoldMs(int ms)
     s_maintenanceHoldMs = qMax(1, ms);
 }
 
+QString Monitor::maintenanceRefusal(const Fixture *fxi)
+{
+    if (fxi == nullptr)
+        return QString();
+    const QString why = tr("Identify and Reset don't drive a Show-only fixture: only a GO in Operate does "
+                           "(Output Rules)");
+    if (fxi->outputRules() & Fixture::ShowOnly)
+        return why;
+    /* Nor one that shares its addresses: what Identify sends there would
+       reach the laser or the flame patched on top. */
+    const Doc *doc = qobject_cast<const Doc *>(fxi->parent());
+    if (doc == nullptr || !fxi->isPatched())
+        return QString();
+    const quint32 from = fxi->universeAddress(), to = from + fxi->channels();
+    for (const Fixture *other : doc->fixtures())
+    {
+        if (other == fxi || (other->outputRules() & Fixture::ShowOnly) == 0 || !other->isPatched())
+            continue;
+        const quint32 oFrom = other->universeAddress(), oTo = oFrom + other->channels();
+        if (from < oTo && oFrom < to)
+            return why;
+    }
+    return QString();
+}
+
 void Monitor::sendMaintenance(quint32 fxId, int channel, uchar value)
 {
     Fixture *fxi = m_doc->fixture(fxId);
     if (fxi == nullptr || !fxi->isPatched() || channel < 0 || quint32(channel) >= fxi->channels())
+        return;
+    // A laser, a fogger, a flame -- or what shares their addresses: no
+    // maintenance tool fires it.
+    if (!maintenanceRefusal(fxi).isEmpty())
         return;
     const quint32 abs = fxi->universeAddress() + quint32(channel);
     const int u = int(abs >> 9);
@@ -10466,13 +10809,14 @@ void Monitor::sendMaintenance(quint32 fxId, int channel, uchar value)
     bool sent = false;
     uchar before = 0;
     QList<Universe*> ua = m_doc->inputOutputMap()->claimUniverses();
-    if (u < ua.size() && ua[u] != nullptr)
+    // The universe's own rule bits too: a Show-only channel is never sent.
+    if (u < ua.size() && ua[u] != nullptr
+        && (ua[u]->channelCapabilities(ushort(addr)) & Universe::ShowOnlyOutput) == 0)
     {
         Universe *uni = ua[u];
         before = uni->preGMValue(addr);
         uni->write(addr, value, true);
-        const QByteArray pg = uni->postGMValues()->mid(0, uni->usedChannels());
-        uni->dumpOutput(pg, true);
+        uni->sendCurrent();         // under the frame lock; Show only through S0
         sent = true;
     }
     m_doc->inputOutputMap()->releaseUniverses(false);
@@ -10487,8 +10831,7 @@ void Monitor::sendMaintenance(quint32 fxId, int channel, uchar value)
         {
             Universe *uni = ua[u];
             uni->write(addr, before, true);
-            const QByteArray pg = uni->postGMValues()->mid(0, uni->usedChannels());
-            uni->dumpOutput(pg, true);
+            uni->sendCurrent();
         }
         doc->inputOutputMap()->releaseUniverses(false);
     });
@@ -11634,6 +11977,10 @@ void Monitor::slotFixtureMoved(quint32 fid, QPointF pos)
     // The position is only now what the tally should be counting -- the view
     // emitted this before the store had it.
     m_graphicsView->refreshOffGridTally();
+    /* The person put it there: a clear moment to look at its pan turn. Not
+       an undo putting it back, nor a truss carrying it. */
+    if (!m_graphicsView->quietMoves())
+        schedulePanTurns({ fid });
 }
 
 void Monitor::slotViewClicked()
@@ -11699,7 +12046,9 @@ void Monitor::showFixturePropertiesById(quint32 fxId)
         // Select the item and use the full editor (includes position/rotation/gel)
         m_graphicsView->scene()->clearSelection();
         item->setSelected(true);
-        showFixtureItemEditor();
+        // By id, not by what the selection kept: a fixture on a hidden or
+        // locked layer is not selectable and the editor used to not open.
+        showFixtureItemEditor(QList<quint32>() << fxId);
     }
     else
     {
@@ -11768,6 +12117,11 @@ void Monitor::showFixturePropertiesById(quint32 fxId)
                     btn->setEnabled(false);
                     btn->setToolTip(tr("Patch this fixture first: it is in the inventory and has no DMX address"));
                 }
+                else if (!maintenanceRefusal(fxi).isEmpty())
+                {
+                    btn->setEnabled(false);
+                    btn->setToolTip(maintenanceRefusal(fxi));
+                }
                 connect(btn, &QPushButton::clicked, [=]() {
                     if (!fxi->isPatched())
                         return;
@@ -11806,16 +12160,19 @@ public:
     explicit FacingPreviewWidget(QWidget *parent = nullptr)
         : QWidget(parent)
     {
-        setMinimumSize(116, 116);
+        setMinimumSize(132, 132);
         setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-        setToolTip(tr("Orientation preview, seen from above as the plot is (DS=downstage, "
-                      "US=upstage, SR/SL=stage right/left).\nGREEN arrow = where it throws: a "
-                      "mover's Front of device (Pan-zero), a fixed light's face (Back = upstage) "
-                      "or its Pan/Tilt aim; a dot when it points straight down (filled) or up "
-                      "(ring). Drag its head round to point it: 15° steps, Shift for any "
-                      "angle.\nBLUE arrow = icon rotation — visual only, never affects "
-                      "the aim."));
-        setMouseTracking(true);           // the head's cursor
+        setToolTip(tr("Seen from above as the plot is (DS=downstage, US=upstage, SR/SL=stage "
+                      "right/left).\nGREEN arrow = where it throws: a mover's Front of device "
+                      "(where pan 0 points), a fixed light's face (Back = upstage) or its Pan/Tilt "
+                      "aim; a dot when it points straight down (filled) or up (ring). Drag its head "
+                      "round to point it: 15° steps, Shift for any angle.\nBLUE arrow and the box = "
+                      "the plot symbol's turn -- the picture only, never the aim. Drag the box "
+                      "round to turn it.\nPURPLE arc = the pan range, its small arrow the way DMX up "
+                      "turns it (Invert pan flips it); RED ✕ = the pan seam."));
+        setMouseTracking(true);           // the handles' cursor
+        setProperty("panSense", 0);
+        setProperty("seam", -1.0);
     }
 
     /** Let the green arrow's head be dragged round; @p onTurn gets each new
@@ -11825,23 +12182,58 @@ public:
         m_onTurn = onTurn;
         setProperty("turnable", bool(onTurn));
     }
+    /** Let the symbol's box be dragged round; @p onTurn gets each new
+     *  symbol turn (degrees, as the blue arrow points: 0 DS, 90 SR). */
+    void setSymbolTurnable(const std::function<void(double)> &onTurn)
+    {
+        m_onSymbol = onTurn;
+        setProperty("symbolTurnable", bool(onTurn));
+    }
+    /** The label under the dial that says, always, where the green arrow
+     *  points ("270° · stage left"); "mixed" while @p mixed. */
+    void setReadout(QLabel *label) { m_readout = label; tipChanged(); }
+    void setMixed(bool mixed) { m_mixed = mixed; tipChanged(); }
 
 private:
     /* Where the green arrow's head is from the centre: the "greenTip"
-       property (tests; null when it is a dot). */
+       property (tests; null when it is a dot). The readout follows. */
     void tipChanged()
     {
         bool dot = false;
         const QPointF t = greenArrow(&dot);
         setProperty("greenTip", dot ? QPointF() : t);
+        if (m_readout != nullptr)
+            m_readout->setText(readoutText());
         update();
     }
 public:
+    /** What the readout says: the angle and its words, or "straight down". */
+    QString readoutText() const
+    {
+        if (m_mixed)
+            return tr("mixed");
+        if (!m_hasPan)
+        {
+            const float plan = std::hypot(m_throw.x(), m_throw.y());
+            if (plan < kVerticalPlan)
+                return m_throw.z() < 0.0f ? tr("straight down") : tr("straight up");
+        }
+        const double a = std::fmod(std::round(shownAngle() * 10.0) / 10.0 + 360.0, 360.0);
+        const QString n = std::abs(a - std::round(a)) < 0.05 ? QString::number(qRound(a) % 360)
+                                                             : QString::number(a, 'f', 1);
+        return QString::fromUtf8("%1° · %2").arg(n, PanTurn::bearingName(float(a)));
+    }
 
     void setHasPan(bool h)      { m_hasPan = h; tipChanged(); }
     void setFacing(double deg)  { m_facing = float(deg); tipChanged(); }
-    void setIconRotation(double deg) { m_rotation = float(deg); update(); }
+    void setIconRotation(double deg) { m_rotation = float(deg); setProperty("symbolTurn", deg); update(); }
     void setPanMax(double deg)  { m_panMax = deg > 0 ? float(deg) : 360.0f; update(); }
+    /** Which way DMX up turns the head, seen from above: +1 the way the
+     *  bearings run (DS -> SR -> US), -1 the other, 0 not drawn. The
+     *  "panSense" property (tests). */
+    void setPanSense(int sense) { m_panSense = sense; setProperty("panSense", sense); update(); }
+    /** The pan seam's bearing, or < 0 for none: the "seam" property. */
+    void setSeam(double bearing) { m_seam = bearing; setProperty("seam", bearing); update(); }
     /** A fixed light's throw, a world vector (+X stage left, +Y downstage,
      *  +Z up): drawn as a bearing arrow, or a dot when it is near vertical.
      *  Its bearing (degrees clockwise from downstage, 90 = stage right) and
@@ -11862,6 +12254,11 @@ public:
     QVector3D throwDir() const { return m_throw; }
 
 protected:
+    double shownAngle() const
+    {
+        return m_hasPan ? double(m_facing)
+                        : std::fmod(qRadiansToDegrees(qAtan2(-m_throw.x(), m_throw.y())) + 360.0, 360.0);
+    }
     /* The green arrow from the centre: its tip (widget centre at 0, 0), and
        whether it is drawn as a dot instead. */
     QPointF greenArrow(bool *dot) const
@@ -11897,7 +12294,23 @@ protected:
             return false;
         // A generous grip round the head, but never the body in the middle.
         const QPointF c = QRectF(rect()).center();
-        return QLineF(pos, c + t).length() <= 16.0 && QLineF(pos, c).length() > kBodyHalf;
+        return QLineF(pos, c + t).length() <= 16.0 && QLineF(pos, c).length() > kBodyHalf + 3.0;
+    }
+    /* The symbol's box (and a little round it) is its handle. */
+    bool onSymbolBox(const QPointF &pos) const
+    {
+        return m_onSymbol && QLineF(pos, QRectF(rect()).center()).length() <= kBodyHalf + 3.0;
+    }
+    static double angleAt(const QPointF &d, Qt::KeyboardModifiers mods)
+    {
+        double deg = qRadiansToDegrees(qAtan2(-d.x(), d.y()));
+        // 15-degree steps, as the plot's turns; Shift for any angle.
+        if (!(mods & Qt::ShiftModifier))
+            deg = qRound(deg / 15.0) * 15.0;
+        deg = std::fmod(deg + 720.0, 360.0);
+        if (deg >= 359.95)
+            deg = 0.0;
+        return qRound(deg * 10.0) / 10.0;
     }
     void mousePressEvent(QMouseEvent *e) override
     {
@@ -11908,36 +12321,41 @@ protected:
             update();
             return;
         }
+        if (e->button() == Qt::LeftButton && onSymbolBox(e->position()))
+        {
+            m_turningSymbol = true;
+            e->accept();
+            update();
+            return;
+        }
         QWidget::mousePressEvent(e);
     }
     void mouseMoveEvent(QMouseEvent *e) override
     {
-        if (!m_turning)
+        if (!m_turning && !m_turningSymbol)
         {
-            setCursor(onGreenHead(e->position()) ? Qt::PointingHandCursor : Qt::ArrowCursor);
+            setCursor(onGreenHead(e->position()) || onSymbolBox(e->position()) ? Qt::PointingHandCursor
+                                                                               : Qt::ArrowCursor);
             QWidget::mouseMoveEvent(e);
             return;
         }
         const QPointF d = e->position() - QRectF(rect()).center();
-        if (d.manhattanLength() < 2.0)
+        /* The box is grabbed at the middle: it turns once the pointer is
+           far enough out to say which way. */
+        if (d.manhattanLength() < (m_turningSymbol ? 6.0 : 2.0))
             return;
-        double deg = qRadiansToDegrees(qAtan2(-d.x(), d.y()));
-        // 15-degree steps, as the plot's turns; Shift for any angle.
-        if (!(e->modifiers() & Qt::ShiftModifier))
-            deg = qRound(deg / 15.0) * 15.0;
-        deg = std::fmod(deg + 720.0, 360.0);
-        if (deg >= 359.95)
-            deg = 0.0;
-        deg = qRound(deg * 10.0) / 10.0;
-        if (m_onTurn)
+        const double deg = angleAt(d, e->modifiers());
+        if (m_turning && m_onTurn)
             m_onTurn(deg);        // the field, which sets the arrow back here
+        else if (m_turningSymbol && m_onSymbol)
+            m_onSymbol(deg);      // Symbol turn, which sets the box back here
         e->accept();
     }
     void mouseReleaseEvent(QMouseEvent *e) override
     {
-        if (m_turning)
+        if (m_turning || m_turningSymbol)
         {
-            m_turning = false;
+            m_turning = m_turningSymbol = false;
             update();
             e->accept();
             return;
@@ -11985,7 +12403,8 @@ protected:
         };
         auto drawBody = [&](float rotDeg) {
             p.save(); p.rotate(rotDeg);
-            p.setPen(QPen(QColor(150, 150, 150), 1)); p.setBrush(QColor(33, 33, 33));
+            p.setPen(QPen(m_turningSymbol ? QColor(90, 150, 230) : QColor(150, 150, 150), m_turningSymbol ? 1.6 : 1.0));
+            p.setBrush(QColor(33, 33, 33));
             p.drawRect(QRectF(-bodyHalf, -bodyHalf, 2 * bodyHalf, 2 * bodyHalf));
             p.restore();
         };
@@ -11996,7 +12415,9 @@ protected:
            the 3D view's emitDirection() rule (setThrow()). */
         if (!m_hasPan)
         {
-            drawBody(0);
+            drawBody(m_onSymbol ? m_rotation : 0.0f);
+            if (m_onSymbol)
+                drawArrow(m_rotation, 20.0, 4.5, QColor(90, 150, 230));   // BLUE = the symbol's turn
             const QVector3D d = m_throw;
             const float plan = std::hypot(d.x(), d.y());
             if (plan < kVerticalPlan)   // within ~15 degrees of vertical: seen end-on
@@ -12025,11 +12446,54 @@ protected:
         QRectF arcR(-wedgeReach, -wedgeReach, 2 * wedgeReach, 2 * wedgeReach);
         const int startQt = qRound((270.0 - double(m_facing) - double(m_panMax) / 2.0) * 16.0);
         const int spanQt  = qRound(double(m_panMax) * 16.0);
-        p.setPen(QPen(QColor(120, 90, 160, 130), 2));
+        const QColor purple(160, 120, 210, 170);
+        p.setPen(QPen(purple, 2));
+        p.setBrush(Qt::NoBrush);
         p.drawArc(arcR, startQt, spanQt);
 
-        drawBody(m_rotation);                                  // body: icon rotation only
-        drawArrow(m_rotation, 20.0, 4.5, QColor(90, 150, 230)); // BLUE = icon rotation
+        /* Which way DMX up turns it: a short arc just outside the wedge,
+           through the front, its head the way the pan goes (Invert pan
+           flips it). Bearings run clockwise on screen (DS, SR, US). */
+        if (m_panSense != 0)
+        {
+            const qreal rr = wedgeReach + 6.0;
+            const double from = double(m_facing) - 28.0 * m_panSense;
+            const double to = double(m_facing) + 28.0 * m_panSense;
+            QPainterPath path;
+            const int steps = 14;
+            for (int i = 0; i <= steps; ++i)
+            {
+                const double a = from + (to - from) * i / steps;
+                const QPointF pt = dirOf(float(a)) * rr;
+                if (i == 0)
+                    path.moveTo(pt);
+                else
+                    path.lineTo(pt);
+            }
+            p.setPen(QPen(purple.lighter(130), 1.6));
+            p.drawPath(path);
+            const QPointF tip = dirOf(float(to)) * rr;
+            const qreal ar = qDegreesToRadians(to);
+            const QPointF tangent = QPointF(-qCos(ar), -qSin(ar)) * double(m_panSense);   // d(dirOf)/da
+            const QPointF perp(-tangent.y(), tangent.x());
+            QPolygonF head;
+            head << tip + tangent * 4.0 << tip - tangent * 3.0 + perp * 3.5 << tip - tangent * 3.0 - perp * 3.5;
+            p.setBrush(purple.lighter(130));
+            p.setPen(Qt::NoPen);
+            p.drawPolygon(head);
+            p.setBrush(Qt::NoBrush);
+        }
+        // The pan seam: where the head's answer jumps a whole turn.
+        if (m_seam >= 0.0)
+        {
+            const QPointF s = dirOf(float(m_seam)) * wedgeReach;
+            p.setPen(QPen(QColor(230, 80, 80), 2));
+            p.drawLine(s + QPointF(-4, -4), s + QPointF(4, 4));
+            p.drawLine(s + QPointF(-4, 4), s + QPointF(4, -4));
+        }
+
+        drawBody(m_rotation);                                  // body: the symbol's turn only
+        drawArrow(m_rotation, 20.0, 4.5, QColor(90, 150, 230)); // BLUE = the symbol's turn
         drawArrow(m_facing, 28.0, 5.0, QColor(80, 200, 120));   // GREEN = facing (drives aim)
         p.restore();
         paintTurning(p, c);
@@ -12046,12 +12510,11 @@ protected:
         p.setBrush(Qt::NoBrush);
         p.setPen(QPen(QColor(80, 200, 120, m_turning ? 255 : 150), 1.2, m_turning ? Qt::SolidLine : Qt::DotLine));
         p.drawEllipse(c + t, 9.0, 9.0);
-        if (m_turning)
+        if (m_turning || m_turningSymbol)
         {
             QFont f = p.font(); f.setPixelSize(11); f.setBold(true); p.setFont(f);
-            p.setPen(QColor(235, 235, 235));
-            const double shown = m_hasPan ? double(m_facing)
-                : std::fmod(qRadiansToDegrees(qAtan2(-m_throw.x(), m_throw.y())) + 360.0, 360.0);
+            p.setPen(m_turning ? QColor(235, 235, 235) : QColor(140, 185, 240));
+            const double shown = m_turning ? shownAngle() : double(m_rotation);
             p.drawText(QRectF(4, 14, 50, 14), Qt::AlignLeft | Qt::AlignVCenter,
                        QString::fromUtf8("%1°").arg(shown, 0, 'f', 0));
         }
@@ -12061,13 +12524,85 @@ private:
     static constexpr float kVerticalPlan = 0.26f;   ///< sin(~15 degrees)
     static constexpr qreal kBodyHalf = 12.0;
     std::function<void(double)> m_onTurn;
+    std::function<void(double)> m_onSymbol;
+    QLabel *m_readout = nullptr;
+    bool  m_mixed    = false;
     bool  m_turning  = false;
+    bool  m_turningSymbol = false;
     bool  m_hasPan   = true;
     QVector3D m_throw = QVector3D(0.0f, 1.0f, 0.0f);   ///< a fixed light's throw; default downstage
     float m_facing   = 0.0f;
     float m_rotation = 0.0f;
     float m_panMax   = 360.0f;
+    int   m_panSense = 0;
+    double m_seam    = -1.0;
 };
+
+/* Under the orientation dial: what each mark is, and where it points now
+   (always, not only while it is dragged), then -- for a mover -- what
+   Front of device is. @p mover: the pan range is in the legend, and with
+   @p marks its DMX direction and seam; @p symbol: the symbol's box can be
+   dragged. */
+static QWidget *facingDialColumn(QWidget *parent, FacingPreviewWidget *dial, bool mover, bool symbol,
+                                 bool marks = true)
+{
+    QWidget *col = new QWidget(parent);
+    col->setObjectName(QStringLiteral("fixtureFacingColumn"));
+    QVBoxLayout *l = new QVBoxLayout(col);
+    l->setContentsMargins(0, 0, 0, 0);
+    l->setSpacing(2);
+    l->addWidget(dial, 0, Qt::AlignHCenter);
+    QLabel *readout = new QLabel(col);
+    readout->setObjectName(QStringLiteral("fixtureAimReadout"));
+    readout->setAlignment(Qt::AlignHCenter);
+    readout->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    readout->setToolTip(QObject::tr("Where the green arrow points, seen from above"));
+    QFont bf = readout->font();
+    bf.setBold(true);
+    readout->setFont(bf);
+    l->addWidget(readout);
+    dial->setReadout(readout);
+    QLabel *legend = new QLabel(col);
+    legend->setObjectName(QStringLiteral("fixtureFacingLegend"));
+    legend->setTextFormat(Qt::RichText);
+    QString text = QObject::tr("<span style=\"color:rgb(80,200,120)\">&#9644;</span> front (drag)");
+    if (symbol)
+        text += QObject::tr("<br><span style=\"color:rgb(90,150,230)\">&#9644;</span> symbol (drag box)");
+    if (mover)
+        text += marks ? QObject::tr("<br><span style=\"color:rgb(160,120,210)\">&#9644;</span> pan, &#8635; DMX up"
+                                    "<br><span style=\"color:rgb(230,80,80)\">&#10005;</span> pan seam")
+                      : QObject::tr("<br><span style=\"color:rgb(160,120,210)\">&#9644;</span> pan range");
+    legend->setText(text);
+    QFont sf = legend->font();
+    sf.setPointSizeF(sf.pointSizeF() * 0.85);
+    legend->setFont(sf);
+    legend->setStyleSheet(QStringLiteral("color:#8a8e99;"));
+    l->addWidget(legend, 0, Qt::AlignHCenter);
+    return col;
+}
+
+/* Room kept for the pictures still to come (docs fp-relayout §5, 7-9),
+   each a standalone widget put in its slot's layout: on Place, beside the
+   rows, the mount view and the plan map ("fixturePlaceViewSlot"); on Aim &
+   Beam, beside Beam and Masking, the mask lens ("fixtureMaskLensSlot").
+   Empty, a slot takes no room. */
+static QWidget *pictureSlot(QWidget *parent, const QString &name)
+{
+    QWidget *slot = new QWidget(parent);
+    slot->setObjectName(name);
+    QVBoxLayout *l = new QVBoxLayout(slot);
+    l->setContentsMargins(0, 0, 0, 0);
+    l->setSpacing(4);
+    return slot;
+}
+static QWidget *placeViewSlot(QWidget *parent)
+{
+    return pictureSlot(parent, QStringLiteral("fixturePlaceViewSlot"));
+}
+static QWidget *maskLensSlot(QWidget *parent)
+{
+    return pictureSlot(parent, QStringLiteral("fixtureMaskLensSlot"));
+}
 
 /* A fixed light's tilt in its yoke, said the way a crew says it: "45° down",
    "level", "10° up". The value is FixtureRigProps::aimDown (degrees down from
@@ -12163,6 +12698,505 @@ void Monitor::editFixturesProperties(const QList<quint32> &fids)
 
 void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
 {
+    /* The editor is not modal: the rig views stay open to look at, and a click
+       on another fixture in one closes this editor as OK (its own undo step)
+       and opens that fixture's. */
+    QList<quint32> now = fidList;
+    for (int guard = 0; guard < 10000; ++guard)
+    {
+        quint32 next = Fixture::invalidId();
+        fixtureEditorOnce(now, next);
+        if (next == Fixture::invalidId() || m_doc->fixture(next) == nullptr)
+            return;
+        now = QList<quint32>() << next;
+    }
+}
+
+
+/* What holds the rest of the app still while Fixture Properties is open (it
+   is not modal, so the rig views stay usable). Looking is free: the wheel,
+   scrolling, hovering, and in the Rig Overview, swinging and panning. A click
+   on a fixture is reported, and nothing else reaches the rig: every other
+   press, key, shortcut, menu, drag and drop outside the editor is dropped, so
+   Cancel puts back exactly what the editor did. */
+namespace {
+class RigViewLock final : public QObject
+{
+public:
+    RigViewLock(Monitor *mon, QDialog *editor, MonitorGraphicsView *plan,
+                const std::function<void(quint32)> &picked)
+        : QObject(mon)
+        , m_editor(editor)
+        , m_plan(plan)
+        , m_picked(picked)
+        , m_modalAtOpen(QApplication::activeModalWidget())
+    {
+        for (QWidget *w : QApplication::allWidgets())
+            if (auto *v = qobject_cast<StructureStudioView *>(w))
+            {
+                m_views << v;
+                v->setLookOnly(true);
+                connect(v, &StructureStudioView::fixturePicked, this,
+                        [this](quint32 fid) { m_picked(fid); });
+            }
+        for (QWidget *w : QApplication::allWidgets())
+            if (auto *mb = qobject_cast<QMenuBar *>(w))
+                for (QAction *a : mb->actions())
+                    if (a->isEnabled())
+                    {
+                        m_menus << a;
+                        a->setEnabled(false);
+                    }
+        qApp->installEventFilter(this);
+    }
+
+    ~RigViewLock() override
+    {
+        qApp->removeEventFilter(this);
+        for (const QPointer<StructureStudioView> &v : m_views)
+            if (v != nullptr)
+                v->setLookOnly(false);
+        for (const QPointer<QAction> &a : m_menus)
+            if (a != nullptr)
+                a->setEnabled(true);
+    }
+
+    bool eventFilter(QObject *obj, QEvent *e) override
+    {
+        const bool drop = drops(obj, e);
+        /* Qt gives a click's focus (to a field of the main window, say)
+           before any filter sees the press: a dropped press still moved the
+           keyboard out of the editor, and what is typed by input method
+           (dead keys, accents held down, emoji, an IME) would land there.
+           The keyboard goes back to the editor. */
+        if (drop && (e->type() == QEvent::MouseButtonPress || e->type() == QEvent::MouseButtonDblClick))
+            QTimer::singleShot(0, this, [this]() { refocusEditor(); });
+        return drop;
+    }
+
+private:
+    void refocusEditor()
+    {
+        if (m_editor == nullptr || !m_editor->isVisible())
+            return;
+        m_editor->activateWindow();
+        if (QWidget *f = m_editor->focusWidget())
+            f->setFocus(Qt::OtherFocusReason);
+        else
+            m_editor->setFocus(Qt::OtherFocusReason);
+    }
+
+    bool drops(QObject *obj, QEvent *e)
+    {
+        switch (e->type())
+        {
+        case QEvent::InputMethod:          // typed text that is not a key press
+        case QEvent::InputMethodQuery:
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonRelease:
+        case QEvent::MouseButtonDblClick:
+        case QEvent::KeyPress:
+        case QEvent::KeyRelease:
+        case QEvent::Shortcut:
+        case QEvent::ContextMenu:
+        case QEvent::DragEnter:
+        case QEvent::DragMove:
+        case QEvent::Drop:
+        case QEvent::TabletPress:
+        case QEvent::TabletRelease:
+        case QEvent::Wheel:
+        case QEvent::MouseMove:
+            break;
+        default:
+            return false;
+        }
+        /* A real screen hands every click and key to a WINDOW first (a
+           QWidgetWindow: a QWindow with no QObject parent, so never "in" the
+           editor), and the window hands it on to the widget under the
+           pointer or with focus -- where this filter sees it again and
+           decides. Eaten at the window, it reached no widget at all:
+           Fixture Properties took no click and no key (its title bar, drawn
+           by macOS, still worked), and the release of the click that opened
+           it never ended that press (builds 4365, 4367). */
+        if (obj->isWindowType())
+            return false;
+        if (inEditor(obj))
+            return false;
+        // The editor's own children opened later (a colour picker, a message).
+        QWidget *modal = QApplication::activeModalWidget();
+        if (modal != nullptr && modal != m_modalAtOpen)
+            for (const QObject *o = obj; o != nullptr; o = o->parent())
+                if (o == modal)
+                    return false;
+        QWidget *w = qobject_cast<QWidget *>(obj);
+        // The Rig Overview (and any structure view): its own look-only mode.
+        if (w != nullptr)
+            for (QWidget *p = w; p != nullptr; p = p->parentWidget())
+                if (qobject_cast<StructureStudioView *>(p) != nullptr)
+                    return false;
+        if (w != nullptr && m_plan != nullptr && isUnder(w, m_plan))
+            return planEvent(w, e);
+        if (e->type() == QEvent::MouseMove)
+            return false;                  // hovering anywhere is harmless
+        return true;
+    }
+
+private:
+    bool inEditor(const QObject *obj) const
+    {
+        for (const QObject *o = obj; o != nullptr; o = o->parent())
+            if (o == m_editor)
+                return true;
+        return false;
+    }
+    static bool isUnder(const QWidget *w, const QWidget *top)
+    {
+        for (; w != nullptr; w = w->parentWidget())
+            if (w == top)
+                return true;
+        return false;
+    }
+
+    /* The fixture under a plot position: its icon, or a part of it (a label,
+       a beam) drawn above. */
+    quint32 fixtureAt(const QPoint &pos) const
+    {
+        for (QGraphicsItem *gi : m_plan->items(pos))
+            for (QGraphicsItem *p = gi; p != nullptr; p = p->parentItem())
+                if (auto *mfi = dynamic_cast<MonitorFixtureItem *>(p))
+                    return mfi->fixtureID();
+        return Fixture::invalidId();
+    }
+
+    /* The 2D plot: wheel and scroll bars move the view; a click on a fixture
+       is a pick; nothing is selected, dragged, dropped or opened. */
+    bool planEvent(QWidget *w, QEvent *e)
+    {
+        if (e->type() == QEvent::Wheel)
+            return false;
+        if (qobject_cast<QScrollBar *>(w) != nullptr)
+            return false;
+        if (w != m_plan->viewport())
+            return e->type() != QEvent::MouseMove;
+        switch (e->type())
+        {
+        case QEvent::MouseMove:
+            return static_cast<QMouseEvent *>(e)->buttons() != Qt::NoButton;
+        case QEvent::MouseButtonPress:
+        {
+            auto *me = static_cast<QMouseEvent *>(e);
+            m_pressSeen = true;
+            m_pick = Fixture::invalidId();
+            if (me->button() == Qt::LeftButton)
+                m_pick = fixtureAt(me->position().toPoint());
+            return true;
+        }
+        case QEvent::MouseButtonRelease:
+        {
+            /* The release of the press that opened the editor (a double
+               click): the plot started that press, so it ends it. Kept from
+               it, the plot held the press, and every move after it dragged
+               a selection from where the editor was opened. */
+            if (!m_pressSeen)
+                return false;
+            auto *me = static_cast<QMouseEvent *>(e);
+            const quint32 pick = m_pick;
+            m_pick = Fixture::invalidId();
+            if (pick != Fixture::invalidId() && me->button() == Qt::LeftButton
+                && fixtureAt(me->position().toPoint()) == pick)
+                m_picked(pick);
+            return true;
+        }
+        default:
+            return true;
+        }
+    }
+
+    QPointer<QDialog> m_editor;
+    QPointer<MonitorGraphicsView> m_plan;
+    std::function<void(quint32)> m_picked;
+    QPointer<QWidget> m_modalAtOpen;
+    QList<QPointer<StructureStudioView> > m_views;
+    QList<QPointer<QAction> > m_menus;
+    quint32 m_pick = Fixture::invalidId();
+    bool m_pressSeen = false;   // a press on the plot since the lock began
+};
+} // namespace
+
+namespace
+{
+const char *const kFixturePropertiesTab = "fixtureProperties/tab";
+/* Aim & Beam's Calibrate fold, open or not. It was More's
+   ("fixtureProperties/aimMoreOpen"): that is read while this is unset, and
+   goes once the person folds or unfolds Calibrate. */
+const char *const kFixturePropertiesCalibrate = "fixtureProperties/calibrateOpen";
+const char *const kFixturePropertiesMoreWas = "fixtureProperties/aimMoreOpen";
+bool g_revealing = false;      // Monitor::revealFixtureEditorRow(): not the person's choice
+
+/* Fixture Properties' tabs (the owner's choice, 2026-11-23: "Tabs + shade";
+   relaid 2026-11-24, docs fp-relayout): Fixture | Place | Aim & Beam between
+   the header (name, type, pan/tilt) and OK / Cancel, which stay in view.
+   Each page's rows are in a vertical scroller, a safety net only: at its
+   default (Calibrate folded) every page fits a 1024x640 screen
+   (windowsanity_test). It opens on the tab last used, else Fixture (a tab
+   it no longer has, as DMX Controls, is Fixture); Ctrl+Tab and
+   Ctrl+Shift+Tab go round the tabs it shows. */
+class FixtureEditorTabs
+{
+public:
+    FixtureEditorTabs(QDialog &dlg, QVBoxLayout *vl)
+        : m_tabs(new QTabWidget(&dlg))
+    {
+        m_tabs->setObjectName(QStringLiteral("fixturePropertiesTabs"));
+        vl->addWidget(m_tabs, 1);
+        QTabWidget *tabs = m_tabs;
+        auto step = [tabs](int by) {
+            const int n = tabs->count();
+            for (int i = 1; i <= n; ++i)
+            {
+                const int at = ((tabs->currentIndex() + by * i) % n + n) % n;
+                if (tabs->isTabVisible(at))
+                {
+                    tabs->setCurrentIndex(at);
+                    return;
+                }
+            }
+        };
+        /* Ctrl is Control on every platform: on a Mac that is Qt's Meta
+           (Qt's Ctrl there is Command, and Command+Tab is the system's). */
+        for (const QKeySequence &ks : { QKeySequence(Qt::CTRL | Qt::Key_Tab), QKeySequence(Qt::META | Qt::Key_Tab) })
+        {
+            QShortcut *sc = new QShortcut(ks, &dlg);
+            QObject::connect(sc, &QShortcut::activated, tabs, [step]() { step(1); });
+        }
+        for (const QKeySequence &ks : { QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab),
+                                        QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab),
+                                        QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Backtab),
+                                        QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Tab) })
+        {
+            QShortcut *sc = new QShortcut(ks, &dlg);
+            QObject::connect(sc, &QShortcut::activated, tabs, [step]() { step(-1); });
+        }
+    }
+
+    /** A page, @p key naming it (fixture, place, aim): the rows go in
+     *  its layout, inside its scroller. */
+    QVBoxLayout *page(const QString &key, const QString &title)
+    {
+        QWidget *body = new QWidget(m_tabs);
+        body->setObjectName(QStringLiteral("fixturePropertiesPage-") + key);
+        QVBoxLayout *rows = new QVBoxLayout(body);
+        QScrollArea *scroll = AppUtil::verticalScroller(body, m_tabs);
+        scroll->setObjectName(QStringLiteral("fixturePropertiesScroll-") + key);
+        m_tabs->addTab(scroll, title);
+        m_keys << key;
+        m_titles << title;
+        m_bodies << body;
+        return rows;
+    }
+
+    /** A page with nothing for this fixture (a WLED string's Aim & Beam)
+     *  is not shown at all. */
+    void setShown(const QString &key, bool shown)
+    {
+        const int i = int(m_keys.indexOf(key));
+        if (i >= 0)
+            m_tabs->setTabVisible(i, shown);
+    }
+
+    void setTitle(const QString &key, const QString &title)
+    {
+        const int i = int(m_keys.indexOf(key));
+        if (i < 0)
+            return;
+        m_titles[i] = title;
+        m_tabs->setTabText(i, title);
+    }
+
+    /** Built: each page's rows to its top, the remembered tab, and the tab
+     *  the person goes to remembered (when @p dlg closes: not one a test or
+     *  Monitor::revealFixtureEditorRow() showed, nor one Qt picks as the
+     *  dialog is taken down). */
+    void finish(QDialog &dlg)
+    {
+        for (QWidget *b : m_bodies)
+            if (QVBoxLayout *l = qobject_cast<QVBoxLayout *>(b->layout()))
+                l->addStretch(1);
+        const QString was = QSettings().value(QLatin1String(kFixturePropertiesTab)).toString();
+        const int at = int(m_keys.indexOf(was));
+        m_tabs->setCurrentIndex(at >= 0 && m_tabs->isTabVisible(at) ? at : 0);
+        auto chosen = std::make_shared<QString>();
+        const QStringList keys = m_keys;
+        QTabWidget *tabs = m_tabs;
+        QObject::connect(m_tabs, &QTabWidget::currentChanged, m_tabs, [keys, chosen, tabs](int i) {
+            if (!g_revealing && i >= 0 && i < keys.size() && tabs->window()->isVisible())
+                *chosen = keys.at(i);
+        });
+        QObject::connect(&dlg, &QDialog::finished, m_tabs, [chosen]() {
+            if (!chosen->isEmpty())
+                QSettings().setValue(QLatin1String(kFixturePropertiesTab), *chosen);
+        });
+    }
+
+    /** Several fixtures: a tab with a row they differ on (it reads "mixed")
+     *  says so in its title. */
+    void markDiffering()
+    {
+        for (int i = 0; i < m_bodies.size(); ++i)
+        {
+            bool mixed = false;
+            for (QWidget *w : m_bodies.at(i)->findChildren<QWidget *>())
+                if (w->isVisibleTo(m_bodies.at(i)) && FixtureFields::showsMixed(w))
+                {
+                    mixed = true;
+                    break;
+                }
+            m_tabs->setTabText(i, mixed ? m_titles.at(i) + QStringLiteral(" •") : m_titles.at(i));
+            m_tabs->setTabToolTip(i, mixed ? QObject::tr("These fixtures differ on a row here: it reads "
+                                                         "“mixed” until it is set")
+                                           : QString());
+        }
+    }
+
+    QTabWidget *tabs() const { return m_tabs; }
+
+private:
+    QTabWidget *m_tabs;
+    QStringList m_keys;
+    QStringList m_titles;
+    QList<QWidget *> m_bodies;
+};
+
+/* Aim & Beam's Calibrate: the rows set once at the focus call and rarely
+   again (pan/tilt calibration, direction, the test pose -- test, see it go
+   the wrong way, flip it, test again, in one place) fold under Calibrate,
+   folded by default and remembered. Folded, it says in one line what is not
+   at its default ("pan cal 5.0°"), so a calibration is never hidden without
+   a word. */
+struct AimShade
+{
+    QToolButton *toggle = nullptr;
+    QLabel *summary = nullptr;
+    QList<QWidget *> rows;              // the fields; their labels follow them
+    QSet<QWidget *> notForThisOne;      // rows this fixture has none of
+    QFormLayout *form = nullptr;
+    std::function<QString()> changed;   // what is not at its default, "" for nothing
+    QString inside;                     // what it holds, said when nothing is changed
+
+    bool open() const { return toggle != nullptr && toggle->isChecked(); }
+
+    void apply()
+    {
+        bool any = false;
+        for (QWidget *w : rows)
+        {
+            const bool show = open() && !notForThisOne.contains(w);
+            any = any || !notForThisOne.contains(w);
+            w->setVisible(show);
+            if (QWidget *l = form->labelForField(w))
+                l->setVisible(show);
+        }
+        toggle->parentWidget()->setVisible(any);    // its row: no More for none
+        toggle->setArrowType(open() ? Qt::DownArrow : Qt::RightArrow);
+        const QString now = changed ? changed() : QString();
+        summary->setText(now.isEmpty() ? inside : now);
+        summary->setStyleSheet(now.isEmpty() ? QStringLiteral("color:#8a8e99;")
+                                             : QStringLiteral("color:#e0a040;"));
+        summary->setToolTip(now.isEmpty() ? QString() : QObject::tr("Not at its default: %1").arg(now));
+        summary->setVisible(any && !open());
+    }
+};
+} // namespace
+
+namespace
+{
+/* Calibrate unfolded: the dialog grows to show it without a scroll, as far
+   as its screen has room (it opened at its size with Calibrate folded). */
+void growToShowPage(QDialog &dlg, QScrollArea *area)
+{
+    if (area == nullptr || area->widget() == nullptr || !dlg.isVisible())
+        return;
+    if (QLayout *l = area->widget()->layout())
+        l->activate();
+    const int need = area->widget()->sizeHint().height() - area->viewport()->height();
+    const QScreen *screen = dlg.screen();
+    if (need <= 0 || screen == nullptr)
+        return;
+    const QRect room = screen->availableGeometry();
+    const int frameExtra = dlg.frameGeometry().height() - dlg.height();
+    const int h = qMin(dlg.height() + need, room.height() - frameExtra);
+    if (h <= dlg.height())
+        return;
+    dlg.resize(dlg.width(), h);
+    const QRect fg = dlg.frameGeometry();
+    if (fg.bottom() > room.bottom())
+        dlg.move(dlg.x(), qMax(room.top(), dlg.y() - (fg.bottom() - room.bottom())));
+}
+} // namespace
+
+bool Monitor::revealFixtureEditorRow(QWidget *row)
+{
+    if (row == nullptr)
+        return false;
+    QDialog *dlg = qobject_cast<QDialog *>(row->window());
+    QTabWidget *tabs = dlg != nullptr ? dlg->findChild<QTabWidget *>(QStringLiteral("fixturePropertiesTabs"))
+                                      : nullptr;
+    if (tabs == nullptr)
+        return false;
+    g_revealing = true;
+    for (int i = 0; i < tabs->count(); ++i)
+        if (tabs->widget(i)->isAncestorOf(row))
+            tabs->setCurrentIndex(i);
+    // In Aim & Beam's Calibrate: unfolded for now, not remembered.
+    if (QToolButton *more = dlg->findChild<QToolButton *>(QStringLiteral("fixtureAimMore")))
+        if (!more->isChecked())
+            for (QWidget *p = row; p != nullptr && p != dlg; p = p->parentWidget())
+                if (p->property("fixtureAimShade").toBool())
+                {
+                    more->setChecked(true);
+                    break;
+                }
+    g_revealing = false;
+    return row->isVisible();
+}
+
+int Monitor::execFixtureEditor(QDialog &dlg, const QList<quint32> &fids, quint32 &next)
+{
+    /* Its natural size, no taller than the screen it opens on: the rows
+       scroll. WindowPlacement (at show) then allows for the title bar. */
+    {
+        QWidget *anchor = dlg.parentWidget() != nullptr ? dlg.parentWidget()->window() : nullptr;
+        const QScreen *screen = anchor != nullptr ? anchor->screen() : dlg.screen();
+        QSize want = dlg.sizeHint();
+        if (screen != nullptr)
+            want = want.boundedTo(screen->availableGeometry().size());
+        dlg.resize(want.expandedTo(dlg.minimumSizeHint()));
+    }
+    dlg.setModal(false);
+    QEventLoop loop;
+    connect(&dlg, &QDialog::finished, &loop, &QEventLoop::quit);
+    connect(this, &QObject::destroyed, &loop, &QEventLoop::quit);
+    RigViewLock lock(this, &dlg, m_graphicsView, [&dlg, &fids, &next](quint32 fid) {
+        if (fids.count() == 1 && fids.first() == fid)
+            return;                       // the one it is editing: nothing to switch
+        next = fid;
+        dlg.accept();                     // as OK: its edits are one undo step
+    });
+    dlg.show();
+    dlg.raise();
+    dlg.activateWindow();
+    /* The plot says what holds it, and brings the editor back if it is lost.
+       AFTER the lock, on purpose: the application's event filters run last
+       installed first, so the banner sees a click on its Show It before the
+       lock drops it (windowsanity_test::theBannerAnswersAheadOfTheLock fails
+       if these two lines swap). */
+    BlockingWindowBanner::whileOpen(m_graphicsView, &dlg);
+    loop.exec();
+    return dlg.result();
+}
+
+void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
+{
     /* Every fixture in the show, on the plot or not: a fixture not yet placed
        (a staged one, another venue's house light, one added from the Fixture
        Manager only) used to have no plot item, and Fixture Properties silently
@@ -12183,7 +13217,7 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
     // ---- Several fixtures: the same rows, "mixed" where they differ ----
     if (fids.count() > 1)
     {
-        QDialog dlg(this);
+        QDialog dlg(QApplication::activeModalWidget() != nullptr ? QApplication::activeModalWidget() : static_cast<QWidget *>(this));
         dlg.setWindowTitle(tr("Fixture Properties — %n fixtures", "", fids.count()));
         dlg.setProperty("helpTopic", QStringLiteral("lighting-studio.md#mounting-a-fixture"));
         QVBoxLayout *vl = new QVBoxLayout(&dlg);
@@ -12192,21 +13226,40 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
                                   .arg(fids.count()), &dlg);
         head->setWordWrap(true);
         vl->addWidget(head);
-
-        QGroupBox *box = new QGroupBox(tr("Fixture"), &dlg);
-        QFormLayout *form = new QFormLayout(box);
+        // The same tabs as for one (FixtureEditorTabs); no Find it row.
+        FixtureEditorTabs tabs(dlg, vl);
+        QVBoxLayout *fixturePage = tabs.page(QStringLiteral("fixture"), tr("Fixture"));
+        QVBoxLayout *placePage = tabs.page(QStringLiteral("place"), tr("Place"));
+        QVBoxLayout *aimPage = tabs.page(QStringLiteral("aim"), tr("Aim && Beam"));
+        QWidget *box = fixturePage->parentWidget();
+        QWidget *placeBox = placePage->parentWidget();
+        QWidget *aimBox = aimPage->parentWidget();
+        QFormLayout *form = new QFormLayout;
+        fixturePage->addLayout(form);
+        QHBoxLayout *placeRow = new QHBoxLayout;
+        QFormLayout *placeForm = new QFormLayout;
+        placeRow->addLayout(placeForm, 1);
+        placeRow->addWidget(placeViewSlot(placeBox), 0, Qt::AlignTop);
+        placePage->addLayout(placeRow);
+        // The dial beside the rows it draws (Front of device, Symbol turn).
+        QHBoxLayout *aimRow = new QHBoxLayout;
+        QFormLayout *aimForm = new QFormLayout;
+        aimPage->addLayout(aimRow);
         FixtureFields *fields = new FixtureFields(this, form, box);
+        fields->movePlaceRows(placeForm);       // where it is and how it sits: Place
+        fields->setPowerCompact();
         fields->setFixtures(fids, fids.first());
 
-        QDoubleSpinBox *panZeroSpin = new QDoubleSpinBox(box);
+        QDoubleSpinBox *panZeroSpin = new QDoubleSpinBox(aimBox);
         panZeroSpin->setObjectName(QStringLiteral("fixtureAim"));
         panZeroSpin->setMaximum(359);
         panZeroSpin->setSuffix(QString::fromUtf8("°"));
         panZeroSpin->setDecimals(1);
-        form->addRow(tr("Aim — front of device (° from DS):"), panZeroSpin);
+        aimForm->addRow(tr("Front of device:"), panZeroSpin);
         /* The aim as a dial, seen from above as the plot is: drag the green
-           arrow's head round and the Aim row follows (and sets them all). */
-        FacingPreviewWidget *aimDial = new FacingPreviewWidget(box);
+           arrow's head round and Front of device follows (and sets them
+           all); the box turns the symbol. Beside those rows, as for one. */
+        FacingPreviewWidget *aimDial = new FacingPreviewWidget(aimBox);
         aimDial->setObjectName(QStringLiteral("fixtureFacingPreview"));
         {
             float panMax = 0.0f;
@@ -12220,23 +13273,59 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
             aimDial->setPanMax(panMax);
         }
         aimDial->setTurnable([panZeroSpin](double deg) { panZeroSpin->setValue(deg); });
-        form->addRow(QString(), aimDial);
-        QDoubleSpinBox *rotSpin = new QDoubleSpinBox(box);
+        QDoubleSpinBox *rotSpin = new QDoubleSpinBox(aimBox);
         rotSpin->setObjectName(QStringLiteral("fixtureIconRotation"));
         rotSpin->setMaximum(359);
         rotSpin->setDecimals(0);
         rotSpin->setSuffix(QString::fromUtf8("°"));
-        form->addRow(tr("Icon rotation (visual):"), rotSpin);
+        rotSpin->setToolTip(tr("Turns the plot symbol only -- the picture, never the aim"));
+        aimDial->setSymbolTurnable([rotSpin](double deg) { rotSpin->setValue(qRound(deg) % 360); });
+        bool anyPan = false;
+        foreach (quint32 fid, fids)
+            if (Fixture *f = m_doc->fixture(fid))
+                anyPan = anyPan || f->channelNumber(QLCChannel::Pan, QLCChannel::MSB, 0) != QLCChannel::invalid();
+        aimRow->addWidget(facingDialColumn(aimBox, aimDial, anyPan, true, false), 0, Qt::AlignTop);
+        {
+            QVBoxLayout *aimRight = new QVBoxLayout;
+            aimRight->addLayout(aimForm);
+            if (anyPan)
+            {
+                QLabel *explain = new QLabel(tr("Front of device sets where pan 0 points on stage. The heads "
+                                                "move only while a look or a Test runs."), aimBox);
+                explain->setObjectName(QStringLiteral("fixtureAimExplainer"));
+                explain->setWordWrap(true);
+                explain->setStyleSheet(QStringLiteral("color:#8a8e99;"));
+                aimRight->addWidget(explain);
+            }
+            aimRight->addStretch(1);
+            aimRow->addLayout(aimRight, 1);
+        }
+        QPushButton *matchFront = new QPushButton(tr("Match Front"), aimBox);
+        matchFront->setObjectName(QStringLiteral("fixtureSymbolMatchFront"));
+        matchFront->setToolTip(tr("Turn the plot symbol to point where the front of the device does"));
+        {
+            QWidget *symRow = new QWidget(aimBox);
+            symRow->setObjectName(QStringLiteral("fixtureSymbolTurnRow"));
+            QHBoxLayout *sl = new QHBoxLayout(symRow);
+            sl->setContentsMargins(0, 0, 0, 0);
+            sl->addWidget(rotSpin, 1);
+            sl->addWidget(matchFront);
+            aimForm->addRow(tr("Symbol turn:"), symRow);
+        }
+        connect(matchFront, &QPushButton::clicked, &dlg, [panZeroSpin, rotSpin]() {
+            if (!FixtureFields::spinIsMixed(panZeroSpin))
+                rotSpin->setValue(qRound(panZeroSpin->value()) % 360);
+        });
         /* Fixed lights (no pan or tilt channel) are aimed by Pan (the Aim
            row) and this elevation (Q100); a moving head ignores it. */
         auto isFixedLight = [this](quint32 fid) {
             return RigHeads::isFixedUnit(m_doc->fixture(fid));
         };
-        QDoubleSpinBox *aimDownSpin = new YokeTiltSpinBox(box);
+        QDoubleSpinBox *aimDownSpin = new YokeTiltSpinBox(aimBox);
         aimDownSpin->setObjectName(QStringLiteral("fixtureAimDown"));
         aimDownSpin->setToolTip(tr("For the fixed lights among them: how far they are tipped in "
                                    "their yokes, \"45° down\" to \"10° up\""));
-        form->addRow(tr("Tilt in yoke:"), aimDownSpin);
+        aimForm->addRow(tr("Tilt in yoke:"), aimDownSpin);
         bool anyFixed = false;
         float down0 = 0.0f;
         bool downDiffers = false, haveDown = false;
@@ -12255,7 +13344,7 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
         if (!downDiffers)
             aimDownSpin->setValue(double(down0));
         aimDownSpin->setVisible(anyFixed);
-        if (QWidget *l = form->labelForField(aimDownSpin))
+        if (QWidget *l = aimForm->labelForField(aimDownSpin))
             l->setVisible(anyFixed);
         connect(aimDownSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg,
                 [this, fids, aimDownSpin, isFixedLight](double v) {
@@ -12271,7 +13360,57 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
                     m_graphicsView->updateFixture(fid);
                 }
         });
-        vl->addWidget(box);
+        /* The heads among them with more than a turn of pan: each to the
+           turn that keeps its seam off the stage (PanTurn). In the dialog's
+           undo step, like every row. */
+        {
+            QList<quint32> turners;
+            foreach (quint32 fid, fids)
+                if (PanTurn::info(m_doc, fid).hasTurns)
+                    turners << fid;
+            if (!turners.isEmpty())
+            {
+                QWidget *row = new QWidget(aimBox);
+                row->setObjectName(QStringLiteral("fixturePanTurnRow"));
+                QHBoxLayout *rl = new QHBoxLayout(row);
+                rl->setContentsMargins(0, 0, 0, 0);
+                QLabel *say = new QLabel(row);
+                say->setObjectName(QStringLiteral("fixturePanTurn"));
+                say->setWordWrap(true);
+                QPushButton *centre = new QPushButton(tr("Centre on Stage"), row);
+                centre->setObjectName(QStringLiteral("fixturePanTurnCentre"));
+                centre->setToolTip(tr("Each head with more than a turn of pan takes the turn that keeps "
+                                      "its seam off the stage; one over the stage keeps its pan zero's"));
+                rl->addWidget(say, 1);
+                rl->addWidget(centre);
+                auto sayIt = [this, turners, say, centre]() {
+                    int crossingNow = 0, toChange = 0;
+                    for (quint32 fid : turners)
+                    {
+                        const PanTurn::Info in = PanTurn::info(m_doc, fid);
+                        crossingNow += in.crossesSeam() ? 1 : 0;
+                        toChange += in.proposal != in.turn ? 1 : 0;
+                    }
+                    say->setText(crossingNow == 0
+                                 ? tr("The stage is clear of every head's pan seam.")
+                                 : tr("%n of these heads has its pan seam on the stage.", "", crossingNow));
+                    centre->setEnabled(toChange > 0);
+                };
+                sayIt();
+                connect(centre, &QPushButton::clicked, &dlg, [this, turners, sayIt, centre, &dlg]() {
+                    QList<quint32> moving;
+                    for (quint32 fid : turners)
+                        if (PanTurn::proposal(m_doc, fid) != m_props->fixtureRigProps(fid).panTurn)
+                            moving << fid;
+                    if (!confirmLiveTurn(m_doc, &dlg, moving, centre->text()))
+                        return;
+                    for (quint32 fid : turners)
+                        PanTurn::centre(m_doc, fid);
+                    sayIt();
+                });
+                aimForm->addRow(tr("Pan works around:"), row);
+            }
+        }
 
         auto loadExtras = [this, fids, panZeroSpin, rotSpin]() {
             const float aim = m_props->fixtureRigProps(fids.first()).panZeroDir;
@@ -12294,11 +13433,21 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
                 sp->blockSignals(false);
         };
         loadExtras();
+        // A tab with a row they differ on says so; set, the mark goes.
+        tabs.markDiffering();
+        connect(fields, &FixtureFields::edited, &dlg, [&tabs]() { tabs.markDiffering(); });
+        aimDial->setMixed(FixtureFields::spinIsMixed(panZeroSpin));
         aimDial->setFacing(qMax(0.0, panZeroSpin->value()));
+        aimDial->setIconRotation(qMax(0.0, rotSpin->value()));
         connect(panZeroSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), aimDial,
-                [aimDial](double v) { aimDial->setFacing(qMax(0.0, v)); });
+                [aimDial, panZeroSpin](double v) {
+            aimDial->setMixed(FixtureFields::spinIsMixed(panZeroSpin));
+            aimDial->setFacing(qMax(0.0, v));
+        });
+        connect(rotSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), aimDial,
+                [aimDial](double v) { aimDial->setIconRotation(qMax(0.0, v)); });
         connect(panZeroSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg,
-                [this, fids, panZeroSpin, loadExtras, isFixedLight](double v) {
+                [this, fids, panZeroSpin, loadExtras, isFixedLight, &tabs](double v) {
             if (FixtureFields::spinIsMixed(panZeroSpin))
                 return;
             foreach (quint32 fid, fids)
@@ -12313,9 +13462,10 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
                     fi->setFacing(rp.panZeroDir);
             }
             loadExtras();
+            tabs.markDiffering();
         });
         connect(rotSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg,
-                [this, fids, rotSpin, loadExtras](double v) {
+                [this, fids, rotSpin, loadExtras, &tabs](double v) {
             if (FixtureFields::spinIsMixed(rotSpin))
                 return;
             foreach (quint32 fid, fids)
@@ -12328,15 +13478,19 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
                 fi->setRotation(int(v));
             }
             loadExtras();
+            tabs.markDiffering();
         });
+        connect(aimDownSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg,
+                [&tabs](double) { tabs.markDiffering(); });
 
         QDialogButtonBox *btns = new QDialogButtonBox(
             QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
         connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
         connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
         vl->addWidget(btns);
+        tabs.finish(dlg);
 
-        if (dlg.exec() != QDialog::Accepted)
+        if (execFixtureEditor(dlg, fids, next) != QDialog::Accepted)
         {
             edit.cancel();
             return;
@@ -12352,7 +13506,7 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
     MonitorFixtureItem *fxItem = m_graphicsView->fixtureItemForId(fxId);
     Fixture *fxi = m_doc->fixture(fxId);
 
-    QDialog dlg(this);
+    QDialog dlg(QApplication::activeModalWidget() != nullptr ? QApplication::activeModalWidget() : static_cast<QWidget *>(this));
     dlg.setWindowTitle(tr("Fixture Properties — %1").arg(fxi->name()));
     dlg.setProperty("helpTopic", QStringLiteral("lighting-studio.md#mounting-a-fixture"));
     QVBoxLayout *vl = new QVBoxLayout(&dlg);
@@ -12401,10 +13555,10 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
     sep->setFrameShadow(QFrame::Sunken);
     vl->addWidget(sep);
 
-    // --- Fixture info (read-only, live-updating) ---
+    // --- Fixture info (read-only, live-updating): Pan and Tilt on one line ---
     {
-        QFormLayout *infoForm = new QFormLayout;
-        infoForm->setContentsMargins(0, 2, 0, 4);
+        QHBoxLayout *infoForm = new QHBoxLayout;
+        infoForm->setContentsMargins(0, 2, 0, 2);
 
         // Live Pan/Tilt readout — only for fixtures that have P/T channels
         QLabel *panLabel  = nullptr;
@@ -12415,16 +13569,25 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
         if (hasPan)
         {
             panLabel = new QLabel("—", &dlg);
+            panLabel->setObjectName(QStringLiteral("fixturePanReadout"));
             panLabel->setStyleSheet("color: #aaa; font-size: 10px;");
-            infoForm->addRow(tr("Pan:"), panLabel);
+            infoForm->addWidget(new QLabel(tr("Pan:"), &dlg));
+            infoForm->addWidget(panLabel);
+            infoForm->addSpacing(16);
         }
         if (hasTilt)
         {
             tiltLabel = new QLabel("—", &dlg);
+            tiltLabel->setObjectName(QStringLiteral("fixtureTiltReadout"));
             tiltLabel->setStyleSheet("color: #aaa; font-size: 10px;");
-            infoForm->addRow(tr("Tilt:"), tiltLabel);
+            infoForm->addWidget(new QLabel(tr("Tilt:"), &dlg));
+            infoForm->addWidget(tiltLabel);
         }
-        vl->addLayout(infoForm);
+        infoForm->addStretch(1);
+        if (hasPan || hasTilt)
+            vl->addLayout(infoForm);
+        else
+            delete infoForm;
 
         // Refresh the P/T labels every 150ms while the dialog is open
         if ((hasPan || hasTilt) && fxi)
@@ -12481,16 +13644,33 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
         }
     }
 
-    QFrame *sep2 = new QFrame;
-    sep2->setFrameShape(QFrame::HLine);
-    sep2->setFrameShadow(QFrame::Sunken);
-    vl->addWidget(sep2);
+    /* Its rows in tabs (FixtureEditorTabs), the header above and OK / Cancel
+       below in view. Place holds where it is and how it sits on what holds
+       it -- what a crew member reads off the plot for one light: X / Y,
+       Mounted on, Orientation, Placement, Tilt. Fixture keeps what it is and
+       how it is driven (symbol, owner, colour, laser class, DMX and finding it
+       on the rig, draw); Aim & Beam where it points -- the dial beside the
+       rows it draws --, what comes out, and its calibration. */
+    FixtureEditorTabs tabs(dlg, vl);
+    QVBoxLayout *fixturePage = tabs.page(QStringLiteral("fixture"), tr("Fixture"));
+    QVBoxLayout *placePage = tabs.page(QStringLiteral("place"), tr("Place"));
+    QVBoxLayout *aimPage = tabs.page(QStringLiteral("aim"), tr("Aim && Beam"));
+    QWidget *fixtureBox = fixturePage->parentWidget();
+    QWidget *posBox = placePage->parentWidget();
+    QWidget *aimBox = aimPage->parentWidget();
+    QHBoxLayout *posRow = new QHBoxLayout;
+    QFormLayout *posForm = new QFormLayout;
+    posRow->addLayout(posForm, 1);
+    posRow->addWidget(placeViewSlot(posBox), 0, Qt::AlignTop);
+    placePage->addLayout(posRow);
 
     /* What it is and how it sits: the studio inspector's rows (FixtureFields),
        live like the rest of this dialog. */
-    QGroupBox *fixtureBox = new QGroupBox(tr("Fixture"), &dlg);
-    QFormLayout *fixtureForm = new QFormLayout(fixtureBox);
+    QFormLayout *fixtureForm = new QFormLayout;
+    fixturePage->addLayout(fixtureForm);
     FixtureFields *fields = new FixtureFields(this, fixtureForm, fixtureBox);
+    fields->movePlaceRows(posForm);
+    fields->setPowerCompact();
     fields->setFixtures({ fxId }, fxId);
     /* A WLED string: how it is reached, with its LEDs and pixel path (the
        Fixture rows). Changed in Definition & Mode. */
@@ -12506,11 +13686,29 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
         conn->setToolTip(tr("Definition & Mode… changes how it is reached"));
         fixtureForm->insertRow(0, tr("Connection:"), conn);
     }
-    vl->addWidget(fixtureBox);
 
-    // Its mount's fine-tuning, its aim and calibration, testing it.
-    QGroupBox *rigBox = new QGroupBox(tr("Aim && Mount"), &dlg);
-    QFormLayout *rigForm = new QFormLayout(rigBox);
+    /* Aim & Beam: the dial (added below, at the left) beside where it
+       points; Beam and Masking beside the mask lens's room; Calibrate. */
+    QHBoxLayout *aimTop = new QHBoxLayout;
+    aimPage->addLayout(aimTop);
+    QVBoxLayout *aimRight = new QVBoxLayout;
+    aimTop->addLayout(aimRight, 1);
+    QFormLayout *rigForm = new QFormLayout;
+    aimRight->addLayout(rigForm);
+    QLabel *aimExplainer = new QLabel(tr("Front of device sets where pan 0 points on stage. The head "
+                                         "moves only while a look or Test (Calibrate) runs."), aimBox);
+    aimExplainer->setObjectName(QStringLiteral("fixtureAimExplainer"));
+    aimExplainer->setWordWrap(true);
+    aimExplainer->setStyleSheet(QStringLiteral("color:#8a8e99;"));
+    aimRight->addWidget(aimExplainer);
+    aimRight->addStretch(1);
+    QHBoxLayout *beamRow = new QHBoxLayout;
+    aimPage->addLayout(beamRow);
+    beamRow->addWidget(maskLensSlot(aimBox), 0, Qt::AlignTop);
+    QFormLayout *beamForm = new QFormLayout;
+    beamRow->addLayout(beamForm, 1);
+    QFormLayout *calForm = new QFormLayout;
+    aimPage->addLayout(calForm);
 
     const bool isFeet_fx = FeetInchesSpinBox::valuesInFeet();   // the fields' numbers; shown in Settings > Units
     const double toDisp_fx   = isFeet_fx ? 3.28084 : 1.0;
@@ -12518,10 +13716,26 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
 
     // Fine height nudge above/below a structural mount (truss/bar/tower).
     QDoubleSpinBox *heightOffSpin = new FeetInchesSpinBox(isFeet_fx);
+    heightOffSpin->setObjectName(QStringLiteral("fixtureHeightOffset"));
     heightOffSpin->setRange(-10 * toDisp_fx, 10 * toDisp_fx);
+    /* Finer than the field's default, so the value it holds is the stored one
+       to the thousandth of a millimetre: at 3 decimals of a foot a stored 154 mm
+       was held as 153.9 and read -6" while the picture beside it, formatting
+       the stored value, said 6 1/8". */
+    heightOffSpin->setDecimals(isFeet_fx ? 6 : 7);
     heightOffSpin->setToolTip(tr("Raise (+) or lower (−) the fixture relative to its "
                                  "mount — e.g. lift a followspot above the truss."));
-    rigForm->addRow(tr("Height offset:"), heightOffSpin);
+    {
+        // On Place, under what holds it: a position, not an aim.
+        int at = posForm->rowCount();
+        QFormLayout::ItemRole role;
+        if (QWidget *tp = dlg.findChild<QWidget *>(QStringLiteral("fixtureTowerPosition")))
+        {
+            posForm->getWidgetPosition(tp, &at, &role);
+            at = at < 0 ? posForm->rowCount() : at + 1;
+        }
+        posForm->insertRow(at, tr("Height offset:"), heightOffSpin);
+    }
 
 
     QDoubleSpinBox *panZeroSpin = new QDoubleSpinBox;
@@ -12529,7 +13743,21 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
     panZeroSpin->setRange(0, 359);
     panZeroSpin->setSuffix(QString::fromUtf8("°"));
     panZeroSpin->setDecimals(1);
-    rigForm->addRow(tr("Aim — front of device (° from DS):"), panZeroSpin);
+    panZeroSpin->setToolTip(tr("Where its pan 0 points on stage, seen from above: 0 downstage, "
+                               "90 stage right, 180 upstage, 270 stage left. A setting of the rig, "
+                               "not a DMX value: drag the green arrow, or type it"));
+    rigForm->addRow(tr("Front of device:"), panZeroSpin);
+    /* The plot symbol's turn: the picture only (the blue arrow). Under the
+       front, with Match Front for the usual case: drawn pointing where the
+       light points. Filled in with the Place rows below. */
+    QWidget *symRow = new QWidget(aimBox);
+    symRow->setObjectName(QStringLiteral("fixtureSymbolTurnRow"));
+    QHBoxLayout *symLayout = new QHBoxLayout(symRow);
+    symLayout->setContentsMargins(0, 0, 0, 0);
+    QPushButton *matchFront = new QPushButton(tr("Match Front"), symRow);
+    matchFront->setObjectName(QStringLiteral("fixtureSymbolMatchFront"));
+    matchFront->setToolTip(tr("Turn the plot symbol to point where the front of the device does"));
+    rigForm->addRow(tr("Symbol turn:"), symRow);
     // A fixed light's elevation (Q100): shown with Pan for one, below.
     QDoubleSpinBox *aimDownSpin = new YokeTiltSpinBox;
     aimDownSpin->setObjectName(QStringLiteral("fixtureAimDown"));
@@ -12541,13 +13769,14 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
     lensSpin->setDecimals(1);
     lensSpin->setToolTip(tr("The beam angle its lens is zoomed to by hand, within what the "
                             "definition gives. Quick focus sets it too."));
-    rigForm->addRow(tr("Beam (lens set to):"), lensSpin);
+    beamForm->addRow(tr("Beam (lens set to):"), lensSpin);
 
     /* Masking: tape over the front of the light -- "tape off the bottom 15
        degrees". Cut from the beam (a laser's scan window) as seen from behind
        it; every view and Show Review reads it. A unit setting, kept with the
        show. */
     QDoubleSpinBox *maskSpin[4];
+    QWidget *maskRow = nullptr;      // beside the mask lens's room
     {
         static const char *const names[4] = { QT_TR_NOOP("Top"), QT_TR_NOOP("Bottom"),
                                               QT_TR_NOOP("Left"), QT_TR_NOOP("Right") };
@@ -12566,7 +13795,9 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
             rl->addWidget(new QLabel(tr(names[i])));
             rl->addWidget(maskSpin[i], 1);
         }
-        rigForm->addRow(tr("Masking (tape):"), row);
+        maskRow = row;
+        maskRow->setObjectName(QStringLiteral("fixtureMaskRow"));
+        beamForm->addRow(tr("Masking (tape):"), maskRow);
     }
     QComboBox *laserClassCb = new QComboBox;
     laserClassCb->setObjectName(QStringLiteral("fixtureLaserClass"));
@@ -12578,26 +13809,29 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
     laserClassCb->addItem(tr("Class 4"), 5);
     laserClassCb->setToolTip(tr("The laser's power class. Show Review treats 1, 2 and 3R reaching the "
                                 "audience as a note, 3B and 4 as a warning."));
-    rigForm->addRow(tr("Laser class:"), laserClassCb);
+    fields->insertBeforeDmx(tr("Laser class:"), laserClassCb);    // what it is, not where it points
 
     QDoubleSpinBox *panOffsetSpin = new QDoubleSpinBox;
+    panOffsetSpin->setObjectName(QStringLiteral("fixturePanOffset"));
     panOffsetSpin->setRange(-720, 720);   // 540° pan fixtures need up to ±270°; 720 gives headroom
     panOffsetSpin->setSuffix(QString::fromUtf8("°"));
     panOffsetSpin->setDecimals(1);
     panOffsetSpin->setToolTip(tr("Calibration offset added to every computed pan angle"));
-    rigForm->addRow(tr("Pan offset (cal):"), panOffsetSpin);
 
     QDoubleSpinBox *tiltOffsetSpin = new QDoubleSpinBox;
+    tiltOffsetSpin->setObjectName(QStringLiteral("fixtureTiltOffset"));
     tiltOffsetSpin->setRange(-360, 360);  // generous range for any tilt fixture
     tiltOffsetSpin->setSuffix(QString::fromUtf8("°"));
     tiltOffsetSpin->setDecimals(1);
     tiltOffsetSpin->setToolTip(tr("Calibration offset added to every computed tilt angle"));
-    rigForm->addRow(tr("Tilt offset (cal):"), tiltOffsetSpin);
 
     QCheckBox *panInvertCb = new QCheckBox(tr("Invert pan"));
+    panInvertCb->setObjectName(QStringLiteral("fixturePanInvert"));
     panInvertCb->setToolTip(tr("Reverse pan direction: use when increasing DMX physically moves\n"
-                               "the fixture the wrong way (mirrors the computed value around centre)"));
+                               "the fixture the wrong way (mirrors the computed value around centre).\n"
+                               "The dial's small purple arrow shows which way DMX up turns it."));
     QCheckBox *tiltInvertCb = new QCheckBox(tr("Invert tilt"));
+    tiltInvertCb->setObjectName(QStringLiteral("fixtureTiltInvert"));
     tiltInvertCb->setToolTip(tr("Reverse tilt direction: use when increasing DMX physically tilts\n"
                                 "the fixture the wrong way (mirrors the computed value around centre)"));
     QWidget *invertRow = new QWidget;
@@ -12607,7 +13841,91 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
     invertLayout->addSpacing(16);
     invertLayout->addWidget(tiltInvertCb);
     invertLayout->addStretch();
-    rigForm->addRow(tr("Direction:"), invertRow);
+
+    /* Which turn of its pan a head with more than 360 degrees works in, and
+       where that leaves the seam (PanTurn): stored with the head, changed
+       only here, by Show Review's fix or when the person moves it. Live
+       like every row; OK is one undo step, Cancel puts it back. */
+    /* Two lines: the turn and, short, where its seam is ("seam 40° clear of
+       the stage"), the whole of it on hover; then its buttons. */
+    QWidget *turnRow = new QWidget;
+    turnRow->setObjectName(QStringLiteral("fixturePanTurnRow"));
+    QVBoxLayout *turnLayout = new QVBoxLayout(turnRow);
+    turnLayout->setContentsMargins(0, 0, 0, 0);
+    turnLayout->setSpacing(2);
+    QHBoxLayout *turnSays = new QHBoxLayout;
+    turnSays->setContentsMargins(0, 0, 0, 0);
+    QLabel *turnLabel = new QLabel(turnRow);
+    turnLabel->setObjectName(QStringLiteral("fixturePanTurn"));
+    turnLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    QLabel *turnStage = new QLabel(turnRow);
+    turnStage->setObjectName(QStringLiteral("fixturePanTurnStage"));
+    turnStage->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    turnSays->addWidget(turnLabel);
+    turnSays->addWidget(turnStage, 1);
+    QHBoxLayout *turnBtns = new QHBoxLayout;
+    turnBtns->setContentsMargins(0, 0, 0, 0);
+    QPushButton *turnCentreBtn = new QPushButton(tr("Centre on Stage"), turnRow);
+    turnCentreBtn->setObjectName(QStringLiteral("fixturePanTurnCentre"));
+    turnCentreBtn->setToolTip(tr("Choose the turn that keeps the seam off the stage, with the most room. "
+                                 "A head over the stage, or one the stage already clears, keeps its "
+                                 "pan zero's turn."));
+    QPushButton *turnEarlierBtn = new QPushButton(tr("Earlier Turn"), turnRow);
+    turnEarlierBtn->setObjectName(QStringLiteral("fixturePanTurnEarlier"));
+    QPushButton *turnLaterBtn = new QPushButton(tr("Later Turn"), turnRow);
+    turnLaterBtn->setObjectName(QStringLiteral("fixturePanTurnLater"));
+    turnBtns->addWidget(turnCentreBtn);
+    turnBtns->addWidget(turnEarlierBtn);
+    turnBtns->addWidget(turnLaterBtn);
+    turnBtns->addStretch();
+    turnLayout->addLayout(turnSays);
+    turnLayout->addLayout(turnBtns);
+    rigForm->addRow(tr("Pan works around:"), turnRow);
+    auto refreshTurn = [this, fxId, turnLabel, turnStage, turnCentreBtn, turnEarlierBtn, turnLaterBtn]() {
+        const PanTurn::Info in = PanTurn::info(m_doc, fxId);
+        turnLabel->setText(PanTurn::worksAround(in));
+        const QString whole = PanTurn::stageText(in);
+        QString brief;
+        if (in.hasTurns && in.span.valid)
+        {
+            if (in.span.overStage)
+                brief = tr("over the stage");
+            else if (in.margin >= PanTurn::kClearDeg)
+                brief = tr("seam %1° clear of the stage").arg(qRound(in.margin));
+            else if (in.margin >= 0.0f)
+                brief = tr("seam only %1° clear of the stage").arg(qRound(in.margin));
+            else
+                brief = tr("seam on the stage");
+        }
+        turnStage->setText(brief.isEmpty() ? QString() : QStringLiteral("\u00b7 ") + brief);
+        turnStage->setStyleSheet(in.crossesSeam() ? QStringLiteral("color:#e0a040;") : QString());
+        turnStage->setToolTip(whole);
+        turnLabel->setToolTip(whole);
+        turnCentreBtn->setEnabled(in.hasTurns && in.proposal != in.turn);
+        turnEarlierBtn->setEnabled(in.hasTurns && in.turn > in.lowest);
+        turnLaterBtn->setEnabled(in.hasTurns && in.turn < in.highest);
+        /* Said by where the seam goes, which is true for a head standing,
+           hung or inverted alike ("lower on the channel" was not). */
+        AimSolver::Frame tf;
+        if (in.hasTurns && AimSolver::frameFor(m_doc, fxId, tf))
+        {
+            auto where = [&](int k) {
+                const float b = PanTurn::seamBearing(tf, k);
+                return tr("Turn %1: the seam goes to %2\302\260 %3").arg(k)
+                    .arg(qRound(b) % 360).arg(PanTurn::bearingName(b));
+            };
+            turnEarlierBtn->setToolTip(in.turn > in.lowest ? where(in.turn - 1)
+                                                           : tr("It is on its earliest turn"));
+            turnLaterBtn->setToolTip(in.turn < in.highest ? where(in.turn + 1)
+                                                          : tr("It is on its latest turn"));
+        }
+    };
+    refreshTurn();
+    // Pan zero, offsets, its place: the seam and the stage's room follow.
+    connect(m_props, &MonitorProperties::rigPropsChanged, turnRow, [fxId, refreshTurn](quint32 f) {
+        if (f == fxId)
+            refreshTurn();
+    });
 
     // Test Orientation controls — mode selector + target combo + toggle button
     QWidget *testRowWidget = new QWidget;
@@ -12633,15 +13951,18 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
                               "adjust offsets/panZero until it tracks the target correctly."));
     // Target picker — only visible when mode == 2
     QComboBox *testTargetCb = new QComboBox;
+    testTargetCb->setObjectName(QStringLiteral("testTarget"));
     for (StageTarget *t : m_props->stageTargets())
         testTargetCb->addItem(t->name(), t->id());
     testTargetCb->setVisible(false);
     QPushButton *testBtn = new QPushButton(tr("Test"));
+    testBtn->setObjectName(QStringLiteral("fixtureTest"));
     testBtn->setCheckable(true);
     testBtn->setToolTip(tr("While checked, overrides fixture DMX with the selected test pose.\n"
                            "Changes to panZeroDir and offsets take effect immediately.\n"
                            "Blacks out all other fixtures while active."));
     QPushButton *locateBtn = new QPushButton(tr("Locate"));
+    locateBtn->setObjectName(QStringLiteral("fixtureLocate"));
     locateBtn->setToolTip(tr("Flash this fixture at full intensity 3 times to identify it on the rig.\n"
                              "Works in any running scene without affecting other fixtures."));
     // Both drive real DMX at the fixture's address, which a staged fixture
@@ -12657,19 +13978,62 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
     testRowLayout->addWidget(testModeCb, 1);
     testRowLayout->addWidget(testTargetCb, 1);
     testRowLayout->addWidget(testBtn);
-    rigForm->addRow(tr("Test orientation:"), testRowWidget);
 
-    // Locate (flash-to-identify) is useful for ANY fixture, not just movers —
-    // an LED bar/wash has no orientation to test but still needs identifying
-    // on the rig. Kept as its own row, separate from Test Orientation (which
-    // is hidden entirely below for a non-mover, since Pan/Tilt-only controls
-    // mean nothing without them) so Locate stays visible regardless.
-    QWidget *locateRowWidget = new QWidget;
-    QHBoxLayout *locateRowLayout = new QHBoxLayout(locateRowWidget);
-    locateRowLayout->setContentsMargins(0, 0, 0, 0);
-    locateRowLayout->addWidget(locateBtn);
-    locateRowLayout->addStretch();
-    rigForm->addRow(tr("Identify:"), locateRowWidget);
+    /* Find it: Locate, and the device's own Identify and Reset (added
+       below, when its definition has them), on one row under DMX on
+       Fixture -- each talks to the device at that address, and all three
+       need it patched. Locate is for ANY fixture, not just movers: an LED
+       bar has no orientation to test but still needs finding on the rig. */
+    QWidget *findRow = new QWidget(fixtureBox);
+    findRow->setObjectName(QStringLiteral("fixtureFindItRow"));
+    QHBoxLayout *findLayout = new QHBoxLayout(findRow);
+    findLayout->setContentsMargins(0, 0, 0, 0);
+    findLayout->addWidget(locateBtn);
+    findLayout->addStretch();
+    fields->insertAfterDmx(tr("Find it:"), findRow);
+
+    /* Calibrate (AimShade): calibration, direction and the test pose,
+       folded by default, the fold remembered; folded, a line says what in
+       it is not at its default. */
+    AimShade shade;
+    shade.form = calForm;
+    {
+        QWidget *moreRow = new QWidget;
+        moreRow->setObjectName(QStringLiteral("fixtureAimMoreRow"));
+        QHBoxLayout *ml = new QHBoxLayout(moreRow);
+        ml->setContentsMargins(0, 0, 0, 0);
+        shade.toggle = new QToolButton(moreRow);
+        shade.toggle->setObjectName(QStringLiteral("fixtureAimMore"));
+        shade.toggle->setText(tr("Calibrate"));
+        shade.toggle->setCheckable(true);
+        shade.toggle->setAutoRaise(true);
+        shade.toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        shade.toggle->setToolTip(tr("Pan and tilt calibration, direction and the test pose: set once at "
+                                    "the focus call. Test, see it go the wrong way, flip it, test again"));
+        {
+            QSettings st;
+            const QVariant open = st.contains(QLatin1String(kFixturePropertiesCalibrate))
+                ? st.value(QLatin1String(kFixturePropertiesCalibrate))
+                : st.value(QLatin1String(kFixturePropertiesMoreWas), false);     // More's, before
+            shade.toggle->setChecked(open.toBool());
+        }
+        shade.summary = new QLabel(moreRow);
+        shade.summary->setObjectName(QStringLiteral("fixtureAimMoreSummary"));
+        ml->addWidget(shade.toggle);
+        ml->addWidget(shade.summary, 1);
+        ml->addStretch(0);          // unfolded (no summary), Calibrate stays at the left
+        ml->setAlignment(shade.toggle, Qt::AlignLeft);
+        calForm->addRow(moreRow);
+    }
+    for (const auto &r : { std::make_pair(tr("Pan offset (cal):"), static_cast<QWidget *>(panOffsetSpin)),
+                           std::make_pair(tr("Tilt offset (cal):"), static_cast<QWidget *>(tiltOffsetSpin)),
+                           std::make_pair(tr("Direction:"), invertRow),
+                           std::make_pair(tr("Test orientation:"), testRowWidget) })
+    {
+        r.second->setProperty("fixtureAimShade", true);    // Monitor::revealFixtureEditorRow()
+        calForm->addRow(r.first, r.second);
+        shade.rows << r.second;
+    }
 
     connect(testModeCb, QOverload<int>::of(&QComboBox::currentIndexChanged), [&](int) {
         testTargetCb->setVisible(testModeCb->currentData().toInt() == 2);
@@ -12687,7 +14051,7 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
                 || (fxi->fixtureDef() != nullptr && fxi->fixtureDef()->type() == QLCFixtureDef::Laser));
         laserClassCb->setCurrentIndex(qMax(0, laserClassCb->findData(rp.laserClass)));
         laserClassCb->setVisible(isLaserUnit);
-        if (QWidget *lbl = rigForm->labelForField(laserClassCb))
+        if (QWidget *lbl = fixtureForm->labelForField(laserClassCb))
             lbl->setVisible(isLaserUnit);
     }
     panZeroSpin->setValue(double(rp.panZeroDir));
@@ -12727,10 +14091,15 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
     const bool isMover = (hasPanCh || hasTiltCh);
     const bool isStrip = isLinearFixture(fxi);
 
-    auto hideRow = [rigForm](QWidget *w) {
+    const QList<QFormLayout *> aimForms = { rigForm, beamForm, calForm, posForm };
+    auto hideRow = [aimForms, &shade](QWidget *w) {
         if (!w) return;
+        if (shade.rows.contains(w))
+            shade.notForThisOne.insert(w);      // not unfolded by Calibrate
         w->setVisible(false);
-        if (QWidget *l = rigForm->labelForField(w)) l->setVisible(false);
+        for (QFormLayout *f : aimForms)
+            if (QWidget *l = f->labelForField(w))
+                l->setVisible(false);
     };
 
     // Height offset only makes sense on a truss / bar / tower mount.
@@ -12740,9 +14109,14 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
     // Aim (pan-zero / front of device) applies to movers AND fixed beams (their
     // facing); a strip uses Face+Angle instead. Pan/tilt CAL + Test are movers-only.
     if (isStrip) hideRow(panZeroSpin);
+    // What Front of device is, said where it is set: for a head with pan.
+    if (!hasPanCh || isStrip) hideRow(aimExplainer);
     if (!isMover)
     { hideRow(panOffsetSpin); hideRow(tiltOffsetSpin);
       hideRow(invertRow); hideRow(testRowWidget); }
+    // A turn to choose only with more than one turn of pan.
+    if (!hasPanCh || !PanTurn::info(m_doc, fxId).hasTurns)
+        hideRow(turnRow);
     /* A fixed light (a par on its yoke) is aimed by a bearing and an
        elevation (Q100); a moving head's Aim is its pan home instead. */
     const bool fixedLight = !isMover && !isStrip;
@@ -12764,17 +14138,75 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
     const bool pixelString = WledFixture::isPixelString(fxi);
     if (pixelString)
     {
-        rigBox->setTitle(tr("Mount"));
+        // Nothing on Aim & Beam is a string's: no tab (its height offset is on Place).
+        tabs.setShown(QStringLiteral("aim"), false);
         for (QWidget *w : std::initializer_list<QWidget *>{ panZeroSpin, aimDownSpin, lensSpin,
-                                                           maskSpin[0]->parentWidget(), laserClassCb,
+                                                           maskSpin[0]->parentWidget(), aimExplainer,
                                                            panOffsetSpin, tiltOffsetSpin, invertRow,
-                                                           testRowWidget })
+                                                           turnRow, testRowWidget })
             hideRow(w);
+        laserClassCb->setVisible(false);
+        if (QWidget *lbl = fixtureForm->labelForField(laserClassCb))
+            lbl->setVisible(false);
     }
     bool aimTouched = rp.fixedAim;
     bool lensTouched = false;
 
-    vl->addWidget(rigBox);
+    // Calibrate's summary: what in it is not at its default, for the rows it has.
+    shade.changed = [&shade, panOffsetSpin, tiltOffsetSpin, panInvertCb, tiltInvertCb, testBtn,
+                     invertRow, testRowWidget]() {
+        auto has = [&shade](QWidget *w) { return !shade.notForThisOne.contains(w); };
+        QStringList bits;
+        if (has(panOffsetSpin) && !qFuzzyIsNull(panOffsetSpin->value()))
+            bits << tr("pan cal %1°").arg(panOffsetSpin->value(), 0, 'f', 1);
+        if (has(tiltOffsetSpin) && !qFuzzyIsNull(tiltOffsetSpin->value()))
+            bits << tr("tilt cal %1°").arg(tiltOffsetSpin->value(), 0, 'f', 1);
+        if (has(invertRow) && panInvertCb->isChecked())
+            bits << tr("pan inverted");
+        if (has(invertRow) && tiltInvertCb->isChecked())
+            bits << tr("tilt inverted");
+        if (has(testRowWidget) && testBtn->isChecked())
+            bits << tr("testing");
+        return bits.join(QStringLiteral(" \u00b7 "));
+    };
+    {
+        QStringList inside;
+        if (!shade.notForThisOne.contains(panOffsetSpin))
+            inside << tr("calibration");
+        if (!shade.notForThisOne.contains(invertRow))
+            inside << tr("direction");
+        if (!shade.notForThisOne.contains(testRowWidget))
+            inside << tr("test pose");
+        shade.inside = inside.join(QStringLiteral(", "));
+    }
+    shade.apply();
+    connect(shade.toggle, &QToolButton::toggled, &dlg, [&shade, &dlg](bool open) {
+        shade.apply();
+        if (open)
+            growToShowPage(dlg, dlg.findChild<QScrollArea *>(QStringLiteral("fixturePropertiesScroll-aim")));
+    });
+    connect(shade.toggle, &QToolButton::clicked, &dlg, [](bool open) {
+        QSettings st;
+        st.setValue(QLatin1String(kFixturePropertiesCalibrate), open);   // the person's fold
+        st.remove(QLatin1String(kFixturePropertiesMoreWas));
+    });
+    for (QDoubleSpinBox *sp : { panOffsetSpin, tiltOffsetSpin })
+        connect(sp, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, [&shade](double) { shade.apply(); });
+    for (QAbstractButton *b : std::initializer_list<QAbstractButton *>{ panInvertCb, tiltInvertCb, testBtn })
+        connect(b, &QAbstractButton::toggled, &dlg, [&shade](bool) { shade.apply(); });
+
+    /* The Tab key in the order Aim & Beam's rows read: up front, then
+       Calibrate's. */
+    {
+        QList<QWidget *> order = { panZeroSpin, matchFront, aimDownSpin,
+                                   turnCentreBtn, turnEarlierBtn, turnLaterBtn, lensSpin };
+        for (int i = 0; i < 4; ++i)
+            order << maskSpin[i];
+        order << shade.toggle << panOffsetSpin << tiltOffsetSpin << panInvertCb << tiltInvertCb
+              << testModeCb << testTargetCb << testBtn;
+        for (int i = 1; i < order.size(); ++i)
+            QWidget::setTabOrder(order.at(i - 1), order.at(i));
+    }
 
     // --- Test orientation DMX source (owned by shared_ptr; cleaned up when dialog closes) ---
     const quint32 fxId_dlg = fxId;
@@ -12974,22 +14406,93 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
     });
     for (int i = 0; i < 4; ++i)
         connect(maskSpin[i], QOverload<double>::of(&QDoubleSpinBox::valueChanged), [&](double){ liveRigUpdate(); });
+    /* The mask lens: the beam seen from behind with the tape on it, in the
+       room beside Beam and Masking. The four Masking boxes drive it, and
+       dragging a band's edge sets them (applied live like a typed value;
+       Cancel puts them back). A laser shows its scan window instead. */
+    if (QWidget *lensSlot = aimBox->findChild<QWidget *>(QStringLiteral("fixtureMaskLensSlot")))
+    {
+        MaskLensWidget *maskLens = new MaskLensWidget(lensSlot);
+        maskLens->setObjectName(QStringLiteral("fixtureMaskLens"));
+        lensSlot->layout()->addWidget(maskLens);
+        const bool laserLens = fxi != nullptr && fxi->fixtureMode() != nullptr
+            && (fxi->fixtureMode()->physical().emission() == QLCPhysical::LaserEmission
+                || (fxi->fixtureDef() != nullptr && fxi->fixtureDef()->type() == QLCFixtureDef::Laser));
+        auto showLens = [lensSpin, lensByHand, laserLens, fxi, maskLens]() {
+            if (laserLens && fxi != nullptr && fxi->fixtureMode() != nullptr)
+            {
+                double h = 40.0, v = 40.0;
+                LightRays::laserWindow(fxi->fixtureMode()->physical(), h, v);
+                maskLens->setScanWindow(h, v);
+                return;
+            }
+            double angle = lensByHand ? lensSpin->value() : 0.0;
+            if (angle <= 0.0 && fxi != nullptr)
+                angle = fxi->effectiveLens().lensMax;       // the widest its definition gives
+            maskLens->setLensAngle(angle > 0.0 ? angle : 30.0);
+        };
+        auto showMask = [maskSpin, maskLens]() {
+            maskLens->setMask(float(maskSpin[0]->value()), float(maskSpin[1]->value()),
+                              float(maskSpin[2]->value()), float(maskSpin[3]->value()));
+        };
+        showLens();
+        showMask();
+        connect(lensSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), maskLens,
+                [showLens](double) { showLens(); });
+        for (int i = 0; i < 4; ++i)
+            connect(maskSpin[i], QOverload<double>::of(&QDoubleSpinBox::valueChanged), maskLens,
+                    [showMask](double) { showMask(); });
+        connect(maskLens, &MaskLensWidget::maskChanged, &dlg,
+                [&, maskSpin](float t, float b, float l, float r) {
+            const float v[4] = { t, b, l, r };
+            for (int i = 0; i < 4; ++i)
+            {
+                const QSignalBlocker blocker(maskSpin[i]);
+                maskSpin[i]->setValue(double(v[i]));
+            }
+            liveRigUpdate();
+        });
+        lensSlot->setVisible(!maskRow->isHidden());       // where the Masking row is
+    }
     connect(laserClassCb, QOverload<int>::of(&QComboBox::currentIndexChanged), [&](int){ liveRigUpdate(); });
     connect(panOffsetSpin,  QOverload<double>::of(&QDoubleSpinBox::valueChanged), [&](double){ liveRigUpdate(); });
     connect(tiltOffsetSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), [&](double){ liveRigUpdate(); });
     connect(panInvertCb,    &QCheckBox::toggled, [&](bool) { liveRigUpdate(); });
     connect(tiltInvertCb,   &QCheckBox::toggled, [&](bool) { liveRigUpdate(); });
+    // The turn: live (running looks re-solve), in the dialog's undo step.
+    bool turnTouched = false, posTyped = false;
+    auto turnTo = [&](int turn) {
+        turnTouched = true;
+        if (PanTurn::setTurn(m_doc, fxId_dlg, turn))
+        {
+            flushSceneCaches();
+            refreshTest();
+        }
+    };
+    // A live head (Operate, or a running look) moves now: said first (M3).
+    connect(turnCentreBtn, &QPushButton::clicked, [&]() {
+        if (confirmLiveTurn(m_doc, &dlg, { fxId_dlg }, turnCentreBtn->text()))
+            turnTo(PanTurn::proposal(m_doc, fxId_dlg));
+    });
+    connect(turnEarlierBtn, &QPushButton::clicked, [&]() {
+        if (confirmLiveTurn(m_doc, &dlg, { fxId_dlg }, turnEarlierBtn->text()))
+            turnTo(m_props->fixtureRigProps(fxId_dlg).panTurn - 1);
+    });
+    connect(turnLaterBtn, &QPushButton::clicked, [&]() {
+        if (confirmLiveTurn(m_doc, &dlg, { fxId_dlg }, turnLaterBtn->text()))
+            turnTo(m_props->fixtureRigProps(fxId_dlg).panTurn + 1);
+    });
 
-    // Position & Orientation  (placed above Rig Assignment, per user request).
-    // Spinboxes on the left, live facing preview on the right to save height.
-    QGroupBox *posBox = new QGroupBox(tr("Position && Orientation"), &dlg);
-    QHBoxLayout *posRow = new QHBoxLayout(posBox);
-    QFormLayout *posForm = new QFormLayout;
-    posRow->addLayout(posForm, 1);
+    /* Place: X and Y on the plot, where that puts it on stage, then (from
+       FixtureFields, already in posForm) what holds it and how it sits, and
+       its height offset. Its symbol's turn and the live facing dial are on
+       Aim & Beam, beside Front of device. */
+    int placeAt = 0;
     // X / Y on the plot, as every length is entered (Settings > Units); the
     // grid's size is in its own cells.
     const double gridToDisp_fx = double(m_props->gridUnitMetres()) * toDisp_fx;
-    QDoubleSpinBox *xSpin = new FeetInchesSpinBox(isFeet_fx);
+    FeetInchesSpinBox *xSpin = new FeetInchesSpinBox(isFeet_fx);
+    xSpin->setFitsEveryValue(true);   // its whole value, as a Mac's form keeps it at its size
     xSpin->setObjectName(QStringLiteral("fixtureX"));
     xSpin->setMaximum(m_graphicsView->gridSize().width() * gridToDisp_fx);
     xSpin->setSingleStep(0.1);
@@ -12999,35 +14502,18 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
     const QPointF plotPos = fxItem != nullptr ? fxItem->realPosition()
                                               : QPointF(stored.m_position.x(), stored.m_position.y());
     xSpin->setValue(plotPos.x() * toDisp_fx / 1000.0);
-    posForm->addRow(tr("X:"), xSpin);
+    posForm->insertRow(placeAt++, tr("X:"), xSpin);
 
-    QDoubleSpinBox *ySpin = new FeetInchesSpinBox(isFeet_fx);
+    FeetInchesSpinBox *ySpin = new FeetInchesSpinBox(isFeet_fx);
+    ySpin->setFitsEveryValue(true);   // its whole value, as a Mac's form keeps it at its size
     ySpin->setObjectName(QStringLiteral("fixtureY"));
     ySpin->setMaximum(m_graphicsView->gridSize().height() * gridToDisp_fx);
     ySpin->setSingleStep(0.1);
     ySpin->setValue(plotPos.y() * toDisp_fx / 1000.0);
-    posForm->addRow(tr("Y:"), ySpin);
+    posForm->insertRow(placeAt++, tr("Y:"), ySpin);
 
-    QSpinBox *rotSpin = new QSpinBox;
-    rotSpin->setRange(0, 359);
-    rotSpin->setSuffix(QString::fromUtf8("°"));
-    rotSpin->setValue(fxItem != nullptr ? int(fxItem->rotation()) : int(stored.m_rotation.y()));
-    posForm->addRow(tr("Icon rotation (visual):"), rotSpin);
-    if (fxItem == nullptr)
-    {
-        const QString why = tr("Not on the plot: place it in the Lighting Studio to set this");
-        for (QWidget *w : std::initializer_list<QWidget *>{ xSpin, ySpin, rotSpin })
-        {
-            w->setEnabled(false);
-            w->setToolTip(why);
-        }
-        QLabel *offPlot = new QLabel(tr("<i>Not on the plot.</i>"), posBox);
-        offPlot->setObjectName(QStringLiteral("fixtureNotOnPlot"));
-        offPlot->setToolTip(why);
-        posForm->addRow(QString(), offPlot);
-    }
-
-    /* Where the fixture actually ENDS UP, in stage coordinates.
+    /* Where the fixture actually ENDS UP, in stage coordinates: one compact
+       read-only line under X / Y.
      *
        X / Y above are the fixture's own plot XY, which for a
        MOUNTED fixture is not where it is: the position is derived from the
@@ -13037,29 +14523,58 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
 
        Read-only on purpose: for a mounted fixture the answer belongs to the
        mount, and editing it here would just be overwritten. */
-    QLabel *stagePosLbl = new QLabel(&dlg);
+    QLabel *stagePosLbl = new QLabel(posBox);
+    stagePosLbl->setObjectName(QStringLiteral("fixtureStagePosition"));
     stagePosLbl->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    stagePosLbl->setStyleSheet(QStringLiteral("color:#8a8e99;"));
+    stagePosLbl->setToolTip(tr("Where it is on stage (X across, Y deep, Z up). Read-only: on a "
+                               "truss, pipe or tower its mount decides it"));
     refreshStagePos = [this, stagePosLbl, fxId_dlg]() {
         const QVector3D w = fixtureWorldCentre(m_doc, fxId_dlg);    // metres
-        stagePosLbl->setText(tr("X %1   Y %2   Z %3")
+        stagePosLbl->setText(tr("On stage: X %1   Y %2   Z %3")
                              .arg(MeasurementUnits::formatMetres(double(w.x())),
                                   MeasurementUnits::formatMetres(double(w.y())),
                                   MeasurementUnits::formatMetres(double(w.z()))));
     };
     refreshStagePos();
-    posForm->addRow(tr("Stage position:"), stagePosLbl);
+    posForm->insertRow(placeAt++, QString(), stagePosLbl);
 
-    // A linear fixture (strip / bar / tape) is oriented by its Face and Angle
-    // (the Fixture rows above) — not an icon rotation.
-    if (isStrip)
+    QSpinBox *rotSpin = new QSpinBox(symRow);
+    rotSpin->setObjectName(QStringLiteral("fixtureIconRotation"));
+    rotSpin->setRange(0, 359);
+    rotSpin->setSuffix(QString::fromUtf8("°"));
+    rotSpin->setToolTip(tr("Turns the plot symbol only (the blue arrow) -- the picture, never the aim. "
+                           "Drag the dial's box round, or Match Front"));
+    rotSpin->setValue(fxItem != nullptr ? int(fxItem->rotation()) : int(stored.m_rotation.y()));
+    symLayout->insertWidget(0, rotSpin, 1);
+    symLayout->addWidget(matchFront);
+    QWidget::setTabOrder(panZeroSpin, rotSpin);
+    QWidget::setTabOrder(rotSpin, matchFront);
+    connect(matchFront, &QPushButton::clicked, &dlg, [panZeroSpin, rotSpin]() {
+        rotSpin->setValue(qRound(panZeroSpin->value()) % 360);
+    });
+    if (fxItem == nullptr)
     {
-        rotSpin->setVisible(false);
-        if (QWidget *l = posForm->labelForField(rotSpin)) l->setVisible(false);
+        const QString why = tr("Not on the plot: place it in the Lighting Studio to set this");
+        for (QWidget *w : std::initializer_list<QWidget *>{ xSpin, ySpin, rotSpin, matchFront })
+        {
+            w->setEnabled(false);
+            w->setToolTip(why);
+        }
+        QLabel *offPlot = new QLabel(tr("<i>Not on the plot.</i>"), posBox);
+        offPlot->setObjectName(QStringLiteral("fixtureNotOnPlot"));
+        offPlot->setToolTip(why);
+        posForm->insertRow(placeAt++, QString(), offPlot);
     }
 
+    // A linear fixture (strip / bar / tape) is oriented by its Face and Angle
+    // (the Place rows) — not a symbol turn.
+    if (isStrip)
+        hideRow(symRow);
+
     // Live facing preview: how this fixture's orientation reads on the 2D stage
-    // once saved. Reflects the Rig-Assignment pan-zero direction below (and the
-    // icon Rotation) as they change.
+    // once saved, at the left of Aim & Beam beside the rows it draws. Follows
+    // Front of device and Symbol turn as they change, and sets them.
     {
         const bool hasPanFx = fxi &&
             fxi->channelNumber(QLCChannel::Pan, QLCChannel::MSB, 0) != QLCChannel::invalid();
@@ -13067,7 +14582,7 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
         if (fxi && fxi->fixtureMode() && fxi->effectiveBeam().panMax > 0)
             panMaxFx = float(fxi->effectiveBeam().panMax);
 
-        FacingPreviewWidget *preview = new FacingPreviewWidget(posBox);
+        FacingPreviewWidget *preview = new FacingPreviewWidget(aimBox);
         preview->setObjectName(QStringLiteral("fixtureFacingPreview"));
         preview->setHasPan(hasPanFx);
         preview->setPanMax(panMaxFx);
@@ -13086,34 +14601,50 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
         connect(fields, &FixtureFields::edited, preview, [this, preview, fxId_dlg]() {
             preview->setThrow(fixedPreviewThrow(m_doc, fxId_dlg));
         });
-        posRow->addWidget(preview, 0, Qt::AlignTop);
-
-        // The pan-zero control lives in the Rig Assignment block below; keep the
-        // preview in lock-step with it and with the icon Rotation field.
+        // Keep the preview in lock-step with Front of device and Symbol turn.
         connect(panZeroSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
                 preview, &FacingPreviewWidget::setFacing);
         /* Its green arrow's head drags round to point it: the field follows,
            and the rest as if it were typed (the dialog is one undo step). A
-           strip or a string is aimed by its Face, not this. */
+           strip or a string is aimed by its Face, not this. The symbol's
+           box turns Symbol turn the same way, for one on the plot. */
         if (!isStrip && !pixelString)
             preview->setTurnable([panZeroSpin](double deg) { panZeroSpin->setValue(deg); });
+        const bool symbolTurns = fxItem != nullptr && !isStrip && !pixelString;
+        if (symbolTurns)
+            preview->setSymbolTurnable([rotSpin](double deg) { rotSpin->setValue(qRound(deg) % 360); });
         connect(rotSpin, QOverload<int>::of(&QSpinBox::valueChanged),
                 [preview](int v) { preview->setIconRotation(v); });
+        /* A head with pan: its seam (the red cross) and which way DMX up
+           turns it (Invert pan and hung/standing flip it), from the rig as
+           it is now -- every row here writes it live. */
+        if (hasPanFx)
+        {
+            auto marks = [this, preview, fxId_dlg]() {
+                const PanTurn::Info in = PanTurn::info(m_doc, fxId_dlg);
+                preview->setSeam(in.valid ? double(in.seam) : -1.0);
+                AimSolver::Frame fr;
+                if (AimSolver::frameFor(m_doc, fxId_dlg, fr))
+                    preview->setPanSense(fr.panInvert != fr.floorMounted ? -1 : 1);
+                else
+                    preview->setPanSense(0);
+            };
+            marks();
+            connect(m_props, &MonitorProperties::rigPropsChanged, preview, [marks, fxId_dlg](quint32 f) {
+                if (f == fxId_dlg)
+                    marks();
+            });
+        }
+        QWidget *dialCol = facingDialColumn(aimBox, preview, hasPanFx, symbolTurns);
+        aimTop->insertWidget(0, dialCol, 0, Qt::AlignTop);
+        // A string: where it is, not which way it faces.
+        if (pixelString)
+            dialCol->setVisible(false);
     }
 
     // A string: where it is, not which way it faces.
     if (pixelString)
-    {
-        posBox->setTitle(tr("Position"));
-        rotSpin->setVisible(false);
-        if (QWidget *l = posForm->labelForField(rotSpin)) l->setVisible(false);
-        if (QWidget *pv = posBox->findChild<QWidget *>(QStringLiteral("fixtureFacingPreview")))
-            pv->setVisible(false);
-    }
-
-    // Insert the Position & Orientation box directly above Rig Assignment.
-    const int rigIdx = vl->indexOf(rigBox);
-    vl->insertWidget(rigIdx >= 0 ? rigIdx : vl->count(), posBox);
+        hideRow(symRow);
 
     // A Fixture-row edit: running scenes recompute, the stage position and a
     // running test follow.
@@ -13131,7 +14662,7 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
         refreshStagePos();
     });
 
-    // Live, like every rig dialog: position, icon rotation, height offset.
+    // Live, like every rig dialog: position, symbol turn, height offset.
     auto applyPosition = [&]() {
         if (fxItem == nullptr)
             return;
@@ -13139,10 +14670,111 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
         fxItem->setPos(m_graphicsView->realPositionToPixels(newPos.x(), newPos.y()));
         fxItem->setRealPosition(newPos);
         m_props->setFixturePosition(fxId_dlg, 0, 0, QVector3D(newPos.x(), newPos.y(), 0));
+        posTyped = true;
         refreshStagePos();
     };
     for (QDoubleSpinBox *sp : { xSpin, ySpin })
         connect(sp, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, [&](double) { applyPosition(); });
+    /* The plan map: the stage seen from above in the room beside the Place
+       rows, with the fixture on it. X / Y here count from the plot's own
+       corner (world 0, 0: what the plot stores), not from the ruler's
+       origin, so the map counts from there too (PlanMapWidget::setOrigin).
+       Dragging the dot sets X / Y (live; Cancel puts them back); typing in
+       them moves the dot. On a truss, pipe or tower the mount decides where
+       it is, so the map shows where it really is and says so rather than
+       take a drag. Room is left in the slot for a mount view. */
+    if (QWidget *viewSlot = posBox->findChild<QWidget *>(QStringLiteral("fixturePlaceViewSlot")))
+    {
+        PlanMapWidget *planMap = new PlanMapWidget(viewSlot);
+        planMap->setObjectName(QStringLiteral("planMap"));
+        planMap->setFromProperties(m_props);
+        planMap->setOrigin(QPointF(0, 0));
+        /* The mount view (MountInSituView: the fixture on its truss, pipe or
+           tower, with its height offset) shares the slot's one picture area:
+           the two together do not fit a laptop's Place tab. A fixture on a
+           structure opens on its mount; "Plan | On Its Mount" switches. Not
+           on a structure the view has nothing to say, so the switch is gone
+           and the map has the room. */
+        MountInSituView *mountView = new MountInSituView(m_doc, fxId_dlg, viewSlot);
+        mountView->setObjectName(QStringLiteral("fixtureMountView"));
+        QWidget *switchRow = new QWidget(viewSlot);
+        switchRow->setObjectName(QStringLiteral("fixturePlaceViewSwitch"));
+        QHBoxLayout *switchLay = new QHBoxLayout(switchRow);
+        switchLay->setContentsMargins(0, 0, 0, 0);
+        switchLay->setSpacing(0);
+        QPushButton *planBtn = new QPushButton(tr("Plan"), switchRow);
+        planBtn->setObjectName(QStringLiteral("fixtureViewPlan"));
+        QPushButton *mountBtn = new QPushButton(tr("On Its Mount"), switchRow);
+        mountBtn->setObjectName(QStringLiteral("fixtureViewMount"));
+        for (QPushButton *b : { planBtn, mountBtn })
+        {
+            b->setCheckable(true);
+            b->setAutoExclusive(true);
+            switchLay->addWidget(b);
+        }
+        QVBoxLayout *slotLay = qobject_cast<QVBoxLayout *>(viewSlot->layout());
+        slotLay->addWidget(switchRow);
+        slotLay->addWidget(mountView);
+        slotLay->addWidget(planMap);
+        auto showPicture = [planMap, mountView, planBtn, mountBtn, switchRow]() {
+            const bool mounted = mountView->isMounted();
+            switchRow->setVisible(mounted);
+            const bool wantMount = mounted && mountBtn->isChecked();
+            mountView->setVisible(wantMount);
+            planMap->setVisible(!wantMount);
+            planBtn->setChecked(!wantMount);
+        };
+        mountBtn->setChecked(mountView->isMounted());
+        planBtn->setChecked(!mountView->isMounted());
+        connect(planBtn, &QPushButton::clicked, mountView, showPicture);
+        connect(mountBtn, &QPushButton::clicked, mountView, showPicture);
+        showPicture();
+        // Whatever on Place changes (its rows, X / Y, a live rig update): redraw it.
+        auto refreshMount = [mountView, showPicture, mountBtn, planBtn]() {
+            const bool was = mountView->isMounted();
+            mountView->refresh();
+            if (mountView->isMounted() && !was)
+                mountBtn->setChecked(true);         // just put on a structure: show it
+            if (!mountView->isMounted())
+                planBtn->setChecked(true);
+            showPicture();
+        };
+        connect(m_props, &MonitorProperties::rigPropsChanged, mountView, [refreshMount, fxId_dlg](quint32 f) {
+            if (f == fxId_dlg)
+                refreshMount();
+        });
+        connect(fields, &FixtureFields::edited, mountView, [refreshMount]() { refreshMount(); });
+        auto refreshMap = [=, this]() {
+            const FixtureRigProps now = m_props->fixtureRigProps(fxId_dlg);
+            const bool held = now.trussId != Truss::invalidId() || now.pipeId != Pipe::invalidId()
+                || now.towerId != Tower::invalidId();
+            if (fxItem == nullptr)
+                planMap->setEditable(false, tr("Not on the plot: place it in the Lighting Studio"));
+            else if (held)
+                planMap->setEditable(false, tr("On its mount: its position follows what holds it"));
+            else
+                planMap->setEditable(true);
+            if (held)
+            {
+                const QVector3D w = fixtureWorldCentre(m_doc, fxId_dlg);      // metres
+                planMap->setPosition(double(w.x()) * 1000.0, double(w.y()) * 1000.0);
+            }
+            else
+            {
+                planMap->setPosition(xSpin->value() * fromDisp_fx * 1000.0,
+                                     ySpin->value() * fromDisp_fx * 1000.0);
+            }
+        };
+        refreshMap();
+        for (QDoubleSpinBox *sp : { xSpin, ySpin })
+            connect(sp, QOverload<double>::of(&QDoubleSpinBox::valueChanged), planMap,
+                    [refreshMap, refreshMount](double) { refreshMap(); refreshMount(); });
+        connect(fields, &FixtureFields::edited, planMap, [refreshMap]() { refreshMap(); });
+        connect(planMap, &PlanMapWidget::positionChanged, &dlg, [=](double xMm, double yMm) {
+            xSpin->setValue(xMm / 1000.0 * toDisp_fx);       // each applies live, like a typed value
+            ySpin->setValue(yMm / 1000.0 * toDisp_fx);
+        });
+    }
     connect(rotSpin, QOverload<int>::of(&QSpinBox::valueChanged), &dlg, [&](int v) {
         if (fxItem == nullptr)
             return;
@@ -13172,7 +14804,9 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
     };
     connect(nameEdit, &QLineEdit::editingFinished, &dlg, [&]() { applyName(); });
 
-    // DMX Controls: Reset button (sends the fixture's Reset capability value)
+    /* Find it's Identify and Reset: the device's own (its Maintenance
+       channel's Identify / Reset values), beside Locate -- only when its
+       definition has them (UX-23). */
     if (fxi && fxi->fixtureMode())
     {
         // Find the first Maintenance channel that has a Reset capability
@@ -13199,17 +14833,29 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
             }
         }
 
+        /* Like Locate, they drive DMX at its address: none for a staged
+           fixture, and said why in the same words. */
+        const QString refusal = !fxi->isPatched()
+            ? tr("Patch this fixture first: it is in the inventory and has no DMX address")
+            : maintenanceRefusal(fxi);
         if (resetCh >= 0 || identifyCh >= 0)
         {
-            QGroupBox *dmxBox = new QGroupBox(tr("DMX Controls"), &dlg);
-            QHBoxLayout *dmxHl = new QHBoxLayout(dmxBox);
+            QWidget *dmxBox = findRow;
+            int at = findLayout->indexOf(locateBtn) + 1;
 
             if (identifyCh >= 0)
             {
                 QPushButton *identBtn = new QPushButton(tr("Identify"), dmxBox);
-                identBtn->setToolTip(tr("Makes the fixture flash/beep to confirm its DMX address.\n"
-                                        "Sends the Identify capability value (Maintenance channel)."));
-                dmxHl->addWidget(identBtn);
+                identBtn->setObjectName(QStringLiteral("fixtureIdentify"));
+                identBtn->setToolTip(tr("Makes the fixture flash/beep to confirm its DMX address -- its own "
+                                        "way of saying where it is.\nSends the Identify capability value "
+                                        "(Maintenance channel)."));
+                findLayout->insertWidget(at++, identBtn);
+                if (!refusal.isEmpty())
+                {
+                    identBtn->setEnabled(false);
+                    identBtn->setToolTip(refusal);
+                }
                 const int iCh = identifyCh; const uchar iVal = identifyVal;
                 connect(identBtn, &QPushButton::clicked, [&, iCh, iVal]() {
                     sendMaintenance(fxi->id(), iCh, iVal);
@@ -13225,9 +14871,15 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
             if (resetCh >= 0)
             {
                 QPushButton *resetBtn = new QPushButton(tr("Reset"), dmxBox);
+                resetBtn->setObjectName(QStringLiteral("fixtureReset"));
                 resetBtn->setToolTip(tr("Sends the fixture's reset DMX value (Maintenance channel).\n"
                                         "Hold for ~3 seconds while the fixture resets."));
-                dmxHl->addWidget(resetBtn);
+                findLayout->insertWidget(at++, resetBtn);
+                if (!refusal.isEmpty())
+                {
+                    resetBtn->setEnabled(false);
+                    resetBtn->setToolTip(refusal);
+                }
                 const int rCh = resetCh; const uchar rVal = resetVal;
                 connect(resetBtn, &QPushButton::clicked, [&, rCh, rVal]() {
                     sendMaintenance(fxi->id(), rCh, rVal);
@@ -13239,9 +14891,6 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
                     });
                 });
             }
-
-            dmxHl->addStretch();
-            vl->addWidget(dmxBox);
         }
     }
 
@@ -13267,8 +14916,9 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
         });
     }
     vl->addWidget(btns);
+    tabs.finish(dlg);
 
-    if (dlg.exec() != QDialog::Accepted)
+    if (execFixtureEditor(dlg, fids, next) != QDialog::Accepted)
     {
         testSrc.reset(); // ensure DMX source is stopped on cancel
         // Put back what live edits wrote (the plot items are rebuilt: fxItem
@@ -13281,6 +14931,10 @@ void Monitor::showFixtureItemEditor(const QList<quint32> &fidList)
     // Everything is applied already; the name may still be in its field.
     testSrc.reset();
     applyName();
+    /* A typed position is the person placing it: its pan turn looked at,
+       in this dialog's undo step -- unless they chose the turn here. */
+    if (posTyped && !turnTouched)
+        proposePanTurns({ fxId_dlg }, false);
     flushSceneCaches();
     m_doc->setModified();
     edit.accept();

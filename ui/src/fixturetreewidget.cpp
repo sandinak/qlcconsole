@@ -30,6 +30,8 @@
 
 #include <QMap>
 #include <QFont>
+#include "showfeatures.h"
+#include "patchlist.h"
 #include "treekeepview.h"
 #include "fixturetreewidget.h"
 #include "monitor.h"
@@ -891,8 +893,7 @@ void FixtureTreeWidget::updateFixtureItem(QTreeWidgetItem* item, Fixture* fixtur
 
     if (m_addressColumn && fixture->addressClash())
     {
-        item->setText(m_addressColumn, tr("clashes at %1.%2").arg(fixture->universe() + 1)
-                                                              .arg(fixture->address() + 1));
+        item->setText(m_addressColumn, tr("clashes at %1").arg(PatchList::dmxAddress(fixture->universe(), fixture->address() + 1)));
         item->setForeground(m_addressColumn, QBrush(QColor(220, 70, 70)));
         Fixture *owner = m_doc->fixture(m_doc->fixtureForAddress(fixture->universeAddress()));
         item->setToolTip(m_addressColumn,
@@ -1235,6 +1236,14 @@ void FixtureTreeWidget::restoreSelection(const Selection &sel)
 void FixtureTreeWidget::updateTree()
 {
     const Selection keep = currentSelection();
+    /* Sorted once, when the tree is built. With sorting on, every row added
+       arms Qt's pending sort, and the next child()/childCount() below (the
+       universe lookup for each fixture) runs it: a full, recursive sort of
+       the tree for each fixture. 2,800 fixtures: over half a minute on an
+       M4, minutes on a slow Windows PC. */
+    const bool sorting = isSortingEnabled();
+    if (sorting)
+        setSortingEnabled(false);
     clear();
     m_groupFolders.clear();
     m_universesCount = 0;
@@ -1325,7 +1334,8 @@ void FixtureTreeWidget::updateTree()
     // Universes folder below. A source with 0 or 1 circuits feeds fixtures
     // directly (mirrors the "(direct)" case in FixtureManager's right-click
     // circuit menu); a source with 2+ circuits fans out into circuit nodes.
-    if (m_showPower == true)
+    // Power estimate off for the show (Q293): no Power folder; its sources stay.
+    if (m_showPower == true && ShowFeatures::isOn(ShowFeatures::Power))
     {
         const QList<PowerSource>& sources = m_doc->powerDistribution()->sources();
 
@@ -1627,6 +1637,9 @@ void FixtureTreeWidget::updateTree()
             dupRoot->setExpanded(true);
         }
     }
+
+    if (sorting)
+        setSortingEnabled(true);    // sorts by the header's column, once
 
     header()->resizeSections(QHeaderView::ResizeToContents);
 

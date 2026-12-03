@@ -220,6 +220,26 @@ void E131Plugin::closeOutput(quint32 output, quint32 universe)
     emit targetProblemsChanged();
 }
 
+void E131Plugin::flushOutput(quint32 output, quint32 universe)
+{
+    if (output >= (quint32)m_IOmapping.length())
+        return;
+    E131Controller *controller = m_IOmapping.at(output).controller;
+    if (controller != NULL)
+        controller->retryUnsent(universe);
+}
+
+void E131Plugin::forgetOutput(quint32 output, quint32 universe)
+{
+    // Review 18: out of the controller too, so nothing resends it.
+    removeFromMap(universe, output, Output);
+    if (output >= (quint32)m_IOmapping.length())
+        return;
+    E131Controller *controller = m_IOmapping.at(output).controller;
+    if (controller != NULL)
+        controller->removeUniverse(universe, E131Controller::Output);
+}
+
 /** Every output whose sends are failing, a target's universes on one line:
  *  "E1.31 to 239.255.0.3: not reachable since 20:14 (universe 3)". Send
  *  health only: base E1.31 has no reply a receiver sends back (unlike
@@ -437,6 +457,45 @@ void E131Plugin::setParameter(quint32 universe, quint32 line, Capability type,
     }
 
     QLCIOPlugin::setParameter(universe, line, type, name, value);
+}
+
+void E131Plugin::unSetParameter(quint32 universe, quint32 line, Capability type, QString name)
+{
+    E131Controller *controller = line < (quint32)m_IOmapping.length() ? m_IOmapping.at(line).controller : NULL;
+    if (type == Output && controller != NULL && controller->universesList().contains(universe))
+    {
+        /* As stock puts a default back (setParameter()), then dropped from
+           the store: the controller stops sending to the old target now. */
+        const QMap<QString, QVariant> stored = getParameters(universe, line, type);
+        QString key = name;
+        QVariant byDefault;
+        if (name == E131_MULTICAST)
+            byDefault = 1;
+        else if ((name == E131_MCASTIP && stored.contains(E131_MCASTFULLIP) == false)
+                 || (name == E131_MCASTFULLIP && stored.contains(E131_MCASTIP) == false))
+        {
+            // Either key names the group; the other one set still says where.
+            key = E131_MCASTFULLIP;
+            byDefault = E131Controller::defaultOutputMCastAddress(universe).toString();
+        }
+        else if (name == E131_UCASTIP)
+            byDefault = controller->defaultOutputUCastAddress(universe).toString();
+        else if (name == E131_UCASTPORT)
+            byDefault = E131_DEFAULT_PORT;
+        else if (name == E131_UNIVERSE)
+            byDefault = universe + 1;
+        else if (name == E131_TRANSMITMODE)
+            byDefault = E131Controller::transmissionModeToString(E131Controller::Full);
+        else if (name == E131_PRIORITY)
+            byDefault = E131_PRIORITY_DEFAULT;
+        if (byDefault.isValid())
+        {
+            setParameter(universe, line, type, key, byDefault);
+            if (key != name)
+                QLCIOPlugin::unSetParameter(universe, line, type, key);
+        }
+    }
+    QLCIOPlugin::unSetParameter(universe, line, type, name);
 }
 
 QList<E131IO> E131Plugin::getIOMapping() const

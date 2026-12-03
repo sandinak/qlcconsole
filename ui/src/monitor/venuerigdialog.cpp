@@ -26,6 +26,7 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QGroupBox>
+#include <QFileDialog>
 #include <QComboBox>
 #include <QLabel>
 #include <algorithm>
@@ -34,6 +35,11 @@
 #include "venuecorrections.h"
 #include "inputoutputmap.h"
 #include "venuerigdialog.h"
+#include "venuefromshowdialog.h"
+#include "roomoutputpicker.h"
+#include "rolefilldialog.h"
+#include "houserole.h"
+#include "lengthspinbox.h"
 #include "fixturegroup.h"
 #include "venuerig.h"
 #include "rigowner.h"
@@ -45,21 +51,6 @@ namespace
 VenueCorrections *venuesOf(Doc *doc)
 {
     return doc->programmer()->venueCorrections();
-}
-
-/* "ArtNet: 10.0.0.20 to 10.0.0.50", "none". */
-QString patchText(const QList<Universe::OfflinePatch> &patches)
-{
-    QStringList out;
-    for (const Universe::OfflinePatch &p : patches)
-    {
-        QString t = QStringLiteral("%1: %2").arg(p.plugin, p.uid);
-        const QString ip = p.params.value(QStringLiteral("outputIP")).toString();
-        if (!ip.isEmpty())
-            t += QObject::tr(" to %1").arg(ip);
-        out << t;
-    }
-    return out.isEmpty() ? QObject::tr("none") : out.join(QStringLiteral("; "));
 }
 
 /* "all", "401–512, 1–24" for universe @p u. */
@@ -112,6 +103,115 @@ VenueRigDialog::VenueRigDialog(Doc *doc, const QString &venue, QWidget *parent)
         refresh();
     });
     vl->addWidget(house);
+
+    /* A venue made from another show (docs/design/VENUE_FROM_SHOW.md): its
+       own universe, where that goes in this room, and its groups still
+       waiting for a match. */
+    m_room = new QGroupBox(tr("This venue's universe"), this);
+    m_room->setObjectName(QStringLiteral("vrRoom"));
+    QVBoxLayout *rl = new QVBoxLayout(m_room);
+    m_roomText = new QLabel(m_room);
+    m_roomText->setObjectName(QStringLiteral("vrRoomText"));
+    m_roomText->setWordWrap(true);
+    rl->addWidget(m_roomText);
+    QHBoxLayout *ol = new QHBoxLayout;
+    m_roomOutput = new RoomOutputPicker(doc, m_room);
+    ol->addWidget(m_roomOutput, 1);
+    m_useRoomOutput = new QPushButton(tr("Use This Output"), m_room);
+    m_useRoomOutput->setObjectName(QStringLiteral("vrUseRoomOutput"));
+    m_useRoomOutput->setToolTip(tr("This room's output for the venue's universe; on at once while the venue "
+                                   "is applied"));
+    ol->addWidget(m_useRoomOutput, 0, Qt::AlignTop);
+    rl->addLayout(ol);
+    QHBoxLayout *wl = new QHBoxLayout;
+    m_waiting = new QLabel(m_room);
+    m_waiting->setObjectName(QStringLiteral("vrWaiting"));
+    m_waiting->setWordWrap(true);
+    wl->addWidget(m_waiting, 1);
+    m_matchGroups = new QPushButton(tr("Match Groups\342\200\246"), m_room);
+    m_matchGroups->setObjectName(QStringLiteral("vrMatchGroups"));
+    m_matchGroups->setToolTip(tr("Choose which of this show's groups the room's groups fill"));
+    wl->addWidget(m_matchGroups, 0, Qt::AlignTop);
+    rl->addLayout(wl);
+    m_room->hide();     // only for a venue made from another show
+    vl->addWidget(m_room);
+    connect(m_roomOutput, &RoomOutputPicker::changed, this, [this]() {
+        m_useRoomOutput->setEnabled(m_roomOutput->isComplete());
+    });
+    connect(m_useRoomOutput, &QPushButton::clicked, this, [this]() {
+        QString why;
+        if (!venuesOf(m_doc)->setRoomOutput(m_venue, m_roomOutput->output(), &why))
+            QMessageBox::information(this, windowTitle(), why);
+        refresh();
+    });
+    connect(m_matchGroups, &QPushButton::clicked, this, [this]() { openMatchGroups(); });
+
+    /* Lining up the room (docs/design/VENUE_ROLES_DATUM.md section 2): the
+       room's centre line on the show's, its drape on the show's upstage
+       line; the tour never moves. */
+    m_lineUpBox = new QGroupBox(tr("Room"), this);
+    m_lineUpBox->setObjectName(QStringLiteral("vrLineUpBox"));
+    QVBoxLayout *ll = new QVBoxLayout(m_lineUpBox);
+    m_lineUpText = new QLabel(m_lineUpBox);
+    m_lineUpText->setObjectName(QStringLiteral("vrLineUpText"));
+    m_lineUpText->setWordWrap(true);
+    /* Two lines kept for it: a squeezed page must not clip what the room
+       is lined up on (the table above the clash check gives way instead). */
+    m_lineUpText->setMinimumHeight(m_lineUpText->fontMetrics().lineSpacing() * 2 + 4);
+    ll->addWidget(m_lineUpText);
+    QHBoxLayout *dl = new QHBoxLayout;
+    m_downstageLabel = new QLabel(m_lineUpBox);
+    dl->addWidget(m_downstageLabel);
+    m_downstage = new LengthSpinBox(1.0, m_lineUpBox);     // millimetres
+    m_downstage->setObjectName(QStringLiteral("vrDownstage"));
+    m_downstage->setRange(-15000.0, 15000.0);
+    m_downstage->setKeyboardTracking(false);
+    m_downstage->setToolTip(tr("Where the show's drape hangs in this room, measured on site: how far "
+                               "downstage of the room's piece (its cyc) it is. 0: on it."));
+    m_downstageLabel->setBuddy(m_downstage);
+    dl->addWidget(m_downstage);
+    dl->addStretch(1);
+    m_lineUp = new QPushButton(tr("Line Up the Room"), m_lineUpBox);
+    m_lineUp->setObjectName(QStringLiteral("vrLineUp"));
+    m_lineUp->setToolTip(tr("Read the room's show file again and line the room up under this show: its "
+                            "centre line on the show's, its cyc on the show's upstage line. The show's own "
+                            "rig never moves."));
+    dl->addWidget(m_lineUp);
+    ll->addLayout(dl);
+    m_lineUpBox->hide();    // only for a venue with a room of its own
+    vl->addWidget(m_lineUpBox);
+    connect(m_lineUp, &QPushButton::clicked, this, [this]() { lineUpRoom(); });
+    connect(m_downstage, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double mm) {
+        if (m_loading)
+            return;
+        VenueCorrections *vc = venuesOf(m_doc);
+        VenueRig::Datum dt = vc->venue(m_venue).rig.datum;
+        if (!dt.isSet())
+            return;
+        const qint64 now = qRound64(mm);
+        dt.drape += now - dt.downstage;     // the piece stays where it is; the drape moves off it
+        dt.downstage = now;
+        QString why;
+        if (!vc->setDatum(m_venue, dt, &why))
+            QMessageBox::information(this, windowTitle(), why);
+        refresh();
+    });
+
+    /* House roles (docs/design/VENUE_ROLES_DATUM.md section 3): which of
+       the show's role groups this room's lights fill. */
+    m_rolesBox = new QGroupBox(tr("Roles"), this);
+    m_rolesBox->setObjectName(QStringLiteral("vrRolesBox"));
+    QHBoxLayout *rol = new QHBoxLayout(m_rolesBox);
+    m_rolesText = new QLabel(m_rolesBox);
+    m_rolesText->setObjectName(QStringLiteral("vrRolesText"));
+    m_rolesText->setWordWrap(true);
+    m_rolesText->setMinimumHeight(m_rolesText->fontMetrics().lineSpacing() * 2 + 4);
+    rol->addWidget(m_rolesText, 1);
+    m_fillRoles = new QPushButton(tr("Fill Roles\342\200\246"), m_rolesBox);
+    m_fillRoles->setObjectName(QStringLiteral("vrFillRoles"));
+    rol->addWidget(m_fillRoles, 0, Qt::AlignTop);
+    vl->addWidget(m_rolesBox);
+    connect(m_fillRoles, &QPushButton::clicked, this, [this]() { openFillRoles(); });
 
     // The slots: the show's universes, with this room's patch and what it keeps.
     QGroupBox *unis = new QGroupBox(tr("Universes"), this);
@@ -179,6 +279,8 @@ VenueRigDialog::VenueRigDialog(Doc *doc, const QString &venue, QWidget *parent)
     VenueCorrections *vc = venuesOf(m_doc);
     connect(vc, &VenueCorrections::houseRigChanged, this, &VenueRigDialog::refresh);
     connect(vc, &VenueCorrections::activeVenueChanged, this, &VenueRigDialog::refresh);
+    // A room output waiting for its network shows when it gets there.
+    connect(m_doc->inputOutputMap(), &InputOutputMap::offlinePatchesChanged, this, &VenueRigDialog::refresh);
     connect(vc, &VenueCorrections::venuesChanged, this, [this]() {
         if (!venuesOf(m_doc)->hasVenue(m_venue))
             close();        // renamed or deleted under it
@@ -299,8 +401,8 @@ void VenueRigDialog::refresh()
         slot->setCurrentIndex(slot->findData(int(unis.at(i)->slotOwner())));
 
         const QString patch = v.rig.patch.contains(quint32(i))
-                              ? patchText(v.rig.patch.value(quint32(i)))
-                              : tr("the show's: %1").arg(patchText(show.value(quint32(i))));
+                              ? VenueRig::outputText(v.rig.patch.value(quint32(i)))
+                              : tr("the show's: %1").arg(VenueRig::outputText(show.value(quint32(i))));
         QTableWidgetItem *out = new QTableWidgetItem(patch);
         out->setFlags(Qt::ItemIsEnabled);
         m_table->setItem(i, PatchCol, out);
@@ -323,7 +425,188 @@ void VenueRigDialog::refresh()
     }
     m_noClashes->setVisible(m_clashes->count() == 0);
     m_clashes->setVisible(m_clashes->count() > 0);
+
+    // The room's own universe.
+    const VenueRig::Room &room = v.rig.room;
+    m_room->setVisible(room.isSet());
+    if (room.isSet())
+    {
+        const QList<Universe::OfflinePatch> out = v.rig.patch.value(room.universe);
+        QString here;
+        if (!v.rig.patch.contains(room.universe))
+            here = tr("the show's own (%1)").arg(VenueRig::outputText(show.value(room.universe)));
+        else
+        {
+            here = VenueRig::outputText(out);
+            // What the universe does now, not only what was chosen.
+            if (applied && !out.isEmpty() && !vc->rig()->roomOutputLive(v.rig))
+                here += tr(" (waiting for it: see the clash check)");
+        }
+        m_roomText->setText(tr("U%1 %2 is %3's own universe%4. Its output here: %5.")
+                                .arg(room.universe + 1)
+                                .arg(iom->getUniverseNameByIndex(int(room.universe)), m_venue,
+                                     room.from.isEmpty() ? QString() : tr(" (its rig from %1)").arg(room.from),
+                                     here));
+        m_roomOutput->setImported(room.imported, room.from);
+        m_roomOutput->refreshInterfaces();
+        m_roomOutput->setOutput(out);
+        m_useRoomOutput->setEnabled(m_roomOutput->isComplete());
+        QStringList waiting;
+        for (const VenueRig::Fill &g : room.groups)
+            waiting << tr("%1 (%2)").arg(g.groupName).arg(g.heads.size());
+        m_waiting->setText(waiting.isEmpty() ? tr("Every group of the room fills one of the show's.")
+                                             : tr("Waiting for a match: %1").arg(waiting.join(QStringLiteral(", "))));
+        m_matchGroups->setVisible(!waiting.isEmpty());
+    }
+
+    // How the room is lined up under the show.
+    const VenueRig::Datum &datum = v.rig.datum;
+    const bool lineUpShown = room.isSet() || datum.isSet();
+    m_lineUpBox->setVisible(lineUpShown);
+    if (lineUpShown)
+    {
+        m_lineUpText->setText(VenueRig::datumText(datum, m_doc->monitorProperties()));
+        m_downstageLabel->setText(datum.piece.isEmpty() ? tr("Drape downstage of the room's by:")
+                                                        : tr("Drape downstage of %1 by:").arg(datum.piece));
+        m_downstage->setValue(double(datum.downstage));
+        m_downstage->setEnabled(datum.isSet());
+        m_downstageLabel->setEnabled(datum.isSet());
+        m_lineUp->setEnabled(!room.from.isEmpty());
+    }
+    // The roles this room's lights fill.
+    QStringList filled;
+    int empty = 0;
+    const QSet<quint32> house = applied ? vc->rig()->venueFixtures() : QSet<quint32>();
+    for (HouseRole::Role r : HouseRole::roles())
+    {
+        const FixtureGroup *g = HouseRole::group(m_doc, r);
+        if (g == nullptr)
+            continue;
+        QSet<quint32> lights;
+        if (applied)
+        {
+            for (quint32 fid : g->fixtureList())
+                if (house.contains(fid))
+                    lights.insert(fid);
+        }
+        else
+        {
+            for (const VenueRig::Fill &f : v.rig.fills)
+                if (f.group == g->id())
+                    for (const VenueRig::FillHead &h : f.heads)
+                        lights.insert(h.fixture);
+        }
+        if (lights.isEmpty())
+            ++empty;
+        else
+            filled << QStringLiteral("%1 %2").arg(g->name()).arg(lights.size());
+    }
+    if (!HouseRole::hasRoles(m_doc))
+        m_rolesText->setText(tr("No roles yet. Fill Roles suggests which of this room's lights are its house "
+                                "lights, front wash, work lights..., and makes the standard cues (House to half, "
+                                "Stage up) that play on them in any room."));
+    else if (filled.isEmpty())
+        m_rolesText->setText(tr("No role has lights in %1 yet.").arg(m_venue));
+    else
+        m_rolesText->setText(tr("Lights in %1: %2.").arg(m_venue, filled.join(QStringLiteral(", ")))
+                             + (empty > 0 ? QLatin1Char(' ') + tr("%n role(s) with none here.", "", empty)
+                                          : QString()));
+    m_fillRoles->setEnabled(applied && v.rig.hasHouse());
+    m_fillRoles->setToolTip(!applied ? tr("Apply %1 first: its lights fill the roles while it is applied.").arg(m_venue)
+                            : !v.rig.hasHouse() ? tr("%1 has no house fixtures to fill the roles with").arg(m_venue)
+                            : tr("Which of %1's lights fill each role, suggested; Flash to check, one click to fill")
+                                  .arg(m_venue));
     m_loading = false;
+}
+
+QDialog *VenueRigDialog::openFillRoles()
+{
+    RoleFillDialog *d = RoleFillDialog::open(m_doc, this, m_venue);
+    connect(d, &QDialog::finished, this, &VenueRigDialog::refresh);
+    connect(d->fillButton(), &QPushButton::clicked, this, &VenueRigDialog::refresh, Qt::QueuedConnection);
+    return d;
+}
+
+bool VenueRigDialog::lineUpRoom(const QString &path)
+{
+    VenueCorrections *vc = venuesOf(m_doc);
+    QString file = path.isEmpty() ? vc->roomFile(m_venue) : path;
+    if (file.isEmpty())
+    {
+        const QString from = vc->venue(m_venue).rig.room.from;
+        file = QFileDialog::getOpenFileName(this, tr("Where is %1?").arg(from.isEmpty() ? tr("the room's show")
+                                                                                        : from),
+                                            QString(), tr("Shows (*.qlcc *.qxw)"));
+        if (file.isEmpty())
+            return false;
+    }
+    QString why;
+    const bool ok = vc->lineUpRoom(m_venue, file, &why);
+    if (!ok)
+        QMessageBox::information(this, windowTitle(), why);
+    refresh();
+    return ok;
+}
+
+QDialog *VenueRigDialog::openMatchGroups()
+{
+    VenueCorrections *vc = venuesOf(m_doc);
+    const VenueRig::Room room = vc->venue(m_venue).rig.room;
+    if (room.groups.isEmpty())
+        return nullptr;
+    QDialog *d = new QDialog(this);
+    d->setObjectName(QStringLiteral("vrMatchGroupsDialog"));
+    d->setAttribute(Qt::WA_DeleteOnClose);
+    d->setWindowTitle(tr("%1: match the room's groups").arg(m_venue));
+    d->setProperty("helpTopic", QStringLiteral("venues.md"));
+    QVBoxLayout *l = new QVBoxLayout(d);
+    QLabel *intro = new QLabel(tr("Choose the group of this show each of the room's groups fills. A cue on "
+                                  "that group then plays on the room's lights in it."), d);
+    intro->setWordWrap(true);
+    l->addWidget(intro);
+    GroupMatchTable *table = new GroupMatchTable(m_doc, d);
+    QStringList names;
+    QList<int> heads;
+    QList<VenueImport::Match> matches;
+    for (const VenueRig::Fill &g : room.groups)
+    {
+        names << g.groupName;
+        heads << int(g.heads.size());
+        matches << VenueImport::suggest(g.groupName, m_doc);
+    }
+    table->setRows(names, heads, matches);
+    l->addWidget(table, 1);
+    QDialogButtonBox *bb = new QDialogButtonBox(QDialogButtonBox::Cancel, d);
+    QPushButton *ok = bb->addButton(tr("Fill These Groups"), QDialogButtonBox::AcceptRole);
+    ok->setObjectName(QStringLiteral("vrMatchGroupsOk"));
+    auto sync = [table, ok]() {
+        const QList<VenueImport::Match> m = table->matches();
+        const int waiting = VenueImport::unconfirmed(m);
+        int chosen = 0;
+        for (const VenueImport::Match &x : m)
+            chosen += x.confirmed ? 1 : 0;
+        ok->setEnabled(waiting == 0 && chosen > 0);
+        ok->setText(waiting > 0 ? (waiting == 1 ? tr("Confirm Each Match: 1 Left")
+                                                : tr("Confirm Each Match: %1 Left").arg(waiting))
+                                : tr("Fill These Groups"));
+    };
+    connect(table, &GroupMatchTable::matchesChanged, d, sync);
+    sync();
+    connect(bb, &QDialogButtonBox::rejected, d, &QDialog::reject);
+    connect(ok, &QPushButton::clicked, d, [this, d, table]() {
+        QMap<int, quint32> chosen;
+        const QList<VenueImport::Match> m = table->matches();
+        for (int i = 0; i < m.size(); ++i)
+            if (m.at(i).confirmed)
+                chosen.insert(i, m.at(i).group);
+        venuesOf(m_doc)->matchRoomGroups(m_venue, chosen);
+        d->accept();
+        refresh();
+    });
+    l->addWidget(bb);
+    d->resize(560, 360);
+    d->show();
+    return d;
 }
 
 bool VenueRigDialog::commitNotOurs(int row)

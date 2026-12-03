@@ -155,6 +155,9 @@ private:
     friend class ShowTree_Test;
     friend class SpeedMasters_Test;
     friend class PixelBoxes_Test;
+    friend class SurfaceSim_Test;   // the surface simulator's (docs/dev/SURFACE_TESTS.md)
+    friend class PadSim_Test;
+    friend class PmjSim_Test;
 
 private:
     /** The timer tick frequency in Hertz */
@@ -214,6 +217,11 @@ public:
     void fadeAndStopAll(int timeout);
 
     /** Get the number of currently running functions */
+    /** Show only: bring every running (and queued) function's preview
+     *  gate up to date now, between two ticks (Operate starting:
+     *  Function::startLiveSession()), until no gate changes */
+    void refreshPreviewGates();
+
     int runningFunctions() const;
 
 signals:

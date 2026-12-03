@@ -18,11 +18,18 @@
 */
 
 #include <QScopedPointer>
+#include "../common/fixtureeditor.h"
+#include "windowspace.h"
 #include <QtTest>
 #include <QDir>
 #include <QShortcut>
 #include "../common/fakewled.h"
 #include <QScrollBar>
+#include <QScreen>
+#include <QWindow>
+#include <QScrollArea>
+#include <QTabWidget>
+#include <QTabBar>
 #include <QShortcut>
 #include <memory>
 #include <QGraphicsItem>
@@ -35,6 +42,7 @@
 #include <QApplication>
 #include <QLabel>
 #include <QLineEdit>
+#include <QInputMethodEvent>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QAbstractSpinBox>
@@ -134,6 +142,7 @@
 #include "studiotemplate.h"
 #include "fixturevisualtraits.h"
 #include "aimsolver.h"
+#include "panturn.h"
 #include "scene.h"
 #include "zraster.h"
 #include "trussitem.h"
@@ -179,6 +188,10 @@
 #include "../common/dragpos.h"
 #include "blockingview.h"
 #include "blocking.h"
+#include "masklenswidget.h"
+#include "planmapwidget.h"
+#include "mountinsituview.h"
+#include "feetinchesspinbox.h"
 
 // Find a visible QPushButton by its exact text anywhere under a widget —
 // QMessageBox's extra buttons (confirmFeatureDelete's "Delete"/"Detach &&
@@ -225,7 +238,14 @@ static QLineEdit *findRealLineEdit(QWidget *modal)
 static void driveDialog(const std::function<bool(QWidget *)> &fill, bool accept = true)
 {
     QTimer::singleShot(0, [fill, accept]() {
-        QWidget *modal = QApplication::activeModalWidget();
+        QWidget *modal = modalOrFixtureEditor();
+        /* Fixture Properties is no longer modal (the rig views stay usable
+           beside it): find it among the open windows. */
+        if (modal == nullptr)
+            for (QWidget *w : QApplication::topLevelWidgets())
+                if (w->isVisible() && qobject_cast<QDialog *>(w) != nullptr
+                    && w->windowTitle().startsWith(QStringLiteral("Fixture Properties")))
+                    modal = w;
         const bool filled = (modal != nullptr) && fill(modal);
         QDialogButtonBox *btns = modal ? modal->findChild<QDialogButtonBox *>() : nullptr;
         QPushButton *btn = btns ? btns->button(accept ? QDialogButtonBox::Ok : QDialogButtonBox::Cancel)
@@ -246,7 +266,7 @@ static void driveDialog(const std::function<bool(QWidget *)> &fill, bool accept 
 static void driveMessageBox(const std::function<bool(QWidget *)> &fill, const QString &buttonText)
 {
     QTimer::singleShot(0, [fill, buttonText]() {
-        QWidget *modal = QApplication::activeModalWidget();
+        QWidget *modal = modalOrFixtureEditor();
         const bool filled = (modal != nullptr) && fill(modal);
         QPushButton *btn = modal ? findButtonByText(modal, buttonText) : nullptr;
         if (btn != nullptr)
@@ -865,7 +885,7 @@ void Monitor_Test::theRigViewHidesWhatTheStudioHides()
 static void onNextDialog(std::function<void(QDialog *)> work)
 {
     QTimer::singleShot(0, [work]() {
-        QDialog *dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        QDialog *dlg = qobject_cast<QDialog *>(modalOrFixtureEditor());
         if (dlg == nullptr)
         {
             foreach (QWidget *w, QApplication::topLevelWidgets())
@@ -2309,6 +2329,293 @@ void Monitor_Test::anObjectHeldByItsLayerVsItsOwnLock()
     delete doc;
 }
 
+/* "The staff is not appearing in the rig view if placed": a WLED Effect Mode
+   fixture with the Staff look, placed on a Props layer (no height), shows up
+   in the plot and in the Rig Overview whether it is patched or only staged.
+   Seen as pixels: the view painted with its layer shown differs from the
+   same view with the layer hidden. */
+void Monitor_Test::aPlacedStaffIsDrawn_data()
+{
+    QTest::addColumn<bool>("patched");
+    QTest::addColumn<bool>("overview");
+    QTest::newRow("staged, plot") << false << false;
+    QTest::newRow("patched, plot") << true << false;
+    QTest::newRow("staged, overview") << false << true;
+    QTest::newRow("patched, overview") << true << true;
+}
+
+void Monitor_Test::aPlacedStaffIsDrawn()
+{
+    QFETCH(bool, patched);
+    QFETCH(bool, overview);
+    QScopedPointer<Doc> doc(new Doc(nullptr));
+    QLCFixtureDef *def = new QLCFixtureDef();
+    QCOMPARE(def->loadXML(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures/WLED/WLED-Effect-Mode.qxf"),
+             QFile::NoError);
+    Fixture *staff = new Fixture(doc.data());
+    staff->setName("Office Staff");
+    staff->setFixtureDefinition(def, def->mode("Effect (15ch)"));
+    staff->setConnection(Fixture::Network);
+    staff->setTransport(Fixture::WledTransport);
+    staff->setStageLook(Fixture::StaffLook);
+    staff->setPatched(patched);
+    QVERIFY(doc->addFixture(staff));
+    MonitorProperties *props = doc->monitorProperties();
+    const quint32 layer = props->addLayer("Props");
+    props->setFixturePosition(staff->id(), 0, 0, QVector3D(7955.28f, 4226.56f, 0.0f));
+    props->setFixtureLayer(staff->id(), layer);
+    props->setActiveLayerId(layer);
+
+    QWidget parent;
+    parent.resize(1200, 800);
+    QWidget *shown = nullptr;
+    Monitor *mon = nullptr;
+    StructureStudioView *view = nullptr;
+    if (overview)
+    {
+        view = new StructureStudioView(doc.data(), StructureStudioView::StageKind, 0, &parent);
+        view->setPlane(StructureStudioView::Angled);
+        view->resize(1200, 800);
+        shown = view;
+    }
+    else
+    {
+        mon = new Monitor(&parent, doc.data());
+        mon->resize(1200, 800);
+        shown = mon->m_graphicsView;
+        QVERIFY2(mon->m_graphicsView->m_fixtures.contains(staff->id()), "the plot has an item for it");
+    }
+    parent.show();
+    QApplication::processEvents();
+
+    auto paint = [&](bool layerVisible) {
+        props->setLayerVisible(layer, layerVisible);
+        if (view != nullptr)
+            view->reload();
+        else
+        {
+            mon->m_graphicsView->refreshAllItems();
+            mon->m_graphicsView->centerOn(mon->m_graphicsView->m_fixtures.value(staff->id()));
+        }
+        QApplication::processEvents();
+        return shown->grab().toImage().convertToFormat(QImage::Format_RGB32);
+    };
+    const QImage with = paint(true);
+    const QImage without = paint(false);
+    QCOMPARE(with.size(), without.size());
+    int differing = 0;
+    for (int y = 0; y < with.height(); ++y)
+        for (int x = 0; x < with.width(); ++x)
+            if (with.pixel(x, y) != without.pixel(x, y))
+                ++differing;
+    QVERIFY2(differing > 20, qPrintable(QStringLiteral("the staff paints %1 pixels").arg(differing)));
+}
+
+/* A staff placed with no height rests on what is under it. Branson's
+   Office Staff, over a step riser at Z = 0, was inside the riser and so
+   invisible in the Rig Overview. An explicit height wins; a hung look and a
+   staff off the riser keep Z = 0. */
+void Monitor_Test::aStaffWithNoHeightRestsOnWhatIsUnderIt()
+{
+    QScopedPointer<Doc> doc(new Doc(nullptr));
+    MonitorProperties *props = doc->monitorProperties();
+    StagePlatform *riser = props->addPlatform();
+    riser->setOriginX(7.0f); riser->setOriginY(3.0f);
+    riser->setWidth(2.0f); riser->setDepth(3.0f);
+    riser->setHeight(0.396f);
+
+    auto place = [&](Fixture::StageLook look, float xMm, float zM) {
+        QLCFixtureDef *def = new QLCFixtureDef();
+        def->loadXML(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures/WLED/WLED-Effect-Mode.qxf");
+        Fixture *fx = new Fixture(doc.data());
+        fx->setFixtureDefinition(def, def->mode("Effect (15ch)"));
+        fx->setStageLook(look);
+        fx->setAddress(quint32(doc->fixtures().size()) * 16);
+        doc->addFixture(fx);
+        props->setFixturePosition(fx->id(), 0, 0, QVector3D(xMm, 4226.0f, zM));
+        return fx->id();
+    };
+    StructureStudioView view(doc.data(), StructureStudioView::StageKind, 0);
+    const quint32 over = place(Fixture::StaffLook, 7955.0f, 0.0f);
+    const quint32 explicitZ = place(Fixture::StaffLook, 7955.0f, 1.5f);
+    const quint32 off = place(Fixture::StaffLook, 2000.0f, 0.0f);
+    const quint32 par = place(Fixture::ParCanLook, 7955.0f, 0.0f);
+    const float top = float(view.fixtureCentre(over).z());
+    QVERIFY2(top >= 0.396f - 1e-3f, qPrintable(QStringLiteral("a staff over the riser is at Z %1").arg(top)));
+    QCOMPARE(view.fixtureCentre(explicitZ).z(), 1.5f);
+    QCOMPARE(view.fixtureCentre(off).z(), 0.0f);
+    QCOMPARE(view.fixtureCentre(par).z(), 0.0f);
+    // The wand pixel path's line follows the body: its foot on the riser too.
+    QVector3D wb, wt;
+    QVERIFY(PixelPath::wandEnds(props, over, wb, wt, doc.data()));
+    QVERIFY2(wb.z() >= 0.396f - 1e-3f, qPrintable(QStringLiteral("wand foot at Z %1").arg(wb.z())));
+    QVERIFY(wt.z() > wb.z());
+    QVERIFY(PixelPath::wandEnds(props, off, wb, wt, doc.data()));
+    QCOMPARE(wb.z(), 0.0f);
+    // Derived, not stored: saving keeps the Z the user gave it, none.
+    QCOMPARE(props->fixturePosition(over, 0, 0).z(), 0.0f);
+}
+
+/* (Drawn in the plan view: the Angled view draws every fixture as one solid box.) */
+/* The staff's colour in the Rig Overview is what its WLED colour slots are
+   sent: Color 1 red and Color 2 purple show red and purple, not the other
+   channels' maximum (a yellow). */
+void Monitor_Test::aStaffShowsTheColourSlotsItIsSent()
+{
+    QScopedPointer<Doc> doc(new Doc(nullptr));
+    QLCFixtureDef *def = new QLCFixtureDef();
+    QCOMPARE(def->loadXML(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures/WLED/WLED-Effect-Mode.qxf"),
+             QFile::NoError);
+    Fixture *staff = new Fixture(doc.data());
+    staff->setName("Office Staff");
+    staff->setFixtureDefinition(def, def->mode("Effect (15ch)"));
+    staff->setConnection(Fixture::Network);
+    staff->setTransport(Fixture::WledTransport);
+    staff->setStageLook(Fixture::StaffLook);
+    QVERIFY(doc->addFixture(staff));
+    MonitorProperties *props = doc->monitorProperties();
+    props->setFixturePosition(staff->id(), 0, 0, QVector3D(4000.0f, 3000.0f, 0.0f));
+    QByteArray v(15, 0);
+    v[0] = char(255);                                       // master
+    v[6] = char(255);                                       // Color 1: red
+    v[9] = char(150); v[11] = char(255);                    // Color 2: purple
+    v[13] = char(255);                                      // Color 3 green: a trap for a max-of-all mix
+                                                            // (red + purple + green would read yellow)
+    QVERIFY(staff->setOwnChannelValues(v));
+
+    QColor sl[3];
+    const int nSlots = fixtureColourSlots(staff, v, sl);
+    QVERIFY2(nSlots == 3 && sl[0].red() > 200 && sl[0].blue() < 60 && sl[1].blue() > 200
+                 && sl[2].green() > 200,
+             qPrintable(QStringLiteral("%1 slots: %2 %3 %4").arg(nSlots).arg(sl[0].name(), sl[1].name(), sl[2].name())));
+
+    QWidget parent;
+    parent.resize(1200, 800);
+    StructureStudioView *view = new StructureStudioView(doc.data(), StructureStudioView::StageKind, 0, &parent);
+    view->setPlane(StructureStudioView::Top);
+    view->setLocked(true);
+    view->setLiveValues(true);
+    view->setAmbient(0.0);
+    view->resize(1200, 800);
+    parent.show();
+    view->reload();
+    QApplication::processEvents();
+    const QImage img = view->grab().toImage().convertToFormat(QImage::Format_RGB32);
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shotDir.isEmpty())
+        img.save(QDir(shotDir).filePath("staff-colour-slots.png"));
+    int red = 0, purple = 0, yellow = 0, green = 0;
+    for (int y = 0; y < img.height(); ++y)
+        for (int x = 0; x < img.width(); ++x)
+        {
+            const QColor c(img.pixel(x, y));
+            if (c.red() > 120 && c.green() < 60 && c.blue() < 60) ++red;
+            if (c.blue() > 100 && c.red() > 50 && c.green() < 45) ++purple;
+            if (c.red() > 120 && c.green() > 100 && c.blue() < 60) ++yellow;
+            if (c.green() > 150 && c.red() < 90 && c.blue() < 90) ++green;
+        }
+    // A small mark in the plan: each of its three bands is a few pixels tall.
+    const QString counts = QStringLiteral("%1 red, %2 purple, %3 green, %4 yellow pixels").arg(red).arg(purple).arg(green).arg(yellow);
+    QVERIFY2(red >= 6, qPrintable(counts));
+    QVERIFY2(purple >= 6, qPrintable(counts));
+    QVERIFY2(green >= 6, qPrintable(counts));
+    QCOMPARE(yellow, 0);
+}
+
+/* The default live colour counts EVERY channel: only a caller that asks for a
+   colour slot (the staff drawing) filters by slot. A real "Secondary" emitter
+   set (Eurolite ML-56 8 Channel Mode) and a WLED with only Color 2 up are lit,
+   not dark, in every view that reads fixtureLiveState(). */
+void Monitor_Test::secondaryChannelsStillReadLit()
+{
+    QScopedPointer<Doc> doc(new Doc(nullptr));
+    QLCFixtureDef *def = new QLCFixtureDef();
+    QCOMPARE(def->loadXML(QString(QLC_TEST_RESOURCE_ROOT)
+                          + "fixtures/Eurolite/Eurolite-LED-ML-56-QCL-RGBW-RGBA-18x8W.qxf"),
+             QFile::NoError);
+    Fixture *ml = new Fixture(doc.data());
+    ml->setFixtureDefinition(def, def->mode("8 Channel Mode"));
+    QVERIFY(doc->addFixture(ml));
+    QByteArray v(8, 0);
+    v[4] = char(255);                                       // Secondary Red only
+    QColor c;
+    uchar dim = 0;
+    QVERIFY(fixtureLiveState(ml, v, c, dim));
+    QVERIFY2(dim > 0 && c.red() > 200 && c.green() < 60, qPrintable(c.name()));
+
+    QLCFixtureDef *wdef = new QLCFixtureDef();
+    QCOMPARE(wdef->loadXML(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures/WLED/WLED-Effect-Mode.qxf"),
+             QFile::NoError);
+    Fixture *wled = new Fixture(doc.data());
+    wled->setFixtureDefinition(wdef, wdef->mode("Effect (15ch)"));
+    wled->setAddress(32);
+    QVERIFY(doc->addFixture(wled));
+    QByteArray w(15, 0);
+    w[0] = char(255);                                       // master
+    w[9] = char(150); w[11] = char(255);                    // Color 2 only: purple
+    QVERIFY(fixtureLiveState(wled, w, c, dim));
+    QVERIFY2(dim > 0 && c.blue() > 200, qPrintable(c.name()));
+}
+
+/* "No individual fixtures show up in the side bar": the rendered rows name a
+   placed fixture and every one that is not on the plot -- a staged WLED
+   staff, a patched one never placed -- and each unplaced row can be dragged
+   onto the plot. */
+void Monitor_Test::theSideListNamesEveryFixture()
+{
+    QScopedPointer<Doc> doc(new Doc(nullptr));
+    QLCFixtureDef *def = new QLCFixtureDef();
+    QCOMPARE(def->loadXML(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures/WLED/WLED-Effect-Mode.qxf"),
+             QFile::NoError);
+    auto wled = [&](const char *name, bool patched, quint32 addr) {
+        Fixture *f = new Fixture(doc.data());
+        f->setName(name);
+        f->setFixtureDefinition(def, def->mode("Effect (15ch)"));
+        f->setConnection(Fixture::Network);
+        f->setTransport(Fixture::WledTransport);
+        f->setStageLook(Fixture::StaffLook);
+        f->setPatched(patched);
+        f->setAddress(addr);
+        return doc->addFixture(f) ? f : nullptr;
+    };
+    Fixture *staged = wled("Office Staff", false, 0);
+    Fixture *unplacedPatched = wled("OfficeStaff", true, 30);
+    Fixture *placed = wled("Placed Staff", true, 60);
+    QVERIFY(staged && unplacedPatched && placed);
+    doc->monitorProperties()->setFixturePosition(placed->id(), 0, 0, QVector3D(3000, 3000, 0));
+
+    QWidget parent;
+    Monitor mon(&parent, doc.data());
+    parent.show();
+    QApplication::processEvents();
+    MonitorLayersPanel *panel = mon.findChild<MonitorLayersPanel *>();
+    QVERIFY(panel != nullptr);
+    panel->reload();
+    QTreeWidget *tree = panel->findChild<QTreeWidget *>();
+    QVERIFY(tree != nullptr);
+
+    QMap<QString, QTreeWidgetItem *> rows;
+    for (QTreeWidgetItemIterator it(tree); *it != nullptr; ++it)
+        rows.insert((*it)->text(0), *it);
+    QVERIFY2(rows.contains("Placed Staff"), "the placed fixture has its row");
+    for (const char *n : { "Office Staff", "OfficeStaff" })
+    {
+        QVERIFY2(rows.contains(n), n);
+        QVERIFY(rows.value(n)->data(0, LayersTreeWidget::UnplacedFidRole).isValid());
+    }
+    QCOMPARE(rows.value("Office Staff")->data(0, LayersTreeWidget::UnplacedFidRole).toUInt(), staged->id());
+    QVERIFY(!rows.value("Placed Staff")->data(0, LayersTreeWidget::UnplacedFidRole).isValid());
+    // Findable by name.
+    QLineEdit *search = panel->m_search;
+    if (search != nullptr)
+    {
+        search->setText("Office");
+        QApplication::processEvents();
+        QVERIFY(!rows.value("Office Staff")->isHidden());
+        QVERIFY(rows.value("Placed Staff")->isHidden());
+    }
+}
+
 QTEST_MAIN(Monitor_Test)
 
 /****************************************************************************
@@ -2814,28 +3121,38 @@ void Monitor_Test::aWledStringIsNotAimedInFixtureProperties()
     };
     struct Seen { bool lens = false, preview = false, orientation = false, face = false,
                   panOffset = false, aim = false, connection = false, pixelPath = false,
-                  leds = false; };
+                  leds = false, aimTab = false, heightOnPlace = false; };
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
     auto open = [&](const QString &shot) {
         Seen seen;
         driveDialog([&](QWidget *dlg) {
             auto shown = [dlg](const char *name) {
                 QWidget *w = dlg->findChild<QWidget *>(name);
-                return w != nullptr && w->isVisibleTo(dlg);
+                return fixtureRowShown(dlg, w);
             };
             seen.lens = shown("fixtureLensSetTo");
             seen.preview = shown("fixtureFacingPreview");
             seen.orientation = shown("fixtureOrientation");
             seen.face = shown("fixtureFace");
             seen.connection = shown("fixtureConnection");
+            if (QTabWidget *tabs = dlg->findChild<QTabWidget *>(QStringLiteral("fixturePropertiesTabs")))
+                for (int i = 0; i < tabs->count(); ++i)
+                {
+                    const QString key = tabs->widget(i)->objectName().section(QLatin1Char('-'), 1);
+                    if (key == QLatin1String("aim"))
+                        seen.aimTab = tabs->isTabVisible(i);
+                    if (QWidget *h = dlg->findChild<QWidget *>("fixtureHeightOffset"))
+                        seen.heightOnPlace = seen.heightOnPlace
+                            || (key == QLatin1String("place") && tabs->widget(i)->isAncestorOf(h));
+                }
             for (QLabel *l : dlg->findChildren<QLabel *>())
             {
-                if (!l->isVisibleTo(dlg))
+                if (!fixtureRowShown(dlg, l))
                     continue;
                 seen.panOffset = seen.panOffset || l->text() == "Pan offset (cal):";
                 seen.pixelPath = seen.pixelPath || l->text() == "Pixel path:";
                 seen.leds = seen.leds || l->text() == "Light:";
-                seen.aim = seen.aim || l->text().startsWith("Aim") || l->text().startsWith("Points");
+                seen.aim = seen.aim || l->text().startsWith("Front of device") || l->text().startsWith("Points");
             }
             if (!shots.isEmpty())
             {
@@ -2867,6 +3184,8 @@ void Monitor_Test::aWledStringIsNotAimedInFixtureProperties()
     Seen s = open("after-properties-wled");
     QVERIFY(!s.lens && !s.preview && !s.orientation && !s.face && !s.panOffset && !s.aim);
     QVERIFY(s.connection && s.pixelPath && s.leds);     // what a string has
+    QVERIFY2(!s.aimTab, "a string has an Aim & Beam (was Mount) tab");   // nothing on it is a string's
+    QVERIFY(s.heightOnPlace);                           // its height offset is a place
     QCOMPARE(props->fixtureRigProps(rig.fxi->id()).lensDeg, 22.0f);   // kept, only hidden
 
     // Its Art-Net cousin from another maker is a fixed light, aimed as one.
@@ -2885,7 +3204,7 @@ void Monitor_Test::aWledStringIsNotAimedInFixtureProperties()
     rig.fxi->setTransport(Fixture::WledTransport);
     QVERIFY(!WledFixture::isPixelString(rig.fxi));
     s = open("properties-mover");
-    QVERIFY(s.orientation && s.panOffset && s.aim);
+    QVERIFY(s.orientation && s.panOffset && s.aim && s.aimTab);
 }
 
 /* "Fixture Properties edits every selected fixture: double-clicking one of
@@ -2970,7 +3289,7 @@ void Monitor_Test::aFixedLightsEditorAimsItByPanAndTilt()
         QDoubleSpinBox *down = dlg->findChild<QDoubleSpinBox *>("fixtureAimDown");
         if (down == nullptr)
             return false;
-        tiltShown = down->isVisibleTo(dlg);
+        tiltShown = fixtureRowShown(dlg, down);
         for (QLabel *l : dlg->findChildren<QLabel *>())
             if (l->text().startsWith("Points ("))
                 panLabel = l->text();
@@ -2983,6 +3302,432 @@ void Monitor_Test::aFixedLightsEditorAimsItByPanAndTilt()
     const FixtureRigProps rp = props->fixtureRigProps(rig.fxi->id());
     QVERIFY(rp.fixedAim);
     QCOMPARE(rp.aimDown, 40.0f);
+}
+
+/* "When I have rig view open and zoomed .. and open a fixture editor .. the
+   rig view zooms back out": picking the fixture (a selection change on the
+   plot) re-loaded the Rig Overview, and a reload re-frames. The zoom of both
+   views is what it was, while the editor is open and after it closes. */
+void Monitor_Test::openingAFixtureEditorKeepsTheRigViewsZoom()
+{
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(8000, 8000, 0)));
+    rig.mon->showStageOverview();
+    StructureStudioView *ov = rig.mon->m_overviewView;
+    QVERIFY(ov != nullptr);
+    rig.mon->m_overviewDlg->resize(900, 640);
+    QApplication::processEvents();
+    ov->zoomAt(QPointF(ov->width() / 2.0, ov->height() / 2.0), ov->m_scale * 3.0);
+    QVERIFY(ov->m_zoomed);
+    rig.gv->scale(2.0, 2.0);
+    const double ovScale = ov->m_scale;
+    const QPointF ovOrigin = ov->m_originPx;
+    const double planScale = rig.gv->viewScale();
+    double ovDuring = 0.0, planDuring = 0.0;
+    driveDialog([&](QWidget *) {
+        ovDuring = ov->m_scale;
+        planDuring = rig.gv->viewScale();
+        return true;
+    }, false);
+    const QPoint at = rig.gv->mapFromScene(rig.item->iconCentreScene());
+    QTest::mousePress(rig.gv->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QTest::mouseRelease(rig.gv->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QMouseEvent dbl(QEvent::MouseButtonDblClick, QPointF(at), rig.gv->viewport()->mapToGlobal(QPointF(at)),
+                    Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(rig.gv->viewport(), &dbl);
+    QCOMPARE(ovDuring, ovScale);
+    QCOMPARE(planDuring, planScale);
+    QVERIFY(ov->m_zoomed);
+    QCOMPARE(ov->m_scale, ovScale);
+    QCOMPARE(ov->m_originPx, ovOrigin);
+    QCOMPARE(rig.gv->viewScale(), planScale);
+}
+
+/* Fixture Properties is not modal (Look + select): the rig views stay usable
+   for looking, a click on another fixture switches the editor to it (the edits
+   so far are their own undo step), and nothing else may change the rig, so
+   Cancel stays exact. */
+void Monitor_Test::theFixtureEditorLeavesThePlotForLookingAndAClickSwitchesIt()
+{
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(8000, 8000, 0)));
+    MonitorProperties *props = m_doc->monitorProperties();
+    Fixture *other = new Fixture(m_doc);
+    other->setName("DropProbe2");
+    other->setChannels(1);
+    other->setAddress(10);
+    QVERIFY(m_doc->addFixture(other));
+    auto cleanup = qScopeGuard([&]() { m_doc->deleteFixture(other->id()); });
+    props->setFixturePosition(other->id(), 0, 0, QVector3D(9000, 6000, 0));
+    rig.gv->addFixture(other->id(), QPointF(9000, 6000));
+    MonitorFixtureItem *second = rig.gv->m_fixtures.value(other->id(), nullptr);
+    QVERIFY(second != nullptr);
+    rig.parent.resize(1230, 760);
+    rig.parent.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.parent));
+    const quint32 firstId = rig.fxi->id(), otherId = other->id();
+    const QPointF firstPos = rig.item->pos();
+    const int undoBefore = rig.gv->m_moveUndo.size();
+
+    auto editorTitle = []() {
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->isVisible() && qobject_cast<QDialog *>(w) != nullptr
+                && w->windowTitle().startsWith(QStringLiteral("Fixture Properties")))
+                return w;
+        return static_cast<QWidget *>(nullptr);
+    };
+    bool step1Ok = false, step2Ok = false;
+    QString title1, title2, why;
+    int undoAfterSwitch = -1;
+
+    // Step 2: the editor of the fixture that was clicked.
+    auto step2 = [&]() {
+        QWidget *dlg = editorTitle();
+        if (dlg == nullptr) { why = "no second editor"; return; }
+        title2 = dlg->windowTitle();
+        undoAfterSwitch = rig.gv->m_moveUndo.size();
+        QDoubleSpinBox *down = dlg->findChild<QDoubleSpinBox *>("fixtureAimDown");
+        if (down == nullptr) { why = "no tilt row"; return; }
+        down->setValue(20.0);
+        QDialogButtonBox *btns = dlg->findChild<QDialogButtonBox *>();
+        step2Ok = btns != nullptr && btns->button(QDialogButtonBox::Cancel) != nullptr;
+        if (step2Ok)
+            btns->button(QDialogButtonBox::Cancel)->click();
+    };
+    // Step 1: the first editor, while the plot is looked at and poked.
+    auto step1 = [&]() {
+        QWidget *dlg = editorTitle();
+        if (dlg == nullptr) { why = "no editor"; return; }
+        title1 = dlg->windowTitle();
+        if (QApplication::activeModalWidget() != nullptr) { why = "still modal"; return; }
+        QDoubleSpinBox *down = dlg->findChild<QDoubleSpinBox *>("fixtureAimDown");
+        if (down == nullptr) { why = "no tilt row"; return; }
+        down->setValue(35.0);
+        // UX shots (QLC_SHOT_DIR): the plot with the editor open beside it.
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+        {
+            for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+            {
+                rig.parent.resize(sz);
+                QApplication::processEvents();
+                rig.parent.grab().save(QDir(shots).filePath(
+                    QStringLiteral("fixture-editor-open-%1x%2-plot.png").arg(sz.width()).arg(sz.height())));
+                dlg->grab().save(QDir(shots).filePath(
+                    QStringLiteral("fixture-editor-open-%1x%2-editor.png").arg(sz.width()).arg(sz.height())));
+            }
+            rig.parent.resize(1230, 760);
+            QApplication::processEvents();
+        }
+        // Looking: Shift + wheel zooms the plot.
+        const double z0 = rig.gv->viewScale();
+        QWheelEvent wheel(QPointF(200, 200), rig.gv->viewport()->mapToGlobal(QPointF(200, 200)), QPoint(),
+                          QPoint(0, 240), Qt::NoButton, Qt::ShiftModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(rig.gv->viewport(), &wheel);
+        if (qFuzzyCompare(rig.gv->viewScale(), z0)) { why = "the plot did not zoom"; return; }
+        rig.gv->resetViewZoom();            // and back, so the other fixture is in view
+        // Touching: a drag on the fixture, a Delete, a double click, move nothing.
+        const QPoint at = rig.gv->mapFromScene(rig.item->iconCentreScene());
+        QTest::mousePress(rig.gv->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+        QTest::mouseMove(rig.gv->viewport(), at + QPoint(80, 40));
+        QTest::mouseRelease(rig.gv->viewport(), Qt::LeftButton, Qt::NoModifier, at + QPoint(80, 40));
+        rig.item->setSelected(true);
+        QTest::keyClick(rig.gv->viewport(), Qt::Key_Delete);
+        if (rig.item->pos() != firstPos) { why = "the fixture was dragged"; return; }
+        if (!rig.gv->m_fixtures.contains(firstId)) { why = "the fixture was deleted"; return; }
+        step1Ok = true;
+        QTimer::singleShot(200, step2);
+        const QPoint on2 = rig.gv->mapFromScene(second->iconCentreScene());
+        QTest::mousePress(rig.gv->viewport(), Qt::LeftButton, Qt::NoModifier, on2);
+        QTest::mouseRelease(rig.gv->viewport(), Qt::LeftButton, Qt::NoModifier, on2);
+    };
+    QTimer::singleShot(0, step1);
+    rig.mon->showFixtureItemEditor(firstId);
+    QVERIFY2(step1Ok, qPrintable(why));
+    QVERIFY2(step2Ok, qPrintable(why));
+    QVERIFY2(title1.contains("DropProbe") && !title1.contains("DropProbe2"), qPrintable(title1));
+    QVERIFY2(title2.contains("DropProbe2"), qPrintable(title2));
+    // The first editor's edits were kept as their own undo step; the second was cancelled.
+    QCOMPARE(undoAfterSwitch, undoBefore + 1);
+    QCOMPARE(rig.gv->m_moveUndo.size(), undoBefore + 1);
+    QCOMPARE(props->fixtureRigProps(firstId).aimDown, 35.0f);
+    QVERIFY(props->fixtureRigProps(firstId).fixedAim);
+    QVERIFY(!props->fixtureRigProps(otherId).fixedAim);
+    QVERIFY(QApplication::activeModalWidget() == nullptr);
+}
+
+/* A real screen hands a click or a key to the WINDOW (QWidgetWindow, a
+   QWindow with no QObject parent), and the window hands it on to the widget
+   under the pointer or with focus. The rig-view lock is an application event
+   filter, so it sees both; it took the window's event for "outside the
+   editor" and ate it, and nothing in Fixture Properties took a click or a
+   key (his Mac, builds 4365 and 4367). QTest::mouseClick(QWidget *) sends
+   straight to the button and never showed it: these go through the window,
+   as the Mac does. The editor is opened by a double click that also comes
+   through the main window, as his does. */
+void Monitor_Test::theFixtureEditorTakesClicksAndKeysThroughItsWindow()
+{
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(8000, 8000, 0)));
+    rig.parent.resize(1230, 760);
+    rig.parent.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.parent));
+    QWindow *mainWin = rig.parent.windowHandle();
+    QVERIFY(mainWin != nullptr);
+
+    auto editor = []() {
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->isVisible() && qobject_cast<QDialog *>(w) != nullptr
+                && w->windowTitle().startsWith(QStringLiteral("Fixture Properties")))
+                return static_cast<QDialog *>(w);
+        return static_cast<QDialog *>(nullptr);
+    };
+    /* Runs @p act on the open editor; if the editor is still open after it,
+       the act did not reach it: rejected here so the test never hangs. */
+    struct Outcome { bool opened = false; bool closedByAct = false; int result = -1; };
+    auto drive = [&](Outcome &out, const std::function<void(QDialog *)> &act) {
+        QTimer::singleShot(0, [&out, act, editor]() {
+            QDialog *dlg = editor();
+            if (dlg == nullptr)
+                return;
+            out.opened = true;
+            if (!QTest::qWaitForWindowExposed(dlg->windowHandle()))
+            {
+                dlg->reject();
+                return;
+            }
+            QPointer<QDialog> guard(dlg);
+            act(dlg);
+            QApplication::processEvents();
+            out.closedByAct = guard.isNull() || !guard->isVisible();
+            if (!guard.isNull())
+            {
+                out.result = guard->result();
+                if (guard->isVisible())
+                    guard->reject();
+            }
+        });
+    };
+    auto cancelAt = [](QDialog *dlg) {
+        QDialogButtonBox *btns = dlg->findChild<QDialogButtonBox *>();
+        QPushButton *b = btns != nullptr ? btns->button(QDialogButtonBox::Cancel) : nullptr;
+        return b != nullptr ? b->mapTo(dlg, b->rect().center()) : QPoint(-1, -1);
+    };
+
+    // Cancel clicked through the editor's window.
+    Outcome click;
+    drive(click, [&](QDialog *dlg) {
+        const QPoint at = cancelAt(dlg);
+        if (at.x() >= 0)
+            QTest::mouseClick(dlg->windowHandle(), Qt::LeftButton, Qt::NoModifier, at);
+    });
+    rig.mon->showFixtureItemEditor(rig.fxi->id());
+    QVERIFY(click.opened);
+    QVERIFY2(click.closedByAct, "a click on Cancel, sent to the editor's window, did not reach Cancel");
+    QCOMPARE(click.result, int(QDialog::Rejected));
+
+    // Esc pressed with the editor's window in front.
+    Outcome esc;
+    drive(esc, [](QDialog *dlg) {
+        dlg->activateWindow();
+        QApplication::processEvents();
+        QTest::keyClick(dlg->windowHandle(), Qt::Key_Escape);
+    });
+    rig.mon->showFixtureItemEditor(rig.fxi->id());
+    QVERIFY(esc.opened);
+    QVERIFY2(esc.closedByAct, "Esc, sent to the editor's window, did not close it");
+
+    // Opened by a double click on the plot through the main window, as on
+    // his Mac; then Cancel clicked through the editor's window.
+    Outcome dbl;
+    bool grabberAfterRelease = true;
+    QPoint onFixture;
+    drive(dbl, [&](QDialog *dlg) {
+        /* The button comes up while the editor is open (it opened on the
+           second press): the plot has to see that release, or the press that
+           opened the editor is still held and a move drags a selection. */
+        QTest::mouseRelease(mainWin, Qt::LeftButton, Qt::NoModifier, onFixture);
+        grabberAfterRelease = rig.gv->scene()->mouseGrabberItem() != nullptr;
+        const QPoint at = cancelAt(dlg);
+        if (at.x() >= 0)
+            QTest::mouseClick(dlg->windowHandle(), Qt::LeftButton, Qt::NoModifier, at);
+    });
+    onFixture = rig.gv->viewport()->mapTo(&rig.parent, rig.gv->mapFromScene(rig.item->iconCentreScene()));
+    QTest::mouseDClick(mainWin, Qt::LeftButton, Qt::NoModifier, onFixture);
+    QVERIFY2(dbl.opened, "a double click on the fixture did not open Fixture Properties");
+    QVERIFY2(!grabberAfterRelease, "the plot still held the press that opened the editor after its release");
+    QVERIFY2(dbl.closedByAct, "after a double click opened it, a click on Cancel did not reach Cancel");
+    QVERIFY(editor() == nullptr);
+}
+
+/* The other side of the window fix: what reaches the main window while
+   Fixture Properties is open is still held. Through the main window's own
+   window, as a real screen sends them: a click and a key on a field of the
+   main window type nothing, text an input method commits (dead keys, a
+   held accent, emoji, an IME) does not land there, a click on a toolbar
+   button does not press it, and an app-wide shortcut does not fire. After
+   the dropped click the keyboard is the editor's again. Without the lock
+   every one of these gets through. */
+void Monitor_Test::theFixtureEditorStillHoldsTheMainWindow()
+{
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(8000, 8000, 0)));
+    rig.parent.resize(1230, 760);
+    QLineEdit *field = new QLineEdit(&rig.parent);
+    field->setObjectName(QStringLiteral("mainField"));
+    field->setGeometry(1000, 20, 200, 26);
+    int pressed = 0, fired = 0;
+    QToolButton *tool = new QToolButton(&rig.parent);
+    tool->setText(QStringLiteral("Tool"));
+    tool->setGeometry(1000, 60, 80, 26);
+    connect(tool, &QToolButton::clicked, this, [&pressed]() { ++pressed; });
+    QAction *shortcut = new QAction(QStringLiteral("Anywhere"), &rig.parent);
+    shortcut->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F9));
+    shortcut->setShortcutContext(Qt::ApplicationShortcut);
+    rig.parent.addAction(shortcut);
+    connect(shortcut, &QAction::triggered, this, [&fired]() { ++fired; });
+    rig.parent.show();
+    field->raise();
+    tool->raise();
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.parent));
+    QWindow *mainWin = rig.parent.windowHandle();
+    QVERIFY(mainWin != nullptr);
+
+    bool opened = false, editorHasKeys = false;
+    QString typed;
+    QTimer::singleShot(0, this, [&]() {
+        QDialog *dlg = nullptr;
+        (void)QTest::qWaitFor([&]() {
+            for (QWidget *w : QApplication::topLevelWidgets())
+                if (w->isVisible() && qobject_cast<QDialog *>(w) != nullptr
+                    && w->windowTitle().startsWith(QStringLiteral("Fixture Properties")))
+                    dlg = static_cast<QDialog *>(w);
+            return dlg != nullptr;
+        }, 3000);
+        if (dlg == nullptr)
+            return;
+        opened = true;
+        (void)QTest::qWaitForWindowExposed(dlg->windowHandle());
+
+        // A click on the main window's field, then a key, through its window.
+        QTest::mouseClick(mainWin, Qt::LeftButton, Qt::NoModifier, field->geometry().center());
+        QTest::keyClick(mainWin, Qt::Key_X);
+        // Text from an input method, to whatever has the focus there.
+        QInputMethodEvent ime;
+        ime.setCommitString(QStringLiteral("é"));
+        QApplication::sendEvent(field, &ime);
+        // A toolbar button, and an app-wide shortcut.
+        QTest::mouseClick(mainWin, Qt::LeftButton, Qt::NoModifier, tool->geometry().center());
+        QTest::keyClick(mainWin, Qt::Key_F9, Qt::ControlModifier | Qt::ShiftModifier);
+        QTest::qWait(20);
+        QApplication::processEvents();
+        typed = field->text();
+        QWidget *f = QApplication::focusWidget();
+        editorHasKeys = f != nullptr && (f == dlg || dlg->isAncestorOf(f));
+        dlg->reject();
+    });
+    rig.mon->showFixtureItemEditor(rig.fxi->id());
+    QVERIFY(opened);
+    QVERIFY2(typed.isEmpty(), qPrintable(QStringLiteral("the main window's field took \"%1\"").arg(typed)));
+    QCOMPARE(pressed, 0);
+    QCOMPARE(fired, 0);
+    QVERIFY2(editorHasKeys, "after a dropped click the keyboard was not the editor's");
+}
+
+/* Qt's Cocoa plugin makes every dialog an NSPanel that moves to the active
+   Space: a Cmd-Tab back from an app on another desktop pulled Fixture
+   Properties there, away from the main window (build 4441). WindowSpace
+   clears that for a parented dialog when it is shown. Off screen there is no
+   NSWindow to read, so this holds the rule (which windows) and that showing
+   the editor goes through it; the native line is checked on his Mac. */
+void Monitor_Test::theFixtureEditorStaysOnItsMainWindowsSpace()
+{
+    QWidget main;
+    QDialog child(&main);
+    QDialog lone;
+    QMenu menu(&main);
+    QWidget tool(&main, Qt::Tool);
+    QVERIFY(WindowSpace::staysWithParent(&child));
+    QVERIFY(!WindowSpace::staysWithParent(&lone));      // nothing to stay with
+    QVERIFY(!WindowSpace::staysWithParent(&menu));      // a popup, as Qt makes it
+    QVERIFY(!WindowSpace::staysWithParent(&tool));      // a palette, as Qt makes it
+    QVERIFY(!WindowSpace::staysWithParent(&main));      // the main window itself
+    // Off screen nothing native is touched (no NSView behind a winId).
+    QVERIFY(!WindowSpace::keepOnParentSpace(&child));
+
+    WindowSpace::install();
+    WindowSpace::install();                             // once only
+    QVERIFY(WindowSpace::isInstalled());
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(8000, 8000, 0)));
+    rig.parent.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.parent));
+    const int before = WindowSpace::keptCount();
+    driveDialog([](QWidget *) { return true; }, false);
+    rig.mon->showFixtureItemEditor(rig.fxi->id());
+    QCOMPARE(WindowSpace::keptCount(), before + 1);
+}
+
+/* The same in the Rig Overview: it swings and zooms while the editor is open,
+   does not move anything, and a click on a fixture there switches the editor. */
+void Monitor_Test::aClickOnTheRigOverviewSwitchesTheFixtureEditor()
+{
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(8000, 8000, 0)));
+    MonitorProperties *props = m_doc->monitorProperties();
+    Fixture *other = new Fixture(m_doc);
+    other->setName("DropProbe2");
+    other->setChannels(1);
+    other->setAddress(10);
+    QVERIFY(m_doc->addFixture(other));
+    auto cleanup = qScopeGuard([&]() { m_doc->deleteFixture(other->id()); });
+    props->setFixturePosition(other->id(), 0, 0, QVector3D(12000, 6000, 0));
+    rig.gv->addFixture(other->id(), QPointF(12000, 6000));
+    rig.mon->showStageOverview();
+    StructureStudioView *ov = rig.mon->m_overviewView;
+    QVERIFY(ov != nullptr);
+    rig.mon->m_overviewDlg->resize(900, 640);
+    QApplication::processEvents();
+    ov->setPlane(StructureStudioView::Top);
+    QApplication::processEvents();
+
+    bool ok = false;
+    QString why, title2;
+    auto step2 = [&]() {
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->isVisible() && qobject_cast<QDialog *>(w) != nullptr
+                && w->windowTitle().startsWith(QStringLiteral("Fixture Properties")))
+            {
+                title2 = w->windowTitle();
+                if (QDialogButtonBox *b = w->findChild<QDialogButtonBox *>())
+                    b->button(QDialogButtonBox::Cancel)->click();
+            }
+    };
+    auto step1 = [&]() {
+        if (!ov->lookOnly()) { why = "not look-only"; return; }
+        const double z0 = ov->m_scale;
+        QWheelEvent wheel(QPointF(ov->width() / 2.0, ov->height() / 2.0),
+                          ov->mapToGlobal(QPointF(ov->width() / 2.0, ov->height() / 2.0)), QPoint(),
+                          QPoint(0, 240), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(ov, &wheel);
+        if (qFuzzyCompare(ov->m_scale, z0)) { why = "the overview did not zoom"; return; }
+        const QPoint on2 = ov->w2s(ov->fixtureCentre(other->id())).toPoint();
+        if (ov->hitTestFixture(on2) != other->id()) { why = "the second fixture is not under the pointer"; return; }
+        const QPointF before = props->fixtureItem(other->id(), 0, 0).m_position.toPointF();
+        // A drag on it picks it and moves nothing.
+        QTest::mousePress(ov, Qt::LeftButton, Qt::NoModifier, on2);
+        QTest::mouseMove(ov, on2 + QPoint(30, 30));
+        QTest::mouseRelease(ov, Qt::LeftButton, Qt::NoModifier, on2 + QPoint(30, 30));
+        if (props->fixtureItem(other->id(), 0, 0).m_position.toPointF() != before) { why = "moved"; return; }
+        ok = true;
+        QTimer::singleShot(200, step2);
+        QTest::mouseClick(ov, Qt::LeftButton, Qt::NoModifier, on2);
+    };
+    QTimer::singleShot(0, step1);
+    rig.mon->showFixtureItemEditor(rig.fxi->id());
+    QVERIFY2(ok, qPrintable(why));
+    QVERIFY2(title2.contains("DropProbe2"), qPrintable(title2));
+    QVERIFY(!ov->lookOnly());
 }
 
 void Monitor_Test::aFixedLightsFaceAimsItAndItsYokeTiltsUp()
@@ -3015,8 +3760,8 @@ void Monitor_Test::aFixedLightsFaceAimsItAndItsYokeTiltsUp()
         QDoubleSpinBox *roll = dlg->findChild<QDoubleSpinBox *>("fixtureTilt");
         if (face == nullptr || aim == nullptr || down == nullptr || roll == nullptr)
             return false;
-        faceShown = face->isVisibleTo(dlg);
-        rollShown = roll->isVisibleTo(dlg);
+        faceShown = fixtureRowShown(dlg, face);
+        rollShown = fixtureRowShown(dlg, roll);
         faceBefore = face->currentData(Qt::UserRole).toInt();
         // Back: aimed upstage, level -- and the rows read it.
         face->setCurrentIndex(face->findData(int(FixtureRigProps::FaceBack), Qt::UserRole));
@@ -3245,7 +3990,7 @@ void Monitor_Test::aLensSetInFixturePropertiesIsTheLights()
         QDoubleSpinBox *lens = dlg->findChild<QDoubleSpinBox *>("fixtureLensSetTo");
         if (lens == nullptr)
             return false;
-        shown = lens->isVisibleTo(dlg);
+        shown = fixtureRowShown(dlg, lens);
         lo = lens->minimum();
         hi = lens->maximum();
         before = lens->value();
@@ -3273,6 +4018,97 @@ void Monitor_Test::aLensSetInFixturePropertiesIsTheLights()
     rig.mon->showFixtureItemEditor(rig.fxi->id());
     QCOMPARE(again, 22.0);
     QCOMPARE(props->fixtureRigProps(rig.fxi->id()).lensDeg, 22.0f);
+}
+
+/* His laptop, 2026-11-23: Position & Orientation's X read "9 7," for
+   97' 4 1/8" on a 100' grid while Y read 27'. Qt sized the field by its
+   ends' text ("100'"), not its widest value; a Mac form keeps each field at
+   that size. Both lengths must show their whole text. */
+void Monitor_Test::fixturePropertiesLengthsShowTheirWholeValue()
+{
+    MeasurementUnits::setPreferredLength(MeasurementUnits::Feet);
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(29670.4f, 8229.6f, 0.0f)));   // 97' 4 1/8", 27'
+    MonitorProperties *props = m_doc->monitorProperties();
+    const MonitorProperties::GridUnits oldUnits = props->gridUnits();
+    props->setGridUnits(MonitorProperties::Feet);
+    rig.gv->setGridSize(QSize(100, 60));                                // a 100' x 60' plot
+    QStringList texts, clipped;
+    driveDialog([&](QWidget *dlg) {
+        QDoubleSpinBox *x = dlg->findChild<QDoubleSpinBox *>("fixtureX");
+        QDoubleSpinBox *y = dlg->findChild<QDoubleSpinBox *>("fixtureY");
+        if (x == nullptr || y == nullptr)
+            return false;
+        // As a Mac lays the form out: every field at its own size.
+        for (QFormLayout *f : dlg->findChildren<QFormLayout *>())
+            if (f->indexOf(x) >= 0)
+                f->setFieldGrowthPolicy(QFormLayout::FieldsStayAtSizeHint);
+        dlg->layout()->activate();
+        for (QDoubleSpinBox *sp : { x, y })
+        {
+            sp->resize(sp->sizeHint());     // what that form gives it, whatever the style
+            QLineEdit *le = sp->findChild<QLineEdit *>();
+            if (le == nullptr)
+                return false;
+            texts << le->text();
+            const int need = QFontMetrics(le->font()).horizontalAdvance(le->text());
+            const int room = le->contentsRect().width() - 4;   // QLineEdit's 2 px a side
+            const QString say = QStringLiteral("%1: \"%2\" needs %3 px, has %4 (field %5 px)")
+                                    .arg(sp->objectName(), le->text()).arg(need).arg(room).arg(sp->width());
+            qInfo().noquote() << say;
+            if (need > room)
+                clipped << say;
+        }
+        return true;
+    }, false);
+    rig.mon->showFixtureItemEditor(rig.fxi->id());
+    props->setGridUnits(oldUnits);
+    QCOMPARE(texts, QStringList({ QStringLiteral("97' 4 1/8\""), QStringLiteral("27'") }));
+    QVERIFY2(clipped.isEmpty(), qPrintable(clipped.join(QStringLiteral("; "))));
+}
+
+/* Fixture Properties is taller than a laptop's screen for a moving head:
+   its rows are in tabs, each page's in a scroller (a safety net), the name
+   above them and OK / Cancel below them in view, the dialog no taller than
+   its screen. */
+void Monitor_Test::fixturePropertiesRowsScrollButtonsStay()
+{
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(5000, 5000, 0)));
+    QString why;
+    driveDialog([&why](QWidget *dlg) {
+        QLineEdit *name = dlg->findChild<QLineEdit *>("fixtureNameEdit");
+        if (name == nullptr)
+            return false;
+        QTabWidget *tabs = dlg->findChild<QTabWidget *>("fixturePropertiesTabs");
+        QDialogButtonBox *buttons = dlg->findChild<QDialogButtonBox *>();
+        QWidget *x = dlg->findChild<QWidget *>("fixtureX");
+        QWidget *aim = dlg->findChild<QWidget *>("fixtureAim");
+        const QRect room = dlg->screen()->availableGeometry();
+        if (tabs == nullptr)
+            why = "no tabs";
+        else if (x == nullptr || aim == nullptr)
+            why = "no X or Aim row";
+        else if (tabs->isAncestorOf(name))
+            why = "the name is in a tab";
+        else if (buttons == nullptr || tabs->isAncestorOf(buttons))
+            why = "the buttons are in a tab";
+        else if (dlg->height() > room.height())
+            why = QString("%1 tall on a %2 screen").arg(dlg->height()).arg(room.height());
+        else
+            for (QWidget *row : { x, aim })
+            {
+                QScrollArea *page = nullptr;
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (tabs->widget(i)->isAncestorOf(row))
+                        page = qobject_cast<QScrollArea *>(tabs->widget(i));
+                if (page == nullptr)
+                    why = row->objectName() + " is not in a page's scroller";
+            }
+        return true;
+    }, false);
+    rig.mon->showFixtureItemEditor(rig.fxi->id());
+    QVERIFY2(why.isEmpty(), qPrintable(why));
 }
 
 /* "Fixture Properties edits every selected fixture: double-clicking one of
@@ -4189,7 +5025,7 @@ void Monitor_Test::studioEditorDialogDragDoesNotCrash()
         // docs/dev/WORKFLOW-SUBTLETIES.md #7.
         if (found != nullptr)
             found->reject();
-        else if (QWidget *modal = QApplication::activeModalWidget())
+        else if (QWidget *modal = modalOrFixtureEditor())
             modal->close();
         QVERIFY2(found != nullptr, "no StructureStudioView in any open dialog");
     });
@@ -7374,7 +8210,7 @@ void Monitor_Test::theLayersListOffersEverythingThePlotDoes()
         {
             QMenu m;
             panel.buildContextMenu(&m, rowFor(QStringLiteral("fixture"), spot->id()));
-            QAction *a = menuAction(&m, QStringLiteral("Mount on > Tower > Tower > Top of Tower"));
+            QAction *a = menuAction(&m, QStringLiteral("Mounting && Masking > Mount on > Tower > Tower > Top of Tower"));
             QVERIFY2(a != nullptr, "the fixture's row cannot mount it on a tower");
             a->trigger();
             QCOMPARE(props->fixtureRigProps(spot->id()).towerId, tower->id());
@@ -14338,6 +15174,7 @@ void Monitor_Test::aLightFootprintSaysWhoseItIs()
         QMenu fixMenu;
         view.buildItemMenu(&fixMenu, QStringLiteral("fixture"), spot->id(), MonitorGraphicsView::MenuPlace());
         QAction *act = nullptr;
+        // Top level, as the first thing the plot adds (UX review).
         foreach (QAction *a, fixMenu.actions())
             if (a->text().contains(QStringLiteral("Light Footprint")))
                 act = a;
@@ -15670,7 +16507,7 @@ bool dropFixtureAtCentre(MonitorGraphicsView *gv, quint32 fid)
 }
 } // namespace
 
-void Monitor_Test::inventoryPanelListsOnlyStagedFixturesNotOnThePlot()
+void Monitor_Test::inventoryPanelListsEveryFixtureNotOnThePlot()
 {
     FixtureCleanup cleanup(m_doc);
     Fixture *staged = stagedFixture(m_doc, "Staged Bar", &cleanup);
@@ -15687,13 +16524,29 @@ void Monitor_Test::inventoryPanelListsOnlyStagedFixturesNotOnThePlot()
     QVERIFY(panel != nullptr);
     panel->reload();
 
+    // Patched or staged, a fixture that is not on the plot is waiting to be placed.
     QStringList names;
-    QCOMPARE(inventoryLeaves(panel, &names), 1);
-    QCOMPARE(names.first(), QString("Staged Bar"));
+    QCOMPARE(inventoryLeaves(panel, &names), 2);
+    QVERIFY(names.contains(QStringLiteral("Staged Bar")));
+    QVERIFY(names.contains(QStringLiteral("Patched Bar")));
 
     // Once it is on the plot it has left the queue.
     rig.gv->addFixture(staged->id(), QPointF(0, 0));
+    rig.gv->addFixture(patched->id(), QPointF(0, 0));
     panel->reload();
+    QCOMPARE(inventoryLeaves(panel), 0);
+    // ...and a patched one dropped from the panel is placed and stays patched.
+    Fixture *again = new Fixture(m_doc);
+    again->setName("Patched Drop");
+    again->setChannels(3);
+    again->setAddress(300);
+    QVERIFY(m_doc->addFixture(again));
+    cleanup.ids << again->id();
+    panel->reload();
+    QCOMPARE(inventoryLeaves(panel), 1);
+    QVERIFY(dropFixtureAtCentre(rig.gv, again->id()));
+    QVERIFY(rig.gv->fixturesID().contains(again->id()));
+    QVERIFY(again->isPatched());
     QCOMPARE(inventoryLeaves(panel), 0);
 }
 
@@ -16035,7 +16888,7 @@ namespace
 void inspectModal(const std::function<void(QWidget *)> &look)
 {
     QTimer::singleShot(0, [look]() {
-        QWidget *modal = QApplication::activeModalWidget();
+        QWidget *modal = modalOrFixtureEditor();
         QVERIFY2(modal != nullptr, "no modal dialog opened");
         look(modal);
         if (QDialog *d = qobject_cast<QDialog *>(modal))
@@ -16049,7 +16902,7 @@ void inspectModal(const std::function<void(QWidget *)> &look)
 void answerMessageBox(QMessageBox::StandardButton answer, QString *text = nullptr)
 {
     QTimer::singleShot(0, [answer, text]() {
-        QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        QMessageBox *box = qobject_cast<QMessageBox *>(modalOrFixtureEditor());
         QVERIFY2(box != nullptr, "no message box opened");
         if (text != nullptr)
             *text = box->text();
@@ -17862,6 +18715,389 @@ static QLCFixtureDef *standInDef(bool withPictures = false)
     mode->insertChannel(d, 1);
     def->addMode(mode);
     return def;
+}
+
+/* A small show like a show-choir stage: a pale cyc 2.4 m upstage of a pipe,
+   a small LED spot hung on it whose gobo wheel names its slots (a stand-in
+   pattern, the same with or without the app's picture library), and room
+   on the pipe for washes. */
+struct GoboStage
+{
+    Doc doc;
+    Fixture *fx = nullptr;                   // the gobo spot
+    QList<Fixture *> washes;
+    Scenery *cyc = nullptr;
+    Truss *pipe = nullptr;
+    explicit GoboStage(QObject *parent) : doc(parent)
+    {
+        MonitorProperties *props = doc.monitorProperties();
+        props->setGridUnits(MonitorProperties::Meters);
+        props->setGridSize(QVector3D(14, 6, 10));
+        cyc = props->addScenery();
+        cyc->setOriginX(7.0f);
+        cyc->setOriginY(1.24f);
+        cyc->setWidth(11.0f);
+        cyc->setHeight(6.0f);
+        pipe = props->addTruss();
+        pipe->setName("Pipe"); pipe->setType(Truss::Horizontal);
+        pipe->setOrigin(QVector3D(3.0f, 3.65f, 2.9f)); pipe->setDirection(QPointF(1.0, 0.0));
+        pipe->setLength(8.0f); pipe->setWidth(0.05f);
+        fx = addLight(QStringLiteral("Spot"), 20, true, 3.0f, 0);   // x = 6 m
+    }
+    /* A small white LED mover, 1000 lm: Pan, Tilt, Dimmer, [Gobo,] Color
+       (White at 0). */
+    Fixture *addLight(const QString &name, int lensDeg, bool withGobo, float along, quint32 address)
+    {
+        QLCFixtureDef *def = new QLCFixtureDef();
+        def->setManufacturer("Test"); def->setModel(withGobo ? "Gobo Spot" : "LED Wash");
+        def->setType(QLCFixtureDef::MovingHead);
+        QLCFixtureMode *mode = new QLCFixtureMode(def);
+        mode->setName(withGobo ? "5ch" : "4ch");
+        int at = 0;
+        auto add = [&](QLCChannel *c) { def->addChannel(c); mode->insertChannel(c, quint32(at++)); };
+        QLCChannel *pan = new QLCChannel(); pan->setName("Pan"); pan->setPreset(QLCChannel::PositionPan);
+        add(pan);
+        QLCChannel *tilt = new QLCChannel(); tilt->setName("Tilt"); tilt->setPreset(QLCChannel::PositionTilt);
+        add(tilt);
+        QLCChannel *dim = new QLCChannel(); dim->setName("Dimmer"); dim->setGroup(QLCChannel::Intensity);
+        dim->setControlByte(QLCChannel::MSB);
+        add(dim);
+        if (withGobo)
+        {
+            QLCChannel *g = new QLCChannel(); g->setName("Gobo"); g->setGroup(QLCChannel::Gobo);
+            g->setControlByte(QLCChannel::MSB);
+            g->addCapability(new QLCCapability(0, 9, "Open"));
+            g->addCapability(new QLCCapability(10, 19, "3 Spots"));
+            g->addCapability(new QLCCapability(20, 255, "Zebra"));
+            add(g);
+        }
+        QLCChannel *wheel = new QLCChannel(); wheel->setName("Color"); wheel->setGroup(QLCChannel::Colour);
+        wheel->setControlByte(QLCChannel::MSB);
+        QLCCapability *white = new QLCCapability(0, 255, "White");
+        white->setPreset(QLCCapability::ColorMacro);
+        white->setResource(0, QColor(Qt::white));
+        wheel->addCapability(white);
+        add(wheel);
+        QLCPhysical ph;
+        ph.setLensDegreesMin(lensDeg); ph.setLensDegreesMax(lensDeg);
+        ph.setBulbLumens(1000);
+        ph.setPowerConsumption(50);
+        mode->setPhysical(ph);
+        def->addMode(mode);
+        Fixture *f = new Fixture(&doc);
+        f->setName(name); f->setFixtureDefinition(def, mode);
+        f->setAddress(address);
+        if (!doc.addFixture(f))
+            return nullptr;
+        MonitorProperties *props = doc.monitorProperties();
+        props->setFixturePosition(f->id(), 0, 0, QVector3D(0, 0, 0));
+        FixtureRigProps rp;
+        rp.trussId = pipe->id(); rp.trussOffset = along;
+        props->setFixtureRigProps(f->id(), rp);
+        return f;
+    }
+    // Its pan, tilt, dimmer and (a spot) gobo; the colour wheel at White.
+    static void send(Fixture *f, int pan, int tilt, int dim, int gobo = 0)
+    {
+        // setChannelValues() takes the universe, from its channel 0.
+        const int at = int(f->address());
+        QByteArray v(at + int(f->channels()), char(0));
+        v[at] = char(pan); v[at + 1] = char(tilt); v[at + 2] = char(dim);
+        if (f->channels() == 5)
+            v[at + 3] = char(gobo);
+        f->setChannelValues(v);
+    }
+    void send(int pan, int tilt, int gobo) { send(fx, pan, tilt, 255, gobo); }
+};
+
+/* The pan and tilt that land @p f's beam nearest @p want, on the cyc
+   (@p onCyc) or the floor; false if none does. */
+static bool aimStageLight(GoboStage &st, StructureStudioView &view, Fixture *f, bool onCyc,
+                          const QVector3D &want, int &panOut, int &tiltOut, QVector3D &hitOut,
+                          QVector3D &normalOut)
+{
+    const QVector3D apex = view.fixtureCentre(f->id());
+    double best = 1e9;
+    for (int pan = 0; pan < 256; pan += 2)
+        for (int tilt = 0; tilt < 256; tilt += 2)
+        {
+            GoboStage::send(f, pan, tilt, 0);
+            const QVector3D d = view.moverAim(f->id(), 0).normalized();
+            if (d.isNull())
+                continue;
+            bool hit = false;
+            int surf = 0;
+            QVector3D n;
+            const double t = view.beamThrow(apex, d, &hit, &n, &surf);
+            if (!hit || (onCyc ? surf != -1 - int(st.cyc->id()) : n.z() < 0.99f))
+                continue;
+            const QVector3D q = apex + d * float(t);
+            const double miss = double((q - want).length());
+            if (miss < best)
+            {
+                best = miss; panOut = pan; tiltOut = tilt; hitOut = q; normalOut = n;
+            }
+        }
+    return best < 0.5;
+}
+
+/* The gobo inside where the beam lands (within its own angle: the pattern,
+   not its soft rim). */
+struct GoboSeen
+{
+    int inside = 0;         // footprint pixels
+    double share = -1.0;    // of them, changed by more than the threshold, open -> gobo
+    int p90 = 0, most = 0;  // that change, levels: 90th percentile, largest
+    /* The pattern itself, with the gobo in: how far the brightest tenth of
+       the footprint (light through the holes) stands above the darkest
+       tenth (the metal's shadow), in grey levels. What the eye reads. */
+    int pattern = 0;
+};
+
+static GoboSeen goboShowsAt(GoboStage &st, StructureStudioView &view, int pan, int tilt,
+                            const QVector3D &hit, const QVector3D &normal, int threshold,
+                            const QString &shot)
+{
+    const QVector3D apex = view.fixtureCentre(st.fx->id());
+    const QVector3D d = (hit - apex).normalized();
+    const double t = double((hit - apex).length());
+    const QVector<QVector3D> ring = view.beamFootprint(apex, d, qDegreesToRadians(20.0 / 2.0) * 0.85, t, true, normal);
+    QPolygonF poly;
+    for (const QVector3D &q : ring)
+        poly << view.w2s(q);
+    st.send(pan, tilt, 5);                           // Open
+    const QImage open = view.grab().toImage().convertToFormat(QImage::Format_ARGB32);
+    st.send(pan, tilt, 15);                          // 3 Spots
+    const QImage gobo = view.grab().toImage().convertToFormat(QImage::Format_ARGB32);
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty() && !shot.isEmpty())
+    {
+        QDir().mkpath(shots);
+        open.save(QStringLiteral("%1/%2-open.png").arg(shots, shot));
+        gobo.save(QStringLiteral("%1/%2-gobo.png").arg(shots, shot));
+    }
+    const QRect box = poly.boundingRect().toAlignedRect();
+    QVector<int> diffs, greys;
+    int changed = 0;
+    for (int y = box.top(); y <= box.bottom(); ++y)
+        for (int x = box.left(); x <= box.right(); ++x)
+        {
+            if (!poly.containsPoint(QPointF(x + 0.5, y + 0.5), Qt::OddEvenFill)
+                || x < 0 || y < 0 || x >= open.width() || y >= open.height())
+                continue;
+            const QRgb a = open.pixel(x, y), b = gobo.pixel(x, y);
+            const int diff = qMax(qAbs(qRed(a) - qRed(b)), qMax(qAbs(qGreen(a) - qGreen(b)), qAbs(qBlue(a) - qBlue(b))));
+            diffs << diff;
+            greys << qGray(b);
+            if (diff > threshold)
+                ++changed;
+        }
+    GoboSeen seen;
+    seen.inside = diffs.size();
+    if (seen.inside > 30)
+    {
+        std::sort(diffs.begin(), diffs.end());
+        seen.share = double(changed) / seen.inside;
+        seen.p90 = diffs.at(int(diffs.size() * 0.9));
+        seen.most = diffs.last();
+        std::sort(greys.begin(), greys.end());
+        seen.pattern = greys.at(int(greys.size() * 0.9)) - greys.at(int(greys.size() * 0.1));
+    }
+    const QString line = QStringLiteral("%1: %2 of %3 footprint pixels changed by more than %4 levels (share %5), "
+                                        "90th percentile %6, largest %7; the pattern %8 levels (holes over metal)")
+                             .arg(shot).arg(changed).arg(seen.inside).arg(threshold)
+                             .arg(seen.share, 0, 'f', 3).arg(seen.p90).arg(seen.most).arg(seen.pattern);
+    qInfo().noquote() << line;
+    if (!shots.isEmpty())
+    {
+        QFile f(shots + QStringLiteral("/gobo-numbers.txt"));
+        if (f.open(QIODevice::Append | QIODevice::Text))
+            f.write(line.toUtf8() + "\n");
+    }
+    return seen;
+}
+
+static void setUpRigView(StructureStudioView &view)
+{
+    view.resize(1100, 680);
+    view.reload();
+    view.setPlane(StructureStudioView::Angled);
+    view.setLiveValues(true);
+    view.setBeams(true);
+    view.setHaze(1.0);
+    view.setGpu(false);
+}
+
+/* How far a gobo's pattern must stand out, holes over metal, in grey
+   levels. On the old code a white 1000 lm spot's gobo on the pale cyc in
+   House stood out by 12 (Dim 22, Blackout 35) while on the deck it stood
+   out by 26: it read on the floor and not on the cloth. Fixed, the cyc
+   reads 27. */
+static const int kPatternLevels = 20;
+
+void Monitor_Test::aGoboShowsOnTheCycWhereTheBeamLands()
+{
+    GoboStage st(this);
+    QVERIFY(st.fx != nullptr);
+    StructureStudioView view(&st.doc, StructureStudioView::StageKind, 0);
+    setUpRigView(view);
+    int pan = 0, tilt = 0;
+    QVector3D hit, n;
+    // Square on to the cloth, 2 m up, straight upstage of the spot.
+    QVERIFY(aimStageLight(st, view, st.fx, true, QVector3D(6.0f, 1.24f, 2.0f), pan, tilt, hit, n));
+    QVERIFY2(qAbs(n.y()) > 0.99f, "the pool lies on the cloth");
+    // For review (QLC_SHOT_DIR): the gobo on the cyc in house light, three sizes.
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        view.setAmbient(0.62);
+        st.send(pan, tilt, 15);
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
+        {
+            view.resize(sz);
+            view.fitToRig();
+            view.grab().save(QStringLiteral("%1/gobo-cyc-house-%2x%3.png").arg(shots).arg(sz.width()).arg(sz.height()));
+        }
+        view.resize(1100, 680);
+        view.fitToRig();
+    }
+    // Every room measured first, so a failure says all three.
+    QMap<int, GoboSeen> seen;
+    for (double room : { 0.62, 0.30, 0.0 })     // House, Dim, Blackout
+    {
+        view.setAmbient(room);
+        seen.insert(int(room * 100), goboShowsAt(st, view, pan, tilt, hit, n, 10,
+                                                 QStringLiteral("gobo-cyc-room%1").arg(int(room * 100))));
+    }
+    /* House is the proof: the pale cloth lit by the room, where the pattern
+       was lost (12 levels on the old code). */
+    QVERIFY2(seen.value(62).pattern >= kPatternLevels,
+             qPrintable(QStringLiteral("House: the gobo on the cyc stands out by %1 levels, under %2")
+                            .arg(seen.value(62).pattern).arg(kPatternLevels)));
+    /* Dim and Blackout are regression guards: the cloth is darker there
+       and the pattern read on the old code too (22 and 35 levels). */
+    for (int room : { 30, 0 })
+        QVERIFY2(seen.value(room).pattern >= kPatternLevels,
+                 qPrintable(QStringLiteral("room %1: the gobo on the cyc stands out by %2 levels")
+                                .arg(room).arg(seen.value(room).pattern)));
+    // And in every room the gobo going in changes the pool.
+    for (int room : { 62, 30, 0 })
+        QVERIFY2(seen.value(room).share > 0.15,
+                 qPrintable(QStringLiteral("room %1: %2 of the pool changed with the gobo in")
+                                .arg(room).arg(seen.value(room).share)));
+}
+
+void Monitor_Test::aGoboStillShowsOnTheFloor()
+{
+    GoboStage st(this);
+    QVERIFY(st.fx != nullptr);
+    StructureStudioView view(&st.doc, StructureStudioView::StageKind, 0);
+    setUpRigView(view);
+    int pan = 0, tilt = 0;
+    QVector3D hit, n;
+    QVERIFY(aimStageLight(st, view, st.fx, false, QVector3D(6.0f, 2.6f, 0.0f), pan, tilt, hit, n));
+    for (double room : { 0.62, 0.0 })
+    {
+        view.setAmbient(room);
+        const GoboSeen seen = goboShowsAt(st, view, pan, tilt, hit, n, 10,
+                                          QStringLiteral("gobo-floor-room%1").arg(int(room * 100)));
+        QVERIFY2(seen.pattern >= kPatternLevels && seen.share > 0.15,
+                 qPrintable(QStringLiteral("room %1: the gobo on the floor stands out by %2 levels, %3 of it changed")
+                                .arg(room).arg(seen.pattern).arg(seen.share)));
+    }
+}
+
+/* Washes on the pale cyc stay a lit cloth, not a white sheet ("white ..
+   it's too overdriven"): four white 1000 lm washes stacked on it in House
+   keep their shading -- nothing large clipped to white, a real spread of
+   levels -- and the gobo spot's pattern still reads on top of them. */
+void Monitor_Test::washesOnTheCycKeepTheirShadingAndTheGoboReads()
+{
+    GoboStage st(this);
+    QVERIFY(st.fx != nullptr);
+    for (int i = 0; i < 4; ++i)
+    {
+        Fixture *w = st.addLight(QStringLiteral("Wash %1").arg(i + 1), 40, false,
+                                 1.5f + float(i), quint32(16 + 8 * i));
+        QVERIFY(w != nullptr);
+        st.washes << w;
+    }
+    StructureStudioView view(&st.doc, StructureStudioView::StageKind, 0);
+    setUpRigView(view);
+    view.setAmbient(0.62);
+    // Each wash on the cloth about the spot's pool, the spot on its middle.
+    QVector<QPair<int, int>> aims;
+    for (Fixture *w : st.washes)
+    {
+        int pan = 0, tilt = 0;
+        QVector3D hit, n;
+        QVERIFY(aimStageLight(st, view, w, true, QVector3D(6.0f, 1.24f, 2.0f), pan, tilt, hit, n));
+        aims << qMakePair(pan, tilt);
+    }
+    int pan = 0, tilt = 0;
+    QVector3D hit, n;
+    QVERIFY(aimStageLight(st, view, st.fx, true, QVector3D(6.0f, 1.24f, 2.0f), pan, tilt, hit, n));
+    auto washesAt = [&](int dim) {
+        for (int i = 0; i < st.washes.size(); ++i)
+            GoboStage::send(st.washes.at(i), aims.at(i).first, aims.at(i).second, dim);
+    };
+
+    // The cloth with nothing on it, then the four washes up.
+    washesAt(0);
+    GoboStage::send(st.fx, pan, tilt, 0);
+    const QImage dark = view.grab().toImage().convertToFormat(QImage::Format_ARGB32);
+    washesAt(255);
+    const QImage lit = view.grab().toImage().convertToFormat(QImage::Format_ARGB32);
+    QVector<int> levels;
+    int clipped = 0;
+    for (int y = 0; y < lit.height(); ++y)
+        for (int x = 0; x < lit.width(); ++x)
+        {
+            const QRgb a = lit.pixel(x, y), b = dark.pixel(x, y);
+            if (qMax(qRed(a), qMax(qGreen(a), qBlue(a))) - qMax(qRed(b), qMax(qGreen(b), qBlue(b))) < 8)
+                continue;                                  // not the washes' light
+            levels << qGray(a);
+            if (qMin(qRed(a), qMin(qGreen(a), qBlue(a))) >= 250)
+                ++clipped;
+        }
+    QVERIFY2(levels.size() > 2000, qPrintable(QString::number(levels.size())));
+    std::sort(levels.begin(), levels.end());
+    const int spread = levels.at(int(levels.size() * 0.95)) - levels.at(int(levels.size() * 0.05));
+    const double clippedShare = double(clipped) / levels.size();
+    const QString line = QStringLiteral("washes on the cyc: %1 lit pixels, %2 clipped (%3), levels 5%..95% %4..%5 (spread %6)")
+                             .arg(levels.size()).arg(clipped).arg(clippedShare, 0, 'f', 4)
+                             .arg(levels.at(int(levels.size() * 0.05))).arg(levels.at(int(levels.size() * 0.95)))
+                             .arg(spread);
+    qInfo().noquote() << line;
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        QFile f(shots + QStringLiteral("/gobo-numbers.txt"));
+        if (f.open(QIODevice::Append | QIODevice::Text))
+            f.write(line.toUtf8() + "\n");
+        // For review: the washes and the gobo spot on the cyc, House, three sizes.
+        st.send(pan, tilt, 15);
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
+        {
+            view.resize(sz);
+            view.fitToRig();
+            view.grab().save(QStringLiteral("%1/washes-cyc-house-%2x%3.png").arg(shots).arg(sz.width()).arg(sz.height()));
+        }
+        view.resize(1100, 680);
+        view.fitToRig();
+    }
+    // The gobo spot on top of the washes.
+    const GoboSeen seen = goboShowsAt(st, view, pan, tilt, hit, n, 10, QStringLiteral("washes-gobo-cyc-room62"));
+
+    // Washes are drawn as they always were (no gain): shaded, never a white sheet.
+    QVERIFY2(clippedShare < 0.02, qPrintable(line));
+    QVERIFY2(spread >= 20, qPrintable(line));
+    /* Four washes put far more light on the cloth than the spot: its gobo
+       is fainter over them, as it is in a theatre, but still there (12
+       levels; 6 on the old code). */
+    QVERIFY2(seen.pattern >= 9, qPrintable(QStringLiteral("the gobo over the washes stands out by %1 levels")
+                                               .arg(seen.pattern)));
 }
 
 void Monitor_Test::aGoboWithNoPictureDrawsAStandIn()
@@ -20996,7 +22232,7 @@ static void answerPopup(QStringList *seen, const QString &pick)
         auto later = std::make_shared<int>(0);
         auto closeModal = std::make_shared<std::function<void()> >();
         *closeModal = [later, closeModal]() {
-            if (QWidget *modal = QApplication::activeModalWidget())
+            if (QWidget *modal = modalOrFixtureEditor())
             {
                 if (QDialog *d = qobject_cast<QDialog *>(modal))
                     d->reject();
@@ -22588,7 +23824,7 @@ void Monitor_Test::enterRenamesAnyLayersRowFromItsBareName()
         QString note;
         QTimer watch;
         QObject::connect(&watch, &QTimer::timeout, [&note, &watch]() {
-            if (QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            if (QMessageBox *box = qobject_cast<QMessageBox *>(modalOrFixtureEditor()))
             {
                 note = box->text();
                 box->accept();
@@ -22689,7 +23925,7 @@ void Monitor_Test::aFixtureGroupRowStaysOpenAndCanBeDeleted()
                 del = a;
         QVERIFY(del != nullptr);
         QTimer::singleShot(0, [] {
-            if (QMessageBox *mb = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            if (QMessageBox *mb = qobject_cast<QMessageBox *>(modalOrFixtureEditor()))
                 mb->button(QMessageBox::Yes)->click();
         });
         del->trigger();
@@ -23379,7 +24615,7 @@ void Monitor_Test::editFixtureFromLayersEditsThatFixture()
         QString opened;
         QTimer watch;
         QObject::connect(&watch, &QTimer::timeout, [&opened, &watch]() {
-            if (QDialog *d = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+            if (QDialog *d = qobject_cast<QDialog *>(modalOrFixtureEditor()))
             {
                 opened = d->windowTitle();
                 d->reject();
@@ -25221,7 +26457,7 @@ void Monitor_Test::theSplitWizardOffersAViewAndKeepsAnExistingGroup()
     // Answer the "already exist" question with the button labelled @p label.
     auto answer = [](const QString &label, QString *asked) {
         QTimer::singleShot(0, [label, asked]() {
-            QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            QMessageBox *box = qobject_cast<QMessageBox *>(modalOrFixtureEditor());
             if (box == nullptr) return;
             *asked = box->text();
             foreach (QAbstractButton *b, box->buttons())
@@ -26176,7 +27412,7 @@ void Monitor_Test::powerReadingsAreCopiedToEveryFixtureLikeIt()
         note = n->text();
         enabled = copy->isEnabled();
         QTimer::singleShot(0, []() {                 // the confirmation: Copy
-            if (QWidget *box = QApplication::activeModalWidget())
+            if (QWidget *box = modalOrFixtureEditor())
                 if (QPushButton *yes = box->findChild<QPushButton *>("copyPowerConfirm"))
                     yes->click();
         });
@@ -28983,6 +30219,82 @@ void Monitor_Test::outputRulesAreOneRigUndoStep()
     delete doc;
 }
 
+/* Show only: Identify and Reset (Monitor::sendMaintenance) never drive a
+   Show-only fixture, in Design or Operate; the reason is said. */
+void Monitor_Test::maintenanceIsRefusedForAShowOnlyFixture()
+{
+    Doc *doc = new Doc(this);
+    Fixture *f = new Fixture(doc);
+    f->setName("Flame");
+    f->setChannels(1);
+    f->setUniverse(0);
+    f->setAddress(40);
+    QVERIFY(doc->addFixture(f));
+    f->setOutputRules(Fixture::ShowOnly);
+    doc->outputRuleKeeper()->rebuild();
+    QVERIFY(Monitor::maintenanceRefusal(f).isEmpty() == false);
+    Universe *uni = doc->inputOutputMap()->universes().at(0);
+    {
+        QWidget parent;
+        Monitor mon(&parent, doc);
+        for (Doc::Mode mode : { Doc::Design, Doc::Operate })
+        {
+            doc->setMode(mode);
+            mon.sendMaintenance(f->id(), 0, 200);
+            QCOMPARE(int(uni->preGMValue(40)), 0);
+        }
+        doc->setMode(Doc::Design);
+        // Any other fixture: sent as asked.
+        Fixture *g = new Fixture(doc);
+        g->setChannels(1);
+        g->setUniverse(0);
+        g->setAddress(41);
+        QVERIFY(doc->addFixture(g));
+        QVERIFY(Monitor::maintenanceRefusal(g).isEmpty());
+        mon.sendMaintenance(g->id(), 0, 200);
+        QCOMPARE(int(uni->preGMValue(41)), 200);
+        // One patched over the flame's address: refused too -- what it
+        // sends there would reach the flame.
+        Fixture *h = new Fixture(doc);
+        h->setChannels(2);
+        h->setUniverse(0);
+        h->setAddress(60);
+        QVERIFY(doc->addFixture(h));
+        h->setAddress(39);              // re-patched over the flame (an address clash)
+        QVERIFY(Monitor::maintenanceRefusal(h).isEmpty() == false);
+        mon.sendMaintenance(h->id(), 1, 200);
+        QCOMPARE(int(uni->preGMValue(40)), 0);
+    }
+    delete doc;
+}
+
+void Monitor_Test::showOnlyGreysIgnoreBlackout()
+{
+    Doc *doc = new Doc(this);
+    Fixture *f = new Fixture(doc);
+    f->setChannels(1);
+    f->setUniverse(0);
+    f->setAddress(0);
+    QVERIFY(doc->addFixture(f));
+    f->setOutputRules(Fixture::ExemptBlackout);
+    {
+        OutputRulesDialog dlg(doc, { f->id() });
+        QCheckBox *bo = dlg.findChild<QCheckBox *>("outputRuleBlackout");
+        QCheckBox *so = dlg.findChild<QCheckBox *>("outputRuleShowOnly");
+        QVERIFY(bo != nullptr && so != nullptr);
+        QVERIFY(bo->isEnabled() && bo->isChecked());
+        so->setChecked(true);
+        QVERIFY(bo->isEnabled() == false);
+        QVERIFY(bo->isChecked() == false);
+        QVERIFY(bo->toolTip().contains("Blackout always wins"));
+        QVERIFY(dlg.apply());
+        QCOMPARE(f->outputRules(), Fixture::OutputRules(Fixture::ShowOnly));
+        so->setChecked(false);
+        QVERIFY(bo->isEnabled());
+    }
+    delete doc;
+}
+
 /* ⌘C / ⌘V on the plot (Monitor::slotCopySelected / slotPasteFeatures), by
    their actions: what docs/features/shortcuts.md calls "Copy / paste
    structures with their fixtures". */
@@ -30677,6 +31989,335 @@ void Monitor_Test::mountsNestInPlotLayers()
     }
 }
 
+/* "why are T1-S1 and 2 .. which are on the bar on t1 .. not under T1 ..
+   like the hanger is for the lantern?" His show: T-1 in its own folder,
+   Bar 1 on it with no folder of its own, T1-S1 and T1-S2 on the bar with no
+   folder either, and a fixture group (T-Spots) made across the bars of
+   every truss. The group was worked out over every loose fixture on the
+   layer before anything was nested, so it took the bar's fixtures and they
+   were listed at the top of the layer, never under T-1 > Bar 1. */
+void Monitor_Test::fixturesOnABarNestUnderItsTrussInPlotLayers()
+{
+    QScopedPointer<Doc> owner(new Doc(this));
+    Doc *doc = owner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    const quint32 lid = props->addLayer("Trusses");
+
+    auto upright = [props, lid](const QString &name, float x) {
+        Truss *t = props->addTruss();
+        t->setName(name);
+        t->setType(Truss::Vertical);
+        t->setOrigin(QVector3D(x, 3.6f, 0.0f));
+        t->setLength(3.0f);
+        t->setWidth(0.29f);
+        t->setLayerId(lid);
+        return t;
+    };
+    auto barOn = [props, lid](Truss *parent, const QString &name) {
+        Truss *b = props->addTruss();
+        b->setName(name);
+        b->setParentTrussId(parent->id());
+        b->setParentOffset(3.0f);
+        b->setBarFace(Truss::FaceDownstage);
+        b->setBarRun(Truss::RunAcross);
+        b->setLength(1.0f);
+        b->setLayerId(lid);
+        return b;
+    };
+    Truss *t1 = upright("T-1", 3.2f);
+    Truss *bar1 = barOn(t1, "Bar 1");
+    Truss *t2 = upright("T-2", 6.3f);           // a truss with no folder at all
+    Truss *bar2 = barOn(t2, "Bar 2");
+    Hanger *hookA = props->addHanger(Hanger::OnTruss, t1->id());
+    hookA->setName("Hook A");
+    hookA->setAlong(2.4f);
+    Hanger *hookB = props->addHanger(Hanger::OnTruss, t2->id());
+    hookB->setName("Hook B");
+    hookB->setAlong(2.4f);
+    Pipe *hung = props->addPipe();              // a pipe hung from a truss
+    hung->setName("Hung Pipe");
+    hung->setParentTrussId(t2->id());
+    hung->setLayerId(lid);
+    props->recomputeChildTrusses();
+    props->recomputeHangers();
+
+    Fixture *s1 = plainFixture(doc, "T1-S1", 0);
+    Fixture *s2 = plainFixture(doc, "T1-S2", 10);
+    Fixture *s3 = plainFixture(doc, "T2-S1", 20);
+    Fixture *lanA = plainFixture(doc, "Lantern A", 30);
+    Fixture *lanB = plainFixture(doc, "Lantern B", 40);
+
+    // A group made across the bars of both trusses, and one across both hangers.
+    auto fixtureGroup = [doc](const QString &name, const QList<Fixture *> &members) {
+        FixtureGroup *fg = new FixtureGroup(doc);
+        fg->setName(name);
+        fg->setSize(QSize(members.size(), 1));
+        doc->addFixtureGroup(fg);
+        for (int i = 0; i < members.size(); i++)
+            fg->assignFixture(members.at(i)->id(), QLCPoint(i, 0));
+        return fg;
+    };
+    fixtureGroup("T-Spots", { s1, s2, s3 });
+    fixtureGroup("Lanterns", { lanA, lanB });
+
+    /* As his file has them: T-1 in its folder, its bar and every fixture
+       in none, all on the one layer. */
+    const quint32 gid = props->nextGroupId();
+    props->createGroup(gid, "T-1", lid, 0);
+    props->setGroupAnchor(gid, "truss", t1->id());
+    auto asHisFile = [&]() {
+        // Only T-1's folder (opening the plot makes one for each bar).
+        foreach (const MonitorProperties::MonitorGroup &g, props->groups())
+            if (g.id != gid)
+                props->removeGroup(g.id);
+        t1->setGroupId(gid);
+        foreach (Truss *t, QList<Truss *>({ bar1, t2, bar2 }))
+            t->setGroupId(0);
+        hung->setGroupId(0);
+        foreach (Fixture *f, QList<Fixture *>({ s1, s2, s3, lanA, lanB }))
+        {
+            props->setFixtureLayer(f->id(), lid);
+            props->setFixtureGroup(f->id(), 0);
+        }
+    };
+
+    QHash<QString, QString> got;
+    int spotsCount = -1, lanternsCount = -1;
+    QStringList cutShort;
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(900, 700);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(12, 8));
+        view.updateTrusses();
+        foreach (Fixture *f, QList<Fixture *>({ s1, s2, s3, lanA, lanB }))
+            view.ensureFixtureOnPlot(f->id());
+        view.attachFixtureToTruss(s1->id(), bar1->id());
+        view.attachFixtureToTruss(s2->id(), bar1->id());
+        view.attachFixtureToTruss(s3->id(), bar2->id());
+        view.attachFixtureToHanger(lanA->id(), hookA->id());
+        view.attachFixtureToHanger(lanB->id(), hookB->id());
+
+        asHisFile();
+        QCOMPARE(props->fixtureRigProps(s1->id()).trussId, bar1->id());
+        QVERIFY(props->fixtureRigProps(lanA->id()).onHanger());
+
+        MonitorLayersPanel panel(doc, &view);
+        panel.reload();
+        auto chain = [&panel](const QString &name) {
+            QStringList out;
+            for (QTreeWidgetItem *r = layersRow(panel, name); r != nullptr; r = r->parent())
+                out.prepend(rowName(r));
+            return out.join(" > ");
+        };
+        /* Read here, checked after the shots below, so the shots are
+           taken whatever the tree says. */
+        for (const QString &n : QStringList{ "T1-S1", "T1-S2", "Lantern A", "T2-S1", "Lantern B", "Hung Pipe" })
+            got.insert(n, chain(n));
+        QTreeWidgetItem *spots = layersRow(panel, "T-Spots");
+        spotsCount = spots == nullptr ? -1 : spots->childCount();
+        QTreeWidgetItem *lanterns = layersRow(panel, "Lanterns");
+        lanternsCount = lanterns == nullptr ? -1 : lanterns->childCount();
+        // A row moved under what it hangs on keeps its full-width name.
+        for (const QString &n : QStringList{ "Lantern A", "Hung Pipe", "T1-S1" })
+            if (layersRow(panel, n) != nullptr && !layersRow(panel, n)->isFirstColumnSpanned())
+                cutShort << n;
+    }
+
+    // UX shots: the Plot layers panel beside the plot, at three sizes.
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        /* In the product's default unit, as his show is worked (the ruler
+           read "SL (m)" in metres while every other plot shot read feet). */
+        MeasurementUnits::setPreferredLength(MeasurementUnits::Feet);
+        props->convertGridUnits(MonitorProperties::Feet);
+        const QList<QSize> sizes = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+        foreach (const QSize &sz, sizes)
+        {
+            QWidget parent;
+            parent.resize(sz);
+            Monitor mon(&parent, doc);
+            mon.resize(sz);
+            parent.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&parent));
+            asHisFile();
+            mon.m_layersPanel->setVisible(true);
+            mon.m_layersPanel->reload();
+            mon.m_layersPanel->m_tree->expandAll();
+            QCoreApplication::processEvents();
+            mon.grab().save(QDir(shots).filePath(QStringLiteral("plot-layers-bar-nest-%1x%2.png")
+                                                 .arg(sz.width()).arg(sz.height())));
+        }
+    }
+
+    QCOMPARE(got.value("T1-S1"), QString("Trusses > T-1 > Bar 1 > T1-S1"));
+    QCOMPARE(got.value("T1-S2"), QString("Trusses > T-1 > Bar 1 > T1-S2"));
+    QCOMPARE(got.value("Lantern A"), QString("Trusses > T-1 > Hook A > Lantern A"));
+    // A bar whose truss has no folder: still under its truss.
+    QCOMPARE(got.value("T2-S1"), QString("Trusses > T-2 > Bar 2 > T2-S1"));
+    QCOMPARE(got.value("Lantern B"), QString("Trusses > T-2 > Hook B > Lantern B"));
+    // A pipe hung from a truss sits under it as a bar does.
+    QCOMPARE(got.value("Hung Pipe"), QString("Trusses > T-2 > Hung Pipe"));
+    // The groups across the bars are still listed, with all their fixtures.
+    QCOMPARE(spotsCount, 3);
+    QCOMPARE(lanternsCount, 2);
+    QVERIFY2(cutShort.isEmpty(), qPrintable("cut at the eye/lock column: " + cutShort.join(", ")));
+}
+
+/* Review of the bar nest: a bar takes its truss's place in Plot layers
+   only while it is on the truss's layer. Moving T-1 to another layer
+   takes its hangers with it, not its bars, so Bar 1 stays on 'Trusses':
+   listed under Rear > T-1, its eye was Rear's and it was not. */
+void Monitor_Test::aBarOnAnotherLayerThanItsTrussStaysOnItsOwn()
+{
+    QScopedPointer<Doc> owner(new Doc(this));
+    Doc *doc = owner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    const quint32 trusses = props->addLayer("Trusses");
+    const quint32 rear = props->addLayer("Rear");
+
+    Truss *t1 = props->addTruss();
+    t1->setName("T-1");
+    t1->setType(Truss::Vertical);
+    t1->setOrigin(QVector3D(3.2f, 3.6f, 0.0f));
+    t1->setLength(3.0f);
+    t1->setLayerId(trusses);
+    Truss *bar1 = props->addTruss();
+    bar1->setName("Bar 1");
+    bar1->setParentTrussId(t1->id());
+    bar1->setParentOffset(3.0f);
+    bar1->setLength(1.0f);
+    bar1->setLayerId(trusses);
+    props->recomputeChildTrusses();
+
+    MonitorGraphicsView view(doc);
+    view.resize(900, 700);
+    view.setGridMetrics(1000.0);
+    view.setGridSize(QSize(12, 8));
+    view.updateTrusses();
+    foreach (const MonitorProperties::MonitorGroup &g, props->groups())
+        props->removeGroup(g.id);
+    t1->setGroupId(0);
+    bar1->setGroupId(0);
+
+    MonitorLayersPanel panel(doc, &view);
+    auto chain = [&panel](const QString &name) {
+        QStringList out;
+        for (QTreeWidgetItem *r = layersRow(panel, name); r != nullptr; r = r->parent())
+            out.prepend(rowName(r));
+        return out.join(" > ");
+    };
+    panel.reload();
+    QCOMPARE(chain("Bar 1"), QString("Trusses > T-1 > Bar 1"));
+
+    // T-1 moved to Rear (as Move to Layer leaves it): Bar 1 is still on Trusses.
+    t1->setLayerId(rear);
+    QCOMPARE(bar1->layerId(), trusses);
+    panel.reload();
+    QCOMPARE(chain("T-1"), QString("Rear > T-1"));
+    QCOMPARE(chain("Bar 1"), QString("Trusses > Bar 1"));
+}
+
+/* Review of the bar nest: a boom built on its stand and put in a hand-made
+   'Booms' folder stays in the folder, with its fixture, rather than being
+   pulled out under the stand. */
+void Monitor_Test::aBoomInAHandMadeFolderStaysThere()
+{
+    QScopedPointer<Doc> owner(new Doc(this));
+    Doc *doc = owner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    const quint32 lid = props->addLayer("Side");
+
+    Stand *stand = props->addStand();
+    stand->setName("Stand SL");
+    stand->setOriginX(9.0f);
+    stand->setOriginY(5.0f);
+    stand->setLayerId(lid);
+    Pipe *boom = props->addPipe();
+    boom->setName("Boom SL");
+    boom->setStandId(stand->id());
+    boom->setLayerId(lid);
+    Pipe *srBoom = props->addPipe();           // a stand-mounted pipe in no folder
+    srBoom->setName("Boom SR");
+    srBoom->setStandId(stand->id());
+    srBoom->setLayerId(lid);
+
+    Fixture *side = plainFixture(doc, "Side 1", 0);
+
+    MonitorGraphicsView view(doc);
+    view.resize(900, 700);
+    view.setGridMetrics(1000.0);
+    view.setGridSize(QSize(12, 8));
+    view.updateTrusses();
+    view.attachFixtureToPipe(side->id(), boom->id());
+    QCOMPARE(props->fixtureRigProps(side->id()).pipeId, boom->id());
+
+    foreach (const MonitorProperties::MonitorGroup &g, props->groups())
+        props->removeGroup(g.id);
+    const quint32 booms = props->nextGroupId();
+    props->createGroup(booms, "Booms", lid, 0);
+    stand->setGroupId(0);
+    boom->setGroupId(booms);
+    srBoom->setGroupId(0);
+    props->setFixtureLayer(side->id(), lid);
+    props->setFixtureGroup(side->id(), booms);
+
+    MonitorLayersPanel panel(doc, &view);
+    panel.reload();
+    auto chain = [&panel](const QString &name) {
+        QStringList out;
+        for (QTreeWidgetItem *r = layersRow(panel, name); r != nullptr; r = r->parent())
+            out.prepend(rowName(r));
+        return out.join(" > ");
+    };
+    QCOMPARE(chain("Boom SL"), QString("Side > Booms > Boom SL"));
+    QCOMPARE(chain("Side 1"), QString("Side > Booms > Boom SL > Side 1"));
+    // One in no folder still sits under its stand.
+    QCOMPARE(chain("Boom SR"), QString("Side > Stand SL > Boom SR"));
+}
+
+/* UX-01: the stand view's rulers read in Settings > Units' unit. With
+   millimetres they said "m" and 1, 2 beside fields in mm. */
+void Monitor_Test::studioRulersReadInTheChosenUnit()
+{
+    MeasurementUnits::setPreferredLength(MeasurementUnits::Millimetres);
+    QCOMPARE(StructureStudioView::rulerUnitSymbol(), MeasurementUnits::symbol(MeasurementUnits::Millimetres));
+    QCOMPARE(StructureStudioView::rulerTickText(2), QString("2000"));
+    MeasurementUnits::setPreferredLength(MeasurementUnits::Centimetres);
+    QCOMPARE(StructureStudioView::rulerTickText(1), QString("100"));
+    MeasurementUnits::setPreferredLength(MeasurementUnits::Metres);
+    QCOMPARE(StructureStudioView::rulerUnitSymbol(), MeasurementUnits::symbol(MeasurementUnits::Metres));
+    QCOMPARE(StructureStudioView::rulerTickText(3), QString("3"));
+    MeasurementUnits::setPreferredLength(MeasurementUnits::Feet);
+    QCOMPARE(StructureStudioView::rulerUnitSymbol(), MeasurementUnits::symbol(MeasurementUnits::Feet));
+    QCOMPARE(StructureStudioView::rulerTickText(4), QString("4"));
+    QCOMPARE(StructureStudioView::rulerStepMetres(), 0.3048);
+
+    // UX shots: the stand view with Settings > Units in mm, at three sizes.
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (shots.isEmpty())
+        return;
+    MeasurementUnits::setPreferredLength(MeasurementUnits::Millimetres);
+    QScopedPointer<Doc> owner(new Doc(this));
+    Doc *doc = owner.data();
+    Stand *stand = doc->monitorProperties()->addStand();
+    stand->setName("Stand");
+    QWidget parent;
+    Monitor *mon = new Monitor(&parent, doc);
+    for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
+    {
+        const QString file = QDir(shots).filePath(QStringLiteral("stand-rulers-mm-%1x%2.png")
+                                                  .arg(sz.width()).arg(sz.height()));
+        driveDialog([sz, file](QWidget *modal) {
+            modal->resize(sz.width() * 3 / 4, sz.height() * 3 / 4);
+            QCoreApplication::processEvents();
+            return modal->grab().save(file);
+        }, false);
+        mon->slotEditStand(stand->id());
+    }
+}
+
 /* Q155-2: Branson's aprons are at floor height. Hiding the apron took its
    deck away and the lights on it dropped; hidden is only how it looks now,
    and its height (the deck's until set) can be the floor. */
@@ -30776,7 +32417,7 @@ namespace
 void answerPlacement(const QString &button, int pick, QStringList *offered, QString *said, int *asked)
 {
     QTimer::singleShot(0, [=]() {
-        QWidget *modal = QApplication::activeModalWidget();
+        QWidget *modal = modalOrFixtureEditor();
         if (modal == nullptr || modal->objectName() != QLatin1String("placementLayerChooser"))
         {
             if (modal != nullptr)
@@ -33015,4 +34656,1409 @@ void Monitor_Test::aRefusedLayersDropSaysWhy()
         QVERIFY2(hint->text().contains("group is gone"), qPrintable(hint->text()));
     }
     delete doc;
+}
+
+/****************************************************************************
+ * The pan turn in Fixture Properties, on the plot and after a move (PanTurn)
+ ****************************************************************************/
+
+namespace
+{
+/* A 540 head (pan, tilt, dimmer), hung at @p at (metres), pan zero 0. */
+Fixture *makeTurnHead(Doc *doc, const char *name, const QVector3D &at, quint32 addr, int panMax = 540)
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel(QString("Turn head %1 %2").arg(name).arg(panMax));
+    def->setType(QLCFixtureDef::MovingHead);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("3ch");
+    const char *nm[] = { "Pan", "Tilt", "Dimmer" };
+    const QLCChannel::Group gp[] = { QLCChannel::Pan, QLCChannel::Tilt, QLCChannel::Intensity };
+    for (int k = 0; k < 3; ++k)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(nm[k]);
+        ch->setGroup(gp[k]);
+        ch->setControlByte(QLCChannel::MSB);
+        def->addChannel(ch);
+        mode->insertChannel(ch, k);
+    }
+    QLCPhysical ph;
+    ph.setFocusPanMax(panMax);
+    ph.setFocusTiltMax(270);
+    mode->setPhysical(ph);
+    QLCFixtureHead hd;
+    for (int k = 0; k < 3; ++k)
+        hd.addChannel(quint32(k));
+    mode->insertHead(-1, hd);
+    def->addMode(mode);
+    Fixture *f = new Fixture(doc);
+    f->setName(name);
+    f->setFixtureDefinition(def, mode);
+    f->setUniverse(0);
+    f->setAddress(addr);
+    if (!doc->addFixture(f))
+        return nullptr;
+    doc->monitorProperties()->setFixturePosition(f->id(), 0, 0,
+                                                 QVector3D(at.x() * 1000.0f, at.y() * 1000.0f, at.z()));
+    FixtureRigProps rp;
+    rp.mountingType = Truss::TopHung;
+    doc->monitorProperties()->setFixtureRigProps(f->id(), rp);
+    return f;
+}
+
+/* A plot with a 10 x 8 m deck across its centre line (the stage) and heads
+   out front of it, their pan zero facing away from it. */
+struct TurnRig
+{
+    QWidget parent;
+    Monitor *mon = nullptr;
+    MonitorGraphicsView *gv = nullptr;
+    Doc *doc = nullptr;
+    quint32 deck = 0;
+    bool hasDeck = false;       // deck 0 is a deck: the first a show has
+    QList<quint32> fids;
+    QVector3D grid;
+    MonitorProperties::GridUnits units = MonitorProperties::Meters;
+
+    ~TurnRig()
+    {
+        if (doc == nullptr)
+            return;
+        for (quint32 fid : fids)
+            doc->deleteFixture(fid);
+        MonitorProperties *p = doc->monitorProperties();
+        if (hasDeck)
+            p->removePlatform(deck);
+        p->setGridUnits(units);
+        p->setGridSize(grid);
+        delete mon;
+    }
+    bool build(Doc *d)
+    {
+        doc = d;
+        mon = new Monitor(&parent, d);
+        gv = mon->findChild<MonitorGraphicsView *>();
+        if (gv == nullptr)
+            return false;
+        gv->resize(1230, 760);
+        gv->setSnapDivisions(0);
+        gv->setGridMetrics(1000.0);
+        gv->setGridSize(QSize(40, 24));
+        MonitorProperties *p = d->monitorProperties();
+        grid = p->gridSize();
+        units = p->gridUnits();
+        p->setGridUnits(MonitorProperties::Meters);     // centre line x = 20 m
+        p->setGridSize(QVector3D(40.0f, 6.0f, 24.0f));
+        StagePlatform *pl = p->addPlatform();
+        pl->setOriginX(15.0f);
+        pl->setOriginY(0.0f);
+        pl->setWidth(10.0f);
+        pl->setDepth(8.0f);
+        pl->setHeight(0.5f);
+        deck = pl->id();
+        hasDeck = true;
+        return !p->stageDecks().isEmpty() && p->stageDecks().first() == pl;
+    }
+    quint32 head(const char *name, float x, int panMax = 540)
+    {
+        Fixture *f = makeTurnHead(doc, name, QVector3D(x, 12.0f, 6.0f), quint32(fids.size() * 3), panMax);
+        if (f == nullptr)
+            return Fixture::invalidId();
+        fids << f->id();
+        gv->addFixture(f->id(), QPointF(x * 1000.0, 12000.0));
+        return f->id();
+    }
+    int turn(quint32 fid) const { return doc->monitorProperties()->fixtureRigProps(fid).panTurn; }
+};
+}
+
+/* Fixture Properties says which turn the pan works in and where the seam
+   is; Centre on Stage, Earlier Turn and Later Turn each change it live,
+   OK keeps it as one undo step, Cancel puts it back. QLC_SHOT_DIR set: the
+   dialog before and after Centre on Stage at 1024x640, 1280x800 and
+   1920x1080. */
+void Monitor_Test::thePanTurnInFixturePropertiesIsOneUndoStep()
+{
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    QVERIFY(fid != Fixture::invalidId());
+    QVERIFY(PanTurn::info(m_doc, fid).fixable());
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+
+    struct Seen { QString before, beforeStage, after, afterStage; bool shown = false; bool found = false; };
+    auto press = [&](const char *button, bool accept, const QString &shot = QString()) {
+        Seen seen;
+        driveDialog([&](QWidget *dlg) {
+            QLabel *label = dlg->findChild<QLabel *>("fixturePanTurn");
+            QLabel *stage = dlg->findChild<QLabel *>("fixturePanTurnStage");
+            QPushButton *btn = dlg->findChild<QPushButton *>(button);
+            QWidget *row = dlg->findChild<QWidget *>("fixturePanTurnRow");
+            if (label == nullptr || stage == nullptr || btn == nullptr || row == nullptr)
+                return false;
+            seen.found = true;
+            Monitor::revealFixtureEditorRow(row);       // on Aim & Mount
+            seen.shown = row->isVisibleTo(dlg);
+            seen.before = label->text();
+            seen.beforeStage = stage->toolTip();        // the whole of it; the line says it short
+            auto grab = [&](const QString &when) {
+                if (shots.isEmpty() || shot.isEmpty())
+                    return;
+                QDir().mkpath(shots);
+                for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
+                {
+                    dlg->resize(sz);
+                    QApplication::processEvents();
+                    dlg->grab().save(QStringLiteral("%1/%2-%3-%4x%5.png").arg(shots, shot, when)
+                                         .arg(sz.width()).arg(sz.height()));
+                }
+            };
+            grab(QStringLiteral("before"));
+            btn->click();
+            seen.after = label->text();
+            seen.afterStage = stage->toolTip();
+            grab(QStringLiteral("after"));
+            return true;
+        }, accept);
+        rig.mon->showFixtureItemEditor(fid);
+        return seen;
+    };
+
+    // Centre on Stage, OK: turn 1, said; one undo puts turn 0 back.
+    const int steps = rig.gv->m_moveUndo.size();
+    Seen s = press("fixturePanTurnCentre", true, QStringLiteral("fixture-properties-pan-turn"));
+    QVERIFY(s.found && s.shown);
+    QVERIFY2(s.before.contains("(turn 0)"), qPrintable(s.before));
+    QVERIFY2(s.beforeStage.contains("swings the head a whole turn")
+             && s.beforeStage.contains("Centre on Stage sets turn 1"), qPrintable(s.beforeStage));
+    QVERIFY2(s.after.contains("(turn 1)"), qPrintable(s.after));
+    QVERIFY2(s.afterStage.contains("clear of the stage"), qPrintable(s.afterStage));
+    QCOMPARE(rig.turn(fid), 1);
+    QCOMPARE(rig.gv->m_moveUndo.size(), steps + 1);
+    rig.gv->undoLastMove();
+    QCOMPARE(rig.turn(fid), 0);
+
+    // Later Turn, OK; undo.
+    s = press("fixturePanTurnLater", true);
+    QVERIFY(s.found);
+    QCOMPARE(rig.turn(fid), 1);
+    rig.gv->undoLastMove();
+    QCOMPARE(rig.turn(fid), 0);
+
+    // Earlier Turn, OK; undo.
+    s = press("fixturePanTurnEarlier", true);
+    QVERIFY(s.found);
+    QCOMPARE(rig.turn(fid), -1);
+    rig.gv->undoLastMove();
+    QCOMPARE(rig.turn(fid), 0);
+
+    // Centre on Stage, Cancel: as it was, and nothing to undo.
+    const int before = rig.gv->m_moveUndo.size();
+    s = press("fixturePanTurnCentre", false);
+    QVERIFY(s.found);
+    QCOMPARE(rig.turn(fid), 0);
+    QCOMPARE(rig.gv->m_moveUndo.size(), before);
+
+    // A 360 head has no turn to choose: no row.
+    const quint32 one = rig.head("One turn", 22.0f, 360);
+    bool rowShown = true;
+    driveDialog([&](QWidget *dlg) {
+        QWidget *row = dlg->findChild<QWidget *>("fixturePanTurnRow");
+        rowShown = row != nullptr && row->isVisibleTo(dlg);
+        return true;
+    }, false);
+    rig.mon->showFixtureItemEditor(one);
+    QVERIFY(!rowShown);
+}
+
+/* Fixture Properties' tabs (the owner's "Tabs + shade", 2026-11-23). */
+namespace
+{
+QTabWidget *fpTabs(QWidget *dlg)
+{
+    return dlg->findChild<QTabWidget *>(QStringLiteral("fixturePropertiesTabs"));
+}
+
+// fixture, place, aim, dmx: the page's name.
+QString fpKey(QTabWidget *tabs, int i)
+{
+    return i < 0 || i >= tabs->count() ? QString() : tabs->widget(i)->objectName().section(QLatin1Char('-'), 1);
+}
+
+QString fpCurrent(QWidget *dlg)
+{
+    QTabWidget *tabs = fpTabs(dlg);
+    return tabs != nullptr ? fpKey(tabs, tabs->currentIndex()) : QStringLiteral("(no tabs)");
+}
+
+// As a person does: a click on the tab @p w is on, then on Calibrate if it is in it.
+bool fpReachByClicks(QWidget *dlg, QWidget *w)
+{
+    QTabWidget *tabs = fpTabs(dlg);
+    if (tabs == nullptr || w == nullptr)
+        return false;
+    for (int i = 0; i < tabs->count(); ++i)
+        if (tabs->widget(i)->isAncestorOf(w) && tabs->currentIndex() != i)
+        {
+            QTabBar *bar = tabs->tabBar();
+            QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->tabRect(i).center());
+        }
+    QToolButton *more = dlg->findChild<QToolButton *>(QStringLiteral("fixtureAimMore"));
+    for (QWidget *p = w; p != nullptr && p != dlg; p = p->parentWidget())
+        if (p->property("fixtureAimShade").toBool() && more != nullptr && !more->isChecked())
+        {
+            QTest::mouseClick(more, Qt::LeftButton);
+            break;
+        }
+    QCoreApplication::processEvents();
+    return w->isVisible();
+}
+
+void fpForget()
+{
+    QSettings().remove(QStringLiteral("fixtureProperties"));
+}
+}
+
+/* It opens on Fixture the first time, then on the tab last used; Ctrl+Tab
+   and Ctrl+Shift+Tab go round the tabs, Tab stays on the page shown, Esc
+   cancels. */
+void Monitor_Test::fixturePropertiesOpensOnTheTabLastUsed()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    QVERIFY(fid != Fixture::invalidId());
+
+    QStringList seen;
+    QString focusOff;
+    bool escClosed = false;
+    QTimer::singleShot(0, [&]() {
+        QDialog *dlg = qobject_cast<QDialog *>(modalOrFixtureEditor());
+        if (dlg == nullptr)
+            return;
+        dlg->activateWindow();
+        QApplication::processEvents();
+        QWindow *win = dlg->windowHandle();
+        seen << fpCurrent(dlg);
+        QTest::keyClick(win, Qt::Key_Tab, Qt::ControlModifier);
+        seen << fpCurrent(dlg);
+        QTest::keyClick(win, Qt::Key_Tab, Qt::ControlModifier);
+        seen << fpCurrent(dlg);
+        QTest::keyClick(win, Qt::Key_Backtab, Qt::ControlModifier | Qt::ShiftModifier);
+        seen << fpCurrent(dlg);
+        QTest::keyClick(win, Qt::Key_Tab, Qt::ControlModifier);
+        seen << fpCurrent(dlg);
+        // Tab from Aim: the next field is on this page, not a hidden one.
+        if (QWidget *aim = dlg->findChild<QWidget *>(QStringLiteral("fixtureAim")))
+        {
+            aim->setFocus(Qt::TabFocusReason);
+            QTest::keyClick(win, Qt::Key_Tab);
+            QWidget *f = QApplication::focusWidget();
+            QTabWidget *tabs = fpTabs(dlg);
+            if (f == nullptr || !f->isVisible()
+                || (tabs != nullptr && !tabs->currentWidget()->isAncestorOf(f)))
+                focusOff = f != nullptr ? f->objectName() + QLatin1Char(' ') + f->metaObject()->className()
+                                        : QStringLiteral("nothing");
+        }
+        QPointer<QDialog> g(dlg);
+        QTest::keyClick(win, Qt::Key_Escape);
+        escClosed = g.isNull() || !g->isVisible();
+        if (!escClosed)
+            dlg->reject();
+    });
+    rig.mon->showFixtureItemEditor(fid);
+    QCOMPARE(seen, QStringList({ "fixture", "place", "aim", "place", "aim" }));
+    QVERIFY2(focusOff.isEmpty(), qPrintable("Tab from Aim went to " + focusOff));
+    QVERIFY(escClosed);
+
+    // Again: on Aim & Mount. A click on Place, OK; again: on Place.
+    QString opened;
+    driveDialog([&](QWidget *dlg) {
+        opened = fpCurrent(dlg);
+        QTabWidget *tabs = fpTabs(dlg);
+        if (tabs == nullptr)
+            return false;
+        QTest::mouseClick(tabs->tabBar(), Qt::LeftButton, Qt::NoModifier, tabs->tabBar()->tabRect(1).center());
+        return true;
+    }, true);
+    rig.mon->showFixtureItemEditor(fid);
+    QCOMPARE(opened, QStringLiteral("aim"));
+    driveDialog([&](QWidget *dlg) { opened = fpCurrent(dlg); return true; }, false);
+    rig.mon->showFixtureItemEditor(fid);
+    QCOMPARE(opened, QStringLiteral("place"));
+
+    // A row brought into view (Monitor::revealFixtureEditorRow) is not a choice.
+    driveDialog([&](QWidget *dlg) {
+        return Monitor::revealFixtureEditorRow(dlg->findChild<QWidget *>(QStringLiteral("fixturePanOffset")));
+    }, true);
+    rig.mon->showFixtureItemEditor(fid);
+    driveDialog([&](QWidget *dlg) {
+        opened = fpCurrent(dlg);
+        QToolButton *more = dlg->findChild<QToolButton *>(QStringLiteral("fixtureAimMore"));
+        return more != nullptr && !more->isChecked();
+    }, false);
+    rig.mon->showFixtureItemEditor(fid);
+    QCOMPARE(opened, QStringLiteral("place"));
+}
+
+/* Several fixtures: a tab with a row they differ on says so in its title
+   ("Aim & Mount •"), the row still reads "mixed"; set, the mark goes. */
+void Monitor_Test::fixturePropertiesMarksTheTabTheyDifferOn()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 a = rig.head("Spot 1", 20.0f);
+    const quint32 b = rig.head("Spot 2", 21.0f);
+    QVERIFY(a != Fixture::invalidId() && b != Fixture::invalidId());
+    FixtureRigProps rp = m_doc->monitorProperties()->fixtureRigProps(b);
+    rp.panZeroDir = 90.0f;                         // their aims differ
+    m_doc->monitorProperties()->setFixtureRigProps(b, rp);
+
+    QMap<QString, QString> before, after;
+    QString aimText;
+    driveDialog([&](QWidget *dlg) {
+        QTabWidget *tabs = fpTabs(dlg);
+        QDoubleSpinBox *aim = dlg->findChild<QDoubleSpinBox *>(QStringLiteral("fixtureAim"));
+        if (tabs == nullptr || aim == nullptr)
+            return false;
+        for (int i = 0; i < tabs->count(); ++i)
+            before[fpKey(tabs, i)] = tabs->tabText(i);
+        aimText = aim->text();
+        aim->setValue(45.0);                       // set on both: no longer mixed
+        for (int i = 0; i < tabs->count(); ++i)
+            after[fpKey(tabs, i)] = tabs->tabText(i);
+        return true;
+    }, false);
+    rig.mon->editFixturesProperties({ a, b });
+    QCOMPARE(aimText, QStringLiteral("mixed"));
+    QVERIFY2(before.value("aim").contains(QChar(0x2022)), qPrintable(before.value("aim")));
+    QVERIFY2(!before.value("fixture").contains(QChar(0x2022)), qPrintable(before.value("fixture")));
+    QVERIFY2(!after.value("aim").contains(QChar(0x2022)), qPrintable(after.value("aim")));
+}
+
+/* Aim & Beam's Calibrate (was More): folded by default, the fold
+   remembered (More's, before, read once); folded, a set calibration is
+   said ("pan cal 5.0°"), never hidden silently. */
+void Monitor_Test::fixturePropertiesFoldedMoreSaysWhatIsSet()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    QVERIFY(fid != Fixture::invalidId());
+    FixtureRigProps rp = m_doc->monitorProperties()->fixtureRigProps(fid);
+    rp.panOffsetDeg = 5.0f;
+    m_doc->monitorProperties()->setFixtureRigProps(fid, rp);
+
+    struct Look { bool found = false, folded = false, offsetShown = true, summaryShown = false;
+                  QString summary; bool openShowsOffset = false, openHidesSummary = false; };
+    Look look;
+    driveDialog([&](QWidget *dlg) {
+        QToolButton *more = dlg->findChild<QToolButton *>(QStringLiteral("fixtureAimMore"));
+        QLabel *sum = dlg->findChild<QLabel *>(QStringLiteral("fixtureAimMoreSummary"));
+        QWidget *off = dlg->findChild<QWidget *>(QStringLiteral("fixturePanOffset"));
+        QTabWidget *tabs = fpTabs(dlg);
+        if (more == nullptr || sum == nullptr || off == nullptr || tabs == nullptr)
+            return false;
+        look.found = true;
+        for (int i = 0; i < tabs->count(); ++i)
+            if (fpKey(tabs, i) == QLatin1String("aim"))
+                QTest::mouseClick(tabs->tabBar(), Qt::LeftButton, Qt::NoModifier, tabs->tabBar()->tabRect(i).center());
+        QCoreApplication::processEvents();
+        look.folded = !more->isChecked();
+        look.offsetShown = off->isVisible();
+        look.summaryShown = sum->isVisible();
+        look.summary = sum->text();
+        QTest::mouseClick(more, Qt::LeftButton);          // the person unfolds it
+        look.openShowsOffset = off->isVisible();
+        look.openHidesSummary = !sum->isVisible();
+        return true;
+    }, true);
+    rig.mon->showFixtureItemEditor(fid);
+    QVERIFY(look.found);
+    QVERIFY2(look.folded, "More is open the first time");
+    QVERIFY2(!look.offsetShown, "pan offset shown while More is folded");
+    QVERIFY2(look.summaryShown && look.summary.contains(QString::fromUtf8("pan cal 5.0°")),
+             qPrintable(look.summary));
+    QVERIFY(look.openShowsOffset && look.openHidesSummary);
+
+    // Opened by the person: open next time; folded again, folded after.
+    bool open = false;
+    driveDialog([&](QWidget *dlg) {
+        QToolButton *more = dlg->findChild<QToolButton *>(QStringLiteral("fixtureAimMore"));
+        if (more == nullptr)
+            return false;
+        open = more->isChecked();
+        QTest::mouseClick(more, Qt::LeftButton);
+        return true;
+    }, true);
+    rig.mon->showFixtureItemEditor(fid);
+    QVERIFY2(open, "More's fold is not remembered");
+    driveDialog([&](QWidget *dlg) {
+        QToolButton *more = dlg->findChild<QToolButton *>(QStringLiteral("fixtureAimMore"));
+        open = more != nullptr && more->isChecked();
+        return more != nullptr;
+    }, false);
+    rig.mon->showFixtureItemEditor(fid);
+    QVERIFY(!open);
+
+    // More's fold, remembered before it was Calibrate, is Calibrate's.
+    fpForget();
+    QSettings().setValue(QStringLiteral("fixtureProperties/aimMoreOpen"), true);
+    QString text;
+    driveDialog([&](QWidget *dlg) {
+        QToolButton *more = dlg->findChild<QToolButton *>(QStringLiteral("fixtureAimMore"));
+        open = more != nullptr && more->isChecked();
+        text = more != nullptr ? more->text() : QString();
+        return more != nullptr;
+    }, false);
+    rig.mon->showFixtureItemEditor(fid);
+    QVERIFY(open);
+    QCOMPARE(text, QStringLiteral("Calibrate"));
+}
+
+/* Nothing was lost to the tabs and the shade: every control Fixture
+   Properties showed for a moving head, and for two, before them (its named
+   widgets, walked on fix/053-fixture-props-fit 22f8c6d00), is still there
+   and is reached by a click on its tab (and on More). The rows named since
+   (they had no name) are reached too. The power note is the Max draw row's
+   status and tooltip now. */
+void Monitor_Test::fixturePropertiesKeepsEveryControl()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 a = rig.head("Spot 1", 20.0f);
+    const quint32 b = rig.head("Spot 2", 21.0f);
+    QVERIFY(a != Fixture::invalidId() && b != Fixture::invalidId());
+
+    const QStringList oneBefore = {
+        "colourReset", "colourSwatch", "definitionAndModeButton", "fixtureAddress", "fixtureAim",
+        "fixtureColour", "fixtureCopyPower", "fixtureFacingPreview", "fixtureMaskBottom", "fixtureMaskLeft",
+        "fixtureMaskRight", "fixtureMaskTop", "fixtureMaxAmps", "fixtureMeasure", "fixtureNameEdit",
+        "fixtureOrientation", "fixtureOwner", "fixturePanTurn", "fixturePanTurnCentre", "fixturePanTurnEarlier",
+        "fixturePanTurnLater", "fixturePanTurnRow", "fixturePanTurnStage", "fixturePatch", "fixturePlacement",
+        "fixtureProfile", "fixtureStageLook", "fixtureTilt", "fixtureUniverse", "fixtureX", "fixtureY",
+        "testOrientation" };
+    const QStringList oneNamedSince = {
+        "fixtureIconRotation", "fixtureStagePosition", "fixturePanOffset", "fixtureTiltOffset",
+        "fixturePanInvert", "fixtureTiltInvert", "fixtureTest", "fixtureLocate",
+        // The relayout's (fp-relayout first cut): Find it, the dial's readout and legend, Match Front.
+        "fixtureFindItRow", "fixtureAimReadout", "fixtureFacingLegend", "fixtureSymbolMatchFront",
+        "fixtureAimExplainer",
+        // The pictures: the mask lens on Aim & Beam, the plan map on Place.
+        "fixtureMaskLens", "planMap" };
+    const QStringList severalBefore = {
+        "colourReset", "colourSwatch", "fixtureAddress", "fixtureAim", "fixtureColour", "fixtureCopyPower",
+        "fixtureFacingPreview", "fixtureIconRotation", "fixtureMaxAmps", "fixtureMeasure", "fixtureOrientation",
+        "fixtureOwner", "fixturePanTurn", "fixturePanTurnCentre", "fixturePanTurnRow", "fixturePatch",
+        "fixturePlacement", "fixtureProfile", "fixtureStageLook", "fixtureTilt", "fixtureUniverse",
+        "fixtureAimReadout", "fixtureSymbolMatchFront" };
+
+    auto walk = [](QWidget *dlg, const QStringList &names, QStringList &lost) {
+        for (const QString &n : names)
+        {
+            // Each from the tab it opens on, as a person finds it.
+            QWidget *w = dlg->findChild<QWidget *>(n);
+            if (w == nullptr)
+                lost << n + QStringLiteral(" (gone)");
+            else if (!fpReachByClicks(dlg, w))
+                lost << n + QStringLiteral(" (not reached)");
+        }
+        // The power note: not a line of its own, said on the Max draw row.
+        QLabel *note = dlg->findChild<QLabel *>(QStringLiteral("fixturePowerNote"));
+        QLabel *status = dlg->findChild<QLabel *>(QStringLiteral("fixturePowerStatus"));
+        if (note == nullptr || status == nullptr)
+            lost << QStringLiteral("fixturePowerNote / fixturePowerStatus (gone)");
+        else if (!fpReachByClicks(dlg, status) || status->toolTip() != note->text() || note->text().isEmpty())
+            lost << QStringLiteral("fixturePowerNote (\"%1\" not on its row: \"%2\")")
+                        .arg(note->text(), status->toolTip());
+    };
+    QStringList lostOne, lostSeveral;
+    QString statusText;
+    driveDialog([&](QWidget *dlg) {
+        if (fpTabs(dlg) == nullptr)
+        {
+            lostOne << QStringLiteral("(no tabs)");
+            return true;
+        }
+        walk(dlg, oneBefore + oneNamedSince, lostOne);
+        if (QLabel *st = dlg->findChild<QLabel *>(QStringLiteral("fixturePowerStatus")))
+            statusText = st->text();
+        return true;
+    }, false);
+    rig.mon->showFixtureItemEditor(a);
+    QVERIFY2(lostOne.isEmpty(), qPrintable(lostOne.join(", ")));
+    QCOMPARE(statusText, QStringLiteral("not measured"));
+    driveDialog([&](QWidget *dlg) {
+        if (fpTabs(dlg) == nullptr)
+        {
+            lostSeveral << QStringLiteral("(no tabs)");
+            return true;
+        }
+        walk(dlg, severalBefore, lostSeveral);
+        return true;
+    }, false);
+    rig.mon->editFixturesProperties({ a, b });
+    QVERIFY2(lostSeveral.isEmpty(), qPrintable(lostSeveral.join(", ")));
+}
+
+namespace
+{
+// A drag on the dial, as a person makes it: press, two moves, release.
+void fpDrag(QWidget *dial, const QPointF &from, const QPointF &to, Qt::KeyboardModifiers mods = Qt::NoModifier)
+{
+    QTest::mousePress(dial, Qt::LeftButton, mods, from.toPoint());
+    for (const QPointF &at : { from + (to - from) / 2.0, to })
+    {
+        QMouseEvent ev(QEvent::MouseMove, at, dial->mapToGlobal(at), Qt::NoButton, Qt::LeftButton, mods);
+        QApplication::sendEvent(dial, &ev);
+    }
+    QTest::mouseRelease(dial, Qt::LeftButton, mods, to.toPoint());
+}
+
+QString fpTabOf(QWidget *dlg, QWidget *w)
+{
+    QTabWidget *tabs = fpTabs(dlg);
+    if (tabs == nullptr || w == nullptr)
+        return QString();
+    for (int i = 0; i < tabs->count(); ++i)
+        if (tabs->widget(i)->isAncestorOf(w))
+            return fpKey(tabs, i);
+    return QString();
+}
+}
+
+/* "When I move the arrow I don't see any value change": the dial is on
+   Aim & Beam beside Front of device, and the line under it says where it
+   points -- always, and as it is dragged -- in the field's own number. */
+void Monitor_Test::fixturePropertiesDialSaysWhereItPoints()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    QVERIFY(fid != Fixture::invalidId());
+
+    struct Seen { bool found = false; QString dialTab, aimTab, readoutTab, before, during, after;
+                  bool duringShown = false, explained = false; double field = -1.0; };
+    Seen seen;
+    driveDialog([&](QWidget *dlg) {
+        QWidget *dial = dlg->findChild<QWidget *>(QStringLiteral("fixtureFacingPreview"));
+        QDoubleSpinBox *aim = dlg->findChild<QDoubleSpinBox *>(QStringLiteral("fixtureAim"));
+        QLabel *readout = dlg->findChild<QLabel *>(QStringLiteral("fixtureAimReadout"));
+        if (dial == nullptr || aim == nullptr || readout == nullptr || fpTabs(dlg) == nullptr)
+            return false;
+        seen.found = true;
+        seen.dialTab = fpTabOf(dlg, dial);
+        seen.aimTab = fpTabOf(dlg, aim);
+        seen.readoutTab = fpTabOf(dlg, readout);
+        fpReachByClicks(dlg, dial);
+        aim->setValue(0.0);
+        seen.before = readout->text();
+        const QPointF c = QRectF(dial->rect()).center();
+        const QPointF tip = dial->property("greenTip").toPointF();
+        // Pressed on the green head, dragged round to the plot's left: stage right.
+        QTest::mousePress(dial, Qt::LeftButton, Qt::NoModifier, (c + tip).toPoint());
+        for (const QPointF &at : { c + QPointF(-30, 2), c + QPointF(-40, 0) })
+        {
+            QMouseEvent ev(QEvent::MouseMove, at, dial->mapToGlobal(at), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(dial, &ev);
+        }
+        seen.during = readout->text();          // while the button is still down
+        seen.duringShown = readout->isVisible();
+        QTest::mouseRelease(dial, Qt::LeftButton, Qt::NoModifier, (c + QPointF(-40, 0)).toPoint());
+        seen.after = readout->text();
+        seen.field = aim->value();
+        QWidget *explain = dlg->findChild<QWidget *>(QStringLiteral("fixtureAimExplainer"));
+        seen.explained = explain != nullptr && explain->isVisible();
+        return true;
+    }, false);
+    rig.mon->showFixtureItemEditor(fid);
+    QVERIFY(seen.found);
+    QCOMPARE(seen.dialTab, QStringLiteral("aim"));
+    QCOMPARE(seen.aimTab, QStringLiteral("aim"));
+    QCOMPARE(seen.readoutTab, QStringLiteral("aim"));
+    QCOMPARE(seen.before, QString::fromUtf8("0° · downstage"));
+    QCOMPARE(seen.field, 90.0);
+    QVERIFY(seen.duringShown);
+    // The field's number, and its words.
+    QCOMPARE(seen.during, QString::fromUtf8("%1° · stage right").arg(qRound(seen.field)));
+    QCOMPARE(seen.after, seen.during);           // still said once let go
+    QVERIFY2(seen.explained, "no line says what Front of device is");
+}
+
+/* The mask lens is on Aim & Beam and follows the four Masking boxes both
+   ways: typed, it shows the tape; an edge dragged sets the box (live), and
+   Cancel puts the tape back as it was. */
+void Monitor_Test::fixturePropertiesMaskLensFollowsTheMaskingBoxes()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    QVERIFY(fid != Fixture::invalidId());
+    MonitorProperties *props = m_doc->monitorProperties();
+
+    struct Seen { bool found = false; QString tab; float typedTop = -1, typedLeft = -1; double halfW = 0;
+                  double dragged = -1, liveProp = -1; };
+    Seen seen;
+    driveDialog([&](QWidget *dlg) {
+        MaskLensWidget *lens = dlg->findChild<MaskLensWidget *>(QStringLiteral("fixtureMaskLens"));
+        QDoubleSpinBox *top = dlg->findChild<QDoubleSpinBox *>(QStringLiteral("fixtureMaskTop"));
+        QDoubleSpinBox *left = dlg->findChild<QDoubleSpinBox *>(QStringLiteral("fixtureMaskLeft"));
+        if (lens == nullptr || top == nullptr || left == nullptr)
+            return false;
+        seen.found = true;
+        seen.tab = fpTabOf(dlg, lens);
+        fpReachByClicks(dlg, lens);
+        seen.halfW = lens->halfWidth();
+        top->setValue(4.0);
+        left->setValue(3.0);
+        seen.typedTop = lens->mask().top;
+        seen.typedLeft = lens->mask().left;
+        // Drag the top edge further in: the box follows, applied live.
+        const QPoint at = lens->edgePoint(MaskLensWidget::Top).toPoint();
+        QTest::mousePress(lens, Qt::LeftButton, Qt::NoModifier, at);
+        for (int dy : { 6, 14 })
+        {
+            const QPointF to = QPointF(at) + QPointF(0, dy);
+            QMouseEvent ev(QEvent::MouseMove, to, lens->mapToGlobal(to), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(lens, &ev);
+        }
+        QTest::mouseRelease(lens, Qt::LeftButton, Qt::NoModifier, (at + QPoint(0, 14)));
+        seen.dragged = top->value();
+        seen.liveProp = double(props->fixtureRigProps(fid).maskTop);
+        return true;
+    }, false);
+    rig.mon->showFixtureItemEditor(fid);
+    QVERIFY(seen.found);
+    QCOMPARE(seen.tab, QStringLiteral("aim"));
+    QVERIFY(seen.halfW > 0.0);
+    QCOMPARE(seen.typedTop, 4.0f);
+    QCOMPARE(seen.typedLeft, 3.0f);
+    QVERIFY2(seen.dragged > 4.0, "a drag of the top edge did not set the Top box");
+    QCOMPARE(seen.liveProp, seen.dragged);               // live, like a typed value
+    QCOMPARE(props->fixtureRigProps(fid).maskTop, 0.0f);  // Cancel put it back
+    QCOMPARE(props->fixtureRigProps(fid).maskLeft, 0.0f);
+}
+
+/* The plan map is on Place and follows X / Y both ways: typed, the dot
+   moves and its dimension reads SR or SL of the centre line; dragged, the
+   boxes follow (live) and Cancel puts the fixture back. */
+void Monitor_Test::fixturePropertiesPlanMapFollowsXY()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    QVERIFY(fid != Fixture::invalidId());
+    MonitorProperties *props = m_doc->monitorProperties();
+    const double toDisp = FeetInchesSpinBox::valuesInFeet() ? 3.28084 : 1.0;
+    const double xBefore = props->fixtureItem(fid, 0, 0).m_position.x();
+
+    struct Seen { bool found = false, editable = false; QString tab, srText, slText;
+                  double mapX = -1, mapY = -1, dragX = -1, liveX = -1; };
+    Seen seen;
+    driveDialog([&](QWidget *dlg) {
+        PlanMapWidget *map = dlg->findChild<PlanMapWidget *>(QStringLiteral("planMap"));
+        QDoubleSpinBox *x = dlg->findChild<QDoubleSpinBox *>(QStringLiteral("fixtureX"));
+        QDoubleSpinBox *y = dlg->findChild<QDoubleSpinBox *>(QStringLiteral("fixtureY"));
+        if (map == nullptr || x == nullptr || y == nullptr)
+            return false;
+        seen.found = true;
+        seen.tab = fpTabOf(dlg, map);
+        fpReachByClicks(dlg, map);
+        seen.editable = map->isEditable();
+        x->setValue(15.0 * toDisp);                // 5 m stage right of the centre line (20 m)
+        y->setValue(10.0 * toDisp);
+        seen.mapX = map->position().x();
+        seen.mapY = map->position().y();
+        seen.srText = map->centreLineText();
+        x->setValue(24.0 * toDisp);
+        seen.slText = map->centreLineText();
+        // Drag the dot to the left: X follows, applied live.
+        const QPointF dot = map->dotPoint();
+        QTest::mousePress(map, Qt::LeftButton, Qt::NoModifier, dot.toPoint());
+        for (int dx : { -10, -30 })
+        {
+            const QPointF to = dot + QPointF(dx, 0);
+            QMouseEvent ev(QEvent::MouseMove, to, map->mapToGlobal(to), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(map, &ev);
+        }
+        QTest::mouseRelease(map, Qt::LeftButton, Qt::NoModifier, (dot + QPointF(-30, 0)).toPoint());
+        seen.dragX = x->value() / toDisp;
+        seen.liveX = props->fixtureItem(fid, 0, 0).m_position.x();
+        return true;
+    }, false);
+    rig.mon->showFixtureItemEditor(fid);
+    QVERIFY(seen.found);
+    QCOMPARE(seen.tab, QStringLiteral("place"));
+    QVERIFY(seen.editable);
+    QCOMPARE(seen.mapX, 15000.0);
+    QCOMPARE(seen.mapY, 10000.0);
+    QVERIFY2(seen.srText.endsWith(QStringLiteral("SR of CL")), qPrintable(seen.srText));
+    QVERIFY2(seen.slText.endsWith(QStringLiteral("SL of CL")), qPrintable(seen.slText));
+    QVERIFY2(seen.dragX < 24.0 - 1.0, "dragging the dot left did not move X");
+    QVERIFY2(qAbs(seen.liveX - seen.dragX * 1000.0) < 1.0, "the drag was not applied live");
+    QCOMPARE(props->fixtureItem(fid, 0, 0).m_position.x(), xBefore);     // Cancel
+}
+
+/* A fixture hung on a truss: the mount decides where it is, so the map
+   will not take a drag and says why. */
+void Monitor_Test::fixturePropertiesPlanMapIsLockedOnAMount()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    QVERIFY(fid != Fixture::invalidId());
+    MonitorProperties *props = m_doc->monitorProperties();
+    Truss *truss = props->addTruss();
+    truss->setOrigin(QVector3D(16.0f, 12.0f, 5.0f));
+    truss->setDirection(QPointF(1.0, 0.0));
+    truss->setLength(8.0f);
+    truss->setWidth(0.3f);
+    const quint32 trussId = truss->id();
+    const auto removeTruss = qScopeGuard([props, trussId]() { props->removeTruss(trussId); });
+    FixtureRigProps rp = props->fixtureRigProps(fid);
+    rp.trussId = trussId;
+    rp.trussOffset = 3.0f;
+    rp.mountingType = Truss::TopHung;
+    props->setFixtureRigProps(fid, rp);
+
+    bool found = false, editable = true;
+    QString reason, caption;
+    double dragX = 0, xBefore = 0;
+    driveDialog([&](QWidget *dlg) {
+        PlanMapWidget *map = dlg->findChild<PlanMapWidget *>(QStringLiteral("planMap"));
+        QDoubleSpinBox *x = dlg->findChild<QDoubleSpinBox *>(QStringLiteral("fixtureX"));
+        if (map == nullptr || x == nullptr)
+            return false;
+        found = true;
+        fpReachByClicks(dlg, map);
+        editable = map->isEditable();
+        reason = map->reason();
+        caption = map->captionText();
+        xBefore = x->value();
+        const QPointF dot = map->dotPoint();
+        QTest::mousePress(map, Qt::LeftButton, Qt::NoModifier, dot.toPoint());
+        QMouseEvent ev(QEvent::MouseMove, dot + QPointF(-30, 0), map->mapToGlobal(dot + QPointF(-30, 0)),
+                       Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(map, &ev);
+        QTest::mouseRelease(map, Qt::LeftButton, Qt::NoModifier, (dot + QPointF(-30, 0)).toPoint());
+        dragX = x->value();
+        return true;
+    }, false);
+    rig.mon->showFixtureItemEditor(fid);
+    QVERIFY(found);
+    QVERIFY(!editable);
+    QVERIFY2(!reason.isEmpty(), "no reason said");
+    QCOMPARE(caption, reason);
+    QCOMPARE(dragX, xBefore);
+}
+
+/* A fixture on a truss: Place has the mount view (opened on, the plan one
+   click away), its height text follows Height offset as it is typed, and
+   Cancel puts the offset back. A free fixture has no switch. */
+void Monitor_Test::fixturePropertiesMountViewFollowsHeightOffset()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    const quint32 freeFid = rig.head("Spot 2", 22.0f);
+    QVERIFY(fid != Fixture::invalidId() && freeFid != Fixture::invalidId());
+    MonitorProperties *props = m_doc->monitorProperties();
+    Truss *truss = props->addTruss();
+    truss->setOrigin(QVector3D(16.0f, 12.0f, 5.0f));
+    truss->setDirection(QPointF(1.0, 0.0));
+    truss->setLength(8.0f);
+    truss->setWidth(0.3f);
+    const quint32 trussId = truss->id();
+    const auto removeTruss = qScopeGuard([props, trussId]() { props->removeTruss(trussId); });
+    FixtureRigProps rp = props->fixtureRigProps(fid);
+    rp.trussId = trussId;
+    rp.trussOffset = 3.0f;
+    rp.mountingType = Truss::TopHung;
+    props->setFixtureRigProps(fid, rp);
+    const double toDisp = FeetInchesSpinBox::valuesInFeet() ? 3.28084 : 1.0;
+
+    bool found = false, mounted = false, shown = false, planBack = false, switchShown = false;
+    QString tab, before, after;
+    driveDialog([&](QWidget *dlg) {
+        MountInSituView *mv = dlg->findChild<MountInSituView *>(QStringLiteral("fixtureMountView"));
+        QDoubleSpinBox *h = dlg->findChild<QDoubleSpinBox *>(QStringLiteral("fixtureHeightOffset"));
+        PlanMapWidget *map = dlg->findChild<PlanMapWidget *>(QStringLiteral("planMap"));
+        QPushButton *plan = dlg->findChild<QPushButton *>(QStringLiteral("fixtureViewPlan"));
+        if (mv == nullptr || h == nullptr || map == nullptr || plan == nullptr)
+            return false;
+        found = true;
+        tab = fpTabOf(dlg, mv);
+        fpReachByClicks(dlg, h);
+        mounted = mv->isMounted();
+        shown = mv->isVisibleTo(dlg) && !map->isVisibleTo(dlg);
+        switchShown = plan->isVisibleTo(dlg);
+        before = mv->heightText();
+        h->setValue(2.0 * toDisp);
+        after = mv->heightText();
+        plan->click();
+        planBack = map->isVisibleTo(dlg) && !mv->isVisibleTo(dlg);
+        return true;
+    }, false);
+    rig.mon->showFixtureItemEditor(fid);
+    QVERIFY(found);
+    QCOMPARE(tab, QStringLiteral("place"));
+    QVERIFY(mounted && shown && switchShown);
+    QVERIFY2(before != after, qPrintable(before + " / " + after));
+    QVERIFY(planBack);
+    QCOMPARE(props->fixtureRigProps(fid).mountZOffset, 0.0f);      // Cancel
+
+    /* The picture says what the field says: the same length, in the person's
+       units, and the direction matching the sign. 154 mm (the course show's
+       value, 6 1/16") sat on a rounding edge and read -6" beside "6 1/8"". */
+    const MeasurementUnits::LengthUnit unitBefore = MeasurementUnits::preferredLength();
+    const auto restoreUnits = qScopeGuard([unitBefore]() { MeasurementUnits::setPreferredLength(unitBefore); });
+    for (const auto &c : { std::make_pair(MeasurementUnits::Feet, -0.154), std::make_pair(MeasurementUnits::Feet, -0.1524),
+                           std::make_pair(MeasurementUnits::Metres, -0.154), std::make_pair(MeasurementUnits::Metres, 0.35) })
+    {
+        MeasurementUnits::setPreferredLength(c.first);
+        FixtureRigProps put = props->fixtureRigProps(fid);
+        put.mountZOffset = float(c.second);
+        props->setFixtureRigProps(fid, put);
+        QString fieldText, picture;
+        driveDialog([&](QWidget *dlg) {
+            MountInSituView *mv = dlg->findChild<MountInSituView *>(QStringLiteral("fixtureMountView"));
+            QDoubleSpinBox *h = dlg->findChild<QDoubleSpinBox *>(QStringLiteral("fixtureHeightOffset"));
+            if (mv == nullptr || h == nullptr)
+                return false;
+            fieldText = h->text();
+            picture = mv->heightText();
+            return true;
+        }, false);
+        rig.mon->showFixtureItemEditor(fid);
+        QString magnitude = fieldText;
+        if (magnitude.startsWith(QLatin1Char('-')) || magnitude.startsWith(QChar(0x2212)))
+            magnitude.remove(0, 1);
+        QVERIFY2(!fieldText.isEmpty() && picture.contains(magnitude),
+                 qPrintable(QStringLiteral("field \"%1\" vs picture \"%2\"").arg(fieldText, picture)));
+        QVERIFY2(picture.contains(c.second < 0 ? QStringLiteral("below") : QStringLiteral("above")),
+                 qPrintable(picture));
+    }
+
+    // Not on a structure: no switch, the map has the room.
+    bool freeFound = false, freeSwitch = true, freeMap = false;
+    driveDialog([&](QWidget *dlg) {
+        QPushButton *plan = dlg->findChild<QPushButton *>(QStringLiteral("fixtureViewPlan"));
+        PlanMapWidget *map = dlg->findChild<PlanMapWidget *>(QStringLiteral("planMap"));
+        if (plan == nullptr || map == nullptr)
+            return false;
+        freeFound = true;
+        fpReachByClicks(dlg, map);
+        freeSwitch = plan->isVisibleTo(dlg);
+        freeMap = map->isVisibleTo(dlg);
+        return true;
+    }, false);
+    rig.mon->showFixtureItemEditor(freeFid);
+    QVERIFY(freeFound);
+    QVERIFY(!freeSwitch);
+    QVERIFY(freeMap);
+}
+
+/* The symbol's box on the dial turns the plot symbol (Symbol turn, was
+   Icon rotation), in 15-degree steps; Match Front sets it to the front. */
+void Monitor_Test::fixturePropertiesSymbolTurnsFromTheDial()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    QVERIFY(fid != Fixture::invalidId());
+
+    struct Seen { bool found = false, draggable = false; QString symTab; int afterDrag = -1, afterMatch = -1;
+                  double plotAfterMatch = -1.0, front = -1.0; };
+    Seen seen;
+    driveDialog([&](QWidget *dlg) {
+        QWidget *dial = dlg->findChild<QWidget *>(QStringLiteral("fixtureFacingPreview"));
+        QSpinBox *sym = dlg->findChild<QSpinBox *>(QStringLiteral("fixtureIconRotation"));
+        QDoubleSpinBox *aim = dlg->findChild<QDoubleSpinBox *>(QStringLiteral("fixtureAim"));
+        QPushButton *match = dlg->findChild<QPushButton *>(QStringLiteral("fixtureSymbolMatchFront"));
+        if (dial == nullptr || sym == nullptr || aim == nullptr || match == nullptr)
+            return false;
+        seen.found = true;
+        seen.draggable = dial->property("symbolTurnable").toBool();
+        seen.symTab = fpTabOf(dlg, sym);
+        fpReachByClicks(dlg, dial);
+        sym->setValue(0);
+        const QPointF c = QRectF(dial->rect()).center();
+        // The box grabbed in the middle, pulled up the plot: upstage, 180.
+        fpDrag(dial, c, c + QPointF(2, -40));
+        seen.afterDrag = sym->value();
+        aim->setValue(270.0);
+        seen.front = aim->value();
+        fpReachByClicks(dlg, match);
+        QTest::mouseClick(match, Qt::LeftButton);
+        seen.afterMatch = sym->value();
+        if (MonitorFixtureItem *fi = rig.gv->fixtureItemForId(fid))
+            seen.plotAfterMatch = fi->rotation();
+        return true;
+    }, false);
+    rig.mon->showFixtureItemEditor(fid);
+    QVERIFY(seen.found);
+    QVERIFY(seen.draggable);
+    QCOMPARE(seen.symTab, QStringLiteral("aim"));     // under the dial, not on Place
+    QCOMPARE(seen.afterDrag, 180);
+    QCOMPARE(seen.afterMatch, int(seen.front));
+    QCOMPARE(seen.plotAfterMatch, 270.0);           // live on the plot
+}
+
+/* Invert pan (in Calibrate, under Direction) flips the dial's small arrow
+   -- which way DMX up turns the head -- as it is ticked; the pan seam is
+   drawn on the dial. */
+void Monitor_Test::fixturePropertiesInvertPanFlipsTheDial()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    QVERIFY(fid != Fixture::invalidId());
+
+    struct Seen { bool found = false; int before = 0, ticked = 0, unticked = 0; double seam = -1.0;
+                  QString direction; };
+    Seen seen;
+    driveDialog([&](QWidget *dlg) {
+        QWidget *dial = dlg->findChild<QWidget *>(QStringLiteral("fixtureFacingPreview"));
+        QCheckBox *inv = dlg->findChild<QCheckBox *>(QStringLiteral("fixturePanInvert"));
+        if (dial == nullptr || inv == nullptr)
+            return false;
+        seen.found = true;
+        fpReachByClicks(dlg, inv);              // Aim & Beam, Calibrate unfolded
+        for (QFormLayout *form : dlg->findChildren<QFormLayout *>())
+            if (QLabel *l = qobject_cast<QLabel *>(form->labelForField(inv->parentWidget())))
+                seen.direction = l->text();
+        seen.before = dial->property("panSense").toInt();
+        seen.seam = dial->property("seam").toDouble();
+        QTest::mouseClick(inv, Qt::LeftButton);
+        seen.ticked = dial->property("panSense").toInt();
+        QTest::mouseClick(inv, Qt::LeftButton);
+        seen.unticked = dial->property("panSense").toInt();
+        return true;
+    }, false);
+    rig.mon->showFixtureItemEditor(fid);
+    QVERIFY(seen.found);
+    QCOMPARE(seen.direction, QStringLiteral("Direction:"));
+    QVERIFY2(seen.before != 0, "no DMX direction on the dial");
+    QCOMPARE(seen.ticked, -seen.before);
+    QCOMPARE(seen.unticked, seen.before);
+    QVERIFY2(seen.seam >= 0.0, "no seam on the dial");
+    QVERIFY(!m_doc->monitorProperties()->fixtureRigProps(fid).panInvert);   // Cancel
+}
+
+/* Locate, Identify and Reset on one Find it row under DMX on the Fixture
+   tab -- Identify and Reset only when the definition has them; no DMX
+   Controls tab, and one remembered opens on Fixture. Height offset is on
+   Place, Laser class on Fixture. */
+void Monitor_Test::fixturePropertiesFindItIsUnderDmx()
+{
+    fpForget();
+    auto forget = qScopeGuard([]() { fpForget(); });
+    FixtureCleanup cleanup(m_doc);
+    Fixture *f = stagedWithMaintenance(m_doc, &cleanup);
+    QVERIFY(f != nullptr);
+    QVERIFY(m_doc->patchFixture(f->id(), 0, 440));
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 head = rig.head("Spot 1", 20.0f);
+    QVERIFY(head != Fixture::invalidId());
+
+    struct Seen { bool found = false; QString opened; QStringList keys; QMap<QString, QString> tabOf;
+                  QStringList inRow; bool enabled = false; bool belowDmx = false; };
+    auto look = [&](quint32 fid) {
+        Seen seen;
+        driveDialog([&](QWidget *dlg) {
+            QTabWidget *tabs = fpTabs(dlg);
+            QWidget *row = dlg->findChild<QWidget *>(QStringLiteral("fixtureFindItRow"));
+            if (tabs == nullptr || row == nullptr)
+                return false;
+            seen.found = true;
+            seen.opened = fpCurrent(dlg);
+            for (int i = 0; i < tabs->count(); ++i)
+                seen.keys << fpKey(tabs, i);
+            for (const char *n : { "fixtureFindItRow", "fixtureHeightOffset", "fixtureLaserClass", "fixtureAim" })
+                seen.tabOf[QLatin1String(n)] = fpTabOf(dlg, dlg->findChild<QWidget *>(n));
+            seen.enabled = true;
+            for (const char *n : { "fixtureLocate", "fixtureIdentify", "fixtureReset" })
+                if (QPushButton *b = dlg->findChild<QPushButton *>(n))
+                {
+                    if (row->isAncestorOf(b))
+                        seen.inRow << QLatin1String(n);
+                    seen.enabled = seen.enabled && b->isEnabled();
+                }
+            // Its row is the one after DMX's (and DMX's note).
+            QWidget *dmx = dlg->findChild<QWidget *>(QStringLiteral("fixtureUniverse"));
+            for (QFormLayout *form : dlg->findChildren<QFormLayout *>())
+            {
+                int dmxRow = -1, findRow = -1;
+                QFormLayout::ItemRole role;
+                if (dmx != nullptr)
+                    form->getWidgetPosition(dmx->parentWidget(), &dmxRow, &role);
+                form->getWidgetPosition(row, &findRow, &role);
+                if (dmxRow >= 0 && findRow > dmxRow && findRow <= dmxRow + 2)
+                    seen.belowDmx = true;
+            }
+            return true;
+        }, false);
+        rig.mon->showFixtureItemEditor(fid);
+        return seen;
+    };
+
+    QSettings().setValue(QStringLiteral("fixtureProperties/tab"), QStringLiteral("dmx"));   // DMX Controls, before
+    Seen s = look(f->id());
+    QVERIFY(s.found);
+    QCOMPARE(s.opened, QStringLiteral("fixture"));
+    QCOMPARE(s.keys, QStringList({ "fixture", "place", "aim" }));
+    QCOMPARE(s.tabOf.value("fixtureFindItRow"), QStringLiteral("fixture"));
+    QCOMPARE(s.tabOf.value("fixtureLaserClass"), QStringLiteral("fixture"));
+    QCOMPARE(s.tabOf.value("fixtureHeightOffset"), QStringLiteral("place"));
+    QCOMPARE(s.tabOf.value("fixtureAim"), QStringLiteral("aim"));
+    QCOMPARE(s.inRow, QStringList({ "fixtureLocate", "fixtureIdentify", "fixtureReset" }));
+    QVERIFY(s.enabled);
+    QVERIFY2(s.belowDmx, "Find it is not the row under DMX");
+
+    // A head with no Identify or Reset of its own: Locate alone.
+    s = look(head);
+    QVERIFY(s.found);
+    QCOMPARE(s.inRow, QStringList({ "fixtureLocate" }));
+}
+
+void Monitor_Test::aLiveHeadsTurnIsSaidFirst()
+{
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    const quint32 other = rig.head("Spot 2", 21.0f);
+    QVERIFY(fid != Fixture::invalidId() && other != Fixture::invalidId());
+    QVERIFY(!PanTurn::isLive(m_doc, fid));
+    m_doc->setMode(Doc::Operate);
+    auto design = qScopeGuard([this]() { m_doc->setMode(Doc::Design); });
+    QVERIFY(PanTurn::isLive(m_doc, fid));
+
+    /* Presses @p button in Fixture Properties for @p fids, answers the
+       warning yes or no, and Cancels the dialog (which puts the turn back):
+       what was asked, and the turn just after the press. */
+    struct Asked { QString text; int turnAfter = -9999; bool found = false; };
+    /* QLC_SHOT_DIR set: the question over Fixture Properties, at 1024x640,
+       1280x800 and 1920x1080 (@p shot names it). */
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    auto press = [&](const QList<quint32> &fids, const char *button, bool yes, const QString &shot = QString()) {
+        Asked a;
+        driveDialog([&](QWidget *dlg) {
+            QPushButton *btn = dlg->findChild<QPushButton *>(button);
+            if (btn == nullptr || !btn->isEnabled())
+                return false;
+            a.found = true;
+            const QString goText = btn->text();
+            QTimer::singleShot(0, [&a, &shots, goText, yes, dlg, shot]() {
+                QMessageBox *box = qobject_cast<QMessageBox *>(modalOrFixtureEditor());
+                if (box == nullptr || box->objectName() != QLatin1String("panTurnLiveConfirm"))
+                    return;
+                a.text = box->text();
+                if (!shots.isEmpty() && !shot.isEmpty())
+                {
+                    QDir().mkpath(shots);
+                    for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
+                    {
+                        dlg->resize(sz);
+                        QApplication::processEvents();
+                        QImage img = dlg->grab().toImage();
+                        const QPixmap over = box->grab();
+                        QPainter p(&img);
+                        p.drawPixmap((img.width() - over.width()) / 2, (img.height() - over.height()) / 2, over);
+                        p.end();
+                        img.save(QStringLiteral("%1/%2-%3x%4.png").arg(shots, shot).arg(sz.width()).arg(sz.height()));
+                    }
+                }
+                QPushButton *b = yes ? findButtonByText(box, goText)
+                                     : qobject_cast<QPushButton *>(box->button(QMessageBox::Cancel));
+                if (b != nullptr)
+                    b->click();
+                else
+                    box->close();
+            });
+            btn->click();
+            a.turnAfter = rig.turn(fids.first());
+            return true;
+        }, false);
+        if (fids.size() == 1)
+            rig.mon->showFixtureItemEditor(fids.first());
+        else
+            rig.mon->showFixtureItemEditor(fids);
+        return a;
+    };
+
+    for (const char *button : { "fixturePanTurnCentre", "fixturePanTurnLater", "fixturePanTurnEarlier" })
+    {
+        // No: asked, nothing turned.
+        Asked a = press({ fid }, button, false,
+                        QString(button) == QLatin1String("fixturePanTurnCentre")
+                        ? QStringLiteral("after-fixture-properties-live-turn") : QString());
+        QVERIFY2(a.found, button);
+        QVERIFY2(a.text.contains("Spot 1 is live: its beam moves now, a whole turn round"), qPrintable(a.text));
+        QCOMPARE(a.turnAfter, 0);
+        // Yes: turned (the dialog's Cancel then puts it back).
+        a = press({ fid }, button, true);
+        QVERIFY2(!a.text.isEmpty(), button);
+        QVERIFY2(a.turnAfter != 0, button);
+        QCOMPARE(rig.turn(fid), 0);
+    }
+
+    // Several heads: Centre on Stage names them, and turns them only on a yes.
+    Asked a = press({ fid, other }, "fixturePanTurnCentre", false,
+                    QStringLiteral("after-fixture-properties-live-turn-several"));
+    QVERIFY(a.found);
+    QVERIFY2(a.text.contains("Spot 1, Spot 2 are live: their beams move now"), qPrintable(a.text));
+    QCOMPARE(a.turnAfter, 0);
+    QCOMPARE(rig.turn(other), 0);
+    a = press({ fid, other }, "fixturePanTurnCentre", true);
+    QVERIFY(a.turnAfter != 0);
+
+    // In Design, nothing running: no question, as before.
+    design.dismiss();
+    m_doc->setMode(Doc::Design);
+    a = press({ fid }, "fixturePanTurnLater", true);
+    QVERIFY(a.text.isEmpty());
+    QCOMPARE(a.turnAfter, 1);
+}
+
+/* A Facing is how the head HANGS. Written while the head is live, every look
+   is worked out from it at once, so the beam points somewhere else until
+   someone turns the head on its pipe -- a stage left dark or lit in the wrong
+   place mid-show. faceAndCentreOnStage leaves a live head's Facing alone. */
+void Monitor_Test::aLiveHeadsFacingIsLeftAlone()
+{
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    QVERIFY(fid != Fixture::invalidId());
+    MonitorProperties *props = m_doc->monitorProperties();
+    const float was = props->fixtureRigProps(fid).panZeroDir;
+    QMap<quint32, float> facing;
+    facing.insert(fid, was + 245.0f);          // the far side of the round
+
+    // Design, nothing running: the Facing is written, as the fix means it.
+    QVERIFY(!PanTurn::isLive(m_doc, fid));
+    QVERIFY(!rig.mon->faceAndCentreOnStage(facing, { fid }).isEmpty());
+    QCOMPARE(qRound(props->fixtureRigProps(fid).panZeroDir), qRound(was + 245.0f));
+
+    // Put it back, then go live: the Facing is left alone.
+    FixtureRigProps rp = props->fixtureRigProps(fid);
+    rp.panZeroDir = was;
+    rp.panTurn = 0;
+    props->setFixtureRigProps(fid, rp);
+    m_doc->setMode(Doc::Operate);
+    auto design = qScopeGuard([this]() { m_doc->setMode(Doc::Design); });
+    QVERIFY(PanTurn::isLive(m_doc, fid));
+    rig.mon->faceAndCentreOnStage(facing, { fid });
+    QCOMPARE(qRound(props->fixtureRigProps(fid).panZeroDir), qRound(was));
+}
+
+/* For a selection (the plot's menu, Fixture Properties for several):
+   every head centred, one undo step, said on the notice line. */
+void Monitor_Test::centringASelectionIsOneUndoStep()
+{
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 a = rig.head("Spot 1", 18.0f), b = rig.head("Spot 2", 22.0f);
+    QVERIFY(a != Fixture::invalidId() && b != Fixture::invalidId());
+    const QStringList changes = rig.mon->centrePanOnStage({ a, b });
+    QCOMPARE(changes.size(), 2);
+    QVERIFY(rig.turn(a) != 0 && rig.turn(b) != 0);
+    QVERIFY2(rig.mon->m_noticeLabel->text().contains("Centred the pan on the stage"),
+             qPrintable(rig.mon->m_noticeLabel->text()));
+    rig.gv->undoLastMove();
+    QCOMPARE(rig.turn(a), 0);
+    QCOMPARE(rig.turn(b), 0);
+    // Already centred: nothing to do, said.
+    rig.mon->centrePanOnStage({ a, b });
+    QVERIFY(rig.mon->centrePanOnStage({ a, b }).isEmpty());
+    QVERIFY(rig.mon->m_noticeLabel->text().contains("already centred"));
+
+    // The plot's menu offers it for the selection.
+    rig.gv->undoLastMove();
+    rig.gv->scene()->clearSelection();
+    for (quint32 f : { a, b })
+        rig.gv->m_fixtures.value(f)->setSelected(true);
+    QMenu menu;
+    {
+        ContextMenu cm(&menu);
+        rig.gv->populateItemMenu(&menu, cm, QStringLiteral("fixture"), a, QPointF());
+    }
+    QAction *centre = nullptr;
+    for (QAction *act : menu.findChildren<QAction *>())
+        if (act->objectName() == QLatin1String("plotCentrePan"))
+            centre = act;
+    QVERIFY(centre != nullptr);
+    QCOMPARE(centre->text(), QString("Centre Their Pans on Stage"));
+    centre->trigger();
+    QVERIFY(rig.turn(a) != 0 && rig.turn(b) != 0);
+}
+
+/* A head the person moves gets a new turn only when the stage now
+   crosses its seam, and the notice line says so; an undo is its own step
+   and re-proposes nothing. */
+void Monitor_Test::aMovedHeadsTurnChangesOnlyWhenItMustAndSaysSo()
+{
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    MonitorProperties *props = m_doc->monitorProperties();
+    FixtureRigProps rp = props->fixtureRigProps(fid);
+    rp.panZeroDir = 180.0f;                     // facing the stage: it fits
+    props->setFixtureRigProps(fid, rp);
+    rig.mon->m_noticeLabel->clear();
+    rig.mon->slotFixtureMoved(fid, QPointF(20010.0, 12000.0));
+    QApplication::processEvents();
+    QCOMPARE(rig.turn(fid), 0);
+    QVERIFY(rig.mon->m_noticeLabel->text().isEmpty());
+
+    rp.panZeroDir = 0.0f;                       // turned to face away
+    props->setFixtureRigProps(fid, rp);
+    QCOMPARE(rig.turn(fid), 0);                 // nothing changes it on its own
+    const int steps = rig.gv->m_moveUndo.size();
+    rig.mon->slotFixtureMoved(fid, QPointF(20000.0, 12000.0));
+    QApplication::processEvents();
+    QCOMPARE(rig.turn(fid), 1);
+    QVERIFY2(rig.mon->m_noticeLabel->text().contains("pan turn 0 to 1")
+             && rig.mon->m_noticeLabel->text().contains("Undo puts it back"),
+             qPrintable(rig.mon->m_noticeLabel->text()));
+    QCOMPARE(rig.gv->m_moveUndo.size(), steps + 1);
+    rig.gv->undoLastMove();
+    QApplication::processEvents();
+    QCOMPARE(rig.turn(fid), 0);
+    // Moved again with the turn it has now clear: nothing.
+    QVERIFY(PanTurn::centre(m_doc, fid));
+    rig.mon->slotFixtureMoved(fid, QPointF(20010.0, 12000.0));
+    QApplication::processEvents();
+    QCOMPARE(rig.turn(fid), 1);
+}
+
+/* Review of c8824b22ce. Operate is "running allowed, editing disabled",
+   but the plot's fixtures stay movable there unless Edit Plot is locked
+   (off by default). A 3 px slip while picking a head is a drop: it must
+   not swing a live head a whole turn. */
+void Monitor_Test::review_aDragInOperateNeverTurnsALiveHead()
+{
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    QVERIFY(fid != Fixture::invalidId());
+    QVERIFY(PanTurn::info(m_doc, fid).fixable());
+    struct Mode { Doc *d; ~Mode() { d->setMode(Doc::Design); } } mode{ m_doc };
+    m_doc->setMode(Doc::Operate);
+    QApplication::processEvents();
+    MonitorFixtureItem *item = rig.gv->m_fixtures.value(fid);
+    QVERIFY(item != nullptr);
+    QVERIFY2(item->flags() & QGraphicsItem::ItemIsMovable, "precondition: a head drags in Operate");
+
+    // A mark on the stage's far side of turn 0's seam.
+    const QVector3D mark(23.0f, 4.0f, 1.7f);
+    AimSolver::Frame f;
+    QVERIFY(AimSolver::frameFor(m_doc, fid, f));
+    const float before = AimSolver::solve(f, mark).panDeg;
+
+    rig.mon->m_noticeLabel->clear();
+    item->setPos(item->pos() + QPointF(3.0, 0.0));
+    rig.gv->slotFixtureMoved(item);
+    QApplication::processEvents();
+    QVERIFY(AimSolver::frameFor(m_doc, fid, f));
+    const float after = AimSolver::solve(f, mark).panDeg;
+    QVERIFY2(rig.turn(fid) == 0 && qAbs(after - before) < 5.0f,
+             qPrintable(QString("Operate: a 3 px slip set the live head's turn to %1; its pan on the same "
+                                "mark went %2 -> %3 degrees (notice: \"%4\")")
+                            .arg(rig.turn(fid)).arg(before).arg(after).arg(rig.mon->m_noticeLabel->text())));
+}
+
+/* Review of c8824b22ce. The Patch dialog (PatchInventoryDialog::accept)
+   re-addresses a head as one rig step; the app then proposes a turn as its
+   own step. Undo, Undo must leave the rig as it was before the patch, with
+   no new step: an undo is not the person placing or patching the head. */
+void Monitor_Test::review_undoingARepatchLeavesTheTurnAlone()
+{
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    QVERIFY(fid != Fixture::invalidId());
+    QVERIFY(PanTurn::info(m_doc, fid).fixable());
+    Fixture *fx = m_doc->fixture(fid);
+    QVERIFY(fx != nullptr && fx->isPatched());
+    const quint32 addr = fx->address();
+    const int steps = rig.gv->m_moveUndo.size();
+
+    const QByteArray before = rig.mon->rigSnapshot();
+    QVERIFY(m_doc->patchFixtures({ Doc::FixturePatch{ fid, 0, 300 } }));
+    rig.mon->pushRigUndo(before);
+    QApplication::processEvents();
+    QCOMPARE(fx->address(), quint32(300));
+    /* Changed after the review (the coordinator's decision): a re-patch of
+       a placed head never proposes; the turn the person has stands. */
+    QCOMPARE(rig.turn(fid), 0);
+
+    rig.gv->undoLastMove();                     // the patch
+    QApplication::processEvents();
+    QCOMPARE(fx->address(), addr);
+    QVERIFY2(rig.turn(fid) == 0 && rig.gv->m_moveUndo.size() == steps,
+             qPrintable(QString("after undoing the patch: turn %1 (was 0), %2 undo steps (was %3); notice \"%4\"")
+                            .arg(rig.turn(fid)).arg(rig.gv->m_moveUndo.size()).arg(steps)
+                            .arg(rig.mon->m_noticeLabel->text())));
+}
+
+/* After the review: a FIRST patch (out of the inventory) is a clear
+   moment and proposes; putting the rig back over it (Cancel, undo) never
+   does. */
+void Monitor_Test::aFirstPatchProposesAndPuttingItBackNever()
+{
+    TurnRig rig;
+    QVERIFY(rig.build(m_doc));
+    const quint32 fid = rig.head("Spot 1", 20.0f);
+    QVERIFY(fid != Fixture::invalidId());
+    Fixture *fx = m_doc->fixture(fid);
+    m_doc->unpatchFixture(fid);
+    QVERIFY(!fx->isPatched());
+    QVERIFY(m_doc->patchFixtures({ Doc::FixturePatch{ fid, 0, 300 } }));
+    QApplication::processEvents();
+    QCOMPARE(rig.turn(fid), 1);
+    rig.gv->undoLastMove();                     // the proposal, its own step
+    QCOMPARE(rig.turn(fid), 0);
+
+    // A rig put back that patches it again (an undone unpatch) is not a patch.
+    const QByteArray patched = rig.mon->rigSnapshot();
+    m_doc->unpatchFixture(fid);
+    rig.mon->restoreRig(patched);
+    QApplication::processEvents();
+    QVERIFY(m_doc->fixture(fid)->isPatched());
+    QCOMPARE(rig.turn(fid), 0);
+
+    // In Operate, a first patch proposes nothing either.
+    struct Mode { Doc *d; ~Mode() { d->setMode(Doc::Design); } } mode{ m_doc };
+    m_doc->unpatchFixture(fid);
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_doc->patchFixtures({ Doc::FixturePatch{ fid, 0, 320 } }));
+    QApplication::processEvents();
+    QCOMPARE(rig.turn(fid), 0);
 }

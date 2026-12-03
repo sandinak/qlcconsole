@@ -21,6 +21,7 @@
 #include <QJSEngine>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QScopeGuard>
 #include <QJsonObject>
 #include <QTcpSocket>
 #include <QTcpServer>
@@ -65,6 +66,7 @@
 #include "doc.h"
 #include "chaser.h"
 #include "showcontrol.h"
+#include "outputrulekeeper.h"
 #include "showoperate.h"
 #include "showtreecontroller.h"
 #include "programmercontroller.h"
@@ -2609,6 +2611,47 @@ void WebAccess_Test::focusRoundTripOnLoopback()
     s->stop();
 }
 
+void WebAccess_Test::theRunPageSaysADeletedCueIsHeld()
+{
+    /* The cue on stage deleted from its list: held until GO. The page says
+       what the Run tab says -- not the cue before it as "on now" -- NEXT is
+       the cue now in its place, and the GO is logged from no cue. */
+    Chaser *list = runShow();
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    MasterTimer *timer = m_doc->masterTimer();
+    auto tick = [timer]() { for (int i = 0; i < 4; ++i) timer->timerTick(); };
+    WebAccessRun run(m_doc);
+    auto state = [&]() { return QJsonDocument::fromJson(run.stateJson()).object(); };
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QCOMPARE(state().value("now").toObject().value("name").toString(), QStringLiteral("Verse"));
+
+    quint32 listId = 0xFFFFFFFF;
+    st->productionOfChaser(list->id(), &listId);
+    const ShowTree::CueList *l = st->cueList(listId);
+    QVERIFY(l != nullptr && l->cues.count() == 3);
+    QVERIFY(st->removeCue(l->cues.at(1).id));
+    tick();
+    QJsonObject now = state().value("now").toObject();
+    QCOMPARE(now.value("name").toString(), QStringLiteral("A deleted cue — held until GO"));
+    QVERIFY(!now.contains("num"));
+    QCOMPARE(state().value("next").toObject().value("name").toString(), QStringLiteral("Chorus"));
+
+    int from = -99;
+    QObject counting;
+    connect(sc, &ShowControl::cueTaken, &counting,
+            [&from](ShowControl::Command, quint32, int fromStep) { from = fromStep; });
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QCOMPARE(from, -1);
+    QCOMPARE(state().value("now").toObject().value("name").toString(), QStringLiteral("Chorus"));
+    list->stop(FunctionParent::master());
+    tick();
+}
+
 void WebAccess_Test::theRunStateCarriesEveryNoteOfTheCue()
 {
     runShow();
@@ -2735,6 +2778,89 @@ void WebAccess_Test::theRemoteEmergencyStopNeedsNoCueList()
     QCOMPARE(run.command(QStringLiteral("alloff"), true, QString(), QString()), WebAccessRun::Done);
     // GO in the same show still has nothing to play.
     QCOMPARE(run.command(QStringLiteral("go"), true, QString(), QString()), WebAccessRun::NothingToDo);
+    m_doc->outputRuleKeeper()->noteGo();
+    m_doc->operateSettings()->setRemoteGo(false);
+}
+
+/* Board Q256 (answered): the page's emergency stop needs only the PIN,
+   when the show has one -- never GO from the phone. Every other command
+   still needs both. The page is told the same rule the server checks. */
+/* Board Q256 and Q323: the page's emergency stop never needs remote GO,
+   and neither it nor a list's STOP needs the show's PIN -- a locked phone
+   or Companion can always stop the show. Everything else keeps the PIN. */
+void WebAccess_Test::theRemoteStopsNeedNoPin()
+{
+    WebAccessRun run(m_doc);
+    auto tidy = qScopeGuard([&]() {
+        m_doc->operateSettings()->setPin(QString());
+        m_doc->operateSettings()->setRemoteGo(false);
+        m_doc->outputRuleKeeper()->noteGo();
+    });
+    const QJsonObject state = QJsonDocument::fromJson(run.stateJson()).object();
+    QCOMPARE(state.value(QStringLiteral("stopNeedsRemote")).toBool(true), false);
+    QCOMPARE(state.value(QStringLiteral("stopNeedsPin")).toBool(true), false);
+    QCOMPARE(state.value(QStringLiteral("listStopNeedsPin")).toBool(true), false);
+    QVERIFY(ShowControl::webNeedsPin(ShowControl::Go));
+    QVERIFY(ShowControl::webNeedsPin(ShowControl::Back));
+    QVERIFY(!ShowControl::webNeedsPin(ShowControl::Stop));
+    QVERIFY(!ShowControl::webNeedsPin(ShowControl::AllOff));
+
+    auto stop = [&](bool pinGiven) {
+        m_doc->outputRuleKeeper()->noteGo();      // the last stop's mark gone, to see the next one
+        return run.command(QStringLiteral("alloff"), pinGiven, QString(), QString());
+    };
+    // A PIN set: remote GO on/off x the PIN given/missing -- every one stops.
+    m_doc->operateSettings()->setPin(QStringLiteral("2468"));
+    struct Case { bool remote; bool pinGiven; };
+    const Case cases[] = { { true, true }, { true, false }, { false, true }, { false, false } };
+    for (const Case &c : cases)
+    {
+        m_doc->operateSettings()->setRemoteGo(c.remote);
+        const WebAccessRun::Result got = stop(c.pinGiven);
+        QVERIFY2(got == WebAccessRun::Done,
+                 qPrintable(QString("alloff, remote GO %1, PIN %2: answer %3, wanted Done")
+                                .arg(c.remote ? "on" : "off", c.pinGiven ? "given" : "missing")
+                                .arg(int(got))));
+        QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
+    }
+    // No PIN set, remote GO off: the stop goes through.
+    m_doc->operateSettings()->setPin(QString());
+    m_doc->operateSettings()->setRemoteGo(false);
+    QCOMPARE(stop(false), WebAccessRun::Done);
+    QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
+    // GO is still refused with remote GO off, PIN or not.
+    QCOMPARE(run.command(QStringLiteral("go"), true, QString(), QString()), WebAccessRun::Refused);
+    m_doc->operateSettings()->setPin(QStringLiteral("2468"));
+    QCOMPARE(run.command(QStringLiteral("go"), true, QString(), QString()), WebAccessRun::Refused);
+    m_doc->operateSettings()->setRemoteGo(true);
+    QCOMPARE(run.command(QStringLiteral("go"), false, QString(), QString()), WebAccessRun::NeedPin);
+    QCOMPARE(run.blackout(QStringLiteral("toggle"), false), WebAccessRun::NeedPin);
+}
+
+/* Q323 with a list playing: the PIN locked (not given), the phone's or
+   Companion's STOP stops the list; GO and Back still ask for the PIN. */
+void WebAccess_Test::aLockedPageStopsThePlayingList()
+{
+    Chaser *list = runShow();
+    QVERIFY(list != nullptr);
+    WebAccessRun run(m_doc);
+    auto tidy = qScopeGuard([&]() {
+        m_doc->operateSettings()->setPin(QString());
+        m_doc->operateSettings()->setRemoteGo(false);
+        list->stop(FunctionParent::master());
+        m_doc->masterTimer()->timerTick();
+    });
+    m_doc->operateSettings()->setRemoteGo(true);
+    QCOMPARE(run.command(QStringLiteral("go"), true, QString(), QString()), WebAccessRun::Done);
+    QTRY_VERIFY((m_doc->masterTimer()->timerTick(), list->isRunning()));
+
+    m_doc->operateSettings()->setPin(QStringLiteral("2468"));
+    QCOMPARE(run.command(QStringLiteral("go"), false, QString(), QString()), WebAccessRun::NeedPin);
+    QCOMPARE(run.command(QStringLiteral("back"), false, QString(), QString()), WebAccessRun::NeedPin);
+    // Past the double-GO guard's window (the GO above opened it on this list).
+    m_doc->showControl()->setGoGuardMs(0);
+    QCOMPARE(run.command(QStringLiteral("stop"), false, QString(), QString()), WebAccessRun::Done);
+    QTRY_VERIFY((m_doc->masterTimer()->timerTick(), !list->isRunning()));
 }
 
 void WebAccess_Test::soloFromTheRemotePlaysOneLayerOfThePreview()

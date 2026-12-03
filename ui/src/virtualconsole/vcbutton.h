@@ -336,8 +336,16 @@ protected:
 public:
     void updateFeedback() override;
 
+    /** Phase R: a flash held from @p universe's device goes off. */
+    void inputDeviceLost(quint32 universe) override;
+
 protected slots:
     void slotInputValueChanged(quint32 universe, quint32 channel, uchar value) override;
+
+private:
+    /** A flash held down from an external input: the universe it came
+     *  from (0xFFFFFFFF: none). */
+    quint32 m_flashHeldFrom = 0xFFFFFFFF;
 
     /*********************************************************************
      * Button action
@@ -521,6 +529,11 @@ public:
 
     /** Handler for button releases (mouse/key)button up, not click */
     void releaseFunction();
+
+    /** Let go of what this button holds on, whatever the mode: a Flash
+     *  still held is unflashed, a Toggle it turned on is stopped. For a
+     *  button that goes away (or a mode that ends) while it is on. */
+    void letGo();
 
     /** Blink the button for $ms milliseconds */
     void blink(int ms);

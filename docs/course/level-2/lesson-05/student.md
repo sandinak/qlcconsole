@@ -118,6 +118,83 @@ Why it matters on the real rig: the focus you did in Lesson 3.6 is for
 Default, and a blocking is an offset from it, so a venue's correction
 carries into every set.
 
+## An effect that starts at a point: Fire Spread
+
+Everything above aimed light at a place. **Fire Spread** uses a place the
+other way round: as the point where something starts. The head nearest the
+point catches first, and the fire runs outward at an even speed, so a
+head twice as far away catches twice as late. Each head flares, brighter
+and whiter, then settles into a flicker. It is a cue for a song about
+heat, and a good test of whether the rig is placed correctly on the plot,
+because the timing comes from where each light, and each pixel of a pixel
+bar, stands in the 2D plan. Heads that aren't placed catch together.
+
+1. In a Block cue, put the group that holds the whole rig on a layer and
+   pick **Fire Spread** as its effect.
+2. Drag a target onto the layer for its **Aim** look: that is where the
+   fire starts. With no Aim look it starts at centre stage.
+
+Fire Spread burns *over* what is already there. Until the fire reaches a
+head, the head shows whatever is under the effect, and over black it stays
+dark, so give the layer no Colour or Dimmer of its own above the effect if
+you want the stage dark before the fire. The spread happens once, when the
+cue starts, then the fire burns for as long as the look plays. To spread
+once and leave the stage as it ends, set **Runs** to **Once** and **At the
+end** to **Hold**.
+
+**Lightning Spread** starts from the same point, but as lightning. On
+**One Burst** a blast reaches the whole rig in a fraction of a second, and
+each head flashes white-hot, with a cold blue edge, and flickers out
+with a re-strike or two in the look's colour, then the stage goes back to
+what is under it. On **Static Generator** the heads at the
+point keep a jagged glow and arcs crawl out from them now and then, never
+past the **Reach**. Set **Runs** to **Once** and a burst ends when the last
+head is out.
+
+## Props in a hand: a staff in one cue, gone in a later one
+
+A **Staff** or a **Candle** target can be carried. Who holds it is part of
+the blocking, so it is cued the way the places are: the cue whose blocking
+puts the staff in Ann's hand is when she gets it, and a later cue whose
+blocking says otherwise takes it away. Nobody cues "she picks it up". It
+goes wherever she goes, in the plot, the front and side views and the Rig
+Overview. Light is aimed at the person, never the prop, so a look on her
+lands the same either way.
+
+1. In the Lighting Studio, pick the blocking in **Blocking ▾** (or **Save
+   Positions as Blocking…** for a new one) that the staff's cue uses.
+2. Right-click the staff ▸ **Held By** ▸ Ann. In another blocking, right-click it again ▸
+   **Its Own Place** or **Not on Stage**. Each cue gets the staff, or
+   loses it, with its blocking.
+3. For a row of singers, select them all, right-click one ▸ **Give Each a
+   Prop** ▸ **Candle**. Each gets one in the hand, in one Undo step. Do it
+   in a blocking set, and only the cues using that set have them.
+
+The candles are lit by a cue, not by the prop. Patch one **IR Candle
+Remote** fixture (every candle hears the same remote); a look in the cue
+sets its **Select**: **On**, **Off**, **Candle** (flicker), **Light**
+(steady), **Dim** or **Brighten**. **Dim** and **Brighten** are button
+presses, one step each, not a level; the blaster repeats a button for the
+**Window** you set, so give it long enough for the cast to catch the
+beam. Leave Select without a fade: a fade passes through the other
+buttons on the way. The plot shows what was last sent, not what a candle
+did: one in a pocket missed the button.
+
+## When a head swings the long way round
+
+A 540° head reaches most places two ways, a whole turn apart on its pan
+channel. Where it changes from one to the other is its **seam**: a beam
+moved across that line swings all the way round the other way, in front
+of the audience. A spot hung out front with its pan zero facing away from
+the stage has the seam in the middle of the stage, so a follow spot walked
+across it whips round.
+
+The turn a head works in is kept with it. **Fixture Properties ▸ Aim & Beam
+▸ Pan works around** shows where the seam is and how clear of it the stage is; Show
+Review warns about a head with its seam on the stage (**MOV-14**), and its
+fix, **Centre the Pan on Stage…**, moves the seam off the stage in one
+Undo step. Nothing else moves it.
+
 ## Exit ticket
 
 1. What does a **line target** do that a point target doesn't?
@@ -125,6 +202,9 @@ carries into every set.
 3. Why does the Button have a one-second fade in?
 4. What did the spots' colour wheel and ring do with Red, and why not an
    exact red?
+5. A soloist carries a staff in the verse and hands it off before the
+   chorus. What do you cue, and what do you not?
+6. Why is **Dim** on the candle remote not a level?
 
 ## At home
 

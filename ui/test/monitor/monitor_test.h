@@ -132,6 +132,21 @@ private slots:
     void aTrussEditorsDoubleClickEditsItsSelectedRows();
     /** Q100: a fixed light's editor aims it by Pan and Tilt. */
     void aFixedLightsEditorAimsItByPanAndTilt();
+    void openingAFixtureEditorKeepsTheRigViewsZoom();
+    void theFixtureEditorLeavesThePlotForLookingAndAClickSwitchesIt();
+    void aClickOnTheRigOverviewSwitchesTheFixtureEditor();
+    /** Fixture Properties takes clicks and keys that come the way a real
+     *  screen sends them: to its window first (QWidgetWindow), then to the
+     *  button. The rig-view lock ate them at the window (build 4365/4367). */
+    void theFixtureEditorTakesClicksAndKeysThroughItsWindow();
+    /** Fixture Properties (and every parented dialog) stays on its main
+     *  window's macOS Space on a Cmd-Tab back (WindowSpace). */
+    void theFixtureEditorStaysOnItsMainWindowsSpace();
+    /** While Fixture Properties is open, a click, a key, input-method text,
+     *  a toolbar button and an app-wide shortcut sent through the main
+     *  window's own window are still held; the keyboard goes back to the
+     *  editor after a dropped click. Fails without the rig-view lock. */
+    void theFixtureEditorStillHoldsTheMainWindow();
     /** Fixture Properties' orientation diagram draws a fixed light where it
      *  throws: each of the six faces (Back upstage, Bottom down, Stage left
      *  SL), and a Pan/Tilt aim, following the aim as it is edited (RC5). */
@@ -146,6 +161,33 @@ private slots:
      *  channel) has "Beam (lens set to)" in Fixture Properties; setting it
      *  sets the light's lens, which is what its beam is drawn at. */
     void aLensSetInFixturePropertiesIsTheLights();
+    void fixturePropertiesLengthsShowTheirWholeValue();
+    void fixturePropertiesRowsScrollButtonsStay();
+    /** Fixture Properties' tabs: Fixture the first time, then the tab last
+     *  used; Ctrl+Tab / Ctrl+Shift+Tab go round them, Tab stays on the page,
+     *  Esc cancels; a row brought into view is not remembered. */
+    void fixturePropertiesOpensOnTheTabLastUsed();
+    /** Several fixtures: a tab with a row they differ on is marked "•". */
+    void fixturePropertiesMarksTheTabTheyDifferOn();
+    /** Aim & Beam's Calibrate (was More): folded by default and remembered;
+     *  folded, a set pan calibration shows in its summary line. */
+    void fixturePropertiesFoldedMoreSaysWhatIsSet();
+    /** Every control it showed before the tabs is still reached by clicks. */
+    void fixturePropertiesKeepsEveryControl();
+    /** The dial beside Front of device; its readout says where it points,
+     *  as it is dragged, in the field's number and words. */
+    void fixturePropertiesDialSaysWhereItPoints();
+    void fixturePropertiesMaskLensFollowsTheMaskingBoxes();
+    void fixturePropertiesPlanMapFollowsXY();
+    void fixturePropertiesPlanMapIsLockedOnAMount();
+    void fixturePropertiesMountViewFollowsHeightOffset();
+    /** The dial's symbol box and Match Front set Symbol turn. */
+    void fixturePropertiesSymbolTurnsFromTheDial();
+    /** Invert pan flips the dial's DMX-direction arrow; the seam is drawn. */
+    void fixturePropertiesInvertPanFlipsTheDial();
+    /** Locate, Identify, Reset on Find it under DMX on Fixture; no DMX
+     *  Controls tab; Height offset on Place, Laser class on Fixture. */
+    void fixturePropertiesFindItIsUnderDmx();
     /** A WLED's string of LEDs shows what a string has, none of a hung
      *  light's aim rows; a mover keeps them (shots with QLC_SHOT_DIR). */
     void aWledStringIsNotAimedInFixtureProperties();
@@ -439,7 +481,7 @@ private slots:
     void buildingARigStepByStepThroughRealUiStaysConsistent();
 
     /** The Studio's Inventory panel lists staged fixtures that are not on the plot yet. */
-    void inventoryPanelListsOnlyStagedFixturesNotOnThePlot();
+    void inventoryPanelListsEveryFixtureNotOnThePlot();
     /** Dragging a staged fixture onto the plot places it where it was dropped. */
     void droppingAnInventoryFixtureOnThePlotPlacesIt();
     /** ...and dropping it onto a truss mounts it there, as a dragged fixture would. */
@@ -577,6 +619,17 @@ private slots:
      *  selection is refused with a reason. */
     void goboWheelsNamesLoadedGlassInSeveralUnits();
     void aGoboWhosePictureIsAFolderDrawsAStandIn();
+    /** "set a gobo on a spot and I don't see it on the back drop": the
+     *  rig view, a spot aimed at the cyc, gobo open and then set -- the
+     *  pattern shows where the beam lands: House is the proof, Dim and
+     *  Blackout are regression guards. */
+    void aGoboShowsOnTheCycWhereTheBeamLands();
+    /** ...and still on the floor (the guard for the case that worked). */
+    void aGoboStillShowsOnTheFloor();
+    /** Four white washes stacked on the pale cyc in House keep their
+     *  shading (no large area clipped to white), and the gobo still reads
+     *  over them. */
+    void washesOnTheCycKeepTheirShadingAndTheGoboReads();
     void selectAllTakesEverythingSelectable();
     void aDecksCountBubbleMovesWithIt();
     /** "when I zoom in, the blue circles can stay the same size so what's
@@ -916,6 +969,11 @@ private slots:
     /** Output Rules… on two fixtures (one of them mixed) is one rig undo:
      *  ⌘Z puts every fixture's rules and the universe's rule bits back */
     void outputRulesAreOneRigUndoStep();
+    /** Show only: Identify / Reset refused for a Show-only fixture, both
+     *  modes, saying why (as Locate) */
+    void maintenanceIsRefusedForAShowOnlyFixture();
+    /** Show only ticked unticks and greys Ignore Blackout, saying why */
+    void showOnlyGreysIgnoreBlackout();
     /** ⌘C / ⌘V on the plot: a truss comes back as a copy, offset, with the
      *  fixtures it carries; ⌘Z takes the copy away */
     void copyAndPasteDuplicatesATrussWithItsFixtures();
@@ -988,6 +1046,18 @@ private slots:
      *  Lantern, Truss > Bar > Spot, Stand > Truss, Boom > Crossbar; a
      *  fixture dropped on a hanger or a bar's row is hung there */
     void mountsNestInPlotLayers();
+    /** "why are T1-S1 and 2 .. which are on the bar on t1 .. not under
+     *  T1": fixtures on a bar nest under Truss > Bar even when the bar,
+     *  the fixtures and a fixture group across the bars have no folder;
+     *  a pipe hung from a truss nests under it */
+    void fixturesOnABarNestUnderItsTrussInPlotLayers();
+    /** a bar left on its layer when its truss moves to another is listed
+     *  on its own layer, not under the truss */
+    void aBarOnAnotherLayerThanItsTrussStaysOnItsOwn();
+    /** a stand-mounted boom in a hand-made folder stays in it */
+    void aBoomInAHandMadeFolderStaysThere();
+    /** the stand view's rulers read in Settings > Units' unit (mm: 1000) */
+    void studioRulersReadInTheChosenUnit();
     /** a0: "Always Start with the Plot Locked" (the user's, off by
      *  default) locks a show as it opens, without marking it changed */
     void alwaysStartLockedLocksAnOpenedShow();
@@ -1052,6 +1122,38 @@ private slots:
     /** A Plot Layers drop onto a locked layer, or a vanished group, says why
      *  (wfaudit-silent-failures) */
     void aRefusedLayersDropSaysWhy();
+
+    /** The pan turn (PanTurn): Fixture Properties' row and its three
+     *  actions, each one undo step; Cancel puts it back; a 360 has none. */
+    void thePanTurnInFixturePropertiesIsOneUndoStep();
+    /** Review 0.4.10, M3: a live head's turn (Operate, or a running look)
+     *  from Fixture Properties -- Centre on Stage, Earlier Turn, Later Turn,
+     *  one head or several -- is said first ("its beam moves now, a whole
+     *  turn round") and done only on a yes. */
+    void aLiveHeadsTurnIsSaidFirst();
+    /** A live head's Facing (how it hangs) is never written under the show. */
+    void aLiveHeadsFacingIsLeftAlone();
+    /** Centre the pan for a selection (and the plot's menu): one undo step. */
+    void centringASelectionIsOneUndoStep();
+    /** A move changes the turn only when the stage crosses the seam, said. */
+    void aMovedHeadsTurnChangesOnlyWhenItMustAndSaysSo();
+    /** Review of c8824b22ce: in Operate a head on the plot still drags; a
+     *  slip of a few pixels must not change a live head's pan turn. */
+    void review_aDragInOperateNeverTurnsALiveHead();
+    /** Review of c8824b22ce: undoing a re-patch puts the rig back as it
+     *  was -- it is not a clear moment to propose a turn again. */
+    void review_undoingARepatchLeavesTheTurnAlone();
+    /** A first patch proposes; a rig put back over it, or Operate, never. */
+    void aFirstPatchProposesAndPuttingItBackNever();
+    /** A WLED staff placed on the Props layer is drawn in the plot and the
+     *  Rig Overview, staged or patched. */
+    void aPlacedStaffIsDrawn_data();
+    void aPlacedStaffIsDrawn();
+    void aStaffWithNoHeightRestsOnWhatIsUnderIt();
+    void aStaffShowsTheColourSlotsItIsSent();
+    void secondaryChannelsStillReadLit();
+    /** The side list names every fixture: placed, unplaced, staged, WLED. */
+    void theSideListNamesEveryFixture();
 
 private:
     Doc* m_doc;

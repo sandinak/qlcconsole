@@ -395,6 +395,101 @@ void E131_Test::pluginAppliesAndKeepsTheParameters()
     QVERIFY(plugin.m_IOmapping.at(0).controller == NULL);
 }
 
+void E131_Test::showOnlyMayUseIt()
+{
+    E131Plugin plugin;
+    QCOMPARE(plugin.isNetworkDmxOutput(), true);
+}
+
+/* Review 21: "multicast" or the default receiver chosen after a unicast
+   node (the Connection editor, UniversePatcher, undo) is an unSetParameter();
+   the controller sends to the default from the next frame, as when stock
+   QLC+ sets a default back -- not to the old node until a reconnect. */
+void E131_Test::r21_aClearedTargetIsTheDefaultAtOnce()
+{
+    E131Plugin plugin;
+    E131Controller *ctrl = testController(&plugin, { 0 });
+    E131IO io;
+    io.controller = ctrl;
+    plugin.m_IOmapping.clear();
+    plugin.m_IOmapping.append(io);
+    const QHostAddress byDefault = ctrl->m_universeMap[0].outputUcastAddress;
+    const QHostAddress group = ctrl->m_universeMap[0].outputMcastAddress;
+    plugin.setParameter(0, 0, QLCIOPlugin::Output, "multicast", 0);
+    plugin.setParameter(0, 0, QLCIOPlugin::Output, "ucastIP", "10.0.0.5");
+    plugin.setParameter(0, 0, QLCIOPlugin::Output, "ucastPort", 6000);
+    plugin.setParameter(0, 0, QLCIOPlugin::Output, "universe", 9);
+    plugin.setParameter(0, 0, QLCIOPlugin::Output, "priority", 150);
+    const QHostAddress aimed = ctrl->m_universeMap[0].outputUcastAddress;
+    plugin.unSetParameter(0, 0, QLCIOPlugin::Output, "ucastIP");
+    plugin.unSetParameter(0, 0, QLCIOPlugin::Output, "ucastPort");
+    plugin.unSetParameter(0, 0, QLCIOPlugin::Output, "multicast");
+    plugin.unSetParameter(0, 0, QLCIOPlugin::Output, "universe");
+    plugin.unSetParameter(0, 0, QLCIOPlugin::Output, "priority");
+    plugin.setParameter(0, 0, QLCIOPlugin::Output, "mcastFullIP", "239.255.1.2");
+    const QHostAddress regrouped = ctrl->m_universeMap[0].outputMcastAddress;
+    plugin.unSetParameter(0, 0, QLCIOPlugin::Output, "mcastFullIP");
+    const UniverseInfo after = ctrl->m_universeMap[0];
+    plugin.m_IOmapping.clear();
+    delete ctrl;
+    QCOMPARE(aimed, QHostAddress("10.0.0.5"));
+    QCOMPARE(regrouped, QHostAddress("239.255.1.2"));
+    QCOMPARE(after.outputUcastAddress, byDefault);
+    QCOMPARE(after.outputUcastPort, quint16(5568));
+    QVERIFY(after.outputMulticast);
+    QCOMPARE(after.outputUniverse, quint16(1));
+    QCOMPARE(after.outputPriority, 100);
+    QCOMPARE(after.outputMcastAddress, group);
+}
+
+/* Review 18: a universe forgotten on a shared line (a Show-only hold) is
+   out of the controller too -- nothing resends it -- and the others stay. */
+void E131_Test::r18_aForgottenUniverseLeavesTheController()
+{
+    E131Plugin plugin;
+    E131Controller *ctrl = testController(&plugin, { 0, 1 });
+    E131IO io;
+    io.controller = ctrl;
+    plugin.m_IOmapping.clear();
+    plugin.m_IOmapping.append(io);
+    plugin.forgetOutput(0, 0);
+    const QList<quint32> left = ctrl->universesList();
+    plugin.m_IOmapping.clear();
+    delete ctrl;
+    QVERIFY(left.contains(0) == false);
+    QVERIFY(left.contains(1));
+}
+
+/* A closing frame whose send failed is tried once more on the flush
+   (retryUnsent()) -- but not from a line the rig network gate holds: it
+   sends nothing at all, as sendDmx() and Art-Net's writeDatagram() do. */
+void E131_Test::aHeldLineNeverRetriesTheClosingFrame()
+{
+    QUdpSocket rx;
+    QVERIFY(rx.bind(QHostAddress::LocalHost, 0));
+    QObject parent;
+    E131Controller *ctrl = testController(&parent, { 0 });
+    auto lose = [&]() {
+        UniverseInfo &info = ctrl->m_universeMap[0];
+        info.unsentPacket = QByteArray(126, char(0x10));
+        info.unsentAddress = QHostAddress::LocalHost;
+        info.unsentPort = rx.localPort();
+    };
+
+    lose();
+    QVERIFY(ctrl->retryUnsent(0));                                  // not held: sent
+    QVERIFY(rx.waitForReadyRead(2000));
+    QByteArray got(int(rx.pendingDatagramSize()), char(0));
+    rx.readDatagram(got.data(), got.size());
+    QCOMPARE(got.size(), 126);
+
+    lose();
+    ctrl->m_held.store(true);                                       // off the rig network
+    QVERIFY(ctrl->retryUnsent(0));                                  // not a failure
+    QVERIFY(ctrl->m_universeMap[0].unsentPacket.isEmpty());         // and not kept for later
+    QVERIFY2(rx.waitForReadyRead(200) == false, "a held E1.31 line sent its unsent closing frame");
+}
+
 QTEST_MAIN(E131_Test)
 
 void E131_Test::dmxPacketsAreBoundedByTheDatagramAndAUniverse()

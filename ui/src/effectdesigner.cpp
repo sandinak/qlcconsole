@@ -15,6 +15,7 @@
 #include <QMessageBox>
 #include <QButtonGroup>
 #include <QVBoxLayout>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QPushButton>
 #include <QToolButton>
@@ -35,8 +36,10 @@
 #include "programmingmanager.h"
 #include "functionselection.h"
 #include "paletteops.h"
+#include "palettenaming.h"
 #include "programmingoutline.h"
 #include "effectbrowser.h"
+#include "shrinkablebar.h"
 #include "lookeditor.h"
 #include "showtreecontroller.h"
 #include "effectscriptrunner.h"
@@ -124,8 +127,14 @@ EffectDesigner::EffectDesigner(Doc *doc, QWidget *parent)
     v->setContentsMargins(6, 6, 6, 6);
     v->setSpacing(6);
 
-    // The header: what it designs, on what, and what's on the rig.
-    QHBoxLayout *head = new QHBoxLayout();
+    /* The header: what it designs, on what, and what's on the rig. Every
+       row of controls here is a ShrinkableBar: the designer lives in the
+       Workbench's editor pane now (board Q263), so no row of it may hold
+       the window wider than the product's smallest -- a long title, the
+       Try on groups' names or five buttons scroll sideways instead. */
+    QWidget *headRow = new QWidget(this);
+    QHBoxLayout *head = new QHBoxLayout(headRow);
+    head->setContentsMargins(0, 0, 0, 0);
     m_title = new QLabel(this);
     m_title->setObjectName(QStringLiteral("edTitle"));
     m_title->setTextFormat(Qt::RichText);
@@ -150,7 +159,8 @@ EffectDesigner::EffectDesigner(Doc *doc, QWidget *parent)
         m_contextBtn->setToolTip(tr("The rest of the cue plays too, with this layer's effect over it"));
         m_soloBtn = new QPushButton(tr("Solo"), m_contextRow);
         m_soloBtn->setObjectName(QStringLiteral("edSolo"));
-        m_soloBtn->setToolTip(tr("Only this layer's heads play: the effect alone"));
+        m_soloBtn->setToolTip(tr("Only this layer plays -- its own colour and dimmer with this effect "
+                                 "over them -- instead of the whole cue"));
         QButtonGroup *bg = new QButtonGroup(m_contextRow);
         for (QPushButton *b : { m_contextBtn, m_soloBtn })
         {
@@ -168,8 +178,15 @@ EffectDesigner::EffectDesigner(Doc *doc, QWidget *parent)
         });
     }
     m_contextRow->hide();
-    head->addWidget(m_contextRow);
-    v->addLayout(head);
+    v->addWidget(new ShrinkableBar(headRow, this));
+    /* In Context / Solo on a line of their own (UX-34): beside the title and
+       Try on they were a sliver at the pane's ~400 px. */
+    QWidget *ctxLine = new QWidget(this);
+    QHBoxLayout *ctxLay = new QHBoxLayout(ctxLine);
+    ctxLay->setContentsMargins(0, 0, 0, 0);
+    ctxLay->addWidget(m_contextRow);
+    ctxLay->addStretch(1);
+    v->addWidget(ctxLine);
 
     m_onRig = new QLabel(this);
     m_onRig->setObjectName(QStringLiteral("edOnRig"));
@@ -182,6 +199,7 @@ EffectDesigner::EffectDesigner(Doc *doc, QWidget *parent)
     split->setChildrenCollapsible(false);
 
     m_look = new LookEditor(doc, split);
+    m_look->setColourSetter([this](int slot, const QColor &c) { return setOwnColour(slot, c); });
     m_look->setObjectName(QStringLiteral("edSettings"));
     m_effectCombo = m_look->findChild<QComboBox *>(QStringLiteral("effectScriptCombo"));
     Q_ASSERT(m_effectCombo != nullptr);
@@ -196,7 +214,11 @@ EffectDesigner::EffectDesigner(Doc *doc, QWidget *parent)
     m_browser = new EffectBrowser(doc, m_effectCombo, split);
     m_browser->setObjectName(QStringLiteral("edBrowser"));
     m_browser->setPickWhileBrowsing(true);
-    m_browser->setMinimumWidth(340);
+    /* Narrow enough that the browser and the effect's settings both fit
+       the smallest window (1024x640) in the Workbench's pane; the settings
+       keep the stretch, and the splitter is there to give the browser more
+       room on a bigger screen. Its own rows scroll rather than cut. */
+    m_browser->setMinimumWidth(160);
 
     QWidget *right = new QWidget(split);
     QVBoxLayout *rv = new QVBoxLayout(right);
@@ -205,22 +227,47 @@ EffectDesigner::EffectDesigner(Doc *doc, QWidget *parent)
     rv->addWidget(m_look, 1);
 
     // The effect's own colour and dimmer (inside that effect only).
-    QHBoxLayout *own = new QHBoxLayout();
+    QWidget *ownRow = new QWidget(right);
+    QGridLayout *own = new QGridLayout(ownRow);
+    own->setContentsMargins(0, 0, 0, 0);
+    /* One line a choice (UX-34), under the "Its own:" heading: the settings
+       side is only ~250 px wide at the smallest window, and a combo of its
+       full width beside its label is all that fits there. */
     QLabel *ownLabel = new QLabel(tr("Its own:"), right);
     ownLabel->setToolTip(tr("A colour or dimmer that belongs to this effect: it applies inside the "
                             "effect only, not to the rest of the layer"));
-    own->addWidget(ownLabel);
+    own->addWidget(ownLabel, 0, 0, 1, 2);
     m_ownColourCombo = new QComboBox(right);
     m_ownColourCombo->setObjectName(QStringLiteral("edOwnColour"));
     m_ownDimmerCombo = new QComboBox(right);
     m_ownDimmerCombo->setObjectName(QStringLiteral("edOwnDimmer"));
-    own->addWidget(new QLabel(tr("Colour"), right));
-    own->addWidget(m_ownColourCombo, 1);
-    own->addWidget(new QLabel(tr("Dimmer"), right));
-    own->addWidget(m_ownDimmerCombo, 1);
-    rv->addLayout(own);
+    own->addWidget(new QLabel(tr("Colour"), right), 1, 0);
+    own->addWidget(m_ownColourCombo, 1, 1);
+    // The second own colour (the Behind of Front and Behind), once there is a first.
+    m_ownColour2Combo = new QComboBox(right);
+    m_ownColour2Combo->setObjectName(QStringLiteral("edOwnColour2"));
+    m_ownColour2Combo->setToolTip(tr("The second colour of the effect (Front and Behind's Behind)"));
+    m_ownColour2Label = new QLabel(tr("then"), right);
+    own->addWidget(m_ownColour2Label, 2, 0);
+    own->addWidget(m_ownColour2Combo, 2, 1);
+    own->addWidget(new QLabel(tr("Dimmer"), right), 3, 0);
+    own->addWidget(m_ownDimmerCombo, 3, 1);
+    own->setColumnStretch(1, 1);
+    /* UX-36: never cut mid-word ("the laye"). Each combo is at least as
+       wide as its longest standing choice; the row scrolls instead of
+       squeezing them. */
+    for (QComboBox *c : { m_ownColourCombo, m_ownColour2Combo, m_ownDimmerCombo })
+    {
+        c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        c->setMinimumContentsLength(12);
+    }
+    rv->addWidget(new ShrinkableBar(ownRow, right));
     auto ownPicked = [this]() {
         m_ownColour = m_ownColourCombo->currentData().toUInt();
+        m_ownColour2 = m_ownColour == QLCPalette::invalidId() ? QLCPalette::invalidId()
+                       : m_ownColour2Combo->currentData().toUInt();
+        if (m_ownColour2 == m_ownColour)
+            m_ownColour2 = QLCPalette::invalidId();
         m_ownDimmer = m_ownDimmerCombo->currentData().toUInt();
         QList<QColor> colours;
         if (const QLCPalette *c = m_doc ? m_doc->palette(m_ownColour) : nullptr)
@@ -230,6 +277,7 @@ EffectDesigner::EffectDesigner(Doc *doc, QWidget *parent)
         refreshPreview(false);
     };
     connect(m_ownColourCombo, QOverload<int>::of(&QComboBox::activated), this, ownPicked);
+    connect(m_ownColour2Combo, QOverload<int>::of(&QComboBox::activated), this, ownPicked);
     connect(m_ownDimmerCombo, QOverload<int>::of(&QComboBox::activated), this, ownPicked);
 
     split->addWidget(m_browser);
@@ -247,7 +295,9 @@ EffectDesigner::EffectDesigner(Doc *doc, QWidget *parent)
     v->addWidget(split, 1);
 
     // The outcomes.
-    QHBoxLayout *btns = new QHBoxLayout();
+    QWidget *btnRow = new QWidget(this);
+    QHBoxLayout *btns = new QHBoxLayout(btnRow);
+    btns->setContentsMargins(0, 0, 0, 0);
     // No "Save as preset" (Q77): a palette is the effect kept; Export… in
     // the effect pane carries it to another show.
     btns->addStretch(1);
@@ -289,7 +339,7 @@ EffectDesigner::EffectDesigner(Doc *doc, QWidget *parent)
             makeLayerInScene(m_fromScene);
     });
     btns->addWidget(m_makeLayerBtn);
-    v->addLayout(btns);
+    v->addWidget(new ShrinkableBar(btnRow, this));
 
     m_hint = new QLabel(this);
     m_hint->setObjectName(QStringLiteral("edHint"));
@@ -362,7 +412,7 @@ EffectDesigner::EffectDesigner(Doc *doc, QWidget *parent)
             m_tryOn.clear();
             m_base.clear();
             m_cleanAtStart = false;
-            m_ownColour = m_ownDimmer = QLCPalette::invalidId();
+            m_ownColour = m_ownColour2 = m_ownDimmer = QLCPalette::invalidId();
             m_fromCue = ShowTree::invalidId();
             m_fromScene = Function::invalidId();
             m_look->setContextScene(nullptr);
@@ -416,15 +466,37 @@ void EffectDesigner::plugIntoWorkbench()
 {
     Workbench::setEffectPaneFactory([](Workbench *wb, const Workbench::EffectRequest &req, QWidget *parent)
                                         -> QWidget * {
-        if (wb == nullptr || wb->doc() == nullptr || req.cueId != 0xFFFFFFFF)
+        if (wb == nullptr || wb->doc() == nullptr)
             return nullptr;
         EffectDesigner *ed = new EffectDesigner(wb->doc(), parent);
-        ed->setObjectName(QStringLiteral("workbenchEffectDesigner"));
+        // In the pane there is no Cancel: the Workbench's ↩ (and Esc) leaves,
+        // asking first when the effect hasn't been kept.
         ed->setCancelVisible(false);
+        QPointer<Workbench> bench = wb;
+        if (req.cueId != ShowTree::invalidId())
+        {
+            /* W4 for a cue layer (board Q263): the layer's heads, its other
+               looks under the effect, Keep on This Layer offered, and the
+               Workbench's own preview -- so In Context / Solo here is the
+               cue's Solo, not a second one. */
+            ed->setObjectName(QStringLiteral("workbenchLayerDesigner"));
+            new EffectLayerHost(wb->doc(), ed, req.cueId, req.layerId, req.target, req.key, ed);
+            ed->setSolo(wb->isSolo());
+            connect(ed, &EffectDesigner::soloChanged, wb, [bench](bool solo) {
+                if (!bench.isNull())
+                    bench->setSolo(solo);
+            });
+            return ed;
+        }
+        ed->setObjectName(QStringLiteral("workbenchEffectDesigner"));
         ed->setTargets(QList<quint32>(), QList<quint32>());
+        // The caller may know better than the remembered groups (the Show
+        // Tree's Library sends the cue's).
+        if (!req.tryOn.isEmpty())
+            ed->setTryOnGroups(req.tryOn);
+        ed->setSaveFolder(req.folder);
         ed->setCameFrom(req.fromCue, req.fromScene);
         ed->setEffect(req.palette);
-        QPointer<Workbench> bench = wb;
         connect(ed, &EffectDesigner::layerMade, wb,
                 [bench](quint32 cueId, quint32 layerId, quint32 sceneId, quint32 paletteId) {
             if (!bench.isNull())
@@ -627,12 +699,14 @@ void EffectDesigner::setEffect(quint32 paletteId, const QList<quint32> &own)
             d->setName(tr("New Effect"));      // the Look Editor names it after the effect
         }
     });
-    m_ownColour = m_ownDimmer = QLCPalette::invalidId();
+    m_ownColour = m_ownColour2 = m_ownDimmer = QLCPalette::invalidId();
     for (quint32 p : own)
         if (const QLCPalette *op = m_doc->palette(p))
         {
             if (op->type() == QLCPalette::Color && m_ownColour == QLCPalette::invalidId())
                 m_ownColour = p;
+            else if (op->type() == QLCPalette::Color && m_ownColour2 == QLCPalette::invalidId())
+                m_ownColour2 = p;
             else if (op->type() == QLCPalette::Dimmer && m_ownDimmer == QLCPalette::invalidId())
                 m_ownDimmer = p;
         }
@@ -659,7 +733,7 @@ QString EffectDesigner::draftSignature() const
         d->saveXML(&w);
     }
     // Its own colour and dimmer are part of what was designed.
-    out += QStringLiteral("|%1|%2").arg(m_ownColour).arg(m_ownDimmer);
+    out += QStringLiteral("|%1|%2|%3").arg(m_ownColour).arg(m_ownDimmer).arg(m_ownColour2);
     return out;
 }
 
@@ -679,7 +753,11 @@ QList<quint32> EffectDesigner::ownLooks() const
     if (m_doc == nullptr)
         return out;
     if (m_doc->palette(m_ownColour) != nullptr)
+    {
         out << m_ownColour;
+        if (m_doc->palette(m_ownColour2) != nullptr)
+            out << m_ownColour2;
+    }
     if (m_doc->palette(m_ownDimmer) != nullptr)
         out << m_ownDimmer;
     return out;
@@ -687,18 +765,46 @@ QList<quint32> EffectDesigner::ownLooks() const
 
 void EffectDesigner::setOwnLooks(const QList<quint32> &own)
 {
-    m_ownColour = m_ownDimmer = QLCPalette::invalidId();
+    m_ownColour = m_ownColour2 = m_ownDimmer = QLCPalette::invalidId();
     for (quint32 p : own)
         if (const QLCPalette *op = m_doc ? m_doc->palette(p) : nullptr)
         {
-            if (op->type() == QLCPalette::Color)
+            if (op->type() == QLCPalette::Color && m_ownColour == QLCPalette::invalidId())
                 m_ownColour = p;
+            else if (op->type() == QLCPalette::Color)
+                m_ownColour2 = p;
             else if (op->type() == QLCPalette::Dimmer)
                 m_ownDimmer = p;
         }
     fillOwnCombos();
     rebuildScene();
     refreshPreview(false);
+}
+
+bool EffectDesigner::setOwnColour(int slot, const QColor &colour)
+{
+    if (m_doc == nullptr || m_doc->paletteOps() == nullptr || !colour.isValid() || slot < 0 || slot > 1
+        || (slot == 1 && m_doc->palette(m_ownColour) == nullptr))
+        return false;
+    quint32 &mine = slot == 0 ? m_ownColour : m_ownColour2;
+    const QVariantList value = { QLCPalette::colorToString(colour, QColor(Qt::black)) };
+    if (QLCPalette *p = m_doc->palette(mine))
+    {
+        m_doc->paletteOps()->valueStep(tr("set the %1 colour of the effect").arg(slot == 0 ? tr("front") : tr("behind")),
+                                       mine, [&]() { p->setValues(value); });
+    }
+    else
+    {
+        const quint32 id = m_doc->paletteOps()->create(QLCPalette::Color, QString(), PaletteNaming::colourName(colour), value);
+        if (m_doc->palette(id) == nullptr)
+            return false;
+        mine = id;
+    }
+    fillOwnCombos();
+    rebuildScene();
+    refreshPreview(false);
+    updateButtons();
+    return true;
 }
 
 void EffectDesigner::fillOwnCombos()
@@ -735,6 +841,10 @@ void EffectDesigner::fillOwnCombos()
         combo->setCurrentIndex(at < 0 ? 0 : at);
     };
     fill(m_ownColourCombo, QLCPalette::Color, m_ownColour);
+    fill(m_ownColour2Combo, QLCPalette::Color, m_ownColour2);
+    m_ownColour2Combo->setItemText(0, tr("none"));
+    m_ownColour2Combo->setVisible(m_ownColour != QLCPalette::invalidId());
+    m_ownColour2Label->setVisible(m_ownColour != QLCPalette::invalidId());
     fill(m_ownDimmerCombo, QLCPalette::Dimmer, m_ownDimmer);
 }
 
@@ -873,7 +983,8 @@ quint32 EffectDesigner::saveAsPalette(const QString &name, const QString &folder
         // the list (Build ▸ Effects starts the rename), as + Palette does.
         n = suggested;
     }
-    const QString path = folder.isEmpty() ? st->suggestPaletteFolder(QLCPalette::Effect) : folder;
+    const QString asked = folder.isEmpty() ? m_saveFolder : folder;
+    const QString path = asked.isEmpty() ? st->suggestPaletteFolder(QLCPalette::Effect) : asked;
     const quint32 pid = m_draftId;
     // One undo step in the tree's history (D22): undo makes it a one-off
     // again, which goes once nothing uses it.
@@ -1569,20 +1680,22 @@ void EffectDesigner::scheduleBrowserReload()
 }
 
 /****************************************************************************
- * EffectLayerDialog
+ * EffectLayerHost: a cue layer's half of the designer (board Q263)
  ****************************************************************************/
 
-EffectLayerDialog::EffectLayerDialog(Doc *doc, quint32 cueId, quint32 layerId, const Target &target,
-                                     const QString &key, QWidget *parent)
-    : QDialog(parent)
+EffectLayerHost::EffectLayerHost(Doc *doc, EffectDesigner *designer, quint32 cueId, quint32 layerId,
+                                 const Target &target, const QString &key, QObject *parent)
+    : QObject(parent)
     , m_doc(doc)
     , m_cueId(cueId)
     , m_layerId(layerId)
     , m_target(target)
-    , m_previewedBefore(doc->showTree()->previewedCue())
+    , m_designer(designer)
 {
-    setObjectName(QStringLiteral("effectLayerDialog"));
-    ShowTreeController *st = doc->showTree();
+    setObjectName(QStringLiteral("effectLayerHost"));
+    if (m_doc == nullptr || m_designer.isNull() || m_doc->showTree() == nullptr)
+        return;
+    ShowTreeController *st = m_doc->showTree();
     const CueList *list = st->listOfCue(cueId);
     // Opened on one effect's row: a pick of another kind replaces it. From
     // the layer, or its Effect row, another kind goes beside the others.
@@ -1631,12 +1744,7 @@ EffectLayerDialog::EffectLayerDialog(Doc *doc, quint32 cueId, quint32 layerId, c
 
     const QString where = own != nullptr && !own->name.isEmpty() ? own->name : st->targetLabel(m_target);
     const QString cueText = list == nullptr ? QString() : st->cueLabel(*list, list->indexOf(cueId));
-    setWindowTitle(tr("Design effect — %1 · %2").arg(cueText, where));
-
-    QVBoxLayout *v = new QVBoxLayout(this);
-    v->setContentsMargins(0, 0, 0, 0);
-    m_designer = new EffectDesigner(doc, this);
-    v->addWidget(m_designer);
+    m_where = cueText.isEmpty() ? where : tr("%1 · %2").arg(cueText, where);
 
     QList<quint32> groups = m_target.groups, fixtures = m_target.fixtures;
     for (quint32 set : m_target.sets)
@@ -1651,50 +1759,30 @@ EffectLayerDialog::EffectLayerDialog(Doc *doc, quint32 cueId, quint32 layerId, c
     m_designer->setOneOffAllowed(true);
     m_designer->setOneOffLabel(QStringLiteral("%1 %2").arg(cueText, where).trimmed());
     m_designer->setContextChoice(true);
-    m_designer->setCancelVisible(true);
     m_designer->setEffect(m_previous.palettes.value(0, QLCPalette::invalidId()), m_previous.own);
 
-    // In context: the cue plays under it. Solo: only the effect.
-    connect(m_designer, &EffectDesigner::soloChanged, this, [this](bool solo) {
-        if (solo)
-            m_doc->showTree()->stopPreview();
-        else if (m_doc->mode() == Doc::Design)
-            m_doc->showTree()->previewCue(m_cueId);
-    });
-    connect(m_designer, &EffectDesigner::effectChosen, this,
+    connect(m_designer.data(), &EffectDesigner::effectChosen, this,
             [this](quint32 pid, const QList<quint32> &own, EffectDesigner::Outcome outcome) {
         if (outcome == EffectDesigner::UpdatedPalette && m_previous.palettes.value(0) == pid
             && m_previous.own == own)
         {
             m_applied = true;           // the layer already plays it
+            emit kept(pid);
             return;
         }
-        apply(pid, own);
+        if (apply(pid, own))
+            emit kept(pid);
     });
-    connect(m_designer, &EffectDesigner::effectChosen, this, &QDialog::accept, Qt::QueuedConnection);
-    connect(m_designer, &EffectDesigner::cancelled, this, &QDialog::reject);
-    connect(this, &QDialog::rejected, m_designer, [this]() {
-        if (m_designer->draftId() != QLCPalette::invalidId())
-            m_designer->cancel();
-    });
-
-    if (m_doc->mode() == Doc::Design && m_previewedBefore == ShowTree::invalidId())
-        st->previewCue(cueId);          // in context: the cue, under the effect
-    resize(1180, 760);
 }
 
-EffectLayerDialog::~EffectLayerDialog()
+EffectLayerHost::~EffectLayerHost()
 {
-    // Back as the tree had it: its preview of the cue it showed.
-    ShowTreeController *st = m_doc->showTree();
-    if (m_previewedBefore != ShowTree::invalidId())
-        st->previewCue(m_previewedBefore);
-    else
-        st->stopPreview();
 }
 
-bool EffectLayerDialog::apply(quint32 paletteId, const QList<quint32> &own)
+bool EffectLayerHost::apply(quint32 paletteId, const QList<quint32> &own)
 {
+    if (m_doc == nullptr || m_doc->showTree() == nullptr)
+        return false;
     ShowTreeController *st = m_doc->showTree();
     const QLCPalette *p = m_doc->palette(paletteId);
     if (p == nullptr)
@@ -1725,14 +1813,12 @@ bool EffectLayerDialog::apply(quint32 paletteId, const QList<quint32> &own)
     look.own = own;
     any |= set(look);
     st->endBatch(any);
-    m_applied = any;
+    m_applied = m_applied || any;
+    // The next keep edits what this one left (a one-off edited in place).
+    if (any)
+    {
+        m_previous = look;
+        m_previousOwn = true;
+    }
     return any;
-}
-
-bool EffectLayerDialog::design(Doc *doc, QWidget *parent, quint32 cueId, quint32 layerId,
-                               const Target &target, const QString &key)
-{
-    EffectLayerDialog dlg(doc, cueId, layerId, target, key, parent);
-    dlg.exec();
-    return dlg.m_applied;
 }

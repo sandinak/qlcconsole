@@ -97,21 +97,23 @@ the room). Switch roles after each part.
    **Fixture Model**, open **Chauvet**, pick **COREpar 40 USB**, **Mode**
    **8-Channel**, **Name** `SR Boom Par`, **OK**. (The app picks a free
    address, as in Lesson 3.1.)
-7. Right-click **SR Boom Par** on the plot → **Mount on ▸ Boom ▸ SR Boom**.
+7. Right-click **SR Boom Par** on the plot → **Mounting & Masking ▸ Mount on ▸ Boom ▸ SR Boom**.
    - *You should see:* in **Plot layers**, **SR Boom Par** under **SR Boom**,
      marked as hung on a boom. Click the funnel (**Selected only**) to list
      just what is selected and what holds it.
 
    ![The plot: the boom, the par, and what hangs on what](../../images/lesson-3-4/plot-boom.png)
 
-8. Double-click **SR Boom Par** to open its **Fixture Properties**. In **Face**,
-   pick **Stage left**: the par throws across the stage, away from the wing.
-   - *You should see:* in **Aim & Mount**, **Points (° from DS)** reads 270
-     and **Tilt in yoke** reads level.
+8. Double-click **SR Boom Par** to open its **Fixture Properties**. On the
+   **Place** tab, in **Face**, pick **Stage left**: the par throws across the
+   stage, away from the wing.
+   - *You should see:* on the **Aim & Beam** tab, **Points (° from DS)**
+     reads 270 (*270° · stage left* under the diagram) and **Tilt in yoke**
+     reads level.
 9. In **Tilt in yoke**, type `20 down`. Click **OK**.
    - *You should see:* the beam tipped down toward the stage on the plot.
 
-   ![Aim and mount for the par](../../images/lesson-3-4/aim-mount.png)
+   ![Aim and beam for the par](../../images/lesson-3-4/aim-beam.png)
 
 ### Layers and locks
 
@@ -146,7 +148,7 @@ Measure the room and correct the plot.
 | Problem | Try |
 |---|---|
 | Nothing happens on **Add Here** | The plot is locked: click **Edit Plot** on the bar, then right-click again. |
-| **Mount on ▸ Boom** is greyed out | There's no boom yet: do step 3. |
+| **Mounting & Masking ▸ Mount on ▸ Boom** is greyed out | There's no boom yet: do step 3. |
 | **Stage left** is not in **Face** | Click the par itself, not the boom. |
 | The par is on the floor | It wasn't mounted: do step 7. |
 | Something moved that shouldn't | **Undo** (⌘Z) on the Lighting Studio takes back the last edit. |

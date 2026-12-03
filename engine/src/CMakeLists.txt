@@ -31,6 +31,8 @@ add_library(${module_name} SHARED
     shutterautoopen.cpp shutterautoopen.h
     showwebaccess.cpp showwebaccess.h
     controlmap.cpp controlmap.h
+    deskrecord.cpp deskrecord.h
+    grandmasterpickup.h
     encoderbank.cpp encoderbank.h
     encoderattributes.cpp encoderattributes.h
     showoperate.cpp showoperate.h
@@ -51,12 +53,14 @@ add_library(${module_name} SHARED
     genericdmxsource.cpp genericdmxsource.h
     genericfader.cpp genericfader.h
     gradient.cpp gradient.h
+    faderpickup.cpp faderpickup.h
     grandmaster.cpp grandmaster.h
     grouphead.cpp grouphead.h
     inputoutputmap.cpp inputoutputmap.h
     inputslots.cpp
     patchundo.cpp patchundo.h
     inputpatch.cpp inputpatch.h
+    iodeferral.cpp iodeferral.h
     ioplugincache.cpp ioplugincache.h
     keypadparser.cpp keypadparser.h
     mastertimer.cpp mastertimer.h
@@ -69,6 +73,7 @@ add_library(${module_name} SHARED
     palettenaming.cpp palettenaming.h
     patchlist.cpp patchlist.h
     cuesheet.cpp cuesheet.h
+    cueresume.cpp cueresume.h
     xlsxwriter.cpp xlsxwriter.h
     csvfield.h
     speedmasters.cpp speedmasters.h
@@ -102,6 +107,7 @@ add_library(${module_name} SHARED
     powerdistribution.cpp powerdistribution.h
     venue.cpp venue.h
     aimsolver.cpp aimsolver.h
+    panturn.cpp panturn.h
     freerotation.cpp freerotation.h
     beamlanding.cpp beamlanding.h
     beamocclusion.cpp beamocclusion.h
@@ -170,6 +176,7 @@ add_library(${module_name} SHARED
     rgbtext.cpp rgbtext.h
     programmerflasher.cpp programmerflasher.h
     highlighteffect.cpp highlighteffect.h
+    testchannels.cpp testchannels.h
     focussession.cpp focussession.h
     followspotdrive.cpp followspotdrive.h
     followspotframing.cpp followspotframing.h
@@ -179,12 +186,15 @@ add_library(${module_name} SHARED
     focuscallcue.cpp focuscallcue.h
     venuecorrections.cpp venuecorrections.h
     venuerig.cpp venuerig.h
+    venueimport.cpp venueimport.h
     rigowner.cpp rigowner.h
+    houserole.cpp houserole.h
     focusreport.cpp focusreport.h
     controllerscheme.cpp controllerscheme.h
     refinesession.cpp refinesession.h
     refinescene.cpp
     controllerkeepalive.cpp controllerkeepalive.h
+    controllerjobs.cpp controllerjobs.h
     gamepadrole.cpp gamepadrole.h
     padnames.cpp padnames.h
     padrun.cpp padrun.h

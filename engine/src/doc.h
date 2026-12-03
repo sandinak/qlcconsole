@@ -251,11 +251,13 @@ private:
     class ShutterAutoOpen *m_shutterAutoOpen = nullptr;
     class ShowWebAccess *m_webAccess = nullptr;
     class ControlMap *m_controlMap = nullptr;
+    class DeskRecord *m_deskRecord = nullptr;
     class ShowOperate *m_operate = nullptr;
     class TeachingSettings *m_teaching = nullptr;
     class ShowReview *m_showReview = nullptr;
     class GoLog *m_goLog = nullptr;
     class OutputRuleKeeper *m_outputRuleKeeper = nullptr;
+    class TestChannels *m_testChannels = nullptr;
     NetworkTopology *m_networkTopology;
     TimecodeSource *m_timecodeSource;
     class TimecodeCues *m_timecodeCues = nullptr;
@@ -929,6 +931,12 @@ signals:
     /** Signal that a fixture's properties have changed */
     void fixtureChanged(quint32 fxi_id);
 
+    /** patchFixtures() patched these fixtures for the FIRST time (out of
+     *  the inventory). A re-patch of a placed head is not here: the turn
+     *  the person chose for it stands. A clear moment for the views to
+     *  look at a head's pan turn (PanTurn). */
+    void fixturesPatched(const QList<quint32> &ids);
+
     /** What every Auto fixture looks like may have changed at once: the
      *  show's "Auto fixtures as their closest stage look" was turned on or
      *  off (MonitorProperties::autoStageLooksChanged(), undo included).
@@ -1261,6 +1269,10 @@ public:
     /** MIDI and OSC controls bound straight to functions, cue lists, cues
      *  and hits (the Control Map; saved with the show). Never null. */
     class ControlMap *controlMap() const { return m_controlMap; }
+    /** This computer's desk: its STOP, Grand Master, GO and Back, kept in
+     *  this computer's settings and never in the show (DeskRecord). A new
+     *  show keeps it. Never null. */
+    class DeskRecord *deskRecord() const { return m_deskRecord; }
 
     /** Whether opening the show goes to Operate, and the PIN that leaving
      *  Operate asks for (the show's settings; App acts on them) */
@@ -1276,6 +1288,9 @@ public:
     /** Applies the fixtures' output rules (Blackout / Grand Master exempt,
      *  Switch, OnAtOpen) to the universes (OutputRuleKeeper) */
     class OutputRuleKeeper *outputRuleKeeper() const { return m_outputRuleKeeper; }
+    /** Test mode on Connections' DMX map: single channels held over the
+     *  show (testchannels.h). Never null; never saved. */
+    class TestChannels *testChannels() const { return m_testChannels; }
 
     /*********************************************************************
      * Network Topology

@@ -1372,8 +1372,9 @@ static void saveLooks(QXmlStreamWriter *doc, const QList<Look> &looks)
         if (!l.value.isEmpty())
             doc->writeAttribute(QStringLiteral("Value"), l.value);
         // An effect's fades: absent is FadeSnap, as a show saved before
-        // them plays (an older build ignores both).
-        if (isEffectKey(l.key) && !l.none)
+        // them plays (an older build ignores both). A None effect keeps
+        // its own too, so it reloads as it was saved.
+        if (isEffectKey(l.key))
         {
             auto fade = [](int ms) {
                 return ms == Look::FadeFollowCue ? QStringLiteral("cue") : QString::number(ms);
@@ -1568,6 +1569,8 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
             doc->writeAttribute(QStringLiteral("Mode"), list.mode == ListMode::Tracking
                                                         ? QStringLiteral("Tracking")
                                                         : QStringLiteral("NonTracking"));
+            if (!list.note.isEmpty())
+                doc->writeAttribute(QStringLiteral("Note"), list.note);
             writeId(doc, QStringLiteral("Base"), list.baseCue);
             writeId(doc, QStringLiteral("Chaser"), list.chaser);
             // W5: the chaser it came from, and what Import in place filed.
@@ -1590,6 +1593,8 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
                 doc->writeAttribute(QStringLiteral("Key"), h.key);
             writeId(doc, QStringLiteral("Cue"), h.cue);
             doc->writeAttribute(QStringLiteral("Name"), h.name);
+            if (!h.note.isEmpty())
+                doc->writeAttribute(QStringLiteral("Note"), h.note);
             if (h.start >= 0)
                 doc->writeAttribute(QStringLiteral("Start"), QString::number(h.start));    // Q198
             doc->writeEndElement();
@@ -1831,6 +1836,7 @@ bool loadXML(QXmlStreamReader &root, Production &production)
                     ? ListMode::Tracking : ListMode::NonTracking;
         list.baseCue = readId(a, QStringLiteral("Base"));
         list.chaser = readId(a, QStringLiteral("Chaser"));
+        list.note = a.value(QStringLiteral("Note")).toString();
         if (!looks && !subs)
         {
             const QString mib = a.value(QStringLiteral("MoveInBlack")).toString();
@@ -1870,6 +1876,7 @@ bool loadXML(QXmlStreamReader &root, Production &production)
                 h.key = sa.value(QStringLiteral("Key")).toString();
                 h.cue = readId(sa, QStringLiteral("Cue"));
                 h.name = sa.value(QStringLiteral("Name")).toString();
+                h.note = sa.value(QStringLiteral("Note")).toString();
                 if (sa.hasAttribute(QStringLiteral("Start")))
                 {
                     bool ok = false;
@@ -2023,6 +2030,8 @@ void saveXML(QXmlStreamWriter *doc, const ReusableCue &reusable)
     doc->writeAttribute(QStringLiteral("FadeIn"), QString::number(reusable.fadeIn));
     doc->writeAttribute(QStringLiteral("FadeOut"), QString::number(reusable.fadeOut));
     doc->writeAttribute(QStringLiteral("Hold"), QString::number(reusable.hold));
+    if (!reusable.standard.isEmpty())
+        doc->writeAttribute(QStringLiteral("Standard"), reusable.standard);
     saveLooks(doc, reusable.looks);
     for (const Layer &l : reusable.layers)
         saveLayer(doc, l);
@@ -2044,6 +2053,7 @@ bool loadXML(QXmlStreamReader &root, ReusableCue &reusable)
     reusable.fadeOut = a.value(QStringLiteral("FadeOut")).toString().toUInt();
     if (a.hasAttribute(QStringLiteral("Hold")))
         reusable.hold = a.value(QStringLiteral("Hold")).toString().toUInt();
+    reusable.standard = a.value(QStringLiteral("Standard")).toString();
     while (root.readNextStartElement())
     {
         if (root.name() == KXMLShowTreeLook)
@@ -2060,33 +2070,41 @@ bool loadXML(QXmlStreamReader &root, ReusableCue &reusable)
  * Reusable content (P4)
  ****************************************************************************/
 
-static QString looksContent(const QList<Look> &looks)
+static QString looksContent(const QList<Look> &looks, bool fades)
 {
     QStringList parts;
     for (const Look &l : looks)
-        parts << QStringLiteral("%1=%2/%3/%4/%5").arg(l.key, idsToString(l.palettes), idsToString(l.own),
-                                                      l.none ? QStringLiteral("none") : QString(), l.value);
+    {
+        QString part = QStringLiteral("%1=%2/%3/%4/%5").arg(l.key, idsToString(l.palettes), idsToString(l.own),
+                                                            l.none ? QStringLiteral("none") : QString(), l.value);
+        // An effect's fades are its content too (Look::operator==): the
+        // uses of a reusable layer share them, and a cue that differs
+        // only in them differs.
+        if (fades && isEffectKey(l.key))
+            part += QStringLiteral("/%1/%2").arg(l.fadeIn).arg(l.fadeOut);
+        parts << part;
+    }
     parts.sort();
     return parts.join(QLatin1Char(';'));
 }
 
-QString layerContent(const Layer &layer)
+QString layerContent(const Layer &layer, bool fades)
 {
-    return QStringLiteral("%1|%2|%3").arg(layer.name, layer.target.signature(), looksContent(layer.looks));
+    return QStringLiteral("%1|%2|%3").arg(layer.name, layer.target.signature(), looksContent(layer.looks, fades));
 }
 
-QString cueContent(const Cue &cue)
+QString cueContent(const Cue &cue, bool fades)
 {
     QStringList parts;
     parts << cue.name << cueModeToString(cue.mode) << (cue.mixOverlap ? QStringLiteral("mix") : QString())
-          << looksContent(cue.looks);
+          << looksContent(cue.looks, fades);
     for (const Layer &l : cue.layers)
     {
         int parent = -1;
         for (int k = 0; k < cue.layers.count(); ++k)
             if (l.parent != invalidId() && cue.layers.at(k).id == l.parent)
                 parent = k;
-        parts << QStringLiteral("[%1|%2|%3|%4]").arg(layerContent(l)).arg(l.release ? 1 : 0).arg(parent)
+        parts << QStringLiteral("[%1|%2|%3|%4]").arg(layerContent(l, fades)).arg(l.release ? 1 : 0).arg(parent)
                  .arg(l.reusable == invalidId() ? QString() : QString::number(l.reusable));
     }
     return parts.join(QLatin1Char('#'));

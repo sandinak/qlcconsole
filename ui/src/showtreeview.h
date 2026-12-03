@@ -169,6 +169,13 @@ public:
                        LibReusable, LibPaletteFolder, LibBlocking };
 
     QTreeWidget *tree() const { return m_tree; }
+    /** The level buttons of a Production / Show row: fold everything under
+     *  @a item to its songs / sections, or (@a openAll) open it all. The
+     *  selected row stays in view. */
+    void foldLevel(QTreeWidgetItem *item, bool openAll);
+    /** Where a level button sits (0 fold to songs, 1 open all) in the tree's
+     *  viewport; empty on any row but a Production / Show. */
+    QRect levelButtonRect(QTreeWidgetItem *item, int which) const;
     QTreeWidget *library() const { return m_library; }
     /** The programmer's tools under the header (Build has the same). */
     class ProgrammerStrip *programmerStrip() const { return m_programmerStrip; }
@@ -240,10 +247,15 @@ public:
         /** Several carried-in (grey) rows selected, (cue, target): Release
          *  After This Cue and Untrack From This Cue act on all of them. */
         QList<QPair<quint32, ShowTree::Target>> carried;
+        /** Own layers selected, (cue, layer): with @a carried they are a
+         *  mixed selection when both are there. Cut, copy, duplicate and
+         *  delete act on these only. */
+        QList<QPair<quint32, quint32>> ownRefs;
     };
     /** A layer's own menu (the canon's kind block), the same in the tree and
      *  on the Workbench's layer row; @p layerId invalid: carried in, @p
      *  tracked its target */
+    int otherUsesOfReusableCues(const QList<quint32> &cueIds) const;
     void fillLayerMenu(ContextMenu &menu, quint32 cueId, quint32 layerId, const ShowTree::Target &tracked,
                        const LayerMenuPlace &place);
     /** The Show Tree's hooks for the canon's palette menu (ContextMenus::palette) */
@@ -946,6 +958,28 @@ public:
      *  selected: where Build ▸ Effects pointed (App::showEffects()). False:
      *  the show has none. */
     bool showLibraryEffects();
+    /** Board Q263: design the effect of layer @a layerId of cue @a cueId
+     *  (a carried-in layer: @a target names it) in the docked Workbench's
+     *  editor pane -- on that layer's fixtures, In Context / Solo, Keep on
+     *  This Layer / Save in This Show, ↩ Show Tree. @a key: the Effect row
+     *  it was asked from ("Effect.Color"), empty for a new effect beside
+     *  the layer's. There is no modal designer any more. */
+    bool designEffectOnLayer(quint32 cueId, quint32 layerId, const ShowTree::Target &target,
+                             const QString &key = QString());
+    /** Board Q264: design effect palette @a paletteId (invalid: a new
+     *  effect) in the docked Workbench's editor pane, on the bench -- the
+     *  Library's + Palette ▸ Effect and Edit Effect. Try on: the selected
+     *  layer's groups, else the selected cue's layers', else the ones the
+     *  bench remembers. */
+    bool designEffectPalette(quint32 paletteId);
+    /** The groups a new effect plays on first (designEffectPalette()). */
+    QList<quint32> effectTryOnGroups() const;
+private:
+    /** A designer in the docked pane: what it keeps shows in the Library at
+     *  once, and a new palette's name is opened to type there (as Build ▸
+     *  Effects does) when @a nameNewOnes. */
+    void followDesignerIntoTheLibrary(class EffectDesigner *designer, bool nameNewOnes);
+public:
     /** ↩: the page back, the Workbench handed back, the cue (and the layer
      *  the Workbench had selected) selected in the tree. */
     bool closeWorkbench();
@@ -1410,6 +1444,9 @@ private:
     bool m_libRenaming = false;
     quint32 m_libraryClip = 0xFFFFFFFF;     //!< Q215: the reusable cue copied in the Library
     QTreeWidgetItem *m_libRenameItem = nullptr;
+    /** A palette the designer just saved: its name is opened to type after
+     *  the next reloadLibrary(), whichever one comes last (board Q264). */
+    quint32 m_libRenameAfterReload = 0xFFFFFFFF;
     void slotLibraryItemRenamed(QTreeWidgetItem *item, int column);
     /** The Look Editor's Used by line for @a paletteId. */
     void updateUsedBy(quint32 paletteId);
@@ -1487,6 +1524,8 @@ private:
     QWidget *m_sectionPage = nullptr;
     QLabel *m_sectionTitle = nullptr;
     QLineEdit *m_sectionName = nullptr;
+    NoteEdit *m_sectionNote = nullptr;
+    NoteEdit *m_listNote = nullptr;
     QCheckBox *m_sectionBlock = nullptr;
     QLabel *m_sectionInfo = nullptr;
     QPushButton *m_sectionRemove = nullptr;

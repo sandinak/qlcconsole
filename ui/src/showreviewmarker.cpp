@@ -24,6 +24,7 @@
 
 #include "showreviewmarker.h"
 #include "showreviewpanel.h"
+#include "showfeatures.h"
 #include "showtreecontroller.h"
 #include "contextmenus.h"
 #include "doc.h"
@@ -70,7 +71,8 @@ QString shortTitle(const ReviewFinding &f)
 QList<ReviewFinding> ShowReviewMarker::openFindings(Doc *doc)
 {
     QList<ReviewFinding> out;
-    if (doc == nullptr || doc->showReview() == nullptr)
+    if (doc == nullptr || doc->showReview() == nullptr
+        || !ShowFeatures::isOn(ShowFeatures::Review))       // off for the show (Q293)
         return out;
     for (const ReviewFinding &f : doc->showReview()->lastResult().findings)
         if (f.isOpen() && f.severity >= ReviewFinding::Warning)
@@ -84,7 +86,8 @@ QList<ReviewFinding> ShowReviewMarker::openFindings(Doc *doc)
 QList<ReviewFinding> ShowReviewMarker::cueMeant(Doc *doc, quint32 cueId)
 {
     QList<ReviewFinding> out;
-    if (doc == nullptr || doc->showReview() == nullptr)
+    if (doc == nullptr || doc->showReview() == nullptr
+        || !ShowFeatures::isOn(ShowFeatures::Review))       // off for the show (Q293)
         return out;
     for (const ReviewFinding &f : doc->showReview()->lastResult().findings)
         if (f.intended && ShowReview::findingCues(f).contains(cueId))
@@ -117,7 +120,8 @@ QString ShowReviewMarker::stateSummary(Doc *doc)
 QList<ReviewFinding> ShowReviewMarker::cueFindings(Doc *doc, quint32 cueId)
 {
     QList<ReviewFinding> out;
-    if (doc == nullptr || doc->showReview() == nullptr)
+    if (doc == nullptr || doc->showReview() == nullptr
+        || !ShowFeatures::isOn(ShowFeatures::Review))       // off for the show (Q293)
         return out;
     for (const ReviewFinding &f : doc->showReview()->lastResult().findings)
         if (f.isOpen() && ShowReview::findingCues(f).contains(cueId))
@@ -312,6 +316,11 @@ void ShowReviewMarker::fillMenu(ContextMenu &menu, Doc *doc, const QList<ReviewF
                     QStringLiteral("reviewShowMe"),
                     tr("Opens the layer that lights it: aim it off, shutter or zoom it, or darken it "
                        "in this cue"));
+            else if (f.check == QLatin1String("MOV-14"))
+                add(tr("Centre the Pan on Stage…"), [f, parent]() { showMe(f, parent); },
+                    QStringLiteral("reviewShowMe"),
+                    tr("Each head takes the turn of its pan that keeps the seam off the stage; it says "
+                       "what changes first (one undo step)"));
             else
                 add(tr("Show Me"), [f, parent]() { showMe(f, parent); }, QStringLiteral("reviewShowMe"),
                     tr("Where to fix it"));

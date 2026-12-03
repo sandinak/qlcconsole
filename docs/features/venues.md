@@ -34,7 +34,9 @@ Venues** in the Lighting Studio open the same menu.
    calibration, rig and patch). Clashes are listed first, as with Apply
    now (see [The clash check](#the-clash-check)).
 2. **New Venue…**: name the room you are in; its corrections start from
-   the venue changed last. It is applied at once.
+   the venue changed last. It is applied at once. **From a Show…** in
+   the same dialog takes the room's house rig from another show file (see
+   [A venue from another show](#a-venue-from-another-show)).
 3. **Rename…** the venue applied. Its corrections, house rig and patch
    go with the name.
 4. **Rig and Universes…**: [the venue page](#the-venue-page).
@@ -181,6 +183,288 @@ keeping the address it wants, so it never drives the tour fixture's
 channels. Opening a show whose venue has clashes says so, and the Patch
 dialog lists the venue's clashes under its table.
 
+## A venue from another show
+
+A room's house rig is often already a show file: one made from the
+room's own desk (an Eos export, say), with its fixtures patched, placed
+on a plot and grouped. **New Venue…** ▸ **From a Show…** makes the venue
+from it in one go:
+
+- its fixtures come in as **House**, at their places on its plot, into
+  this venue only;
+- they go on **one universe** of this show, the one you keep for the
+  room, each at the address it had there;
+- its groups are matched to this show's by name, and you confirm each
+  match;
+- **this show's file is not changed** (not marked modified either).
+
+The dialog:
+
+1. **Name**: the room ("PMS Auditeria"). Whatever you typed in New
+   Venue… is carried over.
+2. **Show file**: **Browse…** to the room's .qlcc. Nothing changes yet;
+   the rest of the dialog fills in.
+3. **Its fixtures go on**: the universe of this show kept for the room.
+   It suggests the first House slot with no tour fixture on it, else the
+   first universe with nothing on it. Each line says what is on it now.
+   When every universe has the show's fixtures, it says **Choose a
+   universe…** and chooses none. A universe with the show's fixtures on
+   it takes a tick, **Use it anyway**: while the venue is applied, that
+   universe goes to the room's output instead of the show's.
+4. **Output in this room**: where that universe goes in the room:
+   - **USB DMX interface**: the room's DMX line through an interface
+     plugged into this computer (only the ones plugged in now are
+     listed);
+   - **Art-Net node**: a spare node's IP address and Art-Net universe;
+   - **Not yet**: nothing goes out for that universe in this room until
+     you choose (the default when no USB DMX interface is plugged in);
+   - **As the file had it**: what the other show sent its universe to.
+     That is the network the file was made on, not the room's: the
+     clash check flags it. **It really sends there**: a file made at the
+     office sends the room's universe to the office's network (an
+     Art-Net node on 172.18.2.0/24, say), so with the venue applied on a
+     computer on that network the office rig gets the room's levels.
+     Choose it only to try the file as it was.
+5. **Groups**: each of its groups, with the group of this show it fills.
+   A group with the same name (case aside), or a similar one
+   ("1st Elect." and "1st elect"), is suggested, and waits for your tick
+   in **Confirmed**; choosing a group yourself confirms it. **Make
+   Venue** says how many are still to confirm. A group left **Not
+   matched** fills nothing: it waits in the venue under its own name.
+6. **What comes in**: how many fixtures, on which addresses ("69
+   fixtures on U4 1–315"), how many groups fill and wait, anything to
+   know (a fixture with no definition on this computer, fixtures from
+   more than one universe, fixtures that hung on the other show's
+   trusses), and **the clash check** of the venue as it would be.
+7. **Make Venue** makes it and applies it. The note that follows says
+   what came in, with **Undo** (the venue off the rig and removed).
+
+A fixture that hung on one of the other show's trusses is placed where
+it hung, free of any truss, with its aim and lens: this show's structure
+is the one house fixtures hang on. Move it on the plot as any house
+fixture if the room's rig differs.
+
+**The venue's universe on the venue page.** **Rig and Universes…** for a
+venue made this way has a **This venue's universe** box: which universe
+it is and what it was made from, the **Output in this room** choice
+again with **Use This Output** (on at once while the venue is applied;
+a change to that universe on the Connections tab is not kept for the
+venue by itself: use this, or **Keep This Patch**),
+and the groups still waiting, with **Match Groups…** to match them once
+this show has a group for them.
+
+### Lining up the room
+
+The room's file has its own plot, measured from its own grid's corner,
+so its house rig would land wherever that corner happens to put it. A
+venue made from a show is **lined up** instead: the room is moved so
+that
+
+- **its centre line is on the show's** (left and right), and
+- **its drape is on the show's upstage line** (up and downstage).
+
+The tour rig, its trusses, its stage targets and its aims never move:
+the room is placed under them. Heights are not moved (both files measure
+from the stage floor), and nothing is turned. This show's file is not
+changed.
+
+- **The show's upstage line** is a stage piece (Lighting Studio, Plot
+  layers ▸ Stage ▸ **Upstage line**): on Auto, the show's own cyc.
+- **The room's drape** is taken from its file: its most upstage cyc,
+  traveler or scrim across its centre line, else its back wall, its deck,
+  its grid. **New Venue from a Show** lines the room up by itself; **What
+  comes in** says on what ("Lined up: the centre line, and the drape at
+  Cyclorama 2").
+
+The venue page (**Rig and Universes…**) has a **Room** box:
+
+- what the room is lined up on and how far it is moved, in Settings ▸
+  Units ("The room stands 10' 0" toward stage right and 6' 9" upstage
+  of where its file has it"); a venue made before this says **Not lined
+  up with this show**;
+- **Line Up the Room**: reads the room's file again (beside the show, or
+  one you choose) and lines it up. Use it for a venue made before this
+  version, or after the room's file changed;
+- **Drape downstage of Cyclorama 2 by**: when the show's drape hangs on a
+  pipe in front of the room's cyc, how far, measured on site. The house
+  rig moves with it.
+
+A house fixture moved on the plot while the venue is applied is kept in
+the room's own coordinates, so lining up again never adds one move to
+another. Moving the show's upstage line (the drape found a foot further
+upstage) moves every lined-up venue's house rig with it, never the tour.
+A venue made by hand (house fixtures placed at the venue) has no room
+file and needs no lining up: what is placed there is placed under the
+show already.
+
+**The clash check** adds two lines for such a venue:
+
+- **Output**: its universe has no output in this room yet, or still
+  sends what the other show had, or goes out this show's own output for
+  that universe, or its Art-Net node is chosen but nothing on this
+  computer reaches it yet (it is kept, and goes out by itself once the
+  network is there; the venue page says **waiting**).
+- **Slot**: a tour or rental fixture on the venue's universe.
+
+### On site: checklist
+
+Take the show with its venue file beside it (the venue is in
+`<show>.venues.xml`). In the room, with the USB DMX interface and the
+room's DMX line:
+
+1. Plug the USB DMX interface into the laptop and the room's DMX line
+   (5-pin) into it. **Expected:** nothing on stage changes yet.
+2. Open the show. **Expected:** the footer says **Venue:** and the room's name, amber
+   with "· 1 clash" if the output was left at Not yet.
+3. Venue chip ▸ **Rig and Universes…**. **Expected:** the **This venue's
+   universe** box names the universe and says **Its output here: none**
+   (or the one chosen at home).
+4. **Output in this room** ▸ **USB DMX interface**, pick the interface
+   in the list, **Use This Output**. **Expected:** the Output clash
+   leaves the list; the chip loses its amber (if nothing else clashes);
+   the Connections tab shows the interface on that universe.
+5. Raise one house fixture (Simple Desk or a house group at full).
+   **Expected:** that light comes up in the room, and only that one.
+6. Raise one tour fixture. **Expected:** it comes up through the show's
+   own Art-Net nodes, as at home; the room's lights don't move.
+7. Run a cue written on a group the room's lights fill. **Expected:** the
+   room's lights in that group play it.
+8. **Blackout**, then the **GM** down and up. **Expected:** the room's
+   lights follow both, as every light does.
+9. Unplug the USB interface for five seconds and plug it back.
+   **Expected:** the house lights stop while it is out and come back
+   without choosing it again.
+10. Note any house fixture whose place on the plot is wrong; move it on
+    the plot (the venue keeps it).
+11. Venue chip ▸ **Rig and Universes…** ▸ **Room**. **Expected:** it says
+    **Lined up** on the room's cyc (a venue made before this version:
+    **Line Up the Room** first). Measure where the show's drape hangs
+    against the room's cyc; type it in **Drape downstage of … by**.
+    **Expected:** on the plot the room's lights move up or downstage by
+    that much; the tour's trusses and lights stay put.
+12. Look from the house at a house light the plot says hangs on the
+    centre line and **Flash** it. **Expected:** the light that comes up is
+    on centre, and the plot draws it where it hangs against the tour's
+    trusses.
+13. A spare Art-Net node instead of USB: in step 4 choose **Art-Net
+    node**, type its IP and Art-Net universe. **Expected:** as step 5,
+    through the node.
+14. Venue chip ▸ **Rig and Universes…** ▸ **Roles** ▸ **Fill Roles…**.
+    **Expected:** one row per role; House Lights lists the room's house
+    circuits, Stage Wash Front its FOH lights, each with why; Side and
+    Back say **none in this room** if the room has none.
+15. **Flash** each row that has lights. **Expected:** the lights that come
+    up are that role's (the house lights, the FOH...); untick a row that
+    is wrong.
+16. **Fill Roles**. **Expected:** the note says what it filled and, the
+    first time, that it made the role groups, the standard cues and the
+    Global hits.
+17. Fire the **House to half** hit. **Expected:** the house lights go to
+    half over 5 s (a relay circuit just stays on); nothing on stage
+    changes. **House out**: the house goes out, aisle lights stay.
+18. Fire **Stage up**. **Expected:** the front and top light come up to
+    full white over 3 s, the room's ColorSources included. Fire **Stage
+    out**. **Expected:** the stage light and the cyc go out over 3 s; the
+    house and work lights don't change.
+19. Fire **Work lights**, then let it go. **Expected:** the work lights
+    snap on, and off again when it is let go.
+
+## Roles: house lights and stage light in any room
+
+"House to half", "Stage up" and "Work lights" mean the same thing in
+every room, on whichever lights the room has. A **role** is the job a
+light does there; the show has eight:
+
+| Role | What it is |
+|---|---|
+| **House Lights** | the audience's light |
+| **Aisle** | aisle and step lights; House out leaves them on |
+| **Stage Wash Front** | light on the stage from the house side: FOH, box booms, balcony rail |
+| **Stage Wash Top** | down light from the overhead electrics |
+| **Side** | booms, ladders, shins in the wings |
+| **Back** | from upstage, toward the house |
+| **Cyc** | lights on the cyc or backdrop |
+| **Work** | the crew's light |
+
+Each role is an ordinary fixture group of the show, in a **Roles**
+folder, that each venue fills with its own lights, as any group is
+filled (above). A cue written on the role plays on whoever fills it in
+the room applied. Power relays, running lights and blues get no role:
+their output rules already keep them on or leave them alone.
+
+**Fill Roles.** With the venue applied, venue page ▸ **Roles** ▸
+**Fill Roles…** (also on the note New Venue from a Show closes with).
+Each role's row lists the room's lights suggested for it and why:
+
+1. a word in the light's name, else its groups' names: House, Aisle,
+   Work; FOH, Front, Box Boom; Top, Down; Side, Boom, Shin, Ladder;
+   Back; Cyc. Relay, Hall, Blue, Backstage and Spare are no role;
+2. a moving light is left for you to add by hand;
+3. a CYC (its model) is Cyc;
+4. otherwise where it hangs, with the room lined up: more than 3 ft (in
+   your **Settings ▸ Units**) downstage of the curtain line is Stage
+   Wash Front; over the stage and above 10 ft is Stage Wash Top; lower
+   is Side.
+
+A light on channels the room keeps (**Not ours**), an unpatched one and
+one you already put in a role are never moved. **Flash** lights a row's
+fixtures in the room for a moment, so you check a suggestion by looking.
+Untick a row that is wrong, then **Fill Roles**: every ticked row
+becomes that role's lights in this venue. **Edit…** opens the selected
+role's group in the Fixture Manager to add or take out lights by hand.
+**Not used** lists the room's lights in no role, each with its reason.
+
+The first Fill Roles also makes what plays on them:
+
+- the eight role groups (a group of yours already called "Cyc" is used
+  if you say so, keeping its owner; else, or when it holds tour lights,
+  the role is made beside it as "Cyc (role)" and the note says why; yours
+  is never renamed or changed);
+- the palettes **Full**, **50%**, **Out** and **Open White** in a
+  **Roles** folder (an existing palette with exactly that value is used
+  instead);
+- six **standard cues**, reusable cues in the Show Tree's Library (they
+  and their hits wait until the show has a production):
+
+  | Cue | What it does | Fade |
+  |---|---|---|
+  | **House to half** | House Lights at 50% | 5 s |
+  | **House out** | House Lights out (Aisle stays) | 5 s |
+  | **House full** | House Lights and Aisle full | 5 s |
+  | **Stage up** | Stage Wash Front, Stage Wash Top, Side and Back full | 3 s |
+  | **Stage out** | Stage Wash Front, Stage Wash Top, Side, Back and Cyc out; house and work untouched | 3 s |
+  | **Work lights** | Work full (let go: back to what the show plays) | 0 s |
+
+- one **Global hit** per standard cue, an **override** hit at the top
+  of the Show Tree, so it can be fired any time the ways any hit is: a
+  VC button (Make VC Page), the pad, a key, the Control Map or the
+  phone's Run page; it wins over what the show plays
+  there (see [Show Tree hits](show-tree.md)).
+
+Each layer sets the dimmer **and Open White**, so a light with no
+dimmer channel (a ColorSource patched in 3-channel RGB) comes up white
+at the level; a relay is on at 50% and over, so House to half leaves it
+on. Positions are never set. The cues' levels and fades are yours to
+change, and so are their names: each is found by what it is, not what
+it is called. A later Fill Roles adds back a standard cue you deleted,
+with its hit; a hit you deleted from a cue that is still there stays
+deleted, and a cue you edited is never changed.
+
+Switching venues re-plans the standard cues for the new room's lights.
+During the show (Operate) that waits for Design, as a venue's head turns
+do: the cues go on playing on whoever fills each role, but a role that
+was empty in the last room stays dark until the show is back in Design.
+
+**A role the room lacks** is empty and its layer sends nothing. Its row
+in the Show Tree says **none in PMS Auditeria**; when the venue keeps
+channels for the room's own desk (**Not ours**), the House Lights row
+says **call the house desk**. Show Review (VEN-11) only speaks up about
+a standard cue that lights nothing at all in the room.
+
+A role holds the room's lights only: a tour or rental light can't be
+put in one, by Fill Roles or by hand, so House to half or Stage out never
+touch your show's own lights or the looks you programmed.
+
 ## Seeing who owns what
 
 - **Overlay: Owner**, on the Lighting Studio plot's bar, colours the plot: Tour blue,
@@ -199,4 +483,5 @@ dialog lists the venue's clashes under its table.
 Nothing changes in a show that never uses owners: every fixture and
 group is Tour, every universe a Tour slot, and nothing extra is written.
 A venue with no house rig, no patch and nothing marked not ours applies
-exactly as before.
+exactly as before, and so does a venue that was never lined up: its house
+rig stands where it did until **Line Up the Room**.

@@ -55,6 +55,9 @@ WebAccessRun::WebAccessRun(Doc *doc, QObject *parent)
     connect(&m_timer, &QTimer::timeout, this, &WebAccessRun::poll);
     // A command lands at once; the poll catches a list that steps on its own.
     connect(m_doc->showControl(), &ShowControl::commandHandled, this, &WebAccessRun::poll);
+    // A second GO held by the guard, from anywhere: said here at once (and
+    // gone with the poll once ShowControl::heldNotice() is).
+    connect(m_doc->showControl(), &ShowControl::commandHeld, this, [this]() { poll(); });
     // The hit RT fires next, as the console names it (PadRun's one source).
     if (m_doc->programmer() != nullptr)
         connect(m_doc->programmer()->padRun(), &PadRun::hitChanged, this, &WebAccessRun::poll);
@@ -172,15 +175,19 @@ WebAccessRun::Result WebAccessRun::command(const QString &command, bool unlocked
     else
         return Unknown;
 
-    if (!remoteAllowed())
+    /* ShowControl's rules, as App's are: every command needs remote GO but
+       the emergency stop (board Q256); every one but ALL OFF and STOP needs
+       the PIN when the show has one (board Q323: a locked page and
+       Companion can always stop the show). */
+    if (ShowControl::webNeedsRemoteGo(r.command) && !remoteAllowed())
         return Refused;
-    if (pinRequired() && !unlocked)
+    if (ShowControl::webNeedsPin(r.command) && pinRequired() && !unlocked)
         return NeedPin;
 
     /* The emergency stop stops everything: it needs no cue list (a show run
        from hits or VC buttons has none, and the stop must still stop it). */
     if (r.command == ShowControl::AllOff)
-        return m_doc->showControl()->run(r, ShowControl::RouteWeb) ? Done : NothingToDo;
+        return m_doc->showControl()->allOff(ShowControl::RouteWeb) ? Done : NothingToDo;
 
     /* No list named: the one the console pad plays (the Run tab's pick,
        else the main one), so the page's pad and the console's play one
@@ -557,6 +564,11 @@ QByteArray WebAccessRun::stateJson() const
     QJsonObject o;
     o[QStringLiteral("remote")] = remoteAllowed();
     o[QStringLiteral("pin")] = pinRequired();
+    // What the page's emergency stop needs, by ShowControl's rule (Q256).
+    o[QStringLiteral("stopNeedsRemote")] = ShowControl::webNeedsRemoteGo(ShowControl::AllOff);
+    o[QStringLiteral("stopNeedsPin")] = ShowControl::webNeedsPin(ShowControl::AllOff);
+    // The list's STOP button: no PIN either (Q323).
+    o[QStringLiteral("listStopNeedsPin")] = ShowControl::webNeedsPin(ShowControl::Stop);
     o[QStringLiteral("mode")] = m_doc->mode() == Doc::Operate ? QStringLiteral("LIVE") : QStringLiteral("DESIGN");
     const TeachingSettings *teach = m_doc->teachingSettings();
     o[QStringLiteral("teaching")] = teach != nullptr && teach->enabled();
@@ -600,6 +612,10 @@ QByteArray WebAccessRun::stateJson() const
     o[QStringLiteral("blackout")] = m_doc->inputOutputMap()->blackout();
     o[QStringLiteral("grand")] = byteToPercent(m_doc->inputOutputMap()->grandMasterValue());
     o[QStringLiteral("pad")] = padMap();
+    // The double-GO guard's hold, in the console's words (one text, every surface).
+    const QString goHeld = sc->heldNotice();
+    if (!goHeld.isEmpty())
+        o[QStringLiteral("goHeld")] = goHeld;
     // Focus running on the console: the page offers the focus remote.
     o[QStringLiteral("focus")] = m_doc->programmer() != nullptr && m_doc->programmer()->focusSession()->isActive();
     // Show Status (the footer chip): one line each, never the detail or items.
@@ -658,7 +674,8 @@ QByteArray WebAccessRun::stateJson() const
     o[QStringLiteral("list")] = l != nullptr ? l->name : ch->name();
 
     const bool running = ch->isRunning();
-    const int cur = running ? ch->currentStepIndex() : -1;
+    // A deleted cue held until GO: no cue of the list is on.
+    const int cur = running && !ch->holdsRemovedStep() ? ch->currentStepIndex() : -1;
     const int curSub = running ? ch->currentSubCueIndex() : -1;
     const int standby = sc->standbyStep(ch);
     const bool loaded = sc->loadedStep(ch->id()) >= 0;
@@ -674,7 +691,16 @@ QByteArray WebAccessRun::stateJson() const
     o[QStringLiteral("hasSub")] = hasSub;
     o[QStringLiteral("loaded")] = loaded;
 
-    if (running)
+    if (running && ch->holdsRemovedStep())
+    {
+        // The cue on stage deleted from the list: held until GO (as the
+        // Run tab says); NEXT is the cue now in its place.
+        QJsonObject now;
+        now[QStringLiteral("name")] = tr("A deleted cue — held until GO");
+        now[QStringLiteral("held")] = true;
+        o[QStringLiteral("now")] = now;
+    }
+    else if (running)
     {
         // The sub-cue is the cue on now when there is one: its number is the full one.
         QJsonObject now = cueObject(m_doc, ch, lid, cur, -1);
@@ -694,7 +720,8 @@ QByteArray WebAccessRun::stateJson() const
         o[QStringLiteral("subNext")] = cueObject(m_doc, ch, lid, cur, subNext);
 
     // The song section of the cue on now, else of the one next.
-    quint32 sectionCue = running ? st->cueOfStep(lid, cur, -1) : st->cueOfStep(lid, standby, -1);
+    const bool onCue = running && !ch->holdsRemovedStep();
+    quint32 sectionCue = onCue ? st->cueOfStep(lid, cur, -1) : st->cueOfStep(lid, standby, -1);
     Section sec;
     if (sectionCue != 0xFFFFFFFF && st->sectionOfCue(sectionCue, &sec))
         o[QStringLiteral("section")] = sectionTitle(sec);

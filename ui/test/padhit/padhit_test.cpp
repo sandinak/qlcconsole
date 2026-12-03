@@ -24,7 +24,10 @@
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QLabel>
+#include <QThread>
+#include <QElapsedTimer>
 #include <QtTest>
+#include <functional>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -51,8 +54,20 @@
 #include "qlcfixturehead.h"
 #include "qlcchannel.h"
 #include "qlcpalette.h"
+#include "effectscriptrunner.h"
+#include "universe.h"
+#include "functionparent.h"
 #include "fixture.h"
 #include "doc.h"
+#include "controllerjobs.h"
+#include "focuscallcue.h"
+#include "focuscalls.h"
+#include "focussession.h"
+#include "fixturegroup.h"
+#include "monitorproperties.h"
+#include "stagetarget.h"
+#include "qlcphysical.h"
+#include "qlcpoint.h"
 
 #include "padhit_test.h"
 
@@ -92,6 +107,9 @@ void PadHit_Test::initTestCase()
     qputenv("QLC_IOPLUGIN_DIR", m_pluginDir->path().toLocal8Bit());
     m_app = new App();
     m_app->init();
+    // GOs here come back to back on purpose: the double-GO guard (its own
+    // tests, engine/test/goguard and ui/test/goguardui) is off for them.
+    m_app->doc()->showControl()->setGoGuardMs(0);
     m_app->showNormal();
     m_app->resize(1280, 800);
     QDir stubDir(QStringLiteral("../../../engine/test/iopluginstub"));
@@ -245,15 +263,26 @@ void PadHit_Test::everySurfaceNamesTheNextHit()
                                      .value(QStringLiteral("hit")).toString();
         QVERIFY2(run->armedHitText() == armed,
                  qPrintable(QString("%1: PadRun '%2', want '%3'").arg(when, run->armedHitText(), armed)));
-        QVERIFY2(line->isHidden() == armed.isEmpty() && line->text() == armed,
-                 qPrintable(QString("%1: Run tab '%2' (hidden %3), want '%4'")
-                                .arg(when, line->text()).arg(line->isHidden()).arg(armed)));
-        if (armed.isEmpty())
-            QVERIFY2(!chip->text().contains(QString::fromUtf8("Hit ▸")),
-                     qPrintable(QString("%1: chip '%2' names a hit").arg(when, chip->text())));
-        else if (run->notice().isEmpty())      // a notice takes the hit's place for its seconds
-            QVERIFY2(chip->text() == run->roleText() + QStringLiteral(" · ") + armed,
-                     qPrintable(QString("%1: chip '%2', want '%3'").arg(when, chip->text(), armed)));
+        // The label and the chip are redrawn from PadRun's signals on the
+        // event loop: under load they trail settle(), so they are waited
+        // for, not read at once (the model above is already final).
+        auto drawn = [&]() -> QString {
+            if (!(line->isHidden() == armed.isEmpty() && line->text() == armed))
+                return QString("%1: Run tab '%2' (hidden %3), want '%4'")
+                           .arg(when, line->text()).arg(line->isHidden()).arg(armed);
+            if (armed.isEmpty())
+            {
+                if (chip->text().contains(QString::fromUtf8("Hit ▸")))
+                    return QString("%1: chip '%2' names a hit").arg(when, chip->text());
+            }
+            else if (run->notice().isEmpty())      // a notice takes the hit's place for its seconds
+            {
+                if (chip->text() != run->roleText() + QStringLiteral(" · ") + armed)
+                    return QString("%1: chip '%2', want '%3'").arg(when, chip->text(), armed);
+            }
+            return QString();
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(drawn().isEmpty(), qPrintable(drawn()), 3000);
         QVERIFY2(pageSays == page && pageSays == run->hitText(),
                  qPrintable(QString("%1: phone '%2', PadRun '%3', want '%4'").arg(when, pageSays, run->hitText(), page)));
     };
@@ -303,7 +332,7 @@ void PadHit_Test::everySurfaceNamesTheNextHit()
         if (!m_app->m_padChipShort)
             QVERIFY2(chip->text().contains(QString::fromUtf8("Hit ▸ Breathe")), qPrintable(chip->text()));
         QVERIFY(chip->text().startsWith(QStringLiteral("Pad: ARMED")));
-        QCOMPARE(line->text(), hit("Breathe"));
+        QTRY_COMPARE_WITH_TIMEOUT(line->text(), hit("Breathe"), 3000);     // redrawn on the loop, not with the model
         m_app->resize(1280, 800);
         settle(300);
         QTRY_VERIFY2(chip->text().contains(QString::fromUtf8("Hit ▸")), qPrintable(chip->text()));
@@ -369,6 +398,543 @@ void PadHit_Test::thePhonePlaysTheRunTabsList()
     doc->controlMap()->setRunTabList(ShowTree::invalidId());
     settle();
     QCOMPARE(list(), QStringLiteral("Act One"));
+}
+
+/* The product rule: a cue that fires while a hit is firing -- the hit
+   completes. A GO moves the list on and touches nothing of a hit playing. */
+namespace
+{
+struct Undo
+{
+    std::function<void()> f;
+    ~Undo() { if (f) f(); }
+};
+}
+
+int PadHit_Test::level(int channel)
+{
+    Doc *doc = m_app->doc();
+    QList<Universe *> us = doc->inputOutputMap()->claimUniverses();
+    const int v = int(uchar(us.at(0)->preGMValues().at(channel)));
+    doc->inputOutputMap()->releaseUniverses(false);
+    return v;
+}
+
+void PadHit_Test::aHitPlayingWhenAGoComesCompletes()
+{
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    PadRun *run = doc->programmer()->padRun();
+    doc->masterTimer()->stopAllFunctions();
+    settle(100);
+    // A temporary cue after Opening that also drives the hit's own channel,
+    // lower than the hit: the hit must stay on top of it.
+    QLCPalette *half = new QLCPalette(QLCPalette::Dimmer);
+    half->setName("Half (hit GO test)");
+    half->setValue(60);
+    doc->addPalette(half);
+    ShowTree::Target both;
+    for (Fixture *fxi : doc->fixtures())
+        both.fixtures << fxi->id();
+    const quint32 overlap = st->addCue(m_list, 0, "Overlap");
+    QVERIFY(overlap != ShowTree::invalidId());
+    Undo undo;
+    undo.f = [&]() {
+        doc->masterTimer()->stopAllFunctions();
+        st->removeCue(overlap);
+        doc->deletePalette(half->id());
+        doc->setMode(Doc::Design);
+        run->setEnabled(false, false);
+        settle(50);
+    };
+    QVERIFY(st->setLayerLook(overlap, st->addLayer(overlap, both, "Both"), st->lookForPalette(half->id())));
+    settle(50);
+
+    doc->setMode(Doc::Operate);
+    settle(50);
+    run->setEnabled(true);
+    if (!run->isArmed())
+        chord(true);
+    QVERIFY(run->isArmed());
+    QSignalSpy fired(run, &PadRun::hitFired);
+
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
+    tap(kRT);
+    QTRY_COMPARE_WITH_TIMEOUT(fired.count(), 1, 2000);
+    const quint32 hitId = fired.last().at(0).toUInt();
+    QVERIFY(fired.last().at(1).toBool());
+    QCOMPARE(st->hitScope(hitId), ShowTree::HitScope::Cue);
+    Function *hitFn = doc->function(st->lookFunction(hitId));
+    QVERIFY(hitFn != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(hitFn->isRunning(), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(level(1), 255, 2000);
+
+    // The GO: Overlap plays its 60 on the hit's channel, the hit keeps 255.
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == overlap, 3000);
+    QVERIFY2(!st->isHitArmed(hitId), "the hit's cue is no longer the running one");
+    for (int i = 0; i < 8; ++i)
+    {
+        QTest::qWait(100);
+        QVERIFY2(hitFn->isRunning(), qPrintable(QString("the GO stopped the hit (%1)").arg(i)));
+        QVERIFY2(level(1) == 255, qPrintable(QString("the hit's channel is %1 after the GO").arg(level(1))));
+        QCOMPARE(level(0), 60);         // the new cue is playing, on its own channel
+    }
+
+    // An RT pull on a cue with no hit of its own does not touch the old one.
+    tap(kRT);
+    settle(200);
+    QVERIFY(hitFn->isRunning());
+    QCOMPARE(level(1), 255);
+
+    // On to Ballad: only Breathe responds to RT; the first hit plays on.
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Breathe"), 2000);
+    tap(kRT);
+    QTRY_COMPARE_WITH_TIMEOUT(fired.count(), 2, 2000);
+    QVERIFY(fired.last().at(0).toUInt() != hitId);
+    QVERIFY(fired.last().at(1).toBool());
+    const quint32 breatheId = fired.last().at(0).toUInt();
+    Function *breatheFn = doc->function(st->lookFunction(breatheId));
+    QVERIFY(breatheFn != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(breatheFn->isRunning(), 2000);
+    tap(kRT);                           // Breathe off
+    QTRY_COMPARE_WITH_TIMEOUT(fired.count(), 3, 2000);
+    QVERIFY(!fired.last().at(1).toBool());
+    QVERIFY(fired.last().at(0).toUInt() != hitId);
+    settle(200);
+    QVERIFY2(hitFn->isRunning(), "a pull on the new cue let the previous cue's hit go");
+    QCOMPARE(level(1), 255);
+
+    // Let go at last: what the hit was holding is the cue's under it. Ballad
+    // drives only the first dimmer, so the hit's channel is the dark.
+    hitFn->stop(FunctionParent::master());
+    QTRY_COMPARE_WITH_TIMEOUT(level(1), 0, 2000);
+}
+
+void PadHit_Test::aOneShotHitEndsOnItsOwnTimeNotAtTheGo()
+{
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    PadRun *run = doc->programmer()->padRun();
+    doc->masterTimer()->stopAllFunctions();
+    settle(100);
+    ShowTree::Target both;
+    for (Fixture *fxi : doc->fixtures())
+        both.fixtures << fxi->id();
+    ShowTree::Target onHit;
+    onHit.fixtures = { doc->fixtures().last()->id() };
+    QLCPalette *half = new QLCPalette(QLCPalette::Dimmer);
+    half->setName("Half (one-shot GO test)");
+    half->setValue(60);
+    doc->addPalette(half);
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer);
+    full->setName("Full (one-shot GO test)");
+    full->setValue(255);
+    doc->addPalette(full);
+    QLCPalette *breathe = new QLCPalette(QLCPalette::Effect);
+    breathe->setName("Breathe (one-shot GO test)");
+    breathe->setScriptPath(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + "effectscripts/dimmer-phaser.js");
+    doc->addPalette(breathe);
+    breathe->setEffectParamValue("waveform", 0);
+    breathe->setEffectParamValue("rate", 1.0);              // a 1 s breath
+    breathe->setEffectParamValue("minDim", 0.05);
+    breathe->setEffectParamValue("maxDim", 1.0);
+    breathe->setEffectParamValue("spread", 0);
+    breathe->setEffectParamValue("__runs", 1);              // once
+    // Finale has no hit of its own: the production's one-shot is the one armed.
+    const quint32 encore = st->addCue(m_list, int(m_cues.size()) - 1, "Encore");
+    QVERIFY(encore != ShowTree::invalidId());
+    const quint32 flash = st->addHit(ShowTree::HitScope::Production, st->currentProduction(), "Flash (one-shot)");
+    QVERIFY(flash != ShowTree::invalidId());
+    Undo undo;
+    undo.f = [&]() {
+        doc->masterTimer()->stopAllFunctions();
+        st->removeCue(flash);
+        st->removeCue(encore);
+        doc->deletePalette(breathe->id());
+        doc->deletePalette(full->id());
+        doc->deletePalette(half->id());
+        doc->setMode(Doc::Design);
+        run->setEnabled(false, false);
+        settle(50);
+    };
+    QVERIFY(st->setLayerLook(encore, st->addLayer(encore, both, "Both"), st->lookForPalette(half->id())));
+    const quint32 layer = st->addLayer(flash, onHit, "Flash");
+    QVERIFY(st->setLayerLook(flash, layer, st->lookForPalette(full->id())));
+    ShowTree::Look fx = st->lookForPalette(breathe->id());
+    fx.fadeIn = ShowTree::Look::FadeSnap;
+    fx.fadeOut = ShowTree::Look::FadeSnap;
+    QVERIFY(st->setLayerLook(flash, layer, fx));
+    settle(50);
+
+    doc->setMode(Doc::Operate);
+    settle(50);
+    run->setEnabled(true);
+    if (!run->isArmed())
+        chord(true);
+    QVERIFY(run->isArmed());
+    QSignalSpy fired(run, &PadRun::hitFired);
+
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(2), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(!run->armedHitText().isEmpty(), 2000);
+    tap(kRT);
+    QTRY_COMPARE_WITH_TIMEOUT(fired.count(), 1, 2000);
+    QCOMPARE(fired.last().at(0).toUInt(), flash);
+    Function *hitFn = doc->function(st->lookFunction(flash));
+    QVERIFY(hitFn != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(hitFn->isRunning(), 2000);
+    EffectScriptRunner *esr = doc->effectScriptRunner();
+    QVERIFY(esr != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(esr->oneShotState(hitFn->id()), 0, 1000);   // mid-breath
+
+    // The GO, mid-breath: Encore (60 on both) plays, the breath is not cut.
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == encore, 3000);
+    QVERIFY2(esr->oneShotState(hitFn->id()) == 0, "the GO ended the one-shot");
+    QVERIFY(hitFn->isRunning());
+    // Over the new cue's 60, the breath rises to its top.
+    QTRY_VERIFY2_WITH_TIMEOUT(level(1) > 120, qPrintable(QString::number(level(1))), 1500);
+    // It ends on its own time, and lets go by itself (Q239): the breath done,
+    // the hit stops and the cue's own 60 comes back on the hit's channel.
+    QTRY_VERIFY_WITH_TIMEOUT(!hitFn->isRunning(), 4000);
+    QTRY_COMPARE_WITH_TIMEOUT(level(1), 60, 1000);
+    QCOMPARE(level(0), 60);             // the cue plays on its own channel
+    // Every surface says the next action is a fresh pull, never "off".
+    QLabel *line = m_app->findChild<QLabel *>(QStringLiteral("crPadHit"));
+    QVERIFY(line != nullptr);
+    WebAccessRun phone(doc);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Flash (one-shot)"), 1000);
+    settle();
+    QTRY_COMPARE_WITH_TIMEOUT(line->text(), hit("Flash (one-shot)"), 3000);     // redrawn on the loop
+    QCOMPARE(QJsonDocument::fromJson(phone.stateJson()).object().value(QStringLiteral("hit")).toString(),
+             hit("Flash (one-shot)"));
+    /* The footer chip says it too -- unless the footer is too narrow for the
+       hit beside the Grand Master (it depends on the platform's font, as in
+       everySurfaceNamesTheNextHit), or a notice holds it. Never "off". */
+    QVERIFY2(!m_app->padRoleChip()->text().contains(QStringLiteral("Flash (one-shot) off")),
+             qPrintable(m_app->padRoleChip()->text()));
+    QVERIFY2(m_app->padRoleChip()->text().contains(hit("Flash (one-shot)")) || m_app->m_padChipShort
+                 || !run->notice().isEmpty(),
+             qPrintable(m_app->padRoleChip()->text()));
+    // The next pull fires it again, as a pull, not as a let-go.
+    tap(kRT);
+    QTRY_COMPARE_WITH_TIMEOUT(fired.count(), 2, 2000);
+    QVERIFY(fired.last().at(1).toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(hitFn->isRunning(), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Flash (one-shot) off"), 1000);
+}
+
+void PadHit_Test::aOneShotPlaysOutAcrossAnotherPadsFocus()
+{
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    ProgrammerController *pc = doc->programmer();
+    PadRun *run = pc->padRun();
+    InputOutputMap *iom = doc->inputOutputMap();
+    ControllerJobs *jobs = pc->controllerJobs();
+    FocusCallCue *fcc = pc->focusCallCue();
+    doc->masterTimer()->stopAllFunctions();
+    settle(100);
+
+    // The one-shot: a 1 s breath, once, on the production (as above).
+    ShowTree::Target onHit;
+    onHit.fixtures = { doc->fixtures().at(1)->id() };
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer);
+    full->setName("Full (focus one-shot test)");
+    full->setValue(255);
+    doc->addPalette(full);
+    QLCPalette *breathe = new QLCPalette(QLCPalette::Effect);
+    breathe->setName("Breathe (focus one-shot test)");
+    breathe->setScriptPath(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + "effectscripts/dimmer-phaser.js");
+    doc->addPalette(breathe);
+    breathe->setEffectParamValue("waveform", 0);
+    /* A 4 s breath (rate 0.25): the focus start lands well inside it even
+       on a loaded runner (second review 7), so "mid-breath" never races. */
+    breathe->setEffectParamValue("rate", 0.25);
+    breathe->setEffectParamValue("minDim", 0.05);
+    breathe->setEffectParamValue("maxDim", 1.0);
+    breathe->setEffectParamValue("spread", 0);
+    breathe->setEffectParamValue("__runs", 1);
+    const quint32 flash = st->addHit(ShowTree::HitScope::Production, st->currentProduction(), "Flare (one-shot)");
+    QVERIFY(flash != ShowTree::invalidId());
+    const quint32 layer = st->addLayer(flash, onHit, "Flare");
+    QVERIFY(st->setLayerLook(flash, layer, st->lookForPalette(full->id())));
+    ShowTree::Look fx = st->lookForPalette(breathe->id());
+    fx.fadeIn = ShowTree::Look::FadeSnap;
+    fx.fadeOut = ShowTree::Look::FadeSnap;
+    QVERIFY(st->setLayerLook(flash, layer, fx));
+
+    // A venue focus cue on a list of its own, on one moving spot.
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("Hit Focus Spot");
+    def->setType(QLCFixtureDef::MovingHead);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("3ch");
+    QLCFixtureHead head;
+    const QLCChannel::Group groups[] = { QLCChannel::Pan, QLCChannel::Tilt, QLCChannel::Intensity };
+    for (int k = 0; k < 3; ++k)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(QString("Ch %1").arg(k));
+        ch->setGroup(groups[k]);
+        ch->setControlByte(QLCChannel::MSB);
+        def->addChannel(ch);
+        mode->insertChannel(ch, k);
+        head.addChannel(k);
+    }
+    QLCPhysical ph;
+    ph.setFocusPanMax(540);
+    ph.setFocusTiltMax(270);
+    mode->setPhysical(ph);
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    Fixture *spot = new Fixture(doc);
+    spot->setName("Hit Focus Spot");
+    spot->setFixtureDefinition(def, mode);
+    spot->setUniverse(0);
+    spot->setAddress(200);
+    doc->addFixture(spot);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setFixturePosition(spot->id(), 0, 0, QVector3D(2000.0f, 2000.0f, 5.0f));
+    FixtureGroup *g = new FixtureGroup(doc);
+    g->setName("Hit Focus Spots");
+    g->setSize(QSize(1, 1));
+    g->assignFixture(spot->id(), QLCPoint(0, 0));
+    doc->addFixtureGroup(g);
+    StageTarget *dsc = props->addStageTarget();
+    dsc->setName("DSC (focus one-shot test)");
+    dsc->setPosition(QVector3D(5.0f, 6.0f, 0.0f));
+    FocusCall call;
+    call.groups << g->id();
+    call.target.kind = FocusSession::Reference::Target;
+    call.target.id = dsc->id();
+    pc->focusCalls()->setCalls({ call });
+    const quint32 preshow = st->addCueList(st->currentProduction(), "Pre-show (focus one-shot test)");
+    const quint32 focusCue = st->addCue(preshow, -1, "Focus");
+    QVERIFY(st->setCuesFocusCall({ focusCue }, true));
+    quint32 onCue = focusCue;
+    fcc->setRunningCueProbe([&onCue](quint32) { return onCue; });
+    QMetaObject::Connection leave = connect(pc->focusSession(), &FocusSession::exitRequested,
+                                            pc->focusSession(), &FocusSession::finish);
+
+    // Two pads: A (line 0) runs cues only, B (line 1) does focus only.
+    m_stub->m_lineNames = QStringList() << "Pad A (AA:BB:CC:00:00:01)" << "Pad B (AA:BB:CC:00:00:02)";
+    QVERIFY(iom->setInputPatch(0, m_stub->name(), QString(), 0));
+    QVERIFY(iom->setInputPatch(1, m_stub->name(), QString(), 1));
+    jobs->setJobs(jobs->identityOfUniverse(0), ControllerJobs::RunCues);
+    jobs->setJobs(jobs->identityOfUniverse(1), ControllerJobs::Focus);
+    auto onB = [&](quint32 ch, uchar v) { emit iom->inputValueChanged(1, ch, v, QString()); };
+    auto ltMenuOnB = [&]() {
+        onB(kLT, 255);
+        onB(kMenu, 255);
+        onB(kMenu, 0);
+        onB(kLT, 0);
+    };
+    auto undo = qScopeGuard([&]() {
+        if (pc->focusSession()->isActive())
+            pc->focusSession()->finish();
+        QObject::disconnect(leave);
+        fcc->setRunningCueProbe({});
+        pc->focusCalls()->setCalls({});
+        doc->masterTimer()->stopAllFunctions();
+        run->setEnabled(false, false);
+        jobs->resetAll();
+        iom->setInputPatch(1, QString(), QString(), QLCIOPlugin::invalidLine());
+        m_stub->m_lineNames.clear();
+        st->removeCueList(preshow);
+        st->removeCue(flash);
+        doc->deleteFixtureGroup(g->id());
+        doc->deleteFixture(spot->id());
+        doc->deletePalette(breathe->id());
+        doc->deletePalette(full->id());
+        doc->setMode(Doc::Design);
+        settle(50);
+    });
+    settle(50);
+
+    doc->setMode(Doc::Operate);
+    settle(50);
+    run->setEnabled(true);
+    if (!run->isArmed())
+        chord(true);
+    QVERIFY(run->isArmed());
+    QCOMPARE(run->armedUniverse(), quint32(0));
+    QSignalSpy fired(run, &PadRun::hitFired);
+    // Finale has no hit of its own: the production's one-shot is the one armed.
+    for (int i = 0; i < 3; ++i)
+    {
+        go();
+        QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(i), 3000);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(run->armedHits() == QList<quint32>({ flash }), 2000);
+    tap(kRT);
+    QTRY_COMPARE_WITH_TIMEOUT(fired.count(), 1, 2000);
+    Function *hitFn = doc->function(st->lookFunction(flash));
+    QVERIFY(hitFn != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(hitFn->isRunning(), 2000);
+    EffectScriptRunner *esr = doc->effectScriptRunner();
+    QVERIFY(esr != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(esr->oneShotState(hitFn->id()), 0, 1000);   // mid-breath
+
+    // B starts the venue focus mid-breath: the one-shot is not cut.
+    fcc->cueCurrent(preshow, focusCue);
+    QCOMPARE(fcc->state(), FocusCallCue::Armed);
+    ltMenuOnB();
+    QTRY_COMPARE_WITH_TIMEOUT(fcc->state(), FocusCallCue::Running, 2000);
+    QCOMPARE(run->state(), PadRun::Focus);
+    QVERIFY(run->isArmed());
+    QVERIFY2(hitFn->isRunning() && esr->oneShotState(hitFn->id()) == 0, "the focus start cut the one-shot");
+    // It runs its time and lets go by itself, focus or not.
+    QTRY_VERIFY_WITH_TIMEOUT(!hitFn->isRunning(), 12000);
+    // A new pull on A meanwhile: refused, and the screen says why.
+    tap(kRT);
+    settle(50);
+    QCOMPARE(fired.count(), 1);
+    QVERIFY(!hitFn->isRunning());
+    QCOMPARE(run->notice(), QString::fromUtf8("Venue focus is running on Pad B (…00:02): nothing plays until it ends."));
+
+    // B ends the focus: A, still armed, plays it again with one pull.
+    ltMenuOnB();
+    QTRY_VERIFY_WITH_TIMEOUT(!pc->focusSession()->isActive(), 2000);
+    QVERIFY(run->isArmed());
+    tap(kRT);
+    QTRY_COMPARE_WITH_TIMEOUT(fired.count(), 2, 2000);
+    QVERIFY(fired.last().at(1).toBool());
+}
+
+void PadHit_Test::eachNewSetOfHitsStartsAtOneOfN()
+{
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    PadRun *run = doc->programmer()->padRun();
+    doc->masterTimer()->stopAllFunctions();
+    settle(100);
+    doc->setMode(Doc::Operate);
+    settle(50);
+    run->setEnabled(true);
+    if (!run->isArmed())
+        chord(true);
+    QVERIFY(run->isArmed());
+    Undo undo;
+    undo.f = [&]() {
+        doc->masterTimer()->stopAllFunctions();
+        doc->setMode(Doc::Design);
+        run->setEnabled(false, false);
+        settle(50);
+    };
+    // Opening: two hits. Pull one (Staff Slam on), let it go (turn 2: Thunder).
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Staff Slam (1 of 2)"), 2000);
+    tap(kRT);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Staff Slam off (1 of 2)"), 2000);
+    tap(kRT);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Thunder (2 of 2)"), 2000);
+    // On to a cue with a different set: its one hit, then back to Opening: 1 of 2.
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Breathe"), 2000);
+    ShowControl::Request back;
+    back.command = ShowControl::Back;
+    back.chaser = st->cueList(m_list)->chaser;
+    QVERIFY(doc->showControl()->run(back, ShowControl::RouteKey));
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Staff Slam (1 of 2)"), 2000);
+    // And what it fires is hit 1, not the old turn's.
+    QSignalSpy fired(run, &PadRun::hitFired);
+    tap(kRT);
+    QTRY_COMPARE_WITH_TIMEOUT(fired.count(), 1, 2000);
+    QCOMPARE(st->cue(fired.last().at(0).toUInt())->name, QString("Staff Slam"));
+}
+
+void PadHit_Test::aSetReadBeforeSyncHitIsTakenAtOnce()
+{
+    /* Read while syncHit() has not run (the cue's signals come queued), a
+       new set starts at 1 of n and is taken: when the old set comes back
+       before syncHit() runs, it starts over too, not at its old turn. */
+    PadRun *run = m_app->doc()->programmer()->padRun();
+    const QList<quint32> a = {1001, 1002};
+    const QList<quint32> b = {1003};
+    run->m_armedSet = a;
+    run->m_hitStep = 1;
+    QCOMPARE(run->turnIn(a), 1);
+    QCOMPARE(run->turnIn(b), 0);
+    QCOMPARE(run->turnIn(a), 0);
+    run->m_armedSet.clear();
+    run->m_hitStep = 0;
+}
+
+void PadHit_Test::aPullAsTheCueChangesStartsAtOneOfN()
+{
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    PadRun *run = doc->programmer()->padRun();
+    doc->masterTimer()->stopAllFunctions();
+    settle(100);
+    doc->setMode(Doc::Operate);
+    settle(50);
+    run->setEnabled(true);
+    if (!run->isArmed())
+        chord(true);
+    QVERIFY(run->isArmed());
+    Undo undo;
+    undo.f = [&]() {
+        doc->masterTimer()->stopAllFunctions();
+        doc->setMode(Doc::Design);
+        run->setEnabled(false, false);
+        settle(50);
+    };
+    /* Without the event loop: what a loaded machine does between the
+       MasterTimer's thread moving the cue on and the main thread hearing of
+       it (functionStarted and currentStepChanged come queued). */
+    auto spinUntil = [](const std::function<bool()> &done, int ms) {
+        QElapsedTimer t;
+        t.start();
+        while (!done() && t.elapsed() < ms)
+            QThread::msleep(2);
+        return done();
+    };
+    // Ballad's one hit pulled and let go: the turn has moved on from 1.
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Breathe"), 2000);
+    settle(50);
+    tap(kRT);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Breathe off"), 2000);
+    tap(kRT);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Breathe"), 2000);
+    settle(50);
+
+    // Back to Opening, and the pull comes before the main thread has heard.
+    QSignalSpy fired(run, &PadRun::hitFired);
+    ShowControl::Request back;
+    back.command = ShowControl::Back;
+    back.chaser = st->cueList(m_list)->chaser;
+    QVERIFY(doc->showControl()->run(back, ShowControl::RouteKey));
+    QVERIFY(spinUntil([&]() { return st->runningCue(m_list) == m_cues.at(0); }, 3000));
+    // A new set: 1 of 2, said and fired, though nothing has been told yet.
+    QCOMPARE(run->armedHitText(), hit("Staff Slam (1 of 2)"));
+    tap(kRT);
+    QCOMPARE(fired.count(), 1);
+    QCOMPARE(st->cue(fired.last().at(0).toUInt())->name, QString("Staff Slam"));
+    // Once heard, the turn the pull moved on stands: let go, Thunder is next.
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Staff Slam off (1 of 2)"), 2000);
+    settle(300);                        // the one-shot tick and the queued news
+    tap(kRT);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Thunder (2 of 2)"), 2000);
+    settle(300);
+    QCOMPARE(run->armedHitText(), hit("Thunder (2 of 2)"));
 }
 
 void PadHit_Test::pictures()

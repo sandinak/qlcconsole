@@ -23,6 +23,7 @@
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QPushButton>
+#include <QTableWidget>
 #include <QVBoxLayout>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -37,12 +38,16 @@
 #include "showcontrolsyncpage.h"
 #include "qrencoder.h"
 #include "controlmappanel.h"
+#include "controlsurfacespanel.h"
+#include "speedmasterspanel.h"
+#include "virtualconsole.h"
 #include "showcontrollistener.h"
 #include "timecodesource.h"
 #include "inputoutputmap.h"
 #include "showcontrol.h"
 #include "showwebaccess.h"
 #include "inputpatch.h"
+#include "padrun.h"
 #include "doc.h"
 
 namespace
@@ -119,13 +124,14 @@ ShowControlSyncPage::ShowControlSyncPage(Doc *doc, QWidget *parent)
                                 "Control), MIDI timecode, web access and the controls that fire things (the Control "
                                 "Map). Changes take effect at once."),
                              content));
+    m_groups.insert(QStringLiteral("surfaces"), buildSurfacesGroup());
     m_groups.insert(QStringLiteral("osc"), buildOscGroup());
     m_groups.insert(QStringLiteral("msc"), buildMscGroup());
     m_groups.insert(QStringLiteral("out"), buildOutGroup());
     m_groups.insert(QStringLiteral("mtc"), buildMtcGroup());
     m_groups.insert(QStringLiteral("web"), buildWebGroup());
     m_groups.insert(QStringLiteral("map"), buildMapGroup());
-    for (const QString &key : { QStringLiteral("osc"), QStringLiteral("msc"), QStringLiteral("out"), QStringLiteral("mtc"),
+    for (const QString &key : { QStringLiteral("surfaces"), QStringLiteral("osc"), QStringLiteral("msc"), QStringLiteral("out"), QStringLiteral("mtc"),
                                 QStringLiteral("web"), QStringLiteral("map") })
         lay->addWidget(m_groups.value(key));
     lay->addStretch();
@@ -264,8 +270,24 @@ QGroupBox *ShowControlSyncPage::buildMscGroup()
     m_mscLast->setWordWrap(true);
     form->addRow(tr("Last received:"), m_mscLast);
 
+    // Windows (board Q257): MSC in is refused, with the words, where it is turned on.
+    m_mscRefused = noteLabel(PadRun::notSupportedText(), box);
+    m_mscRefused->setObjectName(QStringLiteral("scMscRefused"));
+    m_mscRefused->setVisible(!PadRun::padRunSupported());
+    form->addRow(m_mscRefused);
+
     connect(m_mscCheck, &QCheckBox::toggled, this, [this](bool on) {
-        if (!m_updating && m_listener)
+        if (m_updating)
+            return;
+        if (on && !PadRun::padRunSupported())
+        {
+            m_updating = true;
+            m_mscCheck->setChecked(false);
+            m_updating = false;
+            m_mscRefused->setVisible(true);
+            return;
+        }
+        if (m_listener)
             m_listener->setMscEnabled(on);
     });
     connect(m_mscDeviceSpin, &QSpinBox::valueChanged, this, [this](int id) {
@@ -456,6 +478,11 @@ QGroupBox *ShowControlSyncPage::buildMtcGroup()
 
     form->addRow(noteLabel(tr("A show follows it when Follow MTC is on in Shows; its offset "
                               "is set there too."), box));
+    // Windows (board Q257): MIDI timecode in is refused, with the words, where it is chosen.
+    m_mtcRefused = noteLabel(tr("MIDI timecode in: %1").arg(PadRun::notSupportedText()), box);
+    m_mtcRefused->setObjectName(QStringLiteral("scMtcRefused"));
+    m_mtcRefused->setVisible(!PadRun::padRunSupported());
+    form->addRow(m_mtcRefused);
     return box;
 }
 
@@ -469,6 +496,63 @@ QGroupBox *ShowControlSyncPage::buildMapGroup()
     lay->addWidget(m_controlMap);
     connect(m_controlMap, &ControlMapPanel::summaryChanged, this, &ShowControlSyncPage::checkSummary);
     return box;
+}
+
+QGroupBox *ShowControlSyncPage::buildSurfacesGroup()
+{
+    // Every place a control surface is set up, with where to go (read live).
+    QGroupBox *box = new QGroupBox(tr("Control surfaces"), this);
+    box->setObjectName(QStringLiteral("scSurfacesGroup"));
+    QVBoxLayout *lay = new QVBoxLayout(box);
+    lay->addWidget(noteLabel(tr("A control surface is a desk, pad, app or Stream Deck that is not the "
+                                "mouse. Each line is a place one is set up; Set Up… takes you there."),
+                             box));
+    m_surfaces = new ControlSurfacesPanel(m_doc, box);
+    lay->addWidget(m_surfaces);
+    connect(m_surfaces, &ControlSurfacesPanel::summaryChanged, this, &ShowControlSyncPage::checkSummary);
+    connect(m_surfaces, &ControlSurfacesPanel::setUpRequested, this, &ShowControlSyncPage::setUpSurface);
+    return box;
+}
+
+void ShowControlSyncPage::setUpSurface(const QString &key)
+{
+    if (key == QLatin1String("map") || key == QLatin1String("estop") || key == QLatin1String("encoder"))
+    {
+        emit sectionRequested(QStringLiteral("map"));
+        showSection(QStringLiteral("map"));
+        QWidget *to = key == QLatin1String("estop") ? static_cast<QWidget *>(m_controlMap->stopButton())
+                    : key == QLatin1String("encoder") ? static_cast<QWidget *>(m_controlMap->encoderBox())
+                    : static_cast<QWidget *>(m_controlMap->table());
+        if (QScrollArea *scroll = findChild<QScrollArea *>())
+            scroll->ensureWidgetVisible(to);
+        if (key == QLatin1String("estop"))
+            m_controlMap->stopButton()->setFocus();
+    }
+    else if (key == QLatin1String("web"))
+    {
+        emit sectionRequested(QStringLiteral("web"));
+        showSection(QStringLiteral("web"));
+    }
+    else if (key == QLatin1String("vc"))
+        emit virtualConsoleRequested();
+    else if (key == QLatin1String("masters"))
+        SpeedMastersPanel::open(m_doc, this);
+    else if (key == QLatin1String("gm"))
+    {
+        // The Grand Master's input is in the Virtual Console's Settings: open
+        // them there, on its page, not on the console's first page.
+        if (VirtualConsole *vc = VirtualConsole::instance())
+        {
+            vc->editSettings(this, QStringLiteral("GrandMaster"));
+            // The VC's properties carry no signal the hub hears, and the hub
+            // stayed visible behind the dialog: read the row again now.
+            m_surfaces->refresh();
+        }
+        else
+            emit virtualConsoleRequested();
+    }
+    else if (key == QLatin1String("pmj") || key == QLatin1String("pads") || key == QLatin1String("devices"))
+        emit patchMidiInputRequested();     // the wiring, where inputs are patched
 }
 
 QGroupBox *ShowControlSyncPage::buildWebGroup()
@@ -824,6 +908,13 @@ void ShowControlSyncPage::slotMtcSourceActivated(int index)
     const qint32 uni = m_mtcSourceCombo->itemData(index).toInt();
     if (uni == tc->sourceUniverse())
         return;
+    const InputPatch *ip = uni >= 0 ? m_doc->inputOutputMap()->inputPatch(quint32(uni)) : nullptr;
+    if (!PadRun::padRunSupported() && ip != nullptr && ip->pluginName() == QLatin1String("MIDI"))
+    {
+        m_mtcRefused->setVisible(true);
+        refreshMidiInputs();        // the combo back to what is chosen
+        return;
+    }
     tc->setSourceUniverse(uni);
     m_doc->setModified();       // saved with the show
 }
@@ -954,7 +1045,8 @@ QList<QStringList> ShowControlSyncPage::summary() const
             break;
     }
 
-    return { { QStringLiteral("osc"), tr("OSC in"), osc },
+    return { { QStringLiteral("surfaces"), tr("Control surfaces"), m_surfaces->summary() },
+             { QStringLiteral("osc"), tr("OSC in"), osc },
              { QStringLiteral("msc"), tr("MIDI Show Control in"), msc },
              { QStringLiteral("mtc"), tr("MIDI timecode"), m_mtcStatus->text() },
              { QStringLiteral("web"), tr("Web access"), web },

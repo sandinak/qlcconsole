@@ -31,10 +31,13 @@ add_library(${module_name}
     controllertestdialog.cpp controllertestdialog.h
     mappingcheck.cpp mappingcheck.h
     apputil.cpp apputil.h
+    windowspace.cpp windowspace.h
     contextmenus.cpp contextmenus.h
     editkeys.cpp editkeys.h
     itemicons.cpp itemicons.h
     layoutdiagnostics.cpp layoutdiagnostics.h
+    blockingwindowbanner.cpp blockingwindowbanner.h
+    windowplacement.cpp windowplacement.h
     assignhotkey.cpp assignhotkey.h assignhotkey.ui
     audiobar.cpp audiobar.h
     audioeditor.cpp audioeditor.h audioeditor.ui
@@ -107,14 +110,19 @@ add_library(${module_name}
     virtualconsole/programmermap.cpp virtualconsole/programmermap.h
     virtualconsole/programmerframewizard.cpp virtualconsole/programmerframewizard.h
     monitor/monitor.cpp monitor/monitor.h
+    monitor/planmapwidget.cpp monitor/planmapwidget.h
     monitor/performersdialog.cpp monitor/performersdialog.h
     monitor/focuscontrolmap.cpp monitor/focuscontrolmap.h
     monitor/focusmodepanel.cpp monitor/focusmodepanel.h
     monitor/focuscallsdialog.cpp monitor/focuscallsdialog.h
     monitor/structureduplicatedialog.cpp monitor/structureduplicatedialog.h
     monitor/focusmenu.cpp monitor/focusmenu.h
+    monitor/masklenswidget.cpp monitor/masklenswidget.h
     monitor/venuemenu.cpp monitor/venuemenu.h
     monitor/venuerigdialog.cpp monitor/venuerigdialog.h
+    monitor/rolefilldialog.cpp monitor/rolefilldialog.h
+    monitor/venuefromshowdialog.cpp monitor/venuefromshowdialog.h
+    monitor/roomoutputpicker.cpp monitor/roomoutputpicker.h
     monitor/monitorbackgroundselection.cpp monitor/monitorbackgroundselection.h monitor/monitorbackgroundselection.ui
     monitor/monitorfixture.cpp monitor/monitorfixture.h
     monitor/monitorfixtureitem.cpp monitor/monitorfixtureitem.h
@@ -161,6 +169,7 @@ add_library(${module_name}
     monitor/lightcontrols.cpp monitor/lightcontrols.h
     monitor/rigeditsession.h
     monitor/fixturefields.cpp monitor/fixturefields.h
+    monitor/mountinsituview.cpp monitor/mountinsituview.h
     monitor/humanfigure.cpp monitor/humanfigure.h
     monitor/targetitem.cpp monitor/targetitem.h
     monitor/handprops.cpp monitor/handprops.h
@@ -203,6 +212,7 @@ add_library(${module_name}
     patchlistdialog.cpp patchlistdialog.h
     cuesheetdialog.cpp cuesheetdialog.h
     callingscriptview.cpp callingscriptview.h
+    scriptcuesdialog.cpp scriptcuesdialog.h
     whyonpanel.cpp whyonpanel.h
     speedmastersfooter.cpp speedmastersfooter.h
     speedmasterspanel.cpp speedmasterspanel.h
@@ -218,10 +228,15 @@ add_library(${module_name}
     helpshots.cpp helpshots.h
     showcontrollistener.cpp showcontrollistener.h
     showcontrolsyncpage.cpp showcontrolsyncpage.h
+    controlsurfacespanel.cpp controlsurfacespanel.h
+    desksetuppanel.cpp desksetuppanel.h
+    deskchip.cpp deskchip.h
     qrencoder.cpp qrencoder.h
+    controlcollisionbox.cpp controlcollisionbox.h
     controllearndialog.cpp controllearndialog.h
     keytriggers.cpp keytriggers.h
     controlmappanel.cpp controlmappanel.h
+    controlowners.cpp controlowners.h
     shrinkablebar.h
     universecombo.cpp universecombo.h
     powerdistributiondialog.cpp powerdistributiondialog.h
@@ -279,7 +294,9 @@ add_library(${module_name}
     systemtuning.cpp systemtuninghost.cpp systemtuning.h
     systemtuningpage.cpp systemtuningpage.h
     showstatusdialog.cpp showstatusdialog.h
+    showfeatures.cpp showfeatures.h
     showreviewpanel.cpp showreviewpanel.h showreviewmarker.cpp showreviewmarker.h
+    preshowcheck.cpp preshowcheck.h
     showdifferencesdialog.cpp showdifferencesdialog.h
     unsavedchangesdialog.cpp unsavedchangesdialog.h
     showsettingsdialog.cpp showsettingsdialog.h
@@ -350,6 +367,13 @@ target_include_directories(${module_name} PUBLIC
 )
 
 target_include_directories(${module_name} PUBLIC ${FFTW3_INCLUDE_DIRS})
+
+if(APPLE)
+    # WindowSpace's macOS side: a dialog stays on its main window's Space.
+    target_sources(${module_name} PRIVATE windowspace_mac.mm)
+    set_source_files_properties(windowspace_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(${module_name} PRIVATE "-framework AppKit")
+endif()
 
 target_link_libraries(${module_name} PUBLIC
     Qt6::Core

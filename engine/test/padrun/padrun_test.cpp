@@ -21,6 +21,7 @@
 
 #include <QtTest>
 #include <QSignalSpy>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QSemaphore>
 #include <QThread>
@@ -36,11 +37,13 @@
 #include "iopluginstub.h"
 #include "qlcioplugin.h"
 #include "showcontrol.h"
+#include "outputrulekeeper.h"
 #include "padrun_test.h"
 #include "controlmap.h"
 #include "inputpatch.h"
 #include "padnames.h"
 #include "padrun.h"
+#include "controllerjobs.h"
 #include "padtriggers.h"
 #include "touchswipe.h"
 #include "chaser.h"
@@ -60,6 +63,11 @@
 #include "monitorproperties.h"
 #include "venuecorrections.h"
 #include "stagetarget.h"
+#include "focuscallcue.h"
+#include "focuscalls.h"
+#include "focussession.h"
+#include "fixturegroup.h"
+#include "qlcpoint.h"
 
 namespace
 {
@@ -248,6 +256,26 @@ void PadRun_Test::press(quint32 channel, quint32 universe)
 {
     emit m_doc->inputOutputMap()->inputValueChanged(universe, channel, 255, QString());
     emit m_doc->inputOutputMap()->inputValueChanged(universe, channel, 0, QString());
+}
+
+/* "A hold past every hold time" -- on the tick that counts holds, not on the
+   wall clock. The pad's holds (A keeps all after 1.0 s, RS and B after 0.6 s,
+   Y tags after 0.8 s) are LongPress timers advanced by dt in
+   ProgrammerController::applyDesignJoystick(), one 20 ms tick at a time, so
+   calling it back to back advances them by exactly that much with no waiting:
+   deterministic, and as fast as the machine is. (A 60 ms qWait here was
+   shorter than every hold, so the check could never see one fire.) The tick
+   count comes from the longest hold plus a margin. */
+static void heldPastEveryHoldTime(ProgrammerController *pc)
+{
+    const int ticks = int(ControllerScheme::keepAllHoldSeconds() / 0.02) + 25;
+    for (int i = 0; i < ticks; ++i)
+    {
+        pc->applyDesignJoystick();
+        // A hold's effect that goes through a deferred call (a queued slot,
+        // singleShot(0)) must land inside the per-control loop, not later.
+        QCoreApplication::processEvents();
+    }
 }
 
 void PadRun_Test::axis(quint32 channel, uchar value, quint32 universe)
@@ -537,7 +565,8 @@ void PadRun_Test::goNeedsTheArmAndItsTrigger()
     QVERIFY(m_doc->inputOutputMap()->setInputPatch(1, stub->name(), QString(), 1));
     with(kLT, kA, 1);
     QCOMPARE(m_runs.size(), 6);
-    QCOMPARE(run->notice(), QString("Another controller is armed."));
+    // One runner (controller jobs): the refusal names the pad that runs cues.
+    QCOMPARE(run->notice(), QString("1: Stub 1 is running cues."));
     // Nor may it drop the first pad's arm.
     hold(kLB, true, 1);
     hold(kRB, true, 1);
@@ -627,18 +656,24 @@ void PadRun_Test::theEmergencyStop()
     hold(kRB, false);
     hold(kLB, false);
 
-    // The show run again from anywhere (the keys, the Run tab): no longer Stopped.
+    // A command is not the end of it: the stop is over when the keeper's is
+    // (a GO that drives the show again; PadRunRules_Test drives the real one).
     emit m_doc->showControl()->commandHandled(QStringLiteral("GO"), true);
+    QCOMPARE(run->state(), PadRun::Stopped);
+    emit m_doc->outputRuleKeeper()->emergencyStopEnded();
     QCOMPARE(run->state(), PadRun::Run);
     QVERIFY(!pc->padLight().isValid());
 
-    // In the Tools role the four are not a stop.
+    // In the Tools role the four are a stop too (every pad's), straight
+    // after the last stop and its GO: ALL OFF is never held back.
     run->setEnabled(false);
     hold(kLB, true);
     hold(kRB, true);
     axis(kLT, 255);
     axis(kRT, 255);
-    QCOMPARE(m_runs.size(), 3);
+    QCOMPARE(m_runs.size(), 4);
+    QCOMPARE(m_runs.last().first.command, ShowControl::AllOff);
+    QCOMPARE(m_runs.last().second, ShowControl::RoutePad);
     axis(kRT, 0);
     axis(kLT, 0);
     hold(kRB, false);
@@ -955,7 +990,7 @@ void PadRun_Test::nothingOnThePadLeavesTheRunRole()
             press(ch);
             check(what + " pressed");
             hold(ch, true);
-            QTest::qWait(60);
+            heldPastEveryHoldTime(pc);
             check(what + " held");
             hold(ch, false);
             check(what + " let go");
@@ -976,13 +1011,17 @@ void PadRun_Test::nothingOnThePadLeavesTheRunRole()
         check(QString("axis %1").arg(a));
     }
     QCOMPARE(off.count(), 0);
-    // Only the role chord leaves: View + Menu held.
+    /* Nothing on the pad leaves Run (Q251): View + Menu held only says
+       where it is switched. The Run tab's button does. */
     run->setRoleChordMs(30);
     hold(kView, true);
     hold(kMenu, true);
-    QTRY_VERIFY(!run->isEnabled());
+    QTRY_COMPARE(run->notice(), PadRun::roleSwitchText());
     hold(kMenu, false);
     hold(kView, false);
+    QVERIFY(run->isEnabled());
+    QCOMPARE(off.count(), 0);
+    run->setEnabled(false);
     QCOMPARE(run->roleText(), QString("Pad: Tools"));
 }
 
@@ -1017,18 +1056,18 @@ void PadRun_Test::theControllerTestTakesThePad()
     QVERIFY(!run->stateColour().isValid());
     QCOMPARE(run->notice(), QString("Disarmed: Controller Test has the controller."));
     QVERIFY(!pc->padLight().isValid());
-    // Everything a tester presses: no arm, no GO, no hit, no stop, no role change.
+    // Everything a tester presses: no arm, no GO, no hit, no role change.
     hold(kLB, true);
     hold(kRB, true);
     QTest::qWait(60);
     QVERIFY(!run->isArmed());
     axis(kLT, 255);
-    axis(kRT, 255);                 // all four: no emergency stop
     press(kA);
-    axis(kRT, 0);
     axis(kLT, 0);
     hold(kRB, false);
     hold(kLB, false);
+    axis(kRT, 255);                 // RT alone: no hit
+    axis(kRT, 0);
     hold(kView, true);
     hold(kMenu, true);
     QTest::qWait(90);
@@ -1051,6 +1090,25 @@ void PadRun_Test::theControllerTestTakesThePad()
     with(kLT, kA);
     QCOMPARE(m_runs.size(), 1);
     arm(false);
+
+    /* The emergency stop, though (review 0.4.10, M2): the four together
+       stop the show with the test open too -- the test shows the presses,
+       and the stop acts. */
+    run->setTesting(true);
+    hold(kLB, true);
+    hold(kRB, true);
+    axis(kLT, 255);
+    axis(kRT, 255);
+    QCOMPARE(m_runs.size(), 2);
+    QCOMPARE(m_runs.last().first.command, ShowControl::AllOff);
+    QCOMPARE(run->state(), PadRun::Stopped);
+    axis(kRT, 0);
+    axis(kLT, 0);
+    hold(kRB, false);
+    hold(kLB, false);
+    QCOMPARE(m_runs.size(), 2);     // once a chord
+    run->setTesting(false);
+    QCOMPARE(run->state(), PadRun::Stopped);
     stub->m_buttonActions.clear();
 }
 
@@ -1138,6 +1196,762 @@ void PadRun_Test::aLostPadDisarms()
     QVERIFY(m_runs.isEmpty());
 }
 
+/*****************************************************************************
+ * Venue focus from the pad (rule 6)
+ *****************************************************************************/
+
+void PadRun_Test::makeFocusCue()
+{
+    ProgrammerController *pc = m_doc->programmer();
+    MonitorProperties *props = m_doc->monitorProperties();
+    QList<quint32> all = m_fronts + m_backs;
+    for (int i = 0; i < all.size(); ++i)
+        props->setFixturePosition(all.at(i), 0, 0, QVector3D(2000.0f * (i + 1), 2000.0f, 5.0f));
+    auto group = [this](const QString &name, const QList<quint32> &ids) {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(name);
+        g->setSize(QSize(int(ids.size()), 1));
+        for (int i = 0; i < ids.size(); ++i)
+            g->assignFixture(ids.at(i), QLCPoint(i, 0));
+        m_doc->addFixtureGroup(g);
+        return g->id();
+    };
+    StageTarget *dsc = props->addStageTarget();
+    dsc->setName("DSC");
+    dsc->setPosition(QVector3D(5.0f, 6.0f, 0.0f));
+    FocusCall c1;
+    c1.groups << group("Fronts", m_fronts);
+    c1.target.kind = FocusSession::Reference::Target;
+    c1.target.id = dsc->id();
+    FocusCall c2 = c1;
+    c2.groups = { group("Backs", m_backs) };
+    pc->focusCalls()->setCalls({ c1, c2 });
+    QVERIFY(m_doc->showTree()->setCuesFocusCall({ m_cue1 }, true));
+    m_running = m_cue1;
+    pc->focusCallCue()->setRunningCueProbe([this](quint32) { return m_running; });
+    // The panel's part: Leave asks about unsaved work, then finishes.
+    connect(pc->focusSession(), &FocusSession::exitRequested, pc->focusSession(), &FocusSession::finish);
+    m_doc->setMode(Doc::Operate);
+    pc->focusCallCue()->cueCurrent(m_list, m_cue1);
+    QCOMPARE(pc->focusCallCue()->state(), FocusCallCue::Armed);
+}
+
+void PadRun_Test::theVenueFocusSweep()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY2(stub != nullptr, "no I/O plugin stub in ../iopluginstub");
+    // Every button and trigger the Xbox profile has, by its role.
+    QMap<quint32, QString> roles = xboxRoles();
+    const QMap<quint32, QString> more = {
+        { 40, "ls" }, { 41, "guide" }, { 42, "dpad_down" }, { 43, "dpad_left" }, { 44, "dpad_right" } };
+    for (auto it = more.begin(); it != more.end(); ++it)
+        roles.insert(it.key(), it.value());
+    stub->m_channelRoles = roles;
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, stub->name(), QString(), 0));
+    makeShow();
+    makeFocusCue();
+    ProgrammerController *pc = m_doc->programmer();
+    PadRun *run = pc->padRun();
+    FocusCallCue *fcc = pc->focusCallCue();
+    FocusSession *s = pc->focusSession();
+    run->setEnabled(true);
+    run->setRoleChordMs(30);
+    QSignalSpy exits(s, &FocusSession::exitRequested);
+
+    const char *names[] = { "not armed", "ARMED", "FOCUS" };
+    for (int mode = 0; mode < 3; ++mode)
+    {
+        if (mode == 1)
+            arm(true);
+        if (mode == 2)
+        {
+            with(kLT, kMenu);
+            QCOMPARE(run->state(), PadRun::Focus);
+        }
+        const PadRun::State state = run->state();
+        const FocusCallCue::State cue = fcc->state();
+        const bool armed = run->isArmed();
+        auto check = [&](const QString &what) {
+            QVERIFY2(run->state() == state, qPrintable(what + ": " + run->roleText()));
+            QVERIFY2(fcc->state() == cue, qPrintable(what + ": the focus started or ended"));
+            QVERIFY2(run->isArmed() == armed, qPrintable(what + ": the arm changed"));
+            QVERIFY2(m_runs.isEmpty(), qPrintable(what + ": a command went to run()"));
+            QVERIFY2(exits.isEmpty(), qPrintable(what + ": the focus was asked to end"));
+            QVERIFY2(s->isActive() == (mode == 2), qPrintable(what));
+            QVERIFY2(run->isEnabled(), qPrintable(what));
+        };
+        for (auto it = roles.begin(); it != roles.end(); ++it)
+        {
+            const quint32 ch = it.key();
+            const QString what = QString("%1, %2").arg(names[mode], it.value());
+            // A press, then a hold past every hold time, then the release.
+            press(ch);
+            check(what + " pressed");
+            hold(ch, true);
+            heldPastEveryHoldTime(pc);
+            check(what + " held");
+            hold(ch, false);
+            check(what + " let go");
+            if (ch == kMenu)
+            {
+                // Menu alone says what starts or ends it.
+                const QString n = run->notice();
+                if (mode == 0)
+                    QVERIFY2(n.contains("Not armed. To start the venue focus, hold LB and RB to arm, then LT + Menu."),
+                             qPrintable(n));
+                else if (mode == 1)
+                    QVERIFY2(n.contains("disarm first") && n.contains("LT + Menu starts the venue focus"),
+                             qPrintable(n));
+                else
+                    QVERIFY2(n.contains("hold LT and press Menu to finish it"), qPrintable(n));
+            }
+        }
+        // View + Menu held past the role chord's time: in FOCUS, nothing.
+        if (mode == 2)
+        {
+            hold(kView, true);
+            hold(kMenu, true);
+            // Held past the chord's time (30 ms): in FOCUS the hold does
+            // nothing -- not even the "Run / Tools is switched on the
+            // computer" notice, which is the Run and Tools roles' (FOCUS
+            // keeps its own standing words). Since Q251 check()'s "still
+            // enabled" cannot fail; the wrong notice can.
+            QTest::qWait(80);
+            QVERIFY2(run->notice() != PadRun::roleSwitchText(), qPrintable(run->notice()));
+            hold(kMenu, false);
+            hold(kView, false);
+            check("FOCUS, View + Menu held");
+
+            /* The exit chord never moves the focus: LT + Menu, held and let
+               go in either order, leaves the call where it was -- here with
+               the laptop's prompt answered Cancel, so the focus goes on.
+               A fresh focus first: the sweep left the target page on with
+               the target moved, which holds the calls (by design). */
+            s->stop();
+            QCOMPARE(run->state(), PadRun::Armed);
+            m_running = m_empty;
+            fcc->cueCurrent(m_list, m_empty);
+            m_running = m_cue1;
+            fcc->cueCurrent(m_list, m_cue1);
+            with(kLT, kMenu);
+            QCOMPARE(run->state(), PadRun::Focus);
+            exits.clear();
+            QVERIFY(disconnect(s, &FocusSession::exitRequested, s, &FocusSession::finish));
+            auto diag = [&]() {
+                return QString("call %1, pc holding %2, session holding %3, target page %4, target moved %5, "
+                               "state %6, cue %7")
+                    .arg(s->callIndex()).arg(pc->isHolding()).arg(s->isHolding()).arg(s->isTargetPage())
+                    .arg(s->targetMoved()).arg(run->roleText()).arg(int(fcc->state()));
+            };
+            // First an LT tap on its own, before any chord: back one call, on the release.
+            s->setCallIndex(1);
+            axis(kLT, 255);
+            QVERIFY2(s->callIndex() == 1, qPrintable("LT down: " + diag()));
+            axis(kLT, 0);
+            QVERIFY2(s->callIndex() == 0, qPrintable("LT tap, before the chords: " + diag()));
+            s->setCallIndex(1);
+            const QList<QList<QPair<quint32, bool>>> orders = {
+                { { kLT, true }, { kMenu, true }, { kMenu, false }, { kLT, false } },
+                { { kLT, true }, { kMenu, true }, { kLT, false }, { kMenu, false } },
+                { { kMenu, true }, { kLT, true }, { kLT, false }, { kMenu, false } },
+                { { kMenu, true }, { kLT, true }, { kMenu, false }, { kLT, false } } };
+            int asked = 0;
+            for (int o = 0; o < orders.size(); ++o)
+            {
+                for (const QPair<quint32, bool> &step : orders.at(o))
+                    step.first == kLT ? axis(kLT, step.second ? 255 : 0) : hold(kMenu, step.second);
+                const QString what = QString("FOCUS, LT + Menu, order %1").arg(o + 1);
+                QVERIFY2(s->callIndex() == 1, qPrintable(what + QString(": call %1").arg(s->callIndex())));
+                QVERIFY2(run->state() == PadRun::Focus, qPrintable(what));
+                QVERIFY2(m_runs.isEmpty(), qPrintable(what));
+                // LT held as Menu went down: the end was asked (Cancel here).
+                if (o < 2)
+                    ++asked;
+                QVERIFY2(exits.count() == asked, qPrintable(what + QString(": asked %1").arg(exits.count())));
+            }
+            // An LT tap alone still steps back one call (on its release).
+            axis(kLT, 255);
+            QVERIFY2(s->callIndex() == 1, qPrintable("LT down: " + diag()));
+            axis(kLT, 0);
+            QVERIFY2(s->callIndex() == 0, qPrintable("LT tap, after the chords: " + diag()));
+            // RT is unchanged: the next call on the press.
+            axis(kRT, 255);
+            QCOMPARE(s->callIndex(), 1);
+            axis(kRT, 0);
+            QCOMPARE(run->state(), PadRun::Focus);
+            QVERIFY(m_runs.isEmpty());
+        }
+    }
+}
+
+void PadRun_Test::ltMenuGoesIntoAndOutOfFocus()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY2(stub != nullptr, "no I/O plugin stub in ../iopluginstub");
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, stub->name(), QString(), 0));
+    makeShow();
+    makeFocusCue();
+    ProgrammerController *pc = m_doc->programmer();
+    PadRun *run = pc->padRun();
+    FocusCallCue *fcc = pc->focusCallCue();
+    FocusSession *s = pc->focusSession();
+    run->setEnabled(true);
+    QCOMPARE(fcc->readyPhrase(), QString("Venue focus ready. Armed, hold {LT} and press {Menu} to begin."));
+
+    // Not armed: refused, saying to arm first.
+    with(kLT, kMenu);
+    QCOMPARE(fcc->state(), FocusCallCue::Armed);
+    QCOMPARE(run->state(), PadRun::Run);
+    QCOMPARE(run->notice(), QString("Not armed. To start the venue focus, hold LB and RB to arm, then LT + Menu."));
+
+    // ARMED, LT + Menu: FOCUS, from the one source.
+    arm(true);
+    QSignalSpy states(run, &PadRun::stateChanged);
+    with(kLT, kMenu);
+    QCOMPARE(fcc->state(), FocusCallCue::Running);
+    QVERIFY(s->isActive());
+    QCOMPARE(run->state(), PadRun::Focus);
+    QCOMPARE(run->roleText(), QString("Pad: FOCUS"));
+    QCOMPARE(run->stateColour(), PadRun::focusColour());
+    QCOMPARE(run->lightColour(), PadRun::focusColour());
+    QCOMPARE(pc->padLight(), PadRun::focusColour());
+    QCOMPARE(run->stateInk(), QColor(Qt::black));
+    QVERIFY(!run->isArmed());
+    QCOMPARE(states.count(), 1);
+    QVERIFY(m_runs.isEmpty());
+    // The colour is its own: not the arm's, the GO's, the stop's.
+    for (const QColor &c : { PadRun::armedColour(), PadRun::playingColour(), PadRun::stoppedColour() })
+        QVERIFY(c != PadRun::focusColour());
+    QVERIFY(run->helpHtml().contains("Venue focus has the controller"));
+
+    // Menu alone: nothing ends.
+    press(kMenu);
+    QCOMPARE(fcc->state(), FocusCallCue::Running);
+    QCOMPARE(run->state(), PadRun::Focus);
+    QCOMPARE(run->notice(), QString("Venue focus: hold LT and press Menu to finish it."));
+
+    // LT + Menu again: the focus ends (as the panel's Leave), ARMED again.
+    QSignalSpy armedSpy(run, &PadRun::armedChanged);
+    with(kLT, kMenu);
+    QVERIFY(!s->isActive());
+    QCOMPARE(fcc->state(), FocusCallCue::Idle);
+    QCOMPARE(run->state(), PadRun::Armed);
+    QVERIFY(run->isArmed());
+    QCOMPARE(run->armedUniverse(), quint32(0));
+    QCOMPARE(armedSpy.count(), 1);
+    QCOMPARE(pc->padLight(), PadRun::armedColour());
+    // The list did not move: no command at all, still on the focus cue, done.
+    QVERIFY(m_runs.isEmpty());
+    QVERIFY(fcc->isDone());
+    fcc->cueCurrent(m_list, m_cue1);            // the list still there: not armed again
+    QCOMPARE(fcc->state(), FocusCallCue::Idle);
+    QVERIFY(fcc->isDone());
+
+    // LT + A: the GO that moves it on.
+    with(kLT, kA);
+    QCOMPARE(m_runs.size(), 1);
+    QCOMPARE(m_runs.at(0).first.command, ShowControl::Go);
+    QCOMPARE(m_runs.at(0).second, ShowControl::RoutePad);
+    m_running = m_empty;
+    fcc->cueCurrent(m_list, m_empty);
+    QVERIFY(!fcc->isDone());
+}
+
+void PadRun_Test::rtPastTheLastCallAsks()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY2(stub != nullptr, "no I/O plugin stub in ../iopluginstub");
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, stub->name(), QString(), 0));
+    makeShow();
+    makeFocusCue();
+    ProgrammerController *pc = m_doc->programmer();
+    PadRun *run = pc->padRun();
+    FocusCallCue *fcc = pc->focusCallCue();
+    FocusSession *s = pc->focusSession();
+    run->setEnabled(true);
+    arm(true);
+    with(kLT, kMenu);
+    QCOMPARE(run->state(), PadRun::Focus);
+    QCOMPARE(s->callIndex(), 0);
+    QSignalSpy exits(s, &FocusSession::exitRequested);
+    QSignalSpy said(pc, &ProgrammerController::operatorAnnounce);
+    // RT: the second (last) call; RT again: it says how to finish, and stays.
+    axis(kRT, 255);
+    axis(kRT, 0);
+    QCOMPARE(s->callIndex(), 1);
+    axis(kRT, 255);
+    axis(kRT, 0);
+    QCOMPARE(s->callIndex(), 1);
+    QCOMPARE(exits.count(), 0);
+    QVERIFY(s->isActive());
+    QCOMPARE(fcc->state(), FocusCallCue::Running);
+    QCOMPARE(run->state(), PadRun::Focus);
+    QCOMPARE(run->notice(), QString("Last call. Hold LT and press Menu to finish."));
+    QCOMPARE(said.last().at(0).toString(), QString("Last call. Hold LT and press Menu to finish."));
+    // Held on RT: still nothing ends.
+    axis(kRT, 255);
+    QTest::qWait(60);
+    axis(kRT, 0);
+    QCOMPARE(exits.count(), 0);
+    // Then LT + Menu finishes: ARMED, nothing played.
+    with(kLT, kMenu);
+    QCOMPARE(exits.count(), 1);
+    QCOMPARE(run->state(), PadRun::Armed);
+    QVERIFY(m_runs.isEmpty());
+
+    // In the Tools role, RT past the last call ends the calls, as it did.
+    run->setEnabled(false);
+    m_running = m_empty;
+    fcc->cueCurrent(m_list, m_empty);
+    m_running = m_cue1;
+    fcc->cueCurrent(m_list, m_cue1);
+    QVERIFY(fcc->start());
+    s->setCallIndex(1);
+    s->setTrigger(1, 1.0f);
+    s->setTrigger(1, 0.0f);
+    QCOMPARE(exits.count(), 2);
+    QVERIFY(!s->isActive());
+    QVERIFY(m_runs.isEmpty());
+}
+
+void PadRun_Test::focusWhileTheVenueIsNamed()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY2(stub != nullptr, "no I/O plugin stub in ../iopluginstub");
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, stub->name(), QString(), 0));
+    QTemporaryDir dir;
+    makeShow();
+    makeFocusCue();
+    ProgrammerController *pc = m_doc->programmer();
+    pc->venueCorrections()->setShowFile(dir.filePath("Spring.qlcc"), false);
+    PadRun *run = pc->padRun();
+    FocusCallCue *fcc = pc->focusCallCue();
+    FocusSession *s = pc->focusSession();
+    run->setEnabled(true);
+    arm(true);
+    with(kLT, kMenu);
+    QCOMPARE(fcc->state(), FocusCallCue::NamingVenue);
+    QVERIFY(!s->isActive());
+    QCOMPARE(run->state(), PadRun::Focus);
+    QVERIFY(!run->isArmed());
+    // No cue moves meanwhile, whatever is pressed; the bumpers arm nothing.
+    with(kLT, kA);
+    with(kLT, kB);
+    with(kLT, kX);
+    with(kLT, kY);
+    press(kA);
+    axis(kRT, 255);
+    axis(kRT, 0);
+    run->setArmChordMs(15);
+    hold(kLB, true);
+    hold(kRB, true);
+    QTest::qWait(60);
+    hold(kRB, false);
+    hold(kLB, false);
+    QVERIFY(m_runs.isEmpty());
+    QVERIFY(!run->isArmed());
+    QCOMPARE(run->state(), PadRun::Focus);
+    QCOMPARE(fcc->state(), FocusCallCue::NamingVenue);
+    // LT + Menu gives the start up: the cue waits again, ARMED.
+    with(kLT, kMenu);
+    QCOMPARE(fcc->state(), FocusCallCue::Armed);
+    QCOMPARE(run->state(), PadRun::Armed);
+    QVERIFY(run->isArmed());
+    // Again, and named on the laptop: the calls, never ARMED on the way.
+    with(kLT, kMenu);
+    QCOMPARE(fcc->state(), FocusCallCue::NamingVenue);
+    QSignalSpy armedSpy(run, &PadRun::armedChanged);
+    QVERIFY(fcc->useVenue("Kennedy"));
+    QCOMPARE(fcc->state(), FocusCallCue::Running);
+    QCOMPARE(run->state(), PadRun::Focus);
+    QCOMPARE(armedSpy.count(), 0);
+    with(kLT, kMenu);
+    QCOMPARE(run->state(), PadRun::Armed);
+    QVERIFY(m_runs.isEmpty());
+}
+
+void PadRun_Test::theStopInFocus()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY2(stub != nullptr, "no I/O plugin stub in ../iopluginstub");
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, stub->name(), QString(), 0));
+    makeShow();
+    makeFocusCue();
+    ProgrammerController *pc = m_doc->programmer();
+    PadRun *run = pc->padRun();
+    FocusCallCue *fcc = pc->focusCallCue();
+    run->setEnabled(true);
+    arm(true);
+    with(kLT, kMenu);
+    QCOMPARE(run->state(), PadRun::Focus);
+
+    // The focus's own presses and chords: no stop.
+    const QList<QList<quint32>> notStops = {
+        { kLB, kRB }, { kLT }, { kRT }, { kLT, kRT }, { kLB, kRB, kRT }, { kLB, kRB, kLT },
+        { kLB, kLT, kRT }, { kRB, kLT, kRT } };
+    for (const QList<quint32> &chord : notStops)
+    {
+        for (quint32 ch : chord)
+            (ch == kLT || ch == kRT) ? axis(ch, 255) : hold(ch, true);
+        QTest::qWait(20);
+        for (quint32 ch : chord)
+            (ch == kLT || ch == kRT) ? axis(ch, 0) : hold(ch, false);
+        QVERIFY2(m_runs.isEmpty(), qPrintable(QString("%1 controls made a stop").arg(chord.size())));
+        QCOMPARE(run->state(), PadRun::Focus);
+        QCOMPARE(fcc->state(), FocusCallCue::Running);
+    }
+    // All four: the stop.
+    hold(kLB, true);
+    hold(kRB, true);
+    axis(kLT, 255);
+    axis(kRT, 255);
+    QCOMPARE(m_runs.size(), 1);
+    QCOMPARE(m_runs.at(0).first.command, ShowControl::AllOff);
+    QCOMPARE(m_runs.at(0).second, ShowControl::RoutePad);
+    QCOMPARE(run->state(), PadRun::Stopped);
+    QCOMPARE(run->roleText(), QString("Pad: STOPPED"));
+    QCOMPARE(pc->padLight(), PadRun::stoppedColour());
+    axis(kRT, 0);
+    axis(kLT, 0);
+    hold(kRB, false);
+    hold(kLB, false);
+    // The focus ended after the stop: not armed again.
+    with(kLT, kMenu);
+    QCOMPARE(fcc->state(), FocusCallCue::Idle);
+    QVERIFY(!run->isArmed());
+    QCOMPARE(run->state(), PadRun::Stopped);
+    QCOMPARE(m_runs.size(), 1);
+}
+
+void PadRun_Test::theLaptopsFocusMovesNoList()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY2(stub != nullptr, "no I/O plugin stub in ../iopluginstub");
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, stub->name(), QString(), 0));
+    makeShow();
+    makeFocusCue();
+    ProgrammerController *pc = m_doc->programmer();
+    PadRun *run = pc->padRun();
+    FocusCallCue *fcc = pc->focusCallCue();
+    FocusSession *s = pc->focusSession();
+    auto again = [&]() {
+        m_running = m_empty;
+        fcc->cueCurrent(m_list, m_empty);
+        m_running = m_cue1;
+        fcc->cueCurrent(m_list, m_cue1);
+        QCOMPARE(fcc->state(), FocusCallCue::Armed);
+    };
+    run->setEnabled(true);
+
+    // Armed, the laptop's Start (the Run tab's button, Cmd+Return): FOCUS.
+    arm(true);
+    QVERIFY(fcc->start());
+    QCOMPARE(run->state(), PadRun::Focus);
+    QVERIFY(!run->isArmed());
+    // The laptop's end (the panel's Finish): no command, ARMED, done.
+    s->finish();
+    QVERIFY(m_runs.isEmpty());
+    QVERIFY(fcc->isDone());
+    QCOMPARE(run->state(), PadRun::Armed);
+
+    // Not armed: FOCUS, then back to Run, not armed.
+    arm(false);
+    again();
+    QVERIFY(fcc->start());
+    QCOMPARE(run->state(), PadRun::Focus);
+    s->finish();
+    QCOMPARE(run->state(), PadRun::Run);
+    QVERIFY(m_runs.isEmpty());
+    QVERIFY(fcc->isDone());
+
+    // The Tools role: Menu still starts and ends it, and the list stays too.
+    run->setEnabled(false);
+    again();
+    QCOMPARE(fcc->readyPhrase(), FocusCallCue::armedPhrase());
+    press(kMenu);
+    QCOMPARE(fcc->state(), FocusCallCue::Running);
+    QCOMPARE(run->state(), PadRun::Tools);
+    press(kMenu);
+    QVERIFY(!s->isActive());
+    QVERIFY(m_runs.isEmpty());
+    QVERIFY(fcc->isDone());
+}
+
+void PadRun_Test::theVenueFocusNeedsTheFocusJob()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY2(stub != nullptr, "no I/O plugin stub in ../iopluginstub");
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, stub->name(), QString(), 0));
+    makeShow();
+    makeFocusCue();
+    ProgrammerController *pc = m_doc->programmer();
+    PadRun *run = pc->padRun();
+    FocusCallCue *fcc = pc->focusCallCue();
+    ControllerJobs *jobs = pc->controllerJobs();
+    auto restore = qScopeGuard([jobs]() { jobs->resetAll(); });
+    const QString padA = jobs->identityOfUniverse(0);
+    jobs->setJobs(padA, ControllerJobs::RunCues | ControllerJobs::FollowSpot);
+    run->setEnabled(true);
+
+    // ARMED, no Focus job: LT + Menu starts nothing, and says why.
+    arm(true);
+    with(kLT, kMenu);
+    QCOMPARE(fcc->state(), FocusCallCue::Armed);
+    QCOMPARE(run->state(), PadRun::Armed);
+    QCOMPARE(run->notice(), QString("This controller doesn't do focus."));
+    QVERIFY(m_runs.isEmpty());
+
+    // Given Focus: FOCUS.
+    jobs->setJob(padA, ControllerJobs::Focus, true);
+    with(kLT, kMenu);
+    QCOMPARE(run->state(), PadRun::Focus);
+
+    // A second pad, no Focus: its LT + Menu ends nothing.
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(1, stub->name(), QString(), 1));
+    const QString padB = jobs->identityOfUniverse(1);
+    QVERIFY(padB != padA);
+    jobs->setJobs(padB, ControllerJobs::RunCues);
+    with(kLT, kMenu, 1);
+    QCOMPARE(run->state(), PadRun::Focus);
+    QCOMPARE(fcc->state(), FocusCallCue::Running);
+    // With Focus, it is not the focus's pad: refused (Q135).
+    jobs->setJob(padB, ControllerJobs::Focus, true);
+    with(kLT, kMenu, 1);
+    QCOMPARE(run->state(), PadRun::Focus);
+    QCOMPARE(fcc->state(), FocusCallCue::Running);
+    // The focus's own pad ends it: ARMED, on it.
+    with(kLT, kMenu);
+    QCOMPARE(run->state(), PadRun::Armed);
+    QCOMPARE(run->armedUniverse(), quint32(0));
+    QVERIFY(m_runs.isEmpty());
+}
+
+void PadRun_Test::reviewTheStopFromAnotherPadAfterAFocusGivenUp()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY2(stub != nullptr, "no I/O plugin stub in ../iopluginstub");
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setInputPatch(0, stub->name(), QString(), 0));
+    QVERIFY(iom->setInputPatch(1, stub->name(), QString(), 1));
+    QTemporaryDir dir;
+    makeShow();
+    makeFocusCue();
+    ProgrammerController *pc = m_doc->programmer();
+    pc->venueCorrections()->setShowFile(dir.filePath("Spring.qlcc"), false);
+    PadRun *run = pc->padRun();
+    FocusCallCue *fcc = pc->focusCallCue();
+    run->setEnabled(true);
+    // A arms and starts the venue focus; the laptop asks for the venue.
+    arm(true, 0);
+    with(kLT, kMenu, 0);
+    QCOMPARE(fcc->state(), FocusCallCue::NamingVenue);
+    // A gives the start up: ARMED again, the focus cue waiting again.
+    with(kLT, kMenu, 0);
+    QCOMPARE(fcc->state(), FocusCallCue::Armed);
+    QCOMPARE(run->state(), PadRun::Armed);
+    QCOMPARE(run->armedUniverse(), quint32(0));
+    // (A is still the owner the start claimed.)
+    QCOMPARE(pc->controllerOwner(), quint32(0));
+    // B, every job (nothing saved): its four together.
+    for (quint32 ch : { kLB, kRB, kLT, kRT })
+        axis(ch, 255, 1);
+    int stops = 0;
+    for (const auto &r : m_runs)
+        stops += r.first.command == ShowControl::AllOff ? 1 : 0;
+    QVERIFY2(stops == 1, "pad B's emergency stop was swallowed (\"Another controller is in use.\")");
+    QCOMPARE(run->state(), PadRun::Stopped);
+    QVERIFY(!run->isArmed());
+    for (quint32 ch : { kRT, kLT, kRB, kLB })
+        axis(ch, 0, 1);
+}
+
+void PadRun_Test::aFocusStartGivenUpLetsTheControllerGo()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY2(stub != nullptr, "no I/O plugin stub in ../iopluginstub");
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setInputPatch(0, stub->name(), QString(), 0));
+    QVERIFY(iom->setInputPatch(1, stub->name(), QString(), 1));
+    QTemporaryDir dir;
+    makeShow();
+    makeFocusCue();
+    ProgrammerController *pc = m_doc->programmer();
+    pc->venueCorrections()->setShowFile(dir.filePath("Spring.qlcc"), false);
+    PadRun *run = pc->padRun();
+    FocusCallCue *fcc = pc->focusCallCue();
+    run->setEnabled(true);
+
+    // Given up from the pad: no owner once the press is done.
+    arm(true, 0);
+    with(kLT, kMenu, 0);
+    QCOMPARE(fcc->state(), FocusCallCue::NamingVenue);
+    QCOMPARE(pc->controllerOwner(), quint32(0));
+    with(kLT, kMenu, 0);
+    QCOMPARE(fcc->state(), FocusCallCue::Armed);
+    QCoreApplication::processEvents();
+    QCOMPARE(pc->controllerOwner(), quint32(0xFFFFFFFF));
+    QCOMPARE(run->state(), PadRun::Armed);
+
+    // Started again: claimed again. Given up on the laptop: let go again.
+    with(kLT, kMenu, 0);
+    QCOMPARE(fcc->state(), FocusCallCue::NamingVenue);
+    QCOMPARE(pc->controllerOwner(), quint32(0));
+    QVERIFY(fcc->cancelStart());
+    QCoreApplication::processEvents();
+    QCOMPARE(pc->controllerOwner(), quint32(0xFFFFFFFF));
+
+    // Refused (the calls have no lights): the cue waits, owned by none.
+    FocusCall empty;
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName("Nobody");
+    m_doc->addFixtureGroup(g);
+    empty.groups << g->id();
+    pc->focusCalls()->setCalls({ empty });
+    QCOMPARE(run->state(), PadRun::Armed);
+    with(kLT, kMenu, 0);
+    QCOMPARE(fcc->state(), FocusCallCue::Armed);
+    QCOMPARE(run->state(), PadRun::Armed);
+    QCoreApplication::processEvents();
+    QCOMPARE(pc->controllerOwner(), quint32(0xFFFFFFFF));
+    arm(false, 0);
+}
+
+void PadRun_Test::theStopFromAnyPadInEveryFocusState()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY2(stub != nullptr, "no I/O plugin stub in ../iopluginstub");
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setInputPatch(0, stub->name(), QString(), 0));
+    QVERIFY(iom->setInputPatch(1, stub->name(), QString(), 1));
+    QTemporaryDir dir;
+    makeShow();
+    makeFocusCue();
+    ProgrammerController *pc = m_doc->programmer();
+    pc->venueCorrections()->setShowFile(dir.filePath("Spring.qlcc"), false);
+    PadRun *run = pc->padRun();
+    FocusCallCue *fcc = pc->focusCallCue();
+    run->setEnabled(true);
+    auto stops = [this]() {
+        int n = 0;
+        for (const auto &r : m_runs)
+            n += r.first.command == ShowControl::AllOff ? 1 : 0;
+        return n;
+    };
+    auto fourOnB = [this]() {
+        for (quint32 ch : { kLB, kRB, kLT, kRT })
+            axis(ch, 255, 1);
+        for (quint32 ch : { kRT, kLT, kRB, kLB })
+            axis(ch, 0, 1);
+    };
+
+    // The focus cue waiting, A armed: B's four.
+    arm(true, 0);
+    fourOnB();
+    QCOMPARE(stops(), 1);
+    QCOMPARE(run->state(), PadRun::Stopped);
+    // The stop lets go of the focus cue (as its list's stop does): GO onto it again.
+    QCOMPARE(fcc->state(), FocusCallCue::Idle);
+    auto cueAgain = [&]() {
+        fcc->cueCurrent(m_list, m_empty);
+        fcc->cueCurrent(m_list, m_cue1);
+        QCOMPARE(fcc->state(), FocusCallCue::Armed);
+    };
+    cueAgain();
+
+    // Naming the venue, A the owner: B's four.
+    arm(true, 0);
+    with(kLT, kMenu, 0);
+    QCOMPARE(fcc->state(), FocusCallCue::NamingVenue);
+    QCOMPARE(pc->controllerOwner(), quint32(0));
+    fourOnB();
+    QCOMPARE(stops(), 2);
+    QCOMPARE(run->state(), PadRun::Stopped);
+    QCOMPARE(fcc->state(), FocusCallCue::Idle);
+    cueAgain();
+
+    // The calls running, A the owner: B's four.
+    if (fcc->state() == FocusCallCue::Armed)
+    {
+        arm(true, 0);
+        with(kLT, kMenu, 0);
+    }
+    if (fcc->state() == FocusCallCue::NamingVenue)
+        QVERIFY(fcc->useVenue(QString("Hall")));
+    QCOMPARE(fcc->state(), FocusCallCue::Running);
+    QCOMPARE(pc->controllerOwner(), quint32(0));
+    fourOnB();
+    QCOMPARE(stops(), 3);
+    QCOMPARE(run->state(), PadRun::Stopped);
+    // The calls ended with the stop (E9).
+    QVERIFY(!pc->focusSession()->isActive());
+    QCOMPARE(fcc->state(), FocusCallCue::Idle);
+}
+
+void PadRun_Test::reviewOnePadListedTwiceStopsOnce()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY2(stub != nullptr, "no I/O plugin stub in ../iopluginstub");
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    // One pad, listed twice (macOS): the same USB port on both lines.
+    stub->m_lineLocations = { { 0, "USB 14200000" }, { 1, "USB 14200000" } };
+    auto restore = qScopeGuard([&]() { stub->m_lineLocations.clear(); });
+    QVERIFY(iom->setInputPatch(0, stub->name(), QString(), 0));
+    QVERIFY(iom->setInputPatch(1, stub->name(), QString(), 1));
+    makeShow();
+    PadRun *run = m_doc->programmer()->padRun();
+    QVERIFY(run->sameController(0, 1));
+    run->setEnabled(true);
+    auto stops = [this]() {
+        int n = 0;
+        for (const auto &r : m_runs)
+            n += r.first.command == ShowControl::AllOff ? 1 : 0;
+        return n;
+    };
+    // Each report arrives on both lines.
+    for (quint32 ch : { kLB, kRB, kLT, kRT })
+        for (quint32 u : { 0u, 1u })
+            axis(ch, 255, u);
+    for (quint32 ch : { kRT, kLT, kRB, kLB })
+        for (quint32 u : { 0u, 1u })
+            axis(ch, 0, u);
+    QCOMPARE(run->state(), PadRun::Stopped);
+    QVERIFY2(stops() == 1, qPrintable(QString("one chord on one pad sent %1 emergency stops").arg(stops())));
+}
+
+void PadRun_Test::aLostPadInFocus()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY2(stub != nullptr, "no I/O plugin stub in ../iopluginstub");
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setInputPatch(0, stub->name(), QString(), 0));
+    makeShow();
+    makeFocusCue();
+    ProgrammerController *pc = m_doc->programmer();
+    PadRun *run = pc->padRun();
+    FocusCallCue *fcc = pc->focusCallCue();
+    FocusSession *s = pc->focusSession();
+    run->setEnabled(true);
+    arm(true);
+    with(kLT, kMenu);
+    QCOMPARE(run->state(), PadRun::Focus);
+    // Gone: unpatched (its releases never come) and said gone.
+    QVERIFY(iom->setInputPatch(0, QString(), QString(), QLCIOPlugin::invalidLine()));
+    emit iom->inputDeviceDisconnected(0, stub->name(), QStringLiteral("Stub pad"));
+    QVERIFY2(run->state() != PadRun::Focus, qPrintable(QString("present %1").arg(pc->focusController().present)));
+    QCOMPARE(run->roleText(), QString("Pad: Venue Focus"));
+    QVERIFY(!run->isArmed());
+    QCOMPARE(run->notice(), QString("Disarmed: the controller went away."));
+    // Back mid-focus: FOCUS again, and its end leaves the pad not armed.
+    QVERIFY(iom->setInputPatch(0, stub->name(), QString(), 0));
+    emit iom->inputDeviceConnected(0, stub->name(), QStringLiteral("Stub pad"));
+    QCOMPARE(run->state(), PadRun::Focus);
+    QVERIFY(fcc->state() == FocusCallCue::Running);
+    s->finish();
+    QCOMPARE(run->state(), PadRun::Run);
+    QVERIFY(!run->isArmed());
+    QVERIFY(m_runs.isEmpty());
+}
+
 void PadRun_Test::menuStartsAndStopsTheWalk()
 {
     IOPluginStub *stub = loadStub();
@@ -1203,7 +2017,9 @@ void PadRun_Test::menuStartsAndStopsTheWalk()
     m_doc->setMode(Doc::Operate);
     QString why;
     QVERIFY(!run->startWalk(0xFFFFFFFF, &why));
-    QVERIFY(why.contains("GO first"));
+    // The whole way round: a pad's GO needs the arm, an armed pad does not walk.
+    QVERIFY2(why.contains("Play a cue first (GO on the laptop, or arm, GO and disarm here)"), qPrintable(why));
+    QVERIFY(!why.contains(QLatin1Char('{')));
     m_doc->setMode(Doc::Design);
 }
 
@@ -2034,8 +2850,13 @@ void PadRun_Test::theNextHitIsNamedBeforeItFires()
     m_doc->setMode(Doc::Design);
 }
 
-void PadRun_Test::theRoleChordSwitches()
+void PadRun_Test::theRoleHoldSwitchesNothing()
 {
+    /* Board Q251: holding View + Menu (Create + Options) put a wired
+       PlayStation clone into its Xbox mode, off USB mid-show. The hold
+       switches nothing now, armed or not, in Run or Tools; it says where
+       Run / Tools is switched (the computer). The tap is Tools' Focus mode
+       as before; the arm and the stop are untouched. */
     IOPluginStub *stub = loadStub();
     QVERIFY2(stub != nullptr, "no I/O plugin stub in ../iopluginstub");
     QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, stub->name(), QString(), 0));
@@ -2048,32 +2869,47 @@ void PadRun_Test::theRoleChordSwitches()
     QSignalSpy focusAsked(pc, &ProgrammerController::focusModeRequested);
     QVERIFY(!run->isEnabled());
 
-    // Tools to Run: held, the role switches and says so; nothing else fires.
+    // Tools, held: still Tools, said, no Focus mode on the release.
     hold(kView, true);
     hold(kMenu, true);
     QVERIFY(run->isRoleChordPending());
-    QVERIFY(!run->isEnabled());
-    QTRY_VERIFY(run->isEnabled());
-    QCOMPARE(changed.count(), 1);
-    QVERIFY(said.last().at(0).toString().contains("Run role"));
+    QTRY_COMPARE(run->notice(), PadRun::roleSwitchText());
+    QVERIFY(said.last().at(0).toString().contains("switched on the computer"));
     hold(kMenu, false);
     hold(kView, false);
+    QVERIFY(!run->isEnabled());
+    QCOMPARE(changed.count(), 0);
     QCOMPARE(focusAsked.count(), 0);
-    QVERIFY(!run->isWalking());
-    QVERIFY(m_runs.isEmpty());
+    // Tools, a tap: Focus mode, as ever.
+    hold(kView, true);
+    hold(kMenu, true);
+    hold(kMenu, false);
+    hold(kView, false);
+    QCOMPARE(focusAsked.count(), 1);
 
-    // Run to Tools, the other order.
+    // Run, armed, held, the other order: still Run, still armed.
+    run->setEnabled(true);
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(run->notice().isEmpty());
+    arm(true);
     hold(kMenu, true);
     hold(kView, true);
-    QTRY_VERIFY(!run->isEnabled());
-    QVERIFY(said.last().at(0).toString().contains("Tools"));
+    QTRY_COMPARE(run->notice(), PadRun::roleSwitchText());
     hold(kView, false);
     hold(kMenu, false);
-    QCOMPARE(changed.count(), 2);
-    QCOMPARE(focusAsked.count(), 0);
-
-    // The Run tab's button follows enabledChanged (the same signal).
+    QVERIFY(run->isEnabled());
+    QVERIFY(run->isArmed());
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(focusAsked.count(), 1);
+    QVERIFY(!run->isWalking());
+    QVERIFY(m_runs.isEmpty());
+    // The arm and the GO as before.
+    with(kLT, kA);
+    QCOMPARE(m_runs.size(), 1);
+    // The computer switches it, and the words that said so go.
     run->setEnabled(false);
+    QCOMPARE(changed.count(), 2);
+    QVERIFY(run->notice().isEmpty());
 }
 
 void PadRun_Test::theRoleChordResistsAccidents()
@@ -2129,9 +2965,13 @@ void PadRun_Test::theRoleChordResistsAccidents()
     hold(kMenu, false);
     hold(kView, false);
     QTest::qWait(150);
-    QVERIFY(run->isEnabled());
+    // Since Q251 nothing on the pad switches the role, so "still enabled"
+    // could not fail. What a brush shows is what it says: nothing at all (a
+    // chord held past its time says where the switch is; a brush does not).
+    QVERIFY2(run->notice().isEmpty(), qPrintable(run->notice()));
     QVERIFY(!run->isWalking());
     QCOMPARE(focusAsked.count(), 1);
+    QVERIFY(run->isEnabled());      // the computer's switch is the only one
     run->setEnabled(false);
 }
 

@@ -50,7 +50,8 @@ QLC+ plays it.
    where it is used, what fires it, what is on the rig.
 4. **Its layers** — what is loaded, one row per layer
    ([The Workbench](#the-workbench)).
-5. **+ Scene, + Effect ▾** (EFX or RGB Matrix), ▲ ▼, **Remove**, **▣ Open**.
+5. **+ Scene, + Effect ▾** (an effect palette, EFX or RGB Matrix), ▲ ▼,
+   **Remove**, **▣ Open**.
 6. **The editor pane** — what the selected row edits; here, the Look Editor.
 7. **The Library** — under every section, to drag onto a layer
    ([The Library and the command bar](#the-library-and-the-command-bar)).
@@ -190,7 +191,7 @@ with the focus in the navigator or in the Workbench:
 
 What you changed stays changed. Palette and scene edits are made as you go,
 and **⌘Z** undoes them. Esc in a rename only cancels the rename. Esc never
-stops playback: that is **⌘⇧Esc**, Stop all.
+stops playback: that is **⌘⇧Esc (Ctrl+Shift+Backspace on Windows and Linux)**, Stop all.
 
 ## The Workbench
 
@@ -249,7 +250,10 @@ selected again. Loading something from the navigator starts afresh.
   after the selected layer (if it adds nothing, the line over the layers says
   why: already a layer, can't hold itself, or nothing loaded); its menu's **New Empty Scene** makes one, filed
   with the collection.
-- **+ Effect ▾** → **EFX** or **RGB Matrix** makes a **new** one on the selected layer's
+- **+ Effect ▾** → **Effect Palette…** designs an effect on the bench and
+  **Make a Layer ▾** puts it here (on a Show Tree cue it designs the
+  selected layer's own effect instead, in the pane);
+  **EFX** or **RGB Matrix** makes a **new** one on the selected layer's
   groups — an EFX on its heads, an RGB Matrix on its first group — add it
   after that layer and open it in the editor pane. With no layer selected,
   it goes at the end, on nothing yet.
@@ -355,8 +359,13 @@ holds it; **Play** (or loading something) plays again. Leaving the tab stops
 it. A **GO** (the Run tab, ⌘↩, OSC, MSC, the Virtual Console) holds it too,
 so the show plays alone: the header says **■ Held — GO took the stage**,
 loading something else keeps it off while the show runs, and **Play**
-previews over the show. In Operate mode what is loaded runs as the show
-output, as before.
+previews over the show. In Operate mode what is loaded is **Blind**: the
+header says so in blue and nothing you change reaches the stage, which keeps
+the show. **Play Live** (one click, in the header) plays it on the stage and
+the footer says *LIVE · Workbench: name*; **Back to Blind** (the same
+button), loading something else, leaving the Workbench or switching to Design
+takes it off again. Play Live is still a preview for Show-only fixtures
+(lasers, foggers): they stay held; only the show's GO drives them.
 
 **Undo.** Every Workbench edit — a layer added, removed or reordered, a new
 EFX or RGB Matrix (Undo takes the new function away too; Redo brings it
@@ -1195,7 +1204,9 @@ It follows the app's global Design/Operate mode:
 - **Design mode**: what the Workbench has loaded plays live so you can see
   what you're building (**Stop** in its header holds it), and edits don't
   disturb a running show elsewhere.
-- **Operate mode**: what is loaded runs as the actual show output.
+- **Operate mode**: what is loaded is Blind -- the stage keeps the show --
+  until you click **Play Live**; the footer says *LIVE · Workbench* while it
+  plays. Show-only fixtures (lasers, foggers) still wait for a GO.
 
 The 2D Monitor plot, if open, stays in sync with the scene being edited.
 

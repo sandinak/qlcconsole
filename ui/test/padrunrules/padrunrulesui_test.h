@@ -37,11 +37,56 @@ private slots:
     void initTestCase();
     void cleanupTestCase();
     void everySurfaceAgreesAtEveryStep();
+    /** Rule 6 on the real surfaces: a venue focus cue waiting, ARMED, LT +
+     *  Menu -- Pad: FOCUS in its blue on the button, the frame, the chip
+     *  and the pad's light; the emergency stop there turns them red; LT +
+     *  Menu again: ARMED, and the Run tab says the list waits (Venue focus
+     *  done: LT + A for the next cue) with no command sent. */
+    void focusOnEverySurface();
+    /** Board Q257, Windows forced: the arm chord is refused and the footer's
+     *  Pad chip, as drawn, says "Running the show from a controller is
+     *  macOS/Linux for now."; the stop still turns it red. */
+    void windowsRefusalShowsOnTheFooterChip();
+    /** Controller jobs on the real surfaces: two pads, A arms -- the
+     *  button and the footer chip name it, only A's light shows the arm;
+     *  B without Run cues is told so on the chip; B with it is told A runs
+     *  cues; the stop from B turns both lights red. */
+    void twoPadsOnEverySurface();
+    /** Board Q250 on the real surfaces: A runs cues only, B does focus
+     *  only. A arms; the Run tab says LT + Menu with no arm; B's LT + Menu
+     *  starts the venue focus: Pad: FOCUS names B on the button and the
+     *  chip, only B's light is blue, A stays armed; A's GO plays nothing
+     *  and the chip says why; B ends it: ARMED names A, A's light shows
+     *  it, A's GO plays. QLC_SHOT_DIR: the footer and the Run tab then. */
+    void focusBesideTheRunnerOnEverySurface();
+    /** QLC_SHOT_DIR set: the Run tab and the footer at 1024x640, 1280x800
+     *  and 1920x1080 with a venue focus started from the armed pad (LT +
+     *  Menu), then finished the same way (the UX review's shots). */
+    void venueFocusShots();
+    /** Board Q253 on the footer: a tool working on the follow spot's own
+     *  lights holds it, and the follow spot's chip (and its tooltip, from
+     *  the same status) says why -- "Follow spot holds: Focus This Look
+     *  is working on its lights"; on other lights, or once the tool ends,
+     *  it says nothing of a hold; a light aimed at the spot's subject holds
+     *  it too. The chip as drawn at 1024, 1440 and 1920 wide (its fitted
+     *  text, inside the window, its pixels). */
+    /** Another device behind the armed pad's patch: the footer's chip and
+     *  the Run tab's button, as drawn, say it is disarmed and why. */
+    void aChangedDeviceDisarmsOnTheChip();
+    void q253TheFollowChipSaysWhyItHolds();
 
 private:
+    /** Two spots on the plot, a group, a target, one focus call; a
+     *  Pre-show list (Focus, a venue focus cue, then House) the list is on
+     *  (a probe stands in for it playing), the cue armed. Its list id;
+     *  @p focus and @p house its cues. */
+    quint32 makeFocusShow(quint32 *focus, quint32 *house);
+
     App *m_app = nullptr;
     QTemporaryDir *m_pluginDir = nullptr;
     IOPluginStub *m_stub = nullptr;
+    quint32 m_running = 0;      // the cue the probe says the focus list is on
+    quint32 m_focusList = 0, m_focusCue = 0, m_houseCue = 0;
 };
 
 #endif

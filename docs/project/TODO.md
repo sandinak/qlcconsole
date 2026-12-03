@@ -10,20 +10,177 @@ under `~/.claude/.../memory/`.
 
 ---
 
+## Perf re-check (from the 0.5.0 release)
+
+The perf guard's `scene_frame_170_ns` read +19% on a loaded ender (+6%
+alone); re-check on a quiet machine. (The notarization resubmit and the
+Homebrew-Qt bundler's QtSvg copy are done on `fix/051-release-tooling`; the
+bundler is unverified on a real Homebrew Qt 6.12 build.)
+
+## Decided 2026-11-18 (board Q263–Q273, all the recommended answers)
+
+Workflow (docs/design/WORKFLOW_EVAL_2026-11-17.md):
+- **Q263** a cue layer's effect is designed in the docked Workbench pane
+  (Build's designer, on that layer's fixtures, In Context / Solo, Keep on
+  This Layer / Save in This Show, ↩); the modal Design Effect… window goes.
+- **Q264** in the qlcconsole view, Library + Palette ▸ Effect and Edit
+  Effect open that designer; the Look Editor keeps every other palette
+  type (changes Q228; course lesson 2.4 steps 5–7 rewritten).
+- **Q265** a Build scene dropped on a cue lands as layers (groups and looks
+  copied, palettes shared), ⌥ keeps it ▣; ▣ blocks get Make It Layers….
+- **Q266** keep "Show Tree"; add "cue lists, cues and hits" to its tooltip,
+  Window entry and help title.
+- **Q267** Build stays out of the qlcconsole view's default tabs.
+
+Surfaces (docs/design/CONTROL_SURFACES_AUDIT_2026-11-17.md):
+- **Q268** the safety floor (CS1, ~2 days) is the first 0.5.x item.
+- **Q269** a dedicated GO on a desk surface needs no arm; hits and
+  functions from a surface fire only in Operate at a live place.
+- **Q270** a surface e-stop: one learned button (a second press confirms
+  at learn time), ALL OFF through the one path, never held; Companion's key
+  needs a 1 s hold; never a fader or encoder.
+- **Q271** the PMJ overlay retires onto Control Map defaults + an
+  encoder-bank preset (APC40 and X-Touch the same).
+- **Q272** scoped controls: places, narrowest live wins, following the
+  show by itself (first slice: buttons).
+- **Q273** bench surfaces he has: PMJ, APC40 (mk1 and mk3, as written),
+  X-Touch MIDI, Stream Deck, Launchpad, APC mini, APC64.
+
+## Control surfaces before 0.6.0 (asked 2026-11-17)
+
+Branson: control surfaces haven't had attention lately; they get it in
+0.5.x, before 0.6.0. The MIDI/OSC surface work (PMJ overlay, APC40 mk2,
+X-Touch Mini encoder banks, Control Map, Stream Deck / Companion) was
+designed for the Build era, before the Show Tree, Run, the One GO path,
+the double-GO guard and the e-stop rules. An audit and ranked plan is being
+written (docs/design, 2026-11-17); slices follow from it, each with a
+per-device hands-on checklist.
+
+**Scoped assignments** (Branson, 2026-11-17): a control can be assigned to
+a setting tied to a **layer, a cue, a song, a show**, etc. -- the mapping
+belongs to a scope and is live when that scope is (falling back to the
+wider one). The audit covers the model: where it is stored, how scopes
+resolve, LED feedback, fader pickup when the scope changes; GO and the
+e-stop can never be mapped away.
+
+**Where the slices stand** (2026-11-22,
+[SCOPED_CONTROLS_2026-11-22.md](../design/SCOPED_CONTROLS_2026-11-22.md):
+the scoped model as it will be built, plus an ROI line per remaining
+slice). The audit's **CS1 safety floor and CS2 help shipped in 0.5.1**, so
+**Q269 and Q270 need nothing more in software** -- only a bench pass, which
+no surface has had since the Build era. **CS3, the run lamp from the one
+status source, is built** for 0.5.3 (dark / dim / bright / two blinks / the
+stop lit, each read from the place that owns it). Next by the audit's
+ranking: **CS9** (one Win10 bench run) and **CS10** (retire the VC
+Programmer Frame wizard) on the next bench day, then **CS4** (who hears this
+control), **CS5 + CS8** together on the PMJ (Q271), then **CS6** faders and
+**CS7** scoped buttons (Q272) -- CS7 wants CS3's lamp words and CS4's clash
+warning under it.
+
+## Controller looks per pad type: Steam Deck first (0.5.x, planned 2026-11-17)
+
+Today the pad picture (`FocusControlMap`) has two looks: Xbox (also every
+unknown pad) and PlayStation (DualShock 4 / DualSense: names, symbols,
+touchpad, light bar). Asked: a look per controller type.
+
+- **Steam Deck** (first): draw its two trackpads and four back grips
+  (L4/R4/L5/R5), picked automatically. Plan the layout **at his Steam Deck
+  hardware test** (next time he has time; the Deck is the one pad not yet
+  tried, a 0.5.0 known issue): read what the HID plugin reports for each
+  control on the real Deck first, then lay it out.
+- DualSense Edge back paddles and Fn buttons (smaller).
+- Nintendo layout (Switch Pro: A/B and X/Y swapped against Xbox) so labels
+  never point at the wrong button; he owns none, risk is students' pads.
+
+ROI: findability for students on the pad they hold; no engine change.
+
+## Pad Run, MSC and MTC in on Windows (board Q257, for 0.5.x)
+
+Refused on Windows for 0.5.0 (`PadRun::padRunSupported()`): arming, MSC cue
+commands and MIDI timecode in; the pad's emergency stop and MSC ALL OFF / STOP
+still work. The fix is a 0.5.x item: the HID plugin's hotplug and the MIDI
+SysEx input path behave differently there. **Needs a Windows bench check** (the
+Win10 VM and a real pad) of hotplug, the stop, and an MSC GO from QLab, then
+lift the refusal and drop the "Windows: not yet" notes in docs/features/show-control.md.
+
+---
+
+## Two legs of one universe on two lines of one plugin: one live target
+
+Undo and save now keep each leg's own target (fix/051-patch-legs:
+`OutputPatch::lineParameters()` reads the leg's cache when the plugin's one
+store belongs to the other line). What is *sent* is unchanged: QLCIOPlugin
+still keeps one output line and one parameter map per universe
+(`PluginUniverseDescriptor`), so the second leg has no live target of its own
+inside the plugin. The full fix is a per-(universe, line) store in the
+plugin interface. Pre-existing (stock).
+
 ## Watch: WledConfigCheck_Test::aFixtureAtAnOldAddressFollowsItsDeviceByMac
 
 Counted 2 HTTP posts instead of 1 once on dink under load (feat/046-candle-safety's
 run, 2026-11-14), passed on rerun. Network-timing test against FakeWled: if it
 fails again, make it wait on the first post's reply instead of counting.
 
-## Effect host cost over many pixels (perf, before 0.5.0)
+## Effect host cost over many pixels (perf/053-effect-host, 2026-11-22) -- cut, leftovers
 
-Over the show's 96 step bars (6,144 pixel heads) an effect that returns
-nothing still costs ~3.4 ms a tick in the host (EffectInstance::parseIntents
-and per-head argument building), Release on an M-series Mac; Fire Spread
-~6.3 ms total. kronk (Intel MBP, the show laptop) will be slower. Measure on
-kronk with the real show (make perf / renderperf) and cut the host cost
-before 0.5.0. From feat/046-spell-spread's report.
+What it was: over the show's 96 step bars (6,144 pixel heads) the host's own
+work for one effect frame cost 14.2 ms a tick when the effect drew nothing
+and 21.9 ms with every head lit (val, Intel, Release). Branson, 2026-11-17:
+adding the uplights to Fire Spread made the rig visualisation "very chunky
+slow", worst while the front spreads.
+
+Cut to 3.6 / 9.1 ms by taking the per-head work out of the tick: the cells and the type filter are kept until the fixtures
+or their modes change, each member's aim objects are made once and changed
+in place (so no cell is named again), the look's base values are worked out
+only when something reads one (a colour effect never does), each head's
+channels come off its mode once, an answer's keys go into their places
+instead of being searched for thirty times a head, and the cells' array is
+copied inside the engine instead of named place by place.
+On dink (M-series, Release) the same two cases went 3.68 / 5.30 -> 0.68 /
+1.83 ms, and a whole Fire Spread tick over the rig 5.88 -> 3.64 ms.
+Guarded by **SpreadEffects_Test::theHostTickCostOverTheStepBars**, which
+reports every piece and holds two SHARES -- the cells and the look's base
+under a tenth of the tick, the arguments under half the answers -- plus a
+per-row budget. The shares are what fail on the old code: an absolute
+budget set from Intel numbers passes it on an M-series Mac (found by
+gating the pre-change engine on dink, 2026-11-22).
+
+Left open:
+
+- **The look's base values still cost about 3.3 ms when an effect reads
+  one** (a dimmer or level intent, or a look that points a head), and the
+  show's rig has such heads. Caching them safely needs the argument
+  snapshot of
+  [EFFECT_TICK_THREADING.md](../design/EFFECT_TICK_THREADING.md#the-smallest-safe-first-slice):
+  `QLCPalette` has no "a value changed" signal to invalidate on.
+- **Reading the answers is the floor that is left** (7.3 ms with every head
+  lit): one `QJSValueIterator` and one JS object a head. A flat
+  protocol -- the script's answers written into a typed array the host reads
+  as one block -- would remove it, and is a real API change.
+- **One fixture group of 6,144 heads still lays its cells out every tick**:
+  the kept list covers the loose-fixture path and (for a second) the
+  multi-group stage grid, not a single big laid-out group.
+- Never measured on **kronk** (the Intel show laptop) with the real show:
+  val stands in for it.
+- The tick is still on the GUI thread, on purpose:
+  [EFFECT_TICK_THREADING.md](../design/EFFECT_TICK_THREADING.md).
+
+## Candidate: Run / Tools switch as a cue step (Q251, not to build now)
+
+Run/Tools switch as a cue step (like the venue focus cue): owner's Q251 "as
+a cue'd request or something". Since Q251 the pad no longer switches roles
+(View + Menu held put a wired PlayStation clone into its Xbox mode and off
+USB); the Run tab's Pad: button is the switch. A cue flagged "Tools here"
+(as `setCuesFocusCall`) could put the pad into Tools when the list reaches
+it and back to Run on the next GO, so a pre-show focus block needs no
+laptop click.
+
+ROI (first guess): reach = shows with a pre-show focus block run from a pad
+(few now; his PMS show will); value = one laptop click saved per show, and
+no reach for the laptop mid-pre-show; cost = small (FocusCallCue's pattern:
+a cue flag, its arm/disarm on cueCurrent, the Run tab's line, tests, help);
+risk = a role change by a GO the operator did not mean (needs the same
+"said on every surface" as FOCUS). Rough ROI 2: after 0.5.0 unless he asks.
 
 ## His PL-4003 definition: Layout Width 64 for 40 heads
 
@@ -39,16 +196,6 @@ The ux-reviewer saw fixture names on the plot wrap inside a word ("In the
 b/ox", "Front s/trip") at every size; the platform labels had the same fault
 and were fixed in 0.4.5 (one line each, size then name dropped as room
 shrinks). Do the same for fixture labels.
-
----
-
-## Pad hits: the turn is not reset on a new cue (0.4.6 follow-up, decide)
-
-With two hits taking turns, the turn counter carries over from the last
-cue, so arriving at a new cue can read "Thunder (2 of 2)" first. The display
-is honest (it names what the pull fires). Resetting the turn when the set of
-armed hits changes would start each cue at "1 of n" but changes which hit
-fires. Proposed: reset on a new set; needs his yes (rules first).
 
 ---
 
@@ -193,7 +340,7 @@ picker, Show Tree rows, picker preview, help + API docs.
 - [ ] RPM: no pan/tilt definition in the library gives rpm yet (gobo and
   prism ones do); the parser is there for those that will.
 
-## Cue lists on the timeline, the timeline on timecode (design, 2026-11-04) — waiting on Q216–Q221
+## Cue lists on the timeline, the timeline on timecode (design, 2026-11-04) — Q216–Q221 answered 2026-11-05 (all as recommended); P0 built, P1–P4 not started
 
 Design: [docs/design/TIMELINE_SHOWTREE.md](../design/TIMELINE_SHOWTREE.md).
 The cue times in the Show Tree are the one truth. A cue list on a Shows track
@@ -201,6 +348,19 @@ becomes a cue-list clip that draws and edits those times; the timeline's
 playhead is a clock the Show Tree chases (GO by position).
 - **P0** (ROI 30): a timeline edit to a cue list's generated chaser is refused,
   with the reason; stale shows.md lines fixed. **In progress** (tlguard).
+- **Asked 2026-11-17:** the Show Tree is missing from the timeline: its
+  cue lists should be in the timeline's side panel ("Functions — drag onto
+  a track", today functions only) and dragged onto a track as a tied-in
+  cue-list clip (P1).
+- **Two uses (2026-11-17, design 2.4a):** (1) run to the song, or mute the
+  song track and follow Logic's timecode; (2) **cue practice**: the laid-out
+  show plays with the song and shows a student when to call each cue,
+  they press GO, each GO marked early/late -- practice at home. Build (2)
+  after P1+P2 (it reads the clip and the timeline clock).
+  Then **the cue lane** (design 2.4b): cues travel to a hit line, timing
+  windows score points and streaks; catch double taps (the Q233 guard),
+  stray GOs, skipped and held cues; three difficulty levels; an original
+  look from the show's own data (rhythm games as genre reference only).
 - **P1** (ROI 4): cue-list clip. It draws sections, cue ticks and anchors from
   the tree, and its edits are Q198 tree steps:
   - drag a tick to set that cue's time;
@@ -213,7 +373,7 @@ playhead is a clock the Show Tree chases (GO by position).
 - **P4** (ROI 8): a "Timeline 0 =" field and a timecode ruler. The offset
   mapping moves into the engine; the hour snap is announced and can be undone.
 - Not built: MTC out (LATER, ROI 1.6). LTC out (NO: needs an audio engine).
-- About 11.5 days in all. Starts after the board answers.
+- About 11.5 days in all.
 
 
 ## Release / Untrack wording and the tracking span (Q222, untrack, 2026-11-04) -- built

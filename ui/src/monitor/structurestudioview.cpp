@@ -255,6 +255,14 @@ void StructureStudioView::setHighlight(const QList<quint32> &ids)
     update();
 }
 
+/* The room level at which every mark has its full colour: Dim. Below it
+ * colour drains out of whatever is not light (roomInk()), to none in a
+ * Blackout; Dim, House and Work light look as they always have. */
+static const double kRoomColourFull = 0.30;
+/* The selection's one grey in a Blackout, at 45° and in the flat views
+ * alike: clear of an unselected edge (faint, roomEdge()), never a colour. */
+static QColor selectionGrey() { return QColor(128, 130, 136); }
+
 void StructureStudioView::setUnsavedMarks(const QList<quint32> &ids)
 {
     const QSet<quint32> marks(ids.begin(), ids.end());
@@ -271,6 +279,8 @@ void StructureStudioView::drawUnsavedMarks(QPainter &p) const
     /* Over the rig, like the stage marks: a light being focused that has
        changes not saved yet. The one being focused keeps its own ring and
        gets only the badge. */
+    /* A status mark, not decoration: it keeps its colour in a Blackout (the
+       invariant's exception, as a clash's red is). */
     const QColor pending(240, 200, 40);
     p.save();
     p.setRenderHint(QPainter::Antialiasing, true);
@@ -1252,7 +1262,7 @@ void StructureStudioView::drawRigDepthSorted(QPainter &p) const
        flushOps(), so a long truss and a wide deck interleave face by face
        instead of one winning outright on where its centre sits. */
 
-    const bool nameEveryone = (m_kind != StageKind);
+    const bool nameEveryone = (m_kind != StageKind) && m_decorations;
     p.setFont(QFont("Arial", 8));
 
     m_ops.clear();
@@ -1488,7 +1498,7 @@ void StructureStudioView::drawStageFigures(QPainter &p) const
            handle -- the beams aimed at it land along it. */
         if (t->isLine())
         {
-            const QColor mark = t->color().isValid() ? t->color() : QColor(255, 180, 0);
+            const QColor mark = roomInk(t->color().isValid() ? t->color() : QColor(255, 180, 0));
             const QVector<QVector3D> world = props->targetLinePoints(t);
             const LineCurve curve(world);
             const QVector<QVector3D> &sm = curve.samples();
@@ -1515,7 +1525,7 @@ void StructureStudioView::drawStageFigures(QPainter &p) const
             const QSizeF fp = props->targetFootprint(t);     // in the blocking shown
             const float hw = float(fp.width()) * 0.5f;
             const float hd = float(fp.height()) * 0.5f;
-            const QColor mark = t->color().isValid() ? t->color() : QColor(255, 180, 0);
+            const QColor mark = roomInk(t->color().isValid() ? t->color() : QColor(255, 180, 0));
             /* Movable gear is turned on the deck (the ] and [ keys): the house
                side is +y until it is. */
             const double rad = double(t->rotation()) * M_PI / 180.0;
@@ -1647,7 +1657,7 @@ void StructureStudioView::drawStageFigures(QPainter &p) const
            aim point less the aim height is the deck under the person. */
         const QVector3D aim = props->targetAimPoint(t, true);
         const QVector3D foot(aim.x(), aim.y(), aim.z() - props->targetAimHeight(t, true));
-        const QColor mark = t->color().isValid() ? t->color() : QColor(255, 180, 0);
+        const QColor mark = roomInk(t->color().isValid() ? t->color() : QColor(255, 180, 0));
         /* One of the performers faces the front of the deck it stands on
            (turned with it); any other person faces the house. */
         const QVector2D facing = PerformerFill::isPerformer(props, t)
@@ -2089,8 +2099,27 @@ void StructureStudioView::collectPointsFor(QList<QVector3D> &pts, Kind kind, qui
 /* Where centre stage stands in the angled view: this far down the window. */
 static const double kStageCentreDown = 0.6;
 
+void StructureStudioView::setFocus(const QVector3D &worldCentre, double halfWidthM)
+{
+    m_focusOn = true;
+    m_focusCentre = worldCentre;
+    m_focusHalfM = qMax(0.05, halfWidthM);
+    m_zoomed = false;
+    refit();
+    update();
+}
+
 void StructureStudioView::refit()
 {
+    if (m_focusOn)
+    {
+        const double half = (m_rotation & 1) ? height() / 2.0 : width() / 2.0;
+        m_scale = qBound(4.0, qMax(1.0, half - 6.0) / m_focusHalfM, 4000.0);
+        m_originPx = QPointF(0, 0);
+        m_originPx = QPointF(width() / 2.0, height() / 2.0)
+                     - planeToScreenVec(project(m_focusCentre));
+        return;
+    }
     QList<QVector3D> pts;
     collectPoints(pts);
 
@@ -2248,7 +2277,8 @@ void StructureStudioView::drawGrid(QPainter &p) const
         p.setPen(QPen(QColor(90, 94, 104), 1.5));
         p.drawLine(QPointF(0, y0), QPointF(width(), y0));
         p.setPen(QColor(150, 154, 165));
-        p.drawText(QPointF(6, y0 - 4), tr("floor"));
+        if (m_decorations)
+            p.drawText(QPointF(6, y0 - 4), tr("floor"));
     }
 }
 
@@ -2266,7 +2296,7 @@ void StructureStudioView::drawOperatorMark(QPainter &p) const
     if (!m_operatorMark.on)
         return;
     p.save();
-    const QColor colour(255, 196, 0);
+    const QColor colour = roomInk(QColor(255, 196, 0));
     if (m_plane == Top || m_plane == Angled)
     {
         /* A chevron on the floor pointing the way they face, as the Lighting
@@ -2346,9 +2376,10 @@ void StructureStudioView::drawStageMarks(QPainter &p) const
     };
 
     p.save();
-    const QColor centreColour(170, 215, 255);       // as the plot draws them
-    const QColor curtainColour(240, 130, 130);
-    const QColor numberColour(240, 210, 110);
+    // As the plot draws them, in the room's light (roomInk()).
+    const QColor centreColour = roomInk(QColor(170, 215, 255));
+    const QColor curtainColour = roomInk(QColor(240, 130, 130));
+    const QColor numberColour = roomInk(QColor(240, 210, 110));
     const double unit = props->gridUnitMetres();
     const double cx = props->stageCentre().x();
     const double dsY = props->downstageEdgeY();
@@ -2576,6 +2607,7 @@ void StructureStudioView::drawPipe(QPainter &p, const Pipe *pipe) const
                          && (pipe->id() == m_selectedPipeBarId || pipe->id() == m_dragPipeBarId);
     QColor c = selected ? QColor(255, 190, 60) : pipe->color();
     if (!c.isValid()) c = QColor(150, 200, 220);
+    c = roomInk(c);
     p.setPen(QPen(c, pipe->isVertical() ? 3.0 : 2.5, Qt::SolidLine, Qt::RoundCap));
     p.drawLine(a, b);
     // end caps
@@ -3004,10 +3036,35 @@ void StructureStudioView::flushOps(QPainter &p) const
     }
     }   // !drawn: the CPU
 
-    // Text last, in screen space: depth-testing a label is not meaningful.
-    for (const DrawOp *op : std::as_const(labels))
+    /* Text last, in screen space: depth-testing a label is not meaningful.
+       A name where another is already written is left out: with a whole row
+       of strips or bars selected, every name went on top of the next and
+       none of them could be read. Which ones are written is decided nearest
+       first (a larger depth is nearer: viewDepth()), so what is left out is
+       behind; everything is then painted in the order it came, the aim
+       traces among it as before. */
     {
-        const DrawOp &o = *op;
+        const QFontMetricsF fm(p.font());
+        m_labelOrder.clear();
+        m_labelRects.resize(int(labels.size()));
+        m_labelKeep.fill(false, int(labels.size()));
+        for (int i = 0; i < int(labels.size()); ++i)
+        {
+            const DrawOp &o = *labels.at(i);
+            if (o.kind != DrawOp::Label || o.poly.isEmpty())
+                continue;
+            m_labelRects[i] = QRectF(o.poly.at(0).x(), o.poly.at(0).y() - fm.ascent(),
+                                     fm.horizontalAdvance(o.text), fm.height());
+            m_labelOrder << i;
+        }
+        std::stable_sort(m_labelOrder.begin(), m_labelOrder.end(),
+                         [&labels](int a, int b) { return labels.at(a)->depth > labels.at(b)->depth; });
+        for (int i : std::as_const(m_labelOrder))
+            m_labelKeep[i] = claimNameSpace(m_labelRects.at(i));
+    }
+    for (int i = 0; i < int(labels.size()); ++i)
+    {
+        const DrawOp &o = *labels.at(i);
         if (o.kind == DrawOp::Trace)
         {
             if (o.poly.size() >= 2)
@@ -3017,9 +3074,11 @@ void StructureStudioView::flushOps(QPainter &p) const
             }
             continue;
         }
+        if (!m_labelKeep.at(i))
+            continue;
+        m_nameLabels << m_labelRects.at(i);       // what is written, where
         p.setPen(o.pen);
-        if (!o.poly.isEmpty())
-            p.drawText(o.poly.at(0), o.text);
+        p.drawText(o.poly.at(0), o.text);
     }
 
     if (!drawn)
@@ -3279,11 +3338,25 @@ QColor StructureStudioView::overlapAwareEdgeColor(quint32 fid, const QColor &bas
                                                   bool emitting, bool roomLit) const
 {
     static const QColor kOverlapWarning(255, 70, 40);
-    if (m_overlappingFixtures.contains(fid))
+    /* Below Dim (a Blackout) no clash red and no selection edge: both come
+       back at Dim and above. Show Review still lists the clashes. */
+    const bool blackout = m_ambient < kRoomColourFull;
+    if (!blackout && m_overlappingFixtures.contains(fid))
         return kOverlapWarning;
     const QColor tint = fixtureEdgeColor(base);
-    // Selected or being dragged: the edge is the selection, not the room's.
-    if (!roomLit || fid == m_dragFid || m_highlight.contains(fid))
+    /* Selected or being dragged: the edge is the selection, not the room's --
+       bright at Dim and above; below it a quieter light grey, so a whole
+       selected rig in a Blackout is findable without being a bright line
+       drawing of itself. */
+    if (fid == m_dragFid || (!blackout && m_highlight.contains(fid)))
+    {
+        const double k = qBound(0.0, m_ambient / kRoomColourFull, 1.0);
+        const QColor soft = selectionGrey();
+        auto mix = [k](int s, int t) { return qBound(0, qRound(s + (t - s) * k), 255); };
+        return QColor(mix(soft.red(), tint.red()), mix(soft.green(), tint.green()),
+                      mix(soft.blue(), tint.blue()), tint.alpha());
+    }
+    if (!roomLit)
         return tint;
     QColor e = roomEdge(tint);
     if (emitting)
@@ -3309,6 +3382,33 @@ QColor StructureStudioView::roomEdge(const QColor &edge) const
     auto mix = [k](int faint, int own) { return qRound(faint + (own - faint) * k); };
     return QColor(mix(kFaint.red(), edge.red()), mix(kFaint.green(), edge.green()),
                   mix(kFaint.blue(), edge.blue()), edge.alpha());
+}
+
+QColor StructureStudioView::roomInk(const QColor &c) const
+{
+    const double k = qBound(0.0, m_ambient / kRoomColourFull, 1.0);
+    if (k >= 1.0 || !c.isValid())
+        return c;
+    const double l = 0.30 * c.red() + 0.59 * c.green() + 0.11 * c.blue();
+    auto mix = [l, k](int v) { return qBound(0, qRound(l + (v - l) * k), 255); };
+    return QColor(mix(c.red()), mix(c.green()), mix(c.blue()), c.alpha());
+}
+
+QColor StructureStudioView::selectionInk(int alpha) const
+{
+    const double k = qBound(0.0, m_ambient / kRoomColourFull, 1.0);
+    const QColor mint(120, 220, 140), grey = selectionGrey();
+    auto mix = [k](int g, int m) { return qBound(0, qRound(g + (m - g) * k), 255); };
+    return QColor(mix(grey.red(), mint.red()), mix(grey.green(), mint.green()),
+                  mix(grey.blue(), mint.blue()), alpha);
+}
+
+QColor StructureStudioView::selectionFill(const QColor &own, const QColor &mint) const
+{
+    const double k = qBound(0.0, m_ambient / kRoomColourFull, 1.0);
+    auto mix = [k](int o, int m) { return qBound(0, qRound(o + (m - o) * k), 255); };
+    return QColor(mix(own.red(), mint.red()), mix(own.green(), mint.green()),
+                  mix(own.blue(), mint.blue()));
 }
 
 bool StructureStudioView::boomResizeLocked(const Pipe *pipe) const
@@ -3622,7 +3722,7 @@ void StructureStudioView::drawOneStructure(QPainter &p, Kind kind, quint32 id) c
      * mistaken for the bar's actual gel. */
     const bool barSelected = (kind == TrussKind)
                             && (id == m_selectedBarId || id == m_dragBarId);
-    const QColor steel = barSelected ? QColor(255, 190, 60) : QColor(150, 154, 165);
+    const QColor steel = roomInk(barSelected ? QColor(255, 190, 60) : QColor(150, 154, 165));
     const QColor plate(120, 126, 140);
 
     // A clear steel base plate on the floor: a filled disc in Top, a low solid
@@ -3683,8 +3783,8 @@ void StructureStudioView::drawOneStructure(QPainter &p, Kind kind, quint32 id) c
             if (pipe->isVertical() && !boomResizeLocked(pipe))
             {
                 const QPointF top = w2s(pipe->positionAt(pipe->length()));
-                p.setPen(QPen(QColor(0, 190, 255), 1.4));
-                p.setBrush(QColor(0, 190, 255, 160));
+                p.setPen(QPen(roomInk(QColor(0, 190, 255)), 1.4));
+                p.setBrush(roomInk(QColor(0, 190, 255, 160)));
                 p.drawEllipse(top, 4.0, 4.0);
             }
         }
@@ -3729,7 +3829,7 @@ void StructureStudioView::drawOneStructure(QPainter &p, Kind kind, quint32 id) c
             if (t->hasFaces())
             {
                 // Its faced sides, as thick edges in the panels' colour.
-                QColor fc = t->facesColour();
+                QColor fc = roomInk(t->facesColour());
                 if (fc.lightness() < 60)
                     fc = fc.lighter(260);           // a black facade, still seen on the dark plan
                 p.setPen(QPen(fc, 4.0, Qt::SolidLine, Qt::FlatCap));
@@ -3772,7 +3872,7 @@ void StructureStudioView::drawOneStructure(QPainter &p, Kind kind, quint32 id) c
                 const QRectF band = QRectF(w2s(QVector3D(x0, y0, t->facesFrom())),
                                            w2s(QVector3D(x1, y1, t->facesTo()))).normalized();
                 const QImage pattern = patternImage(t->facesPattern());
-                p.fillRect(band, t->facesColour());
+                p.fillRect(band, roomInk(t->facesColour()));
                 if (!pattern.isNull())
                 {
                     p.save();
@@ -3884,7 +3984,7 @@ void StructureStudioView::drawOneStructure(QPainter &p, Kind kind, quint32 id) c
             const float from = t->sockFrom(), to = t->sockTo();
             const int segments = qBound(1, int((to - from) / 0.2f + 0.5f), 200);
             const QVector<QVector3D> glow = sockGlow(t, segments);
-            const QColor fabric = t->sockColour();
+            const QColor fabric = roomInk(t->sockColour());     // the light on it is glow
             const QPointF dir = (b - a) / axis.length();
             const QPointF off = QPointF(-dir.y(), dir.x()) * (wpx / 2.0 + 1.0);
             p.setPen(Qt::NoPen);
@@ -3958,7 +4058,9 @@ void StructureStudioView::drawOneStructure(QPainter &p, Kind kind, quint32 id) c
            colour that tells decks apart on the plan -- "on the rig .. they
            should be their correct color (black for risers)". */
         const PropPaint paint = platformPaint(pl);
-        QColor pc = paint.fill;
+        /* The flat views paint it as it is, not in the room's light as the
+           45° faces are: below Dim its colour drains (roomInk()). */
+        QColor pc = (m_plane == Angled) ? paint.fill : roomInk(paint.fill);
         /* Solid. These were alpha 70, so decks read as panes of glass: stacked
            steps showed through each other and you could see the floor through a
            riser. Fixtures are painted after the structures, so they still show
@@ -3967,7 +4069,7 @@ void StructureStudioView::drawOneStructure(QPainter &p, Kind kind, quint32 id) c
         // Crisp edge: a dark halo under a bright outline so the outline reads on
         // the dark canvas AND where platforms overlap (stacked steps).
         const QColor halo = pc.darker(230);
-        const QColor edge = paint.edge;
+        const QColor edge = (m_plane == Angled) ? paint.edge : roomInk(paint.edge);
         // Two-pass outline helper (halo first, bright edge on top).
         auto outline = [&](const QRectF &r) {
             p.setBrush(fill);
@@ -4228,6 +4330,7 @@ void StructureStudioView::drawOneStructure(QPainter &p, Kind kind, quint32 id) c
         if (sc->isSeeThrough())
             cloth.setAlpha(70);
         // A warning is the outline, the cloth keeps its colour.
+        // A Show Review warning is a status mark: its amber stays in a Blackout.
         const QColor seam = paint.outline ? paint.edge : sc->isSeeThrough() ? QColor() : cloth.darker(118);
         const double seamWidth = paint.outline ? 1.8 : 0.6;
         const bool folds = sc->isCloth() && sc->kind() != Scenery::Cyclorama && !sc->isSeeThrough();
@@ -4306,7 +4409,7 @@ void StructureStudioView::drawOneStructure(QPainter &p, Kind kind, quint32 id) c
     {
         // A studio frame group: mark its local-frame origin (fixtures draw on top).
         const QPointF o = w2s(props->group(id).origin);
-        p.setPen(QPen(QColor(120, 160, 200, 160), 1.0, Qt::DashLine));
+        p.setPen(QPen(roomInk(QColor(120, 160, 200, 160)), 1.0, Qt::DashLine));
         p.drawLine(o - QPointF(9, 0), o + QPointF(9, 0));
         p.drawLine(o - QPointF(0, 9), o + QPointF(0, 9));
     }
@@ -5593,7 +5696,7 @@ void StructureStudioView::drawAimTrace(QPainter &p, const QVector3D &from,
     if (len < 0.05)
         return;
 
-    QColor c = colour;
+    QColor c = roomInk(colour);     // where it is aimed is not light
     c.setAlpha(150);
 
     // About a dash every 200 mm, capped so a long throw is not a thousand ops.
@@ -5854,6 +5957,43 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
     const double baseA = 95.0 * level * room * spread * qBound(0.0, haze, 1.0) * m_haze
                          * (gobo ? qBound(0.05, optics->coverage, 1.0) : 1.0);
     const double poolA = 130.0 * level * room * spread;
+    /* A gobo's pattern has to read on what it lands on ("set a gobo on a
+       spot and I don't see it on the back drop").
+     *
+       Light is laid over the frame by Screen, which adds less the lighter
+       the surface already is: on a pale cyc in house light (about 60% grey)
+       a pool added well under half what it did on the dark deck, and a
+       gobo -- which takes most of that light away -- was lost on the cloth
+       while the same spot's gobo read on the floor. A gobo's pool on a
+       piece of scenery is made stronger, by how light the cloth reads in
+       this room, so its pattern stands out as it does on the deck.
+     *
+       Only a gobo's, and never more in all than the open beam: the gain is
+       held to what the glass takes away (1 / its coverage), so a gobo pool
+       puts no more light on the cloth than the same spot open did. A plain
+       pool -- a wash on the cyc, several of them stacked -- is drawn as
+       before: lifting those as well drove a lit cyc to a flat white
+       (white "too overdriven", above). The deck and floor are dark and
+       keep their strength. */
+    auto poolColour = [&](int surface) {
+        double gain = 1.0;
+        if (gobo && surface < 0)
+        {
+            const Scenery *sc = props->scenery(quint32(-1 - surface));
+            if (sc != nullptr && !sc->isSeeThrough())
+            {
+                // As drawOneStructure() lights it: its colour by the room's light.
+                const QColor fill = sceneryPaint(sc).fill;
+                const double lit = qMax(fill.redF(), qMax(fill.greenF(), fill.blueF()))
+                                   * (0.18 + 0.82 * m_ambient);
+                gain = qMin(1.0 / qMax(0.35, 1.0 - lit),
+                            1.0 / qBound(0.05, optics->coverage, 1.0));
+            }
+        }
+        QColor c = colour;
+        c.setAlpha(qBound(0, int(poolA * gain), 220));
+        return c;
+    };
 
     // Where it ends: the pool's shape, and the far end of the cone's outline.
     const QVector<QVector3D> footprint = beamFootprint(apex, d, halfAngleRad, len, lands, landNormal);
@@ -6124,8 +6264,17 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
             for (int k = 0; k < N; ++k)
                 if (landed[k] && pt[k] >= 0.04)
                     landings.append(BeamLanding{ surf[k], meshQ.at(k) });
-        QColor cellCol = colour;
-        cellCol.setAlpha(qBound(0, int(poolA), 220));
+        /* Each surface's own strength (poolColour()), worked out once. A
+           cell lies on one surface: tri() leaves out any whose corners land
+           on different ones, so its first corner's surface is all of it. */
+        QVarLengthArray<QPair<int, QColor>, 4> cellCols;
+        auto cellColFor = [&](int surface) {
+            for (const auto &sc : cellCols)
+                if (sc.first == surface)
+                    return sc.second;
+            cellCols.append(qMakePair(surface, poolColour(surface)));
+            return cellCols.last().second;
+        };
         auto tri = [&](int i, int j, int k) {
             if (!landed[i] || !landed[j] || !landed[k])
                 return;
@@ -6134,7 +6283,7 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
             if (pt[i] < 0.04 && pt[j] < 0.04 && pt[k] < 0.04)
                 return;                                   // all metal here
             emitLightTri(px[i], px[j], px[k], pz[i], pz[j], pz[k],
-                         pt[i], pt[j], pt[k], cellCol, p);
+                         pt[i], pt[j], pt[k], cellColFor(surf[i]), p);
         };
         for (int ri = 0; ri < RINGS; ++ri)
             for (int si = 0; si < SECTORS; ++si)
@@ -6188,8 +6337,7 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
                 const double rs = qMin(r, 0.985);
                 pt[k] = BeamOptics::sample(optics->mask, rs * qCos(a), rs * qSin(a));
             }
-        QColor cellCol = colour;
-        cellCol.setAlpha(qBound(0, int(poolA), 220));
+        const QColor cellCol = poolColour(axisSurface);
         auto tri = [&](int i, int j, int k) {
             if (pt[i] < 0.04 && pt[j] < 0.04 && pt[k] < 0.04)
                 return;                                   // all metal here
@@ -6213,8 +6361,7 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
            triangles a ring with their alpha per corner, which the rasteriser
            fades smoothly -- far cheaper than the gobo's mesh, which a plain
            pool doesn't need. */
-        QColor poolCol = colour;
-        poolCol.setAlpha(qBound(0, int(poolA), 220));
+        const QColor poolCol = poolColour(axisSurface);
         const double fieldHalf = halfAngleRad * fieldMult;
         static const double kRings[] = { 0.0, 0.5, 1.0 };   // of the fade, core to rim
         QVector<QVector<QPointF>> ringPx;
@@ -8268,7 +8415,14 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
     Fixture *fx = m_doc->fixture(fid);
     const QPointF c = w2s(fixtureCentre(fid));
     const bool hi = m_highlight.contains(fid);
+    /* The selection's edge is drawn from Dim up; in a Blackout there is none
+       (a drag keeps its own, dragBelowDim). */
+    const bool hiEdge = hi && m_ambient >= kRoomColourFull;
     const bool drag = (fid == m_dragFid);
+    /* Below Dim a dragged body is not lit in the drag's amber
+       (selectionFill()); in the flat views its outline says it is the one
+       being dragged, as a selection's does. */
+    const bool dragBelowDim = drag && m_ambient < kRoomColourFull;
 
     QColor col = props->fixtureGelColor(fid, 0, 0);
     if (!col.isValid() || col == QColor(Qt::black))
@@ -8306,22 +8460,43 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
     const double visibility =
         showingOutput ? beamVisibility(fx, rp, traits, beamNow) : 1.0;
 
+    bool emitting = false;
+    QColor slotCol[3];                      // a staff's Color 1/2/3 as shown
+    int slotCount = 0;
     if (showingOutput)
     {
         QColor live = col;
         uchar dim = 0;
         if (fixtureLiveState(fx, vals, live, dim, valsComplete))
+        {
             col = shadeLive(live, dim, unlit, visibility);
+            emitting = true;
+            if (traits.look == Fixture::StaffLook)
+            {
+                QColor raw[3];
+                slotCount = fixtureColourSlots(fx, vals, raw);
+                for (int s = 0; s < 3; ++s)
+                    if (raw[s].isValid())
+                        slotCol[s] = shadeLive(raw[s], dim, unlit, visibility);
+            }
+        }
     }
-    else
+    if (!emitting)
     {
-        // Not showing output: the fixture is just an object in the room.
+        /* Not showing output: the fixture is just an object in the room, and
+           its plot colour is not light -- below Dim it drains to grey
+           (roomInk()), so a Blackout shows no colour it is not emitting. */
         const double af = 0.30 + 0.70 * m_ambient;
+        col = roomInk(col);
         col = QColor(qRound(col.red() * af), qRound(col.green() * af),
                      qRound(col.blue() * af));
     }
-    if (drag)     col = QColor(255, 196, 64);
-    else if (hi)  col = QColor(120, 220, 140);
+    /* Selected or dragged: the selection's colour in the room's light. In a
+       Blackout a selected body stays as dark as it is and the selection is
+       its edge (overlapAwareEdgeColor()), the selection grey, never a lit
+       green -- a dragged one too, never a lit amber. */
+    if (drag)     col = selectionFill(col, QColor(255, 196, 64));
+    else if (hi)  col = selectionFill(col);
 
 
     // Tower-shelf mount, in an elevation: a fixture resting on (or hung
@@ -8966,9 +9141,9 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
             bodyPath.addPolygon(bodyPoly);
             bodyPath.closeSubpath();
         }
-        if (hi)
+        if (hiEdge || dragBelowDim)
         {
-            QPen halo(QColor(120, 220, 140, 160)); halo.setWidth(3);
+            QPen halo(selectionInk(160)); halo.setWidth(3);
             p.setPen(halo); p.setBrush(Qt::NoBrush);
             p.drawPath(bodyPath);
         }
@@ -8979,7 +9154,7 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
         {
             p.setPen(QColor(210, 214, 220));
             if (nameEveryone || hi)
-                p.drawText(QPointF(r.right() + 4, c.y() - 6), fx->name());
+                drawFixtureName(p, QPointF(r.right() + 4, c.y() - 6), fx->name());
         }
         return;
     }
@@ -9016,9 +9191,9 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
                 const QPainterPath body = traits.look != Fixture::AutoLook
                                           ? stageLookBodyPath(traits.look, unitRect)
                                           : moverPlanPath(unitRect);
-                if (hi)
+                if (hiEdge || dragBelowDim)
                 {
-                    QPen halo(QColor(120, 220, 140, 160)); halo.setWidth(3);
+                    QPen halo(selectionInk(160)); halo.setWidth(3);
                     p.setPen(halo); p.setBrush(Qt::NoBrush);
                     p.drawPath(body);
                 }
@@ -9042,9 +9217,9 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
             const bool hung = (rp.mountingType == Truss::TopHung);
             const QPainterPath body = moverElevationPath(
                 QRectF(c.x() - halfW, c.y() - totalH * 0.5, halfW * 2, totalH), hung, units);
-            if (hi)
+            if (hiEdge || dragBelowDim)
             {
-                QPen halo(QColor(120, 220, 140, 160)); halo.setWidth(3);
+                QPen halo(selectionInk(160)); halo.setWidth(3);
                 p.setPen(halo); p.setBrush(Qt::NoBrush);
                 p.drawPath(body);
             }
@@ -9074,9 +9249,9 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
             p.setBrush(QColor(72, 72, 78));
             p.drawPath(stageLookBodyPath(Fixture::LanternLook, outer, side));
         }
-        if (hi)
+        if (hiEdge || dragBelowDim)
         {
-            QPen halo(QColor(120, 220, 140, 160)); halo.setWidth(3);
+            QPen halo(selectionInk(160)); halo.setWidth(3);
             p.setPen(halo); p.setBrush(Qt::NoBrush);
             p.drawRoundedRect(r.adjusted(-3, -3, 3, 3), wPx * 0.4, wPx * 0.4);
         }
@@ -9144,8 +9319,8 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
             }
             if (!leds.tag.isEmpty())
             {
-                p.setPen(QColor(230, 200, 120));
-                p.drawText(QPointF(r.right() + 4, r.bottom()), leds.tag);
+                p.setPen(roomInk(QColor(230, 200, 120)));
+                drawFixtureName(p, QPointF(r.right() + 4, r.bottom()), leds.tag);
                 p.setPen(Qt::NoPen);
             }
         }
@@ -9161,20 +9336,41 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
             /* The LD's stage look: a followspot's barrel, a staff's rod...
                the same shape as on the plot, in its colour. */
             const QPainterPath body = stageLookBodyPath(traits.look, r, m_plane != Top);
-            if (hi)
+            if (hiEdge || dragBelowDim)
             {
-                QPen halo(QColor(120, 220, 140, 160)); halo.setWidth(3);
+                QPen halo(selectionInk(160)); halo.setWidth(3);
                 p.setPen(halo); p.setBrush(Qt::NoBrush);
                 p.drawRect(r.adjusted(-3, -3, 3, 3));
             }
             p.setPen(QPen(col.darker(150), 1.4));
-            p.setBrush(col);
+            /* The staff shows the slots it is sent, in bands along it: Color 1,
+               then 2, then 3 where it has light (the body, and its lens). */
+            auto slotBrush = [&](const QRectF &area, int lighter) {
+                if (slotCount < 2)
+                    return QBrush(col.lighter(lighter));
+                QList<QColor> bands;
+                bands << (slotCol[0].isValid() ? slotCol[0] : col);   // `col` counts every channel
+                for (int s = 1; s < 3; ++s)
+                    if (slotCol[s].isValid())
+                        bands << slotCol[s];
+                const bool tall = area.height() >= area.width();
+                QLinearGradient g(tall ? area.center().x() : area.left(), tall ? area.top() : area.center().y(),
+                                  tall ? area.center().x() : area.right(), tall ? area.bottom() : area.center().y());
+                const double n = bands.size();
+                for (int i = 0; i < bands.size(); ++i)
+                {
+                    g.setColorAt(qMax(0.0, i / n + 0.02), bands.at(i).lighter(lighter));
+                    g.setColorAt(qMin(1.0, (i + 1) / n - 0.02), bands.at(i).lighter(lighter));
+                }
+                return QBrush(g);
+            };
+            p.setBrush(slotBrush(r, 100));
             p.drawPath(body);
             const QRectF lens = stageLookLensRect(traits.look, r, m_plane != Top);
             if (lens.isValid())
             {
                 p.setPen(QPen(col.darker(200), 1.0));
-                p.setBrush(col.lighter(130));
+                p.setBrush(slotBrush(lens, 130));
                 if (stageLookSquareLens(traits.look))
                     p.drawRect(lens);
                 else
@@ -9190,9 +9386,9 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
         }
         else
         {
-            if (hi)
+            if (hiEdge || dragBelowDim)
             {
-                QPen halo(QColor(120, 220, 140, 160)); halo.setWidth(3);
+                QPen halo(selectionInk(160)); halo.setWidth(3);
                 p.setPen(halo); p.setBrush(Qt::NoBrush);
                 p.drawRoundedRect(r.adjusted(-3, -3, 3, 3), 3, 3);
             }
@@ -9235,7 +9431,7 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
         if (silhouette.size() < 3)
             silhouette = QPolygonF(boxPx);
 
-        if (hi)
+        if (hiEdge || dragBelowDim)
         {
             // Outline the silhouette itself, offset outward from its centre.
             const QPointF mid = silhouette.boundingRect().center();
@@ -9246,7 +9442,7 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
                 const double len = qSqrt(d.x() * d.x() + d.y() * d.y());
                 halo << (len > 1e-6 ? q + d * (3.0 / len) : q);
             }
-            p.setPen(QPen(QColor(120, 220, 140, 160), 3));
+            p.setPen(QPen(selectionInk(160), 3));
             p.setBrush(Qt::NoBrush);
             p.drawPolygon(halo);
         }
@@ -9282,6 +9478,7 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
             rim = rim.darker(110);
         if (drag || hi)
             rim = rim.lighter(140);
+        rim = roomInk(rim);         // a plot colour, not light: grey in a Blackout
         p.setBrush(Qt::NoBrush);
         p.setPen(QPen(QColor(0, 0, 0, 150), (drag || hi) ? 3.6 : 3.0, Qt::SolidLine,
                       Qt::SquareCap, Qt::MiterJoin));
@@ -9318,9 +9515,9 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
         // Generic fallback -- unchanged original bar+dots rendering, for
         // any fixture Type this session didn't give a dedicated shape
         // (Laser/Hazer/Smoke/Fan/Flower/Effect/Other).
-        if (hi)
+        if (hiEdge || dragBelowDim)
         {
-            QPen halo(QColor(120, 220, 140, 160)); halo.setWidth(9); halo.setCapStyle(Qt::RoundCap);
+            QPen halo(selectionInk(160)); halo.setWidth(9); halo.setCapStyle(Qt::RoundCap);
             p.setPen(halo);
             p.drawLine(a, b);
         }
@@ -9340,8 +9537,45 @@ void StructureStudioView::drawOneFixture(QPainter &p, quint32 fid,
     {
         p.setPen(QColor(210, 214, 220));
         if (nameEveryone || hi)
-            p.drawText(QPointF(c.x() + 8, c.y() - 6), fx->name());
+            drawFixtureName(p, QPointF(c.x() + 8, c.y() - 6), fx->name());
     }
+}
+
+/* A fixture's name in a flat view, at @p at (its baseline), unless another
+ * is already written there. */
+void StructureStudioView::drawFixtureName(QPainter &p, const QPointF &at, const QString &name) const
+{
+    /* Written after every body (drawFixtures()): drawn as each fixture was,
+       the next one's body painted over the last one's name. */
+    if (!m_decorations)
+        return;             // a small look-only picture carries no name labels
+    m_pendingNames << PendingName{ at, name, p.pen().color() };
+}
+
+void StructureStudioView::flushFixtureNames(QPainter &p) const
+{
+    const QFontMetricsF fm(p.font());
+    for (const PendingName &n : std::as_const(m_pendingNames))
+    {
+        const QRectF r(n.at.x(), n.at.y() - fm.ascent(), fm.horizontalAdvance(n.text), fm.height());
+        // One over another can't be read: the later one is left out.
+        if (!claimNameSpace(r))
+            continue;
+        m_nameLabels << r;                         // what is written, where
+        p.setPen(n.pen);
+        p.drawText(n.at, n.text);
+    }
+    m_pendingNames.clear();
+}
+
+bool StructureStudioView::claimNameSpace(const QRectF &r) const
+{
+    m_nameCandidates << r;
+    for (const QRectF &o : std::as_const(m_nameTaken))
+        if (o.intersects(r))
+            return false;
+    m_nameTaken << r;
+    return true;
 }
 
 QSize StructureStudioView::headGrid(Fixture *fx, const FixtureVisualTraits &traits) const
@@ -9456,8 +9690,10 @@ void StructureStudioView::drawFixtures(QPainter &p) const
        you opened the overview to look at. Show them only for what is selected
        there. */
     const bool nameEveryone = (m_kind != StageKind);
+    m_pendingNames.clear();
     foreach (quint32 fid, fixturesInDrawOrder())
         drawOneFixture(p, fid, nameEveryone);
+    flushFixtureNames(p);
 }
 
 static qlonglong ssvTrailingNum(const QString &s)
@@ -9889,7 +10125,7 @@ void StructureStudioView::drawRotateHandle(QPainter &p) const
     const RotateHandle h = rotateHandle();
     if (h.mode == RotateHandle::None)
         return;
-    const QColor accent(255, 184, 64);
+    const QColor accent = roomInk(QColor(255, 184, 64));
     const bool active = (m_rotate.mode != RotateHandle::None) || m_hoverKnob;
 
     p.save();
@@ -10204,6 +10440,23 @@ QVector3D StructureStudioView::axisWorldPoint(bool useB, double val) const
                              : QVector3D(v, 0, 0);
 }
 
+double StructureStudioView::rulerStepMetres()
+{
+    return MeasurementUnits::isImperial(MeasurementUnits::preferredLength()) ? 0.3048 : 1.0;
+}
+
+QString StructureStudioView::rulerUnitSymbol()
+{
+    return MeasurementUnits::symbol(MeasurementUnits::preferredLength());
+}
+
+QString StructureStudioView::rulerTickText(int k)
+{
+    const double v = double(k) * rulerStepMetres() * 1000.0
+                     / MeasurementUnits::mmPer(MeasurementUnits::preferredLength());
+    return QString::number(qRound(v));
+}
+
 void StructureStudioView::drawRulers(QPainter &p) const
 {
     /* The tick rulers measure ONE world axis along each screen edge, which only
@@ -10218,11 +10471,11 @@ void StructureStudioView::drawRulers(QPainter &p) const
     // Match the main-window ruler bars: dark band, 9px font, a number at every
     // sensibly-spaced unit, blue axis label, blue cursor.
     /* A tick a foot apart for feet or inches (Settings > Units), else a
-       metre; the ruler names that unit. Readings beside it are in the
-       preferred unit itself. */
-    const bool feet = MeasurementUnits::isImperial(MeasurementUnits::preferredLength());
-    const QString sfx = MeasurementUnits::symbol(feet ? MeasurementUnits::Feet : MeasurementUnits::Metres);
-    const double stepM = feet ? 0.3048 : 1.0;        // one ruler unit, in metres
+       metre; the numbers and the name are in the preferred unit itself,
+       as the readings beside them are (a millimetre show read "m" and
+       1, 2 beside fields in mm). */
+    const QString sfx = rulerUnitSymbol();
+    const double stepM = rulerStepMetres();          // one ruler unit, in metres
     const double pxPerUnit = stepM * m_scale;        // its width in pixels
     // Choose a label interval that keeps ~34 px between numbers.
     int lblEvery = 1;
@@ -10230,7 +10483,7 @@ void StructureStudioView::drawRulers(QPainter &p) const
         { lblEvery = cand; if (cand * pxPerUnit >= 34.0) break; }
 
     const QColor band(26, 26, 26), edge(60, 60, 60);
-    const QColor tickCol(150, 150, 150), textCol(190, 190, 190), axisCol(120, 160, 220);
+    const QColor tickCol(150, 150, 150), textCol(190, 190, 190), axisCol = roomInk(QColor(120, 160, 220));
     const double GW = 34.0, GH = 22.0;
     QFont f = p.font(); f.setPixelSize(9); p.setFont(f);
 
@@ -10248,7 +10501,7 @@ void StructureStudioView::drawRulers(QPainter &p) const
             if (k % lblEvery == 0)
             {
                 p.setPen(textCol);
-                p.drawText(QRectF(0, sy - 8, GW - 8, 16), Qt::AlignRight | Qt::AlignVCenter, QString::number(k));
+                p.drawText(QRectF(0, sy - 8, GW - 8, 16), Qt::AlignRight | Qt::AlignVCenter, rulerTickText(k));
             }
         }
         p.setPen(axisCol); p.drawText(QRectF(2, 1, GW - 2, 12), Qt::AlignLeft | Qt::AlignTop, sfx);
@@ -10256,7 +10509,7 @@ void StructureStudioView::drawRulers(QPainter &p) const
         if (topZ > 0.01)
         {
             const double sy = w2s(axisWorldPoint(!(m_rotation & 1), topZ)).y();
-            const QColor mk(80, 170, 255);   // same blue as the main-window ruler cursor
+            const QColor mk = roomInk(QColor(80, 170, 255));   // same blue as the main-window ruler cursor
             p.setPen(QPen(mk, 1.0));          // full-width guide line at the max height
             p.drawLine(QPointF(GW, sy), QPointF(width(), sy));
             p.setBrush(mk);
@@ -10275,18 +10528,23 @@ void StructureStudioView::drawRulers(QPainter &p) const
     const double by = height() - GH;
     p.fillRect(QRectF(0, by, width(), GH), band);
     p.setPen(edge); p.drawLine(QPointF(0, by), QPointF(width(), by));
+    /* No number under the unit's name in the corner: "1000" in a
+       millimetre show ran into "↔ mm". */
+    const QFontMetricsF rfm(p.font());
+    const double nameRight = m_fromBehind ? 0.0
+                           : GW + 3 + rfm.horizontalAdvance(QString("↔ %1").arg(sfx)) + 4;
     for (int k = -200; k <= 200; ++k)
     {
         const double aVal = centreA + k * stepM;
         const double sx = w2s(axisWorldPoint(m_rotation & 1, aVal)).x();
         if (sx < GW || sx > width() + 20) continue;
-        p.setPen((k == 0) ? QPen(QColor(0, 190, 255), 1.2) : QPen(tickCol, 1.0));
+        p.setPen((k == 0) ? QPen(roomInk(QColor(0, 190, 255)), 1.2) : QPen(tickCol, 1.0));
         p.drawLine(QPointF(sx, by), QPointF(sx, by + 6));
-        if (k % lblEvery == 0)
+        const QString tickText = (k == 0 && fromCl) ? QStringLiteral("CL") : rulerTickText(qAbs(k));
+        if (k % lblEvery == 0 && sx - rfm.horizontalAdvance(tickText) / 2.0 >= nameRight)
         {
-            p.setPen((k == 0) ? QColor(0, 190, 255) : textCol);
-            p.drawText(QRectF(sx - 16, by + 6, 32, 14), Qt::AlignHCenter | Qt::AlignVCenter,
-                       (k == 0 && fromCl) ? QStringLiteral("CL") : QString::number(qAbs(k)));
+            p.setPen((k == 0) ? roomInk(QColor(0, 190, 255)) : textCol);
+            p.drawText(QRectF(sx - 16, by + 6, 32, 14), Qt::AlignHCenter | Qt::AlignVCenter, tickText);
         }
     }
     /* From behind, the numbers still count out from the structure's centre
@@ -10307,14 +10565,14 @@ void StructureStudioView::drawRulers(QPainter &p) const
     // Cursor marker (blue, like the main window) + selected-fixture marker (green).
     if (m_hasCursor)
     {
-        p.setPen(QPen(QColor(80, 170, 255), 1.0));
+        p.setPen(QPen(roomInk(QColor(80, 170, 255)), 1.0));
         if (vert) p.drawLine(QPointF(0, m_cursorPx.y()), QPointF(GW, m_cursorPx.y()));
         p.drawLine(QPointF(m_cursorPx.x(), by), QPointF(m_cursorPx.x(), height()));
     }
     if (!m_highlight.isEmpty())
     {
         const QPointF s = w2s(fixtureCentre(*m_highlight.begin()));
-        p.setPen(QPen(QColor(120, 220, 140), 1.0)); p.setBrush(QColor(120, 220, 140));
+        p.setPen(QPen(selectionInk(), 1.0)); p.setBrush(selectionInk());
         if (vert) { QPolygonF t; t << QPointF(GW + 1, s.y()) << QPointF(GW + 7, s.y() - 4) << QPointF(GW + 7, s.y() + 4); p.drawPolygon(t); }
         QPolygonF t2; t2 << QPointF(s.x(), by) << QPointF(s.x() - 4, by + 7) << QPointF(s.x() + 4, by + 7); p.drawPolygon(t2);
     }
@@ -10426,7 +10684,7 @@ QString StructureStudioView::cursorReadoutText(const QPointF &px) const
 void StructureStudioView::drawCursorReadout(QPainter &p) const
 {
     if (!m_hasCursor) return;
-    p.setPen(QPen(QColor(0, 190, 255, 110), 0.8, Qt::DashLine));
+    p.setPen(QPen(roomInk(QColor(0, 190, 255, 110)), 0.8, Qt::DashLine));
     p.drawLine(QPointF(0, m_cursorPx.y()), QPointF(width(), m_cursorPx.y()));
     p.drawLine(QPointF(m_cursorPx.x(), 0), QPointF(m_cursorPx.x(), height()));
 
@@ -10487,7 +10745,7 @@ void StructureStudioView::drawAxisTripod(QPainter &p) const
         if (l < 1e-6)
             continue;                       // dead-on into the screen
         v = QPointF(v.x() / l * len, v.y() / l * len);
-        p.setPen(QPen(ax.col, 1.4));
+        p.setPen(QPen(roomInk(ax.col), 1.4));
         p.drawLine(o, o + v);
         p.drawText(QRectF(o.x() + v.x() * 1.28 - 12, o.y() + v.y() * 1.28 - 7, 24, 14),
                    Qt::AlignCenter, QString::fromLatin1(ax.name));
@@ -10543,7 +10801,7 @@ void StructureStudioView::drawOrientationLabels(QPainter &p) const
                       qMax(1.0, height() - GH - 8));
 
     QFont f = p.font(); f.setPixelSize(9); p.setFont(f);
-    p.setPen(QColor(120, 160, 220, 190));      // the rulers' axis blue
+    p.setPen(roomInk(QColor(120, 160, 220, 190)));      // the rulers' axis blue
 
     /* Each label in the middle of its edge -- unless a measurement is drawn
        there: the height ruler's "max H" callout, a tower's height dimension
@@ -10846,6 +11104,9 @@ void StructureStudioView::paintEvent(QPaintEvent *)
     ++m_paintCount;
     m_callouts.clear();
     m_edgeLabels.clear();
+    m_nameLabels.clear();
+    m_nameTaken.clear();
+    m_nameCandidates.clear();
     /* The frame budget. While values change fast (a value-driven frame close
        on the last one) the rig is drawn without supersampling -- a third of
        the work -- and one full-quality frame follows when they stop. Still
@@ -10983,11 +11244,16 @@ void StructureStudioView::paintEvent(QPaintEvent *)
     drawUnsavedMarks(p);
     /* The rulers are read over the rig, so they go over it: painted before
        the geometry, a deck or truss reaching the edge covered them. */
-    drawRulers(p);
-    drawCursorReadout(p);
-    drawDimensions(p);   // selected fixture's own W/H, or the structure's
+    if (m_decorations)
+    {
+        drawRulers(p);
+        drawCursorReadout(p);
+        drawDimensions(p);   // selected fixture's own W/H, or the structure's
+    }
 
     // Plane badge.
+    if (m_decorations)
+    {
     p.setPen(QColor(160, 164, 175));
     // One entry per Plane -- adding Angled to the enum without adding it here
     // read off the end of the array.
@@ -10998,6 +11264,7 @@ void StructureStudioView::paintEvent(QPaintEvent *)
                : m_fromBehind      ? tr("2D — %1, looking downstage").arg(names[idx])
                                    : tr("2D — %1").arg(names[idx]));
     drawOrientationLabels(p);
+    }
 
     /* Never ask for frames faster than we can draw them.
      *
@@ -11152,6 +11419,30 @@ void StructureStudioView::mousePressEvent(QMouseEvent *e)
     {
         m_panning = true;
         m_panLast = e->pos();
+        return;
+    }
+    if (m_lookOnly)
+    {
+        // Camera only: a press on a fixture is a pick, anywhere else it swings
+        // or pans the view. Nothing is selected, dragged or cleared.
+        if (e->button() == Qt::LeftButton)
+        {
+            m_lookPick = hitTestFixture(e->pos());
+            if (m_lookPick != Fixture::invalidId())
+                return;
+            if (m_plane == Angled)
+            {
+                m_orbiting = true;
+                m_orbitLast = e->pos();
+                setCursor(AppUtil::nativeCursorShape(Qt::SizeAllCursor, true));
+            }
+            else
+            {
+                m_panning = true;
+                m_panLast = e->pos();
+                setCursor(Qt::ClosedHandCursor);
+            }
+        }
         return;
     }
     if (e->button() == Qt::LeftButton)
@@ -11450,9 +11741,19 @@ void StructureStudioView::leaveEvent(QEvent *)
     update();
 }
 
-void StructureStudioView::mouseReleaseEvent(QMouseEvent *)
+void StructureStudioView::mouseReleaseEvent(QMouseEvent *e)
 {
     rigMayHaveMoved();
+    if (m_lookOnly)
+    {
+        const quint32 pick = m_lookPick;
+        m_lookPick = UINT_MAX;
+        m_orbiting = m_panning = false;
+        setCursor(Qt::ArrowCursor);
+        if (pick != Fixture::invalidId() && pick != UINT_MAX && hitTestFixture(e->pos()) == pick)
+            emit fixturePicked(pick);
+        return;
+    }
     if (m_orbiting)
     {
         m_orbiting = false;
@@ -12143,7 +12444,7 @@ void StructureStudioView::drawLanternSolid(QPainter &p, const QVector3D corner[8
             }
         }
         if (!tag.isEmpty())
-            emitLabel(QPointF(c.x() + r + 4, c.y() + r + 10), z, tag, QColor(230, 200, 120), p);
+            emitLabel(QPointF(c.x() + r + 4, c.y() + r + 10), z, tag, roomInk(QColor(230, 200, 120)), p);
         return;
     }
 
@@ -12186,5 +12487,5 @@ void StructureStudioView::drawLanternSolid(QPainter &p, const QVector3D corner[8
         }
     }
     if (!tag.isEmpty())
-        emitLabel(QPointF(c.x() + r + 4, c.y() + r + 10), z, tag, QColor(230, 200, 120), p);
+        emitLabel(QPointF(c.x() + r + 4, c.y() + r + 10), z, tag, roomInk(QColor(230, 200, 120)), p);
 }

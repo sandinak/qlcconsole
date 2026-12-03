@@ -207,6 +207,12 @@ public:
     static WorkspaceView workspaceViewFromKey(const QString &key, bool *ok = nullptr);
     /** What the View menu calls @p view. */
     static QString workspaceViewName(WorkspaceView view);
+    /** Stop All's key (the panic, one ALL OFF path: ShowControl::allOff()).
+     *  ⌘⇧Esc on a Mac; never Ctrl+Shift+Esc on Windows, where it opens the
+     *  Task Manager (and on Linux desktops that copy it): Ctrl+Shift+Backspace
+     *  there. @p mac picks the Mac's; stopAllShortcut() is this computer's. */
+    static QKeySequence stopAllShortcut(bool mac);
+    static QKeySequence stopAllShortcut();
     /** A show saved without a view: Classic for an old QLC+ show (no Show
      *  Tree, not saved by qlcconsole), else qlcconsole. */
     WorkspaceView defaultViewForLoadedShow() const;
@@ -232,6 +238,16 @@ public:
     /** What tab @p label reads as in the current view ("Inputs/Outputs" for
      *  Connections in Classic QLC+); its identity stays @p label. */
     QString tabDisplayLabel(const QString &label) const;
+    /** What tab @p label holds, in a person's words ("cue lists, cues and
+     *  hits"); empty when its name says it already. Board Q266: "Show Tree"
+     *  names the widget's shape, not the job, so the tab's tooltip and its
+     *  Window entry say what is in it -- where someone looking for "cues"
+     *  looks. No rename, and no new menu item. */
+    QString tabAside(const QString &label) const;
+    /** The tooltip tab @p label wears: its name in full, plus what is in it
+     *  when the name doesn't say ("Show Tree: your cue lists, cues and
+     *  hits"). What applyTabLabelMode() sets, so a test can ask for it. */
+    QString tabToolTipText(const QString &label) const;
     /** A quiet line above the tabs: @p text, with a button @p buttonText
      *  running @p action when given; × puts it away. */
     void showViewNotice(const QString &text, const QString &buttonText = QString(),
@@ -239,6 +255,11 @@ public:
                         const QString &button2Text = QString(),
                         const std::function<void()> &action2 = nullptr);
     void hideViewNotice();
+    /** Quitting with a game controller still stuck being opened (the HID
+     *  plugin's openingCount()): logged, and one line on the status bar --
+     *  the app may not finish quitting until the computer restarts. Never
+     *  waits or asks; false when nothing is stuck. */
+    bool noteStuckControllersAtQuit();
     /** A device input came or went (InputDeviceNotices): the notice line,
      *  amber while @p warning; a plain one puts itself away after a while. */
     void showInputDeviceNotice(const QString &text, bool warning);
@@ -274,6 +295,13 @@ public:
     bool runCommand(const ShowControl::Request &request, ShowControl::Route route);
     /** The notice runCommand() shows when it held something. */
     static QString heldForRunText();
+    /** The double-GO guard's window, ms, this computer's (Settings ▸
+     *  General ▸ Show Controls): ShowControl::defaultGoGuardMs() unless
+     *  set; 0 is off. setGoGuardMs() keeps it and hands it to the show's
+     *  ShowControl (its rules at ShowControl::run()). */
+    static QString goGuardSettingKey();
+    static int goGuardMs();
+    void setGoGuardMs(int ms);
     /** Blind's tooltip in Design (the mute). */
     static QString blindDesignTip();
     /** RC8: as a show opens, when any fixture is drawn from the show's own
@@ -286,6 +314,18 @@ private:
     /** The current view's tabs, in order, with Functions in or out by
      *  setFunctionsWindowShown(). */
     QStringList effectiveViewTabs() const;
+    /** Language-independent names of Everything's tabs, as a show stores them. */
+    static QStringList tabKeys();
+    /** Run and Connections can't be hidden (Q262). */
+    static bool tabIsRequired(const QString &label);
+    void closeOpenedTab(int index);
+    /** View ▸ Workspace ▸ Tabs & Features… (Q262, Q293). */
+    void slotChooseTabs();
+    /** The show's features (ShowFeatures) put on the window: chips, menu
+     *  items, and the tabs' own surfaces told to look again. */
+    void applyShowFeatures();
+    /** The four optional chips shown or hidden by footerChipWanted(). */
+    void applyFooterChips();
     /** Put the tab bar in step with the view: its tabs in its order, the
      *  rest put away (or left in their own windows). */
     void applyWorkspaceTabs();
@@ -295,6 +335,11 @@ private:
     void applyClassicChrome();
     /** Whether @p label is a tab of the current view. */
     bool tabInView(const QString &label) const;
+public:
+    /** The show's own tab set, empty for the view's default (View ▸ Tabs…). */
+    QStringList customTabs() const;
+    void setCustomTabs(const QStringList &tabs, bool markModified = true);
+private:
     /** Where @p label goes in the tab bar now: after the docked tabs that
      *  come before it in the current view. */
     int tabInsertIndex(const QString &label) const;
@@ -354,11 +399,21 @@ public:
     /** Every theme and its name, in the order Settings ▸ Appearance lists them. */
     static QList<QPair<int, QString> > themeChoices();
 
-    /** The footer's optional chips (Settings ▸ Appearance), each shown or
-     *  hidden for this computer (QSettings workspace/showFooter*). */
+    /** The footer's optional chips, each shown or hidden for this computer
+     *  (QSettings workspace/showFooter*): set by a right-click on the footer
+     *  (footerChipMenu()) or in Settings ▸ Appearance -- one setting, so the
+     *  two never disagree. */
     enum FooterChip { FooterLoad, FooterPower, FooterGrandMaster, FooterSpeedMasters };
     bool footerChipShown(FooterChip chip) const;
     void setFooterChipShown(FooterChip chip, bool on);
+    /** The show's feature behind a chip (board Q293): off, the chip is not
+     *  shown whatever this computer's setting. */
+    static int footerChipFeature(FooterChip chip);
+    /** Shown on this computer and its feature on for the open show. */
+    bool footerChipWanted(FooterChip chip) const;
+    /** The footer's right-click: a tick for each chip, and Tabs &
+     *  Features…. Opened at @p globalPos when @p exec. */
+    class QMenu *footerChipMenu(const QPoint &globalPos, bool exec = true);
     /** The speed masters' beat (SpeedMastersFooter's settings) read again. */
     void reloadFooterBeatOptions();
 
@@ -632,6 +687,11 @@ public:
      *  while one is on (a cue playing it or the Workbench's), hidden
      *  otherwise (docs/features/stage-targets.md). */
     QLabel *followChip() const { return m_statusFollowLabel; }
+    /** The footer chip "Testing channels: N held" (Connections' Test mode);
+     *  hidden while Test is off. */
+    QToolButton *testChannelsChip() const { return m_statusTestChip; }
+    /** The footer's chip for this computer's desk (DeskChip). */
+    class DeskChip *deskChip() const { return m_statusDeskChip; }
     /** The game controller's role, beside it: "Pad: Run", "Pad: ARMED",
      *  "Pad: Walk" while the Run role is on (as the Run tab's Pad: button
      *  says), hidden in Tools (docs/features/show-control.md). */
@@ -639,6 +699,9 @@ public:
     /** Show Review's Fix: a finding's jump kind and ids to the view it is
      *  fixed in (a Show Tree cue, Functions, Fixtures, the plot, Build). */
     bool reviewJump(QWidget *parent, const QString &jump, const QVariantList &data);
+    /** MOV-14's fix ("panturn"): Centre the pan on the stage for those
+     *  heads, after saying what changes (one undo step). */
+    bool centrePansFromReview(QWidget *parent, const QVariantList &data);
 private:
     /** The Teaching chip's menu */
     void showTeachingMenu();
@@ -679,6 +742,9 @@ public slots:
     void slotControlBlackout();
     /** Toggle global Blind (output inhibit) from the main toolbar. */
     void slotControlBlind(bool checked);
+    /** The Blind button pressed (a control surface's too): one rule -- a
+     *  mute in Design, the Blind view in Operate (slotControlBlind()) */
+    void toggleBlind();
     void slotBlackoutChanged(bool state);
     /** Show/hide the global Blind (output-inhibited) status-bar chip. */
     void slotOutputInhibitedChanged(bool state);
@@ -710,6 +776,9 @@ private:
     QTimer *m_blindViewTimer = nullptr;
     /** The cue in edit's effects, off the stage (engine/src/blindeffects.h). */
     BlindEffects *m_blindEffects = nullptr;
+    /** Which cue each list was on, for the Run tab's offer after a crash
+     *  (engine/src/cueresume.h); the Doc's, made with it. */
+    class CueResume *m_cueResume = nullptr;
     QTimer *m_blindMotionTimer = nullptr;
     QElapsedTimer m_blindMotionClock;
     /** The cue in edit's levels, without its effects, and any override hit live over them (blindLevels()). */
@@ -742,7 +811,6 @@ public slots:
     void slotClearLastLook();
     void slotControlPanic();
     void slotFadeAndStopAll();
-    void slotRunningFunctionsChanged();
     void slotDumpDmxIntoFunction();
     void slotFunctionLiveEdit();
     void slotLiveEditVirtualConsole();
@@ -821,6 +889,10 @@ private:
     void openContextWindow(QWidget *context, const QString &tabLabel);
     QList<QWidget *> m_parkedContexts;      ///< views with no tab (parkContext())
     bool m_functionsWindowShown = false;    ///< setFunctionsWindowShown()
+    QStringList m_customTabs;               ///< View ▸ Tabs…: the show's own set (empty: the view's)
+    QStringList m_openTabs;                 ///< opened on demand, closable (Simple Desk)
+    QAction *m_chooseTabsAction = nullptr;
+    QAction *m_venueAction = nullptr;       ///< View ▸ Venue… (hidden with Venues off)
 public slots:
     void slotReattachContext();
 
@@ -1131,6 +1203,9 @@ private:
     bool m_autosaveEnabled;
     int m_autosaveInterval;  // in minutes
     QString m_lastAutosaveTime;
+    /** Why the last autosave failed, until the next one or a save; empty
+     *  when it didn't (Before the House Opens reads it) */
+    QString m_autosaveFailure;
 
     /*********************************************************************
      * Status Bar
@@ -1239,6 +1314,11 @@ private:
      *  has none set or the check is off/lifted. Click opens the setting. */
     QLabel* m_statusRigNetLabel = nullptr;
     void updateRigNetworkFooter();
+    /** Show only (Output Rules): "Lasers held: Design" while the Show-only
+     *  fixtures are held at their safe value -- amber, never silent; hidden
+     *  in Operate or with none. A click opens their Output Rules. */
+    QLabel *m_statusShowOnlyLabel = nullptr;
+    void updateShowOnlyFooter();
     /** The venue chip (board Q150): "Venue: Lincoln HS" or "Set Venue…",
      *  amber with a count when the venue clashes; a click opens the venue
      *  menu. Always there in the qlcconsole and Everything views; in Classic
@@ -1253,6 +1333,7 @@ private:
     bool m_teachingNoticeShown = false;     //!< the Operate notice, once per show
     bool m_teachingOperateAnswered = false; //!< "Operate in Teaching Mode", once per show
     bool m_unattendedOperate = false;       //!< slotModeOperate() from startInOperate()
+    bool m_preshowOffered = false;          //!< Before the House Opens, offered once a session
 public:
     void updateVenueFooter();
     /** The chip's text while it is shown, else empty. */
@@ -1279,6 +1360,11 @@ private:
      *  show right now -- Park, Highlight, Hold at end, Focus mode, Blind --
      *  and a click clears them all. Hidden when nothing is. */
     class QToolButton* m_statusOverridesChip = nullptr;
+    /** "Testing channels: N held": Test mode on Connections' DMX map is on
+     *  (hidden otherwise); a click turns it off. */
+    class QToolButton* m_statusTestChip = nullptr;
+    class DeskChip* m_statusDeskChip = nullptr;
+    void updateTestChip();
     class QTimer* m_overridesPoll = nullptr;
     /** Compact footer Grand Master fader — GM previously lived only inside
      *  the Virtual Console tab, unlike its safety-tier siblings (Blackout,
@@ -1289,6 +1375,11 @@ private:
     /** The GM label+slider+value's shared container — toggled as one unit
      *  by m_showFooterGM, same pattern as Load/Power below. */
     QWidget* m_statusGrandMasterBox = nullptr;
+    /** "GM 30%", "Speed 1 ×0.50": a master held away from neutral while its
+     *  chip is put away (the show's feature off, or the footer setting) --
+     *  a live state is never hidden (Q293). */
+    QLabel* m_statusMastersHeldLabel = nullptr;
+    void updateMastersHeldChip();
     /** The Pad chip leaves out what RT fires (the Run tab still says it):
      *  with it, a narrow footer squeezed the Grand Master out. */
     bool m_padChipShort = false;

@@ -5,7 +5,13 @@
   Licensed under the Apache License, Version 2.0 (the "License");
 */
 
+#include <QStatusBar>
+#include <QTimer>
+
 #include "pmjoverlay.h"
+#include "controlowners.h"
+#include "controlmap.h"
+#include "deskrecord.h"
 #include "doc.h"
 #include "inputoutputmap.h"
 #include "inputpatch.h"
@@ -19,6 +25,11 @@
 #include "fixture.h"
 #include "fixturegroup.h"
 #include "qlcchannel.h"
+#include "showcontrol.h"
+#include "showtreecontroller.h"
+#include "mastertimer.h"
+#include "cuerunner.h"
+#include "chaser.h"
 
 const QString PMJOverlay::deviceId = QStringLiteral("PMJ Black 1");
 
@@ -59,6 +70,8 @@ const PmjControl kPmjControls[] = {
     { 32781, "Enc 3",  CS::Kind::Encoder, false, CS::Role(CS::RoleType::Param, 3) },
     { 32782, "Enc 4",  CS::Kind::Encoder, false, CS::Role(CS::RoleType::Param, 4) },
 
+    // Go and Back are the Run tab's GO and Back (CueRunner::runTabCommand()),
+    // unless the show has learned a trigger on them (showOwns()).
     { 32896, "Go",         CS::Kind::Button, true, CS::Role(CS::RoleType::Transport, CS::Go) },
     { 32907, "Back",       CS::Kind::Button, true, CS::Role(CS::RoleType::Transport, CS::Back) },
     { 32932, "Left",       CS::Kind::Button, true, CS::Role(CS::RoleType::Transport, CS::Left) },
@@ -138,6 +151,13 @@ const PmjControl kPmjControls[] = {
 // accidentally sets a control blinking.
 const int kSteadyLevels[] = { 0, 15, 31, 47, 63, 79, 95, 111, 127 };
 
+// The profile's own lamp levels for Go and Back (PMJ-Black-1.qxi,
+// <Feedback LowerValue="15" UpperValue="127"/>): dim, and lit.
+const int kProfileDim = 15;
+const int kProfileLit = 127;
+const quint32 kGoChannel = 32896;
+const quint32 kBackChannel = 32907;
+
 int snapToSteadyLevel(int level)
 {
     int best = kSteadyLevels[0];
@@ -156,6 +176,35 @@ int snapToSteadyLevel(int level)
 
 } // namespace
 
+QString PMJOverlay::controlName(quint32 channel)
+{
+    for (const PmjControl &pc : kPmjControls)
+        if (pc.channel == channel)
+            return QString::fromLatin1(pc.name);
+    return QString();
+}
+
+QList<quint32> PMJOverlay::controlChannels()
+{
+    /* Only the controls slotRoleActivated() acts on: a button with no role
+       (Favorites, the Down row), the transport and the encoders past pan
+       and tilt are free for a trigger or the stop (control-surfaces.md,
+       "Check it on the real device" 6-7). Go and Back GO and Back the Run
+       tab's list only while the show has learned nothing on them
+       (showOwns()): a trigger learned there is theirs instead. */
+    QList<quint32> out;
+    for (const PmjControl &pc : kPmjControls)
+    {
+        const ControlSurface::RoleType t = pc.role.type;
+        if (t == ControlSurface::RoleType::None || t == ControlSurface::RoleType::Transport)
+            continue;
+        if (t == ControlSurface::RoleType::Param && pc.role.index > 2)
+            continue;
+        out << pc.channel;
+    }
+    return out;
+}
+
 PMJOverlay::PMJOverlay(Doc *doc, ControlSurfaceEngine *engine, App *app, QObject *parent)
     : QObject(parent)
     , m_doc(doc)
@@ -168,10 +217,20 @@ PMJOverlay::PMJOverlay(Doc *doc, ControlSurfaceEngine *engine, App *app, QObject
 
     registerDevice();
 
-    connect(m_doc->inputOutputMap(), SIGNAL(inputValueChanged(quint32,quint32,uchar,QString)),
+    /* A show listener (Q309): never a control this computer's desk has,
+       so a desk role on a PMJ control is not also the overlay's. */
+    connect(m_doc->inputOutputMap(), SIGNAL(showInputValueChanged(quint32,quint32,uchar,QString)),
             this, SLOT(slotInputValueChanged(quint32,quint32,uchar,QString)));
     connect(m_engine, &ControlSurfaceEngine::roleActivated,
             this, &PMJOverlay::slotRoleActivated);
+
+    // The board is found by its patch: follow a (re)patch and a profile change.
+    auto rescan = [this]() {
+        findKnownUniverse();
+        m_engine->refreshDevice(deviceId);
+    };
+    connect(m_doc->inputOutputMap(), &InputOutputMap::inputPatchChanged, this, rescan);
+    connect(m_doc->inputOutputMap(), &InputOutputMap::profileChanged, this, rescan);
 
     connect(m_doc->inputOutputMap(), &InputOutputMap::blackoutChanged,
             this, &PMJOverlay::slotBlackoutChanged);
@@ -179,8 +238,45 @@ PMJOverlay::PMJOverlay(Doc *doc, ControlSurfaceEngine *engine, App *app, QObject
             this, &PMJOverlay::slotOutputInhibitedChanged);
     connect(m_doc->inputOutputMap(), &InputOutputMap::grandMasterValueChanged,
             this, &PMJOverlay::slotGrandMasterValueChanged);
+    // A key the show learns or lets go of changes who lights it.
+    connect(m_doc->controlMap(), &ControlMap::bindingsChanged,
+            this, [this]() { m_engine->refreshDevice(deviceId); });
+    // ...and one this computer's desk takes or lets go of.
+    if (m_doc->deskRecord() != nullptr)
+        connect(m_doc->deskRecord(), &DeskRecord::changed,
+                this, [this]() { m_engine->refreshDevice(deviceId); });
+    /* The board went away or came back: a Go or Back it held never lets
+       go, so its next press is a press (the dump guard judges it). */
+    auto forgetHeld = [this](quint32 universe) {
+        if (int(universe) == m_universe)
+            m_transportDown.clear();
+    };
+    connect(m_doc->inputOutputMap(), &InputOutputMap::inputDeviceConnected, this, forgetHeld);
+    connect(m_doc->inputOutputMap(), &InputOutputMap::inputDeviceDisconnected, this, forgetHeld);
     connect(m_doc->programmer(), &ProgrammerController::programmerSelectionChanged,
             this, [this]() { m_engine->refreshDevice(deviceId); });
+
+    /* Go and Back light on what the Run tab's GO and Back can do now
+       (CueRunner::canGo() / canBack()): follow every GO, stop, list change
+       and mode change -- once per turn of the event loop, and only when one
+       of the two lamps changed (scheduleTransportLamps()). Queued: a GO can
+       arrive on a plugin's thread, a function start on the MasterTimer's. */
+    ShowControl *sc = m_doc->showControl();
+    connect(sc, &ShowControl::cueTaken, this, &PMJOverlay::scheduleTransportLamps, Qt::QueuedConnection);
+    connect(sc, &ShowControl::cueListStopped, this, &PMJOverlay::scheduleTransportLamps, Qt::QueuedConnection);
+    connect(sc, &ShowControl::commandHandled, this, &PMJOverlay::scheduleTransportLamps, Qt::QueuedConnection);
+    connect(sc, &ShowControl::mainCueListChanged, this, &PMJOverlay::scheduleTransportLamps, Qt::QueuedConnection);
+    connect(m_doc->controlMap(), &ControlMap::runTabListChanged, this, &PMJOverlay::scheduleTransportLamps);
+    connect(m_doc, &Doc::modeChanged, this, &PMJOverlay::scheduleTransportLamps);
+    if (m_doc->showTree() != nullptr)
+        connect(m_doc->showTree(), &ShowTreeController::changed, this, &PMJOverlay::scheduleTransportLamps);
+    if (m_doc->masterTimer() != nullptr)
+    {
+        connect(m_doc->masterTimer(), &MasterTimer::functionStarted, this,
+                &PMJOverlay::scheduleTransportLamps, Qt::QueuedConnection);
+        connect(m_doc->masterTimer(), &MasterTimer::functionStopped, this,
+                &PMJOverlay::scheduleTransportLamps, Qt::QueuedConnection);
+    }
 
     /* The workspace is loaded AFTER App::startup() builds this overlay (see
        main.cpp), so at this point no universe has an input patch yet and the
@@ -197,25 +293,48 @@ PMJOverlay::PMJOverlay(Doc *doc, ControlSurfaceEngine *engine, App *app, QObject
     m_engine->refreshDevice(deviceId);
 }
 
+bool PMJOverlay::isPmjUniverse(quint32 universe) const
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    Universe *u = iom == nullptr ? nullptr : iom->universe(universe);
+    InputPatch *patch = u == nullptr ? nullptr : u->inputPatch();
+    return patch != nullptr && patch->profileName().compare(deviceId, Qt::CaseInsensitive) == 0;
+}
+
+bool PMJOverlay::refuseInOperate(bool encoder)
+{
+    // The Encoder bank's rule (EncoderBank::operateRefuses()): in Operate the
+    // controls do not edit a palette, and say so, not more than once a second.
+    if (m_doc->mode() != Doc::Operate)
+        return false;
+    QElapsedTimer &at = m_refusedAt[encoder ? 1 : 0];
+    if (!at.isValid() || at.elapsed() >= 1000)
+    {
+        at.start();
+        m_lastRefusal = encoder ? tr("Encoders are off in Operate -- switch to Design to edit.")
+                                : tr("Faders are off in Operate -- switch to Design to edit.");
+        m_app->statusBar()->showMessage(m_lastRefusal, 6000);
+        emit refused(m_lastRefusal);
+    }
+    return true;
+}
+
 void PMJOverlay::findKnownUniverse()
 {
-    // So the board lights up on connect/launch instead of staying dark until
-    // the user presses something first (slotInputValueChanged() also learns
-    // this from real traffic, as a fallback for patching the board AFTER
-    // startup, or a re-patch to a different universe mid-session).
+    m_warnedSecond.clear();
+    // The board is the universe whose input patch names the PMJ Black 1
+    // profile, and only that one: input from any other universe is not
+    // the PMJ's, whatever its channel numbers.
     InputOutputMap *iom = m_doc->inputOutputMap();
     for (quint32 u = 0; u < iom->universesCount(); u++)
     {
-        Universe *universe = iom->universe(u);
-        if (universe == nullptr)
-            continue;
-        InputPatch *patch = universe->inputPatch();
-        if (patch != nullptr && patch->profileName().compare(deviceId, Qt::CaseInsensitive) == 0)
+        if (isPmjUniverse(u))
         {
             m_universe = int(u);
             return;
         }
     }
+    m_universe = -1;
 }
 
 PMJOverlay::~PMJOverlay()
@@ -305,6 +424,39 @@ void PMJOverlay::registerDevice()
     dev.ledSink = [this](const ControlSurface::Control &control, int level) {
         sendLed(control, level);
     };
+    /* One lamp writer per control: a key the show has learned (a GO, a hit,
+       the stop on Favorites or a Down key) is lit by the Control Map, never
+       sent dark by the board's next refresh (a Grand Master move used to
+       blank it). */
+    /* This computer's desk's STOP, GO and Back too: the Control Map lights
+       them (ControlMap::deskLamps()), with the show's stop's and GO's rules. */
+    dev.lampsTakenElsewhere = [this]() {
+        QSet<int> taken;
+        if (m_universe < 0)
+            return taken;
+        const QSet<quint32> show = ControlOwners::showControls(m_doc, quint32(m_universe));
+        const DeskRecord *desk = m_doc->deskRecord();
+        for (auto it = m_ledChannel.constBegin(); it != m_ledChannel.constEnd(); ++it)
+            if (show.contains(it.value())
+                || (desk != nullptr && desk->isDeskControl(quint32(m_universe), it.value())))
+                taken.insert(it.key());
+        return taken;
+    };
+
+    /* Go and Back at the profile's own levels: lit (127) when the Run tab's
+       GO or Back would do something, dim (15) when there is a list but
+       nothing to GO or go back to. */
+    dev.levelOf = [](const ControlSurface::Role &role, ControlSurface::State st) {
+        if (role.type != ControlSurface::RoleType::Transport
+            || (role.index != ControlSurface::Go && role.index != ControlSurface::Back))
+            return -1;
+        switch (st)
+        {
+            case ControlSurface::State::Empty:  return 0;
+            case ControlSurface::State::Valid:  return kProfileDim;
+            default:                            return kProfileLit;
+        }
+    };
 
     m_engine->registerDevice(dev);
     m_engine->setStateProvider([this](const ControlSurface::Role &role) {
@@ -330,27 +482,41 @@ void PMJOverlay::sendLed(const ControlSurface::Control &control, int level)
 void PMJOverlay::slotInputValueChanged(quint32 universe, quint32 channel, uchar value, const QString &key)
 {
     Q_UNUSED(key)
+    // Only the universe patched with the PMJ Black 1 profile is the board.
+    // Any other controller sending ch 9 CC 0 (or any note) is not it, and
+    // this never moves to another universe on traffic (CS1, F4).
+    if (m_universe < 0 || !isPmjUniverse(quint32(m_universe)))
+    {
+        findKnownUniverse();
+        if (m_universe >= 0)
+            m_engine->refreshDevice(deviceId);
+    }
+    if (m_universe >= 0 && int(universe) != m_universe && isPmjUniverse(universe))
+    {
+        // Two boards on the PMJ Black 1 profile: only the first is heard. Say
+        // so once for the second, not nothing.
+        if (!m_warnedSecond.contains(int(universe)))
+        {
+            m_warnedSecond.insert(int(universe));
+            m_lastRefusal = tr("A second PMJ Black 1 is patched on universe %1: only universe %2 is heard. "
+                               "Unpatch one.").arg(universe + 1).arg(m_universe + 1);
+            m_app->statusBar()->showMessage(m_lastRefusal, 10000);
+            emit refused(m_lastRefusal);
+        }
+        return;
+    }
+    if (m_universe < 0 || int(universe) != m_universe)
+        return;
+
     // Strip any embedded MIDI-channel bits (see midiprotocol.cpp,
     // feedbackToMidi's `channel & 0x0FFF`) before matching against the
-    // PMJ's own channel numbers, in case the input line isn't set to "any"
-    // yet and something upstream still tagged it.
+    // PMJ's own channel numbers.
     quint32 baseChannel = channel & 0x0FFF;
     auto it = m_channelToIndex.constFind(baseChannel);
     if (it == m_channelToIndex.constEnd())
         it = m_channelToIndex.constFind(channel);
     if (it == m_channelToIndex.constEnd())
         return;   // not a PMJ control
-
-    // Learn which universe the board is actually patched to from real
-    // traffic, rather than assuming one — LED feedback couldn't go anywhere
-    // correct without this (see sendLed()). Re-learn on every event rather
-    // than latching once, so re-patching the board to a different universe
-    // mid-session self-corrects instead of sending feedback into the void.
-    if (int(universe) != m_universe)
-    {
-        m_universe = int(universe);
-        m_engine->refreshDevice(deviceId);   // catch the board up on LEDs now that we can reach it
-    }
 
     m_engine->inputReceived(deviceId, it.value(), value);
 }
@@ -368,7 +534,10 @@ void PMJOverlay::slotRoleActivated(const QString &fromDeviceId, ControlSurface::
         if (role.index == ControlSurface::Blackout && value > 0)
             iom->toggleBlackout();
         else if (role.index == ControlSurface::Blind && value > 0)
-            iom->setOutputInhibited(!iom->outputInhibited());
+            // One rule with the console's Blind button (App::slotControlBlind()):
+            // a mute in Design, the Blind view in Operate -- never a mute of a
+            // live show.
+            m_app->toggleBlind();
         break;
 
     case ControlSurface::RoleType::Level:
@@ -385,6 +554,9 @@ void PMJOverlay::slotRoleActivated(const QString &fromDeviceId, ControlSurface::
         // selection (Select/Load below) — a control that does nothing
         // observable stays inert either way, per the "only act on what's
         // real" rule applied elsewhere in this overlay.
+        // A fader edits a palette or a fixture live: not in Operate (CS1, F5).
+        if (refuseInOperate(false))
+            break;
         if (role.index >= 1 && role.index <= 10 && faderInUse(role.index) && m_doc->programmer())
         {
             ProgrammingManager *pm = programmingManager();
@@ -415,7 +587,8 @@ void PMJOverlay::slotRoleActivated(const QString &fromDeviceId, ControlSurface::
         // in-use gate as the Level write path above, so a press on a fader
         // that isn't doing anything right now is a no-op, not a surprise
         // reset of an unrelated channel.
-        if (value > 0 && role.index >= 1 && role.index <= 10 && faderInUse(role.index) && m_doc->programmer())
+        if (value > 0 && role.index >= 1 && role.index <= 10 && faderInUse(role.index) && m_doc->programmer()
+            && !refuseInOperate(false))
         {
             ProgrammingManager *pm = programmingManager();
             quint32 pid = pm->currentPaletteId();
@@ -447,7 +620,7 @@ void PMJOverlay::slotRoleActivated(const QString &fromDeviceId, ControlSurface::
         // space (MIDI2DMX, ~x<<1 with 127->255 special-cased) — confirmed
         // via live debug logging: a raw MIDI 1 arrived here as 2, a raw 127
         // arrived as 255. So the decode threshold is 128/256, not 64/128.
-        if (role.index == 1 || role.index == 2)
+        if ((role.index == 1 || role.index == 2) && !refuseInOperate(true))
         {
             int delta = (value < 128) ? int(value) : int(value) - 256;
             const float degreesPerClick = 5.0f;
@@ -506,13 +679,69 @@ void PMJOverlay::slotRoleActivated(const QString &fromDeviceId, ControlSurface::
         break;
 
     case ControlSurface::RoleType::Transport:
-        // Registered and received, not yet wired to a real app action —
-        // needs the paged selection/navigation model from the next slice.
+        /* Go and Back: the Run tab's own GO and Back (one run path, the
+           double-GO guard; in Design what the Run tab's GO does there).
+           Not when the show has learned a trigger on the key: the Control
+           Map fires that, and a second GO here would be held. Left, Right
+           and the page arrows have no job yet. */
+        if (role.index == ControlSurface::Go || role.index == ControlSurface::Back)
+        {
+            const bool go = role.index == ControlSurface::Go;
+            const quint32 channel = go ? kGoChannel : kBackChannel;
+            /* A board that came back dumps its keys (phase R): the Control
+               Map's one rule, as a VC button and the desk's GO ask it. */
+            ControlMap *cm = m_doc->controlMap();
+            const bool dump = m_universe >= 0 && cm != nullptr
+                              && cm->isTriggerDump(quint32(m_universe), channel, value,
+                                                   go ? tr("the PMJ's Go") : tr("the PMJ's Back"));
+            // One press, the edge from 0: a held key resending is the one press.
+            if (value == 0)
+            {
+                m_transportDown.remove(role.index);
+                break;
+            }
+            if (m_transportDown.contains(role.index))
+                break;
+            m_transportDown.insert(role.index);
+            if (dump)
+                break;
+            if (go && !showOwns(kGoChannel))
+                CueRunner::runTabCommand(m_doc, ShowControl::Go);
+            else if (!go && !showOwns(kBackChannel))
+                CueRunner::runTabCommand(m_doc, ShowControl::Back);
+        }
         break;
 
     default:
         break;
     }
+}
+
+bool PMJOverlay::showOwns(quint32 channel) const
+{
+    return m_universe >= 0
+           && ControlOwners::showControls(m_doc, quint32(m_universe)).contains(channel);
+}
+
+void PMJOverlay::scheduleTransportLamps()
+{
+    if (m_transportQueued)
+        return;
+    m_transportQueued = true;
+    QTimer::singleShot(0, this, [this]() {
+        m_transportQueued = false;
+        if (m_engine.isNull())
+            return;
+        // Only a change of Go's or Back's lamp repaints the board: a chase
+        // stepping starts and stops functions many times a second.
+        const int now = int(stateFor(ControlSurface::Role(ControlSurface::RoleType::Transport, ControlSurface::Go)))
+                        | (int(stateFor(ControlSurface::Role(ControlSurface::RoleType::Transport,
+                                                             ControlSurface::Back))) << 4);
+        if (now == m_transportLamps)
+            return;
+        m_transportLamps = now;
+        m_engine->refreshDevice(deviceId);
+    });
 }
 
 void PMJOverlay::slotBlackoutChanged(bool state)
@@ -546,16 +775,29 @@ ControlSurface::State PMJOverlay::stateFor(const ControlSurface::Role &role) con
             return iom->outputInhibited() ? ControlSurface::State::Active : ControlSurface::State::Valid;
         return ControlSurface::State::Empty;   // Favorites/Tap: unbound this slice
 
-    // Page/Param/Transport are registered and received (turning one does
-    // reach the engine — see slotRoleActivated()), but none of them drive
-    // anything a user can see or feel yet, which is the whole point of "the
-    // LEDs show what's useful right now": a control that does nothing
-    // observable isn't useful yet, so it stays dark rather than lighting for
-    // a press that goes nowhere. Light these up page-by-page as each one
-    // actually gets wired to something real, not before.
+    // The mode buttons: the one lit is the page the strips are on
+    // (Effects until another is pressed). The help and the Control
+    // surfaces hub say so (control-surfaces.md, "What the lamps mean").
     case ControlSurface::RoleType::Page:
-    case ControlSurface::RoleType::Param:
+        return role.index == m_activePage ? ControlSurface::State::Active : ControlSurface::State::Empty;
+
+    // Go and Back: lit when the Run tab's GO / Back would do something
+    // (the rule its buttons are enabled on), dim when there is a list but
+    // nothing to GO or go back to, dark with no cue list at all.
     case ControlSurface::RoleType::Transport:
+    {
+        if (role.index != ControlSurface::Go && role.index != ControlSurface::Back)
+            return ControlSurface::State::Empty;
+        const Chaser *ch = CueRunner::runTabChaser(m_doc);
+        if (ch == nullptr)
+            return ControlSurface::State::Empty;
+        const bool can = role.index == ControlSurface::Go ? CueRunner::canGo(m_doc, ch)
+                                                          : CueRunner::canBack(ch);
+        return can ? ControlSurface::State::Active : ControlSurface::State::Valid;
+    }
+
+    // Enc 3/4 have no job yet; Enc 1/2 have no LED.
+    case ControlSurface::RoleType::Param:
         return ControlSurface::State::Empty;
 
     // Select/Load(1-10): lit whenever strip N has a real target in the open

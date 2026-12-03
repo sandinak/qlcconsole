@@ -1,5 +1,7 @@
 # Stage Targets &amp; Aim Solving
 
+Lengths in this guide are written in feet and inches, the default. The app shows and reads every length in your **Settings ▸ Units**.
+
 ## Why
 
 Pointing a moving head at something specific — a mark, a drum kit, a
@@ -19,13 +21,13 @@ look that aims at it re-solves automatically.
 | **None** (a plain mark) | A bare point | Amber crosshair |
 | **Person** | A standing subject of a given **Height** (5'9" unless set), drawn that tall and aimed at the chest — 80% of it | Crosshair over a lofted human silhouette |
 | **Drum Kit** | A low, wide subject | Crosshair over a footprint rectangle, aimed lower by default |
-| **Keyboard** | A keyboard on an X-stand, 4 ft 7 in × 1 ft 8 in (1.4 × 0.5 m), aimed at 3 ft 7 in (1.1 m) (hands and face) | A keybed with key stripes over the stand's X; in the Rig View, a slab on an X-stand |
-| **Grand piano** | A grand, lid up, 4 ft 11 in × 5 ft 11 in (1.5 × 1.8 m), aimed at 3 ft 7 in (1.1 m) | The curved case with the keybed on the house edge; in the Rig View, the case on legs with the lid propped |
-| **Upright piano** | An upright, 4 ft 11 in × 2 ft (1.5 × 0.6 m), 4 ft 3 in (1.3 m) tall, aimed at 3 ft 11 in (1.2 m) | A box with the keyboard edge; in the Rig View, a box with the key ledge |
-| **Equipment rack** | An amp or equipment rack, 2 ft × 2 ft (0.6 × 0.6 m), 3 ft 11 in (1.2 m) tall, aimed at 3 ft 3 in (1.0 m) | A box with rack-unit lines; in the Rig View, a box with units on its face |
-| **Speaker** | A powered speaker on casters: the box 1 ft 10 in × 1 ft 8 in (0.55 × 0.5 m) and 3 ft 3 in (1.0 m) tall, sitting 4 in (0.1 m) up; aimed at 2 ft 7 in (0.8 m) | A box with the cone circle and a tick on the face it points from; in the Rig View, a cabinet on four little wheels |
-| **Staff** | A hand prop: a pole 5 ft 11 in (1.8 m) long unless its **Height** says otherwise. A person can [hold it](#props-someone-holds) | A wooden pole, upright; from above, its top as a ring round a dot |
-| **Candle** | A hand prop: a flameless candle, 6 in (0.15 m), [lit by the show](#candles) through an IR remote | A small candle; a flame when it was last told to be lit |
+| **Keyboard** | A keyboard on an X-stand, 4 ft 7 in × 1 ft 8 in, aimed at 3 ft 7 in (hands and face) | A keybed with key stripes over the stand's X; in the Rig View, a slab on an X-stand |
+| **Grand piano** | A grand, lid up, 4 ft 11 in × 5 ft 11 in, aimed at 3 ft 7 in | The curved case with the keybed on the house edge; in the Rig View, the case on legs with the lid propped |
+| **Upright piano** | An upright, 4 ft 11 in × 2 ft, 4 ft 3 in tall, aimed at 3 ft 11 in | A box with the keyboard edge; in the Rig View, a box with the key ledge |
+| **Equipment rack** | An amp or equipment rack, 2 ft × 2 ft, 3 ft 11 in tall, aimed at 3 ft 3 in | A box with rack-unit lines; in the Rig View, a box with units on its face |
+| **Speaker** | A powered speaker on casters: the box 1 ft 10 in × 1 ft 8 in and 3 ft 3 in tall, sitting 4 in up; aimed at 2 ft 7 in | A box with the cone circle and a tick on the face it points from; in the Rig View, a cabinet on four little wheels |
+| **Staff** | A hand prop: a pole 5 ft 11 in long unless its **Height** says otherwise. A person can [hold it](#props-someone-holds) | A wooden pole, upright; from above, its top as a ring round a dot |
+| **Candle** | A hand prop: a flameless candle, 6 in, [lit by the show](#candles) through an IR remote | A small candle; a flame when it was last told to be lit |
 | **Area** | A region of deck, not a point: the lights aimed at it [cover it](#area-targets), each its own part | A dashed-outline footprint rectangle |
 | **Structure** | Bound to a truss/platform/steps/tower — its position *follows* whatever it's bound to | Crosshair, position always live |
 | **Line** | A curve in space — every light aimed at it gets its **own** point on it, evenly spaced | The curve, square handles at its ends, round ones at its mid points, and a crosshair at its centre |
@@ -113,7 +115,7 @@ at the area's own height, and the corners stayed dark.
   towers), the one that lights more of the area wins.
 - **How high.** Each light aims at its zone's centre, at subject height
   above whatever is under it there (the deck, a riser, a step's tread): a
-  person's chest, 4 ft 7 in (1.4 m), or the area's aim height when you set one. Not the
+  person's chest, 4 ft 7 in, or the area's aim height when you set one. Not the
   area's own Z.
 - **How much it covers.** Under the layer's Position row in the Show Tree,
   the plan shows the area, each light's zone (dotted), each beam's
@@ -143,7 +145,7 @@ the last on the other and the rest evenly between — evenly *along the
 curve*, however it bends.
 
 **Making one:** right-click the floor → **Target Line Here** (or the
-Lighting Studio's **Add > Add Target Line**): a straight 13 ft (4 m) line across
+Lighting Studio's **Add > Add Target Line**): a straight 13 ft line across
 the stage, centred where you clicked. An existing target becomes one by
 choosing **Line** as its Subject in the Edit Target dialog.
 
@@ -447,16 +449,89 @@ drawn on the target it is aimed at whatever the offsets are. See
 **Arms aim from where they are.** A fixture whose heads each have their
 own pan or tilt (a two-arm beam) is aimed an arm at a time, each from its
 own place on the body. Definitions say only how wide the body is and how
-many heads it has (Layout 2 × 1 on a 20 in (510 mm) bar), so each arm sits in the
+many heads it has (Layout 2 × 1 on a 20 in bar), so each arm sits in the
 middle of its share of the width, along the body as it is turned on the
-plot — where the Lighting Studio draws it, 10 in (255 mm) apart on that bar. At a
+plot — where the Lighting Studio draws it, 10 in apart on that bar. At a
 point the arms converge, each at its own angle: a few degrees apart at
-10 ft (3 m). Heads that share one pan and tilt (a pixel bar on a yoke) are
+10 ft. Heads that share one pan and tilt (a pixel bar on a yoke) are
 aimed as one fixture, as before.
 
 Reachability is a question of pan/tilt range against the fixture's own
 calibrated limits. Whether anything *stands in the way* is a separate
 question — see [Line of sight](#line-of-sight).
+
+### The pan turn and its seam
+
+A head with more than a full turn of pan (540°, 630°) reaches most places
+two ways: at one pan, or a whole turn further along the channel. Whichever
+it uses, somewhere round the head there is a **seam**: the one bearing where
+its answer jumps a whole turn. A beam moved across the seam — a follow spot
+walked through it, a fade between two looks either side of it — swings
+round the other way, the full length of the channel.
+
+Which way it answers is the head's **pan turn**, kept with the head in the
+show (and by venue). Turn 0, the default and every older show, works half
+a turn either side of its pan zero, with the seam straight behind it. That
+is right for a head over the stage, and for one facing the stage. A head
+out front whose pan zero faces away from the stage has the seam in the
+middle of the stage: "it ran up against the start and end of the channel
+and had to rotate."
+
+Fixture Properties shows it on its **Aim & Beam** tab, **Pan works
+around**: the bearing with the most room either way and the turn, then, in
+short, how clear of the stage the seam is (*seam 40° clear of the stage*,
+in amber when it is on or near the stage); point at it for the whole of
+it, where the seam is and what Centre on Stage would set. Three buttons change it, live like every row
+(OK keeps it as one undo step, Cancel puts it back). When the head is live
+(in Operate, or a running look sets it) each asks first: its beam moves
+now, a whole turn round to the same place.
+
+
+- **Centre on Stage** — the turn that keeps the seam off the stage with
+  the most room. A head over the stage, or one the stage already clears by
+  10° at turn 0, keeps turn 0: its pan zero still decides.
+- **Earlier Turn** / **Later Turn** — a turn lower or higher on the pan
+  channel, moving the seam round. A 540° head has three: turn −1, 0 and 1.
+
+The stage is the stage pieces (the deck and what is butted on in front of
+it) when there are any, else the stage grid. The stage close under a hung
+head (within 20° of straight down) is left out: someone walking under a
+head swings its pan right round whatever the turn. So a follow spot on a
+front truss just inside the grid still counts as out front, and a head
+whose seam is within 10° of the stage's edge counts as on it. The turn never changes on its
+own: not when a calibration is nudged, the head moves a little, the grid
+is resized or Settings ▸ Units changes. The app looks at it only at clear
+moments in Design — a head placed or dragged on the plot, a position typed
+in Fixture Properties, a fixture patched for the first time out of the
+inventory — and changes it then only when the stage now crosses the seam,
+saying so on the plot's notice line (Undo puts it back). Never in Operate
+(a slip of the mouse on a live head moves nothing round), never on a
+re-patch of a placed head (the turn you chose stands), and never when an
+Undo, a Cancel or the Patch Planner puts the rig back. A venue keeps a
+head's turn only when you changed the turn while that venue was applied;
+otherwise the show's own turn stands there too. Switching to a venue that
+turns a head says so on the notice line, and in Operate it never swings a
+head round: the venue's turn waits until the show is in Design, and the
+notice line says so then and when it goes on. Leaving a venue in Operate
+works the same way: the live head keeps the venue's turn until Design,
+but saving writes the show's own turn. A head you turn by hand in Operate
+(Fixture Properties, after its question) keeps your turn: nothing waiting
+replaces it in Design.
+For several heads at once, the plot's right-click **Facing (pan zero) ▸
+Centre Their Pans on Stage**, or Fixture Properties for the selection, does
+them all in one step. The **Earlier Turn** and **Later Turn** buttons say,
+when you point at them, where each would put the seam.
+
+[Show Review](show-review.md) checks it (MOV-14): a head whose stage is on
+the seam of its turn, or within 10° of it, is named, and its fix, **Centre
+the Pan on Stage…**, says what changes before it does — and warns when the
+head is live (in Operate, or a running look sets it): its beam moves now.
+Several of these findings selected are fixed together, one undo step.
+When no turn clears the stage — a head right at the front edge, facing the
+audience — the finding says the best turn helps but cannot clear it, and
+the real fix: point the head's Facing toward the stage (Fixture
+Properties ▸ Facing), then Centre the Pan on Stage. A 360° head has one
+turn and nothing to choose.
 
 ## Reachability
 
@@ -495,7 +570,7 @@ head's beam to the point it's aimed at against the stage's solid features:
   opening is clear).
 - **Platforms, risers and steps** — their sides, and their deck unless it's
   clear or open.
-- **Towers**, and **trusses, pipes and stands** at least 8 in (20 cm) thick (a beam
+- **Towers**, and **trusses, pipes and stands** at least 8 in thick (a beam
   lights round a thin pipe; a stand pole never counts at that size).
 
 On a **line target** each head is checked to its **own point on the
@@ -565,6 +640,10 @@ with an Aim look:
   each flying its own per-fixture angle steps (which diverge from different
   rig positions). Per-fixture "free-fly" from a joystick is only used when
   no Aim look is present at all.
+- **A walk never swings a head round** once its pan turn has the seam off
+  the stage ([The pan turn and its seam](#the-pan-turn-and-its-seam)). A
+  follow spot out front whose pan zero faces away from the stage: Show
+  Review flags it, and Centre the Pan on Stage fixes it in one click.
 
 ### Moving a follow spot
 
@@ -646,7 +725,7 @@ Where you see it:
 - **The Lighting Studio plot** marks the operator with an arrow the way they
   face, labelled *spot op · SL tower*, just off the edge of the stage
   (front of house and back of house are further out than it draws them).
-- **The Rig Overview's View** list has **Operator**, the rig from the
+- **The Rig Overview's View** list, once the show has a follow spot, has **Operator**, the rig from the
   operator's side, looking the way they face and down from their eye height
   to centre stage, and **Operator plan**, the plan turned so they are at the
   bottom edge: the stick pushed up goes up the screen. The plan turns in
@@ -663,9 +742,9 @@ the unit **Settings → Units** picks. Open the Followspot effect (Build's
 Workbench, or the cue's layer in the Show Tree):
 
 - **Top Speed** -- how fast the subject moves with the left stick pushed
-  all the way: a brisk walk by default (6 ft/s, 1.83 m/s). Raise it for a
+  all the way: a brisk walk by default (6 ft/s, shown in your Settings ▸ Units). Raise it for a
   dancer who runs, lower it for a lecture. It takes a speed typed in any
-  unit (6 ft/s, 1.8 m/s, 180 cm/s).
+  unit (6 ft/s, 1.8 m/s).
 - **Fine Stick** -- the right stick moves the subject too, at this share of
   Top Speed at full throw (20% by default): the left stick for getting
   there, the right for the last few inches. The two add.

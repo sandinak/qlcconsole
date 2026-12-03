@@ -164,6 +164,9 @@ public:
     QList<quint32> playableLists(quint32 productionId) const;
 
 signals:
+    /** A song's number was edited onto another song's: both sections are
+     *  kept, and this says so (key of the number). */
+    void sectionNumberClash(const QStringList &keys);
     /** The current production (or its main list) changed. */
     void currentProductionChanged();
 
@@ -178,6 +181,12 @@ private:
     void applyProductionTimecode();
     quint32 m_current = 0xFFFFFFFF;
     bool m_settingMain = false;
+    /** Production -> its main list as picked outside the tree (a chaser
+     *  editor's "Main cue list", an import): the operator's choice, not an
+     *  undo step, so an undo or redo of a tree edit keeps it (it would
+     *  otherwise put back the snapshot's main list, and GO the old list).
+     *  A main list set in the tree (an undo step) takes its place. */
+    QHash<quint32, quint32> m_outsideMain;
 
     /************************************************************************
      * Sub-cues (P6, §3C, D9, D25): a cue's sub-cues 4.1, 4.2... are a list of
@@ -515,6 +524,72 @@ public:
     /** No script. One undo step. */
     bool clearScript(quint32 productionId);
 
+    /* Cues from the script (0.4.9, board Q237): the script's stage
+       directions -- its SCENE: and LIGHTING: lines -- proposed as cues,
+       previewed, then made in one undo step, each called on its line. */
+
+    /** A stage direction: a line that begins SCENE:, LIGHTING:, LIGHTS: or
+     *  LIGHT: (any case; spaces before the colon, and the zero-width spaces
+     *  a Google Docs export leaves, allowed). */
+    struct ScriptDirection
+    {
+        int line = -1;                  //!< the line, from 0
+        int offset = -1;                //!< where its GO is called: the keyword's first letter
+        QString kind;                   //!< "SCENE", "LIGHTING", upper case
+        QString text;                   //!< what follows the colon, spaces tidied
+    };
+    /** The script's stage directions, top to bottom (one with nothing
+     *  after its colon is no direction). */
+    static QList<ScriptDirection> scriptDirections(const QString &text);
+    /** A line that may be a song's title: a Markdown "#" line, or one in
+     *  capitals (two letters or more, no lower case, no colon). Its text
+     *  without the "#"s, else empty. */
+    static QString scriptTitleLine(const QString &line);
+    /** The cue name a direction suggests: its first phrase (up to a comma,
+     *  a full stop, a bracket, a dash...), at most 32 characters, cut at a
+     *  word. */
+    static QString scriptCueName(const QString &direction);
+
+    /** A cue proposed for a stage direction. */
+    struct ScriptCue
+    {
+        ScriptDirection direction;
+        QString number;                 //!< the number it gets; empty: none (skipped, left out)
+        QString name;                   //!< scriptCueName()
+        QString song;                   //!< its song section's key ("1"); empty: no scheme
+        QString songTitle;              //!< the song as the list or the script names it
+        bool newSong = false;           //!< the list has no name for the song: the script's title names it
+        quint32 cuedBy = 0xFFFFFFFF;    //!< the line already has a cue's GO: that cue (skipped)
+        QString cuedAs;                 //!< "1.0.2 Ahhs"
+        bool leftOut = false;           //!< unticked
+        bool noRoom = false;            //!< no number fits between the cues around it
+        bool made() const { return !number.isEmpty(); }
+    };
+    /** The cues the script of production @a productionId proposes for list
+     *  @a listId (a cue list of it), one per stage direction, top to
+     *  bottom. Lines in @a leaveOut (unticked) and lines whose words
+     *  already have a cue's GO get no number. Numbered to the production's
+     *  scheme: under {S}.{P}.{II} each goes in its song -- the one the
+     *  script is in at that line: a line that is a song section's name or
+     *  title, a title line followed by a LIGHTING: line (a song the list
+     *  has no name for: the next number), or a cue already called on an
+     *  earlier line -- after the cue called before it in that song, else
+     *  in front of the first called after it, else after the song's last
+     *  cue, by D23's rule (numberInSection()). A cue not on the script yet
+     *  is taken to come right after the one before it in number order, so
+     *  a new cue goes after it too. Without a scheme, after the cue called
+     *  before it, else at the end. Changes nothing. */
+    QList<ScriptCue> proposeScriptCues(quint32 productionId, quint32 listId,
+                                       const QSet<int> &leaveOut = QSet<int>()) const;
+    /** Make them: the proposed cues with a number, in list @a listId, each
+     *  with the direction as its note and its GO called at the start of its
+     *  line; a song the list has no name for named from the script. One
+     *  undo step, "Cues from the script". The new cues' ids, script order
+     *  (empty: nothing made, @a message says why; else what was made and
+     *  what was skipped). */
+    QList<quint32> makeScriptCues(quint32 productionId, quint32 listId, const QSet<int> &leaveOut = QSet<int>(),
+                                  QString *message = nullptr);
+
     /** The cues of list @a listId in the order it plays: list indexes, one
      *  per chaser step (the identity without a running order). */
     QList<int> playOrderOf(quint32 listId, QList<bool> *skipped = nullptr) const;
@@ -601,8 +676,15 @@ public:
      *  (Cue::timecode, TimecodeCues). One undo step; false when nothing
      *  changes (no such cue, a Looks section or sub-cue, the same time). */
     bool setCueTimecode(quint32 cueId, qint32 ms);
-    /** Whether list @a listId follows timecode (CueList::followTimecode). */
+    /** Whether list @a listId follows timecode (CueList::followTimecode).
+     *  Switched on in Operate -- or touched, already on -- it arms the
+     *  list's timecode link for Show only (listTimecodeArm()). */
     bool setListFollowTimecode(quint32 listId, bool follow);
+    /** Show only (R7-7): the stamp list @a listId's timecode link was armed
+     *  with (Follow timecode switched on in Operate), or 0: loaded with
+     *  the show, switched on in Design, or never. The GOs timecode takes on
+     *  it (TimecodeCues) are stamped with it; All Off leaves it old. */
+    quint32 listTimecodeArm(quint32 listId) const { return m_tcArm.value(listId, 0); }
 
     /************************************************************************
      * Timecode anchors (Q198, engine/src/showtreetimecode.cpp)
@@ -939,6 +1021,10 @@ public:
      *  its first use. Number, timing, note and includes stay each use's
      *  own. One undo step. */
     quint32 makeCueReusable(quint32 cueId, const QString &name = QString(), QString *why = nullptr);
+    /** A reusable cue made as @a def says, with no use yet (the standard
+     *  house cues, docs/design/VENUE_ROLES_DATUM.md section 3.3): its id and
+     *  its layers' ids are new. One undo step; invalid for an empty name. */
+    quint32 addReusableCue(const ShowTree::ReusableCue &def);
     /** A use of reusable layer @a reusableId in cue @a cueId (a new layer,
      *  linked). One undo step. Invalid: no such cue or reusable. */
     quint32 insertReusableLayer(quint32 cueId, quint32 reusableId);
@@ -963,6 +1049,15 @@ public:
     };
     /** Every use of reusable @a reusableId, in tree order. */
     QList<ReusableUse> reusableUses(quint32 reusableId) const;
+    /** Whether every use of reusable @a reusableId has the same effect
+     *  fades. A show saved before they were shared (0.4.12) may have uses
+     *  that differ: each then keeps its own, as saved, and the rest of the
+     *  reusable stays linked (Show Review CUE-18). */
+    bool reusableFadesShared(quint32 reusableId) const;
+    /** Make the effect fades of reusable @a reusableId's uses one: every
+     *  use takes the first use's (tree order). One undo step; false when
+     *  they are shared already. */
+    bool shareReusableFades(quint32 reusableId);
     /** Delete a reusable. While it is used it is refused (@a why names the
      *  uses), unless @a unlinkUses: then every use becomes a plain copy as
      *  it is, and the reusable goes -- one undo step. */
@@ -1084,6 +1179,13 @@ public:
      *  @a wide's list, a cue or list of its production, anything for a
      *  global hit -- so where @a narrow is armed it fires instead. */
     bool hitOverrides(quint32 narrow, quint32 wide) const;
+    /** Hit @a hitId's colour: its look's first Colour palette as it plays
+     *  (what Make VC Page paints a button with, and the Run tab's hit
+     *  strip). Invalid when the hit has no colour. */
+    QColor hitColour(quint32 hitId) const;
+    /** The armed hits, narrowest place first: cue, list, production,
+     *  everywhere (tree order within a place). The Run tab's hit strip. */
+    QList<quint32> armedHitsNarrowFirst() const;
 
     /** Make hits @a hitIds override hits (or plain ones again): an
      *  override wins over everything the show plays on its channels,
@@ -2026,6 +2128,11 @@ public:
     /** Whether a note's item is still there (a deleted cue's notes are kept
      *  for its undo, and not saved). */
     bool noteTargetExists(const ShowTree::Note &note) const;
+    /** Plain-text notes on a show (list) or one of its song sections: the
+     *  first entry of the Notes pane, kept in step both ways, one undo
+     *  step. Empty text clears it. */
+    bool setListNote(quint32 listId, const QString &text);
+    bool setSectionNote(quint32 listId, const ShowTree::Section &section, const QString &text);
     /** What a person reads for a note's item: "Cue 1.0.2 Opener", "Layer
      *  Towers (cue 1.0.2)", "List Main", "Palette Blue". */
     QString noteTargetLabel(const ShowTree::Note &note) const;
@@ -2074,11 +2181,23 @@ private:
     void loadNotes(QXmlStreamReader &root);
     void loadNoteImage(QXmlStreamReader &root);
     QList<ShowTree::Note> m_notes;
+    /** After an edit: a section whose cues' first-level number changed takes
+     *  its name, start and note to the new key (same undo step). Returns the
+     *  keys that already had a head: both kept. */
+    QStringList rekeySections(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
+    void remapLegacySectionNotes();
+    /** Clashing keys of edits not yet announced (a batch tells at its end). */
+    QStringList m_clashKeys;
+    void flushClashes();
+    void writeOwnNote(QList<ShowTree::Production> &ps, const ShowTree::Note &n, const QString &text);
+    int sectionOfNote(const ShowTree::Note &n) const;
     QList<ShowTree::Note> m_batchNotes;
     QHash<QString, QByteArray> m_noteImages;
 
 private:
     Doc *m_doc;
+    /** listTimecodeArm() */
+    QHash<quint32, quint32> m_tcArm;
     QList<ShowTree::Production> m_productions;
     quint32 m_nextId = 1;
     bool m_baking = false;

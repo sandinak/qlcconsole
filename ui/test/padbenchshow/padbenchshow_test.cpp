@@ -76,6 +76,17 @@
 #include "doc.h"
 
 #include "padbenchshow_test.h"
+#include "../common/padframe.h"
+
+/* The frame as drawn: the armed/stopped/focus colour on its edges, or none of them. */
+static bool frameIs(QWidget *tab, const QColor &want)
+{
+    const QColor got = padFrameDrawn(tab);
+    if (want.isValid())
+        return got == want && padFrameShown(tab);
+    return got != PadRun::armedColour() && got != PadRun::stoppedColour()
+        && got != PadRun::focusColour() && !padFrameShown(tab);
+}
 
 using namespace ShowTree;
 
@@ -117,7 +128,12 @@ const QList<CueSpec> kSongCues = {
     { "1.1.2", "Verse In" }, { "1.1.5", "Verse Lift" }, { "1.1.5.5", "Verse Point" },
     { "1.2.3", "Chorus In" }, { "1.2.8", "Chorus Out" },
 };
-const QString kSubCue = QStringLiteral("Chorus Sting");
+/* Chorus In's sub-cues: Sub GO plays them in turn (the first one plays with
+   GO onto the cue), each a look of its own on the Wash. */
+struct SubSpec { QString name; bool full; QString colour; };
+const QList<SubSpec> kSubCues = {
+    { "Chorus Sting", true, "Red" }, { "Chorus Lift", true, "Amber" }, { "Chorus Drop", false, "Blue" },
+};
 
 /* Where cue 4 puts Shutter Spot (raw degrees on its 630 x 270 yoke). */
 const int kPosBPan = 405, kPosBTilt = 170;
@@ -262,6 +278,9 @@ void PadBenchShow_Test::initTestCase()
 
     m_app = new App();
     m_app->init();
+    // GOs here come back to back on purpose: the double-GO guard (its own
+    // tests, engine/test/goguard and ui/test/goguardui) is off for them.
+    m_app->doc()->showControl()->setGoGuardMs(0);
     m_app->showNormal();
     m_app->resize(1280, 800);
     Doc *doc = m_app->doc();
@@ -586,10 +605,17 @@ void PadBenchShow_Test::build(const QString &path)
     {
         const quint32 l = st->addLayer(songCues[i], wash);
         look(songCues[i], l, i % 2 == 0 ? full : half);
-        look(songCues[i], l, i < 3 ? amber : red);
+        look(songCues[i], l, i < 4 ? amber : red);   // Chorus In: Half Amber, not the Sting's Full Red
     }
     QString why;
-    QVERIFY2(st->addSubCue(songCues[3], kSubCue, invalidId(), &why) != invalidId(), qPrintable(why));
+    for (const SubSpec &sp : kSubCues)
+    {
+        const quint32 sub = st->addSubCue(songCues[3], sp.name, invalidId(), &why);
+        QVERIFY2(sub != invalidId(), qPrintable(why));
+        const quint32 l = st->addLayer(sub, wash);
+        look(sub, l, sp.full ? full : half);
+        look(sub, l, sp.colour == "Red" ? red : sp.colour == "Amber" ? amber : blue);
+    }
     QList<Section> secs = st->sections(songList);
     QCOMPARE(secs.count(), 1);
     QVERIFY(st->setSectionName(songList, secs.first(), kSong));
@@ -780,6 +806,28 @@ void PadBenchShow_Test::check(const QString &path, bool play)
     for (const ShowTreeController::Renumbered &r : plan)
         qInfo().noquote() << "[RENUMBER SONG]" << r.from << "->" << r.to;
 
+    // Chorus In's three sub-cues: Sub GO has two more to play after the first.
+    {
+        const Cue *chorus = nullptr;
+        for (const Cue &c : songList->cues)
+            if (c.name == QStringLiteral("Chorus In"))
+                chorus = &c;
+        QVERIFY(chorus != nullptr);
+        const quint32 subs = st->subCueList(chorus->id);
+        QVERIFY(subs != invalidId());
+        const CueList *sl = st->cueList(subs);
+        QVERIFY(sl != nullptr);
+        QCOMPARE(sl->cues.count(), kSubCues.count());
+        for (int i = 0; i < kSubCues.count(); ++i)
+        {
+            QCOMPARE(sl->cues.at(i).name, kSubCues.at(i).name);
+            QVERIFY(!sl->cues.at(i).follow);
+            QCOMPARE(sl->cues.at(i).layers.count(), 1);
+        }
+        QCOMPARE(st->cueNumber(*sl, 0), QStringLiteral("1.2.3.1"));
+        QCOMPARE(st->cueNumber(*sl, 2), QStringLiteral("1.2.3.3"));
+    }
+
     /* The run-through takes ~9 s of real time (cue 3 holds 8 s): played
        once, on the committed file -- the one the bench opens. The built
        show is checked to here; written out (PADBENCH_OUT) and committed,
@@ -894,8 +942,9 @@ void PadBenchShow_Test::buildSaveAndCheck()
 void PadBenchShow_Test::theCommittedShowChecksOut()
 {
     const QString show = QStringLiteral(PADBENCH_COMMITTED);
-    if (!QFileInfo::exists(show))
-        QSKIP("test-workspaces/PadBench.qlcc is not there yet");
+    // Committed, so missing is a failure (a rename or a bad archive must not
+    // pass as a skip).
+    QVERIFY2(QFileInfo::exists(show), qPrintable("committed show is missing: " + show));
     // A copy, venues beside it: opening it never writes into the repo.
     QTemporaryDir dir;
     const QString copy = dir.filePath(QStringLiteral("PadBench.qlcc"));
@@ -943,8 +992,9 @@ void PadBenchShow_Test::openingAShowOverOneThatPlays()
 {
     const QString pad = QStringLiteral(PADBENCH_COMMITTED);
     const QString dance = QStringLiteral(DANCE_SHOW);
-    if (!QFileInfo::exists(pad) || !QFileInfo::exists(dance))
-        QSKIP("the test shows are not there");
+    // Both are committed: a missing one is a failure, not a skip.
+    QVERIFY2(QFileInfo::exists(pad), qPrintable("committed show is missing: " + pad));
+    QVERIFY2(QFileInfo::exists(dance), qPrintable("committed show is missing: " + dance));
     QTemporaryDir dir;
     const QString padCopy = dir.filePath(QStringLiteral("PadBench.qlcc"));
     const QString danceCopy = dir.filePath(QStringLiteral("Dance.qlcc"));
@@ -1059,8 +1109,9 @@ void PadBenchShow_Test::openingAShowOverOneThatPlays()
 void PadBenchShow_Test::padRunWithTheFollowSpotPlaying()
 {
     const QString show = QStringLiteral(PADBENCH_COMMITTED);
-    if (!QFileInfo::exists(show))
-        QSKIP("test-workspaces/PadBench.qlcc is not there yet");
+    // Committed, so missing is a failure (a rename or a bad archive must not
+    // pass as a skip).
+    QVERIFY2(QFileInfo::exists(show), qPrintable("committed show is missing: " + show));
     QTemporaryDir dir;
     const QString copy = dir.filePath(QStringLiteral("PadBench.qlcc"));
     QVERIFY(QFile::copy(show, copy));
@@ -1176,7 +1227,7 @@ void PadBenchShow_Test::padRunWithTheFollowSpotPlaying()
         QVERIFY2(run->roleText() == words, when);
         const QString name = colour.isValid() ? colour.name() : QString();
         QVERIFY2(colour.isValid() ? padBtn->styleSheet().contains(name) : padBtn->styleSheet().isEmpty(), when);
-        QVERIFY2(colour.isValid() ? runTab->styleSheet().contains(name) : runTab->styleSheet().isEmpty(), when);
+        QVERIFY2(frameIs(runTab, colour), when);
         QVERIFY2(colour.isValid() ? chip->styleSheet().contains(name)
                                   : !chip->styleSheet().contains(QStringLiteral("background")), when);
         QVERIFY2(run->stateColour() == colour, when);
@@ -1338,11 +1389,15 @@ void PadBenchShow_Test::padRunWithTheFollowSpotPlaying()
     press(kRT, 0);
     press(kLT, 0);
     surfaces(QStringLiteral("Pad: STOPPED"), PadRun::stoppedColour(), "the four let go");
-    // Armed again and a GO: the show runs, and the red is gone.
+    /* Armed again: the red is gone from the pad, but the footer still
+       holds the show -- every surface says so, in the arm's colour. A GO
+       brings the show back, and with it plain ARMED. */
     chord(true);
-    surfaces(QStringLiteral("Pad: ARMED"), PadRun::armedColour(), "armed after the stop");
+    surfaces(QString::fromUtf8("Pad: ARMED \u00B7 held: LT + A brings the show back"), PadRun::armedColour(),
+             "armed after the stop");
     with(kLT, kA);
     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(mainList->id) != ShowTree::invalidId(), 3000);
+    surfaces(QStringLiteral("Pad: ARMED"), PadRun::armedColour(), "the GO after the stop");
     chord(false);
     surfaces(QStringLiteral("Pad: Run"), QColor(), "disarmed");
 

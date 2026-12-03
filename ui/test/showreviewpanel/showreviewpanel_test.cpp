@@ -18,6 +18,8 @@
 */
 
 #include <QtTest>
+#include <QScopeGuard>
+#include <functional>
 #include <QTreeWidget>
 #include <QPushButton>
 #include <QLabel>
@@ -47,6 +49,8 @@
 #include "showstatus.h"
 #include "showreview.h"
 #include "qlcchannel.h"
+#include "deskrecord.h"
+#include <QSettings>
 #include "fixture.h"
 #include "doc.h"
 
@@ -132,6 +136,13 @@ int topCount(QTreeWidget *tree, const QString &prefix)
             return tree->topLevelItem(i)->childCount();
     return -1;
 }
+}
+
+void ShowReviewPanel_Test::initTestCase()
+{
+    QVERIFY(m_settings.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settings.path());
 }
 
 void ShowReviewPanel_Test::init()
@@ -286,6 +297,67 @@ void ShowReviewPanel_Test::fixGoesToThePlace()
     panel.fixButton()->click();
     QVERIFY2(panel.summary()->text().contains("Couldn't go there"), qPrintable(panel.summary()->text()));
     ShowReviewPanel::setJumper(ShowReviewPanel::Jumper());
+}
+
+/* Several rows selected: Fix does every one that fixes in place (here the
+   footer's own fixes) in one go, and says how many want a visit. */
+void ShowReviewPanel_Test::fixSeveralAtOnce()
+{
+    // Static: the footer keeps its actions after the test (no way to clear one).
+    static QStringList ran;
+    ran.clear();
+    ShowStatus::instance()->setAction("fixtures.duplicates", "Number Them",
+        [](QWidget *, const QVariantList &) { ran << "number"; });
+    ShowStatus::instance()->setStatus("definitions.outofdate", ShowStatus::Warning,
+                                      "2 fixture definitions are out of date");
+    ShowStatus::instance()->setAction("definitions.outofdate", "Update Them",
+        [](QWidget *, const QVariantList &) { ran << "update"; });
+    int visits = 0;
+    ShowReviewPanel::setJumper([&visits](QWidget *, const QString &, const QVariantList &) {
+        ++visits;
+        return true;
+    });
+    ShowReviewPanel panel(m_doc);
+    panel.recheck();
+    panel.tree()->clearSelection();
+    for (const char *check : { "FIX-14", "FIX-03", "PAT-01" })
+    {
+        QTreeWidgetItem *row = rowOf(panel.tree(), check);
+        QVERIFY2(row != nullptr, check);
+        row->setSelected(true);
+    }
+    QCOMPARE(panel.directFixCount(), 2);
+    QVERIFY(panel.fixButton()->isEnabled());
+    QCOMPARE(panel.fixButton()->text(), QStringLiteral("Fix Selected (2)"));
+    panel.fixButton()->click();
+    QCOMPARE(ran, QStringList() << "number" << "update");
+    QCOMPARE(visits, 0);                    // the overlap's place is not gone to
+    QCOMPARE(panel.fixedCount(), 2);
+    QCOMPARE(panel.leftCount(), 1);
+    QVERIFY2(panel.summary()->text().contains("1 more need you at their place"), qPrintable(panel.summary()->text()));
+    ShowReviewPanel::setJumper(ShowReviewPanel::Jumper());
+}
+
+/* PWR-11 is found per cue AND zone, so a batch can hold two cuts for one
+   head. The beam needs the worst of them taped off once: added up, twice as
+   much of the light was cut away as the spill needed. */
+void ShowReviewPanel_Test::oneHeadsCutIsTapedOffOnce()
+{
+    ShowReviewPanel panel(m_doc);
+    QVERIFY(!m_doc->fixtures().isEmpty());
+    const quint32 fid = m_doc->fixtures().first()->id();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    FixtureRigProps rp = mp->fixtureRigProps(fid);
+    rp.maskBottom = 0.0f;
+    mp->setFixtureRigProps(fid, rp);
+
+    // Cue 3 wants 12 degrees off, cue 7 wants 18: 18 is taped off, once.
+    panel.applyCuts({ QVariantList{ fid, 12.0 }, QVariantList{ fid, 18.0 } });
+    QCOMPARE(qRound(mp->fixtureRigProps(fid).maskBottom), 18);
+
+    // One finding on its own is unchanged: its cut goes on top of what is there.
+    panel.applyCut(QVariantList{ fid, 4.0 });
+    QCOMPARE(qRound(mp->fixtureRigProps(fid).maskBottom), 22);
 }
 
 void ShowReviewPanel_Test::footerEntriesFoldIn()
@@ -492,6 +564,45 @@ void ShowReviewPanel_Test::showTreeMarksBreachingCues()
     QVERIFY(rowOfCue(cues.first())->text(ShowTreeView::FlagsCol).contains(QStringLiteral("⚠ cyc")));
     delete panel;
     ShowReviewPanel::setShared(nullptr, nullptr);
+}
+
+void ShowReviewPanel_Test::thisComputerSection()
+{
+    QSettings().remove(DeskRecord::settingsGroup());
+    auto unset = qScopeGuard([]() { QSettings().remove(DeskRecord::settingsGroup()); });
+    auto section = [](QTreeWidget *tree) -> QTreeWidgetItem * {
+        for (int i = 0; i < tree->topLevelItemCount(); ++i)
+            if (tree->topLevelItem(i)->text(0).startsWith("This computer"))
+                return tree->topLevelItem(i);
+        return nullptr;
+    };
+    ShowReviewPanel panel(m_doc);
+    m_doc->showReview()->run();
+    QTreeWidgetItem *s = section(panel.tree());
+    QVERIFY(s != nullptr);
+    QCOMPARE(s->text(0), QString("This computer"));
+    QCOMPARE(s->childCount(), 1);
+    QVERIFY(s->child(0)->text(1).startsWith("No desk learned on this computer"));
+    QVERIFY(!(s->flags() & Qt::ItemIsSelectable));
+
+    // A desk whose device is not plugged in here: each role, and what to look at.
+    DeskRecord::Binding b;
+    b.identity = "midi:APC MINI";
+    b.device = "APC MINI";
+    b.plugin = "MIDI";
+    b.channel = 200;
+    b.control = "Note 72";
+    QVERIFY(m_doc->deskRecord()->setBinding(DeskRecord::Stop, b));
+    s = section(panel.tree());
+    QVERIFY(s != nullptr);
+    QCOMPARE(s->text(0), QString("This computer (look at it)"));
+    QCOMPARE(s->childCount(), 4);
+    QCOMPARE(s->child(0)->text(1), QString("STOP: APC MINI is not connected"));
+    QVERIFY(s->child(1)->text(1).startsWith("Grand Master: not set"));
+    QVERIFY(!(s->child(0)->flags() & Qt::ItemIsSelectable));
+    // The show's own findings are still there beside it.
+    QVERIFY(topCount(panel.tree(), "Blocker") >= 1 || topCount(panel.tree(), "Must fix") >= 1
+            || panel.tree()->topLevelItemCount() >= 2);
 }
 
 QTEST_MAIN(ShowReviewPanel_Test)

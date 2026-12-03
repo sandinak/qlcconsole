@@ -47,6 +47,7 @@
 #include <QtGui>
 #include <climits>
 
+#include "showfeatures.h"
 #include "mainbar.h"
 #include "patchlistdialog.h"
 #include "qlcfixturemode.h"
@@ -413,7 +414,13 @@ void FixtureManager::slotModeChanged(Doc::Mode mode)
             {
                 m_propertiesAction->setEnabled(true);
                 m_testAction->setEnabled(true);
-                m_resetAction->setEnabled(true);
+                // Reset never drives a Show-only fixture; says why.
+                const QString why = Monitor::maintenanceRefusal(
+                    m_doc->fixture(item->data(KColumnName, PROP_ID).toUInt()));
+                m_resetAction->setEnabled(why.isEmpty());
+                m_resetAction->setToolTip(why.isEmpty()
+                    ? tr("Send this fixture's reset command (only shown when its definition has one).")
+                    : why);
             }
             else
             {
@@ -485,7 +492,12 @@ void FixtureManager::slotModeChanged(Doc::Mode mode)
         bool singleFixture = (item && item->data(KColumnName, PROP_ID).isValid() &&
                               m_fixtures_tree->selectedItems().size() == 1);
         m_testAction->setEnabled(singleFixture);
-        m_resetAction->setEnabled(singleFixture);
+        const QString resetWhy = singleFixture
+            ? Monitor::maintenanceRefusal(m_doc->fixture(item->data(KColumnName, PROP_ID).toUInt()))
+            : QString();
+        m_resetAction->setEnabled(singleFixture && resetWhy.isEmpty());
+        if (!resetWhy.isEmpty())
+            m_resetAction->setToolTip(resetWhy);
         // Locate works on any selection, including in Operate mode.
         m_locateAction->setEnabled(m_fixtures_tree->selectedItems().isEmpty() == false);
     }
@@ -1311,6 +1323,9 @@ void FixtureManager::selectedRows(QList<quint32> &fixtures, QList<quint32> &grou
 
 QList<quint32> FixtureManager::duplicate(const QList<quint32> &fixtures, const QList<quint32> &groups)
 {
+    /* N2 (outputpatch.h, review 16 F2): one marking scope for duplicate and paste of several --
+       all Show only before a non-network output is held. */
+    InputOutputMap::ShowOnlyMarks showOnlyMarks(m_doc->inputOutputMap());
     if (m_doc->mode() != Doc::Design)
         return QList<quint32>();
     QList<quint32> made;
@@ -1416,19 +1431,23 @@ void FixtureManager::slotFixturesSearchChanged(const QString &text)
 
 void FixtureManager::selectGroup(quint32 id)
 {
+    // Groups may sit in folders: look through the whole tree.
+    QList<QTreeWidgetItem *> todo;
     for (int i = 0; i < m_fixtures_tree->topLevelItemCount(); i++)
+        todo << m_fixtures_tree->topLevelItem(i);
+    while (!todo.isEmpty())
     {
-        QTreeWidgetItem* item = m_fixtures_tree->topLevelItem(i);
+        QTreeWidgetItem *item = todo.takeFirst();
         QVariant var = item->data(KColumnName, PROP_GROUP);
-        if (var.isValid() == false)
-            continue;
-
-        if (var.toUInt() == id)
+        if (var.isValid() && var.toUInt() == id)
         {
             m_fixtures_tree->setCurrentItem(item);
+            m_fixtures_tree->scrollToItem(item);
             slotSelectionChanged();
-            break;
+            return;
         }
+        for (int c = 0; c < item->childCount(); c++)
+            todo << item->child(c);
     }
 }
 
@@ -2167,6 +2186,9 @@ void FixtureManager::addChannelsGroup()
 
 void FixtureManager::slotAddRGBPanel()
 {
+    /* N2 (outputpatch.h, review 16 F2): one marking scope for an RGB panel's fixtures --
+       all Show only before a non-network output is held. */
+    InputOutputMap::ShowOnlyMarks showOnlyMarks(m_doc->inputOutputMap());
     if (!ShowSettingsDialog::confirmPatchChange(m_doc, this, tr("Add an RGB panel to the patch")))
         return;
     AddRGBPanel rgb(this, m_doc);
@@ -2815,6 +2837,26 @@ void FixtureManager::slotProperties()
         editFixtureProperties();
 }
 
+void FixtureManager::refreshTestAction()
+{
+    QTreeWidgetItem *item = m_fixtures_tree->currentItem();
+    const bool oneFixture = item != NULL && item->data(KColumnName, PROP_ID).isValid()
+                            && item->data(KColumnName, PROP_HEAD).isValid() == false
+                            && m_fixtures_tree->selectedItems().size() == 1;
+    m_testAction->setEnabled(oneFixture);
+    if (oneFixture)
+        m_testAction->setToolTip(tr("Open this fixture's test: identify it, reset it, set its channels."));
+    else if (item != NULL && item->data(KColumnName, PROP_GROUP).isValid())
+        m_testAction->setToolTip(tr("Test works on one fixture. Pick a fixture in the group, or use Locate to flash them all."));
+    else
+        m_testAction->setToolTip(tr("Test works on one fixture. Select a single fixture."));
+    if (!oneFixture)
+    {
+        m_resetAction->setEnabled(false);
+        m_resetAction->setToolTip(tr("Reset works on one fixture. Select a single fixture."));
+    }
+}
+
 void FixtureManager::slotTestFixture()
 {
     QTreeWidgetItem* item = m_fixtures_tree->currentItem();
@@ -3073,6 +3115,9 @@ void FixtureManager::slotImport()
 
 int FixtureManager::importFixtureList(Doc *doc, const QString &fileName)
 {
+    /* N2 (outputpatch.h, review 16 F2): one marking scope for an imported fixture list --
+       all Show only before a non-network output is held. */
+    InputOutputMap::ShowOnlyMarks showOnlyMarks(doc != nullptr ? doc->inputOutputMap() : nullptr);
     QXmlStreamReader *reader = QLCFile::getXMLReader(fileName);
     if (reader == NULL || reader->device() == NULL || reader->hasError())
     {
@@ -3361,6 +3406,12 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
     const bool haveFixtureOrGroupSelection = selFixtures.isEmpty() == false
                                            || selGroups.isEmpty() == false;
 
+    /* Properties-band items (definition, plot symbol, power, fade) live in one
+       "Fixture Setup" submenu so the menu stays short (UX-80); it is filed
+       into the menu below, after Group. */
+    QMenu *setupMenu = new QMenu(tr("Fixture Setup"), &menu);
+    setupMenu->setObjectName(QStringLiteral("fixtureSetupMenu"));
+
     // ---- The fixture itself ----
     QAction *editDefinition = NULL;
     QString editDefinitionPath;
@@ -3397,7 +3448,8 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
         if (selFixtures.size() == 1 && m_doc->mode() != Doc::Operate)
         {
             const quint32 fid = selFixtures.first();
-            cm.add(ContextMenu::Place, tr("Definition && Mode…"), [this, fid]() {
+            QAction *defMode = setupMenu->addAction(tr("Definition && Mode…"));
+            connect(defMode, &QAction::triggered, this, [this, fid]() {
                 editDefinitionAndMode(this, m_doc, fid);
             });
         }
@@ -3442,13 +3494,14 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
             editDefinitionPath = sharedDefinitionSourceFile(m_doc, defFids, &defCount);
             if (editDefinitionPath.isEmpty() == false)
             {
-                editDefinition = cm.add(ContextMenu::Place, tr("Edit Fixture Definition…"));
+                editDefinition = setupMenu->addAction(tr("Edit Fixture Definition…"));
                 editDefinition->setObjectName(QStringLiteral("editFixtureDefinitionAction"));
             }
             else if (defCount > 1)
             {
-                cm.add(ContextMenu::Place, tr("Edit Fixture Definition… (several definitions)"))
-                    ->setEnabled(false);
+                QAction *several = setupMenu->addAction(tr("Edit Fixture Definition… (several definitions)"));
+                several->setEnabled(false);
+                several->setToolTip(tr("The selection uses more than one definition; pick fixtures of one kind to edit it."));
             }
         }
         /* What they look like on stage -- icon, plot and studio shape -- for
@@ -3469,8 +3522,8 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
             }
             if (!lookFids.isEmpty())
             {
-                QMenu *lookMenu = cm.addMenu(ContextMenu::Place, tr("Plot Symbol"),
-                                             QStringLiteral("stageLookMenu"));
+                QMenu *lookMenu = setupMenu->addMenu(tr("Plot Symbol"));
+                lookMenu->setObjectName(QStringLiteral("stageLookMenu"));
                 fillStageLookMenu(lookMenu, m_doc, lookFids);
             }
         }
@@ -3536,7 +3589,7 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
     }
     if (!patchedSel.isEmpty())
     {
-        returnToInv = cm.add(ContextMenu::Place, patchedSel.size() > 1
+        returnToInv = cm.add(ContextMenu::Kind, patchedSel.size() > 1
                                          ? tr("Return %1 Fixtures to Inventory…").arg(patchedSel.size())
                                          : tr("Return to Inventory…"));
         returnToInv->setEnabled(m_doc->mode() == Doc::Design);
@@ -3547,7 +3600,9 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
     // ---- Finding it on the rig ----
     if (haveFixtureOrGroupSelection)
     {
+        refreshTestAction();
         cm.add(ContextMenu::Place, m_testAction);
+        // Reset acts on one fixture: greyed, with the reason, on a group or several.
         cm.add(ContextMenu::Place, m_resetAction);
     }
     QAction *whyOn = NULL;     // ContextMenus::rig offers it
@@ -3573,10 +3628,19 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
             return groupMenu;
         };
         const QList<FixtureGroup*> groups = m_doc->fixtureGroups();
+        bool canRebuild = false;
+        if (selGroups.size() == 1)
+        {
+            FixtureGroup *rg = m_doc->fixtureGroup(selGroups.first());
+            canRebuild = rg != NULL && rg->headSubGroupMap().isEmpty() == false;
+        }
+        // Group ▸ with a single entry is that entry, at the top (UX-80).
+        const bool groupAlone = groups.isEmpty() == false && selFixtures.isEmpty() && !canRebuild;
         if (groups.isEmpty() == false)
         {
             // Fixtures join it; a group selected comes in as a block.
-            copyIntoMenu = groups_()->addMenu(tr("Add to Group"));
+            copyIntoMenu = groupAlone ? cm.addMenu(ContextMenu::Place, tr("Add to Group"))
+                                      : groups_()->addMenu(tr("Add to Group"));
             foreach (FixtureGroup *g, groups)
             {
                 if (g == NULL)
@@ -3600,10 +3664,11 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
             }
         }
 
-        // Power circuits live in the power-distribution pane on the right.
-        if (selFixtures.isEmpty() == false)
+        // Power circuits live in the power-distribution pane on the right
+        // (put away with the Power estimate off for the show, Q293).
+        if (selFixtures.isEmpty() == false && ShowFeatures::isOn(ShowFeatures::Power))
         {
-            QMenu *powerMenu = cm.addMenu(ContextMenu::Place, tr("Power"));
+            QMenu *powerMenu = setupMenu->addMenu(tr("Power"));
             PowerDistribution *pd = m_doc->powerDistribution();
             circuitMenu = powerMenu->addMenu(selFixtures.size() > 1
                 ? tr("Add %1 Fixtures to Circuit").arg(selFixtures.size())
@@ -3637,7 +3702,8 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
             }
             removeFromCircuit = powerMenu->addAction(tr("Remove from Circuit"));
         }
-        cm.add(ContextMenu::Place, m_fadeConfigAction);
+        setupMenu->addAction(m_fadeConfigAction);
+        cm.add(ContextMenu::Place, setupMenu->menuAction());
 
         // ---- Deleting it: fixtures (a group alone: Delete Fixture Group…) ----
         if (selFixtures.isEmpty() == false)
@@ -3826,8 +3892,14 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
     }
 
     // ---- The view ----
-    cm.add(ContextMenu::View, m_expandAllAction);
-    cm.add(ContextMenu::View, m_collapseAllAction);
+    /* The list's view: on a fixture or group row the menu is full, and the
+       toolbar and the roots carry it (UX-80). */
+    if (!haveFixtureOrGroupSelection)
+    {
+        QMenu *viewMenu = cm.addMenu(ContextMenu::View, tr("View"));
+        viewMenu->addAction(m_expandAllAction);
+        viewMenu->addAction(m_collapseAllAction);
+    }
     cm.finish();
 
     QAction *chosen = menu.exec(QCursor::pos());

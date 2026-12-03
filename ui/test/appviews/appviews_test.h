@@ -32,6 +32,16 @@ private slots:
     void initTestCase();
     void cleanupTestCase();
     void buildHideShots();
+    /** Show only (Output Rules): QLC_SHOT_DIR=dir -- the window at three
+     *  sizes with two Show-only lasers (the footer chip, the plot badge), in
+     *  Operate, and the Output Rules dialog */
+    void showOnlyShots();
+    /** The footer says why they are held, the plot badges them, Locate is
+     *  refused, and the dialog sets the rule */
+    void showOnlyIsSaidAndBadged();
+    /** A control surface's Blind is the console's Blind button: in
+     *  Operate never a mute of the live show */
+    void aControlSurfaceBlindFollowsTheConsolesRule();
 
     /** Picking a view from the View menu switches to it even when an earlier
      *  tab has been detached and every index after it has shifted. */
@@ -57,6 +67,10 @@ private slots:
     /** "tab icon could be a construction hat": Build's tab and its
      *  Window-menu jump wear a hard hat, crisp at 1x and 2x. */
     void theBuildTabWearsAHardHat();
+    /** Board Q266: the Show Tree keeps its name and says what is in it --
+     *  "cue lists, cues and hits" in the tab's tooltip, in its Window menu
+     *  entry and in its help title. No other tab grows an aside. */
+    void theShowTreeSaysItHoldsCuesAndHits();
     /** Q68: Window ▸ Effects is Build ▸ Effects; no Effects window. */
     void windowEffectsIsBuildEffects();
     void withBuildHiddenItsJumpsLandInTheShowTree();
@@ -90,11 +104,18 @@ private slots:
     void settingsChoosesTheUnits();
     void settingsAdvancedHoldsAutoOpen();
     void reopenLastShowDecision();
+    void theUpdateChannelsAreStableAndBeta();
     void reopenLastShowCheckboxRoundTrips();
     /** Q65: theme, toolbar style, the footer's chips and the speed masters'
      *  beat are in Settings ▸ Appearance, not the View menu, and set the
      *  same settings the View menu did. */
     void settingsAppearanceHoldsHowTheWindowLooks();
+    /** Findability (board Q65, commit 385edaab9): the footer chips moved
+     *  here from the View menu, but nothing tested that a person could
+     *  still find them. Walks the real menu path -- File ▸ Settings…, the
+     *  Appearance tab, the Footer group -- and opens the dialog through the
+     *  menu action, not the AppSettings constructor directly. */
+    void footerChipsAreFindableFromSettingsAppearance();
     /** Q65: View is only what you look at. */
     void theViewMenuIsOnlyViews();
     /** Q150: the venue chip in the footer, by view; View ▸ Venue… and
@@ -142,6 +163,60 @@ private slots:
      *  Show Tree (or saved by qlcconsole) in qlcconsole; a new show in
      *  qlcconsole. */
     void aShowWithoutAViewOpensInItsDefault();
+    void theTabBarDefaultsPerView();
+    void aCustomTabSetRoundTripsThroughTheShow();
+    void runAndConnectionsCantBeUnchecked();   // and every other box works from a click
+    /** Findability (board Q293): the feature shipped with tests for what it
+     *  does but none for whether a person can find it. Walks the real menu
+     *  path -- View ▸ Workspace ▸ Tabs & Features…, its text, its place in
+     *  the Workspace submenu -- and triggers the menu action itself (not
+     *  slotChooseTabs() by hand) to check it opens the real dialog. */
+    void tabsAndFeaturesIsFindableFromViewWorkspace();
+    /** Q293: View ▸ Workspace ▸ Tabs & Features… turns each feature off for
+     *  the show -- its footer chip, menu items and pages put away -- and on
+     *  again brings them back; the show is marked changed. */
+    void eachFeatureSwitchHidesWhatItOwns();
+    void everyFeatureSwitchRespondsThroughTheDialog();
+    void turningVenuesOffAsksWhileAVenueIsApplied();
+    /** Q293: the features turned off are saved with the show; a show saved
+     *  with all on (an older show: no attribute) opens with everything on. */
+    void featuresAreSavedWithTheShow();
+    /** Q293: with every feature off the emergency stop is still there and
+     *  still fires ALL OFF; Control ▸ Panic too. */
+    void theEmergencyStopSurvivesEverySwitchOff();
+    /** Phase F: one ALL OFF path (screen, VC, desk, pad) through ShowControl::allOff(). */
+    void everyAllOffTakesTheOnePath();
+    /** Phase F: Stop All is never greyed, so held levels can always be stopped. */
+    void stopAllIsNeverGreyed();
+    void stopAllTakesOutAHeldLevel();
+    /** Review: ... but pan and tilt held by the desk or a slider stay put. */
+    void stopAllLeavesAHeldHeadWhereItIs();
+    /** Phase F: no Ctrl+Shift+Esc on Windows (Task Manager); the Mac keeps ⌘⇧Esc. */
+    void theStopAllKeyIsSafeOnEveryPlatform();
+    /** Phase F: the desk STOP goes before every feature / mode / learn check. */
+    void theDeskStopGoesFirstPastEveryCheck();
+    /** Q293 review: the GM below full or a speed master off its tempo is
+     *  said in the footer while its chip is put away. */
+    void aHeldMasterIsSaidWithItsChipPutAway();
+    /** Q293 review: a venue applied shows its chip with Venues off. */
+    void anAppliedVenueIsSaidWithVenuesOff();
+    /** Q293 review: with Control Surfaces off the Run tab's Pad button stays
+     *  while the pad has a state (Stopped after the emergency stop). */
+    void thePadButtonStaysWhileThePadHasAState();
+    /** Q293 review: Classic opens Tabs & Features (tabs greyed, features
+     *  usable); its footer right-click offers only the Grand Master. */
+    void classicCanStillTurnFeaturesBackOn();
+    /** Q293: no switch for the follow spot -- the Rig Overview's Operator
+     *  views appear once a scene has a Followspot look, and go with it. */
+    void theFollowSpotAppearsOnceTheShowHasOne();
+    /** Q293: a right-click on the footer shows or hides a chip, the same
+     *  setting Settings ▸ Appearance shows; a chip whose feature is off for
+     *  the show is greyed in both. */
+    void rightClickingTheFooterTogglesAChip();
+    /** Q293 pictures (QLC_SHOT_DIR): Tabs & Features over the window and the
+     *  footer's right-click menu, at three sizes. */
+    void tabsAndFeaturesShots();
+    void simpleDeskOpensAndClosesOnDemand();
     /** File ▸ Upgrade This Show… on a Classic show: offered (once) the
      *  qlcconsole view, as a quiet line with a button. */
     void upgradingAClassicShowOffersTheConsoleView();
@@ -299,12 +374,36 @@ private slots:
      *  then clears the selection; in Build the same. */
     void escBacksOutThenClearsTheSelection();
 
+    /** Q236: Operate's Workbench is Blind; Play Live said in the footer. */
+    void workbenchPlayLiveIsSaidInTheFooter();
+
+    /** CS1: the PMJ overlay hears only its own board, and edits nothing in Operate. */
+    void aPmjOverlayHearsOnlyItsOwnBoard();
+    void aPmjControlTheDeskHasIsNotAlsoThePmjs();
+    void aPmjFaderOrEncoderInOperateEditsNothing();
+    void masterMoveKeepsShowLamps();
+    /** The PMJ's Go and Back are the Run tab's GO and Back (one run path,
+     *  the double-GO guard), and leave a key the show learned to the show. */
+    void pmjGoRunsTheRunTabList();
+    void pmjBackStepsBack();
+    /** Go and Back lit (the profile's 127) when the Run tab's GO / Back
+     *  would do something, dim (15) when not, dark with no cue list. */
+    void pmjGoLampLitWhenReady();
+    void aSecondPmjBoardIsNamedNotIgnoredInSilence();
+    void aRefusedSurfacePressSaysSoOnTheFooter();
+    /** Q313: the Grand Master follows its fader at once, nothing waits. */
+    void theGrandMasterFollowsItsFaderAtOnce();
+
     /** Quitting with the window still up and the Show Tree in front: the
      *  tab goes before the Doc, so its hide event (which stops its preview)
      *  doesn't land on a freed Doc. Last: it deletes the app. */
     void quittingWithTheShowTreeShowing();
 
 private:
+    /** Two lasers on the plot, Show only; their ids */
+    QList<quint32> addShowOnlyLasers();
+    void removeFixtures(const QList<quint32> &ids);
+
     App *m_app;
 };
 

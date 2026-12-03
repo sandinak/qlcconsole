@@ -1,4 +1,4 @@
-# Show Tree
+# Show Tree: cue lists, cues and hits
 
 The Show Tree tab (**⇧⌘4** in the qlcconsole view; Build is a tab of the Everything view) is where you write a show
 as cues. Everything is in one tree:
@@ -45,6 +45,14 @@ is changed only in the tree: elsewhere it is locked. See
 
 ## The tab
 
+- **Folding a level.** A Production or Show row shows two small buttons at
+  its right edge when the mouse is over it or it is selected: **fold to
+  songs** closes everything under the row except its songs and sections, and
+  **open all** opens every song and cue under it. The row you have selected
+  stays in view. Cue rows have no buttons.
+- **Tick boxes explain themselves.** Hover a tick box or its label in the cue
+  or list page for a short note on what it does and when to use it; this page
+  has the long version.
 - **Header.** It has + Cue List, + Cue (**+ Hit** in a Hits section),
   + Layer, Record, ✎ Workbench, **More ▾** (**+ Production**, **+ Sub-cue**
   and **Merge**), Delete, Undo and Redo; **Upgrade This Show…** while the
@@ -200,14 +208,21 @@ the tree and the Workbench follows it.
     **⋯**, Release, Make reusable, a line aim's strip;
   - a value: its palette in the **Look Editor**, at full height. It says
     whether the palette is shared (changing it changes every cue that uses
-    it) or a one-off of this cue.
+    it) or a one-off of this cue;
+  - an **effect**: the **effect designer**, on that layer's lights, with
+    the browser, the effect's settings and its own colour and dimmer --
+    **In Context** / **Solo**, then **Keep on This Layer** (a one-off) or
+    **Save in This Show…** (a palette for the whole show). ↩ comes back to
+    the layer's page, asking first if nothing has been kept
+    ([The effect designer](effects.md#the-effect-designer)).
 - **Changing things.** Drop palettes, groups and fixtures from the Library
   onto a layer row (below the rows: onto the cue), exactly as onto the tree.
   Right-click a value for the tree's menu (set, clear, off, Level…);
   **⌫** on a value clears it, so it inherits again. Right-click a layer for
   Solo, Release, Remove. **+ Scene** plays scenes (or any function) from
-  the show as layers; **+ Effect ▾** → **EFX** or **RGB Matrix** makes a
-  new one on the selected layer's fixtures. **▲ ▼** and **Remove** work on the cue's own
+  the show as layers; **+ Effect ▾** → **Effect Palette…** designs the
+  selected layer's effect in the pane, beside the effects it already has,
+  and **EFX** or **RGB Matrix** makes a new one on that layer's fixtures. **▲ ▼** and **Remove** work on the cue's own
   layers.
 - **Carried-in rows are read-only.** They aren't removed, moved or
   cleared here: they belong to the cue they come from. Setting a value on
@@ -614,6 +629,11 @@ several — and the page edits them **together**:
 - whatever you set there — a palette dropped on the page, **⋯ → Set to**,
   **Level…**, **Colour…**, **None**, **Clear**, Spread / Grouping / Cross —
   goes on **every** selected layer, in one undo step;
+- right-click: **Release After This Cue** and **Untrack From This Cue** act
+  on every selected layer, grey (carried-in) rows from other cues included,
+  in one undo step. When some are released already the item says *"2 of 3
+  released"*; Untrack is for grey rows only, so with a layer set in its own
+  cue in the selection it is off and says why;
 - right-click one of them → **N selected layers** → Release on / off, Set
   look, Clear look, Split each; **Merge** and **Delete** take the selection
   as before;
@@ -1796,7 +1816,9 @@ to keep cues.
 
 - **Get the text in.** **Edit Text** lets you type or paste it; **Import…**
   reads a plain text or Markdown file (UTF-8). The script is kept with the
-  production in the show file. A production without one has none.
+  production in the show file. A production without one has none. Its
+  SCENE and LIGHTING lines can become cues in one go:
+  [Cues from the script](#cues-from-the-script).
 - **Place a cue.** Drag a cue from the Show Tree onto a word: its **GO** is
   called there (hold Alt for its **standby**). Or select the words, pick the
   cue in the box beside **Import…** (it follows the cue selected in the
@@ -1824,10 +1846,43 @@ to keep cues.
 The script is saved as a `CallingScript` element of its production, which
 an older build ignores.
 
+### Cues from the script
+
+A script that already says what the lights do can write the cues for you.
+**Make Cues…** in the calling script's window reads every line that begins
+**SCENE:**, **LIGHTING:** or **LIGHTS:** (any case, as a Google Docs ▸
+Download ▸ Plain text export has them) and proposes a cue for each. The
+line under the window counts the ones still to cue.
+
+- **You see them first.** The list shows each proposed cue under its song:
+  the number it would get, a name (the line's first words) and its note
+  (the line's words). Untick a line, or a whole song, and the rest are
+  numbered again. Nothing is made until you press **Make N Cues**;
+  **Cancel** makes nothing.
+- **Numbered for the show.** Under `{S}.{P}.{II}` each cue goes in its song:
+  a line that is a song's name (`EVERYBODY SCREAM` for "Everybody Scream")
+  starts that song, and a title line in capitals with a **LIGHTING:** line
+  under it starts the next one, named from the script (`HEADS WILL ROLL`
+  becomes "Heads Will Roll"). Lines before the first song are the preshow,
+  song 0. A cue already on the script puts the script in its song from that
+  line. In a song, a new cue goes after the cue called before it, else
+  after the song's last cue: a cue not on the script yet is taken to come
+  right after the one before it, so place your cues on their lines first
+  if the new ones should go between them. Numbers follow the same rule as
+  **+ Cue** (`1.0.3` after `1.0.2`, `1.0.1.5` between `1.0.1` and `1.0.2`).
+  Without a scheme they follow on from the last cue.
+- **Lines that have a cue are skipped.** A line where a cue's GO is called
+  is shown greyed with that cue and gets no new one, so Make Cues can be
+  used again as the script grows.
+- **Made in one step.** The cues go into the cue list picked in the Show
+  Tree (else the production's main list), each called on its line (the
+  margin shows `GO 1.0.3 …`), its note the line's words. One **⌘Z** takes
+  them all back, with the songs' new names and the marks on the script.
+
 ## Notes
 
 Tech notes beside the tree: what you were thinking about a cue, a layer, a
-list, a production or a palette, with the date, who wrote it and, if you
+show, a song section, a production or a palette, with the date, who wrote it and, if you
 like, a snapshot of what you were looking at.
 
 - **The notes pane** is under the cue page. It follows the selection: the
@@ -1835,6 +1890,11 @@ like, a snapshot of what you were looking at.
   first, each note says when, who (**Your name** in Show Review, else the
   computer's account) and what. A cue's own note (the **Note** field on its
   page) is its first entry, marked "cue note".
+- **Notes on a show or a song.** The Show page and the Section page have a
+  **Notes** field too: plain text, for your thoughts on how to arrange its
+  looks and the like. It is the first entry of the pane, marked "show note"
+  or "section note", and it is in **All notes…** and the Markdown export, so a
+  person or an AI can read it later. Clearing the field removes the entry.
 - **Add one.** Type in the box at the bottom and press **Return** (Shift+Return
   for a new line), or **Add**. A new note is open.
 - **Snapshot the View.** **Snapshot the View** adds the note with the Rig
@@ -1974,7 +2034,9 @@ A layer plays one effect of each kind together — say a **Position** effect
 (a ballyhoo) and a **Dimmer** effect (a breathe) on the same movers:
 the movement keeps its pan and tilt, the breathe scales the level. On the
 layer's **Effect** row, **⋯ ▸ Set to** adds any effect palette beside the
-others, and **Design a New Effect…** designs one there; each kind gets
+others, and **Design a New Effect…** designs one there — in the Workbench
+docked in place of the page, on that layer's lights, **↩ Show Tree** back;
+each kind gets
 its own row (*Position effect*, *Dimmer effect*…). Another of the same
 kind replaces that row's. See [Stack a movement and an intensity
 effect](effects.md#stack-a-movement-and-an-intensity-effect).
@@ -2245,7 +2307,11 @@ operation is one undo step on the tab's [Undo](#undo).
   folder renamed or deleted.
 - **Move** palettes by dragging them onto a folder (the **Palettes**
   heading itself is *no folder*), or right-click → **Move to Folder ▸**.
-- **Edit Palette** (the Look Editor), **Duplicate**, **Used By** (every cue and
+- **+ Palette ▸ Effect** opens the **effect designer** on the bench
+  (pick it, watch it on the lights, **Save in This Show…** names it);
+  every other type makes a palette to set in the Look Editor.
+- **Edit Palette** (the Look Editor) — on an effect palette, **Edit
+  Effect** (the designer) —, **Duplicate**, **Used By** (every cue and
   look by number and layer, scenes, effect slots, and the VC buttons that
   fire them; click a cue or look to go there).
 - **Delete** (⌫, or right-click → **Delete Palette…**) asks first and names everything
@@ -2265,9 +2331,11 @@ operation is one undo step on the tab's [Undo](#undo).
   really that old layout changes: a folder you made that happens to be
   called like a type (*Color* holding levels) or *Colour* stays as it is.
   Saved, every path says it is the new kind, and is never changed again.
-- **Still in Build** (a tab of the Everything view): designing effects
-  (the browser, presets, WLED), `.qxfx` import and export, Bundles, and
-  capturing.
+- **Still in Build** (a tab of the Everything view): Bundles, and
+  capturing a scene into palettes from there. Effects are **not**: the
+  designer, the browser, presets, WLED and `.qxfx` import and export are
+  here too, in the docked Workbench
+  ([The effect designer](effects.md#the-effect-designer)).
 
 ## Editing the tree
 
@@ -2398,11 +2466,15 @@ reusables are reusable *arrangements*.
   - a reusable **cue** becomes a new cue right after it, numbered as + Cue
     numbers, with the timing it was made with.
   The drop hint says which before you let go.
-- **Live-linked.** Every use is the same: change one — a look, a group
-  added, its name, a cue's mode, a layer added to a reusable cue — and
+- **Live-linked.** Every use is the same: change one — a look, an
+  effect's fade in or out, a group added, its name, a cue's mode, a layer
+  added to a reusable cue — and
   every use changes, in one undo step. The tree marks each use **⟲** with
   how many there are; the page says *"Reusable layer Back Wash — used in 3
   place(s): an edit here is an edit to all"*.
+  In a show saved before an effect's fades were shared, the uses can have
+  fades of their own: each keeps them, as saved, until Show Review's
+  **CUE-18** Fix makes them one.
 - **What stays each use's own.** A layer's **Release**, its parent and
   what it carries on from. A cue's **number**, **note**, **fades and hold**
   and **includes**.
@@ -2537,6 +2609,18 @@ called them looks; they open as they were.)
   is still playing turns the hit off. To end the hit after its breath has
   finished, press again during the next breath. Flash and hits without a
   one-shot are unchanged (see [Effects](effects.md)).
+- **Fire it from the Run tab.** Under GO, the Run tab shows a button for
+  each hit **armed right now**, the narrowest place first: the live
+  cue's hits, then the list's, the production's, and hits for
+  *everywhere* last. A button is captioned with the hit's name and coloured by
+  its first colour, as **Make VC Page** does. It fires the hit exactly as
+  a VC button does: a **Toggle** turns it on and off (an *on* hit has a
+  bold outline and the button turns it off), a **Flash** (when a VC button holds the
+  hit as Flash) plays while pressed and lets go on release; the hit's **Fade in** and
+  **Fade out** apply. Like every surface, the buttons work in **Operate**
+  only; in Design they are dimmed. With the Teaching show on, a press is
+  written to *What just happened*, as a VC button's is. The strip wraps
+  (two rows, then it scrolls) and never takes the keyboard from GO.
 - **Folders.** **New Folder…** on Hits or a folder; drag hits onto a
   folder (or onto *Hits* for none), or **Move to Folder**. **F2** renames
   a folder; **Delete** moves what is in it up.
@@ -2609,7 +2693,7 @@ called them looks; they open as they were.)
   **override** (hover for what it does).
   - **Two overrides on one channel:** the last fired wins; let it go and
     the earlier override is back. Firing one again puts it on top.
-  - **Stop All** (⌘⇧Esc) and **ALL OFF** (OSC or MSC show control) let go of
+  - **Stop All** (⌘⇧Esc; Ctrl+Shift+Backspace on Windows and Linux) and **ALL OFF** (OSC or MSC show control) let go of
     overrides with everything else.
   - **The Blind view** draws an override hit over the cue in edit only
     while the hit is live on stage, since it would win over that cue too;
@@ -2629,6 +2713,15 @@ called them looks; they open as they were.)
     *Decided (can change).*
   - Saved with the show as `Override="1"`; an older build opens it as a
     plain hit.
+- **The standard house cues.** The first **Fill Roles** on a venue page
+  makes six reusable cues in the Library (House to half, House out, House
+  full, Stage up, Stage out, Work lights) on the show's house roles,
+  and one override Global hit for each (at the top of the tree): put one in
+  a cue list from the Library like any reusable cue (the preshow list's
+  "House to half", "House out"), or fire its hit any time. They play on
+  whichever of the room's lights fill each role; a layer on a role the
+  room lacks shows **none in** and the venue's name. See
+  [Roles](venues.md#roles-house-lights-and-stage-light-in-any-room).
 - **Seeing it.** Selected in Design, a hit plays on the rig alone, as a
   cue does: what it puts on stage and nothing else — an empty hit is a
   dark rig, and a list running for real goes on unseen. To see it on top
@@ -2806,11 +2899,16 @@ Console widget is the same runner on a VC page.
   grey: there is nothing for them to play.
 - **Buttons:** **GO** (⌘↩; **Space** in the Run tab), **Sub GO** (⌥⌘↩),
   **Sub Back** (⌥⌘⇧↩), **Back** (⌘⇧↩), **Pause** / **Resume** (holds the
-  fade and an auto-follow's wait) and **Stop** (⌘⇧Esc stops everything).
+  fade and an auto-follow's wait) and **Stop** (⌘⇧Esc, or Ctrl+Shift+Backspace
+  on Windows and Linux, stops everything).
   Back and a jump land on the cue as GO from the top would
   ([Tracking](#tracking)).
 - **Click a cue: LOAD** — it becomes STANDBY, what the next GO plays.
   **Double-click: jump** to it now (a sub-cue: its cue first).
+- **After a crash** the Run tab (Operate) offers the cue each list was on:
+  *The show was at cue 2.3.1 (Main) when it stopped. Load it?* **Load as
+  Standby** LOADs it, nothing plays, and GO goes on
+  ([After a crash](show-control.md#after-a-crash)).
 - **One state everywhere.** The Run tab, every Cue Runner widget, the
   footer, the keys and QLab / OSC / MSC all drive the same list: what one
   does, all show.
@@ -2854,7 +2952,8 @@ Cue Runner back into a Cue List).
 - **External Input.** The properties' **External Input** tab maps each
   action: **GO**, **Sub GO**, **Back**, **Sub Back**, **Pause / Resume**,
   **Stop**, **Load next** and **Load previous** (they move STANDBY one
-  main cue). Each one takes a controller input and a key, as a Cue List's
+  main cue, in tonight's [running order](#songs-and-sections), past skipped
+  cues and songs left out tonight, as GO passes them). Each one takes a controller input and a key, as a Cue List's
   buttons do: auto-detect or choose the input, the input profile's
   settings and custom feedback values. They act in Operate mode only. A
   mapped control with feedback is lit while its action can do something:

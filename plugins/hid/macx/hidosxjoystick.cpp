@@ -335,18 +335,29 @@ void HIDOSXJoystick::init()
  * State
  *****************************************************************************/
 
-bool HIDOSXJoystick::isStale() const
+/* The registry entry goes when the device does; a pad that came back
+   (switched on again, reconnected after sleep) is a new entry. */
+static bool registryEntryGone(quint64 registryID)
 {
-    if (m_registryID == 0)
+    if (registryID == 0)
         return false;
-    /* The registry entry goes when the device does; a pad that came back
-       (switched on again, reconnected after sleep) is a new entry. */
     io_service_t service = IOServiceGetMatchingService(MACH_PORT_NULL,
-                                                       IORegistryEntryIDMatching(m_registryID));
+                                                       IORegistryEntryIDMatching(registryID));
     if (service == IO_OBJECT_NULL)
         return true;
     IOObjectRelease(service);
     return false;
+}
+
+bool HIDOSXJoystick::isStale() const
+{
+    return registryEntryGone(m_registryID);
+}
+
+std::function<bool()> HIDOSXJoystick::staleProbe() const
+{
+    const quint64 id = m_registryID;
+    return [id]() { return registryEntryGone(id); };
 }
 
 QString HIDOSXJoystick::connectionInfo() const
@@ -414,13 +425,13 @@ void HIDOSXJoystick::emitChanges()
     {
         if (m_sentValid && m_sent.axes[a] == m_state.axes[a])
             continue;
-        emit valueChanged(UINT_MAX, m_line, quint32(a), m_state.axes[a]);
+        emit valueChanged(deviceId(), m_line, quint32(a), m_state.axes[a]);
     }
     for (int b = 0; b < ButtonCount; ++b)
     {
         if (m_sentValid && m_sent.buttons[b] == m_state.buttons[b])
             continue;
-        emit valueChanged(UINT_MAX, m_line, quint32(m_axesNumber + b),
+        emit valueChanged(deviceId(), m_line, quint32(m_axesNumber + b),
                           m_state.buttons[b] ? UCHAR_MAX : 0);
     }
     if (m_buttonsNumber >= ButtonCount + TouchCount)
@@ -429,7 +440,7 @@ void HIDOSXJoystick::emitChanges()
         {
             if (m_sentValid && m_sent.touch[t] == m_state.touch[t])
                 continue;
-            emit valueChanged(UINT_MAX, m_line, quint32(m_axesNumber + ButtonCount + t),
+            emit valueChanged(deviceId(), m_line, quint32(m_axesNumber + ButtonCount + t),
                               m_state.touch[t]);
         }
     }
@@ -455,7 +466,7 @@ bool HIDOSXJoystick::readEvent()
         if (value != m_buttonsValues[b].value)
         {
             const uchar val = value != 0 ? UCHAR_MAX : 0;
-            emit valueChanged(UINT_MAX, m_line, m_axesNumber + b, val);
+            emit valueChanged(deviceId(), m_line, m_axesNumber + b, val);
             m_buttonsValues[b].value = value;
             if (diag)
             {
@@ -477,7 +488,7 @@ bool HIDOSXJoystick::readEvent()
         {
             // Normalize raw axis value to 0–255 using the element's logical range.
             const uchar norm = scaleToByte(value, m_axesValues[a].logicalMin, m_axesValues[a].logicalMax);
-            emit valueChanged(UINT_MAX, m_line, a, norm);
+            emit valueChanged(deviceId(), m_line, a, norm);
             m_axesValues[a].value = value;
             if (diag)
             {

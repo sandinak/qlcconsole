@@ -23,6 +23,7 @@
 #include <QSharedPointer>
 #include "qlcengine_export.h"
 #include <QObject>
+#include <QSet>
 #include <QMutex>
 #include <QDir>
 
@@ -160,6 +161,9 @@ signals:
      */
     void blackoutChanged(bool state);
 
+    /** Blind is about to end (before anything is sent again): Show only
+     *  starts a new session (OutputRuleKeeper) */
+    void outputResuming();
     /** Sent when the Blind (output-inhibited) state changes. */
     void outputInhibitedChanged(bool state);
 
@@ -168,6 +172,7 @@ private:
     bool m_blackout;
     /** Current Blind (output-inhibited) state */
     bool m_outputInhibited = false;
+    bool m_loadHold = false;
 
     /*********************************************************************
      * Universes
@@ -288,6 +293,12 @@ public:
      */
     QList<Universe*> universes() const;
 
+    /** The universes, read under the claim lock from any thread (an
+     *  emergency stop from a plugin's thread). On the thread that holds
+     *  the claim (the MasterTimer's tick) the list can't change, and it is
+     *  read as it is: never a deadlock. */
+    QList<Universe*> universesSnapshot();
+
     /**
      * Get a reference to a Universe from the given Universe ID
      * Return NULL if no Universe is found
@@ -325,8 +336,12 @@ private:
     /** When true, universes are dumped. Otherwise not. */
     bool m_universeChanged;
 
-    /** Mutex guarding m_universeArray */
+    /** Mutex guarding m_universeArray. Never held over a call that
+     *  reaches a device: patch changes are made with an IODeferral open
+     *  (iodeferral.h), and their device calls run after it is let go. */
     QMutex m_universeMutex;
+    /** claimUniverses() opened the outermost IODeferral (iodeferral.h) */
+    bool m_claimDeferral = false;
 
     /*********************************************************************
      * Grand Master
@@ -377,6 +392,11 @@ private:
 public:
     void flushInputs();
 
+    /** The line of @p lines that @p uid names: @p hint when that line has the
+     *  name (one of several of a name), else the first of that name, else
+     *  the "Name #N" N-th one; -1 for none. */
+    static int resolveInputUid(const QStringList &lines, const QString &uid, quint32 hint);
+
     /**
      * Patch the given universe to go through the given input plugin
      *
@@ -415,7 +435,15 @@ public:
      */
     bool setOutputPatch(quint32 universe, const QString& pluginName,
                         const QString& outputUID, quint32 output = 0,
-                        bool isFeedback = false, int index = 0);
+                        bool isFeedback = false, int index = 0,
+                        const QMap<QString, QVariant> &params = QMap<QString, QVariant>());
+private:
+    /** setOutputPatch()'s bookkeeping, under the universe claim; its device
+     *  calls are queued (IODeferral) and run once the claim is let go */
+    bool patchOutput(quint32 universe, const QString& pluginName,
+                     const QString& outputUID, quint32 output,
+                     bool isFeedback, int index, const QMap<QString, QVariant> &params);
+public:
 
     int outputPatchesCount(quint32 universe) const;
 
@@ -488,6 +516,16 @@ public:
     /** Try every kept (offline/pending) patch again; returns how many
      *  reconnected. Runs by itself every few seconds while any exist. */
     int retryOfflinePatches();
+
+    /** A show being loaded (Doc::loadXML()): no universe sends anything to
+     *  a plugin -- universes added meanwhile neither -- until it is let go,
+     *  after recheckPatchesAfterLoad() */
+    void setLoadHold(bool hold);
+    /** N3, F4 (outputpatch.h): once a show's Show-only fixtures are known,
+     *  every output of their universes that is not a network DMX one is
+     *  held, then any other the load opened onto an interface those
+     *  reserve -- before any output is let go. Returns how many. */
+    int recheckPatchesAfterLoad();
 
     /** Are any patches being kept offline right now? */
     bool hasOfflinePatches() const;
@@ -563,11 +601,53 @@ public:
     /** Re-pick every slot's live device now (done by itself on each device
      *  change and retry tick). */
     void applyInputSlots();
+    /** A line of @p plugin named @p name whose device no input patch
+     *  follows (by QLCIOPlugin::inputDeviceId(); with no ids, no patch on
+     *  the line): a pad of that name that no universe has. */
+    bool hasFreeInputDevice(QLCIOPlugin *plugin, const QString &name) const;
 
     /** How a patch with saved identity @p uid would resolve here: a line
      *  index, or -1 when nothing on this machine reaches it. */
     int resolveSavedLine(QLCIOPlugin *plugin, bool output, const QString &uid,
-                         const QString &network, const QString &target) const;
+                         const QString &network, const QString &target,
+                         quint32 savedLine = UINT_MAX) const;
+
+    /** Why the last setOutputPatch() was refused by N1 (outputpatch.h): a
+     *  universe with Show-only fixtures onto a hardware line. Empty when it
+     *  was not; cleared by each call. */
+    QString lastPatchRefusal() const { return m_lastPatchRefusal; }
+
+    /** N1's words: @p device can't send to Show-only fixtures */
+    static QString networkOnlyText(const QString &device);
+    /** F4's words: @p device is cabled to @p universe's lasers; remove its
+     *  @p output output there to free it */
+    static QString reservedText(const QString &device, const QString &universe,
+                                const QString &output = QStringLiteral("USB"));
+    /** N1: why a universe with Show-only fixtures may not send through
+     *  @p plugin's @p line (named @p lineName) -- not a network DMX output
+     *  (QLCIOPlugin::isNetworkDmxOutput()); empty when it may. The target
+     *  is not checked: one on this computer (a visualiser) is fine. */
+    static QString showOnlyRefusal(QLCIOPlugin *plugin, const QString &lineName, quint32 line);
+    /** Why @p universe's output patch @p index may not be patched by hand
+     *  onto @p pluginName's @p line (N1, F4); empty when it may. The I/O
+     *  tab asks before it changes anything. */
+    QString outputPatchRefusal(quint32 universe, const QString &pluginName, quint32 line, int index = 0) const;
+
+    /** N2: marks made between begin and end (a fixture's channels, a
+     *  group's fixtures) hold a hardware patch once, after the last of
+     *  them -- its closing frame then has every one at safe. Nests. */
+    void beginShowOnlyMarks();
+    void endShowOnlyMarks();
+    /** beginShowOnlyMarks() / endShowOnlyMarks() for a scope */
+    class ShowOnlyMarks
+    {
+    public:
+        explicit ShowOnlyMarks(InputOutputMap *io) : m_io(io) { if (m_io) m_io->beginShowOnlyMarks(); }
+        ~ShowOnlyMarks() { if (m_io) m_io->endShowOnlyMarks(); }
+    private:
+        Q_DISABLE_COPY(ShowOnlyMarks)
+        InputOutputMap *m_io;
+    };
 
     /*********************************************************************
      * Rig network transmit gate
@@ -847,14 +927,73 @@ private:
     /** A game controller line (its plugin says what kind, or its profile
      *  gives it gamepad roles). */
     static bool isGamepadLine(QLCIOPlugin *plugin, quint32 line);
+    /** True when an open output patch other than @p except sends on
+     *  @p plugin's @p line (review 11: a kept-off patch must not close it) */
+    bool lineUsedByAnother(const QLCIOPlugin *plugin, quint32 line, const OutputPatch *except) const;
+    /** N2/N3: @p universe has Show-only fixtures -- each of its outputs that
+     *  is not a network DMX one is held (N1's words), closing frame first;
+     *  @p fromLoad: waiting on its saved line */
+    void holdShowOnlyOutputs(Universe *universe, bool fromLoad);
+    /** F4: why @p plugin's @p line is reserved by a held laser universe
+     *  (but @p except); empty when it is not */
+    QString reservedWhy(const QLCIOPlugin *plugin, quint32 line, const OutputPatch *except) const;
+    /** N2, N4: follow @p uni's Show-only fixtures coming and going */
+    void watchShowOnly(Universe *uni);
 
 private slots:
    /** Slot that catches plugin configuration change notifications from UIPluginCache */
     void slotPluginConfigurationChanged(QLCIOPlugin* plugin);
+private:
+    /** Another input patch than @p except follows device @p id of
+     *  @p plugin (QLCIOPlugin::inputDeviceId(); 0: none can). */
+    bool inputDeviceFollowed(const QLCIOPlugin *plugin, quint64 id, const InputPatch *except) const;
+private slots:
+
     void slotRetryOfflinePatches();
+
+    /*********************************************************************
+     * The one dispatch point (This computer's desk)
+     *********************************************************************/
+public:
+    /** The controls (universe << 32 | channel) THIS COMPUTER's desk has
+     *  now (DeskRecord: its STOP, Grand Master, GO and Back, by the
+     *  device's identity; docs/design/CONTROL_SURFACES_EVAL.md risk 3).
+     *  No show listener hears them: they listen to showInputValueChanged(),
+     *  which drops them, so a static control can never also fire a Virtual
+     *  Console widget, the show's Grand Master input, a channel group, a
+     *  speed master or the encoder bank. */
+    void setStaticControls(const QSet<quint64> &controls);
+    QSet<quint64> staticControls() const { return m_staticControls; }
+    bool isStaticControl(quint32 universe, quint32 channel) const
+    { return !m_staticControls.isEmpty() && m_staticControls.contains((quint64(universe) << 32) | channel); }
+    /** This computer's desk has a live Grand Master (board Q314): the
+     *  show's own Grand Master input is a fallback, armed only while this
+     *  is false. */
+    void setDeskGrandMaster(bool live) { m_deskGrandMaster = live; }
+    bool deskGrandMaster() const { return m_deskGrandMaster; }
+    /** This computer's desk is learning a role: while it listens no show
+     *  listener hears a press (a value above 0) of any control, so the
+     *  presses of a learn never fire the show's triggers, widgets or
+     *  masters. Releases still pass, so nothing held is left on. */
+    void setDeskLearning(bool on) { m_deskLearning = on; }
+    bool deskLearning() const { return m_deskLearning; }
+
+private slots:
+    /** inputValueChanged() again as showInputValueChanged(), without the
+     *  desk's controls. */
+    void slotDispatchInput(quint32 universe, quint32 channel, uchar value, const QString &key);
+
+private:
+    QSet<quint64> m_staticControls;
+    bool m_deskGrandMaster = false;
+    bool m_deskLearning = false;
 
 private:
     QTimer *m_offlineRetry;
+    QString m_lastPatchRefusal;
+    /** beginShowOnlyMarks() depth, and the universes marked meanwhile */
+    int m_showOnlyMarks = 0;
+    QSet<quint32> m_showOnlyMarked;
     /** applyInputSlot() is patching: not the user choosing one device */
     bool m_applyingSlot = false;
 
@@ -872,6 +1011,8 @@ signals:
      *  @p pluginName) went away; the patch is kept offline. */
     void inputDeviceDisconnected(quint32 universe, const QString &pluginName,
                                  const QString &device);
+    /** setUniversePassthrough() turned @p universe's passthrough on or off. */
+    void universePassthroughChanged(quint32 universe);
     /** A kept input patch's device came back and the patch reopened on it. */
     void inputDeviceConnected(quint32 universe, const QString &pluginName,
                               const QString &device);
@@ -883,8 +1024,15 @@ signals:
      *  hand or by its controller slot. */
     void inputPatchChanged(quint32 universe);
 
-    /** Everyone interested in input data should connect to this signal */
+    /** Every input value, the desk's controls included: for what reads
+     *  raw input (Learn, the activity lights, the desk itself). A show
+     *  listener connects to showInputValueChanged() instead. */
     void inputValueChanged(quint32 universe, quint32 channel, uchar value, const QString& key = 0);
+    /** inputValueChanged() without the controls this computer's desk has
+     *  (setStaticControls()): what every show listener hears (a Virtual
+     *  Console widget, the Grand Master input, a channel group, the speed
+     *  masters, the encoder bank). */
+    void showInputValueChanged(quint32 universe, quint32 channel, uchar value, const QString& key = QString());
 
     /** Emitted when an input line delivers an absolute timeline position
      *  (e.g. MIDI Time Code). Consumed by the Doc's timecode source. */

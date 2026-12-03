@@ -35,6 +35,7 @@
 #include <QFormLayout>
 #include <QTabWidget>
 
+#include "showfeatures.h"
 #include "appsettings.h"
 #include "controllertestdialog.h"
 #include "showtreeview.h"
@@ -47,6 +48,7 @@
 #include "outputrulekeeper.h"
 #include "script.h"
 #include "programmercontroller.h"
+#include "showcontrol.h"
 #include "doc.h"
 #include "app.h"
 #include "speedmastersfooter.h"
@@ -148,11 +150,27 @@ AppSettings::AppSettings(App *app, QWidget *parent)
             { App::FooterPower,        "settingsFooterPower",        QT_TR_NOOP("Show the power estimate") },
             { App::FooterGrandMaster,  "settingsFooterGrandMaster",  QT_TR_NOOP("Show the grand master") },
             { App::FooterSpeedMasters, "settingsFooterSpeedMasters", QT_TR_NOOP("Show the speed masters") } };
+        /* The same setting as the footer's right-click (Q293): it is named
+           first, as the quicker way. */
+        QLabel *footHint = new QLabel(tr("Right-click the footer to show or hide a chip; the same "
+                                         "choice as here."), footGroup);
+        footHint->setObjectName(QStringLiteral("settingsFooterHint"));
+        footHint->setWordWrap(true);
+        footHint->setStyleSheet(QStringLiteral("color: gray;"));
+        footLayout->addWidget(footHint);
         for (const auto &c : chips)
         {
             QCheckBox *box = new QCheckBox(tr(c.label), footGroup);
             box->setObjectName(QString::fromLatin1(c.name));
             box->setChecked(m_app->footerChipShown(c.chip));
+            const ShowFeatures::Feature f = ShowFeatures::Feature(App::footerChipFeature(c.chip));
+            if (!ShowFeatures::isOn(f))
+            {
+                // Off for the show: its switch is the one that brings it back.
+                box->setEnabled(false);
+                box->setToolTip(tr("%1 is off for this show: View ▸ Workspace ▸ Tabs & Features…")
+                                    .arg(ShowFeatures::label(f)));
+            }
             footLayout->addWidget(box);
             m_footerChecks.insert(int(c.chip), box);
         }
@@ -363,7 +381,9 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     // status bar, leaving the top to the tab. Applied on OK, no restart.
     QGroupBox *scGroupBox = new QGroupBox(tr("Show Controls"), this);
     scGroupBox->setProperty("helpTopic", QStringLiteral("getting-started.md#finding-your-way-around"));
-    QHBoxLayout *showCtlLayout = new QHBoxLayout(scGroupBox);
+    QVBoxLayout *scLayout = new QVBoxLayout(scGroupBox);
+    QHBoxLayout *showCtlLayout = new QHBoxLayout();
+    scLayout->addLayout(showCtlLayout);
     QLabel *showCtlLabel = new QLabel(tr("Stop all, Blackout, Blind and Design | Operate:"), scGroupBox);
     showCtlLabel->setWordWrap(true);
     showCtlLayout->addWidget(showCtlLabel);
@@ -379,6 +399,34 @@ AppSettings::AppSettings(App *app, QWidget *parent)
                                        "The shortcuts are the same either way."));
     showCtlLayout->addWidget(m_showControlsCombo);
     showCtlLayout->addStretch();
+    /* The double-GO guard (board Q233; its rules at ShowControl::run()):
+       two GOs on one cue list a moment apart -- the laptop and the pad, the
+       phone, the same key twice -- and only the first plays. This
+       computer's, applied on OK. */
+    {
+        QHBoxLayout *guardRow = new QHBoxLayout();
+        QLabel *guardLabel = new QLabel(tr("Double-GO guard:"), scGroupBox);
+        guardRow->addWidget(guardLabel);
+        m_goGuardSpin = new QDoubleSpinBox(scGroupBox);
+        m_goGuardSpin->setObjectName(QStringLiteral("settingsGoGuard"));
+        m_goGuardSpin->setProperty("helpTopic", QStringLiteral("show-control.md#two-gos-at-once"));
+        m_goGuardSpin->setRange(0.0, ShowControl::maxGoGuardMs() / 1000.0);
+        m_goGuardSpin->setDecimals(1);
+        m_goGuardSpin->setSingleStep(0.1);
+        m_goGuardSpin->setSuffix(tr(" s"));
+        m_goGuardSpin->setSpecialValueText(tr("Off"));
+        m_goGuardSpin->setValue(App::goGuardMs() / 1000.0);
+        m_goGuardSpin->setToolTip(tr("A second GO, Back, Sub GO, Sub Back or Stop on the same cue list within "
+                                     "this long of one that played is held, from any source: the laptop, "
+                                     "the pad, the phone, the VC, OSC. The Run tab, the footer, the phone and "
+                                     "the pad say whose was taken. Emergency stop and Blackout are never "
+                                     "held. Off turns it off."));
+        guardLabel->setToolTip(m_goGuardSpin->toolTip());
+        guardLabel->setBuddy(m_goGuardSpin);
+        guardRow->addWidget(m_goGuardSpin);
+        guardRow->addStretch();
+        scLayout->addLayout(guardRow);
+    }
     mainLayout->addWidget(scGroupBox);
 
     // --- Units ---
@@ -537,7 +585,7 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     updGroup->setObjectName(QStringLiteral("settingsUpdates"));
     updGroup->setProperty("helpTopic", QStringLiteral("updates.md"));
     QVBoxLayout *updLayout = new QVBoxLayout(updGroup);
-    m_updateCheck = new QCheckBox(tr("Check for updates (once a day, from GitHub)"), updGroup);
+    m_updateCheck = new QCheckBox(tr("Check for updates (at launch, and once a night when not in Operate)"), updGroup);
     m_updateCheck->setObjectName(QStringLiteral("settingsUpdateCheck"));
     m_updateCheck->setChecked(UpdateChecker::checkEnabled());
     m_updateCheck->setToolTip(tr("Asks GitHub's list of qlcconsole releases -- nothing is sent "
@@ -547,8 +595,8 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     chanRow->addWidget(new QLabel(tr("Channel:"), updGroup));
     m_updateChannel = new QComboBox(updGroup);
     m_updateChannel->setObjectName(QStringLiteral("settingsUpdateChannel"));
-    m_updateChannel->addItem(tr("Stable releases"), int(UpdateChecker::Stable));
-    m_updateChannel->addItem(tr("Pre-releases too (e.g. Show Tree)"), int(UpdateChecker::PreRelease));
+    m_updateChannel->addItem(tr("Stable"), int(UpdateChecker::Stable));
+    m_updateChannel->addItem(tr("Beta (stable releases too)"), int(UpdateChecker::PreRelease));
     m_updateChannel->setCurrentIndex(m_updateChannel->findData(int(UpdateChecker::channel())));
     chanRow->addWidget(m_updateChannel);
     chanRow->addStretch();
@@ -740,6 +788,9 @@ void AppSettings::accept()
 
     // Where the show controls sit (live)
     m_app->setShowControlsPlacement(m_showControlsCombo->currentData().toInt());
+    // Only when changed: OK on another page leaves the show's guard as it is.
+    if (qRound(m_goGuardSpin->value() * 1000.0) != App::goGuardMs())
+        m_app->setGoGuardMs(qRound(m_goGuardSpin->value() * 1000.0));
 
     // Show Tree: what Record records when the choices differ.
     QSettings().setValue(ShowTreeView::recordSettingKey(false), m_recordDesignCombo->currentData().toString());

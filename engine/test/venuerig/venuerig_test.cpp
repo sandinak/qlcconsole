@@ -30,6 +30,7 @@
 #define protected public
 #include "mastertimer.h"
 #include "universe.h"
+#include "ioplugincache.h"
 #undef protected
 #undef private
 #include "venuerig_test.h"
@@ -39,6 +40,8 @@
 #include "outputrulekeeper.h"
 #include "focussession.h"
 #include "stagetarget.h"
+#include "scenery.h"
+#include "truss.h"
 #include "scene.h"
 #include "venuecorrections.h"
 #include "inputoutputmap.h"
@@ -59,6 +62,16 @@
 #include "qlcfile.h"
 #include "universe.h"
 #include "venuerig.h"
+#include "venueimport.h"
+#include "houserole.h"
+#include "showreview.h"
+#include "measurementunits.h"
+#include "../common/pmslikeshow.h"
+#include "../common/resource_paths.h"
+#include "qlcfixturedefcache.h"
+#include "networkroute.h"
+#include "qlcioplugin.h"
+#include "showembedding.h"
 #include "rigowner.h"
 #include "fixture.h"
 #include "chaser.h"
@@ -2285,6 +2298,1598 @@ void VenueRig_Test::aRenumberedIdSkipsOtherVenuesIds()
     QVERIFY(moved != hall);
     QVERIFY(!v->venue(b).rig.fixtureIds().contains(moved));
     QCOMPARE(m_doc->fixture(moved)->name(), QStringLiteral("Lincoln par"));
+}
+
+/****************************************************************************
+ * New Venue from a Show (docs/design/VENUE_FROM_SHOW.md)
+ ****************************************************************************/
+
+namespace
+{
+/* The trimmed PMS-like show written beside the show; read. */
+VenueImport::Source pmsSource(QTemporaryDir *dir)
+{
+    const QString file = dir->filePath(QStringLiteral("PMS Stage.qlcc"));
+    writeFile(file, PmsLikeShow::xml());
+    VenueImport::Source src;
+    QString why;
+    if (!VenueImport::read(file, src, &why))
+        qWarning() << why;
+    return src;
+}
+
+/* An Art-Net-like output whose lines are this computer's addresses, as the
+   real plugin's are; a test changes them (a cable plugged in). */
+class RoutedNetPlugin final : public QLCIOPlugin
+{
+public:
+    void init() override {}
+    QString name() const override { return QStringLiteral("ArtNet"); }
+    int capabilities() const override { return Output; }
+    QString pluginInfo() const override { return QStringLiteral("routed fake"); }
+    QStringList outputs() override { return m_lines; }
+    bool openOutput(quint32, quint32) override { return true; }
+    void closeOutput(quint32, quint32) override {}
+    void setParameter(quint32 universe, quint32, Capability, QString name, QVariant value) override
+    { m_params[universe][name] = value; }
+    void unSetParameter(quint32 universe, quint32, Capability, QString name) override
+    { m_params[universe].remove(name); }
+    QMap<QString, QVariant> getParameters(quint32 universe, quint32, Capability) const override
+    { return m_params.value(universe); }
+
+    QStringList m_lines;
+    QMap<quint32, QMap<QString, QVariant>> m_params;
+};
+
+/* This computer's addresses, for NetworkRoute: @p ips each a /24. */
+void localNetworks(const QStringList &ips)
+{
+    QList<NetworkRoute::LocalAddress> list;
+    for (const QString &ip : ips)
+        list << NetworkRoute::LocalAddress{ QStringLiteral("en%1").arg(list.size()), QHostAddress(ip), 24 };
+    NetworkRoute::setResolverForTest([list]() { return list; }, [list](const QHostAddress &to) {
+        for (const NetworkRoute::LocalAddress &a : list)
+            if (to.isInSubnet(a.ip, 24))
+                return a.ip;
+        // As the real resolver: anything else leaves by the default route.
+        return list.isEmpty() ? QHostAddress() : list.first().ip;
+    });
+}
+
+Universe::OfflinePatch artnetNode(const QString &ip)
+{
+    Universe::OfflinePatch p;
+    p.plugin = QStringLiteral("ArtNet");
+    p.line = 0;
+    p.params.insert(QStringLiteral("outputIP"), ip);
+    return p;
+}
+
+const Fixture *fixtureNamed(Doc *doc, const QString &name)
+{
+    for (const Fixture *fx : doc->fixtures())
+        if (fx->name() == name)
+            return fx;
+    return nullptr;
+}
+
+Universe::OfflinePatch usbOutput()
+{
+    Universe::OfflinePatch p;
+    p.plugin = QStringLiteral("DMX USB");
+    p.uid = QStringLiteral("DMXking ultraDMX Micro (BG01)");
+    p.line = 0;
+    return p;
+}
+}
+
+void VenueRig_Test::aVenueFromAnotherShow()
+{
+    VenueCorrections *v = venues(m_doc);
+    MonitorProperties *props = m_doc->monitorProperties();
+    // The touring show: lights on U1 and U2, a group of its own.
+    const quint32 tour = dimmers(10, 0, 0, QStringLiteral("Tour par"));
+    dimmers(4, 1, 0, QStringLiteral("Step"));
+    makeGroup(m_doc, QStringLiteral("Tour wash"), { tour, tour + 1 });
+    m_doc->resetModified();
+    const QByteArray before = engineXml(m_doc);
+    const int showFixtures = m_doc->fixtures().size();
+
+    const VenueImport::Source src = pmsSource(m_dir);
+    QCOMPARE(src.fixtures.size(), 7);
+    QCOMPARE(src.groups.size(), 3);
+    QCOMPARE(src.universes(), QList<quint32>({ 0 }));
+    QCOMPARE(VenueRig::outputText(src.fixtureOutputs()), QStringLiteral("Art-Net to 172.18.2.10 (from 172.18.2.219)"));
+
+    // The universe it suggests: the first with nothing on it.
+    QCOMPARE(VenueImport::suggestUniverse(m_doc), 2u);
+    VenueImport::Options opt;
+    opt.universe = 2;
+    opt.matches = VenueImport::suggest(src, m_doc);
+    opt.output = { usbOutput() };
+    const VenueImport::Result res = VenueImport::build(src, m_doc, opt, v->reservedIds());
+    QCOMPARE(res.fixtures, 7);
+    QCOMPARE(VenueImport::summary(res, 2), QString::fromUtf8("7 fixtures on U3 1\342\200\223109"));
+    QString why;
+    const QString pms = v->addVenueFromShow(QStringLiteral("PMS Auditeria"), res.data, &why);
+    QVERIFY2(!pms.isEmpty(), qPrintable(why));
+    QVERIFY(v->addVenueFromShow(QStringLiteral("PMS Auditeria"), res.data, &why).isEmpty());   // taken
+    QVERIFY(!m_doc->isModified());
+    QVERIFY(v->setActiveVenue(pms));
+
+    // House, on U3, each at the address it had, ids clear of the show's.
+    QCOMPARE(v->rig()->venueFixtures().size(), 7);
+    QCOMPARE(m_doc->fixtures().size(), showFixtures + 7);
+    for (quint32 id : v->rig()->venueFixtures())
+    {
+        const Fixture *fx = m_doc->fixture(id);
+        QVERIFY(fx != nullptr);
+        QCOMPARE(fx->owner(), RigOwner::House);
+        QCOMPARE(fx->universe(), 2u);
+        QVERIFY(fx->isPatched());
+        QVERIFY(id >= quint32(showFixtures));
+    }
+    const Fixture *relay = fixtureNamed(m_doc, QStringLiteral("Ch 3 Relay"));
+    const Fixture *foh = fixtureNamed(m_doc, QStringLiteral("FOH 2"));
+    QVERIFY(relay != nullptr && foh != nullptr);
+    QCOMPARE(relay->address(), 2u);
+    QCOMPARE(foh->address(), 103u);
+    QCOMPARE(foh->channels(), 3u);
+    // A tour light's owner follow does not pull them back into the show.
+    m_doc->fixture(tour)->setName(QStringLiteral("Tour par renamed"));
+    QCOMPARE(v->rig()->venueFixtures().size(), 7);
+    m_doc->fixture(tour)->setName(QStringLiteral("Tour par 1"));
+    m_doc->resetModified();
+
+    /* On the plot: a relay where it stood, on the Default layer (that show's
+       layer 2 was its own); FOH 2 where it hung, free of any truss, aim kept.
+       Lined up (docs/design/VENUE_ROLES_DATUM.md): the room's centre line (the
+       middle of its 70 ft grid, 10.668 m) on the show's (2.5 m); neither has a
+       cyc, deck or wall, so the grids' upstage edges meet. */
+    const float dx = 2500.0f - 10668.0f;
+    QCOMPARE(props->fixturePosition(relay->id(), 0, 0), QVector3D(3800.0f + dx, 760.0f, 0.0f));
+    QCOMPARE(props->fixtureProperties(relay->id()).m_baseItem.m_layerId, 0u);
+    const QVector3D at = props->fixturePosition(foh->id(), 0, 0);
+    QVERIFY2(qAbs(at.x() - (PmsLikeShow::fohX(1) + dx)) < 1.0 && qAbs(at.y() - PmsLikeShow::fohY()) < 1.0
+             && qAbs(at.z() - PmsLikeShow::fohZ()) < 0.001,
+             qPrintable(QStringLiteral("%1 %2 %3").arg(at.x()).arg(at.y()).arg(at.z())));
+    const FixtureRigProps rp = props->fixtureRigProps(foh->id());
+    QCOMPARE(rp.trussId, Truss::invalidId());
+    QCOMPARE(rp.panZeroDir, 212.1f);
+    QCOMPARE(rp.lensDeg, 36.0f);
+    QVERIFY(qAbs(props->fixtureRigPosition(foh->id()).x() - at.x() / 1000.0f) < 0.0001f);
+
+    // The venue's own universe goes to the USB interface; the show's are as they were.
+    QCOMPARE(VenueRig::outputText(m_doc->inputOutputMap()->universe(2)->outputPatchDescriptions()),
+             QStringLiteral("USB DMX: DMXking ultraDMX Micro (BG01)"));
+
+    // The show file has none of it, applied or not.
+    QVERIFY(!m_doc->isModified());
+    QCOMPARE(engineXml(m_doc), before);
+    QVERIFY(v->setActiveVenue(QString()));
+    QCOMPARE(m_doc->fixtures().size(), showFixtures);
+    QCOMPARE(m_doc->inputOutputMap()->universe(2)->outputPatchDescriptions().size(), 0);
+
+    // The sidecar keeps the room: its universe, the file, what that file sent.
+    QVERIFY(v->fromXml(v->toXml()));
+    const VenueRig::Room room = v->venue(pms).rig.room;
+    QCOMPARE(room.universe, 2u);
+    QCOMPARE(room.from, QStringLiteral("PMS Stage.qlcc"));
+    QCOMPARE(VenueRig::outputText(room.imported), QStringLiteral("Art-Net to 172.18.2.10 (from 172.18.2.219)"));
+    QVERIFY(readFile(v->filePath()).contains("<Room Universe=\"3\" From=\"PMS Stage.qlcc\">"));
+    QCOMPARE(v->venue(pms).rig.fixtures.size(), 7);
+}
+
+/*****************************************************************************
+ * Lining up the room (docs/design/VENUE_ROLES_DATUM.md, phase 1: the datum)
+ *****************************************************************************/
+
+namespace
+{
+/* The touring show for the datum tests: a 50 ft stage (its centre line at
+   7.62 m) with its own cyc 1.5 m from the grid's upstage edge (its upstage
+   line), a tour par placed free, a truss and a stage target. */
+struct DatumShow
+{
+    quint32 tour = UINT_MAX;
+    QVector3D tourAt = QVector3D(4000.0f, 5000.0f, 6.0f);
+    quint32 truss = UINT_MAX;
+    QVector3D trussAt = QVector3D(2.0f, 6.0f, 6.5f);
+    quint32 target = UINT_MAX;
+    QVector3D targetAt = QVector3D(7.62f, 4.0f, 0.0f);
+};
+
+DatumShow makeDatumShow(Doc *doc)
+{
+    DatumShow s;
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Feet);
+    props->setGridSize(QVector3D(50.0f, 20.0f, 30.0f));
+    Scenery *cyc = props->addScenery();
+    cyc->setKind(Scenery::Cyclorama);
+    cyc->setName(QStringLiteral("Cyclorama 1"));
+    cyc->setOriginX(7.62f);
+    cyc->setOriginY(1.5f);
+    cyc->setWidth(12.0f);
+    Fixture *fx = addFixture(doc, QStringLiteral("Tour par"), 0, 0, 1);
+    s.tour = fx->id();
+    props->setFixturePosition(s.tour, 0, 0, s.tourAt);
+    Truss *t = props->addTruss();
+    t->setOrigin(s.trussAt);
+    s.truss = t->id();
+    StageTarget *tg = props->addStageTarget();
+    tg->setPosition(s.targetAt);
+    s.target = tg->id();
+    return s;
+}
+
+/* The tour as it is: still where makeDatumShow() put it. */
+bool tourUnmoved(Doc *doc, const DatumShow &s)
+{
+    MonitorProperties *props = doc->monitorProperties();
+    return props->fixturePosition(s.tour, 0, 0) == s.tourAt && props->truss(s.truss) != nullptr
+           && props->truss(s.truss)->origin() == s.trussAt && props->stageTarget(s.target) != nullptr
+           && props->stageTarget(s.target)->position() == s.targetAt;
+}
+
+/* PMS-like with its cyc, written beside the show (where Line Up the Room
+   looks for it). */
+VenueImport::Source pmsSourceWithCyc(QTemporaryDir *dir)
+{
+    const QString file = dir->filePath(QStringLiteral("PMS Stage.qlcc"));
+    writeFile(file, PmsLikeShow::xml(QStringLiteral("172.18.2.10"), true));
+    VenueImport::Source src;
+    QString why;
+    if (!VenueImport::read(file, src, &why))
+        qWarning() << why;
+    return src;
+}
+
+/* The show's centre line less the room's (7.62 m - 10.668 m), and its
+   upstage line less the room's cyc (1.5 m - 2.0 m), in mm. */
+const QVector3D kPmsOffset(7620.0f - 10668.0f, 1500.0f - 2000.0f, 0.0f);
+const QVector3D kRelay3(3800.0f, 760.0f, 0.0f);     // "Ch 3 Relay" in the room's file
+
+/* Where venue @p name keeps house fixture @p fid on the plot (its file). */
+QVector3D keptAt(VenueCorrections *v, const QString &name, quint32 fid, Doc *doc)
+{
+    MonitorProperties house;
+    QXmlStreamReader r(v->venue(name).rig.monitorXml);
+    if (r.readNextStartElement())
+        house.loadXML(r, doc);
+    return house.fixturePosition(fid, 0, 0);
+}
+
+bool closeTo(const QVector3D &a, const QVector3D &b)
+{
+    return (a - b).length() < 0.5f;
+}
+
+QString posText(const QVector3D &p)
+{
+    return QStringLiteral("(%1, %2, %3)").arg(p.x()).arg(p.y()).arg(p.z());
+}
+} // namespace
+
+void VenueRig_Test::importedRoomLinesUpOnTheDrape()
+{
+    VenueCorrections *v = venues(m_doc);
+    MonitorProperties *props = m_doc->monitorProperties();
+    const DatumShow show = makeDatumShow(m_doc);
+    m_doc->resetModified();
+    const QByteArray before = engineXml(m_doc);
+
+    VenueImport::Options opt;
+    opt.universe = 2;
+    const VenueImport::Result res = VenueImport::build(pmsSourceWithCyc(m_dir), m_doc, opt, v->reservedIds());
+    QString why;
+    const QString pms = v->addVenueFromShow(QStringLiteral("PMS Auditeria"), res.data, &why);
+    QVERIFY2(!pms.isEmpty(), qPrintable(why));
+    QVERIFY(v->setActiveVenue(pms));
+
+    /* A house light lands where it was from the room's centre line and its
+       cyc, now measured from the show's centre line and upstage line. */
+    const Fixture *relay = fixtureNamed(m_doc, QStringLiteral("Ch 3 Relay"));
+    QVERIFY(relay != nullptr);
+    const QVector3D at = props->fixturePosition(relay->id(), 0, 0);
+    QVERIFY2(closeTo(at, kRelay3 + kPmsOffset), qPrintable(posText(at)));
+    QVERIFY(qAbs((at.x() - 7620.0f) - (kRelay3.x() - 10668.0f)) < 0.5f);   // stage right of centre by the same
+    QVERIFY(qAbs((at.y() - 1500.0f) - (kRelay3.y() - 2000.0f)) < 0.5f);   // from the drape by the same
+    QCOMPARE(at.z(), kRelay3.z());                                         // heights are not moved
+    // FOH 2: hung where it hung, measured the same way.
+    const Fixture *foh = fixtureNamed(m_doc, QStringLiteral("FOH 2"));
+    QVERIFY(foh != nullptr);
+    const QVector3D fohAt = props->fixturePosition(foh->id(), 0, 0);
+    QVERIFY2(qAbs(fohAt.x() - (PmsLikeShow::fohX(1) + kPmsOffset.x())) < 1.0f
+             && qAbs(fohAt.y() - (PmsLikeShow::fohY() + kPmsOffset.y())) < 1.0f, qPrintable(posText(fohAt)));
+    QVERIFY(qAbs(fohAt.z() - PmsLikeShow::fohZ()) < 0.001f);
+
+    // The tour never moves; the show is not changed.
+    QVERIFY(tourUnmoved(m_doc, show));
+    QVERIFY(!m_doc->isModified());
+    QCOMPARE(engineXml(m_doc), before);
+
+    // Kept in the venue's file in the room's own coordinates, with its datum.
+    QVERIFY2(closeTo(keptAt(v, pms, relay->id(), m_doc), kRelay3), qPrintable(posText(keptAt(v, pms, relay->id(), m_doc))));
+    const QByteArray sidecar = venueSection(readFile(v->filePath()), pms);
+    QVERIFY2(sidecar.contains("<Datum CentreX=\"10668\" Drape=\"2000\" Piece=\"Cyclorama 2\"/>"),
+             sidecar.constData());
+}
+
+void VenueRig_Test::lineUpMovesHouseNotTour()
+{
+    VenueCorrections *v = venues(m_doc);
+    MonitorProperties *props = m_doc->monitorProperties();
+    const DatumShow show = makeDatumShow(m_doc);
+    m_doc->resetModified();
+    const QByteArray before = engineXml(m_doc);
+
+    // A venue made before lining up: no datum, the house rig where its file had it.
+    VenueImport::Options opt;
+    opt.universe = 2;
+    VenueImport::Result res = VenueImport::build(pmsSourceWithCyc(m_dir), m_doc, opt, v->reservedIds());
+    res.data.datum = VenueRig::Datum();
+    const QString pms = v->addVenueFromShow(QStringLiteral("PMS Auditeria"), res.data);
+    QVERIFY(!pms.isEmpty());
+    QVERIFY(v->setActiveVenue(pms));
+    const Fixture *relay = fixtureNamed(m_doc, QStringLiteral("Ch 3 Relay"));
+    QVERIFY(relay != nullptr);
+    const quint32 rid = relay->id();
+    QCOMPARE(props->fixturePosition(rid, 0, 0), kRelay3);
+    QSignalSpy moved(v, &VenueCorrections::houseRigChanged);
+
+    // Line Up the Room: every house fixture by the offset, nothing of the tour's.
+    QString why;
+    QVERIFY2(v->lineUpRoom(pms, QString(), &why), qPrintable(why));
+    QVERIFY2(closeTo(props->fixturePosition(rid, 0, 0), kRelay3 + kPmsOffset),
+             qPrintable(posText(props->fixturePosition(rid, 0, 0))));
+    QVERIFY(moved.count() > 0);
+    QCOMPARE(v->roomFile(pms), m_dir->filePath(QStringLiteral("PMS Stage.qlcc")));   // found beside the show
+    QVERIFY(tourUnmoved(m_doc, show));
+    QVERIFY(!m_doc->isModified());
+    QCOMPARE(engineXml(m_doc), before);
+    const VenueRig::Datum dt = v->venue(pms).rig.datum;
+    QVERIFY(dt.isSet());
+    QCOMPARE(dt.centreX, qint64(10668));
+    QCOMPARE(dt.drape, qint64(2000));
+    QCOMPARE(dt.piece, QStringLiteral("Cyclorama 2"));
+    QVERIFY(VenueRig::datumText(dt, props).startsWith(QStringLiteral("Lined up")));
+
+    // Again: one offset, never two.
+    QVERIFY(v->lineUpRoom(pms));
+    QVERIFY(closeTo(props->fixturePosition(rid, 0, 0), kRelay3 + kPmsOffset));
+    QVERIFY(closeTo(keptAt(v, pms, rid, m_doc), kRelay3));
+
+    // Off and on again: where it was lined up.
+    QVERIFY(v->setActiveVenue(QString()));
+    QVERIFY(v->setActiveVenue(pms));
+    QVERIFY(closeTo(props->fixturePosition(rid, 0, 0), kRelay3 + kPmsOffset));
+
+    // The tour's drape a foot in front of the room's cyc (measured on site).
+    VenueRig::Datum onSite = v->venue(pms).rig.datum;
+    onSite.downstage = 305;
+    onSite.drape += 305;
+    QVERIFY(v->setDatum(pms, onSite));
+    QVERIFY2(closeTo(props->fixturePosition(rid, 0, 0), kRelay3 + kPmsOffset - QVector3D(0.0f, 305.0f, 0.0f)),
+             qPrintable(posText(props->fixturePosition(rid, 0, 0))));
+    QVERIFY(tourUnmoved(m_doc, show));
+
+    // Not lined up again: back where the file has it.
+    QVERIFY(v->setDatum(pms, VenueRig::Datum()));
+    QCOMPARE(props->fixturePosition(rid, 0, 0), kRelay3);
+    QVERIFY(VenueRig::datumText(v->venue(pms).rig.datum, props).startsWith(QStringLiteral("Not lined up")));
+
+    // A room file that is not where it was: said, nothing moved.
+    QVERIFY(QFile::remove(m_dir->filePath(QStringLiteral("PMS Stage.qlcc"))));
+    QVERIFY(v->roomFile(pms).isEmpty());
+    QVERIFY(!v->lineUpRoom(pms, QString(), &why));
+    QVERIFY(why.contains(QStringLiteral("PMS Stage.qlcc")));
+    QCOMPARE(props->fixturePosition(rid, 0, 0), kRelay3);
+}
+
+void VenueRig_Test::houseDragSavesRoomCoordinates()
+{
+    VenueCorrections *v = venues(m_doc);
+    MonitorProperties *props = m_doc->monitorProperties();
+    const DatumShow show = makeDatumShow(m_doc);
+    VenueImport::Options opt;
+    opt.universe = 2;
+    const VenueImport::Result res = VenueImport::build(pmsSourceWithCyc(m_dir), m_doc, opt, v->reservedIds());
+    const QString pms = v->addVenueFromShow(QStringLiteral("PMS Auditeria"), res.data);
+    QVERIFY(v->setActiveVenue(pms));
+    const quint32 rid = fixtureNamed(m_doc, QStringLiteral("Ch 3 Relay"))->id();
+
+    // Moved on the plot with the venue applied: kept less the offset.
+    const QVector3D dropped(1000.0f, 3000.0f, 0.0f);
+    props->setFixturePosition(rid, 0, 0, dropped);
+    QVERIFY(v->recordRig());
+    QVERIFY2(closeTo(keptAt(v, pms, rid, m_doc), dropped - kPmsOffset), qPrintable(posText(keptAt(v, pms, rid, m_doc))));
+
+    // Applied again, it lands where it was dropped.
+    QVERIFY(v->setActiveVenue(QString()));
+    QVERIFY(v->setActiveVenue(pms));
+    QVERIFY2(closeTo(props->fixturePosition(rid, 0, 0), dropped), qPrintable(posText(props->fixturePosition(rid, 0, 0))));
+    QVERIFY(tourUnmoved(m_doc, show));
+}
+
+void VenueRig_Test::upstageLineFollowsMovedShowLine()
+{
+    VenueCorrections *v = venues(m_doc);
+    MonitorProperties *props = m_doc->monitorProperties();
+    const DatumShow show = makeDatumShow(m_doc);
+    VenueImport::Options opt;
+    opt.universe = 2;
+    const VenueImport::Result res = VenueImport::build(pmsSourceWithCyc(m_dir), m_doc, opt, v->reservedIds());
+    const QString pms = v->addVenueFromShow(QStringLiteral("PMS Auditeria"), res.data);
+    QVERIFY(v->setActiveVenue(pms));
+    const quint32 rid = fixtureNamed(m_doc, QStringLiteral("Ch 3 Relay"))->id();
+    QVERIFY(closeTo(props->fixturePosition(rid, 0, 0), kRelay3 + kPmsOffset));
+    const QByteArray snap = props->snapshot(m_doc);
+
+    // The show's drape found to hang a foot further upstage: the house rig follows, the tour stays.
+    props->setUpstageLineY(1.5f - 0.3048f);
+    QVERIFY2(closeTo(props->fixturePosition(rid, 0, 0), kRelay3 + kPmsOffset - QVector3D(0.0f, 304.8f, 0.0f)),
+             qPrintable(posText(props->fixturePosition(rid, 0, 0))));
+    QVERIFY(tourUnmoved(m_doc, show));
+    // The venue's file is the room's as before.
+    QVERIFY(v->recordRig());
+    QVERIFY(closeTo(keptAt(v, pms, rid, m_doc), kRelay3));
+
+    // Back on Auto (the show's cyc): back where it was.
+    props->setUpstageLineAuto();
+    QVERIFY(closeTo(props->fixturePosition(rid, 0, 0), kRelay3 + kPmsOffset));
+
+    // An undo of a line drag puts the plot back as it was: nothing moves twice.
+    props->setUpstageLineY(1.0f);
+    QVERIFY(props->restoreSnapshot(snap, m_doc));
+    QVERIFY(props->upstageLineIsAuto());
+    QVERIFY2(closeTo(props->fixturePosition(rid, 0, 0), kRelay3 + kPmsOffset),
+             qPrintable(posText(props->fixturePosition(rid, 0, 0))));
+    QVERIFY(v->recordRig());
+    QVERIFY(closeTo(keptAt(v, pms, rid, m_doc), kRelay3));
+}
+
+void VenueRig_Test::oldVenueAppliesWithoutOffset()
+{
+    // A venue from before (no <Datum>) applies exactly as it did, and its file stays as it was.
+    VenueCorrections *v = venues(m_doc);
+    MonitorProperties *props = m_doc->monitorProperties();
+    makeDatumShow(m_doc);
+    VenueImport::Options opt;
+    opt.universe = 2;
+    VenueImport::Result res = VenueImport::build(pmsSourceWithCyc(m_dir), m_doc, opt, v->reservedIds());
+    res.data.datum = VenueRig::Datum();
+    const QString pms = v->addVenueFromShow(QStringLiteral("PMS Auditeria"), res.data);
+    const QByteArray written = venueSection(readFile(v->filePath()), pms);
+    QVERIFY(!written.contains("Datum"));
+    QVERIFY(v->setActiveVenue(pms));
+    const quint32 rid = fixtureNamed(m_doc, QStringLiteral("Ch 3 Relay"))->id();
+    QCOMPARE(props->fixturePosition(rid, 0, 0), kRelay3);
+    QVERIFY(v->setActiveVenue(QString()));
+    QVERIFY(!venueSection(readFile(v->filePath()), pms).contains("Datum"));
+
+    // A newer build's datum (a <Stage> inside it) is kept whole and written back.
+    QByteArray xml = v->toXml();
+    xml.replace("</Room>", "</Room><Datum CentreX=\"10668\" Drape=\"2000\"><Stage Curtain=\"5708\"/></Datum>");
+    QVERIFY(v->fromXml(xml));
+    QVERIFY(v->venue(pms).rig.datum.isSet());
+    QCOMPARE(v->venue(pms).rig.datum.unknown.size(), 1);
+    QVERIFY(v->toXml().contains("<Stage Curtain=\"5708\"/>"));
+}
+
+void VenueRig_Test::aVenueFromAnotherShowFillsOnlyConfirmedGroups()
+{
+    VenueCorrections *v = venues(m_doc);
+    const quint32 tour = dimmers(2, 0, 0, QStringLiteral("Tour par"));
+    FixtureGroup *foh = makeGroup(m_doc, QStringLiteral("foh"), { tour });
+    FixtureGroup *elect = makeGroup(m_doc, QStringLiteral("1st elect"), {});
+    makeGroup(m_doc, QStringLiteral("Steps"), { tour + 1 });
+
+    m_doc->resetModified();
+    const VenueImport::Source src = pmsSource(m_dir);
+    QList<VenueImport::Match> m = VenueImport::suggest(src, m_doc);
+    QCOMPARE(m.size(), 3);
+    QCOMPARE(m.at(0).group, foh->id());             // "FOH": the same name, case aside
+    QCOMPARE(m.at(0).kind, VenueImport::SameName);
+    QCOMPARE(m.at(1).group, UINT_MAX);              // "Relays": none
+    QCOMPARE(m.at(2).group, elect->id());           // "1st Elect.": similar
+    QCOMPARE(m.at(2).kind, VenueImport::SimilarName);
+    QCOMPARE(VenueImport::simplified(QStringLiteral(" House & Work ")), QStringLiteral("housework"));
+    QCOMPARE(VenueImport::simplified(QStringLiteral("House and work")), QStringLiteral("housework"));
+    // Each suggestion waits for his tick.
+    QCOMPARE(VenueImport::unconfirmed(m), 2);
+    m[0].confirmed = true;
+    QCOMPARE(VenueImport::unconfirmed(m), 1);
+
+    VenueImport::Options opt;
+    opt.universe = 2;
+    opt.matches = m;                                // "1st Elect." left unconfirmed
+    const VenueImport::Result res = VenueImport::build(src, m_doc, opt, v->reservedIds());
+    QCOMPARE(res.filled, 1);
+    QCOMPARE(res.held, 2);
+    const QString pms = v->addVenueFromShow(QStringLiteral("PMS Auditeria"), res.data);
+    QVERIFY(v->setActiveVenue(pms));
+
+    // FOH holds its tour head and the three house FOH lights; 1st elect none.
+    QCOMPARE(foh->headList().size(), 4);
+    QStringList names;
+    for (const GroupHead &h : foh->headList())
+        names << m_doc->fixture(h.fxi)->name();
+    names.sort();
+    QCOMPARE(names, QStringList({ "FOH 1", "FOH 2", "FOH 3", "Tour par 1" }));
+    QCOMPARE(elect->headList().size(), 0);
+    QStringList held;
+    for (const VenueRig::Fill &g : v->venue(pms).rig.room.groups)
+        held << QStringLiteral("%1 (%2)").arg(g.groupName).arg(g.heads.size());
+    QCOMPARE(held, QStringList({ "Relays (4)", "1st Elect. (2)" }));
+    QVERIFY(readFile(v->filePath()).contains("<Group Name=\"Relays\">"));
+
+    // Matched later, from the venue page: on the rig at once, and kept.
+    QVERIFY(!m_doc->isModified());
+    QCOMPARE(v->matchRoomGroups(pms, { { 1, elect->id() } }), 1);
+    QCOMPARE(elect->headList().size(), 2);
+    QVERIFY(!m_doc->isModified());          // a venue's fill is not an edit to the show
+    QCOMPARE(v->venue(pms).rig.room.groups.size(), 1);
+    QCOMPARE(v->venue(pms).rig.room.groups.first().groupName, QStringLiteral("Relays"));
+    QVERIFY(v->setActiveVenue(QString()));
+    QCOMPARE(elect->headList().size(), 0);
+    QCOMPARE(foh->headList().size(), 1);
+    QVERIFY(v->setActiveVenue(pms));
+    QCOMPARE(elect->headList().size(), 2);
+    QCOMPARE(foh->headList().size(), 4);
+    // The show's groups never took a house head into the show file.
+    QVERIFY(!engineXml(m_doc).contains("Relay"));
+}
+
+void VenueRig_Test::theRoomOutputAndItsClashes()
+{
+    VenueCorrections *v = venues(m_doc);
+    dimmers(4, 0, 0, QStringLiteral("Tour par"));
+    m_doc->resetModified();
+    const VenueImport::Source src = pmsSource(m_dir);
+    VenueImport::Options opt;
+    opt.universe = 2;
+    opt.matches = VenueImport::suggest(src, m_doc);
+    const VenueImport::Result res = VenueImport::build(src, m_doc, opt, v->reservedIds());   // no output yet
+    const QString pms = v->addVenueFromShow(QStringLiteral("PMS Auditeria"), res.data);
+    auto outputClashes = [&]() {
+        QStringList out;
+        for (const VenueRig::Clash &c : v->clashes(pms))
+            if (c.kind == VenueRig::Clash::Output)
+                out << c.text;
+        return out;
+    };
+    QCOMPARE(VenueRig::kindName(VenueRig::Clash::Output), QStringLiteral("Output"));
+
+    // None yet: said, before it is applied (the dry run) and after.
+    QStringList out = outputClashes();
+    QCOMPARE(out.size(), 1);
+    QVERIFY2(out.first().startsWith(QStringLiteral("U3: no output in this room yet")), qPrintable(out.first()));
+    QVERIFY(v->setActiveVenue(pms));
+    QCOMPARE(outputClashes(), out);
+
+    // The Art-Net the file had, left over: flagged, by the file and the address.
+    QVERIFY(v->setRoomOutput(pms, src.fixtureOutputs()));
+    out = outputClashes();
+    QCOMPARE(out.size(), 1);
+    QVERIFY2(out.first().contains(QStringLiteral("U3 still sends what PMS Stage.qlcc had: Art-Net to 172.18.2.10")),
+             qPrintable(out.first()));
+    QCOMPARE(VenueRig::outputText(m_doc->inputOutputMap()->universe(2)->outputPatchDescriptions()),
+             QStringLiteral("Art-Net to 172.18.2.10 (from 172.18.2.219)"));
+
+    // The room's USB interface: on the universe at once; with no interface
+    // here (no plugin in this test) it is waiting, and said so.
+    QVERIFY(v->setRoomOutput(pms, { usbOutput() }));
+    QCOMPARE(outputClashes(), QStringList({ QStringLiteral("U3: USB DMX: DMXking ultraDMX Micro (BG01) is chosen, "
+                                                           "but it isn't plugged in yet. Waiting for it") }));
+    QCOMPARE(VenueRig::outputText(m_doc->inputOutputMap()->universe(2)->outputPatchDescriptions()),
+             QStringLiteral("USB DMX: DMXking ultraDMX Micro (BG01)"));
+    QVERIFY(!m_doc->isModified());
+    QVERIFY(!engineXml(m_doc).contains("DMXking"));     // the show keeps its own (none)
+    QVERIFY(v->fromXml(v->toXml()));
+    QCOMPARE(VenueRig::outputText(v->venue(pms).rig.patch.value(2)), QStringLiteral("USB DMX: DMXking ultraDMX Micro (BG01)"));
+
+    // A setRoomOutput() for a venue with no universe of its own is refused.
+    const QString plain = v->addVenue(QStringLiteral("Lincoln HS"));
+    QString why;
+    QVERIFY(!v->setRoomOutput(plain, { usbOutput() }, &why));
+    QVERIFY(why.contains(QStringLiteral("no universe of its own")));
+
+    // A tour fixture put on the venue's universe: said.
+    Fixture *stray = addFixture(m_doc, QStringLiteral("Stray spot"), 2, 400, 2);
+    QVERIFY(stray != nullptr);
+    bool slot = false;
+    for (const VenueRig::Clash &c : v->clashes(pms))
+        slot = slot || (c.kind == VenueRig::Clash::Slot
+                        && c.text == QString::fromUtf8("U3 401\342\200\223402: Stray spot (tour) is on the venue's own universe"));
+    QVERIFY(slot);
+
+    // No venue patch for it, and the show sends that universe somewhere: said.
+    VenueRig::Data d = v->venue(pms).rig;
+    d.patch.remove(2);
+    QVERIFY(v->setActiveVenue(QString()));
+    Universe::OfflinePatch showOut;
+    showOut.plugin = QStringLiteral("ArtNet");
+    showOut.uid = QStringLiteral("10.0.0.5");
+    showOut.line = 0;
+    showOut.params.insert(QStringLiteral("outputIP"), QStringLiteral("10.0.0.50"));
+    m_doc->inputOutputMap()->replaceOutputPatches(2, { showOut });
+    bool shows = false;
+    for (const VenueRig::Clash &c : v->rig()->clashes(d, false))
+        shows = shows || (c.kind == VenueRig::Clash::Output
+                          && c.text.startsWith(QStringLiteral("U3 goes out the show's own output in this room "
+                                                              "(Art-Net to 10.0.0.50")));
+    QVERIFY(shows);
+
+    // A venue without a room has none of these (every venue before).
+    for (const VenueRig::Clash &c : v->clashes(plain))
+        QVERIFY(c.kind != VenueRig::Clash::Output);
+}
+
+void VenueRig_Test::anArtNetRoomOutputWaitsForItsNetwork()
+{
+    VenueCorrections *v = venues(m_doc);
+    RoutedNetPlugin *artnet = new RoutedNetPlugin;
+    artnet->m_lines = { QStringLiteral("192.168.1.5") };
+    m_doc->ioPluginCache()->m_plugins.append(artnet);
+    localNetworks({ QStringLiteral("192.168.1.5") });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    // The tour's own Art-Net node on U1, open on the office network.
+    dimmers(4, 0, 0, QStringLiteral("Tour par"));
+    Universe::OfflinePatch tourOut = artnetNode(QStringLiteral("192.168.1.50"));
+    tourOut.uid = QStringLiteral("192.168.1.5");
+    iom->replaceOutputPatches(0, { tourOut });
+    QVERIFY(iom->universe(0)->outputPatchesCount() == 1 && !iom->universe(0)->outputPatch(0)->isPending());
+    m_doc->resetModified();
+
+    // The room's node, on a network this computer isn't on yet.
+    const VenueImport::Source src = pmsSource(m_dir);
+    VenueImport::Options opt;
+    opt.universe = 2;
+    opt.output = { artnetNode(QStringLiteral("10.0.0.20")) };
+    const QString pms = v->addVenueFromShow(QStringLiteral("PMS Auditeria"),
+                                            VenueImport::build(src, m_doc, opt, v->reservedIds()).data);
+    QVERIFY(v->setActiveVenue(pms));
+
+    // Kept, waiting, and said so: not dropped, not claimed as sending.
+    Universe *room = iom->universe(2);
+    QCOMPARE(VenueRig::outputText(room->outputPatchDescriptions()), QStringLiteral("Art-Net to 10.0.0.20"));
+    QVERIFY(!v->rig()->roomOutputLive(v->venue(pms).rig));
+    QStringList out;
+    for (const VenueRig::Clash &c : v->clashes(pms))
+        if (c.kind == VenueRig::Clash::Output)
+            out << c.text;
+    QCOMPARE(out, QStringList({ QStringLiteral("U3: Art-Net to 10.0.0.20 is chosen, but nothing on this computer "
+                                               "reaches it yet. Waiting for it (check the cable and the network)") }));
+    QCOMPARE(iom->retryOfflinePatches(), 0);           // still nothing reaches it
+    QCOMPARE(room->offlinePatches().size(), 1);
+    // Not taken out the default route (the office network) meanwhile.
+    QCOMPARE(room->outputPatchesCount(), 0);
+    QVERIFY(!v->rig()->roomOutputLive(v->venue(pms).rig));
+
+    // The room's network comes up: it goes out there, by itself.
+    artnet->m_lines = { QStringLiteral("192.168.1.5"), QStringLiteral("10.0.0.5") };
+    localNetworks({ QStringLiteral("192.168.1.5"), QStringLiteral("10.0.0.5") });
+    QVERIFY(iom->retryOfflinePatches() >= 1);
+    QVERIFY(v->rig()->roomOutputLive(v->venue(pms).rig));
+    QCOMPARE(room->outputPatch(0)->outputName(), QStringLiteral("10.0.0.5"));
+    for (const VenueRig::Clash &c : v->clashes(pms))
+        QVERIFY2(c.kind != VenueRig::Clash::Output, qPrintable(c.text));
+
+    // Resolved, it is still the venue's choice: an unrelated patch signal
+    // keeps nothing new, and never the tour's universes.
+    // The reconnect kept the venue's choice: where it goes, not an interface.
+    QVERIFY(VenueRig::sameDestination(v->venue(pms).rig.patch.value(2), { artnetNode(QStringLiteral("10.0.0.20")) }));
+    QVERIFY(v->venue(pms).rig.patch.value(2).first().uid.isEmpty());
+    QVERIFY(!v->rig()->patchChanged(v->venue(pms).rig));
+    emit iom->universe(0)->outputPatchChanged();
+    QCOMPARE(v->venue(pms).rig.patch.keys(), QList<quint32>({ 2 }));
+    QVERIFY(v->keepPatch());
+    QCOMPARE(v->venue(pms).rig.patch.keys(), QList<quint32>({ 2 }));
+    QVERIFY(VenueRig::sameDestination(v->venue(pms).rig.patch.value(2), { artnetNode(QStringLiteral("10.0.0.20")) }));
+    QVERIFY(!m_doc->isModified());
+
+    /* Pointed at the office's node on the Connections tab to try it, then
+       the show saved: the venue's output stays the room's. */
+    Universe::OfflinePatch office = artnetNode(QStringLiteral("192.168.1.60"));
+    office.uid = QStringLiteral("192.168.1.5");
+    iom->replaceOutputPatches(2, { office });
+    QCOMPARE(room->outputPatch(0)->outputName(), QStringLiteral("192.168.1.5"));
+    v->setShowFile(v->showFile(), false);
+    QCOMPARE(v->venue(pms).rig.patch.keys(), QList<quint32>({ 2 }));
+    QVERIFY(VenueRig::sameDestination(v->venue(pms).rig.patch.value(2), { artnetNode(QStringLiteral("10.0.0.20")) }));
+    QVERIFY(v->fromXml(readFile(v->filePath())));
+    QVERIFY(VenueRig::sameDestination(v->venue(pms).rig.patch.value(2), { artnetNode(QStringLiteral("10.0.0.20")) }));
+    NetworkRoute::setResolverForTest(nullptr, nullptr);
+}
+
+void VenueRig_Test::undoingAVenueFromAnotherShow()
+{
+    VenueCorrections *v = venues(m_doc);
+    dimmers(4, 0, 0, QStringLiteral("Tour par"));
+    const QString kept = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(kept));       // the room he was in before
+    m_doc->resetModified();
+    const QByteArray before = engineXml(m_doc);
+    auto section = [&kept](const QByteArray &xml) {
+        // An empty venue is written as <Venue .../>.
+        const QRegularExpression re(QStringLiteral("<Venue Name=\"%1\"[^>]*?(/>|>.*?</Venue>)")
+                                        .arg(QRegularExpression::escape(kept)),
+                                    QRegularExpression::DotMatchesEverythingOption);
+        return re.match(QString::fromUtf8(xml)).captured(0).toUtf8();
+    };
+    const QByteArray sidecar = section(readFile(v->filePath()));
+    QVERIFY(!sidecar.isEmpty());
+
+    const VenueImport::Source src = pmsSource(m_dir);
+    VenueImport::Options opt;
+    opt.universe = 1;
+    opt.matches = VenueImport::suggest(src, m_doc);
+    const QString pms = v->addVenueFromShow(QStringLiteral("PMS Auditeria"),
+                                            VenueImport::build(src, m_doc, opt, v->reservedIds()).data);
+    QVERIFY(v->setActiveVenue(pms));
+    QCOMPARE(m_doc->fixtures().size(), 11);
+    QVERIFY(!v->reservedIds().isEmpty());
+
+    // Undo: the venue off the rig and gone, the venue before it back on;
+    // the show and that venue as they were.
+    QVERIFY(v->undoVenueFromShow(pms, kept));
+    QCOMPARE(v->activeVenue(), kept);
+    QCOMPARE(m_doc->fixtures().size(), 4);
+    QVERIFY(v->reservedIds().isEmpty());
+    QVERIFY(!m_doc->isModified());
+    QCOMPARE(engineXml(m_doc), before);
+    const QByteArray after = readFile(v->filePath());
+    QVERIFY(!after.contains("PMS Auditeria"));
+    QCOMPARE(section(after), sidecar);
+}
+
+void VenueRig_Test::aVenueFromAFileThatIsNotAShow()
+{
+    VenueImport::Source src;
+    QString why;
+    QVERIFY(!VenueImport::read(m_dir->filePath(QStringLiteral("missing.qlcc")), src, &why));
+    QVERIFY(why.contains(QStringLiteral("missing.qlcc")));
+    QVERIFY(!VenueImport::readXml("<QlcVenues/>", src, &why));
+    QVERIFY(why.contains(QStringLiteral("not a show file")));
+    QVERIFY(!VenueImport::readXml("<Workspace><Engine><InputOutputMap/></Engine></Workspace>", src, &why));
+    QVERIFY(why.contains(QStringLiteral("no fixtures")));
+    QVERIFY(!VenueImport::readXml("<Workspace><Engine><Fixture><ID>1</ID>", src, &why));
+    QVERIFY(why.contains(QStringLiteral("can't be read")));
+    // A show with fixtures in two universes: all on the venue's, with a warning.
+    QByteArray two = PmsLikeShow::xml();
+    two.replace("<ID>53</ID><Name>FOH 3</Name><Universe>0</Universe>", "<ID>53</ID><Name>FOH 3</Name><Universe>1</Universe>");
+    QVERIFY(VenueImport::readXml(two, src, &why));
+    QCOMPARE(src.universes(), QList<quint32>({ 0, 1 }));
+    VenueImport::Options opt;
+    opt.universe = 3;
+    const VenueImport::Result res = VenueImport::build(src, m_doc, opt, QSet<quint32>());
+    QVERIFY2(res.warnings.filter(QStringLiteral("The other show has fixtures in 2 universes (U1, U2)")).size() == 1,
+             qPrintable(res.warnings.join(QLatin1Char('\n'))));
+    QCOMPARE(res.warnings.filter(QStringLiteral("3 fixtures hung on the other show's structure")).size(), 1);
+    for (const VenueRig::HouseFixture &hf : res.data.fixtures)
+        QCOMPARE(hf.universe, 3u);
+}
+
+/****************************************************************************
+ * House roles (docs/design/VENUE_ROLES_DATUM.md section 3, phase 2)
+ ****************************************************************************/
+
+namespace
+{
+/* A definition of @p channels (group, colour) in one head, made once per
+   doc: a light the tests can colour or aim. */
+QLCFixtureDef *roleDef(Doc *doc, const QString &model, const QString &modeName,
+                       const QList<QPair<QLCChannel::Group, QLCChannel::PrimaryColour>> &channels)
+{
+    if (QLCFixtureDef *have = doc->fixtureDefCache()->fixtureDef(QStringLiteral("Test"), model))
+        return have;
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Test"));
+    def->setModel(model);
+    def->setType(QLCFixtureDef::ColorChanger);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(modeName);
+    QLCFixtureHead head;
+    for (int k = 0; k < channels.size(); ++k)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(QStringLiteral("Ch %1").arg(k));
+        ch->setGroup(channels.at(k).first);
+        ch->setColour(channels.at(k).second);
+        ch->setControlByte(QLCChannel::MSB);
+        def->addChannel(ch);
+        mode->insertChannel(ch, quint32(k));
+        head.addChannel(quint32(k));
+    }
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    if (!doc->fixtureDefCache()->addFixtureDef(def))
+    {
+        delete def;
+        return nullptr;
+    }
+    return def;
+}
+
+QLCFixtureDef *rgbDef(Doc *doc, const QString &model = QStringLiteral("ColorSource CYC"))
+{
+    return roleDef(doc, model, QStringLiteral("3ch RGB"),
+                   { { QLCChannel::Intensity, QLCChannel::Red }, { QLCChannel::Intensity, QLCChannel::Green },
+                     { QLCChannel::Intensity, QLCChannel::Blue } });
+}
+
+QLCFixtureDef *moverDef(Doc *doc)
+{
+    return roleDef(doc, QStringLiteral("Focus Spot Three Z"), QStringLiteral("3ch"),
+                   { { QLCChannel::Pan, QLCChannel::NoColour }, { QLCChannel::Tilt, QLCChannel::NoColour },
+                     { QLCChannel::Intensity, QLCChannel::NoColour } });
+}
+
+/* A house RGB light (no dimmer) at @p address, added with a venue
+   applied: it goes into that venue. */
+quint32 houseRgb(Doc *doc, const QString &name, quint32 address)
+{
+    QLCFixtureDef *def = rgbDef(doc, QStringLiteral("RGB Par"));
+    Fixture *fx = new Fixture(doc);
+    fx->setName(name);
+    fx->setFixtureDefinition(def, def->modes().first());
+    fx->setUniverse(0);
+    fx->setAddress(address);
+    fx->setOwner(RigOwner::House);
+    if (!doc->addFixture(fx))
+    {
+        delete fx;
+        return Fixture::invalidId();
+    }
+    return fx->id();
+}
+
+/* The Global hit that uses standard cue @p name (invalid: none). */
+quint32 standardHit(Doc *doc, const QString &name)
+{
+    ShowTreeController *st = doc->showTree();
+    for (const ShowTree::ReusableCue &r : st->reusableCues())
+        if (r.name == name)
+            for (const ShowTreeController::ReusableUse &u : st->reusableUses(r.id))
+                if (st->isLooks(u.list))
+                    return u.cue;
+    return ShowTree::invalidId();
+}
+
+Function *hitFunction(Doc *doc, const QString &name)
+{
+    const quint32 hit = standardHit(doc, name);
+    return hit == ShowTree::invalidId() ? nullptr : doc->function(doc->showTree()->lookFunction(hit));
+}
+
+QMap<HouseRole::Role, QList<quint32>> row(HouseRole::Role role, const QList<quint32> &ids)
+{
+    QMap<HouseRole::Role, QList<quint32>> rows;
+    rows.insert(role, ids);
+    return rows;
+}
+
+HouseRole::Role suggested(const QList<HouseRole::Suggestion> &list, quint32 fid, QString *why = nullptr)
+{
+    for (const HouseRole::Suggestion &s : list)
+        if (s.fixture == fid)
+        {
+            if (why != nullptr)
+                *why = s.why;
+            return s.role;
+        }
+    return HouseRole::Role(-1);
+}
+} // namespace
+
+void VenueRig_Test::roleTagRoundTrip()
+{
+    FixtureGroup *front = makeGroup(m_doc, QStringLiteral("My Front"), {});
+    FixtureGroup *plain = makeGroup(m_doc, QStringLiteral("Specials"), {});
+    front->setRole(HouseRole::Front);
+    QCOMPARE(HouseRole::group(m_doc, HouseRole::Front), front);
+    QCOMPARE(HouseRole::roleOf(m_doc, front->id()), HouseRole::Front);
+
+    // Saved only when set; read back; a renamed group keeps it.
+    const QByteArray xml = engineXml(m_doc);
+    QVERIFY2(xml.contains("<Role>Front</Role>"), xml.constData());
+    QCOMPARE(xml.count("<Role>"), 1);
+    Doc reopened(this);
+    {
+        QXmlStreamReader r(xml);
+        r.readNextStartElement();
+        QVERIFY(reopened.loadXML(r, false));
+    }
+    FixtureGroup *back = reopened.fixtureGroup(front->id());
+    QVERIFY(back != nullptr);
+    QCOMPARE(back->role(), HouseRole::Front);
+    QCOMPARE(reopened.fixtureGroup(plain->id())->role(), HouseRole::None);
+    back->setName(QStringLiteral("Front of House"));
+    QCOMPARE(HouseRole::group(&reopened, HouseRole::Front), back);
+
+    // Taking a role never changes who owns the group's lights.
+    plain->setOwner(RigOwner::House);
+    plain->setRole(HouseRole::Cyc);
+    QCOMPARE(plain->owner(), RigOwner::House);
+    // A role a newer build knows and this one doesn't: kept, written back.
+    {
+        const QByteArray in = "<FixtureGroup ID=\"7\"><Name>Balcony</Name><Role>Balcony Rail</Role>"
+                              "<Size X=\"1\" Y=\"1\"/></FixtureGroup>";
+        QXmlStreamReader r(in);
+        r.readNextStartElement();
+        QVERIFY(FixtureGroup::loader(r, m_doc));
+        FixtureGroup *newer = m_doc->fixtureGroup(7);
+        QVERIFY(newer != nullptr);
+        QCOMPARE(newer->role(), HouseRole::None);
+        QByteArray out;
+        QXmlStreamWriter w(&out);
+        QVERIFY(newer->saveXML(&w));
+        QVERIFY2(out.contains("<Role>Balcony Rail</Role>"), out.constData());
+    }
+    // A copy is no role: one group per role.
+    FixtureGroup copy(m_doc);
+    copy.copyFrom(front);
+    QCOMPARE(copy.role(), HouseRole::None);
+    QCOMPARE(HouseRole::fromXmlName(QStringLiteral("work")), HouseRole::Work);
+    QCOMPARE(HouseRole::fromXmlName(QStringLiteral("Mover")), HouseRole::None);
+}
+
+void VenueRig_Test::rolesMadeOnFirstUseOnly()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction(QStringLiteral("Tour"));
+    st->addCueList(prod, QStringLiteral("Act 1"));
+    FixtureGroup *mine = makeGroup(m_doc, QStringLiteral("Cyc"), {});
+    // A show that never uses roles: none, nothing written.
+    QVERIFY(!HouseRole::hasRoles(m_doc));
+    QVERIFY(!engineXml(m_doc).contains("<Role>"));
+    QCOMPARE(HouseRole::nameClashes(m_doc), QList<HouseRole::Role>({ HouseRole::Cyc }));
+
+    // The first time: eight groups in Roles, the palettes, six standard
+    // cues and six override Global hits. His "Cyc" is kept.
+    const HouseRole::Made made = HouseRole::ensure(m_doc);
+    QCOMPARE(made.groups, 8);
+    QCOMPARE(made.palettes, 4);         // Full, 50%, Out, Open White
+    QCOMPARE(made.cues, 6);
+    QCOMPARE(made.hits, 6);
+    for (HouseRole::Role r : HouseRole::roles())
+    {
+        const FixtureGroup *g = HouseRole::group(m_doc, r);
+        QVERIFY(g != nullptr);
+        QCOMPARE(g->path(), QStringLiteral("Roles"));
+        QCOMPARE(g->owner(), RigOwner::Unset);
+    }
+    QCOMPARE(mine->role(), HouseRole::None);
+    QCOMPARE(mine->name(), QStringLiteral("Cyc"));
+    QCOMPARE(HouseRole::group(m_doc, HouseRole::Cyc)->name(), QStringLiteral("Cyc (role)"));
+    QCOMPARE(HouseRole::group(m_doc, HouseRole::Front)->name(), QStringLiteral("Stage Wash Front"));
+
+    QStringList names;
+    for (const ShowTree::ReusableCue &r : st->reusableCues())
+        names << r.name;
+    QCOMPARE(names, QStringList({ QStringLiteral("House to half"), QStringLiteral("House out"),
+                                  QStringLiteral("House full"), QStringLiteral("Stage up"),
+                                  QStringLiteral("Stage out"), QStringLiteral("Work lights") }));
+    QVERIFY(standardHit(m_doc, QStringLiteral("House to half")) != ShowTree::invalidId());
+    const ShowTree::ReusableCue *half = st->reusableCue(st->cue(standardHit(m_doc, QStringLiteral("House to half")))->reusable);
+    QVERIFY(half != nullptr);
+    QCOMPARE(half->fadeIn, 5000u);
+    QCOMPARE(half->layers.size(), 1);
+    QCOMPARE(half->layers.first().target.groups, QList<quint32>({ HouseRole::group(m_doc, HouseRole::HouseLights)->id() }));
+    // Dimmer at 50% and Open White on each layer.
+    const ShowTree::Look *dim = half->layers.first().look(ShowTree::KeyDimmer);
+    const ShowTree::Look *colour = half->layers.first().look(ShowTree::KeyColour);
+    QVERIFY(dim != nullptr && colour != nullptr);
+    QCOMPARE(m_doc->palette(dim->palettes.first())->value().toInt(), 128);
+    QCOMPARE(m_doc->palette(colour->palettes.first())->rgbValue(), QColor(Qt::white));
+    QCOMPARE(m_doc->palette(colour->palettes.first())->name(), QStringLiteral("Open White"));
+    QCOMPARE(st->reusableCue(st->cue(standardHit(m_doc, QStringLiteral("Stage up")))->reusable)->layers.size(), 4);
+    // Stage out: every stage role to 0 (the cyc too), the house and work untouched.
+    QVERIFY(standardHit(m_doc, QStringLiteral("Stage out")) != ShowTree::invalidId());
+    const ShowTree::ReusableCue *out = st->reusableCue(st->cue(standardHit(m_doc, QStringLiteral("Stage out")))->reusable);
+    QSet<HouseRole::Role> outRoles;
+    for (const ShowTree::Layer &l : out->layers)
+    {
+        outRoles.insert(HouseRole::roleOf(m_doc, l.target.groups.value(0)));
+        QCOMPARE(m_doc->palette(l.look(ShowTree::KeyDimmer)->palettes.first())->value().toInt(), 0);
+    }
+    QCOMPARE(outRoles, QSet<HouseRole::Role>({ HouseRole::Front, HouseRole::Top, HouseRole::Side,
+                                               HouseRole::Back, HouseRole::Cyc }));
+    QCOMPARE(HouseRole::group(m_doc, HouseRole::Aisle)->name(), QStringLiteral("Aisle"));
+    QCOMPARE(HouseRole::group(m_doc, HouseRole::Top)->name(), QStringLiteral("Stage Wash Top"));
+    QCOMPARE(HouseRole::group(m_doc, HouseRole::Work)->name(), QStringLiteral("Work"));
+    for (const HouseRole::StandardCue &c : HouseRole::standardCues())
+    {
+        const quint32 hit = standardHit(m_doc, c.name);
+        QVERIFY2(hit != ShowTree::invalidId(), qPrintable(c.name));
+        QCOMPARE(st->hitScope(hit), ShowTree::HitScope::Global);
+        QVERIFY(st->isOverrideHit(hit));
+        QVERIFY(hitFunction(m_doc, c.name) != nullptr);
+    }
+
+    // Again: nothing more. Saved: the role tags, once each.
+    const HouseRole::Made again = HouseRole::ensure(m_doc);
+    QCOMPARE(again.groups + again.palettes + again.cues + again.hits, 0);
+    QCOMPARE(engineXml(m_doc).count("<Role>"), 8);
+
+    // An existing palette with the same value is reused, not doubled.
+    Doc other(this);
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, &other);
+    full->setName(QStringLiteral("Full"));
+    full->setValue(255);
+    other.addPalette(full);
+    FixtureGroup *cyc = new FixtureGroup(&other);
+    cyc->setName(QStringLiteral("Cyc"));
+    other.addFixtureGroup(cyc);
+    QCOMPARE(HouseRole::ensure(&other, { HouseRole::Cyc }).palettes, 3);
+    QCOMPARE(cyc->role(), HouseRole::Cyc);          // "Use your group"
+    QCOMPARE(cyc->name(), QStringLiteral("Cyc"));
+}
+
+void VenueRig_Test::standardCuesNotOverwritten()
+{
+    ShowTreeController *st = m_doc->showTree();
+    st->addProduction(QStringLiteral("Tour"));
+    HouseRole::ensure(m_doc);
+
+    // He renames House to half (the cue is found by its key, not its name),
+    // slows it, and deletes the Work lights hit.
+    const quint32 halfCue = HouseRole::standardCue(m_doc, QStringLiteral("house-half"));
+    QVERIFY(halfCue != ShowTree::invalidId());
+    const quint32 halfHit = standardHit(m_doc, QStringLiteral("House to half"));
+    QVERIFY(halfHit != ShowTree::invalidId());
+    ShowTree::Cue c = *st->cue(halfHit);
+    c.fadeIn = 12000;
+    QVERIFY(st->setCue(c));
+    QVERIFY(st->renameReusable(halfCue, QStringLiteral("Preshow half")));
+    const quint32 work = standardHit(m_doc, QStringLiteral("Work lights"));
+    QVERIFY(work != ShowTree::invalidId());
+    QVERIFY(st->removeCue(work));
+    QCOMPARE(standardHit(m_doc, QStringLiteral("Work lights")), ShowTree::invalidId());
+
+    // He deletes Stage out, hit and cue.
+    const quint32 stageOut = HouseRole::standardCue(m_doc, QStringLiteral("stage-out"));
+    QVERIFY(st->removeCue(standardHit(m_doc, QStringLiteral("Stage out"))));
+    QVERIFY(st->removeReusable(stageOut));
+
+    // Fill Roles again: his edits stay, the renamed cue is not doubled, the
+    // hit he deleted stays deleted; the cue he deleted comes back, with its hit.
+    const HouseRole::Made made = HouseRole::ensure(m_doc);
+    QCOMPARE(made.cues, 1);
+    QCOMPARE(made.hits, 1);
+    QCOMPARE(st->reusableCue(halfCue)->name, QStringLiteral("Preshow half"));
+    QCOMPARE(st->cue(standardHit(m_doc, QStringLiteral("Preshow half")))->fadeIn, 12000u);
+    QCOMPARE(standardHit(m_doc, QStringLiteral("House to half")), ShowTree::invalidId());
+    QCOMPARE(standardHit(m_doc, QStringLiteral("Work lights")), ShowTree::invalidId());
+    QVERIFY(standardHit(m_doc, QStringLiteral("Stage out")) != ShowTree::invalidId());
+    QCOMPARE(st->reusableCues().size(), 6);
+    QCOMPARE(st->hitsAt(ShowTree::HitScope::Global, ShowTree::invalidId()).size(), 5);
+
+    // No production yet: nothing made in the tree, it waits for one.
+    Doc bare(this);
+    const HouseRole::Made waiting = HouseRole::ensure(&bare);
+    QVERIFY(waiting.waiting);
+    QCOMPARE(waiting.cues + waiting.hits, 0);
+    QCOMPARE(waiting.groups, 8);
+}
+
+void VenueRig_Test::adoptedHouseGroupStaysHouse()
+{
+    VenueCorrections *v = venues(m_doc);
+    m_doc->showTree()->addProduction(QStringLiteral("Tour"));
+    // His "House Lights" group is House: a light put in it is the venue's.
+    FixtureGroup *mine = makeGroup(m_doc, QStringLiteral("House Lights"), {}, RigOwner::House);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(a));
+    const quint32 h = dimmers(1, 0, 40, QStringLiteral("Lincoln house"));
+    QVERIFY(mine->assignFixture(h));
+    QVERIFY(v->isVenueFixture(h));
+
+    // Use My Groups: it becomes the role and stays House, its light the venue's.
+    QVERIFY(HouseRole::fillRoles(m_doc, a, row(HouseRole::HouseLights, { h }), { HouseRole::HouseLights }));
+    QCOMPARE(mine->role(), HouseRole::HouseLights);
+    QCOMPARE(mine->owner(), RigOwner::House);
+    QCOMPARE(RigOwner::effective(m_doc, h), RigOwner::House);
+    QVERIFY(v->isVenueFixture(h));
+    QVERIFY(m_doc->fixture(h) != nullptr);
+    QVERIFY(engineXml(m_doc).indexOf("Lincoln house") < 0);       // not in the show file
+    Function *half = hitFunction(m_doc, QStringLiteral("House to half"));
+    QVERIFY(half != nullptr);
+    half->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(300);
+    QCOMPARE(int(dmx(0, 40)), 128);
+    half->stop(FunctionParent::master());
+    tick(4);
+}
+
+void VenueRig_Test::tourLightsNeverInARole()
+{
+    VenueCorrections *v = venues(m_doc);
+    m_doc->showTree()->addProduction(QStringLiteral("Tour"));
+    // His "Work" group holds a tour light.
+    const quint32 tour = dimmers(1, 0, 10, QStringLiteral("Tour work"));
+    FixtureGroup *mine = makeGroup(m_doc, QStringLiteral("Work"), { tour });
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(a));
+    const quint32 house = dimmers(1, 0, 20, QStringLiteral("Lincoln work"));
+    m_doc->fixture(house)->setOwner(RigOwner::House);
+
+    // Use My Groups: his group holds a tour light, so the role goes beside it.
+    HouseRole::Made made;
+    QVERIFY(HouseRole::fillRoles(m_doc, a, row(HouseRole::Work, { house, tour }), { HouseRole::Work }, &made));
+    QCOMPARE(made.besides, QStringList({ QStringLiteral("Work") }));
+    QCOMPARE(mine->role(), HouseRole::None);
+    QCOMPARE(mine->fixtureList(), QList<quint32>({ tour }));        // his group untouched
+    FixtureGroup *work = HouseRole::group(m_doc, HouseRole::Work);
+    QVERIFY(work != nullptr && work != mine);
+    QCOMPARE(work->fixtureList(), QList<quint32>({ house }));
+    // By hand: a tour light is refused.
+    QVERIFY(!work->assignFixture(tour));
+    QVERIFY(!work->fixtureList().contains(tour));
+    QCOMPARE(RigOwner::effective(m_doc, tour), RigOwner::Tour);
+
+    // The Work lights hit drives the house light only.
+    Function *w = hitFunction(m_doc, QStringLiteral("Work lights"));
+    QVERIFY(w != nullptr);
+    w->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(10);
+    QCOMPARE(int(dmx(0, 20)), 255);
+    QCOMPARE(int(dmx(0, 10)), 0);
+    w->stop(FunctionParent::master());
+    tick(4);
+}
+
+void VenueRig_Test::fillRolesIsOnePass()
+{
+    VenueCorrections *v = venues(m_doc);
+    rgbDef(m_doc);
+    moverDef(m_doc);
+    m_doc->showTree()->addProduction(QStringLiteral("Tour"));
+    const QString file = m_dir->filePath(QStringLiteral("PMS Stage.qlcc"));
+    QVERIFY(writeFile(file, PmsLikeShow::xml(QStringLiteral("172.18.2.10"), false, true)));
+    VenueImport::Source src;
+    QVERIFY(VenueImport::read(file, src));
+    VenueImport::Options opt;
+    opt.universe = 1;
+    const QString pms = v->addVenueFromShow(QStringLiteral("PMS Auditeria"),
+                                            VenueImport::build(src, m_doc, opt, v->reservedIds()).data);
+    QVERIFY(v->setActiveVenue(pms));
+    QMap<HouseRole::Role, QList<quint32>> rows;
+    for (const HouseRole::Suggestion &s : HouseRole::suggest(m_doc))
+        if (s.role != HouseRole::None)
+            rows[s.role] << s.fixture;
+    QCOMPARE(rows.size(), 5);
+
+    // Eight lights into five roles: the rig followed once, its file written once.
+    QSignalSpy followed(v->rig(), &VenueRig::rigChanged);
+    QSignalSpy written(v, &VenueCorrections::houseRigChanged);
+    QVERIFY(HouseRole::fillRoles(m_doc, pms, rows));
+    QCOMPARE(followed.count(), 1);
+    QCOMPARE(written.count(), 1);
+    QCOMPARE(HouseRole::group(m_doc, HouseRole::Front)->fixtureList().size(), 3);
+    // Kept in the venue's file.
+    int filled = 0;
+    for (const VenueRig::Fill &f : v->venue(pms).rig.fills)
+        if (HouseRole::roleOf(m_doc, f.group) != HouseRole::None)
+            ++filled;
+    QCOMPARE(filled, 5);
+}
+
+void VenueRig_Test::roleBakeWaitsForDesign()
+{
+    VenueCorrections *v = venues(m_doc);
+    m_doc->showTree()->addProduction(QStringLiteral("Tour"));
+    const QString hall = v->addVenue(QStringLiteral("Grand Hall"));
+    const QString lincoln = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(hall));
+    const quint32 pb = dimmers(1, 0, 200, QStringLiteral("Hall front"));
+    m_doc->fixture(pb)->setOwner(RigOwner::House);
+    QVERIFY(HouseRole::fillRoles(m_doc, hall, row(HouseRole::Front, { pb })));
+    // Lincoln has no front light: Stage up is planned with none.
+    QVERIFY(v->setActiveVenue(lincoln));
+    const int planned = m_doc->showTree()->lastBakePlanned();
+
+    // Back to the Hall during the show: nothing is planned again under it.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(v->setActiveVenue(hall));
+    QCOMPARE(m_doc->showTree()->lastBakePlanned(), planned);
+    Function *up = hitFunction(m_doc, QStringLiteral("Stage up"));
+    QVERIFY(up != nullptr);
+    up->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(200);
+    QCOMPARE(int(dmx(0, 200)), 0);          // waits for Design
+    up->stop(FunctionParent::master());
+    tick(4);
+
+    // In Design it is planned on the Hall's light.
+    m_doc->setMode(Doc::Design);
+    up = hitFunction(m_doc, QStringLiteral("Stage up"));
+    up->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(200);
+    QCOMPARE(int(dmx(0, 200)), 255);
+    up->stop(FunctionParent::master());
+    tick(4);
+}
+
+void VenueRig_Test::suggestPmsLike()
+{
+    VenueCorrections *v = venues(m_doc);
+    rgbDef(m_doc);
+    moverDef(m_doc);
+    // The show: a 50 ft by 30 ft stage, no scenery.
+    MonitorProperties *props = m_doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Feet);
+    props->setGridSize(QVector3D(50.0f, 20.0f, 30.0f));
+    const QString file = m_dir->filePath(QStringLiteral("PMS Stage.qlcc"));
+    QVERIFY(writeFile(file, PmsLikeShow::xml(QStringLiteral("172.18.2.10"), false, true)));
+    VenueImport::Source src;
+    QVERIFY(VenueImport::read(file, src));
+    VenueImport::Options opt;
+    opt.universe = 1;
+    const VenueImport::Result res = VenueImport::build(src, m_doc, opt, v->reservedIds());
+    const QString pms = v->addVenueFromShow(QStringLiteral("PMS Auditeria"), res.data);
+    QVERIFY(!pms.isEmpty());
+    // Nothing applied: nothing to suggest.
+    QVERIFY(HouseRole::suggest(m_doc).isEmpty());
+    QVERIFY(v->setActiveVenue(pms));
+
+    auto id = [this](const char *name) {
+        const Fixture *fx = fixtureNamed(m_doc, QString::fromLatin1(name));
+        return fx != nullptr ? fx->id() : Fixture::invalidId();
+    };
+    const QList<HouseRole::Suggestion> s = HouseRole::suggest(m_doc);
+    QString why;
+    // Section 4's table, trimmed.
+    for (const char *foh : { "FOH 1", "FOH 2", "FOH 3" })
+    {
+        QCOMPARE(suggested(s, id(foh), &why), HouseRole::Front);
+        QCOMPARE(why, QStringLiteral("\"FOH\" in its name"));
+    }
+    QCOMPARE(suggested(s, id("Ch 15 Linear"), &why), HouseRole::HouseLights);
+    QCOMPARE(why, QStringLiteral("\"House\" in its group House"));
+    QCOMPARE(suggested(s, id("Ch 24 Down"), &why), HouseRole::HouseLights);     // its group's word, not "Down"
+    QCOMPARE(suggested(s, id("Ch 17 Stage Work Lights"), &why), HouseRole::Work);
+    QCOMPARE(suggested(s, id("Ch 22 Hallway"), &why), HouseRole::None);
+    QVERIFY2(why.startsWith(QStringLiteral("a running light")), qPrintable(why));
+    for (const char *relay : { "Ch 1 Relay", "Ch 2 Relay", "Ch 3 Relay", "Ch 4 Relay" })
+    {
+        QCOMPARE(suggested(s, id(relay), &why), HouseRole::None);
+        QVERIFY2(why.startsWith(QStringLiteral("a power relay")), qPrintable(why));
+    }
+    QCOMPARE(suggested(s, id("Ch 301"), &why), HouseRole::Cyc);
+    QCOMPARE(why, QStringLiteral("a cyc light (ColorSource CYC)"));
+    QCOMPARE(suggested(s, id("Ch 114"), &why), HouseRole::None);
+    QCOMPARE(why, QStringLiteral("a moving light: add it by hand"));
+    // Over the stage, upstage of the curtain line, 6 m up: Top, said in Settings > Units.
+    QCOMPARE(suggested(s, id("Ch 101"), &why), HouseRole::Top);
+    QCOMPARE(why, QStringLiteral("over the stage, %1 up").arg(MeasurementUnits::formatLength(6000.0)));
+    QCOMPARE(s.size(), 14);
+}
+
+void VenueRig_Test::notOursAndMoversNeverSuggested()
+{
+    VenueCorrections *v = venues(m_doc);
+    moverDef(m_doc);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(a));
+    const quint32 house = addFixture(m_doc, QStringLiteral("House 1"), 0, 400, 1, RigOwner::House)->id();
+    const quint32 work = addFixture(m_doc, QStringLiteral("Work 1"), 0, 300, 1, RigOwner::House)->id();
+    Fixture *mover = new Fixture(m_doc);
+    mover->setName(QStringLiteral("FOH Spot"));       // "FOH": a word, but a mover's place is chosen by hand
+    QLCFixtureDef *def = moverDef(m_doc);
+    mover->setFixtureDefinition(def, def->modes().first());
+    mover->setUniverse(0);
+    mover->setAddress(200);
+    mover->setOwner(RigOwner::House);
+    QVERIFY(m_doc->addFixture(mover));
+    QVERIFY(v->isVenueFixture(mover->id()));
+
+    QString why;
+    QList<HouseRole::Suggestion> s = HouseRole::suggest(m_doc);
+    QCOMPARE(suggested(s, house), HouseRole::HouseLights);
+    QCOMPARE(suggested(s, work), HouseRole::Work);
+    // A word wins over the mover rule only for house words: FOH on a mover is a word too.
+    QCOMPARE(suggested(s, mover->id()), HouseRole::Front);
+
+    // The room keeps 401-512 (its house desk): the house light is never suggested.
+    VenueRig::NotOurs n;
+    n.universe = 0;
+    n.from = 400;
+    n.to = 511;
+    QVERIFY(v->setNotOurs(a, { n }));
+    s = HouseRole::suggest(m_doc);
+    QCOMPARE(suggested(s, house, &why), HouseRole::None);
+    QCOMPARE(why, QStringLiteral("on channels the room keeps"));
+    QCOMPARE(suggested(s, work), HouseRole::Work);
+
+    // An unnamed mover is left for him.
+    mover->setName(QStringLiteral("Spot 7"));
+    s = HouseRole::suggest(m_doc);
+    QCOMPARE(suggested(s, mover->id(), &why), HouseRole::None);
+    QCOMPARE(why, QStringLiteral("a moving light: add it by hand"));
+}
+
+void VenueRig_Test::stageUpLightsRgbOnlyHead()
+{
+    VenueCorrections *v = venues(m_doc);
+    m_doc->showTree()->addProduction(QStringLiteral("Tour"));
+    const QString a = v->addVenue(QStringLiteral("PMS Auditeria"));
+    QVERIFY(v->setActiveVenue(a));
+    const quint32 cs = houseRgb(m_doc, QStringLiteral("Ch 51"), 100);
+    const quint32 house = houseRgb(m_doc, QStringLiteral("Ch 15"), 120);
+    QVERIFY(v->isVenueFixture(cs));
+    QString why;
+    QMap<HouseRole::Role, QList<quint32>> rows = row(HouseRole::Front, { cs });
+    rows.insert(HouseRole::HouseLights, { house });
+    QVERIFY2(HouseRole::fillRoles(m_doc, a, rows, {}, nullptr, &why), qPrintable(why));
+    QVERIFY(HouseRole::group(m_doc, HouseRole::Front) != nullptr);
+    QCOMPARE(HouseRole::group(m_doc, HouseRole::Front)->fixtureList(), QList<quint32>({ cs }));
+
+    // Stage up on a 3-channel RGB light (no dimmer): white, at full.
+    Function *up = hitFunction(m_doc, QStringLiteral("Stage up"));
+    QVERIFY(up != nullptr);
+    up->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(200);
+    QCOMPARE(int(dmx(0, 100)), 255);
+    QCOMPARE(int(dmx(0, 101)), 255);
+    QCOMPARE(int(dmx(0, 102)), 255);
+    QCOMPARE(int(dmx(0, 120)), 0);              // the house is not in Stage up
+
+    // House to half on an RGB house light: half of white.
+    Function *half = hitFunction(m_doc, QStringLiteral("House to half"));
+    QVERIFY(half != nullptr);
+    half->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(300);
+    QCOMPARE(int(dmx(0, 120)), 128);
+    QCOMPARE(int(dmx(0, 121)), 128);
+    QCOMPARE(int(dmx(0, 122)), 128);
+    up->stop(FunctionParent::master());
+    half->stop(FunctionParent::master());
+    tick(4);
+}
+
+void VenueRig_Test::houseToHalfOnRelayIsOn()
+{
+    VenueCorrections *v = venues(m_doc);
+    m_doc->showTree()->addProduction(QStringLiteral("Tour"));
+    const QString a = v->addVenue(QStringLiteral("PMS Auditeria"));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *relay = addFixture(m_doc, QStringLiteral("Ch 15 Linear"), 0, 14, 1, RigOwner::House);
+    Fixture *dim = addFixture(m_doc, QStringLiteral("Ch 16 House"), 0, 15, 1, RigOwner::House);
+    QVERIFY(relay != nullptr && dim != nullptr);
+    relay->setOutputRules(Fixture::Switch);
+    m_doc->outputRuleKeeper()->rebuild();
+    QVERIFY(HouseRole::fillRoles(m_doc, a, row(HouseRole::HouseLights, { relay->id(), dim->id() })));
+
+    Function *half = hitFunction(m_doc, QStringLiteral("House to half"));
+    QVERIFY(half != nullptr);
+    half->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(300);
+    QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+    const int relayOut = uchar(ua.at(0)->postGMValues()->at(14));
+    const int dimOut = uchar(ua.at(0)->postGMValues()->at(15));
+    m_doc->inputOutputMap()->releaseUniverses(false);
+    QCOMPARE(relayOut, 255);       // a relay: on at 50% and over
+    QCOMPARE(dimOut, 128);         // a dimmer: at half
+    half->stop(FunctionParent::master());
+    tick(4);
+}
+
+void VenueRig_Test::emptyRoleLayerSendsNothingAndSaysSo()
+{
+    VenueCorrections *v = venues(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    st->addProduction(QStringLiteral("Tour"));
+    const QString a = v->addVenue(QStringLiteral("PMS Auditeria"));
+    QVERIFY(v->setActiveVenue(a));
+    const quint32 foh = dimmers(1, 0, 50, QStringLiteral("FOH"));
+    m_doc->fixture(foh)->setOwner(RigOwner::House);
+    QVERIFY(v->isVenueFixture(foh));
+    QVERIFY(HouseRole::fillRoles(m_doc, a, row(HouseRole::Front, { foh })));
+
+    // Stage up plays Front; Side and Back are empty here, and say so.
+    const FixtureGroup *front = HouseRole::group(m_doc, HouseRole::Front);
+    const FixtureGroup *side = HouseRole::group(m_doc, HouseRole::Side);
+    QVERIFY(front != nullptr && side != nullptr);
+    QCOMPARE(HouseRole::emptyText(m_doc, { front->id() }), QString());
+    QCOMPARE(HouseRole::emptyText(m_doc, { side->id() }), QStringLiteral("none in PMS Auditeria"));
+    Function *up = hitFunction(m_doc, QStringLiteral("Stage up"));
+    QVERIFY(up != nullptr);
+    up->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(200);
+    QCOMPARE(int(dmx(0, 50)), 255);
+    for (quint32 ch = 0; ch < 50; ++ch)
+        QCOMPARE(int(dmx(0, ch)), 0);
+    up->stop(FunctionParent::master());
+    tick(4);
+
+    // The house desk keeps the house lights: House to half says to call it.
+    VenueRig::NotOurs n;
+    n.universe = 1;
+    QVERIFY(v->setNotOurs(a, { n }));
+    QCOMPARE(HouseRole::emptyText(m_doc, { HouseRole::group(m_doc, HouseRole::HouseLights)->id() }),
+             QStringLiteral("none in PMS Auditeria: call the house desk"));
+    // A plain group, or a group with a light, says nothing.
+    FixtureGroup *plain = makeGroup(m_doc, QStringLiteral("Specials"), {});
+    QCOMPARE(HouseRole::emptyText(m_doc, { plain->id() }), QString());
+
+    // Show Review: an empty role layer is no mistake; a standard cue whose
+    // every role is empty is said.
+    ShowReview review(m_doc);
+    ShowReview::Options o;
+    o.checks = { QStringLiteral("VEN-11") };
+    o.record = false;
+    QStringList said;
+    for (const ReviewFinding &f : review.run(o).findings)
+        said << f.message;
+    QVERIFY2(said.filter(QStringLiteral("'Stage up'")).isEmpty(), qPrintable(said.join(QLatin1Char('\n'))));
+    QVERIFY2(said.filter(QStringLiteral("The standard cue 'House to half' lights nothing in PMS Auditeria")).size() == 1,
+             qPrintable(said.join(QLatin1Char('\n'))));
+    QCOMPARE(said.filter(QStringLiteral("'Work lights'")).size(), 1);
+}
+
+void VenueRig_Test::roleCueFollowsVenueSwitch()
+{
+    VenueCorrections *v = venues(m_doc);
+    m_doc->showTree()->addProduction(QStringLiteral("Tour"));
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
+    QVERIFY(v->setActiveVenue(a));
+    const quint32 pa = dimmers(1, 0, 100, QStringLiteral("Lincoln front"));
+    m_doc->fixture(pa)->setOwner(RigOwner::House);
+    QVERIFY(HouseRole::fillRoles(m_doc, a, row(HouseRole::Front, { pa })));
+    QVERIFY(v->setActiveVenue(b));
+    const quint32 pb = dimmers(2, 0, 200, QStringLiteral("Hall front"));
+    m_doc->fixture(pb)->setOwner(RigOwner::House);
+    m_doc->fixture(pb + 1)->setOwner(RigOwner::House);
+    // Not applied: refused, said.
+    QString why;
+    QVERIFY(!HouseRole::fillRoles(m_doc, a, row(HouseRole::Front, { pb }), {}, nullptr, &why));
+    QVERIFY2(why.contains(QStringLiteral("Apply Lincoln HS first")), qPrintable(why));
+    QVERIFY(HouseRole::fillRoles(m_doc, b, row(HouseRole::Front, { pb, pb + 1 })));
+
+    // One cue, each room's lights.
+    Function *up = hitFunction(m_doc, QStringLiteral("Stage up"));
+    QVERIFY(up != nullptr);
+    up->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(200);
+    QCOMPARE(int(dmx(0, 200)), 255);
+    QCOMPARE(int(dmx(0, 201)), 255);
+    QCOMPARE(int(dmx(0, 100)), 0);
+    up->stop(FunctionParent::master());
+    tick(4);
+    QVERIFY(v->setActiveVenue(a));
+    QCOMPARE(HouseRole::group(m_doc, HouseRole::Front)->fixtureList(), QList<quint32>({ pa }));
+    up = hitFunction(m_doc, QStringLiteral("Stage up"));
+    up->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(200);
+    QCOMPARE(int(dmx(0, 100)), 255);
+    QCOMPARE(int(dmx(0, 200)), 0);
+    up->stop(FunctionParent::master());
+    tick(4);
+    // Each venue's file holds its own fill of the role group.
+    const quint32 frontId = HouseRole::group(m_doc, HouseRole::Front)->id();
+    bool inB = false;
+    for (const VenueRig::Fill &f : v->venue(b).rig.fills)
+        inB = inB || (f.group == frontId && f.heads.size() == 2);
+    QVERIFY(inB);
+}
+
+void VenueRig_Test::aRealShowIntoAVenue()
+{
+    const QString showPath = qEnvironmentVariable("QLC_VENUE_REAL_SHOW");
+    const QString roomPath = qEnvironmentVariable("QLC_VENUE_REAL_ROOM");
+    if (showPath.isEmpty() || roomPath.isEmpty())
+        QSKIP("QLC_VENUE_REAL_SHOW and QLC_VENUE_REAL_ROOM name a show and a room's show to try");
+    // Copies only: the real files are never opened for writing.
+    const QString show = m_dir->filePath(QStringLiteral("show-copy.qlcc"));
+    const QString room = m_dir->filePath(QFileInfo(roomPath).fileName());
+    QVERIFY(QFile::copy(showPath, show));
+    QVERIFY(QFile::copy(roomPath, room));
+
+    QDir defs(INTERNAL_FIXTUREDIR);
+    QVERIFY(m_doc->fixtureDefCache()->loadMap(defs));
+    if (m_doc->showEmbedding()->readWorkspace(show))
+        m_doc->showEmbedding()->apply(m_dir->path());
+    {
+        QFile f(show);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QXmlStreamReader r(&f);
+        QVERIFY(r.readNextStartElement());
+        bool loaded = false;
+        while (r.readNextStartElement())
+        {
+            if (r.name() == QLatin1String("Engine"))
+                loaded = m_doc->loadXML(r);
+            else
+                r.skipCurrentElement();
+        }
+        QVERIFY(loaded);
+    }
+    venues(m_doc)->setShowFile(show, true);
+    VenueCorrections *v = venues(m_doc);
+    m_doc->resetModified();
+    const QByteArray before = engineXml(m_doc);
+    const int showFixtures = m_doc->fixtures().size();
+
+    VenueImport::Source src;
+    QString why;
+    QVERIFY2(VenueImport::read(room, src, &why), qPrintable(why));
+    VenueImport::Options opt;
+    opt.universe = VenueImport::suggestUniverse(m_doc);
+    QVERIFY(opt.universe != UINT_MAX);
+    opt.matches = VenueImport::suggest(src, m_doc);
+    int same = 0, similar = 0;
+    QStringList matched;
+    for (int i = 0; i < opt.matches.size(); ++i)
+    {
+        VenueImport::Match &m = opt.matches[i];
+        if (m.kind == VenueImport::SameName)
+            ++same;
+        else if (m.kind == VenueImport::SimilarName)
+            ++similar;
+        if (m.group != UINT_MAX)
+        {
+            m.confirmed = true;     // as if he ticked every suggestion
+            matched << QStringLiteral("%1 -> %2").arg(src.groups.at(i).name, m_doc->fixtureGroup(m.group)->name());
+        }
+    }
+    const VenueImport::Result res = VenueImport::build(src, m_doc, opt, v->reservedIds());
+    const QList<VenueRig::Clash> dry = v->rig()->clashes(res.data, false);
+    const QString made = v->addVenueFromShow(QStringLiteral("Room from a show"), res.data, &why);
+    QVERIFY2(!made.isEmpty(), qPrintable(why));
+    QVERIFY(v->setActiveVenue(made));
+    int patched = 0, unpatched = 0;
+    for (quint32 id : v->rig()->venueFixtures())
+        (m_doc->fixture(id)->isPatched() ? patched : unpatched)++;
+    const QList<VenueRig::Clash> live = v->clashes(made);
+    QMap<QString, int> kinds;
+    for (const VenueRig::Clash &c : live)
+        kinds[VenueRig::kindName(c.kind)]++;
+    QStringList heldNames;
+    for (const VenueRig::Fill &g : v->venue(made).rig.room.groups)
+        heldNames << QStringLiteral("%1 (%2)").arg(g.groupName).arg(g.heads.size());
+
+    QStringList lines;
+    lines << QStringLiteral("show fixtures: %1, groups: %2, universes: %3").arg(showFixtures)
+                 .arg(m_doc->fixtureGroups().size()).arg(m_doc->inputOutputMap()->universesCount());
+    lines << QStringLiteral("room file: %1 fixtures, %2 groups, universes used: %3, its outputs: %4")
+                 .arg(src.fixtures.size()).arg(src.groups.size()).arg(src.universes().size())
+                 .arg(VenueRig::outputText(src.fixtureOutputs()));
+    lines << QStringLiteral("suggested universe: U%1 (%2)").arg(opt.universe + 1)
+                 .arg(m_doc->inputOutputMap()->getUniverseNameByIndex(int(opt.universe)));
+    lines << QStringLiteral("summary: %1").arg(VenueImport::summary(res, opt.universe));
+    lines << QStringLiteral("groups: %1 same name, %2 similar, %3 filled, %4 held").arg(same).arg(similar)
+                 .arg(res.filled).arg(res.held);
+    lines << QStringLiteral("matched: %1").arg(matched.isEmpty() ? QStringLiteral("none") : matched.join(QStringLiteral("; ")));
+    lines << QStringLiteral("held: %1").arg(heldNames.join(QStringLiteral(", ")));
+    lines << QStringLiteral("applied: %1 house fixtures on the rig (%2 patched, %3 unpatched); %4 kept unloaded")
+                 .arg(v->rig()->venueFixtures().size()).arg(patched).arg(unpatched)
+                 .arg(res.fixtures - int(v->rig()->venueFixtures().size()));
+    lines << QStringLiteral("clashes before apply: %1; applied: %2").arg(dry.size()).arg(live.size());
+    for (auto it = kinds.constBegin(); it != kinds.constEnd(); ++it)
+        lines << QStringLiteral("  %1: %2").arg(it.key()).arg(it.value());
+    for (int i = 0; i < live.size() && i < 12; ++i)
+        lines << QStringLiteral("  - %1").arg(live.at(i).text);
+    lines << QStringLiteral("warnings: %1").arg(res.warnings.size());
+    for (const QString &w : res.warnings)
+        lines << QStringLiteral("  - %1").arg(w);
+    lines << QStringLiteral("show modified: %1; show file unchanged: %2")
+                 .arg(m_doc->isModified() ? "yes" : "no", engineXml(m_doc) == before ? "yes" : "NO");
+    const QString report = lines.join(QLatin1Char('\n'));
+    qInfo().noquote() << report;
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        QDir().mkpath(dir);
+        QVERIFY(writeFile(dir + QStringLiteral("/venue-import-report.txt"), report.toUtf8() + '\n'));
+    }
+    QVERIFY(!m_doc->isModified());
+    QCOMPARE(engineXml(m_doc), before);
+    // The real files are as they were.
+    QCOMPARE(readFile(show), readFile(showPath));
+    QCOMPARE(readFile(room), readFile(roomPath));
 }
 
 QTEST_GUILESS_MAIN(VenueRig_Test)

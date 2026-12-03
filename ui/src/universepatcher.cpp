@@ -375,8 +375,13 @@ bool UniversePatcher::applyTarget(quint32 universe, const QString &pluginName,
             return false;
         }
 
-        op->setPluginParameter("outputIP", address);
-        op->setPluginParameter("outputUni", portAddress);
+        /* Both at once, under the universe's frame lock: the old node and
+           port are sent the closing frame (Show-only fixtures at safe), and
+           no frame goes out half-way -- to the new node on the old port. */
+        QMap<QString, QVariant> target;
+        target.insert(QStringLiteral("outputIP"), address);
+        target.insert(QStringLiteral("outputUni"), portAddress);
+        op->setPluginParameters(target);
         return true;
     }
     return false;
@@ -433,9 +438,19 @@ void UniversePatcher::retargetPatch(quint32 universe, const QString &pluginName,
                       addr, wanted) == false)
         return;
 
-    /* Both answered: now move it, keeping the patch's own settings. */
+    /* Both answered: now move it, keeping the patch's own settings --
+       opened already aimed at the answer (review 21, V5b), never on the
+       plugin's default target first: the target set after the move was a
+       retarget whose closing frame went to broadcast on the universe's own
+       port. Broadcast answered: nothing to aim, the default is it. */
     if (newLine != line)
     {
+        QMap<QString, QVariant> aimed;
+        if (addr.isEmpty() == false)
+        {
+            aimed.insert(QStringLiteral("outputIP"), addr);
+            aimed.insert(QStringLiteral("outputUni"), wanted);
+        }
         InputOutputMap *iomap = m_doc->inputOutputMap();
         Universe *uni = iomap ? iomap->universe(universe) : NULL;
         bool moved = false;
@@ -446,14 +461,16 @@ void UniversePatcher::retargetPatch(quint32 universe, const QString &pluginName,
                     && op->plugin()->name() == pluginName && op->output() == line)
             {
                 moved = iomap->setOutputPatch(universe, pluginName, QString(),
-                                              newLine, false, i);
+                                              newLine, false, i, aimed);
                 break;
             }
         }
         if (moved == false)
         {
             QMessageBox::warning(m_parent, tr("Retarget patch"),
-                                 tr("That universe is no longer patched to %1.")
+                                 iomap != NULL && iomap->lastPatchRefusal().isEmpty() == false
+                                 ? iomap->lastPatchRefusal()
+                                 : tr("That universe is no longer patched to %1.")
                                      .arg(pluginName));
             return;
         }
@@ -476,8 +493,9 @@ void UniversePatcher::retargetPatch(quint32 universe, const QString &pluginName,
                     continue;
                 if (op->plugin()->name() != pluginName || op->output() != line)
                     continue;
-                op->unSetPluginParameter("outputIP");
-                op->unSetPluginParameter("outputUni");
+                // Back to broadcast in one step: one closing frame, to the
+                // node, never one to broadcast on the node's port (review 21).
+                op->setPluginParameters({}, { QStringLiteral("outputIP"), QStringLiteral("outputUni") });
                 break;
             }
         }
@@ -1072,17 +1090,22 @@ int UniversePatcher::applyOrderedPatch(const OrderedPatch &plan)
        0 rather than appending: a universe sends to one line (see
        ConnectionsTree::patchUniverseTo()). */
     QList<OrderedPatchEntry> placed;
+    QStringList refused;
     foreach (const OrderedPatchEntry &e, plan.entries)
     {
         if (iomap->setOutputPatch(e.universe, plan.pluginName, QString(), e.line,
                                   false, 0) == false)
+        {
+            // N1: a universe with Show-only fixtures onto a hardware line.
+            if (iomap->lastPatchRefusal().isEmpty() == false)
+                refused << tr("Universe %1: %2").arg(e.universe + 1).arg(iomap->lastPatchRefusal());
             continue;
+        }
         Universe *u = iomap->universe(e.universe);
         OutputPatch *op = (u != NULL && u->outputPatchesCount() > 0) ? u->outputPatch(0) : NULL;
         if (op != NULL)
         {
-            op->unSetPluginParameter("outputIP");
-            op->unSetPluginParameter("outputUni");
+            op->setPluginParameters({}, { QStringLiteral("outputIP"), QStringLiteral("outputUni") });
         }
         placed << e;
     }
@@ -1097,6 +1120,8 @@ int UniversePatcher::applyOrderedPatch(const OrderedPatch &plan)
 
     m_doc->setModified();
     emit patchChanged();
+    if (refused.isEmpty() == false)
+        QMessageBox::warning(m_parent, tr("Patch universes"), refused.join("\n\n"));
     return applied;
 }
 

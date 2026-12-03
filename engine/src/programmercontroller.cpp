@@ -31,8 +31,11 @@
 
 #include <QMutexLocker>
 #include <QVariant>
+#include <QTimer>
+#include <QScopeGuard>
 
 #include "programmercontroller.h"
+#include "controllerjobs.h"
 #include "padrun.h"
 #include "controlmap.h"
 #include "controllerkeepalive.h"
@@ -139,10 +142,59 @@ ProgrammerController::ProgrammerController(Doc *doc)
         applyFollowSpotOperator();
     });
     m_focusCalls = new FocusCalls(m_doc, this);
+    m_controllerJobs = new ControllerJobs(m_doc, this);
     m_refineSession = new RefineSession(m_doc, this);
     // The light itself, from the walk (Q192): its corrections go where Focus mode's do.
     m_refineSession->setVenues(m_venues);
     m_padRun = new PadRun(m_doc, this, this);
+    /* A job taken away while in use lets go (CONTROLLER_JOBS.md 10): the
+       runner disarms, the focus's pad lets the tool go to another, the
+       follow spot's stick is found again on a pad that has the job. */
+    connect(m_controllerJobs, &ControllerJobs::jobsChanged, this, [this]() {
+        m_padRun->jobsChanged();
+        if (m_ownerUniverse != 0xFFFFFFFF && !m_controllerJobs->has(m_ownerUniverse, ControllerJobs::Focus))
+        {
+            m_ownerUniverse = 0xFFFFFFFF;
+            emit focusControllerChanged();
+        }
+        /* A pad that lost the Follow spot job leaves nothing pushed: its
+           events are dropped from now on, so its last push (a stick held
+           as the job went) would drive the spot on by itself (review
+           0.4.10, H2). A stick bound by hand stays bound, and still. */
+        if ((m_panBound && !m_controllerJobs->has(m_panUniverse, ControllerJobs::FollowSpot))
+            || (m_tiltBound && !m_controllerJobs->has(m_tiltUniverse, ControllerJobs::FollowSpot)))
+            letGoOfFollowSpotInputs(m_panBound ? m_panUniverse : m_tiltUniverse, true);
+        /* Each pad's own fine stick and facing push: only the pads that
+           lost the job let go (review 0.4.10 verify, H-A). */
+        {
+            QList<quint32> lost;
+            for (auto it = m_finePads.constBegin(); it != m_finePads.constEnd(); ++it)
+                if (!m_controllerJobs->has(it.key(), ControllerJobs::FollowSpot))
+                    lost << it.key();
+            if (m_recalUniverse != UINT_MAX && !lost.contains(m_recalUniverse)
+                && !m_controllerJobs->has(m_recalUniverse, ControllerJobs::FollowSpot))
+                lost << m_recalUniverse;
+            for (quint32 u : std::as_const(lost))
+                letGoOfFollowSpotInputs(u, false);
+        }
+        refreshStickBinding();
+        emit axisBindingChanged();      // the follow spot's set-up says it
+        refreshPadLight();
+    });
+    /* The emergency stop is every pad's, in any role, with no tool or
+       follow spot on: until the full reader below is connected (it is
+       connected when anything needs the controller) this one watches the
+       four and nothing else. */
+    if (m_doc->inputOutputMap() != nullptr)
+        connect(m_doc->inputOutputMap(), &InputOutputMap::inputValueChanged, this,
+                [this](quint32 universe, quint32 channel, uchar value, const QString &) {
+            if (m_controllerInputConnected || m_padRun == nullptr)
+                return;
+            const quint32 wasActing = m_actingUniverse;
+            m_actingUniverse = universe;
+            const auto acting = qScopeGuard([this, wasActing]() { m_actingUniverse = wasActing; });
+            m_padRun->watchStop(universe, GamepadRole::Role(controllerRole(universe, channel)), value);
+        });
     // The Run role reads the controller even with no tool or follow spot on.
     connect(m_padRun, &PadRun::enabledChanged, this, [this](bool on) {
         if (on)
@@ -194,13 +246,30 @@ ProgrammerController::ProgrammerController(Doc *doc)
     connect(m_focusCallCue, &FocusCallCue::announce, this, [this](const QString &text, int priority) {
         tellOperator(padText(text), priority);      // {A} in the pad's own names
     });
+    /* The Run role (PadRun rule 6): the calls start with LT + Menu, armed,
+       the pad is in FOCUS while they run, and RT past the last call says
+       how to finish rather than finishing. */
+    m_focusCallCue->setRunRole(m_padRun->isEnabled());
+    // How it starts from a pad: one source (PadRun::focusStart()).
+    m_focusCallCue->setStartProbe([this]() { return int(m_padRun->focusStart()); });
+    connect(m_padRun, &PadRun::enabledChanged, m_focusCallCue, &FocusCallCue::setRunRole);
+    m_focusSession->setLastCallHold([this]() { return m_padRun->lastCallHold(); });
     connect(m_focusCallCue, &FocusCallCue::stateChanged, this, [this]() {
+        // A new FOCUS (or none): LT's step starts afresh.
+        m_focusLt.reset();
+        m_focusLtChord = false;
+        m_padRun->focusCueChanged();
         if (m_focusCallCue->state() != FocusCallCue::NamingVenue)
             m_holdVenueA.reset();
         // Armed: the controller is read for Start, even with nothing else on.
         if (m_focusCallCue->isArmed())
             connectControllerInput();
-        releaseOwnerIfIdle();
+        /* Waiting again (the start given up): the owner the start claimed
+           goes once the press that gave it up is done. */
+        if (m_focusCallCue->isArmed())
+            releaseControllerSoon();
+        else
+            releaseOwnerIfIdle();
     });
     connect(m_focusSession, &FocusSession::announce, this, &ProgrammerController::tellOperator);
     connect(m_refineSession, &RefineSession::announce, this, &ProgrammerController::tellOperator);
@@ -226,6 +295,11 @@ ProgrammerController::ProgrammerController(Doc *doc)
             m_refineSession->setHolding(false);
             emit holdingChanged(false);
         }
+        /* Nor its sticks (the emergency stop ending it too, E9): only the
+           tools read them, and a pad steering the follow spot beside it
+           keeps its own (Q253). */
+        if (!m_focusSession->isActive() && !m_refineSession->isActive())
+            centreToolSticks();
     };
     connect(m_focusSession, &FocusSession::stopped, this, letGo);
     connect(m_refineSession, &RefineSession::stopped, this, letGo);
@@ -260,10 +334,13 @@ ProgrammerController::ProgrammerController(Doc *doc)
         if (m_focusSession->isActive())
             m_focusSession->stop();
         connectControllerInput();
-        m_fineNormX = m_fineNormY = 0.5f;
+        /* The tool's sticks only (centreToolSticks(), below): a pad steering
+           the follow spot beside it keeps its fine stick, through a walk's
+           every cue step too (Q253). */
         m_touch.reset();
         refreshPadFamily();
         m_refineSession->setStick(RefineSession::Coarse, 0.5f, 0.5f);
+        m_refineSession->setStick(RefineSession::Fine, 0.5f, 0.5f);
         m_joyTickClock.invalidate();
         refreshControllerKeepAlive();
         m_padPresent = focusController().present;
@@ -272,7 +349,16 @@ ProgrammerController::ProgrammerController(Doc *doc)
     });
     connect(m_refineSession, &RefineSession::stopped, this, [this]() {
         refreshControllerKeepAlive();
-        releaseOwnerIfIdle();
+        /* A walk's cue step stops Focus this cue to start it on the next
+           cue: no end, so the walker keeps the walk (review of Q253). */
+        if (m_padRun == nullptr || !m_padRun->isRestarting())
+            releaseOwnerIfIdle();
+    });
+    // Its sticks start centred; the follow spot's stay its own (Q253).
+    connect(m_refineSession, &RefineSession::started, this, [this]() {
+        centreToolSticks();
+        ++m_toolGeneration;
+        syncSpotToolPad();
     });
     /* Focus mode takes the stick from the follow spot's data channel while it
        runs (a free-flying follow spot must not fly while its stick is
@@ -282,8 +368,13 @@ ProgrammerController::ProgrammerController(Doc *doc)
         if (m_refineSession != nullptr && m_refineSession->isActive())
             m_refineSession->stop();
         connectControllerInput();    // even with no follow-spot axes bound
-        m_fineNormX = m_fineNormY = 0.5f;
-        m_focusSession->setStick(FocusSession::Coarse, m_panNorm, m_tiltNorm);
+        /* The tool's sticks start centred; the follow spot's are its own
+           (board Q253: another pad may steer it beside the tool -- the
+           tool's pad lets go of it, syncSpotToolPad()). */
+        centreToolSticks();
+        ++m_toolGeneration;
+        m_focusSession->setStick(FocusSession::Coarse, m_toolPanNorm, m_toolTiltNorm);
+        syncSpotToolPad();
         emit joystickUpdated(0.5f, 0.5f);
         m_joyTickClock.invalidate();
         refreshControllerKeepAlive();
@@ -316,6 +407,9 @@ ProgrammerController::ProgrammerController(Doc *doc)
             this, &ProgrammerController::checkControllerPresence);
     connect(this, &ProgrammerController::focusControllerChanged,
             this, &ProgrammerController::refreshPadFamily);
+    // Who has the venue focus: FOCUS names it, its light, the runner's arm.
+    connect(this, &ProgrammerController::focusControllerChanged,
+            m_padRun, &PadRun::focusOwnerChanged);
     connect(this, &ProgrammerController::axisBindingChanged,
             this, &ProgrammerController::refreshControllerKeepAlive);
     m_markPlanner = new MarkPlanner(m_doc, m_markEffect, this);
@@ -346,6 +440,10 @@ ProgrammerController::ProgrammerController(Doc *doc)
     connect(m_doc, &Doc::loaded, this, &ProgrammerController::scheduleStickRefresh);
     connect(m_doc, &Doc::clearing, this, [this]() {
         m_lastStickName.clear();        // a new show: its own pads
+        m_padDevices.clear();
+        m_noDeviceId.clear();
+        m_seenDown.clear();
+        m_roleMaps.clear();
         if (m_boundFromProfile)
         {
             m_panBound = m_tiltBound = m_boundFromProfile = false;
@@ -360,6 +458,9 @@ ProgrammerController::ProgrammerController(Doc *doc)
         connect(iom, &InputOutputMap::inputDeviceConnected, this, &ProgrammerController::scheduleStickRefresh);
         connect(iom, &InputOutputMap::inputDeviceDisconnected, this, &ProgrammerController::scheduleStickRefresh);
         connect(iom, &InputOutputMap::profileChanged, this, &ProgrammerController::scheduleStickRefresh);
+        // Another profile: the controls' roles are learnt again.
+        connect(iom, &InputOutputMap::profileChanged, this, [this](quint32 universe) { forgetRoles(universe); });
+        connect(iom, &InputOutputMap::inputSlotChanged, this, [this](quint32 universe) { forgetRoles(universe); });
         connect(iom, &InputOutputMap::pluginConfigurationChanged, this, &ProgrammerController::scheduleStickRefresh);
         connect(iom, &InputOutputMap::offlinePatchesChanged, this, &ProgrammerController::scheduleStickRefresh);
         connect(iom, &InputOutputMap::universeAdded, this, &ProgrammerController::scheduleStickRefresh);
@@ -1336,23 +1437,97 @@ void ProgrammerController::finalizeSaveBuckets(QList<Doc::SaveBucket> &buckets) 
     }
 }
 
+/* The list a chaser is played under: itself, or -- started by another
+   function (a list's step, a collection's member) -- the one that started
+   that, up to a function something else started. */
+static Function *rootFunctionOf(Doc *doc, Function *f, int depth = 0)
+{
+    if (f == nullptr || depth > 16)
+        return f;
+    const QList<FunctionParent> sources = f->sources();
+    bool child = sources.isEmpty() == false;
+    quint32 parent = Function::invalidId();
+    for (const FunctionParent &p : sources)
+    {
+        if (p.type() != FunctionParent::Function || p.id() == f->id())
+        {
+            child = false;
+            break;
+        }
+        parent = p.id();
+    }
+    if (!child)
+        return f;
+    return rootFunctionOf(doc, doc->function(parent), depth + 1);
+}
+
+/* Played as the show (Show only): something that is the show started it
+   -- not only previews, editors' Tests or the Workbench. */
+static bool playedByTheShow(const Function *f)
+{
+    if (f == nullptr)
+        return false;
+    for (const FunctionParent &p : f->sources())
+        if (!p.isNotTheShow() && p.type() != FunctionParent::Function)
+            return true;
+    return false;
+}
+
 void ProgrammerController::stepCurrentChaser(int direction)
 {
     if (direction == 0)
         return;
-    quint32 cid = Function::invalidId();
+    QList<quint32> running;
     {
         QMutexLocker locker(&m_stateMutex);
-        if (m_runningChasers.isEmpty())
-            return;
-        cid = m_runningChasers.last();
+        running = m_runningChasers;
     }
-    Chaser *chaser = qobject_cast<Chaser*>(m_doc->function(cid));
+    if (running.isEmpty())
+        return;
+    ShowControl *sc = m_doc->showControl();
+    const bool operate = m_doc->mode() == Doc::Operate;
+    Chaser *chaser = nullptr;
+    Function *claimRoot = nullptr;
+    if (!operate)
+    {
+        chaser = qobject_cast<Chaser*>(m_doc->function(running.last()));
+    }
+    else
+    {
+        /* Operate: the step button steps the show -- the most recent list
+           played as the show, never a preview, an editor's Test or the
+           Workbench; a list nested in another is stepped as that one. */
+        for (int i = int(running.size()) - 1; i >= 0 && chaser == nullptr; --i)
+        {
+            Chaser *own = qobject_cast<Chaser*>(m_doc->function(running.at(i)));
+            Function *root = rootFunctionOf(m_doc, own);
+            if (root == nullptr || !root->isRunning() || !playedByTheShow(root))
+                continue;
+            if (Chaser *c = qobject_cast<Chaser*>(root))
+            {
+                chaser = c;             // a list, or a list inside a list: the root
+            }
+            else if (own != nullptr && own->isRunning())
+            {
+                /* A chaser inside a Show's timeline (or a collection): it is
+                   stepped itself and follows its root's gate; the root is
+                   claimed (the GO is the show's). */
+                chaser = own;
+                claimRoot = root;
+            }
+        }
+        if (chaser == nullptr)
+        {
+            if (sc != NULL)
+                sc->say(tr("Step: no cue list is playing as the show"), false);
+            return;
+        }
+    }
     if (chaser == NULL)
         return;
+    const quint32 cid = chaser->id();
     // A Show Tree cue list is run like any other GO / Back (the preview
     // hold, the guards); any other chaser steps directly, as in QLC+ 4.
-    ShowControl *sc = m_doc->showControl();
     if (sc != NULL && sc->isTreeGoList(cid))
     {
         ShowControl::Request r;
@@ -1361,9 +1536,25 @@ void ProgrammerController::stepCurrentChaser(int direction)
         sc->run(r, ShowControl::RouteVcCueList);
         return;
     }
+    // The double-GO guard holds this step as it would a GO through run().
+    if (sc != NULL && !sc->admitDirect(cid, direction > 0 ? ShowControl::Go : ShowControl::Back,
+                                       ShowControl::RouteVcCueList))
+        return;
     ChaserAction action;
     action.m_action = (direction > 0) ? ChaserNextStep : ChaserPreviousStep;
+    // Every field: ChaserAction has no defaults, and a step played at
+    // whatever intensity was on the stack came out dark (found by the
+    // Show only review's test, in Release).
+    action.m_stepIndex = 0;
+    action.m_masterIntensity = 1.0;
+    action.m_stepIntensity = 1.0;
+    action.m_fadeMode = Chaser::FromFunction;
     chaser->setAction(action);
+    // In Operate the VC's step button is a GO: the list is the show.
+    if (operate && claimRoot != nullptr)
+        claimRoot->start(m_doc->masterTimer(), FunctionParent::master());   // renewed, nothing restarts
+    else if (operate && sc != NULL)
+        sc->claim(chaser);
 }
 
 quint32 ProgrammerController::findMatchingScene(
@@ -1627,6 +1818,9 @@ void ProgrammerController::refreshPadLight()
     // After the Run role's emergency stop: red, over a tool's lamp too.
     if (m_padRun != nullptr && m_padRun->state() == PadRun::Stopped)
         c = PadRun::stoppedColour();
+    // FOCUS (PadRun rule 6): the one state's colour, over the focus lamp.
+    else if (m_padRun != nullptr && m_padRun->state() == PadRun::Focus)
+        c = PadRun::focusColour();
     else if (m_focusSession->isActive())
     {
         switch (m_focusSession->saveStatus())
@@ -1650,27 +1844,105 @@ void ProgrammerController::refreshPadLight()
 
 void ProgrammerController::setPadLight(const QColor &colour)
 {
-    if (colour == m_padLight)
+    /* Which pad shows it (CONTROLLER_JOBS.md 9), with more than one pad:
+       the one that runs cues (or has the venue focus), every pad red after
+       the stop, the others their own colour. One pad: that pad, as ever. */
+    quint32 target = UINT_MAX;
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (m_padRun != nullptr && iom != nullptr && m_padRun->padCount() > 1)
+    {
+        if (m_padRun->state() == PadRun::Stopped)
+            target = kAllPads;
+        else
+            target = m_padRun->lightUniverse();
+    }
+    if (colour == m_padLight && target == m_padLightTarget)
         return;
+    QList<quint32> pads;
+    for (quint32 u = 0; iom != nullptr && u < iom->universesCount(); ++u)
+    {
+        InputPatch *ip = iom->inputPatch(u);
+        if (ip != nullptr && ip->isPatched() && isPadUniverse(u))
+            pads << u;
+    }
+    /* One pad seen on two universes (macOS lists some twice) is one
+       controller: every line of it is told the same light, or it shows
+       whichever came last (review 0.4.10, M1). */
+    auto samePad = [this](quint32 a, quint32 b) {
+        return a == b || (m_padRun != nullptr && m_padRun->sameController(a, b));
+    };
+    const quint32 was = m_padLightTarget;
     m_padLight = colour;
+    m_padLightTarget = target;
     QVariantMap p;
     p.insert(QStringLiteral("gamepad"), QStringLiteral("light"));
     p.insert(QStringLiteral("rgb"), colour.isValid() ? colour.name() : QString());
-    sendPadFeedback(p);
+    if (target == UINT_MAX)
+    {
+        // A pad that showed the state alone, or the stop, is its own again.
+        if (was != UINT_MAX)
+        {
+            QVariantMap own = p;
+            own.insert(QStringLiteral("rgb"), QString());
+            for (quint32 u : std::as_const(pads))
+                sendPadFeedback(own, u);
+        }
+        // The one controller: the line the tools read, and its twins.
+        const FocusController pad = focusController();
+        if (pad.present)
+        {
+            sendPadFeedback(p, pad.universe);
+            for (quint32 u : std::as_const(pads))
+                if (u != pad.universe && samePad(u, pad.universe))
+                    sendPadFeedback(p, u);
+        }
+    }
+    else
+    {
+        QVariantMap own = p;
+        own.insert(QStringLiteral("rgb"), QString());
+        for (quint32 u : std::as_const(pads))
+            sendPadFeedback(target == kAllPads || samePad(u, target) ? p : own, u);
+    }
     emit padLightChanged(colour);
 }
 
 void ProgrammerController::setPadTriggers(const PadTriggers::State &state, bool force)
 {
-    if (m_padTriggersSent && state == m_padTriggers && !force)
+    /* The pad the state is on (the runner armed): the arm's firm triggers
+       are its own, never another pad's (review 1); every other pad's are
+       off. One pad: that pad, as ever. */
+    const quint32 target = statePad();
+    if (m_padTriggersSent && state == m_padTriggers && target == m_padTriggersTarget && !force)
         return;
+    const quint32 was = m_padTriggersTarget;
     m_padTriggers = state;
     m_padTriggersSent = true;
-    QVariantMap p;
-    p.insert(QStringLiteral("gamepad"), QStringLiteral("triggers"));
-    p.insert(QStringLiteral("right"), QString::fromLatin1(PadTriggers::name(state.right)));
-    p.insert(QStringLiteral("left"), QString::fromLatin1(PadTriggers::name(state.left)));
-    sendPadFeedback(p);
+    m_padTriggersTarget = target;
+    auto params = [](const PadTriggers::State &st) {
+        QVariantMap p;
+        p.insert(QStringLiteral("gamepad"), QStringLiteral("triggers"));
+        p.insert(QStringLiteral("right"), QString::fromLatin1(PadTriggers::name(st.right)));
+        p.insert(QStringLiteral("left"), QString::fromLatin1(PadTriggers::name(st.left)));
+        return p;
+    };
+    const QVariantMap p = params(state), off = params(PadTriggers::State());
+    if (target == UINT_MAX && was == UINT_MAX)
+        sendPadFeedback(p);
+    else
+    {
+        InputOutputMap *iom = m_doc->inputOutputMap();
+        for (quint32 u = 0; iom != nullptr && u < iom->universesCount(); ++u)
+        {
+            InputPatch *ip = iom->inputPatch(u);
+            if (ip == nullptr || !ip->isPatched() || !isPadUniverse(u))
+                continue;
+            const bool on = target != UINT_MAX && (u == target || m_padRun->sameController(u, target));
+            sendPadFeedback(on ? p : off, u);
+        }
+        if (target == UINT_MAX)
+            sendPadFeedback(p);
+    }
     emit padTriggersChanged();
 }
 
@@ -1683,7 +1955,7 @@ ProgrammerController::~ProgrammerController()
     m_followMover = nullptr;
 }
 
-void ProgrammerController::padRumble(int pulses, int lengthMs)
+void ProgrammerController::padRumble(int pulses, int lengthMs, quint32 universe)
 {
     if (pulses <= 0)
         return;
@@ -1692,8 +1964,15 @@ void ProgrammerController::padRumble(int pulses, int lengthMs)
     p.insert(QStringLiteral("gamepad"), QStringLiteral("rumble"));
     p.insert(QStringLiteral("pulses"), pulses);
     p.insert(QStringLiteral("ms"), lengthMs);
-    sendPadFeedback(p);
+    // The pad whose action it is (review 1), unless one was named.
+    sendPadFeedback(p, universe == UINT_MAX ? feedbackPad() : universe);
     emit padRumbled(pulses, lengthMs);
+}
+
+void ProgrammerController::endToolsForStop()
+{
+    // The pad's stopped state first, then the tools: PadRun does both, in that order.
+    m_padRun->stopStruck();
 }
 
 void ProgrammerController::tellOperator(const QString &text, int priority)
@@ -1720,9 +1999,10 @@ void ProgrammerController::setHolding(bool on)
     if (on == m_holding)
         return;
     m_holding = on;
-    // Let go of the sticks and holds: nothing creeps on while held or after.
-    m_panNorm = m_tiltNorm = 0.5f;
-    m_fineNormX = m_fineNormY = 0.5f;
+    /* Let go of the sticks and holds: nothing creeps on while held or
+       after. The tool's sticks: a follow spot steered beside it from
+       another pad is that pad's (Q253). */
+    centreToolSticks();
     m_holdA.reset();
     m_holdB.reset();
     m_touch.reset();
@@ -1737,16 +2017,82 @@ void ProgrammerController::setHolding(bool on)
     emit holdingChanged(on);
 }
 
-void ProgrammerController::sendPadFeedback(const QVariantMap &params)
+void ProgrammerController::sendPadFeedback(const QVariantMap &params, quint32 universe)
 {
-    // The controller the tools read: its own plugin, its own line.
-    const FocusController pad = focusController();
-    if (!pad.present || m_doc->inputOutputMap() == nullptr)
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (iom == nullptr)
         return;
-    InputPatch *ip = m_doc->inputOutputMap()->inputPatch(pad.universe);
+    if (universe == kAllPads)
+    {
+        // Every pad once (one listed twice is one pad).
+        QList<quint32> sent;
+        for (quint32 u = 0; u < iom->universesCount(); ++u)
+        {
+            InputPatch *ip = iom->inputPatch(u);
+            if (ip == nullptr || !ip->isPatched() || !isPadUniverse(u))
+                continue;
+            bool twin = false;
+            for (quint32 v : std::as_const(sent))
+                twin = twin || m_padRun->sameController(u, v);
+            if (twin)
+                continue;
+            sent << u;
+            sendPadFeedback(params, u);
+        }
+        return;
+    }
+    if (universe == UINT_MAX)
+        universe = statePad();
+    if (universe == UINT_MAX)
+    {
+        // The controller the tools read: its own plugin, its own line.
+        const FocusController pad = focusController();
+        if (!pad.present)
+            return;
+        universe = pad.universe;
+    }
+    if (universe >= iom->universesCount() || !isPadUniverse(universe))
+        return;
+    InputPatch *ip = iom->inputPatch(universe);
     if (ip == nullptr || ip->plugin() == nullptr)
         return;
-    ip->plugin()->sendFeedBack(pad.universe, ip->input(), 0, 0, params);
+    ip->plugin()->sendFeedBack(universe, ip->input(), 0, 0, params);
+}
+
+quint32 ProgrammerController::feedbackPad() const
+{
+    // A MIDI or OSC input is no pad: its events are no pad's action.
+    if (m_actingUniverse != UINT_MAX && isPadUniverse(m_actingUniverse))
+        return m_actingUniverse;
+    return statePad();
+}
+
+quint32 ProgrammerController::statePad() const
+{
+    if (m_padRun == nullptr || m_padRun->padCount() <= 1)
+        return UINT_MAX;
+    const quint32 u = m_padRun->lightUniverse();
+    if (u != UINT_MAX)
+        return u;
+    return m_ownerUniverse != 0xFFFFFFFF ? m_ownerUniverse : UINT_MAX;
+}
+
+QString ProgrammerController::followSpotJobNote() const
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (iom == nullptr || m_controllerJobs == nullptr)
+        return QString();
+    bool anyPad = false;
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+    {
+        InputPatch *ip = iom->inputPatch(u);
+        if (ip == nullptr || !ip->isPatched() || !isPadUniverse(u))
+            continue;
+        if (m_controllerJobs->has(u, ControllerJobs::FollowSpot))
+            return QString();
+        anyPad = true;
+    }
+    return anyPad ? tr("No controller has the Follow spot job.") : QString();
 }
 
 void ProgrammerController::heldTick(double dt)
@@ -1785,7 +2131,8 @@ void ProgrammerController::heldTick(double dt)
 void ProgrammerController::freezeController()
 {
     m_panNorm = m_tiltNorm = 0.5f;
-    m_fineNormX = m_fineNormY = 0.5f;
+    centreFineSticks();
+    centreToolSticks();
     m_holdA.reset();
     m_holdB.reset();
     m_holdVenueA.reset();
@@ -1844,11 +2191,31 @@ QString ProgrammerController::controllerOwnerName() const
     return ip != nullptr && ip->plugin() != nullptr ? ip->inputName() : QString();
 }
 
+void ProgrammerController::claimController(quint32 universe)
+{
+    if (m_ownerUniverse != 0xFFFFFFFF)
+        return;
+    m_ownerUniverse = universe;
+    m_ownerIdentity = m_controllerJobs->identityOfUniverse(universe);
+    emit focusControllerChanged();     // the panels name it
+}
+
 void ProgrammerController::releaseOwnerIfIdle()
 {
+    /* A focus cue that only waits (Armed: its start given up or refused)
+       holds no owner, as one that is gone (review 0.4.10, H1). */
+    const FocusCallCue::State cue = m_focusCallCue->state();
     if (!m_focusSession->isActive() && !m_refineSession->isActive()
-        && m_focusCallCue->state() == FocusCallCue::Idle)
+        && (cue == FocusCallCue::Idle || cue == FocusCallCue::Armed) && m_ownerUniverse != 0xFFFFFFFF)
+    {
         m_ownerUniverse = 0xFFFFFFFF;
+        emit focusControllerChanged();      // the panels and FOCUS name no pad now
+    }
+}
+
+void ProgrammerController::releaseControllerSoon()
+{
+    QTimer::singleShot(0, this, [this]() { releaseOwnerIfIdle(); });
 }
 
 void ProgrammerController::checkControllerPresence()
@@ -1885,7 +2252,11 @@ void ProgrammerController::checkControllerPresence()
             emit controllerLost(false);
     }
     const bool cameBack = !m_padPresent && present;
+    const bool wentAway = m_padPresent && !present;
     m_padPresent = present;
+    // FOCUS needs the pad there (PadRun rule 6).
+    if ((cameBack || wentAway) && m_padRun != nullptr)
+        m_padRun->setPadPresent(present);
     if (cameBack && m_padRun != nullptr)
         m_padRun->updateTriggers(true);
 }
@@ -2198,6 +2569,7 @@ void ProgrammerController::resetFollowSpotOperators()
 void ProgrammerController::finishFacingRecalibration()
 {
     m_recalHeld = false;
+    m_recalUniverse = UINT_MAX;
     const MonitorProperties *mp = m_doc->monitorProperties();
     const QPointF centre = mp != nullptr ? QPointF(mp->stageCentre().x(), mp->stageCentre().y()) : QPointF();
     FollowSpotOperator op = followSpotOperator();
@@ -2311,7 +2683,317 @@ void ProgrammerController::clearAxisBindings()
     m_boundFromProfile = false;
     m_capturingPan  = false;
     m_capturingTilt = false;
+    // No stick bound: nothing it pushed stays pushed (H2).
+    letGoOfFollowSpotInputs(UINT_MAX, true);
     emit axisBindingChanged();
+}
+
+void ProgrammerController::combineFineSticks()
+{
+    double x = 0.0, y = 0.0;
+    for (auto it = m_finePads.constBegin(); it != m_finePads.constEnd(); ++it)
+    {
+        if (!m_controllerJobs->has(it.key(), ControllerJobs::FollowSpot))
+            continue;
+        x += 2.0 * it.value().x() - 1.0;
+        y += 2.0 * it.value().y() - 1.0;
+    }
+    m_fineNormX = float((qBound(-1.0, x, 1.0) + 1.0) / 2.0);
+    m_fineNormY = float((qBound(-1.0, y, 1.0) + 1.0) / 2.0);
+}
+
+void ProgrammerController::centreFineSticks()
+{
+    m_finePads.clear();
+    m_fineNormX = m_fineNormY = 0.5f;
+}
+
+void ProgrammerController::letGoOfFollowSpotInputs(quint32 universe, bool stick)
+{
+    bool changed = false;
+    if (stick && (m_panNorm != 0.5f || m_tiltNorm != 0.5f))
+    {
+        m_panNorm = m_tiltNorm = 0.5f;
+        changed = true;
+    }
+    // That pad's own fine stick only; the others' pushes stand (H-A).
+    if (universe == UINT_MAX ? !m_finePads.isEmpty() : m_finePads.contains(universe))
+    {
+        const float wasX = m_fineNormX, wasY = m_fineNormY;
+        if (universe == UINT_MAX)
+            m_finePads.clear();
+        else
+            m_finePads.remove(universe);
+        combineFineSticks();
+        changed = changed || wasX != m_fineNormX || wasY != m_fineNormY;
+    }
+    else if (universe == UINT_MAX && (m_fineNormX != 0.5f || m_fineNormY != 0.5f))
+    {
+        m_fineNormX = m_fineNormY = 0.5f;
+        changed = true;
+    }
+    // An unfinished facing push from that pad sets no facing: it is dropped.
+    if (m_recalHeld && (universe == UINT_MAX || universe == m_recalUniverse))
+    {
+        m_recalHeld = false;
+        m_recalUniverse = UINT_MAX;
+        m_recalX = m_recalY = 0.0;
+        changed = true;
+    }
+    if (!changed)
+        return;
+    // The mover and the free-fly script hear it now, not at the next push.
+    if (m_followMover != nullptr)
+        applyFollowSpotSticks();
+    emit joystickUpdated(m_panNorm, m_tiltNorm);
+}
+
+/*********************************************************************
+ * The follow spot beside a tool (board Q253)
+ *********************************************************************/
+
+QString ProgrammerController::followSpotHeldText(const QString &tool)
+{
+    return tr("Follow spot holds: %1 is working on its lights").arg(tool);
+}
+
+QString ProgrammerController::toolName() const
+{
+    const bool refine = m_refineSession != nullptr && m_refineSession->isActive();
+    if (!refine && (m_focusSession == nullptr || !m_focusSession->isActive()))
+        return QString();
+    if (refine && m_padRun != nullptr && m_padRun->isWalking())
+        return tr("the walk");
+    // The Run tab's and the footer's names for it (PadRun::holder()).
+    return m_padRun != nullptr ? m_padRun->holder() : QString();
+}
+
+bool ProgrammerController::isToolsPad(quint32 universe) const
+{
+    if (m_ownerUniverse != 0xFFFFFFFF)
+        return m_padRun->sameController(universe, m_ownerUniverse);
+    /* No pad has taken the tool yet (it began on the laptop): one
+       controller is the tool's, as it always was; with more, the first
+       press of a pad with Focus takes it (Q135) and the follow spot's pad
+       keeps steering until then. */
+    return m_controllerJobs->has(universe, ControllerJobs::Focus) && m_padRun->padCount() <= 1;
+}
+
+quint32 ProgrammerController::fineSlot(quint32 universe) const
+{
+    if (m_finePads.contains(universe))
+        return universe;
+    for (auto it = m_finePads.constBegin(); it != m_finePads.constEnd(); ++it)
+        if (m_padRun->sameController(it.key(), universe))
+            return it.key();
+    return universe;
+}
+
+void ProgrammerController::centreToolSticks()
+{
+    m_toolPanNorm = m_toolTiltNorm = 0.5f;
+    m_toolFineX = m_toolFineY = 0.5f;
+}
+
+bool ProgrammerController::spotStickCentred(float norm) const
+{
+    const double dz = m_followMover != nullptr ? m_followMover->settings().deadzone : 0.10;
+    return FollowSpotDrive::shape(2.0 * double(norm) - 1.0, dz, 0.0) == 0.0;
+}
+
+void ProgrammerController::noteSpotAxis(quint32 universe, int role, bool pan, bool tilt, float norm)
+{
+    const bool deflected = !spotStickCentred(norm);
+    if (pan || tilt)
+    {
+        (pan ? m_panLatched : m_tiltLatched) = deflected;
+        return;
+    }
+    if ((role != GamepadRole::RightX && role != GamepadRole::RightY)
+        || !m_controllerJobs->has(universe, ControllerJobs::FollowSpot))
+        return;
+    const quint64 key = (quint64(fineSlot(universe)) << 1) | (role == GamepadRole::RightX ? 0u : 1u);
+    if (deflected)
+        m_fineLatched.insert(key);
+    else
+        m_fineLatched.remove(key);
+}
+
+void ProgrammerController::takeSpotStick(bool pan, float norm)
+{
+    bool &latched = pan ? m_panLatched : m_tiltLatched;
+    if (latched)
+    {
+        // Held through a hold or a tool: nothing until it has been centred.
+        if (!spotStickCentred(norm))
+            return;
+        latched = false;
+    }
+    (pan ? m_panNorm : m_tiltNorm) = norm;
+    if (m_recalHeld)
+        applyFollowSpotSticks();    // the push that sets the facing
+    emit joystickUpdated(m_panNorm, m_tiltNorm);
+}
+
+void ProgrammerController::zeroAndLatchSpot(quint32 universe, bool stick)
+{
+    if (stick)
+    {
+        m_panLatched = m_panLatched || !spotStickCentred(m_panNorm);
+        m_tiltLatched = m_tiltLatched || !spotStickCentred(m_tiltNorm);
+    }
+    QList<quint32> shares;
+    for (auto it = m_finePads.constBegin(); it != m_finePads.constEnd(); ++it)
+    {
+        if (universe != UINT_MAX && !m_padRun->sameController(it.key(), universe))
+            continue;
+        shares << it.key();
+        if (!spotStickCentred(float(it.value().x())))
+            m_fineLatched.insert(quint64(it.key()) << 1);
+        if (!spotStickCentred(float(it.value().y())))
+            m_fineLatched.insert((quint64(it.key()) << 1) | 1u);
+    }
+    letGoOfFollowSpotInputs(universe, stick);
+    for (quint32 share : std::as_const(shares))
+        if (universe != UINT_MAX && share != universe)
+            letGoOfFollowSpotInputs(share, false);
+}
+
+bool ProgrammerController::refreshToolSets(bool tick)
+{
+    const bool focus = m_focusSession != nullptr && m_focusSession->isActive();
+    const bool refine = !focus && m_refineSession != nullptr && m_refineSession->isActive();
+    if (!focus && !refine)
+        return false;
+
+    /* The tool's lights, again only when what it works on changed: the
+       venue focus's call, the walk's layer, another cue or session -- and
+       once a second, for a cue or look edited meanwhile. */
+    ToolLightsKey key;
+    key.kind = focus ? 1 : 2;
+    key.generation = m_toolGeneration;
+    const bool walking = refine && m_padRun != nullptr && m_padRun->isWalking();
+    if (focus)
+    {
+        key.index = m_focusSession->callIndex();
+        key.count = m_focusSession->count();
+    }
+    else
+    {
+        key.id = m_refineSession->cueId();
+        key.count = int(m_refineSession->layers().size());
+        key.layer = walking ? m_refineSession->currentLayer() : UINT_MAX;
+    }
+    if (!(key == m_toolLightsKey) || (tick && --m_toolLightsTicks <= 0))
+    {
+        if (!(key == m_toolLightsKey))
+            m_spotLightsTicks = 0;      // a new tool: the spot's own looked at again too
+        m_toolLightsKey = key;
+        m_toolLightsTicks = 50;
+        m_toolLights.clear();
+        m_toolTargets.clear();
+        /* Venue focus: the call being focused; Quick Focus: its list; the
+           walk: the layer walked; Focus This Cue / Look: every light of
+           the cue (or the scenes) it can step to. */
+        const QList<quint32> fids = focus ? m_focusSession->order()
+                                    : walking ? m_refineSession->layerFixtures()
+                                              : m_refineSession->cueFixtures();
+        for (quint32 fid : fids)
+            m_toolLights.insert(fid);
+        /* The stage targets its lights aim at (review of Q253): a light
+           aimed at the target the follow spot moves moves with it. */
+        if (focus)
+        {
+            const FocusSession::Options &o = m_focusSession->options();
+            for (const FocusSession::Reference &r : { o.first, o.second, m_focusSession->currentCall().target })
+                if (r.kind == FocusSession::Reference::Target)
+                    m_toolTargets.insert(r.id);
+        }
+        else
+            m_toolTargets = m_refineSession->aimTargets(walking);
+        m_toolNameCached = toolName();
+    }
+    return true;
+}
+
+QString ProgrammerController::toolOnSpotLights(quint32 sceneId, quint32 targetId, bool tick)
+{
+    if (sceneId == UINT_MAX || !refreshToolSets(tick))
+        return QString();
+
+    // The follow spot's own lights: its scene's fixtures and groups.
+    if (sceneId != m_spotLightsScene || (tick && --m_spotLightsTicks <= 0))
+    {
+        m_spotLightsScene = sceneId;
+        m_spotLightsTicks = 50;     // once a second, for a scene edited meanwhile
+        m_spotLights.clear();
+        if (const Scene *scene = qobject_cast<const Scene *>(m_doc->function(sceneId)))
+        {
+            for (quint32 fid : scene->fixtures())
+                m_spotLights.insert(fid);
+            for (quint32 gid : scene->fixtureGroups())
+                if (const FixtureGroup *g = m_doc->fixtureGroup(gid))
+                    for (quint32 fid : g->fixtureList())
+                        m_spotLights.insert(fid);
+        }
+    }
+    // Its subject: lights the tool aims at it move when the spot moves it.
+    if (targetId != UINT_MAX && m_toolTargets.contains(targetId))
+        return m_toolNameCached;
+    const QSet<quint32> &few = m_spotLights.size() <= m_toolLights.size() ? m_spotLights : m_toolLights;
+    const QSet<quint32> &many = &few == &m_spotLights ? m_toolLights : m_spotLights;
+    for (quint32 fid : few)
+        if (many.contains(fid))
+            return m_toolNameCached;
+    return QString();
+}
+
+void ProgrammerController::syncSpotHold(const QString &tool)
+{
+    if (tool == m_spotHeldBy)
+        return;
+    const bool begins = m_spotHeldBy.isEmpty();
+    m_spotHeldBy = tool;
+    if (!begins || tool.isEmpty())
+        return;
+    /* The hold begins: the subject stops now -- the mover first, so the
+       free-fly script hears no speed (the data channel carries none once
+       the mover is off) -- then nothing pushed on the spot stays pushed
+       (no drift, no velocity kept for when it ends), and a stick held
+       through it moves nothing until centred. The data channel is told
+       whatever was pushed: sticks already centred, the spot still gliding,
+       left the last speed in it. */
+    if (m_followMover != nullptr)
+        m_followMover->follow(UINT_MAX, UINT_MAX);
+    m_followVelocitySent = false;
+    zeroAndLatchSpot(UINT_MAX, true);
+    emit joystickUpdated(m_panNorm, m_tiltNorm);
+}
+
+void ProgrammerController::syncSpotToolPad()
+{
+    const bool active = (m_focusSession != nullptr && m_focusSession->isActive())
+                        || (m_refineSession != nullptr && m_refineSession->isActive());
+    if (active == m_spotSeenActive && m_ownerUniverse == m_spotSeenOwner
+        && m_toolGeneration == m_spotSeenGeneration)
+        return;
+    m_spotSeenActive = active;
+    m_spotSeenOwner = m_ownerUniverse;
+    m_spotSeenGeneration = m_toolGeneration;
+    if (!active)
+        return;
+    /* A tool began, or a pad took it: what the tool's pad had pushed on
+       the follow spot is let go (its sticks are the tool's now), and a
+       stick it holds moves the spot again only once centred. */
+    // The bound stick's pads: pan and tilt may be bound to two (by hand).
+    if (m_panBound && isToolsPad(m_panUniverse))
+        zeroAndLatchSpot(m_panUniverse, true);
+    if (m_tiltBound && m_tiltUniverse != m_panUniverse && isToolsPad(m_tiltUniverse))
+        zeroAndLatchSpot(m_tiltUniverse, true);
+    QList<quint32> pads = m_finePads.keys();
+    for (quint32 u : std::as_const(pads))
+        if (m_finePads.contains(u) && isToolsPad(u))
+            zeroAndLatchSpot(u, false);
 }
 
 QString ProgrammerController::axisLabel(quint32 universe, quint32 channel) const
@@ -2372,6 +3054,9 @@ ProgrammerController::Stick ProgrammerController::findStick() const
     {
         InputPatch *ip = iom->inputPatch(u);
         if (ip == nullptr || ip->plugin() == nullptr || !ip->isPatched())
+            continue;
+        // Its jobs (CONTROLLER_JOBS.md 7): a pad without Follow spot is skipped.
+        if (!m_controllerJobs->has(u, ControllerJobs::FollowSpot))
             continue;
         QLCIOPlugin *plugin = ip->plugin();
         /* The device's own pan/tilt slots (its HID profile, matched by
@@ -2440,14 +3125,20 @@ void ProgrammerController::refreshStickBinding()
         return;
     }
 
+    /* A stick that went leaves nothing deflected; a new one starts
+       centred -- and the old pad's fine stick and facing push go with it
+       (review 0.4.10, H2). */
+    const quint32 was = m_panBound ? m_panUniverse : m_tiltBound ? m_tiltUniverse : UINT_MAX;
+    if (was != UINT_MAX)
+        letGoOfFollowSpotInputs(was, true);
     m_panBound = s.pan;
     m_tiltBound = s.tilt;
     m_panUniverse = m_tiltUniverse = s.universe;
     m_panChannel = s.panChannel;
     m_tiltChannel = s.tiltChannel;
     m_boundFromProfile = s.pan || s.tilt;
-    // A stick that went leaves nothing deflected; a new one starts centred.
     m_panNorm = m_tiltNorm = 0.5f;
+    m_panLatched = m_tiltLatched = false;   // another stick: none of the old one's latch
     qDebug() << "[Stick]" << (m_boundFromProfile ? "bound:" : "none")
              << "u=" << s.universe << "pan ch=" << (s.pan ? int(s.panChannel) : -1)
              << "tilt ch=" << (s.tilt ? int(s.tiltChannel) : -1) << followSpotStickName();
@@ -2564,15 +3255,24 @@ void ProgrammerController::connectControllerInput()
        the pad now there starts in its own colour, so it is told the
        state's light again. */
     connect(m_doc->inputOutputMap(), &InputOutputMap::inputPatchChanged, this, [this](quint32 universe) {
-        if (m_padRun != nullptr)
-            m_padRun->forgetPad(universe);
-        if (m_padLight.isValid())
-        {
-            const QColor light = m_padLight;
-            m_padLight = QColor();
-            setPadLight(light);
-        }
+        /* The same device, moved to another line because one before it
+           went (a Linux joystick with no location): nothing changed for it
+           -- it keeps its arm, its held safety, its chord (board Q253's
+           fourth review). Anything else is a pad lost. */
+        forgetRoles(universe);      // another patch: its roles learnt afresh
+        const QPair<QString, quint64> now = padDevice(universe);
+        const QPair<QString, quint64> was = m_padDevices.value(universe);
+        m_padDevices.insert(universe, now);
+        m_noDeviceId.remove(universe);
+        if (was.second != 0 && was == now)
+            return;
+        padLost(universe);
     });
+    /* A device that changed behind a patch (replaced where it was, or
+       another shifted onto its line): a pad lost and a new one plugged in
+       (rule 3, "the pad lost disarms"). */
+    connect(m_doc->inputOutputMap(), &InputOutputMap::pluginConfigurationChanged,
+            this, &ProgrammerController::checkPadDevices);
     // Blackout or the Grand Master to zero mid-session: said.
     auto recheck = [this]() {
         checkRigOutput(m_focusSession->isActive() ? m_focusSession->currentFixture()
@@ -2581,6 +3281,118 @@ void ProgrammerController::connectControllerInput()
     connect(m_doc->inputOutputMap(), &InputOutputMap::blackoutChanged, this, recheck);
     connect(m_doc->inputOutputMap(), &InputOutputMap::grandMasterValueChanged, this, recheck);
     m_controllerInputConnected = true;
+}
+
+QPair<QString, quint64> ProgrammerController::padDevice(quint32 universe) const
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom != nullptr && universe < iom->universesCount() ? iom->inputPatch(universe) : nullptr;
+    if (ip == nullptr || ip->plugin() == nullptr || ip->input() == QLCIOPlugin::invalidLine())
+        return qMakePair(QString(), quint64(0));
+    return qMakePair(ip->plugin()->name(), ip->plugin()->inputDeviceId(ip->input()));
+}
+
+void ProgrammerController::checkPadDevices()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (iom == nullptr)
+        return;
+    m_noDeviceId.clear();       // a plugin may tell its devices apart now
+    const QList<quint32> known = m_padDevices.keys();
+    for (quint32 universe : known)
+    {
+        const QPair<QString, quint64> was = m_padDevices.value(universe);
+        const QPair<QString, quint64> now = padDevice(universe);
+        // An id that was not known, or a pad merely gone quiet: nothing to conclude.
+        if (was.second == 0 || was == now)
+        {
+            m_padDevices.insert(universe, now);
+            continue;
+        }
+        /* Another device behind this patch now. What the old one read and
+           was not delivered yet goes out first, in order -- its stop press
+           counts -- then the pad is lost (board Q253's fourth review). */
+        if (InputPatch *ip = universe < iom->universesCount() ? iom->inputPatch(universe) : nullptr)
+            ip->deliverNow();
+        m_padDevices.insert(universe, now);
+        padLost(universe);
+    }
+    // Delivered with the roles they were read with; now as the devices are.
+    forgetRoles(UINT_MAX);
+}
+
+bool ProgrammerController::downOnTwinLine(quint32 universe, int role) const
+{
+    if (m_padRun == nullptr)
+        return false;
+    for (auto it = m_seenDown.constBegin(); it != m_seenDown.constEnd(); ++it)
+        if (it.key() != universe && it.value().contains(role) && m_padRun->sameController(it.key(), universe))
+            return true;
+    return false;
+}
+
+quint32 ProgrammerController::twinLineOf(const QString &identity, quint32 except) const
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (iom == nullptr || identity.isEmpty() || ControllerJobs::isNameOnly(identity))
+        return 0xFFFFFFFF;
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+    {
+        InputPatch *ip = iom->inputPatch(u);
+        if (u != except && ip != nullptr && ip->isPatched() && isPadUniverse(u)
+            && m_controllerJobs->identityOfUniverse(u) == identity)
+            return u;
+    }
+    return 0xFFFFFFFF;
+}
+
+void ProgrammerController::padLost(quint32 universe)
+{
+    /* As an unplug: nothing it held is held -- the chords made of it, the
+       buttons seen down, the Run role's four and its stop latch, the walk's
+       modifier -- an arm made on it drops (rule 3), a tool it owned runs on
+       with no owner, what it pushed on the follow spot lets go. The device
+       there now starts from nothing; its own readings are new input. */
+    const bool owned = m_ownerUniverse == 0xFFFFFFFF
+                       || (m_padRun != nullptr && m_padRun->sameController(universe, m_ownerUniverse));
+    m_heldRoles.pads.remove(universe);
+    m_seenDown.remove(universe);
+    if (owned)
+    {
+        m_viewChord = false;
+        m_centreChord = false;
+        m_stickChord = false;
+        m_rsChord = false;
+        m_focusLt.reset();
+        m_focusLtChord = false;
+    }
+    if (m_padRun != nullptr)
+        m_padRun->forgetPad(universe);
+    /* The pad that owns the tools went (unplugged, swapped in its slot):
+       the tool runs on with no owner, the next pad with the Focus job to
+       press takes it (review 12, as a job taken away). Only that line of
+       a pad listed twice went: the pad is still here, on its twin line,
+       and keeps the tools -- its sticks stay the tool's, never the follow
+       spot's beside it. */
+    if (m_ownerUniverse != 0xFFFFFFFF && m_ownerUniverse == universe)
+    {
+        m_ownerUniverse = twinLineOf(m_ownerIdentity, universe);
+        emit focusControllerChanged();
+    }
+    // Its pushes went with it (no release comes): the follow spot lets go.
+    const bool stick = (m_panBound && m_panUniverse == universe) || (m_tiltBound && m_tiltUniverse == universe);
+    if (stick || m_finePads.contains(universe) || (m_recalHeld && m_recalUniverse == universe))
+        letGoOfFollowSpotInputs(universe, stick);
+    if (m_padLight.isValid() || m_padLightTarget != UINT_MAX)
+    {
+        const QColor light = m_padLight;
+        m_padLight = QColor();
+        m_padLightTarget = UINT_MAX - 2;     // not known: sent again
+        if (light.isValid())
+            setPadLight(light);
+        else
+            refreshPadLight();
+    }
 }
 
 void ProgrammerController::updateFollowspotJsBindings()
@@ -2603,22 +3415,50 @@ void ProgrammerController::updateFollowspotJsBindings()
 void ProgrammerController::slotControllerInputChanged(quint32 universe, quint32 channel,
                                                        uchar value, const QString &)
 {
+    /* The emergency stop first (CONTROLLER_JOBS.md 4, review 0.4.10): the
+       four together, from any pad, in every state -- before any capture,
+       owner, tool, job, role or Controller Test check, so nothing can
+       swallow it. Swallowed itself while all four are down. */
+    int role = -1;      // worked out once an event (L2), when it is needed
+    /* Feedback while this is handled -- a buzz, a control's name -- is
+       this pad's (review 1): it is the pad whose action it is. */
+    const quint32 wasActing = m_actingUniverse;
+    m_actingUniverse = universe;
+    const auto acting = qScopeGuard([this, wasActing]() { m_actingUniverse = wasActing; });
+    if (m_padRun != nullptr)
+    {
+        role = controllerRole(universe, channel);
+        if (m_padRun->watchStop(universe, GamepadRole::Role(role), value))
+            return;
+    }
+    /* Q309: a control this computer's desk has (its GO, Back, Grand
+       Master, STOP) is the desk's alone -- the emergency stop above still
+       reads it, nothing else on the pad does. */
+    if (m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->isStaticControl(universe, channel))
+        return;
     if (m_capturingPan)
     {
+        // Bound by hand: what the old binding left pushed goes (H2).
+        letGoOfFollowSpotInputs(UINT_MAX, true);
         m_panUniverse = universe;
         m_panChannel  = channel;
         m_panBound    = true;
         m_capturingPan = false;
+        if (m_padRun != nullptr && !PadRun::padRunSupported() && isPadUniverse(universe))
+            m_padRun->tellRefused(PadRun::notSupportedText());   // bound, but a pad's stick does nothing on Windows
         updateFollowspotJsBindings();
         emit axisBindingChanged();
         return;
     }
     if (m_capturingTilt)
     {
+        letGoOfFollowSpotInputs(UINT_MAX, true);
         m_tiltUniverse = universe;
         m_tiltChannel  = channel;
         m_tiltBound    = true;
         m_capturingTilt = false;
+        if (m_padRun != nullptr && !PadRun::padRunSupported() && isPadUniverse(universe))
+            m_padRun->tellRefused(PadRun::notSupportedText());   // bound, but a pad's stick does nothing on Windows
         updateFollowspotJsBindings();
         emit axisBindingChanged();
         return;
@@ -2627,7 +3467,58 @@ void ProgrammerController::slotControllerInputChanged(quint32 universe, quint32 
     // Something came in: a controller being found again after a sleep is.
     m_keepAlive->noteInput();
 
-    if (routeFocusInput(universe, channel, value))
+    /* The device behind this patch, as first known (padLost() on a
+       change). Asked once a patch: a plugin that reports no ids (MIDI, OSC,
+       Art-Net input) is not asked again on every value (round-5 review);
+       a patch or configuration change asks again. */
+    {
+        const auto known = m_padDevices.constFind(universe);
+        if ((known == m_padDevices.constEnd() || known->second == 0) && !m_noDeviceId.contains(universe))
+        {
+            const QPair<QString, quint64> now = padDevice(universe);
+            m_padDevices.insert(universe, now);
+            if (now.second == 0)
+                m_noDeviceId.insert(universe);
+        }
+    }
+    /* A button's release with no press seen since the pad was new (a pad
+       lost and back, another device behind the patch, or held as the app
+       started): the end of a hold that is not this one's -- never a click
+       (View's undo, a stick click's page turn). */
+    if (role < 0)
+        role = controllerRole(universe, channel);
+    if (role != GamepadRole::None && !GamepadRole::isAxis(GamepadRole::Role(role))
+        && !GamepadRole::isTouch(GamepadRole::Role(role)))
+    {
+        if (value > 0)
+            m_seenDown[universe].insert(role);
+        else if (!m_seenDown[universe].remove(role))
+            return;
+    }
+
+    /* Windows (board Q257, its follow-up): a game controller does nothing
+       but the emergency stop -- no venue focus, no walk or Quiet Refine,
+       no follow spot, no tool, no profile action. Its bumpers and
+       triggers still go to the Run map, which refuses the arm and the hit
+       and keeps the stop (watchStop(), above); any other press is told
+       why. A MIDI or OSC input is no pad and is not touched; the screen's
+       own tools, by mouse or keyboard, are not either. */
+    if (!PadRun::padRunSupported()
+        && (role != GamepadRole::None || isPadUniverse(universe)))
+    {
+        const GamepadRole::Role r = GamepadRole::Role(role);
+        if (r == GamepadRole::LB || r == GamepadRole::RB
+            || r == GamepadRole::LeftTrigger || r == GamepadRole::RightTrigger)
+        {
+            if (m_padRun != nullptr)
+                m_padRun->handle(universe, r, value);
+        }
+        else if (value > 0 && !GamepadRole::isAxis(r) && !GamepadRole::isTouch(r) && m_padRun != nullptr)
+            m_padRun->tellRefused(PadRun::notSupportedText());
+        return;
+    }
+
+    if (routeFocusInput(universe, channel, value, role))
         return;
 
     const float norm = value / 255.0f;
@@ -2650,23 +3541,24 @@ void ProgrammerController::slotControllerInputChanged(quint32 universe, quint32 
         }
     }
 
+    /* A stick bound to a pad without the Follow spot job (by hand, or the
+       job taken away) moves nothing (CONTROLLER_JOBS.md 7). */
+    if (((m_panBound && universe == m_panUniverse && channel == m_panChannel)
+         || (m_tiltBound && universe == m_tiltUniverse && channel == m_tiltChannel))
+        && !m_controllerJobs->has(universe, ControllerJobs::FollowSpot))
+        return;
+
     // Input events only update the latest stick value; the 50 Hz timer
     // (m_designJoyTimer → applyDesignJoystick) integrates it continuously so a
     // held stick keeps moving at a rate set by its deflection.
     if (m_panBound && universe == m_panUniverse && channel == m_panChannel)
     {
-        m_panNorm = norm;
-        if (m_recalHeld)
-            applyFollowSpotSticks();    // the push that sets the facing
-        emit joystickUpdated(m_panNorm, m_tiltNorm);
+        takeSpotStick(true, norm);
         return;
     }
     if (m_tiltBound && universe == m_tiltUniverse && channel == m_tiltChannel)
     {
-        m_tiltNorm = norm;
-        if (m_recalHeld)
-            applyFollowSpotSticks();
-        emit joystickUpdated(m_panNorm, m_tiltNorm);
+        takeSpotStick(false, norm);
         return;
     }
 
@@ -2680,13 +3572,18 @@ void ProgrammerController::slotControllerInputChanged(quint32 universe, quint32 
         {
             const QString action = ip->plugin()->inputButtonAction(ip->input(),
                                                                    ip->deviceChannel(channel));
-            if (!action.isEmpty())
+            // A follow spot action is the Follow spot job's (CONTROLLER_JOBS.md 7).
+            if (action.startsWith(QLatin1String("followspot"))
+                && !m_controllerJobs->has(universe, ControllerJobs::FollowSpot))
+                tellOperator(tr("This controller doesn't run the follow spot."),
+                             ControllerScheme::ConfirmPriority);
+            else if (!action.isEmpty())
                 emit buttonActionTriggered(action);
         }
     }
 }
 
-int ProgrammerController::controllerRole(quint32 universe, quint32 channel) const
+int ProgrammerController::liveControllerRole(quint32 universe, quint32 channel) const
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
     InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
@@ -2698,7 +3595,44 @@ int ProgrammerController::controllerRole(quint32 universe, quint32 channel) cons
                                     ip->plugin()->inputChannelName(ip->input(), device));
 }
 
-ProgrammerController::FocusController ProgrammerController::focusController() const
+void ProgrammerController::learnRoles(quint32 universe) const
+{
+    /* Every control's role while the device behind the patch is known: a
+       value it read and that is delivered after its plugin dropped it (an
+       unplug, another model shifted onto its line) is read with ITS layout
+       -- a stop press is still a stop press, never another pad's GO
+       (round-6 review). Learnt again when the patch, the device or the
+       plugin's configuration changes (after what was read is delivered). */
+    QVector<int> &roles = m_roleMaps[universe];
+    roles.resize(kRoleMapChannels);
+    for (quint32 ch = 0; ch < kRoleMapChannels; ++ch)
+        roles[int(ch)] = liveControllerRole(universe, ch);
+}
+
+void ProgrammerController::forgetRoles(quint32 universe)
+{
+    /* Learnt again at once, from the device there now (round-7 review): a
+       value read meanwhile and delivered after that device went is read
+       with its roles, not the next device's. */
+    const QList<quint32> which = universe == UINT_MAX ? m_roleMaps.keys() : QList<quint32>{ universe };
+    for (quint32 u : which)
+        learnRoles(u);
+}
+
+int ProgrammerController::controllerRole(quint32 universe, quint32 channel) const
+{
+    if (channel >= kRoleMapChannels)
+        return liveControllerRole(universe, channel);
+    auto it = m_roleMaps.constFind(universe);
+    if (it == m_roleMaps.constEnd())
+    {
+        learnRoles(universe);
+        it = m_roleMaps.constFind(universe);
+    }
+    return it->at(int(channel));
+}
+
+ProgrammerController::FocusController ProgrammerController::focusController(quint32 only) const
 {
     /* Controls numbered past this are not a gamepad's: HID channels are
        the axes, then the buttons, and no profile goes near it. */
@@ -2711,6 +3645,8 @@ ProgrammerController::FocusController ProgrammerController::focusController() co
     int bestScore = 0;
     for (quint32 u = 0; u < iom->universesCount(); ++u)
     {
+        if (only != UINT_MAX && u != only)
+            continue;
         InputPatch *ip = iom->inputPatch(u);
         if (ip == nullptr || ip->plugin() == nullptr)
             continue;
@@ -2755,8 +3691,12 @@ ProgrammerController::FocusController ProgrammerController::focusController() co
                                   : PadNames::familyFrom(kind);
         // Most of what Focus mode uses wins; the follow spot's breaks a tie.
         // The pad that owns the tools (Q135) is the one, though.
+        /* A pad with the Focus job before one without (CONTROLLER_JOBS.md
+           8): the focus tools never read, name or wait for a pad that
+           cannot work them while one that can is here. */
+        const bool focusJob = m_controllerJobs == nullptr || m_controllerJobs->has(u, ControllerJobs::Focus);
         const int score = used * 2 + ((m_panBound && m_panUniverse == u) ? 1 : 0)
-                          + (u == m_ownerUniverse ? 1000 : 0);
+                          + (focusJob ? 500 : 0) + (u == m_ownerUniverse ? 1000 : 0);
         if (score > bestScore)
         {
             bestScore = score;
@@ -2770,6 +3710,14 @@ ProgrammerController::FocusController ProgrammerController::focusController() co
 
 PadNames::Family ProgrammerController::padFamily() const
 {
+    // The pad whose action it is names its own controls (review 1).
+    const quint32 u = feedbackPad();
+    if (u != UINT_MAX)
+    {
+        const FocusController own = focusController(u);
+        if (own.present)
+            return own.family;
+    }
     const FocusController fc = focusController();
     return fc.present ? fc.family : PadNames::Xbox;
 }
@@ -2878,6 +3826,28 @@ void ProgrammerController::centreSticks(quint32 universe)
     tellOperator(tr("Centring the sticks: let go of them."), ControllerScheme::ConfirmPriority);
 }
 
+int ProgrammerController::padRole(quint32 universe, quint32 channel) const
+{
+    if (!isPadUniverse(universe))
+        return GamepadRole::None;
+    // Asked live: a Learn's question never fills the input path's role cache.
+    return liveControllerRole(universe, channel);
+}
+
+PadNames::Family ProgrammerController::padFamilyOf(quint32 universe) const
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    if (ip != nullptr && ip->plugin() != nullptr)
+    {
+        const QString kind = ip->plugin()->inputDeviceKind(ip->input());
+        if (!kind.isEmpty())
+            return PadNames::familyFrom(kind);
+    }
+    const FocusController c = focusController(universe);
+    return c.present ? c.family : PadNames::Xbox;
+}
+
 bool ProgrammerController::isPadUniverse(quint32 universe) const
 {
     // A game controller's input: a HID profile, a pad kind, or any gamepad role.
@@ -2893,7 +3863,7 @@ bool ProgrammerController::isPadUniverse(quint32 universe) const
     return false;
 }
 
-bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uchar value)
+bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uchar value, int knownRole)
 {
     const float norm = value / 255.0f;
     const bool refine = m_refineSession->isActive();
@@ -2905,11 +3875,21 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
     if (!active && (isPan || isTilt))
         return false;
 
-    const GamepadRole::Role role = GamepadRole::Role(controllerRole(universe, channel));
-    // The touchpad's swipes (Q199): kept here, read on the tick.
-    if (GamepadRole::isTouch(role))
-        m_padRun->touchValue(role, norm);
-    else if (role == GamepadRole::TouchClick)
+    const GamepadRole::Role role = GamepadRole::Role(knownRole >= 0 ? knownRole : controllerRole(universe, channel));
+    // What this pad holds (its chords are its own).
+    m_heldRoles.pad = universe;
+    /* The touchpad's swipes (Q199): kept here, read on the tick. A swipe
+       walks the show, so only a pad with the Focus job's (CONTROLLER_JOBS.md 8). */
+    const bool beside = m_padRun->isBesideTool(universe);
+    const bool swipes = m_controllerJobs->has(universe, ControllerJobs::Focus) && !beside;
+    /* Beside another pad's focus or walk a swipe is a press like the
+       others: refused, said (second review 5). */
+    if (beside && role == GamepadRole::TouchDown && value > 0)
+        m_padRun->tellRefused(m_padRun->isBesideFocus(universe) ? m_padRun->focusBesideText()
+                                                                : m_padRun->walkBesideText());
+    if (GamepadRole::isTouch(role) && swipes)
+        m_padRun->touchValue(role, norm, universe);
+    else if (role == GamepadRole::TouchClick && swipes)
         m_padRun->touchClick(value > 0);
     /* The Controller Test is open and no tool has the pad: its buttons and
        triggers are being tried, so they do nothing here -- no GO, no hit,
@@ -2927,13 +3907,75 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
             m_heldRoles.remove(role);
         return true;
     }
+    /* What is held, kept before any early return (review 10): a View let
+       go while another pad has the focus is let go, so a later Menu is
+       never View + Menu. (Pressed, the chord checks below read it.) */
+    if (role != GamepadRole::None && !GamepadRole::isAxis(role) && !GamepadRole::isTouch(role))
+    {
+        if (value > 0)
+            m_heldRoles.insert(role);
+        else
+            m_heldRoles.remove(role);
+    }
     if (role == GamepadRole::None && !active)
         return false;
-    /* The Run role's emergency stop is the four together whatever the pad
-       is doing (rule 5): a tool or the walk has the pad here, so the four
-       are watched before they reach it, and swallowed while all are down. */
-    if (active && m_padRun->isEnabled() && m_padRun->watchStop(universe, role, value))
+    /* Board Q253: the follow spot beside a tool. A pad with the Follow
+       spot job that is not the tool's keeps steering the spot -- its
+       bound stick, fine stick, D-pad speed and size, the facing push --
+       unless the tool works on the spot's own lights: then it holds, what
+       the pad sends moves nothing, and its status says why. The tool's
+       own pad (the same pad with both jobs) is the tool's, as before. */
+    if (active)
+    {
+        syncSpotToolPad();
+        const bool spotControl = isPan || isTilt || role == GamepadRole::RightX || role == GamepadRole::RightY
+                                 || role == GamepadRole::DpadUp || role == GamepadRole::DpadDown
+                                 || role == GamepadRole::DpadLeft || role == GamepadRole::DpadRight
+                                 || role == GamepadRole::LS;
+        if (spotControl && m_followStatus.state != FollowSpotStatus::Off && !isToolsPad(universe)
+            && m_controllerJobs->has(universe, ControllerJobs::FollowSpot))
+        {
+            syncSpotHold(toolOnSpotLights(m_followStatus.sceneId, m_followStatus.targetId, false));
+            if (!m_spotHeldBy.isEmpty())
+            {
+                noteSpotAxis(universe, int(role), isPan, isTilt, norm);
+                return true;
+            }
+            if (isPan || isTilt)
+            {
+                takeSpotStick(isPan, norm);
+                return true;
+            }
+            if (followSpotTakes(universe, channel, int(role), value))
+                return true;
+        }
+        // A follow spot stick the spot did not take: latched while deflected.
+        if (isPan || isTilt || role == GamepadRole::RightX || role == GamepadRole::RightY)
+            noteSpotAxis(universe, int(role), isPan, isTilt, norm);
+    }
+    /* Another pad's venue focus in the Run role (board Q250): this pad's
+       buttons and triggers are the Run map's, which plays nothing until
+       the focus ends and says so (the runner keeps its arm) -- never the
+       focus tool's, never "doesn't do focus" for a GO. Its sticks stay as
+       a tool leaves them. */
+    if (active && m_padRun->isBesideTool(universe) && role != GamepadRole::None
+        && !GamepadRole::isTouch(role) && !isPan && !isTilt
+        && role != GamepadRole::LeftX && role != GamepadRole::LeftY
+        && role != GamepadRole::RightX && role != GamepadRole::RightY)
+    {
+        m_padRun->handle(universe, role, value);
         return true;
+    }
+    /* Its jobs (CONTROLLER_JOBS.md 8): a pad without Focus works no tool
+       -- Quick focus, Venue focus, Focus this cue -- its presses are told
+       so and go nowhere (the stop, above, is every pad's). */
+    if (active && !m_controllerJobs->has(universe, ControllerJobs::Focus))
+    {
+        if (value > 0 && role != GamepadRole::None && !GamepadRole::isAxis(role)
+            && !GamepadRole::isTouch(role) && !isPan && !isTilt)
+            tellOperator(PadRun::noFocusText(), ControllerScheme::ConfirmPriority);
+        return true;
+    }
     /* A follow spot on and no tool: the right stick is its fine stick, the
        D-pad's Up and Down its speed step, Left and Right its beam size
        (before the Run map, which has no use for them and would swallow
@@ -2949,19 +3991,40 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
                            && !isPan && !isTilt;
         if (m_ownerUniverse == 0xFFFFFFFF)
         {
-            if (press && (active || role == FocusCallCue::startRole()))
+            /* In the Run role the pad that starts the calls (LT + Menu:
+               PadRun::startFocus()) claims it there: a Menu alone claims
+               nothing. */
+            if (press && m_controllerJobs->has(universe, ControllerJobs::Focus)
+                && (active || (role == FocusCallCue::startRole() && !m_padRun->isEnabled())))
             {
                 m_ownerUniverse = universe;
+                m_ownerIdentity = m_controllerJobs->identityOfUniverse(universe);
                 emit focusControllerChanged();     // the panels name it
             }
         }
-        else if (universe != m_ownerUniverse)
+        else if (!m_padRun->sameController(universe, m_ownerUniverse))
         {
             if (press)
                 warnOperator(tr("Another controller is in use."));
             return true;
         }
     }
+
+    /* One pad listed twice (one identity on two universes) sends each
+       press on both lines. The tools and the walk keep one state for the
+       whole pad (PadRun::handleWalk() reads only its triggers a line
+       apart), so the pad's press is
+       the first line's and its copy is nothing -- one Menu started the walk
+       on one line and stopped it on the other. While a tool has the pad
+       its release is the last line's to let go (one View, one undo). In
+       the Run map PadRun reads LB and RB a line apart (padHeld(), the arm
+       chord, the stop) and acts on no release: only the other presses'
+       copies go here -- a press that stopped the walk on one line starts
+       no walk on the other. */
+    if (role != GamepadRole::None && !GamepadRole::isAxis(role) && !GamepadRole::isTouch(role)
+        && (active || (role != GamepadRole::LB && role != GamepadRole::RB))
+        && (value > 0 || active) && downOnTwinLine(universe, int(role)))
+        return true;
 
     if (!GamepadRole::isAxis(role) && !GamepadRole::isTouch(role) && role != GamepadRole::None)
     {
@@ -2993,18 +4056,37 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
             m_centreChord = false;
             return true;
         }
-        // A focus-call cue armed: Start (Menu) begins the calls.
-        if (!active && value > 0 && role == FocusCallCue::startRole() && m_focusCallCue->isArmed()
-            && !m_heldRoles.contains(GamepadRole::Back))
+        /* The Run role, a venue focus begun (PadRun rule 6): Menu is the
+           focus's way out with LT held, and nothing else -- never the
+           tool's own Leave on one button, nor the role chord with View. */
+        if (role == FocusCallCue::startRole() && m_padRun->isFocusing())
         {
-            m_focusCallCue->start();
+            if (value > 0)
+            {
+                // LT held: the chord, not a step back on LT's release.
+                if (m_focusLt.isDown())
+                    m_focusLtChord = true;
+                m_padRun->focusMenu(universe);
+            }
+            return true;
+        }
+        /* A focus-call cue armed: Start (Menu) begins the calls -- in the
+           Tools role; in the Run role it is PadRun's (armed, LT + Menu). */
+        if (!active && value > 0 && role == FocusCallCue::startRole() && m_focusCallCue->isArmed()
+            && !m_padRun->isEnabled() && !m_heldRoles.contains(GamepadRole::Back))
+        {
+            if (!m_controllerJobs->has(universe, ControllerJobs::Focus))
+                tellOperator(PadRun::noFocusText(), ControllerScheme::ConfirmPriority);
+            else if (!m_focusCallCue->start())
+                releaseControllerSoon();    // refused: the cue waits, owned by none
             return true;
         }
         /* "Still at <venue>?" asked (Menu began the calls): A held answers
            yes, same room (board Q230, reversing Q129's laptop-only); a tap
            does nothing, and no is the laptop's. Whatever the role. */
         if (!active && role == GamepadRole::A && m_focusCallCue->asksStill()
-            && (m_ownerUniverse == 0xFFFFFFFF || universe == m_ownerUniverse))
+            && (m_ownerUniverse == 0xFFFFFFFF || m_padRun->sameController(universe, m_ownerUniverse))
+            && m_controllerJobs->has(universe, ControllerJobs::Focus))
         {
             if (value > 0)
                 m_holdVenueA.press();
@@ -3012,10 +4094,12 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
                 tellOperator(padText(tr("Hold {A} to say yes, same room.")), ControllerScheme::ConfirmPriority);
             return true;
         }
-        /* View + Menu together: held 1 s, the role switches (Tools / Run,
-           PadRun); in Tools a shorter press, on its release, asks for Focus
-           mode as it always did. Neither does anything on its own before
-           that, so a brush of both cannot take the show. */
+        /* View + Menu together. In Tools a tap (let go before the hold's
+           time), on its release, asks for Focus mode as it always did.
+           Held, nothing switches (board Q251: the hold put a wired
+           PlayStation clone into its Xbox mode, off USB mid-show): Run /
+           Tools is the computer's, and the hold says so. Neither does
+           anything on its own before that, so a brush of both is nothing. */
         if (!active && (role == GamepadRole::Back || role == GamepadRole::Start))
         {
             const GamepadRole::Role other = role == GamepadRole::Back ? GamepadRole::Start : GamepadRole::Back;
@@ -3026,9 +4110,19 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
             }
             if (value == 0 && (m_padRun->isRoleChordPending() || m_padRun->roleChordFinished()))
             {
-                const bool shortPress = m_padRun->roleChordEnd();
-                if (shortPress && !m_padRun->isEnabled())
-                    emit focusModeRequested();
+                const bool tap = m_padRun->roleChordEnd();
+                const bool focus = m_controllerJobs->has(universe, ControllerJobs::Focus);
+                if (tap && !m_padRun->isEnabled())
+                {
+                    if (focus)
+                        emit focusModeRequested();
+                    else
+                        tellOperator(PadRun::noFocusText(), ControllerScheme::ConfirmPriority);
+                }
+                /* A tap in Run: nothing, as ever -- but a pad without Run
+                   cues and with Focus is told where its Focus mode is. */
+                else if (tap && focus && !m_controllerJobs->has(universe, ControllerJobs::RunCues))
+                    m_padRun->tellRefused(tr("Focus mode is in the Tools role. %1.").arg(PadRun::roleSwitchText()));
                 return true;
             }
         }
@@ -3039,7 +4133,8 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
        takes the pad until it ends. */
     if (!active && !isPan && !isTilt && m_padRun->handle(universe, role, value))
         return true;
-    if (active && m_padRun->isArmed())
+    // Not another pad's venue focus or walk: the runner keeps its arm (Q250, Q252).
+    if (active && m_padRun->isArmed() && !m_padRun->isFocusing() && !m_padRun->isWalking())
         m_padRun->reset();
     if (!active)
         return false;
@@ -3207,16 +4302,16 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
     {
         /* Walking the show (Q192): its own map for the triggers (cues),
            the bumpers (layers), Y (scope / hold: tag) and Menu (stop). */
-        if (m_padRun->handleWalk(role, value))
+        if (m_padRun->handleWalk(role, value, universe))
             return true;
         if (isPan || role == GamepadRole::LeftX)
-            m_panNorm = norm;
+            m_toolPanNorm = norm;
         else if (isTilt || role == GamepadRole::LeftY)
-            m_tiltNorm = norm;
+            m_toolTiltNorm = norm;
         else if (role == GamepadRole::RightX)
-            m_fineNormX = norm;
+            m_toolFineX = norm;
         else if (role == GamepadRole::RightY)
-            m_fineNormY = norm;
+            m_toolFineY = norm;
         else if (role == GamepadRole::LeftTrigger || role == GamepadRole::RightTrigger)
             m_refineSession->setTrigger(role == GamepadRole::LeftTrigger ? 0 : 1, norm);
         /* View + A (board Q118): keep at the source cue (View itself is
@@ -3231,31 +4326,47 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
             // Down applies (a held D-pad arm repeats); up stops it.
             m_refineSession->press(ControllerScheme::verbFor(role), value > 0);
         }
-        m_refineSession->setStick(RefineSession::Coarse, m_panNorm, m_tiltNorm);
-        m_refineSession->setStick(RefineSession::Fine, m_fineNormX, m_fineNormY);
+        m_refineSession->setStick(RefineSession::Coarse, m_toolPanNorm, m_toolTiltNorm);
+        m_refineSession->setStick(RefineSession::Fine, m_toolFineX, m_toolFineY);
         return true;
     }
 
     // Focus mode owns the controller: everything stops here.
-    if (role == GamepadRole::LeftTrigger || role == GamepadRole::RightTrigger)
+    /* FOCUS (PadRun rule 6): LT is also the safety of LT + Menu, which
+       ends the focus -- so its step back goes on the release, and only
+       when Menu was not pressed with it. The Tools role steps on the
+       press, as it always has; RT is unchanged. */
+    if (role == GamepadRole::LeftTrigger && m_padRun->isFocusing())
+    {
+        const bool was = m_focusLt.isDown();
+        if (m_focusLt.update(qBound(0.0f, norm, 1.0f)))
+            m_focusLtChord = m_heldRoles.contains(FocusCallCue::startRole());
+        else if (was && !m_focusLt.isDown())
+        {
+            if (!m_focusLtChord && !m_heldRoles.contains(FocusCallCue::startRole()))
+                m_focusSession->apply(FocusSession::PreviousCall);
+            m_focusLtChord = false;
+        }
+    }
+    else if (role == GamepadRole::LeftTrigger || role == GamepadRole::RightTrigger)
     {
         // The triggers step the focus calls.
         m_focusSession->setTrigger(role == GamepadRole::LeftTrigger ? 0 : 1, norm);
     }
     else if (isPan || role == GamepadRole::LeftX)
     {
-        m_panNorm = norm;
-        m_focusSession->setStick(FocusSession::Coarse, m_panNorm, m_tiltNorm);
+        m_toolPanNorm = norm;
+        m_focusSession->setStick(FocusSession::Coarse, m_toolPanNorm, m_toolTiltNorm);
     }
     else if (isTilt || role == GamepadRole::LeftY)
     {
-        m_tiltNorm = norm;
-        m_focusSession->setStick(FocusSession::Coarse, m_panNorm, m_tiltNorm);
+        m_toolTiltNorm = norm;
+        m_focusSession->setStick(FocusSession::Coarse, m_toolPanNorm, m_toolTiltNorm);
     }
     else if (role == GamepadRole::RightX || role == GamepadRole::RightY)
     {
-        (role == GamepadRole::RightX ? m_fineNormX : m_fineNormY) = norm;
-        m_focusSession->setStick(FocusSession::Fine, m_fineNormX, m_fineNormY);
+        (role == GamepadRole::RightX ? m_toolFineX : m_toolFineY) = norm;
+        m_focusSession->setStick(FocusSession::Fine, m_toolFineX, m_toolFineY);
     }
     else if (FocusSession::controlFor(role) != FocusSession::NoControl)
     {
@@ -3280,6 +4391,7 @@ void ProgrammerController::applyDesignJoystick()
     }
     if (m_padRun != nullptr && (m_focusSession == nullptr || !m_focusSession->isActive()))
         m_padRun->swipeTick(m_designJoyTimer != nullptr ? m_designJoyTimer->interval() / 1000.0 : 0.02);
+    bool tool = false;      // a controller tool ticked: the follow spot only beside it
     if (m_focusSession != nullptr && m_focusSession->isActive())
     {
         m_focusSession->setStickResponse(m_joystickDeadzone, m_joystickSensitivity);
@@ -3299,10 +4411,9 @@ void ProgrammerController::applyDesignJoystick()
         heldTick(dt);
         applyTouch();
         m_focusSession->tick(dt);
-        m_followMover->follow(UINT_MAX, UINT_MAX);
-        return;
+        tool = true;
     }
-    if (m_refineSession != nullptr && m_refineSession->isActive())
+    else if (m_refineSession != nullptr && m_refineSession->isActive())
     {
         m_refineSession->setStickResponse(m_joystickDeadzone, m_joystickSensitivity);
         const double nominal = m_designJoyTimer != nullptr
@@ -3318,9 +4429,15 @@ void ProgrammerController::applyDesignJoystick()
         m_padRun->walkTick(dt);     // walking: Y held tags the cue
         applyTouch();
         m_refineSession->tick(dt);
-        m_followMover->follow(UINT_MAX, UINT_MAX);
-        return;
+        tool = true;
     }
+    /* Board Q253: a tool on the pad no longer stops the follow spot. A pad
+       that is not the tool's steers it on beside the tool (its inputs
+       are its own: routeFocusInput()), unless the tool works on the
+       spot's own lights -- then it holds, stopped at once, and its status
+       says why (updateFollowSpotStatus()). The tool's pad lets go of it. */
+    if (tool)
+        syncSpotToolPad();
 
     // Run-mode joystick: for an Aim look, drag the stage target in floor space
     // (the scene re-resolves per-fixture pan/tilt from the moved target).  A
@@ -3334,6 +4451,14 @@ void ProgrammerController::applyDesignJoystick()
     Scene *scene = joystickScene();
     updateFollowSpotStatus(scene);
     if (!scene)
+    {
+        m_followMover->follow(UINT_MAX, UINT_MAX);
+        return;
+    }
+    /* Beside a tool, a follow spot only (no other Aim look is dragged
+       while a tool has the pad), and not while the tool works on its
+       lights. */
+    if (tool && (m_followStatus.state == FollowSpotStatus::Off || !m_followStatus.heldBy.isEmpty()))
     {
         m_followMover->follow(UINT_MAX, UINT_MAX);
         return;
@@ -3669,6 +4794,8 @@ void ProgrammerController::writeChannelLive(quint32 fixtureId, quint32 channel, 
         {
             fader = universe->requestFader();
             fader->setName(QStringLiteral("Programmer"));  // WhyOn names it
+            // Building a look is not the show: a Show-only fixture stays safe.
+            fader->setHoldsShowOnly(true);
             m_liveFadersMap[fxi->universe()] = fader;
         }
     }
@@ -3742,7 +4869,7 @@ void ProgrammerController::slotDocModeChanged(Doc::Mode mode)
     // real stick event re-reads the live position.
     m_panNorm  = 0.5f;
     m_tiltNorm = 0.5f;
-    m_fineNormX = m_fineNormY = 0.5f;
+    centreFineSticks();
     // Push the centred value into the effect-script "joystick" data channel too
     // (followspot.js reads its velocity from there), else it keeps the stale
     // deflection and drifts.
@@ -4450,6 +5577,19 @@ void ProgrammerController::advanceRestoreGlide()
 {
     if (!m_glide.active)
         return;
+    /* A tool works on lights aimed at the subject gliding back: it waits
+       where it is until the tool ends or moves off them, then glides on
+       (second review of Q253) -- never moved under the operator. */
+    if (refreshToolSets(false) && m_toolTargets.contains(m_glide.targetId))
+    {
+        /* Where it is now is where it goes on from, the whole fade again
+           (third review of Q253): never a jump from the old start. */
+        if (MonitorProperties *mp = m_doc->monitorProperties())
+            if (StageTarget *tgt = mp->stageTarget(m_glide.targetId))
+                m_glide.from = tgt->positionIn(mp->liveBlocking());
+        m_glide.elapsedMs = 0;
+        return;
+    }
     MonitorProperties *mProps = m_doc->monitorProperties();
     StageTarget *tgt = mProps ? mProps->stageTarget(m_glide.targetId) : nullptr;
     if (tgt == nullptr)
@@ -4499,6 +5639,14 @@ bool ProgrammerController::endLiveFollow(quint32 next)
     m_liveFollowPalette = UINT_MAX;
     m_liveFollowTarget = UINT_MAX;
     m_stageAimValid = false;
+    return false;
+}
+
+bool ProgrammerController::showHasFollowSpot() const
+{
+    for (Function *f : m_doc->functionsByType(Function::SceneType))
+        if (hasFollowSpotLook(f->id()))
+            return true;
     return false;
 }
 
@@ -4605,6 +5753,9 @@ void ProgrammerController::updateFollowSpotStatus(Scene *scene)
                 st.facingSaid = m_facingSaid;
                 st.facingShort = m_facingShort;
             }
+            /* A tool working on its lights holds it (Q253): said, and
+               everything pushed on it let go. */
+            st.heldBy = toolOnSpotLights(st.sceneId, st.targetId, true);
             if (!stickPatched())
                 st.state = FollowSpotStatus::NoStick;
             else if (m_followMovedClock.isValid() && m_followMovedClock.elapsed() < 400)
@@ -4615,6 +5766,7 @@ void ProgrammerController::updateFollowSpotStatus(Scene *scene)
         else
             st.targetId = UINT_MAX;
     }
+    syncSpotHold(st.heldBy);
     if (st != m_followStatus)
     {
         const bool onOff = (st.state == FollowSpotStatus::Off) != (m_followStatus.state == FollowSpotStatus::Off);
@@ -4622,8 +5774,9 @@ void ProgrammerController::updateFollowSpotStatus(Scene *scene)
            is not carried into the next one). */
         if (onOff && st.state == FollowSpotStatus::Off)
         {
-            m_fineNormX = m_fineNormY = 0.5f;
+            centreFineSticks();
             m_recalHeld = false;    // nor an unfinished facing push
+            m_recalUniverse = UINT_MAX;
         }
         m_followStatus = st;
         if (onOff)
@@ -5061,12 +6214,28 @@ bool ProgrammerController::followSpotTakes(quint32 universe, quint32 channel, in
 {
     if (m_followStatus.state == FollowSpotStatus::Off)
         return false;
+    // Not this pad's job (CONTROLLER_JOBS.md 7): its fine stick, speed and size do nothing.
+    if (!m_controllerJobs->has(universe, ControllerJobs::FollowSpot))
+        return false;
     // A control the Control Map fires something with is that, not this.
     if (m_doc->controlMap() != nullptr && m_doc->controlMap()->isBound(universe, channel))
         return false;
     if (role == GamepadRole::RightX || role == GamepadRole::RightY)
     {
-        (role == GamepadRole::RightX ? m_fineNormX : m_fineNormY) = value / 255.0f;
+        /* This pad's own share, by axis (H-A); a pad first heard is at
+           rest. The same pad seen twice is one share (Q253). */
+        const quint32 slot = fineSlot(universe);
+        const quint64 key = (quint64(slot) << 1) | (role == GamepadRole::RightX ? 0u : 1u);
+        if (m_fineLatched.contains(key))
+        {
+            // Held through a hold or a tool: nothing until it has been centred.
+            if (!spotStickCentred(value / 255.0f))
+                return true;
+            m_fineLatched.remove(key);
+        }
+        QPointF &mine = m_finePads.insert(slot, m_finePads.value(slot, QPointF(0.5, 0.5))).value();
+        (role == GamepadRole::RightX ? mine.rx() : mine.ry()) = value / 255.0;
+        combineFineSticks();
         if (m_recalHeld)
             applyFollowSpotSticks();
         return true;
@@ -5080,6 +6249,7 @@ bool ProgrammerController::followSpotTakes(quint32 universe, quint32 channel, in
         if (value > 0 && !m_recalHeld)
         {
             m_recalHeld = true;
+            m_recalUniverse = universe;
             m_recalX = m_recalY = 0.0;
             m_facingSaidClock.invalidate();
             applyFollowSpotSticks();
@@ -5093,9 +6263,14 @@ bool ProgrammerController::followSpotTakes(quint32 universe, quint32 channel, in
         }
         return true;
     }
+    /* One pad listed twice sends each D-pad press on both lines: the
+       first line's is the step, its copy nothing (one press, one step). */
+    const bool dpad = role == GamepadRole::DpadUp || role == GamepadRole::DpadDown
+                      || role == GamepadRole::DpadRight || role == GamepadRole::DpadLeft;
+    const bool dpadCopy = dpad && value > 0 && downOnTwinLine(universe, role);
     if (role == GamepadRole::DpadUp || role == GamepadRole::DpadDown)
     {
-        if (value > 0)
+        if (value > 0 && !dpadCopy)
         {
             m_followMover->stepMultiplier(role == GamepadRole::DpadUp ? 1 : -1);
             m_followSpeedClock.restart();
@@ -5109,7 +6284,7 @@ bool ProgrammerController::followSpotTakes(quint32 universe, quint32 channel, in
        beam angle with no size set. For the run; Save Positions keeps it. */
     if (role == GamepadRole::DpadRight || role == GamepadRole::DpadLeft)
     {
-        if (value > 0)
+        if (value > 0 && !dpadCopy)
         {
             const bool changed = stepFollowSpotSize(role == GamepadRole::DpadRight ? 1 : -1);
             m_followSizeClock.restart();
@@ -5169,6 +6344,10 @@ QString ProgrammerController::followSpotStatusText() const
         on += QStringLiteral(" · ") + st.saved;
     else if (st.sizeShown && !followSpotSizeText(st).isEmpty())
         on += QStringLiteral(" · ") + followSpotSizeText(st);
+    // A tool on its lights (Q253): it holds, and the line says why.
+    if (!st.heldBy.isEmpty())
+        return (who.isEmpty() ? tr("Follow spot") : tr("Following %1").arg(who)) + on
+               + QStringLiteral(" · ") + followSpotHeldText(st.heldBy);
     // Setting the facing: the subject holds still, and the line says why.
     if (st.settingFacing)
         return (who.isEmpty() ? tr("Follow spot") : tr("Following %1").arg(who)) + on;

@@ -41,3 +41,34 @@ ui/test/renderperf
 # 0.1 bar (100 ms) of the bar line; under a loaded gate (Werror leg, and
 # newaudio 2026-11-07) a 10 ms wait stretched past that and it read 0.13.
 engine/test/speedmasters
+
+# A controller that stops answering (0.4.11): each asserts that a timer --
+# the GUI thread's, the MasterTimer's -- keeps its time while a fake device
+# hangs. hidstuckpad holds a patch reconnect's DMX gap to 250 ms (the old
+# code's was ~600 ms); next to two other legs' tests a tick can be late.
+engine/test/hidstuckpad
+
+# A stuck USB device (0.4.12): iolock holds the MasterTimer's and another
+# universe's frame gap to 250 ms while a fake device's every open and close
+# takes 400 ms; next to two other legs' tests a tick can be late.
+engine/test/iolock
+plugins/hid/test
+
+# Pad traces (0.4.11): each replays a recorded pad session through the real
+# HID plugin in wall-clock time (a trace's own timing at 2x: the arm chord's
+# hold, the 3 s Create + Options hold, the scans' settling), and asserts what
+# Pad Run did with it. The program takes about 24 s (measured on ender, 10 tests;
+# over the usual 10 s because the timing IS the input; the longest test, the
+# clone flip, runs ~5 s); next to other legs' tests a chord's timer can be late.
+engine/test/padtraces
+
+# fireSpreadHoldsAsItEndsUntilLetGo and fireSpreadCastsOverWhatIsThere run a
+# real scene through the effect runner, which ticks on its own wall-clock
+# timer: a held frame is checked over real time (Q259).
+engine/test/spreadeffects
+
+# Fire Spread over the stage show's whole rig (0.4.13): in the gate only
+# anUnreachedHeadCostsNothingToRead, which compares two wall-clock reads (a
+# dark answer list under a quarter of a burning one's); the full measurement
+# runs by hand (FIRE_PERF=1 or FIRE_PERF_SHOW).
+ui/test/firespreadperf

@@ -33,6 +33,7 @@
 #include <QTimer>
 #include <QElapsedTimer>
 #include <QVector3D>
+#include <QPointF>
 
 #include "controllerscheme.h"
 #include "padnames.h"
@@ -50,6 +51,7 @@ class FocusCalls;
 class FocusCallCue;
 class RefineSession;
 class PadRun;
+class ControllerJobs;
 class VenueCorrections;
 class ControllerKeepAlive;
 class ParkEffect;
@@ -194,6 +196,17 @@ public:
      *  Never null. */
     FocusCallCue *focusCallCue() const { return m_focusCallCue; }
 
+    /** The emergency stop struck, from any route (OutputRuleKeeper::
+     *  emergencyStopStruck(), rule E9; on the main thread): the pad's one
+     *  stopped state first (PadRun::stopStruck(): disarmed, red), then
+     *  "Everything is off", so a focus tool lighting the rig through its
+     *  own layer ends -- Quick focus, Venue focus (its cue let go of,
+     *  quietly: the stop says what happened) and Focus this cue / the pad's
+     *  walk. What they had not saved is put back; a focus's unsaved
+     *  lights are kept as a draft first, from memory, after its light is
+     *  out (FocusSession::stopForEmergency(), Q258). */
+    void endToolsForStop();
+
     /** How Focus mode, Focus calls and Refine tell the operator where they
      *  are: the rig's blinks, the voice, or both (the operator's choice, kept
      *  by the UI in Settings, not in the show). Lights only: nothing is said
@@ -213,7 +226,21 @@ public:
      *  {"gamepad": "light", "rgb": "#rrggbb"} or {"gamepad": "rumble",
      *  "pulses": n}); a plugin or pad that cannot do it ignores it. */
     void setPadLight(const QColor &colour);
-    void padRumble(int pulses, int lengthMs = ControllerScheme::rumbleShortMs());
+    /** @p universe: the pad that buzzes -- kAllPads: every pad (the stop);
+     *  UINT_MAX: the pad whose action it is (feedbackPad()). */
+    void padRumble(int pulses, int lengthMs = ControllerScheme::rumbleShortMs(),
+                   quint32 universe = UINT_MAX);
+    /** Every pad, for padRumble() (one line of a pad listed twice). */
+    static constexpr quint32 kAllPads = UINT_MAX - 1;
+    /** Feedback goes to the pad whose action it is (review of 0.4.11's
+     *  jobs, CONTROLLER_JOBS.md 9): the pad an input event came from
+     *  while it is handled; else the pad the state is on (statePad());
+     *  else the tools' pad (UINT_MAX, focusController()). */
+    quint32 feedbackPad() const;
+    /** With more than one pad, the pad the state is on: the runner armed,
+     *  the venue focus's pad in FOCUS, a tool's owner (UINT_MAX: none, or
+     *  one pad -- the tools' pad, as ever). The light and the triggers. */
+    quint32 statePad() const;
     /** Something important for the operator on stage (board Q131): said
      *  in every feedback setting, the selection's slow long blink, one
      *  long buzz. Warnings, refusals, the controller lost or back, the
@@ -242,6 +269,23 @@ public:
      *  the controller, through ShowControl::run() with RoutePad, while no
      *  tool has the pad. Never null. */
     PadRun *padRun() const { return m_padRun; }
+    /** What each game controller is for, on this computer (Run cues,
+     *  Follow spot, Focus; docs/design/CONTROLLER_JOBS.md). Never null. */
+    ControllerJobs *controllerJobs() const { return m_controllerJobs; }
+    /** @p universe's input is a game controller's (a HID profile, a pad
+     *  kind, or any control with a gamepad role). */
+    bool isPadUniverse(quint32 universe) const;
+    /** The gamepad role (GamepadRole::Role) of @p channel of @p universe
+     *  when that input is a game controller's (isPadUniverse()); None
+     *  otherwise. What the pad's owner in ControlOwners names (Q324). */
+    int padRole(quint32 universe, quint32 channel) const;
+    /** What the pad on @p universe calls its controls: the plugin's kind,
+     *  else focusController()'s guess for it (Xbox with none). */
+    PadNames::Family padFamilyOf(quint32 universe) const;
+    /** Pads are connected and none has the Follow spot job: said where the
+     *  follow spot is set up ("No controller has the Follow spot job.");
+     *  empty otherwise. */
+    QString followSpotJobNote() const;
 
     bool saveFocusCallsXML(QXmlStreamWriter *doc) const;
     bool loadFocusCallsXML(QXmlStreamReader &root);
@@ -269,13 +313,29 @@ public:
          *  (QLCIOPlugin::inputDeviceKind()), else PadNames::guess(). */
         PadNames::Family family = PadNames::Xbox;
     };
-    FocusController focusController() const;
-    /** The family of the pad the tools use (Xbox with none): what every
-     *  line that names a control calls it (PadNames). */
+    /** The pad the focus tools read (its owner first, then a pad with the
+     *  Focus job, then the most controls); @p only: describe that
+     *  universe's pad alone. */
+    FocusController focusController(quint32 only = UINT_MAX) const;
+    /** The family of the pad whose action it is (feedbackPad(); else the
+     *  pad the tools use; Xbox with none): what every line that names a
+     *  control calls it (PadNames). */
     PadNames::Family padFamily() const;
     /** @p text with its control tokens ("{A} keeps it") in the words of
-     *  the pad the tools use. */
+     *  that pad. */
     QString padText(const QString &text) const;
+    /** The pad on @p universe uses the controller tools now (the Run role
+     *  starting a venue focus from it): it is their owner, if none is. */
+    void claimController(quint32 universe);
+    /** A venue focus start given up or refused (the focus cue waits,
+     *  Armed, again): its owner is let go once the event that did it is
+     *  done, so any pad with Focus may start it (review 0.4.10, H1). */
+    void releaseControllerSoon();
+    /** A walk the pad's press claimed the tools for, refused at once (in
+     *  Operate, after the stop, no cue): let go now, if nothing uses them
+     *  -- another pad's press already queued behind it (its arm chord, with
+     *  a focus cue waiting) is never refused as "in use". */
+    void releaseControllerNow() { releaseOwnerIfIdle(); }
 
     /** Board Q170, a PlayStation pad's touchpad as a trackpad: a finger
      *  dragged right across the whole pad nudges pan this many degrees
@@ -541,6 +601,11 @@ public:
         /** The same in fewer words, for a narrow footer: "Facing 270°, as it
          *  was", "Facing unchanged: push further". */
         QString facingShort;
+        /** Board Q253: a controller tool is working on the follow spot's
+         *  own lights, so the spot holds (its sticks zeroed) until the tool
+         *  ends or moves off them -- the tool's name ("Venue Focus", "the
+         *  walk"); empty when nothing holds it. followSpotHeldText(). */
+        QString heldBy;
 
         bool operator==(const FollowSpotStatus &o) const
         {
@@ -550,11 +615,25 @@ public:
                    && sizeCm == o.sizeCm && beamDeg == o.beamDeg && padSet == o.padSet
                    && sizeShown == o.sizeShown && limit == o.limit && saved == o.saved
                    && settingFacing == o.settingFacing && facingSaid == o.facingSaid
-                   && facingShort == o.facingShort;
+                   && facingShort == o.facingShort && heldBy == o.heldBy;
         }
         bool operator!=(const FollowSpotStatus &o) const { return !(*this == o); }
     };
     FollowSpotStatus followSpotStatus() const { return m_followStatus; }
+    /** "Follow spot holds: Venue Focus is working on its lights" (board
+     *  Q253): FollowSpotStatus::heldBy in words, for every surface that
+     *  shows the follow spot's status (its footer chip, the Look Editor,
+     *  the rig view's tip). */
+    static QString followSpotHeldText(const QString &tool);
+    /** The controller tool running now in the operator's words: "Venue
+     *  Focus", "Quick Focus", "Focus This Cue", "Focus This Look", "the
+     *  walk"; empty with none. */
+    QString toolName() const;
+    /** Board Q253: @p universe's pad is the running tool's -- its owner (or
+     *  the owner's twin line), or, with no owner yet, a pad with Focus
+     *  when it is the only controller here. Its sticks are the tool's;
+     *  every other pad's follow spot controls stay the follow spot's. */
+    bool isToolsPad(quint32 universe) const;
     /** "Speed ×1.5": the D-pad's speed step, as the indicators say it. */
     static QString followSpotSpeedText(double multiplier);
     /** The follow spot's Top Speed now, metres a second (x1). */
@@ -595,6 +674,10 @@ public:
     QString followSpotStatusText() const;
     /** True if @p palette is a follow-spot effect look. */
     static bool isFollowSpotPalette(const QLCPalette *palette);
+    /** True when a scene of the show carries a follow-spot effect look: the
+     *  follow spot's own views and fields are offered only then (board Q293,
+     *  no switch: it appears once the show uses one). */
+    bool showHasFollowSpot() const;
     /** The newest scene playing right now (on its own, a chaser's step or a
      *  collection's member -- a Show Tree cue) that carries a follow-spot
      *  effect look; invalid if none. What the stick drives when nothing is
@@ -685,8 +768,8 @@ public:
 signals:
     /** Emitted whenever the programmer selection changes. */
     void programmerSelectionChanged();
-    /** View + Menu (Back + Start) held together on the controller while
-     *  Focus mode is off: the UI opens it. */
+    /** View + Menu (Back + Start) tapped together on the controller in
+     *  the Tools role while Focus mode is off: the UI opens it. */
     void focusModeRequested();
     /** Focus mode, Focus calls or Refine has something to say to the
      *  operator on stage (the UI's voice reads it). */
@@ -897,11 +980,25 @@ private:
     ControllerScheme::LongPress m_holdB;
     /** Hold A answering "Still at <venue>?" yes (board Q230). */
     ControllerScheme::LongPress m_holdVenueA { ControllerScheme::keepAllHoldSeconds() };
+    /** FOCUS (PadRun rule 6): LT is the exit chord's safety too, so its
+     *  step back a call goes on its release, and not when Menu was
+     *  pressed while it was held (or held as it went down). */
+    ControllerScheme::TriggerButton m_focusLt;
+    bool m_focusLtChord = false;
     QColor m_padLight;
     PadTriggers::State m_padTriggers;
     bool m_padTriggersSent = false;
+    /** Where the triggers were last sent (as m_padLightTarget). */
+    quint32 m_padTriggersTarget = UINT_MAX;
+    /** The pad whose input is being handled now (UINT_MAX: none). */
+    quint32 m_actingUniverse = UINT_MAX;
     int m_padRumbles = 0;
-    void sendPadFeedback(const QVariantMap &params);
+    /** To @p universe's pad (UINT_MAX: statePad(), else the tools' pad,
+     *  focusController(); kAllPads: every pad, once each). */
+    void sendPadFeedback(const QVariantMap &params, quint32 universe = UINT_MAX);
+    /** Where the light was last sent: one pad (PadRun::lightUniverse()),
+     *  every pad (kAllPads, the stop) or the tools' pad (UINT_MAX). */
+    quint32 m_padLightTarget = UINT_MAX;
     void refreshPadLight();
     /** A hold came round on the controller tick. */
     void heldTick(double dt);
@@ -917,7 +1014,15 @@ private:
     void sayNoController();
     bool m_padPresent = false;
     quint32 m_ownerUniverse = 0xFFFFFFFF;
-    /** Nobody is using the controller tools (nothing running or armed). */
+    /** The owner's identity (ControllerJobs) when it took the tools: the
+     *  line it was on gone, its twin line still here takes them on
+     *  (padLost()) -- the gone line can no longer say whose it was. */
+    QString m_ownerIdentity;
+    /** Another line, still patched, of the pad @p identity names (one
+     *  pad listed twice); UINT_MAX: none. */
+    quint32 twinLineOf(const QString &identity, quint32 except) const;
+    /** Nobody is using the controller tools (no tool running, no venue
+     *  being named; a focus cue that only waits holds no owner). */
     void releaseOwnerIfIdle();
     /** Said once until it changes: what keeps the rig from showing it. */
     QString m_lastRigProblem;
@@ -926,6 +1031,7 @@ private:
     VenueCorrections *m_venues = nullptr;
     RefineSession *m_refineSession = nullptr;
     PadRun *m_padRun = nullptr;
+    ControllerJobs *m_controllerJobs = nullptr;
     /** See controllerKeepAlive(). */
     ControllerKeepAlive *m_keepAlive = nullptr;
     /** Asks the controller how it is while it is wanted: a plugin does not
@@ -933,9 +1039,149 @@ private:
     QTimer *m_keepAliveTimer = nullptr;
     /** When the joystick tick last ran, for Focus mode's dt. */
     QElapsedTimer m_joyTickClock;
-    /** Controller buttons held, by gamepad role, for the View+Menu combo. */
-    QSet<int> m_heldRoles;
+    /** Controller buttons held, by gamepad role, for the chords (View +
+     *  Menu, View + LS, ...) -- per pad: one pad's View and another's Menu
+     *  are no chord (review of 0.4.11's jobs). Read and written for the pad
+     *  whose input is handled (pad, set by routeFocusInput()). */
+    struct HeldRoles
+    {
+        QHash<quint32, QSet<int>> pads;
+        quint32 pad = 0;
+        void insert(int role) { pads[pad].insert(role); }
+        void remove(int role)
+        {
+            auto it = pads.find(pad);
+            if (it != pads.end())
+                it->remove(role);
+        }
+        bool contains(int role) const { return pads.value(pad).contains(role); }
+        void clear() { pads.clear(); }
+    };
+    HeldRoles m_heldRoles;
+    /** Per pad universe, the device last seen behind its patch: the
+     *  plugin and its QLCIOPlugin::inputDeviceId() (0: not known). */
+    QHash<quint32, QPair<QString, quint64>> m_padDevices;
+    /** Per pad universe, the buttons seen down since its device was new:
+     *  a release with none seen is ignored. */
+    QHash<quint32, QSet<int>> m_seenDown;
+    /** @p role is seen down on another line of @p universe's pad (one
+     *  identity, PadRun::sameController()): this event is its copy. */
+    bool downOnTwinLine(quint32 universe, int role) const;
+    /** Universes whose plugin gave no device id when last asked: not asked
+     *  on every value (cleared by a patch or configuration change). */
+    QSet<quint32> m_noDeviceId;
+    QPair<QString, quint64> padDevice(quint32 universe) const;
+    /** After a plugin's configuration changed: a pad patch whose device id
+     *  changed (replaced, or another shifted onto its line) is a pad lost
+     *  and a new one -- what the old one read is delivered first. */
+    void checkPadDevices();
+    /** The pad on @p universe is gone (unplugged, re-patched to another
+     *  device, or another device behind its patch): as an unplug. */
+    void padLost(quint32 universe);
     float m_fineNormX = 0.5f, m_fineNormY = 0.5f;
+    /** The follow spot's fine stick, per pad and per axis (review 0.4.10
+     *  verify, H-A): universe -> its last X and Y readings (0..1). The
+     *  fine stick the follow spot uses (m_fineNormX/Y) is the SUM of the
+     *  deflections of the pads that have the Follow spot job, clamped to a
+     *  full push: two pads trimming at once add, and one pad's resting
+     *  noise never hides another's held push. A pad that loses the job,
+     *  goes or is rebound takes only its own share away. */
+    QHash<quint32, QPointF> m_finePads;
+    /** The pad whose LS began the facing push (UINT_MAX: none). */
+    quint32 m_recalUniverse = UINT_MAX;
+    /** The share @p universe's fine stick is kept under: the pad's own, or
+     *  its twin line's when the same pad is seen twice (one identity), so
+     *  one physical stick is one share, never two (board Q253). */
+    quint32 fineSlot(quint32 universe) const;
+    /** m_fineNormX/Y from m_finePads. */
+    void combineFineSticks();
+    /** The tool's own sticks (board Q253): what the tool's pad pushes, kept
+     *  apart from the follow spot's (m_panNorm, m_tiltNorm, m_fineNormX/Y),
+     *  so another pad steering the spot beside a tool and the tool's pad
+     *  never write into each other. */
+    float m_toolPanNorm = 0.5f, m_toolTiltNorm = 0.5f;
+    float m_toolFineX = 0.5f, m_toolFineY = 0.5f;
+    void centreToolSticks();
+    /** Board Q253: a stick axis of the follow spot's that was deflected
+     *  when the spot stopped taking it (a tool's hold on its lights, its
+     *  pad becoming the tool's) moves nothing until it has been back to
+     *  centre once -- a stick held through the change never jumps the
+     *  spot. Coarse pan / tilt, and each pad's fine axes by its share
+     *  (fineSlot() << 1 | axis). */
+    bool m_panLatched = false, m_tiltLatched = false;
+    QSet<quint64> m_fineLatched;
+    /** Inside the follow spot's deadzone. */
+    bool spotStickCentred(float norm) const;
+    /** A follow spot stick axis read while the spot does not take it:
+     *  deflected, it is latched; centred, let go. */
+    void noteSpotAxis(quint32 universe, int role, bool pan, bool tilt, float norm);
+    /** The bound stick's reading, as the follow spot takes it (the latch
+     *  first). */
+    void takeSpotStick(bool pan, float norm);
+    /** The follow spot lets go of what @p universe's pad (UINT_MAX: every
+     *  pad) pushed and latches what was deflected (board Q253). @p stick:
+     *  the bound stick too. */
+    void zeroAndLatchSpot(quint32 universe, bool stick);
+    /** The lights the running tool works on now (board Q253): the venue
+     *  focus's call, Quick Focus's list, Focus This Cue's or Look's whole
+     *  cue or scenes, the walk's layer -- worked out again only when the
+     *  tool, its call, cue or layer changes (m_toolLightsKey), never every
+     *  tick. The follow spot's own lights likewise, by its scene (and
+     *  again every second, for a scene edited meanwhile). */
+    struct ToolLightsKey
+    {
+        int kind = 0;               ///< 0 none, 1 FocusSession, 2 RefineSession
+        int generation = 0;         ///< a session started again
+        int index = -1;             ///< the venue focus's call
+        int count = 0;              ///< its heads, or the cue's layers
+        quint32 id = UINT_MAX;      ///< Refine's cue
+        quint32 layer = UINT_MAX;   ///< the walk's layer
+        bool operator==(const ToolLightsKey &o) const
+        {
+            return kind == o.kind && generation == o.generation && index == o.index
+                   && count == o.count && id == o.id && layer == o.layer;
+        }
+    } m_toolLightsKey;
+    int m_toolGeneration = 0;
+    QSet<quint32> m_toolLights;
+    QSet<quint32> m_spotLights;
+    quint32 m_spotLightsScene = UINT_MAX;
+    int m_spotLightsTicks = 0;
+    /** The tool's name when it works on the follow spot's lights in scene
+     *  @p sceneId (empty: it does not, or no tool runs). @p tick: the
+     *  controller tick (the spot's own lights are looked at again now and
+     *  then). */
+    QString toolOnSpotLights(quint32 sceneId, quint32 targetId, bool tick);
+    /** The running tool's lights, targets and name, worked out again when
+     *  it changed (and with @p tick once a second); false with no tool. */
+    bool refreshToolSets(bool tick);
+    /** The stage targets the tool's live looks aim at (its calls' and
+     *  references', its cue's or layer's Aim looks): the follow spot
+     *  moving its subject @p targetId moves those lights (review of Q253). */
+    QSet<quint32> m_toolTargets;
+    int m_toolLightsTicks = 0;
+    /** toolName() as of the last change of the tool (not a tr() a tick). */
+    QString m_toolNameCached;
+    /** The hold the follow spot is under now (m_followStatus.heldBy as it
+     *  will be): from no hold to one, everything pushed on it is let go
+     *  and latched and it stops at once. */
+    void syncSpotHold(const QString &tool);
+    QString m_spotHeldBy;
+    /** A tool started or another pad took it: the follow spot lets go of
+     *  (and latches) what the tool's pad had pushed on it. */
+    void syncSpotToolPad();
+    bool m_spotSeenActive = false;
+    quint32 m_spotSeenOwner = UINT_MAX;
+    int m_spotSeenGeneration = 0;
+    /** Every pad's fine stick centred (a tool, a mode change, a hold). */
+    void centreFineSticks();
+    /** The follow spot lets go of what @p universe's pad left it (UINT_MAX:
+     *  every pad's): the stick, the fine stick, a facing push -- centred, so
+     *  nothing drifts on with no hand on it (review 0.4.10, H2). Called
+     *  when a pad loses the Follow spot job, and whenever the binding
+     *  changes (job, rebind, Bind by hand, unplug). @p stick: the bound
+     *  stick too; else only the fine stick and the facing push. */
+    void letGoOfFollowSpotInputs(quint32 universe, bool stick);
     /** The touchpad (Q170), read on the controller tick. */
     TouchpadGesture m_touch;
     /** A two-finger drag does one thing, chosen by its first move: 0
@@ -949,12 +1195,20 @@ private:
     void refreshPadFamily();
     /** The gamepad role of an input channel, from its device profile. */
     int controllerRole(quint32 universe, quint32 channel) const;
-    /** @p universe's input is a game controller's (a HID profile, a pad
-     *  kind, or any control with a gamepad role). */
-    bool isPadUniverse(quint32 universe) const;
+    /** The plugin's answer now, for the device on the patch's line. */
+    int liveControllerRole(quint32 universe, quint32 channel) const;
+    /** Each universe's roles by channel, learnt while its device is known
+     *  (controllerRole() reads them): a value delivered after the device
+     *  went is read with its own layout (round-6 review). */
+    static constexpr quint32 kRoleMapChannels = 128;
+    mutable QHash<quint32, QVector<int>> m_roleMaps;
+    void learnRoles(quint32 universe) const;
+    /** Learn @p universe's roles again now (UINT_MAX: every universe
+     *  learnt so far), from the device on its line now. */
+    void forgetRoles(quint32 universe);
     /** Focus mode's share of slotControllerInputChanged(). True if it took
-     *  the event. */
-    bool routeFocusInput(quint32 universe, quint32 channel, uchar value);
+     *  the event. @p knownRole: controllerRole() if already worked out. */
+    bool routeFocusInput(quint32 universe, quint32 channel, uchar value, int knownRole = -1);
     /** Centre Sticks on the controller patched to @p universe (View + LS):
      *  its plugin learns where its sticks rest once they are let go. */
     void centreSticks(quint32 universe);

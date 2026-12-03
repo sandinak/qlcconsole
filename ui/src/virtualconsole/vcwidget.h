@@ -436,6 +436,22 @@ public:
      */
     QSharedPointer<QLCInputSource> inputSource(quint8 id = 0) const;
 
+    /** The ids of every external input set (ControlOwners asks who listens). */
+    QList<quint8> inputSourceIds() const { return m_inputs.keys(); }
+
+    /** The inputs a widget keeps in its own sub-controls (a Speed Dial or XY
+     *  Pad preset, a Matrix custom control, a Frame page shortcut): they fire
+     *  and save through that struct's own source, so they are listed here by
+     *  (id, source) too. ControlOwners reads them. */
+    virtual QList<QPair<quint8, QSharedPointer<QLCInputSource> > > subInputSources() const
+    { return QList<QPair<quint8, QSharedPointer<QLCInputSource> > >(); }
+
+    /** Set (or clear, with a null @a source) input @a id everywhere it is
+     *  kept: setInputSource(), and the sub-control's own source. Move It Here
+     *  and its put-back use this. */
+    virtual void setSubInputSource(QSharedPointer<QLCInputSource> const& source, quint8 id)
+    { setInputSource(source, id); }
+
     /**
      * When cloning a widget on a multipage frame, this function
      * will remap the original input source to respond to a new
@@ -483,6 +499,21 @@ protected slots:
      * @param profileName the profile name
      */
     virtual void slotInputProfileChanged(quint32 universe, const QString& profileName);
+
+    /** The device input @p universe is patched to went away (phase R):
+     *  inputDeviceLost(). */
+    void slotInputDeviceDisconnected(quint32 universe);
+
+public:
+    /**
+     * The device behind input @p universe went away (unplugged, a pad
+     * asleep): whatever this widget holds from it behaves as if it were
+     * released, since that release will never come (phase R; operator
+     * rule: nothing surprises the operator live). A flash goes off; a
+     * fader forgets where it was, so the replugged one picks up. The
+     * default does nothing.
+     */
+    virtual void inputDeviceLost(quint32 universe);
 
 protected:
     QHash <quint8, QSharedPointer<QLCInputSource> > m_inputs;

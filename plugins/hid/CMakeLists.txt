@@ -22,11 +22,13 @@ add_library(${module_name} SHARED
 target_sources(${module_name} PRIVATE
     ../interfaces/qlcioplugin.cpp ../interfaces/qlcioplugin.h
     configurehid.cpp configurehid.h configurehid.ui
+    hidbackend.h
     gamepadlayout.cpp gamepadlayout.h
     hiddevice.cpp hiddevice.h
     hiddmxdevice.cpp hiddmxdevice.h
     hidjsdevice.cpp hidjsdevice.h
     hidprofile.cpp hidprofile.h
+    hidtrace.cpp hidtrace.h
     hidprofileeditor.cpp hidprofileeditor.h
     hidvirtualpad.cpp hidvirtualpad.h
     stickfilter.cpp stickfilter.h
@@ -53,6 +55,13 @@ if(UNIX AND NOT APPLE)
     target_include_directories(${module_name} PRIVATE
         linux
     )
+
+    # linux/hidapi.cpp enumerates through libudev. Unlinked, the plugin
+    # only worked as long as the app happened to load libudev first;
+    # hidrescan_test, the first program to link the plugin, failed to link.
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(LIBUDEV REQUIRED IMPORTED_TARGET libudev)
+    target_link_libraries(${module_name} PRIVATE PkgConfig::LIBUDEV)
 endif()
 
 if(APPLE)
@@ -106,9 +115,8 @@ install(TARGETS ${module_name}
     RUNTIME DESTINATION ${INSTALLROOT}/${PLUGINDIR}
 )
 
-# The GameController framework side (a pad's auto-off and wake), macOS only.
-if(APPLE)
-    if(NOT QLC_NO_TESTS)
-        add_subdirectory(test)
-    endif()
+# The scan and open threads (hidrescan_test), and on macOS the
+# GameController framework side (a pad's auto-off and wake).
+if(NOT QLC_NO_TESTS AND NOT WIN32)
+    add_subdirectory(test)
 endif()

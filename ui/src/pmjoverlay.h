@@ -8,12 +8,12 @@
   feedback back out. See docs/design/CONTROL_SURFACE_DESIGN.md, "P1 — PMJ overlay + LED".
 
   P1 slice 1: full role table registered (so every control lights up
-  sensibly and every press/turn is at least received by the engine), but only
-  the clearest global static-core actions are wired to real app behaviour so
-  far — Master fader to Grand Master, O to Blackout, Set to Blind. Page
-  switching, Select/Load/Param, and Transport are logged but not yet wired to
-  real selection/navigation — that is the next slice, once the app-side
-  selection APIs they need exist. Favorites (proposed Tap) is left unbound —
+  sensibly and every press/turn is at least received by the engine). Wired:
+  Master fader to Grand Master, O to Blackout, Set to Blind, Go and Back to
+  the Run tab's GO and Back (CueRunner::runTabCommand()), Select/Load, the
+  faders and Enc 1/2. The mode buttons only say which page is open (its lamp);
+  per-page jobs, Left/Right and the page arrows are the next slice.
+  Favorites (proposed Tap) is left unbound —
   the only "tap tempo" in the codebase today is Programming-tab-local, not
   the global static-core action the design doc means.
 
@@ -23,8 +23,10 @@
 #ifndef PMJOVERLAY_H
 #define PMJOVERLAY_H
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QHash>
 
 #include "controlsurface.h"
@@ -41,6 +43,13 @@ class PMJOverlay : public QObject
 public:
     /** id this device registers under with the engine. */
     static const QString deviceId;
+    /** The name of the PMJ's control on input @p channel ("Ch 3",
+     *  "Enc 2"); empty when the PMJ has none there. Who listens to a
+     *  control asks it (ControlOwners): the overlay hears these on any
+     *  universe patched with the PMJ Black 1 profile. */
+    static QString controlName(quint32 channel);
+    /** Every input channel the overlay acts on (a control with a job). */
+    static QList<quint32> controlChannels();
 
     /** @p app is used to reach ProgrammingManager (findChild) for
      *  ProgrammingManager::currentPaletteId() — the ground truth for "what
@@ -49,8 +58,17 @@ public:
     PMJOverlay(Doc *doc, ControlSurfaceEngine *engine, App *app, QObject *parent = nullptr);
     ~PMJOverlay() override;
 
+signals:
+    /** A fader or an encoder was refused (Operate): the words, as the footer shows them. */
+    void refused(const QString &why);
+
+public:
+    /** The last refusal's words (empty: none yet). */
+    QString lastRefusal() const { return m_lastRefusal; }
+
 private slots:
-    /** Doc::inputOutputMap()'s raw per-line input feed. Filtered to just the
+    /** Doc::inputOutputMap()'s per-line input feed, without this
+     *  computer's desk controls (showInputValueChanged()). Filtered to just the
      *  channel numbers this overlay knows (the PMJ's, from its profile) so it
      *  doesn't need to know which universe the board happens to be patched
      *  to. */
@@ -64,14 +82,26 @@ private slots:
     void slotBlackoutChanged(bool state);
     void slotOutputInhibitedChanged(bool state);
     void slotGrandMasterValueChanged(uchar value);
+    /** Go's or Back's lamp may have changed (a GO, a stop, a list or mode
+     *  change): once per turn of the event loop, the board repainted only
+     *  when one of the two did. */
+    void scheduleTransportLamps();
 
 private:
     void registerDevice();
+    /** Whether @a universe's input is patched with the PMJ Black 1 profile. */
+    bool isPmjUniverse(quint32 universe) const;
+    /** In Operate a fader or an encoder edits nothing (as the Encoder bank):
+     *  true when refused, with the words in the footer. */
+    bool refuseInOperate(bool encoder);
     /** Scan every universe's input patch for one whose profile matches
      *  deviceId, so LEDs can light up on connect without waiting for the
      *  user to press something first. Sets m_universe if found. */
     void findKnownUniverse();
     ControlSurface::State stateFor(const ControlSurface::Role &role) const;
+    /** Whether the show (a Control Map trigger, a VC widget...) has learned
+     *  PMJ control @a channel: then that is its job, not the overlay's. */
+    bool showOwns(quint32 channel) const;
     void sendLed(const ControlSurface::Control &control, int level);
 
     /** ProgrammingManager doesn't exist yet when PMJOverlay is constructed
@@ -123,10 +153,15 @@ private:
      *  faders and encoder pushes have none). */
     QHash<int, quint32> m_ledChannel;
 
-    /** Which page button (Role::Page index) is currently the active page.
-     *  -1 = none selected yet. Drives State::Selected on the page buttons;
-     *  real per-page behaviour is the next slice. */
-    int m_activePage = -1;
+    /** Which page button (Role::Page index) is the active page: Effects
+     *  (0) until another is pressed. Its lamp is lit (State::Active); real
+     *  per-page behaviour is the next slice. */
+    int m_activePage = 0;
+    bool m_transportQueued = false;
+    int m_transportLamps = -1;      ///< Go's and Back's states last painted
+    /** Go and Back held down (ControlSurface::Go / Back): a press is the
+     *  edge from 0, never a repeat of a held key. */
+    QSet<int> m_transportDown;
 
     /** The universe real PMJ input has actually been observed arriving on —
      *  learned from the first matching inputValueChanged, since the overlay
@@ -134,6 +169,9 @@ private:
      *  (and guessing a fixed one, e.g. 0, silently sends LED feedback nowhere
      *  if that guess is wrong). -1 = not yet known, LED sends are skipped. */
     int m_universe = -1;
+    QString m_lastRefusal;
+    QSet<int> m_warnedSecond;   // second boards already named
+    QElapsedTimer m_refusedAt[2];   // faders, encoders: each said once a second
 };
 
 #endif // PMJOVERLAY_H

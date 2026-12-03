@@ -45,7 +45,65 @@ private slots:
     void aKeyFiresInOperateNotInATextField();
     void aKeyIsArmedFromTheShowTreeAndTheRunTab();
     void thePanelAndMenuListKeys();
+    void theEmergencyStopLearnsOneButtonWithASecondPress();
+    void aStopThatCannotWorkIsFlaggedOnTheButtonAndTheRow();
+    void aStopOnAProfileFaderIsWarnedOnceAndOnlyOnItsOwnLine();
+    // CS3: the panel says what each control's light shows, so the rule can
+    // be read with no desk on the bench
+    void thePanelSaysWhatEachLightShows();
+    void thePanelSaysWhenAControlHasNoLight();
+    void anEncoderLearnStopsListeningWhenThePanelHides();
     void learnKeyShots();
+    void theSurfacesHubListsEveryPlace();
+    void eachSetUpLandsOnItsPlace();
+    void pmjRowMatchesExactProfileOnly();
+    void grandMasterSetUpOpensGrandMasterTab();
+    void grandMasterRowFollowsItsSetUp();
+    void unpatchedDeviceListedWithSetUp();
+    void outputDevicesAreNotControllers();
+    void virtualPortsAreNotControllers();
+    void otherDevicesRowHidesWhenNothingWaits();
+    void theSurfacesStatusFollowsTheShow();
+    void surfacesOffKeepsTheStop();
+    void surfacesShots();
+    // One job per control (Q297)
+    void aTriggerLearnRefusesAWidgetsControlAndMovesIt();
+    void aPmjControlIsRefusedWithNoMoveItHere();
+    void theEncoderLearnRefusesAndMoves();
+    void theInputPickersRefuseAndMove();
+    void aMoveInAPropertiesWindowWaitsForOk();
+    void theStopIsNeverTakenButCanTake();
+    void theHubListsControlsWithTwoJobs();
+    void collisionShots();
+    // Places for triggers (Q295, Q296, Q303)
+    void theLearnDialogOffersThePlace();
+    void theShowTreeLearnsWhereYouRightClicked();
+    void aGoLearnedFromTheTreeFiresInOperate();
+    void onlyTheSamePlaceIsRefused();
+    void aSteppingTriggerReopensAndSavesOnItsOwnControl();
+    void moveItHereLetsGoOfASubControlsOwnInput();
+    void theTableAndTheHubShowEachPlace();
+    void theLightFollowsWhatIsArmedNow();
+    void placeShots();
+    void theFiresColumnNeverCutsAName();
+    void cancelInTheCollisionBoxLeavesBothTriggers();
+    void theHubSaysAPlaceDeletedOrFromANewerVersion();
+    void moveItHereIsAllOrNothing();
+    void anEncoderPresetAsksWhoHasItsControls();
+    void anEncoderRefusalNamesEachOwnersControl();
+    void aMoveForEachPresetIsTakenOnOk();
+    void anEncoderLearnOnAnotherUniverseAsksForTheWholeBank();
+    // Phase F (CONTROL_SURFACES_EVAL §6): Back, the kind of control a Learn
+    // hears, and this computer's own owners (the pad, the app's keys)
+    void aListLearnsItsGoAndItsBack();
+    void goOnFaderRefused();
+    void latchingButtonSuggestsStartOnly();
+    void padRunButtonRefused();
+    void keyboardOwnerNamesTheShortcut();
+    void phaseFShots();
+    // Phase R (CONTROL_SURFACES_EVAL §6, §7): recovery
+    void hubSaysTheStopsDeviceIsMissing();
+    void recoveryShots();
 
 private:
     Scene *scene(const QString &name);

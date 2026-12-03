@@ -28,6 +28,7 @@ class ConnectionsTree_Test final : public QObject
 
 private slots:
     void theListTakesTheHeightNotTheHeader();
+    void theHintGivesWayBeforeRescan();
     void initTestCase();
     void cleanupTestCase();
     void init();
@@ -65,6 +66,9 @@ private slots:
     void anAbsentInputDeviceIsShownNotConnected();
     void aControllerSlotListsItsDevices();
     void testControllerOpensThePictureOnIt();
+    /** Controller jobs: two of one model told apart by their ports in
+     *  the Controller Test, each with its own jobs, saved on this computer. */
+    void testControllerJobsAreSetFromIt();
     void targetAliasIsShownOnTheRow();
 
     /* Default expansion and its memory */
@@ -91,6 +95,9 @@ private slots:
     void aRefreshKeepsTheSelectionAndThePlace();
     void noRefreshUnderAnOpenMenu();
     void bulkRetargetNumbersPortsUpwardAndIsOneUndoStep();
+    /** Unpatching the stop's input, then Cancel on the warning: the patch and
+     *  the previous undo step are both kept (PatchUndo holds one step). */
+    void cancelledUnpatchKeepsThePreviousUndoStep();
     /** Two universes may share a NIC, but not a node port. */
     void twoUniversesCannotTargetTheSameNodePort();
 
@@ -156,12 +163,19 @@ private slots:
        second filled in; Art-Net, sACN and a USB widget each show their own
        settings in it; OK is one undo step, Cancel changes nothing. */
     void doubleClickingAUniverseOpensNoWindow();
+    void aUniverseOpensItsOwnPatchList();
+    void theMapColoursChannelsByKindAndValue();
+    void testModeSetsChannelsFromTheMap();
+    void theMapHoverNamesFixtureModeAndChannel();
     void aUniversesMenuHasNoEditConnection();
     void byUniverseOutputSaysWhereEachProtocolGoes();
     void aTargetsNameDoesNotOutliveIt();
     void theUniverseGridSaysTheAddressUnderThePointer();
     void aWledNotSetUpSaysWhyOnItsUniverse();
     void connectionEditorPatchesANewArtNetUniverse();
+    /** Review of c54477406 (independent), V5: red */
+    void r21r_editorLineChangeSendsNothingToTheDefault();
+    void r21r_editorLineChangeSendsNoClosingFrameToTheDefault();
     void connectionEditorOpensFilledInForAPatchedUniverse();
     void connectionEditorSetsSacnSettings();
     void connectionEditorPatchesAUsbWidget();
@@ -185,6 +199,9 @@ private slots:
     void byUniverseShowsTheSelectedUniversesSettings();
     void byUniverseCellsEditThePatch();
     void byUniverseShots();
+    /** With QLC_SHOT_DIR: the controller's right-click menu and the
+     *  Controller Test on it (two of one model), at three sizes. */
+    void controllerJobsShots();
 
 private:
     Doc *m_doc;

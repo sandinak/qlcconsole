@@ -23,6 +23,8 @@
 #include <QWidget>
 #include <QIcon>
 
+#include "qlcui_export.h"
+
 class InputOutputPatchEditor;
 class QListWidgetItem;
 class QListWidget;
@@ -43,7 +45,7 @@ class Doc;
  * @{
  */
 
-class InputOutputManager final : public QWidget
+class QLC_UI_EXPORT InputOutputManager final : public QWidget
 {
     Q_OBJECT
     Q_DISABLE_COPY(InputOutputManager)
@@ -67,6 +69,9 @@ public:
 
     /** Devices, with the Show control & sync branch picked. */
     void showShowControlPage();
+    /** Connections ▸ Devices with one show-control section shown
+     *  ("surfaces": Control surfaces). */
+    void showShowControlSection(const QString &key);
 
     /** Hand the page the App's show-control listener (created after this). */
     void setShowControlListener(class ShowControlListener *listener);
@@ -74,6 +79,10 @@ public:
     /** Match the main window's icon/text display preference
      *  (workspace/tabLabelMode) — mirrors Monitor::applyToolbarLabelMode(). */
     void applyToolbarLabelMode();
+
+signals:
+    /** Control surfaces ▸ Virtual console widgets ▸ Set up…: show the tab. */
+    void virtualConsoleRequested();
 
 private:
     static InputOutputManager* s_instance;

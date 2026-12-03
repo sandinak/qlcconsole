@@ -1,12 +1,23 @@
 name: QLCplus Github Actions CI Build
 
 on:
+  # Board Q255 (2026-11-16): only main, trains and ci/** run on push. Feature
+  # branches are covered by the gate pool (Mac + Linux); a branch that needs
+  # Windows is pushed as ci/<name>. Every pushed branch used to start a full
+  # run, and ~20 runs for already-merged branches queued ahead of a train.
   push:
+    branches: [main, 'train/**', 'ci/**']
   pull_request:
   # Lets a run be started from the Actions tab / `gh workflow run` without
   # having to invent a commit. This workflow sat unregistered with GitHub for
   # weeks; being able to fire it on demand makes that state easy to spot.
   workflow_dispatch:
+
+# A newer push to the same train or ci/ branch replaces its queued or running
+# run; main's runs are never cancelled (each main SHA keeps its own result).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build-linux:
@@ -127,6 +138,13 @@ jobs:
 
       - name: Install python-lxml for fixtures-tool # with the now-registered aqt python
         run: pip install lxml
+
+      # The web editor's tests (engine/test/webeditor) run the page's code
+      # under node: 20 or later (webeditor/README.md).
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
 
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@v1.2
@@ -315,6 +333,19 @@ jobs:
           submodules: false
           # APPVERSION counts commits since the fork point.
           fetch-depth: 0
+
+      # The web editor's tests (engine/test/webeditor) run the page's code
+      # under node 20+. MSYS2's shell does not see the Windows PATH, so the
+      # test is told where node is (QLC_NODE).
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Tell the tests where node is
+        shell: pwsh
+        run: |
+          "QLC_NODE=$((Get-Command node).Source)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Install MSYS2 (UCRT64) and dependencies
         uses: msys2/setup-msys2@v2
@@ -672,6 +703,13 @@ jobs:
           # whatever python brew actually has, and never fail the build on it.
           brew link --overwrite --force python3 2>/dev/null || true
     
+      # The web editor's tests (engine/test/webeditor) run the page's code
+      # under node: 20 or later (webeditor/README.md).
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:

@@ -41,12 +41,79 @@ A **cue list** is a chase (a chaser). Its steps are the **cues**.
   where GO, Back, Stop and LOAD are.
 - **GO** is ⌘↩ and **Back** ⌘⇧↩, in every window, and in
   **Control** → GO / Back (Main Cue List).
+- **Back** on the first cue a list plays (or the first one not skipped)
+  leaves that cue on stage and the list playing: there is no cue before
+  it, and the line says *cue 1 is the first: it stays*. A GO already
+  waiting for the beat still plays.
+- Editing a list while it runs — a cue deleted, recorded or pasted before
+  the one on stage — leaves the cue on stage where it is; the next GO
+  plays the cue after it. A cue LOADed on standby stays the one loaded.
+- Deleting the cue that is on stage holds its light as it is: the Run tab
+  and the phone's Run page say *A deleted cue — held until GO*, the cue
+  now in its place is **NEXT**, and GO plays it. **Back** plays the cue
+  before it (the deleted cue was the first: it stays until GO). **Undo**
+  brings the cue back as the one running.
+- Hits armed right now are buttons under GO: see
+  [Fire it from the Run tab](show-tree.md).
 - From a game controller: [Pad Run](#go-from-the-game-controller-pad-run).
 - A **Virtual Console cue list** shows a **Cue** column beside the step
   number and a **Next:** line under its list — the cue, its name and its
   note.
+- Two GOs a moment apart play one cue: [Two GOs at once](#two-gos-at-once).
+
+## Two GOs at once
+
+When more than one person can GO — a student on the laptop calling the
+script, you on the pad, someone on the phone's Run page — two GOs can land
+a moment apart, and the second would skip a cue. The **double-GO guard**
+stops that: on one cue list, a GO that comes within **1.0 s** of a GO that
+played is **held**. The first plays; the second does nothing.
+
+- It doesn't matter where either came from: ⌘↩, the Run tab's GO or
+  Space, the calling script's GO, the pad, the phone, a Virtual Console
+  cue list or Cue Runner, the Control Map, OSC or MSC — or the same one
+  twice (a double press).
+- **Back**, **Sub GO**, **Sub Back** and **Stop** are held the same way: a
+  Back right after a GO is held, and so is a GO right after a Back.
+- **Emergency stop** (All Off: the pad's four, the phone's) and
+  **Blackout** are **never** held. After an emergency stop the next GO
+  plays at once.
+- Pause / Resume and LOAD aren't held, and nor is the **Show** tab's Play:
+  it plays and pauses a timeline, and a second press there is Pause.
+- A Virtual Console button's step or cue list on a plain chaser (one that
+  isn't a Show Tree cue list) is held the same way.
+- A held GO doesn't count as a GO for anything: it never lets go of the
+  emergency stop's hold on **Show only** fixtures. The first GO after an
+  emergency stop plays (and lets go of it).
+- Each cue list has its own guard: a GO on the main list doesn't hold a
+  GO on a parallel list.
+- A list following timecode GOs at its cues' times; those are never held.
+
+Every surface says the same thing at the same moment, naming whose GO
+was taken:
+
+> Second GO held: Laptop's GO took it 0.4 s ago
+
+It shows under the header of the **Run** tab, in the footer's **Next:**
+chip, on the phone's Run page (which buzzes too), and on the pad: one long
+rumble, and the words aloud when the voice is on. It stays a few seconds.
+
+Set the time in **Settings ▸ General ▸ Show Controls ▸ Double-GO guard**
+(up to 5 s, in tenths). **Off** (0) turns it off. It belongs to this
+computer, not the show.
 
 ## GO from the game controller (Pad Run)
+
+> **Windows: not yet.** On Windows Pad Run, the pad's focus, walk and
+> follow spot are off. The emergency stop (LB + RB + LT + RT) works on every
+> pad, in every state, whatever its role. The pad does not arm or run cues,
+> start the venue focus (LT + Menu), walk the show or Quiet Refine, or move
+> the follow spot: each press says *Running the show from a controller is
+> macOS/Linux for now.* on the footer's chip. Controls you bind yourself in
+> the Control Map or the Virtual Console still work from the pad (there is
+> no Run map there to keep a trigger off). The focus,
+> walk and follow spot tools on the screen, by mouse and keyboard, work as
+> everywhere. A Windows check on the bench comes first.
 
 Stand anywhere with an Xbox, DualShock 4 or DualSense controller and run
 the show from it. The controller has two **roles**:
@@ -71,6 +138,7 @@ the pad's own light all show the same state, from one place in the app:
 | Armed | **Pad: ARMED** | orange | orange; blinks green while a cue fades |
 | After the emergency stop | **Pad: STOPPED** | red | red |
 | Walking | **Pad: Walk** | none | the walk's |
+| A venue focus cue's calls (below) | **Pad: FOCUS** | blue | blue |
 | A tool has the pad | **Pad: Venue Focus**, … | none | the tool's |
 
 **The rules.** They hold for every control, and anything added later keeps
@@ -89,8 +157,8 @@ them:
 4. **The right trigger is the hit.** Armed, pull **RT** (R2) on its own:
    with LT or a bumper down it is no hit (that is the emergency stop in
    the making).
-5. **The emergency stop is all four:** LB + RB + LT + RT, in the Run
-   role whatever the pad is doing: armed or not, walking, or with a tool
+5. **The emergency stop is all four:** LB + RB + LT + RT, on every pad in
+   either role (Run or Tools) whatever the pad is doing: armed or not, walking, or with a tool
    on the laptop holding it. Only the Controller Test window stops it
    (nothing pressed there runs the show).
 
@@ -105,12 +173,17 @@ them:
 | **Emergency stop**: everything off | LB + RB + LT + RT | L1 + R1 + L2 + R2 |
 | Say the list and what's on standby | RS click | R3 |
 | Walk the show (below), not while armed | Menu | Options |
-| Switch the role: Tools / Run | hold View + Menu 1 s | hold Create + Options 1 s |
+| Start a waiting **venue focus cue** (below), and finish it | armed, hold LT + Menu (a pad with Focus and no Run cues: LT + Menu) | armed, hold L2 + Options (a Focus-only pad: L2 + Options) |
+| Switch the role: Tools / Run | on the computer: the Run tab's **Pad:** button (held View + Menu only says so) | the same (held Create + Options only says so) |
 
+- **One hold, one change.** Once LB + RB have armed, disarmed or been
+  refused, holding them on changes nothing more: let go of both to use
+  the chord again. Letting go of one bumper and pressing it again is not
+  a new hold: the footer says *Let go of both bumpers, then hold LB and
+  RB again.*
 - **Armed stays armed.** The arm drops only on the LB + RB hold, or with
   no button of the Run map at all: the role is switched (the Run tab's
-  **Pad:** button, or on the pad by holding View + Menu for a second: two
-  buttons, never one), a tool started on the laptop takes the pad, the
+  **Pad:** button, on the computer), a tool started on the laptop takes the pad, the
   controller disconnects, or the emergency stop goes.
   Each of those says so on the footer's Pad chip ("Disarmed: the
   controller went away.").
@@ -118,12 +191,24 @@ them:
   alone, the safety only brushed, or the right trigger in its place does
   nothing, and the Pad chip says what it needs ("GO is LT held and A.").
 - **The emergency stop** stops everything that plays (the same as ALL
-  OFF), in the Run role whatever the pad is doing. The arm drops, and the
+  OFF), in the Run role whatever the pad is doing, and then puts every
+  fixture at rest as **Stop all** does: a fogger, a hazer or a WLED effect
+  stops too, whether it is marked Show only or not (pan and tilt stay
+  where they are). A Quick focus, Venue focus, Focus this cue or walk
+  running then ends with it, and what it had not saved is put back. The arm drops, and the
   button, the frame, the chip and the pad's light turn red (**Pad:
-  STOPPED**), over a walk or a tool too, until you arm again or any run
-  command goes through from anywhere: a GO, Back or Stop from the laptop,
-  the phone page or OSC, or an ALL OFF from another route (the pad's own
-  four again leave it red). There is no "stop the list" on the pad:
+  STOPPED**), over a walk or a tool too. An ALL OFF from anywhere else
+  (the laptop, the phone page, OSC or MSC) does the same: the pad turns
+  red, buzzes three times and says so, and a focus or walk it was armed
+  beside never arms it again. It stays red until the footer's **held:
+  emergency stop** ends -- the two go together: a GO that drives the show
+  again from anywhere (the laptop, the phone page, OSC, MSC, a VC Cue
+  List) or switching into Operate. A cue reached by timecode, a Load, a
+  Reset, another ALL OFF or switching the role off and on does not end
+  it. You can arm again (LB + RB) while it is held: the pad then reads
+  **Pad: ARMED · held: LT + A brings the show back**, and your LT + A
+  brings it back. Until then no pad starts a venue focus. There is no
+  "stop the list" on the pad:
   stop a list on the Run tab.
 - **A pad with no light buzzes instead.** Two short buzzes: armed. One
   long: disarmed. Three long: the emergency stop. An Xbox pad's light
@@ -131,7 +216,9 @@ them:
 - **GO is confirmed on the pad.** A GO gives a short buzz and turns the
   light green; it blinks green and orange for as long as the cue fades,
   then goes back to steady orange. A long buzz means there was nothing to
-  play, and the laptop says so if the voice is on.
+  play, and the laptop says so if the voice is on — or that a GO was
+  [held](#two-gos-at-once): the pad's own, or anyone's, a moment after
+  another GO; the footer's Next chip names whose GO played.
 - **An unarmed press does nothing.** The voice says "Not armed: hold LB
   and RB.", and the footer's Pad chip shows it for a few seconds, also
   with feedback set to lights only.
@@ -142,13 +229,39 @@ them:
   more than one list). The pick is saved with the show. The pad cannot
   change it: sight unseen, a wrong list is too easy. RS says which list
   it is.
-- **Nothing on the pad leaves Run** but holding View + Menu for a second
-  (below). Menu walks the show and Menu again comes back, still in Run.
+- **Nothing on the pad leaves Run.** Run / Tools is switched on the
+  computer, with the Run tab's **Pad:** button (below). Menu walks the
+  show and Menu again comes back, still in Run.
+- **Venue focus from the pad: Pad: FOCUS.** With a [venue focus
+  cue](focus-calls.md#a-venue-focus-cue-pre-show) waiting, armed, hold
+  **LT** and press **Menu**: the calls begin and the pad is in **FOCUS**
+  (blue on the button, the frame, the chip and the light bar) — not armed
+  and not disarmed. Menu alone, armed, does nothing to the focus; not
+  armed, the start is refused ("Not armed. To start the venue focus, hold
+  LB and RB to arm, then LT + Menu."). In FOCUS the focus has the pad
+  (sticks, bumpers, triggers, A, B, …, as in Focus mode), no cue plays
+  from the pad, and the emergency stop (all four) still stops. Hold LT +
+  Menu again to finish (a Menu tap, or RT past the last call, only says
+  so; in FOCUS, LT steps back a call when you let it go, and not at all
+  when Menu was pressed with it, so the chord never moves the focus): the laptop asks about anything unsaved and the pad is **ARMED**
+  again. The list stays on the focus cue (**Venue focus done: LT + A for
+  the next cue**) until LT + A or GO on the laptop moves it on; ending
+  the focus never moves the list, from the pad or the laptop. A focus
+  started on the laptop while armed is FOCUS too and comes back ARMED.
+  The controller going away mid-focus: back not armed. With two pads, a
+  pad with Focus and not Run cues starts it with **LT + Menu**, no arm,
+  and the pad that runs cues stays armed with nothing playing from it
+  until the focus ends (**Pad: FOCUS** names the focus pad): see
+  [Controller jobs](gamepad-remote.md#controller-jobs-more-than-one-controller).
   While armed, Menu does nothing ("Armed. To walk, disarm first: hold LB
   and RB."): armed, the pad is the cue map and nothing else.
 - **Two pads.** The pad that armed is the one whose presses count; another
-  pad's GO is refused ("Another controller is armed.") and it cannot
-  disarm the first.
+  pad's GO is refused and named ("DualSense (…77:93) is running cues.")
+  and it cannot disarm the first. With two pads or more the **Pad: ARMED**
+  chip names the pad that armed, and only its light shows the arm. Each
+  pad's jobs (Run cues, Follow spot, Focus) are set in Connections ▸
+  right-click the controller ▸ **Test Controller and Jobs…**: see
+  [Controller jobs](gamepad-remote.md#controller-jobs-more-than-one-controller).
 - **The same buttons on every pad.** The map goes by button, not by
   channel, so a [controller slot](other-improvements.md#one-input-whichever-controller-is-here) that finds a
   DualSense in place of the Xbox pad keeps it.
@@ -158,7 +271,8 @@ them:
   takes the controller until it ends, and the arm drops with it. The Run tab's button and the footer
   name it meanwhile (**Pad: Venue Focus**, **Pad: Focus This Cue**). In the Run role, View + Menu doesn't
   start Focus mode, and Menu alone walks the show (below). A focus-call
-  cue's Start (Menu) still begins its calls.
+  cue's calls begin with **LT + Menu**, armed (in the Tools role, Start
+  (Menu)).
 - The sticks stay the follow spot's in either role. While a follow spot
   plays, the right stick is its fine stick and **D-pad Up / Down** step its
   speed ([How fast, and how fine](stage-targets.md#how-fast-and-how-fine)).
@@ -177,12 +291,15 @@ Use it to call a one-shot, say a breathe, off a hit in a cue.
   too (**Pad: ARMED · Hit ▸ Breathe**; for the few seconds the chip says
   what a press could not do, that takes its place). When the hit is on, the next pull
   lets it go: **Hit ▸ Breathe off**. Two or more taking turns show which
-  one the next pull fires: **Hit ▸ Red (1 of 2)**. The phone Run page
+  one the next pull fires: **Hit ▸ Red (1 of 2)**. Each new set of hits (a
+  cue with different hits, or going back to a cue) starts at 1 of n. The phone Run page
   shows the same line under its ARMED banner while its controller is
   armed. With no hit to fire (none armed here, or Design) nothing is
   shown.
 - The voice says its name ("Breathe."). Press again and it lets go
-  ("Breathe off."); a one-shot that has finished plays again.
+  ("Breathe off."). A one-shot (an effect that runs once) lets go by itself when
+  its run ends: the cue's own levels come back, the line reads **Hit ▸ Breathe**
+  again, and the next pull plays it afresh. Only a toggle hit reads **off**.
 - Two or more hits at the narrowest place take turns, one a press. The
   console's controller and the phone page's share the turn, so the hit
   each names is the one it fires.
@@ -220,22 +337,36 @@ held (two fingers still zoom and focus).
 
 decided (can change): swipes need no arm: they preview and walk, never GO.
 
-### Switch roles from the pad
+### Switch roles: on the computer
 
-Hold **View + Menu** (Create + Options) for a second and the controller
-changes role: Tools to Run, or Run to Tools. The voice says which
-("Run role. Hold LB and RB to arm." / "Tools role.") and the Run tab's
-**Pad:** button follows. Neither button does anything alone, and any third
-button pressed during the hold cancels it, so a knocked pad cannot take the
-show. In Tools, View + Menu released before the second is still Focus mode,
-now on its release. Not while a tool (Focus mode, Focus this cue) has the
-pad: end it first.
+Run / Tools is switched on the computer, with the Run tab's **Pad:**
+button; the voice says which ("Run role. Hold LB and RB to arm." / "Run
+role off."). The pad does not switch it. Holding **View + Menu** (Create +
+Options) for a second does nothing to the role or the arm; the voice and
+the footer's Pad chip say *Run / Tools is switched on the computer: the
+Run tab's Pad: button* (in Tools too). In Tools, a tap of View + Menu
+(let go before the second) is still Focus mode, on its release.
+
+decided (board Q251, 2026-11-16): the pad's hold is gone because holding
+Create + Options puts a wired PlayStation clone into its Xbox mode: the
+pad drops off USB and comes back as another device, mid-show. (can
+change: a Run / Tools switch as a step of the show, like a venue focus
+cue, is a TODO candidate.)
 
 decided (2026-11-14, the operator's rules): the bumpers are the mode only
 (the arm a latch on the two of them, never a button held); the left
 trigger is the one safety for GO, Back, Sub GO and Sub Back; the right
 trigger is the armed hit; the pad has an emergency stop and no "stop the
 list"; the pad never picks the list. A hold of 1 s is the role chord.
+
+**No show trigger on a pad button** (board Q324). The pad's buttons and
+triggers are its Run map, so **Learn Trigger…** (and the emergency stop's
+Learn) refuses one, naming what it does on the pad: *Channel 7 already does
+Cross on the pad: GO with L2 held (the pad's Run map).* A trigger there
+would fire on one press, without the arm and the safety. Hits fire from the
+right trigger by their place; for a GO or Back on a button of its own, use
+a MIDI or OSC control or a computer key ([Control
+surfaces](control-surfaces.md#the-control-map)).
 
 ### Walk the show from the stage
 
@@ -313,7 +444,11 @@ View + B (or undo on the laptop) puts the light back.
   is refused, and the voice says to keep it (A) or go back (B) first.
 - **In Operate** the walk follows the quiet Refine rules. Only the
   running cue can be walked, GO moves it, nothing blinks or dims, and solo
-  is refused.
+  is refused. If the cue on stage was deleted (its light held until GO),
+  there is no cue to walk: Menu says so, and that a cue has to play
+  first. With nothing running, Menu says the same way round: a GO from
+  the pad needs the arm and an armed pad does not walk, so GO on the
+  laptop (or arm, GO and disarm), then press Menu.
 - **No GO while walking**, and no arm. Menu first, then arm (hold LB + RB) and hold LT + A.
 - A focus-call cue that is armed still takes Menu to begin its calls.
   When the laptop then asks "Still at *venue*?", **hold A** for a second
@@ -377,29 +512,48 @@ button to **Pad: Run**. Connect one pad at a time, and check that
    Pull again: it lets go ("… off."). Still armed.
 8. Hold **LB + RB** for half a second. *Expected:* one long buzz; **Pad:
    Run**; the frame and the orange are gone everywhere; the light bar goes
-   back to its own colour.
+   back to its own colour. Look at all four edges of the Run tab: **the
+   frame round the Run tab disappears at the same moment** as the button
+   and the chip change, with no orange line left at any edge (and none
+   left after you move the mouse over it or switch tabs and back). Do the
+   same after the emergency stop's red (step 9, then disarm) and after a
+   venue focus's blue ends.
 9. Arm again. Press and hold all four: **LB + RB + LT + RT** (the bumpers
    first). *Expected:* everything stops; three long buzzes; the button,
    the frame, the chip and the light bar are red, **Pad: STOPPED**. LT + A
    does nothing. Arm again (LB + RB): orange, and LT + A plays.
 10. On the laptop, pick the Pre-show list in the Run tab's list box.
     Press RS: the voice names Pre-show. Hold LT + A.
-    *Expected:* the focus-call cue arms ("Venue focus ready. Press Start
-    to begin."); nothing steps. Disarm (LB + RB).
-11. Press **Menu** (Options). *Expected:* the focus calls begin and the
-    laptop asks "Still at *venue*?" and the voice says to hold A. Tap A
-    once. *Expected:* nothing is answered (the voice says to hold A).
-    Then hold **A** (Cross) for a second. *Expected:* a short buzz, "Still
-    at *venue*.", and the first call begins. (With no venue applied, answer
-    on the laptop.) Press Menu again to leave the calls.
-12. Hold **View + Menu** (Create + Options) for a second. *Expected:* the
-    voice says "Tools role." and the button says **Pad: Tools**. Hold them
-    again: "Run role. …" and **Pad: Run**.
-13. Start the same hold and press A before the second is up. *Expected:*
-    the role does not change.
+    *Expected:* the focus-call cue arms ("Venue focus ready. Hold LT and
+    press Menu to begin."); nothing steps. The Run tab says *waiting for
+    the controller*.
+11. Still armed, press **Menu** alone. *Expected:* nothing starts; the
+    Pad chip says *LT + Menu starts the venue focus*. Disarm (LB + RB)
+    and hold **LT** and press **Menu**. *Expected:* refused: *Not armed.
+    To start the venue focus, hold LB and RB to arm, then LT + Menu.* Arm
+    again and hold **LT** and press **Menu**. *Expected:* the calls
+    begin, **Pad: FOCUS** in blue on the button, the frame, the chip and
+    the light bar, and the laptop asks "Still at *venue*?" with the voice
+    saying to hold A. Tap A once. *Expected:* nothing is answered. Hold
+    **A** (Cross) for a second. *Expected:* a short buzz, "Still at
+    *venue*.", and the first call begins. (With no venue applied, answer
+    on the laptop.) In FOCUS, press LT + A: nothing plays. Hold LT and
+    press Menu to finish: **Pad: ARMED** again, and the list is still on
+    the focus cue (*Venue focus done: LT + A for the next cue*).
+12. Arm, then hold **View + Menu** (Create + Options) for two seconds.
+    *Expected:* still **Pad: ARMED**; the chip and the voice say *Run /
+    Tools is switched on the computer: the Run tab's Pad: button*. On a
+    wired PlayStation clone: the pad stays connected (no new device in
+    the Controller Test, its light and buzz still work). Disarm. Click the
+    Run tab's **Pad:** button: **Pad: Tools**; hold View + Menu again:
+    still Tools, the chip shows the same words. Tap View + Menu (let go
+    at once): Focus mode opens. Close it, click **Pad:** for Run.
+13. On a wired PlayStation clone, tap View + Menu (Create + Options) ten
+    times in Tools. *Expected:* Focus mode each time, and the pad never
+    drops off USB. If it does, note how long the tap was.
 14. In Run, not armed, press every button once, then hold each for two
     seconds, as in step 6. *Expected:* never armed, and the Run tab's
-    button never reads **Pad: Tools**; only View + Menu held leaves Run.
+    button never reads **Pad: Tools**: nothing on the pad leaves Run.
     (Menu walks: Menu again comes back.)
 15. Arm, then unplug the pad (or switch it off). *Expected:* **Pad: Run**
     and the chip says **Disarmed: the controller went away.** Plug it in:
@@ -504,6 +658,45 @@ One level only: a sub-cue's own chase steps run on their own timing.
 | **RESET** | Stops the list and forgets what's on standby. |
 | **ALL OFF** | Stops everything that's running — the panic button. |
 
+## After a crash
+
+If qlcconsole stops in the middle of a show without closing it — a crash,
+a force-quit, the battery or the power — open the same show again (with
+**Open the Last Show at Start** in Settings ▸ General it opens by itself)
+and switch to **Operate**. The **Run** tab says where the show was:
+
+> The show was at cue 2.3.1 (Main) when it stopped. Load it?
+
+- **Load as Standby** LOADs that cue: it waits on **▷ STANDBY**, nothing
+  plays and the stage stays as it is. The next **GO** (the button, Space,
+  ⌘↩, the pad) plays it, and the show goes on from there.
+- **Dismiss** forgets it: GO starts from the cue on standby as usual.
+- A GO before either (starting again from the top, say) takes the offer
+  away: it would undo what you just did.
+- Several lists running (Main and a parallel list) are named together,
+  and **Load as Standby** LOADs each of them.
+- It is the cue, not how far through its [sub-cues](#sub-cues) it had
+  got: GO plays the cue as GO from the cue before would (its first
+  sub-cue), then **Sub GO** on to where you were.
+
+Nothing is ever played by itself: the offer only LOADs, and only from the
+Run tab. The pad and the phone's Run page don't show it or accept it — once
+it is loaded they show the cue on standby like any other.
+
+It is offered only when the app ended without closing the show, and only
+in Operate. After a normal quit, **File ▸ New** or opening another show
+there is nothing to offer. A cue deleted since (an older copy of the show,
+an edit) is never loaded, even when another cue has its number now: the
+Run tab says *…but that cue is no longer in the show: nothing to load.*
+
+What it keeps: on each GO, Back, Stop, Reset and All Off in Operate (never
+per frame), the show's file and the cue each list is on, in
+`resume-cue.json` in your user folder (beside the untitled show's autosave;
+`~/Library/Application Support/qlcconsole` on a Mac). Never in the show
+file. A show that has never been saved isn't kept: it has no file to find
+it by. A recovered autosave of the show counts as the show: open it with
+**Recover** and the offer follows.
+
 ## OSC — QLab's Network cue
 
 1. **Connections → Devices → OSC in**: tick **Listen for OSC
@@ -535,6 +728,11 @@ given as an argument can be a number or text; a float is read to the
 digits it holds (4.2, not 4.199999809).
 
 ## MIDI Show Control — QLab's MIDI cue
+
+> **Windows: not yet.** On Windows, MIDI Show Control in and MIDI timecode in
+> are refused (the page says *Running the show from a controller is
+> macOS/Linux for now.*). ALL OFF and STOP from MSC still work. Art-Net and
+> LTC timecode, and OSC, are not affected.
 
 1. **Connections**: patch the MIDI port QLab sends on as an **input** of any
    universe (the same as for MIDI timecode).
@@ -610,8 +808,8 @@ apply.
    `companion-module` directory (run `npm install` in it once). Add a
    connection of type **qlcconsole**, enter the computer's address and the
    port (9999).
-4. Presets: **Run the show** (GO showing the next cue, Back, Stop, Sub GO,
-   Hold, Blackout, now/mode displays), **Hits** and **Dials**. Drag them onto
+4. Presets: **Run the show** (GO showing the next cue, Back, Stop, **ALL OFF
+   (hold 1 s)**, Sub GO, Hold, Blackout, now/mode displays), **Hits** and **Dials**. Drag them onto
    keys or dials.
 
 It is for the show network: web access is plain http, so keep it off a
@@ -623,12 +821,18 @@ module (decided: can change); use it with the show's PIN instead.
 - **GO, Back, Stop, Sub GO, Hold/Resume, GO a cue** (a cue number on the
   main list or a numbered list) are run commands by the web route, so a GO
   holds the Design previews exactly as from the keys. Refused while **Allow
-  GO** is off, and until the PIN is given.
+  GO** is off, and -- all but **Stop** -- until the PIN is given. **Stop**
+  needs no PIN: a locked Companion or phone can always stop the list.
 - **Hits.** A key fires the hit as a Virtual Console button does: only a hit
   that is armed, the **narrowest** armed place wins, and only in Operate;
   press again to let it go. There are 32 numbered hit keys and one that
   fires "the armed hit". A key lights red while its hit is on and blue
   while it is armed.
+- **ALL OFF** (the **ALL OFF (hold 1 s)** key) stops everything, in any mode,
+  even with Allow GO off, and needs no PIN (Companion without the PIN, or
+  with a wrong one, still stops the show). It
+  needs the key held for one second so a brush does not stop the show, and it
+  is on no dial. See [Control surfaces](control-surfaces.md#the-emergency-stop).
 - **Blackout** toggles, and shows red while it is on.
 - **Dials.** Turn a **group master** dial to move it (5 percent a click, set
   in the connection), press it to go to full, press again to go to 0. The

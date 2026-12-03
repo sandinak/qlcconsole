@@ -27,6 +27,7 @@
 #include <QList>
 #include <QMap>
 #include <QSet>
+#include <QPointF>
 
 #include "qlcengine_export.h"
 #include "universe.h"
@@ -35,6 +36,7 @@ class QXmlStreamReader;
 class QXmlStreamWriter;
 class QTimer;
 class Doc;
+class MonitorProperties;
 
 /** @addtogroup engine Engine
  * @{
@@ -103,6 +105,49 @@ public:
         { return universe == o.universe && from == o.from && to == o.to; }
     };
 
+    /** A venue made from another show (docs/design/VENUE_FROM_SHOW.md): the
+     *  one universe its house rig is on, the file it came from, what that
+     *  file sent its fixtures' universe to, and its groups not matched to
+     *  one of the show's yet. Unset for every other venue. */
+    struct Room
+    {
+        quint32 universe = UINT_MAX;    //!< zero-based; UINT_MAX: none
+        QString from;                   //!< the file's name
+        QList<Universe::OfflinePatch> imported;
+        /** The other show's groups, held by their own name (group stays
+         *  UINT_MAX): they fill nothing until matched. */
+        QList<Fill> groups;
+        bool isSet() const { return universe != UINT_MAX; }
+    };
+
+    /** Where a room made from another show is lined up under the show
+     *  (docs/design/VENUE_ROLES_DATUM.md section 2): its centre line and its
+     *  drape line, in the room file's own plot coordinates (millimetres,
+     *  the ones its house rig's places are kept in). Applied, the room is
+     *  moved so its centre line is on the show's and its drape on the show's
+     *  upstage line; the show's rig never moves. Unset: not lined up (the
+     *  house rig stands where the room file had it, as before). */
+    struct Datum
+    {
+        bool set = false;
+        qint64 centreX = 0;         //!< mm, across (+ stage left)
+        qint64 drape = 0;           //!< mm, up/down stage (+ downstage)
+        /** What the drape line was taken from ("Cyclorama 2"): said on the
+         *  venue page. Empty: not known. */
+        QString piece;
+        /** How far downstage of that piece the drape is (mm): the tour's
+         *  drape on a pipe in front of the room's cyc. */
+        qint64 downstage = 0;
+        /** Elements inside <Datum> this build doesn't know, kept. */
+        QList<QByteArray> unknown;
+
+        bool isSet() const { return set; }
+        bool operator==(const Datum &o) const
+        { return set == o.set && centreX == o.centreX && drape == o.drape && piece == o.piece
+                 && downstage == o.downstage && unknown == o.unknown; }
+        bool operator!=(const Datum &o) const { return !(*this == o); }
+    };
+
     /** Everything one venue owns. Empty: the venue behaves as before. */
     struct Data
     {
@@ -114,13 +159,16 @@ public:
          *  recorded); empty: the show's patch. */
         QMap<quint32, QList<Universe::OfflinePatch>> patch;
         QList<NotOurs> notOurs;
+        Room room;
+        Datum datum;
         /** Elements inside <House> this build doesn't know (a newer build's),
          *  kept whole and written back. */
         QList<QByteArray> houseUnknown;
 
         bool hasHouse() const { return !fixtures.isEmpty(); }
         bool isEmpty() const { return fixtures.isEmpty() && fills.isEmpty() && patch.isEmpty()
-                                      && notOurs.isEmpty(); }
+                                      && notOurs.isEmpty() && !room.isSet() && room.groups.isEmpty()
+                                      && !datum.isSet(); }
         QSet<quint32> fixtureIds() const;
     };
 
@@ -128,12 +176,38 @@ public:
      * The sidecar
      *********************************************************************/
 public:
+    /*********************************************************************
+     * Lining up the room (docs/design/VENUE_ROLES_DATUM.md section 2)
+     *********************************************************************/
+public:
+    /** How far the room is moved to stand under the show (mm, x across,
+     *  + toward stage left; y + downstage): the show's centre line and
+     *  upstage line less the room's. Zero when @p datum is not set. */
+    static QPointF offsetFor(const Datum &datum, const MonitorProperties *show);
+    /** The offset the house rig on the rig now is placed by (mm). */
+    QPointF offset() const { return m_offset; }
+    /** With the venue applied: line its room up by @p datum now -- every
+     *  house fixture moved by the change of offset, nothing of the show's. */
+    void lineUp(const Datum &datum);
+    /** "Lined up: the room's centre line on the show's, its drape
+     *  (Cyclorama 2) on the show's upstage line. The room stands 10' 0"
+     *  toward stage right and 6' 9" upstage of where its file has it." --
+     *  in Settings > Units; "Not lined up with this show" when unset. */
+    static QString datumText(const Datum &datum, const MonitorProperties *show);
+
     /** Write @p d inside the current <Venue> element; nothing for empty. */
     static void writeXml(QXmlStreamWriter &w, const Data &d);
     /** Read one of writeXml()'s elements (the reader is at its start:
      *  <House>, <Patch> or <NotOurs>) into @p d. False: not one of them
      *  (the reader is not moved). */
     static bool readXml(QXmlStreamReader &r, Data &d);
+
+    /** One <Output> element (the reader on its start; left at its end). */
+    static Universe::OfflinePatch readOutput(QXmlStreamReader &r);
+    static void writeOutput(QXmlStreamWriter &w, const Universe::OfflinePatch &p);
+    /** "Art-Net to 172.18.2.10 (from 172.18.2.219)", "DMX USB: Enttec Pro",
+     *  "none": one line, for people. */
+    static QString outputText(const QList<Universe::OfflinePatch> &patches);
 
     /** The element the reader is at, whole, as bytes; the reader is left
      *  at its end. For keeping what a newer build wrote. */
@@ -161,6 +235,11 @@ public:
     /** The doc was cleared: forget, without touching the rig. */
     void forget();
 
+    /** Hold the house rig's bookkeeping through a batch of changes (Fill
+     *  Roles: many lights into many groups): while held, a change is only
+     *  noted; let go, it is followed once (one rigChanged()). Nests. */
+    void hold(bool on);
+
     /** A venue is applied (its house rig is on, owners are followed). */
     bool isApplied() const { return m_applied; }
 
@@ -178,6 +257,11 @@ public:
     /** Take them into the venue applied; how many moved. */
     int moveShowHouseIn();
 
+    /** @p fill's heads into its group in the show (found again by name when
+     *  the id has gone), each at its cell or the next free one; ids through
+     *  @p remap. False when the show has no such group. */
+    bool putFill(Fill &fill, const QMap<quint32, quint32> &remap = QMap<quint32, quint32>());
+
     /*********************************************************************
      * The venue's patch
      *********************************************************************/
@@ -193,7 +277,17 @@ public:
     /** Put the show's own patch back on every universe (a venue's patch
      *  forgotten), holding it again as the base. */
     void restoreShowPatch();
+    /** Put @p patch on universe @p universe now (a venue applied: its
+     *  room's output chosen), not taken for an edit of the patch. */
+    void putPatch(quint32 universe, const QList<Universe::OfflinePatch> &patch);
     static bool samePatch(const QList<Universe::OfflinePatch> &a, const QList<Universe::OfflinePatch> &b);
+    /** The same place: the plugin and, for a network output, its target
+     *  address and universe (whichever local interface it goes out of);
+     *  else the same device. */
+    static bool sameDestination(const QList<Universe::OfflinePatch> &a, const QList<Universe::OfflinePatch> &b);
+    /** Venue @p d is applied and its own universe has an output open now
+     *  (not waiting for its interface or network). */
+    bool roomOutputLive(const Data &d) const;
 
     /** "Not ours" of @p d onto the universes (none for empty). */
     void applyNotOurs(const QList<NotOurs> &notOurs);
@@ -208,7 +302,7 @@ public:
 public:
     struct Clash
     {
-        enum Kind { Overlap, NotOursKind, Slot };
+        enum Kind { Overlap, NotOursKind, Slot, Output };
         Kind kind = Overlap;
         quint32 universe = 0;       //!< zero-based
         quint32 address = 0;        //!< zero-based, where it starts
@@ -228,9 +322,15 @@ signals:
     void rigChanged(bool soon);
     /** The output patch changed while a venue is applied. */
     void patchEdited();
+    /** The house rig on the plot moved as a whole (lined up again, or the
+     *  show's upstage line moved): the views put it where it is now. */
+    void houseMoved();
 
 private:
     void sync();
+    /** Every house fixture on the plot moved by @p delta (mm). */
+    void shiftHouse(const QPointF &delta);
+    void followShowLines(bool moved);
     void watchUniverses();
     quint32 freeId(const QSet<quint32> &taken) const;
     void putFixture(HouseFixture &hf, QMap<quint32, quint32> &remap, const Data &d);
@@ -250,6 +350,10 @@ private:
     QSet<quint32> m_unloaded;
     QSet<quint32> m_reserved;
     QSet<Universe *> m_watched;
+    Datum m_datum;
+    QPointF m_offset;
+    int m_hold = 0;
+    bool m_heldChange = false;
 };
 
 /** @} */

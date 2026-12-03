@@ -207,6 +207,10 @@ namespace ShowTree
          *  follow when it moves. -1: none. Saved as Start=, which an older
          *  build ignores (it reads every cue's own time). */
         qint32 start = -1;
+        /** Plain-text notes on the section ("how to arrange its looks"):
+         *  its first Notes-pane entry. Saved as Note=, which an older
+         *  build ignores. */
+        QString note;
     };
 
     QLC_ENGINE_EXPORT QString cueModeToString(CueMode mode);
@@ -447,6 +451,9 @@ namespace ShowTree
          *  begins (Q190). Saved as <Section> children, which an older build
          *  skips. */
         QList<SectionHead> sections;
+        /** Plain-text notes on the show (list): its first Notes-pane entry.
+         *  Saved as Note=, which an older build ignores. */
+        QString note;
 
         int indexOf(quint32 cueId) const;
         Cue *cue(quint32 id);
@@ -544,14 +551,21 @@ namespace ShowTree
         uint fadeIn = 0;
         uint fadeOut = 0;
         uint hold = 0xFFFFFFFE;
+        /** A standard house cue (docs/design/VENUE_ROLES_DATUM.md section
+         *  3.3): its stable key ("house-half"), found by it whatever it is
+         *  called or translated. Empty: his own. Saved as Standard=, which
+         *  an older build ignores; a duplicate has none. */
+        QString standard;
     };
 
     /** What makes two uses of a reusable the same (P4): a layer's name,
      *  target and looks; a cue's name, mode, overlap, cue looks and its
      *  layers' content (with release, their parents by position and
-     *  their own links), not ids, timing, includes or tracking. */
-    QLC_ENGINE_EXPORT QString layerContent(const Layer &layer);
-    QLC_ENGINE_EXPORT QString cueContent(const Cue &cue);
+     *  their own links), not ids, timing, includes or tracking. An
+     *  effect's fade in / out is content too, unless @a fades is false
+     *  (a reusable whose uses kept fades of their own: syncReusables). */
+    QLC_ENGINE_EXPORT QString layerContent(const Layer &layer, bool fades = true);
+    QLC_ENGINE_EXPORT QString cueContent(const Cue &cue, bool fades = true);
 
     /************************************************************************
      * Resolution: what each cue really plays (§2)

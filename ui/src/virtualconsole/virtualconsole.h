@@ -91,6 +91,12 @@ private:
 public:
     /** Get Virtual Console properties (read-only) */
     VCProperties properties() const;
+    /** The Grand Master listens to no input any more (Move It Here took
+     *  its control, ControlOwners). Marks the show modified. */
+    void clearGrandMasterInput();
+    /** Puts the Grand Master's input back (a Move It Here that could not
+     *  finish, ControlOwners::releaseAll()). Marks the show modified. */
+    void restoreGrandMasterInput(quint32 universe, quint32 channel);
 
 private:
     VCProperties m_properties;
@@ -225,6 +231,7 @@ protected:
 protected:
     QMenu* m_customMenu;
     QMenu* m_editMenu;
+    QAction* m_editDeleteSeparator;   ///< a widget's own menu goes in before it
     QMenu* m_addMenu;
     // Submenus of m_editMenu that also belong in buildEmptyCanvasMenu() —
     // kept as members (rather than initMenuBar() locals) so both can use
@@ -283,6 +290,12 @@ public slots:
 public slots:
     void slotWizard();
     void slotToolsSettings();
+
+public:
+    /** The Virtual Console's Settings, over @p parent, open on the page
+     *  named @p page ("GrandMaster": where the Grand Master's input is
+     *  set up; empty: the first). Applies them on OK. */
+    void editSettings(QWidget *parent, const QString &page);
 
     /*********************************************************************
      * Edit menu callbacks

@@ -38,6 +38,15 @@ private slots:
 
     void theRunnerShowsTheListAndItsSubCues();
     void theRunTabShowsHitsThatOverride();
+    void theHitStripShowsTheArmedHitsNarrowestFirst();
+    void theHitStripFiresInOperateOnly();
+    void theHitStripStaysNarrowAndOffTheKeyboard();
+    void aFlashHitPlaysWhilePressedAndLetsGo();
+    void aFlashHitHeldLetsGoWhenTheStripRebuildsOrDesignComes();
+    void anOnHitStaysOnThroughARebuildAndOnePressTurnsItOff();
+    void anOnHitLetsGoWhenItsPlaceEndsOrItIsDeleted();
+    void theStripsButtonsAreNotVcWidgetsAndAreNotSaved();
+    void theHitStripShots();
     /** Teaching: each GO and Back is written in crew words, tracked layers named */
     void theTeachingLogSaysWhatEachGoDid();
     /** Not a Teaching show: no log pane, no lines kept, plain tooltips */
@@ -45,11 +54,23 @@ private slots:
     /** Teaching: terms on the Run tab's heads and buttons carry the glossary */
     void glossaryLinesOnTheRunTab();
     void goSubGoBackAndWhatChanges();
+    /** The cue on stage deleted: "held until GO", the next cue is NEXT. */
+    void theCueOnStageDeletedIsSaidHeldUntilGo();
     /** The pad's role on the Run tab (0.4 Pad Run): Tools / Run / ARMED,
      *  a click switches it, and the tooltip carries the button map. */
     void thePadRoleShowsOnTheRunTab();
+    /** UX shots: the Run tab armed, stopped and disarmed at 1024x640,
+     *  1440x900 and 1920x1080 (QLC_SHOT_DIR; skipped without it). */
+    void padFrameShots();
+    /** Full -> Compact -> Full: no widget the old layout owned is read
+     *  after it is deleted when PadRun / focus-call state changes (a
+     *  use-after-free that only -O2 shows; the Release leg runs it). */
+    void resizingRunnerSurvivesStateChanges();
     void theRunTabHasTheGroupMasters();
     void clickLoadsDoubleClickJumps();
+    /** LOAD next / previous follow tonight's running order and pass over
+     *  the songs left out. */
+    void loadNextAndPreviousFollowTheRunningOrder();
     void aClickInDesignShowsTheCue();
     void runnersAndShowControlMirrorOneState();
     void aRunnerFollowsOneListOfAnyProduction();
@@ -70,6 +91,26 @@ private slots:
     void vcPropertiesRoundTrip();
     void textColoursOnEveryLine();
     void screenshots();
+
+    /* Resume after a crash (crash-resume-cue, CueResume). */
+    /** Each GO, Back and Stop in Operate writes the record once; frames,
+     *  Design and a show with no file write nothing. */
+    void theLiveCueIsKeptOncePerCommand();
+    /** Kill simulation: a fresh Doc after a crash offers the cue, in
+     *  Operate only; Load as Standby LOADs it, plays nothing, GO goes on. */
+    void afterACrashTheRunTabOffersTheCueAsStandby();
+    /** Dismiss forgets it: the record goes, the next start offers nothing. */
+    void dismissForgetsTheOffer();
+    /** A clean close (another show, quit) leaves nothing to offer. */
+    void aCleanCloseOffersNothing();
+    /** A cue deleted since is said, never loaded -- not even the cue that
+     *  has its number now. */
+    void aDeletedCueIsSaidNotLoaded();
+    /** A GO before Load as Standby takes the offer away. */
+    void aGoOvertakesTheOffer();
+    /** With QLC_SHOT_DIR: the Run tab before (no offer) and with it, at
+     *  1024, 1280 and 1920 wide. */
+    void resumeOfferShots();
     /** Q62: no main cue list -- GO and the rest grey, why, and Upgrade. */
     void noMainListGreysGoAndOffersUpgrade();
 
@@ -80,6 +121,11 @@ private:
      *  song, c1, c2, c3, s1, s2, keynote. */
     QList<quint32> show();
     QHash<quint32, uchar> settle(int ticks = 10);
+    /** A session of show() in Operate at cue @a gos (GOs from the top),
+     *  its record in @a path for show file @a show, then a crash: the Doc
+     *  goes without a clean close and a fresh one loads the same show. The
+     *  show's XML. */
+    void crashedSession(const QString &path, const QString &show, int gos);
 
     Doc *m_doc = nullptr;
     QList<quint32> m_fixtures;
