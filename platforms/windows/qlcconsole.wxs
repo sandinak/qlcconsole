@@ -51,16 +51,17 @@
             <Extension Id="qxf"><Verb Id="open" Command="Open" TargetFile="qlcconsole_fixtureeditor.exe" Argument="--open &quot;%1&quot;" /></Extension>
           </ProgId>
         </Component>
-        <Files Include="$(SourceDir)\**">
-            <Exclude Files="$(SourceDir)\qlcconsole.exe" />
-            <Exclude Files="$(SourceDir)\qlcconsole-fixtureeditor.exe" />
-            <Exclude Files="$(SourceDir)\*.nsi" />
-            <Exclude Files="$(SourceDir)\*.nsh" />
-            <Exclude Files="$(SourceDir)\*-setup.exe" />
-            <Exclude Files="$(SourceDir)\uninstall.exe" />
-          </Files>
       </Directory>
     </StandardDirectory>
+
+    <Files Directory="INSTALLFOLDER" Include="$(SourceDir)\**">
+      <Exclude Files="$(SourceDir)\qlcconsole.exe" />
+      <Exclude Files="$(SourceDir)\qlcconsole-fixtureeditor.exe" />
+      <Exclude Files="$(SourceDir)\*.nsi" />
+      <Exclude Files="$(SourceDir)\*.nsh" />
+      <Exclude Files="$(SourceDir)\*-setup.exe" />
+      <Exclude Files="$(SourceDir)\uninstall.exe" />
+    </Files>
 
     <StandardDirectory Id="ProgramMenuFolder">
       <Directory Id="AppMenuFolder" Name="qlcconsole" />
