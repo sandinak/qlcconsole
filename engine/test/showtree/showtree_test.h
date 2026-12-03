@@ -79,6 +79,17 @@ private slots:
     void aRunningSceneIsNotDeletedUnderTheShow();
     void theTreeSavesAndLoadsWithTheShow();
     void aShowWithoutATreeSavesAsBefore();
+    /** WEB_EDITOR.md bake on open: a tree marked EditedBy="web" (a layer's
+     *  palette and two palette values changed in the file's text) is baked
+     *  as it loads, its generated scenes play the new looks, the show is
+     *  modified and the mark is not saved again. */
+    void cuesEditedOnTheWebAreRebuiltOnLoad();
+    /** The same edits without the mark: the functions play as saved. */
+    void aTreeWithoutTheWebMarkPlaysAsSaved();
+    /** A marked show cut short inside <ShowTree> (a damaged file) is not
+     *  baked: no function or palette that was read is deleted, and the mark
+     *  stays, saved again, so a whole copy is rebuilt when it opens. */
+    void aDamagedWebEditedShowIsNotRebuilt();
     /** A reader that skips <ShowTree> still loads the baked chaser, cue
      *  collections and scenes as ordinary functions, and the chaser plays
      *  the same DMX. */

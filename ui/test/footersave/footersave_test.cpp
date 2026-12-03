@@ -27,6 +27,7 @@
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QLabel>
+#include <QFrame>
 #include <QElapsedTimer>
 #include <QScopeGuard>
 #include <QtTest>
@@ -527,3 +528,52 @@ int main(int argc, char **argv)
     FooterSave_Test test;
     return QTest::qExec(&test, argc, argv);
 }
+
+void FooterSave_Test::aShowEditedOnTheWebOpensUnsavedAndSaysSo()
+{
+    // A tree to mark: one list, one cue.
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction(QStringLiteral("Web")), QStringLiteral("Web"),
+                                        ShowTree::ListMode::Tracking);
+    QVERIFY(st->addCue(list, -1, QStringLiteral("One")) != ShowTree::invalidId());
+    const QString plain = m_dir.filePath(QStringLiteral("web-plain.qlcc"));
+    QCOMPARE(m_app->saveXML(plain), QFile::NoError);
+    QString text;
+    {
+        QFile f(plain);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        text = QString::fromUtf8(f.readAll());
+    }
+    QCOMPARE(text.count(QStringLiteral("<ShowTree ")), 1);
+    QVERIFY(!text.contains(QStringLiteral("EditedBy")));
+    text.replace(QStringLiteral("<ShowTree "), QStringLiteral("<ShowTree EditedBy=\"web\" "));
+    const QString marked = m_dir.filePath(QStringLiteral("web-marked.qlcc"));
+    {
+        QFile f(marked);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(text.toUtf8());
+    }
+    const QString said = QStringLiteral("Cues edited on the web were rebuilt");
+    auto notice = [this]() {
+        return m_app->m_viewNotice != nullptr && !m_app->m_viewNotice->isHidden()
+               ? m_app->m_viewNoticeText->text() : QString();
+    };
+
+    // Marked: rebuilt as it opens, so not as the file says -- unsaved, and said.
+    m_app->clearDocument();
+    QCOMPARE(m_app->loadXML(marked), QFile::NoError);
+    settle(100);
+    QVERIFY2(doc->isModified(), "a show rebuilt as it opened says it is saved");
+    QVERIFY2(notice().contains(said), qPrintable(notice()));
+    QVERIFY(!st->productions().isEmpty());
+
+    // Unmarked: as saved, and nothing said.
+    m_app->clearDocument();
+    QCOMPARE(m_app->loadXML(plain), QFile::NoError);
+    settle(100);
+    QVERIFY(!doc->isModified());
+    QVERIFY2(!notice().contains(said), qPrintable(notice()));
+    doc->resetModified();
+}
+

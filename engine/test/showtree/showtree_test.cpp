@@ -20,6 +20,7 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QBuffer>
+#include <QRegularExpression>
 #include <QtTest>
 #include <atomic>
 #include <thread>
@@ -1463,6 +1464,216 @@ void ShowTree_Test::theTreeSavesAndLoadsWithTheShow()
     ost->bake();
     QCOMPARE(functionsXml(other), before);
     delete other;
+}
+
+namespace
+{
+// Every function's XML, in id order.
+QByteArray functionsXmlById(Doc *doc)
+{
+    QList<Function *> fs = doc->functions();
+    std::sort(fs.begin(), fs.end(), [](Function *a, Function *b) { return a->id() < b->id(); });
+    QByteArray xml;
+    QBuffer buffer(&xml);
+    buffer.open(QIODevice::WriteOnly);
+    QXmlStreamWriter w(&buffer);
+    for (Function *f : fs)
+        f->saveXML(&w);
+    return xml;
+}
+
+// The palettes the scenes of cue @a cueId's collection play.
+QSet<quint32> cuePalettes(Doc *doc, quint32 cueId)
+{
+    QSet<quint32> out;
+    const Cue *c = doc->showTree()->cue(cueId);
+    const Collection *coll = c != nullptr ? qobject_cast<const Collection *>(doc->function(c->collection)) : nullptr;
+    if (coll == nullptr)
+        return out;
+    for (quint32 fid : coll->functions())
+        if (const Scene *sc = qobject_cast<const Scene *>(doc->function(fid)))
+            for (quint32 p : sc->palettes())
+                out.insert(p);
+    return out;
+}
+
+// A palette's Value attribute in the show's text, replaced.
+QString setPaletteValue(QString xml, quint32 id, const QString &value)
+{
+    const QRegularExpression re(QStringLiteral("(<Palette ID=\"%1\"[^>]*Value=\")[^\"]*(\")").arg(id));
+    const QRegularExpressionMatch m = re.match(xml);
+    if (!m.hasMatch())
+        return QString();
+    xml.replace(m.capturedStart(), m.capturedLength(), m.captured(1) + value + m.captured(2));
+    return xml;
+}
+}
+
+void ShowTree_Test::cuesEditedOnTheWebAreRebuiltOnLoad()
+{
+    FixtureGroup *a = group("Towers", { m_fixtures[0] });
+    FixtureGroup *b = group("USTs", { m_fixtures[2] });
+    const quint32 d50 = dimmer(127, "Half");
+    const quint32 d100 = dimmer(255, "Full");
+    const quint32 blue = colour("Blue");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 c2 = st->addCue(listId, 0, "Two");
+    st->setLayerLook(c1, st->addLayer(c1, groupTarget(a->id())), st->lookForPalette(d50));
+    st->setCueLook(c1, st->lookForPalette(blue));
+    st->setLayerLook(c2, st->addLayer(c2, groupTarget(b->id())), st->lookForPalette(d100));
+    QVERIFY(cuePalettes(m_doc, c1).contains(d50));
+    QVERIFY(cuePalettes(m_doc, c1).contains(blue));
+
+    QString xml = QString::fromUtf8(engineXml(m_doc));
+    const QString half = QStringLiteral("Palettes=\"%1\"").arg(d50);
+    QCOMPARE(xml.count(half), 1);           // cue One's layer, only
+    xml.replace(half, QStringLiteral("Palettes=\"%1\"").arg(d100));
+    xml = setPaletteValue(xml, d100, QStringLiteral("200"));
+    QVERIFY(!xml.isEmpty());
+    const QString red = QLCPalette::colorToString(QColor(Qt::red), QColor(Qt::black));
+    xml = setPaletteValue(xml, blue, red);
+    QVERIFY(!xml.isEmpty());
+    QCOMPARE(xml.count(QStringLiteral("<ShowTree ")), 1);
+    xml.replace(QStringLiteral("<ShowTree "), QStringLiteral("<ShowTree EditedBy=\"web\" "));
+
+    stopAll();
+    m_doc->clearContents();
+    QVERIFY(!st->webEditsRebuilt());
+    {
+        QXmlStreamReader r(xml);
+        r.readNextStartElement();
+        QVERIFY(m_doc->loadXML(r, false));
+    }
+
+    // Cue One's generated scene plays the new look, at the new values.
+    const QSet<quint32> pals = cuePalettes(m_doc, c1);
+    QVERIFY2(pals.contains(d100), "cue One still plays its look as saved");
+    QVERIFY(!pals.contains(d50));
+    QVERIFY(pals.contains(blue));
+    QCOMPARE(m_doc->palette(d100)->value().toInt(), 200);
+    QCOMPARE(m_doc->palette(blue)->value().toString(), red);
+    QVERIFY(cuePalettes(m_doc, c2).contains(d100));
+    Collection *one = qobject_cast<Collection *>(m_doc->function(st->cue(c1)->collection));
+    QVERIFY(one != nullptr);
+    one->start(m_doc->masterTimer(), FunctionParent::master());
+    const QHash<quint32, uchar> out = settle(10);
+    QCOMPARE(int(out.value(0)), 200);       // Towers at Full, as Full now is
+    QCOMPARE(int(out.value(2)), 0);         // USTs: cue Two's
+    stopAll();
+
+    // Rebuilt once, said, modified; no undo step of its own.
+    QVERIFY(st->webEditsRebuilt());
+    QVERIFY(!st->webEdited());
+    QVERIFY(m_doc->isModified());
+    QVERIFY(!st->canUndo());
+    // A bake now changes nothing: the load's bake was the whole of it.
+    const QByteArray baked = functionsXmlById(m_doc);
+    st->bake();
+    QCOMPARE(functionsXmlById(m_doc), baked);
+
+    // The mark is not saved again: the next open plays the functions as saved.
+    const QByteArray again = engineXml(m_doc);
+    QVERIFY(again.contains("<ShowTree"));
+    QVERIFY(!again.contains("EditedBy"));
+
+    // A clear forgets it.
+    stopAll();
+    m_doc->clearContents();
+    QVERIFY(!st->webEditsRebuilt());
+}
+
+void ShowTree_Test::aTreeWithoutTheWebMarkPlaysAsSaved()
+{
+    FixtureGroup *a = group("Towers", { m_fixtures[0] });
+    const quint32 d50 = dimmer(127, "Half");
+    const quint32 d100 = dimmer(255, "Full");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 c2 = st->addCue(listId, 0, "Two");
+    st->setLayerLook(c1, st->addLayer(c1, groupTarget(a->id())), st->lookForPalette(d50));
+    st->setLayerLook(c2, st->addLayer(c2, groupTarget(a->id())), st->lookForPalette(d100));
+
+    // Unchanged: loads with every function exactly as saved.
+    const QByteArray saved = engineXml(m_doc);
+    const QByteArray functions = functionsXmlById(m_doc);
+    auto load = [this](const QString &xml) {
+        stopAll();
+        m_doc->clearContents();
+        QXmlStreamReader r(xml);
+        r.readNextStartElement();
+        return m_doc->loadXML(r, false);
+    };
+    QVERIFY(load(QString::fromUtf8(saved)));
+    QCOMPARE(functionsXmlById(m_doc), functions);
+    QVERIFY(!st->webEdited());
+    QVERIFY(!st->webEditsRebuilt());
+
+    // Cue One's layer changed in the text, but not marked: nothing is
+    // baked as it loads, so the generated functions are as saved and cue
+    // One still plays Half (as every show did before the web editor).
+    QString xml = QString::fromUtf8(saved);
+    const QString half = QStringLiteral("Palettes=\"%1\"").arg(d50);
+    QCOMPARE(xml.count(half), 1);
+    xml.replace(half, QStringLiteral("Palettes=\"%1\"").arg(d100));
+    QVERIFY(load(xml));
+    QCOMPARE(functionsXmlById(m_doc), functions);
+    QVERIFY(cuePalettes(m_doc, c1).contains(d50));
+    QVERIFY(!st->webEditsRebuilt());
+    QVERIFY(!engineXml(m_doc).contains("EditedBy"));
+}
+
+void ShowTree_Test::aDamagedWebEditedShowIsNotRebuilt()
+{
+    FixtureGroup *a = group("Towers", { m_fixtures[0] });
+    FixtureGroup *b = group("USTs", { m_fixtures[2] });
+    const quint32 d50 = dimmer(127, "Half");
+    const quint32 d100 = dimmer(255, "Full");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 c2 = st->addCue(listId, 0, "Two");
+    st->setLayerLook(c1, st->addLayer(c1, groupTarget(a->id())), st->lookForPalette(d50));
+    st->setLayerLook(c2, st->addLayer(c2, groupTarget(b->id())), st->lookForPalette(d100));
+    QList<quint32> functions, palettes;
+    for (Function *f : m_doc->functions())
+        functions << f->id();
+    for (QLCPalette *p : m_doc->palettes())
+        palettes << p->id();
+    QVERIFY(functions.count() >= 4);        // the chaser, two collections, their scenes
+
+    // Marked, and cut short at the tree's second cue: the functions (saved
+    // before the tree) are all read, the tree only up to its first cue.
+    QString xml = QString::fromUtf8(engineXml(m_doc));
+    QCOMPARE(xml.count(QStringLiteral("<ShowTree ")), 1);
+    xml.replace(QStringLiteral("<ShowTree "), QStringLiteral("<ShowTree EditedBy=\"web\" "));
+    const int tree = xml.indexOf(QStringLiteral("<ShowTree "));
+    const int first = xml.indexOf(QStringLiteral("<Cue "), tree);
+    const int second = xml.indexOf(QStringLiteral("<Cue "), first + 1);
+    QVERIFY(first > tree && second > first);
+    QVERIFY(xml.indexOf(QStringLiteral("<Function "), second) < 0);
+    xml.truncate(second);
+
+    stopAll();
+    m_doc->clearContents();
+    {
+        QXmlStreamReader r(xml);
+        r.readNextStartElement();
+        QVERIFY(!m_doc->loadXML(r, false));      // damaged: said so
+    }
+    // Nothing the file held is deleted by a bake of half a tree.
+    for (quint32 id : functions)
+        QVERIFY2(m_doc->function(id) != nullptr, qPrintable(QString("function %1 deleted").arg(id)));
+    for (quint32 id : palettes)
+        QVERIFY2(m_doc->palette(id) != nullptr, qPrintable(QString("palette %1 deleted").arg(id)));
+    // ...and nothing is made: the functions are exactly the file's.
+    QCOMPARE(m_doc->functions().count(), functions.count());
+    // Not rebuilt, and the mark is kept: saved, the next open rebuilds it.
+    QVERIFY(st->webEdited());
+    QVERIFY(!st->webEditsRebuilt());
+    QVERIFY(engineXml(m_doc).contains("EditedBy=\"web\""));
 }
 
 void ShowTree_Test::aShowWithoutATreeSavesAsBefore()
