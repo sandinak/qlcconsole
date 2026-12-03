@@ -1,0 +1,12 @@
+FIX-05 note fx:1,fx:185,fx:186,fx:187,...7total#0a11
+FIX-17 note fx:0,fx:189,fx:190,fx:191,...8total#0d26
+FIX-17 note fx:142,fx:4
+FIX-17 note fx:3
+FIX-18 note fx:1,fx:2
+FIX-18 note fx:106,fx:107,fx:116,fx:117,...24total#c846
+FIX-18 note fx:3
+MOV-14 warning fx:176
+MOV-14 warning fx:177
+MOV-14 warning fx:178
+PAT-03 note fx:182
+PAT-06 note uni:none

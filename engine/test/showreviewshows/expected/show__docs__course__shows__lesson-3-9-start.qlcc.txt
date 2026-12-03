@@ -1,0 +1,13 @@
+CUE-01 warning key:Colour,layer:g:8|f:,list:2/cue:32
+CUE-01 warning key:Dimmer,layer:g:8|f:,list:2/cue:29
+CUE-01 warning key:Position,layer:g:8|f:,list:2/cue:29
+CUE-01 warning key:Position.Spread,layer:g:8|f:,list:2/cue:32
+CUE-02 warning list:2/cue:47
+CUE-08 note list:2
+CUE-15 note list:2/cue:7
+FIX-17 note fx:0,fx:190,fx:192,fx:194
+FIX-17 note fx:142,fx:4
+FIX-18 note fx:106,fx:107,fx:116,fx:117,...24total#c846
+PAT-06 note uni:none
+PWR-12 warning fx:176,fx:177,fx:179,fx:180,...6total#6c9d
+VC-03 warning list:34/cue:55
