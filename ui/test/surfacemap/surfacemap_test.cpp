@@ -3673,7 +3673,6 @@ void SurfaceMap_Test::theBoardsTabListsEveryBoardFound()
    sizes for review (QLC_SHOT_DIR). */
 void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
 {
-    m_doc->inputOutputMap()->loadProfiles(QDir(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("inputprofiles")));
     m_stub->m_hasFeedback = true;
     SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
     QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
@@ -3683,10 +3682,11 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
     QVERIFY(p1m.unplug());
     m_doc->controlMap()->setBinding(ControlMap::Binding(1, 100, ControlMap::job(ControlMap::BlackoutTarget),
                                                        ControlMap::StartOnly));
-    // A known board plugged in that nothing has patched.
-    const QString free = QStringLiteral("APC mini mk2");
-    SurfaceAutoPatch::setDeclined(free, false);
-    m_stub->m_lineNames << free;
+    // A known board plugged in that no universe has: patched, then let go (its line stays).
+    SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2 Control"), 2, QStringLiteral("Akai APC Mini mk2"),
+                       profile("Akai-APCMini-mk2.qxi"));
+    QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
+    m_doc->inputOutputMap()->setInputPatch(2, KInputNone, QString(), QLCIOPlugin::invalidLine());
     settle();
 
     ControlSurfaceBoards boards(m_doc);
@@ -3700,7 +3700,7 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
     QCOMPARE(boards.statusLabel(1)->text(), QString::fromUtf8("\u26A0 Not Connected"));
     QVERIFY(!boards.setUpButton(1)->isEnabled() && boards.removeButton(1)->isEnabled());
     // Connected, not set up.
-    QVERIFY(boards.nameLabel(2)->text().contains(QStringLiteral("mini")));
+    QVERIFY(boards.nameLabel(2)->text().contains(QStringLiteral("mini"), Qt::CaseInsensitive));
     QCOMPARE(boards.statusLabel(2)->text(), QStringLiteral("Connected, Not Set Up"));
     QCOMPARE(boards.board(2).universe, UINT_MAX);
     QVERIFY(boards.setUpButton(2)->isEnabled() && !boards.removeButton(2)->isEnabled());
@@ -3723,7 +3723,6 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
             w->close();
         }
     }
-    SurfaceAutoPatch::setDeclined(free, false);
     m_stub->m_hasFeedback = false;
 }
 
