@@ -2130,9 +2130,12 @@ bool ControlMap::pick(quint64 k, Binding *out, bool advance) const
     QList<Target> targets;
     for (const Binding &b : tier)
         targets << b.target;
-    auto it = m_step.find(k);
-    if (it == m_step.end() || it->first != targets)
-        it = m_step.insert(k, qMakePair(targets, 0));
+    // The turn of this place on the control, kept while another place has it.
+    const quint64 pk = placeKey(tier.first().place);
+    QHash<quint64, QPair<QList<Target>, int>> &turns = m_step[k];
+    auto it = turns.find(pk);
+    if (it == turns.end() || it->first != targets)
+        it = turns.insert(pk, qMakePair(targets, 0));
     *out = tier.at(it->second % tier.count());
     if (advance)
         it->second = (it->second + 1) % tier.count();
