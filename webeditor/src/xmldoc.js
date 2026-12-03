@@ -680,19 +680,32 @@ export class XmlDoc
             }
             return x + d;
         };
-        let o0 = toOrig(s), o1 = toOrig(e), c0 = s, c1 = e;
+        let c0 = s, c1 = e;
+        const merging = [];
         const keep = [];
         for (const c of this.changes)
         {
             if (c.c1 < s || c.c0 > e)
                 keep.push(c);
             else
-            {
-                // overlapping or touching: one change
-                if (c.c0 < c0) { c0 = c.c0; o0 = c.o0; }
-                if (c.c1 > c1) { o1 = c.o1; c1 = c.c1; }
-            }
+                merging.push(c);     // overlapping or touching: one change
         }
+        // The splice's own ends map to the original text only when they are
+        // outside every change they join; inside one, that change's ends rule.
+        let o0 = Infinity, o1 = -Infinity;
+        const first = merging.length > 0 ? Math.min(...merging.map((c) => c.c0)) : Infinity;
+        const last = merging.length > 0 ? Math.max(...merging.map((c) => c.c1)) : -Infinity;
+        for (const c of merging)
+        {
+            o0 = Math.min(o0, c.o0);
+            o1 = Math.max(o1, c.o1);
+            c0 = Math.min(c0, c.c0);
+            c1 = Math.max(c1, c.c1);
+        }
+        if (merging.length === 0 || s < first)
+            o0 = Math.min(o0, toOrig(s));
+        if (merging.length === 0 || e > last)
+            o1 = Math.max(o1, toOrig(e));
         const delta = len - (e - s);
         const merged = { o0, o1, c0, c1: c1 + delta };
         const out = [];

@@ -5,10 +5,9 @@ browser, edits a defined part of it and saves it back, for school-managed
 Chromebooks that can not run the app. The plan, the subset and the phases:
 [docs/design/WEB_EDITOR.md](../docs/design/WEB_EDITOR.md).
 
-This is **phase 1, the core**: open, show what is in the show, save in
-place, offline, and the fixture library packed for the page. It edits
-nothing by hand yet; the phases after it (patch, groups, Show Tree,
-palettes) build on the API below.
+This is **phases 1-3**: the core (open, save in place, offline, the fixture
+library packed for the page), the **Patch** page and the **Groups** page.
+The phases after them (Show Tree, palettes) build on the API below.
 
 Needs **node 20 or later** to build and test (`brew install node`,
 `sudo apt install nodejs`, or https://nodejs.org). The page itself needs
@@ -35,6 +34,39 @@ the edits took and that nothing else moved, saves and opens it again. It
 finds node on PATH, in /opt/homebrew/bin, /usr/local/bin or /usr/bin, or at
 `QLC_NODE`; without node 20+ it **fails** and says how to install it.
 
+## Try it locally
+
+```sh
+git checkout feat/web-editor-patch      # a branch of the repo; needs node 20+
+node webeditor/tools/build.mjs          # webeditor/dist/ (packs the 1,792 fixtures; ~20 s)
+node webeditor/tools/serve.mjs          # http://localhost:8080/
+```
+
+Open <http://localhost:8080/> in Chrome (or Safari on an iPad: same network,
+`http://<this computer's address>:8080/`; a service worker needs http, so
+the offline copy installs only on localhost or https). **Open show...**,
+pick a `.qlcc` (`test-workspaces/PadBench.qlcc` is a small one), then:
+
+- **Patch**: search the library (try "slimpar"), pick a mode, the next free
+  address is filled in, **Add**. **Edit** renames or moves a fixture (an
+  overlap is said before Save works); **Remove** warns when groups, cues or
+  scenes use it. Addresses and universes are 1-based, as in the app.
+- **Groups**: make a group (a folder like `Front/Spots` is optional), open it,
+  add fixtures, order them with the arrows, **Delete group**.
+- **Undo** / **Redo** (or Ctrl/Cmd+Z, Shift+Z) go back through the session's
+  steps (30); **Save** (Ctrl/Cmd+S) writes the file in place where the browser
+  allows it, else downloads it. Open the saved file in qlcconsole: it bakes the
+  edited Show Tree once and says so in the footer.
+
+Phase 2-3 files: `src/patch.js`, `src/groups.js` (the actions: no DOM, what
+the tests and `apply-edits` call: `{"op": "patch.add"}`, `group.create`, ...),
+`src/history.js` (undo: the show's bytes per step), `src/patchpage.js`,
+`src/groupspage.js`, `src/dom.js` (the views). A member of a group is a whole
+fixture (all its heads, in the first free cells as the app places them); the
+head-layout grid is phase 5b. Deleting a group a cue plays leaves the cue's
+layer naming a missing group: the app's bake drops it, and the page asks
+first.
+
 ## Files
 
 | File | What |
@@ -44,6 +76,8 @@ finds node on PATH, in /opt/homebrew/bin, /usr/local/bin or /usr/bin, or at
 | `src/edits.js` | Edits as JSON data (what apply-edits and the gate test drive) |
 | `src/library.js` | The packed fixture library in the page |
 | `src/units.js` | Lengths in the Units setting, feet and inches by default |
+| `src/patch.js`, `src/groups.js`, `src/history.js` | The Patch and Groups actions and the session's undo |
+| `src/patchpage.js`, `src/groupspage.js`, `src/dom.js` | Their pages |
 | `src/app.js`, `index.html`, `styles.css`, `sw.js`, `manifest.webmanifest` | The page shell |
 | `tools/build.mjs`, `pack-fixtures.mjs`, `serve.mjs`, `apply-edits.mjs` | Build, library pack, local server, headless edits |
 | `test/*.test.mjs` | node:test tests |

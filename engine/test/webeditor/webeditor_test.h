@@ -46,6 +46,13 @@ private slots:
     void editsTakeAndNothingElseMoves_data();
     void editsTakeAndNothingElseMoves();
 
+    /** The Patch and Groups pages' own actions (patch.add, patch.readdress,
+     *  group.create, group.addMember, group.moveMember, patch.remove ...)
+     *  through apply-edits: the engine opens the result and finds the new
+     *  fixture, its group with its folder, and the members in order. */
+    void patchAndGroupsThroughThePage_data();
+    void patchAndGroupsThroughThePage();
+
 private:
     QString runNode(const QStringList &args, int *exitCode, int timeoutMs = 180000) const;
     Doc *newDoc(bool library);

@@ -16,6 +16,8 @@
   <h1>qlcconsole <span>Web Editor</span></h1>
   <div class="actions">
     <button id="open" type="button">Open show…</button>
+    <button id="undo" type="button" class="secondary" disabled>Undo</button>
+    <button id="redo" type="button" class="secondary" disabled>Redo</button>
     <button id="save" type="button" disabled>Save</button>
     <input id="file" type="file" accept=".qlcc,.qxw" hidden>
   </div>
@@ -25,7 +27,15 @@
     <p>Open a show file (<code>.qlcc</code>) to see what is in it. The file stays on this
     computer: nothing is uploaded.</p>
   </section>
-  <section id="summary" class="card" hidden>
+  <nav id="tabs" role="tablist" hidden>
+    <button id="tab-overview" role="tab" type="button" aria-selected="true" aria-controls="pane-overview">Show</button>
+    <button id="tab-patch" role="tab" type="button" aria-selected="false" aria-controls="pane-patch">Patch</button>
+    <button id="tab-groups" role="tab" type="button" aria-selected="false" aria-controls="pane-groups">Groups</button>
+  </nav>
+  <div id="pane-patch" role="tabpanel" hidden></div>
+  <div id="pane-groups" role="tabpanel" hidden></div>
+  <div id="pane-overview" role="tabpanel">
+  <section id="summary" class="card">
     <h2 id="show-name"></h2>
     <p class="file"><span id="file-name"></span> <span id="state"></span></p>
     <dl class="counts">
@@ -36,6 +46,7 @@
       <div><dt>Cues</dt><dd id="n-cues">0</dd></div>
     </dl>
   </section>
+  </div>
   <p id="message" role="status" aria-live="polite"></p>
 </main>
 <footer>

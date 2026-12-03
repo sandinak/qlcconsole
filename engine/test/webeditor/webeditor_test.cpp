@@ -74,6 +74,39 @@ namespace
         return c;
     }
 
+    /* The bytes of `out` outside the page's changes are `in`'s, and each
+       changed input range lies in an allowed element or is the insertion of
+       one of the added tags. Empty when so, else what is wrong. */
+    QString verifyChanges(const QByteArray &in, const QByteArray &out, const QJsonArray &changes,
+                          const QList<QPair<int, int>> &allowed, const QList<QByteArray> &addedTags)
+    {
+        int pi = 0, po = 0;
+        for (const QJsonValue &v : changes)
+        {
+            const QJsonArray ci = v.toObject().value("in").toArray(), co = v.toObject().value("out").toArray();
+            const int i0 = ci.at(0).toInt(), i1 = ci.at(1).toInt(), o0 = co.at(0).toInt(), o1 = co.at(1).toInt();
+            if (!(i0 >= pi && o0 >= po && i1 >= i0 && o1 >= o0))
+                return QStringLiteral("changes out of order");
+            if (out.mid(po, o0 - po) != in.mid(pi, i0 - pi))
+                return QStringLiteral("bytes %1-%2 outside the changes differ").arg(pi).arg(i0);
+            bool ok = false;
+            if (i0 == i1)
+            {
+                const QByteArray what = out.mid(o0, o1 - o0).trimmed();
+                for (const QByteArray &tag : addedTags)
+                    ok = ok || what.startsWith(tag);
+            }
+            for (const QPair<int, int> &r : allowed)
+                ok = ok || (r.first >= 0 && i0 >= r.first && i1 <= r.second);
+            if (!ok)
+                return QStringLiteral("input bytes %1-%2 changed, outside every edited element: %3")
+                    .arg(i0).arg(i1).arg(QString::fromUtf8(in.mid(i0, qMin(i1 - i0, 200))));
+            pi = i1;
+            po = o1;
+        }
+        return out.mid(po) == in.mid(pi) ? QString() : QStringLiteral("the bytes after the last change differ");
+    }
+
     QByteArray readAll(const QString &path)
     {
         QFile f(path);
@@ -137,7 +170,7 @@ void WebEditor_Test::nodeUnitTests()
     const QStringList tests = dir.entryList(QStringList() << "*.test.mjs", QDir::Files, QDir::Name);
     // Each by name: a file git never had (a .gitignore rule) is a failure,
     // not a silently smaller run.
-    for (const char *name : { "xmldoc", "roundtrip", "show", "units", "pack", "applyedits", "review", "page" })
+    for (const char *name : { "xmldoc", "roundtrip", "show", "units", "pack", "applyedits", "review", "page", "patch", "groups", "pages" })
         QVERIFY2(tests.contains(QString("%1.test.mjs").arg(name)),
                  qPrintable(QString("webeditor/test/%1.test.mjs is missing").arg(name)));
     QStringList args;
@@ -410,6 +443,151 @@ void WebEditor_Test::editsTakeAndNothingElseMoves()
     check(reopened, "saved by the engine and opened again");
 
     delete reopened;
+    delete edited;
+    delete doc;
+}
+
+void WebEditor_Test::patchAndGroupsThroughThePage_data()
+{
+    editsTakeAndNothingElseMoves_data();
+}
+
+void WebEditor_Test::patchAndGroupsThroughThePage()
+{
+    QFETCH(QString, show);
+    QFETCH(bool, library);
+    const QString in = m_root + "/" + show;
+    QVERIFY2(QFileInfo::exists(in), qPrintable(in));
+
+    Doc *doc = newDoc(library);
+    QVERIFY2(open(doc, in), qPrintable("the engine does not open " + in));
+    const Counts before = countsOf(doc);
+    const Fixture *first = doc->fixtures().first();
+    const quint32 firstId = first->id();
+    const quint32 firstHeads = first->heads();
+    // Nine free channels in universe 1 (file universe 0), 1-based address a.
+    QSet<quint32> used;
+    for (const Fixture *f : doc->fixtures())
+        if (f->universe() == 0)
+            for (quint32 c = 0; c < f->channels(); c++)
+                used.insert(f->address() + c);
+    quint32 at = 0;
+    for (;;)
+    {
+        bool free = true;
+        for (quint32 c = 0; c < 9; c++)
+            free = free && !used.contains(at + c);
+        if (free)
+            break;
+        at++;
+    }
+    QVERIFY(at + 9 <= 512);
+    const int a = int(at) + 1;
+
+    // Ids the page will give: the new fixtures are 0, 1 ... from its rule; read them back.
+    QJsonArray edits;
+    edits << QJsonObject{ { "op", "patch.add" }, { "manufacturer", "Chauvet" }, { "model", "SlimPAR 56" },
+                          { "mode", "3-Ch" }, { "name", "Web Wash A" }, { "universe", 1 }, { "address", a } };
+    edits << QJsonObject{ { "op", "patch.add" }, { "manufacturer", "Chauvet" }, { "model", "SlimPAR 56" },
+                          { "mode", "3-Ch" }, { "name", "Web Wash B" }, { "universe", 1 }, { "address", a + 3 } };
+    edits << QJsonObject{ { "op", "group.create" }, { "name", "Web <Front>" }, { "path", " Web // Front " } };
+    const QString editsPath = m_tmp.filePath(QFileInfo(in).baseName() + ".patch.edits.json");
+    auto runEdits = [&](const QJsonArray &list, QJsonObject *result) {
+        QFile ef(editsPath);
+        if (!ef.open(QIODevice::WriteOnly))
+            return false;
+        ef.write(QJsonDocument(list).toJson());
+        ef.close();
+        const QString out = m_tmp.filePath(QFileInfo(in).baseName() + ".patch.out." + QFileInfo(in).suffix());
+        int rc = -1;
+        const QString log = runNode(QStringList() << m_root + "/webeditor/tools/apply-edits.mjs" << in << editsPath << out, &rc);
+        *result = QJsonDocument::fromJson(log.trimmed().section('\n', -1).toUtf8()).object();
+        if (rc != 0 || !result->value("ok").toBool())
+            qWarning().noquote() << log;
+        return rc == 0 && result->value("ok").toBool();
+    };
+    QJsonObject r1;
+    QVERIFY(runEdits(edits, &r1));
+    const quint32 idA = quint32(r1.value("results").toArray().at(0).toObject().value("id").toInt(-1));
+    const quint32 idB = quint32(r1.value("results").toArray().at(1).toObject().value("id").toInt(-1));
+    const quint32 gid = quint32(r1.value("results").toArray().at(2).toObject().value("id").toInt(-1));
+    QVERIFY(idA != idB && gid != quint32(-1));
+
+    // The members, order and the rest, with the ids now known.
+    edits << QJsonObject{ { "op", "patch.readdress" }, { "fixture", int(idB) }, { "address", a + 6 } };
+    edits << QJsonObject{ { "op", "patch.rename" }, { "fixture", int(firstId) }, { "name", "Web <Renamed> & \"Co\"" } };
+    edits << QJsonObject{ { "op", "group.addMember" }, { "group", int(gid) }, { "fixture", int(firstId) }, { "heads", int(firstHeads) } };
+    edits << QJsonObject{ { "op", "group.addMember" }, { "group", int(gid) }, { "fixture", int(idA) } };
+    edits << QJsonObject{ { "op", "group.addMember" }, { "group", int(gid) }, { "fixture", int(idB) } };
+    edits << QJsonObject{ { "op", "group.moveMember" }, { "group", int(gid) }, { "fixture", int(idB) }, { "to", 0 } };
+    edits << QJsonObject{ { "op", "group.removeMember" }, { "group", int(gid) }, { "fixture", int(idA) } };
+    QJsonObject result;
+    QVERIFY(runEdits(edits, &result));
+    const QString out = m_tmp.filePath(QFileInfo(in).baseName() + ".patch.out." + QFileInfo(in).suffix());
+
+    // Bytes: only the first fixture's block (renamed), the tree's start tag,
+    // and new elements.
+    const QByteArray inBytes = readAll(in), outBytes = readAll(out);
+    QList<QPair<int, int>> allowed;
+    {
+        const QByteArray idTag = "<ID>" + QByteArray::number(firstId) + "</ID>";
+        for (int p = inBytes.indexOf("<Fixture>"); p >= 0; p = inBytes.indexOf("<Fixture>", p + 1))
+        {
+            const int e = inBytes.indexOf("</Fixture>", p);
+            if (e > p && inBytes.mid(p, e - p).contains(idTag))
+            {
+                allowed << qMakePair(p, e + 10);
+                break;
+            }
+        }
+        const int st = inBytes.indexOf("<ShowTree ");
+        if (st >= 0)
+        {
+            const int e = inBytes.indexOf('\n', st);
+            allowed << qMakePair(st, e < 0 ? int(inBytes.size()) : e);
+        }
+    }
+    const QString bad = verifyChanges(inBytes, outBytes, result.value("changes").toArray(), allowed,
+                                      { "<Fixture>", "<FixtureGroup ", "<Embedded>", "<FixtureDefinition " });
+    QVERIFY2(bad.isEmpty(), qPrintable(bad));
+    QCOMPARE(outBytes.contains("EditedBy=\"web\""), inBytes.contains("<ShowTree"));
+
+    auto check = [&](Doc *d, const char *when) {
+        const Counts now = countsOf(d);
+        QVERIFY2(now.fixtures == before.fixtures + 2, when);        // A and B
+        QVERIFY2(now.groups == before.groups + 1, when);
+        QVERIFY2(now.functions == before.functions, when);
+        const Fixture *fa = d->fixture(idA);
+        QVERIFY2(fa != nullptr && fa->name() == "Web Wash A", when);
+        QCOMPARE(fa->address(), at);
+        QCOMPARE(fa->universe(), quint32(0));
+        QCOMPARE(fa->channels(), quint32(3));
+        QVERIFY2(fa->fixtureDef() != nullptr && fa->fixtureDef()->model() == "SlimPAR 56", when);
+        QVERIFY2(fa->fixtureMode() != nullptr && fa->fixtureMode()->name() == "3-Ch", when);
+        const Fixture *fb = d->fixture(idB);
+        QVERIFY2(fb != nullptr && fb->address() == at + 6, when);   // readdressed
+        const Fixture *fr = d->fixture(firstId);
+        QVERIFY2(fr != nullptr && fr->name() == "Web <Renamed> & \"Co\"", when);
+        const FixtureGroup *g = d->fixtureGroup(gid);
+        QVERIFY2(g != nullptr && g->name() == "Web <Front>", when);
+        QCOMPARE(g->path(), QString("Web/Front"));                  // folders normalized
+        // Members in order: B first (moved), then the existing fixture; A was removed.
+        const QList<GroupHead> heads = g->headList();
+        QVERIFY2(!heads.isEmpty(), when);
+        QCOMPARE(heads.first().fxi, idB);
+        QCOMPARE(heads.size(), int(1 + firstHeads));
+        QCOMPARE(heads.last().fxi, firstId);
+        for (const GroupHead &h : heads)
+            QVERIFY2(h.fxi != idA, when);
+    };
+    Doc *edited = newDoc(library);
+    QVERIFY2(open(edited, out), "the engine does not open the edited show");
+    check(edited, "opened");
+    if (QTest::currentTestFailed())
+        return;
+    const ShowEmbedding::Item item = edited->showEmbedding()->item(QStringLiteral("fixture:Chauvet|SlimPAR 56"));
+    QCOMPARE(item.bytes, readAll(QString(INTERNAL_FIXTUREDIR) + "Chauvet/Chauvet-SlimPAR-56.qxf"));
+    QVERIFY(edited->showEmbedding()->problems().isEmpty());
     delete edited;
     delete doc;
 }

@@ -333,13 +333,16 @@ export class Show
         return out;
     }
 
-    addFixtureGroup({ name, id, width = 1, height = 1 })
+    addFixtureGroup({ name, id, width = 1, height = 1, path = '' })
     {
         if (id === undefined)
             id = this.newGroupId();
+        else if (this.groupById(Number(id)) !== null)
+            throw new Error(`A group with ID ${id} is already there`);
         return this.insertInEngine({
             name: 'FixtureGroup', attrs: [['ID', String(id)]],
-            children: [{ name: 'Name', text: name }, { name: 'Size', attrs: [['X', String(width)], ['Y', String(height)]] }],
+            children: [{ name: 'Name', text: name }, ...(path !== '' ? [{ name: 'Path', text: path }] : []),
+                       { name: 'Size', attrs: [['X', String(width)], ['Y', String(height)]] }],
         }, ['StagedFixtures', 'Fixture', 'InputOutputMap']);
     }
 

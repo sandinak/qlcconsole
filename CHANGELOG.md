@@ -263,6 +263,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 ### Added
 
 - **The web editor's core (phase 1, not published)**: `webeditor/` opens a show file in the browser and saves it back with every byte it did not edit as it was (the start of a show editor for school Chromebooks, docs/design/WEB_EDITOR.md); works offline, packs the fixture library for it, and a gate test has the app open what it wrote. Building and testing it needs node 20 or later.
+- **The web editor's Patch and Groups pages (phases 2-3, not published)**: add fixtures from the library (the next free address is filled in, a clash is said before it is saved), rename, readdress and remove them with a warning when groups and cues use them; make, rename and fold groups, add, remove and reorder their fixtures; undo for the session. Touch and keyboard friendly, offline, and the app opens what the pages write (a gate test).
 - **A lost window is easy to find**: while Fixture Properties holds the 2D
   plot still, the plot reads "Fixture Properties is open." with a **Show
   it** button that brings the editor back in front, on the main window's

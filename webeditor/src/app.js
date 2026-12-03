@@ -15,15 +15,35 @@
   limitations under the License.
 */
 
-/* The page shell (phase 1): open a show, show what is in it, save it back
-   in place (File System Access) or as a download. */
+/* The page shell: open a show, show what is in it, the Patch and Groups
+   pages, undo, save it back in place (File System Access) or as a
+   download. */
 
 import { Show } from './show.js';
+import { History } from './history.js';
 import { Library } from './library.js';
+import { renderPatch } from './patchpage.js';
+import { renderGroups } from './groupspage.js';
 import { preferredUnit, setPreferredUnit } from './units.js';
 
 const $ = (id) => document.getElementById(id);
-const state = { show: null, handle: null, fileName: '' };
+const state = { history: null, handle: null, fileName: '', tab: 'overview' };
+const current = () => (state.history === null ? null : state.history.show);
+
+/* What the pages get: the show, an undoable action, messages. */
+const ctx = {
+    show: current,
+    run(label, fn)
+    {
+        const r = state.history.run(label, fn);
+        render(false);
+        return r;
+    },
+    say: (text, error) => message(text, error),
+    ask: (text) => window.confirm(text),
+    prompt: (text, value) => window.prompt(text, value),
+    get library() { return library; },
+};
 export const library = new Library('fixtures/');
 
 function message(text, error = false)
@@ -32,18 +52,34 @@ function message(text, error = false)
     $('message').className = error ? 'error' : '';
 }
 
-function render()
+const TABS = ['overview', 'patch', 'groups'];
+
+function render(pages = true)
 {
-    const s = state.show;
+    const s = current();
     $('empty').hidden = s !== null;
-    $('summary').hidden = s === null;
+    $('tabs').hidden = s === null;
+    for (const t of TABS)
+    {
+        $('tab-' + t).setAttribute('aria-selected', String(state.tab === t));
+        $('pane-' + t).hidden = s === null || state.tab !== t;
+    }
     $('save').disabled = s === null;
+    const h = state.history;
+    $('undo').disabled = h === null || !h.canUndo;
+    $('redo').disabled = h === null || !h.canRedo;
+    $('undo').title = h !== null && h.canUndo ? `Undo: ${h.undoLabel}` : 'Nothing to undo';
+    $('redo').title = h !== null && h.canRedo ? `Redo: ${h.redoLabel}` : 'Nothing to redo';
     if (s === null)
         return;
+    if (state.tab === 'patch')
+        renderPatch($('pane-patch'), ctx);
+    else if (state.tab === 'groups')
+        renderGroups($('pane-groups'), ctx);
     const c = s.counts();
     $('show-name').textContent = s.name() || state.fileName;
     $('file-name').textContent = state.fileName;
-    $('state').textContent = s.isModified() ? '(changed)' : '';
+    $('state').textContent = h.isModified() ? '(changed)' : '';
     $('n-fixtures').textContent = c.fixtures;
     $('n-groups').textContent = c.groups;
     $('n-palettes').textContent = c.palettes;
@@ -56,7 +92,7 @@ function load(bytes, fileName, handle)
 {
     try
     {
-        state.show = new Show(bytes, fileName);
+        state.history = new History(new Show(bytes, fileName));
         state.fileName = fileName;
         state.handle = handle;
         message('');
@@ -94,7 +130,7 @@ async function openFile()
 
 async function saveFile()
 {
-    const s = state.show;
+    const s = current();
     if (s === null)
         return;
     const bytes = s.toBytes();
@@ -108,8 +144,9 @@ async function saveFile()
             const w = await state.handle.createWritable();
             await w.write(bytes);
             await w.close();
-            // What was saved is now what is open.
-            load(bytes, state.fileName, state.handle);
+            // What was saved is now what is open (the undo steps stay).
+            state.history.markSaved();
+            render(false);
             message(`Saved ${state.fileName}.`);
             return;
         }
@@ -126,6 +163,8 @@ async function saveFile()
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
+    state.history.markSaved();
+    render(false);
 }
 
 /* A new version of the page waits until the person takes it: the open page
@@ -147,7 +186,7 @@ async function registerWorker()
         const b = $('update');
         b.hidden = false;
         b.onclick = () => {
-            if (state.show !== null && state.show.isModified()
+            if (state.history !== null && state.history.isModified()
                 && !window.confirm('Your changes are not saved. Load the new version anyway?'))
                 return;
             worker.postMessage('take-new-version');
@@ -179,10 +218,38 @@ function init()
             load(new Uint8Array(await f.arrayBuffer()), f.name, null);
         ev.target.value = '';
     });
+    for (const t of TABS)
+        $('tab-' + t).addEventListener('click', () => { state.tab = t; render(); });
+    $('undo').addEventListener('click', () => {
+        const what = state.history.undo();
+        if (what !== null)
+            message(`Undid: ${what}.`);
+        render();
+    });
+    $('redo').addEventListener('click', () => {
+        const what = state.history.redo();
+        if (what !== null)
+            message(`Redid: ${what}.`);
+        render();
+    });
+    window.addEventListener('keydown', (ev) => {
+        const mod = ev.ctrlKey || ev.metaKey;
+        const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName);
+        if (mod && ev.key.toLowerCase() === 'z' && !typing && state.history !== null)
+        {
+            ev.preventDefault();
+            $(ev.shiftKey ? 'redo' : 'undo').click();
+        }
+        else if (mod && ev.key.toLowerCase() === 's' && state.history !== null)
+        {
+            ev.preventDefault();
+            saveFile();
+        }
+    });
     $('units').value = preferredUnit();
     $('units').addEventListener('change', (ev) => setPreferredUnit(ev.target.value));
     window.addEventListener('beforeunload', (ev) => {
-        if (state.show !== null && state.show.isModified())
+        if (state.history !== null && state.history.isModified())
             ev.preventDefault();
     });
     // Opened from the file manager (installed app, manifest file_handlers).
