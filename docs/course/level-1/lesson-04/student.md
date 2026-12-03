@@ -77,7 +77,7 @@ Why: fades and holds are three boxes on the cue, and the page edits them.
 Hearing the timing needs the stage, so GO is the lab computer's. Copy and
 open your file as in [Editing on a Chromebook](../chromebook/).
 
-1. **Show Tree** tab. Click **1.0.0 Pose**. In the Workbench's **Fade**
+1. **Show Tree** tab. Click **1.0.0 Pose**. On the cue page's **Fade**
    row type `3` in the *in* box.
 2. **1.0.1 Verse**: fade in `2`. Leave **1.0.2 Chorus** at `0`.
 3. **1.0.3 Scream**: **Hold** `2`, fade out `3`.
