@@ -3682,7 +3682,9 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
     QVERIFY(p1m.unplug());
     m_doc->controlMap()->setBinding(ControlMap::Binding(1, 100, ControlMap::job(ControlMap::BlackoutTarget),
                                                        ControlMap::StartOnly));
-    // A known board plugged in that no universe has: patched, then let go (its line stays).
+    // A known board plugged in that no universe has: patched (no feedback line, so its port is not
+    // taken as an output), then let go; its line stays.
+    m_stub->m_hasFeedback = false;
     SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2"), 2, QStringLiteral("Akai APC Mini mk2"),
                        profile("Akai-APCMini-mk2.qxi"));
     QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
