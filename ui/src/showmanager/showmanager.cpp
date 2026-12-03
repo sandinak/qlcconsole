@@ -301,6 +301,9 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     {
         if (countingIn() == false)
             slotUpdateTime(m_showview->getTimeFromCursor());
+        // A playing show's speed masters on its timeline follow at once.
+        if (m_show != NULL)
+            m_show->songTemposChanged();
     });
     connect(m_showview, SIGNAL(addAtRequested(quint32,Track*)),
             this, SLOT(slotAddAtRequested(quint32,Track*)));

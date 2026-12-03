@@ -157,6 +157,10 @@ down, speech, silence). While the playhead is inside the song:
 Outside any song the show's own Time division and BPM count, as before; so
 does a song with no steady tempo.
 
+A speed master set to follow the **Show timeline** (Beat ▸ Speed Masters…)
+beats on the song's beats while the playhead is in it, so effects on that
+master keep time with the song.
+
 **Right-click the clip ▸ Song Tempo…** to check or change it:
 
 - **Tempo** — type it. **Tap**: click it on each beat, and the tempo of

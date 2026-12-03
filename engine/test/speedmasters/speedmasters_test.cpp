@@ -755,6 +755,90 @@ void SpeedMasters_Test::aMasterFollowsTheShowTimeline()
         timer->timerTick();
 }
 
+/* "I see Timeline is in speed masters, but it wouldn't start when I was
+   playing a track": a master set to follow the timeline, with nothing on it
+   yet, is in use (it shows, so its beat can be seen) and plays while a show
+   does -- the footer's beat ("while playing") and the panel's light go. */
+void SpeedMasters_Test::aTimelineMasterStartsWithTheSong()
+{
+    SpeedMasters *sm = m_doc->speedMasters();
+    MasterTimer *timer = m_doc->masterTimer();
+    QVERIFY(sm->setFollow(2, SpeedMasters::ShowTimeline, 1.0));
+    sm->markUsageDirty();
+    QVERIFY2(sm->isUsed(2), "set to follow the timeline: it shows");
+    QVERIFY(!sm->timelineRunning());
+    QVERIFY(!((sm->playingMask() >> 2) & 1u));
+
+    Scene *look = new Scene(m_doc);
+    m_doc->addFunction(look);
+    Show *show = new Show(m_doc);
+    show->setTimeDivision(Show::BPM_4_4, 120);
+    QVERIFY(m_doc->addFunction(show));
+    Track *track = new Track(Function::invalidId(), show);
+    ShowFunction *item = new ShowFunction(show->getLatestShowFunctionId());
+    item->setFunctionID(look->id());
+    item->setStartTime(0);
+    item->setDuration(60000);
+    track->addShowFunction(item);
+    show->addTrack(track);
+    show->start(timer, FunctionParent::master());
+    for (int i = 0; i < 10; ++i)
+        timer->timerTick();
+    QVERIFY(show->isRunning());
+    QVERIFY(sm->timelineRunning());
+    QVERIFY2((sm->playingMask() >> 2) & 1u, "the song plays: so does the master on its timeline");
+
+    show->stop(FunctionParent::master());
+    for (int i = 0; i < 5; ++i)
+        timer->timerTick();
+    QVERIFY(!show->isRunning());
+    QVERIFY(!sm->timelineRunning());
+    QVERIFY(!((sm->playingMask() >> 2) & 1u));
+}
+
+/* A song with its own tempo (Q400) drives a timeline master while the
+   playhead is in it -- even in a show laid out in time, not bars -- on the
+   song's downbeat; outside it, the show's grid (none here: the main clock). */
+void SpeedMasters_Test::aTimelineMasterTakesTheSongsOwnTempo()
+{
+    SpeedMasters *sm = m_doc->speedMasters();
+    MasterTimer *timer = m_doc->masterTimer();
+    QVERIFY(sm->setFollow(0, SpeedMasters::ShowTimeline, 1.0));
+
+    Scene *song = new Scene(m_doc);
+    m_doc->addFunction(song);
+    Show *show = new Show(m_doc);
+    show->setTimeDivision(Show::Time, 120);
+    QVERIFY(m_doc->addFunction(show));
+    Track *track = new Track(Function::invalidId(), show);
+    ShowFunction *item = new ShowFunction(show->getLatestShowFunctionId());
+    item->setFunctionID(song->id());
+    item->setStartTime(0);
+    item->setDuration(60000);
+    item->setTempo(100, 300, ShowFunction::TempoDetected);   // 600 ms a beat, bar 1 at 0.3 s
+    track->addShowFunction(item);
+    show->addTrack(track);
+    show->start(timer, FunctionParent::master());
+    for (int i = 0; i < 60; ++i)
+        timer->timerTick();
+    QVERIFY(show->isRunning());
+    QCOMPARE(sm->bpm(0), 100.0);
+    const double expect = (double(show->runningTime()) - 300.0) / 600.0;
+    QVERIFY2(expect > 0.5, qPrintable(QString::number(show->runningTime())));
+    QVERIFY2(qAbs(sm->beatPosition(0) - expect) < 0.01,
+             qPrintable(QString("%1 vs %2").arg(sm->beatPosition(0)).arg(expect)));
+
+    // A tempo set while it plays is followed at once.
+    item->setTempo(150, 300, ShowFunction::TempoManual);
+    show->songTemposChanged();
+    QCOMPARE(sm->bpm(0), 150.0);
+
+    show->stop(FunctionParent::master());
+    for (int i = 0; i < 5; ++i)
+        timer->timerTick();
+    QCOMPARE(sm->bpm(0), timer->bpm());
+}
+
 /* "in the window have mapping to midi targets": Tap, Rate and Pause, each
    from an input channel, saved with the show. */
 void SpeedMasters_Test::aControlSurfaceDrivesAMaster()

@@ -340,18 +340,20 @@ void SpeedMasters::mainClock(double *pos, double *bpm) const
     *pos = mt != nullptr ? mt->beatPosition() : 0.0;
     *bpm = mt != nullptr ? mt->bpm() : 0.0;
 
-    /* The show timeline, read here -- outside m_mutex -- for the masters
-       that follow it: its playhead in beats of the show's grid. */
-    bool wanted;
-    {
-        QMutexLocker locker(&m_mutex);
-        wanted = anyFollowsTimelineLocked();
-    }
-    double tp = 0, tb = 0;
-    const bool running = wanted && timelineClock(&tp, &tb);
+    /* The show timeline, for the masters that follow it: its playhead in
+       beats of the song under it or of the show's grid. The show tells us
+       where it is (timelineAt), so this is a lookup, not a walk of every
+       function on every read (it is read in the engine's tick). */
     QMutexLocker locker(&m_mutex);
-    const_cast<SpeedMasters *>(this)->m_timelinePos = running ? tp : *pos;
-    const_cast<SpeedMasters *>(this)->m_timelineBpm = running ? tb : *bpm;
+    double tp = *pos, tb = *bpm;
+    if (anyFollowsTimelineLocked() && !timelineClockLocked(&tp, &tb))
+    {
+        tp = *pos;
+        tb = *bpm;
+    }
+    SpeedMasters *self = const_cast<SpeedMasters *>(this);
+    self->m_timelinePos = tp;
+    self->m_timelineBpm = tb;
 }
 
 bool SpeedMasters::anyFollowsTimelineLocked() const
@@ -362,21 +364,63 @@ bool SpeedMasters::anyFollowsTimelineLocked() const
     return false;
 }
 
-bool SpeedMasters::timelineClock(double *pos, double *bpm) const
+bool SpeedMasters::timelineClockLocked(double *pos, double *bpm) const
 {
-    if (m_doc == nullptr)
+    if (m_tlShow == nullptr)
         return false;
-    foreach (Function *f, m_doc->functions())
+    const double ms = double(m_tlMs);
+    for (const ShowSongTempo &t : m_tlSongs)
     {
-        Show *show = qobject_cast<Show *>(f);
-        if (show == nullptr || !show->isRunning() || show->timeDivisionType() == Show::Time
-            || show->timeDivisionBPM() <= 0)
-            continue;
-        *bpm = show->timeDivisionBPM();
-        *pos = double(show->runningTime()) / (60000.0 / *bpm);
-        return true;
+        if (t.contains(m_tlMs) && t.bpm > 0)
+        {
+            *pos = t.beatAt(ms);
+            *bpm = t.bpmAt(ms);
+            return true;
+        }
     }
-    return false;
+    if (m_tlGridBpm <= 0)
+        return false;
+    *bpm = m_tlGridBpm;
+    *pos = ms / (60000.0 / m_tlGridBpm);
+    return true;
+}
+
+void SpeedMasters::timelineStarted(const void *show, double gridBpm, const QList<ShowSongTempo> &songs)
+{
+    if (show == nullptr)
+        return;
+    {
+        QMutexLocker locker(&m_mutex);
+        if (m_tlShow != show)
+            m_tlMs = 0;
+        m_tlShow = show;
+        m_tlGridBpm = gridBpm;
+        m_tlSongs = songs;
+    }
+    m_usageDirty.storeRelaxed(1);
+}
+
+void SpeedMasters::timelineAt(const void *show, quint32 ms)
+{
+    QMutexLocker locker(&m_mutex);
+    if (m_tlShow == show)
+        m_tlMs = ms;
+}
+
+void SpeedMasters::timelineStopped(const void *show)
+{
+    QMutexLocker locker(&m_mutex);
+    if (m_tlShow != show)
+        return;
+    m_tlShow = nullptr;
+    m_tlSongs.clear();
+    m_tlMs = 0;
+}
+
+bool SpeedMasters::timelineRunning() const
+{
+    QMutexLocker locker(&m_mutex);
+    return m_tlShow != nullptr;
 }
 
 double SpeedMasters::positionLocked(int index, qint64 now, double mainPos, int depth) const
@@ -499,6 +543,10 @@ quint32 SpeedMasters::usedMask() const
                 mask |= 1u << i;
         if (m_masters[i].held > 0)
             mask |= 1u << i;
+        // Set to follow the show timeline: it was set up to show the
+        // song's beat, so it shows (and flashes while a show plays).
+        if (m_masters[i].mode == Follow && m_masters[i].follows == ShowTimeline)
+            mask |= 1u << i;
     }
     // What a used master follows is used too: its tempo drives it.
     for (bool grew = true; grew; )
@@ -562,6 +610,11 @@ quint32 SpeedMasters::playingMask() const
         }
     }
     QMutexLocker locker(&m_mutex);
+    // Following the timeline: it plays while a show does (the song's beat).
+    if (m_tlShow != nullptr)
+        for (int i = 0; i < m_count; ++i)
+            if (m_masters[i].mode == Follow && m_masters[i].follows == ShowTimeline)
+                mask |= 1u << i;
     for (bool grew = true; grew; )
     {
         grew = false;

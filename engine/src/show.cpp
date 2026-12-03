@@ -34,6 +34,7 @@
 #include "qlcfile.h"
 #include "show.h"
 #include "doc.h"
+#include "speedmasters.h"
 #include "genericfader.h"
 
 #define KXMLQLCShowTimeDivision QStringLiteral("TimeDivision")
@@ -675,6 +676,7 @@ void Show::preRun(MasterTimer* timer)
 {
     Function::preRun(timer);
     m_runningChildren.clear();
+    tellSpeedMastersTimeline();
     {
         QMutexLocker rlock(&m_runnerMutex);
         if (m_runner != NULL)
@@ -867,6 +869,21 @@ const ShowSongTempo *Show::songTempoAt(const QList<ShowSongTempo> &songs, quint3
     return NULL;
 }
 
+void Show::tellSpeedMastersTimeline()
+{
+    SpeedMasters *sm = doc() != NULL ? doc()->speedMasters() : NULL;
+    if (sm == NULL)
+        return;
+    sm->timelineStarted(this, timeDivisionType() == Time ? 0.0 : double(timeDivisionBPM()),
+                        songTempos());
+}
+
+void Show::songTemposChanged()
+{
+    if (isRunning())
+        tellSpeedMastersTimeline();
+}
+
 QMap<quint32, ShowMarker> Show::markers() const
 {
     return m_markers;
@@ -894,6 +911,8 @@ void Show::write(MasterTimer* timer, QList<Universe *> universes)
     }
 
     m_runner->write(timer, universes);
+    if (SpeedMasters *sm = doc() != NULL ? doc()->speedMasters() : NULL)
+        sm->timelineAt(this, m_runner->currentTime());
 }
 
 void Show::postRun(MasterTimer* timer, QList<Universe *> universes)
@@ -908,6 +927,8 @@ void Show::postRun(MasterTimer* timer, QList<Universe *> universes)
     if (d != NULL && d->mode() == Doc::Operate && d->lastLookEnabled())
         d->captureLastLook(id(), universes);
 
+    if (SpeedMasters *sm = d != NULL ? d->speedMasters() : NULL)
+        sm->timelineStopped(this);
     {
         QMutexLocker rlock(&m_runnerMutex);
         if (m_runner != NULL)

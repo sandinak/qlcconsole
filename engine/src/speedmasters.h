@@ -29,6 +29,7 @@
 #include <QAtomicInt>
 #include <QList>
 #include <climits>
+#include "showsongtempo.h"
 #include <functional>
 
 class QXmlStreamReader;
@@ -182,6 +183,18 @@ public:
      *  it is not waiting */
     int pickupDirection(int index) const;
 
+    /** The running show's timeline, told by the show itself (any thread,
+     *  the timer's above all) so the masters that follow it never look
+     *  for it: started with its BPM grid (0: none, a Time show) and its
+     *  songs' own tempos, its playhead each tick, stopped. Another show's
+     *  call takes over; a stop from one that is not the timeline does
+     *  nothing. */
+    void timelineStarted(const void *show, double gridBpm, const QList<ShowSongTempo> &songs);
+    void timelineAt(const void *show, quint32 ms);
+    void timelineStopped(const void *show);
+    /** A show is playing (its timeline drives what follows it) */
+    bool timelineRunning() const;
+
 public slots:
     /** A value from an input universe (InputOutputMap::inputValueChanged). */
     void slotInputValue(quint32 universe, quint32 channel, uchar value);
@@ -224,12 +237,19 @@ private:
     /** The time now on the clock in use (m_mutex held). */
     qint64 nowLocked() const { return m_testClock ? m_testClock() : m_clock.nsecsElapsed(); }
     void mainClock(double *pos, double *bpm) const;
-    /** The running show's beat position and tempo; false (main clock values
-     *  left alone) when no show with a BPM grid is running. */
-    bool timelineClock(double *pos, double *bpm) const;
+    /** The running show's beat position and tempo at its playhead: the
+     *  song's own tempo under it, else the show's BPM grid; false (main
+     *  clock values left alone) when no show runs or neither applies.
+     *  m_mutex held. */
+    bool timelineClockLocked(double *pos, double *bpm) const;
     /** Whether any master follows the timeline (only then is it read). */
     bool anyFollowsTimelineLocked() const;
-    double m_timelinePos = 0, m_timelineBpm = 0;   //!< read before taking m_mutex
+    double m_timelinePos = 0, m_timelineBpm = 0;   //!< set by mainClock()
+    /** The timeline (timelineStarted/At/Stopped), under m_mutex */
+    const void *m_tlShow = nullptr;
+    double m_tlGridBpm = 0;
+    quint32 m_tlMs = 0;
+    QList<ShowSongTempo> m_tlSongs;
 
     Doc *m_doc;
     mutable QAtomicInt m_usageDirty { 1 };

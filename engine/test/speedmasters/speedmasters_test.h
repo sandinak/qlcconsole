@@ -53,6 +53,8 @@ private slots:
     void goQuantizeIsSavedWithTheChase();
     void aShowUsesFourToSixteen();
     void aMasterFollowsTheShowTimeline();
+    void aTimelineMasterStartsWithTheSong();
+    void aTimelineMasterTakesTheSongsOwnTempo();
     void aControlSurfaceDrivesAMaster();
     void aFaderIsPickedUpBeforeItFollows();
     void declaredFactsSetThePickUpRule();

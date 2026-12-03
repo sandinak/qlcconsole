@@ -862,10 +862,14 @@ Each row has:
   clock**, the **Show timeline** or another master at a **Ratio** (×¼ to
   ×4): ×2 plays two beats to the other's one, on the other's beats; ×½ one
   to its two. A master can't follow one that follows it.
-- **Show timeline** follows the running show's beat grid (its BPM) at its
-  playhead — so when the show follows MIDI timecode, everything on the
-  master locks to the song's bars and beats. With no show running it
-  follows the main clock.
+- **Show timeline** follows the running show's beats at its playhead:
+  inside a song with its own tempo (see Shows, *A song's own tempo*) the
+  song's beats from its first downbeat, elsewhere the show's beat grid (a
+  BPM Time division). So when the show follows MIDI timecode, everything
+  on the master locks to the song's bars and beats. A master set to follow
+  the timeline shows in the footer even with nothing on it yet, and its
+  light and footer button beat while a show plays. With no show running
+  it follows the main clock.
 - **Pause** — the master stops; everything on it freezes where it is.
   A following master picks up on the beat again when un-paused.
 - A light that flashes on the master's beat.

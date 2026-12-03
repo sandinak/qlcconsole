@@ -29,6 +29,7 @@
 
 #include "function.h"
 #include "track.h"
+#include "showsongtempo.h"
 
 class QXmlStreamReader;
 class ShowRunner;
@@ -51,20 +52,6 @@ struct ShowMarker
 /** @addtogroup engine_functions Functions
  * @{
  */
-
-/** A song on the timeline with its own tempo: the audio item's span, its
- *  beats per minute and where its bar 1 beat 1 falls (show time, ms; may
- *  be before the item's start when the downbeat is negative) */
-struct ShowSongTempo
-{
-    quint32 start = 0;
-    quint32 end = 0;
-    double bpm = 0;
-    double originMs = 0;
-
-    double beatMs() const { return 60000.0 / bpm; }
-    bool contains(quint32 ms) const { return ms >= start && ms < end; }
-};
 
 class Show final : public Function
 {
@@ -263,6 +250,12 @@ public:
     static QList<ShowSongTempo> songTemposOf(const QList<ShowFunction *> &items);
     /** The song under @p ms in @p songs, else null (the show's tempo) */
     static const ShowSongTempo *songTempoAt(const QList<ShowSongTempo> &songs, quint32 ms);
+    /** A song's tempo changed: a running show tells the speed masters that
+     *  follow its timeline (SpeedMasters::timelineStarted) */
+    void songTemposChanged();
+
+private:
+    void tellSpeedMastersTimeline();
 
     /*********************************************************************
      * Save & Load
