@@ -319,12 +319,12 @@ void SongTempoDialog::refreshMap()
     // An intro with no steady beat: counted on the first tempo
     if (m_steadyFrom > 0 && m_points.isEmpty() == false)
     {
-        QTreeWidgetItem *free = new QTreeWidgetItem(m_mapList);
-        free->setText(0, timeText(0));
-        free->setText(1, tr("Free"));
-        free->setText(2, tr("no steady beat before %1").arg(timeText(m_steadyFrom)));
-        free->setFlags(Qt::ItemIsEnabled);
-        free->setToolTip(1, tr("No steady beat here (an intro): the grid counts it on the first tempo"));
+        QTreeWidgetItem *intro = new QTreeWidgetItem(m_mapList);
+        intro->setText(0, timeText(0));
+        intro->setText(1, tr("Free"));
+        intro->setText(2, tr("no steady beat before %1").arg(timeText(m_steadyFrom)));
+        intro->setFlags(Qt::ItemIsEnabled);
+        intro->setToolTip(1, tr("No steady beat here (an intro): the grid counts it on the first tempo"));
     }
     if (m_points.isEmpty() && m_bpmSpin->value() > 0)
     {
