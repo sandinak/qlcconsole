@@ -3687,7 +3687,9 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
                        profile("Akai-APCMini-mk2.qxi"));
     QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
     m_doc->inputOutputMap()->setInputPatch(2, KInputNone, QString(), QLCIOPlugin::invalidLine());
+    emit m_stub->configurationChanged();
     settle();
+    QVERIFY2(!ControlSurfacesPanel::freeDevices(m_doc).isEmpty(), "the third board is not a free device");
 
     ControlSurfaceBoards boards(m_doc);
     QCOMPARE(boards.rowCount(), 3);
