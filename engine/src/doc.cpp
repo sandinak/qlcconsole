@@ -2930,6 +2930,10 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
        (webEdited()), so the app says the cues were not rebuilt. */
     if (!doc.hasError())
         m_showTree->rebuildWebEdits();
+    /* Which scene each cue's layer plays, found again now rather than at
+       the first GO (a GO that only tracks a Once effect through must know
+       it does; ShowTreeController::learnLayerScenes()). */
+    m_showTree->learnLayerScenes();
 
     /* An object's lock is its own again, beside its layer's: a show from
        when it only mirrored the layer is put right, and its "Locked" layer

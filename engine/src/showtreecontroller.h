@@ -342,8 +342,17 @@ public:
      *  target, in the show's Aim palette folder. Invalid: no such target. */
     quint32 aimPaletteFor(quint32 targetId);
     /** The generated scene layer @a target plays in cue @a cueId (after the
-     *  last bake; invalid: none), for the order strip. */
+     *  last bake, or as the show was opened: learnLayerScenes(); invalid:
+     *  none), for the order strip. */
     quint32 layerScene(quint32 cueId, const ShowTree::Target &target) const;
+    /** A show opened plays its functions as saved, with no bake: which
+     *  generated scene each cue's layer plays is found again by what the
+     *  scene plays (the bake's own match), so layerScene() -- and what
+     *  asks it: whether a GO only tracks an effect through, Why is it on,
+     *  the Workbench -- answers before the first edit as after it.
+     *  Nothing is made or changed. Doc::loadXML() calls it; layerScene()
+     *  too, the first time, if nothing did. */
+    void learnLayerScenes() const;
     /** The layers @a target's @a key is ONE effect / ONE formation with in
      *  cue @a cueId (itself included; fewer than two: on its own). */
     QList<ShowTree::Target> spanMembers(quint32 cueId, const ShowTree::Target &target,
@@ -1734,6 +1743,9 @@ private:
      *  the targets it is one span with. */
     QHash<QString, quint32> m_layerScenes;
     QHash<QString, QHash<QString, QList<ShowTree::Target> > > m_spanMembers;
+    /** m_layerScenes is for the tree as it stands: filled by bake() or
+     *  learnLayerScenes() since the last load or clear. */
+    mutable bool m_layerScenesKnown = false;
 
     /************************************************************************
      * Preview (Design mode): the selected cue on the rig
