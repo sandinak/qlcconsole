@@ -60,7 +60,7 @@ Switch roles after each part.
 
 1. Open qlcconsole, choose **File ▸ Open** and open
    `lesson-2-6-start.qlcc` (where Lesson 2.5 finished).
-2. Click the **Show Tree** tab (⇧⌘5) and open **View ▸ Rig Overview**
+2. Click the **Show Tree** tab (⇧⌘4) and open **View ▸ Rig Overview**
    (⇧⌘R) beside it.
 
 ### Three hits
@@ -93,7 +93,7 @@ Switch roles after each part.
 
 ### Busk it
 
-10. Click **Operate** (top right). In the **Run** tab (⇧⌘8), press **GO**
+10. Click **Operate** (top right). In the **Run** tab (⇧⌘7), press **GO**
     for the Pose and, when it has faded in, **GO** for the Verse.
 11. Click the **Virtual Console** tab (⇧⌘6) and click **Red Stab**.
     - *You should see:* the truss boxes flash red over the verse, and

@@ -48,7 +48,7 @@ In the solo, where will the audience look, and why?
 ## Steps
 
 1. **File ▸ Open** → `lesson-1-3-start.qlcc`.
-2. Click the **Show Tree** tab (⇧⌘5); open **View ▸ Rig Overview** (⇧⌘R)
+2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. Click **1.0.1 Verse**. Drag **AT-W-ALL** (Groups → AT) onto the dashed
    box under **Layers**.

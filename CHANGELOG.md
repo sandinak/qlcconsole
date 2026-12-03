@@ -12,6 +12,20 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+- **Dev: pool fixes** (2026-12-02): `--remote pi` (a named Linux host) no longer queues behind other Linux legs, only that host's own lock; hosts listed in `~/qlcconsole-tools/maint.txt` are never picked by auto or the any-Linux-host queue, whichever conf is used.
+- **Dev: `--remote auto` no longer parks on one busy host** (2026-12-02): with every Mac busy it waits in a queue (`~/gates-queue/`, longest-waiting run first) and re-checks all hosts every poll, taking the first that frees ("moved from X to Y"); hosts flagged `nice` (dink, val, brm, brm2) run the whole gate at `nice -n 20` so their owners' work wins.
+- **Dev: the gate pool reaches Linux and the Pi** (2026-12-02): `--remote linux|pi` for `--quick`/`--strict`, `--remote auto` overflows quick/strict to the Linux host when every Mac is busy, `make pool-status` lists them; the Mac list is current (evoms, brm, brm2 by IP; dink is bench, by name only); a dead gate's leftover copy is swept after a day.
+- **Course site: pictures click to zoom on every page** (2026-12-02): the course's own pages are squeezed onto one line by the theme, so a `//` comment in the zoom script swallowed the rest of it and clicking a picture did nothing there (it worked only on the /class/ pages). The script uses `/* */` comments, and `student-pages.py` (run before every course publish) refuses a `//` comment in the site's inline scripts.
+
+### Docs/course
+
+- **Course: every picture opens full size**: on the course website a click
+  (or Enter on the focused picture) shows it at full resolution over the
+  page; Esc, Close or a click outside closes it, and a click on the picture
+  toggles actual size. Works on phones and Chromebooks, no library
+  (`docs/course/_includes/zoom.html`). With it, the refreshed course: 72
+  pictures retaken on 0.5.2, the tab shortcuts fixed, the feedback stars.
+
 ### Changed
 
 - **Cues edited on the web are rebuilt as the show opens**: a show the
@@ -19,6 +33,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
   from the tree and the palettes as it opens, so each plays the edited look;
   the notice bar says "Cues edited on the web were rebuilt" and Save drops
   the mark. A show without the mark opens as before.
+- Tests (dev): each test program gets its own HOME, XDG folders and Qt test-mode standard paths, and windowsanity / layoutsanity load a copy of the course show, so a venue saved beside the show by one parallel test no longer shows up in another (LayoutSanity "Set Venue…" failed under load).
+
 - **A replug never presses the desk**: this computer's STOP, GO and Back and
   the PMJ's Go and Back now ignore a controller's state dump after a replug,
   by the Control Map's own rules; every trigger ignores any press in the

@@ -34,7 +34,7 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
 ## Steps
 
 1. **File ▸ Open** → `lesson-3-9-start.qlcc`: the show from Lesson 3.8, left in a
-   state. Open the **Show Tree** tab (⇧⌘5) and **View ▸ Rig Overview** (⇧⌘R).
+   state. Open the **Show Tree** tab (⇧⌘4) and **View ▸ Rig Overview** (⇧⌘R).
 2. If the footer says **Not ready**, click it and read. The classroom
    show has no outputs, so one line there is expected. That list is about
    now, on this computer.
@@ -68,7 +68,7 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
      classroom.
 
    ![Why the Lanterns aren't on](../../images/lesson-3-9/why-not-on.png)
-8. Open the **Run** tab (⇧⌘8). Double-click the name under the **Lanterns**
+8. Open the **Run** tab (⇧⌘7). Double-click the name under the **Lanterns**
    fader to put it back to full. Look at the Rig Overview again.
 9. Back in the Show Tree, click the **TrussC-RGB** layer of 2.0.1 and press
    **Solo**. Only that layer plays: the lanterns go out. Press **Solo**

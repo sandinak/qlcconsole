@@ -70,6 +70,16 @@ kbd { font: .86em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       background: var(--bg); border: 1px solid var(--line);
       border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em;
       white-space: nowrap; }
+/* _includes/feedback.html */
+.feedback ul.stars { list-style: none; display: flex; flex-wrap: wrap;
+                     gap: .5rem; padding: 0; margin: .6rem 0; }
+.feedback ul.stars li { margin: 0; }
+.feedback ul.stars a { display: block; min-width: 2.75rem; padding: .55rem .5rem;
+                       text-align: center; font-weight: 700; text-decoration: none;
+                       border: 1px solid var(--line); border-radius: 8px;
+                       background: var(--panel); }
+.feedback ul.stars a:hover, .feedback ul.stars a:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -99,10 +109,12 @@ kbd { font: .86em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 </details>
 {% endif %}
 {{ content }}
+{% unless page.feedback == false %}{% include feedback.html %}{% endunless %}
 <footer>
 {% unless page.permalink == '/class/basics/' %}<p><a href="{{ '/class/basics/' | relative_url }}">Using the app</a>: opening, saving, undo, help and the keys on Mac and Windows.</p>
 {% endunless %}<p>Course text and pictures: CC BY 4.0.</p>
 </footer>
 </main>
+{% include zoom.html %}
 </body>
 </html>

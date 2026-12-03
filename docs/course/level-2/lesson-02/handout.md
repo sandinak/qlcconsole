@@ -62,7 +62,7 @@ right-click on a Mac trackpad, click with two fingers.
 
 1. Open qlcconsole, choose **File → Open** and open
    `lesson-2-2-start.qlcc` (where Lesson 2.1 finished).
-2. Click the **Show Tree** tab (⇧⌘5) and open **View → Rig Overview**
+2. Click the **Show Tree** tab (⇧⌘4) and open **View → Rig Overview**
    (⇧⌘R) beside it.
 
 ### Who uses Magenta?

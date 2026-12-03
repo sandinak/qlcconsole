@@ -57,6 +57,7 @@ GL_MAX="${GL_MAX:-7200}"
 GL_GRACE="${GL_GRACE:-900}"
 GL_CLEAN="${GL_CLEAN:-1}"
 GL_REAP_AGE="${GL_REAP_AGE:-3600}"
+GL_SWEEP_AGE="${GL_SWEEP_AGE:-86400}"
 
 gl_g() { echo "$HOME/gates"; }
 gl_now() { date +%s; }
@@ -101,9 +102,31 @@ gl_exe() {
     fi
 }
 
+# Copies a dead gate left (2026-12-02, brm2): <id>.pid, <id>.sh and the
+# <id>/ copy of a gate whose process is gone, with no .running marker and
+# untouched for GL_SWEEP_AGE (a day) -- a host that ends an ssh session's
+# processes kills the gate and its run script's own cleanup with it. Only
+# those three names, only for a dead pid; a live gate, a marker or a young
+# file is never touched.
+gl_sweep() {
+    local G f id
+    G=$(gl_g)
+    for f in "$G"/*.pid; do
+        [ -e "$f" ] || continue
+        id=$(basename "$f" .pid)
+        case "$id" in ''|.*) continue ;; esac
+        [ -e "$G/$id.running" ] && continue
+        gl_alive "$id" && continue
+        [ $(( $(gl_now) - $(gl_mtime "$f") )) -gt "$GL_SWEEP_AGE" ] || continue
+        rm -rf "${G:?}/$id" "$G/$id.sh" "$G/$id.pid"
+        echo "$(date '+%Y-%m-%d %H:%M:%S') removed the leftover copy of dead gate $id" >> "$G/cleanup.log"
+    done
+}
+
 # Kill the *_test processes of dead gates (see the header); log each.
 gl_reap() {
     [ "$GL_CLEAN" = 1 ] || return 0
+    gl_sweep
     local G Gr pid et args exe rel id age
     G=$(gl_g)
     [ -d "$G" ] || return 0
@@ -384,6 +407,23 @@ gl_selftest() {
     else
         echo "FAIL: no C compiler (cc) to build the dummy process: orphan cleanup not tested"; fails=$((fails + 1))
     fi
+
+    # A dead gate's leftover copy (no marker) goes after a day; a young one,
+    # a live one and one with a marker stay.
+    rm -rf "$G"/*; mkdir -p "$G"
+    mkdir -p "$G/old1" "$G/young1" "$G/live1" "$G/mark1"
+    for n in old1 young1 live1 mark1; do echo 99999999 > "$G/$n.pid"; : > "$G/$n.sh"; done
+    sleep 60 & live=$!; echo $live > "$G/live1.pid"
+    touch -t 202001010000 "$G/old1.pid" "$G/live1.pid" "$G/mark1.pid"; touch "$G/mark1.running"
+    gl_sweep
+    check "a day-old dead gate's copy is swept" [ ! -e "$G/old1" -a ! -e "$G/old1.pid" -a ! -e "$G/old1.sh" ]
+    check "a young leftover stays" [ -d "$G/young1" ]
+    check "an old pid file of a LIVE gate stays" [ -d "$G/live1" ]
+    check "a copy with a .running marker stays" [ -d "$G/mark1" ]
+    check "the sweep is logged" grep -q "leftover copy of dead gate old1" "$G/cleanup.log"
+    out=$(GL_CLEAN=0 gl_holder >/dev/null; ls "$G" | grep -c '^young1$')
+    check "a status probe sweeps nothing" [ "$out" = 1 ]
+    kill $live 2>/dev/null; wait $live 2>/dev/null
 
     rm -rf "$T"
     if [ "$fails" -eq 0 ]; then

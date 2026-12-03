@@ -2,6 +2,8 @@
 layout: student
 lesson: "Level 1 check"
 title: "Light a 30-second clip"
+feedback: level
+feedback_level: 1
 permalink: /class/1-check/
 nav_exclude: true
 search_exclude: true

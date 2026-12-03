@@ -26,3 +26,8 @@ exclude:
   - Gemfile
   - Gemfile.lock
 footer_content: "Course text and pictures: CC BY 4.0. Show files and scripts: Apache-2.0, as qlcconsole is."
+# "How was this section?" on every student page (_includes/feedback.html).
+# The address of the form page on the WordPress site (qlcconsole.org).
+# Empty: the block says "Feedback opens soon" and has no links.
+# Set-up: VOLUNTEER.md, "Connect the feedback form".
+feedback_url: "https://qlcconsole.org/course-feedback/"

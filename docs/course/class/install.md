@@ -10,7 +10,7 @@ today: "qlcconsole is free for Mac, Windows and Linux. No lighting hardware need
 ## Download
 
 Open the [qlcconsole Releases page](https://github.com/sandinak/qlcconsole/releases)
-and take the newest release numbered **0.3.0 or higher** (a *Pre-release*
+and take the newest release numbered **0.5.2 or higher** (a *Pre-release*
 is fine). Under **Assets**, pick your file:
 
 | Computer | File |

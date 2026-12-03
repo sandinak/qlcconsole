@@ -38,7 +38,7 @@ Which cues change when Chorus Colour changes?
 ## Steps
 
 1. **File ▸ Open** → `lesson-2-2-start.qlcc`.
-2. Click the **Show Tree** tab (⇧⌘5); open **View ▸ Rig Overview** (⇧⌘R)
+2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. Library → **All → Palettes → Colour**: right-click **Magenta** →
    **Used By**. One use: the chorus's Steps.

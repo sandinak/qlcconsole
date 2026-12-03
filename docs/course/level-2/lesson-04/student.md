@@ -41,7 +41,7 @@ Which lights move, and which stay still?
 ## Steps
 
 1. **File ▸ Open** → `lesson-2-4-start.qlcc`.
-2. Click the **Show Tree** tab (⇧⌘5); open **View ▸ Rig Overview** (⇧⌘R)
+2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. Click **1.0.5 Bridge**, **+ Cue**, type `Dance Break`, **Return**.
    **Mode**: **Block**.

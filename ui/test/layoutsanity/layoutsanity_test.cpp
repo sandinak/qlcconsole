@@ -1210,7 +1210,12 @@ void LayoutSanity_Test::initTestCase()
     m_app->init();
     QVERIFY(m_app->doc()->fixtureDefCache()->loadMap(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures")));
     // A finished course show: fixtures, groups, looks, scenes, a production.
-    QCOMPARE(m_app->loadXML(QStringLiteral(COURSE_DIR "/shows/lesson-3-9-finish.qlcc")), QFile::NoError);
+    // From a copy of our own: venue corrections are saved beside the show.
+    static QTemporaryDir showDir;
+    QVERIFY(showDir.isValid());
+    const QString showCopy = showDir.filePath(QStringLiteral("lesson-3-9-finish.qlcc"));
+    QVERIFY(QFile::copy(QStringLiteral(COURSE_DIR "/shows/lesson-3-9-finish.qlcc"), showCopy));
+    QCOMPARE(m_app->loadXML(showCopy), QFile::NoError);
     m_app->doc()->resetModified();
     m_app->showNormal();
     settle();

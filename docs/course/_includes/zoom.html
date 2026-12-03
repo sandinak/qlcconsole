@@ -1,0 +1,87 @@
+{%- comment -%}
+  Click-to-zoom for every picture in the page content: click (or Enter /
+  Space on the focused picture) opens it at full resolution over the page;
+  Esc, the Close button or a click outside closes it; a click on the picture
+  toggles fit-to-screen and actual size (scroll to pan). No library, no CDN.
+  Included by _includes/footer_custom.html (the theme's pages) and by
+  _layouts/student.html (the student pages). Pictures inside a link keep
+  their link. Alt text is untouched and is the dialog's label.
+{%- endcomment -%}
+<style>
+img.zoomable { cursor: zoom-in; }
+img.zoomable:focus-visible { outline: 3px solid #7db8ff; outline-offset: 2px; }
+.zoom-overlay { position: fixed; inset: 0; z-index: 10000; display: flex;
+  flex-direction: column; background: rgba(0,0,0,.88); }
+.zoom-bar { display: flex; align-items: center; gap: 1rem; padding: .5rem 1rem;
+  color: #fff; font: 15px/1.3 system-ui, sans-serif; }
+.zoom-cap { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zoom-close { font: inherit; min-height: 44px; min-width: 44px; padding: .3rem .9rem;
+  color: #fff; background: #333; border: 1px solid #888; border-radius: 6px; cursor: pointer; }
+.zoom-close:focus-visible { outline: 3px solid #7db8ff; }
+.zoom-view { flex: 1; overflow: auto; display: flex; padding: .5rem; min-height: 0; }
+.zoom-view img { margin: auto; background: #fff; border: 0; border-radius: 0;
+  max-width: 100%; max-height: 100%; width: auto; height: auto; cursor: zoom-in; }
+.zoom-view.actual img { max-width: none; max-height: none; cursor: zoom-out; }
+</style>
+<script>
+(function () {
+  var sel = 'main img, .main-content img';
+  var overlay = null, opener = null;
+  function close() {
+    if (!overlay) return;
+    document.removeEventListener('keydown', onKey, true);
+    overlay.remove(); overlay = null;
+    if (opener && opener.focus) opener.focus();
+  }
+  function onKey(e) {
+    if (e.key === 'Escape') { e.preventDefault(); close(); }
+    else if (e.key === 'Tab' && overlay) {   /* keep focus on the one button */
+      e.preventDefault(); overlay.querySelector('button').focus();
+    }
+  }
+  function open(img) {
+    if (overlay) close();
+    opener = img;
+    overlay = document.createElement('div');
+    overlay.className = 'zoom-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', img.alt || 'Picture');
+    var bar = document.createElement('div'); bar.className = 'zoom-bar';
+    var cap = document.createElement('span'); cap.className = 'zoom-cap';
+    cap.textContent = (img.alt || '') + (img.alt ? ' — ' : '') + 'click the picture for actual size';
+    var btn = document.createElement('button'); btn.type = 'button';
+    btn.className = 'zoom-close'; btn.textContent = 'Close';
+    btn.addEventListener('click', close);
+    bar.appendChild(cap); bar.appendChild(btn);
+    var view = document.createElement('div'); view.className = 'zoom-view';
+    var big = document.createElement('img');
+    big.src = img.currentSrc || img.src; big.alt = img.alt || '';
+    big.addEventListener('click', function (e) {
+      e.stopPropagation(); view.classList.toggle('actual');
+    });
+    view.appendChild(big);
+    view.addEventListener('click', close);   /* the margin around the picture */
+    overlay.appendChild(bar); overlay.appendChild(view);
+    document.body.appendChild(overlay);
+    document.addEventListener('keydown', onKey, true);
+    btn.focus();
+  }
+  function init() {
+    var imgs = document.querySelectorAll(sel);
+    Array.prototype.forEach.call(imgs, function (img) {
+      if (img.closest('a') || img.classList.contains('zoomable')) return;
+      img.classList.add('zoomable');
+      img.setAttribute('tabindex', '0');
+      img.setAttribute('role', 'button');
+      img.setAttribute('aria-haspopup', 'dialog');
+      img.addEventListener('click', function () { open(img); });
+      img.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(img); }
+      });
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
