@@ -30,8 +30,9 @@ is fine). Under **Assets**, pick your file:
   executing*, or `chmod +x qlcconsole-*.AppImage`), then double-click it.
 - **Chromebook:** only with the Linux development environment on *and*
   an Intel or AMD chip; then follow the Linux steps in **Linux files**.
-  Otherwise use the practice version your lesson page links, or the paper
-  option of the at-home task.
+  Otherwise edit the show in the browser with the
+  [web editor](../chromebook/) and finish on a lab computer, or use the
+  paper option of the at-home task.
 
 ## Your shows
 

@@ -28,6 +28,7 @@ Students can:
 
 ## Before class
 
+- [ ] Chromebook students: the lesson's student page has an *On a Chromebook* path through the web editor ([how the class runs it](../../COURSE_PLAN.md#11-the-web-editor-chromebooks-and-the-lab-computer)).
 - [ ] [`lesson-1-2-start.qlcc`](../../shows/lesson-1-2-start.qlcc) on each
   laptop (it is Lesson 1.1's finish: students who missed 1.1 start here
   too).

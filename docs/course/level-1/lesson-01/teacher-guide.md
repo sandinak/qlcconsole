@@ -26,6 +26,7 @@ Students can:
 
 ## Before class
 
+- [ ] Chromebook students: the lesson's student page has an *On a Chromebook* path through the web editor ([how the class runs it](../../COURSE_PLAN.md#11-the-web-editor-chromebooks-and-the-lab-computer)). It needs `lesson-1-1-web-start.qlcc`: a copy of the start file with the Production and cue list already made (steps 5 and 6).
 - [ ] qlcconsole installed on the projector computer and every class laptop
   ([Install](../../install.md)). On Linux or Raspberry Pi lab machines,
   check **Settings ▸ Performance**: the light timing is steadier when the

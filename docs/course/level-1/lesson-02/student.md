@@ -118,6 +118,32 @@ changes** in the footer: the changes since the last save, newest first,
 each cue or palette once, with how many edits. Double-click one to go to
 it. **Save** and **Undo last** are in the same window.
 
+## On a Chromebook
+
+Why: a colour and a level are palettes, and the web editor edits palettes
+and puts them on layers. Make **Lavender at 40%** there, see it play on
+the lab computer. Copy and open your file as in
+[Editing on a Chromebook](../chromebook/).
+
+1. **Palettes** tab. Set the type box beside **New palette** to **Dimmer**,
+   type `Verse 40%`, click **New palette**. Move its **Level** slider to
+   **40 %**.
+
+   ![A new dimmer palette set to 40 %](../../images/web-editor/palette.png)
+
+2. **Cues** tab. **Open** **1.0.1 Verse**. On the **Colour** line, click
+   the **×** on *Warm White*, then pick **Lavender** from **add…**.
+3. On the **Dimmer** line, click the **×** on *75%*, then pick
+   **Verse 40%**.
+4. **Open** **1.0.2 Chorus**, then **+ Cue below**: `Scream`, **1.0.3**.
+   **+ Layer on a group…** → **TrussW-RGB**, **Red** on **Colour**,
+   **Full** on **Dimmer**.
+5. **Save**. On the lab computer: open the file, **Ctrl+S**, then click
+   Pose, Verse, Chorus and Scream and answer step 13.
+
+**Undo** on the page takes the last step back, the same as **Ctrl+Z** in
+the app. Step 7, **Make reusable**, is the page's **New palette**.
+
 ## Exit ticket
 
 1. You changed the verse to **Lavender at 40%**. How does it feel now,

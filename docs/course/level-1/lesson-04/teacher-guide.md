@@ -25,6 +25,7 @@ Students can:
 
 ## Before class
 
+- [ ] Chromebook students: the lesson's student page has an *On a Chromebook* path through the web editor ([how the class runs it](../../COURSE_PLAN.md#11-the-web-editor-chromebooks-and-the-lab-computer)).
 - [ ] [`lesson-1-4-start.qlcc`](../../shows/lesson-1-4-start.qlcc) on each
   laptop (Lesson 1.3's finish).
 - [ ] On the projector: the start file open, Show Tree tab, **View → Rig

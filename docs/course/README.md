@@ -25,7 +25,7 @@ virtual copy of a show choir stage.
 | I am… | Go to |
 |---|---|
 | A student | Your lesson's link, from your teacher: one page with the show file, the steps, the exit ticket and the at-home task |
-| A student on a Chromebook, or without the app | The [Show Tree practice version](web/index.html) in your browser (Lesson 1.1) |
+| A student on a Chromebook, or without the app | [Editing on a Chromebook](class/chromebook/): the web editor opens the lesson's show file in the browser, then you finish on a lab computer. The [Show Tree practice version](web/index.html) is a browser-only trial of Lesson 1.1 |
 | The teacher | On GitHub, not on this site: [Course plan](https://github.com/sandinak/qlcconsole/blob/main/docs/course/COURSE_PLAN.md) · start with [Lesson 0.1](https://github.com/sandinak/qlcconsole/blob/main/docs/course/level-0/lesson-01/teacher-guide.md) |
 | Anyone | [Glossary](GLOSSARY.md) · [The teaching show](rig.md) |
 | Helping write the course | [For volunteers](https://github.com/sandinak/qlcconsole/blob/main/docs/course/VOLUNTEER.md) — start here |

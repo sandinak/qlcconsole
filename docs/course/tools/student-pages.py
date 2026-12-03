@@ -36,7 +36,7 @@ BASEURL = "/qlcconsole"
 TEACHER = re.compile(r"(^|/)(teacher-guide|slides|COURSE_PLAN|VOLUNTEER)\.(md|html)$|(^|/)_?template/")
 COURSE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Student pages that aren't lessons: no teacher guide, no QR code.
-NOT_LESSONS = ("install", "basics")
+NOT_LESSONS = ("install", "basics", "chromebook")
 INAPP = re.compile(r"\{%-?\s*include\s+inapp\.html\s+(.*?)-?%\}", re.S)
 INAPP_KEYS = {"do", "path", "winpath", "mac", "win", "see"}
 
