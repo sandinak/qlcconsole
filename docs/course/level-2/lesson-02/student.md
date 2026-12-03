@@ -85,7 +85,7 @@ the one change. The web editor makes and edits palettes and files them in
 folders. It has no **Duplicate**: make the new palette and use it. Copy
 and open your file as in [Editing on a Chromebook](../chromebook/).
 
-1. **Show Tree** tab. **+ Palette** → **Colour**. In the Workbench type
+1. **Show Tree** tab. **+ Palette** → **Colour**. On the cue page type
    `Chorus Colour` over its name, click **Magenta** in the stage colours
    and type `01-Everybody Scream` in **Folder**.
 2. Click **1.0.2 Chorus**, then its **Steps** layer. In the **Colour** row

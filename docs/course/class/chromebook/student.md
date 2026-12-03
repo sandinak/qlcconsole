@@ -30,14 +30,14 @@ It never plays a cue and never sends DMX. If a step says *Run tab*,
    Chromebook; nothing is uploaded.
 4. The page looks like the app: the tabs along the bottom are
    **Fixtures** (the patch and the groups, as the Fixture Manager) and
-   **Show Tree** (the Library, the Show and the Workbench). Click a cue in
-   the Show and the Workbench shows it: its fade and hold, its layers, and
+   **Show Tree** (the Library, the Show and the cue page). Click a cue in
+   the Show and the cue page shows it: its fade and hold, its layers, and
    for the layer you pick, its groups and a row of palettes for
    **Colour**, **Dimmer**, **Position** and **Shutter**. **Undo** and
    **Redo** (**Ctrl+Z**, **Ctrl+Shift+Z**) go back through the last steps
    you made on either tab.
 
-   ![The Show Tree tab: the Library, the Show and a cue in the Workbench](../../images/web-editor/cues-list.png)
+   ![The Show Tree tab: the Library, the Show and a cue on its page](../../images/web-editor/cues-list.png)
 
    The keys are the app's: the arrow keys move through the Show (→ opens a
    cue, ← closes it), **Delete** deletes the selected cue or layer
@@ -71,7 +71,7 @@ stick or an email to yourself. Ask your teacher which one the class uses.
 | Where | You can |
 |---|---|
 | **Fixtures** | **Add Fixture…**: search the fixture library, pick a mode, add it at the next free address. Click a fixture to rename or move it, **Delete…** to remove it. It says why before **Add** or **Save** works if two fixtures overlap. **+ Group**: name it, give it a folder (`Front/Spots`), add and order its fixtures, delete it. |
-| **Show Tree**: the Show and the Workbench | Make cue lists and cues, number and name them, set fade in, fade out, hold and notes, put groups on a layer and click a colour, level, position or shutter palette for it, set a layer to **Release**. |
+| **Show Tree**: the Show and the cue page | Make cue lists and cues, number and name them, set fade in, fade out, hold and notes, put groups on a layer and click a colour, level, position or shutter palette for it, set a layer to **Release**. |
 | **Show Tree**: the Library | **+ Palette**: a colour, dimmer, shutter, pan/tilt or aim palette. Click one to change its value (a colour from the stage colours or the picker), rename it, file it in a folder, and see which cues use it. |
 
 ## What stays in the app
