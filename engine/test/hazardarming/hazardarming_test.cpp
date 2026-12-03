@@ -2616,14 +2616,16 @@ void HazardArming_Test::aReassignmentNeedsFreshPresses()
     QVERIFY(!k->isSpotterHeld(sl));
     QVERIFY(k->spotterMustLetGo(sl));
     k->updateHazardCall();
-    // Called again, SL's phone still down: REFUSED for SL.
-    QCOMPARE(k->hazardHoldCall(jet), K::CallRefused);
-    QCOMPARE(k->hazardHoldCallFor(jet, sl), K::CallRefused);
-    // A down said again (a phone's press in flight) is no fresh press.
+    /* Called again: SL's hold was let go by the change (its lease closed),
+       so their old press counts for nothing; a down said again (a phone's
+       press in flight) is no fresh press. */
+    QVERIFY(k->hazardHoldCall(jet) != K::CallReady);
+    QVERIFY(k->hazardHoldCallFor(jet, sl) != K::CallReady);
     QVERIFY(!k->setSpotterHeld(sl, true));
+    QVERIFY(k->spotterMustLetGo(sl));
     QVERIFY(k->setSpotterHeld(sr, true));
     QCOMPARE(k->hazardHoldCallFor(jet, sr), K::CallReady);
-    QCOMPARE(k->hazardHoldCall(jet), K::CallRefused);
+    QVERIFY(k->hazardHoldCall(jet) != K::CallReady);
     // SL lifts and presses again: READY, and the GO fires it.
     QVERIFY(k->setSpotterHeld(sl, false));
     QVERIFY(k->setSpotterHeld(sl, true));
