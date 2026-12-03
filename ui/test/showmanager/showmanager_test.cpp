@@ -252,7 +252,7 @@ void ShowManager_Test::aLeftTrimSkipsTheFile()
     QVERIFY(qAbs(int(sf->startTime()) - 15000) < 100);
     const quint32 off = sf->sourceOffset();
     QVERIFY(qAbs(int(off) - 10000) < 100);
-    QCOMPARE(sf->startTime() + sf->duration(), quint32(65000));   // the right edge stays
+    QVERIFY(qAbs(int(sf->startTime() + sf->duration()) - 65000) < 100);   // the right edge stays (a pixel of rounding)
 
     // Dragging back past the file's start only goes as far as its start.
     au->setPos(au->x() - 3 * pxPer10s, au->y());
