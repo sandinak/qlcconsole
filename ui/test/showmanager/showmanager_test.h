@@ -97,6 +97,10 @@ private slots:
     /** Shots (QLC_SHOT_DIR): a song with its own tempo on the ruler at the
      *  three sizes, and the Song Tempo dialog */
     void shootsTheSongTempo();
+    /** Follow: the playhead runs to the middle of the timeline, then the
+     *  timeline scrolls under it (no page jumps); a hand scroll stops it,
+     *  a play or a locate brings it back. Shots at the three sizes. */
+    void theTimelineKeepsThePlayheadCentred();
     void init();
     void cleanup();
 

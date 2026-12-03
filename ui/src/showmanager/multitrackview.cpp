@@ -115,6 +115,7 @@ MultiTrackView::MultiTrackView(QWidget *parent) :
     m_cursor->setZValue(999); // make sure the cursor is always on top of everything else
     m_scene->addItem(m_cursor);
     connect(horizontalScrollBar(), SIGNAL(valueChanged(int)), this, SLOT(slotViewScrolled(int)));
+    connect(horizontalScrollBar(), SIGNAL(actionTriggered(int)), this, SLOT(slotScrollAction()));
 
     m_vdivider = NULL;
     m_editable = true;
@@ -125,6 +126,8 @@ MultiTrackView::MultiTrackView(QWidget *parent) :
     m_playheadDisplay = 0;
     m_playheadTarget = 0;
     m_playheadIdleFrames = 0;
+    m_followPlayhead = true;
+    m_followScrolling = false;
     m_playheadTimer = new QTimer(this);
     m_playheadTimer->setInterval(16);
     connect(m_playheadTimer, SIGNAL(timeout()), this, SLOT(slotAnimatePlayhead()));
@@ -668,12 +671,39 @@ void MultiTrackView::moveCursor(quint32 timePos)
     m_cursor->setPos(newPos, 0);
     m_cursor->setTime(shown);
     m_cursor->setPastEnd(pastEnd);
-    // Page the view only when the playhead leaves the visible area: one jump
-    // (cursor lands ~10% from the left with room ahead), then it traverses the
-    // page. Scrolling every frame caused the choppy follow-scroll.
-    QRectF vis = mapToScene(viewport()->rect()).boundingRect();
-    if (newPos < vis.left() || newPos > vis.right())
-        centerOn(newPos + (vis.width() * 0.4), vis.center().y());
+    // Follow: the playhead runs from the left to the middle of the timeline
+    // (the area right of the track names), then stays there while the
+    // timeline scrolls under it. Whole pixels, one scrollbar write per
+    // frame, so there is no jitter. A hand scroll ends it (see
+    // slotScrollAction()); a play or a locate brings it back.
+    if (m_followPlayhead)
+    {
+        const int area = viewport()->width() - TRACK_WIDTH;
+        const int target = newPos - TRACK_WIDTH - area / 2;     // scroll that centres it
+        QScrollBar *h = horizontalScrollBar();
+        const int shownX = newPos - h->value();                 // playhead's x in the viewport
+        const bool offLeft = shownX < TRACK_WIDTH;
+        const bool offRight = shownX > viewport()->width();
+        if (target > h->value() || offLeft || offRight)
+        {
+            m_followScrolling = true;
+            h->setValue(qMax(0, target));
+            m_followScrolling = false;
+        }
+    }
+}
+
+void MultiTrackView::resumeFollow()
+{
+    m_followPlayhead = true;
+}
+
+void MultiTrackView::slotScrollAction()
+{
+    // The scrollbar's own actions (drag, arrows, wheel) are the hand; our
+    // setValue() above is not one.
+    if (!m_followScrolling)
+        m_followPlayhead = false;
 }
 
 void MultiTrackView::setPlayheadTarget(quint32 timePos)
@@ -682,6 +712,9 @@ void MultiTrackView::setPlayheadTarget(quint32 timePos)
     // show not running) or bursty (50Hz cross-thread), so a local 60Hz animator
     // eases the cursor toward the latest target for smooth motion. The grid is
     // cached, so each frame's repaint is cheap enough to sustain 60Hz.
+    // A play (the animator was idle) or a locate (a jump) follows again.
+    if (!m_playheadTimer->isActive() || qAbs(double(timePos) - m_playheadDisplay) > 2000.0)
+        m_followPlayhead = true;
     m_playheadTarget = timePos;
     m_playheadIdleFrames = 0;
     if (m_playheadTimer->isActive() == false)
@@ -2047,6 +2080,7 @@ void MultiTrackView::mouseReleaseEvent(QMouseEvent * e)
             {
                 m_cursor->setPos(mapToScene(e->pos()).x(), 0);
                 m_cursor->setTime(getTimeFromCursor());
+                m_followPlayhead = true;
                 emit timeChanged(m_cursor->getTime());
             }
             // Select every ShowItem whose viewport rect intersects the marquee.
@@ -2108,6 +2142,7 @@ void MultiTrackView::mouseReleaseEvent(QMouseEvent * e)
         {
             m_cursor->setPos(xpos, 0);
             m_cursor->setTime(getTimeFromCursor());
+            m_followPlayhead = true;
             emit timeChanged(m_cursor->getTime());
         }
         emit viewClicked(e);

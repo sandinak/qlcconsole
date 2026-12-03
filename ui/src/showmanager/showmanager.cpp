@@ -3008,6 +3008,7 @@ void ShowManager::slotGoToStart()
     {
         cursorMovedDuringPause = true;   // Play restarts it there
     }
+    m_showview->resumeFollow();
     m_showview->moveCursor(0);
     slotUpdateTime(0);
 }
@@ -3223,6 +3224,7 @@ void ShowManager::boardSeek(quint32 ms)
         m_show->start(m_doc->masterTimer(), functionParent(), ms);
         claimForShow();
     }
+    m_showview->resumeFollow();
     m_showview->moveCursor(ms);
     slotUpdateTime(ms);
 }

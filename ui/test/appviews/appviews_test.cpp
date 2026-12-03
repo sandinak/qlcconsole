@@ -1982,7 +1982,8 @@ void AppViews_Test::goHoldsThePreviewSoOnlyTheRunPlays()
     QVERIFY(st->previewFunctions().isEmpty());
     QVERIFY(!m_app->m_viewNotice->isHidden());
     QCOMPARE(m_app->m_viewNoticeText->text(),
-             QString("Stopped the Show Tree preview so GO plays alone — Play brings it back."));
+             QString("GO stopped the Show Tree preview so the cue list plays alone. "
+                     "Press Play in the Show Tree toolbar to bring the preview back."));
     QTRY_VERIFY_WITH_TIMEOUT(list->isRunning() && list->currentStepIndex() == 0, 5000);
     QTRY_COMPARE_WITH_TIMEOUT(int(outputAt(doc, 230)), 255, 5000);
     QTRY_COMPARE_WITH_TIMEOUT(int(outputAt(doc, 231)), 0, 5000);
@@ -2001,6 +2002,9 @@ void AppViews_Test::goHoldsThePreviewSoOnlyTheRunPlays()
     QTRY_COMPARE_WITH_TIMEOUT(int(outputAt(doc, 231)), 255, 5000);
     QTRY_COMPARE_WITH_TIMEOUT(int(outputAt(doc, 230)), 0, 5000);
     QVERIFY(list->isRunning());
+    // The notice went with the hold: Play brought the preview back, so
+    // "stopped the preview" is no longer true (it used to stick).
+    QVERIFY(m_app->m_viewNotice->isHidden());
 
     // The Run tab's GO comes the same way, before it acts.
     m_app->hideViewNotice();
@@ -2010,6 +2014,27 @@ void AppViews_Test::goHoldsThePreviewSoOnlyTheRunPlays()
     QVERIFY(st->previewFunctions().isEmpty());
     QVERIFY(!m_app->m_viewNotice->isHidden());
     QTRY_VERIFY_WITH_TIMEOUT(list->currentStepIndex() == 1, 5000);
+
+    // It also goes when the list stops (nothing is held under it any more)...
+    QCOMPARE(m_app->m_viewNoticeText->text().left(7), QString("GO stop"));
+    list->stop(FunctionParent::master());
+    QTRY_VERIFY_WITH_TIMEOUT(!list->isRunning(), 5000);
+    m_app->updateStageIndicator();
+    QVERIFY(m_app->m_viewNotice->isHidden());
+
+    // ...when another cue is selected, and by itself once read (8 s).
+    list->start(doc->masterTimer(), FunctionParent::master());
+    st->previewCue(c2);
+    m_app->hideViewNotice();
+    runTab.go();
+    QVERIFY(!m_app->m_viewNotice->isHidden());
+    st->previewCue(c1);
+    m_app->updateStageIndicator();
+    QVERIFY(m_app->m_viewNotice->isHidden());
+    st->previewCue(c2);
+    runTab.go();
+    QVERIFY(!m_app->m_viewNotice->isHidden());
+    QTRY_VERIFY_WITH_TIMEOUT(m_app->m_viewNotice->isHidden(), 10000);
 }
 
 void AppViews_Test::everyRouteTakesTheOneGoPath()

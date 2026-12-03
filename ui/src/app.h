@@ -297,6 +297,11 @@ public:
     bool runCommand(const ShowControl::Request &request, ShowControl::Route route);
     /** The notice runCommand() shows when it held something. */
     static QString heldForRunText();
+    /** heldForRunText() in the bar, cleared the moment it stops being true
+     *  (preview resumed or moved, the list stopped) or after 8 s. */
+    void showHeldNotice(const QString &text);
+    void armHeldNotice();
+    void expireHeldNotice(bool force = false);
     /** The double-GO guard's window, ms, this computer's (Settings ▸
      *  General ▸ Show Controls): ShowControl::defaultGoGuardMs() unless
      *  set; 0 is off. setGoGuardMs() keeps it and hands it to the show's
@@ -414,6 +419,8 @@ private:
     /** noticeWebEditsRebuilt()'s text, waiting for the notice in the bar
      *  to be closed; empty: none waits. */
     QString m_webNoticePending;
+    QString m_heldNoticeText;                  ///< the held-preview notice in the bar; empty: none
+    quint32 m_heldNoticeCue = 0;               ///< the cue it was about
     class InputDeviceNotices *m_inputNotices = nullptr;
 
     /*********************************************************************

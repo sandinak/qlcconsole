@@ -488,6 +488,76 @@ Audio *ShowManager_Test::addSong(quint32 startMs, quint32 durationMs)
     return a;
 }
 
+void ShowManager_Test::theTimelineKeepsThePlayheadCentred()
+{
+    addSong(0, 600000);
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    const QList<QSize> sizes = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    MultiTrackView *v = m_manager->m_showview;
+    QScrollBar *h = v->horizontalScrollBar();
+
+    for (const QSize &sz : sizes)
+    {
+        m_manager->resize(sz);
+        m_manager->show();
+        QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+        QCoreApplication::processEvents();
+        v->horizontalScrollBar()->setValue(0);
+        v->resumeFollow();
+        QVERIFY(h->maximum() > 0);
+        const int centre = TRACK_WIDTH + (v->viewport()->width() - TRACK_WIDTH) / 2;
+        auto screenX = [&]() { return int(v->getPositionFromTime(v->m_cursor->getTime())) - h->value(); };
+
+        // From the left: the playhead moves, the view does not.
+        v->moveCursor(500);
+        QCOMPARE(h->value(), 0);
+        QVERIFY(screenX() < centre);
+
+        // Past the middle: it stays there while the timeline scrolls, on
+        // every frame (50 Hz: 20 ms steps), no jump of a page.
+        int last = -1;
+        for (quint32 t = 0; t <= 120000; t += 20)
+        {
+            v->moveCursor(t);
+            if (screenX() >= centre)
+            {
+                if (last >= 0)
+                    QVERIFY2(qAbs(screenX() - centre) <= 1, qPrintable(QString::number(screenX())));
+                last = screenX();
+            }
+            else
+                QCOMPARE(h->value(), 0);
+        }
+        QVERIFY(last >= 0);
+        QVERIFY(h->value() > 0);
+        if (!dir.isEmpty())
+        {
+            QCoreApplication::processEvents();
+            QVERIFY(m_manager->grab().save(QDir(dir).filePath(
+                QString("timeline-follow-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+        }
+
+        // A hand scroll stops it: the view stays where it was put.
+        h->triggerAction(QAbstractSlider::SliderPageStepSub);
+        QVERIFY(!v->isFollowing());
+        const int held = h->value();
+        v->moveCursor(130000);
+        QCOMPARE(h->value(), held);
+
+        // A locate brings it back, and the play after it.
+        v->resumeFollow();
+        QVERIFY(v->isFollowing());
+        v->moveCursor(300000);
+        QVERIFY(qAbs(screenX() - centre) <= 1);
+        h->triggerAction(QAbstractSlider::SliderSingleStepAdd);
+        QVERIFY(!v->isFollowing());
+        v->setPlayheadTarget(310000);           // a play (the animator was idle)
+        QVERIFY(v->isFollowing());
+        v->stopPlayhead();
+        m_manager->hide();
+    }
+}
+
 void ShowManager_Test::ticks(int n)
 {
     for (int i = 0; i < n; i++)

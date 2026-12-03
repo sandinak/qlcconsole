@@ -249,6 +249,10 @@ public:
      *  cursor toward this, decoupled from the (bursty, cross-thread) engine
      *  updates, so the motion stays smooth with a touch of lag. */
     void setPlayheadTarget(quint32 timePos);
+    /** Centred follow on again (a play, a locate): see moveCursor(). */
+    void resumeFollow();
+    /** Whether the timeline scrolls to keep the playhead centred. */
+    bool isFollowing() const { return m_followPlayhead; }
 
     /** Stop the smooth playhead animator (on playback stop). */
     void stopPlayhead();
@@ -356,6 +360,8 @@ private:
     double m_playheadDisplay;
     quint32 m_playheadTarget;
     int m_playheadIdleFrames;
+    bool m_followPlayhead;      ///< scroll to keep the playhead centred; a hand scroll turns it off
+    bool m_followScrolling;     ///< our own scrollbar write, not the hand
 
     /** Marker drag state (in the lane): 0=none 1=move 2=resizeLeft 3=resizeRight */
     int m_markerDragMode;
@@ -423,6 +429,7 @@ protected slots:
     void slotTrackMuteFlagChanged(TrackItem*, bool);
     void slotTrackLockFlagChanged(TrackItem*, bool);
     void slotViewScrolled(int);
+    void slotScrollAction();
 
     void slotItemMoved(QGraphicsSceneMouseEvent *event, ShowItem *item);
     void slotItemResized(ShowItem *item, bool leftEdge);
