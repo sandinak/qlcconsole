@@ -188,7 +188,7 @@ void SongTempoDialog::tap(qint64 ms)
         m_taps.removeFirst();
     if (m_taps.count() < 2)
     {
-        m_status->setText(tr("Tap on each beat..."));
+        m_status->setText(tr("Tap on each beat…"));
         return;
     }
     const double interval = double(m_taps.last() - m_taps.first()) / double(m_taps.count() - 1);
@@ -226,7 +226,7 @@ void SongTempoDialog::slotDetected(const QString &path, const TempoResult &resul
 QString SongTempoDialog::statusText() const
 {
     if (m_pending)
-        return tr("Finding the tempo...");
+        return tr("Finding the tempo…");
     if (m_unreadable)
         return tr("Can't read the song's file: type the tempo, or tap it.");
     switch (m_source)

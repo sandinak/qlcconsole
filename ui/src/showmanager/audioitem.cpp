@@ -70,7 +70,7 @@ AudioItem::AudioItem(Audio *aud, ShowFunction *func)
             this, &AudioItem::slotWaveformReady);
     requestWaveform();
 
-    m_tempoAction = new QAction(tr("Song Tempo..."), this);
+    m_tempoAction = new QAction(tr("Song Tempo…"), this);
     m_tempoAction->setObjectName(QStringLiteral("songTempo"));
     m_tempoAction->setToolTip(tr("The song's tempo and first downbeat: the ruler, count-in, "
                                  "click and snap inside it"));
@@ -114,7 +114,7 @@ void AudioItem::slotTempoDetected(const QString &path, const TempoResult &result
 QString AudioItem::tempoText() const
 {
     if (m_tempoWanted)
-        return tr("Finding the tempo...");
+        return tr("Finding the tempo…");
     if (m_function == NULL)
         return QString();
     if (m_function->hasTempo())

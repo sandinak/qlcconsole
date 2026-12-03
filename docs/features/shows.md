@@ -155,7 +155,7 @@ down, speech, silence). While the playhead is inside the song:
 Outside any song the show's own Time division and BPM count, as before; so
 does a song with no steady tempo.
 
-**Right-click the clip ▸ Song Tempo...** to check or change it:
+**Right-click the clip ▸ Song Tempo…** to check or change it:
 
 - **Tempo** — type it. **Tap**: click it on each beat, and the tempo of
   your clicks is filled in (a pause of two seconds starts again). **½×** and
