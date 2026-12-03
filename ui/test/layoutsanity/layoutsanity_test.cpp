@@ -1496,6 +1496,14 @@ void LayoutSanity_Test::theWebAccessStatusIsReadable()
         scroll.ensureWidgetVisible(status);
         settle();
         const QString at = QStringLiteral("%1x%2").arg(sz.width()).arg(sz.height());
+        // The shots first: they are the before/after whatever the checks find.
+        if (!env.isEmpty())
+        {
+            const QDir out(QString::fromLocal8Bit(env));
+            QDir().mkpath(out.absolutePath());
+            QVERIFY(box->grab().save(out.absoluteFilePath(QStringLiteral("web-access-box-%1.png").arg(at))));
+            QVERIFY(scroll.grab().save(out.absoluteFilePath(QStringLiteral("web-access-page-%1.png").arg(at))));
+        }
         QVERIFY2(status->isVisible(), qPrintable(at));
         // Full width of its box, and as tall as its wrapped text.
         QVERIFY2(status->width() >= box->width() * 3 / 4,
@@ -1504,13 +1512,6 @@ void LayoutSanity_Test::theWebAccessStatusIsReadable()
                  qPrintable(at + QStringLiteral(": %1 tall, needs %2").arg(status->height())
                                      .arg(status->heightForWidth(status->width()))));
         QVERIFY(status->height() >= 2 * status->fontMetrics().height());
-        if (!env.isEmpty())
-        {
-            const QDir out(QString::fromLocal8Bit(env));
-            QDir().mkpath(out.absolutePath());
-            QVERIFY(box->grab().save(out.absoluteFilePath(QStringLiteral("web-access-box-%1.png").arg(at))));
-            QVERIFY(scroll.grab().save(out.absoluteFilePath(QStringLiteral("web-access-page-%1.png").arg(at))));
-        }
     }
     web->setStatus(ShowWebAccess::Off, QString());
 }
