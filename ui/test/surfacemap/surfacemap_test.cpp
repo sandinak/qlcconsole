@@ -3667,6 +3667,66 @@ void SurfaceMap_Test::theBoardsTabListsEveryBoardFound()
     m_stub->m_hasFeedback = false;
 }
 
+/* The Boards tab with each kind of row at once: a board connected and set up,
+   one unplugged (warning sign, Remove on) and one connected but not set up.
+   Each says its status in words and has the right buttons; shot at three
+   sizes for review (QLC_SHOT_DIR). */
+void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
+{
+    m_doc->inputOutputMap()->loadProfiles(QDir(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("inputprofiles")));
+    m_stub->m_hasFeedback = true;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 1, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    QVERIFY(p1m.unplug());
+    m_doc->controlMap()->setBinding(ControlMap::Binding(1, 100, ControlMap::job(ControlMap::BlackoutTarget),
+                                                       ControlMap::StartOnly));
+    // A known board plugged in that nothing has patched.
+    const QString free = QStringLiteral("APC mini mk2");
+    SurfaceAutoPatch::setDeclined(free, false);
+    m_stub->m_lineNames << free;
+    settle();
+
+    ControlSurfaceBoards boards(m_doc);
+    QCOMPARE(boards.rowCount(), 3);
+    // Connected and set up.
+    QVERIFY(boards.nameLabel(0)->text().contains(QStringLiteral("APC40")));
+    QCOMPARE(boards.statusLabel(0)->text(), QStringLiteral("Connected"));
+    QVERIFY(boards.setUpButton(0)->isEnabled() && !boards.removeButton(0)->isEnabled());
+    // Unplugged.
+    QVERIFY(boards.nameLabel(1)->text().contains(QStringLiteral("P1-M")));
+    QCOMPARE(boards.statusLabel(1)->text(), QString::fromUtf8("\u26A0 Not Connected"));
+    QVERIFY(!boards.setUpButton(1)->isEnabled() && boards.removeButton(1)->isEnabled());
+    // Connected, not set up.
+    QVERIFY(boards.nameLabel(2)->text().contains(QStringLiteral("mini")));
+    QCOMPARE(boards.statusLabel(2)->text(), QStringLiteral("Connected, Not Set Up"));
+    QCOMPARE(boards.board(2).universe, UINT_MAX);
+    QVERIFY(boards.setUpButton(2)->isEnabled() && !boards.removeButton(2)->isEnabled());
+    QCOMPARE(boards.neverButton(2)->text(), QStringLiteral("Never for This Board"));
+    for (int i = 0; i < 3; ++i)
+        QVERIFY(boards.layoutBox(i)->count() >= 1);
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        QDir().mkpath(dir);
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+            QVERIFY(w != nullptr);
+            w->resize(qMin(sz.width() - 100, 900), qMin(sz.height() - 100, 560));
+            QCoreApplication::processEvents();
+            QTest::qWait(100);
+            QVERIFY(w->grab().save(QStringLiteral("%1/boards-rows-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height())));
+            w->close();
+        }
+    }
+    SurfaceAutoPatch::setDeclined(free, false);
+    m_stub->m_hasFeedback = false;
+}
+
 /* "Set up APC40 on this computer?" -- the layouts that fit with the default
    preselected; Set Up, Not Now, Never for This Board. */
 void SurfaceMap_Test::theNewBoardWindowHasThreeAnswers()

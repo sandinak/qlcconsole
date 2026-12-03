@@ -207,6 +207,7 @@ private slots:
     void aMissingBoardTheShowUsesTurnsTheChipRed();
     void theChipMenuListsEveryBoardAsASubmenu();
     void theBoardsTabListsEveryBoardFound();
+    void theBoardsTabRendersEachKindOfRow();
     void theNewBoardWindowHasThreeAnswers();
     void theChipStatesMenuTooltipAndWindowAreShot();
     /** Connections ▸ Control surfaces lists every plugged-in device before
