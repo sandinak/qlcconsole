@@ -22,7 +22,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Show } from '../src/show.js';
 import * as patch from '../src/patch.js';
-import { History } from '../src/history.js';
+import { Session } from '../src/session.js';
 import { slimpar, padBench, bigShow, assertOnlyChanged } from './webhelpers.mjs';
 
 test('list: PadBench fixtures, 1-based', () => {
@@ -148,34 +148,35 @@ test('remove: usage first, then the fixture and its heads go', () => {
 });
 
 test('undo and redo, in steps; a failed action leaves no step', async () => {
-    const h = new History(padBench());
+    const h = new Session(padBench());
     const original = h.show.toBytes();
     const def = await slimpar();
     h.run('Add Wash', (s) => patch.addFixture(s, { def, mode: '3-Ch', name: 'W', universe: 1, address: 300 }));
     h.run('Rename', (s) => patch.renameFixture(s, 1, 'Renamed'));
-    assert.equal(h.isModified(), true);
-    assert.equal(h.undoLabel, 'Rename');
+    assert.equal(h.isDirty(), true);
+    assert.equal(h.undoLabel(), 'Rename');
     assert.throws(() => h.run('Bad', (s) => patch.renameFixture(s, 1, '')));
     assert.equal(h.undoStack.length, 2);
     // an action that fails half way is rolled back
     assert.throws(() => h.run('Half', (s) => { patch.renameFixture(s, 2, 'Half'); patch.renameFixture(s, 99, 'x'); }));
     assert.equal(h.show.fixtureById(2).childText('Name'), 'Shutter Spot');
-    assert.equal(h.undo(), 'Rename');
+    assert.equal(h.undo(), true);
+    assert.equal(h.redoLabel(), 'Rename');
     assert.equal(h.show.fixtureById(1).childText('Name'), 'Spot 2');
     assert.equal(h.show.fixtureById(5).childText('Name'), 'W');
-    assert.equal(h.redo(), 'Rename');
+    assert.equal(h.redo(), true);
     assert.equal(h.show.fixtureById(1).childText('Name'), 'Renamed');
     h.undo();
     h.undo();
     assert.deepEqual(h.show.toBytes(), original);
-    assert.equal(h.isModified(), false);
-    assert.equal(h.undo(), null);
+    assert.equal(h.isDirty(), false);
+    assert.equal(h.undo(), false);
     h.run('Rename', (s) => patch.renameFixture(s, 1, 'A'));
-    assert.equal(h.canRedo, false);
+    assert.equal(h.canRedo(), false);
     h.markSaved();
-    assert.equal(h.isModified(), false);
+    assert.equal(h.isDirty(), false);
     h.undo();
-    assert.equal(h.isModified(), true);
+    assert.equal(h.isDirty(), true);
 });
 
 test('the show is never rebuilt: an edit is a few byte ranges', async () => {

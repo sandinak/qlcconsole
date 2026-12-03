@@ -53,6 +53,15 @@ private slots:
     void patchAndGroupsThroughThePage_data();
     void patchAndGroupsThroughThePage();
 
+    /** Phases 4-5: a cue with a layer (group x colour, dimmer and pan/tilt
+     *  palettes), a typed-number cue, a new cue list and four new palettes
+     *  (colour with extra emitters, dimmer, pan/tilt, aim at a stage point)
+     *  made by the page's own code load in the engine and mean what they
+     *  said; EditedBy="web" is set; nothing the edits did not name moved;
+     *  no Collection or Chaser is written; the engine saves it and opens it
+     *  again. (The bake on open is not part of this branch.) */
+    void cuesAndPalettesLoadInTheEngine();
+
 private:
     QString runNode(const QStringList &args, int *exitCode, int timeoutMs = 180000) const;
     Doc *newDoc(bool library);

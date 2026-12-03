@@ -52,10 +52,15 @@
     { "op": "group.addMember", "group": ID, "fixture": ID, "heads"? }
     { "op": "group.removeMember", "group": ID, "fixture": ID }
     { "op": "group.moveMember", "group": ID, "fixture": ID, "to": index }
+  "$N" (a whole string, anywhere in an edit) is the id edit N added.
+  Cues, layers and palettes (phases 4-5): the "cueList.*", "cue.*", "layer.*"
+  and "palette.*" ops of cueedits.js.
 */
 
 import * as patch from './patch.js';
 import * as groups from './groups.js';
+
+import { applyCueEdit } from './cueedits.js';
 
 function treeKind(show, name, id)
 {
@@ -109,14 +114,36 @@ export function resolve(show, t)
  * @param {{ definition?: (manufacturer: string, model: string) => Promise<{bytes: Uint8Array, file: string, modes: Array<[string, number]>, sha256: string}|null> }} ctx
  * @returns {Promise<Array<object>>} one result per edit ({ id } for an add)
  */
+/* "$N" anywhere in an edit (a whole string) is the id edit N made: the new
+   cue, layer, palette or list an earlier edit of the list added. */
+function withRefs(value, results)
+{
+    if (typeof value === 'string')
+    {
+        const m = /^\$(\d+)$/.exec(value);
+        if (m === null)
+            return value;
+        const r = results[Number(m[1])];
+        if (r === undefined || r.id === undefined)
+            throw new Error(`${value} is not an id an earlier edit made`);
+        return r.id;
+    }
+    if (Array.isArray(value))
+        return value.map((v) => withRefs(v, results));
+    if (value !== null && typeof value === 'object')
+        return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withRefs(v, results)]));
+    return value;
+}
+
 export async function applyEdits(show, edits, ctx = {})
 {
     const results = [];
-    for (const [i, e] of edits.entries())
+    for (const [i, e0] of edits.entries())
     {
+        const e = e0;
         try
         {
-            results.push(await applyOne(show, e, ctx));
+            results.push(await applyOne(show, withRefs(e, results), ctx));
         }
         catch (err)
         {
@@ -236,6 +263,11 @@ async function applyOne(show, e, ctx)
             groups.moveMember(show, e.group, e.fixture, e.to);
             return {};
         default:
+        {
+            const r = applyCueEdit(show, e);       // cues, layers, palettes (phases 4-5)
+            if (r !== undefined)
+                return r;
             throw new Error('unknown op');
+        }
     }
 }

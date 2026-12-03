@@ -36,6 +36,8 @@
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "fixturegroup.h"
+#include "monitorproperties.h"
+#include "stagetarget.h"
 #include "qlcpalette.h"
 #include "function.h"
 #include "fixture.h"
@@ -170,7 +172,7 @@ void WebEditor_Test::nodeUnitTests()
     const QStringList tests = dir.entryList(QStringList() << "*.test.mjs", QDir::Files, QDir::Name);
     // Each by name: a file git never had (a .gitignore rule) is a failure,
     // not a silently smaller run.
-    for (const char *name : { "xmldoc", "roundtrip", "show", "units", "pack", "applyedits", "review", "page", "patch", "groups", "pages" })
+    for (const char *name : { "xmldoc", "roundtrip", "show", "units", "pack", "applyedits", "review", "page", "patch", "groups", "cues", "palettes", "editpages", "pages" })
         QVERIFY2(tests.contains(QString("%1.test.mjs").arg(name)),
                  qPrintable(QString("webeditor/test/%1.test.mjs is missing").arg(name)));
     QStringList args;
@@ -588,6 +590,195 @@ void WebEditor_Test::patchAndGroupsThroughThePage()
     const ShowEmbedding::Item item = edited->showEmbedding()->item(QStringLiteral("fixture:Chauvet|SlimPAR 56"));
     QCOMPARE(item.bytes, readAll(QString(INTERNAL_FIXTUREDIR) + "Chauvet/Chauvet-SlimPAR-56.qxf"));
     QVERIFY(edited->showEmbedding()->problems().isEmpty());
+    delete edited;
+    delete doc;
+}
+
+void WebEditor_Test::cuesAndPalettesLoadInTheEngine()
+{
+    const QString in = m_root + "/test-workspaces/PadBench.qlcc";
+    QVERIFY2(QFileInfo::exists(in), qPrintable(in));
+    Doc *doc = newDoc(true);
+    QVERIFY(open(doc, in));
+    QVERIFY(doc->showTree() != nullptr);
+    const ShowTree::CueList *list = nullptr;
+    for (const ShowTree::Production &p : doc->showTree()->productions())
+        for (const ShowTree::CueList &l : p.lists)
+            if (list == nullptr && !l.looks && !l.isSubCues() && l.cues.size() >= 2)
+                list = &l;
+    QVERIFY(list != nullptr);
+    const quint32 listId = list->id;
+    const quint32 firstCue = list->cues.first().id;
+    const int cuesBefore = list->cues.size();
+    quint32 production = 0;
+    for (const ShowTree::Production &p : doc->showTree()->productions())
+        if (p.list(listId) != nullptr)
+            production = p.id;
+    const quint32 group = doc->fixtureGroups().first()->id();
+    quint32 oldDimmer = QLCPalette::invalidId();
+    for (const QLCPalette *p : doc->palettes())
+        if (p->type() == QLCPalette::Dimmer && oldDimmer == QLCPalette::invalidId())
+            oldDimmer = p->id();
+    QVERIFY(oldDimmer != QLCPalette::invalidId());
+    const int palettesBefore = doc->palettes().size();
+    const int functionsBefore = countsOf(doc).functions;
+    const QString paletteLine = QStringLiteral("<Palette ID=\"%1\" ").arg(oldDimmer);
+
+    auto obj = [](std::initializer_list<QPair<QString, QJsonValue>> kv) {
+        QJsonObject o;
+        for (const auto &p : kv)
+            o.insert(p.first, p.second);
+        return o;
+    };
+    QJsonArray edits;
+    // 0-3: palettes. 4: a list. 5-12: a cue with a layer and looks.
+    edits << obj({ { "op", "palette.add" }, { "spec", obj({ { "type", "Color" }, { "name", "Web Red" }, { "rgb", "#FF0000" },
+                   { "extras", QJsonArray{ 10, 20, 30 } }, { "folder", "Web/Reds" } }) } });
+    edits << obj({ { "op", "palette.add" }, { "spec", obj({ { "type", "Dimmer" }, { "name", "Web 40" }, { "percent", 40 } }) } });
+    edits << obj({ { "op", "palette.add" }, { "spec", obj({ { "type", "PanTilt" }, { "name", "Web Front" }, { "pan", 300 }, { "tilt", 100 } }) } });
+    edits << obj({ { "op", "palette.add" }, { "spec", obj({ { "type", "Aim" }, { "name", "Web Aim" }, { "x", 3810 }, { "y", 2000 }, { "z", 0 } }) } });
+    edits << obj({ { "op", "cueList.add" }, { "production", int(production) }, { "name", "08-Web List" }, { "mode", "Tracking" } });
+    edits << obj({ { "op", "cue.add" }, { "list", int(listId) }, { "after", "first" }, { "name", "Web Cue" } });
+    edits << obj({ { "op", "cue.set" }, { "cue", "$5" }, { "field", "fadeIn" }, { "value", "2.5" } });
+    edits << obj({ { "op", "cue.set" }, { "cue", "$5" }, { "field", "fadeOut" }, { "value", "1" } });
+    edits << obj({ { "op", "cue.set" }, { "cue", "$5" }, { "field", "hold" }, { "value", "4" } });
+    edits << obj({ { "op", "cue.set" }, { "cue", "$5" }, { "field", "note" }, { "value", "from the web & <page>" } });
+    edits << obj({ { "op", "layer.add" }, { "cue", "$5" }, { "groups", QJsonArray{ int(group) } }, { "name", "Web Layer" } });
+    edits << obj({ { "op", "layer.look" }, { "layer", "$10" }, { "key", "Colour" }, { "palettes", QJsonArray{ "$0" } } });
+    edits << obj({ { "op", "layer.look" }, { "layer", "$10" }, { "key", "Dimmer" }, { "palettes", QJsonArray{ "$1" } } });
+    edits << obj({ { "op", "layer.look" }, { "layer", "$10" }, { "key", "Position" }, { "palettes", QJsonArray{ "$2", "$3" } } });
+    edits << obj({ { "op", "layer.release" }, { "layer", "$10" }, { "release", true } });
+    edits << obj({ { "op", "cue.add" }, { "list", "$4" }, { "name", "First in the new list" } });
+    edits << obj({ { "op", "cue.add" }, { "list", int(listId) }, { "number", "99" }, { "name", "Typed 99" } });
+    edits << obj({ { "op", "palette.set" }, { "palette", int(oldDimmer) }, { "spec", obj({ { "percent", 25 } }) } });
+    edits << obj({ { "op", "cue.set" }, { "cue", int(firstCue) }, { "field", "name" }, { "value", "Renamed by the web" } });
+
+    const QString editsPath = m_tmp.filePath("cues.edits.json");
+    {
+        QFile ef(editsPath);
+        QVERIFY(ef.open(QIODevice::WriteOnly));
+        ef.write(QJsonDocument(edits).toJson());
+    }
+    const QString out = m_tmp.filePath("PadBench.cues.qlcc");
+    int rc = -1;
+    const QString log = runNode(QStringList() << m_root + "/webeditor/tools/apply-edits.mjs" << in << editsPath << out, &rc);
+    QVERIFY2(rc == 0, qPrintable("apply-edits failed: " + log));
+    const QJsonObject result = QJsonDocument::fromJson(log.trimmed().section('\n', -1).toUtf8()).object();
+    QVERIFY2(result.value("ok").toBool(), qPrintable(log));
+    const QJsonArray res = result.value("results").toArray();
+    auto id = [&](int i) { return quint32(res.at(i).toObject().value("id").toInt(-1)); };
+    const quint32 pRed = id(0), pDim = id(1), pPan = id(2), pAim = id(3), newList = id(4), newCue = id(5),
+                  layer = id(10), firstInList = id(15), typed = id(16);
+
+    // Byte for byte outside what the edits name: the Show Tree, the one
+    // edited palette's line, and the new palettes / stage point, which are
+    // pure insertions.
+    const QByteArray inBytes = readAll(in), outBytes = readAll(out);
+    const int treeA = inBytes.indexOf("<ShowTree "), treeB = inBytes.indexOf("</ShowTree>") + 11;
+    const int palA = inBytes.indexOf(paletteLine.toUtf8()), palB = inBytes.indexOf('\n', palA);
+    QVERIFY(treeA > 0 && treeB > treeA && palA > 0);
+    const QJsonArray changes = result.value("changes").toArray();
+    QVERIFY(!changes.isEmpty());
+    int pi = 0, po = 0;
+    for (const QJsonValue &v : changes)
+    {
+        const QJsonArray ci = v.toObject().value("in").toArray(), co = v.toObject().value("out").toArray();
+        const int i0 = ci.at(0).toInt(), i1 = ci.at(1).toInt(), o0 = co.at(0).toInt(), o1 = co.at(1).toInt();
+        QVERIFY2(i0 >= pi && o0 >= po, "changes out of order");
+        QVERIFY2(outBytes.mid(po, o0 - po) == inBytes.mid(pi, i0 - pi),
+                 qPrintable(QString("bytes %1-%2 outside the changes differ").arg(pi).arg(i0)));
+        const QByteArray what = outBytes.mid(o0, o1 - o0).trimmed();
+        const bool insertion = i0 == i1 && (what.startsWith("<Palette ") || what.startsWith("<StageTarget "));
+        const bool inTree = i0 >= treeA && i1 <= treeB;
+        const bool editedPalette = i0 >= palA && i1 <= palB;
+        QVERIFY2(insertion || inTree || editedPalette,
+                 qPrintable(QString("input bytes %1-%2 changed outside the edits: %3")
+                            .arg(i0).arg(i1).arg(QString::fromUtf8(inBytes.mid(i0, qMin(i1 - i0, 200))))));
+        pi = i1;
+        po = o1;
+    }
+    QVERIFY2(outBytes.mid(po) == inBytes.mid(pi), "the bytes after the last change differ");
+
+    // What the page wrote, as text: the mark, and nothing the app makes.
+    const int oTreeA = outBytes.indexOf("<ShowTree ");
+    QVERIFY(outBytes.mid(oTreeA, outBytes.indexOf('>', oTreeA) - oTreeA).contains("EditedBy=\"web\""));
+    const QByteArray newCueText = outBytes.mid(outBytes.indexOf("<Cue ID=\"" + QByteArray::number(newCue) + "\""));
+    QVERIFY(!newCueText.left(newCueText.indexOf('>')).contains("Collection"));
+    const QByteArray newListText = outBytes.mid(outBytes.indexOf("<CueList ID=\"" + QByteArray::number(newList) + "\""));
+    QVERIFY(!newListText.left(newListText.indexOf('>')).contains("Chaser"));
+
+    auto check = [&](Doc *d, const char *when) {
+        const Counts now = countsOf(d);
+        QVERIFY2(now.palettes == palettesBefore + 4, when);
+        QVERIFY2(now.functions == functionsBefore, when);
+        QVERIFY2(d->showTree()->cue(firstCue)->name == "Renamed by the web", when);
+        const ShowTree::CueList *l = d->showTree()->listOfCue(newCue);
+        QVERIFY2(l != nullptr && l->id == listId && l->cues.size() == cuesBefore + 2, when);
+        QCOMPARE(l->cues.first().id, newCue);                       // "after first": first
+        const ShowTree::Cue *c = d->showTree()->cue(newCue);
+        QVERIFY2(c != nullptr && c->name == "Web Cue", when);
+        QCOMPARE(c->fadeIn, 2500u);
+        QCOMPARE(c->fadeOut, 1000u);
+        QCOMPARE(c->hold, 4000u);
+        QCOMPARE(c->note, QString("from the web & <page>"));
+        QCOMPARE(c->collection, ShowTree::invalidId());
+        QVERIFY2(!c->number.isEmpty() && ShowTree::compareCueNumbers(c->number, l->cues.at(1).number) < 0, when);
+        QCOMPARE(c->layers.size(), 1);
+        const ShowTree::Layer *ly = c->layer(layer);
+        QVERIFY2(ly != nullptr && ly->name == "Web Layer" && ly->release, when);
+        QCOMPARE(ly->target.groups, QList<quint32>() << group);
+        QCOMPARE(ly->looks.size(), 3);
+        QCOMPARE(ly->look("Colour")->palettes, QList<quint32>() << pRed);
+        QCOMPARE(ly->look("Dimmer")->palettes, QList<quint32>() << pDim);
+        QCOMPARE(ly->look("Position")->palettes, QList<quint32>() << pPan << pAim);
+        QCOMPARE(d->showTree()->cue(typed)->number, QString("99"));
+        QCOMPARE(d->showTree()->listOfCue(typed)->cues.last().id, typed);
+        const ShowTree::CueList *nl = d->showTree()->listOfCue(firstInList);
+        QVERIFY2(nl != nullptr && nl->id == newList && nl->name == "08-Web List" && nl->mode == ShowTree::ListMode::Tracking, when);
+        QCOMPARE(nl->cues.first().number, QString("8.0.0"));        // the list's leading digits (D23)
+
+        const QLCPalette *red = d->palette(pRed);
+        QVERIFY2(red != nullptr && red->type() == QLCPalette::Color && red->name() == "Web Red", when);
+        QCOMPARE(red->value().toString(), QString("#ff00000a141e"));
+        QCOMPARE(red->path(), QString("Palettes/Web/Reds"));
+        const QLCPalette *dim = d->palette(pDim);
+        QVERIFY2(dim != nullptr && dim->type() == QLCPalette::Dimmer, when);
+        QCOMPARE(dim->value().toInt(), 102);
+        const QLCPalette *pt = d->palette(pPan);
+        QVERIFY2(pt != nullptr && pt->type() == QLCPalette::PanTilt, when);
+        QCOMPARE(pt->intValue1(), 300);
+        QCOMPARE(pt->intValue2(), 100);
+        const QLCPalette *aim = d->palette(pAim);
+        QVERIFY2(aim != nullptr && aim->type() == QLCPalette::Aim, when);
+        const StageTarget *target = d->monitorProperties()->stageTarget(aim->stageTargetId());
+        QVERIFY2(target != nullptr, when);
+        QVERIFY2(qAbs(target->position().x() - 3.810f) < 0.0005f && qAbs(target->position().y() - 2.000f) < 0.0005f, when);
+        QCOMPARE(d->palette(oldDimmer)->value().toInt(), 64);
+    };
+    Doc *edited = newDoc(true);
+    QVERIFY2(open(edited, out), qPrintable("the engine does not open the edited show:\n" + log));
+    check(edited, "opened");
+    if (QTest::currentTestFailed())
+        return;
+    const QString again = m_tmp.filePath("PadBench.cues.saved.qlcc");
+    {
+        QFile f(again);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        QXmlStreamWriter w(&f);
+        w.setAutoFormatting(true);
+        w.writeStartDocument();
+        w.writeDTD(QStringLiteral("<!DOCTYPE Workspace>"));
+        w.writeStartElement(QStringLiteral("Workspace"));
+        edited->showEmbedding()->collect();
+        edited->showEmbedding()->saveXML(&w);
+        QVERIFY(edited->saveXML(&w));
+        w.writeEndElement();
+        w.writeEndDocument();
+    }
+    Doc *reopened = newDoc(true);
+    QVERIFY(open(reopened, again));
+    check(reopened, "saved by the engine and opened again");
+    delete reopened;
     delete edited;
     delete doc;
 }
