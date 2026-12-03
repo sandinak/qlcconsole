@@ -111,6 +111,14 @@ void AudioItem::slotTempoDetected(const QString &path, const TempoResult &result
                                                             m_tempoBeatsPerBar);
         m_function->setTempo(result.bpm, result.downbeatMs, ShowFunction::TempoDetected);
         m_function->setTempoMap(points, result.steadyFromMs);
+        // a waltz's 3 heard in it; else the count it had (or the show's)
+        if (result.beatsPerBar > 0)
+            m_function->setBeatsPerBar(result.beatsPerBar);
+        // Silence before the first downbeat, the clip untrimmed: bar 1 is
+        // the first thing heard once the lead-in is skipped (bench A3)
+        if (result.silentLeadIn && result.downbeatMs > 0 && m_function->sourceOffset() == 0
+            && quint32(result.downbeatMs) < m_function->duration())
+            emit silentLeadInFound(result.downbeatMs);
     }
     else
         m_function->setTempo(0, 0, ShowFunction::TempoNone);
@@ -132,8 +140,11 @@ QString AudioItem::tempoText() const
         const QString bpm = map.varies(0.5) ? QStringLiteral("%1–%2").arg(number(map.minBpm()))
                                                                       .arg(number(map.maxBpm()))
                                             : number(m_function->tempoBpm());
+        // its own meter when it is not the show's (a waltz: 3/4)
+        const QString meter = m_function->beatsPerBar() > 0
+                ? QStringLiteral(" · %1/4").arg(m_function->beatsPerBar()) : QString();
         return m_function->tempoSource() == ShowFunction::TempoManual
-                ? tr("%1 BPM (set)").arg(bpm) : tr("%1 BPM").arg(bpm);
+                ? tr("%1 BPM (set)").arg(bpm) + meter : tr("%1 BPM").arg(bpm) + meter;
     }
     if (m_function->tempoSource() == ShowFunction::TempoNone)
         return tr("No steady tempo");

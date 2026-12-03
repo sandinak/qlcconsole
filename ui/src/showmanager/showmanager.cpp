@@ -300,6 +300,7 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
             this, &ShowManager::slotCycleDragged);
     // A song's own tempo (Q400): its dialog, and the position follows it.
     connect(m_showview, &MultiTrackView::songTempoRequested, this, &ShowManager::editSongTempo);
+    connect(m_showview, &MultiTrackView::silentLeadInFound, this, &ShowManager::skipSilentLeadIn);
     connect(m_showview, &MultiTrackView::songTemposChanged, this, [this]()
     {
         if (countingIn() == false)
@@ -1298,6 +1299,7 @@ ShowManager::TimelineSnapshot ShowManager::captureSnapshot() const
             fs.tempoSource = int(sf->tempoSource());
             fs.tempoPoints = sf->tempoPoints();
             fs.tempoSteadyFrom = sf->tempoSteadyFromMs();
+            fs.beatsPerBar = sf->beatsPerBar();
             ts.funcs.append(fs);
         }
         snap.tracks.append(ts);
@@ -1363,6 +1365,7 @@ void ShowManager::restoreSnapshot(const TimelineSnapshot &snap)
             sf->setLocked(fs.locked);
             sf->setTempo(fs.tempoBpm, fs.downbeatMs, ShowFunction::TempoSource(fs.tempoSource));
             sf->setTempoMap(fs.tempoPoints, fs.tempoSteadyFrom);
+            sf->setBeatsPerBar(fs.beatsPerBar);
         }
         // Last: a locked track takes no more items.
         track->setLocked(ts.locked);
@@ -2711,7 +2714,18 @@ void ShowManager::slotPlayStop()
              && m_show->isRunning() == false)
     {
         // The count-in: bars of clicks at the tempo, then Play.
-        m_countInTotal = countInBars() * beatsPerBar();
+        // On a bar (bench A9): the playhead between bars goes to the next
+        // bar line, and the count-in meets it there.
+        {
+            const quint32 here = m_showview->getTimeFromCursor();
+            const quint32 bar = nextBarAt(here);
+            if (bar != here)
+            {
+                m_showview->moveCursor(bar);
+                slotUpdateTime(bar);
+            }
+        }
+        m_countInTotal = countInBars() * beatsPerBarAt(m_showview->getTimeFromCursor());
         m_countInLeft = m_countInTotal;
         m_countInRolledAt = -1;
         // at the tempo where Play rolls from: a song's own inside it
@@ -2795,7 +2809,34 @@ QIcon transportIcon(const QString &kind)
         p.setBrush(ink);
         p.drawEllipse(QPointF(25, 17), 3.5, 3.5);
     }
-    return QIcon(pm);
+    p.end();
+    QIcon icon(pm);
+    if (kind != QLatin1String("start"))
+    {
+        // The click's face on: in the accent, as the Cycle's, so on and off
+        // read at a glance (bench A5: "the metronome was on" -- it was off)
+        QPixmap on(px, px);
+        on.fill(Qt::transparent);
+        QPainter q(&on);
+        q.setRenderHint(QPainter::Antialiasing);
+        const QColor accent = QApplication::palette().color(QPalette::Highlight);
+        QPainterPath body;
+        body.moveTo(14, 6);
+        body.lineTo(26, 6);
+        body.lineTo(33, 34);
+        body.lineTo(7, 34);
+        body.closeSubpath();
+        q.setPen(QPen(accent, 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        q.setBrush(Qt::NoBrush);
+        q.drawPath(body);
+        q.drawLine(QPointF(20, 28), QPointF(29, 9));
+        q.setPen(Qt::NoPen);
+        q.setBrush(accent);
+        q.drawEllipse(QPointF(25, 17), 3.5, 3.5);
+        q.end();
+        icon.addPixmap(on, QIcon::Normal, QIcon::On);
+    }
+    return icon;
 }
 }
 
@@ -2892,7 +2933,9 @@ void ShowManager::initTransportBar(QHBoxLayout *lay)
 
     m_clickAction = new QAction(transportIcon(QStringLiteral("click")), tr("Click"), this);
     m_clickAction->setCheckable(true);
-    m_clickAction->setToolTip(tr("Click: a metronome on every beat while the show plays"));
+    m_clickAction->setChecked(false);       // off until asked for
+    m_clickAction->setToolTip(tr("Click: a metronome on every beat while the show plays (off until "
+                                 "you turn it on; in the accent colour while on)"));
     connect(m_clickAction, &QAction::toggled, this, [this](bool) { m_lastBeat = -1; });
     m_clickButton = new QToolButton(host);
     m_clickButton->setObjectName(QStringLiteral("transportClick"));
@@ -2987,7 +3030,7 @@ QString ShowManager::positionText(quint32 ms) const
     if (m_show == NULL || m_show->timeDivisionType() == Show::Time)
         return QString();
     const qint64 beat = beatIndexAt(ms);
-    const qint64 bpb = beatsPerBar();
+    const qint64 bpb = beatsPerBarAt(ms);
     // the lead-in before a song's first downbeat counts bar 0, -1 ...
     const qint64 bar = (beat >= 0) ? beat / bpb : -((-beat + bpb - 1) / bpb);
     return QStringLiteral("%1.%2").arg(bar + 1).arg(beat - bar * bpb + 1);
@@ -3010,6 +3053,54 @@ void ShowManager::editSongTempo(AudioItem *item)
               ? tr("%1: %2 BPM inside the song.").arg(item->functionName())
                 .arg(QString::number(sf->tempoBpm(), 'f', 2))
               : tr("%1: the show's tempo inside the song.").arg(item->functionName()));
+}
+
+void ShowManager::skipSilentLeadIn(AudioItem *item, qint32 ms)
+{
+    if (item == NULL || ms <= 0 || m_show == NULL || m_doc->isShowLocked())
+        return;
+    ShowFunction *sf = item->showFunction();
+    if (sf == NULL || sf->sourceOffset() != 0 || quint32(ms) >= sf->duration())
+        return;
+    foreach (Track *track, m_show->tracks())
+        if (track->showFunctions().contains(sf) && track->isLocked())
+            return;
+    pushUndoSnapshot();
+    const quint32 dur = sf->duration();
+    sf->setSourceOffset(quint32(ms));
+    item->setDuration(dur - quint32(ms), false);
+    m_showview->refreshSongTempos();
+    m_doc->setModified();
+    setStatus(tr("%1: its %2 s of silence before bar 1 skipped, so the song starts on its first "
+                 "beat (⌘Z puts it back).")
+              .arg(item->functionName()).arg(QString::number(double(ms) / 1000.0, 'f', 3)));
+}
+
+int ShowManager::beatsPerBarAt(quint32 ms) const
+{
+    if (const ShowSongTempo *t = songAt(ms))
+        if (t->beatsPerBar > 0)
+            return t->beatsPerBar;
+    return beatsPerBar();
+}
+
+quint32 ShowManager::nextBarAt(quint32 ms) const
+{
+    // within a few ms of a bar line is on it
+    const double slack = 15.0;
+    const qint64 bpb = beatsPerBarAt(ms);
+    if (const ShowSongTempo *t = songAt(ms))
+    {
+        const double beat = t->beatAt(double(ms) - slack);
+        const double bar = std::ceil(beat / double(bpb)) * double(bpb);
+        const double at = t->msAtBeat(bar);
+        return at <= double(ms) ? ms : quint32(qMax(0.0, at));
+    }
+    const double barMs = beatMs() * double(bpb);
+    if (barMs <= 0)
+        return ms;
+    const double at = std::ceil((double(ms) - slack) / barMs) * barMs;
+    return at <= double(ms) ? ms : quint32(at);
 }
 
 void ShowManager::detectSongTempos(const QList<quint32> &functions)
@@ -3100,7 +3191,7 @@ void ShowManager::slotCountInBeat()
         return;
     }
     const int done = m_countInTotal - m_countInLeft;     // beats counted so far
-    const int bpb = beatsPerBar();
+    const int bpb = beatsPerBarAt(m_showview->getTimeFromCursor());
     const int barsLeft = (m_countInLeft + bpb - 1) / bpb;
     m_timeLabel->setText(QStringLiteral("-%1.%2").arg(barsLeft).arg(done % bpb + 1));
     m_click->click(done % bpb == 0);
@@ -3125,7 +3216,7 @@ void ShowManager::clickOnBeat(quint32 ms)
         return;
     m_lastBeat = beat;
     m_lastBeatSong = songKey;
-    const qint64 bpb = beatsPerBar();
+    const qint64 bpb = beatsPerBarAt(ms);
     m_click->click(((beat % bpb) + bpb) % bpb == 0);
 }
 
@@ -3168,7 +3259,7 @@ void ShowManager::defaultCycleRange()
             }
     }
     m_cycleStart = at;
-    m_cycleEnd = at + quint32(4 * beatsPerBar() * beatMsAt(at));
+    m_cycleEnd = at + quint32(4 * beatsPerBarAt(at) * beatMsAt(at));
 }
 
 void ShowManager::applyCycle()
@@ -3198,14 +3289,14 @@ void ShowManager::slotSetCycleA()
 {
     m_cycleStart = m_showview->getTimeFromCursor();
     if (m_cycleEnd <= m_cycleStart)
-        m_cycleEnd = m_cycleStart + quint32(4 * beatsPerBar() * beatMsAt(m_cycleStart));
+        m_cycleEnd = m_cycleStart + quint32(4 * beatsPerBarAt(m_cycleStart) * beatMsAt(m_cycleStart));
     applyCycle();
 }
 
 void ShowManager::slotSetCycleB()
 {
     const quint32 at = m_showview->getTimeFromCursor();
-    const quint32 fourBars = quint32(4 * beatsPerBar() * beatMsAt(at));
+    const quint32 fourBars = quint32(4 * beatsPerBarAt(at) * beatMsAt(at));
     if (at == 0)
         return;                          // nothing before 0 to cycle
     m_cycleEnd = at;
@@ -4655,11 +4746,16 @@ void ShowManager::showEvent(QShowEvent* ev)
     emit functionManagerActive(true);
     QWidget::showEvent(ev);
     m_showview->show();
-    m_showview->horizontalScrollBar()->setSliderPosition(0);
-    m_showview->verticalScrollBar()->setSliderPosition(0);
     if (m_funcTree != NULL)
         m_funcTree->updateTree();
-    updateShowsCombo();
+    // Back on a playing show: the timeline where it plays, not rebuilt to 0
+    const bool playing = m_show != NULL && m_show->isRunning();
+    if (playing == false)
+    {
+        m_showview->horizontalScrollBar()->setSliderPosition(0);
+        m_showview->verticalScrollBar()->setSliderPosition(0);
+        updateShowsCombo();
+    }
 }
 
 void ShowManager::hideEvent(QHideEvent* ev)
@@ -4668,12 +4764,8 @@ void ShowManager::hideEvent(QHideEvent* ev)
     emit functionManagerActive(false);
     QWidget::hideEvent(ev);
 
-    // Design mode: the active tab owns the rig. Leaving the Show tab releases
-    // output so the show doesn't keep writing under (and fighting) whatever tab
-    // is now active — e.g. the Programming-tab live preview. In Operate mode the
-    // show runs globally and is left alone.
-    if (m_doc->mode() == Doc::Design && m_show != NULL && m_show->isRunning())
-        slotStopPlayback();
+    // A playing show keeps playing whatever tab shows (bench A4): leaving
+    // the tab used to stop it in Design, the song and the timeline with it.
 
     if (m_currentEditor != NULL)
     {

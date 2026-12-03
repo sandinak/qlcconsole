@@ -88,6 +88,9 @@ signals:
     void waveformChanged();
     /** Song Tempo… was chosen in the item's menu */
     void songTempoRequested();
+    /** The tempo found has a silent lead-in of @p ms before the first
+     *  downbeat, the clip not trimmed yet: skip it (an Undo step) */
+    void silentLeadInFound(qint32 ms);
 
 protected:
     /** The waveform's display and Song Tempo… (@reimp) */

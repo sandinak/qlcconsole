@@ -38,6 +38,7 @@
 #define KXMLShowFunctionTempoSource QStringLiteral("TempoSource")
 #define KXMLShowFunctionTempoMap QStringLiteral("TempoMap")
 #define KXMLShowFunctionTempoFrom QStringLiteral("TempoFrom")
+#define KXMLShowFunctionMeter QStringLiteral("Meter")
 
 ShowFunction::ShowFunction(quint32 id, QObject *parent)
     : QObject(parent)
@@ -238,12 +239,22 @@ bool ShowFunction::hasTempo() const
     return m_tempoBpm > 0 && (m_tempoSource == TempoDetected || m_tempoSource == TempoManual);
 }
 
+void ShowFunction::setBeatsPerBar(int beats)
+{
+    beats = (beats >= 2 && beats <= 12) ? beats : 0;
+    if (beats == m_beatsPerBar)
+        return;
+    m_beatsPerBar = beats;
+    emit tempoChanged();
+}
+
 void ShowFunction::copyTempoFrom(const ShowFunction *other)
 {
     if (other != NULL)
     {
         setTempo(other->m_tempoBpm, other->m_downbeatMs, other->m_tempoSource);
         setTempoMap(other->m_tempoPoints, other->m_tempoSteadyFrom);
+        setBeatsPerBar(other->m_beatsPerBar);
     }
     if (other != NULL)
         setSourceOffset(other->m_sourceOffset);
@@ -291,6 +302,8 @@ bool ShowFunction::loadXML(QXmlStreamReader &root)
         if (attrs.hasAttribute(KXMLShowFunctionTempoMap) && tempoBpm() > 0)
             setTempoMap(TempoMap::pointsFromString(attrs.value(KXMLShowFunctionTempoMap).toString()),
                         attrs.value(KXMLShowFunctionTempoFrom).toString().toInt());
+        if (attrs.hasAttribute(KXMLShowFunctionMeter))
+            setBeatsPerBar(attrs.value(KXMLShowFunctionMeter).toString().toInt());
     }
 
     root.skipCurrentElement();
@@ -333,6 +346,8 @@ bool ShowFunction::saveXML(QXmlStreamWriter *doc, quint32 trackId) const
                 doc->writeAttribute(KXMLShowFunctionTempoMap, TempoMap::pointsToString(m_tempoPoints));
             if (m_tempoSteadyFrom > 0)
                 doc->writeAttribute(KXMLShowFunctionTempoFrom, QString::number(m_tempoSteadyFrom));
+            if (m_beatsPerBar > 0)
+                doc->writeAttribute(KXMLShowFunctionMeter, QString::number(m_beatsPerBar));
         }
     }
 

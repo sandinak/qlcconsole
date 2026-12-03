@@ -424,6 +424,7 @@ void MultiTrackView::setItemCommonProperties(ShowItem *item, ShowFunction *func,
                 viewport()->update();
         });
         connect(au, &AudioItem::songTempoRequested, this, [this, au]() { emit songTempoRequested(au); });
+        connect(au, &AudioItem::silentLeadInFound, this, [this, au](qint32 ms) { emit silentLeadInFound(au, ms); });
         // the ruler and grid follow the song's tempo, start and length
         // one connect() per signal: a braced list of another DLL's signals
         // connects none of them on Windows (dllsignals_test)
@@ -1031,6 +1032,8 @@ void MultiTrackView::beatGridAt(quint32 ms, double *beatMs, double *originMs, in
             // the beat there, and the line of it at or before ms
             beat = t->beatMsAt(ms);
             origin = t->msAtBeat(std::floor(t->beatAt(ms)));
+            if (t->beatsPerBar > 0)
+                bar = t->beatsPerBar;
         }
     }
     if (beatMs != NULL)

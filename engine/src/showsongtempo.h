@@ -123,6 +123,8 @@ struct ShowSongTempo
     double bpm = 0;
     double originMs = 0;
     TempoMap map;
+    /** Its beats in a bar (0: the show's) */
+    int beatsPerBar = 0;
 
     bool contains(quint32 ms) const { return ms >= start && ms < end; }
 

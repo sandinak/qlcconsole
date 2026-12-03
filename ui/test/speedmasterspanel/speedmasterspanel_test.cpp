@@ -334,6 +334,27 @@ void SpeedMastersPanel_Test::aMasterThatComesIntoUseIsShownAtItsWidth()
     QVERIFY(footer->width() >= b->width());
 }
 
+void SpeedMastersPanel_Test::aMasterFollowingTheTimelineShowsInTheFooter()
+{
+    SpeedMasters *sm = m_doc->speedMasters();
+    QMainWindow win;
+    win.resize(900, 200);
+    SpeedMastersFooter *footer = new SpeedMastersFooter(m_doc);
+    win.statusBar()->addWidget(footer, 0);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QCoreApplication::processEvents();
+    QVERIFY(!footer->button(0)->isVisible());
+
+    QVERIFY(sm->setFollow(0, SpeedMasters::ShowTimeline));
+    footer->applyCount();
+    footer->tick();
+    SpeedMasterButton *b = footer->button(0);
+    QVERIFY(b->isVisible());
+    QVERIFY2(b->text().contains(sm->name(0).left(4)), qPrintable(b->text()));
+    QVERIFY(b->width() > 0);
+}
+
 void SpeedMastersPanel_Test::aMastersInputsAreMappedInItsWindow()
 {
     SpeedMasters *sm = m_doc->speedMasters();

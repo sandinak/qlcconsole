@@ -118,6 +118,10 @@ public:
     TempoMap tempoMap() const;
     /** The song tempo of @p other (a copy of an item keeps its tempo) */
     void copyTempoFrom(const ShowFunction *other);
+    /** The song's beats in a bar (its meter: 3 for a waltz, 4 ...), found
+     *  or set with its tempo; 0: the show's (its Time division) */
+    void setBeatsPerBar(int beats);
+    int beatsPerBar() const { return m_beatsPerBar; }
 
 signals:
     void functionIDChanged();
@@ -160,6 +164,7 @@ private:
     TempoSource m_tempoSource;
     QVector<TempoPoint> m_tempoPoints;
     qint32 m_tempoSteadyFrom;
+    int m_beatsPerBar = 0;
 
     /************************************************************************
      * Load & Save

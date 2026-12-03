@@ -12,6 +12,7 @@
 #include <QtTest>
 #include <QTemporaryDir>
 #include <QDoubleSpinBox>
+#include <QComboBox>
 #include <QPushButton>
 #include <QLabel>
 #include <QThread>
@@ -196,6 +197,31 @@ static std::vector<float> looseBand(double bpm, double lead, double secs, double
     return s;
 }
 
+/** A waltz: a kick (and a low note) on 1, a lighter chord on 2 and 3, a
+ *  hat between; the first beat at @p lead seconds */
+static std::vector<float> waltz(double bpm, double lead, double secs)
+{
+    std::vector<float> s(size_t(secs * kRate), 0.f);
+    std::mt19937 rng(4);
+    const double beat = 60.0 / bpm;
+    int k = 0;
+    for (double t = lead; t < secs - 0.3; t += beat, k++)
+    {
+        if (k % 3 == 0)
+        {
+            addKick(s, t, 0.8);
+            addTone(s, t, 98.0, 0.3);
+        }
+        else
+        {
+            addNoise(s, t, 0.08, 0.03, 0.25, false, rng);
+            addTone(s, t, 392.0, 0.2);
+        }
+        addNoise(s, t + beat / 2, 0.03, 0.01, 0.08, true, rng);
+    }
+    return s;
+}
+
 /** Each beat's error (ms) of @p map against @p truth (seconds): the map's
  *  nearest beat; median and largest of their sizes */
 static void beatErrors(const TempoMap &map, const std::vector<double> &truth, double *median, double *largest)
@@ -373,6 +399,38 @@ void TempoDetect_Test::aCountInPutsBarOneOnItsFirstClick()
     }
 }
 
+void TempoDetect_Test::aWaltzIsHeardInThree()
+{
+    for (double bpm : { 90.0, 120.0, 150.0, 180.0 })
+    {
+        SamplesDecoder decoder(waltz(bpm, 0.6, 60.0));
+        const TempoResult r = TempoDetector::detect(&decoder, 4);
+        qInfo("waltz %.0f: %.2f BPM, %d beats a bar, bar 1 at %d ms", bpm, r.bpm, r.beatsPerBar, r.downbeatMs);
+        QVERIFY2(r.steady, qPrintable(QString::number(bpm)));
+        QVERIFY2(std::fabs(r.bpm - bpm) <= 0.5, qPrintable(QString("%1: %2").arg(bpm).arg(r.bpm)));
+        QCOMPARE(r.beatsPerBar, 3);
+        QVERIFY2(std::abs(r.downbeatMs - 600) <= 30, qPrintable(QString("%1: bar 1 at %2").arg(bpm).arg(r.downbeatMs)));
+    }
+    for (double bpm : { 100.0, 120.0 })
+    {
+        SamplesDecoder decoder(pop(bpm, 0.81, 60.0));
+        QVERIFY(TempoDetector::detect(&decoder, 4).beatsPerBar != 3);
+    }
+}
+
+void TempoDetect_Test::aSilentLeadInIsFound()
+{
+    SamplesDecoder silentFirst(pop(120, 0.81, 30.0));      // nothing before 0.81 s
+    TempoResult r = TempoDetector::detect(&silentFirst, 4);
+    QVERIFY(r.steady);
+    QVERIFY2(std::abs(r.downbeatMs - 810) <= 30, qPrintable(QString::number(r.downbeatMs)));
+    QVERIFY(r.silentLeadIn);
+    SamplesDecoder padFirst(song(SimpleBeat, 120, 0.37, 30.0));   // a pad and hiss from 0
+    r = TempoDetector::detect(&padFirst, 4);
+    QVERIFY(r.steady);
+    QVERIFY(!r.silentLeadIn);
+}
+
 void TempoDetect_Test::rubatoAndSilenceHaveNoSteadyTempo()
 {
     for (unsigned seed : { 11u, 12u, 13u })
@@ -532,6 +590,14 @@ void TempoDetect_Test::theDialogTapsHalvesDoublesAndFinds()
                                          .arg(QStringLiteral("0:00.%1").arg(dialog.downbeatMs(), 3, 10, QLatin1Char('0')))),
              qPrintable(status->text()));
     QVERIFY2(status->text().contains("lands on the song's beats within"), qPrintable(status->text()));
+    // the beats in a bar: the show's unless set (3 for a waltz)
+    QComboBox *meter = dialog.findChild<QComboBox *>("tempoMeter");
+    QVERIFY(meter != nullptr);
+    QCOMPARE(dialog.meter(), 0);
+    dialog.setMeter(3);
+    QCOMPARE(dialog.meter(), 3);
+    QCOMPARE(meter->currentText(), QStringLiteral("3 beats (3/4)"));
+    dialog.setMeter(0);
     QVERIFY(find->isEnabled());
 
     // No tempo: the show's.
