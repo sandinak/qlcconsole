@@ -105,6 +105,29 @@ say) keeps its output rules while you test it.
 
 **Stuck?** **Test** won't stay on: you are in Operate; click **Design**.
 
+## On a Chromebook
+
+Why: addresses are arithmetic: fixture size, next free address, no
+overlap. The **Patch** tab does it with the app's rules, so you can work
+out a patch at your desk. The Patch dialog, the patch list, the labels and
+the DMX map are the lab computer's. Copy and open your file as in
+[Editing on a Chromebook](../chromebook/).
+
+1. **Patch** tab. Read the list: each fixture's universe and address.
+2. In **Search the fixture library** type `lantern` and click **WLED
+   Lantern**. **Mode**: **Effect (15ch)**. **Name** `Lantern 7`. The page
+   fills in universe 1, address 358. **Add**.
+
+   ![Adding a fixture: the page fills in the next free address](../../images/web-editor/patch-add.png)
+
+3. Search the Lantern again and type address `365`. The page says why it
+   is not allowed and **Add** stays off. **Cancel**.
+4. To move a lantern, click **Edit** on its row, change **Universe** or
+   **Address**, **Save**. One at a time: moving six at once (step 7) is the
+   app's dialog.
+5. **Save**. On the lab computer: open the file, **Ctrl+S**, and do steps
+   9 to 11 (patch list, labels) on **Lantern 7**.
+
 ## Exit ticket
 
 1. What is a universe, and what is an address?

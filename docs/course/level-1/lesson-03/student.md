@@ -91,6 +91,23 @@ is still red: set **Mode** to **Block**. The spots swing in: mark them
 (step 12). Spots hard to see: in the Rig
 Overview set **Room** to **Dim**.
 
+## On a Chromebook
+
+Why: an aim is a palette, and a layer can take one on its **Position**
+line. The page sets steps 3 to 5, 8 to 10 and the mark in step 12. Block
+mode (step 7) is the app's: set it on the lab computer. Copy and open
+your file as in [Editing on a Chromebook](../chromebook/).
+
+1. **Cues** tab. **Open** **1.0.1 Verse**. **+ Layer on a group…** →
+   **AT-W-ALL**; **Warm White** on **Colour**, **Full** on **Dimmer**,
+   **Aim Center** on **Position**.
+2. **Open** **1.0.3 Scream**, **+ Cue below**: `Solo`. **+ Layer on a
+   group…** → **AT-Spots**; **White**, **Full**, **Aim Soloist DS**.
+3. The mark: **1.0.0 Pose**, **+ Layer on a group…** → **AT-Spots**,
+   **Out** on **Dimmer**, **Aim Soloist DS** on **Position**.
+4. **Save**. On the lab computer: open the file, **Ctrl+S**, click **1.0.4
+   Solo**, set **Mode** to **Block** (step 7) and carry on from step 11.
+
 ## Exit ticket
 
 1. Which of our lights light the singers' **faces**, and from which

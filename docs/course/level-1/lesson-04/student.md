@@ -71,6 +71,21 @@ To enter a time: click the box, **⌘A**, type the number, press
 **Stuck?** GO starts in the middle: **Stop**, then GO starts from 1.0.0.
 The Solo never follows: the Scream's **Hold** must be 2.00 s, not ∞.
 
+## On a Chromebook
+
+Why: fades and holds are three boxes on the cue, and the page edits them.
+Hearing the timing needs the stage, so GO is the lab computer's. Copy and
+open your file as in [Editing on a Chromebook](../chromebook/).
+
+1. **Cues** tab. **Open** **1.0.0 Pose**: **Fade in (s)** `3`.
+2. **1.0.1 Verse**: **Fade in** `2`. Leave **1.0.2 Chorus** at `0`.
+3. **1.0.3 Scream**: **Hold (s or GO)** `2`, **Fade out (s)** `3`.
+   **1.0.4 Solo**: **Fade in** `3`.
+4. **Save**. On the lab computer: open the file, **Ctrl+S**, then do steps
+   8 to 12 in the **Run** tab.
+
+A box that holds **GO** waits for the GO button. A number is seconds.
+
 ## Exit ticket
 
 1. What is the difference between a **snap** and a **fade**?

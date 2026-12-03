@@ -22,7 +22,7 @@ href="path", src="path") in every .md file git tracks, outside code spans
 and fenced code blocks, and reports each one whose file or folder doesn't
 exist. Anchors (#...) are not checked here: helpbrowser_test checks the user
 guide's headings. Links to the course site's lesson pages (a Jekyll
-permalink such as ../1-1/) and the course's lesson template (placeholder
+permalink such as ../1-1/, ../chromebook/) and the course's lesson template (placeholder
 links such as lesson-N-N-start.qlcc) are skipped.
 
 Usage: tools/check-doc-links.py [repo-root]     exit 1 on any dead link
@@ -76,7 +76,7 @@ def strip_code(text):
 
 def is_permalink(target):
     # The course site's lesson pages: Jekyll permalinks, not files.
-    return re.match(r'^(\.\./)*\d+-[a-z0-9-]+/?$', target) is not None
+    return re.match(r'^(\.\./)*(\d+-[a-z0-9-]+|chromebook|basics|install)/?$', target) is not None
 
 
 def main():

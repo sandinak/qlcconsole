@@ -43,7 +43,7 @@ then ends with the Show Tree action that makes it happen.
 | **Class period** | **50 minutes** (confirmed). Each lesson fits one period: 10 min design idea, 10 min teacher demo, 20 min hands-on, 10 min check and exit ticket. A 45-minute period drops the extension. |
 | **Pace** | About one lesson a week (confirmed), between rehearsals. Level 0–1 before the fall show's tech week; Level 2 through the winter; Level 3 for the students who will run the spring show. Level 0's concepts lessons (0.1–0.7) are 20–30 minutes each and pair up in one period (0.1 + 0.2, 0.3 + 0.4, 0.5 + 0.6, then 0.7 with time to finish the song map), so Level 0 takes five periods, 0.8 included. |
 | **Laptops in class** | **Few at first** — one per pair or three. The projector shows the teacher's screen. |
-| **Computers at home** | Mixed: Mac, Windows, and **Chromebooks**. A Chromebook runs qlcconsole only if its Linux environment (Crostini) is turned on **and** it has an Intel/AMD chip — the Linux build is x86_64 only. **The school's Chromebooks don't allow Linux** (Branson, 2026-10-21), so they can't run the app. Chromebook students use the browser [practice version](web/index.html) (§10) for hands-on work; each lesson keeps its paper version too. |
+| **Computers at home** | Mixed: Mac, Windows, and **Chromebooks**. A Chromebook runs qlcconsole only if its Linux environment (Crostini) is turned on **and** it has an Intel/AMD chip — the Linux build is x86_64 only. **The school's Chromebooks don't allow Linux** (Branson, 2026-10-21), so they can't run the app. Chromebook students use the browser [practice version](web/index.html) (§10) for Lesson 1.1's hands-on work and the [web editor](#11-the-web-editor-chromebooks-and-the-lab-computer) (§11) to edit real show files; each lesson keeps its paper version too. |
 | **The stage** | The **teaching show** (below): a virtual copy of a show choir stage. It is never connected to real lights. The **Rig Overview** is the stage. |
 | **Real lights** | First hands on the real rig in **December or January**, with Branson: Level 3 starts there. Until then, only the virtual stage. |
 
@@ -582,3 +582,98 @@ Rig Overview's 3D view, and its beams are only roughly where the app's
 fall. A student moving to the app rebuilds their cues there (the same
 steps).
 
+---
+
+## 11. The web editor: Chromebooks and the lab computer
+
+The school's Chromebooks can't run the app, and the lab computers are
+Windows PCs ([Running qlcconsole in a Windows lab](../features/windows-lab.md):
+install, where files live, keys). The **web editor**
+([`webeditor/`](../../webeditor/README.md); the plan is
+[WEB_EDITOR.md](../design/WEB_EDITOR.md)) is a page that opens a `.qlcc` in
+Chrome, edits it and saves the same file the app opens. A student can patch,
+group, build cues and edit palettes at a desk, then use lab time for what
+needs light: the Run tab, the Rig Overview, GO.
+
+The students' side is one page, [Editing on a Chromebook](class/chromebook/student.md)
+(`/class/chromebook/`), and an **On a Chromebook** section in the lessons
+where the page can do the work:
+
+| Lesson | What the Chromebook path covers | What waits for the lab computer |
+|---|---|---|
+| 1.1 | The three cues: cues, layers, colour and level. Needs `lesson-1-1-web-start.qlcc` (below) | Running them, the tracked rows |
+| 1.2 | A 40% palette, Lavender on the verse, the Scream cue | Playing them |
+| 1.3 | Layers with a colour, level and an aim; the Solo cue and the Pose mark | **Block** mode, playing |
+| 1.4 | Fade in, fade out and hold on each cue | The Run tab's timing |
+| 2.2 | A song palette, in a folder, used on the chorus; edit it once | Playing the result |
+| 3.1 | Add a fixture at the next free address; the overlap refusal; one fixture moved | The Patch dialog, patch list, labels, DMX map |
+
+The other lessons are the app's: tracking and Release (2.1), group sets and
+child layers (2.3), effects (2.4), formations (2.5), hits (2.6), sub-cues
+(2.7), Run (1.5), the plot and the rig (3.3, 3.4), show control (3.5).
+
+### Before the first Chromebook lesson
+
+- [ ] **The address.** The page is static files (`node webeditor/tools/build.mjs`
+  makes `webeditor/dist/`, node 20 or later). No address is published yet: host it
+  on any HTTPS site the school allows, check it opens on a Chromebook, and put
+  the address on the board and in the class's page. Chrome saves a file in
+  place only for a page on HTTPS or localhost; once the page has loaded it
+  works offline.
+- [ ] **`lesson-1-1-web-start.qlcc`.** The page can't make the first
+  Production or cue list. Once, in the app: open `lesson-1-1-start.qlcc`,
+  do steps 5 and 6 of Lesson 1.1 (**+ Production** `Spring Show`, **+ Cue
+  List** `01-Everybody Scream`), **Save As**. Give it to the Chromebook
+  students with the other start files.
+- [ ] **Try it once yourself** on a Chromebook with a lesson file: open,
+  edit, save, open on the lab computer and read the footer.
+
+### How files move
+
+- **One file per student, named by them:** `Lesson1-2-yourname.qlcc` (as in
+  the app). The page saves into the file it opened, so each student copies
+  the lesson's start file in the **Files** app first and opens the copy.
+  Nobody opens the course file.
+- **Chromebook to lab computer.** In order of how little goes wrong:
+  1. **The school's cloud drive** (Google Drive): save to the Drive folder
+     in the Files app, open it from the same account on the lab computer
+     (the Drive app, or the browser, then **Download**). The lab computer
+     may block the sign-in: ask IT before the first class.
+  2. **A USB stick.** Chromebooks and Windows PCs both read FAT32/exFAT.
+     Copy in the Files app, eject before pulling it.
+  3. **Download and email to yourself**, as a last resort: some school mail
+     filters strip `.qlcc`.
+- **On the lab computer** the file goes in **Documents → qlcconsole**, and
+  **File ▸ Open** or a double-click opens it (the setup program associates
+  `.qlcc`; see the Windows lab page). A file saved from the web opens with
+  the footer *Cues edited on the web were rebuilt. Save to keep them.* The
+  student presses **Ctrl+S**; nothing else is wrong.
+- **Back to the Chromebook** the same way, if the lesson goes on there. A
+  file saved in the app opens in the page as it is.
+- **A student who saved a copy by mistake** (the download carries *(1)* in
+  its name) hands in the one with the newest time; rename it before it is
+  collected.
+
+### What can't be done on the web
+
+Say it out loud on the first day, with the table on the students' page:
+
+- **No light and no stage:** no Run tab, GO, Rig Overview, DMX, Art-Net or
+  effects playback. Anything that *looks* at a result is the lab
+  computer's.
+- **View-only:** effect, gobo, zoom, beam, strobe and formation palettes show
+  but don't change. Shown, not edited: a cue's own (inline) palette, a
+  reusable cue's layers, a layer that plays fixtures, a set or a function.
+- **The app's, by design:** Block and Cue-only modes, tracking, Release
+  and Untrack beyond the layer's **Release** box, sub-cues, hits, child
+  layers, group sets, scripts, the timeline, the Virtual Console, venues,
+  blocking, inputs, boards, the plot and the head-layout grid editor.
+- **Refused with a sentence:** deleting a cue that sub-cues, a song head,
+  a script anchor or a hit's scope point at; a patch that overlaps; a
+  cue number that is taken. The page changes nothing, and the student does
+  that step on the lab computer.
+- **A show with no cue list** says *Make one in the app first*.
+
+The page never writes the generated scenes, collections or chasers: the app
+rebuilds those from the cues on open (**bake on open**), so a cue edited on
+the web plays exactly as one made in the app.

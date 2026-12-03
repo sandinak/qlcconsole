@@ -127,6 +127,30 @@ a palette in the folder you are on.
 Click **1.0.2 Chorus**, press **⇧⌘N**, type `Button`, **Return**. Then
 **⌘Z** twice: the name goes, then the cue.
 
+## On a Chromebook
+
+Why: the web editor builds the cues; the stage and GO are the lab
+computer's. The page can't start a Production or a cue list, so steps 5
+and 6 are done once in the app: your teacher gives you
+`lesson-1-1-web-start.qlcc` with `Spring Show` and `01-Everybody Scream`
+already in it. Follow
+[Editing on a Chromebook](../chromebook/) to copy, open and save it.
+
+1. **Cues** tab. **+ Cue**: name it `Pose`. The page numbers it **1.0.0**.
+2. Under **Layers**, **+ Layer on a group…** → **TrussC-RGB**. On its
+   **Colour** line pick **Blue**; on **Dimmer**, **Full**.
+3. **+ Cue below**: `Verse`, **1.0.1**. Layer **StepTops**, **Warm White**,
+   **75%**.
+4. **+ Cue below**: `Chorus`, **1.0.2**. Layer **Steps**, **Magenta**,
+   **Full**.
+5. **Save**. On the lab computer open the file, press **Ctrl+S** at the
+   footer line, then do steps 14 and 15: **Run** tab, **GO** three times.
+
+![A cue open on the Cues tab: its layer, with a colour and a level](../../images/web-editor/cue-layer.png)
+
+The grey tracked rows of steps 10 to 13 are not on the page: the app adds
+them when it opens the file.
+
 ## Exit ticket
 
 1. Explain what a **cue** is, as you would to someone new to the crew.

@@ -25,6 +25,7 @@ Students can:
 
 ## Before class
 
+- [ ] Chromebook students: the lesson's student page has an *On a Chromebook* path through the web editor ([how the class runs it](../../COURSE_PLAN.md#11-the-web-editor-chromebooks-and-the-lab-computer)).
 - [ ] qlcconsole on the projector computer and the class laptops.
 - [ ] `ShowChoir-Classroom.qlcc` on each laptop (from `docs/course/shows/`).
 - [ ] On the projector: the show open, the **Fixtures** tab, **Universes** open.
