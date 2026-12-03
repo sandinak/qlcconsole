@@ -52,8 +52,9 @@ public:
     void attach(std::atomic<bool> *hold, std::atomic<bool> *armed, std::atomic<quint32> *epoch,
                 std::atomic<quint32> *letGo = nullptr, std::atomic<quint32> *killGen = nullptr,
                 std::atomic<quint32> *killsAsked = nullptr, void (*onKill)(void *) = nullptr,
-                void *onKillContext = nullptr)
+                void *onKillContext = nullptr, std::atomic<bool> *armedAtKill = nullptr)
     {
+        m_armedAtKill = armedAtKill;
         m_killsAsked = killsAsked;
         m_onKill = onKill;
         m_onKillContext = onKillContext;
@@ -97,7 +98,9 @@ public:
                 if (m_killsAsked != nullptr)
                     m_killsAsked->fetch_add(1, std::memory_order_seq_cst);
                 m_hold->store(false, std::memory_order_release);
-                m_armed->store(false, std::memory_order_release);
+                // What was armed, for the log the main thread writes (N3).
+                if (m_armed->exchange(false, std::memory_order_acq_rel) && m_armedAtKill != nullptr)
+                    m_armedAtKill->store(true, std::memory_order_release);
                 /* The Kill counted before the epoch moves (safety re-review
                    S2): a grant worked out after it from a step reached
                    before it -- a phone still held then -- grants nothing. */
@@ -125,10 +128,13 @@ private:
     std::atomic<quint32> *m_killsAsked = nullptr;
     void (*m_onKill)(void *) = nullptr;
     void *m_onKillContext = nullptr;
+    std::atomic<bool> *m_armedAtKill = nullptr;
 
 public:
     /** Tests only: run on the input thread right after a Kill is counted */
     static inline void (*s_testAfterKillCount)() = nullptr;
+
+private:
     std::atomic<bool> m_alive { false };
     std::atomic<int> m_users { 0 };
 };

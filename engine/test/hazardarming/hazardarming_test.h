@@ -170,6 +170,16 @@ private slots:
      *  is finished by the keeper: the chip says KILL PENDING meanwhile, and
      *  after a fresh standby the hazards fire again. */
     void anInputKillIsAlwaysFinished();
+    /* The fourth review's nits. */
+    /** N2: a Kill left pending (its finish lost) is finished when another
+     *  show opens, never carried into it. */
+    void anotherShowFinishesAPendingKill();
+    /** N2: a list-of-two gate (FaderGate::also) is shut while a Kill is
+     *  pending and open again once finished. */
+    void aListGateHonoursTheKillCounters();
+    /** N3: the input thread's Kill of a desk arm is logged as one line,
+     *  saying what was armed. */
+    void anInputKillOfTheDeskArmIsLoggedOnce();
     /* The safety review of 510df4ba3 (each fails there). */
     /** B1: after a let-go, a lapse or a change of spotters, the gate reads
      *  closed even to an output thread that read "held" just before. */

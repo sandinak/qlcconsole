@@ -89,11 +89,13 @@ struct FaderGate
     static qint64 nowMs();
     bool open() const
     {
+        /* "Finished" read first and "asked" last (safety re-review N1): a
+           whole Kill (asked, holds let go, finished) that runs between this
+           gate's reads is then seen as asked != finished -- never a stale
+           "held" read with both counters caught up. */
+        const quint32 done = killsAsked != nullptr ? killsDone->load(std::memory_order_seq_cst) : 0;
         if (!flag->load(std::memory_order_acquire)
             || grant->load(std::memory_order_acquire) != epoch->load(std::memory_order_acquire))
-            return false;
-        if (killsAsked != nullptr
-            && killsAsked->load(std::memory_order_seq_cst) != killsDone->load(std::memory_order_seq_cst))
             return false;
         if (deadline != nullptr)
         {
@@ -118,6 +120,8 @@ struct FaderGate
         for (int i = 0; i < alsoCount; ++i)
             if (also[i] == nullptr || !also[i]->open())
                 return false;
+        if (killsAsked != nullptr && killsAsked->load(std::memory_order_seq_cst) != done)
+            return false;
         return true;
     }
 };

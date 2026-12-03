@@ -237,7 +237,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
                        // From the input thread: finished on the main thread (F2).
                        OutputRuleKeeper *k = static_cast<OutputRuleKeeper *>(keeper);
                        QMetaObject::invokeMethod(k, [k]() { k->finishInputKill(); }, Qt::QueuedConnection);
-                   }, this);
+                   }, this, &m_armedAtKill);
     // Every list's every step, whatever moves it.
     foreach (Function *f, doc->functions())
         watchChaser(qobject_cast<Chaser *>(f));
@@ -3308,7 +3308,8 @@ void OutputRuleKeeper::finishInputKill()
 
 void OutputRuleKeeper::killHazards(const QString &from)
 {
-    const bool wasArmed = hazardsArmed();
+    // Armed before the Kill: the input thread may have cleared the desk's already (N3).
+    const bool wasArmed = m_armedAtKill.exchange(false, std::memory_order_acq_rel) || hazardsArmed();
     /* Every gate shut while the holds are let go (R1); a Kill the input
        thread takes meanwhile keeps them shut until its own finish (F4). */
     const quint32 asked = m_killsAsked.fetch_add(1, std::memory_order_seq_cst) + 1;
@@ -3342,11 +3343,18 @@ void OutputRuleKeeper::killHazards(const QString &from)
     /* Every hold and arm let go, every grant taken back: the gates may read
        their own state again -- unless another Kill came meanwhile (F4). */
     m_killsDone.store(asked, std::memory_order_seq_cst);
-    if (from.isEmpty())
-        logHazard(any ? tr("Kill: every hazard off, disarmed") : tr("Kill pressed (nothing was armed)"));
-    else
-        logHazard(any ? tr("Kill from %1: every hazard off, disarmed").arg(from)
-                      : tr("Kill pressed on %1 (nothing was armed)").arg(from));
+    /* One press, one line (N3): the input thread's Kill is finished at once
+       and the desk's own path comes a frame later -- nothing left then. */
+    const bool echo = !any && from.isEmpty() && m_killLogged.isValid() && m_killLogged.elapsed() < 2000;
+    if (!echo)
+    {
+        if (from.isEmpty())
+            logHazard(any ? tr("Kill: every hazard off, disarmed") : tr("Kill pressed (nothing was armed)"));
+        else
+            logHazard(any ? tr("Kill from %1: every hazard off, disarmed").arg(from)
+                          : tr("Kill pressed on %1 (nothing was armed)").arg(from));
+        m_killLogged.start();
+    }
     emitHazardsChanged();
 }
 

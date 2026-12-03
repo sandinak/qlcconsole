@@ -3158,6 +3158,66 @@ void HazardArming_Test::anInputKillIsAlwaysFinished()
     m_doc->setMode(Doc::Design);
 }
 
+void HazardArming_Test::anotherShowFinishesAPendingKill()
+{
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    // The fast path with no finish of its own (as if its queued finish were lost).
+    k->m_fast->attach(&k->m_holds[0].held, &k->m_hazardArmed, &k->m_hazardStep, &k->m_holds[0].letGoGen,
+                      &k->m_killGen, &k->m_killsAsked, nullptr, nullptr, &k->m_armedAtKill);
+    fastKill(k);
+    QCoreApplication::processEvents();
+    QVERIFY(k->killPending());
+    m_doc->clearContents();
+    QVERIFY(!k->killPending());
+}
+
+void HazardArming_Test::aListGateHonoursTheKillCounters()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    const quint32 sr = k->addSpotter(QStringLiteral("SR pyro"));
+    QVERIFY(k->setSpottersOf(jet, { sl, sr }));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(k->setSpotterHeld(sl, true));
+    QVERIFY(k->setSpotterHeld(sr, true));
+    const quint32 mask = (1u << k->holdOfSpotter(sl)) | (1u << k->holdOfSpotter(sr));
+    const FaderGate *gate = nullptr;
+    {
+        QMutexLocker apply(&k->m_hazardApplyMutex);
+        gate = &k->gateSet(true, mask)->gate;
+    }
+    QCOMPARE(gate->alsoCount, 1);
+    QVERIFY(gate->open());
+    // A Kill asked, not finished: shut, the list's gate as every other.
+    k->m_killsAsked.fetch_add(1);
+    QVERIFY(!gate->open());
+    QVERIFY(!k->m_holds[k->holdOfSpotter(sr)].gate.open());
+    k->m_killsDone.store(k->m_killsAsked.load());
+    QVERIFY(gate->open());
+    QVERIFY(k->setSpotterHeld(sl, false));
+    QVERIFY(k->setSpotterHeld(sr, false));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::anInputKillOfTheDeskArmIsLoggedOnce()
+{
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    m_doc->setMode(Doc::Operate);
+    k->armHazards();
+    fastKill(k);                            // clears the desk arm on the input thread
+    QTRY_VERIFY(!k->killPending());
+    k->killHazards();                       // the desk's own path, a frame later
+    const QStringList log = k->hazardLog();
+    QCOMPARE(log.filter(QStringLiteral("Kill: every hazard off, disarmed")).size(), 1);
+    QVERIFY2(log.filter(QStringLiteral("nothing was armed")).isEmpty(), qPrintable(log.join(QLatin1Char('\n'))));
+    m_doc->setMode(Doc::Design);
+}
+
 void HazardArming_Test::aLetGoNeverLeavesTheGateOpen()
 {
     K *k = m_doc->outputRuleKeeper();
