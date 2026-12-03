@@ -145,20 +145,31 @@ QColor lpd8Pad(const QByteArray &m, int pad)
  * Set up
  ****************************************************************************/
 
+namespace
+{
+int g_benchLockFd = -1;                     ///< taken in main(), before any test function (see initTestCase())
+std::atomic<qint64> g_testStart{ 0 };       ///< ms since epoch the running test began (0: none)
+pthread_t g_mainThread;
+
+void dumpMainStack(int)
+{
+    void *frames[64];
+    const int n = backtrace(frames, 64);
+    const char head[] = "virtualbench: the test is still running after 60 s; the main thread is at:\n";
+    (void) !write(2, head, sizeof(head) - 1);
+    backtrace_symbols_fd(frames, n, 2);
+}
+}
+
 void VirtualBench_Test::initTestCase()
 {
-    /* One bench per computer at a time: the system's MIDI list is shared,
-       and the gate runs three legs side by side (another leg's "APC40
-       mkII" would be this one's too). */
-    m_lockFd = ::open("/tmp/qlcconsole-virtualbench.lock", O_CREAT | O_RDWR, 0666);
-    QVERIFY2(m_lockFd >= 0, "the bench's lock file could not be opened");
-    QElapsedTimer waited;
-    waited.start();
-    while (::flock(m_lockFd, LOCK_EX | LOCK_NB) != 0)
-    {
-        QVERIFY2(waited.elapsed() < 600000, "another virtual bench held the MIDI list for 10 minutes");
-        QTest::qWait(200);
-    }
+    /* One bench per computer at a time: the system's MIDI list is shared, and
+       the gate runs three legs side by side (another leg's "APC40 mkII" would
+       be this one's too). main() took the lock before the first test function
+       began: waiting for another leg's bench is no test's time, and a
+       function's timeout must not count it. */
+    m_lockFd = g_benchLockFd;
+    QVERIFY2(m_lockFd >= 0, "the bench's lock was not taken");
 
     // A real board of one of these names on this computer: not a bench.
     const QStringList already = VirtualMidiBench::systemSources() + VirtualMidiBench::systemDestinations();
@@ -261,21 +272,6 @@ void VirtualBench_Test::cleanupTestCase()
         ::close(m_lockFd);
         m_lockFd = -1;
     }
-}
-
-namespace
-{
-std::atomic<qint64> g_testStart{ 0 };       ///< ms since epoch the running test began (0: none)
-pthread_t g_mainThread;
-
-void dumpMainStack(int)
-{
-    void *frames[64];
-    const int n = backtrace(frames, 64);
-    const char head[] = "virtualbench: the test is still running after 60 s; the main thread is at:\n";
-    (void) !write(2, head, sizeof(head) - 1);
-    backtrace_symbols_fd(frames, n, 2);
-}
 }
 
 void VirtualBench_Test::init()
@@ -1534,6 +1530,24 @@ int main(int argc, char **argv)
             }
         }
     }).detach();
+    /* The bench's lock (see initTestCase()), waited for here with the clock
+       off: up to 25 minutes behind the gate's other legs' benches. */
+    g_benchLockFd = ::open("/tmp/qlcconsole-virtualbench.lock", O_CREAT | O_RDWR, 0666);
+    if (g_benchLockFd < 0)
+    {
+        fprintf(stderr, "virtualbench: the bench's lock file could not be opened\n");
+        return 1;
+    }
+    for (int waited = 0; ::flock(g_benchLockFd, LOCK_EX | LOCK_NB) != 0; waited += 200)
+    {
+        if (waited > 25 * 60 * 1000)
+        {
+            fprintf(stderr, "virtualbench: another virtual bench held the MIDI list for 25 minutes\n");
+            return 1;
+        }
+        QTest::qWait(200);
+    }
+    g_testStart = QDateTime::currentMSecsSinceEpoch();      // initTestCase() is watched too
     VirtualBench_Test tc;
     return QTest::qExec(&tc, argc, argv);
 }
