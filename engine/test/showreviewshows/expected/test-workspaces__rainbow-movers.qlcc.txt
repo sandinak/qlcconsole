@@ -1,0 +1,5 @@
+FIX-17 note fx:0
+FIX-17 note fx:1
+MOV-08 warning fx:0,fx:1,list:2/cue:3
+MOV-14 warning fx:0
+MOV-14 warning fx:1

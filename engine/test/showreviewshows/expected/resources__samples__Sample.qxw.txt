@@ -1,0 +1,8 @@
+FIX-07 note fx:10,fx:11
+FIX-07 note fx:12
+FIX-17 note fx:4,fx:5,fx:6,fx:7,...6total#9c1b
+FIX-18 note fx:0,fx:1
+FIX-18 note fx:10
+FIX-18 note fx:11
+FIX-18 note fx:12
+PAT-06 note uni:none

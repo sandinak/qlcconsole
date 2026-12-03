@@ -1,0 +1,7 @@
+CUE-08 note list:2
+CUE-15 note list:2/cue:7
+FIX-17 note fx:0,fx:190,fx:192,fx:194
+FIX-17 note fx:142,fx:4
+FIX-18 note fx:106,fx:107,fx:116,fx:117,...24total#c846
+PAT-06 note uni:none
+PWR-12 warning fx:176,fx:177,fx:179,fx:180,...6total#6c9d

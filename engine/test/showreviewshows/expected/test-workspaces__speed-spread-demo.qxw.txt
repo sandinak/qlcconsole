@@ -1,0 +1,7 @@
+FIX-18 note fx:10,fx:11,fx:12,fx:13,...8total#01ee
+PAL-02 note fn:14,pal:17
+PAL-02 note fn:15,pal:18
+PAL-02 note fn:16,pal:19
+PAL-02 note fn:17,pal:20
+PAL-02 note fn:19,pal:22
+PAT-06 note uni:none

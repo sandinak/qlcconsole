@@ -1,0 +1,13 @@
+CUE-13 warning list:3
+CUE-13 warning list:4
+CUE-15 note list:28/cue:32
+FIX-17 note fx:0,fx:1
+FIX-17 note fx:2
+MOV-08 warning fx:0,fx:1,list:2/cue:5
+MOV-08 warning fx:0,fx:1,list:4/cue:23
+MOV-08 warning fx:2,list:2/cue:8
+MOV-14 warning fx:0
+MOV-14 warning fx:1
+MOV-14 warning fx:2
+PAT-06 note uni:none
+VC-03 warning list:16/cue:17
