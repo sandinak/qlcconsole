@@ -42,6 +42,7 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     setObjectName(QStringLiteral("hazardSettingsPage"));
     if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
         m_plan = k->spotterPlan();
+    m_opened = m_plan;
 
     QVBoxLayout *root = new QVBoxLayout(this);
     QLabel *intro = new QLabel(tr("Who must hold each hazard before it fires. A Burst (flame, CO2, confetti) fires "
@@ -171,11 +172,7 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
 
 bool HazardSettingsPage::changed() const
 {
-    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    if (k == nullptr)
-        return false;
-    const OutputRuleKeeper::SpotterPlan now = k->spotterPlan();
-    return now.people != m_plan.people || now.lists != m_plan.lists;
+    return m_opened.people != m_plan.people || m_opened.lists != m_plan.lists;
 }
 
 void HazardSettingsPage::setReadOnly(bool readOnly)

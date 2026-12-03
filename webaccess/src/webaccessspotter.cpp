@@ -230,8 +230,14 @@ void WebAccessSpotter::syncSpotters()
     // A page from the show before, its spotter found again by name.
     for (auto it = m_pickAgain.begin(); it != m_pickAgain.end();)
     {
-        const quint32 id = k != nullptr ? k->spotterId(it.value()) : OutputRuleKeeper::kNoSpotter;
-        if (id != OutputRuleKeeper::kNoSpotter && id != OutputRuleKeeper::kBoardOperator && now.contains(id))
+        /* By the exact name only (safety re-review R3): a name another show
+           spells in another case is another person -- the phone picks. */
+        quint32 id = OutputRuleKeeper::kNoSpotter;
+        if (k != nullptr)
+            for (const OutputRuleKeeper::Spotter &p : k->spotterPeople())
+                if (p.name == it.value())
+                    id = p.id;
+        if (id != OutputRuleKeeper::kNoSpotter && now.contains(id))
         {
             m_spotterOf.insert(it.key(), id);
             it = m_pickAgain.erase(it);

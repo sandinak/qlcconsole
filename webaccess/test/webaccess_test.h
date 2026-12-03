@@ -153,6 +153,10 @@ private slots:
      *  B arms. A goes quiet: its hold lapses however B beats; B goes
      *  quiet: its arm lapses however A beats. */
     void eachPhoneKeepsOnlyItsOwnLease();
+    /** Safety re-review of 43b0e8d27, R3: after another show opens, a
+     *  phone finds its spotter again by the exact name only -- "SL Pyro"
+     *  is not "SL pyro". */
+    void aReopenedPhoneFindsOnlyTheExactName();
 
     /* The focus remote and the gamepad (Steam Deck, phone) */
     void theFocusPageIsServed();

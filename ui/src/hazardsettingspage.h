@@ -57,7 +57,8 @@ public:
 
     /** What OK applies */
     OutputRuleKeeper::SpotterPlan plan() const { return m_plan; }
-    /** Whether it differs from the show's */
+    /** Whether the page itself was edited (not whether the show's plan
+     *  moved on meanwhile: OK then applies the other tabs alone) */
     bool changed() const;
     /** Read-only (Operate: spotters change in Design) */
     void setReadOnly(bool readOnly);
@@ -93,6 +94,8 @@ private:
 private:
     Doc *m_doc;
     OutputRuleKeeper::SpotterPlan m_plan;
+    /** The plan as the page opened: changed() is the page's own edits */
+    OutputRuleKeeper::SpotterPlan m_opened;
     bool m_readOnly = false;
     QListWidget *m_list = nullptr;
     QLineEdit *m_name = nullptr;

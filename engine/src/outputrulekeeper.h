@@ -1004,6 +1004,9 @@ private:
     /** Every Kill, the input thread's (HazardFastPath) and the main
      *  thread's: a step reached before one grants nothing after it */
     std::atomic<quint32> m_killGen { 0 };
+    /** Set by the input thread's Kill, cleared only by killHazards() once
+     *  every hold and arm is let go: every fire gate reads it (R1) */
+    std::atomic<bool> m_killed { false };
     /** The plans handed out (SpotterPlan::generation) */
     quint64 m_planGen = 1;
     /** The step epoch: moved on by every step that closes a grant, a Kill,

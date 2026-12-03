@@ -51,6 +51,8 @@
 #include "showoperate.h"
 #include "deskrecord.h"
 #include "hazardfastpath.h"
+#include "venuerig.h"
+#include "venuecorrections.h"
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
 #include "controlmap.h"
@@ -2946,6 +2948,76 @@ void HazardArming_Test::aKillBeforeAQueuedGrantGrantsNothing()
     QCOMPARE(at("CO2 jet"), 0);
     QVERIFY(k->setSpotterHeld(sl, false));
     m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aKillBeforeTheStepShutsEveryPhoneGate()
+{
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id(), hazer = named("Hazer")->id();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
+    QVERIFY(k->setSpottersOf(jet, { sl }));
+    QVERIFY(k->setSpottersOf(hazer, { lso }));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(k->setSpotterHeld(sl, true));
+    QVERIFY(k->setSpotterArmed(lso, true));
+    QCOMPARE(k->hazardHoldCall(jet), K::CallReady);
+    /* The Kill on the input thread first -- the main thread not yet told --
+       then the blast reached on the MasterTimer's thread, its grant queued. */
+    const quint64 key = k->m_fast->killKey.load();
+    QVERIFY(key != HazardFastPath::kNone);
+    std::thread([k, key]() { k->m_fast->feed(quint32(key >> 32), quint32(key & 0xffffffff), 127); }).join();
+    goOffThread(2);
+    QCoreApplication::processEvents();
+    k->renewSpotterHold(sl);
+    k->renewSpotterArm(lso);
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(!k->hazardLive(jet));
+    QVERIFY(!k->hazardLive(hazer));
+    // The main thread's Kill lets every phone go; nothing comes back.
+    k->killHazards();
+    QVERIFY(!k->isSpotterArmed(lso));
+    tick(3);
+    QCOMPARE(at("CO2 jet"), 0);
+    QCOMPARE(at("Hazer"), 0);
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aVenueHazardKeepsItsListAcrossASave()
+{
+    K *k = m_doc->outputRuleKeeper();
+    Fixture *haze = named("Hazer");
+    const quint32 id = haze->id(), address = haze->address();
+    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
+    QVERIFY(k->setSpottersOf(id, { lso }));
+    // The venue switched away: its house hazer out of the show, its id kept.
+    QVERIFY(m_doc->deleteFixture(id));
+    m_doc->programmer()->venueCorrections()->rig()->setReservedIds({ id });
+    QBuffer buf;
+    buf.open(QIODevice::WriteOnly);
+    {
+        QXmlStreamWriter w(&buf);
+        k->saveXML(&w);
+    }
+    // Opened again (another plan first), then the venue switched back.
+    QVERIFY(k->setSpotterPlan(emptyPlan(k)));
+    QXmlStreamReader r(buf.data());
+    QVERIFY(r.readNextStartElement());
+    k->loadXML(r);
+    Fixture *back = new Fixture(m_doc);
+    back->setName(QStringLiteral("Hazer"));
+    back->setChannels(1);
+    back->setUniverse(0);
+    back->setAddress(address);
+    QVERIFY(m_doc->addFixture(back, id));
+    k->rebuild();
+    QCOMPARE(k->spottersOf(id), QList<quint32>({ lso }));
+    QVERIFY(!k->spottersOf(id).contains(K::kBoardOperator));
 }
 
 void HazardArming_Test::aLetGoNeverLeavesTheGateOpen()

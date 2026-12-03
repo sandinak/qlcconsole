@@ -149,6 +149,14 @@ private slots:
     /** S2: the input thread's Kill between a step reached (a phone held)
      *  and its queued grant: nothing opens. */
     void aKillBeforeAQueuedGrantGrantsNothing();
+    /* The safety re-review of 43b0e8d27 (each fails there). */
+    /** R1: the input thread's Kill BEFORE a step is reached (a phone still
+     *  held, or a phone's arm on): the step's grant opens nothing, Burst or
+     *  Running, until the main thread has let every phone go. */
+    void aKillBeforeTheStepShutsEveryPhoneGate();
+    /** R2: a venue's house hazard switched away keeps its list across a
+     *  save and a reopen. */
+    void aVenueHazardKeepsItsListAcrossASave();
     /* The safety review of 510df4ba3 (each fails there). */
     /** B1: after a let-go, a lapse or a change of spotters, the gate reads
      *  closed even to an output thread that read "held" just before. */

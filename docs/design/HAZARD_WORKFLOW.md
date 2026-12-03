@@ -316,14 +316,20 @@ His answers on the board; where they differ from §0-§7, these win.
   case-duplicate or a person called "Board operator" gets "(2)", keeping
   their id and hazards. A phone's pick prefers the exact name.
 - *Kill*: every Kill (the input thread's too) is counted; a step reached
-  before one grants nothing after it, whatever a phone still said.
+  before one grants nothing after it, whatever a phone still said. And the
+  input thread's Kill shuts every fire gate (a `veto` every hold and arm
+  gate reads) until the main thread's Kill has let every phone go, so a
+  step reached in between opens nothing either (re-review R1).
 - *A fixture removed keeps its list*: put back with the same id (a venue
   switched away and back, a sidecar imported) it needs whom it needed,
-  never the Board operator alone. Lists are saved only for fixtures in
-  the show.
+  never the Board operator alone. Lists are saved for fixtures in the
+  show and for a venue's house fixtures switched away (their ids kept,
+  re-review R2).
 - *Stale edits*: Show Settings edits the plan it copied; a plan copied
   before a later change is refused, and a window opened read-only (in
-  Operate) applies nothing.
+  Operate) applies nothing. A window whose Hazards tab was not edited
+  applies its other tabs and leaves the spotters alone. After another
+  show opens, a phone finds its spotter again by the exact name only.
 - **Q418 A** (2026-12-03): an older build must not open a show whose
   spotter lists it cannot honour (a Running hazard on any list but the
   Board operator alone; to be safe, any show with spotter lists): the new

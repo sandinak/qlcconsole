@@ -50,8 +50,10 @@ public:
     /** The keeper's flags (attach()); until then and after detach(), the
      *  path does nothing. */
     void attach(std::atomic<bool> *hold, std::atomic<bool> *armed, std::atomic<quint32> *epoch,
-                std::atomic<quint32> *letGo = nullptr, std::atomic<quint32> *killGen = nullptr)
+                std::atomic<quint32> *letGo = nullptr, std::atomic<quint32> *killGen = nullptr,
+                std::atomic<bool> *killed = nullptr)
     {
+        m_killed = killed;
         m_killGen = killGen;
         m_letGo = letGo;
         m_hold = hold;
@@ -92,6 +94,11 @@ public:
                    before it -- a phone still held then -- grants nothing. */
                 if (m_killGen != nullptr)
                     m_killGen->fetch_add(1, std::memory_order_acq_rel);
+                /* Every gate shut, the phones' too, until the main thread has
+                   let each go (killHazards()): a step reached after this and
+                   granted before that opens nothing (safety re-review R1). */
+                if (m_killed != nullptr)
+                    m_killed->store(true, std::memory_order_release);
                 m_epoch->fetch_add(1, std::memory_order_acq_rel);
             }
         }
@@ -104,6 +111,7 @@ private:
     std::atomic<quint32> *m_epoch = nullptr;
     std::atomic<quint32> *m_letGo = nullptr;
     std::atomic<quint32> *m_killGen = nullptr;
+    std::atomic<bool> *m_killed = nullptr;
     std::atomic<bool> m_alive { false };
     std::atomic<int> m_users { 0 };
 };

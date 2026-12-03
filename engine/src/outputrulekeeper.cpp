@@ -40,6 +40,7 @@
 #include "fadechannel.h"
 #include "scenery.h"
 #include "programmercontroller.h"
+#include "venuecorrections.h"
 #include "teachinglog.h"
 #include "scene.h"
 #include "qlcpalette.h"
@@ -211,6 +212,9 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         h.armGate.grant = &m_hazardGrant;
         h.armGate.epoch = &m_hazardStep;
         h.armGate.lease = i == 0 ? nullptr : &h.armLease;
+        // Shut while a Kill from the input thread waits for the main thread.
+        h.gate.veto = &m_killed;
+        h.armGate.veto = &m_killed;
     }
     /* No time limit on the Hold (board Q402 A, replacing N3's 15 s): it
        counts only when pressed after its standby call (updateHazardCall()),
@@ -223,7 +227,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         connect(st, &ShowTreeController::changed, this, [this]() { scheduleHazardCall(); });
     // This show's own (its InputOutputMap's): another Doc has its own.
     m_fast = doc->inputOutputMap()->hazardFastPath();
-    m_fast->attach(&m_holds[0].held, &m_hazardArmed, &m_hazardStep, &m_holds[0].letGoGen, &m_killGen);
+    m_fast->attach(&m_holds[0].held, &m_hazardArmed, &m_hazardStep, &m_holds[0].letGoGen, &m_killGen, &m_killed);
     // Every list's every step, whatever moves it.
     foreach (Function *f, doc->functions())
         watchChaser(qobject_cast<Chaser *>(f));
@@ -385,8 +389,13 @@ void OutputRuleKeeper::saveXML(QXmlStreamWriter *doc) const
     /* Each hazard with a list of its own (H1): the Board operator's alone
        is every hazard's by default and saved as nothing. */
     QList<quint32> listed;
+    /* A house fixture of a venue switched away is out of the show but keeps
+       its id (safety re-review R2): its list is saved too, so it comes back
+       needing whom it needed, never the Board operator alone. */
+    const VenueCorrections *venues = m_doc->programmer() != nullptr ? m_doc->programmer()->venueCorrections()
+                                                                     : nullptr;
     for (auto it = m_plan.lists.constBegin(); it != m_plan.lists.constEnd(); ++it)
-        if (m_doc->fixture(it.key()) != nullptr
+        if ((m_doc->fixture(it.key()) != nullptr || (venues != nullptr && venues->isReservedFixtureId(it.key())))
             && it.value() != QList<quint32>({ kBoardOperator }))
             listed << it.key();
     std::sort(listed.begin(), listed.end());
@@ -3278,6 +3287,8 @@ void OutputRuleKeeper::armHazards()
 void OutputRuleKeeper::killHazards(const QString &from)
 {
     const bool wasArmed = hazardsArmed();
+    // Every gate shut while the holds are let go (R1).
+    m_killed.store(true, std::memory_order_release);
     // Counted first: no grant from a step reached before it (S2).
     m_killGen.fetch_add(1, std::memory_order_acq_rel);
     // The input thread may have closed it all already (HazardFastPath).
@@ -3302,6 +3313,9 @@ void OutputRuleKeeper::killHazards(const QString &from)
     }
     revokeHazards();
     resetHoldCalls();
+    /* Every hold and arm let go, every grant taken back: the gates may read
+       their own state again (an input-thread Kill shut them all, R1). */
+    m_killed.store(false, std::memory_order_release);
     if (from.isEmpty())
         logHazard(any ? tr("Kill: every hazard off, disarmed") : tr("Kill pressed (nothing was armed)"));
     else

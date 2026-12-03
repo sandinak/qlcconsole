@@ -2654,6 +2654,46 @@ void WebAccess_Test::eachPhoneKeepsOnlyItsOwnLease()
     dropPage(b);
 }
 
+void WebAccess_Test::aReopenedPhoneFindsOnlyTheExactName()
+{
+    auto addJet = [this](const QString &spotter) {
+        Fixture *jet = new Fixture(m_doc);
+        jet->setName(QStringLiteral("CO2 jet"));
+        jet->setChannels(1);
+        jet->setUniverse(0);
+        jet->setAddress(20);
+        m_doc->addFixture(jet);
+        OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+        k->rebuild();
+        k->setSpotterOf(jet->id(), spotter);
+    };
+    addJet(QStringLiteral("SL Pyro"));
+    startWeb(false);
+    auto state = [](const QStringList &h) {
+        for (int i = h.size() - 1; i >= 0; --i)
+            if (h.at(i).startsWith(QLatin1String("SPOT|state|")))
+                return h.at(i);
+        return QString();
+    };
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL Pyro"));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":true")));
+    // Another show, whose spotter is spelled "SL pyro": another person.
+    m_doc->clearContents();
+    addJet(QStringLiteral("SL pyro"));
+    m_web->m_spotter->poll();
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"spotters\":[\"SL pyro\"]")));
+    QVERIFY2(state(heard).contains(QStringLiteral("\"known\":false")), qPrintable(state(heard)));
+    // Spelled as picked: found again.
+    m_doc->clearContents();
+    addJet(QStringLiteral("SL Pyro"));
+    m_web->m_spotter->poll();
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":true")));
+    dropPage(ws);
+}
+
 void WebAccess_Test::theFocusPageIsServed()
 {
     startWeb(false);

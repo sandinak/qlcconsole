@@ -1041,6 +1041,16 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
     view->accept();
     QCOMPARE(k->spottersOf(jetId), QList<quint32>({ sl }));
     delete view;
+    /* A window with no spotter edits, OK pressed after a spotter change
+       elsewhere: its other tabs apply, the spotters are left as they are
+       (safety re-review, S4 nit). */
+    {
+        ShowSettingsDialog other(m_doc, nullptr, ShowSettingsDialog::General);
+        QVERIFY(k->setSpottersOf(jetId, { OutputRuleKeeper::kBoardOperator, sl }));
+        other.accept();
+        QCOMPARE(other.result(), int(QDialog::Accepted));
+        QCOMPARE(k->spottersOf(jetId), QList<quint32>({ OutputRuleKeeper::kBoardOperator, sl }));
+    }
 }
 
 QTEST_MAIN(DeskSetup_Test)
