@@ -87,14 +87,32 @@
 # keeps a copy of the summary as build-gate-logs/pool-<id>.txt.
 set -u
 
+# Run from a private copy of the pool scripts (this one, gate-linux.sh,
+# gate-lock.sh, the conf files): bash reads a script as it runs, so editing or
+# checking out the clone mid-run would break a running gate. GATE_POOL_REPO is
+# the real clone (what is archived); the copy is removed when the run ends.
+if [ -z "${GATE_POOL_SNAP:-}" ] && [ "${GATE_POOL_NOSNAP:-0}" != 1 ]; then
+    SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    SNAP=$(mktemp -d "${TMPDIR:-/tmp}/gate-pool-snap.XXXXXX") || exit 2
+    mkdir -p "$SNAP/platforms/macos" && cp "$SRC"/gate-*.sh "$SRC"/gate-*.conf "$SNAP/platforms/macos/" \
+        || { echo >&2 "gate-pool.sh: cannot copy the scripts to $SNAP"; rm -rf "$SNAP"; exit 2; }
+    export GATE_POOL_SNAP="$SNAP" GATE_POOL_REPO="$(cd "$SRC/../.." && pwd)"
+    # The child handles Ctrl-C itself; this shell only waits and cleans up.
+    trap : INT TERM
+    bash "$SNAP/platforms/macos/gate-pool.sh" "$@"; rc=$?
+    rm -rf "$SNAP"
+    exit "$rc"
+fi
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/../.." && pwd)"
+REPO="${GATE_POOL_REPO:-$(cd "$HERE/../.." && pwd)}"
 CONF="${GATE_HOSTS:-$HERE/gate-hosts.conf}"
 PATIENCE="${GATE_POOL_PATIENCE:-1800}"
 POLL="${GATE_POOL_POLL:-30}"
 LOCKLIB="$HERE/gate-lock.sh"
 SSHOPT=(-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
 
+SNAPPROBE=""
 WANT=auto
 REV=HEAD
 STATUS=0
@@ -107,6 +125,7 @@ while [ $# -gt 0 ]; do
         --status) STATUS=1 ;;
         --shots)  shift; SHOTS="${1:?--shots needs a directory}" ;;
         --self-test) SELFTEST=1 ;;
+        --snap-probe) shift; SNAPPROBE="${1:?}" ;;
         --)       shift; break ;;
         -h|--help) sed -n '2,70p' "$0"; exit 0 ;;
         *) echo >&2 "gate-pool.sh: unknown option '$1' (try --help)"; exit 2 ;;
@@ -114,6 +133,13 @@ while [ $# -gt 0 ]; do
     shift
 done
 ARGS=("$@")
+# (self-test only) hold until FILE exists, then finish: proves the run is on its copy
+if [ -n "$SNAPPROBE" ]; then
+    echo "snap-probe: started from $HERE repo $REPO"
+    while [ ! -e "$SNAPPROBE" ]; do sleep 0.2; done
+    echo "snap-probe: finished"
+    exit 0
+fi
 
 # Run a script (stdin) on host i: through ssh, or here for "local".
 on() { # <i> [ssh options...]
@@ -223,6 +249,17 @@ gp_selftest() {
     GATE_MAINT="$tmp/maint.txt"
     in_maint brm2 && ! in_maint brm && ok "maintenance list: brm2 yes, brm no" || no "maintenance list: brm2 yes, brm no"
     GATE_MAINT=/nonexistent
+    # Editing the clone mid-run must not break a run: it runs on its copy.
+    mkdir -p "$tmp/clone/platforms/macos"
+    cp "$HERE"/gate-*.sh "$HERE"/gate-*.conf "$tmp/clone/platforms/macos/"
+    ( unset GATE_POOL_SNAP GATE_POOL_REPO; TMPDIR="$tmp" bash "$tmp/clone/platforms/macos/gate-pool.sh" --snap-probe "$tmp/go" > "$tmp/probe.out" 2>&1 ) &
+    local pp=$! k
+    for k in $(seq 50); do grep -q started "$tmp/probe.out" 2>/dev/null && break; sleep 0.2; done
+    printf 'echo broken (\n' > "$tmp/clone/platforms/macos/gate-pool.sh"; touch "$tmp/go"
+    wait "$pp"
+    grep -q 'snap-probe: finished' "$tmp/probe.out" && ok "a run finishes after its script was overwritten" || no "a run finishes after its script was overwritten"
+    grep -q "snap-probe: started from $tmp/gate-pool-snap.*repo $tmp/clone\$" "$tmp/probe.out" && ok "it ran on a copy, repo = the clone" || no "it ran on a copy, repo = the clone ($(head -1 "$tmp/probe.out"))"
+    ls -d "$tmp"/gate-pool-snap.* >/dev/null 2>&1 && no "the copy is removed after" || ok "the copy is removed after"
     # The queue: two fake waiters (live sleepers), the older one goes first.
     QDIR="$tmp/queue"; QTICKET=""
     sleep 60 & local pa=$!; sleep 60 & local pb=$!

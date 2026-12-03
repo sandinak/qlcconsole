@@ -55,7 +55,7 @@
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/../.." && pwd)"
+REPO="${GATE_POOL_REPO:-$(cd "$HERE/../.." && pwd)}"
 LOCKLIB="$HERE/gate-lock.sh"
 CONF="${GATE_LINUX_HOSTS:-$HERE/gate-linux-hosts.conf}"
 QDIR="${GATE_LINUX_QUEUE:-$HOME/gates/.linux-queue}"
