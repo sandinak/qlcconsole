@@ -61,6 +61,22 @@ private slots:
     void aOnceBreatheInEachOfThreeCopiedCues();
     void aOnceBreatheInAHitFiredAgain();
     void aOnceBreatheTrackedThroughStaysDone();
+    /** His show (2026-12-03), opened and played with no edit first: the
+     *  same, though nothing baked since the open (a GO onto each tracking
+     *  cue started the breath over). */
+    void aOnceBreatheTrackedThroughStaysDoneInAShowJustOpened();
+    /** His show's second run (2026-12-03): a Persist look's Once breathe,
+     *  done and parked at a Stop, breathes again at the next run's GO onto
+     *  the cue that sets it (it held its floor). */
+    void aPersistentOnceBreathesAgainOnTheNextRun();
+    /** The other way (review of a5ea76792): a done Once breathe tracked
+     *  into a cue that changes the layer's colour -- another scene, so its
+     *  engine is let go (a Persist one parked) and taken up again --
+     *  stays done: a cue that only tracks it starts nothing. A Once that
+     *  does not Persist is made afresh and breathes again: pinned as an
+     *  expected failure (known, older than this). */
+    void aOnceBreatheTrackedIntoANewColourStaysDone_data();
+    void aOnceBreatheTrackedIntoANewColourStaysDone();
 
 private:
     quint32 group(const QString &name) const;
@@ -71,6 +87,9 @@ private:
     quint32 oneCue();
     void go();
     void run(int ms);
+    /** The tree saved and read back over the same functions, as File ▸
+     *  Open leaves it: nothing baked since. */
+    bool reopenTree();
     QByteArray sends(const QString &fixture, int from, int n) const;
     /** One frame by hand (the master timer stopped): its tick, then
      *  every universe's frame, as the timer and universe threads run it. */

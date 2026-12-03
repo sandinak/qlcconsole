@@ -307,6 +307,14 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId)
         {
             inst = m_parked.take(pid);
             inst->rebindToScene(sceneId);
+            /* A loop picks up mid-flight; a run that ends (Once, N times)
+               plays again from its start when a cue sets it, as a running
+               one does (below, sceneStarted()). A done Once parked at a
+               Stop held its last frame through the next run's cue that
+               sets it (his show, 2026-12-03: no breathe on the second run). */
+            if (m_doc->showTree() == nullptr
+                || !m_doc->showTree()->effectOnlyTracked(sceneId, pid, Function::invalidId()))
+                inst->sceneStarted();
             qDebug() << "[EffectScriptRunner] resumed persistent effect palette"
                      << pid << "in scene" << sceneId;
         }
