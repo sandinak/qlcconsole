@@ -65,3 +65,29 @@ export function textInput(value, onchange, props = {})
     el.addEventListener('change', () => onchange(el.value));
     return el;
 }
+
+/** An icon: one of the app's (icons.js), 16 px unless said. */
+export function icon(src, props = {})
+{
+    return h('img', { class: 'ic', src, alt: '', 'aria-hidden': 'true', width: 16, height: 16, ...props });
+}
+
+/** A labelled field, as a QFormLayout row: the label, then the control. */
+export function formRow(label, control, hint)
+{
+    return h('label', { class: 'frow' }, h('span', { class: 'flab', text: label }),
+             h('span', { class: 'fctl' }, control, hint ? h('span', { class: 'hint' + (hint.length > 24 ? ' long' : ''), text: hint }) : null));
+}
+
+/** A button with the app's look; props as h(). */
+export function button(text, onclick, props = {})
+{
+    return h('button', { type: 'button', text, onclick, ...props });
+}
+
+/** Focus an element when the DOM can (the tests' DOM can not). */
+export function focus(el)
+{
+    if (el && typeof el.focus === 'function')
+        el.focus({ preventScroll: true });
+}

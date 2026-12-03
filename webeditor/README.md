@@ -5,11 +5,14 @@ browser, edits a defined part of it and saves it back, for school-managed
 Chromebooks that can not run the app. The plan, the subset and the phases:
 [docs/design/WEB_EDITOR.md](../docs/design/WEB_EDITOR.md).
 
-This is **phases 1-5**: the core (open, save in place, offline, the fixture
-library packed for the page), the **Patch** and **Groups** pages, the
-**Cues** page and the **Palettes** page. Every page is registered with
-`src/pages.js` and edits through the one `Session` (`src/session.js`), so
-there is one undo for all of them. The phases after them build on the API
+This is **phases 1-5** laid out as the app (board Q405 A): the core (open,
+save in place, offline, the fixture library packed for the page) and two
+tabs along the bottom, as the app's: **Fixtures** (the Fixture Manager's
+list: patch by universe, Fixture Groups; Fixture Properties, Add Fixture,
+the group editor) and **Show Tree** (the Library, the Show, the Workbench:
+cues, layers as group x palette chips, palettes). Each tab is registered
+with `src/pages.js` and edits through the one `Session` (`src/session.js`),
+so there is one undo for both. The phases after them build on the API
 below.
 
 Needs **node 20 or later** to build and test (`brew install node`,
@@ -45,27 +48,36 @@ node webeditor/tools/build.mjs          # webeditor/dist/ (packs the 1,792 fixtu
 node webeditor/tools/serve.mjs          # http://localhost:8080/
 ```
 
+Hosted: <https://qlcconsole.org/edit/> (published with `tools/site/publish-webeditor.sh`).
+
 Open <http://localhost:8080/> in Chrome (or Safari on an iPad: same network,
 `http://<this computer's address>:8080/`; a service worker needs http, so
-the offline copy installs only on localhost or https). **Open show...**,
-pick a `.qlcc` (`test-workspaces/PadBench.qlcc` is a small one), then:
+the offline copy installs only on localhost or https). **Open…**, pick a
+`.qlcc` (`test-workspaces/PadBench.qlcc` is a small one), then:
 
-- **Patch**: search the library (try "slimpar"), pick a mode, the next free
-  address is filled in, **Add**. **Edit** renames or moves a fixture (an
-  overlap is said before Save works); **Remove** warns when groups, cues or
-  scenes use it. Addresses and universes are 1-based, as in the app.
-- **Groups**: make a group (a folder like `Front/Spots` is optional), open it,
-  add fixtures, order them with the arrows, **Delete group**.
+- **Show Tree** (the tab it opens on): click a cue in the Show, or move with
+  the arrow keys (→ opens, ← closes). The Workbench shows its number, name,
+  fade, hold and note, its layers, and for the layer picked its groups and a
+  row of palette chips per look: click one to set it, × to take it off.
+  **+ Cue List**, **+ Cue**, **+ Layer**, **Delete** (or ⌫) in the toolbar.
+  Click a palette or a group in the Library to edit it; **+ Palette** makes
+  one. ⌘F goes to the Library's filter, F2 to the selection's name.
+- **Fixtures**: the patch by universe (Name, Universe, Address, Make /
+  model). Click a fixture to rename or move it (an overlap is said before
+  Save works); **Delete…** warns when groups, cues or scenes use it. **Add
+  Fixture…**: search the library (try "slimpar"), pick a mode, the next free
+  address is filled in, **Add**. **+ Group**, then name it, give it a folder,
+  add and order its fixtures. Addresses and universes are 1-based, as in the
+  app.
 - **Undo** / **Redo** (or Ctrl/Cmd+Z, Shift+Z) go back through the session's
-  steps (30); **Save** (Ctrl/Cmd+S) writes the file in place where the browser
+  steps (40); **Save** (Ctrl/Cmd+S) writes the file in place where the browser
   allows it, else downloads it. Open the saved file in qlcconsole: it bakes the
   edited Show Tree once and says so in the footer.
 
-Phase 2-3 files: `src/patch.js`, `src/groups.js` (the actions: no DOM, what
-the tests and `apply-edits` call: `{"op": "patch.add"}`, `group.create`, ...),
-`src/session.js` (undo: the show's bytes per step), `src/patchpage.js`,
-`src/groupspage.js`, `src/dom.js` (the views). A member of a group is a whole
-fixture (all its heads, in the first free cells as the app places them); the
+The actions are `src/patch.js`, `src/groups.js`, `src/cues.js`,
+`src/palettes.js` (no DOM: what the tests and `apply-edits` call: `{"op":
+"patch.add"}`, `group.create`, ...). A member of a group is a whole fixture
+(all its heads, in the first free cells as the app places them); the
 head-layout grid is phase 5b. Deleting a group a cue plays leaves the cue's
 layer naming a missing group: the app's bake drops it, and the page asks
 first.
@@ -81,14 +93,17 @@ first.
 | `src/units.js` | Lengths in the Units setting, feet and inches by default |
 | `src/patch.js`, `src/groups.js` | The Patch and Groups actions |
 | `src/session.js`, `src/pages.js` | The one undo (the show's bytes per step) and the page registry every page uses |
-| `src/patchpage.js`, `src/groupspage.js`, `src/editpages.js`, `src/dom.js` | Their pages, registered through `legacyContext` |
 | `src/cuenumbers.js` | Cue numbers: the app's rules (compare, between, insert, S.P.II sections), ported |
 | `src/cues.js` | Phase 4: the tree as a model; add, set, number, move, renumber, delete cues; layers (group x palette), Release |
 | `src/palettes.js` | Phase 5: palette values as the app writes them; create, edit, rename, folder; aim stage points |
 | `src/cueedits.js` | The cue / layer / palette edits as data (`cue.add`, `layer.look`, `palette.add`...), run by `edits.js`; `"$N"` is the id edit N made |
 | `src/session.js` | Session undo / redo (bytes before each step; a failed step is rolled back) |
-| `src/pages.js`, `ui.js`, `cuespage.js`, `palettespage.js` | The tabs: a page registers itself with `registerPage`; `ctx.act(label, fn)` is one undoable step |
-| `src/app.js`, `index.html`, `styles.css`, `sw.js`, `manifest.webmanifest` | The page shell |
+| `src/pages.js`, `ui.js`, `tree.js` | The tabs along the bottom (a tab registers itself with `registerPage`; `ctx.act(label, fn)` is one undoable step), DOM helpers, the app's tree view (columns, disclosure, keys) |
+| `src/showtreeview.js` | The Show Tree tab: Library, Show, Workbench (a cue, its layers and palette chips; a list; a production) |
+| `src/fixturesview.js` | The Fixtures tab: the Fixture Manager's list, Fixture Properties, Add Fixture |
+| `src/paletteeditor.js`, `src/groupeditor.js` | A palette and a group in the editor pane (used by both tabs) |
+| `src/icons.js` | The app's icons: its painted ones (ItemIcons) as SVG, its PNGs (copied from `resources/icons/png` by the build) |
+| `src/app.js`, `index.html`, `styles.css`, `sw.js`, `manifest.webmanifest` | The page shell: toolbar, status bar, the app's colours (light, and its Blue theme for dark) |
 | `tools/build.mjs`, `pack-fixtures.mjs`, `serve.mjs`, `apply-edits.mjs` | Build, library pack, local server, headless edits |
 | `test/*.test.mjs` | node:test tests |
 
@@ -228,6 +243,8 @@ refusal changes nothing. What they keep to:
 - **Undo** is per session: `Session.run` keeps the bytes from before each
   step (40 at most), so undo is exact, and a step that throws half way is put
   back whole.
-- **Touch.** 44 px targets, no hover, no drag (move up/down buttons), a
-  text field commits on change and the redraw waits until the pointer is up
-  so the next tap is not lost.
+- **Touch.** 44 px targets under a finger (`any-pointer: coarse`), the
+  app's denser rows with a mouse; no hover-only action, no drag (move
+  up/down buttons); a text field commits on change and the redraw waits
+  until the pointer is up so the next tap is not lost; the focus stays on
+  the element it was on (by id) across a redraw.

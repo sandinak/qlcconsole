@@ -125,19 +125,18 @@ and puts them on layers. Make **Lavender at 40%** there, see it play on
 the lab computer. Copy and open your file as in
 [Editing on a Chromebook](../chromebook/).
 
-1. **Palettes** tab. Set the type box beside **New palette** to **Dimmer**,
-   type `Verse 40%`, click **New palette**. Move its **Level** slider to
-   **40 %**.
+1. **Show Tree** tab. Above the Library, **+ Palette** → **Dimmer**. It
+   opens in the Workbench: type `Verse 40%` over its name and move the
+   **Level** slider to **40 %**.
 
    ![A new dimmer palette set to 40 %](../../images/web-editor/palette.png)
 
-2. **Cues** tab. **Open** **1.0.1 Verse**. On the **Colour** line, click
-   the **×** on *Warm White*, then pick **Lavender** from **add…**.
-3. On the **Dimmer** line, click the **×** on *75%*, then pick
-   **Verse 40%**.
-4. **Open** **1.0.2 Chorus**, then **+ Cue below**: `Scream`, **1.0.3**.
-   **+ Layer on a group…** → **TrussW-RGB**, **Red** on **Colour**,
-   **Full** on **Dimmer**.
+2. In the Show, click **1.0.1 Verse**. In its layer's **Colour** row click
+   **Lavender**: it takes the place of *Warm White*.
+3. In the **Dimmer** row click **Verse 40%**.
+4. Click **1.0.2 Chorus**, then **+ Cue**: `Scream`, **1.0.3**.
+   **+ Layer** → **TrussW-RGB**, **Red** on **Colour**, **Full** on
+   **Dimmer**.
 5. **Save**. On the lab computer: open the file, **Ctrl+S**, then click
    Pose, Verse, Chorus and Scream and answer step 13.
 

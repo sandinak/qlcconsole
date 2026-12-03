@@ -19,7 +19,8 @@
 /*
   Builds the static page into webeditor/dist/ (a build product, never
   committed): the page's files from src/, the fixture library packed from
-  resources/fixtures, and the service worker with its version and list.
+  resources/fixtures, the app's icons from resources/icons/png, and the
+  service worker with its version and list.
 
     node webeditor/tools/build.mjs [--out DIR]
 */
@@ -29,6 +30,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { pack } from './pack-fixtures.mjs';
+import { PNG_ICONS } from '../src/icons.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB = join(HERE, '..');
@@ -48,6 +50,15 @@ export function build(out = join(WEB, 'dist'), log = console.log)
         copyFileSync(join(src, f), join(out, f));
         shell.push(f);
         hash.update(f).update(readFileSync(join(src, f)));
+    }
+    // The app's own icons (resources/icons/png), the ones the page uses.
+    mkdirSync(join(out, 'icons'), { recursive: true });
+    for (const name of PNG_ICONS)
+    {
+        const f = `icons/${name}.png`;
+        copyFileSync(join(REPO, 'resources', 'icons', 'png', `${name}.png`), join(out, f));
+        shell.push(f);
+        hash.update(f).update(readFileSync(join(out, f)));
     }
     const stats = pack(join(REPO, 'resources', 'fixtures'), join(out, 'fixtures'), { log });
     const indexBytes = readFileSync(join(out, 'fixtures', 'index.json'));
