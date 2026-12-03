@@ -92,17 +92,21 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
     /* The Hazards page scrolls (board Q403 A: the spotter list grows with
        the show), so the window keeps the Desk Roles tab's size and fits a
        1024x640 screen. */
-    QScrollArea *hazardsScroll = new QScrollArea(m_tabs);
-    hazardsScroll->setObjectName(QStringLiteral("deskHazardsScroll"));
-    hazardsScroll->setFrameShape(QFrame::NoFrame);
-    hazardsScroll->setWidgetResizable(true);
-    hazardsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    hazardsScroll->setWidget(hazardsPage);
-    /* On Control surfaces the page is the tab, as tall as it needs; only
-       the Desk Set-Up window, sized to its Desk Roles tab, scrolls. */
     if (part == HazardsOnly)
-        hazardsScroll->setSizeAdjustPolicy(QAbstractScrollArea::AdjustToContents);
-    m_tabs->addTab(hazardsScroll, tr("Hazards"));
+    {
+        // On Control surfaces the page is the tab, as tall as it needs.
+        m_tabs->addTab(hazardsPage, tr("Hazards"));
+    }
+    else
+    {
+        QScrollArea *hazardsScroll = new QScrollArea(m_tabs);
+        hazardsScroll->setObjectName(QStringLiteral("deskHazardsScroll"));
+        hazardsScroll->setFrameShape(QFrame::NoFrame);
+        hazardsScroll->setWidgetResizable(true);
+        hazardsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        hazardsScroll->setWidget(hazardsPage);
+        m_tabs->addTab(hazardsScroll, tr("Hazards"));
+    }
     outer->addWidget(m_tabs, 1);
     QGridLayout *grid = rolesGrid;
     QGridLayout *common = new QGridLayout();
