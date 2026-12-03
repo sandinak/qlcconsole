@@ -593,6 +593,13 @@ error, exit 3 the machine was too busy to measure (others using more than
 machine's baseline again, and the commit that changes a baseline says why
 (a slowdown taken for a feature worth it, a faster engine, new hardware).
 
+**A fixed harness rebases what it measured.** The mixed rig used to hang
+its fixtures at Z = 6000 (the plot reads Z in metres, so 6 km up) and the
+`gui` point drew beams that landed on nothing; with the rig at 6 m the
+frames carry real beams and cost more. Re-record that point once per
+release, on a quiet machine: `make perf-record PERF_ARGS=--points=gui`
+(three runs; the other rows stay as recorded).
+
 **Adding points** leaves the rest alone: `make perf-record
 PERF_ARGS=--points=gui,web` records only those points (three runs) into
 the existing baseline and keeps every other row as it was recorded, with an

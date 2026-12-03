@@ -750,9 +750,11 @@ one-row pick; low-priority pool); the picture is pixel-identical
 (`RenderPerf_Test::beamShortcutsDrawTheSamePicture`). Leftovers:
 - The GUI-thread work that could still move: docs/design/OFFLOAD.md (the
   user picks).
-- `stresstest/engine/showbuilder.cpp` hangs the mixed rig at Z = 6000 (m;
-  meant mm), so renderperf's beams land on nothing. Fixing it rebases the
-  `gui` perf point: do it with a `make perf-record`.
+- `stresstest/engine/showbuilder.cpp` hung the mixed rig at Z = 6000 (m;
+  meant 6 m), so renderperf's beams landed on nothing. Fixed
+  (fix/053-showbuilder-z, `RenderPerf_Test::theMixedRigHangsAtAStageHeight`);
+  the `gui` point's baseline is re-recorded once per release on a quiet
+  machine: `make perf-record PERF_ARGS=--points=gui`.
 - Measure on Windows (hybrid-core count via efficiency classes, D3D path)
   when the VM is back; Linux big.LITTLE detection is untested on hardware.
 

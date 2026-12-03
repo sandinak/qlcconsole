@@ -479,8 +479,10 @@ struct RigUniverse
 
 } // namespace
 
-/* Positions in the venue plot, in mm: universe u is truss position (u % 8)
-   -- 1.5 m apart, upstage -- in the 12 m stage segment (u / 8). */
+/* Positions in the venue plot: X and Y in mm, Z in METRES (the height it
+   hangs at; MonitorProperties reads a free-placed fixture's Z as metres).
+   Universe u is truss position (u % 8) -- 1.5 m apart, upstage -- in the
+   12 m stage segment (u / 8). */
 static QList<Function*> buildMixedRigShow(Doc *doc, const ShowSpec &spec)
 {
     QList<Function*> topLevel;
@@ -525,7 +527,7 @@ static QList<Function*> buildMixedRigShow(Doc *doc, const ShowSpec &spec)
         dmx += int(fx->channels());
         const int row = u % 8, segment = u / 8;
         mp->setFixturePosition(fx->id(), 0, 0, QVector3D(float(segment * 12000 + xMm),
-                                                         float(1000 + row * 1500), 6000.0f));
+                                                         float(1000 + row * 1500), 6.0f));
         // One 20 A circuit per universe
         pd->assignFixture(fx->id(), 0, u);
         return true;
