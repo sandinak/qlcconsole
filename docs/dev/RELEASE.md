@@ -6,7 +6,7 @@ qlcconsole releases are published to
 - **macOS** — a universal DMG (Apple silicon + Intel, macOS 12+), built,
   Developer ID signed and notarized **locally** by `make beta` /
   `make release` (`platforms/macos/publish.sh`).
-- **Windows** — the NSIS installer (`…-win64-setup.exe`) built by CI's
+- **Windows** — the NSIS installer (`…-win64-setup.exe`; per user, no admin) and the MSI for school IT (`…-win64.msi`, same CI job) built by CI's
   `build-windows` job. Not code-signed.
 - **Linux** — the x86_64 AppImage built by CI's `build-linux` job
   (`build-v4`).

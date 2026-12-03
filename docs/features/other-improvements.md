@@ -1,5 +1,7 @@
 # Other improvements
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 Smaller fork-specific features that don't need a full guide of their own.
 
 ## Window menu
@@ -678,7 +680,7 @@ list (GO), one cue of a list (a jump to it) or a hit.
 ### Keys on the computer keyboard
 
 **Assign to Control…** also takes a key on the computer keyboard: press it
-(with ⇧, ⌥, ⌘ or ⌃ if you like) while the dialog listens. The same choices
+(with ⇧, ⌥, ⌘ or ⌃ if you like; on Windows and Linux Shift, Alt, Ctrl or the Windows key) while the dialog listens. The same choices
 of how a press acts, the same **one control, one thing in one place**, the same
 **Remove Trigger**; the Control Map table lists the key (*Key · F5*); it is
 saved with the show, and deleting a scene takes its key with it. Holding

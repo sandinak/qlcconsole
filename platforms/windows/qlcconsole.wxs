@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  qlcconsole Windows MSI, for school IT to push (Intune, SCCM, GPO software
+  install, msiexec). Per machine: C:\Program Files\qlcconsole, Start menu
+  shortcuts and the .qlcc/.qxw/.qxf associations for every user, and the
+  update checks turned off machine-wide (a pushed copy is updated by pushing
+  the next MSI; the in-app updater runs the per-user installer and would not
+  work in Program Files). Built by CI with WiX v5 from the same deploy folder
+  as the NSIS installer:
+
+    wix build -arch x64 -d SourceDir=C:\qlcconsole -d Version=0.5.2 \
+        -d IconFile=<repo>\resources\icons\qlcconsole.ico \
+        qlcconsole.wxs -o qlcconsole-0.5.2-win64.msi
+
+  Silent install:   msiexec /i qlcconsole-X-win64.msi /qn
+  Keep update checks: msiexec /i ... /qn UPDATES=1   (the default is off)
+  Uninstall:        msiexec /x qlcconsole-X-win64.msi /qn
+  Upgrading: install the newer MSI over the old one (a major upgrade).
+  A per-user (NSIS) copy of qlcconsole on the same PC is a separate install.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="qlcconsole" Manufacturer="Branson Matheson" Version="$(Version)"
+           UpgradeCode="6f1c2d3e-8a47-4b59-9c0e-5d7a1b2c3d4e" Scope="perMachine" Compressed="yes">
+    <SummaryInformation Description="qlcconsole $(Version)" />
+    <MajorUpgrade DowngradeErrorMessage="A newer qlcconsole is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Icon Id="qlcconsole.ico" SourceFile="$(IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="qlcconsole.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/sandinak/qlcconsole" />
+    <Property Id="UPDATES" Value="0" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="qlcconsole">
+        <Component Id="MainExe" Guid="*">
+          <File Id="qlcconsole.exe" Source="$(SourceDir)\qlcconsole.exe" KeyPath="yes">
+            <Shortcut Id="MainShortcut" Directory="AppMenuFolder" Name="qlcconsole"
+                      WorkingDirectory="INSTALLFOLDER" Advertise="no" />
+          </File>
+          <ProgId Id="QLCConsole.Document" Description="qlcconsole Workspace" Icon="qlcconsole.exe" IconIndex="0">
+            <Extension Id="qlcc"><Verb Id="open" Command="Open" TargetFile="qlcconsole.exe" Argument="--open &quot;%1&quot;" /></Extension>
+            <Extension Id="qxw" />
+          </ProgId>
+          <RemoveFolder Id="RemoveAppMenu" Directory="AppMenuFolder" On="uninstall" />
+        </Component>
+        <Component Id="FixtureEditorExe" Guid="*">
+          <File Id="qlcconsole_fixtureeditor.exe" Source="$(SourceDir)\qlcconsole-fixtureeditor.exe" KeyPath="yes">
+            <Shortcut Id="EditorShortcut" Directory="AppMenuFolder" Name="Fixture Definition Editor"
+                      WorkingDirectory="INSTALLFOLDER" Advertise="no" />
+          </File>
+          <ProgId Id="QLCConsoleFixture.Document" Description="qlcconsole Fixture" Icon="qlcconsole_fixtureeditor.exe" IconIndex="0">
+            <Extension Id="qxf"><Verb Id="open" Command="Open" TargetFile="qlcconsole_fixtureeditor.exe" Argument="--open &quot;%1&quot;" /></Extension>
+          </ProgId>
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <Files Directory="INSTALLFOLDER" Include="$(SourceDir)\**">
+      <Exclude Files="$(SourceDir)\qlcconsole.exe" />
+      <Exclude Files="$(SourceDir)\qlcconsole-fixtureeditor.exe" />
+      <Exclude Files="$(SourceDir)\*.nsi" />
+      <Exclude Files="$(SourceDir)\*.nsh" />
+      <Exclude Files="$(SourceDir)\*-setup.exe" />
+      <Exclude Files="$(SourceDir)\uninstall.exe" />
+    </Files>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppMenuFolder" Name="qlcconsole" />
+    </StandardDirectory>
+
+    <!-- Machine-wide: update checks off unless the installer is told UPDATES=1.
+         The app reads HKLM\Software\qlcplus\qlcconsole\updates\disabled. -->
+    <Component Id="UpdatesOff" Directory="INSTALLFOLDER" Guid="*" Condition="UPDATES &lt;&gt; &quot;1&quot;">
+      <RegistryKey Root="HKLM" Key="Software\qlcplus\qlcconsole\updates">
+        <RegistryValue Name="disabled" Type="string" Value="true" KeyPath="yes" />
+      </RegistryKey>
+    </Component>
+
+  </Package>
+</Wix>

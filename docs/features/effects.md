@@ -1,5 +1,7 @@
 # Effects
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 An **Effect** palette runs a small script on its look's fixtures, many
 times a second: colour chases, flicker, pan/tilt shapes, pixel patterns,
 music-driven effects. Pick one in the look editor's effect browser (see

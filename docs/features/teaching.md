@@ -1,5 +1,7 @@
 # Teaching mode
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 Teaching mode marks a show as a **classroom show**. A show you hand to
 students carries it. It turns on the practice features, keeps the show from
 sending real network output to the school's lights, and says so when someone

@@ -1,5 +1,7 @@
 # Fixture Manager
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 ## Why
 
 Stock QLC+'s Fixture Manager is a flat list, grouped only by universe. Its

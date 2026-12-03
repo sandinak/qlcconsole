@@ -46,6 +46,7 @@ In the app, **F1** opens the guide for whatever you're looking at, and
 | [Glossary](glossary.md) | The words this help uses, each in a line, with where to read more |
 | [Troubleshooting](troubleshooting.md) | When lights, the Lighting Studio or Rig Overview, files or fixtures aren't doing what you expect |
 | [Software updates](updates.md) | Update checks from GitHub, the footer chip, installing at quit (never during a show), channels, and turning it off for a school |
+| [Running qlcconsole in a Windows lab](windows-lab.md) | For school IT: the per-user install (no admin), the MSI, where settings and files live on Windows, MIDI controllers |
 
 ## Beyond this guide
 

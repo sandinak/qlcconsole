@@ -1,5 +1,7 @@
 # Connections &amp; patch
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 ![The Connections tab: protocols, interfaces, and the universes they carry](../images/connections-devices-tab.png)
 
 The Connections tab reworks stock QLC+'s I/O patching into one place that

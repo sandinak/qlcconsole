@@ -1,5 +1,7 @@
 # Focus this cue
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 Changing a cue from the stage, with the controller: where its lights
 point, their zoom, focus, colour and gobo — the cue's own values, seen on
 the real rig as you move them. On a Build scene the same tool is **Focus

@@ -1,5 +1,7 @@
 # Coming from QLC+ 4
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 For someone who already runs shows on QLC+ 4.x and wants to know what
 moving to qlcconsole involves: what stays, what's better, how to move a
 show over, how the old ways of working map to the new ones, and how to

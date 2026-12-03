@@ -1,5 +1,7 @@
 # Glossary
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 The words this help uses, each in a line, with where to read more. The
 course has its own glossary for its stage and its lessons; this one is the
 app's.

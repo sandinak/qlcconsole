@@ -1,5 +1,7 @@
 # How do I…
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 The jobs people do most, step by step. Each step is the short version; its
 link has the detail. Follow them on one of the example shows (they are safe
 on any network: nothing in them sends to a real light) before you try them

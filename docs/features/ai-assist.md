@@ -1,5 +1,7 @@
 # AI Assist
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 AI Assist answers questions about the show that is open, in plain words,
 from the Show Tree's command line: *"? find address conflicts"*, *"? which
 scenes does nothing use"*, *"? how many movers are patched"*. It works by

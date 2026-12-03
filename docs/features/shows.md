@@ -1,5 +1,7 @@
 # Shows (the timeline)
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 A **Show** plays lights against time, the way an audio or video editor
 lays clips on tracks: a song's cues at the moment they happen, run from
 the top, from where you left off, or locked to the band's timecode. Open

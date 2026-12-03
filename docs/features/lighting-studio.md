@@ -1,5 +1,7 @@
 # Lighting Studio
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 Lengths in this guide are written in feet and inches, the default. The app shows and reads every length in your **Settings ▸ Units**.
 
 ## Why

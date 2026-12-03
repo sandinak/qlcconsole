@@ -1,5 +1,7 @@
 # What's new
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 The latest changes, newest first. Each links to the guide with the detail.
 
 ## 0.5.2 (November 2026)

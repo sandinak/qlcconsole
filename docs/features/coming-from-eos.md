@@ -1,5 +1,7 @@
 # Coming from Eos
 
+> Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
+
 For people who learned on an ETC Eos-family desk (Element, Ion, Gio). The
 ideas you know (channels and groups, palettes, a tracking cue list, subs on
 faders) are all here; what changes is the words and where things live. Your
