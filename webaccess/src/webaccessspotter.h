@@ -43,6 +43,15 @@ class Doc;
  * phone off the Wi-Fi. One phone holds a spotter's hold at a time; a
  * second phone on the same spotter only watches.
  *
+ * Hazard workflow H1 (board Q408-Q412): a hazard's list may name several
+ * spotters, and fires only while all of them hold; each phone shows its
+ * own part of the call (READY for them while the others still have to
+ * press) and who else is on the list. A spotter on a Running hazard's
+ * list arms it from the phone (ARM, kept by the same heartbeat; lost with
+ * the phone). Every page has a KILL: every hazard off and disarmed. ARM
+ * and KILL need the show's PIN like HOLD. A page follows its spotter by
+ * id, so a rename on the console keeps it.
+ *
  * It keeps no hazard state of its own: the OutputRuleKeeper has it. Each
  * page is a client (an opaque pointer: the WebSocket connection).
  */
@@ -57,11 +66,13 @@ public:
     static QString html();
 
     /** What @p client's page shows, as JSON text:
-     *  {api, spotters:[names], spotter, known, pin (the PIN is needed),
+     *  {api, spotters:[names], spotter, id, known, pin (the PIN is needed),
      *   held, mine, elsewhere, release (lift and press again), beat, lease,
      *   call ("GO", "REFUSED", "CUT", "READY", "STANDBY" or ""), say (the
-     *   call in words), mode ("LIVE" / "DESIGN"),
-     *   hazards:[{id, name, state, cues:[{num, name}]}]}. */
+     *   call in words), mode ("LIVE" / "DESIGN"), arms (a Running hazard
+     *   is on their list), armed, armMine, armElsewhere,
+     *   hazards:[{id, name, kind ("Burst" / "Running"), state, with:[the
+     *   other spotters on its list], cues:[{num, name}]}]}. */
     QByteArray stateJson(const void *client) const;
 
     /** A page says hello: it is watched, and told its state. */
@@ -75,7 +86,7 @@ public:
     /** @p client gave the show's PIN (QLC+RUN|pin): it may hold. */
     void setUnlocked(const void *client);
 
-    enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin };
+    enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin, NothingToArm };
     /** @p client's hold button down or up. Down needs the show's PIN given
      *  when it has one. Up from a phone that does not hold the spotter's
      *  hold changes nothing. */
@@ -84,6 +95,13 @@ public:
      *  the lease of the hold it holds; "up" from the holder lets go (an
      *  up that was lost). */
     void beat(const void *client, bool down);
+    /** @p client's ARM (true) or DISARM: the Running hazards on its
+     *  spotter's list armed from this phone. Needs the PIN like a hold;
+     *  one phone arms a spotter at a time. */
+    Result arm(const void *client, bool on);
+    /** @p client's KILL: every hazard off at once and disarmed (as the
+     *  desk's Hazard kill). Needs the PIN like a hold. */
+    Result kill(const void *client);
 
     /** How many pages say hello now */
     int clients() const { return m_spotterOf.size(); }
@@ -108,12 +126,22 @@ private:
 private:
     Doc *m_doc;
     QTimer m_timer;
-    /** Each page -> the spotter it picked (empty: none yet) */
-    QHash<const void *, QString> m_spotterOf;
+    /** Each page -> the spotter it picked, by id (kNoSpotter: none yet) */
+    QHash<const void *, quint32> m_spotterOf;
     /** Each spotter -> the page that holds their hold */
-    QHash<QString, const void *> m_holder;
+    QHash<quint32, const void *> m_holder;
+    /** Each spotter -> the page that armed for them */
+    QHash<quint32, const void *> m_armer;
     QHash<const void *, QByteArray> m_last;
-    QStringList m_spotters;
+    /** The spotters with a hold, and their holds' order, as last seen */
+    QList<quint32> m_spotters;
+    /** The page's spotter, if it is one of the show's with a hold */
+    quint32 spotterOf(const void *client) const;
+    /** Another show opened: each page's spotter by name, found again in
+     *  it (or back to the list) -- an id is the old show's */
+    QHash<const void *, QString> m_pickAgain;
+    /** Each spotter's name as last seen (for m_pickAgain) */
+    QHash<quint32, QString> m_names;
     /** Pages that must send an up before a down counts (S2) */
     QSet<const void *> m_mustLift;
     mutable QHash<quint32, QJsonArray> m_cues;

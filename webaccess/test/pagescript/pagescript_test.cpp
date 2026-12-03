@@ -1245,6 +1245,60 @@ void PageScript_Test::theSpotterPageFollowsTheConsole()
     QVERIFY(text(QStringLiteral("names")).contains(QStringLiteral("SR pyro")));
 }
 
+void PageScript_Test::theSpotterPageArmsAndKills()
+{
+    js(QStringLiteral("sessionStorage.setItem('spotter','SL pyro')"));
+    loadPage(WebAccessSpotter::html(), 1);
+    js(QStringLiteral("__open()"));
+    // Only Burst hazards: no ARM; KILL is always there.
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "arms", false } })));
+    QVERIFY(!shown(QStringLiteral("arm")));
+    QVERIFY(shown(QStringLiteral("kill")));
+    QVERIFY(enabled(QStringLiteral("kill")));
+    // A Running hazard on their list, shared with the Board operator.
+    const QJsonArray hazards{ QJsonObject{ { "id", 4 }, { "name", "Hazer" }, { "kind", "Running" }, { "state", "" },
+                                           { "with", QJsonArray{ "Board operator" } }, { "cues", QJsonArray{} } } };
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "arms", true }, { "armed", false }, { "hazards", hazards } })));
+    QVERIFY(shown(QStringLiteral("arm")));
+    QCOMPARE(text(QStringLiteral("arm")), QStringLiteral("ARM"));
+    QVERIFY(text(QStringLiteral("hz")).contains(QStringLiteral("Also needs: Board operator")));
+    QVERIFY(text(QStringLiteral("hz")).contains(QStringLiteral("Running (arm)")));
+    sent();
+    QVERIFY(click(QStringLiteral("arm")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|arm|1") });
+    // Armed, in words; a tap disarms.
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "arms", true }, { "armed", true }, { "armMine", true },
+                                              { "hazards", hazards } })));
+    QCOMPARE(text(QStringLiteral("arm")), QStringLiteral("ARMED — TAP TO DISARM"));
+    QVERIFY(click(QStringLiteral("arm")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|arm|0") });
+    // KILL: one tap, said on the page.
+    QVERIFY(click(QStringLiteral("kill")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|kill") });
+    QVERIFY(text(QStringLiteral("hint")).contains(QStringLiteral("every hazard off")));
+    // Armed on another phone: this one only says so.
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "arms", true }, { "armed", true }, { "armElsewhere", true },
+                                              { "hazards", hazards } })));
+    QVERIFY(!enabled(QStringLiteral("arm")));
+    QCOMPARE(text(QStringLiteral("arm")), QStringLiteral("ARMED ELSEWHERE"));
+    // Locked (the show's PIN not given): neither ARM nor KILL.
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "arms", true }, { "pin", true }, { "hazards", hazards } })));
+    QVERIFY(!enabled(QStringLiteral("arm")));
+    QVERIFY(!enabled(QStringLiteral("kill")));
+    // No link: neither, said on the button.
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "arms", true }, { "hazards", hazards } })));
+    js(QStringLiteral("__ws().close()"));
+    QVERIFY(!enabled(QStringLiteral("arm")));
+    QVERIFY(!enabled(QStringLiteral("kill")));
+    QCOMPARE(text(QStringLiteral("arm")), QStringLiteral("ARM — NO LINK"));
+    QVERIFY(!click(QStringLiteral("kill")));
+}
+
 void PageScript_Test::theSpotterPageSaysNoLinkInWords()
 {
     js(QStringLiteral("sessionStorage.setItem('spotter','SL pyro')"));

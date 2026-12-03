@@ -157,6 +157,9 @@ private:
     QComboBox *m_look;          ///< its stage look (Fixture::StageLook)
     QComboBox *m_owner;         ///< who it belongs to (RigOwner, docs/design/VENUES.md)
     QComboBox *m_behaves;       ///< what it behaves as (Fixture::Behaviour; -1: guessed)
+    /** A hazard's spotters (H1), and Edit Spotters… to the show's Hazards tab */
+    QWidget *m_spotters = nullptr;
+    QLabel *m_spottersText = nullptr;
     QLabel *m_mountOn;
     QComboBox *m_towerPos;
     ColourSwatchButton *m_colour;

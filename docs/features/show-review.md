@@ -236,11 +236,16 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   laser of class 3R, 3B, 4 or Unknown set to behave as a **Light**, so
   previews, edits and Locate can fire it. Accept it with the note naming
   who approved it.
-- **FIX-22** Hazard cues with no spotter's control (an error): cues set
-  a **Hazard — Burst** but no **Hazard hold** is set on this computer, or
-  a **Hazard — Running** but no **Hazard arm**. Every such cue skips its
-  hazard. Set them on the **Hazards** tab of **Connections ▸ Control surfaces**
-  (or **Desk Set-Up…**) ([Hazards and arming](fixture-manager.md#hazards-and-arming)).
+- **FIX-22** Hazard cues nobody can let fire. Each hazard fires only
+  while every spotter on its list holds (arms) it
+  ([Spotters](fixture-manager.md#spotters)). Errors: a hazard with **no
+  spotter** on its list, or one whose spotter has no hold (past the 15th,
+  or gone) — Go There opens **Show Settings ▸ Hazards**; and a hazard whose
+  list has the **Board operator** while no **Hazard hold** (a Burst) or
+  **Hazard arm** (a Running one) is set on this computer — Go There opens
+  **Desk Set-Up ▸ Hazards**. Warnings: no **Hazard kill** on this
+  computer, and a hazard held from a spotter's phone while the show has
+  no PIN.
 - **FIX-23** Hazards and switches (a note per fixture): every hazard
   with its kind and every switch, guessed or set by hand. Accept each once
   checked; one whose behaviour changes (a rename can change a guess) is

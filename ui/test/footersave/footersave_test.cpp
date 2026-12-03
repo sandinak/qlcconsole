@@ -49,6 +49,10 @@
 #include "fixturegroup.h"
 #include "qlcpalette.h"
 #include "previewkeep.h"
+#include "outputrulekeeper.h"
+#include "scene.h"
+#include "qlcfile.h"
+#include "qlcconfig.h"
 #include "footersave_test.h"
 
 namespace
@@ -577,3 +581,268 @@ void FooterSave_Test::aShowEditedOnTheWebOpensUnsavedAndSaysSo()
     doc->resetModified();
 }
 
+
+namespace
+{
+QString fileText(const QString &path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+}
+
+/* What a qlcconsole 0.5.x loader does with the root (App::loadXML before
+   Q419 C): anything but <Workspace> is "Workspace node not found". */
+bool olderBuildOpens(const QString &text)
+{
+    QXmlStreamReader r(text);
+    return r.readNextStartElement() && r.name() == QLatin1String("Workspace");
+}
+}
+
+void FooterSave_Test::aPhoneArmedHazardSavesARootOlderBuildsRefuse()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    Fixture *hazer = new Fixture(doc);
+    hazer->setName(QStringLiteral("Hazer"));
+    hazer->setChannels(1);
+    hazer->setAddress(0);
+    QVERIFY(doc->addFixture(hazer));
+    OutputRuleKeeper *k = doc->outputRuleKeeper();
+    k->rebuild();
+    QVERIFY(k->hazards().contains(hazer->id()) && !k->isBurstHazard(hazer->id()));
+    // No spotter list: the root every build opens.
+    const QString path = m_dir.filePath(QStringLiteral("hazer.qlcc"));
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    QString text = fileText(path);
+    QVERIFY2(text.contains(QStringLiteral("<Workspace ")) && !text.contains(QStringLiteral("MinVersion")),
+             qPrintable(text.left(400)));
+    QVERIFY(olderBuildOpens(text));
+    // The hazer armed from the LSO's phone: a root older builds refuse.
+    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
+    QVERIFY(k->setSpottersOf(hazer->id(), { lso }));
+    QCOMPARE(k->hazardsOlderBuildsCannotHonour(), QStringList({ QStringLiteral("Hazer") }));
+    m_app->hideViewNotice();
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    text = fileText(path);
+    QVERIFY2(text.contains(QStringLiteral("<!DOCTYPE Workspace>")), qPrintable(text.left(400)));
+    QVERIFY2(text.contains(QStringLiteral("<ShowWorkspace ")) && text.contains(QStringLiteral("</ShowWorkspace>"))
+                 && text.contains(QStringLiteral("MinVersion=\"%1\"").arg(QLCFile::newWorkspaceMinVersion())),
+             qPrintable(text.left(400)));
+    QVERIFY(!olderBuildOpens(text));
+    // Said once, at the save that moved it.
+    QVERIFY(m_app->m_viewNotice->isVisibleTo(m_app));
+    QVERIFY2(m_app->m_viewNoticeText->text().contains(QStringLiteral("Older qlcconsole versions can't open this show")),
+             qPrintable(m_app->m_viewNoticeText->text()));
+    m_app->hideViewNotice();
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    QVERIFY(!m_app->m_viewNotice->isVisibleTo(m_app));
+    /* Saved as a .qxw (the file type for QLC+ 4) on the newer root: said
+       every time -- QLC+ 4 can't open it either (review S3). */
+    const QString qxw = m_dir.filePath(QStringLiteral("hazer-for-qlc4.qxw"));
+    for (int i = 0; i < 2; ++i)
+    {
+        m_app->hideViewNotice();
+        QCOMPARE(m_app->saveXML(qxw), QFile::NoError);
+        QVERIFY(m_app->m_viewNotice->isVisibleTo(m_app));
+        QVERIFY2(m_app->m_viewNoticeText->text().contains(QStringLiteral("QLC+ 4 can't open this .qxw")),
+                 qPrintable(m_app->m_viewNoticeText->text()));
+    }
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    // Show Review says why, as a note.
+    ShowReview::Options o;
+    o.checks = QStringList() << QStringLiteral("FIX-22");
+    o.record = false;
+    bool said = false;
+    for (const ReviewFinding &f : doc->showReview()->run(o).findings)
+        said = said || (f.severity == ReviewFinding::Note && f.message.contains(QStringLiteral("can't open this show"))
+                        && f.message.contains(QStringLiteral("Hazer")));
+    QVERIFY(said);
+    // This build opens it again, the list with it, and knows its root.
+    m_app->clearDocument();
+    QVERIFY(QLCFile::showLoadRefusal(path).isEmpty());
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    QVERIFY(m_app->m_showRootNew);
+    k = m_app->doc()->outputRuleKeeper();
+    Fixture *back = nullptr;
+    for (Fixture *f : m_app->doc()->fixtures())
+        if (f->name() == QLatin1String("Hazer"))
+            back = f;
+    QVERIFY(back != nullptr);
+    k->rebuild();
+    QCOMPARE(k->spottersOf(back->id()), QList<quint32>({ k->spotterId(QStringLiteral("LSO")) }));
+    // The last such list gone: the usual root again.
+    QVERIFY(k->setSpottersOf(back->id(), { OutputRuleKeeper::kBoardOperator }));
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    text = fileText(path);
+    QVERIFY2(text.contains(QStringLiteral("<Workspace ")) && !text.contains(QStringLiteral("ShowWorkspace"))
+                 && !text.contains(QStringLiteral("MinVersion")),
+             qPrintable(text.left(400)));
+    QVERIFY(olderBuildOpens(text));
+    QVERIFY(!m_app->m_showRootNew);
+    m_app->clearDocument();
+}
+
+void FooterSave_Test::aShowNeedingANewerReleaseIsRefused()
+{
+    const QString own = QStringLiteral(QLCCONSOLE_VERSION);
+    // The rule: release numbers only, a "-rc1" suffix read as its numbers (N4).
+    QVERIFY(QLCFile::compareVersions(QStringLiteral("0.5.3"), QStringLiteral("0.5.10")) < 0);
+    QVERIFY(QLCFile::compareVersions(QStringLiteral("0.6"), QStringLiteral("0.6.0")) == 0);
+    QVERIFY(QLCFile::compareVersions(QStringLiteral("0.5.3-rc1"), QStringLiteral("0.5.3")) == 0);
+    QVERIFY(QLCFile::compareVersions(QStringLiteral("0.5.3-rc1"), QStringLiteral("0.5.2")) > 0);
+    QVERIFY(QLCFile::isReleaseVersion(QStringLiteral("0.6.0-rc1")));
+    QVERIFY(!QLCFile::isReleaseVersion(QStringLiteral("v0.6")));
+    QVERIFY(!QLCFile::isReleaseVersion(QStringLiteral("next")));
+    QVERIFY(QLCFile::loadRefusal(QString(), QStringLiteral("0.5.3")).isEmpty());          // none named
+    QVERIFY(QLCFile::loadRefusal(QStringLiteral("0.5.3"), QStringLiteral("0.5.3")).isEmpty());
+    QVERIFY(QLCFile::loadRefusal(QStringLiteral("0.5.2"), QStringLiteral("0.5.3")).isEmpty());
+    QVERIFY(!QLCFile::loadRefusal(QStringLiteral("0.5.4"), QStringLiteral("0.5.3")).isEmpty());
+    // Fails closed (review S1): a version it can't read is refused.
+    for (const char *bad : { "v0.6", "next", "0.6.x", "?" })
+        QVERIFY2(!QLCFile::loadRefusal(QLatin1String(bad), QStringLiteral("0.5.3")).isEmpty(), bad);
+    // What a show on the newer root writes: never above this build's own release.
+    QVERIFY(QLCFile::compareVersions(QLCFile::newWorkspaceMinVersion(), own) <= 0);
+    QVERIFY(QLCFile::loadRefusal(QLCFile::newWorkspaceMinVersion(), own).isEmpty());
+
+    auto write = [this](const QString &name, const QString &rootAttrs, bool creator) {
+        const QString path = m_dir.filePath(name);
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly))
+            f.write(QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE Workspace>\n"
+                                   "<ShowWorkspace xmlns=\"http://www.qlcplus.org/Workspace\"%1>\n%2"
+                                   " <Engine/>\n</ShowWorkspace>\n")
+                        .arg(rootAttrs, creator ? QStringLiteral(" <Creator><Name>qlcconsole</Name>"
+                                                                 "<Version>4.14.4+qlcconsole.1</Version></Creator>\n")
+                                                : QString())
+                        .toUtf8());
+        return path;
+    };
+    // Above this release, with or without a Creator (S1: no build ids, no escape).
+    const QString future = write(QStringLiteral("future.qxw"), QStringLiteral(" MinVersion=\"99.1\""), true);
+    const QString bare = write(QStringLiteral("future-bare.qxw"), QStringLiteral(" MinVersion=\"99.1\""), false);
+    const QString garbled = write(QStringLiteral("garbled.qxw"), QStringLiteral(" MinVersion=\"next\""), true);
+    const QString empty = write(QStringLiteral("empty.qxw"), QStringLiteral(" MinVersion=\"\""), true);
+    for (const QString &path : { future, bare, garbled, empty })
+        QVERIFY2(!QLCFile::showLoadRefusal(path).isEmpty(), qPrintable(path));
+    QVERIFY(QLCFile::showLoadRefusal(future).contains(QStringLiteral("99.1")));
+    QVERIFY(QLCFile::showLoadRefusal(future).contains(own));
+
+    // Refused before the show on the desk is cleared (N2), and said.
+    m_app->clearDocument();
+    Fixture *keep = new Fixture(m_app->doc());
+    keep->setName(QStringLiteral("Keep me"));
+    keep->setChannels(1);
+    QVERIFY(m_app->doc()->addFixture(keep));
+    const bool wasNoGui = m_app->m_noGui;
+    m_app->m_noGui = true;
+    QVERIFY(m_app->refuseNewerShow(future));
+    QVERIFY(m_app->m_loadRefusal.contains(QStringLiteral("99.1")));
+    m_app->m_loadRefusal.clear();
+    QCOMPARE(m_app->doc()->fixtures().size(), 1);
+    // A web-access upload (S2): refused before anything is cleared.
+    QFile f(future);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    m_app->slotLoadDocFromMemory(QString::fromUtf8(f.readAll()));
+    QCOMPARE(m_app->doc()->fixtures().size(), 1);
+    QVERIFY(m_app->m_loadRefusal.contains(QStringLiteral("99.1")));
+    QVERIFY(m_app->m_viewNoticeText->text().contains(QStringLiteral("99.1")));
+    m_app->m_loadRefusal.clear();
+    // Import (S2): not read at all.
+    QString err;
+    QVERIFY(m_app->loadScratchDoc(future, err) == nullptr);
+    QVERIFY2(err.contains(QStringLiteral("99.1")), qPrintable(err));
+    m_app->m_noGui = wasNoGui;
+    // loadXML itself refuses too, and a refusal is cleared after it is said (N1).
+    QCOMPARE(m_app->loadXML(future), QFile::ReadError);
+    QVERIFY(!m_app->m_loadRefusal.isEmpty());
+    m_app->m_loadRefusal.clear();
+    // The same show needing only this release: it opens.
+    const QString fine = write(QStringLiteral("fine.qxw"), QStringLiteral(" MinVersion=\"%1\"").arg(own), true);
+    QVERIFY(QLCFile::showLoadRefusal(fine).isEmpty());
+    QCOMPARE(m_app->loadXML(fine), QFile::NoError);
+    QVERIFY(m_app->m_loadRefusal.isEmpty());
+    m_app->clearDocument();
+}
+
+void FooterSave_Test::aBurstOnAPhoneListIsTheQ421Question()
+{
+    /* Board Q421 B: any hazard, Burst or Running, whose spotters are not
+       the Board operator alone keeps 0.5.0-0.5.2 out (they have no hazard
+       arming and would fire it on its cue, ungated); one on the Board
+       operator alone keeps the usual root, and Save says what that means. */
+    QCOMPARE(OutputRuleKeeper::kEveryHazardKeepsOlderBuildsOut, false);
+    m_app->clearDocument();
+    m_app->m_ungatedWarned = false;
+    Doc *doc = m_app->doc();
+    Fixture *jet = new Fixture(doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    QVERIFY(doc->addFixture(jet));
+    OutputRuleKeeper *k = doc->outputRuleKeeper();
+    k->rebuild();
+    QVERIFY(k->isBurstHazard(jet->id()));
+    const QString path = m_dir.filePath(QStringLiteral("jet.qlcc"));
+    // On the Board operator alone: <Workspace>, and the warning, once a session.
+    m_app->hideViewNotice();
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    QString text = fileText(path);
+    QVERIFY2(text.contains(QStringLiteral("<Workspace ")) && !text.contains(QStringLiteral("ShowWorkspace")),
+             qPrintable(text.left(300)));
+    QVERIFY(olderBuildOpens(text));
+    QVERIFY(m_app->m_viewNotice->isVisibleTo(m_app));
+    QCOMPARE(m_app->m_viewNoticeText->text(),
+             QStringLiteral("qlcconsole 0.5.2 and older open this show and play its hazards on their cues "
+                            "with no hold or arm."));
+    m_app->hideViewNotice();
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    QVERIFY(!m_app->m_viewNotice->isVisibleTo(m_app));
+    /* As a .qxw (QLC+ 4's file type): the warning names QLC+ 4 too, and is
+       not covered by the .qxw notice that follows it (review Q1, N-b). */
+    m_app->m_ungatedWarned = false;
+    const QString qxw = m_dir.filePath(QStringLiteral("jet.qxw"));
+    QCOMPARE(m_app->saveXML(qxw), QFile::NoError);
+    QVERIFY(olderBuildOpens(fileText(qxw)));
+    QVERIFY(m_app->m_viewNotice->isVisibleTo(m_app));
+    QVERIFY2(m_app->m_viewNoticeText->text().contains(
+                 QStringLiteral("QLC+ 4 and qlcconsole 0.5.2 and older open this show and play its hazards on their "
+                                "cues with no hold or arm.")),
+             qPrintable(m_app->m_viewNoticeText->text()));
+    QVERIFY(m_app->m_ungatedWarned);
+    m_app->hideViewNotice();
+    // Show Review says it too, once cues fire the jet.
+    Scene *blast = new Scene(doc);
+    blast->setName(QStringLiteral("Blast"));
+    blast->setValue(jet->id(), 0, 255);
+    doc->addFunction(blast);
+    ShowReview::Options o;
+    o.checks = QStringList() << QStringLiteral("FIX-22");
+    o.record = false;
+    bool said = false;
+    for (const ReviewFinding &f : doc->showReview()->run(o).findings)
+        said = said || (f.severity == ReviewFinding::Note
+                        && f.message.contains(QStringLiteral("0.5.2 and older open this show")));
+    QVERIFY(said);
+    // On [Stage manager] (a Burst, a phone): <ShowWorkspace>, older builds refused.
+    const quint32 sm = k->addSpotter(QStringLiteral("Stage manager"));
+    QVERIFY(k->setSpottersOf(jet->id(), { sm }));
+    QVERIFY(k->olderBuildsMustNotOpen(jet, { sm }));
+    QCOMPARE(k->hazardsOlderBuildsCannotHonour(), QStringList({ QStringLiteral("CO2 jet") }));
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    text = fileText(path);
+    QVERIFY2(text.contains(QStringLiteral("<ShowWorkspace ")), qPrintable(text.left(300)));
+    QVERIFY(!olderBuildOpens(text));
+    // A mixed list, and nobody: the same.
+    QVERIFY(k->olderBuildsMustNotOpen(jet, { OutputRuleKeeper::kBoardOperator, sm }));
+    QVERIFY(k->olderBuildsMustNotOpen(jet, {}));
+    // A light never counts.
+    Fixture *par = new Fixture(doc);
+    par->setName(QStringLiteral("Par 1"));
+    par->setChannels(1);
+    par->setAddress(5);
+    QVERIFY(doc->addFixture(par));
+    QVERIFY(!k->olderBuildsMustNotOpen(par, { sm }));
+    QVERIFY(k->setSpottersOf(par->id(), { sm }));
+    QVERIFY(!k->hazardsOlderBuildsCannotHonour().contains(QStringLiteral("Par 1")));
+    m_app->clearDocument();
+}

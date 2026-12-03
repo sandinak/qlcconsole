@@ -736,6 +736,20 @@ QSet<quint32> VenueCorrections::reservedIds() const
     return ids;
 }
 
+QList<QByteArray> VenueCorrections::houseFixturesAway() const
+{
+    QList<QByteArray> out;
+    QSet<quint32> seen;
+    for (const Venue &v : m_venues)
+        for (const VenueRig::HouseFixture &hf : v.rig.fixtures)
+            if (m_doc->fixture(hf.id) == nullptr && !seen.contains(hf.id))
+            {
+                seen.insert(hf.id);
+                out << hf.xml;
+            }
+    return out;
+}
+
 void VenueCorrections::updateReserved()
 {
     m_rig->setReservedIds(reservedIds());

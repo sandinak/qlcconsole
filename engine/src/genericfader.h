@@ -72,11 +72,28 @@ struct FaderGate
      *  compare-exchange it open again. */
     std::atomic<qint64> *lease = nullptr;
     static constexpr qint64 kLeaseLapsed = 0;
+    /** Hazard workflow H1 (board Q408/Q409): a hazard with several
+     *  spotters fires only while every one of them holds (arms). This
+     *  gate is then the first spotter's, and these are the others': open
+     *  only while each of them is open too. O(count), atomics only, no
+     *  allocation; never nested deeper than one. */
+    const FaderGate *const *also = nullptr;
+    int alsoCount = 0;
+    /** Closed while these two differ: the hazards' Kills asked (the input
+     *  thread's, the main thread's) and those the main thread has finished,
+     *  every hold and arm let go (safety re-reviews R1, F4) */
+    const std::atomic<quint32> *killsAsked = nullptr;
+    const std::atomic<quint32> *killsDone = nullptr;
     /** Monotonic ms (steady_clock), any thread (genericfader.cpp: no std
      *  header here, tests include this under #define private public) */
     static qint64 nowMs();
     bool open() const
     {
+        /* "Finished" read first and "asked" last (safety re-review N1): a
+           whole Kill (asked, holds let go, finished) that runs between this
+           gate's reads is then seen as asked != finished -- never a stale
+           "held" read with both counters caught up. */
+        const quint32 done = killsAsked != nullptr ? killsDone->load(std::memory_order_seq_cst) : 0;
         if (!flag->load(std::memory_order_acquire)
             || grant->load(std::memory_order_acquire) != epoch->load(std::memory_order_acquire))
             return false;
@@ -100,6 +117,11 @@ struct FaderGate
                 return false;
             }
         }
+        for (int i = 0; i < alsoCount; ++i)
+            if (also[i] == nullptr || !also[i]->open())
+                return false;
+        if (killsAsked != nullptr && killsAsked->load(std::memory_order_seq_cst) != done)
+            return false;
         return true;
     }
 };

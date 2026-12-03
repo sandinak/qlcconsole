@@ -158,3 +158,23 @@ test('phase 0 rules: a new tree node takes NextId on, keeps the others, needs no
     s.markTreeEdited();
     assert.equal(offsetsDiffer(s.doc), null);
 });
+
+test('a <ShowWorkspace> show (Q419 C) opens, and an edit writes the same root back', () => {
+    const src = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE Workspace>\n'
+        + '<ShowWorkspace xmlns="http://www.qlcplus.org/Workspace" MinVersion="0.5.3">\n'
+        + ' <Creator><Name>qlcconsole</Name><Version>4.14.4+qlcconsole.9999</Version></Creator>\n'
+        + ' <Engine><Fixture><ID>3</ID><Name>Hazer</Name></Fixture>'
+        + '<Palette ID="1" Type="Dimmer" Name="Full" Value="255"/></Engine>\n</ShowWorkspace>\n';
+    const s = new Show(src);
+    assert.equal(s.workspace.name, 'ShowWorkspace');
+    assert.equal(s.fixtureById(3).childText('Name'), 'Hazer');
+    s.paletteById(1).setAttr('Name', 'All');
+    const out = s.doc.serialize();
+    assert.match(out, /<ShowWorkspace xmlns="http:\/\/www.qlcplus.org\/Workspace" MinVersion="0.5.3">/);
+    assert.match(out, /<\/ShowWorkspace>/);
+    assert.ok(!out.includes('<Workspace'));
+    assert.match(out, /Name="All"/);
+    // The usual root still opens; anything else does not.
+    assert.equal(new Show('<Workspace><Engine/></Workspace>').workspace.name, 'Workspace');
+    assert.throws(() => new Show('<Fixtures/>'));
+});

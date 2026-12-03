@@ -61,7 +61,10 @@ export class Show
         this.doc = new XmlDoc(input);
         this.fileName = fileName;
         const root = this.doc.root;
-        if (root.name !== 'Workspace')
+        /* Either root (board Q419 C): <ShowWorkspace> is a show older
+           qlcconsole builds must not open (a hazard armed from a phone).
+           Edits keep the bytes around them, so it is written back as read. */
+        if (root.name !== 'Workspace' && root.name !== 'ShowWorkspace')
             throw new Error(`Not a show file: its root is <${root.name}>, not <Workspace>`);
         this.workspace = root;
         this._marking = false;

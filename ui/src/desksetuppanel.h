@@ -66,11 +66,10 @@ public:
     /** The line "This show has no hazard fixtures yet…" (shown while none). */
     QLabel *noHazardsLine() const { return m_noHazards; }
     QTabWidget *tabs() const { return m_tabs; }
-    /** Board Q403 A: each Burst hazard and its spotter (saved with the
-     *  show), on the Hazards tab; hidden with no Burst hazard. */
-    QTableWidget *spotterTable() const { return m_spotterTable; }
-    /** What the spotter box says for this desk's Hazard hold */
-    static QString deskHoldText();
+    /** Hazard workflow H1: the button to the show's spotters (Show
+     *  Settings ▸ Hazards), on the Hazards tab: this window keeps only this
+     *  computer's keys. */
+    QPushButton *openSpottersButton() const { return m_openSpotters; }
     /** Bring the Hazards tab to the front (Both). */
     void showHazards();
     /** Whether the show has a hazard, or one of the spotter's three is set.
@@ -97,7 +96,6 @@ private:
     void startLearn(DeskRecord::Role role);
     void slotExport();
     void slotImport();
-    void refreshSpotters();
 
 private:
     Doc *m_doc;
@@ -111,9 +109,7 @@ private:
     QLabel *m_hazardHead = nullptr;
     QLabel *m_noHazards = nullptr;
     QLabel *m_spotterHead = nullptr;
-    QTableWidget *m_spotterTable = nullptr;
-    QStringList m_spotterSig;
-    bool m_applyingSpotter = false;
+    QPushButton *m_openSpotters = nullptr;
     QTabWidget *m_tabs = nullptr;
     Part m_part = Both;
     bool m_hazardRowsShown = false;

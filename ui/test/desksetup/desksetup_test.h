@@ -63,11 +63,16 @@ private slots:
      *  show has a hazard; GO's control and a computer key are refused,
      *  said on the panel; sharing GO's device is noted. Shots. */
     void theSpottersControlsAreSetHere();
-    /** Board Q403 A: the Hazards tab lists each Burst hazard (not a Running
-     *  one) with its spotter; a name typed gives it one (saved with the
-     *  show, every list offers it); back to Hazard hold; hidden with no
-     *  Burst hazard. Shots of the Desk Set-Up window with two spotters. */
-    void eachHazardIsGivenItsSpotterHere();
+    /** Hazard workflow H1 (board Q406 A): Desk Set-Up keeps only this
+     *  computer's keys -- no spotter table -- and its button opens the
+     *  show's Hazards tab. Shots of the Desk Set-Up window. */
+    void deskSetUpKeepsOnlyThisComputersKeys();
+    /** Show Settings ▸ Hazards: spotters added and renamed in the list,
+     *  each hazard's spotters as chips (said in words, never colour alone),
+     *  the cues and whom they need, a hazard left with nobody said to
+     *  never fire; nothing applied until OK, then the show's lists. In
+     *  Operate it opens read-only. Shots at three sizes. */
+    void theShowSettingsHazardsTabGivesEachHazardItsSpotters();
 
 private:
     void send(quint32 universe, quint32 channel, uchar value);

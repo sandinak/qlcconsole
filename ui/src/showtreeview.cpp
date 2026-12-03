@@ -2437,6 +2437,15 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_cueBurstLimit->setToolTip(tr("A Burst this cue fires is cut once it has been out this long (with the cues "
                                        "it tracks into), held or not, until its next standby call."));
         f->addRow(tr("Burst limit"), m_cueBurstLimit);
+        /* Hazard workflow H1: whom this cue needs -- every spotter on the
+           lists of the hazards it fires -- said, not typed (Show Settings ▸
+           Hazards gives each hazard its spotters). */
+        m_cueSpotters = new QLabel(inner);
+        m_cueSpotters->setObjectName("stCueSpotters");
+        m_cueSpotters->setWordWrap(true);
+        m_cueSpotters->setToolTip(tr("Every spotter on the lists of the hazards this cue fires must hold (arm) "
+                                     "them. Given per hazard in Show Settings ▸ Hazards."));
+        f->addRow(tr("Needs"), m_cueSpotters);
         connect(m_cueBurstLimit, &QDoubleSpinBox::editingFinished, this, [this]() {
             if (m_inspectorUpdating || m_pageCue == invalidId())
                 return;
@@ -5071,6 +5080,25 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         }
         setCueRow(m_cueSpotterResume, firesBurst);
         setCueRow(m_cueBurstLimit, firesBurst);
+        // Whom it needs (H1): any hazard it fires, Burst or Running.
+        QList<quint32> needs;
+        if (cueRows && m_doc->outputRuleKeeper() != nullptr)
+        {
+            const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+            needs = k->spottersForCue(cue.id);
+            bool fires = !needs.isEmpty();
+            const QHash<quint32, QByteArray> levels = m_st->cueLevels(cue.id);
+            for (quint32 id : k->hazards())
+            {
+                const QByteArray v = levels.value(id);
+                fires = fires || std::any_of(v.cbegin(), v.cend(), [](char ch) { return ch != 0; });
+            }
+            m_cueSpotters->setText(needs.isEmpty() ? tr("nobody: a hazard it fires has no spotter and never fires")
+                                                   : tr("%1 (each holds or arms)").arg(k->spotterNames(needs)));
+            setCueRow(m_cueSpotters, fires);
+        }
+        else
+            setCueRow(m_cueSpotters, false);
         setCueRow(m_lookFiredBy, list.looks);
         setCueRow(m_hitWhen, list.looks);
         setCueRow(m_hitOverride, list.looks);
@@ -5347,7 +5375,7 @@ void ShowTreeView::registerCueTabs()
     put({ m_cueMode, m_cueBlockingRow, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
           m_cueNext }, CueTrackingTab);
     put({ m_cueFadeIn, m_cueFadeOut, m_cueHold, m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueNoMib, m_cueSkip,
-          m_cueFast, m_cueSpotterResume, m_cueBurstLimit }, CueTimingTab);
+          m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters }, CueTimingTab);
     put({ m_cueNote, m_cueNeedsWork, m_cueFocusCall, m_cueFocusState, m_cueRefine }, CueNotesTab);
 }
 

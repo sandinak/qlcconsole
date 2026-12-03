@@ -411,6 +411,23 @@ private:
     bool m_classicAllowed = false;             ///< Back to Classic QLC+ chosen at Student, this show
     int m_levelSaveOverride = -1;              ///< Make Student Handout's level, while it writes
     QWidget *m_viewNotice = nullptr;
+    /** Board Q419 C: the show was read, or last saved, with the newer root
+     *  (older builds refuse it); the first save that moves it there says so */
+    bool m_showRootNew = false;
+    /** Q421 B: the "0.5.2 and older play its hazards ungated" warning was
+     *  given this session */
+    bool m_ungatedWarned = false;
+    /** Why the last loadXML(fileName) refused the file (a newer release's) */
+    QString m_loadRefusal;
+    /** The show's root element and its attributes: "ShowWorkspace" with a
+     *  MinVersion when OutputRuleKeeper::hazardsOlderBuildsCannotHonour()
+     *  names any (true), else "Workspace" */
+    bool writeShowRoot(class QXmlStreamWriter &doc) const;
+    /** Why a show is on the newer root, in a few words */
+    QString newRootReason() const;
+    /** A show for a newer release (QLCFile::showLoadRefusal()): said and
+     *  true, before anything is cleared */
+    bool refuseNewerShow(const QString &fileName);
     class QLabel *m_viewNoticeText = nullptr;
     class QPushButton *m_viewNoticeButton = nullptr;
     std::function<void()> m_viewNoticeAction;
@@ -748,8 +765,10 @@ public:
      *  save the open one first (false on Cancel, or when it can't be read).
      *  Save asks for a name, so the template itself is never written. */
     bool newFromTemplate(const QString &resource);
-    /** File ▸ Show Settings (Design only). */
-    void openShowSettings();
+    /** File ▸ Show Settings, on @p page (ShowSettingsDialog::Page: 0
+     *  General, 1 Hazards). Design only, except the Hazards tab, which
+     *  opens read-only in Operate. */
+    void openShowSettings(int page = 0);
 public:
     /** Make Student Handout: write a copy of the show for students (Teaching
      *  on, the PIN, practice venues left out). The open show, its file name
@@ -1170,7 +1189,7 @@ public:
      *  (StockQlcCheck, and a venue's house fixtures), in one sentence in
      *  the notice bar with "Save as .qlcc…". Once a file a session; the
      *  save is done by then. True when it said so. */
-    bool noticeStockLosses(const QString &fileName);
+    bool noticeStockLosses(const QString &fileName, const QString &lead = QString());
     /** What the last noticeStockLosses() found (tests). */
     QStringList lastStockLosses() const { return m_lastStockLosses; }
 private:

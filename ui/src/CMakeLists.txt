@@ -324,6 +324,7 @@ add_library(${module_name}
     showdifferencesdialog.cpp showdifferencesdialog.h
     unsavedchangesdialog.cpp unsavedchangesdialog.h
     showsettingsdialog.cpp showsettingsdialog.h
+    hazardsettingspage.cpp hazardsettingspage.h
     definitionupdatesdialog.cpp definitionupdatesdialog.h
     simpledesk.cpp simpledesk.h
     simpledeskengine.cpp simpledeskengine.h

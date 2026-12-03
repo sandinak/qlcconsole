@@ -148,13 +148,13 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
         if (role == DeskRecord::HazardHold)
         {
             m_hazardHead = new QLabel(QStringLiteral("<b>%1</b><br>%2")
-                                          .arg(tr("Hazards — the spotter's controls").toHtmlEscaped(),
-                                               tr("For the spotter or laser safety officer, not the operator: "
-                                                  "never GO's, Back's, a STOP's or each other's control, never a "
-                                                  "computer key; Hold and Arm only on a plugged-in device, not the "
-                                                  "network (a spotter's phone, below, lets go by itself when it "
-                                                  "goes quiet). Lost (unplugged), every hazard is "
-                                                  "disarmed.").toHtmlEscaped()),
+                                          .arg(tr("Hazards — this computer's keys").toHtmlEscaped(),
+                                               tr("Which control on this computer is the Board operator's Hazard "
+                                                  "hold, arm and kill: never GO's, Back's, a STOP's or each other's "
+                                                  "control, never a computer key; Hold and Arm only on a "
+                                                  "plugged-in device, not the network. Lost (unplugged), every "
+                                                  "hazard is disarmed. Who spots what is the show's: Show "
+                                                  "Settings ▸ Hazards.").toHtmlEscaped()),
                                       host);
             m_hazardHead->setObjectName(QStringLiteral("deskHazardHead"));
             m_hazardHead->setWordWrap(true);
@@ -205,32 +205,27 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
         });
         ++row;
     }
-    /* Board Q403 A: a spotter per hazard, saved with the show. Each Burst
-       hazard given a spotter fires only under that spotter's hold, held on
-       their phone; with none, under this desk's Hazard hold. */
+    /* Hazard workflow H1 (board Q406 A): who spots what is the show's,
+       edited in Show Settings ▸ Hazards; this window keeps only this
+       computer's keys. One line and a button there. */
     m_spotterHead = new QLabel(QStringLiteral("<b>%1</b><br>%2")
-                                   .arg(tr("Spotters — one per hazard (saved with the show)").toHtmlEscaped(),
-                                        tr("A Burst hazard given a spotter fires only while that spotter holds "
-                                           "the button on their phone: web access on, then the show Wi-Fi, "
-                                           "this computer's address and /spotter. Left on Hazard hold, it "
-                                           "takes this desk's button. A cue firing two hazards needs both "
-                                           "spotters. Type a name to add a spotter.").toHtmlEscaped()),
+                                   .arg(tr("Spotters (saved with the show)").toHtmlEscaped(),
+                                        tr("Each hazard fires only while every spotter on its list holds (arms) "
+                                           "it. The Board operator holds with the Hazard hold above; the others "
+                                           "from their phones. Name them and give each hazard its spotters in "
+                                           "Show Settings ▸ Hazards.").toHtmlEscaped()),
                                hazardsPage);
     m_spotterHead->setObjectName(QStringLiteral("deskSpotterHead"));
     m_spotterHead->setWordWrap(true);
     m_spotterHead->setTextFormat(Qt::RichText);
-    hazardGrid->addWidget(m_spotterHead, hr++, 0, 1, 4);
-    m_spotterTable = new QTableWidget(0, 2, hazardsPage);
-    m_spotterTable->setObjectName(QStringLiteral("deskSpotters"));
-    m_spotterTable->setHorizontalHeaderLabels({ tr("Burst hazard"), tr("Spotter") });
-    m_spotterTable->verticalHeader()->hide();
-    m_spotterTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    m_spotterTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    m_spotterTable->setSelectionMode(QAbstractItemView::NoSelection);
-    m_spotterTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_spotterTable->setMaximumHeight(m_spotterTable->fontMetrics().height() * 9);
-    m_spotterTable->setAccessibleName(tr("Spotter of each Burst hazard"));
-    hazardGrid->addWidget(m_spotterTable, hr++, 0, 1, 4);
+    hazardGrid->addWidget(m_spotterHead, hr++, 0, 1, 3);
+    m_openSpotters = new QPushButton(tr("Open the Show's Spotters…"), hazardsPage);
+    m_openSpotters->setObjectName(QStringLiteral("deskOpenSpotters"));
+    m_openSpotters->setToolTip(tr("Show Settings ▸ Hazards: the show's spotters and who holds each hazard."));
+    connect(m_openSpotters, &QPushButton::clicked, this, [this]() {
+        ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::Hazards);
+    });
+    hazardGrid->addWidget(m_openSpotters, hr - 1, 3, Qt::AlignTop);
     rolesGrid->setRowStretch(r, 1);
     hazardGrid->setRowStretch(hr, 1);
     grid = common;
@@ -415,94 +410,6 @@ void DeskSetupPanel::refresh()
     m_warning->setText(dup);
     m_warning->setVisible(!dup.isEmpty());
     m_export->setEnabled(m_desk->anySet());
-    refreshSpotters();
-}
-
-QString DeskSetupPanel::deskHoldText()
-{
-    return tr("Hazard hold (this desk)");
-}
-
-void DeskSetupPanel::refreshSpotters()
-{
-    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    QList<quint32> bursts;
-    if (k != nullptr)
-        for (quint32 id : k->hazards())
-            if (k->isBurstHazard(id) && m_doc->fixture(id) != nullptr)
-                bursts << id;
-    m_spotterHead->setVisible(m_part != RolesOnly && !bursts.isEmpty());
-    m_spotterTable->setVisible(m_part != RolesOnly && !bursts.isEmpty());
-    // Not under a box's own signal: it is laid out again just after.
-    if (m_applyingSpotter)
-        return;
-    /* Laid out again only when what it lists changed: refresh() follows
-       every hazard event of a running show, and a name being typed must
-       not be thrown away. */
-    QStringList sig;
-    for (quint32 id : std::as_const(bursts))
-        sig << QStringLiteral("%1=%2=%3").arg(id).arg(m_doc->fixture(id)->name(), k->spotterOf(id));
-    if (k != nullptr)
-        sig << k->spotters();
-    if (sig == m_spotterSig)
-        return;
-    m_spotterSig = sig;
-    m_spotterTable->clearSpans();
-    m_spotterTable->setRowCount(int(bursts.size()) + 1);
-    int row = 0;
-    for (quint32 id : std::as_const(bursts))
-    {
-        QTableWidgetItem *name = new QTableWidgetItem(m_doc->fixture(id)->name());
-        name->setFlags(Qt::ItemIsEnabled);
-        m_spotterTable->setItem(row, 0, name);
-        QComboBox *box = new QComboBox(m_spotterTable);
-        box->setObjectName(QStringLiteral("deskSpotter%1").arg(id));
-        box->setEditable(true);
-        box->setInsertPolicy(QComboBox::NoInsert);
-        box->setAccessibleName(tr("Spotter of %1").arg(m_doc->fixture(id)->name()));
-        box->addItem(deskHoldText());
-        box->addItems(k->spotters());
-        const QString now = k->spotterOf(id);
-        box->setCurrentText(now.isEmpty() ? deskHoldText() : now);
-        box->setToolTip(tr("Who holds %1: this desk's Hazard hold, or a spotter's phone. Type a name to add "
-                           "one.").arg(m_doc->fixture(id)->name()));
-        auto apply = [this, id, box]() {
-            OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
-            if (keeper == nullptr)
-                return;
-            QString name = box->currentText().simplified();
-            if (name == deskHoldText())
-                name.clear();
-            if (name == keeper->spotterOf(id))
-                return;
-            m_applyingSpotter = true;
-            const bool ok = keeper->setSpotterOf(id, name);
-            m_applyingSpotter = false;
-            if (!ok)
-            {
-                m_learnLine->setText(tr("A show has at most %1 spotters: give %2 to one of them.")
-                                         .arg(OutputRuleKeeper::kMaxSpotters).arg(m_doc->fixture(id)->name()));
-                m_learnLine->show();
-            }
-            // Laid out again once this box is done with (it may be the one deleted).
-            QMetaObject::invokeMethod(this, [this]() { refresh(); }, Qt::QueuedConnection);
-        };
-        connect(box, &QComboBox::activated, this, apply);
-        connect(box->lineEdit(), &QLineEdit::editingFinished, this, apply);
-        m_spotterTable->setCellWidget(row, 1, box);
-        ++row;
-    }
-    // The last row says how a spotter is added (UX review: seen, not only read).
-    m_spotterTable->removeCellWidget(row, 1);
-    QTableWidgetItem *add = new QTableWidgetItem(tr("+ Add a spotter: type their name in a hazard's Spotter box"));
-    add->setFlags(Qt::ItemIsEnabled);
-    add->setForeground(m_spotterTable->palette().color(QPalette::PlaceholderText));
-    QFont italic = add->font();
-    italic.setItalic(true);
-    add->setFont(italic);
-    m_spotterTable->setItem(row, 0, add);
-    m_spotterTable->setItem(row, 1, nullptr);
-    m_spotterTable->setSpan(row, 0, 1, 2);
 }
 
 void DeskSetupPanel::slotExport()

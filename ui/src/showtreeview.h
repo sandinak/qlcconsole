@@ -1253,6 +1253,9 @@ private:
     QCheckBox *m_cueSpotterResume = nullptr;
     /** Board Q404 B: "Burst limit" (ShowTree::Cue::burstLimit) */
     QDoubleSpinBox *m_cueBurstLimit = nullptr;
+    /** Hazard workflow H1: the spotters this cue needs (the union of the
+     *  lists of the hazards it fires), derived, never typed */
+    QLabel *m_cueSpotters = nullptr;
     /** 0.4: a hit's Override (ShowTree::Cue::override). */
     QCheckBox *m_hitOverride = nullptr;
     /** Q38: "Don't move in black into this cue"; the list's Move in black. */

@@ -274,7 +274,7 @@ bool VenueImport::readXml(const QByteArray &xml, Source &out, QString *why)
 {
     out = Source();
     QXmlStreamReader r(xml);
-    if (!r.readNextStartElement() || r.name() != QLatin1String("Workspace"))
+    if (!r.readNextStartElement() || !QLCFile::isWorkspaceRoot(r.name()))
     {
         if (why != nullptr)
             *why = tr("This is not a show file (a .qlcc or .qxw).");

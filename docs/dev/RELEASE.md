@@ -41,6 +41,22 @@ In short: `VERSION` answers "what qlcconsole release is this," `APPVERSION`
 answers "what's actually in the binary and what QLC+ base is it built on."
 A release's notes should mention both.
 
+**`VERSION` is what a show's `MinVersion` is checked against** (board Q419 C,
+[HAZARD_WORKFLOW.md](../design/HAZARD_WORKFLOW.md)). A show whose root names
+a `MinVersion` above this build's `VERSION` -- or one it can't read -- is
+refused, fail-closed; build ids (`APPVERSION`) play no part. Two
+consequences:
+
+- **RCs and dev builds before the bump.** A build whose `VERSION` still says
+  the last release (0.5.2) refuses a show that a build already bumped (an
+  RC at 0.5.3) wrote with `MinVersion="0.5.3"`: "needs qlcconsole 0.5.3 or
+  later; this is 0.5.2". That is the safe direction. Bump `VERSION` at the
+  start of a cycle when RCs will trade show files with each other.
+- **What a build writes.** A show on the newer root writes the release that
+  first reads it (0.5.3), but never above the writer's own `VERSION`, so a
+  build always opens what it wrote. A `-rc1` suffix is allowed and ignored
+  in the comparison.
+
 ## make targets
 
 From the repo root (`make help` for the details). The first four stay on

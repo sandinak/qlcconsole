@@ -31,8 +31,12 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
+#include <QTabWidget>
+#include <QScrollArea>
 
 #include "showsettingsdialog.h"
+#include "hazardsettingspage.h"
+#include "outputrulekeeper.h"
 #include "showlevel.h"
 #include "teachingsettings.h"
 #include "teachingtips.h"
@@ -47,7 +51,7 @@ QSize ShowSettingsDialog::minimumSizeHint() const
     return s;
 }
 
-ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent)
+ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     : QDialog(parent)
     , m_doc(doc)
 {
@@ -59,7 +63,13 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent)
     TeachingSettings *teach = m_doc->teachingSettings();
     m_newPinHash = op->pinHash();
 
-    QVBoxLayout *root = new QVBoxLayout(this);
+    QVBoxLayout *outer = new QVBoxLayout(this);
+    m_tabs = new QTabWidget(this);
+    m_tabs->setObjectName(QStringLiteral("showSettingsTabs"));
+    outer->addWidget(m_tabs, 1);
+    QWidget *general = new QWidget();
+    general->setObjectName(QStringLiteral("showSettingsGeneral"));
+    QVBoxLayout *root = new QVBoxLayout(general);
 
     QGroupBox *box = new QGroupBox(tr("Operate"), this);
     QVBoxLayout *vl = new QVBoxLayout(box);
@@ -168,11 +178,46 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent)
     note->setFont(tiny);
     pl->addWidget(note);
     root->addWidget(pbox);
+    root->addStretch(1);
+    /* Each tab scrolls when the screen is short (a 1024x640 laptop): the
+       dialog never grows past it. */
+    auto scrolled = [this](QWidget *page, const QString &name) {
+        QScrollArea *area = new QScrollArea(m_tabs);
+        area->setObjectName(name);
+        area->setWidgetResizable(true);
+        area->setFrameShape(QFrame::NoFrame);
+        area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        area->setWidget(page);
+        return area;
+    };
+    m_tabs->addTab(scrolled(general, QStringLiteral("showSettingsGeneralScroll")), tr("General"));
+
+    /* Hazard workflow H1 (board Q406 A): the show's spotters and who holds
+       each hazard, in one place, per show. */
+    m_hazards = new HazardSettingsPage(m_doc);
+    QScrollArea *hazardsArea = scrolled(m_hazards, QStringLiteral("showSettingsHazardsScroll"));
+    m_tabs->addTab(hazardsArea, tr("Hazards"));
+    // Running the show: only the Hazards tab, to read (spotters change in Design).
+    m_readOnly = m_doc->mode() == Doc::Operate;
+    if (m_readOnly)
+    {
+        m_hazards->setReadOnly(true);
+        m_tabs->setTabEnabled(0, false);
+        page = Hazards;
+    }
+    m_tabs->setCurrentIndex(page == Hazards ? 1 : 0);
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this]() {
+        setProperty("helpTopic", m_tabs->currentIndex() == 1
+                                     ? QStringLiteral("fixture-manager.md#spotters")
+                                     : QStringLiteral("getting-started.md#show-settings"));
+    });
+    if (page == Hazards)
+        setProperty("helpTopic", QStringLiteral("fixture-manager.md#spotters"));
 
     QDialogButtonBox *btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     connect(btns, &QDialogButtonBox::accepted, this, &ShowSettingsDialog::accept);
     connect(btns, &QDialogButtonBox::rejected, this, &ShowSettingsDialog::reject);
-    root->addWidget(btns);
+    outer->addWidget(btns);
 
     connect(m_teaching, &QCheckBox::toggled, this, &ShowSettingsDialog::updateEnabled);
     updatePinText();
@@ -180,6 +225,25 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent)
 }
 
 static bool s_testMode = false;
+static std::function<void(QWidget *, ShowSettingsDialog::Page)> s_opener;
+
+void ShowSettingsDialog::setOpener(const std::function<void(QWidget *, Page)> &opener)
+{
+    s_opener = opener;
+}
+
+ShowSettingsDialog *ShowSettingsDialog::openPage(Doc *doc, QWidget *parent, Page page)
+{
+    if (s_opener)
+    {
+        s_opener(parent, page);
+        return nullptr;
+    }
+    ShowSettingsDialog *d = new ShowSettingsDialog(doc, parent, page);
+    d->setAttribute(Qt::WA_DeleteOnClose);
+    d->show();
+    return d;
+}
 
 void ShowSettingsDialog::setTestMode(bool on)
 {
@@ -245,6 +309,14 @@ void ShowSettingsDialog::accept()
     ShowOperate *op = m_doc->operateSettings();
     TeachingSettings *teach = m_doc->teachingSettings();
 
+    /* Opened while the show ran: only the Hazards tab, to read -- it
+       applies nothing, even if the show went back to Design meanwhile. */
+    if (m_readOnly)
+    {
+        QDialog::accept();
+        return;
+    }
+
     /* Turning Teaching off, or letting real output through, asks for the
        show's PIN (the stored one, not one just set in this dialog). */
     const bool off = teach->enabled() && !m_teaching->isChecked();
@@ -260,6 +332,22 @@ void ShowSettingsDialog::accept()
                           : lets ? tr("Enter the PIN to let real output through.")
                                  : tr("Enter the PIN to change what Teaching holds.")))
         return;
+
+    /* The spotters (H1), before anything else is set: a change of who holds what disarms every
+       hazard (OutputRuleKeeper::setSpotterPlan()); refused, it is said and
+       the dialog stays open. */
+    if (m_hazards != nullptr && m_hazards->changed())
+    {
+        OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+        QString why;
+        if (k != nullptr && !k->setSpotterPlan(m_hazards->plan(), &why))
+        {
+            m_tabs->setCurrentIndex(1);
+            if (!s_testMode)
+                QMessageBox::warning(this, tr("Show Settings"), why);
+            return;
+        }
+    }
 
     /* Turning Teaching on sets the show to the Student level (Q341): the
        PIN then opens the others. */

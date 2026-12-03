@@ -74,6 +74,11 @@ private slots:
     /** Board Q352/Q353: hazard cues with no spotter's control (FIX-22, an
      *  error); every hazard and switch with its kind (FIX-23, notes) */
     void fix22fix23();
+    /** Hazard workflow H1: FIX-22 on each hazard's list of spotters -- the
+     *  Board operator's needs this computer's keys (Desk Set-Up), a phone
+     *  spotter's needs a PIN, nobody on it never fires (Show Settings ▸
+     *  Hazards). */
+    void fix22SpotterLists();
     void file01();
     void file02();
     void file07();

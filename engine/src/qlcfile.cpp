@@ -19,6 +19,7 @@
 */
 
 #include <QXmlStreamReader>
+#include <QRegularExpression>
 #include <QXmlStreamWriter>
 #include <QCoreApplication>
 #include <QFile>
@@ -512,4 +513,95 @@ void QLCFile::forgetSkippedOnlineOnly(const QString &path)
     else
         list.removeAll(path);
     writeOnlineOnly(list);
+}
+
+/*****************************************************************************
+ * A show's root and the version it needs (Q419 C)
+ *****************************************************************************/
+
+bool QLCFile::isReleaseVersion(const QString &v)
+{
+    static const QRegularExpression re(QStringLiteral("^\\d+(\\.\\d+){0,3}(-[0-9A-Za-z.]+)?$"));
+    return re.match(v.trimmed()).hasMatch();
+}
+
+int QLCFile::compareVersions(const QString &a, const QString &b)
+{
+    auto parts = [](const QString &v) {
+        QList<int> out;
+        QString base = v.trimmed();
+        // "0.5.3-rc1" is 0.5.3; "4.14.4+qlcconsole.812" is 4.14.4.
+        const int cut = base.indexOf(QRegularExpression(QStringLiteral("[-+]")));
+        if (cut >= 0)
+            base = base.left(cut);
+        for (const QString &p : base.split(QLatin1Char('.')))
+        {
+            // The leading digits of each part (N4).
+            int n = 0, i = 0;
+            while (i < p.size() && p.at(i).isDigit())
+                n = n * 10 + p.at(i++).digitValue();
+            out << n;
+        }
+        while (out.size() < 4)
+            out << 0;
+        return out;
+    };
+    const QList<int> x = parts(a), y = parts(b);
+    for (int i = 0; i < qMax(x.size(), y.size()); ++i)
+    {
+        const int l = x.value(i), r = y.value(i);
+        if (l != r)
+            return l < r ? -1 : 1;
+    }
+    return 0;
+}
+
+QString QLCFile::newWorkspaceMinVersion()
+{
+    const QString own = QStringLiteral(QLCCONSOLE_VERSION);
+    return isReleaseVersion(own) && compareVersions(own, newWorkspaceSince()) < 0 ? own : newWorkspaceSince();
+}
+
+QString QLCFile::loadRefusal(const QString &minVersion, const QString &appRelease)
+{
+    const QString min = minVersion.trimmed();
+    if (min.isEmpty())
+        return QString();
+    // Fails closed: a version it cannot read is one it is not.
+    if (!isReleaseVersion(min))
+        return QCoreApplication::translate("QLCFile",
+                   "This show needs a qlcconsole release this one can't read (\"%1\"); this is %2. "
+                   "Open it in the qlcconsole that saved it.").arg(min, appRelease);
+    if (compareVersions(appRelease, min) >= 0)
+        return QString();
+    return QCoreApplication::translate("QLCFile",
+               "This show needs qlcconsole %1 or later; this is %2. Open it in qlcconsole %1 or later.")
+        .arg(min, appRelease);
+}
+
+static QString rootRefusal(QXmlStreamReader &r)
+{
+    if (!r.readNextStartElement() || !QLCFile::isWorkspaceRoot(r.name()))
+        return QString();
+    if (!r.attributes().hasAttribute(QLCFile::minVersionAttribute()))
+        return QString();
+    // Present but empty is no version either: refused (fails closed).
+    const QString min = r.attributes().value(QLCFile::minVersionAttribute()).toString();
+    return QLCFile::loadRefusal(min.trimmed().isEmpty() ? QStringLiteral("?") : min,
+                                QStringLiteral(QLCCONSOLE_VERSION));
+}
+
+QString QLCFile::showLoadRefusal(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return QString();
+    QXmlStreamReader r(&file);
+    return rootRefusal(r);
+}
+
+QString QLCFile::showDataRefusal(const QByteArray &xml)
+{
+    QXmlStreamReader r(xml);
+    return rootRefusal(r);
 }

@@ -407,6 +407,9 @@ App::~App()
 {
     QSettings settings;
 
+    // The Hazards tab's opener points at this App: not once it is gone.
+    ShowSettingsDialog::setOpener(nullptr);
+
     // The one GO path points at this App: not once it is gone.
     if (m_doc != NULL)
     {
@@ -561,6 +564,13 @@ void App::startup(const QString &cliWorkspaceFile)
         const RecoveryChoice choice = askAboutAutosave(workspaceFile);
         if (choice != CancelOpen && loadShowFile(workspaceFile, choice) == QFile::NoError)
             updateFileOpenMenu(workspaceFile);
+        // A show for a newer release, refused at startup: said, not silent (N1).
+        if (!m_loadRefusal.isEmpty())
+        {
+            const QString why = m_loadRefusal;
+            m_loadRefusal.clear();
+            QTimer::singleShot(0, this, [this, why]() { showViewNotice(why, QString(), nullptr); });
+        }
     }
 
     delete m_startupWindow;
@@ -1574,6 +1584,7 @@ void App::slotLoadProgress(const QString& stage, int count)
 
 void App::clearDocument()
 {
+    m_showRootNew = false;      // a new show is on the usual root (Q419 C)
     // The show closes cleanly: nothing to resume of it.
     if (m_cueResume != nullptr)
         m_cueResume->showClosed();
@@ -2633,11 +2644,22 @@ void App::slotModeOperate()
     }
 }
 
-void App::openShowSettings()
+void App::openShowSettings(int page)
 {
-    if (m_doc->mode() != Doc::Design)
+    const ShowSettingsDialog::Page at = page == ShowSettingsDialog::Hazards ? ShowSettingsDialog::Hazards
+                                                                            : ShowSettingsDialog::General;
+    if (m_doc->mode() != Doc::Design && at != ShowSettingsDialog::Hazards)
         return;
-    ShowSettingsDialog dlg(m_doc, this);
+    /* Running the show: the Hazards tab to read, beside the console --
+       never a modal window over the GO. */
+    if (m_doc->mode() != Doc::Design)
+    {
+        ShowSettingsDialog *view = new ShowSettingsDialog(m_doc, this, at);
+        view->setAttribute(Qt::WA_DeleteOnClose);
+        view->show();
+        return;
+    }
+    ShowSettingsDialog dlg(m_doc, this, at);
     dlg.exec();
     if (dlg.resetRequested())
     {
@@ -3981,7 +4003,9 @@ bool App::handleFileError(QFile::FileError error, const QString &fileName)
             return true;
         break;
         case QFile::ReadError:
-            msg = tr("Unable to read from file");
+            // A show this release is too old for says which it needs.
+            msg = m_loadRefusal.isEmpty() ? tr("Unable to read from file") : m_loadRefusal;
+            m_loadRefusal.clear();
         break;
         case QFile::WriteError:
             msg = tr("Unable to write to file");
@@ -4314,6 +4338,9 @@ QFile::FileError App::slotFileOpen()
     const RecoveryChoice choice = askAboutAutosave(fn);
     if (choice == CancelOpen)
         return QFile::NoError;
+    // A show for a newer release: refused before the open one is cleared.
+    if (refuseNewerShow(choice == RecoverAutosave ? fn + QStringLiteral(".autosave") : fn))
+        return QFile::NoError;
 
     /* Clear existing document data */
     clearDocument();
@@ -4349,6 +4376,11 @@ QFile::FileError App::slotFileOpen()
 
 Doc *App::loadScratchDoc(const QString &fileName, QString &error)
 {
+    // A show for a newer release is not read at all (review S2).
+    error = QLCFile::showLoadRefusal(fileName);
+    if (!error.isEmpty())
+        return NULL;
+
     /* Load a workspace file into a throwaway Doc -- NOT m_doc. Doc::loadXML()
        reads IDs verbatim from the XML and silently drops anything that
        collides with what's already present, which is fine for a Doc that
@@ -4380,7 +4412,7 @@ Doc *App::loadScratchDoc(const QString &fileName, QString &error)
     scratchDoc->modifiersCache()->load(QLCModifiersCache::userTemplateDirectory());
 
     bool loaded = false;
-    if (reader->readNextStartElement() == true && reader->name() == KXMLQLCWorkspace)
+    if (reader->readNextStartElement() == true && QLCFile::isWorkspaceRoot(reader->name()))
     {
         while (reader->readNextStartElement())
         {
@@ -4867,7 +4899,7 @@ QFile::FileError App::slotFileSaveAs()
     return error;
 }
 
-bool App::noticeStockLosses(const QString &fileName)
+bool App::noticeStockLosses(const QString &fileName, const QString &lead)
 {
     if (!fileName.endsWith(KExtWorkspace, Qt::CaseInsensitive))
         return false;
@@ -4892,8 +4924,11 @@ bool App::noticeStockLosses(const QString &fileName)
     if (losses.count() > 1)
         list = tr("%1 and %2").arg(QStringList(losses.mid(0, losses.count() - 1)).join(QStringLiteral(", ")),
                                    losses.last());
-    showViewNotice(tr("Saved. QLC+ 4 can open this .qxw but leaves out what only qlcconsole has: %1. "
-                      "Save it as .qlcc as well to keep everything.").arg(list),
+    /* @p lead first: what must not be lost under this notice (the ungated
+       warning, review Q1). */
+    const QString body = tr("Saved. QLC+ 4 can open this .qxw but leaves out what only qlcconsole has: %1. "
+                            "Save it as .qlcc as well to keep everything.").arg(list);
+    showViewNotice(lead.isEmpty() ? body : lead + QLatin1Char(' ') + body,
                    tr("Save as .qlcc…"), [this]() {
         m_saveAsQlccOnce = true;
         slotFileSaveAs();
@@ -7760,6 +7795,9 @@ void App::slotRecentFileClicked(QAction *recent)
     m_workingDirectory = QFileInfo(recentAbsPath).absoluteDir();
     QSettings settings;
     settings.setValue(SETTINGS_WORKINGPATH, m_workingDirectory.absolutePath());
+    // A show for a newer release: refused before the open one is cleared.
+    if (refuseNewerShow(choice == RecoverAutosave ? recentAbsPath + QStringLiteral(".autosave") : recentAbsPath))
+        return;
 
     /* Clear existing document data */
     clearDocument();
@@ -8016,6 +8054,15 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
     if (fileName.isEmpty() == true)
         return QFile::OpenError;
 
+    /* A show a newer release wrote for releases from MinVersion on, and
+       this one is older: refused, saying which release it needs (Q419 C). */
+    m_loadRefusal = QLCFile::showLoadRefusal(fileName);
+    if (!m_loadRefusal.isEmpty())
+    {
+        qWarning() << Q_FUNC_INFO << m_loadRefusal;
+        return QFile::ReadError;
+    }
+
     /* Read from fileName; the show it is (a recovered autosave is read from
        Show.qlcc.autosave and is Show.qlcc). */
     const QString show = asShow.isEmpty() ? fileName : asShow;
@@ -8175,11 +8222,13 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
     if (doc.readNextStartElement() == false)
         return false;
 
-    if (doc.name() != KXMLQLCWorkspace)
+    // Either root (Q419 C): the newer one older builds refuse.
+    if (!QLCFile::isWorkspaceRoot(doc.name()))
     {
         qWarning() << Q_FUNC_INFO << "Workspace node not found";
         return false;
     }
+    m_showRootNew = doc.name() == QLCFile::newWorkspaceRoot();
 
     QString activeWindowName = doc.attributes().value(KXMLQLCWorkspaceWindow).toString();
     // The view it was saved in (absent: an older show; see below).
@@ -8384,6 +8433,37 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
     return true;
 }
 
+QString App::newRootReason() const
+{
+    // Said one way everywhere (Q421 B).
+    return tr("it has hazards that need their spotters");
+}
+
+bool App::refuseNewerShow(const QString &fileName)
+{
+    /* Before anything is cleared (review N2): the show on the desk stays. */
+    const QString why = QLCFile::showLoadRefusal(fileName);
+    if (why.isEmpty())
+        return false;
+    qWarning() << Q_FUNC_INFO << why;
+    if (m_noGui)
+        m_loadRefusal = why;
+    else
+        QMessageBox::warning(this, tr("Open Show"), why);
+    return true;
+}
+
+bool App::writeShowRoot(QXmlStreamWriter &doc) const
+{
+    const OutputRuleKeeper *k = m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr;
+    const bool newRoot = k != nullptr && !k->hazardsOlderBuildsCannotHonour().isEmpty();
+    doc.writeStartElement(newRoot ? QLCFile::newWorkspaceRoot() : KXMLQLCWorkspace);
+    doc.writeAttribute("xmlns", QString("%1%2").arg(KXMLQLCplusNamespace).arg(KXMLQLCWorkspace));
+    if (newRoot)
+        doc.writeAttribute(QLCFile::minVersionAttribute(), QLCFile::newWorkspaceMinVersion());
+    return newRoot;
+}
+
 QFile::FileError App::saveXML(const QString& fileName, bool autosave)
 {
     /* A save (not an autosave or a copy) makes this file the show, so its
@@ -8414,8 +8494,10 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
     doc.writeStartDocument();
     doc.writeDTD(QString("<!DOCTYPE %1>").arg(KXMLQLCWorkspace));
 
-    doc.writeStartElement(KXMLQLCWorkspace);
-    doc.writeAttribute("xmlns", QString("%1%2").arg(KXMLQLCplusNamespace).arg(KXMLQLCWorkspace));
+    /* Board Q419 C: a show older qlcconsole builds cannot honour (a Running
+       hazard armed from a phone) gets a root they refuse, and the release
+       it needs; every other show the root it always had. */
+    const bool newRoot = writeShowRoot(doc);
     /* Currently active window */
     QWidget* widget = m_tab->currentWidget();
     if (widget != NULL)
@@ -8541,13 +8623,42 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         m_doc->programmer()->venueCorrections()->setShowFile(fileName, false);
         m_doc->resetModified();
         cacheShowDefinitions();     // what it uses, kept on this computer
+        /* The first save that gives the show the newer root says so, once
+           (Q419 C); a show back on the usual root is quiet. A .qxw on it --
+           the file type for QLC+ 4 -- says so every time (review S3). */
+        if (newRoot && !ShowEmbedding::embedsIn(fileName))
+            showViewNotice(tr("QLC+ 4 can't open this .qxw, nor can qlcconsole before %1: %2.")
+                               .arg(QLCFile::newWorkspaceSince(), newRootReason()),
+                           QString(), nullptr);
+        else if (newRoot && !m_showRootNew)
+            showViewNotice(tr("Older qlcconsole versions can't open this show: %1.").arg(newRootReason()),
+                           QString(), nullptr);
+        m_showRootNew = newRoot;
     }
 
     saved = true;
+    /* Hazards left on the Board operator alone keep the usual root, so
+       0.5.0-0.5.2 -- and QLC+ 4, for a .qxw -- open the show and have no
+       hazard arming (Q421 B): said once a session. Said last, or folded
+       into the .qxw notice, so nothing covers it before it is read (Q1). */
+    QString ungated;
+    if (!autosave && !newRoot && !m_ungatedWarned && m_doc->outputRuleKeeper() != nullptr
+        && m_doc->outputRuleKeeper()->hasHazards())
+        ungated = ShowEmbedding::embedsIn(fileName)
+                      ? tr("qlcconsole 0.5.2 and older open this show and play its hazards on their cues with no "
+                           "hold or arm.")
+                      : tr("QLC+ 4 and qlcconsole 0.5.2 and older open this show and play its hazards on their "
+                           "cues with no hold or arm.");
     /* A .qxw for QLC+ 4: what it will leave out, said once, after the save
-       is done -- never in its way. */
-    if (!autosave)
-        noticeStockLosses(fileName);
+       is done -- never in its way. Not for a show on the newer root: neither
+       QLC+ 4 nor an older qlcconsole opens it at all (Q419 C). */
+    const bool stock = !autosave && !newRoot && noticeStockLosses(fileName, ungated);
+    if (!ungated.isEmpty())
+    {
+        if (!stock)
+            showViewNotice(ungated, QString(), nullptr);
+        m_ungatedWarned = true;
+    }
     return QFile::NoError;
 }
 
@@ -8558,6 +8669,18 @@ void App::slotLoadDocFromMemory(QString xmlData)
 
     QBuffer databuf;
     databuf.setData(xmlData.simplified().toUtf8());
+    /* A show for a newer release: refused before anything is cleared (the
+       review of Q419 C, S2) -- the show on the desk stays. */
+    {
+        const QString why = QLCFile::showDataRefusal(databuf.data());
+        if (!why.isEmpty())
+        {
+            qWarning() << Q_FUNC_INFO << why << ": the show is left as it was";
+            m_loadRefusal = why;
+            showViewNotice(why, QString(), nullptr);
+            return;
+        }
+    }
     databuf.open(QIODevice::ReadOnly | QIODevice::Text);
 
     //qDebug() << "Buffer data:" << databuf.data();
@@ -9498,8 +9621,7 @@ void App::slotAutosave()
     doc.writeStartDocument();
     doc.writeDTD(QString("<!DOCTYPE %1>").arg(KXMLQLCWorkspace));
 
-    doc.writeStartElement(KXMLQLCWorkspace);
-    doc.writeAttribute("xmlns", QString("%1%2").arg(KXMLQLCplusNamespace).arg(KXMLQLCWorkspace));
+    writeShowRoot(doc);         // as the show itself would be (Q419 C)
 
     doc.writeStartElement(KXMLQLCCreator);
     doc.writeTextElement(KXMLQLCCreatorName, APPNAME);
@@ -9982,6 +10104,10 @@ void App::initStatusBar()
         ShowReviewPanel::setShared(m_doc, this);
         ShowReviewPanel::setJumper([this](QWidget *parent, const QString &jump, const QVariantList &data) {
             return reviewJump(parent, jump, data);
+        });
+        // Every hazard surface opens the show's Hazards tab here (H1).
+        ShowSettingsDialog::setOpener([this](QWidget *, ShowSettingsDialog::Page page) {
+            openShowSettings(page);
         });
         // Before the House Opens (docs/features/dress-rehearsal.md): what
         // the app knows about being ready, on one page. These are the parts
@@ -11051,11 +11177,9 @@ bool App::eventFilter(QObject *watched, QEvent *event)
 
     if (watched == m_statusHazardLabel && event->type() == QEvent::MouseButtonPress)
     {
-        if (InputOutputManager *io = InputOutputManager::instance())
-        {
-            switchToTabContaining(io);
-            io->showShowControlSection(QStringLiteral("surfaces"));
-        }
+        // Who spots what: the show's Hazards tab (H1, board Q406 A).
+        if (static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton)
+            openShowSettings(ShowSettingsDialog::Hazards);
         return true;
     }
 
@@ -12435,7 +12559,7 @@ void App::updateHazardFooter()
     const QStringList log = k->hazardLog();
     if (!log.isEmpty())
         tip << QString() << tr("Last:") << QStringList(log.mid(qMax(0, int(log.size()) - 5)));
-    tip << QString() << tr("Click to set the spotter's controls (This computer's desk).");
+    tip << QString() << tr("Click to set who spots each hazard (Show Settings ▸ Hazards).");
     m_statusHazardLabel->setToolTip(tip.join(QLatin1Char('\n')));
     m_statusHazardLabel->setAccessibleName(k->hazardChipText());
     if (m_statusHazardLabel->isHidden())
@@ -12606,6 +12730,17 @@ bool App::reviewJump(QWidget *parent, const QString &jump, const QVariantList &d
     if (jump == QLatin1String("showsettings"))
     {
         openShowSettings();
+        return true;
+    }
+    // FIX-22 (hazard workflow H1): who spots what is the show's; the keys this computer's.
+    if (jump == QLatin1String("hazards"))
+    {
+        openShowSettings(ShowSettingsDialog::Hazards);
+        return true;
+    }
+    if (jump == QLatin1String("hazardkeys"))
+    {
+        DeskSetupWindow::open(m_doc, parent != nullptr ? parent : this, true);
         return true;
     }
     if (jump == QLatin1String("gobowheels"))

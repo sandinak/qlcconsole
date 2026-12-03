@@ -953,18 +953,29 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
         conn->webSocketWrite(QStringLiteral("SPOT|alive"));
         return;
     }
-    if (what != QLatin1String("hold"))
+    // H1 (board Q411/Q412): the spotter's ARM for their Running hazards, and KILL.
+    WebAccessSpotter::Result result;
+    if (what == QLatin1String("hold"))
+        result = m_spotter->hold(conn, cmdList.value(2) == QLatin1String("1"));
+    else if (what == QLatin1String("arm"))
+        result = m_spotter->arm(conn, cmdList.value(2) == QLatin1String("1"));
+    else if (what == QLatin1String("kill"))
+        result = m_spotter->kill(conn);
+    else
         return;
     QString answer;
-    switch (m_spotter->hold(conn, cmdList.value(2) == QLatin1String("1")))
+    switch (result)
     {
         case WebAccessSpotter::Done:          answer = QStringLiteral("ok"); break;
         case WebAccessSpotter::NoSpotter:     answer = QStringLiteral("nospotter"); break;
         case WebAccessSpotter::HeldElsewhere: answer = QStringLiteral("elsewhere"); break;
         case WebAccessSpotter::NeedsRelease:  answer = QStringLiteral("release"); break;
         case WebAccessSpotter::NeedPin:       answer = QStringLiteral("needpin"); break;
+        case WebAccessSpotter::NothingToArm:  answer = QStringLiteral("noarm"); break;
     }
-    conn->webSocketWrite(QStringLiteral("SPOT|ack|%1").arg(answer));
+    // The hold's answer as it always was; ARM's and KILL's their own.
+    conn->webSocketWrite(what == QLatin1String("hold") ? QStringLiteral("SPOT|ack|%1").arg(answer)
+                                                        : QStringLiteral("SPOT|%1ack|%2").arg(what, answer));
 }
 
 void WebAccess::slotSpotterState(const void *client, const QByteArray &json)

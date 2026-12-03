@@ -368,6 +368,9 @@ public:
     bool isReservedFixtureId(quint32 id) const { return m_rig->isReservedId(id); }
     /** Every venue's house fixture ids (new show fixtures skip them). */
     QSet<quint32> reservedIds() const;
+    /** Each venue's house fixtures not in the show now, as their <Fixture>
+     *  elements (what a venue switched back would bring) */
+    QList<QByteArray> houseFixturesAway() const;
     /** @p address (zero-based) in @p universe is kept by the venue applied. */
     bool isNotOurs(quint32 universe, quint32 address) const;
 

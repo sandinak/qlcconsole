@@ -79,6 +79,47 @@ public:
      */
     static QXmlStreamReader *getXMLReader(const QString& path);
 
+    /*********************************************************************
+     * A show's root and the version it needs (hazard workflow H1, board
+     * Q419 C; docs/design/HAZARD_WORKFLOW.md)
+     *********************************************************************/
+    /** A show is saved with root "Workspace" -- or "ShowWorkspace" when a
+     *  qlcconsole before 0.5.3 must not open it (OutputRuleKeeper::
+     *  hazardsOlderBuildsCannotHonour(): released 0.5.0-0.5.2 have no hazard
+     *  arming at all and play every hazard on its cue, ungated). Both are
+     *  read; 0.5.x refuses the second ("Workspace node not found"). */
+    static QString workspaceRoot() { return QStringLiteral("Workspace"); }
+    static QString newWorkspaceRoot() { return QStringLiteral("ShowWorkspace"); }
+    static bool isWorkspaceRoot(QStringView name)
+    {
+        return name == QLatin1String("Workspace") || name == QLatin1String("ShowWorkspace");
+    }
+    /** The qlcconsole release that first reads a "ShowWorkspace" show */
+    static QString newWorkspaceSince() { return QStringLiteral("0.5.3"); }
+    /** What a "ShowWorkspace" show writes as its MinVersion: that release,
+     *  never above this build's own (QLCCONSOLE_VERSION), so a build always
+     *  opens what it wrote (a development build before the VERSION bump). */
+    static QString newWorkspaceMinVersion();
+    /** The root attribute naming the qlcconsole release a show needs */
+    static QString minVersionAttribute() { return QStringLiteral("MinVersion"); }
+    /** Whether @p v reads as a release: "0.5.3", "0.6", "1", each part
+     *  digits, a "-rc1" style suffix allowed */
+    static bool isReleaseVersion(const QString &v);
+    /** Compare two releases by their numbers (a "-rc1" suffix ignored):
+     *  <0, 0, >0. Missing parts count as 0. */
+    static int compareVersions(const QString &a, const QString &b);
+    /** Why this build cannot open the show at @p path, in words; empty when
+     *  it can. Fails closed (safety review of Q419 C, S1): a MinVersion on
+     *  its root above this release (QLCCONSOLE_VERSION), or one that does
+     *  not read as a release, refuses. Reads only the root. */
+    static QString showLoadRefusal(const QString &path);
+    /** The same, for a show held in memory (a web-access upload, an
+     *  import): checked before anything is cleared */
+    static QString showDataRefusal(const QByteArray &xml);
+    /** The rule itself: @p minVersion (the root's attribute, empty: none)
+     *  against @p appRelease */
+    static QString loadRefusal(const QString &minVersion, const QString &appRelease);
+
     /**
      * Release an existing instance of an XML reader, by closing
      * the device file, and freeing the resources

@@ -60,6 +60,7 @@
 #include "qlcfile.h"
 #include "scene.h"
 #include "fixturerest.h"
+#include "outputrulekeeper.h"
 #include "doc.h"
 #include "movespeed.h"
 #include "stagetarget.h"
@@ -1258,6 +1259,48 @@ void ShowReview_Test::fix22fix23()
     QVERIFY2(f25.message.startsWith(QStringLiteral("CO2 jet stays up past")), qPrintable(f25.message));
     QCOMPARE(f25.jump, QStringLiteral("cue"));
     QCOMPARE(f25.jumpData.value(0).toUInt(), cueId);
+}
+
+void ShowReview_Test::fix22SpotterLists()
+{
+    Fixture *jet = dimmer("CO2 jet", 30);
+    Scene *s = new Scene(m_doc);
+    s->setName(QStringLiteral("Blast"));
+    s->setValue(jet->id(), 0, 255);
+    m_doc->addFunction(s);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    auto got = [this]() {
+        QStringList out;
+        for (const ReviewFinding &f : findings(QStringLiteral("FIX-22")))
+            out << QStringLiteral("%1:%2@%3").arg(int(f.severity)).arg(f.message, f.jump);
+        return out;
+    };
+    // The Board operator's alone: this computer's Hazard hold, Desk Set-Up.
+    QStringList now = got();
+    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^2:Cues fire CO2 jet \\(a Burst hazard\\) with the Board "
+                                                          "operator among its spotters.*@hazardkeys$"))).size() == 1,
+             qPrintable(now.join('\n')));
+    // A phone spotter's alone: no key needed here, but the show has no PIN.
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(k->setSpottersOf(jet->id(), { sl }));
+    now = got();
+    QVERIFY2(now.filter(QStringLiteral("Board operator")).isEmpty(), qPrintable(now.join('\n')));
+    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^1:CO2 jet held from a spotter's phone, but the show has "
+                                                          "no PIN.*@hazards$"))).size() == 1,
+             qPrintable(now.join('\n')));
+    // Both on its list: the key here and the PIN.
+    QVERIFY(k->setSpottersOf(jet->id(), { OutputRuleKeeper::kBoardOperator, sl }));
+    now = got();
+    QCOMPARE(now.filter(QStringLiteral("@hazardkeys")).size(), 2);       // the hold, and the kill
+    QCOMPARE(now.filter(QStringLiteral("phone, but the show has no PIN")).size(), 1);
+    // Nobody: it never fires.
+    QVERIFY(k->setSpottersOf(jet->id(), {}));
+    now = got();
+    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^2:Cues fire CO2 jet, but it has no spotter: it never "
+                                                          "fires.*@hazards$"))).size() == 1,
+             qPrintable(now.join('\n')));
+    QVERIFY2(now.filter(QStringLiteral("Board operator")).isEmpty(), qPrintable(now.join('\n')));
 }
 
 /****************************************************************************

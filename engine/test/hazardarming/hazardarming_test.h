@@ -104,6 +104,82 @@ private slots:
      *  hold on this computer (no FIX-22 error for it); with no show PIN,
      *  a warning that anyone on the Wi-Fi could hold it. */
     void showReviewKnowsThePhoneHeldHazards();
+    /* Hazard workflow H1 (board Q406-Q412): spotters are named people
+       with ids, the Board operator one of them; each hazard has a list,
+       and fires only while every one on it holds (arms). Each fails on
+       the model before H1 (one spotter per hazard). */
+    /** Q408/Q409: the Board operator alone on its list -- every show
+     *  before H1 -- their Hazard hold is all it needs; a phone's hold
+     *  neither readies nor blocks it. */
+    void theBoardOperatorAloneIsEnough();
+    /** Q408/Q409: the Board operator and spotters 1 and 3: all three must
+     *  press after the call (spotter 2, not on it, counts for nothing);
+     *  each phone sees its own READY; any one letting go cuts it. */
+    void everySpotterOnTheListMustHold();
+    /** A GO with one spotter of the list not holding skips the burst. */
+    void aGoWithOneSpotterMissingSkips();
+    /** Q411: a Running hazard armed by a phone spotter (and the Board
+     *  operator's arm when on its list too); lost with the phone. */
+    void aRunningHazardArmedByAPhoneSpotter();
+    /** A rename keeps every assignment and every hold (no disarm). */
+    void aRenameKeepsTheAssignment();
+    /** A list changed: every hazard disarmed, a hold still down must be
+     *  let go and pressed again. */
+    void aReassignmentNeedsFreshPresses();
+    /** An empty list, a spotter no longer in the show, the last spotter
+     *  removed: never fires, the desk's Hazard hold neither; Show Review
+     *  says so. */
+    void anUnmappedHazardNeverFires();
+    /** A show from before H1: one spotter per hazard becomes a spotter
+     *  each and a list of one, "Hazard hold (this desk)" the Board
+     *  operator; saved both ways, and what a build before H1 reads of a
+     *  list of several never fires on its desk's Hazard hold. */
+    void anOldShowMigrates();
+    /* The safety review of ca6c766a5 (each fails there). */
+    /** S5: names unique in any case: two old names that differ by case,
+     *  and a person called "Board operator", each get their own name and
+     *  keep their hazards; the same rules when typing. */
+    void spotterNamesAreEachOnesOwn();
+    /** S4: a plan edited from before another change is refused, a stale
+     *  rename too; a fresh one applies. */
+    void aStalePlanIsRefused();
+    /** S3: a hazard removed and put back with its id (a venue switched
+     *  away and back) still needs its spotters, never the desk alone. */
+    void aRemovedHazardComesBackNeedingItsSpotters();
+    /** S2: the input thread's Kill between a step reached (a phone held)
+     *  and its queued grant: nothing opens. */
+    void aKillBeforeAQueuedGrantGrantsNothing();
+    /* The safety re-review of 43b0e8d27 (each fails there). */
+    /** R1: the input thread's Kill BEFORE a step is reached (a phone still
+     *  held, or a phone's arm on): the step's grant opens nothing, Burst or
+     *  Running, until the main thread has let every phone go. */
+    void aKillBeforeTheStepShutsEveryPhoneGate();
+    /** R2: a venue's house hazard switched away keeps its list across a
+     *  save and a reopen. */
+    void aVenueHazardKeepsItsListAcrossASave();
+    /* The safety re-review of 9c46d6b0d (each fails there or before). */
+    /** F3: the R1 order for a phone-armed Running hazard alone (a hazer on
+     *  [LSO]): 0 on the wire. */
+    void aKillBeforeTheStepShutsAPhoneArm();
+    /** F3: the R1 order for a list of two (a jet on [SL, SR], both held). */
+    void aKillBeforeTheStepShutsAListOfTwo();
+    /** F1: the gates are shut before the Kill is counted: a thread that
+     *  sees the count finds every gate closed. */
+    void aKillShutsTheGatesBeforeItIsCounted();
+    /** F2/F3: a Kill only the input thread took (the slow path dropped it)
+     *  is finished by the keeper: the chip says KILL PENDING meanwhile, and
+     *  after a fresh standby the hazards fire again. */
+    void anInputKillIsAlwaysFinished();
+    /* The fourth review's nits. */
+    /** N2: a Kill left pending (its finish lost) is finished when another
+     *  show opens, never carried into it. */
+    void anotherShowFinishesAPendingKill();
+    /** N2: a list-of-two gate (FaderGate::also) is shut while a Kill is
+     *  pending and open again once finished. */
+    void aListGateHonoursTheKillCounters();
+    /** N3: the input thread's Kill of a desk arm is logged as one line,
+     *  saying what was armed. */
+    void anInputKillOfTheDeskArmIsLoggedOnce();
     /* The safety review of 510df4ba3 (each fails there). */
     /** B1: after a let-go, a lapse or a change of spotters, the gate reads
      *  closed even to an output thread that read "held" just before. */
