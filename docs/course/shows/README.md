@@ -23,6 +23,12 @@
 | `lesson-3-9-start.qlcc` · `lesson-3-9-finish.qlcc` | 3.9: 3.8's finish with three faults in the start (Slow Dance doesn't Block, the Lanterns master at 0, a hit *Spare* no button fires); the finish has them mended (Block on, master full, *Spare* accepted with a note in Show Review). |
 | `classroom-eos.asc` | Lesson 3.10: a small Eos show in USITT ASCII, written by hand for the course (not a real production): ten dimmer channels — front, back, a cyc, specials, and house, work, relay and backstage circuits, one labelled so the import guesses it wrong — a cue list of four cues and one sub. |
 
+Two finishes show the split: **2.7** is *scripted* (cues and sub-cues in
+the Show Tree), **2.6** is *improvised* (hits on a Virtual Console page, the
+busking path). Both light the same fixtures, so the footer says **Busking
+over cue N** while a busk look lights what the running cue lights
+([Busking or cued](../../features/build.md#busking-or-cued)).
+
 Each lesson starts from the one before's finish, so a student who missed
 a lesson starts the next one from its own start file.
 

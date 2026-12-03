@@ -491,6 +491,63 @@ static void vc02(ReviewContext &ctx, QList<ReviewFinding> &out)
 }
 
 /****************************************************************************
+ * VC-13 A busk function and a cue fight over the same fixtures
+ ****************************************************************************/
+
+static void vc13(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    const VcIndex &vc = ctx.vc();
+    if (!vc.available)
+        return;
+    ShowTreeController *st = ctx.doc()->showTree();
+    // Build's functions on a button, matrix or playback slider: the busking
+    // path. A list's own chaser is the cued path; a hidden one is the tree's.
+    QSet<quint32> own;
+    for (const Production &p : st->productions())
+        for (const CueList &l : p.lists)
+            if (l.chaser != kInvalid)
+                own.insert(l.chaser);
+    QHash<quint32, int> widgetOf;
+    QSet<quint32> busk;
+    for (int i = 0; i < vc.widgets.count(); ++i)
+        for (quint32 fid : vc.widgets.at(i).allFunctions())
+        {
+            Function *f = ctx.doc()->function(fid);
+            if (f == nullptr || !f->isVisible() || own.contains(fid)
+                || st->lookOfFunction(fid) != kInvalid)     // a hit is the tree's, not Build's
+                continue;
+            busk.insert(fid);
+            if (!widgetOf.contains(fid))
+                widgetOf.insert(fid, i);
+        }
+    for (const ShowTreeController::BuskFight &f : st->buskFights(busk))
+    {
+        const CueList *list = st->cueList(f.listId);
+        const Cue *cue = list != nullptr ? list->cue(f.cueId) : nullptr;
+        if (list == nullptr || cue == nullptr)
+            continue;
+        QStringList fixtures;
+        for (quint32 fid : f.fixtures.mid(0, 3))
+            fixtures << ctx.fixtureName(fid);
+        QString where = ctx.cueText(*list, list->indexOf(f.cueId));
+        if (f.cues > 1)
+            where = trn("%1 and %n more cue(s)", f.cues - 1).arg(where);
+        QByteArray fp = QByteArray::number(f.function) + '>' + QByteArray::number(f.listId);
+        for (quint32 fid : f.fixtures)
+            fp += ',' + QByteArray::number(fid);
+        out << ReviewContext::make(QStringLiteral("VC-13"), ReviewFinding::Warning,
+            tr("Busk '%1' (%2) and %3 both light %4: while the button is on, whichever "
+               "started last wins those channels. Keep the busk look off them, or park the "
+               "cue list while you busk.")
+                .arg(ctx.functionName(f.function), vc.place(widgetOf.value(f.function)), where,
+                     nameList(fixtures)),
+            { QStringLiteral("fn:%1").arg(f.function),
+              QStringLiteral("list:%1/cue:%2").arg(f.listId).arg(f.cueId) },
+            fp, QStringLiteral("cue"), QVariantList() << f.cueId);
+    }
+}
+
+/****************************************************************************
  * VC-07 Inputs from a universe with no input
  ****************************************************************************/
 
@@ -671,6 +728,11 @@ QList<ShowReview::Check> ShowReviewChecks::vcChecks()
         { QStringLiteral("VC-03"), tr("Hits nobody can fire"), S::Hits,
           tr("A hit is fired from a VC button, a key or an input. One on none of them is "
              "a look nobody can call."), vc03 },
+        { QStringLiteral("VC-13"), tr("A busk look and a cue on the same fixtures"), S::Hits,
+          tr("Build is for improvising, the Show Tree for what is scripted; both can light the "
+             "same fixtures, and then the one that started last wins. A scene, chaser or effect "
+             "on a button that lights what a cue lights is that fight: the cue list is not "
+             "stopped, and nothing is blocked."), vc13 },
         { QStringLiteral("VC-04"), tr("Buttons with no function"), S::Hits,
           tr("A button, matrix or playback slider with no function (or a deleted one), a level "
              "slider on deleted fixtures, a Cue List on a deleted list: the widget is there and "

@@ -86,6 +86,7 @@ private slots:
      *  Hold at end, Blind...), hidden when nothing does; a click lets go of
      *  all of it */
     void oneChipListsAndClearsOverrides();
+    void buskOverCueIsSaidAndParkable();
     /** ...Highlight and Focus mode too: listed while they hold the rig, and
      *  the one click lets go of them as well */
     void theOverridesChipLetsGoOfHighlightAndFocusMode();

@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include <QDir>
 #include <QTabWidget>
 #include <QTabBar>
 #include <QToolBar>
@@ -1161,6 +1162,108 @@ void MainBar_Test::oneChipListsAndClearsOverrides()
     QVERIFY(!doc->lastLook()->isActive());
     QVERIFY(!doc->inputOutputMap()->outputInhibited());
     QVERIFY(m_app->activeOverrides().isEmpty());
+    QTRY_VERIFY(chip->isHidden());
+}
+
+/* Busk vs cued (Q401): a Build scene running over the cue list's running cue,
+   on the same fixtures, says so in the one override chip and offers to park
+   the list -- and nothing is blocked either way. */
+void MainBar_Test::buskOverCueIsSaidAndParkable()
+{
+    Doc *doc = m_app->doc();
+    QToolButton *chip = m_app->m_statusOverridesChip;
+    removeAddedFunctionsAndFixtures();                  // an earlier case's dimmer holds the address
+    quint32 fid = Fixture::invalidId();
+    const quint32 sceneId = addDimmerScene(&fid);
+    QVERIFY(sceneId != Function::invalidId());
+    FixtureGroup *grp = new FixtureGroup(doc);
+    grp->setName("Busk group");
+    doc->addFixtureGroup(grp);
+    grp->assignFixture(fid);
+    QLCPalette *dim = new QLCPalette(QLCPalette::Dimmer, doc);
+    dim->setName("Busk 200");
+    dim->setValue(200);
+    doc->addPalette(dim);
+    ShowTreeController *st = doc->showTree();
+    const quint32 prod = st->addProduction("Busk P");
+    const quint32 list = st->addCueList(prod, "Busk L");
+    const quint32 cue = st->addCue(list, -1, "Chorus");
+    ShowTree::Target t;
+    t.groups << grp->id();
+    st->setLayerLook(cue, st->addLayer(cue, t), st->lookForPalette(dim->id()));
+    Chaser *chaser = qobject_cast<Chaser *>(doc->function(st->cueList(list)->chaser));
+    QVERIFY(chaser != nullptr);
+    doc->setMode(Doc::Operate);
+    const auto backToDesign = qScopeGuard([doc, this]() {
+        doc->masterTimer()->stopAllFunctions();
+        doc->setMode(Doc::Design);
+        removeAddedFunctionsAndFixtures();
+    });
+    ChaserAction action;
+    action.m_action = ChaserNextStep;
+    action.m_stepIndex = -1;
+    action.m_masterIntensity = 1.0;
+    action.m_stepIntensity = 1.0;
+    action.m_fadeMode = Chaser::FromFunction;
+    chaser->setAction(action);
+    chaser->start(doc->masterTimer(), FunctionParent::master());
+    QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(list), cue, 3000);
+
+    // The cue plays alone: nothing overrides it.
+    QVERIFY(m_app->buskOverCueText().isEmpty());
+    QVERIFY(m_app->activeOverrides().isEmpty());
+
+    // A busk scene on the same fixture: the chip says which cue it is over.
+    Function *busk = doc->function(sceneId);
+    busk->start(doc->masterTimer(), FunctionParent::master());
+    QTRY_VERIFY_WITH_TIMEOUT(busk->isRunning(), 3000);  // never blocked
+    quint32 over = 0;
+    QVERIFY2(m_app->buskOverCueText(&over).contains("Chorus"), qPrintable(m_app->buskOverCueText()));
+    QCOMPARE(over, list);
+    QVERIFY(m_app->activeOverrides().join(",").contains("Busking over cue"));
+    QTRY_VERIFY(!chip->isHidden());
+    QTRY_VERIFY2(chip->text().contains("Busking"), qPrintable(chip->text()));
+    QTRY_VERIFY2(chip->text().contains("Park or Clear"), qPrintable(chip->text()));   // Park is on the label
+    QVERIFY2(chip->toolTip().contains("park the cue list"), qPrintable(chip->toolTip()));
+
+    // Readable at 1024x640 too (UX-36): text, not an icon -- and the shots.
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+        QDir().mkpath(shots);
+    {
+        const QSize before = m_app->size();
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            m_app->resize(sz);
+            QTest::qWait(300);
+            QTRY_VERIFY2(chip->isVisible() && chip->width() > 40 && chip->text().contains("Busking")
+                         && chip->text().contains("Park"),
+                         qPrintable(QStringLiteral("%1x%2: '%3' %4 px").arg(sz.width()).arg(sz.height())
+                                    .arg(chip->text()).arg(chip->width())));
+            if (shots.isEmpty())
+                continue;
+            QVERIFY(m_app->statusBar()->grab().save(QStringLiteral("%1/busk-footer-%2x%3.png").arg(shots).arg(sz.width()).arg(sz.height())));
+        }
+        m_app->resize(before);
+    }
+
+    // The click offers both, and nothing happens until one is picked.
+    chip->click();
+    QMenu *menu = m_app->findChild<QMenu *>("overridesMenu");
+    QVERIFY(menu != nullptr);
+    QStringList items;
+    for (QAction *a : menu->actions())
+        items << a->text();
+    QCOMPARE(items, QStringList() << "Park Cue List" << "Clear Overrides");
+    QVERIFY(chaser->isRunning() && busk->isRunning());
+    QAction *parkAction = menu->actions().first();
+    QVERIFY(!parkAction->toolTip().isEmpty());
+    // Park: the list stops, the busk look stays, the chip goes.
+    parkAction->trigger();
+    menu->close();
+    QTRY_VERIFY_WITH_TIMEOUT(!chaser->isRunning(), 3000);   // the master timer stops it on its tick
+    QVERIFY(busk->isRunning());
+    QTRY_VERIFY(m_app->buskOverCueText().isEmpty());
     QTRY_VERIFY(chip->isHidden());
 }
 

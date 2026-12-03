@@ -21,6 +21,29 @@ page back), a palette opens in the Look Editor. **Window ▸ Build** from the
 qlcconsole view switches to Everything and says so. This guide describes
 the Build tab itself.
 
+## Busking or cued
+
+Two ways to put light on the stage, and they share the same groups and
+palettes:
+
+- **Scripted: the Show Tree.** A cue in a list, GOne in order, the same
+  every night. If you can write it down before the show, it is a cue.
+- **Improvised: Build.** A scene, chaser or effect on a board page or a
+  Virtual Console button, fired by hand on the night. If you can't know
+  when it will happen, it is a busk look.
+
+Why keep them apart: a cue list and a button don't know about each other.
+If both light the same fixtures, the one started last wins the channel, and
+the stage depends on what you pressed when.
+
+The app guides, it never fences. While a busk look lights what the running
+cue lights, the footer's Overrides chip says **Busking over cue 2.5**, and
+clicking it offers **Park Cue List** (stop the list, keep the
+look). Show Review's **VC-13** warns before the show: which busk look, which
+cue, which fixtures; **Go There** opens the cue. Light different fixtures
+with the busk look, or park the list when you busk, and the warning is
+gone. Nothing is blocked either way.
+
 ## Why
 
 Stock QLC+ builds a Scene by setting raw per-channel DMX values, fixture by

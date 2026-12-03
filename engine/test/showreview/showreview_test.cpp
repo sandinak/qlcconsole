@@ -2133,6 +2133,66 @@ void ShowReview_Test::vc02()
     QVERIFY(quiet("VC-02"));
 }
 
+/* Busk vs cued (Q401): a scene on a board button that lights what a cue
+   lights is a fight; guided with a warning, never fenced. */
+void ShowReview_Test::vc13()
+{
+    Fixture *a = par("Par 1", 0);
+    Fixture *b = par("Par 2", 10);
+    FixtureGroup *g = group("Front", { a });
+    QLCPalette *red = colour(Qt::red);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 pid = st->addProduction("Show");
+    const quint32 lid = st->addCueList(pid, "Main");
+    const quint32 cue = st->addCue(lid, -1, "Verse");
+    Target t;
+    t.groups = { g->id() };
+    Look look;
+    look.key = KeyColour;
+    look.palettes = { red->id() };
+    QVERIFY(st->setLayerLook(cue, st->addLayer(cue, t), look));
+
+    Scene *busk = new Scene(m_doc);
+    busk->setName("Strobe wash");
+    busk->setValue(SceneValue(a->id(), 0, 255));
+    m_doc->addFunction(busk);
+    Scene *other = new Scene(m_doc);
+    other->setName("Back wash");
+    other->setValue(SceneValue(b->id(), 0, 255));
+    m_doc->addFunction(other);
+
+    QVERIFY(quiet("VC-13"));                // no Virtual Console to ask
+    console(button(1, "Strobe", QString::number(other->id())));
+    QVERIFY(quiet("VC-13"));                // other fixtures: no fight
+    console(button(1, "Strobe", QString::number(busk->id())));
+    QVERIFY(fires("VC-13"));
+    const ReviewFinding f = findings("VC-13").first();
+    QCOMPARE(f.severity, ReviewFinding::Warning);
+    QVERIFY2(f.message.contains("Strobe wash") && f.message.contains("Par 1")
+             && f.message.contains("Verse"), qPrintable(f.message));
+    QCOMPARE(f.jump, QStringLiteral("cue"));
+    QCOMPARE(f.jumpData, QVariantList() << cue);
+    QCOMPARE(ShowReview::fixKind(f), ReviewFinding::GoThere);
+    QVERIFY(!f.howToFix.isEmpty() || ShowReview::hasHowToFix("VC-13"));
+    // It is a warning to read, not a block: it can be accepted like any other.
+    QVERIFY(f.severity != ReviewFinding::Blocker);
+    // A chaser of the busk scene on a button is busking too.
+    Chaser *chaser = new Chaser(m_doc);
+    chaser->setName("Cue list chaser");
+    m_doc->addFunction(chaser);
+    ChaserStep step(busk->id());
+    chaser->addStep(step);
+    console(button(1, "Strobe", QString::number(chaser->id())));
+    QVERIFY(fires("VC-13"));
+    // A hit is the tree's own (VC-01/02 read it), not a Build busk look.
+    const quint32 hit = st->addLook(pid, "Stab");
+    QVERIFY(st->setLayerLook(hit, st->addLayer(hit, t), look));
+    console(button(1, "Stab", QString::number(st->lookFunction(hit))).replace(
+        "<Function ID=\"" + QString::number(st->lookFunction(hit)) + "\"/>",
+        QStringLiteral("<Function ID=\"%1\" Hit=\"%2\"/>").arg(st->lookFunction(hit)).arg(hit)));
+    QVERIFY(quiet("VC-13"));
+}
+
 void ShowReview_Test::vc07()
 {
     console(button(1, "Strobe", "1", QString(), inputOf(1, 35))

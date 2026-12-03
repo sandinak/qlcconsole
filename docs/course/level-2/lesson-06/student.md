@@ -66,6 +66,16 @@ When would you fire each one?
 **Stuck?** The button does nothing: click **Operate** first. Can't save:
 go back to **Design**. No **+ Hit**: right-click a row in the tree.
 
+## Scripted or improvised
+
+The cue list is for what you can write down before the show: the
+same cues, in order, every night. Hits and board buttons are for what you
+can't: the drum hit, the soloist who goes long. Both light the same
+fixtures, and the last one started wins the channel. So the footer says
+**Busking over cue 1.0.2** while a button lights what the running cue
+lights, and click it to **Park Cue List**. Nothing stops you:
+it only tells you who has the lights.
+
 ## A hit for one moment
 
 A sting that only makes sense in the chorus shouldn't fire in the

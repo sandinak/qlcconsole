@@ -47,6 +47,14 @@ them is on. Click it to let go of all of them at once (Quick focus asks
 first if it has unsaved offsets). If the rig looks wrong and you don't
 know why, look there first.
 
+**Busking over cue 2.5** joins the list when a scene, chaser or effect you
+started from Build or a Virtual Console button is lighting fixtures the
+running cue lights: whichever started last wins those channels, and the
+chip says which cue it is over. The chip then reads **· Park or Clear**: click it for **Park Cue List**
+to stop the list and keep the busk look. Nothing is blocked, and the chip
+goes when the two no longer share a fixture. See
+[Busking or cued](build.md#busking-or-cued).
+
 ## The footer, chip by chip
 
 The footer is the one place that says whether the show is safe to run and

@@ -15,6 +15,19 @@ nav_order: 1
 
 **Builds on:** Lessons [0.6](../../level-0/lesson-06/teacher-guide.md), [0.7](../../level-0/lesson-07/teacher-guide.md) (the hit cards over a vamp), and Lesson [1.5](../../level-1/lesson-05/teacher-guide.md) (Operate and the Run tab). Open with the handout's *Why this matters* before any clicks.
 
+## Scripted or improvised
+
+Say it once, with the two finish shows side by side: `lesson-2-7-finish.qlcc`
+is *scripted* (the chorus as cues and sub-cues, GOne in order, so it goes
+in the **Show Tree**); `lesson-2-6-finish.qlcc` is *improvised* (three
+hits on a Virtual Console page, fired on the night, so they live under
+**Hits** and **Build**). Why it matters: both light the same fixtures, and
+the one started last wins. In Operate the footer's amber chip says
+**Busking over cue N** while a busk look lights what the running cue
+lights; click it for **Park Cue List**. Show Review's VC-13 warns
+about the same before the show. Nothing is blocked: ask the class which
+they would choose for the drum hit, and which for the chorus.
+
 ## Objectives
 
 Students can:

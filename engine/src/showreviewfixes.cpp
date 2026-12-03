@@ -106,6 +106,7 @@ const QHash<QString, Row> &rows()
     { "CUE-18", { F::GoThere, tr("Share the fade times with the reusable (Share Fades) so a change is made once.") } },
     { "VC-01", { F::GoThere, tr("Two hits drive the same place: give each its own place on the board, or let one win by order and mark it meant.") } },
     { "VC-02", { F::GoThere, tr("A narrow hit is overridden by a wider one: reorder them on the board, or remove the overridden one.") } },
+    { "VC-13", { F::GoThere, tr("Open the cue it fights. Light different fixtures with the busk look, or park the cue list (footer, Overrides) while you busk; nothing is blocked.") } },
     { "VC-03", { F::GoThere, tr("Give the hit a button, key or input so someone can fire it, or delete it.") } },
     { "VC-04", { F::GoThere, tr("Attach a function to the button in the board map, or delete the button.") } },
     { "VC-05", { F::GoThere, tr("Give one of the two buttons a different key in the board map.") } },
