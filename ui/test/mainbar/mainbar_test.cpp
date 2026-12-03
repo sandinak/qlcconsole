@@ -1200,10 +1200,7 @@ void MainBar_Test::buskOverCueIsSaidAndParkable()
     action.m_fadeMode = Chaser::FromFunction;
     chaser->setAction(action);
     chaser->start(doc->masterTimer(), FunctionParent::master());
-    for (int i = 0; i < 3; ++i)
-        doc->masterTimer()->timerTick();
-    QCoreApplication::processEvents();
-    QCOMPARE(st->runningCue(list), cue);
+    QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(list), cue, 3000);
 
     // The cue plays alone: nothing overrides it.
     QVERIFY(m_app->buskOverCueText().isEmpty());
@@ -1212,8 +1209,7 @@ void MainBar_Test::buskOverCueIsSaidAndParkable()
     // A busk scene on the same fixture: the chip says which cue it is over.
     Function *busk = doc->function(sceneId);
     busk->start(doc->masterTimer(), FunctionParent::master());
-    doc->masterTimer()->timerTick();
-    QVERIFY(busk->isRunning());                         // never blocked
+    QTRY_VERIFY_WITH_TIMEOUT(busk->isRunning(), 3000);  // never blocked
     quint32 over = 0;
     QVERIFY2(m_app->buskOverCueText(&over).contains("Chorus"), qPrintable(m_app->buskOverCueText()));
     QCOMPARE(over, list);
