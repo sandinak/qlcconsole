@@ -23,6 +23,7 @@
 
 #include "showfunction_test.h"
 #include "showfunction.h"
+#include "show.h"
 
 void ShowFunction_Test::defaults()
 {
@@ -122,6 +123,82 @@ void ShowFunction_Test::save()
     QVERIFY(xmlReader.attributes().value("Duration").toString() == "778899");
     QVERIFY(xmlReader.attributes().value("Color").toString() == "#ff0000");
     QVERIFY(xmlReader.attributes().value("Locked").toString() == "1");
+}
+
+void ShowFunction_Test::aSongsTempoIsSavedWithTheItem()
+{
+    auto roundTrip = [](const ShowFunction &sf, ShowFunction &out, QString *xml)
+    {
+        QBuffer buffer;
+        buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+        QXmlStreamWriter w(&buffer);
+        sf.saveXML(&w);
+        w.setDevice(NULL);
+        buffer.close();
+        *xml = QString::fromUtf8(buffer.data());
+        buffer.open(QIODevice::ReadOnly | QIODevice::Text);
+        QXmlStreamReader r(&buffer);
+        r.readNextStartElement();
+        return out.loadXML(r);
+    };
+
+    ShowFunction plain(1);
+    plain.setFunctionID(5);
+    plain.setStartTime(0);
+    QCOMPARE(plain.tempoSource(), ShowFunction::TempoUnknown);
+    QVERIFY(!plain.hasTempo());
+    QString xml;
+    ShowFunction back0(2);
+    QVERIFY(roundTrip(plain, back0, &xml));
+    QVERIFY(!xml.contains("Tempo"));                     // never looked at: nothing saved
+
+    ShowFunction song(3);
+    song.setFunctionID(5);
+    song.setStartTime(10000);
+    song.setDuration(60000);
+    song.setTempo(127.996, 370, ShowFunction::TempoDetected);
+    QCOMPARE(song.tempoBpm(), 128.0);                      // two decimals
+    QVERIFY(song.hasTempo());
+    ShowFunction back(4);
+    QVERIFY(roundTrip(song, back, &xml));
+    QVERIFY2(xml.contains("Tempo=\"128.00\"") && xml.contains("Downbeat=\"370\"")
+             && xml.contains("TempoSource=\"Detected\""), qPrintable(xml));
+    QCOMPARE(back.tempoBpm(), 128.0);
+    QCOMPARE(back.downbeatMs(), 370);
+    QCOMPARE(back.tempoSource(), ShowFunction::TempoDetected);
+
+    song.setTempo(92.5, -120, ShowFunction::TempoManual);
+    QVERIFY(roundTrip(song, back, &xml));
+    QCOMPARE(back.tempoBpm(), 92.5);
+    QCOMPARE(back.downbeatMs(), -120);
+    QCOMPARE(back.tempoSource(), ShowFunction::TempoManual);
+
+    ShowFunction none(5);
+    none.setTempo(0, 0, ShowFunction::TempoNone);           // looked at, no steady tempo
+    QVERIFY(roundTrip(none, back, &xml));
+    QCOMPARE(back.tempoSource(), ShowFunction::TempoNone);
+    QVERIFY(!back.hasTempo());
+
+    ShowFunction copy(6);
+    copy.copyTempoFrom(&song);
+    QCOMPARE(copy.tempoBpm(), 92.5);
+    QCOMPARE(copy.tempoSource(), ShowFunction::TempoManual);
+
+    // The songs with a tempo, by start; an overlap ends the earlier one.
+    ShowFunction later(7);
+    later.setStartTime(40000);
+    later.setDuration(30000);
+    later.setTempo(140, 0, ShowFunction::TempoDetected);
+    const QList<ShowSongTempo> songs = Show::songTemposOf({ &later, &none, &song, &plain });
+    QCOMPARE(songs.count(), 2);
+    QCOMPARE(songs[0].start, 10000u);
+    QCOMPARE(songs[0].end, 40000u);
+    QCOMPARE(songs[0].originMs, 9880.0);
+    QCOMPARE(songs[1].bpm, 140.0);
+    QVERIFY(Show::songTempoAt(songs, 9999) == NULL);
+    QCOMPARE(Show::songTempoAt(songs, 39999)->bpm, 92.5);
+    QCOMPARE(Show::songTempoAt(songs, 40000)->bpm, 140.0);
+    QVERIFY(Show::songTempoAt(songs, 70000) == NULL);
 }
 
 QTEST_APPLESS_MAIN(ShowFunction_Test)

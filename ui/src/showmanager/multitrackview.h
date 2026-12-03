@@ -175,6 +175,8 @@ public:
     /** All currently-selected Show items (multi-select via Shift-click or
      *  rubber-band). */
     QList<ShowItem *> selectedItems() const;
+    /** Every item on the timeline */
+    QList<ShowItem *> getItems() const { return m_items; }
 
     /** DAW-style push: after an item is added/moved/resized, remove any
      *  overlaps on its track by butting the anchor after earlier items and
@@ -208,6 +210,31 @@ public:
     void setBPMValue(int value);
 
     void setSnapToGrid(bool enable);
+    bool snapToGrid() const { return m_snapToGrid; }
+
+    /** What snapping puts items on (with Snap to grid on): a bar, a beat,
+     *  half or a quarter of one, of the tempo where the item lands */
+    enum SnapDivision { SnapBar = 0, SnapBeat, SnapHalf, SnapQuarter };
+    void setSnapDivision(SnapDivision division);
+    SnapDivision snapDivision() const { return m_snapDivision; }
+
+    /** The beat grid at @p ms: a beat's length and where beat 0 falls (ms),
+     *  and the beats in a bar. Inside a song with its own tempo (in a BPM
+     *  division) the song's, else the show's division (Time: a beat is
+     *  the ruler's half second mark at this zoom, a bar the labelled one). */
+    void beatGridAt(quint32 ms, double *beatMs, double *originMs, int *beatsPerBar) const;
+
+    /** @p ms on the nearest line of the snap division there (whatever the
+     *  toggle and Shift) */
+    quint32 snapToDivision(quint32 ms) const;
+
+    /** Shift held down: an edit is not snapped (Shift-drag, Shift-click) */
+    static bool snapBypassed();
+
+    /** The songs with their own tempo, from the audio items on the
+     *  timeline (ShowFunction::hasTempo); the ruler and grid follow them */
+    void refreshSongTempos();
+    const QList<ShowSongTempo> &songTempos() const { return m_songTempos; }
 
     /*********************************************************************
      * Cursor
@@ -285,6 +312,8 @@ private:
     QList <TrackItem *> m_tracks;
     QList <ShowItem *>m_items;
     bool m_snapToGrid;
+    SnapDivision m_snapDivision = SnapBeat;
+    QList<ShowSongTempo> m_songTempos;
     /** Master editable gate (false = timeline read-only) */
     bool m_editable;
     /** Size to actual track count instead of the 600px/6-row minimum. */
@@ -401,6 +430,11 @@ protected slots:
     void slotAnimatePlayhead();
 
 signals:
+    /** The songs' tempos changed (refreshSongTempos) */
+    void songTemposChanged();
+    /** An audio item's Song Tempo… was chosen */
+    void songTempoRequested(AudioItem *item);
+
     /** Shift-drag on the time ruler: the cycle from @p startMs to @p endMs. */
     void cycleRangeDragged(quint32 startMs, quint32 endMs);
 

@@ -294,6 +294,8 @@ add_library(${module_name}
     showmanager/audioitem.cpp showmanager/audioitem.h
     showmanager/timelinefiledrop.cpp showmanager/timelinefiledrop.h
     showmanager/waveformpeaks.cpp showmanager/waveformpeaks.h
+    showmanager/tempodetect.cpp showmanager/tempodetect.h
+    showmanager/songtempodialog.cpp showmanager/songtempodialog.h
     showmanager/collectionitem.cpp showmanager/collectionitem.h
     showmanager/efxitem.cpp showmanager/efxitem.h
     showmanager/headeritems.cpp showmanager/headeritems.h

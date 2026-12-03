@@ -298,8 +298,25 @@ private:
     int transportBpm() const;
     int beatsPerBar() const;
     double beatMs() const { return 60000.0 / double(qMax(1, transportBpm())); }
-    /** The position display's text for @p ms: bar.beat with a tempo, else time */
+    /** The song with its own tempo under @p ms (an audio item's, Q400),
+     *  else null: the show's tempo */
+    const ShowSongTempo *songAt(quint32 ms) const;
+    /** A beat's length at @p ms: the song's there, else the show's */
+    double beatMsAt(quint32 ms) const;
+    /** The beat number at @p ms (beat 0: the song's first downbeat, or the
+     *  show's start) */
+    qint64 beatIndexAt(quint32 ms) const;
+    /** The position display's text for @p ms: bar.beat with a tempo, else
+     *  time. Inside a song with its own tempo its bars, counted from its
+     *  first downbeat (the lead-in reads 0.x). */
     QString positionText(quint32 ms) const;
+    /** Song Tempo... of an audio item: the tempo dialog, one Undo step */
+    void editSongTempo(AudioItem *item);
+    /** Find the tempo of the audio items just placed for @p functions */
+    void detectSongTempos(const QList<quint32> &functions);
+    /** The snap menu on the transport bar: Bar, Beat, 1/2, 1/4, Off */
+    QComboBox *m_snapCombo = nullptr;
+    void slotSnapChosen(int index);
     /** The cycle to the show, the ruler and the buttons */
     void applyCycle();
     /** A usable cycle around the playhead when none is set: the section under
@@ -338,6 +355,7 @@ private:
     quint32 m_cycleEnd = 0;
     QPointer<Show> m_cycleShow; //!< the show the cycle was handed to
     qint64 m_lastBeat = -1;     //!< the metronome's last beat
+    qint64 m_lastBeatSong = -1; //!< ... and the song it was in (its start; -1 the show)
 
 protected slots:
     void slotGoToStart();
@@ -488,6 +506,9 @@ private:
         quint32 duration;
         QColor  color;
         bool    locked;
+        double  tempoBpm;
+        qint32  downbeatMs;
+        int     tempoSource;
     };
     /** One track's identity + its placed functions. */
     struct TrackSnapshot

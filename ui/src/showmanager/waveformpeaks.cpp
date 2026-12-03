@@ -55,8 +55,7 @@ int WaveformPeaks::maxAt(int channel, int bucket) const
     return m_max[channel].at(bucket);
 }
 
-/** One sample as a signed 16 bit value */
-static int sample16(const char *p, AudioFormat fmt)
+int WaveformPeaks::sample16(const char *p, AudioFormat fmt)
 {
     switch (fmt)
     {

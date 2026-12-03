@@ -55,6 +55,7 @@ From left to right, in the centre cluster after the position display:
 | A / B | Set the cycle's start / end at the playhead. **Shift-drag on the time ruler** sets both and turns the cycle on. The cycle shows as a band on the ruler. | |
 | Count-in | None, 1, 2 or 4 bars of clicks at the show's tempo before Play rolls; the position counts them in. A press of Stop during the count-in cancels it. | |
 | Click | Metronome: a click on every beat while playing (the first beat of a bar is higher). | |
+| Snap | Bar, Beat, 1/2, 1/4 or Off (`transportSnap`; was the toolbar's Snap to Grid button, Cmd+G kept): what a dragged or dropped item lands on, at the tempo where it lands. Shift-drag (or Shift held at a drop) places freely. | Cmd+G |
 | Time division, BPM | As before: the time signature and the tempo, editable. The BPM field is now editable at Time too, for the count-in and click. | |
 
 Not built:
@@ -63,7 +64,9 @@ Not built:
   items), so there is no record button. If capture-to-timeline is built, a
   record button belongs here.
 - **Key** (the musical key in Logic's display): the show has no key.
-- **Tempo "KEEP"** (Logic's tempo detection): the show has one tempo.
+- **Tempo "KEEP"** (Logic's tempo detection) as Logic has it: there is no
+  tempo map to edit. Instead each song (an audio item) has its own tempo
+  and first downbeat, found in its audio (board Q400, below).
 
 ## How it works
 
@@ -81,6 +84,31 @@ Not built:
   Under the offscreen test platform no sound device is opened; the clicks
   are counted (`TransportClick::count()`) and the position display shows
   them.
+
+## A song's own tempo (board Q400)
+
+- `TempoDetector` (`ui/src/showmanager/tempodetect.*`, our own code, no
+  library): an onset envelope at 200 frames a second from the decoded mono
+  mix (four one-pole bands, each band's log power rising over the highest
+  of its last four frames), the tempo by autocorrelation over 50..220 BPM
+  under a log-normal prior around 120, refined by folding the whole song at
+  each candidate period (a hundredth of a frame), a twice-as-fast check
+  (off-beats as strong as the beats), steadiness as the share of strong
+  onsets within 30 ms of a beat (under 0.45: no steady tempo), the first
+  downbeat at the first strong onset, moved to a clearly louder bar
+  position. `TempoService` runs it on the global thread pool, once per file
+  (path, size, date) per session; never on the GUI thread, never near DMX.
+- Kept on the `ShowFunction` (`Tempo`, `Downbeat`, `TempoSource` =
+  None/Detected/Manual attributes), so copies, duplicates and Undo carry it.
+  A Manual one is never replaced by a detection that was not asked for.
+- `Show::songTemposOf()` gives the songs (start, end, BPM, the downbeat in
+  show time); `MultiTrackView` keeps them for the ruler, grid and snap
+  (`ShowHeaderItem::forEachGridLine`), `ShowManager` for the position, the
+  count-in, the click and the cycle's four bars.
+- Detection runs when audio is added (toolbar, Cmd+A, drop from Finder);
+  an existing clip is looked at on demand (Song Tempo... ▸ Find in the
+  Audio). Real recordings are not in the gate: synthesised click tracks
+  and beats are (`ui/test/tempodetect`).
 
 ## Tests
 

@@ -22,6 +22,8 @@
 #include "showitem.h"
 #include "headeritems.h"
 #include "transportclick.h"
+#include "songtempodialog.h"
+#include "audioitem.h"
 #undef protected
 #undef private
 
@@ -58,6 +60,7 @@
 #include "functionstreewidget.h"
 #include <QTimer>
 #include <QToolButton>
+#include <QDoubleSpinBox>
 #include <QContextMenuEvent>
 #include <QScrollBar>
 #include <QSignalSpy>
@@ -1236,11 +1239,306 @@ void ShowManager_Test::shootsTheTransportBar()
         for (QWidget *w : QList<QWidget *>{ m_manager->m_goStartButton, m_manager->m_playStopButton,
                                             m_manager->m_cycleButton, m_manager->m_cycleAButton,
                                             m_manager->m_cycleBButton, m_manager->m_countInCombo,
-                                            m_manager->m_clickButton })
+                                            m_manager->m_clickButton, m_manager->m_snapCombo })
             QVERIFY2(w->isVisible() && w->width() > 0, qPrintable(tag + " " + w->objectName()));
         QVERIFY(m_manager->grab().save(QDir(dir).filePath(QString("transport-bar-%1.png").arg(tag))));
     }
     m_manager->hide();
+}
+
+/* The audio item of the "Music" track addSong() made */
+static ShowFunction *songItemOf(Show *show)
+{
+    foreach (Track *t, show->tracks())
+        if (t->name() == QLatin1String("Music") && t->showFunctions().isEmpty() == false)
+            return t->showFunctions().first();
+    return nullptr;
+}
+
+static AudioItem *audioItemOf(MultiTrackView *view)
+{
+    foreach (ShowItem *i, view->getItems())
+        if (AudioItem *a = qobject_cast<AudioItem *>(i))
+            return a;
+    return nullptr;
+}
+
+void ShowManager_Test::aSongCountsBarsInItsOwnTempo()
+{
+    addSong(10000, 60000);
+    m_show->setTimeDivision(Show::BPM_4_4, 120);          // the show: a beat every 500 ms
+    m_manager->updateMultiTrackView();
+    ShowFunction *sf = songItemOf(m_show);
+    QVERIFY(sf != nullptr);
+    sf->setTempo(100, 370, ShowFunction::TempoDetected);  // the song: 600 ms, bar 1 at 10.37 s
+    QCOMPARE(m_manager->m_showview->songTempos().count(), 1);
+    AudioItem *au = audioItemOf(m_manager->m_showview);
+    QVERIFY(au != nullptr);
+    QCOMPARE(au->tempoText(), QStringLiteral("100 BPM"));
+
+    QLabel *pos = m_manager->m_timeLabel;
+    m_manager->slotUpdateTime(9000);                      // before the song: beat 18 of the show
+    QCOMPARE(pos->text(), QStringLiteral("5.3"));
+    m_manager->slotUpdateTime(10370);                     // the song's first downbeat
+    QCOMPARE(pos->text(), QStringLiteral("1.1"));
+    m_manager->slotUpdateTime(10370 + 5 * 600 + 10);      // its beat 5: bar 2, beat 2
+    QCOMPARE(pos->text(), QStringLiteral("2.2"));
+    m_manager->slotUpdateTime(10100);                     // the lead-in: the beat before bar 1
+    QCOMPARE(pos->text(), QStringLiteral("0.4"));
+    m_manager->slotUpdateTime(71000);                     // after it: the show's beat 142
+    QCOMPARE(pos->text(), QStringLiteral("36.3"));
+
+    // The count-in runs at the tempo where Play rolls from.
+    m_manager->m_countInCombo->setCurrentIndex(m_manager->m_countInCombo->findData(1));
+    m_manager->m_showview->moveCursor(20000);
+    m_manager->slotPlayStop();
+    QVERIFY(m_manager->countingIn());
+    QCOMPARE(m_manager->m_countInTimer->interval(), 600);
+    m_manager->slotPlayStop();                            // a Stop cancels it
+    QVERIFY(!m_manager->countingIn());
+    m_manager->m_showview->moveCursor(5000);
+    m_manager->slotPlayStop();
+    QCOMPARE(m_manager->m_countInTimer->interval(), 500);
+    m_manager->slotPlayStop();
+    QVERIFY(!m_manager->countingIn());
+
+    // The cycle's default four bars are the song's.
+    m_manager->m_cycleStart = m_manager->m_cycleEnd = 0;
+    m_manager->m_showview->moveCursor(20000);
+    m_manager->slotSetCycleA();
+    QCOMPARE(m_manager->m_cycleEnd - m_manager->m_cycleStart, 16u * 600);
+
+    // A song with no steady tempo counts in the show's.
+    sf->setTempo(0, 0, ShowFunction::TempoNone);
+    QCOMPARE(au->tempoText(), QStringLiteral("No steady tempo"));
+    m_manager->slotUpdateTime(10370);
+    QCOMPARE(pos->text(), QStringLiteral("6.1"));         // the show's beat 20
+}
+
+void ShowManager_Test::theRulerFollowsTheSongsTempo()
+{
+    addSong(6000, 30000);
+    m_show->setTimeDivision(Show::BPM_4_4, 120);
+    m_manager->updateMultiTrackView();
+    ShowFunction *sf = songItemOf(m_show);
+    sf->setTempo(80, 0, ShowFunction::TempoManual);       // 750 ms a beat from 6 s
+    MultiTrackView *v = m_manager->m_showview;
+    m_manager->resize(1600, 500);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    QCoreApplication::processEvents();
+
+    const double k = v->m_header->pxPerMs();
+    const QImage img = v->viewport()->grab().toImage();
+    const int y = v->mapFromScene(QPointF(TRACK_WIDTH, 27)).y();
+    // The ruler's white marks along one row, as scene x
+    QList<double> marks;
+    int runStart = -1;
+    for (int x = 0; x <= img.width(); x++)
+    {
+        const QColor c = x < img.width() ? img.pixelColor(x, y) : QColor(Qt::black);
+        const bool bright = c.red() > 200 && c.green() > 200 && c.blue() > 200;
+        if (bright && runStart < 0)
+            runStart = x;
+        else if (!bright && runStart >= 0)
+        {
+            // a mark, where one is drawn over one pixel or two
+            marks << v->mapToScene(QPoint((runStart + x - 1) / 2, y)).x();
+            runStart = -1;
+        }
+    }
+    auto spacing = [&](double fromMs, double toMs) -> double
+    {
+        QList<double> in;
+        for (double x : marks)
+        {
+            const double ms = (x - TRACK_WIDTH) / k;
+            if (ms > fromMs && ms < toMs)
+                in << x;
+        }
+        if (in.count() < 4)
+            return -1;
+        return (in.last() - in.first()) / (in.count() - 1);
+    };
+    const double show = spacing(500, 5800);
+    const double inSong = spacing(6200, 20000);
+    QVERIFY2(qAbs(show - 500 * k) < 1.0, qPrintable(QString("show %1 px, want %2").arg(show).arg(500 * k)));
+    QVERIFY2(qAbs(inSong - 750 * k) < 1.0, qPrintable(QString("song %1 px, want %2").arg(inSong).arg(750 * k)));
+
+    // The grid lines under it are the same lines.
+    QList<qreal> lines;
+    v->m_header->forEachGridLine(6000 * k, 8900 * k, [&](qreal x, bool, int) { lines << x; });
+    QCOMPARE(lines.count(), 4);                           // 6, 6.75, 7.5, 8.25 s
+    m_manager->hide();
+}
+
+void ShowManager_Test::theSnapMenuSnapsToTheSongsBeats()
+{
+    addSong(10000, 60000);
+    m_show->setTimeDivision(Show::BPM_4_4, 120);
+    m_manager->updateMultiTrackView();
+    songItemOf(m_show)->setTempo(100, 370, ShowFunction::TempoDetected);
+    MultiTrackView *v = m_manager->m_showview;
+    QComboBox *snap = m_manager->findChild<QComboBox *>(QStringLiteral("transportSnap"));
+    QVERIFY(snap != nullptr);
+    QCOMPARE(snap->currentData().toInt(), -1);            // off, as before
+    QVERIFY(!v->snapToGrid());
+
+    auto choose = [&](int division)
+    {
+        const int i = snap->findData(division);
+        snap->setCurrentIndex(i);
+        emit snap->activated(i);
+    };
+    choose(MultiTrackView::SnapBeat);
+    QVERIFY(v->snapToGrid());
+    QVERIFY(m_manager->m_snapGridAction->isChecked());
+    QCOMPARE(v->snapToDivision(10370 + 610), 10970u);     // the song's beat
+    QCOMPARE(v->snapToDivision(5240), 5000u);             // the show's outside it
+    choose(MultiTrackView::SnapBar);
+    QCOMPARE(v->snapToDivision(10370 + 1000), 10370u);    // the song's bar 1
+    QCOMPARE(v->snapToDivision(10370 + 1300), 12770u);    // its bar 2
+    QCOMPARE(v->snapToDivision(5240), 6000u);
+    choose(MultiTrackView::SnapHalf);
+    QCOMPARE(v->snapToDivision(10370 + 280), 10670u);
+    choose(MultiTrackView::SnapQuarter);
+    QCOMPARE(v->snapToDivision(10370 + 160), 10520u);
+    choose(-1);
+    QVERIFY(!v->snapToGrid());
+    QVERIFY(!m_manager->m_snapGridAction->isChecked());
+    m_manager->m_snapGridAction->trigger();               // Cmd+G: on, at the last division
+    QVERIFY(v->snapToGrid());
+    QCOMPARE(snap->currentData().toInt(), int(MultiTrackView::SnapQuarter));
+    choose(MultiTrackView::SnapBeat);
+
+    // A dropped time: on the beat; Shift held leaves it.
+    const double msPerPx = double(v->getTimeFromPosition(TRACK_WIDTH + 200)) / 200.0;
+    const quint32 nearBeat = 10970 + quint32(3 * msPerPx);
+    QCOMPARE(v->snapTimeMs(nearBeat), 10970u);
+    QTest::keyPress(v, Qt::Key_Shift, Qt::ShiftModifier);
+    QCOMPARE(v->snapTimeMs(nearBeat), nearBeat);
+    QTest::keyRelease(v, Qt::Key_Shift, Qt::NoModifier);
+    QCOMPARE(v->snapTimeMs(nearBeat), 10970u);
+
+    // An item dragged into the song lands on its beat; Shift-dragged, where dropped.
+    ShowItem *item = nullptr;
+    foreach (ShowItem *i, v->getItems())
+        if (i->functionID() == m_sceneA)
+            item = i;
+    QVERIFY(item != nullptr);
+    auto drag = [&](quint32 toMs, Qt::KeyboardModifiers mods) -> quint32
+    {
+        item->m_pos = item->pos();
+        item->setPos(v->getPositionFromTime(toMs) + 2, item->y());
+        QGraphicsSceneMouseEvent ev(QEvent::GraphicsSceneMouseRelease);
+        ev.setModifiers(mods);
+        v->slotItemMoved(&ev, item);
+        return item->showFunction()->startTime();
+    };
+    QCOMPARE(drag(10370 + 610 * 3, Qt::NoModifier), 10370u + 1800);
+    QCOMPARE(drag(5240, Qt::NoModifier), 5000u);
+    const quint32 free = drag(5240, Qt::ShiftModifier);
+    QVERIFY2(free != 5000 && qAbs(qint64(free) - 5240) <= qint64(msPerPx) + 1, qPrintable(QString::number(free)));
+}
+
+void ShowManager_Test::aSongTempoIsOneUndoAndASetOneWins()
+{
+    addSong(0, 60000);
+    MultiTrackView *v = m_manager->m_showview;
+    AudioItem *au = audioItemOf(v);
+    QVERIFY(au != nullptr);
+    QVERIFY(au->tempoText().isEmpty());                   // never looked at
+    QVERIFY(au->tempoAction() != nullptr);
+    const int undos = m_manager->m_undoStack.count();
+
+    // Song Tempo...: 96 typed.
+    bool seen = false;
+    QTimer poll;
+    connect(&poll, &QTimer::timeout, [&]()
+    {
+        SongTempoDialog *d = qobject_cast<SongTempoDialog *>(QApplication::activeModalWidget());
+        if (d == nullptr)
+            return;
+        poll.stop();
+        seen = true;
+        d->findChild<QDoubleSpinBox *>(QStringLiteral("tempoBpm"))->setValue(96);
+        d->accept();
+    });
+    poll.start(20);
+    au->tempoAction()->trigger();
+    QVERIFY(seen);
+    ShowFunction *sf = songItemOf(m_show);
+    QCOMPARE(sf->tempoBpm(), 96.0);
+    QCOMPARE(sf->tempoSource(), ShowFunction::TempoManual);
+    au = audioItemOf(v);
+    QCOMPARE(au->tempoText(), QStringLiteral("96 BPM (set)"));
+    QCOMPARE(m_manager->m_undoStack.count(), undos + 1);
+    QVERIFY(m_manager->m_statusLabel->text().contains(QStringLiteral("96.00 BPM")));
+
+    // A detection that comes in later doesn't replace it ...
+    TempoResult found;
+    found.steady = true;
+    found.bpm = 128;
+    found.downbeatMs = 370;
+    const QString path = au->getAudio()->getSourceFileName();
+    au->m_tempoWanted = true;
+    emit TempoService::instance()->detected(path, found);
+    QCOMPARE(sf->tempoBpm(), 96.0);
+    QCOMPARE(sf->tempoSource(), ShowFunction::TempoManual);
+    QVERIFY(!au->tempoPending());
+    // ... but a detected one is, and none says so on the item.
+    sf->setTempo(90, 0, ShowFunction::TempoDetected);
+    au->m_tempoWanted = true;
+    emit TempoService::instance()->detected(path, found);
+    QCOMPARE(sf->tempoBpm(), 128.0);
+    QCOMPARE(sf->downbeatMs(), 370);
+    found.steady = false;
+    au->m_tempoWanted = true;
+    emit TempoService::instance()->detected(path, found);
+    QCOMPARE(sf->tempoSource(), ShowFunction::TempoNone);
+    QCOMPARE(au->tempoText(), QStringLiteral("No steady tempo"));
+
+    // Undo: the song as it was before Song Tempo...
+    m_manager->slotUndo();
+    sf = songItemOf(m_show);
+    QVERIFY(sf != nullptr);
+    QCOMPARE(sf->tempoSource(), ShowFunction::TempoUnknown);
+    QCOMPARE(sf->tempoBpm(), 0.0);
+}
+
+void ShowManager_Test::shootsTheSongTempo()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR unset");
+    addSong(4000, 50000);
+    m_show->setTimeDivision(Show::BPM_4_4, 120);
+    m_manager->updateMultiTrackView();
+    songItemOf(m_show)->setTempo(92, 370, ShowFunction::TempoDetected);
+    QComboBox *snap = m_manager->m_snapCombo;
+    snap->setCurrentIndex(snap->findData(int(MultiTrackView::SnapBeat)));
+    emit snap->activated(snap->currentIndex());
+    m_manager->m_showview->moveCursor(9000);
+    m_manager->slotUpdateTime(9000);
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        m_manager->resize(sz);
+        m_manager->show();
+        QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+        QCoreApplication::processEvents();
+        const QString tag = QString("%1x%2").arg(sz.width()).arg(sz.height());
+        QVERIFY2(snap->isVisible() && snap->width() > 0, qPrintable(tag));
+        QVERIFY(m_manager->grab().save(QDir(dir).filePath(QString("song-tempo-%1.png").arg(tag))));
+    }
+    m_manager->hide();
+
+    SongTempoDialog d(QStringLiteral("/no/such/song.wav"), []() -> AudioDecoder * { return nullptr; },
+                      4, 120, 4630, nullptr);
+    d.setTempo(92, 370, ShowFunction::TempoDetected);
+    d.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&d));
+    QVERIFY(d.grab().save(QDir(dir).filePath(QStringLiteral("song-tempo-dialog.png"))));
+    d.hide();
 }
 
 /* Show only (R6-8): a Show that external timecode starts -- and the

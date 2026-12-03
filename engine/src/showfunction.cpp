@@ -30,6 +30,9 @@
 #define KXMLShowFunctionDuration QStringLiteral("Duration")
 #define KXMLShowFunctionColor QStringLiteral("Color")
 #define KXMLShowFunctionLocked QStringLiteral("Locked")
+#define KXMLShowFunctionTempo QStringLiteral("Tempo")
+#define KXMLShowFunctionDownbeat QStringLiteral("Downbeat")
+#define KXMLShowFunctionTempoSource QStringLiteral("TempoSource")
 
 ShowFunction::ShowFunction(quint32 id, QObject *parent)
     : QObject(parent)
@@ -40,6 +43,9 @@ ShowFunction::ShowFunction(quint32 id, QObject *parent)
     , m_color(QColor())
     , m_locked(false)
     , m_intensityOverrideId(-1)
+    , m_tempoBpm(0)
+    , m_downbeatMs(0)
+    , m_tempoSource(TempoUnknown)
 {
 }
 
@@ -159,6 +165,36 @@ void ShowFunction::setIntensityOverrideId(int id)
 }
 
 /************************************************************************
+ * Song tempo
+ ***********************************************************************/
+
+void ShowFunction::setTempo(double bpm, qint32 downbeatMs, TempoSource source)
+{
+    if (bpm < 0 || bpm > 999)
+        bpm = 0;
+    // two decimals, as saved
+    bpm = qRound(bpm * 100.0) / 100.0;
+    if (qFuzzyCompare(bpm + 1.0, m_tempoBpm + 1.0) && downbeatMs == m_downbeatMs
+        && source == m_tempoSource)
+        return;
+    m_tempoBpm = bpm;
+    m_downbeatMs = downbeatMs;
+    m_tempoSource = source;
+    emit tempoChanged();
+}
+
+bool ShowFunction::hasTempo() const
+{
+    return m_tempoBpm > 0 && (m_tempoSource == TempoDetected || m_tempoSource == TempoManual);
+}
+
+void ShowFunction::copyTempoFrom(const ShowFunction *other)
+{
+    if (other != NULL)
+        setTempo(other->m_tempoBpm, other->m_downbeatMs, other->m_tempoSource);
+}
+
+/************************************************************************
  * Load & Save
  ***********************************************************************/
 
@@ -182,6 +218,19 @@ bool ShowFunction::loadXML(QXmlStreamReader &root)
         setColor(QColor(attrs.value(KXMLShowFunctionColor).toString()));
     if (attrs.hasAttribute(KXMLShowFunctionLocked))
         setLocked(true);
+    if (attrs.hasAttribute(KXMLShowFunctionTempoSource))
+    {
+        const QString src = attrs.value(KXMLShowFunctionTempoSource).toString();
+        TempoSource source = TempoUnknown;
+        if (src == QLatin1String("Manual"))
+            source = TempoManual;
+        else if (src == QLatin1String("Detected"))
+            source = TempoDetected;
+        else if (src == QLatin1String("None"))
+            source = TempoNone;
+        setTempo(attrs.value(KXMLShowFunctionTempo).toString().toDouble(),
+                 attrs.value(KXMLShowFunctionDownbeat).toString().toInt(), source);
+    }
 
     root.skipCurrentElement();
 
@@ -209,6 +258,16 @@ bool ShowFunction::saveXML(QXmlStreamWriter *doc, quint32 trackId) const
         doc->writeAttribute(KXMLShowFunctionColor, color().name());
     if (isLocked())
         doc->writeAttribute(KXMLShowFunctionLocked, QString::number(m_locked));
+    if (m_tempoSource != TempoUnknown)
+    {
+        static const char *const names[] = { "", "None", "Detected", "Manual" };
+        doc->writeAttribute(KXMLShowFunctionTempoSource, QString::fromLatin1(names[m_tempoSource]));
+        if (m_tempoBpm > 0)
+        {
+            doc->writeAttribute(KXMLShowFunctionTempo, QString::number(m_tempoBpm, 'f', 2));
+            doc->writeAttribute(KXMLShowFunctionDownbeat, QString::number(m_downbeatMs));
+        }
+    }
 
     doc->writeEndElement();
 

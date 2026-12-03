@@ -25,6 +25,8 @@
 #include <QAction>
 #include <QFont>
 
+#include <functional>
+
 #include "show.h"
 
 #define HEADER_HEIGHT       35
@@ -62,6 +64,21 @@ public:
     void setTimeDivisionType(Show::TimeDivision type);
     Show::TimeDivision getTimeDivisionType() const;
     void setBPMValue(int value);
+    int getBPMValue() const { return m_BPMValue; }
+
+    /** The songs with their own tempo: in a BPM division the ruler counts
+     *  each one's bars from its own downbeat at its own tempo */
+    void setSongTempos(const QList<ShowSongTempo> &songs);
+
+    /** Every grid line in item pixels @p x0..@p x1 (the ruler's and the
+     *  timeline's): @p fn(x, major, barLabel) where barLabel is 0 for a
+     *  line without one. The show's division outside the songs, each
+     *  song's own beats inside (in a BPM division). */
+    void forEachGridLine(qreal x0, qreal x1,
+                         const std::function<void(qreal, bool, int)> &fn) const;
+
+    /** Pixels per millisecond at the current scale */
+    double pxPerMs() const;
 
     int getHalfSecondWidth() const;
     float getTimeDivisionStep() const;
@@ -110,6 +127,8 @@ private:
     int m_BPMValue;
     /** The type of time division */
     Show::TimeDivision m_type;
+    /** setSongTempos() */
+    QList<ShowSongTempo> m_songs;
     /** The cycle band (setCycleBand) and a Shift-drag making one */
     qreal m_cycleX0 = 0;
     qreal m_cycleX1 = 0;

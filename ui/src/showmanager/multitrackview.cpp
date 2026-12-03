@@ -40,7 +40,9 @@
 #include <QDebug>
 #include <QFileInfo>
 #include <QUrl>
+#include <QGuiApplication>
 #include <algorithm>
+#include <cmath>
 
 #include "showitem.h"
 #include "audioitem.h"
@@ -275,6 +277,7 @@ void MultiTrackView::resetView()
         delete m_items.at(i);
     }
     m_items.clear();
+    refreshSongTempos();
 
     rewindCursor();
     this->horizontalScrollBar()->setSliderPosition(0);
@@ -408,11 +411,19 @@ void MultiTrackView::setItemCommonProperties(ShowItem *item, ShowFunction *func,
     m_scene->addItem(item);
     m_items.append(item);
     if (AudioItem *au = qobject_cast<AudioItem *>(item))
+    {
         connect(au, &AudioItem::waveformChanged, this, [this]()
         {
             if (viewport() != NULL)
                 viewport()->update();
         });
+        connect(au, &AudioItem::songTempoRequested, this, [this, au]() { emit songTempoRequested(au); });
+        // the ruler and grid follow the song's tempo, start and length
+        for (auto sig : { &ShowFunction::tempoChanged, &ShowFunction::startTimeChanged,
+                          &ShowFunction::durationChanged })
+            connect(func, sig, this, &MultiTrackView::refreshSongTempos, Qt::UniqueConnection);
+        refreshSongTempos();
+    }
     bool trackLocked = (trackNum >= 0 && trackNum < m_tracks.count())
                        ? m_tracks.at(trackNum)->getTrack()->isLocked() : false;
     item->setEditable(m_editable && !trackLocked);
@@ -576,6 +587,7 @@ quint32 MultiTrackView::deleteSelectedItem()
             quint32 fID = selectedItem->functionID();
             m_scene->removeItem(selectedItem);
             m_items.removeOne(selectedItem);
+            refreshSongTempos();
             return fID;
         }
         return Function::invalidId();
@@ -631,6 +643,7 @@ void MultiTrackView::deleteShowItem(Track *track, ShowFunction *sf)
             break;
         }
     }
+    refreshSongTempos();
 
     track->removeShowFunction(sf);
 }
@@ -863,7 +876,7 @@ quint32 MultiTrackView::snapToMarker(quint32 timeMs, bool *snapped) const
 
 quint32 MultiTrackView::snapTimeMs(quint32 timeMs) const
 {
-    if (m_snapToGrid == false || m_header == NULL)
+    if (m_snapToGrid == false || m_header == NULL || snapBypassed())
         return timeMs;
 
     // ms per pixel at the current zoom (getTimeFromPosition is linear in x).
@@ -880,14 +893,8 @@ quint32 MultiTrackView::snapTimeMs(quint32 timeMs) const
         if (d <= thresh && d < bestDist) { bestDist = d; best = t; }
     };
 
-    // Grid line
-    const float stepPx = m_header->getTimeStep();
-    if (stepPx >= 1.0f)
-    {
-        const double gridMs = stepPx * msPerPx;
-        if (gridMs >= 1.0)
-            consider(quint32(qRound64(timeMs / gridMs) * qint64(qRound(gridMs))));
-    }
+    // A line of the snap division (the song's beats inside a song)
+    consider(snapToDivision(timeMs));
     // Section marker edges
     QMapIterator<quint32, ShowMarker> it(m_markers);
     while (it.hasNext())
@@ -900,6 +907,86 @@ quint32 MultiTrackView::snapTimeMs(quint32 timeMs) const
     consider(getTimeFromCursor());
 
     return best;
+}
+
+void MultiTrackView::setSnapDivision(SnapDivision division)
+{
+    m_snapDivision = division;
+}
+
+bool MultiTrackView::snapBypassed()
+{
+    return QGuiApplication::keyboardModifiers() & Qt::ShiftModifier;
+}
+
+void MultiTrackView::beatGridAt(quint32 ms, double *beatMs, double *originMs, int *beatsPerBar) const
+{
+    // Time: the ruler's half second marks at this zoom (a mark is wider in
+    // time zoomed out), a bar the labelled ones
+    double beat = 500.0;
+    double origin = 0.0;
+    int bar = 2;
+    if (m_header != NULL && m_header->pxPerMs() > 0.0)
+        beat = double(m_header->getTimeStep()) / m_header->pxPerMs();
+    if (m_header != NULL && m_header->getTimeDivisionType() != Show::Time)
+    {
+        beat = 60000.0 / double(qMax(1, m_header->getBPMValue()));
+        bar = qMax(1, m_header->getTimeHit());
+        if (const ShowSongTempo *t = Show::songTempoAt(m_songTempos, ms))
+        {
+            beat = t->beatMs();
+            origin = t->originMs;
+        }
+    }
+    if (beatMs != NULL)
+        *beatMs = beat;
+    if (originMs != NULL)
+        *originMs = origin;
+    if (beatsPerBar != NULL)
+        *beatsPerBar = bar;
+}
+
+quint32 MultiTrackView::snapToDivision(quint32 ms) const
+{
+    double beat = 0, origin = 0;
+    int bar = 4;
+    beatGridAt(ms, &beat, &origin, &bar);
+    double step = beat;
+    switch (m_snapDivision)
+    {
+        case SnapBar: step = beat * bar; break;
+        case SnapHalf: step = beat / 2.0; break;
+        case SnapQuarter: step = beat / 4.0; break;
+        default: break;
+    }
+    if (step < 1.0)
+        return ms;
+    double t = origin + std::round((double(ms) - origin) / step) * step;
+    // a song's first line may be before its start: never before 0
+    if (t < 0.0)
+        t += step * std::ceil(-t / step);
+    return quint32(std::llround(t));
+}
+
+void MultiTrackView::refreshSongTempos()
+{
+    QList<ShowFunction *> items;
+    foreach (ShowItem *item, m_items)
+        if (qobject_cast<AudioItem *>(item) != NULL && item->showFunction() != NULL)
+            items.append(item->showFunction());
+    const QList<ShowSongTempo> songs = Show::songTemposOf(items);
+    bool same = songs.count() == m_songTempos.count();
+    for (int i = 0; same && i < songs.count(); i++)
+        same = songs[i].start == m_songTempos[i].start && songs[i].end == m_songTempos[i].end
+               && songs[i].bpm == m_songTempos[i].bpm && songs[i].originMs == m_songTempos[i].originMs;
+    if (same)
+        return;
+    m_songTempos = songs;
+    if (m_header != NULL)
+        m_header->setSongTempos(songs);
+    if (viewport() != NULL)
+        viewport()->update();
+    emit songTemposChanged();
 }
 
 quint32 MultiTrackView::computeEndDragValue(const QPointF &sp) const
@@ -1059,29 +1146,22 @@ void MultiTrackView::drawBackground(QPainter *painter, const QRectF &rect)
     if (m_header == NULL)
         return;
 
-    float step = m_header->getTimeStep();
-    if (step < 1.0f)
-        return;
-
-    int hit = m_header->getTimeHit();
     const qreal top = qMax(rect.top(), qreal(TRACKS_TOP));
     const qreal bottom = rect.bottom();
-    const qreal right = rect.right();
+    if (bottom <= top)
+        return;
 
-    // First division at/after the visible-left edge.
-    int i = qMax(0, int((rect.left() - TRACK_WIDTH) / step));
-    for (;; i++)
+    // The ruler's lines (the show's division, each song's own beats),
+    // subtle over the dark timeline; majors a touch brighter.
+    m_header->forEachGridLine(rect.left() - TRACK_WIDTH - 1, rect.right() - TRACK_WIDTH,
+                              [&](qreal x, bool major, int)
     {
-        qreal x = TRACK_WIDTH + (i * step) + 1;
-        if (x > right)
-            break;
-        if (x < TRACK_WIDTH)
-            continue;
-        bool major = (hit > 0) && (i % hit == 0);
-        // Subtle light lines over the dark timeline; majors a touch brighter.
+        const qreal sx = std::floor(TRACK_WIDTH + x) + 0.5;     // crisp, on a pixel
+        if (sx < TRACK_WIDTH)
+            return;
         painter->setPen(QPen(QColor(255, 255, 255, major ? 45 : 18), 0));
-        painter->drawLine(QPointF(x, top), QPointF(x, bottom));
-    }
+        painter->drawLine(QPointF(sx, top), QPointF(sx, bottom));
+    });
 }
 
 static QStringList localFilesOf(const QMimeData *md)
@@ -2244,12 +2324,12 @@ void MultiTrackView::slotItemMoved(QGraphicsSceneMouseEvent *event, ShowItem *it
         s_time = item->getStartTime();
         moved = false;
     }
-    else if (m_snapToGrid == true)
+    else if (m_snapToGrid == true && (event == NULL || (event->modifiers() & Qt::ShiftModifier) == 0))
     {
-        float step = m_header->getTimeDivisionStep();
-        float gridPos = ((int)(item->x() / step) * step);
-        item->setPos(gridPos + 2, ypos);
-        s_time = getTimeFromPosition(gridPos);
+        // the nearest line of the snap division (a song's own beats inside
+        // it); Shift-drag places it where it is dropped
+        s_time = snapToDivision(getTimeFromPosition(item->x() - 2));
+        item->setPos(getPositionFromTime(s_time) + 2, ypos);
         // a section marker's edge wins over a grid line when it is close
         bool onMarker = false;
         const quint32 m = snapToMarker(getTimeFromPosition(item->x() - 2), &onMarker);

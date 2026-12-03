@@ -84,12 +84,30 @@ public:
     int intensityOverrideId() const;
     void setIntensityOverrideId(int id);
 
+    /** A song's tempo (an audio item): where it came from. Unknown: never
+     *  looked at; None: looked at, no steady tempo (the show's own is used);
+     *  Detected: found in the audio; Manual: typed or tapped, which wins
+     *  over a later detection. */
+    enum TempoSource { TempoUnknown = 0, TempoNone, TempoDetected, TempoManual };
+
+    /** The song's beats per minute (0: none) and its first downbeat, in ms
+     *  from the item's start (the file's time 0), and where they came from */
+    void setTempo(double bpm, qint32 downbeatMs, TempoSource source);
+    double tempoBpm() const { return m_tempoBpm; }
+    qint32 downbeatMs() const { return m_downbeatMs; }
+    TempoSource tempoSource() const { return m_tempoSource; }
+    /** A tempo the timeline can count in (detected or set, BPM > 0) */
+    bool hasTempo() const;
+    /** The song tempo of @p other (a copy of an item keeps its tempo) */
+    void copyTempoFrom(const ShowFunction *other);
+
 signals:
     void functionIDChanged();
     void startTimeChanged();
     void durationChanged();
     void colorChanged();
     void lockedChanged();
+    void tempoChanged();
 
 private:
     /** ID of this class to uniquely identify it within a Show */
@@ -113,6 +131,11 @@ private:
 
     /** Intensity attribute override ID */
     int m_intensityOverrideId;
+
+    /** The song's tempo (setTempo) */
+    double m_tempoBpm;
+    qint32 m_downbeatMs;
+    TempoSource m_tempoSource;
 
     /************************************************************************
      * Load & Save

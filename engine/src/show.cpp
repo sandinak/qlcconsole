@@ -24,6 +24,8 @@
 #include <QFile>
 #include <QList>
 
+#include <algorithm>
+
 #include "showrunner.h"
 #include "lastlookeffect.h"
 #include "function.h"
@@ -173,6 +175,7 @@ bool Show::copyFrom(const Function* function)
                 showFunc->setDuration(sfunc->duration());
                 showFunc->setColor(sfunc->color());
                 showFunc->setLocked(sfunc->isLocked());
+                showFunc->copyTempoFrom(sfunc);
             }
         }
     }
@@ -823,6 +826,45 @@ quint32 Show::markerCueList(quint32 start) const
 void Show::removeMarker(quint32 start)
 {
     m_markers.remove(start);
+}
+
+QList<ShowSongTempo> Show::songTempos() const
+{
+    QList<ShowFunction *> items;
+    foreach (Track *track, tracks())
+        items.append(track->showFunctions());
+    return songTemposOf(items);
+}
+
+QList<ShowSongTempo> Show::songTemposOf(const QList<ShowFunction *> &items)
+{
+    QList<ShowSongTempo> songs;
+    foreach (ShowFunction *sf, items)
+    {
+        if (sf == NULL || sf->hasTempo() == false || sf->duration() == 0)
+            continue;
+        ShowSongTempo t;
+        t.start = sf->startTime();
+        t.end = sf->startTime() + sf->duration();
+        t.bpm = sf->tempoBpm();
+        t.originMs = double(sf->startTime()) + double(sf->downbeatMs());
+        songs.append(t);
+    }
+    std::sort(songs.begin(), songs.end(),
+              [](const ShowSongTempo &a, const ShowSongTempo &b) { return a.start < b.start; });
+    // An overlap: the earlier song ends where the later one starts.
+    for (int i = 0; i + 1 < songs.count(); i++)
+        if (songs[i].end > songs[i + 1].start)
+            songs[i].end = songs[i + 1].start;
+    return songs;
+}
+
+const ShowSongTempo *Show::songTempoAt(const QList<ShowSongTempo> &songs, quint32 ms)
+{
+    for (const ShowSongTempo &t : songs)
+        if (t.contains(ms))
+            return &t;
+    return NULL;
 }
 
 QMap<quint32, ShowMarker> Show::markers() const

@@ -1,0 +1,330 @@
+/*
+  Q Light Controller Plus - Unit test
+  tempodetect_test.cpp
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+*/
+
+#include <QtTest>
+#include <QTemporaryDir>
+#include <QDoubleSpinBox>
+#include <QPushButton>
+#include <QLabel>
+#include <QThread>
+
+#include <atomic>
+#include <cmath>
+#include <cstring>
+#include <random>
+#include <vector>
+
+#include "tempodetect.h"
+#include "songtempodialog.h"
+#include "audiodecoder.h"
+#include "tempodetect_test.h"
+
+/* ------------------------------------------------------------------------
+ * Synthesised songs (44.1 kHz mono, -1..1)
+ * ---------------------------------------------------------------------- */
+
+static const int kRate = 44100;
+static const double kPi = 3.14159265358979323846;
+/** The thread the last decoder read on */
+static std::atomic<Qt::HANDLE> s_readThread(nullptr);
+
+static void addTone(std::vector<float> &s, double t, double freq, double amp)
+{
+    const long at = long(t * kRate);
+    for (long i = 0; i < long(0.03 * kRate) && at + i < long(s.size()); i++)
+    {
+        const double u = double(i) / kRate;
+        s[size_t(at + i)] += float(amp * std::exp(-u / 0.006) * std::sin(2 * kPi * freq * u));
+    }
+}
+
+static void addKick(std::vector<float> &s, double t, double amp)
+{
+    const long at = long(t * kRate);
+    double ph = 0;
+    for (long i = 0; i < long(0.25 * kRate) && at + i < long(s.size()); i++)
+    {
+        const double u = double(i) / kRate;
+        ph += 2 * kPi * (50 + 90 * std::exp(-u / 0.03)) / kRate;
+        s[size_t(at + i)] += float(amp * std::exp(-u / 0.08) * std::sin(ph));
+    }
+}
+
+static void addNoise(std::vector<float> &s, double t, double len, double decay, double amp,
+                     bool high, std::mt19937 &rng)
+{
+    std::uniform_real_distribution<float> uni(-1.f, 1.f);
+    const long at = long(t * kRate);
+    float prev = 0;
+    for (long i = 0; i < long(len * kRate) && at + i < long(s.size()); i++)
+    {
+        const float n = uni(rng);
+        const float v = high ? (n - prev) * 0.5f : n;     // a hat: the noise's top
+        prev = n;
+        s[size_t(at + i)] += float(amp * std::exp(-double(i) / kRate / decay)) * v;
+    }
+}
+
+enum Kind { ClickTrack = 0, SimpleBeat };
+
+/** A click on every beat (the bar's first higher and louder), or a kick on 1
+ *  and 3, a snare on 2 and 4 and hats on the eighths over a quiet pad and
+ *  hiss; the first beat at @p lead seconds */
+static std::vector<float> song(Kind kind, double bpm, double lead, double secs)
+{
+    std::vector<float> s(size_t(secs * kRate), 0.f);
+    std::mt19937 rng(7);
+    const double beat = 60.0 / bpm;
+    if (kind == SimpleBeat)
+    {
+        std::normal_distribution<float> hiss(0.f, 0.003f);
+        for (size_t i = 0; i < s.size(); i++)
+            s[i] += float(0.05 * std::sin(2 * kPi * 110.0 * double(i) / kRate)) + hiss(rng);
+    }
+    int k = 0;
+    for (double t = lead; t < secs - 0.3; t += beat, k++)
+    {
+        if (kind == ClickTrack)
+            addTone(s, t, k % 4 == 0 ? 1500.0 : 1000.0, k % 4 == 0 ? 0.8 : 0.45);
+        else
+        {
+            if (k % 2 == 0)
+                addKick(s, t, 0.8);
+            else
+            {
+                addNoise(s, t, 0.15, 0.05, 0.4, false, rng);
+                addTone(s, t, 200.0, 0.3);
+            }
+            addNoise(s, t, 0.04, 0.01, 0.15, true, rng);
+            addNoise(s, t + beat / 2, 0.04, 0.01, 0.12, true, rng);
+        }
+    }
+    return s;
+}
+
+/** Clicks 0.3 to 0.9 s apart at random: no steady tempo */
+static std::vector<float> rubato(double secs, unsigned seed)
+{
+    std::vector<float> s(size_t(secs * kRate), 0.f);
+    std::mt19937 rng(seed);
+    std::uniform_real_distribution<double> gap(0.3, 0.9);
+    for (double t = 0.37; t < secs - 0.3; t += gap(rng))
+        addTone(s, t, 1000.0, 0.6);
+    return s;
+}
+
+/** Serves @p samples as 16 bit stereo, as a file's decoder does; a read
+ *  sets @p cancelAfter's flag once that many bytes went out */
+class SamplesDecoder : public AudioDecoder
+{
+public:
+    explicit SamplesDecoder(const std::vector<float> &samples, int *made = nullptr)
+        : m_samples(samples)
+    {
+        configure(kRate, 2, PCM_S16LE);
+        if (made != nullptr)
+            (*made)++;
+    }
+    AudioDecoder *createCopy() override { return nullptr; }
+    int priority() const override { return 0; }
+    QStringList supportedFormats() override { return QStringList(); }
+    bool initialize(const QString &) override { return true; }
+    qint64 totalTime() override { return qint64(m_samples.size()) * 1000 / kRate; }
+    void seek(qint64) override { m_pos = 0; }
+    int bitrate() override { return 0; }
+    qint64 read(char *data, qint64 maxSize) override
+    {
+        s_readThread.store(QThread::currentThreadId());
+        if (m_cancel != nullptr && m_pos > m_cancelAfter)
+            m_cancel->store(true);
+        qint64 n = 0;
+        while (n + 4 <= maxSize && m_pos < qint64(m_samples.size()))
+        {
+            const qint16 v = qint16(qBound(-32767.0f, m_samples[size_t(m_pos)] * 32767.0f, 32767.0f));
+            std::memcpy(data + n, &v, 2);
+            std::memcpy(data + n + 2, &v, 2);
+            n += 4;
+            m_pos++;
+        }
+        return n;
+    }
+    std::atomic_bool *m_cancel = nullptr;
+    qint64 m_cancelAfter = 0;
+
+private:
+    std::vector<float> m_samples;
+    qint64 m_pos = 0;
+};
+
+static QString makeFile(const QTemporaryDir &dir, const QString &name)
+{
+    const QString p = dir.filePath(name);
+    QFile f(p);
+    if (f.open(QIODevice::WriteOnly) == false)
+        qFatal("can not write the temp file");
+    f.write("song");
+    return p;
+}
+
+/* ------------------------------------------------------------------------
+ * Tests
+ * ---------------------------------------------------------------------- */
+
+void TempoDetect_Test::findsTheTempoAndTheFirstDownbeat_data()
+{
+    QTest::addColumn<int>("kind");
+    QTest::addColumn<double>("bpm");
+    for (int kind : { ClickTrack, SimpleBeat })
+        for (double bpm : { 92.0, 120.0, 128.0, 140.0 })
+            QTest::newRow(qPrintable(QString("%1 %2").arg(kind == ClickTrack ? "click" : "beat").arg(bpm)))
+                << kind << bpm;
+}
+
+void TempoDetect_Test::findsTheTempoAndTheFirstDownbeat()
+{
+    QFETCH(int, kind);
+    QFETCH(double, bpm);
+    const double lead = 0.37;
+    SamplesDecoder decoder(song(Kind(kind), bpm, lead, 60.0));
+    const TempoResult r = TempoDetector::detect(&decoder, 4);
+
+    QString flag;
+    if (std::fabs(r.bpm - bpm / 2) <= 1.0)
+        flag = QStringLiteral(" HALF");
+    else if (std::fabs(r.bpm - bpm * 2) <= 1.0)
+        flag = QStringLiteral(" DOUBLE");
+    const qint32 downErr = r.downbeatMs - qint32(lead * 1000);
+    qInfo("| %-5s | %6.2f | %7.2f%s | %+4.2f | %5d | %+3d | %.2f |",
+          kind == ClickTrack ? "click" : "beat", bpm, r.bpm, qPrintable(flag), r.bpm - bpm,
+          r.downbeatMs, downErr, r.confidence);
+
+    QVERIFY(r.steady);
+    QVERIFY2(flag.isEmpty(), qPrintable(QString("found %1 BPM for %2:%3").arg(r.bpm).arg(bpm).arg(flag)));
+    QVERIFY2(std::fabs(r.bpm - bpm) <= 1.0, qPrintable(QString::number(r.bpm)));
+    QVERIFY2(std::abs(downErr) <= 30, qPrintable(QString::number(r.downbeatMs)));
+}
+
+void TempoDetect_Test::rubatoAndSilenceHaveNoSteadyTempo()
+{
+    for (unsigned seed : { 11u, 12u, 13u })
+    {
+        SamplesDecoder d(rubato(60.0, seed));
+        const TempoResult r = TempoDetector::detect(&d, 4);
+        QVERIFY2(!r.steady, qPrintable(QString("seed %1: %2 BPM at %3").arg(seed).arg(r.bpm).arg(r.confidence)));
+    }
+    SamplesDecoder silent(std::vector<float>(size_t(30 * kRate), 0.f));
+    QVERIFY(!TempoDetector::detect(&silent, 4).steady);
+    SamplesDecoder brief(song(ClickTrack, 120, 0.37, 2.0));     // two seconds
+    QVERIFY(!TempoDetector::detect(&brief, 4).steady);
+    QVERIFY(!TempoDetector::detect(static_cast<AudioDecoder *>(nullptr), 4).steady);
+}
+
+void TempoDetect_Test::aCancelledDetectionFindsNothing()
+{
+    std::atomic_bool cancel(false);
+    SamplesDecoder d(song(ClickTrack, 120, 0.37, 30.0));
+    d.m_cancel = &cancel;
+    d.m_cancelAfter = kRate * 5;                          // five seconds in
+    QVERIFY(!TempoDetector::detect(&d, 4, &cancel).steady);
+    QVERIFY(cancel.load());
+
+    SamplesDecoder whole(song(ClickTrack, 120, 0.37, 30.0));
+    QVERIFY(TempoDetector::detect(&whole, 4).steady);   // the same song, not cancelled
+}
+
+void TempoDetect_Test::theServiceRunsOnceAndRemembers()
+{
+    QTemporaryDir dir;
+    const QString path = makeFile(dir, "song.wav");
+    const std::vector<float> samples = song(ClickTrack, 128, 0.37, 20.0);
+    int made = 0;
+    auto factory = [&]() -> AudioDecoder * { return new SamplesDecoder(samples, &made); };
+
+    TempoService *svc = TempoService::instance();
+    QSignalSpy spy(svc, &TempoService::detected);
+    const int runs = svc->runs();
+    QVERIFY(svc->request(path, 4, factory));
+    QVERIFY(svc->pending(path));
+    QVERIFY(svc->request(path, 4, factory));             // already running: not twice
+    QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 20000);
+    QCOMPARE(svc->runs(), runs + 1);
+    QCOMPARE(made, 1);
+    QVERIFY(s_readThread.load() != QThread::currentThreadId());   // decoded off the GUI thread
+    QVERIFY(!svc->pending(path));
+    const TempoResult r = spy.at(0).at(1).value<TempoResult>();
+    QCOMPARE(spy.at(0).at(0).toString(), path);
+    QVERIFY(r.steady);
+    QVERIFY(std::fabs(r.bpm - 128.0) <= 1.0);
+
+    // Asked again: the answer it found, no second run.
+    QVERIFY(svc->request(path, 4, factory));
+    QTRY_COMPARE(spy.count(), 2);
+    QCOMPARE(svc->runs(), runs + 1);
+    QCOMPARE(made, 1);
+
+    // A file that can't be read says so.
+    QVERIFY(!svc->request(dir.filePath("missing.wav"), 4, factory));
+    QVERIFY(!svc->request(path + ".other", 4, []() -> AudioDecoder * { return nullptr; }));
+}
+
+void TempoDetect_Test::theDialogTapsHalvesDoublesAndFinds()
+{
+    QTemporaryDir dir;
+    const QString path = makeFile(dir, "dialog-song.wav");
+    const std::vector<float> samples = song(SimpleBeat, 92, 0.37, 20.0);
+    SongTempoDialog dialog(path, [&]() -> AudioDecoder * { return new SamplesDecoder(samples); },
+                           4, 120, 1500, nullptr);
+    dialog.setTempo(0, 0, ShowFunction::TempoUnknown);
+    QDoubleSpinBox *bpm = dialog.findChild<QDoubleSpinBox *>("tempoBpm");
+    QDoubleSpinBox *down = dialog.findChild<QDoubleSpinBox *>("tempoDownbeat");
+    QPushButton *half = dialog.findChild<QPushButton *>("tempoHalf");
+    QPushButton *twice = dialog.findChild<QPushButton *>("tempoDouble");
+    QPushButton *here = dialog.findChild<QPushButton *>("tempoDownbeatHere");
+    QPushButton *find = dialog.findChild<QPushButton *>("tempoDetect");
+    QLabel *status = dialog.findChild<QLabel *>("tempoStatus");
+    QVERIFY(bpm && down && half && twice && here && find && status);
+    QVERIFY(status->text().startsWith("Not looked at yet"));
+
+    for (qint64 t : { 10000, 10500, 11000, 11500 })
+        dialog.tap(t);
+    QCOMPARE(bpm->value(), 120.0);
+    QCOMPARE(dialog.source(), ShowFunction::TempoManual);
+    QVERIFY(status->text().startsWith("Set by hand"));
+    dialog.tap(20000);                                    // a long pause starts again
+    dialog.tap(20600);
+    QCOMPARE(bpm->value(), 100.0);
+
+    QTest::mouseClick(half, Qt::LeftButton);
+    QCOMPARE(bpm->value(), 50.0);
+    QTest::mouseClick(twice, Qt::LeftButton);
+    QTest::mouseClick(twice, Qt::LeftButton);
+    QCOMPARE(bpm->value(), 200.0);
+    QTest::mouseClick(here, Qt::LeftButton);              // the playhead is 1.5 s into the song
+    QCOMPARE(dialog.downbeatMs(), 1500);
+    QCOMPARE(dialog.source(), ShowFunction::TempoManual);
+
+    // Found in the audio: it replaces the one set by hand.
+    QTest::mouseClick(find, Qt::LeftButton);
+    QVERIFY(status->text().startsWith("Finding"));
+    QVERIFY(!find->isEnabled());
+    QTRY_COMPARE_WITH_TIMEOUT(dialog.source(), ShowFunction::TempoDetected, 20000);
+    QVERIFY2(std::fabs(bpm->value() - 92.0) <= 1.0, qPrintable(QString::number(bpm->value())));
+    QVERIFY2(std::abs(dialog.downbeatMs() - 370) <= 30, qPrintable(QString::number(dialog.downbeatMs())));
+    QVERIFY(status->text().startsWith("Found in the audio: 92"));
+    QVERIFY(find->isEnabled());
+
+    // No tempo: the show's.
+    bpm->setValue(0);
+    QCOMPARE(dialog.source(), ShowFunction::TempoNone);
+    QVERIFY(status->text().contains("the show's tempo (120 BPM)"));
+}
+
+QTEST_MAIN(TempoDetect_Test)
