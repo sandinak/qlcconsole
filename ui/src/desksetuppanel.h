@@ -81,18 +81,6 @@ public:
     static void setPinAsker(const std::function<bool(QWidget *, const QString &why)> &asker);
     /** The file Export… / Import… use (a test's, instead of the file dialog). */
     static void setFileAsker(const std::function<QString(QWidget *, bool save)> &asker);
-    /** Where the app goes for "web" (Connections ▸ Show control & sync ▸
-     *  Web access) and "pin" (Show Settings): set by the App. */
-    static void setNavigator(const std::function<void(const QString &where)> &navigator);
-    /** This computer's addresses a phone can open, for @p port and @p path:
-     *  up and running, IPv4, private networks first */
-    static QStringList phoneAddresses(const Doc *doc, int port, const QString &path);
-    /** The phones' line, buttons and QR under the spotters (tests) */
-    QWidget *phonesBox() const { return m_phones; }
-
-signals:
-    /** "web" or "pin" asked for (also passed to the navigator) */
-    void navigateRequested(const QString &where);
 
 public slots:
     void refresh();
@@ -110,7 +98,6 @@ private:
     void slotExport();
     void slotImport();
     void refreshSpotters();
-    void refreshPhones();
 
 private:
     Doc *m_doc;
@@ -127,15 +114,6 @@ private:
     QTableWidget *m_spotterTable = nullptr;
     QStringList m_spotterSig;
     bool m_applyingSpotter = false;
-    QWidget *m_phones = nullptr;
-    QLabel *m_webLine = nullptr;
-    QLabel *m_webQr = nullptr;
-    class QComboBox *m_webPick = nullptr;
-    QLabel *m_pinLine = nullptr;
-    QPushButton *m_webOn = nullptr;
-    QPushButton *m_webCopy = nullptr;
-    QPushButton *m_webSettings = nullptr;
-    QPushButton *m_setPin = nullptr;
     QTabWidget *m_tabs = nullptr;
     Part m_part = Both;
     bool m_hazardRowsShown = false;

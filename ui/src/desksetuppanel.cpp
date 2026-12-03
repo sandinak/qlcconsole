@@ -33,9 +33,6 @@
 #include <QHeaderView>
 #include <QTableWidget>
 #include <QScrollArea>
-#include <QApplication>
-#include <QClipboard>
-#include <QUrl>
 
 #include "showsettingsdialog.h"
 #include "desksetuppanel.h"
@@ -43,15 +40,12 @@
 #include "outputrulekeeper.h"
 #include "controlmap.h"
 #include "fixture.h"
-#include "showwebaccess.h"
-#include "qrencoder.h"
 #include "doc.h"
 
 namespace
 {
 std::function<bool(QWidget *, const QString &)> s_pinAsker;
 std::function<QString(QWidget *, bool)> s_fileAsker;
-std::function<void(const QString &)> s_navigator;
 
 const char *kObject[DeskRecord::RoleCount] = { "deskStop", "deskGrandMaster", "deskGo", "deskBack",
                                                "deskHazardHold", "deskHazardArm", "deskHazardKill" };
@@ -65,33 +59,6 @@ void DeskSetupPanel::setPinAsker(const std::function<bool(QWidget *, const QStri
 void DeskSetupPanel::setFileAsker(const std::function<QString(QWidget *, bool)> &asker)
 {
     s_fileAsker = asker;
-}
-
-void DeskSetupPanel::setNavigator(const std::function<void(const QString &)> &navigator)
-{
-    s_navigator = navigator;
-}
-
-QStringList DeskSetupPanel::phoneAddresses(const Doc *doc, int port, const QString &path)
-{
-    /* The show's own pick of this computer's usable addresses
-       (ShowWebAccess: the show network first, never loopback, link-local,
-       a VPN or a /32), the picked one first -- the Connections page's. */
-    const ShowWebAccess *web = doc != nullptr ? doc->webAccess() : nullptr;
-    if (web == nullptr)
-        return QStringList();
-    QStringList hosts;
-    const QString first = web->phoneHost();
-    if (!first.isEmpty())
-        hosts << first;
-    if (web->reach() == ShowWebAccess::AllNetworks)
-        for (const QString &a : web->usableAddresses())
-            if (!hosts.contains(a))
-                hosts << a;
-    QStringList out;
-    for (const QString &h : std::as_const(hosts))
-        out << QStringLiteral("http://%1:%2/%3").arg(h).arg(port).arg(path);
-    return out;
 }
 
 DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
@@ -244,10 +211,10 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
     m_spotterHead = new QLabel(QStringLiteral("<b>%1</b><br>%2")
                                    .arg(tr("Spotters — one per hazard (saved with the show)").toHtmlEscaped(),
                                         tr("A Burst hazard given a spotter fires only while that spotter holds "
-                                           "the button on their phone (the address is below the list). Left "
-                                           "on Hazard hold, it takes this desk's button. A cue firing two "
-                                           "hazards needs both spotters. Type a name to add a spotter.")
-                                            .toHtmlEscaped()),
+                                           "the button on their phone: web access on, then the show Wi-Fi, "
+                                           "this computer's address and /spotter. Left on Hazard hold, it "
+                                           "takes this desk's button. A cue firing two hazards needs both "
+                                           "spotters. Type a name to add a spotter.").toHtmlEscaped()),
                                hazardsPage);
     m_spotterHead->setObjectName(QStringLiteral("deskSpotterHead"));
     m_spotterHead->setWordWrap(true);
@@ -264,96 +231,6 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
     m_spotterTable->setMaximumHeight(m_spotterTable->fontMetrics().height() * 9);
     m_spotterTable->setAccessibleName(tr("Spotter of each Burst hazard"));
     hazardGrid->addWidget(m_spotterTable, hr++, 0, 1, 4);
-
-    /* The phones' side, here where the spotters are given (the lead's ask:
-       web access was only on Connections ▸ Show control & sync ▸ Web
-       access): whether a phone can reach this computer, the address to
-       open, and the show's PIN. The same setting as that page
-       (ShowWebAccess): one source of truth. */
-    m_phones = new QWidget(hazardsPage);
-    m_phones->setObjectName(QStringLiteral("deskSpotterPhones"));
-    QGridLayout *pg = new QGridLayout(m_phones);
-    pg->setContentsMargins(0, 4, 0, 0);
-    pg->setColumnStretch(1, 1);
-    m_webLine = new QLabel(m_phones);
-    m_webLine->setObjectName(QStringLiteral("deskSpotterWeb"));
-    m_webLine->setWordWrap(true);
-    m_webLine->setTextFormat(Qt::RichText);
-    m_webLine->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    pg->addWidget(m_webLine, 0, 0, 1, 2);
-    m_webQr = new QLabel(m_phones);
-    m_webQr->setObjectName(QStringLiteral("deskSpotterQr"));
-    m_webQr->hide();
-    QVBoxLayout *qrCol = new QVBoxLayout();
-    qrCol->addWidget(m_webQr, 0, Qt::AlignRight);
-    m_webPick = new QComboBox(m_phones);
-    m_webPick->setObjectName(QStringLiteral("deskSpotterWebPick"));
-    m_webPick->setToolTip(tr("The address the QR code sends a phone to: the one on the network the phones "
-                             "are on. Kept with the show (the same pick as Connections ▸ Web access)."));
-    qrCol->addWidget(m_webPick);
-    qrCol->addStretch();
-    pg->addLayout(qrCol, 0, 2, 3, 1);
-    QHBoxLayout *webButtons = new QHBoxLayout();
-    m_webOn = new QPushButton(tr("Turn On Web Access"), m_phones);
-    m_webOn->setObjectName(QStringLiteral("deskSpotterWebOn"));
-    m_webOn->setToolTip(tr("Start web access with this show, reachable from other devices on the network "
-                           "-- the same setting as Connections ▸ Show control & sync ▸ Web access."));
-    m_webCopy = new QPushButton(tr("Copy Address"), m_phones);
-    m_webCopy->setObjectName(QStringLiteral("deskSpotterWebCopy"));
-    m_webSettings = new QPushButton(tr("Open Web Access Settings…"), m_phones);
-    m_webSettings->setObjectName(QStringLiteral("deskSpotterWebSettings"));
-    m_webSettings->setToolTip(tr("Connections ▸ Show control & sync ▸ Web access: the port, who can reach it, "
-                                 "logins."));
-    webButtons->addWidget(m_webOn);
-    webButtons->addWidget(m_webCopy);
-    webButtons->addWidget(m_webSettings);
-    webButtons->addStretch(1);
-    pg->addLayout(webButtons, 1, 0, 1, 2);
-    QHBoxLayout *pinRow = new QHBoxLayout();
-    m_pinLine = new QLabel(m_phones);
-    m_pinLine->setObjectName(QStringLiteral("deskSpotterPin"));
-    m_pinLine->setWordWrap(true);
-    m_setPin = new QPushButton(m_phones);
-    m_setPin->setObjectName(QStringLiteral("deskSpotterSetPin"));
-    m_setPin->setToolTip(tr("Show Settings (Design): the show's PIN. A phone asks for it before it can hold."));
-    pinRow->addWidget(m_pinLine, 1);
-    pinRow->addWidget(m_setPin);
-    pg->addLayout(pinRow, 2, 0, 1, 2);
-    hazardGrid->addWidget(m_phones, hr++, 0, 1, 4);
-    connect(m_webOn, &QPushButton::clicked, this, [this]() {
-        if (ShowWebAccess *web = m_doc->webAccess())
-        {
-            web->setNetwork(true);
-            web->setEnabled(true);
-        }
-        refreshPhones();
-    });
-    connect(m_webPick, &QComboBox::activated, this, [this](int index) {
-        if (ShowWebAccess *web = m_doc->webAccess())
-            web->setPhoneAddress(m_webPick->itemText(index));
-    });
-    connect(m_webCopy, &QPushButton::clicked, this, [this]() {
-        const QString url = m_webCopy->property("url").toString();
-        if (!url.isEmpty() && QApplication::clipboard() != nullptr)
-            QApplication::clipboard()->setText(url);
-    });
-    connect(m_webSettings, &QPushButton::clicked, this, [this]() {
-        if (s_navigator)
-            s_navigator(QStringLiteral("web"));
-        emit navigateRequested(QStringLiteral("web"));
-    });
-    connect(m_setPin, &QPushButton::clicked, this, [this]() {
-        if (s_navigator)
-            s_navigator(QStringLiteral("pin"));
-        emit navigateRequested(QStringLiteral("pin"));
-    });
-    if (ShowWebAccess *web = m_doc->webAccess())
-    {
-        connect(web, &ShowWebAccess::settingsChanged, this, &DeskSetupPanel::refreshPhones);
-        connect(web, &ShowWebAccess::statusChanged, this, &DeskSetupPanel::refreshPhones);
-    }
-    if (ShowOperate *op = m_doc->operateSettings())
-        connect(op, &ShowOperate::settingsChanged, this, &DeskSetupPanel::refreshPhones);
     rolesGrid->setRowStretch(r, 1);
     hazardGrid->setRowStretch(hr, 1);
     grid = common;
@@ -556,8 +433,6 @@ void DeskSetupPanel::refreshSpotters()
                 bursts << id;
     m_spotterHead->setVisible(m_part != RolesOnly && !bursts.isEmpty());
     m_spotterTable->setVisible(m_part != RolesOnly && !bursts.isEmpty());
-    m_phones->setVisible(m_part != RolesOnly && !bursts.isEmpty());
-    refreshPhones();
     // Not under a box's own signal: it is laid out again just after.
     if (m_applyingSpotter)
         return;
@@ -657,72 +532,4 @@ void DeskSetupPanel::slotImport()
     if (!m_desk->importFrom(path, &error) && !s_fileAsker)
         QMessageBox::warning(this, tr("Import This Computer's Desk"), error);
     refresh();
-}
-
-void DeskSetupPanel::refreshPhones()
-{
-    const ShowWebAccess *web = m_doc->webAccess();
-    if (web == nullptr || m_phones == nullptr)
-        return;
-    const ShowWebAccess::State state = web->state();
-    const bool running = state == ShowWebAccess::Running || state == ShowWebAccess::CommandLine;
-    // The port it runs on (-w's when it ran from the command line), else the setting's.
-    int port = web->port();
-    if (running && !web->url().isEmpty())
-    {
-        const QUrl url(web->url());
-        if (url.port() > 0)
-            port = url.port();
-    }
-    const bool reachable = web->isEnabled() && web->network();
-    const QStringList urls = phoneAddresses(m_doc, port, QStringLiteral("spotter"));
-    QString line;
-    if (!web->isEnabled() && state != ShowWebAccess::CommandLine)
-        line = tr("<b>Phones: web access is OFF.</b> A spotter's phone cannot reach this computer.");
-    else if (!reachable && state != ShowWebAccess::CommandLine)
-        line = tr("<b>Phones: web access is on for this computer only.</b> A phone cannot reach it.");
-    else if (state == ShowWebAccess::Failed)
-        line = tr("<b>Phones: web access did not start:</b> %1").arg(web->message().toHtmlEscaped());
-    else if (urls.isEmpty())
-        line = tr("<b>Phones: no network.</b> Join this computer to the show Wi-Fi's network.");
-    else
-    {
-        QStringList shown;
-        for (const QString &u : urls)
-            shown << QStringLiteral("<b>%1</b>").arg(u.toHtmlEscaped());
-        line = tr("Phones open %1 on the show Wi-Fi.").arg(shown.join(tr(" or ")));
-    }
-    m_webLine->setText(line);
-    const bool off = !reachable && state != ShowWebAccess::CommandLine;
-    m_webOn->setVisible(off);
-    m_webOn->setText(web->isEnabled() ? tr("Let Phones Reach It") : tr("Turn On Web Access"));
-    const QString phone = off || urls.isEmpty() || state == ShowWebAccess::Failed ? QString() : urls.first();
-    m_webCopy->setVisible(!phone.isEmpty());
-    {
-        const QSignalBlocker block(m_webPick);
-        m_webPick->clear();
-        if (web->reach() == ShowWebAccess::AllNetworks)
-            m_webPick->addItems(web->usableAddresses());
-        m_webPick->setCurrentText(web->phoneHost());
-    }
-    m_webPick->setVisible(!phone.isEmpty() && m_webPick->count() > 1);
-    m_webCopy->setProperty("url", phone);
-    const QImage qr = phone.isEmpty() ? QImage() : QrEncoder::image(phone, 3);
-    m_webQr->setProperty("qrUrl", phone);
-    if (qr.isNull())
-    {
-        m_webQr->clear();
-        m_webQr->hide();
-    }
-    else
-    {
-        m_webQr->setPixmap(QPixmap::fromImage(qr));
-        m_webQr->setToolTip(tr("Point a phone camera here to open the spotter page: %1").arg(phone));
-        m_webQr->show();
-    }
-    const bool pin = m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin();
-    m_pinLine->setText(pin ? tr("PIN set: a phone asks for it before it can hold.")
-                           : tr("No PIN: anyone on the Wi-Fi can hold a hazard."));
-    m_pinLine->setStyleSheet(pin ? QString() : QStringLiteral("color: #a06000;"));
-    m_setPin->setText(pin ? tr("Change PIN…") : tr("Set PIN…"));
 }

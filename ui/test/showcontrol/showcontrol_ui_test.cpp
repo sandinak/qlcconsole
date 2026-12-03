@@ -1000,8 +1000,32 @@ void ShowControlUi_Test::theWebBoxShowsTheRunPageAsAQrCode()
     // The picture is the code of that address.
     QCOMPARE(qr->pixmap().toImage().convertToFormat(QImage::Format_RGB32),
              QrEncoder::image(url, 4).convertToFormat(QImage::Format_RGB32));
+    // The address the QR uses is picked among the usable ones, kept with the show.
+    QComboBox *pick = page.findChild<QComboBox *>("scWebPhone");
+    QComboBox *reach = page.findChild<QComboBox *>("scWebReach");
+    QVERIFY(pick && reach);
+    QStringList items;
+    for (int i = 0; i < pick->count(); ++i)
+        items << pick->itemText(i);
+    QCOMPARE(items, web->usableAddresses());
+    if (pick->count() > 1)
+    {
+        QVERIFY(!pick->isHidden());
+        pick->setCurrentIndex(1);
+        emit pick->activated(1);
+        QCOMPARE(web->phoneAddress(), items.at(1));
+        QCOMPARE(qr->property("qrUrl").toString(), QStringLiteral("http://%1:8200/run").arg(items.at(1)));
+    }
+    // All networks or the show network only, beside "Reachable".
+    QVERIFY(reach->isEnabled());
+    reach->setCurrentIndex(reach->findData(int(ShowWebAccess::ShowNetworkOnly)));
+    emit reach->activated(reach->currentIndex());
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkOnly);
+    web->setReach(ShowWebAccess::AllNetworks);
+    web->setPhoneAddress(QString());
     network->setChecked(false);
     QVERIFY(qr->isHidden());
+    QVERIFY(!reach->isEnabled());
 }
 
 /* QLab out is the show's own setting: the boxes edit it, it marks the show

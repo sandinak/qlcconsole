@@ -547,8 +547,7 @@ Devices ▸ Show control &amp; sync ▸ Web access**.
   127.0.0.1, a 169.254 address, a VPN or a point-to-point /32), the show
   network first, then the one the default route leaves by. The QR code
   beside it opens the Run page; the box under it picks which address the
-  QR uses (kept with the show, and the same pick as the spotters' phones
-  line on the Hazards tab). **Status:** on a line of its own, says whether it runs —
+  QR uses (kept with the show). **Status:** on a line of its own, says whether it runs —
   or, in red, that the port is held by another program (another
   qlcconsole or QLC+, often); pick another port. The show opens either
   way, and the footer says web access could not start.

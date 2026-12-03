@@ -48,7 +48,6 @@
 #include "functionliveeditdialog.h"
 #include "inputoutputmanager.h"
 #include "deskchip.h"
-#include "desksetuppanel.h"
 #include "surfacechips.h"
 #include "desksetupwindow.h"
 #include "newboarddialog.h"
@@ -10446,22 +10445,6 @@ void App::initStatusBar()
         }
     });
     addFooterChip(sb, m_statusDeskChip, QStringLiteral("desk"), true);
-    /* The Hazards tab's phones line: Open Web Access Settings… and Set
-       PIN… go where those are set. */
-    DeskSetupPanel::setNavigator([this](const QString &where) {
-        if (where == QLatin1String("pin"))
-        {
-            openShowSettings();
-            return;
-        }
-        if (InputOutputManager *io = InputOutputManager::instance())
-        {
-            switchToTabContaining(io);
-            io->showShowControlSection(QStringLiteral("web"));
-            raise();
-            activateWindow();
-        }
-    });
 
     /* ONE chip for every patched surface (Q399): a click opens its
        map in Connections ▸ Control surfaces. */

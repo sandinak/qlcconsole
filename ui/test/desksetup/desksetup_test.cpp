@@ -27,9 +27,6 @@
 #include <QDialogButtonBox>
 #include <QXmlStreamReader>
 #include <QtTest>
-#include <QScopeGuard>
-#include <QApplication>
-#include <QClipboard>
 #include <QDir>
 
 #include "desksetup_test.h"
@@ -57,7 +54,6 @@
 #include "controllearndialog.h"
 #include "qlcfile.h"
 #include "doc.h"
-#include "showwebaccess.h"
 #include "fixture.h"
 #include "outputrulekeeper.h"
 
@@ -894,113 +890,6 @@ void DeskSetup_Test::eachHazardIsGivenItsSpotterHere()
     QCoreApplication::processEvents();
     QVERIFY(k->spotterOf(flame->id()).isEmpty());
     QCOMPARE(k->spotters(), QStringList({ QStringLiteral("SL pyro") }));
-}
-
-void DeskSetup_Test::thePhonesLineTurnsWebAccessOnHere()
-{
-    QStringList went;
-    DeskSetupPanel::setNavigator([&went](const QString &where) { went << where; });
-    auto guard = qScopeGuard([]() { DeskSetupPanel::setNavigator(nullptr); });
-    Fixture *jet = new Fixture(m_doc);
-    jet->setName(QStringLiteral("CO2 jet"));
-    jet->setChannels(1);
-    jet->setAddress(100);
-    QVERIFY(m_doc->addFixture(jet));
-    DeskSetupPanel panel(m_doc, nullptr, DeskSetupPanel::HazardsOnly);
-    panel.resize(1000, 900);
-    panel.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&panel));
-    QCoreApplication::processEvents();
-    ShowWebAccess *web = m_doc->webAccess();
-    QVERIFY(web != nullptr);
-    QVERIFY(!web->isEnabled());
-    QLabel *line = panel.findChild<QLabel *>(QStringLiteral("deskSpotterWeb"));
-    QPushButton *on = panel.findChild<QPushButton *>(QStringLiteral("deskSpotterWebOn"));
-    QPushButton *copy = panel.findChild<QPushButton *>(QStringLiteral("deskSpotterWebCopy"));
-    QLabel *pin = panel.findChild<QLabel *>(QStringLiteral("deskSpotterPin"));
-    QPushButton *setPin = panel.findChild<QPushButton *>(QStringLiteral("deskSpotterSetPin"));
-    QPushButton *settings = panel.findChild<QPushButton *>(QStringLiteral("deskSpotterWebSettings"));
-    QVERIFY(line && on && copy && pin && setPin && settings);
-    QVERIFY(panel.phonesBox()->isVisible());
-    // Off: said, with the button that turns it on.
-    QVERIFY2(line->text().contains(QStringLiteral("web access is OFF")), qPrintable(line->text()));
-    QVERIFY(on->isVisible());
-    QCOMPARE(on->text(), QStringLiteral("Turn On Web Access"));
-    QVERIFY(!copy->isVisible());
-    QVERIFY(pin->text().startsWith(QStringLiteral("No PIN: anyone on the Wi-Fi can hold")));
-    QCOMPARE(setPin->text(), QStringLiteral("Set PIN…"));
-
-    const QByteArray env = qgetenv("QLC_SHOT_DIR");
-    auto shots = [&](const QString &what) {
-        if (env.isEmpty())
-            return;
-        const QDir out(QString::fromLocal8Bit(env));
-        QDir().mkpath(out.absolutePath());
-        ControlSurfacesPanel hub(m_doc);
-        QScrollArea scroll;
-        scroll.setWidgetResizable(true);
-        scroll.setWidget(&hub);
-        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
-        {
-            scroll.resize(sz.width() - 240, sz.height() - 120);
-            scroll.show();
-            hub.showTab(QStringLiteral("surfacesHazardsPage"));
-            QTest::qWait(100);
-            if (QWidget *phones = hub.hazardsPanel()->phonesBox())
-                scroll.ensureWidgetVisible(phones);
-            QCoreApplication::processEvents();
-            QVERIFY(scroll.grab().save(out.absoluteFilePath(
-                QString("hazards-phones-%1-%2x%3.png").arg(what).arg(sz.width()).arg(sz.height()))));
-        }
-        scroll.takeWidget();
-    };
-    shots(QStringLiteral("off"));
-
-    // Turned on here: the show's own setting, reachable from the network.
-    on->click();
-    QCoreApplication::processEvents();
-    QVERIFY(web->isEnabled());
-    QVERIFY(web->network());
-    QVERIFY(!on->isVisible());
-    const QStringList urls = DeskSetupPanel::phoneAddresses(m_doc, web->port(), QStringLiteral("spotter"));
-    for (const QString &u : urls)
-    {
-        QVERIFY2(u.startsWith(QStringLiteral("http://")) && u.endsWith(QStringLiteral(":%1/spotter").arg(web->port())),
-                 qPrintable(u));
-        QVERIFY(!u.contains(QStringLiteral("127.0.0.1")));
-    }
-    if (urls.isEmpty())
-    {
-        // A build host with no network: said so, nothing to copy.
-        QVERIFY2(line->text().contains(QStringLiteral("no network")), qPrintable(line->text()));
-        QVERIFY(!copy->isVisible());
-    }
-    else
-    {
-        QVERIFY2(line->text().contains(urls.first()), qPrintable(line->text()));
-        QVERIFY(line->text().contains(QStringLiteral("Phones open")));
-        QVERIFY(copy->isVisible());
-        copy->click();
-        QCOMPARE(QApplication::clipboard()->text(), urls.first());
-        QLabel *qr = panel.findChild<QLabel *>(QStringLiteral("deskSpotterQr"));
-        QVERIFY(qr != nullptr && qr->isVisible());
-        QCOMPARE(qr->property("qrUrl").toString(), urls.first());
-    }
-    // The PIN: set, said.
-    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
-    QCoreApplication::processEvents();
-    QVERIFY(pin->text().startsWith(QStringLiteral("PIN set")));
-    QCOMPARE(setPin->text(), QStringLiteral("Change PIN…"));
-    shots(QStringLiteral("on"));
-    // Where to go for each.
-    setPin->click();
-    settings->click();
-    QCOMPARE(went, QStringList({ QStringLiteral("pin"), QStringLiteral("web") }));
-    // Off again from Connections: the line follows (one source of truth).
-    web->setEnabled(false);
-    QCoreApplication::processEvents();
-    QVERIFY(line->text().contains(QStringLiteral("web access is OFF")));
-    QVERIFY(on->isVisible());
 }
 
 QTEST_MAIN(DeskSetup_Test)
