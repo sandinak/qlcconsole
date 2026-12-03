@@ -141,7 +141,7 @@ QString TempoMap::pointsToString(const QVector<TempoPoint> &points)
     QStringList parts;
     for (const TempoPoint &p : points)
         parts << QStringLiteral("%1:%2%3").arg(p.ms).arg(p.bpm, 0, 'f', 2)
-                                           .arg(p.manual ? QStringLiteral("m") : QString());
+                                           .arg(p.manual ? QStringLiteral("m") : QString());   // units-ok: "m" marks a point set by hand, not metres
     return parts.join(QLatin1Char(';'));
 }
 
