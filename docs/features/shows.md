@@ -60,13 +60,20 @@ Right-click a track's header:
   Drop below the last track to make a new track for them. A file that
   can't be used says so under the timeline ("Can't use notes.txt: ...").
   The whole drop is one ⌘Z. The files are referenced where they are, as
-  with the toolbar's audio and video buttons.
+  with the toolbar's audio and video buttons. **No show yet?** Drop a song
+  on the empty timeline: the New Show window opens with the song's name
+  filled in; **OK** makes the show, a track and the clip, **Cancel** makes
+  nothing.
 - **Right-click the track column** — empty space: Add Track, Add Audio,
   Add Video, Add a function, New sequence (the Edit menu's add entries). A track: those, plus Duplicate, Mute, Solo,
   Lock, Rename (in place), Colour, its flags, Move Up / Down, Delete. An
   item: Duplicate, Rename, Move to Track, Snap to Grid, Show in
   Functions, Delete, plus the Edit menu's Copy, Paste, Change Color, Item start time and duration and Undo. ⌘D duplicates, F2 renames, Esc clears the selection
-  while the timeline has the focus.
+  while the timeline has the focus. A song's or a video's clip has its own
+  entries on top (the waveform, **Song Tempo…**, the screen) and **Delete
+  Clip** last: it takes the clip off the timeline (the song's file and
+  function stay; ⌘Z puts it back). **⌫** (or Delete) does the same to the
+  selected clips.
 - **Right-click the Functions list** (left of the timeline) — a function:
   **Add to Timeline at Playhead** (on the track you picked last; its name
   is in the entry), **Add on a New Track**, **Open in Editor**. A category
@@ -123,7 +130,7 @@ narrowest window does it shorten to **TC 0…**.
 | **Play / Stop** | The play chip says what a press does: **Play** while the show is stopped, **Stop** while it plays (or counts in). Stop stops the songs with the playhead; Play runs on from the playhead. **Space** anywhere in the tab but a text field. **Stop** in its ▾ menu (⌘Space) is the same stop, and on a stopped show goes back to 0. A board's play/pause pauses the songs with the playhead. |
 | **Cycle** (⧓) | Plays from **A** to **B** over and over, songs and cues together, the band on the ruler showing where. The button shows the mode: its hourglass is in the accent colour while Cycle is on, dim while off. **C** while the timeline has the focus. Turned on with no range set, it takes the section the playhead is in (else four bars from it). On a control surface: give any key the job **Cycle (Timeline)** (Connections ▸ Control surfaces), lit while it is on; the iCON P1-M's **LOOP** key is Cycle in its Timeline mode. |
 | **A** / **B** | The cycle's start / end at the playhead. Or **Shift-drag on the time ruler**: that sets both and turns Cycle on. |
-| **Count-in** | None, 1, 2 or 4 bars of clicks at the tempo before Play rolls; the first click of each bar is higher. With the playhead in a song that has its own tempo, at the song's tempo. A Stop (the chip or Space) during the count-in cancels it. |
+| **Count-in** | None, 1, 2 or 4 bars of clicks at the tempo before Play rolls; the first click of each bar is higher. With the playhead in a song that has its own tempo, at the song's tempo. While it counts, the song under the playhead is made ready (its sound output opened and the song read ahead), so it starts on the beat after the last click with no pause; each click keeps its own time, so a late one never delays the start. A Stop (the chip or Space) during the count-in cancels it. |
 | **Click** (metronome) | A click on every beat while the show plays, higher on the first of the bar; inside a song with its own tempo, on the song's beats. |
 | **Snap** | What a dragged or dropped item, a cue edge or the show end lands on: **Bar**, **Beat**, **1/2** or **1/4** of a beat, or **Off**. At the tempo where it lands: a song's own beats inside the song, the show's outside it. A section's edge or the playhead close by wins. **⌘G** turns it on and off. Hold **Shift** while you drag (or drop) to place an item exactly where you let go. |
 | **Time division**, **BPM** | The ruler in time or in bars, and the show's tempo. The count-in and the click use the BPM (also at Time) outside any song with its own tempo. |
@@ -187,8 +194,11 @@ or slows down.
   your clicks is filled in (a pause of two seconds starts again). **½×** and
   **2×** fix a tempo found at half or double the speed you count.
 - **First downbeat** — where bar 1 beat 1 is, in seconds from the start of
-  the song. **At the Playhead**: put the playhead on the first downbeat
-  first, then press it.
+  the song: what the beat grid (the ruler's bars, the position, Snap) is
+  counted from. Found in the audio, the line under it says where the grid
+  starts and how close it lands on the song's beats (*within 5 ms*). **At
+  the Playhead**: put the playhead on the first downbeat first, then press
+  it.
 - **Find in the Audio** — listen to the song again.
 - **Tempo map** — each tempo point (**From** where in the song, its
   **Tempo**, *found* or *by hand*), after a **Free** line for an intro with
@@ -203,13 +213,21 @@ Audio**, and even then the points you set stay (a point found within a beat
 before to a bar after one you set gives way). Set the tempo to 0 to count
 the show's tempo in the song. Each change is one ⌘Z.
 
-How it listens: the song's loudness rises (its onsets) in four bands; the
-clearest 8 seconds give the tempo (the one whose beats line up with them
-best between 50 and 220 BPM, nearer 120 when two fit: a song at 70 also
-fits 140); from there the beat is followed a bar at a time to both ends,
-each bar's beats put on its strongest onsets; then the fewest tempo points
-that fit every beat make the map (a change of less than 0.6 % is not one).
-It is our own code and needs no internet.
+How it listens: the song's loudness rises (its onsets) in four bands; every
+8 seconds of the song vote for the tempo (the one whose beats, and bars,
+line up with the onsets best between 50 and 220 BPM, nearer 120 when two
+fit); the octave is then chosen by what is heard half way between the beats
+— hi-hat eighths heard as beats make a song at 100 sound like 200, so a fast
+tempo with weak off-beats is halved, and a click counted every other beat is
+doubled (within 60 to 200 BPM). From the clearest 8 seconds at that tempo
+the beat is followed a bar at a time to both ends, each bar's beats put on
+its strongest onsets; a band a little ahead and behind the beat still
+counts as steady when most bars are clear. The fewest tempo points that fit
+every beat make the map (a change of less than 0.6 % is not one). Bar 1 is
+the first beat of the steady part (a count-in's first click, "1 . 2 . 1 2 3
+4", included), moved only to a beat twice as loud that the kick agrees with
+(a loud snare on 2 and 4 is not bar 1). It is our own code and needs no
+internet.
 
 Markers are the timeline's own sections. The Show Tree has its own: a cue
 list's section starts and **Follow timecode** (see below) are what time cues
