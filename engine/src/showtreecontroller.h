@@ -946,6 +946,40 @@ public:
      *  not running). */
     quint32 runningCue(quint32 listId) const;
 
+    /************************************************************************
+     * Busking over the cues (docs/features/busk-vs-cued.md)
+     *
+     * Build's scenes, chasers and effects are the busking path; the Show
+     * Tree is the cued path. They share fixtures, so a busk function that
+     * lights what a cue lights fights it: the later start wins the channel.
+     * Guided, never fenced: these only say so.
+     ************************************************************************/
+public:
+    /** One busk function and the first cue it fights (cue lists that play the
+     *  show: not hits, not sub-cues), and the fixtures they share. */
+    struct BuskFight
+    {
+        quint32 function = 0xFFFFFFFF;
+        quint32 listId = 0xFFFFFFFF;
+        quint32 cueId = 0xFFFFFFFF;     //!< the first cue of the list that fights it
+        QList<quint32> fixtures;        //!< shared with that list's cues, sorted
+        int cues = 0;                   //!< how many cues of the list fight it
+    };
+    /** Every fixture Build function @a functionId lights (a scene's, an
+     *  EFX's, a matrix's group; a chaser's or collection's members'). */
+    QSet<quint32> buskFixtures(quint32 functionId) const;
+    /** For each of @a functions, each cue list it fights. */
+    QList<BuskFight> buskFights(const QSet<quint32> &functions) const;
+    /** The Build functions running now: visible, not a cue list's own chaser
+     *  (the tree's generated ones are hidden). */
+    QSet<quint32> runningBuskFunctions() const;
+    /** Whether a running busk function lights what the running cue of a list
+     *  lights: the list, its cue and the shared fixtures. */
+    bool buskOverRunningCue(BuskFight *out) const;
+    /** Stop list @a listId's chaser, leaving the stage to what else runs
+     *  (the busk look). False when it was not running. */
+    bool parkList(quint32 listId);
+
     /** Split a layer on several groups into one layer per group (and one on
      *  its fixtures), each with its looks: one undo step. The layer keeps
      *  tracking as before -- the pieces carry on from what it carried on

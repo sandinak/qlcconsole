@@ -137,6 +137,7 @@ private slots:
     void vc08();
     void cue13();
     void vc02();
+    void vc13();
     void vc07();
     void vc09();
     /** Phase R: the stop's device missing (CTL-01). */

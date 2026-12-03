@@ -6012,7 +6012,32 @@ QStringList App::activeOverrides() const
                 ? tr("Venue focus") : tr("Quick focus"));
     if (m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->outputInhibited())
         out << tr("Blind");
+    const QString busk = buskOverCueText();
+    if (!busk.isEmpty())
+        out << busk;
     return out;
+}
+
+QString App::buskOverCueText(quint32 *listId) const
+{
+    ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    ShowTreeController::BuskFight fight;
+    if (st == nullptr || !st->buskOverRunningCue(&fight))
+        return QString();
+    if (listId != nullptr)
+        *listId = fight.listId;
+    const ShowTree::CueList *list = st->cueList(fight.listId);
+    if (list == nullptr)
+        return QString();
+    return tr("Busking over cue %1").arg(st->cueLabel(*list, list->indexOf(fight.cueId)));
+}
+
+bool App::parkBuskedList()
+{
+    quint32 list = 0xFFFFFFFF;
+    if (buskOverCueText(&list).isEmpty() || m_doc == nullptr || m_doc->showTree() == nullptr)
+        return false;
+    return m_doc->showTree()->parkList(list);
 }
 
 void App::clearOverrides()
@@ -10265,6 +10290,17 @@ void App::initStatusBar()
     m_statusOverridesChip->setStyleSheet("QToolButton { color: #a06000; font-weight: bold; padding: 0 6px; border: none; }");
     m_statusOverridesChip->hide();
     connect(m_statusOverridesChip, &QToolButton::clicked, this, &App::clearOverrides);
+    // Busking over a running cue: the chip offers to park the cue list; it
+    // never stops anything by itself and nothing is blocked.
+    m_statusOverridesChip->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_statusOverridesChip, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        if (buskOverCueText().isEmpty())
+            return;
+        QMenu menu(this);
+        QAction *park = menu.addAction(tr("Park the cue list (stop it; the busk look stays)"));
+        connect(park, &QAction::triggered, this, [this]() { parkBuskedList(); });
+        menu.exec(m_statusOverridesChip->mapToGlobal(pos));
+    });
     addFooterChip(sb, m_statusOverridesChip, QStringLiteral("overrides"), true);
     m_overridesPoll = new QTimer(this);
     m_overridesPoll->setInterval(250);
@@ -10279,8 +10315,12 @@ void App::initStatusBar()
         if (m_statusOverridesChip->text() != text)
         {
             m_statusOverridesChip->setText(text);
-            m_statusOverridesChip->setToolTip(tr("Holding the rig over the show: %1. Click to let go of all of it.")
-                                                  .arg(now.join(QStringLiteral(", "))));
+            QString tip = tr("Holding the rig over the show: %1. Click to let go of all of it.")
+                              .arg(now.join(QStringLiteral(", ")));
+            if (!buskOverCueText().isEmpty())
+                tip += QLatin1Char(' ') + tr("A busk look from Build is lighting what the running cue lights; "
+                                             "the later start wins. Right-click to park the cue list.");
+            m_statusOverridesChip->setToolTip(tip);
         }
         m_statusOverridesChip->show();
     });

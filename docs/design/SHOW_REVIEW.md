@@ -600,6 +600,15 @@ information, so the student knows which one wins. Says: *"Hit 'Solo spot'
 (folder Ballad) overrides 'Warm wash' (all hits) on Spot 3's colour."*
 [hit]
 
+**VC-13 A busk look and a cue on the same fixtures.** · W · moderate · v1 ✓
+Detects: a Build function (scene, chaser, collection, EFX, RGB matrix; not
+hidden, not a list's own chaser) on a VC button, matrix or playback slider
+that lights fixtures a cue of a main cue list lights (not hits, not
+sub-cues). Why: the later start wins the channel (Q401: guide, don't
+fence). Data: `ShowTreeController::buskFights()`. Says: *"Busk 'Strobe
+wash' (Button 'Strobe' in 'Busk') and cue 1 Verse both light Par 1: while
+the button is on, whichever started last wins those channels."* [cue]
+
 **VC-03 Hits nobody can fire.** · W · cheap · v1 ✓
 Detects: a hit whose collection no VC button, key, input or show control
 fires (*Fired by* is empty). Says: *"Hit 'Confetti' isn't on any button.

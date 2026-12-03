@@ -20,6 +20,10 @@ as cues. Everything is in one tree:
 - Beside its cue lists, a production has a **Hits** section: busking states
   built the same way, fired from Virtual Console buttons
   ([Hits](#hits-busking)).
+- The Show Tree is the **scripted** path; Build's scenes, chasers and
+  effects on a button are the **improvised** one. When a busk look lights
+  what the running cue lights, the footer says **Busking over cue 2.5** and
+  Show Review's VC-13 warns ([Busking or cued](build.md#busking-or-cued)).
 - A show can hold **several productions**; the **current** one is what GO
   plays ([Productions](#productions)). A cue can have **sub-cues** 4.1,
   4.2… that **Sub GO** steps through ([Sub-cues](#sub-cues)). The **Run**

@@ -371,6 +371,12 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   are what is read.
 - **VC-08** A Cue Runner that follows a deleted cue list, or the current
   production in a show with no cue list.
+- **VC-13** A busk look and a cue on the same fixtures: a scene, chaser
+  or effect on a Virtual Console button lights fixtures that a cue of a
+  cue list lights, so whichever started last wins them. Says which busk
+  look, which cue and which fixtures; Go There opens the cue. A warning,
+  not a block: light other fixtures, or park the cue list while you busk
+  ([Busking or cued](build.md#busking-or-cued)).
 - **VC-09** A VC Cue List still on the old chaser after Import in place: it
   plays a show that no longer matches the Show Tree list. Point it at the
   list.

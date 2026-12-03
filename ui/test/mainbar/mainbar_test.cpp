@@ -1164,6 +1164,74 @@ void MainBar_Test::oneChipListsAndClearsOverrides()
     QTRY_VERIFY(chip->isHidden());
 }
 
+/* Busk vs cued (Q401): a Build scene running over the cue list's running cue,
+   on the same fixtures, says so in the one override chip and offers to park
+   the list -- and nothing is blocked either way. */
+void MainBar_Test::buskOverCueIsSaidAndParkable()
+{
+    Doc *doc = m_app->doc();
+    QToolButton *chip = m_app->m_statusOverridesChip;
+    quint32 fid = Fixture::invalidId();
+    const quint32 sceneId = addDimmerScene(&fid);
+    QVERIFY(sceneId != Function::invalidId());
+    FixtureGroup *grp = new FixtureGroup(doc);
+    grp->setName("Busk group");
+    doc->addFixtureGroup(grp);
+    grp->assignFixture(fid);
+    QLCPalette *dim = new QLCPalette(QLCPalette::Dimmer, doc);
+    dim->setName("Busk 200");
+    dim->setValue(200);
+    doc->addPalette(dim);
+    ShowTreeController *st = doc->showTree();
+    const quint32 prod = st->addProduction("Busk P");
+    const quint32 list = st->addCueList(prod, "Busk L");
+    const quint32 cue = st->addCue(list, -1, "Chorus");
+    ShowTree::Target t;
+    t.groups << grp->id();
+    st->setLayerLook(cue, st->addLayer(cue, t), st->lookForPalette(dim->id()));
+    Chaser *chaser = qobject_cast<Chaser *>(doc->function(st->cueList(list)->chaser));
+    QVERIFY(chaser != nullptr);
+    doc->setMode(Doc::Operate);
+    ChaserAction action;
+    action.m_action = ChaserNextStep;
+    action.m_stepIndex = -1;
+    action.m_masterIntensity = 1.0;
+    action.m_stepIntensity = 1.0;
+    action.m_fadeMode = Chaser::FromFunction;
+    chaser->setAction(action);
+    chaser->start(doc->masterTimer(), FunctionParent::master());
+    for (int i = 0; i < 3; ++i)
+        doc->masterTimer()->timerTick();
+    QCoreApplication::processEvents();
+    QCOMPARE(st->runningCue(list), cue);
+
+    // The cue plays alone: nothing overrides it.
+    QVERIFY(m_app->buskOverCueText().isEmpty());
+    QVERIFY(m_app->activeOverrides().isEmpty());
+
+    // A busk scene on the same fixture: the chip says which cue it is over.
+    Function *busk = doc->function(sceneId);
+    busk->start(doc->masterTimer(), FunctionParent::master());
+    doc->masterTimer()->timerTick();
+    QVERIFY(busk->isRunning());                         // never blocked
+    quint32 over = 0;
+    QVERIFY2(m_app->buskOverCueText(&over).contains("Chorus"), qPrintable(m_app->buskOverCueText()));
+    QCOMPARE(over, list);
+    QVERIFY(m_app->activeOverrides().join(",").contains("Busking over cue"));
+    QTRY_VERIFY(!chip->isHidden());
+    QTRY_VERIFY2(chip->text().contains("Busking over cue"), qPrintable(chip->text()));
+    QTRY_VERIFY2(chip->toolTip().contains("park the cue list"), qPrintable(chip->toolTip()));
+
+    // Park: the list stops, the busk look stays, the chip goes.
+    QVERIFY(m_app->parkBuskedList());
+    QVERIFY(!chaser->isRunning());
+    QVERIFY(busk->isRunning());
+    QVERIFY(m_app->buskOverCueText().isEmpty());
+    QTRY_VERIFY(chip->isHidden());
+    doc->masterTimer()->stopAllFunctions();
+    doc->setMode(Doc::Design);
+}
+
 /* A 540/270 spot -- pan, tilt, dimmer -- at (x, 2) metres, hung at 5 m: one
    Focus mode can aim. */
 static Fixture *focusSpot(Doc *doc, const QString &name, float x, quint32 address)

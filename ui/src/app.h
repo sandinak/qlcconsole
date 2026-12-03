@@ -899,6 +899,12 @@ public slots:
     /** What is overriding the rig right now (Q80), by name, in footer
      *  order: "Park (3)", "Highlight", "Hold at end", "Focus mode", "Blind". */
     QStringList activeOverrides() const;
+    /** "Busking over cue 2.5": a running Build function lights what the
+     *  running cue of a list lights (@a listId: that list); empty when not.
+     *  Part of activeOverrides(); guidance only, nothing is blocked. */
+    QString buskOverCueText(quint32 *listId = nullptr) const;
+    /** Park the cue list that is being busked over (stop its chaser). */
+    bool parkBuskedList();
     /** Let go of every override activeOverrides() lists (Focus mode may ask
      *  about unsaved offsets first). */
     void clearOverrides();

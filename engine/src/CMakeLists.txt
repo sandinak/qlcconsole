@@ -109,7 +109,7 @@ add_library(${module_name} SHARED
     callingscript.cpp callingscript.h
     showtreetimecode.cpp
     showtreenumbering.cpp
-    showtreerunner.cpp
+    showtreerunner.cpp showtreebusk.cpp
     showtreereusable.cpp
     showtreemodel.cpp showtreemodel.h
     spreadlayer.cpp spreadlayer.h
