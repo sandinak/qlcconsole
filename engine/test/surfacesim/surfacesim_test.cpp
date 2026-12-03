@@ -3611,14 +3611,14 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
     QCOMPARE(int(commands.count(int(ShowControl::Back))), 0);
     QVERIFY(p1m.tap(QStringLiteral("Record")));
     QCOMPARE(marks, 1);
-    // The jog scrubs (CC 60: 3 clockwise); with Shift it zooms (65: 1 counter-clockwise).
+    // The jog scrubs (CC 60: 3 clockwise); with LATCH it zooms (65: 1 counter-clockwise).
     QVERIFY(p1m.cc(1, 60, 3));
     QCOMPARE(scrubbed, 3);
-    QVERIFY(p1m.noteOn(1, 70, 127));
+    QVERIFY(p1m.noteOn(1, 78, 127));
     QVERIFY(p1m.cc(1, 60, 65));
     QCOMPARE(zoomed, -1);
     QCOMPARE(scrubbed, 3);
-    QVERIFY(p1m.noteOn(1, 70, 0));
+    QVERIFY(p1m.noteOn(1, 78, 0));
 
     // The strips are the tracks: MUTE, SOLO, REC, SEL, each lit.
     QVERIFY(p1m.tap(QStringLiteral("Mute 1")));
@@ -3861,7 +3861,7 @@ void SurfaceSim_Test::theP1mTimelineInOperateTakesShift()
     QCOMPARE(tl.plays, 0);
     QVERIFY(tl.jumps.isEmpty());
     QVERIFY(tl.playing);
-    QVERIFY2(lastSaid(said).contains(QStringLiteral("hold SHIFT")), qPrintable(lastSaid(said)));
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("hold LATCH")), qPrintable(lastSaid(said)));
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
     // With Shift: FF goes to the next marker, PLAY pauses.
     QVERIFY(p1m.chord({ QStringLiteral("Latch"), QStringLiteral("Fast Forward") }));
