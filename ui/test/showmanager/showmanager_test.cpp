@@ -179,7 +179,7 @@ void ShowManager_Test::songsInlineShots()
     m_show->addTrack(t);
     const struct { const char *name; quint32 start, dur, off; } songs[] =
         { { "Opening", 20000, 30000, 10000 }, { "Second", 52000, 60000, 0 }, { "Third", 112000, 45000, 0 } };
-    foreach (const auto &sg, songs)
+    for (const auto &sg : songs)
     {
         Audio *a = new Audio(m_doc);
         a->setName(sg.name);
@@ -190,7 +190,7 @@ void ShowManager_Test::songsInlineShots()
     }
     m_manager->updateMultiTrackView();
     static const QSize sizes[] = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
-    foreach (const QSize &sz, sizes)
+    for (const QSize &sz : sizes)
     {
         m_manager->resize(sz);
         m_manager->show();
