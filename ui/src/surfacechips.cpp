@@ -455,7 +455,8 @@ void SurfaceChips::rebuild()
     SurfaceSetup *ss = m_doc->surfaceSetup();
     SurfaceAutoPatch *ap = ss != nullptr ? ss->autoPatch() : nullptr;
     SurfacePages *pages = m_doc->controlMap()->surfacePages();
-    const QList<ControlOwners::Collision> collisions = ControlOwners::collisions(m_doc);
+    QList<ControlOwners::Collision> collisions;
+    bool collisionsRead = false;
 
     /* A board is its plugin's line, not a universe's (the bench, build 5368:
        the FaderPort's feedback unpatched and patched again, and the footer
@@ -485,6 +486,11 @@ void SurfaceChips::rebuild()
         {
             b.conflict = true;
             b.problems << daw;
+        }
+        if (!collisionsRead)      // only with a board to say it of
+        {
+            collisions = ControlOwners::collisions(m_doc);
+            collisionsRead = true;
         }
         int clashes = 0;
         for (const ControlOwners::Collision &c : collisions)
