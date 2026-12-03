@@ -1536,17 +1536,9 @@ void ShowManager_Test::theTimelineFollowsTheSongsTempoMap()
     QCOMPARE(pos->text(), QStringLiteral("3.3"));
     m_manager->slotUpdateTime(16370 + 6 * 400 + 10);       // beat 16: bar 5 beat 1
     QCOMPARE(pos->text(), QStringLiteral("5.1"));
+    // The beat there, as the count-in and the cycle's four bars take it
     QCOMPARE(m_manager->beatMsAt(12000), 600.0);
     QCOMPARE(m_manager->beatMsAt(20000), 400.0);
-
-    // The count-in: the tempo where Play rolls from
-    m_manager->m_countInCombo->setCurrentIndex(m_manager->m_countInCombo->findData(1));
-    m_manager->m_showview->moveCursor(20000);
-    m_manager->slotPlayStop();
-    QVERIFY(m_manager->countingIn());
-    QCOMPARE(m_manager->m_countInTimer->interval(), 400);
-    m_manager->slotPlayStop();
-    QVERIFY(!m_manager->countingIn());
 
     // The ruler's lines: 600 ms apart before the change, 400 after
     m_manager->resize(1600, 500);

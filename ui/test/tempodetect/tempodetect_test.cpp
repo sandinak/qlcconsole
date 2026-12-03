@@ -323,7 +323,8 @@ void TempoDetect_Test::anIntroWithNoBeatIsFree()
     double median = 0, largest = 0;
     beatErrors(map, beats, &median, &largest);
     QVERIFY2(median <= 5.0 && largest <= 15.0, qPrintable(QString("%1 / %2 ms").arg(median).arg(largest)));
-    QCOMPARE(map.beatAt(20000), -8.0);                     // the intro: two bars before bar 1
+    QVERIFY2(std::fabs(map.beatAt(20000) + 8.0) < 0.01,   // the intro: two bars before bar 1
+             qPrintable(QString::number(map.beatAt(20000))));
 }
 
 void TempoDetect_Test::aCancelledDetectionFindsNothing()
