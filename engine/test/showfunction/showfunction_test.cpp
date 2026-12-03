@@ -256,11 +256,11 @@ void ShowFunction_Test::aSongsTempoMapCountsAcrossItsChanges()
     QVERIFY(TempoMap::pointsFromString(QStringLiteral("2147483000:120;-2147483000:121;-2147483648:90")).isEmpty());
     QCOMPARE(TempoMap::pointsFromString(QStringLiteral("100000000:120;100000001:121")).count(), 1);
     {
-        TempoPoint far;
-        far.ms = 2147483000; far.bpm = 120;
+        TempoPoint distant;
+        distant.ms = 2147483000; distant.bpm = 120;
         TempoPoint ok;
         ok.ms = 1000; ok.bpm = 100;
-        const TempoMap m(QVector<TempoPoint>() << far << ok, 1000);
+        const TempoMap m(QVector<TempoPoint>() << distant << ok, 1000);
         QCOMPARE(m.points().count(), 1);
         const TempoMap moved = m.shifted(10000);
         QCOMPARE(moved.beatAt(11600), 1.0);
@@ -272,7 +272,7 @@ void ShowFunction_Test::aSongsTempoMapCountsAcrossItsChanges()
         sf.setTempo(120, 0, ShowFunction::TempoDetected);
         TempoPoint nan;
         nan.ms = 0; nan.bpm = std::nan("");
-        sf.setTempoMap(QVector<TempoPoint>() << far << nan << ok);
+        sf.setTempoMap(QVector<TempoPoint>() << distant << nan << ok);
         QCOMPARE(sf.tempoPoints().count(), 1);
         QCOMPARE(sf.tempoPoints().first().ms, 1000);
     }
