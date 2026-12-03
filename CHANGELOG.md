@@ -12,6 +12,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+- **Fixed: a board said "Logic Pro is running" with Logic closed** (2026-12-03): macOS keeps Logic's Finder thumbnail extension running, and the DAW check took it for Logic. Helpers, agents, services, updaters and extensions of a DAW no longer count as the DAW.
 - **Dev: the test I/O plugin stub opens and closes inputs under its output lock** (2026-12-02): an input's open or close changes the plugin's universe map, which a send on another thread reads; ThreadSanitizer showed the stub's unlocked sends and map changes (the -O2 abort on val in `outputrules`) and no race in the engine's output path.
 ### Added
 

@@ -1166,6 +1166,11 @@ QList<SurfaceSetup::Daw> SurfaceSetup::dawsIn(const QStringList &processNames)
             out << QRegularExpression(QString::fromLatin1(k.pattern));
         return out;
     }();
+    // A DAW's helpers are not the DAW: macOS starts Logic Pro's thumbnail
+    // extension for Finder with Logic closed ("LogicProThumbnailExtension"),
+    // and DAWs ship agents, services and updaters under their own name.
+    static const QRegularExpression helper(QStringLiteral(
+        "(extension|helper|agent|service|thumbnail|xpc|plug-?in|crash|report|update|install|daemon|sync|notif|license|licence|activat|hub|launcher)"));
     QList<Daw> out;
     for (int i = 0; i < int(sizeof(known) / sizeof(known[0])); ++i)
     {
@@ -1176,7 +1181,7 @@ QList<SurfaceSetup::Daw> SurfaceSetup::dawsIn(const QStringList &processNames)
             p = p.trimmed().toLower();
             if (p.endsWith(QLatin1String(".exe")))
                 p.chop(4);
-            if (re.match(p).hasMatch())
+            if (re.match(p).hasMatch() && !helper.match(p).hasMatch())
             {
                 out << Daw{ tr(k.name), tr(k.remedy) };
                 break;
