@@ -962,7 +962,7 @@ void DeskSetup_Test::thePhonesLineTurnsWebAccessOnHere()
     QVERIFY(web->isEnabled());
     QVERIFY(web->network());
     QVERIFY(!on->isVisible());
-    const QStringList urls = DeskSetupPanel::phoneAddresses(web->port(), QStringLiteral("spotter"));
+    const QStringList urls = DeskSetupPanel::phoneAddresses(m_doc, web->port(), QStringLiteral("spotter"));
     for (const QString &u : urls)
     {
         QVERIFY2(u.startsWith(QStringLiteral("http://")) && u.endsWith(QStringLiteral(":%1/spotter").arg(web->port())),

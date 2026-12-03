@@ -139,6 +139,12 @@ QHostAddress WebAccessBase::listenAddress() const
     return srv != nullptr && srv->isListening() ? srv->serverAddress() : QHostAddress();
 }
 
+bool WebAccessBase::listenAlso(const QHostAddress &address)
+{
+    const quint16 port = listenPort();
+    return port != 0 && m_httpServer != nullptr && m_httpServer->listenAlso(address, port);
+}
+
 quint16 WebAccessBase::listenPort() const
 {
     QTcpServer *srv = m_httpServer != nullptr ? m_httpServer->findChild<QTcpServer *>() : nullptr;

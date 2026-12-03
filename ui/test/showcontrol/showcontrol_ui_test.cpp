@@ -985,13 +985,8 @@ void ShowControlUi_Test::theWebBoxShowsTheRunPageAsAQrCode()
 
     web->setPort(8200);
     network->setChecked(true);
-    QString address;
-    for (const QHostAddress &a : QNetworkInterface::allAddresses())
-        if (a.protocol() == QAbstractSocket::IPv4Protocol && !a.isLoopback())
-        {
-            address = a.toString();
-            break;
-        }
+    // The show's first usable address (no loopback, link-local, VPN or /32).
+    const QString address = web->usableAddresses().value(0);
     if (address.isEmpty())
     {
         QVERIFY(qr->isHidden());

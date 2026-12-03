@@ -86,7 +86,7 @@ public:
     static void setNavigator(const std::function<void(const QString &where)> &navigator);
     /** This computer's addresses a phone can open, for @p port and @p path:
      *  up and running, IPv4, private networks first */
-    static QStringList phoneAddresses(int port, const QString &path);
+    static QStringList phoneAddresses(const Doc *doc, int port, const QString &path);
     /** The phones' line, buttons and QR under the spotters (tests) */
     QWidget *phonesBox() const { return m_phones; }
 
@@ -130,6 +130,7 @@ private:
     QWidget *m_phones = nullptr;
     QLabel *m_webLine = nullptr;
     QLabel *m_webQr = nullptr;
+    class QComboBox *m_webPick = nullptr;
     QLabel *m_pinLine = nullptr;
     QPushButton *m_webOn = nullptr;
     QPushButton *m_webCopy = nullptr;

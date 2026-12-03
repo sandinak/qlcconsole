@@ -55,6 +55,9 @@ public:
      *  port 0 when it could not listen. */
     QHostAddress listenAddress() const;
     quint16 listenPort() const;
+    /** Listen on @p address too, on the same port (ShowNetworkOnly: this
+     *  computer's 127.0.0.1 beside the show network's address). */
+    bool listenAlso(const QHostAddress &address);
 
     /** The URL to open, e.g. http://127.0.0.1:9999/ */
     QString url() const;

@@ -96,6 +96,10 @@ public:
         @sa listen(const QHostAddress&, quint16) */
     bool listen(quint16 port);
 
+    /// Listen on a second address too (after listen(), on the same port):
+    /// the show network's address and this computer's 127.0.0.1.
+    bool listenAlso(const QHostAddress &address, quint16 port);
+
     /// Stop the server and listening for new connections.
     void close();
 Q_SIGNALS:
@@ -111,6 +115,7 @@ Q_SIGNALS:
 
 private:
     QTcpServer *m_tcpServer;
+    QList<QTcpServer *> m_alsoServers;
 };
 
 #endif

@@ -35,7 +35,6 @@
 #include <QScrollArea>
 #include <QApplication>
 #include <QClipboard>
-#include <QNetworkInterface>
 #include <QUrl>
 
 #include "showsettingsdialog.h"
@@ -73,32 +72,26 @@ void DeskSetupPanel::setNavigator(const std::function<void(const QString &)> &na
     s_navigator = navigator;
 }
 
-QStringList DeskSetupPanel::phoneAddresses(int port, const QString &path)
+QStringList DeskSetupPanel::phoneAddresses(const Doc *doc, int port, const QString &path)
 {
-    /* This computer's addresses a phone on the show Wi-Fi can reach: every
-       interface that is up and running, IPv4, not loopback or link-local;
-       private networks (the show's) first. */
-    QStringList priv, other;
-    for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces())
-    {
-        const QNetworkInterface::InterfaceFlags f = iface.flags();
-        if (!(f & QNetworkInterface::IsUp) || !(f & QNetworkInterface::IsRunning) || (f & QNetworkInterface::IsLoopBack))
-            continue;
-        for (const QNetworkAddressEntry &e : iface.addressEntries())
-        {
-            const QHostAddress a = e.ip();
-            if (a.protocol() != QAbstractSocket::IPv4Protocol || a.isLoopback() || a.isLinkLocal())
-                continue;
-            const QString url = QStringLiteral("http://%1:%2/%3").arg(a.toString()).arg(port).arg(path);
-            const bool isPrivate = a.isInSubnet(QHostAddress(QStringLiteral("10.0.0.0")), 8)
-                                   || a.isInSubnet(QHostAddress(QStringLiteral("172.16.0.0")), 12)
-                                   || a.isInSubnet(QHostAddress(QStringLiteral("192.168.0.0")), 16);
-            ((isPrivate ? priv : other)) << url;
-        }
-    }
-    priv.removeDuplicates();
-    other.removeDuplicates();
-    return priv + other;
+    /* The show's own pick of this computer's usable addresses
+       (ShowWebAccess: the show network first, never loopback, link-local,
+       a VPN or a /32), the picked one first -- the Connections page's. */
+    const ShowWebAccess *web = doc != nullptr ? doc->webAccess() : nullptr;
+    if (web == nullptr)
+        return QStringList();
+    QStringList hosts;
+    const QString first = web->phoneHost();
+    if (!first.isEmpty())
+        hosts << first;
+    if (web->reach() == ShowWebAccess::AllNetworks)
+        for (const QString &a : web->usableAddresses())
+            if (!hosts.contains(a))
+                hosts << a;
+    QStringList out;
+    for (const QString &h : std::as_const(hosts))
+        out << QStringLiteral("http://%1:%2/%3").arg(h).arg(port).arg(path);
+    return out;
 }
 
 DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
@@ -291,7 +284,15 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
     m_webQr = new QLabel(m_phones);
     m_webQr->setObjectName(QStringLiteral("deskSpotterQr"));
     m_webQr->hide();
-    pg->addWidget(m_webQr, 0, 2, 3, 1, Qt::AlignTop | Qt::AlignRight);
+    QVBoxLayout *qrCol = new QVBoxLayout();
+    qrCol->addWidget(m_webQr, 0, Qt::AlignRight);
+    m_webPick = new QComboBox(m_phones);
+    m_webPick->setObjectName(QStringLiteral("deskSpotterWebPick"));
+    m_webPick->setToolTip(tr("The address the QR code sends a phone to: the one on the network the phones "
+                             "are on. Kept with the show (the same pick as Connections ▸ Web access)."));
+    qrCol->addWidget(m_webPick);
+    qrCol->addStretch();
+    pg->addLayout(qrCol, 0, 2, 3, 1);
     QHBoxLayout *webButtons = new QHBoxLayout();
     m_webOn = new QPushButton(tr("Turn On Web Access"), m_phones);
     m_webOn->setObjectName(QStringLiteral("deskSpotterWebOn"));
@@ -326,6 +327,10 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
             web->setEnabled(true);
         }
         refreshPhones();
+    });
+    connect(m_webPick, &QComboBox::activated, this, [this](int index) {
+        if (ShowWebAccess *web = m_doc->webAccess())
+            web->setPhoneAddress(m_webPick->itemText(index));
     });
     connect(m_webCopy, &QPushButton::clicked, this, [this]() {
         const QString url = m_webCopy->property("url").toString();
@@ -670,7 +675,7 @@ void DeskSetupPanel::refreshPhones()
             port = url.port();
     }
     const bool reachable = web->isEnabled() && web->network();
-    const QStringList urls = phoneAddresses(port, QStringLiteral("spotter"));
+    const QStringList urls = phoneAddresses(m_doc, port, QStringLiteral("spotter"));
     QString line;
     if (!web->isEnabled() && state != ShowWebAccess::CommandLine)
         line = tr("<b>Phones: web access is OFF.</b> A spotter's phone cannot reach this computer.");
@@ -693,6 +698,14 @@ void DeskSetupPanel::refreshPhones()
     m_webOn->setText(web->isEnabled() ? tr("Let Phones Reach It") : tr("Turn On Web Access"));
     const QString phone = off || urls.isEmpty() || state == ShowWebAccess::Failed ? QString() : urls.first();
     m_webCopy->setVisible(!phone.isEmpty());
+    {
+        const QSignalBlocker block(m_webPick);
+        m_webPick->clear();
+        if (web->reach() == ShowWebAccess::AllNetworks)
+            m_webPick->addItems(web->usableAddresses());
+        m_webPick->setCurrentText(web->phoneHost());
+    }
+    m_webPick->setVisible(!phone.isEmpty() && m_webPick->count() > 1);
     m_webCopy->setProperty("url", phone);
     const QImage qr = phone.isEmpty() ? QImage() : QrEncoder::image(phone, 3);
     m_webQr->setProperty("qrUrl", phone);

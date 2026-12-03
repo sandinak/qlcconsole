@@ -586,11 +586,22 @@ QGroupBox *ShowControlSyncPage::buildWebGroup()
     row->addStretch();
     form->addRow(row);
 
+    QHBoxLayout *netRow = new QHBoxLayout();
     m_webNetworkCheck = new QCheckBox(tr("Reachable from other devices on the network"), box);
     m_webNetworkCheck->setObjectName(QStringLiteral("scWebNetwork"));
     m_webNetworkCheck->setToolTip(tr("Off: a browser on this computer only. On: tablets and phones "
-                                     "on any network this computer is on can open the page."));
-    form->addRow(m_webNetworkCheck);
+                                     "on the network can open the page."));
+    m_webReach = new QComboBox(box);
+    m_webReach->setObjectName(QStringLiteral("scWebReach"));
+    m_webReach->addItem(tr("All networks"), int(ShowWebAccess::AllNetworks));
+    m_webReach->addItem(tr("Show network only"), int(ShowWebAccess::ShowNetworkOnly));
+    m_webReach->setToolTip(tr("All networks: every network this computer is on. Show network only: "
+                              "the rig network (Connections ▸ Devices), on this computer's address "
+                              "there; this computer itself always can."));
+    netRow->addWidget(m_webNetworkCheck);
+    netRow->addWidget(m_webReach);
+    netRow->addStretch();
+    form->addRow(netRow);
 
     m_webLoginCheck = new QCheckBox(tr("Users log in"), box);
     m_webLoginCheck->setObjectName(QStringLiteral("scWebLogin"));
@@ -609,15 +620,31 @@ QGroupBox *ShowControlSyncPage::buildWebGroup()
     m_webQr->setObjectName(QStringLiteral("scWebQr"));
     m_webQr->setAlignment(Qt::AlignCenter);
     m_webQr->hide();
+    /* Which of this computer's addresses the QR sends a phone to (only the
+       usable ones, the show network first); the pick is kept with the show. */
+    m_webPhone = new QComboBox(box);
+    m_webPhone->setObjectName(QStringLiteral("scWebPhone"));
+    m_webPhone->setToolTip(tr("The address the QR code sends a phone to: pick the one on the network "
+                              "the phones are on. Kept with the show."));
+    QVBoxLayout *qrCol = new QVBoxLayout;
+    qrCol->addWidget(m_webQr, 0, Qt::AlignHCenter);
+    qrCol->addWidget(m_webPhone);
+    qrCol->addStretch();
     QHBoxLayout *whereRow = new QHBoxLayout;
     whereRow->addWidget(m_webWhere, 1);
-    whereRow->addWidget(m_webQr, 0, Qt::AlignTop);
+    whereRow->addLayout(qrCol, 0);
     form->addRow(tr("Open:"), whereRow);
 
+    /* The status on a row of its own, full width, wrapped and as tall as it
+       needs (it was squeezed into the label column; bench, dink). */
+    QLabel *statusHead = new QLabel(tr("Status:"), box);
+    form->addRow(statusHead);
     m_webStatus = new QLabel(box);
     m_webStatus->setObjectName(QStringLiteral("scWebStatus"));
     m_webStatus->setWordWrap(true);
-    form->addRow(tr("Status:"), m_webStatus);
+    m_webStatus->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::MinimumExpanding);
+    m_webStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    form->addRow(m_webStatus);
 
     form->addRow(noteLabel(tr("Whoever can open the page can run the Virtual Console. Plain "
                               "http, no encryption: keep it on the show network, with logins "
@@ -636,6 +663,14 @@ QGroupBox *ShowControlSyncPage::buildWebGroup()
         if (!m_updating)
             web->setNetwork(on);
     });
+    connect(m_webReach, &QComboBox::activated, this, [this, web](int index) {
+        if (!m_updating)
+            web->setReach(ShowWebAccess::Reach(m_webReach->itemData(index).toInt()));
+    });
+    connect(m_webPhone, &QComboBox::activated, this, [this, web](int index) {
+        if (!m_updating)
+            web->setPhoneAddress(m_webPhone->itemText(index));
+    });
     connect(m_webLoginCheck, &QCheckBox::toggled, this, [this, web](bool on) {
         if (!m_updating)
             web->setLogin(on);
@@ -653,6 +688,12 @@ void ShowControlSyncPage::refreshWeb()
     m_webPortSpin->setValue(web->port());
     m_webNetworkCheck->setChecked(web->network());
     m_webLoginCheck->setChecked(web->login());
+    m_webReach->setCurrentIndex(m_webReach->findData(int(web->reach())));
+    m_webReach->setEnabled(web->network());
+    const QStringList usable = web->usableAddresses();
+    m_webPhone->clear();
+    m_webPhone->addItems(usable);
+    m_webPhone->setCurrentText(web->phoneHost());
     m_updating = was;
 
     /* Where to point a browser: the addresses for the port it runs on, or
@@ -662,11 +703,20 @@ void ShowControlSyncPage::refreshWeb()
                          && !web->url().isEmpty();
     const int port = running ? webUrlPort(web->url(), web->port()) : web->port();
     const bool network = running ? !webUrlIsLocal(web->url()) : web->network();
+    /* Only addresses a phone can use (no loopback, link-local, VPN or /32),
+       the show network first; with Show network only, just its address. */
     QStringList urls { QStringLiteral("http://127.0.0.1:%1/").arg(port) };
+    const QString phoneHost = web->phoneHost();
     if (network)
-        for (const QHostAddress &a : QNetworkInterface::allAddresses())
-            if (a.protocol() == QAbstractSocket::IPv4Protocol && !a.isLoopback())
-                urls << QStringLiteral("http://%1:%2/").arg(a.toString()).arg(port);
+    {
+        if (!phoneHost.isEmpty())
+            urls << QStringLiteral("http://%1:%2/").arg(phoneHost).arg(port);
+        if (web->reach() == ShowWebAccess::AllNetworks)
+            for (const QString &a : usable)
+                if (a != phoneHost)
+                    urls << QStringLiteral("http://%1:%2/").arg(a).arg(port);
+    }
+    m_webPhone->setVisible(network && usable.size() > 1 && web->reach() == ShowWebAccess::AllNetworks);
     m_webWhere->setText(network ? urls.join(QStringLiteral("\n"))
                                 : tr("%1 (this computer only)").arg(urls.first()));
 

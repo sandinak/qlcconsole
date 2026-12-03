@@ -22,6 +22,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 #include "qlcengine_export.h"
 
@@ -70,6 +71,36 @@ public:
     void setNetwork(bool on);
     void setLogin(bool on);
 
+    /** Reachable from the network: from every network this computer is on,
+     *  or only from the show network (the rig networks of Connections ▸
+     *  Devices; the server listens on this computer's address there, and
+     *  on 127.0.0.1). Saved with the show. */
+    enum Reach { AllNetworks = 0, ShowNetworkOnly };
+    Reach reach() const { return m_reach; }
+    void setReach(Reach reach);
+
+    /** The address a phone is sent to (the QR code), picked by hand and
+     *  saved with the show; empty: the first of usableAddresses(). */
+    QString phoneAddress() const { return m_phoneAddress; }
+    void setPhoneAddress(const QString &address);
+
+    /** The show network(s): the rig networks set in Connections, else the
+     *  networks the show's patches use ("172.18.2.0/24"). */
+    QStringList showNetworks() const;
+    /** This computer's IPv4 addresses a phone can reach, best first: those
+     *  on the show network, then the one the default route leaves by, then
+     *  the rest. Never loopback, link-local (169.254), a VPN or other
+     *  tunnel, or a /32 (point-to-point) address. */
+    QStringList usableAddresses() const;
+    /** The address the phones' address and QR use: the pick when it is
+     *  still usable, else the first usable one; empty: none. */
+    QString phoneHost() const;
+    /** Where the server listens (the decision, before it runs): 127.0.0.1
+     *  for this computer only, 0.0.0.0 for every network, the show
+     *  network's address for ShowNetworkOnly (empty: this computer has
+     *  none, so it cannot start that way). */
+    QString bindHost() const;
+
     /** Back to a new show's settings (off). */
     void reset();
 
@@ -117,6 +148,8 @@ private:
     int m_port = DefaultPort;
     bool m_network = false;
     bool m_login = false;
+    Reach m_reach = AllNetworks;
+    QString m_phoneAddress;
 
     State m_state = Off;
     QString m_url;

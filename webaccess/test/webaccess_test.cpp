@@ -74,6 +74,7 @@
 #include "controlmap.h"
 #include "padrun.h"
 #include "showwebaccess.h"
+#include "networkroute.h"
 #include "qlcfixturedefcache.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
@@ -1053,6 +1054,105 @@ void WebAccess_Test::anOldShowLoadsWithItOff()
     QVERIFY(loadEngine(m_doc, mixed));
     QVERIFY(web->isEnabled());
     QCOMPARE(web->port(), 8125);
+}
+
+void WebAccess_Test::phonesGetUsableAddressesShowNetworkFirst()
+{
+    using LA = NetworkRoute::LocalAddress;
+    // dink's interfaces, as the bench found them.
+    const QList<LA> list = {
+        { QStringLiteral("lo0"), QHostAddress(QStringLiteral("127.0.0.1")), 8 },
+        { QStringLiteral("en7"), QHostAddress(QStringLiteral("192.168.11.17")), 32 },
+        { QStringLiteral("en0"), QHostAddress(QStringLiteral("192.168.1.17")), 24 },
+        { QStringLiteral("en1"), QHostAddress(QStringLiteral("192.168.20.103")), 24 },
+        { QStringLiteral("en9"), QHostAddress(QStringLiteral("169.254.3.4")), 16 },
+        { QStringLiteral("utun3"), QHostAddress(QStringLiteral("10.8.0.2")), 24, true },
+        { QStringLiteral("vlan0"), QHostAddress(QStringLiteral("172.18.2.17")), 24 },
+    };
+    NetworkRoute::setResolverForTest([list]() { return list; }, [](const QHostAddress &) {
+        return QHostAddress(QStringLiteral("192.168.1.17"));      // the default route
+    });
+    auto restore = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    ShowWebAccess *web = m_doc->webAccess();
+    // No show network: the default route's first.
+    QCOMPARE(web->usableAddresses(), QStringList({ QStringLiteral("192.168.1.17"), QStringLiteral("192.168.20.103"),
+                                                   QStringLiteral("172.18.2.17") }));
+    // The rig network set (Connections ▸ Devices): it first.
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("172.18.2.0/24") });
+    QCOMPARE(web->usableAddresses(), QStringList({ QStringLiteral("172.18.2.17"), QStringLiteral("192.168.1.17"),
+                                                   QStringLiteral("192.168.20.103") }));
+    QCOMPARE(web->phoneHost(), QStringLiteral("172.18.2.17"));
+    // Picked by hand, kept with the show; an unusable pick is not used.
+    web->setPhoneAddress(QStringLiteral("192.168.20.103"));
+    QCOMPARE(web->phoneHost(), QStringLiteral("192.168.20.103"));
+    web->setEnabled(true);
+    web->setNetwork(true);
+    web->setReach(ShowWebAccess::ShowNetworkOnly);
+    const QByteArray xml = saveEngine(m_doc);
+    QVERIFY(xml.contains("PhoneAddress=\"192.168.20.103\""));
+    QVERIFY(xml.contains("Reach=\"Show\""));
+    QVERIFY(loadEngine(m_doc, xml));
+    QCOMPARE(web->phoneAddress(), QStringLiteral("192.168.20.103"));
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkOnly);
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("172.18.2.0/24") });
+    web->setPhoneAddress(QStringLiteral("192.168.11.17"));              // a /32: not usable
+    web->setReach(ShowWebAccess::AllNetworks);
+    QCOMPARE(web->phoneHost(), QStringLiteral("172.18.2.17"));
+    // Where it listens.
+    web->setNetwork(false);
+    QCOMPARE(web->bindHost(), QStringLiteral("127.0.0.1"));
+    web->setNetwork(true);
+    QCOMPARE(web->bindHost(), QStringLiteral("0.0.0.0"));
+    web->setReach(ShowWebAccess::ShowNetworkOnly);
+    QCOMPARE(web->bindHost(), QStringLiteral("172.18.2.17"));
+    QCOMPARE(web->phoneHost(), QStringLiteral("172.18.2.17"));        // the phones go where it listens
+    // No address on the show network: it cannot listen there (said, not widened).
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("10.40.0.0/16") });
+    QVERIFY(web->bindHost().isEmpty());
+    WebAccessController ctl(m_doc, m_vc, m_sd);
+    web->setPort(freePort());
+    QTRY_COMPARE(web->state(), ShowWebAccess::Failed);
+    QVERIFY(ctl.server() == nullptr);
+    QVERIFY2(web->message().contains(QStringLiteral("show network")), qPrintable(web->message()));
+    m_doc->inputOutputMap()->setRigNetworks(QStringList());
+    web->setEnabled(false);
+}
+
+void WebAccess_Test::showNetworkOnlyListensThereAndOnThisComputer()
+{
+    // A real, usable address of this computer, and its network as the show's.
+    QString address;
+    int prefix = -1;
+    for (const NetworkRoute::LocalAddress &a : NetworkRoute::localAddresses())
+        if (a.ip.protocol() == QAbstractSocket::IPv4Protocol && !a.ip.isLoopback() && !a.ip.isLinkLocal()
+            && !a.tunnel && a.prefix > 0 && a.prefix < 32)
+        {
+            address = a.ip.toString();
+            prefix = a.prefix;
+            break;
+        }
+    if (address.isEmpty())
+        QSKIP("No usable network address on this computer");
+    m_doc->inputOutputMap()->setRigNetworks({ NetworkRoute::networkOf(QHostAddress(address), prefix) });
+    ShowWebAccess *web = m_doc->webAccess();
+    WebAccessController ctl(m_doc, m_vc, m_sd);
+    const int port = freePort();
+    web->setPort(port);
+    web->setNetwork(true);
+    web->setReach(ShowWebAccess::ShowNetworkOnly);
+    web->setEnabled(true);
+    QTRY_VERIFY(ctl.server() != nullptr);
+    QCOMPARE(ctl.server()->listenAddress().toString(), address);
+    QCOMPARE(web->bindHost(), address);
+    // This computer still reaches it on 127.0.0.1.
+    m_port = quint16(port);
+    QVERIFY(http("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").startsWith("HTTP/1.1 200"));
+    // All networks again: every address.
+    web->setReach(ShowWebAccess::AllNetworks);
+    QTRY_VERIFY(ctl.server() != nullptr && ctl.server()->listenAddress() == QHostAddress(QHostAddress::AnyIPv4));
+    web->setEnabled(false);
+    QTRY_VERIFY(ctl.server() == nullptr);
+    m_doc->inputOutputMap()->setRigNetworks(QStringList());
 }
 
 void WebAccess_Test::aBadPortInTheFileFallsBack()

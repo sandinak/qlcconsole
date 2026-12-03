@@ -82,6 +82,15 @@ private slots:
     /* The show's own web access (ShowWebAccess, WebAccessController): saved
        with the show, started and stopped as shows open. */
     void theShowSettingRoundTrips();
+    /** Bench (dink): a phone is sent only to an address it can use -- not
+     *  loopback, link-local, a VPN or a /32 -- the show network first,
+     *  then the default route's; the pick is kept with the show; where the
+     *  server listens follows This computer / All networks / Show network
+     *  only. */
+    void phonesGetUsableAddressesShowNetworkFirst();
+    /** Show network only, for real: the server listens on this computer's
+     *  show-network address, and on 127.0.0.1 still. */
+    void showNetworkOnlyListensThereAndOnThisComputer();
     void anOldShowLoadsWithItOff();
     void aBadPortInTheFileFallsBack();
     void openingAShowStartsAndStopsIt();

@@ -101,8 +101,19 @@ void WebAccessController::apply()
         return;
     }
 
-    const QHostAddress bind = show->network() ? QHostAddress(QHostAddress::AnyIPv4)
-                                              : QHostAddress(QHostAddress::LocalHost);
+    /* Where it listens (ShowWebAccess::bindHost(): this computer only,
+       every network, or the show network's address only). */
+    const QString host = show->bindHost();
+    if (host.isEmpty())
+    {
+        stop();
+        show->setStatus(ShowWebAccess::Failed, QString(),
+                        tr("Show network only: this computer has no address on the show network (%1). "
+                           "Join it, or reach it from all networks.")
+                            .arg(show->showNetworks().isEmpty() ? tr("none set") : show->showNetworks().join(QStringLiteral(", "))));
+        return;
+    }
+    const QHostAddress bind(host);
     if (m_server != nullptr && m_port == show->port() && m_auth == show->login()
         && m_bind == bind && m_passwdFile.isEmpty())
     {
@@ -141,6 +152,9 @@ void WebAccessController::start(int port, bool auth, const QString &passwdFile, 
         return;
     }
 
+    // On one network's address only: this computer keeps 127.0.0.1 too.
+    if (!bind.isLoopback() && bind != QHostAddress(QHostAddress::AnyIPv4) && !bind.isNull())
+        web->listenAlso(QHostAddress(QHostAddress::LocalHost));
     m_server = web;
     m_port = port;
     m_auth = auth;

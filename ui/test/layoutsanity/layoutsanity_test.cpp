@@ -84,6 +84,8 @@
 #undef private
 
 #include "doc.h"
+#include "showwebaccess.h"
+#include "showcontrolsyncpage.h"
 #include "fixture.h"
 #include "fixturegroup.h"
 #include "qlcfixturedef.h"
@@ -1467,6 +1469,50 @@ void LayoutSanity_Test::aLongBuildBarReplyWrapsAndLeavesTheLine()
     QVERIFY(msg->geometry().top() >= line->geometry().bottom());
     QVERIFY(msg->height() >= 2 * msg->fontMetrics().height());
     QVERIFY2(bar.minimumSizeHint().width() < 700, qPrintable(QString::number(bar.minimumSizeHint().width())));
+}
+
+void LayoutSanity_Test::theWebAccessStatusIsReadable()
+{
+    Doc *doc = docOf(m_app);
+    ShowWebAccess *web = doc->webAccess();
+    web->setStatus(ShowWebAccess::Failed, QString(),
+                   QStringLiteral("Show network only: this computer has no address on the show network "
+                                  "(172.18.2.0/24). Join it, or reach it from all networks."));
+    const QByteArray env = qgetenv("QLC_SHOT_DIR");
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        QScrollArea scroll;
+        scroll.setWidgetResizable(true);
+        ShowControlSyncPage *page = new ShowControlSyncPage(doc);
+        scroll.setWidget(page);
+        // The page's share of Connections at that window size.
+        scroll.resize(sz.width() * 6 / 10, sz.height() - 140);
+        scroll.show();
+        page->showSection(QStringLiteral("web"));
+        settle();
+        QLabel *status = page->findChild<QLabel *>(QStringLiteral("scWebStatus"));
+        QGroupBox *box = page->findChild<QGroupBox *>(QStringLiteral("scWebGroup"));
+        QVERIFY(status != nullptr && box != nullptr);
+        scroll.ensureWidgetVisible(status);
+        settle();
+        const QString at = QStringLiteral("%1x%2").arg(sz.width()).arg(sz.height());
+        QVERIFY2(status->isVisible(), qPrintable(at));
+        // Full width of its box, and as tall as its wrapped text.
+        QVERIFY2(status->width() >= box->width() * 3 / 4,
+                 qPrintable(at + QStringLiteral(": %1 of %2").arg(status->width()).arg(box->width())));
+        QVERIFY2(status->height() >= status->heightForWidth(status->width()) - 1,
+                 qPrintable(at + QStringLiteral(": %1 tall, needs %2").arg(status->height())
+                                     .arg(status->heightForWidth(status->width()))));
+        QVERIFY(status->height() >= 2 * status->fontMetrics().height());
+        if (!env.isEmpty())
+        {
+            const QDir out(QString::fromLocal8Bit(env));
+            QDir().mkpath(out.absolutePath());
+            QVERIFY(box->grab().save(out.absoluteFilePath(QStringLiteral("web-access-box-%1.png").arg(at))));
+            QVERIFY(scroll.grab().save(out.absoluteFilePath(QStringLiteral("web-access-page-%1.png").arg(at))));
+        }
+    }
+    web->setStatus(ShowWebAccess::Off, QString());
 }
 
 void LayoutSanity_Test::theStudioEditorsFitALaptop()

@@ -533,13 +533,22 @@ Devices ▸ Show control &amp; sync ▸ Web access**.
   **9999** unless you pick another. It starts at once, and from then on
   every time this show opens. Saved with the show.
 - **Reachable from other devices on the network**: off, a browser on this
-  computer only (as **-w**); on, tablets and phones on any network this
-  computer is on (as **--web-bind 0.0.0.0**).
+  computer only (as **-w**); on, tablets and phones on the network, with
+  the choice beside it: **All networks** (every network this computer is
+  on, as **--web-bind 0.0.0.0**) or **Show network only** (only this
+  computer's address on the show network — the rig network of
+  **Connections ▸ Devices** — and this computer itself; with no address
+  there it does not start, and **Status** says why).
 - **Users log in**: everyone logs in with an account, as with **-wa**
   (see *Setting up users* above). Turn it on with the network: without it,
   other devices can look but change nothing.
 - **Open:** lists the address to type in a browser, one per network when
-  it is reachable from the network. **Status:** says whether it runs —
+  it is reachable from the network — only addresses a phone can use (never
+  127.0.0.1, a 169.254 address, a VPN or a point-to-point /32), the show
+  network first, then the one the default route leaves by. The QR code
+  beside it opens the Run page; the box under it picks which address the
+  QR uses (kept with the show, and the same pick as the spotters' phones
+  line on the Hazards tab). **Status:** on a line of its own, says whether it runs —
   or, in red, that the port is held by another program (another
   qlcconsole or QLC+, often); pick another port. The show opens either
   way, and the footer says web access could not start.
