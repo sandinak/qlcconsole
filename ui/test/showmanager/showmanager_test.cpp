@@ -488,6 +488,146 @@ Audio *ShowManager_Test::addSong(quint32 startMs, quint32 durationMs)
     return a;
 }
 
+void ShowManager_Test::theTimelineKeepsThePlayheadCentred()
+{
+    addSong(0, 600000);
+    m_manager->m_showview->setConfiguredLength(600000);
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    const QList<QSize> sizes = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    MultiTrackView *v = m_manager->m_showview;
+    QScrollBar *h = v->horizontalScrollBar();
+
+    for (const QSize &sz : sizes)
+    {
+        m_manager->resize(sz);
+        m_manager->show();
+        QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+        QCoreApplication::processEvents();
+        v->horizontalScrollBar()->setValue(0);
+        v->resumeFollow();
+        QVERIFY(h->maximum() > 0);
+        const int centre = TRACK_WIDTH + (v->viewport()->width() - TRACK_WIDTH) / 2;
+        auto screenX = [&]() { return int(v->getPositionFromTime(v->m_cursor->getTime())) - h->value(); };
+
+        // From the left: the playhead moves, the view does not.
+        v->moveCursor(500);
+        QCOMPARE(h->value(), 0);
+        QVERIFY(screenX() < centre);
+
+        // Past the middle: it stays there while the timeline scrolls, on
+        // every frame (50 Hz: 20 ms steps), no jump of a page.
+        int last = -1;
+        for (quint32 t = 0; t <= 200000; t += 20)
+        {
+            v->moveCursor(t);
+            if (screenX() >= centre)
+            {
+                if (last >= 0)
+                    QVERIFY2(qAbs(screenX() - centre) <= 1, qPrintable(QString::number(screenX())));
+                last = screenX();
+            }
+            else
+                QCOMPARE(h->value(), 0);
+        }
+        QVERIFY(last >= 0);
+        QVERIFY(h->value() > 0);
+        if (!dir.isEmpty())
+        {
+            QCoreApplication::processEvents();
+            QVERIFY(m_manager->grab().save(QDir(dir).filePath(
+                QString("timeline-follow-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+        }
+
+        // A hand scroll stops it: the view stays where it was put.
+        h->triggerAction(QAbstractSlider::SliderPageStepSub);
+        QVERIFY(!v->isFollowing());
+        const int held = h->value();
+        v->moveCursor(210000);
+        QCOMPARE(h->value(), held);
+
+        // A locate brings it back, and the play after it.
+        v->resumeFollow();
+        QVERIFY(v->isFollowing());
+        v->moveCursor(300000);
+        QVERIFY(qAbs(screenX() - centre) <= 1);
+        h->triggerAction(QAbstractSlider::SliderSingleStepAdd);
+        QVERIFY(!v->isFollowing());
+        v->setPlayheadTarget(310000);           // a play (the animator was idle)
+        QVERIFY(v->isFollowing());
+        v->stopPlayhead();
+        m_manager->hide();
+    }
+}
+
+void ShowManager_Test::aHandScrollWorksWhilePlayingAndTheKeysZoom()
+{
+    addSong(0, 600000);
+    m_manager->m_showview->setConfiguredLength(600000);
+    m_manager->resize(1440, 900);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    MultiTrackView *v = m_manager->m_showview;
+    QScrollBar *h = v->horizontalScrollBar();
+    QWidget *vp = v->viewport();
+
+    // Playing past the middle, then a wheel scroll back: the view moves
+    // and stays (it used to snap back to the playhead on the next tick).
+    v->setPlayheadTarget(200000);
+    for (quint32 t = 0; t < 200000; t += 20)
+        v->moveCursor(t);
+    const int playing = h->value();
+    QVERIFY(playing > 0);
+    QWheelEvent back(QPointF(400, 300), QPointF(400, 300), QPoint(0, 0), QPoint(120, 0),
+                     Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(vp, &back);
+    QVERIFY(h->value() != playing);
+    const int scrolled = h->value();
+    for (quint32 t = 200000; t < 202000; t += 20)
+        v->moveCursor(t);
+    QCOMPARE(h->value(), scrolled);
+    v->stopPlayhead();
+
+    // The keys: in, then out, about the playhead.
+    v->resumeFollow();
+    v->moveCursor(20000);
+    const int scale = v->m_timeSlider->value();
+    const quint32 t0 = v->m_cursor->getTime();
+    const int x0 = int(v->m_cursor->x()) - h->value();
+    QAction *in = nullptr, *out = nullptr;
+    for (QAction *a : m_manager->actions())
+    {
+        if (a->shortcut() == QKeySequence("CTRL+RIGHT")) in = a;
+        if (a->shortcut() == QKeySequence("CTRL+LEFT")) out = a;
+    }
+    QVERIFY(in != nullptr && out != nullptr);
+    auto timeAt = [&](int vx) { return int(v->getTimeFromPosition(v->mapToScene(QPoint(vx, 100)).x())); };
+    const int under0 = timeAt(x0);
+    in->trigger();
+    QCOMPARE(v->m_timeSlider->value(), scale - 1);
+    QCOMPARE(v->m_cursor->getTime(), t0);
+    QVERIFY2(qAbs(timeAt(x0) - under0) < 200, "the time under the playhead stays put");
+    // Out, twice: about wherever the playhead is by then.
+    const int x1 = int(v->m_cursor->x()) - h->value();
+    const int under1 = timeAt(x1);
+    out->trigger();
+    out->trigger();
+    QCOMPARE(v->m_timeSlider->value(), scale + 1);
+    QVERIFY2(qAbs(timeAt(int(v->m_cursor->x()) - h->value()) - under1) < 400, "...and zooming out");
+
+    // ⌥-scroll about the pointer: the time under it stays under it.
+    v->horizontalScrollBar()->setValue(h->maximum() / 2);
+    const int px = 700;
+    const quint32 under = v->getTimeFromPosition(v->mapToScene(QPoint(px, 100)).x());
+    const int before = v->m_timeSlider->value();
+    QWheelEvent zoom(QPointF(px, 100), QPointF(px, 100), QPoint(0, 0), QPoint(0, 120),
+                     Qt::NoButton, Qt::AltModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(vp, &zoom);
+    QCOMPARE(v->m_timeSlider->value(), before - 1);
+    const quint32 now = v->getTimeFromPosition(v->mapToScene(QPoint(px, 100)).x());
+    QVERIFY2(qAbs(int(now) - int(under)) < 200, qPrintable(QString("%1 vs %2").arg(now).arg(under)));
+    m_manager->hide();
+}
+
 void ShowManager_Test::ticks(int n)
 {
     for (int i = 0; i < n; i++)

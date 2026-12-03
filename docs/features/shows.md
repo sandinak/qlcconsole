@@ -85,6 +85,18 @@ Right-click a track's header:
 - **Play / stop** — the play chip, or Space: see the transport bar below.
 - **Undo** — ⌘Z.
 
+## Following, scrolling and zooming
+
+While a show plays the playhead runs from the left to the middle of the
+timeline, then stays there while the timeline scrolls under it. Scroll by
+hand (wheel, trackpad or the scroll bar) and the view stays where you put
+it; press Play, or click the ruler to locate, and it follows again.
+
+Zoom with ⌘← / ⌘→ (Ctrl+Left / Ctrl+Right on Windows and Linux), about
+the playhead; ⌥-scroll (Alt-scroll) or a trackpad pinch zooms about the
+pointer. It is the same zoom as the slider by the track names, so the
+ruler, grid, snap and clips stay in step.
+
 ## The transport bar
 
 The transport sits on the toolbar's top row, in one panel with the clock,

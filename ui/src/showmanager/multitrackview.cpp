@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QNativeGestureEvent>
 #include <QGraphicsSceneMouseEvent>
 #include <QGraphicsItem>
 #include <QGraphicsScene>
@@ -115,6 +116,7 @@ MultiTrackView::MultiTrackView(QWidget *parent) :
     m_cursor->setZValue(999); // make sure the cursor is always on top of everything else
     m_scene->addItem(m_cursor);
     connect(horizontalScrollBar(), SIGNAL(valueChanged(int)), this, SLOT(slotViewScrolled(int)));
+    connect(horizontalScrollBar(), SIGNAL(actionTriggered(int)), this, SLOT(slotScrollAction()));
 
     m_vdivider = NULL;
     m_editable = true;
@@ -125,6 +127,8 @@ MultiTrackView::MultiTrackView(QWidget *parent) :
     m_playheadDisplay = 0;
     m_playheadTarget = 0;
     m_playheadIdleFrames = 0;
+    m_followPlayhead = true;
+    m_followScrolling = false;
     m_playheadTimer = new QTimer(this);
     m_playheadTimer->setInterval(16);
     connect(m_playheadTimer, SIGNAL(timeout()), this, SLOT(slotAnimatePlayhead()));
@@ -656,6 +660,53 @@ void MultiTrackView::stepZoom(int steps)
     m_timeSlider->setValue(qBound(m_timeSlider->minimum(), m_timeSlider->value() - steps, m_timeSlider->maximum()));
 }
 
+void MultiTrackView::zoomAt(int steps, int anchorViewportX)
+{
+    anchorViewportX = qMax(anchorViewportX, int(TRACK_WIDTH));   // not the track names
+    // Zoom (steps > 0: in) with the time under anchorViewportX staying
+    // under it. The slider is the one zoom: ruler, grid, snap and clips
+    // follow it through slotTimeScaleChanged().
+    const int before = m_timeSlider->value();
+    const int after = qBound(m_timeSlider->minimum(), before - steps, m_timeSlider->maximum());
+    if (after == before)
+        return;
+    const quint32 anchorTime = getTimeFromPosition(mapToScene(QPoint(anchorViewportX, 0)).x());
+    m_timeSlider->setValue(after);
+    const int shift = int(getPositionFromTime(anchorTime)) - (horizontalScrollBar()->value() + anchorViewportX);
+    m_followScrolling = true;       // ours, not the hand's
+    horizontalScrollBar()->setValue(horizontalScrollBar()->value() + shift);
+    m_followScrolling = false;
+}
+
+void MultiTrackView::zoomKey(int steps)
+{
+    // The playhead if it is in view, else the middle of the timeline.
+    const int vx = int(m_cursor->x()) - horizontalScrollBar()->value();
+    const int centre = TRACK_WIDTH + (viewport()->width() - TRACK_WIDTH) / 2;
+    zoomAt(steps, (vx > TRACK_WIDTH && vx < viewport()->width()) ? vx : centre);
+}
+
+bool MultiTrackView::viewportEvent(QEvent *event)
+{
+    // Trackpad pinch (macOS native gesture): zoom about the pointer.
+    if (event->type() == QEvent::NativeGesture)
+    {
+        QNativeGestureEvent *g = static_cast<QNativeGestureEvent *>(event);
+        if (g->gestureType() == Qt::ZoomNativeGesture)
+        {
+            m_pinch += g->value();
+            const int steps = int(m_pinch / 0.25);
+            if (steps != 0)
+            {
+                m_pinch -= steps * 0.25;
+                zoomAt(steps, int(g->position().x()));
+            }
+            return true;
+        }
+    }
+    return QGraphicsView::viewportEvent(event);
+}
+
 void MultiTrackView::moveCursor(quint32 timePos)
 {
     // Park at the show end: past the configured/content end the cursor stops at
@@ -668,12 +719,39 @@ void MultiTrackView::moveCursor(quint32 timePos)
     m_cursor->setPos(newPos, 0);
     m_cursor->setTime(shown);
     m_cursor->setPastEnd(pastEnd);
-    // Page the view only when the playhead leaves the visible area: one jump
-    // (cursor lands ~10% from the left with room ahead), then it traverses the
-    // page. Scrolling every frame caused the choppy follow-scroll.
-    QRectF vis = mapToScene(viewport()->rect()).boundingRect();
-    if (newPos < vis.left() || newPos > vis.right())
-        centerOn(newPos + (vis.width() * 0.4), vis.center().y());
+    // Follow: the playhead runs from the left to the middle of the timeline
+    // (the area right of the track names), then stays there while the
+    // timeline scrolls under it. Whole pixels, one scrollbar write per
+    // frame, so there is no jitter. A hand scroll ends it (see
+    // slotScrollAction()); a play or a locate brings it back.
+    if (m_followPlayhead)
+    {
+        const int area = viewport()->width() - TRACK_WIDTH;
+        const int target = newPos - TRACK_WIDTH - area / 2;     // scroll that centres it
+        QScrollBar *h = horizontalScrollBar();
+        const int shownX = newPos - h->value();                 // playhead's x in the viewport
+        const bool offLeft = shownX < TRACK_WIDTH;
+        const bool offRight = shownX > viewport()->width();
+        if (target > h->value() || offLeft || offRight)
+        {
+            m_followScrolling = true;
+            h->setValue(qMax(0, target));
+            m_followScrolling = false;
+        }
+    }
+}
+
+void MultiTrackView::resumeFollow()
+{
+    m_followPlayhead = true;
+}
+
+void MultiTrackView::slotScrollAction()
+{
+    // The scrollbar's own actions (drag, arrows, wheel) are the hand; our
+    // setValue() above is not one.
+    if (!m_followScrolling)
+        m_followPlayhead = false;
 }
 
 void MultiTrackView::setPlayheadTarget(quint32 timePos)
@@ -682,6 +760,9 @@ void MultiTrackView::setPlayheadTarget(quint32 timePos)
     // show not running) or bursty (50Hz cross-thread), so a local 60Hz animator
     // eases the cursor toward the latest target for smooth motion. The grid is
     // cached, so each frame's repaint is cheap enough to sustain 60Hz.
+    // A play (the animator was idle) or a locate (a jump) follows again.
+    if (!m_playheadTimer->isActive() || qAbs(double(timePos) - m_playheadDisplay) > 2000.0)
+        m_followPlayhead = true;
     m_playheadTarget = timePos;
     m_playheadIdleFrames = 0;
     if (m_playheadTimer->isActive() == false)
@@ -2047,6 +2128,7 @@ void MultiTrackView::mouseReleaseEvent(QMouseEvent * e)
             {
                 m_cursor->setPos(mapToScene(e->pos()).x(), 0);
                 m_cursor->setTime(getTimeFromCursor());
+                m_followPlayhead = true;
                 emit timeChanged(m_cursor->getTime());
             }
             // Select every ShowItem whose viewport rect intersects the marquee.
@@ -2108,6 +2190,7 @@ void MultiTrackView::mouseReleaseEvent(QMouseEvent * e)
         {
             m_cursor->setPos(xpos, 0);
             m_cursor->setTime(getTimeFromCursor());
+            m_followPlayhead = true;
             emit timeChanged(m_cursor->getTime());
         }
         emit viewClicked(e);
@@ -2171,16 +2254,22 @@ void MultiTrackView::slotMarkerEditCommitted()
 
 void MultiTrackView::wheelEvent(QWheelEvent *event)
 {
-    if (event->modifiers() & Qt::ControlModifier)
+    // ⌥-scroll (Logic's) and ⌘-scroll zoom about the pointer. macOS turns an
+    // ⌥-scroll sideways, so take whichever axis moved.
+    if (event->modifiers() & (Qt::AltModifier | Qt::ControlModifier))
     {
-        int zoomValue = m_timeSlider->value();
-        if (event->pixelDelta().y() > 0)
-            zoomValue++;
-        else
-            zoomValue--;
-
-        if (zoomValue >= m_timeSlider->minimum() && zoomValue <= m_timeSlider->maximum())
-            m_timeSlider->setValue(zoomValue);
+        int d = event->angleDelta().y() != 0 ? event->angleDelta().y() : event->angleDelta().x();
+        if (d == 0)
+            d = event->pixelDelta().y() != 0 ? event->pixelDelta().y() : event->pixelDelta().x();
+        // A wheel notch is 120; a trackpad sends many small deltas: a step per 120.
+        m_wheelZoom += d;
+        const int steps = m_wheelZoom / 120;
+        if (steps != 0)
+        {
+            m_wheelZoom -= steps * 120;
+            zoomAt(steps, int(event->position().x()));
+        }
+        event->accept();
         return;
     }
     QGraphicsView::wheelEvent(event);

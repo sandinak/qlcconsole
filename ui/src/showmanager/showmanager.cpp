@@ -520,6 +520,15 @@ void ShowManager::initActions()
     addAction(m_stopAction);
     // Following timecode the chip is greyed (its Space with it): Space then
     // says why instead of doing nothing silently (updateTransportEnabled()).
+    // Zoom the timeline with Logic's keys (no menu item: the count stays).
+    for (int dir : { 1, -1 })
+    {
+        QAction *z = new QAction(dir > 0 ? tr("Zoom Timeline In") : tr("Zoom Timeline Out"), this);
+        z->setShortcut(QKeySequence(dir > 0 ? QStringLiteral("CTRL+RIGHT") : QStringLiteral("CTRL+LEFT")));
+        z->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        connect(z, &QAction::triggered, this, [this, dir]() { m_showview->zoomKey(dir); });
+        addAction(z);
+    }
     m_followSpaceShortcut = new QShortcut(QKeySequence(Qt::Key_Space), this);
     m_followSpaceShortcut->setEnabled(false);
     connect(m_followSpaceShortcut, &QShortcut::activated, this, &ShowManager::sayFollowingTimecode);
@@ -3008,6 +3017,7 @@ void ShowManager::slotGoToStart()
     {
         cursorMovedDuringPause = true;   // Play restarts it there
     }
+    m_showview->resumeFollow();
     m_showview->moveCursor(0);
     slotUpdateTime(0);
 }
@@ -3223,6 +3233,7 @@ void ShowManager::boardSeek(quint32 ms)
         m_show->start(m_doc->masterTimer(), functionParent(), ms);
         claimForShow();
     }
+    m_showview->resumeFollow();
     m_showview->moveCursor(ms);
     slotUpdateTime(ms);
 }
