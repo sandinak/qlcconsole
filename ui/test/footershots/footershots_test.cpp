@@ -131,6 +131,8 @@ void FooterShots_Test::theLoadChipListsTheHeaviestFunctions()
     QCOMPARE(row->property("functionId").toUInt(), scene->id());
     QVERIFY(row->text().contains(QStringLiteral("01-01.01-Wash")));
     QVERIFY(row->text().contains(QStringLiteral("ms")));
+    QVERIFY(row->isVisible());                  // laid out, not left hidden
+    QVERIFY(pop->height() >= row->height() * 2); // the popup holds its head and the row
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
     if (!dir.isEmpty())
     {

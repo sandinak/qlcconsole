@@ -84,6 +84,7 @@ void LoadBreakdown::refresh()
     if (costs.isEmpty())
     {
         m_head->setText(tr("No function is running: the engine's load is the outputs and the DMX sources."));
+        layout()->activate();
         adjustSize();
         return;
     }
@@ -107,6 +108,8 @@ void LoadBreakdown::refresh()
             emit jumpTo(id);
         });
         m_rows->addWidget(row);
+        row->show();    // a child added to a shown parent is hidden until told, and adjustSize() skips it
     }
+    layout()->activate();
     adjustSize();
 }
