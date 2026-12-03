@@ -52,8 +52,8 @@ LoadBreakdown::LoadBreakdown(Doc *doc, QWidget *parent)
 
 LoadBreakdown::~LoadBreakdown()
 {
-    if (m_doc != nullptr && m_doc->masterTimer() != nullptr)
-        m_doc->masterTimer()->setFunctionCostProbe(false);
+    // The probe was turned off when it was hidden (hideEvent()): a later
+    // popup may be measuring by now, so it is not touched here.
 }
 
 void LoadBreakdown::showEvent(QShowEvent *event)
@@ -69,6 +69,7 @@ void LoadBreakdown::hideEvent(QHideEvent *event)
     QFrame::hideEvent(event);
     m_timer->stop();
     m_doc->masterTimer()->setFunctionCostProbe(false);
+    deleteLater();      // a click away or a row: one popup per click
 }
 
 void LoadBreakdown::refresh()

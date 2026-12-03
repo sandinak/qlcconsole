@@ -81,6 +81,14 @@ void FooterShots_Test::theFooterAtThreeSizesInDesignAndOperate()
     app.doc()->resetModified();
 }
 
+static LoadBreakdown *visiblePopup(App &app)
+{
+    for (LoadBreakdown *p : app.findChildren<LoadBreakdown *>(QStringLiteral("loadBreakdown")))
+        if (p->isVisible())
+            return p;
+    return nullptr;
+}
+
 void FooterShots_Test::theLoadChipListsTheHeaviestFunctions()
 {
     App app;
@@ -107,12 +115,11 @@ void FooterShots_Test::theLoadChipListsTheHeaviestFunctions()
     QVERIFY(chip != nullptr);
     QVERIFY(chip->cursor().shape() == Qt::PointingHandCursor);
     QTest::mouseClick(chip, Qt::LeftButton);
-    LoadBreakdown *pop = app.findChild<LoadBreakdown *>(QStringLiteral("loadBreakdown"));
+    LoadBreakdown *pop = visiblePopup(app);
     QVERIFY(pop != nullptr);
     QVERIFY(pop->isVisible());
     QVERIFY(mt->functionCostProbe());           // measuring while open
 
-    QSignalSpy jump(pop, &LoadBreakdown::jumpTo);
     QPushButton *row = nullptr;
     for (int i = 0; i < 40 && row == nullptr; i++)
     {
@@ -128,10 +135,36 @@ void FooterShots_Test::theLoadChipListsTheHeaviestFunctions()
     if (!dir.isEmpty())
     {
         QDir().mkpath(dir);
-        QVERIFY(app.grab().save(QStringLiteral("%1/loadchip-popup-1440x900.png").arg(dir)));
         QVERIFY(pop->grab().save(QStringLiteral("%1/loadchip-list.png").arg(dir)));
+        pop->hide();                            // the window at each size, the popup over its chip
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            app.resize(sz);
+            settle(250);
+            QTest::mouseClick(chip, Qt::LeftButton);
+            LoadBreakdown *p2 = visiblePopup(app);
+            QVERIFY(p2 != nullptr && p2->isVisible());
+            for (int i = 0; i < 40 && p2->findChild<QPushButton *>(QStringLiteral("loadRow")) == nullptr; i++)
+            {
+                settle(60);
+                p2->refresh();
+            }
+            QVERIFY(app.grab().save(QStringLiteral("%1/loadchip-window-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height())));
+            QVERIFY(p2->grab().save(QStringLiteral("%1/loadchip-popup-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height())));
+            p2->hide();
+        }
+        QTest::mouseClick(chip, Qt::LeftButton);
+        pop = visiblePopup(app);
+        QVERIFY(pop != nullptr);
+        for (int i = 0; i < 40 && (row = pop->findChild<QPushButton *>(QStringLiteral("loadRow"))) == nullptr; i++)
+        {
+            settle(60);
+            pop->refresh();
+        }
+        QVERIFY(row != nullptr);
     }
 
+    QSignalSpy jump(pop, &LoadBreakdown::jumpTo);
     row->click();                               // a jump, and the popup closes
     QCOMPARE(jump.count(), 1);
     QCOMPARE(jump.first().first().toUInt(), scene->id());
