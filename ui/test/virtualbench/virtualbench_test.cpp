@@ -1585,6 +1585,10 @@ void VirtualBench_Test::aBoardsChipGreysUnpluggedAndGoesOnUndo()
     QTRY_COMPARE_WITH_TIMEOUT(patched.count(), 1, 5000);
     const quint32 u = patched.first().at(0).toUInt();
     // The show uses it (a trigger a person assigned): only then is its absence worth the footer's red.
+    // (Taken off again at the end: the doc is shared, and a job left on a universe asks the next test's pane to confirm.)
+    const auto dropJob = qScopeGuard([this]() {
+        m_app->doc()->controlMap()->removeBinding(ControlMap::job(ControlMap::BlackoutTarget));
+    });
     m_app->doc()->controlMap()->setBinding(ControlMap::Binding(u, 100, ControlMap::job(ControlMap::BlackoutTarget),
                                                                ControlMap::StartOnly));
     QTRY_VERIFY_WITH_TIMEOUT(chips->chip() != nullptr && chips->chip()->isVisible() && chips->universes().contains(u), 2000);
@@ -1696,6 +1700,10 @@ void VirtualBench_Test::unpluggedBoardsFoldIntoOneChip()
     QVERIFY(apcU != UINT_MAX && fpU != UINT_MAX && apcU != fpU);
     // The show uses both (a trigger on each).
     ControlMap *cm = m_app->doc()->controlMap();
+    const auto dropJobs = qScopeGuard([cm]() {
+        cm->removeBinding(ControlMap::job(ControlMap::BlackoutTarget));
+        cm->removeBinding(ControlMap::job(ControlMap::BlindTarget));
+    });
     cm->setBinding(ControlMap::Binding(apcU, 100, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
     cm->setBinding(ControlMap::Binding(fpU, 100, ControlMap::job(ControlMap::BlindTarget), ControlMap::StartOnly));
     QTRY_VERIFY_WITH_TIMEOUT(chips->chip() != nullptr && chips->universes().size() == 2, 2000);
