@@ -67,11 +67,14 @@ Roles: Driver, Navigator, Designer. Switch after each fixture.
    fires them, and a GO fires them only as the **spotter** lets it. A
    flame or CO₂ jet (**Burst**) fires only while the spotter holds their
    **Hazard hold** button, pressed after you call them on standby (the
-   footer shows the call; a button held down before it never counts) —
-   or, given a spotter of its own on the **Hazards** tab, the HOLD button
-   on that spotter's phone, so two jets in one cue need both spotters; fog,
-   haze and lasers (**Running**) once the
-   spotter has pressed **Hazard arm**, until **Hazard kill**. Why: the
+   footer shows the call; a button held down before it never counts).
+   Who spots each hazard is the show's: **File ▸ Show Settings ▸
+   Hazards** gives each hazard its list of spotters — the board operator,
+   people holding HOLD on their phones, or both — and **every** spotter
+   on the list must hold before it fires, so a jet watched by two
+   spotters needs both hands. Fog, haze and lasers (**Running**) run once
+   every spotter on the list has armed them (**Hazard arm**, or **ARM**
+   on the phone), until **Hazard kill**. Why: the
    person who can see the stage decides, not the operator at the desk. A
    cue that reaches a hazard the spotter hasn't let fire skips it, and the
    footer says so.

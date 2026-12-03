@@ -32,6 +32,7 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QTabWidget>
+#include <QScrollArea>
 
 #include "showsettingsdialog.h"
 #include "hazardsettingspage.h"
@@ -66,7 +67,7 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     m_tabs = new QTabWidget(this);
     m_tabs->setObjectName(QStringLiteral("showSettingsTabs"));
     outer->addWidget(m_tabs, 1);
-    QWidget *general = new QWidget(m_tabs);
+    QWidget *general = new QWidget();
     general->setObjectName(QStringLiteral("showSettingsGeneral"));
     QVBoxLayout *root = new QVBoxLayout(general);
 
@@ -178,12 +179,24 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     pl->addWidget(note);
     root->addWidget(pbox);
     root->addStretch(1);
-    m_tabs->addTab(general, tr("General"));
+    /* Each tab scrolls when the screen is short (a 1024x640 laptop): the
+       dialog never grows past it. */
+    auto scrolled = [this](QWidget *page, const QString &name) {
+        QScrollArea *area = new QScrollArea(m_tabs);
+        area->setObjectName(name);
+        area->setWidgetResizable(true);
+        area->setFrameShape(QFrame::NoFrame);
+        area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        area->setWidget(page);
+        return area;
+    };
+    m_tabs->addTab(scrolled(general, QStringLiteral("showSettingsGeneralScroll")), tr("General"));
 
     /* Hazard workflow H1 (board Q406 A): the show's spotters and who holds
        each hazard, in one place, per show. */
-    m_hazards = new HazardSettingsPage(m_doc, m_tabs);
-    m_tabs->addTab(m_hazards, tr("Hazards"));
+    m_hazards = new HazardSettingsPage(m_doc);
+    QScrollArea *hazardsArea = scrolled(m_hazards, QStringLiteral("showSettingsHazardsScroll"));
+    m_tabs->addTab(hazardsArea, tr("Hazards"));
     // Running the show: only the Hazards tab, to read (spotters change in Design).
     if (m_doc->mode() == Doc::Operate)
     {
@@ -191,9 +204,9 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
         m_tabs->setTabEnabled(0, false);
         page = Hazards;
     }
-    m_tabs->setCurrentWidget(page == Hazards ? static_cast<QWidget *>(m_hazards) : general);
+    m_tabs->setCurrentIndex(page == Hazards ? 1 : 0);
     connect(m_tabs, &QTabWidget::currentChanged, this, [this]() {
-        setProperty("helpTopic", m_tabs->currentWidget() == m_hazards
+        setProperty("helpTopic", m_tabs->currentIndex() == 1
                                      ? QStringLiteral("fixture-manager.md#spotters")
                                      : QStringLiteral("getting-started.md#show-settings"));
     });
@@ -327,7 +340,7 @@ void ShowSettingsDialog::accept()
         QString why;
         if (k != nullptr && !k->setSpotterPlan(m_hazards->plan(), &why))
         {
-            m_tabs->setCurrentWidget(m_hazards);
+            m_tabs->setCurrentIndex(1);
             if (!s_testMode)
                 QMessageBox::warning(this, tr("Show Settings"), why);
             return;

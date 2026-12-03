@@ -2642,6 +2642,15 @@ void App::openShowSettings(int page)
                                                                             : ShowSettingsDialog::General;
     if (m_doc->mode() != Doc::Design && at != ShowSettingsDialog::Hazards)
         return;
+    /* Running the show: the Hazards tab to read, beside the console --
+       never a modal window over the GO. */
+    if (m_doc->mode() != Doc::Design)
+    {
+        ShowSettingsDialog *view = new ShowSettingsDialog(m_doc, this, at);
+        view->setAttribute(Qt::WA_DeleteOnClose);
+        view->show();
+        return;
+    }
     ShowSettingsDialog dlg(m_doc, this, at);
     dlg.exec();
     if (dlg.resetRequested())

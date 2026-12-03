@@ -398,16 +398,19 @@ void OutputRuleKeeper::saveXML(QXmlStreamWriter *doc) const
                                                            ? QStringLiteral("ShowOpen")
                                                            : QStringLiteral("Operate"));
     // H1: the show's spotters, by id (a rename keeps every assignment).
-    doc->writeStartElement(QStringLiteral("Spotters"));
-    doc->writeAttribute(QStringLiteral("Next"), QString::number(m_plan.nextId));
-    for (const Spotter &p : m_plan.people)
+    if (!m_plan.people.isEmpty() || !listed.isEmpty())
     {
-        doc->writeStartElement(QStringLiteral("Person"));
-        doc->writeAttribute(QStringLiteral("Id"), QString::number(p.id));
-        doc->writeAttribute(QStringLiteral("Name"), p.name);
+        doc->writeStartElement(QStringLiteral("Spotters"));
+        doc->writeAttribute(QStringLiteral("Next"), QString::number(m_plan.nextId));
+        for (const Spotter &p : m_plan.people)
+        {
+            doc->writeStartElement(QStringLiteral("Person"));
+            doc->writeAttribute(QStringLiteral("Id"), QString::number(p.id));
+            doc->writeAttribute(QStringLiteral("Name"), p.name);
+            doc->writeEndElement();
+        }
         doc->writeEndElement();
     }
-    doc->writeEndElement();
     for (quint32 id : std::as_const(listed))
     {
         QStringList ids;
@@ -1791,7 +1794,17 @@ bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
        stays armed, and a hold still down -- on the desk or a phone --
        counts only once let go of and pressed again. */
     if (holdsChange)
+    {
         disarmHazards(tr("the spotters changed"));
+        /* Every phone's lease closed too (safety review B1): an output
+           thread that read "held" just before finds the gate shut; a phone
+           still down presses again from up. */
+        for (int i = 1; i < kHolds; ++i)
+        {
+            m_holds[i].lease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+            m_holds[i].armLease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+        }
+    }
     m_plan = next;
     assignHolds();
     if (m_doc->loadStatus() != Doc::Loading)
@@ -3159,6 +3172,7 @@ void OutputRuleKeeper::armHazards()
 
 void OutputRuleKeeper::killHazards(const QString &from)
 {
+    const bool wasArmed = hazardsArmed();
     // The input thread may have closed it all already (HazardFastPath).
     m_hazardArmed.store(false, std::memory_order_release);
     for (int i = 0; i < kHolds; ++i)
@@ -3177,7 +3191,7 @@ void OutputRuleKeeper::killHazards(const QString &from)
     bool any = false;
     {
         QMutexLocker locker(&m_hazardMutex);
-        any = !m_reach.isEmpty() || !m_burstGrant.isEmpty() || !m_runningGrant.isEmpty();
+        any = wasArmed || !m_reach.isEmpty() || !m_burstGrant.isEmpty() || !m_runningGrant.isEmpty();
     }
     revokeHazards();
     resetHoldCalls();

@@ -1,6 +1,8 @@
 # Hazards and spotters: one workflow
 
-Status: **proposal** (2026-12-03), for Branson's board. Design only, no code.
+Status: **decided** (2026-12-03, board Q406-Q412; see [Decisions](#decisions-2026-12-03),
+which override the proposal below where they differ). **H1 built** on
+`feat/053-hazard-h1`.
 Builds on [HAZARD_SPOTTERS.md](HAZARD_SPOTTERS.md) (Q403), board Q350-Q353,
 Q402, Q404, and [SURFACE_PAGES.md](SURFACE_PAGES.md).
 
@@ -245,39 +247,65 @@ old XML round-trip), `showreview_test` (FIX-22 split), `showsettings_test`
 `controlmap_test` (status job lamp in Operate), surface simulator for the
 P1-M label write and pad patterns.
 
-## Decisions for the user
+## Decisions (2026-12-03)
 
-- **Q-HW1. Where are spotters added, renamed and assigned?**
-  (A) a **Hazards** tab of File ▸ Show Settings, opened from the footer chip,
-  the Run tab, Fixture Properties and FIX-22 *(recommended: per show, no new
-  menu item)* · (B) a new menu item **Spotters…** (menu +1) · (C) Fixture
-  Manager, a Hazards view.
-- **Q-HW2. The hazard type's risk profile lives…**
-  (A) in the show, a row per hazard type in the rig (kind, Burst limit,
-  clearance, needs spotter, notes) *(recommended: no fixture-editor trip,
-  travels with the show)* · (B) in the fixture definition (fixture editor) ·
-  (C) both: the definition's as a default, the show's row wins.
-- **Q-HW3. What makes a hazard cue need a spotter?**
-  (A) by fixture: each hazard has one spotter, the cue needs those of the
-  hazards it fires, shown on the cue *(recommended)* · (B) by cue: each cue
-  names its spotters · (C) (A) plus a per-cue "also needs" (e.g. the LSO).
-- **Q-HW4. "Hazard hold (this desk)" becomes…**
-  (A) a named spotter whose hold is this computer's Hazard hold key; the
-  show says who and how, the computer only which key *(recommended)* · (B)
-  kept as today's pseudo-spotter beside named ones.
-- **Q-HW5. The phone path.**
-  (A) one tick turns on web access + network and requires a PIN; a QR per
-  spotter pairs the phone to that name *(recommended)* · (B) as today (three
-  dialogs), QR added · (C) (A) without requiring a PIN (warning only, as
-  FIX-22 does now).
-- **Q-HW6. Running hazards (haze, 3R+ lasers) and people.**
-  (A) the desk's Hazard arm as now; a type may say "needs an LSO", whose
-  phone arms it and whose phone lost kills it *(recommended)* · (B) desk arm
-  only · (C) every Running hazard gets a named spotter like a Burst.
-- **Q-HW7. Hazard kill on the spotter's phone?**
-  (A) yes, a KILL on every spotter page, PIN-unlocked like HOLD
-  *(recommended: kill is the safe direction)* · (B) no, kill stays on the
-  desk key · (C) yes, without the PIN.
+His answers on the board; where they differ from §0-§7, these win.
+
+- **Q406 (Q-HW1) A.** One **Hazards** tab in **File ▸ Show Settings**,
+  per show, opened from the footer hazard chip, the Run tab's hazard
+  box, Fixture Properties and Show Review's FIX-22. No new menu item.
+  **Desk Set-Up keeps only this computer's keys** (which physical
+  control is this desk's Hazard hold / arm / kill).
+- **Q407 (Q-HW2) C.** The hazard type's risk profile: the definition's
+  as a default, the show's row wins. **Phase H3** — not built in H1.
+- **Q408 + Q409 (Q-HW3, Q-HW4)**, his words: *"spotters for a hazard are
+  cumulative: if just the board op is identified, that's all that's
+  needed, but if the board op and spotters 1 and 3 are on the list then
+  all three have to arm"*. So each hazard has a **list** of spotters,
+  not one (this replaces §3's "a Burst hazard has exactly one spotter");
+  **all** on its list must hold (Burst) / arm (Running); a cue needs the
+  union of the lists of the hazards it fires, shown on the cue.
+- **Q410 (Q-HW5).** The phone path (one tick, PIN, interface, QR
+  `?s=id`, presence) is **phase H2** — not built in H1, and H1 must not
+  block it (the phone page follows a spotter by id).
+- **Q411 (Q-HW6)**, his words: *"a spotter CAN be the operator at the
+  board OR someone on a phone -- doesn't have to be just the board"*. The
+  **Board operator** is a built-in spotter entry whose hold is this
+  computer's Hazard hold key (and arm its Hazard arm key), usable on
+  Burst and Running lists alike; any other spotter holds and arms from
+  their phone. (This replaces §3's per-spotter "Holds with" choice.)
+- **Q412 (Q-HW7) A.** A **KILL** on every spotter page, PIN-unlocked like
+  HOLD.
+
+**How H1 reads them** (interpretations, for the review):
+
+- *Unmapped never fires*: a hazard whose list is empty, or names a
+  spotter with no hold (past the 15th, or an id the show no longer has),
+  never fires — never falls back to this desk's Hazard hold. A hazard
+  with no list of its own (every show before H1, and a hazard just made
+  one) is the Board operator's alone. Removing a spotter takes them off
+  every list; a list left empty says *No spotter: never fires* and
+  FIX-22 errors.
+- *Running from a phone*: a phone spotter on a Running hazard's list arms
+  it with an **ARM** toggle on their page (a lease like the hold's: the
+  phone lost is a disarm). Disarming takes back what their arm let on,
+  so arming again fires only from the next cue that sets it (as after a
+  Kill). Q-HW6's "a type says needs an LSO" is H3's.
+- *Reassignment*: a rename (and a new order) keeps every hold. A spotter
+  added or removed, or any list changed, disarms every hazard; a hold
+  still down is then REFUSED at the next call until lifted and pressed.
+- *Older builds*: a list of one named spotter is written as that name
+  (as before); the Board operator alone writes nothing (as before); a
+  list of several, or none, writes one name no spotter has (**All of:
+  Board operator + SL pyro**, **(no spotter: never fires)**), so a build
+  before H1 needs a phone to hold that name on purpose and never fires
+  it on its desk's Hazard hold alone.
+- *Holds*: a named spotter keeps the hold slot (1-15) they were given
+  while they are in the show; the first 15 in list order have one, so a
+  show loaded with more is repaired by removing spotters.
+
+**Still open** (H4, H5 and the order; the proposal stands until answered):
+
 - **Q-HW8. Spotter status on a board: how is it bound?**
   (A) a lamp-only job **Spotter status ▸ N** saved with the show, plus *Put
   the spotters on this board* *(recommended: works in Operate)* · (B) a

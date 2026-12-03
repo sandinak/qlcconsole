@@ -840,14 +840,14 @@ void DeskSetup_Test::deskSetUpKeepsOnlyThisComputersKeys()
     QVERIFY(QTest::qWaitForWindowExposed(&panel));
     open->click();
     ShowSettingsDialog *dlg = nullptr;
-    QTRY_VERIFY((dlg = [this]() -> ShowSettingsDialog * {
+    QTRY_VERIFY((dlg = []() -> ShowSettingsDialog * {
         for (QWidget *w : QApplication::topLevelWidgets())
             if (ShowSettingsDialog *d = qobject_cast<ShowSettingsDialog *>(w))
                 if (d->isVisible())
                     return d;
         return nullptr;
     }()) != nullptr);
-    QCOMPARE(dlg->tabs()->currentWidget(), static_cast<QWidget *>(dlg->hazardsPage()));
+    QCOMPARE(dlg->tabs()->currentIndex(), 1);
     QVERIFY(dlg->hazardsPage()->chip(jet->id(), OutputRuleKeeper::kBoardOperator) != nullptr);
     dlg->close();
 
@@ -919,7 +919,7 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
     dlg.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dlg));
     HazardSettingsPage *page = dlg.hazardsPage();
-    QCOMPARE(dlg.tabs()->currentWidget(), static_cast<QWidget *>(page));
+    QCOMPARE(dlg.tabs()->currentIndex(), 1);
     QCOMPARE(dlg.tabs()->tabText(1), QStringLiteral("Hazards"));
     // Every hazard starts on the Board operator: ticked, in words.
     QToolButton *board = page->chip(jetId, OutputRuleKeeper::kBoardOperator);
@@ -950,12 +950,13 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
     QVERIFY(slChip != nullptr && !slChip->isChecked());
     QCOMPARE(slChip->text(), QStringLiteral("SL pyro"));
     slChip->click();
-    QTRY_VERIFY(page->chip(jetId, sl) != nullptr && page->chip(jetId, sl)->isChecked());
-    QCOMPARE(page->chip(jetId, sl)->text(), QStringLiteral("✓ SL pyro"));
+    // Laid out again (the old chip goes): ticked, in words.
+    QTRY_COMPARE(page->chip(jetId, sl)->text(), QStringLiteral("✓ SL pyro"));
+    QVERIFY(page->chip(jetId, sl)->isChecked());
     page->chip(jetId, sr)->click();
-    QTRY_VERIFY(page->chip(jetId, sr) != nullptr && page->chip(jetId, sr)->isChecked());
-    QCOMPARE(page->needsLabel(jetId)->text(),
-             QStringLiteral("Fires while all hold: Board operator, SL pyro and SR pyro"));
+    QTRY_COMPARE(page->chip(jetId, sr)->text(), QStringLiteral("✓ SR pyro"));
+    QTRY_COMPARE(page->needsLabel(jetId)->text(),
+                 QStringLiteral("Fires while all hold: Board operator, SL pyro and SR pyro"));
     // The cue says whom it needs: the union of the lists of what it fires.
     bool said = false;
     for (int i = 0; i < page->cueList()->count(); ++i)
@@ -1007,7 +1008,7 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
     m_doc->setMode(Doc::Operate);
     {
         ShowSettingsDialog ro(m_doc, nullptr, ShowSettingsDialog::General);
-        QCOMPARE(ro.tabs()->currentWidget(), static_cast<QWidget *>(ro.hazardsPage()));
+        QCOMPARE(ro.tabs()->currentIndex(), 1);
         QVERIFY(!ro.tabs()->isTabEnabled(0));
         QVERIFY(ro.hazardsPage()->isReadOnly());
         QVERIFY(!ro.hazardsPage()->chip(jetId, sl)->isEnabled());

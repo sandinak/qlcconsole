@@ -150,7 +150,11 @@ tablet and setting up users.
 ### Show settings
 
 **File ▸ Show Settings…** holds settings saved with the show that aren't
-about its patch or cues. It's only open in Design.
+about its patch or cues, on two tabs: **General** (below) and
+**Hazards** — the show's spotters and who must hold each hazard
+([Spotters](fixture-manager.md#spotters)). It's only open in Design;
+running the show, the Hazards tab opens to read (the footer's Hazards
+chip, the Run tab's **Spotters…**).
 
 - **Open this show in Operate**: opening the show goes straight to
   Operate, ready to run, as the **-p** command-line option does.
