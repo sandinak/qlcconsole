@@ -164,9 +164,15 @@ bool IOPluginStub::openInput(quint32 input, quint32 universe)
 
     if (input < 4)
     {
-        if (m_openInputs.contains(input) == false)
-            m_openInputs.append(input);
-        addToMap(universe, input, Input);
+        {
+            /* The plugin's universe map, which a send reads (sendNow()),
+               under the output lock; not over the signal, whose receiver
+               may take a universe's frame lock. */
+            const OutputCall call(this);
+            if (m_openInputs.contains(input) == false)
+                m_openInputs.append(input);
+            addToMap(universe, input, Input);
+        }
         // A device that says where its controls sit as its port opens.
         for (const QPair<quint32, uchar> &v : m_dumpOnOpen.value(input))
             emit valueChanged(universe, input, v.first, v.second);
@@ -176,6 +182,7 @@ bool IOPluginStub::openInput(quint32 input, quint32 universe)
 
 void IOPluginStub::closeInput(quint32 input, quint32 universe)
 {
+    const OutputCall call(this);    // the universe map, as openInput()
     m_openInputs.removeAll(input);
     if (input < 4)
         removeFromMap(universe, input, Input);
