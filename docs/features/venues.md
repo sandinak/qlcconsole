@@ -307,6 +307,37 @@ show already.
   network is there; the venue page says **waiting**).
 - **Slot**: a tour or rental fixture on the venue's universe.
 
+### On site: the five checks
+
+The numbered steps below are the whole visit. If you have ten minutes,
+these five say whether the room is ready; each names the steps that do it.
+
+1. **The datum is right.** Venue chip ▸ **Rig and Universes…** ▸
+   **Room** says **Lined up** on the room's centre line and its upstage
+   drape (steps 11 and 12). Measure where your drape hangs against the
+   room's and type the distance in **Drape downstage of … by**; it is
+   shown and typed in Settings ▸ Units (feet and inches by default).
+2. **The house roles are filled.** **Roles** ▸ **Fill Roles…**: House
+   Lights, Stage Wash Front, Stage Wash Top and Work each list lights, and
+   **Flash** shows they are the right ones; a role the room has none of
+   says **none in this room** (steps 14 to 16). These are the four
+   generic House groups the board asked for (Q281 a): House FOH is Stage
+   Wash Front, House Electrics and Top Lights are Stage Wash Top, House
+   Lights is House Lights. They are made in your show on first use, and
+   filled only for this room.
+3. **The house cues work.** **House to half**, **House out**, **Stage
+   up**, **Stage out**, **Work lights** each do what the step says on the
+   room's lights and leave the others (steps 17 to 19). A relay circuit
+   just stays on at half; note what it really does.
+4. **The patch reaches the room.** The room's universe has an output (the
+   USB DMX interface or an Art-Net node), the chip has no amber, the
+   clash list says **No clashes**, one house light and one tour light each
+   come up on their own line only (steps 2 to 6, 9 and 13).
+5. **Follow-through.** Save, close and open the show: the venue and its
+   roles are still there. Switch to your office venue: the show is as it
+   was, and the room's lights go dark. Write down each place a step did
+   not do what it says.
+
 ### On site: checklist
 
 Take the show with its venue file beside it (the venue is in

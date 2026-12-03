@@ -36,6 +36,7 @@ private slots:
     void aPictureFitsThePageAndOpensFullSize();
     void noGuideSendsYouToScenesClassic();
     void controlSurfacesMatchesCode();
+    void venueChecklistMatchesCode();
 };
 
 #endif
