@@ -12,6 +12,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+- **Dev: the test I/O plugin stub opens and closes inputs under its output lock** (2026-12-02): an input's open or close changes the plugin's universe map, which a send on another thread reads; ThreadSanitizer showed the stub's unlocked sends and map changes (the -O2 abort on val in `outputrules`) and no race in the engine's output path.
 ### Added
 
 - **A venue's on-site checklist opens with five checks** (PMS visit, board Q281 a): the datum (centre line and drape), the house roles filled, the house cues, the patch reaching the room, and follow-through, each naming the steps that do it; Q281 a's four generic House groups are the Stage Wash Front, Stage Wash Top and House Lights roles that Fill Roles makes, so nothing is added to the show by hand. Help: venues.md; `HelpBrowser_Test::venueChecklistMatchesCode`.
