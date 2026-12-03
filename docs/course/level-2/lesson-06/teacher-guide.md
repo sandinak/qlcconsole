@@ -24,7 +24,7 @@ hits on a Virtual Console page, fired on the night, so they live under
 **Hits** and **Build**). Why it matters: both light the same fixtures, and
 the one started last wins. In Operate the footer's amber chip says
 **Busking over cue N** while a busk look lights what the running cue
-lights; right-click it for **Park the cue list**. Show Review's VC-13 warns
+lights; click it for **Park Cue List**. Show Review's VC-13 warns
 about the same before the show. Nothing is blocked: ask the class which
 they would choose for the drum hit, and which for the chorus.
 

@@ -73,7 +73,7 @@ same cues, in order, every night. Hits and board buttons are for what you
 can't: the drum hit, the soloist who goes long. Both light the same
 fixtures, and the last one started wins the channel. So the footer says
 **Busking over cue 1.0.2** while a button lights what the running cue
-lights, and right-click it to **Park the cue list**. Nothing stops you:
+lights, and click it to **Park Cue List**. Nothing stops you:
 it only tells you who has the lights.
 
 ## A hit for one moment

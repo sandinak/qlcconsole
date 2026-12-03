@@ -5583,11 +5583,16 @@ QList<QWidget *> App::statusChipsByPriority() const
        and for its seconds it is as important as the mode -- it must not be
        the chip squeezed out to make room. */
     const bool goHeld = m_statusStandby != nullptr && m_statusStandby->property("goHeld").toBool();
+    /* Busking over a running cue is who has the lights: its chip is read at a
+       glance beside the mode, not squeezed to an icon at 1024 px. */
+    const bool busking = m_statusOverridesChip != nullptr && m_statusOverridesChip->isVisibleTo(statusBar())
+                         && m_overridesChipVariants.count() > 1;
     const QList<QWidget *> order = {
         m_statusStage, m_statusDirtyLabel,
+        busking ? m_statusOverridesChip : nullptr,
         goHeld ? m_statusStandby : nullptr,
         m_statusPadRoleLabel, m_statusFollowLabel, m_statusModeLabel, m_statusHazardLabel, m_statusLevelLabel,
-        m_statusShowOnlyLabel, m_statusOverridesChip, m_statusTestChip, m_statusProgrammerLabel,
+        m_statusShowOnlyLabel, busking ? nullptr : m_statusOverridesChip, m_statusTestChip, m_statusProgrammerLabel,
         m_statusGrandMasterBox, m_statusMastersHeldLabel, m_statusReviewLabel, m_venueChip,
         m_statusSelectionLabel, m_statusPadModeLabel,
         goHeld ? nullptr : m_statusStandby, m_statusTeachingLabel, m_statusSpeedMasters, m_statusRigNetLabel, m_statusUpdateLabel,
@@ -5714,6 +5719,21 @@ void App::fitStatusBar()
                 }
             want = qMax(hazardChipWidth(m_hazardChipVariants.at(at)), minW);
             setChipText(m_statusHazardLabel, m_hazardChipVariants.at(at));
+        }
+        if (w == m_statusOverridesChip && m_overridesChipVariants.size() > 1)
+        {
+            /* Busking shortens before it goes: "Busking · Park or Clear" is
+               still readable at 1024 px; the whole line is in the tooltip. */
+            int at = m_overridesChipVariants.size() - 1;
+            for (int i = 0; i < m_overridesChipVariants.size(); ++i)
+                if (qMax(overridesChipWidth(m_overridesChipVariants.at(i)), minW) <= roomForText)
+                {
+                    at = i;
+                    break;
+                }
+            want = qMax(overridesChipWidth(m_overridesChipVariants.at(at)), minW);
+            if (m_statusOverridesChip->text() != m_overridesChipVariants.at(at))
+                m_statusOverridesChip->setText(m_overridesChipVariants.at(at));
         }
         const bool fits = !userHidden && want <= roomForText;
         if (fits)
@@ -10289,18 +10309,9 @@ void App::initStatusBar()
     m_statusOverridesChip->setAutoRaise(true);
     m_statusOverridesChip->setStyleSheet("QToolButton { color: #a06000; font-weight: bold; padding: 0 6px; border: none; }");
     m_statusOverridesChip->hide();
-    connect(m_statusOverridesChip, &QToolButton::clicked, this, &App::clearOverrides);
-    // Busking over a running cue: the chip offers to park the cue list; it
-    // never stops anything by itself and nothing is blocked.
-    m_statusOverridesChip->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(m_statusOverridesChip, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
-        if (buskOverCueText().isEmpty())
-            return;
-        QMenu menu(this);
-        QAction *park = menu.addAction(tr("Park the cue list (stop it; the busk look stays)"));
-        connect(park, &QAction::triggered, this, [this]() { parkBuskedList(); });
-        menu.exec(m_statusOverridesChip->mapToGlobal(pos));
-    });
+    // A plain click lets go of everything, as it always did; while busking
+    // over a cue the chip says "Park or Clear" and the click offers both.
+    connect(m_statusOverridesChip, &QToolButton::clicked, this, &App::overridesChipClicked);
     addFooterChip(sb, m_statusOverridesChip, QStringLiteral("overrides"), true);
     m_overridesPoll = new QTimer(this);
     m_overridesPoll->setInterval(250);
@@ -10309,18 +10320,33 @@ void App::initStatusBar()
         if (now.isEmpty())
         {
             m_statusOverridesChip->hide();
+            if (!m_overridesChipVariants.isEmpty())
+            {
+                m_overridesChipVariants.clear();
+                m_statusFitTimer->start();
+            }
             return;
         }
-        const QString text = tr("Overrides: %1 · Clear").arg(now.join(QStringLiteral(", ")));
-        if (m_statusOverridesChip->text() != text)
+        const QString busk = buskOverCueText();
+        const QString verb = busk.isEmpty() ? tr("Clear") : tr("Park or Clear");
+        QStringList variants = { tr("Overrides: %1 · %2").arg(now.join(QStringLiteral(", ")), verb) };
+        if (!busk.isEmpty())
         {
-            m_statusOverridesChip->setText(text);
+            variants << tr("%1 · %2").arg(busk, verb);
+            variants << tr("Busking · %1").arg(verb);
+        }
+        if (variants != m_overridesChipVariants)
+        {
+            m_overridesChipVariants = variants;
+            m_statusOverridesChip->setText(variants.first());
             QString tip = tr("Holding the rig over the show: %1. Click to let go of all of it.")
                               .arg(now.join(QStringLiteral(", ")));
-            if (!buskOverCueText().isEmpty())
-                tip += QLatin1Char(' ') + tr("A busk look from Build is lighting what the running cue lights; "
-                                             "the later start wins. Right-click to park the cue list.");
+            if (!busk.isEmpty())
+                tip = tr("Holding the rig over the show: %1. A busk look from Build is lighting what the "
+                         "running cue lights; the later start wins. Click to park the cue list or let go "
+                         "of the overrides.").arg(now.join(QStringLiteral(", ")));
             m_statusOverridesChip->setToolTip(tip);
+            m_statusFitTimer->start();
         }
         m_statusOverridesChip->show();
     });
@@ -12275,6 +12301,38 @@ void App::updateHazardFooter()
     }
     else if (variantsChanged)
         fitStatusBar();
+}
+
+int App::overridesChipWidth(const QString &text)
+{
+    // Measured as the chip draws it: the same font, sheet and margins.
+    QToolButton measure;
+    measure.setFont(m_statusOverridesChip->font());
+    measure.setStyleSheet(m_statusOverridesChip->styleSheet());
+    measure.setAutoRaise(true);
+    measure.setText(text);
+    return measure.sizeHint().width();
+}
+
+void App::overridesChipClicked()
+{
+    if (buskOverCueText().isEmpty())
+    {
+        clearOverrides();
+        return;
+    }
+    delete m_overridesMenu;
+    m_overridesMenu = new QMenu(this);
+    m_overridesMenu->setObjectName("overridesMenu");
+    m_overridesMenu->setAttribute(Qt::WA_DeleteOnClose);
+    QAction *park = m_overridesMenu->addAction(tr("Park Cue List"));
+    park->setToolTip(tr("Stop the cue list that is being busked over. The busk look stays; nothing else changes."));
+    connect(park, &QAction::triggered, this, [this]() { parkBuskedList(); });
+    QAction *clear = m_overridesMenu->addAction(tr("Clear Overrides"));
+    clear->setToolTip(tr("Let go of everything the chip lists (Park, Highlight, Hold at end, Focus, Blind)."));
+    connect(clear, &QAction::triggered, this, &App::clearOverrides);
+    m_overridesMenu->setToolTipsVisible(true);
+    m_overridesMenu->popup(m_statusOverridesChip->mapToGlobal(QPoint(0, -m_overridesMenu->sizeHint().height())));
 }
 
 int App::hazardChipWidth(const QString &text)

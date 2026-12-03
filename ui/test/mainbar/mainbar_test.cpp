@@ -1222,26 +1222,45 @@ void MainBar_Test::buskOverCueIsSaidAndParkable()
     QCOMPARE(over, list);
     QVERIFY(m_app->activeOverrides().join(",").contains("Busking over cue"));
     QTRY_VERIFY(!chip->isHidden());
-    QTRY_VERIFY2(chip->text().contains("Busking over cue"), qPrintable(chip->text()));
-    QTRY_VERIFY2(chip->toolTip().contains("park the cue list"), qPrintable(chip->toolTip()));
+    QTRY_VERIFY2(chip->text().contains("Busking"), qPrintable(chip->text()));
+    QTRY_VERIFY2(chip->text().contains("Park or Clear"), qPrintable(chip->text()));   // Park is on the label
+    QVERIFY2(chip->toolTip().contains("park the cue list"), qPrintable(chip->toolTip()));
 
-    // The chip at the three sizes, for the UX review (QLC_SHOT_DIR, else nothing).
+    // Readable at 1024x640 too (UX-36): text, not an icon -- and the shots.
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
     if (!shots.isEmpty())
-    {
         QDir().mkpath(shots);
+    {
         const QSize before = m_app->size();
         for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
         {
             m_app->resize(sz);
             QTest::qWait(300);
+            QTRY_VERIFY2(chip->isVisible() && chip->width() > 40 && chip->text().contains("Busking")
+                         && chip->text().contains("Park"),
+                         qPrintable(QStringLiteral("%1x%2: '%3' %4 px").arg(sz.width()).arg(sz.height())
+                                    .arg(chip->text()).arg(chip->width())));
+            if (shots.isEmpty())
+                continue;
             QVERIFY(m_app->statusBar()->grab().save(QStringLiteral("%1/busk-footer-%2x%3.png").arg(shots).arg(sz.width()).arg(sz.height())));
         }
         m_app->resize(before);
     }
 
+    // The click offers both, and nothing happens until one is picked.
+    chip->click();
+    QMenu *menu = m_app->findChild<QMenu *>("overridesMenu");
+    QVERIFY(menu != nullptr);
+    QStringList items;
+    for (QAction *a : menu->actions())
+        items << a->text();
+    QCOMPARE(items, QStringList() << "Park Cue List" << "Clear Overrides");
+    QVERIFY(chaser->isRunning() && busk->isRunning());
+    QAction *parkAction = menu->actions().first();
+    QVERIFY(!parkAction->toolTip().isEmpty());
     // Park: the list stops, the busk look stays, the chip goes.
-    QVERIFY(m_app->parkBuskedList());
+    parkAction->trigger();
+    menu->close();
     QTRY_VERIFY_WITH_TIMEOUT(!chaser->isRunning(), 3000);   // the master timer stops it on its tick
     QVERIFY(busk->isRunning());
     QTRY_VERIFY(m_app->buskOverCueText().isEmpty());

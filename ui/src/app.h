@@ -1454,6 +1454,14 @@ private:
     class EditLiveChip* m_statusEditLive = nullptr;
     void updateTestChip();
     class QTimer* m_overridesPoll = nullptr;
+    /** The Overrides chip's lines, longest first (shortened for room by
+     *  fitStatusBar()); more than one only while busking over a cue. */
+    QStringList m_overridesChipVariants;
+    QPointer<class QMenu> m_overridesMenu;
+    int overridesChipWidth(const QString &text);
+    /** The chip's click: lets go of everything, or, while busking over a
+     *  cue, offers Park Cue List and Clear Overrides. */
+    void overridesChipClicked();
     /** Compact footer Grand Master fader — GM previously lived only inside
      *  the Virtual Console tab, unlike its safety-tier siblings (Blackout,
      *  Blind, Show Lock), which are all global-toolbar/footer. This mirrors
