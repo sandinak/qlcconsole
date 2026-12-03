@@ -35,7 +35,7 @@ img.zoomable:focus-visible { outline: 3px solid #7db8ff; outline-offset: 2px; }
   }
   function onKey(e) {
     if (e.key === 'Escape') { e.preventDefault(); close(); }
-    else if (e.key === 'Tab' && overlay) {   // keep focus on the one button
+    else if (e.key === 'Tab' && overlay) {   /* keep focus on the one button */
       e.preventDefault(); overlay.querySelector('button').focus();
     }
   }
@@ -61,7 +61,7 @@ img.zoomable:focus-visible { outline: 3px solid #7db8ff; outline-offset: 2px; }
       e.stopPropagation(); view.classList.toggle('actual');
     });
     view.appendChild(big);
-    view.addEventListener('click', close);   // the margin around the picture
+    view.addEventListener('click', close);   /* the margin around the picture */
     overlay.appendChild(bar); overlay.appendChild(view);
     document.body.appendChild(overlay);
     document.addEventListener('keydown', onKey, true);

@@ -186,6 +186,21 @@ def main():
             if os.path.isfile(guide) and f"{SITE}{link}" not in open(guide, encoding="utf-8").read():
                 problems.append(f"{os.path.relpath(guide, COURSE)}: no 'Give students' link to {link}")
 
+    # The theme squeezes each page onto one line, so a // comment in an inline
+    # script swallows the rest of it (the picture zoom died that way,
+    # 2026-12-02): only /* */ comments in the site's own scripts.
+    for folder in ("_includes", "_layouts"):
+        d = os.path.join(COURSE, folder)
+        for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            if not name.endswith(".html"):
+                continue
+            text = open(os.path.join(d, name), encoding="utf-8").read()
+            for script in re.findall(r"<script[^>]*>(.*?)</script>", text, re.S):
+                for line in script.splitlines():
+                    if re.search(r"(?<![:\"'])//", line):
+                        problems.append(f"{folder}/{name}: a // comment in an inline script "
+                                        f"(the site is one line: use /* */): {line.strip()[:50]}")
+
     if "--site" in sys.argv:
         problems += check_site(sys.argv[sys.argv.index("--site") + 1])
 

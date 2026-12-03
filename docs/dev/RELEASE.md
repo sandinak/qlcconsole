@@ -500,3 +500,26 @@ plain CI (build + test on push/PR) and is unrelated to publishing releases.
   Actions later by exporting the cert as a secret, but that trades local key
   custody for CI convenience; not worth it while releases are infrequent and
   built by one person.
+
+### Linux and the Pi as `--quick` / `--strict` targets
+
+`./check-all.sh --quick --remote linux --rev SHA` (or `--strict`, or `--remote
+pi`; any host name of `gate-linux-hosts.conf`) runs the selected tests on that
+host: `gate-linux.sh --mode quick|strict`, Ninja and GCC (its `-Werror` is
+the tree's own; the Mac Werror leg's clang-only classes don't exist there),
+Debug for quick, Debug then Release for strict, the host's `.gatelock`
+(waits like a Mac), the same `gate=N host=NAME qt=... rev=...` line plus a
+`QUICK: ... -- not the gate` line. The test list is `QLC_TEST_ONLY`, else
+what the diff since `QUICK_BASE` selects (`platforms/linux/quick-tests.sh`,
+shared with `check-all.sh`). Never for the full gate (that is a Mac plus the
+Linux leg). `--remote auto` picks the Linux host for quick/strict only when
+every Mac is busy or down; the Pi never. The conf columns `use`
+(`gate`/`explicit`), `jobs`, `quick` (build type) and comma-list addresses
+are in the file's header. `make pool-status` lists the Macs, the Linux host
+and the Pi with load, free disk and lock. Hosts are always probed by the
+address in the conf, never a `.local` name.
+
+The Pi (`pi`, explicit only): 4 cores, no ccache, and a 29 GB card that runs
+nearly full; a run refuses to start with under 2.5 GB free
+(`GL_MINFREE_MB`), and builds Release with `-j3` for both quick and strict.
+Timings: see the measured line in CHANGELOG.

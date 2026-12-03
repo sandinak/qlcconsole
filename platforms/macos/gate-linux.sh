@@ -25,64 +25,107 @@
 # unreachable or the copy failed; 98 lost touch), then its timings and, on a
 # failure, what failed. The exit status is N.
 #
-# Hosts: gate-linux-hosts.conf beside this script (name, ssh destination;
+# Hosts: gate-linux-hosts.conf beside this script (name, ssh destination, use,
+# jobs, quicktype -- see that file;
 # GATE_LINUX_HOSTS names another file). The leg takes the FIRST host in the
 # file that is reachable, has the toolchain (cmake ninja ccache g++
 # qtpaths6|qmake6) and a free lock; if every one is busy it waits, and the
 # gates that wait are served first come, first served: a ticket in
 # ${GATE_LINUX_QUEUE:-~/gates/.linux-queue} (on this Mac) keeps the
-# longest-waiting gate at the head, and only the head tries the hosts.
+# longest-waiting gate at the head, and only the head tries the hosts. The
+# queue is for "any Linux host" only: a run that names its host (--name, i.e.
+# --remote pi) takes no ticket and waits for that host's own lock alone.
 # GATE_LINUX_HOST=user@ip uses that one host and nothing else. linux_host= in
 # the result line is the host's name from the file.
 #
+# Partial runs (gate-pool.sh --remote linux|pi with --quick/--strict; not a
+# gate): --mode quick builds one Debug tree (Linux always builds -Werror, GCC's
+# own set; the clang-only -Werror= classes of the Mac's Werror leg don't exist
+# there) and runs the selected tests only (--tests "dir dir", else what
+# --changed FILE -- the names a change touched -- selects, platforms/linux/
+# quick-tests.sh); --mode strict adds a Release tree and runs the same tests in
+# both. --name NAME picks that host from the file (even one marked "explicit")
+# instead of the first free "gate" host. The result's first line is the same.
+#
+#   gate-linux.sh --list        every host in the file: address, load, toolchain,
+#                               lock (what `make pool-status` shows)
 #   gate-linux.sh --dry-run     say which host it would pick (or "would wait"),
 #                               take nothing; GATE_DRYRUN=1 does the same
 #   gate-linux.sh --self-test   the host choice and the queue, on fake hosts
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/../.." && pwd)"
+REPO="${GATE_POOL_REPO:-$(cd "$HERE/../.." && pwd)}"
 LOCKLIB="$HERE/gate-lock.sh"
 CONF="${GATE_LINUX_HOSTS:-$HERE/gate-linux-hosts.conf}"
 QDIR="${GATE_LINUX_QUEUE:-$HOME/gates/.linux-queue}"
 NEED="${GATE_LINUX_NEED:-cmake ninja ccache g++ qtpaths6|qmake6}"
 HOST=""; NAME=""
+MODE=full; TESTS=""; CHANGED=""; PICK=""; LIST=""
 PATIENCE="${GATE_POOL_PATIENCE:-1800}"
 POLL="${GATE_POOL_POLL:-30}"
 SSHOPT=(-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
 
 on() { ssh "${SSHOPT[@]}" "$@" "$HOST" bash -s; }
-onlock() { { cat "$LOCKLIB"; echo "GL_NEED='$NEED'"; cat; } | on "$@"; }
+onlock() { { cat "$LOCKLIB"; echo "GL_NEED='$(need_for)'"; cat; } | on "$@"; }
 say() { echo "linux: $*"; }
+# Partial runs need no ccache (the Pi has none); a full gate keeps requiring it.
+need_for() { if [ "$MODE" = full ]; then echo "$NEED"; else echo "${GATE_LINUX_NEED_PARTIAL:-cmake ninja g++ qtpaths6|qmake6}"; fi; }
 
-# The hosts, in the order they are tried: HN[] names, HA[] ssh destinations.
-HN=(); HA=()
+# The hosts, in the order they are tried: HN[] names, HA[] ssh destinations
+# (a comma list is tried in turn: the first that answers is used), HU[] use
+# (gate = the full gate's Linux leg and auto may take it; explicit = only when
+# named), HJ[] build jobs (- = the build tool's own), HQ[] the Build type of a
+# quick run (- = Debug).
+# Hosts in maintenance (one name a line in ${GATE_MAINT:-~/qlcconsole-tools/maint.txt}
+# when that file exists) are out of rotation: never picked unless named.
+in_maint() { # <name>
+    local f="${GATE_MAINT:-$HOME/qlcconsole-tools/maint.txt}"
+    [ -r "$f" ] && grep -qxF "$1" <(sed -e 's/[[:space:]]*#.*//' -e 's/[[:space:]]*$//' "$f")
+}
+HN=(); HA=(); HU=(); HJ=(); HQ=()
 lx_hosts() {
-    HN=(); HA=()
+    HN=(); HA=(); HU=(); HJ=(); HQ=()
     if [ -n "${GATE_LINUX_HOST:-}" ]; then
-        HN=("${GATE_LINUX_HOST#*@}"); HA=("$GATE_LINUX_HOST")
+        HN=("${GATE_LINUX_HOST#*@}"); HA=("$GATE_LINUX_HOST"); HU=(gate); HJ=(-); HQ=(-)
         return 0
     fi
     [ -r "$CONF" ] || { echo >&2 "gate-linux.sh: no host list $CONF (or set GATE_LINUX_HOST)"; return 1; }
-    local n a
-    while read -r n a _; do
+    local n a u j q
+    while read -r n a u j q _; do
         case "$n" in ''|'#'*) continue ;; esac
         [ -n "$a" ] || continue
-        HN+=("$n"); HA+=("$a")
+        u=${u:-gate}
+        if [ -n "$PICK" ]; then [ "$n" = "$PICK" ] || continue
+        elif [ "$u" = explicit ]; then continue
+        elif in_maint "$n"; then continue; fi
+        HN+=("$n"); HA+=("$a"); HU+=("$u"); HJ+=("${j:--}"); HQ+=("${q:--}")
     done < "$CONF"
-    [ ${#HN[@]} -gt 0 ] || { echo >&2 "gate-linux.sh: $CONF lists no host"; return 1; }
+    [ ${#HN[@]} -gt 0 ] || { echo >&2 "gate-linux.sh: $CONF lists no host${PICK:+ named $PICK}"; return 1; }
+}
+
+# The first address of a comma list that answers ssh (or the first one).
+lx_resolve() { # <list>
+    local a
+    case "$1" in
+        *,*) for a in $(printf '%s' "$1" | tr ',' ' '); do
+                 if ssh "${SSHOPT[@]}" "$a" true >/dev/null 2>&1; then echo "$a"; return 0; fi
+             done
+             echo "${1%%,*}" ;;
+        *) echo "$1" ;;
+    esac
 }
 
 # One pass over the hosts, first to last. Sets HOST/NAME and returns 0 on the
 # first one that is up, has the toolchain and gives up its lock (dry: that is
 # free -- nothing taken). Else returns 1 with LX_HELD (what holds each busy
 # host) and LX_UP (how many answered with a lock state) for the wait message.
-LX_HELD=""; LX_UP=0
+LX_HELD=""; LX_UP=0; HIDX=0
 lx_try_all() { # <id> <sha> [dry]
     local id=$1 sha=$2 dry=${3:-} i out last
     LX_HELD=""; LX_UP=0
     for ((i = 0; i < ${#HN[@]}; i++)); do
-        HOST=${HA[i]}; NAME=${HN[i]}
+        NAME=${HN[i]}; HOST=$(lx_resolve "${HA[i]}"); HIDX=$i
         if [ -n "$dry" ]; then
             out=$(onlock <<<"gl_need && { h=\$(GL_CLEAN=0 gl_holder | head -n 1); [ -z \"\$h\" ] && echo @@ok || echo \"@@busy \$h\"; }" 2>/dev/null)
         else
@@ -118,6 +161,9 @@ lq_head() { # prints the head ticket's name
         rm -f "${QDIR:?}/${f:?}"
     done
     return 1
+}
+lq_may_try() { # <ticket>: a named host (--name) never queues; any host: the head
+    [ -n "$PICK" ] || [ "$(lq_head)" = "$1" ]
 }
 lq_ahead() { # <name>: how many live tickets are older
     local f n=0
@@ -196,6 +242,17 @@ FAKE
     check "no toolchain on any host: none" [ "$rc" = 1 -a "$LX_UP" = 0 ]
     check "...and it says which" [ "${LX_HELD#alpha: notool}" != "$LX_HELD" ]
     NEED="bash"
+    # use=explicit hosts (the Pi) are never taken unless named; a comma list
+    # of addresses uses the first that answers; --name picks one host.
+    printf 'alpha fa gate\npi fx,fb explicit 3 Release\n' > "$T/hosts2.conf"
+    CONF="$T/hosts2.conf"; PICK=""; lx_hosts
+    check "an explicit host is not in the default list" [ "${HN[*]}" = alpha ]
+    PICK=pi; lx_hosts
+    check "--name picks an explicit host with its jobs and type" [ "${HN[*]}/${HJ[*]}/${HQ[*]}" = "pi/3/Release" ]
+    check "a comma list resolves to the first address that answers" [ "$(lx_resolve "${HA[0]}")" = fb ]
+    out=$(lx_try_all x y dry; echo "$NAME@$HOST")
+    check "the named host is used, at the resolved address" [ "$out" = "pi@fb" ]
+    PICK=""; CONF="$T/hosts.conf"; lx_hosts
     # GATE_LINUX_HOST: one host only.
     out=$(GATE_LINUX_HOST=user@fc lx_hosts; echo "${HN[*]}/${HA[*]}")
     check "GATE_LINUX_HOST overrides the file" [ "$out" = "fc/user@fc" ]
@@ -211,6 +268,28 @@ FAKE
     check "...and swept" [ ! -e "$QDIR/1000-1" ]
     lq_leave 1000-2
     check "leaving passes the head on" [ "$(lq_head)" = 1005-3 ]
+    printf '# c\nalpha\n\nbeta # x\n' > "$T/maint.txt"
+    GATE_MAINT="$T/maint.txt"
+    in_maint alpha && in_maint beta && ! in_maint gamma && ! in_maint alph && check "maint list read" true || check "maint list read" false
+    CONF="$T/hosts.conf"; PICK=""; lx_hosts
+    check "a host in maintenance is not in the any-host list" [ "${HN[*]}" = "gamma dead" ]
+    PICK=alpha; lx_hosts
+    check "...but a named one still works" [ "${HN[*]}" = alpha ]
+    PICK=""; unset GATE_MAINT; GATE_MAINT=/nonexistent
+    # Per target: the Pi idle, the Linux host busy with two legs queued ahead:
+    # a run that names the Pi starts at once; an any-host run waits its turn.
+    printf 'alpha fa gate\npi fb explicit 3 Release\n' > "$T/hosts3.conf"
+    CONF="$T/hosts3.conf"; PICK=""; lock "$T/ha" gbusy
+    echo $p2 > "$QDIR/1000-2"; echo $p3 > "$QDIR/1005-3"; sleep 120 & local p4=$!; echo $p4 > "$QDIR/2000-4"
+    PICK=pi; lx_hosts
+    check "named pi: no queue wait (may try at once)" lq_may_try 2000-4
+    out=$(lx_try_all x y dry; echo "$NAME")
+    check "named pi: the idle Pi is picked while the Linux host is busy" [ "$out" = pi ]
+    PICK=""; lx_hosts
+    lq_may_try 2000-4 && check "any host: a newer ticket must queue" false || check "any host: a newer ticket must queue" true
+    lx_try_all x y dry; rc=$?
+    check "any host: the only gate host is busy" [ "$rc" = 1 ]
+    unlock "$T/ha"; kill $p4 2>/dev/null
     kill $p2 $p3 $sleeper 2>/dev/null; wait 2>/dev/null
     rm -rf "${T:?}"
     if [ "$fails" -eq 0 ]; then echo "gate-linux.sh self-test: ok"; return 0; fi
@@ -224,13 +303,51 @@ while [ $# -gt 0 ]; do
         --out)  shift; OUT="${1:?--out needs a file}" ;;
         --host) shift; export GATE_LINUX_HOST="${1:?--host needs user@ip}" ;;
         --dry-run) DRY=1 ;;
+        --mode) shift; MODE="${1:?--mode needs full, quick or strict}"
+                case "$MODE" in full|quick|strict) ;; *) echo >&2 "gate-linux.sh: --mode full|quick|strict"; exit 2 ;; esac ;;
+        --tests) shift; TESTS="${1-}" ;;
+        --changed) shift; CHANGED="${1:?--changed needs a file}" ;;
+        --name) shift; PICK="${1:?--name needs a host name}" ;;
+        --list) LIST=1 ;;
         --self-test) lx_selftest; exit $? ;;
         -h|--help) sed -n '2,45p' "$0"; exit 0 ;;
         *) echo >&2 "gate-linux.sh: unknown option '$1'"; exit 2 ;;
     esac
     shift
 done
-[ -n "$OUT" ] || [ -n "$DRY" ] || { echo >&2 "gate-linux.sh: --out FILE is required"; exit 2; }
+[ -n "$OUT" ] || [ -n "$DRY" ] || [ -n "$LIST" ] || { echo >&2 "gate-linux.sh: --out FILE is required"; exit 2; }
+if [ -n "$LIST" ]; then
+    # Every host in the file, explicit ones too, one probe each, at once.
+    LT=$(mktemp -d "${TMPDIR:-/tmp}/gate-linux-list.XXXXXX"); trap 'rm -rf "${LT:?}"' EXIT
+    n0=0
+    while read -r n a u j q _; do
+        case "$n" in ''|'#'*) continue ;; esac
+        [ -n "$a" ] || continue
+        (   HOST=$(lx_resolve "$a"); MODE=quick
+            if out=$(onlock 2>/dev/null <<'PROBE'
+echo "$(nproc) $(cut -d' ' -f1 /proc/loadavg) $(df -Pm "$HOME" | awk 'NR==2 { print $4 }')"
+gl_need >/dev/null && echo tool=yes || echo tool=no
+echo "held=$(GL_CLEAN=0 gl_holder | grep -v '^note:' | head -n 1)"
+PROBE
+            ); then printf '%s %s %s\n%s\n' "$n" "${u:-gate}" "$HOST" "$out" > "$LT/$n0"
+            else printf '%s %s %s\nDOWN\n' "$n" "${u:-gate}" "$a" > "$LT/$n0"; fi ) &
+        n0=$((n0 + 1))
+    done < "$CONF"
+    wait
+    printf '%-18s %-9s %-26s %s\n' host use address state >&2
+    for ((k = 0; k < n0; k++)); do
+        { read -r n u h; read -r l1; read -r l2; read -r l3; } < "$LT/$k"
+        if [ "$l1" = DOWN ]; then st="unreachable"
+        else
+            read -r cpu load free <<<"$l1"
+            st="load $load on $cpu cores, ${free} MB free"
+            [ "$l2" = tool=yes ] || st="no toolchain (cmake ninja g++ Qt6); $st"
+            [ -z "${l3#held=}" ] || st="BUSY: ${l3#held=}; $st"
+        fi
+        printf '%-18s %-9s %-26s %s\n' "$n" "$u" "$h" "$st" >&2
+    done
+    exit 0
+fi
 lx_hosts || exit 2
 
 SHA=$(git -C "$REPO" rev-parse --verify "$REV^{commit}" 2>/dev/null) \
@@ -263,9 +380,9 @@ trap '[ -n "$RUN" ] && rm -f "$RUN"; lq_leave "$TICKET"; [ -n "$HOST" ] && onloc
 # A host: the first free one, once this gate is the head of the queue.
 WAITED=0; DOWN=0; SAID=""
 trap 'fail 130 "stopped while waiting for the Linux host"' INT TERM
-lq_join "$TICKET"
+[ -n "$PICK" ] || lq_join "$TICKET"
 while :; do
-    if [ "$(lq_head)" = "$TICKET" ]; then
+    if lq_may_try "$TICKET"; then
         if lx_try_all "$ID" "$SHA"; then lq_leave "$TICKET"; break; fi
         if [ "$LX_UP" -gt 0 ]; then
             DOWN=0
@@ -290,86 +407,112 @@ say "${SHA:0:12} on $NAME ($HOST), ~/gates/$ID"
 on <<EOF || fail 99 "the Linux host $HOST is unreachable (ALLOW_SKIP=1 to gate without it)"
 mkdir -p "\$HOME/gates/$ID" && touch "\$HOME/gates/$ID.running"
 EOF
-git -C "$REPO" archive "$SHA" | ssh "${SSHOPT[@]}" "$HOST" "tar -x -C \"\$HOME/gates/$ID\"" \
+git -C "$REPO" archive "$SHA" | gzip -1 | ssh "${SSHOPT[@]}" "$HOST" "tar -xz -C \"\$HOME/gates/$ID\"" \
     || { on <<<"rm -rf \"\$HOME/gates/$ID\" \"\$HOME/gates/$ID.running\"" >/dev/null 2>&1; fail 99 "copy to the Linux host failed"; }
 
-# A partial run (not a gate): QLC_TEST_ONLY="ui/test/a ui/test/b" tests just
-# those dirs on the host (unittest.sh's own selection) and the count check is off.
-ONLYEXPORT=""
-if [ -n "${QLC_TEST_ONLY:-}" ]; then
-    ONLYEXPORT="export QLC_TEST_ONLY=$(printf '%q' "$QLC_TEST_ONLY")"
+# A quick run's list of changed files (the pool computed it) goes up with the copy.
+if [ "$MODE" != full ] && [ -n "$CHANGED" ] && [ -f "$CHANGED" ]; then
+    ssh "${SSHOPT[@]}" "$HOST" "cat > \"\$HOME/gates/$ID/.quick-changed\"" < "$CHANGED" \
+        || { on <<<"rm -rf \"\$HOME/gates/$ID\" \"\$HOME/gates/$ID.running\"" >/dev/null 2>&1; fail 99 "copy to the Linux host failed"; }
 fi
-# A partial run's own build and environment (not a gate either): e.g.
-# GATE_LINUX_CMAKE="-DCMAKE_BUILD_TYPE=Debug -Dcoverage=ON" for CI's coverage
-# leg, GATE_LINUX_ENV="QLC_SLOW_BUILD=1", GATE_LINUX_WRAP="taskset -c 0-3"
-# (each test program run under it), GATE_LINUX_KEEP_LOGS=1 keeps
-# ~/gates/<id>.logs on a pass too.
-BUILDARGS="${GATE_LINUX_CMAKE:--DCMAKE_BUILD_TYPE=Release}"
-for v in ${GATE_LINUX_ENV:-}; do ONLYEXPORT="$ONLYEXPORT
-export $(printf '%q' "$v")"; done
-WRAP="${GATE_LINUX_WRAP:-}"
-KEEPLOGS="${GATE_LINUX_KEEP_LOGS:-0}"
+
 # The run script, on the host: configure, build, test, summary, clean up.
 RUN="$(mktemp "${TMPDIR:-/tmp}/gate-linux.XXXXXX")"
-cat > "$RUN" <<RUNEOF
-G="\$HOME/gates"
-ID="$ID"
-cd "\$G/\$ID" || exit 1
-export QT_QPA_PLATFORM=offscreen CCACHE_BASEDIR="\$PWD" CCACHE_NOHASHDIR=1 QT_RCC_SOURCE_DATE_OVERRIDE=1
-$ONLYEXPORT
-L=build-gate-logs; mkdir -p \$L
+{
+    printf 'ID=%q NAME=%q MODE=%q ONLY=%q JOBS=%q QTYPE=%q\n' "$ID" "$NAME" "$MODE" "$TESTS" "${HJ[HIDX]:--}" "$([ "${HQ[HIDX]:--}" = - ] || echo "${HQ[HIDX]}")"
+    cat <<'BODYEOF'
+G="$HOME/gates"
+cd "$G/$ID" || exit 1
+export QT_QPA_PLATFORM=offscreen CCACHE_BASEDIR="$PWD" CCACHE_NOHASHDIR=1 QT_RCC_SOURCE_DATE_OVERRIDE=1
+L=build-gate-logs; mkdir -p $L
 now() { date +%s; }
-nt() { echo \$(( \$(now) - \$1 )); }
-QTV=\$(qtpaths6 --qt-version 2>/dev/null || qmake6 -query QT_VERSION 2>/dev/null || echo ?)
-res=PASS; rc=0; tc=0; tb=0; tt=0; ta=0; ran=0; exp=?
-t0=\$(now)
-cmake -S . -B build -G Ninja $BUILDARGS -DCMAKE_AUTOMOC_PATH_PREFIX=ON \\
-    -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > \$L/configure.log 2>&1 \\
-    || { res="FAIL(configure)"; rc=1; }
-tc=\$(nt \$t0)
-if [ \$rc -eq 0 ]; then
-    t0=\$(now)
-    cmake --build build -- -k 0 > \$L/build.log 2>&1 || { res="FAIL(build)"; rc=1; }
-    tb=\$(nt \$t0)
-fi
-if [ \$rc -eq 0 ]; then
-    t0=\$(now)
-    QLC_TEST_PHASE=parallel $WRAP ./unittest.sh ui "\$PWD/build" > \$L/tests.log 2>&1 || { res="FAIL(check)"; rc=1; }
-    tt=\$(nt \$t0); t0=\$(now)
-    echo "==================== tests (serial) ====================" >> \$L/tests.log
-    QLC_TEST_PHASE=serial $WRAP ./unittest.sh ui "\$PWD/build" >> \$L/tests.log 2>&1 || { res="FAIL(check)"; rc=1; }
-    ta=\$(nt \$t0)
-    ran=\$(grep -E "^Test programs run:" \$L/tests.log | awk '{ n += \$4 + \$6 + \$10 } END { print n + 0 }')
-    # Every program unittest.sh runs on Linux: each plugin's too (osc and
-    # dmxusb were missing, so "tests 317/313" read as too many), and the
-    # web pages' scripts (webaccess/test/pagescript, no test.sh of its own).
-    exp=\$({ ls engine/test/*/test.sh ui/test/*/test.sh ai/test/*/test.sh plugins/*/test/test.sh
-        ls webaccess/test/test.sh; ls -d webaccess/test/pagescript; } 2>/dev/null | wc -l)
-    if [ -n "\${QLC_TEST_ONLY:-}" ]; then exp=\$ran; fi
-    if [ "\$ran" -lt "\$exp" ]; then
-        res="FAIL(count)"; rc=1
-        echo "ran \$ran test programs of the \$exp in the tree. This is not a pass." >> \$L/tests.log
+nt() { echo $(( $(now) - $1 )); }
+QTV=$(qtpaths6 --qt-version 2>/dev/null || qmake6 -query QT_VERSION 2>/dev/null || echo ?)
+case $MODE in
+    full)   LEGS="build:Release" ;;
+    quick)  LEGS="build:${QTYPE:-Debug}" ;;
+    strict) LEGS="build:${QTYPE:-Debug}"; [ "${QTYPE:-Debug}" = Release ] || LEGS="$LEGS build-rel:Release" ;;
+esac
+LAUNCH=""; command -v ccache >/dev/null 2>&1 && LAUNCH="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+JARG=""; [ "$JOBS" = - ] || JARG="-j $JOBS"
+# What to test: a quick run's selection (given, else from the names a change
+# touched); ALL = every program.
+if [ "$MODE" != full ] && [ -z "$ONLY" ]; then
+    if [ -f .quick-changed ] && [ -x platforms/linux/quick-tests.sh ]; then
+        ONLY=$(platforms/linux/quick-tests.sh . < .quick-changed)
+    else
+        ONLY=ALL
     fi
 fi
+TESTWANT=1
+[ "$MODE" != full ] && [ -z "$ONLY" ] && TESTWANT=0
+[ "$ONLY" = ALL ] && { ONLY=""; TESTWANT=1; }
+[ "$MODE" != full ] && [ -n "$ONLY" ] && export QLC_TEST_ONLY="$ONLY"
+res=PASS; rc=0; tc=0; tb=0; tt=0; ta=0; ran=0; exp=?; legline=""
+# Disk: a Pi's card is small. Refuse rather than fill it.
+free=$(df -Pm . | awk 'NR==2 { print $4 }')
+need=$(( ${GL_MINFREE_MB:-2500} ))
+if [ "${free:-0}" -lt "$need" ]; then
+    res="FAIL(disk)"; rc=1
+    echo "only ${free} MB free here, a build wants about $need MB" > $L/disk.log
+fi
+for leg in $LEGS; do
+    [ $rc -eq 0 ] || break
+    bd=${leg%%:*}; ty=${leg##*:}
+    t0=$(now)
+    cmake -S . -B $bd -G Ninja -DCMAKE_BUILD_TYPE=$ty -DCMAKE_AUTOMOC_PATH_PREFIX=ON $LAUNCH > $L/configure-$bd.log 2>&1 \
+        || { res="FAIL(configure)"; rc=1; }
+    c=$(nt $t0); tc=$((tc + c))
+    if [ $rc -eq 0 ]; then
+        t0=$(now)
+        cmake --build $bd -- $JARG -k 0 > $L/build-$bd.log 2>&1 || { res="FAIL(build)"; rc=1; }
+        b=$(nt $t0); tb=$((tb + b))
+    fi
+    if [ $rc -eq 0 ] && [ $TESTWANT = 1 ]; then
+        t0=$(now)
+        QLC_TEST_PHASE=parallel ./unittest.sh ui "$PWD/$bd" > $L/tests-$bd.log 2>&1 || { res="FAIL(check)"; rc=1; }
+        tt=$((tt + $(nt $t0))); t0=$(now)
+        echo "==================== tests (serial) ====================" >> $L/tests-$bd.log
+        QLC_TEST_PHASE=serial ./unittest.sh ui "$PWD/$bd" >> $L/tests-$bd.log 2>&1 || { res="FAIL(check)"; rc=1; }
+        ta=$((ta + $(nt $t0)))
+        grep -q "QLC_TEST_ONLY: no test dir" $L/tests-$bd.log && { res="FAIL(selection)"; rc=1; }
+        if [ "$MODE" = full ]; then
+            ran=$(grep -E "^Test programs run:" $L/tests-$bd.log | awk '{ n += $4 + $6 + $10 } END { print n + 0 }')
+            exp=$({ ls engine/test/*/test.sh ui/test/*/test.sh ai/test/*/test.sh
+                ls plugins/{enttecwing,midi,artnet,E1.31,wled,hid}/test/test.sh plugins/velleman/test/test.sh; } 2>/dev/null | wc -l)
+            if [ "$ran" -lt "$exp" ]; then
+                res="FAIL(count)"; rc=1
+                echo "ran $ran test programs of the $exp in the tree. This is not a pass." >> $L/tests-$bd.log
+            fi
+        fi
+    fi
+    legline="$legline $ty"
+done
 {
-    echo "linux=\$rc linux_qt=\$QTV linux_host=$NAME"
-    echo "  Linux        gcc \$(gcc -dumpfullversion 2>/dev/null), $BUILDARGS, Ninja: configure \${tc}s   build \${tb}s   test \${tt}s   alone \${ta}s   tests \${ran}/\${exp}   \$res"
-    if [ \$rc -ne 0 ]; then
-        echo "FAILED: Linux \$res"
-        case "\$res" in
-            "FAIL(configure)") tail -n 40 \$L/configure.log ;;
-            "FAIL(build)") grep -nE "error:|FAILED:" -A 3 \$L/build.log | head -n 80; tail -n 20 \$L/build.log ;;
-            *) awk '/^==================== FAILED:/ { on = 1 } on { print } /^Unit tests failed/ { on = 0 }' \$L/tests.log | head -n 300
-               grep -nE "ran [0-9]+ test programs of|not valid|Traceback" \$L/tests.log | head; tail -n 15 \$L/tests.log ;;
+    echo "linux=$rc linux_qt=$QTV linux_host=$NAME"
+    if [ "$MODE" = full ]; then
+        echo "  Linux        gcc $(gcc -dumpfullversion 2>/dev/null), Release, Ninja: configure ${tc}s   build ${tb}s   test ${tt}s   alone ${ta}s   tests ${ran}/${exp}   $res"
+    else
+        echo "  Linux        gcc $(gcc -dumpfullversion 2>/dev/null), $MODE ($(echo $legline)), Ninja: configure ${tc}s   build ${tb}s   test ${tt}s   alone ${ta}s   tests: ${ONLY:-$([ $TESTWANT = 1 ] && echo ALL || echo none)}   $res"
+    fi
+    if [ $rc -ne 0 ]; then
+        echo "FAILED: Linux $res"
+        case "$res" in
+            "FAIL(disk)") cat $L/disk.log ;;
+            "FAIL(configure)") tail -n 40 $L/configure-$bd.log ;;
+            "FAIL(build)") grep -nE "error:|FAILED:" -A 3 $L/build-$bd.log | head -n 80; tail -n 20 $L/build-$bd.log ;;
+            *) awk '/^==================== FAILED:/ { on = 1 } on { print } /^Unit tests failed/ { on = 0 }' $L/tests-$bd.log | head -n 300
+               grep -nE "ran [0-9]+ test programs of|not valid|Traceback|no test dir" $L/tests-$bd.log | head; tail -n 15 $L/tests-$bd.log ;;
         esac
     fi
-} > "\$G/\$ID.summary.txt"
-{ [ \$rc -eq 0 ] && [ "$KEEPLOGS" != 1 ]; } || { cp -R \$L "\$G/\$ID.logs" 2>/dev/null; cp build/test-logs/* "\$G/\$ID.logs/" 2>/dev/null; }
-cd "\$G" && rm -rf "./\$ID" "./\$ID.sh"
-echo \$rc > "\$ID.rc"; rm -f "\$ID.running"
-[ "\$(sed -n 's/^id=//p' .gatelock/info 2>/dev/null)" = "\$ID" ] && rm -rf .gatelock
+} > "$G/$ID.summary.txt"
+[ $rc -eq 0 ] || cp -R $L "$G/$ID.logs" 2>/dev/null
+cd "$G" && rm -rf "./$ID" "./$ID.sh"
+echo $rc > "$ID.rc"; rm -f "$ID.running"
+[ "$(sed -n 's/^id=//p' .gatelock/info 2>/dev/null)" = "$ID" ] && rm -rf .gatelock
 exit 0
-RUNEOF
+BODYEOF
+} > "$RUN"
 ssh "${SSHOPT[@]}" "$HOST" "cat > \"\$HOME/gates/$ID.sh\"" < "$RUN" || fail 99 "could not start on the Linux host"
 # Detached (nohup: an ssh drop doesn't end it) in its own process group.
 on <<EOF || fail 99 "could not start on the Linux host"

@@ -30,7 +30,7 @@ separate build dirs. The Release leg is not redundant: one shipped bug
 `-O2` and was invisible to every default-build check.
 
 The gate builds the three legs together (one shared `-j` of performance
-cores, fewer when free memory holds fewer compilers at ~1.5 GB each, `GATE_JOBS` to change it; ccache when installed), then runs the
+cores, `GATE_JOBS` to change it; ccache when installed), then runs the
 three legs' tests at the same time, splitting the cores between them: each
 leg runs (cores − 2) ÷ legs test programs at once, rounded up
 (`platforms/linux/unittest.sh`; `QLC_TEST_JOBS` sets the per-leg count), then
@@ -102,21 +102,15 @@ CMakeLists) force `QT_QPA_PLATFORM=offscreen`, and on macOS a crashing test
 exits with no "quit unexpectedly" dialog; `platforms/linux/check-test-guard.sh`
 fails the gate on a test without the guard. `platforms/linux/check-private-public.sh` fails it on a test whose `#define private public` sits in front of a standard/Qt header or a project header that first pulls in a standard one (libstdc++ rejects that; it broke Windows CI): include `engine/test/common/stdprelude.h` above the define, or use a `friend`. Opt out only on purpose:
 `QLC_TEST_REAL_SCREEN=1` (+ `QT_QPA_PLATFORM=cocoa`); `QLC_TEST_CRASH_REPORTS=1`
-keeps crash reports. Tests never draw on the GPU either (`RhiRaster::available()`
-is false in a test program): on macOS 27 each new peak of concurrent Metal
-test processes grew WindowServer for good, gate after gate (2026-11-28).
-`QLC_TEST_GPU=1` (+ the test's own `QLC_RIG_GPU=1`) runs the GPU checks on
-purpose, as CI's GPU step does.
+keeps crash reports.
 
 **The gate pool** runs the full gate of a *committed* SHA on whichever Mac is
 idle: `./check-all.sh --remote auto [--rev SHA]` (= `make pool`;
 `platforms/macos/gate-pool.sh`, hosts in `platforms/macos/gate-hosts.conf`:
 ender local, newaudio, dink, val). `auto` skips hosts that are unreachable,
-lack their Qt, already run a gate, or are LOW MEMORY (swap over half the RAM,
-`GATE_POOL_SWAP_PCT`; on macOS 27 swap a build pushes out is never given back,
-so only a reboot clears it -- ender locked up twice that way, 2026-11-30), and weighs load over perf cores by the
-host's typical gate time; nothing free → this Mac. `--remote NAME` picks one;
-`make pool-status` shows what auto sees. One gate per host: it takes the
+lack their Qt, or already run a gate, and weighs load over perf cores by the
+host's typical gate time; nothing free → it WAITS and, every poll (30 s), looks at all hosts again and takes the first that frees ("moved from X to Y"); waiting runs queue in `~/gates-queue/`, the oldest ticket first, dead ones ignored. Hosts flagged `nice` in the conf (dink, val, brm, brm2: someone's own Macs) run the whole gate at `nice -n 20`. `--remote NAME` picks one and waits for it;
+`make pool-status` shows what auto sees, Linux and Pi too. One gate per host: it takes the
 host's `~/gates/.gatelock` first (`platforms/macos/gate-lock.sh`) and
 *waits* ("waiting for val: gate <sha> running since 11:51") while another
 gate's lock, live `*.running` marker or an agent's `.vallock` holds it; a
@@ -128,6 +122,13 @@ result line names where and with what it ran — **`gate=N host=NAME qt=6.x.y
 rev=SHA linux=0 linux_qt=6.8.2`** — so read the host and Qt, not just `gate=0`;
 then push that exact SHA: `git push origin <sha>:main`. Host notes: memory
 `remote-gate-hosts`.
+
+**Linux and the Pi for `--quick`/`--strict`**: `--remote linux` (or `pi`)
+runs the selected tests there (Ninja, GCC, Debug; strict adds Release), with
+that host's lock and the same result line; `--remote auto` overflows to the
+Linux host when every Mac is busy, never to the Pi (slow, by name only).
+`--status` lists them. dink is the bench Mac: by name only, never auto.
+docs/dev/RELEASE.md "Linux and the Pi".
 
 **The Linux leg** (`platforms/macos/gate-linux.sh`, started by the pool beside
 the Mac's gate, so it is off the critical path): the same SHA is `git
