@@ -115,8 +115,8 @@ ender local, newaudio, dink, val). `auto` skips hosts that are unreachable,
 lack their Qt, already run a gate, or are LOW MEMORY (swap over half the RAM,
 `GATE_POOL_SWAP_PCT`; on macOS 27 swap a build pushes out is never given back,
 so only a reboot clears it -- ender locked up twice that way, 2026-11-30), and weighs load over perf cores by the
-host's typical gate time; nothing free → this Mac. `--remote NAME` picks one;
-`make pool-status` shows what auto sees. One gate per host: it takes the
+host's typical gate time; nothing free → it WAITS and, every poll (30 s), looks at all hosts again and takes the first that frees ("moved from X to Y"); waiting runs queue in `~/gates-queue/`, the oldest ticket first, dead ones ignored. Hosts flagged `nice` in the conf (dink, val, brm, brm2: someone's own Macs) run the whole gate at `nice -n 20`. `--remote NAME` picks one and waits for it;
+`make pool-status` shows what auto sees, Linux and Pi too. One gate per host: it takes the
 host's `~/gates/.gatelock` first (`platforms/macos/gate-lock.sh`) and
 *waits* ("waiting for val: gate <sha> running since 11:51") while another
 gate's lock, live `*.running` marker or an agent's `.vallock` holds it; a
@@ -128,6 +128,13 @@ result line names where and with what it ran — **`gate=N host=NAME qt=6.x.y
 rev=SHA linux=0 linux_qt=6.8.2`** — so read the host and Qt, not just `gate=0`;
 then push that exact SHA: `git push origin <sha>:main`. Host notes: memory
 `remote-gate-hosts`.
+
+**Linux and the Pi for `--quick`/`--strict`**: `--remote linux` (or `pi`)
+runs the selected tests there (Ninja, GCC, Debug; strict adds Release), with
+that host's lock and the same result line; `--remote auto` overflows to the
+Linux host when every Mac is busy, never to the Pi (slow, by name only).
+`--status` lists them. dink is the bench Mac: by name only, never auto.
+docs/dev/RELEASE.md "Linux and the Pi".
 
 **The Linux leg** (`platforms/macos/gate-linux.sh`, started by the pool beside
 the Mac's gate, so it is off the critical path): the same SHA is `git

@@ -573,33 +573,7 @@ elif [ "$QUICK" = 1 ]; then
         CHANGED=$( (git -C "$REPO" diff --name-only "$MB"; git -C "$REPO" ls-files --others --exclude-standard) | sort -u)
     fi
     if [ "$QUICK_TESTS" != ALL ]; then
-        for f in $CHANGED; do
-            case "$f" in
-                CMakeLists.txt|*.cmake|unittest.sh|platforms/linux/unittest*|*/test/CMakeLists.txt|engine/test/common/*|ui/test/common/*)
-                    QUICK_TESTS=ALL ;;
-                engine/test/*/*|ui/test/*/*|ai/test/*/*)
-                    QUICK_TESTS="$QUICK_TESTS $(echo "$f" | cut -d/ -f1-3)" ;;
-                plugins/*/test/*)
-                    QUICK_TESTS="$QUICK_TESTS $(echo "$f" | cut -d/ -f1-3)" ;;
-            esac
-            case "$f" in
-                plugins/*/test/*) ;;
-                plugins/*)
-                    p=$(echo "$f" | cut -d/ -f2)
-                    [ -f "$REPO/plugins/$p/test/test.sh" ] && QUICK_TESTS="$QUICK_TESTS plugins/$p/test" ;;
-            esac
-            case "$f" in
-                *.h|*.cpp)
-                    stem=$(basename "$f"); stem="${stem%.*}"
-                    for d in $(cd "$REPO" && grep -rlE "#include [\"<]$stem\.h[\">]" engine/test ui/test ai/test plugins/*/test 2>/dev/null \
-                               | cut -d/ -f1-3 | sort -u); do
-                        case "$d" in engine/test/common|ui/test/common) continue ;; esac
-                        QUICK_TESTS="$QUICK_TESTS $d"
-                    done ;;
-            esac
-        done
-        case " $QUICK_TESTS " in *" ALL "*) QUICK_TESTS=ALL ;; esac
-        [ "$QUICK_TESTS" = ALL ] || QUICK_TESTS=$(printf '%s\n' $QUICK_TESTS | sort -u | tr '\n' ' ')
+        QUICK_TESTS=$(printf '%s\n' "$CHANGED" | "$REPO/platforms/linux/quick-tests.sh" "$REPO")
     fi
     if [ "$QUICK_TESTS" = ALL ]; then
         say "quick: the build or the test runner changed -- all of the tests"
