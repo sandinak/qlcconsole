@@ -25,7 +25,7 @@ It never plays a cue and never sends DMX. If a step says *Run tab*,
    `lesson-1-2-start.qlcc` and rename the copy `Lesson1-2-yourname.qlcc`.
    The web editor saves into the file you open, so open your copy, never
    the course file.
-2. Open the web editor at the address your teacher gave you.
+2. Open the web editor: **https://qlcconsole.org/edit/** in Chrome.
 3. **Open show…** and choose your copy. The page lists what is in it:
    fixtures, groups, palettes, cue lists, cues. The file stays on your
    Chromebook; nothing is uploaded.

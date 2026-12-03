@@ -45,6 +45,8 @@ node webeditor/tools/build.mjs          # webeditor/dist/ (packs the 1,792 fixtu
 node webeditor/tools/serve.mjs          # http://localhost:8080/
 ```
 
+Hosted: <https://qlcconsole.org/edit/> (published with `tools/site/publish-webeditor.sh`).
+
 Open <http://localhost:8080/> in Chrome (or Safari on an iPad: same network,
 `http://<this computer's address>:8080/`; a service worker needs http, so
 the offline copy installs only on localhost or https). **Open show...**,
