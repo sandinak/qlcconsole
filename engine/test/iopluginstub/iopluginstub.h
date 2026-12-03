@@ -25,6 +25,7 @@
 #include <QList>
 #include <QPair>
 #include <QMap>
+#include <QMutex>
 
 #include "qlcioplugin.h"
 
@@ -229,6 +230,7 @@ public:
      *  (an out-of-line non-virtual member is not exported: MinGW link). */
     void pumpAsync()
     {
+        QMutexLocker locker(&m_wireMutex);
         const QMap<quint32, QPair<quint32, QByteArray> > pending = m_asyncPending;
         m_asyncPending.clear();
         for (auto it = pending.constBegin(); it != pending.constEnd(); ++it)
@@ -237,7 +239,24 @@ public:
 
     /** @reimp recorded in m_forgotten (line, universe), then forgotten */
     void forgetOutput(quint32 output, quint32 universe) override
-    { m_forgotten << qMakePair(output, universe); QLCIOPlugin::forgetOutput(output, universe); }
+    {
+        QMutexLocker locker(&m_wireMutex);
+        m_forgotten << qMakePair(output, universe);
+        QLCIOPlugin::forgetOutput(output, universe);
+    }
+    /** @reimp under m_wireMutex (a send reads the line's parameters) */
+    void setParameter(quint32 universe, quint32 line, Capability type,
+                      QString name, QVariant value) override
+    {
+        QMutexLocker locker(&m_wireMutex);
+        QLCIOPlugin::setParameter(universe, line, type, name, value);
+    }
+    /** @reimp under m_wireMutex */
+    void unSetParameter(quint32 universe, quint32 line, Capability type, QString name) override
+    {
+        QMutexLocker locker(&m_wireMutex);
+        QLCIOPlugin::unSetParameter(universe, line, type, name);
+    }
     QList<QPair<quint32, quint32> > m_forgotten;
     /** Whether @p universe is still mapped on @p output (a plugin entry) */
     bool mapped(quint32 universe, quint32 output) const
@@ -258,9 +277,22 @@ public:
      *  old node keeps its last */
     QMap<QString, QByteArray> m_lastByTarget;
 
+    /** Held by every call that touches what a send reads or writes: a
+     *  frame (writeUniverse, flushOutput, pumpAsync), an open or a close
+     *  (the plugin's universe map, which sendNow() reads), a parameter.
+     *  The engine calls a plugin from more than one thread, as it calls a
+     *  real one: a universe thread's frames, while the thread that changes
+     *  a patch sends that line's closing frame and opens or closes lines
+     *  after the frame lock (IODeferral). Without it two sends raced on
+     *  m_universe: a heap abort in QByteArray::operator= under -O2 (val,
+     *  outputrules patchListChangesUnderTheFrameLock, 2026-12-02).
+     *  Recursive: forgetOutput()/closeOutput() reach the base class's map
+     *  calls, and a test may call one from inside another. */
+    mutable QRecursiveMutex m_wireMutex;
+
 private:
     /** A frame on the wire: m_universe and m_lastByTarget (inline: see
-     *  pumpAsync()) */
+     *  pumpAsync()). Called with m_wireMutex held. */
     void sendNow(quint32 universe, quint32 output, const QByteArray &data)
     {
         m_universe = m_universe.replace(output * 512, data.size(), data);

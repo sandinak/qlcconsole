@@ -80,6 +80,7 @@ bool IOPluginStub::openOutput(quint32 output, quint32 universe)
        test could set outputIP on three universes, see three successes, and
        find it on one. m_openOutputs stays deduplicated -- it is the list of
        distinct open lines, which is what the tests using it mean. */
+    QMutexLocker locker(&m_wireMutex);
     if (output < 4)
     {
         if (m_openOutputs.contains(output) == false)
@@ -91,6 +92,7 @@ bool IOPluginStub::openOutput(quint32 output, quint32 universe)
 
 void IOPluginStub::closeOutput(quint32 output, quint32 universe)
 {
+    QMutexLocker locker(&m_wireMutex);
     m_asyncPending.remove(output);          // m_async: a send thread stopped
     m_openOutputs.removeAll(output);
     /* like the real plugins: forget (universe, line) -- universe FIRST */
@@ -124,6 +126,7 @@ void IOPluginStub::writeUniverse(quint32 universe, quint32 output, const QByteAr
 {
     Q_UNUSED(universe)
 
+    QMutexLocker locker(&m_wireMutex);
     m_lastDataChanged = dataChanged;
     if (m_dropUnchanged && dataChanged == false)
         return;
@@ -141,6 +144,7 @@ void IOPluginStub::writeUniverse(quint32 universe, quint32 output, const QByteAr
 void IOPluginStub::flushOutput(quint32 output, quint32 universe)
 {
     Q_UNUSED(universe)
+    QMutexLocker locker(&m_wireMutex);
     m_flushes++;
     if (m_asyncPending.contains(output))
     {
@@ -156,12 +160,15 @@ void IOPluginStub::flushOutput(quint32 output, quint32 universe)
 
 bool IOPluginStub::openInput(quint32 input, quint32 universe)
 {
-
     if (input < 4)
     {
-        if (m_openInputs.contains(input) == false)
-            m_openInputs.append(input);
-        addToMap(universe, input, Input);
+        {
+            // Not held over the signal: a receiver may take the frame lock.
+            QMutexLocker locker(&m_wireMutex);
+            if (m_openInputs.contains(input) == false)
+                m_openInputs.append(input);
+            addToMap(universe, input, Input);
+        }
         // A device that says where its controls sit as its port opens.
         for (const QPair<quint32, uchar> &v : m_dumpOnOpen.value(input))
             emit valueChanged(universe, input, v.first, v.second);
@@ -171,6 +178,7 @@ bool IOPluginStub::openInput(quint32 input, quint32 universe)
 
 void IOPluginStub::closeInput(quint32 input, quint32 universe)
 {
+    QMutexLocker locker(&m_wireMutex);
     m_openInputs.removeAll(input);
     if (input < 4)
         removeFromMap(universe, input, Input);
