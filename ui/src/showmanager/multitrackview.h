@@ -249,6 +249,10 @@ public:
      *  cursor toward this, decoupled from the (bursty, cross-thread) engine
      *  updates, so the motion stays smooth with a touch of lag. */
     void setPlayheadTarget(quint32 timePos);
+    /** Zoom in (steps > 0) or out, the time at that viewport x staying put. */
+    void zoomAt(int steps, int anchorViewportX);
+    /** ⌘← / ⌘→: zoomAt() about the playhead (or the middle if it is off screen). */
+    void zoomKey(int steps);
     /** Centred follow on again (a play, a locate): see moveCursor(). */
     void resumeFollow();
     /** Whether the timeline scrolls to keep the playhead centred. */
@@ -360,6 +364,8 @@ private:
     double m_playheadDisplay;
     quint32 m_playheadTarget;
     int m_playheadIdleFrames;
+    int m_wheelZoom = 0;        ///< wheel delta not yet worth a zoom step
+    qreal m_pinch = 0;          ///< pinch not yet worth a zoom step
     bool m_followPlayhead;      ///< scroll to keep the playhead centred; a hand scroll turns it off
     bool m_followScrolling;     ///< our own scrollbar write, not the hand
 
@@ -409,6 +415,7 @@ public slots:
     void mouseReleaseEvent(QMouseEvent *e) override;
     void mouseDoubleClickEvent(QMouseEvent *e) override;
     void wheelEvent(QWheelEvent *event) override;
+    bool viewportEvent(QEvent *event) override;
 
 private:
     /** Keep the track-header column, the vertical divider and the zoom slider

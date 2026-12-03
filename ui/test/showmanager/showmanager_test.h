@@ -101,6 +101,10 @@ private slots:
      *  timeline scrolls under it (no page jumps); a hand scroll stops it,
      *  a play or a locate brings it back. Shots at the three sizes. */
     void theTimelineKeepsThePlayheadCentred();
+    /** A wheel or scrollbar scroll while the show plays moves the view and
+     *  holds it; ⌘←/⌘→ and ⌥-scroll zoom the one slider, the time under the
+     *  pointer (or the playhead) staying put. */
+    void aHandScrollWorksWhilePlayingAndTheKeysZoom();
     void init();
     void cleanup();
 

@@ -245,6 +245,8 @@ folder is **+ Scene ▾ → New scene in a new folder…**.
 | ⌘E / ⌘A / ⌘D | New sequence / audio / video |
 | ⌘C / ⌘V / Delete | Copy / paste / delete |
 | ⌘G | Snap to grid |
+| ⌘→ / ⌘← | Zoom the timeline in / out about the playhead (Ctrl+Right / Ctrl+Left on Windows and Linux) |
+| ⌥-scroll | Zoom in / out about the pointer (Alt-scroll on Windows and Linux); a trackpad pinch does the same |
 | ⌘T | Item start time and duration |
 | ⌘K | Lock item |
 | ⌘Z | Undo |

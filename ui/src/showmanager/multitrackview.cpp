@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QNativeGestureEvent>
 #include <QGraphicsSceneMouseEvent>
 #include <QGraphicsItem>
 #include <QGraphicsScene>
@@ -657,6 +658,53 @@ void MultiTrackView::stepZoom(int steps)
 {
     // The slider's lower values are the closer view (its time scale).
     m_timeSlider->setValue(qBound(m_timeSlider->minimum(), m_timeSlider->value() - steps, m_timeSlider->maximum()));
+}
+
+void MultiTrackView::zoomAt(int steps, int anchorViewportX)
+{
+    anchorViewportX = qMax(anchorViewportX, int(TRACK_WIDTH));   // not the track names
+    // Zoom (steps > 0: in) with the time under anchorViewportX staying
+    // under it. The slider is the one zoom: ruler, grid, snap and clips
+    // follow it through slotTimeScaleChanged().
+    const int before = m_timeSlider->value();
+    const int after = qBound(m_timeSlider->minimum(), before - steps, m_timeSlider->maximum());
+    if (after == before)
+        return;
+    const quint32 anchorTime = getTimeFromPosition(mapToScene(QPoint(anchorViewportX, 0)).x());
+    m_timeSlider->setValue(after);
+    const int shift = int(getPositionFromTime(anchorTime)) - (horizontalScrollBar()->value() + anchorViewportX);
+    m_followScrolling = true;       // ours, not the hand's
+    horizontalScrollBar()->setValue(horizontalScrollBar()->value() + shift);
+    m_followScrolling = false;
+}
+
+void MultiTrackView::zoomKey(int steps)
+{
+    // The playhead if it is in view, else the middle of the timeline.
+    const int vx = int(m_cursor->x()) - horizontalScrollBar()->value();
+    const int centre = TRACK_WIDTH + (viewport()->width() - TRACK_WIDTH) / 2;
+    zoomAt(steps, (vx > TRACK_WIDTH && vx < viewport()->width()) ? vx : centre);
+}
+
+bool MultiTrackView::viewportEvent(QEvent *event)
+{
+    // Trackpad pinch (macOS native gesture): zoom about the pointer.
+    if (event->type() == QEvent::NativeGesture)
+    {
+        QNativeGestureEvent *g = static_cast<QNativeGestureEvent *>(event);
+        if (g->gestureType() == Qt::ZoomNativeGesture)
+        {
+            m_pinch += g->value();
+            const int steps = int(m_pinch / 0.25);
+            if (steps != 0)
+            {
+                m_pinch -= steps * 0.25;
+                zoomAt(steps, int(g->position().x()));
+            }
+            return true;
+        }
+    }
+    return QGraphicsView::viewportEvent(event);
 }
 
 void MultiTrackView::moveCursor(quint32 timePos)
@@ -2206,16 +2254,22 @@ void MultiTrackView::slotMarkerEditCommitted()
 
 void MultiTrackView::wheelEvent(QWheelEvent *event)
 {
-    if (event->modifiers() & Qt::ControlModifier)
+    // ⌥-scroll (Logic's) and ⌘-scroll zoom about the pointer. macOS turns an
+    // ⌥-scroll sideways, so take whichever axis moved.
+    if (event->modifiers() & (Qt::AltModifier | Qt::ControlModifier))
     {
-        int zoomValue = m_timeSlider->value();
-        if (event->pixelDelta().y() > 0)
-            zoomValue++;
-        else
-            zoomValue--;
-
-        if (zoomValue >= m_timeSlider->minimum() && zoomValue <= m_timeSlider->maximum())
-            m_timeSlider->setValue(zoomValue);
+        int d = event->angleDelta().y() != 0 ? event->angleDelta().y() : event->angleDelta().x();
+        if (d == 0)
+            d = event->pixelDelta().y() != 0 ? event->pixelDelta().y() : event->pixelDelta().x();
+        // A trackpad sends many small deltas: a step for each 40 of them.
+        m_wheelZoom += d;
+        const int steps = m_wheelZoom / 40;
+        if (steps != 0)
+        {
+            m_wheelZoom -= steps * 40;
+            zoomAt(steps, int(event->position().x()));
+        }
+        event->accept();
         return;
     }
     QGraphicsView::wheelEvent(event);
