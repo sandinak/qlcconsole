@@ -1329,7 +1329,14 @@ picks their name, and sees:
 - each of their hazards with the **next cues that fire it**;
 - the **HOLD** button: touched is held, lifted is let go. A finger sliding
   off it, the phone locked, another app, the page closed, the phone off
-  the Wi-Fi: let go.
+  the Wi-Fi: let go. Idle it is outlined (amber on STANDBY, green on
+  READY); it says **NO LINK**, **HELD ELSEWHERE** or **LOCKED** (the PIN)
+  when a touch would do nothing.
+- **NO LINK — NOT HOLDING**, across the top, whenever the page has not
+  heard the console for a second and a half (the console answers every
+  heartbeat): the phone is not holding, whatever the finger does.
+- **Change** (pick another name) is refused while holding or while a
+  hazard fires.
 
 **Fail-safe.** A phone's hold is only a permission to fire, never a
 fire. The page says it is still there four times a second; when it has
@@ -1343,7 +1350,14 @@ may resume** and the Burst limit work for each spotter exactly as for
 the Hazard hold. Hazards left on this desk's Hazard hold keep working as
 they did, with the desk's button. Show Review warns when a spotter's
 phone holds a hazard and the show has no PIN (anyone on the Wi-Fi could
-hold it): give the show a PIN in Show Settings.
+hold it): give the show a PIN in Show Settings. Changing the PIN locks
+every phone again and lets its hold go. A changed spotter list, Kill, the
+emergency stop and every disarm want each phone lifted before its next
+press counts. A show loaded with more than 15 spotters (hand-edited, or
+from a later version): the hazards past the 15th have no hold and never
+fire — Show Review says so (FIX-22) — never this desk's Hazard hold. A
+show with spotters opened in a qlcconsole older than 0.5.3 has no
+spotters: its hazards go back to that computer's Hazard hold.
 
 **Set it up and check it** (two phones on the show Wi-Fi; the test show
 `test-workspaces/hazard-arming.qlcc` with a second Burst hazard, *Flame

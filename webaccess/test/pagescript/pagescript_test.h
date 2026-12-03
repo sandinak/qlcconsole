@@ -93,6 +93,12 @@ private slots:
     /** The console let go (a lapse, a disarm): the page sends its up and
      *  says to lift and press again; another phone holding: disabled. */
     void theSpotterPageFollowsTheConsole();
+    /** UX review: no word from the console (socket open or not) is a
+     *  full-width "NO LINK — NOT HOLDING" and a disabled button that says
+     *  NO LINK, letting go; the idle button is outlined on STANDBY;
+     *  another phone's hold reads HELD ELSEWHERE; Change is refused while
+     *  holding or firing. */
+    void theSpotterPageSaysNoLinkInWords();
 
 private:
     void loadPage(const QString &html, int scripts = 2);

@@ -425,8 +425,12 @@ public:
     /** How often a spotter's phone says it is still there (ms) */
     static constexpr int kSpotterBeatMs = 250;
     /** The show's spotters by name, sorted: each holds the Burst hazards
-     *  given to them */
-    QStringList spotters() const { return m_spotterNames; }
+     *  given to them (the first kMaxSpotters; a show loaded with more has
+     *  hazards that never fire, said by Show Review) */
+    QStringList spotters() const { return m_spotterNames.mid(0, kMaxSpotters); }
+    /** Whether spotter @p name has a hold: false for a name with none
+     *  (past kMaxSpotters, or not a spotter of this show) */
+    bool spotterHasHold(const QString &name) const;
     /** The spotter Burst hazard @p fixtureId answers to; empty: this
      *  computer's Hazard hold */
     QString spotterOf(quint32 fixtureId) const { return m_spotterOf.value(fixtureId); }
@@ -754,7 +758,10 @@ private:
     /** How each running list's current step was reached (guarded) */
     /** Hold 0: this computer's Hazard hold; 1..kMaxSpotters: spotters'
      *  (board Q403 A) */
-    static constexpr int kHolds = kMaxSpotters + 1;
+    static constexpr int kHolds = kMaxSpotters + 2;
+    /** The hold of a spotter with none of its own (safety review S3): never
+     *  held, so its hazards never fire */
+    static constexpr int kNeverHold = kMaxSpotters + 1;
     struct Reach
     {
         int step = -1;
@@ -814,8 +821,8 @@ private:
          *  reached held whose grant comes after a let-go grants no Burst
          *  (safety review S1) */
         std::atomic<quint32> letGoGen { 0 };
-        /** A phone's lease (FaderGate::lease; -1: none) */
-        std::atomic<qint64> lease { -1 };
+        /** A phone's lease (FaderGate::lease; kLeaseLapsed: none, closed) */
+        std::atomic<qint64> lease { FaderGate::kLeaseLapsed };
         /** As the log last said it (main thread) */
         bool shown = false;
         /** Down or up, as the device / phone has it (main thread): a press
@@ -895,6 +902,8 @@ private:
      *  in a grant between its working out and its write-back */
     static std::function<void()> s_testBetweenHoldReads;
     static std::function<void()> s_testMidGrant;
+    /** Tests only: in a lease renewal between its read and its exchange */
+    static std::function<void()> s_testMidRenew;
     QElapsedTimer m_burstClock;
     /** Hold @p hold went down fresh (from up) / was let go (main thread) */
     void holdPressed(int hold);

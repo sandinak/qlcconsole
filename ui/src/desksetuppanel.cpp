@@ -447,7 +447,8 @@ void DeskSetupPanel::refreshSpotters()
     if (sig == m_spotterSig)
         return;
     m_spotterSig = sig;
-    m_spotterTable->setRowCount(int(bursts.size()));
+    m_spotterTable->clearSpans();
+    m_spotterTable->setRowCount(int(bursts.size()) + 1);
     int row = 0;
     for (quint32 id : std::as_const(bursts))
     {
@@ -491,6 +492,17 @@ void DeskSetupPanel::refreshSpotters()
         m_spotterTable->setCellWidget(row, 1, box);
         ++row;
     }
+    // The last row says how a spotter is added (UX review: seen, not only read).
+    m_spotterTable->removeCellWidget(row, 1);
+    QTableWidgetItem *add = new QTableWidgetItem(tr("+ Add a spotter: type their name in a hazard's Spotter box"));
+    add->setFlags(Qt::ItemIsEnabled);
+    add->setForeground(m_spotterTable->palette().color(QPalette::PlaceholderText));
+    QFont italic = add->font();
+    italic.setItalic(true);
+    add->setFont(italic);
+    m_spotterTable->setItem(row, 0, add);
+    m_spotterTable->setItem(row, 1, nullptr);
+    m_spotterTable->setSpan(row, 0, 1, 2);
 }
 
 void DeskSetupPanel::slotExport()

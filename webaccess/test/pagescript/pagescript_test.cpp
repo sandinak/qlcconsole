@@ -1191,7 +1191,9 @@ void PageScript_Test::theSpotterPageHoldsOnlyWhileTouched()
     js(QStringLiteral("__fire('hold','pointerdown')"));
     sent();
     js(QStringLiteral("__ws().close()"));
-    QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("HOLD"));
+    QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("NO LINK"));
+    QVERIFY(!enabled(QStringLiteral("hold")));
+    QCOMPARE(js(QStringLiteral("document.getElementById('nolink').className")).toString(), QStringLiteral("show"));
     QVERIFY(text(QStringLiteral("hint")).contains(QStringLiteral("not holding")));
     // Back: hello and its spotter again, and no hold until touched again.
     js(QStringLiteral("__advance(600)"));
@@ -1230,6 +1232,7 @@ void PageScript_Test::theSpotterPageFollowsTheConsole()
     // Another phone holds this spotter: the button is off, a touch sends nothing.
     hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "elsewhere", true } })));
     QVERIFY(!enabled(QStringLiteral("hold")));
+    QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("HELD ELSEWHERE"));
     QVERIFY(text(QStringLiteral("hint")).contains(QStringLiteral("another phone")));
     js(QStringLiteral("__fire('hold','pointerdown')"));
     QVERIFY(!sent().contains(QStringLiteral("QLC+SPOT|hold|1")));
@@ -1240,6 +1243,52 @@ void PageScript_Test::theSpotterPageFollowsTheConsole()
     hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "known", false }, { "spotter", "" } })));
     QVERIFY(shown(QStringLiteral("pick")));
     QVERIFY(text(QStringLiteral("names")).contains(QStringLiteral("SR pyro")));
+}
+
+void PageScript_Test::theSpotterPageSaysNoLinkInWords()
+{
+    js(QStringLiteral("sessionStorage.setItem('spotter','SL pyro')"));
+    loadPage(WebAccessSpotter::html(), 1);
+    js(QStringLiteral("__open()"));
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState()));
+    auto noLink = [this]() {
+        return js(QStringLiteral("document.getElementById('nolink').className")).toString() == QLatin1String("show");
+    };
+    QVERIFY(!noLink());
+    QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("HOLD"));
+    // On standby the idle button is outlined in the call's colour.
+    QCOMPARE(js(QStringLiteral("document.getElementById('hold').className")).toString(), QStringLiteral("standby"));
+    // The console answers each beat: linked while it does.
+    for (int i = 0; i < 8; ++i)
+    {
+        js(QStringLiteral("__advance(250)"));
+        hear(QStringLiteral("SPOT|alive"));
+    }
+    QVERIFY(!noLink());
+    // Holding, and the console goes quiet (socket still open): NO LINK, let go.
+    js(QStringLiteral("__fire('hold','pointerdown')"));
+    sent();
+    js(QStringLiteral("__advance(1700)"));
+    QVERIFY(noLink());
+    QCOMPARE(text(QStringLiteral("nolink")), QStringLiteral("NO LINK — NOT HOLDING"));
+    QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("NO LINK"));
+    QVERIFY(!enabled(QStringLiteral("hold")));
+    QVERIFY(sent().contains(QStringLiteral("QLC+SPOT|hold|0")));
+    // Word again: linked, and holding only after a new touch.
+    hear(QStringLiteral("SPOT|alive"));
+    js(QStringLiteral("__advance(260)"));
+    QVERIFY(!noLink());
+    QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("HOLD"));
+    QVERIFY(!sent().contains(QStringLiteral("QLC+SPOT|hold|1")));
+    // Change is refused while holding, and while the hazard fires.
+    js(QStringLiteral("__fire('hold','pointerdown')"));
+    sent();
+    QVERIFY(!enabled(QStringLiteral("change")));
+    js(QStringLiteral("document.getElementById('change').onclick()"));
+    QVERIFY(!sent().contains(QStringLiteral("QLC+SPOT|pick|")));
+    js(QStringLiteral("__fire('hold','pointerup')"));
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState(QJsonObject{ { "call", "GO" } })));
+    QVERIFY(!enabled(QStringLiteral("change")));
 }
 
 QTEST_MAIN(PageScript_Test)

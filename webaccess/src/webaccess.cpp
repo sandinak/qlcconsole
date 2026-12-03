@@ -949,6 +949,8 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
     if (what == QLatin1String("beat"))
     {
         m_spotter->beat(conn, cmdList.value(2) == QLatin1String("1"));
+        // The page's own link check: no word back for a while is NO LINK.
+        conn->webSocketWrite(QStringLiteral("SPOT|alive"));
         return;
     }
     if (what != QLatin1String("hold"))

@@ -45,6 +45,7 @@ header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
 #change{font:inherit;font-size:15px;color:var(--dim);background:none;border:0;text-decoration:underline;padding:4px}
 #pick{display:none;flex-direction:column;gap:12px;padding-top:8px}
 #pick p{margin:4px 0;color:var(--dim)}
+#names{display:flex;flex-direction:column;gap:12px}
 #pick button{font:inherit;font-size:22px;font-weight:700;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:16px;min-height:64px;width:100%}
 #main{display:none;flex:1;flex-direction:column}
 #call{border-radius:16px;padding:14px 16px;margin:4px 0 10px;background:var(--card);border:1px solid var(--line)}
@@ -54,15 +55,20 @@ header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
 #call.READY{background:#10301b;border-color:var(--go2)}#call.READY b{color:var(--go2)}
 #call.GO{background:#5c1010;border-color:#ff5252}#call.GO b{color:#fff}
 #call.REFUSED{background:#3d1212;border-color:var(--stop)}#call.REFUSED b{color:#ff8a80}
-#call.CUT b{color:var(--cut)}
+#call.CUT{border-color:#90a4ae}#call.CUT b{color:#eceff1}
 ul{list-style:none;margin:0 0 10px;padding:0}
 li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:6px}
 li .n{font-weight:700}
 li .s{float:right;font-size:14px;font-weight:700;letter-spacing:.06em;color:var(--dim)}
 li .c{display:block;font-size:15px;color:var(--dim)}
-#hold{margin-top:auto;margin-bottom:14px;min-height:38vh;min-height:38dvh;width:100%;border-radius:24px;border:3px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:40px;font-weight:800;letter-spacing:.06em;touch-action:none}
+#hold{margin-top:auto;margin-bottom:14px;min-height:38vh;min-height:38dvh;width:100%;border-radius:24px;border:4px solid #b0bec5;background:#2a333b;color:#fff;font:inherit;font-size:40px;font-weight:800;letter-spacing:.06em;touch-action:none}
+#hold.standby{border-color:var(--warn);color:var(--warn)}
+#hold.ready{border-color:var(--go2)}
 #hold.down{background:var(--go);border-color:var(--go2);color:#fff}
-#hold:disabled{opacity:.35}
+#hold:disabled{background:var(--card);border-style:dashed;border-color:var(--line);color:var(--dim);font-size:30px}
+#nolink{display:none;text-align:center;font-size:24px;font-weight:800;letter-spacing:.06em;color:#fff;background:var(--stop);border-radius:12px;padding:12px 8px;margin:4px 0 8px}
+#nolink.show{display:block}
+#change:disabled{opacity:.3}
 #hint{text-align:center;font-size:15px;color:var(--warn);min-height:1.3em;padding-bottom:6px}
 #lock{position:fixed;inset:0;background:rgba(10,12,14,.96);display:none;flex-direction:column;justify-content:center;gap:14px;padding:24px}
 #lock.show{display:flex}
@@ -72,6 +78,7 @@ li .c{display:block;font-size:15px;color:var(--dim)}
 #pinok{font:inherit;font-weight:700;min-height:64px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
 @media (min-width:700px){body{max-width:640px;margin:0 auto}}
 </style></head><body>
+<div id="nolink">NO LINK — NOT HOLDING</div>
 <header><span id="dot"></span><span id="who">Connecting&hellip;</span><button id="change" type="button">Change</button><span class="chip" id="mode">&nbsp;</span></header>
 <div id="pick"><p>Which spotter are you? Each hazard fires only while its own spotter holds.</p><div id="names"></div></div>
 <div id="main">
@@ -86,17 +93,29 @@ li .c{display:block;font-size:15px;color:var(--dim)}
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
-var ws=null,st={},retry=500,down=false,beatTimer=null,wake=null,pickName='';
+var ws=null,st={},retry=500,down=false,beatTimer=null,wake=null,heard=-1;
+/* No word from the console for this long (its beats are answered): no link. */
+var QUIET=1500;
 function load(k){try{return sessionStorage.getItem(k)}catch(e){return null}}
 function save(k,v){try{if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,v)}catch(e){}}
 function send(t){if(ws&&ws.readyState===1)ws.send(t)}
 function clear(e){while(e.firstChild)e.removeChild(e.firstChild)}
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+function linked(){return !!ws&&ws.readyState===1&&heard>=0&&performance.now()-heard<QUIET}
+/* The button says, in words, what a touch does now. */
+function label(){var h=$('hold'),ok=linked();
+ $('nolink').className=ok?'':'show';
+ var off=!ok?'NO LINK':st.elsewhere?'HELD ELSEWHERE':st.pin?'LOCKED':'';
+ h.disabled=off!=='';
+ if(off!==''){if(down)lift();h.className='';h.textContent=off}
+ else if(down){h.className='down';h.textContent='HOLDING'}
+ else{h.className=st.call==='STANDBY'||st.call==='REFUSED'?'standby':st.call==='READY'?'ready':'';h.textContent='HOLD'}
+ $('change').disabled=down||st.call==='GO'}
 /* The hold: down only by a touch on the button, up by anything else. */
-function press(){if(down||$('hold').disabled)return;down=true;$('hold').className='down';$('hold').textContent='HOLDING';send('QLC+SPOT|hold|1');beat();
+function press(){if(down||$('hold').disabled)return;down=true;send('QLC+SPOT|hold|1');beat();label();
  if(navigator.vibrate)navigator.vibrate(30);
  if(navigator.wakeLock&&!wake)navigator.wakeLock.request('screen').then(function(w){wake=w},function(){})}
-function lift(){if(!down)return;down=false;$('hold').className='';$('hold').textContent='HOLD';send('QLC+SPOT|hold|0');beat()}
+function lift(){if(!down)return;down=false;send('QLC+SPOT|hold|0');beat();label()}
 function beat(){send('QLC+SPOT|beat|'+(down?1:0))}
 var h=$('hold');
 ['pointerdown','touchstart','mousedown'].forEach(function(t){h.addEventListener(t,function(e){if(e&&e.preventDefault)e.preventDefault();press()})});
@@ -106,6 +125,7 @@ h.addEventListener('contextmenu',function(e){if(e&&e.preventDefault)e.preventDef
 document.addEventListener('visibilitychange',function(){if(document.hidden)lift()});
 window.addEventListener('pagehide',function(){lift()});
 window.addEventListener('blur',function(){lift()});
+setInterval(label,250);
 function draw(){
  var picking=!st.known;
  $('pick').style.display=picking?'flex':'none';
@@ -115,9 +135,9 @@ function draw(){
  $('mode').textContent=st.mode||'';$('mode').className=st.mode==='LIVE'?'chip live':'chip';
  $('lock').className=st.pin?'show':'';
  if(picking){var n=$('names');clear(n);
-  (st.spotters||[]).forEach(function(s){var b=el('button','',s);b.onclick=function(){pickName=s;save('spotter',s);send('QLC+SPOT|pick|'+s)};n.appendChild(b)});
+  (st.spotters||[]).forEach(function(s){var b=el('button','',s);b.onclick=function(){save('spotter',s);send('QLC+SPOT|pick|'+s)};n.appendChild(b)});
   if(!(st.spotters||[]).length)n.appendChild(el('p','','No spotters in this show yet: the console gives each hazard its spotter (Desk Set-Up, Hazards tab).'));
-  return}
+  label();return}
  var c=st.call||'';$('call').className=c;$('word').textContent=c===''?'NO CALL':c;$('say').textContent=st.say||'';
  var l=$('hz');clear(l);
  (st.hazards||[]).forEach(function(z){var li=el('li');li.appendChild(el('span','s',z.state||'idle'));li.appendChild(el('span','n',z.name));
@@ -128,24 +148,24 @@ function draw(){
  else if(st.release)hint='Let go: lift your finger, then press again.';
  else if(down&&!st.held)hint='Not held: the console did not take it.';
  $('hint').textContent=hint;
- $('hold').disabled=!!st.elsewhere||!!st.pin;
- if($('hold').disabled)lift();
  /* The console let go (a lapse, a kill, a disarm): the page lets go too,
     and only a new touch holds again. */
  if(down&&!st.held&&st.release)lift();
+ label();
 }
-$('change').onclick=function(){lift();save('spotter',null);pickName='';send('QLC+SPOT|pick|')};
+/* Changing who you are is refused while holding or firing. */
+$('change').onclick=function(){if(down||st.call==='GO')return;save('spotter',null);send('QLC+SPOT|pick|')};
 $('pinok').onclick=function(){var p=$('pin').value;if(p){save('pin',p);send('QLC+RUN|pin|'+p)}};
 function connect(){
  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/qlcplusWS');
  ws.onopen=function(){retry=500;$('dot').className='on';send('QLC+SPOT|hello');var p=load('pin');if(p)send('QLC+RUN|pin|'+p);
   var s=load('spotter');if(s)send('QLC+SPOT|pick|'+s)};
- ws.onclose=function(){$('dot').className='';ws=null;
+ ws.onclose=function(){$('dot').className='';ws=null;heard=-1;
   /* No socket: the console lets go when the beats stop; the page says so. */
-  if(down){down=false;$('hold').className='';$('hold').textContent='HOLD'}
+  lift();label();
   $('hint').textContent='Lost the console: not holding. Reconnecting…';setTimeout(connect,retry);retry=Math.min(retry*2,4000)};
  ws.onerror=function(){try{ws.close()}catch(e){}};
- ws.onmessage=function(e){var p=String(e.data).split('|');
+ ws.onmessage=function(e){var p=String(e.data).split('|');heard=performance.now();
   if(p[0]==='SPOT'&&p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}
    if(st.beat&&!beatTimer)beatTimer=setInterval(beat,st.beat);draw()}
   else if(p[0]==='RUN'&&p[1]==='pin'){$('pinerr').textContent=p[2]==='ok'?'':p[2]==='locked'?'Too many tries: wait, then try again.':'Wrong PIN.';if(p[2]!=='ok')save('pin',null)}

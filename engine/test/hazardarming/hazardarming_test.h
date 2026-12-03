@@ -104,6 +104,29 @@ private slots:
      *  hold on this computer (no FIX-22 error for it); with no show PIN,
      *  a warning that anyone on the Wi-Fi could hold it. */
     void showReviewKnowsThePhoneHeldHazards();
+    /* The safety review of 510df4ba3 (each fails there). */
+    /** B1: after a let-go, a lapse or a change of spotters, the gate reads
+     *  closed even to an output thread that read "held" just before. */
+    void aLetGoNeverLeavesTheGateOpen();
+    /** B2: a renewal that read the lease, then lost the race to its expiry
+     *  on the output's thread, never opens the gate again: a lapse. */
+    void aRenewalRacingExpiryNeverReopens();
+    /** S2 / S4c / S4g: a change of spotters, or a hazard moved between two
+     *  spotters that stay, keeps every hold that was down to be let go:
+     *  a press arriving after it counts only after an up. */
+    void aChangeOfSpottersWantsAFreshPress();
+    /** S3: a spotter past the last hold (a show loaded with 16) never
+     *  fires -- never on this desk's Hazard hold -- and Show Review errors. */
+    void aSpotterPastTheLastNeverFires();
+    /** S4b: Kill and the emergency stop with a phone holding: off at once,
+     *  and the phone's next down counts only after an up. */
+    void killAndStopWhileAPhoneHolds();
+    /** S4d: a cue's Burst limit cuts a phone-held burst, also with the main
+     *  thread busy. */
+    void theBurstLimitCutsAPhoneHold();
+    /** S4f: a phone-held burst tracked into the next cue still needs the
+     *  hold; let go there, it is cut. */
+    void aTrackedPhoneBurstStillNeedsItsHold();
     /** Kill, Stop ALL / Fade and stop and the emergency stop forget READY. */
     void killAndTheEmergencyStopForgetReady();
     /** A cue's sub-cue on Sub GO is called, readied and fired. */

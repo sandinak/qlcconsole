@@ -23,6 +23,8 @@
 #include "webaccessspotter.h"
 #include "outputrulekeeper.h"
 #include "showoperate.h"
+#include "showcontrol.h"
+#include "showtreecontroller.h"
 #include "fixture.h"
 #include "doc.h"
 
@@ -33,8 +35,65 @@ WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
     // Four times a second while a page is open, and at once on a change.
     m_timer.setInterval(250);
     connect(&m_timer, &QTimer::timeout, this, &WebAccessSpotter::poll);
+    /* The next cues that fire each hazard are worked out again only when
+       the show moves or changes (safety review S1), never per poll: the
+       walk reads every cue's levels. */
     if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+        m_spotters = k->spotters();
+    auto stale = [this]() { m_cuesValid = false; };
+    if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+    {
+        connect(k, &OutputRuleKeeper::hazardsChanged, this, stale);
         connect(k, &OutputRuleKeeper::hazardsChanged, this, &WebAccessSpotter::poll, Qt::QueuedConnection);
+    }
+    if (ShowControl *sc = m_doc->showControl())
+        connect(sc, &ShowControl::commandHandled, this, stale);
+    if (ShowTreeController *st = m_doc->showTree())
+        connect(st, &ShowTreeController::changed, this, stale);
+    connect(m_doc, &Doc::fixtureChanged, this, stale);
+    connect(m_doc, &Doc::fixtureRemoved, this, stale);
+    connect(m_doc, &Doc::functionChanged, this, stale);
+    /* The show's PIN changed (set, changed, cleared): no page keeps the
+       old unlock, and what an unlocked page held is let go (review N5). */
+    if (ShowOperate *op = m_doc->operateSettings())
+    {
+        m_pinHash = op->pinHash();
+        connect(op, &ShowOperate::settingsChanged, this, [this]() {
+            const QString now = m_doc->operateSettings()->pinHash();
+            if (now == m_pinHash)
+                return;
+            m_pinHash = now;
+            m_unlocked.clear();
+            OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+            for (auto it = m_holder.constBegin(); it != m_holder.constEnd(); ++it)
+                if (k != nullptr)
+                    k->setSpotterHold(it.key(), false);
+            m_holder.clear();
+            m_last.clear();
+            poll();
+        });
+    }
+}
+
+QJsonArray WebAccessSpotter::cuesOf(quint32 hazard) const
+{
+    if (!m_cuesValid)
+    {
+        m_cues.clear();
+        m_cuesValid = true;
+    }
+    auto it = m_cues.constFind(hazard);
+    if (it != m_cues.constEnd())
+        return it.value();
+    QJsonArray cues;
+    if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+    {
+        ++m_cueLookups;
+        for (const QPair<QString, QString> &c : k->cuesFiring(hazard, 3))
+            cues.append(QJsonObject{ { QStringLiteral("num"), c.first }, { QStringLiteral("name"), c.second } });
+    }
+    m_cues.insert(hazard, cues);
+    return cues;
 }
 
 bool WebAccessSpotter::pinRequired() const
@@ -68,6 +127,7 @@ void WebAccessSpotter::removeClient(const void *client)
     }
     m_spotterOf.remove(client);
     m_unlocked.remove(client);
+    m_mustLift.remove(client);
     m_last.remove(client);
     if (m_spotterOf.isEmpty())
         m_timer.stop();
@@ -105,8 +165,15 @@ void WebAccessSpotter::syncSpotters()
     const QStringList now = k != nullptr ? k->spotters() : QStringList();
     if (now != m_spotters)
     {
+        /* Every hold changes hands: no phone holds one, and each must lift
+           before its next press counts -- a press in flight across the
+           change is not a fresh one (safety review S2). */
+        const bool had = !m_spotters.isEmpty();
         m_spotters = now;
         m_holder.clear();
+        if (had)
+            for (auto it = m_spotterOf.constBegin(); it != m_spotterOf.constEnd(); ++it)
+                m_mustLift.insert(it.key());
         return;
     }
     /* A hold the console let go of and wants pressed again (its phone's
@@ -131,6 +198,7 @@ WebAccessSpotter::Result WebAccessSpotter::hold(const void *client, bool down)
     const void *holder = m_holder.value(name, nullptr);
     if (!down)
     {
+        m_mustLift.remove(client);
         /* Only the phone that holds it lets it go (or any, when none
            does: an up then only says a finger left the glass). */
         if (holder == client || holder == nullptr)
@@ -143,6 +211,8 @@ WebAccessSpotter::Result WebAccessSpotter::hold(const void *client, bool down)
     }
     if (pinRequired() && !m_unlocked.contains(client))
         return NeedPin;
+    if (m_mustLift.contains(client))
+        return NeedsRelease;
     if (holder != nullptr && holder != client)
         return HeldElsewhere;
     m_holder.insert(name, client);
@@ -244,9 +314,7 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
             state = QStringLiteral("CUT");
         if (!state.isEmpty())
             by[state] << hz;
-        QJsonArray cues;
-        for (const QPair<QString, QString> &c : k->cuesFiring(id, 3))
-            cues.append(QJsonObject{ { QStringLiteral("num"), c.first }, { QStringLiteral("name"), c.second } });
+        const QJsonArray cues = cuesOf(id);
         hazards.append(QJsonObject{ { QStringLiteral("id"), double(id) }, { QStringLiteral("name"), hz },
                                     { QStringLiteral("state"), state }, { QStringLiteral("cues"), cues } });
     }

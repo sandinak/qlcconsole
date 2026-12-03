@@ -2314,6 +2314,291 @@ void HazardArming_Test::showReviewKnowsThePhoneHeldHazards()
     QVERIFY2(got.filter(QStringLiteral("spotter's phone")).isEmpty(), qPrintable(got.join('\n')));
 }
 
+void HazardArming_Test::aLetGoNeverLeavesTheGateOpen()
+{
+    K *k = m_doc->outputRuleKeeper();
+    ShowTreeController *st = m_doc->showTree();
+    // Spotter may resume: the grant and its levels stay through a let-go.
+    QVERIFY(st->setCuesSpotterResume({ m_c2 }, true));
+    m_chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(m_list)->chaser));
+    const quint32 jet = named("CO2 jet")->id();
+    const QString sl = QStringLiteral("SL pyro");
+    QVERIFY(k->setSpotterOf(jet, sl));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(k->setSpotterHold(sl, true));
+    go();
+    k->renewSpotterLease(sl);
+    waitForCheck();
+    k->renewSpotterLease(sl);
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 255);
+    K::HoldLine &h = k->m_holds[1];
+    /* The output thread read "held" just before each path below; it reads
+       the lease after the main thread is done: it must find it closed. */
+    auto staleHeldReadsClosed = [&]() {
+        const bool was = h.held.exchange(true);
+        const bool open = h.gate.open();
+        h.held.store(was);
+        return !open;
+    };
+    // A let-go (its cue lets the spotter resume: still granted).
+    QVERIFY(k->setSpotterHold(sl, false));
+    QVERIFY2(staleHeldReadsClosed(), "a let-go left the gate open to a stale read");
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    // A lapse.
+    QVERIFY(k->setSpotterHold(sl, true));
+    k->renewSpotterLease(sl);
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 255);           // resumed
+    QThread::msleep(K::kSpotterLeaseMs + 100);
+    k->renewSpotterLease(sl);               // too late: a lapse
+    QVERIFY(!k->spotterHeld(sl));
+    QVERIFY2(staleHeldReadsClosed(), "a lapse left the gate open to a stale read");
+    // A change of spotters.
+    QVERIFY(k->setSpotterHold(sl, false));
+    QVERIFY(k->setSpotterHold(sl, true));
+    QVERIFY(k->setSpotterOf(jet, QStringLiteral("DS pyro")));
+    QVERIFY2(staleHeldReadsClosed(), "a change of spotters left the gate open to a stale read");
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aRenewalRacingExpiryNeverReopens()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    const QString sl = QStringLiteral("SL pyro");
+    QVERIFY(k->setSpotterOf(jet, sl));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(k->setSpotterHold(sl, true));
+    go();
+    k->renewSpotterLease(sl);
+    waitForCheck();
+    k->renewSpotterLease(sl);
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 255);
+    // The lease a few milliseconds from its end, as a late heartbeat finds it.
+    K::HoldLine &h = k->m_holds[1];
+    h.lease.store(FaderGate::nowMs() + 40);
+    int midFrame = -1;
+    /* The renewal has read the lease and found it running; the main thread
+       is then held up past its end while the output's thread runs a frame. */
+    K::s_testMidRenew = [&]() {
+        QThread::msleep(90);
+        tick(1);
+        midFrame = at("CO2 jet");
+    };
+    k->renewSpotterLease(sl);
+    K::s_testMidRenew = nullptr;
+    QCOMPARE(midFrame, 0);                  // the output closed it at its end
+    // ... and the late renewal opened nothing: a lapse.
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(!k->spotterHeld(sl));
+    QVERIFY(k->spotterNeedsRelease(sl));
+    QVERIFY(k->hazardCutBySpotter(jet));
+    for (int i = 0; i < 5; ++i)
+    {
+        k->renewSpotterLease(sl);
+        tick(1);
+        QCOMPARE(at("CO2 jet"), 0);
+    }
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aChangeOfSpottersWantsAFreshPress()
+{
+    K *k = m_doc->outputRuleKeeper();
+    Fixture *flame = addBurst("Flame left", 10);
+    QVERIFY(flame != nullptr);
+    k->rebuild();
+    const quint32 jet = named("CO2 jet")->id();
+    const QString sl = QStringLiteral("SL pyro"), sr = QStringLiteral("SR pyro");
+    // Two more hazards (not patched) keep both names whatever moves.
+    QVERIFY(k->setSpotterOf(jet, sl));
+    QVERIFY(k->setSpotterOf(flame->id(), sr));
+    QVERIFY(k->setSpotterOf(5001, sl));
+    QVERIFY(k->setSpotterOf(5002, sr));
+    m_doc->setMode(Doc::Operate);
+    // Both phones down; the flame moved from SR to SL (the names stay).
+    QVERIFY(k->setSpotterHold(sl, true));
+    QVERIFY(k->setSpotterHold(sr, true));
+    QVERIFY(k->setSpotterOf(flame->id(), sl));
+    QCOMPARE(k->spotters(), QStringList({ sl, sr }));
+    QVERIFY(!k->spotterHeld(sl));
+    QVERIFY(!k->spotterHeld(sr));
+    // A down said again (a phone's in-flight press): refused until an up.
+    QVERIFY(!k->setSpotterHold(sl, true));
+    QVERIFY(!k->setSpotterHold(sr, true));
+    QVERIFY(k->setSpotterHold(sl, false));
+    QVERIFY(k->setSpotterHold(sl, true));
+    QVERIFY(k->spotterHeld(sl));
+    // A change that renames the holds: still wanted let go, not reset.
+    QVERIFY(k->setSpotterOf(5002, QStringLiteral("DS pyro")));
+    QVERIFY(k->setSpotterOf(5003, QStringLiteral("AA pyro")));     // renumbers every hold
+    QVERIFY(!k->spotterHeld(sl));
+    QVERIFY(k->spotterNeedsRelease(sl));
+    QVERIFY(!k->setSpotterHold(sl, true));
+    QVERIFY(k->setSpotterHold(sl, false));
+    QVERIFY(k->setSpotterHold(sl, true));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aSpotterPastTheLastNeverFires()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    // A show (hand-edited, or from a later version) with 16 spotters: the
+    // jet's sorts last.
+    QByteArray xml = "<OutputRuleSettings>";
+    for (int i = 1; i <= K::kMaxSpotters; ++i)
+        xml += QStringLiteral("<Spotter Fixture=\"%1\" Name=\"A%2\"/>").arg(5000 + i).arg(i, 2, 10, QLatin1Char('0')).toUtf8();
+    xml += QStringLiteral("<Spotter Fixture=\"%1\" Name=\"ZZ last\"/>").arg(jet).toUtf8();
+    xml += "</OutputRuleSettings>";
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    k->loadXML(r);
+    k->rebuild();
+    QCOMPARE(k->spotterOf(jet), QStringLiteral("ZZ last"));
+    QVERIFY(!k->spotterHasHold(QStringLiteral("ZZ last")));
+    QCOMPARE(k->spotters().size(), K::kMaxSpotters);
+    QVERIFY(!k->setSpotterHold(QStringLiteral("ZZ last"), true));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    // This desk's Hazard hold is not its hold: never READY, never out.
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QVERIFY(k->hazardHoldCall(jet) != K::CallReady);
+    go();
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+    // Show Review says it never fires.
+    ShowReview::Options o;
+    o.checks = QStringList() << QStringLiteral("FIX-22");
+    o.record = false;
+    QStringList got;
+    for (const ReviewFinding &f : m_doc->showReview()->run(o).findings)
+        got << QString::number(int(f.severity)) + QLatin1Char(':') + f.message;
+    QVERIFY2(got.filter(QStringLiteral("2:Cues fire CO2 jet (ZZ last), but that spotter has no hold")).size() == 1,
+             qPrintable(got.join('\n')));
+}
+
+void HazardArming_Test::killAndStopWhileAPhoneHolds()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    const QString sl = QStringLiteral("SL pyro");
+    QVERIFY(k->setSpotterOf(jet, sl));
+    for (int round = 0; round < 2; ++round)
+    {
+        m_doc->setMode(Doc::Operate);
+        go();
+        waitForCheck();
+        QVERIFY(k->setSpotterHold(sl, true));
+        go();
+        k->renewSpotterLease(sl);
+        waitForCheck();
+        k->renewSpotterLease(sl);
+        tick(1);
+        QCOMPARE(at("CO2 jet"), 255);
+        if (round == 0)
+            k->killHazards();
+        else
+            k->emergencyStop();
+        QCoreApplication::processEvents();
+        tick(1);
+        QCOMPARE(at("CO2 jet"), 0);
+        QVERIFY(!k->spotterHeld(sl));
+        // The phone still says down: refused until it lifts.
+        QVERIFY(!k->setSpotterHold(sl, true));
+        k->renewSpotterLease(sl);
+        tick(1);
+        QCOMPARE(at("CO2 jet"), 0);
+        QVERIFY(k->setSpotterHold(sl, false));
+        QVERIFY(!k->spotterNeedsRelease(sl));
+        for (Function *f : m_doc->functions())
+            f->stop(FunctionParent::master());
+        tick(3);
+        m_doc->setMode(Doc::Design);
+    }
+}
+
+void HazardArming_Test::theBurstLimitCutsAPhoneHold()
+{
+    K *k = m_doc->outputRuleKeeper();
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setCuesBurstLimit({ m_c2 }, 300));
+    m_chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(m_list)->chaser));
+    const quint32 jet = named("CO2 jet")->id();
+    const QString sl = QStringLiteral("SL pyro");
+    QVERIFY(k->setSpotterOf(jet, sl));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(k->setSpotterHold(sl, true));
+    go();
+    k->renewSpotterLease(sl);
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 255);
+    // The main thread busy: the output's own deadline cuts it.
+    k->m_burstLimitTimer->stop();
+    QThread::msleep(300 + K::kBurstDeadlineGraceMs + 150);
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    // The main thread back: cut at its limit, said so, held or not.
+    k->renewSpotterLease(sl);
+    k->updateBurstClocks();
+    QTRY_COMPARE(k->hazardCutAtLimit(jet), 300u);
+    QVERIFY(k->spotterHeld(sl));
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(k->setSpotterHold(sl, false));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aTrackedPhoneBurstStillNeedsItsHold()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    const QString sl = QStringLiteral("SL pyro");
+    QVERIFY(k->setSpotterOf(jet, sl));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(k->setSpotterHold(sl, true));
+    go();                                   // the blast
+    k->renewSpotterLease(sl);
+    waitForCheck();
+    k->renewSpotterLease(sl);
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 255);
+    go();                                   // "After": tracks the jet on
+    k->renewSpotterLease(sl);
+    waitForCheck();
+    k->renewSpotterLease(sl);
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 255);
+    QVERIFY(k->setSpotterHold(sl, false));
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(k->hazardCutBySpotter(jet));
+    // No resume on this cue: pressed again, it stays off.
+    QVERIFY(k->setSpotterHold(sl, true));
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(k->setSpotterHold(sl, false));
+    m_doc->setMode(Doc::Design);
+}
+
 void HazardArming_Test::killAndTheEmergencyStopForgetReady()
 {
     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));

@@ -19,6 +19,7 @@
 #define WEBACCESSSPOTTER_H
 
 #include <QByteArray>
+#include <QJsonArray>
 #include <QHash>
 #include <QSet>
 #include <QObject>
@@ -86,6 +87,9 @@ public:
 
     /** How many pages say hello now */
     int clients() const { return m_spotterOf.size(); }
+    /** How many times the next cues of a hazard were worked out (tests:
+     *  only when the show moves or changes, never per poll) */
+    int cueLookups() const { return m_cueLookups; }
 
 signals:
     /** @p client's state changed: its JSON text. */
@@ -98,6 +102,8 @@ private:
     bool pinRequired() const;
     /** The show's spotters changed: every phone's hold is dropped */
     void syncSpotters();
+    /** Hazard @p hazard's next firing cues, from the cache */
+    QJsonArray cuesOf(quint32 hazard) const;
 
 private:
     Doc *m_doc;
@@ -108,6 +114,12 @@ private:
     QHash<QString, const void *> m_holder;
     QHash<const void *, QByteArray> m_last;
     QStringList m_spotters;
+    /** Pages that must send an up before a down counts (S2) */
+    QSet<const void *> m_mustLift;
+    mutable QHash<quint32, QJsonArray> m_cues;
+    mutable bool m_cuesValid = false;
+    mutable int m_cueLookups = 0;
+    QString m_pinHash;
     /** Pages that gave the show's PIN */
     QSet<const void *> m_unlocked;
 };

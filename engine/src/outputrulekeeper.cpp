@@ -264,6 +264,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
 
 std::function<void()> OutputRuleKeeper::s_testBetweenHoldReads;
 std::function<void()> OutputRuleKeeper::s_testMidGrant;
+std::function<void()> OutputRuleKeeper::s_testMidRenew;
 
 OutputRuleKeeper::~OutputRuleKeeper()
 {
@@ -419,14 +420,11 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
             bool ok = false;
             const quint32 id = root.attributes().value(QStringLiteral("Fixture")).toUInt(&ok);
             const QString name = root.attributes().value(QStringLiteral("Name")).toString().simplified();
+            /* Every one kept, past kMaxSpotters too: such a hazard has no
+               hold and never fires (Show Review says so) -- never this
+               desk's Hazard hold (safety review S3). */
             if (ok && !name.isEmpty())
-            {
-                QStringList names = spotters.values();
-                names.removeDuplicates();
-                // Past the most a show has: that hazard stays on the Hazard hold.
-                if (names.contains(name) || names.size() < kMaxSpotters)
-                    spotters.insert(id, name);
-            }
+                spotters.insert(id, name);
         }
         root.skipCurrentElement();
     }
@@ -1326,7 +1324,7 @@ QByteArray OutputRuleKeeper::hazardOutput(quint32 fixtureId) const
     if (it == m_hazards.constEnd() || it.value().parked)
         return QByteArray();
     const bool burst = it.value().burst;
-    const FaderGate &gate = burst ? m_holds[it.value().hold].gate : m_runningGate;
+    const FaderGate &gate = burst ? m_holds[qBound(0, it.value().hold, kHolds - 1)].gate : m_runningGate;
     if (!gate.open())
         return QByteArray();
     const QByteArray v = (burst ? m_burstGrant : m_runningGrant).value(fixtureId);
@@ -1400,6 +1398,8 @@ bool OutputRuleKeeper::hazardHeld() const
 
 QString OutputRuleKeeper::holdName(int hold) const
 {
+    if (hold == kNeverHold)
+        return tr("no hold (past the %1 spotters a show has)").arg(kMaxSpotters);
     if (hold <= 0 || hold > m_spotterNames.size())
         return tr("Hazard hold");
     return tr("the %1 phone").arg(m_spotterNames.at(hold - 1));
@@ -1419,8 +1419,11 @@ int OutputRuleKeeper::spotterHold(const QString &name) const
 {
     if (name.isEmpty())
         return 0;
+    /* A spotter with no hold of its own (past kMaxSpotters, or a name the
+       list lost) answers to none: it never fires -- never this desk's
+       Hazard hold (safety review S3). */
     const int i = m_spotterNames.indexOf(name);
-    return i < 0 || i >= kMaxSpotters ? 0 : i + 1;
+    return i < 0 || i >= kMaxSpotters ? kNeverHold : i + 1;
 }
 
 bool OutputRuleKeeper::rebuildSpotterNames()
@@ -1442,11 +1445,15 @@ bool OutputRuleKeeper::rebuildSpotterNames()
     for (int i = 1; i < kHolds; ++i)
     {
         HoldLine &h = m_holds[i];
-        h.held.store(false, std::memory_order_release);
-        h.lease.store(-1, std::memory_order_release);
-        h.needsRelease.store(false, std::memory_order_relaxed);
+        const bool wasHeld = h.held.exchange(false, std::memory_order_acq_rel);
+        h.lease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+        /* A hold down now -- or held, or still to be let go -- stays to be
+           let go: the console, not the page, wants the lift and the fresh
+           press (safety review S2). Its down is kept, so the next down
+           from it is no fresh press either. */
+        if (wasHeld || h.down)
+            h.needsRelease.store(true, std::memory_order_relaxed);
         h.letGoGen.fetch_add(1, std::memory_order_acq_rel);
-        h.down = false;
         h.shown = false;
     }
     return true;
@@ -1483,11 +1490,17 @@ bool OutputRuleKeeper::setSpotterOf(quint32 fixtureId, const QString &name)
     return true;
 }
 
+bool OutputRuleKeeper::spotterHasHold(const QString &name) const
+{
+    const int hold = spotterHold(name);
+    return hold != 0 && hold != kNeverHold;
+}
+
 QList<quint32> OutputRuleKeeper::hazardsOfSpotter(const QString &name) const
 {
     QList<quint32> out;
     const int hold = spotterHold(name);
-    if (hold == 0)
+    if (hold == 0 || hold == kNeverHold)
         return out;
     QMutexLocker locker(&m_hazardMutex);
     for (quint32 id : m_hazardOrder)
@@ -1499,19 +1512,28 @@ QList<quint32> OutputRuleKeeper::hazardsOfSpotter(const QString &name) const
 bool OutputRuleKeeper::setSpotterHold(const QString &name, bool down)
 {
     const int hold = spotterHold(name);
-    if (hold == 0)
+    if (hold == 0 || hold == kNeverHold)
         return false;
     HoldLine &h = m_holds[hold];
     /* A lease already run out is a lapse, whether or not the main thread
        has seen it yet: let go first, so no late word revives it. */
-    const qint64 lease = h.lease.load(std::memory_order_acquire);
-    if (lease >= 0 && FaderGate::nowMs() >= lease)
-        checkLeases();
+    if (h.down)
+    {
+        const qint64 lease = h.lease.load(std::memory_order_acquire);
+        if (lease <= FaderGate::kLeaseLapsed || FaderGate::nowMs() >= lease)
+            checkLeases();
+    }
     if (down)
     {
         if (h.needsRelease.load(std::memory_order_relaxed))
             return false;
-        // The lease first: the gate never opens without one.
+        if (h.down)
+        {
+            // A down said again: only the lease, by the renewal's own rule.
+            renewSpotterLease(name);
+            return h.held.load(std::memory_order_acquire);
+        }
+        // A fresh press: the lease first, so the gate never opens without one.
         h.lease.store(FaderGate::nowMs() + kSpotterLeaseMs, std::memory_order_release);
         if (m_leaseTimer == nullptr)
         {
@@ -1524,7 +1546,7 @@ bool OutputRuleKeeper::setSpotterHold(const QString &name, bool down)
     }
     applyHazardHold(hold, down);
     if (!down)
-        h.lease.store(-1, std::memory_order_release);
+        h.lease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
     updateBurstClocks();
     return !down || h.held.load(std::memory_order_acquire);
 }
@@ -1532,20 +1554,25 @@ bool OutputRuleKeeper::setSpotterHold(const QString &name, bool down)
 void OutputRuleKeeper::renewSpotterLease(const QString &name)
 {
     const int hold = spotterHold(name);
-    if (hold == 0)
+    if (hold == 0 || hold == kNeverHold)
         return;
     HoldLine &h = m_holds[hold];
-    // Only a hold that is down keeps a lease: a lapsed one stays lapsed,
-    // even when the main thread has not got to it yet.
-    const qint64 lease = h.lease.load(std::memory_order_acquire);
-    const qint64 now = FaderGate::nowMs();
-    if (lease >= 0 && now >= lease)
-    {
-        checkLeases();
+    if (!h.down)
         return;
+    /* Only a lease still running is renewed, and only from the very value
+       read (safety review B2): if the output's thread found it run out in
+       between, it latched it lapsed, the exchange fails, and it is a
+       lapse -- never a gate closed and opened again. */
+    qint64 lease = h.lease.load(std::memory_order_acquire);
+    const qint64 now = FaderGate::nowMs();
+    if (lease > FaderGate::kLeaseLapsed && now < lease)
+    {
+        if (s_testMidRenew)
+            s_testMidRenew();
+        if (h.lease.compare_exchange_strong(lease, now + kSpotterLeaseMs, std::memory_order_acq_rel))
+            return;
     }
-    if (h.down && lease >= 0)
-        h.lease.store(now + kSpotterLeaseMs, std::memory_order_release);
+    checkLeases();
 }
 
 bool OutputRuleKeeper::spotterHeld(const QString &name) const
@@ -1574,23 +1601,26 @@ void OutputRuleKeeper::checkLeases()
 {
     const qint64 now = FaderGate::nowMs();
     bool any = false;
-    for (int i = 1; i < kHolds; ++i)
+    for (int i = 1; i <= kMaxSpotters; ++i)
     {
         HoldLine &h = m_holds[i];
-        const qint64 lease = h.lease.load(std::memory_order_acquire);
-        if (lease < 0)
+        if (!h.down)
             continue;
-        if (now < lease)
+        qint64 lease = h.lease.load(std::memory_order_acquire);
+        if (lease > FaderGate::kLeaseLapsed && now < lease)
         {
             any = true;
             continue;
         }
+        // Latched lapsed here too: no renewal reads a time it could keep.
+        if (lease > FaderGate::kLeaseLapsed)
+            h.lease.compare_exchange_strong(lease, FaderGate::kLeaseLapsed, std::memory_order_acq_rel);
         /* The phone went quiet (closed, asleep, out of the Wi-Fi): let go
            -- the output's thread already holds it shut -- and the next
            press counts only after a let-go from that phone. */
         const QString who = holdName(i);
         applyHazardHold(i, false);
-        h.lease.store(-1, std::memory_order_release);
+        h.lease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
         h.needsRelease.store(true, std::memory_order_relaxed);
         const QString line = tr("%1 lost (no word for %2) — let go; lift and press again")
                                  .arg(who, limitText(uint(kSpotterLeaseMs)));
@@ -2824,6 +2854,19 @@ QHash<quint32, QByteArray> OutputRuleKeeper::hazardStepLevels(quint32 chaserId, 
 
 void OutputRuleKeeper::grantHazards(quint32 stepped)
 {
+    /* A phone's lease that ran out before this grant is a let-go first
+       (safety review N1): the step counts it, so the log, the Run tab and
+       the phone never say a burst fired that the output keeps shut. */
+    for (int i = 1; i <= kMaxSpotters; ++i)
+        if (m_holds[i].down)
+        {
+            const qint64 lease = m_holds[i].lease.load(std::memory_order_acquire);
+            if (lease <= FaderGate::kLeaseLapsed || FaderGate::nowMs() >= lease)
+            {
+                checkLeases();
+                break;
+            }
+        }
     const quint32 epoch = m_hazardStep.load(std::memory_order_acquire);
     QHash<quint32, Reach> reach;
     QHash<quint32, Hazard> hazards;

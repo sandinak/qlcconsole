@@ -832,9 +832,12 @@ void DeskSetup_Test::eachHazardIsGivenItsSpotterHere()
     QCOMPARE(k->hazards().count(), 3);
     QVERIFY(table->isVisible());
     // The two Bursts, not the hazer; each on this desk's Hazard hold.
-    QCOMPARE(table->rowCount(), 2);
+    QCOMPARE(table->rowCount(), 3);
     QCOMPARE(table->item(0, 0)->text(), QStringLiteral("CO2 jet"));
     QCOMPARE(table->item(1, 0)->text(), QStringLiteral("Flame bar 1"));
+    // A visible last row says how to add a spotter (UX review).
+    QVERIFY(table->item(2, 0)->text().contains(QStringLiteral("Add a spotter")));
+    QCOMPARE(table->columnSpan(2, 0), 2);
     auto box = [&](const Fixture *f) {
         return panel.findChild<QComboBox *>(QStringLiteral("deskSpotter%1").arg(f->id()));
     };

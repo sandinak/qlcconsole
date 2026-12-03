@@ -1113,8 +1113,8 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
 {
     const DeskRecord *desk = ctx.doc()->deskRecord();
     const OutputRuleKeeper *keeper = ctx.doc()->outputRuleKeeper();
-    QStringList burst, running, phoned;
-    QList<quint32> ids, phonedIds;
+    QStringList burst, running, phoned, unheld;
+    QList<quint32> ids, phonedIds, unheldIds;
     for (quint32 id : hazardsCued(ctx.doc()))
     {
         const Fixture *fx = ctx.doc()->fixture(id);
@@ -1123,6 +1123,13 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
            not this desk's Hazard hold. */
         if (isBurst && keeper != nullptr && !keeper->spotterOf(id).isEmpty())
         {
+            // A spotter with no hold (past the most a show has): never fires.
+            if (!keeper->spotterHasHold(keeper->spotterOf(id)))
+            {
+                unheld << QStringLiteral("%1 (%2)").arg(fx->name(), keeper->spotterOf(id));
+                unheldIds << id;
+                continue;
+            }
             phoned << fx->name();
             phonedIds << id;
             continue;
@@ -1152,6 +1159,12 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                "fire. Set the spotter's Hazard arm in Connections ▸ Control surfaces.")
                 .arg(running.join(QStringLiteral(", "))),
             fixtureKeys(ids), QByteArray("arm"), QStringLiteral("fixtures"), variantIds(ids));
+    if (!unheld.isEmpty())
+        out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
+            tr("Cues fire %1, but that spotter has no hold: a show has at most %2 spotters, so it never "
+               "fires. Give it to one of the first %2 spotters on the Hazards tab.")
+                .arg(unheld.join(QStringLiteral(", "))).arg(OutputRuleKeeper::kMaxSpotters),
+            fixtureKeys(unheldIds), QByteArray("nohold"), QStringLiteral("fixtures"), variantIds(unheldIds));
     /* Spotters' phones with no show PIN: anyone on the show Wi-Fi who opens
        the spotter page could hold a hazard for them. */
     if (!phoned.isEmpty() && (ctx.doc()->operateSettings() == nullptr || !ctx.doc()->operateSettings()->hasPin()))

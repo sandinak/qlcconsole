@@ -133,6 +133,12 @@ private slots:
      *  go; the PIN is asked when the show has one; the state names the
      *  call and the next cue that fires the hazard. */
     void aSpottersPhoneHoldsAndLetsGo();
+    /** Safety review of 510df4ba3: S1 the next cues are worked out only
+     *  when the show moves, not per poll; S4e a heartbeat from a phone that
+     *  does not hold keeps nothing; N5 a changed PIN locks every phone and
+     *  lets its hold go; S2 a change of spotters wants each phone's lift
+     *  before its next press. */
+    void aSpotterPhoneIsCheapAndKeptHonest();
 
     /* The focus remote and the gamepad (Steam Deck, phone) */
     void theFocusPageIsServed();
