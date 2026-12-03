@@ -534,8 +534,10 @@ void Levels_Test::theMenuCountFallsOrStaysFlat()
        levels. kBefore is origin/main 63dafbfa4's count; the level adds its
        three radio items inside View > Workspace, and Standard pays them
        back (Clear Hold at End, Shift-Click a Tab, the VC's Programmer Frame
-       wizard), so it holds flat. */
-    const int kBefore = 98;
+       wizard), so it holds flat. 99 since 2026-12-03: File > Control
+       Surfaces... is one item more, an exception decided Q420 (a Logic-style
+       home for boards; Desk Set-Up was never in File). */
+    const int kBefore = 99;
     const int itemsAtStandard = itemCount(m_app);
     QVERIFY2(itemsAtStandard <= kBefore, qPrintable(QString::number(itemsAtStandard)));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
