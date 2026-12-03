@@ -866,7 +866,10 @@ void Updates_Test::checksOnlyAtLaunchAndAtNightNeverInOperate()
     CountingManager mgr(&doc, &window);
     const QDateTime today = QDateTime::currentDateTime();
     const QDateTime night(today.date(), QTime(23, 30)), noon(today.date(), QTime(12, 0));
-    QSettings().setValue("updates/lastCheck", night.toUTC().addSecs(-21 * 3600));
+    // Last checked 21 h before NOW (not before tonight's 23:30: from 02:30 on
+    // that is minutes ago and the launch check rightly declines -- the gate
+    // failed at 02:30 on 2026-12-03); still 21 h+ before tonight's check.
+    QSettings().setValue("updates/lastCheck", QDateTime::currentDateTimeUtc().addSecs(-21 * 3600));
     QVERIFY(UpdateManager::isOffHours(QTime(22, 0)) && UpdateManager::isOffHours(QTime(3, 0))
             && UpdateManager::isOffHours(QTime(6, 59)));
     QVERIFY(!UpdateManager::isOffHours(QTime(7, 0)) && !UpdateManager::isOffHours(QTime(12, 0))
