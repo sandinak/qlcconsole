@@ -444,6 +444,8 @@ void SurfaceMapView::refresh()
             lines << tr("The %1's Shift key: held with STOP it stops everything (where STOP asks for it), "
                         "held with GO it releases a stop, and held with a Shift+ job (Fade and stop, "
                         "Clear the selection) it does that job.").arg(m_layout.name().toHtmlEscaped());
+            if (c.face.compare(QLatin1String("Shift"), Qt::CaseInsensitive) != 0)
+                lines << tr("This board has no Shift key: %1 is its Shift.").arg(c.face.toHtmlEscaped());
         }
         else if (pages != nullptr && pages->owns(m_universe, c.channel))
         {
@@ -505,7 +507,7 @@ void SurfaceMapView::refresh()
         // Every show owner is named, the board's and the desk's too.
         for (const ControlOwners::Owner *o : std::as_const(show))
             lines << ownerLine(m_doc, *o).toHtmlEscaped();
-        // What it does in the board's other mode (TRACK switches).
+        // What it does in the board's other mode (its mode key switches).
         if (!otherJob.isEmpty() && otherJob != boardWords)
             lines << (now == BoardTransport::Timeline ? tr("In Cues: %1.") : tr("In the Timeline: %1."))
                          .arg(otherJob.toHtmlEscaped());

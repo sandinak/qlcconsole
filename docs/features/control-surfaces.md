@@ -227,7 +227,7 @@ These come as surface types:
 | **Akai APC mini** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
 | **Akai APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** (Scene 1) = GO, **Solo** = Back, **Shift + Stop All Clips** (Scene 8) = stop (Shift + Scene 1 releases it); **Shift** is a Shift | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
-| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (group 8 otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; F1-F8 board jobs; V-Pots = the Encoder bank; **TRACK** switches to the Timeline | motor |
+| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (group 8 otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; F1-F8 board jobs; V-Pots = the Encoder bank; **FLIP** switches to the Timeline | motor |
 | **Akai LPD8** and **LPD8 mk2** | Knob **K1** = Grand Master; **Pad 4** = GO, **Pad 3** = Back, **Pad 1 + Pad 8** = stop (Pad 1 + Pad 4 releases it) | knobs, plain |
 | **PMJ 9 Faders**, **KORG nanoKONTROL2**, **Behringer BCF2000** | the last fader = Grand Master | plain (BCF2000: motor) |
 
@@ -603,7 +603,7 @@ emergency stop's). The footer says *FaderPort: cue list released. Shift +
 STOP stops everything.* (a chord board says its chord). With nothing
 running: in Operate the footer says the board's chord, in Design nothing
 happens and nothing is said. A mixer board's STOP in its Timeline mode (the
-P1-M's TRACK) keeps its Timeline meaning. The same STOP pressed while this
+P1-M's FLIP) keeps its Timeline meaning. The same STOP pressed while this
 computer's STOP is on another board releases the lists too; with **Shift**
 held it is the emergency stop wherever the STOP role is.
 
@@ -888,8 +888,11 @@ wheel, one row of transport keys and, beside each fader, a small stack of
 **U2**), a touchscreen of sixteen panels (4 x 4), the **channel** and
 **bank** keys, **Flip**, **Lock**, the automation row, **Master**, and
 Move, jog and Zoom clusters; its Connections map draws them all, in that
-order. **SHIFT**, **TRACK** and **F1**-**F8** are not keys: they are panels
-on the touchscreen. It speaks Mackie Control; qlcconsole uses that, not HUI. Its
+order. The board has **no Shift key and no TRACK key**: its screen's first
+row is blank panels and **F1**-**F8** are panels on the touchscreen, up only
+on one iMap layer. So qlcconsole uses two of its hard keys instead:
+**LATCH** (the automation row, right end of its first row) is the board's
+**Shift** and **FLIP** (beside Lock) is its **Timeline key**. It speaks Mackie Control; qlcconsole uses that, not HUI. Its
 USB MIDI has four ports, **iCON P1-M Port 1** to **Port 4**: it is set up on
 **Port 1** when you plug it in (*iCON P1-M ready on universe 5*, with
 **Undo**), and the other three are listed under it in **Connections ▸
@@ -908,11 +911,11 @@ the first thing to check (see the Board Log, below).
 **Two modes, said on its chip.** The board works the show's cues and
 groups (**Cues**) or the **Timeline**. The footer chip always says which,
 and which strips are on the faders: *P1-M: Cues · 1-8*, *P1-M: Timeline ·
-1-8*. Its **TRACK** key switches; in Operate it takes **SHIFT + TRACK**, so
+1-8*. Its **FLIP** key switches; in Operate it takes **LATCH + FLIP** (hold LATCH, press FLIP), so
 one stray press never changes what **PLAY** does under a running show. The
 mode never follows where the mouse is: clicking the Timeline does not move
 the board into it. Closing the Timeline puts a board in it back to Cues,
-and the footer says so. **TRACK** is lit in Timeline mode.
+and the footer says so. **FLIP** is lit in Timeline mode.
 
 **In both modes:**
 
@@ -929,15 +932,15 @@ and the footer says so. **TRACK** is lit in Timeline mode.
   fader does ([above](#a-fader-is-picked-up-before-it-follows)).
 - **STOP + RECORD, pressed together, is the emergency stop**, on every
   screen layer; **STOP** alone never is, and the footer says *P1-M: STOP +
-  RECORD stops.* The two keys count in either order. The P1-M's **SHIFT** is
-  a panel on its touchscreen, so it is not asked for the stop (it was, and the
-  stop worked only while the layer holding the SHIFT panel was showing).
+  RECORD stops.* The two keys count in either order. The P1-M has no Shift
+  key, so none is asked for the stop (it was, and the stop worked only while
+  the layer holding the SHIFT panel was showing).
   After a stop the footer says *P1-M: stopped. PLAY releases the stop.*:
   one press of **PLAY** releases it (and GOes) once STOP and RECORD are
   both let go and half a second has passed (PLAY sits between them: a
   finger catching it as the hand lands or lifts releases nothing, and the
   footer says *Let go of STOP + RECORD, then press PLAY.*), as on the MaizeDMX and the
-  PMJ, whose stop is a chord too -- the SHIFT panel is not on every layer
+  PMJ, whose stop is a chord too -- the SHIFT panel was not on every layer
   (bench 9.11). In the Timeline mode **PLAY** only releases the stop
   (*Stop released*): the Run tab's list does not GO and the Timeline does
   not play. **Releasing a stop needs Shift** is the map's option (off on
@@ -946,7 +949,7 @@ and the footer says so. **TRACK** is lit in Timeline mode.
   nothing to untick). The keyboard's and
   the footer's stop stay one press.
 - **BANK ◀ ▶** move the strips by eight, **CHANNEL ◀ ▶** by one;
-  **SHIFT + BANK ◀ ▶** step the V-Pots' banks instead (below). The chip
+  **LATCH + BANK ◀ ▶** step the V-Pots' banks instead (below). The chip
   says the strips now, the Board Log has a *Bank:* line, and with a D2 or D4
   display on the board its scribble strip shows their names (a board with
   no display ignores the message). Past the last group or track the footer
@@ -988,7 +991,7 @@ were made):
   bank yet, the board's eight V-Pots become it (preset **iCON P1-M
   (V-Pots)**): turn one in Design to change that attribute of the selected
   fixtures; push and turn for a fine step, tap the push to send it home.
-  **SHIFT + BANK ▶** and **SHIFT + BANK ◀** step its banks (Intensity,
+  **LATCH + BANK ▶** and **LATCH + BANK ◀** step its banks (Intensity,
   Colour, Position, Beam, Gobo); **BANK** alone pages the faders, never the
   V-Pots. The rings stay dark. In
   Operate the encoders are off ([rule 8](#the-rules-for-a-surface)).
@@ -1006,14 +1009,14 @@ were made):
   marker (REW past the first goes to the start), **RECORD** drops a marker
   at the playhead (in Design: a marker is an edit). The **jog** moves the
   playhead a tenth of a second a step while the Timeline is stopped or
-  paused; **SHIFT + jog** zooms. A Timeline that follows live timecode is
+  paused; **LATCH + jog** zooms. A Timeline that follows live timecode is
   never moved from the board.
 - **In Operate, while the Timeline runs**, nothing stops or moves it on one
-  press: **SHIFT + PLAY** pauses, **SHIFT + REW** and **SHIFT + FF** jump
-  (alone the footer says *hold SHIFT and press …*), and **STOP** stops it
+  press: **LATCH + PLAY** pauses, **LATCH + REW** and **LATCH + FF** jump
+  (alone the footer says *hold LATCH and press …*), and **STOP** stops it
   only when **held for a second** (the footer says *hold STOP to stop the
   Timeline*; let go sooner and nothing happens, as a Blackout key).
-  **STOP + RECORD** is still the emergency stop, at once; pressing SHIFT or
+  **STOP + RECORD** is still the emergency stop, at once; pressing LATCH or
   RECORD while STOP is held lets the hold go (RECORD then stops everything).
 - **A paused Timeline, or one stopped, takes one press in Operate too**:
   STOP, REW, FF, the jog and PLAY (which plays it again from the playhead).
@@ -1025,7 +1028,7 @@ were made):
   the motor after ten seconds with no move of the fader (a fader still
   waiting to be picked up is not driven then). In the Timeline a track's
   fader is only ever sent its track's level.
-- **Its own keys** (the strips' keys, BANK, CHANNEL, TRACK and, in the
+- **Its own keys** (the strips' keys, BANK, CHANNEL, FLIP and, in the
   Timeline, the transport) can't be learned for something else: **Learn**
   says *… is the P1-M's own key*.
 - The group jobs on the strips wait: nothing in the show fires from a strip
@@ -1039,15 +1042,15 @@ Control protocol's, the protocol the P1-M speaks in a Mackie layer: faders
 message moves the motor); their touch sensors notes 104-112 (0x68-0x70);
 the V-Pots CC 16-23, turned as sign-magnitude steps, their pushes notes
 32-39; REC, SOLO, MUTE, SEL notes 0-7, 8-15, 16-23, 24-31; Bank and Channel
-left and right notes 46-49; Track (the mode key) note 40; F1-F8 notes
-54-61; Shift note 70; Loop 86, Rewind 91, Fast Forward
+left and right notes 46-49; Flip (the mode key) note 50; F1-F8 notes
+54-61; Latch (the modifier) note 78; Loop 86, Rewind 91, Fast Forward
 92, Stop 93, Play 94, Record 95; the jog wheel CC 60. iCON's manual gives no
 MIDI table of its own, and older firmware names the ports with its version
-(*iCON P1-M V1.02 Port 1*; on Windows *P1-M V1.02*), which also match. Which
-key iMap sends as Shift (note 70) is not printed in iCON's manual: if
-**SHIFT + BANK** does not step the V-Pots, open **▾ ▸ Board Log…**, press the key you
-expect to be Shift, and read its **IN** line; the same for **TRACK** (note
-40) and **F1**-**F8**. The scribble strip message is the Mackie one (`F0 00
+(*iCON P1-M V1.02 Port 1*; on Windows *P1-M V1.02*), which also match. Flip and
+Latch are the standard Mackie notes (50 and 78), which iCON's manual does not
+print for the P1-M: if **LATCH + BANK** does not step the V-Pots, or **FLIP**
+does nothing, open **▾ ▸ Board Log…**, press the key, and read its **IN**
+line (the note it sent), then tell us the number. The scribble strip message is the Mackie one (`F0 00
 00 66 14 12 00`, 8 names of 7 characters, `F7`). Of the four ports, iCON's
 manual and its iMap notes give Port 1 to the DAW layer; for its sibling
 boards the other ports are the second and third DAW layers and iMap's own
@@ -2403,19 +2406,18 @@ Unplug the board first if it is plugged in.
    the P1-M. *Expect:* its Board Log says *Not given here: GO, Back, STOP,
    Grand Master (this computer's, on PreSonus FP2)* and, in a show with no
    fixture group, *Faders and their keys left free: the show has no fixture
-   group yet*; a line about the **Master** key and the touchscreen's
-   **SHIFT** panel. Press **PLAY** on the P1-M. *Expect:* the footer says
+   group yet*; a line about the **Master** key and the board's Shift (**LATCH**). Press **PLAY** on the P1-M. *Expect:* the footer says
    *P1-M: this computer's GO is on PreSonus FP2.* Make a fixture group
    (Fixture Manager). *Expect:* fader 1's map label is that group's level,
    and the Board Log says *A new group: faders given …*.
 4. **What it sends.** Click the chip's **▾ ▸ Board Log…**, then **Clear**.
    Touch fader 1 without moving it, then let go; move it a little; turn
    **V-Pot 1** right, then left; press **PLAY**, **STOP**, **REW**,
-   **SHIFT**, **TRACK**, **BANK ▶**, **F1**. *Expect, in that order:* **IN**
+   **LATCH**, **FLIP**, **BANK ▶**, **F1**. *Expect, in that order:* **IN**
    *Note 104 on, ch 1 (Fader 1 touch)* and its off; *Pitch bend, ch 1
    (Fader 1)*; *Control change 16, ch 1 (Encoder 1)*, 1-15 right and 65-79
-   left; *Note 94 (Play)*, *Note 93 (Stop)*, *Note 91 (Rewind)*, *Note 70
-   (Shift)*, *Note 40 (Track)*, *Note 47 (Bank right)*, *Note 54 (F1)*. Any
+   left; *Note 94 (Play)*, *Note 93 (Stop)*, *Note 91 (Rewind)*, *Note 78
+   (Latch)*, *Note 50 (Flip)*, *Note 47 (Bank right)*, *Note 54 (F1)*. Any
    other number, or nothing at all: the board is not in a Mackie Control
    layer (step 1); **Copy** the log and attach it to a bug report. (Pressing **BANK ▶** here
    pages the strips: press **◀ BANK** once to come back.)
@@ -2451,25 +2453,25 @@ Unplug the board first if it is plugged in.
     RECORD stops.* (A running cue list is released, outside the Timeline
     mode: board Q397.) Press **STOP** and
     **RECORD** together (either first), on any touchscreen layer. *Expect:*
-    ALL OFF and the footer *P1-M: stopped. PLAY releases the stop.* **SHIFT +
+    ALL OFF and the footer *P1-M: stopped. PLAY releases the stop.* **LATCH +
     STOP** does not stop. Press **PLAY** alone. *Expect:* released, GO.
 12. **F keys.** Press **F1**. *Expect:* Sub GO (or the footer says there is
     no sub-cue). Switch to Operate. Tap **F6**. *Expect:* no blackout; the
     footer says to hold it. Hold **F6** for a second. *Expect:* the stage
     goes black; hold it again for a second: back. Switch back to Design.
-    Press **SHIFT + BANK ▶**. *Expect:* the footer *P1-M: V-Pots: Colour*;
+    Press **LATCH + BANK ▶**. *Expect:* the footer *P1-M: V-Pots: Colour*;
     the faders stay on their groups.
 13. **The encoders.** In Build select a fixture with a dimmer and turn
     **V-Pot 1**. *Expect:* its intensity changes; the line under the
     Workbench's title says *Intensity*.
 14. **Into the Timeline.** Open the Timeline view with your show. Press
-    **TRACK**. *Expect:* the chip *P1-M: Timeline · 1-8*, TRACK lit, the
+    **FLIP**. *Expect:* the chip *P1-M: Timeline · 1-8*, FLIP lit, the
     faders drive to the tracks' levels (full unless you changed them), the
     scribble strip (if attached) shows the track names.
 15. **The Timeline's transport.** Press **PLAY**. *Expect:* the Timeline
     plays from the playhead (the Run tab's list does not GO); PLAY lit.
     **PLAY** again: pause. **STOP**: stopped. Turn the **jog**. *Expect:*
-    the playhead moves while stopped; **SHIFT + jog** zooms the Timeline.
+    the playhead moves while stopped; **LATCH + jog** zooms the Timeline.
     Add two markers by hand (right-click the ruler), put the playhead at the
     start, press **FF**. *Expect:* the playhead jumps to the first marker;
     **FF** again: the second; **REW**: back to the first. Press **RECORD**.
@@ -2487,19 +2489,19 @@ Unplug the board first if it is plugged in.
 18. **Operate while it runs.** Switch to Operate and press **PLAY**
     (stopped, one press plays it).
     Press **REW**, **FF** and **PLAY** one by one. *Expect:* none moves or
-    pauses it; the footer says to hold SHIFT. Tap **STOP**. *Expect:* it plays
+    pauses it; the footer says to hold LATCH. Tap **STOP**. *Expect:* it plays
     on; the footer says to hold STOP. Hold **STOP** for a second. *Expect:*
-    the Timeline stops. Play it again, hold **STOP** and press **SHIFT**
+    the Timeline stops. Play it again, hold **STOP** and press **LATCH**
     before the second is up. *Expect:* it plays on and nothing is stopped
     (no ALL OFF); holding **STOP** and pressing **RECORD** is the stop.
-    **SHIFT + FF**: it jumps to the next marker. **SHIFT +
+    **LATCH + FF**: it jumps to the next marker. **LATCH +
     PLAY**: paused; now **REW** alone moves it. Switch back to Design.
 19. **Another show.** In the Timeline pick another show in its show list.
     *Expect:* the chip *P1-M: Cues · 1-8*, the footer *another show in the
     Timeline: back to Cues*; **PLAY** is GO.
-20. **Back to Cues in Operate.** Switch to Operate. Press **TRACK** alone.
-    *Expect:* no switch; the footer says *P1-M: hold SHIFT and press TRACK
-    to switch to Cues.* Hold **SHIFT** and press **TRACK**. *Expect:* *P1-M:
+20. **Back to Cues in Operate.** Switch to Operate. Press **FLIP** alone.
+    *Expect:* no switch; the footer says *P1-M: hold LATCH and press FLIP
+    to switch to Cues.* Hold **LATCH** and press **FLIP**. *Expect:* *P1-M:
     Cues · 1-8*; **PLAY** is GO again; the faders drive back to the groups.
 21. **The hand on the master is never fought** (bench 5414). Quit every
     DAW first. Press **Master** so it lights. **▾ ▸ Board Log…**, **Clear**.
@@ -2527,7 +2529,7 @@ Unplug the board first if it is plugged in.
     board again (asked from its chip): …*.
 24. **The keys on the map.** Open **Connections ▸ Control surfaces** with
     the P1-M's map showing. Press each key and each touchscreen panel
-    (SHIFT, TRACK, F1-F8, and the others on each layer). *Expect:* each
+    (F1-F8 and the others on each layer). *Expect:* each
     lights on the map as you press it. A panel that lights nothing makes
     the line over the drawing say *Heard from the board, not on its map: …*
     with its note: copy that line (or the Board Log) into a bug report. If a

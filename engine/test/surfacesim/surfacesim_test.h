@@ -186,6 +186,7 @@ private slots:
      *  while a hand is on them, and are sent the level when it lets go.
      *  Undo takes it all back. */
     void theIconP1mIsDrawnWithEightFadersAndItsRightHandSection();
+    void everyP1mBindingIsAKeyTheBoardHas();
     void theIconP1mGrandMasterIsFader8OnlyWhileMasterIsLit();
     void theIconP1mBanksByEightAndNeverBanksTheMaster();
     void theIconP1mSetsItselfUpAndItsMotorsFollow();

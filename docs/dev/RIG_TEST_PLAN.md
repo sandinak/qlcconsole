@@ -269,7 +269,7 @@ of the board once first; nothing may stop the show. Record the build.
 | T2.1 | Press **STOP** alone | Nothing stops; the footer says *P1-M: STOP + RECORD stops.* | |
 | T2.2 | Press **STOP** and **RECORD** together, then let go; repeat pressing **RECORD** first | ALL OFF both ways | |
 | T2.3 | Switch the touchscreen to each layer in turn (blue, green, orange, U1, U2) and press **STOP + RECORD** on each | ALL OFF on every layer (with the SHIFT panel showing or not) | |
-| T2.4 | Hold **SHIFT** (touchscreen panel) and press **STOP** | Does not stop | |
+| T2.4 | Hold **LATCH** (the P1-M has no Shift key) and press **STOP** | Does not stop | |
 | T2.5 | In the Timeline mode (**TRACK**) with a Timeline playing in Operate, hold **STOP** and press **RECORD** | ALL OFF at once; the Timeline's own *hold STOP* arming is let go of (no second stop) | |
 | T2.6 | Press **STOP + RECORD** and, still holding them, tap **PLAY**; let go of both, tap **PLAY** at once; wait a second, press **PLAY** | At the stop the footer says *P1-M: stopped. PLAY releases the stop.*; the PLAY while held and the one at once say *Let go of STOP + RECORD, then press PLAY.* and release nothing; the last one releases it (and GOes) | |
 | T2.7 | Hold **STOP** alone for 3 s | Never an e-stop (in the Timeline in Operate it stops the Timeline only) | |
@@ -331,11 +331,11 @@ Log's **Copy** for steps 4 and 5.
 
 | # | Step | Expect | ✅/❌ |
 |---|------|--------|------|
-| S2.1 | Open **Connections ▸ Control surfaces**, the P1-M's map. Count the faders, then the keys right of the strips | **Eight** faders (no ninth). Right of the strips: DAW 1-3, five layer keys, the 4 x 4 screen (SHIFT, TRACK, F1-F8 and six empty panels), channel and bank keys, Flip, Lock, the automation row, one row of six transport keys, Shuf, Master, Move, the jog, Zoom. A 12-segment meter above each strip's REC/SOLO/MUTE/SEL stack | |
+| S2.1 | Open **Connections ▸ Control surfaces**, the P1-M's map. Count the faders, then the keys right of the strips | **Eight** faders (no ninth). Right of the strips: DAW 1-3, five layer keys, the 4 x 4 screen (F1-F8 and eight empty panels, no SHIFT or TRACK), channel and bank keys, Flip, Lock, the automation row, one row of six transport keys, Shuf, Master, Move, the jog, Zoom. A 12-segment meter above each strip's REC/SOLO/MUTE/SEL stack | |
 | S2.2 | Put the map beside the board (one photo each, same size) | Parts are where the board has them, in the same order; any part missing or wrong is named in the report | |
 | S2.3 | With the **Master** key **dark**, move fader 8 from bottom to top | Group 8's level follows (Fixture Manager's group master); the footer's Grand Master does not move; the map's fader 8 lights | |
 | S2.4 | Press **Master** (it lights). Move fader 8 | The footer's Grand Master follows; group 8's level does not move | |
 | S2.5 | Board Log ▾ Clear, then press **Master** twice, touch fader 8, move it, let go | **Copy** the log: the message the Master key sends (note or CC number) and fader 8's pitch bend MIDI channel (8 dark, 9 lit) and its touch note (111 dark, 112 lit) | |
 | S2.6 | With Master lit, move the footer's Grand Master to about 30 % | Fader 8 drives to about 30 % (the app sends the master fader, channel 9). Press Master again (dark) and move the footer's Grand Master: say whether fader 8 still moves (the board may ignore channel 9 while dark) | |
 | S2.7 | **BANK ▶** with ten groups | Strips show 9-10 (chip *Cues · 9-16*); fader 8 has nothing; the Grand Master (Master lit) still moves it | |
-| S2.8 | Press each screen panel (SHIFT, TRACK, F1-F8) with the layer showing them | The Board Log shows the same notes as before (Shift 70, Track 40, F1 54...); nothing else of the panels is expected yet | |
+| S2.8 | Press each screen panel (F1-F8) with the layer showing them, then **FLIP** and **LATCH** | The Board Log shows F1 54..., Flip 50, Latch 78; nothing else of the panels is expected yet | |

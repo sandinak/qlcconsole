@@ -1121,7 +1121,7 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
     if (universe != KeyboardUniverse && m_transport->owns(universe, channel) && !(value == 0 && heldHere(k)))
     {
         if (m_listening && value > 0)
-            emit refused(tr("%1 is the %2's own key (its strips, BANK, TRACK and transport): choose another "
+            emit refused(tr("%1 is the %2's own key (its strips, BANK, mode key and transport): choose another "
                             "control.").arg(controlName(universe, channel), m_transport->boardName(universe)));
         return;
     }
