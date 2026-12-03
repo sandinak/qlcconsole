@@ -1437,22 +1437,32 @@ bool OutputRuleKeeper::rebuildSpotterNames()
     });
     if (names == m_spotterNames)
         return false;
-    m_spotterNames = names;
     /* The holds are numbered by the names: a list that changed gives each
-       hold to someone else, so every spotter's hold starts over, let go
-       and with every press spent. A phone still touching holds nothing
-       until it is pressed again (the page sends a hold only on a touch). */
+       hold to someone else. Each spotter's state follows their name, not
+       the number (safety review S2): one down now -- or held, or still to
+       be let go -- keeps its down and stays to be let go, so the console,
+       not the page, wants the lift and the fresh press. Every press is
+       spent, every gate closed. A name gone takes its state with it. */
+    struct Was { bool down = false; bool letGo = false; };
+    QHash<QString, Was> was;
+    for (int i = 0; i < m_spotterNames.size() && i < kMaxSpotters; ++i)
+    {
+        HoldLine &h = m_holds[i + 1];
+        Was w;
+        w.down = h.down;
+        w.letGo = h.down || h.held.load(std::memory_order_acquire)
+                  || h.needsRelease.load(std::memory_order_relaxed);
+        was.insert(m_spotterNames.at(i), w);
+    }
+    m_spotterNames = names;
     for (int i = 1; i < kHolds; ++i)
     {
         HoldLine &h = m_holds[i];
-        const bool wasHeld = h.held.exchange(false, std::memory_order_acq_rel);
+        h.held.store(false, std::memory_order_release);
         h.lease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
-        /* A hold down now -- or held, or still to be let go -- stays to be
-           let go: the console, not the page, wants the lift and the fresh
-           press (safety review S2). Its down is kept, so the next down
-           from it is no fresh press either. */
-        if (wasHeld || h.down)
-            h.needsRelease.store(true, std::memory_order_relaxed);
+        const Was w = i - 1 < names.size() && i <= kMaxSpotters ? was.value(names.at(i - 1)) : Was();
+        h.down = w.down;
+        h.needsRelease.store(w.letGo, std::memory_order_relaxed);
         h.letGoGen.fetch_add(1, std::memory_order_acq_rel);
         h.shown = false;
     }

@@ -2444,6 +2444,8 @@ void HazardArming_Test::aChangeOfSpottersWantsAFreshPress()
     QVERIFY(k->setSpotterOf(5003, QStringLiteral("AA pyro")));     // renumbers every hold
     QVERIFY(!k->spotterHeld(sl));
     QVERIFY(k->spotterNeedsRelease(sl));
+    // Each spotter's state follows the name, not the number: a new one is free.
+    QVERIFY(!k->spotterNeedsRelease(QStringLiteral("AA pyro")));
     QVERIFY(!k->setSpotterHold(sl, true));
     QVERIFY(k->setSpotterHold(sl, false));
     QVERIFY(k->setSpotterHold(sl, true));
