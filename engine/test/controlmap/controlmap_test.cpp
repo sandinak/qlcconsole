@@ -3040,6 +3040,63 @@ void ControlMap_Test::twoAtOnePlaceStepThrough()
     QCOMPARE(cm->bindingsOn(0, kNote).first().target, ControlMap::function(c->id()));
 }
 
+/* Stepping through the cues of one place keeps its turn (Q303 with Q296):
+   two in the list step through, and cue 2 has a pair of its own that step
+   through too. Pressed in cue 1 (the first fires), cue 2's pair has the
+   control for that cue, and in cue 3 the list's next one fires -- not the
+   first again. (The turn was kept per control, so cue 2's pair, or only
+   its light being worked out, started the list's again. A single trigger
+   in cue 2 never touched the turn: only a stepping pair there did.) */
+void ControlMap_Test::aStepThroughKeepsItsTurnAcrossANarrowerCue()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(3, &cues);
+    Scene *a = scene("Verse A", 0);
+    Scene *b = scene("Verse B", 1);
+    Scene *c = scene("Cue 2 stab", 2);
+    Scene *d = scene("Cue 2 hit", 3);
+    ControlMap *cm = m_doc->controlMap();
+    m_doc->setMode(Doc::Operate);
+    cm->setBinding({ 0, 10, ControlMap::cueList(listId), ControlMap::Toggle });      // GO
+    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Momentary, ControlMap::inList(listId) });
+    cm->setBinding({ 0, kNote, ControlMap::function(b->id()), ControlMap::Momentary, ControlMap::inList(listId) }, true);
+    cm->setBinding({ 0, kNote, ControlMap::function(c->id()), ControlMap::Momentary, ControlMap::inCue(cues.at(1)) });
+    cm->setBinding({ 0, kNote, ControlMap::function(d->id()), ControlMap::Momentary, ControlMap::inCue(cues.at(1)) }, true);
+    QCOMPARE(cm->bindingsOn(0, kNote).count(), 4);
+    auto owner = [cm]() {
+        const ControlMap::Binding *o = cm->bindingOn(0, kNote);
+        return o == nullptr ? quint32(0xFFFFFFFF) : o->target.id;
+    };
+
+    // Cue 1: the list's first fires; the next one is the list's second.
+    send(10, 127); send(10, 0); tick(2);
+    QCOMPARE(m_doc->showTree()->runningCue(listId), cues.at(0));
+    QCOMPARE(owner(), a->id());
+    send(kNote, 127); tick();
+    QVERIFY(a->isRunning());
+    send(kNote, 0); tick(3);
+    QVERIFY(!a->isRunning());
+    QCOMPARE(owner(), b->id());
+
+    // Cue 2: the cue's own has the control (its light worked out too).
+    send(10, 127); send(10, 0); tick(2);
+    QCOMPARE(m_doc->showTree()->runningCue(listId), cues.at(1));
+    QCOMPARE(owner(), c->id());
+    QCOMPARE(cm->controlLamp(0, kNote), ControlMap::LampStandby);
+    send(kNote, 127); tick();
+    QVERIFY(c->isRunning() && !a->isRunning() && !b->isRunning());
+    send(kNote, 0); tick(3);
+
+    // Cue 3: back to the list, at its turn: the second, then the first.
+    send(10, 127); send(10, 0); tick(2);
+    QCOMPARE(m_doc->showTree()->runningCue(listId), cues.at(2));
+    QCOMPARE(owner(), b->id());
+    send(kNote, 127); tick();
+    QVERIFY2(b->isRunning() && !a->isRunning(), "the list's turn was lost in cue 2");
+    send(kNote, 0); tick(3);
+    QCOMPARE(owner(), a->id());
+}
+
 /* Saved as Scope= and ScopeOf= (as a hit's) and loaded back; a show saved
    before places loads with every trigger everywhere, firing as it did. */
 void ControlMap_Test::placesAreSavedAndAnOldShowIsEverywhere()
