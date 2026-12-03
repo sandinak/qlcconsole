@@ -135,6 +135,15 @@ Not built:
   main clock). It used to walk every function on each read, and skipped a
   show laid out in time. A master set to follow the timeline counts as used
   (it shows) and as playing while a show runs (its beat shows).
+- Measured 2026-12-03 on the bench song (Everybody Scream, which failed
+  as "No steady tempo") against the click in its click-track mix (384
+  clicks at exactly 120 BPM, 41.6 to 233.1 s; none in the intro), each
+  file decoded stereo at its own rate as the app does: the plain mix finds
+  every beat, 7.4 ms late at the median (the band's drums against the
+  click), 10.8 ms at the 95th, 11.2 ms at most; the click mix 1.4 ms, 2.0
+  and 2.1 ms. Both maps hold 120.00 BPM from about 40 s; the intro before
+  (no drums) is free, a short point at its end (115-118 BPM, 36-42 s) where
+  something keeps a pulse before the band.
 - Detection runs when audio is added (toolbar, Cmd+A, drop from Finder);
   an existing clip is looked at on demand (Song Tempo... ▸ Find in the
   Audio). Real recordings are not in the gate: synthesised click tracks
