@@ -3683,7 +3683,7 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
     m_doc->controlMap()->setBinding(ControlMap::Binding(1, 100, ControlMap::job(ControlMap::BlackoutTarget),
                                                        ControlMap::StartOnly));
     // A known board plugged in that no universe has: patched, then let go (its line stays).
-    SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2 Control"), 2, QStringLiteral("Akai APC Mini mk2"),
+    SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2"), 2, QStringLiteral("Akai APC Mini mk2"),
                        profile("Akai-APCMini-mk2.qxi"));
     QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
     m_doc->inputOutputMap()->setInputPatch(2, KInputNone, QString(), QLCIOPlugin::invalidLine());
