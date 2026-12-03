@@ -517,6 +517,7 @@ private:
         bool    locked;
         double  tempoBpm;
         qint32  downbeatMs;
+        quint32 sourceOffset = 0;
         int     tempoSource;
     };
     /** One track's identity + its placed functions. */

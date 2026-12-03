@@ -175,6 +175,7 @@ void ShowManager_Test::severalSongsInlineOnATrack()
     Track *t = new Track();
     t->setName("Music");
     m_show->addTrack(t);
+    m_manager->updateMultiTrackView();   // the track's header
     m_manager->m_currentTrack = t;
     ShowFunction *s1 = m_manager->placeAudio(a, t, 60000, 0);
     QVERIFY(s1 != nullptr);
@@ -211,7 +212,13 @@ void ShowManager_Test::severalSongsInlineOnATrack()
     m_doc->addFunction(d);
     ShowFunction *s4 = m_manager->placeAudio(d, t, 10000, 31000);
     QCOMPARE(s4->startTime(), quint32(55000));
-    QVERIFY(!m_manager->m_statusLabel->text().isEmpty());
+    // The footer names the track by exactly what its header shows.
+    QString header;
+    foreach (TrackItem *ti, m_manager->m_showview->m_tracks)
+        if (ti->getTrack() == t)
+            header = ti->m_name;
+    QCOMPARE(header, QString("Music"));
+    QVERIFY(m_manager->m_statusLabel->text().contains("\"" + header + "\""));
 
     QCOMPARE(t->showFunctions().count(), 4);
     // Each song keeps its own tempo span, on its clip.
@@ -232,6 +239,57 @@ void ShowManager_Test::severalSongsInlineOnATrack()
         QCoreApplication::processEvents();
         m_manager->grab().save(QDir(shotDir).filePath("songs-inline-1440.png"));
     }
+}
+
+void ShowManager_Test::aLeftTrimSkipsTheFile()
+{
+    Audio *song = addSong(5000, 60000);
+    Track *t = m_show->tracks().last();
+    ShowFunction *sf = t->showFunctions().first();
+    AudioItem *au = nullptr;
+    foreach (ShowItem *it, m_manager->m_showview->m_items)
+        if (it->showFunction() == sf)
+            au = qobject_cast<AudioItem *>(it);
+    QVERIFY(au != nullptr);
+    MultiTrackView *v = m_manager->m_showview;
+
+    // Drag the left edge 10 s to the right.
+    const qreal pxPer10s = v->getPositionFromTime(10000) - v->getPositionFromTime(0);
+    au->setPos(au->x() + pxPer10s, au->y());
+    au->setWidth(au->getWidth() - int(pxPer10s));
+    v->slotItemResized(au, true);
+    QVERIFY(qAbs(int(sf->startTime()) - 15000) < 100);
+    const quint32 off = sf->sourceOffset();
+    QVERIFY(qAbs(int(off) - 10000) < 100);
+    QCOMPARE(sf->startTime() + sf->duration(), quint32(65000));   // the right edge stays
+
+    // Dragging back past the file's start only goes as far as its start.
+    au->setPos(au->x() - 3 * pxPer10s, au->y());
+    au->setWidth(au->getWidth() + int(3 * pxPer10s));
+    v->slotItemResized(au, true);
+    QCOMPARE(sf->sourceOffset(), quint32(0));
+    QVERIFY(qAbs(int(sf->startTime()) - 5000) < 100);
+
+    // Back to a trim of exactly 10 s and play from before the clip: the song
+    // starts at its clip's start, 10 s into the file.
+    sf->setStartTime(15000);
+    sf->setSourceOffset(10000);
+    sf->setDuration(50000);
+    m_manager->updateMultiTrackView();
+    m_show->start(m_doc->masterTimer(), FunctionParent::master(), 15000);
+    ticks(3);
+    QVERIFY(song->isRunning());
+    QVERIFY2(song->elapsed() >= 10000 && song->elapsed() < 10300, qPrintable(QString::number(song->elapsed())));
+    m_show->stop(FunctionParent::master());
+    ticks(3);
+
+    // The offset survives an undo snapshot and a save/reload of the show.
+    sf = m_show->tracks().last()->showFunctions().first();
+    QCOMPARE(sf->sourceOffset(), quint32(10000));
+    m_manager->pushUndoSnapshot();
+    m_manager->slotFunctionDropped(m_sceneB, 0, m_show->tracks().first());
+    m_manager->slotUndo();
+    QCOMPARE(m_show->tracks().last()->showFunctions().first()->sourceOffset(), quint32(10000));
 }
 
 void ShowManager_Test::drawsWithoutTheAudioFile()

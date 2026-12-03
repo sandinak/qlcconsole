@@ -161,8 +161,11 @@ void AudioItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
         const double msPerPx = 20.0 * double(m_timeScale);
         const QColor base = getColor();
         painter->setPen(QPen(base.lightnessF() > 0.55 ? QColor(0, 0, 0, 170) : QColor(255, 255, 255, 190), 1));
-        m_peaks->paint(painter, QRectF(0, 2, m_width, TRACK_HEIGHT - 4), msPerPx,
-                       option->exposedRect, WaveformPeaks::Mode(m_waveMode));
+        // the file's time 0 sits sourceOffset (the left trim) before the clip
+        const double off = (m_function != NULL ? m_function->sourceOffset() : 0) / msPerPx;
+        m_peaks->paint(painter, QRectF(-off, 2, m_width + off, TRACK_HEIGHT - 4), msPerPx,
+                       option->exposedRect.intersected(QRectF(0, 0, m_width, TRACK_HEIGHT)),
+                       WaveformPeaks::Mode(m_waveMode));
     }
 
     if (m_audio->fadeInSpeed() != 0)
@@ -216,9 +219,10 @@ void AudioItem::setDuration(quint32 msec, bool stretch)
     if (m_function == NULL)
         return;
     // A trim: the clip ends here (never past the file's own end).
+    const quint32 off = m_function->sourceOffset();
     const quint32 total = m_audio->totalDuration();
-    if (total != 0 && msec > total)
-        msec = total;
+    if (total != 0 && msec + off > total)
+        msec = total > off ? total - off : 1;
     if (msec == 0)
         return;
     m_function->setDuration(msec);
@@ -277,7 +281,9 @@ void AudioItem::slotAudioChanged(quint32)
     prepareGeometryChange();
     calculateWidth();
     if (m_function)
-        m_function->setDuration(m_audio->totalDuration());
+        m_function->setDuration(m_audio->totalDuration() > m_function->sourceOffset()
+                                ? m_audio->totalDuration() - m_function->sourceOffset()
+                                : m_audio->totalDuration());
 }
 
 void AudioItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *)

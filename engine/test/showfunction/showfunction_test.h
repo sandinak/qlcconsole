@@ -34,6 +34,7 @@ private slots:
      *  where it came from (a set one stays set); none when never looked at;
      *  a copy of the item keeps it; the show lists the songs with one */
     void aSongsTempoIsSavedWithTheItem();
+    void aLeftTrimIsSavedWithTheItem();
 };
 
 #endif

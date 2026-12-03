@@ -1265,6 +1265,7 @@ ShowManager::TimelineSnapshot ShowManager::captureSnapshot() const
             fs.functionID = sf->functionID();
             fs.startTime = sf->startTime();
             fs.duration = sf->duration();
+            fs.sourceOffset = sf->sourceOffset();
             fs.color = sf->color();
             fs.locked = sf->isLocked();
             fs.tempoBpm = sf->tempoBpm();
@@ -1330,6 +1331,7 @@ void ShowManager::restoreSnapshot(const TimelineSnapshot &snap)
             ShowFunction *sf = track->createShowFunction(fs.functionID);
             sf->setStartTime(fs.startTime);
             sf->setDuration(fs.duration);
+            sf->setSourceOffset(fs.sourceOffset);
             sf->setColor(fs.color);
             sf->setLocked(fs.locked);
             sf->setTempo(fs.tempoBpm, fs.downbeatMs, ShowFunction::TempoSource(fs.tempoSource));
