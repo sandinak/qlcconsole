@@ -72,6 +72,15 @@ QTreeWidgetItem *libraryPalette(ShowTreeView &view, quint32 id)
             return *it;
     return nullptr;
 }
+
+QTreeWidgetItem *libraryRow(ShowTreeView &view, int kind, quint32 id)
+{
+    for (QTreeWidgetItemIterator it(view.library()); *it; ++it)
+        if ((*it)->data(0, ShowTreeView::KindRole).toInt() == kind
+            && (*it)->data(0, ShowTreeView::IdRole).toUInt() == id)
+            return *it;
+    return nullptr;
+}
 } // namespace
 
 void ShowNotes_Test::init()
@@ -286,6 +295,101 @@ void ShowNotes_Test::rowsWithNotesAreMarked()
                                                                ShowTreeView::NoteMarkRole).toString().isEmpty());
     QVERIFY(!rowOf(view, ShowTreeView::ListNode, m_list)->toolTip(0).contains("Act 1 long"));
     Q_UNUSED(n)
+}
+
+/* The Library marks what has notes -- a palette, a reusable layer, a reusable
+   cue, a group set -- with the same mark and hover line as the tree, and
+   picking one there puts the pane on it. */
+void ShowNotes_Test::libraryRowsWithNotesAreMarked()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 group = m_doc->fixtureGroups().first()->id();
+    const quint32 rl = st->makeLayerReusable(m_cue2, m_layer, "Towers wash");
+    const quint32 rc = st->makeCueReusable(m_cue3, "Walk-out");
+    const quint32 gs = st->addGroupSet("Both towers", QList<quint32>() << group);
+    QVERIFY(rl != invalidId() && rc != invalidId() && gs != invalidId());
+    const quint32 rlId = st->reusableLayers().first().id, rcId = st->reusableCues().first().id;
+    st->clearUndo();
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1280, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    struct Row { int kind; quint32 id; NoteKind note; };
+    const QList<Row> rows { { ShowTreeView::LibPalette, m_palette, NoteKind::Palette },
+                            { ShowTreeView::LibReusable, rlId, NoteKind::ReusableLayer },
+                            { ShowTreeView::LibReusable, rcId, NoteKind::ReusableCue },
+                            { ShowTreeView::LibSet, gs, NoteKind::GroupSet } };
+    for (const Row &r : rows)
+    {
+        QTreeWidgetItem *row = libraryRow(view, r.kind, r.id);
+        QVERIFY2(row != nullptr, qPrintable(QString::number(r.kind)));
+        QVERIFY(row->data(0, ShowTreeView::NoteMarkRole).toString().isEmpty());
+    }
+
+    // Picking one puts the pane on it; a note typed there marks the row.
+    for (const Row &r : rows)
+    {
+        view.library()->setCurrentItem(libraryRow(view, r.kind, r.id));
+        QVERIFY(view.notesPane()->addNote(QString("Note on %1").arg(int(r.note))) != invalidId());
+        QTreeWidgetItem *row = libraryRow(view, r.kind, r.id);
+        QCOMPARE(row->data(0, ShowTreeView::NoteMarkRole).toString(), QString("✎"));
+        QVERIFY(row->data(0, ShowTreeView::NoteOpenRole).toBool());
+        QVERIFY2(row->toolTip(0).contains(QString("Note on %1").arg(int(r.note))), qPrintable(row->toolTip(0)));
+        QCOMPARE(st->noteCount(r.note, r.id), 1);
+    }
+    // The other rows are not marked by someone else's note.
+    QVERIFY(libraryRow(view, ShowTreeView::LibReusable, rlId)->toolTip(0).contains("Note on 6"));
+    QVERIFY(!libraryRow(view, ShowTreeView::LibReusable, rlId)->toolTip(0).contains("Note on 7"));
+
+    // A rebuilt Library keeps the marks; done only: the plain mark; none: gone.
+    QVERIFY(QMetaObject::invokeMethod(&view, "reloadLibrary", Qt::DirectConnection));
+    QCOMPARE(libraryRow(view, ShowTreeView::LibSet, gs)->data(0, ShowTreeView::NoteMarkRole).toString(),
+             QString("✎"));
+    for (const Note &n : st->notes(NoteKind::GroupSet, gs))
+        st->setNoteDone(n.id, true);
+    QVERIFY(!libraryRow(view, ShowTreeView::LibSet, gs)->data(0, ShowTreeView::NoteOpenRole).toBool());
+    for (const Note &n : st->notes(NoteKind::GroupSet, gs))
+        st->removeNote(n.id);
+    QVERIFY(libraryRow(view, ShowTreeView::LibSet, gs)->data(0, ShowTreeView::NoteMarkRole).toString().isEmpty());
+    QVERIFY(!libraryRow(view, ShowTreeView::LibSet, gs)->toolTip(0).contains("Note on"));
+
+    // All notes... jumps back to the Library row.
+    ShowNotesList *list = view.showAllNotes();
+    QVERIFY(list != nullptr);
+    list->jump(st->notes(NoteKind::ReusableCue, rcId).first());
+    QCOMPARE(view.library()->currentItem(), libraryRow(view, ShowTreeView::LibReusable, rcId));
+    list->close();
+}
+
+/* Shots of the Library marks (QLC_SHOT_DIR; the pool's --shots). */
+void ShowNotes_Test::libraryMarksShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    QDir().mkpath(dir);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 group = m_doc->fixtureGroups().first()->id();
+    st->makeLayerReusable(m_cue2, m_layer, "Towers wash");
+    st->makeCueReusable(m_cue3, "Walk-out");
+    const quint32 gs = st->addGroupSet("Both towers", QList<quint32>() << group);
+    st->addNote(NoteKind::Palette, m_palette, "Half reads hot on the stream camera");
+    st->addNote(NoteKind::ReusableLayer, st->reusableLayers().first().id, "Keep warm");
+    const quint32 done = st->addNote(NoteKind::GroupSet, gs, "Never one tower alone");
+    st->setNoteDone(done, true);
+    for (const QSize &size : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        ShowTreeView view(nullptr, m_doc);
+        view.resize(size);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.library()->expandAll();
+        view.library()->setCurrentItem(libraryRow(view, ShowTreeView::LibReusable, st->reusableLayers().first().id));
+        QCoreApplication::processEvents();
+        QTest::qWait(50);
+        view.grab().save(QString("%1/notes-reusables-%2x%3.png").arg(dir).arg(size.width()).arg(size.height()));
+    }
 }
 
 void ShowNotes_Test::theShowGoesWhileACuePreviews()

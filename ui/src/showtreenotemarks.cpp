@@ -22,6 +22,9 @@
    colour) with the newest note on hover, and All notes…. The notes
    themselves are the controller's (engine/src/showtreenotes.cpp). */
 
+#include <QStyledItemDelegate>
+#include <QApplication>
+#include <QPainter>
 #include <QTreeWidgetItemIterator>
 #include <QTreeWidget>
 #include <QSplitter>
@@ -68,6 +71,71 @@ bool rowNoteItem(const QTreeWidgetItem *item, NoteKind *kind, quint32 *target, q
     return false;
 }
 
+/* What a Library row takes notes as: a palette, a reusable layer or cue, a
+   group set. False for the rest (folders, groups, fixtures, functions...). */
+bool libraryNoteItem(const ShowTreeController *st, const Doc *doc, const QTreeWidgetItem *item, NoteKind *kind,
+                     quint32 *target)
+{
+    *target = item->data(0, ShowTreeView::IdRole).toUInt();
+    switch (item->data(0, ShowTreeView::KindRole).toInt())
+    {
+        case ShowTreeView::LibPalette: *kind = NoteKind::Palette; return doc->palette(*target) != nullptr;
+        case ShowTreeView::LibSet: *kind = NoteKind::GroupSet; return st->groupSet(*target) != nullptr;
+        case ShowTreeView::LibReusable:
+            if (st->reusableLayer(*target) != nullptr)
+            {
+                *kind = NoteKind::ReusableLayer;
+                return true;
+            }
+            *kind = NoteKind::ReusableCue;
+            return st->reusableCue(*target) != nullptr;
+        default:
+        break;
+    }
+    return false;
+}
+
+/* The Library's rows draw the notes mark at the right edge, in the warning
+   colour while a note is open (as the tree's flags column does). */
+class LibraryNoteDelegate final : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        const QString mark = index.data(ShowTreeView::NoteMarkRole).toString();
+        if (mark.isEmpty())
+        {
+            QStyledItemDelegate::paint(painter, option, index);
+            return;
+        }
+        QStyleOptionViewItem opt(option);
+        initStyleOption(&opt, index);
+        const int w = opt.fontMetrics.horizontalAdvance(mark) + 8;
+        QStyleOptionViewItem textOpt(opt);
+        textOpt.rect.setRight(opt.rect.right() - w);
+        QStyle *style = opt.widget != nullptr ? opt.widget->style() : QApplication::style();
+        // The row itself over the whole width, its text in what is left.
+        QStyleOptionViewItem back(opt);
+        back.text.clear();
+        back.icon = QIcon();
+        style->drawControl(QStyle::CE_ItemViewItem, &back, painter, opt.widget);
+        textOpt.state &= ~QStyle::State_HasFocus;
+        textOpt.backgroundBrush = Qt::NoBrush;
+        style->drawControl(QStyle::CE_ItemViewItem, &textOpt, painter, opt.widget);
+        painter->save();
+        painter->setFont(opt.font);
+        const bool selected = opt.state & QStyle::State_Selected;
+        painter->setPen(index.data(ShowTreeView::NoteOpenRole).toBool() && !selected
+                            ? ShowTreeView::warningColour()
+                            : opt.palette.color(selected ? QPalette::HighlightedText : QPalette::Text));
+        painter->drawText(QRect(opt.rect.right() - w + 2, opt.rect.top(), w - 4, opt.rect.height()),
+                          Qt::AlignRight | Qt::AlignVCenter, mark);
+        painter->restore();
+    }
+};
+
 QString htmlSuffix(const QString &suffix)
 {
     return QStringLiteral("<br><br>") + suffix.trimmed().toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>"));
@@ -101,6 +169,7 @@ void ShowTreeView::setupNotes(QSplitter *pageSplit)
     m_notesPane = new ShowNotesPane(m_doc, pageSplit);
     pageSplit->addWidget(m_notesPane);
     pageSplit->setStretchFactor(pageSplit->indexOf(m_notesPane), 2);
+    m_library->setItemDelegate(new LibraryNoteDelegate(m_library));
     m_notesPane->selectCue = [this](quint32 cueId) { selectNode(cueId); };
     connect(m_notesPane, &ShowNotesPane::allNotesRequested, this, [this]() { showAllNotes(); });
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, [this]() { syncNotesPane(false); });
@@ -122,11 +191,14 @@ void ShowTreeView::syncNotesPane(bool fromLibrary)
         return;
     if (fromLibrary)
     {
-        // A palette picked in the Library: its notes. Anything else there
-        // leaves the pane on the tree's row.
+        // A palette, reusable or group set picked in the Library: its
+        // notes. Anything else there leaves the pane on the tree's row.
         QTreeWidgetItem *item = m_library->currentItem();
-        if (item != nullptr && item->isSelected() && item->data(0, KindRole).toInt() == LibPalette)
-            m_notesPane->setItem(NoteKind::Palette, item->data(0, IdRole).toUInt());
+        NoteKind kind;
+        quint32 target;
+        if (item != nullptr && item->isSelected() && m_st != nullptr
+            && libraryNoteItem(m_st, m_doc, item, &kind, &target))
+            m_notesPane->setItem(kind, target);
         return;
     }
     QTreeWidgetItem *item = m_tree->currentItem();
@@ -142,22 +214,19 @@ void ShowTreeView::applyNoteMarks()
 {
     if (m_tree == nullptr || m_st == nullptr)
         return;
-    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
-    {
-        QTreeWidgetItem *item = *it;
-        NoteKind kind;
-        quint32 target, cue;
-        QString mark, suffix;
+    // One row: its mark (✎, with the number of open notes) and tooltip line.
+    auto mark = [this](QTreeWidgetItem *item, int markColumn, bool noted, NoteKind kind, quint32 target) {
+        QString markText, suffix;
         bool open = false;
-        if (rowNoteItem(item, &kind, &target, &cue))
+        if (noted)
         {
             int opened = 0;
             const int all = m_st->noteCount(kind, target, &opened);
             if (all > 0)
             {
                 open = opened > 0;
-                mark = open ? (opened > 1 ? QStringLiteral("✎ %1").arg(opened) : QStringLiteral("✎"))
-                            : QStringLiteral("✎");
+                markText = open ? (opened > 1 ? QStringLiteral("✎ %1").arg(opened) : QStringLiteral("✎"))
+                                : QStringLiteral("✎");
                 if (const Note *n = m_st->latestNote(kind, target))
                 {
                     QStringList meta { ShowNotesPane::whenText(n->when, n->kind) };
@@ -175,15 +244,32 @@ void ShowTreeView::applyNoteMarks()
             }
         }
         const QString oldSuffix = item->data(0, NoteTipRole).toString();
-        if (oldSuffix.isEmpty() && suffix.isEmpty() && mark.isEmpty()
-            && item->data(FlagsCol, NoteMarkRole).toString().isEmpty())
-            continue;
-        item->setData(FlagsCol, NoteMarkRole, mark);
-        item->setData(FlagsCol, NoteOpenRole, open);
+        if (oldSuffix.isEmpty() && suffix.isEmpty() && markText.isEmpty()
+            && item->data(markColumn, NoteMarkRole).toString().isEmpty())
+            return;
+        item->setData(markColumn, NoteMarkRole, markText);
+        item->setData(markColumn, NoteOpenRole, open);
         setTipSuffix(item, 0, oldSuffix, suffix);
-        setTipSuffix(item, FlagsCol, oldSuffix, suffix);
+        if (markColumn != 0)
+            setTipSuffix(item, markColumn, oldSuffix, suffix);
         item->setData(0, NoteTipRole, suffix);
+    };
+    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+    {
+        NoteKind kind;
+        quint32 target, cue;
+        const bool noted = rowNoteItem(*it, &kind, &target, &cue);
+        mark(*it, FlagsCol, noted, kind, target);
     }
+    // The Library: a palette, a reusable layer or cue, a group set.
+    if (m_library != nullptr)
+        for (QTreeWidgetItemIterator it(m_library); *it; ++it)
+        {
+            NoteKind kind;
+            quint32 target;
+            const bool noted = libraryNoteItem(m_st, m_doc, *it, &kind, &target);
+            mark(*it, 0, noted, kind, target);
+        }
 }
 
 ShowNotesList *ShowTreeView::showAllNotes()
@@ -207,6 +293,24 @@ ShowNotesList *ShowTreeView::showAllNotes()
                         }
                     break;
                 case NoteKind::Palette: editPalette(n.target); m_notesPane->setItem(NoteKind::Palette, n.target); break;
+                case NoteKind::ReusableLayer:
+                case NoteKind::ReusableCue:
+                case NoteKind::GroupSet:
+                    // The Library row, and the pane on it.
+                    for (QTreeWidgetItemIterator it(m_library); *it; ++it)
+                    {
+                        NoteKind k;
+                        quint32 t;
+                        if (libraryNoteItem(m_st, m_doc, *it, &k, &t) && k == n.kind && t == n.target)
+                        {
+                            for (QTreeWidgetItem *p = (*it)->parent(); p != nullptr; p = p->parent())
+                                p->setExpanded(true);
+                            m_library->setCurrentItem(*it);
+                            break;
+                        }
+                    }
+                    m_notesPane->setItem(n.kind, n.target);
+                    break;
                 default: selectNode(n.target); break;
             }
         };

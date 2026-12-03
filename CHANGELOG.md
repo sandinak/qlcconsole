@@ -850,6 +850,11 @@ parts of the app it doesn't use.
   the first-level number of a song's cues and its section follows to the new
   number, in the same undo step. If another song already has that number,
   both sections are kept and the footer says so.
+- **Notes on reusables and group sets, and a mark in the Library.** Pick a
+  palette, a reusable layer, a reusable cue or a group set in the Library and
+  the Notes pane takes notes on it, saved with the show (older shows open as
+  before). Library rows with notes carry the same **✎** mark as the tree's,
+  with the newest note on hover.
 - **Several layers, one change.** Select layers in the tree, grey rows from
   different cues included, and right-click: **Release After This Cue** and
   **Untrack From This Cue** act on all of them in one undo step. A mix says

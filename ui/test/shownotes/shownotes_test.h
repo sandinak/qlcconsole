@@ -37,6 +37,8 @@ private slots:
     void anEmptiedPaneDrawsNoOldNoteOverItsEmptyLine();
     void addTickAndUndoFromThePane();
     void rowsWithNotesAreMarked();
+    void libraryRowsWithNotesAreMarked();
+    void libraryMarksShots();
     void theShowGoesWhileACuePreviews();
     void snapshotAndShowMe();
     void showMeInOperateOnlyMovesTheCamera();

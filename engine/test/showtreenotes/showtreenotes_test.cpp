@@ -368,6 +368,70 @@ void ShowTreeNotes_Test::showAndSectionNotesAreTheFirstEntry()
     delete older;
 }
 
+/* Notes on the Library's reusables (notes-marks-reusables): a reusable
+   layer, a reusable cue and a group set take notes like a palette does; they
+   are saved with the show and loaded back, an older show has none, and a
+   removed reusable takes its notes with it. */
+void ShowTreeNotes_Test::reusablesAndGroupSetsTakeNotes()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 rl = st->makeLayerReusable(m_cue1, m_layer, "Towers wash");
+    QVERIFY(rl != invalidId());
+    Target t;
+    t.groups << m_doc->fixtureGroups().first()->id();
+    const quint32 l2 = st->addLayer(m_cue2, t);
+    QVERIFY(l2 != invalidId());
+    const quint32 rc = st->makeCueReusable(m_cue2, "Walk-in");
+    QVERIFY(rc != invalidId());
+    const quint32 gs = st->addGroupSet("Towers set", QList<quint32>() << m_doc->fixtureGroups().first()->id());
+    QVERIFY(gs != invalidId());
+    // The ids the notes are on are the reusables' own, not the uses'.
+    const quint32 rlId = st->reusableLayers().first().id;
+    const quint32 rcId = st->reusableCues().first().id;
+    st->clearUndo();
+
+    const quint32 n1 = st->addNote(NoteKind::ReusableLayer, rlId, "Keep warm");
+    const quint32 n2 = st->addNote(NoteKind::ReusableCue, rcId, "Use before the opener");
+    const quint32 n3 = st->addNote(NoteKind::GroupSet, gs, "Both towers, never one");
+    QVERIFY(n1 != invalidId() && n2 != invalidId() && n3 != invalidId());
+    // A note on a reusable that is not there (or of the wrong kind) is refused.
+    QCOMPARE(st->addNote(NoteKind::ReusableCue, rlId, "wrong kind"), invalidId());
+    QCOMPARE(st->addNote(NoteKind::GroupSet, 99999, "nothing"), invalidId());
+    QVERIFY(st->noteTargetLabel(*st->note(n1)).contains("Towers wash"));
+    QVERIFY(st->noteTargetLabel(*st->note(n2)).contains("Walk-in"));
+    QVERIFY(st->noteTargetLabel(*st->note(n3)).contains("Towers set"));
+    QCOMPARE(st->noteCount(NoteKind::ReusableLayer, rlId), 1);
+
+    // Saved and loaded again.
+    const QByteArray xml = showXml(m_doc);
+    QVERIFY(xml.contains("Kind=\"ReusableLayer\"") && xml.contains("Kind=\"ReusableCue\"")
+            && xml.contains("Kind=\"GroupSet\""));
+    Doc *other = loadShow(this, xml);
+    QVERIFY(other != nullptr);
+    ShowTreeController *ost = other->showTree();
+    QCOMPARE(ost->notes(NoteKind::ReusableLayer, rlId).count(), 1);
+    QCOMPARE(ost->notes(NoteKind::ReusableLayer, rlId).first().text, QString("Keep warm"));
+    QCOMPARE(ost->notes(NoteKind::ReusableCue, rcId).first().text, QString("Use before the opener"));
+    QCOMPARE(ost->notes(NoteKind::GroupSet, gs).first().text, QString("Both towers, never one"));
+    delete other;
+
+    // A show with no such notes loads as before.
+    QByteArray plain = xml;
+    const int at = plain.indexOf("<Notes");
+    QVERIFY(at >= 0);
+    Doc *older = loadShow(this, plain.left(at) + plain.mid(plain.indexOf("</Notes>") + 8));
+    QVERIFY(older != nullptr);
+    QCOMPARE(older->showTree()->notes(NoteKind::GroupSet, gs).count(), 0);
+    QCOMPARE(older->showTree()->reusableLayers().count(), 1);
+    delete older;
+
+    // A removed group set takes its notes along (undo brings them back).
+    QVERIFY(st->removeGroupSet(gs));
+    QVERIFY(!showXml(m_doc).contains("Kind=\"GroupSet\""));
+    QVERIFY(st->undo());
+    QCOMPARE(st->notes(NoteKind::GroupSet, gs).count(), 1);
+}
+
 void ShowTreeNotes_Test::aSectionNoteSurvivesRenameAndRenumber()
 {
     ShowTreeController *st = m_doc->showTree();

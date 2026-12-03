@@ -1977,6 +1977,13 @@ like, a snapshot of what you were looking at.
   looks and the like. It is the first entry of the pane, marked "show note"
   or "section note", and it is in **All notes…** and the Markdown export, so a
   person or an AI can read it later. Clearing the field removes the entry.
+- **Notes in the Library.** A palette, a reusable layer, a reusable cue and a
+  group set take notes too: pick the row in the Library and the pane is on
+  it. A row with notes shows the same **✎** mark at its right edge (in the
+  warning colour while a note is open, plain when all are done), and hovering
+  it shows the newest note. The notes are saved with the show; a note whose
+  reusable or set is deleted goes with it (Undo brings both back). **All
+  notes…** lists them and jumps to the row.
 - **Add one.** Type in the box at the bottom and press **Return** (Shift+Return
   for a new line), or **Add**. A new note is open.
 - **Snapshot the View.** **Snapshot the View** adds the note with the Rig
