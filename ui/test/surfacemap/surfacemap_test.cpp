@@ -29,6 +29,8 @@
 #include <QDir>
 #include <QStatusBar>
 #include <QCheckBox>
+#include <QToolTip>
+#include <QPainter>
 #include <QRadioButton>
 #include <QPointer>
 #include <QtTest>
@@ -3682,6 +3684,151 @@ void SurfaceMap_Test::theNewBoardWindowHasThreeAnswers()
     QSettings().remove(QStringLiteral("surfaces/seen/") + port);
     QSettings().remove(QStringLiteral("surfaces/lastUniverse/") + port);
     m_stub->m_lineNames.clear();
+}
+
+/* For review (QLC_SHOT_DIR): the one chip fine, yellow (a control with two
+   jobs) and red (a used board unplugged); each with its hover; the whole menu
+   open with a board's submenu beside it (and Remove from This Show on the
+   unplugged one); and the new-board window. At the three sizes. */
+void SurfaceMap_Test::theChipStatesMenuTooltipAndWindowAreShot()
+{
+    if (qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
+        QSKIP("QLC_SHOT_DIR is not set");
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    QDir().mkpath(dir);
+    m_stub->m_hasFeedback = true;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 1, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    m_doc->deskRecord()->rebind();
+    QWidget host;
+    host.setAutoFillBackground(true);
+    QVBoxLayout *lay = new QVBoxLayout(&host);
+    lay->setContentsMargins(0, 0, 16, 0);
+    SurfaceChips *chips = new SurfaceChips(m_doc, &host);
+    chips->setChipHeight(23);
+    lay->addWidget(chips, 0, Qt::AlignRight | Qt::AlignTop);
+    settle();
+
+    auto save = [&](const QPixmap &pm, const QString &name, int w) {
+        QVERIFY2(pm.save(QStringLiteral("%1/%2-%3.png").arg(dir, name).arg(w)), qPrintable(name));
+    };
+    // The footer's tooltip, drawn: the chip's text in the tip's own widget (offscreen shows it too).
+    auto tip = [&](int w) -> QPixmap {
+        QToolTip::showText(chips->chip()->mapToGlobal(QPoint(0, chips->chip()->height())), chips->chip()->toolTip(),
+                           chips->chip());
+        settle(50);
+        QPixmap pm;
+        for (QWidget *tw : QApplication::topLevelWidgets())
+            if (tw->isVisible() && QLatin1String(tw->metaObject()->className()) == QLatin1String("QTipLabel"))
+                pm = tw->grab();
+        QToolTip::hideText();
+        Q_UNUSED(w)
+        return pm;
+    };
+    // The chip with its tooltip under it, one picture.
+    auto chipAndTip = [&](int w) -> QPixmap {
+        const QPixmap chipPm = host.grab();
+        const QPixmap tipPm = tip(w);
+        QPixmap out(chipPm.width(), chipPm.height() + tipPm.height() + 8);
+        out.fill(host.palette().color(QPalette::Window));
+        QPainter p(&out);
+        p.drawPixmap(0, 0, chipPm);
+        p.drawPixmap(qMax(0, chipPm.width() - tipPm.width() - 16), chipPm.height() + 8, tipPm);
+        return out;
+    };
+    // The whole menu with each board's submenu beside it (a submenu opens to the side).
+    auto menuPicture = [&]() -> QPixmap {
+        std::unique_ptr<QMenu> menu(chips->menu());
+        QList<QPixmap> parts;
+        parts << menu->grab();
+        for (QAction *a : menu->actions())
+            if (a->menu() != nullptr)
+            {
+                a->menu()->setTitle(a->menu()->title());
+                parts << a->menu()->grab();
+            }
+        int w = 0, h = 0;
+        for (const QPixmap &pm : parts)
+        {
+            w += pm.width() + 12;
+            h = qMax(h, pm.height());
+        }
+        QPixmap out(w, h);
+        out.fill(Qt::white);
+        QPainter p(&out);
+        int x = 0;
+        for (const QPixmap &pm : parts)
+        {
+            p.drawPixmap(x, 0, pm);
+            x += pm.width() + 12;
+        }
+        return out;
+    };
+
+    for (int w : { 1024, 1440, 1920 })
+    {
+        host.resize(w, 40);
+        host.show();
+        settle();
+        chips->rebuild();
+        settle();
+        // 1. Fine: the boards and their modes.
+        QCOMPARE(chips->state(), SurfaceChips::Normal);
+        save(chipAndTip(w), QStringLiteral("q399-fine-chip-and-hover"), w);
+        save(menuPicture(), QStringLiteral("q399-menu-fine"), w);
+    }
+
+    // 2. Yellow: a trigger on the control this computer's GO is on (two jobs).
+    DeskRecord *desk = m_doc->deskRecord();
+    const quint32 goChannel = desk->binding(DeskRecord::Go).channel;
+    const quint32 goUniverse = desk->universeOf(DeskRecord::Go);
+    m_doc->controlMap()->setBinding(ControlMap::Binding(goUniverse, goChannel, ControlMap::job(ControlMap::BlackoutTarget),
+                                                       ControlMap::StartOnly));
+    settle();
+    chips->rebuild();
+    QCOMPARE(chips->state(), SurfaceChips::Conflict);
+    for (int w : { 1024, 1440, 1920 })
+    {
+        host.resize(w, 40);
+        settle();
+        save(chipAndTip(w), QStringLiteral("q399-yellow-two-jobs-chip-and-hover"), w);
+    }
+    m_doc->controlMap()->removeBinding(ControlMap::job(ControlMap::BlackoutTarget));
+
+    // 3. Red: the P1-M unplugged and used by the show.
+    QVERIFY(p1m.unplug());
+    m_doc->controlMap()->setBinding(ControlMap::Binding(1, 100, ControlMap::job(ControlMap::BlindTarget),
+                                                       ControlMap::StartOnly));
+    settle();
+    chips->rebuild();
+    QCOMPARE(chips->state(), SurfaceChips::Missing);
+    for (int w : { 1024, 1440, 1920 })
+    {
+        host.resize(w, 40);
+        settle();
+        save(chipAndTip(w), QStringLiteral("q399-red-missing-chip-and-hover"), w);
+        save(menuPicture(), QStringLiteral("q399-menu-with-unplugged-remove"), w);
+    }
+
+    // 4. The new-board window.
+    m_doc->inputOutputMap()->loadProfiles(QDir(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("inputprofiles")));
+    const QString port = QStringLiteral("APC40 mkII");
+    const QStringList layouts = m_doc->surfaceSetup()->autoPatch()->layoutsFor(port);
+    QVERIFY(!layouts.isEmpty());
+    QWidget top;
+    NewBoardDialog *d = NewBoardDialog::ask(m_doc, &top, m_stub->name(), port, layouts.first(), layouts);
+    QVERIFY(d != nullptr);
+    for (int w : { 1024, 1440, 1920 })
+    {
+        d->resize(d->sizeHint().expandedTo(QSize(420, 0)));
+        settle(50);
+        save(d->grab(), QStringLiteral("q399-new-board-window"), w);
+    }
+    d->close();
+    m_stub->m_hasFeedback = false;
 }
 
 void SurfaceMap_Test::aMovedFaderKeepsItsName()

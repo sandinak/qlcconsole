@@ -207,6 +207,7 @@ private slots:
     void aMissingBoardTheShowUsesTurnsTheChipRed();
     void theChipMenuListsEveryBoardAsASubmenu();
     void theNewBoardWindowHasThreeAnswers();
+    void theChipStatesMenuTooltipAndWindowAreShot();
     /** Connections ▸ Control surfaces lists every plugged-in device before
      *  any patch: a known board (its other ports folded under it), an
      *  unknown one a click from its profile or "Not a Control Surface";
