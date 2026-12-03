@@ -606,10 +606,13 @@ void ShowManager_Test::aHandScrollWorksWhilePlayingAndTheKeysZoom()
     QCOMPARE(v->m_timeSlider->value(), scale - 1);
     QCOMPARE(v->m_cursor->getTime(), t0);
     QVERIFY2(qAbs(timeAt(x0) - under0) < 200, "the time under the playhead stays put");
+    // Out, twice: about wherever the playhead is by then.
+    const int x1 = int(v->m_cursor->x()) - h->value();
+    const int under1 = timeAt(x1);
     out->trigger();
     out->trigger();
     QCOMPARE(v->m_timeSlider->value(), scale + 1);
-    QVERIFY2(qAbs(timeAt(x0) - under0) < 400, "...and zooming out");
+    QVERIFY2(qAbs(timeAt(int(v->m_cursor->x()) - h->value()) - under1) < 400, "...and zooming out");
 
     // ⌥-scroll about the pointer: the time under it stays under it.
     v->horizontalScrollBar()->setValue(h->maximum() / 2);
