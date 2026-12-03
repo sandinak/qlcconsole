@@ -84,8 +84,24 @@ private slots:
     void arrowKeysNudgeAndTypingDoesNot();
     void focusShowsBlindAndTeaching();
 
+    /* The spotter's phone (/spotter, board Q403 A) */
+    /** Touch = hold|1, lift (or cancel, or the finger sliding off) =
+     *  hold|0; a beat every state's "beat" saying whether it is down;
+     *  hidden, it lets go; the socket lost, it shows not holding and
+     *  holds nothing after reconnecting until touched again. */
+    void theSpotterPageHoldsOnlyWhileTouched();
+    /** The console let go (a lapse, a disarm): the page sends its up and
+     *  says to lift and press again; another phone holding: disabled. */
+    void theSpotterPageFollowsTheConsole();
+    /** UX review: no word from the console (socket open or not) is a
+     *  full-width "NO LINK — NOT HOLDING" and a disabled button that says
+     *  NO LINK, letting go; the idle button is outlined on STANDBY;
+     *  another phone's hold reads HELD ELSEWHERE; Change is refused while
+     *  holding or firing. */
+    void theSpotterPageSaysNoLinkInWords();
+
 private:
-    void loadPage(const QString &html);
+    void loadPage(const QString &html, int scripts = 2);
     /** Run @a code in the page; an error is kept and fails the test. */
     QJSValue js(const QString &code);
     /** The console says @a message to the page (its websocket). */

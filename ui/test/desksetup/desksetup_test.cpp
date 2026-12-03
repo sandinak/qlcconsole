@@ -39,6 +39,9 @@
 #include "desksetupwindow.h"
 #include "surfacemap.h"
 #include <QTabWidget>
+#include <QTableWidget>
+#include <QComboBox>
+#include <QLineEdit>
 #include <QScrollArea>
 #include "inputoutputmap.h"
 #include "ioplugincache.h"
@@ -800,6 +803,93 @@ void DeskSetup_Test::theSpottersControlsAreSetHere()
         }
         mgr.hide();
     }
+}
+
+void DeskSetup_Test::eachHazardIsGivenItsSpotterHere()
+{
+    DeskSetupPanel panel(m_doc, nullptr, DeskSetupPanel::HazardsOnly);
+    panel.resize(900, 700);
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    QTableWidget *table = panel.spotterTable();
+    QVERIFY(table != nullptr);
+    // No Burst hazard: nothing to give.
+    QVERIFY(!table->isVisible());
+    quint32 address = 100;
+    auto add = [&](const QString &name) {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setAddress(address++);
+        m_doc->addFixture(f);
+        return f;
+    };
+    Fixture *jet = add(QStringLiteral("CO2 jet"));
+    Fixture *flame = add(QStringLiteral("Flame bar 1"));
+    add(QStringLiteral("Hazer USR"));
+    QCoreApplication::processEvents();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    QCOMPARE(k->hazards().count(), 3);
+    QVERIFY(table->isVisible());
+    // The two Bursts, not the hazer; each on this desk's Hazard hold.
+    QCOMPARE(table->rowCount(), 3);
+    QCOMPARE(table->item(0, 0)->text(), QStringLiteral("CO2 jet"));
+    QCOMPARE(table->item(1, 0)->text(), QStringLiteral("Flame bar 1"));
+    // A visible last row says how to add a spotter (UX review).
+    QVERIFY(table->item(2, 0)->text().contains(QStringLiteral("Add a spotter")));
+    QCOMPARE(table->columnSpan(2, 0), 2);
+    auto box = [&](const Fixture *f) {
+        return panel.findChild<QComboBox *>(QStringLiteral("deskSpotter%1").arg(f->id()));
+    };
+    QVERIFY(box(jet) != nullptr && box(flame) != nullptr);
+    QCOMPARE(box(jet)->currentText(), DeskSetupPanel::deskHoldText());
+    // A name typed gives the jet its spotter.
+    box(jet)->setEditText(QStringLiteral("SL pyro"));
+    emit box(jet)->lineEdit()->editingFinished();
+    QCoreApplication::processEvents();
+    QCOMPARE(k->spotterOf(jet->id()), QStringLiteral("SL pyro"));
+    QVERIFY(m_doc->isModified());
+    // Laid out again: every list offers SL pyro now.
+    QTRY_VERIFY(box(flame) != nullptr && box(flame)->findText(QStringLiteral("SL pyro")) >= 0);
+    QCOMPARE(box(jet)->currentText(), QStringLiteral("SL pyro"));
+    box(flame)->setEditText(QStringLiteral("SR pyro"));
+    emit box(flame)->lineEdit()->editingFinished();
+    QCoreApplication::processEvents();
+    QCOMPARE(k->spotters(), QStringList({ QStringLiteral("SL pyro"), QStringLiteral("SR pyro") }));
+    // The Run tab's words: whose phone it is.
+    QCOMPARE(k->holdNameFor(flame->id()), QStringLiteral("the SR pyro phone"));
+
+    const QByteArray env = qgetenv("QLC_SHOT_DIR");
+    if (!env.isEmpty())
+    {
+        const QDir out(QString::fromLocal8Bit(env));
+        QDir().mkpath(out.absolutePath());
+        DeskSetupWindow *w = DeskSetupWindow::open(m_doc, nullptr, true);
+        QVERIFY(w != nullptr);
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            // The window still fits the screen it is on (less a title bar and a dock).
+            QVERIFY2(w->sizeHint().height() <= sz.height() - 100 && w->sizeHint().width() <= sz.width(),
+                     qPrintable(QString("%1x%2 does not fit %3x%4").arg(w->sizeHint().width())
+                                    .arg(w->sizeHint().height()).arg(sz.width()).arg(sz.height())));
+            QCoreApplication::processEvents();
+            // The Hazards tab scrolls in this window: the spotters in view.
+            if (QScrollArea *scroll = w->findChild<QScrollArea *>(QStringLiteral("deskHazardsScroll")))
+                scroll->ensureWidgetVisible(w->panel()->spotterTable());
+            QCoreApplication::processEvents();
+            QVERIFY(w->grab().save(out.absoluteFilePath(
+                QString("desk-setup-spotters-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+        }
+        w->close();
+    }
+
+    // Back to this desk's Hazard hold: the spotter is gone with its last hazard.
+    QTRY_VERIFY(box(flame) != nullptr);
+    box(flame)->setCurrentIndex(0);
+    emit box(flame)->activated(0);
+    QCoreApplication::processEvents();
+    QVERIFY(k->spotterOf(flame->id()).isEmpty());
+    QCOMPARE(k->spotters(), QStringList({ QStringLiteral("SL pyro") }));
 }
 
 QTEST_MAIN(DeskSetup_Test)

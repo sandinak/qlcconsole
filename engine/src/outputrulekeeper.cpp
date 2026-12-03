@@ -22,6 +22,7 @@
 #include <QTimer>
 #include <QThread>
 #include <QHash>
+#include <QMap>
 #include <QSet>
 #include <algorithm>
 
@@ -83,6 +84,9 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
     connect(doc, &Doc::fixtureAdded, this, changed);
     connect(doc, &Doc::fixtureRemoved, this, [this](quint32 id) {
         layHazardNow(id);       // gone now: its id may come back as another fixture
+        // Its spotter goes with it (the id may come back as another fixture).
+        if (!m_clearing && m_spotterOf.contains(id))
+            setSpotterOf(id, QString());
         scheduleRebuild();
     });
     connect(doc, &Doc::fixtureChanged, this, changed);
@@ -131,6 +135,9 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         Function::clearAutoSources();
         startSession();
         m_onAtOpenWhen = defaultOnAtOpenWhen();
+        // Another show's spotters are its own (board Q403 A).
+        m_spotterOf.clear();
+        rebuildSpotterNames();
         m_seenOperate = m_doc->mode() == Doc::Operate;
         scheduleRebuild();
         if (wasStopped)
@@ -182,20 +189,30 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
 
     /* Hazard arming's fire layers (board Q352/Q353, second review): on top
        of the safe hold, each writing only while its gate is open. */
-    m_burstGate.flag = &m_hazardHold;
-    m_burstGate.grant = &m_hazardGrant;
-    m_burstGate.epoch = &m_hazardStep;
-    m_burstGate.deadline = &m_burstDeadline;
     m_runningGate.flag = &m_hazardArmed;
     m_runningGate.grant = &m_hazardGrant;
     m_runningGate.epoch = &m_hazardStep;
-    m_burstLayer.reset(new OutputLayer(doc, Universe::Park, FadeChannel::Override | FadeChannel::PastGM,
-                                       QStringLiteral("Hazard fired by its cue: Burst")));
+    /* A Burst layer per hold (board Q403 A): the Hazard hold's, and each
+       spotter's, each writing only while its own hold is down. A phone's
+       hold also keeps a lease: the output's thread closes it the moment
+       the phone goes quiet. Empty layers cost nothing per frame. */
+    for (int i = 0; i < kHolds; ++i)
+    {
+        HoldLine &h = m_holds[i];
+        h.gate.flag = &h.held;
+        h.gate.grant = &m_hazardGrant;
+        h.gate.epoch = &m_hazardStep;
+        h.gate.deadline = &m_burstDeadline;
+        h.gate.lease = i == 0 ? nullptr : &h.lease;
+        h.layer.reset(new OutputLayer(doc, Universe::Park, FadeChannel::Override | FadeChannel::PastGM,
+                                      i == 0 ? QStringLiteral("Hazard fired by its cue: Burst")
+                                             : QStringLiteral("Hazard fired by its cue: Burst, spotter %1").arg(i)));
+        h.layer->setOnTop(true);
+        h.layer->setGate(&h.gate);
+    }
     m_runningLayer.reset(new OutputLayer(doc, Universe::Park, FadeChannel::Override | FadeChannel::PastGM,
                                          QStringLiteral("Hazard fired by its cue: Running")));
-    m_burstLayer->setOnTop(true);
     m_runningLayer->setOnTop(true);
-    m_burstLayer->setGate(&m_burstGate);
     m_runningLayer->setGate(&m_runningGate);
     /* No time limit on the Hold (board Q402 A, replacing N3's 15 s): it
        counts only when pressed after its standby call (updateHazardCall()),
@@ -208,7 +225,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         connect(st, &ShowTreeController::changed, this, [this]() { scheduleHazardCall(); });
     // This show's own (its InputOutputMap's): another Doc has its own.
     m_fast = doc->inputOutputMap()->hazardFastPath();
-    m_fast->attach(&m_hazardHold, &m_hazardArmed, &m_hazardStep, &m_letGoGen);
+    m_fast->attach(&m_holds[0].held, &m_hazardArmed, &m_hazardStep, &m_holds[0].letGoGen);
     // Every list's every step, whatever moves it.
     foreach (Function *f, doc->functions())
         watchChaser(qobject_cast<Chaser *>(f));
@@ -247,6 +264,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
 
 std::function<void()> OutputRuleKeeper::s_testBetweenHoldReads;
 std::function<void()> OutputRuleKeeper::s_testMidGrant;
+std::function<void()> OutputRuleKeeper::s_testMidRenew;
 
 OutputRuleKeeper::~OutputRuleKeeper()
 {
@@ -368,21 +386,54 @@ void OutputRuleKeeper::saveXML(QXmlStreamWriter *doc) const
 {
     // Only when it differs from a new show's: shows that never touched it
     // save as they always did.
-    if (m_onAtOpenWhen == defaultOnAtOpenWhen())
+    QList<quint32> spotted;
+    for (auto it = m_spotterOf.constBegin(); it != m_spotterOf.constEnd(); ++it)
+        if (m_doc->fixture(it.key()) != nullptr)
+            spotted << it.key();
+    std::sort(spotted.begin(), spotted.end());
+    if (m_onAtOpenWhen == defaultOnAtOpenWhen() && spotted.isEmpty())
         return;
     doc->writeStartElement(KXMLQLCOutputRuleSettings);
-    doc->writeAttribute(KXMLQLCOutputRuleOnAtOpen, m_onAtOpenWhen == OnAtShowOpen
-                                                       ? QStringLiteral("ShowOpen")
-                                                       : QStringLiteral("Operate"));
+    if (m_onAtOpenWhen != defaultOnAtOpenWhen())
+        doc->writeAttribute(KXMLQLCOutputRuleOnAtOpen, m_onAtOpenWhen == OnAtShowOpen
+                                                           ? QStringLiteral("ShowOpen")
+                                                           : QStringLiteral("Operate"));
+    // Board Q403 A: each hazard's spotter.
+    for (quint32 id : std::as_const(spotted))
+    {
+        doc->writeStartElement(QStringLiteral("Spotter"));
+        doc->writeAttribute(QStringLiteral("Fixture"), QString::number(id));
+        doc->writeAttribute(QStringLiteral("Name"), m_spotterOf.value(id));
+        doc->writeEndElement();
+    }
     doc->writeEndElement();
 }
 
 void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
 {
     const QString v = root.attributes().value(KXMLQLCOutputRuleOnAtOpen).toString();
-    root.skipCurrentElement();
+    QHash<quint32, QString> spotters;
+    while (root.readNextStartElement())
+    {
+        if (root.name() == QLatin1String("Spotter"))
+        {
+            bool ok = false;
+            const quint32 id = root.attributes().value(QStringLiteral("Fixture")).toUInt(&ok);
+            const QString name = root.attributes().value(QStringLiteral("Name")).toString().simplified();
+            /* Every one kept, past kMaxSpotters too: such a hazard has no
+               hold and never fires (Show Review says so) -- never this
+               desk's Hazard hold (safety review S3). */
+            if (ok && !name.isEmpty())
+                spotters.insert(id, name);
+        }
+        root.skipCurrentElement();
+    }
     m_onAtOpenWhen = v == QLatin1String("ShowOpen") ? OnAtShowOpen : OnAtOperate;
     pushPolicy();
+    m_spotterOf = spotters;
+    rebuildSpotterNames();
+    // Every show opens disarmed; the hazards read with their holds when laid.
+    scheduleRebuild();
 }
 
 bool OutputRuleKeeper::onAtOpenArmed() const
@@ -1013,6 +1064,7 @@ OutputRuleKeeper::Hazard OutputRuleKeeper::hazardOf(const Fixture *fx) const
     h.channels = fx->channels();
     h.burst = FixtureRest::behaviour(fx) == Fixture::HazardBurstBehaviour;
     h.parked = isParked(fx->id());
+    h.hold = h.burst ? spotterHold(m_spotterOf.value(fx->id())) : 0;
     h.name = fx->name();
     return h;
 }
@@ -1058,7 +1110,7 @@ void OutputRuleKeeper::layHazards()
             const Hazard was = m_hazards.value(it.key());
             changed = was.burst != it.value().burst || was.channels != it.value().channels
                       || was.parked != it.value().parked || was.base != it.value().base
-                      || was.name != it.value().name;
+                      || was.name != it.value().name || was.hold != it.value().hold;
         }
         m_hazards = hazards;
         m_hazardOrder = order;
@@ -1109,7 +1161,7 @@ void OutputRuleKeeper::layHazardNow(quint32 fixtureId)
         {
             const Hazard h = hazardOf(fx);
             changed = !was || old.base != h.base || old.channels != h.channels || old.burst != h.burst
-                      || old.parked != h.parked || old.name != h.name;
+                      || old.parked != h.parked || old.name != h.name || old.hold != h.hold;
             m_hazards.insert(fixtureId, h);
             if (!was)
                 m_hazardOrder << fixtureId;
@@ -1148,7 +1200,8 @@ void OutputRuleKeeper::guessesChanged()
 void OutputRuleKeeper::applyHazards()
 {
     QMutexLocker apply(&m_hazardApplyMutex);
-    QList<OutputLayer::Level> safe, burst, running;
+    QList<OutputLayer::Level> safe, running;
+    QList<OutputLayer::Level> burst[kHolds];
     QSet<quint32> passHeld;
     {
         QMutexLocker locker(&m_hazardMutex);
@@ -1179,7 +1232,7 @@ void OutputRuleKeeper::applyHazards()
                     l.from = uchar(from.at(int(i)));
                     l.fadeMs = ms;
                 }
-                (h.burst ? burst : running) << l;
+                (h.burst ? burst[qBound(0, h.hold, kHolds - 1)] : running) << l;
             }
         }
     }
@@ -1216,18 +1269,24 @@ void OutputRuleKeeper::applyHazards()
        had to take a new fader (a universe added). */
     if (newSafeFader)
     {
-        m_burstLayer->clear();
+        for (HoldLine &h : m_holds)
+        {
+            h.layer->clear();
+            h.last.clear();
+        }
         m_runningLayer->clear();
-        m_lastBurst.clear();
         m_lastRunning.clear();
     }
-    if (burst != m_lastBurst)
+    for (int i = 0; i < kHolds; ++i)
     {
-        if (burst.isEmpty())
-            m_burstLayer->clear();
+        HoldLine &h = m_holds[i];
+        if (burst[i] == h.last)
+            continue;
+        if (burst[i].isEmpty())
+            h.layer->clear();
         else
-            m_burstLayer->set(burst, [](const OutputLayer::Level &) { return true; });
-        m_lastBurst = burst;
+            h.layer->set(burst[i], [](const OutputLayer::Level &) { return true; });
+        h.last = burst[i];
     }
     if (running != m_lastRunning)
     {
@@ -1265,7 +1324,7 @@ QByteArray OutputRuleKeeper::hazardOutput(quint32 fixtureId) const
     if (it == m_hazards.constEnd() || it.value().parked)
         return QByteArray();
     const bool burst = it.value().burst;
-    const FaderGate &gate = burst ? m_burstGate : m_runningGate;
+    const FaderGate &gate = burst ? m_holds[qBound(0, it.value().hold, kHolds - 1)].gate : m_runningGate;
     if (!gate.open())
         return QByteArray();
     const QByteArray v = (burst ? m_burstGrant : m_runningGrant).value(fixtureId);
@@ -1321,8 +1380,316 @@ void OutputRuleKeeper::logHazardOutputs(const QString &why)
 
 void OutputRuleKeeper::setHazardHold(bool down)
 {
-    applyHazardHold(down);
+    applyHazardHold(0, down);
     updateBurstClocks();
+}
+
+bool OutputRuleKeeper::hazardHeld() const
+{
+    for (const HoldLine &h : m_holds)
+        if (h.held.load(std::memory_order_relaxed))
+            return true;
+    return false;
+}
+
+/*****************************************************************************
+ * Spotters (board Q403 A)
+ *****************************************************************************/
+
+QString OutputRuleKeeper::holdName(int hold) const
+{
+    if (hold == kNeverHold)
+        return tr("no hold (past the %1 spotters a show has)").arg(kMaxSpotters);
+    if (hold <= 0 || hold > m_spotterNames.size())
+        return tr("Hazard hold");
+    return tr("the %1 phone").arg(m_spotterNames.at(hold - 1));
+}
+
+QString OutputRuleKeeper::holdNameFor(quint32 fixtureId) const
+{
+    int hold = 0;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        hold = holdOf(fixtureId);
+    }
+    return holdName(hold);
+}
+
+int OutputRuleKeeper::spotterHold(const QString &name) const
+{
+    if (name.isEmpty())
+        return 0;
+    /* A spotter with no hold of its own (past kMaxSpotters, or a name the
+       list lost) answers to none: it never fires -- never this desk's
+       Hazard hold (safety review S3). */
+    const int i = m_spotterNames.indexOf(name);
+    return i < 0 || i >= kMaxSpotters ? kNeverHold : i + 1;
+}
+
+bool OutputRuleKeeper::rebuildSpotterNames()
+{
+    QStringList names;
+    for (const QString &n : std::as_const(m_spotterOf))
+        if (!n.isEmpty() && !names.contains(n))
+            names << n;
+    std::sort(names.begin(), names.end(), [](const QString &a, const QString &b) {
+        return QString::localeAwareCompare(a, b) < 0;
+    });
+    if (names == m_spotterNames)
+        return false;
+    /* The holds are numbered by the names: a list that changed gives each
+       hold to someone else. Each spotter's state follows their name, not
+       the number (safety review S2): one down now -- or held, or still to
+       be let go -- keeps its down and stays to be let go, so the console,
+       not the page, wants the lift and the fresh press. Every press is
+       spent, every gate closed. A name gone takes its state with it. */
+    struct Was { bool down = false; bool letGo = false; };
+    QHash<QString, Was> was;
+    for (int i = 0; i < m_spotterNames.size() && i < kMaxSpotters; ++i)
+    {
+        HoldLine &h = m_holds[i + 1];
+        Was w;
+        w.down = h.down;
+        w.letGo = h.down || h.held.load(std::memory_order_acquire)
+                  || h.needsRelease.load(std::memory_order_relaxed);
+        was.insert(m_spotterNames.at(i), w);
+    }
+    m_spotterNames = names;
+    for (int i = 1; i < kHolds; ++i)
+    {
+        HoldLine &h = m_holds[i];
+        h.held.store(false, std::memory_order_release);
+        h.lease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+        const Was w = i - 1 < names.size() && i <= kMaxSpotters ? was.value(names.at(i - 1)) : Was();
+        h.down = w.down;
+        h.needsRelease.store(w.letGo, std::memory_order_relaxed);
+        h.letGoGen.fetch_add(1, std::memory_order_acq_rel);
+        h.shown = false;
+    }
+    return true;
+}
+
+bool OutputRuleKeeper::setSpotterOf(quint32 fixtureId, const QString &name)
+{
+    const QString n = name.simplified();
+    if (m_spotterOf.value(fixtureId) == n)
+        return true;
+    QHash<quint32, QString> was = m_spotterOf;
+    if (n.isEmpty())
+        m_spotterOf.remove(fixtureId);
+    else
+        m_spotterOf.insert(fixtureId, n);
+    QStringList names, before;
+    for (const QString &v : std::as_const(m_spotterOf))
+        if (!names.contains(v))
+            names << v;
+    for (const QString &v : std::as_const(was))
+        if (!before.contains(v))
+            before << v;
+    /* Refused only when it adds a spotter past the most a show has: a show
+       loaded with more (re-review R2) can always be brought back down. */
+    if (names.size() > kMaxSpotters && names.size() > before.size())
+    {
+        m_spotterOf = was;
+        return false;
+    }
+    /* The holds change hands: nothing a hold let fire stays out, and a
+       hold still down -- on the desk or a phone -- counts only once let
+       go of and pressed again. */
+    disarmHazards(tr("the spotters changed"));
+    rebuildSpotterNames();
+    if (m_doc->loadStatus() != Doc::Loading)
+        m_doc->setModified();
+    layHazards();
+    emitHazardsChanged();
+    return true;
+}
+
+bool OutputRuleKeeper::spotterHasHold(const QString &name) const
+{
+    const int hold = spotterHold(name);
+    return hold != 0 && hold != kNeverHold;
+}
+
+QList<quint32> OutputRuleKeeper::hazardsOfSpotter(const QString &name) const
+{
+    QList<quint32> out;
+    const int hold = spotterHold(name);
+    if (hold == 0 || hold == kNeverHold)
+        return out;
+    QMutexLocker locker(&m_hazardMutex);
+    for (quint32 id : m_hazardOrder)
+        if (m_hazards.value(id).burst && m_hazards.value(id).hold == hold)
+            out << id;
+    return out;
+}
+
+bool OutputRuleKeeper::setSpotterHold(const QString &name, bool down)
+{
+    const int hold = spotterHold(name);
+    if (hold == 0 || hold == kNeverHold)
+        return false;
+    HoldLine &h = m_holds[hold];
+    /* A lease already run out is a lapse, whether or not the main thread
+       has seen it yet: let go first, so no late word revives it. */
+    if (h.down)
+    {
+        const qint64 lease = h.lease.load(std::memory_order_acquire);
+        if (lease <= FaderGate::kLeaseLapsed || FaderGate::nowMs() >= lease)
+            checkLeases();
+    }
+    if (down)
+    {
+        if (h.needsRelease.load(std::memory_order_relaxed))
+            return false;
+        if (h.down)
+        {
+            // A down said again: only the lease, by the renewal's own rule.
+            renewSpotterLease(name);
+            return h.held.load(std::memory_order_acquire);
+        }
+        // A fresh press: the lease first, so the gate never opens without one.
+        h.lease.store(FaderGate::nowMs() + kSpotterLeaseMs, std::memory_order_release);
+        if (m_leaseTimer == nullptr)
+        {
+            m_leaseTimer = new QTimer(this);
+            m_leaseTimer->setInterval(kSpotterBeatMs / 2);
+            connect(m_leaseTimer, &QTimer::timeout, this, &OutputRuleKeeper::checkLeases);
+        }
+        if (!m_leaseTimer->isActive())
+            m_leaseTimer->start();
+    }
+    applyHazardHold(hold, down);
+    if (!down)
+        h.lease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+    updateBurstClocks();
+    return !down || h.held.load(std::memory_order_acquire);
+}
+
+void OutputRuleKeeper::renewSpotterLease(const QString &name)
+{
+    const int hold = spotterHold(name);
+    if (hold == 0 || hold == kNeverHold)
+        return;
+    HoldLine &h = m_holds[hold];
+    if (!h.down)
+        return;
+    /* Only a lease still running is renewed, and only from the very value
+       read (safety review B2): if the output's thread found it run out in
+       between, it latched it lapsed, the exchange fails, and it is a
+       lapse -- never a gate closed and opened again. */
+    qint64 lease = h.lease.load(std::memory_order_acquire);
+    const qint64 now = FaderGate::nowMs();
+    if (lease > FaderGate::kLeaseLapsed && now < lease)
+    {
+        if (s_testMidRenew)
+            s_testMidRenew();
+        if (h.lease.compare_exchange_strong(lease, now + kSpotterLeaseMs, std::memory_order_acq_rel))
+            return;
+    }
+    checkLeases();
+}
+
+bool OutputRuleKeeper::spotterHeld(const QString &name) const
+{
+    const int hold = spotterHold(name);
+    return hold != 0 && m_holds[hold].held.load(std::memory_order_acquire);
+}
+
+bool OutputRuleKeeper::spotterNeedsRelease(const QString &name) const
+{
+    const int hold = spotterHold(name);
+    return hold != 0 && m_holds[hold].needsRelease.load(std::memory_order_acquire);
+}
+
+bool OutputRuleKeeper::holdHeldFor(quint32 fixtureId) const
+{
+    int hold = 0;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        hold = holdOf(fixtureId);
+    }
+    return m_holds[hold].held.load(std::memory_order_acquire);
+}
+
+void OutputRuleKeeper::checkLeases()
+{
+    const qint64 now = FaderGate::nowMs();
+    bool any = false;
+    for (int i = 1; i <= kMaxSpotters; ++i)
+    {
+        HoldLine &h = m_holds[i];
+        if (!h.down)
+            continue;
+        qint64 lease = h.lease.load(std::memory_order_acquire);
+        if (lease > FaderGate::kLeaseLapsed && now < lease)
+        {
+            any = true;
+            continue;
+        }
+        // Latched lapsed here too: no renewal reads a time it could keep.
+        if (lease > FaderGate::kLeaseLapsed)
+            h.lease.compare_exchange_strong(lease, FaderGate::kLeaseLapsed, std::memory_order_acq_rel);
+        /* The phone went quiet (closed, asleep, out of the Wi-Fi): let go
+           -- the output's thread already holds it shut -- and the next
+           press counts only after a let-go from that phone. */
+        const QString who = holdName(i);
+        applyHazardHold(i, false);
+        h.lease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+        h.needsRelease.store(true, std::memory_order_relaxed);
+        const QString line = tr("%1 lost (no word for %2) — let go; lift and press again")
+                                 .arg(who, limitText(uint(kSpotterLeaseMs)));
+        logHazard(line.at(0).toUpper() + line.mid(1));
+        emitHazardsChanged();
+    }
+    if (!any && m_leaseTimer != nullptr)
+        m_leaseTimer->stop();
+    updateBurstClocks();
+}
+
+QList<QPair<QString, QString> > OutputRuleKeeper::cuesFiring(quint32 fixtureId, int max) const
+{
+    QList<QPair<QString, QString> > out;
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    if (st == nullptr || sc == nullptr || max <= 0)
+        return out;
+    QSet<quint32> seen;
+    for (const ShowTree::Production &p : st->productions())
+        for (const ShowTree::CueList &l : p.lists)
+        {
+            if (l.looks || l.isSubCues())
+                continue;
+            Chaser *c = qobject_cast<Chaser *>(m_doc->function(l.chaser));
+            if (c == nullptr)
+                continue;
+            int from = sc->standbyStep(c);
+            if (from < 0)
+                from = c->isRunning() ? c->currentStepIndex() + 1 : 0;
+            for (int step = qMax(0, from); step < c->stepsCount() && out.size() < max; ++step)
+            {
+                const QByteArray v = hazardStepLevels(c->id(), step).value(fixtureId);
+                if (!std::any_of(v.cbegin(), v.cend(), [](char ch) { return ch != 0; }))
+                    continue;
+                const quint32 cueId = st->cueOfStep(l.id, step);
+                const ShowTree::Cue *cue = st->cue(cueId);
+                if (cue == nullptr || seen.contains(cueId))
+                    continue;
+                // A cue that only tracks it on is not a new firing.
+                if (step > 0)
+                {
+                    const QByteArray before = hazardStepLevels(c->id(), step - 1).value(fixtureId);
+                    if (before == v)
+                        continue;
+                }
+                seen.insert(cueId);
+                int index = 0;
+                while (index < l.cues.size() && l.cues.at(index).id != cueId)
+                    ++index;
+                out << qMakePair(index < l.cues.size() ? st->cueNumber(l, index) : QString(), cue->name);
+            }
+        }
+    return out;
 }
 
 uint OutputRuleKeeper::burstLimitMs(quint32 cueId) const
@@ -1343,7 +1710,9 @@ void OutputRuleKeeper::updateBurstClocks()
     if (!m_burstClock.isValid())
         m_burstClock.start();
     const qint64 now = m_burstClock.elapsed();
-    const bool held = m_hazardHold.load(std::memory_order_acquire);
+    bool heldNow[kHolds];
+    for (int i = 0; i < kHolds; ++i)
+        heldNow[i] = m_holds[i].held.load(std::memory_order_acquire);
     struct Up { quint32 id; quint32 cue; qint64 total; };
     QList<Up> ups;
     {
@@ -1352,7 +1721,7 @@ void OutputRuleKeeper::updateBurstClocks()
         {
             HoldState &h = it.value();
             const bool granted = m_burstGrant.contains(it.key());
-            const bool up = held && granted && !h.cut;
+            const bool up = heldNow[holdOf(it.key())] && granted && !h.cut;
             if (up && h.upSince < 0)
                 h.upSince = now;
             else if (!up && h.upSince >= 0)
@@ -1429,50 +1798,56 @@ uint OutputRuleKeeper::hazardCutAtLimit(quint32 fixtureId) const
     return h.cut ? h.cutLimit : 0;
 }
 
-void OutputRuleKeeper::applyHazardHold(bool down)
+void OutputRuleKeeper::applyHazardHold(int hold, bool down)
 {
+    HoldLine &hl = m_holds[hold];
     // Fresh only from up: a hold already down when its call came never counts.
-    const bool fresh = down && !m_holdDown;
-    const bool letGo = !down && m_holdDown;
-    m_holdDown = down;
+    const bool fresh = down && !hl.down;
+    const bool letGo = !down && hl.down;
+    hl.down = down;
     if (!down)
     {
-        m_hazardHoldNeedsRelease.store(false, std::memory_order_relaxed);
-        m_hazardHold.store(false, std::memory_order_release);
+        hl.needsRelease.store(false, std::memory_order_relaxed);
+        hl.held.store(false, std::memory_order_release);
         if (letGo)
-            m_letGoGen.fetch_add(1, std::memory_order_acq_rel);
+            hl.letGoGen.fetch_add(1, std::memory_order_acq_rel);
         if (letGo)
-            holdLetGo();
-        if (!m_holdShown)
+            holdLetGo(hold);
+        if (!hl.shown)
         {
             if (letGo)
                 emitHazardsChanged();
             return;
         }
-        m_holdShown = false;
+        hl.shown = false;
     }
     else
     {
         // A Hold that was down through a disarm counts once let go of.
-        if (m_hazardHoldNeedsRelease.load(std::memory_order_relaxed))
+        if (hl.needsRelease.load(std::memory_order_relaxed))
             return;
         if (fresh)
-            holdPressed();
-        if (m_hazardHold.exchange(true, std::memory_order_acq_rel) && m_holdShown)
+            holdPressed(hold);
+        if (hl.held.exchange(true, std::memory_order_acq_rel) && hl.shown)
             return;
-        m_holdShown = true;
+        hl.shown = true;
     }
-    logHazardOutputs(down ? tr("Hold held") : tr("Hold let go"));
+    if (hold == 0)
+        logHazardOutputs(down ? tr("Hold held") : tr("Hold let go"));
+    else
+        logHazardOutputs(down ? tr("%1 held").arg(holdName(hold)) : tr("%1 let go").arg(holdName(hold)));
     emitHazardsChanged();
 }
 
-void OutputRuleKeeper::holdPressed()
+void OutputRuleKeeper::holdPressed(int hold)
 {
     QStringList ready, resumed;
     {
         QMutexLocker locker(&m_hazardMutex);
         for (quint32 id : std::as_const(m_hazardOrder))
         {
+            if (holdOf(id) != hold)
+                continue;           // another spotter's
             auto it = m_holdStates.find(id);
             if (it == m_holdStates.end())
                 continue;
@@ -1481,19 +1856,20 @@ void OutputRuleKeeper::holdPressed()
             if (st.called && !st.refused && spotterDown(id) && !pressStands(id))
             {
                 m_callCleared.insert(id, st.calledFor);
-                m_callClearedGen.insert(id, m_letGoGen.load(std::memory_order_acquire));
+                m_callClearedGen.insert(id, m_holds[hold].letGoGen.load(std::memory_order_acquire));
                 ready << m_hazards.value(id).name;
             }
         }
         /* Still granted after a let-go: its cue lets the spotter resume
            (a cue that does not cut it at the let-go, holdLetGo()). */
         for (auto it = m_burstGrant.constBegin(); it != m_burstGrant.constEnd(); ++it)
-            resumed << m_hazards.value(it.key()).name;
+            if (holdOf(it.key()) == hold)
+                resumed << m_hazards.value(it.key()).name;
     }
     if (!ready.isEmpty())
     {
-        const QString line = tr("%1 spotter ready: fires with the GO while Hazard hold is held")
-                                 .arg(ready.join(QStringLiteral(", ")));
+        const QString line = tr("%1 spotter ready: fires with the GO while %2 is held")
+                                 .arg(ready.join(QStringLiteral(", ")), holdName(hold));
         logHazard(line);
         logBoard(line);
     }
@@ -1505,7 +1881,7 @@ void OutputRuleKeeper::holdPressed()
     }
 }
 
-void OutputRuleKeeper::holdLetGo()
+void OutputRuleKeeper::holdLetGo(int hold)
 {
     QHash<quint32, quint32> live;          // granted -> the cue of its span
     QHash<quint32, QString> names;
@@ -1513,15 +1889,27 @@ void OutputRuleKeeper::holdLetGo()
         QMutexLocker locker(&m_hazardMutex);
         // A refused call is a plain standby again: the next press counts.
         for (auto it = m_holdStates.begin(); it != m_holdStates.end(); ++it)
-            it.value().refused = false;
-        /* Every press is spent by the let-go (safety re-review N1): READY
-           needs the Hold down since a press made while its call stood. A
-           fresh press while a call stands readies it again (holdPressed());
-           a step already reached keeps its own copy and let-go count. */
-        m_callCleared.clear();
-        m_callClearedGen.clear();
+            if (holdOf(it.key()) == hold)
+                it.value().refused = false;
+        /* Every press of this hold is spent by the let-go (safety re-review
+           N1): READY needs the Hold down since a press made while its call
+           stood. A fresh press while a call stands readies it again
+           (holdPressed()); a step already reached keeps its own copy and
+           let-go count. Another spotter's presses are theirs. */
+        for (auto it = m_callCleared.begin(); it != m_callCleared.end();)
+        {
+            if (holdOf(it.key()) == hold)
+            {
+                m_callClearedGen.remove(it.key());
+                it = m_callCleared.erase(it);
+            }
+            else
+                ++it;
+        }
         for (auto it = m_burstGrant.constBegin(); it != m_burstGrant.constEnd(); ++it)
         {
+            if (holdOf(it.key()) != hold)
+                continue;
             live.insert(it.key(), m_holdStates.value(it.key()).spanCue);
             names.insert(it.key(), m_hazards.value(it.key()).name);
         }
@@ -1556,7 +1944,7 @@ void OutputRuleKeeper::holdLetGo()
     }
     for (const QString &name : std::as_const(resumable))
     {
-        const QString line = tr("%1 cut by its spotter — its cue lets them resume: press Hazard hold again").arg(name);
+        const QString line = tr("%1 cut by its spotter — its cue lets them resume: press %2 again").arg(name, holdName(hold));
         logHazard(line);
         logBoard(line);
     }
@@ -1646,7 +2034,7 @@ bool OutputRuleKeeper::pressStands(quint32 id) const
 {
     auto it = m_callClearedGen.constFind(id);
     return m_callCleared.contains(id) && it != m_callClearedGen.constEnd()
-           && it.value() == m_letGoGen.load(std::memory_order_acquire);
+           && it.value() == m_holds[holdOf(id)].letGoGen.load(std::memory_order_acquire);
 }
 
 bool OutputRuleKeeper::spotterMayResume(quint32 cueId) const
@@ -1764,7 +2152,9 @@ void OutputRuleKeeper::updateHazardCall()
     /* Firing now, or about to from a step just reached held (its grant on
        its way): its span, no call -- a cue that tracks it on keeps it. */
     QSet<quint32> inSpan;
-    const quint32 letGoNow = m_letGoGen.load(std::memory_order_acquire);
+    quint32 letGoNow[kHolds];
+    for (int i = 0; i < kHolds; ++i)
+        letGoNow[i] = m_holds[i].letGoGen.load(std::memory_order_acquire);
     for (auto it = reach.constBegin(); it != reach.constEnd(); ++it)
     {
         const Reach &r = it.value();
@@ -1773,20 +2163,27 @@ void OutputRuleKeeper::updateHazardCall()
             inSpan.unite(r.granted);
             continue;
         }
-        if (!r.held || r.letGo != letGoNow || (r.spanCarry.isEmpty() && r.callCleared.isEmpty()))
+        if (r.spanCarry.isEmpty() && r.callCleared.isEmpty())
             continue;
         const quint32 cue = cueOfStep(it.key(), r.step);
         const QHash<quint32, QByteArray> levels = hazardStepLevels(it.key(), r.step);
         for (auto l = levels.constBegin(); l != levels.constEnd(); ++l)
+        {
+            // Each by its own hold, as the step was reached.
+            const int hold = hazards.value(l.key()).hold;
+            if (!r.held[hold] || r.letGo[hold] != letGoNow[hold])
+                continue;
             if (std::any_of(l.value().cbegin(), l.value().cend(), [](char ch) { return ch != 0; })
                 && (r.spanCarry.contains(l.key())
                     || (r.callCleared.value(l.key(), ShowTree::invalidId()) == cue
-                        && r.callClearedGen.value(l.key()) == r.letGo)))
+                        && r.callClearedGen.value(l.key()) == r.letGo[hold])))
                 inSpan.insert(l.key());
+        }
     }
     const QSet<quint32> ahead = cuesAhead();
     const QSet<quint32> stopped = cuesOfStoppedLists();
-    QStringList standby, refused, moved;
+    QMap<int, QStringList> standby, refused;
+    QStringList moved;
     bool changed = false;
     {
         QMutexLocker locker(&m_hazardMutex);
@@ -1829,7 +2226,7 @@ void OutputRuleKeeper::updateHazardCall()
                 h.calledFor = cue;
                 h.refused = spotterDown(id);
                 m_callCleared.remove(id);
-                (h.refused ? refused : standby) << hazards.value(id).name;
+                (h.refused ? refused : standby)[hazards.value(id).hold] << hazards.value(id).name;
                 changed = true;
             }
             else if (h.called)
@@ -1845,16 +2242,17 @@ void OutputRuleKeeper::updateHazardCall()
             }
         }
     }
-    if (!standby.isEmpty())
+    for (auto it = standby.constBegin(); it != standby.constEnd(); ++it)
     {
-        const QString line = tr("Call: %1 spotter, standby — press and hold Hazard hold").arg(standby.join(QStringLiteral(", ")));
+        const QString line = tr("Call: %1 spotter, standby — press and hold %2")
+                                 .arg(it.value().join(QStringLiteral(", ")), holdName(it.key()));
         logHazard(line);
         logBoard(line);
     }
-    if (!refused.isEmpty())
+    for (auto it = refused.constBegin(); it != refused.constEnd(); ++it)
     {
-        const QString line = tr("Call: %1 spotter — Hazard hold was down before the call — let go and press again")
-                                 .arg(refused.join(QStringLiteral(", ")));
+        const QString line = tr("Call: %1 spotter — %2 was down before the call — let go and press again")
+                                 .arg(it.value().join(QStringLiteral(", ")), holdName(it.key()));
         logHazard(line);
         logBoard(line);
     }
@@ -1888,54 +2286,73 @@ QList<quint32> OutputRuleKeeper::hazardsCalled() const
 
 QString OutputRuleKeeper::hazardCallText(bool compact) const
 {
-    QStringList standby, ready, refused;
-    for (quint32 id : hazardsCalled())
+    /* Each hold's calls said together, the Hazard hold's first, then each
+       spotter's (board Q403 A): "press and hold the SL pyro phone". */
+    QMap<int, QStringList> standby, ready, refused;
+    QHash<int, QStringList> inUse;
     {
-        const Fixture *fx = m_doc->fixture(id);
-        const QString name = fx != nullptr ? fx->name() : tr("A hazard");
-        switch (hazardHoldCall(id))
-        {
-            case CallStandby: standby << name; break;
-            case CallReady: ready << name; break;
-            case CallRefused: refused << name; break;
-            case NoCall: break;
-        }
-    }
-    /* One Hold for every hazard (until a spotter per hazard, board Q403):
-       held down for one in its span, it cannot ready another -- said so,
-       not "let go", which would cut the one firing (safety review S4). */
-    QStringList inUse;
-    {
+        const QList<quint32> called = hazardsCalled();
+        QHash<quint32, HoldCall> calls;
+        for (quint32 id : called)
+            calls.insert(id, hazardHoldCall(id));
         QMutexLocker locker(&m_hazardMutex);
-        if (spotterDown(0))
-            for (quint32 id : m_hazardOrder)
-                if (m_burstGrant.contains(id))
-                    inUse << m_hazards.value(id).name;
+        for (quint32 id : called)
+        {
+            const Fixture *fx = m_doc->fixture(id);
+            const QString name = fx != nullptr ? fx->name() : tr("A hazard");
+            const int hold = holdOf(id);
+            switch (calls.value(id))
+            {
+                case CallStandby: standby[hold] << name; break;
+                case CallReady: ready[hold] << name; break;
+                case CallRefused: refused[hold] << name; break;
+                case NoCall: break;
+            }
+        }
+        /* A hold held down for one hazard in its span cannot ready another
+           of the same hold -- said so, not "let go", which would cut the
+           one firing (safety review S4). Another spotter's is theirs. */
+        for (quint32 id : m_hazardOrder)
+            if (m_burstGrant.contains(id) && m_holds[holdOf(id)].down)
+                inUse[holdOf(id)] << m_hazards.value(id).name;
     }
+    QList<int> holds;
+    for (const QMap<int, QStringList> *m : { &refused, &standby, &ready })
+        for (auto it = m->constBegin(); it != m->constEnd(); ++it)
+            if (!holds.contains(it.key()))
+                holds << it.key();
+    std::sort(holds.begin(), holds.end());
     QStringList parts;
-    if (compact)
+    for (int hold : std::as_const(holds))
     {
-        if (!refused.isEmpty() && !inUse.isEmpty())
-            parts << tr("%1 REFUSED: hold in use").arg(refused.join(QStringLiteral(", ")));
-        else if (!refused.isEmpty())
-            parts << tr("%1 REFUSED: let go, press again").arg(refused.join(QStringLiteral(", ")));
-        if (!standby.isEmpty())
-            parts << tr("Call %1: STANDBY").arg(standby.join(QStringLiteral(", ")));
-        if (!ready.isEmpty())
-            parts << tr("%1 READY").arg(ready.join(QStringLiteral(", ")));
-        return parts.join(QStringLiteral(" · "));
+        const QStringList rf = refused.value(hold), sb = standby.value(hold), rd = ready.value(hold);
+        const QStringList use = inUse.value(hold);
+        const QString what = holdName(hold);
+        const QString lead = what.at(0).toUpper() + what.mid(1);
+        if (compact)
+        {
+            if (!rf.isEmpty() && !use.isEmpty())
+                parts << tr("%1 REFUSED: hold in use").arg(rf.join(QStringLiteral(", ")));
+            else if (!rf.isEmpty())
+                parts << tr("%1 REFUSED: let go, press again").arg(rf.join(QStringLiteral(", ")));
+            if (!sb.isEmpty())
+                parts << tr("Call %1: STANDBY").arg(sb.join(QStringLiteral(", ")));
+            if (!rd.isEmpty())
+                parts << tr("%1 READY").arg(rd.join(QStringLiteral(", ")));
+            continue;
+        }
+        if (!rf.isEmpty() && !use.isEmpty())
+            parts << tr("Call: %1 spotter — %3 is in use for %2: %1 cannot be readied while it is held, "
+                        "so the next GO skips %1")
+                         .arg(rf.join(QStringLiteral(", ")), use.join(QStringLiteral(", ")), lead);
+        else if (!rf.isEmpty())
+            parts << tr("Call: %1 spotter — %2 was down before the call — let go and press again")
+                         .arg(rf.join(QStringLiteral(", ")), what);
+        if (!sb.isEmpty())
+            parts << tr("Call: %1 spotter, standby — press and hold %2").arg(sb.join(QStringLiteral(", ")), what);
+        if (!rd.isEmpty())
+            parts << tr("%1 spotter READY — fires with the GO").arg(rd.join(QStringLiteral(", ")));
     }
-    if (!refused.isEmpty() && !inUse.isEmpty())
-        parts << tr("Call: %1 spotter — Hazard hold is in use for %2: %1 cannot be readied while it is held, "
-                    "so the next GO skips %1")
-                     .arg(refused.join(QStringLiteral(", ")), inUse.join(QStringLiteral(", ")));
-    else if (!refused.isEmpty())
-        parts << tr("Call: %1 spotter — Hazard hold was down before the call — let go and press again")
-                     .arg(refused.join(QStringLiteral(", ")));
-    if (!standby.isEmpty())
-        parts << tr("Call: %1 spotter, standby — press and hold Hazard hold").arg(standby.join(QStringLiteral(", ")));
-    if (!ready.isEmpty())
-        parts << tr("%1 spotter READY — fires with the GO").arg(ready.join(QStringLiteral(", ")));
     return parts.join(QStringLiteral(" · "));
 }
 
@@ -2022,9 +2439,9 @@ QStringList OutputRuleKeeper::hazardChipVariants() const
 
 bool OutputRuleKeeper::hazardResumable(quint32 fixtureId) const
 {
-    if (hazardHeld())
-        return false;
     QMutexLocker locker(&m_hazardMutex);
+    if (m_holds[holdOf(fixtureId)].held.load(std::memory_order_acquire))
+        return false;
     return m_burstGrant.contains(fixtureId);
 }
 
@@ -2071,8 +2488,16 @@ void OutputRuleKeeper::killHazards()
 {
     // The input thread may have closed it all already (HazardFastPath).
     m_hazardArmed.store(false, std::memory_order_release);
-    m_hazardHold.store(false, std::memory_order_release);
-    m_holdShown = false;
+    for (int i = 0; i < kHolds; ++i)
+    {
+        HoldLine &h = m_holds[i];
+        h.held.store(false, std::memory_order_release);
+        h.shown = false;
+        /* A phone keeps saying it is held: its hold, still down, counts
+           only once let go of (the desk's key sends only its changes). */
+        if (i > 0 && h.down)
+            h.needsRelease.store(true, std::memory_order_relaxed);
+    }
     bool any = false;
     {
         QMutexLocker locker(&m_hazardMutex);
@@ -2087,10 +2512,15 @@ void OutputRuleKeeper::killHazards()
 void OutputRuleKeeper::disarmHazards(const QString &why)
 {
     const bool armed = m_hazardArmed.exchange(false, std::memory_order_acq_rel);
-    const bool held = m_hazardHold.exchange(false, std::memory_order_acq_rel) || m_holdShown;
-    // Still down on the device: it must be let go of and pressed again.
-    if (held)
-        m_hazardHoldNeedsRelease.store(true, std::memory_order_relaxed);
+    bool held = false;
+    for (HoldLine &h : m_holds)
+    {
+        const bool was = h.held.exchange(false, std::memory_order_acq_rel) || h.shown;
+        // Still down on the device: it must be let go of and pressed again.
+        if (was)
+            h.needsRelease.store(true, std::memory_order_relaxed);
+        held = held || was;
+    }
     bool granted = false;
     {
         QMutexLocker locker(&m_hazardMutex);
@@ -2108,7 +2538,8 @@ void OutputRuleKeeper::disarmHazards(const QString &why)
     if (thread() != QThread::currentThread())
     {
         QMetaObject::invokeMethod(this, [this, why]() {
-            m_holdShown = false;
+            for (HoldLine &h : m_holds)
+                h.shown = false;
             applyHazards();
             logHazardOutputs(why);
             logHazard(tr("Disarmed: %1").arg(why));
@@ -2116,7 +2547,8 @@ void OutputRuleKeeper::disarmHazards(const QString &why)
         }, Qt::QueuedConnection);
         return;
     }
-    m_holdShown = false;
+    for (HoldLine &h : m_holds)
+        h.shown = false;
     applyHazards();
     logHazardOutputs(why);
     logHazard(tr("Disarmed: %1").arg(why));
@@ -2198,10 +2630,15 @@ void OutputRuleKeeper::shutdownHazards()
     m_chaserConnections.clear();
     // The fire layers' faders closed for good (they point at our gates),
     // then let go of.
-    m_burstLayer->setGate(closedFaderGate());
+    for (HoldLine &h : m_holds)
+    {
+        h.layer->setGate(closedFaderGate());
+        h.layer->clear();
+    }
     m_runningLayer->setGate(closedFaderGate());
-    m_burstLayer->clear();
     m_runningLayer->clear();
+    if (m_leaseTimer != nullptr)
+        m_leaseTimer->stop();
 }
 
 void OutputRuleKeeper::hazardStepReached(Chaser *chaser, int step)
@@ -2213,10 +2650,12 @@ void OutputRuleKeeper::hazardStepReached(Chaser *chaser, int step)
        let-go stores the Hold up before it counts, so one between the two
        reads is either seen as up or counted -- never held with the new
        count. */
-    r.letGo = m_letGoGen.load(std::memory_order_acquire);
+    for (int i = 0; i < kHolds; ++i)
+        r.letGo[i] = m_holds[i].letGoGen.load(std::memory_order_acquire);
     if (s_testBetweenHoldReads)
         s_testBetweenHoldReads();
-    r.held = m_hazardHold.load(std::memory_order_acquire);
+    for (int i = 0; i < kHolds; ++i)
+        r.held[i] = m_holds[i].held.load(std::memory_order_acquire);
     r.armed = m_hazardArmed.load(std::memory_order_acquire);
     r.blind = m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->outputInhibited();
     bool close = false;
@@ -2430,6 +2869,19 @@ QHash<quint32, QByteArray> OutputRuleKeeper::hazardStepLevels(quint32 chaserId, 
 
 void OutputRuleKeeper::grantHazards(quint32 stepped)
 {
+    /* A phone's lease that ran out before this grant is a let-go first
+       (safety review N1): the step counts it, so the log, the Run tab and
+       the phone never say a burst fired that the output keeps shut. */
+    for (int i = 1; i <= kMaxSpotters; ++i)
+        if (m_holds[i].down)
+        {
+            const qint64 lease = m_holds[i].lease.load(std::memory_order_acquire);
+            if (lease <= FaderGate::kLeaseLapsed || FaderGate::nowMs() >= lease)
+            {
+                checkLeases();
+                break;
+            }
+        }
     const quint32 epoch = m_hazardStep.load(std::memory_order_acquire);
     QHash<quint32, Reach> reach;
     QHash<quint32, Hazard> hazards;
@@ -2452,7 +2904,9 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
     QHash<quint32, quint32> burstCue;
     QHash<quint32, QSet<quint32>> grantedBy, reachedSets;
     QHash<quint32, quint32> reachedCues;          // list -> the cue its current step plays
-    const quint32 letGoNow = m_letGoGen.load(std::memory_order_acquire);
+    quint32 letGoNow[kHolds];
+    for (int i = 0; i < kHolds; ++i)
+        letGoNow[i] = m_holds[i].letGoGen.load(std::memory_order_acquire);
     QHash<quint32, QByteArray> burst, running;
     QHash<quint32, uint> runningMs;
     QSet<quint32> granting;
@@ -2499,11 +2953,12 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
                     counted = r.granted.contains(id);
                 else
                 {
-                    letGoSince = r.letGo != letGoNow;
-                    counted = r.held && !letGoSince
+                    // By its own hold (board Q403 A): another spotter's is not it.
+                    letGoSince = r.letGo[h.hold] != letGoNow[h.hold];
+                    counted = r.held[h.hold] && !letGoSince
                               && (r.spanCarry.contains(id)
                                   || (r.callCleared.value(id, ShowTree::invalidId()) == cue
-                                      && r.callClearedGen.value(id) == r.letGo));
+                                      && r.callClearedGen.value(id) == r.letGo[h.hold]));
                 }
             }
             const bool let = run && !r.blind && !h.parked && (h.burst ? counted : r.armed);
@@ -2514,7 +2969,7 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
                     && !r.decided)
                 {
                     skipped << id;
-                    skippedWhy.insert(id, !run ? 2 : h.burst ? (r.held && !letGoSince ? 3 : 0) : 1);
+                    skippedWhy.insert(id, !run ? 2 : h.burst ? (r.held[h.hold] && !letGoSince ? 3 : 0) : 1);
                 }
                 continue;
             }
@@ -2617,8 +3072,8 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
     for (quint32 id : std::as_const(skipped))
         logHazard(skippedWhy.value(id) == 2 ? tr("%1 held: not fired from Run").arg(hazards.value(id).name)
                   : skippedWhy.value(id) == 0 ? tr("%1 skipped: not held").arg(hazards.value(id).name)
-                  : skippedWhy.value(id) == 3 ? tr("%1 skipped: Hazard hold not pressed after its standby call")
-                                                    .arg(hazards.value(id).name)
+                  : skippedWhy.value(id) == 3 ? tr("%1 skipped: %2 not pressed after its standby call")
+                                                    .arg(hazards.value(id).name, holdName(hazards.value(id).hold))
                                               : tr("%1 skipped: not armed").arg(hazards.value(id).name));
     if (stepped != Function::invalidId() && (skipped != m_hazardsSkipped || skippedWhy != m_hazardSkippedBurst))
     {
@@ -2634,22 +3089,26 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
 
 QString OutputRuleKeeper::hazardSkippedText() const
 {
-    QStringList notHeld, notArmed, notRun, notCalled;
+    QStringList notHeld, notArmed, notRun;
+    QMap<QString, QStringList> notCalled;       // by the hold that was not pressed
     for (quint32 id : m_hazardsSkipped)
     {
         const Fixture *fx = m_doc->fixture(id);
         const QString name = fx != nullptr ? fx->name() : tr("A hazard");
         const int why = m_hazardSkippedBurst.value(id);
-        (why == 2 ? notRun : why == 0 ? notHeld : why == 3 ? notCalled : notArmed) << name;
+        if (why == 3)
+            notCalled[holdNameFor(id)] << name;
+        else
+            (why == 2 ? notRun : why == 0 ? notHeld : notArmed) << name;
     }
     QStringList parts;
     if (!notRun.isEmpty())
         parts << tr("%1 held — fire it from Run").arg(notRun.join(QStringLiteral(", ")));
     if (!notHeld.isEmpty())
         parts << tr("%1 skipped — not held").arg(notHeld.join(QStringLiteral(", ")));
-    if (!notCalled.isEmpty())
-        parts << tr("%1 skipped — Hazard hold not pressed after its standby call")
-                     .arg(notCalled.join(QStringLiteral(", ")));
+    for (auto it = notCalled.constBegin(); it != notCalled.constEnd(); ++it)
+        parts << tr("%1 skipped — %2 not pressed after its standby call")
+                     .arg(it.value().join(QStringLiteral(", ")), it.key());
     if (!notArmed.isEmpty())
         parts << tr("%1 skipped — not armed").arg(notArmed.join(QStringLiteral(", ")));
     return parts.join(QStringLiteral(" · "));

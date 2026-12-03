@@ -41,6 +41,7 @@ else()
         webaccess.cpp webaccess.h
         webaccessrun.cpp webaccessrun.h webaccessrunpage.cpp
         webaccessfocus.cpp webaccessfocus.h webaccessfocuspage.cpp
+        webaccessspotter.cpp webaccessspotter.h webaccessspotterpage.cpp
         webaccessgamepad.cpp webaccessgamepad.h
         webaccesscontroller.cpp webaccesscontroller.h
     )

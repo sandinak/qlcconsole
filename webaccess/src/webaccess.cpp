@@ -44,6 +44,7 @@
 #include "vcxypad.h"
 #include "chaser.h"
 #include "webaccessrun.h"
+#include "webaccessspotter.h"
 #include "webaccessfocus.h"
 #include "doc.h"
 #include "grandmaster.h"
@@ -65,6 +66,8 @@ WebAccess::WebAccess(Doc *doc, VirtualConsole *vcInstance, SimpleDesk *sdInstanc
     connect(m_run, &WebAccessRun::stateChanged, this, &WebAccess::slotRunState);
     m_focus = new WebAccessFocus(m_doc, m_run, this);
     connect(m_focus, &WebAccessFocus::stateChanged, this, &WebAccess::slotFocusState);
+    m_spotter = new WebAccessSpotter(m_doc, this);
+    connect(m_spotter, &WebAccessSpotter::stateChanged, this, &WebAccess::slotSpotterState);
 }
 
 WebAccess::~WebAccess()
@@ -88,6 +91,15 @@ void WebAccess::slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp)
             sendForbidden(resp, tr("Log in to use the Run page."));
         else
             sendHtmlResponse(resp, WebAccessRun::html());
+        return;
+    }
+    // A spotter's phone (board Q403 A): the same rules as the Run page
+    if (req->url().path() == QLatin1String("/spotter") && req->method() == QHttpRequest::HTTP_GET)
+    {
+        if (!permits(&user, LOGGED_IN_LEVEL))
+            sendForbidden(resp, tr("Log in to use the spotter page."));
+        else
+            sendHtmlResponse(resp, WebAccessSpotter::html());
         return;
     }
     // The focus remote (Steam Deck, phone): the same rules as the Run page
@@ -194,6 +206,11 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
     if (cmdList[0] == "QLC+FOCUS")
     {
         handleFocusCommand(conn, user, cmdList);
+        return;
+    }
+    if (cmdList[0] == "QLC+SPOT")
+    {
+        handleSpotterCommand(conn, user, cmdList);
         return;
     }
     if (handleCommonWebSocketCommand(conn, user, cmdList, "[webaccess]", false))
@@ -690,6 +707,8 @@ void WebAccess::slotHandleWebSocketClose(QHttpConnection *conn)
 
     m_webSocketsList.removeOne(conn);
     m_runUnlocked.remove(conn);
+    // A spotter's page gone: its hold let go at once (board Q403 A).
+    m_spotter->removeClient(conn);
     if (m_runClients.remove(conn))
         m_run->setClients(m_runClients.count());
     if (m_focusClients.remove(conn))
@@ -720,6 +739,7 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
         {
             case WebAccessRun::PinOk:
                 m_runUnlocked.insert(conn);
+                m_spotter->setUnlocked(conn);
                 conn->webSocketWrite(QStringLiteral("RUN|pin|ok"));
                 break;
             case WebAccessRun::PinBad:
@@ -905,6 +925,57 @@ void WebAccess::handleFocusCommand(QHttpConnection *conn, WebAccessUser *user, c
         case WebAccessRun::Unknown:     return;
     }
     conn->webSocketWrite(QStringLiteral("FOCUS|ack|%1|%2").arg(what, answer));
+}
+
+void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user, const QStringList &cmdList)
+{
+    // As the Run page: with accounts, one that may press VC buttons.
+    if (cmdList.count() < 2 || !permits(user, LOGGED_IN_LEVEL))
+        return;
+    if (m_auth != nullptr && !permits(user, VC_ONLY_LEVEL))
+        return;
+    const QString what = cmdList.at(1);
+    if (what == QLatin1String("hello"))
+    {
+        m_spotter->addClient(conn);
+        return;
+    }
+    if (what == QLatin1String("pick"))
+    {
+        // A spotter's name may hold a '|': the rest of the message is it.
+        m_spotter->pick(conn, cmdList.mid(2).join(QLatin1Char('|')).simplified());
+        return;
+    }
+    if (what == QLatin1String("beat"))
+    {
+        m_spotter->beat(conn, cmdList.value(2) == QLatin1String("1"));
+        // The page's own link check: no word back for a while is NO LINK.
+        conn->webSocketWrite(QStringLiteral("SPOT|alive"));
+        return;
+    }
+    if (what != QLatin1String("hold"))
+        return;
+    QString answer;
+    switch (m_spotter->hold(conn, cmdList.value(2) == QLatin1String("1")))
+    {
+        case WebAccessSpotter::Done:          answer = QStringLiteral("ok"); break;
+        case WebAccessSpotter::NoSpotter:     answer = QStringLiteral("nospotter"); break;
+        case WebAccessSpotter::HeldElsewhere: answer = QStringLiteral("elsewhere"); break;
+        case WebAccessSpotter::NeedsRelease:  answer = QStringLiteral("release"); break;
+        case WebAccessSpotter::NeedPin:       answer = QStringLiteral("needpin"); break;
+    }
+    conn->webSocketWrite(QStringLiteral("SPOT|ack|%1").arg(answer));
+}
+
+void WebAccess::slotSpotterState(const void *client, const QByteArray &json)
+{
+    // Only to a connection still open (a page closed meanwhile is gone).
+    for (QHttpConnection *conn : std::as_const(m_webSocketsList))
+        if (conn == client)
+        {
+            conn->webSocketWrite(QStringLiteral("SPOT|state|") + QString::fromUtf8(json));
+            return;
+        }
 }
 
 void WebAccess::slotFocusState(const QByteArray &json)

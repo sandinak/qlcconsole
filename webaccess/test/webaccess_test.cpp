@@ -45,6 +45,7 @@
 #include "webaccessbase.h"
 #include "webaccesscontroller.h"
 #include "webaccessrun.h"
+#include "webaccessspotter.h"
 #include "mastertimer.h"
 #include "webaccessauth.h"
 #if defined(Q_OS_LINUX)
@@ -2262,6 +2263,250 @@ QJsonObject newestFocusState(const QStringList &h)
             return QJsonDocument::fromJson(h.at(i).mid(12).toUtf8()).object();
     return QJsonObject();
 }
+}
+
+void WebAccess_Test::theSpotterPageIsServed()
+{
+    startWeb(false);
+    const QByteArray reply = http("GET /spotter HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    QVERIFY2(reply.startsWith("HTTP/1.1 200"), reply.left(40).constData());
+    QVERIFY(reply.contains("QLC+SPOT|hello"));
+    QVERIFY(reply.contains("QLC+SPOT|beat|"));
+    QVERIFY(reply.contains("width=device-width"));
+    QVERIFY(reply.contains(">HOLD</button>"));
+    // names go in as text, never as markup
+    QVERIFY(!reply.contains("innerHTML"));
+}
+
+void WebAccess_Test::aSpottersPhoneHoldsAndLetsGo()
+{
+    // A CO2 jet (guessed a Burst hazard) fired by the second cue.
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setUniverse(0);
+    jet->setAddress(20);
+    QVERIFY(m_doc->addFixture(jet));
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("CO2 jet"));
+    m_doc->addFixtureGroup(g);
+    g->assignFixture(jet->id());
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    full->setName(QStringLiteral("Full"));
+    full->setValue(255);
+    m_doc->addPalette(full);
+    runShow();
+    ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList list = st->productions().first().lists.first();
+    ShowTree::Target t;
+    t.groups << g->id();
+    QVERIFY(st->setTargetLook(list.cues.at(1).id, t, st->lookForPalette(full->id())));
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    QVERIFY(k->isBurstHazard(jet->id()));
+    QVERIFY(k->setSpotterOf(jet->id(), QStringLiteral("SL pyro")));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    startWeb(false);
+
+    QStringList heard, heard2;
+    // The last state a page heard (an ack may come after it).
+    auto state = [](const QStringList &h) {
+        for (int i = h.size() - 1; i >= 0; --i)
+            if (h.at(i).startsWith(QLatin1String("SPOT|state|")))
+                return h.at(i);
+        return QString();
+    };
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|state|")));
+    QVERIFY2(state(heard).contains(QStringLiteral("\"spotters\":[\"SL pyro\"]")), qPrintable(state(heard)));
+    QVERIFY(state(heard).contains(QStringLiteral("\"known\":false")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":true")));
+    QVERIFY2(state(heard).contains(QStringLiteral("\"pin\":true")), qPrintable(state(heard)));
+    // The next cue that fires the jet, by number and name.
+    QVERIFY2(state(heard).contains(QStringLiteral("\"name\":\"Verse\"")), qPrintable(state(heard)));
+
+    // Before the PIN: no hold.
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|ack|needpin")));
+    QVERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"mine\":true")));
+
+    // A second phone on the same spotter only watches.
+    QWebSocket *other = runPage(&heard2);
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    other->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
+    QTRY_VERIFY(heardAn(heard2, QStringLiteral("RUN|pin|ok")));
+    QTRY_VERIFY(state(heard2).contains(QStringLiteral("\"elsewhere\":true")));
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(heardAn(heard2, QStringLiteral("SPOT|ack|elsewhere")));
+    // ... and its up, or its beat saying up, lets nothing go.
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|beat|0"));
+    QTest::qWait(200);
+    QVERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
+
+    // The holder's beats keep it past a lease; its up lets go.
+    for (int i = 0; i < 6; ++i)
+    {
+        ws->sendTextMessage(QStringLiteral("QLC+SPOT|beat|1"));
+        QTest::qWait(OutputRuleKeeper::kSpotterLeaseMs / 3);
+    }
+    QVERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+    QTRY_VERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
+    // Held again, then the page closed: let go at once.
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
+    dropPage(ws);
+    QTRY_VERIFY_WITH_TIMEOUT(!k->spotterHeld(QStringLiteral("SL pyro")), OutputRuleKeeper::kSpotterLeaseMs / 2);
+    // The other phone may hold now.
+    heard2.clear();
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(heardAn(heard2, QStringLiteral("SPOT|ack|ok")));
+    QVERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
+    // A phone that stops beating lets go when its lease runs out.
+    QTRY_VERIFY_WITH_TIMEOUT(!k->spotterHeld(QStringLiteral("SL pyro")), OutputRuleKeeper::kSpotterLeaseMs * 3);
+    QVERIFY(k->spotterNeedsRelease(QStringLiteral("SL pyro")));
+    QTRY_VERIFY(state(heard2).contains(QStringLiteral("\"release\":true")));
+    dropPage(other);
+}
+
+void WebAccess_Test::aSpotterPhoneIsCheapAndKeptHonest()
+{
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setUniverse(0);
+    jet->setAddress(20);
+    QVERIFY(m_doc->addFixture(jet));
+    runShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    QVERIFY(k->setSpotterOf(jet->id(), QStringLiteral("SL pyro")));
+    QVERIFY(k->setSpotterOf(5001, QStringLiteral("SR pyro")));
+    startWeb(false);
+    auto state = [](const QStringList &h) {
+        for (int i = h.size() - 1; i >= 0; --i)
+            if (h.at(i).startsWith(QLatin1String("SPOT|state|")))
+                return h.at(i);
+        return QString();
+    };
+    QStringList heard, heard2;
+    QWebSocket *ws = runPage(&heard);
+    QWebSocket *other = runPage(&heard2);
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":true")));
+    QTRY_VERIFY(state(heard2).contains(QStringLiteral("\"known\":true")));
+
+    // S1: a second of polls with nothing moving works out no cue again.
+    const int before = m_web->m_spotter->cueLookups();
+    QTest::qWait(1200);
+    QCOMPARE(m_web->m_spotter->cueLookups(), before);
+    // The show moves (a GO): worked out again, once.
+    m_doc->showControl()->setMainCueList(qobject_cast<Chaser *>(
+        m_doc->function(m_doc->showTree()->productions().first().lists.first().chaser))->id());
+    emit m_doc->showControl()->commandHandled(QStringLiteral("go"), true);
+    QTRY_VERIFY(m_web->m_spotter->cueLookups() > before);
+
+    // S4e: the holder goes quiet; the other phone's beats keep nothing.
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
+    for (int i = 0; i < 8; ++i)
+    {
+        other->sendTextMessage(QStringLiteral("QLC+SPOT|beat|1"));
+        QTest::qWait(OutputRuleKeeper::kSpotterLeaseMs / 4);
+    }
+    QTRY_VERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+    QTRY_VERIFY(!k->spotterNeedsRelease(QStringLiteral("SL pyro")));
+
+    // N5: a PIN set while a phone holds: the hold let go, the phone locked.
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
+    QTRY_VERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"pin\":true")));
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|ack|needpin")));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|2468"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
+
+    // S2: a change of spotters while a press is on its way: not a fresh one.
+    QVERIFY(k->setSpotterOf(5002, QStringLiteral("AA pyro")));
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|ack|release")));
+    QVERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
+    // The lift, then a press: held.
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+    dropPage(ws);
+    dropPage(other);
+}
+
+void WebAccess_Test::aReopenedShowWantsEachPhoneLifted()
+{
+    auto addJet = [this]() {
+        Fixture *jet = new Fixture(m_doc);
+        jet->setName(QStringLiteral("CO2 jet"));
+        jet->setChannels(1);
+        jet->setUniverse(0);
+        jet->setAddress(20);
+        m_doc->addFixture(jet);
+        OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+        k->rebuild();
+        k->setSpotterOf(jet->id(), QStringLiteral("SL pyro"));
+        return jet;
+    };
+    addJet();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    startWeb(false);
+    QStringList heard, heard2;
+    QWebSocket *ws = runPage(&heard);
+    QWebSocket *other = runPage(&heard2);
+    for (QWebSocket *w : { ws, other })
+    {
+        w->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+        w->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
+    }
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
+    // The show opened again, the same spotter: all in one turn of the loop.
+    m_doc->clearContents();
+    addJet();
+    QCOMPARE(k->spotters(), QStringList{ QStringLiteral("SL pyro") });
+    QVERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
+    // The holder's press in flight: refused until it lifts.
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|ack|")));
+    QVERIFY2(heardAn(heard, QStringLiteral("SPOT|ack|release")), qPrintable(heard.join('\n')));
+    QVERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
+    // The other phone is not stuck on "held elsewhere": a lift, a press, held.
+    heard2.clear();
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(heardAn(heard2, QStringLiteral("SPOT|ack|")));
+    QVERIFY2(!heardAn(heard2, QStringLiteral("SPOT|ack|elsewhere")), qPrintable(heard2.join('\n')));
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
+    other->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+    dropPage(ws);
+    dropPage(other);
 }
 
 void WebAccess_Test::theFocusPageIsServed()

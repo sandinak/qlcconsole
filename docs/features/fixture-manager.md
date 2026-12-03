@@ -1037,7 +1037,7 @@ type.
 | **Machinery** | a curtain, a drape, a turntable, a winch, a flown piece | only a run: **GO**, **Back** or a jump, in Design or Operate | freezes it where it is until the next GO |
 | **One-shot** | a kabuki drop, a dropping scrim | as Machinery; **Back never fires it again** — dropped stays dropped | holds its state |
 | **Switch** | a relay, house or work lights on when not in use | as Machinery | holds its state |
-| **Hazard — Burst** | flame, CO₂ jets, confetti, cannons, sparkulars, pyro | only a run, and only **while the spotter holds Hazard hold** | off at once, disarmed |
+| **Hazard — Burst** | flame, CO₂ jets, confetti, cannons, sparkulars, pyro | only a run, and only **while its spotter holds** (Hazard hold, or their phone) | off at once, disarmed |
 | **Hazard — Running** | fog, haze, a Class 3R, 3B or 4 laser | only a run, once **the spotter has armed it**, until their **Hazard kill** | off at once, disarmed |
 
 A hazard is never fired by an edit, a preview, Locate, a Virtual Console
@@ -1195,10 +1195,15 @@ picked in **Behaves as**:
     **Fade and stop**, **Stop ALL**, **Hazard kill**, the emergency stop
     and every disarm clear it: the spotter lets go and presses again after
     the next call.
-  - **One Hazard hold for every hazard** (a spotter per hazard is to
-    come). While it is held for one hazard in its cue, another hazard the
-    next cue calls cannot be readied: its call says **Hazard hold is in
-    use for CO2 jet**, and the next GO skips it while the Hold is held.
+  - **A spotter per hazard.** Give a Burst hazard its own spotter
+    ([Spotters on phones](#spotters-on-phones)) and it answers only to
+    that spotter's hold: every rule here — the call, REFUSED, the span,
+    the cut — is that hold's own, and a cue that fires two hazards of two
+    spotters fires each only while its own spotter holds. Hazards left on
+    this desk's **Hazard hold** share it: while it is held for one hazard
+    in its cue, another the next cue calls cannot be readied — its call
+    says **Hazard hold is in use for CO2 jet**, and the next GO skips it
+    while the Hold is held.
   - A cue reached while the Hold is up **skips** it — **CO2 jet skipped
     — not held** — and a Hold that comes after fires nothing in that cue.
 - **Hazard — Running** (fog, haze, Class 3R/3B/4 lasers): **Hazard arm**
@@ -1287,7 +1292,10 @@ it about a second and letting go**; the others with a press. Limits:
 - the Hold and the Arm only on a device plugged into this computer (USB,
   a MIDI cable): an input over the network or the air (OSC, Art-Net,
   sACN, the web, an ENTTEC Wing, a CoreMIDI network session, Bluetooth
-  MIDI) never says it was lost. The Kill may be anything;
+  MIDI) never says it was lost. A spotter's phone is the one network
+  hold, because it says it is still there four times a second and lets
+  go when it stops ([Spotters on phones](#spotters-on-phones)). The Kill
+  may be anything;
 - the Hold must be a **momentary button**: a fader, knob or encoder, a
   tap too short, or a latching / toggle button (one that does not let go
   when the hand does) is refused.
@@ -1296,7 +1304,106 @@ They may share a device with the operator's GO, but the setup says so: a
 device of the spotter's own, away from the operator's hands, is better.
 Hazard kill works even while a Learn or Identify is open. Show Review
 warns when cues fire hazards and no Hazard kill is set. One set for the
-show; a hold per group of hazards is not there yet.
+show; a hold per hazard, or per group of hazards, is a spotter's phone
+(below).
+
+### Spotters on phones
+
+Each Burst hazard can have **its own spotter**, holding from **their
+phone** over the show Wi-Fi. On the **Hazards** tab (Connections ▸
+Control surfaces, or the Desk Set-Up window), under **Spotters — one per
+hazard**, each Burst hazard has a **Spotter** box: leave it on **Hazard
+hold (this desk)**, or type a name (**SL pyro**) to give it a spotter;
+give several hazards the same name for one spotter who holds them all (a
+group). The names are saved with the show, up to 15 spotters. Changing
+them disarms every hazard and lets every hold go: a spotter presses
+again afterwards.
+
+The spotter opens **this computer's address/spotter** on their phone
+(web access on, as for the Run page; the show's PIN when it has one),
+picks their name, and sees:
+
+- **The call** for their own hazards, large: **STANDBY** (amber), **READY**
+  (green), **GO** (red, firing now), **REFUSED**, **CUT**, with the words
+  to act on (**Standby CO2 jet — press and hold**);
+- each of their hazards with the **next cues that fire it**;
+- the **HOLD** button: touched is held, lifted is let go. A finger sliding
+  off it, the phone locked, another app, the page closed, the phone off
+  the Wi-Fi: let go. Idle it is outlined (amber on STANDBY, green on
+  READY); it says **NO LINK**, **HELD ELSEWHERE** or **LOCKED** (the PIN)
+  when a touch would do nothing.
+- **NO LINK — NOT HOLDING**, across the top, whenever the page has not
+  heard the console for a second and a half (the console answers every
+  heartbeat): the phone is not holding, whatever the finger does.
+- **Change** (pick another name) is refused while holding or while a
+  hazard fires.
+
+**Fail-safe.** A phone's hold is only a permission to fire, never a
+fire. The page says it is still there four times a second; when it has
+not for **1 second**, the output lets go by itself — even if the app is
+busy — and the console says **The SL pyro phone lost … lift and press
+again**: the spotter lifts their finger and presses again (a late word
+from the phone never brings it back). One phone holds a spotter at a
+time: a second phone on the same spotter only watches (**Held on another
+phone**). The call, REFUSED (held before the call), the span, **Spotter
+may resume** and the Burst limit work for each spotter exactly as for
+the Hazard hold. Hazards left on this desk's Hazard hold keep working as
+they did, with the desk's button. Show Review warns when a spotter's
+phone holds a hazard and the show has no PIN (anyone on the Wi-Fi could
+hold it): give the show a PIN in Show Settings. Changing the PIN locks
+every phone again and lets its hold go. A changed spotter list, Kill, the
+emergency stop and every disarm want each phone lifted before its next
+press counts: after a spotter is added, renamed or removed, or the show
+opened again, a spotter's first press is refused (**Let go: lift your
+finger, then press again**) and the second holds. A show loaded with more than 15 spotters (hand-edited, or
+from a later version): the hazards past the 15th have no hold and never
+fire — Show Review says so (FIX-22) — never this desk's Hazard hold. A
+show with spotters opened in a qlcconsole older than 0.5.3 has no
+spotters: its hazards go back to that computer's Hazard hold.
+
+**Set it up and check it** (two phones on the show Wi-Fi; the test show
+`test-workspaces/hazard-arming.qlcc` with a second Burst hazard, *Flame
+left*, added to the CO₂ cue; never Art-Net 0:0:0):
+
+1. Choose **File ▸ Open…**, pick `hazard-arming.qlcc`, press **Open**. In
+   **Show Settings**, tick **Web access** and give the show a PIN, 2468.
+2. Choose **Connections ▸ Devices ▸ Show control &amp; sync ▸ Control
+   surfaces**, click the **Hazards** tab. Expected: under **Spotters — one
+   per hazard**, a row for *CO2 jet* and one for *Flame left*, each
+   saying **Hazard hold (this desk)**; no row for the hazer.
+3. Click the *CO2 jet* row's box, type **SL pyro**, press Return. Click
+   the *Flame left* box, type **SR pyro**, press Return. Expected: each
+   row names its spotter; each box lists both names.
+4. On phone 1 open this computer's address with `:9999/spotter` after it
+   (the Run page's address, ending in /spotter). Expected: a
+   PIN screen. Type 2468, tap **Unlock**, tap **SL pyro**. Expected: the
+   page says *SL pyro*, **NO CALL**, and lists *CO2 jet* with its next
+   cue. On phone 2 do the same and tap **SR pyro**.
+5. Switch to Operate. On the Run tab press GO to the cue before the
+   CO₂ cue. Expected: both phones show **STANDBY** amber; the Run tab's
+   Hazards box says **press and hold the SL pyro phone** and **… the SR
+   pyro phone**.
+6. Hold phone 1's **HOLD** button only. Expected: phone 1 shows **READY**
+   green; phone 2 still **STANDBY**. Press GO. Expected: the CO₂ jet's
+   DMX goes up (phone 1 shows **GO** red); the flame stays at 0 and the
+   footer says *Flame left skipped — not held*.
+7. Lift phone 1's finger. Expected: the jet drops at once; phone 1 shows
+   **CUT**.
+8. GO back to the cue before. Hold both phones' buttons, then GO.
+   Expected: both fire. Lift phone 2's finger only. Expected: the flame
+   drops, the jet stays out.
+9. With phone 1 still holding, turn its Wi-Fi off. Expected: within
+   about a second the jet drops; the footer chip's log says *The SL pyro
+   phone lost*. Turn the Wi-Fi back on: the page reconnects showing
+   **HOLD**, not holding, and asks to lift and press again.
+10. Hold phone 1's button, then lock the phone (or switch to another
+    app). Expected: the jet drops at once.
+11. Open the SL pyro page on phone 2 too and hold phone 1's button.
+    Expected: phone 2's button is greyed, *Held on another phone*.
+12. Open **Show Review**. Expected: no FIX-22 error for *CO2 jet* or
+    *Flame left*. Clear the show PIN in Show Settings and review again.
+    Expected: a FIX-22 warning that they are held from a spotter's phone
+    with no PIN.
 
 **Set it up on a real board** (a FaderPort 2, a PMJ Black 1, an APC40 or
 APC64 — any MIDI button box):

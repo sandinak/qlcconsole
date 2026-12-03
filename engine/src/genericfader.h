@@ -63,6 +63,15 @@ struct FaderGate
      *  std::chrono::steady_clock (-1: no deadline) -- a Burst limit holds
      *  on the output's own thread, however busy the main thread is. */
     const std::atomic<qint64> *deadline = nullptr;
+    /** Board Q403 A: a spotter's phone keeps its hold alive with a
+     *  heartbeat -- open only until this time (ms of steady_clock); 0 or
+     *  less is no lease, closed. So a phone gone quiet lets go on the
+     *  output's own thread, however busy the main thread is. The first
+     *  read that finds it run out latches it at kLeaseLapsed (safety
+     *  review B2): a renewal that read the old time can no longer
+     *  compare-exchange it open again. */
+    std::atomic<qint64> *lease = nullptr;
+    static constexpr qint64 kLeaseLapsed = 0;
     /** Monotonic ms (steady_clock), any thread (genericfader.cpp: no std
      *  header here, tests include this under #define private public) */
     static qint64 nowMs();
@@ -76,6 +85,20 @@ struct FaderGate
             const qint64 d = deadline->load(std::memory_order_acquire);
             if (d >= 0 && nowMs() >= d)
                 return false;
+        }
+        if (lease != nullptr)
+        {
+            /* Read after the flag: a let-go stores the flag down, then the
+               lease closed (never "none = open", safety review B1), so a
+               stale "held" read before a let-go still finds it closed. */
+            qint64 d = lease->load(std::memory_order_acquire);
+            if (d <= kLeaseLapsed)
+                return false;
+            if (nowMs() >= d)
+            {
+                lease->compare_exchange_strong(d, kLeaseLapsed, std::memory_order_acq_rel);
+                return false;
+            }
         }
         return true;
     }

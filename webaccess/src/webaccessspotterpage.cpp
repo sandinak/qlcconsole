@@ -1,0 +1,194 @@
+/*
+  Q Light Controller Plus - qlcconsole
+  webaccessspotterpage.cpp
+
+  The spotter's phone page (board Q403 A): one self-contained document,
+  served at /spotter. Phone first. Every name from the show goes in with
+  textContent, never as HTML.
+
+  The hold button: a touch (or mouse) down is HELD, its lift, cancel or a
+  finger sliding off is LET GO. The page says it is still there every
+  beat; hidden, closed, or with its socket gone it lets go at once and the
+  console lets go too when the beats stop (the lease).
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#include "webaccessspotter.h"
+
+static const char kPage[] = R"HTML(<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#101214">
+<title>qlcconsole Spotter</title>
+<style>
+:root{--bg:#101214;--card:#1b1f23;--fg:#eceff1;--dim:#8d99a3;--go:#2e9e4f;--go2:#38c161;--warn:#e0a21b;--stop:#c0392b;--line:#2b3238;--cut:#607d8b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:18px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{display:flex;flex-direction:column;min-height:100dvh;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
+#who{flex:1;min-width:0;font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dot{width:12px;height:12px;border-radius:50%;background:var(--stop);flex:0 0 12px}
+#dot.on{background:var(--go2)}
+.chip{font-size:13px;font-weight:700;letter-spacing:.06em;padding:3px 9px;border-radius:99px;background:var(--line);color:var(--dim)}
+.chip.live{background:#c62828;color:#fff}
+#change{font:inherit;font-size:15px;color:var(--dim);background:none;border:0;text-decoration:underline;padding:4px}
+#pick{display:none;flex-direction:column;gap:12px;padding-top:8px}
+#pick p{margin:4px 0;color:var(--dim)}
+#names{display:flex;flex-direction:column;gap:12px}
+#pick button{font:inherit;font-size:22px;font-weight:700;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:16px;min-height:64px;width:100%}
+#main{display:none;flex:1;flex-direction:column}
+#call{border-radius:16px;padding:14px 16px;margin:4px 0 10px;background:var(--card);border:1px solid var(--line)}
+#call b{display:block;font-size:46px;line-height:1.05;letter-spacing:.04em}
+#say{font-size:18px;margin-top:4px;overflow-wrap:anywhere}
+#call.STANDBY{background:#3a2c05;border-color:var(--warn)}#call.STANDBY b{color:var(--warn)}
+#call.READY{background:#10301b;border-color:var(--go2)}#call.READY b{color:var(--go2)}
+#call.GO{background:#5c1010;border-color:#ff5252}#call.GO b{color:#fff}
+#call.REFUSED{background:#3d1212;border-color:var(--stop)}#call.REFUSED b{color:#ff8a80}
+#call.CUT{border-color:#90a4ae}#call.CUT b{color:#eceff1}
+ul{list-style:none;margin:0 0 10px;padding:0}
+li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:6px}
+li .n{font-weight:700}
+li .s{float:right;font-size:14px;font-weight:700;letter-spacing:.06em;color:var(--dim)}
+li .c{display:block;font-size:15px;color:var(--dim)}
+#hold{margin-top:auto;margin-bottom:14px;min-height:38vh;min-height:38dvh;width:100%;border-radius:24px;border:4px solid #b0bec5;background:#2a333b;color:#fff;font:inherit;font-size:40px;font-weight:800;letter-spacing:.06em;touch-action:none}
+#hold.standby{border-color:var(--warn);color:var(--warn)}
+#hold.ready{border-color:var(--go2)}
+#hold.down{background:var(--go);border-color:var(--go2);color:#fff}
+#hold:disabled{background:var(--card);border-style:dashed;border-color:var(--line);color:var(--dim);font-size:30px}
+#nolink{display:none;text-align:center;font-size:24px;font-weight:800;letter-spacing:.06em;color:#fff;background:var(--stop);border-radius:12px;padding:12px 8px;margin:4px 0 8px}
+#nolink.show{display:block}
+#change:disabled{opacity:.3}
+#stale{display:none;font-size:15px;font-weight:700;letter-spacing:.08em;color:var(--dim);padding:0 0 4px}
+#main.stale #stale{display:block}
+#main.stale #call,#main.stale #hz{opacity:.35;filter:grayscale(1)}
+#hint{text-align:center;font-size:15px;color:var(--warn);min-height:1.3em;padding-bottom:6px}
+#lock{position:fixed;inset:0;background:rgba(10,12,14,.96);display:none;flex-direction:column;justify-content:center;gap:14px;padding:24px}
+#lock.show{display:flex}
+#lock input{font:inherit;font-size:32px;text-align:center;letter-spacing:.3em;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg);width:100%;-webkit-user-select:text;user-select:text}
+#lock p{margin:0;text-align:center;color:var(--dim)}
+#lock .err{color:var(--warn);min-height:1.3em}
+#pinok{font:inherit;font-weight:700;min-height:64px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+@media (min-width:700px){body{max-width:640px;margin:0 auto}}
+</style></head><body>
+<div id="nolink">NO LINK — NOT HOLDING</div>
+<header><span id="dot"></span><span id="who">Connecting&hellip;</span><button id="change" type="button">Change</button><span class="chip" id="mode">&nbsp;</span></header>
+<div id="pick"><p>Which spotter are you? Each hazard fires only while its own spotter holds.</p><div id="names"></div></div>
+<div id="main">
+<div id="stale">LAST KNOWN (NO LINK)</div>
+<div id="call"><b id="word">NO CALL</b><div id="say"></div></div>
+<ul id="hz"></ul>
+<div id="hint"></div>
+<button id="hold" type="button" disabled>HOLD</button>
+</div>
+<div id="lock"><p>This show asks for its PIN before a phone can hold a hazard.</p>
+<input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN">
+<div class="err" id="pinerr"></div><button id="pinok" type="button">Unlock</button></div>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var ws=null,st={},retry=500,down=false,beatTimer=null,wake=null,heard=-1;
+/* No word from the console for this long (its beats are answered): no link. */
+var QUIET=1500;
+function load(k){try{return sessionStorage.getItem(k)}catch(e){return null}}
+function save(k,v){try{if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,v)}catch(e){}}
+function send(t){if(ws&&ws.readyState===1)ws.send(t)}
+function clear(e){while(e.firstChild)e.removeChild(e.firstChild)}
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+function linked(){return !!ws&&ws.readyState===1&&heard>=0&&performance.now()-heard<QUIET}
+/* The button says, in words, what a touch does now. */
+function label(){var h=$('hold'),ok=linked();
+ $('nolink').className=ok?'':'show';$('dot').className=ok?'on':'';
+ /* With no link the call and the cues are only what was last heard: dimmed
+    and said so, and the mode is what it was, not what the console sees. */
+ $('main').className=ok?'':'stale';
+ $('mode').textContent=ok?(st.mode||''):(st.mode?'WAS '+st.mode:'');$('mode').className=ok&&st.mode==='LIVE'?'chip live':'chip';
+ var off=!ok?'NO LINK':st.elsewhere?'HELD ELSEWHERE':st.pin?'LOCKED':'';
+ h.disabled=off!=='';
+ if(off!==''){if(down)lift();h.className='';h.textContent=off}
+ else if(down){h.className='down';h.textContent='HOLDING'}
+ else{h.className=st.call==='STANDBY'||st.call==='REFUSED'?'standby':st.call==='READY'?'ready':'';h.textContent='HOLD'}
+ $('change').disabled=down||st.call==='GO'}
+/* The hold: down only by a touch on the button, up by anything else. */
+function press(){if(down||$('hold').disabled)return;down=true;send('QLC+SPOT|hold|1');beat();label();
+ if(navigator.vibrate)navigator.vibrate(30);
+ if(navigator.wakeLock&&!wake)navigator.wakeLock.request('screen').then(function(w){wake=w},function(){})}
+function lift(){if(!down)return;down=false;send('QLC+SPOT|hold|0');beat();label()}
+function beat(){send('QLC+SPOT|beat|'+(down?1:0))}
+var h=$('hold');
+['pointerdown','touchstart','mousedown'].forEach(function(t){h.addEventListener(t,function(e){if(e&&e.preventDefault)e.preventDefault();press()})});
+['pointerup','pointercancel','pointerleave','touchend','touchcancel','mouseup','mouseleave','lostpointercapture'].forEach(function(t){h.addEventListener(t,function(e){if(e&&e.preventDefault)e.preventDefault();lift()})});
+h.addEventListener('contextmenu',function(e){if(e&&e.preventDefault)e.preventDefault()});
+/* Hidden, closed, asleep: let go now, the console too. */
+document.addEventListener('visibilitychange',function(){if(document.hidden)lift()});
+window.addEventListener('pagehide',function(){lift()});
+window.addEventListener('blur',function(){lift()});
+setInterval(label,250);
+function draw(){
+ var picking=!st.known;
+ $('pick').style.display=picking?'flex':'none';
+ $('main').style.display=picking?'none':'flex';
+ $('change').style.display=picking?'none':'';
+ $('who').textContent=picking?'Spotter':st.spotter;
+ $('mode').textContent=st.mode||'';$('mode').className=st.mode==='LIVE'?'chip live':'chip';
+ $('lock').className=st.pin?'show':'';
+ if(picking){var n=$('names');clear(n);
+  (st.spotters||[]).forEach(function(s){var b=el('button','',s);b.onclick=function(){save('spotter',s);send('QLC+SPOT|pick|'+s)};n.appendChild(b)});
+  if(!(st.spotters||[]).length)n.appendChild(el('p','','No spotters in this show yet: the console gives each hazard its spotter (Desk Set-Up, Hazards tab).'));
+  label();return}
+ var c=st.call||'';$('call').className=c;$('word').textContent=c===''?'NO CALL':c;$('say').textContent=st.say||'';
+ var l=$('hz');clear(l);
+ (st.hazards||[]).forEach(function(z){var li=el('li');li.appendChild(el('span','s',z.state||'idle'));li.appendChild(el('span','n',z.name));
+  var cues=(z.cues||[]).map(function(q){return (q.num?q.num+' ':'')+q.name}).join(' · ');
+  li.appendChild(el('span','c',cues?'Next: '+cues:'No cue to come fires it'));l.appendChild(li)});
+ var hint='';
+ if(st.elsewhere)hint='Held on another phone: only that phone can hold this spotter.';
+ else if(st.release)hint='Let go: lift your finger, then press again.';
+ else if(down&&!st.held)hint='Not held: the console did not take it.';
+ $('hint').textContent=hint;
+ /* The console let go (a lapse, a kill, a disarm): the page lets go too,
+    and only a new touch holds again. */
+ if(down&&!st.held&&st.release)lift();
+ label();
+}
+/* Changing who you are is refused while holding or firing. */
+$('change').onclick=function(){if(down||st.call==='GO')return;save('spotter',null);send('QLC+SPOT|pick|')};
+$('pinok').onclick=function(){var p=$('pin').value;if(p){save('pin',p);send('QLC+RUN|pin|'+p)}};
+function connect(){
+ ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/qlcplusWS');
+ ws.onopen=function(){retry=500;$('dot').className='on';send('QLC+SPOT|hello');var p=load('pin');if(p)send('QLC+RUN|pin|'+p);
+  var s=load('spotter');if(s)send('QLC+SPOT|pick|'+s)};
+ ws.onclose=function(){$('dot').className='';ws=null;heard=-1;
+  /* No socket: the console lets go when the beats stop; the page says so. */
+  lift();label();
+  $('hint').textContent='Lost the console: not holding. Reconnecting…';setTimeout(connect,retry);retry=Math.min(retry*2,4000)};
+ ws.onerror=function(){try{ws.close()}catch(e){}};
+ ws.onmessage=function(e){var p=String(e.data).split('|');heard=performance.now();
+  if(p[0]==='SPOT'&&p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}
+   if(st.beat&&!beatTimer)beatTimer=setInterval(beat,st.beat);draw()}
+  else if(p[0]==='RUN'&&p[1]==='pin'){$('pinerr').textContent=p[2]==='ok'?'':p[2]==='locked'?'Too many tries: wait, then try again.':'Wrong PIN.';if(p[2]!=='ok')save('pin',null)}
+  else if(p[0]==='SPOT'&&p[1]==='ack'&&p[2]!=='ok'){
+   if(p[2]==='elsewhere')$('hint').textContent='Held on another phone.';
+   else if(p[2]==='release')$('hint').textContent='Let go: lift your finger, then press again.';
+   else if(p[2]==='needpin')$('lock').className='show';
+   lift()}};
+}
+connect();
+})();
+</script></body></html>
+)HTML";
+
+QString WebAccessSpotter::html()
+{
+    return QString::fromUtf8(kPage);
+}

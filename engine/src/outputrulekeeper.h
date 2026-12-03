@@ -27,6 +27,7 @@
 #include <QList>
 #include <QHash>
 #include <QPair>
+#include <QStringList>
 #include <QMutex>
 #include <QVector>
 #include <QSet>
@@ -381,8 +382,19 @@ public:
      *  spotterResume), when a fresh press fires it again. The span ends
      *  with the cue's output (a step that no longer sets it, a stop, the
      *  emergency stop); the next call starts it all again. Each hazard
-     *  keeps its own call state (HoldState), so a spotter per hazard can
-     *  replace the one Hold later (spotterDown()).
+     *  keeps its own call state (HoldState).
+     *
+     *  A spotter per hazard (board Q403 A): a Burst hazard given to a
+     *  spotter (setSpotterOf()) answers only to that spotter's own hold --
+     *  held from their phone (setSpotterHold()) -- and every rule above
+     *  holds per hold: the call, REFUSED, the span, the cut and a let-go
+     *  are each hold's own, so a cue that fires two hazards of two
+     *  spotters fires each only under its own spotter's hold. A hazard
+     *  with no spotter answers to this computer's Hazard hold, as before.
+     *  A phone's hold keeps a lease (kSpotterLeaseMs, renewed by its
+     *  heartbeat): the output's own thread closes it when the lease runs
+     *  out (FaderGate::lease), and the main thread then lets it go and
+     *  wants a fresh press.
      *
      *  Disarmed on a show opened, the emergency stop, Stop ALL / Fade and
      *  stop, sleep and wake, and the spotter's device lost (DeskRecord); a
@@ -405,10 +417,58 @@ public:
      *  disarm a hold already down counts only once it has been let go and
      *  pressed again. Any thread. */
     void setHazardHold(bool down);
+
+    /** Board Q403 A: the most spotters a show has, each with a hold */
+    static constexpr int kMaxSpotters = 15;
+    /** A phone's hold lapses this long after its last heartbeat (ms) */
+    static constexpr int kSpotterLeaseMs = 1000;
+    /** How often a spotter's phone says it is still there (ms) */
+    static constexpr int kSpotterBeatMs = 250;
+    /** The show's spotters by name, sorted: each holds the Burst hazards
+     *  given to them (the first kMaxSpotters; a show loaded with more has
+     *  hazards that never fire, said by Show Review) */
+    QStringList spotters() const { return m_spotterNames.mid(0, kMaxSpotters); }
+    /** Whether spotter @p name has a hold: false for a name with none
+     *  (past kMaxSpotters, or not a spotter of this show) */
+    bool spotterHasHold(const QString &name) const;
+    /** The spotter Burst hazard @p fixtureId answers to; empty: this
+     *  computer's Hazard hold */
+    QString spotterOf(quint32 fixtureId) const { return m_spotterOf.value(fixtureId); }
+    /** Give hazard @p fixtureId to spotter @p name (trimmed; empty: back to
+     *  the Hazard hold). Saved with the show. Every hazard is disarmed --
+     *  holds change hands -- and a hold still down counts only once let go
+     *  of. False (nothing changed): a new name past kMaxSpotters (a show
+     *  loaded with more may always lose some). Main thread. */
+    bool setSpotterOf(quint32 fixtureId, const QString &name);
+    /** The hazards spotter @p name holds, in the show's order */
+    QList<quint32> hazardsOfSpotter(const QString &name) const;
+    /** Spotter @p name's hold down (their phone's button touched) or let
+     *  go. Down counts only from up, opens a lease of kSpotterLeaseMs
+     *  (renewSpotterLease() keeps it), and is refused after a lapse or a
+     *  disarm until let go of. False: refused, or no such spotter. Main
+     *  thread. */
+    bool setSpotterHold(const QString &name, bool down);
+    /** The phone holding spotter @p name's hold is still there: its lease
+     *  runs kSpotterLeaseMs from now. Main thread. */
+    void renewSpotterLease(const QString &name);
+    bool spotterHeld(const QString &name) const;
+    /** A lapse or a disarm let it go while it was down: a down counts only
+     *  after an up */
+    bool spotterNeedsRelease(const QString &name) const;
+    /** Whether the hold hazard @p fixtureId answers to is held now */
+    bool holdHeldFor(quint32 fixtureId) const;
+    /** What holds hazard @p fixtureId, in words: "Hazard hold", or "the SL
+     *  pyro phone" for a spotter's */
+    QString holdNameFor(quint32 fixtureId) const;
+    /** Board Q403 A: the next cues of the Run's lists that fire hazard
+     *  @p fixtureId, from the one on standby on (at most @p max): {cue
+     *  number, cue name}. Main thread. */
+    QList<QPair<QString, QString> > cuesFiring(quint32 fixtureId, int max = 3) const;
     /** Board Q404 B: each live Burst's time up counted, and cut at its
      *  cue's Burst limit; the next check timed. Main thread. */
     void updateBurstClocks();
-    bool hazardHeld() const { return m_hazardHold.load(std::memory_order_relaxed); }
+    /** Any hold down: the Hazard hold or a spotter's */
+    bool hazardHeld() const;
     /** The spotter's Arm control: the Running hazards armed (fired by the
      *  next cue that sets them). Any thread. */
     void armHazards();
@@ -681,6 +741,9 @@ private:
         bool burst = true;
         /** Parked: held at off, never let fire (Park wins, at off) */
         bool parked = false;
+        /** The hold it answers to (a Burst's): 0 the Hazard hold, else its
+         *  spotter's (board Q403 A) */
+        int hold = 0;
         QString name;
     };
     Hazard hazardOf(const Fixture *fx) const;
@@ -694,10 +757,17 @@ private:
     QHash<quint32, Hazard> m_hazards;
     QList<quint32> m_hazardOrder;
     /** How each running list's current step was reached (guarded) */
+    /** Hold 0: this computer's Hazard hold; 1..kMaxSpotters: spotters'
+     *  (board Q403 A) */
+    static constexpr int kHolds = kMaxSpotters + 2;
+    /** The hold of a spotter with none of its own (safety review S3): never
+     *  held, so its hazards never fire */
+    static constexpr int kNeverHold = kMaxSpotters + 1;
     struct Reach
     {
         int step = -1;
-        bool held = false;
+        /** Each hold, as the step was reached */
+        bool held[kHolds] = {};
         bool armed = false;
         bool blind = false;
         quint32 epoch = 0;
@@ -710,7 +780,8 @@ private:
         /** The let-go count each of those presses was made under */
         QHash<quint32, quint32> callClearedGen;
         QSet<quint32> spanCarry;
-        quint32 letGo = 0;
+        /** Each hold's let-go count then */
+        quint32 letGo[kHolds] = {};
         /** Which reach this is: a step reached again is another */
         quint32 serial = 0;
         /** Worked out once, by its first grant: which Bursts it granted */
@@ -732,28 +803,45 @@ private:
     QHash<quint32, QByteArray> m_runningFrom;
     QHash<quint32, uint> m_runningFadeMs;
     /** What each layer last laid (apply mutex): unchanged, untouched (N8) */
-    QList<OutputLayer::Level> m_lastSafe, m_lastBurst, m_lastRunning;
+    QList<OutputLayer::Level> m_lastSafe, m_lastRunning;
     /** What went out last, for the log (main thread) */
     QHash<quint32, QByteArray> m_lastOut;
     mutable QMutex m_hazardMutex;
     /** One applyHazards() at a time, so the layers are laid in order */
     QMutex m_hazardApplyMutex;
-    std::atomic<bool> m_hazardHold { false };
+    /** One hold: this computer's Hazard hold (0) or a spotter's (board
+     *  Q403 A). The flags are read on any thread; down and shown on the
+     *  main thread. */
+    struct HoldLine
+    {
+        std::atomic<bool> held { false };
+        /** After a disarm or a lapse: a hold already down counts once let
+         *  go of */
+        std::atomic<bool> needsRelease { false };
+        /** Every let-go, the input thread's too (HazardFastPath): a step
+         *  reached held whose grant comes after a let-go grants no Burst
+         *  (safety review S1) */
+        std::atomic<quint32> letGoGen { 0 };
+        /** A phone's lease (FaderGate::lease; kLeaseLapsed: none, closed) */
+        std::atomic<qint64> lease { FaderGate::kLeaseLapsed };
+        /** As the log last said it (main thread) */
+        bool shown = false;
+        /** Down or up, as the device / phone has it (main thread): a press
+         *  is fresh only from up */
+        bool down = false;
+        FaderGate gate;
+        std::unique_ptr<OutputLayer> layer;
+        QList<OutputLayer::Level> last;
+    };
+    HoldLine m_holds[kHolds];
     std::atomic<bool> m_hazardArmed { false };
-    /** After a disarm: a Hold already down counts once let go of */
-    std::atomic<bool> m_hazardHoldNeedsRelease { false };
     /** The step epoch: moved on by every step that closes a grant, a Kill,
      *  a stop; the grant is open only while m_hazardGrant equals it */
     std::atomic<quint32> m_hazardStep { 1 };
     std::atomic<quint32> m_hazardGrant { 0 };
-    FaderGate m_burstGate, m_runningGate;
+    FaderGate m_runningGate;
     std::unique_ptr<OutputLayer> m_hazardLayer;
-    std::unique_ptr<OutputLayer> m_burstLayer, m_runningLayer;
-    /** The Hold as the log last said it (main thread) */
-    bool m_holdShown = false;
-    /** The Hold as the device has it, down or up (main thread): a press
-     *  is fresh only from up */
-    bool m_holdDown = false;
+    std::unique_ptr<OutputLayer> m_runningLayer;
     /** One Burst hazard's call and span (board Q402 A; m_hazardMutex) */
     struct HoldState
     {
@@ -777,19 +865,30 @@ private:
      *  any let-go since -- the input thread's too, which the main thread
      *  may never see as a 0 -- spends it */
     QHash<quint32, quint32> m_callClearedGen;
-    /** A press still standing for hazard @p id: made, and no let-go since
-     *  (m_hazardMutex held) */
+    /** A press still standing for hazard @p id: made, and no let-go of its
+     *  hold since (m_hazardMutex held) */
     bool pressStands(quint32 id) const;
-    /** Every let-go of the Hold, the input thread's too (HazardFastPath):
-     *  a step reached held whose grant comes after a let-go grants no
-     *  Burst (safety review S1) */
-    std::atomic<quint32> m_letGoGen { 0 };
     bool m_callPending = false;
-    /** Whether hazard @p hazardId's spotter holds their Hold down. One Hold
-     *  for every hazard today; a spotter per hazard (board Q403) answers
-     *  here per hazard. Main thread. */
-    bool spotterDown(quint32 hazardId) const { Q_UNUSED(hazardId) return m_holdDown; }
-    void applyHazardHold(bool down);
+    /** The hold hazard @p hazardId answers to (m_hazardMutex held) */
+    int holdOf(quint32 hazardId) const { return m_hazards.value(hazardId).hold; }
+    /** Whether hazard @p hazardId's spotter holds their hold down (main
+     *  thread, m_hazardMutex held) */
+    bool spotterDown(quint32 hazardId) const { return m_holds[holdOf(hazardId)].down; }
+    /** Hold @p hold down or let go (main thread) */
+    void applyHazardHold(int hold, bool down);
+    /** "Hazard hold", "the SL pyro phone" */
+    QString holdName(int hold) const;
+    /** Spotter @p name's hold (1..), 0 for none */
+    int spotterHold(const QString &name) const;
+    /** The names read again from m_spotterOf; true when they changed */
+    bool rebuildSpotterNames();
+    /** Hazard -> its spotter's name (saved with the show; main thread) */
+    QHash<quint32, QString> m_spotterOf;
+    /** The spotters, sorted: spotter i is hold i + 1 (main thread) */
+    QStringList m_spotterNames;
+    /** Leases that ran out, let go on the main thread (board Q403 A) */
+    void checkLeases();
+    QTimer *m_leaseTimer = nullptr;
     /** The Burst limit of cue @p cueId, ms (the default for none) */
     uint burstLimitMs(quint32 cueId) const;
     QTimer *m_burstLimitTimer = nullptr;
@@ -804,10 +903,12 @@ private:
      *  in a grant between its working out and its write-back */
     static std::function<void()> s_testBetweenHoldReads;
     static std::function<void()> s_testMidGrant;
+    /** Tests only: in a lease renewal between its read and its exchange */
+    static std::function<void()> s_testMidRenew;
     QElapsedTimer m_burstClock;
-    /** The Hold went down fresh (from up) / was let go (main thread) */
-    void holdPressed();
-    void holdLetGo();
+    /** Hold @p hold went down fresh (from up) / was let go (main thread) */
+    void holdPressed(int hold);
+    void holdLetGo(int hold);
     /** The Show Tree cue that step @p step of list @p chaserId plays */
     quint32 cueOfStep(quint32 chaserId, int step) const;
     /** The cues playing now or on standby (with their sub-cues) */
