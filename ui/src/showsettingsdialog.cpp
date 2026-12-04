@@ -323,10 +323,6 @@ void ShowSettingsDialog::slotSetPin()
 
 void ShowSettingsDialog::slotRemovePin()
 {
-    const QString current = m_doc->operateSettings()->pinHash();
-    if (!current.isEmpty() && m_newPinHash == current
-        && !askForPin(this, current, tr("Enter the current PIN to remove it.")))
-        return;
     /* The phones need a PIN: it stays while they are on, in the show or ticked here. */
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     if (m_hazards != nullptr && (m_hazards->phones() || (k != nullptr && k->spotterPhones())))
@@ -338,6 +334,10 @@ void ShowSettingsDialog::slotRemovePin()
             QMessageBox::warning(this, tr("Show Settings"), why);
         return;
     }
+    const QString current = m_doc->operateSettings()->pinHash();
+    if (!current.isEmpty() && m_newPinHash == current
+        && !askForPin(this, current, tr("Enter the current PIN to remove it.")))
+        return;
     m_newPinHash.clear();
     updatePinText();
 }
