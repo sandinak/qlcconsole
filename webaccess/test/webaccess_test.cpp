@@ -2955,10 +2955,11 @@ void WebAccess_Test::aPageFromTheShowBeforeIsNoSpotterInAPhonesOnShow()
     heard.clear();
     m_doc->clearContents();
     const quint32 hazer = addHazer();
-    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
-    QVERIFY(k->setSpottersOf(hazer, { lso }));
     QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    // The show as it opens: its spotter, their hazard and the phones all at once.
     OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    const quint32 lso = plan.add(QStringLiteral("LSO"));
+    plan.lists.insert(hazer, { lso });
     plan.phones = true;
     QVERIFY(k->setSpotterPlan(plan));
     m_web->m_spotter->poll();
