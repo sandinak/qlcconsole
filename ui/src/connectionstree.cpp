@@ -668,6 +668,9 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
                     || (kind == KIND_NOTE && it->data(COL_NAME, ROLE_PLUGIN).toString() == QLatin1String("surfaces"))))
         {
             m_side->setCurrentWidget(m_showControlPanel);
+            const QVariant bu = it->data(COL_NAME, ROLE_UNIVERSE);
+            emit surfaceBoardPicked(kind == KIND_SURFACE && bu.isValid() && bu.toUInt() != Universe::invalid()
+                                    ? bu.toUInt() : UINT_MAX);
             emit showControlRowSelected(kind == KIND_SHOWCONTROL
                                         ? it->data(COL_NAME, ROLE_PLUGIN).toString()
                                         : kind == KIND_SHOWCONTROL_BRANCH ? QString()
@@ -5527,8 +5530,9 @@ void ConnectionsTree::explainBranches()
 QString ConnectionsTree::showControlTip(const QString &key)
 {
     if (key == QLatin1String("surfaces"))
-        return tr("Control surfaces are the boards you run the show from: their jobs (GO, Back, GM…), "
-                  "lamps and map. Each board patched with a profile is listed here.");
+        return tr("Control surfaces are the boards you run the show from. Each board patched with a profile "
+                  "is listed here with its device and the universe it is patched to. What it does (its jobs, "
+                  "lamps and map) is set up in File ▸ Control Surfaces….");
     if (key == QLatin1String("osc"))
         return tr("Cue commands arriving over the network as OSC (QLab, a sound desk).");
     if (key == QLatin1String("msc"))

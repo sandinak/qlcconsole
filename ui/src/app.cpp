@@ -417,6 +417,10 @@ App::~App()
         m_doc->controlMap()->setBlindHandler(nullptr, nullptr);
     }
 
+    // File ▸ Control Surfaces… reads the show: gone before the show is.
+    for (ControlSurfacesWindow *w : findChildren<ControlSurfacesWindow *>())
+        delete w;
+
     // Stop autosave timer
     if (m_autosaveTimer != NULL)
     {
@@ -1762,8 +1766,13 @@ void App::initDoc()
     if (InputOutputManager::instance() != NULL)
         InputOutputManager::instance()->setShowControlListener(m_showControlListener);
     if (InputOutputManager::instance() != NULL)
+    {
         connect(InputOutputManager::instance(), &InputOutputManager::virtualConsoleRequested,
                 this, [this]() { showContext(tr("Virtual Console")); });
+        // A Set Up… in File ▸ Control Surfaces… whose place is in Connections (Web access, the patch).
+        InputOutputManager *io = InputOutputManager::instance();
+        connect(io, &InputOutputManager::connectionsRequested, this, [this, io]() { switchToTabContaining(io); });
+    }
 
     /* Web access the show asked for and couldn't have (its port in use):
        in the footer until it runs or is turned off. */
@@ -10655,21 +10664,11 @@ void App::initStatusBar()
     addFooterChip(sb, m_statusDeskChip, QStringLiteral("desk"), true);
 
     /* ONE chip for every patched surface (Q399): a click opens its
-       map in Connections ▸ Control surfaces. */
+       page in File ▸ Control Surfaces… (its map, jobs and options). */
     m_statusSurfaceChips = new SurfaceChips(m_doc, this);
     connect(m_statusSurfaceChips, &SurfaceChips::mapRequested, this, [this](quint32 universe) {
-        if (InputOutputManager *io = InputOutputManager::instance())
-        {
-            switchToTabContaining(io);
-            io->showShowControlSection(QStringLiteral("surfaces"));
-            if (SurfaceMaps *maps = io->findChild<SurfaceMaps *>())
-            {
-                if (universe != UINT_MAX)
-                    maps->showOnly(universe);   // this board alone, not every board stacked
-                else
-                    maps->showAll();
-            }
-        }
+        // The board's own page in File ▸ Control Surfaces… (several boards: the list, the first picked).
+        ControlSurfacesWindow::openBoard(m_doc, this, universe);
     });
     // The chip's menu (▾, right-click): its Board Log, a lamp test, its setup.
     connect(m_statusSurfaceChips, &SurfaceChips::boardLogRequested, this, [this](quint32 universe) {

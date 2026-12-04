@@ -499,7 +499,7 @@ void SurfaceChips::rebuild()
         if (clashes > 0)
         {
             b.conflict = true;
-            b.problems << tr("%n control(s) on universe %1 have two jobs (Connections ▸ Control surfaces ▸ Who has it now).", nullptr, clashes)
+            b.problems << tr("%n control(s) on universe %1 have two jobs (File ▸ Control Surfaces… ▸ Triggers and Jobs ▸ Who has it now).", nullptr, clashes)
                               .arg(u + 1);
         }
         m_boards << b;

@@ -271,8 +271,8 @@ void VirtualConsole::dropGrandMasterOnAButton()
                                        : tr("channel %1").arg(channel + 1);
     m_properties.setGrandMasterInputSource(InputOutputMap::invalidUniverse(), QLCChannel::invalid());
     m_doc->setModified();
-    const QString why = tr("The show's Grand Master on %1 dropped: %2 Give it a fader in Connections "
-                           "\u25b8 Control surfaces.").arg(name, refusal);
+    const QString why = tr("The show's Grand Master on %1 dropped: %2 Give it a fader in File "
+                           "\u25b8 Control Surfaces\u2026 \u25b8 Triggers and Jobs.").arg(name, refusal);
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
         ss->boardLog()->note(universe, why);
     emit grandMasterDropped(why);

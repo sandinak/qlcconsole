@@ -297,7 +297,7 @@ void SurfaceAutoPatch::consider(QLCIOPlugin *plugin, const QString &device, bool
     if (isDeclined(device))
     {
         say(device, tr("not set up by itself: its set-up was undone on this computer. "
-                       "Connections ▸ Control surfaces, its row ▸ Set Up… sets it up"), arrived);
+                       "File ▸ Control Surfaces…, the board ▸ Set Up sets it up"), arrived);
         return;
     }
     if (InputOutputMap::isNotSurface(device))
@@ -341,11 +341,11 @@ void SurfaceAutoPatch::consider(QLCIOPlugin *plugin, const QString &device, bool
             say(device, tr("another port of the %1, not the one it is used on").arg(partOf), arrived);
         else if (isNetworkSession(device))
             say(device, tr("a network MIDI session: its name says nothing of the board on it, so it is never "
-                           "set up by itself. Connections ▸ Control surfaces, its row ▸ Set Up… picks the board"),
+                           "set up by itself. File ▸ Control Surfaces…, the board ▸ Set Up picks its layout"),
                 arrived);
         else
-            say(device, tr("no board profile matches this name. Connections ▸ Control surfaces, its row ▸ "
-                           "Set Up… picks one"), arrived);
+            say(device, tr("no board profile matches this name. File ▸ Control Surfaces…, the board ▸ "
+                           "Set Up picks one"), arrived);
         if (!maybe.isEmpty() && !m_asked.contains(device))
         {
             m_asked.insert(device);

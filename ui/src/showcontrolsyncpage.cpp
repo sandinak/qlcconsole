@@ -36,6 +36,7 @@
 #include <QPixmap>
 
 #include "showcontrolsyncpage.h"
+#include "controlsurfaceswindow.h"
 #include "qrencoder.h"
 #include "controlmappanel.h"
 #include "controlsurfacespanel.h"
@@ -123,7 +124,7 @@ ShowControlSyncPage::ShowControlSyncPage(Doc *doc, QWidget *parent)
     lay->addWidget(noteLabel(tr("Everything outside that controls or clocks the show: cue "
                                 "commands from QLab (or anything that sends OSC or MIDI Show "
                                 "Control), MIDI timecode, web access and the controls that fire things (the Control "
-                                "Map). Changes take effect at once."),
+                                "Map, now in File ▸ Control Surfaces…). Changes take effect at once."),
                              content));
     m_groups.insert(QStringLiteral("surfaces"), buildSurfacesGroup());
     m_groups.insert(QStringLiteral("osc"), buildOscGroup());
@@ -131,9 +132,8 @@ ShowControlSyncPage::ShowControlSyncPage(Doc *doc, QWidget *parent)
     m_groups.insert(QStringLiteral("out"), buildOutGroup());
     m_groups.insert(QStringLiteral("mtc"), buildMtcGroup());
     m_groups.insert(QStringLiteral("web"), buildWebGroup());
-    m_groups.insert(QStringLiteral("map"), buildMapGroup());
     for (const QString &key : { QStringLiteral("surfaces"), QStringLiteral("osc"), QStringLiteral("msc"), QStringLiteral("out"), QStringLiteral("mtc"),
-                                QStringLiteral("web"), QStringLiteral("map") })
+                                QStringLiteral("web") })
         lay->addWidget(m_groups.value(key));
     lay->addStretch();
     scroll->setWidget(content);
@@ -487,18 +487,6 @@ QGroupBox *ShowControlSyncPage::buildMtcGroup()
     return box;
 }
 
-QGroupBox *ShowControlSyncPage::buildMapGroup()
-{
-    // MIDI and OSC controls bound straight to what they fire (no VC).
-    QGroupBox *box = new QGroupBox(tr("Control Map (MIDI and OSC triggers)"), this);
-    box->setObjectName(QStringLiteral("scMapGroup"));
-    QVBoxLayout *lay = new QVBoxLayout(box);
-    m_controlMap = new ControlMapPanel(m_doc, box);
-    lay->addWidget(m_controlMap);
-    connect(m_controlMap, &ControlMapPanel::summaryChanged, this, &ShowControlSyncPage::checkSummary);
-    return box;
-}
-
 QGroupBox *ShowControlSyncPage::buildSurfacesGroup()
 {
     // Every place a control surface is set up, with where to go (read live).
@@ -506,9 +494,10 @@ QGroupBox *ShowControlSyncPage::buildSurfacesGroup()
     box->setObjectName(QStringLiteral("scSurfacesGroup"));
     QVBoxLayout *lay = new QVBoxLayout(box);
     lay->addWidget(noteLabel(tr("A control surface is a desk, pad, app or Stream Deck that is not the "
-                                "mouse. Each line is a place one is set up; Set Up… takes you there."),
+                                "mouse. What each one does is set up in File ▸ Control Surfaces…; here "
+                                "are its devices and the universe it is patched to."),
                              box));
-    m_surfaces = new ControlSurfacesPanel(m_doc, box);
+    m_surfaces = new ControlSurfacesPanel(m_doc, box, ControlSurfacesPanel::Pointer);
     lay->addWidget(m_surfaces);
     connect(m_surfaces, &ControlSurfacesPanel::summaryChanged, this, &ShowControlSyncPage::checkSummary);
     connect(m_surfaces, &ControlSurfacesPanel::setUpRequested, this, &ShowControlSyncPage::setUpSurface);
@@ -520,17 +509,7 @@ QGroupBox *ShowControlSyncPage::buildSurfacesGroup()
 void ShowControlSyncPage::setUpSurface(const QString &key)
 {
     if (key == QLatin1String("map") || key == QLatin1String("estop") || key == QLatin1String("encoder"))
-    {
-        emit sectionRequested(QStringLiteral("map"));
-        showSection(QStringLiteral("map"));
-        QWidget *to = key == QLatin1String("estop") ? static_cast<QWidget *>(m_controlMap->stopButton())
-                    : key == QLatin1String("encoder") ? static_cast<QWidget *>(m_controlMap->encoderBox())
-                    : static_cast<QWidget *>(m_controlMap->table());
-        if (QScrollArea *scroll = findChild<QScrollArea *>())
-            scroll->ensureWidgetVisible(to);
-        if (key == QLatin1String("estop"))
-            m_controlMap->stopButton()->setFocus();
-    }
+        ControlSurfacesWindow::openControlMap(m_doc, this, key);      // the Control Map is File ▸ Control Surfaces…'s
     else if (key == QLatin1String("web"))
     {
         emit sectionRequested(QStringLiteral("web"));
@@ -1114,8 +1093,7 @@ QList<QStringList> ShowControlSyncPage::summary() const
              { QStringLiteral("osc"), tr("OSC in"), osc },
              { QStringLiteral("msc"), tr("MIDI Show Control in"), msc },
              { QStringLiteral("mtc"), tr("MIDI timecode"), m_mtcStatus->text() },
-             { QStringLiteral("web"), tr("Web access"), web },
-             { QStringLiteral("map"), tr("Control Map"), m_controlMap->summary() } };
+             { QStringLiteral("web"), tr("Web access"), web } };
 }
 
 void ShowControlSyncPage::checkSummary()

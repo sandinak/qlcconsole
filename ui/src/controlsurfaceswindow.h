@@ -23,7 +23,10 @@
 #include "qlcui_export.h"
 
 class ControlSurfaceBoards;
+class ControlSurfacesPanel;
+class ControlMapPanel;
 class DeskSetupPanel;
+class QHideEvent;
 class QTabWidget;
 class Doc;
 
@@ -32,39 +35,62 @@ class Doc;
  */
 
 /**
- * File ▸ Control Surfaces… (board Q417 A): the one window where this
- * computer's control surfaces are set up, like Logic Pro's Control Surfaces
- * ▸ Setup. Three tabs: Boards (every board this computer has found,
- * connected or not: its layout, Set Up, Remove, Never for This Board and
- * its status), Desk Roles (GO, Back, STOP, Grand Master) and Hazards (this
- * computer's Hazard hold, arm and kill keys). It replaces Desk Set-Up: the
- * two desk tabs are DeskSetupPanel's own pages. Connections ▸ Devices keeps
- * the mappings (what each control does). Not modal: the Run tab stays
- * usable. One per window. The spotters are the show's, in File ▸ Show
- * Settings ▸ Hazards.
+ * File ▸ Control Surfaces… (board Q417 A, refined 2026-12-04: the one home of
+ * everything a board does), like Logic Pro's Control Surfaces ▸ Setup. Five
+ * tabs: Boards (pick a board on the left, as the footer's Surfaces chip
+ * shows it on the right: its layout, Set Up, Remove, Never for This Board,
+ * then its map with the jobs, Lamp Test, Board Log and pages; boards found,
+ * connected or not), Control Map (the one table of what each control fires,
+ * with Emergency Stop… and the encoder bank: it moved here from Connections
+ * 2026-12-04), Triggers and Jobs (the status of the Control Map, emergency stop,
+ * encoder bank, Virtual Console inputs, speed masters, Grand Master, who has
+ * each control), Board Options (the PMJ, boards without feedback, controller
+ * setup, the devices waiting for a set-up), Desk Roles (GO, Back, STOP,
+ * Grand Master) and Hazards (this computer's Hazard hold, arm and kill
+ * keys). It replaces Desk Set-Up. Connections ▸ Devices keeps the devices:
+ * HID and MIDI info and the universe or port a board is patched to. Not
+ * modal: the Run tab stays usable. One per window. The spotters are the
+ * show's, in File ▸ Show Settings ▸ Hazards.
  */
 class QLC_UI_EXPORT ControlSurfacesWindow final : public QDialog
 {
     Q_OBJECT
 
 public:
-    enum Tab { BoardsTab, DeskRolesTab, HazardsTab };
+    enum Tab { BoardsTab, ControlMapTab, JobsTab, OptionsTab, DeskRolesTab, HazardsTab };
 
     explicit ControlSurfacesWindow(Doc *doc, QWidget *parent = nullptr);
 
     ControlSurfaceBoards *boards() const { return m_boards; }
+    /** The panel that owns the Triggers and Jobs and Board Options pages. */
+    ControlSurfacesPanel *panel() const { return m_panel; }
+    /** The Control Map: the one table of what each control fires, with the
+     *  emergency stop and the encoder bank (it is not in Connections). */
+    ControlMapPanel *controlMap() const { return m_map; }
     DeskSetupPanel *rolesPanel() const { return m_roles; }
     DeskSetupPanel *hazardsPanel() const { return m_hazards; }
     QTabWidget *tabs() const { return m_tabs; }
     void showTab(Tab tab);
+    /** Bring the Control Map tab forward with the part @p key in view (see openControlMap()). */
+    void showControlMap(const QString &key);
 
     /** Show the window (one per show; raised when it is open already),
      *  on @p tab when given (else the tab it was left on). Returns it. */
     static ControlSurfacesWindow *open(Doc *doc, QWidget *parent, int tab = -1);
+    /** Open on the Control Map tab with the part @p key ("map": the table,
+     *  "estop": Emergency Stop…, "encoder": the encoder bank) in view. */
+    static ControlSurfacesWindow *openControlMap(Doc *doc, QWidget *parent, const QString &key);
+    /** As open(), with the board of @p universe picked on the Boards tab. */
+    static ControlSurfacesWindow *openBoard(Doc *doc, QWidget *parent, quint32 universe);
+
+protected:
+    void hideEvent(QHideEvent *event) override;
 
 private:
     QTabWidget *m_tabs;
     ControlSurfaceBoards *m_boards;
+    ControlSurfacesPanel *m_panel;
+    ControlMapPanel *m_map;
     DeskSetupPanel *m_roles;
     DeskSetupPanel *m_hazards;
 };

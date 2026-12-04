@@ -43,6 +43,7 @@
 
 #include "inputoutputpatcheditor.h"
 #include "showcontrolsyncpage.h"
+#include "controlsurfacespanel.h"
 #include "universeitemwidget.h"
 #include "connectionstree.h"
 #include "inputoutputmanager.h"
@@ -145,6 +146,9 @@ InputOutputManager::InputOutputManager(QWidget* parent, Doc* doc)
         m_ioTabs->setCurrentWidget(m_devicesTree);
         m_devicesTree->clearShowControlSelection();
         m_devicesTree->showFeedbackNeeded(universe);
+    });
+    connect(m_devicesTree, &ConnectionsTree::surfaceBoardPicked, this, [this](quint32 universe) {
+        m_showControlPage->surfaces()->setBoard(universe);
     });
     connect(m_showControlPage, &ShowControlSyncPage::patchMidiInputRequested, this, [this]() {
         m_ioTabs->setCurrentWidget(m_devicesTree);
@@ -417,6 +421,23 @@ void InputOutputManager::showShowControlSection(const QString &key)
 {
     m_ioTabs->setCurrentWidget(m_devicesTree);
     m_devicesTree->selectShowControlRow(key);
+}
+
+void InputOutputManager::setUpSurface(const QString &key)
+{
+    static const QStringList here = { QStringLiteral("web"), QStringLiteral("pmj"), QStringLiteral("pads"),
+                                      QStringLiteral("devices") };
+    if (here.contains(key))
+        emit connectionsRequested();
+    m_showControlPage->setUpSurface(key);
+}
+
+void InputOutputManager::patchFeedback(quint32 universe)
+{
+    emit connectionsRequested();
+    m_ioTabs->setCurrentWidget(m_devicesTree);
+    m_devicesTree->clearShowControlSelection();
+    m_devicesTree->showFeedbackNeeded(universe);
 }
 
 void InputOutputManager::setShowControlListener(ShowControlListener *listener)

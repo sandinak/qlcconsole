@@ -112,7 +112,6 @@ private:
     QGroupBox *buildMscGroup();
     QGroupBox *buildMtcGroup();
     QGroupBox *buildWebGroup();
-    QGroupBox *buildMapGroup();
     QGroupBox *buildSurfacesGroup();
     QGroupBox *buildOutGroup();
 
@@ -173,7 +172,6 @@ private:
     QLabel *m_webStatus;
 
     // The Control Map's bindings
-    class ControlMapPanel *m_controlMap = nullptr;
     ControlSurfacesPanel *m_surfaces = nullptr;
 
     // MIDI timecode

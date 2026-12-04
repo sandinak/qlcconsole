@@ -42,8 +42,8 @@ class Doc;
  */
 
 /**
- * Every Control Map binding of the show in one table (Connections ▸
- * Devices ▸ Show control & sync ▸ Control Map): the control, what it
+ * Every Control Map binding of the show in one table (File ▸ Control
+ * Surfaces… ▸ Control Map): the control, what it
  * fires, how a press acts (editable); Remove and Remove all. Bindings are
  * made where the thing is, with Assign to Control… (ControlLearnDialog).
  */

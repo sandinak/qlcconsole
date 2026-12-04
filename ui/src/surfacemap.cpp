@@ -430,7 +430,7 @@ void SurfaceMapView::refresh()
             {
                 cell.job = tr("Shift+%1").arg(cell.job);
                 lines << tr("Held with Shift it stops everything (ALL OFF). Alone it does nothing: the "
-                            "footer says so. Connections ▸ Control surfaces can turn this off.");
+                            "footer says so. The footer's Surfaces chip, Stop Needs Shift, can turn this off.");
             }
             else if (desk != nullptr && cell.role == QLatin1String("go") && desk->shiftGuardsRelease(m_universe))
                 lines << tr("After a stop, Shift+%1 releases it: alone it does not.").arg(c.face.toHtmlEscaped());
@@ -2228,7 +2228,7 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
     DeskRecord *desk = m_doc->deskRecord();
     ControlMap *cm = m_doc->controlMap();
     QHBoxLayout *h = new QHBoxLayout();
-    QPushButton *setUp = new QPushButton(tr("Set Up…"), block);
+    QPushButton *setUp = new QPushButton(tr("Controller Setup…"), block);
     setUp->setObjectName(QStringLiteral("surfaceMapOptSetUp%1").arg(universe));
     setUp->setToolTip(tr("This controller's own setup: what it needs set on the device itself."));
     connect(setUp, &QPushButton::clicked, this, [this, universe]() { emit controllerSetupRequested(universe); });
@@ -2997,6 +2997,22 @@ void SurfaceMaps::showAll()
     applyFilter();
 }
 
+void SurfaceMaps::setBoardPicker(bool on)
+{
+    m_picker = on;
+    applyFilter();
+}
+
+bool SurfaceMaps::showBoard(quint32 universe)
+{
+    if (m_rebuildQueued)
+        rebuild();
+    if (!m_blocks.contains(universe))
+        return false;
+    showOnly(universe);
+    return true;
+}
+
 bool SurfaceMaps::isBoardShown(quint32 universe) const
 {
     const QWidget *b = m_blocks.value(universe);
@@ -3007,7 +3023,7 @@ void SurfaceMaps::hideEvent(QHideEvent *event)
 {
     QWidget::hideEvent(event);
     // Leaving the page ends "this board alone": Connections lists them all.
-    if (m_only != 0xFFFFFFFF)
+    if (m_only != 0xFFFFFFFF && !m_picker)
         showAll();
 }
 
@@ -3017,7 +3033,7 @@ void SurfaceMaps::applyFilter()
     for (auto it = m_blocks.constBegin(); it != m_blocks.constEnd(); ++it)
         it.value()->setVisible(!one || it.key() == m_only);
     for (QPushButton *b : std::as_const(m_allButtons))
-        b->setVisible(one && m_blocks.size() > 1);
+        b->setVisible(one && m_blocks.size() > 1 && !m_picker);
     if (QWidget *f = findChild<QWidget *>(QStringLiteral("surfaceMapFallback")))
         f->setVisible(!one);
 }

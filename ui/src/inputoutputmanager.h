@@ -73,6 +73,14 @@ public:
      *  ("surfaces": Control surfaces). */
     void showShowControlSection(const QString &key);
 
+    /** A Set Up… of File ▸ Control Surfaces… whose place is in Connections
+     *  (the Control Map table, Web access, the patch): go there. Every other
+     *  key (Virtual Console, speed masters, Grand Master, controller setup)
+     *  opens its own window, as it did from this page. */
+    void setUpSurface(const QString &key);
+    /** A board with no single feedback output to pair: Connections, on @p universe's input. */
+    void patchFeedback(quint32 universe);
+
     /** Hand the page the App's show-control listener (created after this). */
     void setShowControlListener(class ShowControlListener *listener);
 
@@ -83,6 +91,8 @@ public:
 signals:
     /** Control surfaces ▸ Virtual console widgets ▸ Set up…: show the tab. */
     void virtualConsoleRequested();
+    /** setUpSurface() or patchFeedback() sent the person to Connections: show its tab. */
+    void connectionsRequested();
 
 private:
     static InputOutputManager* s_instance;

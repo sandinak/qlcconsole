@@ -437,7 +437,7 @@ void ShowReviewPanel::rebuild()
         const QStringList lines = desk->anySet()
             ? desk->reviewLines()
             : QStringList{ tr("No desk learned on this computer: the show's own stop and the keyboard's "
-                              "Stop All are the stops (Connections ▸ Control surfaces).") };
+                              "Stop All are the stops (File ▸ Control Surfaces…).") };
         for (const QString &line : lines)
         {
             QTreeWidgetItem *item = new QTreeWidgetItem(computer);

@@ -374,6 +374,13 @@ public slots:
     quint32 onlyUniverse() const { return m_only; }
     void showAll();
     bool isBoardShown(quint32 universe) const;
+    /** File ▸ Control Surfaces… picks the board in its own list: the map
+     *  shows that board alone, with no "All Boards" button, and leaving the
+     *  tab does not end the filter. Off by default (the footer's old click). */
+    void setBoardPicker(bool on);
+    /** Show @p universe's map alone (as showOnly()); false when this board
+     *  has no drawing, and nothing changed. */
+    bool showBoard(quint32 universe);
 
 signals:
     /** Set Up GO… (a DeskRecord::Role): the desk's own Learn. */
@@ -421,6 +428,7 @@ private:
     QStringList m_fallback;
     bool m_rebuildQueued = false;
     quint32 m_only = 0xFFFFFFFF;
+    bool m_picker = false;
     QMap<quint32, class QPushButton *> m_allButtons;
 };
 

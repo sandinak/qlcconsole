@@ -33,6 +33,7 @@
 #include "boardlogdialog.h"
 #include "desksetuppanel.h"
 #include "controlsurfaceswindow.h"
+#include "controlsurfaceboards.h"
 #include "surfacemap.h"
 #include "deskrecord.h"
 #include "controlowners.h"
@@ -84,9 +85,10 @@ const Row kRows[] = {
 };
 }
 
-ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
+ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout layout, QTabWidget *host)
     : QWidget(parent)
     , m_doc(doc)
+    , m_layout(layout)
 {
     Q_ASSERT(doc != nullptr);
     setObjectName(QStringLiteral("controlSurfacesPanel"));
@@ -98,19 +100,19 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
           { tr("Triggers (Control Map)"),
             tr("One button or pad fires one thing: a scene, an effect, a cue list, a cue or a hit."),
             tr("Set Up…"),
-            tr("Open the Control Map table. To add a trigger, right-click a cue list, cue or hit (a "
+            tr("Open the Control Map tab. To add a trigger, right-click a cue list, cue or hit (a "
                "scene or effect in the Classic QLC+ view) and choose Assign to Control…, then press "
                "the control.") } },
         { QStringLiteral("estop"),
           { tr("Emergency stop"),
             tr("One button that is ALL OFF, from Design or Operate, at any moment."),
             tr("Set Up…"),
-            tr("Open Emergency Stop… under the Control Map table: press the button, release it, press it again.") } },
+            tr("Open Emergency Stop… in the Control Map tab: press the button, release it, press it again.") } },
         { QStringLiteral("encoder"),
           { tr("Encoder bank"),
             tr("The endless encoders of a MIDI controller turn the Workbench selection in Design."),
             tr("Set Up…"),
-            tr("Open the Encoder bank section under the Control Map table.") } },
+            tr("Open the Encoder bank section of the Control Map tab.") } },
         { QStringLiteral("vc"),
           { tr("Virtual Console widgets"),
             tr("A button, slider or cue list on the Virtual Console that a control drives (a fader that sets a level)."),
@@ -184,20 +186,29 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
        File ▸ Control Surfaces… (board Q417 A). */
     QVBoxLayout *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
-    QHBoxLayout *head = new QHBoxLayout();
-    QLabel *purpose = new QLabel(tr("What each control of a control surface does: its jobs (GO, Back, GM…), "
-                                    "lamps and map. Set up in File ▸ Control Surfaces…: the boards, this "
-                                    "computer's desk and its hazard keys."), this);
-    purpose->setObjectName(QStringLiteral("surfacesPurpose"));
-    purpose->setWordWrap(true);
-    head->addWidget(purpose, 1);
-    QPushButton *deskWindow = new QPushButton(tr("Control Surfaces…"), this);
-    deskWindow->setObjectName(QStringLiteral("surfacesControlSurfaces"));
-    deskWindow->setToolTip(tr("File ▸ Control Surfaces…: the boards this computer has found, its desk (GO, "
-                              "Back, STOP, Grand Master) and the Hazard buttons, in a window of its own."));
-    connect(deskWindow, &QPushButton::clicked, this, [this]() { openControlSurfaces(); });
-    head->addWidget(deskWindow, 0, Qt::AlignTop);
-    outer->addLayout(head);
+    if (m_layout != Window)
+    {
+        QHBoxLayout *head = new QHBoxLayout();
+        QLabel *purpose = new QLabel(m_layout == Pointer
+            ? tr("What a board does -- its layout, what each control does, its triggers and jobs, "
+                 "its options -- is set up in File ▸ Control Surfaces…. This page keeps the devices: "
+                 "which ones are plugged in and not set up.")
+            : tr("What each control of a control surface does: its jobs (GO, Back, GM…), "
+                 "lamps and map. Set up in File ▸ Control Surfaces…: the boards, this "
+                 "computer's desk and its hazard keys."), this);
+        purpose->setObjectName(QStringLiteral("surfacesPurpose"));
+        purpose->setWordWrap(true);
+        m_pointer = purpose;
+        head->addWidget(purpose, 1);
+        QPushButton *deskWindow = new QPushButton(tr("Control Surfaces…"), this);
+        deskWindow->setObjectName(QStringLiteral("surfacesControlSurfaces"));
+        deskWindow->setToolTip(tr("File ▸ Control Surfaces…: the boards this computer has found and what each "
+                                  "does (layout, controls, triggers, options), its desk (GO, Back, STOP, "
+                                  "Grand Master) and the Hazard buttons, in a window of its own."));
+        connect(deskWindow, &QPushButton::clicked, this, [this]() { openControlSurfaces(); });
+        head->addWidget(deskWindow, 0, Qt::AlignTop);
+        outer->addLayout(head);
+    }
     m_featureOff = new QLabel(tr("Control surfaces are off for this show: triggers and the encoder "
                                  "bank are put away. Turn them on in View ▸ Workspace ▸ Tabs & "
                                  "Features…. The emergency stop is always here."), this);
@@ -206,9 +217,18 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
     m_featureOff->setStyleSheet(QStringLiteral("color: gray;"));
     outer->addWidget(m_featureOff);
 
-    m_tabs = new QTabWidget(this);
-    m_tabs->setObjectName(QStringLiteral("surfacesTabs"));
-    outer->addWidget(m_tabs);
+    if (m_layout == Window && host != nullptr)
+        m_tabs = host;
+    else
+    {
+        m_tabs = new QTabWidget(this);
+        m_tabs->setObjectName(QStringLiteral("surfacesTabs"));
+        // Pointer keeps the pages (the rows read the show) but shows none of them.
+        if (m_layout == Pointer)
+            m_tabs->hide();
+        else
+            outer->addWidget(m_tabs);
+    }
     auto page = [this](const QString &name, const QString &title) {
         QWidget *w = new QWidget(m_tabs);
         w->setObjectName(name);
@@ -216,52 +236,61 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
         return w;
     };
     // Map: each patched board drawn (Q311; surfacemap.h), and the press-any line.
-    QWidget *mapPage = page(QStringLiteral("surfacesMapPage"), tr("Map"));
-    QVBoxLayout *mapLay = new QVBoxLayout(mapPage);
-    mapLay->setContentsMargins(0, 6, 0, 0);
-    m_maps = new SurfaceMaps(m_doc, mapPage);
-    mapLay->addWidget(m_maps);
-    /* Press or move any control (phase A): the line names who has it, so a
-       control is found by pressing it, not by reading the rows. */
-    m_pressAny = new QLabel(mapPage);
-    m_pressAny->setObjectName(QStringLiteral("surfacesPressAny"));
-    m_pressAny->setWordWrap(true);
-    m_pressAny->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_pressAny->setText(pressAnyIdleText());
-    mapLay->addWidget(m_pressAny);
-    mapLay->addStretch(1);
-    connect(m_doc->inputOutputMap(), &InputOutputMap::inputValueChanged, this,
-            [this](quint32 universe, quint32 channel, uchar) { pressedAny(universe, channel); });
+    // Window hands it to its Boards tab; Pointer has no map.
+    if (m_layout != Pointer)
+    {
+        QWidget *mapPage = m_layout == Window ? new QWidget(this) : page(QStringLiteral("surfacesMapPage"), tr("Map"));
+        mapPage->setObjectName(QStringLiteral("surfacesMapPage"));
+        m_mapPage = mapPage;
+        QVBoxLayout *mapLay = new QVBoxLayout(mapPage);
+        mapLay->setContentsMargins(0, 6, 0, 0);
+        m_maps = new SurfaceMaps(m_doc, mapPage);
+        mapLay->addWidget(m_maps);
+        /* Press or move any control (phase A): the line names who has it, so a
+           control is found by pressing it, not by reading the rows. */
+        m_pressAny = new QLabel(mapPage);
+        m_pressAny->setObjectName(QStringLiteral("surfacesPressAny"));
+        m_pressAny->setWordWrap(true);
+        m_pressAny->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        m_pressAny->setText(pressAnyIdleText());
+        mapLay->addWidget(m_pressAny);
+        mapLay->addStretch(1);
+        connect(m_doc->inputOutputMap(), &InputOutputMap::inputValueChanged, this,
+                [this](quint32 universe, quint32 channel, uchar) { pressedAny(universe, channel); });
+    }
 
     /* This computer's desk and hazard keys are in File ▸ Control Surfaces…;
        the map's Learn… opens it on the tab that has the control. */
-    connect(m_maps, &SurfaceMaps::deskLearnRequested, this, [this](int role) {
-        const DeskRecord::Role r = DeskRecord::Role(role);
-        const bool hazard = DeskRecord::isHazardRole(r);
-        ControlSurfacesWindow *w = ControlSurfacesWindow::open(
-            m_doc, this, hazard ? ControlSurfacesWindow::HazardsTab : ControlSurfacesWindow::DeskRolesTab);
-        DeskSetupPanel *p = hazard ? w->hazardsPanel() : w->rolesPanel();
-        if (QPushButton *learn = p->learnButton(r))
-            learn->click();
-    });
-    connect(m_maps, &SurfaceMaps::controllerSetupRequested, this, [this]() { emit setUpRequested(QStringLiteral("setup")); });
-    connect(m_maps, &SurfaceMaps::lampTestRequested, this, [this](quint32 universe) {
-        InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
-        if (ip != nullptr && ip->profileName() == QLatin1String("PMJ Black 1"))
-        {
-            openPmjLampLog();
-            return;
-        }
-        BoardLogDialog *dlg = new BoardLogDialog(m_doc, universe, this);
-        dlg->setAttribute(Qt::WA_DeleteOnClose);
-        dlg->show();
-        dlg->startLampTest();
-    });
-    connect(m_maps, &SurfaceMaps::boardLogRequested, this, [this](quint32 universe) {
-        BoardLogDialog *dlg = new BoardLogDialog(m_doc, universe, this);
-        dlg->setAttribute(Qt::WA_DeleteOnClose);
-        dlg->show();
-    });
+    if (m_maps != nullptr)
+    {
+        connect(m_maps, &SurfaceMaps::deskLearnRequested, this, [this](int role) {
+            const DeskRecord::Role r = DeskRecord::Role(role);
+            const bool hazard = DeskRecord::isHazardRole(r);
+            ControlSurfacesWindow *w = ControlSurfacesWindow::open(
+                m_doc, this, hazard ? ControlSurfacesWindow::HazardsTab : ControlSurfacesWindow::DeskRolesTab);
+            DeskSetupPanel *p = hazard ? w->hazardsPanel() : w->rolesPanel();
+            if (QPushButton *learn = p->learnButton(r))
+                learn->click();
+        });
+        connect(m_maps, &SurfaceMaps::controllerSetupRequested, this, [this]() { emit setUpRequested(QStringLiteral("setup")); });
+        connect(m_maps, &SurfaceMaps::lampTestRequested, this, [this](quint32 universe) {
+            InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
+            if (ip != nullptr && ip->profileName() == QLatin1String("PMJ Black 1"))
+            {
+                openPmjLampLog();
+                return;
+            }
+            BoardLogDialog *dlg = new BoardLogDialog(m_doc, universe, this);
+            dlg->setAttribute(Qt::WA_DeleteOnClose);
+            dlg->show();
+            dlg->startLampTest();
+        });
+        connect(m_maps, &SurfaceMaps::boardLogRequested, this, [this](quint32 universe) {
+            BoardLogDialog *dlg = new BoardLogDialog(m_doc, universe, this);
+            dlg->setAttribute(Qt::WA_DeleteOnClose);
+            dlg->show();
+        });
+    }
 
     QMap<QString, QGridLayout *> gridOf;
     QMap<QGridLayout *, int> rowOf;
@@ -274,8 +303,20 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
         g->setContentsMargins(0, 6, 0, 0);
         g->setColumnStretch(1, 1);
     }
+    /* Pointer (Connections): the two device rows stay in sight, under the line
+       that points at the window; every other row waits, hidden, in its page. */
+    QGridLayout *deviceGrid = nullptr;
+    if (m_layout == Pointer)
+    {
+        deviceGrid = new QGridLayout();
+        deviceGrid->setContentsMargins(0, 6, 0, 0);
+        deviceGrid->setColumnStretch(1, 1);
+        outer->addLayout(deviceGrid);
+        outer->addStretch(1);
+    }
     for (const char *k : { "pmj", "feedback", "setup", "pads", "devices" })
-        gridOf.insert(QString::fromLatin1(k), optionsGrid);
+        gridOf.insert(QString::fromLatin1(k), (deviceGrid != nullptr && (QLatin1String(k) == QLatin1String("pads")
+                                                || QLatin1String(k) == QLatin1String("devices"))) ? deviceGrid : optionsGrid);
     for (const char *k : { "map", "estop", "encoder", "vc", "masters", "gm", "web", "collisions", "places" })
         gridOf.insert(QString::fromLatin1(k), jobsGrid);
 
@@ -371,11 +412,14 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
     optionsGrid->addWidget(keepLogs, rowOf[optionsGrid]++, 0, 1, 3);
     optionsGrid->setRowStretch(rowOf[optionsGrid], 1);
     jobsGrid->setRowStretch(rowOf[jobsGrid], 1);
-    // By the page's name, not its place: the Desk Roles and Hazards tabs moved to File ▸ Control Surfaces….
-    showTab(QSettings().value(QStringLiteral("controlSurfaces/tabName")).toString());
-    connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
-        QSettings().setValue(QStringLiteral("controlSurfaces/tabName"), m_tabs->widget(index)->objectName());
-    });
+    if (m_layout == Full)
+    {
+        // By the page's name, not its place: the Desk Roles and Hazards tabs moved to File ▸ Control Surfaces….
+        showTab(QSettings().value(QStringLiteral("controlSurfaces/tabName")).toString());
+        connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
+            QSettings().setValue(QStringLiteral("controlSurfaces/tabName"), m_tabs->widget(index)->objectName());
+        });
+    }
 
     ControlMap *cm = m_doc->controlMap();
     connect(cm, &ControlMap::bindingsChanged, this, &ControlSurfacesPanel::refresh);
@@ -425,12 +469,36 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent)
         connect(m_doc->surfaceSetup(), &SurfaceSetup::changed, this, &ControlSurfacesPanel::refresh);
     // A device found: what the last rescan said is old news.
     connect(iom, &InputOutputMap::inputDeviceConnected, this, [this]() { m_rescanNote.clear(); });
+    if (m_layout == Pointer)
+        setBoard(UINT_MAX);
     refresh();
 }
 
 void ControlSurfacesPanel::openControlSurfaces(int tab)
 {
     ControlSurfacesWindow::open(m_doc, this, tab);
+}
+
+void ControlSurfacesPanel::setBoard(quint32 universe)
+{
+    m_board = universe;
+    if (m_layout != Pointer || m_pointer == nullptr)
+        return;
+    QString name;
+    if (universe != UINT_MAX)
+        for (const ControlSurfaceBoards::Board &b : ControlSurfaceBoards::boardsOf(m_doc))
+            if (b.universe == universe)
+            {
+                name = b.name;
+                break;
+            }
+    m_pointer->setText(name.isEmpty()
+        ? tr("Set up what a board does in File ▸ Control Surfaces…: its layout, what each control does, "
+             "its triggers and jobs, its options. This page keeps the devices: which ones are plugged in "
+             "and not set up.")
+        : tr("Set up what %1 does in File ▸ Control Surfaces…: its layout, what each control does, "
+             "its triggers and jobs, its options. This page keeps its device and the universe it is "
+             "patched to.").arg(name));
 }
 
 void ControlSurfacesPanel::showTab(const QString &name)
@@ -478,6 +546,8 @@ void ControlSurfacesPanel::pressedAny(quint32 universe, quint32 channel)
     if (!isVisible() || (m_pressedKey == ((quint64(universe) << 32) | channel)))
         return;
     m_pressedKey = (quint64(universe) << 32) | channel;
+    if (m_pressAny == nullptr)
+        return;
     const QList<ControlOwners::Job> owners = ControlOwners::jobsFor(m_doc, universe, channel);
     const QString control = ControlOwners::controlName(m_doc, universe, channel);
     m_pressAny->setText(owners.isEmpty()
@@ -920,6 +990,8 @@ QString ControlSurfacesPanel::devicesText() const
 
 void ControlSurfacesPanel::refresh()
 {
+    if (m_detached)
+        return;
     const bool on = ShowFeatures::isOn(ShowFeatures::ControlSurfaces);
     // Owners may have changed: the next press of the same control is read again.
     m_pressedKey = ~quint64(0);

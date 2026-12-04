@@ -37,18 +37,42 @@ class Doc;
  */
 
 /**
- * Connections ▸ Devices ▸ Show control & sync ▸ Control surfaces: every place
+ * Every place
  * a control surface is set up, one row each -- what it is, what is set up
  * now, and a Set up… button that goes to the place. It keeps no settings of
  * its own: each status line is read live from the model that owns the answer
  * (docs/features/control-surfaces.md, "What hears a control").
+ *
+ * Where it is shown (board Q417, refined by the user 2026-12-04: what a
+ * board does is set up in File ▸ Control Surfaces…, not in Connections):
+ * Window is File ▸ Control Surfaces…'s own copy, which puts its Board Options
+ * and Triggers and Jobs pages into that window's tabs and hands its map page
+ * to the Boards tab; Pointer is what Connections ▸ Devices ▸ Show control &
+ * sync ▸ Control surfaces shows, a line and a button to the window, and the
+ * two device rows (Game pads, Other connected devices); Full is every part
+ * in one widget (the tabs Map, Board Options, Triggers and Jobs).
  */
 class QLC_UI_EXPORT ControlSurfacesPanel final : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit ControlSurfacesPanel(Doc *doc, QWidget *parent = nullptr);
+    enum Layout { Full, Window, Pointer };
+
+    /** @p host (Window only): the window's tabs, which this panel adds its
+     *  Board Options and Triggers and Jobs pages to. */
+    explicit ControlSurfacesPanel(Doc *doc, QWidget *parent = nullptr, Layout layout = Full,
+                                  QTabWidget *host = nullptr);
+
+    Layout layout() const { return m_layout; }
+    /** The Map page's content (the boards' maps and the press-any line):
+     *  Window gives it to the Boards tab; null in Pointer. */
+    QWidget *mapPage() const { return m_mapPage; }
+    /** Stop reading the show: the window that owns this panel was closed and
+     *  waits to be deleted (the show may be gone before it is). */
+    void detach() { m_detached = true; }
+    /** Pointer: the board picked in Connections (UINT_MAX: none), named in its line. */
+    void setBoard(quint32 universe);
 
     /** The row keys, in order: "map", "estop", "encoder", "vc", "masters",
      *  "gm", "pmj", "setup" (Controller setup: what a controller needs set
@@ -156,6 +180,11 @@ protected:
 private:
 
     Doc *m_doc;
+    Layout m_layout = Full;
+    bool m_detached = false;
+    QWidget *m_mapPage = nullptr;
+    QLabel *m_pointer = nullptr;
+    quint32 m_board = 0xFFFFFFFF;
     QTabWidget *m_tabs = nullptr;
     SurfaceMaps *m_maps = nullptr;
     QLabel *m_featureOff = nullptr;
