@@ -195,6 +195,37 @@ otherwise it says that **Record** makes a cue of what is on stage. The
 joystick's axes bind (**I/O ▸ Mapping ▸ Joystick**) whenever a strip
 shows.
 
+## Searching the tree
+
+The field above the tree, **Search this tree…**, gets you to a row quickly
+in a big show. **⌘F** (Ctrl+F on Windows and Linux) puts the cursor in it
+whenever the Show Tree has the keyboard; **⌘F** from the Library goes to the
+Library's filter as before, and **/** in the tree still goes there too.
+
+- **Type.** After a short pause the tree narrows to the rows that match,
+  whatever the case. It looks at a cue's number (**1.0.2**, **0.0.11**) and
+  name (**Ahhs**), at productions and cue lists, and at layers by their name
+  and by what they hold: a group, a fixture, a palette (**USTs**,
+  **Breathe**). Several words must all be in the one row. Layers a cue only
+  carries in from an earlier one are not searched: their own cue is.
+- **You can see where it lives.** The rows above each match stay, open, and
+  the match is **bold and underlined** (the one **Return** would open also
+  has a fill).
+- **↑ and ↓** move that mark through the matches (the first, top to bottom,
+  to start with); the tree scrolls to it.
+- **Return** selects the marked match, exactly as a click on it would: the
+  cue's page or the Workbench shows it. It never plays or GOes anything by
+  itself. The search stays so you can pick the next one; the keyboard goes to
+  the tree.
+- **Esc** clears the search (from the field or the tree) and puts the tree's
+  open and closed rows back as they were. What is selected stays selected, and
+  is kept in view.
+- **No match** says so in the tree: *No match for 'text'*.
+
+It only hides and shows rows that are already there: it never reloads the
+show, changes it or the undo stack, and works in Operate too (it plays nothing
+there). An edit made while a search is on keeps the search.
+
 ## Working on a cue in the Workbench
 
 To work on a cue's layers in detail, open it in the **Workbench** — the
@@ -606,8 +637,8 @@ what a drop on the tree's selection would:
 - a **layer** selected: groups join it, a palette sets its look;
 - a function: a layer that plays it; a target: Position aims at it.
 
-The line at the top right says what Return will do. **⌘F** (or **/** in
-the tree) jumps to the Library's filter: type a few letters and press
+The line at the top right says what Return will do. **⌘F** from the
+Library (or **/** in the tree) jumps to the Library's filter: type a few letters and press
 **Return** to add the first match (or what is selected); **↓** goes into the
 list, **Esc** back to the tree. Each add is one undo step.
 - To take a group out, right-click a layer on several groups →
@@ -2352,7 +2383,7 @@ In the command line, ⌘Z undoes your typing. Type `undo` to undo the tree
 
 ## The Library
 
-The panel on the left (⌘F jumps to it). One filter box at its top narrows every section. It
+The panel on the left (⌘F in it, or **/** in the tree, jumps to its filter). One filter box at its top narrows every section. It
 finds a group at any depth, or a folder by its name, and clearing it closes
 again what it opened.
 

@@ -5420,7 +5420,11 @@ void CourseShow_Test::lessonTwoThreeExtension()
     QTreeWidgetItem *ds = treeLayer(view, "1.0.5", "DS");
     QVERIFY(cs != nullptr && ds != nullptr);
     QTreeWidget *t = view->tree();
+    // As a hand would: scroll each row into view first (the tree is a search
+    // field's height shorter, so the second layer can sit below the fold).
+    t->scrollToItem(cs);
     QTest::mouseClick(t->viewport(), Qt::LeftButton, Qt::NoModifier, t->visualItemRect(cs).center());
+    t->scrollToItem(ds);
     QTest::mouseClick(t->viewport(), Qt::LeftButton, Qt::ControlModifier, t->visualItemRect(ds).center());
     settle(100);
     QVERIFY(view->m_merge->isEnabled());

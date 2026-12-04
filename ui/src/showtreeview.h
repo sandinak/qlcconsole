@@ -136,7 +136,13 @@ public:
          *  drawn before the badges (flagPieces()); NoteOpenRole: it is for
          *  open notes (the warning colour), else done ones only. */
         NoteMarkRole = Qt::UserRole + 50,
-        NoteOpenRole = Qt::UserRole + 51
+        NoteOpenRole = Qt::UserRole + 51,
+        /** Search this tree: a row that matches is 1 (bold, underlined), the
+         *  one Enter would open 2 (and a fill); 0 none (treeSearchField()). */
+        SearchMarkRole = Qt::UserRole + 52,
+        /** A layer's own row: what it holds (groups, fixtures, looks) -- the
+         *  text the search matches besides its name. */
+        SearchHoldsRole = Qt::UserRole + 53
     };
 
     /** The colour of a lit badge ("follow" while it follows). */
@@ -445,6 +451,27 @@ public:
     QString libraryReturnHint(bool separate = false) const;
     /** ⌘F, or / in the tree: to the Library's filter. */
     void focusLibraryFilter();
+
+    /** Search this tree: the field above it (stTreeSearch). Typing narrows
+     *  the tree to the rows that match (cue number and name, productions,
+     *  cue lists, layer names and what the layers hold) and the rows above
+     *  them; Up / Down move through the matches, Return selects the one
+     *  marked, Esc puts the tree back. Reads the show only: it never
+     *  changes it, the undo stack or the output. */
+    QLineEdit *treeSearchField() const { return m_treeSearch; }
+    void focusTreeSearch();
+    /** Sets the text and filters at once (typing waits a moment first). */
+    void setTreeSearch(const QString &text);
+    bool treeSearching() const { return m_searching; }
+    /** The matching rows, top to bottom, and the marked one's index. */
+    QList<QTreeWidgetItem *> treeSearchMatches() const { return m_searchHits; }
+    int treeSearchAt() const { return m_searchAt; }
+    /** The marked match moves by @a by (wraps). */
+    void treeSearchMove(int by);
+    /** Selects the marked match, as a click on it would. False: none. */
+    bool treeSearchOpen();
+    /** Clears the search and puts the expanded rows back; the selection stays. */
+    void clearTreeSearch();
 
     /** W6: the Library is ONE widget with ONE model, used by this tab and by
      *  Build. Build lends it (lendLibrary()) while it is the tab shown and
@@ -1197,6 +1224,17 @@ private:
     QAction *m_previewPlayAction = nullptr; //!< ...its place on the bar
 
     QTreeWidget *m_tree = nullptr;
+    QWidget *m_treePane = nullptr;              //!< the search field and m_tree
+    QLineEdit *m_treeSearch = nullptr;
+    QLabel *m_treeSearchNone = nullptr;         //!< "No match for ..." over the tree
+    QTimer *m_treeSearchTimer = nullptr;        //!< the debounce
+    bool m_searching = false;
+    QSet<QString> m_searchOpen;                 //!< the rows open before the search, by key
+    QList<QTreeWidgetItem *> m_searchHits;
+    int m_searchAt = 0;
+    void applyTreeSearch();
+    void setupTreeSearch();
+    static QString treeSearchKey(const QTreeWidgetItem *item);
     QSet<int> m_hiddenColumns;      ///< flag columns hidden from the header menu (Q104)
     int m_badgeWidth = 0;               //!< the badge column's width
     bool m_badgeChosen = false;         //!< ...set by hand: kept, even with nothing in it

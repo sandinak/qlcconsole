@@ -4939,7 +4939,7 @@ void ShowTreeView_Test::libraryTreeEditorAndAddingWithoutDragging()
     QSplitter *split = view.findChild<QSplitter *>("stSplitter");
     QVERIFY(split != nullptr && split->count() == 3);
     QVERIFY(split->widget(0)->isAncestorOf(view.library()));
-    QCOMPARE(split->widget(1), static_cast<QWidget *>(view.tree()));
+    QCOMPARE(split->widget(1), view.tree()->parentWidget());     // the search field and the tree
     QSplitter *editorCol = qobject_cast<QSplitter *>(split->widget(2));
     QVERIFY(editorCol != nullptr);
     QVERIFY(editorCol->isAncestorOf(view.lookEditor()));
@@ -5008,7 +5008,10 @@ void ShowTreeView_Test::libraryTreeEditorAndAddingWithoutDragging()
     QTest::keyClick(filter, Qt::Key_Return);
     QCOMPARE(st->cue(c1)->layers.count(), 2);
     QVERIFY(st->cue(c1)->layers.last().target.groups.count() == 1);
-    tree->setFocus();
+    // ⌘F from the Library is its filter; from the tree it is the tree's own
+    // search (ShowTreeSearch_Test::findGoesToTheSearchFromTheTree).
+    lib->setFocus();
+    QTRY_VERIFY(lib->hasFocus());
     QTest::keySequence(&view, QKeySequence::Find);
     QTRY_VERIFY(filter->hasFocus());
 }
@@ -6673,7 +6676,7 @@ void ShowTreeView_Test::theTreeColumnsResizeAndAreRemembered()
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
         QSplitter *split = view.findChild<QSplitter *>("stSplitter");
-        QVERIFY(split != nullptr && split->widget(1) == view.tree());
+        QVERIFY(split != nullptr && split->widget(1) == view.tree()->parentWidget());
         QVERIFY(!split->widget(1)->isHidden());
         QHeaderView *header = view.tree()->header();
         QCOMPARE(header->sectionResizeMode(0), QHeaderView::Interactive);
@@ -10823,7 +10826,7 @@ void ShowTreeView_Test::theFlagColumnsNameThemselvesHideAndFold()
     QTreeWidget *tree = view.tree();
     QHeaderView *header = tree->header();
     QSplitter *split = view.findChild<QSplitter *>("stSplitter");
-    QVERIFY(split != nullptr && split->widget(1) == tree);
+    QVERIFY(split != nullptr && split->widget(1) == tree->parentWidget());
     split->setSizes({ 150, 1000, 450 });
     QTRY_VERIFY(tree->viewport()->width() > 900);
 

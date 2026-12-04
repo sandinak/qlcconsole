@@ -829,6 +829,24 @@ public:
     void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override
     {
         QStyledItemDelegate::initStyleOption(option, index);
+        // Search this tree: a match is bold and underlined (not colour alone);
+        // the one Return would open also has a fill.
+        if (index.column() == 0)
+        {
+            const int mark = index.data(ShowTreeView::SearchMarkRole).toInt();
+            if (mark > 0)
+            {
+                option->font.setBold(true);
+                option->font.setUnderline(true);
+                option->fontMetrics = QFontMetrics(option->font);
+                if (mark > 1)
+                {
+                    QColor fill = option->palette.color(QPalette::Highlight);
+                    fill.setAlpha(70);
+                    option->backgroundBrush = QBrush(fill);
+                }
+            }
+        }
         const int reserve = m_tree->levelReserve(index);
         if (reserve > 0)
             option->text = option->fontMetrics.elidedText(option->text, Qt::ElideRight,
@@ -1837,9 +1855,12 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     });
 
     // Middle: the tree
-    ShowTreeWidget *tree = new ShowTreeWidget(this, split);
+    m_treePane = new QWidget(split);
+    m_treePane->setObjectName("stTreePane");
+    ShowTreeWidget *tree = new ShowTreeWidget(this, m_treePane);
     tree->setHint(m_hint);
     m_tree = tree;
+    setupTreeSearch();
     tree->setItemDelegate(new ShowTreeDelegate(tree));
     m_tree->installEventFilter(this);
     // ⌘C / ⌘V / ⌘D: cues and layers, in the tree only -- the command line
@@ -1874,11 +1895,19 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         keys.backOut = [this]() { return backOutOneLevel(); };
         EditKeys::install(m_tree, keys);
     }
-    // ⌘F (or / in the tree): to the Library's filter -- type, Return adds.
+    /* ⌘F: from the Library, its filter (type, Return adds); from anywhere
+       else here, the search above the tree. / in the tree still goes to the
+       Library's filter. */
     {
         QShortcut *findSc = new QShortcut(QKeySequence::Find, this);
         findSc->setContext(Qt::WidgetWithChildrenShortcut);
-        connect(findSc, &QShortcut::activated, this, [this]() { focusLibraryFilter(); });
+        connect(findSc, &QShortcut::activated, this, [this]() {
+            QWidget *f = QApplication::focusWidget();
+            if (f != nullptr && m_libraryPane != nullptr && m_libraryPane->isAncestorOf(f))
+                focusLibraryFilter();
+            else
+                focusTreeSearch();
+        });
     }
     // In-place rename (Return / F2): committed, or Esc and back as it was.
     connect(m_tree, &QTreeWidget::itemChanged, this, &ShowTreeView::slotTreeItemRenamed);
@@ -2010,7 +2039,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         if (item != nullptr && item->childCount() > 0)
             item->setExpanded(!item->isExpanded());
     });
-    split->addWidget(m_tree);
+    split->addWidget(m_treePane);
 
     // Right: the inspector (the page), the Look Editor under it
     m_pages = new QStackedWidget(vsplit);
@@ -2952,7 +2981,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         lib->setMinimumWidth(headings + 3 * m_library->indentation() + m_library->iconSize().width() + 24);
     }
     split->insertWidget(0, lib);
-    split->insertWidget(1, m_tree);
+    split->insertWidget(1, m_treePane);
     split->insertWidget(2, vsplit);
     // The same shares as the default sizes below: a resize keeps them.
     split->setStretchFactor(0, kDefaultLibraryShare);
@@ -4144,6 +4173,7 @@ void ShowTreeView::buildTree()
                     }
                     QString tip = QStringLiteral("%1\n%2").arg(m_st->targetContents(layer.target),
                                                                looks.join(QStringLiteral(", "))).trimmed();
+                    yi->setData(0, SearchHoldsRole, tip);   // what a search matches besides its name
                     if (layer.reusable != invalidId())
                         tip = tr("Reusable layer: an edit here is an edit to every use (%1).\n")
                               .arg(m_st->reusableUses(layer.reusable).count()) + tip;
@@ -4377,6 +4407,8 @@ void ShowTreeView::buildTree()
     applyNoteMarks();
     measureInfoColumn();
     fitTreeColumns();          // the info column follows what is in it
+    if (m_searching)
+        applyTreeSearch();     // a rebuilt tree is narrowed again (the same text)
     m_reloading = false;
 }
 
@@ -8703,6 +8735,11 @@ void ShowTreeView::keyPressEvent(QKeyEvent *ev)
 
 bool ShowTreeView::backOutOneLevel()
 {
+    if (m_searching)
+    {
+        clearTreeSearch();
+        return true;
+    }
     if (Workbench *bench = dockedWorkbench())
         return bench->backOut();
     if (m_lookEditor->isVisible())
@@ -13617,7 +13654,33 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
                                 w * kDefaultPageShare / total });
     }
     if (m_tree != nullptr && obj == m_tree->viewport() && ev->type() == QEvent::Resize)
+    {
         fitTreeColumns();
+        if (m_treeSearchNone != nullptr)
+            m_treeSearchNone->setGeometry(m_tree->viewport()->rect().adjusted(12, 12, -12, 0));
+    }
+    if (m_treeSearch != nullptr && obj == m_treeSearch && ev->type() == QEvent::KeyPress)
+    {
+        const QKeyEvent *ke = static_cast<QKeyEvent *>(ev);
+        switch (ke->key())
+        {
+        case Qt::Key_Down:
+            treeSearchMove(1);
+            return true;
+        case Qt::Key_Up:
+            treeSearchMove(-1);
+            return true;
+        case Qt::Key_Return:
+        case Qt::Key_Enter:
+            treeSearchOpen();
+            return true;
+        case Qt::Key_Escape:
+            clearTreeSearch();
+            return true;
+        default:
+            break;
+        }
+    }
     // Q60: a click in the tree applies a time typed on the cue page first,
     // to the cue it was typed for -- before the click selects another.
     if (m_tree != nullptr && obj == m_tree->viewport() && ev->type() == QEvent::MouseButtonPress)
