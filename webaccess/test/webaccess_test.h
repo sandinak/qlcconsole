@@ -241,6 +241,9 @@ private:
     SimpleDesk *m_sd = nullptr;
     WebAccess *m_web = nullptr;
     quint16 m_port = 0;
+    /** How late (ms) a runPage() page hears each message: a slow machine's
+     *  page, whose replies land after the test has moved on. 0 = at once. */
+    int m_pageLagMs = 0;
 };
 
 #endif
