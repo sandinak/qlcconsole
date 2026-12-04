@@ -5008,7 +5008,10 @@ void ShowTreeView_Test::libraryTreeEditorAndAddingWithoutDragging()
     QTest::keyClick(filter, Qt::Key_Return);
     QCOMPARE(st->cue(c1)->layers.count(), 2);
     QVERIFY(st->cue(c1)->layers.last().target.groups.count() == 1);
-    tree->setFocus();
+    // ⌘F from the Library is its filter; from the tree it is the tree's own
+    // search (ShowTreeSearch_Test::findGoesToTheSearchFromTheTree).
+    lib->setFocus();
+    QTRY_VERIFY(lib->hasFocus());
     QTest::keySequence(&view, QKeySequence::Find);
     QTRY_VERIFY(filter->hasFocus());
 }

@@ -50,7 +50,7 @@ menus are unchanged; the right-click menu has each one too.
 | F2 | Rename in place (Return too in the lists) | ✓ | ✓ | ✓ | ✓ | the selected item's row in Plot layers |
 | ⌘C / ⌘V | Copy, then paste | cues, layers | palettes, scenes, effects (an effect palette, EFX or RGB Matrix) | a new fixture like each copied, in the Inventory; a group's copy | as the plot | trusses, decks, targets, scenery… |
 | ⌘D | Duplicate | cues, layers | palettes, scenes, effects | a new fixture like it, unpatched in the **Inventory**, named on (Front → Front #2); a group: a copy beside it | as the plot | 20 in on |
-| ⌘F | To the search | the Library's filter | Build's search | the fixture search | the tree's search | Plot layers' search |
+| ⌘F | To the search | the tree's search (**Search this tree…**); from the Library, its filter | Build's search | the fixture search | the tree's search | Plot layers' search |
 | Esc | Back out first (the Workbench, the Look Editor, an assembly on the plot); with nothing to back out of, **let go of the selection** | ✓ | ✓ | ✓ | ✓ (the plot too) | ✓ |
 
 **⌘D** is Duplicate and nothing else: in a list (or on the plot) with the
@@ -167,7 +167,8 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | **⇧ held as you drop** groups on a layer | A child layer on them ([Child layers](show-tree.md#child-layers)) |
 | Drop below the tree's last row | A new layer in the selected cue |
 | **Return** / double-click (in the Library) | What is selected there goes to the tree's selection, as a drop would ([Adding layers](show-tree.md#adding-layers)) |
-| **⌘F**, or **/** in the tree | To the Library's filter; type, then Return adds the first match |
+| **⌘F** | To **Search this tree…** above the tree: type, ↑ ↓ move through the matches, Return selects one, Esc puts the tree back ([Searching the tree](show-tree.md#searching-the-tree)) |
+| **⌘F** in the Library, or **/** in the tree | To the Library's filter; type, then Return adds the first match |
 | **Return** / **F2** (in the tree) | Rename the row in place ([Renaming](show-tree.md#renaming)) |
 | **⇧⌘N** | New here: a production, a cue list, the next cue after the selected one, a layer on the Library's groups, a hit ([New here](show-tree.md#new-here)) |
 | **⌘C** / **⌘V** / **⌘D** (in the tree) | Copy cues or layers / paste after (into) the selected cue / duplicate |
