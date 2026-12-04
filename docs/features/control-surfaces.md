@@ -11,8 +11,11 @@ the show except what is said to be the computer's.
 
 ## What hears a control
 
-**All of them are listed in one place**: **Connections ▸ Devices ▸ Show
-control &amp; sync ▸ Control surfaces**. Each line says what it is and what is
+**All of them are listed in one place**: **File ▸ Control Surfaces…**,
+its **Triggers and Jobs** and **Board Options** tabs. (They were in
+Connections until 0.5.4; Connections ▸ Devices keeps the devices and the
+universe a board is patched to, and a line and button that open this
+window.) Each line says what it is and what is
 set up now (*3 triggers learned*, *Emergency stop: not learned*, *1 pad
 connected and set up*, *Companion: web access off*), and its **Set Up…** button takes you
 to the place in the table below. It reads the show as it is and keeps no
@@ -20,7 +23,9 @@ settings of its own, and it follows a device plugged in or pulled out at
 once. A controller that is plugged in but on no universe's input is named:
 a pad on the **Game pads** line (*DualSense: connected, not set up*), any
 other MIDI or USB device on **Other connected devices** (*USB MIDI Device:
-not set up*); **Set Up…** there goes to the patch. The row is there only while one is waiting, and software ports (Midi Through, IAC Driver, PipeWire and JACK bridges, loopMIDI) are not counted. The **PMJ Black 1** line
+not set up*); **Set Up…** there goes to the patch in Connections (these two
+lines are also on Connections ▸ Devices ▸ Show control &amp; sync ▸ Control
+surfaces). The row is there only while one is waiting, and software ports (Midi Through, IAC Driver, PipeWire and JACK bridges, loopMIDI) are not counted. The **PMJ Black 1** line
 counts only an input with exactly that profile, and says whether its
 feedback line is patched (without it the board's lamps stay dark). The
 **Grand Master** line's **Set Up…** opens the Virtual Console's Settings on
@@ -72,7 +77,7 @@ computer's desk roles (STOP, Grand Master, GO, Back) and a surface page's
 controls too (*It is also a surface page control: page Move: Pan, on page
 Move only*; the page keeps it in Design). In these pickers **Move It Here**
 may take a desk role: it is cleared on this computer when you press OK
-(set it up again in Connections ▸ Control surfaces). A show's PIN keeps a
+(set it up again in File ▸ Control Surfaces… ▸ Desk Roles). A show's PIN keeps a
 locked desk where it is. Assign to Control…'s *press any control* line
 names the same jobs.
 
@@ -100,12 +105,12 @@ reason, loads as it is. The **Who has it now** line at the bottom of
 Control surfaces (there only while there is one) lists every such control with what listens to it and where
 to fix it; the Devices line adds *1 control with two jobs*.
 
-| What | Where you set it (or **Set Up…** in Control surfaces) | What it does |
+| What | Where you set it (or **Set Up…** in File ▸ Control Surfaces… ▸ Triggers and Jobs) | What it does |
 |---|---|---|
-| **Control Map** | Right-click a cue list, cue or hit (a scene or effect in the Classic QLC+ view) ▸ **Assign to Control…** ([the window](#assign-to-control)); the table is **Connections ▸ Devices ▸ Show control &amp; sync ▸ Control Map** | One button fires one thing. See [Control Map](other-improvements.md#control-map-midi-and-osc-triggers). |
+| **Control Map** | Right-click a cue list, cue or hit (a scene or effect in the Classic QLC+ view) ▸ **Assign to Control…** ([the window](#assign-to-control)); the table is **File ▸ Control Surfaces… ▸ Control Map** | One button fires one thing. See [Control Map](other-improvements.md#control-map-midi-and-osc-triggers). |
 | **This computer's desk** | **File ▸ Control Surfaces… ▸ Desk Roles** and **Hazards** tabs: **Learn…** per role | STOP, Grand Master, GO and Back for every show on this computer ([below](#this-computers-desk)). |
-| **Emergency stop** | The **Emergency Stop…** button under the Control Map table | One button is ALL OFF (below). |
-| **Encoder bank** | The section under the Control Map table | Endless encoders turn the Workbench selection in Design. See [Build](build.md#encoder-banks-a-midi-controller-turns-the-selection). |
+| **Emergency stop** | The **Emergency Stop…** button on **File ▸ Control Surfaces… ▸ Control Map** | One button is ALL OFF (below). |
+| **Encoder bank** | The section on the **Control Map** tab | Endless encoders turn the Workbench selection in Design. See [Build](build.md#encoder-banks-a-midi-controller-turns-the-selection). |
 | **Virtual Console input** | A widget's **External Input** | A button, a slider (the one to use for a fader that sets a level) or a cue list, as in QLC+. |
 | **Speed master inputs** | The master's **Inputs…** | A fader or button for a speed master. |
 | **Grand Master input** | Virtual Console ▸ Settings ▸ **Grand Master** (the Grand Master line's **Set Up…**) | One fader for the whole show's level. |
@@ -184,8 +189,8 @@ waits until it reaches the control.
 Each board is rated for the jobs a show asks of it, from **5** (the best
 way to do it on any board) down to **0** (it cannot). The reason is beside
 each number. The ratings are kept with each board's layout, and this table
-is made from them. **Connections ▸ Control surfaces** shows the same
-ratings in the tooltip of a board's name, with a *Good for* and a *Not for*
+is made from them. **File ▸ Control Surfaces… ▸ Boards** shows the same
+ratings in the tooltip of a board's map title, with a *Good for* and a *Not for*
 line.
 
 <!-- ratings:begin (generated from the layouts' "ratings"; QLC_REGEN_RATINGS=1 surfaceratings_test rewrites it) -->
@@ -300,35 +305,63 @@ a desk does not.
 
 **File ▸ Control Surfaces…** is the one window where this computer's
 control surfaces are set up, the way Logic Pro's Control Surfaces ▸ Setup
-is. It replaces Desk Set-Up: the desk and the hazard keys are two of its
-three tabs, and nothing it held is lost. It opens from **File ▸ Control
-Surfaces…**, from the footer's surfaces chip menu (**Control Surfaces…**),
-from the desk chip, from **Set Up Hazard Buttons…** in the Run tab's Hazards
-box (on its **Hazards** tab), from **Control Surfaces…** on Connections ▸
-Devices ▸ Control surfaces, and from the **Set up APC40 on this computer?**
-window. The window is not modal: the Run tab stays usable. It remembers its
-tab.
+is. Everything a board does is set up here: its layout, what each control
+does, its triggers and jobs, its options. It replaces Desk Set-Up (the
+desk and the hazard keys are two of its five tabs, and nothing it held is
+lost) and, since 0.5.4, the Map, Board Options and Triggers and Jobs tabs
+that were in Connections. It opens from **File ▸ Control Surfaces…**, from
+the footer's Surfaces chip (a click, or **Control Surfaces…** in its menu),
+from the desk chip, from **Set Up Hazard Buttons…** in the Run tab's
+Hazards box (on its **Hazards** tab), from **Control Surfaces…** on
+Connections ▸ Devices ▸ Control surfaces, and from the **Set up APC40 on
+this computer?** window. The window is not modal: the Run tab stays usable.
+It remembers its tab.
 
-- **Boards.** Every board this computer has found, plugged in or not, one
-  row each: its name, its status in words (**Connected**, **Not Connected**,
-  **Connected, Not Set Up**, **Connected, Never Set Up by Itself**; a
-  warning sign and the reason when a DAW may drive it too; never colour
-  alone), the layout it has in a menu (the default is marked **(Default)**),
-  and three buttons. **Set Up** gives a board the layout picked (a board
-  already set up with that layout has its set-up sent to it again); it is
-  off for a board that is not plugged in. **Remove** takes an unplugged
-  board out of the show (Undo is offered); it is off while the board is
-  plugged in. **Never for This Board** keeps this computer from setting the
-  board up by itself; the button then says **Allow Set-Up by Itself**.
-  **Set Up** still works for a board marked Never.
+- **Boards.** Pick a board in the list on the left (plugged in or not);
+  what it does is on the right, the same view the footer's Surfaces chip
+  opens. The list says each board's name and its status in words
+  (**Connected**, **Not Connected**, **Connected, Not Set Up**,
+  **Connected, Never Set Up by Itself**; a warning sign and the reason when
+  a DAW may drive it too; never colour alone). On the right: the **Layout**
+  it has in a menu (the default is marked **(Default)**) and three buttons.
+  **Set Up** gives a board the layout picked (a board already set up with
+  that layout has its set-up sent to it again); it is off for a board that
+  is not plugged in. **Remove** takes an unplugged board out of the show
+  (Undo is offered); it is off while the board is plugged in. **Never for
+  This Board** keeps this computer from setting the board up by itself; the
+  button then says **Allow Set-Up by Itself**. **Set Up** still works for a
+  board marked Never. Under them is the board's map, with its jobs (click a
+  control for its menu), **Controller Setup…**, **Lamp Test…**, **Board
+  Log…**, its pages and the *Press or move any control* line. A board that
+  is not set up yet, or has no drawing, says so there.
+- **Control Map.** The one table of what each control fires (a scene, an
+  effect, a cue list, a cue or a hit), with its **Works** place, mode and
+  light, **Remove Trigger**, **Emergency Stop…** and the Encoder bank. It
+  moved here from Connections in 0.5.4 and is not in Connections any more.
+  **Assign to Control…** (right-click a cue list, cue or hit) and **Learn…**
+  work as before and the table shows what they made.
+- **Triggers and Jobs.** The status of the Control Map, emergency stop,
+  encoder bank, Virtual Console inputs, speed masters, Grand Master input,
+  Companion, Who has it now and Triggers by place. A **Set Up…** here opens
+  its place in the window: the Control Map, Emergency Stop… and the Encoder
+  bank are the **Control Map** tab. Only **Companion** (Web access) and the
+  patch lines (PMJ, game pads, other devices) go to Connections.
+- **Board Options.** The PMJ Black 1, boards without feedback (**Patch
+  Feedback**), controller setup and **Rescan**, game pads, other connected
+  devices, **Keep board logs on disk**.
 - **Desk Roles**: this computer's desk, below.
 - **Hazards**: this computer's Hazard hold, Hazard arm and Hazard kill
   keys. The show's spotters are not here: they are the show's, in **File ▸
   Show Settings ▸ Hazards**.
 
-What each control of a board does (its map, jobs, lamps and the Control Map)
-stays in **Connections ▸ Devices ▸ Show control &amp; sync ▸ Control
-surfaces**, whose first line leads here.
+**What stays in Connections ▸ Devices.** The devices: which MIDI and HID
+devices are plugged in, the profile and universe a board is patched to
+(**Control surfaces** lists each board with its device and universe), the
+game pads and other devices waiting for a set-up, and **Stop needs Shift**
+on a board's universe. The **Control surfaces** page there is one line and
+one button, *Set up what this board does in File ▸ Control Surfaces…* (it
+names the board you picked), and **Control Surfaces…** opens the window.
+Connections ▸ Devices has no Control Map row.
 
 ## This computer's desk
 
@@ -341,14 +374,10 @@ window](#the-control-surfaces-window)), and the **Hazards** tab next to it
 each: what the role is on now (*APC MINI · Note 82 · on Universe 1*), an
 **On** tick and **Learn…**.
 
-**Connections ▸ Control surfaces is tabs, the board's Map first.** **Map**
-(each patched board drawn, and the *Press or move any control* line),
-**Board Options** (the PMJ Black 1, boards without feedback,
-controller setup and Rescan, game pads, other connected devices, Keep
-board logs on disk) and
-**Triggers and Jobs** (the Control Map, emergency stop, encoder bank,
-Virtual Console, speed masters, Grand Master input, Companion, Who has it
-now and Triggers by place). The tab you last used is remembered.
+**File ▸ Control Surfaces… has six tabs:** **Boards** (the list, and each
+board's map), **Control Map**, **Triggers and Jobs**, **Board Options**, **Desk Roles** and
+**Hazards**, [above](#the-control-surfaces-window). The tab you last used is
+remembered.
 
 - **Four learns, each for its own kind of control.** **STOP** takes a
   button pressed, released and pressed again (the panel asks for the second
@@ -444,8 +473,8 @@ this computer's -- so nothing there is accepted or saved with the show.
 ## The surface map
 
 **Each board you patch is drawn as it is, every control where it sits,
-with what it does now.** It is under **This computer's desk** in
-**Connections ▸ Control surfaces**, one map per board, for the **Akai
+with what it does now.** It is on the **Boards** tab of
+**File ▸ Control Surfaces…**, one map per board (pick it in the list), for the **Akai
 APC40 mk2**, the **Akai APC64**, the **PMJ Black 1**, the
 **MaizeDMX Playback Controller** and the **PreSonus FaderPort 2**. The footer has a chip per drawn board
 (**APC40**, **APC64**, **PMJ**, **MaizeDMX**):
@@ -1494,7 +1523,7 @@ The window is your desk as a list:
   already listens to is listed with its owner: *Scene: Warm (Control
   Map)*, *Button "House lights" (Virtual Console)*, the encoder bank, a
   master. This computer's desk roles read *this computer's GO
-  (Connections ▸ Control surfaces) · can't be taken*, greyed: a show never
+  (File ▸ Control Surfaces… ▸ Desk Roles) · can't be taken*, greyed: a show never
   takes them. The controls of each patched profile are listed too, free
   ones as **Free**.
 - **Press or move a control to find it.** The press selects its row
@@ -1521,8 +1550,8 @@ The window is your desk as a list:
   Companion, not pressed here: a key there sends GO, Back, ALL OFF or a hit
   through the qlcconsole module's presets.
 
-**Control surfaces** has the same finder for any control: the line
-**Press or move any control** under the Map tab names who has
+**File ▸ Control Surfaces… ▸ Boards** has the same finder for any control: the line
+**Press or move any control** under a board's map names who has
 the control you touched last, or says it is free. Unlike the window, the
 press there still does its job.
 
@@ -1591,7 +1620,7 @@ move to already has another trigger on that control, it stays where it
 was and never fires -- it is not made to step through with that one --
 and the note says so: choose a place in **Works**, or remove it. A hit's
 trigger follows the hit when you move the hit to another place, with the
-same rule. **Control surfaces ▸ Triggers
+same rule. **File ▸ Control Surfaces… ▸ Triggers and Jobs ▸ Triggers
 by place** and the trigger's **Works** say what happened: *Scene: Strobe
 worked only in cue 2 Chorus, which was deleted: it works in production
 Show now.* Undo the delete and it goes back.
@@ -1608,7 +1637,7 @@ one of the trigger that would fire: when the GO leaves cue 2.3, a control
 learned there goes dark (or shows the everywhere one's light). The table's
 **Its light** says *Dark (not live here)*, *Dark (its hit is not live
 here)* (a hit's trigger whose hit's own place is not live) or *Dark (a
-narrower place has it)*. **Control surfaces ▸ Triggers by place** lists each control with a
+narrower place has it)*. **File ▸ Control Surfaces… ▸ Triggers and Jobs ▸ Triggers by place** lists each control with a
 trigger at a place, what it does where and which trigger has it now
 (*Now: Scene: Strobe (in cue 2 Chorus)*).
 
@@ -1751,7 +1780,7 @@ Test** lights one button's lamp at every level and blink the board has,
 one step every second and a half: say what each step looks like (a colour
 means that LED is an RGB one).
 
-The **PMJ Black 1** row of **Connections ▸ Control surfaces** says the same.
+The **PMJ Black 1** row of **File ▸ Control Surfaces… ▸ Board Options** says the same.
 
 ## A board is set up when you plug it in
 
@@ -1797,8 +1826,8 @@ is never set up by itself. The notice asks *USB2.0-MIDI Port 1: is this a
 MaizeDMX Playback Controller?* with **Use It**; one click sets it up and
 this computer remembers the answer.
 
-**Connections ▸ Control surfaces** lists every MIDI input device plugged
-in, patched or not: the boards set up, each with its universe, profile,
+**Connections ▸ Devices ▸ Control surfaces** lists every MIDI input device plugged
+in, patched or not (the devices stay there; what a board does is in **File ▸ Control Surfaces…**): the boards set up, each with its universe, profile,
 feedback line and init; a known board not set up yet (*APC64 DAW (APC64):
 Akai APC64, not set up*); an unknown device (*Launchkey MK4 49 MIDI Out:
 not set up*). Click one of the last two for its menu: **Use as** its
@@ -1814,7 +1843,7 @@ is part of the one [surfaces chip](#the-surfaces-chip): when the show uses
 the board, the chip turns **red** and says *APC40: not connected*. A board
 that drops mid-show also gets its notice (*... disconnected*). Plug it back
 in and the chip is normal again. Every board stays listed in **Connections
-▸ Devices** and **Control surfaces**, greyed while it is away.
+▸ Devices** and in **File ▸ Control Surfaces… ▸ Boards**, greyed while it is away.
 
 **Which unplugged boards matter.** Only boards the show *uses*. A board
 that holds nothing but what its auto set-up gave it is nothing to worry about
@@ -1883,7 +1912,7 @@ automatic set-up is not listed. Each board's submenu holds:
 
 The menu's last entry is **Control Surfaces…**, the window of every board
 this computer has found, its GO, Back, STOP and Grand Master and its hazard keys. A board's [controller setup](#setting-up-a-controller) is
-under Connections ▸ Control surfaces.
+under File ▸ Control Surfaces… ▸ Board Options.
 
 #### A board this computer has not seen
 
@@ -1932,15 +1961,15 @@ is `~/Library/Logs/qlcconsole/boards/`, on Linux
 `%LOCALAPPDATA%\qlcconsole\Logs\boards\`; the window's **Show in Finder**
 (**Open Folder**) opens it. A file is closed at 5 MB, and the newest 20 of a
 board are kept. It is written a few times a second, off the MIDI path.
-**Connections ▸ Control surfaces ▸ Board Options ▸ Keep board logs on disk** (on by default)
+**File ▸ Control Surfaces… ▸ Board Options ▸ Keep board logs on disk** (on by default)
 turns it off.
 
 ## Setting up a controller
 
 Some controllers need a setting on the device itself before their profile
 works: a mode, or lamps that listen on the notes their buttons send. That
-is part of setting the controller up, in **Connections ▸ Control surfaces ▸
-Controller setup ▸ Set Up…**. No other tool is needed. The row says what is
+is part of setting the controller up, in **File ▸ Control Surfaces… ▸ Board Options ▸
+Controller setup ▸ Set Up…** (or **Controller Setup…** under a board's map). No other tool is needed. The row says what is
 known for each controller patched with a profile the app knows (with none,
 *All patched controllers are set up*); **Set Up…**
 checks the device (a read only) and offers the fix.
@@ -2051,9 +2080,9 @@ a bug report (**Help ▸ Troubleshooting ▸ Report a Bug…**) with the version
 Start with the app open and a show loaded, every board unplugged.
 
 1. Plug in something that is no board (a keyboard, the Launchkey). *Expect:*
-   **Connections ▸ Control surfaces** lists it *…: not set up*; click it,
+   **Connections ▸ Devices ▸ Control surfaces** lists it *…: not set up*; click it,
    **Not a Control Surface**. *Expect:* it is gone from the list.
-2. Unplug a board that is set up. *Expect:* its row in Control surfaces is
+2. Unplug a board that is set up. *Expect:* its row in **Connections ▸ Devices ▸ Control surfaces** and in **File ▸ Control Surfaces… ▸ Boards** is
    grey and says *not connected*, and its footer chip folds into the grey
    **1 board unplugged: APC40 mkII** chip at once (no ▾). Unplug a second board.
    *Expect:* the same chip, now **2 boards unplugged**; click it: both are
@@ -2131,7 +2160,7 @@ Start with the app open and a show loaded, the board unplugged.
    mode: **▾ ▸ Send to Board Again**, then **Copy** the log and attach it to a bug report.
 2. Click **Undo** on the notice. *Expect:* the chip goes at once. Unplug and
    replug it. *Expect:* no notice (it is not set up by itself again). In
-   **Connections ▸ Control surfaces** click its row ▸ **Set Up…**.
+   **File ▸ Control Surfaces… ▸ Boards** pick it in the list ▸ **Set Up**.
    *Expect:* it is set up on the universe it had (*ready on universe N*,
    the same N), never a new one. Patch it by hand in Connections.
    *Expect:* from then on it is set up by itself again.
@@ -2154,8 +2183,9 @@ Start with the app open and a show loaded, the board unplugged.
 Start with a show that has a fixture group and a cue list with two or more
 songs as the Run tab's list, in Design, the APC40 mkII plugged in.
 
-1. **Blackout, held in Operate.** Open **Connections ▸ Control surfaces**,
-   click **Clip 1-1** (top left pad) on the APC40's map ▸ **Blackout (Hold
+1. **Blackout, held in Operate.** Open **File ▸ Control Surfaces…**, pick the
+   **APC40** in the list on the left,
+   click **Clip 1-1** (top left pad) on its map ▸ **Blackout (Hold
    1 s in Operate)**. *Expect:* the pad on the map says *Blackout*; on the
    board it is lit. In Design press it once. *Expect:* the stage goes
    black, the pad is bright; press again, it comes back. Switch to Operate
@@ -2211,7 +2241,7 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
 1. Plug in the **APC64**. *Expect:* *Akai APC64 ready on universe N*; its
    display says *qlc console*; any board's Board Log ends with *Port here:
    APC64 DAW (APC64)* and *APC64 DAW (APC64): set up as the Akai APC64 on
-   universe N*; in **Connections ▸ Control surfaces** one
+   universe N*; in **Connections ▸ Devices ▸ Control surfaces** one
    row *APC64 DAW (APC64)* with *Notes*, *MIDI* and *Custom* folded under
    it as *part of Akai APC64 (not used by qlcconsole)*, and no *not set
    up* line for them.
@@ -2229,7 +2259,7 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
 ### Akai APC mini mk2
 
 1. Plug in the **APC mini mk2**. *Expect:* *Akai APC Mini mk2 ready* on its
-   *Control* port; its *Notes* port folded under it. Open its map and move
+   *Control* port; its *Notes* port folded under it. Open **File ▸ Control Surfaces…**, pick it in the list (its map is on the right) and move
    fader 1. *Expect:* the fader keeps its name, and its value (*50 %*) is a
    small number under it.
 2. Patch the **APC mini mk2** (its *Control* port) with no profile. *Expect:*
@@ -2427,7 +2457,7 @@ Unplug the board first if it is plugged in.
    Unplug it.
 2. **Set up by itself.** Plug in the P1-M. *Expect:* the notice *iCON P1-M
    ready on universe N* with **Undo**, and a chip *P1-M: Cues · 1-8* in the
-   footer. Open **Connections ▸ Control surfaces**. *Expect:* one **iCON
+   footer. Open **Connections ▸ Devices ▸ Control surfaces**. *Expect:* one **iCON
    P1-M Port 1** row with its universe and feedback **iCON P1-M Port 1**;
    **Port 2**, **Port 3** and **Port 4** listed under it as part of it, not
    set up.
@@ -2556,8 +2586,8 @@ Unplug the board first if it is plugged in.
     strips' lamps and faders 1-7 go back to the show's groups, fader 8
     (Master lit) to the Grand Master, and the Board Log says *Sent to the
     board again (asked from its chip): …*.
-24. **The keys on the map.** Open **Connections ▸ Control surfaces** with
-    the P1-M's map showing. Press each key and each touchscreen panel
+24. **The keys on the map.** Open **File ▸ Control Surfaces… ▸ Boards** and
+    pick the P1-M, so its map shows. Press each key and each touchscreen panel
     (F1-F8 and the others on each layer). *Expect:* each
     lights on the map as you press it. A panel that lights nothing makes
     the line over the drawing say *Heard from the board, not on its map: …*
@@ -2574,8 +2604,7 @@ Unplug the board first if it is plugged in.
 **Its jobs, the stop and the motor faders**
 
 1. Put the X-Touch in MC mode (the factory mode) and plug it in over USB.
-   *Expect:* *Behringer X-Touch ready on universe N*, a map of the board under
-   Control surfaces, an **X-Touch** chip in the footer, *GO is PLAY · Back is
+   *Expect:* *Behringer X-Touch ready on universe N*, its map under **File ▸ Control Surfaces… ▸ Boards**, an **X-Touch** chip in the footer, *GO is PLAY · Back is
    REW · STOP is STOP · GM is Master fader*.
 2. Look at the scribble strips. *Expect:* each shows the name of a fixture
    group of the show, from the first (blank where the show has fewer).
