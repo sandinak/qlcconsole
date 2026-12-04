@@ -247,8 +247,9 @@ void ShowHeaderItem::forEachGridLine(qreal x0, qreal x1,
             const qreal x = ms * k;
             if (x >= s1)
                 break;
-            const qint64 bar = (b >= 0) ? b / m_timeHit : -((-b + m_timeHit - 1) / m_timeHit);
-            const bool major = (b - bar * m_timeHit) == 0;
+            const qint64 hit = t.beatsPerBar > 0 ? t.beatsPerBar : m_timeHit;   // its own meter
+            const qint64 bar = (b >= 0) ? b / hit : -((-b + hit - 1) / hit);
+            const bool major = (b - bar * hit) == 0;
             if (major == false && t.beatMsAt(ms) * k <= 5)
                 continue;
             fn(x + 1, major, major ? int(bar + 1) : 0);

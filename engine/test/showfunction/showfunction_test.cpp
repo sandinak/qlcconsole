@@ -211,6 +211,24 @@ void ShowFunction_Test::aSongsTempoIsSavedWithTheItem()
     QCOMPARE(back.tempoBpm(), 128.0);
     QCOMPARE(back.downbeatMs(), 370);
     QCOMPARE(back.tempoSource(), ShowFunction::TempoDetected);
+    QCOMPARE(back.beatsPerBar(), 0);                       // the show's
+    QVERIFY(!xml.contains("Meter"));
+
+    // its own meter (a waltz): saved, and kept by a copy
+    song.setBeatsPerBar(3);
+    QVERIFY(roundTrip(song, back, &xml));
+    QVERIFY2(xml.contains("Meter=\"3\""), qPrintable(xml));
+    QCOMPARE(back.beatsPerBar(), 3);
+    ShowFunction meterCopy(9);
+    meterCopy.copyTempoFrom(&song);
+    QCOMPARE(meterCopy.beatsPerBar(), 3);
+    song.setBeatsPerBar(1);                               // no such meter: the show's
+    QCOMPARE(song.beatsPerBar(), 0);
+    QList<ShowFunction *> one;
+    song.setBeatsPerBar(3);
+    one << &song;
+    QCOMPARE(Show::songTemposOf(one).first().beatsPerBar, 3);
+    song.setBeatsPerBar(0);
 
     song.setTempo(92.5, -120, ShowFunction::TempoManual);
     QVERIFY(roundTrip(song, back, &xml));

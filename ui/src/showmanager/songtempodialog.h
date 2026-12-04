@@ -63,6 +63,14 @@ public:
     /** The item's values to start from */
     void setTempo(double bpm, qint32 downbeatMs, ShowFunction::TempoSource source);
 
+    /** The song's beats in a bar to start from (0: the show's) */
+    void setMeter(int beatsPerBar);
+    /** Its beats in a bar as chosen (0: the show's) */
+    int meter() const;
+    /** The clip's left trim (ms of the file skipped), for the line saying a
+     *  silent lead-in is skipped */
+    void setSourceOffset(quint32 ms) { m_sourceOffset = ms; updateStatus(); }
+
     /** The item's tempo map to start from (ShowFunction::tempoPoints) */
     void setTempoMap(const QVector<TempoPoint> &points, qint32 steadyFromMs);
 
@@ -124,6 +132,8 @@ private:
 
     QDoubleSpinBox *m_bpmSpin;
     QDoubleSpinBox *m_downbeatSpin;
+    class QComboBox *m_meterCombo;
+    quint32 m_sourceOffset = 0;
     QPushButton *m_tapButton;
     QPushButton *m_halfButton;
     QPushButton *m_doubleButton;

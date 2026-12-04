@@ -41,6 +41,9 @@ private slots:
     void theCountShowsTheMastersInUse();
     void theFooterShowsEachMastersTempo();
     void aMasterThatComesIntoUseIsShownAtItsWidth();
+    /** Bench A5: a master set to follow the Show timeline (nothing else on
+     *  it) shows its button in the footer, with its name and tempo. */
+    void aMasterFollowingTheTimelineShowsInTheFooter();
     void aMastersInputsAreMappedInItsWindow();
     void itsPickersNeverShareAControl();
     void theBeatIsABlinkABarOrNothingAlwaysOrWhilePlaying();

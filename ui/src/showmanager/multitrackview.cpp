@@ -424,6 +424,7 @@ void MultiTrackView::setItemCommonProperties(ShowItem *item, ShowFunction *func,
                 viewport()->update();
         });
         connect(au, &AudioItem::songTempoRequested, this, [this, au]() { emit songTempoRequested(au); });
+        connect(au, &AudioItem::silentLeadInFound, this, [this, au](qint32 ms) { emit silentLeadInFound(au, ms); });
         // the ruler and grid follow the song's tempo, start and length
         // one connect() per signal: a braced list of another DLL's signals
         // connects none of them on Windows (dllsignals_test)
@@ -1031,6 +1032,8 @@ void MultiTrackView::beatGridAt(quint32 ms, double *beatMs, double *originMs, in
             // the beat there, and the line of it at or before ms
             beat = t->beatMsAt(ms);
             origin = t->msAtBeat(std::floor(t->beatAt(ms)));
+            if (t->beatsPerBar > 0)
+                bar = t->beatsPerBar;
         }
     }
     if (beatMs != NULL)
@@ -1093,7 +1096,7 @@ void MultiTrackView::refreshSongTempos()
     for (int i = 0; same && i < songs.count(); i++)
         same = songs[i].start == m_songTempos[i].start && songs[i].end == m_songTempos[i].end
                && songs[i].bpm == m_songTempos[i].bpm && songs[i].originMs == m_songTempos[i].originMs
-               && songs[i].map == m_songTempos[i].map;
+               && songs[i].map == m_songTempos[i].map && songs[i].beatsPerBar == m_songTempos[i].beatsPerBar;
     if (same)
         return;
     m_songTempos = songs;

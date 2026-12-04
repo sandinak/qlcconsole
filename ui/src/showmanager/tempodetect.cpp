@@ -46,6 +46,8 @@ const double kSteadyShare = 0.45;
 const int kMinOnBeat = 8;
 const int kMinFrames = 3 * TempoDetector::FramesPerSecond;
 const double kPi = 3.14159265358979323846;
+/** Below this (dBFS) a frame is silent: a lead-in to skip */
+const float kSilentDb = -50.0f;
 /** A log power floor (about -70 dB), so silence and dither are no onsets */
 const double kPowerFloor = 1e-7;
 
@@ -217,6 +219,10 @@ void TempoDetector::endFrame()
     const double len = double(std::max<qint64>(1, m_samples - m_frameStart));
     double flux = 0.0;
     double low = 0.0;
+    double power = 0.0;
+    for (int b = 0; b < 4; b++)
+        power += m_energy[b] / len;
+    m_level.push_back(float(10.0 * std::log10(power + 1e-12)));
     for (int b = 0; b < 4; b++)
     {
         const double level = std::log(kPowerFloor + m_energy[b] / len);
@@ -238,6 +244,21 @@ void TempoDetector::endFrame()
     m_low.push_back(float(low));
     m_frameStart = m_samples;
     m_nextFrame += m_frameLen;
+}
+
+void TempoDetector::markLeadIn(TempoResult *r) const
+{
+    // Nothing above about -50 dBFS before the first downbeat (its onset's
+    // own frames aside): a lead-in of silence (an encoder's padding, a gap
+    // left before the song) the clip can skip.
+    r->silentLeadIn = false;
+    if (r->steady == false || r->downbeatMs < 5)
+        return;
+    const long end = long(double(r->downbeatMs) * FramesPerSecond / 1000.0) - 2;
+    float loudest = -200.0f;
+    for (long n = 0; n < end && n < long(m_level.size()); n++)
+        loudest = std::max(loudest, m_level[size_t(n)]);
+    r->silentLeadIn = loudest < kSilentDb;
 }
 
 /*****************************************************************************
@@ -264,6 +285,10 @@ const double kHalveFrom = 160.0;
 /** The first downbeat moves off the first beat for a bar position this
  *  many times as loud (a pickup); 1.5 moved it onto a loud backbeat */
 const double kBarAccent = 2.0;
+/** A meter: its accents' correlation at least this, and this much over the
+ *  other meters' */
+const double kMeterClear = 0.25;
+const double kMeterMargin = 0.15;
 
 double prior(double bpm)
 {
@@ -461,6 +486,71 @@ int loudestPosition(const std::vector<float> &env, int beatsPerBar, long k0, lon
     return bar;
 }
 
+/** The beats in a bar the song's accents repeat on: each beat's strength
+ *  (in the kick when there is one) against the 12 around it, correlated
+ *  with itself 2, 3 and 4 beats on. 3 when the accents come back every 3
+ *  beats clearly more than every 2 or 4 (a waltz: oom-pah-pah); else 0 (the
+ *  count asked for), also with too few beats to tell. */
+int meterOf(const std::vector<float> &o, const std::vector<float> *low, long k0, long kEnd,
+            const std::function<double(long)> &at, int skipBefore)
+{
+    const std::vector<float> *env = &o;
+    if (low != nullptr && low->size() == o.size())
+    {
+        double lo = 0.0, all = 0.0;
+        for (long k = k0; k <= kEnd; k++)
+        {
+            const double t = at(k);
+            if (t < skipBefore || t >= double(o.size()))
+                continue;
+            lo += localMax(*low, t, 2);
+            all += localMax(o, t, 2);
+        }
+        if (all > 0.0 && lo >= 0.1 * all)
+            env = low;
+    }
+    std::vector<double> a;
+    for (long k = k0; k <= kEnd; k++)
+    {
+        const double t = at(k);
+        if (t < skipBefore || t >= double(o.size()))
+            continue;
+        a.push_back(localMax(*env, t, 2));
+    }
+    if (a.size() < 24)
+        return 0;
+    // Each beat against the 12 around it (a chorus louder than a verse is
+    // no accent), then its correlation with itself
+    std::vector<double> d(a.size(), 0.0);
+    for (size_t i = 0; i < a.size(); i++)
+    {
+        const size_t from = (i >= 6) ? i - 6 : 0;
+        const size_t to = std::min(a.size(), i + 7);
+        double m = 0.0;
+        for (size_t j = from; j < to; j++)
+            m += a[j];
+        d[i] = a[i] - m / double(to - from);
+    }
+    a = d;
+    double r0 = 0.0;
+    for (double v : a)
+        r0 += v * v;
+    if (r0 <= 0.0)
+        return 0;
+    auto r = [&](size_t lag) {
+        double t = 0.0;
+        for (size_t i = 0; i + lag < a.size(); i++)
+            t += a[i] * a[i + lag];
+        return t / r0 * double(a.size()) / double(a.size() - lag);
+    };
+    const double r2 = r(2), r3 = r(3), r4 = r(4);
+    if (r3 > kMeterClear && r3 > r2 + kMeterMargin && r3 > r4 + kMeterMargin)
+        return 3;
+    // Not every 3: the count asked for (4/4 songs seldom show their 4 as
+    // clearly as a waltz shows its 3)
+    return 0;
+}
+
 /** The first downbeat's bar position: the loudest (loudestPosition()), and
  *  when the beats have a kick or a bass under them (@p low, the band under
  *  150 Hz), only where the low band says so too -- a snare on 2 and 4 is
@@ -551,8 +641,10 @@ TempoResult TempoDetector::fitWhole(const std::vector<float> &o, int beatsPerBar
     if (phase + k0 * P < -kOnBeatFrames)
         k0++;
     const long kEnd = long(std::floor((N - 1 - phase) / P));
-    const int bar = barPosition(o, low, beatsPerBar, k0, kEnd,
-                                [&](long k) { return phase + double(k) * P; }, -kOnBeatFrames);
+    auto beatAt = [&](long k) { return phase + double(k) * P; };
+    res.beatsPerBar = meterOf(o, low, k0, kEnd, beatAt, -kOnBeatFrames);
+    const int bar = barPosition(o, low, res.beatsPerBar > 0 ? res.beatsPerBar : beatsPerBar,
+                                k0, kEnd, beatAt, -kOnBeatFrames);
     const double downbeat = phase + (k0 + bar) * P;
     res.downbeatMs = qint32(std::lround(downbeat * 1000.0 / FramesPerSecond));
     {
@@ -1052,8 +1144,10 @@ TempoResult TempoDetector::analyseMap(const std::vector<float> &onset, int beats
     // 6. The first downbeat: the entry, moved to the bar position whose
     // beats are clearly the loudest (in the kick, when there is one: a
     // snare on 2 and 4 is often louder than the kick on 1).
-    const int bar = barPosition(o, low, beatsPerBar, kEntry, kLast,
-                                [&](long k) { return lineAt(bends, coef, double(k)); }, kStartFrames);
+    auto beatAt = [&](long k) { return lineAt(bends, coef, double(k)); };
+    res.beatsPerBar = meterOf(o, low, kEntry, kLast, beatAt, kStartFrames);
+    const int bar = barPosition(o, low, res.beatsPerBar > 0 ? res.beatsPerBar : beatsPerBar,
+                                kEntry, kLast, beatAt, kStartFrames);
     const long kDown = kEntry + bar;
 
     // The points: the steady start, then each bend, at its beat.
@@ -1120,7 +1214,9 @@ TempoResult TempoDetector::detect(const float *samples, qint64 count, int sample
 {
     TempoDetector d(sampleRate);
     d.feed(samples, count);
-    return analyse(d.envelope(), beatsPerBar, &d.lowEnvelope());
+    TempoResult r = analyse(d.envelope(), beatsPerBar, &d.lowEnvelope());
+    d.markLeadIn(&r);
+    return r;
 }
 
 TempoResult TempoDetector::detect(AudioDecoder *decoder, int beatsPerBar, const std::atomic_bool *cancel)
@@ -1166,7 +1262,9 @@ TempoResult TempoDetector::detect(AudioDecoder *decoder, int beatsPerBar, const 
         std::memmove(buf.data(), buf.constData() + used, size_t(have - used));
         have -= used;
     }
-    return analyse(det.envelope(), beatsPerBar, &det.lowEnvelope());
+    TempoResult r = analyse(det.envelope(), beatsPerBar, &det.lowEnvelope());
+    det.markLeadIn(&r);
+    return r;
 }
 
 /*****************************************************************************

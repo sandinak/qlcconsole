@@ -57,6 +57,12 @@ struct TempoResult
     /** How far the song's beats are from the grid (the map and the first
      *  downbeat), ms: the median over the steady part. -1: not known. */
     double gridMs = -1;
+    /** The beats in its bar heard in the audio (3: a waltz; 4), from which
+     *  beats are accented every so many; 0: not clear (the count asked for
+     *  is used) */
+    int beatsPerBar = 0;
+    /** The audio before the first downbeat is silent (a lead-in to skip) */
+    bool silentLeadIn = false;
 };
 Q_DECLARE_METATYPE(TempoResult)
 
@@ -169,6 +175,11 @@ private:
     std::vector<double> m_hist[4];
     std::vector<float> m_onset;
     std::vector<float> m_low;
+    /** each frame's level, dBFS */
+    std::vector<float> m_level;
+public:
+    /** Mark @p r's silentLeadIn from the levels fed */
+    void markLeadIn(TempoResult *r) const;
 };
 
 /**

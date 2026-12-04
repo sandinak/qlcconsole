@@ -328,6 +328,16 @@ private:
     QString positionText(quint32 ms) const;
     /** Song Tempo... of an audio item: the tempo dialog, one Undo step */
     void editSongTempo(AudioItem *item);
+    /** A song's silent lead-in before its first downbeat, skipped (the left
+     *  trim set to it, the clip where it was): bar 1 is the first thing
+     *  heard. One Undo step. */
+    void skipSilentLeadIn(AudioItem *item, qint32 ms);
+    /** The beats in a bar at show time @p ms: a song's own meter inside it,
+     *  else the show's Time division */
+    int beatsPerBarAt(quint32 ms) const;
+    /** The first bar line at or after @p ms (a song's inside it), for a
+     *  count-in that lands on the bar */
+    quint32 nextBarAt(quint32 ms) const;
     /** Find the tempo of the audio items just placed for @p functions */
     void detectSongTempos(const QList<quint32> &functions);
     /** The snap menu on the transport bar: Bar, Beat, 1/2, 1/4, Off */
@@ -372,6 +382,9 @@ private:
     QElapsedTimer m_countInClock;
     double m_countInBeatMs = 0;
     qint64 m_countInRolledAt = -1;
+    /** Where the count-in rolls from (a bar line, to the ms) */
+    quint32 m_countInFrom = 0;
+    bool m_rollFromCountIn = false;
     /** The songs primed during the count-in (bench 1.10b): their outputs open
      *  and read ahead, so the song starts on its first sample at the roll */
     QList<quint32> m_primedSongs;
@@ -538,6 +551,7 @@ private:
         int     tempoSource;
         QVector<TempoPoint> tempoPoints;
         qint32  tempoSteadyFrom;
+        int     beatsPerBar = 0;
     };
     /** One track's identity + its placed functions. */
     struct TrackSnapshot

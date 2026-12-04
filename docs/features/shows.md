@@ -127,11 +127,11 @@ narrowest window does it shorten to **TC 0…**.
 |---|---|
 | **Position** | Where the playhead is: **bar.beat** when the Time division is a BPM one (4/4, 3/4, 2/4), the time otherwise (the time is also in its tip). Inside a song with its own tempo it counts the song's bars from its first downbeat (the beats before it read **0.3**, **0.4**). It counts a count-in as **-2.1**, **-2.2** ... and flashes on each click. |
 | **To Start** (⏮) | The playhead to the start, on a stopped (or paused) show. While the show plays it is greyed and **Return** does nothing: stop first, as in Logic. **Return** while the timeline has the focus. |
-| **Play / Stop** | The play chip says what a press does: **Play** while the show is stopped, **Stop** while it plays (or counts in). Stop stops the songs with the playhead; Play runs on from the playhead. **Space** anywhere in the tab but a text field. **Stop** in its ▾ menu (⌘Space) is the same stop, and on a stopped show goes back to 0. A board's play/pause pauses the songs with the playhead. |
+| **Play / Stop** | The play chip says what a press does: **Play** while the show is stopped, **Stop** while it plays (or counts in). Stop stops the songs with the playhead; Play runs on from the playhead. A playing show keeps playing when you go to another tab (in Design and Operate alike), and the timeline is where it plays when you come back. **Space** anywhere in the tab but a text field. **Stop** in its ▾ menu (⌘Space) is the same stop, and on a stopped show goes back to 0. A board's play/pause pauses the songs with the playhead. |
 | **Cycle** (⧓) | Plays from **A** to **B** over and over, songs and cues together, the band on the ruler showing where. The button shows the mode: its hourglass is in the accent colour while Cycle is on, dim while off. **C** while the timeline has the focus. Turned on with no range set, it takes the section the playhead is in (else four bars from it). On a control surface: give any key the job **Cycle (Timeline)** (Connections ▸ Control surfaces), lit while it is on; the iCON P1-M's **LOOP** key is Cycle in its Timeline mode. |
 | **A** / **B** | The cycle's start / end at the playhead. Or **Shift-drag on the time ruler**: that sets both and turns Cycle on. |
-| **Count-in** | None, 1, 2 or 4 bars of clicks at the tempo before Play rolls; the first click of each bar is higher. With the playhead in a song that has its own tempo, at the song's tempo. While it counts, the song under the playhead is made ready (its sound output opened and the song read ahead), so it starts on the beat after the last click with no pause; each click keeps its own time, so a late one never delays the start. A Stop (the chip or Space) during the count-in cancels it. |
-| **Click** (metronome) | A click on every beat while the show plays, higher on the first of the bar; inside a song with its own tempo, on the song's beats. |
+| **Count-in** | None, 1, 2 or 4 bars of clicks at the tempo before Play rolls; the first click of each bar is higher. With the playhead in a song that has its own tempo, at the song's tempo. While it counts, the song under the playhead is made ready (its sound output opened and the song read ahead), so it starts on the beat after the last click with no pause; each click keeps its own time, so a late one never delays the start. With the playhead between bars, the count-in first moves it to the next bar line (a song's own bars inside it) and Play rolls from there, so the count always lands on a bar. A Stop (the chip or Space) during the count-in cancels it. |
+| **Click** (metronome) | A click on every beat while the show plays, higher on the first of the bar; inside a song with its own tempo, on the song's beats and bars (a song in 3 accents every third). Off until you turn it on; its icon is in the accent colour while on. |
 | **Snap** | What a dragged or dropped item, a cue edge or the show end lands on: **Bar**, **Beat**, **1/2** or **1/4** of a beat, or **Off**. At the tempo where it lands: a song's own beats inside the song, the show's outside it. A section's edge or the playhead close by wins. **⌘G** turns it on and off. Hold **Shift** while you drag (or drop) to place an item exactly where you let go. |
 | **Time division**, **BPM** | The ruler in time or in bars, and the show's tempo. The count-in and the click use the BPM (also at Time) outside any song with its own tempo. |
 
@@ -198,7 +198,18 @@ or slows down.
   counted from. Found in the audio, the line under it says where the grid
   starts and how close it lands on the song's beats (*within 5 ms*). **At
   the Playhead**: put the playhead on the first downbeat first, then press
-  it.
+  it. A song whose file has **silence before its first downbeat** (a gap
+  left before the song, an encoder's padding) has it skipped when the tempo
+  is found: the clip's left trim is set to the first downbeat and the clip
+  stays where it is, so bar 1 is the first thing heard at the clip's start;
+  the line says so (*Its silent lead-in (0:00.040) is skipped*), and ⌘Z
+  puts it back. A lead-in with sound in it (an intro) is never cut.
+- **Beats per bar** — the song's meter: *The show's* (the Time division's),
+  or 2, 3, 4 or 6. A waltz is found in 3 when its accents show it clearly
+  (one strong beat, two light), and the clip then reads *… BPM · 3/4*; set it
+  here when the song is in 3 and it was not heard (or for 6/8, counted in
+  6). The ruler's bars, the position, the click's accent, Snap to Bar and the
+  count-in follow it inside the song.
 - **Find in the Audio** — listen to the song again.
 - **Tempo map** — each tempo point (**From** where in the song, its
   **Tempo**, *found* or *by hand*), after a **Free** line for an intro with

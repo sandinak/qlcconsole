@@ -1596,6 +1596,148 @@ void ShowManager_Test::theCountInPrimesTheSongSoItStartsAtOnce()
     Audio::setRendererFactory(Audio::RendererFactory());
 }
 
+void ShowManager_Test::theCountInLandsOnABar()
+{
+    addSong(60000, 60000);                                // a song after, so the start is the show's grid
+    m_show->setTimeDivision(Show::BPM_4_4, 120);          // a beat 500 ms, a bar 2 s
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1200, 500);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->m_countInCombo->setCurrentIndex(m_manager->m_countInCombo->findData(1));
+
+    m_manager->m_showview->moveCursor(2700);              // between bars 2 and 3
+    QCOMPARE(m_manager->nextBarAt(2700), quint32(4000));
+    QCOMPARE(m_manager->nextBarAt(4000), quint32(4000));
+    QCOMPARE(m_manager->nextBarAt(3990), quint32(4000));  // a hair before a bar is on it
+    m_manager->slotPlayStop();
+    QVERIFY(m_manager->countingIn());
+    QCOMPARE(m_manager->m_countInFrom, quint32(4000));
+    const qreal px = m_manager->m_showview->getPositionFromTime(1000) - m_manager->m_showview->getPositionFromTime(0);
+    QVERIFY(qAbs(int(m_manager->m_showview->getTimeFromCursor()) - 4000) <= int(1000.0 / px) + 1);   // a pixel
+    QCOMPARE(m_manager->m_countInTotal, 4);
+    m_manager->slotPlayStop();                            // cancel
+    QVERIFY(!m_manager->countingIn());
+
+    m_manager->m_showview->moveCursor(6000);              // on a bar: stays
+    m_manager->slotPlayStop();
+    QCOMPARE(m_manager->m_countInFrom, quint32(6000));
+    QTRY_VERIFY_WITH_TIMEOUT(!m_manager->countingIn(), 5000);
+    ticks(5);
+    QVERIFY(m_show->isRunning());
+    m_manager->slotPlayStop();
+    ticks(3);
+    m_manager->hide();
+}
+
+void ShowManager_Test::theShowKeepsPlayingWhenTheTabIsLeft()
+{
+    Audio *song = addSong(0, 600000);
+    m_manager->resize(1200, 500);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    QWidget other;                                        // another tab
+    for (Doc::Mode mode : { Doc::Design, Doc::Operate })
+    {
+        m_doc->setMode(mode);
+        m_manager->show();
+        m_manager->m_showview->rewindCursor();
+        m_manager->slotStartPlayback();
+        ticks(10);
+        QVERIFY(m_show->isRunning());
+        QVERIFY(song->isRunning());
+        m_manager->hide();
+        other.show();
+        ticks(10);
+        QVERIFY2(m_show->isRunning(), mode == Doc::Design ? "Design: stopped on leaving the tab"
+                                                          : "Operate: stopped on leaving the tab");
+        QVERIFY(song->isRunning());
+        other.hide();
+        m_manager->show();
+        ticks(5);
+        QVERIFY(m_show->isRunning());
+        QVERIFY(song->isRunning());
+        // where it plays, not back at 0 (the playhead glides there)
+        QTRY_VERIFY_WITH_TIMEOUT(m_manager->m_showview->getTimeFromCursor() > 0, 2000);
+        m_manager->slotStopPlayback();
+        ticks(3);
+        QVERIFY(!m_show->isRunning());
+    }
+    m_doc->setMode(Doc::Design);
+    m_manager->hide();
+}
+
+void ShowManager_Test::aSilentLeadInIsSkippedSoBarOneIsFirst()
+{
+    addSong(4000, 60000);
+    Track *t = m_show->tracks().last();
+    ShowFunction *sf = t->showFunctions().first();
+    sf->setTempo(120, 40, ShowFunction::TempoDetected);   // bar 1 40 ms into the file
+    m_show->setTimeDivision(Show::BPM_4_4, 120);
+    m_manager->updateMultiTrackView();
+    AudioItem *au = nullptr;
+    foreach (ShowItem *it, m_manager->m_showview->m_items)
+        if (it->showFunction() == sf)
+            au = qobject_cast<AudioItem *>(it);
+    QVERIFY(au != nullptr);
+    QCOMPARE(m_manager->positionText(4000), QStringLiteral("0.4"));   // before: bar 1 is after the clip's start
+
+    emit au->silentLeadInFound(40);
+    QCOMPARE(sf->sourceOffset(), quint32(40));
+    QCOMPARE(sf->startTime(), quint32(4000));             // the clip where it was
+    QCOMPARE(sf->duration(), quint32(59960));
+    QCOMPARE(m_manager->positionText(4000), QStringLiteral("1.1"));   // bar 1 at its start
+    QVERIFY(m_manager->m_statusLabel->text().contains("silence before bar 1"));
+
+    m_manager->slotUndo();                                // one step back
+    sf = m_show->tracks().last()->showFunctions().first();
+    QCOMPARE(sf->sourceOffset(), quint32(0));
+    QCOMPARE(sf->duration(), quint32(60000));
+    QCOMPARE(sf->tempoBpm(), 120.0);                      // the tempo stays
+
+    // Already trimmed, or on a locked track: left alone.
+    au = nullptr;
+    foreach (ShowItem *it, m_manager->m_showview->m_items)
+        if (it->showFunction() == sf)
+            au = qobject_cast<AudioItem *>(it);
+    QVERIFY(au != nullptr);
+    sf->setSourceOffset(500);
+    m_manager->skipSilentLeadIn(au, 40);
+    QCOMPARE(sf->sourceOffset(), quint32(500));
+    sf->setSourceOffset(0);
+    m_show->tracks().last()->setLocked(true);
+    m_manager->skipSilentLeadIn(au, 40);
+    QCOMPARE(sf->sourceOffset(), quint32(0));
+}
+
+void ShowManager_Test::aSongInThreeCountsInThree()
+{
+    QVERIFY(!m_manager->m_clickAction->isChecked());     // the click is off until asked for
+    addSong(10000, 60000);
+    ShowFunction *sf = m_show->tracks().last()->showFunctions().first();
+    sf->setTempo(120, 0, ShowFunction::TempoManual);
+    m_show->setTimeDivision(Show::BPM_4_4, 120);
+    m_manager->updateMultiTrackView();
+    QCOMPARE(m_manager->positionText(10000 + 3 * 500), QStringLiteral("1.4"));   // the show's 4
+    sf->setBeatsPerBar(3);
+    m_manager->m_showview->refreshSongTempos();
+    QCOMPARE(m_manager->beatsPerBarAt(10000), 3);
+    QCOMPARE(m_manager->beatsPerBarAt(5000), 4);          // outside it, the show's
+    QCOMPARE(m_manager->positionText(10000 + 3 * 500), QStringLiteral("2.1"));
+    QCOMPARE(m_manager->positionText(10000 + 7 * 500), QStringLiteral("3.2"));
+    QCOMPARE(m_manager->nextBarAt(10000 + 500), quint32(10000 + 3 * 500));
+
+    m_manager->resize(1200, 500);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->m_countInCombo->setCurrentIndex(m_manager->m_countInCombo->findData(1));
+    m_manager->m_showview->moveCursor(10000);
+    m_manager->slotPlayStop();
+    QCOMPARE(m_manager->m_countInTotal, 3);              // one bar of 3
+    m_manager->slotPlayStop();
+    m_manager->hide();
+}
+
 void ShowManager_Test::theClickTicksEveryBeat()
 {
     addSong(0, 60000);

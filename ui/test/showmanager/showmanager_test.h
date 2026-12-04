@@ -90,6 +90,22 @@ private slots:
      *  the count's end; the roll starts the primed output (no output opened
      *  then) and its first sample goes out at once. A Stop lets it go. */
     void theCountInPrimesTheSongSoItStartsAtOnce();
+    /** Bench A9: with the playhead between bars, the count-in moves it to
+     *  the next bar line and Play rolls from there; on a bar it stays. */
+    void theCountInLandsOnABar();
+    /** Bench A4: a playing show keeps playing when its tab is left (Design
+     *  and Operate) and when it is shown again; the playhead is not put back
+     *  to 0. */
+    void theShowKeepsPlayingWhenTheTabIsLeft();
+    /** Bench A3: a song's silent lead-in found with its tempo is skipped --
+     *  the left trim set to the first downbeat, the clip where it was, so
+     *  bar 1 is at the clip's start; one Undo puts it back; not on a locked
+     *  track or a clip already trimmed. */
+    void aSilentLeadInIsSkippedSoBarOneIsFirst();
+    /** A song in 3 (its own meter): the position counts bars of 3 inside
+     *  it, the click accents every third beat, a count-in counts 3 a bar;
+     *  the click is off until turned on. */
+    void aSongInThreeCountsInThree();
     /** Click: one per beat while playing, the bar's first accented. */
     void theClickTicksEveryBeat();
     /** The position reads bar.beat with a tempo, else the time. */

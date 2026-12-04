@@ -16,6 +16,7 @@
 */
 
 #include <QDialogButtonBox>
+#include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -96,6 +97,17 @@ SongTempoDialog::SongTempoDialog(const QString &path, const TempoService::Decode
                              : tr("Put the playhead on the song's first downbeat to use this"));
     dl->addWidget(m_hereButton);
     form->addRow(tr("First downbeat"), downRow);
+
+    // The meter: the beats in a bar (a waltz is 3), found when the accents
+    // show it; the bars, the position and the count-in count in it.
+    m_meterCombo = new QComboBox(this);
+    m_meterCombo->setObjectName(QStringLiteral("tempoMeter"));
+    m_meterCombo->addItem(tr("The show's (%1)").arg(m_beatsPerBar), 0);
+    for (int b : { 2, 3, 4, 6 })
+        m_meterCombo->addItem(tr("%1 beats (%1/4)").arg(b), b);
+    m_meterCombo->setToolTip(tr("Beats in a bar of this song (a waltz: 3): its bars on the ruler, "
+                                "the position, the click's accent and the count-in"));
+    form->addRow(tr("Beats per bar"), m_meterCombo);
 
     m_detectButton = new QPushButton(tr("Find in the Audio"), this);
     m_detectButton->setObjectName(QStringLiteral("tempoDetect"));
@@ -212,6 +224,17 @@ void SongTempoDialog::setValues(double bpm, qint32 downbeatMs)
     const QSignalBlocker b2(m_downbeatSpin);
     m_bpmSpin->setValue(bpm);
     m_downbeatSpin->setValue(double(downbeatMs) / 1000.0);
+}
+
+void SongTempoDialog::setMeter(int beatsPerBar)
+{
+    const int i = m_meterCombo->findData(beatsPerBar);
+    m_meterCombo->setCurrentIndex(i >= 0 ? i : 0);
+}
+
+int SongTempoDialog::meter() const
+{
+    return m_meterCombo->currentData().toInt();
 }
 
 void SongTempoDialog::setTempo(double bpm, qint32 downbeatMs, ShowFunction::TempoSource source)
@@ -411,6 +434,8 @@ void SongTempoDialog::slotDetected(const QString &path, const TempoResult &resul
         return;
     m_pending = false;
     m_gridMs = result.steady ? result.gridMs : -1;
+    if (result.steady && result.beatsPerBar > 0)
+        setMeter(result.beatsPerBar);
     if (result.steady)
     {
         setValues(result.bpm, result.downbeatMs);
@@ -454,6 +479,9 @@ QString SongTempoDialog::statusText() const
                                               "lands on the song's beats within %2 ms.")
                                                .arg(timeText(downbeatMs()))
                                                .arg(qMax(1, qRound(m_gridMs)));
+            if (m_sourceOffset > 0 && qAbs(qint64(m_sourceOffset) - qint64(downbeatMs())) <= 1)
+                text += QLatin1Char(' ') + tr("Its silent lead-in (%1) is skipped: the clip starts "
+                                              "on bar 1.").arg(timeText(qint32(m_sourceOffset)));
             if (m_steadyFrom > 0)
                 text += QLatin1Char(' ') + tr("No steady beat before %1 (an intro): it counts on "
                                               "the first tempo.").arg(timeText(m_steadyFrom));
@@ -493,6 +521,8 @@ bool SongTempoDialog::editItem(AudioItem *item, int beatsPerBar, int showBpm, qu
     dialog.setTempo(sf->tempoBpm(), sf->downbeatMs(),
                     item->tempoPending() ? ShowFunction::TempoUnknown : sf->tempoSource());
     dialog.setTempoMap(sf->tempoPoints(), sf->tempoSteadyFromMs());
+    dialog.setMeter(sf->beatsPerBar());
+    dialog.setSourceOffset(sf->sourceOffset());
     if (dialog.exec() != QDialog::Accepted)
         return false;
     const ShowFunction::TempoSource src = dialog.bpm() > 0 ? dialog.source() : ShowFunction::TempoNone;
@@ -502,12 +532,13 @@ bool SongTempoDialog::editItem(AudioItem *item, int beatsPerBar, int showBpm, qu
     const qint32 steadyFrom = points.isEmpty() ? 0 : dialog.steadyFromMs();
     if (src == sf->tempoSource() && qFuzzyCompare(bpm + 1.0, sf->tempoBpm() + 1.0)
         && dialog.downbeatMs() == sf->downbeatMs() && points == sf->tempoPoints()
-        && steadyFrom == sf->tempoSteadyFromMs())
+        && steadyFrom == sf->tempoSteadyFromMs() && dialog.meter() == sf->beatsPerBar())
         return false;
     if (beforeChange)
         beforeChange();
     sf->setTempo(bpm, dialog.downbeatMs(), src);
     sf->setTempoMap(points, steadyFrom);
+    sf->setBeatsPerBar(dialog.meter());
     doc->setModified();
     return true;
 }

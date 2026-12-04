@@ -452,6 +452,8 @@ signals:
     void songTemposChanged();
     /** An audio item's Song Tempo… was chosen */
     void songTempoRequested(AudioItem *item);
+    /** An audio item's song has a silent lead-in of @p ms to skip */
+    void silentLeadInFound(AudioItem *item, qint32 ms);
 
     /** Shift-drag on the time ruler: the cycle from @p startMs to @p endMs. */
     void cycleRangeDragged(quint32 startMs, quint32 endMs);
