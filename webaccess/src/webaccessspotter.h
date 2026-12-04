@@ -91,15 +91,15 @@ public:
      *  had on another spotter is let go. */
     void pick(const void *client, const QString &name);
 
+    /** @p client gave the show's PIN (QLC+RUN|pin): it may hold. */
+    void setUnlocked(const void *client);
+
+    enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin, NothingToArm, BadPair };
     /** @p client scans a spotter's QR: spotter @p id with their @p token
      *  (QLC+SPOT|pair|id|token). BadPair for an id or token that is not
      *  one's now; NeedsRelease while the phone holds or arms another
      *  spotter. Never a PIN: that is asked at the first hold. */
     Result pair(const void *client, quint32 id, const QString &token);
-    /** @p client gave the show's PIN (QLC+RUN|pin): it may hold. */
-    void setUnlocked(const void *client);
-
-    enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin, NothingToArm, BadPair };
     /** @p client's hold button down or up. Down needs the show's PIN given
      *  when it has one. Up from a phone that does not hold the spotter's
      *  hold changes nothing. */

@@ -1376,6 +1376,45 @@ Don't run a show with hazards on a qlcconsole before 0.5.3. A
 show that needs a newer qlcconsole than this one says which version to use
 when you try to open it, before the open show is cleared.
 
+### Spotters on phones: one tick
+
+**File ▸ Show Settings ▸ Hazards** has one tick above the spotters list,
+**Spotters use their phones**. It replaces the three places the phone path
+used to cross (web access, *Reachable from other devices*, the PIN):
+
+- **No PIN, no tick.** Ticking it with no PIN asks for one there and then
+  (**Set PIN…**, 4 to 8 digits); decline, and the box stays off and says
+  why. A show whose spotters are on phones with no PIN is refused, not
+  just warned: the console will not apply it, the phone page says **NO PIN
+  SET** and holds nothing, and Show Review's FIX-22 is an error.
+- **Apply** (beside OK; the window stays open) turns on **web access with
+  this show** and **reachable from other devices on the network**. If the
+  show is set to **Show network only** (Connections ▸ Devices ▸ Show
+  control &amp; sync ▸ Web access) that stays. Unticking takes the QRs away
+  and leaves web access as it is, in case it serves other things.
+- **A QR per spotter** shows on each row once it is applied (a QR that
+  would not work yet is never drawn). Under it is the address it sends the
+  phone to, in words: this computer's address on the **show network** (the
+  rig network of Connections ▸ Devices), or the one the default route
+  leaves by, never loopback, a tunnel or a link-local address. A computer
+  with several addresses gets a picker beside **Print All…**; with none
+  the page says **No network address a phone can reach**. The QR opens
+  **/spotter** already paired to that person; the page keeps it for the
+  browser tab and takes it off the address bar.
+- **The secret is the spotter's, not their name's.** Each spotter has a
+  token saved with the show, tied to their id: a **rename** keeps it, so a
+  printed card still works; **Remove** takes it away; **New QR** (a lost
+  card) makes another, and once applied the old one pairs nobody and a
+  phone paired by it is let go. The token is only in the QR, never in
+  words on the page, the tooltip or the sheet.
+- **Pairing is no PIN.** The first hold, arm or kill on a paired phone
+  still asks for the PIN. A paired phone is that spotter's alone: it
+  cannot pick another name, and with phones on **no** phone picks by name
+  (the names are not even sent): it scans.
+- **Print All…** makes one sheet with every spotter's QR, name and
+  address (up to 15 on one page), through the system's print dialog (a
+  PDF from there).
+
 ### Spotters on phones
 
 A spotter other than the Board operator holds and arms from **their
@@ -1439,11 +1478,9 @@ desk's Hazard hold; remove one to give the next its hold.
 `test-workspaces/hazard-arming.qlcc` with a second Burst hazard, *Flame
 left*, added to the CO₂ cue; never Art-Net 0:0:0):
 
-1. Choose **File ▸ Open…**, pick `hazard-arming.qlcc`, press **Open**. In
-   **Connections ▸ Devices ▸ Show control &amp; sync ▸ Web access**, tick
-   **Start web access with this show** and **Reachable from other devices
-   on the network**; in **Show Settings**, General tab, give the show a
-   PIN, 2468.
+1. Choose **File ▸ Open…**, pick `hazard-arming.qlcc`, press **Open**.
+   (Phones: step 3 ticks the one box that turns on web access, the network
+   and the PIN.)
 2. Choose **File ▸ Show Settings…** and click the **Hazards** tab.
    Expected: the Spotters list holds only **Board operator (this
    computer's keys)**; under **Who holds each
@@ -1455,12 +1492,16 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
    operator** (off); on the *Flame left* row click **SR pyro** and **✓
    Board operator** (off). Expected: *CO2 jet* reads **Fires while all
    hold: SL pyro**, *Flame left* **… SR pyro**; the cue list reads the
-   CO₂ cue **needs SL pyro and SR pyro**. Press **OK**.
-4. On phone 1 open this computer's address with `:9999/spotter` after it
-   (the Run page's address, ending in /spotter). Expected: a
-   PIN screen. Type 2468, tap **Unlock**, tap **SL pyro**. Expected: the
+   CO₂ cue **needs SL pyro and SR pyro**. Tick **Spotters use their
+   phones**. Expected: it asks for a PIN: type 2468 twice. Press
+   **Apply**. Expected: each of SL pyro and SR pyro shows a QR with an
+   address like `http://172.18.2.10:9999/spotter` under it (this
+   computer's show-network address), and **Print All…** is enabled.
+4. Point phone 1's camera at SL pyro's QR and open the link. Expected: a
+   PIN screen, no list of names. Type 2468, tap **Unlock**. Expected: the
    page says *SL pyro*, **NO CALL**, lists *CO2 jet* with its next cue,
-   and shows **KILL**. On phone 2 do the same and tap **SR pyro**.
+   and shows **KILL**; there is no **Change** button. On phone 2 do the
+   same with SR pyro's QR. Press **OK**.
 5. Switch to Operate. On the Run tab press GO to the cue before the
    CO₂ cue. Expected: both phones show **STANDBY** amber; the Run tab's
    Hazards box says **press and hold the SL pyro phone** and **… the SR
