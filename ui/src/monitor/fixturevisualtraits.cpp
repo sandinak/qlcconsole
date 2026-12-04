@@ -1362,6 +1362,15 @@ BeamExtras beamExtras(const Fixture *fx, const QByteArray &v, bool complete)
         if (ch == nullptr)
             continue;
         const int val = uchar(v.at(c));
+        /* A channel that is a strobe and nothing else (the ShutterStrobe
+           presets: one "Strobe" capability over 0-255) is open at 0, as the
+           plot's 2D items have always read it (MonitorFixtureItem: "make 0
+           Open to avoid blinking"). Read as the slowest strobe, it blinked
+           the light about once a second in the Rig Overview while the DMX
+           was steady (his USTs, 2026-12-04: Strobe at 0). */
+        if (val == 0 && (ch->preset() == QLCChannel::ShutterStrobeSlowFast
+                         || ch->preset() == QLCChannel::ShutterStrobeFastSlow))
+            continue;
         if (const QLCCapability *cap = ch->searchCapability(uchar(val)))
         {
             if (complete && cap->preset() == QLCCapability::ShutterClose)

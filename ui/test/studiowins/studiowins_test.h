@@ -39,6 +39,7 @@ private slots:
     void aDeletedModesRolesAreNotKept();
     void aClosedShutterDrawsNoBeamInTheRigOverview();
     void aStrobeBlinksInTheRigOverview();
+    void aStrobePresetChannelAtZeroIsSteadyInTheRigOverview();
 
     void numberingFollowsThePlotOrderAndOneUndoRestores();
     void numberingCanPatchInThatOrderIntoFreeAddresses();
