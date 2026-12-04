@@ -51,6 +51,7 @@
 #include "surfacechips.h"
 #include "newboarddialog.h"
 #include "controlsurfaceboards.h"
+#include <QListWidget>
 #include <QComboBox>
 #include "controlsurfaceswindow.h"
 #include "surfacemap.h"
@@ -3730,14 +3731,152 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
         {
             ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
             QVERIFY(w != nullptr);
-            w->resize(qMin(sz.width() - 100, 900), qMin(sz.height() - 100, 560));
+            w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
             QCoreApplication::processEvents();
             QTest::qWait(100);
             QVERIFY(w->grab().save(QStringLiteral("%1/boards-rows-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height())));
+            // The unplugged board and the one not set up: said in words where the map would be.
+            for (int row : { 1, 2 })
+            {
+                w->boards()->list()->setCurrentRow(row);
+                QCoreApplication::processEvents();
+                QVERIFY(w->grab().save(QStringLiteral("%1/boards-row%2-%3x%4.png").arg(dir).arg(row).arg(sz.width()).arg(sz.height())));
+            }
             w->close();
         }
     }
     m_stub->m_hasFeedback = false;
+}
+
+/* Pick a board on the left of the Boards tab: the right side is what the footer
+   chip's click shows -- that board's map alone, no other board's -- under its
+   layout, Set Up, Remove and Never buttons. */
+void SurfaceMap_Test::theBoardsTabPicksABoardAndShowsItsMap()
+{
+    m_stub->m_hasFeedback = true;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 1, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    settle();
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(w != nullptr);
+    ControlSurfaceBoards *boards = w->boards();
+    QCOMPARE(boards->list()->count(), 2);
+    QVERIFY(boards->list()->item(0)->text().contains(QStringLiteral("APC40")));
+    QVERIFY(boards->list()->item(0)->text().contains(QStringLiteral("Connected")));     // its status, in words
+    SurfaceMaps *maps = w->panel()->surfaceMaps();
+    QVERIFY(maps->parentWidget() != nullptr && boards->isAncestorOf(maps));            // the map is in the Boards tab
+    // The first board is picked; its map alone is shown, with no "All Boards" button.
+    QCOMPARE(boards->currentRow(), 0);
+    QCOMPARE(maps->onlyUniverse(), boards->board(0).universe);
+    QVERIFY(maps->isBoardShown(boards->board(0).universe));
+    QVERIFY(!maps->isBoardShown(boards->board(1).universe));
+    QVERIFY(!maps->findChild<QPushButton *>(QStringLiteral("surfaceMapAllBoards%1").arg(boards->board(0).universe))->isVisibleTo(maps));
+    // The page of the picked board has the layout, Set Up and Never.
+    QVERIFY(boards->layoutBox(0)->isVisibleTo(boards));
+    QVERIFY(!boards->layoutBox(1)->isVisibleTo(boards));
+    boards->list()->setCurrentRow(1);
+    QCOMPARE(maps->onlyUniverse(), boards->board(1).universe);
+    QVERIFY(maps->isBoardShown(boards->board(1).universe));
+    QVERIFY(!maps->isBoardShown(boards->board(0).universe));
+    QVERIFY(boards->layoutBox(1)->isVisibleTo(boards));
+    // The footer chip's board button, the "Set up <board>?" window and Show Review all use openBoard().
+    QCOMPARE(ControlSurfacesWindow::openBoard(m_doc, nullptr, boards->board(0).universe), w);
+    QCOMPARE(boards->currentRow(), 0);
+    // The board's own lines are in the window: Lamp Test…, Board Log… and Controller Setup….
+    QVERIFY(maps->findChild<QPushButton *>(QStringLiteral("surfaceMapOptBoardLog%1").arg(boards->board(0).universe)) != nullptr);
+    QCOMPARE(maps->findChild<QPushButton *>(QStringLiteral("surfaceMapOptSetUp%1").arg(boards->board(0).universe))->text(),
+             QString::fromUtf8("Controller Setup…"));
+    w->close();
+    QCoreApplication::processEvents();
+    m_stub->m_hasFeedback = false;
+}
+
+/* What does what is File ▸ Control Surfaces…'s: its Triggers and Jobs and Board Options
+   tabs hold the rows. Connections ▸ Devices ▸ Control surfaces keeps a line and a button to
+   the window and the two device rows (a pad or other device plugged in and not set up). */
+void SurfaceMap_Test::boardSetUpLivesInTheWindowAndConnectionsPointsToIt()
+{
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(w != nullptr);
+    QTabWidget *tabs = w->tabs();
+    QStringList names;
+    for (int i = 0; i < tabs->count(); ++i)
+        names << tabs->tabText(i);
+    QCOMPARE(names, QStringList() << "Boards" << "Control Map" << "Triggers and Jobs" << "Board Options" << "Desk Roles" << "Hazards");
+    ControlSurfacesPanel *rows = w->panel();
+    QWidget *jobs = tabs->widget(ControlSurfacesWindow::JobsTab);
+    QWidget *options = tabs->widget(ControlSurfacesWindow::OptionsTab);
+    QVERIFY(jobs->isAncestorOf(w->findChild<QLabel *>(QStringLiteral("surfaceEmergencyStopWhat"))));
+    QVERIFY(jobs->isAncestorOf(w->findChild<QLabel *>(QStringLiteral("surfaceCollisionsWhat"))));
+    QVERIFY(options->isAncestorOf(w->findChild<QLabel *>(QStringLiteral("surfaceFeedbackWhat"))));
+    QVERIFY(options->isAncestorOf(w->findChild<QLabel *>(QStringLiteral("surfaceDevicesWhat"))));
+    QVERIFY(rows->setUpButton(QStringLiteral("estop")) != nullptr);
+    w->close();
+    QCoreApplication::processEvents();
+
+    // Connections: a line and a button, the two device rows, and none of the rest.
+    ControlSurfacesPanel pointer(m_doc, nullptr, ControlSurfacesPanel::Pointer);
+    pointer.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&pointer));
+    QLabel *line = pointer.findChild<QLabel *>(QStringLiteral("surfacesPurpose"));
+    QVERIFY(line != nullptr && line->isVisible());
+    QVERIFY2(line->text().contains(QString::fromUtf8("File ▸ Control Surfaces…")), qPrintable(line->text()));
+    QPushButton *go = pointer.findChild<QPushButton *>(QStringLiteral("surfacesControlSurfaces"));
+    QVERIFY(go != nullptr && go->isVisible());
+    QCOMPARE(go->text(), QString::fromUtf8("Control Surfaces…"));
+    // Game pads and Other connected devices are Board Options' (one place each): Connections lists the devices in its tree.
+    for (const char *gone : { "surfacePadsWhat", "surfaceDevicesWhat" })
+        QVERIFY2(!pointer.findChild<QLabel *>(QString::fromLatin1(gone))->isVisible(), gone);
+    for (const char *moved : { "surfaceMapWhat", "surfaceEmergencyStopWhat", "surfaceEncoderBankWhat", "surfaceFeedbackWhat",
+                               "surfaceDeviceSetupWhat", "surfaceCollisionsWhat" })
+        QVERIFY2(!pointer.findChild<QLabel *>(QString::fromLatin1(moved))->isVisible(), moved);
+    QVERIFY(pointer.findChild<SurfaceMaps *>() == nullptr);
+    // The line names the board picked in Connections.
+    m_stub->m_hasFeedback = true;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    settle();
+    pointer.setBoard(ControlSurfaceBoards::boardsOf(m_doc).first().universe);
+    QVERIFY2(line->text().contains(QStringLiteral("APC40")), qPrintable(line->text()));
+    QVERIFY(line->text().contains(QString::fromUtf8("Set up what")));
+    pointer.setBoard(UINT_MAX);
+    QVERIFY(!line->text().contains(QStringLiteral("APC40")));
+    m_stub->m_hasFeedback = false;
+}
+
+void SurfaceMap_Test::everyEntryPointOpensTheOneWindow()
+{
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(w != nullptr);
+    // A Learn… or Set Up… asked from inside the window (a map's own) raises it, never a second.
+    QCOMPARE(ControlSurfacesWindow::open(m_doc, w->panel(), ControlSurfacesWindow::DeskRolesTab), w);
+    QCOMPARE(w->tabs()->currentIndex(), int(ControlSurfacesWindow::DeskRolesTab));
+    int windows = 0;
+    for (QWidget *top : QApplication::topLevelWidgets())
+        if (qobject_cast<ControlSurfacesWindow *>(top) != nullptr && top->isVisible())
+            ++windows;
+    QCOMPARE(windows, 1);
+    // Connections' button opens it (the hub's old Set Up… buttons are gone from that page).
+    w->close();
+    QCoreApplication::processEvents();
+    ControlSurfacesPanel pointer(m_doc, nullptr, ControlSurfacesPanel::Pointer);
+    pointer.show();
+    pointer.findChild<QPushButton *>(QStringLiteral("surfacesControlSurfaces"))->click();
+    ControlSurfacesWindow *again = nullptr;
+    for (QWidget *top : QApplication::topLevelWidgets())
+        if (ControlSurfacesWindow *c = qobject_cast<ControlSurfacesWindow *>(top))
+            if (c->isVisible())
+                again = c;
+    QVERIFY(again != nullptr);
+    // The chip's map click is the same window, on the Boards tab.
+    // (Same parent as the button's: a window belongs to the window it was opened from.)
+    QCOMPARE(ControlSurfacesWindow::openBoard(m_doc, &pointer, UINT_MAX), again);
+    QCOMPARE(again->tabs()->currentIndex(), int(ControlSurfacesWindow::BoardsTab));
+    again->close();
+    QCoreApplication::processEvents();
 }
 
 /* "Set up APC40 on this computer?" -- the layouts that fit with the default

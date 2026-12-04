@@ -648,13 +648,13 @@ void DeskRecord::rebind()
             m_bindings[GrandMaster] = Binding();
             m_lastUniverses[GrandMaster] = kInvalid;
             save();
-            why = tr("Grand Master on %1 dropped: %2. Give it a fader in Connections \u25b8 Control "
-                     "surfaces.").arg(name, what);
+            why = tr("Grand Master on %1 dropped: %2. Give it a fader in File \u25b8 Control "
+                     "Surfaces\u2026 \u25b8 Triggers and Jobs.").arg(name, what);
         }
         else
         {
             why = tr("Grand Master on %1 not used: %2. Kept for when its board says otherwise; give it a "
-                     "fader in Connections \u25b8 Control surfaces.").arg(name, what);
+                     "fader in File \u25b8 Control Surfaces\u2026 \u25b8 Triggers and Jobs.").arg(name, what);
         }
         const QString noteKey = QStringLiteral("%1|%2|%3").arg(m_bindings[GrandMaster].identity).arg(u).arg(ch);
         if (agreed || noteKey != m_gmRefusedNoted)

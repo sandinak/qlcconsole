@@ -28,6 +28,9 @@
 class Doc;
 class QComboBox;
 class QGridLayout;
+class QListWidget;
+class QStackedWidget;
+class QVBoxLayout;
 class QLabel;
 class QPushButton;
 
@@ -39,12 +42,15 @@ class QPushButton;
  * The Boards tab of File ▸ Control Surfaces…: every control surface this
  * computer has found, connected or not -- the boards the show has patched
  * (plugged in or not), and the known boards that are plugged in with no
- * universe yet. One row each: its name, its layout (a menu of the layouts
- * that fit, the default marked "(Default)"), its status in words (Connected,
- * Not Connected, Not Set Up, with a warning sign when a DAW may drive it
- * too -- never colour alone) and its buttons: Set Up, Remove (an unplugged
- * board), Never for This Board. It keeps nothing of its own: SurfaceAutoPatch
- * does each act, and the rows are read again whenever a board comes or goes.
+ * universe yet. Pick a board in the list on the left (its name and its status
+ * in words: Connected, Not Connected, Not Set Up, with a warning sign when a
+ * DAW may drive it too -- never colour alone); on the right is what it does,
+ * as the footer chip shows it: its layout (a menu of the layouts that fit,
+ * the default marked "(Default)") and its buttons Set Up, Remove (an
+ * unplugged board), Never for This Board, then the detail widget the window
+ * gives it (the board's map, with its jobs, Lamp Test, Board Log and
+ * pages). It keeps nothing of its own: SurfaceAutoPatch does each act, and
+ * the rows are read again whenever a board comes or goes.
  */
 class QLC_UI_EXPORT ControlSurfaceBoards final : public QWidget
 {
@@ -80,6 +86,23 @@ public:
     QPushButton *removeButton(int row) const { return m_rows.at(row).remove; }
     QPushButton *neverButton(int row) const { return m_rows.at(row).never; }
     QLabel *emptyLine() const { return m_empty; }
+    /** The list of boards on the left. */
+    QListWidget *list() const { return m_list; }
+    /** The board picked (-1: none). */
+    int currentRow() const;
+    /** Pick the board of @p universe; false when no row has it. */
+    bool selectUniverse(quint32 universe);
+    /** The widget under the board's own buttons (the window's map); shown
+     *  only while the picked board is patched. */
+    void setDetail(QWidget *detail);
+
+signals:
+    /** A board was picked (or the list was read again and this one is still
+     *  picked): its universe (UINT_MAX: not patched yet), and whether it is
+     *  plugged in. -1 universe row: nothing is listed. */
+    void boardSelected(quint32 universe, bool plugged);
+    /** The list is empty. */
+    void noBoard();
 
 public slots:
     /** Read the boards again. */
@@ -89,6 +112,7 @@ private:
     struct Row
     {
         Board board;
+        QWidget *page = nullptr;
         QLabel *name = nullptr;
         QLabel *status = nullptr;
         QComboBox *layout = nullptr;
@@ -100,8 +124,14 @@ private:
     void removeRow(int row);
     void neverRow(int row);
 
+    void announce();
+
     Doc *m_doc;
-    QGridLayout *m_grid;
+    QListWidget *m_list = nullptr;
+    QStackedWidget *m_stack = nullptr;
+    QVBoxLayout *m_right = nullptr;
+    QWidget *m_detail = nullptr;
+    QWidget *m_body = nullptr;
     QLabel *m_empty;
     QList<Row> m_rows;
     bool m_queued = false;

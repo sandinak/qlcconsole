@@ -208,6 +208,12 @@ private slots:
     void theChipMenuListsEveryBoardAsASubmenu();
     void theBoardsTabListsEveryBoardFound();
     void theBoardsTabRendersEachKindOfRow();
+    /** Q417 refined 2026-12-04: pick a board on the left, its map (the footer chip's view) on the right. */
+    void theBoardsTabPicksABoardAndShowsItsMap();
+    /** Triggers and Jobs and Board Options are tabs of File ▸ Control Surfaces…; Connections keeps a pointer and the device rows. */
+    void boardSetUpLivesInTheWindowAndConnectionsPointsToIt();
+    /** The footer chip's click, the window's own Learn… and Connections' button all land in the one window. */
+    void everyEntryPointOpensTheOneWindow();
     void theNewBoardWindowHasThreeAnswers();
     void theChipStatesMenuTooltipAndWindowAreShot();
     /** Connections ▸ Control surfaces lists every plugged-in device before

@@ -46,6 +46,7 @@
 #include <QFrame>
 
 #include "surfacemap.h"
+#include "flowlayout.h"
 #include "surfaceratings.h"
 #include "helpbrowser.h"
 #include "boardtransport.h"
@@ -246,13 +247,20 @@ QColor SurfaceMapView::pageColour(quint32 channel) const
     return i < 0 || m_cells.at(i).group != Page ? QColor() : m_cells.at(i).colour;
 }
 
+void SurfaceMapView::setMinCell(int cell)
+{
+    m_minCell = qBound(12, cell, int(kMinCell));
+    updateGeometry();
+    update();
+}
+
 double SurfaceMapView::scale() const
 {
     const QSizeF board = m_layout.size();
     if (board.width() <= 0)
-        return kMinCell;
+        return m_minCell;
     const double s = (width() - 2 * kMargin) / board.width();
-    return qBound(double(kMinCell), s, double(kMaxCell));
+    return qBound(double(m_minCell), s, double(kMaxCell));
 }
 
 int SurfaceMapView::heightForWidth(int w) const
@@ -260,7 +268,7 @@ int SurfaceMapView::heightForWidth(int w) const
     const QSizeF board = m_layout.size();
     if (board.width() <= 0)
         return 0;
-    const double s = qBound(double(kMinCell), (w - 2 * kMargin) / board.width(), double(kMaxCell));
+    const double s = qBound(double(m_minCell), (w - 2 * kMargin) / board.width(), double(kMaxCell));
     return int(board.height() * s) + 2 * kMargin;
 }
 
@@ -275,7 +283,7 @@ QSize SurfaceMapView::minimumSizeHint() const
 {
     // Never squeezed below a legible cell: the page scrolls instead.
     const QSizeF board = m_layout.size();
-    return QSize(int(board.width() * kMinCell) + 2 * kMargin, int(board.height() * kMinCell) + 2 * kMargin);
+    return QSize(int(board.width() * m_minCell) + 2 * kMargin, int(board.height() * m_minCell) + 2 * kMargin);
 }
 
 QPointF SurfaceMapView::origin() const
@@ -430,7 +438,7 @@ void SurfaceMapView::refresh()
             {
                 cell.job = tr("Shift+%1").arg(cell.job);
                 lines << tr("Held with Shift it stops everything (ALL OFF). Alone it does nothing: the "
-                            "footer says so. Connections ▸ Control surfaces can turn this off.");
+                            "footer says so. The footer's Surfaces chip, Stop Needs Shift, can turn this off.");
             }
             else if (desk != nullptr && cell.role == QLatin1String("go") && desk->shiftGuardsRelease(m_universe))
                 lines << tr("After a stop, Shift+%1 releases it: alone it does not.").arg(c.face.toHtmlEscaped());
@@ -2101,8 +2109,7 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
     addOptionsRow(v, block, universe, layout);
 
     // The legend: the four looks.
-    QHBoxLayout *legend = new QHBoxLayout();
-    legend->setSpacing(12);
+    FlowLayout *legend = new FlowLayout(0, 12, 4);
     struct Key { QColor colour; QString text; };
     const QList<Key> keys = {
         { roleColour(QStringLiteral("go")), tr("This computer's desk (GO, Back, STOP, GM)") },
@@ -2115,14 +2122,19 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
         shown.insert(1, Key{ kPage, tr("This page (Design)") });
     for (const Key &k : std::as_const(shown))
     {
-        QLabel *swatch = new QLabel(block);
+        // A swatch and its words stay together when the legend wraps.
+        QWidget *pair = new QWidget(block);
+        QHBoxLayout *ph = new QHBoxLayout(pair);
+        ph->setContentsMargins(0, 0, 0, 0);
+        ph->setSpacing(4);
+        QLabel *swatch = new QLabel(pair);
         swatch->setFixedSize(14, 14);
         swatch->setStyleSheet(QStringLiteral("background: %1; border-radius: 3px;").arg(k.colour.name()));
-        QLabel *t = new QLabel(k.text, block);
-        legend->addWidget(swatch);
-        legend->addWidget(t);
+        QLabel *t = new QLabel(k.text, pair);
+        ph->addWidget(swatch);
+        ph->addWidget(t);
+        legend->addWidget(pair);
     }
-    legend->addStretch(1);
     v->addLayout(legend);
     if (layout.displayLines() > 0)
     {
@@ -2144,6 +2156,8 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
     m_heardLines.insert(universe, hint);
 
     SurfaceMapView *mv = new SurfaceMapView(m_doc, universe, layout, block);
+    if (m_picker)
+        mv->setMinCell(22);       // File ▸ Control Surfaces…: the drawing shrinks to the pane, never a sideways scroll
     QPushButton *labels = new QPushButton(tr("Print Key Labels…"), block);
     labels->setObjectName(QStringLiteral("surfaceKeyLabels%1").arg(universe));
     labels->setToolTip(tr("A sheet of cut-out labels at the board's key sizes, or tape labels for a Brother "
@@ -2227,12 +2241,14 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
 {
     DeskRecord *desk = m_doc->deskRecord();
     ControlMap *cm = m_doc->controlMap();
-    QHBoxLayout *h = new QHBoxLayout();
-    QPushButton *setUp = new QPushButton(tr("Set Up…"), block);
+    FlowLayout *h = new FlowLayout(0, 8, 4);
+    QPushButton *setUp = new QPushButton(tr("Controller Setup…"), block);
     setUp->setObjectName(QStringLiteral("surfaceMapOptSetUp%1").arg(universe));
     setUp->setToolTip(tr("This controller's own setup: what it needs set on the device itself."));
     connect(setUp, &QPushButton::clicked, this, [this, universe]() { emit controllerSetupRequested(universe); });
     h->addWidget(setUp);
+    // In File ▸ Control Surfaces… Controller Setup has one place: its Board Options tab.
+    setUp->setVisible(!m_picker);
     // Every board's lamps can be tested (the PMJ's own test steps its levels).
     {
         QPushButton *test = new QPushButton(tr("Lamp Test…"), block);
@@ -2280,7 +2296,6 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
     all->setToolTip(tr("Show the maps of every patched board again."));
     all->setVisible(false);
     connect(all, &QPushButton::clicked, this, &SurfaceMaps::showAll);
-    h->addStretch(1);
     h->addWidget(all);
     m_allButtons.insert(universe, all);
     v->addLayout(h);
@@ -2292,7 +2307,7 @@ void SurfaceMaps::addPagesRow(QVBoxLayout *v, QWidget *block, quint32 universe)
     const PageSet set = pages->pageSet(universe);
     if (!set.isValid())
         return;
-    QHBoxLayout *h = new QHBoxLayout();
+    FlowLayout *h = new FlowLayout(0, 8, 4);
     QLabel *word = new QLabel(tr("Pages:"), block);
     QComboBox *box = new QComboBox(block);
     box->setObjectName(QStringLiteral("surfacePageSet%1").arg(universe));
@@ -2310,7 +2325,6 @@ void SurfaceMaps::addPagesRow(QVBoxLayout *v, QWidget *block, quint32 universe)
     h->addWidget(box);
     h->addWidget(exp);
     h->addWidget(imp);
-    h->addStretch(1);
     v->addLayout(h);
 
     QLabel *line = new QLabel(block);
@@ -2997,6 +3011,26 @@ void SurfaceMaps::showAll()
     applyFilter();
 }
 
+void SurfaceMaps::setBoardPicker(bool on)
+{
+    m_picker = on;
+    for (SurfaceMapView *mv : std::as_const(m_views))
+        mv->setMinCell(on ? 22 : SurfaceMapView::kMinCell);
+    for (QPushButton *b : findChildren<QPushButton *>(QRegularExpression(QStringLiteral("^surfaceMapOptSetUp\\d+$"))))
+        b->setVisible(!on);
+    applyFilter();
+}
+
+bool SurfaceMaps::showBoard(quint32 universe)
+{
+    if (m_rebuildQueued)
+        rebuild();
+    if (!m_blocks.contains(universe))
+        return false;
+    showOnly(universe);
+    return true;
+}
+
 bool SurfaceMaps::isBoardShown(quint32 universe) const
 {
     const QWidget *b = m_blocks.value(universe);
@@ -3007,7 +3041,7 @@ void SurfaceMaps::hideEvent(QHideEvent *event)
 {
     QWidget::hideEvent(event);
     // Leaving the page ends "this board alone": Connections lists them all.
-    if (m_only != 0xFFFFFFFF)
+    if (m_only != 0xFFFFFFFF && !m_picker)
         showAll();
 }
 
@@ -3017,7 +3051,7 @@ void SurfaceMaps::applyFilter()
     for (auto it = m_blocks.constBegin(); it != m_blocks.constEnd(); ++it)
         it.value()->setVisible(!one || it.key() == m_only);
     for (QPushButton *b : std::as_const(m_allButtons))
-        b->setVisible(one && m_blocks.size() > 1);
+        b->setVisible(one && m_blocks.size() > 1 && !m_picker);
     if (QWidget *f = findChild<QWidget *>(QStringLiteral("surfaceMapFallback")))
         f->setVisible(!one);
 }

@@ -1585,9 +1585,9 @@ Art-Net 0:0:0.
 1. Plug the board in. Start qlcconsole. Choose **File ▸ Open…**, pick
    `hazard-arming.qlcc`, press **Open**. In **Connections ▸ Inputs/Outputs**
    patch the board to a universe's input with its profile, if it is not.
-2. Choose **Connections ▸ Devices ▸ Show control &amp; sync ▸ Control
-   surfaces**. Expected: the page shows tabs **Map**, **Desk Roles**,
-   **Hazards**, **Board Options**, **Triggers and Jobs**, **Map** first.
+2. Choose **File ▸ Control Surfaces…**. Expected: a window titled
+   **Control Surfaces** with the tabs **Boards**, **Control Map**, **Triggers and Jobs**,
+   **Board Options**, **Desk Roles** and **Hazards**.
 3. Click the **Hazards** tab. Expected: three rows, **Hazard hold**,
    **Hazard arm**, **Hazard kill**, each *not set*, each with **Learn…**.
    There is no *This show has no hazard fixtures yet* line, because the
@@ -1624,9 +1624,9 @@ Art-Net 0:0:0.
     Choose **File ▸ Open…** and open the show again. Expected: DISARMED.
 15. Open **Connections ▸ Devices ▸ Show control & sync ▸ Control surfaces**
     and click **Control Surfaces…** beside its first line. Expected: a
-    window titled **Control Surfaces** with the tabs **Boards**, **Desk
-    Roles** and **Hazards**; click **Hazards**: the same three rows and
-    their buttons. Click **Close**.
+    window titled **Control Surfaces** with the tabs **Boards**, **Triggers
+    and Jobs**, **Board Options**, **Desk Roles** and **Hazards**; click
+    **Hazards**: the same three rows and their buttons. Click **Close**.
 
 ## Context menu
 

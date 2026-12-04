@@ -17,6 +17,10 @@
 
 #include <QComboBox>
 #include <QGridLayout>
+#include <QSignalBlocker>
+#include <QHBoxLayout>
+#include <QListWidget>
+#include <QStackedWidget>
 #include <QLabel>
 #include <QPointer>
 #include <QPushButton>
@@ -25,6 +29,7 @@
 #include <climits>
 
 #include "controlsurfaceboards.h"
+#include "flowlayout.h"
 #include "controlsurfacespanel.h"
 #include "doc.h"
 #include "inputoutputmap.h"
@@ -154,9 +159,9 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     setProperty("helpTopic", QStringLiteral("control-surfaces.md#the-control-surfaces-window"));
     QVBoxLayout *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 6, 0, 0);
-    QLabel *intro = new QLabel(tr("The control surfaces this computer has found, plugged in or not. "
-                                  "Set Up gives a board the layout picked; what each of its controls does "
-                                  "is in Connections ▸ Devices."), this);
+    QLabel *intro = new QLabel(tr("The control surfaces this computer has found, plugged in or not. Pick a "
+                                  "board: its layout, what each control does, its lamps and log are on the "
+                                  "right, as the footer's Surfaces chip shows them."), this);
     intro->setObjectName(QStringLiteral("controlSurfaceBoardsIntro"));
     intro->setWordWrap(true);
     outer->addWidget(intro);
@@ -165,12 +170,30 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     m_empty->setObjectName(QStringLiteral("controlSurfaceBoardsEmpty"));
     m_empty->setWordWrap(true);
     outer->addWidget(m_empty);
-    QWidget *rows = new QWidget(this);
-    m_grid = new QGridLayout(rows);
-    m_grid->setContentsMargins(0, 0, 0, 0);
-    m_grid->setColumnStretch(1, 1);
-    outer->addWidget(rows);
-    outer->addStretch(1);
+    m_body = new QWidget(this);
+    QHBoxLayout *cols = new QHBoxLayout(m_body);
+    cols->setContentsMargins(0, 0, 0, 0);
+    m_list = new QListWidget(m_body);
+    m_list->setObjectName(QStringLiteral("controlSurfaceBoardList"));
+    m_list->setAccessibleName(tr("Boards"));
+    m_list->setFixedWidth(210);
+    m_list->setWordWrap(true);
+    m_list->setTextElideMode(Qt::ElideNone);
+    cols->addWidget(m_list);
+    QVBoxLayout *right = new QVBoxLayout();
+    right->setContentsMargins(0, 0, 0, 0);
+    m_right = right;
+    m_stack = new QStackedWidget(m_body);
+    m_stack->setObjectName(QStringLiteral("controlSurfaceBoardPages"));
+    right->addWidget(m_stack, 0);
+    cols->addLayout(right, 1);
+    outer->addWidget(m_body, 100);
+    outer->addStretch(1);      // with no board, the two lines stay together at the top
+    connect(m_list, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (row >= 0 && row < m_stack->count())
+            m_stack->setCurrentIndex(row);
+        announce();
+    });
 
     auto queue = [this]() {
         if (m_queued)
@@ -200,34 +223,83 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     refresh();
 }
 
+int ControlSurfaceBoards::currentRow() const
+{
+    return m_list->currentRow();
+}
+
+bool ControlSurfaceBoards::selectUniverse(quint32 universe)
+{
+    for (int i = 0; i < m_rows.size(); ++i)
+        if (m_rows.at(i).board.universe == universe)
+        {
+            m_list->setCurrentRow(i);
+            return true;
+        }
+    return false;
+}
+
+void ControlSurfaceBoards::setDetail(QWidget *detail)
+{
+    m_detail = detail;
+    m_right->addWidget(detail, 1);
+    announce();
+}
+
+void ControlSurfaceBoards::announce()
+{
+    const int row = m_list->currentRow();
+    if (row < 0 || row >= m_rows.size())
+    {
+        if (m_detail != nullptr)
+            m_detail->hide();
+        emit noBoard();
+        return;
+    }
+    const Board &b = m_rows.at(row).board;
+    emit boardSelected(b.universe, b.plugged);
+}
+
 void ControlSurfaceBoards::refresh()
 {
     m_queued = false;
+    // The board picked stays picked, by its device (its row may move).
+    const int was = m_list->currentRow();
+    const QString keep = was >= 0 && was < m_rows.size() ? m_rows.at(was).board.device : QString();
+    {
+        QSignalBlocker block(m_list);
+        m_list->clear();
+    }
     for (const Row &r : std::as_const(m_rows))
-        for (QWidget *w : { static_cast<QWidget *>(r.name), static_cast<QWidget *>(r.status), static_cast<QWidget *>(r.layout),
-                            static_cast<QWidget *>(r.setUp), static_cast<QWidget *>(r.remove), static_cast<QWidget *>(r.never) })
-        {
-            // Not deleted here: this may run from one of the row's own buttons.
-            m_grid->removeWidget(w);
-            w->hide();
-            w->deleteLater();
-        }
+    {
+        // Not deleted here: this may run from one of the row's own buttons.
+        m_stack->removeWidget(r.page);
+        r.page->hide();
+        r.page->deleteLater();
+    }
     m_rows.clear();
     const QList<Board> boards = boardsOf(m_doc);
     m_empty->setVisible(boards.isEmpty());
+    m_body->setVisible(!boards.isEmpty());
+    int pick = 0;
     for (int i = 0; i < boards.size(); ++i)
     {
         const Board &b = boards.at(i);
         Row r;
         r.board = b;
         const QString glyph = b.warns ? QStringLiteral("⚠ ") : QString();
-        r.name = new QLabel(QStringLiteral("<b>%1</b>").arg(b.name.toHtmlEscaped()), this);
+        r.page = new QWidget(m_stack);
+        r.page->setObjectName(QStringLiteral("controlSurfaceBoardPage"));
+        QGridLayout *grid = new QGridLayout(r.page);
+        grid->setContentsMargins(0, 0, 0, 0);
+        grid->setColumnStretch(3, 1);
+        r.name = new QLabel(QStringLiteral("<b>%1</b>").arg(b.name.toHtmlEscaped()), r.page);
         r.name->setObjectName(QStringLiteral("controlSurfaceBoardName"));
         r.name->setToolTip(b.universe != UINT_MAX ? tr("%1 (universe %2)").arg(b.device).arg(b.universe + 1) : b.device);
-        r.status = new QLabel(glyph + b.status, this);
+        r.status = new QLabel(glyph + b.status, r.page);
         r.status->setObjectName(QStringLiteral("controlSurfaceBoardStatus"));
         r.status->setWordWrap(true);
-        r.layout = new QComboBox(this);
+        r.layout = new QComboBox(r.page);
         r.layout->setObjectName(QStringLiteral("controlSurfaceBoardLayout"));
         r.layout->setAccessibleName(tr("Layout of %1").arg(b.name));
         r.layout->setSizeAdjustPolicy(QComboBox::AdjustToContents);     // "(Default)" is never cut off
@@ -238,33 +310,50 @@ void ControlSurfaceBoards::refresh()
                 r.layout->setCurrentIndex(r.layout->count() - 1);
         }
         r.layout->setEnabled(!b.layouts.isEmpty());
-        r.setUp = new QPushButton(tr("Set Up"), this);
+        r.setUp = new QPushButton(tr("Set Up"), r.page);
         r.setUp->setObjectName(QStringLiteral("controlSurfaceBoardSetUp"));
         r.setUp->setEnabled(b.plugged && !b.layouts.isEmpty());
         r.setUp->setToolTip(!b.plugged ? tr("Plug it in to set it up.")
                             : b.universe == UINT_MAX ? tr("Patch it with the layout picked.")
                                                      : tr("Give it the layout picked (or send its set-up to the board again)."));
-        r.remove = new QPushButton(tr("Remove"), this);
+        r.remove = new QPushButton(tr("Remove"), r.page);
         r.remove->setObjectName(QStringLiteral("controlSurfaceBoardRemove"));
         r.remove->setEnabled(!b.plugged && b.universe != UINT_MAX);
         r.remove->setToolTip(!b.plugged ? tr("Take this unplugged board out of the show. Undo is offered.")
                              : b.universe == UINT_MAX ? tr("This board is not in this show yet: there is nothing to remove.")
                                                       : tr("Unplug the board to remove it from this show"));
-        r.never = new QPushButton(b.declined ? tr("Allow Set-Up by Itself") : tr("Never for This Board"), this);
+        r.never = new QPushButton(b.declined ? tr("Allow Set-Up by Itself") : tr("Never for This Board"), r.page);
         r.never->setObjectName(QStringLiteral("controlSurfaceBoardNever"));
         r.never->setToolTip(b.declined ? tr("Let this computer set this board up by itself again when it is plugged in.")
                                        : tr("Never set this board up by itself on this computer. Set Up here still does it."));
-        m_grid->addWidget(r.name, i, 0);
-        m_grid->addWidget(r.status, i, 1);
-        m_grid->addWidget(r.layout, i, 2);
-        m_grid->addWidget(r.setUp, i, 3);
-        m_grid->addWidget(r.remove, i, 4);
-        m_grid->addWidget(r.never, i, 5);
+        QLabel *layoutWord = new QLabel(tr("Layout:"), r.page);
+        layoutWord->setBuddy(r.layout);
+        grid->addWidget(r.name, 0, 0);
+        grid->addWidget(r.status, 0, 1, 1, 4);
+        grid->addWidget(layoutWord, 1, 0);
+        FlowLayout *buttons = new FlowLayout(0, 6, 4);
+        buttons->addWidget(r.layout);
+        buttons->addWidget(r.setUp);
+        buttons->addWidget(r.remove);
+        buttons->addWidget(r.never);
+        grid->addLayout(buttons, 1, 1, 1, 4);
         connect(r.setUp, &QPushButton::clicked, this, [this, i]() { setUpRow(i); });
         connect(r.remove, &QPushButton::clicked, this, [this, i]() { removeRow(i); });
         connect(r.never, &QPushButton::clicked, this, [this, i]() { neverRow(i); });
+        m_stack->addWidget(r.page);
+        QListWidgetItem *item = new QListWidgetItem(glyph + b.name + QLatin1Char('\n') + b.status, m_list);
+        item->setToolTip(b.universe != UINT_MAX ? tr("%1 (universe %2)").arg(b.device).arg(b.universe + 1) : b.device);
+        if (b.device == keep)
+            pick = i;
         m_rows << r;
     }
+    if (!boards.isEmpty())
+    {
+        QSignalBlocker block(m_list);
+        m_list->setCurrentRow(pick);
+        m_stack->setCurrentIndex(pick);
+    }
+    announce();
 }
 
 void ControlSurfaceBoards::setUpRow(int row)

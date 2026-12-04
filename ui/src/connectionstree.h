@@ -94,6 +94,8 @@ public:
 signals:
     /** A show-control row was picked: @p key, empty for the branch. */
     void showControlRowSelected(const QString &key);
+    /** A board under Control surfaces was picked (UINT_MAX: no board): its page points at File ▸ Control Surfaces…. */
+    void surfaceBoardPicked(quint32 universe);
 
 public slots:
     /** Rebuild from the current plugin/patch state. */
