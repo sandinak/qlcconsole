@@ -680,9 +680,14 @@ void SurfaceSetup::lampTestStep()
     {
         for (quint32 ch : std::as_const(m_lampTestChannels))
             send(ch, false);
+        flushPads();
         stopLampTest();
         return;
     }
+    // Each step is painted before the next can run: a slow host (a Windows
+    // runner) must not let a pad be lit and put out again inside one
+    // coalesced paint, which would skip its lamp altogether.
+    flushPads();
     ++m_lampTestIndex;
     emit lampTestStepped(u, step);
 }

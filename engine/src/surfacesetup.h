@@ -330,6 +330,7 @@ private:
     QSet<quint32> m_initAgain;
     QSet<quint32> m_lampsAgain;
     int m_initAgainMs = 600;
+    friend class SurfaceSim_Test;   // walks the lamp test by hand, with no event loop
     void lampTestStep();
     quint32 m_lampTestUniverse = UINT_MAX;
     QList<quint32> m_lampTestChannels;
