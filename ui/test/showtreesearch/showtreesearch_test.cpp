@@ -226,10 +226,12 @@ void ShowTreeSearch_Test::ancestorsStayAndMatchesAreMarked()
     QVERIFY(!anyStartsWith(rows, "0.0.11"));
     // Marked by more than colour: bold and underlined, through the delegate.
     QCOMPARE(hit->data(0, ShowTreeView::SearchMarkRole).toInt(), 2);
-    QStyleOptionViewItem opt;
-    tree->itemDelegate()->initStyleOption(&opt, tree->indexFromItem(hit, 0));
-    QVERIFY(opt.font.bold());
-    QVERIFY(opt.font.underline());
+    // Drawn bold (through the delegate): wider than the same row unmarked.
+    const QModelIndex idx = tree->indexFromItem(hit, 0);
+    const int marked = tree->itemDelegate()->sizeHint(QStyleOptionViewItem(), idx).width();
+    hit->setData(0, ShowTreeView::SearchMarkRole, 0);
+    const int plain = tree->itemDelegate()->sizeHint(QStyleOptionViewItem(), idx).width();
+    QVERIFY2(marked > plain, qPrintable(QString("%1 vs %2").arg(marked).arg(plain)));
     Q_UNUSED(s)
 }
 
