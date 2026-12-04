@@ -20,6 +20,7 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QSignalSpy>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QBuffer>
 #include <QRegularExpression>
@@ -2340,6 +2341,9 @@ void HazardArming_Test::showReviewKnowsThePhoneHeldHazards()
     got = findings();
     QCOMPARE(got.filter(QStringLiteral("FIX-22:2:Spotters use their phones, but web access is off")).size(), 1);
     QVERIFY(m_doc->webAccess() != nullptr);
+    // The host's own networks decide nothing here: it has an address on the show network.
+    ShowWebAccess::setTestNetworks({ QStringLiteral("172.18.2.10") }, { QStringLiteral("172.18.2.0/24") });
+    const auto pinned = qScopeGuard([]() { ShowWebAccess::setTestNetworks(QStringList(), QStringList()); });
     m_doc->webAccess()->setEnabled(true);
     m_doc->webAccess()->setNetwork(true);
     got = findings();
@@ -2735,6 +2739,129 @@ void HazardArming_Test::phonesNeedAPinAndAreSaved()
     m_doc->operateSettings()->setPin(QString());
     QVERIFY(!k->renameSpotter(sl, QStringLiteral("Stage left")));
     QCOMPARE(k->spotterName(sl), QStringLiteral("SL pyro"));
+}
+
+void HazardArming_Test::aCopyOfTheShowHasItsOwnIdentity()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    const quint32 sr = k->addSpotter(QStringLiteral("SR pyro"));
+    const QString show = k->spotterShowId(), slToken = k->spotterToken(sl);
+    QVERIFY2(QRegularExpression(QStringLiteral("^[0-9a-f]{16}$")).match(show).hasMatch(), qPrintable(show));
+    QVERIFY(k->spotterShowMatches(show));
+    QVERIFY(!k->spotterShowMatches(QString()));
+    QVERIFY(!k->spotterShowMatches(QStringLiteral("0123456789abcdef")));
+    auto saved = [k]() {
+        QBuffer buf;
+        buf.open(QIODevice::WriteOnly);
+        {
+            QXmlStreamWriter w(&buf);
+            k->saveXML(&w);
+        }
+        return QString::fromUtf8(buf.data());
+    };
+    const QString xml = saved();
+    QVERIFY2(xml.contains(QStringLiteral("Show=\"%1\"").arg(show)), qPrintable(xml));
+    // A copy is written with its own show id and tokens; the show keeps its own.
+    k->beginCopySave();
+    const QString copy = saved();
+    k->endCopySave();
+    QVERIFY2(!copy.contains(show) && !copy.contains(slToken), qPrintable(copy));
+    QVERIFY(copy.contains(QStringLiteral("Show=\"")) && copy.contains(QStringLiteral("Token=\"")));
+    QCOMPARE(k->spotterShowId(), show);
+    QVERIFY(k->spotterTokenMatches(sl, slToken));
+    QCOMPARE(saved(), xml);
+    // Two copies are two shows.
+    k->beginCopySave();
+    const QString copy2 = saved();
+    k->endCopySave();
+    QVERIFY(copy2 != copy);
+    // Save As: new tokens for everyone and a new show id; the old cards pair nobody.
+    const QString srToken = k->spotterToken(sr);
+    QVERIFY(k->renewSpotterIdentity());
+    QVERIFY(k->spotterShowId() != show);
+    QVERIFY(!k->spotterTokenMatches(sl, slToken) && !k->spotterTokenMatches(sr, srToken));
+    QVERIFY(k->spotterToken(sl) != k->spotterToken(sr));
+    // Loaded: a token that is not 32 hex digits, or shared, is made new (the card is dead); a show id
+    // that is not 16 hex is made new.
+    const QString good = QStringLiteral("0123456789abcdef0123456789abcdef");
+    const QByteArray bad = QStringLiteral(
+        "<OutputRuleSettings><Spotters Next=\"9\" Show=\"zz\">"
+        "<Person Id=\"3\" Name=\"A\" Token=\"%1\"/>"
+        "<Person Id=\"4\" Name=\"B\" Token=\"%1\"/>"
+        "<Person Id=\"5\" Name=\"C\" Token=\"a&amp;b#c|dddddddddddddddddddddd\"/>"
+        "<Person Id=\"6\" Name=\"D\" Token=\"0123456789ABCDEF0123456789ABCDEF\"/>"
+        "</Spotters></OutputRuleSettings>").arg(good).toUtf8();
+    QXmlStreamReader r(bad);
+    QVERIFY(r.readNextStartElement());
+    k->loadXML(r);
+    QVERIFY(k->spotterTokenMatches(3, good));          // the first keeps it
+    for (quint32 id : { 4u, 5u, 6u })
+    {
+        QVERIFY2(K::validToken(k->spotterToken(id)), qPrintable(k->spotterToken(id)));
+        QVERIFY(k->spotterToken(id) != good);
+    }
+    QVERIFY(k->spotterToken(4) != k->spotterToken(5));
+    QVERIFY2(QRegularExpression(QStringLiteral("^[0-9a-f]{16}$")).match(k->spotterShowId()).hasMatch(),
+             qPrintable(k->spotterShowId()));
+    QVERIFY(k->spotterShowId() != QStringLiteral("zz"));
+}
+
+void HazardArming_Test::showReviewFollowsThePhoneNetworkAndAnUnsavedQr()
+{
+    K *k = m_doc->outputRuleKeeper();
+    ShowWebAccess *web = m_doc->webAccess();
+    auto off = qScopeGuard([]() { ShowWebAccess::setTestNetworks(QStringList(), QStringList()); });
+    auto findings = [this]() {
+        ShowReview::Options o;
+        o.checks = QStringList() << QStringLiteral("FIX-22");
+        o.record = false;
+        QStringList got;
+        for (const ReviewFinding &f : m_doc->showReview()->run(o).findings)
+            got << f.check + QLatin1Char(':') + QString::number(int(f.severity)) + QLatin1Char(':') + f.message;
+        return got.join(QLatin1Char('\n'));
+    };
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
+    K::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    QVERIFY(k->setSpotterPlan(plan));
+    web->setEnabled(true);
+    web->setNetwork(true);
+    // This computer is on 192.168.1.x, the show network is 172.18.2.x: the QRs go the wrong way (S4).
+    ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20") }, { QStringLiteral("172.18.2.0/24") });
+    QVERIFY(web->phoneHostOffShowNetwork());
+    QVERIFY2(findings().contains(QStringLiteral("FIX-22:1:The spotters' QRs point at 192.168.1.20, which is not "
+                                                "on the show network (172.18.2.0/24)")), qPrintable(findings()));
+    // On the show network: said no more.
+    ShowWebAccess::setTestNetworks({ QStringLiteral("172.18.2.10"), QStringLiteral("192.168.1.20") },
+                                   { QStringLiteral("172.18.2.0/24") });
+    QCOMPARE(web->phoneHost(), QStringLiteral("172.18.2.10"));
+    QCOMPARE(web->showNetworkHost(), QStringLiteral("172.18.2.10"));
+    QVERIFY(!web->phoneHostOffShowNetwork());
+    QVERIFY2(!findings().contains(QStringLiteral("QRs point at")), qPrintable(findings()));
+    // Show-network-only with no address there: no address a phone can reach (N4).
+    ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20") }, { QStringLiteral("172.18.2.0/24") });
+    web->setReach(ShowWebAccess::ShowNetworkOnly);
+    QVERIFY(web->phoneBaseUrl().isEmpty());
+    QVERIFY2(findings().contains(QStringLiteral("has no address a phone can reach")), qPrintable(findings()));
+    // Web access failed to start (N4).
+    ShowWebAccess::setTestNetworks({ QStringLiteral("172.18.2.10") }, { QStringLiteral("172.18.2.0/24") });
+    web->setStatus(ShowWebAccess::Failed, QString(), QStringLiteral("Address in use"));
+    QVERIFY2(findings().contains(QStringLiteral("did not start")), qPrintable(findings()));
+    web->setStatus(ShowWebAccess::Off, QString());
+    // A replaced QR not saved yet (S3): said until the show is saved.
+    QVERIFY(!k->qrRotationUnsaved());
+    m_doc->resetModified();
+    K::SpotterPlan p = k->spotterPlan();
+    QVERIFY(p.reissueToken(sl));
+    QVERIFY(k->setSpotterPlan(p));
+    QVERIFY(k->qrRotationUnsaved());
+    QVERIFY2(findings().contains(QStringLiteral("FIX-22:1:A spotter's QR was replaced but the show is not saved")),
+             qPrintable(findings()));
+    m_doc->resetModified();                    // saved
+    QVERIFY(!k->qrRotationUnsaved());
+    QVERIFY2(!findings().contains(QStringLiteral("QR was replaced")), qPrintable(findings()));
 }
 
 void HazardArming_Test::aReassignmentNeedsFreshPresses()

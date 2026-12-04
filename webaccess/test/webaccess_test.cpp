@@ -2719,8 +2719,8 @@ void WebAccess_Test::aQrPairsAPhoneToItsSpotterAlone()
                 return h.at(i);
         return QString();
     };
-    auto pairMsg = [](quint32 id, const QString &token) {
-        return QStringLiteral("QLC+SPOT|pair|%1|%2").arg(id).arg(token);
+    auto pairMsg = [k](quint32 id, const QString &token) {
+        return QStringLiteral("QLC+SPOT|pair|%1|%2|%3").arg(k->spotterShowId()).arg(id).arg(token);
     };
     QStringList heard;
     QWebSocket *ws = runPage(&heard);
@@ -2730,7 +2730,10 @@ void WebAccess_Test::aQrPairsAPhoneToItsSpotterAlone()
                               pairMsg(lso, k->spotterToken(sr)), pairMsg(sr, k->spotterToken(lso)),
                               pairMsg(lso, QString()), pairMsg(OutputRuleKeeper::kBoardOperator, QString()),
                               pairMsg(777, k->spotterToken(lso)),
-                              QStringLiteral("QLC+SPOT|pair|LSO|%1").arg(k->spotterToken(lso)) })
+                              QStringLiteral("QLC+SPOT|pair|%1|LSO|%2").arg(k->spotterShowId(), k->spotterToken(lso)),
+                              // Right spotter and secret, but another show's id (a copy, an old show).
+                              QStringLiteral("QLC+SPOT|pair|0123456789abcdef|%1|%2").arg(lso).arg(k->spotterToken(lso)),
+                              QStringLiteral("QLC+SPOT|pair||%1|%2").arg(lso).arg(k->spotterToken(lso)) })
     {
         heard.clear();
         ws->sendTextMessage(m);
@@ -2827,7 +2830,8 @@ void WebAccess_Test::phonesOnMeansQrOnlyAndNeedsAPin()
     QStringList heard2;
     QWebSocket *ws2 = runPage(&heard2);
     ws2->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
-    ws2->sendTextMessage(QStringLiteral("QLC+SPOT|pair|%1|%2").arg(lso).arg(k->spotterToken(lso)));
+    ws2->sendTextMessage(QStringLiteral("QLC+SPOT|pair|%1|%2|%3").arg(k->spotterShowId()).arg(lso)
+                             .arg(k->spotterToken(lso)));
     QTRY_VERIFY(state(heard2).contains(QStringLiteral("\"known\":true")));
     ws2->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
     QTRY_VERIFY(heardAn(heard2, QStringLiteral("RUN|pin|ok")));
@@ -2850,6 +2854,124 @@ void WebAccess_Test::phonesOnMeansQrOnlyAndNeedsAPin()
     ws2->sendTextMessage(QStringLiteral("QLC+SPOT|kill"));
     QTRY_VERIFY(heardAn(heard2, QStringLiteral("SPOT|killack|needpin")));
     dropPage(ws2);
+    dropPage(ws);
+}
+
+void WebAccess_Test::aCopyOfTheShowAndANewQrLetGoOfHoldAndArm()
+{
+    auto add = [this](const QString &name, quint32 address) {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setUniverse(0);
+        f->setAddress(address);
+        m_doc->addFixture(f);
+        return f;
+    };
+    Fixture *jet = add(QStringLiteral("CO2 jet"), 20);
+    Fixture *hazer = add(QStringLiteral("Hazer"), 21);
+    runShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
+    QVERIFY(k->setSpottersOf(jet->id(), { lso }));
+    QVERIFY(k->setSpottersOf(hazer->id(), { lso }));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    startWeb(false);
+    auto state = [](const QStringList &h) {
+        for (int i = h.size() - 1; i >= 0; --i)
+            if (h.at(i).startsWith(QLatin1String("SPOT|state|")))
+                return h.at(i);
+        return QString();
+    };
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    auto pair = [&]() {
+        ws->sendTextMessage(QStringLiteral("QLC+SPOT|pair|%1|%2|%3").arg(k->spotterShowId()).arg(lso)
+                                .arg(k->spotterToken(lso)));
+    };
+    const QString oldShow = k->spotterShowId(), oldToken = k->spotterToken(lso);
+    pair();
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":true")));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(k->isSpotterHeld(lso) && k->isSpotterArmed(lso));
+    // A new QR: the phone's hold AND arm are closed by the keeper itself, at once (safety review N1, N7).
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    QVERIFY(plan.reissueToken(lso));
+    QVERIFY(k->setSpotterPlan(plan));
+    QVERIFY(!k->isSpotterHeld(lso));
+    QVERIFY(!k->isSpotterArmed(lso));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":false")));
+    // The same spotter id and the card's own secret, in the show a copy of this one is (another
+    // show id): never pairs. The copy's cards are no good here either (safety review S2).
+    pair();
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":true")));
+    QVERIFY(k->renewSpotterIdentity());
+    QVERIFY(k->spotterShowId() != oldShow);
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":false")));
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pair|%1|%2|%3").arg(oldShow).arg(lso).arg(oldToken));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|pairack|bad")));
+    // Nor does a card with this show's id and a token another show had for the id.
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pair|%1|%2|%3").arg(k->spotterShowId()).arg(lso).arg(oldToken));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|pairack|bad")));
+    dropPage(ws);
+}
+
+void WebAccess_Test::aPageFromTheShowBeforeIsNoSpotterInAPhonesOnShow()
+{
+    auto addHazer = [this]() {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(QStringLiteral("Hazer"));
+        f->setChannels(1);
+        f->setUniverse(0);
+        f->setAddress(21);
+        m_doc->addFixture(f);
+        OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+        k->rebuild();
+        return f->id();
+    };
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 first = addHazer();
+    QVERIFY(k->setSpotterOf(first, QStringLiteral("LSO")));
+    startWeb(false);
+    auto state = [](const QStringList &h) {
+        for (int i = h.size() - 1; i >= 0; --i)
+            if (h.at(i).startsWith(QLatin1String("SPOT|state|")))
+                return h.at(i);
+        return QString();
+    };
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|LSO"));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":true")));
+    // Another show opens, with phones on and a spotter of the same name: the page that picked "LSO"
+    // by name in the show before is nobody there (safety review S1), whatever PIN it gives.
+    m_doc->clearContents();
+    const quint32 hazer = addHazer();
+    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
+    QVERIFY(k->setSpottersOf(hazer, { lso }));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    QVERIFY(k->setSpotterPlan(plan));
+    m_web->m_spotter->poll();
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|nospotter")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|ack|nospotter")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|kill"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|killack|nospotter")));
+    QVERIFY(!k->isSpotterArmed(lso) && !k->isSpotterHeld(lso));
+    QVERIFY2(state(heard).contains(QStringLiteral("\"known\":false")), qPrintable(state(heard)));
     dropPage(ws);
 }
 

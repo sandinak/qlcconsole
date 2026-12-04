@@ -477,6 +477,11 @@ public:
          *  (setSpotterPlan() refuses it without one); a phone then cannot
          *  pick a spotter by name. */
         bool phones = false;
+        /** This show's own id (8 random bytes, hex; made on load and on
+         *  the first plan): a card carries it, so a card of another show
+         *  -- a copy, a handout, an earlier show with the same spotter
+         *  ids and tokens -- never pairs here. Saved with the show. */
+        QString showId;
         /** Which of the keeper's plans this was copied from (spotterPlan()):
          *  setSpotterPlan() refuses one copied before a later change
          *  (safety re-review S4), so a stale editor never overwrites */
@@ -525,6 +530,24 @@ public:
      *  kMaxSpotters named spotters where there were fewer (a show loaded
      *  with more can always be brought down). Main thread. */
     bool setSpotterPlan(const SpotterPlan &plan, QString *why = nullptr);
+    /** A token is exactly 32 lowercase hex digits */
+    static bool validToken(const QString &token);
+    /** The show's id (SpotterPlan::showId); empty before any spotter */
+    QString spotterShowId() const { return m_plan.showId; }
+    /** Whether @p showId is this show's (constant time, never empty) */
+    bool spotterShowMatches(const QString &showId) const;
+    /** New tokens for every spotter and a new show id (Save As: the copy
+     *  must not answer to the original's cards): every phone paired is let
+     *  go. False (said) when the plan is refused. Main thread. */
+    bool renewSpotterIdentity(QString *why = nullptr);
+    /** While a copy of the show is written (Student Handout, Collect for
+     *  Transfer): the copy gets its own show id and tokens, this show
+     *  keeps its own. begin/end must pair. */
+    void beginCopySave();
+    void endCopySave();
+    /** A spotter's QR was replaced and the show has not been saved since:
+     *  an earlier save, a backup or an autosave brings the old card back */
+    bool qrRotationUnsaved() const { return m_rotationUnsaved && m_doc->isModified(); }
     /** The shortest token a spotter has (a token is 32 hex digits) */
     static constexpr int kMinTokenLength = 16;
     /** A fresh secret for a spotter's QR: 128 random bits, hex */
@@ -1128,6 +1151,9 @@ private:
     quint32 spotterOfHold(int hold) const;
     /** The show's spotters and lists (saved with the show; main thread) */
     SpotterPlan m_plan;
+    bool m_rotationUnsaved = false;
+    QString m_copyShowId;
+    QHash<quint32, QString> m_copyTokens;
     /** Named spotter id -> its hold (1..kMaxSpotters), kept while they are
      *  in the show: a spotter added or removed never moves another's */
     QHash<quint32, int> m_holdOfSpotter;

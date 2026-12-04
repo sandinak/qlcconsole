@@ -53,7 +53,7 @@ class Doc;
  * id, so a rename on the console keeps it.
  *
  * Hazard workflow H2 (board Q410): a spotter's QR opens
- * /spotter?s=<id>&t=<token>; the page sends them back (pair()) and the
+ * /spotter?w=<show>&s=<id>&t=<token>; the page sends them back (pair()) and the
  * phone is that spotter -- by id and the spotter's own secret, never by
  * name, and it cannot then pick another. Pairing is no PIN: a hold, an
  * ARM and a KILL still need the PIN given. With "Spotters use their
@@ -96,10 +96,11 @@ public:
 
     enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin, NothingToArm, BadPair };
     /** @p client scans a spotter's QR: spotter @p id with their @p token
-     *  (QLC+SPOT|pair|id|token). BadPair for an id or token that is not
+     *  (QLC+SPOT|pair|show|id|token): the card's show id too, so a card
+     *  of another show never pairs here. BadPair for an id or token that is not
      *  one's now; NeedsRelease while the phone holds or arms another
      *  spotter. Never a PIN: that is asked at the first hold. */
-    Result pair(const void *client, quint32 id, const QString &token);
+    Result pair(const void *client, const QString &showId, quint32 id, const QString &token);
     /** @p client's hold button down or up. Down needs the show's PIN given
      *  when it has one. Up from a phone that does not hold the spotter's
      *  hold changes nothing. */
@@ -163,7 +164,7 @@ private:
     /** Each paired page -> the spotter it was paired to and their token
      *  (checked again at every change: a reissued token, a removed
      *  spotter, another show unpairs it) */
-    struct Pairing { quint32 id = 0; QString token; };
+    struct Pairing { QString showId; quint32 id = 0; QString token; };
     QHash<const void *, Pairing> m_pairOf;
     /** Pages that must send an up before a down counts (S2) */
     QSet<const void *> m_mustLift;

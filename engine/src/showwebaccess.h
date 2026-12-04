@@ -95,6 +95,19 @@ public:
     /** The address the phones' address and QR use: the pick when it is
      *  still usable, else the first usable one; empty: none. */
     QString phoneHost() const;
+    /** Whether @p ip is inside a show network */
+    bool onShowNetwork(const QString &ip) const;
+    /** This computer's address on the show network (the pick when it is
+     *  one); empty when it has none or no show network is known */
+    QString showNetworkHost() const;
+    /** The phones' address is NOT on the show network although one is
+     *  known: the QRs would send a phone to another network (the house
+     *  Wi-Fi). False when no show network is known (nothing to judge by). */
+    bool phoneHostOffShowNetwork() const;
+    /** Tests only: pin this computer's addresses (and the show networks)
+     *  so a test does not depend on the host it runs on. Empty list: the
+     *  real ones. */
+    static void setTestNetworks(const QStringList &addresses, const QStringList &showNetworks);
     /** The address a spotter's phone opens, "http://172.18.2.10:9999": the
      *  phoneHost() (on the show network first) and the port the server
      *  runs on (-w's when it ran from the command line), else the

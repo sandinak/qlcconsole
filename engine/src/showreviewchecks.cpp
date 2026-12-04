@@ -1214,6 +1214,26 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                    "a PIN in Show Settings."),
                 QStringList() << QStringLiteral("show"), QByteArray("phonesnopin"), QStringLiteral("hazards"));
         const ShowWebAccess *web = ctx.doc()->webAccess();
+        if (web != nullptr && web->isEnabled() && web->network()
+            && (web->state() == ShowWebAccess::Failed || web->phoneBaseUrl().isEmpty()))
+            out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
+                tr("Spotters use their phones, but web access %1: no phone can reach the spotter page. Join "
+                   "this computer to the show network, or see Connections ▸ Devices ▸ Show control & sync ▸ "
+                   "Web access.")
+                    .arg(web->state() == ShowWebAccess::Failed ? tr("did not start") : tr("has no address a phone can reach")),
+                QStringList() << QStringLiteral("show"), QByteArray("phonesnoaddress"), QStringLiteral("hazards"));
+        else if (web != nullptr && web->isEnabled() && web->network() && web->phoneHostOffShowNetwork())
+            out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Warning,
+                tr("The spotters' QRs point at %1, which is not on the show network (%2): a phone there sends "
+                   "the page and the PIN over plain http on another network. Pick the show network's address "
+                   "in Show Settings ▸ Hazards.")
+                    .arg(web->phoneHost(), web->showNetworks().join(QStringLiteral(", "))),
+                QStringList() << QStringLiteral("show"), QByteArray("phonesoffnetwork"), QStringLiteral("hazards"));
+        if (keeper->qrRotationUnsaved())
+            out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Warning,
+                tr("A spotter's QR was replaced but the show is not saved: until it is, an earlier save, a "
+                   "backup or an autosave brings the old card back. Save the show."),
+                QStringList() << QStringLiteral("show"), QByteArray("qrunsaved"), QStringLiteral("hazards"));
         if (web == nullptr || !web->isEnabled() || !web->network())
             out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
                 tr("Spotters use their phones, but web access is off or reachable from this computer only: "

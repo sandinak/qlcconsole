@@ -110,9 +110,9 @@ var badPair=false,ws=null,st={},retry=500,down=false,beatTimer=null,wake=null,he
 var QUIET=1500;
 function load(k){try{return sessionStorage.getItem(k)}catch(e){return null}}
 function save(k,v){try{if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,v)}catch(e){}}
-/* The QR opens /spotter?s=<id>&t=<token>: kept for this tab, off the address bar. */
-(function(){try{var q=new URLSearchParams(location.search),i=q.get('s'),t=q.get('t');
- if(i&&t){save('pair',i+'|'+t);history.replaceState(null,'',location.pathname)}}catch(e){}})();
+/* The QR opens /spotter?w=<show>&s=<id>&t=<token>: kept for this tab, off the address bar. */
+(function(){try{var q=new URLSearchParams(location.search),w=q.get('w'),i=q.get('s'),t=q.get('t');
+ if(w&&i&&t){save('pair',w+'|'+i+'|'+t);history.replaceState(null,'',location.pathname)}}catch(e){}})();
 function send(t){if(ws&&ws.readyState===1)ws.send(t)}
 function clear(e){while(e.firstChild)e.removeChild(e.firstChild)}
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
@@ -209,7 +209,7 @@ function connect(){
    else if(p[2]==='needpin')$('lock').className='show';
    lift()}
   else if(p[0]==='SPOT'&&p[1]==='pairack'){
-   if(p[2]==='bad'){save('pair',null);badPair=true;draw()}
+   if(p[2]==='bad'){save('pair',null);badPair=true;var s2=load('spotter');if(s2)send('QLC+SPOT|pick|'+s2);draw()}
    else if(p[2]==='release')$('hint').textContent='Let go first, then scan the other QR.'}
   else if(p[0]==='SPOT'&&(p[1]==='armack'||p[1]==='killack')&&p[2]!=='ok'){
    if(p[2]==='needpin')$('lock').className='show';

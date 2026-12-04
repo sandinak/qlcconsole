@@ -110,6 +110,14 @@ public:
     QPushButton *printAllButton() const { return m_printAll; }
     QPushButton *newQrButton() const { return m_newQr; }
     QComboBox *addressPicker() const { return m_addressPick; }
+    /** The selected spotter's QR, larger, beside the list (cleared for the
+     *  Board operator and when no QR is live), and its address as text
+     *  under it */
+    QLabel *qrLabel() const { return m_qr; }
+    QLabel *qrCaption() const { return m_qrCaption; }
+    /** The line beside the status for a pending change, a new QR, a save
+     *  that is owed */
+    QLabel *phonesNote() const { return m_phonesNote; }
 
     /** What OK applies */
     OutputRuleKeeper::SpotterPlan plan() const { return m_plan; }
@@ -147,7 +155,8 @@ private:
     void refreshPhones();
     void slotPrintAll();
     bool hasPin() const;
-    QPixmap cardFor(quint32 id) const;
+    void showQr();
+    void phonesSay(const QString &text);
     QString nameOf(quint32 id) const;
     QString namesOf(const QList<quint32> &ids) const;
 
@@ -172,6 +181,10 @@ private:
     QCheckBox *m_phones = nullptr;
     QLabel *m_phonesStatus = nullptr;
     QLabel *m_addressLabel = nullptr;
+    QLabel *m_qr = nullptr;
+    QLabel *m_qrCaption = nullptr;
+    QLabel *m_phonesNote = nullptr;
+    QString m_phonesText;
     QPushButton *m_setPin = nullptr;
     QPushButton *m_printAll = nullptr;
     QPushButton *m_newQr = nullptr;

@@ -97,8 +97,50 @@ void ShowWebAccess::setPhoneAddress(const QString &address)
     changed();
 }
 
+static QStringList s_testAddresses;
+static QStringList s_testShowNetworks;
+
+void ShowWebAccess::setTestNetworks(const QStringList &addresses, const QStringList &showNetworks)
+{
+    s_testAddresses = addresses;
+    s_testShowNetworks = showNetworks;
+}
+
+bool ShowWebAccess::onShowNetwork(const QString &ip) const
+{
+    const QHostAddress a(ip);
+    for (const QString &net : showNetworks())
+    {
+        const QPair<QHostAddress, int> subnet = QHostAddress::parseSubnet(net);
+        if (subnet.second >= 0 && a.isInSubnet(subnet))
+            return true;
+    }
+    return false;
+}
+
+QString ShowWebAccess::showNetworkHost() const
+{
+    const QStringList usable = usableAddresses();
+    if (!m_phoneAddress.isEmpty() && usable.contains(m_phoneAddress) && onShowNetwork(m_phoneAddress))
+        return m_phoneAddress;
+    for (const QString &ip : usable)
+        if (onShowNetwork(ip))
+            return ip;
+    return QString();
+}
+
+bool ShowWebAccess::phoneHostOffShowNetwork() const
+{
+    if (showNetworks().isEmpty())
+        return false;
+    const QString host = phoneHost();
+    return !host.isEmpty() && !onShowNetwork(host);
+}
+
 QStringList ShowWebAccess::showNetworks() const
 {
+    if (!s_testShowNetworks.isEmpty())
+        return s_testShowNetworks;
     InputOutputMap *io = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
     if (io == nullptr)
         return QStringList();
@@ -108,6 +150,8 @@ QStringList ShowWebAccess::showNetworks() const
 
 QStringList ShowWebAccess::usableAddresses() const
 {
+    if (!s_testAddresses.isEmpty())
+        return s_testAddresses;
     const QStringList shows = showNetworks();
     // The address the default route leaves by (a public target: no packet sent).
     const QHostAddress viaDefault = NetworkRoute::sourceFor(QHostAddress(QStringLiteral("1.1.1.1")));
@@ -173,24 +217,7 @@ QString ShowWebAccess::bindHost() const
     if (m_reach == AllNetworks)
         return QStringLiteral("0.0.0.0");
     // The show network's address on this computer (the pick, when it is one).
-    const QStringList shows = showNetworks();
-    auto onShow = [&shows](const QString &ip) {
-        const QHostAddress a(ip);
-        for (const QString &net : shows)
-        {
-            const QPair<QHostAddress, int> subnet = QHostAddress::parseSubnet(net);
-            if (subnet.second >= 0 && a.isInSubnet(subnet))
-                return true;
-        }
-        return false;
-    };
-    const QStringList usable = usableAddresses();
-    if (!m_phoneAddress.isEmpty() && usable.contains(m_phoneAddress) && onShow(m_phoneAddress))
-        return m_phoneAddress;
-    for (const QString &ip : usable)
-        if (onShow(ip))
-            return ip;
-    return QString();
+    return showNetworkHost();
 }
 
 void ShowWebAccess::reset()

@@ -176,6 +176,15 @@ private slots:
      *  not even sent), and with no PIN set none can hold, arm or kill,
      *  whatever it sends as a PIN. */
     void phonesOnMeansQrOnlyAndNeedsAPin();
+    /** Safety review S2, N1, N7: a new QR or a renewed identity (Save As,
+     *  Student Handout, Collect for Transfer) closes the phone's hold and
+     *  arm at once, and another show's card -- its show id, or its token
+     *  for the same spotter id -- never pairs. */
+    void aCopyOfTheShowAndANewQrLetGoOfHoldAndArm();
+    /** Safety review S1: a page that picked a name in the show before is no
+     *  spotter in a phones-on show that has the name, not even for ARM,
+     *  hold or KILL. */
+    void aPageFromTheShowBeforeIsNoSpotterInAPhonesOnShow();
 
     /* The focus remote and the gamepad (Steam Deck, phone) */
     void theFocusPageIsServed();

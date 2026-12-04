@@ -131,6 +131,15 @@ private slots:
     /** H2: "Spotters use their phones" is refused without a PIN, and
      *  saved and loaded with the show. */
     void phonesNeedAPinAndAreSaved();
+    /** Safety review S2, N1, N2: a show has an id of its own, saved; a copy
+     *  (Student Handout, Collect, Save As) is written with its own id and
+     *  tokens while the show keeps its own; Save As can renew them; a
+     *  loaded token must be 32 hex digits and one spotter's alone. */
+    void aCopyOfTheShowHasItsOwnIdentity();
+    /** Safety review S3, S4, N4: Show Review says when a replaced QR is not
+     *  saved, when the QRs point outside the show network, and when web
+     *  access has no address or failed. */
+    void showReviewFollowsThePhoneNetworkAndAnUnsavedQr();
     /** A list changed: every hazard disarmed, a hold still down must be
      *  let go and pressed again. */
     void aReassignmentNeedsFreshPresses();

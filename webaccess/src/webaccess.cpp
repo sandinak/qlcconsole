@@ -178,7 +178,12 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
 
     WebAccessUser *user = static_cast<WebAccessUser*>(conn->userData);
 
-    qDebug() << "[websocketDataHandler]" << data;
+    /* The PIN and a spotter's QR token are secrets: never in the -d log
+       (safety review N3). */
+    if (data.startsWith(QLatin1String("QLC+SPOT|pair|")) || data.startsWith(QLatin1String("QLC+RUN|pin|")))
+        qDebug() << "[websocketDataHandler]" << data.section(QLatin1Char('|'), 0, 1) << "|(hidden)";
+    else
+        qDebug() << "[websocketDataHandler]" << data;
 
     QStringList cmdList = data.split("|");
     if (cmdList.isEmpty())
@@ -948,10 +953,11 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
     }
     if (what == QLatin1String("pair"))
     {
-        // Board Q410 (H2): a spotter's QR -- QLC+SPOT|pair|<id>|<token>, never a name.
+        // Board Q410 (H2): a spotter's QR -- QLC+SPOT|pair|<show>|<id>|<token>, never a name.
         bool idOk = false;
-        const quint32 id = cmdList.value(2).toUInt(&idOk);
-        const WebAccessSpotter::Result paired = idOk ? m_spotter->pair(conn, id, cmdList.value(3).trimmed())
+        const quint32 id = cmdList.value(3).toUInt(&idOk);
+        const WebAccessSpotter::Result paired = idOk ? m_spotter->pair(conn, cmdList.value(2).trimmed(), id,
+                                                                      cmdList.value(4).trimmed())
                                                      : WebAccessSpotter::BadPair;
         conn->webSocketWrite(QStringLiteral("SPOT|pairack|%1")
                                  .arg(paired == WebAccessSpotter::Done          ? QStringLiteral("ok")
