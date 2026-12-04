@@ -385,7 +385,7 @@ void ShowTreeSearch_Test::worksInOperateAndChangesNothing()
     QTest::keyClick(field, Qt::Key_Return);
     QCOMPARE(view.currentCueId(), s.c2);
     QCOMPARE(st->runningCue(s.list), invalidId());
-    QCOMPARE(st->previewedCue(), invalidId());        // Operate: a selection plays nothing
+    QCOMPARE(m_doc->masterTimer()->runningFunctions(), 0);   // Operate: a selection plays nothing
     QVERIFY(!st->canUndo());
     QCOMPARE(m_doc->functions().size(), functions);
     QVERIFY(!m_doc->isModified());
