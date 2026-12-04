@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QUrl>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 
@@ -148,6 +149,21 @@ QString ShowWebAccess::phoneHost() const
     if (!m_phoneAddress.isEmpty() && usable.contains(m_phoneAddress))
         return m_phoneAddress;
     return usable.value(0);
+}
+
+QString ShowWebAccess::phoneBaseUrl() const
+{
+    const QString host = phoneHost();
+    if (host.isEmpty() || host == QLatin1String("0.0.0.0"))
+        return QString();
+    int port = m_port;
+    if ((m_state == Running || m_state == CommandLine) && !m_url.isEmpty())
+    {
+        const QUrl url(m_url);
+        if (url.port() > 0)
+            port = url.port();
+    }
+    return QStringLiteral("http://%1:%2").arg(host).arg(port);
 }
 
 QString ShowWebAccess::bindHost() const

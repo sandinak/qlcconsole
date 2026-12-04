@@ -195,6 +195,17 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     /* Hazard workflow H1 (board Q406 A): the show's spotters and who holds
        each hazard, in one place, per show. */
     m_hazards = new HazardSettingsPage(m_doc);
+    /* The phone path (H2): the page asks this dialog's own PIN, so the tick
+       can set one there and then (applied with the rest on OK or Apply). */
+    m_hazards->setPinProvider([this]() { return !m_newPinHash.isEmpty(); },
+                              [this]() {
+                                  const QString pin = askNewPin(this);
+                                  if (pin.isEmpty())
+                                      return false;
+                                  m_newPinHash = ShowPin::hash(pin);
+                                  updatePinText();
+                                  return true;
+                              });
     QScrollArea *hazardsArea = scrolled(m_hazards, QStringLiteral("showSettingsHazardsScroll"));
     m_tabs->addTab(hazardsArea, tr("Hazards"));
     // Running the show: only the Hazards tab, to read (spotters change in Design).
@@ -214,7 +225,17 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     if (page == Hazards)
         setProperty("helpTopic", QStringLiteral("fixture-manager.md#spotters"));
 
-    QDialogButtonBox *btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    QDialogButtonBox *btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Apply
+                                                      | QDialogButtonBox::Cancel, this);
+    // Apply: the phones' QRs work only once the show has them, so the Hazards tab applies without closing.
+    m_apply = btns->button(QDialogButtonBox::Apply);
+    m_apply->setObjectName(QStringLiteral("showSettingsApply"));
+    m_apply->setToolTip(tr("Apply the settings and keep this window open (the spotters' QRs work once applied)."));
+    m_apply->setEnabled(!m_readOnly);
+    connect(m_apply, &QPushButton::clicked, this, [this]() {
+        if (applyAll())
+            m_hazards->reload();
+    });
     connect(btns, &QDialogButtonBox::accepted, this, &ShowSettingsDialog::accept);
     connect(btns, &QDialogButtonBox::rejected, this, &ShowSettingsDialog::reject);
     outer->addWidget(btns);
@@ -250,6 +271,12 @@ void ShowSettingsDialog::setTestMode(bool on)
     s_testMode = on;
     if (!on)
         testAnswers().clear();
+}
+
+QString &ShowSettingsDialog::lastRefusal()
+{
+    static QString why;
+    return why;
 }
 
 QStringList &ShowSettingsDialog::testAnswers()
@@ -300,11 +327,28 @@ void ShowSettingsDialog::slotRemovePin()
     if (!current.isEmpty() && m_newPinHash == current
         && !askForPin(this, current, tr("Enter the current PIN to remove it.")))
         return;
+    /* The phones need a PIN: it stays while they are on, in the show or ticked here. */
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (m_hazards != nullptr && (m_hazards->phones() || (k != nullptr && k->spotterPhones())))
+    {
+        const QString why = tr("Spotters use their phones needs a PIN: untick it on the Hazards tab first.");
+        if (s_testMode)
+            lastRefusal() = why;
+        else
+            QMessageBox::warning(this, tr("Show Settings"), why);
+        return;
+    }
     m_newPinHash.clear();
     updatePinText();
 }
 
 void ShowSettingsDialog::accept()
+{
+    if (m_readOnly || applyAll())
+        QDialog::accept();
+}
+
+bool ShowSettingsDialog::applyAll()
 {
     ShowOperate *op = m_doc->operateSettings();
     TeachingSettings *teach = m_doc->teachingSettings();
@@ -312,10 +356,7 @@ void ShowSettingsDialog::accept()
     /* Opened while the show ran: only the Hazards tab, to read -- it
        applies nothing, even if the show went back to Design meanwhile. */
     if (m_readOnly)
-    {
-        QDialog::accept();
-        return;
-    }
+        return true;
 
     /* Turning Teaching off, or letting real output through, asks for the
        show's PIN (the stored one, not one just set in this dialog). */
@@ -331,7 +372,7 @@ void ShowSettingsDialog::accept()
                       off ? tr("Enter the PIN to turn Teaching mode off.")
                           : lets ? tr("Enter the PIN to let real output through.")
                                  : tr("Enter the PIN to change what Teaching holds.")))
-        return;
+        return false;
 
     /* The spotters (H1), before anything else is set: a change of who holds what disarms every
        hazard (OutputRuleKeeper::setSpotterPlan()); refused, it is said and
@@ -340,13 +381,31 @@ void ShowSettingsDialog::accept()
     {
         OutputRuleKeeper *k = m_doc->outputRuleKeeper();
         QString why;
+        /* The phones need a PIN (H2): refused without one, never just
+           warned. A PIN set in this window goes first, so the plan sees it;
+           one taken off while the phones stay on is refused. */
+        if (m_hazards->plan().phones && m_newPinHash.isEmpty())
+        {
+            m_tabs->setCurrentIndex(1);
+            why = tr("Spotters use their phones needs a PIN: set one first. Without it no phone can hold.");
+            if (!s_testMode)
+                QMessageBox::warning(this, tr("Show Settings"), why);
+            else
+                lastRefusal() = why;
+            return false;
+        }
+        if (m_newPinHash != op->pinHash() && !m_newPinHash.isEmpty())
+            op->setPinHash(m_newPinHash);
         if (k != nullptr && !k->setSpotterPlan(m_hazards->plan(), &why))
         {
             m_tabs->setCurrentIndex(1);
             if (!s_testMode)
                 QMessageBox::warning(this, tr("Show Settings"), why);
-            return;
+            else
+                lastRefusal() = why;
+            return false;
         }
+        m_hazards->applyWeb();
     }
 
     /* Turning Teaching on sets the show to the Student level (Q341): the
@@ -375,7 +434,8 @@ void ShowSettingsDialog::accept()
         else
             op->setPinHash(m_newPinHash);
     }
-    QDialog::accept();
+    m_hazards->pinChanged();
+    return true;
 }
 
 HandoutOptions &ShowSettingsDialog::testHandout()

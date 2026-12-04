@@ -2696,6 +2696,163 @@ void WebAccess_Test::aSpotterPhoneArmsKillsAndFollowsARename()
     QTRY_VERIFY_WITH_TIMEOUT(!k->isSpotterArmed(lso), OutputRuleKeeper::kSpotterLeaseMs / 2);
 }
 
+void WebAccess_Test::aQrPairsAPhoneToItsSpotterAlone()
+{
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setUniverse(0);
+    jet->setAddress(20);
+    m_doc->addFixture(jet);
+    runShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
+    const quint32 sr = k->addSpotter(QStringLiteral("SR pyro"));
+    QVERIFY(lso != OutputRuleKeeper::kNoSpotter && sr != OutputRuleKeeper::kNoSpotter);
+    QVERIFY(k->setSpottersOf(jet->id(), { lso }));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    startWeb(false);
+    auto state = [](const QStringList &h) {
+        for (int i = h.size() - 1; i >= 0; --i)
+            if (h.at(i).startsWith(QLatin1String("SPOT|state|")))
+                return h.at(i);
+        return QString();
+    };
+    auto pairMsg = [](quint32 id, const QString &token) {
+        return QStringLiteral("QLC+SPOT|pair|%1|%2").arg(id).arg(token);
+    };
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    // A guess, another spotter's secret, the right secret with another's id, no secret: nothing pairs.
+    for (const QString &m : { pairMsg(lso, QStringLiteral("0123456789abcdef0123456789abcdef")),
+                              pairMsg(lso, k->spotterToken(sr)), pairMsg(sr, k->spotterToken(lso)),
+                              pairMsg(lso, QString()), pairMsg(OutputRuleKeeper::kBoardOperator, QString()),
+                              pairMsg(777, k->spotterToken(lso)),
+                              QStringLiteral("QLC+SPOT|pair|LSO|%1").arg(k->spotterToken(lso)) })
+    {
+        heard.clear();
+        ws->sendTextMessage(m);
+        QTRY_VERIFY2(heardAn(heard, QStringLiteral("SPOT|pairack|bad")), qPrintable(m));
+        QVERIFY2(state(heard).isEmpty() || state(heard).contains(QStringLiteral("\"known\":false")),
+                 qPrintable(state(heard)));
+    }
+    // The right pair: that spotter, and no names to pick from.
+    heard.clear();
+    ws->sendTextMessage(pairMsg(lso, k->spotterToken(lso)));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|pairack|ok")));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"spotter\":\"LSO\"")));
+    QVERIFY2(state(heard).contains(QStringLiteral("\"paired\":true")), qPrintable(state(heard)));
+    QVERIFY2(state(heard).contains(QStringLiteral("\"spotters\":[]")), qPrintable(state(heard)));
+    // A paired phone cannot pick someone else's name (nor back to the list).
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SR pyro"));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|"));
+    QTest::qWait(300);
+    QVERIFY2(state(heard).contains(QStringLiteral("\"spotter\":\"LSO\"")), qPrintable(state(heard)));
+    // Pairing is no PIN: the hold is still asked for it.
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|ack|needpin")));
+    QVERIFY(!k->isSpotterHeld(lso));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(k->isSpotterHeld(lso));
+    // Renamed on the console: still paired, still holding (the token is the id's).
+    QVERIFY(k->renameSpotter(lso, QStringLiteral("Laser safety")));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"spotter\":\"Laser safety\"")));
+    QVERIFY(state(heard).contains(QStringLiteral("\"paired\":true")));
+    QVERIFY(k->isSpotterHeld(lso));
+    // A new QR (a lost card): this phone is let go, and the old card pairs nobody.
+    const QString oldToken = k->spotterToken(lso);
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    QVERIFY(plan.reissueToken(lso));
+    QVERIFY(k->setSpotterPlan(plan));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":false")));
+    QVERIFY(!k->isSpotterHeld(lso));
+    heard.clear();
+    ws->sendTextMessage(pairMsg(lso, oldToken));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|pairack|bad")));
+    ws->sendTextMessage(pairMsg(lso, k->spotterToken(lso)));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":true")));
+    // The spotter removed: the phone is let go, and the card pairs nobody.
+    const QString token = k->spotterToken(lso);
+    QVERIFY(k->removeSpotter(lso));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":false")));
+    heard.clear();
+    ws->sendTextMessage(pairMsg(lso, token));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|pairack|bad")));
+    dropPage(ws);
+}
+
+void WebAccess_Test::phonesOnMeansQrOnlyAndNeedsAPin()
+{
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setUniverse(0);
+    jet->setAddress(20);
+    m_doc->addFixture(jet);
+    runShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
+    QVERIFY(k->setSpottersOf(jet->id(), { lso }));
+    startWeb(false);
+    auto state = [](const QStringList &h) {
+        for (int i = h.size() - 1; i >= 0; --i)
+            if (h.at(i).startsWith(QLatin1String("SPOT|state|")))
+                return h.at(i);
+        return QString();
+    };
+    // Before phones are on: a name picks (as in H1), the names are sent.
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"spotters\":[\"LSO\"]")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|LSO"));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":true")));
+    // Phones on (with a PIN): the phone that picked by name is let go, and no name picks again.
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    QVERIFY(k->setSpotterPlan(plan));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":false")));
+    QVERIFY2(state(heard).contains(QStringLiteral("\"spotters\":[]")), qPrintable(state(heard)));
+    QVERIFY(state(heard).contains(QStringLiteral("\"phones\":true")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|LSO"));
+    QTest::qWait(300);
+    QVERIFY2(state(heard).contains(QStringLiteral("\"known\":false")), qPrintable(state(heard)));
+    // A second phone: the QR pairs it; the PIN unlocks it.
+    QStringList heard2;
+    QWebSocket *ws2 = runPage(&heard2);
+    ws2->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    ws2->sendTextMessage(QStringLiteral("QLC+SPOT|pair|%1|%2").arg(lso).arg(k->spotterToken(lso)));
+    QTRY_VERIFY(state(heard2).contains(QStringLiteral("\"known\":true")));
+    ws2->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    QTRY_VERIFY(heardAn(heard2, QStringLiteral("RUN|pin|ok")));
+    ws2->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(k->isSpotterHeld(lso));
+    ws2->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+    QTRY_VERIFY(!k->isSpotterHeld(lso));
+    // The PIN taken off while phones stay on: nothing a phone sends holds, arms or kills.
+    m_doc->operateSettings()->setPin(QString());
+    QTRY_VERIFY(state(heard2).contains(QStringLiteral("\"nopin\":true")));
+    QVERIFY(state(heard2).contains(QStringLiteral("\"pin\":true")));
+    heard2.clear();
+    ws2->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    ws2->sendTextMessage(QStringLiteral("QLC+RUN|pin|"));
+    ws2->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(heardAn(heard2, QStringLiteral("SPOT|ack|needpin")));
+    QVERIFY(!k->isSpotterHeld(lso));
+    ws2->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(heardAn(heard2, QStringLiteral("SPOT|armack|needpin")));
+    ws2->sendTextMessage(QStringLiteral("QLC+SPOT|kill"));
+    QTRY_VERIFY(heardAn(heard2, QStringLiteral("SPOT|killack|needpin")));
+    dropPage(ws2);
+    dropPage(ws);
+}
+
 void WebAccess_Test::eachPhoneKeepsOnlyItsOwnLease()
 {
     auto add = [this](const QString &name, quint32 address) {

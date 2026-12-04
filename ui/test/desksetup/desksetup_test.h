@@ -73,6 +73,13 @@ private slots:
      *  never fire; nothing applied until OK, then the show's lists. In
      *  Operate it opens read-only. Shots at three sizes. */
     void theShowSettingsHazardsTabGivesEachHazardItsSpotters();
+    /** Hazard workflow H2 (board Q410): one tick for the phone path. No
+     *  PIN, no tick (asked there and then, refused without); applying
+     *  turns web access on and reachable (a show-network-only choice
+     *  kept); each spotter gets a QR with its address as text, only once
+     *  applied; Print All makes one sheet; a new QR is pending until
+     *  applied; the PIN cannot be taken off while phones are on. */
+    void thePhonePathIsOneTick();
 
 private:
     void send(quint32 universe, quint32 channel, uchar value);

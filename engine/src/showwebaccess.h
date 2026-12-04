@@ -95,6 +95,11 @@ public:
     /** The address the phones' address and QR use: the pick when it is
      *  still usable, else the first usable one; empty: none. */
     QString phoneHost() const;
+    /** The address a spotter's phone opens, "http://172.18.2.10:9999": the
+     *  phoneHost() (on the show network first) and the port the server
+     *  runs on (-w's when it ran from the command line), else the
+     *  setting's. Empty: this computer has no address a phone can reach. */
+    QString phoneBaseUrl() const;
     /** Where the server listens (the decision, before it runs): 127.0.0.1
      *  for this computer only, 0.0.0.0 for every network, the show
      *  network's address for ShowNetworkOnly (empty: this computer has

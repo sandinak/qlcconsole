@@ -123,6 +123,14 @@ private slots:
     void aRunningHazardArmedByAPhoneSpotter();
     /** A rename keeps every assignment and every hold (no disarm). */
     void aRenameKeepsTheAssignment();
+    /** Hazard workflow H2 (board Q410): a spotter's QR secret is tied to
+     *  their id (a rename keeps it, a removal or a reissue kills it), is
+     *  saved, is never the Board operator's, and a show from before H2
+     *  gets one on load. */
+    void aSpottersQrTokenIsTiedToTheId();
+    /** H2: "Spotters use their phones" is refused without a PIN, and
+     *  saved and loaded with the show. */
+    void phonesNeedAPinAndAreSaved();
     /** A list changed: every hazard disarmed, a hold still down must be
      *  let go and pressed again. */
     void aReassignmentNeedsFreshPresses();

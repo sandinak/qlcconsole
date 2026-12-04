@@ -22,10 +22,16 @@
 
 #include <QWidget>
 #include <QHash>
+#include <QPixmap>
+#include <functional>
 
 #include "outputrulekeeper.h"
 #include "qlcui_export.h"
 
+class QCheckBox;
+class QComboBox;
+class QPainter;
+class QPrinter;
 class QListWidget;
 class QListWidgetItem;
 class QLineEdit;
@@ -54,6 +60,56 @@ class QLC_UI_EXPORT HazardSettingsPage final : public QWidget
 
 public:
     explicit HazardSettingsPage(Doc *doc, QWidget *parent = nullptr);
+
+    /** Hazard workflow H2 (board Q410 A): "Spotters use their phones".
+     *  Ticking it needs a PIN (asked for there and then through the
+     *  pinProvider, else refused and said); applying it (the dialog's
+     *  Apply or OK) turns web access on and makes it reachable from the
+     *  network, keeping a "show network only" choice. False, said on the
+     *  page, when refused: the box stays as it was. */
+    bool setPhones(bool on);
+    bool phones() const { return m_plan.phones; }
+    /** How the page finds out whether the show has a PIN, and asks for
+     *  one (Show Settings' own Set PIN: true when it ended up with one).
+     *  Without them, the show's own PIN is read and none is asked. */
+    void setPinProvider(const std::function<bool()> &hasPin, const std::function<bool()> &askPin);
+    /** The show's PIN changed (set, changed, removed) */
+    void pinChanged();
+    /** Web access turned on and reachable, for the phones ticked and
+     *  applied (the dialog calls this once the plan is applied) */
+    void applyWeb();
+    /** The plan copied again from the show (after Apply) */
+    void reload();
+    /** Whether the page holds edits the show does not have yet */
+    bool pending() const;
+
+    /** What a spotter's QR says: "http://172.18.2.10:9999/spotter?s=3&t=…",
+     *  paired by id and their own secret (never their name). Empty when
+     *  this computer has no address a phone can reach, or for an id that
+     *  is not a named spotter. */
+    QString spotterLink(quint32 id) const;
+    /** The same without the secret, as shown as text under the QR:
+     *  "http://172.18.2.10:9999/spotter" */
+    QString spotterAddress() const;
+    /** The spotter's QR is live: the show has this spotter, their token
+     *  and the phones on (nothing pending). Only a live one is shown. */
+    bool qrLive(quint32 id) const;
+    /** A new QR for spotter @p id (a lost card): the old one stops
+     *  working once applied, and a phone paired by it is let go. */
+    bool reissue(quint32 id);
+    /** Print All: one sheet with every spotter's QR and name, drawn on
+     *  @p painter within @p page. The number of spotters drawn. */
+    int paintSheet(QPainter *painter, const QRect &page) const;
+    /** Print All…'s printer: the system's print dialog; tests answer it */
+    static void setPrintAsker(const std::function<bool(QPrinter *, QWidget *)> &asker);
+
+    QCheckBox *phonesCheck() const { return m_phones; }
+    QLabel *phonesStatus() const { return m_phonesStatus; }
+    QLabel *addressLabel() const { return m_addressLabel; }
+    QPushButton *setPinButton() const { return m_setPin; }
+    QPushButton *printAllButton() const { return m_printAll; }
+    QPushButton *newQrButton() const { return m_newQr; }
+    QComboBox *addressPicker() const { return m_addressPick; }
 
     /** What OK applies */
     OutputRuleKeeper::SpotterPlan plan() const { return m_plan; }
@@ -88,6 +144,10 @@ private:
     void rebuildCues();
     void updateButtons();
     void say(const QString &text);
+    void refreshPhones();
+    void slotPrintAll();
+    bool hasPin() const;
+    QPixmap cardFor(quint32 id) const;
     QString nameOf(quint32 id) const;
     QString namesOf(const QList<quint32> &ids) const;
 
@@ -109,6 +169,16 @@ private:
     QLabel *m_problems = nullptr;
     QLabel *m_message = nullptr;
     QLabel *m_readOnlyLine = nullptr;
+    QCheckBox *m_phones = nullptr;
+    QLabel *m_phonesStatus = nullptr;
+    QLabel *m_addressLabel = nullptr;
+    QPushButton *m_setPin = nullptr;
+    QPushButton *m_printAll = nullptr;
+    QPushButton *m_newQr = nullptr;
+    QComboBox *m_addressPick = nullptr;
+    std::function<bool()> m_hasPin;
+    std::function<bool()> m_askPin;
+    bool m_updating = false;
     QHash<QPair<quint32, quint32>, QToolButton *> m_chips;
     QHash<quint32, QLabel *> m_needs;
 };

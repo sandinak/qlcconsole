@@ -453,7 +453,12 @@ public:
     {
         quint32 id = kNoSpotter;
         QString name;
-        bool operator==(const Spotter &o) const { return id == o.id && name == o.name; }
+        /** The secret behind this spotter's QR (hazard workflow H2, board
+         *  Q410): a phone that presents it with their id is paired to
+         *  them. Tied to the id, never the name: a rename keeps it, a
+         *  removed spotter takes it away. Saved with the show. */
+        QString token;
+        bool operator==(const Spotter &o) const { return id == o.id && name == o.name && token == o.token; }
     };
     /** Everything about who spots what, as one value: what Show Settings
      *  edits and applies on OK (setSpotterPlan()). */
@@ -467,6 +472,11 @@ public:
         QHash<quint32, QList<quint32> > lists;
         /** The id the next new spotter gets (ids are never reused) */
         quint32 nextId = 1;
+        /** Hazard workflow H2 (board Q410): the show's spotters hold from
+         *  their phones, each paired by their QR. Needs a PIN
+         *  (setSpotterPlan() refuses it without one); a phone then cannot
+         *  pick a spotter by name. */
+        bool phones = false;
         /** Which of the keeper's plans this was copied from (spotterPlan()):
          *  setSpotterPlan() refuses one copied before a later change
          *  (safety re-review S4), so a stale editor never overwrites */
@@ -476,6 +486,9 @@ public:
         quint32 add(const QString &name);
         int indexOf(quint32 id) const;
         QString nameOf(quint32 id) const;
+        /** A new token for spotter @p id (a lost card): the old QR stops
+         *  working. False for an id that is not a named spotter. */
+        bool reissueToken(quint32 id);
         /** Hazard @p fixtureId's list (the Board operator's when it has none) */
         QList<quint32> listOf(quint32 fixtureId) const;
     };
@@ -512,6 +525,19 @@ public:
      *  kMaxSpotters named spotters where there were fewer (a show loaded
      *  with more can always be brought down). Main thread. */
     bool setSpotterPlan(const SpotterPlan &plan, QString *why = nullptr);
+    /** The shortest token a spotter has (a token is 32 hex digits) */
+    static constexpr int kMinTokenLength = 16;
+    /** A fresh secret for a spotter's QR: 128 random bits, hex */
+    static QString newSpotterToken();
+    /** Spotter @p id's token (empty for none, and for the Board operator,
+     *  who is never paired by a phone) */
+    QString spotterToken(quint32 id) const;
+    /** Whether @p token is spotter @p id's (never the Board operator's);
+     *  compared in constant time. */
+    bool spotterTokenMatches(quint32 id, const QString &token) const;
+    /** The show's spotters hold from their phones, each paired by QR
+     *  (SpotterPlan::phones) */
+    bool spotterPhones() const { return m_plan.phones; }
     /** "Board operator" */
     static QString boardOperatorName();
     /** Spotter @p id's name; the Board operator's for kBoardOperator;

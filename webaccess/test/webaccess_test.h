@@ -166,6 +166,16 @@ private slots:
      *  phone finds its spotter again by the exact name only -- "SL Pyro"
      *  is not "SL pyro". */
     void aReopenedPhoneFindsOnlyTheExactName();
+    /** Hazard workflow H2 (board Q410): a spotter's QR pairs a phone by id
+     *  and their own secret. A wrong token, another spotter's, or a name
+     *  pairs nothing; a paired phone cannot pick another name; a rename
+     *  keeps it paired; a new QR (reissue) or a removal lets it go; and
+     *  pairing is no PIN. */
+    void aQrPairsAPhoneToItsSpotterAlone();
+    /** H2: with the show's phones on no phone picks by name (the names are
+     *  not even sent), and with no PIN set none can hold, arm or kill,
+     *  whatever it sends as a PIN. */
+    void phonesOnMeansQrOnlyAndNeedsAPin();
 
     /* The focus remote and the gamepad (Steam Deck, phone) */
     void theFocusPageIsServed();

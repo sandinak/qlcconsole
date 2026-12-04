@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QRandomGenerator>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QTimer>
@@ -48,6 +49,7 @@
 #include "controllerkeepalive.h"
 #include "showtreecontroller.h"
 #include "showcontrol.h"
+#include "showoperate.h"
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
 #include "chaserstep.h"
@@ -411,7 +413,7 @@ void OutputRuleKeeper::saveXML(QXmlStreamWriter *doc) const
     std::sort(listed.begin(), listed.end());
     // Only when it differs from a new show's: shows that never touched it
     // save as they always did.
-    if (m_onAtOpenWhen == defaultOnAtOpenWhen() && listed.isEmpty() && m_plan.people.isEmpty())
+    if (m_onAtOpenWhen == defaultOnAtOpenWhen() && listed.isEmpty() && m_plan.people.isEmpty() && !m_plan.phones)
         return;
     doc->writeStartElement(KXMLQLCOutputRuleSettings);
     if (m_onAtOpenWhen != defaultOnAtOpenWhen())
@@ -419,15 +421,20 @@ void OutputRuleKeeper::saveXML(QXmlStreamWriter *doc) const
                                                            ? QStringLiteral("ShowOpen")
                                                            : QStringLiteral("Operate"));
     // H1: the show's spotters, by id (a rename keeps every assignment).
-    if (!m_plan.people.isEmpty() || !listed.isEmpty())
+    if (!m_plan.people.isEmpty() || !listed.isEmpty() || m_plan.phones)
     {
         doc->writeStartElement(QStringLiteral("Spotters"));
         doc->writeAttribute(QStringLiteral("Next"), QString::number(m_plan.nextId));
+        // H2: the spotters hold from their phones (an older build skips it).
+        if (m_plan.phones)
+            doc->writeAttribute(QStringLiteral("Phones"), QStringLiteral("1"));
         for (const Spotter &p : m_plan.people)
         {
             doc->writeStartElement(QStringLiteral("Person"));
             doc->writeAttribute(QStringLiteral("Id"), QString::number(p.id));
             doc->writeAttribute(QStringLiteral("Name"), p.name);
+            if (!p.token.isEmpty())
+                doc->writeAttribute(QStringLiteral("Token"), p.token);
             doc->writeEndElement();
         }
         doc->writeEndElement();
@@ -486,6 +493,7 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
             listsH1 = true;
             bool ok = false;
             const quint32 next = root.attributes().value(QStringLiteral("Next")).toUInt(&ok);
+            plan.phones = root.attributes().value(QStringLiteral("Phones")).toString() == QLatin1String("1");
             while (root.readNextStartElement())
             {
                 if (root.name() == QLatin1String("Person"))
@@ -497,7 +505,11 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
                     if (idOk && id != kBoardOperator && id != kNoSpotter && !name.isEmpty()
                         && plan.indexOf(id) < 0)
                     {
-                        plan.people << Spotter { id, name };
+                        // A show from before H2 has no token yet: one is made (kept on Save).
+                        QString token = root.attributes().value(QStringLiteral("Token")).toString().trimmed();
+                        if (token.size() < kMinTokenLength)
+                            token = newSpotterToken();
+                        plan.people << Spotter { id, name, token };
                         plan.nextId = qMax(plan.nextId, id + 1);
                     }
                 }
@@ -590,7 +602,7 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
         for (const QString &n : std::as_const(names))
         {
             const quint32 id = plan.nextId++;
-            plan.people << Spotter { id, n };
+            plan.people << Spotter { id, n, newSpotterToken() };
             ids.insert(n, id);
         }
         for (auto it = parts.constBegin(); it != parts.constEnd(); ++it)
@@ -1641,8 +1653,49 @@ quint32 OutputRuleKeeper::SpotterPlan::add(const QString &name)
     if (!spotterNameProblem(*this, n).isEmpty())
         return kNoSpotter;
     const quint32 id = nextId++;
-    people << Spotter { id, n };
+    people << Spotter { id, n, newSpotterToken() };
     return id;
+}
+
+bool OutputRuleKeeper::SpotterPlan::reissueToken(quint32 id)
+{
+    const int i = indexOf(id);
+    if (i < 0)
+        return false;
+    people[i].token = newSpotterToken();
+    return true;
+}
+
+QString OutputRuleKeeper::newSpotterToken()
+{
+    QByteArray bytes(16, 0);
+    QRandomGenerator *rng = QRandomGenerator::system();
+    for (int i = 0; i < 16; i += 4)
+    {
+        const quint32 r = rng->generate();
+        for (int b = 0; b < 4; ++b)
+            bytes[i + b] = char((r >> (8 * b)) & 0xFF);
+    }
+    return QString::fromLatin1(bytes.toHex());
+}
+
+QString OutputRuleKeeper::spotterToken(quint32 id) const
+{
+    const int i = m_plan.indexOf(id);
+    return i < 0 ? QString() : m_plan.people.at(i).token;
+}
+
+bool OutputRuleKeeper::spotterTokenMatches(quint32 id, const QString &token) const
+{
+    const QString want = spotterToken(id);
+    if (want.size() < kMinTokenLength || id == kBoardOperator)
+        return false;
+    const QByteArray a = want.toUtf8(), b = token.toUtf8();
+    // Every byte looked at, whatever the first difference: the time says nothing.
+    int diff = a.size() ^ b.size();
+    for (int i = 0; i < a.size(); ++i)
+        diff |= a.at(i) ^ (i < b.size() ? b.at(i) : char(0));
+    return diff == 0;
 }
 
 QString OutputRuleKeeper::spotterNameProblem(const SpotterPlan &plan, const QString &name, quint32 except)
@@ -1863,6 +1916,18 @@ bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
         ids.insert(p.id);
         next.nextId = qMax(next.nextId, p.id + 1);
     }
+    /* Phones need a PIN (board Q410 A): a spotter list on phones with no
+       PIN is refused, not just warned. */
+    if (next.phones && (m_doc->operateSettings() == nullptr || !m_doc->operateSettings()->hasPin()))
+    {
+        if (why != nullptr)
+            *why = tr("Spotters use their phones needs a PIN: set one in Show Settings first.");
+        return false;
+    }
+    /* Every spotter has a token (a plan built by hand may not). */
+    for (Spotter &p : next.people)
+        if (p.token.size() < kMinTokenLength)
+            p.token = newSpotterToken();
     /* Refused only when it adds spotters past the most a show has: a show
        loaded with more (re-review R2) can always be brought back down. */
     if (next.people.size() > kMaxSpotters && next.people.size() > m_plan.people.size())
@@ -1903,7 +1968,8 @@ bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
         const QList<quint32> a = m_plan.listOf(f), b = next.listOf(f);
         holdsChange = holdsChange || QSet<quint32>(a.cbegin(), a.cend()) != QSet<quint32>(b.cbegin(), b.cend());
     }
-    if (!holdsChange && next.people == m_plan.people && next.lists == m_plan.lists && next.nextId == m_plan.nextId)
+    if (!holdsChange && next.people == m_plan.people && next.lists == m_plan.lists && next.nextId == m_plan.nextId
+        && next.phones == m_plan.phones)
         return true;
     /* The holds change hands: nothing a hold let fire stays out, nothing
        stays armed, and a hold still down -- on the desk or a phone --

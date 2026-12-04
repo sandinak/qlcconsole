@@ -39,6 +39,7 @@
 #include "fixturerest.h"
 #include "outputrulekeeper.h"
 #include "showoperate.h"
+#include "showwebaccess.h"
 #include "deskrecord.h"
 #include "showtreecontroller.h"
 #include "programmercontroller.h"
@@ -1202,6 +1203,24 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                "opens the spotter page could hold it. Give the show a PIN (Show Settings).")
                 .arg(phoned.join(QStringLiteral(", "))),
             fixtureKeys(phonedIds), QByteArray("phonepin"), QStringLiteral("hazards"), variantIds(phonedIds));
+    /* H2 (board Q410): "Spotters use their phones" is on, so the phones must
+       be able to get in, and only with a PIN. */
+    if (keeper != nullptr && keeper->spotterPhones())
+    {
+        const ShowOperate *op = ctx.doc()->operateSettings();
+        if (op == nullptr || !op->hasPin())
+            out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
+                tr("Spotters use their phones, but the show has no PIN: no phone can hold, arm or kill. Set "
+                   "a PIN in Show Settings."),
+                QStringList() << QStringLiteral("show"), QByteArray("phonesnopin"), QStringLiteral("hazards"));
+        const ShowWebAccess *web = ctx.doc()->webAccess();
+        if (web == nullptr || !web->isEnabled() || !web->network())
+            out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
+                tr("Spotters use their phones, but web access is off or reachable from this computer only: "
+                   "no phone can reach the spotter page. Apply it again in Show Settings ▸ Hazards, or turn "
+                   "web access on in Connections ▸ Devices."),
+                QStringList() << QStringLiteral("show"), QByteArray("phonesweb"), QStringLiteral("hazards"));
+    }
     /* Board Q419 C: the show is saved in a form older builds refuse to
        open, because of these hazards (released 0.5.0-0.5.2 have no hazard
        arming and play every hazard on its cue, ungated). Said, so nobody

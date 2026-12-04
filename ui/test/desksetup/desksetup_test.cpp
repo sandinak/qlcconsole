@@ -60,6 +60,11 @@
 #include "outputrulekeeper.h"
 #include "showsettingsdialog.h"
 #include "hazardsettingspage.h"
+#include "showwebaccess.h"
+#include <QPrinter>
+#include <QPainter>
+#include <QImage>
+#include <QFile>
 #include "fixturegroup.h"
 #include "qlcpalette.h"
 #include <QApplication>
@@ -872,6 +877,207 @@ void DeskSetup_Test::deskSetUpKeepsOnlyThisComputersKeys()
         }
         w->close();
     }
+}
+
+void DeskSetup_Test::thePhonePathIsOneTick()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() {
+        ShowSettingsDialog::setTestMode(false);
+        HazardSettingsPage::setPrintAsker(nullptr);
+    });
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setAddress(100);
+    m_doc->addFixture(jet);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    QCOMPARE(k->hazards().count(), 1);
+    ShowWebAccess *web = m_doc->webAccess();
+    // A show-network-only choice, to be kept.
+    web->setReach(ShowWebAccess::ShowNetworkOnly);
+    QVERIFY(!web->isEnabled() && !web->network());
+    QVERIFY(!m_doc->operateSettings()->hasPin());
+
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
+    dlg.resize(1000, 640);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    HazardSettingsPage *page = dlg.hazardsPage();
+    QCheckBox *tick = page->phonesCheck();
+    QVERIFY(tick != nullptr);
+    QCOMPARE(tick->text(), QStringLiteral("Spotters use their phones"));
+    QVERIFY(!tick->isChecked());
+    QVERIFY(!page->printAllButton()->isVisible());
+
+    // No PIN and none given (Cancel): refused, said, the box back off. Never just a warning.
+    tick->click();
+    QVERIFY(!tick->isChecked());
+    QVERIFY(!page->phones());
+    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("needs a PIN")),
+             qPrintable(page->messageLine()->text()));
+    QVERIFY(!page->setPhones(true));
+    QVERIFY(!page->changed());
+    // A PIN of the wrong shape is asked again, then given: the tick holds.
+    ShowSettingsDialog::testAnswers() << QStringLiteral("12") << QStringLiteral("4321") << QStringLiteral("4321");
+    tick->click();
+    QVERIFY(tick->isChecked());
+    QVERIFY(page->phones());
+    QVERIFY(dlg.pinWillBeSet());
+    QVERIFY(page->changed() && page->pending());
+    // Nothing is applied yet: web access is as it was, and no QR is offered.
+    QVERIFY(!web->isEnabled() && !web->network());
+    QVERIFY(!k->spotterPhones());
+    QVERIFY(page->phonesStatus()->text().contains(QStringLiteral("Pending")));
+    QVERIFY(!page->printAllButton()->isEnabled());
+
+    QVERIFY(page->addSpotter(QStringLiteral("SL pyro")));
+    QVERIFY(page->addSpotter(QStringLiteral("SR pyro")));
+    quint32 sl = OutputRuleKeeper::kNoSpotter;
+    for (const OutputRuleKeeper::Spotter &p : page->plan().people)
+        if (p.name == QLatin1String("SL pyro"))
+            sl = p.id;
+    for (int i = 0; i < page->spotterList()->count(); ++i)
+        QVERIFY2(page->spotterList()->item(i)->icon().isNull(), "a QR before it works");
+    if (const QByteArray env = qgetenv("QLC_SHOT_DIR"); !env.isEmpty())
+    {
+        const QDir out(QString::fromLocal8Bit(env));
+        QDir().mkpath(out.absolutePath());
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            dlg.resize(sz.width() - 24, sz.height() - 100);
+            QCoreApplication::processEvents();
+            QVERIFY(dlg.grab().save(out.absoluteFilePath(
+                QString("hazard-phones-pending-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+        }
+        dlg.resize(1000, 640);
+    }
+
+    // Apply (the window stays): web access on and reachable, the show-network-only choice kept.
+    QPushButton *apply = dlg.findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
+    QVERIFY(apply != nullptr);
+    apply->click();
+    QVERIFY2(ShowSettingsDialog::lastRefusal().isEmpty(), qPrintable(ShowSettingsDialog::lastRefusal()));
+    QVERIFY(k->spotterPhones());
+    QVERIFY(m_doc->operateSettings()->hasPin());
+    QVERIFY(web->isEnabled() && web->network());
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkOnly);
+    QVERIFY(!page->pending() && !page->changed());
+    QVERIFY(dlg.isVisible());
+    QVERIFY(page->phonesStatus()->text().contains(QStringLiteral("show network only")));
+    QVERIFY(page->phonesStatus()->text().contains(QStringLiteral("PIN: set")));
+
+    // A QR per spotter, with the address as text under it; never the Board operator's row.
+    QVERIFY(page->spotterList()->item(0)->icon().isNull());
+    const QString address = page->spotterAddress();
+    if (address.isEmpty())
+    {
+        // A computer with no network address: said, and nothing to scan.
+        QVERIFY(page->phonesStatus()->text().contains(QStringLiteral("No network address")));
+        QVERIFY(!page->printAllButton()->isEnabled());
+    }
+    else
+    {
+        QVERIFY2(address.endsWith(QStringLiteral("/spotter")), qPrintable(address));
+        QCOMPARE(address, QStringLiteral("%1/spotter").arg(web->phoneBaseUrl()));
+        QVERIFY(address.contains(web->phoneHost()));
+        QVERIFY(page->addressLabel()->text().contains(address));
+        const QString token = k->spotterToken(sl);
+        QCOMPARE(page->spotterLink(sl), QStringLiteral("%1?s=%2&t=%3").arg(address).arg(sl).arg(token));
+        // The secret is in the QR, never in the words.
+        QVERIFY(!page->addressLabel()->text().contains(token));
+        QVERIFY(!page->phonesStatus()->text().contains(token));
+        for (int i = 1; i < page->spotterList()->count(); ++i)
+        {
+            const QListWidgetItem *item = page->spotterList()->item(i);
+            QVERIFY2(!item->icon().isNull(), qPrintable(item->text()));
+            QCOMPARE(item->data(Qt::UserRole + 1).toString(), address);
+            QVERIFY(!item->toolTip().contains(token));
+        }
+        // Print All: one sheet with every spotter.
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString pdf = dir.filePath(QStringLiteral("spotters.pdf"));
+        int asked = 0;
+        HazardSettingsPage::setPrintAsker([&](QPrinter *printer, QWidget *) {
+            ++asked;
+            printer->setOutputFormat(QPrinter::PdfFormat);
+            printer->setOutputFileName(pdf);
+            return true;
+        });
+        QVERIFY(page->printAllButton()->isEnabled());
+        page->printAllButton()->click();
+        QCOMPARE(asked, 1);
+        QFile f(pdf);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray bytes = f.readAll();
+        QVERIFY2(bytes.startsWith("%PDF") && bytes.size() > 1000, "no PDF written");
+        // The sheet, painted: every spotter's QR on the one page (15 at most), each its own.
+        QImage sheet(850, 1100, QImage::Format_RGB32);
+        QPainter painter(&sheet);
+        QCOMPARE(page->paintSheet(&painter, sheet.rect()), 2);
+        painter.end();
+        const QRect half(0, sheet.height() / 6, sheet.width() / 2, sheet.height() / 2);
+        const QRect other(sheet.width() / 2, sheet.height() / 6, sheet.width() / 2, sheet.height() / 2);
+        auto darkIn = [&](const QRect &r) {
+            int dark = 0;
+            for (int y = r.top(); y < r.bottom(); y += 2)
+                for (int x = r.left(); x < r.right(); x += 2)
+                    dark += qGray(sheet.pixel(x, y)) < 100 ? 1 : 0;
+            return dark;
+        };
+        QVERIFY2(darkIn(half) > 500 && darkIn(other) > 500, "a spotter's QR is missing from the sheet");
+        // Two different codes: the two halves are not the same picture.
+        bool differs = false;
+        for (int y = half.top(); y < half.bottom() && !differs; y += 3)
+            for (int x = 0; x < half.width() && !differs; x += 3)
+                differs = sheet.pixel(half.left() + x, y) != sheet.pixel(other.left() + x, y);
+        QVERIFY(differs);
+    }
+
+    // A new QR: pending until applied; the old one stops working only then.
+    const QString oldToken = k->spotterToken(sl);
+    for (int i = 0; i < page->spotterList()->count(); ++i)
+        if (page->spotterList()->item(i)->data(Qt::UserRole).toUInt() == sl)
+            page->spotterList()->setCurrentRow(i);
+    page->newQrButton()->click();
+    QVERIFY(page->pending());
+    QVERIFY(!page->qrLive(sl));
+    QVERIFY(k->spotterTokenMatches(sl, oldToken));
+    apply->click();
+    QVERIFY(!k->spotterTokenMatches(sl, oldToken));
+    QVERIFY(k->spotterTokenMatches(sl, page->plan().people.at(page->plan().indexOf(sl)).token));
+    QVERIFY(page->qrLive(sl));
+
+    // The PIN cannot be taken off while phones are on.
+    QPushButton *removePin = dlg.findChild<QPushButton *>(QStringLiteral("showSettingsRemovePin"));
+    QVERIFY(removePin != nullptr);
+    ShowSettingsDialog::lastRefusal().clear();
+    removePin->click();
+    QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("needs a PIN")),
+             qPrintable(ShowSettingsDialog::lastRefusal()));
+    QVERIFY(dlg.pinWillBeSet());
+
+    if (const QByteArray env = qgetenv("QLC_SHOT_DIR"); !env.isEmpty())
+    {
+        const QDir out(QString::fromLocal8Bit(env));
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            dlg.resize(sz.width() - 24, sz.height() - 100);
+            QCoreApplication::processEvents();
+            QVERIFY(dlg.grab().save(out.absoluteFilePath(
+                QString("hazard-phones-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+        }
+    }
+
+    // Unticked and applied: the QRs go; web access is left as it is (it may serve other things).
+    QVERIFY(page->setPhones(false));
+    apply->click();
+    QVERIFY(!k->spotterPhones());
+    QVERIFY(web->isEnabled());
+    for (int i = 0; i < page->spotterList()->count(); ++i)
+        QVERIFY(page->spotterList()->item(i)->icon().isNull());
 }
 
 void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
