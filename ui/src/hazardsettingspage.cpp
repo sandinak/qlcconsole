@@ -296,8 +296,8 @@ void HazardSettingsPage::setOnList(quint32 fixtureId, quint32 id, bool on)
         list.removeAll(id);
     // In the show's order: the Board operator first, then the people.
     QList<quint32> ordered;
-    if (list.contains(OutputRuleKeeper::kBoardOperator))
-        ordered << OutputRuleKeeper::kBoardOperator;
+    if (list.contains(quint32(OutputRuleKeeper::kBoardOperator)))
+        ordered << quint32(OutputRuleKeeper::kBoardOperator);
     for (const OutputRuleKeeper::Spotter &p : std::as_const(m_plan.people))
         if (list.contains(p.id))
             ordered << p.id;
@@ -481,8 +481,8 @@ void HazardSettingsPage::rebuildCues()
                         continue;
                     // In the show's order: the Board operator, then the people.
                     QList<quint32> ordered;
-                    if (need.contains(OutputRuleKeeper::kBoardOperator))
-                        ordered << OutputRuleKeeper::kBoardOperator;
+                    if (need.contains(quint32(OutputRuleKeeper::kBoardOperator)))
+                        ordered << quint32(OutputRuleKeeper::kBoardOperator);
                     for (const OutputRuleKeeper::Spotter &sp : std::as_const(m_plan.people))
                         if (need.contains(sp.id))
                             ordered << sp.id;

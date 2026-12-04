@@ -28,6 +28,12 @@
 #include "fixture.h"
 #include "doc.h"
 
+/* File-local copies of OutputRuleKeeper's ids. MinGW imports the exported class's
+   static constexpr members when they are bound to a reference (QHash::value and
+   insert take const T&), and the Windows link then fails; these never need it. */
+static constexpr quint32 kNoSpotter = OutputRuleKeeper::kNoSpotter;
+static constexpr quint32 kBoardOperator = OutputRuleKeeper::kBoardOperator;
+
 WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
     : QObject(parent)
     , m_doc(doc)
@@ -68,7 +74,7 @@ WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
             const QString name = m_names.value(it.value());
             if (!name.isEmpty())
                 m_pickAgain.insert(it.key(), name);
-            it.value() = OutputRuleKeeper::kNoSpotter;
+            it.value() = kNoSpotter;
         }
         m_cuesValid = false;
         m_last.clear();
@@ -128,15 +134,15 @@ bool WebAccessSpotter::pinRequired() const
 
 quint32 WebAccessSpotter::spotterOf(const void *client) const
 {
-    const quint32 id = m_spotterOf.value(client, quint32(OutputRuleKeeper::kNoSpotter));
+    const quint32 id = m_spotterOf.value(client, kNoSpotter);
     // A phone is never the Board operator: that one holds on this computer.
-    return id != OutputRuleKeeper::kBoardOperator && m_spotters.contains(id) ? id : OutputRuleKeeper::kNoSpotter;
+    return id != kBoardOperator && m_spotters.contains(id) ? id : kNoSpotter;
 }
 
 void WebAccessSpotter::addClient(const void *client)
 {
     if (!m_spotterOf.contains(client))
-        m_spotterOf.insert(client, OutputRuleKeeper::kNoSpotter);
+        m_spotterOf.insert(client, kNoSpotter);
     m_last.remove(client);
     if (!m_timer.isActive())
         m_timer.start();
@@ -184,10 +190,10 @@ void WebAccessSpotter::pick(const void *client, const QString &name)
     if (!m_spotterOf.contains(client))
         addClient(client);
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    const quint32 was = m_spotterOf.value(client, OutputRuleKeeper::kNoSpotter);
-    quint32 id = k != nullptr ? k->spotterId(name) : OutputRuleKeeper::kNoSpotter;
-    if (id == OutputRuleKeeper::kBoardOperator)
-        id = OutputRuleKeeper::kNoSpotter;
+    const quint32 was = m_spotterOf.value(client, kNoSpotter);
+    quint32 id = k != nullptr ? k->spotterId(name) : kNoSpotter;
+    if (id == kBoardOperator)
+        id = kNoSpotter;
     if (was != id && m_holder.value(was) == client)
     {
         if (k != nullptr)
@@ -232,12 +238,12 @@ void WebAccessSpotter::syncSpotters()
     {
         /* By the exact name only (safety re-review R3): a name another show
            spells in another case is another person -- the phone picks. */
-        quint32 id = OutputRuleKeeper::kNoSpotter;
+        quint32 id = kNoSpotter;
         if (k != nullptr)
             for (const OutputRuleKeeper::Spotter &p : k->spotterPeople())
                 if (p.name == it.value())
                     id = p.id;
-        if (id != OutputRuleKeeper::kNoSpotter && now.contains(id))
+        if (id != kNoSpotter && now.contains(id))
         {
             m_spotterOf.insert(it.key(), id);
             it = m_pickAgain.erase(it);
@@ -284,7 +290,7 @@ WebAccessSpotter::Result WebAccessSpotter::hold(const void *client, bool down)
     syncSpotters();
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     const quint32 id = spotterOf(client);
-    if (k == nullptr || id == OutputRuleKeeper::kNoSpotter)
+    if (k == nullptr || id == kNoSpotter)
         return NoSpotter;
     const void *holder = m_holder.value(id, nullptr);
     if (!down)
@@ -321,7 +327,7 @@ WebAccessSpotter::Result WebAccessSpotter::arm(const void *client, bool on)
     syncSpotters();
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     const quint32 id = spotterOf(client);
-    if (k == nullptr || id == OutputRuleKeeper::kNoSpotter)
+    if (k == nullptr || id == kNoSpotter)
         return NoSpotter;
     const void *armer = m_armer.value(id, nullptr);
     if (!on)
@@ -355,7 +361,7 @@ WebAccessSpotter::Result WebAccessSpotter::kill(const void *client)
     syncSpotters();
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     const quint32 id = spotterOf(client);
-    if (k == nullptr || id == OutputRuleKeeper::kNoSpotter)
+    if (k == nullptr || id == kNoSpotter)
         return NoSpotter;
     if (pinRequired() && !m_unlocked.contains(client))
         return NeedPin;
@@ -371,7 +377,7 @@ void WebAccessSpotter::beat(const void *client, bool down)
     syncSpotters();
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     const quint32 id = spotterOf(client);
-    if (k == nullptr || id == OutputRuleKeeper::kNoSpotter)
+    if (k == nullptr || id == kNoSpotter)
         return;
     /* Each lease only from the page that owns it (safety re-review B1):
        another phone's beats never keep a lost phone's hold or arm. */
@@ -419,7 +425,7 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
     for (const QString &s : spotters)
         names.append(s);
     o[QStringLiteral("spotters")] = names;
-    const bool known = k != nullptr && id != OutputRuleKeeper::kNoSpotter;
+    const bool known = k != nullptr && id != kNoSpotter;
     const QString name = known ? k->spotterName(id) : QString();
     o[QStringLiteral("spotter")] = name;
     o[QStringLiteral("id")] = known ? double(id) : -1.0;
