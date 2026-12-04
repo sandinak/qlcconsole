@@ -1059,6 +1059,8 @@ void DeskSetup_Test::thePhonePathIsOneTick()
              qPrintable(ShowSettingsDialog::lastRefusal()));
     QVERIFY(dlg.pinWillBeSet());
 
+    // For the pictures: every network, so a machine with any address shows its QRs.
+    web->setReach(ShowWebAccess::AllNetworks);
     if (const QByteArray env = qgetenv("QLC_SHOT_DIR"); !env.isEmpty())
     {
         const QDir out(QString::fromLocal8Bit(env));

@@ -550,9 +550,10 @@ void HazardSettingsPage::refreshPhones()
                       : tr("<b>PIN: none.</b> No phone can hold until one is set."));
         if (address.isEmpty())
         {
-            lines << tr("<b>No network address a phone can reach.</b> Join this computer to the show "
-                        "network.");
-            style = QString::fromLatin1(kRed);
+            lines << QStringLiteral("<span style=\"%1\">%2</span>")
+                         .arg(QString::fromLatin1(kRed),
+                              tr("No network address a phone can reach. Join this computer to the show "
+                                 "network."));
         }
     }
     m_phonesStatus->setTextFormat(Qt::RichText);
