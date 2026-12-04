@@ -109,6 +109,15 @@ void WebAccess_Test::init()
 
 void WebAccess_Test::cleanup()
 {
+    /* A test that failed half-way never dropped its pages: what they hear
+       from here on would land in that test's locals, gone with its stack
+       (a CI run's late reply did: std::bad_alloc, exit 134). Deaf now. */
+    for (QWebSocket *ws : findChildren<QWebSocket *>(QString(), Qt::FindDirectChildrenOnly))
+    {
+        ws->setProperty("deaf", true);
+        ws->disconnect(this);
+    }
+    m_pageLagMs = 0;
     /* Let any WebSocket close land (deleteLater of the connection) before the
        server is torn down: see shutdownWithALiveClientIsClean, which pins the
        re-entrant-delete crash in WebAccessBase::~WebAccessBase. */
@@ -1317,7 +1326,18 @@ Chaser *WebAccess_Test::runShow(const char *)
 QWebSocket *WebAccess_Test::runPage(QStringList *heard)
 {
     QWebSocket *ws = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
-    connect(ws, &QWebSocket::textMessageReceived, this, [heard](const QString &m) { heard->append(m); });
+    const int lag = m_pageLagMs;
+    connect(ws, &QWebSocket::textMessageReceived, this, [heard, ws, lag](const QString &m) {
+        if (lag <= 0)
+        {
+            heard->append(m);
+            return;
+        }
+        QTimer::singleShot(lag, ws, [heard, ws, m]() {
+            if (!ws->property("deaf").toBool())
+                heard->append(m);
+        });
+    });
     ws->open(QUrl(QStringLiteral("ws://127.0.0.1:%1/qlcplusWS").arg(m_port)));
     QElapsedTimer t;
     t.start();
@@ -1331,6 +1351,7 @@ QWebSocket *WebAccess_Test::runPage(QStringList *heard)
 void WebAccess_Test::dropPage(QWebSocket *ws)
 {
     // what it still hears goes nowhere: the lists it fills are the test's locals
+    ws->setProperty("deaf", true);
     ws->disconnect(this);
     ws->close();
     ws->deleteLater();
@@ -2572,6 +2593,10 @@ void WebAccess_Test::aReopenedShowWantsEachPhoneLifted()
         k->setSpotterOf(jet->id(), QStringLiteral("SL pyro"));
         return jet;
     };
+    /* The pages hear everything late, as the CI macOS runner's did: a reply
+       to a press before the reopen must not pass for the answer to the one
+       after it (it did: a stale "ack|ok", 2026-12-04). */
+    m_pageLagMs = 150;
     addJet();
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     startWeb(false);
@@ -2585,10 +2610,20 @@ void WebAccess_Test::aReopenedShowWantsEachPhoneLifted()
     }
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
     QTRY_VERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
+    /* Every answer to the presses before the reopen heard first (the hold's
+       ack is the last of them), so the one heard after it is its own. */
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|ack|ok")));
+    QTRY_VERIFY(heard2.join(QLatin1Char('\n')).contains(QStringLiteral("\"known\":true")));
     // The show opened again, the same spotter: all in one turn of the loop.
     m_doc->clearContents();
     addJet();
     QCOMPARE(k->spotters(), QStringList{ QStringLiteral("SL pyro") });
+    QVERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
+    /* Before the event loop turns once more (no queued signal, no poll):
+       every page that had picked refuses its next press. */
+    QCOMPARE(m_web->m_webSocketsList.size(), 2);
+    for (const auto *conn : m_web->m_webSocketsList)
+        QCOMPARE(m_web->m_spotter->hold(conn, true), WebAccessSpotter::NeedsRelease);
     QVERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
     // The holder's press in flight: refused until it lifts.
     heard.clear();
