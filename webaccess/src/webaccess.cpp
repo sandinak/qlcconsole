@@ -178,7 +178,12 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
 
     WebAccessUser *user = static_cast<WebAccessUser*>(conn->userData);
 
-    qDebug() << "[websocketDataHandler]" << data;
+    /* The PIN and a spotter's QR token are secrets: never in the -d log
+       (safety review N3). */
+    if (data.startsWith(QLatin1String("QLC+SPOT|pair|")) || data.startsWith(QLatin1String("QLC+RUN|pin|")))
+        qDebug() << "[websocketDataHandler]" << data.section(QLatin1Char('|'), 0, 1) << "|(hidden)";
+    else
+        qDebug() << "[websocketDataHandler]" << data;
 
     QStringList cmdList = data.split("|");
     if (cmdList.isEmpty())
@@ -946,6 +951,20 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
         m_spotter->pick(conn, cmdList.mid(2).join(QLatin1Char('|')).simplified());
         return;
     }
+    if (what == QLatin1String("pair"))
+    {
+        // Board Q410 (H2): a spotter's QR -- QLC+SPOT|pair|<show>|<id>|<token>, never a name.
+        bool idOk = false;
+        const quint32 id = cmdList.value(3).toUInt(&idOk);
+        const WebAccessSpotter::Result paired = idOk ? m_spotter->pair(conn, cmdList.value(2).trimmed(), id,
+                                                                      cmdList.value(4).trimmed())
+                                                     : WebAccessSpotter::BadPair;
+        conn->webSocketWrite(QStringLiteral("SPOT|pairack|%1")
+                                 .arg(paired == WebAccessSpotter::Done          ? QStringLiteral("ok")
+                                      : paired == WebAccessSpotter::NeedsRelease ? QStringLiteral("release")
+                                                                                 : QStringLiteral("bad")));
+        return;
+    }
     if (what == QLatin1String("beat"))
     {
         m_spotter->beat(conn, cmdList.value(2) == QLatin1String("1"));
@@ -972,6 +991,7 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
         case WebAccessSpotter::NeedsRelease:  answer = QStringLiteral("release"); break;
         case WebAccessSpotter::NeedPin:       answer = QStringLiteral("needpin"); break;
         case WebAccessSpotter::NothingToArm:  answer = QStringLiteral("noarm"); break;
+        case WebAccessSpotter::BadPair:       answer = QStringLiteral("badpair"); break;
     }
     // The hold's answer as it always was; ARM's and KILL's their own.
     conn->webSocketWrite(what == QLatin1String("hold") ? QStringLiteral("SPOT|ack|%1").arg(answer)

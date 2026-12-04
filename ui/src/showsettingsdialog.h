@@ -125,6 +125,8 @@ public:
     static HandoutOptions &testHandout();
     static void setTestMode(bool on);
     static QStringList &testAnswers();
+    /** Test mode: why the last Apply / OK / Remove PIN was refused */
+    static QString &lastRefusal();
 
 public slots:
     void accept() override;
@@ -138,6 +140,9 @@ private slots:
 
 private:
     void updatePinText();
+    /** Everything OK does except closing: false when something was refused
+     *  (said; test mode keeps it in lastRefusal()) */
+    bool applyAll();
 
 private:
     Doc *m_doc;
@@ -162,6 +167,7 @@ private:
     QLabel *m_pinText;
     QPushButton *m_setPin;
     QPushButton *m_removePin;
+    QPushButton *m_apply = nullptr;
     /** What OK writes: the hash now (unchanged), a new one, or none */
     QString m_newPinHash;
 };

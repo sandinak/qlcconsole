@@ -2745,6 +2745,16 @@ bool App::writeStudentHandout(const HandoutOptions &options, QString *why)
     // The copy's level: Student unless the handout dialog says (Q341).
     m_levelSaveOverride = qBound(int(ShowLevel::Student), options.level, int(ShowLevel::Advanced));
     const bool wasModified = m_doc->isModified();
+    /* The handout is another show: its own show id and spotter tokens, so
+       the real show's printed cards never pair in it and the students are
+       never handed the real ones (safety review S2). */
+    OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+    if (keeper != nullptr)
+        keeper->beginCopySave();
+    const auto endCopy = qScopeGuard([keeper]() {
+        if (keeper != nullptr)
+            keeper->endCopySave();
+    });
     QFile::FileError error = saveXML(path, true);
     /* The file as just written goes into itself, deflated, as the state
        Reset to Handout returns to (a second write, the same show). */
@@ -4892,6 +4902,25 @@ QFile::FileError App::slotFileSaveAs()
     /* The extension the file type says, unless the name has one of ours */
     fn = saveAsFileName(fn, dialog.selectedNameFilter());
 
+    /* A copy of a show with spotters on phones: the original's printed
+       cards must not pair in it (safety review S2). Yes by default; the
+       show open here becomes the copy, so it is its own tokens that change. */
+    if (OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+        keeper != nullptr && keeper->spotterPhones()
+        && QFileInfo(fn).absoluteFilePath() != QFileInfo(fileName()).absoluteFilePath())
+    {
+        const QMessageBox::StandardButton renew = QMessageBox::question(
+            this, tr("Save Workspace As"),
+            tr("This show has spotters on phones. Give this copy new QR codes? Every phone is let go and "
+               "every hazard disarmed now, the original's printed cards stop working in this copy, and the "
+               "cards must be printed again from it."),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+        QString why;
+        if (renew == QMessageBox::Yes && !keeper->renewSpotterIdentity(&why))
+            QMessageBox::warning(this, tr("Save Workspace As"),
+                                 tr("The QR codes were not renewed: %1").arg(why));
+    }
+
     /* Set the workspace path before saving the new XML. In this way local files
        can be loaded even if the workspace file will be moved */
     m_doc->setWorkspacePath(QFileInfo(fn).absolutePath());
@@ -5045,7 +5074,12 @@ void App::slotFileCollectForTransfer()
        window goes on with the show it has open. */
     const QString show = dir.absoluteFilePath(base + KExtWorkspaceConsole);
     m_doc->setComponentPathOverrides(pictures);
+    // The copy gets its own show id and spotter tokens (safety review S2).
+    if (OutputRuleKeeper *keeper = m_doc->outputRuleKeeper())
+        keeper->beginCopySave();
     const QFile::FileError error = saveXML(show, true);
+    if (OutputRuleKeeper *keeper = m_doc->outputRuleKeeper())
+        keeper->endCopySave();
     m_doc->setComponentPathOverrides(QMap<QString, QString>());
     if (error != QFile::NoError)
     {

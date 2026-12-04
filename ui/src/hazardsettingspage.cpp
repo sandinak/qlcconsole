@@ -17,8 +17,15 @@
   limitations under the License.
 */
 
+#include <QCheckBox>
+#include <QComboBox>
+#include <QFontMetrics>
 #include <QGridLayout>
 #include <QGroupBox>
+#include <QPainter>
+#include <QPrintDialog>
+#include <QUrl>
+#include <QPrinter>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -30,10 +37,24 @@
 #include <algorithm>
 
 #include "hazardsettingspage.h"
+#include "showwebaccess.h"
+#include "showoperate.h"
+#include "qrencoder.h"
 #include "showtreecontroller.h"
 #include "flowlayout.h"
 #include "fixture.h"
 #include "doc.h"
+
+namespace
+{
+std::function<bool(QPrinter *, QWidget *)> s_printAsker;
+const char *kRed = "color: #c62828; font-weight: bold;";
+}
+
+void HazardSettingsPage::setPrintAsker(const std::function<bool(QPrinter *, QWidget *)> &asker)
+{
+    s_printAsker = asker;
+}
 
 HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     : QWidget(parent)
@@ -66,8 +87,57 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     // The spotters: the Board operator and the named people.
     QGroupBox *people = new QGroupBox(tr("Spotters"), this);
     QVBoxLayout *pl = new QVBoxLayout(people);
+    /* Hazard workflow H2 (board Q410 A): the phone path in one tick. */
+    m_phones = new QCheckBox(tr("Spotters use their phones"), people);
+    m_phones->setObjectName(QStringLiteral("hazardPhones"));
+    m_phones->setToolTip(tr("Spotters hold, arm and kill from their phones. Applying it starts web access with "
+                            "the show and makes it reachable from the network (a show-network-only choice is "
+                            "kept), and needs a PIN. Each spotter then gets a QR that pairs their phone to "
+                            "their name."));
+    pl->addWidget(m_phones);
+    m_phonesStatus = new QLabel(people);
+    m_phonesStatus->setObjectName(QStringLiteral("hazardPhonesStatus"));
+    m_phonesStatus->setWordWrap(true);
+    m_phonesStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    pl->addWidget(m_phonesStatus);
+    m_addressLabel = new QLabel(people);
+    m_addressLabel->setObjectName(QStringLiteral("hazardPhonesAddress"));
+    m_addressLabel->setWordWrap(true);
+    m_addressLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    pl->addWidget(m_addressLabel);
+    m_phonesNote = new QLabel(people);
+    m_phonesNote->setObjectName(QStringLiteral("hazardPhonesNote"));
+    m_phonesNote->setWordWrap(true);
+    m_phonesNote->setStyleSheet(QStringLiteral("color: #a06000; font-weight: bold;"));
+    m_phonesNote->hide();
+    pl->addWidget(m_phonesNote);
+    QHBoxLayout *phoneRow = new QHBoxLayout();
+    m_setPin = new QPushButton(tr("Set PIN…"), people);
+    m_setPin->setObjectName(QStringLiteral("hazardPhonesSetPin"));
+    m_setPin->setToolTip(tr("The show's PIN (also in the General tab): a phone asks for it before it can hold, "
+                            "arm or kill."));
+    m_addressPick = new QComboBox(people);
+    m_addressPick->setObjectName(QStringLiteral("hazardPhonesAddressPick"));
+    m_addressPick->setAccessibleName(tr("This computer's address the QRs send a phone to"));
+    m_addressPick->setToolTip(tr("The address on this computer the QRs send a phone to. Addresses on the show "
+                                 "network come first; one outside it is warned about in the status lines. "
+                                 "Kept with the show."));
+    m_printAll = new QPushButton(tr("Print All…"), people);
+    m_printAll->setObjectName(QStringLiteral("hazardPhonesPrintAll"));
+    m_printAll->setToolTip(tr("One sheet with every spotter's QR and name."));
+    m_newQr = new QPushButton(tr("New QR"), people);
+    m_newQr->setObjectName(QStringLiteral("hazardPhonesNewQr"));
+    m_newQr->setToolTip(tr("Give the spotter picked a new QR (a lost card): the old one stops working and a "
+                           "phone paired by it is let go."));
+    phoneRow->addWidget(m_setPin);
+    phoneRow->addWidget(m_addressPick);
+    phoneRow->addWidget(m_printAll);
+    phoneRow->addWidget(m_newQr);
+    phoneRow->addStretch(1);
+    pl->addLayout(phoneRow);
     m_list = new QListWidget(people);
     m_list->setObjectName(QStringLiteral("hazardSpotterList"));
+
     m_list->setAccessibleName(tr("The show's spotters"));
     m_list->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     // Add, Rename and Remove above the list: in view on a 1024x640 screen.
@@ -94,8 +164,26 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     editRow->addWidget(m_remove);
     editRow->addStretch(1);
     pl->addLayout(editRow);
-    pl->addWidget(m_list, 1);
-    top->addWidget(people, 1);
+    /* The names, plainly; the selected spotter's QR larger beside them, with
+       the address it sends the phone to as text under it. */
+    QHBoxLayout *listRow = new QHBoxLayout();
+    listRow->addWidget(m_list, 1);
+    QVBoxLayout *qrCol = new QVBoxLayout();
+    m_qr = new QLabel(people);
+    m_qr->setObjectName(QStringLiteral("hazardPhonesQr"));
+    m_qr->setAlignment(Qt::AlignCenter);
+    m_qr->setAccessibleName(tr("The selected spotter's QR code"));
+    m_qrCaption = new QLabel(people);
+    m_qrCaption->setObjectName(QStringLiteral("hazardPhonesQrCaption"));
+    m_qrCaption->setWordWrap(true);
+    m_qrCaption->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+    m_qrCaption->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    qrCol->addWidget(m_qr);
+    qrCol->addWidget(m_qrCaption);
+    qrCol->addStretch(1);
+    listRow->addLayout(qrCol, 0);
+    pl->addLayout(listRow, 1);
+    top->addWidget(people, 3);
 
     // Each hazard and its spotters, as chips.
     QGroupBox *hazards = new QGroupBox(tr("Who holds each hazard"), this);
@@ -113,7 +201,7 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     m_rows = new QGridLayout(m_rowsHost);
     scroll->setWidget(m_rowsHost);
     hl->addWidget(scroll, 1);
-    top->addWidget(hazards, 2);
+    top->addWidget(hazards, 3);
     root->addLayout(top, 3);
 
     // The cues that fire hazards, and whom each needs (derived, never typed).
@@ -154,7 +242,36 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
         if (QListWidgetItem *item = m_list->currentItem())
             removeSpotter(item->data(Qt::UserRole).toUInt());
     });
-    connect(m_list, &QListWidget::currentItemChanged, this, &HazardSettingsPage::updateButtons);
+    connect(m_list, &QListWidget::currentItemChanged, this, [this]() { updateButtons(); showQr(); });
+    connect(m_phones, &QCheckBox::toggled, this, [this](bool on) {
+        if (m_updating)
+            return;
+        if (!setPhones(on))
+            refreshPhones();
+    });
+    connect(m_setPin, &QPushButton::clicked, this, [this]() {
+        if (m_askPin)
+            m_askPin();
+        pinChanged();
+    });
+    connect(m_printAll, &QPushButton::clicked, this, &HazardSettingsPage::slotPrintAll);
+    connect(m_newQr, &QPushButton::clicked, this, [this]() {
+        if (QListWidgetItem *item = m_list->currentItem())
+            reissue(item->data(Qt::UserRole).toUInt());
+    });
+    connect(m_addressPick, &QComboBox::activated, this, [this](int index) {
+        if (m_updating)
+            return;
+        if (ShowWebAccess *web = m_doc->webAccess())
+            web->setPhoneAddress(m_addressPick->itemText(index));
+    });
+    if (ShowWebAccess *web = m_doc->webAccess())
+    {
+        connect(web, &ShowWebAccess::settingsChanged, this, [this]() { rebuildList(); refreshPhones(); });
+        connect(web, &ShowWebAccess::statusChanged, this, &HazardSettingsPage::refreshPhones);
+    }
+    if (ShowOperate *op = m_doc->operateSettings())
+        connect(op, &ShowOperate::settingsChanged, this, &HazardSettingsPage::pinChanged);
     connect(m_list, &QListWidget::itemChanged, this, [this](QListWidgetItem *item) {
         const quint32 id = item->data(Qt::UserRole).toUInt();
         const QString text = item->text();
@@ -172,7 +289,373 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
 
 bool HazardSettingsPage::changed() const
 {
-    return m_opened.people != m_plan.people || m_opened.lists != m_plan.lists;
+    return m_opened.people != m_plan.people || m_opened.lists != m_plan.lists || m_opened.phones != m_plan.phones;
+}
+
+bool HazardSettingsPage::hasPin() const
+{
+    if (m_hasPin)
+        return m_hasPin();
+    return m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin();
+}
+
+void HazardSettingsPage::setPinProvider(const std::function<bool()> &hasPin, const std::function<bool()> &askPin)
+{
+    m_hasPin = hasPin;
+    m_askPin = askPin;
+    refreshPhones();
+}
+
+void HazardSettingsPage::pinChanged()
+{
+    refreshPhones();
+}
+
+bool HazardSettingsPage::pending() const
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr)
+        return true;
+    const OutputRuleKeeper::SpotterPlan live = k->spotterPlan();
+    return live.people != m_plan.people || live.lists != m_plan.lists || live.phones != m_plan.phones;
+}
+
+void HazardSettingsPage::reload()
+{
+    if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+        m_plan = k->spotterPlan();
+    m_opened = m_plan;
+    m_phonesText.clear();
+    rebuild();
+}
+
+bool HazardSettingsPage::setPhones(bool on)
+{
+    if (m_readOnly)
+        return false;
+    if (on == m_plan.phones)
+    {
+        refreshPhones();
+        return true;
+    }
+    if (on)
+    {
+        // No PIN, no tick: asked for there and then, refused without one.
+        if (!hasPin() && m_askPin)
+            m_askPin();
+        if (!hasPin())
+        {
+            say(tr("Spotters use their phones needs a PIN: a phone asks for it before it can hold. Set one "
+                   "(Set PIN…), then tick this again."));
+            refreshPhones();
+            return false;
+        }
+        m_plan.phones = true;
+        phonesSay(tr("Phones on. Apply to start web access, make it reachable from the show network and show "
+                     "each spotter's QR."));
+    }
+    else
+    {
+        m_plan.phones = false;
+        phonesSay(tr("Phones off. Apply to take their QRs away; web access stays as it is."));
+    }
+    rebuild();
+    return true;
+}
+
+void HazardSettingsPage::applyWeb()
+{
+    /* Only the first time the tick is applied: a later Apply never undoes a choice made since in
+       Connections (web access off, all networks). */
+    if (!m_plan.phones || m_opened.phones)
+        return;
+    // Reachable from the network, kept as "show network only" if it is: only the two switches.
+    if (ShowWebAccess *web = m_doc->webAccess())
+    {
+        web->setEnabled(true);
+        web->setNetwork(true);
+        /* A show network is known and this computer is on it: the phones use
+           only that one (the page and the PIN go over plain http). */
+        if (!web->showNetworkHost().isEmpty())
+            web->setReach(ShowWebAccess::ShowNetworkOnly);
+    }
+}
+
+QString HazardSettingsPage::spotterAddress() const
+{
+    const ShowWebAccess *web = m_doc->webAccess();
+    const QString base = web != nullptr ? web->phoneBaseUrl() : QString();
+    return base.isEmpty() ? QString() : base + QStringLiteral("/spotter");
+}
+
+QString HazardSettingsPage::spotterLink(quint32 id) const
+{
+    const int i = m_plan.indexOf(id);
+    const QString address = spotterAddress();
+    if (i < 0 || address.isEmpty() || id == OutputRuleKeeper::kBoardOperator)
+        return QString();
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const QString show = k != nullptr ? k->spotterShowId() : QString();
+    return QStringLiteral("%1?w=%2&s=%3&t=%4").arg(address, QString::fromLatin1(QUrl::toPercentEncoding(show)))
+        .arg(id).arg(QString::fromLatin1(QUrl::toPercentEncoding(m_plan.people.at(i).token)));
+}
+
+bool HazardSettingsPage::qrLive(quint32 id) const
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr || !m_plan.phones || !k->spotterPhones())
+        return false;
+    const int i = m_plan.indexOf(id);
+    return i >= 0 && id != OutputRuleKeeper::kBoardOperator && !k->spotterShowId().isEmpty()
+           && k->spotterTokenMatches(id, m_plan.people.at(i).token);
+}
+
+bool HazardSettingsPage::reissue(quint32 id)
+{
+    if (m_readOnly || !m_plan.reissueToken(id))
+        return false;
+    phonesSay(tr("%1 has a new QR. Apply, then save the show: until it is saved, an earlier save of this show "
+                 "brings the old card back.").arg(nameOf(id)));
+    rebuild();
+    return true;
+}
+
+void HazardSettingsPage::showQr()
+{
+    if (m_qr == nullptr)
+        return;
+    const QListWidgetItem *item = m_list->currentItem();
+    const quint32 id = item != nullptr ? item->data(Qt::UserRole).toUInt() : OutputRuleKeeper::kNoSpotter;
+    const QString link = qrLive(id) ? spotterLink(id) : QString();
+    // A small window gets a smaller code, so it and its address stay in view.
+    const QWidget *top = window();
+    const int scale = top != nullptr && top->height() < 700 ? 3 : 4;
+    const QImage qr = link.isEmpty() ? QImage() : QrEncoder::image(link, scale);
+    if (qr.isNull())
+    {
+        m_qr->clear();
+        m_qrCaption->clear();
+        m_qr->setVisible(m_plan.phones);
+        m_qrCaption->setVisible(m_plan.phones);
+        m_qrCaption->setText(m_plan.phones && id == OutputRuleKeeper::kBoardOperator
+                                 ? tr("The Board operator holds with this computer's keys: no QR.")
+                                 : m_plan.phones ? tr("Pick a spotter to see their QR once it is applied.")
+                                                 : QString());
+        m_qr->setMinimumSize(0, 0);
+        return;
+    }
+    m_qr->setPixmap(QPixmap::fromImage(qr));
+    m_qr->setAccessibleDescription(tr("%1: opens %2").arg(nameOf(id), spotterAddress()));
+    m_qrCaption->setText(tr("%1<br>%2").arg(nameOf(id).toHtmlEscaped(), spotterAddress().toHtmlEscaped()));
+    m_qrCaption->setTextFormat(Qt::RichText);
+    m_qr->show();
+    m_qrCaption->show();
+    m_qrCaption->setMaximumWidth(qr.width());
+}
+
+int HazardSettingsPage::paintSheet(QPainter *painter, const QRect &page) const
+{
+    const int n = m_plan.people.size();
+    painter->save();
+    painter->fillRect(page, Qt::white);
+    painter->setPen(Qt::black);
+    QFont title = painter->font();
+    title.setPixelSize(qMax(10, page.height() / 45));
+    title.setBold(true);
+    painter->setFont(title);
+    const int headH = page.height() / 12;
+    painter->drawText(QRect(page.left(), page.top(), page.width(), headH / 2), Qt::AlignLeft | Qt::AlignVCenter,
+                      tr("Spotter phones"));
+    QFont small = title;
+    small.setBold(false);
+    small.setPixelSize(qMax(8, page.height() / 70));
+    painter->setFont(small);
+    painter->drawText(QRect(page.left(), page.top() + headH / 2, page.width(), headH / 2),
+                      Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
+                      tr("Scan your own code with the phone camera, then give the show's PIN when asked. "
+                         "Keep it to yourself: it pairs the phone to your name."));
+    const QRect grid(page.left(), page.top() + headH, page.width(), page.height() - headH);
+    const int cols = n > 6 ? 3 : 2;
+    const int rows = qMax(1, (n + cols - 1) / cols);
+    const int cw = grid.width() / cols, ch = qMin(grid.height() / rows, cw * 5 / 4);
+    int drawn = 0;
+    for (int i = 0; i < n; ++i)
+    {
+        const OutputRuleKeeper::Spotter &sp = m_plan.people.at(i);
+        const QRect card(grid.left() + (i % cols) * cw, grid.top() + (i / cols) * ch, cw, ch);
+        painter->setPen(QPen(Qt::black, 1, Qt::DashLine));
+        painter->drawRect(card.adjusted(2, 2, -2, -2));
+        painter->setPen(Qt::black);
+        QFont nameFont = small;
+        nameFont.setBold(true);
+        nameFont.setPixelSize(qMax(10, ch / 11));
+        painter->setFont(nameFont);
+        const int nameH = painter->fontMetrics().height() + 4;
+        painter->drawText(QRect(card.left() + 6, card.top() + 4, card.width() - 12, nameH),
+                          Qt::AlignCenter | Qt::TextSingleLine, sp.name);
+        const QString link = spotterLink(sp.id);
+        int size = 0;
+        const QVector<quint8> m = link.isEmpty() ? QVector<quint8>() : QrEncoder::encode(link, &size);
+        painter->setFont(small);
+        const int addrH = painter->fontMetrics().height() + 2;
+        const QRect area(card.left() + 8, card.top() + 4 + nameH, card.width() - 16,
+                         card.height() - nameH - addrH - 10);
+        if (!m.isEmpty())
+        {
+            const int quiet = 4;
+            const qreal mod = qMin(area.width(), area.height()) / qreal(size + 2 * quiet);
+            const qreal side = mod * (size + 2 * quiet);
+            const qreal x0 = area.left() + (area.width() - side) / 2, y0 = area.top() + (area.height() - side) / 2;
+            painter->fillRect(QRectF(x0, y0, side, side), Qt::white);
+            for (int y = 0; y < size; ++y)
+                for (int x = 0; x < size; ++x)
+                    if (m[y * size + x])
+                        painter->fillRect(QRectF(x0 + (x + quiet) * mod, y0 + (y + quiet) * mod, mod + 0.5, mod + 0.5),
+                                          Qt::black);
+            ++drawn;
+        }
+        painter->drawText(QRect(card.left() + 4, card.bottom() - addrH - 4, card.width() - 8, addrH),
+                          Qt::AlignCenter | Qt::TextSingleLine, spotterAddress());
+    }
+    painter->restore();
+    return drawn;
+}
+
+void HazardSettingsPage::slotPrintAll()
+{
+    QPrinter printer(QPrinter::HighResolution);
+    printer.setDocName(tr("Spotter phones"));
+    printer.setPageSize(QPageSize(QPageSize::Letter));
+    printer.setPageOrientation(QPageLayout::Portrait);
+    printer.setPageMargins(QMarginsF(12, 12, 12, 12), QPageLayout::Millimeter);
+    if (s_printAsker)
+    {
+        if (!s_printAsker(&printer, this))
+            return;
+    }
+    else
+    {
+        QPrintDialog dlg(&printer, this);
+        dlg.setWindowTitle(tr("Print Spotter QRs"));
+        if (dlg.exec() != QDialog::Accepted)
+            return;
+    }
+    QPainter painter(&printer);
+    if (!painter.isActive())
+    {
+        say(tr("Could not print."));
+        return;
+    }
+    paintSheet(&painter, printer.pageRect(QPrinter::DevicePixel).toRect());
+}
+
+void HazardSettingsPage::phonesSay(const QString &text)
+{
+    m_phonesText = text;
+    refreshPhones();
+}
+
+void HazardSettingsPage::refreshPhones()
+{
+    if (m_phones == nullptr)
+        return;
+    const QSignalBlocker block(m_phones);
+    const bool was = m_updating;
+    m_updating = true;
+    m_phones->setChecked(m_plan.phones);
+    m_phones->setEnabled(!m_readOnly);
+    const ShowWebAccess *web = m_doc->webAccess();
+    const bool pin = hasPin();
+    const bool pend = pending();
+    const bool live = m_plan.phones && !pend;
+    const QString address = spotterAddress();
+
+    // The address picker: only when this computer has more than one.
+    const QStringList usable = web != nullptr ? web->usableAddresses() : QStringList();
+    m_addressPick->clear();
+    m_addressPick->addItems(usable);
+    if (web != nullptr)
+        m_addressPick->setCurrentText(web->phoneHost());
+    m_addressPick->setVisible(m_plan.phones && usable.size() > 1);
+
+    QStringList lines;
+    QString style;
+    if (!m_plan.phones)
+    {
+        lines << tr("Off: a phone can open the spotter page and pick its name, if web access is on. "
+                    "Tick it to pair each spotter's phone by QR.");
+    }
+    else
+    {
+        QString webLine;
+        if (web == nullptr)
+            webLine = tr("Web access: not available.");
+        else if (web->state() == ShowWebAccess::Failed)
+            webLine = tr("<b>Web access did not start:</b> %1").arg(web->message().toHtmlEscaped());
+        else if (!web->isEnabled() || !web->network())
+            webLine = tr("Web access: off; it starts, reachable from the network, when applied.");
+        else if (web->reach() == ShowWebAccess::ShowNetworkOnly)
+            webLine = tr("Web access: on, reachable from the show network only.");
+        else
+            webLine = tr("Web access: on, reachable from the network.");
+        lines << webLine;
+        lines << (pin ? tr("PIN: set; a phone asks for it before it can hold.")
+                      : tr("<b>PIN: none.</b> No phone can hold until one is set."));
+        if (web != nullptr && !address.isEmpty() && web->phoneHostOffShowNetwork())
+            lines << QStringLiteral("<span style=\"%1\">%2</span>")
+                         .arg(QString::fromLatin1(kRed),
+                              tr("WARNING: the QRs point at %1, which is not on the show network (%2). A phone "
+                                 "there sends the page and the PIN over plain http on another network. Pick "
+                                 "the show network's address, or join this computer to it.")
+                                  .arg(web->phoneHost().toHtmlEscaped(),
+                                       web->showNetworks().join(QStringLiteral(", ")).toHtmlEscaped()));
+        else if (web != nullptr && !address.isEmpty() && web->showNetworks().isEmpty())
+            lines << tr("No show network is known: the QRs point at %1, this computer's default route, which "
+                        "may be the house network. Make sure phones reach it only on the show's own network.")
+                         .arg(web->phoneHost().toHtmlEscaped());
+        if (address.isEmpty())
+        {
+            lines << QStringLiteral("<span style=\"%1\">%2</span>")
+                         .arg(QString::fromLatin1(kRed),
+                              tr("No network address a phone can reach. Join this computer to the show "
+                                 "network."));
+        }
+    }
+    m_phonesStatus->setTextFormat(Qt::RichText);
+    m_phonesStatus->setText(lines.join(QStringLiteral("<br>")));
+    m_phonesStatus->setStyleSheet(style);
+    // What is owed or pending, in words, right under the status lines.
+    QStringList notes;
+    const OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+    if (m_plan.phones || pend)
+    {
+        if (pend)
+            notes << tr("Pending: Apply (or OK) to put these changes in the show.");
+        if (keeper != nullptr && keeper->qrRotationUnsaved())
+            notes << tr("Save the show: until it is saved, an earlier save of it brings a replaced QR's old "
+                        "card back.");
+        if (!m_phonesText.isEmpty())
+            notes << m_phonesText;
+    }
+    m_phonesNote->setText(notes.join(QLatin1Char(' ')));
+    m_phonesNote->setVisible(!notes.isEmpty());
+    m_addressLabel->setVisible(m_plan.phones && !address.isEmpty());
+    m_addressLabel->setText(tr("Phones open: %1").arg(address));
+    m_setPin->setText(pin ? tr("Change PIN…") : tr("Set PIN…"));
+    m_setPin->setEnabled(!m_readOnly && static_cast<bool>(m_askPin));
+    m_setPin->setVisible(static_cast<bool>(m_askPin));
+    m_printAll->setEnabled(live && !address.isEmpty() && !m_plan.people.isEmpty());
+    m_printAll->setToolTip(m_printAll->isEnabled()
+                               ? tr("One sheet with every spotter's QR and name.")
+                           : !live ? tr("Greyed: Apply first. A QR printed before the changes are applied "
+                                        "would not work.")
+                           : address.isEmpty() ? tr("Greyed: this computer has no address a phone can reach.")
+                                               : tr("Greyed: there is no spotter to print yet. Add one."));
+    m_printAll->setVisible(m_plan.phones);
+    m_newQr->setVisible(m_plan.phones);
+    m_updating = was;
+    updateButtons();
+    showQr();
 }
 
 void HazardSettingsPage::setReadOnly(bool readOnly)
@@ -184,6 +667,7 @@ void HazardSettingsPage::setReadOnly(bool readOnly)
                                      : QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     for (QToolButton *b : std::as_const(m_chips))
         b->setEnabled(!readOnly);
+    refreshPhones();
     updateButtons();
 }
 
@@ -326,6 +810,7 @@ void HazardSettingsPage::rebuild()
     rebuildList();
     rebuildRows();
     rebuildCues();
+    refreshPhones();
     updateButtons();
 }
 
@@ -359,6 +844,7 @@ void HazardSettingsPage::rebuildList()
     if (m_list->currentItem() == nullptr && current == OutputRuleKeeper::kBoardOperator)
         m_list->setCurrentItem(board);
 }
+
 
 void HazardSettingsPage::rebuildRows()
 {
@@ -518,4 +1004,9 @@ void HazardSettingsPage::updateButtons()
     m_add->setEnabled(!m_readOnly && !m_name->text().simplified().isEmpty());
     m_rename->setEnabled(!m_readOnly && person);
     m_remove->setEnabled(!m_readOnly && person);
+    if (m_newQr != nullptr)
+    {
+        m_newQr->setEnabled(!m_readOnly && person && m_plan.phones);
+        m_newQr->setText(person ? tr("New QR for %1").arg(item->text()) : tr("New QR"));
+    }
 }

@@ -72,7 +72,7 @@ WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
             m_mustLift.insert(it.key());
             // Its spotter by name in the show opened next (ids are each show's).
             const QString name = m_names.value(it.value());
-            if (!name.isEmpty())
+            if (!name.isEmpty() && !m_pairOf.contains(it.key()))
                 m_pickAgain.insert(it.key(), name);
             it.value() = kNoSpotter;
         }
@@ -129,7 +129,36 @@ QJsonArray WebAccessSpotter::cuesOf(quint32 hazard) const
 
 bool WebAccessSpotter::pinRequired() const
 {
-    return m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin();
+    if (m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin())
+        return true;
+    // Phones on and no PIN: a PIN is required that nobody can give.
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    return k != nullptr && k->spotterPhones();
+}
+
+bool WebAccessSpotter::locked(const void *client) const
+{
+    if (!pinRequired())
+        return false;
+    const bool hasPin = m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin();
+    return !hasPin || !m_unlocked.contains(client);
+}
+
+void WebAccessSpotter::letGo(const void *client, quint32 id)
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (m_holder.value(id, nullptr) == client)
+    {
+        if (k != nullptr)
+            k->setSpotterHeld(id, false);
+        m_holder.remove(id);
+    }
+    if (m_armer.value(id, nullptr) == client)
+    {
+        if (k != nullptr)
+            k->setSpotterArmed(id, false);
+        m_armer.remove(id);
+    }
 }
 
 quint32 WebAccessSpotter::spotterOf(const void *client) const
@@ -176,6 +205,7 @@ void WebAccessSpotter::removeClient(const void *client)
             ++it;
     }
     m_spotterOf.remove(client);
+    m_pairOf.remove(client);
     m_pickAgain.remove(client);
     m_unlocked.remove(client);
     m_mustLift.remove(client);
@@ -190,6 +220,17 @@ void WebAccessSpotter::pick(const void *client, const QString &name)
     if (!m_spotterOf.contains(client))
         addClient(client);
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    /* A paired phone is its spotter's and nobody else's, and with the
+       show's phones on none picks by name: only a QR pairs (board Q410). */
+    const bool pairedNow = m_pairOf.contains(client) && m_spotterOf.value(client, kNoSpotter) != kNoSpotter;
+    if (pairedNow || (k != nullptr && k->spotterPhones()))
+    {
+        m_last.remove(client);
+        poll();
+        return;
+    }
+    // A pairing that only waits (its spotter gone, or phones off again) is let go: the page picks a name.
+    m_pairOf.remove(client);
     const quint32 was = m_spotterOf.value(client, kNoSpotter);
     quint32 id = k != nullptr ? k->spotterId(name) : kNoSpotter;
     if (id == kBoardOperator)
@@ -210,6 +251,34 @@ void WebAccessSpotter::pick(const void *client, const QString &name)
     m_pickAgain.remove(client);
     m_last.remove(client);
     poll();
+}
+
+WebAccessSpotter::Result WebAccessSpotter::pair(const void *client, const QString &showId, quint32 id,
+                                                const QString &token)
+{
+    if (!m_spotterOf.contains(client))
+        addClient(client);
+    syncSpotters();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr || id == kBoardOperator || id == kNoSpotter || !m_spotters.contains(id)
+        || !k->spotterShowMatches(showId) || !k->spotterTokenMatches(id, token))
+    {
+        m_last.remove(client);
+        poll();
+        return BadPair;
+    }
+    const quint32 was = m_spotterOf.value(client, kNoSpotter);
+    if (was != id && was != kNoSpotter
+        && (m_holder.value(was, nullptr) == client || m_armer.value(was, nullptr) == client))
+        return NeedsRelease;
+    if (was != id)
+        letGo(client, was);
+    m_spotterOf.insert(client, id);
+    m_pairOf.insert(client, Pairing { showId, id, token });
+    m_pickAgain.remove(client);
+    m_last.remove(client);
+    poll();
+    return Done;
 }
 
 void WebAccessSpotter::setUnlocked(const void *client)
@@ -233,6 +302,57 @@ void WebAccessSpotter::syncSpotters()
                 now << p.id;
                 m_names.insert(p.id, p.name);
             }
+    /* Each pairing is true only while its spotter is in the show with that
+       token: a reissued QR, a removed spotter or another show unpairs the
+       phone (its holds let go); the same show opened again pairs it again. */
+    for (auto it = m_pairOf.begin(); it != m_pairOf.end();)
+    {
+        const bool valid = k != nullptr && now.contains(it.value().id) && k->spotterShowMatches(it.value().showId)
+                           && k->spotterTokenMatches(it.value().id, it.value().token);
+        const quint32 cur = m_spotterOf.value(it.key(), kNoSpotter);
+        if (valid)
+        {
+            if (cur != it.value().id)
+            {
+                letGo(it.key(), cur);
+                m_spotterOf.insert(it.key(), it.value().id);
+                m_last.remove(it.key());
+            }
+            ++it;
+            continue;
+        }
+        if (cur != kNoSpotter)
+        {
+            letGo(it.key(), cur);
+            m_spotterOf.insert(it.key(), kNoSpotter);
+            m_mustLift.insert(it.key());
+            m_last.remove(it.key());
+        }
+        /* A token that no longer matches is gone for good; a spotter that is
+           merely not there (between two shows) is waited for: the same show
+           opened again pairs this phone again, and the token must match. */
+        if (k != nullptr && (now.contains(it.value().id)
+                             || (!k->spotterShowId().isEmpty() && !k->spotterShowMatches(it.value().showId))))
+            it = m_pairOf.erase(it);
+        else
+            ++it;
+    }
+    /* With the show's phones on nobody is a spotter by name: a page that
+       picked one before is back to the list (holds let go), and no page is
+       found again by name from the show before (safety review S1: that
+       loop below put it back for a moment). */
+    if (k != nullptr && k->spotterPhones())
+    {
+        m_pickAgain.clear();
+        for (auto it = m_spotterOf.begin(); it != m_spotterOf.end(); ++it)
+            if (it.value() != kNoSpotter && !m_pairOf.contains(it.key()))
+            {
+                letGo(it.key(), it.value());
+                it.value() = kNoSpotter;
+                m_mustLift.insert(it.key());
+                m_last.remove(it.key());
+            }
+    }
     // A page from the show before, its spotter found again by name.
     for (auto it = m_pickAgain.begin(); it != m_pickAgain.end();)
     {
@@ -290,7 +410,7 @@ WebAccessSpotter::Result WebAccessSpotter::hold(const void *client, bool down)
     syncSpotters();
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     const quint32 id = spotterOf(client);
-    if (k == nullptr || id == kNoSpotter)
+    if (k == nullptr || id == kNoSpotter || (k->spotterPhones() && !m_pairOf.contains(client)))
         return NoSpotter;
     const void *holder = m_holder.value(id, nullptr);
     if (!down)
@@ -306,7 +426,7 @@ WebAccessSpotter::Result WebAccessSpotter::hold(const void *client, bool down)
         poll();
         return Done;
     }
-    if (pinRequired() && !m_unlocked.contains(client))
+    if (locked(client))
         return NeedPin;
     if (m_mustLift.contains(client))
         return NeedsRelease;
@@ -327,7 +447,7 @@ WebAccessSpotter::Result WebAccessSpotter::arm(const void *client, bool on)
     syncSpotters();
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     const quint32 id = spotterOf(client);
-    if (k == nullptr || id == kNoSpotter)
+    if (k == nullptr || id == kNoSpotter || (k->spotterPhones() && !m_pairOf.contains(client)))
         return NoSpotter;
     const void *armer = m_armer.value(id, nullptr);
     if (!on)
@@ -341,8 +461,11 @@ WebAccessSpotter::Result WebAccessSpotter::arm(const void *client, bool on)
         poll();
         return Done;
     }
-    if (pinRequired() && !m_unlocked.contains(client))
+    if (locked(client))
         return NeedPin;
+    // An arm is a permission like a hold: a page that must lift first arms nothing.
+    if (m_mustLift.contains(client))
+        return NeedsRelease;
     if (armer != nullptr && armer != client)
         return HeldElsewhere;
     bool running = false;
@@ -361,9 +484,9 @@ WebAccessSpotter::Result WebAccessSpotter::kill(const void *client)
     syncSpotters();
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     const quint32 id = spotterOf(client);
-    if (k == nullptr || id == kNoSpotter)
+    if (k == nullptr || id == kNoSpotter || (k->spotterPhones() && !m_pairOf.contains(client)))
         return NoSpotter;
-    if (pinRequired() && !m_unlocked.contains(client))
+    if (locked(client))
         return NeedPin;
     k->killHazards(tr("the %1 phone").arg(k->spotterName(id)));
     m_holder.clear();
@@ -419,9 +542,19 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
     o[QStringLiteral("mode")] = m_doc->mode() == Doc::Operate ? QStringLiteral("LIVE") : QStringLiteral("DESIGN");
     o[QStringLiteral("beat")] = OutputRuleKeeper::kSpotterBeatMs;
     o[QStringLiteral("lease")] = OutputRuleKeeper::kSpotterLeaseMs;
-    o[QStringLiteral("pin")] = pinRequired() && !m_unlocked.contains(client);
+    o[QStringLiteral("pin")] = locked(client);
+    const bool phones = k != nullptr && k->spotterPhones();
+    const bool hasPin = m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin();
+    o[QStringLiteral("phones")] = phones;
+    // The show's phones are on and the console has no PIN: nobody can hold.
+    o[QStringLiteral("nopin")] = phones && !hasPin;
+    o[QStringLiteral("paired")] = m_pairOf.contains(client) && id != kNoSpotter;
+    /* The names are for picking: not offered to a paired phone, nor at all
+       while the show's phones are on (only a QR pairs). */
     QJsonArray names;
-    const QStringList spotters = k != nullptr ? k->spotters() : QStringList();
+    const QStringList spotters = k != nullptr && !phones && !(m_pairOf.contains(client) && id != kNoSpotter)
+                                     ? k->spotters()
+                                                                                        : QStringList();
     for (const QString &s : spotters)
         names.append(s);
     o[QStringLiteral("spotters")] = names;

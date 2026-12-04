@@ -90,7 +90,7 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 </style></head><body>
 <div id="nolink">NO LINK — NOT HOLDING</div>
 <header><span id="dot"></span><span id="who">Connecting&hellip;</span><button id="change" type="button">Change</button><span class="chip" id="mode">&nbsp;</span></header>
-<div id="pick"><p>Which spotter are you? Each hazard fires only while its own spotter holds.</p><div id="names"></div></div>
+<div id="pick"><p id="which">Which spotter are you? Each hazard fires only while its own spotter holds.</p><p id="scan" style="display:none"></p><div id="names"></div></div>
 <div id="main">
 <div id="stale">LAST KNOWN (NO LINK)</div>
 <div id="call"><b id="word">NO CALL</b><div id="say"></div></div>
@@ -105,11 +105,14 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
-var ws=null,st={},retry=500,down=false,beatTimer=null,wake=null,heard=-1;
+var badPair=false,ws=null,st={},retry=500,down=false,beatTimer=null,wake=null,heard=-1;
 /* No word from the console for this long (its beats are answered): no link. */
 var QUIET=1500;
 function load(k){try{return sessionStorage.getItem(k)}catch(e){return null}}
 function save(k,v){try{if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,v)}catch(e){}}
+/* The QR opens /spotter?w=<show>&s=<id>&t=<token>: kept for this tab, off the address bar. */
+(function(){try{var q=new URLSearchParams(location.search),w=q.get('w'),i=q.get('s'),t=q.get('t');
+ if(w&&i&&t){save('pair',w+'|'+i+'|'+t);history.replaceState(null,'',location.pathname)}}catch(e){}})();
 function send(t){if(ws&&ws.readyState===1)ws.send(t)}
 function clear(e){while(e.firstChild)e.removeChild(e.firstChild)}
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
@@ -121,7 +124,7 @@ function label(){var h=$('hold'),ok=linked();
     and said so, and the mode is what it was, not what the console sees. */
  $('main').className=ok?'':'stale';
  $('mode').textContent=ok?(st.mode||''):(st.mode?'WAS '+st.mode:'');$('mode').className=ok&&st.mode==='LIVE'?'chip live':'chip';
- var off=!ok?'NO LINK':st.elsewhere?'HELD ELSEWHERE':st.pin?'LOCKED':'';
+ var off=!ok?'NO LINK':st.elsewhere?'HELD ELSEWHERE':st.nopin?'NO PIN SET':st.pin?'LOCKED':'';
  h.disabled=off!=='';
  if(off!==''){if(down)lift();h.className='';h.textContent=off}
  else if(down){h.className='down';h.textContent='HOLDING'}
@@ -151,11 +154,13 @@ function draw(){
  var picking=!st.known;
  $('pick').style.display=picking?'flex':'none';
  $('main').style.display=picking?'none':'flex';
- $('change').style.display=picking?'none':'';
+ $('change').style.display=picking||st.paired?'none':'';
  $('who').textContent=picking?'Spotter':st.spotter;
  $('mode').textContent=st.mode||'';$('mode').className=st.mode==='LIVE'?'chip live':'chip';
- $('lock').className=st.pin?'show':'';
+ $('lock').className=st.pin&&!st.nopin?'show':'';
  if(picking){var n=$('names');clear(n);
+  $('scan').style.display=st.phones?'':'none';$('which').style.display=st.phones?'none':'';
+  $('scan').textContent=st.nopin?'This show has no PIN, so no phone can hold. The console must set one (Show Settings, General tab).':badPair?'This QR is not valid for this show now. Ask the console for your QR again.':'Scan your QR code to pair this phone: the console shows one for each spotter (Show Settings, Hazards tab).';
   (st.spotters||[]).forEach(function(s){var b=el('button','',s);b.onclick=function(){save('spotter',s);send('QLC+SPOT|pick|'+s)};n.appendChild(b)});
   if(!(st.spotters||[]).length)n.appendChild(el('p','','No spotters in this show yet: the console names them and gives each hazard its spotters (Show Settings, Hazards tab).'));
   label();return}
@@ -167,7 +172,8 @@ function draw(){
   if((z.with||[]).length)li.appendChild(el('span','w','Also needs: '+z.with.join(', ')));
   l.appendChild(li)});
  var hint='';
- if(st.elsewhere)hint='Held on another phone: only that phone can hold this spotter.';
+ if(st.nopin)hint='No PIN is set on the console, so no phone can hold. It must set one first.';
+ else if(st.elsewhere)hint='Held on another phone: only that phone can hold this spotter.';
  else if(st.release)hint='Let go: lift your finger, then press again.';
  else if(down&&!st.held)hint='Not held: the console did not take it.';
  $('hint').textContent=hint;
@@ -186,7 +192,8 @@ $('pinok').onclick=function(){var p=$('pin').value;if(p){save('pin',p);send('QLC
 function connect(){
  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/qlcplusWS');
  ws.onopen=function(){retry=500;$('dot').className='on';send('QLC+SPOT|hello');var p=load('pin');if(p)send('QLC+RUN|pin|'+p);
-  var s=load('spotter');if(s)send('QLC+SPOT|pick|'+s)};
+  var pr=load('pair');if(pr)send('QLC+SPOT|pair|'+pr);
+  else{var s=load('spotter');if(s)send('QLC+SPOT|pick|'+s)}};
  ws.onclose=function(){$('dot').className='';ws=null;heard=-1;
   /* No socket: the console lets go when the beats stop; the page says so. */
   lift();label();
@@ -201,10 +208,14 @@ function connect(){
    else if(p[2]==='release')$('hint').textContent='Let go: lift your finger, then press again.';
    else if(p[2]==='needpin')$('lock').className='show';
    lift()}
+  else if(p[0]==='SPOT'&&p[1]==='pairack'){
+   if(p[2]==='bad'){save('pair',null);badPair=true;var s2=load('spotter');if(s2)send('QLC+SPOT|pick|'+s2);draw()}
+   else if(p[2]==='release')$('hint').textContent='Let go first, then scan the other QR.'}
   else if(p[0]==='SPOT'&&(p[1]==='armack'||p[1]==='killack')&&p[2]!=='ok'){
    if(p[2]==='needpin')$('lock').className='show';
    else if(p[2]==='elsewhere')$('hint').textContent='Armed on another phone.';
-   else if(p[2]==='noarm')$('hint').textContent='No Running hazard is on your list.'}};
+   else if(p[2]==='noarm')$('hint').textContent='No Running hazard is on your list.'
+   else if(p[2]==='release')$('hint').textContent='Lift and press HOLD once to arm: press and lift HOLD, then tap ARM again.'}};
 }
 connect();
 })();

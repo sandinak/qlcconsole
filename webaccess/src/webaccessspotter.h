@@ -52,6 +52,14 @@ class Doc;
  * and KILL need the show's PIN like HOLD. A page follows its spotter by
  * id, so a rename on the console keeps it.
  *
+ * Hazard workflow H2 (board Q410): a spotter's QR opens
+ * /spotter?w=<show>&s=<id>&t=<token>; the page sends them back (pair()) and the
+ * phone is that spotter -- by id and the spotter's own secret, never by
+ * name, and it cannot then pick another. Pairing is no PIN: a hold, an
+ * ARM and a KILL still need the PIN given. With "Spotters use their
+ * phones" on, a phone cannot pick a spotter by name at all, and with no
+ * PIN set none of them can hold (the console refuses that plan too).
+ *
  * It keeps no hazard state of its own: the OutputRuleKeeper has it. Each
  * page is a client (an opaque pointer: the WebSocket connection).
  */
@@ -86,7 +94,13 @@ public:
     /** @p client gave the show's PIN (QLC+RUN|pin): it may hold. */
     void setUnlocked(const void *client);
 
-    enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin, NothingToArm };
+    enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin, NothingToArm, BadPair };
+    /** @p client scans a spotter's QR: spotter @p id with their @p token
+     *  (QLC+SPOT|pair|show|id|token): the card's show id too, so a card
+     *  of another show never pairs here. BadPair for an id or token that is not
+     *  one's now; NeedsRelease while the phone holds or arms another
+     *  spotter. Never a PIN: that is asked at the first hold. */
+    Result pair(const void *client, const QString &showId, quint32 id, const QString &token);
     /** @p client's hold button down or up. Down needs the show's PIN given
      *  when it has one. Up from a phone that does not hold the spotter's
      *  hold changes nothing. */
@@ -118,6 +132,11 @@ private slots:
 
 private:
     bool pinRequired() const;
+    /** Whether @p client may not hold, arm or kill yet: the PIN not given,
+     *  or the show's phones on with no PIN to give */
+    bool locked(const void *client) const;
+    /** Let go of whatever @p client holds or armed for spotter @p id */
+    void letGo(const void *client, quint32 id);
     /** The show's spotters changed: every phone's hold is dropped */
     void syncSpotters();
     /** Hazard @p hazard's next firing cues, from the cache */
@@ -142,6 +161,11 @@ private:
     QHash<const void *, QString> m_pickAgain;
     /** Each spotter's name as last seen (for m_pickAgain) */
     QHash<quint32, QString> m_names;
+    /** Each paired page -> the spotter it was paired to and their token
+     *  (checked again at every change: a reissued token, a removed
+     *  spotter, another show unpairs it) */
+    struct Pairing { QString showId; quint32 id = 0; QString token; };
+    QHash<const void *, Pairing> m_pairOf;
     /** Pages that must send an up before a down counts (S2) */
     QSet<const void *> m_mustLift;
     mutable QHash<quint32, QJsonArray> m_cues;

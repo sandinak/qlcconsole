@@ -166,6 +166,30 @@ private slots:
      *  phone finds its spotter again by the exact name only -- "SL Pyro"
      *  is not "SL pyro". */
     void aReopenedPhoneFindsOnlyTheExactName();
+    /** Hazard workflow H2 (board Q410): a spotter's QR pairs a phone by id
+     *  and their own secret. A wrong token, another spotter's, or a name
+     *  pairs nothing; a paired phone cannot pick another name; a rename
+     *  keeps it paired; a new QR (reissue) or a removal lets it go; and
+     *  pairing is no PIN. */
+    void aQrPairsAPhoneToItsSpotterAlone();
+    /** H2: with the show's phones on no phone picks by name (the names are
+     *  not even sent), and with no PIN set none can hold, arm or kill,
+     *  whatever it sends as a PIN. */
+    void phonesOnMeansQrOnlyAndNeedsAPin();
+    /** Safety review S2, N1, N7: a new QR or a renewed identity (Save As,
+     *  Student Handout, Collect for Transfer) closes the phone's hold and
+     *  arm at once, and another show's card -- its show id, or its token
+     *  for the same spotter id -- never pairs. */
+    void aCopyOfTheShowAndANewQrLetGoOfHoldAndArm();
+    /** Safety re-check SF-2, N-d: after a spotter change ARM says release
+     *  (the page says how to go on) and goes again after one HOLD up; a
+     *  pairing that waits in a phones-off show lets the page pick a name. */
+    void armAfterASpotterChangeNeedsOneLift();
+    void aWaitingPairingCanPickInAPhonesOffShow();
+    /** Safety review S1: a page that picked a name in the show before is no
+     *  spotter in a phones-on show that has the name, not even for ARM,
+     *  hold or KILL. */
+    void aPageFromTheShowBeforeIsNoSpotterInAPhonesOnShow();
 
     /* The focus remote and the gamepad (Steam Deck, phone) */
     void theFocusPageIsServed();
