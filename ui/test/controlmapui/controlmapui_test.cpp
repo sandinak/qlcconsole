@@ -56,6 +56,7 @@
 #include "virtualconsole/vcmatrixcontrol.h"
 #include "controlmappanel.h"
 #include "controlsurfacespanel.h"
+#include "controlsurfaceswindow.h"
 #include "pmjlamplogdialog.h"
 #include "inputdevicenotices.h"
 #include <QMessageBox>
@@ -596,22 +597,28 @@ void ControlMapUi_Test::thePanelListsChangesAndRemoves()
 
 void ControlMapUi_Test::theShowControlPageHasTheMap()
 {
-    Scene *a = scene("Warm");
+    // The one Control Map editor is File ▸ Control Surfaces… ▸ Control Map; Connections keeps a pointer.
     ShowControlSyncPage page(m_doc);
-    const QList<QStringList> rows = page.summary();
-    QCOMPARE(rows.last().at(0), QString("map"));
-    QCOMPARE(rows.last().at(1), QString("Control Map"));
-    QCOMPARE(rows.last().at(2), QString("None"));
-    QVERIFY(page.findChild<ControlMapPanel *>() != nullptr);
+    for (const QStringList &row : page.summary())
+        QVERIFY(row.at(0) != QLatin1String("map"));
+    QVERIFY(page.findChild<ControlMapPanel *>() == nullptr);
+    QVERIFY(page.findChild<QWidget *>("scMapGroup") == nullptr);
 
-    QSignalSpy changed(&page, &ShowControlSyncPage::summaryChanged);
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::ControlMapTab);
+    QVERIFY(w != nullptr);
+    QCOMPARE(w->tabs()->tabText(ControlSurfacesWindow::ControlMapTab), QString("Control Map"));
+    QVERIFY(w->tabs()->widget(ControlSurfacesWindow::ControlMapTab)->isAncestorOf(w->controlMap()));
+    QCOMPARE(w->controlMap()->summary(), QString("None"));
+    Scene *a = scene("Warm");
     m_doc->controlMap()->setBinding({ 0, 1, ControlMap::function(a->id()), ControlMap::Toggle });
-    QVERIFY(changed.count() >= 1);
-    QCOMPARE(page.summary().last().at(2), QString("1 trigger"));
-
-    page.showSection("map");
-    QVERIFY(!page.findChild<QWidget *>("scMapGroup")->isHidden());
-    QVERIFY(page.findChild<QWidget *>("scOscGroup")->isHidden());
+    QCOMPARE(w->controlMap()->summary(), QString("1 trigger"));
+    // The only Control Map there is: no second one anywhere.
+    int editors = 0;
+    for (QWidget *top : QApplication::topLevelWidgets())
+        editors += top->findChildren<ControlMapPanel *>().size();
+    QCOMPARE(editors, 1);
+    w->close();
+    QCoreApplication::processEvents();
 }
 
 /* A computer key pressed in the dialog is learned as a MIDI press is:
@@ -1971,28 +1978,36 @@ void ControlMapUi_Test::placeShots()
     }
     cm->setSelectedTargets({ ControlMap::cue(cues.at(1)) });
     QCoreApplication::processEvents();
+    // The Triggers by place row is in File ▸ Control Surfaces… ▸ Triggers and Jobs; the Control Map table is in Connections.
     InputOutputManager mgr(nullptr, m_doc);
     for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
     {
+        ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::JobsTab);
+        QVERIFY(w != nullptr);
+        w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
+        QCoreApplication::processEvents();
+        QLabel *places = w->findChild<QLabel *>("surfacePlacesStatus");
+        QVERIFY(places != nullptr && places->isVisibleTo(w));
+        for (QScrollArea *area : w->findChildren<QScrollArea *>())
+            if (area->isAncestorOf(places))
+                area->ensureWidgetVisible(places);
+        QCoreApplication::processEvents();
+        const QString tag = QString("%1x%2").arg(sz.width()).arg(sz.height());
+        QVERIFY(w->grab().save(dir.absoluteFilePath(QString("places-hub-%1.png").arg(tag))));
+        w->close();
+        QCoreApplication::processEvents();
         mgr.resize(sz);
         mgr.show();
         QVERIFY(QTest::qWaitForWindowExposed(&mgr));
         mgr.showShowControlPage();
         ConnectionsTree *tree = mgr.findChild<ConnectionsTree *>();
-        tree->selectShowControlRow(QStringLiteral("surfaces"));
+        ControlSurfacesWindow *mw = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::ControlMapTab);
+        mw->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
         QCoreApplication::processEvents();
-        // The Triggers by place row, in view (it is the last row).
-        QLabel *places = mgr.findChild<QLabel *>("surfacePlacesStatus");
-        QVERIFY(places != nullptr && places->isVisibleTo(&mgr));
-        for (QScrollArea *area : mgr.findChildren<QScrollArea *>())
-            if (area->isAncestorOf(places))
-                area->ensureWidgetVisible(places);
+        QVERIFY(mw->grab().save(dir.absoluteFilePath(QString("places-table-%1.png").arg(tag))));
+        mw->close();
         QCoreApplication::processEvents();
-        const QString tag = QString("%1x%2").arg(sz.width()).arg(sz.height());
-        QVERIFY(mgr.grab().save(dir.absoluteFilePath(QString("places-hub-%1.png").arg(tag))));
-        tree->selectShowControlRow(QStringLiteral("map"));
-        QCoreApplication::processEvents();
-        QVERIFY(mgr.grab().save(dir.absoluteFilePath(QString("places-table-%1.png").arg(tag))));
+        Q_UNUSED(tree);
     }
 }
 
@@ -2011,14 +2026,10 @@ void ControlMapUi_Test::theFiresColumnNeverCutsAName()
     cm->setBinding({ 0, 62, ControlMap::cueList(list), ControlMap::Toggle, ControlMap::inList(list) });
     cm->setBinding({ ControlMap::KeyboardUniverse, f6, ControlMap::function(strobe->id()), ControlMap::Toggle,
                      ControlMap::inCue(cues.at(1)) });
-    InputOutputManager mgr(nullptr, m_doc);
-    mgr.resize(1024, 640);
-    mgr.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&mgr));
-    mgr.showShowControlPage();
-    mgr.findChild<ConnectionsTree *>()->selectShowControlRow(QStringLiteral("map"));
+    ControlSurfacesWindow *mw = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::ControlMapTab);
+    mw->resize(900, 530);
     QCoreApplication::processEvents();
-    QTableWidget *table = mgr.findChild<QTableWidget *>("controlMapTable");
+    QTableWidget *table = mw->controlMap()->table();
     QVERIFY(table != nullptr && table->isVisible());
     QCOMPARE(table->rowCount(), 3);
     QTRY_VERIFY(table->columnWidth(1) > 0);
@@ -2033,6 +2044,8 @@ void ControlMapUi_Test::theFiresColumnNeverCutsAName()
                  qPrintable(QString("row %1 \"%2\" needs %3x%4, has %5x%6").arg(r).arg(text)
                             .arg(need.width()).arg(need.height()).arg(width).arg(table->rowHeight(r))));
     }
+    mw->close();
+    QCoreApplication::processEvents();
 }
 
 QTEST_MAIN(ControlMapUi_Test)
@@ -2086,29 +2099,36 @@ void ControlMapUi_Test::eachSetUpLandsOnItsPlace()
     ShowControlSyncPage *page = mgr.findChild<ShowControlSyncPage *>();
     QTreeWidget *view = mgr.findChild<ConnectionsTree *>()->findChild<QTreeWidget *>();
     ControlSurfacesPanel *hub = page->surfaces();
-    ControlMapPanel *map = page->findChild<ControlMapPanel *>();
     auto picked = [&]() {
         return view->currentItem() != nullptr ? view->currentItem()->text(0) : QString();
     };
 
+    // The Control Map, Emergency Stop… and the encoder bank are File ▸ Control Surfaces…'s tab: Set Up… opens it.
     hub->setUpButton("map")->click();
-    QCOMPARE(picked(), QString("Control Map"));
-    QVERIFY(page->findChild<QWidget *>("scMapGroup")->isVisible());
-    QVERIFY(page->findChild<QWidget *>("scOscGroup")->isHidden());
-    QVERIFY(map->table()->isVisibleTo(page) || page->findChild<QWidget *>("controlMapEmpty")->isVisibleTo(page));
+    ControlSurfacesWindow *mw = nullptr;
+    for (QWidget *top : QApplication::topLevelWidgets())
+        if (ControlSurfacesWindow *c = qobject_cast<ControlSurfacesWindow *>(top))
+            if (c->isVisible())
+                mw = c;
+    QVERIFY(mw != nullptr);
+    QCOMPARE(mw->tabs()->currentIndex(), int(ControlSurfacesWindow::ControlMapTab));
+    QVERIFY(mw->controlMap()->table()->isVisibleTo(mw) || mw->controlMap()->findChild<QWidget *>("controlMapEmpty")->isVisibleTo(mw));
+    mw->showTab(ControlSurfacesWindow::BoardsTab);
+    hub->setUpButton("estop")->click();
+    QCOMPARE(mw->tabs()->currentIndex(), int(ControlSurfacesWindow::ControlMapTab));
+    QVERIFY(mw->controlMap()->stopButton()->isVisibleTo(mw));
+    mw->showTab(ControlSurfacesWindow::BoardsTab);
+    hub->setUpButton("encoder")->click();
+    QCOMPARE(mw->tabs()->currentIndex(), int(ControlSurfacesWindow::ControlMapTab));
+    QVERIFY(mw->controlMap()->encoderBox()->isVisibleTo(mw));
+    mw->close();
+    QCoreApplication::processEvents();
 
+    // Web access is a page of Connections: it stays there.
     hub->setUpButton("web")->click();
     QCOMPARE(picked(), QString("Web access"));
     QVERIFY(page->findChild<QWidget *>("scWebGroup")->isVisible());
-    QVERIFY(page->findChild<QWidget *>("scMapGroup")->isHidden());
-
-    hub->setUpButton("estop")->click();
-    QCOMPARE(picked(), QString("Control Map"));
-    QVERIFY(map->stopButton()->isVisible());
-    QVERIFY(map->stopButton()->hasFocus() || map->stopButton()->isVisibleTo(page));
-
-    hub->setUpButton("encoder")->click();
-    QVERIFY(map->encoderBox()->isVisible());
+    QVERIFY(page->findChild<QWidget *>("scOscGroup")->isHidden());
 
     // The Virtual Console is the App's tab: the hub asks for it.
     QSignalSpy vc(&mgr, &InputOutputManager::virtualConsoleRequested);
@@ -2125,13 +2145,10 @@ void ControlMapUi_Test::eachSetUpLandsOnItsPlace()
     panel->close();
 
     // The PMJ and the pads are patched in the wiring: nothing picked there.
-    hub->setUpButton("map")->click();
     hub->setUpButton("pads")->click();
     QVERIFY(view->selectedItems().isEmpty());
-    hub->setUpButton("map")->click();
     hub->setUpButton("pmj")->click();
     QVERIFY(view->selectedItems().isEmpty());
-    hub->setUpButton("map")->click();
     hub->setUpButton("devices")->click();
     QVERIFY(view->selectedItems().isEmpty());
 }
@@ -2435,9 +2452,10 @@ void ControlMapUi_Test::theSurfacesStatusFollowsTheShow()
 
 void ControlMapUi_Test::surfacesOffKeepsTheStop()
 {
-    ShowControlSyncPage page(m_doc);
-    page.show();
-    ControlSurfacesPanel *hub = page.surfaces();
+    // The rows are File ▸ Control Surfaces…'s (the whole page here); Connections keeps a pointer.
+    ControlSurfacesPanel full(m_doc);
+    full.show();
+    ControlSurfacesPanel *hub = &full;
     const auto restore = qScopeGuard([]() { ShowFeatures::instance()->reset(); });
     ShowFeatures::instance()->setOn(ShowFeatures::ControlSurfaces, false);
     QVERIFY(hub->findChild<QLabel *>("surfacesFeatureOff")->isVisibleTo(hub));
@@ -3881,29 +3899,23 @@ void ControlMapUi_Test::phaseAShots()
                   ControlMap::cueList(listId)));
     web->setRunClients(0);
 
-    /* In its real host (review 053-a): the hub sits in the I/O manager's
-       scrolling Show control page. A bare panel squeezed to the window's
-       height drew the desk's rows over each other, which no one ever sees. */
-    InputOutputManager mgr(nullptr, m_doc);
+    /* In its real host: File ▸ Control Surfaces… (the line is under a board's map on the Boards
+       tab). A board must be set up for the map, and so for the line, to show. */
     for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
     {
-        mgr.resize(sz);
-        mgr.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&mgr));
-        mgr.showShowControlPage();
-        mgr.findChild<ConnectionsTree *>()->selectShowControlRow(QStringLiteral("surfaces"));
+        ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+        QVERIFY(w != nullptr);
+        w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
         QCoreApplication::processEvents();
         emit iom->inputValueChanged(0, 61, 127);
         emit iom->inputValueChanged(0, 61, 0);
         QCoreApplication::processEvents();
-        ControlSurfacesPanel *panel = mgr.findChild<ControlSurfacesPanel *>();
-        QVERIFY(panel != nullptr);
+        ControlSurfacesPanel *panel = w->panel();
         QVERIFY2(panel->pressAnyText().contains("House lights"), qPrintable(panel->pressAnyText()));
-        // (The desk's rows are in File ▸ Control Surfaces…, not on this page.)
-        if (QScrollArea *scroll = mgr.findChild<QScrollArea *>())
-            scroll->ensureWidgetVisible(panel->findChild<QLabel *>("surfacesPressAny"));
         QCoreApplication::processEvents();
-        QVERIFY(mgr.grab().save(
+        QVERIFY(w->grab().save(
             dir.absoluteFilePath(QString("hub-press-any-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+        w->close();
+        QCoreApplication::processEvents();
     }
 }

@@ -393,9 +393,11 @@ void SurfaceSetupUi_Test::theSurfacesRowExplainsItselfAndListsBoards()
     // The pane begins with one plain sentence.
     QLabel *purpose = panel->findChild<QLabel *>("surfacesPurpose");
     QVERIFY(purpose != nullptr);
-    QCOMPARE(purpose->text(), QString::fromUtf8("What each control of a control surface does: its jobs (GO, Back, GM…), "
-                                                "lamps and map. Set up in File ▸ Control Surfaces…: the boards, this "
-                                                "computer's desk and its hazard keys."));
+    // Connections keeps the devices; what a board does is File ▸ Control Surfaces… (Q417, 2026-12-04).
+    QCOMPARE(purpose->text(), QString::fromUtf8("Set up what a board does in File ▸ Control Surfaces…: its layout, "
+                                                "what each control does, its triggers and jobs, its options. This "
+                                                "page keeps the devices: which ones are plugged in and not set up."));
+    QVERIFY(panel->layout() == ControlSurfacesPanel::Pointer);
 
     auto surfaceRow = [tree]() -> QTreeWidgetItem * {
         QTreeWidgetItemIterator it(tree->m_tree);

@@ -416,7 +416,7 @@ void DeskSetup_Test::theHubShowsTheDeskFirst()
     DeskSetupPanel *desk = win.rolesPanel();
     QVERIFY(desk != nullptr);
     QVERIFY(win.isAncestorOf(desk));
-    QVERIFY(win.tabs()->widget(1)->isAncestorOf(desk));   // the Desk Roles tab of File ▸ Control Surfaces…
+    QVERIFY(win.tabs()->widget(ControlSurfacesWindow::DeskRolesTab)->isAncestorOf(desk));   // the Desk Roles tab of File ▸ Control Surfaces…
     // Who has it now names a show trigger the desk blocks (Q309).
     learnGo();
     ControlMap *cm = m_doc->controlMap();
@@ -516,14 +516,17 @@ void DeskSetup_Test::theDeskSetUpWindowOpens()
     QCOMPARE(w->windowTitle(), QStringLiteral("Control Surfaces"));
     QTabWidget *tabs = w->tabs();
     QCOMPARE(tabs->tabText(0), QStringLiteral("Boards"));
-    QCOMPARE(tabs->tabText(1), QStringLiteral("Desk Roles"));
-    QCOMPARE(tabs->tabText(2), QStringLiteral("Hazards"));
+    QCOMPARE(tabs->tabText(1), QStringLiteral("Control Map"));
+    QCOMPARE(tabs->tabText(2), QStringLiteral("Triggers and Jobs"));
+    QCOMPARE(tabs->tabText(3), QStringLiteral("Board Options"));
+    QCOMPARE(tabs->tabText(4), QStringLiteral("Desk Roles"));
+    QCOMPARE(tabs->tabText(5), QStringLiteral("Hazards"));
     QCOMPARE(tabs->currentIndex(), 0);
     w->showTab(ControlSurfacesWindow::DeskRolesTab);
     QVERIFY(w->rolesPanel()->exportButton()->isVisible());
     // Opened again on the Hazards tab: the same window.
     QCOMPARE(ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::HazardsTab), w);
-    QCOMPARE(tabs->currentIndex(), 2);
+    QCOMPARE(tabs->currentIndex(), int(ControlSurfacesWindow::HazardsTab));
     // Connections' own button opens it.
     w->close();
     QCoreApplication::processEvents();
@@ -565,14 +568,15 @@ void DeskSetup_Test::deskSetUpWindowShots()
     QTest::qWait(150);
     ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr);
     QVERIFY(w != nullptr);
-    const char *tabNames[] = { "boards", "roles", "hazards" };
+    const char *tabNames[] = { "boards", "map", "jobs", "options", "roles", "hazards" };
     for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
     {
         // The window must fit the screen it is on (less a title bar and a dock).
         QVERIFY2(w->sizeHint().height() <= sz.height() - 100 && w->sizeHint().width() <= sz.width(),
                  qPrintable(QString("%1x%2 does not fit %3x%4").arg(w->sizeHint().width())
                                 .arg(w->sizeHint().height()).arg(sz.width()).arg(sz.height())));
-        for (int tab = 0; tab < 3; ++tab)
+        w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
+        for (int tab = 0; tab < 6; ++tab)
         {
             w->tabs()->setCurrentIndex(tab);
             QCoreApplication::processEvents();
@@ -589,7 +593,7 @@ void DeskSetup_Test::deskSetUpWindowShots()
     {
         QScrollArea scroll;
         scroll.setWidgetResizable(true);
-        ControlSurfacesPanel *hub = new ControlSurfacesPanel(m_doc);
+        ControlSurfacesPanel *hub = new ControlSurfacesPanel(m_doc, nullptr, ControlSurfacesPanel::Pointer);
         scroll.setWidget(hub);
         scroll.resize(sz.width() - 240, sz.height() - 120);
         scroll.show();
