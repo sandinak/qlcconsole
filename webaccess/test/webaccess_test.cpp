@@ -2961,6 +2961,7 @@ void WebAccess_Test::aPageFromTheShowBeforeIsNoSpotterInAPhonesOnShow()
     plan.phones = true;
     QVERIFY(k->setSpotterPlan(plan));
     m_web->m_spotter->poll();
+    QTRY_VERIFY2(state(heard).contains(QStringLiteral("\"known\":false")), qPrintable(state(heard)));
     ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
     QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
     heard.clear();
@@ -2971,7 +2972,6 @@ void WebAccess_Test::aPageFromTheShowBeforeIsNoSpotterInAPhonesOnShow()
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|kill"));
     QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|killack|nospotter")));
     QVERIFY(!k->isSpotterArmed(lso) && !k->isSpotterHeld(lso));
-    QVERIFY2(state(heard).contains(QStringLiteral("\"known\":false")), qPrintable(state(heard)));
     dropPage(ws);
 }
 
