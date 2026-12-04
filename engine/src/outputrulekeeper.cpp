@@ -73,6 +73,11 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
 {
     // The hazards' hold over every Park, laid after it or not (053p review).
     m_hazardLayer->setOnTop(true);
+    // A saved show has the QR it has: nothing is owed any more (safety re-check SF-3).
+    connect(doc, &Doc::modified, this, [this](bool modified) {
+        if (!modified)
+            m_rotationUnsaved = false;
+    });
     // Park wins over every hold here (board Q351).
     if (doc->programmer() != nullptr)
         connect(doc->programmer(), &ProgrammerController::parkChanged, this, &OutputRuleKeeper::parkChanged);
@@ -144,6 +149,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         m_onAtOpenWhen = defaultOnAtOpenWhen();
         // Another show's spotters are its own (board Q403 A, H1).
         m_plan = SpotterPlan();
+        m_rotationUnsaved = false;
         m_plan.generation = ++m_planGen;
         assignHolds();
         m_seenOperate = m_doc->mode() == Doc::Operate;

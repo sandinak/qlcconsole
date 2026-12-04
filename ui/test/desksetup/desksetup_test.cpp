@@ -1051,10 +1051,17 @@ void DeskSetup_Test::thePhonePathIsOneTick()
                                                                    "not on the show network")),
              qPrintable(page->phonesStatus()->text()));
     QVERIFY(page->addressPicker()->toolTip().contains(QStringLiteral("warned about")));
+    // No show network known at all (a USB-DMX or sACN-only rig): said in words too (SF-1).
+    ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20") }, QStringList());
+    QVERIFY2(web->showNetworks().isEmpty(), "the test show has a rig network");
+    QVERIFY2(page->phonesStatus()->text().contains(QStringLiteral("No show network is known: the QRs point at "
+                                                                   "192.168.1.20")),
+             qPrintable(page->phonesStatus()->text()));
     ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20"), QStringLiteral("172.18.2.10") },
                                    { QStringLiteral("172.18.2.0/24") });
     web->setReach(ShowWebAccess::ShowNetworkOnly);
     QVERIFY(!page->phonesStatus()->text().contains(QStringLiteral("WARNING")));
+    QVERIFY(!page->phonesStatus()->text().contains(QStringLiteral("No show network is known")));
 
     // A new QR: pending until applied; the old one stops working only then.
     const QString oldToken = k->spotterToken(sl);
@@ -1066,7 +1073,10 @@ void DeskSetup_Test::thePhonePathIsOneTick()
     QVERIFY2(page->phonesNote()->text().contains(QStringLiteral("Pending")), qPrintable(page->phonesNote()->text()));
     QVERIFY(!page->qrLive(sl));
     QVERIFY(k->spotterTokenMatches(sl, oldToken));
+    // A later Apply never undoes a choice made since (all networks): only the first tick sets the reach.
+    web->setReach(ShowWebAccess::AllNetworks);
     apply->click();
+    QCOMPARE(web->reach(), ShowWebAccess::AllNetworks);
     QVERIFY(!k->spotterTokenMatches(sl, oldToken));
     QVERIFY(k->spotterTokenMatches(sl, page->plan().people.at(page->plan().indexOf(sl)).token));
     QVERIFY(page->qrLive(sl));

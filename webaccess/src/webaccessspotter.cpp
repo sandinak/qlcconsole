@@ -222,12 +222,15 @@ void WebAccessSpotter::pick(const void *client, const QString &name)
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     /* A paired phone is its spotter's and nobody else's, and with the
        show's phones on none picks by name: only a QR pairs (board Q410). */
-    if (m_pairOf.contains(client) || (k != nullptr && k->spotterPhones()))
+    const bool pairedNow = m_pairOf.contains(client) && m_spotterOf.value(client, kNoSpotter) != kNoSpotter;
+    if (pairedNow || (k != nullptr && k->spotterPhones()))
     {
         m_last.remove(client);
         poll();
         return;
     }
+    // A pairing that only waits (its spotter gone, or phones off again) is let go: the page picks a name.
+    m_pairOf.remove(client);
     const quint32 was = m_spotterOf.value(client, kNoSpotter);
     quint32 id = k != nullptr ? k->spotterId(name) : kNoSpotter;
     if (id == kBoardOperator)

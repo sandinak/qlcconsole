@@ -2922,6 +2922,79 @@ void WebAccess_Test::aCopyOfTheShowAndANewQrLetGoOfHoldAndArm()
     dropPage(ws);
 }
 
+void WebAccess_Test::armAfterASpotterChangeNeedsOneLift()
+{
+    Fixture *hazer = new Fixture(m_doc);
+    hazer->setName(QStringLiteral("Hazer"));
+    hazer->setChannels(1);
+    hazer->setUniverse(0);
+    hazer->setAddress(21);
+    m_doc->addFixture(hazer);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
+    QVERIFY(k->setSpottersOf(hazer->id(), { lso }));
+    startWeb(false);
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|LSO"));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|ok")));
+    QVERIFY(k->isSpotterArmed(lso));
+    // A spotter is added in Show Settings: every phone's arm is let go and must lift first.
+    QVERIFY(k->addSpotter(QStringLiteral("SR pyro")) != OutputRuleKeeper::kNoSpotter);
+    QTRY_VERIFY(!k->isSpotterArmed(lso));
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|release")));
+    QVERIFY(!k->isSpotterArmed(lso));
+    // The page says how to go on; one HOLD up (a lift) clears it, and ARM goes.
+    QVERIFY(WebAccessSpotter::html().contains(QStringLiteral("Lift and press HOLD once to arm")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|ok")));
+    QVERIFY(k->isSpotterArmed(lso));
+    dropPage(ws);
+}
+
+void WebAccess_Test::aWaitingPairingCanPickInAPhonesOffShow()
+{
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setUniverse(0);
+    jet->setAddress(20);
+    m_doc->addFixture(jet);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
+    QVERIFY(k->setSpottersOf(jet->id(), { lso }));
+    startWeb(false);
+    auto state = [](const QStringList &h) {
+        for (int i = h.size() - 1; i >= 0; --i)
+            if (h.at(i).startsWith(QLatin1String("SPOT|state|")))
+                return h.at(i);
+        return QString();
+    };
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pair|%1|%2|%3").arg(k->spotterShowId()).arg(lso)
+                            .arg(k->spotterToken(lso)));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"paired\":true")));
+    // The spotter is removed: the pairing waits for them, the page may pick a name (phones are off).
+    QVERIFY(k->removeSpotter(lso));
+    const quint32 other = k->addSpotter(QStringLiteral("SR pyro"));
+    QVERIFY(other != OutputRuleKeeper::kNoSpotter);
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"spotters\":[\"SR pyro\"]")));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SR pyro"));
+    QTRY_VERIFY(state(heard).contains(QStringLiteral("\"spotter\":\"SR pyro\"")));
+    QVERIFY(state(heard).contains(QStringLiteral("\"known\":true")));
+    dropPage(ws);
+}
+
 void WebAccess_Test::aPageFromTheShowBeforeIsNoSpotterInAPhonesOnShow()
 {
     auto addHazer = [this]() {

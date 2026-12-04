@@ -214,7 +214,8 @@ function connect(){
   else if(p[0]==='SPOT'&&(p[1]==='armack'||p[1]==='killack')&&p[2]!=='ok'){
    if(p[2]==='needpin')$('lock').className='show';
    else if(p[2]==='elsewhere')$('hint').textContent='Armed on another phone.';
-   else if(p[2]==='noarm')$('hint').textContent='No Running hazard is on your list.'}};
+   else if(p[2]==='noarm')$('hint').textContent='No Running hazard is on your list.'
+   else if(p[2]==='release')$('hint').textContent='Lift and press HOLD once to arm: press and lift HOLD, then tap ARM again.'}};
 }
 connect();
 })();

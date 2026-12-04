@@ -1222,6 +1222,13 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                    "Web access.")
                     .arg(web->state() == ShowWebAccess::Failed ? tr("did not start") : tr("has no address a phone can reach")),
                 QStringList() << QStringLiteral("show"), QByteArray("phonesnoaddress"), QStringLiteral("hazards"));
+        else if (web != nullptr && web->isEnabled() && web->network() && web->showNetworks().isEmpty())
+            out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Warning,
+                tr("No show network is known (a USB-DMX or sACN-only rig, or Art-Net not set up): the spotters' "
+                   "QRs point at %1, this computer's default route, which may be the house network. Make sure "
+                   "phones reach it only on the show's own network, or set the rig networks in Connections ▸ "
+                   "Devices.").arg(web->phoneHost()),
+                QStringList() << QStringLiteral("show"), QByteArray("phonesnoshownet"), QStringLiteral("hazards"));
         else if (web != nullptr && web->isEnabled() && web->network() && web->phoneHostOffShowNetwork())
             out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Warning,
                 tr("The spotters' QRs point at %1, which is not on the show network (%2): a phone there sends "

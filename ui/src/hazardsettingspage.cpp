@@ -365,7 +365,9 @@ bool HazardSettingsPage::setPhones(bool on)
 
 void HazardSettingsPage::applyWeb()
 {
-    if (!m_plan.phones)
+    /* Only the first time the tick is applied: a later Apply never undoes a choice made since in
+       Connections (web access off, all networks). */
+    if (!m_plan.phones || m_opened.phones)
         return;
     // Reachable from the network, kept as "show network only" if it is: only the two switches.
     if (ShowWebAccess *web = m_doc->webAccess())
@@ -425,7 +427,10 @@ void HazardSettingsPage::showQr()
     const QListWidgetItem *item = m_list->currentItem();
     const quint32 id = item != nullptr ? item->data(Qt::UserRole).toUInt() : OutputRuleKeeper::kNoSpotter;
     const QString link = qrLive(id) ? spotterLink(id) : QString();
-    const QImage qr = link.isEmpty() ? QImage() : QrEncoder::image(link, 4);
+    // A small window gets a smaller code, so it and its address stay in view.
+    const QWidget *top = window();
+    const int scale = top != nullptr && top->height() < 700 ? 3 : 4;
+    const QImage qr = link.isEmpty() ? QImage() : QrEncoder::image(link, scale);
     if (qr.isNull())
     {
         m_qr->clear();
@@ -604,6 +609,10 @@ void HazardSettingsPage::refreshPhones()
                                  "the show network's address, or join this computer to it.")
                                   .arg(web->phoneHost().toHtmlEscaped(),
                                        web->showNetworks().join(QStringLiteral(", ")).toHtmlEscaped()));
+        else if (web != nullptr && !address.isEmpty() && web->showNetworks().isEmpty())
+            lines << tr("No show network is known: the QRs point at %1, this computer's default route, which "
+                        "may be the house network. Make sure phones reach it only on the show's own network.")
+                         .arg(web->phoneHost().toHtmlEscaped());
         if (address.isEmpty())
         {
             lines << QStringLiteral("<span style=\"%1\">%2</span>")

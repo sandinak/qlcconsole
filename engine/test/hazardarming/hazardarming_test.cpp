@@ -2828,6 +2828,11 @@ void HazardArming_Test::showReviewFollowsThePhoneNetworkAndAnUnsavedQr()
     QVERIFY(k->setSpotterPlan(plan));
     web->setEnabled(true);
     web->setNetwork(true);
+    // No show network is known (a USB-DMX or sACN-only rig): the QRs point at the default route, said (SF-1).
+    ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20") }, QStringList());
+    QVERIFY2(web->showNetworks().isEmpty(), "the test show has a rig network");
+    QVERIFY2(findings().contains(QStringLiteral("FIX-22:1:No show network is known")) &&
+                 findings().contains(QStringLiteral("192.168.1.20")), qPrintable(findings()));
     // This computer is on 192.168.1.x, the show network is 172.18.2.x: the QRs go the wrong way (S4).
     ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20") }, { QStringLiteral("172.18.2.0/24") });
     QVERIFY(web->phoneHostOffShowNetwork());
@@ -2862,6 +2867,19 @@ void HazardArming_Test::showReviewFollowsThePhoneNetworkAndAnUnsavedQr()
     m_doc->resetModified();                    // saved
     QVERIFY(!k->qrRotationUnsaved());
     QVERIFY2(!findings().contains(QStringLiteral("QR was replaced")), qPrintable(findings()));
+    // The next unrelated edit does not bring the old warning back (SF-3).
+    m_doc->setModified();
+    QVERIFY(m_doc->isModified());
+    QVERIFY(!k->qrRotationUnsaved());
+    QVERIFY2(!findings().contains(QStringLiteral("QR was replaced")), qPrintable(findings()));
+    // And File ▸ New forgets it too.
+    K::SpotterPlan p2 = k->spotterPlan();
+    QVERIFY(p2.reissueToken(sl));
+    QVERIFY(k->setSpotterPlan(p2));
+    QVERIFY(k->qrRotationUnsaved());
+    m_doc->clearContents();
+    m_doc->setModified();
+    QVERIFY(!k->qrRotationUnsaved());
 }
 
 void HazardArming_Test::aReassignmentNeedsFreshPresses()

@@ -4906,13 +4906,14 @@ QFile::FileError App::slotFileSaveAs()
        cards must not pair in it (safety review S2). Yes by default; the
        show open here becomes the copy, so it is its own tokens that change. */
     if (OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
-        keeper != nullptr && !keeper->spotterPeople().isEmpty()
+        keeper != nullptr && keeper->spotterPhones()
         && QFileInfo(fn).absoluteFilePath() != QFileInfo(fileName()).absoluteFilePath())
     {
         const QMessageBox::StandardButton renew = QMessageBox::question(
             this, tr("Save Workspace As"),
-            tr("This show has spotters with QR codes. Give this copy new QR codes? The original's printed "
-               "cards then do not pair in the copy."),
+            tr("This show has spotters on phones. Give this copy new QR codes? Every phone is let go and "
+               "every hazard disarmed now, the original's printed cards stop working in this copy, and the "
+               "cards must be printed again from it."),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
         QString why;
         if (renew == QMessageBox::Yes && !keeper->renewSpotterIdentity(&why))
