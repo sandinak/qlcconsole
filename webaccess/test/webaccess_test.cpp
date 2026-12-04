@@ -2952,6 +2952,7 @@ void WebAccess_Test::aPageFromTheShowBeforeIsNoSpotterInAPhonesOnShow()
     QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":true")));
     // Another show opens, with phones on and a spotter of the same name: the page that picked "LSO"
     // by name in the show before is nobody there (safety review S1), whatever PIN it gives.
+    heard.clear();
     m_doc->clearContents();
     const quint32 hazer = addHazer();
     const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
@@ -2962,6 +2963,10 @@ void WebAccess_Test::aPageFromTheShowBeforeIsNoSpotterInAPhonesOnShow()
     QVERIFY(k->setSpotterPlan(plan));
     m_web->m_spotter->poll();
     QTRY_VERIFY2(state(heard).contains(QStringLiteral("\"known\":false")), qPrintable(state(heard)));
+    // Not even for a moment: no state said it was a spotter (the old order found it by name first).
+    for (const QString &h : std::as_const(heard))
+        QVERIFY2(!(h.startsWith(QLatin1String("SPOT|state|")) && h.contains(QStringLiteral("\"known\":true"))),
+                 qPrintable(h));
     ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
     QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
     heard.clear();
