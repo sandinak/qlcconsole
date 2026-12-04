@@ -23,9 +23,8 @@ settings of its own, and it follows a device plugged in or pulled out at
 once. A controller that is plugged in but on no universe's input is named:
 a pad on the **Game pads** line (*DualSense: connected, not set up*), any
 other MIDI or USB device on **Other connected devices** (*USB MIDI Device:
-not set up*); **Set Up…** there goes to the patch in Connections (these two
-lines are also on Connections ▸ Devices ▸ Show control &amp; sync ▸ Control
-surfaces). The row is there only while one is waiting, and software ports (Midi Through, IAC Driver, PipeWire and JACK bridges, loopMIDI) are not counted. The **PMJ Black 1** line
+not set up*); **Set Up…** there goes to the patch in Connections (Connections ▸ Devices lists the devices
+in its tree). The row is there only while one is waiting, and software ports (Midi Through, IAC Driver, PipeWire and JACK bridges, loopMIDI) are not counted. The **PMJ Black 1** line
 counts only an input with exactly that profile, and says whether its
 feedback line is patched (without it the board's lamps stay dark). The
 **Grand Master** line's **Set Up…** opens the Virtual Console's Settings on
@@ -330,8 +329,9 @@ It remembers its tab.
   (Undo is offered); it is off while the board is plugged in. **Never for
   This Board** keeps this computer from setting the board up by itself; the
   button then says **Allow Set-Up by Itself**. **Set Up** still works for a
-  board marked Never. Under them is the board's map, with its jobs (click a
-  control for its menu), **Controller Setup…**, **Lamp Test…**, **Board
+  board marked Never. Under them is the board's map, which shrinks to the window
+  (the page never scrolls sideways), with its jobs (click a
+  control for its menu), **Lamp Test…**, **Board
   Log…**, its pages and the *Press or move any control* line. A board that
   is not set up yet, or has no drawing, says so there.
 - **Control Map.** The one table of what each control fires (a scene, an
@@ -347,7 +347,7 @@ It remembers its tab.
   bank are the **Control Map** tab. Only **Companion** (Web access) and the
   patch lines (PMJ, game pads, other devices) go to Connections.
 - **Board Options.** The PMJ Black 1, boards without feedback (**Patch
-  Feedback**), controller setup and **Rescan**, game pads, other connected
+  Feedback**), controller setup (**Set Up…**, the one place for it) and **Rescan**, game pads, other connected
   devices, **Keep board logs on disk**.
 - **Desk Roles**: this computer's desk, below.
 - **Hazards**: this computer's Hazard hold, Hazard arm and Hazard kill
@@ -357,7 +357,7 @@ It remembers its tab.
 **What stays in Connections ▸ Devices.** The devices: which MIDI and HID
 devices are plugged in, the profile and universe a board is patched to
 (**Control surfaces** lists each board with its device and universe), the
-game pads and other devices waiting for a set-up, and **Stop needs Shift**
+devices waiting for a set-up (in its tree), and **Stop needs Shift**
 on a board's universe. The **Control surfaces** page there is one line and
 one button, *Set up what this board does in File ▸ Control Surfaces…* (it
 names the board you picked), and **Control Surfaces…** opens the window.
@@ -1969,7 +1969,7 @@ turns it off.
 Some controllers need a setting on the device itself before their profile
 works: a mode, or lamps that listen on the notes their buttons send. That
 is part of setting the controller up, in **File ▸ Control Surfaces… ▸ Board Options ▸
-Controller setup ▸ Set Up…** (or **Controller Setup…** under a board's map). No other tool is needed. The row says what is
+Controller setup ▸ Set Up…**. No other tool is needed. The row says what is
 known for each controller patched with a profile the app knows (with none,
 *All patched controllers are set up*); **Set Up…**
 checks the device (a read only) and offers the fix.

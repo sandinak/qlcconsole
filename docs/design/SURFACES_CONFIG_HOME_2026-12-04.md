@@ -33,8 +33,7 @@ universe, . The Control surfaces page is a line,
 
 * `ControlSurfacesPanel` has three layouts: **Full** (the old page, used by
   tests), **Window** (its pages become tabs of the window, its map page goes to
-  the Boards tab) and **Pointer** (Connections: the line, the button, the two
-  device rows; the other rows stay built but hidden so the summary still reads
+  the Boards tab) and **Pointer** (Connections: the line, the button; the other rows stay built but hidden so the summary still reads
   the show).
 * `ControlSurfaceBoards` is a list and a stack of per-board pages, and takes the
   map as its detail. `SurfaceMaps::setBoardPicker` makes it show one board
@@ -52,3 +51,5 @@ Learn… and Emergency Stop… working there. Connections' Show control & sync h
 no Control Map row or group; Set Up… for the map, the stop and the encoder bank
 opens that tab (`ControlSurfacesWindow::openControlMap`). Web access and the
 patch lines still go to Connections. Stop needs Shift stays as it is (Q392).
+
+UX review (same day): the Boards pane fits the window and wraps (a flow layout for the option, page and legend rows, the drawing shrinks to the pane); Controller Setup and Game pads / Other connected devices have one place each, Board Options; with no board the Boards tab's two lines sit together.

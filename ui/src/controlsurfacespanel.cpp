@@ -307,13 +307,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
        that points at the window; every other row waits, hidden, in its page. */
     QGridLayout *deviceGrid = nullptr;
     if (m_layout == Pointer)
-    {
-        deviceGrid = new QGridLayout();
-        deviceGrid->setContentsMargins(0, 6, 0, 0);
-        deviceGrid->setColumnStretch(1, 1);
-        outer->addLayout(deviceGrid);
-        outer->addStretch(1);
-    }
+        outer->addStretch(1);       // the device rows are Board Options' (one place each); Connections lists the devices itself
     for (const char *k : { "pmj", "feedback", "setup", "pads", "devices" })
         gridOf.insert(QString::fromLatin1(k), (deviceGrid != nullptr && (QLatin1String(k) == QLatin1String("pads")
                                                 || QLatin1String(k) == QLatin1String("devices"))) ? deviceGrid : optionsGrid);

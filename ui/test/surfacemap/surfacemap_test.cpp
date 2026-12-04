@@ -3827,15 +3827,9 @@ void SurfaceMap_Test::boardSetUpLivesInTheWindowAndConnectionsPointsToIt()
     QPushButton *go = pointer.findChild<QPushButton *>(QStringLiteral("surfacesControlSurfaces"));
     QVERIFY(go != nullptr && go->isVisible());
     QCOMPARE(go->text(), QString::fromUtf8("Control Surfaces…"));
-    // The two device rows stay on the page (the devices row shows only while a device waits).
-    QTabWidget *shelf = pointer.findChild<QTabWidget *>(QStringLiteral("surfacesTabs"));
-    QVERIFY(shelf != nullptr && !shelf->isVisible());
-    for (const char *kept : { "surfacePadsWhat", "surfaceDevicesWhat" })
-    {
-        QLabel *row = pointer.findChild<QLabel *>(QString::fromLatin1(kept));
-        QVERIFY2(row != nullptr && !shelf->isAncestorOf(row), kept);
-    }
-    QVERIFY(pointer.findChild<QLabel *>(QStringLiteral("surfacePadsWhat"))->isVisible());
+    // Game pads and Other connected devices are Board Options' (one place each): Connections lists the devices in its tree.
+    for (const char *gone : { "surfacePadsWhat", "surfaceDevicesWhat" })
+        QVERIFY2(!pointer.findChild<QLabel *>(QString::fromLatin1(gone))->isVisible(), gone);
     for (const char *moved : { "surfaceMapWhat", "surfaceEmergencyStopWhat", "surfaceEncoderBankWhat", "surfaceFeedbackWhat",
                                "surfaceDeviceSetupWhat", "surfaceCollisionsWhat" })
         QVERIFY2(!pointer.findChild<QLabel *>(QString::fromLatin1(moved))->isVisible(), moved);

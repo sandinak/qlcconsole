@@ -29,6 +29,7 @@
 #include <climits>
 
 #include "controlsurfaceboards.h"
+#include "flowlayout.h"
 #include "controlsurfacespanel.h"
 #include "doc.h"
 #include "inputoutputmap.h"
@@ -186,7 +187,8 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     m_stack->setObjectName(QStringLiteral("controlSurfaceBoardPages"));
     right->addWidget(m_stack, 0);
     cols->addLayout(right, 1);
-    outer->addWidget(m_body, 1);
+    outer->addWidget(m_body, 100);
+    outer->addStretch(1);      // with no board, the two lines stay together at the top
     connect(m_list, &QListWidget::currentRowChanged, this, [this](int row) {
         if (row >= 0 && row < m_stack->count())
             m_stack->setCurrentIndex(row);
@@ -329,13 +331,11 @@ void ControlSurfaceBoards::refresh()
         grid->addWidget(r.name, 0, 0);
         grid->addWidget(r.status, 0, 1, 1, 4);
         grid->addWidget(layoutWord, 1, 0);
-        QHBoxLayout *buttons = new QHBoxLayout();
-        buttons->setContentsMargins(0, 0, 0, 0);
+        FlowLayout *buttons = new FlowLayout(0, 6, 4);
         buttons->addWidget(r.layout);
         buttons->addWidget(r.setUp);
         buttons->addWidget(r.remove);
         buttons->addWidget(r.never);
-        buttons->addStretch(1);
         grid->addLayout(buttons, 1, 1, 1, 4);
         connect(r.setUp, &QPushButton::clicked, this, [this, i]() { setUpRow(i); });
         connect(r.remove, &QPushButton::clicked, this, [this, i]() { removeRow(i); });

@@ -74,6 +74,11 @@ public:
 
     SurfaceMapView(Doc *doc, quint32 universe, const SurfaceLayout &layout, QWidget *parent = nullptr);
 
+    /** The smallest cell (pixels per grid unit) the drawing is squeezed to;
+     *  kMinCell unless set (File ▸ Control Surfaces… lets it shrink so its
+     *  pane never scrolls sideways). */
+    void setMinCell(int cell);
+    int minCell() const { return m_minCell; }
     quint32 universe() const { return m_universe; }
     /** A job's brief word in fewer letters, from a small hand-made table that
      *  any board's map uses where a key has no room for it ("Blackout" is
@@ -165,6 +170,7 @@ public:
     /** The smallest and largest grid unit drawn (px): below the smallest
      *  the map asks for its width and its page scrolls, never clipped. */
     static constexpr int kMinCell = 40;
+    int m_minCell = kMinCell;
     static constexpr int kMaxCell = 100;
 
 public slots:
