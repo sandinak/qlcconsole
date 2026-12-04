@@ -1571,11 +1571,18 @@ void SurfaceSim_Test::theLpd8Mk2PadsArePaintedBySysEx()
     setup->setLampTestStepMs(5);
     QString why;
     QVERIFY2(setup->startLampTest(0, &why), qPrintable(why));
-    QTRY_VERIFY_WITH_TIMEOUT(!setup->lampTestRunning(), 3000);
-    bool sawPad1 = false;
-    for (const QByteArray &p : paints())
-        sawPad1 = sawPad1 || padIn(p, 0) != QColor(0, 0, 0);
-    QVERIFY2(sawPad1, "the lamp test never lit Pad 1");
+    // Pad 1 is on the wire when the first step returns, not "soon": a slow
+    // host's event loop must not get a step's timer in ahead of the paint
+    // (Windows CI lost it that way), so nothing here waits on timing.
+    auto litPad1 = [&]() {
+        for (const QByteArray &p : paints())
+            if (padIn(p, 0) != QColor(0, 0, 0))
+                return true;
+        return false;
+    };
+    QVERIFY2(litPad1(), "the lamp test's first step did not paint Pad 1 at once");
+    QTRY_VERIFY_WITH_TIMEOUT(!setup->lampTestRunning(), 10000);
+    QVERIFY2(litPad1(), "the lamp test never lit Pad 1");
 
     // The original LPD8 lights by note: never sent the mk2's SysEx.
     m_stub->m_showControlSent.clear();
