@@ -69,7 +69,7 @@ QLCChannel *addCh(QLCFixtureDef *def, QLCFixtureMode *mode, int at, const char *
 
 /** A red par: 0 Red, 1 Dimmer, 2 Shutter (0-9 closed, 10-19 open, 20-255
  *  strobe slow to fast), 3 Frost, 4 CTO, 5 CTB. Hung 4 m up, pointing down. */
-Fixture *makePar(Doc *doc, quint32 address = 0)
+Fixture *makePar(Doc *doc, quint32 address = 0, bool presetStrobe = false)
 {
     QLCFixtureDef *def = new QLCFixtureDef();
     def->setManufacturer("Test");
@@ -80,15 +80,24 @@ Fixture *makePar(Doc *doc, quint32 address = 0)
     addCh(def, mode, 0, "Red", QLCChannel::Intensity, QLCChannel::Red);
     addCh(def, mode, 1, "Dimmer", QLCChannel::Intensity);
     QLCChannel *sh = addCh(def, mode, 2, "Shutter", QLCChannel::Shutter);
-    QLCCapability *c0 = new QLCCapability(0, 9, "Closed");
-    c0->setPreset(QLCCapability::ShutterClose);
-    sh->addCapability(c0);
-    QLCCapability *c1 = new QLCCapability(10, 19, "Open");
-    c1->setPreset(QLCCapability::ShutterOpen);
-    sh->addCapability(c1);
-    QLCCapability *c2 = new QLCCapability(20, 255, "Strobe");
-    c2->setPreset(QLCCapability::StrobeSlowToFast);
-    sh->addCapability(c2);
+    if (presetStrobe)
+    {
+        // As a definition saying <Channel Name="Strobe" Preset="ShutterStrobeSlowFast"/>.
+        sh->setPreset(QLCChannel::ShutterStrobeSlowFast);
+        sh->addPresetCapability();
+    }
+    else
+    {
+        QLCCapability *c0 = new QLCCapability(0, 9, "Closed");
+        c0->setPreset(QLCCapability::ShutterClose);
+        sh->addCapability(c0);
+        QLCCapability *c1 = new QLCCapability(10, 19, "Open");
+        c1->setPreset(QLCCapability::ShutterOpen);
+        sh->addCapability(c1);
+        QLCCapability *c2 = new QLCCapability(20, 255, "Strobe");
+        c2->setPreset(QLCCapability::StrobeSlowToFast);
+        sh->addCapability(c2);
+    }
     addCh(def, mode, 3, "Frost", QLCChannel::Beam);
     addCh(def, mode, 4, "CTO", QLCChannel::Colour);
     addCh(def, mode, 5, "CTB", QLCChannel::Colour);
@@ -488,6 +497,42 @@ void StudioWins_Test::aStrobeBlinksInTheRigOverview()
     QVERIFY2(on > 300, qPrintable(QString("lit half: %1 px").arg(on)));
     QCOMPARE(off, 0);
     QVERIFY(redPixels(frame(v, 1.1)) > 300);   // and again a second on
+}
+
+/* His USTs (2026-12-04): a Two Arm LED Beam's "Strobe" channel is the
+   ShutterStrobeSlowFast preset, one capability over 0-255. At 0 it is open:
+   the Rig Overview drew the slowest strobe there, so a steady light blinked
+   about once a second while its DMX did not. Above 0 it strobes as before. */
+void StudioWins_Test::aStrobePresetChannelAtZeroIsSteadyInTheRigOverview()
+{
+    Doc doc(nullptr);
+    Fixture *fx = makePar(&doc, 0, true);
+    QVERIFY(fx != nullptr);
+    QCOMPARE(beamExtras(fx, vals(255, 255, 0)).strobeHz, 0.0);
+    QVERIFY(beamExtras(fx, vals(255, 255, 1)).strobeHz >= 1.0);
+    QVERIFY(beamExtras(fx, vals(255, 255, 255)).strobeHz > 5.0);
+
+    StructureStudioView v(&doc, StructureStudioView::StageKind, 0);
+    v.setLocked(true);
+    v.setLiveValues(true);
+    v.setBeams(true);
+    v.setAmbient(0.0);
+    v.setPlane(StructureStudioView::Top);
+    v.resize(900, 600);
+    v.reload();
+
+    fx->setOwnChannelValues(vals(255, 255, 0));
+    // Every tenth of a second for two seconds: lit in every one.
+    for (int i = 0; i <= 20; ++i)
+    {
+        const int lit = redPixels(frame(v, i * 0.1));
+        QVERIFY2(lit > 300, qPrintable(QString("at %1 s the steady light drew %2 px").arg(i * 0.1).arg(lit)));
+    }
+    fx->setOwnChannelValues(vals(255, 255, 128));       // a strobe still blinks
+    bool dark = false;
+    for (int i = 0; i <= 20 && !dark; ++i)
+        dark = redPixels(frame(v, i * 0.05)) == 0;
+    QVERIFY(dark);
 }
 
 void StudioWins_Test::numberingFollowsThePlotOrderAndOneUndoRestores()
