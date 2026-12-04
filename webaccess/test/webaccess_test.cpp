@@ -2757,6 +2757,35 @@ void WebAccess_Test::aSpotterPhoneArmsKillsAndFollowsARename()
     QTRY_VERIFY_WITH_TIMEOUT(!k->isSpotterArmed(lso), OutputRuleKeeper::kSpotterLeaseMs / 2);
 }
 
+/* Hazard workflow H4: a spotter's phone is "there" for the status lamps only
+   while its page beats (four times a second); a page that goes quiet for
+   1.5 s lapses to NO PHONE without closing, and a closed page is gone. */
+void WebAccess_Test::aPhoneIsThereOnlyWhileItBeats()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(sl != OutputRuleKeeper::kNoSpotter);
+    startWeb(false);
+    WebAccessSpotter *sp = m_web->m_spotter;
+    const void *page = this;
+    QVERIFY(!k->spotterPhoneHere(sl));
+    sp->addClient(page);
+    QVERIFY(!k->spotterPhoneHere(sl));      // saying hello is not being a spotter
+    sp->pick(page, QStringLiteral("SL pyro"));
+    QVERIFY(k->spotterPhoneHere(sl));
+    // Quiet for longer than the lapse: not there, though its socket is open.
+    sp->setHeardAgo(page, int(WebAccessSpotter::PresenceMs) + 100);
+    QVERIFY(!k->spotterPhoneHere(sl));
+    QTest::qWait(600);                       // the poll runs: it stays lapsed
+    QVERIFY(!k->spotterPhoneHere(sl));
+    // A beat is the page saying it is there.
+    sp->beat(page, false);
+    QTRY_VERIFY(k->spotterPhoneHere(sl));
+    // The page closing is gone at once.
+    sp->removeClient(page);
+    QVERIFY(!k->spotterPhoneHere(sl));
+}
+
 void WebAccess_Test::aQrPairsAPhoneToItsSpotterAlone()
 {
     Fixture *jet = new Fixture(m_doc);

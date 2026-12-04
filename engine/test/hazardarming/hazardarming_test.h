@@ -121,6 +121,13 @@ private slots:
     /** Q411: a Running hazard armed by a phone spotter (and the Board
      *  operator's arm when on its list too); lost with the phone. */
     void aRunningHazardArmedByAPhoneSpotter();
+    void spotterStatusFollowsTheKeeper();
+    void spotterStatusRefusedAndArmed();
+    void spotterStatusIsOnlyRead();
+    void theStatusPadsShowTheirState();
+    void aRefusedPadAlternatesAndAnArmedOneBlinks();
+    void putTheSpottersOnTheBoard();
+    void aLaunchpadTakesItsSpottersToo();
     /** A rename keeps every assignment and every hold (no disarm). */
     void aRenameKeepsTheAssignment();
     /** Hazard workflow H2 (board Q410): a spotter's QR secret is tied to

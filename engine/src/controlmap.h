@@ -32,6 +32,7 @@
 #include <functional>
 
 #include "faderpickup.h"
+#include "spotterstatus.h"
 #include "qlcengine_export.h"
 
 class QXmlStreamReader;
@@ -158,7 +159,14 @@ public:
         EffectSizeTarget,   //!< a fader: how far every playing effect goes (EffectScriptRunner::setSizeMaster())
         /** The Shows timeline's Cycle (A-B repeat) on / off, as its button
          *  and C (id 0); lit while it is on (BoardTransport::toggleTimelineCycle()). */
-        CycleTimelineTarget
+        CycleTimelineTarget,
+        /** A lamp-only job (hazard workflow H4, board Q413 A): the pad shows
+         *  spotter id's state (index in the show's list, 0-based; the menu
+         *  says "Spotter status ▸ N" with N = id + 1) in a word, a colour and a
+         *  blink pattern (SpotterStatus). A press holds, arms and fires
+         *  nothing: at most the footer names the spotter and the state.
+         *  Works in Design and Operate alike. */
+        SpotterStatusTarget
     };
 
     /** How a press acts. On a cue list or a cue, Toggle and Start only GO,
@@ -297,6 +305,10 @@ public:
      *  computer key: only with Shift in its keys. */
     static bool isGuardedJob(TargetType type)
     { return type == FadeStopTarget || type == ClearSelectionTarget; }
+    /** The spotter status job of the spotter at @a index in the show's list. */
+    static Target spotterStatus(quint32 index) { return job(SpotterStatusTarget, index); }
+    /** A job that only shows (a press does nothing to the show). */
+    static bool isLampOnlyJob(TargetType type) { return type == SpotterStatusTarget; }
     /** Fade and stop's default time, seconds. */
     static constexpr quint32 kDefaultFadeStopSeconds = 5;
 
@@ -647,6 +659,25 @@ public:
      *  emergency stop's own light is lit while the show is stopped. Never
      *  worked out here: each answer comes from the one place that owns it. */
     Lamp lamp(const Binding &b) const;
+    /** A status job's state now (SpotterStatus), @a urgent (when given): a
+     *  call out that needs a spotter who is not there. Main thread. */
+    SpotterStatus::State spotterStatusOf(const Binding &b, bool *urgent = nullptr) const;
+    /** The spotter a status job @a b shows (empty: it is gone). */
+    QString statusSpotterName(const Binding &b) const;
+    /** "Put the spotters on this board" (hazard workflow H4, board Q413 A):
+     *  a Spotter status job for each spotter of the show not already on
+     *  this board, on the board's free pads in reading order (top row
+     *  first, left to right; never a pad that has a job, a desk role, a
+     *  page key or the Shift key). All or nothing: refused, with the
+     *  reason in @a summary, when there are no spotters or not enough
+     *  free pads. @a summary says which pads when it worked. @a placed
+     *  (when given) is what was bound, for an undo. Works in Operate. */
+    bool putSpottersOn(quint32 universe, QString *summary, QList<Binding> *placed = nullptr);
+    /** The pads of @a universe's board a status job could take now, in
+     *  reading order (profile channels). */
+    QList<quint32> freeStatusPads(quint32 universe) const;
+    /** How @a universe's @a channel takes a status lamp. */
+    SpotterStatus::Dialect statusDialect(quint32 universe, quint32 channel) const;
     /** A light in words, as the Control Map's table says it. */
     static QString lampName(Lamp lamp);
     /** The value a light is sent as, 0..255 (a MIDI velocity is half of
@@ -963,7 +994,13 @@ private:
      *  in). A light nothing changed about sends nothing, so a mode switch
      *  with forty bindings does not flood a MIDI line. */
     void sendLamp(const Binding &b, bool force = false);
-    void sendLampValue(const Binding &b, uchar value, bool force);
+    /** @a behaviour: a MIDI channel offset for the pad's own pattern (a
+     *  status pad's pulse and blink); -1: the profile's. */
+    void sendLampValue(const Binding &b, uchar value, bool force, int behaviour = -1);
+    /** A status job's pad: its state's colour and pattern (SpotterStatus). */
+    void sendStatusLamp(const Binding &b, bool force);
+    /** One step of the console's own blink for the status pads that need it. */
+    void statusTick();
     /** Every binding's light (sendLamp() each). */
     void sendLamps(bool force, quint32 onlyUniverse = UINT_MAX);
     /** The light of a control that fires nothing any more: dark. */
@@ -1147,6 +1184,9 @@ private:
     /** The stop's blink after an ALL OFF on a desk that idles dim: lit /
      *  dim every m_blinkMs until the show runs again. */
     class QTimer *m_stopBlink = nullptr;
+    /** The status pads' blink where the board does not do it (running only while one needs it) */
+    class QTimer *m_statusBlink = nullptr;
+    int m_statusPhase = 0;
     bool m_stopBlinkLit = true;
     void stopBlinkStep();
     /** A light pass is waiting: everything that can change a light (a

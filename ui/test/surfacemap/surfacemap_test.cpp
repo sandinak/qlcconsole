@@ -60,6 +60,8 @@
 #include "boardtransport.h"
 #include "deskrecord.h"
 #include "controlmap.h"
+#include "outputrulekeeper.h"
+#include "spotterstatus.h"
 #include "virtualconsole.h"
 #include "qlcinputprofile.h"
 #include "qlcinputchannel.h"
@@ -451,6 +453,128 @@ void SurfaceMap_Test::theMiniPrintsItsSecondJobsUnderItsKeys()
         isWordOf(235, QStringLiteral("\u25b6"));
         QVERIFY(mv->paintedSub(128).isEmpty());        // a pad prints nothing under it
     }
+}
+
+/* Hazard workflow H4 (board Q413 A): Spotter Status ▸ N is a job on a pad's
+   menu, and "Put the Spotters on This Board" lays one pad per spotter, in
+   Operate too (with the PIN), says which, refuses with no room, and Undo
+   takes it back. A press on a status pad never holds a hazard. */
+void SurfaceMap_Test::putTheSpottersFromTheMap()
+{
+    SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2 Control"), 0, QStringLiteral("Akai APC Mini mk2"),
+                       profile("Akai-APCMini-mk2.qxi"));
+    QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    ControlMap *cm = m_doc->controlMap();
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(0);
+    QVERIFY(mv != nullptr);
+    // The button is on the board's own row.
+    QPushButton *put = maps.findChild<QPushButton *>(QStringLiteral("surfaceMapOptSpotters0"));
+    QVERIFY(put != nullptr);
+    QVERIFY(put->text().contains(QStringLiteral("Spotters")));
+    // No spotters: the pad's menu says so and the button refuses, saying where to add them.
+    QString text;
+    QVERIFY(!maps.putSpotters(0, &text));
+    QVERIFY2(text.contains(QStringLiteral("no spotters")), qPrintable(text));
+    const quint32 pad = 128 + 56;
+    QStringList noList;
+    for (const SurfaceMaps::Job &j : maps.jobsFor(0, pad))
+        if (j.key.startsWith(QLatin1String("spotter")))
+            noList << j.key + (j.enabled ? QStringLiteral("+") : QStringLiteral("-"));
+    QCOMPARE(noList, QStringList({ QStringLiteral("spotter-") }));
+    for (const QString &n : { QStringLiteral("SL pyro"), QStringLiteral("SR pyro"), QStringLiteral("LSO") })
+        QVERIFY(k->addSpotter(n) != OutputRuleKeeper::kNoSpotter);
+    // The job menu: Spotter Status (lamp only) ▸ 1. SL pyro ...
+    QStringList keys, texts;
+    for (const SurfaceMaps::Job &j : maps.jobsFor(0, pad))
+        if (j.key.startsWith(QLatin1String("spotter:")))
+        {
+            keys << j.key;
+            texts << j.text;
+            QCOMPARE(j.group, QStringLiteral("Spotter Status (lamp only)"));
+        }
+    QCOMPARE(keys, QStringList({ QStringLiteral("spotter:0"), QStringLiteral("spotter:1"), QStringLiteral("spotter:2") }));
+    QCOMPARE(texts.first(), QStringLiteral("1. SL pyro"));
+    // One of them from the menu: the pad is that spotter's, and says so on the map.
+    QVERIFY(maps.applyJob(0, pad, QStringLiteral("spotter:1")));
+    QVERIFY(cm->binding(ControlMap::spotterStatus(1)) != nullptr);
+    QCOMPARE(cm->binding(ControlMap::spotterStatus(1))->channel, pad);
+    QCOMPARE(mv->jobText(pad), QStringLiteral("Spotter status: SR pyro"));
+    QVERIFY(maps.undoLast());
+    QVERIFY(cm->binding(ControlMap::spotterStatus(1)) == nullptr);
+    // The button: three spotters, top row first, one Undo takes them all.
+    QVERIFY2(maps.putSpotters(0, &text), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("Put 3 spotter")), qPrintable(text));
+    for (int i = 0; i < 3; ++i)
+        QVERIFY(cm->binding(ControlMap::spotterStatus(quint32(i))) != nullptr);
+    QCOMPARE(cm->freeStatusPads(0).size(), 61);
+    // Top row, left to right: the board's first three pads in reading order (not channel order).
+    const SurfaceLayout layout = SurfaceLayout::forProfile(QStringLiteral("Akai APC Mini mk2"));
+    QVERIFY(layout.isValid());
+    const SurfaceLayout::Control &first = layout.controls().at(layout.indexOf(cm->binding(ControlMap::spotterStatus(0))->channel));
+    const SurfaceLayout::Control &third = layout.controls().at(layout.indexOf(cm->binding(ControlMap::spotterStatus(2))->channel));
+    QVERIFY(qAbs(first.rect.y() - third.rect.y()) < 0.05);
+    QVERIFY(first.rect.x() < third.rect.x());
+    for (const SurfaceLayout::Control &c : layout.controls())
+        if (c.kind == SurfaceLayout::Pad)
+            QVERIFY2(c.rect.y() >= first.rect.y() - 0.05, qPrintable(c.face));
+    // A press on one of them: the footer's words, and no hazard held.
+    const quint32 p0 = cm->binding(ControlMap::spotterStatus(0))->channel;
+    QSignalSpy fired(cm, &ControlMap::fired);
+    QVERIFY(mini.noteOn(1, int(p0) - 128, 127));
+    QVERIFY(mini.noteOff(1, int(p0) - 128));
+    settle();
+    QVERIFY(fired.count() >= 1);
+    QCOMPARE(fired.last().at(0).toString(), QStringLiteral("SL pyro: NO PHONE"));
+    QVERIFY(!k->hazardHeld());
+    QVERIFY(!k->hazardsArmed());
+    QVERIFY(maps.undoLast());
+    for (int i = 0; i < 3; ++i)
+        QVERIFY(cm->binding(ControlMap::spotterStatus(quint32(i))) == nullptr);
+    // In Operate with a PIN the change asks for it, and works once given.
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("1234")));
+    m_doc->setMode(Doc::Operate);
+    SurfaceMaps::setPinAsker(&pinAsker);
+    g_pinAsked = 0;
+    g_pinAnswer = false;
+    QVERIFY(!maps.putSpotters(0, &text));
+    QCOMPARE(g_pinAsked, 1);
+    QVERIFY(cm->binding(ControlMap::spotterStatus(0)) == nullptr);
+    g_pinAnswer = true;
+    QVERIFY2(maps.putSpotters(0, &text), qPrintable(text));
+    QCOMPARE(cm->bindings().size(), 3);
+    SurfaceMaps::setPinAsker(nullptr);
+    m_doc->setMode(Doc::Design);
+    // The pictures, for the review: the board's map with the spotters on it, at three window sizes.
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    for (const int window : { 1024, 1440, 1920 })
+    {
+        const int w = window - 240 - 60;
+        mv->resize(w, mv->heightForWidth(w));
+        settle();
+        const QImage img = mv->grab().toImage();
+        QVERIFY(!img.isNull());
+        if (!shots.isEmpty())
+        {
+            QDir().mkpath(shots);
+            img.save(shots + QStringLiteral("/spotter-status-apc-mini-%1.png").arg(window));
+        }
+    }
+    if (!shots.isEmpty())
+    {
+        maps.resize(1440, 900);
+        maps.grab().save(shots + QStringLiteral("/spotter-status-boards-map-1440.png"));
+    }
+    // No room: every other pad taken, a fourth spotter is refused and nothing is half placed.
+    for (quint32 ch : cm->freeStatusPads(0))
+        cm->setBinding({ 0, ch, ControlMap::cue(0x2000 + ch), ControlMap::Toggle });
+    QVERIFY(k->addSpotter(QStringLiteral("Haze")) != OutputRuleKeeper::kNoSpotter);
+    const int full = cm->bindings().size();
+    QVERIFY(!maps.putSpotters(0, &text));
+    QVERIFY2(text.contains(QStringLiteral("No room")), qPrintable(text));
+    QCOMPARE(cm->bindings().size(), full);
 }
 
 /* Bench M6 (2026-11-30): on the APC64 Velocity, Probability, Mutate, Save and

@@ -144,6 +144,8 @@ private slots:
     void cueListBackStepsBack();
     void backAndGoOnOneListCoexist();
     void aLearnHearsAFaderAndALatchingButton();
+    void aSpotterStatusJobIsSavedWithTheShow();
+    void aSpotterStatusPressDoesNothing();
     // Review 053-a round 2: Assign to Control…'s gate
     void assignGateHoldsAFadersJumpToZero();
     void assignGateReplaysWhereAControlEndedUp();

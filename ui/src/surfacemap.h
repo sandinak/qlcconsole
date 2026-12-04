@@ -337,7 +337,8 @@ public:
          *  "subgo", "song-next", "song-prev", "cue:<cue id>", "flash:<group
          *  id>", "tap:<master>", "blind", "store", "blackout",
          *  "fadestop:<seconds>", "clear", "level:<group id>",
-         *  "speed:<master>", "size", "other", "none" */
+         *  "speed:<master>", "size", "spotter:<index>" (Spotter status N),
+         *  "other", "none" */
         QString key;
         QString text;
         bool checked = false;   //!< it is the control's job now
@@ -352,6 +353,13 @@ public:
      *  Undo. False: refused, and @p why says it (the PIN, a wrong kind of
      *  control). */
     bool applyJob(quint32 universe, quint32 channel, const QString &key, QString *why = nullptr);
+    /** "Put the spotters on this board" (hazard workflow H4): a Spotter
+     *  status job for each of the show's spotters on this board's free
+     *  pads (ControlMap::putSpottersOn()), one step of Undo. It works in
+     *  Operate (the PIN asked when the show has one) and is lamp-only: it
+     *  never fires anything. @p summary says which pads, or why not
+     *  (no spotters, no room). */
+    bool putSpotters(quint32 universe, QString *summary = nullptr);
     /** The popover itself, at @p globalPos (not shown); for the tests. */
     QMenu *jobMenu(quint32 universe, quint32 channel);
     /** What Undo would take back; empty: nothing. */

@@ -188,6 +188,9 @@ Doc::Doc(QObject* parent, int universes)
     m_goLog->attach();
     // Relays, house and work lights: Blackout / GM exempt, switch, on at open.
     m_outputRuleKeeper = new OutputRuleKeeper(this);
+    /* The spotter status lamps (hazard workflow H4) follow what the keeper
+       publishes; the Control Map is made first, so it is joined here. Main thread, one pass per turn. */
+    connect(m_outputRuleKeeper, &OutputRuleKeeper::hazardsChanged, m_controlMap, &ControlMap::refreshLamps);
     /* This computer's desk (STOP, GM, GO, Back): this computer's settings,
        reached through the show's patch by device identity (Q322). After the
        Control Map, Show Control, the Show Tree and the Operate settings it

@@ -2399,6 +2399,14 @@ bool OutputRuleKeeper::isSpotterHeld(quint32 id) const
     return id != kNoSpotter && hold != kNeverHold && m_holds[hold].held.load(std::memory_order_acquire);
 }
 
+void OutputRuleKeeper::setSpotterPhones(const QSet<quint32> &ids)
+{
+    if (ids == m_phonesHere)
+        return;
+    m_phonesHere = ids;
+    emitHazardsChanged();
+}
+
 bool OutputRuleKeeper::spotterMustLetGo(quint32 id) const
 {
     const int hold = holdOfSpotter(id);
