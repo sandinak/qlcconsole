@@ -1054,6 +1054,8 @@ void DeskSetup_Test::thePhonePathIsOneTick()
     // No show network known at all (a USB-DMX or sACN-only rig): said in words too (SF-1).
     ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20") }, QStringList());
     QVERIFY2(web->showNetworks().isEmpty(), "the test show has a rig network");
+    web->setReach(ShowWebAccess::ShowNetworkOnly);      // a change of setting: the page reads it again
+    web->setReach(ShowWebAccess::AllNetworks);
     QVERIFY2(page->phonesStatus()->text().contains(QStringLiteral("No show network is known: the QRs point at "
                                                                    "192.168.1.20")),
              qPrintable(page->phonesStatus()->text()));
