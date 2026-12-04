@@ -128,7 +128,7 @@ bool WebAccessSpotter::pinRequired() const
 
 quint32 WebAccessSpotter::spotterOf(const void *client) const
 {
-    const quint32 id = m_spotterOf.value(client, OutputRuleKeeper::kNoSpotter);
+    const quint32 id = m_spotterOf.value(client, quint32(OutputRuleKeeper::kNoSpotter));
     // A phone is never the Board operator: that one holds on this computer.
     return id != OutputRuleKeeper::kBoardOperator && m_spotters.contains(id) ? id : OutputRuleKeeper::kNoSpotter;
 }

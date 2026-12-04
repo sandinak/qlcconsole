@@ -771,7 +771,7 @@ void FooterSave_Test::aBurstOnAPhoneListIsTheQ421Question()
        the Board operator alone keeps 0.5.0-0.5.2 out (they have no hazard
        arming and would fire it on its cue, ungated); one on the Board
        operator alone keeps the usual root, and Save says what that means. */
-    QCOMPARE(OutputRuleKeeper::kEveryHazardKeepsOlderBuildsOut, false);
+    QCOMPARE(bool(OutputRuleKeeper::kEveryHazardKeepsOlderBuildsOut), false);
     m_app->clearDocument();
     m_app->m_ungatedWarned = false;
     Doc *doc = m_app->doc();
