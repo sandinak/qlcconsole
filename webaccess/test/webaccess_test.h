@@ -231,6 +231,11 @@ private:
     /** A Run page's websocket: connected, with everything it hears in @a heard */
     class QWebSocket *runPage(QStringList *heard);
     void dropPage(class QWebSocket *ws);
+    /** The page beats as a real one does, every kSpotterBeatMs, saying
+     *  its finger is @a down, until beatOff() or dropPage(): a hold or arm
+     *  a test keeps across waits then lasts however slow the machine. */
+    void beatOn(class QWebSocket *ws, bool down);
+    void beatOff(class QWebSocket *ws);
     static bool heardAn(const QStringList &heard, const QString &prefix);
     QString wsRoundTrip(const QStringList &commands, const QByteArray &origin = QByteArray());
 

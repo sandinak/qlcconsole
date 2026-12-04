@@ -115,6 +115,7 @@ void WebAccess_Test::cleanup()
     for (QWebSocket *ws : findChildren<QWebSocket *>(QString(), Qt::FindDirectChildrenOnly))
     {
         ws->setProperty("deaf", true);
+        beatOff(ws);
         ws->disconnect(this);
     }
     m_pageLagMs = 0;
@@ -1352,9 +1353,28 @@ void WebAccess_Test::dropPage(QWebSocket *ws)
 {
     // what it still hears goes nowhere: the lists it fills are the test's locals
     ws->setProperty("deaf", true);
+    beatOff(ws);
     ws->disconnect(this);
     ws->close();
     ws->deleteLater();
+}
+
+void WebAccess_Test::beatOn(QWebSocket *ws, bool down)
+{
+    beatOff(ws);
+    QTimer *heart = new QTimer(ws);
+    heart->setObjectName(QStringLiteral("heart"));
+    const int beatMs = OutputRuleKeeper::kSpotterBeatMs;
+    heart->setInterval(beatMs);
+    const QString beat = down ? QStringLiteral("QLC+SPOT|beat|1") : QStringLiteral("QLC+SPOT|beat|0");
+    connect(heart, &QTimer::timeout, ws, [ws, beat]() { ws->sendTextMessage(beat); });
+    heart->start();
+    ws->sendTextMessage(beat);
+}
+
+void WebAccess_Test::beatOff(QWebSocket *ws)
+{
+    delete ws->findChild<QTimer *>(QStringLiteral("heart"), Qt::FindDirectChildrenOnly);
 }
 
 bool WebAccess_Test::heardAn(const QStringList &heard, const QString &prefix)
@@ -2427,6 +2447,8 @@ void WebAccess_Test::aSpottersPhoneHoldsAndLetsGo()
     QVERIFY(k->isBurstHazard(jet->id()));
     QVERIFY(k->setSpotterOf(jet->id(), QStringLiteral("SL pyro")));
     QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    // The page hears everything late, as CI's slow runner's did (2026-12-04).
+    m_pageLagMs = 300;
     startWeb(false);
 
     QStringList heard, heard2;
@@ -2455,6 +2477,8 @@ void WebAccess_Test::aSpottersPhoneHoldsAndLetsGo()
     ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
     QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    // A finger on the glass: the page beats (down) for as long as it holds.
+    beatOn(ws, true);
     QTRY_VERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
     QTRY_VERIFY(state(heard).contains(QStringLiteral("\"mine\":true")));
 
@@ -2474,25 +2498,25 @@ void WebAccess_Test::aSpottersPhoneHoldsAndLetsGo()
     QVERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
 
     // The holder's beats keep it past a lease; its up lets go.
-    for (int i = 0; i < 6; ++i)
-    {
-        ws->sendTextMessage(QStringLiteral("QLC+SPOT|beat|1"));
-        QTest::qWait(OutputRuleKeeper::kSpotterLeaseMs / 3);
-    }
+    QTest::qWait(2 * OutputRuleKeeper::kSpotterLeaseMs);
     QVERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
+    beatOff(ws);
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
     QTRY_VERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
     // Held again, then the page closed: let go at once.
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    beatOn(ws, true);
     QTRY_VERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
     dropPage(ws);
     QTRY_VERIFY_WITH_TIMEOUT(!k->spotterHeld(QStringLiteral("SL pyro")), OutputRuleKeeper::kSpotterLeaseMs / 2);
     // The other phone may hold now.
     heard2.clear();
     other->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    beatOn(other, true);
     QTRY_VERIFY(heardAn(heard2, QStringLiteral("SPOT|ack|ok")));
     QVERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
     // A phone that stops beating lets go when its lease runs out.
+    beatOff(other);
     QTRY_VERIFY_WITH_TIMEOUT(!k->spotterHeld(QStringLiteral("SL pyro")), OutputRuleKeeper::kSpotterLeaseMs * 3);
     QVERIFY(k->spotterNeedsRelease(QStringLiteral("SL pyro")));
     QTRY_VERIFY(state(heard2).contains(QStringLiteral("\"release\":true")));
@@ -2609,6 +2633,8 @@ void WebAccess_Test::aReopenedShowWantsEachPhoneLifted()
         w->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
     }
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    // Its finger stays down across the reopen (the taped-down hold): it beats.
+    beatOn(ws, true);
     QTRY_VERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
     /* Every answer to the presses before the reopen heard first (the hold's
        ack is the last of them), so the one heard after it is its own. */
@@ -2666,6 +2692,8 @@ void WebAccess_Test::aSpotterPhoneArmsKillsAndFollowsARename()
     QVERIFY(k->setSpottersOf(hazer->id(), { lso }));
     QVERIFY(k->setSpottersOf(jet->id(), { OutputRuleKeeper::kBoardOperator, lso }));
     QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    // The page hears everything late, as CI's slow runner's did (2026-12-04).
+    m_pageLagMs = 300;
     startWeb(false);
     auto state = [](const QStringList &h) {
         for (int i = h.size() - 1; i >= 0; --i)
@@ -2691,15 +2719,13 @@ void WebAccess_Test::aSpotterPhoneArmsKillsAndFollowsARename()
     ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
     QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    // Armed, the page beats (no hold down) from here to its close.
+    beatOn(ws, false);
     QTRY_VERIFY(k->isSpotterArmed(lso));
     QVERIFY(k->armedFor(hazer->id()));
     QTRY_VERIFY(state(heard).contains(QStringLiteral("\"armMine\":true")));
     // Its beats keep the arm past a lease (no hold down).
-    for (int i = 0; i < 6; ++i)
-    {
-        ws->sendTextMessage(QStringLiteral("QLC+SPOT|beat|0"));
-        QTest::qWait(OutputRuleKeeper::kSpotterLeaseMs / 3);
-    }
+    QTest::qWait(2 * OutputRuleKeeper::kSpotterLeaseMs);
     QVERIFY(k->isSpotterArmed(lso));
 
     // Renamed on the console: the phone stays on its spotter, still armed.
@@ -2747,6 +2773,8 @@ void WebAccess_Test::aQrPairsAPhoneToItsSpotterAlone()
     QVERIFY(lso != OutputRuleKeeper::kNoSpotter && sr != OutputRuleKeeper::kNoSpotter);
     QVERIFY(k->setSpottersOf(jet->id(), { lso }));
     QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    // The page hears everything late, as CI's slow runner's did (2026-12-04).
+    m_pageLagMs = 300;
     startWeb(false);
     auto state = [](const QStringList &h) {
         for (int i = h.size() - 1; i >= 0; --i)
@@ -2795,6 +2823,7 @@ void WebAccess_Test::aQrPairsAPhoneToItsSpotterAlone()
     ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
     QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    beatOn(ws, true);
     QTRY_VERIFY(k->isSpotterHeld(lso));
     // Renamed on the console: still paired, still holding (the token is the id's).
     QVERIFY(k->renameSpotter(lso, QStringLiteral("Laser safety")));
@@ -2969,12 +2998,15 @@ void WebAccess_Test::armAfterASpotterChangeNeedsOneLift()
     k->rebuild();
     const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
     QVERIFY(k->setSpottersOf(hazer->id(), { lso }));
+    // The page hears everything late, as CI's slow runner's did (2026-12-04).
+    m_pageLagMs = 300;
     startWeb(false);
     QStringList heard;
     QWebSocket *ws = runPage(&heard);
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|LSO"));
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    beatOn(ws, false);
     QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|ok")));
     QVERIFY(k->isSpotterArmed(lso));
     // A spotter is added in Show Settings: every phone's arm is let go and must lift first.
@@ -3123,25 +3155,21 @@ void WebAccess_Test::eachPhoneKeepsOnlyItsOwnLease()
     b->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
     QTRY_VERIFY(k->isSpotterArmed(sl));
     // A goes quiet; B keeps beating: A's hold lapses all the same.
-    for (int i = 0; i < 12 && k->isSpotterHeld(sl); ++i)
-    {
-        b->sendTextMessage(QStringLiteral("QLC+SPOT|beat|0"));
-        QTest::qWait(OutputRuleKeeper::kSpotterLeaseMs / 4);
-    }
+    beatOn(b, false);
+    QTRY_VERIFY_WITH_TIMEOUT(!k->isSpotterHeld(sl), 3 * OutputRuleKeeper::kSpotterLeaseMs);
     QVERIFY2(!k->isSpotterHeld(sl), "another phone's beats kept a quiet phone's hold");
     QVERIFY(k->spotterMustLetGo(sl));
     QVERIFY(k->isSpotterArmed(sl));          // B's own arm: still there
     // A lifts and holds again; now B goes quiet while A beats: B's arm lapses.
     a->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
     a->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    beatOn(a, true);
     QTRY_VERIFY(k->isSpotterHeld(sl));
-    for (int i = 0; i < 12 && k->isSpotterArmed(sl); ++i)
-    {
-        a->sendTextMessage(QStringLiteral("QLC+SPOT|beat|1"));
-        QTest::qWait(OutputRuleKeeper::kSpotterLeaseMs / 4);
-    }
+    beatOff(b);
+    QTRY_VERIFY_WITH_TIMEOUT(!k->isSpotterArmed(sl), 3 * OutputRuleKeeper::kSpotterLeaseMs);
     QVERIFY2(!k->isSpotterArmed(sl), "another phone's beats kept a quiet phone's arm");
     QVERIFY(k->isSpotterHeld(sl));          // A's own hold: still there
+    beatOff(a);
     a->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
     dropPage(a);
     dropPage(b);
