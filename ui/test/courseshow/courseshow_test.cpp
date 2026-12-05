@@ -3107,22 +3107,23 @@ bool shoot(const HelpShots::Frame &f, const QString &dir, const QString &name)
    gives it when the notes pane is shut: a saved splitter state of this
    machine's (notes pane open) must not decide what a picture shows. The
    Look Editor under the page, when it's open, keeps its share (2 of 5, the
-   splitter's stretch): squeezed to nothing it was on show with no size, and
-   the 2.2 pictures that point at it showed the layer page alone. */
+   splitter's stretch; the notes pane stays shut): squeezed to nothing it
+   was on show with no size, and the 2.2 pictures that point at it showed
+   the layer page alone. */
 void fullPage(ShowTreeView *v)
 {
     if (QSplitter *vs = v->findChild<QSplitter *>(QStringLiteral("stVSplitter")))
     {
-        int open = 0;
+        auto lookEditor = [vs](int i) {
+            return vs->widget(i)->objectName() == QLatin1String("stLookEditor") && !vs->widget(i)->isHidden();
+        };
+        bool open = false;
         for (int i = 1; i < vs->count(); ++i)
-            open += vs->widget(i)->isHidden() ? 0 : 1;
+            open = open || lookEditor(i);
         const int h = vs->height();
         QList<int> sizes;
         for (int i = 0; i < vs->count(); ++i)
-            if (i == 0)
-                sizes << (open > 0 ? h * 3 / 5 : h);
-            else
-                sizes << (vs->widget(i)->isHidden() ? 0 : h * 2 / 5 / open);
+            sizes << (i == 0 ? (open ? h * 3 / 5 : h) : (lookEditor(i) ? h * 2 / 5 : 0));
         vs->setSizes(sizes);
         settle(50);
     }
