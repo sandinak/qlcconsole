@@ -49,6 +49,8 @@
 #include "functionliveeditdialog.h"
 #include "inputoutputmanager.h"
 #include "deskchip.h"
+#include "consolejobsoffer.h"
+#include "surfacepages.h"
 #include "surfacechips.h"
 #include "controlsurfaceswindow.h"
 #include "newboarddialog.h"
@@ -545,7 +547,12 @@ void App::startup(const QString &cliWorkspaceFile)
         m_startupWindow->show();
     }
 
+    /* This computer's console keys stay off while the app starts (the splash
+       turns the event loop): live once the show is ready, or now if there is
+       none to load (below). */
+    DeskRecord::setHoldAtStart(true);
     init();
+    DeskRecord::setHoldAtStart(false);
 
     if (m_startupWindow != NULL)
     {
@@ -567,6 +574,9 @@ void App::startup(const QString &cliWorkspaceFile)
 
     delete m_startupWindow;
     m_startupWindow = NULL;
+    // No show to load (or it loaded: its own Doc::loaded did this already): the console keys go live.
+    if (m_doc != NULL && m_doc->deskRecord() != nullptr)
+        QTimer::singleShot(0, m_doc->deskRecord(), &DeskRecord::showReady);
 
     slotModeDesign();
     slotDocModified(m_doc->isModified());     // a recovered autosave is unsaved
@@ -1633,6 +1643,9 @@ void App::initDoc()
 {
     Q_ASSERT(m_doc == NULL);
     m_doc = new Doc(this);
+    /* A board's first set-up leaves a key the show hears (a VC widget...) to
+       the show: the lookup is there before any patch or show is read. */
+    ConsoleJobsOffer::installTakenProvider(m_doc);
 
     connect(m_doc->testChannels(), &TestChannels::changed, this, &App::updateTestChip);
     connect(m_doc, SIGNAL(modified(bool)), this, SLOT(slotDocModified(bool)));
@@ -2188,6 +2201,9 @@ void App::initDoc()
     // ... and how a stop is let go ("P1-M: stopped. PLAY releases the stop.").
     connect(m_doc->deskRecord(), &DeskRecord::said, this,
             [this](const QString &what) { statusBar()->showMessage(what, 8000); });
+    // A page set refused in Operate (a page key would take a console key mid-show).
+    connect(m_doc->controlMap()->surfacePages(), &SurfacePages::refused, this,
+            [this](const QString &why) { statusBar()->showMessage(why, 8000); });
     // A mixer board's mode, page or a refused key ("P1-M: Timeline · 1-8").
     connect(m_doc->controlMap()->transport(), &BoardTransport::said, this,
             [this](const QString &what) { statusBar()->showMessage(what, 4000); });
@@ -10519,6 +10535,22 @@ void App::initStatusBar()
         });
         updateHazardFooter();
     }
+
+    /* An old show that keeps console jobs (Blackout, Blind, Sub GO...) on
+       its boards: offered, once it has opened, to move them to this computer
+       (board Q433 B). Not on the offscreen/minimal platforms (the tests, CI)
+       unless QLC_CONSOLE_JOBS_OFFER=1: nobody there to answer it. */
+    if (m_doc != NULL)
+        connect(m_doc, &Doc::loaded, this, [this]() {
+            const QString platform = QGuiApplication::platformName();
+            if ((platform == QLatin1String("offscreen") || platform == QLatin1String("minimal"))
+                && qEnvironmentVariableIntValue("QLC_CONSOLE_JOBS_OFFER") != 1)
+                return;
+            QTimer::singleShot(0, this, [this]() {
+                if (m_doc != NULL && m_doc->mode() == Doc::Design)
+                    ConsoleJobsOffer::offer(m_doc, fileName(), this);
+            });
+        });
 
     // Software Update's chip: "Update available: 0.1.1". Never a pop-up --
     // a show may be running -- just this, until it is clicked.

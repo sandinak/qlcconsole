@@ -123,6 +123,15 @@ has its own switch, and its own PIN.
   patch the desk, the footer shows a red **Desk not patched: Patch It** chip: click it to patch
   it. The show keeps its own stop too, so a computer with no desk learned
   can still stop the show.
+- **A board's console keys are the computer's too.** Blackout, Blind,
+  Sub GO, Next Song and the like act on the console, not on one show, so
+  a board's key for one works in every show opened on that computer: the
+  iCON P1-M's F1-F8 come set when it is first plugged in. The board's map
+  says where each job lives: *F6 · Blackout · this computer*, *Flash Truss ·
+  this show*. Give a key a job on the map (click it), open another show,
+  press the key: it does the same. An older show that kept its own copies
+  asks, when it opens, to move them to the computer (**Move**, **Not Now**,
+  **Never for This Show**); saving the show is what changes its file.
 - **A board's home.** Everything a board does is set up in one window,
   **File ▸ Control Surfaces…**, the same view the footer's Surfaces chip
   opens. Pick the board on the left: its layout, **Set Up**, then its map

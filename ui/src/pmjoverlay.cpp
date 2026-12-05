@@ -678,7 +678,8 @@ void PMJOverlay::registerDevice()
         const DeskRecord *desk = m_doc->deskRecord();
         for (auto it = m_ledChannel.constBegin(); it != m_ledChannel.constEnd(); ++it)
             if (show.contains(it.value())
-                || (desk != nullptr && desk->isDeskControl(quint32(m_universe), it.value())))
+                || (desk != nullptr && desk->isDeskControl(quint32(m_universe), it.value()))
+                || (desk != nullptr && desk->isDeskJobControl(quint32(m_universe), it.value())))
                 taken.insert(it.key());
         return taken;
     };

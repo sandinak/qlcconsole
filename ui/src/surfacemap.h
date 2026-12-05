@@ -98,6 +98,10 @@ public:
     QString toolTipFor(quint32 channel) const;
     /** The desk role key on it ("go"), shown in the role's look; empty: none. */
     QString role(quint32 channel) const;
+    /** Where its job is kept (board Q432): "this computer" (a desk role or
+     *  console job, in every show), "this show" (the show's file), or empty
+     *  (free, the board's own, a page's). */
+    QString kept(quint32 channel) const;
     /** A show job whose place is not live now (drawn dimmer). */
     bool isDim(quint32 channel) const;
     /** Pressed or moved in the last moments. */
@@ -147,6 +151,7 @@ public:
         QString job;        //!< "GO", "Scene: Warm"; empty: free
         QString lamp;       //!< "On", "Off"; empty: no light
         QString picksUp;    //!< "Yes": it waits to reach the value before it moves it
+        QString kept;       //!< "this computer", "this show"; empty: neither (Q432)
         Group group = Free;
     };
     QList<Row> rows() const;
@@ -207,6 +212,7 @@ private:
         QString brief;
         bool dim = false;
         QColor colour;      //!< a page's colour control: its colour
+        QString kept;       //!< "this computer" / "this show" (Q432)
         int value = -1;
         int lamp = -1;
         qint64 movedAt = -1;
@@ -255,7 +261,8 @@ public:
 
     QTableWidget *table() const { return m_table; }
     QLineEdit *filterBox() const { return m_filter; }
-    /** The columns: Control, Page, Job, Lamp, Picks up. */
+    /** The columns: Control, Page, Job, Lamp, Picks up, Kept (this computer /
+     *  this show: board Q432). */
     static QStringList columns();
     /** Rows shown (after the filter). */
     int visibleRows() const;

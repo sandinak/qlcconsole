@@ -30,6 +30,7 @@
 
 #include <QSet>
 #include "surfacelayout.h"
+#include "controlmap.h"
 #include "grandmasterpickup.h"
 #include "qlcengine_export.h"
 
@@ -88,6 +89,17 @@ class Doc;
  *
  * Each role can be turned off on this computer (setOn(), Q317). Every
  * change asks for the show's PIN when it has one (Q319: isLocked()).
+ *
+ * The console jobs (board Q431-Q436, docs/design/SURFACES_STATIC.md):
+ * Blackout, Blind, Sub GO, Next / Previous song, Fade and stop, Clear the
+ * selection, Edit Live's Store, Tap N, Effect speed N, Effect size and
+ * Timeline Cycle are this computer's too -- per board (its identity), a
+ * table of control -> job, kept beside the roles and never in the show.
+ * Seeded once per board from its type's profile (its console <Role>s),
+ * given on the map (File ▸ Control Surfaces…), carried by the .qlcdesk
+ * file (version 2). The Control Map fires and lights them (liveJobs(),
+ * ControlMap::deskJobOn()). An old show's own copies are offered to move
+ * here when it opens (moveShowJobs(), Q433 B), one undo step.
  * GUI thread only.
  */
 class QLC_ENGINE_EXPORT DeskRecord final : public QObject
@@ -222,6 +234,141 @@ public:
 
     /** Why the last change was refused ("Enter the show's PIN…"). */
     QString lockedText() const;
+
+    /*********************************************************************
+     * Console jobs (board Q431-Q436): this computer's, per board
+     *********************************************************************/
+public:
+    struct Job
+    {
+        QString identity;       //!< ControllerJobs::deskIdentityFor()
+        QString device;         //!< the board's name, as a person reads it
+        QString plugin;
+        quint32 channel = 0xFFFFFFFF;
+        QString control;        //!< the control in words ("F6")
+        QString job;            //!< ControlMap::consoleJobKey(): "blackout", "fadeStop:5"
+
+        bool isSet() const { return !identity.isEmpty() && channel != 0xFFFFFFFF && !job.isEmpty(); }
+        bool operator==(const Job &o) const
+        {
+            return identity == o.identity && device == o.device && plugin == o.plugin && channel == o.channel
+                   && control == o.control && job == o.job;
+        }
+    };
+    /** Every console job of this computer, board by board. */
+    QList<Job> jobs() const { return m_jobs; }
+    /** @p identity's (one board's). */
+    QList<Job> jobsOf(const QString &identity) const;
+    /** The boards that have console jobs here, in the order first given. */
+    QStringList jobBoards() const;
+    /** Whether @p universe / @p channel is one of this computer's console
+     *  jobs, live here now (and which: @p job its key). */
+    bool isDeskJobControl(quint32 universe, quint32 channel, QString *job = nullptr) const;
+    /** Every live console job: (universe << 32 | channel) -> its key. */
+    QHash<quint64, QString> liveJobs() const { return m_liveJobs; }
+    /** Where @p job stands: live here, its board not connected, not
+     *  patched in this show, or not used (its control is a role's now). */
+    bool isJobLive(const Job &job) const;
+    /** Where a job stands, as a state: live; its board here but the job off
+     *  (jobProblemHere(), a fader job on a key...); its board not patched in
+     *  this show; not connected; a job this build doesn't know. */
+    enum JobState { JobLive, JobOff, JobNotPatched, JobNotConnected, JobUnknown };
+    JobState jobState(const Job &job) const;
+    QString jobStateText(const Job &job) const;
+    /** "Blackout", "Fade and stop over 5 s", "Tap Speed 1"; the key itself
+     *  when it is none this build knows. */
+    QString jobName(const QString &job) const;
+    /** Why @p job may not be this computer's on @p universe / @p channel
+     *  (the safety rules: never a role's control -- STOP, GO, Back, the
+     *  Grand Master, a hazard's -- nor the board's Shift, a key of its stop
+     *  chord, a page key, the show's emergency stop; a Shift+ job only on a
+     *  board with a Shift; a fader job a fader's, a key job a key's). Empty:
+     *  it may. */
+    QString jobRefusal(quint32 universe, quint32 channel, const QString &job) const;
+    /** Give @p universe's control @p channel console job @p job (the map's
+     *  click). False while locked (Q436: the show's PIN, as every desk
+     *  change) or refused (@p why). The same job elsewhere on that board
+     *  moves here. */
+    bool setJob(quint32 universe, quint32 channel, const QString &job, QString *why = nullptr);
+    /** The control's console job off (false: none, or locked). */
+    bool clearJob(quint32 universe, quint32 channel);
+    bool clearJob(const QString &identity, quint32 channel);
+    /** The whole table, as it was (an Undo). False while locked. */
+    bool setJobs(const QList<Job> &jobs);
+
+    /** The show is loaded, its Virtual Console too (a turn after
+     *  Doc::loaded), or the app has started with none to load: the console
+     *  keys go live; the waiting boards' are given; a key seeded before any
+     *  show was ready that this show's listener has is left off for this
+     *  show and named (the job stays this computer's). */
+    void showReady();
+
+    /** Q433 B: the open show's console jobs on a board's controls
+     *  (ControlMap::showConsoleJobs()) moved to this computer, each on the
+     *  same control of the same board: this computer's copy first, then
+     *  the show's taken off, so a press never falls through a gap. A job
+     *  this computer can't take (jobRefusal(), or another of its own on
+     *  that control) stays in the show, named in @p kept. The show is
+     *  marked modified (the file changes only when it is saved). One undo
+     *  step: undoMove(). A key the show also uses -- another trigger at any
+     *  place, or a listener in @p taken (universe << 32 | channel -> what:
+     *  a Virtual Console widget, found by the UI) -- stays the show's.
+     *  Returns how many moved; -1 while locked. */
+    int moveShowJobs(QString *summary = nullptr, QStringList *kept = nullptr,
+                     const QHash<quint64, QString> &taken = QHash<quint64, QString>());
+    /** Whether the last move can be undone (in the show it moved from). */
+    bool canUndoMove() const { return m_moveUndo.valid; }
+    /** The show's copies back, this computer's table as it was. */
+    bool undoMove();
+    /** "Never for this show" (Q433 B): this computer does not offer again
+     *  for the show file @p showPath (kept in its settings, never the show). */
+    static bool neverOfferFor(const QString &showPath);
+    static void setNeverOfferFor(const QString &showPath, bool never = true);
+    /** What else of the show listens to a board's controls, found by the UI
+     *  (ControlOwners: a Virtual Console widget, a speed master's or channel
+     *  group's input, the encoder bank, the show's Grand Master input):
+     *  channel -> what, in words, for @p channels of @p universe. Seeding a
+     *  board's console keys leaves such a key to the show and names it in
+     *  the Board Log, as Move and Use Its Desk Roles… do. Unset (the engine
+     *  alone): only the Control Map's triggers are known. */
+    using TakenProvider = std::function<QHash<quint32, QString>(quint32 universe, const QList<quint32> &channels)>;
+    void setTakenProvider(const TakenProvider &provider) { m_takenProvider = provider; }
+    /** The app starting (App::startup()): every DeskRecord made from now on
+     *  keeps its console keys off until the first show is ready, or the app
+     *  says there is none to load (showReady()): a press while the splash
+     *  turns the event loop never fires a key of a show not open yet. */
+    static void setHoldAtStart(bool hold);
+    /** Seed @p identity's console jobs again from its type (the board's
+     *  set-up done by hand), as seedDefaults() does the first time. */
+    void forgetJobsSeeded(const QString &identity);
+    /** Whether this computer keeps a console job on @p universe's control
+     *  @p channel (live or not): a page key is never given there. */
+    bool hasJobOn(quint32 universe, quint32 channel) const;
+    /** Why a console job on @p universe / @p channel can't act here now,
+     *  whatever its board (the checks rebind() makes): a role's control, a
+     *  key of the stop chord, the Shift, a Shift+ job on a board with none,
+     *  the show's emergency stop, a page key ("this key is a page key
+     *  now"), the show's Grand Master input. Empty: it may. */
+    QString jobProblemHere(quint32 universe, quint32 channel, const ControlMap::Target &job) const;
+
+    /*********************************************************************
+     * A board with no drawing: its type's roles, offered (Surfaces S3a)
+     *********************************************************************/
+public:
+    /** The desk roles @p universe's profile declares (a surface type with no
+     *  drawing: the APC mini mk1, a fader box), for its Set Up to offer. They
+     *  are never learned by themselves on a connect: nothing says how such a
+     *  board guards its stop, and its keys may be a show's. STOP is never
+     *  among them (learn it in Desk Roles). Empty: none, or the board has a
+     *  drawing (its roles come with its set-up). */
+    QList<SurfaceLayout::Role> offeredTypeRoles(quint32 universe) const;
+    /** Learn offeredTypeRoles() for this computer, asked by a person (the
+     *  board's Set Up). Never in Operate, never while locked (the PIN).
+     *  Skipped, each said in @p notes: a control in @p taken (what the UI
+     *  found there: a Virtual Console widget, the show's Grand Master
+     *  input), one the show's Control Map has, one another role of this
+     *  computer has. Returns the roles learned. */
+    QList<Role> useTypeRoles(quint32 universe, const QSet<quint32> &taken, QStringList *notes = nullptr);
 
     /*********************************************************************
      * Learning (four typed learns)
@@ -429,8 +576,13 @@ public:
 public:
     bool exportTo(const QString &path, QString *error = nullptr) const;
     /** Replaces the record (false, and nothing changed, while locked or
-     *  for a file that is not one). */
+     *  for a file that is not one). Version 2 (this build's) carries the
+     *  console jobs too; a version 1 file imports the roles only and
+     *  leaves this computer's console jobs as they are; a newer file
+     *  imports what this version knows and importNote() says what not. */
     bool importFrom(const QString &path, QString *error = nullptr);
+    /** What the last import skipped ("2 parts ... were skipped"); empty: nothing. */
+    QString importNote() const { return m_importNote; }
 
     /*********************************************************************
      * Input
@@ -695,6 +847,39 @@ private:
     /** "new identity|old identity": a cut-over undone, not done again this session. */
     QSet<QString> m_cutRefused;
     QString m_cutAnnounced;
+
+    // Console jobs (Q431)
+    QList<Job> m_jobs;
+    QHash<quint64, QString> m_liveJobs;
+    /** seedFor()'s console jobs of one board from its type's roles. */
+    bool seedJobsFor(quint32 universe, const QString &identity, const QList<SurfaceLayout::Role> &console,
+                     QStringList *seededJobs);
+    int jobIndex(const QString &identity, quint32 channel) const;
+    struct MoveUndo
+    {
+        bool valid = false;
+        QList<Job> added;       //!< only the Move's own entries: Undo takes these off
+        QList<ControlMap::Binding> show;
+    };
+    /** Jobs said in the Board Log as disarmed here (identity|channel|why). */
+    QSet<QString> m_disarmedNoted;
+    MoveUndo m_moveUndo;
+    QString m_importNote;
+    TakenProvider m_takenProvider;
+    /** A show loads: a board's console keys wait for it all (showReady()). */
+    bool m_holdJobSeeding = false;
+    /** Jobs seeded before any show was ready (the app's start), to check
+     *  against the first one that is. */
+    QList<Job> m_justSeeded;
+    /** A show has been ready since the app started (showReady()). */
+    bool m_showWasReady = false;
+    /** The app's start: no console job is live until the first show is
+     *  ready, or the app says there is none to load (holdAtStart()). */
+    bool m_holdLive = false;
+    /** identity|channel -> the show's listener: a job seeded before the show
+     *  was ready, left off for this show (it comes back in one where the
+     *  key is free). Forgotten with the show. */
+    QHash<QString, QString> m_showTaken;
 
     // Patch It
     quint32 m_patchedUniverse = 0xFFFFFFFF;

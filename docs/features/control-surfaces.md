@@ -218,8 +218,9 @@ What to pick, in one line each:
 
 A **surface type** is the device's input profile with a few more lines: the
 profile says it is one, which controls have a fixed **role** on this kind of
-board (the Grand Master, GO, Back, the emergency stop, the PMJ's page keys
-and strips), and what each fader **is** (plain, motor, endless). A control
+board (the Grand Master, GO, Back, the emergency stop, its console keys --
+Blackout, Blind, Sub GO and the like -- the PMJ's page keys and strips), and
+what each fader **is** (plain, motor, endless). A control
 with no role is free for a show to assign. QLC+ 4 reads these profiles and
 skips the new lines.
 
@@ -231,20 +232,38 @@ These come as surface types:
 | **Akai APC mini** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
 | **Akai APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** (Scene 1) = GO, **Solo** = Back, **Shift + Stop All Clips** (Scene 8) = stop (Shift + Scene 1 releases it); **Shift** is a Shift | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
-| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (group 8 otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; F1-F8 board jobs; V-Pots = the Encoder bank; **FLIP** switches to the Timeline | motor |
+| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (group 8 otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; **F1-F8** = this computer's console keys: Sub GO, Previous Song, Next Song, Blind, Edit Live: Store, Blackout, Fade and stop (5 s, LATCH+), Clear the Selection (LATCH+); V-Pots = the Encoder bank; **FLIP** switches to the Timeline | motor |
+| **Behringer X-Touch** | The master fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop; **F1-F8** = this computer's console keys, as the P1-M's (Shift+ for the two dangerous ones) | motor |
+| **Akai APC40 mkII** | Master = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | plain |
+| **Akai APC64** | Touch strip 8 = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | touch strip |
+| **MaizeDMX Playback Controller** | GM fader = Grand Master; **GO** = GO, **Back** = Back, **X10** = stop | plain |
 | **Akai LPD8** and **LPD8 mk2** | Knob **K1** = Grand Master; **Pad 4** = GO, **Pad 3** = Back, **Pad 1 + Pad 8** = stop (Pad 1 + Pad 4 releases it) | knobs, plain |
 | **PMJ 9 Faders**, **KORG nanoKONTROL2**, **Behringer BCF2000** | the last fader = Grand Master | plain (BCF2000: motor) |
 
-Today the roles are what the board's own overlay does (the PMJ's) and what
-the profile says about its faders; the APC minis' and fader boxes' roles are
-written down for the desk to use, which a later version does. Learning a
-control for this computer's desk ([This computer's desk](#this-computers-desk))
-is unchanged.
+**The profile is the one place a type says what its fixed controls are**
+(board Q435): this computer's desk learns a drawn board's GO, Back, STOP,
+Grand Master and console keys from it the first time the board is plugged
+in here. A board with no drawing (the APC mini, the fader boxes) is never
+set up by itself: it is listed in **File ▸ Control Surfaces… ▸ Boards**
+(*Connected (no drawing)*), and its page offers **Use Its Desk Roles…**
+(Design only), which makes its GO, Back and Grand Master this
+computer's -- never its STOP (learn that in Desk Roles: nothing says how
+such a board guards it) -- and leaves, naming it, any control the show
+uses (a trigger, a Virtual Console widget, the show's Grand Master input).
+Not while the show runs; the show's PIN, where it has one. The board's
+drawing on the map only draws (and gives a new show the P1-M's and the
+X-Touch's group strips). The PMJ's roles are its own overlay's: drawn on
+the map, never learned for the desk. Learning a control for this computer's
+desk ([This computer's desk](#this-computers-desk)) is unchanged.
 
 **Make one.** Connections ▸ the universe ▸ edit its input profile. On
 **General**, tick **This profile is a surface type**; on **Input Mapping**
 click a control and pick its **Role** (a strip or page role takes a
-number) and, for a fader or knob, what the **Fader** is. A shipped profile
+number, **FadeStop** its seconds) and, for a fader or knob, what the
+**Fader** is. The console roles are **Blackout**, **Blind**, **SubGo**,
+**NextSong**, **PrevSong**, **FadeStop** *N*, **ClearSelection**,
+**EditLiveStore**, **EffectSize**, **TimelineCycle**, **SpeedTap** *N* and
+**SpeedRate** *N* (*N* from 1: the first speed master). A shipped profile
 is fixed: save your changes as a copy (a new name). The editor refuses to
 save a type that breaks its rules -- the stop on anything but a button, the
 Grand Master on anything but a fader, a role on two controls -- and says
@@ -528,8 +547,104 @@ click takes it off the patch again. Opening another show ends the Undo:
 it never changes a show you did not patch. A click on amber opens Control surfaces.
 
 **Show Review** has a **This computer** section: each role, and whether
-it reaches the program now. It is not a check of the file -- the roles are
-this computer's -- so nothing there is accepted or saved with the show.
+it reaches the program now, and one line per board with console keys
+(*iCON P1-M: 8 console jobs, all live*, or which are not and why). It is
+not a check of the file -- the roles are this computer's -- so nothing
+there is accepted or saved with the show.
+
+### Console keys: this computer's, in every show
+
+**Blackout, Blind, Sub GO and the like are this computer's too** (board
+Q431). They act on the console, not on a thing of one show, so a board's
+key for one is the same in every show you open here -- as GO and the Grand
+Master are. A show's own things stay the show's.
+
+| This computer's (kept in its settings) | The show's (kept in its file) |
+|---|---|
+| GO, Back, STOP, Grand Master, Hazard hold / arm / kill | Triggers: scenes, effects, cue lists, cues, hits, with their places |
+| **Blackout, Blind, Sub GO, Next / Previous Song, Fade and stop, Clear the Selection, Edit Live: Store, Tap the Tempo N, Effect Speed N, Effect Size, Cycle (Timeline)** | **Flash a Group N**, **A Group's Level N**, Spotter Status (fixture groups and spotters are the show's) |
+| The page keys, the page on now | The encoder bank, Virtual Console inputs, channel groups |
+
+- **You never pick where a job is kept** (board Q432): giving a job on a
+  board's map ([The surface map](#the-surface-map)) keeps it where its kind
+  says, and the map says it: *F6 · Blackout · this computer*, *Loop · Blind ·
+  this show* -- in the control's tooltip, the click's menu and the table's
+  **Kept** column.
+- **A board brings its own.** The first time a board is plugged in here its
+  type's console keys are learned for this computer, from its profile: the
+  iCON P1-M's and the X-Touch's F1-F8. Plugged in while a show runs in
+  Operate, it gets them when the show is back in Design: a key never takes
+  on a job mid-show. A key the open show already uses -- a trigger, a
+  Virtual Console widget, a speed master's or channel group's input, the
+  encoder bank, the show's Grand Master input -- is left to it, and the
+  board's Board Log names it. A show being opened is read whole first (its
+  Virtual Console too) before its boards are given their keys; a board given
+  its keys before the first show opened (the app's start) leaves off, for
+  that show only, any key the show turns out to use, named the same way; the
+  key stays this computer's and works in a show where it is free. No console
+  key acts while the app starts, until the show is open. A key cleared afterwards stays cleared. A new show is given no console job (board Q434); its group
+  strips are still the show's.
+- **Each board its own.** Two boards may each have a Blackout key; giving a
+  job to a key moves that job from another key of the same board.
+- **Never on a protected key.** A console job is refused on a STOP or a
+  hazard key, the board's Shift, a key of its stop chord, a page key, the
+  show's emergency stop and the show's Grand Master input, each with the
+  reason. **Page keys win in Design; console keys win in Operate**, with
+  Edit Live on or off (the other page keys still page; a key never goes
+  dead mid-show). In Design a page set that makes a console key a page key, or a desk
+  file imported with one there, keeps the job but turns it off on that key
+  there -- it never fires, and Desk Roles, Show Review and the Board Log say
+  *this key is a page key now*; back in Design from Operate the footer says
+  which keys went off. In Operate the key is the console key and keeps
+  working, and a page set that would land a page key on a live console key
+  is refused (*F6 is Blackout on this computer: change page sets in
+  Design.*). A page key is never given to a console key: give it **No job**
+  first. Given on GO's, Back's or
+  the Grand Master's control, that role gives it up (one job per control;
+  Undo brings it back). Fade and stop and Clear the Selection still take
+  Shift; a board without one can't have them.
+- **The desk wins its keys.** A console key is static: no Virtual Console
+  widget, show Grand Master input, channel group, speed master or encoder
+  bank hears it.
+- **The show's PIN guards them** (board Q436), as every desk change: at
+  Student level giving, clearing or moving a console key asks for it.
+- **Desk Roles** lists them under **Console keys**, one fold per board
+  (*Console keys on iCON P1-M (8)*), each key with its job, where it stands
+  and **Clear**. **Export…** / **Import…** carry them (the *.qlcdesk* file's
+  version 2; a version 1 file from an older build sets the roles only and
+  leaves the console keys as they are).
+
+**An older show that keeps console jobs.** A show set up before this
+version may keep its own Blackout, Blind or Sub GO on a board's keys. Until
+they are moved:
+
+| The show's console job is on a key where this computer has... | It does |
+|---|---|
+| **the same job** | nothing extra: one press, one Blackout (this computer's). Not listed. |
+| **another job or a role** | nothing here: kept in the show, listed under **Who has it now** as *blocked on this computer*. |
+| **nothing** | its job, as the show's (it says *this show* on the map). |
+
+When such a show opens it asks (board Q433), **Move Console Jobs to This
+Computer?**:
+
+- **Move** -- each job goes to this computer, on the same key of the same
+  board, and leaves the show (this computer's copy is live first, so a key
+  never goes dead for a moment). A job this computer can't take (a
+  protected key, another job of its own there) stays in the show, named.
+  A key the show also uses for another trigger, at any place (F6 its
+  Blackout everywhere and a cue's GO in Song 2), or that a Virtual Console
+  widget or another of its listeners hears, stays the show's too (named): moved,
+  the computer's Blackout would have the key alone in Song 2. The show file
+  changes only when you save it. **Undo** in the next window (or **Undo the
+  Move** in Desk Roles) puts it back in one step, and takes off only what
+  the Move gave this computer: a console key you gave since stays. With a
+  PIN set, it is asked first.
+- **Not Now** -- nothing changes; asked again the next time the show opens.
+- **Never for This Show** -- nothing changes, and this computer does not ask
+  again for that file.
+
+A computer key's job (*F5 is Sub GO*) stays the show's. The question comes
+only in Design, never while a show runs in Operate.
 
 ## The surface map
 
@@ -662,6 +777,13 @@ a click opens its map.
   PIN asks for it first, as **Assign to Control…** does.
 
 ### What a control can do
+
+Each job below is kept where its kind says ([Console keys](#console-keys-this-computers-in-every-show)):
+GO, Back, STOP, the Grand Master and the console jobs -- Sub GO, Next /
+Previous Song, Tap, Blind, Edit Live: Store, Blackout, Fade and Stop, Clear
+the Selection, Cycle, Effect Speed and Effect Size -- are **this computer's**,
+in every show; Jump to Cue, Flash a Group, A Group's Level and Spotter
+Status are **this show's**.
 
 | On a key | What a press does | Its lamp |
 |---|---|---|
@@ -1969,7 +2091,8 @@ APC64's display). It goes on the universe it had on this computer last time
 when that one is free, else on the first free universe (a new one when
 none is). A notice says so, *Akai APC40 mkII ready on universe 5*, with
 **Undo**: Undo lets it go, and it is not set up by itself again on this
-computer until you patch it by hand. The desk roles that set-up gave the
+computer until you patch it by hand. Its console keys (the P1-M's F1-F8) are this computer's from then on, in
+every show ([Console keys](#console-keys-this-computers-in-every-show)). The desk roles that set-up gave the
 board (GO, Back, STOP, Grand Master) go with it, so the Desk chip never
 asks you to patch a board you just undid; a role you bound by hand stays, and a role that set-up took over from another
 board goes back to it. Roles seeded in an earlier session of the app are not

@@ -177,7 +177,6 @@
     {"ch": 224, "x": 10.096, "y": 6.246, "w": 0.219, "h": 0.281, "kind": "button", "face": "▶"},
     {"ch": 15, "x": 10.667, "y": 6.93, "w": 1.719, "h": 0.702, "kind": "xfader", "face": "Crossfader"}
   ],
-  "roles": [{"role": "go", "ch": 219, "seed": true}, {"role": "back", "ch": 221, "seed": true}, {"role": "stop", "ch": 209, "seed": true}, {"role": "gm", "ch": 14, "seed": true}],
   "lampColours": [
     "#000000",
     "#1e1e1e",

@@ -22,9 +22,20 @@
     <file alias="MaizeDMX-Playback-Controller.Colour.pageset.json">../../resources/inputprofiles/pagesets/MaizeDMX-Playback-Controller.Colour.pageset.json</file>
     <file alias="PMJ-Black-1.Pages.pageset.json">../../resources/inputprofiles/pagesets/PMJ-Black-1.Pages.pageset.json</file>
 </qresource>
-<!-- Surface types whose roles a board's own overlay reads (the PMJ's), as shipped:
-     never a user's edited copy (Q307, a type is fixed). -->
+<!-- Surface types as shipped, never a user's edited copy (Q307, a type is
+     fixed): the roles a board's own overlay reads (the PMJ's), and each drawn
+     board's roles and console keys, the one source the layouts take them from
+     (board Q435 A, docs/design/SURFACES_STATIC.md S3a). -->
 <qresource prefix="/surfacetypes">
+    <file alias="Akai-APC64.qxi">../../resources/inputprofiles/Akai-APC64.qxi</file>
+    <file alias="Akai-APC40-mkII.qxi">../../resources/inputprofiles/Akai-APC40-mkII.qxi</file>
+    <file alias="Akai-APCMini-mk2.qxi">../../resources/inputprofiles/Akai-APCMini-mk2.qxi</file>
+    <file alias="Akai-LPD8.qxi">../../resources/inputprofiles/Akai-LPD8.qxi</file>
+    <file alias="Akai-LPD8-mk2.qxi">../../resources/inputprofiles/Akai-LPD8-mk2.qxi</file>
+    <file alias="MaizeDMX-Playback-Controller.qxi">../../resources/inputprofiles/MaizeDMX-Playback-Controller.qxi</file>
+    <file alias="PreSonus-FaderPort-2.qxi">../../resources/inputprofiles/PreSonus-FaderPort-2.qxi</file>
+    <file alias="Behringer-X-Touch.qxi">../../resources/inputprofiles/Behringer-X-Touch.qxi</file>
+    <file alias="iCON-P1-M.qxi">../../resources/inputprofiles/iCON-P1-M.qxi</file>
     <file alias="PMJ-Black-1.qxi">../../resources/inputprofiles/PMJ-Black-1.qxi</file>
 </qresource>
 </RCC>

@@ -209,6 +209,8 @@ const ControlMap::Binding *ControlMap::bindingOn(quint32 universe, quint32 chann
     Binding b;
     if (!pick(key(universe, channel), &b, false))
         return nullptr;
+    if (b.desk)
+        return deskJobAt(key(universe, channel));      // this computer's console job
     return binding(b.target);
 }
 
@@ -450,6 +452,16 @@ void ControlMap::rebuild()
         if (isFaderJob(m_bindings.at(i).target.type))
             ++m_faderJobs;
     }
+    // This computer's console jobs (Q431) are heard the same way: Shift, a touch.
+    for (const Binding &b : std::as_const(m_deskLamps))
+    {
+        if (!isJobType(b.target.type))
+            continue;
+        if (isGuardedJob(b.target.type))
+            ++m_guardedJobs;
+        if (isFaderJob(b.target.type))
+            ++m_faderJobs;
+    }
     if (m_guardedJobs == 0)
         m_shiftDown.clear();
     /* The Effect size fader's job taken off (Q355 review): nothing would be
@@ -457,6 +469,8 @@ void ControlMap::rebuild()
        are smaller. They go back as made. */
     bool sizeBound = false;
     for (const Binding &b : std::as_const(m_bindings))
+        sizeBound = sizeBound || b.target.type == EffectSizeTarget;
+    for (const Binding &b : std::as_const(m_deskLamps))
         sizeBound = sizeBound || b.target.type == EffectSizeTarget;
     if (!sizeBound && m_effectSize != 255)
     {
@@ -474,7 +488,10 @@ void ControlMap::updateConnections()
 
     // Input: only while there is something to hear it for.
     // A control still held (its binding removed meanwhile) keeps its release coming.
-    const bool wantInput = m_listening || !m_bindings.isEmpty() || !m_down.isEmpty();
+    bool deskJobs = false;
+    for (const Binding &b : std::as_const(m_deskLamps))
+        deskJobs = deskJobs || isJobType(b.target.type);
+    const bool wantInput = m_listening || !m_bindings.isEmpty() || !m_down.isEmpty() || deskJobs;
     if (wantInput != m_inputConnected)
     {
         if (wantInput)
@@ -1169,6 +1186,16 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
                              .arg(controlName(universe, channel), DeskRecord::roleName(role)));
         return;
     }
+    /* This computer's console job has it (Q431, Q309): it fires here, below,
+       through the same press path as a show's job; the show's own trigger
+       on it is never armed (armedOn()). A Learn is told whose it is. */
+    const Binding *deskJob = universe != KeyboardUniverse ? deskJobAt(k) : nullptr;
+    if (deskJob != nullptr && m_listening && value > 0)
+    {
+        emit refused(tr("%1 is this computer's %2 (File ▸ Control Surfaces…). Choose another control.")
+                         .arg(controlName(universe, channel), targetName(deskJob->target)));
+        return;
+    }
     /* A surface page has it in Design (SurfacePages, Q332 a): the show's
        trigger on it waits for Operate. A Learn still hears it, so a key can
        be given its Operate job from Design. */
@@ -1327,7 +1354,7 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
             updateConnections();        // nothing held, nothing bound: stop listening
         return;
     }
-    if (!m_byControl.contains(k))
+    if (!m_byControl.contains(k) && deskJobAt(k) == nullptr)
         return;
     // A press is the edge from 0: a fader or an aftertouch going on
     // sending values is still the one press.
@@ -1558,6 +1585,8 @@ bool ControlMap::isTriggerDump(quint32 universe, quint32 channel, uchar value, c
 
 QString ControlMap::dumpName(quint64 k) const
 {
+    if (const Binding *dj = deskJobAt(k))
+        return tr("this computer's %1").arg(targetName(dj->target));
     const auto on = m_byControl.value(k);
     if (on.isEmpty())
         return QString();
@@ -2028,6 +2057,15 @@ QString ControlMap::deskBlockReason(const Binding &b) const
         return tr("blocked on this computer: %1 is this computer's %2")
             .arg(controlName(b.universe, b.channel), DeskRecord::roleName(role));
     }
+    // Q431/Q433: this computer's console job is on it -- the same job (silent) or another (blocked).
+    if (const Binding *dj = deskJobAt(key(b.universe, b.channel)))
+    {
+        if (dj->target == b.target)
+            return tr("the same as this computer's %1 on %2: it acts once, as this computer's")
+                .arg(targetName(dj->target), controlName(b.universe, b.channel));
+        return tr("blocked on this computer: %1 is this computer's %2")
+            .arg(controlName(b.universe, b.channel), targetName(dj->target));
+    }
     /* Q314: the show's own GO of the Run tab's list is a fallback, armed
        only while this computer has no GO of its own. */
     if (b.target.type == CueListTarget && b.mode != StopOnly && b.place.scope == Everywhere
@@ -2041,6 +2079,9 @@ QList<QPair<ControlMap::Binding, QString>> ControlMap::deskBlocked() const
     QList<QPair<Binding, QString>> out;
     for (const Binding &b : m_bindings)
     {
+        // An old show's copy of this computer's own job there: silent, never listed (Q433).
+        if (isSameAsDeskJob(b))
+            continue;
         const QString why = deskBlockReason(b);
         if (!why.isEmpty())
             out << qMakePair(b, why);
@@ -2122,6 +2163,10 @@ bool ControlMap::isPlaceWithin(const Place &inner, const Place &outer) const
 
 QList<ControlMap::Binding> ControlMap::armedOn(quint32 universe, quint32 channel) const
 {
+    // This computer's console job has the control alone (Q309): one press, one action.
+    if (universe != KeyboardUniverse)
+        if (const Binding *dj = deskJobAt(key(universe, channel)))
+            return QList<Binding>() << *dj;
     QList<Binding> live;
     int best = -1;
     for (int i : m_byControl.value(key(universe, channel)))
@@ -3200,7 +3245,7 @@ void ControlMap::refreshDeskTargets()
     // The desk's GO and Back play the Run tab's list, whichever it is now.
     const quint32 list = m_deskLamps.isEmpty() ? 0xFFFFFFFF : runList();
     for (Binding &b : m_deskLamps)
-        if (b.target.type != EmergencyStopTarget)
+        if (b.target.type == CueListTarget || b.target.type == CueListBackTarget)
             b.target.id = list;
 }
 
@@ -3417,11 +3462,28 @@ void ControlMap::slotDeskChanged()
             b.desk = true;
             lamps << b;
         }
+        // This computer's console jobs, live (Q431): the map fires and lights them.
+        const QHash<quint64, QString> jobs = desk->liveJobs();
+        QList<quint64> keys = jobs.keys();
+        std::sort(keys.begin(), keys.end());
+        for (const quint64 k : std::as_const(keys))
+        {
+            Target t;
+            if (!consoleJobFromKey(jobs.value(k), &t))
+                continue;
+            Binding b(quint32(k >> 32), quint32(k & 0xFFFFFFFF), t, modesFor(t.type).first());
+            b.desk = true;
+            lamps << b;
+        }
     }
     /* A control the desk let go of: dark, unless the show binds it (its
        light is the show's again). */
     const QList<Binding> was = m_deskLamps;
     m_deskLamps = lamps;
+    // The counts of what is heard (Shift, a fader's touch) and the arming follow.
+    rebuild();
+    // The pages leave a key this computer's console job has (Surfaces S3).
+    m_surfacePages->deskChanged();
     for (const Binding &b : was)
     {
         const quint64 k = key(b.universe, b.channel);

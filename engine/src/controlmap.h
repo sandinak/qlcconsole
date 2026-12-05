@@ -320,6 +320,46 @@ public:
     /** Every marked Spotter status job given the id of the spotter at its
      *  place (Doc::loaded; at once when the map is loaded on its own). */
     void resolveSpotterPlaces();
+    /** One of this computer's console jobs (board Q431 A, docs/design/
+     *  SURFACES_STATIC.md): Sub GO, Fade and stop, Blackout, Blind, Next /
+     *  Previous song, Edit Live's Store, Clear the selection, Tap N, Effect
+     *  speed N, Effect size, Timeline Cycle. Kept by DeskRecord, per board,
+     *  in this computer's settings, never in the show; a show's own copy of
+     *  one (an old show's) is a fallback where this computer has none. Flash
+     *  a group, a group's level and Spotter status stay the show's. */
+    static bool isConsoleJob(TargetType type)
+    {
+        switch (type)
+        {
+            case SubGoTarget: case FadeStopTarget: case BlackoutTarget: case BlindTarget:
+            case NextSongTarget: case PreviousSongTarget: case EditLiveStoreTarget:
+            case ClearSelectionTarget: case TapTarget: case EffectSpeedTarget:
+            case EffectSizeTarget: case CycleTimelineTarget:
+                return true;
+            default:
+                return false;
+        }
+    }
+    /** A console job as this computer's settings keep it: "blackout",
+     *  "fadeStop:5", "tap:0" (0-based), "effectSpeed:1"; empty for a target
+     *  that is no console job. */
+    static QString consoleJobKey(const Target &target);
+    /** consoleJobKey() back to a target; false: not one this build knows. */
+    static bool consoleJobFromKey(const QString &key, Target *target);
+    /** A type's console role, as its input profile names it ("Blackout",
+     *  "FadeStop 5", "SpeedTap 1": 1-based) as a target; false: none. */
+    static bool consoleJobFromRole(const QString &role, Target *target);
+    /** This computer's console job on a control, live (DeskRecord): null
+     *  when none. The map holds it as a binding it never saves (as the
+     *  desk's GO and Back, deskLamps()); it has its control (Q309). */
+    const Binding *deskJobOn(quint32 universe, quint32 channel) const { return deskJobAt(key(universe, channel)); }
+    /** Whether show binding @a b is the same job as this computer's on the
+     *  same control (an old show's copy, Q433): one press, one action -- the
+     *  computer's acts, the show's is silent (never listed as blocked). */
+    bool isSameAsDeskJob(const Binding &b) const;
+    /** The show's console jobs on a board's controls (not a computer key's):
+     *  what the open-time offer moves to this computer (Q433 B). */
+    QList<Binding> showConsoleJobs() const;
     /** Fade and stop's default time, seconds. */
     static constexpr quint32 kDefaultFadeStopSeconds = 5;
 
@@ -835,7 +875,9 @@ public:
      *  this map lights them: the one lamp writer of every control (an
      *  overlay leaves them alone). The STOP's light is the show's stop's,
      *  GO's and Back's the show's GO and Back of the Run tab's list, but
-     *  always armed (the desk works in either mode). */
+     *  always armed (the desk works in either mode). And this computer's
+     *  live console jobs (board Q431): each a binding the map fires and
+     *  lights as a show's job, never saved. */
     QList<Binding> deskLamps() const { return m_deskLamps; }
 
 public slots:
@@ -956,6 +998,8 @@ private:
     quint32 listOfCueId(quint32 cueId) const;
     /** The binding whose light control @a k shows (null: dark). */
     const Binding *lampOwner(quint64 k) const;
+    /** This computer's live console job on control @a k (null: none). */
+    const Binding *deskJobAt(quint64 k) const;
     /** The emergency stop's binding when it is on control @a k. */
     const Binding *stopOn(quint64 k) const;
     /** Sends control @a k's light (dark when nothing is bound there now). */

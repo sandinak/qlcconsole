@@ -85,6 +85,7 @@ const QColor kFreeText(0x9a, 0x9f, 0xa6);
 const QColor kShow(0x1f, 0x7a, 0x8c);
 const QColor kBoardOwn(0x55, 0x5d, 0x6b);
 const QColor kPage(0x5b, 0x4a, 0x9e);       // a surface page's control (Design): violet, apart from GO's green
+const QColor kDeskJob(0x2e, 0x6b, 0x52);    // this computer's console key (Q431): the desk's, apart from GO's green
 const QColor kHighlight(0xff, 0xff, 0xff);
 
 QColor roleColour(const QString &role)
@@ -355,6 +356,7 @@ void SurfaceMapView::refresh()
         cell.tip.clear();
         cell.dim = false;
         cell.colour = QColor();
+        cell.kept.clear();
 
         QList<ControlOwners::Owner> mine;
         QList<quint32> hears = QList<quint32>() << c.channel << c.also;
@@ -419,9 +421,33 @@ void SurfaceMapView::refresh()
             lines << (now == BoardTransport::Timeline ? tr("In the Timeline: %1.") : tr("In Cues: %1."))
                          .arg(boardWords.toHtmlEscaped());
         }
+        else if (deskOwner != nullptr && deskOwner->index < 0)
+        {
+            // This computer's console job (Q431, Q432): where it is kept said on the map.
+            cell.group = Desk;
+            cell.kept = tr("this computer");
+            cell.job = cm != nullptr ? cm->targetName(deskOwner->target) : deskOwner->thing;
+            if (m_stripBoard)
+                cell.brief = briefJob(m_doc, deskOwner->target);
+            if (ControlMap::isGuardedJob(deskOwner->target.type))
+            {
+                cell.job = tr("Shift+%1").arg(cell.job);
+                lines << tr("Held with Shift it does its job. Alone it does nothing: the footer says so.");
+            }
+            lines << tr("%1 · this computer: in every show on this computer (File ▸ Control Surfaces…).")
+                         .arg(cm != nullptr ? cm->targetName(deskOwner->target) : deskOwner->thing).toHtmlEscaped();
+            // An old show's copy of it on this control: silent (Q433); another job: blocked (Q309).
+            if (cm != nullptr)
+                for (const ControlMap::Binding &b : cm->bindingsOn(m_universe, c.channel))
+                    lines << (b.target == deskOwner->target
+                                  ? tr("This show keeps the same job here: it acts once, as this computer's.")
+                                  : tr("This show's %1 here is blocked on this computer.").arg(cm->targetName(b.target)))
+                                 .toHtmlEscaped();
+        }
         else if (deskOwner != nullptr)
         {
             cell.group = Desk;
+            cell.kept = tr("this computer");
             cell.role = DeskRecord::roleKey(DeskRecord::Role(deskOwner->index));
             cell.job = roleWord(cell.role);
             lines << tr("This computer's %1: in every show.").arg(DeskRecord::roleName(DeskRecord::Role(deskOwner->index)));
@@ -496,6 +522,7 @@ void SurfaceMapView::refresh()
         else if (!show.isEmpty())
         {
             cell.group = Show;
+            cell.kept = tr("this show");
             cell.job = show.first()->thing;
             // A spotter's pad says its state live in its tooltip (the lamp is its colour and blink).
             if (show.first()->kind == ControlOwners::Trigger
@@ -518,6 +545,11 @@ void SurfaceMapView::refresh()
             for (const ControlOwners::Owner *o : std::as_const(show))
                 allAway = allAway && o->kind == ControlOwners::Trigger && !cm->isPlaceLive(o->place);
             cell.dim = allAway;
+            // A console job the show still keeps (an old show's, Q433): said where it lives.
+            if (show.first()->kind == ControlOwners::Trigger && ControlMap::isConsoleJob(show.first()->target.type))
+                lines << tr("%1 · this show: kept in this show's file; it works here because this computer gives "
+                            "this key no job. Moving it to this computer makes it work in every show.")
+                             .arg(show.first()->thing).toHtmlEscaped();
             lines << tr("This show:");
         }
         else
@@ -566,6 +598,7 @@ QList<SurfaceMapView::Row> SurfaceMapView::rows() const
         r.control = c.face;
         r.job = cell.job;
         r.group = cell.group;
+        r.kept = cell.kept;
         if (pages != nullptr && pages->pageSet(m_universe).isValid())
         {
             if (cell.group == Page && pages->bindingFor(m_universe, c.channel) != nullptr)
@@ -760,6 +793,12 @@ QString SurfaceMapView::toolTipFor(quint32 channel) const
 {
     const int i = cellIndex(channel);
     return i < 0 ? QString() : m_cells.at(i).tip;
+}
+
+QString SurfaceMapView::kept(quint32 channel) const
+{
+    const int i = cellIndex(channel);
+    return i < 0 ? QString() : m_cells.at(i).kept;
 }
 
 QString SurfaceMapView::role(quint32 channel) const
@@ -1072,7 +1111,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
     QColor text = Qt::white;
     switch (cell.group)
     {
-        case Desk: fill = roleColour(cell.role); break;
+        case Desk: fill = cell.role.isEmpty() ? kDeskJob : roleColour(cell.role); break;
         case Board: fill = cell.role.isEmpty() ? kBoardOwn : roleColour(cell.role); break;
         case Show: fill = kShow; break;
         case Free: fill = kFree; text = m_stripBoard ? QColor(0xc8, 0xcc, 0xd2) : kFreeText; break;
@@ -1731,7 +1770,7 @@ public:
 
 QStringList SurfaceControlTable::columns()
 {
-    return { tr("Control"), tr("Page"), tr("Job"), tr("Lamp"), tr("Picks up") };
+    return { tr("Control"), tr("Page"), tr("Job"), tr("Lamp"), tr("Picks up"), tr("Kept") };
 }
 
 SurfaceControlTable::SurfaceControlTable(SurfaceMapView *view, QWidget *parent)
@@ -1801,7 +1840,7 @@ void SurfaceControlTable::rebuild()
     for (int i = 0; i < rows.size(); ++i)
     {
         const SurfaceMapView::Row &r = rows.at(i);
-        const QStringList cells = { r.control, r.page, r.job.isEmpty() ? tr("Free") : r.job, r.lamp, r.picksUp };
+        const QStringList cells = { r.control, r.page, r.job.isEmpty() ? tr("Free") : r.job, r.lamp, r.picksUp, r.kept };
         for (int c = 0; c < cells.size(); ++c)
         {
             QTableWidgetItem *it = m_table->item(i, c);
@@ -2129,6 +2168,7 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
     struct Key { QColor colour; QString text; };
     const QList<Key> keys = {
         { roleColour(QStringLiteral("go")), tr("This computer's desk (GO, Back, STOP, GM)") },
+        { kDeskJob, tr("This computer's keys (Blackout, Blind…: every show)") },
         { kBoardOwn, tr("The board's own") },
         { kShow, tr("This show") },
         { kFree, tr("Free") },
@@ -2387,11 +2427,23 @@ void SurfaceMaps::addPagesRow(QVBoxLayout *v, QWidget *block, quint32 universe)
     v->addWidget(offer);
     m_offers.insert(universe, offer);
 
+    /* Refused in Operate where a page key would land on one of this
+       computer's console keys: said at the control, and the box shows the
+       set the board still has. */
     connect(box, &QComboBox::activated, this, [this, universe, box](int i) {
-        m_doc->controlMap()->surfacePages()->chooseSet(universe, box->itemData(i).toString());
+        SurfacePages *sp = m_doc->controlMap()->surfacePages();
+        if (!sp->chooseSet(universe, box->itemData(i).toString()) && !sp->lastRefusal().isEmpty())
+        {
+            QToolTip::showText(box->mapToGlobal(QPoint(0, box->height())), sp->lastRefusal(), box);
+            refreshPages();
+        }
     });
-    connect(use, &QPushButton::clicked, this,
-            [this, universe]() { m_doc->controlMap()->surfacePages()->useShowSet(universe); });
+    connect(use, &QPushButton::clicked, this, [this, universe, use]() {
+        SurfacePages *sp = m_doc->controlMap()->surfacePages();
+        sp->useShowSet(universe);
+        if (!sp->lastRefusal().isEmpty() && sp->offeredSet(universe).size() > 0)
+            QToolTip::showText(use->mapToGlobal(QPoint(0, use->height())), sp->lastRefusal(), use);
+    });
     connect(notNow, &QPushButton::clicked, this,
             [this, universe]() { m_doc->controlMap()->surfacePages()->declineShowSet(universe); });
     connect(exp, &QPushButton::clicked, this, [this, universe, block]() {
@@ -2586,8 +2638,17 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
         out << j;
     };
     ControlMap *cm = m_doc->controlMap();
-    // A board job (Q355) is the control's when the show binds it there.
+    /* A board job (Q355) is the control's when the show binds it there; a
+       console job (Q431) when this computer keeps it there (or an old
+       show's copy still does). */
     auto isJob = [&](ControlMap::TargetType type, quint32 n) {
+        if (ControlMap::isConsoleJob(type))
+        {
+            const QString k = ControlMap::consoleJobKey(ControlMap::job(type, n));
+            for (const DeskRecord::Job &j : desk->jobsOf(here))
+                if (j.job == k && c.hears(j.channel))
+                    return true;
+        }
         const ControlMap::Binding *b = cm->binding(ControlMap::job(type, n));
         return b != nullptr && b->universe == universe && c.hears(b->channel);
     };
@@ -2711,7 +2772,11 @@ QMenu *SurfaceMaps::jobMenu(quint32 universe, quint32 channel)
     const int i = mv->layout().indexOf(channel);
     const SurfaceLayout::Control &c = mv->layout().controls().at(i);
     const QString now = mv->jobText(channel);
-    QAction *title = menu->addAction(now.isEmpty() ? tr("%1 · Free").arg(c.face) : tr("%1 · %2").arg(c.face, now));
+    // Where the job is kept, in the desk's words (Q432): "F6 · Blackout · this computer".
+    const QString kept = mv->kept(channel);
+    QAction *title = menu->addAction(now.isEmpty() ? tr("%1 · Free").arg(c.face)
+                                     : kept.isEmpty() ? tr("%1 · %2").arg(c.face, now)
+                                                      : tr("%1 · %2 · %3").arg(c.face, now, kept));
     title->setEnabled(false);
     menu->addSeparator();
     auto addJob = [&](const Job &j) {
@@ -2879,6 +2944,7 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
     QList<DeskRecord::Binding> roles;
     for (DeskRecord::Role r : DeskRecord::roles())
         roles << desk->binding(r);
+    const QList<DeskRecord::Job> deskJobs = desk->jobs();
     const SurfacePages::KeyState keys = pages->keyState(universe);
     const QList<ControlMap::Binding> triggers = cm->bindingsOn(universe, channel);
     QString text;
@@ -2913,7 +2979,66 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         { QStringLiteral("size"), ControlMap::EffectSizeTarget },
     };
     const bool isJobKey = kJobs.contains(base) && okN;
-    if (isJobKey)
+    /* A console job (board Q431 A, Q432 A): this computer's, kept by its
+       kind -- never asked. The desk's rules (DeskRecord::jobRefusal(): never
+       a role's control, the Shift, the stop chord, a page key) and its PIN
+       (Q436: as every desk change, Q319). */
+    const bool consoleKey = isJobKey && ControlMap::isConsoleJob(kJobs.value(base));
+    if (consoleKey)
+    {
+        job = ControlMap::job(kJobs.value(base), n);
+        const QString k = ControlMap::consoleJobKey(job);
+        /* The desk's GO, Back or Grand Master on the key gives it up (one job
+           per control, as for the show's jobs; Undo brings it back). STOP and
+           the hazard keys never do: jobRefusal() says so. */
+        const QString here = desk->identityOfUniverse(universe);
+        QList<DeskRecord::Role> giving;
+        for (DeskRecord::Role r : DeskRecord::roles())
+        {
+            const DeskRecord::Binding b = desk->binding(r);
+            if (b.isSet() && b.identity == here && c.hears(b.channel))
+            {
+                if (r == DeskRecord::Stop || DeskRecord::isHazardRole(r))
+                    return refuse(desk->jobRefusal(universe, c.channel, k));
+                giving << r;
+            }
+        }
+        if (desk->isLocked())
+        {
+            if (!askPin(this, tr("Enter the show's PIN to change this computer's console keys."), m_doc))
+                return refuse(desk->lockedText());
+        }
+        for (DeskRecord::Role r : std::as_const(giving))
+        {
+            desk->setUnlocked(true);
+            desk->clear(r);
+        }
+        const QString no = desk->jobRefusal(universe, c.channel, k);
+        if (!no.isEmpty())
+        {
+            // Nothing given: the roles it gave up come back.
+            for (int i = 0; i < int(giving.size()); ++i)
+            {
+                desk->setUnlocked(true);
+                desk->setBinding(giving.at(i), roles.at(int(giving.at(i))));
+            }
+            desk->relock();
+            return refuse(no);
+        }
+        desk->setUnlocked(true);
+        ok = desk->setJob(universe, c.channel, k, &reason);
+        desk->relock();
+        if (ok)
+        {
+            // One job per control: its page job and the show's triggers on it go.
+            pages->clearKey(universe, c.channel);
+            for (const ControlMap::Binding &b : triggers)
+                cm->removeBinding(b.target);
+        }
+        text = ControlMap::isGuardedJob(job.type) ? tr("%1 is Shift+%2 (this computer)").arg(c.face, cm->targetName(job))
+                                                  : tr("%1 is %2 (this computer)").arg(c.face, cm->targetName(job));
+    }
+    else if (isJobKey)
     {
         job = ControlMap::job(kJobs.value(base), n);
         const bool keyKind = c.kind == SurfaceLayout::Button || c.kind == SurfaceLayout::Pad;
@@ -2947,6 +3072,16 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
             }
             desk->relock();
         }
+        // This computer's console key on it gives the control up (the PIN where the desk is locked, Q436).
+        if (desk->isDeskJobControl(universe, c.channel))
+        {
+            if (desk->isLocked()
+                && !askPin(this, tr("Enter the show's PIN to change this computer's console keys."), m_doc))
+                return refuse(desk->lockedText());
+            desk->setUnlocked(true);
+            desk->clearJob(universe, c.channel);
+            desk->relock();
+        }
         pages->clearKey(universe, c.channel);
         for (const ControlMap::Binding &b : triggers)
             cm->removeBinding(b.target);
@@ -2968,9 +3103,16 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         // The show's trigger on a desk control is kept, not armed (Q309); the page key leaves.
         if (ok)
             pages->clearKey(universe, c.channel);
+        // This computer's console key there gives way to the role (one job per control).
+        if (ok)
+        {
+            desk->setUnlocked(true);
+            desk->clearJob(universe, c.channel);
+            desk->relock();
+        }
         text = tr("%1 is %2").arg(c.face, DeskRecord::roleName(r));
     };
-    if (isJobKey)
+    if (isJobKey || consoleKey)
         ;   // done above
     else if (key == QLatin1String("go"))
         assign(DeskRecord::Go);
@@ -2993,6 +3135,12 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
              && desk->isDeskControl(universe, c.channel))
     {
         return refuse(tr("%1 is one of this computer's desk controls: give it \"No job\" first.").arg(c.face));
+    }
+    else if ((key == QLatin1String("page-prev") || key == QLatin1String("page-next") || key.startsWith(QLatin1String("page:")))
+             && desk->hasJobOn(universe, c.channel))
+    {
+        // A key never has two jobs: this computer's console key is let go first, by the person.
+        return refuse(tr("%1 is one of this computer's console keys: give it \"No job\" first.").arg(c.face));
     }
     else if (key == QLatin1String("page-prev") || key == QLatin1String("page-next"))
     {
@@ -3021,6 +3169,25 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
                 desk->clear(r);
         }
         desk->relock();
+        // This computer's console job on it too (the PIN, where the desk is locked: Q436).
+        if (!desk->jobsOf(desk->identityOfUniverse(universe)).isEmpty())
+        {
+            bool had = false;
+            for (const DeskRecord::Job &j : desk->jobsOf(desk->identityOfUniverse(universe)))
+                had = had || c.hears(j.channel);
+            if (had && desk->isLocked())
+            {
+                if (!askPin(this, tr("Enter the show's PIN to change this computer's console keys."), m_doc))
+                    return refuse(desk->lockedText());
+            }
+            for (const DeskRecord::Job &j : desk->jobsOf(desk->identityOfUniverse(universe)))
+                if (c.hears(j.channel))
+                {
+                    desk->setUnlocked(true);
+                    desk->clearJob(j.identity, j.channel);
+                }
+            desk->relock();
+        }
         pages->clearKey(universe, c.channel);
         for (const ControlMap::Binding &b : triggers)
             cm->removeBinding(b.target);
@@ -3034,7 +3201,7 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         return refuse(reason);
 
     m_undo.text = text;
-    m_undo.undo = [this, universe, channel = c.channel, roles, keys, triggers, movedFrom]() {
+    m_undo.undo = [this, universe, channel = c.channel, roles, keys, triggers, movedFrom, deskJobs]() {
         // What this control does now goes; what it and the moved job's control had comes back.
         ControlMap *map = m_doc->controlMap();
         for (const ControlMap::Binding &b : map->bindingsOn(universe, channel))
@@ -3050,8 +3217,13 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
             d->setUnlocked(true);
             d->setBinding(r, roles.at(n++));
         }
-        d->relock();
+        /* The page keys before the console jobs: a job put back on a key the
+           page keys still had would be said to go off there for nothing. */
         m_doc->controlMap()->surfacePages()->setKeyState(universe, keys);
+        // This computer's console jobs as they were (the PIN was asked for Undo itself).
+        d->setUnlocked(true);
+        d->setJobs(deskJobs);
+        d->relock();
         for (const ControlMap::Binding &b : triggers)
             m_doc->controlMap()->setBinding(b, true);
     };

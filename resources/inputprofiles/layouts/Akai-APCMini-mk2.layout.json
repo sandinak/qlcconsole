@@ -117,7 +117,6 @@
     {"ch": 55, "x": 10.879, "y": 8.4, "w": 0.817, "h": 3.267, "kind": "fader", "face": "Fader 8"},
     {"ch": 56, "x": 12.075, "y": 8.4, "w": 0.817, "h": 3.267, "kind": "fader", "face": "Master"}
   ],
-  "roles": [{"role": "go", "ch": 240, "seed": true}, {"role": "back", "ch": 241, "seed": true}, {"role": "gm", "ch": 56, "seed": true}, {"role": "stop", "ch": 247, "seed": true}],
   "lampColours": [
     "#000000",
     "#1e1e1e",

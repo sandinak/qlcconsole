@@ -3993,6 +3993,17 @@ void InputOutputMap::setStaticControls(const QSet<quint64> &controls)
     m_staticControls = controls;
 }
 
+void InputOutputMap::setShowGrandMasterInput(quint32 universe, quint32 channel)
+{
+    if (universe == UINT_MAX || channel == UINT_MAX)
+        universe = channel = UINT_MAX;
+    if (universe == m_showGmUniverse && channel == m_showGmChannel)
+        return;
+    m_showGmUniverse = universe;
+    m_showGmChannel = channel;
+    emit showGrandMasterInputChanged();
+}
+
 void InputOutputMap::slotDispatchInput(quint32 universe, quint32 channel, uchar value, const QString &key)
 {
     if (isStaticControl(universe, channel) || isPageControl(universe, channel))

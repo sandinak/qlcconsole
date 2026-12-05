@@ -52,6 +52,12 @@
 #include "surfacelayout.h"
 #include "surfacemap.h"
 #include "surfacesetup.h"
+#include "showsettingsdialog.h"
+#include "controlowners.h"
+#include "consolejobsoffer.h"
+#include "deskrecord.h"
+#include "showoperate.h"
+#include <QMessageBox>
 #include "universe.h"
 
 namespace
@@ -135,6 +141,33 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
             b.state = tr("Profile Missing");
         out << b;
     }
+    /* A board with no drawing whose profile names this computer's roles (the
+       APC mini mk1, a fader box): listed too, for its Use Its Desk Roles…
+       (Surfaces S3a: never taken by themselves on a connect). */
+    if (DeskRecord *desk = doc->deskRecord())
+        for (quint32 u = 0; u < iom->universesCount(); ++u)
+        {
+            const InputPatch *ip = iom->inputPatch(u);
+            if (ip == nullptr || desk->offeredTypeRoles(u).isEmpty())
+                continue;
+            bool dup = false;
+            for (const InputPatch *s2 : std::as_const(seen))
+                dup = dup || (s2->plugin() == ip->plugin() && s2->input() == ip->input());
+            if (dup)
+                continue;
+            seen << ip;
+            Board b;
+            b.universe = u;
+            b.plugged = true;
+            b.device = ip->inputName();
+            b.plugin = ip->plugin() != nullptr ? ip->plugin()->name() : QString();
+            b.current = ip->profileName();
+            b.name = shortNameOf(b.current, b.device);
+            b.declined = SurfaceAutoPatch::isDeclined(b.device);
+            layoutsOf(b);
+            b.status = tr("Connected (no drawing)");
+            out << b;
+        }
     if (ap != nullptr)
     {
         QList<quint32> offline = ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedUsed);
@@ -486,6 +519,8 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     connect(iom, &InputOutputMap::universeAdded, this, queue);
     connect(iom, &InputOutputMap::universeRemoved, this, queue);
     connect(m_doc, &Doc::loaded, this, queue);
+    // Design or Operate: what may be set up now (Use Its Desk Roles… is Design's).
+    connect(m_doc, &Doc::modeChanged, this, queue);
     // A game controller switched on or off: the plugin says its lines changed.
     if (m_doc->ioPluginCache() != nullptr)
         connect(m_doc->ioPluginCache(), &IOPluginCache::pluginConfigurationChanged, this, queue);
@@ -829,6 +864,31 @@ void ControlSurfaceBoards::refresh()
             connect(r.patch, &QPushButton::clicked, this, [this, u]() { emit patchRequested(u); });
             buttons->addWidget(r.patch);
         }
+        /* A board with no drawing (the APC mini mk1, a fader box): its type's
+           GO, Back and Grand Master are offered here, never taken by themselves
+           on a connect (Surfaces S3a). */
+        if (b.plugged && b.universe != UINT_MAX && m_doc->deskRecord() != nullptr
+            && !m_doc->deskRecord()->offeredTypeRoles(b.universe).isEmpty())
+        {
+            r.typeRoles = new QPushButton(tr("Use Its Desk Roles…"), r.page);
+            r.typeRoles->setObjectName(QStringLiteral("controlSurfaceBoardTypeRoles"));
+            r.typeRoles->setToolTip(tr("Make this board's own GO, Back and Grand Master (as its profile names them) "
+                                       "this computer's. A control the show uses is left to it and named. STOP is "
+                                       "learned in Desk Roles."));
+            r.typeRoles->setEnabled(m_doc->mode() != Doc::Operate);
+            buttons->addWidget(r.typeRoles);
+            const quint32 u = b.universe;
+            connect(r.typeRoles, &QPushButton::clicked, this, [this, u]() {
+                QStringList notes;
+                useTypeRoles(m_doc, u, this, &notes);
+                QMessageBox *box = new QMessageBox(QMessageBox::Information, tr("This Computer's Desk"),
+                                                   notes.join(QLatin1Char('\n')), QMessageBox::Ok, this);
+                box->setObjectName(QStringLiteral("controlSurfaceTypeRolesResult"));
+                box->setAttribute(Qt::WA_DeleteOnClose);
+                box->open();
+                refresh();
+            });
+        }
         grid->addLayout(buttons, 1, 1, 1, 4);
         /* No map drawn of it (not connected, or no layout for it): what
            the show maps on it, in words, and this computer's jobs. */
@@ -984,4 +1044,34 @@ void ControlSurfaceBoards::neverRow(int row)
     const Board b = m_rows.at(row).board;
     SurfaceAutoPatch::setDeclined(b.device, !b.declined);
     refresh();
+}
+
+int ControlSurfaceBoards::useTypeRoles(Doc *doc, quint32 universe, QWidget *parent, QStringList *notes)
+{
+    DeskRecord *desk = doc != nullptr ? doc->deskRecord() : nullptr;
+    if (desk == nullptr)
+        return 0;
+    // What the show has on each offered control: a trigger, a Virtual Console widget, its Grand Master input.
+    // The one "taken" lookup (Move's and a first set-up's); the Control Map's triggers the desk checks itself.
+    QSet<quint32> taken;
+    QList<quint32> channels;
+    for (const SurfaceLayout::Role &r : desk->offeredTypeRoles(universe))
+        channels << r.channel;
+    const QHash<quint32, QString> on = ConsoleJobsOffer::listenersOn(doc, universe, channels);
+    for (auto it = on.constBegin(); it != on.constEnd(); ++it)
+    {
+        taken.insert(it.key());
+        if (notes != nullptr)
+            *notes << tr("%1: %2").arg(ControlOwners::controlName(doc, universe, it.key()), it.value());
+    }
+    if (desk->isLocked())
+    {
+        const QString why = tr("Enter the show's PIN to change this computer's desk.");
+        if (!ShowSettingsDialog::askForPin(parent, doc->operateSettings()->pinHash(), why))
+            return 0;
+        desk->setUnlocked(true);
+    }
+    const int n = int(desk->useTypeRoles(universe, taken, notes).size());
+    desk->relock();
+    return n;
 }

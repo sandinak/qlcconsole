@@ -42,7 +42,6 @@
     {"ch": 76, "x": 25.8, "y": 5.0, "w": 1.6, "h": 1.6, "kind": "knob", "shape": "round", "face": "K7"},
     {"ch": 77, "x": 27.9, "y": 5.0, "w": 1.6, "h": 1.6, "kind": "knob", "shape": "round", "face": "K8"}
   ],
-  "roles": [{"role": "go", "ch": 37031, "seed": true}, {"role": "back", "ch": 37030, "seed": true}, {"role": "gm", "ch": 70, "seed": true}, {"role": "stop", "ch": 37035, "seed": true}],
   "unitMm": 10.0,
   "printed": [
     {"x": 1.3, "y": 0.9, "w": 1.6, "h": 1.1, "kind": "key", "face": "PROGRAM", "local": true},

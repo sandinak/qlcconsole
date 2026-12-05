@@ -139,6 +139,15 @@ public:
     static QString settingsGroup();
     /** The set @p universe's board uses on this computer. */
     QString chosenSet(quint32 universe) const;
+    /** This computer's desk changed (its console keys live or not): the
+     *  page's controls are worked out again (a key with a live console job
+     *  is never the page's). */
+    void deskChanged();
+    /** Why the last chooseSet() (or useShowSet()) was refused: in Operate a
+     *  set whose page key would land on one of this computer's live
+     *  console keys ("F6 is Blackout on this computer: change page sets in
+     *  Design."). Empty: it was not. */
+    QString lastRefusal() const { return m_refusal; }
     /** Use set @p name on @p universe's board here; false: no such set. */
     bool chooseSet(quint32 universe, const QString &name);
 
@@ -184,6 +193,8 @@ signals:
     void levelSet(quint32 universe, quint32 channel, int bank, int slot, uchar value);
     /** A board, its set or the show's offer changed. */
     void setsChanged();
+    /** A set change was refused, and why (lastRefusal()). */
+    void refused(const QString &why);
     /** Edit Live: a turning control on a page, in Operate. */
     void liveAdjusted(int bank, int slot, int detents, bool fine);
     /** Edit Live: a fader on a page moved, in Operate. */
@@ -224,6 +235,7 @@ private:
 private:
     Doc *m_doc;
     QMap<quint32, Board> m_boards;
+    QString m_refusal;
     QSet<QString> m_overlaid;
     QSet<quint64> m_down;
     /** A page key that is one of its board's stop chord (the MaizeDMX's X9):

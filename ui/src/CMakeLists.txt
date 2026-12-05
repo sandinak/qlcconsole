@@ -238,6 +238,7 @@ add_library(${module_name}
     controlsurfacespanel.cpp controlsurfacespanel.h
     surfacesetupdialog.cpp surfacesetupdialog.h
     desksetuppanel.cpp desksetuppanel.h
+    consolejobsoffer.cpp consolejobsoffer.h
     controlsurfaceswindow.cpp controlsurfaceswindow.h
     controlsurfaceboards.cpp controlsurfaceboards.h
     deskchip.cpp deskchip.h
