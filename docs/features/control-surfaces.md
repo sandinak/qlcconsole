@@ -299,15 +299,23 @@ can check a desk against them.
    **GO** or **Back** can't also do something else in one cue, song or list:
    **Assign to Control…** refuses it, naming the GO (*Pad 1 is GO of Main
    everywhere. A control that GOes can't also do something else in one cue,
-   song or list: pick another control.*). A show that has both anyway (an
-   older build, a file edited by hand) keeps the GO: the other trigger is
-   kept, never fires, and **Who has it now** says so.
+   song or list: pick another control.*). That is any place inside the GO's
+   list (its cues, its songs, the list itself) or around it (its
+   production), and the GO's own place too: a GO never steps through with
+   anything. A cue of *another* list is not the GO's and shares the control
+   as any two places do. The Control Map table's **Works** refuses the same
+   move, naming the GO. A show that has both anyway (an older build, a file
+   edited by hand) keeps the GO: the other trigger is kept, never fires,
+   and **Who has it now** says so.
 12. **Shift and the stop's keys are the board's.** A board's **Shift** (the
    APC40 mkII's, the LPD8's Pad 1, the P1-M's Latch) and the keys of its
    stop chord (the P1-M's STOP + RECORD, the MaizeDMX's X10 + X9) can't take
    a trigger or the emergency stop: Assign to Control… says *That is the
    APC40 mkII's Shift: … Pick another key.* A trigger there would fire each
-   time you reach for Shift+STOP.
+   time you reach for Shift+STOP. The board's map greys every show job on
+   those keys (*… kept for Shift, no show job*). A show file that already has
+   a trigger there keeps it, but it never fires, its light is dark, and
+   **Who has it now** says why.
 
 After an emergency stop, one press of a GO button on a desk starts the list
 again. That is by design (rule 6); the pad needs two controls to come back,
@@ -1760,8 +1768,11 @@ this one can't run at all (a fader riding a layer or an effect). It is
 listed at the bottom of the Control Map table as *… from a newer version:
 kept, not used here*, never fires, and is saved back exactly as it came,
 so opening and saving the show here never loses it. **Remove** takes it
-out. Anything a newer version adds to a trigger this one does know is kept
-the same way.
+out. A trigger this version knows but with something a newer one added
+(*Ride="Level"*) is kept the same way and never fires: run as a plain
+trigger it would do the wrong thing. (The emergency stop always stays
+armed.) Its control stays its own: Assign to Control… refuses it until the
+kept trigger is removed.
 
 **Controls here.** The Show Tree's page of a cue, a song and a cue list
 has a **Controls here** line: each control that works there (*Key · F5 ·

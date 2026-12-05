@@ -147,6 +147,8 @@ private slots:
     void aHitInASongIsArmedOnlyInItsCues();
     void aFlashGroupJobKeepsItsPlace();
     void aListGoIsNeverShadowed();
+    void aTriggerOnABoardKeyIsKeptAndNeverFires();
+    void swappedSongsSwapTheirTriggers();
     void anUnknownTriggerIsSavedBack();
     void controlsHereNamesTheTriggersOfAPlace();
     // Phase F (CONTROL_SURFACES_EVAL §6): a cue list's Back, and what a

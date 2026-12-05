@@ -109,7 +109,12 @@ public:
          *  owner here (the desk's STOP, the PMJ's own keys are theirs).
          *  Never moved; refuses a show trigger and the stop: it is in the
          *  stop. */
-        StopChord
+        StopChord,
+        /** A trigger a newer build wrote that this one keeps but can't run
+         *  (ControlMap::keptTriggers(); index: which). Its control is still
+         *  its: never moved from here (Remove it in the Control Map table);
+         *  refuses a trigger and the stop. */
+        KeptTrigger
     };
 
     /** The encoder bank's parts that listen (its rings and lamps are
@@ -138,7 +143,7 @@ public:
         /* Which one: per kind */
         ControlMap::Target target;      //!< Trigger, EmergencyStop
         int part = -1;                  //!< Encoder: EncoderPart; SpeedMaster: its Control
-        int index = -1;                 //!< Encoder: slot; SpeedMaster: master; ChannelGroup: id; Pad: its role; Desk: DeskRecord::Role
+        int index = -1;                 //!< Encoder: slot; SpeedMaster: master; ChannelGroup: id; Pad: its role; Desk: DeskRecord::Role; KeptTrigger: which
         QPointer<QObject> widget;       //!< VCInput: the VCWidget
         quint8 inputId = 0;             //!< VCInput
         QSharedPointer<QLCInputSource> source;   //!< VCInput: the widget's source itself
@@ -286,7 +291,10 @@ public:
      *  computer's desk roles. */
     static bool deskOwner(Doc *doc, quint32 universe, quint32 channel, Owner *out);
     /** The board's own owner of @a channel of @a universe: its Shift key, or
-     *  a key of its stop chord (A4). False: neither. */
+     *  a key of its stop chord (A4; ControlMap::boardKeyOf(), the one rule
+     *  the engine disarms a file's trigger by). False: neither. Every path
+     *  that gives a control a show trigger or job asks this: Assign to
+     *  Control… (owners()), the surface map's jobs, a refusal's free button. */
     static bool boardKeyOwner(Doc *doc, quint32 universe, quint32 channel, Owner *out);
 
     /** What the show's listeners on @a universe do, in words, for a notice

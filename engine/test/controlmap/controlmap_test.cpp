@@ -4033,33 +4033,171 @@ void ControlMap_Test::aListGoIsNeverShadowed()
     tick(3);
     m_doc->setMode(Doc::Design);
 
-    // The rule itself, as Learn asks it.
+    // The rule itself, as Learn asks it: a place inside the GO's list, or around it.
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = ShowTree::invalidId();
+    st->cueList(listId, &prod);
+    const quint32 encore = st->addCueList(prod, "Encore");
+    const quint32 bows = st->addCue(encore, -1, "Bows");
     const ControlMap::Target scn = ControlMap::function(strobe->id());
-    QVERIFY(ControlMap::goShadows(go, ControlMap::everywhere(), scn, ControlMap::inCue(5)));
-    QVERIFY(ControlMap::goShadows(ControlMap::cueListBack(listId), ControlMap::everywhere(), ControlMap::hit(3),
-                                  ControlMap::inProduction(4)));
-    QVERIFY(ControlMap::goShadows(go, ControlMap::everywhere(), ControlMap::cueList(99), ControlMap::inList(99)));
+    QVERIFY(cm->goShadows(go, ControlMap::everywhere(), scn, ControlMap::inCue(cues.at(1))));
+    QVERIFY(cm->goShadows(go, ControlMap::everywhere(), scn, ControlMap::inList(listId)));
+    QVERIFY(cm->goShadows(ControlMap::cueListBack(listId), ControlMap::everywhere(), ControlMap::hit(3),
+                          ControlMap::inProduction(prod)));
+    // Another list's place is not the GO's: the two share the control (Q296).
+    QVERIFY(!cm->goShadows(go, ControlMap::everywhere(), scn, ControlMap::inCue(bows)));
+    QVERIFY(!cm->goShadows(go, ControlMap::everywhere(), ControlMap::cueList(encore), ControlMap::inList(encore)));
     // Wider than the GO: the GO has the control where its place is live.
-    QVERIFY(!ControlMap::goShadows(go, ControlMap::inList(listId), scn, ControlMap::everywhere()));
-    // Two lists' GOs, each at its own list: each where its own is live.
-    QVERIFY(!ControlMap::goShadows(go, ControlMap::inList(listId), ControlMap::cueList(99), ControlMap::inList(99)));
-    // No GO: places share a control (Q296). The same place: Learn's one job rule.
-    QVERIFY(!ControlMap::goShadows(scn, ControlMap::everywhere(), ControlMap::function(2), ControlMap::inCue(5)));
-    QVERIFY(!ControlMap::goShadows(go, ControlMap::everywhere(), scn, ControlMap::everywhere()));
+    QVERIFY(!cm->goShadows(go, ControlMap::inList(listId), scn, ControlMap::everywhere()));
+    // No GO: places share a control (Q296).
+    QVERIFY(!cm->goShadows(scn, ControlMap::everywhere(), ControlMap::function(2), ControlMap::inCue(cues.at(1))));
+    // The same place: a GO never steps through with anything.
+    QVERIFY(cm->goShadows(go, ControlMap::everywhere(), scn, ControlMap::everywhere()));
+
+    // Another list's cue on the GO's pad, from a file: not shadowed, it has
+    // the pad while that cue is live, and the Works column can't move it
+    // into the GO's list.
+    Scene *bowsStab = scene("Bows stab", 1);
+    cm->setBinding({ 0, kNote, ControlMap::function(bowsStab->id()), ControlMap::Toggle, ControlMap::inCue(bows) });
+    QVERIFY(cm->shadowReason(*cm->binding(ControlMap::function(bowsStab->id()))).isEmpty());
+    QCOMPARE(cm->goShadowed().count(), 1);
+    const QString moveWhy = cm->placeRefusal(ControlMap::function(bowsStab->id()), ControlMap::inCue(cues.at(2)));
+    QVERIFY2(moveWhy.contains("GO of Act 1 everywhere"), qPrintable(moveWhy));
+    QVERIFY2(!cm->setPlace(ControlMap::function(bowsStab->id()), ControlMap::inCue(cues.at(2))),
+             "the Works column moved a trigger under a list's GO");
+    QCOMPARE(cm->binding(ControlMap::function(bowsStab->id()))->place, ControlMap::inCue(bows));
+    QVERIFY(cm->setPlace(ControlMap::function(bowsStab->id()), ControlMap::inList(encore)));    // its own list: fine
+
+    // Step Through Them with a GO: never -- it replaces, as a plain Learn does.
+    const quint32 kOther = kNote + 2;
+    Scene *third = scene("Third", 2);
+    cm->setBinding({ 0, kOther, ControlMap::cueListBack(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, kOther, ControlMap::function(third->id()), ControlMap::Toggle }, true);
+    QCOMPARE(cm->bindingsOn(0, kOther).count(), 1);
+    QCOMPARE(cm->bindingsOn(0, kOther).first().target, ControlMap::function(third->id()));
 
     // Saved and read back: both there, the strobe still kept from the control.
     Doc *other = new Doc(this);
     QVERIFY(loadShow(other, saveShow(m_doc)));
-    QCOMPARE(other->controlMap()->bindingsOn(0, kNote).count(), 2);
+    QCOMPARE(other->controlMap()->bindingsOn(0, kNote).count(), 3);
     QCOMPARE(other->controlMap()->goShadowed().count(), 1);
     delete other;
+
+    // A file with a GO and a scene stepping through at one place: the GO keeps it.
+    const QByteArray stepping =
+        QString("<ControlMap><Trigger Universe=\"0\" Channel=\"9\" Target=\"CueList\" ID=\"%1\"/>"
+                "<Trigger Universe=\"0\" Channel=\"9\" Target=\"Function\" ID=\"%2\"/>"
+                "<Trigger Universe=\"0\" Channel=\"9\" Target=\"CueList\" ID=\"%3\"/></ControlMap>")
+            .arg(listId).arg(strobe->id()).arg(encore).toUtf8();
+    QXmlStreamReader r(stepping);
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(cm->loadXML(r));
+    QCOMPARE(cm->bindingsOn(0, 9).count(), 3);
+    QVERIFY(!cm->shadowReason(*cm->binding(scn)).isEmpty());
+    QVERIFY(cm->shadowReason(*cm->binding(go)).isEmpty());                          // the first GO keeps it
+    QVERIFY(!cm->shadowReason(*cm->binding(ControlMap::cueList(encore))).isEmpty());
+    QCOMPARE(cm->armedOn(0, 9).count(), 1);
+    QCOMPARE(cm->armedOn(0, 9).first().target, go);
+}
+
+/* A4: a show trigger on a board's Shift or a key of its stop chord, as a file
+   from before the refusal has it: kept, never armed (a press fires nothing,
+   its light is dark), said with why. The emergency stop is not touched. */
+void ControlMap_Test::aTriggerOnABoardKeyIsKeptAndNeverFires()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    ControlMap *cm = m_doc->controlMap();
+    auto patch = [&](const char *file) {
+        const QString path = QStringLiteral(QLC_INPUT_PROFILES_DIR "/") + QLatin1String(file);
+        QLCInputProfile *loaded = QLCInputProfile::loader(path);
+        if (loaded == nullptr)
+            return false;
+        const QString name = loaded->name();
+        if (iom->profile(name) == nullptr)
+            iom->addProfile(loaded);
+        else
+            delete loaded;
+        return iom->setInputPatch(0, m_stub->name(), QString(), 0, name);
+    };
+    Scene *a = scene("A", 0);
+    Scene *b = scene("B", 1);
+    QVERIFY(patch("Akai-APC40-mkII.qxi"));
+    QCOMPARE(cm->boardKeyOf(0, 226), ControlMap::ShiftKey);
+    QCOMPARE(cm->boardKeyOf(0, 200), ControlMap::NoBoardKey);
+    cm->setBinding({ 0, 226, ControlMap::function(a->id()), ControlMap::Toggle });    // the APC40 mkII's Shift
+    cm->setBinding({ 0, 200, ControlMap::function(b->id()), ControlMap::Toggle });
+    const ControlMap::Binding onShift = *cm->binding(ControlMap::function(a->id()));
+    const QString why = cm->boardKeyReason(onShift);
+    QVERIFY2(why.contains("Shift") && why.contains("never fires"), qPrintable(why));
+    QVERIFY(cm->boardKeyReason(*cm->binding(ControlMap::function(b->id()))).isEmpty());
+    QCOMPARE(cm->boardKeyBlocked().count(), 1);
+    m_doc->setMode(Doc::Operate);
+    send(226, 127); send(226, 0); tick(2);
+    QVERIFY2(!a->isRunning(), "a trigger on the Shift key fired");
+    QCOMPARE(cm->lamp(onShift), ControlMap::LampOff);
+    send(200, 127); send(200, 0); tick(2);
+    QVERIFY(b->isRunning());
+    b->stop(FunctionParent::master());
+    tick(2);
+    m_doc->setMode(Doc::Design);
+    // Saved and loaded: kept, still never armed.
+    Doc *other = new Doc(this);
+    QVERIFY(loadShow(other, saveShow(m_doc)));
+    QVERIFY(other->controlMap()->binding(ControlMap::function(a->id())) != nullptr);
+    delete other;
+
+    // The MaizeDMX's stop chord (X10 + X9): a trigger on X9 is kept, never fires.
+    cm->removeAll();
+    QVERIFY(patch("MaizeDMX-Playback-Controller.qxi"));
+    QCOMPARE(cm->boardKeyOf(0, 172), ControlMap::ChordKey);
+    QCOMPARE(cm->boardKeyOf(0, 157), ControlMap::ChordKey);
+    cm->setBinding({ 0, 172, ControlMap::function(a->id()), ControlMap::Toggle });
+    QVERIFY2(cm->boardKeyReason(*cm->binding(ControlMap::function(a->id()))).contains("X10 + X9"),
+             qPrintable(cm->boardKeyReason(*cm->binding(ControlMap::function(a->id())))));
+    QVERIFY(cm->armedOn(0, 172).isEmpty());
+    // The show's own stop on a chord key is the chord's rule, not this one.
+    cm->setBinding({ 0, 157, ControlMap::emergencyStop(), ControlMap::Toggle });
+    QVERIFY(cm->boardKeyReason(*cm->binding(ControlMap::emergencyStop())).isEmpty());
+}
+
+/* Two songs swapped (renumbered in one step, e.g. a batch) on one control:
+   their triggers swap with them, as a set -- each one's new place was the
+   other's old one. (Moved one by one, each was "taken" by the other.) */
+void ControlMap_Test::swappedSongsSwapTheirTriggers()
+{
+    QList<quint32> cues;
+    const quint32 listId = songList(&cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    Scene *two = scene("Song 2's", 0);
+    Scene *three = scene("Song 3's", 1);
+    cm->setBinding({ 0, kNote, ControlMap::function(two->id()), ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    cm->setBinding({ 0, kNote, ControlMap::function(three->id()), ControlMap::Toggle, ControlMap::inSong(listId, "3") });
+    auto renumber = [st](quint32 cueId, const QString &number) {
+        ShowTree::Cue c = *st->cue(cueId);
+        c.number = number;
+        return st->setCue(c);
+    };
+    st->beginBatch("Swap songs");
+    QVERIFY(renumber(cues.at(2), "9.0.1"));
+    QVERIFY(renumber(cues.at(3), "9.0.2"));
+    QVERIFY(renumber(cues.at(4), "2.0.1"));
+    QVERIFY(renumber(cues.at(2), "3.0.1"));
+    QVERIFY(renumber(cues.at(3), "3.0.2"));
+    st->endBatch(true);
+    QCoreApplication::processEvents();
+    QCOMPARE(cm->binding(ControlMap::function(two->id()))->place, ControlMap::inSong(listId, "3"));
+    QCOMPARE(cm->binding(ControlMap::function(three->id()))->place, ControlMap::inSong(listId, "2"));
+    QVERIFY(st->undo());
+    QCOMPARE(cm->binding(ControlMap::function(two->id()))->place, ControlMap::inSong(listId, "2"));
+    QCOMPARE(cm->binding(ControlMap::function(three->id()))->place, ControlMap::inSong(listId, "3"));
 }
 
 /* A6: a trigger a newer build wrote, whose target this build does not
    know (a Part B ride), is kept as it came -- every attribute, in order --
-   never armed, and saved back byte for byte; an attribute of a known
-   trigger this build does not read is kept too. (It was dropped on load
-   and gone on the next save.) */
+   never armed, and saved back byte for byte; so is a known target that
+   carries an attribute this build does not read (it would be run as a plain
+   trigger, doing the wrong thing). The emergency stop stays armed. */
 void ControlMap_Test::anUnknownTriggerIsSavedBack()
 {
     Scene *a = scene("A", 0);
@@ -4072,25 +4210,40 @@ void ControlMap_Test::anUnknownTriggerIsSavedBack()
     QXmlStreamReader r(xml);
     QVERIFY(r.readNextStartElement());
     QVERIFY(cm->loadXML(r));
-    QCOMPARE(cm->count(), 1);
-    QCOMPARE(cm->keptTriggers().count(), 1);
+    QCOMPARE(cm->count(), 0);
+    QCOMPARE(cm->keptTriggers().count(), 2);
     QVERIFY2(cm->keptTriggers().first().target.contains("EffectParam"), qPrintable(cm->keptTriggers().first().target));
+    QVERIFY(cm->keptTriggers().at(1).hasControl);
+    QCOMPARE(cm->keptTriggers().at(1).channel, kNote);
     QVERIFY(cm->bindingsOn(0, 51).isEmpty());               // never armed: nothing listens there
-    QCOMPARE(cm->binding(ControlMap::function(a->id()))->extra.count(), 1);
+    QVERIFY(cm->binding(ControlMap::function(a->id())) == nullptr);
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick(2);
+    QVERIFY2(!a->isRunning(), "a trigger with a newer build's attribute ran as a plain one");
+    m_doc->setMode(Doc::Design);
 
     const QByteArray saved = saveShow(m_doc);
     QVERIFY2(saved.contains(unknown.toUtf8()), saved.constData());
-    QVERIFY2(saved.contains(QString("ID=\"%1\" Ride=\"Level\"").arg(a->id()).toUtf8()), saved.constData());
+    QVERIFY2(saved.contains(known.toUtf8()), saved.constData());
     // Opened and saved again on this build: still there, byte for byte.
     Doc *other = new Doc(this);
     QVERIFY(loadShow(other, saved));
-    QCOMPARE(other->controlMap()->keptTriggers().count(), 1);
+    QCOMPARE(other->controlMap()->keptTriggers().count(), 2);
     QVERIFY(saveShow(other).contains(unknown.toUtf8()));
+    QVERIFY(saveShow(other).contains(known.toUtf8()));
     delete other;
     // Removed from the table: gone.
     QVERIFY(cm->removeKeptTrigger(0));
+    QVERIFY(cm->removeKeptTrigger(0));
     QVERIFY(!cm->removeKeptTrigger(0));
     QVERIFY(!saveShow(m_doc).contains("EffectParam"));
+    // The emergency stop with a newer build's attribute: still the stop, armed.
+    QXmlStreamReader rs(QByteArray("<ControlMap><Trigger Universe=\"0\" Channel=\"40\" Target=\"EmergencyStop\" "
+                                   "Guard=\"Twice\"/></ControlMap>"));
+    QVERIFY(rs.readNextStartElement());
+    QVERIFY(cm->loadXML(rs));
+    QVERIFY(cm->binding(ControlMap::emergencyStop()) != nullptr);
+    QVERIFY(cm->keptTriggers().isEmpty());
     // A show whose only trigger is a kept one still saves it.
     cm->removeAll();
     QXmlStreamReader r2(("<ControlMap>" + unknown + "</ControlMap>").toUtf8());

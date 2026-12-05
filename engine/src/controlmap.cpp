@@ -244,6 +244,15 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
         b.place = Place();
     if (b.place.scope != SectionPlace && b.place.scope != NewerPlace)
         b.place.song.clear();
+    /* A show list's GO or Back never steps through with anything (Q423):
+       asked to, it replaces what is at its place, as a plain Learn does. */
+    if (stepThrough)
+        for (int i : m_byControl.value(key(b.universe, b.channel)))
+        {
+            const Binding &e = m_bindings.at(i);
+            if (e.target != b.target && e.place == b.place && (isGoOrBack(e.target.type) || isGoOrBack(b.target.type)))
+                stepThrough = false;
+        }
     if (m_bindings.contains(b))
         return;         // already so
     // Set by hand: what fixPlaces() said about its old place is over.
@@ -305,6 +314,9 @@ bool ControlMap::setPlace(const Target &target, const Place &place)
     // Another trigger on this control at that place: refused, never
     // replaced (Learn refuses it too, Q296/Q297). isPlaceTaken() says so.
     if (isPlaceTaken(*b, place))
+        return false;
+    // A show list's GO on the control would be shadowed (Q423): placeRefusal() names it.
+    if (!placeRefusal(target, place).isEmpty())
         return false;
     Binding moved = *b;
     moved.place = place;
@@ -2092,6 +2104,9 @@ bool ControlMap::holdsControl(const Binding &b) const
     // A show list's GO on the control: never shadowed (Q423), this one is kept and disarmed.
     if (!shadowReason(b).isEmpty())
         return false;
+    // The board's Shift or a stop-chord key (A4): kept, never armed.
+    if (!boardKeyReason(b).isEmpty())
+        return false;
     // A hit only while it may fire itself: learned at a place wider than
     // its own, it does not take the control from a wider trigger that would.
     return b.target.type != HitTarget || surfaceMayFire(b.target);
@@ -2119,23 +2134,51 @@ QString ControlMap::deskBlockReason(const Binding &b) const
     return QString();
 }
 
-bool ControlMap::goShadows(const Target &go, const Place &goPlace, const Target &other, const Place &otherPlace)
+bool ControlMap::goShadows(const Target &go, const Place &goPlace, const Target &other, const Place &otherPlace) const
 {
     if (!isGoOrBack(go.type) || go == other || other.type == EmergencyStopTarget)
         return false;
     // Never armed, so never in the way (and never kept from a control).
     if (goPlace.scope == NewerPlace || otherPlace.scope == NewerPlace)
         return false;
-    // The same place: Learn's one-job rule, or Step Through Them, chosen.
+    // The same place: a GO never steps through with anything.
     if (goPlace == otherPlace)
-        return false;
+        return true;
     const int g = placeRank(goPlace.scope);
     const int o = placeRank(otherPlace.scope);
     // Wider than the GO: the GO has the control where its place is live.
     if (o < g)
         return false;
-    // Two GOs at one rank (two lists' own places): each where its own is live.
+    /* Only a place that can be live while the GO's list plays: inside it
+       (its cues, songs, the list) or around it (its production). Another
+       list's place shares the control as any two places do (Q296). */
+    const Place list = inList(go.id);
+    if (!placeExists(list) || !(isPlaceWithin(otherPlace, list) || isPlaceWithin(list, otherPlace)))
+        return false;
+    // Two GOs at one rank: each where its own is live.
     return !(o == g && isGoOrBack(other.type));
+}
+
+QString ControlMap::placeRefusal(const Target &target, const Place &place) const
+{
+    const Binding *b = binding(target);
+    if (b == nullptr)
+        return QString();
+    for (int i : m_byControl.value(key(b->universe, b->channel)))
+    {
+        const Binding &e = m_bindings.at(i);
+        if (e.target == target)
+            continue;
+        if (goShadows(e.target, e.place, target, place))
+            return goRuleText(e);
+        if (goShadows(target, place, e.target, e.place))
+        {
+            Binding moved = *b;
+            moved.place = place;
+            return goRuleText(moved);
+        }
+    }
+    return QString();
 }
 
 QString ControlMap::goRuleText(const Binding &go) const
@@ -2152,13 +2195,99 @@ QString ControlMap::shadowReason(const Binding &b) const
 {
     if (b.target.type == EmergencyStopTarget)
         return QString();
-    for (int i : m_byControl.value(key(b.universe, b.channel)))
+    const QList<int> on = m_byControl.value(key(b.universe, b.channel));
+    int self = -1;
+    for (int i : on)
+        if (m_bindings.at(i).target == b.target)
+            self = i;
+    for (int i : on)
     {
         const Binding &g = m_bindings.at(i);
-        if (goShadows(g.target, g.place, b.target, b.place))
-            return goRuleText(g);
+        if (!goShadows(g.target, g.place, b.target, b.place))
+            continue;
+        // Two GOs or Backs at one place: the first in the table keeps the control.
+        if (isGoOrBack(b.target.type) && g.place == b.place && self >= 0 && self < i)
+            continue;
+        return goRuleText(g);
     }
     return QString();
+}
+
+ControlMap::BoardKey ControlMap::boardKeyOf(quint32 universe, quint32 channel, QString *board, QString *words) const
+{
+    if (universe == KeyboardUniverse)
+        return NoBoardKey;
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    if (ip == nullptr || ip->profileName().isEmpty())
+        return NoBoardKey;
+    // What each profile's layout says, read once (a map draws a whole board at a time).
+    struct Keys
+    {
+        quint32 shift = 0xFFFFFFFF;
+        QList<quint32> chord;
+        QString name;
+        QString words;
+    };
+    static QHash<QString, Keys> cache;
+    auto it = cache.constFind(ip->profileName());
+    if (it == cache.constEnd())
+    {
+        const SurfaceLayout l = SurfaceLayout::forProfile(ip->profileName());
+        Keys k;
+        if (l.isValid())
+        {
+            k.shift = l.shiftChannel();
+            if (l.stopChord().size() == 2)
+                k.chord = l.stopChord();
+            k.name = l.name();
+            k.words = l.guardedStopWords();
+        }
+        it = cache.insert(ip->profileName(), k);
+    }
+    if (board != nullptr)
+        *board = it->name;
+    if (words != nullptr)
+        *words = it->words;
+    if (it->shift != 0xFFFFFFFF && channel == it->shift)
+        return ShiftKey;
+    if (it->chord.contains(channel))
+        return ChordKey;
+    return NoBoardKey;
+}
+
+QString ControlMap::boardKeyReason(const Binding &b) const
+{
+    if (isKey(b) || b.target.type == EmergencyStopTarget || b.desk)
+        return QString();
+    QString board, words;
+    switch (boardKeyOf(b.universe, b.channel, &board, &words))
+    {
+        case ShiftKey:
+            return tr("%1 is the %2's Shift: it is held with STOP, GO and the Shift+ jobs, so a trigger there "
+                      "never fires. Learn it on another key.").arg(controlName(b.universe, b.channel), board);
+        case ChordKey:
+            return words.isEmpty()
+                ? tr("%1 is part of the %2's stop: a trigger there never fires. Learn it on another key.")
+                      .arg(controlName(b.universe, b.channel), board)
+                : tr("%1 is part of the %2's stop (%3 together): a trigger there never fires. Learn it on "
+                     "another key.").arg(controlName(b.universe, b.channel), board, words);
+        case NoBoardKey:
+            break;
+    }
+    return QString();
+}
+
+QList<QPair<ControlMap::Binding, QString>> ControlMap::boardKeyBlocked() const
+{
+    QList<QPair<Binding, QString>> out;
+    for (const Binding &b : m_bindings)
+    {
+        const QString why = boardKeyReason(b);
+        if (!why.isEmpty())
+            out << qMakePair(b, why);
+    }
+    return out;
 }
 
 QList<QPair<ControlMap::Binding, QString>> ControlMap::goShadowed() const
@@ -2572,8 +2701,47 @@ void ControlMap::fixPlaces()
     bool moved = false;
     QList<QPair<quint32, quint32>> controls;
     auto usable = [this](const Binding &b, const Place &place) { return isPlaceUsable(b, place); };
+    /* Songs renumbered (Q422): a song's first cue is in another key now. Not
+       a place gone -- the same song: its triggers go with it, as its name
+       does (ShowTreeController::rekeySections()). All of them as one set,
+       so two songs swapped on one control swap their triggers too; a move
+       onto a place another trigger on the control still has afterwards is
+       held. */
+    QHash<int, Place> songMoves;
+    for (int i = 0; st != nullptr && i < m_bindings.count(); ++i)
+    {
+        const Binding &b = m_bindings.at(i);
+        if (b.place.scope != SectionPlace)
+            continue;
+        const PlaceHome was = m_placeHomes.value(placeKey(b.place));
+        const bool sameScheme = was.numbering == int(st->listNumbering(b.place.id));
+        const Place now = was.headCue == 0xFFFFFFFF || !sameScheme ? Place() : songOfCue(was.headCue);
+        if (now.scope == SectionPlace && now.id == b.place.id && now.song != b.place.song)
+            songMoves.insert(i, now);
+    }
+    QSet<int> followed;
+    for (auto it = songMoves.constBegin(); it != songMoves.constEnd(); ++it)
+    {
+        const Binding &b = m_bindings.at(it.key());
+        bool taken = false;
+        for (int j : m_byControl.value(key(b.universe, b.channel)))
+            if (j != it.key() && songMoves.value(j, m_bindings.at(j).place) == it.value())
+                taken = true;
+        if (!taken)
+            followed.insert(it.key());
+    }
+    for (int i : std::as_const(followed))
+    {
+        Binding &b = m_bindings[i];
+        b.place = songMoves.value(i);
+        m_widened.remove(targetKey(b.target));
+        moved = true;
+        controls << qMakePair(b.universe, b.channel);
+    }
     for (int i = 0; i < m_bindings.count(); ++i)
     {
+        if (followed.contains(i))
+            continue;
         Binding &b = m_bindings[i];
         // Widened, and its place is back (an Undo of the delete): back there.
         auto w = m_widened.find(targetKey(b.target));
@@ -2584,24 +2752,6 @@ void ControlMap::fixPlaces()
             moved = true;
             controls << qMakePair(b.universe, b.channel);
             continue;
-        }
-        /* Its song renumbered (Q422): the song's first cue is in another key
-           now. Not a place gone -- the same song: its triggers go with it,
-           as its name does (ShowTreeController::rekeySections()). */
-        if (b.place.scope == SectionPlace && st != nullptr)
-        {
-            const PlaceHome was = m_placeHomes.value(placeKey(b.place));
-            const bool sameScheme = was.numbering == int(st->listNumbering(b.place.id));
-            const Place now = was.headCue == 0xFFFFFFFF || !sameScheme ? Place() : songOfCue(was.headCue);
-            if (now.scope == SectionPlace && now.id == b.place.id && now.song != b.place.song
-                && !isPlaceTaken(b, now))
-            {
-                b.place = now;
-                m_widened.remove(targetKey(b.target));
-                moved = true;
-                controls << qMakePair(b.universe, b.channel);
-                continue;
-            }
         }
         if (b.place.scope == Everywhere || b.place.scope == NewerPlace || usable(b, b.place))
             continue;
@@ -3128,6 +3278,8 @@ ControlMap::Lamp ControlMap::lamp(const Binding &b) const
         return stopped ? LampStopped : LampStandby;
     if (!targetExists(b.target))
         return LampOff;         // the thing it fired is gone
+    if (!boardKeyReason(b).isEmpty())
+        return LampOff;         // on the board's Shift or a stop-chord key: it never fires
     // A board job's light is its own state's (Q355), read from where it lives.
     // A Flash at a place (Q424) is dark where it is not armed, unless held.
     if (isJobType(b.target.type))
@@ -3754,9 +3906,6 @@ bool ControlMap::saveXML(QXmlStreamWriter *doc) const
             if (b.place.scope == SectionPlace)
                 doc->writeAttribute(KXMLScopeKey, b.place.song);
         }
-        // What a newer build wrote that this one does not read: back as it came.
-        for (const QPair<QString, QString> &a : b.extra)
-            doc->writeAttribute(a.first, a.second);
         doc->writeEndElement();
     }
     // Triggers whose target this build does not know: back as they came (A6).
@@ -3952,12 +4101,12 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
                     b.place.song = attrs.value(KXMLScopeKey).toString();
             }
         }
-        // Every attribute this build does not read, kept for the build that wrote it.
+        // An attribute this build does not read: a newer build's meaning it can't run.
         static const QStringList known = { KXMLUniverse, KXMLChannel, KXMLKey, KXMLTarget, KXMLID, KXMLMode,
                                            KXMLScope, KXMLScopeOf, KXMLScopeKey };
+        bool unknownAttribute = false;
         for (const QXmlStreamAttribute &a : attrs)
-            if (!known.contains(a.qualifiedName().toString()))
-                b.extra << qMakePair(a.qualifiedName().toString(), a.value().toString());
+            unknownAttribute = unknownAttribute || !known.contains(a.qualifiedName().toString());
         root.skipCurrentElement();
         if (b.target.type == EmergencyStopTarget)
         {
@@ -3972,17 +4121,26 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
                 b.mode = modesFor(b.target.type).first();
         }
         /* A target a newer build knows and this one doesn't (a ride, a job of
-           Part B): kept as it came, never armed, saved back (A6) -- dropped
+           Part B), or a known one with something this build does not read
+           (Ride="Level": run as a plain trigger it would do the wrong
+           thing): kept as it came, never armed, saved back (A6) -- dropped
            here, a show opened and saved on this build would lose it. */
-        if (!okT && attrs.hasAttribute(KXMLTarget))
+        /* (Never the emergency stop: it stays armed whatever a newer build
+           added to it -- a stop that does not fire is the worse failure.) */
+        if ((!okT && attrs.hasAttribute(KXMLTarget))
+            || (okT && unknownAttribute && b.target.type != EmergencyStopTarget))
         {
             KeptTrigger kt;
             for (const QXmlStreamAttribute &a : attrs)
                 kt.attributes << qMakePair(a.qualifiedName().toString(), a.value().toString());
+            kt.hasControl = okU && okC;
+            kt.universe = b.universe;
+            kt.channel = b.channel;
             kt.control = okU && okC ? controlName(b.universe, b.channel) : attrs.value(KXMLKey).toString();
-            kt.target = attrs.hasAttribute(KXMLID) ? tr("%1 %2").arg(attrs.value(KXMLTarget).toString(),
-                                                                       attrs.value(KXMLID).toString())
-                                                   : attrs.value(KXMLTarget).toString();
+            kt.target = okT && okI ? targetName(b.target)
+                        : attrs.hasAttribute(KXMLID) ? tr("%1 %2").arg(attrs.value(KXMLTarget).toString(),
+                                                                         attrs.value(KXMLID).toString())
+                                                     : attrs.value(KXMLTarget).toString();
             m_kept << kt;
             continue;
         }

@@ -32,6 +32,8 @@
 #include <QLabel>
 #include <QColor>
 #include <QTimer>
+#include <QToolTip>
+#include <QCursor>
 #include <algorithm>
 #include <functional>
 
@@ -249,8 +251,17 @@ void ControlMapPanel::refresh()
             const ControlMap::Place to = scope == ControlMap::SectionPlace
                                              ? ControlMap::inSong(v.at(1).toUInt(), v.value(2).toString())
                                              : ControlMap::Place{ scope, v.at(1).toUInt(), QString(), QString() };
+            // A show list's GO would be shadowed there (Q423): refused, naming the GO.
+            const QString why = m_doc->controlMap()->placeRefusal(target, to);
             if (!m_doc->controlMap()->setPlace(target, to))
+            {
+                if (!why.isEmpty())
+                {
+                    m_last->setText(why);
+                    QToolTip::showText(QCursor::pos(), why, place);
+                }
                 QTimer::singleShot(0, this, &ControlMapPanel::refresh);     // refused: back to where it is
+            }
         });
         m_table->setCellWidget(r, PlaceCol, place);
 

@@ -88,6 +88,8 @@ private slots:
     void aHitDroppedOnASongLivesInIt();
     void controlsHereNamesEachTrigger();
     void theTableListsAKeptTrigger();
+    void theWorksColumnNeverShadowsAGo();
+    void aKeptTriggersControlIsTaken();
     void aSteppingTriggerReopensAndSavesOnItsOwnControl();
     void moveItHereLetsGoOfASubControlsOwnInput();
     void theTableAndTheHubShowEachPlace();

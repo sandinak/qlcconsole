@@ -292,10 +292,6 @@ public:
          *  this map lights it (deskLamps()): never in bindings(), never
          *  saved, never compared. */
         bool desk = false;
-        /** The attributes of its <Trigger> this build does not read (a newer
-         *  build's), in order: saved back as they came, never compared. A
-         *  binding set anew (Learn) has none. */
-        QList<QPair<QString, QString>> extra;
 
         bool operator==(const Binding &o) const
         {
@@ -430,13 +426,20 @@ public:
     /** Drops every binding (each light off), and the kept triggers. */
     void removeAll();
 
-    /** A trigger a newer build wrote whose target this build does not know
-     *  (a ride, a job of Part B): kept as it came -- every attribute, in
-     *  order -- never armed, saved back (docs/design/CONTROL_MAP_PLACES.md
-     *  A6), so a show opened and saved here keeps it for that build. */
+    /** A trigger a newer build wrote that this build can't run as it was
+     *  written -- a target it does not know (a ride, a job of Part B), or
+     *  an attribute it does not read on one it knows (Ride="Level"): kept
+     *  as it came, every attribute in order, never armed, saved back
+     *  (docs/design/CONTROL_MAP_PLACES.md A6), so a show opened and saved
+     *  here keeps it for that build. Its control is still taken: nothing
+     *  else is learned on it while it is there (ControlOwners). */
     struct KeptTrigger
     {
         QList<QPair<QString, QString>> attributes;
+        /** Its control (hasControl false: none this build can read). */
+        bool hasControl = false;
+        quint32 universe = 0xFFFFFFFF;
+        quint32 channel = 0xFFFFFFFF;
         /** Its control and target in words, for the Control Map's table. */
         QString control;
         QString target;
@@ -627,17 +630,43 @@ public:
 
     /** Why @a b is kept but never armed because a show list's GO or Back
      *  holds its control (Q423 A): "Pad 1 is GO of Main everywhere, ...";
-     *  empty when it is not. A GO or Back at a place no narrower is never
-     *  shadowed by it (goShadows()). */
+     *  empty when it is not (goShadows()). Two GOs or Backs at one place
+     *  (stepping through, from a file): the first in the table keeps it. */
     QString shadowReason(const Binding &b) const;
     /** Every binding a GO keeps from its control, with why (Who has it now). */
     QList<QPair<Binding, QString>> goShadowed() const;
     /** Whether a GO or Back @a go (isGoOrBack()) at @a goPlace on a control
-     *  would be shadowed by @a other at @a otherPlace on the same control:
-     *  a place not wider than the GO's (placeRank()), another place than
-     *  its, and not itself a GO or Back at the same rank. The one rule
-     *  Learn refuses by and a file's pair is disarmed by. */
-    static bool goShadows(const Target &go, const Place &goPlace, const Target &other, const Place &otherPlace);
+     *  would be shadowed by @a other at @a otherPlace on the same control.
+     *  At the same place, always: a GO never steps through with anything.
+     *  Elsewhere, when @a otherPlace is not wider than the GO's
+     *  (placeRank()) and can be live while the GO's list plays -- inside
+     *  that list (its cues, its songs, the list) or around it (its
+     *  production) -- and is not itself a GO or Back at the same rank. A
+     *  place in another list is not the GO's: the two share the control
+     *  as any two places do (Q296). The one rule Learn, the table's Works
+     *  and a file's pair are held to. */
+    bool goShadows(const Target &go, const Place &goPlace, const Target &other, const Place &otherPlace) const;
+    /** Why trigger @a target may not move to @a place (empty: it may): a
+     *  show list's GO on its control would be shadowed, or the trigger is
+     *  a GO that would shadow another there. Named as Learn names it. */
+    QString placeRefusal(const Target &target, const Place &place) const;
+
+    /** A board's own keys a show trigger never has (ctlmap-3 A4): its
+     *  Shift, held with STOP, GO and the Shift+ jobs, and the keys of its
+     *  stop chord (the P1-M's STOP + RECORD, the MaizeDMX's X10 + X9, the
+     *  PMJ's Seq + O). */
+    enum BoardKey { NoBoardKey, ShiftKey, ChordKey };
+    /** Which of the board's own keys @a channel of @a universe is, by the
+     *  layout of the board patched there (each profile's read once);
+     *  @a board its name, @a words the chord's own words ("X10 + X9"). */
+    BoardKey boardKeyOf(quint32 universe, quint32 channel, QString *board = nullptr, QString *words = nullptr) const;
+    /** Why @a b never fires (it is kept, and said under Who has it now): it
+     *  is a show trigger on its board's Shift or a stop-chord key -- a show
+     *  file from before the refusal, or a hand edit. Empty for the
+     *  emergency stop (the chord is the stop's own rule), a key and the rest. */
+    QString boardKeyReason(const Binding &b) const;
+    /** Every binding a board key keeps from firing, with why. */
+    QList<QPair<Binding, QString>> boardKeyBlocked() const;
     /** The rule in words, for a refusal: "%1 is GO of Main everywhere. A
      *  control that GOes can't also do something else in one cue, song or
      *  list: pick another control." */

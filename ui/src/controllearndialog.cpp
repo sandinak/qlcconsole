@@ -866,12 +866,12 @@ void ControlLearnDialog::checkOwners()
        per press (Q303). Not on a fader, and never beside the stop. */
     const bool button = m_universe == ControlMap::KeyboardUniverse
                         || m_doc->controlMap()->isButtonControl(m_universe, m_channel);
-    /* Only triggers at this very place step through: one at another place
-       collides only when a show list's GO is one of them (Q423), and a GO
-       is never shadowed, not even every other press. */
-    bool samePlace = true;
+    /* Only triggers at this very place step through, and never a show
+       list's GO or Back (Q423): a GO shares its control with nothing, not
+       even every other press. */
+    bool samePlace = !ControlMap::isGoOrBack(m_target.type);
     for (const ControlOwners::Owner &o : others)
-        samePlace = samePlace && o.place == place();
+        samePlace = samePlace && o.place == place() && !ControlMap::isGoOrBack(o.target.type);
     m_collision->setStepThrough(m_target.type != ControlMap::EmergencyStopTarget && button
                                 && ControlOwners::allTriggers(others) && samePlace);
     m_ok->setEnabled(hasControl() && !m_collision->isRefusing());

@@ -125,6 +125,7 @@ private slots:
      *  the Shift+ ones said so), a fader job takes a fader, one job per
      *  control, and Undo puts a moved job back. */
     void theBoardJobsAreInThePicker();
+    void showJobsAreGreyAndRefusedOnShiftAndChordKeys();
     /** A board with no Shift: Fade and stop and Clear are not given; one
      *  from a file is dark and its press refused, said. Blackout is given
      *  (Q369: the Blackout key guard's hold, not Shift). */

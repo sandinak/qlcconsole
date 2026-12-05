@@ -1736,6 +1736,36 @@ void ControlMapUi_Test::aNarrowerTriggerOnAGoIsRefused()
         QVERIFY(!box->offersStepThrough());
         d.reject();
     }
+    // The same place as the GO: refused too, and never Step Through Them (a GO shares its key with nothing).
+    const quint32 f8 = ControlMap::keyChannel(Qt::Key_F8, Qt::NoModifier);
+    cm->setBinding({ ControlMap::KeyboardUniverse, f8, ControlMap::cueListBack(list), ControlMap::Toggle });
+    Scene *wash = scene("Wash");
+    {
+        ControlLearnDialog d(m_doc, ControlMap::function(wash->id()));
+        d.show();
+        QVERIFY(d.learnKey(Qt::Key_F8, Qt::NoModifier));
+        ControlCollisionBox *box = d.findChild<ControlCollisionBox *>();
+        QVERIFY(box->isRefusing());
+        QVERIFY2(!box->offersStepThrough(), "Step Through Them offered with a list's Back");
+        d.reject();
+    }
+    // Another list's cue on the GO's key: not this GO's list -- it shares the key (Q296).
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(list, &prod);
+    const quint32 encore = st->addCueList(prod, "Encore");
+    const quint32 bows = st->addCue(encore, -1, "Bows");
+    cm->setBinding({ ControlMap::KeyboardUniverse, f6, ControlMap::cueList(list), ControlMap::Toggle });
+    {
+        ControlLearnDialog d(m_doc, ControlMap::function(wash->id()), nullptr, ControlMap::inCue(bows));
+        d.show();
+        QVERIFY(d.learnKey(Qt::Key_F6, Qt::NoModifier));
+        ControlCollisionBox *box = d.findChild<ControlCollisionBox *>();
+        QVERIFY2(!box->isRefusing(), qPrintable(box->text()));
+        d.reject();
+    }
+    cm->removeBinding(ControlMap::cueList(list));
+    cm->removeBinding(ControlMap::cueListBack(list));
     // A file that has both: kept, the hub's Who has it now says so.
     cm->setBinding({ ControlMap::KeyboardUniverse, f7, ControlMap::cueList(list), ControlMap::Toggle });
     QCOMPARE(cm->bindingsOn(ControlMap::KeyboardUniverse, f7).count(), 2);
@@ -2022,6 +2052,69 @@ void ControlMapUi_Test::theTableListsAKeptTrigger()
     QVERIFY(cm->keptTriggers().isEmpty());
     QCOMPARE(cm->count(), 1);
     QCOMPARE(t->rowCount(), 1);
+}
+
+/* Q423 (safety review 3): the Control Map table's Works may not move a
+   trigger to where it would shadow a show list's GO on its control:
+   refused, naming the GO, the trigger left where it was. */
+void ControlMapUi_Test::theWorksColumnNeverShadowsAGo()
+{
+    QList<quint32> cues;
+    const quint32 list = placesShow(m_doc, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(list, &prod);
+    const quint32 encore = st->addCueList(prod, "Encore");
+    const quint32 bows = st->addCue(encore, -1, "Bows");
+    Scene *stab = scene("Stab");
+    ControlMap *cm = m_doc->controlMap();
+    cm->setRunTabList(list);
+    cm->setBinding({ 0, 60, ControlMap::cueList(list), ControlMap::Toggle });
+    cm->setBinding({ 0, 60, ControlMap::function(stab->id()), ControlMap::Toggle, ControlMap::inCue(bows) });
+    QVERIFY(cm->goShadowed().isEmpty());
+    ControlMapPanel panel(m_doc);
+    int row = -1;
+    for (int r = 0; r < panel.table()->rowCount(); ++r)
+        if (panel.table()->item(r, 1)->text().contains("Stab"))
+            row = r;
+    QVERIFY(row >= 0);
+    QComboBox *place = qobject_cast<QComboBox *>(panel.table()->cellWidget(row, 2));
+    QVERIFY(place != nullptr);
+    const int intoAct = place->findText("In cue list Act 1");
+    QVERIFY2(intoAct >= 0, "the GO's own list is not offered");
+    place->setCurrentIndex(intoAct);
+    emit place->activated(intoAct);
+    QCOMPARE(cm->binding(ControlMap::function(stab->id()))->place, ControlMap::inCue(bows));
+    const QString said = panel.findChild<QLabel *>("controlMapLast")->text();
+    QVERIFY2(said.contains("GO of Act 1") && said.contains("A control that GOes"), qPrintable(said));
+}
+
+/* A6 (safety review 8): a trigger a newer build wrote keeps its control:
+   Learn refuses it there (it can't be moved from here), and a refusal's
+   free-button offer passes over it. */
+void ControlMapUi_Test::aKeptTriggersControlIsTaken()
+{
+    Scene *a = scene("Warm");
+    ControlMap *cm = m_doc->controlMap();
+    const QByteArray xml = QByteArray("<ControlMap><Trigger Key=\"F9\" Target=\"LayerLevel\" ID=\"907\" "
+                                      "Scope=\"Layer\" ScopeOf=\"907\"/></ControlMap>");
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(cm->loadXML(r));
+    QCOMPARE(cm->keptTriggers().count(), 1);
+    const quint32 f9 = ControlMap::keyChannel(Qt::Key_F9, Qt::NoModifier);
+    const QList<ControlOwners::Owner> owners = ControlOwners::owners(m_doc, ControlMap::KeyboardUniverse, f9);
+    QCOMPARE(owners.count(), 1);
+    QCOMPARE(owners.first().kind, ControlOwners::KeptTrigger);
+    QVERIFY(!owners.first().movable);
+    ControlLearnDialog d(m_doc, ControlMap::function(a->id()));
+    d.show();
+    QVERIFY(d.learnKey(Qt::Key_F9, Qt::NoModifier));
+    ControlCollisionBox *box = d.findChild<ControlCollisionBox *>();
+    QVERIFY2(box->isRefusing() && box->text().contains("newer version"), qPrintable(box->text()));
+    QVERIFY(!box->moveButton()->isVisibleTo(&d));
+    QVERIFY(!d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->isEnabled());
+    d.reject();
 }
 
 /* Two triggers step through one control at one place (Step Through Them).
