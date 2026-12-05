@@ -2672,7 +2672,13 @@ group is gone.)
 
 At the top is a **picture of the controller**, labelled with its own
 names: A, B, LB, RT, View and Menu on an Xbox pad; Cross, Circle, L1, R2,
-Create (or Share) and Options on a PlayStation pad. Press a control and it
+Create (or Share) and Options on a PlayStation pad. Each is drawn in its
+own layout: an Xbox pad with the left stick high and the D-pad and right
+stick low; a DualShock 4 or DualSense with the D-pad high on the left,
+both sticks low either side of the middle, the touchpad at the top with
+Create and Options beside it and the PS button below it. A pad is drawn
+as a PlayStation pad by Sony's IDs, or by "DualSense" or "DualShock" in
+its name; any other pad is drawn as an Xbox pad. Press a control and it
 fills in with a heavy outline while you hold it. A trigger fills from the
 bottom as far as you pull it, and its label gives the pull as a
 percentage. A stick shows where it is as a dot in its circle, with its
@@ -2681,6 +2687,14 @@ directions light on their own. On a PlayStation pad the touchpad lights
 too. Every control that has answered gets a small ✓ and says *seen*, so
 press everything once and look for the ones that never answered.
 **Reset Marks** clears the ticks to start again.
+
+**Back paddles.** A DualSense Edge's back paddles are listed as *M1 (left
+paddle)* and *M2 (right paddle)* (an Xbox Elite's as P1 to P4), and once
+the pad sends one the picture draws both on its grips. Any other button
+the pad sends that has no place in the layout is listed as *Button N*. The
+paddles run nothing in the show. Some DualSense Edge clones send nothing
+from their back paddles: pressing them adds no row to the list below, so
+they can't be used.
 
 Under the picture, **Last read** names the raw input and the control it
 was read as, for example *Button 3 → X*. If you pressed Y and it says X,

@@ -87,6 +87,14 @@ private slots:
      *  D-pad's directions, the last input named with its role, Reset
      *  Marks, the walk's control ringed, one picker for two pads. */
     void controllerTestPictureShowsWhatIsPressed();
+    /** Every part of the pad picture inside its outline (the shoulders
+     *  above it), none overlapping, for each layout, at several sizes. */
+    void controllerPictureKeepsEveryPartInsideTheBody();
+    /** A PlayStation pad in its own layout; an Xbox pad in the Xbox one. */
+    void controllerPictureHasAPlayStationLayout();
+    /** The layout picked by the pad's identity; every button it sends
+     *  listed; the back paddles drawn only once one is sent. */
+    void controllerTestPicksTheLayoutAndListsExtraButtons();
     /** With QLC_SHOT_DIR: the Controller Test, Xbox and DualSense, three
      *  sizes, light and dark, some controls held. */
     void controllerTestShots();

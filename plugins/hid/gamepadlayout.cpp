@@ -620,4 +620,28 @@ QString elementName(quint32 usagePage, quint32 usage)
     return QStringLiteral("Page 0x%1 usage %2").arg(usagePage, 0, 16).arg(hex);
 }
 
+QString extraButtonName(const QStringList &aliases, const QString &frameworkName,
+                        int number, bool xbox)
+{
+    auto has = [&aliases](const QString &alias) {
+        return aliases.contains(alias, Qt::CaseInsensitive);
+    };
+    /* The framework gives a back button two names: its place ("Back Left
+       Button 0", macOS 14.4) and the Elite's paddle number ("Paddle 3"). An
+       Xbox pad's are the Elite's P1-P4; any other pad's two are the back
+       paddles a DualSense Edge calls its left and right back buttons. */
+    if (xbox)
+        for (int n = 1; n <= 4; ++n)
+            if (has(QStringLiteral("Paddle %1").arg(n)))
+                return QStringLiteral("P%1").arg(n);
+    if (has(QStringLiteral("Left Paddle")) || has(QStringLiteral("Back Left Button 0")))
+        return QStringLiteral("M1 (left paddle)");
+    if (has(QStringLiteral("Right Paddle")) || has(QStringLiteral("Back Right Button 0")))
+        return QStringLiteral("M2 (right paddle)");
+    const QString own = frameworkName.trimmed();
+    if (own.isEmpty())
+        return QStringLiteral("Button %1").arg(number);
+    return QStringLiteral("Button %1 (%2)").arg(number).arg(own);
+}
+
 }
