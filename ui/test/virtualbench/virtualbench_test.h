@@ -65,6 +65,12 @@ private slots:
      *  0 -> 1 -> 0, no add or remove: the plugin sees it go and come back,
      *  and it is set up again. */
     void aBoardMarkedOfflineGoesAndComesBack();
+    /** Another program's bench port (evoms, 2026-12-04: a gate's bench
+     *  "OpenDeck | PMJ_BLACK_1" made the installed app ask "Set up PMJ on
+     *  this computer?" with nothing plugged in): CoreMIDI lists it, the
+     *  plugin does not, and no board is set up or asked about. Made ours,
+     *  it is the PMJ again (the filter, not an empty list). */
+    void anotherProgramsBenchPortIsNotABoard();
     /** A port named after it appeared ("Port 1", then "APC40 mkII"): set
      *  up by the name it has now. */
     void aPortNamedLateIsSetUpByItsName();

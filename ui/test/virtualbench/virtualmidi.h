@@ -51,7 +51,10 @@
 class VirtualMidiPort final
 {
 public:
-    VirtualMidiPort(MIDIClientRef client, const QString &name, bool source, bool destination);
+    /** @p owner: the process id the port says made it (setBenchOwner());
+     *  empty, this program's. */
+    VirtualMidiPort(MIDIClientRef client, const QString &name, bool source, bool destination,
+                    const QString &owner = QString());
     ~VirtualMidiPort();
     Q_DISABLE_COPY(VirtualMidiPort)
 
@@ -69,6 +72,10 @@ public:
      *  has seen before when it is unplugged and plugged back: no "added"
      *  or "removed", only a property changed. */
     bool setOffline(bool offline);
+    /** The process id the port says made it (MidiEndpointFilter): this
+     *  program's from the start, so only this program's MIDI plugin takes
+     *  it for a board. Another number stands for another program's bench. */
+    bool setBenchOwner(const QString &owner);
     /** The port takes @p name (a driver naming its ports after they appear). */
     bool rename(const QString &name);
 
@@ -108,8 +115,10 @@ public:
     bool isValid() const { return m_client != 0; }
     OSStatus status() const { return m_status; }
 
-    /** Plug a port in (source + destination unless said). */
-    VirtualMidiPort *plug(const QString &name, bool source = true, bool destination = true);
+    /** Plug a port in (source + destination unless said); @p owner as
+     *  VirtualMidiPort's (another number: another program's bench port). */
+    VirtualMidiPort *plug(const QString &name, bool source = true, bool destination = true,
+                          const QString &owner = QString());
     /** Plug a whole board in: its ports, as boards() lists them. */
     QList<VirtualMidiPort *> plugBoard(const QString &board);
     void unplug(const QString &name);

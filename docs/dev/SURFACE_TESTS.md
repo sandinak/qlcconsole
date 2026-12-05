@@ -171,6 +171,17 @@ bench.unplug("APC40 mkII");                        // the unplug
   bench plugged anything is a real device: it is declined for the app
   under test (never set up, never sent a byte), and a test whose board is
   one of them skips (his LPD8 mk2 stays plugged into dink).
+- **Marked as the test's own.** Every MIDI program on the computer lists the
+  bench's ports, so an installed app running on a pool host (evoms,
+  2026-12-04) asked *Set up PMJ on this computer?* with nothing plugged in.
+  Each port carries the CoreMIDI string property
+  `org.qlcconsole.testBenchOwner` = the test's process id
+  (`VirtualMidiPort::setBenchOwner()`); the MIDI plugin lists a marked port
+  only in the program that made it
+  ([midiendpointfilter.h](../../plugins/midi/src/common/midiendpointfilter.h),
+  `Midi_Test::onlyBoardsThatAreHereAreLines`,
+  `VirtualBench_Test::anotherProgramsBenchPortIsNotABoard`). A program that
+  makes its own CoreMIDI ports for a test marks them the same way.
 - It runs over ssh with no one logged in at the screen (the pool's hosts).
 
 ## A known bug

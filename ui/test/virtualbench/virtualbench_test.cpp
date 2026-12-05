@@ -540,6 +540,44 @@ void VirtualBench_Test::aBoardMarkedOfflineGoesAndComesBack()
                                  && m_app->doc()->inputOutputMap()->feedbackPatch(u)->outputName() == kFp2, 3000);
 }
 
+void VirtualBench_Test::anotherProgramsBenchPortIsNotABoard()
+{
+    SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
+    // Asked as the installed app asks (the window he saw), not set up by itself.
+    ap->setAskForNewBoards(true);
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    QSignalSpy asked(ap, &SurfaceAutoPatch::newBoard);
+    // Process 1 (launchd) is never this program.
+    VirtualMidiPort *pmj = m_bench->plug(kPmj, true, true, QStringLiteral("1"));
+    QVERIFY(pmj != nullptr);
+    QTRY_VERIFY2_WITH_TIMEOUT(VirtualMidiBench::systemSources().contains(kPmj),
+                              "CoreMIDI does not list the port: the test proves nothing", 3000);
+    settle(1200);
+    QVERIFY2(!midi()->inputs().contains(kPmj),
+             qPrintable("another program's bench port is an input: " + midi()->inputs().join(", ")));
+    QVERIFY2(!midi()->outputs().contains(kPmj),
+             qPrintable("another program's bench port is an output: " + midi()->outputs().join(", ")));
+    QCOMPARE(patched.count(), 0);
+    QCOMPARE(asked.count(), 0);
+    QCOMPARE(universeOf(kPmj), UINT_MAX);
+
+    // Made ours (a property changed, no add): the PMJ, asked about once.
+    QVERIFY(pmj->setBenchOwner(QString::number(QCoreApplication::applicationPid())));
+    QTRY_VERIFY2_WITH_TIMEOUT(midi()->inputs().contains(kPmj), "this program's own port is not a line", 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(asked.count(), 1, 5000);
+    QCOMPARE(asked.first().at(1).toString(), kPmj);
+    QCOMPARE(patched.count(), 0);
+
+    // Another program's again: gone, as an unplug.
+    QVERIFY(pmj->setBenchOwner(QStringLiteral("1")));
+    QTRY_VERIFY2_WITH_TIMEOUT(!midi()->inputs().contains(kPmj), "marked another program's, it is still a line", 3000);
+    ap->setAskForNewBoards(false);
+    for (QWidget *w : QApplication::topLevelWidgets())
+        if (w->inherits("NewBoardDialog"))
+            w->close();
+    settle(100);
+}
+
 void VirtualBench_Test::aPortNamedLateIsSetUpByItsName()
 {
     SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();

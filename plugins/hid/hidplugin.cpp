@@ -880,7 +880,7 @@ static HIDDevice *makeJoystick(struct hid_device_info *info)
     if (HIDWindowsJoystick::isJoystick(info->vendor_id, info->product_id) == true)
         dev = new HIDWindowsJoystick(plugin, line, info);
 #elif defined (__APPLE__) || defined(Q_OS_MACOS)
-    if (HIDOSXJoystick::isJoystick(info->usage) == true)
+    if (HIDOSXJoystick::isJoystick(info->usage_page, info->usage) == true)
         dev = new HIDOSXJoystick(plugin, line, info);
 #endif
     /* Matched a joystick-shaped top-level HID usage (why the isJoystick()
@@ -984,7 +984,7 @@ private:
 #elif defined(WIN32) || defined (Q_OS_WIN)
         return HIDWindowsJoystick::isJoystick(info->vendor_id, info->product_id);
 #elif defined (__APPLE__) || defined(Q_OS_MACOS)
-        return HIDOSXJoystick::isJoystick(info->usage);
+        return HIDOSXJoystick::isJoystick(info->usage_page, info->usage);
 #else
         Q_UNUSED(info)
         return false;

@@ -50,6 +50,10 @@ private slots:
      *  re-enumerations to the device there now. */
     void aReplacementChainIsFollowed();
     void aPadListedTwiceIsOneDevice();
+    /** Only a game controller's usage is a controller: a Mac's own HID
+     *  devices (sensors on vendor pages with a joystick's usage number,
+     *  the keyboard, the trackpad, the headset buttons) never are. */
+    void aMacsOwnDevicesAreNotControllers();
     void oneOpenPerPathHoweverOftenItRescans();
     void oneScanAtATime();
     void thePluginGoesWithAnOpenStuck();

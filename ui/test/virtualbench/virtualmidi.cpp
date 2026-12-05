@@ -17,12 +17,14 @@
   limitations under the License.
 */
 
+#include <QCoreApplication>
 #include <QMutexLocker>
 #include <QDebug>
 
 #include <CoreFoundation/CoreFoundation.h>
 
 #include "virtualmidi.h"
+#include "midiendpointfilter.h"
 
 // The C API CoreMIDI has had since 10.0; the newer protocol calls add
 // nothing a MIDI 1.0 board needs.
@@ -86,7 +88,8 @@ void readProc(const MIDIPacketList *list, void *portRef, void *)
  * VirtualMidiPort
  ****************************************************************************/
 
-VirtualMidiPort::VirtualMidiPort(MIDIClientRef client, const QString &name, bool source, bool destination)
+VirtualMidiPort::VirtualMidiPort(MIDIClientRef client, const QString &name, bool source, bool destination,
+                                 const QString &owner)
     : m_name(name)
 {
     CFStringRef n = cf(name);
@@ -102,6 +105,11 @@ VirtualMidiPort::VirtualMidiPort(MIDIClientRef client, const QString &name, bool
         m_valid = m_valid && m_status == noErr;
     }
     CFRelease(n);
+    /* Marked as this program's: every MIDI program on the computer lists
+       the port, and a real app running there (a gate host someone works
+       on) must not take it for his board (MidiEndpointFilter). */
+    if (m_valid)
+        m_valid = setBenchOwner(owner.isEmpty() ? QString::number(QCoreApplication::applicationPid()) : owner);
 }
 
 VirtualMidiPort::~VirtualMidiPort()
@@ -132,6 +140,19 @@ bool VirtualMidiPort::setOffline(bool offline)
     for (MIDIEndpointRef e : { m_source, m_destination })
         if (e != 0)
             ok = MIDIObjectSetIntegerProperty(e, kMIDIPropertyOffline, offline ? 1 : 0) == noErr && ok;
+    return ok;
+}
+
+bool VirtualMidiPort::setBenchOwner(const QString &owner)
+{
+    bool ok = true;
+    CFStringRef key = cf(QString::fromLatin1(MidiEndpointFilter::testBenchOwnerKey()));
+    CFStringRef value = cf(owner);
+    for (MIDIEndpointRef e : { m_source, m_destination })
+        if (e != 0)
+            ok = MIDIObjectSetStringProperty(e, key, value) == noErr && ok;
+    CFRelease(value);
+    CFRelease(key);
     return ok;
 }
 
@@ -240,12 +261,12 @@ VirtualMidiBench::~VirtualMidiBench()
         MIDIClientDispose(m_client);
 }
 
-VirtualMidiPort *VirtualMidiBench::plug(const QString &name, bool source, bool destination)
+VirtualMidiPort *VirtualMidiBench::plug(const QString &name, bool source, bool destination, const QString &owner)
 {
     if (m_client == 0)
         return nullptr;
     unplug(name);
-    VirtualMidiPort *p = new VirtualMidiPort(m_client, name, source, destination);
+    VirtualMidiPort *p = new VirtualMidiPort(m_client, name, source, destination, owner);
     if (!p->isValid())
     {
         qWarning() << "[VirtualMidi] could not make" << name << "status" << p->lastStatus();

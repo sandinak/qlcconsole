@@ -2010,6 +2010,13 @@ Board** is remembered on this computer (File ▸ Control Surfaces…, its row,
 still sets it up). **Control Surfaces…** in the same window opens that list. A board this computer has seen sets itself up as
 before.
 
+Only a board that is plugged in now is asked about or set up. A board
+macOS remembers from before but that is unplugged, a port another program's
+test made under a board's name, and the computer's own keyboard, trackpad
+and sensors are never offered: if the window names a board that is not
+plugged in, the board's **Board Log** (*Port here: …*) says when the
+computer listed it.
+
 **A DAW on the same computer.** A board that speaks Mackie Control, HUI or
 the FaderPort's own protocol (the P1-M, the X-Touch family, the FaderPort)
 is grabbed by a DAW that has it set up as a control surface, even with the

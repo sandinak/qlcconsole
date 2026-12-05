@@ -17,9 +17,11 @@
   limitations under the License.
 */
 
+#include <QCoreApplication>
 #include <QDebug>
 
 #include "coremidienumeratorprivate.h"
+#include "midiendpointfilter.h"
 #include "coremidioutputdevice.h"
 #include "coremidiinputdevice.h"
 #include "midienumerator.h"
@@ -111,6 +113,23 @@ QString MidiEnumeratorPrivate::extractName(MIDIEndpointRef endpoint)
     return name;
 }
 
+bool MidiEnumeratorPrivate::isPresent(MIDIEndpointRef endpoint)
+{
+    /* Offline (unplugged, kept by CoreMIDI) or another program's test port
+       (the virtual bench's, by a real board's name): not a board that is
+       here (MidiEndpointFilter). */
+    MidiEndpointFilter::Endpoint e;
+    e.offline = isOffline(endpoint);
+    CFStringRef key = CFStringCreateWithCString(kCFAllocatorDefault, MidiEndpointFilter::testBenchOwnerKey(),
+                                                kCFStringEncodingUTF8);
+    if (key != NULL)
+    {
+        e.benchOwner = cfStringProperty(endpoint, key);
+        CFRelease(key);
+    }
+    return MidiEndpointFilter::isPresent(e, QCoreApplication::applicationPid());
+}
+
 bool MidiEnumeratorPrivate::isOffline(MIDIEndpointRef endpoint)
 {
     /* An endpoint's "offline" is its own or, unset there, its device's
@@ -175,7 +194,7 @@ void MidiEnumeratorPrivate::rescan()
         else
             uid = extractEndpointUID(sourceDev); // virtual port
 
-        if (uid.isValid() == false || isOffline(sourceDev))
+        if (uid.isValid() == false || isPresent(sourceDev) == false)
             continue;
 
         QString name = extractName(sourceDev);
@@ -213,7 +232,7 @@ void MidiEnumeratorPrivate::rescan()
         else
             uid = extractEndpointUID(destDev);
 
-        if (uid.isValid() == false || isOffline(destDev))
+        if (uid.isValid() == false || isPresent(destDev) == false)
             continue;
 
         QString name = extractName(destDev);

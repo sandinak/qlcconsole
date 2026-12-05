@@ -50,6 +50,25 @@ struct HIDFound
 };
 
 /**
+ * Whether a HID device's top-level usage (@p usagePage, @p usage: what the
+ * Mac lists as its primary usage) is a game controller's: a joystick, game
+ * pad, multi-axis controller or hat switch, all on the Generic Desktop page
+ * (0x01). The usage number alone is not enough: a Mac's own sensors list
+ * the same numbers on Apple's vendor pages (evoms, an Apple-silicon
+ * MacBook Air, 2026-12-04: "als" 0xFF00/4, "als-temp" 0xFF00/5,
+ * "devmotion6" 0xFF0C/5), and they are never a board.
+ */
+inline bool hidIsControllerUsage(unsigned short usagePage, unsigned short usage)
+{
+    if (usagePage != 0x01)      // kHIDPage_GenericDesktop
+        return false;
+    return usage == 0x04        // kHIDUsage_GD_Joystick
+        || usage == 0x05        // kHIDUsage_GD_GamePad
+        || usage == 0x08        // kHIDUsage_GD_MultiAxisController
+        || usage == 0x39;       // kHIDUsage_GD_Hatswitch
+}
+
+/**
  * Where HIDPlugin finds and opens its devices -- the system's (hidapi and
  * each platform's joystick), or a test's. Neither call is ever made on the
  * GUI thread: a device that stops answering in the middle of being opened
