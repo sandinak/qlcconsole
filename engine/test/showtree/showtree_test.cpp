@@ -907,10 +907,6 @@ void ShowTree_Test::crewCallsRoundTripWithTheShow()
     QVERIFY(st->setCueCall(c2, house, "House to half", "House out"));
     QVERIFY(st->setCueCall(c2, fly, "Main rag", QString()));
     QVERIFY(!st->setCueCall(c2, fly, "Main rag", QString()));  // nothing changed
-    // Words for a phone, not a script: cut at the most kept.
-    QVERIFY(st->setCueCall(c1, fly, QString(500, QChar('x')), QString()));
-    QCOMPARE(st->cueCalls(c1).first().standby.size(), qsizetype(int(CrewCall::kMaxWords)));
-    QVERIFY(st->setCueCall(c1, fly, QString(), QString()));
     QCOMPARE(st->cueCalls(c2).count(), 2);
     QVERIFY(st->cueCalls(c1).isEmpty());
     // One undo step each.
@@ -918,6 +914,10 @@ void ShowTree_Test::crewCallsRoundTripWithTheShow()
     QCOMPARE(st->cueCalls(c2).count(), 1);
     QVERIFY(st->redo());
     QCOMPARE(st->cueCalls(c2).count(), 2);
+    // Words for a phone, not a script: cut at the most kept.
+    QVERIFY(st->setCueCall(c1, fly, QString(500, QChar('x')), QString()));
+    QCOMPARE(st->cueCalls(c1).first().standby.size(), qsizetype(int(CrewCall::kMaxWords)));
+    QVERIFY(st->setCueCall(c1, fly, QString(), QString()));
 
     // The crew's own PIN, saved hashed as the show's is.
     QVERIFY(!crew->setPin("12"));
