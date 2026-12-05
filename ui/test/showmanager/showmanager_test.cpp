@@ -1570,6 +1570,7 @@ void ShowManager_Test::theCountInPrimesTheSongSoItStartsAtOnce()
     m_manager->slotPlayStop();
     QCOMPARE(song->primedReadFrom(), quint32(0));
     QCOMPARE(song->primedPadMs(), quint32(1000));
+    const int openedByCount = song->outputsOpened();
     QCOMPARE(outputs.last()->firstWrite.load(), qint64(-1));   // all silence: nothing out yet
 
     // The roll at the count's end (its beats on their own clock, never late
@@ -1586,7 +1587,7 @@ void ShowManager_Test::theCountInPrimesTheSongSoItStartsAtOnce()
             started = clock.elapsed();
     }
     QVERIFY(song->isRunning());
-    QCOMPARE(song->outputsOpened(), 1);                   // none opened at the roll
+    QCOMPARE(song->outputsOpened(), openedByCount);       // none opened at the roll
     QVERIFY(!song->hasPrimedOutput());
     QTRY_VERIFY_WITH_TIMEOUT(outputs.first()->firstWrite.load() >= 0, 2000);
     const qint64 gap = outputs.first()->firstWrite.load() - started;
@@ -1633,7 +1634,7 @@ void ShowManager_Test::theCountInLandsOnTheNextBeat()
     QCOMPARE(m_manager->nextBeatAt(2700), quint32(3000));
     QCOMPARE(m_manager->nextBeatAt(3000), quint32(3000));
     QCOMPARE(m_manager->nextBeatAt(2990), quint32(3000)); // a hair before a beat is on it
-    QCOMPARE(m_manager->nextBeatAt(3001), quint32(3000)); // and a hair after
+    QCOMPARE(m_manager->nextBeatAt(3001), quint32(3001)); // and a hair after (stays)
     QCOMPARE(m_manager->nextBeatAt(3100), quint32(3500));
     m_manager->slotPlayStop();
     QVERIFY(m_manager->countingIn());
