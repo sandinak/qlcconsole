@@ -389,6 +389,10 @@ public:
     /** Every venue's stored copy of each house fixture not in the show now
      *  (several per id when several venues keep it) */
     QList<QByteArray> houseFixtureCopiesAway() const;
+    /** Several rewriteHouseFixture() calls written as one: hold, rewrite,
+     *  release (one save, one warning when it fails; false then) */
+    void holdSaves() { ++m_holdSaves; }
+    bool releaseSaves();
     /** Venue @p venue's stored copy of house fixture @p id (empty: none) */
     QByteArray houseFixtureCopy(const QString &venue, quint32 id) const;
     /** A stored house fixture rewritten (a hazard's pin) is not on disk yet */
@@ -492,6 +496,8 @@ private:
     /** A stored house fixture rewritten while the show had no file yet:
      *  written with the show's next save */
     bool m_rewriteUnsaved = false;
+    int m_holdSaves = 0;
+    bool m_savePending = false;
     /** Elements between the venues this build doesn't know, kept. */
     QList<QByteArray> m_unknown;
     QString m_active;

@@ -235,6 +235,9 @@ private slots:
     void aCopiesOnlyPinThatCannotBeWrittenIsRefused();
     /** 5: Save As where the venues file cannot be written is said and owed. */
     void aSaveAsThatCannotWriteTheVenuesIsSaid();
+    /** 8th review 1/5: a venue renamed between Clear and its undo still gets
+     *  its own copy's values back (one write); a venue gone is said. */
+    void undoingAClearFollowsAVenueRename();
     /** Hazard workflow H2 (board Q410): a spotter's QR secret is tied to
      *  their id (a rename keeps it, a removal or a reissue kills it), is
      *  saved, is never the Board operator's, and a show from before H2

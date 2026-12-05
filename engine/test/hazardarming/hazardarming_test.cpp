@@ -4476,6 +4476,51 @@ void HazardArming_Test::aSaveAsThatCannotWriteTheVenuesIsSaid()
     QVERIFY(v->hasUnsavedRewrites());
 }
 
+void HazardArming_Test::undoingAClearFollowsAVenueRename()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(a));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
+    const QString c = v->addVenue(QStringLiteral("Old Barn"));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House glitter"), QStringLiteral("Glitter Box"), 70);
+    house->setOwner(RigOwner::House);
+    house->setHazardKeep(500, true);
+    QByteArray stored;
+    {
+        QXmlStreamWriter w(&stored);
+        house->saveXML(&w);
+    }
+    for (VenueCorrections::Venue &venue : v->m_venues)
+        if (venue.name == b || venue.name == c)
+        {
+            VenueRig::HouseFixture hf;
+            hf.id = house->id();
+            hf.name = house->name();
+            hf.xml = stored;
+            venue.rig.fixtures << hf;
+        }
+    house->setHazardKeep(0, true);
+    K::UnitKeep was;
+    QVERIFY(k->clearUnitKeep(house->id(), &was));
+    // Renamed, and another removed, before the undo.
+    QVERIFY(v->renameVenue(b, QStringLiteral("Big Hall")));
+    for (int i = 0; i < v->m_venues.size(); ++i)
+        if (v->m_venues.at(i).name == c)
+            v->m_venues.removeAt(i--);
+    QSignalSpy said(v, &VenueCorrections::storedCopiesUnsaved);
+    QVERIFY(k->restoreUnitKeep(house->id(), was));
+    const QByteArray copy = v->houseFixtureCopy(QStringLiteral("Big Hall"), house->id());
+    QVERIFY2(copy.contains("LimitMs=\"500\"") && copy.contains("Lso=\"1\""), copy.constData());
+    const QString log = k->hazardLog().join(QLatin1Char('\n'));
+    QVERIFY2(log.contains(QStringLiteral("not on the copy of Old Barn")), qPrintable(log));
+    QCOMPARE(said.count(), 0);
+}
+
 void HazardArming_Test::aRenameKeepsTheAssignment()
 {
     K *k = m_doc->outputRuleKeeper();

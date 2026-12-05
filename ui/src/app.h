@@ -672,6 +672,11 @@ private:
     void initMenuBar();
     bool handleFileError(QFile::FileError error, const QString &fileName = QString());
     bool saveModifiedDoc(const QString & title, const QString & message);
+    /** Why the show stays unsaved after a Save (H3: a venue copy's kept
+     *  hazard protections the venues file could not take); empty: none */
+    QString venuePinsOwedReason() const;
+    /** The close / open prompt's words, with that reason when there is one */
+    QString closePromptMessage(const QString &message) const;
 
     /** Load @p fileName into a new, throwaway Doc (not m_doc) for File >
      *  Import to pick items from. Returns NULL and sets @p error on

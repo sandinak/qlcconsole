@@ -613,6 +613,8 @@ public:
     /** @p fx needs an LSO: its row says so, or it kept it. Main thread. */
     bool needsLsoFor(const Fixture *fx) const;
     /** Why the last Confirm undo was refused (cleared by reading it) */
+    /** A line for the hazard log from outside the keeper (the app's close) */
+    void noteHazard(const QString &line) { logHazard(line); }
     QString takeUndoRefusal() { const QString r = m_undoRefusal; m_undoRefusal.clear(); return r; }
     /** Which edit of the rows last changed row @p key (0: none) */
     quint64 hazardTypeRowGeneration(const QString &key) const;
@@ -1349,6 +1351,8 @@ private:
     /** Row Confirm made, its units exempt while its undo lays the rig */
     QString m_exemptKey;
     QString m_undoRefusal;
+    /** Venue renames this show has seen (old name -> new), for Clear's undo */
+    QHash<QString, QString> m_venueRenames;
     struct AwayEntry { std::shared_ptr<Fixture> fx; int defs = -1; };
     /** The away house fixtures as read (main thread), by their XML, with
      *  how many definitions there were when each was read */

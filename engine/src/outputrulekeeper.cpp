@@ -89,6 +89,10 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
        beside the show: said in the hazard log, and the show left unsaved
        (marked again once a save that failed to write it is over), so
        closing it asks. Show Review says it too (FIX-22). */
+    // A venue renamed: what a Clear recorded under its old name is found again (its undo).
+    if (doc->programmer() != nullptr && doc->programmer()->venueCorrections() != nullptr)
+        connect(doc->programmer()->venueCorrections(), &VenueCorrections::venueRenamed, this,
+                [this](const QString &from, const QString &to) { m_venueRenames.insert(from, to); });
     if (doc->programmer() != nullptr && doc->programmer()->venueCorrections() != nullptr)
         connect(doc->programmer()->venueCorrections(), &VenueCorrections::storedCopiesUnsaved, this,
                 [this](const QString &why) {
@@ -175,6 +179,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         m_awayCache.clear();
         m_awayStale.clear();
         m_awayGrave.clear();
+        m_venueRenames.clear();
         m_typedKind.clear();
         m_typeRowGen.clear();
         {
@@ -2547,21 +2552,43 @@ bool OutputRuleKeeper::restoreUnitKeep(quint32 fixtureId, const UnitKeep &keep)
     fx->setHazardKeep(limit, fx->hazardKeepLso() || keep.lso);
     /* Its venue copies too, each with what IT had (only tightened back);
        a copy Clear found nothing on gets the unit's. */
+    QStringList notBack;
     {
         AwayHold hold(this);
-        const VenueCorrections *venues = m_doc->programmer() != nullptr ? m_doc->programmer()->venueCorrections()
-                                                                         : nullptr;
-        const QList<QString> names = venues != nullptr ? venues->houseFixtureCopies(fixtureId).keys()
-                                                       : QList<QString>();
-        for (const QString &venue : names)
+        VenueCorrections *venues = m_doc->programmer() != nullptr ? m_doc->programmer()->venueCorrections()
+                                                                   : nullptr;
+        if (venues != nullptr)
         {
-            const QPair<uint, bool> own = keep.copies.value(venue, qMakePair(keep.limitMs, keep.lso));
-            rewriteStoredCopies(fixtureId, [own](Fixture *copy) {
-                return tighten(copy, Fixture::Behaviour(-1), own.first, own.second);
-            }, venue);
+            // Each recorded copy under its venue's name now (renames followed).
+            QHash<QString, QPair<uint, bool> > recorded;
+            for (auto it = keep.copies.constBegin(); it != keep.copies.constEnd(); ++it)
+            {
+                QString name = it.key();
+                for (int guard = 0; m_venueRenames.contains(name) && guard < 64; ++guard)
+                    name = m_venueRenames.value(name);
+                recorded.insert(name, it.value());
+            }
+            const QMap<QString, QByteArray> copies = venues->houseFixtureCopies(fixtureId);
+            for (auto it = recorded.constBegin(); it != recorded.constEnd(); ++it)
+                if (!copies.contains(it.key()))
+                    notBack << it.key();
+            // One write of the venues file for all of them (one warning if it fails).
+            venues->holdSaves();
+            for (auto it = copies.constBegin(); it != copies.constEnd(); ++it)
+            {
+                const QPair<uint, bool> own = recorded.value(it.key(), qMakePair(keep.limitMs, keep.lso));
+                rewriteStoredCopies(fixtureId, [own](Fixture *copy) {
+                    return tighten(copy, Fixture::Behaviour(-1), own.first, own.second);
+                }, it.key());
+            }
+            venues->releaseSaves();
         }
     }
-    logHazard(tr("%1's kept protections put back").arg(fx->name()));
+    // Said as it is: a copy whose venue is gone was not put back.
+    logHazard(notBack.isEmpty()
+                  ? tr("%1's kept protections put back").arg(fx->name())
+                  : tr("%1's kept protections put back, but not on the copy of %2 (that venue is gone)")
+                        .arg(fx->name(), notBack.join(QStringLiteral(", "))));
     m_doc->setModified();
     layHazards();
     emitHazardsChanged();

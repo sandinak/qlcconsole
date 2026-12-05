@@ -895,6 +895,19 @@ void FooterSave_Test::aVenuePinNotWrittenKeepsTheShowUnsavedAfterSave()
     // File ▸ Save, as a Close's "Save?" runs it: the show is still unsaved right after.
     QCOMPARE(m_app->saveXML(path), QFile::NoError);
     QVERIFY(doc->isModified());
+    // The close prompt names why, and what closing without saving loses.
+    const QString prompt = m_app->closePromptMessage(QStringLiteral("Save the show?"));
+    QVERIFY2(prompt.contains(QStringLiteral("could not be written")) && prompt.contains(QStringLiteral("loses them")),
+             qPrintable(prompt));
+    QVERIFY(!m_app->venuePinsOwedReason().isEmpty());
+    // File ▸ Save keeps the recovery copy while something stays unsaved.
+    QFile autosave(m_app->autoSaveFileName());
+    QVERIFY(autosave.open(QIODevice::WriteOnly));
+    autosave.write("x");
+    autosave.close();
+    m_app->slotFileSave();
+    QVERIFY(QFile::exists(m_app->autoSaveFileName()));
+    QFile::remove(m_app->autoSaveFileName());
     m_app->clearDocument();
 }
 

@@ -770,6 +770,28 @@ QList<QByteArray> VenueCorrections::houseFixturesAway() const
     return out;
 }
 
+bool VenueCorrections::releaseSaves()
+{
+    if (m_holdSaves > 0)
+        --m_holdSaves;
+    if (m_holdSaves > 0 || !m_savePending)
+        return true;
+    m_savePending = false;
+    if (filePath().isEmpty())
+    {
+        m_rewriteUnsaved = true;
+        m_doc->setModified();
+        return true;
+    }
+    QString why;
+    if (save(&why))
+        return true;
+    m_rewriteUnsaved = true;
+    m_doc->setModified();
+    emit storedCopiesUnsaved(why);
+    return false;
+}
+
 QMap<QString, QByteArray> VenueCorrections::houseFixtureCopies(quint32 id) const
 {
     QMap<QString, QByteArray> out;
@@ -798,6 +820,12 @@ int VenueCorrections::rewriteHouseFixture(quint32 id, const std::function<QByteA
             }
     if (n == 0)
         return 0;
+    // Held: written once, on release.
+    if (m_holdSaves > 0)
+    {
+        m_savePending = true;
+        return n;
+    }
     // Kept beside the show now: a save, quit and reopen must find it.
     if (filePath().isEmpty())
     {

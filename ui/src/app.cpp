@@ -4083,7 +4083,7 @@ bool App::saveModifiedDoc(const QString & title, const QString & message)
         return true;
 
     int result = QMessageBox::warning(this, title,
-                                          message,
+                                          closePromptMessage(message),
                                           QMessageBox::Yes |
                                           QMessageBox::No |
                                           QMessageBox::Cancel);
@@ -4099,6 +4099,10 @@ bool App::saveModifiedDoc(const QString & title, const QString & message)
         }
         else
         {
+            // Said why it stays open (H3: a venue copy's kept hazard protections not written).
+            const QString owed = venuePinsOwedReason();
+            if (!owed.isEmpty())
+                QMessageBox::warning(this, title, owed);
             return false;
         }
     }
@@ -4108,12 +4112,33 @@ bool App::saveModifiedDoc(const QString & title, const QString & message)
            document is still "modified", so closing doesn't remove it either),
            it was offered back at every start from then on. */
         removeAutosaveFile();
+        // A venue copy's kept hazard protections go with it: said plainly, in the hazard log.
+        if (!venuePinsOwedReason().isEmpty() && m_doc->outputRuleKeeper() != nullptr)
+            m_doc->outputRuleKeeper()->noteHazard(tr("Closed without saving: a hazard's kept protections in a "
+                                                    "venue's stored copy were never written and are lost."));
         return true;
     }
     else
     {
         return false;
     }
+}
+
+QString App::venuePinsOwedReason() const
+{
+    const VenueCorrections *v = m_doc != nullptr && m_doc->programmer() != nullptr
+                                    ? m_doc->programmer()->venueCorrections() : nullptr;
+    if (v == nullptr || !v->hasUnsavedRewrites())
+        return QString();
+    return tr("The venues file beside the show could not be written, so a hazard's kept protections in a "
+              "venue's stored copy are not saved. Fix the folder's permissions, or use File ▸ Save As to save the "
+              "show somewhere it can be written. Closing without saving loses them.");
+}
+
+QString App::closePromptMessage(const QString &message) const
+{
+    const QString owed = venuePinsOwedReason();
+    return owed.isEmpty() ? message : message + QStringLiteral("\n\n") + owed;
 }
 
 void App::updateFileOpenMenu(QString addRecent)
@@ -4849,11 +4874,9 @@ QFile::FileError App::slotFileSave()
     else
         error = saveXML(fileName());
 
-    if (handleFileError(error, fileName()))
-    {
-        // Remove autosave file on successful save
+    // Remove autosave file on successful save -- not while something stays unsaved (a venue copy's pin).
+    if (handleFileError(error, fileName()) && !m_doc->isModified())
         removeAutosaveFile();
-    }
     return error;
 }
 
