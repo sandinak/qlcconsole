@@ -49,7 +49,6 @@
     {"ch": 222, "x": 3.8, "y": 8.2, "w": 1.3, "h": 1.3, "kind": "button", "shape": "round", "face": "PLAY", "lamp": "led"},
     {"ch": 223, "x": 5.9, "y": 8.0, "w": 0.7, "h": 0.7, "kind": "button", "shape": "round", "face": "REC", "lamp": "led"}
   ],
-  "roles": [{"role": "go", "ch": 222, "seed": true}, {"role": "back", "ch": 219, "seed": true}, {"role": "gm", "ch": 513, "seed": true}, {"role": "stop", "ch": 221, "seed": true}],
   "unitMm": 20.0,
   "printed": [
     {"x": 5.8, "y": 3.0, "w": 0.9, "h": 0.6, "kind": "key", "face": "NEXT", "local": true},

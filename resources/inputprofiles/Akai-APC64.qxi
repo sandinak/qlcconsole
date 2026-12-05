@@ -9,6 +9,7 @@
  <Manufacturer>Akai</Manufacturer>
  <Model>APC64</Model>
  <Type>MIDI</Type>
+ <Surface Version="1"/>
  <Match>APC64 DAW*</Match>
  <Channel Number="90">
   <Name>Encoder</Name>
@@ -125,11 +126,13 @@
   <Name>Play</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Go</Role>
  </Channel>
  <Channel Number="220">
   <Name>Record</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Back</Role>
  </Channel>
  <Channel Number="221">
   <Name>Stop</Name>
@@ -255,6 +258,7 @@
   <Name>Stop All Clips</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>EmergencyStop</Role>
  </Channel>
  <Channel Number="248">
   <Name>Shift</Name>
@@ -642,5 +646,6 @@
  <Channel Number="29185">
   <Name>Touch strip 8</Name>
   <Type>Slider</Type>
+  <Role>GrandMaster</Role>
  </Channel>
 </InputProfile>

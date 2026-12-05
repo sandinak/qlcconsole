@@ -1881,8 +1881,8 @@ void SurfaceMap_Test::theControlTableAndTheDrawingSelectEachOther()
     QVERIFY(mv != nullptr && t != nullptr);
     QCOMPARE(SurfaceControlTable::columns(),
              QStringList({ QStringLiteral("Control"), QStringLiteral("Page"), QStringLiteral("Job"),
-                           QStringLiteral("Lamp"), QStringLiteral("Picks up") }));
-    QCOMPARE(t->table()->columnCount(), 5);
+                           QStringLiteral("Lamp"), QStringLiteral("Picks up"), QStringLiteral("Kept") }));
+    QCOMPARE(t->table()->columnCount(), 6);
     QCOMPARE(t->table()->rowCount(), int(mv->layout().controls().size()));
     // A row says the control, its job and where a fader picks up.
     const int row = t->rowOfChannel(kClip11);
@@ -2247,10 +2247,14 @@ void SurfaceMap_Test::theBoardJobsAreInThePicker()
     QCOMPARE(desk->binding(DeskRecord::Go).channel, kPlay);
     QVERIFY(maps.applyJob(0, kPlay, QStringLiteral("subgo")));
     QVERIFY(!desk->binding(DeskRecord::Go).isSet());
-    QVERIFY(m_doc->controlMap()->binding(ControlMap::job(ControlMap::SubGoTarget)) != nullptr);
+    // Sub GO is a console job (Q431): this computer's, not the show's.
+    QString kept;
+    QVERIFY(desk->isDeskJobControl(0, kPlay, &kept));
+    QCOMPARE(kept, QStringLiteral("subGo"));
+    QVERIFY(m_doc->controlMap()->binding(ControlMap::job(ControlMap::SubGoTarget)) == nullptr);
     QVERIFY(maps.undoLast());
     QCOMPARE(desk->binding(DeskRecord::Go).channel, kPlay);
-    QVERIFY(m_doc->controlMap()->binding(ControlMap::job(ControlMap::SubGoTarget)) == nullptr);
+    QVERIFY(!desk->isDeskJobControl(0, kPlay));
     // A job moved to another control: Undo puts it back where it was.
     QVERIFY(maps.applyJob(0, kClip12, QStringLiteral("flash:%1").arg(show.front->id())));
     QCOMPARE(m_doc->controlMap()->binding(ControlMap::job(ControlMap::FlashGroupTarget, show.front->id()))->channel,
@@ -3005,18 +3009,23 @@ void SurfaceMap_Test::theBoardJobsRoundTripThroughTheShowFile()
     const JobShow show = jobShow(m_doc);
     SurfaceMaps maps(m_doc);
     settle();
-    const QString g = QString::number(show.front->id());
-    const QList<QPair<quint32, QString>> jobs = {
-        { kClip11, QStringLiteral("blackout") }, { kClip11 + 1, QStringLiteral("fadestop:10") },
-        { kClip11 + 2, QStringLiteral("clear") }, { kClip11 + 3, QStringLiteral("blind") },
-        { kClip11 + 4, QStringLiteral("flash:") + g }, { kClip11 + 5, QStringLiteral("song-next") },
-        { kClip11 + 6, QStringLiteral("song-prev") }, { kClip11 + 7, QStringLiteral("subgo") },
-        { 128 + 24, QStringLiteral("store") }, { 128 + 25, QStringLiteral("tap:1") },
-        { 128 + 26, QStringLiteral("cue:%1").arg(show.cues.at(2)) },
-        { 4103, QStringLiteral("level:") + g }, { 8199, QStringLiteral("speed:2") }, { 12295, QStringLiteral("size") } };
-    for (const auto &j : jobs)
-        QVERIFY2(maps.applyJob(0, j.first, j.second), qPrintable(j.second));
+    const quint32 g = show.front->id();
+    /* As an older show keeps them (board jobs in its file, from before the
+       console jobs were this computer's, Q431): every type still reads and
+       writes as it was. */
+    using CM = ControlMap;
+    const QList<QPair<quint32, CM::Target>> jobs = {
+        { kClip11, CM::job(CM::BlackoutTarget) }, { kClip11 + 1, CM::job(CM::FadeStopTarget, 10) },
+        { kClip11 + 2, CM::job(CM::ClearSelectionTarget) }, { kClip11 + 3, CM::job(CM::BlindTarget) },
+        { kClip11 + 4, CM::job(CM::FlashGroupTarget, g) }, { kClip11 + 5, CM::job(CM::NextSongTarget) },
+        { kClip11 + 6, CM::job(CM::PreviousSongTarget) }, { kClip11 + 7, CM::job(CM::SubGoTarget) },
+        { 128 + 24, CM::job(CM::EditLiveStoreTarget) }, { 128 + 25, CM::job(CM::TapTarget, 1) },
+        { 128 + 26, CM::cue(show.cues.at(2)) },
+        { 4103, CM::job(CM::GroupLevelTarget, g) }, { 8199, CM::job(CM::EffectSpeedTarget, 2) },
+        { 12295, CM::job(CM::EffectSizeTarget) } };
     ControlMap *cm = m_doc->controlMap();
+    for (const auto &j : jobs)
+        cm->setBinding(CM::Binding(0, j.first, j.second, CM::modesFor(j.second.type).first()));
     const QList<ControlMap::Binding> before = cm->bindings();
     QCOMPARE(before.size(), jobs.size());
 

@@ -1401,8 +1401,11 @@ void VirtualBench_Test::theP1mPatchedBeforeGetsItsJobs()
     // Found, as on a load or the app's start.
     ap->setEnabled(true, true);
     settle(500);
-    QTRY_VERIFY2_WITH_TIMEOUT(!cm->bindingsOn(2, 182).isEmpty(), "F1 got no job: the P1-M's defaults never landed", 2000);
-    QCOMPARE(int(cm->bindingsOn(2, 182).first().target.type), int(ControlMap::SubGoTarget));
+    /* F1 is Sub GO on this computer (a console job, Q431: in every show,
+       never written into this one); its strips are the show's groups. */
+    QTRY_VERIFY2_WITH_TIMEOUT(cm->deskJobOn(2, 182) != nullptr, "F1 got no job: the P1-M's defaults never landed", 2000);
+    QCOMPARE(int(cm->deskJobOn(2, 182)->target.type), int(ControlMap::SubGoTarget));
+    QVERIFY(cm->bindingsOn(2, 182).isEmpty());
     QVERIFY(cm->isPlaced(2, 513));
 }
 

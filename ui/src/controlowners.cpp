@@ -82,7 +82,8 @@ bool ControlOwners::Owner::sameAs(const Owner &o) const
         case Keyboard:
             return true;
         case Desk:
-            return index == o.index;
+            // A role by its index; a console job (index -1) by its job.
+            return index == o.index && (index >= 0 || target == o.target);
     }
     return false;
 }
@@ -640,9 +641,9 @@ bool ControlOwners::release(Doc *doc, const Owner &owner)
             return false;
         case Desk:
         {
-            // Only a desk role a picker made movable (listenersOf()).
+            // Only a desk role a picker made movable (listenersOf()); a console job never here.
             DeskRecord *d = doc->deskRecord();
-            return d != nullptr && d->clear(DeskRecord::Role(owner.index));
+            return owner.index >= 0 && d != nullptr && d->clear(DeskRecord::Role(owner.index));
         }
         case Encoder:
         {
@@ -707,7 +708,7 @@ bool ControlOwners::canRelease(Doc *doc, const Owner &owner)
         case Keyboard:
             return false;
         case Desk:
-            return doc->deskRecord() != nullptr && !doc->deskRecord()->isLocked()
+            return owner.index >= 0 && doc->deskRecord() != nullptr && !doc->deskRecord()->isLocked()
                    && doc->deskRecord()->isSet(DeskRecord::Role(owner.index));
         case Encoder:
             return doc->controlMap()->encoderBank()->isEnabled()
@@ -785,7 +786,7 @@ Held holdOf(Doc *doc, const ControlOwners::Owner &o)
         case ControlOwners::Keyboard:
             break;
         case ControlOwners::Desk:
-            if (doc->deskRecord() != nullptr)
+            if (doc->deskRecord() != nullptr && o.index >= 0)
                 h.desk = doc->deskRecord()->binding(DeskRecord::Role(o.index));
             break;
     }
@@ -828,7 +829,7 @@ void putBack(Doc *doc, const Held &h)
         case ControlOwners::Keyboard:
             break;
         case ControlOwners::Desk:
-            if (doc->deskRecord() != nullptr)
+            if (doc->deskRecord() != nullptr && h.owner.index >= 0)
                 doc->deskRecord()->setBinding(DeskRecord::Role(h.owner.index), h.desk);
             break;
     }
@@ -890,7 +891,8 @@ QList<ControlOwners::Job> ControlOwners::jobsFor(Doc *doc, quint32 universe, qui
         j.owner = o;
         if (o.kind == Desk)
         {
-            j.name = DeskRecord::roleName(DeskRecord::Role(o.index));
+            j.name = o.index >= 0 ? DeskRecord::roleName(DeskRecord::Role(o.index))
+                                  : doc->controlMap()->targetName(o.target);
             j.note = tr("this computer's desk");
         }
         else if (o.kind == EmergencyStop)
@@ -977,7 +979,7 @@ QList<ControlOwners::Owner> ControlOwners::listenersOf(Doc *doc, const QList<Job
         if (j.isPage)
             continue;
         Owner o = j.owner;
-        if (o.kind == Desk && desk != nullptr && !desk->isLocked())
+        if (o.kind == Desk && o.index >= 0 && desk != nullptr && !desk->isLocked())
         {
             o.movable = true;
             o.fixedWhy.clear();
@@ -1046,7 +1048,29 @@ bool ControlOwners::deskOwner(Doc *doc, quint32 universe, quint32 channel, Owner
 {
     DeskRecord *desk = doc != nullptr ? doc->deskRecord() : nullptr;
     DeskRecord::Role role = DeskRecord::Stop;
-    if (desk == nullptr || !desk->isDeskControl(universe, channel, &role))
+    if (desk == nullptr)
+        return false;
+    // This computer's console job (Q431): its own, in every show; never the show's to take.
+    QString jobKey;
+    ControlMap::Target job;
+    if (!desk->isDeskControl(universe, channel, &role) && desk->isDeskJobControl(universe, channel, &jobKey)
+        && ControlMap::consoleJobFromKey(jobKey, &job) && doc->controlMap() != nullptr)
+    {
+        const QString name = doc->controlMap()->targetName(job);
+        Owner o;
+        o.kind = Desk;
+        o.index = -1;
+        o.target = job;
+        o.thing = tr("this computer's %1").arg(name);
+        o.where = tr("File ▸ Control Surfaces…");
+        o.movable = false;
+        o.fixedWhy = tr("That is this computer's %1, in every show: a show can't take it. Pick a free control, "
+                        "or give the key No job in File ▸ Control Surfaces…").arg(name);
+        o.fix = tr("learn the show's trigger on another control");
+        *out = o;
+        return true;
+    }
+    if (!desk->isDeskControl(universe, channel, &role))
         return false;
     Owner o;
     o.kind = Desk;
@@ -1096,6 +1120,13 @@ QStringList ControlOwners::deskJobsOn(Doc *doc, quint32 universe)
         return out;
     for (DeskRecord::Role role : dr->rolesOn(universe))
         out << tr("this computer's %1").arg(DeskRecord::roleName(role));
+    // Its console jobs live there (Q431).
+    const QHash<quint64, QString> jobs = dr->liveJobs();
+    QList<quint64> keys = jobs.keys();
+    std::sort(keys.begin(), keys.end());
+    for (const quint64 k : std::as_const(keys))
+        if (quint32(k >> 32) == universe)
+            out << tr("this computer's %1").arg(dr->jobName(jobs.value(k)));
     return out;
 }
 

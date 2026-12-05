@@ -95,6 +95,6 @@
     {"ch": 32932, "x": 1.3, "y": 4.1, "w": 0.971, "h": 0.971, "kind": "button", "face": "<", "lamp": "led"},
     {"ch": 32933, "x": 2.4, "y": 4.1, "w": 0.971, "h": 0.971, "kind": "button", "face": ">", "lamp": "led"}
   ],
-  "roles": [{"role": "go", "ch": 32896, "seed": false}, {"role": "back", "ch": 32907, "seed": false}, {"role": "gm", "ch": 32768, "seed": false}],
+  "seedRoles": false,
   "unitMm": 19.05
 }

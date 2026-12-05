@@ -9,6 +9,7 @@
  <Manufacturer>Akai</Manufacturer>
  <Model>APC40 mkII</Model>
  <Type>MIDI</Type>
+ <Surface Version="1"/>
  <Match>APC40 mkII</Match>
  <Channel Number="7">
   <Name>Slider 1</Name>
@@ -22,6 +23,7 @@
  <Channel Number="14">
   <Name>Master</Name>
   <Type>Slider</Type>
+  <Role>GrandMaster</Role>
  </Channel>
  <Channel Number="15">
   <Name>Cross fader</Name>
@@ -360,6 +362,7 @@
  <Channel Number="209">
   <Name>Stop all clips</Name>
   <Type>Button</Type>
+  <Role>EmergencyStop</Role>
  </Channel>
  <Channel Number="210">
   <Name>Scene launch 1</Name>
@@ -400,10 +403,12 @@
  <Channel Number="219">
   <Name>Play</Name>
   <Type>Button</Type>
+  <Role>Go</Role>
  </Channel>
  <Channel Number="221">
   <Name>Record</Name>
   <Type>Button</Type>
+  <Role>Back</Role>
  </Channel>
  <Channel Number="222">
   <Name>Bank select UP</Name>

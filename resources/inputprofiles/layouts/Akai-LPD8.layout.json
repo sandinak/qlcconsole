@@ -31,11 +31,5 @@
     {"ch": 5, "x": 23.7, "y": 5.0, "w": 1.6, "h": 1.6, "kind": "knob", "shape": "round", "face": "K6"},
     {"ch": 6, "x": 25.8, "y": 5.0, "w": 1.6, "h": 1.6, "kind": "knob", "shape": "round", "face": "K7"},
     {"ch": 7, "x": 27.9, "y": 5.0, "w": 1.6, "h": 1.6, "kind": "knob", "shape": "round", "face": "K8"}
-  ],
-  "roles": [
-    {"role": "go", "ch": 167, "seed": true},
-    {"role": "back", "ch": 166, "seed": true},
-    {"role": "gm", "ch": 0, "seed": true},
-    {"role": "stop", "ch": 171, "seed": true}
   ]
 }

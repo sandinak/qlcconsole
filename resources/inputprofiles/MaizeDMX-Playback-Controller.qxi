@@ -9,6 +9,7 @@
  <Manufacturer>MaizeDMX</Manufacturer>
  <Model>Playback Controller</Model>
  <Type>MIDI</Type>
+ <Surface Version="1"/>
  <MatchAsk>USB2.0-MIDI*</MatchAsk>
  <Channel Number="0">
   <Name>Fader 1</Name>
@@ -53,6 +54,7 @@
  <Channel Number="10">
   <Name>GM</Name>
   <Type>Slider</Type>
+  <Role>GrandMaster</Role>
  </Channel>
  <Channel Number="128">
   <Name>1</Name>
@@ -123,11 +125,13 @@
   <Name>Back</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Back</Role>
  </Channel>
  <Channel Number="142">
   <Name>GO</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Go</Role>
  </Channel>
  <Channel Number="143">
   <Name>Left 1</Name>
@@ -203,6 +207,7 @@
   <Name>X10</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>EmergencyStop</Role>
  </Channel>
  <Channel Number="158">
   <Name>Right 1</Name>

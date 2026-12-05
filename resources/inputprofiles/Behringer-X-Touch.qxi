@@ -325,41 +325,49 @@
   <Name>F1</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>SubGo</Role>
  </Channel>
  <Channel Number="183">
   <Name>F2</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>PrevSong</Role>
  </Channel>
  <Channel Number="184">
   <Name>F3</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>NextSong</Role>
  </Channel>
  <Channel Number="185">
   <Name>F4</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Blind</Role>
  </Channel>
  <Channel Number="186">
   <Name>F5</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>EditLiveStore</Role>
  </Channel>
  <Channel Number="187">
   <Name>F6</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Blackout</Role>
  </Channel>
  <Channel Number="188">
   <Name>F7</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>FadeStop 5</Role>
  </Channel>
  <Channel Number="189">
   <Name>F8</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>ClearSelection</Role>
  </Channel>
  <Channel Number="190">
   <Name>MIDI tracks</Name>

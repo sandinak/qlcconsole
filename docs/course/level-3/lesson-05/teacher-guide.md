@@ -30,6 +30,7 @@ Students can:
 - [ ] On the projector: the start file open, the **Show Tree** tab, the **Run** tab ready.
 - [ ] For the demo, if you have one: a timecode source (Branson's QLab laptop sending MTC, or an LTC clip into the audio input), a phone on the same network, and a game controller.
 - [ ] Print the [handout](handout.md) and the [exit ticket](exit-ticket.md).
+- [ ] With MIDI boards in the room: set one laptop's desk (its GO, STOP and console keys -- Blackout, Blind and the like are the computer's, in every show), then **File ▸ Control Surfaces… ▸ Desk Roles ▸ Export…** and **Import…** the file on each laptop. The console keys come with it.
 
 ## Vocabulary (introduce in this order)
 

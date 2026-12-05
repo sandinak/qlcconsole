@@ -154,12 +154,6 @@
     {"kind": "key", "face": "▲", "x": 16.5, "y": 8.45, "w": 0.6, "h": 0.46},
     {"kind": "key", "face": "▼", "x": 17.15, "y": 8.45, "w": 0.6, "h": 0.46}
   ],
-  "roles": [
-    {"role": "go", "ch": 222, "seed": true},
-    {"role": "back", "ch": 219, "seed": true},
-    {"role": "gm", "ch": 33281, "seed": true},
-    {"role": "stop", "ch": 221, "seed": true}
-  ],
   "jobs": [
     {"ch": 513, "job": "groupLevel", "n": 1},
     {"ch": 4609, "job": "groupLevel", "n": 2},
@@ -176,14 +170,6 @@
     {"ch": 148, "job": "flashGroup", "n": 5},
     {"ch": 149, "job": "flashGroup", "n": 6},
     {"ch": 150, "job": "flashGroup", "n": 7},
-    {"ch": 151, "job": "flashGroup", "n": 8},
-    {"ch": 182, "job": "subGo"},
-    {"ch": 183, "job": "previousSong"},
-    {"ch": 184, "job": "nextSong"},
-    {"ch": 185, "job": "blind"},
-    {"ch": 186, "job": "editLiveStore"},
-    {"ch": 187, "job": "blackout"},
-    {"ch": 188, "job": "fadeStop", "n": 5},
-    {"ch": 189, "job": "clearSelection"}
+    {"ch": 151, "job": "flashGroup", "n": 8}
   ]
 }

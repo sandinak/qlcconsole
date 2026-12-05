@@ -51,12 +51,18 @@ class QLCInputProfile;
  * profile: every channel placed exactly once, nothing overlapping, no
  * channel the profile lacks.
  *
- * "roles" are the board's default jobs for this computer's desk
- * (DeskRecord's GO, Back, STOP and Grand Master: "PLAY is GO"). A role
- * with "seed" true is learned for the desk the first time the board is
- * patched here, never over a role already learned (DeskRecord::
- * seedDefaults()); "seed" false is a job the board's own overlay already
- * does (the PMJ's Go, Back and Master), drawn as that role.
+ * roles() are the board's default jobs for this computer's desk
+ * (DeskRecord's GO, Back, STOP and Grand Master: "PLAY is GO"), and
+ * consoleRoles() its fixed console keys (Blackout, Sub GO...: board Q431).
+ * One source (board Q435 A, docs/design/SURFACES_STATIC.md S3a): the
+ * type's input profile, its <Role> per channel, read from the shipped copy
+ * built into the engine (builtInTypePath()); the layout file only draws. A
+ * role is learned for the desk the first time the board is patched here,
+ * never over a role already learned (DeskRecord::seedDefaults()), unless
+ * the layout says "seedRoles": false -- the board's own overlay already
+ * does them (the PMJ's Go, Back and Master), and they are drawn as that
+ * role. A layout read from elsewhere (a test's JSON) may still name
+ * "roles"; a shipped one may not (qlcinputprofile_test's one-source check).
  */
 class QLC_ENGINE_EXPORT SurfaceLayout
 {
@@ -260,6 +266,27 @@ public:
      *  heard there: its face, or its "alsoFace" on an "also" channel. */
     QString faceHeardOn(quint32 channel) const;
     const QList<Role> &roles() const { return m_roles; }
+    /** The type's fixed console keys (its profile's console roles, board
+     *  Q431): @a role is the profile's word ("Blackout", "FadeStop 5",
+     *  "SpeedTap 1"), seed as roles(). ControlMap::consoleJobFromRole(). */
+    const QList<Role> &consoleRoles() const { return m_consoleRoles; }
+    /** "gm", "go", "back" or "stop" for a profile role ("GrandMaster",
+     *  "Go", "Back", "EmergencyStop"); empty for any other. */
+    static QString deskRoleKey(const QString &profileRole);
+    /** Whether a profile role is one of this computer's console jobs
+     *  (Blackout, Blind, SubGo, NextSong, PrevSong, FadeStop N,
+     *  ClearSelection, EditLiveStore, EffectSize, TimelineCycle,
+     *  SpeedTap N, SpeedRate N). */
+    static bool isConsoleRole(const QString &profileRole);
+    /** The desk roles and console roles @p profile declares, in channel
+     *  order, each with @p seed. */
+    static void typeRolesOf(const QLCInputProfile *profile, bool seed, QList<Role> *roles, QList<Role> *console);
+    /** Take the roles from @p profile (the one source); a profile that
+     *  declares none leaves the layout's own. */
+    void takeTypeRoles(const QLCInputProfile *profile);
+    /** Whether the board's roles are learned for this computer's desk
+     *  ("seedRoles", true unless the layout says false: the PMJ). */
+    bool seedsRoles() const { return m_seedRoles; }
     const QList<Page> &pages() const { return m_pages; }
     const QList<JobSeed> &jobSeeds() const { return m_jobSeeds; }
     const Strips &strips() const { return m_strips; }
@@ -392,6 +419,8 @@ private:
     QList<Printed> m_printed;
     Published m_published;
     QList<Role> m_roles;
+    QList<Role> m_consoleRoles;
+    bool m_seedRoles = true;
     QList<Page> m_pages;
     QList<JobSeed> m_jobSeeds;
     Strips m_strips;

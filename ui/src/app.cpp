@@ -48,6 +48,7 @@
 #include "functionliveeditdialog.h"
 #include "inputoutputmanager.h"
 #include "deskchip.h"
+#include "consolejobsoffer.h"
 #include "surfacechips.h"
 #include "controlsurfaceswindow.h"
 #include "newboarddialog.h"
@@ -10280,6 +10281,22 @@ void App::initStatusBar()
         });
         updateHazardFooter();
     }
+
+    /* An old show that keeps console jobs (Blackout, Blind, Sub GO...) on
+       its boards: offered, once it has opened, to move them to this computer
+       (board Q433 B). Not on the offscreen/minimal platforms (the tests, CI)
+       unless QLC_CONSOLE_JOBS_OFFER=1: nobody there to answer it. */
+    if (m_doc != NULL)
+        connect(m_doc, &Doc::loaded, this, [this]() {
+            const QString platform = QGuiApplication::platformName();
+            if ((platform == QLatin1String("offscreen") || platform == QLatin1String("minimal"))
+                && qEnvironmentVariableIntValue("QLC_CONSOLE_JOBS_OFFER") != 1)
+                return;
+            QTimer::singleShot(0, this, [this]() {
+                if (m_doc != NULL && m_doc->mode() == Doc::Design)
+                    ConsoleJobsOffer::offer(m_doc, fileName(), this);
+            });
+        });
 
     // Software Update's chip: "Update available: 0.1.1". Never a pop-up --
     // a show may be running -- just this, until it is clicked.

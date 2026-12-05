@@ -102,6 +102,9 @@ void ControlMap::noteShift(quint32 universe, quint32 channel, uchar value)
 
 const ControlMap::Binding *ControlMap::faderJobOn(quint64 k) const
 {
+    // This computer's console job has its control (Q309): the show's is not heard there.
+    if (const Binding *dj = deskJobAt(k))
+        return isFaderJob(dj->target.type) ? dj : nullptr;
     for (int i : m_byControl.value(k))
         if (isFaderJob(m_bindings.at(i).target.type))
             return &m_bindings.at(i);
@@ -601,6 +604,123 @@ void ControlMap::noteFaderTouch(quint32 universe, quint32 channel, uchar value)
         sendFaderToMotor(*fj, true);
 }
 
+/*****************************************************************************
+ * This computer's console jobs (board Q431-Q436, docs/design/SURFACES_STATIC.md)
+ *****************************************************************************/
+
+namespace
+{
+struct ConsoleKey
+{
+    const char *key;
+    ControlMap::TargetType type;
+    bool takesN;
+};
+const ConsoleKey kConsoleKeys[] = {
+    { "subGo", ControlMap::SubGoTarget, false },
+    { "fadeStop", ControlMap::FadeStopTarget, true },
+    { "blackout", ControlMap::BlackoutTarget, false },
+    { "blind", ControlMap::BlindTarget, false },
+    { "nextSong", ControlMap::NextSongTarget, false },
+    { "previousSong", ControlMap::PreviousSongTarget, false },
+    { "editLiveStore", ControlMap::EditLiveStoreTarget, false },
+    { "clearSelection", ControlMap::ClearSelectionTarget, false },
+    { "tap", ControlMap::TapTarget, true },
+    { "effectSpeed", ControlMap::EffectSpeedTarget, true },
+    { "effectSize", ControlMap::EffectSizeTarget, false },
+    { "timelineCycle", ControlMap::CycleTimelineTarget, false },
+};
+}
+
+QString ControlMap::consoleJobKey(const Target &target)
+{
+    for (const ConsoleKey &k : kConsoleKeys)
+        if (k.type == target.type)
+            return k.takesN ? QStringLiteral("%1:%2").arg(QLatin1String(k.key)).arg(target.id)
+                            : QString::fromLatin1(k.key);
+    return QString();
+}
+
+bool ControlMap::consoleJobFromKey(const QString &key, Target *target)
+{
+    const QString base = key.section(QLatin1Char(':'), 0, 0);
+    for (const ConsoleKey &k : kConsoleKeys)
+    {
+        if (base != QLatin1String(k.key))
+            continue;
+        quint32 n = 0;
+        if (k.takesN)
+        {
+            bool ok = false;
+            n = key.section(QLatin1Char(':'), 1, 1).toUInt(&ok);
+            if (!ok)
+                return false;
+            if (k.type == FadeStopTarget)
+                n = qBound(quint32(1), n, quint32(600));
+        }
+        else if (key.contains(QLatin1Char(':')))
+        {
+            return false;
+        }
+        if (target != nullptr)
+            *target = job(k.type, n);
+        return true;
+    }
+    return false;
+}
+
+bool ControlMap::consoleJobFromRole(const QString &role, Target *target)
+{
+    const QString kind = role.section(QLatin1Char(' '), 0, 0);
+    bool ok = false;
+    const int n = role.section(QLatin1Char(' '), 1, 1).toInt(&ok);
+    static const QHash<QString, TargetType> plain = {
+        { QStringLiteral("Blackout"), BlackoutTarget }, { QStringLiteral("Blind"), BlindTarget },
+        { QStringLiteral("SubGo"), SubGoTarget }, { QStringLiteral("NextSong"), NextSongTarget },
+        { QStringLiteral("PrevSong"), PreviousSongTarget }, { QStringLiteral("ClearSelection"), ClearSelectionTarget },
+        { QStringLiteral("EditLiveStore"), EditLiveStoreTarget }, { QStringLiteral("EffectSize"), EffectSizeTarget },
+        { QStringLiteral("TimelineCycle"), CycleTimelineTarget } };
+    Target t;
+    if (plain.contains(kind) && role == kind)
+        t = job(plain.value(kind), 0);
+    else if (kind == QLatin1String("FadeStop") && ok && n > 0)
+        t = job(FadeStopTarget, quint32(qMin(n, 600)));
+    else if (kind == QLatin1String("SpeedTap") && ok && n > 0)
+        t = job(TapTarget, quint32(n - 1));         // the profile's 1 is the first master
+    else if (kind == QLatin1String("SpeedRate") && ok && n > 0)
+        t = job(EffectSpeedTarget, quint32(n - 1));
+    else
+        return false;
+    if (target != nullptr)
+        *target = t;
+    return true;
+}
+
+const ControlMap::Binding *ControlMap::deskJobAt(quint64 k) const
+{
+    for (const Binding &b : m_deskLamps)
+        if (isJobType(b.target.type) && key(b.universe, b.channel) == k)
+            return &b;
+    return nullptr;
+}
+
+bool ControlMap::isSameAsDeskJob(const Binding &b) const
+{
+    if (isKey(b))
+        return false;
+    const Binding *dj = deskJobAt(key(b.universe, b.channel));
+    return dj != nullptr && dj->target == b.target;
+}
+
+QList<ControlMap::Binding> ControlMap::showConsoleJobs() const
+{
+    QList<Binding> out;
+    for (const Binding &b : m_bindings)
+        if (isConsoleJob(b.target.type) && !isKey(b))
+            out << b;
+    return out;
+}
+
 QList<ControlMap::Target> ControlMap::seedBoardJobs(quint32 universe)
 {
     QList<Target> out;
@@ -628,6 +748,11 @@ QList<ControlMap::Target> ControlMap::seedBoardJobs(quint32 universe)
         if (!kinds.contains(seed.job))
             continue;
         const TargetType type = kinds.value(seed.job);
+        /* Q434 A: a new show is given no console job -- they are this
+           computer's (DeskRecord's table, seeded from the type's profile).
+           Only the group jobs go into the show. */
+        if (isConsoleJob(type))
+            continue;
         const bool group = type == GroupLevelTarget || type == FlashGroupTarget;
         if (group && (seed.n == 0 || int(seed.n) > groups.size()))
         {
@@ -635,7 +760,8 @@ QList<ControlMap::Target> ControlMap::seedBoardJobs(quint32 universe)
                for paging to fill (unless something has it already). */
             DeskRecord::Role r = DeskRecord::Stop;
             if (seed.n > 0 && bindingsOn(universe, seed.channel).isEmpty()
-                && !(desk != nullptr && desk->isDeskControl(universe, seed.channel, &r)))
+                && !(desk != nullptr && desk->isDeskControl(universe, seed.channel, &r))
+                && deskJobAt(key(universe, seed.channel)) == nullptr)
                 notePlaced(universe, seed.channel, Target());
             continue;
         }
@@ -645,7 +771,8 @@ QList<ControlMap::Target> ControlMap::seedBoardJobs(quint32 universe)
         if (!bindingsOn(universe, seed.channel).isEmpty())
             continue;           // the show has a trigger there: it wins
         DeskRecord::Role role = DeskRecord::Stop;
-        if (desk != nullptr && desk->isDeskControl(universe, seed.channel, &role))
+        if ((desk != nullptr && desk->isDeskControl(universe, seed.channel, &role))
+            || deskJobAt(key(universe, seed.channel)) != nullptr)
             continue;           // this computer's desk has it
         quint32 id = 0;
         if (group)
@@ -913,6 +1040,9 @@ QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
             return tr("That key is this computer's %1: a spotter's lamp cannot take it. Give the spotter another pad.")
                 .arg(DeskRecord::roleName(role));
     }
+    if (const Binding *dj = deskJobAt(key(universe, channel)))
+        return tr("That key is this computer's %1: a spotter's lamp cannot take it. Give the spotter another pad.")
+            .arg(targetName(dj->target));
     if (statusDialect(universe, channel) == SpotterStatus::Plain)
         return tr("Spotter status needs a colour pad (the APC mini mk2, APC40 mkII or a Launchpad): this key's "
                   "light has no colours, so FIRING could not be told from READY.");
@@ -988,6 +1118,8 @@ QList<quint32> ControlMap::freeStatusPads(quint32 universe) const
         if (ch == shift || !bindingsOn(universe, ch).isEmpty())
             return false;
         if (desk != nullptr && desk->isDeskControl(universe, ch))
+            return false;
+        if (deskJobAt(key(universe, ch)) != nullptr)
             return false;
         if (iom->isPageControl(universe, ch))
             return false;
