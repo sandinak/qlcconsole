@@ -1,7 +1,9 @@
 # Control Map places: songs, layers, effects and scoped faders
 
-Status: **proposal** (2026-12-04), for Branson's board. Docs only; nothing
-here is built. Covers two roadmap items:
+Status: **decided** (board Q422-Q430, 2026-12-04; see *Decisions* below,
+which override the proposal where they differ). Part A (ctlmap-3) is being
+built on `feat/053-ctlmap-places-a`; Part B is not built. Covers two
+roadmap items:
 
 - **ctlmap-3-button-places**, *Control mapping 3: places for Control Map
   buttons* (M, target 0.5.3);
@@ -15,6 +17,28 @@ Q295-Q324), [SCOPED_CONTROLS_2026-11-22.md](SCOPED_CONTROLS_2026-11-22.md)
 and the help, [control-surfaces.md](../features/control-surfaces.md) ("Where
 a trigger works", "What a control can do"). Code read on `origin/main`
 `b98293e77`.
+
+---
+
+## Decisions (2026-12-04)
+
+Branson's board answers to the open questions in §8. Where one differs from
+the recommendation, the body of this note says the decided rule.
+
+| Q | Open question | Answer | What it means |
+|---|---|---|---|
+| Q422 | CP1 songs for hits too? | **B** | The song place applies to triggers **and** hits together: a hit may live in a song (`HitScope::Section`), so the pad's RT, the phone page and VC buttons follow songs too (A1). *Differs from the recommendation (A).* |
+| Q423 | CP2 a narrower trigger on a show list's GO / Back control? | **A** | Refused at Learn, naming the GO; a file holding both keeps the GO and disarms the other (A3). |
+| Q424 | CP3 which board jobs may have a place? | **A** | Only the show things: Flash group N (and, in Part B, a group's level N). The console jobs stay everywhere; S3 moves them to this computer (A2). |
+| Q425 | CP4 the order of places | **A** | cue > layer > song > list > production > effect > everywhere (`placeRank()`). |
+| Q426 | CP5 how long is a layer's place? | **A** | While that layer is on stage in that list, tracked across cues, until it is released or replaced (B1). |
+| Q427 | CP6 what a layer fader sets | **B** | The layer's level as a value, picked up at the level it plays now, able to go above it to full (B3). |
+| Q428 | CP7 when does an effect ride end? | **B** | When the effect stops (the VC effect control's rule), **not** at GO (B3). *Differs from the recommendation (A).* |
+| Q429 | CP8 Store on an effect ride | **A** | Store writes the parameter into the effect and says how many cues use it (B3). |
+| Q430 | CP9 a group level / speed master at a place, when its place ends | **A** | Kept where the fader left it (a master): it does not go back to full (B3, §4). *Differs from the recommendation (B).* |
+
+Q422-Q425 shape Part A (built now); Q426-Q430 are Part B's, recorded here so
+Part B starts from them.
 
 ---
 
@@ -108,9 +132,19 @@ scheme or Manual section heads), between the cue and the list:
 - A song deleted (its cues gone, or numbering set to None) widens its
   triggers to the list, as a deleted cue widens to its list today
   (`fixPlaces()`), said in the note.
-- Hits keep their own four places in this slice (open question CP1).
+- **Hits too (Q422 B).** A hit may live in a song as it may live in a cue
+  or a list: `HitScope::Section`, the list's id plus the song's key
+  (`Cue::scopeOf`, `Cue::scopeKey`; Scope="Section" ScopeKey= on its
+  `<Cue>`). It is armed while the live cue of that list is in the song, so
+  the pad's RT, the phone page, the Run tab's hit strip and VC buttons
+  follow songs with no paging. In the Show Tree a hit is dropped on (or
+  made with + Hit under) a song's section row; its "Hits" row sits under
+  that section. A song that goes widens its hits to the list, and a
+  renumber that moves a song carries them, as it does its name. An older
+  build reads a song's hit as a production hit (wider, never narrower).
 
-**Attaches to:** `ControlMap::PlaceScope` (one more value),
+**Attaches to:** `ControlMap::PlaceScope` (one more value), `ShowTree::HitScope`
+(one more value, for hits),
 `ShowTreeController::sectionOfCue()` for the live test, the existing
 `placeChoices()`, `placeName()` (*"in song 2 Everybody Scream"*), the Works
 combo and the Control Map table. No new window, tab or menu item.
@@ -234,7 +268,7 @@ is selected in the Show Tree or the Workbench.
   flat).
 - **Place order** (Q296 put a layer between the cue and the list; a song is
   new): **cue > layer > song > list > production > effect > everywhere**
-  (open question CP4).
+  (Q425 A).
 
 ### B2. An effect as a place
 
@@ -260,7 +294,7 @@ faders in Operate.
 | Ride | What the fader does | Picks up at | Engine path (exists) |
 |---|---|---|---|
 | **Layer level** | the layer's intensity, as a value (CP6) | the level the layer plays now | an override layer at Edit Live's priority (`OutputLayer`, as `EditLive`): only the intensity channels of the layer's fixtures, under Highlight / Flash / Focus / Park; GM and Blackout apply |
-| **Effect: Speed, Size, Rate, Spread, Intensity** | that parameter of that effect, as the VC effect control does | the effect's value now | `EffectScriptRunner::setParamOverride()` / `clearParamOverride()` (VC_EFFECT_CONTROLS.md), the role table there |
+| **Effect: Speed, Size, Rate, Spread, Intensity** | that parameter of that effect, as the VC effect control does; ends when the effect stops (Q428) | the effect's value now | `EffectScriptRunner::setParamOverride()` / `clearParamOverride()` (VC_EFFECT_CONTROLS.md), the role table there |
 | **A group's level at a place** | the existing job (`GroupLevelTarget`) with a place | the group master's level | `FixtureGroup::setMasterLevel()` |
 | **Effect speed N at a place** | the existing job with a place | the rate | `SpeedMasters` |
 
@@ -269,25 +303,32 @@ Rules for every ride:
 1. **Armed only while its place is live**, as a button. A fader whose place
    is not live does nothing and the map draws it dim (*"Fader 3: Truss
    level · in layer Truss: not live"*).
-2. **It drops at the GO** that changes the live cue (Q321), and at the end
-   of its place, the stop, ALL OFF and a switch of mode: the override is
-   cleared at once (no fade), the cue plays as written. A held fader is not
-   followed after that until it is picked up again.
+2. **A layer ride drops at the GO** that changes the live cue (Q321), and
+   at the end of its place, the stop, ALL OFF and a switch of mode: the
+   override is cleared at once (no fade), the cue plays as written. A held
+   fader is not followed after that until it is picked up again. **An
+   effect ride ends only when the effect stops (Q428 B)**, the VC effect
+   control's rule: a GO that keeps the effect playing keeps the ride; the
+   stop, ALL OFF and a switch of mode end it as they stop the effect.
 3. **Pick-up** (Q299) for every ride; a motor fader (S2's declared fact)
    is driven to the value when its place starts and after each GO, never
    while touched (the existing `sendFaderToMotor()`).
 4. **Store keeps it.** The board job **Edit Live: Store** (and Edit Live's
    own Store) stores the layer rides into the cue the way it stores trims
    (`EditLive::store()`: into the look that sets it now, one undo step). An
-   effect ride's Store writes the parameter into the effect (open question
-   CP8).
+   effect ride's Store writes the parameter into the effect and says how
+   many cues use it (Q429 A: *"Truss Wave's speed: 3 cues use it"*).
 5. **Never an edit in Operate by itself** (surface rule 8): a ride is a
    live override like a master; only Store writes the show, and Store in
    Operate asks for the show PIN as Edit Live does.
 6. **Two rides on one fader at different places**: the narrowest live one
    has it (Q296); at the same place, refused (Q303: no stepping for
    faders).
-7. **Group level and speed master at a place** end like rides (CP9).
+7. **Group level and speed master at a place** are masters, not rides
+   (Q430 A): when the place ends the fader is no longer armed, and the
+   level or rate stays where the fader left it (it does not go back to
+   full). The map draws the fader dim with *"kept at 40 %"* so the level
+   left set is visible.
 
 **In Design** a ride works the same on the preview (the place is armed by
 the selection), so a song's faders can be tried while it is built. The
@@ -299,9 +340,10 @@ controls while a page is on, as today.
 - **The map** labels a ride with its thing and place (*"Truss level · in
   layer Truss"*), dim when not live; the pick-up hint beside it (*"move up
   to 62 % to pick up"*), as the GM chip does.
-- **The footer** says once when a ride drops at a GO with a value moved:
-  *"Fader 3 let go of Truss level (GO). Store keeps a ride."* Not on every
-  GO with nothing moved.
+- **The footer** says once when a ride drops with a value moved: a layer
+  ride at a GO (*"Fader 3 let go of Truss level (GO). Store keeps a
+  ride."*), an effect ride when its effect stops. Not on every GO with
+  nothing moved.
 - **The Board Log** gets a line per drop and per Store (the existing
   `SurfaceBoardLog::note()`), so a bench report shows when a ride ended.
 - **Edit Live's popup** lists the pending layer rides with the trims
@@ -333,6 +375,11 @@ value an older build already handles, except where said.
 | 0.5.2 and older (no places) | `Scope=` ignored: **fires everywhere** (as cue places already do; accepted in SCOPED_CONTROLS §1.1: wider, never narrower) | dropped |
 | QLC+ 4 | `<ControlMap>` is skipped as a whole | -- |
 
+A hit in a song (Q422 B) is saved on its own `<Cue>` in the Hits section the
+same way: `Scope="Section" ScopeOf="12" ScopeKey="2"`. A build before this
+one reads an unknown hit Scope as Production: the hit fires anywhere in its
+production there (wider, never narrower).
+
 `ScopeKey` is new; an older build ignores it. A song's key is a string so
 it survives a show renumbered by hand. No change to `<ShowTree>`.
 
@@ -360,9 +407,11 @@ the board's set-up are this computer's already.
   page's controls are not heard by show listeners while the page is on
   (`setPageControls()`); a ride on a page fader works only in Operate, where
   pages rest (surface rule 8).
-- **A ride never outlives its cue** (Q321) and is gone at ALL OFF, the stop
-  and a mode switch; a scoped group master goes back to full when its place
-  ends (CP9), so no level is left set with nothing on the desk holding it.
+- **A layer ride never outlives its cue** (Q321); an effect ride lives as
+  long as its effect plays (Q428). Both are gone at ALL OFF, the stop and a
+  mode switch. A scoped group master **stays where the fader left it** when
+  its place ends (Q430 A); the map shows the level kept, so a group left low
+  is never a mystery.
 - **A scope change never fires anything** and never moves a level by
   itself (audit rule 2): it only changes what the next press or move does.
 - **No RGBW / pan / tilt rides in Operate** (Q300): Assign to Control…
@@ -393,7 +442,10 @@ Engine (`engine/test/controlmap`, `editlive`, `showtreesections`):
 - `ControlMap_Test::aLayerRideDropsAtGo` -- the override cleared on the GO;
   the fader is not followed until picked up.
 - `ControlMap_Test::aRideIsGoneAtAllOffAndModeSwitch`.
-- `ControlMap_Test::aScopedGroupLevelGoesBackToFullWhenItsPlaceEnds`.
+- `ShowTree_Test::aHitInASongIsArmedOnlyInItsCues` (Q422: hits in songs).
+- `ControlMap_Test::aScopedGroupLevelStaysWhereTheFaderLeftIt` (Q430).
+- `ControlMap_Test::anEffectRideLastsWhileTheEffectPlays` (Q428: a GO with
+  the effect still playing keeps it; the effect stopped ends it).
 - `ControlMap_Test::noRgbwPanTiltRideInOperate`.
 - `EditLive_Test::storeKeepsALayerRide` -- one undo step, the look changed,
   the ride gone at the next GO.
@@ -444,7 +496,7 @@ ROI = Value x Fit / Effort x risk (STRATEGY §3). Effort in developer-days.
 | B-1 | Layer and effect places for buttons (B1, B2) | ctlmap-4 | 3 | 5 | 2 | M | **6** | |
 | B-2 | Layer level rides + Store (B3) | ctlmap-4 | 4 | 5 | 3 | M | **5.3** | engine path exists (Edit Live's layer) |
 | B-3 | Effect rides (B3) | ctlmap-4 | 3 | 5 | 2 | M | **6** | VC effect controls' roles and overrides |
-| B-4 | Group level / speed master at a place (B3, CP9) | ctlmap-4 | 3 | 4 | 1.5 | M | **6.4** | |
+| B-4 | Group level / speed master at a place (B3, Q430: kept) | ctlmap-4 | 3 | 4 | 1.5 | M | **6.4** | |
 
 Part A is about **5.5 days** (M, as the roadmap sized it); Part B about
 **8.5 days** (M-L). Order: A-0, A-1, A-2, A-3 in one branch (ctlmap-3),
@@ -453,11 +505,12 @@ line where it applies, gate tests above, shots at 3 sizes for the map and
 the dialog, a bench line in [RIG_TEST_PLAN.md](../dev/RIG_TEST_PLAN.md) for a song bank on the APC mini
 and a ride on the FaderPort 2's motor fader.
 
-## 8. Open questions
+## 8. Open questions (answered)
 
-Numbered for the board; each has a recommendation.
+Numbered for the board; each had a recommendation. All nine are answered:
+see *Decisions (2026-12-04)* at the top (CP1 = Q422 ... CP9 = Q430).
 
-**CP1. Songs for hits too?**
+**CP1. Songs for hits too?** **Decided: B (Q422 B).**
 A: a song place for **triggers** only now; a hit keeps its four places.
 B: hits also get a song place (`HitScope::Section`), so the pad's RT, the
 phone page and VC buttons follow songs too. C: neither (no song place).
@@ -465,7 +518,7 @@ phone page and VC buttons follow songs too. C: neither (no song place).
 with no Show Tree model change; B touches the hit resolver every surface
 uses and wants its own review.
 
-**CP2. A narrower trigger on a show list's GO or Back control?**
+**CP2. A narrower trigger on a show list's GO or Back control?** **Decided: A (Q423 A).**
 A: refused, naming the GO (audit rule 1); a file that has both keeps the
 GO and disarms the other. B: allowed (today, Q296), with a warning at
 Learn and a red line under Who has it now. C: allowed for GO of a list,
@@ -474,46 +527,46 @@ refused for Back.
 failure the operator rules exist for; this computer's desk GO is already
 static.
 
-**CP3. Which board jobs may have a place?**
+**CP3. Which board jobs may have a place?** **Decided: A (Q424 A).**
 A: the show things only -- Flash a group N (and, in Part B, a group's level
 N); the console jobs stay everywhere and move to this computer in S3.
 B: every job. C: none (today).
 *Recommend A*: Blackout or Sub GO that works in one song only is a trap;
 a song's flash pads are useful.
 
-**CP4. The order of places, narrowest first?**
+**CP4. The order of places, narrowest first?** **Decided: A (Q425 A).**
 A: cue > layer > song > list > production > effect > everywhere (Q296's
 order with the song after the layer). B: cue > song > layer > list > ...
 *Recommend A*: a layer is one thing on stage, a song is a stretch of time;
 Q296 already put the layer just under the cue.
 
-**CP5. How long is a layer's place?**
+**CP5. How long is a layer's place?** **Decided: A (Q426 A).**
 A: while that layer is on stage in that list, tracked across cues, until it
 is released or replaced. B: only in the cue where it was learned.
 *Recommend A*: B is a cue place with extra steps; A is what "the truss
 layer's fader" means.
 
-**CP6. What a layer fader sets.**
+**CP6. What a layer fader sets.** **Decided: B (Q427 B).**
 A: a scale, 0-100 % of what the layer is written at (picked up at the top,
 never brighter than written). B: the layer's level as a value, picked up
 at the level it plays now, able to go above it to full.
 *Recommend B*: riding a layer up is half the reason to ride it, and it
 matches Edit Live's trims, so Store keeps exactly what is on stage.
 
-**CP7. When does an effect ride end?**
+**CP7. When does an effect ride end?** **Decided: B (Q428 B).**
 A: at every GO (Q321 as decided), even while the effect plays on. B: when
 the effect stops (the VC effect control's rule).
 *Recommend A*: the same rule for every ride, and "the cue plays as written"
 holds at each GO; Store keeps a speed you want to stay.
 
-**CP8. Store on an effect ride.**
+**CP8. Store on an effect ride.** **Decided: A (Q429 A).**
 A: writes the parameter into the effect, so every cue that uses it changes;
 the Store line says how many (*"Truss Wave's speed: 3 cues use it"*).
 B: no Store for effect rides. C: a copy of the effect for this cue.
 *Recommend A*: the look editor and the VC effect control already store this
 way; C makes copies nobody asked for.
 
-**CP9. A group's level or a speed master at a place, when its place ends.**
+**CP9. A group's level or a speed master at a place, when its place ends.** **Decided: A (Q430 A).**
 A: kept (a master; the audit's Q14 second half). B: back to where it was
 (full, or the speed as set) at the GO that ends its place, said once on the
 footer. C: kept, and the footer warns.
