@@ -23,6 +23,7 @@
 #include <QScopeGuard>
 #include <QSettings>
 #include <QBuffer>
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QtTest>
 
@@ -3231,6 +3232,11 @@ void HazardArming_Test::aHazardTypeLimitOnlyShortensTheBurst()
     m_chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(m_list)->chaser));
     row.limitMs = 30000;
     QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    // Lengthening the row loosens: the jet keeps its 0.4 s as its own (the one pin), until let go.
+    QCOMPARE(k->unitKeep(jet).limitMs, 400u);
+    QCOMPARE(k->effectiveLimitMs(jetFx), 400u);
+    QVERIFY(k->clearUnitKeep(jet));
+    QCOMPARE(k->effectiveLimitMs(jetFx), 30000u);
     m_doc->setMode(Doc::Operate);
     go();
     waitForCheck();
@@ -3485,10 +3491,19 @@ void HazardArming_Test::aRowThatRunsBurstsIsWarned()
     K::HazardType row = K::newTypeFor(jet);
     QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
     QVERIFY(!warned());                                     // a Burst row: as guessed
+    QVERIFY(k->setHazardTypes({}, k->hazardTypesGeneration()));
+    QVERIFY(!jet->behaviourOverridden());                   // nothing looser to keep
+    // A Running row made as such (not an edit of a Burst one): the jet runs, warned.
     row.kind = Fixture::HazardRunningBehaviour;
     QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
     QCOMPARE(FixtureRest::behaviour(jet), Fixture::HazardRunningBehaviour);
     QVERIFY(warned());
+    // Edited back to Burst and then to Running again: the jet, a Burst by then, stays one.
+    row.kind = Fixture::HazardBurstBehaviour;
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    row.kind = Fixture::HazardRunningBehaviour;
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QCOMPARE(FixtureRest::behaviour(jet), Fixture::HazardBurstBehaviour);
 }
 
 void HazardArming_Test::aRowRemovedKeepsAnUnpatchedUnitAHazard()
@@ -3856,6 +3871,170 @@ void HazardArming_Test::anAwayFixtureIsReadAgainWhenItsDefinitionArrives()
     QVERIFY(!k->awayFixtureKeepsOlderBuildsOut(buf.data()));      // read with no definition: no type
     typedUnit(m_doc, QStringLiteral("Carrier"), QStringLiteral("Spark Box"), 80);   // the definition arrives
     QVERIFY(k->awayFixtureKeepsOlderBuildsOut(buf.data()));
+}
+
+void HazardArming_Test::twoAwayUnitsAreBothReadAgainAndPinned()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
+    QVERIFY(v->setActiveVenue(a));
+    // Two house units whose definitions the show's cache does not have.
+    QList<quint32> ids;
+    for (const char *model : { "Spark Box", "Glow Box" })
+    {
+        Fixture *fx = new Fixture(m_doc);
+        fx->setName(QStringLiteral("House %1").arg(QLatin1String(model)));
+        fx->setAddress(70 + quint32(ids.size()) * 2);
+        giveType(fx, QStringLiteral("Test"), QLatin1String(model));
+        fx->setOwner(RigOwner::House);
+        QVERIFY(m_doc->addFixture(fx));
+        ids << fx->id();
+    }
+    QVERIFY(v->recordRig());
+    QVERIFY(v->setActiveVenue(b));
+    for (const Fixture *fx : k->awayFixtures())
+        QVERIFY(K::typeKeyOf(fx).isEmpty());                    // read with no definition
+    // Both definitions installed: both away units read again, with their types.
+    QList<K::HazardType> rows;
+    for (const char *model : { "Spark Box", "Glow Box" })
+        rows << K::newTypeFor(typedUnit(m_doc, QStringLiteral("Carrier %1").arg(QLatin1String(model)),
+                                        QLatin1String(model), 300 + quint32(rows.size()) * 2));
+    int typed = 0;
+    for (const Fixture *fx : k->awayFixtures())
+        typed += K::typeKeyOf(fx).isEmpty() ? 0 : 1;
+    QCOMPARE(typed, 2);
+    // Rows make them Bursts; taken away, both keep it in the venue's copy.
+    QVERIFY(k->setHazardTypes(rows, k->hazardTypesGeneration()));
+    QVERIFY(k->setHazardTypes({}, k->hazardTypesGeneration()));
+    QVERIFY(v->setActiveVenue(a));
+    for (quint32 id : std::as_const(ids))
+    {
+        Fixture *back = m_doc->fixture(id);
+        QVERIFY(back != nullptr);
+        QVERIFY(back->behaviourOverridden());
+        QCOMPARE(FixtureRest::behaviour(back), Fixture::HazardBurstBehaviour);
+    }
+}
+
+void HazardArming_Test::aUnitLeavingItsRowKeepsItsLsoAndLimit()
+{
+    K *k = m_doc->outputRuleKeeper();
+    // A hazer (Running by its name) whose type needs an LSO; it leaves the row by its mode.
+    QLCFixtureDef *def = twoModeDef(m_doc, QStringLiteral("Beam Pack"));
+    Fixture *hazer = new Fixture(m_doc);
+    hazer->setName(QStringLiteral("Hazer 5"));
+    hazer->setFixtureDefinition(def, def->mode(QStringLiteral("1ch")));
+    hazer->setAddress(40);
+    QVERIFY(m_doc->addFixture(hazer));
+    // A spark box made a Burst with a 0.4 s limit by its row; it leaves the row the same way.
+    QLCFixtureDef *def2 = twoModeDef(m_doc, QStringLiteral("Spark Pack"));
+    Fixture *spark = new Fixture(m_doc);
+    spark->setName(QStringLiteral("Spark 1"));
+    spark->setFixtureDefinition(def2, def2->mode(QStringLiteral("1ch")));
+    spark->setAddress(44);
+    QVERIFY(m_doc->addFixture(spark));
+    k->rebuild();
+    K::HazardType laser = K::newTypeFor(hazer);
+    laser.kind = Fixture::HazardRunningBehaviour;
+    laser.needsLso = true;
+    K::HazardType burst = K::newTypeFor(spark);
+    burst.limitMs = 400;
+    QVERIFY(k->setHazardTypes({ laser, burst }, k->hazardTypesGeneration()));
+    QVERIFY(k->lacksLso(hazer));
+    QCOMPARE(k->effectiveLimitMs(spark), 400u);
+    // Their modes change: no row for "2ch"; the same kinds, and they keep the LSO and the limit.
+    hazer->setFixtureDefinition(def, def->mode(QStringLiteral("2ch")));
+    spark->setFixtureDefinition(def2, def2->mode(QStringLiteral("2ch")));
+    k->rebuild();
+    QVERIFY(!k->hazardTypeOf(hazer) && !k->hazardTypeOf(spark));
+    QCOMPARE(FixtureRest::behaviour(hazer), Fixture::HazardRunningBehaviour);
+    QVERIFY(k->lacksLso(hazer));
+    QVERIFY(k->unitKeep(hazer->id()).lso);
+    QCOMPARE(FixtureRest::behaviour(spark), Fixture::HazardBurstBehaviour);
+    QCOMPARE(k->effectiveLimitMs(spark), 400u);
+    // Saved with the show and read back.
+    QBuffer buf;
+    buf.open(QIODevice::WriteOnly);
+    {
+        QXmlStreamWriter w(&buf);
+        k->saveXML(&w);
+    }
+    QVERIFY2(buf.data().contains("<UnitHazard"), buf.data().constData());
+    QVERIFY(k->setHazardTypes({}, k->hazardTypesGeneration()));
+    QVERIFY(k->clearUnitKeep(hazer->id()) && k->clearUnitKeep(spark->id()));
+    QVERIFY(!k->lacksLso(hazer));
+    QXmlStreamReader r(buf.data());
+    QVERIFY(r.readNextStartElement());
+    k->loadXML(r);
+    QVERIFY(k->unitKeep(hazer->id()).lso);
+    QCOMPARE(k->unitKeep(spark->id()).limitMs, 400u);
+    // And older builds are kept out (they have neither).
+    QVERIFY(k->typeKeepsOlderBuildsOut(hazer) && k->typeKeepsOlderBuildsOut(spark));
+}
+
+void HazardArming_Test::anUnwritableVenuesFileRefusesTheRemoval()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("show")));
+    const QString folder = dir.filePath(QStringLiteral("show"));
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(QDir(folder).filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House glitter"), QStringLiteral("Glitter Box"), 70);
+    house->setOwner(RigOwner::House);
+    QVERIFY(v->recordRig());
+    QVERIFY(v->save());
+    QVERIFY(v->setActiveVenue(b));
+    Fixture *tour = typedUnit(m_doc, QStringLiteral("Glitter 1"), QStringLiteral("Glitter Box"), 72);
+    QVERIFY(k->setHazardTypes({ K::newTypeFor(tour) }, k->hazardTypesGeneration()));
+    // The folder made read-only: the venue's copy cannot be pinned.
+    QFile::Permissions was = QFile::permissions(folder);
+    QVERIFY(QFile::setPermissions(folder, QFile::ReadOwner | QFile::ExeOwner));
+    auto back = qScopeGuard([folder, was]() { QFile::setPermissions(folder, was); });
+    QString why;
+    const bool removed = k->setHazardTypes({}, k->hazardTypesGeneration(), &why);
+    if (removed)
+        QSKIP("the folder stayed writable on this host (run as root?)");
+    QVERIFY2(why.contains(QStringLiteral("could not be written")), qPrintable(why));
+    QCOMPARE(k->hazardTypes().size(), 1);                    // the row kept
+    QVERIFY(FixtureRest::isHazard(tour));
+}
+
+void HazardArming_Test::confirmsUndoExemptsOnlyItsOwnUnits()
+{
+    K *k = m_doc->outputRuleKeeper();
+    Fixture *flame = typedUnit(m_doc, QStringLiteral("Flame bar"), QStringLiteral("FX Pack"), 40);
+    k->rebuild();
+    QVERIFY(k->confirmHazardType(flame));
+    const QString key = K::typeKeyOf(flame);
+    const quint64 gen = k->hazardTypeRowGeneration(key);
+    // In Operate: refused, said.
+    m_doc->setMode(Doc::Operate);
+    QString why;
+    QVERIFY(!k->undoConfirmedType(key, gen, &why));
+    QVERIFY2(why.contains(QStringLiteral("Design")), qPrintable(why));
+    QCOMPARE(k->takeUndoRefusal(), why);
+    m_doc->setMode(Doc::Design);
+    // The CO2 jet (a generic, a hazard by its name) renamed with nobody told yet.
+    Fixture *jet = named("CO2 jet");
+    QVERIFY(k->hazards().contains(jet->id()));
+    {
+        const QSignalBlocker quiet(jet);
+        jet->setName(QStringLiteral("Wash 9"));
+    }
+    // The undo lays the rig: the jet stays a hazard ("once a hazard"), only the row's own units let go.
+    QVERIFY(k->undoConfirmedType(key, gen));
+    QVERIFY(FixtureRest::isHazard(jet));
+    QVERIFY(jet->behaviourOverridden());
 }
 
 void HazardArming_Test::aRenameKeepsTheAssignment()

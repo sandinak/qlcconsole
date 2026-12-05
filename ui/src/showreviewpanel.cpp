@@ -1377,6 +1377,16 @@ bool ShowReviewPanel::undoLast()
     m_undoLast = nullptr;
     undo();
     recheck();
+    // A Confirm undo refused (its row edited since, the show in Operate): said here.
+    if (m_doc != nullptr && m_doc->outputRuleKeeper() != nullptr)
+    {
+        const QString refused = m_doc->outputRuleKeeper()->takeUndoRefusal();
+        if (!refused.isEmpty())
+        {
+            m_said = refused;
+            m_summary->setText(refused);
+        }
+    }
     return true;
 }
 

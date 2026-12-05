@@ -587,6 +587,23 @@ public:
     /** Take the row @p key away (its units that would come out looser are
      *  set by hand to what they were) */
     bool removeHazardType(const QString &key);
+    /** What a unit keeps of a type row it left (hazard workflow H3, the
+     *  one pin): its own Burst limit (0: none) and LSO */
+    struct UnitKeep
+    {
+        uint limitMs = 0;
+        bool lso = false;
+    };
+    UnitKeep unitKeep(quint32 fixtureId) const;
+    /** Let unit @p fixtureId's kept limit and LSO go (the LD's word). Disarms. */
+    bool clearUnitKeep(quint32 fixtureId);
+    /** @p fx's Burst limit beyond its cue's: its row's and its own kept
+     *  one, the shorter (0: none) */
+    uint effectiveLimitMs(const Fixture *fx) const;
+    /** @p fx needs an LSO: its row says so, or it kept it */
+    bool needsLsoFor(const Fixture *fx) const;
+    /** Why the last Confirm undo was refused (cleared by reading it) */
+    QString takeUndoRefusal() { const QString r = m_undoRefusal; m_undoRefusal.clear(); return r; }
     /** Which edit of the rows last changed row @p key (0: none) */
     quint64 hazardTypeRowGeneration(const QString &key) const;
     /** Confirm's undo: only row @p key taken back, pinning nothing (its
@@ -1283,25 +1300,42 @@ private:
     QStringList m_typeOrder;
     mutable QMutex m_typeMutex;
     quint64 m_typesGen = 1;
-    /** The rows set, every hazard laid again (main thread); @p pin: units
-     *  that come out looser are set by hand to what they were (false: an
-     *  undo, the rows restored exactly) */
-    void applyTypes(const QList<HazardType> &types, bool disarm, bool pin);
-    /** layHazards() with "once a hazard" off: an undo restoring the rows */
-    bool m_restoringTypes = false;
-    /** The away house fixtures as read (main thread), by their XML */
-    mutable QHash<QByteArray, std::shared_ptr<Fixture> > m_awayCache;
-    /** How many definitions the cache had when a missing one was last tried */
-    mutable int m_awayCacheDefs = -1;
+    /** The rows set, every hazard laid again (main thread). @p pin: every
+     *  unit that would lose a protection keeps it (keepRowProtections()),
+     *  but a unit of row @p exempt (Confirm's undo); false while loading.
+     *  False, the rows as they were, with @p why: a venues file that could
+     *  not be written. */
+    bool applyTypes(const QList<HazardType> &types, bool disarm, bool pin, const QString &exempt, QString *why);
+    /** The one pin: @p fx no longer has @p row as it did (removed, loosened,
+     *  its definition or mode changed, its venue switched); it keeps the
+     *  row's kind (Behaves as, in the show (@p inShow) and every venue's
+     *  stored copy), Burst limit and LSO wherever it would lose them.
+     *  False, with @p why, when the venues file could not be written. */
+    bool keepRowProtections(const Fixture *fx, const HazardType &row, Fixture::Behaviour kindBefore, bool inShow,
+                            QString *why);
+    /** Row Confirm made, its units exempt while its undo lays the rig */
+    QString m_exemptKey;
+    QString m_undoRefusal;
+    struct AwayEntry { std::shared_ptr<Fixture> fx; int defs = -1; };
+    /** The away house fixtures as read (main thread), by their XML, with
+     *  how many definitions there were when each was read */
+    mutable QHash<QByteArray, AwayEntry> m_awayCache;
+    const Fixture *awayFixture(const QByteArray &xml) const;
+    /** Every venue's stored copy of each house fixture away (several per id) */
+    QList<const Fixture *> awayFixtureCopies() const;
     /** Each row's last edit (m_typesGen then), for Confirm's undo */
     QHash<QString, quint64> m_typeRowGen;
-    /** Units a row made a hazard: their type key and kind, so one whose
-     *  definition or mode changes is pinned (pinTypeLeavers()) */
-    QHash<quint32, QPair<QString, int> > m_typedKind;
+    /** What each unit kept of a row it left (saved with the show) */
+    QHash<quint32, UnitKeep> m_unitKeep;
+    /** Units with a row (in the show and away): the row and their kind, so
+     *  one that leaves it keeps its protections (pinTypeLeavers()) */
+    struct Typed { HazardType row; int kind = 0; };
+    QHash<quint32, Typed> m_typedKind;
     void pinTypeLeavers();
     bool m_pinningLeavers = false;
     /** Every venue's stored copy of house fixture @p id set to @p kind by
-     *  hand (and the venues saved); how many */
+     *  hand (and the venues saved); how many, -1 when the venues file could
+     *  not be written (nothing changed) */
     int pinStoredCopies(quint32 id, Fixture::Behaviour kind);
     const Fixture *awayFixture(const QByteArray &xml) const;
     /** setSpotterPhones(): the named spotters with a phone here now (main thread) */

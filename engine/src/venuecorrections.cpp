@@ -253,6 +253,9 @@ void VenueCorrections::setShowFile(const QString &showFile, bool opened)
         if (!activeVenueData()->rig.room.isSet() && m_rig->patchChanged(activeVenueData()->rig))
             keepPatch();
     }
+    // A stored house fixture rewritten since the venues were last written: now.
+    if (m_rewriteUnsaved && showFile == m_showFile && !filePath().isEmpty() && save())
+        m_rewriteUnsaved = false;
     if (showFile == m_showFile)
         return;
     m_showFile = showFile;
@@ -311,6 +314,7 @@ bool VenueCorrections::save(QString *why)
             *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
         return false;
     }
+    m_rewriteUnsaved = false;
     return true;
 }
 
@@ -752,6 +756,7 @@ QList<QByteArray> VenueCorrections::houseFixturesAway() const
 
 int VenueCorrections::rewriteHouseFixture(quint32 id, const std::function<QByteArray(const QByteArray &)> &edit)
 {
+    const QList<Venue> before = m_venues;
     int n = 0;
     for (Venue &v : m_venues)
         for (VenueRig::HouseFixture &hf : v.rig.fixtures)
@@ -764,10 +769,30 @@ int VenueCorrections::rewriteHouseFixture(quint32 id, const std::function<QByteA
                     ++n;
                 }
             }
+    if (n == 0)
+        return 0;
     // Kept beside the show now: a save, quit and reopen must find it.
-    if (n > 0 && !filePath().isEmpty())
-        save();
+    if (filePath().isEmpty())
+    {
+        m_rewriteUnsaved = true;    // no file yet: the show's first save writes it
+        return n;
+    }
+    if (!save())
+    {
+        m_venues = before;          // never a copy changed here but not on disk
+        return -1;
+    }
     return n;
+}
+
+QList<QByteArray> VenueCorrections::houseFixtureCopiesAway() const
+{
+    QList<QByteArray> out;
+    for (const Venue &v : m_venues)
+        for (const VenueRig::HouseFixture &hf : v.rig.fixtures)
+            if (m_doc->fixture(hf.id) == nullptr && !out.contains(hf.xml))
+                out << hf.xml;
+    return out;
 }
 
 int VenueCorrections::houseLaserClass(quint32 id) const

@@ -979,6 +979,18 @@ void HazardSettingsPage::rebuildRows()
         else
             needs->setText(burst ? tr("Fires while all hold: %1").arg(namesOf(list))
                                  : tr("On once all have armed: %1").arg(namesOf(list)));
+        // What it kept of a type row it left (the one pin): said on its row.
+        const OutputRuleKeeper::UnitKeep keep = k->unitKeep(fid);
+        if (keep.limitMs > 0 || keep.lso)
+        {
+            QStringList kept;
+            if (keep.limitMs > 0)
+                kept << tr("a %1 Burst limit").arg(OutputRuleKeeper::limitText(keep.limitMs));
+            if (keep.lso)
+                kept << tr("an LSO");
+            needs->setText(needs->text() + QStringLiteral(" · ")
+                           + tr("kept from a type row it left: %1").arg(kept.join(tr(" and "))));
+        }
         if (type != nullptr && type->clearanceMm > 0.0)
             needs->setText(needs->text() + QStringLiteral(" · ")
                            + tr("keep clear %1").arg(MeasurementUnits::formatLength(type->clearanceMm)));
@@ -1159,9 +1171,9 @@ void HazardSettingsPage::removeType(const QString &key)
     /* "Once a hazard, a hazard": a unit that would come out looser without
        the row (no hazard, or Running where it bursts now) keeps its kind,
        set by hand, once applied. */
-    say(tr("%1 has no row now. Once applied, each unit of it that would come out looser -- no hazard, or "
-           "Running where it is a Burst now -- keeps its kind, set by hand in Fixture Properties; the row's "
-           "Burst limit, clearance and LSO go with it.").arg(name));
+    say(tr("%1 has no row now. Once applied, each unit of it keeps whatever it would lose: its kind (set by "
+           "hand in Fixture Properties), the row's Burst limit and its LSO (its own, said on its hazard row)."
+           ).arg(name));
     rebuildTypes();
     rebuildRows();
 }
@@ -1197,6 +1209,14 @@ void HazardSettingsPage::typeEdited(const QString &key)
     if (burst && t.needsLso)
         kept << tr("%1: Needs an LSO is kept and still holds any unit of it set by hand to Running.")
                     .arg(OutputRuleKeeper::typeName(t));
+    // Loosened against the row as the show has it: its units keep what they had (the one pin).
+    for (const OutputRuleKeeper::HazardType &o : std::as_const(m_typesOpened))
+        if (o.key() == key
+            && ((o.kind == int(Fixture::HazardBurstBehaviour) && !burst)
+                || (o.limitMs > 0 && (t.limitMs == 0 || t.limitMs > o.limitMs)) || (o.needsLso && !t.needsLso)))
+            kept << tr("%1: once applied, its units keep what this loosens (a Burst stays a Burst, set by hand; the "
+                       "shorter limit and the LSO become their own). Only units added later follow the row as it "
+                       "is now.").arg(OutputRuleKeeper::typeName(t));
     const QString problem = typesProblem();
     if (!problem.isEmpty())
         kept.prepend(problem);
@@ -1254,6 +1274,7 @@ void HazardSettingsPage::rebuildTypes()
         const int gone = away.value(key);
         QTableWidgetItem *name = new QTableWidgetItem(n == 0 && gone == 0 ? tr("%1 · not in the rig").arg(OutputRuleKeeper::typeName(t))
                                                       : n == 0 ? tr("%1 · %2 at another venue").arg(OutputRuleKeeper::typeName(t)).arg(gone)
+                                                             : gone > 0 ? tr("%1 · %2 here, %3 at another venue").arg(OutputRuleKeeper::typeName(t)).arg(n).arg(gone)
                                                              : n == 1 ? tr("%1 · 1 unit").arg(OutputRuleKeeper::typeName(t))
                                                                       : tr("%1 · %2 units").arg(OutputRuleKeeper::typeName(t)).arg(n));
         name->setToolTip(OutputRuleKeeper::typeName(t));

@@ -189,6 +189,19 @@ private slots:
     /** 6: an away fixture whose definition was missing is read again once
      *  the definition is there. */
     void anAwayFixtureIsReadAgainWhenItsDefinitionArrives();
+    /* The fourth review of 42f0a9ffd (each fails there). */
+    /** 1: two away units, both definitions missing then installed: both
+     *  read again, both pinned in the venue's copy when their rows go. */
+    void twoAwayUnitsAreBothReadAgainAndPinned();
+    /** 2: a unit that leaves its row with the same kind keeps the row's LSO
+     *  and Burst limit as its own (saved with the show). */
+    void aUnitLeavingItsRowKeepsItsLsoAndLimit();
+    /** 3: a venues file that cannot be written refuses the row's removal:
+     *  the row stays, said why. */
+    void anUnwritableVenuesFileRefusesTheRemoval();
+    /** 4: Confirm's undo lets go of its own units only: another hazard
+     *  renamed meanwhile still stays a hazard. Refused in Operate. */
+    void confirmsUndoExemptsOnlyItsOwnUnits();
     /** Hazard workflow H2 (board Q410): a spotter's QR secret is tied to
      *  their id (a rename keeps it, a removal or a reissue kills it), is
      *  saved, is never the Board operator's, and a show from before H2

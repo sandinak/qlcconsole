@@ -1439,11 +1439,16 @@ void DeskSetup_Test::theHazardTypesAreRowsOfTheShow()
     page->lsoField(key)->setChecked(true);
     QVERIFY2(page->needsLabel(glitter->id())->text().contains(QStringLiteral("laser safety officer")),
              qPrintable(page->needsLabel(glitter->id())->text()));
+    // Burst to Running loosens: said, and the glitter already a Burst stays one (the one pin).
+    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("keep what this loosens")),
+             qPrintable(page->messageLine()->text()));
     ShowSettingsDialog::lastRefusal().clear();
     dlg->accept();
     QVERIFY2(ShowSettingsDialog::lastRefusal().isEmpty(), qPrintable(ShowSettingsDialog::lastRefusal()));
-    QCOMPARE(FixtureRest::behaviour(glitter), Fixture::HazardRunningBehaviour);
-    QVERIFY(k->lacksLso(glitter));
+    QCOMPARE(k->hazardTypes().first().kind, int(Fixture::HazardRunningBehaviour));
+    QVERIFY(k->hazardTypes().first().needsLso);
+    QVERIFY(glitter->behaviourOverridden());
+    QCOMPARE(FixtureRest::behaviour(glitter), Fixture::HazardBurstBehaviour);
 
     // A copy made before another change is refused, said.
     dlg.reset(open());
@@ -1464,7 +1469,7 @@ void DeskSetup_Test::theHazardTypesAreRowsOfTheShow()
     dlg.reset(open());
     page = dlg->hazardsPage();
     page->removeType(key);
-    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("keeps its kind, set by hand")),
+    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("keeps whatever it would lose")),
              qPrintable(page->messageLine()->text()));
     dlg->accept();
     QVERIFY(!k->hazardTypeOf(glitter));

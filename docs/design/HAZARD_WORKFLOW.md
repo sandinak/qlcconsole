@@ -376,6 +376,16 @@ fewer protections than without it.
   default (laser class, definition type, name: the guess)
   (`FixtureRest::behaviour()` / `defaultBehaviour()`). Rows live in the
   keeper, keyed maker + model + mode; a generic definition has no type.
+- *The one pin* (fourth review): whenever a row stops applying to a unit
+  as it did -- removed, loosened by an edit, the unit's definition or mode
+  changed, an away copy read again without its mode -- the unit keeps every
+  protection of that row it would lose, as its own: its kind (Behaves as,
+  in the show and in every venue's stored copy, the venues file written at
+  once; an unwritable one refuses the change, the rows as they were), the
+  Burst limit and the LSO (a `<UnitHazard>` per unit, saved with the show,
+  shown on its hazard row, let go with `clearUnitKeep()`). Only Confirm's
+  undo lets its own row's units go back to what they were; every other
+  unit is pinned as always. Units added later follow the row as it is.
 - *Kind*: Burst or Running only. "Not a hazard" is no row; Remove leaves
   the units hazards, set by hand, patched or not and a venue's house units
   switched away too (pinned in the venue's own copy): a unit that loses

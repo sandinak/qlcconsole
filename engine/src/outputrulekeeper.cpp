@@ -162,6 +162,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         m_awayCache.clear();
         m_typedKind.clear();
         m_typeRowGen.clear();
+        m_unitKeep.clear();
         {
             QMutexLocker types(&m_typeMutex);
             m_types.clear();
@@ -439,8 +440,15 @@ void OutputRuleKeeper::saveXML(QXmlStreamWriter *doc) const
     // Only when it differs from a new show's: shows that never touched it
     // save as they always did.
     const QList<HazardType> types = hazardTypes();
+    // H3: what units kept of a row they left, for fixtures in the show or a venue's away.
+    QList<quint32> keptIds;
+    for (auto it = m_unitKeep.constBegin(); it != m_unitKeep.constEnd(); ++it)
+        if ((m_doc->fixture(it.key()) != nullptr || (venues != nullptr && venues->isReservedFixtureId(it.key())))
+            && (it->limitMs > 0 || it->lso))
+            keptIds << it.key();
+    std::sort(keptIds.begin(), keptIds.end());
     if (m_onAtOpenWhen == defaultOnAtOpenWhen() && listed.isEmpty() && m_plan.people.isEmpty() && !m_plan.phones
-        && types.isEmpty())
+        && types.isEmpty() && keptIds.isEmpty())
         return;
     doc->writeStartElement(KXMLQLCOutputRuleSettings);
     if (m_onAtOpenWhen != defaultOnAtOpenWhen())
@@ -530,6 +538,17 @@ void OutputRuleKeeper::saveXML(QXmlStreamWriter *doc) const
             doc->writeCharacters(t.notes);
         doc->writeEndElement();
     }
+    for (quint32 id : std::as_const(keptIds))
+    {
+        const UnitKeep k = m_unitKeep.value(id);
+        doc->writeStartElement(QStringLiteral("UnitHazard"));
+        doc->writeAttribute(QStringLiteral("Fixture"), QString::number(id));
+        if (k.limitMs > 0)
+            doc->writeAttribute(QStringLiteral("LimitMs"), QString::number(k.limitMs));
+        if (k.lso)
+            doc->writeAttribute(QStringLiteral("Lso"), QStringLiteral("1"));
+        doc->writeEndElement();
+    }
     doc->writeEndElement();
 }
 
@@ -540,8 +559,31 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
     SpotterPlan plan;
     bool listsH1 = false;
     QList<HazardType> types;
+    QHash<quint32, UnitKeep> keeps;
     while (root.readNextStartElement())
     {
+        if (root.name() == QLatin1String("UnitHazard"))
+        {
+            // H3: a unit's own kept limit and LSO; read the stricter way, as a row is.
+            const QXmlStreamAttributes a = root.attributes();
+            bool ok = false;
+            const quint32 id = a.value(QStringLiteral("Fixture")).toUInt(&ok);
+            UnitKeep k;
+            if (a.hasAttribute(QStringLiteral("LimitMs")))
+            {
+                bool lok = false;
+                const double limit = a.value(QStringLiteral("LimitMs")).toDouble(&lok);
+                k.limitMs = !lok || !std::isfinite(limit) || limit < double(kTypeLimitMinMs)
+                                ? kTypeLimitMinMs : uint(qMin(std::floor(limit), double(kTypeLimitMaxMs)));
+            }
+            const QString lso = a.value(QStringLiteral("Lso")).toString().trimmed().toLower();
+            k.lso = a.hasAttribute(QStringLiteral("Lso")) && lso != QLatin1String("0")
+                    && lso != QLatin1String("false") && lso != QLatin1String("no") && lso != QLatin1String("off");
+            if (ok && (k.limitMs > 0 || k.lso))
+                keeps.insert(id, k);
+            root.skipCurrentElement();
+            continue;
+        }
         if (root.name() == QLatin1String("HazardType"))
         {
             /* H3: a type's row. A value that cannot be read is never taken
@@ -734,8 +776,9 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
     m_plan = plan;
     m_plan.generation = ++m_planGen;
     assignHolds();
-    // H3: the type rows, as saved (every show opens disarmed anyway).
-    applyTypes(types, false, false);
+    // H3: the type rows and what units kept, as saved (every show opens disarmed anyway).
+    m_unitKeep = keeps;
+    applyTypes(types, false, false, QString(), nullptr);
     // The hazards read with their holds when laid.
     scheduleRebuild();
 }
@@ -1380,9 +1423,8 @@ OutputRuleKeeper::Hazard OutputRuleKeeper::hazardOf(const Fixture *fx) const
        nobody has is added to its holds, so no arm alone lets it on. */
     if (!h.burst && lacksLso(fx))
         h.holds |= 1u << kNeverHold;
-    HazardType t;
-    if (h.burst && hazardTypeOf(fx, &t))
-        h.typeLimitMs = t.limitMs;
+    if (h.burst)
+        h.typeLimitMs = effectiveLimitMs(fx);   // its row's and its own kept limit, the shorter
     h.name = fx->name();
     return h;
 }
@@ -1404,7 +1446,8 @@ void OutputRuleKeeper::layHazards()
             continue;
         /* Once a hazard, a hazard until set to something else by hand
            (second review, 8): a guess that changed keeps it one. */
-        if (!FixtureRest::isHazard(fx) && was.contains(fx->id()) && !fx->behaviourOverridden() && !m_restoringTypes)
+        if (!FixtureRest::isHazard(fx) && was.contains(fx->id()) && !fx->behaviourOverridden()
+            && (m_exemptKey.isEmpty() || typeKeyOf(fx) != m_exemptKey))
             stays << qMakePair(fx, was.value(fx->id()).burst);
         else if (!FixtureRest::isHazard(fx))
             continue;
@@ -2212,16 +2255,14 @@ QStringList OutputRuleKeeper::hazardsOlderBuildsCannotHonour() const
 const Fixture *OutputRuleKeeper::awayFixture(const QByteArray &xml) const
 {
     /* Loaded once per <Fixture> as stored (main thread): a missing
-       definition is not looked for, nor said, on every save or Review. */
-    /* One whose definition was missing -- not read, or read as a stand-in
-       with no type -- is read again once the definitions change (a .qxf
-       installed, the cache reloaded). */
+       definition is not looked for, nor said, on every save or Review. One
+       read without its definition (nothing, or a stand-in with no type) is
+       read again once the definitions have changed since IT was read. */
     const int defs = int(m_doc->fixtureDefCache()->definitions().size());
     const auto it = m_awayCache.constFind(xml);
     if (it != m_awayCache.constEnd()
-        && ((it->get() != nullptr && !typeKeyOf(it->get()).isEmpty()) || m_awayCacheDefs == defs))
-        return it->get();
-    m_awayCacheDefs = defs;
+        && ((it->fx != nullptr && !typeKeyOf(it->fx.get()).isEmpty()) || it->defs == defs))
+        return it->fx.get();
     std::shared_ptr<Fixture> fx;
     QXmlStreamReader r(xml);
     if (r.readNextStartElement())
@@ -2230,8 +2271,21 @@ const Fixture *OutputRuleKeeper::awayFixture(const QByteArray &xml) const
         if (!fx->loadXML(r, m_doc, m_doc->fixtureDefCache()))
             fx.reset();
     }
-    m_awayCache.insert(xml, fx);
+    m_awayCache.insert(xml, AwayEntry { fx, defs });
     return fx.get();
+}
+
+QList<const Fixture *> OutputRuleKeeper::awayFixtureCopies() const
+{
+    QList<const Fixture *> out;
+    const VenueCorrections *venues = m_doc->programmer() != nullptr ? m_doc->programmer()->venueCorrections()
+                                                                     : nullptr;
+    if (venues == nullptr)
+        return out;
+    for (const QByteArray &xml : venues->houseFixtureCopiesAway())
+        if (const Fixture *fx = awayFixture(xml))
+            out << fx;
+    return out;
 }
 
 QList<const Fixture *> OutputRuleKeeper::awayFixtures() const
@@ -2425,11 +2479,43 @@ bool OutputRuleKeeper::hazardTypeOf(const Fixture *fx, HazardType *out) const
     return true;
 }
 
+uint OutputRuleKeeper::effectiveLimitMs(const Fixture *fx) const
+{
+    if (fx == nullptr)
+        return 0;
+    HazardType t;
+    const uint row = hazardTypeOf(fx, &t) ? t.limitMs : 0;
+    const uint kept = m_unitKeep.value(fx->id()).limitMs;
+    return row == 0 ? kept : kept == 0 ? row : qMin(row, kept);
+}
+
+bool OutputRuleKeeper::needsLsoFor(const Fixture *fx) const
+{
+    if (fx == nullptr)
+        return false;
+    HazardType t;
+    return (hazardTypeOf(fx, &t) && t.needsLso) || m_unitKeep.value(fx->id()).lso;
+}
+
+OutputRuleKeeper::UnitKeep OutputRuleKeeper::unitKeep(quint32 fixtureId) const
+{
+    return m_unitKeep.value(fixtureId);
+}
+
+bool OutputRuleKeeper::clearUnitKeep(quint32 fixtureId)
+{
+    if (!m_unitKeep.remove(fixtureId))
+        return false;
+    disarmHazards(tr("a unit's kept protections were cleared"));
+    m_doc->setModified();
+    layHazards();
+    emitHazardsChanged();
+    return true;
+}
+
 bool OutputRuleKeeper::lacksLso(const Fixture *fx) const
 {
-    HazardType t;
-    if (fx == nullptr || !hazardTypeOf(fx, &t) || !t.needsLso
-        || FixtureRest::behaviour(fx) != Fixture::HazardRunningBehaviour)
+    if (fx == nullptr || !needsLsoFor(fx) || FixtureRest::behaviour(fx) != Fixture::HazardRunningBehaviour)
         return false;
     for (quint32 s : m_plan.listOf(fx->id()))
         if (s != kBoardOperator)
@@ -2439,11 +2525,17 @@ bool OutputRuleKeeper::lacksLso(const Fixture *fx) const
 
 bool OutputRuleKeeper::typeKeepsOlderBuildsOut(const Fixture *fx) const
 {
-    HazardType t;
-    if (fx == nullptr || !hazardTypeOf(fx, &t))
+    if (fx == nullptr)
         return false;
     const Fixture::Behaviour now = FixtureRest::behaviour(fx);
     if (!Fixture::isHazardBehaviour(int(now)))
+        return false;
+    // A unit's own kept limit or LSO (from a row it left): older builds have neither.
+    if ((now == Fixture::HazardRunningBehaviour && needsLsoFor(fx))
+        || (now == Fixture::HazardBurstBehaviour && effectiveLimitMs(fx) > 0))
+        return true;
+    HazardType t;
+    if (!hazardTypeOf(fx, &t))
         return false;
     // What a build that reads no rows takes it for: the unit's own, else the guess.
     const Fixture::Behaviour older = fx->behaviourOverridden() ? Fixture::Behaviour(fx->behaviourSetting())
@@ -2452,15 +2544,140 @@ bool OutputRuleKeeper::typeKeepsOlderBuildsOut(const Fixture *fx) const
         return true;            // a light there: Locate, an edit, a preview could fire it
     if (now == Fixture::HazardBurstBehaviour && older == Fixture::HazardRunningBehaviour)
         return true;            // armed until the Kill there, not held
-    if (now == Fixture::HazardRunningBehaviour && t.needsLso)
-        return true;            // armed by the desk alone there
-    if (now == Fixture::HazardBurstBehaviour && t.limitMs > 0)
-        return true;            // out for the cue's limit alone there
     return false;
 }
 
-void OutputRuleKeeper::applyTypes(const QList<HazardType> &types, bool disarm, bool pin)
+bool OutputRuleKeeper::keepRowProtections(const Fixture *fx, const HazardType &row, Fixture::Behaviour kindBefore,
+                                          bool inShow, QString *why)
 {
+    /* THE pin (hazard workflow H3, fourth review): a unit a row no longer
+       applies to as it did -- the row removed or loosened, its definition
+       or mode changed, its venue switched, an undo -- keeps every one of
+       that row's protections it would otherwise lose, as its own: its kind
+       (Behaves as, in the show and in every venue's stored copy), the Burst
+       limit and the LSO (kept on the unit, saved with the show). */
+    if (fx == nullptr)
+        return true;
+    const quint32 id = fx->id();
+    const Fixture::Behaviour now = FixtureRest::behaviour(fx);
+    QStringList kept;
+    // Its kind: a hazard gone, or a Burst running.
+    if (Fixture::isHazardBehaviour(int(kindBefore)) && !fx->behaviourOverridden()
+        && (!Fixture::isHazardBehaviour(int(now))
+            || (kindBefore == Fixture::HazardBurstBehaviour && now == Fixture::HazardRunningBehaviour)))
+    {
+        // The stored copies first: a venues file that cannot be written refuses it all.
+        if (pinStoredCopies(id, kindBefore) < 0)
+        {
+            if (why != nullptr)
+                *why = tr("The venues file beside the show could not be written, so %1 could not keep its kind "
+                          "in the venue's copy: nothing was changed. Save the show somewhere you can write, "
+                          "then try again.").arg(fx->name());
+            return false;
+        }
+        if (inShow)
+            if (Fixture *own = m_doc->fixture(id))
+                own->setBehaviourSetting(int(kindBefore));
+        kept << Fixture::behaviourName(kindBefore);
+    }
+    UnitKeep keep = m_unitKeep.value(id);
+    if (row.limitMs > 0)
+    {
+        const uint have = effectiveLimitMs(fx);
+        if (have == 0 || have > row.limitMs)
+        {
+            keep.limitMs = keep.limitMs == 0 ? row.limitMs : qMin(keep.limitMs, row.limitMs);
+            kept << tr("its %1 Burst limit").arg(limitText(row.limitMs));
+        }
+    }
+    if (row.needsLso && !needsLsoFor(fx))
+    {
+        keep.lso = true;
+        kept << tr("its LSO");
+    }
+    if (keep.limitMs != 0 || keep.lso)
+        m_unitKeep.insert(id, keep);
+    if (!kept.isEmpty())
+        logHazard(tr("%1 keeps what its type's row gave it: %2 (now its own; Show Settings ▸ Hazards says it on "
+                     "its row)").arg(fx->name(), kept.join(QStringLiteral(", "))));
+    return true;
+}
+
+bool OutputRuleKeeper::applyTypes(const QList<HazardType> &types, bool disarm, bool pin, const QString &exempt,
+                                  QString *why)
+{
+    /* Every unit -- in the show (patched or not) and every stored copy of a
+       venue's house fixture switched away -- as its row left it, before
+       the rows change; after, any protection it would lose it keeps
+       (keepRowProtections()). @p exempt: a row Confirm made, taken back by
+       its undo (its units are what they were before); nothing else is let
+       go. Loading (pin false) only reads. */
+    struct Was { const Fixture *fx; HazardType row; Fixture::Behaviour kind; bool inShow; };
+    QList<Was> was;
+    const bool loading = m_doc->loadStatus() == Doc::Loading;
+    if (!loading && pin)
+    {
+        HazardType t;
+        for (const Fixture *fx : m_doc->fixtures())
+            if (fx != nullptr && hazardTypeOf(fx, &t) && t.key() != exempt)
+                was << Was { fx, t, FixtureRest::behaviour(fx), true };
+        // Every venue's copy of each one away, not only the first.
+        for (const Fixture *fx : awayFixtureCopies())
+            if (hazardTypeOf(fx, &t) && t.key() != exempt)
+                was << Was { fx, t, FixtureRest::behaviour(fx), false };
+    }
+    QHash<QString, HazardType> previous;
+    QStringList previousOrder;
+    const QHash<QString, quint64> previousGen = m_typeRowGen;
+    auto setRows = [this](const QList<HazardType> &rows) {
+        QMutexLocker locker(&m_typeMutex);
+        m_types.clear();
+        m_typeOrder.clear();
+        for (const HazardType &t : rows)
+        {
+            m_types.insert(t.key(), t);
+            m_typeOrder << t.key();
+        }
+    };
+    {
+        QMutexLocker locker(&m_typeMutex);
+        previous = m_types;
+        previousOrder = m_typeOrder;
+    }
+    setRows(types);
+    ++m_typesGen;
+    // Each row's own edit count: Confirm's undo takes back only an unedited row.
+    for (const HazardType &t : types)
+        if (!previous.contains(t.key()) || previous.value(t.key()) != t)
+            m_typeRowGen.insert(t.key(), m_typesGen);
+    for (auto it = previous.constBegin(); it != previous.constEnd(); ++it)
+        if (!m_types.contains(it.key()))
+            m_typeRowGen.remove(it.key());
+    // Away copies first (a venues file that cannot be written refuses it all), then the show's.
+    std::stable_sort(was.begin(), was.end(), [](const Was &x, const Was &y) { return !x.inShow && y.inShow; });
+    for (const Was &w : std::as_const(was))
+    {
+        QString refused;
+        if (!keepRowProtections(w.fx, w.row, w.kind, w.inShow, &refused))
+        {
+            // The rows as they were: nothing loosened, said.
+            QList<HazardType> back;
+            for (const QString &k : std::as_const(previousOrder))
+                back << previous.value(k);
+            setRows(back);
+            ++m_typesGen;
+            m_typeRowGen = previousGen;
+            logHazard(refused);
+            if (why != nullptr)
+                *why = refused;
+            if (!loading)
+            {
+                layHazards();
+                emitHazardsChanged();
+            }
+            return false;
+        }
+    }
     if (disarm)
     {
         /* What fires how changed: nothing a hold or an arm let out stays
@@ -2472,83 +2689,13 @@ void OutputRuleKeeper::applyTypes(const QList<HazardType> &types, bool disarm, b
             m_holds[i].armLease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
         }
     }
-    /* "Once a hazard, a hazard" for every unit of a type that loses its row
-       -- patched or not (the rig's lay skips an unpatched one), and a
-       venue's house fixture switched away (in the venue's own copy) --
-       whenever it would come out looser: a hazard becoming none, or a Burst
-       becoming Running. It is set by hand to what it was. A unit whose type
-       keeps a row is what that row says (the LD's word; Show Review warns
-       when it runs units guessed as Burst). An undo (pin false) restores
-       the rows exactly, pinning nothing. */
-    struct Was { Fixture::Behaviour kind; QByteArray xml; };
-    QHash<quint32, Was> was, wasAway;
-    const bool loading = m_doc->loadStatus() == Doc::Loading;
-    if (!loading && pin)
-    {
-        for (const Fixture *fx : m_doc->fixtures())
-            if (fx != nullptr && !fx->behaviourOverridden() && hazardTypeOf(fx))
-                was.insert(fx->id(), Was { FixtureRest::behaviour(fx), QByteArray() });
-        const VenueCorrections *venues = m_doc->programmer() != nullptr ? m_doc->programmer()->venueCorrections()
-                                                                         : nullptr;
-        if (venues != nullptr)
-            for (const QByteArray &xml : venues->houseFixturesAway())
-                if (const Fixture *fx = awayFixture(xml))
-                    if (!fx->behaviourOverridden() && hazardTypeOf(fx))
-                        wasAway.insert(fx->id(), Was { FixtureRest::behaviour(fx), xml });
-    }
-    QHash<QString, HazardType> previous;
-    {
-        QMutexLocker locker(&m_typeMutex);
-        previous = m_types;
-        m_types.clear();
-        m_typeOrder.clear();
-        for (const HazardType &t : types)
-        {
-            m_types.insert(t.key(), t);
-            m_typeOrder << t.key();
-        }
-    }
-    ++m_typesGen;
-    // Each row's own edit count: Confirm's undo takes back only an unedited row.
-    for (const HazardType &t : types)
-        if (!previous.contains(t.key()) || previous.value(t.key()) != t)
-            m_typeRowGen.insert(t.key(), m_typesGen);
-    for (auto it = previous.constBegin(); it != previous.constEnd(); ++it)
-        if (!m_types.contains(it.key()))
-            m_typeRowGen.remove(it.key());
-    auto looser = [this](const Fixture *fx, Fixture::Behaviour before) {
-        if (!Fixture::isHazardBehaviour(int(before)) || hazardTypeOf(fx))
-            return false;
-        const Fixture::Behaviour now = FixtureRest::behaviour(fx);
-        return !Fixture::isHazardBehaviour(int(now))
-               || (before == Fixture::HazardBurstBehaviour && now == Fixture::HazardRunningBehaviour);
-    };
-    for (auto it = was.constBegin(); it != was.constEnd(); ++it)
-    {
-        Fixture *fx = m_doc->fixture(it.key());
-        if (fx == nullptr || !looser(fx, it->kind))
-            continue;
-        fx->setBehaviourSetting(int(it->kind));
-        pinStoredCopies(fx->id(), it->kind);    // a venue's copy of it (a practice's source too)
-        logHazard(tr("%1 stays a %2 (its type's row was taken away): set its Behaves as by hand to change it")
-                      .arg(fx->name(), Fixture::behaviourName(it->kind)));
-    }
-    for (auto it = wasAway.constBegin(); it != wasAway.constEnd(); ++it)
-    {
-        const Fixture *cached = awayFixture(it->xml);
-        if (cached == nullptr || !looser(cached, it->kind))
-            continue;
-        // Into every stored copy, so switched back (or a practice ended) it is one.
-        if (pinStoredCopies(it.key(), it->kind) > 0)
-            logHazard(tr("%1 (a house fixture of another venue) stays a %2 (its type's row was taken away)")
-                          .arg(cached->name(), Fixture::behaviourName(it->kind)));
-    }
-    if (m_doc->loadStatus() == Doc::Loading)
-        return;                 // laid once the show is in (Doc::loaded)
-    m_restoringTypes = !pin;
+    if (loading)
+        return true;            // laid once the show is in (Doc::loaded)
+    m_exemptKey = exempt;
     layHazards();
-    m_restoringTypes = false;
+    m_exemptKey.clear();
     emitHazardsChanged();
+    return true;
 }
 
 quint64 OutputRuleKeeper::hazardTypeRowGeneration(const QString &key) const
@@ -2564,7 +2711,9 @@ bool OutputRuleKeeper::undoConfirmedType(const QString &key, quint64 rowGenerati
         if (types.at(i).key() == key)
             at = i;
     QString refused;
-    if (at < 0)
+    if (m_doc->mode() == Doc::Operate)
+        refused = tr("Confirm not undone: the show is running (Operate). Press Design, then undo.");
+    else if (at < 0)
         refused = tr("Confirm not undone: that type's row is gone already.");
     else if (m_typeRowGen.value(key) != rowGeneration)
         refused = tr("Confirm not undone: %1's row was edited since (Show Settings ▸ Hazards). Change or "
@@ -2572,14 +2721,17 @@ bool OutputRuleKeeper::undoConfirmedType(const QString &key, quint64 rowGenerati
     if (!refused.isEmpty())
     {
         logHazard(refused);
+        m_undoRefusal = refused;
         if (why != nullptr)
             *why = refused;
         return false;
     }
-    /* Only that row taken back, and nothing pinned: its units are what they
-       were before the Confirm. Disarms, as any change of rows does. */
+    /* Only that row taken back, and nothing of it kept by its own units:
+       they are what they were before the Confirm. Every other unit keeps
+       what it would lose, as always. Disarms, as any change of rows does. */
     types.removeAt(at);
-    applyTypes(types, true, false);
+    if (!applyTypes(types, true, true, key, why))
+        return false;
     m_doc->setModified();
     return true;
 }
@@ -2589,8 +2741,7 @@ int OutputRuleKeeper::pinStoredCopies(quint32 id, Fixture::Behaviour kind)
     VenueCorrections *venues = m_doc->programmer() != nullptr ? m_doc->programmer()->venueCorrections() : nullptr;
     if (venues == nullptr)
         return 0;
-    QStringList oldXml;
-    const int n = venues->rewriteHouseFixture(id, [this, kind, &oldXml](const QByteArray &xml) {
+    const int n = venues->rewriteHouseFixture(id, [this, kind](const QByteArray &xml) {
         QXmlStreamReader r(xml);
         if (!r.readNextStartElement())
             return QByteArray();
@@ -2611,38 +2762,38 @@ int OutputRuleKeeper::pinStoredCopies(quint32 id, Fixture::Behaviour kind)
 
 void OutputRuleKeeper::pinTypeLeavers()
 {
-    /* H3: a unit whose definition or mode changed has left its type's row:
-       pinned to what the row made it whenever it would otherwise come out
-       looser (no hazard, or a Burst running), as a row taken away is. */
+    /* H3: a unit whose definition or mode changed (or an away unit read
+       again as a stand-in, its mode gone) has left its type's row: it keeps
+       every protection of that row it would lose (keepRowProtections()). */
     if (m_pinningLeavers)
         return;                 // a pin's own change coming back round
     m_pinningLeavers = true;
-    const QHash<quint32, QPair<QString, int> > typed = m_typedKind;
-    if (!m_restoringTypes)
-        for (auto it = typed.constBegin(); it != typed.constEnd(); ++it)
-        {
-            Fixture *fx = m_doc->fixture(it.key());
-            if (fx == nullptr || fx->behaviourOverridden() || typeKeyOf(fx) == it->first)
-                continue;
-            const Fixture::Behaviour was = Fixture::Behaviour(it->second);
-            const Fixture::Behaviour now = FixtureRest::behaviour(fx);
-            if (!Fixture::isHazardBehaviour(int(now))
-                || (was == Fixture::HazardBurstBehaviour && now == Fixture::HazardRunningBehaviour))
-            {
-                fx->setBehaviourSetting(int(was));
-                logHazard(tr("%1 stays a %2 (its definition or mode changed, away from its type's row): set "
-                             "its Behaves as by hand to change it").arg(fx->name(), Fixture::behaviourName(was)));
-            }
-        }
-    m_typedKind.clear();
-    for (const Fixture *fx : m_doc->fixtures())
+    QHash<quint32, const Fixture *> away;
+    for (const Fixture *fx : awayFixtures())
+        away.insert(fx->id(), fx);
+    const QHash<quint32, Typed> typed = m_typedKind;
+    for (auto it = typed.constBegin(); it != typed.constEnd(); ++it)
     {
-        if (fx == nullptr || fx->behaviourOverridden() || !hazardTypeOf(fx))
+        if (it->row.key() == m_exemptKey)
             continue;
-        const Fixture::Behaviour b = FixtureRest::behaviour(fx);
-        if (Fixture::isHazardBehaviour(int(b)))
-            m_typedKind.insert(fx->id(), qMakePair(typeKeyOf(fx), int(b)));
+        Fixture *own = m_doc->fixture(it.key());
+        const Fixture *fx = own != nullptr ? own : away.value(it.key(), nullptr);
+        if (fx == nullptr)
+            continue;               // out of the show and of every venue: nothing to keep
+        if (typeKeyOf(fx) == it->row.key() && hazardTypeOf(fx))
+            continue;               // still its row's
+        QString refused;
+        if (!keepRowProtections(fx, it->row, Fixture::Behaviour(it->kind), own != nullptr, &refused))
+            logHazard(refused);
     }
+    m_typedKind.clear();
+    HazardType t;
+    for (const Fixture *fx : m_doc->fixtures())
+        if (fx != nullptr && hazardTypeOf(fx, &t))
+            m_typedKind.insert(fx->id(), Typed { t, int(FixtureRest::behaviour(fx)) });
+    for (const Fixture *fx : away)
+        if (!m_typedKind.contains(fx->id()) && hazardTypeOf(fx, &t))
+            m_typedKind.insert(fx->id(), Typed { t, int(FixtureRest::behaviour(fx)) });
     m_pinningLeavers = false;
 }
 
@@ -2702,7 +2853,8 @@ bool OutputRuleKeeper::setHazardTypes(const QList<HazardType> &types, quint64 ge
         firing = firing || it == was.constEnd() || it->kind != t.kind || it->limitMs != t.limitMs
                  || it->needsLso != t.needsLso;
     }
-    applyTypes(next, firing, true);
+    if (!applyTypes(next, firing, true, QString(), why))
+        return false;
     m_doc->setModified();
     return true;
 }

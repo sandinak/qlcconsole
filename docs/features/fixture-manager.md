@@ -1426,6 +1426,16 @@ wins (its **Auto** names what it would otherwise be), then its type's row,
 then what its definition and name suggest (the guess). Its spotters stay
 the unit's own, whatever the row says.
 
+**What a unit had, it keeps.** Whenever a type's row stops applying to a
+unit as it did -- the row removed or loosened (Burst to Running, a longer
+limit, the LSO unticked), the unit's definition or mode changed -- the unit
+keeps whatever it would lose as its own: a Burst stays a Burst (set by hand),
+and the row's Burst limit and LSO become the unit's, said on its hazard's
+row (*kept from a type row it left: a 0.4 s Burst limit and an LSO*). Only
+units added later follow the row as it is now. A venue's house units switched
+away keep it too, in the venue's own copy, written beside the show at once;
+if that file cannot be written, the change is refused and the row stays.
+
 **A row never makes anything less safe.** It cannot say "not a hazard": a
 type that is no hazard has no row. **Remove** takes the row away, and the
 units that were hazards **stay hazards**, each set by hand, patched or not

@@ -377,8 +377,12 @@ public:
      *  rewritten by @p edit (hazard workflow H3: its Behaves as pinned when
      *  a type row it depended on goes), and the venues saved beside the
      *  show at once (a show never saved writes them on its first save).
-     *  How many copies changed. */
+     *  How many copies changed; -1 when the venues file could not be
+     *  written (every copy put back as it was). */
     int rewriteHouseFixture(quint32 id, const std::function<QByteArray(const QByteArray &)> &edit);
+    /** Every venue's stored copy of each house fixture not in the show now
+     *  (several per id when several venues keep it) */
+    QList<QByteArray> houseFixtureCopiesAway() const;
     /** The laser class a venue's stored plot gives house fixture @p id
      *  (FixtureRigProps::laserClass: 0 none, 3-5 = 3R, 3B, 4), the
      *  highest over every venue */
@@ -472,6 +476,9 @@ private:
     Doc *m_doc;
     QString m_showFile;
     QList<Venue> m_venues;
+    /** A stored house fixture rewritten while the show had no file yet:
+     *  written with the show's next save */
+    bool m_rewriteUnsaved = false;
     /** Elements between the venues this build doesn't know, kept. */
     QList<QByteArray> m_unknown;
     QString m_active;
