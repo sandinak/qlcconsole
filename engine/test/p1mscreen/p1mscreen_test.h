@@ -56,9 +56,13 @@ private slots:
      *  second however fast the states change, ending on the last one. */
     void labelsFollowStateAndRenameRateLimited();
     /** No write without a P1-M attached: an APC with spotters, a P1-M
-     *  without its Port 4, one unplugged (and written again on replug), a
-     *  P1-M with no spotter job; a write cut short when it goes away. */
+     *  without its Port 4, one unplugged (and written again on replug); a
+     *  write cut short when it goes away. */
     void nothingIsWrittenWithoutAnAttachedP1m();
+    /** A P1-M with no spotter job writes nothing at all. (Its own function,
+     *  with a fresh Doc from init(): a cleanup() + init() inside the one
+     *  above left that function's simulators on the deleted Doc's stub.) */
+    void aP1mWithNoSpotterJobWritesNothing();
     /** A status panel stays lamp-only: a press holds nothing, the writer
      *  never sends input, a Hazard key is never taken, and a malformed
      *  reply from the board changes nothing. */
