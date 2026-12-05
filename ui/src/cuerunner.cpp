@@ -600,6 +600,7 @@ void CueRunner::makeTree()
                                                   "A missing ack never holds GO."));
     m_tree->setColumnHidden(ColCalls, m_doc->crewCalls() == nullptr || m_doc->crewCalls()->isEmpty());
     // Its whole words, however narrow the window: the name column gives way (UX-36).
+    m_tree->header()->setStretchLastSection(false);     // the Name column takes the room, not Calls
     m_tree->header()->setSectionResizeMode(ColCalls, QHeaderView::ResizeToContents);
     m_tree->setRootIsDecorated(true);
     m_tree->setUniformRowHeights(true);
