@@ -69,6 +69,9 @@ private slots:
     void theRunTabHasTheGroupMasters();
     void clickLoadsDoubleClickJumps();
     void theListFollowsTheCueOnStage();
+    /** A rebuilt list (its rows deleted, new ones made) never centres on the
+     *  gone row, even when a new row takes its memory (Windows crashed). */
+    void aRebuiltListForgetsTheRowItFollowed();
     /** LOAD next / previous follow tonight's running order and pass over
      *  the songs left out. */
     void loadNextAndPreviousFollowTheRunningOrder();
