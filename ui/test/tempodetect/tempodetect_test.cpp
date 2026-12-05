@@ -18,6 +18,8 @@
 #include <QThread>
 #include <QTreeWidget>
 #include <QDir>
+#include <QPluginLoader>
+#include <QFileInfo>
 
 #include <atomic>
 #include <cmath>
@@ -396,6 +398,181 @@ void TempoDetect_Test::aCountInPutsBarOneOnItsFirstClick()
         QVERIFY2(r.steady, qPrintable(QString::number(bpm)));
         QVERIFY2(std::fabs(r.bpm - bpm) <= 0.5, qPrintable(QString("%1: %2").arg(bpm).arg(r.bpm)));
         QVERIFY2(std::fabs(off) <= 30.0, qPrintable(QString("%1: bar 1 at %2 ms").arg(bpm).arg(r.downbeatMs)));
+    }
+}
+
+/** Every sample of @p d from where it stands, as mono -1..1 (16 bit decoders) */
+static std::vector<float> readMono(AudioDecoder *d, qint64 maxFrames = -1)
+{
+    const AudioParameters ap = d->audioParameters();
+    const int ch = qMax(1, ap.channels());
+    const int ss = qMax(1, ap.sampleSize());
+    std::vector<float> out;
+    QByteArray buf(ch * ss * 4096, 0);
+    int have = 0;
+    for (;;)
+    {
+        const qint64 n = d->read(buf.data() + have, buf.size() - have);
+        if (n <= 0)
+            break;
+        have += int(n);
+        const int frames = have / (ch * ss);
+        const char *p = buf.constData();
+        for (int f = 0; f < frames; f++)
+        {
+            double sum = 0;
+            for (int c = 0; c < ch; c++, p += ss)
+            {
+                qint16 v;
+                std::memcpy(&v, p, 2);
+                sum += v;
+            }
+            out.push_back(float(sum / (32768.0 * ch)));
+        }
+        const int used = frames * ch * ss;
+        std::memmove(buf.data(), buf.constData() + used, size_t(have - used));
+        have -= used;
+        if (maxFrames > 0 && qint64(out.size()) >= maxFrames)
+            break;
+    }
+    return out;
+}
+
+/** |x| smoothed to 1 ms steps */
+static std::vector<double> msEnvelope(const std::vector<float> &s, int rate, qint64 from, qint64 count)
+{
+    const int per = qMax(1, rate / 1000);
+    std::vector<double> e;
+    for (qint64 i = from; i + per <= from + count && i + per <= qint64(s.size()); i += per)
+    {
+        double m = 0;
+        for (int j = 0; j < per; j++)
+            m = std::max(m, double(std::fabs(s[size_t(i + j)])));
+        e.push_back(m);
+    }
+    return e;
+}
+
+void TempoDetect_Test::theBenchSongsProbe()
+{
+    const QString list = qEnvironmentVariable("QLC_TEMPO_SONGS");
+    if (list.isEmpty())
+        QSKIP("a bench probe: QLC_TEMPO_SONGS=\"song.mp3|other.mp3\"");
+    QStringList report;
+    auto say = [&report](const QString &line) { qInfo("%s", qPrintable(line)); report << line; };
+
+    QDir dir(QCoreApplication::applicationDirPath());
+    for (int i = 0; i < 8 && dir.exists("plugins/Audio") == false; i++)
+        dir.cdUp();
+    QVERIFY2(dir.cd("plugins/Audio"), "no plugins/Audio in the build");
+
+    for (const QString &path : list.split(QLatin1Char('|'), Qt::SkipEmptyParts))
+    {
+        say(QStringLiteral("== %1").arg(QFileInfo(path).fileName()));
+        for (const QString &plug : dir.entryList(QDir::Files))
+        {
+            QPluginLoader loader(dir.absoluteFilePath(plug));
+            AudioDecoder *proto = qobject_cast<AudioDecoder *>(loader.instance());
+            if (proto == nullptr)
+                continue;
+            auto openDecoder = [&]() -> AudioDecoder * {
+                proto->initialize(QString());
+                AudioDecoder *d = qobject_cast<AudioDecoder *>(proto->createCopy());
+                if (d != nullptr && d->initialize(path) == false)
+                {
+                    delete d;
+                    d = nullptr;
+                }
+                return d;
+            };
+            AudioDecoder *d = openDecoder();
+            if (d == nullptr)
+            {
+                say(QStringLiteral("  %1: can't read it").arg(plug));
+                continue;
+            }
+            const AudioParameters ap = d->audioParameters();
+            say(QStringLiteral("  %1: %2 Hz, %3 ch, format %4, total %5 ms")
+                    .arg(plug).arg(ap.sampleRate()).arg(ap.channels()).arg(int(ap.format()))
+                    .arg(d->totalTime()));
+            const int rate = int(ap.sampleRate());
+            const TempoResult r = TempoDetector::detect(d, 4);
+            say(QStringLiteral("  found: steady %1, %2 BPM, bar 1 at %3 ms, steady from %4 ms, "
+                               "%5 points, %6 beats a bar (0: the count asked), grid %7 ms, "
+                               "silent lead-in %8, confidence %9")
+                    .arg(int(r.steady)).arg(r.bpm, 0, 'f', 2).arg(r.downbeatMs).arg(r.steadyFromMs)
+                    .arg(r.points.count()).arg(r.beatsPerBar).arg(r.gridMs, 0, 'f', 1)
+                    .arg(int(r.silentLeadIn)).arg(r.confidence, 0, 'f', 2));
+            QStringList pts;
+            for (const TempoPoint &p : r.points)
+                pts << QStringLiteral("%1:%2").arg(p.ms).arg(p.bpm, 0, 'f', 2);
+            say(QStringLiteral("  points: %1").arg(pts.join(QLatin1Char(' '))));
+
+            // The first strong onsets, each on the map's beat count
+            d->seek(0);
+            const std::vector<float> all = readMono(d);
+            TempoDetector det(rate);
+            det.feed(all.data(), qint64(all.size()));
+            const std::vector<float> &env = det.envelope();
+            const std::vector<float> &low = det.lowEnvelope();
+            const TempoMap map(r.points, r.downbeatMs);
+            std::vector<float> sorted(env.begin(), env.end());
+            std::sort(sorted.begin(), sorted.end());
+            const float loud = sorted.empty() ? 0.f : sorted[size_t(double(sorted.size() - 1) * 0.98)];
+            int shown = 0;
+            for (size_t n = 1; n + 1 < env.size() && n < size_t(12 * TempoDetector::FramesPerSecond) && shown < 24; n++)
+                if (env[n] > env[n - 1] && env[n] >= env[n + 1] && env[n] >= 0.35f * loud)
+                {
+                    const double ms = double(n) * 1000.0 / TempoDetector::FramesPerSecond;
+                    const double b = map.isValid() ? map.beatAt(ms) : 0.0;
+                    say(QStringLiteral("    onset %1 ms  strength %2 low %3  beat %4 (bar %5 beat %6)")
+                            .arg(ms, 7, 'f', 0).arg(env[n], 5, 'f', 1).arg(low[n], 5, 'f', 1)
+                            .arg(b, 6, 'f', 2)
+                            .arg(int(std::floor(std::round(b) / 4.0)) + 1)
+                            .arg(int(std::round(b)) - 4 * int(std::floor(std::round(b) / 4.0)) + 1));
+                    shown++;
+                }
+
+            // A seek against the same audio read from the start
+            for (qint64 pos : { 1000, 4000, 30000, 90000 })
+            {
+                AudioDecoder *s = openDecoder();
+                if (s == nullptr)
+                    continue;
+                s->seek(pos);
+                const std::vector<float> part = readMono(s, qint64(rate) * 3);
+                delete s;
+                const std::vector<double> a = msEnvelope(all, rate, 0, qint64(all.size()));
+                const std::vector<double> b = msEnvelope(part, rate, 0, qint64(part.size()));
+                int bestLag = 0;
+                double best = -1;
+                for (int lag = -1500; lag <= 1500; lag++)
+                {
+                    double c = 0;
+                    for (size_t i = 0; i < b.size() && i < 2500; i++)
+                    {
+                        const qint64 j = pos + lag + qint64(i);
+                        if (j >= 0 && j < qint64(a.size()))
+                            c += a[size_t(j)] * b[i];
+                    }
+                    if (c > best)
+                    {
+                        best = c;
+                        bestLag = lag;
+                    }
+                }
+                say(QStringLiteral("    seek(%1 ms) reads the audio at %2 ms (%3 ms off)")
+                        .arg(pos).arg(pos + bestLag).arg(bestLag));
+            }
+            delete d;
+        }
+    }
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (shots.isEmpty() == false)
+    {
+        QFile f(QDir(shots).filePath(QStringLiteral("tempo-probe.txt")));
+        if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+            f.write(report.join(QLatin1Char('\n')).toUtf8() + '\n');
     }
 }
 

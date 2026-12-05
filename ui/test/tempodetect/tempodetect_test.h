@@ -46,6 +46,12 @@ private slots:
      *  on the count-in's first click (or a whole number of bars after it),
      *  within 30 ms -- not half a bar off on its second click. */
     void aCountInPutsBarOneOnItsFirstClick();
+    /** A bench probe (skipped unless QLC_TEMPO_SONGS names files, "|"
+     *  between them): each song through every audio decoder plugin of the
+     *  build, as the app reads it -- the tempo found, bar 1, the first
+     *  onsets on its beats, and how far a seek lands from the same audio
+     *  read from the start. The report goes to QLC_SHOT_DIR/tempo-probe.txt. */
+    void theBenchSongsProbe();
     /** A waltz (a kick on 1, a lighter chord on 2 and 3) at 90, 120, 150
      *  and 180 BPM: the tempo, 3 beats in its bar, bar 1 on the kick; pop in
      *  4 is never heard in 3 (bench question: 3/4). */
