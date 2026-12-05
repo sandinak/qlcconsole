@@ -104,6 +104,7 @@ private slots:
      *  Cues or the Timeline. */
     void theP1mLabelsAreNeverCut();
     void theMiniPrintsItsSecondJobsUnderItsKeys();
+    void putTheSpottersFromTheMap();
     void theApc64PrintsItsColumnOfSecondJobs();
     void noBoardPaintsAStubWithAStop();
     void theBoundStopReadsAsStopOnTheMiniAndTheApc64();

@@ -21,6 +21,7 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QTimer>
+#include <chrono>
 #include <QThread>
 #include <QHash>
 #include <QMap>
@@ -2397,6 +2398,48 @@ bool OutputRuleKeeper::isSpotterHeld(quint32 id) const
 {
     const int hold = holdOfSpotter(id);
     return id != kNoSpotter && hold != kNeverHold && m_holds[hold].held.load(std::memory_order_acquire);
+}
+
+namespace
+{
+/* A clock a wall-clock step cannot move: presence ages on it. */
+qint64 monoMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+}
+
+void OutputRuleKeeper::setSpotterPhones(const QSet<quint32> &ids)
+{
+    const qint64 now = monoMs();
+    // Who was there a moment ago (not merely listed: a lapsed one is not).
+    QSet<quint32> was;
+    for (auto it = m_phonesHere.constBegin(); it != m_phonesHere.constEnd(); ++it)
+        if (now - it.value() <= qint64(m_phoneLapseMs))
+            was.insert(it.key());
+    m_phonesHere.clear();
+    for (quint32 id : ids)
+        m_phonesHere.insert(id, now);
+    /* Said again, it lasts again; unsaid, it lapses by itself and the lamps
+       are told when it does (nobody need say that nobody is there). */
+    if (!ids.isEmpty())
+    {
+        if (m_phoneLapse == nullptr)
+        {
+            m_phoneLapse = new QTimer(this);
+            m_phoneLapse->setSingleShot(true);
+            connect(m_phoneLapse, &QTimer::timeout, this, [this]() { emitHazardsChanged(); });
+        }
+        m_phoneLapse->start(m_phoneLapseMs + 50);
+    }
+    if (ids != was)
+        emitHazardsChanged();
+}
+
+bool OutputRuleKeeper::spotterPhoneHere(quint32 id) const
+{
+    auto it = m_phonesHere.constFind(id);
+    return it != m_phonesHere.constEnd() && monoMs() - it.value() <= qint64(m_phoneLapseMs);
 }
 
 bool OutputRuleKeeper::spotterMustLetGo(quint32 id) const

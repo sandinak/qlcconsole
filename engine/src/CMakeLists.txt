@@ -35,6 +35,7 @@ add_library(${module_name} SHARED
     deskrecord.cpp deskrecord.h
     surfacelayout.cpp surfacelayout.h
     surfaceratings.cpp surfaceratings.h
+    spotterstatus.cpp spotterstatus.h
     opendecklink.cpp opendecklink.h
     surfacesetup.cpp surfacesetup.h
     surfaceboardlog.cpp surfaceboardlog.h

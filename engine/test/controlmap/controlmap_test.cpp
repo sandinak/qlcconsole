@@ -40,6 +40,9 @@
 #include "showcontrol.h"
 #include "fixturegroup.h"
 #include "controlmap.h"
+#include "outputrulekeeper.h"
+#include "spotterstatus.h"
+#include "mastertimer.h"
 #include "inputpatch.h"
 #include "qlcinputprofile.h"
 #include "qlcinputchannel.h"
@@ -3982,3 +3985,78 @@ void ControlMap_Test::assignGateNeverReplaysASteppedControl()
     QCOMPARE(int(r.at(0).value), 100);
 }
 
+
+/*****************************************************************************
+ * Hazard workflow H4: the Spotter status job (board Q413 A)
+ *****************************************************************************/
+
+void ControlMap_Test::aSpotterStatusJobIsSavedWithTheShow()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    QVERIFY(k->addSpotter(QStringLiteral("SL pyro")) != OutputRuleKeeper::kNoSpotter);
+    QVERIFY(k->addSpotter(QStringLiteral("SR pyro")) != OutputRuleKeeper::kNoSpotter);
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Target second = ControlMap::spotterStatus(1);
+    cm->setBinding({ 0, kNote, second, ControlMap::Toggle });
+    // A job that only shows: its one mode, in the show's words.
+    QCOMPARE(ControlMap::modesFor(ControlMap::SpotterStatusTarget), QList<ControlMap::Mode>({ ControlMap::StartOnly }));
+    QCOMPARE(cm->binding(second)->mode, ControlMap::StartOnly);
+    QVERIFY(ControlMap::isJobType(ControlMap::SpotterStatusTarget));
+    QVERIFY(cm->targetExists(second));
+    QVERIFY(!cm->targetExists(ControlMap::spotterStatus(2)));
+    QCOMPARE(cm->targetName(second), QStringLiteral("Spotter status: SR pyro"));
+    QCOMPARE(cm->targetName(ControlMap::spotterStatus(2)), QStringLiteral("(gone)"));
+
+    const QByteArray xml = saveShow(m_doc);
+    QVERIFY2(xml.contains("Target=\"SpotterStatus\""), xml.constData());
+    QVERIFY(cm->removeBinding(second));
+    QVERIFY(cm->binding(second) == nullptr);
+    QVERIFY(loadShow(m_doc, xml));
+    const ControlMap::Binding *back = m_doc->controlMap()->binding(second);
+    QVERIFY(back != nullptr);
+    QCOMPARE(back->channel, kNote);
+    QCOMPARE(m_doc->controlMap()->targetName(back->target), QStringLiteral("Spotter status: SR pyro"));
+    // Saved again, the same.
+    QCOMPARE(saveShow(m_doc).count("SpotterStatus"), xml.count("SpotterStatus"));
+}
+
+void ControlMap_Test::aSpotterStatusPressDoesNothing()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::spotterStatus(0), ControlMap::StartOnly });
+    QSignalSpy fired(cm, &ControlMap::fired);
+    for (Doc::Mode mode : { Doc::Design, Doc::Operate })
+    {
+        m_doc->setMode(mode);
+        fired.clear();
+        // Nobody answers for them yet; a phone then does.
+        k->setSpotterPhones({});
+        QCOMPARE(SpotterStatus::of(k, sl), SpotterStatus::NoPhone);
+        send(kNote, 127);
+        send(kNote, 0);
+        tick(2);
+        // The footer names the spotter and the state, and that is all it does.
+        QVERIFY2(fired.count() >= 1, "a press names the spotter");
+        QCOMPARE(fired.last().at(0).toString(), QStringLiteral("SL pyro: NO PHONE"));
+        QVERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
+        QVERIFY(!k->isSpotterArmed(sl));
+        QVERIFY(!k->hazardsArmed());
+        QVERIFY(!k->hazardHeld());
+        QVERIFY(m_doc->masterTimer()->runningFunctions() == 0);
+        k->setSpotterPhones({ sl });
+        fired.clear();
+        send(kNote, 127);
+        send(kNote, 0);
+        tick(2);
+        QCOMPARE(fired.last().at(0).toString(), QStringLiteral("SL pyro: SAFE"));
+        QVERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
+        QVERIFY(!k->isSpotterArmed(sl));
+        QVERIFY(!k->hazardHeld());
+        QCOMPARE(SpotterStatus::of(k, sl), SpotterStatus::Safe);
+        // The lamp is sent through the board's own feedback line, and the table says its word.
+        QCOMPARE(cm->lamp(*cm->binding(ControlMap::spotterStatus(0))), ControlMap::LampStandby);
+    }
+    m_doc->setMode(Doc::Design);
+}

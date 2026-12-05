@@ -69,6 +69,8 @@ class WebAccessSpotter final : public QObject
 
 public:
     explicit WebAccessSpotter(Doc *doc, QObject *parent = nullptr);
+    /** Web access torn down: no phone is there any more (the keeper is told) */
+    ~WebAccessSpotter() override;
 
     /** The page itself: one self-contained HTML text (dark, phone first). */
     static QString html();
@@ -117,6 +119,11 @@ public:
      *  desk's Hazard kill). Needs the PIN like a hold. */
     Result kill(const void *client);
 
+    /** Hazard workflow H4: a phone counts as there while its page beat within
+     *  this long (the page beats every OutputRuleKeeper::kSpotterBeatMs). */
+    enum { PresenceMs = 1500 };
+    /** Test hook: pretend @p client was last heard @p ms ago. */
+    void setHeardAgo(const void *client, int ms);
     /** How many pages say hello now */
     int clients() const { return m_spotterOf.size(); }
     /** How many times the next cues of a hazard were worked out (tests:
@@ -139,6 +146,10 @@ private:
     void letGo(const void *client, quint32 id);
     /** The show's spotters changed: every phone's hold is dropped */
     void syncSpotters();
+    /** Tell the keeper which named spotters have a phone answering now
+     *  (their status lamps, the Run tab); it only keeps it. */
+    void publishPresence();
+    void heard(const void *client);
     /** Hazard @p hazard's next firing cues, from the cache */
     QJsonArray cuesOf(quint32 hazard) const;
 
@@ -174,6 +185,8 @@ private:
     QString m_pinHash;
     /** Pages that gave the show's PIN */
     QSet<const void *> m_unlocked;
+    /** Each page -> when it was last heard (ms since the epoch) */
+    QHash<const void *, qint64> m_heard;
 };
 
 #endif

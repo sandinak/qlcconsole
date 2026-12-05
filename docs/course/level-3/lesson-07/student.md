@@ -77,7 +77,11 @@ Roles: Driver, Navigator, Designer. Switch after each fixture.
    on the phone), until **Hazard kill**. Spotters on phones are set up
    there too: tick **Spotters use their phones** (it asks for a show PIN),
    press **Apply**, and each spotter's row shows a QR that pairs their
-   phone to their name. Why: the
+   phone to their name. A pad board can show each spotter's state (NO
+   PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT, ARMED) in a colour
+   and a blink: **File ▸ Control Surfaces… ▸ Put the Spotters on This
+   Board**. Those pads are lamps only; pressing one never holds, arms or
+   fires anything. Why: the
    person who can see the stage decides, not the operator at the desk. A
    cue that reaches a hazard the spotter hasn't let fire skips it, and the
    footer says so.

@@ -57,6 +57,8 @@
 #include "showfeatures.h"
 #include "deskrecord.h"
 #include "controlmap.h"
+#include "outputrulekeeper.h"
+#include "spotterstatus.h"
 #include "blackoutkeyguard.h"
 #include "surfacepages.h"
 #include "pageset.h"
@@ -168,6 +170,13 @@ QString briefJob(Doc *doc, const ControlMap::Target &t)
         case ControlMap::BlackoutTarget: return QObject::tr("Blackout");
         case ControlMap::FadeStopTarget: return QObject::tr("Fade");
         case ControlMap::ClearSelectionTarget: return QObject::tr("Clear");
+        case ControlMap::SpotterStatusTarget:
+        {
+            // The pad says its spotter: the state is its colour and blink, and the footer's word.
+            const OutputRuleKeeper *k = doc->outputRuleKeeper();
+            return k != nullptr && int(t.id) < k->spotterPeople().size() ? k->spotterPeople().at(int(t.id)).name
+                                                                         : QString();
+        }
         default: return QString();
     }
 }
@@ -487,6 +496,12 @@ void SurfaceMapView::refresh()
         {
             cell.group = Show;
             cell.job = show.first()->thing;
+            // A spotter's pad says its state live in its tooltip (the lamp is its colour and blink).
+            if (show.first()->kind == ControlOwners::Trigger
+                && show.first()->target.type == ControlMap::SpotterStatusTarget && cm != nullptr)
+                if (const ControlMap::Binding *sb = cm->binding(show.first()->target))
+                    lines << tr("%1 — %2").arg(cm->targetName(sb->target), SpotterStatus::word(cm->spotterStatusOf(*sb)))
+                                 .toHtmlEscaped();
             if (m_stripBoard && show.first()->kind == ControlOwners::Trigger)
                 cell.brief = briefJob(m_doc, show.first()->target);
             // A job that takes two controls says so on the control (Q355).
@@ -2291,6 +2306,25 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
         h->addWidget(rel);
         m_guardBoxes.insert(universe, qMakePair(stop, rel));
     }
+    // Hazard workflow H4 (board Q413 A): the show's spotters on this board's free pads, lamp only.
+    if (SpotterStatus::isStatusBoard(m_doc->inputOutputMap()->inputPatch(universe) != nullptr
+                                         ? m_doc->inputOutputMap()->inputPatch(universe)->profileName()
+                                         : QString()))
+    {
+        QPushButton *put = new QPushButton(tr("Put the Spotters on This Board"), block);
+        put->setObjectName(QStringLiteral("surfaceMapOptSpotters%1").arg(universe));
+        put->setToolTip(tr("A lamp for each of the show's spotters on this board's free pads, in the order of "
+                           "Show Settings ▸ Hazards: NO PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT or ARMED "
+                           "(ARMED: its Running hazard runs on its cues), each its own colour and blink. Lamps only: pressing one holds, arms and fires nothing. "
+                           "Works in Operate. Saved with the show."));
+        connect(put, &QPushButton::clicked, this, [this, universe, put]() {
+            QString text;
+            const bool ok = putSpotters(universe, &text);
+            QToolTip::showText(put->mapToGlobal(QPoint(0, put->height())), text, put);
+            Q_UNUSED(ok)
+        });
+        h->addWidget(put);
+    }
     QPushButton *all = new QPushButton(tr("All Boards"), block);
     all->setObjectName(QStringLiteral("surfaceMapAllBoards%1").arg(universe));
     all->setToolTip(tr("Show the maps of every patched board again."));
@@ -2591,6 +2625,21 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
         for (int m = 0; m < masters; ++m)
             add(QStringLiteral("tap:%1").arg(m), speed->name(m), isJob(ControlMap::TapTarget, quint32(m)), true, tap);
         add(QStringLiteral("blind"), tr("Blind"), isJob(ControlMap::BlindTarget, 0));
+        // Spotter status N (H4): a lamp only, never a hold, an arm or a kill.
+        {
+            const QString status = tr("Spotter Status (lamp only)");
+            const QString refusal = cm->statusJobRefusal(universe, c.channel);
+            const OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+            const QList<OutputRuleKeeper::Spotter> people = keeper != nullptr ? keeper->spotterPeople()
+                                                                              : QList<OutputRuleKeeper::Spotter>();
+            if (!refusal.isEmpty())
+                add(QStringLiteral("spotter"), tr("Spotter Status (not on this key)"), false, false);
+            else if (people.isEmpty())
+                add(QStringLiteral("spotter"), tr("Spotter Status (the show has no spotters)"), false, false);
+            for (int i = 0; refusal.isEmpty() && i < people.size(); ++i)
+                add(QStringLiteral("spotter:%1").arg(i), tr("%1. %2").arg(i + 1).arg(people.at(i).name),
+                    isJob(ControlMap::SpotterStatusTarget, quint32(i)), true, status);
+        }
         add(QStringLiteral("cycle"), tr("Cycle (Timeline)"), isJob(ControlMap::CycleTimelineTarget, 0));
         add(QStringLiteral("store"), tr("Edit Live: Store"), isJob(ControlMap::EditLiveStoreTarget, 0));
         /* Blackout follows the Blackout key guard on every board (Q369):
@@ -2737,6 +2786,49 @@ void SurfaceMaps::showJobMenu(quint32 universe, quint32 channel, const QPoint &g
     menu->popup(globalPos);
 }
 
+bool SurfaceMaps::putSpotters(quint32 universe, QString *summary)
+{
+    auto tell = [summary](const QString &text) {
+        if (summary != nullptr)
+            *summary = text;
+    };
+    if (!unlocked(tr("Enter the show's PIN to change a control's job.")))
+    {
+        tell(tr("The show's PIN is needed to change a job in Operate."));
+        return false;
+    }
+    ControlMap *cm = m_doc->controlMap();
+    QList<ControlMap::Binding> placed;
+    QString text;
+    // Each spotter's pad already bound elsewhere: put back where it was by Undo.
+    QList<ControlMap::Binding> movedFrom;
+    const OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+    const int people = keeper != nullptr ? keeper->spotterPeople().size() : 0;
+    for (int i = 0; i < people; ++i)
+        if (const ControlMap::Binding *was = cm->binding(ControlMap::spotterStatus(quint32(i))))
+            if (was->universe != universe)
+                movedFrom << *was;
+    if (!cm->putSpottersOn(universe, &text, &placed))
+    {
+        tell(text);
+        return false;
+    }
+    tell(text);
+    if (!placed.isEmpty())
+    {
+        m_undo.text = text;
+        m_undo.undo = [this, placed, movedFrom]() {
+            ControlMap *map = m_doc->controlMap();
+            for (const ControlMap::Binding &b : placed)
+                map->removeBinding(b.target);
+            for (const ControlMap::Binding &b : movedFrom)
+                map->setBinding(b);
+        };
+    }
+    refresh();
+    return true;
+}
+
 bool SurfaceMaps::undoLast()
 {
     if (!m_undo.undo)
@@ -2807,6 +2899,7 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         { QStringLiteral("flash"), ControlMap::FlashGroupTarget },
         { QStringLiteral("tap"), ControlMap::TapTarget },
         { QStringLiteral("blind"), ControlMap::BlindTarget },
+        { QStringLiteral("spotter"), ControlMap::SpotterStatusTarget },
         { QStringLiteral("cycle"), ControlMap::CycleTimelineTarget },
         { QStringLiteral("store"), ControlMap::EditLiveStoreTarget },
         { QStringLiteral("blackout"), ControlMap::BlackoutTarget },
@@ -2826,6 +2919,12 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
                                                            : tr("%1 takes a key.").arg(cm->targetName(job)));
         if (!cm->targetExists(job))
             return refuse(tr("That is not in the show any more."));
+        if (job.type == ControlMap::SpotterStatusTarget)
+        {
+            const QString why2 = cm->statusJobRefusal(universe, c.channel);
+            if (!why2.isEmpty())
+                return refuse(why2);
+        }
         // Blackout on the Shift key would arm with every Shift+STOP (Q369).
         if (job.type == ControlMap::BlackoutTarget && cm->shiftChannelOf(universe) == c.channel)
             return refuse(tr("%1 is this board's Shift key: give Blackout another key.").arg(c.face));

@@ -54,6 +54,8 @@
 #include "deskrecord.h"
 #include "boardtransport.h"
 #include "qlcinputprofile.h"
+#include "qlcinputchannel.h"
+#include "spotterstatus.h"
 #include "blackoutkeyguard.h"
 #include "editlive.h"
 #include "qlcchannel.h"
@@ -417,6 +419,15 @@ bool ControlMap::pressJob(const Binding &b)
                 }
             }
             break;
+        case SpotterStatusTarget:
+        {
+            /* A lamp only (board Q413 A): a press never holds, arms or kills.
+               The footer names the spotter and the state, nothing more. */
+            bool urgent = false;
+            const SpotterStatus::State st = spotterStatusOf(b, &urgent);
+            emit fired(tr("%1: %2").arg(statusSpotterName(b), SpotterStatus::word(st)));
+            break;
+        }
         default:
             break;      // a fader's job: faderJob()
     }
@@ -826,8 +837,252 @@ ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const
                        ? LampStandby : LampOff;
         case TapTarget:
             return LampStandby;
+        case SpotterStatusTarget:
+            // Its real light is the pad's colour and pattern (sendStatusLamp()); this is the table's word.
+            switch (spotterStatusOf(b))
+            {
+                case SpotterStatus::NoPhone:
+                case SpotterStatus::Cut:
+                case SpotterStatus::StateCount:
+                    return LampOff;
+                case SpotterStatus::Safe:
+                case SpotterStatus::Standby:
+                    return LampStandby;
+                case SpotterStatus::Refused:
+                    return LampHeld;
+                case SpotterStatus::Ready:
+                case SpotterStatus::Firing:
+                case SpotterStatus::Armed:
+                    return LampRunning;
+            }
+            return LampOff;
         default:
             break;      // a fader has no light
     }
     return LampOff;
+}
+
+/*****************************************************************************
+ * Spotter status (hazard workflow H4)
+ *****************************************************************************/
+
+SpotterStatus::State ControlMap::spotterStatusOf(const Binding &b, bool *urgent) const
+{
+    if (urgent != nullptr)
+        *urgent = false;
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr || b.target.type != SpotterStatusTarget || int(b.target.id) >= k->spotterPeople().size())
+        return SpotterStatus::NoPhone;
+    return SpotterStatus::of(k, k->spotterPeople().at(int(b.target.id)).id, urgent);
+}
+
+QString ControlMap::statusSpotterName(const Binding &b) const
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr || b.target.type != SpotterStatusTarget || int(b.target.id) >= k->spotterPeople().size())
+        return QString();
+    return k->spotterPeople().at(int(b.target.id)).name;
+}
+
+SpotterStatus::Dialect ControlMap::statusDialect(quint32 universe, quint32 channel) const
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom == nullptr || universe == KeyboardUniverse ? nullptr : iom->inputPatch(universe);
+    if (ip == nullptr)
+        return SpotterStatus::Plain;
+    const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+    // A board with a drawing says which of its controls have an RGB lamp; one without (a Launchpad) is all pads.
+    bool rgb = true;
+    if (layout.isValid())
+    {
+        const int i = layout.indexOf(channel);
+        rgb = i >= 0 && layout.controls().at(i).lamp == SurfaceLayout::Rgb;
+    }
+    return SpotterStatus::dialectFor(ip->profileName(), rgb);
+}
+
+QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
+{
+    if (channel == shiftChannelOf(universe))
+        return tr("That is this board's Shift key: its light is the Shift light. Give the spotter another pad.");
+    // The key of this computer's Hazard hold, arm or kill: a lamp must never take it over.
+    if (DeskRecord *desk = m_doc->deskRecord())
+    {
+        DeskRecord::Role role = DeskRecord::Go;
+        if (desk->isDeskControl(universe, channel, &role) && DeskRecord::isHazardRole(role))
+            return tr("That key is this computer's %1: a spotter's lamp cannot take it. Give the spotter another pad.")
+                .arg(DeskRecord::roleName(role));
+    }
+    if (statusDialect(universe, channel) == SpotterStatus::Plain)
+        return tr("Spotter status needs a colour pad (the APC mini mk2, APC40 mkII or a Launchpad): this key's "
+                  "light has no colours, so FIRING could not be told from READY.");
+    return QString();
+}
+
+void ControlMap::sendStatusLamp(const Binding &b, bool force)
+{
+    bool urgent = false;
+    const SpotterStatus::State st = spotterStatusOf(b, &urgent);
+    const SpotterStatus::Look look = SpotterStatus::look(st, urgent);
+    const SpotterStatus::Dialect d = statusDialect(b.universe, b.channel);
+    const bool exists = targetExists(b.target);
+    // A spotter that is gone: the pad is dark.
+    const SpotterStatus::PadLamp lamp = exists ? SpotterStatus::padLamp(look, d, m_statusPhase)
+                                                : SpotterStatus::PadLamp();
+    Binding at;
+    at.universe = b.universe;
+    at.channel = b.channel;
+    sendLampValue(at, lamp.value, force, lamp.midiChannel);
+    if (exists && SpotterStatus::needsTick(look, d))
+    {
+        if (m_statusBlink == nullptr)
+        {
+            m_statusBlink = new QTimer(this);
+            connect(m_statusBlink, &QTimer::timeout, this, &ControlMap::statusTick);
+        }
+        if (!m_statusBlink->isActive())
+            m_statusBlink->start(int(SpotterStatus::TickMs));
+    }
+}
+
+void ControlMap::statusTick()
+{
+    ++m_statusPhase;
+    bool again = false;
+    QSet<quint64> done;
+    for (const Binding &b : std::as_const(m_bindings))
+    {
+        if (b.target.type != SpotterStatusTarget || isKey(b) || !targetExists(b.target))
+            continue;
+        const quint64 k = key(b.universe, b.channel);
+        if (done.contains(k))
+            continue;
+        done.insert(k);
+        const Binding *owner = lampOwner(k);
+        if (owner == nullptr || owner->target != b.target)
+            continue;
+        bool urgent = false;
+        const SpotterStatus::State st = spotterStatusOf(b, &urgent);
+        if (!SpotterStatus::needsTick(SpotterStatus::look(st, urgent), statusDialect(b.universe, b.channel)))
+            continue;
+        again = true;
+        sendStatusLamp(b, false);
+    }
+    // Nothing needs the console's blink now: it rests until a pad does.
+    if (!again && m_statusBlink != nullptr)
+        m_statusBlink->stop();
+}
+
+QList<quint32> ControlMap::freeStatusPads(quint32 universe) const
+{
+    QList<quint32> out;
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom == nullptr ? nullptr : iom->inputPatch(universe);
+    if (ip == nullptr || ip->profile() == nullptr)
+        return out;
+    if (!SpotterStatus::isStatusBoard(ip->profileName()))
+        return out;
+    DeskRecord *desk = m_doc->deskRecord();
+    const quint32 shift = shiftChannelOf(universe);
+    auto free = [&](quint32 ch) {
+        if (ch == shift || !bindingsOn(universe, ch).isEmpty())
+            return false;
+        if (desk != nullptr && desk->isDeskControl(universe, ch))
+            return false;
+        if (iom->isPageControl(universe, ch))
+            return false;
+        if (m_transport != nullptr && m_transport->owns(universe, ch))
+            return false;
+        return true;
+    };
+    const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+    if (layout.isValid())
+    {
+        // The drawing's pads, top row first and left to right (what a person reads).
+        QList<SurfaceLayout::Control> pads;
+        for (const SurfaceLayout::Control &c : layout.controls())
+            if (c.kind == SurfaceLayout::Pad && c.lamp == SurfaceLayout::Rgb)
+                pads << c;
+        std::stable_sort(pads.begin(), pads.end(), [](const SurfaceLayout::Control &a, const SurfaceLayout::Control &b) {
+            if (qAbs(a.rect.y() - b.rect.y()) > 0.05)
+                return a.rect.y() < b.rect.y();
+            return a.rect.x() < b.rect.x();
+        });
+        for (const SurfaceLayout::Control &c : std::as_const(pads))
+            if (free(c.channel))
+                out << c.channel;
+        return out;
+    }
+    // No drawing (a Launchpad): the profile's pads, "Pad row-column", by row then column.
+    QList<QPair<QString, quint32> > named;
+    const QMap<quint32, QLCInputChannel *> channels = ip->profile()->channels();
+    for (auto it = channels.constBegin(); it != channels.constEnd(); ++it)
+        if (it.value()->type() == QLCInputChannel::Button && it.value()->name().startsWith(QLatin1String("Pad ")))
+            named << qMakePair(it.value()->name(), it.key());
+    std::sort(named.begin(), named.end(), [](const QPair<QString, quint32> &a, const QPair<QString, quint32> &b) {
+        return QString::compare(a.first, b.first, Qt::CaseInsensitive) < 0;
+    });
+    for (const QPair<QString, quint32> &p : std::as_const(named))
+        if (free(p.second))
+            out << p.second;
+    return out;
+}
+
+bool ControlMap::putSpottersOn(quint32 universe, QString *summary, QList<Binding> *placed)
+{
+    auto tell = [summary](const QString &text) {
+        if (summary != nullptr)
+            *summary = text;
+    };
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const QList<OutputRuleKeeper::Spotter> people = k != nullptr ? k->spotterPeople() : QList<OutputRuleKeeper::Spotter>();
+    if (people.isEmpty())
+    {
+        tell(tr("The show has no spotters yet: add them in File ▸ Show Settings ▸ Hazards."));
+        return false;
+    }
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom == nullptr ? nullptr : iom->inputPatch(universe);
+    if (ip == nullptr || ip->profile() == nullptr)
+    {
+        tell(tr("There is no board on this universe."));
+        return false;
+    }
+    if (!SpotterStatus::isStatusBoard(ip->profileName()))
+    {
+        tell(tr("This board has no colour pads to put the spotters on (the APC mini mk2, the APC40 mkII and the "
+               "Launchpads have)."));
+        return false;
+    }
+    QList<quint32> todo;
+    for (int i = 0; i < people.size(); ++i)
+    {
+        const Binding *b = binding(spotterStatus(quint32(i)));
+        if (b != nullptr && b->universe == universe)
+            continue;       // already on this board
+        todo << quint32(i);
+    }
+    if (todo.isEmpty())
+    {
+        tell(tr("All %n spotter(s) are already on this board.", "", int(people.size())));
+        return true;
+    }
+    const QList<quint32> pads = freeStatusPads(universe);
+    if (pads.size() < todo.size())
+    {
+        tell(tr("No room: %1 more spotters need a pad each, and this board has %2 free. Free pads (a job on them "
+               "taken off) and try again.").arg(todo.size()).arg(pads.size()));
+        return false;
+    }
+    QStringList faces;
+    for (int j = 0; j < todo.size(); ++j)
+    {
+        const Binding b(universe, pads.at(j), spotterStatus(todo.at(j)), StartOnly);
+        setBinding(b);
+        if (placed != nullptr)
+            *placed << b;
+        faces << controlName(universe, pads.at(j));
+    }
+    tell(tr("Put %n spotter(s) on this board: %1.", "", int(todo.size())).arg(faces.join(QStringLiteral(", "))));
+    return true;
 }

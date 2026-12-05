@@ -607,6 +607,21 @@ public:
      *  own lease, likewise only from that phone. Main thread. */
     void renewSpotterArm(quint32 id);
     bool isSpotterHeld(quint32 id) const;
+    /** Hazard workflow H4 (board Q413/Q414): which named spotters have a
+     *  phone on the console now. The web layer says so (its pages' beats);
+     *  the keeper only keeps it, for the spotter status lamps and the Run
+     *  tab to read (SpotterStatus). It holds nothing and fires nothing; a
+     *  change emits hazardsChanged(). Main thread. */
+    void setSpotterPhones(const QSet<quint32> &ids);
+    /** Whether spotter @p id's phone was said to be there within the last
+     *  kPhoneLapseMs: a publisher that stopped (web access torn down) can
+     *  never leave a phone shown as present. */
+    bool spotterPhoneHere(quint32 id) const;
+    /** How long a "there" lasts unless it is said again (the web layer says
+     *  it every 250 ms while a page is open) */
+    enum { kPhoneLapseMs = 2500 };
+    /** Test hook: the lapse, ms (0: the default) */
+    void setPhoneLapseMs(int ms) { m_phoneLapseMs = ms > 0 ? ms : int(kPhoneLapseMs); }
     /** A lapse or a disarm let it go while it was down: a down counts only
      *  after an up */
     bool spotterMustLetGo(quint32 id) const;
@@ -1151,6 +1166,10 @@ private:
     quint32 spotterOfHold(int hold) const;
     /** The show's spotters and lists (saved with the show; main thread) */
     SpotterPlan m_plan;
+    /** setSpotterPhones(): the named spotters with a phone here now (main thread) */
+    QHash<quint32, qint64> m_phonesHere;
+    int m_phoneLapseMs = int(kPhoneLapseMs);
+    class QTimer *m_phoneLapse = nullptr;
     bool m_rotationUnsaved = false;
     QString m_copyShowId;
     QHash<quint32, QString> m_copyTokens;

@@ -867,6 +867,11 @@ bool ControlMap::targetExists(const Target &target) const
         case EffectSizeTarget:
         case CycleTimelineTarget:
             return true;
+        case SpotterStatusTarget:
+        {
+            const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+            return k != nullptr && int(target.id) < k->spotterPeople().size();
+        }
     }
     return false;
 }
@@ -954,6 +959,13 @@ QString ControlMap::targetName(const Target &target) const
             return tr("Effect size");
         case CycleTimelineTarget:
             return tr("Cycle (Timeline)");
+        case SpotterStatusTarget:
+        {
+            const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+            if (k == nullptr || int(target.id) >= k->spotterPeople().size())
+                break;
+            return tr("Spotter status: %1").arg(k->spotterPeople().at(int(target.id)).name);
+        }
     }
     return tr("(gone)");
 }
@@ -969,6 +981,8 @@ QString ControlMap::modeName(Mode mode, TargetType type)
         return tr("While held");
     if (type == BlackoutTarget || type == BlindTarget || type == CycleTimelineTarget)
         return tr("On, then off");
+    if (type == SpotterStatusTarget)
+        return tr("Lamp only (a press does nothing)");
     if (isJobType(type))
         return tr("Each press");
     if (type == CueListBackTarget)
@@ -1014,6 +1028,7 @@ QList<ControlMap::Mode> ControlMap::modesFor(TargetType type)
         case GroupLevelTarget:
         case EffectSpeedTarget:
         case EffectSizeTarget:
+        case SpotterStatusTarget:
             return { StartOnly };
     }
     return { Toggle, Momentary, StartOnly, StopOnly };
@@ -1043,6 +1058,7 @@ QString ControlMap::typeToString(TargetType type)
         case EffectSpeedTarget: return QStringLiteral("EffectSpeed");
         case EffectSizeTarget: return QStringLiteral("EffectSize");
         case CycleTimelineTarget: return QStringLiteral("CycleTimeline");
+        case SpotterStatusTarget: return QStringLiteral("SpotterStatus");
     }
     return QString();
 }
@@ -1055,7 +1071,7 @@ bool ControlMap::stringToType(const QString &str, TargetType *type)
                                       FlashGroupTarget, NextSongTarget, PreviousSongTarget,
                                       EditLiveStoreTarget, ClearSelectionTarget, TapTarget,
                                       GroupLevelTarget, EffectSpeedTarget, EffectSizeTarget,
-                                      CycleTimelineTarget };
+                                      CycleTimelineTarget, SpotterStatusTarget };
     for (TargetType t : all)
     {
         if (typeToString(t) == str)
@@ -1733,6 +1749,7 @@ bool ControlMap::press(const Binding &b, bool placeLive)
         case EffectSpeedTarget:
         case EffectSizeTarget:
         case CycleTimelineTarget:
+        case SpotterStatusTarget:
             return placeLive && pressJob(b);
     }
     return false;
@@ -1779,6 +1796,7 @@ void ControlMap::release(const Binding &b)
         case EffectSpeedTarget:
         case EffectSizeTarget:
         case CycleTimelineTarget:
+        case SpotterStatusTarget:
             releaseJob(b);
             break;
     }
@@ -2733,6 +2751,7 @@ bool ControlMap::isArmed(const Target &target) const
         case EffectSpeedTarget:
         case EffectSizeTarget:
         case CycleTimelineTarget:
+        case SpotterStatusTarget:
             // The console's own job: armed in either mode, as the desk is.
             return true;
     }
@@ -2762,6 +2781,7 @@ bool ControlMap::surfaceMayFire(const Target &target) const
         case EffectSpeedTarget:
         case EffectSizeTarget:
         case CycleTimelineTarget:
+        case SpotterStatusTarget:
             /* The console's own job, as the toolbar's buttons: in either
                mode (a guarded one still takes Shift: pressJob()). */
             return true;
@@ -2815,6 +2835,7 @@ quint32 ControlMap::feedbackFunction(const Binding &b) const
         case EffectSpeedTarget:
         case EffectSizeTarget:
         case CycleTimelineTarget:
+        case SpotterStatusTarget:
             return 0xFFFFFFFF;
     }
     return 0xFFFFFFFF;
@@ -3020,15 +3041,17 @@ void ControlMap::setShiftGuardRelease(int setting)
     emit shiftGuardsChanged();
 }
 
-void ControlMap::sendLampValue(const Binding &b, uchar value, bool force)
+void ControlMap::sendLampValue(const Binding &b, uchar value, bool force, int behaviour)
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
     if (iom == nullptr || isKey(b))
         return;     // a computer key has no light
     const quint64 k = key(b.universe, b.channel);
-    if (!force && m_lampSent.value(k, -1) == int(value))
+    // The value, and the pad's own pattern channel with it: a pulse is not the same lamp as steady.
+    const int sent = int(value) | ((behaviour + 1) << 8);
+    if (!force && m_lampSent.value(k, -1) == sent)
         return;     // nothing changed here: a mode switch sends nothing
-    m_lampSent.insert(k, int(value));
+    m_lampSent.insert(k, sent);
     /* A trigger learned on another board (the PMJ's MIDI channel 9 note 1)
        sits on a universe whose board is a drawn surface that has no such
        control: its light would be a note the board answers with some other
@@ -3053,6 +3076,8 @@ void ControlMap::sendLampValue(const Binding &b, uchar value, bool force)
         if (ich != nullptr)
             params = ip->profile()->channelExtraParams(ich);
     }
+    if (behaviour >= 0)
+        params = QVariant(behaviour);
     iom->sendFeedBack(b.universe, b.channel, value, params);
 }
 
@@ -3096,6 +3121,11 @@ void ControlMap::sendControlLamp(quint32 universe, quint32 channel, bool force)
         // or the dim level of a profile that has one (profileLampRange()).
         uchar dim = 0;
         sendLampValue(at, profileLampRange(universe, channel, &dim, nullptr) ? dim : 0, force);
+        return;
+    }
+    if (owner->target.type == SpotterStatusTarget)
+    {
+        sendStatusLamp(*owner, force);
         return;
     }
     const Lamp now = lamp(*owner);

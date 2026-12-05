@@ -612,6 +612,7 @@ a click opens its map.
 | **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. | Bright while held. |
 | **Tap the Tempo ▸ N** | Taps speed master N: its tempo from your last taps. | Ready. |
 | **Blind** | The toolbar's **Blind** button: a mute in Design, the Blind view in Operate. One press on, the next off. | Bright while Blind is on. |
+| **Spotter Status ▸ N** | Nothing: a lamp only. The pad shows spotter N's state in a colour and a blink ([Spotter status on a board](#spotter-status-on-a-board)). A press only names the spotter and the state in the footer; it never holds, arms or kills. Works in Design and in Operate. | NO PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT or ARMED. |
 | **Edit Live: Store** | Edit Live's **Store**: the trims are kept in the cue's looks (one undo step). Nothing to store, it says so. | Ready while there are trims. |
 | **Blackout (Hold 1 s in Operate)** | Blackout on, the next one off. In Operate, **hold the key for 1 s**: the footer shows it arming. In Design one press. The hold follows the **Blackout key guard** ([A Blackout key](#a-blackout-key)). | Bright while blacked out. |
 | **Fade and Stop (Shift+) ▸ N s** | Everything fades out over N seconds and stops, as the toolbar's **Fade and stop**. **Hold Shift and press the key.** | Ready while something runs. |
@@ -646,6 +647,52 @@ cannot be given them: the list greys them out with *needs a
 Shift key*. The **APC40 mkII**'s **Shift** (bottom right, beside **Bank**) is
 its Shift; the **FaderPort 2**'s is its own. Blackout is held instead
 ([A Blackout key](#a-blackout-key)), so every board can have it.
+
+### Spotter status on a board
+
+A pad can show **where a spotter is** for the whole crew to see: **Spotter
+Status ▸ N** is a **lamp-only job** (spotter N of the show's list, the order
+of **File ▸ Show Settings ▸ Hazards**). It is saved with the show, so it
+works in **Design and in Operate** alike. **Put the Spotters on This Board**
+(under the board's map, on the APC mini mk2 and the APC40 mkII) gives every
+spotter of the show one pad each, on the board's free pads, top row first
+and left to right, and says which pads. It never takes a pad that has a job,
+a desk role, a page key or the Shift key; with too few free pads it puts
+none and says how many it needs (**No room**). **Undo** takes them off
+again. Spotters already on the board stay where they are.
+
+A pad **never does anything**. Pressing one puts the spotter's name and
+their state in the footer (*SL pyro: READY*) and stops there: it never
+holds, arms, fires or kills, so a stray hand on the operator's board cannot
+touch a hazard.
+
+Every state has **a word, a colour and a blink**, so a pad is never read by
+colour alone. The words are the phone page's and the Run tab's:
+
+| State | Means | Colour | Blink |
+|---|---|---|---|
+| **NO PHONE** | no phone is paired and answering for them | dark | none -- **red, fast flash** when a call is out and they are not there to answer it |
+| **SAFE** | their phone is there; not holding, nothing called | blue | steady |
+| **STANDBY** | the call is out and they are not holding yet | amber | slow pulse |
+| **READY** | holding after the call: their part of the GO is in | green | steady |
+| **REFUSED** | they were holding before the call: let go, then press again | red and white | alternating |
+| **FIRING** | their hazard is out now | red | steady |
+| **CUT** | they let go mid-cue, or the limit cut it | white | dim |
+| **ARMED** | their Running hazard is armed (the laser safety officer): **it runs on its cues** | green | slow blink |
+
+**Which boards.** The job is offered only on a **colour pad** of a board the
+console has a colour table for, and the pad's menu says so elsewhere; it is
+refused on a board's Shift key too. The APC mini mk2 and the APC40 mkII (colour is the
+velocity; the board's own MIDI-channel patterns do the pulse and the blink;
+the APC64's and the other boards' lamps have no colour table, so it is not offered there)
+and the Launchpad MK2, Mini MK3 and Pro (the board pulses; every other
+blink is stepped by the console, four times a second). Two colours by turns
+(REFUSED) are always stepped by the console. **Fallback:** where a pad has no
+colour table (a job in a show file on a single-colour key), the console
+steps **on and off** only, never colour or a dim level: **FIRING is the only
+steady light**; NO PHONE is dark; every other state blinks, and some share
+a blink (READY and REFUSED, and a NO PHONE that a call needs, flash alike).
+Press the pad to read its state in the footer or its tooltip. A pad whose spotter is gone from the list is dark.
 
 ### A stop is never one control
 
@@ -2255,6 +2302,88 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    *Expect:* a notice *GO, Back, STOP and Grand Master moved to APC64 from
    PreSonus FP2* with **Undo**; PLAY is GO at once; **Undo** puts the roles
    back on the FaderPort's controls.
+
+### Spotter status on a board: APC mini mk2
+
+Needs a show with spotters: in **File ▸ Show Settings ▸ Hazards** add **SL
+pyro** and **LSO**, give a CO2 jet (a Burst hazard fired by a cue) to **SL
+pyro** and a hazer (a Running hazard) to **LSO**, tick **Spotters use their
+phones** and press **Apply** (it needs a show PIN). Pair **SL pyro**'s phone
+and **LSO**'s phone with their QRs.
+
+1. Plug in the **APC mini mk2** (its *Control* port). Open **File ▸ Control Surfaces…**, pick
+   it in the list and press **Put the Spotters on This Board** under its map.
+   *Expect:* a tip *Put 2 spotters on this board: …* naming the pads; the
+   map shows *Spotter status: SL pyro* and *Spotter status: LSO* on the
+   first two pads of the top row, SL pyro on the left; on the board both pads are **dark** (NO PHONE). Press
+   **Undo** under the map: both go. Press **Put the Spotters on This
+   Board** again.
+2. Open **SL pyro**'s spotter page on their phone (it pairs from the QR).
+   *Expect:* within two seconds **SL pyro**'s pad is **blue and steady**
+   (SAFE); the **LSO**'s pad goes blue too once their phone is open.
+3. Press **SL pyro**'s pad on the board. *Expect:* the footer says *SL pyro:
+   SAFE*; the hazard chip in the footer still says DISARMED and the phone's
+   HOLD button is unchanged.
+4. Go to Operate (the footer's mode switch) and press **GO** until the call
+   for the CO2 jet's cue is out (the footer says *Call CO2 jet: STANDBY*).
+   *Expect:* **SL pyro**'s pad **pulses amber** (STANDBY).
+5. Turn **SL pyro**'s phone Wi-Fi off. *Expect:* within two seconds the pad
+   **flashes red, fast** (NO PHONE with a call out). Turn Wi-Fi on and reload
+   the page. *Expect:* the amber pulse again.
+6. Press and hold **HOLD** on the phone. *Expect:* **green, steady** (READY).
+   Press **GO** on the console. *Expect:* **red, steady** (FIRING) while you
+   hold. Lift your finger. *Expect:* **dim white** (CUT).
+7. Press **Back** until the call is out again, press and hold **HOLD** on the
+   phone **before** pressing **GO** to the call. *Expect:* **red and white
+   alternating** (REFUSED). Lift, press again. *Expect:* **green** (READY).
+   Lift your finger.
+8. Press **ARM** on the **LSO**'s phone. *Expect:* the **LSO**'s pad **blinks
+   green, slowly** (ARMED). Tap **ARM** again on the phone. *Expect:* back to
+   blue steady.
+9. Go back to Design (the footer's mode switch). *Expect:* the pads keep
+   showing their states.
+10. If a pad does not pulse or blink where it should: **Controller Setup… ▸ Board Log…**, **Copy** the log and attach it to a bug report; the colours are still the state.
+
+### Spotter status on a board: APC40 mkII
+
+Needs a show with spotters: in **File ▸ Show Settings ▸ Hazards** add **SL
+pyro** and **LSO**, give a CO2 jet (a Burst hazard fired by a cue) to **SL
+pyro** and a hazer (a Running hazard) to **LSO**, tick **Spotters use their
+phones** and press **Apply** (it needs a show PIN). Pair **SL pyro**'s phone
+and **LSO**'s phone with their QRs.
+
+1. Plug in the **APC40 mkII** (Ableton mode, as the app sets it). Open **File ▸ Control Surfaces…**, pick
+   it in the list and press **Put the Spotters on This Board** under its map.
+   *Expect:* a tip *Put 2 spotters on this board: …* naming the pads; the
+   map shows *Spotter status: SL pyro* and *Spotter status: LSO* on the
+   first two pads of the top row of clips, SL pyro on the left; on the board both pads are **dark** (NO PHONE). Press
+   **Undo** under the map: both go. Press **Put the Spotters on This
+   Board** again.
+2. Open **SL pyro**'s spotter page on their phone (it pairs from the QR).
+   *Expect:* within two seconds **SL pyro**'s pad is **blue and steady**
+   (SAFE); the **LSO**'s pad goes blue too once their phone is open.
+3. Press **SL pyro**'s pad on the board. *Expect:* the footer says *SL pyro:
+   SAFE*; the hazard chip in the footer still says DISARMED and the phone's
+   HOLD button is unchanged.
+4. Go to Operate (the footer's mode switch) and press **GO** until the call
+   for the CO2 jet's cue is out (the footer says *Call CO2 jet: STANDBY*).
+   *Expect:* **SL pyro**'s pad **pulses amber** (STANDBY).
+5. Turn **SL pyro**'s phone Wi-Fi off. *Expect:* within two seconds the pad
+   **flashes red, fast** (NO PHONE with a call out). Turn Wi-Fi on and reload
+   the page. *Expect:* the amber pulse again.
+6. Press and hold **HOLD** on the phone. *Expect:* **green, steady** (READY).
+   Press **GO** on the console. *Expect:* **red, steady** (FIRING) while you
+   hold. Lift your finger. *Expect:* **dim white** (CUT).
+7. Press **Back** until the call is out again, press and hold **HOLD** on the
+   phone **before** pressing **GO** to the call. *Expect:* **red and white
+   alternating** (REFUSED). Lift, press again. *Expect:* **green** (READY).
+   Lift your finger.
+8. Press **ARM** on the **LSO**'s phone. *Expect:* the **LSO**'s pad **blinks
+   green, slowly** (ARMED). Tap **ARM** again on the phone. *Expect:* back to
+   blue steady.
+9. Go back to Design (the footer's mode switch). *Expect:* the pads keep
+   showing their states.
+10. This board's pulse and blink channels are the least checked of the two: if a pad shows the colour but does not pulse or blink (STANDBY, NO PHONE with a call out, ARMED), **▾ ▸ Board Log…**, **Copy** the log and attach it to a bug report. Steady colours with no pulse are still readable: the footer says the word when you press the pad.
 
 ### Akai APC mini mk2
 

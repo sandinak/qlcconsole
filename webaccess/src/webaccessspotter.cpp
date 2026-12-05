@@ -18,6 +18,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QDateTime>
+#include <chrono>
 #include <QStringList>
 
 #include "webaccessspotter.h"
@@ -34,10 +36,21 @@
 static constexpr quint32 kNoSpotter = OutputRuleKeeper::kNoSpotter;
 static constexpr quint32 kBoardOperator = OutputRuleKeeper::kBoardOperator;
 
+namespace
+{
+/* A clock a wall-clock step cannot move: presence ages on it. */
+qint64 monoMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+}
+
 WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
     : QObject(parent)
     , m_doc(doc)
 {
+    // The keeper may hold a set from an earlier server: ours is empty until a page says hello.
+    publishPresence();
     // Four times a second while a page is open, and at once on a change.
     m_timer.setInterval(250);
     connect(&m_timer, &QTimer::timeout, this, &WebAccessSpotter::poll);
@@ -78,6 +91,7 @@ WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
         }
         m_cuesValid = false;
         m_last.clear();
+        publishPresence();
     });
     /* The show's PIN changed (set, changed, cleared): no page keeps the
        old unlock, and what an unlocked page held or armed is let go
@@ -168,8 +182,45 @@ quint32 WebAccessSpotter::spotterOf(const void *client) const
     return id != kBoardOperator && m_spotters.contains(id) ? id : kNoSpotter;
 }
 
+WebAccessSpotter::~WebAccessSpotter()
+{
+    // Torn down (web access off, a port or network change): nobody is there any more.
+    if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+        k->setSpotterPhones(QSet<quint32>());
+}
+
+void WebAccessSpotter::heard(const void *client)
+{
+    m_heard.insert(client, monoMs());
+}
+
+void WebAccessSpotter::setHeardAgo(const void *client, int ms)
+{
+    m_heard.insert(client, monoMs() - ms);
+    publishPresence();
+}
+
+void WebAccessSpotter::publishPresence()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr)
+        return;
+    const qint64 now = monoMs();
+    QSet<quint32> here;
+    for (auto it = m_spotterOf.constBegin(); it != m_spotterOf.constEnd(); ++it)
+    {
+        const quint32 id = spotterOf(it.key());
+        /* A page that has not given the show's PIN cannot hold anything yet:
+           it is no phone here (NO PHONE, not SAFE). */
+        if (id != kNoSpotter && !locked(it.key()) && now - m_heard.value(it.key(), 0) <= qint64(PresenceMs))
+            here.insert(id);
+    }
+    k->setSpotterPhones(here);
+}
+
 void WebAccessSpotter::addClient(const void *client)
 {
+    heard(client);
     if (!m_spotterOf.contains(client))
         m_spotterOf.insert(client, kNoSpotter);
     m_last.remove(client);
@@ -205,6 +256,7 @@ void WebAccessSpotter::removeClient(const void *client)
             ++it;
     }
     m_spotterOf.remove(client);
+    m_heard.remove(client);
     m_pairOf.remove(client);
     m_pickAgain.remove(client);
     m_unlocked.remove(client);
@@ -258,6 +310,7 @@ WebAccessSpotter::Result WebAccessSpotter::pair(const void *client, const QStrin
 {
     if (!m_spotterOf.contains(client))
         addClient(client);
+    heard(client);
     syncSpotters();
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     if (k == nullptr || id == kBoardOperator || id == kNoSpotter || !m_spotters.contains(id)
@@ -497,6 +550,7 @@ WebAccessSpotter::Result WebAccessSpotter::kill(const void *client)
 
 void WebAccessSpotter::beat(const void *client, bool down)
 {
+    heard(client);
     syncSpotters();
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     const quint32 id = spotterOf(client);
@@ -523,6 +577,7 @@ void WebAccessSpotter::beat(const void *client, bool down)
 void WebAccessSpotter::poll()
 {
     syncSpotters();
+    publishPresence();
     for (auto it = m_spotterOf.constBegin(); it != m_spotterOf.constEnd(); ++it)
     {
         const QByteArray now = stateJson(it.key());

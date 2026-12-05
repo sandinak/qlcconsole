@@ -172,6 +172,9 @@ private slots:
      *  keeps it paired; a new QR (reissue) or a removal lets it go; and
      *  pairing is no PIN. */
     void aQrPairsAPhoneToItsSpotterAlone();
+    void aPhoneIsThereOnlyWhileItBeats();
+    void webAccessGoneTakesItsPhonesWithIt();
+    void aPageWithoutThePinIsNoPhone();
     /** H2: with the show's phones on no phone picks by name (the names are
      *  not even sent), and with no PIN set none can hold, arm or kill,
      *  whatever it sends as a PIN. */
