@@ -19,6 +19,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QDateTime>
+#include <chrono>
 #include <QStringList>
 
 #include "webaccessspotter.h"
@@ -34,6 +35,15 @@
    insert take const T&), and the Windows link then fails; these never need it. */
 static constexpr quint32 kNoSpotter = OutputRuleKeeper::kNoSpotter;
 static constexpr quint32 kBoardOperator = OutputRuleKeeper::kBoardOperator;
+
+namespace
+{
+/* A clock a wall-clock step cannot move: presence ages on it. */
+qint64 monoMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+}
 
 WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
     : QObject(parent)
@@ -181,12 +191,12 @@ WebAccessSpotter::~WebAccessSpotter()
 
 void WebAccessSpotter::heard(const void *client)
 {
-    m_heard.insert(client, QDateTime::currentMSecsSinceEpoch());
+    m_heard.insert(client, monoMs());
 }
 
 void WebAccessSpotter::setHeardAgo(const void *client, int ms)
 {
-    m_heard.insert(client, QDateTime::currentMSecsSinceEpoch() - ms);
+    m_heard.insert(client, monoMs() - ms);
     publishPresence();
 }
 
@@ -195,7 +205,7 @@ void WebAccessSpotter::publishPresence()
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     if (k == nullptr)
         return;
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = monoMs();
     QSet<quint32> here;
     for (auto it = m_spotterOf.constBegin(); it != m_spotterOf.constEnd(); ++it)
     {

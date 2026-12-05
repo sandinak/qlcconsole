@@ -2633,7 +2633,7 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
             const QList<OutputRuleKeeper::Spotter> people = keeper != nullptr ? keeper->spotterPeople()
                                                                               : QList<OutputRuleKeeper::Spotter>();
             if (!refusal.isEmpty())
-                add(QStringLiteral("spotter"), tr("Spotter Status (needs a colour pad)"), false, false);
+                add(QStringLiteral("spotter"), tr("Spotter Status (not on this key)"), false, false);
             else if (people.isEmpty())
                 add(QStringLiteral("spotter"), tr("Spotter Status (the show has no spotters)"), false, false);
             for (int i = 0; refusal.isEmpty() && i < people.size(); ++i)

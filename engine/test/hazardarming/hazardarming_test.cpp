@@ -2989,6 +2989,10 @@ void HazardArming_Test::putTheSpottersSkipsTheHazardKeys()
     QCOMPARE(placed.size(), 2);
     for (const ControlMap::Binding &b : placed)
         QVERIFY2(b.channel != killPad && b.channel != holdPad && b.channel != pagePad, qPrintable(text));
+    // A status job is refused, with the reason, on the key of the Hazard hold or kill.
+    QVERIFY2(cm->statusJobRefusal(kMiniUniverse, killPad).contains(QStringLiteral("Hazard")),
+             qPrintable(cm->statusJobRefusal(kMiniUniverse, killPad)));
+    QVERIFY(cm->statusJobRefusal(kMiniUniverse, holdPad).contains(QStringLiteral("Hazard")));
     // The desk's roles are as they were.
     QCOMPARE(desk->binding(D::HazardKill).channel, killPad);
     QCOMPARE(desk->binding(D::HazardHold).channel, holdPad);
@@ -3027,6 +3031,12 @@ void HazardArming_Test::thePhoneLapsesInTheKeeperItself()
     QTRY_VERIFY(!k->spotterPhoneHere(id));
     QTRY_VERIFY(changed.count() >= 1);
     QCOMPARE(SpotterStatus::of(k, id), SpotterStatus::NoPhone);
+    // The same set said again after it lapsed: the phone is back, and the lamps are told.
+    changed.clear();
+    k->setSpotterPhones({ id });
+    QVERIFY(changed.count() >= 1);
+    QVERIFY(k->spotterPhoneHere(id));
+    QCOMPARE(SpotterStatus::of(k, id), SpotterStatus::Safe);
 }
 
 void HazardArming_Test::theStatusJobIsOnlyOnColourPads()

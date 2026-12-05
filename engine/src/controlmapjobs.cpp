@@ -905,6 +905,14 @@ QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
 {
     if (channel == shiftChannelOf(universe))
         return tr("That is this board's Shift key: its light is the Shift light. Give the spotter another pad.");
+    // The key of this computer's Hazard hold, arm or kill: a lamp must never take it over.
+    if (DeskRecord *desk = m_doc->deskRecord())
+    {
+        DeskRecord::Role role = DeskRecord::Go;
+        if (desk->isDeskControl(universe, channel, &role) && DeskRecord::isHazardRole(role))
+            return tr("That key is this computer's %1: a spotter's lamp cannot take it. Give the spotter another pad.")
+                .arg(DeskRecord::roleName(role));
+    }
     if (statusDialect(universe, channel) == SpotterStatus::Plain)
         return tr("Spotter status needs a colour pad (the APC mini mk2, APC40 mkII or a Launchpad): this key's "
                   "light has no colours, so FIRING could not be told from READY.");

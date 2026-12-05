@@ -21,6 +21,7 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QTimer>
+#include <chrono>
 #include <QThread>
 #include <QHash>
 #include <QMap>
@@ -2399,10 +2400,23 @@ bool OutputRuleKeeper::isSpotterHeld(quint32 id) const
     return id != kNoSpotter && hold != kNeverHold && m_holds[hold].held.load(std::memory_order_acquire);
 }
 
+namespace
+{
+/* A clock a wall-clock step cannot move: presence ages on it. */
+qint64 monoMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+}
+
 void OutputRuleKeeper::setSpotterPhones(const QSet<quint32> &ids)
 {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    const QSet<quint32> was = QSet<quint32>(m_phonesHere.keyBegin(), m_phonesHere.keyEnd());
+    const qint64 now = monoMs();
+    // Who was there a moment ago (not merely listed: a lapsed one is not).
+    QSet<quint32> was;
+    for (auto it = m_phonesHere.constBegin(); it != m_phonesHere.constEnd(); ++it)
+        if (now - it.value() <= qint64(m_phoneLapseMs))
+            was.insert(it.key());
     m_phonesHere.clear();
     for (quint32 id : ids)
         m_phonesHere.insert(id, now);
@@ -2425,7 +2439,7 @@ void OutputRuleKeeper::setSpotterPhones(const QSet<quint32> &ids)
 bool OutputRuleKeeper::spotterPhoneHere(quint32 id) const
 {
     auto it = m_phonesHere.constFind(id);
-    return it != m_phonesHere.constEnd() && QDateTime::currentMSecsSinceEpoch() - it.value() <= qint64(m_phoneLapseMs);
+    return it != m_phonesHere.constEnd() && monoMs() - it.value() <= qint64(m_phoneLapseMs);
 }
 
 bool OutputRuleKeeper::spotterMustLetGo(quint32 id) const
