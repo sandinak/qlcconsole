@@ -2717,12 +2717,12 @@ void ShowManager::slotPlayStop()
              && m_show->isRunning() == false)
     {
         // The count-in: bars of clicks at the tempo, then Play.
-        // On a bar (bench A9): the playhead between bars goes to the next
-        // bar line, and the count-in meets it there.
+        // On a beat (bench A9): the playhead between beats goes to the next
+        // beat (one on a beat stays), and the count-in meets it there.
         // (kept to the ms: the cursor's own place is a whole pixel)
         {
             const quint32 here = m_showview->getTimeFromCursor();
-            m_countInFrom = nextBarAt(here);
+            m_countInFrom = nextBeatAt(here);
             if (m_countInFrom != here)
             {
                 m_showview->moveCursor(m_countInFrom);
@@ -2738,7 +2738,8 @@ void ShowManager::slotPlayStop()
         m_countInTimer->start(qMax(1, int(m_countInBeatMs + 0.5)));
         slotCountInBeat();
         // the songs that play from here: open and read ahead while it counts
-        primeSongsAt(m_countInFrom);
+        // and heard while it counts: from the count's length before the beat
+        primeSongsAt(m_countInFrom, quint32(double(m_countInTotal) * m_countInBeatMs + 0.5));
         updatePlayStopChip();
     }
     else if (m_show != NULL && m_show->isRunning() && m_show->stopped())
@@ -3107,6 +3108,23 @@ quint32 ShowManager::nextBarAt(quint32 ms) const
     return at <= double(ms) ? ms : quint32(at);
 }
 
+quint32 ShowManager::nextBeatAt(quint32 ms) const
+{
+    // within a few ms of a beat is on it
+    const double slack = 15.0;
+    if (const ShowSongTempo *t = songAt(ms))
+    {
+        const double beat = std::ceil(t->beatAt(double(ms) - slack));
+        const double at = t->msAtBeat(beat);
+        return at <= double(ms) ? ms : quint32(qMax(0.0, at));
+    }
+    const double bMs = beatMs();
+    if (bMs <= 0)
+        return ms;
+    const double at = std::ceil((double(ms) - slack) / bMs) * bMs;
+    return at <= double(ms) ? ms : quint32(at);
+}
+
 void ShowManager::detectSongTempos(const QList<quint32> &functions)
 {
     if (functions.isEmpty() || m_showview == NULL)
@@ -3131,7 +3149,7 @@ bool ShowManager::countingIn() const
     return m_countInTimer != NULL && m_countInTimer->isActive();
 }
 
-void ShowManager::primeSongsAt(quint32 ms)
+void ShowManager::primeSongsAt(quint32 ms, quint32 preRollMs)
 {
     releasePrimedSongs();
     if (m_show == NULL)
@@ -3146,7 +3164,7 @@ void ShowManager::primeSongsAt(quint32 ms)
             if (audio == NULL || ms < sf->startTime() || ms >= sf->startTime() + sf->duration())
                 continue;
             // where the runner starts it: the time into it, past a left trim
-            if (audio->primeOutput(ms - sf->startTime() + sf->sourceOffset()))
+            if (audio->primeOutput(ms - sf->startTime() + sf->sourceOffset(), preRollMs))
                 m_primedSongs.append(audio->id());
         }
     }

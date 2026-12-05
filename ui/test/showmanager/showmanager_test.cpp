@@ -1547,7 +1547,31 @@ void ShowManager_Test::theCountInPrimesTheSongSoItStartsAtOnce()
     QCOMPARE(song->outputsOpened(), 1);
     QTRY_VERIFY_WITH_TIMEOUT(song->primedOutput() != nullptr && song->primedOutput()->isPrimed(), 2000);
     QVERIFY(song->primedOutput()->prerollBytes() > 0);
-    QCOMPARE(outputs.first()->firstWrite.load(), qint64(-1));
+    QCOMPARE(outputs.last()->firstWrite.load(), qint64(-1));
+
+    m_manager->slotPlayStop();
+    QVERIFY(!song->hasPrimedOutput());
+
+    // The pre-roll (beat 250 ms, a bar of 4 = 1000 ms): the song is heard
+    // from a count's length before the beat the playhead lands on.
+    m_manager->m_showview->moveCursor(5100);              // lands on 5250
+    m_manager->slotPlayStop();
+    QCOMPARE(m_manager->m_countInFrom, quint32(5250));
+    QCOMPARE(song->primedReadFrom(), quint32(4250));      // target minus the count-in
+    QCOMPARE(song->primedPadMs(), quint32(0));
+    m_manager->slotPlayStop();
+    m_manager->m_showview->moveCursor(300);               // lands on 500: only 500 ms of song before it
+    m_manager->slotPlayStop();
+    QCOMPARE(m_manager->m_countInFrom, quint32(500));
+    QCOMPARE(song->primedReadFrom(), quint32(0));
+    QCOMPARE(song->primedPadMs(), quint32(500));          // the rest is silence first
+    m_manager->slotPlayStop();
+    m_manager->m_showview->rewindCursor();
+    m_manager->slotPlayStop();
+    QCOMPARE(song->primedReadFrom(), quint32(0));
+    QCOMPARE(song->primedPadMs(), quint32(1000));
+    const int openedByCount = song->outputsOpened();
+    QCOMPARE(outputs.last()->firstWrite.load(), qint64(-1));   // all silence: nothing out yet
 
     // The roll at the count's end (its beats on their own clock, never late
     // by more than a timer's lateness), and the primed output starts at once.
@@ -1563,10 +1587,10 @@ void ShowManager_Test::theCountInPrimesTheSongSoItStartsAtOnce()
             started = clock.elapsed();
     }
     QVERIFY(song->isRunning());
-    QCOMPARE(song->outputsOpened(), 1);                   // none opened at the roll
+    QCOMPARE(song->outputsOpened(), openedByCount);       // none opened at the roll
     QVERIFY(!song->hasPrimedOutput());
-    QTRY_VERIFY_WITH_TIMEOUT(outputs.first()->firstWrite.load() >= 0, 2000);
-    const qint64 gap = outputs.first()->firstWrite.load() - started;
+    QTRY_VERIFY_WITH_TIMEOUT(outputs.last()->firstWrite.load() >= 0, 2000);
+    const qint64 gap = outputs.last()->firstWrite.load() - started;
     qInfo("the song's first bytes out %lld ms after its start", gap);
     QVERIFY2(gap <= 20, qPrintable(QString::number(gap)));
     m_manager->slotPlayStop();
@@ -1596,7 +1620,7 @@ void ShowManager_Test::theCountInPrimesTheSongSoItStartsAtOnce()
     Audio::setRendererFactory(Audio::RendererFactory());
 }
 
-void ShowManager_Test::theCountInLandsOnABar()
+void ShowManager_Test::theCountInLandsOnTheNextBeat()
 {
     addSong(60000, 60000);                                // a song after, so the start is the show's grid
     m_show->setTimeDivision(Show::BPM_4_4, 120);          // a beat 500 ms, a bar 2 s
@@ -1606,20 +1630,22 @@ void ShowManager_Test::theCountInLandsOnABar()
     QVERIFY(QTest::qWaitForWindowExposed(m_manager));
     m_manager->m_countInCombo->setCurrentIndex(m_manager->m_countInCombo->findData(1));
 
-    m_manager->m_showview->moveCursor(2700);              // between bars 2 and 3
-    QCOMPARE(m_manager->nextBarAt(2700), quint32(4000));
-    QCOMPARE(m_manager->nextBarAt(4000), quint32(4000));
-    QCOMPARE(m_manager->nextBarAt(3990), quint32(4000));  // a hair before a bar is on it
+    m_manager->m_showview->moveCursor(2700);              // between beats 2 and 3 of bar 2 (2500, 3000)
+    QCOMPARE(m_manager->nextBeatAt(2700), quint32(3000));
+    QCOMPARE(m_manager->nextBeatAt(3000), quint32(3000));
+    QCOMPARE(m_manager->nextBeatAt(2990), quint32(3000)); // a hair before a beat is on it
+    QCOMPARE(m_manager->nextBeatAt(3001), quint32(3001)); // and a hair after (stays)
+    QCOMPARE(m_manager->nextBeatAt(3100), quint32(3500));
     m_manager->slotPlayStop();
     QVERIFY(m_manager->countingIn());
-    QCOMPARE(m_manager->m_countInFrom, quint32(4000));
+    QCOMPARE(m_manager->m_countInFrom, quint32(3000));    // the next beat, not the bar line (4000)
     const qreal px = m_manager->m_showview->getPositionFromTime(1000) - m_manager->m_showview->getPositionFromTime(0);
-    QVERIFY(qAbs(int(m_manager->m_showview->getTimeFromCursor()) - 4000) <= int(1000.0 / px) + 1);   // a pixel
+    QVERIFY(qAbs(int(m_manager->m_showview->getTimeFromCursor()) - 3000) <= int(1000.0 / px) + 1);   // a pixel
     QCOMPARE(m_manager->m_countInTotal, 4);
     m_manager->slotPlayStop();                            // cancel
     QVERIFY(!m_manager->countingIn());
 
-    m_manager->m_showview->moveCursor(6000);              // on a bar: stays
+    m_manager->m_showview->moveCursor(6000);              // on a beat: stays
     m_manager->slotPlayStop();
     QCOMPARE(m_manager->m_countInFrom, quint32(6000));
     QTRY_VERIFY_WITH_TIMEOUT(!m_manager->countingIn(), 5000);
@@ -1734,6 +1760,14 @@ void ShowManager_Test::aSongInThreeCountsInThree()
     m_manager->m_showview->moveCursor(10000);
     m_manager->slotPlayStop();
     QCOMPARE(m_manager->m_countInTotal, 3);              // one bar of 3
+    m_manager->slotPlayStop();
+    // 3/4: between beats 2 and 3 of a bar goes to beat 3, not the next bar
+    QCOMPARE(m_manager->nextBeatAt(10000 + 800), quint32(10000 + 1000));
+    QCOMPARE(m_manager->nextBeatAt(10000 + 1000), quint32(10000 + 1000));
+    m_manager->m_showview->moveCursor(10000 + 800);
+    m_manager->slotPlayStop();
+    QCOMPARE(m_manager->m_countInFrom, quint32(10000 + 1000));
+    QCOMPARE(m_manager->m_countInTotal, 3);
     m_manager->slotPlayStop();
     m_manager->hide();
 }
