@@ -132,9 +132,11 @@ private slots:
      *  that list. */
     void thePagePlaysTheListTheConsolePadPlays();
     /** Walk the show (Q192): while the console's pad walks, the state names
-     *  the cue and QLC+RUN|note|<text> keeps an open note on it (a '|' in
-     *  the text kept); not walking or empty: nothing; it needs the show's
-     *  PIN only, never "Allow GO from the phone Run page". */
+     *  the cue (by id) and QLC+RUN|note|<cue id>|<text> keeps an open note
+     *  on it by "Phone" (a '|' in the text kept, cut at 500); it needs a
+     *  show PIN set and given (nopin, needpin), never "Allow GO from the
+     *  phone Run page"; a cue the walk has left: moved; empty: nothing;
+     *  one a second from a page (toosoon). */
     void aNoteFromThePhoneGoesOnTheWalkedCue();
     void companionWordsFollowRemoteGoPinAndMode();
     void aSpinIsOneNudge();

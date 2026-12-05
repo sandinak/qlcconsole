@@ -220,8 +220,8 @@ On the theatre's rig, with the real movers patched:
   laptop student write it in the notes pane under the cue page, with
   **Snapshot the View** so the note keeps what the rig looked like, then
   work through **All Notes…** filtered to **Open**, ticking each one done.
-  The student on stage can leave the note too: with the Run page open on
-  a phone, the note box names the cue being walked; type it or say it
+  The student on stage can leave the note too: with a show PIN set and
+  the Run page open on a phone, the note box names the cue being walked; type it or say it
   into the phone keyboard's microphone, and it lands in that cue's notes
   pane. In a run in **Operate** the walk follows each GO from the laptop,
   so the stage student notes the cue that is actually up.

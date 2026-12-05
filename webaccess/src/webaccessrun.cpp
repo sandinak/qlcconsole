@@ -342,19 +342,25 @@ WebAccessRun::Result WebAccessRun::standby(int direction, bool unlocked)
  * A note from the walk (Q192)
  *********************************************************************/
 
-WebAccessRun::Result WebAccessRun::walkNote(const QString &text, bool unlocked)
+WebAccessRun::Result WebAccessRun::walkNote(quint32 cueId, const QString &text, bool unlocked)
 {
     if (text.trimmed().isEmpty())
         return NothingToDo;
-    /* A note changes no output: the show's PIN only, never "Allow GO from
-       the phone Run page" (a show with GO from the phone off still takes
-       notes from the stage). */
-    if (pinRequired() && !unlocked)
+    /* A note changes no output: never "Allow GO from the phone Run page"
+       (a show with GO from the phone off still takes notes from the
+       stage). It does change the show, so a show PIN must be set, and
+       given by this page. */
+    if (!pinRequired())
+        return NoPin;
+    if (!unlocked)
         return NeedPin;
     PadRun *pad = m_doc->programmer() != nullptr ? m_doc->programmer()->padRun() : nullptr;
     if (pad == nullptr || !pad->isWalking())
         return NothingToDo;
-    return pad->addWalkNote(text) ? Done : NothingToDo;
+    // Written about the cue the page showed: the walk followed a GO since.
+    if (pad->walkCue() != cueId)
+        return Moved;
+    return pad->addWalkNote(text, nullptr, cueId, tr("Phone")) ? Done : NothingToDo;
 }
 
 /*********************************************************************
@@ -647,6 +653,7 @@ QByteArray WebAccessRun::stateJson() const
     {
         const quint32 cueId = walker->walkCue();
         QJsonObject w;
+        w[QStringLiteral("id")] = double(cueId);
         if (const ShowTree::Cue *c = st->cue(cueId))
             w[QStringLiteral("name")] = c->name;
         if (const CueList *l = st->listOfCue(cueId))

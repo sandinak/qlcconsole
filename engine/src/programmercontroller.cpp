@@ -3846,6 +3846,14 @@ PadNames::Family ProgrammerController::padFamily() const
     return fc.present ? fc.family : PadNames::Xbox;
 }
 
+bool ProgrammerController::isControllerRoleHeld(int role) const
+{
+    for (auto it = m_heldRoles.pads.constBegin(); it != m_heldRoles.pads.constEnd(); ++it)
+        if (it.value().contains(role))
+            return true;
+    return false;
+}
+
 QString ProgrammerController::padText(const QString &text) const
 {
     return PadNames::expand(text, padFamily());
@@ -4390,6 +4398,9 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
             else
                 m_focusSession->apply(FocusSession::UndoSave);
         }
+        // A walk's follow waits for a View chord to be let go: it may go now.
+        if (value == 0 && refine && m_padRun->isWalking())
+            m_padRun->queueFollow();
         return true;
     }
     if (role == GamepadRole::RS && value > 0 && m_heldRoles.contains(GamepadRole::Back))

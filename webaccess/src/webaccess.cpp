@@ -712,6 +712,7 @@ void WebAccess::slotHandleWebSocketClose(QHttpConnection *conn)
 
     m_webSocketsList.removeOne(conn);
     m_runUnlocked.remove(conn);
+    m_runNoteAt.remove(conn);
     // A spotter's page gone: its hold let go at once (board Q403 A).
     m_spotter->removeClient(conn);
     if (m_runClients.remove(conn))
@@ -836,9 +837,25 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
     }
     else if (what == QLatin1String("note"))
     {
-        // QLC+RUN|note|<text>: a note on the cue the console's pad walks (Q192);
-        // the text may hold a '|' of its own.
-        result = m_run->walkNote(cmdList.mid(2).join(QLatin1Char('|')), m_runUnlocked.contains(conn));
+        // QLC+RUN|note|<cue id>|<text>: a note on the cue the console's pad
+        // walks (Q192), the cue the page showed; the text may hold a '|'.
+        bool ok = false;
+        const quint32 cueId = cmdList.value(2).toUInt(&ok);
+        if (!ok)
+            return;
+        if (!m_noteClock.isValid())
+            m_noteClock.start();
+        const auto last = m_runNoteAt.constFind(conn);
+        if (last != m_runNoteAt.constEnd() && m_noteClock.elapsed() - last.value() < WebAccessRun::kNoteGapMs)
+        {
+            result = WebAccessRun::TooSoon;
+        }
+        else
+        {
+            result = m_run->walkNote(cueId, cmdList.mid(3).join(QLatin1Char('|')), m_runUnlocked.contains(conn));
+            if (result == WebAccessRun::Done)
+                m_runNoteAt.insert(conn, m_noteClock.elapsed());
+        }
     }
     else
     {
@@ -854,6 +871,9 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
         case WebAccessRun::NeedPin:     answer = QStringLiteral("needpin"); break;
         case WebAccessRun::WrongMode:   answer = QStringLiteral("design"); break;
         case WebAccessRun::NotInDesign: answer = QStringLiteral("operate"); break;
+        case WebAccessRun::NoPin:       answer = QStringLiteral("nopin"); break;
+        case WebAccessRun::Moved:       answer = QStringLiteral("moved"); break;
+        case WebAccessRun::TooSoon:     answer = QStringLiteral("toosoon"); break;
         case WebAccessRun::Unknown:     return;
     }
     conn->webSocketWrite(QStringLiteral("RUN|ack|%1|%2").arg(what, answer));
@@ -933,6 +953,9 @@ void WebAccess::handleFocusCommand(QHttpConnection *conn, WebAccessUser *user, c
         case WebAccessRun::NeedPin:     answer = QStringLiteral("needpin"); break;
         case WebAccessRun::WrongMode:   answer = QStringLiteral("design"); break;
         case WebAccessRun::NotInDesign: answer = QStringLiteral("operate"); break;
+        case WebAccessRun::NoPin:       answer = QStringLiteral("nopin"); break;
+        case WebAccessRun::Moved:       answer = QStringLiteral("moved"); break;
+        case WebAccessRun::TooSoon:     answer = QStringLiteral("toosoon"); break;
         case WebAccessRun::Unknown:     return;
     }
     conn->webSocketWrite(QStringLiteral("FOCUS|ack|%1|%2").arg(what, answer));

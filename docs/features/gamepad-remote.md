@@ -152,10 +152,17 @@ keyboard and say it, then tap **NOTE** (or press Return).
   pane, so the cue is marked **Needs work**. The page says *Note kept on
   the cue.*, and on the console the voice says it and the pad buzzes.
 - A note changes no output, so it does not need **Allow GO from the
-  phone Run page**: it works with that off. It needs only the show's PIN,
-  if the show has one; NOTE is greyed until the page has been given it.
-- When the pad is not walking (Menu ended it), the box goes. A note sent
-  as the walk ended is not kept, and the page says so.
+  phone Run page**: it works with that off. It does need a show PIN:
+  without one the box says *Set a show PIN (File ▸ Show Settings…) to
+  send notes.*, and NOTE is greyed until the page has been given the PIN.
+- The note is about the cue the page showed: if the walk followed a GO
+  before you sent it, it is not kept (*The walk moved to cue 6: note not
+  kept.*) and the text stays in the box.
+- In the Notes pane it is by **Phone**. The pad's View + B does not take
+  it back; undo on the laptop does.
+- One note a second, up to 500 characters. When the pad is not walking
+  (Menu ended it), the box goes. A note sent as the walk ended is not
+  kept, and the page says so.
 
 ## Setting up
 

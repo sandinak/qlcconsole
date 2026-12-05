@@ -273,6 +273,10 @@ public:
      *  reason, while another controller tool -- or this one -- has work
      *  that a start would throw away (gap 5: never silently discarded). */
     void setStartGuard(const std::function<bool(QString *)> &guard) { m_startGuard = guard; }
+    /** Asked before undo() (PadRun's, walking): false, with the reason
+     *  (said), when the step on top is not this tool's to take back -- a
+     *  note sent from the phone. */
+    void setUndoGuard(const std::function<bool(QString *)> &guard) { m_undoGuard = guard; }
     /** Board Q116 (Build): a keep that would change a palette other scenes
      *  use is held until A is pressed again; this says which, empty when
      *  nothing waits. confirmShared() is that second A (or the panel's
@@ -430,9 +434,15 @@ private:
     QString layerName(quint32 layerId) const;
     /** The layer's colour as the cue plays it, for a walk's layer line
      *  ("Layer 2 of 4: Movers, Blue."): its palettes' names, empty for
-     *  none. Kept for the layer until the cue, the layer or a keep changes
-     *  it here (the panel asks on every change; a resolve is not free). */
+     *  none. The resolved palettes are kept for the layer until the tree
+     *  changes (its undo stamps, changed()) -- the panel asks on every
+     *  change and a resolve is not free; their names are read each time,
+     *  so a rename shows at once. */
     QString layerColour(quint32 layerId) const;
+    /** The Show Tree's changed() clears the colour kept (hooked once, at
+     *  the first start: the tree is made after this session). */
+    void hookTree();
+    bool m_treeHooked = false;
     QString targetName(const ShowTree::Target &t) const;
     QList<SceneValue> previewValues(const Edit &e) const;
     void rebuildWrites();
@@ -480,13 +490,16 @@ private:
     /** Kept in Operate: held on the rig until the next GO plays it. */
     QList<SceneValue> m_kept;
     QHash<QPair<quint32, quint32>, int> m_levelCache;
-    /** layerColour()'s answer for one layer of one cue. */
+    /** layerColour()'s palettes for one layer of one cue, as the tree was
+     *  (its undo and redo stamps: an edit, an undo or a redo moves one). */
     struct ColourCache
     {
         quint32 cue = 0xFFFFFFFF;
         quint32 layer = 0xFFFFFFFF;
+        quint64 undoStamp = 0;
+        quint64 redoStamp = 0;
         bool valid = false;
-        QString name;
+        QList<quint32> palettes;
     };
     mutable ColourCache m_colourCache;
 
@@ -506,6 +519,7 @@ private:
     bool m_warnFlash = false;
     std::function<quint32(quint32)> m_runningProbe;
     std::function<bool(QString *)> m_startGuard;
+    std::function<bool(QString *)> m_undoGuard;
     bool m_wasRunning = true;
     /** Operate: Refine is quiet (no blink, no dim). */
     bool isQuiet() const;

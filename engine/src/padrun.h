@@ -631,12 +631,21 @@ public:
     /** A note on the walked cue, as the phone's Run page sends it while
      *  the pad walks -- typed, or said into the phone keyboard's
      *  microphone (WebAccessRun::walkNote()). An open note on the cue, as
-     *  the Notes pane adds one: one Show Tree step (View + B takes it
-     *  back), said and buzzed on the pad. False, and @p why, when not
-     *  walking or with nothing to say. */
-    bool addWalkNote(const QString &text, QString *why = nullptr);
+     *  the Notes pane adds one, by @p author (empty: "Phone"): one Show
+     *  Tree step, said and buzzed on the pad. The pad's View + B does not
+     *  take it back (it is not the pad's: the laptop's undo does, see
+     *  setUndoGuard()). @p cueId: the cue the page showed; the walk on
+     *  another cue now (it followed a GO) refuses it, "The walk moved to
+     *  cue 5: note not kept.". False, and @p why, when not walking, moved
+     *  or with nothing to say. */
+    bool addWalkNote(const QString &text, QString *why = nullptr, quint32 cueId = 0xFFFFFFFF,
+                     const QString &author = QString());
     /** The longest note kept from the walk, characters (the rest is cut). */
-    static constexpr int walkNoteMax() { return 2000; }
+    static constexpr int walkNoteMax() { return 500; }
+    /** followRunningCue() once the event loop comes round (its signals
+     *  come from inside Focus this cue, and from the DMX thread queued);
+     *  also when a held LB or View is let go (the follow waits for it). */
+    void queueFollow();
     /** A pad control while walking, from ProgrammerController's routing
      *  (Focus this cue owns the rest): true when the walking map took it.
      *  @p universe: the line it came on (a pad listed twice reads each
@@ -707,15 +716,13 @@ private:
     void walkStarted();
     void walkEnded();
     bool refuseWalk(const QString &reason, QString *why = nullptr);
-    /** followRunningCue() once the event loop comes round (its signals
-     *  come from inside Focus this cue, and from the DMX thread queued). */
-    void queueFollow();
     /** Operate: the walked cue's list went on (a GO from anywhere) -- the
      *  walk follows it, Focus this cue on the cue now running, never a
      *  GO of its own. A change not kept holds the walk where it is until
      *  A keeps it or B lets it go (said once), then it follows; a cue with
      *  nothing to walk is waited past (said once); nothing running, it
-     *  waits, sending nothing, for the next cue to run. */
+     *  waits, sending nothing, for the next cue to run. A held LB or View
+     *  (a chord on its way) holds it until let go. */
     void followRunningCue();
     /** LB let go (or the walk changed): the modifier off, the level said. */
     void releaseModifier();
@@ -919,6 +926,9 @@ private:
     /** The running cue the walk was last said to wait for (a change not
      *  kept, nothing to walk): said once a cue. */
     quint32 m_followAsked = UINT_MAX;
+    /** The undo stamps of the notes sent from the phone (addWalkNote()):
+     *  the pad's View + B never takes one of them back. */
+    QSet<quint64> m_phoneNoteStamps;
     bool m_solo = false;
     /** The walk's triggers, a line apart (a pad listed twice may send a
      *  trigger digital on one line and analog on the other): each line its

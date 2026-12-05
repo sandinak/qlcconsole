@@ -2786,9 +2786,85 @@ void PadRun_Test::inOperateTheWalkFollowsTheRunningCue()
     QTRY_COMPARE(run->walkCue(), m_cue1);
     QVERIFY(!r->isBlind());
 
+    // A keeps the held change (in the cue it was made in): the walk follows.
+    QVERIFY(r->nudgeZoom(-5.0f));
+    running = m_cue2;
+    go();
+    QCOMPARE(run->walkCue(), m_cue1);
+    QVERIFY(r->hasPending());
+    press(kA);
+    QTRY_COMPARE(run->walkCue(), m_cue2);
+    QVERIFY(!r->hasPending());
+
+    // A held LB (a level or the light itself on its way) is never cut off:
+    // the follow waits, and goes when LB is let go (no layer step for it).
+    hold(kLB, true);
+    running = m_cue1;
+    go();
+    QCOMPARE(run->walkCue(), m_cue2);
+    hold(kLB, false);
+    QTRY_COMPARE(run->walkCue(), m_cue1);
+    QCOMPARE(r->layerIndex(), 0);
+    // A held View (a chord on its way) the same.
+    hold(kView, true);
+    running = m_cue2;
+    go();
+    QCOMPARE(run->walkCue(), m_cue1);
+    hold(kView, false);
+    QTRY_COMPARE(run->walkCue(), m_cue2);
+
+    // A follow queued as the show goes to Design: nothing moves there.
+    running = m_cue1;
+    emit st->hitArmingChanged();
+    m_doc->setMode(Doc::Design);
+    QCoreApplication::processEvents();
+    QCOMPARE(run->walkCue(), m_cue2);
+    QVERIFY(run->isWalking());
+    m_doc->setMode(Doc::Operate);
+    QTRY_COMPARE(run->walkCue(), m_cue1);
+
+    // A start refused (another tool's work in the way): said once, not on
+    // every change that asks again; the walk stays where it is.
+    r->setStartGuard([](QString *reason) {
+        if (reason != nullptr)
+            *reason = QStringLiteral("Busy elsewhere.");
+        return false;
+    });
+    lines.clear();
+    running = m_cue2;
+    go();
+    go();
+    go();
+    QCOMPARE(run->walkCue(), m_cue1);
+    QVERIFY(run->isWalking());
+    QCOMPARE(said(lines, "Busy elsewhere."), 1);
+    r->setStartGuard(std::function<bool(QString *)>());
+    go();
+    QTRY_COMPARE(run->walkCue(), m_cue2);
+
+    // What it waited for is said again when the walk leaves and comes back.
+    lines.clear();
+    running = m_empty;
+    go();
+    running = 0xFFFFFFFF;
+    go();
+    running = m_empty;
+    go();
+    QCOMPARE(run->walkCue(), m_cue2);
+    QCOMPARE(said(lines, "nothing to walk"), 2);
+
     // Never a GO from the walk.
     QCOMPARE(padRuns(), 0);
-    run->stopWalk();
+
+    // The emergency stop with a follow queued: the walk ends, and nothing
+    // starts it again.
+    running = m_cue1;
+    emit st->hitArmingChanged();
+    run->emergencyStop();
+    QCoreApplication::processEvents();
+    QCoreApplication::processEvents();
+    QVERIFY(!run->isWalking());
+    QVERIFY(!r->isActive());
 }
 
 void PadRun_Test::aNoteFromTheWalkGoesOnTheCue()
@@ -2799,6 +2875,7 @@ void PadRun_Test::aNoteFromTheWalkGoesOnTheCue()
     makeShow();
     ProgrammerController *pc = m_doc->programmer();
     PadRun *run = pc->padRun();
+    RefineSession *r = pc->refineSession();
     ShowTreeController *st = m_doc->showTree();
 
     // Not walking: refused, saying how to walk.
@@ -2815,12 +2892,24 @@ void PadRun_Test::aNoteFromTheWalkGoesOnTheCue()
     QSignalSpy rumble(pc, &ProgrammerController::padRumbled);
     QVERIFY(!run->addWalkNote("   ", &why));
     QCOMPARE(why, QString("Nothing to note."));
+    // Written about another cue than the walk is on now: not kept, said why.
+    QVERIFY(!run->addWalkNote("Backs late", &why, m_cue2));
+    QVERIFY2(why.startsWith("The walk moved to cue ") && why.endsWith(": note not kept."), qPrintable(why));
+    QVERIFY(st->notes(ShowTree::NoteKind::Cue, m_cue2).isEmpty());
+    QVERIFY(st->notes(ShowTree::NoteKind::Cue, m_cue1).isEmpty());
 
-    // On the walked cue, as typed (a '|' too), open: the cue needs work.
-    QVERIFY(run->addWalkNote("  Fronts | too hot  "));
+    // A pad step first (a zoom kept), then the phone's note on the walked
+    // cue, as typed (a '|' too), open, by "Phone": the cue needs work.
+    press(kUp);
+    QVERIFY(r->hasPending());
+    press(kA);
+    QVERIFY(!r->hasPending());
+    const QList<ShowTree::Look> kept = st->cue(m_cue1)->layer(m_layer1)->looks;
+    QVERIFY(run->addWalkNote("  Fronts | too hot  ", nullptr, m_cue1));
     const QList<ShowTree::Note> notes = st->notes(ShowTree::NoteKind::Cue, m_cue1);
     QCOMPARE(notes.size(), 1);
     QCOMPARE(notes.first().text, QString("Fronts | too hot"));
+    QCOMPARE(notes.first().author, QString("Phone"));
     QVERIFY(!notes.first().done);
     QVERIFY(st->isCueNeedsWork(m_cue1));
     QVERIFY(st->notes(ShowTree::NoteKind::Cue, m_cue2).isEmpty());
@@ -2828,17 +2917,30 @@ void PadRun_Test::aNoteFromTheWalkGoesOnTheCue()
     QVERIFY(said.count() > 0 && said.last().at(0).toString().contains("Note on cue"));
     QVERIFY(m_runs.isEmpty());
 
-    // One tree step: View + B takes it back.
+    // The pad's View + B never takes back the phone's note: refused, said.
+    said.clear();
     hold(kView, true);
     press(kB);
     hold(kView, false);
+    QCOMPARE(st->notes(ShowTree::NoteKind::Cue, m_cue1).size(), 1);
+    QCOMPARE(st->cue(m_cue1)->layer(m_layer1)->looks, kept);
+    QVERIFY(said.count() > 0);
+    QVERIFY2(said.last().at(0).toString().contains("note sent from the phone"),
+             qPrintable(said.last().at(0).toString()));
+    QVERIFY(run->isWalking());
+    // The laptop's undo does; the pad's View + B then takes back its own keep.
+    QVERIFY(st->undo());
     QVERIFY(st->notes(ShowTree::NoteKind::Cue, m_cue1).isEmpty());
     QVERIFY(!st->isCueNeedsWork(m_cue1));
-    QVERIFY(run->isWalking());
+    hold(kView, true);
+    press(kB);
+    hold(kView, false);
+    QVERIFY(st->cue(m_cue1)->layer(m_layer1)->looks != kept);
 
     // A long one is cut, never refused.
     QVERIFY(run->addWalkNote(QString(PadRun::walkNoteMax() + 50, QLatin1Char('x'))));
     QCOMPARE(int(st->notes(ShowTree::NoteKind::Cue, m_cue1).first().text.size()), PadRun::walkNoteMax());
+    QCOMPARE(PadRun::walkNoteMax(), 500);
     run->stopWalk();
 }
 
@@ -2880,6 +2982,19 @@ void PadRun_Test::theLayerLineSaysItsColour()
     QVERIFY(st->setLayerLook(m_cue1, m_layer1, fan));
     press(kRB);
     QCOMPARE(said.last().at(0).toString(), QString("Layer 1 of 2: Fronts, Red and 2 more."));
+
+    // Edited on the laptop while the walk stays on that layer: read afresh,
+    // with no step; the laptop's undo too.
+    RefineSession *r = pc->refineSession();
+    QVERIFY(st->setLayerLook(m_cue1, m_layer1, lookOf(ShowTree::KeyColour, blue)));
+    QCOMPARE(r->wherePhrase(), QString("Layer 1 of 2: Fronts, Blue."));
+    QVERIFY(st->undo());
+    QCOMPARE(r->wherePhrase(), QString("Layer 1 of 2: Fronts, Red and 2 more."));
+    // A palette renamed (the Library): its new name at once.
+    QLCPalette *redPalette = m_doc->palette(red);
+    QVERIFY(redPalette != nullptr);
+    redPalette->setName("Crimson");
+    QCOMPARE(r->wherePhrase(), QString("Layer 1 of 2: Fronts, Crimson and 2 more."));
     run->stopWalk();
 }
 

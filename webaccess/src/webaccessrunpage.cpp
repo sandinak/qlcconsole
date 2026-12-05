@@ -99,6 +99,8 @@ button:disabled{opacity:.35}
 #noterow{margin:6px 0 0}
 #note{flex:1;min-width:0;font:inherit;font-size:17px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
 #notesend{width:auto;flex:0 0 auto;min-width:5.5em;min-height:52px}
+#notehint{font-size:14px;color:var(--warn)}
+#notehint:empty{display:none}
 @media (min-width:700px){body{max-width:640px;margin:0 auto}}
 @media (min-width:1000px) and (orientation:landscape){
  body{max-width:1600px;margin:0 auto;display:grid;grid-template-columns:1.2fr 1fr;grid-template-rows:auto auto auto 1fr;column-gap:20px}
@@ -117,7 +119,7 @@ button:disabled{opacity:.35}
 <div id="held"></div>
 <div id="statusline"></div>
 <main>
-<div class="card" id="walk"><small id="walkcue">Walking</small><div class="row" id="noterow"><input id="note" type="text" maxlength="2000" autocomplete="off" enterkeyhint="send" placeholder="Note on this cue: type, or the keyboard's mic"><button id="notesend" disabled>NOTE</button></div></div>
+<div class="card" id="walk"><small id="walkcue">Walking</small><div class="row" id="noterow"><input id="note" type="text" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Note on this cue: type, or the keyboard's mic"><button id="notesend" disabled>NOTE</button></div><div id="notehint"></div></div>
 <div class="card" id="now"><small>On now</small><div class="num" id="nnum">&mdash;</div><div class="name" id="nname"></div><div id="nnotes"></div></div>
 <div id="sub"></div>
 <div class="card" id="next"><small>Next</small><div class="num" id="xnum">&mdash;</div><div class="name" id="xname"></div><div id="xnotes"></div></div>
@@ -146,26 +148,33 @@ button:disabled{opacity:.35}
    QWalk.paint() and QWalk.ack(). */
 static const char kWalkScript[] = R"HTML(<script>
 window.QWalk=(function(){
-var $=function(i){return document.getElementById(i)},send=null,busy=null,ok=false;
+var $=function(i){return document.getElementById(i)},send=null,busy=null,ok=false,walk=null;
 function say(t){$('msg').textContent=t||''}
-function paint(st,canSend,sendFn){
-  send=sendFn;ok=!!canSend;var w=st.walk;
-  $('walk').style.display=w?'block':'none';
-  if(!w)return;
-  $('walkcue').textContent='Walking cue '+(w.num||'')+(w.name?' '+w.name:'');
+/* A note needs the show's PIN, set and given here; never GO from the phone. */
+function paint(st,unlocked,sendFn){
+  send=sendFn;walk=st.walk||null;ok=!!st.pin&&!!unlocked;
+  $('walk').style.display=walk?'block':'none';
+  if(!walk)return;
+  $('walkcue').textContent='Walking cue '+(walk.num||'')+(walk.name?' '+walk.name:'');
+  $('notehint').textContent=!st.pin?'Set a show PIN (File \u25b8 Show Settings\u2026) to send notes.'
+    :!unlocked?'Enter the show\'s PIN to send notes.':'';
   $('note').disabled=!ok;$('notesend').disabled=!ok||busy!==null}
 function post(){
   var t=String($('note').value||'').trim();
-  if(!t||!send||$('notesend').disabled)return;
+  if(!t||!send||!walk||$('notesend').disabled)return;
   $('notesend').disabled=true;
   busy=setTimeout(function(){busy=null;$('notesend').disabled=!ok;
     say('Note not confirmed: the console did not answer.')},3000);
-  send('QLC+RUN|note|'+t)}
+  /* The cue this page showed: the walk may follow a GO before it lands. */
+  send('QLC+RUN|note|'+walk.id+'|'+t)}
 function ack(a){
   if(busy!==null){clearTimeout(busy);busy=null}
   $('notesend').disabled=!ok;
   if(a==='ok'){$('note').value='';say('Note kept on the cue.');if(navigator.vibrate)navigator.vibrate(30)}
+  else if(a==='moved')say('The walk moved to cue '+(walk&&walk.num?walk.num:'')+': note not kept.');
   else if(a==='nothing')say('Note not kept: the controller is not walking the show.');
+  else if(a==='nopin')say('Note not kept: set a show PIN to send notes.');
+  else if(a==='toosoon')say('Note not kept: one note a second. Send it again.');
   else if(a==='needpin')say('Note not kept: enter the PIN, then send it again.')}
 $('notesend').onclick=post;
 $('note').onkeydown=function(e){if(e.key==='Enter')post()};
@@ -220,8 +229,8 @@ function paint(){
   if(st.pin&&!unlocked&&$('lock').className!=='show')askPin('');
   $('go').textContent=st.paused?'GO (paused)':'GO';
   rig(canRig());statusList();padLabels();showHit();
-  /* A note changes no output: the PIN only, not GO from the phone. */
-  if(window.QWalk)QWalk.paint(st,unlocked||!st.pin,send)}
+  /* A note changes no output: the show's PIN only, not GO from the phone. */
+  if(window.QWalk)QWalk.paint(st,unlocked,send)}
 /* Teaching's held output, Blind and Solo (Design): what the console's footer and Show Tree say. */
 function rig(ok){
   var h=st.held,t=[];

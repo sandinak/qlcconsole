@@ -794,18 +794,35 @@ void PageScript_Test::theWalkNoteSendsItsWords()
     loadPage(WebAccessRun::html());
     js(QStringLiteral("__open()"));
     sent();
-    const QJsonObject walking{ { "walk", QJsonObject{ { "num", "2" }, { "name", "Verse" } } } };
+    const QJsonObject walking{ { "walk", QJsonObject{ { "id", 12 }, { "num", "2" }, { "name", "Verse" } } } };
     // Not walking: no note box.
     runState(liveRun());
     QVERIFY(!shown(QStringLiteral("walk")));
 
-    // The console's pad walks cue 2: the box names it; the note goes as typed.
+    // Walking, but the show has no PIN: the box says to set one, and sends nothing.
     runState(liveRun(walking));
     QVERIFY(shown(QStringLiteral("walk")));
     QCOMPARE(text(QStringLiteral("walkcue")), QStringLiteral("Walking cue 2 Verse"));
+    QVERIFY(text(QStringLiteral("notehint")).startsWith(QStringLiteral("Set a show PIN")));
+    QVERIFY(!enabled(QStringLiteral("notesend")));
+    QVERIFY(!enabled(QStringLiteral("note")));
+
+    // A PIN: asked, given, then the box sends -- with GO from the phone off.
+    runState(liveRun(merged(walking, QJsonObject{ { "pin", true }, { "remote", false } })));
+    QVERIFY(!enabled(QStringLiteral("notesend")));
+    QVERIFY(text(QStringLiteral("notehint")).contains(QStringLiteral("PIN")));
+    js(QStringLiteral("document.getElementById('pin').value='4321'"));
+    QVERIFY(click(QStringLiteral("pinok")));
+    sent();
+    hear(QStringLiteral("RUN|pin|ok"));
+    QVERIFY(enabled(QStringLiteral("notesend")));
+    QVERIFY(!enabled(QStringLiteral("go")));
+    QCOMPARE(text(QStringLiteral("notehint")), QString());
+
+    // The note goes as typed, with the cue the page showed.
     js(QStringLiteral("document.getElementById('note').value='  Fronts | too hot '"));
     QVERIFY(click(QStringLiteral("notesend")));
-    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|note|Fronts | too hot") });
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|note|12|Fronts | too hot") });
     // One at a time: nothing more until the console answers.
     QVERIFY(!enabled(QStringLiteral("notesend")));
     hear(QStringLiteral("RUN|ack|note|ok"));
@@ -816,13 +833,25 @@ void PageScript_Test::theWalkNoteSendsItsWords()
     // An empty box sends nothing.
     QVERIFY(click(QStringLiteral("notesend")));
     QVERIFY(sent().isEmpty());
-    // Return in the box sends it too; the answers are said in words.
+    // Return sends it too; each answer is said in words, the text kept.
     js(QStringLiteral("document.getElementById('note').value='Backs late'"));
     js(QStringLiteral("document.getElementById('note').onkeydown({key:'Enter'})"));
-    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|note|Backs late") });
-    hear(QStringLiteral("RUN|ack|note|nothing"));
-    QVERIFY2(text(QStringLiteral("msg")).contains(QStringLiteral("not walking")), qPrintable(text(QStringLiteral("msg"))));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|note|12|Backs late") });
+    hear(QStringLiteral("RUN|ack|note|toosoon"));
+    QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("one note a second")));
     QCOMPARE(js(QStringLiteral("document.getElementById('note').value")).toString(), QStringLiteral("Backs late"));
+    // The walk followed a GO: the page names the cue it is on now.
+    runState(liveRun(merged(QJsonObject{ { "walk", QJsonObject{ { "id", 13 }, { "num", "3" }, { "name", "Chorus" } } } },
+                            QJsonObject{ { "pin", true }, { "remote", false } })));
+    QVERIFY(click(QStringLiteral("notesend")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|note|13|Backs late") });
+    hear(QStringLiteral("RUN|ack|note|moved"));
+    QVERIFY2(text(QStringLiteral("msg")).contains(QStringLiteral("The walk moved to cue 3: note not kept.")),
+             qPrintable(text(QStringLiteral("msg"))));
+    hear(QStringLiteral("RUN|ack|note|nopin"));
+    QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("set a show PIN")));
+    hear(QStringLiteral("RUN|ack|note|nothing"));
+    QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("not walking")));
 
     // No answer at all: the button comes back, and the page says so.
     QVERIFY(click(QStringLiteral("notesend")));
@@ -831,16 +860,8 @@ void PageScript_Test::theWalkNoteSendsItsWords()
     QVERIFY(enabled(QStringLiteral("notesend")));
     QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("not confirmed")));
 
-    // GO from the phone off: a note changes no output, it still goes.
-    runState(liveRun(merged(walking, QJsonObject{ { "remote", false } })));
-    QVERIFY(enabled(QStringLiteral("notesend")));
-    QVERIFY(!enabled(QStringLiteral("go")));
-    // A show with a PIN not given here: nothing can be sent.
-    runState(liveRun(merged(walking, QJsonObject{ { "pin", true } })));
-    QVERIFY(!enabled(QStringLiteral("notesend")));
-    QVERIFY(!enabled(QStringLiteral("note")));
     // The walk over: the box goes.
-    runState(liveRun());
+    runState(liveRun(QJsonObject{ { "pin", true } }));
     QVERIFY(!shown(QStringLiteral("walk")));
 }
 

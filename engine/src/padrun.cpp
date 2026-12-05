@@ -113,6 +113,16 @@ PadRun::PadRun(Doc *doc, ProgrammerController *pc, QObject *parent)
         connect(r, &RefineSession::changed, this, &PadRun::queueFollow);
         // The walk's feel for the triggers follows Focus this cue.
         connect(r, &RefineSession::stopped, this, [this]() { updateTriggers(); });
+        /* The pad's View + B takes back the walk's steps, never a note sent
+           from the phone (someone else's): refused, and said. */
+        r->setUndoGuard([this](QString *why) {
+            const ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+            if (!isWalking() || st == nullptr || !m_phoneNoteStamps.contains(st->undoStamp()))
+                return true;
+            if (why != nullptr)
+                *why = tr("The last step is a note sent from the phone: take it back on the laptop.");
+            return false;
+        });
     }
 }
 
@@ -2443,6 +2453,7 @@ void PadRun::walkStarted()
     m_holdY.reset();
     releaseModifier();
     m_lbUsed = true;        // an LB still held from the step: not a tap
+    m_followAsked = UINT_MAX;   // on a cue now: what it waited for is said afresh
     if (wasArmed)
         emit armedChanged(false);
     if (!m_walking)
@@ -2704,13 +2715,20 @@ bool PadRun::toggleNeedsWork()
     return true;
 }
 
-bool PadRun::addWalkNote(const QString &text, QString *why)
+bool PadRun::addWalkNote(const QString &text, QString *why, quint32 cueId, const QString &author)
 {
     if (!isWalking() || m_doc->showTree() == nullptr)
     {
         if (why != nullptr)
             *why = m_pc != nullptr ? m_pc->padText(tr("Not walking: press {Menu} on the controller to walk the show first."))
                                    : tr("Not walking.");
+        return false;
+    }
+    // Written about the cue the page showed: the walk followed a GO since.
+    if (cueId != 0xFFFFFFFF && cueId != walkCue())
+    {
+        if (why != nullptr)
+            *why = tr("The walk moved to cue %1: note not kept.").arg(cueLabel(walkCue()));
         return false;
     }
     const QString note = text.trimmed().left(walkNoteMax());
@@ -2721,15 +2739,19 @@ bool PadRun::addWalkNote(const QString &text, QString *why)
         return false;
     }
     // On the cue walked, open, as the Notes pane adds one: one Show Tree step.
-    const quint32 cueId = walkCue();
-    if (m_doc->showTree()->addNote(ShowTree::NoteKind::Cue, cueId, note) == ShowTree::invalidId())
+    const quint32 walked = walkCue();
+    const QString by = author.trimmed().isEmpty() ? tr("Phone") : author.trimmed();
+    if (m_doc->showTree()->addNote(ShowTree::NoteKind::Cue, walked, note, ShowTree::NoteView(),
+                                   0xFFFFFFFF, by) == ShowTree::invalidId())
     {
         if (why != nullptr)
             *why = tr("The Show Tree did not take the note.");
         return false;
     }
+    // Not the pad's step: its View + B leaves it (setUndoGuard()).
+    m_phoneNoteStamps.insert(m_doc->showTree()->undoStamp());
     m_pc->padRumble(1, ControllerScheme::rumbleShortMs());
-    m_pc->tellOperator(tr("Note on cue %1 kept.").arg(cueLabel(cueId)), ControllerScheme::ConfirmPriority);
+    m_pc->tellOperator(tr("Note on cue %1 kept.").arg(cueLabel(walked)), ControllerScheme::ConfirmPriority);
     return true;
 }
 
@@ -2756,10 +2778,25 @@ void PadRun::followRunningCue()
         return;
     }
     /* Nothing running (the list stopped, or a deleted cue held until GO):
-       the walk waits where it is, sending nothing, for the next cue. */
+       the walk waits where it is, sending nothing, for the next cue -- and
+       what it said it waited for is said again when that comes back. */
     const quint32 now = r->listRunningCue();
-    if (now == 0xFFFFFFFF || now == r->cueId())
+    if (now == 0xFFFFFFFF)
+    {
+        m_followAsked = UINT_MAX;
         return;
+    }
+    if (now == r->cueId())
+        return;
+    /* A chord on its way (LB held as the modifier, View held): never cut
+       off. The follow waits for it to be let go (queueFollow() then), and
+       LB's release is then no tap that steps a layer. */
+    if (m_lbHeld || m_pc->isControllerRoleHeld(GamepadRole::Back))
+    {
+        if (m_lbHeld)
+            m_lbUsed = true;
+        return;
+    }
     // A cue with nothing to walk (no layer on fixtures): waited past, said once.
     if (!r->hasLayersToFocus(now))
     {
@@ -2782,20 +2819,27 @@ void PadRun::followRunningCue()
         }
         return;
     }
-    m_followAsked = UINT_MAX;
     QString why;
     if (tryStart(now, &why))
     {
+        m_followAsked = UINT_MAX;
         walkStarted();
         return;
     }
-    // Refused (another tool's work in the way): said; no walk left, it ends.
+    // Refused (another tool's work in the way): no walk left, it ends, said.
     if (!r->isActive())
     {
         walkEnded();
         m_pc->releaseControllerSoon();
+        refuseWalk(why);
+        return;
     }
-    refuseWalk(why);
+    // Still on its cue: said once a cue, not on every change that asks again.
+    if (m_followAsked != now)
+    {
+        m_followAsked = now;
+        refuseWalk(why);
+    }
 }
 
 void PadRun::releaseModifier()
@@ -2898,6 +2942,8 @@ bool PadRun::handleWalk(GamepadRole::Role role, uchar value, quint32 universe)
                     else
                         r->previousItem();
                 }
+                // A follow that waited for LB may go now.
+                queueFollow();
             }
             return true;
         case NextLayer:
