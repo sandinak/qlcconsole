@@ -2734,7 +2734,8 @@ called them looks; they open as they were.)
   a pad bank, the phone page and VC buttons follow the songs with no
   paging (a song's hit beats the list's, a cue's beats the song's). A
   renumber that moves the song takes its hits along; a song that goes
-  (its cues deleted, Numbering set to None) sends them up to its list. Dragged onto a folder of the production's Hits section,
+  (its cues deleted, Numbering set to None) sends them up to its list (its
+  triggers are held instead: see control-surfaces.md). Dragged onto a folder of the production's Hits section,
   it is filed there and is the production's again (only those hits have
   folders). One undo step each. A hit can move to another production's
   cue or list; it goes into that production's Hits section. Delete a cue

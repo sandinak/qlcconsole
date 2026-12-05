@@ -1709,8 +1709,11 @@ and pads 1-8 again on song 3's *In song 3*: when the next song starts the
 pads are its, with no paging, and dark in a song that has none. A hit can
 live in a song too (drag it onto the song's header), and then its
 trigger is offered the song and its cues. Renumber the song (2 → 4) and
-its triggers and hits go with it; a song that goes (its cues deleted,
-Numbering set to None) sends them to its list, said in Triggers by place.
+its triggers and hits go with it -- a trigger keeps *which song*, not its
+number, so a new song 2 is never the old one's. A song that goes (its
+cues deleted, the Numbering scheme changed) sends its hits to its list and
+holds its triggers: kept, never armed, said in Triggers by place, and armed
+again only if that song comes back.
 
 **Assign to Control… offers the place.** From a hit's right-click it starts
 at the hit's own place, and a hit is offered only its own place and the

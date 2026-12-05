@@ -143,7 +143,9 @@ private slots:
     void placeOrderIsCueSongListProductionEverywhere();
     void aSongPlaceIsLiveOnlyInItsCues();
     void aSongTriggerFollowsARenumber();
-    void aSongThatGoesWidensToItsList();
+    void aSongThatGoesHoldsItsTriggers();
+    void aSchemeChangeHoldsASongsTriggers();
+    void aSongsAnchorAgreesWithItsNameAndHits();
     void aHitInASongIsArmedOnlyInItsCues();
     void aFlashGroupJobKeepsItsPlace();
     void aListGoIsNeverShadowed();

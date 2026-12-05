@@ -251,9 +251,17 @@ public:
         /** NewerPlace: the Scope= and ScopeOf= it was loaded with, saved back as they were. */
         QString newerScope;
         QString newerOf;
-        /** SectionPlace: the song's key (ShowTree::sectionId()); NewerPlace:
-         *  the ScopeKey= it was loaded with, if any. */
+        /** SectionPlace: the song's key (ShowTree::sectionId()) as it is now;
+         *  NewerPlace: the ScopeKey= it was loaded with, if any. */
         QString song;
+        /** SectionPlace: what the song is (not what it is numbered): its
+         *  anchor cue -- the song's first cue when it was last found, the
+         *  one rekeySections() and a song's hits follow too -- and the
+         *  numbering scheme it was a song under (ShowTree::Numbering; -1:
+         *  not yet known). Saved as ScopeAnchor= and ScopeScheme=; never
+         *  compared (two places are one song by their list and key). */
+        quint32 anchor = 0xFFFFFFFF;
+        int scheme = -1;
 
         bool operator==(const Place &o) const
         {
@@ -1041,7 +1049,7 @@ private:
      *  Said in placeNote(). A widened one
      *  whose place comes back (Undo) goes back to it. Marks the show
      *  modified when it moved one. */
-    void fixPlaces();
+    void fixPlaces(bool fromEdit = false);
     /** Whether a trigger @a b can ever work at @a place: it is in the show,
      *  and for a hit, not apart from where the hit lives now. */
     bool isPlaceUsable(const Binding &b, const Place &place) const;
@@ -1312,12 +1320,6 @@ private:
     {
         quint32 production = 0xFFFFFFFF;
         QString name;
-        /** A song's first cue when last seen: a renumber that moves the
-         *  song to another key moves its triggers with it (fixPlaces()). */
-        quint32 headCue = 0xFFFFFFFF;
-        /** ... under this numbering (ShowTree::Numbering): a scheme changed
-         *  makes other songs, never the same one renumbered. */
-        int numbering = -1;
     };
     QHash<QString, PlaceHome> m_placeHomes;
     /** Triggers widened because their place went (targetKey()): where
@@ -1329,16 +1331,39 @@ private:
         Place to;
     };
     QHash<quint64, Widened> m_widened;
-    /** Triggers whose song moved (or went) while every place it could go
-     *  -- its new key, its list -- had another trigger on the control
-     *  (targetKey()): kept where they are, never armed, said in
-     *  placeNote() until a place is free. The song's first cue and its name. */
+    /** Song triggers held (targetKey()): their song is gone (its anchor cue
+     *  deleted, or no song under the numbering scheme it had), or it moved
+     *  where another trigger is and its list had one too. Kept where they
+     *  were, never armed, said in placeNote(), saved (ScopeHeld="1"), and
+     *  armed again only when their anchor heads a song again with room for
+     *  them. The song's name as it was. */
     struct HeldSong
     {
-        quint32 headCue = 0xFFFFFFFF;
         QString name;
     };
     QHash<quint64, HeldSong> m_heldSongs;
+    /** The song a song place is now, by its anchor and scheme (an old
+     *  file's, with none: by its key, once; @a byKey: by its key too when
+     *  the anchor cue was just deleted). False: it is no song now. */
+    bool resolveSong(const Place &place, Place *out, bool byKey = false) const;
+    /** Why a held song trigger does nothing, without its name. */
+    QString heldReason(const Target &target) const;
+    /** What fixPlaces() keeps of each trigger's place, for an Undo of the
+     *  tree step it followed (attachToLastStep()): the places with their
+     *  anchors, the widened and the held. */
+    struct PlaceState
+    {
+        QHash<quint64, Place> places;
+        QHash<quint64, Widened> widened;
+        QHash<quint64, HeldSong> held;
+        bool operator==(const PlaceState &o) const;
+    };
+    PlaceState placeState() const;
+    /** Puts @a state back with no fix-up of its own: the tree it belongs to
+     *  comes next (Undo before the tree is back, Redo before it goes). */
+    void restorePlaceState(const PlaceState &state);
+    /** The last tree step whose fix-up was attached (ShowTreeController::undoStamp()). */
+    quint64 m_stampSeen = 0;
     /** The bindings blinking because the guard held a command on their
      *  cue list, how many steps of the blink are left (0: none), and
      *  whether a chain is in flight -- which the counter cannot say: it is

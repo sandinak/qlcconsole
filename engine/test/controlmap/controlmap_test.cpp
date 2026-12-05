@@ -3848,9 +3848,11 @@ void ControlMap_Test::aSongTriggerFollowsARenumber()
 }
 
 /* A song that goes (numbering set to None, its cues deleted): its trigger
-   widens to its list, said; its hit goes to the list too. Undone, both are
-   back on the song. */
-void ControlMap_Test::aSongThatGoesWidensToItsList()
+   is held -- kept on the song, never armed, said -- not widened (a song's
+   pad that fired all list long was the trap); its hit goes to the list, as
+   before. Undone, the trigger is the song's again. A song whose first cue
+   (its anchor) is deleted is still that song while its key is there. */
+void ControlMap_Test::aSongThatGoesHoldsItsTriggers()
 {
     QList<quint32> cues;
     quint32 prod = ShowTree::invalidId();
@@ -3858,30 +3860,100 @@ void ControlMap_Test::aSongThatGoesWidensToItsList()
     ShowTreeController *st = m_doc->showTree();
     ControlMap *cm = m_doc->controlMap();
     Scene *a = scene("A", 0);
-    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    const ControlMap::Target ta = ControlMap::function(a->id());
+    cm->setBinding({ 0, kNote, ta, ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    QCOMPARE(cm->binding(ta)->place.anchor, cues.at(2));        // the song's first cue
     const quint32 hit = st->addHit(ShowTree::HitScope::Section, listId, "Stab", "2");
     QVERIFY(st->setNumbering(prod, ShowTree::Numbering::None));
-    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inList(listId));
-    const QString note = cm->placeNote(ControlMap::function(a->id()));
-    QVERIFY2(note.contains("in song 2") && note.contains("in cue list Act 1"), qPrintable(note));
+    QCOMPARE(cm->binding(ta)->place, ControlMap::inSong(listId, "2"));
+    QVERIFY(!cm->isArmedOnControl(*cm->binding(ta)));
+    QString note = cm->placeNote(ta);
+    QVERIFY2(note.contains("in song 2") && note.contains("kept, not used"), qPrintable(note));
     quint32 of = 0;
     QCOMPARE(st->hitScope(hit, &of), ShowTree::HitScope::List);
     QCOMPARE(of, listId);
     QVERIFY(st->undo());
-    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inSong(listId, "2"));
+    QCOMPARE(cm->binding(ta)->place, ControlMap::inSong(listId, "2"));
+    QVERIFY2(cm->placeNote(ta).isEmpty(), qPrintable(cm->placeNote(ta)));
     QCOMPARE(st->hitScope(hit), ShowTree::HitScope::Section);
-    // Its cues deleted: the same.
+    // Its first cue deleted: still song 2 (its key is there), its anchor the next cue.
     QVERIFY(st->removeCue(cues.at(2)));
+    QCOMPARE(cm->binding(ta)->place, ControlMap::inSong(listId, "2"));
+    QVERIFY(cm->placeNote(ta).isEmpty());
+    QCOMPARE(cm->binding(ta)->place.anchor, cues.at(3));
+    // Its last cue deleted: gone -- held, never wider.
     QVERIFY(st->removeCue(cues.at(3)));
-    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inList(listId));
+    QCOMPARE(cm->binding(ta)->place.scope, ControlMap::SectionPlace);
+    QVERIFY(!cm->placeNote(ta).isEmpty());
     QCOMPARE(st->hitScope(hit), ShowTree::HitScope::List);
-    // A song key a build before songs dropped (Scope="Section" with no key): its list, never everywhere.
+    // A song key a build before songs dropped (Scope="Section" with no key): held, never everywhere.
     const QByteArray old = QString("<ControlMap><Trigger Universe=\"0\" Channel=\"7\" Target=\"Function\" ID=\"%1\" "
                                    "Scope=\"Section\" ScopeOf=\"%2\"/></ControlMap>").arg(a->id()).arg(listId).toUtf8();
     QXmlStreamReader r(old);
     QVERIFY(r.readNextStartElement());
     QVERIFY(cm->loadXML(r));
-    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inList(listId));
+    QCOMPARE(cm->binding(ta)->place.scope, ControlMap::SectionPlace);
+    QVERIFY(!cm->placeNote(ta).isEmpty());
+}
+
+/* A song is its anchor, not its number (fourth review): a numbering scheme
+   changed holds its triggers (another scheme makes other songs), and the
+   scheme back brings them back. */
+void ControlMap_Test::aSchemeChangeHoldsASongsTriggers()
+{
+    QList<quint32> cues;
+    quint32 prod = ShowTree::invalidId();
+    const quint32 listId = songList(&cues, &prod);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    Scene *a = scene("A", 0);
+    const ControlMap::Target ta = ControlMap::function(a->id());
+    cm->setBinding({ 0, kNote, ta, ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    QVERIFY(st->setNumbering(prod, ShowTree::Numbering::Hundreds));
+    QVERIFY2(!cm->placeNote(ta).isEmpty(), "a song's trigger took a song of another scheme");
+    QVERIFY(!cm->isArmedOnControl(*cm->binding(ta)));
+    QVERIFY(st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration));     // an edit, not an Undo
+    QCOMPARE(cm->binding(ta)->place, ControlMap::inSong(listId, "2"));
+    QVERIFY2(cm->placeNote(ta).isEmpty(), qPrintable(cm->placeNote(ta)));
+}
+
+/* The song a trigger is in agrees with where its name and its hits go
+   (fourth review, finding 4): a cue put at the top of song 2 is its first
+   cue now; that cue alone renumbered to 4 takes the song's name, its hit
+   and its trigger to 4, together. */
+void ControlMap_Test::aSongsAnchorAgreesWithItsNameAndHits()
+{
+    QList<quint32> cues;
+    const quint32 listId = songList(&cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    ShowTree::Section sec;
+    QVERIFY(st->sectionOfCue(cues.at(2), &sec));
+    QVERIFY(st->setSectionName(listId, sec, "Everybody Scream"));
+    Scene *a = scene("A", 0);
+    const ControlMap::Target ta = ControlMap::function(a->id());
+    cm->setBinding({ 0, kNote, ta, ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    const quint32 hit = st->addHit(ShowTree::HitScope::Section, listId, "Stab", "2");
+    auto renumber = [st](quint32 cueId, const QString &number) {
+        ShowTree::Cue c = *st->cue(cueId);
+        c.number = number;
+        return st->setCue(c);
+    };
+    const quint32 w = st->addCue(listId, 1, "W");
+    QVERIFY(w != ShowTree::invalidId());
+    QVERIFY(renumber(w, "2.0.0.5"));                 // the first cue of song 2 now
+    QCOMPARE(cm->binding(ta)->place, ControlMap::inSong(listId, "2"));
+    QCOMPARE(cm->binding(ta)->place.anchor, w);
+    QVERIFY(renumber(w, "4.0.1"));                   // the song's first cue to 4
+    QString name4;
+    for (const ShowTree::Section &s : st->sections(listId))
+        if (s.key == QLatin1String("4"))
+            name4 = s.name;
+    QCOMPARE(name4, QString("Everybody Scream"));
+    QString key;
+    QCOMPARE(st->hitScope(hit, nullptr, &key), ShowTree::HitScope::Section);
+    QCOMPARE(key, QString("4"));
+    QCOMPARE(cm->binding(ta)->place, ControlMap::inSong(listId, "4"));
 }
 
 /* Hits live in songs too (Q422 B): a song's hit is armed only while its
@@ -4246,11 +4318,37 @@ void ControlMap_Test::aMergedSongsPairGoesToItsListAsOne()
         }
         st->endBatch(true);
     };
+    auto places = [cm]() {
+        QStringList out;
+        for (const ControlMap::Binding &bd : cm->bindings())
+            out << QStringLiteral("%1:%2:%3:%4").arg(bd.target.id).arg(int(bd.place.scope)).arg(bd.place.id)
+                       .arg(bd.place.song);
+        return out;
+    };
     merge();
     QVERIFY(!st->songExists(listId, "2"));
     QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inList(listId));
     QCOMPARE(cm->binding(ControlMap::function(b->id()))->place, ControlMap::inList(listId));
     QCOMPARE(cm->binding(ControlMap::function(c->id()))->place, ControlMap::inSong(listId, "3"));
+    const QStringList merged = places();
+    /* A new song 2 (fourth review, a): not the pair's song -- theirs is in
+       song 3 now -- so they stay in the list (they came back by its number). */
+    const quint32 fresh = st->addCue(listId, 1, "New");
+    {
+        ShowTree::Cue cue = *st->cue(fresh);
+        cue.number = "2.0.1";
+        QVERIFY(st->setCue(cue));
+    }
+    QVERIFY(st->songExists(listId, "2"));
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inList(listId));
+    QCOMPARE(cm->binding(ControlMap::function(b->id()))->place, ControlMap::inList(listId));
+    QVERIFY(st->undo());        // the new cue's number
+    QVERIFY(st->undo());        // the new cue
+    QVERIFY(st->undo());        // the merge
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inSong(listId, "2"));
+    // The same fix-up again: the same result (no hash order in it).
+    merge();
+    QCOMPARE(places(), merged);
     QVERIFY(st->undo());
     QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inSong(listId, "2"));
     QCOMPARE(cm->binding(ControlMap::function(b->id()))->place, ControlMap::inSong(listId, "2"));
@@ -4271,6 +4369,22 @@ void ControlMap_Test::aMergedSongsPairGoesToItsListAsOne()
     for (const ControlMap::Binding &on : cm->armedOn(0, kNote))
         QVERIFY(on.target != ControlMap::function(a->id()) && on.target != ControlMap::function(b->id()));
     m_doc->setMode(Doc::Design);
+    /* Saved held and reopened (fourth review, b): held still -- and a new
+       song 2 there is not theirs either. */
+    Doc *other = new Doc(this);
+    QVERIFY(loadShow(other, saveShow(m_doc)));
+    ControlMap *ocm = other->controlMap();
+    QVERIFY(!ocm->placeNote(ControlMap::function(a->id())).isEmpty());
+    const quint32 again = other->showTree()->addCue(listId, 1, "New");
+    {
+        ShowTree::Cue cue = *other->showTree()->cue(again);
+        cue.number = "2.0.1";
+        QVERIFY(other->showTree()->setCue(cue));
+    }
+    QVERIFY(other->showTree()->songExists(listId, "2"));
+    QVERIFY2(!ocm->placeNote(ControlMap::function(a->id())).isEmpty(), "a held trigger revived in a new song 2");
+    QVERIFY(!ocm->isArmedOnControl(*ocm->binding(ControlMap::function(a->id()))));
+    delete other;
     // Undone: the song is back, and so are its triggers.
     QVERIFY(st->undo());
     QVERIFY(cm->placeNote(ControlMap::function(a->id())).isEmpty());
