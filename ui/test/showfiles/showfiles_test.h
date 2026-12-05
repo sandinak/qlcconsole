@@ -85,6 +85,15 @@ private slots:
      *  starts the new one's ("Show 2" -> "Show"). */
     void saveAsToAnotherFolderTakesThePictures();
 
+    /** Save As of a show with spotters on phones (independent review of
+     *  H2): the copy's new QR codes are taken only once it is written -- a
+     *  failed write keeps the show's own, so a later Save never puts new
+     *  ones into the original; the same file by another spelling (a
+     *  folder's case, a symlink) is no copy and asks nothing; a show
+     *  opened with its id or a token made at the open is modified (Save is
+     *  offered) and keeps the made one once saved. */
+    void saveAsOfAShowOnPhonesRenewsOnlyOnceWritten();
+
     /** File ▸ Collect for Transfer…: every picture the show uses (truss
      *  socks, tower faces, plot images), from the show's own
      *  images/ or from anywhere else, is copied into the folder's images/

@@ -1207,6 +1207,16 @@ public:
     /** @p chosen, given the extension @p filter stands for unless it ends
      *  in .qlcc or .qxw already. */
     static QString saveAsFileName(const QString &chosen, const QString &filter);
+    /** Whether @p a and @p b are the one show file on disk (Save As: the
+     *  same file is no copy). When in doubt, two files: a copy is asked
+     *  about and renewed. */
+    static bool sameShowFile(const QString &a, const QString &b);
+    /** sameShowFile()'s rule on the canonical paths @p ca and @p cb and,
+     *  when @p idsOk, each one's device and inode: the same path, or paths
+     *  that differ only in case with one nonzero inode on one device (a
+     *  case-insensitive volume). An inode of 0 (SMB, FUSE) proves nothing. */
+    static bool sameFileByIds(const QString &ca, const QString &cb, bool idsOk,
+                              quint64 devA, quint64 inoA, quint64 devB, quint64 inoB);
     /** After a save to the .qxw @p fileName: what QLC+ 4 leaves out of it
      *  (StockQlcCheck, and a venue's house fixtures), in one sentence in
      *  the notice bar with "Save as .qlcc…". Once a file a session; the

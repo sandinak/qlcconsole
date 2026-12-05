@@ -106,6 +106,8 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         startSession();
         // Its hazards disarmed: a Hold already down counts once let go.
         disarmHazards(tr("the show was opened"));
+        // A show id or token made at the open is owed to the file.
+        noteIdentityMadeAtLoad();
         // Held now, before a startup function or Operate can write them.
         layHazards();
         scheduleRebuild();
@@ -151,6 +153,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         // Another show's spotters are its own (board Q403 A, H1).
         m_plan = SpotterPlan();
         m_rotationUnsaved = false;
+        m_identityMadeAtLoad = false;
         m_plan.generation = ++m_planGen;
         assignHolds();
         m_seenOperate = m_doc->mode() == Doc::Operate;
@@ -497,6 +500,8 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
     QHash<quint32, QString> legacy;
     SpotterPlan plan;
     bool listsH1 = false;
+    // A token or the show id made here, not read (owed to the file: noteIdentityMadeAtLoad()).
+    bool made = false;
     while (root.readNextStartElement())
     {
         if (root.name() == QLatin1String("Spotters"))
@@ -527,7 +532,10 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
                         for (const Spotter &o : std::as_const(plan.people))
                             taken = taken || o.token == token;
                         if (!validToken(token) || taken)
+                        {
                             token = newSpotterToken();
+                            made = true;
+                        }
                         plan.people << Spotter { id, name, token };
                         plan.nextId = qMax(plan.nextId, id + 1);
                     }
@@ -641,8 +649,15 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
     // Every name a person's own, in any case (S5).
     fixNames(plan);
     if (plan.showId.isEmpty())
+    {
         plan.showId = newSpotterToken().left(16);
+        made = true;
+    }
     m_rotationUnsaved = false;
+    /* Only for a show on phones: its printed cards carry what was in the
+       file, and the ones printed from what was made here must not die at
+       the next open (the show is then modified: Save is offered). */
+    m_identityMadeAtLoad = made && plan.phones;
     m_onAtOpenWhen = v == QLatin1String("ShowOpen") ? OnAtShowOpen : OnAtOperate;
     pushPolicy();
     // Loaded as it is: every show opens disarmed (Doc::loaded).
@@ -1751,6 +1766,44 @@ void OutputRuleKeeper::endCopySave()
     m_copyTokens.clear();
 }
 
+void OutputRuleKeeper::noteIdentityMadeAtLoad()
+{
+    if (!m_identityMadeAtLoad)
+        return;
+    m_doc->setModified();
+    m_rotationUnsaved = true;
+}
+
+void OutputRuleKeeper::letGoOfPhones(const QString &why)
+{
+    disarmHazards(why);
+    /* Every phone's lease closed too (safety review B1): an output
+       thread that read "held" just before finds the gate shut; a phone
+       still down presses again from up. */
+    for (int i = 1; i < kHolds; ++i)
+    {
+        m_holds[i].lease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+        m_holds[i].armLease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+    }
+}
+
+bool OutputRuleKeeper::adoptCopyIdentity(QString *why)
+{
+    if (m_copyShowId.isEmpty())
+    {
+        if (why != nullptr)
+            *why = tr("No copy of the show was written.");
+        return false;
+    }
+    /* Exactly what the copy was written with (saveXML()): a spotter with no
+       copy token was written with their own, and keeps it. */
+    SpotterPlan p = m_plan;
+    for (Spotter &s : p.people)
+        s.token = m_copyTokens.value(s.id, s.token);
+    p.showId = m_copyShowId;
+    return setSpotterPlan(p, why);
+}
+
 bool OutputRuleKeeper::spotterTokenMatches(quint32 id, const QString &token) const
 {
     const QString want = spotterToken(id);
@@ -1952,16 +2005,12 @@ void OutputRuleKeeper::assignHolds()
     m_holdOfSpotter = next;
 }
 
-bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
+QString OutputRuleKeeper::spotterPlanProblem(const SpotterPlan &plan, bool withPin) const
 {
     /* Edited from the plan as it is now, or refused (safety re-review S4):
        a window opened before another change never undoes it. */
     if (plan.generation != m_plan.generation)
-    {
-        if (why != nullptr)
-            *why = tr("The show's spotters changed since this was opened: open it again.");
-        return false;
-    }
+        return tr("The show's spotters changed since this was opened: open it again.");
     SpotterPlan next = plan;
     QSet<quint32> ids;
     for (int i = 0; i < next.people.size(); ++i)
@@ -1974,21 +2023,36 @@ bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
         if (bad.isEmpty() && (p.id == kBoardOperator || p.id == kNoSpotter || ids.contains(p.id)))
             bad = tr("A spotter's id is not valid.");
         if (!bad.isEmpty())
-        {
-            if (why != nullptr)
-                *why = bad;
-            return false;
-        }
+            return bad;
         ids.insert(p.id);
-        next.nextId = qMax(next.nextId, p.id + 1);
     }
     /* Phones need a PIN (board Q410 A): a spotter list on phones with no
        PIN is refused, not just warned. */
-    if (next.phones && (m_doc->operateSettings() == nullptr || !m_doc->operateSettings()->hasPin()))
+    if (next.phones && !withPin)
+        return tr("Spotters use their phones needs a PIN: set one in Show Settings first.");
+    /* Refused only when it adds spotters past the most a show has: a show
+       loaded with more (re-review R2) can always be brought back down. */
+    if (next.people.size() > kMaxSpotters && next.people.size() > m_plan.people.size())
+        return tr("A show has at most %1 spotters besides the Board operator.").arg(kMaxSpotters);
+    return QString();
+}
+
+bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
+{
+    // Every refusal before anything changes (Show Settings asks the same first).
+    const QString bad = spotterPlanProblem(plan, m_doc->operateSettings() != nullptr
+                                                     && m_doc->operateSettings()->hasPin());
+    if (!bad.isEmpty())
     {
         if (why != nullptr)
-            *why = tr("Spotters use their phones needs a PIN: set one in Show Settings first.");
+            *why = bad;
         return false;
+    }
+    SpotterPlan next = plan;
+    for (Spotter &p : next.people)
+    {
+        p.name = p.name.simplified();
+        next.nextId = qMax(next.nextId, p.id + 1);
     }
     /* Every spotter has a token of their own (a plan built by hand may not):
        32 hex digits, none shared. */
@@ -2009,14 +2073,6 @@ bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
     {
         const int old = m_plan.indexOf(p.id);
         rotated = rotated || (old >= 0 && m_plan.people.at(old).token != p.token);
-    }
-    /* Refused only when it adds spotters past the most a show has: a show
-       loaded with more (re-review R2) can always be brought back down. */
-    if (next.people.size() > kMaxSpotters && next.people.size() > m_plan.people.size())
-    {
-        if (why != nullptr)
-            *why = tr("A show has at most %1 spotters besides the Board operator.").arg(kMaxSpotters);
-        return false;
     }
     // A list of the Board operator alone is every hazard's default.
     for (auto it = next.lists.begin(); it != next.lists.end();)
@@ -2059,17 +2115,7 @@ bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
        stays armed, and a hold still down -- on the desk or a phone --
        counts only once let go of and pressed again. */
     if (holdsChange)
-    {
-        disarmHazards(tr("the spotters changed"));
-        /* Every phone's lease closed too (safety review B1): an output
-           thread that read "held" just before finds the gate shut; a phone
-           still down presses again from up. */
-        for (int i = 1; i < kHolds; ++i)
-        {
-            m_holds[i].lease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
-            m_holds[i].armLease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
-        }
-    }
+        letGoOfPhones(tr("the spotters changed"));
     m_plan = next;
     m_plan.generation = ++m_planGen;
     assignHolds();

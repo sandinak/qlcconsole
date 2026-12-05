@@ -3291,6 +3291,82 @@ void HazardArming_Test::aCopyOfTheShowHasItsOwnIdentity()
     QVERIFY(k->spotterShowId() != QStringLiteral("zz"));
 }
 
+void HazardArming_Test::aCopysIdentityIsTakenOnlyOnceWritten()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    const quint32 sr = k->addSpotter(QStringLiteral("SR pyro"));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
+    K::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    // Checked as it would be applied: phones need a PIN, to come or set.
+    QVERIFY2(k->spotterPlanProblem(plan, false).contains(QStringLiteral("PIN")),
+             qPrintable(k->spotterPlanProblem(plan, false)));
+    QVERIFY(k->spotterPlanProblem(plan, true).isEmpty());
+    QVERIFY(k->setSpotterPlan(plan));
+    // A stale plan, two spotters of one name: what setSpotterPlan() would say, before anything changes.
+    QVERIFY(k->spotterPlanProblem(plan, true).contains(QStringLiteral("changed since")));
+    K::SpotterPlan twice = k->spotterPlan();
+    twice.people[1].name = QStringLiteral("sl PYRO");
+    QVERIFY(k->spotterPlanProblem(twice, true).contains(QStringLiteral("Two spotters")));
+    QCOMPARE(k->spotterName(sr), QStringLiteral("SR pyro"));
+
+    auto saved = [k]() {
+        QBuffer buf;
+        buf.open(QIODevice::WriteOnly);
+        {
+            QXmlStreamWriter w(&buf);
+            k->saveXML(&w);
+        }
+        return QString::fromUtf8(buf.data());
+    };
+    const QString show = k->spotterShowId(), slToken = k->spotterToken(sl), srToken = k->spotterToken(sr);
+    // Nothing written as a copy: nothing to take.
+    QString why;
+    QVERIFY(!k->adoptCopyIdentity(&why));
+    QVERIFY(!why.isEmpty());
+    QCOMPARE(k->spotterShowId(), show);
+    // Written (Save As): the show takes exactly what the copy has, and the old cards pair nobody.
+    k->beginCopySave();
+    const QString copy = saved();
+    QCOMPARE(k->spotterShowId(), show);                 // nothing taken while it is written
+    QVERIFY(k->adoptCopyIdentity(&why));
+    k->endCopySave();
+    QVERIFY(k->spotterShowId() != show);
+    QVERIFY(!k->spotterTokenMatches(sl, slToken) && !k->spotterTokenMatches(sr, srToken));
+    QCOMPARE(saved(), copy);
+
+    // Opened with phones on and no show id in the file: one is made, owed to the file.
+    auto load = [k](const QString &spotters) {
+        const QByteArray xml = QStringLiteral("<OutputRuleSettings>%1</OutputRuleSettings>").arg(spotters).toUtf8();
+        QXmlStreamReader r(xml);
+        r.readNextStartElement();
+        k->loadXML(r);
+    };
+    const QString good = QStringLiteral("0123456789abcdef0123456789abcdef");
+    const QString person = QStringLiteral("<Person Id=\"3\" Name=\"A\" Token=\"%1\"/>").arg(good);
+    load(QStringLiteral("<Spotters Next=\"4\" Phones=\"1\">%1</Spotters>").arg(person));
+    QVERIFY(k->identityMadeAtLoad());
+    m_doc->resetModified();                             // the app: opened, not changed ...
+    k->noteIdentityMadeAtLoad();                        // ... but this is owed
+    QVERIFY(m_doc->isModified());
+    QVERIFY(k->qrRotationUnsaved());
+    // A token not valid in the file is made new: owed too.
+    load(QStringLiteral("<Spotters Next=\"4\" Phones=\"1\" Show=\"0123456789abcdef\">"
+                        "<Person Id=\"3\" Name=\"A\" Token=\"zz\"/></Spotters>"));
+    QVERIFY(k->identityMadeAtLoad());
+    // All there and valid: nothing owed, nothing said.
+    load(QStringLiteral("<Spotters Next=\"4\" Phones=\"1\" Show=\"0123456789abcdef\">%1</Spotters>").arg(person));
+    QVERIFY(!k->identityMadeAtLoad());
+    m_doc->resetModified();
+    k->noteIdentityMadeAtLoad();
+    QVERIFY(!m_doc->isModified());
+    QVERIFY(!k->qrRotationUnsaved());
+    // Phones off: no card was printed from it, so nothing is owed.
+    load(QStringLiteral("<Spotters Next=\"4\">%1</Spotters>").arg(person));
+    QVERIFY(!k->identityMadeAtLoad());
+}
+
 void HazardArming_Test::showReviewFollowsThePhoneNetworkAndAnUnsavedQr()
 {
     K *k = m_doc->outputRuleKeeper();

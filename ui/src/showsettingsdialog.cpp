@@ -406,10 +406,24 @@ bool ShowSettingsDialog::applyAll()
                 lastRefusal() = why;
             return false;
         }
-        if (m_newPinHash != op->pinHash() && !m_newPinHash.isEmpty())
+        /* All or nothing (independent review): a plan the keeper would
+           refuse is refused before the PIN changes -- a PIN change lets go
+           of every phone's hold and arm (WebAccessSpotter). */
+        if (k != nullptr)
+            why = k->spotterPlanProblem(m_hazards->plan(), !m_newPinHash.isEmpty());
+        const QString oldPinHash = op->pinHash();
+        if (why.isEmpty() && m_newPinHash != oldPinHash && !m_newPinHash.isEmpty())
             op->setPinHash(m_newPinHash);
-        if (k != nullptr && !k->setSpotterPlan(m_hazards->plan(), &why))
+        if (!why.isEmpty() || (k != nullptr && !k->setSpotterPlan(m_hazards->plan(), &why)))
         {
+            // Refused after all: the PIN as it was.
+            if (op->pinHash() != oldPinHash)
+            {
+                if (oldPinHash.isEmpty())
+                    op->setPin(QString());
+                else
+                    op->setPinHash(oldPinHash);
+            }
             m_tabs->setCurrentIndex(1);
             if (!s_testMode)
                 QMessageBox::warning(this, tr("Show Settings"), why);

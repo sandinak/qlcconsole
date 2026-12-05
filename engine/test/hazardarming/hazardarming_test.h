@@ -147,6 +147,12 @@ private slots:
      *  tokens while the show keeps its own; Save As can renew them; a
      *  loaded token must be 32 hex digits and one spotter's alone. */
     void aCopyOfTheShowHasItsOwnIdentity();
+    /** Independent review of H2: Save As takes the copy's identity only
+     *  once the copy is written (adoptCopyIdentity(): exactly what was
+     *  written); a show on phones whose id or token had to be made at the
+     *  open owes it to the file (modified, QR unsaved); a plan is checked
+     *  as it would be applied, with or without a PIN to come. */
+    void aCopysIdentityIsTakenOnlyOnceWritten();
     /** Safety review S3, S4, N4: Show Review says when a replaced QR is not
      *  saved, when the QRs point outside the show network, and when web
      *  access has no address or failed. */
