@@ -238,6 +238,14 @@ private slots:
     /** 8th review 1/5: a venue renamed between Clear and its undo still gets
      *  its own copy's values back (one write); a venue gone is said. */
     void undoingAClearFollowsAVenueRename();
+    /* The 9th review of 632b52e9c (each fails there). */
+    /** 1a: a rename before the Clear, and a new venue under the old name:
+     *  each copy gets its own back. 1b: renamed Hall->Main before the
+     *  Clear, Main->Hall after: no loop, Hall's own back, nothing "gone". */
+    void undoingAClearIgnoresRenamesBeforeIt();
+    /** 2/3: a show never saved owes its pins without a failed write; a new
+     *  show zeroes held saves. */
+    void aNeverSavedShowOwesWithoutAFailedWrite();
     /** Hazard workflow H2 (board Q410): a spotter's QR secret is tied to
      *  their id (a rename keeps it, a removal or a reissue kills it), is
      *  saved, is never the Board operator's, and a show from before H2

@@ -605,6 +605,10 @@ public:
      *  show and its venue copies; disarms and logs the unit and what went.
      *  @p was: what it had (for an undo). False: it had none. Main thread. */
     bool clearUnitKeep(quint32 fixtureId, UnitKeep *was = nullptr);
+    /** clearUnitKeep() for an undo: what it had, as a record the keeper
+     *  keeps current while anyone holds it (a venue renamed after the
+     *  Clear is renamed in it too). Null: nothing to clear. Main thread. */
+    std::shared_ptr<UnitKeep> clearUnitKeepTracked(quint32 fixtureId);
     /** clearUnitKeep()'s undo: @p keep put back (only ever tighter). Main thread. */
     bool restoreUnitKeep(quint32 fixtureId, const UnitKeep &keep);
     /** @p fx's Burst limit beyond its cue's: its row's and its own kept
@@ -612,9 +616,9 @@ public:
     uint effectiveLimitMs(const Fixture *fx) const;
     /** @p fx needs an LSO: its row says so, or it kept it. Main thread. */
     bool needsLsoFor(const Fixture *fx) const;
-    /** Why the last Confirm undo was refused (cleared by reading it) */
     /** A line for the hazard log from outside the keeper (the app's close) */
     void noteHazard(const QString &line) { logHazard(line); }
+    /** Why the last Confirm undo was refused (cleared by reading it) */
     QString takeUndoRefusal() { const QString r = m_undoRefusal; m_undoRefusal.clear(); return r; }
     /** Which edit of the rows last changed row @p key (0: none) */
     quint64 hazardTypeRowGeneration(const QString &key) const;
@@ -1351,8 +1355,8 @@ private:
     /** Row Confirm made, its units exempt while its undo lays the rig */
     QString m_exemptKey;
     QString m_undoRefusal;
-    /** Venue renames this show has seen (old name -> new), for Clear's undo */
-    QHash<QString, QString> m_venueRenames;
+    /** Clears still to be undone (their records follow venue renames) */
+    QList<std::weak_ptr<UnitKeep> > m_clearRecords;
     struct AwayEntry { std::shared_ptr<Fixture> fx; int defs = -1; };
     /** The away house fixtures as read (main thread), by their XML, with
      *  how many definitions there were when each was read */

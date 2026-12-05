@@ -4128,7 +4128,8 @@ QString App::venuePinsOwedReason() const
 {
     const VenueCorrections *v = m_doc != nullptr && m_doc->programmer() != nullptr
                                     ? m_doc->programmer()->venueCorrections() : nullptr;
-    if (v == nullptr || !v->hasUnsavedRewrites())
+    // Only when a write of the venues file failed (a show never saved owes it to its first save).
+    if (v == nullptr || !v->venuesWriteFailed())
         return QString();
     return tr("The venues file beside the show could not be written, so a hazard's kept protections in a "
               "venue's stored copy are not saved. Fix the folder's permissions, or use File ▸ Save As to save the "

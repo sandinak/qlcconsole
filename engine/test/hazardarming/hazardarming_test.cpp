@@ -88,6 +88,7 @@
 #include "functionparent.h"
 #include "doc.h"
 #include <thread>
+#include <memory>
 #include <cmath>
 
 using D = DeskRecord;
@@ -4505,20 +4506,100 @@ void HazardArming_Test::undoingAClearFollowsAVenueRename()
             venue.rig.fixtures << hf;
         }
     house->setHazardKeep(0, true);
-    K::UnitKeep was;
-    QVERIFY(k->clearUnitKeep(house->id(), &was));
+    const std::shared_ptr<K::UnitKeep> was = k->clearUnitKeepTracked(house->id());
+    QVERIFY(was != nullptr);
     // Renamed, and another removed, before the undo.
     QVERIFY(v->renameVenue(b, QStringLiteral("Big Hall")));
     for (int i = 0; i < v->m_venues.size(); ++i)
         if (v->m_venues.at(i).name == c)
             v->m_venues.removeAt(i--);
     QSignalSpy said(v, &VenueCorrections::storedCopiesUnsaved);
-    QVERIFY(k->restoreUnitKeep(house->id(), was));
+    QVERIFY(k->restoreUnitKeep(house->id(), *was));
     const QByteArray copy = v->houseFixtureCopy(QStringLiteral("Big Hall"), house->id());
     QVERIFY2(copy.contains("LimitMs=\"500\"") && copy.contains("Lso=\"1\""), copy.constData());
     const QString log = k->hazardLog().join(QLatin1Char('\n'));
     QVERIFY2(log.contains(QStringLiteral("not on the copy of Old Barn")), qPrintable(log));
     QCOMPARE(said.count(), 0);
+}
+
+/* House fixture @p house's copy put in venue @p venue as it is now */
+static void seedCopy(VenueCorrections *v, const QString &venue, Fixture *house)
+{
+    QByteArray xml;
+    {
+        QXmlStreamWriter w(&xml);
+        house->saveXML(&w);
+    }
+    for (VenueCorrections::Venue &one : v->m_venues)
+        if (one.name == venue)
+        {
+            VenueRig::HouseFixture hf;
+            hf.id = house->id();
+            hf.name = house->name();
+            hf.xml = xml;
+            one.rig.fixtures << hf;
+        }
+}
+
+void HazardArming_Test::undoingAClearIgnoresRenamesBeforeIt()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House glitter"), QStringLiteral("Glitter Box"), 70);
+    house->setOwner(RigOwner::House);
+    // (a) "Gym" renamed "Gym 2024" (its copy 500 ms), then a new "Gym" (its copy an LSO), then Clear.
+    v->addVenue(QStringLiteral("Gym"));
+    house->setHazardKeep(500, false);
+    seedCopy(v, QStringLiteral("Gym"), house);
+    QVERIFY(v->renameVenue(QStringLiteral("Gym"), QStringLiteral("Gym 2024")));
+    v->addVenue(QStringLiteral("Gym"));
+    house->setHazardKeep(0, true);
+    seedCopy(v, QStringLiteral("Gym"), house);
+    std::shared_ptr<K::UnitKeep> was = k->clearUnitKeepTracked(house->id());
+    QVERIFY(was != nullptr);
+    QVERIFY(k->restoreUnitKeep(house->id(), *was));
+    QByteArray gym = v->houseFixtureCopy(QStringLiteral("Gym"), house->id());
+    QByteArray old = v->houseFixtureCopy(QStringLiteral("Gym 2024"), house->id());
+    QVERIFY2(gym.contains("Lso=\"1\"") && !gym.contains("LimitMs"), gym.constData());
+    QVERIFY2(old.contains("LimitMs=\"500\"") && !old.contains("Lso"), old.constData());
+    QVERIFY(!k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("that venue is gone")));
+    // (b) Hall renamed Main before a Clear, Main back to Hall after it.
+    v->addVenue(QStringLiteral("Hall"));
+    house->setHazardKeep(300, false);
+    seedCopy(v, QStringLiteral("Hall"), house);
+    QVERIFY(v->renameVenue(QStringLiteral("Hall"), QStringLiteral("Main")));
+    house->setHazardKeep(0, true);
+    was = k->clearUnitKeepTracked(house->id());
+    QVERIFY(was != nullptr);
+    QVERIFY(v->renameVenue(QStringLiteral("Main"), QStringLiteral("Hall")));
+    QVERIFY(k->restoreUnitKeep(house->id(), *was));
+    const QByteArray hall = v->houseFixtureCopy(QStringLiteral("Hall"), house->id());
+    QVERIFY2(hall.contains("LimitMs=\"300\""), hall.constData());
+    QVERIFY(!k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("that venue is gone")));
+}
+
+void HazardArming_Test::aNeverSavedShowOwesWithoutAFailedWrite()
+{
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    // No show file yet: a rewrite is owed to the first save, but nothing failed.
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House glitter"), QStringLiteral("Glitter Box"), 70);
+    house->setOwner(RigOwner::House);
+    seedCopy(v, a, house);
+    QVERIFY(v->rewriteHouseFixture(house->id(), [](const QByteArray &xml) { return xml + " "; }) > 0);
+    QVERIFY(v->hasUnsavedRewrites());
+    QVERIFY(!v->venuesWriteFailed());
+    // A new show: held saves and owed writes zeroed.
+    v->holdSaves();
+    v->reset();
+    QCOMPARE(v->m_holdSaves, 0);
+    QVERIFY(!v->m_savePending && !v->hasUnsavedRewrites());
 }
 
 void HazardArming_Test::aRenameKeepsTheAssignment()

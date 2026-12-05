@@ -262,7 +262,10 @@ void VenueCorrections::setShowFile(const QString &showFile, bool opened)
         if (save(&why))
             m_rewriteUnsaved = false;
         else
+        {
+            m_writeFailed = true;
             emit storedCopiesUnsaved(why);
+        }
     }
     if (showFile == m_showFile)
         return;
@@ -275,6 +278,7 @@ void VenueCorrections::setShowFile(const QString &showFile, bool opened)
         if (!save(&why))
         {
             m_rewriteUnsaved = true;
+            m_writeFailed = true;
             emit storedCopiesUnsaved(why);
         }
     }
@@ -331,6 +335,7 @@ bool VenueCorrections::save(QString *why)
         return false;
     }
     m_rewriteUnsaved = false;
+    m_writeFailed = false;
     return true;
 }
 
@@ -788,6 +793,7 @@ bool VenueCorrections::releaseSaves()
         return true;
     m_rewriteUnsaved = true;
     m_doc->setModified();
+    m_writeFailed = true;
     emit storedCopiesUnsaved(why);
     return false;
 }
@@ -841,6 +847,7 @@ int VenueCorrections::rewriteHouseFixture(quint32 id, const std::function<QByteA
            and it is said. */
         m_rewriteUnsaved = true;
         m_doc->setModified();
+        m_writeFailed = true;
         emit storedCopiesUnsaved(why);
         return -1;
     }
@@ -1744,8 +1751,11 @@ void VenueCorrections::reset()
     m_venues.clear();
     m_unknown.clear();
     m_active.clear();
-    // Another show: nothing of this one's is owed.
+    // Another show: nothing of this one's is owed, held or failed.
     m_rewriteUnsaved = false;
+    m_writeFailed = false;
+    m_holdSaves = 0;
+    m_savePending = false;
     m_needsFocus.clear();
     m_deferredTurns.clear();
     m_deferredLive.clear();

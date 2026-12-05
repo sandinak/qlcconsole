@@ -856,6 +856,15 @@ void FooterSave_Test::aBurstOnAPhoneListIsTheQ421Question()
 void FooterSave_Test::aVenuePinNotWrittenKeepsTheShowUnsavedAfterSave()
 {
     Doc *doc = m_app->doc();
+    {
+        // A show never saved owes its venues to its first save: no "could not be written".
+        m_app->clearDocument();
+        VenueCorrections *fresh = doc->programmer()->venueCorrections();
+        fresh->m_rewriteUnsaved = true;
+        QVERIFY(m_app->venuePinsOwedReason().isEmpty());
+        QCOMPARE(m_app->closePromptMessage(QStringLiteral("Save?")), QStringLiteral("Save?"));
+        fresh->m_rewriteUnsaved = false;
+    }
     const QString path = m_dir.filePath(QStringLiteral("VenuePin.qlcc"));
     QCOMPARE(m_app->saveXML(path), QFile::NoError);
     VenueCorrections *v = doc->programmer()->venueCorrections();

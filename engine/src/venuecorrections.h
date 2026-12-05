@@ -393,6 +393,18 @@ public:
      *  release (one save, one warning when it fails; false then) */
     void holdSaves() { ++m_holdSaves; }
     bool releaseSaves();
+    /** holdSaves() for a scope: released however it is left */
+    struct SaveHold
+    {
+        VenueCorrections *v;
+        explicit SaveHold(VenueCorrections *venues) : v(venues) { if (v != nullptr) v->holdSaves(); }
+        ~SaveHold() { if (v != nullptr) v->releaseSaves(); }
+        SaveHold(const SaveHold &) = delete;
+        SaveHold &operator=(const SaveHold &) = delete;
+    };
+    /** A write of the venues file failed and what it held is still owed
+     *  (not merely a show never saved yet) */
+    bool venuesWriteFailed() const { return m_rewriteUnsaved && m_writeFailed; }
     /** Venue @p venue's stored copy of house fixture @p id (empty: none) */
     QByteArray houseFixtureCopy(const QString &venue, quint32 id) const;
     /** A stored house fixture rewritten (a hazard's pin) is not on disk yet */
@@ -498,6 +510,7 @@ private:
     bool m_rewriteUnsaved = false;
     int m_holdSaves = 0;
     bool m_savePending = false;
+    bool m_writeFailed = false;
     /** Elements between the venues this build doesn't know, kept. */
     QList<QByteArray> m_unknown;
     QString m_active;

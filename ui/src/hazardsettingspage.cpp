@@ -40,6 +40,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <memory>
 
 #include "hazardsettingspage.h"
 #include <QPointer>
@@ -1439,14 +1440,15 @@ bool HazardSettingsPage::clearKept(quint32 fixtureId)
         say(tr("Not cleared: the show changed while the PIN was asked (Design only)."));
         return false;
     }
-    OutputRuleKeeper::UnitKeep was;
-    if (!k->clearUnitKeep(fixtureId, &was))
+    const std::shared_ptr<OutputRuleKeeper::UnitKeep> was = k->clearUnitKeepTracked(fixtureId);
+    if (!was)
         return false;
-    // One undo step: put back as it was (only ever tighter than what it has then).
+    /* One undo step: put back as it was (only ever tighter than what it has
+       then); the record follows a venue renamed meanwhile. */
     QPointer<Doc> d(m_doc);
     m_lastClearUndo = [d, fixtureId, was]() {
         if (!d.isNull() && d->outputRuleKeeper() != nullptr)
-            d->outputRuleKeeper()->restoreUnitKeep(fixtureId, was);
+            d->outputRuleKeeper()->restoreUnitKeep(fixtureId, *was);
     };
     if (Monitor *mon = Monitor::instance())
         mon->pushUndoCallback(m_lastClearUndo);

@@ -92,7 +92,22 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
     // A venue renamed: what a Clear recorded under its old name is found again (its undo).
     if (doc->programmer() != nullptr && doc->programmer()->venueCorrections() != nullptr)
         connect(doc->programmer()->venueCorrections(), &VenueCorrections::venueRenamed, this,
-                [this](const QString &from, const QString &to) { m_venueRenames.insert(from, to); });
+                [this](const QString &from, const QString &to) {
+                    /* Each Clear's record still to be undone: its copy under the
+                       old name is now under the new one (only renames made after
+                       that Clear, in the order made). */
+                    for (int i = 0; i < m_clearRecords.size(); ++i)
+                    {
+                        const std::shared_ptr<UnitKeep> r = m_clearRecords.at(i).lock();
+                        if (!r)
+                        {
+                            m_clearRecords.removeAt(i--);
+                            continue;
+                        }
+                        if (r->copies.contains(from))
+                            r->copies.insert(to, r->copies.take(from));
+                    }
+                });
     if (doc->programmer() != nullptr && doc->programmer()->venueCorrections() != nullptr)
         connect(doc->programmer()->venueCorrections(), &VenueCorrections::storedCopiesUnsaved, this,
                 [this](const QString &why) {
@@ -179,7 +194,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         m_awayCache.clear();
         m_awayStale.clear();
         m_awayGrave.clear();
-        m_venueRenames.clear();
+        m_clearRecords.clear();
         m_typedKind.clear();
         m_typeRowGen.clear();
         {
@@ -2488,6 +2503,17 @@ OutputRuleKeeper::UnitKeep OutputRuleKeeper::unitKeep(quint32 fixtureId) const
     return k;
 }
 
+std::shared_ptr<OutputRuleKeeper::UnitKeep> OutputRuleKeeper::clearUnitKeepTracked(quint32 fixtureId)
+{
+    UnitKeep was;
+    if (!clearUnitKeep(fixtureId, &was))
+        return nullptr;
+    // Kept here while its undo can still run: a venue renamed meanwhile is followed in it.
+    auto record = std::make_shared<UnitKeep>(was);
+    m_clearRecords << record;
+    return record;
+}
+
 bool OutputRuleKeeper::clearUnitKeep(quint32 fixtureId, UnitKeep *was)
 {
     Fixture *fx = m_doc->fixture(fixtureId);
@@ -2559,21 +2585,16 @@ bool OutputRuleKeeper::restoreUnitKeep(quint32 fixtureId, const UnitKeep &keep)
                                                                    : nullptr;
         if (venues != nullptr)
         {
-            // Each recorded copy under its venue's name now (renames followed).
+            // Each recorded copy under its venue's name now (its record follows renames).
             QHash<QString, QPair<uint, bool> > recorded;
             for (auto it = keep.copies.constBegin(); it != keep.copies.constEnd(); ++it)
-            {
-                QString name = it.key();
-                for (int guard = 0; m_venueRenames.contains(name) && guard < 64; ++guard)
-                    name = m_venueRenames.value(name);
-                recorded.insert(name, it.value());
-            }
+                recorded.insert(it.key(), it.value());      // renamed since: followed in the record
             const QMap<QString, QByteArray> copies = venues->houseFixtureCopies(fixtureId);
             for (auto it = recorded.constBegin(); it != recorded.constEnd(); ++it)
                 if (!copies.contains(it.key()))
                     notBack << it.key();
             // One write of the venues file for all of them (one warning if it fails).
-            venues->holdSaves();
+            VenueCorrections::SaveHold once(venues);
             for (auto it = copies.constBegin(); it != copies.constEnd(); ++it)
             {
                 const QPair<uint, bool> own = recorded.value(it.key(), qMakePair(keep.limitMs, keep.lso));
@@ -2581,7 +2602,6 @@ bool OutputRuleKeeper::restoreUnitKeep(quint32 fixtureId, const UnitKeep &keep)
                     return tighten(copy, Fixture::Behaviour(-1), own.first, own.second);
                 }, it.key());
             }
-            venues->releaseSaves();
         }
     }
     // Said as it is: a copy whose venue is gone was not put back.
