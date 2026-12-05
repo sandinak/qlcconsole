@@ -504,6 +504,7 @@ void ControlMap::rebuild()
     }
     if (m_guardedJobs == 0)
         m_shiftDown.clear();
+    notePadControls();
     /* The Effect size fader's job taken off (Q355 review): nothing would be
        left to bring the effects back, and nothing on the screen says they
        are smaller. They go back as made. */
@@ -872,9 +873,11 @@ QString ControlMap::padRtDefaultText()
     return tr("the armed hit at the show's place (default)");
 }
 
-QList<quint32> ControlMap::padRtHits() const
+QList<quint32> ControlMap::padRtHits(bool *letGoOnly) const
 {
     QList<quint32> out;
+    if (letGoOnly != nullptr)
+        *letGoOnly = false;
     ShowTreeController *st = m_doc->showTree();
     if (st == nullptr)
         return out;
@@ -909,6 +912,8 @@ QList<quint32> ControlMap::padRtHits() const
             if (f != nullptr && f->isRunning() && !out.contains(b.target.id))
                 out << b.target.id;
         }
+        if (letGoOnly != nullptr)
+            *letGoOnly = !out.isEmpty();
         return out;
     }
     // Two places of one scope live at once (two running lists): the run list's, else the first.
@@ -942,6 +947,37 @@ QString ControlMap::padRtNow() const
         names << name;
     }
     return tr("Hit \u25b8 %1").arg(names.join(QStringLiteral(" / ")));
+}
+
+void ControlMap::notePadControls()
+{
+    /* Asked once per bound control here (a binding changed, a device came
+       or went), never per press: padRole() asks the plugin. Sticky for the
+       show: a control once seen as a pad's stays refused when the pad goes
+       (a value delivered after it dropped must not fire one press). */
+    if (!PadRun::padRunSupported())
+        return;
+    const ProgrammerController *pc = m_doc->programmer();
+    if (pc == nullptr)
+        return;
+    for (const Binding &b : std::as_const(m_bindings))
+    {
+        if (isComputerControl(b.universe))
+            continue;
+        const quint64 k = key(b.universe, b.channel);
+        if (!m_padControls.contains(k) && pc->padRole(b.universe, b.channel) != GamepadRole::None)
+            m_padControls.insert(k);
+    }
+}
+
+QString ControlMap::padControlReason(const Binding &b) const
+{
+    if (isComputerControl(b.universe) || b.target.type == EmergencyStopTarget || !PadRun::padRunSupported()
+        || !m_padControls.contains(key(b.universe, b.channel)))
+        return QString();
+    return tr("%1 is a game pad's control, its Run map's: a show trigger there would fire on one press, "
+              "without the arm and the safety. Kept, never fired here; only a hit may go on the pad's RT.")
+        .arg(controlName(b.universe, b.channel));
 }
 
 bool ControlMap::isPadRt(quint32 universe, quint32 channel) const
@@ -1593,7 +1629,9 @@ void ControlMap::sayNotLive(quint64 k)
     {
         if (b.universe != universe || b.channel != channel)
             continue;
-        QString why = boardKeyReason(b);
+        QString why = padControlReason(b);
+        if (why.isEmpty())
+            why = boardKeyReason(b);
         if (why.isEmpty())
             why = shadowReason(b);
         if (why.isEmpty())
@@ -1654,6 +1692,8 @@ void ControlMap::slotInputDeviceChanged(quint32 universe)
     // The controller went away or came back: whatever it held is let go (its
     // release never comes), and a first press waiting for its second is dropped.
     m_pending = false;
+    // A pad that came (back): its controls are its Run map's from now on.
+    notePadControls();
     // Its Shift too (Q355 review): a guarded job's second control is a hand
     // on it now, never one held as the cable went.
     if (m_shiftDown.remove(universe))
@@ -2275,10 +2315,8 @@ bool ControlMap::holdsControl(const Binding &b) const
     /* A game pad's own control (a show from Windows, where pad buttons are
        free; a hand edit): its Run map's, never a one-press show trigger
        here -- no arm, no safety (Q324, Q439). Kept, never armed. */
-    if (!isComputerControl(b.universe) && PadRun::padRunSupported())
-        if (const ProgrammerController *pc = m_doc->programmer())
-            if (pc->padRole(b.universe, b.channel) != GamepadRole::None)
-                return false;
+    if (!padControlReason(b).isEmpty())
+        return false;
     if (!deskBlockReason(b).isEmpty())
         return false;
     // A show list's GO on the control: never shadowed (Q423), this one is kept and disarmed.
@@ -4515,6 +4553,7 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
     m_placedBy.clear();
     m_boardBank.clear();
     m_bindings.clear();
+    m_padControls.clear();
     m_kept.clear();
     m_stopExtra.clear();
     m_step.clear();

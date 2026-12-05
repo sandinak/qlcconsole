@@ -2061,8 +2061,12 @@ bool PadRun::fireHit()
         EffectScriptRunner *esr = m_doc->effectScriptRunner();
         const ShowTree::Cue *c = st->cue(h);
         const QString name = c != nullptr ? c->name : f->name();
-        // A one-shot that has finished and is still on plays again.
-        if (esr != nullptr && esr->oneShotState(f->id()) == 1 && esr->restartOneShots(f->id()))
+        /* A one-shot that has finished and is still on plays again -- not a
+           hit on RT whose place has ended: that pull only lets it go. */
+        bool letGoOnly = false;
+        if (const ControlMap *cm = m_doc->controlMap())
+            cm->padRtHits(&letGoOnly);
+        if (!letGoOnly && esr != nullptr && esr->oneShotState(f->id()) == 1 && esr->restartOneShots(f->id()))
         {
             m_pc->padRumble(1, ControllerScheme::rumbleShortMs());
             m_pc->tellOperator(tr("%1.").arg(name), ControllerScheme::ConfirmPriority);

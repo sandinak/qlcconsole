@@ -3972,6 +3972,15 @@ void ControlMapUi_Test::padRtTakesAHitOnly()
     QCOMPARE(fired.count(), 0);
     QVERIFY(cm->armedOn(0, 7).isEmpty());
     QVERIFY(cm->bindingOn(0, 7) == nullptr);
+    const QString why = cm->padControlReason(*cm->binding(ControlMap::function(warm->id())));
+    QVERIFY2(why.contains("game pad's control") && why.contains("never fired here"), qPrintable(why));
+    // The pad gone (unpatched): still refused -- a late value must not fire it.
+    m_doc->inputOutputMap()->setInputPatch(0, QString(), QString(), 0);
+    stub->m_channelRoles.clear();
+    QVERIFY(!cm->padControlReason(*cm->binding(ControlMap::function(warm->id()))).isEmpty());
+    cm->handleInput(0, 7, 255);
+    cm->handleInput(0, 7, 0);
+    QCOMPARE(fired.count(), 0);
     m_doc->setMode(Doc::Design);
 }
 

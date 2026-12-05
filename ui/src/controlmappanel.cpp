@@ -399,6 +399,9 @@ QString ControlMapPanel::lampText(const ControlMap::Binding &b) const
     {
         if (b.place.scope == ControlMap::NewerPlace)
             return tr("Dark (place from a newer version)");
+        // On a game pad's own control (Q324): kept, never fired here.
+        if (!cm->padControlReason(b).isEmpty())
+            return tr("Dark (kept: a game pad's control)");
         // A show list's GO has this control (Q423): kept, never armed.
         if (!cm->shadowReason(b).isEmpty())
             return tr("Dark (kept: the GO on this control has it)");

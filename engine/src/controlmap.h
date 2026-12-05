@@ -407,8 +407,10 @@ public:
      *  (Operate's: what runs, never a selection) and whose hit is armed,
      *  the narrowest place's -- several there take turns. Empty: none is
      *  live here, so RT fires the armed hit (the default). The one source
-     *  for the pull (PadRun::armedHits()) and every surface naming it. */
-    QList<quint32> padRtHits() const;
+     *  for the pull (PadRun::armedHits()) and every surface naming it.
+     *  None live but one on RT still plays (its place ended): that one, to
+     *  be let go only (@a letGoOnly true), never the default firing. */
+    QList<quint32> padRtHits(bool *letGoOnly = nullptr) const;
     /** What RT fires now, in words: "Hit ▸ Stab" (assigned and live here;
      *  "Hit ▸ Stab / Swell" for two taking turns), else "the armed hit". */
     QString padRtNow() const;
@@ -417,6 +419,10 @@ public:
      *  Windows, whose pad buttons stay free for any trigger). A Learn for a
      *  hit takes it as the pad's RT (PadUniverse, PadRtChannel). */
     bool isPadRt(quint32 universe, quint32 channel) const;
+    /** Why @a b never fires: it is on a game pad's own control (a show made
+     *  where pad buttons are free, a hand edit), its Run map's here (Q324).
+     *  Empty: it is not. Kept and listed, never armed. */
+    QString padControlReason(const Binding &b) const;
 
     /** The Encoder bank scheme: a MIDI controller's endless encoders
      *  driving the selection in Build (docs/features/encoder-banks.md).
@@ -1219,6 +1225,10 @@ private:
     SurfacePages *m_surfacePages = nullptr;
     EditLive *m_editLive = nullptr;
     BlackoutKeyGuard *m_blackoutGuard = nullptr;
+    /** Bound controls seen as a game pad's (notePadControls()): sticky, so
+     *  one stays refused after its pad has gone. */
+    QSet<quint64> m_padControls;
+    void notePadControls();
     QList<Binding> m_bindings;
     /** control -> indexes in m_bindings (several: at different places, or
      *  stepping through at one) */
