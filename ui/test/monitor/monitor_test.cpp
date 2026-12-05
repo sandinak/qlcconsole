@@ -1654,14 +1654,14 @@ void Monitor_Test::theRigOverviewFooterFitsALaptopWindow()
                     int best = -1;
                     for (auto it = count.constBegin(); it != count.constEnd(); ++it)
                         if (it.value() > best) { best = it.value(); bg = it.key(); }
-                    double far = 0.0;
+                    double ratio = 0.0;
                     for (auto it = count.constBegin(); it != count.constEnd(); ++it)
                     {
                         const double a = lum(bg), c = lum(it.key());
-                        far = qMax(far, (qMax(a, c) + 0.05) / (qMin(a, c) + 0.05));
+                        ratio = qMax(ratio, (qMax(a, c) + 0.05) / (qMin(a, c) + 0.05));
                     }
-                    QVERIFY2(far >= 4.5, qPrintable(QString("%1 %2 %3: text/fill contrast %4")
-                             .arg(name, dark ? "dark" : "light", on ? "on" : "off").arg(far)));
+                    QVERIFY2(ratio >= 4.5, qPrintable(QString("%1 %2 %3: text/fill contrast %4")
+                             .arg(name, dark ? "dark" : "light", on ? "on" : "off").arg(ratio)));
                 }
             b->setPalette(QPalette());
             b->setChecked(b->objectName() == QLatin1String("rigLive") || b->objectName() == QLatin1String("rigBeams")
