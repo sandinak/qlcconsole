@@ -425,7 +425,8 @@ void TempoDetect_Test::aCountInIsPickupBarsBeforeBarOne()
 
 void TempoDetect_Test::aSongWithNoCountInHasNone()
 {
-    // the song from its first beat (its silent lead-in is no count-in)
+    // the song from its first beat after half a second (one beat) of
+    // silence: that silent beat is neither a count-in nor bar 1
     SamplesDecoder decoder(pop(120, 0.5, 40.0));
     const TempoResult r = TempoDetector::detect(&decoder, 4);
     QVERIFY(r.steady);
@@ -434,7 +435,7 @@ void TempoDetect_Test::aSongWithNoCountInHasNone()
 }
 
 /** Every sample of @p d from where it stands, as mono -1..1 (16 bit decoders) */
-static std::vector<float> readMono(AudioDecoder *d, qint64 maxFrames = -1)
+static std::vector<float> readMono(AudioDecoder *d)
 {
     const AudioParameters ap = d->audioParameters();
     const int ch = qMax(1, ap.channels());
@@ -464,25 +465,8 @@ static std::vector<float> readMono(AudioDecoder *d, qint64 maxFrames = -1)
         const int used = frames * ch * ss;
         std::memmove(buf.data(), buf.constData() + used, size_t(have - used));
         have -= used;
-        if (maxFrames > 0 && qint64(out.size()) >= maxFrames)
-            break;
     }
     return out;
-}
-
-/** |x| smoothed to 1 ms steps */
-static std::vector<double> msEnvelope(const std::vector<float> &s, int rate, qint64 from, qint64 count)
-{
-    const int per = qMax(1, rate / 1000);
-    std::vector<double> e;
-    for (qint64 i = from; i + per <= from + count && i + per <= qint64(s.size()); i += per)
-    {
-        double m = 0;
-        for (int j = 0; j < per; j++)
-            m = std::max(m, double(std::fabs(s[size_t(i + j)])));
-        e.push_back(m);
-    }
-    return e;
 }
 
 void TempoDetect_Test::theBenchSongsProbe()
@@ -572,37 +556,6 @@ void TempoDetect_Test::theBenchSongsProbe()
                     shown++;
                 }
 
-            // A seek against the same audio read from the start
-            for (qint64 pos : { 1000, 4000, 30000, 90000 })
-            {
-                AudioDecoder *s = openDecoder();
-                if (s == nullptr)
-                    continue;
-                s->seek(pos);
-                const std::vector<float> part = readMono(s, qint64(rate) * 3);
-                delete s;
-                const std::vector<double> a = msEnvelope(all, rate, 0, qint64(all.size()));
-                const std::vector<double> b = msEnvelope(part, rate, 0, qint64(part.size()));
-                int bestLag = 0;
-                double best = -1;
-                for (int lag = -1500; lag <= 1500; lag++)
-                {
-                    double c = 0;
-                    for (size_t i = 0; i < b.size() && i < 2500; i++)
-                    {
-                        const qint64 j = pos + lag + qint64(i);
-                        if (j >= 0 && j < qint64(a.size()))
-                            c += a[size_t(j)] * b[i];
-                    }
-                    if (c > best)
-                    {
-                        best = c;
-                        bestLag = lag;
-                    }
-                }
-                say(QStringLiteral("    seek(%1 ms) reads the audio at %2 ms (%3 ms off)")
-                        .arg(pos).arg(pos + bestLag).arg(bestLag));
-            }
             delete d;
         }
     }

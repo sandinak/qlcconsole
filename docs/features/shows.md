@@ -198,7 +198,9 @@ or slows down.
   counted from. Found in the audio, the line under it says where the grid
   starts and how close it lands on the song's beats (*within 5 ms*). **At
   the Playhead**: put the playhead on the first downbeat first, then press
-  it. A song whose file has **silence before its first downbeat** (a gap
+  it. This moves the bars, never the audio: dragging the clip moves the song
+  and its bars together, so to put bar 1 somewhere else in the song, set it
+  here. A song whose file has **silence before its first downbeat** (a gap
   left before the song, an encoder's padding) has it skipped when the tempo
   is found: the clip's left trim is set to the first downbeat and the clip
   stays where it is, so bar 1 is the first thing heard at the clip's start;

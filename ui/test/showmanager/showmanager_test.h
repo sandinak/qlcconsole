@@ -37,6 +37,12 @@ private slots:
      *  end of quint32 is its largest. */
     void aPlaceLeftOfZeroIsTimeZero();
     void aLeftTrimSkipsTheFile();
+    /** A song's waveform and its own bar lines share one time base (bench
+     *  2026-12-04, "the waveform looks one beat off"): a file with one click
+     *  3 s in, its clip at 5 s with 1 s trimmed off its left (the file's 0 at
+     *  4 s) and bar 1 set on the click -- the click is drawn at 7 s, on the
+     *  bar 1 line, within two pixels; the same untrimmed at 4 s. */
+    void aSongsWaveformSitsOnItsOwnBars();
     /** Pictures of songs one after another on a track (QLC_SHOT_DIR) */
     void songsInlineShots();
     /** Show only: Play in Operate on a show left running from Design is
@@ -212,7 +218,9 @@ private slots:
     void renameInPlaceAndMoveUpDown();
 
 private:
-    QString makeWav(const QString &name, int seconds = 1);
+    /** @p seconds of 8 kHz mono 8-bit silence, with a loud 20 ms click
+     *  @p clickAtMs in (-1: none) */
+    QString makeWav(const QString &name, int seconds = 1, int clickAtMs = -1);
     bool loadAudioDecoders();
     class Audio *addSong(quint32 startMs, quint32 durationMs);
     void ticks(int n);

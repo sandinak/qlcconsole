@@ -49,14 +49,15 @@ private slots:
      *  first click on beat -8: bar -1), no silent lead-in. */
     void aCountInIsPickupBarsBeforeBarOne_data();
     void aCountInIsPickupBarsBeforeBarOne();
-    /** A beat from the start with no count-in: none found, bar 1 on its
-     *  first beat. */
+    /** Pop after one beat (half a second) of silence: no count-in, and bar
+     *  1 on its first beat, not on the silent beat at the file's start (it
+     *  was, a beat early). */
     void aSongWithNoCountInHasNone();
     /** A bench probe (skipped unless QLC_TEMPO_SONGS names files, "|"
      *  between them): each song through every audio decoder plugin of the
-     *  build, as the app reads it -- the tempo found, bar 1, the first
-     *  onsets on its beats, and how far a seek lands from the same audio
-     *  read from the start. The report goes to QLC_SHOT_DIR/tempo-probe.txt. */
+     *  build, as the app reads it -- the tempo found, bar 1 (and where it was
+     *  with no count-in looked for), the count-in, the first onsets on its
+     *  beats. The report goes to QLC_SHOT_DIR/tempo-probe.txt. */
     void theBenchSongsProbe();
     /** A waltz (a kick on 1, a lighter chord on 2 and 3) at 90, 120, 150
      *  and 180 BPM: the tempo, 3 beats in its bar, bar 1 on the kick; pop in

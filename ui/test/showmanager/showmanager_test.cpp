@@ -61,6 +61,7 @@
 #include <QMenu>
 #include <QUrl>
 #include <QPainter>
+#include <QStyleOptionGraphicsItem>
 #include "headeritems.h"
 #include "functionstreewidget.h"
 #include <QTimer>
@@ -304,6 +305,86 @@ void ShowManager_Test::aLeftTrimSkipsTheFile()
     m_manager->slotFunctionDropped(m_sceneB, 0, m_show->tracks().first());
     m_manager->slotUndo();
     QCOMPARE(m_show->tracks().last()->showFunctions().first()->sourceOffset(), quint32(10000));
+}
+
+void ShowManager_Test::aSongsWaveformSitsOnItsOwnBars()
+{
+    if (!loadAudioDecoders())
+        QSKIP("no wav decoder (libsndfile) in this build");
+    const QString path = makeWav("one-click.wav", 10, 3000);
+    MultiTrackView *v = m_manager->m_showview;
+    Audio *a = new Audio(m_doc);
+    a->setName("Click");
+    QVERIFY(a->setSourceFileName(path));
+    m_doc->addFunction(a);
+    Track *t = new Track();
+    t->setName("Music");
+    m_show->addTrack(t);
+    ShowFunction *sf = t->createShowFunction(a->id());
+    for (quint32 trim : { 1000u, 0u })
+    {
+        // the file's 0 at 4 s on the timeline either way
+        sf->setStartTime(4000 + trim);
+        sf->setSourceOffset(trim);
+        sf->setDuration(10000 - trim);
+        sf->setTempo(120, 3000, ShowFunction::TempoManual);     // bar 1 on the click (the file's 3 s)
+        m_show->setTimeDivision(Show::BPM_4_4, 120);
+        m_manager->updateMultiTrackView();
+        v->refreshSongTempos();
+
+        AudioItem *au = nullptr;
+        foreach (ShowItem *i, v->getItems())
+            if (i->showFunction() == sf)
+                au = qobject_cast<AudioItem *>(i);
+        QVERIFY(au != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(au->peaks().isNull() == false, 10000);
+
+        // The item drawn with its waveform and without it: the click is the
+        // column that differs most.
+        auto draw = [au](int mode) {
+            au->setWaveformMode(mode);
+            QImage img(int(au->boundingRect().width()) + 1, int(au->boundingRect().height()) + 1,
+                       QImage::Format_ARGB32);
+            img.fill(Qt::transparent);
+            QPainter p(&img);
+            QStyleOptionGraphicsItem opt;
+            opt.exposedRect = au->boundingRect();
+            au->paint(&p, &opt, nullptr);
+            p.end();
+            return img;
+        };
+        const QImage with = draw(1);            // the mixed waveform
+        const QImage without = draw(AudioItem::Hidden);
+        au->setWaveformMode(1);
+        int bestX = -1, best = 0;
+        for (int x = 0; x < with.width(); x++)
+        {
+            int n = 0;
+            for (int y = 0; y < with.height(); y++)
+                n += with.pixel(x, y) != without.pixel(x, y) ? 1 : 0;
+            if (n > best)
+            {
+                best = n;
+                bestX = x;
+            }
+        }
+        QVERIFY(bestX >= 0);
+        const double clickX = au->x() + bestX + 0.5;
+
+        // Bar 1's line of the song's own grid (not the show's bar 1 at 0), in the scene
+        const double k = v->m_header->pxPerMs();
+        double barX = -1;
+        v->m_header->forEachGridLine(0, 100000, [&](qreal x, bool major, int label)
+        {
+            if (major && label == 1 && barX < 0 && x > double(sf->startTime()) * k)
+                barX = TRACK_WIDTH + x;
+        });
+        const double wantX = v->getPositionFromTime(7000);
+        qInfo("trim %u: the click drawn at x %.1f, bar 1 at %.1f, 7 s at %.1f",
+              trim, clickX, barX, wantX);
+        QVERIFY2(qAbs(clickX - wantX) <= 2.0, qPrintable(QString("click at %1, want %2").arg(clickX).arg(wantX)));
+        QVERIFY2(qAbs(barX - clickX) <= 2.0, qPrintable(QString("bar 1 at %1, click at %2").arg(barX).arg(clickX)));
+    }
 }
 
 /* The same picture on any code: three songs on one lane, the first trimmed
@@ -2306,9 +2387,9 @@ static QTemporaryDir *dropDir()
     return &dir;
 }
 
-QString ShowManager_Test::makeWav(const QString &name, int seconds)
+QString ShowManager_Test::makeWav(const QString &name, int seconds, int clickAtMs)
 {
-    // @p seconds of 8 kHz mono 8-bit silence.
+    // @p seconds of 8 kHz mono 8-bit silence (a click @p clickAtMs in).
     const int rate = 8000;
     const quint32 bytes = quint32(rate * seconds);
     QByteArray d;
@@ -2317,6 +2398,12 @@ QString ShowManager_Test::makeWav(const QString &name, int seconds)
     d.append("RIFF"); le32(36 + bytes); d.append("WAVEfmt "); le32(16);
     le16(1); le16(1); le32(rate); le32(rate); le16(1); le16(8);
     d.append("data"); le32(bytes); d.append(QByteArray(int(bytes), char(0x80)));
+    if (clickAtMs >= 0)
+    {
+        const int at = d.size() - int(bytes) + clickAtMs * rate / 1000;
+        for (int i = 0; i < rate / 50 && at + i < d.size(); i++)        // 20 ms, full scale
+            d[at + i] = char((i % 2) ? 0x08 : 0xf8);
+    }
     const QString path = dropDir()->filePath(name);
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly))

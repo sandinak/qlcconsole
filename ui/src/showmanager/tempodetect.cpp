@@ -853,28 +853,32 @@ double fitLine(const std::vector<BeatSeen> &seen, const std::vector<double> &ben
     return err;
 }
 
-/** The beat the music comes in on after a count-in from beat @p kEntry, or
+/** The beat the music comes in on after a count-in at beat @p kEntry, or
  *  @p kEntry when there is none. A count-in's beats are clicks that die
- *  away: the second half of each beat (in @p level, dBFS per frame) is
- *  quiet, kCountInDrop under the music's, whose sound carries on between
- *  its beats. The music: the first of four beats in a row that are not, within
- *  kMaxCountInBeats of the entry. */
-long countInEnd(const std::vector<float> &level, const std::function<double(long)> &at,
-                long kEntry, long kLast)
+ *  away: the second half of each beat (its mean power in @p level, dBFS per
+ *  frame) is quiet and kCountInDrop under the music's, whose sound carries
+ *  on between its beats. The music: the first of four beats in a row that
+ *  are not, within kMaxCountInBeats of the entry. @p countFrom: the
+ *  count-in's first click -- the entry, or an earlier beat with an onset
+ *  (in @p onset) whose beats up to the music are all quiet ones. */
+long countInEnd(const std::vector<float> &level, const std::vector<float> &onset,
+                const std::function<double(long)> &at, long kEntry, long kLast, long *countFrom)
 {
+    *countFrom = kEntry;
     if (kLast < kEntry + 3 * kChunkBeats)
         return kEntry;
-    // each beat's second half: its median level
+    // each beat's second half: its mean power, dB
     auto gap = [&](long k) -> double
     {
         const double t0 = at(k), t1 = at(k + 1);
         const long a = std::max(0L, long(std::ceil(t0 + 0.4 * (t1 - t0))));
         const long b = std::min(long(level.size()), long(std::floor(t0 + 0.9 * (t1 - t0))));
         if (b <= a)
-            return -200.0;
-        std::vector<float> v(level.begin() + a, level.begin() + b);
-        std::nth_element(v.begin(), v.begin() + long(v.size() / 2), v.end());
-        return v[v.size() / 2];
+            return 0.0;         // nothing to hear: no count-in's beat
+        double p = 0.0;
+        for (long n = a; n < b; n++)
+            p += std::pow(10.0, double(level[size_t(n)]) / 10.0);
+        return 10.0 * std::log10(p / double(b - a) + 1e-12);
     };
     std::vector<double> gaps;
     for (long k = kEntry; k < kLast; k++)
@@ -882,22 +886,50 @@ long countInEnd(const std::vector<float> &level, const std::function<double(long
     std::vector<double> sorted = gaps;
     std::sort(sorted.begin(), sorted.end());
     const double music = sorted[sorted.size() / 2];
-    auto counting = [&](long k)
-    {
-        const double g = gaps[size_t(k - kEntry)];
-        return g < music - kCountInDrop && g < kCountInQuiet;
-    };
-    if (counting(kEntry) == false)
+    auto quiet = [&](double g) { return g < music - kCountInDrop && g < kCountInQuiet; };
+    if (quiet(gaps[0]) == false)
         return kEntry;
+    long kMusic = kEntry;
     for (long k = kEntry + 1; k <= kEntry + kMaxCountInBeats && k + 3 < kLast; k++)
     {
-        if (counting(k))
+        if (quiet(gaps[size_t(k - kEntry)]))
             continue;
-        if (counting(k + 1) || counting(k + 2) || counting(k + 3))
+        if (quiet(gaps[size_t(k + 1 - kEntry)]) || quiet(gaps[size_t(k + 2 - kEntry)])
+            || quiet(gaps[size_t(k + 3 - kEntry)]))
             return kEntry;      // no music that carries on: not a count-in
-        return k;
+        kMusic = k;
+        break;
     }
-    return kEntry;
+    if (kMusic == kEntry)
+        return kEntry;
+    // Its clicks: at least two, a third as strong as its loudest at least.
+    // Its first click: back from the entry over quiet beats (a silent one
+    // between clicks too: "1 . 3 ."), the earliest such click in the file.
+    auto clickAt = [&](long k) { return double(localMax(onset, std::max(0.0, at(k)), 2)); };
+    double loudest = 0.0;
+    for (long k = kEntry; k < kMusic; k++)
+        loudest = std::max(loudest, clickAt(k));
+    long first = kEntry;
+    for (long k = kEntry - 1; k >= kMusic - kMaxCountInBeats && at(k) >= -1.0; k--)
+    {
+        if (quiet(gap(k)) == false)
+            break;
+        loudest = std::max(loudest, clickAt(k));
+        first = k;
+    }
+    int clicks = 0;
+    for (long k = first; k < kMusic; k++)
+        if (clickAt(k) >= 0.3 * loudest && loudest > 0.0)
+        {
+            if (clicks++ == 0)
+                *countFrom = k;
+        }
+    if (clicks < 2)
+    {
+        *countFrom = kEntry;
+        return kEntry;          // a silent beat or one sound: no count-in
+    }
+    return kMusic;
 }
 
 double lineAt(const std::vector<double> &bends, const std::vector<double> &coef, double k)
@@ -1174,10 +1206,13 @@ TempoResult TempoDetector::analyseMap(const std::vector<float> &onset, int beats
         while (kEntry < kLast && entryOk(kEntry) == false)
             kEntry++;
     }
-    // A beat right at the file's start (its first frames show no onset)
+    // A beat right at the file's start (its first frames show no onset in
+    // o): when the raw envelope has one there -- a click on the first
+    // sample; silence there is a lead-in, never bar 1 a beat early
     {
         const double before = lineAt(bends, coef, double(kEntry - 1));
-        if (before >= -1.0 && before < kStartFrames)
+        if (before >= -1.0 && before < kStartFrames
+            && localMax(onset, std::max(0.0, before), 2) >= 0.3 * medianOn)
             kEntry--;
     }
     // A count-in in half notes ("1 . 2 . 1 2 3 4", bench 1.1c): a strong
@@ -1202,15 +1237,18 @@ TempoResult TempoDetector::analyseMap(const std::vector<float> &onset, int beats
     // count-in: the first beat of the music, the count-in its pickup bars
     // (bench 2026-12-04: "1 . 3 . | 1 2 3 4 | {Start}" -- bar 1 is Start).
     auto beatAt = [&](long k) { return lineAt(bends, coef, double(k)); };
+    long kCount = kEntry;
     const long kMusic = (level != nullptr && level->size() == onset.size())
-                      ? countInEnd(*level, beatAt, kEntry, kLast) : kEntry;
+                      ? countInEnd(*level, onset, beatAt, kEntry, kLast, &kCount) : kEntry;
+    // the map from the count-in's first click: it is on the song's beat
+    kEntry = std::min(kEntry, kCount);
     res.beatsPerBar = meterOf(o, low, kMusic, kLast, beatAt, kStartFrames);
     long kDown = kMusic;
     if (kMusic == kEntry)
         kDown += barPosition(o, low, res.beatsPerBar > 0 ? res.beatsPerBar : beatsPerBar,
                              kEntry, kLast, beatAt, kStartFrames);
     else
-        res.countInMs = qint32(std::lround(beatAt(kEntry) * 1000.0 / FramesPerSecond));
+        res.countInMs = qint32(std::lround(std::max(0.0, beatAt(kCount)) * 1000.0 / FramesPerSecond));
 
     // The points: the steady start, then each bend, at its beat.
     auto toMs = [](double frames) { return qint32(std::lround(frames * 1000.0 / FramesPerSecond)); };
