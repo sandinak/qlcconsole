@@ -1931,37 +1931,59 @@ production selected, or the only one). It opens a window of its own beside
 the tree; it is a view of the production's cue lists, not another place
 to keep cues.
 
+- **A script per cue list.** Each cue list has a script of its own: the
+  main list calls from the script, a band list from the lyrics or the
+  chart. With two cue lists or more, **Cue List:** at the left of the
+  window picks the one shown (the main list is marked `(main)`, and comes
+  first). The window opens on the cue list selected in the Show Tree (a
+  sub-cue's: its cue's list), else the main list. A list with no script
+  yet opens ready to type into. GO, Follow, **Make Cues…** and **PDF…** are
+  the shown list's. A show saved before scripts were per list opens with
+  its one script on the main list.
+
 - **Get the text in.** **Edit Text** lets you type or paste it; **Import…**
-  reads a plain text or Markdown file (UTF-8). The script is kept with the
-  production in the show file. A production without one has none. Its
+  reads a plain text or Markdown file (UTF-8). The script is kept with its
+  cue list in the show file. A list without one has none. Its
   SCENE and LIGHTING lines can become cues in one go:
   [Cues from the script](#cues-from-the-script).
 - **Place a cue.** Drag a cue from the Show Tree onto a word: its **GO** is
   called there (hold Alt for its **standby**). Or select the words, pick the
-  cue in the box beside **Import…** (it follows the cue selected in the
-  tree) and press **Cue Here** or **Standby Here**; the box then moves to
-  the next cue, so a script is called through from top to bottom. Right-click
-  a line to place a cue there or take a cue off.
+  cue in the box beside **Make Cues…** (it follows the cue selected in the
+  tree; the shown list's cues come first) and press **Cue Here** or
+  **Standby Here**; the box then moves to the next cue, so a script is
+  called through from top to bottom. Right-click a line to place a cue
+  there or take a cue off. Any cue of the production can be called on any
+  of its scripts.
 - **Read the margin.** Each line shows the cues called on it: `STBY 1.0.2
   Chorus`, `GO 1.0.2 Chorus`, with the number and name as the cue has them
-  now (note in the printout). The words a cue is called on are underlined.
+  now (note in the printout). A name too long for the margin is cut short:
+  hold the pointer over it for the whole line and its note. The words a cue
+  is called on are underlined.
   Markdown `#` lines and lines that are a song section's title or name
-  (the production's numbering scheme) are drawn as headings.
+  (the production's numbering scheme) are drawn as headings, also while you
+  type.
 - **The cue stays on its words.** Cues are placed by identity: renumbering
   or moving a cue changes the number in the margin and leaves it on its
   line; deleting the cue removes its marker (undo brings it back). Editing
-  the text moves the markers with their words; a marker on words you rewrite
-  goes to the start of the change.
+  the text moves the markers with their words as you type: the margin keeps
+  the numbers and the standby marks beside the lines they are called on,
+  keystroke by keystroke, and turning **Edit Text** off keeps them there,
+  in one undo step. A line typed in right where a cue is called
+  pushes the cue down with its words; a marker on words you rewrite goes to
+  the start of what you rewrote.
 - **Follow the show.** With **Follow** on, the running cue's line is marked
   green and scrolled into view, and the next standby (the loaded cue, else
-  the next to play) is marked amber. **GO** in the window is the Run tab's
-  GO of the main cue list: it goes through the same GO path as ⌘↩, the pad
-  and show control, with the same guards.
+  the next to play) is marked amber, for the cue list shown. **GO** in the
+  window is the Run tab's GO of that cue list (the main list's script: the
+  main cue list): it goes through the same GO path as ⌘↩, the pad and show
+  control, with the same guards.
 - **Print.** **PDF…** writes the script with its margin as a PDF, in the
   cue sheet's page layout.
 
-The script is saved as a `CallingScript` element of its production, which
-an older build ignores.
+The main list's script is saved as a `CallingScript` element of its
+production, as a production's one script was, so an older build still reads
+it; another list's is saved inside its `CueList`, which an older build
+skips.
 
 ### Cues from the script
 
@@ -1991,9 +2013,9 @@ line under the window counts the ones still to cue.
 - **Lines that have a cue are skipped.** A line where a cue's GO is called
   is shown greyed with that cue and gets no new one, so Make Cues can be
   used again as the script grows.
-- **Made in one step.** The cues go into the cue list picked in the Show
-  Tree (else the production's main list), each called on its line (the
-  margin shows `GO 1.0.3 …`), its note the line's words. One **⌘Z** takes
+- **Made in one step.** The cues go into the cue list whose script is
+  shown (**Cue List:**), each called on its line (the margin shows
+  `GO 1.0.3 …`), its note the line's words. One **⌘Z** takes
   them all back, with the songs' new names and the marks on the script.
 
 ## Notes

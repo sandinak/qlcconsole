@@ -308,7 +308,7 @@ bool isStandIn(const Cue &c, const Cue &parent, const Production &p)
 {
     if (!c.layers.isEmpty() || !c.looks.isEmpty() || !c.name.isEmpty() || !c.note.isEmpty() || c.skip
         || !c.colour.isEmpty() || c.needsWork || c.noMoveInBlack || c.reusable != invalidId()
-        || c.fadeIn != parent.fadeIn || c.fadeOut != parent.fadeOut || p.script.anchor(c.id) != nullptr)
+        || c.fadeIn != parent.fadeIn || c.fadeOut != parent.fadeOut || p.onScript(c.id))
         return false;
     for (const CueList &l : p.lists)
         if (l.looks)

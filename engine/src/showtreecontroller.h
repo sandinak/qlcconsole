@@ -511,29 +511,55 @@ public:
     /** Back to number order, every song in. */
     bool resetRunningOrder(quint32 productionId);
     /************************************************************************
-     * The calling script (0.5): a production's lyrics or script, with its
-     * cues placed on the lines where the stage manager calls them
+     * The calling script (0.5): a cue list's lyrics or script, with cues
+     * placed on the lines where the stage manager calls them. Each cue list
+     * has a script of its own (a main list and a band list each call from
+     * theirs); @a listId invalid is the production's main list's.
      ************************************************************************/
 public:
     enum class ScriptMark { Go, Standby };
-    /** Production @a productionId's calling script, its anchors only those
-     *  of cues that are still there (a deleted cue leaves no marker; undo
-     *  brings it back). Empty: no script. */
-    ShowTree::CallingScript callingScript(quint32 productionId) const;
+    /** The calling script of cue list @a listId of production
+     *  @a productionId (invalid: its main list), its anchors only those of
+     *  cues that are still there (a deleted cue leaves no marker; undo
+     *  brings it back). Empty: no script, or no such list. */
+    ShowTree::CallingScript callingScript(quint32 productionId, quint32 listId = 0xFFFFFFFF) const;
+    /** The cue lists of the production a script can go with, main list
+     *  first, then the others in their order (not the Looks section or
+     *  sub-cues). */
+    QList<quint32> scriptLists(quint32 productionId) const;
     /** Set the script's text (and title), one undo step "Calling script".
      *  Line ends are made '\n'. Cues placed after the changed place move
-     *  with their words; those inside it go to its start. */
-    bool setScriptText(quint32 productionId, const QString &text, const QString &title = QString());
+     *  with their words (text put in right where a cue is called moves it
+     *  along too); those inside it go to its start. */
+    bool setScriptText(quint32 productionId, const QString &text, const QString &title = QString(),
+                       quint32 listId = 0xFFFFFFFF);
+    /** The text as typed in the view, with where its cues are now
+     *  (@a anchors: offsets in @a text, kept on their words edit by edit
+     *  while it was typed). A cue placed on the script but not in
+     *  @a anchors moves as setScriptText() moves it. One undo step
+     *  "Calling script". */
+    bool setScriptTextWithAnchors(quint32 productionId, const QString &text,
+                                  const QList<ShowTree::ScriptAnchor> &anchors, quint32 listId = 0xFFFFFFFF);
+    /** Where cues placed on text @a before are once it reads @a after (one
+     *  edit, typed or saved): before the changed place a cue stays; after
+     *  it -- or right where text was only put in -- it moves with its
+     *  words; inside what was replaced, to its start. The view keeps cues
+     *  on their words by it as the text is typed. */
+    static QList<ShowTree::ScriptAnchor> anchorsAfterEdit(const QList<ShowTree::ScriptAnchor> &anchors,
+                                                          const QString &before, const QString &after);
     /** Read a plain text or Markdown file as the script (UTF-8). */
-    bool importScript(quint32 productionId, const QString &path, QString *error = nullptr);
+    bool importScript(quint32 productionId, const QString &path, QString *error = nullptr,
+                      quint32 listId = 0xFFFFFFFF);
     /** Call cue @a cueId's GO (or standby) at character @a offset of the
      *  script; moves it if it was already placed. Refused for a cue not in
      *  the production, or an offset outside the text. One undo step. */
-    bool anchorCue(quint32 productionId, quint32 cueId, int offset, ScriptMark mark = ScriptMark::Go);
+    bool anchorCue(quint32 productionId, quint32 cueId, int offset, ScriptMark mark = ScriptMark::Go,
+                   quint32 listId = 0xFFFFFFFF);
     /** Take the cue's marker off (one mark, or both when @a both). */
-    bool unanchorCue(quint32 productionId, quint32 cueId, ScriptMark mark, bool both = false);
+    bool unanchorCue(quint32 productionId, quint32 cueId, ScriptMark mark, bool both = false,
+                     quint32 listId = 0xFFFFFFFF);
     /** No script. One undo step. */
-    bool clearScript(quint32 productionId);
+    bool clearScript(quint32 productionId, quint32 listId = 0xFFFFFFFF);
 
     /* Cues from the script (0.4.9, board Q237): the script's stage
        directions -- its SCENE: and LIGHTING: lines -- proposed as cues,
@@ -576,8 +602,8 @@ public:
         bool noRoom = false;            //!< no number fits between the cues around it
         bool made() const { return !number.isEmpty(); }
     };
-    /** The cues the script of production @a productionId proposes for list
-     *  @a listId (a cue list of it), one per stage direction, top to
+    /** The cues list @a listId's script (a cue list of production
+     *  @a productionId) proposes for it, one per stage direction, top to
      *  bottom. Lines in @a leaveOut (unticked) and lines whose words
      *  already have a cue's GO get no number. Numbered to the production's
      *  scheme: under {S}.{P}.{II} each goes in its song -- the one the

@@ -406,6 +406,31 @@ namespace ShowTree
         const Layer *layer(quint32 id) const;
     };
 
+    /** A cue placed on a calling script (0.5): the character offsets in
+     *  CallingScript::text where the stage manager calls its standby and its
+     *  GO. Keyed by the cue's id, so a renumber or a move leaves it where it
+     *  is; a deleted cue's anchor is ignored (and not saved). -1: not
+     *  placed. */
+    struct QLC_ENGINE_EXPORT ScriptAnchor
+    {
+        quint32 cue = 0xFFFFFFFF;
+        int go = -1;
+        int standby = -1;
+    };
+
+    /** A calling script: the lyrics or script as plain text and the cues
+     *  placed on it (any cue of the production). Each cue list has one of
+     *  its own (CueList::script). Saved with the show; an older build reads
+     *  the main list's. Empty: no script. */
+    struct QLC_ENGINE_EXPORT CallingScript
+    {
+        QString title;                  //!< where it came from ("Act 1.txt"), or what it is called
+        QString text;                   //!< lines separated by '\n'
+        QList<ScriptAnchor> anchors;
+        bool isEmpty() const { return text.isEmpty() && anchors.isEmpty(); }
+        const ScriptAnchor *anchor(quint32 cue) const;
+    };
+
     struct QLC_ENGINE_EXPORT CueList
     {
         quint32 id = 0xFFFFFFFF;
@@ -473,6 +498,13 @@ namespace ShowTree
         /** Plain-text notes on the show (list): its first Notes-pane entry.
          *  Saved as Note=, which an older build ignores. */
         QString note;
+        /** The list's calling script (0.5): a main list and a band list each
+         *  call from a script of their own. A plain cue list only (not a
+         *  Looks section or sub-cues). The main list's is saved as the
+         *  production's <CallingScript>, which an older build reads as the
+         *  production's one script; any other list's inside its <CueList>,
+         *  which an older build skips. */
+        CallingScript script;
 
         int indexOf(quint32 cueId) const;
         Cue *cue(quint32 id);
@@ -486,30 +518,6 @@ namespace ShowTree
         QString id;
         bool skip = false;
         bool operator==(const RunningSong &o) const { return id == o.id && skip == o.skip; }
-    };
-
-    /** A cue placed on the production's calling script (0.5): the character
-     *  offsets in CallingScript::text where the stage manager calls its
-     *  standby and its GO. Keyed by the cue's id, so a renumber or a move
-     *  leaves it where it is; a deleted cue's anchor is ignored (and not
-     *  saved). -1: not placed. */
-    struct QLC_ENGINE_EXPORT ScriptAnchor
-    {
-        quint32 cue = 0xFFFFFFFF;
-        int go = -1;
-        int standby = -1;
-    };
-
-    /** A production's calling script: the lyrics or script as plain text and
-     *  the cues placed on it. Saved with the show; an older build skips it.
-     *  Empty: no script. */
-    struct QLC_ENGINE_EXPORT CallingScript
-    {
-        QString title;                  //!< where it came from ("Act 1.txt"), or what it is called
-        QString text;                   //!< lines separated by '\n'
-        QList<ScriptAnchor> anchors;
-        bool isEmpty() const { return text.isEmpty() && anchors.isEmpty(); }
-        const ScriptAnchor *anchor(quint32 cue) const;
     };
 
     struct QLC_ENGINE_EXPORT Production
@@ -532,14 +540,30 @@ namespace ShowTree
          *  number order. Saved as a RunningOrder element, which an older
          *  build skips. See ShowTree::playOrder(). */
         QList<RunningSong> runningOrder;
-        /** The calling script (0.5), if the production has one. */
-        CallingScript script;
+        /** The calling script of a production that has no cue list to carry
+         *  it (a show saved when a production had one script, before scripts
+         *  were per list, and no list yet). Loading gives it to the main
+         *  list; until then the main list reads it, and the first edit of
+         *  the main list's script moves it there (scriptOf()). */
+        CallingScript listlessScript;
 
         CueList *list(quint32 id);
         const CueList *list(quint32 id) const;
         /** The Looks section (null: the production has none yet). */
         CueList *looks();
         const CueList *looks() const;
+        /** The cue list GO plays: mainList when it is one of its cue lists
+         *  (not the Looks section or sub-cues), else its first cue list.
+         *  Invalid: it has none. */
+        quint32 mainCueList() const;
+        /** Cue list @a listId's calling script (invalid: the main list's;
+         *  with no cue list at all, the production's listlessScript). Null:
+         *  @a listId is not one of its cue lists. The mutable one moves a
+         *  listlessScript into the main list first. */
+        const CallingScript *scriptOf(quint32 listId) const;
+        CallingScript *scriptOf(quint32 listId);
+        /** Whether cue @a cueId is placed on any of its scripts. */
+        bool onScript(quint32 cueId) const;
     };
 
     /** A reusable layer in the Library (Make reusable, P4): a named target

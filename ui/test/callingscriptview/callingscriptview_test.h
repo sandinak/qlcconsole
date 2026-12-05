@@ -21,12 +21,16 @@ private slots:
     void goGoesThroughTheRunPath();
     void importAndPdf();
     void typedTextKeepsCuesOnTheirWords();
+    /* While the text is typed the margin stays on the words (0.5.3). */
+    void theMarginStaysOnTheWordsAsYouType();
+    /* A script per cue list, picked in the view. */
+    void eachCueListHasItsScriptAndThePickerSwitches();
     void theShowTreeMenuOpensIt();
 
     /* Make Cues... (Q237): the script's SCENE / LIGHTING lines as cues. */
     void makeCuesPreviewsThenMakesInOneStep();
     void cancellingTheCuesMakesNothing();
-    void cuesGoInTheShowTreesCurrentList();
+    void cuesGoInTheListWhoseScriptIsShown();
     /** Before/after pictures at 1024x640, 1280x800 and 1920x1080, only with
      *  QLC_SHOT_DIR set. */
     void pictures();
@@ -40,6 +44,7 @@ private:
     Doc *m_doc = nullptr;
     quint32 m_prod = 0, m_list = 0;
     quint32 m_cues[3] = { 0, 0, 0 };
+    quint32 m_group = 0, m_palette = 0;
 };
 
 #endif

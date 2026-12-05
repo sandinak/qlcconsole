@@ -33,8 +33,8 @@ class Doc;
 
 /**
  * The stage manager's calling script (0.5), laid out line by line from a
- * production's script text (ShowTree::CallingScript) and its cue lists, on
- * demand -- nothing here is stored. A line carries the markers in its
+ * cue list's script text (ShowTree::CallingScript) and the production's
+ * cues, on demand -- nothing here is stored. A line carries the markers in its
  * margin (a cue's standby or GO, with its number, name and note, read from
  * the cue as it is now) and whether it is a heading: a Markdown "#" line,
  * or a line that is a song section's title or name under the production's
@@ -62,7 +62,8 @@ public:
         QList<Marker> markers;          //!< standby before GO
     };
 
-    static CallingScriptSheet build(Doc *doc, quint32 productionId);
+    /** Cue list @a listId's script (invalid: the production's main list's). */
+    static CallingScriptSheet build(Doc *doc, quint32 productionId, quint32 listId = 0xFFFFFFFF);
 
     const QString &title() const { return m_title; }
     const QList<Line> &lines() const { return m_lines; }

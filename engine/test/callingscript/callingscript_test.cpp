@@ -48,6 +48,35 @@ int offsetOf(const QString &needle)
 {
     return QString::fromLatin1(kScript).indexOf(needle);
 }
+
+/* A production saved and read back, and the XML it was saved as. */
+QPair<Production, QString> savedAndRead(const Production &p)
+{
+    QByteArray xml;
+    QBuffer buffer(&xml);
+    buffer.open(QIODevice::WriteOnly);
+    QXmlStreamWriter w(&buffer);
+    w.writeStartDocument();
+    saveXML(&w, p);
+    w.writeEndDocument();
+    QXmlStreamReader r(xml);
+    Production out;
+    while (!r.atEnd())
+        if (r.readNextStartElement() && loadXML(r, out))
+            break;
+    return qMakePair(out, QString::fromUtf8(xml));
+}
+
+/* A production read from @a xml. */
+Production readProduction(const QString &xml)
+{
+    QXmlStreamReader r(xml);
+    Production out;
+    while (!r.atEnd())
+        if (r.readNextStartElement() && loadXML(r, out))
+            break;
+    return out;
+}
 } // namespace
 
 void CallingScript_Test::init()
@@ -211,25 +240,10 @@ void CallingScript_Test::savedWithTheShowAbsentMeansNone()
     QVERIFY(st->anchorCue(m_prod, m_cues[2], offsetOf("Hold"), ShowTreeController::ScriptMark::Standby));
     QVERIFY(st->anchorCue(m_prod, m_cues[3], offsetOf("Hold")));
 
-    auto roundTrip = [](const Production &p) {
-        QByteArray xml;
-        QBuffer buffer(&xml);
-        buffer.open(QIODevice::WriteOnly);
-        QXmlStreamWriter w(&buffer);
-        w.writeStartDocument();
-        saveXML(&w, p);
-        w.writeEndDocument();
-        QXmlStreamReader r(xml);
-        Production out;
-        while (!r.atEnd())
-            if (r.readNextStartElement() && loadXML(r, out))
-                break;
-        return qMakePair(out, QString::fromUtf8(xml));
-    };
-
-    const auto saved = roundTrip(*st->production(m_prod));
+    const auto saved = savedAndRead(*st->production(m_prod));
     QVERIFY(saved.second.contains("<CallingScript"));
-    const CallingScript &s = saved.first.script;
+    // The one list is the main list: its script is the production's element.
+    const CallingScript &s = saved.first.list(m_list)->script;
     QCOMPARE(s.title, QString("act1.txt"));
     QCOMPARE(s.text, QString::fromLatin1(kScript));
     QCOMPARE(s.anchors.count(), 3);
@@ -239,15 +253,16 @@ void CallingScript_Test::savedWithTheShowAbsentMeansNone()
 
     // A deleted cue leaves nothing behind in the file.
     QVERIFY(st->removeCue(m_cues[3]));
-    const auto pruned = roundTrip(*st->production(m_prod));
-    QCOMPARE(pruned.first.script.anchors.count(), 2);
-    QVERIFY(pruned.first.script.anchor(m_cues[3]) == nullptr);
+    const auto pruned = savedAndRead(*st->production(m_prod));
+    QCOMPARE(pruned.first.list(m_list)->script.anchors.count(), 2);
+    QVERIFY(pruned.first.list(m_list)->script.anchor(m_cues[3]) == nullptr);
 
     // No script: no element, and one loads as none.
     QVERIFY(st->clearScript(m_prod));
-    const auto none = roundTrip(*st->production(m_prod));
+    const auto none = savedAndRead(*st->production(m_prod));
     QVERIFY(!none.second.contains("CallingScript"));
-    QVERIFY(none.first.script.isEmpty());
+    QVERIFY(none.first.list(m_list)->script.isEmpty());
+    QVERIFY(none.first.listlessScript.isEmpty());
 }
 
 void CallingScript_Test::headingsFromSectionsAndMarkdown()
@@ -293,6 +308,264 @@ void CallingScript_Test::pdfAndHtml()
     // A file that can't be written says so.
     QVERIFY(!sheet.writePdf(dir.filePath("no/such/dir/x.pdf"), "x", &error));
     QVERIFY(!error.isEmpty());
+}
+
+/****************************************************************************
+ * A script per cue list
+ ****************************************************************************/
+
+void CallingScript_Test::eachCueListHasAScriptOfItsOwn()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 band = st->addCueList(m_prod, "Band");
+    const quint32 b1 = st->addCue(band, -1, "Count-in");
+    QCOMPARE(st->scriptLists(m_prod), QList<quint32>({ m_list, band }));
+
+    // The band's script is its own; the main list's is untouched.
+    const QString chart = "Intro\nVerse\nChorus\n";
+    QVERIFY(st->setScriptText(m_prod, chart, "band.txt", band));
+    QCOMPARE(st->callingScript(m_prod, band).text, chart);
+    QCOMPARE(st->callingScript(m_prod, band).title, QString("band.txt"));
+    QCOMPARE(st->callingScript(m_prod).text, QString::fromLatin1(kScript));
+    QCOMPARE(st->callingScript(m_prod, m_list).text, QString::fromLatin1(kScript));
+
+    // A cue placed on one script is not on the other.
+    QVERIFY(st->anchorCue(m_prod, b1, chart.indexOf("Verse"), ShowTreeController::ScriptMark::Go, band));
+    QVERIFY(st->anchorCue(m_prod, m_cues[2], offsetOf("Scream out")));
+    QVERIFY(st->callingScript(m_prod, band).anchor(b1) != nullptr);
+    QVERIFY(st->callingScript(m_prod, band).anchor(m_cues[2]) == nullptr);
+    QVERIFY(st->callingScript(m_prod).anchor(b1) == nullptr);
+    const CallingScriptSheet bandSheet = CallingScriptSheet::build(m_doc, m_prod, band);
+    QCOMPARE(bandSheet.title(), QString("band.txt"));
+    QCOMPARE(bandSheet.lineOfCue(b1), 1);
+    QCOMPARE(bandSheet.markerCount(), 1);
+    QCOMPARE(CallingScriptSheet::build(m_doc, m_prod).lineOfCue(m_cues[2]), 2);
+    QCOMPARE(CallingScriptSheet::build(m_doc, m_prod).lineOfCue(b1), -1);
+
+    // Each edit is a step of its own; undo takes back the band's only.
+    QVERIFY(st->unanchorCue(m_prod, b1, ShowTreeController::ScriptMark::Go, true, band));
+    QVERIFY(st->callingScript(m_prod, band).anchors.isEmpty());
+    QVERIFY(st->undo());
+    QVERIFY(st->callingScript(m_prod, band).anchor(b1) != nullptr);
+    QVERIFY(st->clearScript(m_prod, band));
+    QVERIFY(st->callingScript(m_prod, band).isEmpty());
+    QCOMPARE(st->callingScript(m_prod).anchors.count(), 1);
+    QVERIFY(st->undo());
+    QCOMPARE(st->callingScript(m_prod, band).text, chart);
+
+    // The band list made the main list: each script stays with its list.
+    QVERIFY(st->setMainList(band));
+    QCOMPARE(st->scriptLists(m_prod), QList<quint32>({ band, m_list }));
+    QCOMPARE(st->callingScript(m_prod).text, chart);
+    QCOMPARE(st->callingScript(m_prod, m_list).text, QString::fromLatin1(kScript));
+
+    // Not a cue list of the production (another production's, none): nothing.
+    const quint32 other = st->addCueList(st->addProduction("Other"), "Elsewhere");
+    QVERIFY(!st->setScriptText(m_prod, "x", QString(), other));
+    QVERIFY(!st->anchorCue(m_prod, m_cues[0], 0, ShowTreeController::ScriptMark::Go, other));
+    QVERIFY(st->callingScript(m_prod, other).isEmpty());
+    QVERIFY(st->callingScript(m_prod, 99999).isEmpty());
+
+    // A deleted list takes its script; undo brings both back.
+    QVERIFY(st->removeCueList(m_list));
+    QCOMPARE(st->callingScript(m_prod).text, chart);
+    QVERIFY(st->undo());
+    QCOMPARE(st->callingScript(m_prod, m_list).text, QString::fromLatin1(kScript));
+}
+
+void CallingScript_Test::listScriptsAreSavedAndAnOldShowsIsTheMainLists()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 band = st->addCueList(m_prod, "Band");
+    const quint32 b1 = st->addCue(band, -1, "Count-in");
+    QVERIFY(st->anchorCue(m_prod, m_cues[0], offsetOf("Everybody scream")));
+    QVERIFY(st->setScriptText(m_prod, "Intro\nVerse\n", "band.txt", band));
+    QVERIFY(st->anchorCue(m_prod, b1, 6, ShowTreeController::ScriptMark::Standby, band));
+
+    const auto saved = savedAndRead(*st->production(m_prod));
+    const Production &p = saved.first;
+    QCOMPARE(p.list(m_list)->script.text, QString::fromLatin1(kScript));
+    QCOMPARE(p.list(m_list)->script.anchor(m_cues[0])->go, offsetOf("Everybody scream"));
+    QCOMPARE(p.list(band)->script.text, QString("Intro\nVerse\n"));
+    QCOMPARE(p.list(band)->script.title, QString("band.txt"));
+    QCOMPARE(p.list(band)->script.anchor(b1)->standby, 6);
+    QVERIFY(p.listlessScript.isEmpty());
+
+    // An older build reads the production's <CallingScript>: the main
+    // list's, before the lists; the band's is inside its <CueList>, which
+    // an older build skips.
+    const QString xml = saved.second;
+    QCOMPARE(xml.count("<CallingScript"), 2);
+    const int mainAt = xml.indexOf("<CallingScript");
+    QVERIFY(mainAt < xml.indexOf("<CueList"));
+    QVERIFY(xml.indexOf("act1.txt") > mainAt && xml.indexOf("act1.txt") < xml.indexOf("<CueList"));
+    const int bandList = xml.indexOf("Name=\"Band\"");
+    QVERIFY(bandList > 0);
+    QVERIFY(xml.indexOf("band.txt") > bandList);
+
+    // A show saved with one script per production (before 0.5.3): it is
+    // the main list's -- the one MainList= names, not just the first.
+    const QString old = QStringLiteral(
+        "<Production ID=\"7\" Name=\"Old\" MainList=\"9\">"
+        "<CallingScript Title=\"old.txt\"><Text>Line one\nLine two</Text><Anchor Cue=\"11\" Go=\"5\"/></CallingScript>"
+        "<CueList ID=\"8\" Name=\"Pit\" Mode=\"Tracking\"><Cue ID=\"10\" Name=\"A\"/></CueList>"
+        "<CueList ID=\"9\" Name=\"Main\" Mode=\"Tracking\"><Cue ID=\"11\" Name=\"B\"/></CueList>"
+        "</Production>");
+    const Production older = readProduction(old);
+    QCOMPARE(older.list(9)->script.title, QString("old.txt"));
+    QCOMPARE(older.list(9)->script.text, QString("Line one\nLine two"));
+    QCOMPARE(older.list(9)->script.anchor(11)->go, 5);
+    QVERIFY(older.list(8)->script.isEmpty());
+    QVERIFY(older.listlessScript.isEmpty());
+    // Saved again, it is still where an older build looks for it.
+    const auto again = savedAndRead(older);
+    QCOMPARE(again.second.count("<CallingScript"), 1);
+    QVERIFY(again.second.indexOf("<CallingScript") < again.second.indexOf("<CueList"));
+    QCOMPARE(again.first.list(9)->script.text, QString("Line one\nLine two"));
+}
+
+void CallingScript_Test::aProductionWithNoListKeepsItsScript()
+{
+    // An older show: a production with a script and no cue list yet.
+    const Production older = readProduction(QStringLiteral(
+        "<Production ID=\"7\" Name=\"Old\">"
+        "<CallingScript Title=\"old.txt\"><Text>Words</Text></CallingScript></Production>"));
+    QCOMPARE(older.listlessScript.text, QString("Words"));
+    QCOMPARE(older.scriptOf(invalidId())->text, QString("Words"));
+    const auto saved = savedAndRead(older);
+    QCOMPARE(saved.first.listlessScript.text, QString("Words"));
+
+    // The controller reads and edits it as the production's (main) script;
+    // a list added is the main list and has it, and its first edit moves it there.
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Plain");
+    QVERIFY(st->setScriptText(prod, "Words", "w.txt"));
+    QCOMPARE(st->callingScript(prod).text, QString("Words"));
+    QCOMPARE(st->production(prod)->listlessScript.text, QString("Words"));
+    const quint32 list = st->addCueList(prod, "Main");
+    QCOMPARE(st->callingScript(prod, list).text, QString("Words"));
+    const quint32 cue = st->addCue(list, -1, "One");
+    QVERIFY(st->anchorCue(prod, cue, 0, ShowTreeController::ScriptMark::Go, list));
+    QCOMPARE(st->production(prod)->list(list)->script.text, QString("Words"));
+    QVERIFY(st->production(prod)->listlessScript.isEmpty());
+    QVERIFY(st->callingScript(prod).anchor(cue) != nullptr);
+}
+
+void CallingScript_Test::aCopiedOrMergedListKeepsItsScript()
+{
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->anchorCue(m_prod, m_cues[1], offsetOf("Scream out")));
+    const quint32 band = st->addCueList(m_prod, "Band");
+    const quint32 b1 = st->addCue(band, -1, "Count-in");
+    QVERIFY(st->anchorCue(m_prod, b1, offsetOf("Hold")));          // a band cue on the main script
+
+    // Duplicated: the copy's script calls the copy's cues; another list's cue isn't on it.
+    const quint32 copy = st->duplicateCueList(m_list);
+    QVERIFY(copy != invalidId());
+    const CallingScript cs = st->callingScript(m_prod, copy);
+    QCOMPARE(cs.text, QString::fromLatin1(kScript));
+    QCOMPARE(cs.anchors.count(), 1);
+    const quint32 copied = cs.anchors.first().cue;
+    QVERIFY(copied != m_cues[1]);
+    QCOMPARE(st->cue(copied)->name, QString("Walk-in"));
+    QCOMPARE(cs.anchors.first().go, offsetOf("Scream out"));
+    // The original's script is as it was.
+    QCOMPARE(st->callingScript(m_prod).anchors.count(), 2);
+
+    // Merged: the first list's script; one with none takes the next one's.
+    QVERIFY(st->setScriptText(m_prod, "Intro\n", "band.txt", band));
+    ShowTree::MergeReport report;
+    QString why;
+    QVERIFY2(st->mergeLists(m_prod, { band, copy }, &report, &why), qPrintable(why));
+    QCOMPARE(st->callingScript(m_prod, band).text, QString("Intro\n"));
+    bool said = false;
+    for (const QString &n : report.notes)
+        said = said || n.contains("calling script");
+    QVERIFY(said);
+    QVERIFY(st->undo());
+    QVERIFY(st->clearScript(m_prod, band));
+    QVERIFY2(st->mergeLists(m_prod, { band, copy }, &report, &why), qPrintable(why));
+    QCOMPARE(st->callingScript(m_prod, band).text, QString::fromLatin1(kScript));
+}
+
+void CallingScript_Test::textPutInAtACueMovesItAlong()
+{
+    // "Hold the note": the cue is called on "Hold". A line typed in right
+    // there (the cursor at the start of the line) moves it down with its word.
+    QList<ScriptAnchor> anchors;
+    ScriptAnchor a;
+    a.cue = 1;
+    a.go = offsetOf("Hold");
+    a.standby = offsetOf("Scream out");
+    anchors << a;
+    const QString before = QString::fromLatin1(kScript);
+    QString after = before;
+    after.insert(offsetOf("Hold"), "Breathe\n");
+    QList<ScriptAnchor> moved = ShowTreeController::anchorsAfterEdit(anchors, before, after);
+    QCOMPARE(moved.first().go, after.indexOf("Hold"));
+    QCOMPARE(moved.first().standby, offsetOf("Scream out"));          // before the change: stays
+
+    // The words a cue is on replaced: it goes to the start of the change.
+    after = before;
+    after.replace("Hold the note", "Let it ring");
+    moved = ShowTreeController::anchorsAfterEdit(anchors, before, after);
+    QCOMPARE(moved.first().go, offsetOf("Hold"));
+    // Nothing changed: nothing moves.
+    moved = ShowTreeController::anchorsAfterEdit(anchors, before, before);
+    QCOMPARE(moved.first().go, a.go);
+
+    // The controller moves them the same way.
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->anchorCue(m_prod, m_cues[3], offsetOf("Hold")));
+    after = before;
+    after.insert(offsetOf("Hold"), "Breathe\n");
+    QVERIFY(st->setScriptText(m_prod, after));
+    QCOMPARE(CallingScriptSheet::build(m_doc, m_prod).lineOfCue(m_cues[3]), 5);
+}
+
+void CallingScript_Test::typedPlacesAreKeptOnDone()
+{
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->anchorCue(m_prod, m_cues[1], offsetOf("Scream out")));
+    QVERIFY(st->anchorCue(m_prod, m_cues[3], offsetOf("Hold"), ShowTreeController::ScriptMark::Standby));
+    const QString before = QString::fromLatin1(kScript);
+
+    // Two edits, one above and one below the cue on "Scream out": as one
+    // change the cue would go to the top; typed edit by edit, it stays on
+    // its words.
+    QString after = before;
+    after.insert(offsetOf("Hold"), "Breathe\n");
+    QList<ScriptAnchor> typed = ShowTreeController::anchorsAfterEdit(st->callingScript(m_prod).anchors, before, after);
+    QString twice = after;
+    twice.insert(0, "Act One\n");
+    typed = ShowTreeController::anchorsAfterEdit(typed, after, twice);
+
+    const int steps = int(st->undoSteps().count());
+    QVERIFY(st->setScriptTextWithAnchors(m_prod, twice, typed));
+    QCOMPARE(int(st->undoSteps().count()), steps + 1);
+    QCOMPARE(st->undoText(), QString("Calling script"));
+    const CallingScriptSheet sheet = CallingScriptSheet::build(m_doc, m_prod);
+    QCOMPARE(sheet.lines().at(3).text, QString("Scream out loud"));
+    QCOMPARE(sheet.lineOfCue(m_cues[1]), 3);
+    QCOMPARE(sheet.lines().at(6).text, QString("Hold the note"));
+    QCOMPARE(sheet.lineOfCue(m_cues[3], false), 6);
+    QCOMPARE(st->callingScript(m_prod).title, QString("act1.txt"));     // the title stays
+
+    // Nothing typed, nothing moved: no step.
+    QVERIFY(!st->setScriptTextWithAnchors(m_prod, twice, st->callingScript(m_prod).anchors));
+    QCOMPARE(int(st->undoSteps().count()), steps + 1);
+    // A cue not in the typed list moves as a saved edit moves it; one
+    // can't be placed anew by it.
+    QList<ScriptAnchor> oneOnly;
+    ScriptAnchor extra;
+    extra.cue = m_cues[0];
+    extra.go = 0;
+    oneOnly << extra;
+    QVERIFY(st->setScriptTextWithAnchors(m_prod, QString("Prologue\n") + twice, oneOnly));
+    QVERIFY(st->callingScript(m_prod).anchor(m_cues[0]) == nullptr);
+    QCOMPARE(CallingScriptSheet::build(m_doc, m_prod).lineOfCue(m_cues[1]), 4);
+    QVERIFY(st->undo());
+    QCOMPARE(CallingScriptSheet::build(m_doc, m_prod).lineOfCue(m_cues[1]), 3);
 }
 
 /****************************************************************************

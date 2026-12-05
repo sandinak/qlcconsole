@@ -334,6 +334,64 @@ const CueList *Production::list(quint32 lid) const
     return nullptr;
 }
 
+quint32 Production::mainCueList() const
+{
+    quint32 first = invalidId();
+    for (const CueList &l : lists)
+    {
+        if (l.looks || l.isSubCues())
+            continue;
+        if (l.id == mainList)
+            return l.id;
+        if (first == invalidId())
+            first = l.id;
+    }
+    return first;
+}
+
+const CallingScript *Production::scriptOf(quint32 listId) const
+{
+    const quint32 main = mainCueList();
+    const quint32 id = listId == invalidId() ? main : listId;
+    if (id == invalidId())
+        return listId == invalidId() ? &listlessScript : nullptr;
+    const CueList *l = list(id);
+    if (l == nullptr || l->looks || l->isSubCues())
+        return nullptr;
+    // The script of an older show's production that had no list yet: the
+    // main list's until the main list has one of its own.
+    if (id == main && l->script.isEmpty() && !listlessScript.isEmpty())
+        return &listlessScript;
+    return &l->script;
+}
+
+CallingScript *Production::scriptOf(quint32 listId)
+{
+    const quint32 main = mainCueList();
+    const quint32 id = listId == invalidId() ? main : listId;
+    if (id == invalidId())
+        return listId == invalidId() ? &listlessScript : nullptr;
+    CueList *l = list(id);
+    if (l == nullptr || l->looks || l->isSubCues())
+        return nullptr;
+    if (id == main && l->script.isEmpty() && !listlessScript.isEmpty())
+    {
+        l->script = listlessScript;
+        listlessScript = CallingScript();
+    }
+    return &l->script;
+}
+
+bool Production::onScript(quint32 cueId) const
+{
+    if (listlessScript.anchor(cueId) != nullptr)
+        return true;
+    for (const CueList &l : lists)
+        if (l.script.anchor(cueId) != nullptr)
+            return true;
+    return false;
+}
+
 /****************************************************************************
  * Resolution
  ****************************************************************************/
@@ -1490,6 +1548,64 @@ const ScriptAnchor *CallingScript::anchor(quint32 cue) const
     return nullptr;
 }
 
+/* A calling script as <CallingScript>: its anchors of cues still in the
+   production only (a deleted cue leaves no anchor behind). Nothing when
+   it is empty. */
+static void saveScript(QXmlStreamWriter *doc, const CallingScript &script, const Production &production)
+{
+    if (script.isEmpty())
+        return;
+    doc->writeStartElement(QStringLiteral("CallingScript"));
+    doc->writeAttribute(QStringLiteral("Title"), script.title);
+    doc->writeTextElement(QStringLiteral("Text"), script.text);
+    for (const ScriptAnchor &an : script.anchors)
+    {
+        bool there = false;
+        for (const CueList &l : production.lists)
+            there = there || l.indexOf(an.cue) >= 0;
+        if (!there)
+            continue;
+        doc->writeStartElement(QStringLiteral("Anchor"));
+        writeId(doc, QStringLiteral("Cue"), an.cue);
+        if (an.go >= 0)
+            doc->writeAttribute(QStringLiteral("Go"), QString::number(an.go));
+        if (an.standby >= 0)
+            doc->writeAttribute(QStringLiteral("Standby"), QString::number(an.standby));
+        doc->writeEndElement();
+    }
+    doc->writeEndElement();
+}
+
+/* The <CallingScript> @a root is on, read to its end. */
+static CallingScript loadScript(QXmlStreamReader &root)
+{
+    CallingScript script;
+    script.title = root.attributes().value(QStringLiteral("Title")).toString();
+    while (root.readNextStartElement())
+    {
+        if (root.name() == QLatin1String("Text"))
+        {
+            script.text = root.readElementText();
+            continue;
+        }
+        if (root.name() == QLatin1String("Anchor"))
+        {
+            const QXmlStreamAttributes aa = root.attributes();
+            ScriptAnchor an;
+            an.cue = readId(aa, QStringLiteral("Cue"));
+            an.go = aa.value(QStringLiteral("Go")).toString().toInt();
+            an.standby = aa.hasAttribute(QStringLiteral("Standby"))
+                         ? aa.value(QStringLiteral("Standby")).toString().toInt() : -1;
+            if (!aa.hasAttribute(QStringLiteral("Go")))
+                an.go = -1;
+            if (an.cue != invalidId() && (an.go >= 0 || an.standby >= 0))
+                script.anchors << an;
+        }
+        root.skipCurrentElement();
+    }
+    return script;
+}
+
 void saveXML(QXmlStreamWriter *doc, const Production &production)
 {
     doc->writeStartElement(KXMLShowTreeProduction);
@@ -1517,30 +1633,13 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
         doc->writeEndElement();
     }
 
-    // The calling script (0.5): an older build skips the element. A cue
-    // that is gone leaves no anchor behind.
-    if (!production.script.isEmpty())
-    {
-        doc->writeStartElement(QStringLiteral("CallingScript"));
-        doc->writeAttribute(QStringLiteral("Title"), production.script.title);
-        doc->writeTextElement(QStringLiteral("Text"), production.script.text);
-        for (const ScriptAnchor &an : production.script.anchors)
-        {
-            bool there = false;
-            for (const CueList &l : production.lists)
-                there = there || l.indexOf(an.cue) >= 0;
-            if (!there)
-                continue;
-            doc->writeStartElement(QStringLiteral("Anchor"));
-            writeId(doc, QStringLiteral("Cue"), an.cue);
-            if (an.go >= 0)
-                doc->writeAttribute(QStringLiteral("Go"), QString::number(an.go));
-            if (an.standby >= 0)
-                doc->writeAttribute(QStringLiteral("Standby"), QString::number(an.standby));
-            doc->writeEndElement();
-        }
-        doc->writeEndElement();
-    }
+    // The calling script (0.5): an older build skips the element. The main
+    // list's is the production's, as it was when a production had one
+    // script, so an older build still reads it; the other lists' go inside
+    // their <CueList> (an older build skips them).
+    const quint32 mainId = production.mainCueList();
+    if (const CallingScript *mainScript = production.scriptOf(invalidId()))
+        saveScript(doc, *mainScript, production);
 
     for (const CueList &list : production.lists)
     {
@@ -1605,6 +1704,9 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
             doc->writeAttribute(QStringLiteral("Path"), f);
             doc->writeEndElement();
         }
+        // A cue list's own calling script; the main list's is the production's.
+        if (!list.looks && !list.isSubCues() && list.id != mainId)
+            saveScript(doc, list.script, production);
 
         for (const Cue &cue : list.cues)
         {
@@ -1800,29 +1902,9 @@ bool loadXML(QXmlStreamReader &root, Production &production)
         }
         if (root.name() == QLatin1String("CallingScript"))
         {
-            production.script.title = root.attributes().value(QStringLiteral("Title")).toString();
-            while (root.readNextStartElement())
-            {
-                if (root.name() == QLatin1String("Text"))
-                {
-                    production.script.text = root.readElementText();
-                    continue;
-                }
-                if (root.name() == QLatin1String("Anchor"))
-                {
-                    const QXmlStreamAttributes aa = root.attributes();
-                    ScriptAnchor an;
-                    an.cue = readId(aa, QStringLiteral("Cue"));
-                    an.go = aa.value(QStringLiteral("Go")).toString().toInt();
-                    an.standby = aa.hasAttribute(QStringLiteral("Standby"))
-                                 ? aa.value(QStringLiteral("Standby")).toString().toInt() : -1;
-                    if (!aa.hasAttribute(QStringLiteral("Go")))
-                        an.go = -1;
-                    if (an.cue != invalidId() && (an.go >= 0 || an.standby >= 0))
-                        production.script.anchors << an;
-                }
-                root.skipCurrentElement();
-            }
+            // The main list's (once the production's one script): given to
+            // it when the lists are read.
+            production.listlessScript = loadScript(root);
             continue;
         }
         const bool looks = root.name() == KXMLShowTreeLooks;
@@ -1892,6 +1974,11 @@ bool loadXML(QXmlStreamReader &root, Production &production)
                 if (!h.key.isEmpty() || h.cue != invalidId())
                     list.sections << h;
                 root.skipCurrentElement();
+                continue;
+            }
+            if (!looks && !subs && root.name() == QLatin1String("CallingScript"))
+            {
+                list.script = loadScript(root);
                 continue;
             }
             if (!looks && !subs && root.name() == QLatin1String("Original"))
@@ -1984,6 +2071,14 @@ bool loadXML(QXmlStreamReader &root, Production &production)
             list.cues << cue;
         }
         production.lists << list;
+    }
+    // The production's <CallingScript> is its main list's (an older show's
+    // one script; a production with no cue list keeps it till it has one).
+    CueList *mainOne = production.list(production.mainCueList());
+    if (mainOne != nullptr && mainOne->script.isEmpty() && !production.listlessScript.isEmpty())
+    {
+        mainOne->script = production.listlessScript;
+        production.listlessScript = CallingScript();
     }
     return true;
 }

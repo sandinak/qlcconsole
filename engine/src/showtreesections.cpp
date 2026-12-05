@@ -558,6 +558,30 @@ bool ShowTree::mergeLists(Production &production, const QList<quint32> &listIds,
     if (!production.name.isEmpty())
         merged.name = production.name;
 
+    // One calling script: the first list's, else the first other list's
+    // that has one; one left over is said (undo brings it back).
+    const Production &cp = production;
+    bool tookListless = false;
+    merged.script = CallingScript();
+    for (const CueList *l : lists)
+    {
+        const CallingScript *ls = cp.scriptOf(l->id);
+        if (ls == nullptr || ls->isEmpty())
+            continue;
+        if (merged.script.isEmpty())
+        {
+            merged.script = *ls;
+            tookListless = ls == &cp.listlessScript;
+        }
+        else
+        {
+            r.notes << QCoreApplication::translate("ShowTree", "%1's calling script was not kept: the merged list "
+                                                               "has one script (Undo brings it back).").arg(l->name);
+        }
+    }
+    if (tookListless)
+        production.listlessScript = CallingScript();
+
     // Check: every cue plays as it did.
     QStringList differ;
     const QList<ResolvedCue> after = resolve(merged);

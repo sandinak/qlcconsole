@@ -51,12 +51,7 @@ QList<quint32> ShowTreeController::playableLists(quint32 productionId) const
 quint32 ShowTreeController::mainList(quint32 productionId) const
 {
     const Production *p = production(productionId);
-    if (p == nullptr)
-        return invalidId();
-    const QList<quint32> lists = playableLists(productionId);
-    if (lists.contains(p->mainList))
-        return p->mainList;
-    return lists.isEmpty() ? invalidId() : lists.first();
+    return p == nullptr ? invalidId() : p->mainCueList();
 }
 
 quint32 ShowTreeController::productionOfChaser(quint32 chaserId, quint32 *listId) const
@@ -264,6 +259,16 @@ CueList copyOfList(const CueList &src, const CopyMap &map, const std::function<q
     for (SectionHead &h : l.sections)
         if (h.cue != invalidId())
             h.cue = mapped(map.cues, h.cue);
+    // Its calling script calls the copies; a cue that wasn't copied with it
+    // isn't called on the copy's script.
+    QList<ScriptAnchor> anchors;
+    for (ScriptAnchor a : l.script.anchors)
+        if (map.cues.contains(a.cue))
+        {
+            a.cue = map.cues.value(a.cue);
+            anchors << a;
+        }
+    l.script.anchors = anchors;
     for (Cue &c : l.cues)
     {
         c.id = mapped(map.cues, c.id);
@@ -355,7 +360,7 @@ quint32 ShowTreeController::pasteProduction(quint32 productionId)
             if (ok)
                 r.id = QLatin1Char('#') + QString::number(mapped(map.cues, cue));
         }
-    for (ScriptAnchor &a : p.script.anchors)
+    for (ScriptAnchor &a : p.listlessScript.anchors)
         a.cue = mapped(map.cues, a.cue);
     const quint32 id = p.id;
     const bool ok = edit(tr("Duplicate production"), [&](QList<Production> &ps) {
