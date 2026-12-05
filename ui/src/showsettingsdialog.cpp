@@ -394,9 +394,36 @@ bool ShowSettingsDialog::applyAll()
                 lastRefusal() = why;
             return false;
         }
+        /* The hazard types (H3) are checked before anything is applied, so
+           a refused row never leaves the spotters applied without them. */
+        if (k != nullptr && m_hazards->typesChanged())
+        {
+            why = m_hazards->typesProblem();
+            if (why.isEmpty() && m_hazards->typesGeneration() != k->hazardTypesGeneration())
+                why = tr("The show's hazard types changed since this was opened: open it again.");
+            if (!why.isEmpty())
+            {
+                m_tabs->setCurrentIndex(1);
+                if (!s_testMode)
+                    QMessageBox::warning(this, tr("Show Settings"), why);
+                else
+                    lastRefusal() = why;
+                return false;
+            }
+        }
         if (m_newPinHash != op->pinHash() && !m_newPinHash.isEmpty())
             op->setPinHash(m_newPinHash);
         if (k != nullptr && !k->setSpotterPlan(m_hazards->plan(), &why))
+        {
+            m_tabs->setCurrentIndex(1);
+            if (!s_testMode)
+                QMessageBox::warning(this, tr("Show Settings"), why);
+            else
+                lastRefusal() = why;
+            return false;
+        }
+        if (k != nullptr && m_hazards->typesChanged()
+            && !k->setHazardTypes(m_hazards->types(), m_hazards->typesGeneration(), &why))
         {
             m_tabs->setCurrentIndex(1);
             if (!s_testMode)

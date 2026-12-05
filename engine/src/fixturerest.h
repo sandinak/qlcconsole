@@ -54,10 +54,17 @@ namespace FixtureRest
     QLC_ENGINE_EXPORT bool holdsPosition(const QLCChannel *ch);
 
     /** What @p fx behaves as (Fixture::Behaviour, board Q350/Q351): the
-     *  LD's word for it (Fixture::behaviourSetting()), else the guess.
+     *  LD's word for the unit (Fixture::behaviourSetting()), else
+     *  defaultBehaviour() -- its type's row in the show, else the guess.
      *  Read when the rig changes, a stop comes or a cue is picked, never
      *  per frame (the OutputRuleKeeper keeps what it needs). */
     QLC_ENGINE_EXPORT Fixture::Behaviour behaviour(const Fixture *fx);
+
+    /** What @p fx behaves as when its unit says nothing (hazard workflow
+     *  H3, board Q407 C): the show's row for its type
+     *  (OutputRuleKeeper::hazardTypeOf()), else the definition's default
+     *  (guessBehaviour()). What Fixture Properties' "Auto" shows. */
+    QLC_ENGINE_EXPORT Fixture::Behaviour defaultBehaviour(const Fixture *fx);
 
     /** What @p fx behaves as when nobody has said, from its definition
      *  and its plot symbol: a curtain (Scenery::isCurtainFixture()), the

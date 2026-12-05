@@ -36,6 +36,7 @@
 #include <QTimer>
 
 #include "showreviewpanel.h"
+#include "outputrulekeeper.h"
 #include "deskrecord.h"
 #include "showtreecontroller.h"
 #include "preshowcheck.h"
@@ -1317,6 +1318,36 @@ OneFix movedToFree(Doc *doc, const ReviewFinding &f, QSet<quint32> *moved)
     return r;
 }
 
+/* FIX-23 Confirm (hazard workflow H3, board Q407 C): the guessed hazard's
+   type gets its row in the show, made from what it is now; undone, the row
+   goes (its units are then guessed again, still the hazards they were). */
+OneFix confirmedType(Doc *doc, const ReviewFinding &f, QSet<QString> *done)
+{
+    OneFix r;
+    OutputRuleKeeper *k = doc->outputRuleKeeper();
+    const Fixture *fx = f.jumpData.size() == 1 ? doc->fixture(f.jumpData.first().toUInt()) : nullptr;
+    const QString key = OutputRuleKeeper::typeKeyOf(fx);
+    if (k == nullptr || key.isEmpty())
+        return r;
+    if (done->contains(key) || k->hazardTypeOf(fx))
+        return r;           // another unit of the type confirmed it already
+    QString said;
+    if (!k->confirmHazardType(fx, &said))
+    {
+        r.said = said;
+        return r;
+    }
+    done->insert(key);
+    r.ok = true;
+    r.said = said;
+    QPointer<Doc> d(doc);
+    r.undo = [d, key]() {
+        if (!d.isNull() && d->outputRuleKeeper() != nullptr)
+            d->outputRuleKeeper()->removeHazardType(key);
+    };
+    return r;
+}
+
 } // namespace
 
 bool ShowReviewPanel::undoLast()
@@ -1347,11 +1378,14 @@ int ShowReviewPanel::applyOneClick(const QList<ReviewFinding> &findings)
     QList<std::function<void()>> undos;
     int fixed = 0;
     QSet<quint32> movedIds;
+    QSet<QString> confirmedTypes;
     for (const ReviewFinding &f : findings)
     {
         OneFix r;
         if (f.check == QLatin1String("PAT-01") || f.check == QLatin1String("PAT-02"))
             r = movedToFree(m_doc, f, &movedIds);
+        else if (f.check == QLatin1String("FIX-23"))
+            r = confirmedType(m_doc, f, &confirmedTypes);
         if (!r.said.isEmpty())
             said << r.said;
         if (!r.ok)

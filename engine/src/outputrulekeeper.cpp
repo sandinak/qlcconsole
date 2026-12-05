@@ -33,6 +33,7 @@
 #include "fixturerest.h"
 #include "qlcchannel.h"
 #include "qlcfixturedef.h"
+#include "qlcfixturemode.h"
 #include "universe.h"
 #include "function.h"
 #include "mastertimer.h"
@@ -59,6 +60,7 @@
 #include "functionparent.h"
 #include <QDateTime>
 #include <climits>
+#include <cmath>
 
 
 #define KXMLQLCOutputRuleOnAtOpen QStringLiteral("OnAtOpen")
@@ -150,6 +152,13 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         m_onAtOpenWhen = defaultOnAtOpenWhen();
         // Another show's spotters are its own (board Q403 A, H1).
         m_plan = SpotterPlan();
+        // And its hazard types (H3).
+        {
+            QMutexLocker types(&m_typeMutex);
+            m_types.clear();
+            m_typeOrder.clear();
+        }
+        ++m_typesGen;
         m_rotationUnsaved = false;
         m_plan.generation = ++m_planGen;
         assignHolds();
@@ -420,7 +429,9 @@ void OutputRuleKeeper::saveXML(QXmlStreamWriter *doc) const
     std::sort(listed.begin(), listed.end());
     // Only when it differs from a new show's: shows that never touched it
     // save as they always did.
-    if (m_onAtOpenWhen == defaultOnAtOpenWhen() && listed.isEmpty() && m_plan.people.isEmpty() && !m_plan.phones)
+    const QList<HazardType> types = hazardTypes();
+    if (m_onAtOpenWhen == defaultOnAtOpenWhen() && listed.isEmpty() && m_plan.people.isEmpty() && !m_plan.phones
+        && types.isEmpty())
         return;
     doc->writeStartElement(KXMLQLCOutputRuleSettings);
     if (m_onAtOpenWhen != defaultOnAtOpenWhen())
@@ -488,6 +499,28 @@ void OutputRuleKeeper::saveXML(QXmlStreamWriter *doc) const
         doc->writeAttribute(QStringLiteral("Name"), name);
         doc->writeEndElement();
     }
+    /* H3: the hazard types' rows (an older build skips them; a show whose
+       rows make it stricter than such a build would be is kept from it by
+       olderBuildsMustNotOpen()). The clearance in millimetres, written as
+       a plain number whatever the units the show is shown in. */
+    for (const HazardType &t : types)
+    {
+        doc->writeStartElement(QStringLiteral("HazardType"));
+        doc->writeAttribute(QStringLiteral("Manufacturer"), t.manufacturer);
+        doc->writeAttribute(QStringLiteral("Model"), t.model);
+        doc->writeAttribute(QStringLiteral("Mode"), t.mode);
+        doc->writeAttribute(QStringLiteral("Kind"), t.kind == int(Fixture::HazardRunningBehaviour)
+                                                        ? QStringLiteral("Running") : QStringLiteral("Burst"));
+        if (t.limitMs > 0)
+            doc->writeAttribute(QStringLiteral("LimitMs"), QString::number(t.limitMs));
+        if (t.clearanceMm > 0.0)
+            doc->writeAttribute(QStringLiteral("ClearanceMm"), QString::number(t.clearanceMm, 'f', 1));
+        if (t.needsLso)
+            doc->writeAttribute(QStringLiteral("Lso"), QStringLiteral("1"));
+        if (!t.notes.isEmpty())
+            doc->writeCharacters(t.notes);
+        doc->writeEndElement();
+    }
     doc->writeEndElement();
 }
 
@@ -497,8 +530,37 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
     QHash<quint32, QString> legacy;
     SpotterPlan plan;
     bool listsH1 = false;
+    QList<HazardType> types;
     while (root.readNextStartElement())
     {
+        if (root.name() == QLatin1String("HazardType"))
+        {
+            /* H3: a type's row. A value that cannot be read is never taken
+               as a lower one: a kind unknown is a Burst (the stricter), a
+               limit unreadable or out of range none (the cue's own), one
+               too short the shortest, a clearance unreadable not said
+               (Show Review then lists the type without one). */
+            const QXmlStreamAttributes a = root.attributes();
+            HazardType t;
+            t.manufacturer = a.value(QStringLiteral("Manufacturer")).toString();
+            t.model = a.value(QStringLiteral("Model")).toString();
+            t.mode = a.value(QStringLiteral("Mode")).toString();
+            t.kind = a.value(QStringLiteral("Kind")).toString() == QLatin1String("Running")
+                         ? int(Fixture::HazardRunningBehaviour) : int(Fixture::HazardBurstBehaviour);
+            bool ok = false;
+            const uint limit = a.value(QStringLiteral("LimitMs")).toUInt(&ok);
+            t.limitMs = !ok || limit == 0 ? 0 : qBound(kTypeLimitMinMs, limit, kTypeLimitMaxMs);
+            const double mm = a.value(QStringLiteral("ClearanceMm")).toDouble(&ok);
+            t.clearanceMm = ok && std::isfinite(mm) && mm > 0.0 && mm <= kTypeClearanceMaxMm ? mm : 0.0;
+            t.needsLso = a.value(QStringLiteral("Lso")).toString() == QLatin1String("1");
+            t.notes = root.readElementText(QXmlStreamReader::SkipChildElements).trimmed();
+            bool dup = false;
+            for (const HazardType &o : std::as_const(types))
+                dup = dup || o.key() == t.key();
+            if (!t.model.isEmpty() && !dup)
+                types << t;
+            continue;
+        }
         if (root.name() == QLatin1String("Spotters"))
         {
             listsH1 = true;
@@ -649,6 +711,8 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
     m_plan = plan;
     m_plan.generation = ++m_planGen;
     assignHolds();
+    // H3: the type rows, as saved (every show opens disarmed anyway).
+    applyTypes(types, false);
     // The hazards read with their holds when laid.
     scheduleRebuild();
 }
@@ -1288,6 +1352,14 @@ OutputRuleKeeper::Hazard OutputRuleKeeper::hazardOf(const Fixture *fx) const
         h.holds |= 1u << holdOfSpotter(s);
     if (h.holds == 0)
         h.holds = 1u << kNeverHold;
+    /* H3: a Running hazard whose type needs a laser safety officer and
+       whose list has nobody but the Board operator never fires: the hold
+       nobody has is added to its holds, so no arm alone lets it on. */
+    if (!h.burst && lacksLso(fx))
+        h.holds |= 1u << kNeverHold;
+    HazardType t;
+    if (h.burst && hazardTypeOf(fx, &t))
+        h.typeLimitMs = t.limitMs;
     h.name = fx->name();
     return h;
 }
@@ -1333,7 +1405,8 @@ void OutputRuleKeeper::layHazards()
             const Hazard was = m_hazards.value(it.key());
             changed = was.burst != it.value().burst || was.channels != it.value().channels
                       || was.parked != it.value().parked || was.base != it.value().base
-                      || was.name != it.value().name || was.holds != it.value().holds;
+                      || was.name != it.value().name || was.holds != it.value().holds
+                      || was.typeLimitMs != it.value().typeLimitMs;
         }
         m_hazards = hazards;
         m_hazardOrder = order;
@@ -2130,9 +2203,233 @@ bool OutputRuleKeeper::olderBuildsMustNotOpen(const Fixture *fx, const QList<qui
         return false;
     if (kEveryHazardKeepsOlderBuildsOut)
         return true;
+    /* H3: a type row that makes this build stricter with it than an older
+       one, which reads no rows, would be. */
+    if (typeKeepsOlderBuildsOut(fx))
+        return true;
     /* Board Q421 B: any hazard, Burst or Running, whose list is not the
        Board operator alone -- a phone, a mixed list, nobody. */
     return list != QList<quint32>({ kBoardOperator });
+}
+
+/****************************************************************************
+ * Hazard types (hazard workflow H3, board Q407 C)
+ ****************************************************************************/
+
+QString OutputRuleKeeper::typeKey(const QString &manufacturer, const QString &model, const QString &mode)
+{
+    return manufacturer + QChar(0x1f) + model + QChar(0x1f) + mode;
+}
+
+QString OutputRuleKeeper::typeKeyOf(const Fixture *fx)
+{
+    if (fx == nullptr || fx->fixtureDef() == nullptr || fx->fixtureMode() == nullptr)
+        return QString();
+    // A generic definition says nothing of what it feeds: no type.
+    if (fx->fixtureDef()->manufacturer() == KXMLFixtureGeneric || fx->fixtureDef()->model().isEmpty())
+        return QString();
+    return typeKey(fx->fixtureDef()->manufacturer(), fx->fixtureDef()->model(), fx->fixtureMode()->name());
+}
+
+QString OutputRuleKeeper::typeName(const HazardType &t)
+{
+    const QString name = QStringLiteral("%1 %2").arg(t.manufacturer, t.model).simplified();
+    return t.mode.isEmpty() ? name : tr("%1 (%2)").arg(name, t.mode);
+}
+
+OutputRuleKeeper::HazardType OutputRuleKeeper::newTypeFor(const Fixture *fx)
+{
+    HazardType t;
+    if (fx == nullptr || fx->fixtureDef() == nullptr || fx->fixtureMode() == nullptr)
+        return t;
+    t.manufacturer = fx->fixtureDef()->manufacturer();
+    t.model = fx->fixtureDef()->model();
+    t.mode = fx->fixtureMode()->name();
+    // What the type is now taken for: the unit's default, else the kind it would be.
+    const Fixture::Behaviour b = FixtureRest::defaultBehaviour(fx);
+    t.kind = Fixture::isHazardBehaviour(int(b)) ? int(b) : int(FixtureRest::guessHazardKind(fx));
+    // A laser that can hurt an eye: its LSO (Q-HW6), the stricter default.
+    t.needsLso = t.kind == int(Fixture::HazardRunningBehaviour)
+                 && QLCPhysical::isHazardousLaserClass(FixtureRest::laserClass(fx));
+    return t;
+}
+
+QList<OutputRuleKeeper::HazardType> OutputRuleKeeper::hazardTypes() const
+{
+    QMutexLocker locker(&m_typeMutex);
+    QList<HazardType> out;
+    for (const QString &k : m_typeOrder)
+        out << m_types.value(k);
+    return out;
+}
+
+bool OutputRuleKeeper::hazardTypeOf(const Fixture *fx, HazardType *out) const
+{
+    const QString key = typeKeyOf(fx);
+    if (key.isEmpty())
+        return false;
+    QMutexLocker locker(&m_typeMutex);
+    const auto it = m_types.constFind(key);
+    if (it == m_types.constEnd())
+        return false;
+    if (out != nullptr)
+        *out = it.value();
+    return true;
+}
+
+bool OutputRuleKeeper::lacksLso(const Fixture *fx) const
+{
+    HazardType t;
+    if (fx == nullptr || !hazardTypeOf(fx, &t) || !t.needsLso
+        || FixtureRest::behaviour(fx) != Fixture::HazardRunningBehaviour)
+        return false;
+    for (quint32 s : m_plan.listOf(fx->id()))
+        if (s != kBoardOperator)
+            return false;
+    return true;
+}
+
+bool OutputRuleKeeper::typeKeepsOlderBuildsOut(const Fixture *fx) const
+{
+    HazardType t;
+    if (fx == nullptr || !hazardTypeOf(fx, &t))
+        return false;
+    const Fixture::Behaviour now = FixtureRest::behaviour(fx);
+    if (!Fixture::isHazardBehaviour(int(now)))
+        return false;
+    // What a build that reads no rows takes it for: the unit's own, else the guess.
+    const Fixture::Behaviour older = fx->behaviourOverridden() ? Fixture::Behaviour(fx->behaviourSetting())
+                                                               : FixtureRest::guessBehaviour(fx);
+    if (!Fixture::isHazardBehaviour(int(older)))
+        return true;            // a light there: Locate, an edit, a preview could fire it
+    if (now == Fixture::HazardBurstBehaviour && older == Fixture::HazardRunningBehaviour)
+        return true;            // armed until the Kill there, not held
+    if (now == Fixture::HazardRunningBehaviour && t.needsLso)
+        return true;            // armed by the desk alone there
+    if (now == Fixture::HazardBurstBehaviour && t.limitMs > 0)
+        return true;            // out for the cue's limit alone there
+    return false;
+}
+
+void OutputRuleKeeper::applyTypes(const QList<HazardType> &types, bool disarm)
+{
+    if (disarm)
+    {
+        /* What fires how changed: nothing a hold or an arm let out stays
+           out, and a hold still down counts only once let go of. */
+        disarmHazards(tr("the hazard types changed"));
+        for (int i = 1; i < kHolds; ++i)
+        {
+            m_holds[i].lease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+            m_holds[i].armLease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+        }
+    }
+    {
+        QMutexLocker locker(&m_typeMutex);
+        m_types.clear();
+        m_typeOrder.clear();
+        for (const HazardType &t : types)
+        {
+            m_types.insert(t.key(), t);
+            m_typeOrder << t.key();
+        }
+    }
+    ++m_typesGen;
+    if (m_doc->loadStatus() == Doc::Loading)
+        return;                 // laid once the show is in (Doc::loaded)
+    layHazards();
+    emitHazardsChanged();
+}
+
+QString OutputRuleKeeper::hazardTypesProblem(const QList<HazardType> &types)
+{
+    QSet<QString> keys;
+    for (const HazardType &t : types)
+    {
+        const QString name = typeName(t);
+        if (t.model.isEmpty() || t.manufacturer == KXMLFixtureGeneric)
+            return tr("%1 is not a fixture type a row can be made for.").arg(name);
+        if (keys.contains(t.key()))
+            return tr("%1 has two rows.").arg(name);
+        if (!Fixture::isHazardBehaviour(t.kind))
+            return tr("%1: a hazard type is a Burst or a Running hazard. A type that is no hazard has no "
+                      "row.").arg(name);
+        if (t.limitMs != 0 && (t.limitMs < kTypeLimitMinMs || t.limitMs > kTypeLimitMaxMs))
+            return tr("%1: its Burst limit is out of range.").arg(name);
+        if (!std::isfinite(t.clearanceMm) || t.clearanceMm < 0.0 || t.clearanceMm > kTypeClearanceMaxMm)
+            return tr("%1: its clearance is out of range.").arg(name);
+        keys.insert(t.key());
+    }
+    return QString();
+}
+
+bool OutputRuleKeeper::setHazardTypes(const QList<HazardType> &types, quint64 generation, QString *why)
+{
+    auto refuse = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return false;
+    };
+    if (generation != m_typesGen)
+        return refuse(tr("The show's hazard types changed since this was opened: open it again."));
+    const QString problem = hazardTypesProblem(types);
+    if (!problem.isEmpty())
+        return refuse(problem);
+    QList<HazardType> next;
+    for (HazardType t : types)
+    {
+        t.notes = t.notes.trimmed();
+        next << t;
+    }
+    const QList<HazardType> before = hazardTypes();
+    if (before == next)
+        return true;
+    /* Anything that changes what fires how -- a row added or taken away,
+       a kind, a limit, an LSO -- disarms, as a change of spotters does. A
+       clearance, the notes or the order alone do not. */
+    QHash<QString, HazardType> was;
+    for (const HazardType &t : before)
+        was.insert(t.key(), t);
+    bool firing = before.size() != next.size();
+    for (const HazardType &t : std::as_const(next))
+    {
+        const auto it = was.constFind(t.key());
+        firing = firing || it == was.constEnd() || it->kind != t.kind || it->limitMs != t.limitMs
+                 || it->needsLso != t.needsLso;
+    }
+    applyTypes(next, firing);
+    m_doc->setModified();
+    return true;
+}
+
+bool OutputRuleKeeper::confirmHazardType(const Fixture *fx, QString *said)
+{
+    if (typeKeyOf(fx).isEmpty() || hazardTypeOf(fx))
+        return false;
+    const HazardType t = newTypeFor(fx);
+    QList<HazardType> types = hazardTypes();
+    types << t;
+    if (!setHazardTypes(types, m_typesGen, said))
+        return false;
+    if (said != nullptr)
+        *said = t.needsLso
+                    ? tr("%1 confirmed as %2. It needs a laser safety officer on its list (Show Settings ▸ "
+                         "Hazards) before it fires.").arg(typeName(t), Fixture::behaviourName(Fixture::Behaviour(t.kind)))
+                    : tr("%1 confirmed as %2 (Show Settings ▸ Hazards ▸ Hazard types).")
+                          .arg(typeName(t), Fixture::behaviourName(Fixture::Behaviour(t.kind)));
+    return true;
+}
+
+bool OutputRuleKeeper::removeHazardType(const QString &key)
+{
+    QList<HazardType> types = hazardTypes();
+    for (int i = 0; i < types.size(); ++i)
+        if (types.at(i).key() == key)
+        {
+            types.removeAt(i);
+            return setHazardTypes(types, m_typesGen);
+        }
+    return false;
 }
 
 QString OutputRuleKeeper::spotterName(quint32 id) const
@@ -2718,7 +3015,7 @@ void OutputRuleKeeper::updateBurstClocks()
     bool heldNow[kHolds];
     for (int i = 0; i < kHolds; ++i)
         heldNow[i] = m_holds[i].held.load(std::memory_order_acquire);
-    struct Up { quint32 id; quint32 cue; qint64 total; };
+    struct Up { quint32 id; quint32 cue; qint64 total; uint typeLimit; };
     QList<Up> ups;
     {
         QMutexLocker locker(&m_hazardMutex);
@@ -2743,14 +3040,17 @@ void OutputRuleKeeper::updateBurstClocks()
             if (!granted && !h.cut && h.spanCue == ShowTree::invalidId())
                 h.upMs = 0;
             if (up)
-                ups << Up { it.key(), h.spanCue, h.upMs + now - h.upSince };
+                ups << Up { it.key(), h.spanCue, h.upMs + now - h.upSince, m_hazards.value(it.key()).typeLimitMs };
         }
     }
     qint64 next = -1;
     QHash<quint32, uint> over;
     for (const Up &u : std::as_const(ups))
     {
-        const uint limit = burstLimitMs(u.cue);
+        /* H3: its type's limit when shorter than the cue's -- a row only
+           ever shortens a burst, never lets one run longer. */
+        const uint cueLimit = burstLimitMs(u.cue);
+        const uint limit = u.typeLimit > 0 ? qMin(cueLimit, u.typeLimit) : cueLimit;
         if (u.total >= qint64(limit))
             over.insert(u.id, limit);
         else

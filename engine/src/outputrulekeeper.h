@@ -498,6 +498,96 @@ public:
         QList<quint32> listOf(quint32 fixtureId) const;
     };
     SpotterPlan spotterPlan() const { return m_plan; }
+
+    /* Hazard workflow H3 (board Q407 C; docs/design/HAZARD_WORKFLOW.md §2):
+     * a hazard TYPE's risk profile, one row per fixture type in this show
+     * (keyed by maker + model + mode), saved with the show. What a unit
+     * behaves as resolves in one order (FixtureRest::behaviour()): the
+     * unit's own Behaves as, else its type's row, else the definition's
+     * default (its laser class, its type, its name: the guess).
+     *
+     * The safety rule: a row never lets anything fire with fewer
+     * protections than without it. It names a hazard kind only (Burst or
+     * Running: a type that is no hazard has no row, and taking a row away
+     * leaves its units hazards, set by hand -- "once a hazard, a hazard");
+     * its Burst limit only ever shortens a cue's; its LSO only ever adds a
+     * spotter a Running hazard needs; every spotter list stays per unit,
+     * whatever the row says. A generic definition (a dimmer channel) has
+     * no type: it says nothing of what it feeds. */
+    struct HazardType
+    {
+        QString manufacturer;
+        QString model;
+        QString mode;
+        /** Fixture::HazardBurstBehaviour or Fixture::HazardRunningBehaviour */
+        int kind = Fixture::HazardBurstBehaviour;
+        /** The longest a Burst of this type is out in one span, ms, the
+         *  cue's own limit when that is shorter; 0: the cue's alone */
+        uint limitMs = 0;
+        /** How far everyone keeps clear of it, millimetres (shown through
+         *  MeasurementUnits); 0: not said */
+        double clearanceMm = 0.0;
+        /** A Running hazard of this type needs a spotter besides the Board
+         *  operator on its list -- a laser safety officer -- or it never
+         *  fires (Q-HW6) */
+        bool needsLso = false;
+        /** Permit, PPE, fuel: words for the crew */
+        QString notes;
+        QString key() const { return typeKey(manufacturer, model, mode); }
+        bool operator==(const HazardType &o) const
+        {
+            return manufacturer == o.manufacturer && model == o.model && mode == o.mode && kind == o.kind
+                   && limitMs == o.limitMs && qAbs(clearanceMm - o.clearanceMm) < 0.01
+                   && needsLso == o.needsLso && notes == o.notes;
+        }
+        bool operator!=(const HazardType &o) const { return !(*this == o); }
+    };
+    /** A type limit's range, ms (a cue's Burst limit's) */
+    static constexpr uint kTypeLimitMinMs = 100;
+    static constexpr uint kTypeLimitMaxMs = 600000;
+    /** The longest clearance a row takes, mm (a stadium's worth) */
+    static constexpr double kTypeClearanceMaxMm = 100000.0;
+    static QString typeKey(const QString &manufacturer, const QString &model, const QString &mode);
+    /** @p fx's type key; empty for a fixture with no definition or a
+     *  generic one (they get no row) */
+    static QString typeKeyOf(const Fixture *fx);
+    /** "MagicFX Stage Flame (2 Channel)" */
+    static QString typeName(const HazardType &t);
+    /** A new row for @p fx's type, as it is now: its kind the unit's
+     *  default (Burst when it is no hazard yet), the cue's limit, no
+     *  clearance said, an LSO for a laser of class 3R or above */
+    static HazardType newTypeFor(const Fixture *fx);
+    /** The show's rows, in the order given */
+    QList<HazardType> hazardTypes() const;
+    /** Which edit of the rows this is: setHazardTypes() refuses rows
+     *  copied before a later change */
+    quint64 hazardTypesGeneration() const { return m_typesGen; }
+    /** Apply @p types (Show Settings' OK), copied at @p generation. False
+     *  (nothing changed), with @p why: a stale copy, a kind that is not a
+     *  hazard, a limit or clearance out of range (never clamped: a typed
+     *  safety value is taken as typed or refused), a type twice. A change
+     *  to what fires how (kind, limit, LSO) disarms every hazard, as a
+     *  change of spotters does. Main thread. */
+    bool setHazardTypes(const QList<HazardType> &types, quint64 generation, QString *why = nullptr);
+    /** Why setHazardTypes() would refuse @p types, the copy's age aside
+     *  (empty: it would not) */
+    static QString hazardTypesProblem(const QList<HazardType> &types);
+    /** Show Review's FIX-23 Confirm: a row for @p fx's type made from what
+     *  it is now (newTypeFor()). False when it has one, or no type. */
+    bool confirmHazardType(const Fixture *fx, QString *said = nullptr);
+    /** Take the row @p key away (Confirm's undo) */
+    bool removeHazardType(const QString &key);
+    /** @p fx's type row, when it has one. Any thread. */
+    bool hazardTypeOf(const Fixture *fx, HazardType *out = nullptr) const;
+    /** @p fx is a Running hazard whose type needs an LSO and whose list
+     *  names no spotter besides the Board operator: it never fires */
+    bool lacksLso(const Fixture *fx) const;
+    /** @p fx's type row makes this build stricter with it than a build
+     *  before H3 would be (one that reads no rows): the row makes it a
+     *  hazard, makes a Running guess a Burst, needs an LSO, or limits a
+     *  Burst. Part of olderBuildsMustNotOpen(). */
+    bool typeKeepsOlderBuildsOut(const Fixture *fx) const;
+
     /** Board Q419 C: the hazards that make a show unsafe in an older build,
      *  by name -- so a show with any is saved with a root those builds
      *  refuse (QLCFile::newWorkspaceRoot()). Empty: the usual root.
@@ -961,6 +1051,8 @@ private:
          *  Bit 0 the Board operator; kNeverHold's for a spotter with no
          *  hold or an empty list: never all held, never fires. */
         quint32 holds = 1;
+        /** Its type row's Burst limit, ms (H3; 0: none, the cue's alone) */
+        uint typeLimitMs = 0;
         QString name;
     };
     Hazard hazardOf(const Fixture *fx) const;
@@ -1166,6 +1258,14 @@ private:
     quint32 spotterOfHold(int hold) const;
     /** The show's spotters and lists (saved with the show; main thread) */
     SpotterPlan m_plan;
+    /** H3: the show's hazard type rows, by key, and their order (written on
+     *  the main thread, read from any under m_typeMutex) */
+    QHash<QString, HazardType> m_types;
+    QStringList m_typeOrder;
+    mutable QMutex m_typeMutex;
+    quint64 m_typesGen = 1;
+    /** The rows set, every hazard laid again (main thread) */
+    void applyTypes(const QList<HazardType> &types, bool disarm);
     /** setSpotterPhones(): the named spotters with a phone here now (main thread) */
     QHash<quint32, qint64> m_phonesHere;
     int m_phoneLapseMs = int(kPhoneLapseMs);

@@ -30,6 +30,9 @@
 
 class QCheckBox;
 class QComboBox;
+class QDoubleSpinBox;
+class QTableWidget;
+class LengthSpinBox;
 class QPainter;
 class QPrinter;
 class QListWidget;
@@ -140,6 +143,31 @@ public:
     QToolButton *chip(quint32 fixtureId, quint32 id) const;
     /** The row's words: "needs: Board operator and SL pyro" */
     QLabel *needsLabel(quint32 fixtureId) const;
+    /* Hazard workflow H3 (board Q407 C): the Hazard types block, one row
+     * per fixture type that is a hazard in this show -- kind, Burst limit,
+     * clearance (a length, in Settings ▸ Units), LSO, notes -- edited on
+     * a copy that OK or Apply hands the keeper (setHazardTypes()). */
+    /** The rows as edited */
+    QList<OutputRuleKeeper::HazardType> types() const { return m_types; }
+    /** Which keeper edit the rows were copied from */
+    quint64 typesGeneration() const { return m_typesGen; }
+    /** Whether the rows were edited here */
+    bool typesChanged() const { return m_types != m_typesOpened; }
+    /** Why the rows as edited would be refused (empty: they would not) */
+    QString typesProblem() const;
+    /** A row for type @p key (OutputRuleKeeper::typeKey()) from one of its
+     *  units, as it is now; false when it has one or no unit has it */
+    bool addType(const QString &key);
+    void removeType(const QString &key);
+    QTableWidget *typeTable() const { return m_typeTable; }
+    /** "Add a type…": the rig's types with no row */
+    QComboBox *typeAddPicker() const { return m_typeAdd; }
+    QComboBox *kindField(const QString &key) const;
+    QDoubleSpinBox *limitField(const QString &key) const;
+    LengthSpinBox *clearanceField(const QString &key) const;
+    QCheckBox *lsoField(const QString &key) const;
+    QLineEdit *notesField(const QString &key) const;
+
     QListWidget *spotterList() const { return m_list; }
     QListWidget *cueList() const { return m_cues; }
     QLabel *problemLine() const { return m_problems; }
@@ -150,6 +178,11 @@ private:
     void rebuildList();
     void rebuildRows();
     void rebuildCues();
+    void rebuildTypes();
+    /** The row of m_types for @p key, -1 for none */
+    int typeIndex(const QString &key) const;
+    /** One edit of row @p key's fields (from its widgets) */
+    void typeEdited(const QString &key);
     void updateButtons();
     void say(const QString &text);
     void refreshPhones();
@@ -192,6 +225,18 @@ private:
     std::function<bool()> m_hasPin;
     std::function<bool()> m_askPin;
     bool m_updating = false;
+    QList<OutputRuleKeeper::HazardType> m_types;
+    QList<OutputRuleKeeper::HazardType> m_typesOpened;
+    quint64 m_typesGen = 0;
+    QTableWidget *m_typeTable = nullptr;
+    QComboBox *m_typeAdd = nullptr;
+    QPushButton *m_typeAddButton = nullptr;
+    QLabel *m_typesNone = nullptr;
+    QHash<QString, QComboBox *> m_kindFields;
+    QHash<QString, QDoubleSpinBox *> m_limitFields;
+    QHash<QString, LengthSpinBox *> m_clearanceFields;
+    QHash<QString, QCheckBox *> m_lsoFields;
+    QHash<QString, QLineEdit *> m_notesFields;
     QHash<QPair<quint32, quint32>, QToolButton *> m_chips;
     QHash<quint32, QLabel *> m_needs;
 };

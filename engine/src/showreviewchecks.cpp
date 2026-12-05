@@ -36,6 +36,7 @@
 
 #include "showreviewcontext.h"
 #include "qlcfile.h"
+#include "measurementunits.h"
 #include "fixturerest.h"
 #include "outputrulekeeper.h"
 #include "showoperate.h"
@@ -1078,11 +1079,15 @@ static void fix20(ReviewContext &ctx, QList<ReviewFinding> &out)
         if (fx == nullptr || !fx->behaviourOverridden() || FixtureRest::isHazardousLaserAsLight(fx))
             continue;
         const Fixture::Behaviour set = Fixture::Behaviour(fx->behaviourSetting());
-        const Fixture::Behaviour guess = FixtureRest::guessBehaviour(fx);
+        // H3: what it would be without the unit's word -- its type's row, else the guess.
+        const Fixture::Behaviour guess = FixtureRest::defaultBehaviour(fx);
         if (set == guess)
             continue;
+        const OutputRuleKeeper *keeper = ctx.doc()->outputRuleKeeper();
+        const bool typed = keeper != nullptr && keeper->hazardTypeOf(fx);
         out << ReviewContext::make(QStringLiteral("FIX-20"), ReviewFinding::Note,
-            tr("%1 behaves as %2 (its definition suggests %3).")
+            (typed ? tr("%1 behaves as %2 (its type's row in Show Settings ▸ Hazards says %3).")
+                   : tr("%1 behaves as %2 (its definition suggests %3)."))
                 .arg(fx->name(), Fixture::behaviourName(set), Fixture::behaviourName(guess)),
             fixtureKeys({ fx->id() }), QByteArray::number(int(set)) + '/' + QByteArray::number(int(guess)),
             QStringLiteral("fixtures"), variantIds({ fx->id() }));
@@ -1115,8 +1120,8 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
 {
     const DeskRecord *desk = ctx.doc()->deskRecord();
     const OutputRuleKeeper *keeper = ctx.doc()->outputRuleKeeper();
-    QStringList burst, running, phoned, unheld, alone;
-    QList<quint32> burstIds, runningIds, phonedIds, unheldIds, aloneIds;
+    QStringList burst, running, phoned, unheld, alone, lso;
+    QList<quint32> burstIds, runningIds, phonedIds, unheldIds, aloneIds, lsoIds;
     for (quint32 id : hazardsCued(ctx.doc()))
     {
         const Fixture *fx = ctx.doc()->fixture(id);
@@ -1145,6 +1150,14 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
             unheldIds << id;
             continue;
         }
+        /* H3: a Running hazard whose type needs a laser safety officer, with
+           nobody but the Board operator on its list: it never fires. */
+        if (keeper != nullptr && keeper->lacksLso(fx))
+        {
+            lso << fx->name();
+            lsoIds << id;
+            continue;
+        }
         bool phone = false;
         for (quint32 s : list)
             phone = phone || s != OutputRuleKeeper::kBoardOperator;
@@ -1167,6 +1180,12 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
             tr("Cues fire %1, but it has no spotter: it never fires. Give it its spotters in "
                "Show Settings ▸ Hazards.").arg(alone.join(QStringLiteral(", "))),
             fixtureKeys(aloneIds), QByteArray("nospotter"), QStringLiteral("hazards"), variantIds(aloneIds));
+    if (!lso.isEmpty())
+        out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
+            tr("Cues fire %1, whose type needs a laser safety officer, but only the Board operator is on its "
+               "list: it never fires. Add the LSO to its spotters in Show Settings ▸ Hazards.")
+                .arg(lso.join(QStringLiteral(", "))),
+            fixtureKeys(lsoIds), QByteArray("nolso"), QStringLiteral("hazards"), variantIds(lsoIds));
     if (!burst.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
             tr("Cues fire %1 (a Burst hazard) with the Board operator among its spotters, but no Hazard hold "
@@ -1431,6 +1450,7 @@ static void fix25(ReviewContext &ctx, QList<ReviewFinding> &out)
    the fingerprint: a rename that changes it comes back. */
 static void fix23(ReviewContext &ctx, QList<ReviewFinding> &out)
 {
+    const OutputRuleKeeper *keeper = ctx.doc()->outputRuleKeeper();
     for (Fixture *fx : ctx.doc()->fixtures())
     {
         if (fx == nullptr)
@@ -1438,6 +1458,20 @@ static void fix23(ReviewContext &ctx, QList<ReviewFinding> &out)
         const Fixture::Behaviour b = FixtureRest::behaviour(fx);
         if (!Fixture::isHazardBehaviour(int(b)) && b != Fixture::SwitchBehaviour)
             continue;
+        /* Hazard workflow H3 (board Q407 C): where its kind comes from -- the
+           unit set by hand, its type's row in the show, or a guess. A
+           guessed hazard whose type can have a row is offered Confirm (a
+           one-click fix that makes the row from what it is now). */
+        OutputRuleKeeper::HazardType type;
+        const bool typed = keeper != nullptr && keeper->hazardTypeOf(fx, &type);
+        const bool hazard = Fixture::isHazardBehaviour(int(b));
+        const bool confirmable = hazard && !fx->behaviourOverridden() && !typed
+                                 && !OutputRuleKeeper::typeKeyOf(fx).isEmpty();
+        QString source = fx->behaviourOverridden() ? tr("set by hand")
+                                                   : typed && hazard ? tr("its type, Show Settings ▸ Hazards")
+                                                                     : tr("guessed");
+        if (typed && hazard && type.clearanceMm > 0.0)
+            source += tr("; keep clear %1").arg(MeasurementUnits::formatLength(type.clearanceMm));
         QString what;
         switch (b)
         {
@@ -1451,12 +1485,16 @@ static void fix23(ReviewContext &ctx, QList<ReviewFinding> &out)
                 what = tr("holds its state while editing and through a stop");
                 break;
         }
-        out << ReviewContext::make(QStringLiteral("FIX-23"), ReviewFinding::Note,
-            tr("%1 behaves as %2 (%3): it %4.")
-                .arg(fx->name(), Fixture::behaviourName(b),
-                     fx->behaviourOverridden() ? tr("set by hand") : tr("guessed"), what),
+        QString message = tr("%1 behaves as %2 (%3): it %4.").arg(fx->name(), Fixture::behaviourName(b), source, what);
+        if (confirmable)
+            message += QLatin1Char(' ') + tr("Confirm makes its type's row, so every unit of the type is a %1.")
+                                              .arg(Fixture::behaviourName(b));
+        /* A confirmable one is Fix'd here (its jump says so); the
+           fingerprint is the kind alone, as before H3, so an acceptance
+           made then still stands. */
+        out << ReviewContext::make(QStringLiteral("FIX-23"), ReviewFinding::Note, message,
             fixtureKeys({ fx->id() }), QByteArray::number(int(b)),
-            QStringLiteral("fixtures"), variantIds({ fx->id() }));
+            confirmable ? QStringLiteral("hazardtype") : QStringLiteral("fixtures"), variantIds({ fx->id() }));
     }
 }
 
@@ -2010,9 +2048,11 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
              "armed it. With neither set on this computer, every cue that sets one skips it. Set them in "
              "File ▸ Control Surfaces… ▸ Hazards."), fix22 },
         { QStringLiteral("FIX-23"), tr("Hazards and switches"), S::Fixtures,
-          tr("Every hazard (Burst or Running) and every switch, guessed from its definition and name or "
-             "set by hand: a stop and a run treat them differently from a light. Check each is what it "
-             "is, then accept it; one that changes (a rename can) is listed again."), fix23 },
+          tr("Every hazard (Burst or Running) and every switch, guessed from its definition and name, "
+             "given by its type's row (Show Settings ▸ Hazards) or set by hand: a stop and a run treat them "
+             "differently from a light. Check each is what it is, then accept it; one that changes (a rename "
+             "can) is listed again. A guessed hazard offers Confirm: it makes its type's row, so every unit "
+             "of the type is that kind of hazard whatever its name."), fix23 },
         { QStringLiteral("FIX-24"), tr("An effect on a hazard"), S::Fixtures,
           tr("A hazard takes only its cue's own level: an EFX, an RGB matrix, an effect look or a chase "
              "inside the cue never drives it (a Running hazard follows the cue's fade, a Burst snaps). "

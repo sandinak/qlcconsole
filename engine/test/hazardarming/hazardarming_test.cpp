@@ -64,6 +64,11 @@
 #include "universe.h"
 #include "qlcfile.h"
 #include "fixture.h"
+#include "measurementunits.h"
+#include "qlcphysical.h"
+#include "qlcchannel.h"
+#include "qlcfixturemode.h"
+#include "qlcfixturedef.h"
 #include "chaser.h"
 #include "chaseraction.h"
 #include "genericfader.h"
@@ -78,6 +83,7 @@
 #include "functionparent.h"
 #include "doc.h"
 #include <thread>
+#include <cmath>
 
 using D = DeskRecord;
 using K = OutputRuleKeeper;
@@ -117,6 +123,30 @@ QLCInputProfile *mapProfile(Doc *doc)
     }
     return p;
 }
+}
+
+/* Fixture @p fx given a one-channel definition of its own (H3: a type a row
+   can be made for), in place: its address and name kept. */
+static void giveType(Fixture *fx, const QString &maker, const QString &model,
+                     QLCFixtureDef::FixtureType type = QLCFixtureDef::Effect,
+                     QLCPhysical::LaserClass laser = QLCPhysical::NoLaserClass)
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(maker);
+    def->setModel(model);
+    def->setType(type);
+    QLCChannel *ch = new QLCChannel();
+    ch->setName(QStringLiteral("Output"));
+    ch->setGroup(QLCChannel::Intensity);
+    def->addChannel(ch);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(QStringLiteral("1ch"));
+    mode->insertChannel(ch, 0);
+    QLCPhysical ph;
+    ph.setLaserClass(laser);
+    mode->setPhysical(ph);
+    def->addMode(mode);
+    fx->setFixtureDefinition(def, mode);
 }
 
 void HazardArming_Test::initTestCase()
@@ -3055,6 +3085,323 @@ void HazardArming_Test::theStatusJobIsOnlyOnColourPads()
     QVERIFY(cm->statusJobRefusal(kMiniUniverse, 235).contains(QStringLiteral("colour pad")));
     // The PMJ's lamps have no colour table.
     QVERIFY(cm->statusJobRefusal(kBoardUniverse, 128).contains(QStringLiteral("colour pad")));
+}
+
+void HazardArming_Test::aHazardTypeResolvesBetweenUnitAndDefinition()
+{
+    K *k = m_doc->outputRuleKeeper();
+    // A spark box nobody's words call a hazard: a light by its definition.
+    Fixture *box = new Fixture(m_doc);
+    box->setName(QStringLiteral("Glitter 1"));
+    box->setAddress(40);
+    giveType(box, QStringLiteral("Test"), QStringLiteral("Glitter Box"));
+    QVERIFY(m_doc->addFixture(box));
+    Fixture *box2 = new Fixture(m_doc);
+    box2->setName(QStringLiteral("Glitter 2"));
+    box2->setAddress(41);
+    giveType(box2, QStringLiteral("Test"), QStringLiteral("Glitter Box"));
+    QVERIFY(m_doc->addFixture(box2));
+    k->rebuild();
+    QCOMPARE(FixtureRest::behaviour(box), Fixture::LightBehaviour);
+    QVERIFY(!k->hazards().contains(box->id()));
+    const QString key = K::typeKeyOf(box);
+    QVERIFY(!key.isEmpty());
+    QCOMPARE(K::typeKeyOf(box2), key);
+    // A generic dimmer says nothing of what it feeds: no type.
+    QVERIFY(K::typeKeyOf(named("CO2 jet")).isEmpty());
+
+    // Its row: every unit of the type a Burst, the definition's word beaten.
+    K::HazardType row = K::newTypeFor(box);
+    QCOMPARE(row.kind, int(Fixture::HazardBurstBehaviour));
+    QCOMPARE(row.limitMs, 0u);
+    QVERIFY(!row.needsLso);
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QCOMPARE(FixtureRest::behaviour(box), Fixture::HazardBurstBehaviour);
+    QCOMPARE(FixtureRest::behaviour(box2), Fixture::HazardBurstBehaviour);
+    QCOMPARE(FixtureRest::defaultBehaviour(box), Fixture::HazardBurstBehaviour);
+    QCOMPARE(FixtureRest::guessBehaviour(box), Fixture::LightBehaviour);
+    QVERIFY(k->hazards().contains(box->id()) && k->hazards().contains(box2->id()));
+    QVERIFY(k->isBurstHazard(box->id()));
+
+    // The unit's own word wins over the row; Show Review says the row's.
+    box2->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    QCOMPARE(FixtureRest::behaviour(box2), Fixture::HazardRunningBehaviour);
+    bool fix20 = false;
+    for (const ReviewFinding &f : m_doc->showReview()->run().findings)
+        if (f.check == QLatin1String("FIX-20") && f.targets.contains(QStringLiteral("fx:%1").arg(box2->id())))
+            fix20 = f.message.contains(QStringLiteral("its type's row"));
+    QVERIFY(fix20);
+    box2->setBehaviourSetting(-1);
+    QCOMPARE(FixtureRest::behaviour(box2), Fixture::HazardBurstBehaviour);
+
+    // The row's kind beats what the definition and name suggest.
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("DS jet"));
+    jet->setAddress(42);
+    giveType(jet, QStringLiteral("Test"), QStringLiteral("CO2 Jet"));
+    QVERIFY(m_doc->addFixture(jet));
+    QCOMPARE(FixtureRest::behaviour(jet), Fixture::HazardBurstBehaviour);
+    K::HazardType running = K::newTypeFor(jet);
+    running.kind = Fixture::HazardRunningBehaviour;
+    QVERIFY(k->setHazardTypes({ row, running }, k->hazardTypesGeneration()));
+    QCOMPARE(FixtureRest::behaviour(jet), Fixture::HazardRunningBehaviour);
+
+    // Refused, nothing changed: no hazard, out of range, generic, twice, stale.
+    QString why;
+    const quint64 gen = k->hazardTypesGeneration();
+    K::HazardType bad = row;
+    bad.kind = Fixture::LightBehaviour;
+    QVERIFY(!k->setHazardTypes({ bad }, gen, &why));
+    QVERIFY2(why.contains(QStringLiteral("no row")), qPrintable(why));
+    bad = row;
+    bad.limitMs = 50;
+    QVERIFY(!k->setHazardTypes({ bad }, gen, &why));
+    bad = row;
+    bad.clearanceMm = -1.0;
+    QVERIFY(!k->setHazardTypes({ bad }, gen, &why));
+    bad.clearanceMm = std::nan("");
+    QVERIFY(!k->setHazardTypes({ bad }, gen, &why));
+    bad.clearanceMm = K::kTypeClearanceMaxMm * 2;
+    QVERIFY(!k->setHazardTypes({ bad }, gen, &why));
+    bad = row;
+    bad.manufacturer = KXMLFixtureGeneric;
+    QVERIFY(!k->setHazardTypes({ bad }, gen, &why));
+    QVERIFY(!k->setHazardTypes({ row, row }, gen, &why));
+    QVERIFY(!k->setHazardTypes({}, gen - 1, &why));
+    QVERIFY2(why.contains(QStringLiteral("open it again")), qPrintable(why));
+    QCOMPARE(k->hazardTypes().size(), 2);
+    QCOMPARE(FixtureRest::behaviour(box), Fixture::HazardBurstBehaviour);
+
+    /* The row taken away: its units stay hazards ("once a hazard, a
+       hazard"), now each set by hand -- never back to a light quietly. */
+    QVERIFY(k->setHazardTypes({ running }, k->hazardTypesGeneration()));
+    QVERIFY(!k->hazardTypeOf(box));
+    QCOMPARE(FixtureRest::behaviour(box), Fixture::HazardBurstBehaviour);
+    QCOMPARE(FixtureRest::behaviour(box2), Fixture::HazardBurstBehaviour);
+    QVERIFY(box->behaviourOverridden() && box2->behaviourOverridden());
+    QVERIFY(k->hazards().contains(box->id()));
+    // Confirm makes a row from what it is now; once it has one, no second.
+    QVERIFY(k->setHazardTypes({}, k->hazardTypesGeneration()));
+    QString said;
+    QVERIFY(k->confirmHazardType(jet, &said));
+    QVERIFY2(said.contains(QStringLiteral("confirmed as Hazard — Burst")), qPrintable(said));
+    QVERIFY(!k->confirmHazardType(jet));
+    QVERIFY(!k->confirmHazardType(named("CO2 jet")));     // generic: no type
+    QVERIFY(k->removeHazardType(K::typeKeyOf(jet)));
+    QVERIFY(k->hazardTypes().isEmpty());
+}
+
+void HazardArming_Test::aHazardTypeLimitOnlyShortensTheBurst()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    Fixture *jetFx = named("CO2 jet");
+    const quint32 jet = jetFx->id();
+    giveType(jetFx, QStringLiteral("Test"), QStringLiteral("CO2 Jet"));
+    k->rebuild();
+    QCOMPARE(FixtureRest::behaviour(jetFx), Fixture::HazardBurstBehaviour);
+    ShowTreeController *st = m_doc->showTree();
+    QCOMPARE(st->cueBurstLimit(m_c2), 10000u);              // the cue's default
+    // The type's 0.4 s: sooner than the cue's 10 s.
+    K::HazardType row = K::newTypeFor(jetFx);
+    row.limitMs = 400;
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    go();
+    QCOMPARE(at("CO2 jet"), 255);
+    QTest::qWait(1200);
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    QCOMPARE(k->hazardCutAtLimit(jet), 400u);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    for (Function *f : m_doc->functions())
+        f->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
+
+    // The type's 30 s never stretches the cue's 0.6 s.
+    QVERIFY(st->setCuesBurstLimit({ m_c2 }, 600));
+    m_chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(m_list)->chaser));
+    row.limitMs = 30000;
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    go();
+    QCOMPARE(at("CO2 jet"), 255);
+    QTest::qWait(1400);
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    QCOMPARE(k->hazardCutAtLimit(jet), 600u);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aHazardTypeNeedsItsLso()
+{
+    K *k = m_doc->outputRuleKeeper();
+    Fixture *hazerFx = named("Hazer");
+    const quint32 hazer = hazerFx->id();
+    giveType(hazerFx, QStringLiteral("Test"), QStringLiteral("Beam 3B"), QLCFixtureDef::Laser,
+             QLCPhysical::LaserClass3B);
+    k->rebuild();
+    // A 3B laser's new row is Running and needs its LSO (Q-HW6).
+    K::HazardType row = K::newTypeFor(hazerFx);
+    QCOMPARE(row.kind, int(Fixture::HazardRunningBehaviour));
+    QVERIFY(row.needsLso);
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QCOMPARE(k->spottersOf(hazer), QList<quint32>({ K::kBoardOperator }));
+    QVERIFY(k->lacksLso(hazerFx));
+    // Older builds would arm it from the desk alone: kept out.
+    QVERIFY(k->olderBuildsMustNotOpen(hazerFx, { K::kBoardOperator }));
+    QVERIFY(k->hazardsOlderBuildsCannotHonour().contains(QStringLiteral("Hazer")));
+    // Show Review: an error, it never fires.
+    bool nolso = false;
+    for (const ReviewFinding &f : m_doc->showReview()->run().findings)
+        nolso = nolso || (f.check == QLatin1String("FIX-22") && f.severity == ReviewFinding::Blocker
+                          && f.message.contains(QStringLiteral("laser safety officer")));
+    QVERIFY(nolso);
+
+    // The Board operator's arm alone: never on.
+    m_doc->setMode(Doc::Operate);
+    k->armHazards();
+    go();
+    waitForCheck();
+    go();                                   // the blast: the hazer to full
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(!k->armedFor(hazer));
+
+    // The LSO on its list, both armed: on from the next cue that sets it.
+    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
+    QVERIFY(lso != K::kNoSpotter);
+    QVERIFY(k->setSpottersOf(hazer, { K::kBoardOperator, lso }));
+    QVERIFY(!k->lacksLso(hazerFx));
+    k->armHazards();
+    QVERIFY(k->setSpotterArmed(lso, true));
+    QVERIFY(k->armedFor(hazer));
+    go();                                   // "After": the hazer tracks on
+    k->renewSpotterArm(lso);
+    waitForCheck();
+    k->renewSpotterArm(lso);
+    tick(1);
+    QCOMPARE(at("Hazer"), 255);
+    QVERIFY(k->setSpotterArmed(lso, false));
+    tick(2);
+    QCOMPARE(at("Hazer"), 0);
+    m_doc->setMode(Doc::Design);
+
+    // Its list is the unit's: a row changed or taken away leaves it.
+    row.kind = Fixture::HazardBurstBehaviour;
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QCOMPARE(k->spottersOf(hazer), QList<quint32>({ K::kBoardOperator, lso }));
+    QVERIFY(k->setHazardTypes({}, k->hazardTypesGeneration()));
+    QCOMPARE(k->spottersOf(hazer), QList<quint32>({ K::kBoardOperator, lso }));
+    QVERIFY(FixtureRest::isHazard(hazerFx));
+}
+
+void HazardArming_Test::hazardTypesAreSavedWithTheShow()
+{
+    K *k = m_doc->outputRuleKeeper();
+    Fixture *jetFx = named("CO2 jet");
+    giveType(jetFx, QStringLiteral("Test"), QStringLiteral("CO2 Jet"));
+    Fixture *box = new Fixture(m_doc);
+    box->setName(QStringLiteral("Glitter 1"));
+    box->setAddress(40);
+    giveType(box, QStringLiteral("Test"), QStringLiteral("Glitter Box"));
+    QVERIFY(m_doc->addFixture(box));
+    k->rebuild();
+
+    // Confirming the guess alone (no LSO, no limit): older builds still open it.
+    K::HazardType jetRow = K::newTypeFor(jetFx);
+    QVERIFY(k->setHazardTypes({ jetRow }, k->hazardTypesGeneration()));
+    QVERIFY(!k->typeKeepsOlderBuildsOut(jetFx));
+    QVERIFY(k->hazardsOlderBuildsCannotHonour().isEmpty());
+
+    /* 15 ft typed in feet is 4572 mm, kept so: shown as feet or metres, it
+       is the same distance -- never 15 of another unit. */
+    bool ok = false;
+    const double mm = MeasurementUnits::parseLength(QStringLiteral("15'"), MeasurementUnits::Feet, &ok);
+    QVERIFY(ok);
+    QVERIFY(qAbs(mm - 4572.0) < 0.01);
+    jetRow.clearanceMm = mm;
+    jetRow.limitMs = 2500;
+    jetRow.notes = QStringLiteral("Permit #12 & <PPE>");
+    K::HazardType boxRow = K::newTypeFor(box);           // makes the glitter box a hazard
+    boxRow.clearanceMm = 1000.0;
+    QVERIFY(k->setHazardTypes({ jetRow, boxRow }, k->hazardTypesGeneration()));
+    // The row makes it stricter here (a limit; a hazard a build before H3 takes for a light).
+    QVERIFY(k->typeKeepsOlderBuildsOut(jetFx));
+    QVERIFY(k->typeKeepsOlderBuildsOut(box));
+    QVERIFY(k->hazardsOlderBuildsCannotHonour().contains(QStringLiteral("Glitter 1")));
+
+    QBuffer buf;
+    buf.open(QIODevice::WriteOnly);
+    {
+        QXmlStreamWriter w(&buf);
+        k->saveXML(&w);
+    }
+    buf.close();
+    const QByteArray xml = buf.data();
+    QVERIFY2(xml.contains("ClearanceMm=\"4572.0\"") && xml.contains("LimitMs=\"2500\"")
+             && xml.contains("Kind=\"Burst\""), xml.constData());
+
+    // Read into another show: the same rows, the same distance in any units.
+    auto readInto = [](Doc *doc, const QByteArray &text) {
+        QXmlStreamReader r(text);
+        if (!r.readNextStartElement())
+            return false;
+        doc->outputRuleKeeper()->loadXML(r);
+        return true;
+    };
+    Doc *other = new Doc(this);
+    auto dropOther = qScopeGuard([other]() { delete other; });
+    QVERIFY(readInto(other, xml));
+    const QList<K::HazardType> back = other->outputRuleKeeper()->hazardTypes();
+    QCOMPARE(back.size(), 2);
+    QVERIFY(back.at(0) == jetRow);
+    QVERIFY(back.at(1) == boxRow);
+    QCOMPARE(back.at(0).notes, QStringLiteral("Permit #12 & <PPE>"));
+    QCOMPARE(MeasurementUnits::formatLength(back.at(0).clearanceMm, MeasurementUnits::Feet),
+             MeasurementUnits::formatLength(4572.0, MeasurementUnits::Feet));
+    QVERIFY2(MeasurementUnits::formatLength(back.at(0).clearanceMm, MeasurementUnits::Metres)
+                 .startsWith(QStringLiteral("4.57")),
+             qPrintable(MeasurementUnits::formatLength(back.at(0).clearanceMm, MeasurementUnits::Metres)));
+
+    // A show from before H3: no rows, every unit what its definition says.
+    Doc *old = new Doc(this);
+    auto dropOld = qScopeGuard([old]() { delete old; });
+    QVERIFY(readInto(old, QByteArray("<OutputRuleSettings><Spotter Fixture=\"1\" Name=\"SL pyro\"/>"
+                                     "</OutputRuleSettings>")));
+    QVERIFY(old->outputRuleKeeper()->hazardTypes().isEmpty());
+    QCOMPARE(old->outputRuleKeeper()->spotterPeople().size(), 1);
+
+    // What cannot be read is never taken as less: a Burst, no type limit, no clearance.
+    Doc *odd = new Doc(this);
+    auto dropOdd = qScopeGuard([odd]() { delete odd; });
+    QVERIFY(readInto(odd, QByteArray(
+        "<OutputRuleSettings>"
+        "<HazardType Manufacturer=\"Test\" Model=\"A\" Mode=\"1ch\" Kind=\"Light\" LimitMs=\"abc\" ClearanceMm=\"-3\"/>"
+        "<HazardType Manufacturer=\"Test\" Model=\"B\" Mode=\"1ch\" Kind=\"Running\" LimitMs=\"5\" ClearanceMm=\"nan\"/>"
+        "<HazardType Manufacturer=\"Test\" Model=\"C\" Mode=\"1ch\" LimitMs=\"99999999\" ClearanceMm=\"1e12\"/>"
+        "<HazardType Manufacturer=\"Test\" Model=\"C\" Mode=\"1ch\" Kind=\"Running\"/>"
+        "</OutputRuleSettings>")));
+    const QList<K::HazardType> odds = odd->outputRuleKeeper()->hazardTypes();
+    QCOMPARE(odds.size(), 3);                               // the second C ignored
+    QCOMPARE(odds.at(0).kind, int(Fixture::HazardBurstBehaviour));
+    QCOMPARE(odds.at(0).limitMs, 0u);
+    QCOMPARE(odds.at(0).clearanceMm, 0.0);
+    QCOMPARE(odds.at(1).kind, int(Fixture::HazardRunningBehaviour));
+    QCOMPARE(odds.at(1).limitMs, K::kTypeLimitMinMs);       // too short: the shortest, not none
+    QCOMPARE(odds.at(1).clearanceMm, 0.0);
+    QCOMPARE(odds.at(2).kind, int(Fixture::HazardBurstBehaviour));
+    QCOMPARE(odds.at(2).limitMs, K::kTypeLimitMaxMs);
+    QCOMPARE(odds.at(2).clearanceMm, 0.0);
+
 }
 
 void HazardArming_Test::aRenameKeepsTheAssignment()

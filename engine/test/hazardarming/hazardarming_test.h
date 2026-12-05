@@ -134,6 +134,24 @@ private slots:
     void theStatusJobIsOnlyOnColourPads();
     /** A rename keeps every assignment and every hold (no disarm). */
     void aRenameKeepsTheAssignment();
+    /* Hazard workflow H3 (board Q407 C): per-show hazard TYPE rows. Each
+       fails on the model before H3 (no rows). */
+    /** The order: the unit's Behaves as, else its type's row, else the
+     *  definition's default (the guess); a generic dimmer has no type; a
+     *  row that is no hazard, a limit or clearance out of range, a stale
+     *  copy are refused; a row taken away leaves its units hazards. */
+    void aHazardTypeResolvesBetweenUnitAndDefinition();
+    /** A row's Burst limit cuts sooner than the cue's, never later. */
+    void aHazardTypeLimitOnlyShortensTheBurst();
+    /** A Running type that needs an LSO never fires on the Board operator
+     *  alone (Show Review errors); with the LSO on its list and both armed
+     *  it fires; a row changed or taken away keeps the unit's list. */
+    void aHazardTypeNeedsItsLso();
+    /** Saved with the show (clearance in millimetres as typed, whatever
+     *  the units); a show from before H3 has none; values that cannot be
+     *  read are never taken as lower ones; a row that makes this build
+     *  stricter keeps older builds out, one that only confirms does not. */
+    void hazardTypesAreSavedWithTheShow();
     /** Hazard workflow H2 (board Q410): a spotter's QR secret is tied to
      *  their id (a rename keeps it, a removal or a reissue kills it), is
      *  saved, is never the Board operator's, and a show from before H2

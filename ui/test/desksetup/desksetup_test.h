@@ -80,6 +80,14 @@ private slots:
      *  applied; Print All makes one sheet; a new QR is pending until
      *  applied; the PIN cannot be taken off while phones are on. */
     void thePhonePathIsOneTick();
+    /** Hazard workflow H3 (board Q407 C): Show Settings ▸ Hazards ▸ Hazard
+     *  types -- a row per fixture type (added from the rig's types), its
+     *  clearance typed and shown in Settings ▸ Units (15 ft typed is 4572
+     *  mm, shown in millimetres after a switch), an LSO only for Running,
+     *  the hazard's row saying it never fires without one; applied on OK
+     *  only; read-only in Operate; a row taken away says its units stay
+     *  hazards. Shots at three sizes. */
+    void theHazardTypesAreRowsOfTheShow();
 
 private:
     void send(quint32 universe, quint32 channel, uchar value);
