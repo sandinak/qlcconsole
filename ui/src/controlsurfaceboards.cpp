@@ -127,6 +127,33 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
         }
         out << b;
     }
+    /* A board with no drawing whose profile names this computer's roles (the
+       APC mini mk1, a fader box): listed too, for its Use Its Desk Roles…
+       (Surfaces S3a: never taken by themselves on a connect). */
+    if (DeskRecord *desk = doc->deskRecord())
+        for (quint32 u = 0; u < iom->universesCount(); ++u)
+        {
+            const InputPatch *ip = iom->inputPatch(u);
+            if (ip == nullptr || desk->offeredTypeRoles(u).isEmpty())
+                continue;
+            bool dup = false;
+            for (const InputPatch *s2 : std::as_const(seen))
+                dup = dup || (s2->plugin() == ip->plugin() && s2->input() == ip->input());
+            if (dup)
+                continue;
+            seen << ip;
+            Board b;
+            b.universe = u;
+            b.plugged = true;
+            b.device = ip->inputName();
+            b.plugin = ip->plugin() != nullptr ? ip->plugin()->name() : QString();
+            b.current = ip->profileName();
+            b.name = shortNameOf(b.current, b.device);
+            b.declined = SurfaceAutoPatch::isDeclined(b.device);
+            layoutsOf(b);
+            b.status = tr("Connected (no drawing)");
+            out << b;
+        }
     if (ap != nullptr)
     {
         QList<quint32> offline = ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedUsed);
@@ -294,6 +321,8 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     connect(iom, &InputOutputMap::universeAdded, this, queue);
     connect(iom, &InputOutputMap::universeRemoved, this, queue);
     connect(m_doc, &Doc::loaded, this, queue);
+    // Design or Operate: what may be set up now (Use Its Desk Roles… is Design's).
+    connect(m_doc, &Doc::modeChanged, this, queue);
     // A game controller switched on or off: the plugin says its lines changed.
     if (m_doc->ioPluginCache() != nullptr)
         connect(m_doc->ioPluginCache(), &IOPluginCache::pluginConfigurationChanged, this, queue);

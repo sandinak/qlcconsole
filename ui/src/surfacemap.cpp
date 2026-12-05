@@ -2425,11 +2425,23 @@ void SurfaceMaps::addPagesRow(QVBoxLayout *v, QWidget *block, quint32 universe)
     v->addWidget(offer);
     m_offers.insert(universe, offer);
 
+    /* Refused in Operate where a page key would land on one of this
+       computer's console keys: said at the control, and the box shows the
+       set the board still has. */
     connect(box, &QComboBox::activated, this, [this, universe, box](int i) {
-        m_doc->controlMap()->surfacePages()->chooseSet(universe, box->itemData(i).toString());
+        SurfacePages *sp = m_doc->controlMap()->surfacePages();
+        if (!sp->chooseSet(universe, box->itemData(i).toString()) && !sp->lastRefusal().isEmpty())
+        {
+            QToolTip::showText(box->mapToGlobal(QPoint(0, box->height())), sp->lastRefusal(), box);
+            refreshPages();
+        }
     });
-    connect(use, &QPushButton::clicked, this,
-            [this, universe]() { m_doc->controlMap()->surfacePages()->useShowSet(universe); });
+    connect(use, &QPushButton::clicked, this, [this, universe, use]() {
+        SurfacePages *sp = m_doc->controlMap()->surfacePages();
+        sp->useShowSet(universe);
+        if (!sp->lastRefusal().isEmpty() && sp->offeredSet(universe).size() > 0)
+            QToolTip::showText(use->mapToGlobal(QPoint(0, use->height())), sp->lastRefusal(), use);
+    });
     connect(notNow, &QPushButton::clicked, this,
             [this, universe]() { m_doc->controlMap()->surfacePages()->declineShowSet(universe); });
     connect(exp, &QPushButton::clicked, this, [this, universe, block]() {
@@ -3202,11 +3214,13 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
             d->setUnlocked(true);
             d->setBinding(r, roles.at(n++));
         }
+        /* The page keys before the console jobs: a job put back on a key the
+           page keys still had would be said to go off there for nothing. */
+        m_doc->controlMap()->surfacePages()->setKeyState(universe, keys);
         // This computer's console jobs as they were (the PIN was asked for Undo itself).
         d->setUnlocked(true);
         d->setJobs(deskJobs);
         d->relock();
-        m_doc->controlMap()->surfacePages()->setKeyState(universe, keys);
         for (const ControlMap::Binding &b : triggers)
             m_doc->controlMap()->setBinding(b, true);
     };

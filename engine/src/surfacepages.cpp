@@ -800,6 +800,31 @@ bool SurfacePages::chooseSet(quint32 universe, const QString &name)
     const PageSet s = PageSet::find(b->profile, name);
     if (!s.isValid())
         return false;
+    /* In Operate a page set never lands a page key on a key that is this
+       computer's console key now (its GO, its Blackout): the key would go
+       dead mid-show. Said, and done in Design (Surfaces S3). */
+    if (m_doc->mode() == Doc::Operate && m_doc->deskRecord() != nullptr)
+    {
+        Board next = *b;
+        next.set = s;
+        applyKeyChoices(next);
+        QList<quint32> keys = { next.set.nextKey(), next.set.previousKey() };
+        for (const PageSet::Page &p : next.set.pages())
+            keys << p.key;
+        for (quint32 k : std::as_const(keys))
+        {
+            QString job;
+            if (k == kNone || !m_doc->deskRecord()->isDeskJobControl(universe, k, &job))
+                continue;
+            const QString control = m_doc->controlMap() != nullptr ? m_doc->controlMap()->controlName(universe, k)
+                                                                   : QString::number(k);
+            m_refusal = tr("%1 is %2 on this computer: change page sets in Design.")
+                            .arg(control, m_doc->deskRecord()->jobName(job));
+            emit refused(m_refusal);
+            return false;
+        }
+    }
+    m_refusal.clear();
     QSettings().setValue(settingsKey(*b), name);
     b->set = s;
     applyKeyChoices(*b);

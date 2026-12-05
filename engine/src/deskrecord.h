@@ -269,6 +269,11 @@ public:
     /** Where @p job stands: live here, its board not connected, not
      *  patched in this show, or not used (its control is a role's now). */
     bool isJobLive(const Job &job) const;
+    /** Where a job stands, as a state: live; its board here but the job off
+     *  (jobProblemHere(), a fader job on a key...); its board not patched in
+     *  this show; not connected; a job this build doesn't know. */
+    enum JobState { JobLive, JobOff, JobNotPatched, JobNotConnected, JobUnknown };
+    JobState jobState(const Job &job) const;
     QString jobStateText(const Job &job) const;
     /** "Blackout", "Fade and stop over 5 s", "Tap Speed 1"; the key itself
      *  when it is none this build knows. */
@@ -298,8 +303,12 @@ public:
      *  this computer can't take (jobRefusal(), or another of its own on
      *  that control) stays in the show, named in @p kept. The show is
      *  marked modified (the file changes only when it is saved). One undo
-     *  step: undoMove(). Returns how many moved; -1 while locked. */
-    int moveShowJobs(QString *summary = nullptr, QStringList *kept = nullptr);
+     *  step: undoMove(). A key the show also uses -- another trigger at any
+     *  place, or a listener in @p taken (universe << 32 | channel -> what:
+     *  a Virtual Console widget, found by the UI) -- stays the show's.
+     *  Returns how many moved; -1 while locked. */
+    int moveShowJobs(QString *summary = nullptr, QStringList *kept = nullptr,
+                     const QHash<quint64, QString> &taken = QHash<quint64, QString>());
     /** Whether the last move can be undone (in the show it moved from). */
     bool canUndoMove() const { return m_moveUndo.valid; }
     /** The show's copies back, this computer's table as it was. */

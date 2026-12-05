@@ -22,6 +22,7 @@
 #include "showsettingsdialog.h"
 #include "consolejobsoffer.h"
 #include "showoperate.h"
+#include "controlowners.h"
 #include "deskrecord.h"
 #include "controlmap.h"
 #include "doc.h"
@@ -30,7 +31,31 @@ namespace
 {
 ConsoleJobsOffer::PinAsker s_pinAsker;
 
-/** The show's console jobs this computer could take now (its rules). */
+/** The show's other listeners on its console jobs' keys -- a Virtual Console
+    widget, a speed master's or channel group's input, the encoder bank, the
+    show's Grand Master input: a key this computer took would leave them
+    deaf (the triggers the engine checks itself). Key -> what, in words. */
+QHash<quint64, QString> takenBy(Doc *doc)
+{
+    QHash<quint64, QString> out;
+    ControlMap *cm = doc != nullptr ? doc->controlMap() : nullptr;
+    if (cm == nullptr)
+        return out;
+    for (const ControlMap::Binding &b : cm->showConsoleJobs())
+    {
+        QList<ControlOwners::Owner> others;
+        for (const ControlOwners::Owner &o : ControlOwners::owners(doc, b.universe, b.channel))
+            if (o.kind != ControlOwners::Trigger && o.kind != ControlOwners::EmergencyStop
+                && o.kind != ControlOwners::Desk && o.kind != ControlOwners::Pad && o.kind != ControlOwners::Keyboard)
+                others << o;
+        if (!others.isEmpty())
+            out.insert((quint64(b.universe) << 32) | b.channel, ControlOwners::ownersText(others));
+    }
+    return out;
+}
+
+/** The show's console jobs this computer could take now (its rules), on a
+    key no other listener of the show has. */
 QList<ControlMap::Binding> movable(Doc *doc)
 {
     QList<ControlMap::Binding> out;
@@ -38,9 +63,18 @@ QList<ControlMap::Binding> movable(Doc *doc)
     DeskRecord *desk = doc != nullptr ? doc->deskRecord() : nullptr;
     if (cm == nullptr || desk == nullptr)
         return out;
+    const QHash<quint64, QString> taken = takenBy(doc);
     for (const ControlMap::Binding &b : cm->showConsoleJobs())
-        if (desk->jobRefusal(b.universe, b.channel, ControlMap::consoleJobKey(b.target)).isEmpty())
+    {
+        if (!desk->jobRefusal(b.universe, b.channel, ControlMap::consoleJobKey(b.target)).isEmpty()
+            || taken.contains((quint64(b.universe) << 32) | b.channel))
+            continue;
+        bool other = false;
+        for (const ControlMap::Binding &o : cm->bindingsOn(b.universe, b.channel))
+            other = other || o.target != b.target;
+        if (!other)
             out << b;
+    }
     return out;
 }
 }
@@ -136,7 +170,7 @@ bool ConsoleJobsOffer::apply(Doc *doc, const QString &path, Choice choice, QWidg
         desk->setUnlocked(true);
     }
     QStringList kept;
-    const int n = desk->moveShowJobs(summary, &kept);
+    const int n = desk->moveShowJobs(summary, &kept, takenBy(doc));
     desk->relock();
     if (summary != nullptr && !kept.isEmpty())
         *summary += QStringLiteral("\n") + tr("Kept in the show: %1.").arg(kept.join(QStringLiteral("; ")));

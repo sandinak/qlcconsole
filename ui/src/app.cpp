@@ -49,6 +49,7 @@
 #include "inputoutputmanager.h"
 #include "deskchip.h"
 #include "consolejobsoffer.h"
+#include "surfacepages.h"
 #include "surfacechips.h"
 #include "controlsurfaceswindow.h"
 #include "newboarddialog.h"
@@ -2201,6 +2202,9 @@ void App::initDoc()
     // ... and how a stop is let go ("P1-M: stopped. PLAY releases the stop.").
     connect(m_doc->deskRecord(), &DeskRecord::said, this,
             [this](const QString &what) { statusBar()->showMessage(what, 8000); });
+    // A page set refused in Operate (a page key would take a console key mid-show).
+    connect(m_doc->controlMap()->surfacePages(), &SurfacePages::refused, this,
+            [this](const QString &why) { statusBar()->showMessage(why, 8000); });
     // A mixer board's mode, page or a refused key ("P1-M: Timeline · 1-8").
     connect(m_doc->controlMap()->transport(), &BoardTransport::said, this,
             [this](const QString &what) { statusBar()->showMessage(what, 4000); });

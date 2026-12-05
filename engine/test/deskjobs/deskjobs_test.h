@@ -59,6 +59,9 @@ private slots:
     void theShowsEmergencyStopKeepsItsControl();
     void changingConsoleJobsNeedsThePin();
     void aPageKeyAlwaysWins();
+    void inOperateAConsoleKeyOnAPageKeyKeepsWorking();
+    void aSecondTurnOffIsSaidAgain();
+    void useTypeRolesNamesTheBoardARoleLeft();
     void aConsoleJobNeverTakesTheShowsGrandMasterInput();
     void aBoardPluggedInDuringTheShowGetsItsKeysInDesign();
 
@@ -75,6 +78,8 @@ private:
     /** The iCON P1-M (its shipped profile) on universe 0, the X-Touch on 1 when @p both. */
     void patchBoards(bool both = false);
     void send(quint32 universe, quint32 channel, uchar value);
+    /** The APC mini mk2 (its Build page set: Page ▶ on 235) on universe 3. */
+    void patchMk2();
     void press(quint32 universe, quint32 channel);
 
     Doc *m_doc = nullptr;

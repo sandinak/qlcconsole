@@ -32,6 +32,9 @@
 #include <QDir>
 
 #include "consolejobs_test.h"
+#include "qlcinputsource.h"
+#include "vcbutton.h"
+#include "vcframe.h"
 #include "consolejobsoffer.h"
 #include "desksetuppanel.h"
 #include "controlsurfaceboards.h"
@@ -384,6 +387,51 @@ void ConsoleJobs_Test::aConsoleKeyNeverTakesTheVirtualConsolesGrandMaster()
     QVERIFY(!m_doc->inputOutputMap()->isStaticControl(0, 513));
     VirtualConsole::instance()->clearGrandMasterInput();
     QTRY_VERIFY(desk->isDeskJobControl(0, 513));
+}
+
+/* Re-review 3: F6 is the show's Blackout and a Virtual Console button hears
+   it too. Moved, the button would go deaf (this computer's key is static):
+   Move leaves the key as the show's and names the widget. */
+void ConsoleJobs_Test::moveLeavesAKeyAVirtualConsoleWidgetHears()
+{
+    oldShow();
+    VCButton *btn = new VCButton(VirtualConsole::instance()->contents(), m_doc);
+    btn->setCaption(QStringLiteral("House"));
+    btn->setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, kBlackout)));
+    QCoreApplication::processEvents();
+    QString summary;
+    QVERIFY(ConsoleJobsOffer::apply(m_doc, showPath(), ConsoleJobsOffer::Move, nullptr, &summary));
+    D *desk = m_doc->deskRecord();
+    QVERIFY(!desk->isDeskJobControl(0, kBlackout));
+    QVERIFY(desk->isDeskJobControl(0, kBlind));
+    QVERIFY(m_doc->controlMap()->binding(CM::job(CM::BlackoutTarget)) != nullptr);
+    QVERIFY(!m_doc->inputOutputMap()->isStaticControl(0, kBlackout));
+    QVERIFY2(summary.contains(QStringLiteral("Kept in the show")) && summary.contains(QStringLiteral("listens to it")),
+             qPrintable(summary));
+    delete btn;
+}
+
+/* Re-review 4: the Boards page lists a board with no drawing, and its Use
+   Its Desk Roles… follows the mode: off in Operate, on again in Design. */
+void ConsoleJobs_Test::useItsDeskRolesIsOffInOperate()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setInputPatch(1, m_stub->name(), QString(), 1));
+    QVERIFY(iom->setInputProfile(1, QStringLiteral("Akai APC Mini")));
+    QCoreApplication::processEvents();
+    ControlSurfaceBoards boards(m_doc);
+    boards.refresh();
+    int row = -1;
+    for (int i = 0; i < boards.rowCount(); ++i)
+        if (boards.board(i).universe == 1)
+            row = i;
+    QVERIFY2(row >= 0, "the APC mini (no drawing) is not on the Boards page");
+    QVERIFY(boards.typeRolesButton(row) != nullptr);
+    QVERIFY(boards.typeRolesButton(row)->isEnabled());
+    m_doc->setMode(Doc::Operate);
+    QTRY_VERIFY(boards.typeRolesButton(row) != nullptr && !boards.typeRolesButton(row)->isEnabled());
+    m_doc->setMode(Doc::Design);
+    QTRY_VERIFY(boards.typeRolesButton(row) != nullptr && boards.typeRolesButton(row)->isEnabled());
 }
 
 /* The UX review's shots (QLC_SHOT_DIR): the map's this computer / this show

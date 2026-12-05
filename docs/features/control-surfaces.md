@@ -244,8 +244,9 @@ These come as surface types:
 (board Q435): this computer's desk learns a drawn board's GO, Back, STOP,
 Grand Master and console keys from it the first time the board is plugged
 in here. A board with no drawing (the APC mini, the fader boxes) is never
-set up by itself: its page in **File ▸ Control Surfaces… ▸ Boards** offers
-**Use Its Desk Roles…**, which makes its GO, Back and Grand Master this
+set up by itself: it is listed in **File ▸ Control Surfaces… ▸ Boards**
+(*Connected (no drawing)*), and its page offers **Use Its Desk Roles…**
+(Design only), which makes its GO, Back and Grand Master this
 computer's -- never its STOP (learn that in Desk Roles: nothing says how
 such a board guards it) -- and leaves, naming it, any control the show
 uses (a trigger, a Virtual Console widget, the show's Grand Master input).
@@ -558,11 +559,16 @@ Master are. A show's own things stay the show's.
 - **Never on a protected key.** A console job is refused on a STOP or a
   hazard key, the board's Shift, a key of its stop chord, a page key, the
   show's emergency stop and the show's Grand Master input, each with the
-  reason. **Page keys always win**: a page set chosen (or the show's) that
-  makes a console key a page key, or a desk file imported with one there,
-  keeps the job but turns it off on that key -- it never fires, and Desk
-  Roles, Show Review and the Board Log say *this key is a page key now*. A
-  page key is never given to a console key: give it **No job** first. Given on GO's, Back's or
+  reason. **Page keys win where the pages act** (Design, and Operate with
+  Edit Live on): a page set that makes a console key a page key, or a desk
+  file imported with one there, keeps the job but turns it off on that key
+  there -- it never fires, and Desk Roles, Show Review and the Board Log say
+  *this key is a page key now*; back in Design from Operate the footer says
+  which keys went off. In Operate the key is the console key and keeps
+  working, and a page set that would land a page key on a live console key
+  is refused (*F6 is Blackout on this computer: change page sets in
+  Design.*). A page key is never given to a console key: give it **No job**
+  first. Given on GO's, Back's or
   the Grand Master's control, that role gives it up (one job per control;
   Undo brings it back). Fade and stop and Clear the Selection still take
   Shift; a board without one can't have them.
@@ -595,7 +601,8 @@ Computer?**:
   never goes dead for a moment). A job this computer can't take (a
   protected key, another job of its own there) stays in the show, named.
   A key the show also uses for another trigger, at any place (F6 its
-  Blackout everywhere and a cue's GO in Song 2), stays the show's too: moved,
+  Blackout everywhere and a cue's GO in Song 2), or that a Virtual Console
+  widget or another of its listeners hears, stays the show's too (named): moved,
   the computer's Blackout would have the key alone in Song 2. The show file
   changes only when you save it. **Undo** in the next window (or **Undo the
   Move** in Desk Roles) puts it back in one step, and takes off only what

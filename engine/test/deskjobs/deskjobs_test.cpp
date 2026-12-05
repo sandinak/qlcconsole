@@ -31,6 +31,8 @@
 #include <QtTest>
 
 #include "deskjobs_test.h"
+#include "surfacesetup.h"
+#include "surfaceboardlog.h"
 #include <climits>
 #include <QUrl>
 #include "surfacepages.h"
@@ -128,6 +130,19 @@ void DeskJobs_Test::patchBoards(bool both)
         QVERIFY(iom->setInputProfile(1, QStringLiteral("Behringer X-Touch")));
     }
     m_doc->deskRecord()->rebind();
+    QCoreApplication::processEvents();
+}
+
+void DeskJobs_Test::patchMk2()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    m_stub->m_lineNames << "APC mini mk2";
+    QLCInputProfile *p = QLCInputProfile::loader(QString(INTERNAL_PROFILEDIR) + "Akai-APCMini-mk2.qxi");
+    QVERIFY(p != nullptr);
+    if (!iom->addProfile(p))
+        delete p;
+    QVERIFY(iom->setInputPatch(3, m_stub->name(), QString(), 3));
+    QVERIFY(iom->setInputProfile(3, QStringLiteral("Akai APC Mini mk2")));
     QCoreApplication::processEvents();
 }
 
@@ -495,14 +510,7 @@ void DeskJobs_Test::theShowsEmergencyStopKeepsItsControl()
 void DeskJobs_Test::aPageKeyAlwaysWins()
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
-    m_stub->m_lineNames << "APC mini mk2";
-    QLCInputProfile *p = QLCInputProfile::loader(QString(INTERNAL_PROFILEDIR) + "Akai-APCMini-mk2.qxi");
-    QVERIFY(p != nullptr);
-    if (!iom->addProfile(p))
-        delete p;
-    QVERIFY(iom->setInputPatch(3, m_stub->name(), QString(), 3));
-    QVERIFY(iom->setInputProfile(3, QStringLiteral("Akai APC Mini mk2")));
-    QCoreApplication::processEvents();
+    patchMk2();
     D *desk = m_doc->deskRecord();
     SurfacePages *pages = m_doc->controlMap()->surfacePages();
     const quint32 kNext = 235, kScene3 = 242;
@@ -559,6 +567,111 @@ void DeskJobs_Test::aPageKeyAlwaysWins()
     QVERIFY2(!iom->blackout(), "a page key fired this computer's Blackout");
     const QStringList review = desk->reviewLines();
     QVERIFY2(review.join('\n').contains(QStringLiteral("page key now")), qPrintable(review.join('\n')));
+}
+
+namespace
+{
+D::Job mk2Job(Doc *doc, quint32 channel, const QString &job)
+{
+    D::Job j;
+    j.identity = doc->deskRecord()->identityOfUniverse(3);
+    j.device = QStringLiteral("APC mini mk2");
+    j.plugin = QStringLiteral("MIDI");
+    j.channel = channel;
+    j.control = QStringLiteral("#%1").arg(channel);
+    j.job = job;
+    return j;
+}
+
+int boardLogLines(Doc *doc, quint32 universe, const QString &words)
+{
+    int n = 0;
+    for (const SurfaceBoardLog::Entry &e : doc->surfaceSetup()->boardLog()->entries(universe))
+        n += e.text.contains(words) ? 1 : 0;
+    return n;
+}
+}
+
+/* Re-review 1: page keys win only where the pages act (Design, Edit Live).
+   In Operate this computer's key on a page key keeps working, and a page
+   set that would put a page key on a live console key is refused, saying
+   why; back in Design the key goes off and the operator is told. */
+void DeskJobs_Test::inOperateAConsoleKeyOnAPageKeyKeepsWorking()
+{
+    patchMk2();
+    D *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    SurfacePages *pages = m_doc->controlMap()->surfacePages();
+    const quint32 kNext = 235, kScene3 = 242;
+    QVERIFY(!pages->keyJob(3, kNext).isEmpty());
+    m_doc->setMode(Doc::Operate);
+    QCoreApplication::processEvents();
+    QVERIFY(desk->setJobs(QList<D::Job>() << mk2Job(m_doc, kNext, QStringLiteral("blind"))));
+    QTRY_VERIFY(desk->isDeskJobControl(3, kNext));
+    send(3, kNext, 127);
+    send(3, kNext, 0);
+    QVERIFY2(iom->outputInhibited(), "in Operate the console key on a page key did nothing");
+    send(3, kNext, 127);
+    send(3, kNext, 0);
+    QVERIFY(!iom->outputInhibited());
+    // A page set that would put a page key on a live console key: refused in Operate, said.
+    QVERIFY(desk->setJobs(QList<D::Job>() << mk2Job(m_doc, kScene3, QStringLiteral("blackout"))));
+    QTRY_VERIFY(desk->isDeskJobControl(3, kScene3));
+    {
+        QSettings st;
+        st.beginGroup(QStringLiteral("SurfacePageKeys/")
+                      + QString::fromLatin1(QUrl::toPercentEncoding(desk->identityOfUniverse(3) + QLatin1Char('|')
+                                                                    + QStringLiteral("Akai APC Mini mk2|Build"))));
+        st.setValue(QStringLiteral("next"), uint(kScene3));
+    }
+    QSignalSpy refused(pages, &SurfacePages::refused);
+    QVERIFY(!pages->chooseSet(3, QStringLiteral("Build")));
+    QCOMPARE(refused.count(), 1);
+    QVERIFY2(pages->lastRefusal().contains(QStringLiteral("change page sets in Design")), qPrintable(pages->lastRefusal()));
+    QVERIFY(pages->keyJob(3, kScene3).isEmpty());
+    QVERIFY(desk->isDeskJobControl(3, kScene3));
+    QSettings().remove(QStringLiteral("SurfacePageKeys"));
+    // Back in Design: the job on the page key goes off, and the operator is told.
+    QVERIFY(desk->setJobs(QList<D::Job>() << mk2Job(m_doc, kNext, QStringLiteral("blind"))));
+    QTRY_VERIFY(desk->isDeskJobControl(3, kNext));
+    QSignalSpy said(desk, &DeskRecord::said);
+    m_doc->setMode(Doc::Design);
+    QTRY_VERIFY(!desk->isDeskJobControl(3, kNext));
+    QTRY_VERIFY(said.count() >= 1);
+    QVERIFY2(said.last().at(0).toString().contains(QStringLiteral("page key")), qPrintable(said.last().at(0).toString()));
+}
+
+/* Re-review 2: a job turned off, on again, then off again for the same
+   reason is said in the Board Log each time it goes off. */
+void DeskJobs_Test::aSecondTurnOffIsSaidAgain()
+{
+    patchMk2();
+    D *desk = m_doc->deskRecord();
+    const quint32 kNext = 235;
+    QVERIFY(desk->setJobs(QList<D::Job>() << mk2Job(m_doc, kNext, QStringLiteral("blind"))));
+    QVERIFY(!desk->isDeskJobControl(3, kNext));
+    QCOMPARE(boardLogLines(m_doc, 3, QStringLiteral("page key now")), 1);
+    m_doc->setMode(Doc::Operate);
+    QTRY_VERIFY(desk->isDeskJobControl(3, kNext));
+    m_doc->setMode(Doc::Design);
+    QTRY_VERIFY(!desk->isDeskJobControl(3, kNext));
+    QCOMPARE(boardLogLines(m_doc, 3, QStringLiteral("page key now")), 2);
+}
+
+/* Re-review 6: Use Its Desk Roles… says which board a role left. */
+void DeskJobs_Test::useTypeRolesNamesTheBoardARoleLeft()
+{
+    patchBoards();                      // the P1-M: GO on PLAY, learned
+    D *desk = m_doc->deskRecord();
+    QVERIFY(desk->isSet(D::Go));
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setInputPatch(2, m_stub->name(), QString(), 2));
+    QVERIFY(iom->setInputProfile(2, QStringLiteral("Akai APC Mini")));
+    QCoreApplication::processEvents();
+    QStringList notes;
+    QVERIFY(desk->useTypeRoles(2, QSet<quint32>(), &notes).contains(D::Go));
+    QCOMPARE(desk->binding(D::Go).channel, 210u);
+    QVERIFY2(notes.join('\n').contains(QStringLiteral("it was on iCON P1-M")), qPrintable(notes.join('\n')));
 }
 
 /* The show's own Grand Master input (the Virtual Console's): a console job

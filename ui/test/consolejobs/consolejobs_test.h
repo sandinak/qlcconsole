@@ -52,6 +52,8 @@ private slots:
     void deskRolesFoldEachBoardsKeys();
     void aBoardWithNoDrawingOffersItsRolesAndNamesTheShowsUse();
     void aConsoleKeyNeverTakesTheVirtualConsolesGrandMaster();
+    void moveLeavesAKeyAVirtualConsoleWidgetHears();
+    void useItsDeskRolesIsOffInOperate();
     void shots();
 
 private:
