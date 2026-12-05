@@ -3650,6 +3650,53 @@ void LookEditor_Test::theLookAndFormationPlansDrawTheAreas()
     QCOMPARE(plain.areasDrawn(), 0);
 }
 
+void LookEditor_Test::areaCoverShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("pictures only with QLC_SHOT_DIR");
+    QDir().mkpath(dir);
+    Doc doc(this);
+    QList<Fixture *> lights;
+    for (int i = 0; i < 3; ++i)
+    {
+        lights << landingSpot(&doc, QString("Front %1").arg(i + 1), QVector3D(1.0f + 2.0f * i, 9.0f, 5.0f), false, false);
+        lights << landingSpot(&doc, QString("Back %1").arg(i + 1), QVector3D(1.0f + 2.0f * i, 1.0f, 6.0f), false, false);
+    }
+    StageTarget *chorus = areaTarget(&doc, "Chorus", QVector3D(3, 4.5f, 0), QSizeF(6, 3));
+    areaTarget(&doc, "Downstage", QVector3D(3, 7.5f, 0), QSizeF(5, 1.5));
+    QLCPalette *look = new QLCPalette(QLCPalette::Aim, &doc);
+    look->setName("Cover the chorus");
+    look->setStageTargetId(chorus->id());
+    QVERIFY(doc.addPalette(look));
+    const quint32 pt = doc.paletteOps()->create(QLCPalette::PanTilt, QString(), "Front", QVariantList(),
+                                                [](QLCPalette *p) { p->setValue(270, 200); });
+    Scene scene(&doc);
+    for (Fixture *f : lights)
+        scene.addFixture(f->id());
+
+    LookEditor ed(&doc);
+    ed.show();
+    auto shoot = [&](const QString &name) {
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            ed.resize(sz);
+            QApplication::processEvents();
+            QVERIFY(ed.grab().save(dir + QStringLiteral("/%1-%2x%3.png")
+                                       .arg(name).arg(sz.width()).arg(sz.height())));
+        }
+    };
+    ed.setPalette(look->id());
+    shoot(QStringLiteral("look-aim-area-no-lights"));
+    ed.setContextScene(&scene);
+    shoot(QStringLiteral("look-aim-area-cover"));
+    ed.findChild<QCheckBox *>("aimAreaCentre")->setChecked(true);
+    shoot(QStringLiteral("look-aim-area-centre"));
+    ed.setPalette(pt);
+    shoot(QStringLiteral("look-pantilt-areas"));
+    ed.setContextScene(nullptr);
+}
+
 /* "person height needs to be in feet/inches as set in settings": a length
    shows in the unit Settings -> Units picks and takes a length typed in any
    unit, kept as the caller keeps it (an effect's cm, a target's metres). */

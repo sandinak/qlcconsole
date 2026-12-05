@@ -176,6 +176,10 @@ private slots:
      *  areas (a sized Area target, not a point or a size-less one), each
      *  outlined and named; the Show Tree's plan does not unless asked. */
     void theLookAndFormationPlansDrawTheAreas();
+    /** Pictures (QLC_SHOT_DIR only), three sizes: the Aim page on an area
+     *  with no lights, with six, pointed at the centre, and the PanTilt
+     *  page with the show's areas. */
+    void areaCoverShots();
 };
 
 #endif

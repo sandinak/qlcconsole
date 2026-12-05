@@ -4385,6 +4385,7 @@ void ShowTreeView_Test::planViewOfAnAreaAim()
     QLabel *covers = view.findChild<QLabel *>("stAreaCover");
     QVERIFY(covers != nullptr);
     QCOMPARE(covers->text(), plan->caption());
+    QVERIFY(covers->toolTip().contains("its own part"));
     plan->resize(420, 260);
     QVERIFY(!plan->grab().isNull());
     QVERIFY(plan->gapsDrawn() > 0);
@@ -4398,6 +4399,20 @@ void ShowTreeView_Test::planViewOfAnAreaAim()
     QVERIFY(view.linePlanWindow()->plan()->isArea());
     QVERIFY(!view.linePlanWindow()->strip()->isVisible());
     view.linePlanWindow()->close();
+
+    // Point at the centre on the look: the page says every light is at its centre.
+    QLCPalette *aim = m_doc->palette(st->aimPaletteFor(area->id()));
+    QVERIFY(aim != nullptr);
+    AreaCover::setPointsAtCentre(aim, true);
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.selectNode(l1, c1));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    covers = view.findChild<QLabel *>("stAreaCover");
+    QVERIFY(covers != nullptr);
+    QVERIFY2(covers->toolTip().contains("every light at its centre"), qPrintable(covers->toolTip()));
+    QVERIFY2(covers->text().contains("every light at its centre"), qPrintable(covers->text()));
+    plan = qobject_cast<LinePlanView *>(view.linePlan());
+    QVERIFY(plan != nullptr && plan->coverage().centre);
 }
 
 void ShowTreeView_Test::planViewOfAStoredPosition()
