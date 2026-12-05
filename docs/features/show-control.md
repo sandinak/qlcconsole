@@ -953,7 +953,80 @@ The page's **Web access** section starts the web server (the Virtual
 Console in a browser) whenever this show opens, on the port you pick; see
 [Web access saved with the show](other-improvements.md#web-access-saved-with-the-show).
 
+## Crew calls
+
+The stage manager calls more than the lights: the house curtain, the house
+lights, a follow spot, the fly rail. Each of those is a **crew station**,
+and its operator gets the calls on their own phone, beside the console's
+cue list.
+
+**Name the stations.** **File ▸ Show Settings ▸ Crew**: type a name
+(**House**, **Fly rail**, **Spot 1**) and **Add**; **Rename**, **Remove** and
+**New QR** (a lost card) are under it. **Apply** (or **OK**) puts them in the
+show and shows the selected station's QR with the address it opens. The
+first station starts web access for the show network, as the spotters'
+phones do; **Start Web Access** is there if it is off. The phones need the
+show's **PIN** (General tab, or **Set PIN…** here): a phone sees nothing of
+the show until it is given. The list says which stations have a phone
+answering now (**phone: connected**).
+
+**Give a cue its calls.** In the Show Tree, select the cue, **Notes** tab,
+**Calls** row, **Calls…**: a row per station with its **Standby** words
+("House to half") and its **GO** words ("House out"). Leave a row empty for
+no call. Each change is one undo step, and the calls are saved with the
+show (an older build opens the show without them).
+
+**On the phone.** The operator scans the station's QR: the page (`/crew`)
+asks for the PIN once, then shows
+
+- **NO CALL** and the station's next calls coming (*House to full — cue 14*);
+- **STANDBY** in amber when the cue GO plays next calls them, with the
+  standby words and the cue, and a big **Standing by** button;
+- **GO** in green, with the GO words, for five seconds when that cue fires,
+  then the next standby;
+- **NO LINK** in red when it has not heard from the console for a moment.
+
+**On the Run tab** the **Calls** column (shown once the show has a station)
+lists each cue's stations. On the **NEXT** cue each says **✓ standing by**
+(acknowledged on the phone), **no ack**, or **no phone**; a cue that has gone
+keeps its ✓. **A missing acknowledgement never holds GO**: a call is not a
+hazard interlock, only something you can see before you go.
+
+**On paper**: the cue sheet's Notes cell carries each cue's calls, and the
+printed sheet ends with **Calls by station** — a table per station, in
+running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-sheet)).
+
+### Check it on two phones
+
+1. Open a show with a cue list of at least three cues. In **File ▸ Show
+   Settings ▸ General** set a PIN (**Set PIN…**, 4321). Open the **Crew** tab,
+   type **House**, **Add**, type **Fly rail**, **Add**, then **Apply**. The
+   list reads **House — phone: none**; the QR shows beside it.
+2. Close Show Settings. In the Show Tree select the **second** cue, open its
+   **Notes** tab, press **Calls…**, type *House to half* under Standby and
+   *House out* under GO on the **House** row, **OK**. The Calls row reads
+   **House**.
+3. Phone 1: scan House's QR (Show Settings ▸ Crew, House selected). The page
+   asks for the PIN; type 4321, **Unlock**. Expected: the header says
+   **House**, the big box says **NO CALL**, and **COMING UP** lists *House
+   to half — cue 2*. Show Settings ▸ Crew now says **House — phone:
+   connected**.
+4. Phone 2: scan **Fly rail**'s QR but do not give the PIN. Expected: only
+   the PIN box; nothing of the show.
+5. On the console go to the **Run** tab and press **GO** once. Expected on
+   phone 1: amber **STANDBY**, *House to half*, *cue 2*, and a **Standing
+   by** button. On the Run tab the Calls column on the NEXT row says
+   **House — no ack**.
+6. On phone 1 tap **Standing by**. Expected: the button turns green, **STANDING
+   BY ✓**; the Run tab's NEXT row says **House ✓ standing by**.
+7. Press **GO**. Expected on phone 1: green **GO**, *House out*, *cue 2*,
+   for about five seconds, then **NO CALL**.
+8. Turn phone 1's Wi-Fi off. Expected: within two seconds a red **NO LINK**
+   banner on the phone, and Show Settings ▸ Crew says **House — phone:
+   none**.
+
 ## See also
 
+- [Spotters on phones](fixture-manager.md#spotters) — the hazard phones the crew page is built on.
 - [Shows (the timeline)](shows.md) — following MIDI timecode instead.
 - [Getting started](getting-started.md#running-the-show).
