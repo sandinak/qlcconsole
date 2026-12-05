@@ -599,6 +599,8 @@ void CueRunner::makeTree()
                                                   "station acknowledged on its phone), no ack, or no phone. "
                                                   "A missing ack never holds GO."));
     m_tree->setColumnHidden(ColCalls, m_doc->crewCalls() == nullptr || m_doc->crewCalls()->isEmpty());
+    // Its whole words, however narrow the window: the name column gives way (UX-36).
+    m_tree->header()->setSectionResizeMode(ColCalls, QHeaderView::ResizeToContents);
     m_tree->setRootIsDecorated(true);
     m_tree->setUniformRowHeights(true);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -2326,7 +2328,10 @@ void CueRunner::updateStates()
                 const quint32 rowCue = sub < 0 ? st->cueOfStep(lid, step, -1) : invalidId();
                 const QString calls = callsText(rowCue, sub < 0 && step == standby);
                 if (item->text(ColCalls) != calls)
+                {
                     item->setText(ColCalls, calls);
+                    item->setToolTip(ColCalls, calls);
+                }
                 if (item->foreground(ColCalls) != (done ? grey : normal))
                     item->setForeground(ColCalls, done ? grey : normal);
             }

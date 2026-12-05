@@ -862,6 +862,12 @@ void CueRunner_Test::theCallsColumnShots()
         QVERIFY(QTest::qWaitForWindowExposed(&runner));
         runner.refresh();
         QApplication::processEvents();
+        // The NEXT row's calls read whole, never elided (UX-36).
+        QTreeWidget *tree = runner.cueTree();
+        const int col = tree->columnCount() - 1;
+        QTreeWidgetItem *next = tree->topLevelItem(1);
+        QVERIFY2(tree->columnWidth(col) >= QFontMetrics(next->font(col)).horizontalAdvance(next->text(col)),
+                 qPrintable(QString("%1 px for %2").arg(tree->columnWidth(col)).arg(next->text(col))));
         QVERIFY(runner.grab().save(QDir(dir).filePath(
             QString("runtab-crewcalls-%1x%2.png").arg(sz.width()).arg(sz.height()))));
     }
