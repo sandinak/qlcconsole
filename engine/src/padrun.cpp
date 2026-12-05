@@ -2151,6 +2151,10 @@ quint32 PadRun::nextHit(bool *letsGo, int *index, int *count) const
         return ShowTree::invalidId();
     quint32 pick = ShowTree::invalidId();
     bool off = false;
+    // RT's hits whose place has ended: the pull only lets them go (as fireHit()).
+    bool letGoOnly = false;
+    if (const ControlMap *cm = m_doc->controlMap())
+        cm->padRtHits(&letGoOnly);
     // One on: the pull lets it go -- or, a one-shot that has finished, plays it again.
     for (quint32 h : tier)
     {
@@ -2159,7 +2163,7 @@ quint32 PadRun::nextHit(bool *letsGo, int *index, int *count) const
             continue;
         const EffectScriptRunner *esr = m_doc->effectScriptRunner();
         pick = h;
-        off = esr == nullptr || esr->oneShotState(f->id()) != 1;
+        off = letGoOnly || esr == nullptr || esr->oneShotState(f->id()) != 1;
         break;
     }
     if (pick == ShowTree::invalidId())

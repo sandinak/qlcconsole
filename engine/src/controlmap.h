@@ -1229,6 +1229,7 @@ private:
      *  one stays refused after its pad has gone. */
     QSet<quint64> m_padControls;
     void notePadControls();
+    void repatchPadControls(quint32 universe);
     QList<Binding> m_bindings;
     /** control -> indexes in m_bindings (several: at different places, or
      *  stepping through at one) */

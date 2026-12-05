@@ -2915,6 +2915,9 @@ void PadRun_Test::rtFiresTheHitAssignedToIt()
     // Its place ends while it plays: the next pull lets it go, never fires the default.
     QVERIFY(st->setCurrentProduction(summer));
     QCOMPARE(cm->padRtHits(), QList<quint32>({ stab }));
+    bool letsGo = false;
+    QCOMPARE(run->nextHit(&letsGo), stab);      // what the pull will do, said before it
+    QVERIFY(letsGo);
     press(kRT);
     QCOMPARE(fired.last().at(0).toUInt(), stab);
     QVERIFY(!fired.last().at(1).toBool());

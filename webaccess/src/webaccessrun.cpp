@@ -35,6 +35,7 @@
 #include "doc.h"
 #include "showwebaccess.h"
 #include "padrun.h"
+#include "controlmap.h"
 #include "padnames.h"
 #include "showstatus.h"
 #include "focussession.h"
@@ -252,6 +253,11 @@ WebAccessRun::Result WebAccessRun::hit(quint32 hitId, bool unlocked)
     if (hitId != UINT_MAX && !tier.contains(hitId))
         return NothingToDo;
 
+    /* RT's hits whose place has ended (no id): the pull only lets them go,
+       never plays a finished one-shot again -- as the console pad's. */
+    bool letGoOnly = false;
+    if (hitId == UINT_MAX && pad != nullptr && m_doc->controlMap() != nullptr)
+        m_doc->controlMap()->padRtHits(&letGoOnly);
     // One running (a toggle on, or a one-shot still going): this lets it go.
     for (quint32 h : tier)
     {
@@ -261,7 +267,7 @@ WebAccessRun::Result WebAccessRun::hit(quint32 hitId, bool unlocked)
         if (f == nullptr || !f->isRunning())
             continue;
         EffectScriptRunner *esr = m_doc->effectScriptRunner();
-        if (esr != nullptr && esr->oneShotState(f->id()) == 1 && esr->restartOneShots(f->id()))
+        if (!letGoOnly && esr != nullptr && esr->oneShotState(f->id()) == 1 && esr->restartOneShots(f->id()))
             return Done;
         f->stop(FunctionParent::master());
         return Done;

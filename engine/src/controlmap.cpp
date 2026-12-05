@@ -130,8 +130,14 @@ ControlMap::ControlMap(Doc *doc)
         // Another board (or none) on the universe: no touch of the old one is held.
         connect(iom, &InputOutputMap::inputPatchChanged, this, [this](quint32 universe) {
             dropTouches(universe);
+            repatchPadControls(universe);
             if (migrateP1mKeys(universe))
                 changed(true);
+        });
+        /* A HID profile set later can make a patched universe a pad's: its
+           controls are refused from then on, as on a patch (review 3). */
+        connect(iom, &InputOutputMap::profileChanged, this, [this](quint32 universe) {
+            repatchPadControls(universe);
         });
     }
     m_encoderBank->setParent(this);
@@ -968,6 +974,31 @@ void ControlMap::notePadControls()
         if (!m_padControls.contains(k) && pc->padRole(b.universe, b.channel) != GamepadRole::None)
             m_padControls.insert(k);
     }
+}
+
+void ControlMap::repatchPadControls(quint32 universe)
+{
+    /* Another input on @p universe (or its profile set). A board that is
+       not a pad there: its controls are no pad's any more. No input (a pad
+       unplugged or unpatched): kept, as a pad that goes. Then the pad's
+       controls are noted, so a trigger made before the pad was patched is
+       refused from its first press. */
+    if (!PadRun::padRunSupported() || isComputerControl(universe))
+        return;
+    const ProgrammerController *pc = m_doc->programmer();
+    const InputOutputMap *iom = m_doc->inputOutputMap();
+    if (pc == nullptr || iom == nullptr)
+        return;
+    const QSet<quint64> was = m_padControls;
+    const InputPatch *ip = universe < iom->universesCount() ? iom->inputPatch(universe) : nullptr;
+    if (ip != nullptr && ip->plugin() != nullptr && !pc->isPadUniverse(universe))
+    {
+        for (auto it = m_padControls.begin(); it != m_padControls.end();)
+            it = quint32(*it >> 32) == universe ? m_padControls.erase(it) : std::next(it);
+    }
+    notePadControls();
+    if (m_padControls != was)
+        emit bindingsChanged();     // the table's "Dark (kept: …)" and the lamps
 }
 
 QString ControlMap::padControlReason(const Binding &b) const

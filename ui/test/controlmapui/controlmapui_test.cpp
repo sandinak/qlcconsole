@@ -3981,6 +3981,27 @@ void ControlMapUi_Test::padRtTakesAHitOnly()
     cm->handleInput(0, 7, 255);
     cm->handleInput(0, 7, 0);
     QCOMPARE(fired.count(), 0);
+
+    /* The pad patched after the trigger exists (review 3, MUST): refused
+       from its first press, as one made on a pad already there. */
+    QVERIFY(cm->removeBinding(ControlMap::function(warm->id())));
+    cm->setBinding({ 1, 7, ControlMap::function(warm->id()), ControlMap::Toggle });
+    QVERIFY(cm->padControlReason(*cm->binding(ControlMap::function(warm->id()))).isEmpty());
+    stub->m_channelRoles = kPadRoles;
+    stub->m_deviceKind = "dualsense";
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(1, stub->name(), QString(), 0));
+    QVERIFY(!cm->padControlReason(*cm->binding(ControlMap::function(warm->id()))).isEmpty());
+    cm->handleInput(1, 7, 255);
+    cm->handleInput(1, 7, 0);
+    QCOMPARE(fired.count(), 0);
+    QVERIFY(cm->bindingOn(1, 7) == nullptr);
+    // A board that is no pad patched there instead: its control fires again.
+    stub->m_channelRoles.clear();
+    stub->m_deviceKind.clear();
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(1, stub->name(), QString(), 1));
+    QVERIFY(cm->padControlReason(*cm->binding(ControlMap::function(warm->id()))).isEmpty());
+    QVERIFY(cm->bindingOn(1, 7) != nullptr);
+    m_doc->inputOutputMap()->setInputPatch(1, QString(), QString(), 0);
     m_doc->setMode(Doc::Design);
 }
 
