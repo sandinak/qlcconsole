@@ -457,15 +457,20 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     outer->addWidget(m_body, 100);
     outer->addStretch(1);      // with no board, the two lines stay together at the top
     connect(m_list, &QListWidget::currentRowChanged, this, [this](int row) {
+        /* The page switch moves the keyboard focus off the old page, and it
+           can land on a Fix button of What's configured, which makes that
+           button's line current there: it must not pick that line back in
+           the list while this pick is under way (the list said P1-M over
+           the APC mini's page). The window hiding the map for this board
+           does the same, so announce() is inside too. */
+        const bool was = m_syncing;
+        m_syncing = true;
         if (row >= 0 && row < m_stack->count())
             m_stack->setCurrentIndex(row);
-        if (!m_syncing && row >= 0 && row < m_overview->rowCount() && m_overview->currentRow() != row)
-        {
-            m_syncing = true;
-            m_overview->setCurrentCell(row, OverviewBoard);
-            m_syncing = false;
-        }
         announce();
+        if (row >= 0 && row < m_overview->rowCount() && m_overview->currentRow() != row)
+            m_overview->setCurrentCell(row, OverviewBoard);
+        m_syncing = was;
     });
 
     auto queue = [this]() {
