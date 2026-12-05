@@ -277,7 +277,8 @@ void ControlMapPanel::refresh()
         c->setData(TargetRole, k);
         c->setData(TypeRole, KeptType);
         m_table->setItem(r, ControlCol, c);
-        const QString what = tr("%1 · from a newer version: kept, not used here").arg(kt.target);
+        const QString what = kt.why.isEmpty() ? tr("%1 · from a newer version: kept, not used here").arg(kt.target)
+                                              : tr("%1 · %2").arg(kt.target, kt.why);
         QTableWidgetItem *t = new QTableWidgetItem(what);
         t->setToolTip(tr("A trigger a newer version of qlcconsole wrote (%1). This version can't run it: it is "
                          "kept and saved with the show, so the newer version still has it.").arg(kt.target));

@@ -454,6 +454,9 @@ public:
         /** Its control and target in words, for the Control Map's table. */
         QString control;
         QString target;
+        /** Why it is kept (empty: a newer version wrote it): "song places
+         *  come in a later build" for a song's trigger (songPlaces() off). */
+        QString why;
     };
     QList<KeptTrigger> keptTriggers() const { return m_kept; }
     /** Drops kept trigger @a index (the table's Remove); false: none. */

@@ -673,6 +673,9 @@ static void normalizeLooks(QList<Production> &ps)
             if (l.looks)
                 for (Cue &c : l.cues)
                 {
+                    // (A song's hit, songs off: kept as it came -- songPlaces().)
+                    if (c.scope == HitScope::Section && !songPlaces())
+                        continue;
                     if (((c.scope == HitScope::List || c.scope == HitScope::Section) && !lists.contains(c.scopeOf))
                         || (c.scope == HitScope::Cue && !cues.contains(c.scopeOf)))
                         c.scope = HitScope::Production;

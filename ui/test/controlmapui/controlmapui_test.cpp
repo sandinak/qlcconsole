@@ -1849,6 +1849,8 @@ void ControlMapUi_Test::shiftAndChordKeysAreRefused()
    list; chosen, the trigger works in that song. */
 void ControlMapUi_Test::aSongIsOfferedFromACueOfASong()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places come in a later build (ShowTree::songPlaces())");
     ShowTreeController *st = m_doc->showTree();
     const quint32 prod = st->addProduction("Show");
     const quint32 list = st->addCueList(prod, "Act 1");
@@ -1897,6 +1899,8 @@ void ControlMapUi_Test::aSongIsOfferedFromACueOfASong()
    page says when it fires; + Hit with the row selected makes one there. */
 void ControlMapUi_Test::aHitDroppedOnASongLivesInIt()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places come in a later build (ShowTree::songPlaces())");
     ShowTreeController *st = m_doc->showTree();
     const quint32 prod = st->addProduction("Show");
     const quint32 list = st->addCueList(prod, "Act 1");
@@ -1971,8 +1975,10 @@ void ControlMapUi_Test::controlsHereNamesEachTrigger()
     ControlMap *cm = m_doc->controlMap();
     cm->setBinding({ ControlMap::KeyboardUniverse, ControlMap::keyChannel(Qt::Key_F5, Qt::NoModifier),
                      ControlMap::function(stab->id()), ControlMap::Toggle, ControlMap::inCue(c2) });
+    // Song places off (ShowTree::songPlaces()): the place around the cue is its production.
     cm->setBinding({ ControlMap::KeyboardUniverse, ControlMap::keyChannel(Qt::Key_F6, Qt::NoModifier),
-                     ControlMap::function(wash->id()), ControlMap::Toggle, ControlMap::inSong(list, "2") });
+                     ControlMap::function(wash->id()), ControlMap::Toggle,
+                     ShowTree::songPlaces() ? ControlMap::inSong(list, "2") : ControlMap::inProduction(prod) });
 
     ShowTreeView view(nullptr, m_doc);
     view.resize(900, 700);
@@ -1985,12 +1991,16 @@ void ControlMapUi_Test::controlsHereNamesEachTrigger()
     QVERIFY(cueLine != nullptr && songLine != nullptr && listLine != nullptr);
     // The cue: its own and its song's, each a link.
     QVERIFY(view.selectNode(c2));
-    QVERIFY2(cueLine->text().contains("Scene: Stab") && cueLine->text().contains("Scene: Wash (song)"),
+    QVERIFY2(cueLine->text().contains("Scene: Stab")
+             && cueLine->text().contains(ShowTree::songPlaces() ? "Scene: Wash (song)" : "Scene: Wash (production)"),
              qPrintable(cueLine->text()));
     QVERIFY(cueLine->text().contains("<a href="));
-    // A cue of another song: nothing here.
+    // A cue of another song: nothing here (songs off: the production's is around it too).
     QVERIFY(view.selectNode(c1));
-    QVERIFY2(cueLine->text().isEmpty(), qPrintable(cueLine->text()));
+    if (ShowTree::songPlaces())
+        QVERIFY2(cueLine->text().isEmpty(), qPrintable(cueLine->text()));
+    else
+        QVERIFY2(!cueLine->text().contains("Stab"), qPrintable(cueLine->text()));
     // The song's row: its own (the cue's is inside it).
     QTreeWidgetItem *song = nullptr;
     for (QTreeWidgetItemIterator it(view.tree()); *it && song == nullptr; ++it)
@@ -2000,9 +2010,17 @@ void ControlMapUi_Test::controlsHereNamesEachTrigger()
     QVERIFY(song != nullptr);
     view.tree()->setCurrentItem(song);
     QCoreApplication::processEvents();
-    QVERIFY2(songLine->text().contains("Scene: Wash") && !songLine->text().contains("Stab"),
-             qPrintable(songLine->text()));
-    QVERIFY(songLine->isVisibleTo(&view));
+    if (ShowTree::songPlaces())
+    {
+        QVERIFY2(songLine->text().contains("Scene: Wash") && !songLine->text().contains("Stab"),
+                 qPrintable(songLine->text()));
+        QVERIFY(songLine->isVisibleTo(&view));
+    }
+    else
+    {
+        QVERIFY2(songLine->text().isEmpty(), qPrintable(songLine->text()));     // no song places yet
+        cm->removeBinding(ControlMap::function(wash->id()));
+    }
     // The list: none -- hidden; a trigger learned there shows at once.
     QVERIFY(view.selectNode(list));
     QVERIFY(listLine->text().isEmpty());

@@ -2042,7 +2042,7 @@ bool ControlMap::placeExists(const Place &place) const
         case CuePlace:
             return st != nullptr && st->cue(place.id) != nullptr;
         case SectionPlace:
-            return st != nullptr && st->songExists(place.id, place.song);
+            return ShowTree::songPlaces() && st != nullptr && st->songExists(place.id, place.song);
         case NewerPlace:
             return false;
     }
@@ -2073,7 +2073,7 @@ bool ControlMap::isPlaceLive(const Place &place) const
                 return false;
             break;
         case SectionPlace:
-            if (!st->songExists(place.id, place.song))
+            if (!ShowTree::songPlaces() || !st->songExists(place.id, place.song))
                 return false;
             break;
         case Everywhere:
@@ -2764,7 +2764,8 @@ ControlMap::Place ControlMap::placeOfHit(quint32 hitId) const
         case ShowTree::HitScope::Global:
             return Place();
         case ShowTree::HitScope::Section:
-            return inSong(of, song);
+            // Songs off: a file's song hit never fires; its trigger is offered nothing narrower than its list.
+            return ShowTree::songPlaces() ? inSong(of, song) : inList(of);
         case ShowTree::HitScope::Cue:
             return inCue(of);
         case ShowTree::HitScope::List:
@@ -2906,7 +2907,7 @@ void ControlMap::rememberPlaces()
         /* A song's anchor: its first cue now, under the scheme now -- the
            cue the next edit finds it by, as its name (rekeySections()) and
            its hits (followSongHits()) are. A held one keeps what it had. */
-        if (b.place.scope == SectionPlace && !m_heldSongs.contains(targetKey(b.target)))
+        if (b.place.scope == SectionPlace && ShowTree::songPlaces() && !m_heldSongs.contains(targetKey(b.target)))
             for (const ShowTree::Section &sec : st->sections(b.place.id))
                 if (ShowTree::sectionId(sec) == b.place.song)
                 {
@@ -3015,8 +3016,8 @@ void ControlMap::fixPlaces(bool fromEdit)
     for (int i = 0; st != nullptr && i < m_bindings.count(); ++i)
     {
         Binding &b = m_bindings[i];
-        if (b.place.scope != SectionPlace)
-            continue;
+        if (b.place.scope != SectionPlace || !ShowTree::songPlaces())
+            continue;               // songs off: nothing touches a song's trigger
         Place now;
         const bool found = resolveSong(b.place, &now, !isHeld(i));
         if (found && (b.place.anchor == 0xFFFFFFFF || now.anchor == b.place.anchor) && now.song == b.place.song
@@ -3317,13 +3318,13 @@ QList<ControlMap::Place> ControlMap::placeChoices(const Place &where, const Targ
             add(p);
             list = l->id;
             // Its song (Q422), between the cue and the list.
-            const Place song = songOfCue(p.id);
+            const Place song = ShowTree::songPlaces() ? songOfCue(p.id) : Place();
             if (song.scope == SectionPlace)
                 add(song);
         }
         else if (p.scope == SectionPlace)
         {
-            if (!st->songExists(p.id, p.song))
+            if (!ShowTree::songPlaces() || !st->songExists(p.id, p.song))
                 return;
             add(p);
             list = p.id;
@@ -3362,7 +3363,7 @@ QList<ControlMap::Place> ControlMap::placeChoices(const Place &where, const Targ
         else if (t.type == CueListTarget)
             now = inList(t.id);
     }
-    if (now.scope == Everywhere && !m_selectedSongs.isEmpty())
+    if (now.scope == Everywhere && !m_selectedSongs.isEmpty() && ShowTree::songPlaces())
         now = m_selectedSongs.first();
     if (now.scope == Everywhere && run != 0xFFFFFFFF)
         now = inList(run);
@@ -3560,6 +3561,8 @@ bool ControlMap::isArmed(const Target &target) const
                     return m_selected.contains(cue(place)) || listArmed(listOf(place));
                 case ShowTree::HitScope::Section:
                 {
+                    if (!ShowTree::songPlaces())
+                        return false;       // songs come in a later build
                     // Its song selected (its row or a cue of it), or its list armed.
                     const Place sp = inSong(place, song);
                     if (m_selectedSongs.contains(sp))
@@ -4574,8 +4577,12 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
            here, a show opened and saved on this build would lose it. */
         /* (Never the emergency stop: it stays armed whatever a newer build
            added to it -- a stop that does not fire is the worse failure.) */
+        /* A song's trigger with songs off (songPlaces()): kept as it came,
+           never armed, saved back unchanged -- no fix-up touches it. */
+        const bool songOff = okT && b.place.scope == SectionPlace && !ShowTree::songPlaces()
+                             && b.target.type != EmergencyStopTarget;
         if ((!okT && attrs.hasAttribute(KXMLTarget))
-            || (okT && unknownAttribute && b.target.type != EmergencyStopTarget))
+            || (okT && unknownAttribute && b.target.type != EmergencyStopTarget) || songOff)
         {
             KeptTrigger kt;
             for (const QXmlStreamAttribute &a : attrs)
@@ -4584,6 +4591,8 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
             kt.universe = b.universe;
             kt.channel = b.channel;
             kt.control = okU && okC ? controlName(b.universe, b.channel) : attrs.value(KXMLKey).toString();
+            if (songOff)
+                kt.why = tr("song places come in a later build: kept, not used here");
             kt.target = okT && okI ? targetName(b.target)
                         : attrs.hasAttribute(KXMLID) ? tr("%1 %2").arg(attrs.value(KXMLTarget).toString(),
                                                                          attrs.value(KXMLID).toString())

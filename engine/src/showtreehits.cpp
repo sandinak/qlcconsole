@@ -168,6 +168,8 @@ static quint32 placeProduction(const ShowTreeController *st, HitScope scope, qui
 
 quint32 ShowTreeController::addHit(HitScope scope, quint32 placeId, const QString &name, const QString &songKey)
 {
+    if (scope == HitScope::Section && !songPlaces())
+        return invalidId();             // songs come in a later build
     const quint32 prodId = placeProduction(this, scope, placeId);
     if (prodId == invalidId() || (scope == HitScope::Section && !songExists(placeId, songKey)))
         return invalidId();
@@ -206,6 +208,8 @@ quint32 ShowTreeController::addHit(HitScope scope, quint32 placeId, const QStrin
 bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scope, quint32 placeId, QString *why,
                                      const QString &songKey)
 {
+    if (scope == HitScope::Section && !songPlaces())
+        return false;                   // songs come in a later build
     const quint32 prodId = scope == HitScope::Global ? invalidId() : placeProduction(this, scope, placeId);
     if ((scope != HitScope::Global && prodId == invalidId())
         || (scope == HitScope::Section && !songExists(placeId, songKey)))
@@ -283,7 +287,7 @@ QList<quint32> ShowTreeController::copyHitsTo(const QList<quint32> &hitIds, HitS
                                               const QString &songKey)
 {
     const quint32 prodId = placeProduction(this, scope, placeId);
-    if (prodId == invalidId() || (scope == HitScope::Section && !songExists(placeId, songKey)))
+    if (prodId == invalidId() || (scope == HitScope::Section && (!songPlaces() || !songExists(placeId, songKey))))
         return {};
     // Global: kept in the copied hit's own production.
     QList<Cue> copies;
@@ -376,6 +380,8 @@ QString ShowTreeController::hitPlace(quint32 hitId) const
     case HitScope::Global:
         return tr("everywhere");
     case HitScope::Section:
+        if (!songPlaces())
+            return tr("in a song (song places come in a later build: it never fires here)");
         return songPlace(scopeOf, key);
     case HitScope::Cue:
         if (const CueList *l = listOfCue(scopeOf))
@@ -413,7 +419,7 @@ bool ShowTreeController::isHitPlaceLive(HitScope scope, quint32 placeId, const Q
         return l != nullptr && runningCue(l->id) == placeId;
     }
     case HitScope::Section:
-        return isSongLive(placeId, songKey);
+        return songPlaces() && isSongLive(placeId, songKey);
     case HitScope::List:
     {
         quint32 prod = invalidId();
@@ -643,6 +649,9 @@ QList<quint32> ShowTreeController::armedHitsNarrowFirst() const
 
 void ShowTreeController::followSongHits(const QList<Production> &old, QList<Production> &work)
 {
+    // Songs come in a later build: a file's song hit is kept as it came.
+    if (!songPlaces())
+        return;
     for (Production &np : work)
     {
         CueList *looks = np.looks();

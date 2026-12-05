@@ -3780,6 +3780,9 @@ void ShowTreeView::buildTree()
     auto hitGroupFor = [&](const Cue &hit, quint32 sectionId) -> QTreeWidgetItem * {
         if (hit.scope == HitScope::Production)
             return nullptr;
+        // Songs off (ShowTree::songPlaces()): a file's song hit stays in its production's Hits section.
+        if (hit.scope == HitScope::Section && !ShowTree::songPlaces())
+            return nullptr;
         if (hit.scope == HitScope::Section)
         {
             const QString songKey = QStringLiteral("%1:%2").arg(hit.scopeOf).arg(hit.scopeKey);
@@ -12663,8 +12666,8 @@ bool ShowTreeView::hitPlaceOf(QTreeWidgetItem *item, HitScope *scope, quint32 *p
             *place = prod;
             return prod != invalidId();
         }
-        // A song's section row (Q422): the song. Asked without a song, its list.
-        if (kind == SectionNode && song != nullptr)
+        // A song's section row (Q422): the song. Asked without a song, its list (songs off: always).
+        if (kind == SectionNode && song != nullptr && ShowTree::songPlaces())
         {
             *scope = HitScope::Section;
             *place = id;

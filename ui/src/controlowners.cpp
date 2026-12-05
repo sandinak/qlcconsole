@@ -184,7 +184,8 @@ QList<QPair<quint64, ControlOwners::Owner>> ControlOwners::owned(Doc *doc)
         Owner o;
         o.kind = KeptTrigger;
         o.index = i;
-        o.thing = tr("%1 (from a newer version: kept, not used here)").arg(kt.target);
+        o.thing = kt.why.isEmpty() ? tr("%1 (from a newer version: kept, not used here)").arg(kt.target)
+                                   : tr("%1 (%2)").arg(kt.target, kt.why);
         o.where = map;
         o.movable = false;
         o.fixedWhy = tr("That control has a trigger from a newer version of qlcconsole: it is kept for that "

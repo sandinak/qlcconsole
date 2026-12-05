@@ -150,6 +150,7 @@ private slots:
     void aFlashGroupJobKeepsItsPlace();
     void aListGoIsNeverShadowed();
     void aTriggerOnABoardKeyIsKeptAndNeverFires();
+    void aSongPlaceInAFileIsKeptUnused();
     void aSongsSteppingPairMovesTogether();
     void aMergedSongsPairGoesToItsListAsOne();
     void aHeldGoShadowsNothing();

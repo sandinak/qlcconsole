@@ -3663,6 +3663,8 @@ void ControlMap_Test::placeOrderIsCueSongListProductionEverywhere()
     QVERIFY(cueR > songR && songR > listR && listR > prodR && prodR > allR);
     QVERIFY2(cueR - songR >= 2, "no room for a layer between the cue and the song");
     QVERIFY2(prodR - allR >= 2, "no room for an effect between the production and everywhere");
+    if (!ShowTree::songPlaces())
+        QSKIP("song places come in a later build (ShowTree::songPlaces())");
 
     QList<quint32> cues;
     quint32 prod = ShowTree::invalidId();
@@ -3713,6 +3715,8 @@ void ControlMap_Test::placeOrderIsCueSongListProductionEverywhere()
    never while it is left out tonight, not even when a cue of it is jumped to. */
 void ControlMap_Test::aSongPlaceIsLiveOnlyInItsCues()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places come in a later build (ShowTree::songPlaces())");
     QList<quint32> cues;
     quint32 prod = ShowTree::invalidId();
     const quint32 listId = songList(&cues, &prod);
@@ -3800,6 +3804,8 @@ void ControlMap_Test::aSongPlaceIsLiveOnlyInItsCues()
    Undone, both are back on song 2. */
 void ControlMap_Test::aSongTriggerFollowsARenumber()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places come in a later build (ShowTree::songPlaces())");
     QList<quint32> cues;
     const quint32 listId = songList(&cues);
     ShowTreeController *st = m_doc->showTree();
@@ -3854,6 +3860,8 @@ void ControlMap_Test::aSongTriggerFollowsARenumber()
    (its anchor) is deleted is still that song while its key is there. */
 void ControlMap_Test::aSongThatGoesHoldsItsTriggers()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places come in a later build (ShowTree::songPlaces())");
     QList<quint32> cues;
     quint32 prod = ShowTree::invalidId();
     const quint32 listId = songList(&cues, &prod);
@@ -3901,6 +3909,8 @@ void ControlMap_Test::aSongThatGoesHoldsItsTriggers()
    scheme back brings them back. */
 void ControlMap_Test::aSchemeChangeHoldsASongsTriggers()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places come in a later build (ShowTree::songPlaces())");
     QList<quint32> cues;
     quint32 prod = ShowTree::invalidId();
     const quint32 listId = songList(&cues, &prod);
@@ -3923,6 +3933,8 @@ void ControlMap_Test::aSchemeChangeHoldsASongsTriggers()
    and its trigger to 4, together. */
 void ControlMap_Test::aSongsAnchorAgreesWithItsNameAndHits()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places come in a later build (ShowTree::songPlaces())");
     QList<quint32> cues;
     const quint32 listId = songList(&cues);
     ShowTreeController *st = m_doc->showTree();
@@ -3963,6 +3975,8 @@ void ControlMap_Test::aSongsAnchorAgreesWithItsNameAndHits()
    and its cues only. */
 void ControlMap_Test::aHitInASongIsArmedOnlyInItsCues()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places come in a later build (ShowTree::songPlaces())");
     QList<quint32> cues;
     const quint32 listId = songList(&cues);
     ShowTreeController *st = m_doc->showTree();
@@ -4030,7 +4044,9 @@ void ControlMap_Test::aFlashGroupJobKeepsItsPlace()
     const quint32 listId = songList(&cues);
     ControlMap *cm = m_doc->controlMap();
     const quint32 group = m_doc->fixtureGroups().first()->id();
-    const ControlMap::Place song2 = ControlMap::inSong(listId, "2");
+    // Song places off (ShowTree::songPlaces()): its first cue, 2.0.1, as the place.
+    const ControlMap::Place song2 = ShowTree::songPlaces() ? ControlMap::inSong(listId, "2")
+                                                           : ControlMap::inCue(cues.at(2));
     const ControlMap::Target flash = ControlMap::job(ControlMap::FlashGroupTarget, group);
     cm->setBinding({ 0, kNote, flash, ControlMap::Momentary, song2 });
     QCOMPARE(cm->binding(flash)->place, song2);
@@ -4045,8 +4061,9 @@ void ControlMap_Test::aFlashGroupJobKeepsItsPlace()
 
     // Saved with its place (a build before this one put it everywhere).
     const QByteArray xml = saveShow(m_doc);
-    QVERIFY2(xml.contains(QString("Target=\"FlashGroup\" ID=\"%1\" Mode=\"Momentary\" Scope=\"Section\"").arg(group).toUtf8())
-             || xml.contains(QString("Target=\"FlashGroup\" ID=\"%1\" Scope=\"Section\"").arg(group).toUtf8()),
+    const QString scopeWord = ShowTree::songPlaces() ? QStringLiteral("Section") : QStringLiteral("Cue");
+    QVERIFY2(xml.contains(QString("Target=\"FlashGroup\" ID=\"%1\" Mode=\"Momentary\" Scope=\"%2\"").arg(group).arg(scopeWord).toUtf8())
+             || xml.contains(QString("Target=\"FlashGroup\" ID=\"%1\" Scope=\"%2\"").arg(group).arg(scopeWord).toUtf8()),
              xml.constData());
     Doc *other = new Doc(this);
     QVERIFY(loadShow(other, xml));
@@ -4296,6 +4313,8 @@ void ControlMap_Test::aTriggerOnABoardKeyIsKeptAndNeverFires()
    the list taken too it is kept, not used, and said -- never wider. */
 void ControlMap_Test::aMergedSongsPairGoesToItsListAsOne()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places come in a later build (ShowTree::songPlaces())");
     QList<quint32> cues;
     const quint32 listId = songList(&cues);
     ShowTreeController *st = m_doc->showTree();
@@ -4396,6 +4415,8 @@ void ControlMap_Test::aMergedSongsPairGoesToItsListAsOne()
    front of arms (a held GO is in no one's way). */
 void ControlMap_Test::aHeldGoShadowsNothing()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places come in a later build (ShowTree::songPlaces())");
     QList<quint32> cues;
     quint32 prod = ShowTree::invalidId();
     const quint32 listId = songList(&cues, &prod);
@@ -4449,11 +4470,86 @@ void ControlMap_Test::aRunningCueBeatsASelectedOneInDesign()
     tick(3);
 }
 
+/* Songs off (ShowTree::songPlaces(), this build): a show a later build
+   saved with a trigger and a hit at a song loads them kept -- the trigger
+   in the Control Map's kept list, never armed; the hit never armed in its
+   song's cues -- and saves both back unchanged. No fix-up touches them. */
+void ControlMap_Test::aSongPlaceInAFileIsKeptUnused()
+{
+    if (ShowTree::songPlaces())
+        QSKIP("song places are on in this build");
+    QList<quint32> cues;
+    const quint32 listId = songList(&cues);
+    ShowTreeController *st = m_doc->showTree();
+    Scene *a = scene("A", 0);
+    // Not offered: a song hit can't be made here.
+    QCOMPARE(st->addHit(ShowTree::HitScope::Section, listId, "No", "2"), ShowTree::invalidId());
+    const quint32 hit = st->addHit(ShowTree::HitScope::List, listId, "Stab");
+    QVERIFY(hit != ShowTree::invalidId());
+    QVERIFY(!m_doc->controlMap()->placeChoices(ControlMap::inCue(cues.at(2))).contains(ControlMap::inSong(listId, "2")));
+    // A file a later build wrote: the hit in song 2, a trigger in song 2.
+    QByteArray xml = saveShow(m_doc);
+    const QByteArray listHit = QString("Scope=\"List\" ScopeOf=\"%1\"").arg(listId).toUtf8();
+    const QByteArray songHit = QString("Scope=\"Section\" ScopeOf=\"%1\" ScopeKey=\"2\"").arg(listId).toUtf8();
+    QVERIFY2(xml.contains(listHit), xml.constData());
+    xml.replace(listHit, songHit);
+    const QByteArray trigger = QString("<Trigger Universe=\"0\" Channel=\"%1\" Target=\"Function\" ID=\"%2\" "
+                                       "Scope=\"Section\" ScopeOf=\"%3\" ScopeKey=\"2\" ScopeAnchor=\"%4\" "
+                                       "ScopeScheme=\"%5\"/>")
+                                   .arg(kNote).arg(a->id()).arg(listId).arg(cues.at(2))
+                                   .arg(ShowTree::numberingToString(ShowTree::Numbering::ShowPartIteration)).toUtf8();
+    if (xml.contains("<ControlMap"))
+        xml.replace("</ControlMap>", trigger + "</ControlMap>");
+    else
+        xml.replace("</Engine>", "<ControlMap>" + trigger + "</ControlMap></Engine>");
+    Doc *other = new Doc(this);
+    QVERIFY(loadShow(other, xml));
+    ControlMap *cm = other->controlMap();
+    ShowTreeController *ost = other->showTree();
+    QVERIFY(cm->binding(ControlMap::function(a->id())) == nullptr);
+    QCOMPARE(cm->keptTriggers().count(), 1);
+    QVERIFY2(cm->keptTriggers().first().why.contains("later build"), qPrintable(cm->keptTriggers().first().why));
+    QString key;
+    QCOMPARE(ost->hitScope(hit, nullptr, &key), ShowTree::HitScope::Section);
+    QCOMPARE(key, QString("2"));
+    // Never armed, even with its song on stage.
+    other->setMode(Doc::Operate);
+    Chaser *ch = qobject_cast<Chaser *>(other->function(ost->cueList(listId)->chaser));
+    QVERIFY(ch != nullptr);
+    ch->start(other->masterTimer(), FunctionParent::master());
+    for (int i = 0; i < 3 && ost->runningCue(listId) != cues.at(2); ++i)
+    {
+        ChaserAction next;
+        next.m_action = ChaserNextStep;
+        ch->setAction(next);
+        for (int t = 0; t < 3; ++t)
+            other->masterTimer()->timerTick();
+        QCoreApplication::processEvents();
+    }
+    QVERIFY(!ost->isHitArmed(hit));
+    ch->stop(FunctionParent::master());
+    for (int t = 0; t < 3; ++t)
+        other->masterTimer()->timerTick();
+    other->setMode(Doc::Design);
+    // An edit of the tree: neither is touched.
+    ShowTree::Cue c = *ost->cue(cues.at(4));
+    c.number = "4.0.1";
+    QVERIFY(ost->setCue(c));
+    QCOMPARE(ost->hitScope(hit, nullptr, &key), ShowTree::HitScope::Section);
+    // Saved back unchanged.
+    const QByteArray again = saveShow(other);
+    QVERIFY2(again.contains(trigger), again.constData());
+    QVERIFY2(again.contains(songHit), again.constData());
+    delete other;
+}
+
 /* A pair stepping through in song 2 (chosen) moves to song 4 as a pair when
    the song is renumbered: each used to see the other in the way, and both
    were left behind. */
 void ControlMap_Test::aSongsSteppingPairMovesTogether()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places come in a later build (ShowTree::songPlaces())");
     QList<quint32> cues;
     const quint32 listId = songList(&cues);
     ShowTreeController *st = m_doc->showTree();
@@ -4482,6 +4578,8 @@ void ControlMap_Test::aSongsSteppingPairMovesTogether()
    other's old one. (Moved one by one, each was "taken" by the other.) */
 void ControlMap_Test::swappedSongsSwapTheirTriggers()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places come in a later build (ShowTree::songPlaces())");
     QList<quint32> cues;
     const quint32 listId = songList(&cues);
     ShowTreeController *st = m_doc->showTree();
@@ -4590,7 +4688,9 @@ void ControlMap_Test::controlsHereNamesTheTriggersOfAPlace()
     Scene *wash = scene("Wash", 3);
     cm->setBinding({ 0, kNote, ControlMap::function(warm->id()), ControlMap::Toggle });
     cm->setBinding({ 0, kNote, ControlMap::function(stab->id()), ControlMap::Toggle, ControlMap::inCue(cues.at(2)) });
-    cm->setBinding({ 0, 7, ControlMap::function(flash->id()), ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    // Song places off (ShowTree::songPlaces()): the place around the cue is its production.
+    const ControlMap::Place around = ShowTree::songPlaces() ? ControlMap::inSong(listId, "2") : ControlMap::inProduction(prod);
+    cm->setBinding({ 0, 7, ControlMap::function(flash->id()), ControlMap::Toggle, around });
     cm->setBinding({ 0, 8, ControlMap::function(wash->id()), ControlMap::Toggle, ControlMap::inList(listId) });
     auto texts = [cm](const ControlMap::Place &here) {
         QStringList out;
@@ -4601,10 +4701,17 @@ void ControlMap_Test::controlsHereNamesTheTriggersOfAPlace()
     const QStringList atCue = texts(ControlMap::inCue(cues.at(2)));
     QCOMPARE(atCue.count(), 4);
     QVERIFY2(atCue.at(0).endsWith("Scene: Stab"), qPrintable(atCue.join(" | ")));
-    QVERIFY2(atCue.at(1).endsWith("Scene: Flash (song)"), qPrintable(atCue.join(" | ")));
+    QVERIFY2(atCue.at(1).endsWith(ShowTree::songPlaces() ? "Scene: Flash (song)" : "Scene: Flash (production)"),
+             qPrintable(atCue.join(" | ")));
     QVERIFY2(atCue.at(2).endsWith("Scene: Wash (cue list)"), qPrintable(atCue.join(" | ")));
     QVERIFY2(atCue.at(3).endsWith("Scene: Warm (everywhere, except here)"), qPrintable(atCue.join(" | ")));
     QVERIFY2(atCue.at(0).startsWith(cm->controlName(0, kNote) + " · "), qPrintable(atCue.at(0)));
+    if (!ShowTree::songPlaces())
+    {
+        // The list: its own; a production's around it.
+        QCOMPARE(texts(ControlMap::inList(listId)).count(), 2);
+        return;
+    }
     // The song: its own and its list's (a cue's is inside it, not around it).
     const QStringList atSong = texts(ControlMap::inSong(listId, "2"));
     QCOMPARE(atSong.count(), 2);
