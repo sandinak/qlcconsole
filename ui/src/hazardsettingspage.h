@@ -174,6 +174,9 @@ public:
      *  False, said, when refused. */
     bool clearKept(quint32 fixtureId);
     bool undoLastClear();
+    /** Tests: run as the PIN dialog of clearKept() returns (the show may
+     *  change meanwhile) */
+    static void setAfterPinHook(const std::function<void()> &hook);
     /** The row's Clear Kept Protections… button (none when it keeps nothing) */
     QToolButton *clearKeptButton(quint32 fixtureId) const { return m_clearKept.value(fixtureId, nullptr); }
 

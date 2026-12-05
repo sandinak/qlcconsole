@@ -61,7 +61,13 @@
 namespace
 {
 std::function<bool(QPrinter *, QWidget *)> s_printAsker;
+std::function<void()> s_afterPin;
 const char *kRed = "color: #c62828; font-weight: bold;";
+}
+
+void HazardSettingsPage::setAfterPinHook(const std::function<void()> &hook)
+{
+    s_afterPin = hook;
 }
 
 void HazardSettingsPage::setPrintAsker(const std::function<bool(QPrinter *, QWidget *)> &asker)
@@ -1420,6 +1426,16 @@ bool HazardSettingsPage::clearKept(quint32 fixtureId)
                                               .arg(fx->name())))
     {
         say(tr("Not cleared: the PIN was not given."));
+        return false;
+    }
+    if (s_afterPin)
+        s_afterPin();
+    /* While the PIN was asked, the show may have gone to Operate or the
+       unit away: found again, checked again. */
+    fx = m_doc->fixture(fixtureId);
+    if (fx == nullptr || !fx->hasHazardKeep() || m_readOnly || m_doc->mode() != Doc::Design)
+    {
+        say(tr("Not cleared: the show changed while the PIN was asked (Design only)."));
         return false;
     }
     OutputRuleKeeper::UnitKeep was;

@@ -217,6 +217,15 @@ private slots:
     void keptProtectionsTravelWithTheUnit();
     /** 6: clearing them logs the unit and what went, and is undone tighter. */
     void clearingKeptProtectionsIsLoggedAndUndone();
+    /* The sixth review of b49edf978 (each fails there). */
+    /** 1: a venues file that cannot be written is said (signal, hazard log,
+     *  Show Review), leaves the show modified, and a new show clears it. */
+    void anUnsavedVenuePinIsSaidAndKeepsTheShowModified();
+    /** 2: every stored copy gets the row's whole protections, even when the
+     *  show's own unit (set by hand) needed none. */
+    void everyCopyGetsTheRowsProtections();
+    /** 3: undoing Clear Kept Protections puts the venue copies' back too. */
+    void undoingAClearRestoresTheVenueCopies();
     /** Hazard workflow H2 (board Q410): a spotter's QR secret is tied to
      *  their id (a rename keeps it, a removal or a reissue kills it), is
      *  saved, is never the Board operator's, and a show from before H2

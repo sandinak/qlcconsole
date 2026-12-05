@@ -1267,6 +1267,16 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                    "web access on in Connections ▸ Devices."),
                 QStringList() << QStringLiteral("show"), QByteArray("phonesweb"), QStringLiteral("hazards"));
     }
+    /* H3: a hazard's kept protections in a venue's stored copy not yet
+       written beside the show: lost if the show is closed without a save
+       that can write it. */
+    const VenueCorrections *venues = ctx.doc()->programmer() != nullptr ? ctx.doc()->programmer()->venueCorrections()
+                                                                         : nullptr;
+    if (venues != nullptr && venues->hasUnsavedRewrites())
+        out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Warning,
+            tr("A hazard's kept protections in a venue's stored copy are not saved: the venues file beside the "
+               "show could not be written. Save the show somewhere it can be written before closing it."),
+            QStringList() << QStringLiteral("show"), QByteArray("venuepinunsaved"), QStringLiteral("hazards"));
     /* Board Q419 C: the show is saved in a form older builds refuse to
        open, because of these hazards (released 0.5.0-0.5.2 have no hazard
        arming and play every hazard on its cue, ungated). Said, so nobody

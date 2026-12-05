@@ -384,6 +384,8 @@ public:
     /** Every venue's stored copy of each house fixture not in the show now
      *  (several per id when several venues keep it) */
     QList<QByteArray> houseFixtureCopiesAway() const;
+    /** A stored house fixture rewritten (a hazard's pin) is not on disk yet */
+    bool hasUnsavedRewrites() const { return m_rewriteUnsaved; }
     /** The laser class a venue's stored plot gives house fixture @p id
      *  (FixtureRigProps::laserClass: 0 none, 3-5 = 3R, 3B, 4), the
      *  highest over every venue */
@@ -453,6 +455,9 @@ public:
     void setHeld(const QList<quint32> &fids);
 
 signals:
+    /** A hazard's pin in a stored house fixture could not be written beside
+     *  the show (@p why): kept in memory, retried on the next save */
+    void storedCopiesUnsaved(const QString &why);
     void activeVenueChanged(const QString &name);
     void venuesChanged();
     /** renameVenue(): before activeVenueChanged(), so what is kept by the

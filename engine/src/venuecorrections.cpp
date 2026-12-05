@@ -253,9 +253,17 @@ void VenueCorrections::setShowFile(const QString &showFile, bool opened)
         if (!activeVenueData()->rig.room.isSet() && m_rig->patchChanged(activeVenueData()->rig))
             keepPatch();
     }
-    // A stored house fixture rewritten since the venues were last written: now.
-    if (m_rewriteUnsaved && showFile == m_showFile && !filePath().isEmpty() && save())
-        m_rewriteUnsaved = false;
+    /* A stored house fixture rewritten since the venues were last written
+       (a hazard's pin lives only there): now. Failed again, it is said and
+       the show is left unsaved, so closing it asks. */
+    if (m_rewriteUnsaved && showFile == m_showFile && !filePath().isEmpty())
+    {
+        QString why;
+        if (save(&why))
+            m_rewriteUnsaved = false;
+        else
+            emit storedCopiesUnsaved(why);
+    }
     if (showFile == m_showFile)
         return;
     m_showFile = showFile;
@@ -774,13 +782,18 @@ int VenueCorrections::rewriteHouseFixture(quint32 id, const std::function<QByteA
     if (filePath().isEmpty())
     {
         m_rewriteUnsaved = true;    // no file yet: the show's first save writes it
+        m_doc->setModified();       // so closing it asks
         return n;
     }
-    if (!save())
+    QString why;
+    if (!save(&why))
     {
         /* Kept in memory (a copy is only ever tightened), written on the
-           show's next save: said by the caller. */
+           show's next save; the show is left modified so closing it asks,
+           and it is said. */
         m_rewriteUnsaved = true;
+        m_doc->setModified();
+        emit storedCopiesUnsaved(why);
         return -1;
     }
     return n;
@@ -1673,6 +1686,8 @@ void VenueCorrections::reset()
     m_venues.clear();
     m_unknown.clear();
     m_active.clear();
+    // Another show: nothing of this one's is owed.
+    m_rewriteUnsaved = false;
     m_needsFocus.clear();
     m_deferredTurns.clear();
     m_deferredLive.clear();

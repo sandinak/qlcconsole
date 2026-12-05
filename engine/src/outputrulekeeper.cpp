@@ -85,6 +85,19 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
     // Park wins over every hold here (board Q351).
     if (doc->programmer() != nullptr)
         connect(doc->programmer(), &ProgrammerController::parkChanged, this, &OutputRuleKeeper::parkChanged);
+    /* H3: a hazard's pin in a venue's stored copy that could not be written
+       beside the show: said in the hazard log, and the show left unsaved
+       (marked again once a save that failed to write it is over), so
+       closing it asks. Show Review says it too (FIX-22). */
+    if (doc->programmer() != nullptr && doc->programmer()->venueCorrections() != nullptr)
+        connect(doc->programmer()->venueCorrections(), &VenueCorrections::storedCopiesUnsaved, this,
+                [this](const QString &why) {
+                    logHazard(tr("The venues file beside the show could not be written (%1): a hazard's kept "
+                                 "protections in a venue's copy are not saved yet. Save the show where it can be "
+                                 "written before closing it.").arg(why));
+                    QTimer::singleShot(0, m_doc, [this]() { m_doc->setModified(); });
+                    emitHazardsChanged();
+                });
     /* A Show-only fixture added, moved or (re)patched -- mid-show too: its
        new address is held at once, not after the event loop comes round
        (one frame there could fire it). Anything else waits, coalesced. */
@@ -2509,6 +2522,13 @@ bool OutputRuleKeeper::restoreUnitKeep(quint32 fixtureId, const UnitKeep &keep)
     const uint limit = fx->hazardKeepLimitMs() == 0 ? keep.limitMs
                        : keep.limitMs == 0 ? fx->hazardKeepLimitMs() : qMin(fx->hazardKeepLimitMs(), keep.limitMs);
     fx->setHazardKeep(limit, fx->hazardKeepLso() || keep.lso);
+    // Its venue copies too: Clear let them go as well (each only tightened back).
+    {
+        AwayHold hold(this);
+        rewriteStoredCopies(fixtureId, [keep](Fixture *copy) {
+            return tighten(copy, Fixture::Behaviour(-1), keep.limitMs, keep.lso);
+        });
+    }
     logHazard(tr("%1's kept protections put back").arg(fx->name()));
     m_doc->setModified();
     layHazards();
@@ -2573,7 +2593,13 @@ bool OutputRuleKeeper::keepRowProtections(const Fixture *fx, const HazardType &r
     const uint have = effectiveLimitMs(fx);
     const bool limitLooser = row.limitMs > 0 && (have == 0 || have > row.limitMs);
     const bool lsoLooser = row.needsLso && !needsLsoFor(fx);
-    if (!kindLooser && !limitLooser && !lsoLooser)
+    // The row still holds for it as strictly (an edit of its notes, a clearance): nothing to keep.
+    HazardType cur;
+    auto rank = [](int b) {
+        return b == int(Fixture::HazardBurstBehaviour) ? 2 : b == int(Fixture::HazardRunningBehaviour) ? 1 : 0;
+    };
+    if (hazardTypeOf(fx, &cur) && cur.key() == row.key() && rank(cur.kind) >= rank(row.kind)
+        && (row.limitMs == 0 || (cur.limitMs > 0 && cur.limitMs <= row.limitMs)) && (!row.needsLso || cur.needsLso))
         return true;
     const Fixture::Behaviour kind = kindLooser ? kindBefore : Fixture::Behaviour(-1);
     const uint limit = limitLooser ? row.limitMs : 0;
@@ -2584,8 +2610,17 @@ bool OutputRuleKeeper::keepRowProtections(const Fixture *fx, const HazardType &r
         kept << tr("its %1 Burst limit").arg(limitText(row.limitMs));
     if (lsoLooser)
         kept << tr("its LSO");
-    // Every stored copy, tightened (in memory always; on disk when it can be written).
-    const int copies = pinStoredCopies(id, kind, limit, lsoLooser);
+    /* Every stored copy gets the row's whole protections, whatever the
+       show's unit needed (a copy in another venue may not be set by hand
+       as the show's is): tightened only, so it is the same when it has
+       them (in memory always; on disk when it can be written). */
+    const Fixture::Behaviour rowKind = Fixture::isHazardBehaviour(row.kind) ? Fixture::Behaviour(row.kind)
+                                                                            : kindBefore;
+    const int copies = pinStoredCopies(id, rowKind, row.limitMs, row.needsLso);
+    if (kept.isEmpty() && copies <= 0)
+        return true;
+    if (kept.isEmpty())
+        kept << tr("its stored copies the row's protections");
     if (copies < 0)
     {
         const QString warning = tr("The venues file beside the show could not be written: %1's stored copies "

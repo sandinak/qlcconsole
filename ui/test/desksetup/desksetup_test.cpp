@@ -1522,6 +1522,15 @@ void DeskSetup_Test::keptProtectionsCanBeClearedFromTheHazardRow()
     QVERIFY(page->undoLastClear());
     QCOMPARE(jet->hazardKeepLimitMs(), 400u);
     QVERIFY(jet->hazardKeepLso());
+    // The show gone to Operate while the PIN was asked: refused, nothing cleared.
+    HazardSettingsPage::setAfterPinHook([this]() { m_doc->setMode(Doc::Operate); });
+    ShowSettingsDialog::testAnswers() << QStringLiteral("4321");
+    QVERIFY(!page->clearKept(jet->id()));
+    HazardSettingsPage::setAfterPinHook(nullptr);
+    QVERIFY(jet->hasHazardKeep());
+    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("changed while the PIN")),
+             qPrintable(page->messageLine()->text()));
+    m_doc->setMode(Doc::Design);
     dlg.reset();
     // In Operate: read only, the button greyed and a clear refused.
     m_doc->setMode(Doc::Operate);

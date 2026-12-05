@@ -4249,6 +4249,137 @@ void HazardArming_Test::clearingKeptProtectionsIsLoggedAndUndone()
     QVERIFY(unit->hazardKeepLso());
 }
 
+/* The stored copy of house fixture @p id in venue @p name (empty: none) */
+static QByteArray storedCopy(VenueCorrections *v, const QString &name, quint32 id)
+{
+    for (const VenueCorrections::Venue &venue : v->m_venues)
+        if (venue.name == name)
+            for (const VenueRig::HouseFixture &hf : venue.rig.fixtures)
+                if (hf.id == id)
+                    return hf.xml;
+    return QByteArray();
+}
+
+void HazardArming_Test::anUnsavedVenuePinIsSaidAndKeepsTheShowModified()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("show")));
+    const QString folder = dir.filePath(QStringLiteral("show"));
+    const QString show = QDir(folder).filePath(QStringLiteral("Show.qlcc"));
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(show, false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(a));
+    QLCFixtureDef *def = twoModeDef(m_doc, QStringLiteral("Beam Pack"));
+    Fixture *hazer = new Fixture(m_doc);
+    hazer->setName(QStringLiteral("House hazer"));
+    hazer->setFixtureDefinition(def, def->mode(QStringLiteral("1ch")));
+    hazer->setAddress(70);
+    hazer->setOwner(RigOwner::House);
+    QVERIFY(m_doc->addFixture(hazer));
+    QVERIFY(v->recordRig());
+    QVERIFY(v->save());
+    K::HazardType row = K::newTypeFor(hazer);
+    row.kind = Fixture::HazardRunningBehaviour;
+    row.needsLso = true;
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    const QFile::Permissions was = QFile::permissions(folder);
+    QVERIFY(QFile::setPermissions(folder, QFile::ReadOwner | QFile::ExeOwner));
+    auto restore = qScopeGuard([folder, was]() { QFile::setPermissions(folder, was); });
+    if (QFileInfo(folder).isWritable())
+        QSKIP("the folder stayed writable on this host (run as root?)");
+    QSignalSpy said(v, &VenueCorrections::storedCopiesUnsaved);
+    m_doc->resetModified();
+    hazer->setFixtureDefinition(def, def->mode(QStringLiteral("2ch")));
+    k->rebuild();
+    QVERIFY(v->hasUnsavedRewrites());
+    QVERIFY(said.count() >= 1);
+    QVERIFY(m_doc->isModified());
+    bool review = false;
+    for (const ReviewFinding &f : m_doc->showReview()->run().findings)
+        review = review || (f.check == QLatin1String("FIX-22") && f.fingerprint == QByteArray("venuepinunsaved"));
+    QVERIFY(review);
+    // Saved again where it still cannot be written: said again, the show modified again once the save is over.
+    m_doc->resetModified();
+    const int before = said.count();
+    v->setShowFile(show, false);
+    QCOMPARE(said.count(), before + 1);
+    QTRY_VERIFY(m_doc->isModified());
+    // Writable again: the next save writes it.
+    QFile::setPermissions(folder, was);
+    v->setShowFile(show, false);
+    QVERIFY(!v->hasUnsavedRewrites());
+    // A new show owes nothing of this one's.
+    v->m_rewriteUnsaved = true;
+    v->reset();
+    QVERIFY(!v->hasUnsavedRewrites());
+}
+
+void HazardArming_Test::everyCopyGetsTheRowsProtections()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House glitter"), QStringLiteral("Glitter Box"), 70);
+    house->setOwner(RigOwner::House);
+    const quint32 id = house->id();
+    // Grand Hall keeps a copy of it as it was before anyone set it (a light by its definition).
+    QByteArray plain;
+    {
+        QXmlStreamWriter w(&plain);
+        house->saveXML(&w);
+    }
+    for (VenueCorrections::Venue &venue : v->m_venues)
+        if (venue.name == b)
+        {
+            VenueRig::HouseFixture hf;
+            hf.id = id;
+            hf.name = house->name();
+            hf.xml = plain;
+            venue.rig.fixtures << hf;
+        }
+    // The show's unit set to Burst by hand: it needs nothing kept when the row goes.
+    house->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+    QVERIFY(v->recordRig());
+    K::HazardType row = K::newTypeFor(house);
+    row.limitMs = 400;
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QVERIFY(k->setHazardTypes({}, k->hazardTypesGeneration()));
+    // Grand Hall's copy got the row's kind and limit all the same.
+    const QByteArray copy = storedCopy(v, b, id);
+    QVERIFY2(copy.contains("<BehavesAs>HazardBurst</BehavesAs>") && copy.contains("LimitMs=\"400\""),
+             copy.constData());
+}
+
+void HazardArming_Test::undoingAClearRestoresTheVenueCopies()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House glitter"), QStringLiteral("Glitter Box"), 70);
+    house->setOwner(RigOwner::House);
+    house->setHazardKeep(400, true);
+    QVERIFY(v->recordRig());
+    QVERIFY(storedCopy(v, a, house->id()).contains("HazardKeep"));
+    K::UnitKeep was;
+    QVERIFY(k->clearUnitKeep(house->id(), &was));
+    QVERIFY(!storedCopy(v, a, house->id()).contains("HazardKeep"));
+    QVERIFY(k->restoreUnitKeep(house->id(), was));
+    const QByteArray copy = storedCopy(v, a, house->id());
+    QVERIFY2(copy.contains("LimitMs=\"400\"") && copy.contains("Lso=\"1\""), copy.constData());
+}
+
 void HazardArming_Test::aRenameKeepsTheAssignment()
 {
     K *k = m_doc->outputRuleKeeper();

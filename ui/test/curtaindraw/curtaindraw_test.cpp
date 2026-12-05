@@ -714,6 +714,18 @@ void CurtainDraw_Test::remapKeepsBehavesAs()
         QCOMPARE(clone->behaviourSetting(), int(Fixture::SwitchBehaviour));
         QCOMPARE(clone->hazardKeepLimitMs(), 400u);
         QVERIFY(clone->hazardKeepLso());
+        // A full remap onto a target that has neither carries both (H3).
+        clone->setBehaviourSetting(-1);
+        clone->setHazardKeep(0, false);
+        QTreeWidgetItem *target = nullptr;
+        for (QTreeWidgetItemIterator it(remap.m_targetTree); *it && target == nullptr; ++it)
+            if ((*it)->text(0) == f->name() && (*it)->text(4).isEmpty())
+                target = *it;
+        QVERIFY(target != nullptr);
+        remap.connectFixtures(item, target);
+        QCOMPARE(clone->behaviourSetting(), int(Fixture::SwitchBehaviour));
+        QCOMPARE(clone->hazardKeepLimitMs(), 400u);
+        QVERIFY(clone->hazardKeepLso());
     }
     doc->deleteFixture(f->id());
     doc->resetModified();

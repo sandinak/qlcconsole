@@ -675,6 +675,16 @@ void FixtureRemap::connectFixtures(QTreeWidgetItem *sourceItem, QTreeWidgetItem 
 
         // A relay stays a relay, a house light stays on through Blackout.
         tgtFxi->setOutputRules(srcFxi->outputRules());
+        /* A hazard stays a hazard (Q351), with what it kept of a type row it
+           left (H3): its Behaves as when the LD set one, its kept limit and
+           LSO, never made looser on the target. */
+        if (srcFxi->behaviourOverridden())
+            tgtFxi->setBehaviourSetting(srcFxi->behaviourSetting());
+        {
+            const uint keep = srcFxi->hazardKeepLimitMs(), had = tgtFxi->hazardKeepLimitMs();
+            tgtFxi->setHazardKeep(keep == 0 ? had : had == 0 ? keep : qMin(keep, had),
+                                  tgtFxi->hazardKeepLso() || srcFxi->hazardKeepLso());
+        }
 
         if (oneToOneRemap == true)
         {

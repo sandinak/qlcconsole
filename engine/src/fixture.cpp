@@ -23,6 +23,7 @@
 #include <QString>
 #include <QtMath>
 #include <QDebug>
+#include "outputrulekeeper.h"
 #include <QMutex>
 #include <QCoreApplication>
 
@@ -1947,8 +1948,10 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
             {
                 bool ok = false;
                 const double limit = a.value(QStringLiteral("LimitMs")).toDouble(&ok);
-                m_keepLimitMs = !ok || !qIsFinite(limit) || limit < 100.0
-                                    ? 100u : uint(qMin(qFloor(limit), 600000));
+                // OutputRuleKeeper::kTypeLimitMinMs / kTypeLimitMaxMs (by value)
+                const uint lo = OutputRuleKeeper::kTypeLimitMinMs, hi = OutputRuleKeeper::kTypeLimitMaxMs;
+                m_keepLimitMs = !ok || !qIsFinite(limit) || limit < double(lo)
+                                    ? lo : uint(qMin(qFloor(limit), int(hi)));
             }
             const QString lso = a.value(QStringLiteral("Lso")).toString().trimmed().toLower();
             m_keepLso = a.hasAttribute(QStringLiteral("Lso")) && lso != QLatin1String("0")
