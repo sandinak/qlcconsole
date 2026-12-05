@@ -91,6 +91,9 @@
 #include "showmanager/songtempodialog.h"
 #include "showmanager/showmanager.h"
 #include "newboarddialog.h"
+#include "cuecallsdialog.h"
+#include "crewcalls.h"
+#include "showtreecontroller.h"
 
 #include "windowsanity_test.h"
 
@@ -420,6 +423,16 @@ QList<Row> windows()
                         ? static_cast<QWidget *>(ShowManager::instance()) : static_cast<QWidget *>(a);
                 SongTempoDialog d(QStringLiteral("/no/such/song.wav"), nullptr, 4, 120, -1, parent);
                 d.setTempo(128, 370, ShowFunction::TempoDetected);
+                d.exec();
+            })
+         // Show Tree: a cue's Notes tab ▸ Calls… (crew calls, modal over the tab).
+         << row("CueCallsDialog", QStringLiteral("Crew calls"), [](App *a) {
+                ShowTreeController *st = a->doc()->showTree();
+                const quint32 list = st->addCueList(st->addProduction(QStringLiteral("Crew")), QStringLiteral("Main"),
+                                                    ShowTree::ListMode::NonTracking);
+                const quint32 cue = st->addCue(list, -1, QStringLiteral("Preshow"));
+                a->doc()->crewCalls()->addStation(QStringLiteral("House"));
+                CueCallsDialog d(a->doc(), cue, a);
                 d.exec();
             });
 

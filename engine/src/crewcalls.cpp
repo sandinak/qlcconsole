@@ -17,6 +17,7 @@
 
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
+#include <iterator>
 
 #include "crewcalls.h"
 #include "outputrulekeeper.h"
