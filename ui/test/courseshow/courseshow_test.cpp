@@ -3105,14 +3105,24 @@ bool shoot(const HelpShots::Frame &f, const QString &dir, const QString &name)
    whole window, cropped to those two. */
 /* The page has the editor column's whole height, as a student's window
    gives it when the notes pane is shut: a saved splitter state of this
-   machine's (notes pane open) must not decide what a picture shows. */
+   machine's (notes pane open) must not decide what a picture shows. The
+   Look Editor under the page, when it's open, keeps its share (2 of 5, the
+   splitter's stretch): squeezed to nothing it was on show with no size, and
+   the 2.2 pictures that point at it showed the layer page alone. */
 void fullPage(ShowTreeView *v)
 {
     if (QSplitter *vs = v->findChild<QSplitter *>(QStringLiteral("stVSplitter")))
     {
+        int open = 0;
+        for (int i = 1; i < vs->count(); ++i)
+            open += vs->widget(i)->isHidden() ? 0 : 1;
+        const int h = vs->height();
         QList<int> sizes;
         for (int i = 0; i < vs->count(); ++i)
-            sizes << (i == 0 ? vs->height() : 0);
+            if (i == 0)
+                sizes << (open > 0 ? h * 3 / 5 : h);
+            else
+                sizes << (vs->widget(i)->isHidden() ? 0 : h * 2 / 5 / open);
         vs->setSizes(sizes);
         settle(50);
     }
@@ -3732,7 +3742,8 @@ void CourseShow_Test::lessonPictures()
             }
             settle(100);
             f.callouts << mark(mode, 1)
-                       << markRect(v->tree()->viewport(), v->tree()->visualItemRect(spots), m_app, 2)
+                       // on its right: its row is under the Solo's, whose number is on the left
+                       << markRect(v->tree()->viewport(), v->tree()->visualItemRect(spots), m_app, 2, HelpShots::Right)
                        << markRect(v->tree()->viewport(), v->tree()->visualItemRect(solo), m_app, 3);
             QVERIFY2(shoot(f, d, "solo-cue"), qPrintable(s_shotWhy));
             QVERIFY(clickCueTabOf(v, v->cueLayerList()));     // back to Edit, as the lesson goes on there
