@@ -86,6 +86,10 @@ private slots:
      *  versions play its hazards with no hold or arm (FIX-22 notes it); a
      *  mixed or empty list counts; a light never does. */
     void aBurstOnAPhoneListIsTheQ421Question();
+    /** H3 (7th review): a hazard's pin in a venue's stored copy that the
+     *  venues file could not take leaves the show modified at once after
+     *  Save, so Close ▸ Save finds it unsaved and the close is stopped. */
+    void aVenuePinNotWrittenKeepsTheShowUnsavedAfterSave();
 
 private:
     void sweepSaves();

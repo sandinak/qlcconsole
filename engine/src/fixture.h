@@ -71,6 +71,7 @@ class Doc;
 #define KXMLFixtureStageLook        QStringLiteral("StageLook")
 #define KXMLFixtureOutputRules      QStringLiteral("OutputRules")
 #define KXMLFixtureBehavesAs        QStringLiteral("BehavesAs")
+#define KXMLFixtureHazardKeep       QStringLiteral("HazardKeep")
 #define KXMLFixtureOwner            QStringLiteral("Owner")
 
 #define KXMLFixtureChannelModifier  QStringLiteral("Modifier")
@@ -739,6 +740,17 @@ public:
     void setBehaviourSetting(int behaviour);
     bool behaviourOverridden() const { return behaviourSetting() >= 0; }
 
+    /** Hazard workflow H3, the one pin: what this unit kept of a type row
+     *  it left -- a Burst limit (ms, 0: none) and the need for a laser
+     *  safety officer -- as its own. Saved in its <Fixture> element
+     *  (<HazardKeep>), so it travels wherever the unit does: a duplicate,
+     *  a paste, a venue's stored copy, an import, a remap. Main thread. */
+    uint hazardKeepLimitMs() const { return m_keepLimitMs; }
+    bool hazardKeepLso() const { return m_keepLso; }
+    bool hasHazardKeep() const { return m_keepLimitMs > 0 || m_keepLso; }
+    /** Set it (0 / false: none); emits changed() when it differs */
+    void setHazardKeep(uint limitMs, bool lso);
+
     /** Every behaviour, in the order a picker lists them */
     static QList<Behaviour> behaviours();
     /** The XML key ("Light", "Machinery", "OneShot", "Switch",
@@ -783,6 +795,8 @@ public:
 protected:
     void invalidateGuess() { m_guessEpoch.store(0, std::memory_order_relaxed); }
     std::atomic<int> m_behaviour { -1 };
+    uint m_keepLimitMs = 0;
+    bool m_keepLso = false;
     mutable std::atomic<int> m_guess { -1 };
     mutable std::atomic<quint32> m_guessEpoch { 0 };
     static std::atomic<quint32> s_guessEpoch;

@@ -22,6 +22,7 @@
 
 #include <QDateTime>
 #include <QObject>
+#include <functional>
 #include <QHash>
 #include <QString>
 #include <QSet>
@@ -60,6 +61,8 @@ class Doc;
 class QLC_ENGINE_EXPORT VenueCorrections final : public QObject
 {
     Q_OBJECT
+    // The hazard tests read and seed the venues' stored house copies (H3).
+    friend class HazardArming_Test;
 
 public:
     explicit VenueCorrections(Doc *doc, QObject *parent = nullptr);
@@ -371,6 +374,45 @@ public:
     /** Each venue's house fixtures not in the show now, as their <Fixture>
      *  elements (what a venue switched back would bring) */
     QList<QByteArray> houseFixturesAway() const;
+    /** Every stored copy of house fixture @p id -- in each venue, a
+     *  practice venue and the venue it was scrambled from among them --
+     *  rewritten by @p edit (hazard workflow H3: its Behaves as pinned when
+     *  a type row it depended on goes), and the venues saved beside the
+     *  show at once (a show never saved writes them on its first save).
+     *  How many copies changed; -1 when the venues file could not be
+     *  written (the copies changed in memory, written on the show's next
+     *  save). */
+    int rewriteHouseFixture(quint32 id, const std::function<QByteArray(const QByteArray &)> &edit,
+                            const QString &onlyVenue = QString());
+    /** Every venue's stored copy of house fixture @p id, by venue name */
+    QMap<QString, QByteArray> houseFixtureCopies(quint32 id) const;
+    /** Every venue's stored copy of each house fixture not in the show now
+     *  (several per id when several venues keep it) */
+    QList<QByteArray> houseFixtureCopiesAway() const;
+    /** Several rewriteHouseFixture() calls written as one: hold, rewrite,
+     *  release (one save, one warning when it fails; false then) */
+    void holdSaves() { ++m_holdSaves; }
+    bool releaseSaves();
+    /** holdSaves() for a scope: released however it is left */
+    struct SaveHold
+    {
+        VenueCorrections *v;
+        explicit SaveHold(VenueCorrections *venues) : v(venues) { if (v != nullptr) v->holdSaves(); }
+        ~SaveHold() { if (v != nullptr) v->releaseSaves(); }
+        SaveHold(const SaveHold &) = delete;
+        SaveHold &operator=(const SaveHold &) = delete;
+    };
+    /** A write of the venues file failed and what it held is still owed
+     *  (not merely a show never saved yet) */
+    bool venuesWriteFailed() const { return m_rewriteUnsaved && m_writeFailed; }
+    /** Venue @p venue's stored copy of house fixture @p id (empty: none) */
+    QByteArray houseFixtureCopy(const QString &venue, quint32 id) const;
+    /** A stored house fixture rewritten (a hazard's pin) is not on disk yet */
+    bool hasUnsavedRewrites() const { return m_rewriteUnsaved; }
+    /** The laser class a venue's stored plot gives house fixture @p id
+     *  (FixtureRigProps::laserClass: 0 none, 3-5 = 3R, 3B, 4), the
+     *  highest over every venue */
+    int houseLaserClass(quint32 id) const;
     /** @p address (zero-based) in @p universe is kept by the venue applied. */
     bool isNotOurs(quint32 universe, quint32 address) const;
 
@@ -436,6 +478,9 @@ public:
     void setHeld(const QList<quint32> &fids);
 
 signals:
+    /** A hazard's pin in a stored house fixture could not be written beside
+     *  the show (@p why): kept in memory, retried on the next save */
+    void storedCopiesUnsaved(const QString &why);
     void activeVenueChanged(const QString &name);
     void venuesChanged();
     /** renameVenue(): before activeVenueChanged(), so what is kept by the
@@ -460,6 +505,12 @@ private:
     Doc *m_doc;
     QString m_showFile;
     QList<Venue> m_venues;
+    /** A stored house fixture rewritten while the show had no file yet:
+     *  written with the show's next save */
+    bool m_rewriteUnsaved = false;
+    int m_holdSaves = 0;
+    bool m_savePending = false;
+    bool m_writeFailed = false;
     /** Elements between the venues this build doesn't know, kept. */
     QList<QByteArray> m_unknown;
     QString m_active;

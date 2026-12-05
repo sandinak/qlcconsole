@@ -61,6 +61,14 @@ private slots:
     void howToFixShownUnderTheFinding();
     void oneClickFixResolvesAndUndoes();
     void oneClickWaitsForDesignInOperate();
+    /** Hazard workflow H3 (board Q407 C): FIX-23 on a guessed hazard is a
+     *  one-click Confirm that makes its type's row (every unit of the type
+     *  then from it), says so, and is one undo step; a confirmed one, and a
+     *  generic dimmer, are not offered it. */
+    void fix23ConfirmMakesTheTypeRow();
+    /** Safety review 2: Fix All Safe, and a Fix over several rows, never
+     *  confirm a hazard type (FIX-23 is fixed one finding at a time). */
+    void fixAllSafeNeverTouchesAHazard();
     void goThereSelectsAndRowMenuOffersTheFix();
     void fixAllSafeSkipsTheRest();
     void screenshots();

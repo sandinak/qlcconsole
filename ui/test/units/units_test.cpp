@@ -53,6 +53,11 @@
 #undef protected
 
 #include "units_test.h"
+#include "qlcchannel.h"
+#include "qlcfixturemode.h"
+#include "qlcfixturedef.h"
+#include "outputrulekeeper.h"
+#include "showsettingsdialog.h"
 #include "addrgbpanel.h"
 #include "lengthinputdialog.h"
 #include "lengthspinbox.h"
@@ -696,6 +701,30 @@ void Units_Test::dialogsFollowThePreference()
         { QStringLiteral("Fill with People"), true, {}, [props, &rig]() -> QWidget * {
               return new PerformersDialog(props, { rig.platformId }); } },
         { QStringLiteral("Add RGB Panel"), true, {}, [doc]() -> QWidget * { return new AddRGBPanel(nullptr, doc); } },
+        // H3: a hazard type's clearance (Show Settings ▸ Hazards ▸ Hazard types).
+        { QStringLiteral("Show Settings Hazards"), true, {}, [doc]() -> QWidget * {
+              QLCFixtureDef *def = new QLCFixtureDef();
+              def->setManufacturer(QStringLiteral("Test"));
+              def->setModel(QStringLiteral("Stage Flame"));
+              def->setType(QLCFixtureDef::Effect);
+              QLCChannel *ch = new QLCChannel();
+              ch->setName(QStringLiteral("Fire"));
+              ch->setGroup(QLCChannel::Intensity);
+              def->addChannel(ch);
+              QLCFixtureMode *mode = new QLCFixtureMode(def);
+              mode->setName(QStringLiteral("1ch"));
+              mode->insertChannel(ch, 0);
+              def->addMode(mode);
+              Fixture *flame = new Fixture(doc);
+              flame->setName(QStringLiteral("SR flame"));
+              flame->setFixtureDefinition(def, mode);
+              flame->setAddress(200);
+              doc->addFixture(flame);
+              OutputRuleKeeper *k = doc->outputRuleKeeper();
+              OutputRuleKeeper::HazardType row = OutputRuleKeeper::newTypeFor(flame);
+              row.clearanceMm = 4572.0;
+              k->setHazardTypes({ row }, k->hazardTypesGeneration());
+              return new ShowSettingsDialog(doc, nullptr, ShowSettingsDialog::Hazards); } },
     };
 
     QStringList problems;

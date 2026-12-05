@@ -253,12 +253,35 @@ void VenueCorrections::setShowFile(const QString &showFile, bool opened)
         if (!activeVenueData()->rig.room.isSet() && m_rig->patchChanged(activeVenueData()->rig))
             keepPatch();
     }
+    /* A stored house fixture rewritten since the venues were last written
+       (a hazard's pin lives only there): now. Failed again, it is said and
+       the show is left unsaved, so closing it asks. */
+    if (m_rewriteUnsaved && showFile == m_showFile && !filePath().isEmpty())
+    {
+        QString why;
+        if (save(&why))
+            m_rewriteUnsaved = false;
+        else
+        {
+            m_writeFailed = true;
+            emit storedCopiesUnsaved(why);
+        }
+    }
     if (showFile == m_showFile)
         return;
     m_showFile = showFile;
-    // Saved under a new name: the venues go with it.
+    /* Saved under a new name: the venues go with it. Not written (a hazard's
+       pin may live only there): owed, said, and the show left modified. */
     if (!m_venues.isEmpty())
-        save();
+    {
+        QString why;
+        if (!save(&why))
+        {
+            m_rewriteUnsaved = true;
+            m_writeFailed = true;
+            emit storedCopiesUnsaved(why);
+        }
+    }
 }
 
 void VenueCorrections::loadForReview(const QString &showFile)
@@ -311,6 +334,8 @@ bool VenueCorrections::save(QString *why)
             *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
         return false;
     }
+    m_rewriteUnsaved = false;
+    m_writeFailed = false;
     return true;
 }
 
@@ -748,6 +773,121 @@ QList<QByteArray> VenueCorrections::houseFixturesAway() const
                 out << hf.xml;
             }
     return out;
+}
+
+bool VenueCorrections::releaseSaves()
+{
+    if (m_holdSaves > 0)
+        --m_holdSaves;
+    if (m_holdSaves > 0 || !m_savePending)
+        return true;
+    m_savePending = false;
+    if (filePath().isEmpty())
+    {
+        m_rewriteUnsaved = true;
+        m_doc->setModified();
+        return true;
+    }
+    QString why;
+    if (save(&why))
+        return true;
+    m_rewriteUnsaved = true;
+    m_doc->setModified();
+    m_writeFailed = true;
+    emit storedCopiesUnsaved(why);
+    return false;
+}
+
+QMap<QString, QByteArray> VenueCorrections::houseFixtureCopies(quint32 id) const
+{
+    QMap<QString, QByteArray> out;
+    for (const Venue &v : m_venues)
+        for (const VenueRig::HouseFixture &hf : v.rig.fixtures)
+            if (hf.id == id)
+                out.insert(v.name, hf.xml);
+    return out;
+}
+
+int VenueCorrections::rewriteHouseFixture(quint32 id, const std::function<QByteArray(const QByteArray &)> &edit,
+                                          const QString &onlyVenue)
+{
+    int n = 0;
+    for (Venue &v : m_venues)
+        if (onlyVenue.isEmpty() || v.name == onlyVenue)
+        for (VenueRig::HouseFixture &hf : v.rig.fixtures)
+            if (hf.id == id)
+            {
+                const QByteArray out = edit(hf.xml);
+                if (!out.isEmpty() && out != hf.xml)
+                {
+                    hf.xml = out;
+                    ++n;
+                }
+            }
+    if (n == 0)
+        return 0;
+    // Held: written once, on release.
+    if (m_holdSaves > 0)
+    {
+        m_savePending = true;
+        return n;
+    }
+    // Kept beside the show now: a save, quit and reopen must find it.
+    if (filePath().isEmpty())
+    {
+        m_rewriteUnsaved = true;    // no file yet: the show's first save writes it
+        m_doc->setModified();       // so closing it asks
+        return n;
+    }
+    QString why;
+    if (!save(&why))
+    {
+        /* Kept in memory (a copy is only ever tightened), written on the
+           show's next save; the show is left modified so closing it asks,
+           and it is said. */
+        m_rewriteUnsaved = true;
+        m_doc->setModified();
+        m_writeFailed = true;
+        emit storedCopiesUnsaved(why);
+        return -1;
+    }
+    return n;
+}
+
+QByteArray VenueCorrections::houseFixtureCopy(const QString &venue, quint32 id) const
+{
+    for (const Venue &v : m_venues)
+        if (v.name == venue)
+            for (const VenueRig::HouseFixture &hf : v.rig.fixtures)
+                if (hf.id == id)
+                    return hf.xml;
+    return QByteArray();
+}
+
+QList<QByteArray> VenueCorrections::houseFixtureCopiesAway() const
+{
+    QList<QByteArray> out;
+    for (const Venue &v : m_venues)
+        for (const VenueRig::HouseFixture &hf : v.rig.fixtures)
+            if (m_doc->fixture(hf.id) == nullptr && !out.contains(hf.xml))
+                out << hf.xml;
+    return out;
+}
+
+int VenueCorrections::houseLaserClass(quint32 id) const
+{
+    int best = 0;
+    for (const Venue &v : m_venues)
+    {
+        if (v.rig.monitorXml.isEmpty())
+            continue;
+        QXmlStreamReader r(v.rig.monitorXml);
+        while (!r.atEnd())
+            if (r.readNext() == QXmlStreamReader::StartElement && r.name() == QLatin1String("FixtureRig")
+                && r.attributes().value(QStringLiteral("FID")).toUInt() == id)
+                best = qMax(best, r.attributes().value(QStringLiteral("LaserClass")).toInt());
+    }
+    return best;
 }
 
 void VenueCorrections::updateReserved()
@@ -1611,6 +1751,11 @@ void VenueCorrections::reset()
     m_venues.clear();
     m_unknown.clear();
     m_active.clear();
+    // Another show: nothing of this one's is owed, held or failed.
+    m_rewriteUnsaved = false;
+    m_writeFailed = false;
+    m_holdSaves = 0;
+    m_savePending = false;
     m_needsFocus.clear();
     m_deferredTurns.clear();
     m_deferredLive.clear();

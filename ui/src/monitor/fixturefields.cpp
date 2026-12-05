@@ -924,7 +924,7 @@ void FixtureFields::setFixtures(const QList<quint32> &fids, quint32 shown)
     {
         const QSignalBlocker block(m_behaves);
         m_behaves->clear();
-        m_behaves->addItem(tr("Auto (%1)").arg(Fixture::behaviourName(FixtureRest::guessBehaviour(fx))), -1);
+        m_behaves->addItem(tr("Auto (%1)").arg(Fixture::behaviourName(FixtureRest::defaultBehaviour(fx))), -1);
         foreach (Fixture::Behaviour b, Fixture::behaviours())
             m_behaves->addItem(Fixture::behaviourName(b), int(b));
         m_behaves->setCurrentIndex(qMax(0, m_behaves->findData(fx->behaviourSetting(), Qt::UserRole)));

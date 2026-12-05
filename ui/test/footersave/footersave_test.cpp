@@ -37,6 +37,7 @@
 #define protected public
 #include "app.h"
 #include "programmercontroller.h"
+#include "venuecorrections.h"
 #include "testchannels.h"
 #undef protected
 #undef private
@@ -54,6 +55,11 @@
 #include "qlcfile.h"
 #include "qlcconfig.h"
 #include "footersave_test.h"
+#include "qlcfixturedefcache.h"
+#include "rigowner.h"
+#include "qlcchannel.h"
+#include "qlcfixturemode.h"
+#include "qlcfixturedef.h"
 
 namespace
 {
@@ -846,3 +852,71 @@ void FooterSave_Test::aBurstOnAPhoneListIsTheQ421Question()
     QVERIFY(!k->hazardsOlderBuildsCannotHonour().contains(QStringLiteral("Par 1")));
     m_app->clearDocument();
 }
+
+void FooterSave_Test::aVenuePinNotWrittenKeepsTheShowUnsavedAfterSave()
+{
+    Doc *doc = m_app->doc();
+    {
+        // A show never saved owes its venues to its first save: no "could not be written".
+        m_app->clearDocument();
+        VenueCorrections *fresh = doc->programmer()->venueCorrections();
+        fresh->m_rewriteUnsaved = true;
+        QVERIFY(m_app->venuePinsOwedReason().isEmpty());
+        QCOMPARE(m_app->closePromptMessage(QStringLiteral("Save?")), QStringLiteral("Save?"));
+        fresh->m_rewriteUnsaved = false;
+    }
+    const QString path = m_dir.filePath(QStringLiteral("VenuePin.qlcc"));
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    VenueCorrections *v = doc->programmer()->venueCorrections();
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(a));
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Test"));
+    def->setModel(QStringLiteral("Glitter Box"));
+    def->setType(QLCFixtureDef::Effect);
+    QLCChannel *ch = new QLCChannel();
+    ch->setName(QStringLiteral("Output"));
+    ch->setGroup(QLCChannel::Intensity);
+    def->addChannel(ch);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(QStringLiteral("1ch"));
+    mode->insertChannel(ch, 0);
+    def->addMode(mode);
+    doc->fixtureDefCache()->addFixtureDef(def);
+    Fixture *house = new Fixture(doc);
+    house->setName(QStringLiteral("House glitter"));
+    house->setFixtureDefinition(def, mode);
+    house->setAddress(70);
+    house->setOwner(RigOwner::House);
+    QVERIFY(doc->addFixture(house));
+    QVERIFY(v->recordRig());
+    QVERIFY(v->save());
+    OutputRuleKeeper *k = doc->outputRuleKeeper();
+    OutputRuleKeeper::HazardType row = OutputRuleKeeper::newTypeFor(house);
+    row.limitMs = 400;
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    // The venues file can no longer be written (a folder where it was).
+    QVERIFY(QFile::remove(v->filePath()));
+    QVERIFY(QDir().mkdir(v->filePath()));
+    auto back = qScopeGuard([v]() { QDir().rmdir(v->filePath()); });
+    QVERIFY(!k->setHazardTypes({}, k->hazardTypesGeneration()));   // refused, its copy pinned in memory
+    QVERIFY(v->hasUnsavedRewrites());
+    // File ▸ Save, as a Close's "Save?" runs it: the show is still unsaved right after.
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    QVERIFY(doc->isModified());
+    // The close prompt names why, and what closing without saving loses.
+    const QString prompt = m_app->closePromptMessage(QStringLiteral("Save the show?"));
+    QVERIFY2(prompt.contains(QStringLiteral("could not be written")) && prompt.contains(QStringLiteral("loses them")),
+             qPrintable(prompt));
+    QVERIFY(!m_app->venuePinsOwedReason().isEmpty());
+    // File ▸ Save keeps the recovery copy while something stays unsaved.
+    QFile autosave(m_app->autoSaveFileName());
+    QVERIFY(autosave.open(QIODevice::WriteOnly));
+    autosave.write("x");
+    autosave.close();
+    m_app->slotFileSave();
+    QVERIFY(QFile::exists(m_app->autoSaveFileName()));
+    QFile::remove(m_app->autoSaveFileName());
+    m_app->clearDocument();
+}
+

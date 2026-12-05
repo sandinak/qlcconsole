@@ -695,6 +695,7 @@ void CurtainDraw_Test::remapKeepsBehavesAs()
     f->setAddress(300);
     QVERIFY(doc->addFixture(f));
     f->setBehaviourSetting(Fixture::SwitchBehaviour);       // set by hand
+    f->setHazardKeep(400, true);                            // and what it kept of a hazard row (H3)
     {
         FixtureRemap remap(doc);
         QTreeWidgetItem *item = nullptr;
@@ -711,6 +712,26 @@ void CurtainDraw_Test::remapKeepsBehavesAs()
                 clone = t;
         QVERIFY(clone != nullptr);
         QCOMPARE(clone->behaviourSetting(), int(Fixture::SwitchBehaviour));
+        QCOMPARE(clone->hazardKeepLimitMs(), 400u);
+        QVERIFY(clone->hazardKeepLso());
+        // A full remap onto a target that has neither carries both (H3).
+        clone->setBehaviourSetting(-1);
+        clone->setHazardKeep(0, false);
+        QTreeWidgetItem *target = nullptr;
+        for (QTreeWidgetItemIterator it(remap.m_targetTree); *it && target == nullptr; ++it)
+            if ((*it)->text(0) == f->name() && (*it)->text(4).isEmpty())
+                target = *it;
+        QVERIFY(target != nullptr);
+        remap.connectFixtures(item, target);
+        // The target is a "cannon" (a Burst by its name): the tighter kind, not the source's Switch.
+        QCOMPARE(clone->behaviourSetting(), int(Fixture::HazardBurstBehaviour));
+        QCOMPARE(clone->hazardKeepLimitMs(), 400u);
+        QVERIFY(clone->hazardKeepLso());
+        // A Running source onto a Burst target: the target stays the tighter Burst.
+        f->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+        clone->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+        remap.connectFixtures(item, target);
+        QCOMPARE(clone->behaviourSetting(), int(Fixture::HazardBurstBehaviour));
     }
     doc->deleteFixture(f->id());
     doc->resetModified();

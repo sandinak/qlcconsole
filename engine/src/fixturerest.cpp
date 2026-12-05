@@ -271,12 +271,29 @@ Fixture::Behaviour FixtureRest::guessHazardKind(const Fixture *fx)
     return Fixture::HazardBurstBehaviour;
 }
 
+Fixture::Behaviour FixtureRest::defaultBehaviour(const Fixture *fx)
+{
+    if (fx == nullptr)
+        return Fixture::LightBehaviour;
+    /* H3 (board Q407 C): the show's row for its type wins over what the
+       definition says; with no row, the definition's default (the guess). */
+    if (Doc *doc = qobject_cast<Doc *>(fx->parent()))
+        if (const OutputRuleKeeper *k = doc->outputRuleKeeper())
+        {
+            OutputRuleKeeper::HazardType t;
+            if (k->hazardTypeOf(fx, &t) && Fixture::isHazardBehaviour(t.kind))
+                return Fixture::Behaviour(t.kind);
+        }
+    return guessBehaviour(fx);
+}
+
 Fixture::Behaviour FixtureRest::behaviour(const Fixture *fx)
 {
     if (fx == nullptr)
         return Fixture::LightBehaviour;
+    // The unit's own word first, then its type's row, then the definition's.
     const int set = fx->behaviourSetting();
-    return set >= 0 ? Fixture::Behaviour(set) : guessBehaviour(fx);
+    return set >= 0 ? Fixture::Behaviour(set) : defaultBehaviour(fx);
 }
 
 bool FixtureRest::isHazardousLaserAsLight(const Fixture *fx)

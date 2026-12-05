@@ -22,6 +22,9 @@
 #include <QFontMetrics>
 #include <QGridLayout>
 #include <QGroupBox>
+#include <QDoubleSpinBox>
+#include <QHeaderView>
+#include <QTableWidget>
 #include <QPainter>
 #include <QPrintDialog>
 #include <QUrl>
@@ -30,25 +33,42 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMap>
+#include <QSet>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <memory>
 
 #include "hazardsettingspage.h"
+#include <QPointer>
+#include "monitor/monitor.h"
+#include "showsettingsdialog.h"
 #include "showwebaccess.h"
 #include "showoperate.h"
 #include "qrencoder.h"
 #include "showtreecontroller.h"
 #include "flowlayout.h"
 #include "fixture.h"
+#include "fixturerest.h"
+#include "lengthspinbox.h"
+#include "measurementunits.h"
+#include "qlcfixturedef.h"
+#include "qlcfixturemode.h"
 #include "doc.h"
 
 namespace
 {
 std::function<bool(QPrinter *, QWidget *)> s_printAsker;
+std::function<void()> s_afterPin;
 const char *kRed = "color: #c62828; font-weight: bold;";
+}
+
+void HazardSettingsPage::setAfterPinHook(const std::function<void()> &hook)
+{
+    s_afterPin = hook;
 }
 
 void HazardSettingsPage::setPrintAsker(const std::function<bool(QPrinter *, QWidget *)> &asker)
@@ -62,8 +82,13 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
 {
     setObjectName(QStringLiteral("hazardSettingsPage"));
     if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+    {
         m_plan = k->spotterPlan();
+        m_types = k->hazardTypes();
+        m_typesGen = k->hazardTypesGeneration();
+    }
     m_opened = m_plan;
+    m_typesOpened = m_types;
 
     QVBoxLayout *root = new QVBoxLayout(this);
     QLabel *intro = new QLabel(tr("Who must hold each hazard before it fires. A Burst (flame, CO2, confetti) fires "
@@ -204,6 +229,59 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     top->addWidget(hazards, 3);
     root->addLayout(top, 3);
 
+    /* Hazard workflow H3 (board Q407 C): each hazard TYPE's risk profile,
+       once for every unit of it. The unit's own Behaves as (Fixture
+       Properties) still wins; a type with no row is what its definition
+       and name suggest. */
+    QGroupBox *typeBox = new QGroupBox(tr("Hazard types"), this);
+    typeBox->setObjectName(QStringLiteral("hazardTypesBox"));
+    QVBoxLayout *tl = new QVBoxLayout(typeBox);
+    QLabel *typeIntro = new QLabel(tr("One row per kind of fixture: every unit of it is this kind of hazard "
+                                      "(a unit's own Behaves as still wins). A Burst limit here cuts a burst "
+                                      "sooner than its cue's, never later. Needs an LSO: a Running hazard of "
+                                      "this type fires only with a spotter besides the Board operator on its "
+                                      "list."), typeBox);
+    typeIntro->setObjectName(QStringLiteral("hazardTypesIntro"));
+    typeIntro->setWordWrap(true);
+    tl->addWidget(typeIntro);
+    m_typesNone = new QLabel(tr("No type has a row yet: each hazard is what its definition and name suggest. "
+                                "Add one below, or Confirm a guessed hazard in Show Review (FIX-23)."), typeBox);
+    m_typesNone->setObjectName(QStringLiteral("hazardTypesNone"));
+    m_typesNone->setWordWrap(true);
+    tl->addWidget(m_typesNone);
+    m_typeTable = new QTableWidget(0, 7, typeBox);
+    m_typeTable->setObjectName(QStringLiteral("hazardTypeTable"));
+    m_typeTable->setAccessibleName(tr("The show's hazard types"));
+    m_typeTable->setHorizontalHeaderLabels({ tr("Type"), tr("Kind"), tr("Burst limit"), tr("Clearance"),
+                                             tr("Needs an LSO"), tr("Notes"), QString() });
+    m_typeTable->verticalHeader()->hide();
+    if (QTableWidgetItem *h = m_typeTable->horizontalHeaderItem(3))
+        h->setToolTip(tr("How far everyone keeps clear of it when it fires (the permit's distance), in the "
+                         "units of Settings ▸ Units. Said on its hazard's row and in Show Review."));
+    m_typeTable->setSelectionMode(QAbstractItemView::NoSelection);
+    m_typeTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_typeTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    m_typeTable->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
+    m_typeTable->setMinimumHeight(m_typeTable->fontMetrics().height() * 5);
+    tl->addWidget(m_typeTable);
+    QHBoxLayout *typeAddRow = new QHBoxLayout();
+    m_typeAdd = new QComboBox(typeBox);
+    m_typeAdd->setObjectName(QStringLiteral("hazardTypeAddPick"));
+    m_typeAdd->setAccessibleName(tr("A fixture type in the rig with no row"));
+    m_typeAdd->setToolTip(tr("The fixture types in this show's rig that have no row yet, a type taken for "
+                             "a light among them."));
+    m_typeAddButton = new QPushButton(tr("Add a Type"), typeBox);
+    m_typeAddButton->setObjectName(QStringLiteral("hazardTypeAdd"));
+    m_typeAddButton->setToolTip(tr("Make every unit of the type picked a hazard of the kind its row says."));
+    typeAddRow->addWidget(m_typeAdd, 1);
+    typeAddRow->addWidget(m_typeAddButton);
+    tl->addLayout(typeAddRow);
+    root->addWidget(typeBox, 2);
+    connect(m_typeAddButton, &QPushButton::clicked, this, [this]() {
+        if (m_typeAdd->currentIndex() >= 0)
+            addType(m_typeAdd->currentData().toString());
+    });
+
     // The cues that fire hazards, and whom each needs (derived, never typed).
     QGroupBox *cues = new QGroupBox(tr("Cues that fire hazards, and whom they need"), this);
     QVBoxLayout *cl = new QVBoxLayout(cues);
@@ -289,7 +367,8 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
 
 bool HazardSettingsPage::changed() const
 {
-    return m_opened.people != m_plan.people || m_opened.lists != m_plan.lists || m_opened.phones != m_plan.phones;
+    return m_opened.people != m_plan.people || m_opened.lists != m_plan.lists || m_opened.phones != m_plan.phones
+           || typesChanged();
 }
 
 bool HazardSettingsPage::hasPin() const
@@ -317,14 +396,20 @@ bool HazardSettingsPage::pending() const
     if (k == nullptr)
         return true;
     const OutputRuleKeeper::SpotterPlan live = k->spotterPlan();
-    return live.people != m_plan.people || live.lists != m_plan.lists || live.phones != m_plan.phones;
+    return live.people != m_plan.people || live.lists != m_plan.lists || live.phones != m_plan.phones
+           || k->hazardTypes() != m_types;
 }
 
 void HazardSettingsPage::reload()
 {
     if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+    {
         m_plan = k->spotterPlan();
+        m_types = k->hazardTypes();
+        m_typesGen = k->hazardTypesGeneration();
+    }
     m_opened = m_plan;
+    m_typesOpened = m_types;
     m_phonesText.clear();
     rebuild();
 }
@@ -667,6 +752,7 @@ void HazardSettingsPage::setReadOnly(bool readOnly)
                                      : QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     for (QToolButton *b : std::as_const(m_chips))
         b->setEnabled(!readOnly);
+    rebuildTypes();
     refreshPhones();
     updateButtons();
 }
@@ -808,6 +894,7 @@ QLabel *HazardSettingsPage::needsLabel(quint32 fixtureId) const
 void HazardSettingsPage::rebuild()
 {
     rebuildList();
+    rebuildTypes();
     rebuildRows();
     rebuildCues();
     refreshPhones();
@@ -852,6 +939,7 @@ void HazardSettingsPage::rebuildRows()
     QScrollArea *scroll = findChild<QScrollArea *>(QStringLiteral("hazardRowsScroll"));
     m_chips.clear();
     m_needs.clear();
+    m_clearKept.clear();
     m_rowsHost = new QWidget();
     m_rowsHost->setObjectName(QStringLiteral("hazardRows"));
     m_rows = new QGridLayout(m_rowsHost);
@@ -867,7 +955,12 @@ void HazardSettingsPage::rebuildRows()
         const Fixture *fx = m_doc->fixture(fid);
         if (fx == nullptr)
             continue;
-        const bool burst = k->isBurstHazard(fid);
+        // H3: its type's row as edited here (applied on OK), if it has one.
+        const int ti = typeIndex(OutputRuleKeeper::typeKeyOf(fx));
+        const OutputRuleKeeper::HazardType *type = ti >= 0 ? &m_types.at(ti) : nullptr;
+        const bool burst = type != nullptr && !fx->behaviourOverridden()
+                               ? type->kind == int(Fixture::HazardBurstBehaviour)
+                               : k->isBurstHazard(fid);
         QWidget *head = new QWidget(m_rowsHost);
         QVBoxLayout *hv = new QVBoxLayout(head);
         hv->setContentsMargins(0, 0, 0, 0);
@@ -880,14 +973,61 @@ void HazardSettingsPage::rebuildRows()
         QLabel *needs = new QLabel(head);
         needs->setObjectName(QStringLiteral("hazardNeeds%1").arg(fid));
         needs->setWordWrap(true);
+        bool lso = !burst && type != nullptr && type->needsLso;
+        for (quint32 s : list)
+            lso = lso && s == OutputRuleKeeper::kBoardOperator;
         if (list.isEmpty())
         {
             needs->setText(tr("No spotter: never fires"));
             needs->setStyleSheet(QStringLiteral("color: #c62828; font-weight: bold;"));
         }
+        else if (lso)
+        {
+            needs->setText(tr("Its type needs a laser safety officer: put a spotter besides the Board operator "
+                              "on its list. Never fires until then."));
+            needs->setStyleSheet(QStringLiteral("color: #c62828; font-weight: bold;"));
+        }
         else
             needs->setText(burst ? tr("Fires while all hold: %1").arg(namesOf(list))
                                  : tr("On once all have armed: %1").arg(namesOf(list)));
+        /* What it kept of a type row it left (the one pin): said on its row,
+           with the way to let it go (Design only, the PIN when the show has
+           one, one undo step). */
+        const OutputRuleKeeper::UnitKeep keep = k->unitKeep(fid);
+        if (keep.limitMs > 0 || keep.lso)
+        {
+            QStringList kept;
+            if (keep.limitMs > 0)
+                kept << tr("a %1 Burst limit").arg(OutputRuleKeeper::limitText(keep.limitMs));
+            if (keep.lso)
+                kept << tr("an LSO");
+            QLabel *keptLine = new QLabel(head);
+            keptLine->setObjectName(QStringLiteral("hazardKept%1").arg(fid));
+            keptLine->setWordWrap(true);
+            keptLine->setTextFormat(Qt::RichText);
+            keptLine->setText(tr("Kept from a type row it left: %1 (<a href=\"clear\">Clear Kept Protections…</a>)")
+                                  .arg(kept.join(tr(" and ")).toHtmlEscaped()));
+            keptLine->setTextInteractionFlags(m_readOnly ? Qt::NoTextInteraction : Qt::TextBrowserInteraction);
+            connect(keptLine, &QLabel::linkActivated, this, [this, fid]() {
+                QMetaObject::invokeMethod(this, [this, fid]() { clearKept(fid); }, Qt::QueuedConnection);
+            });
+            hv->addWidget(keptLine);
+            QToolButton *clear = new QToolButton(head);
+            clear->setObjectName(QStringLiteral("hazardClearKept%1").arg(fid));
+            clear->setText(tr("Clear Kept Protections…"));
+            clear->setToolTip(tr("Let go of what %1 kept from a type row it left (%2): disarms every hazard, asks "
+                                 "the show's PIN when it has one, and is one undo step. In Design only.")
+                                  .arg(fx->name(), kept.join(tr(" and "))));
+            clear->setEnabled(!m_readOnly && m_doc->mode() == Doc::Design);
+            connect(clear, &QToolButton::clicked, this, [this, fid]() {
+                QMetaObject::invokeMethod(this, [this, fid]() { clearKept(fid); }, Qt::QueuedConnection);
+            });
+            hv->addWidget(clear, 0, Qt::AlignLeft);
+            m_clearKept.insert(fid, clear);
+        }
+        if (type != nullptr && type->clearanceMm > 0.0)
+            needs->setText(needs->text() + QStringLiteral(" · ")
+                           + tr("keep clear %1").arg(MeasurementUnits::formatLength(type->clearanceMm)));
         hv->addWidget(needs);
         m_needs.insert(fid, needs);
         m_rows->addWidget(head, row, 0, Qt::AlignTop);
@@ -1009,4 +1149,321 @@ void HazardSettingsPage::updateButtons()
         m_newQr->setEnabled(!m_readOnly && person && m_plan.phones);
         m_newQr->setText(person ? tr("New QR for %1").arg(item->text()) : tr("New QR"));
     }
+}
+
+/****************************************************************************
+ * Hazard types (hazard workflow H3, board Q407 C)
+ ****************************************************************************/
+
+int HazardSettingsPage::typeIndex(const QString &key) const
+{
+    if (key.isEmpty())
+        return -1;
+    for (int i = 0; i < m_types.size(); ++i)
+        if (m_types.at(i).key() == key)
+            return i;
+    return -1;
+}
+
+QString HazardSettingsPage::typesProblem() const
+{
+    return OutputRuleKeeper::hazardTypesProblem(m_types);
+}
+
+QComboBox *HazardSettingsPage::kindField(const QString &key) const { return m_kindFields.value(key, nullptr); }
+QDoubleSpinBox *HazardSettingsPage::limitField(const QString &key) const { return m_limitFields.value(key, nullptr); }
+LengthSpinBox *HazardSettingsPage::clearanceField(const QString &key) const
+{
+    return m_clearanceFields.value(key, nullptr);
+}
+QCheckBox *HazardSettingsPage::lsoField(const QString &key) const { return m_lsoFields.value(key, nullptr); }
+QLineEdit *HazardSettingsPage::notesField(const QString &key) const { return m_notesFields.value(key, nullptr); }
+
+bool HazardSettingsPage::addType(const QString &key)
+{
+    if (m_readOnly || key.isEmpty() || typeIndex(key) >= 0)
+        return false;
+    for (const Fixture *fx : m_doc->fixtures())
+        if (OutputRuleKeeper::typeKeyOf(fx) == key)
+        {
+            m_types << OutputRuleKeeper::newTypeFor(fx);
+            say(QString());
+            rebuildTypes();
+            rebuildRows();
+            return true;
+        }
+    return false;
+}
+
+void HazardSettingsPage::removeType(const QString &key)
+{
+    const int i = typeIndex(key);
+    if (m_readOnly || i < 0)
+        return;
+    const QString name = OutputRuleKeeper::typeName(m_types.at(i));
+    m_types.removeAt(i);
+    /* "Once a hazard, a hazard": a unit that would come out looser without
+       the row (no hazard, or Running where it bursts now) keeps its kind,
+       set by hand, once applied. */
+    say(tr("%1 has no row now. Once applied, each unit of it keeps whatever it would lose: its kind (set by "
+           "hand in Fixture Properties), the row's Burst limit and its LSO (its own, said on its hazard row)."
+           ).arg(name));
+    rebuildTypes();
+    rebuildRows();
+}
+
+void HazardSettingsPage::typeEdited(const QString &key)
+{
+    const int i = typeIndex(key);
+    if (i < 0 || m_updating)
+        return;
+    OutputRuleKeeper::HazardType &t = m_types[i];
+    if (QComboBox *kind = m_kindFields.value(key))
+        t.kind = kind->currentData().toInt();
+    if (QDoubleSpinBox *limit = m_limitFields.value(key))
+        t.limitMs = uint(qRound(limit->value() * 1000.0));
+    if (LengthSpinBox *clear = m_clearanceFields.value(key))
+        t.clearanceMm = clear->value();
+    if (QCheckBox *lso = m_lsoFields.value(key))
+        t.needsLso = lso->isChecked();
+    if (QLineEdit *notes = m_notesFields.value(key))
+        t.notes = notes->text();
+    const bool burst = t.kind == int(Fixture::HazardBurstBehaviour);
+    // Each field only where it means something (its value kept: switched back, it holds again).
+    if (QDoubleSpinBox *limit = m_limitFields.value(key))
+        limit->setEnabled(!m_readOnly && burst);
+    if (QCheckBox *lso = m_lsoFields.value(key))
+        lso->setEnabled(!m_readOnly && !burst);
+    /* A value greyed by the kind is kept, and still holds for a unit of the
+       type set by hand to the other kind: said, not hidden. */
+    QStringList kept;
+    if (!burst && t.limitMs > 0)
+        kept << tr("%1: its Burst limit is kept and still cuts any unit of it set by hand to Burst.")
+                    .arg(OutputRuleKeeper::typeName(t));
+    if (burst && t.needsLso)
+        kept << tr("%1: Needs an LSO is kept and still holds any unit of it set by hand to Running.")
+                    .arg(OutputRuleKeeper::typeName(t));
+    // Loosened against the row as the show has it: its units keep what they had (the one pin).
+    for (const OutputRuleKeeper::HazardType &o : std::as_const(m_typesOpened))
+        if (o.key() == key
+            && ((o.kind == int(Fixture::HazardBurstBehaviour) && !burst)
+                || (o.limitMs > 0 && (t.limitMs == 0 || t.limitMs > o.limitMs)) || (o.needsLso && !t.needsLso)))
+            kept << tr("%1: once applied, its units keep what this loosens (a Burst stays a Burst, set by hand; the "
+                       "shorter limit and the LSO become their own). Only units added later follow the row as it "
+                       "is now.").arg(OutputRuleKeeper::typeName(t));
+    const QString problem = typesProblem();
+    if (!problem.isEmpty())
+        kept.prepend(problem);
+    say(kept.join(QLatin1Char(' ')));
+    rebuildRows();
+}
+
+void HazardSettingsPage::rebuildTypes()
+{
+    if (m_typeTable == nullptr)
+        return;
+    const bool was = m_updating;
+    m_updating = true;
+    m_kindFields.clear();
+    m_limitFields.clear();
+    m_clearanceFields.clear();
+    m_lsoFields.clear();
+    m_notesFields.clear();
+    m_typeTable->clearContents();
+    m_typeTable->setRowCount(m_types.size());
+    // How many units of each type the rig has.
+    QHash<QString, int> units, away;
+    // A venue's house units switched away are units of the type too (said so).
+    if (const OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+        for (const Fixture *fx : k->awayFixtures())
+        {
+            const QString key = OutputRuleKeeper::typeKeyOf(fx);
+            if (!key.isEmpty())
+                away[key] += 1;
+        }
+    QMap<QString, QString> withoutRow;      // name -> key, sorted by name
+    QSet<QString> offered;
+    for (const Fixture *fx : m_doc->fixtures())
+    {
+        const QString key = OutputRuleKeeper::typeKeyOf(fx);
+        if (key.isEmpty())
+            continue;
+        units[key] += 1;
+        if (typeIndex(key) < 0 && !offered.contains(key))
+        {
+            offered.insert(key);
+            // Its name from the unit itself (newTypeFor() reads every unit: not per fixture).
+            OutputRuleKeeper::HazardType t;
+            t.manufacturer = fx->fixtureDef()->manufacturer();
+            t.model = fx->fixtureDef()->model();
+            t.mode = fx->fixtureMode()->name();
+            withoutRow.insert(OutputRuleKeeper::typeName(t), key);
+        }
+    }
+    for (int row = 0; row < m_types.size(); ++row)
+    {
+        const OutputRuleKeeper::HazardType t = m_types.at(row);
+        const QString key = t.key();
+        const int n = units.value(key);
+        const int gone = away.value(key);
+        QTableWidgetItem *name = new QTableWidgetItem(n == 0 && gone == 0 ? tr("%1 · not in the rig").arg(OutputRuleKeeper::typeName(t))
+                                                      : n == 0 ? tr("%1 · %2 at another venue").arg(OutputRuleKeeper::typeName(t)).arg(gone)
+                                                             : gone > 0 ? tr("%1 · %2 here, %3 at another venue").arg(OutputRuleKeeper::typeName(t)).arg(n).arg(gone)
+                                                             : n == 1 ? tr("%1 · 1 unit").arg(OutputRuleKeeper::typeName(t))
+                                                                      : tr("%1 · %2 units").arg(OutputRuleKeeper::typeName(t)).arg(n));
+        name->setToolTip(OutputRuleKeeper::typeName(t));
+        m_typeTable->setItem(row, 0, name);
+        const bool burst = t.kind == int(Fixture::HazardBurstBehaviour);
+
+        QComboBox *kind = new QComboBox(m_typeTable);
+        kind->setObjectName(QStringLiteral("hazardTypeKind%1").arg(row));
+        kind->setAccessibleName(tr("%1: kind").arg(OutputRuleKeeper::typeName(t)));
+        kind->addItem(Fixture::behaviourName(Fixture::HazardBurstBehaviour), int(Fixture::HazardBurstBehaviour));
+        kind->addItem(Fixture::behaviourName(Fixture::HazardRunningBehaviour), int(Fixture::HazardRunningBehaviour));
+        kind->setCurrentIndex(kind->findData(t.kind));
+        kind->setToolTip(tr("Burst (flame, CO2, confetti): out only while every spotter on its list holds. "
+                            "Running (haze, a laser): on once every one has armed it, until the Kill."));
+        kind->setEnabled(!m_readOnly);
+        m_typeTable->setCellWidget(row, 1, kind);
+        m_kindFields.insert(key, kind);
+
+        QDoubleSpinBox *limit = new QDoubleSpinBox(m_typeTable);
+        limit->setObjectName(QStringLiteral("hazardTypeLimit%1").arg(row));
+        limit->setAccessibleName(tr("%1: Burst limit").arg(OutputRuleKeeper::typeName(t)));
+        // Whole milliseconds: what is shown is what is kept, so an edit elsewhere never rounds it up.
+        limit->setDecimals(3);
+        limit->setRange(0.0, OutputRuleKeeper::kTypeLimitMaxMs / 1000.0);
+        limit->setSingleStep(1.0);
+        limit->setSuffix(tr(" s"));
+        limit->setSpecialValueText(tr("The cue's"));
+        limit->setValue(t.limitMs / 1000.0);
+        limit->setToolTip(tr("A burst of this type is cut once it has been out this long in one span, or at "
+                             "its cue's own Burst limit if that comes first. The cue's: the cue's alone."));
+        limit->setEnabled(!m_readOnly && burst);
+        m_typeTable->setCellWidget(row, 2, limit);
+        m_limitFields.insert(key, limit);
+
+        // A length: shown and typed in Settings ▸ Units, kept in millimetres.
+        LengthSpinBox *clear = new LengthSpinBox(1.0, m_typeTable);
+        clear->setObjectName(QStringLiteral("hazardTypeClearance%1").arg(row));
+        clear->setAccessibleName(tr("%1: clearance").arg(OutputRuleKeeper::typeName(t)));
+        clear->setRange(0.0, OutputRuleKeeper::kTypeClearanceMaxMm);
+        clear->setSingleStep(MeasurementUnits::mmPer(clear->unit()));
+        clear->setSpecialValueText(tr("Not said"));
+        clear->setValue(t.clearanceMm);
+        clear->setEnabled(!m_readOnly);
+        m_typeTable->setCellWidget(row, 3, clear);
+        m_clearanceFields.insert(key, clear);
+
+        QCheckBox *lso = new QCheckBox(tr("LSO"), m_typeTable);
+        lso->setObjectName(QStringLiteral("hazardTypeLso%1").arg(row));
+        lso->setAccessibleName(tr("%1: needs a laser safety officer").arg(OutputRuleKeeper::typeName(t)));
+        lso->setChecked(t.needsLso);
+        lso->setToolTip(burst ? tr("A Burst always fires only under its spotters' hold. For a Running hazard: "
+                                   "needs a spotter besides the Board operator.")
+                              : tr("Ticked: a hazard of this type fires only with a spotter besides the Board "
+                                   "operator on its list (a laser safety officer), who arms it too."));
+        lso->setEnabled(!m_readOnly && !burst);
+        m_typeTable->setCellWidget(row, 4, lso);
+        m_lsoFields.insert(key, lso);
+
+        QLineEdit *notes = new QLineEdit(t.notes, m_typeTable);
+        notes->setObjectName(QStringLiteral("hazardTypeNotes%1").arg(row));
+        notes->setAccessibleName(tr("%1: notes").arg(OutputRuleKeeper::typeName(t)));
+        notes->setPlaceholderText(tr("Permit, PPE, fuel…"));
+        notes->setReadOnly(m_readOnly);
+        m_typeTable->setCellWidget(row, 5, notes);
+        m_notesFields.insert(key, notes);
+
+        QToolButton *remove = new QToolButton(m_typeTable);
+        remove->setObjectName(QStringLiteral("hazardTypeRemove%1").arg(row));
+        remove->setText(tr("Remove"));
+        remove->setAccessibleName(tr("Remove the row for %1").arg(OutputRuleKeeper::typeName(t)));
+        remove->setToolTip(tr("Take the row away. Units of the type that are hazards stay hazards, each set by "
+                              "hand."));
+        remove->setEnabled(!m_readOnly);
+        m_typeTable->setCellWidget(row, 6, remove);
+
+        connect(kind, &QComboBox::currentIndexChanged, this, [this, key]() { typeEdited(key); });
+        connect(limit, &QDoubleSpinBox::valueChanged, this, [this, key]() { typeEdited(key); });
+        connect(clear, &QDoubleSpinBox::valueChanged, this, [this, key]() { typeEdited(key); });
+        connect(lso, &QCheckBox::toggled, this, [this, key]() { typeEdited(key); });
+        connect(notes, &QLineEdit::textChanged, this, [this, key]() { typeEdited(key); });
+        connect(remove, &QToolButton::clicked, this, [this, key]() {
+            QMetaObject::invokeMethod(this, [this, key]() { removeType(key); }, Qt::QueuedConnection);
+        });
+    }
+    m_typeTable->resizeColumnsToContents();
+    m_typeTable->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
+    m_typeTable->setVisible(!m_types.isEmpty());
+    m_typesNone->setVisible(m_types.isEmpty());
+    m_typeAdd->clear();
+    for (auto it = withoutRow.constBegin(); it != withoutRow.constEnd(); ++it)
+        m_typeAdd->addItem(it.key(), it.value());
+    m_typeAdd->setEnabled(!m_readOnly && m_typeAdd->count() > 0);
+    m_typeAddButton->setEnabled(!m_readOnly && m_typeAdd->count() > 0);
+    m_typeAddButton->setToolTip(m_typeAdd->count() > 0
+                                    ? tr("Make every unit of the type picked a hazard of the kind its row says.")
+                                    : tr("Greyed: every fixture type in the rig has a row (a generic dimmer has "
+                                         "no type: set it in Fixture Properties)."));
+    m_updating = was;
+}
+
+bool HazardSettingsPage::clearKept(quint32 fixtureId)
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const Fixture *fx = m_doc->fixture(fixtureId);
+    if (k == nullptr || fx == nullptr || !fx->hasHazardKeep())
+        return false;
+    if (m_readOnly || m_doc->mode() != Doc::Design)
+    {
+        say(tr("Kept protections are cleared in Design only."));
+        return false;
+    }
+    const ShowOperate *op = m_doc->operateSettings();
+    if (op != nullptr && op->hasPin()
+        && !ShowSettingsDialog::askForPin(this, op->pinHash(),
+                                          tr("Enter the PIN to clear what %1 kept from its old type row.")
+                                              .arg(fx->name())))
+    {
+        say(tr("Not cleared: the PIN was not given."));
+        return false;
+    }
+    if (s_afterPin)
+        s_afterPin();
+    /* While the PIN was asked, the show may have gone to Operate or the
+       unit away: found again, checked again. */
+    k = m_doc->outputRuleKeeper();
+    fx = m_doc->fixture(fixtureId);
+    if (k == nullptr || fx == nullptr || !fx->hasHazardKeep() || m_readOnly || m_doc->mode() != Doc::Design)
+    {
+        say(tr("Not cleared: the show changed while the PIN was asked (Design only)."));
+        return false;
+    }
+    const std::shared_ptr<OutputRuleKeeper::UnitKeep> was = k->clearUnitKeepTracked(fixtureId);
+    if (!was)
+        return false;
+    /* One undo step: put back as it was (only ever tighter than what it has
+       then); the record follows a venue renamed meanwhile. */
+    QPointer<Doc> d(m_doc);
+    m_lastClearUndo = [d, fixtureId, was]() {
+        if (!d.isNull() && d->outputRuleKeeper() != nullptr)
+            d->outputRuleKeeper()->restoreUnitKeep(fixtureId, *was);
+    };
+    if (Monitor *mon = Monitor::instance())
+        mon->pushUndoCallback(m_lastClearUndo);
+    say(tr("%1 no longer keeps its old type row's protections: every hazard was disarmed.").arg(fx->name()));
+    rebuildRows();
+    return true;
+}
+
+bool HazardSettingsPage::undoLastClear()
+{
+    if (!m_lastClearUndo)
+        return false;
+    const std::function<void()> undo = m_lastClearUndo;
+    m_lastClearUndo = nullptr;
+    undo();
+    rebuildRows();
+    return true;
 }

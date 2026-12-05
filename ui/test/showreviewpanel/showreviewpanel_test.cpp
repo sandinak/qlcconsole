@@ -50,6 +50,8 @@
 #include "showreview.h"
 #include "qlcchannel.h"
 #include "deskrecord.h"
+#include "outputrulekeeper.h"
+#include "fixturerest.h"
 #include <QSettings>
 #include "fixture.h"
 #include "doc.h"
@@ -318,6 +320,116 @@ void ShowReviewPanel_Test::oneClickWaitsForDesignInOperate()
     QVERIFY2(panel.said().contains("Design"), qPrintable(panel.said()));
     QVERIFY(rowOf(panel.tree(), "PAT-01") != nullptr);
     m_doc->setMode(Doc::Design);
+}
+
+void ShowReviewPanel_Test::fix23ConfirmMakesTheTypeRow()
+{
+    // Two CO2 jets of one type (each its own copy of the definition, as a
+    // .qlcc gives them), guessed a Burst from their model's name.
+    QList<Fixture *> jets;
+    for (int i = 0; i < 2; ++i)
+    {
+        QLCFixtureDef *def = new QLCFixtureDef();
+        def->setManufacturer("Test");
+        def->setModel("CO2 Jet");
+        def->setType(QLCFixtureDef::Effect);
+        QLCChannel *ch = new QLCChannel();
+        ch->setName("Fire");
+        ch->setGroup(QLCChannel::Intensity);
+        def->addChannel(ch);
+        QLCFixtureMode *mode = new QLCFixtureMode(def);
+        mode->setName("1ch");
+        mode->insertChannel(ch, 0);
+        def->addMode(mode);
+        Fixture *fx = new Fixture(m_doc);
+        fx->setName(QStringLiteral("DS jet %1").arg(i + 1));
+        fx->setFixtureDefinition(def, mode);
+        fx->setAddress(200 + quint32(i) * 2);
+        QVERIFY(m_doc->addFixture(fx));
+        jets << fx;
+    }
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    QCOMPARE(FixtureRest::behaviour(jets.at(0)), Fixture::HazardBurstBehaviour);
+    QVERIFY(!k->hazardTypeOf(jets.at(0)));
+
+    ShowReviewPanel panel(m_doc);
+    panel.recheck();
+    QVERIFY(panel.selectCheck("FIX-23"));
+    const ReviewFinding f = panel.selectedFindings().first();
+    QCOMPARE(f.fixKind, ReviewFinding::OneClick);
+    QVERIFY2(f.message.contains("guessed") && f.message.contains("Confirm"), qPrintable(f.message));
+    QCOMPARE(panel.fixButton()->text(), QStringLiteral("Fix"));
+    panel.fixButton()->click();
+    QVERIFY2(panel.said().contains("confirmed as Hazard — Burst"), qPrintable(panel.said()));
+    // One row for the type: both units now from it, as they were.
+    QCOMPARE(k->hazardTypes().size(), 1);
+    QVERIFY(k->hazardTypeOf(jets.at(0)) && k->hazardTypeOf(jets.at(1)));
+    QCOMPARE(FixtureRest::behaviour(jets.at(1)), Fixture::HazardBurstBehaviour);
+    // No longer offered: its kind is its type's now (a Note, Go There).
+    for (const ReviewFinding &g : m_doc->showReview()->run().findings)
+        if (g.check == QLatin1String("FIX-23"))
+        {
+            QVERIFY2(g.message.contains("its type"), qPrintable(g.message));
+            QCOMPARE(ShowReview::fixKind(g), ReviewFinding::GoThere);
+        }
+    // One undo step: the row gone, the jets what their name says again.
+    QVERIFY(panel.undoLast());
+    QVERIFY(k->hazardTypes().isEmpty());
+    QCOMPARE(FixtureRest::behaviour(jets.at(0)), Fixture::HazardBurstBehaviour);
+    // A generic dimmer named so is guessed too, but has no type to confirm.
+    Fixture *g = new Fixture(m_doc);
+    g->setName("Flame bar");
+    g->setChannels(1);
+    g->setAddress(300);
+    QVERIFY(m_doc->addFixture(g));
+    for (const ReviewFinding &h : m_doc->showReview()->run().findings)
+        if (h.check == QLatin1String("FIX-23") && h.targets.contains(QStringLiteral("fx:%1").arg(g->id())))
+            QCOMPARE(ShowReview::fixKind(h), ReviewFinding::GoThere);
+}
+
+void ShowReviewPanel_Test::fixAllSafeNeverTouchesAHazard()
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("CO2 Jet");
+    def->setType(QLCFixtureDef::Effect);
+    QLCChannel *ch = new QLCChannel();
+    ch->setName("Fire");
+    ch->setGroup(QLCChannel::Intensity);
+    def->addChannel(ch);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("1ch");
+    mode->insertChannel(ch, 0);
+    def->addMode(mode);
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName("DS jet");
+    jet->setFixtureDefinition(def, mode);
+    jet->setAddress(200);
+    QVERIFY(m_doc->addFixture(jet));
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    ShowReviewPanel panel(m_doc);
+    panel.recheck();
+    // FIX-23 is a one-click Fix for its own row...
+    QVERIFY(panel.selectCheck("FIX-23"));
+    QCOMPARE(panel.selectedFindings().first().fixKind, ReviewFinding::OneClick);
+    QVERIFY(ShowReview::isSafetyFix(QStringLiteral("FIX-23")));
+    // ...but Fix All Safe fixes only the patch clash (init's), never the hazard.
+    QCOMPARE(panel.safeCount(), 1);
+    QCOMPARE(panel.fixAllSafe(), 1);
+    QVERIFY(k->hazardTypes().isEmpty());
+    // A Fix over several rows (the clash back, and the hazard) leaves the hazard too.
+    QVERIFY(panel.undoLast());
+    panel.recheck();
+    panel.tree()->clearSelection();
+    QVERIFY(panel.selectCheck("FIX-23"));
+    QTreeWidgetItem *pat = rowOf(panel.tree(), "PAT-01");
+    QVERIFY(pat != nullptr);
+    pat->setSelected(true);
+    QCOMPARE(panel.tree()->selectedItems().count(), 2);
+    panel.fixButton()->click();
+    QVERIFY(k->hazardTypes().isEmpty());
 }
 
 void ShowReviewPanel_Test::goThereSelectsAndRowMenuOffersTheFix()
