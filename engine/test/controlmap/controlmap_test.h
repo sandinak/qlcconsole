@@ -76,6 +76,10 @@ private slots:
     void aKeyIsArmedInDesignByTheRunList();
     void aKeyIsArmedInDesignByTheSelection();
     void keysAreSavedWithTheShow();
+    /** The pad's RT (Q439): a hit only, at a place, mode Toggle; saved as
+     *  Pad="RT"; a file's RT trigger on anything else kept, never armed. */
+    void thePadsRtTakesAHitOnly();
+    void thePadsRtIsSavedWithTheShow();
 
     // CS1: the surface safety floor (docs/design/CONTROL_SURFACES_AUDIT_2026-11-17.md)
     void aSurfacePressFollowsTheModeAndTheArming();

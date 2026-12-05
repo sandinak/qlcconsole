@@ -716,8 +716,11 @@ public:
      *  look), captioned with the look's name, coloured by its first colour.
      *  False (and @a message why) when there is no VC or no look. */
     bool makeVcPage(quint32 listId, const QString &folder, QString *message = nullptr);
-    /** The VC buttons that fire look @a lookId, as text. */
+    /** What fires look @a lookId, as text: its VC buttons, and the game
+     *  pad's RT when the hit is assigned to it (Q439). */
     QStringList lookFiredBy(quint32 lookId) const;
+    /** The hit page's Fired by row for @a lookId. */
+    void setLookFiredByText(quint32 lookId);
     /** Adopt as look (P-D16) scene @a functionId into the selected
      *  production; offers to re-point the VC buttons that fire the scene to
      *  the look. The look (invalid: refused, said in the hint). */

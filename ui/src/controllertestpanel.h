@@ -120,6 +120,8 @@ public:
     /** The picker's text for each controller (its identity beside its
      *  name, so two of a model read apart), for tests. */
     QStringList pickerTexts() const;
+    /** RT's label on the picture: what it fires now (Q439). */
+    void refreshRtNote();
 
 private:
     void addInput(QLCIOPlugin *plugin, quint32 input, const QString &device,

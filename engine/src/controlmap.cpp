@@ -52,6 +52,8 @@
 #include "chaser.h"
 #include "effectscriptrunner.h"
 #include "programmercontroller.h"
+#include "gamepadrole.h"
+#include "padrun.h"
 #include "speedmasters.h"
 #include "fixturegroup.h"
 #include "outputlayer.h"
@@ -68,6 +70,8 @@
 #define KXMLID QStringLiteral("ID")
 #define KXMLMode QStringLiteral("Mode")
 #define KXMLKey QStringLiteral("Key")
+#define KXMLPad QStringLiteral("Pad")
+#define KXMLPadRt QStringLiteral("RT")
 #define KXMLRunList QStringLiteral("RunList")
 #define KXMLLights QStringLiteral("Lights")
 #define KXMLShiftStop QStringLiteral("ShiftStop")
@@ -230,7 +234,16 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
 {
     if (!in.target.isValid() || in.universe == 0xFFFFFFFF || in.channel == 0xFFFFFFFF)
         return;
+    /* The pad's RT takes a hit and nothing else (Q439): a cue, a list's
+       GO, a scene or the stop there would skip the pad's arm and safety. */
+    if (isPad(in) && (in.channel != PadRtChannel || !padMayFire(in.target)))
+    {
+        qWarning() << Q_FUNC_INFO << "the pad's RT takes a hit only";
+        return;
+    }
     Binding b = in;
+    if (isPad(b))
+        b.mode = Toggle;        // RT acts one way (PadRun): a pull starts it, the next lets it go
     // The emergency stop is everywhere, always (CONTROL_SCOPES §6); so is
     // a console job (Q355, Q424), which acts on the console, not on a place.
     // A job about the show (Flash a group) may have one.
@@ -355,6 +368,9 @@ bool ControlMap::setMode(const Target &target, Mode mode)
     {
         if (b.target != target)
             continue;
+        // The pad's RT acts one way: a pull starts the hit, the next lets it go (PadRun).
+        if (isPad(b))
+            return mode == Toggle;
         if (b.mode != mode)
         {
             b.mode = mode;
@@ -637,6 +653,9 @@ bool ControlMap::isButtonControl(quint32 universe, quint32 channel) const
 {
     if (universe == KeyboardUniverse)
         return false;
+    // The pad's RT: PadRun makes a pull one press (its own thresholds).
+    if (universe == PadUniverse)
+        return true;
     InputOutputMap *iom = m_doc->inputOutputMap();
     InputPatch *ip = iom == nullptr ? nullptr : iom->inputPatch(universe);
     if (ip == nullptr)
@@ -780,7 +799,7 @@ void ControlMap::observeLearn(quint64 k, uchar value)
 bool ControlMap::isKnownContinuous(quint32 universe, quint32 channel) const
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    InputPatch *ip = iom != nullptr && !isComputerControl(universe) ? iom->inputPatch(universe) : nullptr;
     if (ip == nullptr)
         return false;
     if (ip->profile() != nullptr)
@@ -794,7 +813,7 @@ bool ControlMap::isKnownContinuous(quint32 universe, quint32 channel) const
 
 bool ControlMap::learnSawFader(quint32 universe, quint32 channel) const
 {
-    if (universe == KeyboardUniverse)
+    if (isComputerControl(universe))
         return false;
     if (!isButtonControl(universe, channel))
         return true;
@@ -843,10 +862,90 @@ QString ControlMap::keyName(quint32 channel)
     return QKeySequence(QKeyCombination::fromCombined(int(channel))).toString(QKeySequence::NativeText);
 }
 
+QString ControlMap::padRtName()
+{
+    return tr("Pad RT (R2)");
+}
+
+QString ControlMap::padRtDefaultText()
+{
+    return tr("the armed hit at the show's place (default)");
+}
+
+QList<quint32> ControlMap::padRtHits() const
+{
+    QList<quint32> out;
+    ShowTreeController *st = m_doc->showTree();
+    if (st == nullptr)
+        return out;
+    /* As armedOn(), by the hits' own rule only: the place runs (never a
+       selection in Design -- RT fires in Operate) and the hit is armed. */
+    QList<Binding> live;
+    int best = -1;
+    for (int i : m_byControl.value(key(PadUniverse, PadRtChannel)))
+    {
+        const Binding &b = m_bindings.at(i);
+        if (b.target.type != HitTarget || !placeRuns(b.place) || !st->isHitArmed(b.target.id)
+            || m_heldSongs.contains(targetKey(b.target)))
+            continue;
+        const int rank = placeRank(b.place.scope);
+        if (rank > best)
+        {
+            live.clear();
+            best = rank;
+        }
+        if (rank == best)
+            live << b;
+    }
+    if (live.isEmpty())
+        return out;
+    // Two places of one scope live at once (two running lists): the run list's, else the first.
+    Place chosen = live.first().place;
+    for (const Binding &b : std::as_const(live))
+        if (isRunListPlace(b.place))
+        {
+            chosen = b.place;
+            break;
+        }
+    for (const Binding &b : std::as_const(live))
+        if (b.place == chosen && !out.contains(b.target.id))
+            out << b.target.id;
+    return out;
+}
+
+QString ControlMap::padRtNow() const
+{
+    const QList<quint32> hits = padRtHits();
+    if (hits.isEmpty())
+        return tr("the armed hit");
+    ShowTreeController *st = m_doc->showTree();
+    QStringList names;
+    for (quint32 h : hits)
+    {
+        const ShowTree::Cue *c = st != nullptr ? st->cue(h) : nullptr;
+        QString name = c != nullptr ? c->name : QString();
+        if (name.isEmpty())
+            if (const Function *f = st != nullptr ? m_doc->function(st->lookFunction(h)) : nullptr)
+                name = f->name();
+        names << name;
+    }
+    return tr("Hit \u25b8 %1").arg(names.join(QStringLiteral(" / ")));
+}
+
+bool ControlMap::isPadRt(quint32 universe, quint32 channel) const
+{
+    if (isComputerControl(universe) || !PadRun::padRunSupported())
+        return false;
+    const ProgrammerController *pc = m_doc->programmer();
+    return pc != nullptr && pc->padRole(universe, channel) == GamepadRole::RightTrigger;
+}
+
 QString ControlMap::controlName(quint32 universe, quint32 channel) const
 {
     if (universe == KeyboardUniverse)
         return tr("Key · %1").arg(keyName(channel));
+    if (universe == PadUniverse)
+        return padRtName();
     InputOutputMap *iom = m_doc->inputOutputMap();
     QString uni = iom == nullptr ? QString() : iom->getUniverseNameByIndex(universe);
     if (uni.isEmpty())
@@ -1306,18 +1405,20 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
         m_swallow.insert(k);
         m_swallowAt[k].start();
         m_swallowSeen.remove(k);
+        // A hit learned on a pad's RT is the pad's RT (Q439), whichever pad pulls it.
+        const bool padRt = bind && padMayFire(m_learning.target) && isPadRt(universe, channel);
         if (bind)
         {
             Binding nb = m_learning;
-            nb.universe = universe;
-            nb.channel = channel;
+            nb.universe = padRt ? PadUniverse : universe;
+            nb.channel = padRt ? PadRtChannel : channel;
             setBinding(nb);
         }
         else
         {
             updateConnections();
         }
-        emit heard(universe, channel);
+        emit heard(padRt ? PadUniverse : universe, padRt ? PadRtChannel : channel);
         return;
     }
 
@@ -2178,7 +2279,7 @@ bool ControlMap::holdsControl(const Binding &b) const
 QString ControlMap::deskBlockReason(const Binding &b) const
 {
     const DeskRecord *desk = m_doc->deskRecord();
-    if (desk == nullptr || isKey(b))
+    if (desk == nullptr || isKey(b) || isPad(b))
         return QString();
     // Q309: on a control that is static here, the desk wins; kept, never armed.
     DeskRecord::Role role = DeskRecord::Stop;
@@ -2331,7 +2432,7 @@ QHash<int, int> ControlMap::shadowedOn(quint64 k) const
 
 ControlMap::BoardKey ControlMap::boardKeyOf(quint32 universe, quint32 channel, QString *board, QString *words) const
 {
-    if (universe == KeyboardUniverse)
+    if (isComputerControl(universe))
         return NoBoardKey;
     InputOutputMap *iom = m_doc->inputOutputMap();
     InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
@@ -2374,7 +2475,7 @@ ControlMap::BoardKey ControlMap::boardKeyOf(quint32 universe, quint32 channel, Q
 
 QString ControlMap::boardKeyReason(const Binding &b) const
 {
-    if (isKey(b) || b.target.type == EmergencyStopTarget || b.desk)
+    if (isKey(b) || isPad(b) || b.target.type == EmergencyStopTarget || b.desk)
         return QString();
     QString board, words;
     switch (boardKeyOf(b.universe, b.channel, &board, &words))
@@ -3778,7 +3879,7 @@ bool ControlMap::idlesDim(const QString &profileName)
 bool ControlMap::profileLampRange(quint32 universe, quint32 channel, uchar *dim, uchar *lit) const
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom == nullptr || universe == KeyboardUniverse ? nullptr : iom->inputPatch(universe);
+    InputPatch *ip = iom == nullptr || isComputerControl(universe) ? nullptr : iom->inputPatch(universe);
     QLCInputProfile *profile = ip == nullptr ? nullptr : ip->profile();
     if (profile == nullptr || !idlesDim(profile->name()))
         return false;
@@ -3889,8 +3990,8 @@ void ControlMap::setShiftGuardRelease(int setting)
 void ControlMap::sendLampValue(const Binding &b, uchar value, bool force, int behaviour)
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
-    if (iom == nullptr || isKey(b))
-        return;     // a computer key has no light
+    if (iom == nullptr || isKey(b) || isPad(b))
+        return;     // a computer key has no light, nor has the pad's RT here
     const quint64 k = key(b.universe, b.channel);
     // The value, and the pad's own pattern channel with it: a pulse is not the same lamp as steady.
     const int sent = int(value) | ((behaviour + 1) << 8);
@@ -3934,6 +4035,9 @@ void ControlMap::sendLamp(const Binding &b, bool force)
 
 void ControlMap::sendControlLamp(quint32 universe, quint32 channel, bool force)
 {
+    // The pad's RT has no light here (the pad's light bar is PadRun's).
+    if (universe == PadUniverse)
+        return;
     // A surface page's key in Design is the page's light (SurfacePages::sendLamps()).
     if (universe != KeyboardUniverse && m_doc->inputOutputMap() != nullptr
         && m_doc->inputOutputMap()->isPageControl(universe, channel))
@@ -4115,7 +4219,7 @@ void ControlMap::slotGuardHeld(const QString &text, quint32 chaserId)
         const Chaser *chaser = targetChaser(b);
         // Only where the control is this binding's now (Q296).
         const Binding *owner = lampOwner(key(b.universe, b.channel));
-        if (chaser != nullptr && chaser->id() == chaserId && !isKey(b)
+        if (chaser != nullptr && chaser->id() == chaserId && !isKey(b) && !isPad(b)
             && owner != nullptr && owner->target == b.target && owner->desk == b.desk)
             blinking.append(b);
     }
@@ -4293,6 +4397,12 @@ bool ControlMap::saveXML(QXmlStreamWriter *doc) const
             // Key in place of Universe/Channel: a build without keys skips it.
             doc->writeAttribute(KXMLKey, QKeySequence(QKeyCombination::fromCombined(int(b.channel)))
                                              .toString(QKeySequence::PortableText));
+        }
+        else if (isPad(b))
+        {
+            /* The pad's RT (Q439), in place of Universe/Channel: a build
+               before it keeps the trigger as it came and never fires it. */
+            doc->writeAttribute(KXMLPad, KXMLPadRt);
         }
         else
         {
@@ -4493,6 +4603,15 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
             okU = true;
             okC = b.channel != 0;
         }
+        else if (attrs.hasAttribute(KXMLPad))
+        {
+            /* The pad's RT (Q439). Another pad control (a newer build's) is
+               read as no control here: kept as it came, below. */
+            b.universe = PadUniverse;
+            b.channel = attrs.value(KXMLPad) == KXMLPadRt ? PadRtChannel : 0xFFFFFFFF;
+            okU = true;
+            okC = b.channel == PadRtChannel;
+        }
         else
         {
             b.universe = attrs.value(KXMLUniverse).toUInt(&okU);
@@ -4543,7 +4662,7 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
             }
         }
         // An attribute this build does not read: a newer build's meaning it can't run.
-        static const QStringList known = { KXMLUniverse, KXMLChannel, KXMLKey, KXMLTarget, KXMLID, KXMLMode,
+        static const QStringList known = { KXMLUniverse, KXMLChannel, KXMLKey, KXMLPad, KXMLTarget, KXMLID, KXMLMode,
                                            KXMLScope, KXMLScopeOf, KXMLScopeKey, KXMLScopeAnchor,
                                            KXMLScopeScheme, KXMLScopeHeld };
         bool unknownAttribute = false;
@@ -4555,7 +4674,7 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
                 unknownAttributes << qMakePair(a.qualifiedName().toString(), a.value().toString());
             }
         // The stop stays armed; what a newer build added to it is saved back with it.
-        if (okT && b.target.type == EmergencyStopTarget)
+        if (okT && b.target.type == EmergencyStopTarget && !attrs.hasAttribute(KXMLPad))
             m_stopExtra = unknownAttributes;
         root.skipCurrentElement();
         if (b.target.type == EmergencyStopTarget)
@@ -4563,6 +4682,8 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
             b.target.id = 0;            // one stop: whatever id a file gave it
             b.place = Place();          // and always everywhere
         }
+        if (isPad(b))
+            b.mode = Toggle;            // the pad's RT acts one way (PadRun)
         if (okT && isJobType(b.target.type))
         {
             if (!jobMayHavePlace(b.target.type))
@@ -4581,8 +4702,12 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
            never armed, saved back unchanged -- no fix-up touches it. */
         const bool songOff = okT && b.place.scope == SectionPlace && !ShowTree::songPlaces()
                              && b.target.type != EmergencyStopTarget;
+        /* On the pad, a control this build does not know (a newer build's),
+           or anything but a hit on RT (a hand edit): kept, never armed --
+           the pad's RT fires a hit and nothing else here (Q439). */
+        const bool padOff = attrs.hasAttribute(KXMLPad) && (!okC || (okT && !padMayFire(b.target)));
         if ((!okT && attrs.hasAttribute(KXMLTarget))
-            || (okT && unknownAttribute && b.target.type != EmergencyStopTarget) || songOff)
+            || (okT && unknownAttribute && b.target.type != EmergencyStopTarget) || songOff || padOff)
         {
             KeptTrigger kt;
             for (const QXmlStreamAttribute &a : attrs)
@@ -4590,8 +4715,14 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
             kt.hasControl = okU && okC;
             kt.universe = b.universe;
             kt.channel = b.channel;
-            kt.control = okU && okC ? controlName(b.universe, b.channel) : attrs.value(KXMLKey).toString();
-            if (songOff)
+            kt.control = okU && okC ? controlName(b.universe, b.channel)
+                         : attrs.hasAttribute(KXMLPad) ? tr("Pad %1").arg(attrs.value(KXMLPad).toString())
+                                                       : attrs.value(KXMLKey).toString();
+            if (padOff && okC)
+            {
+                kt.why = tr("the pad's RT fires a hit only: kept, not used here");
+            }
+            else if (songOff)
             {
                 kt.song = true;
                 kt.why = tr("song places come in a later build: kept, not used here");

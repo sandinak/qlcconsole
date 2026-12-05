@@ -114,6 +114,14 @@ public:
     /** The second line under @p role's label with NameLabels ("pressed",
      *  "62 %", "x +0.31  y -0.80"...). */
     QString stateText(int role) const;
+    /** What @p role does now, beside its name with NameLabels (the
+     *  Controller Test): RT's "Hit ▸ Stab" or "the armed hit" (board Q439).
+     *  Empty: its name only. */
+    void setRoleNote(int role, const QString &note);
+    QString roleNote(int role) const { return m_notes.value(role); }
+    /** The first line of @p role's label as drawn with NameLabels: its
+     *  name, and its note after it ("RT · Hit ▸ Stab"). */
+    QString nameLine(int role) const { return nameLabel(role); }
 
     /* What it shows -- for the panel's tests. */
     /** What the map says @p role does ("Save", "Next head"...); empty for a
@@ -169,6 +177,7 @@ private:
     PadNames::Family m_family = PadNames::Xbox;
     QColor m_light;
     QMap<int, QString> m_controls;
+    QHash<int, QString> m_notes;  ///< setRoleNote()
     float m_step = 0.1f;
     QSet<int> m_lit;              ///< roles held
     float m_axis[4] = { 0.5f, 0.5f, 0.5f, 0.5f };   ///< LX LY RX RY

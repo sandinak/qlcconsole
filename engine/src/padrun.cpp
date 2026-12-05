@@ -127,6 +127,13 @@ void PadRun::hookShowControl()
         connect(st, &ShowTreeController::hitArmingChanged, this, &PadRun::syncHit);
         connect(st, &ShowTreeController::changed, this, &PadRun::syncHit);
     }
+    // A hit assigned to RT, moved or taken off (Q439): what RT fires changes.
+    ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
+    if (cm != nullptr && !m_controlMapHooked)
+    {
+        m_controlMapHooked = true;
+        connect(cm, &ControlMap::bindingsChanged, this, &PadRun::syncHit);
+    }
     ShowControl *sc = m_doc != nullptr ? m_doc->showControl() : nullptr;
     if (sc == nullptr || m_showControlHooked)
         return;
@@ -2014,7 +2021,18 @@ QList<quint32> PadRun::allHits() const
 QList<quint32> PadRun::armedHits() const
 {
     const ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
-    return st != nullptr ? st->armedTier(allHits()) : QList<quint32>();
+    if (st == nullptr)
+        return QList<quint32>();
+    /* Hits assigned to RT where the show is now (Q439): those, the
+       narrowest place's (ControlMap::padRtHits(), the one source). None
+       here: the armed hit, as always (the default). */
+    if (const ControlMap *cm = m_doc->controlMap())
+    {
+        const QList<quint32> assigned = cm->padRtHits();
+        if (!assigned.isEmpty())
+            return assigned;
+    }
+    return st->armedTier(allHits());
 }
 
 bool PadRun::fireHit()

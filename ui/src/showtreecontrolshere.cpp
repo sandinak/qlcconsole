@@ -93,6 +93,10 @@ bool ShowTreeView::updateControlsHere(QLabel *label, int scope, quint32 id, cons
 
 void ShowTreeView::refreshControlsHere()
 {
+    // A hit's page: what fires it follows too (a hit put on the pad's RT, Q439).
+    if (m_lookFiredBy != nullptr && m_lookFiredBy->property("hitId").isValid() && m_st->isLook(
+            m_lookFiredBy->property("hitId").toUInt()))
+        setLookFiredByText(m_lookFiredBy->property("hitId").toUInt());
     for (QLabel *label : { m_cueControls, m_listControls, m_sectionControls })
     {
         if (label == nullptr)

@@ -55,6 +55,9 @@
 #include "virtualconsole/vcmatrix.h"
 #include "virtualconsole/vcmatrixcontrol.h"
 #include "controlmappanel.h"
+#include "controllertestpanel.h"
+#include "focuscontrolmap.h"
+#include "gamepadrole.h"
 #include "controlsurfacespanel.h"
 #include "controlsurfaceswindow.h"
 #include "pmjlamplogdialog.h"
@@ -3858,6 +3861,250 @@ void ControlMapUi_Test::padRunButtonRefused()
     QVERIFY(job(7).isEmpty());
     QVERIFY(ControlOwners::owners(m_doc, 0, 7).isEmpty());
     QVERIFY(ControlOwners::others(m_doc, 0, 7, stop).isEmpty());
+}
+
+namespace
+{
+/** A show with a hit (Stab, of the production) and the pad on universe 0
+ *  (its A on 7, LT on 11, RT on 12). */
+struct PadShow
+{
+    quint32 prod = 0, list = 0, cue = 0, hit = 0;
+};
+
+PadShow padShow(Doc *doc)
+{
+    PadShow p;
+    ShowTreeController *st = doc->showTree();
+    p.prod = st->addProduction("Show");
+    p.list = st->addCueList(p.prod, "Act 1");
+    p.cue = st->addCue(p.list, -1, "Top");
+    p.hit = st->addHit(ShowTree::HitScope::Production, p.prod, "Stab");
+    return p;
+}
+
+const QMap<quint32, QString> kPadRoles = { { 6, "lb" }, { 7, "a" }, { 8, "b" }, { 11, "lt" }, { 12, "rt" } };
+}
+
+void ControlMapUi_Test::padRtTakesAHitOnly()
+{
+    const PadShow p = padShow(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    IOPluginStub *stub = padStub(m_doc, kPadRoles, "dualsense");
+    QVERIFY2(stub != nullptr, "no I/O plugin stub");
+    auto clear = qScopeGuard([stub]() {
+        stub->m_channelRoles.clear();
+        stub->m_deviceKind.clear();
+    });
+
+    // A hit: RT pulled is the pad's RT, free, and OK takes it.
+    {
+        ControlLearnDialog d(m_doc, ControlMap::hit(p.hit));
+        d.show();
+        cm->handleInput(0, 12, 255);
+        QCOMPARE(d.universe(), ControlMap::PadUniverse);
+        QCOMPARE(d.channel(), ControlMap::PadRtChannel);
+        ControlCollisionBox *box = d.findChild<ControlCollisionBox *>("controlCollision");
+        QVERIFY2(!box->isRefusing(), qPrintable(box->text()));
+        QLabel *heard = d.findChild<QLabel *>("learnHeard");
+        QVERIFY2(heard != nullptr && heard->text().contains("Pad RT (R2)"), qPrintable(heard->text()));
+        QPushButton *ok = d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+        QVERIFY(ok->isEnabled());
+        ok->click();
+        cm->handleInput(0, 12, 0);
+    }
+    const ControlMap::Binding *b = cm->binding(ControlMap::hit(p.hit));
+    QVERIFY(b != nullptr);
+    QCOMPARE(b->universe, ControlMap::PadUniverse);
+    QCOMPARE(b->channel, ControlMap::PadRtChannel);
+    QVERIFY(cm->bindingsOn(0, 12).isEmpty());          // never the pad's own universe
+    // Its menu item says where it is.
+    {
+        QMenu menu;
+        QAction *a = ControlLearnDialog::addTo(&menu, m_doc, ControlMap::hit(p.hit), nullptr);
+        QVERIFY2(a != nullptr && a->text().contains("Pad RT (R2)"), qPrintable(a ? a->text() : QString()));
+    }
+
+    // Another pad button, for a hit too: refused, as every pad button is.
+    const quint32 other = m_doc->showTree()->addHit(ShowTree::HitScope::Production, p.prod, "Swell");
+    {
+        ControlLearnDialog d(m_doc, ControlMap::hit(other));
+        d.show();
+        cm->handleInput(0, 7, 255);
+        ControlCollisionBox *box = d.findChild<ControlCollisionBox *>("controlCollision");
+        QVERIFY2(box->isRefusing() && box->text().contains("the pad's Run map"), qPrintable(box->text()));
+        QVERIFY(!d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->isEnabled());
+        box->cancelButton()->click();
+        cm->handleInput(0, 7, 0);
+    }
+    // RT for a cue list, a cue, a scene: refused, saying RT fires hits only.
+    Scene *warm = scene("Warm");
+    for (const ControlMap::Target &t : { ControlMap::cueList(p.list), ControlMap::cue(p.cue),
+                                         ControlMap::function(warm->id()) })
+    {
+        ControlLearnDialog d(m_doc, t);
+        d.show();
+        cm->handleInput(0, 12, 255);
+        QVERIFY(d.universe() == 0 && d.channel() == 12);
+        ControlCollisionBox *box = d.findChild<ControlCollisionBox *>("controlCollision");
+        QVERIFY2(box->isRefusing() && box->text().contains("fires hits only"), qPrintable(box->text()));
+        QVERIFY(!d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->isEnabled());
+        QVERIFY(!box->moveButton()->isVisibleTo(&d));
+        box->cancelButton()->click();
+        cm->handleInput(0, 12, 0);
+        QVERIFY(cm->binding(t) == nullptr);
+    }
+    // The stop: refused there too.
+    ControlOwners::Owner stop;
+    stop.kind = ControlOwners::EmergencyStop;
+    stop.target = ControlMap::emergencyStop();
+    QCOMPARE(ControlOwners::others(m_doc, 0, 12, stop).count(), 1);
+    // Only the hit is on RT.
+    QCOMPARE(cm->bindingsOn(ControlMap::PadUniverse, ControlMap::PadRtChannel).count(), 1);
+}
+
+void ControlMapUi_Test::padRtIsShownWithoutArming()
+{
+    const PadShow p = padShow(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    PadRun *run = m_doc->programmer()->padRun();
+    auto off = qScopeGuard([run]() { run->setEnabled(false, false); });
+    const QString arrow = QString::fromUtf8("Hit ▸ ");
+    QVERIFY(!run->isArmed());
+
+    ControlMapPanel panel(m_doc);
+    panel.resize(900, 400);
+    panel.show();
+    QTableWidget *t = panel.table();
+    auto rowOf = [t](const QString &control) {
+        for (int r = 0; r < t->rowCount(); ++r)
+            if (t->item(r, 0) != nullptr && t->item(r, 0)->text() == control)
+                return r;
+        return -1;
+    };
+    // The pad not running the show, nothing on RT: no line for it.
+    QCOMPARE(t->rowCount(), 0);
+    // The pad's Run role on: RT's default, one read-only line.
+    run->setEnabled(true, false);
+    int r = rowOf("Pad RT (R2)");
+    QVERIFY(r >= 0);
+    QVERIFY(t->isVisible());
+    QCOMPARE(t->item(r, 1)->text(), QString("the armed hit at the show's place (default)"));
+    QVERIFY(!(t->item(r, 1)->flags() & Qt::ItemIsSelectable));
+    QVERIFY(t->cellWidget(r, 2) == nullptr && t->cellWidget(r, 3) == nullptr);   // nothing to change
+    // Remove on it removes nothing.
+    t->selectRow(r);
+    panel.findChild<QPushButton *>("controlMapRemove")->click();
+    QVERIFY(rowOf("Pad RT (R2)") >= 0);
+
+    // The Controller Test's picture: RT says the armed hit.
+    ControllerTestPanel test(m_doc);
+    test.resize(1000, 700);
+    test.show();
+    QCoreApplication::processEvents();
+    QCOMPARE(test.picture()->roleNote(GamepadRole::RightTrigger), QString("the armed hit"));
+    QVERIFY2(test.picture()->nameLine(GamepadRole::RightTrigger).contains("the armed hit"),
+             qPrintable(test.picture()->nameLine(GamepadRole::RightTrigger)));
+    const QImage before = test.picture()->grab().toImage();
+
+    // The hit's page: no Pad RT yet.
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(900, 700);
+    view.show();
+    QCoreApplication::processEvents();
+    view.tree()->expandAll();
+    QVERIFY(view.selectNode(p.hit));
+    QLabel *firedBy = view.findChild<QLabel *>("stLookFiredBy");
+    QVERIFY(firedBy != nullptr);
+    QVERIFY2(!firedBy->text().contains("Pad RT"), qPrintable(firedBy->text()));
+
+    // Stab on RT, everywhere: its row, no default line (it never acts now).
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(p.hit), ControlMap::Toggle });
+    QCOMPARE(t->rowCount(), 1);
+    QCOMPARE(t->item(0, 0)->text(), QString("Pad RT (R2)"));
+    QCOMPARE(t->item(0, 1)->text(), QString("Hit: Stab"));
+    QComboBox *mode = qobject_cast<QComboBox *>(t->cellWidget(0, 3));
+    QVERIFY(mode != nullptr && !mode->isEnabled());      // RT acts one way
+    QVERIFY2(t->item(0, 4)->text().contains("fires now"), qPrintable(t->item(0, 4)->text()));
+    QCOMPARE(test.picture()->roleNote(GamepadRole::RightTrigger), arrow + "Stab");
+    QVERIFY(test.picture()->nameLine(GamepadRole::RightTrigger).contains(arrow + "Stab"));
+    QCoreApplication::processEvents();
+    QVERIFY(test.picture()->grab().toImage() != before);   // drawn, not just held
+    QTRY_VERIFY2(firedBy->text().contains("Pad RT (R2)"), qPrintable(firedBy->text()));
+
+    // In the cue only: its row with its place, and the default line for the rest.
+    QVERIFY(cm->setPlace(ControlMap::hit(p.hit), ControlMap::inCue(p.cue)));
+    QCOMPARE(t->rowCount(), 2);
+    QComboBox *place = qobject_cast<QComboBox *>(t->cellWidget(0, 2));
+    QVERIFY2(place != nullptr && place->currentText().contains("cue"), qPrintable(place->currentText()));
+    r = rowOf("Pad RT (R2)");
+    QCOMPARE(t->item(t->rowCount() - 1, 1)->text(), QString("the armed hit at the show's place (default)"));
+    QCOMPARE(t->item(t->rowCount() - 1, 2)->text(), QString("Everywhere else"));
+    // The cue is not live: RT fires the armed hit now, and says so.
+    QCOMPARE(test.picture()->roleNote(GamepadRole::RightTrigger), QString("the armed hit"));
+    QTRY_VERIFY2(firedBy->text().contains("Pad RT (R2) in cue"), qPrintable(firedBy->text()));
+}
+
+/* With QLC_SHOT_DIR: the pad's RT in the Learn dialog, the Control Map
+   table, the Controller Test's picture and the hit's page (Q439), at three
+   sizes. On a build before RT took a hit, the same screens as they were. */
+void ControlMapUi_Test::padRtShots()
+{
+    const QByteArray env = qgetenv("QLC_SHOT_DIR");
+    if (env.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    const QDir dir(QString::fromLocal8Bit(env));
+    QDir().mkpath(dir.absolutePath());
+    const PadShow p = padShow(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    IOPluginStub *stub = padStub(m_doc, kPadRoles, "dualsense");
+    QVERIFY2(stub != nullptr, "no I/O plugin stub");
+    auto clear = qScopeGuard([stub]() {
+        stub->m_channelRoles.clear();
+        stub->m_deviceKind.clear();
+    });
+    PadRun *run = m_doc->programmer()->padRun();
+    run->setEnabled(true, false);
+    auto off = qScopeGuard([run]() { run->setEnabled(false, false); });
+    const QList<QSize> sizes = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    auto save = [&dir](QWidget *w, const QString &name, const QSize &sz) {
+        QCoreApplication::processEvents();
+        QVERIFY(w->grab().save(dir.absoluteFilePath(QString("%1-%2x%3.png").arg(name).arg(sz.width()).arg(sz.height()))));
+    };
+    // Learn on the hit, RT pulled.
+    {
+        ControlLearnDialog d(m_doc, ControlMap::hit(p.hit));
+        d.show();
+        cm->handleInput(0, 12, 255);
+        cm->handleInput(0, 12, 0);
+        d.adjustSize();
+        save(&d, "padrt-learn", QSize(d.width(), d.height()));
+        d.reject();
+    }
+#ifdef CONTROLMAP_HAS_PAD_RT
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(p.hit), ControlMap::Toggle,
+                     ControlMap::inCue(p.cue) });
+#endif
+    ControlSurfacesWindow *w = ControlSurfacesWindow::openControlMap(m_doc, nullptr, QStringLiteral("map"));
+    QVERIFY(w != nullptr);
+    ControllerTestPanel test(m_doc);
+    ShowTreeView view(nullptr, m_doc);
+    for (const QSize &sz : sizes)
+    {
+        w->resize(sz);
+        w->show();
+        save(w, "padrt-map", sz);
+        test.resize(sz);
+        test.show();
+        save(&test, "padrt-picture", sz);
+        view.resize(sz);
+        view.show();
+        QCoreApplication::processEvents();
+        view.tree()->expandAll();
+        QVERIFY(view.selectNode(p.hit));
+        save(&view, "padrt-hitpage", sz);
+    }
+    w->close();
 }
 
 /* A computer key the app already uses has an owner too: named, never moved. */

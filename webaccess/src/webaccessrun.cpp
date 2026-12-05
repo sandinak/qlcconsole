@@ -239,7 +239,12 @@ WebAccessRun::Result WebAccessRun::hit(quint32 hitId, bool unlocked)
     // Like a VC button: a hit fires in Operate only.
     if (m_doc->mode() != Doc::Operate)
         return WrongMode;
-    const QList<quint32> tier = st->armedTier(st->allHits());
+    /* No id (the page's RT): what the console pad's RT fires -- a hit
+       assigned to RT where the show is, else the armed hit (Q439). An id
+       (a hit's own button): one of the armed hits. */
+    PadRun *pad = m_doc->programmer() != nullptr ? m_doc->programmer()->padRun() : nullptr;
+    const QList<quint32> tier = hitId == UINT_MAX && pad != nullptr ? pad->armedHits()
+                                                                    : st->armedTier(st->allHits());
     if (tier.isEmpty())
         return NothingToDo;
     if (hitId != UINT_MAX && !tier.contains(hitId))
@@ -261,7 +266,6 @@ WebAccessRun::Result WebAccessRun::hit(quint32 hitId, bool unlocked)
     }
     /* No id: the console pad's turn among several (one turn for both
        pads), so the hit both name before a pull is the one it fires. */
-    PadRun *pad = m_doc->programmer() != nullptr ? m_doc->programmer()->padRun() : nullptr;
     const quint32 pick = hitId != UINT_MAX ? hitId : pad != nullptr ? pad->hitTurn() : tier.first();
     Function *f = m_doc->function(st->lookFunction(pick));
     if (f == nullptr)

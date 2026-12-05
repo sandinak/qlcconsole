@@ -107,6 +107,9 @@ private:
      *  held", "Stopped", "Dark"), or why it has none (a computer key, a
      *  universe with no feedback line). */
     QString lampText(const ControlMap::Binding &b) const;
+    /** Whether the table shows the pad's RT default line (Q439): the pad
+     *  runs the show here (or a hit is on RT), and no hit is on RT everywhere. */
+    bool showsPadDefault() const;
     /** What it fires and its light wrap, never cut (UX-36): the light's
      *  column is kept narrow, every row as tall as its words. */
     void fitRows();

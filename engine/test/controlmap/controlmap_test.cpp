@@ -1556,6 +1556,95 @@ void ControlMap_Test::keysAreSavedWithTheShow()
     delete third;
 }
 
+void ControlMap_Test::thePadsRtTakesAHitOnly()
+{
+    const KeyShow k = keyShow(m_doc);
+    Scene *a = scene("A", 0);
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 pad = ControlMap::PadUniverse, rt = ControlMap::PadRtChannel;
+    // Anything but a hit is refused there: a list's GO and Back, a cue, a scene, the stop, a job.
+    const QList<ControlMap::Target> refused = { ControlMap::cueList(k.list), ControlMap::cueListBack(k.list),
+                                                ControlMap::cue(k.cue1), ControlMap::function(a->id()),
+                                                ControlMap::emergencyStop(),
+                                                ControlMap::job(ControlMap::BlackoutTarget) };
+    for (const ControlMap::Target &t : refused)
+    {
+        cm->setBinding({ pad, rt, t, ControlMap::Toggle });
+        QVERIFY2(cm->binding(t) == nullptr, qPrintable(cm->targetName(t)));
+    }
+    QVERIFY(cm->isEmpty());
+    // Another pad control: refused, the hit too.
+    cm->setBinding({ pad, rt + 1, ControlMap::hit(k.hit), ControlMap::Toggle });
+    QVERIFY(cm->isEmpty());
+    // A hit: taken, acting the one way RT acts (Toggle), named as everywhere.
+    cm->setBinding({ pad, rt, ControlMap::hit(k.hit), ControlMap::Momentary, ControlMap::inList(k.list) });
+    QCOMPARE(cm->count(), 1);
+    const ControlMap::Binding *b = cm->binding(ControlMap::hit(k.hit));
+    QVERIFY(b != nullptr && ControlMap::isPad(*b));
+    QCOMPARE(b->mode, ControlMap::Toggle);
+    QCOMPARE(b->place, ControlMap::inList(k.list));
+    QVERIFY(cm->hasPadRtBindings());
+    QCOMPARE(cm->controlName(pad, rt), QString("Pad RT (R2)"));
+    QVERIFY(!cm->setMode(ControlMap::hit(k.hit), ControlMap::Momentary));
+    QCOMPARE(cm->binding(ControlMap::hit(k.hit))->mode, ControlMap::Toggle);
+    QVERIFY(cm->isButtonControl(pad, rt));
+    QVERIFY(!cm->learnSawFader(pad, rt));
+    // It moves place as any trigger does.
+    QVERIFY(cm->setPlace(ControlMap::hit(k.hit), ControlMap::everywhere()));
+    // RT is never a MIDI control: nothing on a real universe is the pad's RT here.
+    QVERIFY(!cm->isPadRt(0, rt));
+    // One control per thing: put on a MIDI pad, it leaves RT.
+    cm->setBinding({ 0, kNote, ControlMap::hit(k.hit), ControlMap::Toggle });
+    QVERIFY(!cm->hasPadRtBindings());
+}
+
+void ControlMap_Test::thePadsRtIsSavedWithTheShow()
+{
+    const KeyShow k = keyShow(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    // An old show (no pad): loads and saves as it was.
+    cm->setBinding({ 0, kNote, ControlMap::hit(k.hit), ControlMap::Toggle });
+    const QByteArray old = saveShow(m_doc);
+    QVERIFY(!old.contains("Pad="));
+    Doc *was = new Doc(this);
+    QVERIFY(loadShow(was, old));
+    QCOMPARE(was->controlMap()->bindings(), cm->bindings());
+    QVERIFY(!was->controlMap()->hasPadRtBindings());
+    QVERIFY(!saveShow(was).contains("Pad="));
+    delete was;
+
+    // On RT at a place: Pad="RT" for its control, its place as any trigger's.
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(k.hit), ControlMap::Toggle,
+                     ControlMap::inList(k.list) });
+    const QList<ControlMap::Binding> before = cm->bindings();
+    const QByteArray xml = saveShow(m_doc);
+    const QByteArray line = QString("<Trigger Pad=\"RT\" Target=\"Hit\" ID=\"%1\" Scope=\"List\" ScopeOf=\"%2\"/>")
+                                .arg(k.hit).arg(k.list).toUtf8();
+    QVERIFY2(xml.contains(line), xml.constData());
+    QVERIFY(!xml.contains("Universe=\"4294967293\""));
+    Doc *other = new Doc(this);
+    QVERIFY(loadShow(other, xml));
+    QCOMPARE(other->controlMap()->bindings(), before);
+    QVERIFY(other->controlMap()->hasPadRtBindings());
+    QVERIFY(saveShow(other).contains(line));
+    delete other;
+
+    // A file's RT trigger on a cue list (a hand edit), or a pad control this
+    // build does not know: kept as it came, never armed, saved back.
+    const QString onList = QString("<Trigger Pad=\"RT\" Target=\"CueList\" ID=\"%1\"/>").arg(k.list);
+    const QString onLt = QString("<Trigger Pad=\"LT\" Target=\"Hit\" ID=\"%1\"/>").arg(k.hit);
+    QXmlStreamReader r(("<ControlMap>" + onList + onLt + "</ControlMap>").toUtf8());
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(cm->loadXML(r));
+    QVERIFY(cm->isEmpty());
+    QVERIFY(!cm->hasPadRtBindings());
+    QCOMPARE(cm->keptTriggers().count(), 2);
+    QVERIFY2(cm->keptTriggers().at(0).why.contains("hit only"), qPrintable(cm->keptTriggers().at(0).why));
+    const QByteArray saved = saveShow(m_doc);
+    QVERIFY2(saved.contains(onList.toUtf8()), saved.constData());
+    QVERIFY2(saved.contains(onLt.toUtf8()), saved.constData());
+}
+
 /*****************************************************************************
  * CS1: the surface safety floor
  *
