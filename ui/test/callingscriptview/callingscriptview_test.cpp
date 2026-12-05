@@ -719,6 +719,20 @@ void CallingScriptView_Test::pictures()
         QTest::qWait(50);
         QVERIFY(view.grab().save(dir + QStringLiteral("/after-calling-script-made-%1.png").arg(sz.second)));
     }
+
+    // Editing: a line typed in above the called cues, the margin still on their words.
+    view.setEditing(true);
+    QTextCursor typing(view.textEdit()->document());
+    typing.setPosition(0);
+    typing.insertText(QStringLiteral("ACT ONE (typed while editing)\n"));
+    view.textEdit()->setTextCursor(typing);
+    for (const auto &sz : sizes)
+    {
+        view.resize(sz.first);
+        QTest::qWait(50);
+        QVERIFY(view.grab().save(dir + QStringLiteral("/after-calling-script-editing-%1.png").arg(sz.second)));
+    }
+    view.commitEdit();
 }
 
 QTEST_MAIN(CallingScriptView_Test)
