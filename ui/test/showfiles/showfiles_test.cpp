@@ -797,12 +797,29 @@ static QFile::FileError saveAsTo(App *app, const QString &path, QStringList *ask
     QElapsedTimer since;
     since.start();
     QPointer<QWidget> last;
+    QPointer<QFileDialog> accepted;
     QElapsedTimer lastFor;
     lastFor.start();
     QObject::connect(&answer, &QTimer::timeout, app, [&, asked, path]() {
         QWidget *w = modalOrFixtureEditor();
         if (w == nullptr)
+        {
+            // Nothing modal for a while: whatever box is up (a sheet, say) is said and answered.
+            if (lastFor.elapsed() < 5000)
+                return;
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (QMessageBox *box = qobject_cast<QMessageBox *>(top); box != nullptr && box->isVisible())
+                {
+                    step(QStringLiteral("save as %1 -- a box not modal: %2").arg(path, box->text()));
+                    asked->append(box->text());
+                    if (box->button(QMessageBox::Yes) != nullptr)
+                        box->button(QMessageBox::Yes)->click();
+                    else
+                        box->accept();
+                }
+            lastFor.restart();
             return;
+        }
         if (w != last)
         {
             last = w;
@@ -824,9 +841,12 @@ static QFile::FileError saveAsTo(App *app, const QString &path, QStringList *ask
         }
         if (QFileDialog *fd = qobject_cast<QFileDialog *>(w))
         {
-            // Again each second it stays up (a path it did not take at once).
-            if (lastFor.elapsed() > 30 && lastFor.elapsed() < 1000)
+            // Once: a second accept() under a box the first one opened would nest without end.
+            if (accepted == fd)
                 return;
+            accepted = fd;
+            // Replacing a file is the dialog's own question, not this test's.
+            fd->setOption(QFileDialog::DontConfirmOverwrite, true);
             fd->selectFile(path);
             static_cast<QDialog *>(fd)->accept();
         }
