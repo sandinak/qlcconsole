@@ -485,10 +485,22 @@ void P1mScreen_Test::nothingIsWrittenWithoutAnAttachedP1m()
     QVERIFY2(screen.messages() - sentBefore <= 1, qPrintable(QString::number(screen.messages() - sentBefore)));
     QCOMPARE(screen.writes(), 2);
     QCOMPARE(screen.malformed(), 0);
+    QVERIFY(screen.attached());
+}
 
-    // A P1-M with no spotter job writes nothing at all.
-    cleanup();
-    init();
+void P1mScreen_Test::aP1mWithNoSpotterJobWritesNothing()
+{
+    // A screen that outlives its Doc lets go of the stub that went with it
+    // (writing into the deleted stub crashed Windows, 2026-12-05).
+    {
+        SimP1mScreen stale(m_stub, kP1mPorts.last());
+        QVERIFY(stale.attached());
+        cleanup();
+        init();
+        QVERIFY(!stale.attached());
+        QCOMPARE(stale.line(), -1);
+    }
+
     m_stub->m_lineNames = kP1mPorts;
     SimMidiDevice bare(m_doc, m_stub, kP1mPorts.first(), 0, kP1m);
     QVERIFY2(bare.plug(), qPrintable(bare.lastError()));

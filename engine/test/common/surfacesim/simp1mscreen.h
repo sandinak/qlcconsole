@@ -25,6 +25,7 @@
 #include <QHash>
 #include <QList>
 #include <QPair>
+#include <QPointer>
 #include <QString>
 #include <functional>
 
@@ -60,12 +61,22 @@ public:
             return previous ? previous(line, msg) : false;
         };
     }
-    ~SimP1mScreen() { m_stub->m_onShowControl = nullptr; }
+    /* The stub belongs to the Doc's plugin cache: a screen that outlives
+       that Doc must not write into the deleted stub (it crashed Windows). */
+    ~SimP1mScreen()
+    {
+        if (m_stub)
+            m_stub->m_onShowControl = nullptr;
+    }
+    /** The stub it hangs on is still there (its Doc was not deleted). */
+    bool attached() const { return !m_stub.isNull(); }
 
     /** The plugin line its Port 4 is listed on now (-1: not listed) */
     int line() const
     {
         int seen = 0;
+        if (!m_stub)
+            return -1;
         for (int i = 0; i < m_stub->m_lineNames.size(); ++i)
             if (m_stub->m_lineNames.at(i) == m_port && seen++ == m_nth)
                 return i;
@@ -173,7 +184,7 @@ private:
         return true;
     }
 
-    IOPluginStub *m_stub;
+    QPointer<IOPluginStub> m_stub;
     QString m_port;
     int m_nth = 0;
     QElapsedTimer m_clock;
