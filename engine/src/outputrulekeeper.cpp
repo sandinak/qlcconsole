@@ -1774,6 +1774,19 @@ void OutputRuleKeeper::noteIdentityMadeAtLoad()
     m_rotationUnsaved = true;
 }
 
+void OutputRuleKeeper::letGoOfPhones(const QString &why)
+{
+    disarmHazards(why);
+    /* Every phone's lease closed too (safety review B1): an output
+       thread that read "held" just before finds the gate shut; a phone
+       still down presses again from up. */
+    for (int i = 1; i < kHolds; ++i)
+    {
+        m_holds[i].lease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+        m_holds[i].armLease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+    }
+}
+
 bool OutputRuleKeeper::adoptCopyIdentity(QString *why)
 {
     if (m_copyShowId.isEmpty())
@@ -2102,17 +2115,7 @@ bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
        stays armed, and a hold still down -- on the desk or a phone --
        counts only once let go of and pressed again. */
     if (holdsChange)
-    {
-        disarmHazards(tr("the spotters changed"));
-        /* Every phone's lease closed too (safety review B1): an output
-           thread that read "held" just before finds the gate shut; a phone
-           still down presses again from up. */
-        for (int i = 1; i < kHolds; ++i)
-        {
-            m_holds[i].lease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
-            m_holds[i].armLease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
-        }
-    }
+        letGoOfPhones(tr("the spotters changed"));
     m_plan = next;
     m_plan.generation = ++m_planGen;
     assignHolds();

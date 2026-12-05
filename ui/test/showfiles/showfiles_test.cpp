@@ -963,6 +963,45 @@ void ShowFiles_Test::saveAsOfAShowOnPhonesRenewsOnlyOnceWritten()
     QVERIFY(!doc->isModified());
     QVERIFY(!k->qrRotationUnsaved());
 
+    /* One file by two names: the same canonical path, or a difference of
+       case confirmed by one nonzero inode on one device. An inode of 0
+       (SMB, FUSE), another device or another path is two files: asked. */
+    const QString one = QStringLiteral("/Volumes/Show/Tour.qlcc"), cased = QStringLiteral("/Volumes/SHOW/Tour.qlcc");
+    QVERIFY(App::sameFileByIds(one, one, false, 0, 0, 0, 0));
+    QVERIFY(App::sameFileByIds(one, cased, true, 7, 42, 7, 42));
+    QVERIFY(!App::sameFileByIds(one, cased, true, 7, 0, 7, 0));
+    QVERIFY(!App::sameFileByIds(one, cased, true, 7, 42, 8, 42));
+    QVERIFY(!App::sameFileByIds(one, cased, false, 0, 0, 0, 0));
+    QVERIFY(!App::sameFileByIds(one, QStringLiteral("/Volumes/Copy/Tour.qlcc"), true, 7, 42, 7, 42));
+    QVERIFY(!App::sameFileByIds(one, QString(), true, 7, 42, 7, 42));
+
+    /* Refused after the copy is written (the PIN gone as it was saved): it
+       fails closed -- said, every phone let go, the show left modified, and
+       the next Save writes one identity, the show's own. */
+    step(QStringLiteral("phones: Save As refused after the write"));
+    QVERIFY(root.mkpath(QStringLiteral("Copy2")));
+    const QString copy2 = root.absoluteFilePath(QStringLiteral("Copy2/Tour.qlcc"));
+    bool pulled = false;
+    const QMetaObject::Connection pull = connect(doc, &Doc::modified, this, [&pulled, doc](bool modified) {
+        if (modified || pulled)
+            return;
+        pulled = true;
+        doc->operateSettings()->setPin(QString());
+    });
+    asked.clear();
+    QCOMPARE(saveAsTo(m_app, copy2, &asked), QFile::NoError);
+    disconnect(pull);
+    QVERIFY(pulled);
+    QVERIFY2(asked.join(QLatin1Char('\n')).contains(QStringLiteral("Every phone was let go")),
+             qPrintable(asked.join('\n')));
+    QCOMPARE(k->spotterShowId(), copyShow);
+    QVERIFY(k->spotterTokenMatches(sl, copyToken));
+    QVERIFY(doc->isModified());
+    QVERIFY(doc->operateSettings()->setPin(QStringLiteral("2468")));
+    QCOMPARE(save(m_app, copy2), QFile::NoError);
+    QVERIFY(fileBytes(copy2).contains(QStringLiteral("Show=\"%1\"").arg(copyShow).toUtf8()));
+    QVERIFY(fileBytes(copy2).contains(copyToken.toUtf8()));
+
     /* Opened from a file with no show id (hand-edited, or a build before
        it): one is made at the open, and the show is modified so Save is
        offered; saved, it opens again with that same id -- the cards

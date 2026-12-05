@@ -1173,7 +1173,46 @@ void DeskSetup_Test::aRefusedSpotterPlanLeavesThePinAsItWas()
     QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("changed since")),
              qPrintable(ShowSettingsDialog::lastRefusal()));
     QCOMPARE(m_doc->operateSettings()->pinHash(), before);
-    m_doc->operateSettings()->setPin(QString());
+
+    /* Checked and passed, then refused all the same (the plan changes the
+       moment the new PIN is in): the PIN is put back. Once with a PIN
+       before, once with none. */
+    for (const bool hadPin : { true, false })
+    {
+        if (!hadPin)
+            m_doc->operateSettings()->setPin(QString());
+        const QString was = m_doc->operateSettings()->pinHash();
+        ShowSettingsDialog dlg3(m_doc, nullptr, ShowSettingsDialog::Hazards);
+        dlg3.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dlg3));
+        QPushButton *setPin3 = dlg3.findChild<QPushButton *>(QStringLiteral("showSettingsSetPin"));
+        QVERIFY(setPin3 != nullptr);
+        if (hadPin)
+            ShowSettingsDialog::testAnswers() << QStringLiteral("2468");
+        ShowSettingsDialog::testAnswers() << QStringLiteral("8642") << QStringLiteral("8642");
+        setPin3->click();
+        QVERIFY(dlg3.pinWillBeSet());
+        QVERIFY(dlg3.hazardsPage()->addSpotter(hadPin ? QStringLiteral("Fly pyro") : QStringLiteral("Pit pyro")));
+        bool bumped = false;
+        const QMetaObject::Connection bump = connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this,
+                                                     [&bumped, k, hadPin]() {
+            if (bumped)
+                return;
+            bumped = true;
+            QVERIFY(k->addSpotter(hadPin ? QStringLiteral("Rail pyro") : QStringLiteral("Trap pyro"))
+                    != OutputRuleKeeper::kNoSpotter);
+        });
+        QPushButton *apply3 = dlg3.findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
+        QVERIFY(apply3 != nullptr);
+        ShowSettingsDialog::lastRefusal().clear();
+        apply3->click();
+        disconnect(bump);
+        QVERIFY2(bumped, "the new PIN was never set: the restore was not reached");
+        QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("changed since")),
+                 qPrintable(ShowSettingsDialog::lastRefusal()));
+        QCOMPARE(m_doc->operateSettings()->pinHash(), was);
+        QCOMPARE(m_doc->operateSettings()->hasPin(), hadPin);
+    }
 }
 
 void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()

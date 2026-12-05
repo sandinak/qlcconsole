@@ -555,6 +555,9 @@ public:
      *  is let go. Never before the write succeeded: a failed one keeps the
      *  show and its phones as they were. False (said) when refused. */
     bool adoptCopyIdentity(QString *why = nullptr);
+    /** Every hazard disarmed and every phone's hold and arm let go (a
+     *  phone still down presses again from up), for @p why. Main thread. */
+    void letGoOfPhones(const QString &why);
     /** A spotter's QR was replaced and the show has not been saved since:
      *  an earlier save, a backup or an autosave brings the old card back */
     bool qrRotationUnsaved() const { return m_rotationUnsaved && m_doc->isModified(); }

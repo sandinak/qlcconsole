@@ -4858,29 +4858,45 @@ QFile::FileError App::slotFileSave()
     return error;
 }
 
-/* Whether @p a and @p b are the one file on disk: by the path the disk
-   resolves (a folder's case on a case-insensitive volume, a symlink), and
-   by the path as written for one not on disk yet. */
-static bool sameShowFile(const QString &a, const QString &b)
+bool App::sameFileByIds(const QString &ca, const QString &cb, bool idsOk,
+                        quint64 devA, quint64 inoA, quint64 devB, quint64 inoB)
+{
+    if (ca.isEmpty() || cb.isEmpty())
+        return false;
+    if (ca == cb)
+        return true;
+    // Only a difference of case is asked of the volume; anything else is two files.
+    if (ca.compare(cb, Qt::CaseInsensitive) != 0 || !idsOk)
+        return false;
+    return inoA != 0 && inoB != 0 && devA == devB && inoA == inoB;
+}
+
+bool App::sameShowFile(const QString &a, const QString &b)
 {
     if (a.isEmpty() || b.isEmpty())
         return false;
     const QString ca = QFileInfo(a).canonicalFilePath(), cb = QFileInfo(b).canonicalFilePath();
-    if (!ca.isEmpty() && !cb.isEmpty())
+    if (ca.isEmpty() || cb.isEmpty())
     {
-        if (ca == cb)
-            return true;
-#if !defined(WIN32) && !defined(Q_OS_WIN)
-        // The one file whatever its names: the volume's own answer.
-        struct stat sa, sb;
-        if (::stat(QFile::encodeName(ca).constData(), &sa) == 0
-            && ::stat(QFile::encodeName(cb).constData(), &sb) == 0)
-            return sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino;
-#endif
-        return false;
+        // One there and one not: two files. Neither there: the same path or not.
+        return ca.isEmpty() && cb.isEmpty()
+               && QFileInfo(a).absoluteFilePath() == QFileInfo(b).absoluteFilePath();
     }
-    // One there and one not: two files. Neither there: the same path or not.
-    return ca.isEmpty() && cb.isEmpty() && QFileInfo(a).absoluteFilePath() == QFileInfo(b).absoluteFilePath();
+    bool idsOk = false;
+    quint64 devA = 0, inoA = 0, devB = 0, inoB = 0;
+#if !defined(WIN32) && !defined(Q_OS_WIN)
+    struct stat sa, sb;
+    if (ca != cb && ::stat(QFile::encodeName(ca).constData(), &sa) == 0
+        && ::stat(QFile::encodeName(cb).constData(), &sb) == 0)
+    {
+        idsOk = true;
+        devA = quint64(sa.st_dev);
+        inoA = quint64(sa.st_ino);
+        devB = quint64(sb.st_dev);
+        inoB = quint64(sb.st_ino);
+    }
+#endif
+    return sameFileByIds(ca, cb, idsOk, devA, inoA, devB, inoB);
 }
 
 QFile::FileError App::slotFileSaveAs()
@@ -4979,12 +4995,23 @@ QFile::FileError App::slotFileSaveAs()
         /* Written: this window is the copy now, with the copy's id and
            tokens -- as the file has them, so it is not modified. */
         QString why;
-        if (error == QFile::NoError && renewKeeper->adoptCopyIdentity(&why))
+        const bool adopted = error == QFile::NoError && renewKeeper->adoptCopyIdentity(&why);
+        // Before anything can wait on the user (an autosave writes the show's own).
+        renewKeeper->endCopySave();
+        if (adopted)
             m_doc->resetModified();
         else if (error == QFile::NoError)
+        {
+            /* Refused after the write (fail closed): the copy on disk has
+               codes this window does not, so every phone is let go and the
+               show is left modified -- a Save writes one identity again. */
+            renewKeeper->letGoOfPhones(tr("Save As could not renew the QR codes"));
+            m_doc->setModified();
             QMessageBox::warning(this, tr("Save Workspace As"),
-                                 tr("The QR codes were not renewed: %1").arg(why));
-        renewKeeper->endCopySave();
+                                 tr("The copy was saved, but its QR codes were not renewed: %1 Every phone "
+                                    "was let go. Save the show again before any card is printed from it.")
+                                     .arg(why));
+        }
     }
 
     if (handleFileError(error, fn))
