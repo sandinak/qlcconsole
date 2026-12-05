@@ -552,7 +552,10 @@ Master are. A show's own things stay the show's.
   type's console keys are learned for this computer, from its profile: the
   iCON P1-M's and the X-Touch's F1-F8. Plugged in while a show runs in
   Operate, it gets them when the show is back in Design: a key never takes
-  on a job mid-show. A key cleared afterwards stays cleared. A new show is given no console job (board Q434); its group
+  on a job mid-show. A key the open show already uses -- a trigger, a
+  Virtual Console widget, a speed master's or channel group's input, the
+  encoder bank, the show's Grand Master input -- is left to it, and the
+  board's Board Log names it. A key cleared afterwards stays cleared. A new show is given no console job (board Q434); its group
   strips are still the show's.
 - **Each board its own.** Two boards may each have a Blackout key; giving a
   job to a key moves that job from another key of the same board.

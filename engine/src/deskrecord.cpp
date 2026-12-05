@@ -3373,11 +3373,25 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
     InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
     bool any = false;
     QStringList given;
+    // The show's other listeners on these keys (a VC widget...): the same lookup as Move's.
+    QList<quint32> channels;
+    for (const SurfaceLayout::Role &r : console)
+        channels << r.channel;
+    const QHash<quint32, QString> taken = m_takenProvider ? m_takenProvider(universe, channels)
+                                                          : QHash<quint32, QString>();
     for (const SurfaceLayout::Role &r : console)
     {
         ControlMap::Target t;
         if (!r.seed || !ControlMap::consoleJobFromRole(r.role, &t))
             continue;
+        if (taken.contains(r.channel))
+        {
+            if (log != nullptr)
+                log->note(universe, tr("%1 not given %2: the show's %3 listens to it")
+                                        .arg(controlName(universe, r.channel), jobName(ControlMap::consoleJobKey(t)),
+                                             taken.value(r.channel)));
+            continue;
+        }
         if (jobIndex(identity, r.channel) >= 0)
             continue;
         const QString key = ControlMap::consoleJobKey(t);

@@ -32,6 +32,9 @@
 #include <QDir>
 
 #include "consolejobs_test.h"
+#include <QSignalSpy>
+#include "surfacesetup.h"
+#include "surfaceboardlog.h"
 #include "qlcinputsource.h"
 #include "vcbutton.h"
 #include "vcframe.h"
@@ -408,6 +411,38 @@ void ConsoleJobs_Test::moveLeavesAKeyAVirtualConsoleWidgetHears()
     QVERIFY(!m_doc->inputOutputMap()->isStaticControl(0, kBlackout));
     QVERIFY2(summary.contains(QStringLiteral("Kept in the show")) && summary.contains(QStringLiteral("listens to it")),
              qPrintable(summary));
+    delete btn;
+}
+
+/* A board's first set-up uses the same "taken" lookup as Move: a Virtual
+   Console button on the P1-M's F6 in the open show keeps F6 (no console
+   job, named in the Board Log), and the button still hears it. */
+void ConsoleJobs_Test::aBoardsSetUpLeavesAKeyAVirtualConsoleWidgetHears()
+{
+    ConsoleJobsOffer::installTakenProvider(m_doc);
+    VCButton *btn = new VCButton(VirtualConsole::instance()->contents(), m_doc);
+    btn->setCaption(QStringLiteral("House"));
+    btn->setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, kBlackout)));
+    QCoreApplication::processEvents();
+    patchP1m();
+    D *desk = m_doc->deskRecord();
+    const QString id = desk->identityOfUniverse(0);
+    QCOMPARE(desk->jobsOf(id).size(), 7);              // F1-F8 but F6
+    QVERIFY(!desk->isDeskJobControl(0, kBlackout));
+    QVERIFY(desk->isDeskJobControl(0, kBlind));
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(!iom->isStaticControl(0, kBlackout));
+    QSignalSpy heard(iom, &InputOutputMap::showInputValueChanged);
+    press(0, kBlackout);
+    bool f6 = false;
+    for (const QList<QVariant> &a : heard)
+        f6 = f6 || (a.at(0).toUInt() == 0 && a.at(1).toUInt() == kBlackout);
+    QVERIFY2(f6, "the VC button's key is no longer heard by the show");
+    bool named = false;
+    for (const SurfaceBoardLog::Entry &e : m_doc->surfaceSetup()->boardLog()->entries(0))
+        named = named || (e.text.contains(QStringLiteral("not given Blackout")) && e.text.contains(QStringLiteral("House")));
+    QVERIFY2(named, "the set-up did not name the VC button that keeps F6");
+    desk->setTakenProvider(nullptr);
     delete btn;
 }
 

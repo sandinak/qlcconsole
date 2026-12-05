@@ -317,6 +317,15 @@ public:
      *  for the show file @p showPath (kept in its settings, never the show). */
     static bool neverOfferFor(const QString &showPath);
     static void setNeverOfferFor(const QString &showPath, bool never = true);
+    /** What else of the show listens to a board's controls, found by the UI
+     *  (ControlOwners: a Virtual Console widget, a speed master's or channel
+     *  group's input, the encoder bank, the show's Grand Master input):
+     *  channel -> what, in words, for @p channels of @p universe. Seeding a
+     *  board's console keys leaves such a key to the show and names it in
+     *  the Board Log, as Move and Use Its Desk Roles… do. Unset (the engine
+     *  alone): only the Control Map's triggers are known. */
+    using TakenProvider = std::function<QHash<quint32, QString>(quint32 universe, const QList<quint32> &channels)>;
+    void setTakenProvider(const TakenProvider &provider) { m_takenProvider = provider; }
     /** Seed @p identity's console jobs again from its type (the board's
      *  set-up done by hand), as seedDefaults() does the first time. */
     void forgetJobsSeeded(const QString &identity);
@@ -844,6 +853,7 @@ private:
     QSet<QString> m_disarmedNoted;
     MoveUndo m_moveUndo;
     QString m_importNote;
+    TakenProvider m_takenProvider;
 
     // Patch It
     quint32 m_patchedUniverse = 0xFFFFFFFF;

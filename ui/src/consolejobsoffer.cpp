@@ -43,13 +43,9 @@ QHash<quint64, QString> takenBy(Doc *doc)
         return out;
     for (const ControlMap::Binding &b : cm->showConsoleJobs())
     {
-        QList<ControlOwners::Owner> others;
-        for (const ControlOwners::Owner &o : ControlOwners::owners(doc, b.universe, b.channel))
-            if (o.kind != ControlOwners::Trigger && o.kind != ControlOwners::EmergencyStop
-                && o.kind != ControlOwners::Desk && o.kind != ControlOwners::Pad && o.kind != ControlOwners::Keyboard)
-                others << o;
-        if (!others.isEmpty())
-            out.insert((quint64(b.universe) << 32) | b.channel, ControlOwners::ownersText(others));
+        const QHash<quint32, QString> on = ConsoleJobsOffer::listenersOn(doc, b.universe, QList<quint32>() << b.channel);
+        if (on.contains(b.channel))
+            out.insert((quint64(b.universe) << 32) | b.channel, on.value(b.channel));
     }
     return out;
 }
@@ -209,4 +205,34 @@ QMessageBox *ConsoleJobsOffer::movedBox(Doc *doc, const QString &summary, QWidge
     });
     box->open();
     return box;
+}
+
+QHash<quint32, QString> ConsoleJobsOffer::listenersOn(Doc *doc, quint32 universe, const QList<quint32> &channels)
+{
+    QHash<quint32, QString> out;
+    if (doc == nullptr)
+        return out;
+    // One walk of the show for the whole lot (ControlOwners::ownersOn()).
+    const QHash<quint32, QList<ControlOwners::Owner>> owners = ControlOwners::ownersOn(doc, universe, channels);
+    for (auto it = owners.constBegin(); it != owners.constEnd(); ++it)
+    {
+        QList<ControlOwners::Owner> others;
+        for (const ControlOwners::Owner &o : it.value())
+            if (o.kind != ControlOwners::Trigger && o.kind != ControlOwners::EmergencyStop
+                && o.kind != ControlOwners::Desk && o.kind != ControlOwners::Pad && o.kind != ControlOwners::Keyboard)
+                others << o;
+        if (!others.isEmpty())
+            out.insert(it.key(), ControlOwners::ownersText(others));
+    }
+    return out;
+}
+
+void ConsoleJobsOffer::installTakenProvider(Doc *doc)
+{
+    if (doc == nullptr || doc->deskRecord() == nullptr)
+        return;
+    QPointer<Doc> d(doc);
+    doc->deskRecord()->setTakenProvider([d](quint32 universe, const QList<quint32> &channels) {
+        return d.isNull() ? QHash<quint32, QString>() : ConsoleJobsOffer::listenersOn(d.data(), universe, channels);
+    });
 }

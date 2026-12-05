@@ -53,6 +53,7 @@ private slots:
     void aBoardWithNoDrawingOffersItsRolesAndNamesTheShowsUse();
     void aConsoleKeyNeverTakesTheVirtualConsolesGrandMaster();
     void moveLeavesAKeyAVirtualConsoleWidgetHears();
+    void aBoardsSetUpLeavesAKeyAVirtualConsoleWidgetHears();
     void useItsDeskRolesIsOffInOperate();
     void shots();
 
