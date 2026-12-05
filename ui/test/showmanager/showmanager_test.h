@@ -65,6 +65,7 @@ private slots:
      *  1024x640, 1440x900 and 1920x1080, on the clock's row, never folded;
      *  greyed with the reason while following, working when not. */
     void theTransportStaysOnTheBarInEveryTimecodeMode();
+    void aNarrowBarFoldsIntoTheMoreMenuNeverASecondRow();
     /** Bench 9.13: following MTC, Space (and Return, C, the chip) start
      *  nothing -- no song with a frozen playhead -- and the footer says why
      *  and how to turn Follow MTC off. */

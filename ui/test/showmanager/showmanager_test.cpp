@@ -1064,18 +1064,31 @@ void ShowManager_Test::theTransportStaysOnTheBarInEveryTimecodeMode()
             for (QWidget *w : controls)
             {
                 QVERIFY2(w != nullptr, qPrintable(tag));
-                QVERIFY2(w->isVisible(), qPrintable(tag + " hidden: " + w->objectName()));
-                QVERIFY2(w->width() > 0, qPrintable(tag + " no width: " + w->objectName()));
-                // On the clock's row, inside it (never folded into the »).
-                QToolBar *bar = nullptr;
-                for (QWidget *p = w->parentWidget(); p != nullptr && bar == nullptr; p = p->parentWidget())
-                    bar = qobject_cast<QToolBar *>(p);
-                // On the clock's row; at 1024 wide a row of its own below is allowed
-                // (the offset keeps its words first), never the » or hidden.
-                QVERIFY2(bar == top || (sz.width() < 1440 && bar == m_manager->m_bottomToolbar),
-                         qPrintable(tag + " not on the clock's row: " + w->objectName()));
-                QVERIFY2(bar->rect().contains(QRect(w->mapTo(bar, QPoint(0, 0)), w->size())),
-                         qPrintable(tag + " cut or folded: " + w->objectName()));
+                // A / B and Click may sit in the row's ⋯ menu when it is short of room.
+                const bool folded = w->parentWidget() != nullptr
+                    && w->parentWidget()->objectName() == QLatin1String("transportMorePanel");
+                if (folded)
+                {
+                    QVERIFY2(w->objectName() == QLatin1String("transportCycleA")
+                                 || w->objectName() == QLatin1String("transportCycleB")
+                                 || w->objectName() == QLatin1String("transportClick")
+                                 || w->objectName() == QLatin1String("transportCycle")
+                                 || w->objectName() == QLatin1String("transportCountIn"),
+                             qPrintable(tag + " folded into the more menu: " + w->objectName()));
+                    QVERIFY2(m_manager->m_moreButton->isVisible(), qPrintable(tag + " no more button"));
+                }
+                else
+                {
+                    QVERIFY2(w->isVisible(), qPrintable(tag + " hidden: " + w->objectName()));
+                    QVERIFY2(w->width() > 0, qPrintable(tag + " no width: " + w->objectName()));
+                    // On the clock's row, inside it, never a second row.
+                    QToolBar *bar = nullptr;
+                    for (QWidget *p = w->parentWidget(); p != nullptr && bar == nullptr; p = p->parentWidget())
+                        bar = qobject_cast<QToolBar *>(p);
+                    QVERIFY2(bar == top, qPrintable(tag + " not on the clock's row: " + w->objectName()));
+                    QVERIFY2(bar->rect().contains(QRect(w->mapTo(bar, QPoint(0, 0)), w->size())),
+                             qPrintable(tag + " cut or folded: " + w->objectName()));
+                }
                 if (mode == NotFollowing)
                 {
                     if (w->objectName() != QLatin1String("transportStart") || !m_show->isRunning())
@@ -1089,9 +1102,8 @@ void ShowManager_Test::theTransportStaysOnTheBarInEveryTimecodeMode()
             }
             // The clock is on the same row, in the same panel as the buttons.
             QVERIFY(m_manager->m_timeLabel->isVisible());
-            QCOMPARE(m_manager->m_timeLabel->parentWidget(), controls.first()->parentWidget());
-            if (sz.width() >= 1440)
-                QVERIFY(!m_manager->m_bottomToolbar->isVisible());
+            QCOMPARE(m_manager->m_timeLabel->parentWidget(), m_manager->m_transportManualWidget);
+            QVERIFY(!m_manager->m_bottomToolbar->isVisible());
             if (mode != NotFollowing)
             {
                 // The offset setup says what it is set to, in full on a wide row.
@@ -1116,6 +1128,62 @@ void ShowManager_Test::theTransportStaysOnTheBarInEveryTimecodeMode()
         ticks(3);
     }
     m_manager->setFollowTimecode(false);
+}
+
+/* A bar too narrow for everything: the lower-use controls fold into the
+   transport's ⋯ one step at a time; Play, To Start, Cycle, the count-in
+   and the clock never do, and there is never a second row. */
+void ShowManager_Test::aNarrowBarFoldsIntoTheMoreMenuNeverASecondRow()
+{
+    addSong(0, 60000);
+    int lastFolded = -1;
+    for (const int w : { 1800, 1100, 950, 850, 760, 700 })
+    {
+        m_manager->resize(w, 600);
+        m_manager->show();
+        QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+        for (int i = 0; i < 4; ++i)
+        {
+            QCoreApplication::processEvents();
+            QTest::qWait(10);
+        }
+        const QString tag = QStringLiteral("%1 wide").arg(w);
+        QVERIFY2(!m_manager->m_bottomToolbar->isVisible(), qPrintable(tag + ": a second row"));
+        QToolBar *top = m_manager->m_toolbar;
+        QWidget *panel = m_manager->m_morePanel;
+        int folded = 0;
+        for (const char *n : { "transportCycleA", "transportCycleB", "transportClick", "transportSnap" })
+        {
+            QWidget *c = m_manager->findChild<QWidget *>(QString::fromLatin1(n));
+            QVERIFY2(c != nullptr, n);
+            if (c->parentWidget() == panel)
+                ++folded;
+        }
+        QStringList keep = { "transportStart", "transportPlay" };
+        if (w >= 1100)
+            keep << "transportCycle" << "transportCountIn";
+        for (const QString &n : keep)
+        {
+            QWidget *c = m_manager->findChild<QWidget *>(n);
+            QVERIFY2(c != nullptr && c->isVisible() && c->parentWidget() != panel, qPrintable(tag + " " + n));
+            QVERIFY2(top->rect().contains(QRect(c->mapTo(top, QPoint(0, 0)), c->size())),
+                     qPrintable(tag + " cut or folded: " + n));
+        }
+        QVERIFY2(m_manager->m_timeLabel->isVisible(), qPrintable(tag + " clock"));
+        QCOMPARE(m_manager->m_moreButton->isVisible(), folded > 0 || m_manager->m_timeDivisionCombo->parentWidget() == panel);
+        // Wider never folds more than narrower.
+        QVERIFY2(lastFolded < 0 || folded >= lastFolded || w >= 1100, qPrintable(tag));
+        lastFolded = folded;
+    }
+    // Back to wide: all on the row again, the ⋯ gone.
+    m_manager->resize(1800, 600);
+    for (int i = 0; i < 4; ++i)
+    {
+        QCoreApplication::processEvents();
+        QTest::qWait(10);
+    }
+    QVERIFY(!m_manager->m_moreButton->isVisible());
+    QVERIFY(m_manager->m_snapCombo->isVisible() && m_manager->m_snapCombo->parentWidget() != m_manager->m_morePanel);
 }
 
 /* For the UX review: the dark theme (own clock and following MTC), Cycle on
