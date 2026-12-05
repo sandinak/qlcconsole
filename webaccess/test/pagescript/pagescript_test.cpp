@@ -831,9 +831,14 @@ void PageScript_Test::theWalkNoteSendsItsWords()
     QVERIFY(enabled(QStringLiteral("notesend")));
     QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("not confirmed")));
 
-    // Remote GO off: nothing can be sent.
+    // GO from the phone off: a note changes no output, it still goes.
     runState(liveRun(merged(walking, QJsonObject{ { "remote", false } })));
+    QVERIFY(enabled(QStringLiteral("notesend")));
+    QVERIFY(!enabled(QStringLiteral("go")));
+    // A show with a PIN not given here: nothing can be sent.
+    runState(liveRun(merged(walking, QJsonObject{ { "pin", true } })));
     QVERIFY(!enabled(QStringLiteral("notesend")));
+    QVERIFY(!enabled(QStringLiteral("note")));
     // The walk over: the box goes.
     runState(liveRun());
     QVERIFY(!shown(QStringLiteral("walk")));

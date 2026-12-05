@@ -150,7 +150,8 @@ public:
      *  board Q192): the text typed on the page, or said into the phone
      *  keyboard's microphone. PadRun::addWalkNote() keeps it as an open
      *  note on the cue (one Show Tree step) and says it on the pad. Not
-     *  walking, or no text: NothingToDo. Same rules as a command. */
+     *  walking, or no text: NothingToDo. A note changes no output, so
+     *  only the show's PIN is asked (NeedPin), never remote GO. */
     Result walkNote(const QString &text, bool unlocked);
 
     /** A layer Solo can pick: the previewed cue's top layers, as it bakes

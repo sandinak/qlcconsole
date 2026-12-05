@@ -544,9 +544,9 @@ the microphone on the phone's keyboard and say it. Then press **NOTE**
   cue 5 kept.* and the pad buzzes once.
 - It is one Show Tree step: View + B on the pad (or undo on the laptop)
   takes it back.
-- The page needs what GO from the phone needs: **Allow GO from the phone
-  Run page** in **File ▸ Show Settings…**, and the show's PIN if it has
-  one. With the pad not walking, the page says so and keeps nothing.
+- A note changes no output, so it works with **Allow GO from the phone
+  Run page** off. It needs only the show's PIN, if the show has one. With
+  the pad not walking, the page says so and keeps nothing.
 
 Everything above is on the buttons, the same on both kinds of pad. The
 PlayStation touchpad adds [swipes](#dualsense-extras-triggers-and-swipes).
@@ -554,7 +554,8 @@ PlayStation touchpad adds [swipes](#dualsense-extras-triggers-and-swipes).
 decided (can change): In Operate the walk follows the cue the list runs,
 on its first layer; a change not kept holds it until A or B. A note from
 the stage comes from the phone's Run page, not the pad (a pad has no
-keyboard), and goes on the walked cue as an open note.
+keyboard), and goes on the walked cue as an open note. It needs the
+show's PIN only, not GO from the phone: a note changes no output.
 decided (can change): Menu enters and leaves the walk. View solos, so the
 undo moves to View + B. A tap of Y is still the scope and a hold tags.
 Solo is for Design only. A cue with nothing to walk is passed over.
@@ -663,11 +664,12 @@ button to **Pad: Run**. Connect one pad at a time, and check that
 
 1. On the laptop, in the Show Tree, drop a colour palette (for example
    **Blue**, from the Library's palettes) on the first layer of the main
-   list's cue 2. In **File ▸ Show Settings…** tick **Allow GO from the
-   phone Run page**. On a phone, open the Run page (the QR code beside
-   **Open:** in **Connections ▸ Devices ▸ Show control & sync ▸ Web
-   access**). Put the show in **Operate**, the pad in **Pad: Run**, not
-   armed.
+   list's cue 2. In **File ▸ Show Settings…** leave **Allow GO from the
+   phone Run page** off (a note does not need it). On a phone, open the
+   Run page (the QR code beside **Open:** in **Connections ▸ Devices ▸
+   Show control & sync ▸ Web access**); if the show has a PIN, type it
+   there when the page asks. Put the show in **Operate**, the pad in
+   **Pad: Run**, not armed.
 2. On the laptop press **⌘↩** (GO) so the main list plays cue 1. On the
    pad press **Menu** (Options). *Expected:* **Pad: Walk** on the Run tab's
    button and the footer's Pad chip; the voice says cue 1 and "Layer 1

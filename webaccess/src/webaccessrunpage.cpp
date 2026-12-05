@@ -166,7 +166,6 @@ function ack(a){
   $('notesend').disabled=!ok;
   if(a==='ok'){$('note').value='';say('Note kept on the cue.');if(navigator.vibrate)navigator.vibrate(30)}
   else if(a==='nothing')say('Note not kept: the controller is not walking the show.');
-  else if(a==='refused')say('Note not kept: GO from the phone is off in Show Settings.');
   else if(a==='needpin')say('Note not kept: enter the PIN, then send it again.')}
 $('notesend').onclick=post;
 $('note').onkeydown=function(e){if(e.key==='Enter')post()};
@@ -221,7 +220,8 @@ function paint(){
   if(st.pin&&!unlocked&&$('lock').className!=='show')askPin('');
   $('go').textContent=st.paused?'GO (paused)':'GO';
   rig(canRig());statusList();padLabels();showHit();
-  if(window.QWalk)QWalk.paint(st,canRig(),send)}
+  /* A note changes no output: the PIN only, not GO from the phone. */
+  if(window.QWalk)QWalk.paint(st,unlocked||!st.pin,send)}
 /* Teaching's held output, Blind and Solo (Design): what the console's footer and Show Tree say. */
 function rig(ok){
   var h=st.held,t=[];

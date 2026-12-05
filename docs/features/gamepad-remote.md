@@ -151,8 +151,9 @@ keyboard and say it, then tap **NOTE** (or press Return).
 - The note goes on the cue being walked, as an open note in its Notes
   pane, so the cue is marked **Needs work**. The page says *Note kept on
   the cue.*, and on the console the voice says it and the pad buzzes.
-- It needs what GO from the page needs: **Allow GO from the phone Run
-  page**, and the show's PIN if it has one. NOTE is greyed without them.
+- A note changes no output, so it does not need **Allow GO from the
+  phone Run page**: it works with that off. It needs only the show's PIN,
+  if the show has one; NOTE is greyed until the page has been given it.
 - When the pad is not walking (Menu ended it), the box goes. A note sent
   as the walk ended is not kept, and the page says so.
 

@@ -133,7 +133,8 @@ private slots:
     void thePagePlaysTheListTheConsolePadPlays();
     /** Walk the show (Q192): while the console's pad walks, the state names
      *  the cue and QLC+RUN|note|<text> keeps an open note on it (a '|' in
-     *  the text kept); not walking or empty: nothing; remote GO off: refused. */
+     *  the text kept); not walking or empty: nothing; it needs the show's
+     *  PIN only, never "Allow GO from the phone Run page". */
     void aNoteFromThePhoneGoesOnTheWalkedCue();
     void companionWordsFollowRemoteGoPinAndMode();
     void aSpinIsOneNudge();

@@ -1994,7 +1994,8 @@ void WebAccess_Test::aNoteFromThePhoneGoesOnTheWalkedCue()
     look.key = ShowTree::KeyDimmer;
     look.palettes = { full->id() };
     QVERIFY(st->setLayerLook(verse, layer, look));
-    m_doc->operateSettings()->setRemoteGo(true);
+    // GO from the phone stays off: a note does not need it.
+    QVERIFY(!m_doc->operateSettings()->remoteGo());
     PadRun *pad = m_doc->programmer()->padRun();
     auto cleanup = qScopeGuard([pad]() { pad->stopWalk(); });
     WebAccessRun run(m_doc);
@@ -2025,12 +2026,20 @@ void WebAccess_Test::aNoteFromThePhoneGoesOnTheWalkedCue()
     QCOMPARE(notes.first().text, QStringLiteral("Wash | too blue"));
     QVERIFY(st->isCueNeedsWork(verse));
 
-    // An empty one is nothing; remote GO off refuses it, as every command.
+    // The socket's note went in with GO from the phone off all along: a
+    // note changes no output -- GO itself is still refused here.
+    QVERIFY(!m_doc->operateSettings()->remoteGo());
+    QCOMPARE(run.command(QStringLiteral("go"), true), WebAccessRun::Refused);
+    // An empty one is nothing.
     QCOMPARE(run.walkNote(QStringLiteral("   "), true), WebAccessRun::NothingToDo);
-    m_doc->operateSettings()->setRemoteGo(false);
+    // A show with a PIN asks a page that has not given it.
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
     ws->sendTextMessage(QStringLiteral("QLC+RUN|note|Again"));
-    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|note|refused")));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|note|needpin")));
     QCOMPARE(st->notes(ShowTree::NoteKind::Cue, verse).size(), 1);
+    QCOMPARE(run.walkNote(QStringLiteral("Again"), false), WebAccessRun::NeedPin);
+    QCOMPARE(run.walkNote(QStringLiteral("Again"), true), WebAccessRun::Done);
+    QCOMPARE(st->notes(ShowTree::NoteKind::Cue, verse).size(), 2);
     dropPage(ws);
 }
 

@@ -76,7 +76,8 @@ private slots:
     /** Walk the show (Q192): the note box shows only while the console's
      *  pad walks, names the cue, sends the note as typed (button or
      *  Return), one at a time until the console answers, nothing when
-     *  empty, and says each answer in words. */
+     *  empty, and says each answer in words; it needs the PIN only, not
+     *  GO from the phone. */
     void theWalkNoteSendsItsWords();
     void theConsolesOwnStateDrawsOnThePage();
 

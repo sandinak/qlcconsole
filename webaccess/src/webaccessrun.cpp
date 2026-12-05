@@ -346,9 +346,11 @@ WebAccessRun::Result WebAccessRun::walkNote(const QString &text, bool unlocked)
 {
     if (text.trimmed().isEmpty())
         return NothingToDo;
-    const Result g = gate(unlocked);
-    if (g != Done)
-        return g;
+    /* A note changes no output: the show's PIN only, never "Allow GO from
+       the phone Run page" (a show with GO from the phone off still takes
+       notes from the stage). */
+    if (pinRequired() && !unlocked)
+        return NeedPin;
     PadRun *pad = m_doc->programmer() != nullptr ? m_doc->programmer()->padRun() : nullptr;
     if (pad == nullptr || !pad->isWalking())
         return NothingToDo;
