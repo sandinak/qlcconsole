@@ -54,7 +54,8 @@ private slots:
      *  (Colour, Dimmer, Position, Gobo, Beam, Shutter, an effect) has its
      *  title with an icon and its band behind it, the bands alternate and
      *  the text reads on them; Release is in the "This cue" strip right
-     *  under Play / Solo; with no notes the notes pane is its header, one
+     *  under Play / Solo; the page's links are in the theme's Link colour,
+     *  4.5:1 on Window and Base; with no notes the notes pane is its header, one
      *  line and the add box, and at 1470x956 the rows through the effect
      *  show without scrolling. */
     void theLayerPageShowsItsSections();

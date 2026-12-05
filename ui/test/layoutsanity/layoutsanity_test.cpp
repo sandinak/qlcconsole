@@ -1643,6 +1643,30 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
             const QRgb stripBg = stripImg.pixel(qRound(4 * stripImg.devicePixelRatio()), stripImg.height() / 2);
             QVERIFY2(closeTo(stripBg, bandColour(strip->palette(), 0).rgb()), qPrintable(where + ": the strip has no band"));
 
+            /* Its links ("Steps (12)", "Make reusable…") read on the page and
+               in a field (WCAG AA) and are drawn in the theme's Link colour,
+               after a theme change too -- the dark themes had kept a dark blue. */
+            {
+                const QPalette app = QApplication::palette();
+                const QColor link = app.color(QPalette::Link);
+                const double onWindow = contrast(link.rgb(), app.color(QPalette::Window).rgb());
+                const double onBase = contrast(link.rgb(), app.color(QPalette::Base).rgb());
+                QVERIFY2(onWindow >= 4.5 && onBase >= 4.5,
+                         qPrintable(QStringLiteral("%1: link %2 contrast %3 on the page, %4 in a field")
+                                        .arg(where, link.name()).arg(onWindow).arg(onBase)));
+                QLabel *contents = page->findChild<QLabel *>(QStringLiteral("stLayerContents"));
+                QVERIFY(contents != nullptr && contents->isVisible() && contents->text().contains(QLatin1String("<a ")));
+                // Its underline is a line of the link's own colour.
+                const QImage li = contents->grab().toImage();
+                int linkPixels = 0;
+                for (int y = 0; y < li.height(); ++y)
+                    for (int x = 0; x < li.width(); ++x)
+                        if (closeTo(li.pixel(x, y), link.rgb(), 6))
+                            ++linkPixels;
+                QVERIFY2(linkPixels >= 6, qPrintable(QStringLiteral("%1: the layer's links are not drawn in %2")
+                                                         .arg(where, link.name())));
+            }
+
             // Notes, none: the header, the one "No notes yet" line, the add box.
             ShowNotesPane *notes = view->notesPane();
             QLabel *nTitle = notes->findChild<QLabel *>(QStringLiteral("stNotesTitle"));
