@@ -1160,7 +1160,10 @@ void LookEditor_Test::ownSpeedHasASetting()
     speed->setCurrentIndex(speed->findData(SpeedMasters::Free));
     QDoubleSpinBox *own = nullptr;
     QTRY_VERIFY((own = ed.m_effectDynWidget->findChild<QDoubleSpinBox *>("effectOwnRate")) != nullptr);
+    // Own speed is on the Timing tab.
+    ed.m_effectDynWidget->findChild<QTabWidget *>("effectTabs")->setCurrentIndex(1);
     QVERIFY(own->isVisibleTo(&ed));
+    ed.m_effectDynWidget->findChild<QTabWidget *>("effectTabs")->setCurrentIndex(0);
     QCOMPARE(own->value(), 1.0);
     own->setValue(2.5);
     QCOMPARE(look->effectParamValues().value("__ownRate"), 2.5);
