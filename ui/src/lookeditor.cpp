@@ -102,6 +102,35 @@ protected:
         p.drawRoundedRect(QRectF(rect()), 4, 4);
     }
 };
+
+/* The effect's settings column: it scrolls down, never sideways, so it asks
+   for the width its rows need (with room for the scroll bar) instead of
+   letting a splitter squeeze it under that and cut the rows' right ends --
+   the value boxes, on Windows' fonts (CI, 2026-12-05). */
+class EffectDetailsScroll final : public QScrollArea
+{
+public:
+    explicit EffectDetailsScroll(QWidget *parent) : QScrollArea(parent) {}
+
+    QSize minimumSizeHint() const override
+    {
+        QSize s = QScrollArea::minimumSizeHint();
+        if (widget() != nullptr)
+            s.setWidth(qMax(s.width(), widget()->minimumSizeHint().width()
+                                       + style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, this)
+                                       + 2 * frameWidth()));
+        return s;
+    }
+
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        // Its rows were rebuilt: so may the width they need.
+        if (o == widget() && e->type() == QEvent::LayoutRequest)
+            updateGeometry();
+        return QScrollArea::eventFilter(o, e);
+    }
+};
 }
 
 #include "monitorproperties.h"
@@ -1031,7 +1060,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     if (m_doc->paletteOps() != nullptr)
         connect(m_doc->paletteOps(), &PaletteOps::changed, this, [this]() { refreshColourSwatches(); });
 
-    QScrollArea *detailScroll = new QScrollArea(effectPage);
+    QScrollArea *detailScroll = new EffectDetailsScroll(effectPage);
     detailScroll->setObjectName(QStringLiteral("effectDetails"));
     detailScroll->setWidgetResizable(true);
     detailScroll->setFrameShape(QFrame::NoFrame);

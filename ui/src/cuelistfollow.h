@@ -22,6 +22,7 @@
 
 #include <QObject>
 #include <QPointer>
+#include <QPersistentModelIndex>
 
 #include "qlcui_export.h"
 
@@ -58,12 +59,18 @@ protected:
 
 private:
     bool userActive() const;
+    /** The row last asked for, or null once it has gone (a rebuild). */
+    QTreeWidgetItem *followed() const;
     void apply();
     void pad(int min, int max);
 
 private:
     QTreeWidget *m_tree;
-    QTreeWidgetItem *m_item = nullptr;
+    /* Not the item's pointer: a list rebuilt (clear() and new rows) deletes
+       the row, and an apply() still queued (a resize, a click's release)
+       would read it -- and a new row may sit at its address. The model's
+       persistent index goes invalid with the row. */
+    QPersistentModelIndex m_index;
     bool m_mouseDown = false;
     bool m_pending = false;     // a follow() that waited for the user
     bool m_touched = false;     // the user scrolled since the last follow()
