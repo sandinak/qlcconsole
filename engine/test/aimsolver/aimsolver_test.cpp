@@ -1438,7 +1438,8 @@ void AimSolver_Test::areaCanPointAtItsCentre()
     for (const AreaCover::Beam &b : cov.beams)
         QVERIFY((b.aim - middle).length() < 1e-5f);
     QVERIFY2(cov.caption().endsWith(QString::fromUtf8("\u00b7 every light at its centre")), qPrintable(cov.caption()));
-    QVERIFY(!AreaCover::coverage(doc, area, members, scene).caption().contains("centre"));
+    // (A gap can be named "... centre": the words, not the word.)
+    QVERIFY(!AreaCover::coverage(doc, area, members, scene).caption().contains("every light at its centre"));
 
     // Off again: the look carries nothing, and the zones are back.
     AreaCover::setPointsAtCentre(aim, false);
