@@ -1071,7 +1071,9 @@ void ShowManager_Test::theTransportStaysOnTheBarInEveryTimecodeMode()
                 {
                     QVERIFY2(w->objectName() == QLatin1String("transportCycleA")
                                  || w->objectName() == QLatin1String("transportCycleB")
-                                 || w->objectName() == QLatin1String("transportClick"),
+                                 || w->objectName() == QLatin1String("transportClick")
+                                 || w->objectName() == QLatin1String("transportCycle")
+                                 || w->objectName() == QLatin1String("transportCountIn"),
                              qPrintable(tag + " folded into the more menu: " + w->objectName()));
                     QVERIFY2(m_manager->m_moreButton->isVisible(), qPrintable(tag + " no more button"));
                 }
@@ -1157,9 +1159,12 @@ void ShowManager_Test::aNarrowBarFoldsIntoTheMoreMenuNeverASecondRow()
             if (c->parentWidget() == panel)
                 ++folded;
         }
-        for (const char *n : { "transportStart", "transportPlay", "transportCycle", "transportCountIn" })
+        QStringList keep = { "transportStart", "transportPlay" };
+        if (w >= 1100)
+            keep << "transportCycle" << "transportCountIn";
+        for (const QString &n : keep)
         {
-            QWidget *c = m_manager->findChild<QWidget *>(QString::fromLatin1(n));
+            QWidget *c = m_manager->findChild<QWidget *>(n);
             QVERIFY2(c != nullptr && c->isVisible() && c->parentWidget() != panel, qPrintable(tag + " " + n));
             QVERIFY2(top->rect().contains(QRect(c->mapTo(top, QPoint(0, 0)), c->size())),
                      qPrintable(tag + " cut or folded: " + n));

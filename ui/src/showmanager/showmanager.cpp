@@ -929,7 +929,7 @@ void ShowManager::applyTransportCompaction(int level)
 void ShowManager::applyTransportOverflow(int stage)
 {
     /* 1 the time division and tempo, 2 + Click and Snap, 3 + the cycle's A
-       and B go into the ⋯ menu. Rebuilt whole in the canonical order so the
+       and B, 4 (a window under the 1280 floor only) + Cycle and the count-in go into the ⋯ menu. Rebuilt whole in the canonical order so the
        row reads the same whichever are out. */
     if (stage == m_overflowStage || m_transportLay == nullptr)
         return;
@@ -947,13 +947,15 @@ void ShowManager::applyTransportOverflow(int stage)
     lay->addSpacing(4);
     bar(m_goStartButton);
     bar(m_playStopButton);
-    bar(m_cycleButton);
+    if (stage < 4)
+        bar(m_cycleButton);
     if (stage < 3)
     {
         bar(m_cycleAButton);
         bar(m_cycleBButton);
     }
-    bar(m_countInCombo);
+    if (stage < 4)
+        bar(m_countInCombo);
     if (stage < 2)
     {
         bar(m_clickButton);
@@ -977,6 +979,8 @@ void ShowManager::applyTransportOverflow(int stage)
         for (QWidget *w : ws)
             w->show();
     };
+    if (stage >= 4)
+        row({ m_cycleButton, m_countInCombo });
     if (stage >= 3)
         row({ m_cycleAButton, m_cycleBButton });
     if (stage >= 2)
@@ -1009,7 +1013,7 @@ void ShowManager::updateTransportFit()
        second row is never made. */
     int level = 0;
     bool fits = false;
-    for (int stage = 0; stage <= 3 && !fits; ++stage)
+    for (int stage = 0; stage <= 4 && !fits; ++stage)
     {
         applyTransportOverflow(stage);
         for (level = 0; level <= 3 && !fits; ++level)
