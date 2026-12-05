@@ -1930,6 +1930,27 @@ void WebAccess_Test::thePageNamesTheHitTheConsolePadFires()
     QCOMPARE(run.hit(red, true), WebAccessRun::Done);       // let go (no timer thread here)
     timer->timerTick();
     QVERIFY(!m_doc->function(st->lookFunction(red))->isRunning());
+
+    // A hit put on the pad's RT (Q439): the page's RT names and fires it too,
+    // and its own entry is armed, though narrower hits are armed by default.
+    const quint32 stab = makeHit(QStringLiteral("Stab"));
+    QVERIFY(st->setHitScope({ stab }, ShowTree::HitScope::Global, ShowTree::invalidId()));
+    m_doc->controlMap()->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(stab),
+                                      ControlMap::Toggle });
+    QCOMPARE(said(), arrow + QStringLiteral("Stab"));
+    bool stabArmed = false;
+    for (const QJsonValue &v : QJsonDocument::fromJson(run.stateJson()).object().value(QStringLiteral("hits")).toArray())
+        if (v.toObject().value(QStringLiteral("id")).toInt() == int(stab))
+            stabArmed = v.toObject().value(QStringLiteral("armed")).toBool();
+    QVERIFY(stabArmed);
+    QCOMPARE(run.hit(UINT_MAX, true), WebAccessRun::Done);
+    timer->timerTick();
+    QVERIFY(m_doc->function(st->lookFunction(stab))->isRunning());
+    QVERIFY(!m_doc->function(st->lookFunction(red))->isRunning());
+    QCOMPARE(run.hit(stab, true), WebAccessRun::Done);      // its own button: let go
+    timer->timerTick();
+    QVERIFY(!m_doc->function(st->lookFunction(stab))->isRunning());
+    QVERIFY(m_doc->controlMap()->removeBinding(ControlMap::hit(stab)));
     m_doc->setMode(Doc::Design);
     QVERIFY(!QJsonDocument::fromJson(run.stateJson()).object().contains(QStringLiteral("hit")));
 }

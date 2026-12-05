@@ -87,6 +87,7 @@
 #include "programmercontroller.h"
 #include "controlmap.h"
 #include "scene.h"
+#include "mastertimer.h"
 #include "doc.h"
 
 namespace
@@ -3961,6 +3962,17 @@ void ControlMapUi_Test::padRtTakesAHitOnly()
     QCOMPARE(ControlOwners::others(m_doc, 0, 12, stop).count(), 1);
     // Only the hit is on RT.
     QCOMPARE(cm->bindingsOn(ControlMap::PadUniverse, ControlMap::PadRtChannel).count(), 1);
+
+    // A trigger on the pad's own control (a show made on Windows, a hand
+    // edit): kept, never fired by one press -- no arm, no safety.
+    cm->setBinding({ 0, 7, ControlMap::function(warm->id()), ControlMap::Toggle });
+    m_doc->setMode(Doc::Operate);
+    cm->handleInput(0, 7, 255);
+    cm->handleInput(0, 7, 0);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(!warm->isRunning());
+    QVERIFY(cm->armedOn(0, 7).isEmpty());
+    m_doc->setMode(Doc::Design);
 }
 
 void ControlMapUi_Test::padRtIsShownWithoutArming()
@@ -4018,9 +4030,10 @@ void ControlMapUi_Test::padRtIsShownWithoutArming()
     QVERIFY(firedBy != nullptr);
     QVERIFY2(!firedBy->text().contains("Pad RT"), qPrintable(firedBy->text()));
 
-    // Stab on RT, everywhere: its row, no default line (it never acts now).
+    // Stab on RT, everywhere: its row; the default line stays (Stab is a
+    // hit of its production, so outside it RT fires the armed hit).
     cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(p.hit), ControlMap::Toggle });
-    QCOMPARE(t->rowCount(), 1);
+    QCOMPARE(t->rowCount(), 2);
     QCOMPARE(t->item(0, 0)->text(), QString("Pad RT (R2)"));
     QCOMPARE(t->item(0, 1)->text(), QString("Hit: Stab"));
     QComboBox *mode = qobject_cast<QComboBox *>(t->cellWidget(0, 3));
@@ -4031,6 +4044,16 @@ void ControlMapUi_Test::padRtIsShownWithoutArming()
     QCoreApplication::processEvents();
     QVERIFY(test.picture()->grab().toImage() != before);   // drawn, not just held
     QTRY_VERIFY2(firedBy->text().contains("Pad RT (R2)"), qPrintable(firedBy->text()));
+    // A hit armed everywhere, on RT everywhere: RT always fires it, no default line.
+    const quint32 always = m_doc->showTree()->addHit(ShowTree::HitScope::Global, ShowTree::invalidId(), "Always");
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(always), ControlMap::Toggle },
+                   true);
+    QCOMPARE(t->rowCount(), 2);
+    QCOMPARE(rowOf("Pad RT (R2)"), 0);
+    for (int i = 0; i < t->rowCount(); ++i)
+        QVERIFY(t->item(i, 1)->text() != QString("the armed hit at the show's place (default)"));
+    QVERIFY(cm->removeBinding(ControlMap::hit(always)));
+    QCOMPARE(t->rowCount(), 2);
 
     // In the cue only: its row with its place, and the default line for the rest.
     QVERIFY(cm->setPlace(ControlMap::hit(p.hit), ControlMap::inCue(p.cue)));

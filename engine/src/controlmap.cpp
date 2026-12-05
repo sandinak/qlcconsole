@@ -898,7 +898,19 @@ QList<quint32> ControlMap::padRtHits() const
             live << b;
     }
     if (live.isEmpty())
+    {
+        /* None live here, but one assigned to RT still plays (its place has
+           ended): the pull lets it go, as a trigger may always let go of
+           what it runs -- never the default firing something else. */
+        for (int i : m_byControl.value(key(PadUniverse, PadRtChannel)))
+        {
+            const Binding &b = m_bindings.at(i);
+            const Function *f = b.target.type == HitTarget ? m_doc->function(st->lookFunction(b.target.id)) : nullptr;
+            if (f != nullptr && f->isRunning() && !out.contains(b.target.id))
+                out << b.target.id;
+        }
         return out;
+    }
     // Two places of one scope live at once (two running lists): the run list's, else the first.
     Place chosen = live.first().place;
     for (const Binding &b : std::as_const(live))
@@ -2260,6 +2272,13 @@ bool ControlMap::holdsControl(const Binding &b) const
 {
     if (b.target.type == EmergencyStopTarget || !isPlaceLive(b.place))
         return false;
+    /* A game pad's own control (a show from Windows, where pad buttons are
+       free; a hand edit): its Run map's, never a one-press show trigger
+       here -- no arm, no safety (Q324, Q439). Kept, never armed. */
+    if (!isComputerControl(b.universe) && PadRun::padRunSupported())
+        if (const ProgrammerController *pc = m_doc->programmer())
+            if (pc->padRole(b.universe, b.channel) != GamepadRole::None)
+                return false;
     if (!deskBlockReason(b).isEmpty())
         return false;
     // A show list's GO on the control: never shadowed (Q423), this one is kept and disarmed.

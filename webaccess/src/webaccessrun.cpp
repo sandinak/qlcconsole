@@ -243,8 +243,10 @@ WebAccessRun::Result WebAccessRun::hit(quint32 hitId, bool unlocked)
        assigned to RT where the show is, else the armed hit (Q439). An id
        (a hit's own button): one of the armed hits. */
     PadRun *pad = m_doc->programmer() != nullptr ? m_doc->programmer()->padRun() : nullptr;
-    const QList<quint32> tier = hitId == UINT_MAX && pad != nullptr ? pad->armedHits()
-                                                                    : st->armedTier(st->allHits());
+    QList<quint32> tier = hitId == UINT_MAX && pad != nullptr ? pad->armedHits() : st->armedTier(st->allHits());
+    // A hit's own button: also the one put on RT where the show is (it is armed there).
+    if (hitId != UINT_MAX && pad != nullptr && !tier.contains(hitId) && pad->armedHits().contains(hitId))
+        tier = { hitId };
     if (tier.isEmpty())
         return NothingToDo;
     if (hitId != UINT_MAX && !tier.contains(hitId))
@@ -641,7 +643,12 @@ QByteArray WebAccessRun::stateJson() const
     const QList<quint32> hitIds = st->allHits();
     if (!hitIds.isEmpty())
     {
-        const QList<quint32> tier = st->armedTier(hitIds);
+        QList<quint32> tier = st->armedTier(hitIds);
+        // What the pad's RT fires (a hit put on RT, Q439) is armed too.
+        if (m_doc->programmer() != nullptr)
+            for (quint32 h : m_doc->programmer()->padRun()->armedHits())
+                if (!tier.contains(h))
+                    tier << h;
         QJsonArray hits;
         for (quint32 h : hitIds)
         {

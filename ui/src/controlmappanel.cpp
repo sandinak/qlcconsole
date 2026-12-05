@@ -47,6 +47,7 @@
 #include "controlmap.h"
 #include "programmercontroller.h"
 #include "padrun.h"
+#include "showtreecontroller.h"
 #include "doc.h"
 
 namespace
@@ -182,8 +183,13 @@ bool ControlMapPanel::showsPadDefault() const
     ControlMap *cm = m_doc->controlMap();
     if (!m_doc->programmer()->padRun()->isEnabled() && !cm->hasPadRtBindings())
         return false;
+    /* Hidden only when RT always fires an assigned hit: one on RT everywhere
+       whose hit is armed everywhere too (a hit of a narrower place is armed
+       only there, so RT falls back to the default elsewhere). */
+    ShowTreeController *st = m_doc->showTree();
     for (const ControlMap::Binding &b : cm->bindingsOn(ControlMap::PadUniverse, ControlMap::PadRtChannel))
-        if (b.place.scope == ControlMap::Everywhere)
+        if (b.place.scope == ControlMap::Everywhere && st != nullptr
+            && st->hitScope(b.target.id) == ShowTree::HitScope::Global)
             return false;
     return true;
 }
