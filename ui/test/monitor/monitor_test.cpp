@@ -1647,13 +1647,19 @@ void Monitor_Test::theRigOverviewFooterFitsALaptopWindow()
     }
     QCOMPARE(ticked, 1);
     QVERIFY(top != nullptr && !top->isChecked());
+    const QString topText = top->text();
     top->trigger();
     QCOMPARE(mon.m_overviewView->m_plane, StructureStudioView::Top);
-    QVERIFY(viewBtn->toolTip().contains(top->text()));
-    emit viewBtn->menu()->aboutToShow();
+    QVERIFY(viewBtn->toolTip().contains(topText));
+    emit viewBtn->menu()->aboutToShow();    // rebuilt: `top` is gone
+    int tickedNow = 0;
     foreach (QAction *a, viewBtn->menu()->actions())
-        if (a->text() == top->text())
-            QVERIFY(a->isChecked());
+        if (a->isChecked())
+        {
+            ++tickedNow;
+            QCOMPARE(a->text(), topText);
+        }
+    QCOMPARE(tickedNow, 1);
     // Room, the same way.
     QToolButton *roomBtn = footer->findChild<QToolButton *>(QStringLiteral("rigRoomMenu"));
     QComboBox *room = footer->findChild<QComboBox *>(QStringLiteral("rigRoom"));
