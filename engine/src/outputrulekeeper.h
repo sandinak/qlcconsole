@@ -1337,7 +1337,6 @@ private:
      *  hand (and the venues saved); how many, -1 when the venues file could
      *  not be written (nothing changed) */
     int pinStoredCopies(quint32 id, Fixture::Behaviour kind);
-    const Fixture *awayFixture(const QByteArray &xml) const;
     /** setSpotterPhones(): the named spotters with a phone here now (main thread) */
     QHash<quint32, qint64> m_phonesHere;
     int m_phoneLapseMs = int(kPhoneLapseMs);
