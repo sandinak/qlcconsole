@@ -609,7 +609,7 @@ Master are. A show's own things stay the show's.
 - **The show's PIN guards them** (board Q436), as every desk change: at
   Student level giving, clearing or moving a console key asks for it.
 - **Desk Roles** lists them under **Console keys**, one fold per board
-  (*Console keys on iCON P1-M (8)*), each key with its job, where it stands
+  (*Console Keys on iCON P1-M (8)*), each key with its job, where it stands
   and **Clear**. **Export…** / **Import…** carry them (the *.qlcdesk* file's
   version 2; a version 1 file from an older build sets the roles only and
   leaves the console keys as they are).

@@ -353,7 +353,7 @@ file). Record the build.
 | S3.1 | Quit the app. Plug in the P1-M only. Start the app, open show *A* in Design. **File ▸ Control Surfaces… ▸ Boards**, the P1-M, hover **F6** | The map's F6 reads **Blackout**; its tooltip says *Blackout · this computer: in every show on this computer*; the table's **Kept** column says *this computer* for F1-F8 | |
 | S3.2 | Press **F6** on the board | Blackout on (the footer says so); press again: off | |
 | S3.3 | **File ▸ New**. Press **F6** | Blackout on, then off: the key works with no show set up | |
-| S3.4 | **Desk Roles** tab: open the fold **Console keys on iCON P1-M (8)** | Eight rows, F1-F8, each with its job and *live* | |
+| S3.4 | **Desk Roles** tab: open the fold **Console Keys on iCON P1-M (8)** | Eight rows, F1-F8, each with its job and *live* | |
 | S3.5 | Open show *B* | A window: *Move Console Jobs to This Computer?* with **Move**, **Not Now**, **Never for This Show** | |
 | S3.6 | **Not Now**. Press **F6** once | One Blackout (on), never on-then-off; **Who has it now** lists nothing for F6 | |
 | S3.7 | Close and open show *B* again; **Move** | *Moved 8 console jobs…* with **Undo**; the title bar shows the show modified; nothing is saved | |
