@@ -92,7 +92,7 @@ private slots:
     void theCountInPrimesTheSongSoItStartsAtOnce();
     /** Bench A9: with the playhead between bars, the count-in moves it to
      *  the next bar line and Play rolls from there; on a bar it stays. */
-    void theCountInLandsOnABar();
+    void theCountInLandsOnTheNextBeat();
     /** Bench A4: a playing show keeps playing when its tab is left (Design
      *  and Operate) and when it is shown again; the playhead is not put back
      *  to 0. */
