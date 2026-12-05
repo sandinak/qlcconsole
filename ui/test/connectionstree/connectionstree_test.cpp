@@ -48,8 +48,11 @@
 #include <QHelpEvent>
 #include <QMouseEvent>
 
-// Its public face only: included before the define below.
-#include "controllertestdialog.h"
+// Their public faces only: included before the define below.
+#include "controllertestpanel.h"
+#include "controlsurfaceswindow.h"
+#include "controlsurfaceboards.h"
+#include <QListWidget>
 #include "patchlistdialog.h"
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -628,15 +631,22 @@ void ConnectionsTree_Test::aControllerSlotListsItsDevices()
 
 void ConnectionsTree_Test::testControllerOpensThePictureOnIt()
 {
-    /* Right-click a controller under a universe's input: Test Controller…
-       opens the Controller Test with the picture on that controller. */
+    /* Right-click a controller under a universe's input: one item, Set Up
+       in Control Surfaces…, opens File ▸ Control Surfaces… on that
+       controller (board Q417 A): its row picked, its test on it. The
+       patch stays here; its jobs and test are there. */
     const QString xbox = QStringLiteral("Xbox Wireless Controller (0b13)");
     const QString pad = QStringLiteral("DualSense Wireless Controller (aa-bb)");
     IOPluginStub *stub = stubOf(m_doc);
     stub->m_linesAreHardware = true;
     stub->m_lineNames = QStringList() << xbox << pad;
     stub->m_connectionInfo = { { 0, QStringLiteral("USB") }, { 1, QStringLiteral("Bluetooth") } };
-    auto restore = qScopeGuard([stub]() { stub->m_connectionInfo.clear(); });
+    auto restore = qScopeGuard([stub]() {
+        stub->m_connectionInfo.clear();
+        if (ControllerTestPanel *d = ControllerTestPanel::instance())
+            d->window()->close();
+        QApplication::processEvents();
+    });
     InputOutputMap *iom = m_doc->inputOutputMap();
     QVERIFY(iom->setInputPatch(0, stub->name(), QString(), 0));
     QVERIFY(iom->addInputSlotDevice(0, stub->name(), pad));
@@ -651,8 +661,9 @@ void ConnectionsTree_Test::testControllerOpensThePictureOnIt()
     QVERIFY(row != NULL);
     tree.m_tree->scrollToItem(row);
 
+    const QString item = QString::fromUtf8("Set Up in Control Surfaces…");
     QStringList items;
-    QTimer::singleShot(0, [&items]() {
+    QTimer::singleShot(0, [&items, item]() {
         QMenu *m = qobject_cast<QMenu *>(QApplication::activePopupWidget());
         if (m == NULL)
             return;
@@ -660,7 +671,7 @@ void ConnectionsTree_Test::testControllerOpensThePictureOnIt()
         foreach (QAction *a, m->actions())
         {
             items << a->text();
-            if (a->text() == QString::fromUtf8("Test Controller and Jobs\u2026"))
+            if (a->text() == item)
                 chosen = a;
         }
         if (chosen == NULL)
@@ -674,25 +685,39 @@ void ConnectionsTree_Test::testControllerOpensThePictureOnIt()
     tree.slotContextMenu(tree.m_tree->visualItemRect(row).center());
     QApplication::processEvents();
 
-    // One new item, just above Check Mapping….
-    const int at = items.indexOf(QString::fromUtf8("Test Controller and Jobs\u2026"));
-    QVERIFY2(at >= 0, qPrintable(items.join(" | ")));
-    QCOMPARE(items.value(at + 1), QString::fromUtf8("Check Mapping\u2026"));
-    ControllerTestDialog *dlg = ControllerTestDialog::instance();
+    // One item where Test Controller and Jobs… and Check Mapping… were.
+    QVERIFY2(items.contains(item), qPrintable(items.join(" | ")));
+    QVERIFY2(!items.contains(QString::fromUtf8("Check Mapping…")), qPrintable(items.join(" | ")));
+    QVERIFY2(!items.contains(QString::fromUtf8("Test Controller and Jobs…")), qPrintable(items.join(" | ")));
+    ControllerTestPanel *dlg = ControllerTestPanel::instance();
     QVERIFY(dlg != NULL);
+    ControlSurfacesWindow *win = qobject_cast<ControlSurfacesWindow *>(dlg->window());
+    QVERIFY(win != NULL && win->isVisible());
+    QCOMPARE(win->tabs()->currentIndex(), int(ControlSurfacesWindow::BoardsTab));
+    // Its row picked on the Boards tab, the test on that controller.
+    ControlSurfaceBoards *boards = win->boards();
+    const int picked = boards->currentRow();
+    QVERIFY(picked >= 0);
+    QVERIFY(boards->board(picked).pad);
+    QCOMPARE(boards->board(picked).device, pad);
     QCOMPARE(dlg->shownController(), pad);
     QWidget *picture = dlg->findChild<QWidget *>(QStringLiteral("controllerTestPicture"));
-    QVERIFY(picture != NULL && picture->isVisibleTo(dlg));
+    QVERIFY(picture != NULL && picture->isVisibleTo(win));
     QVERIFY(dlg->mappingCheck() == NULL);          // no walk: just the picture
-    QPointer<ControllerTestDialog> gone(dlg);
-    dlg->close();
-    QTRY_VERIFY(gone.isNull());
+    QVERIFY(m_doc->programmer()->padRun()->isTesting());
+    // Another row ends the test: the pad is the runner's again.
+    QPointer<ControllerTestPanel> gone(dlg);
+    boards->list()->setCurrentRow(picked == 0 ? 1 : 0);
+    QVERIFY(gone.isNull());
+    QVERIFY(!m_doc->programmer()->padRun()->isTesting());
+    win->close();
 }
 
 void ConnectionsTree_Test::testControllerJobsAreSetFromIt()
 {
     /* Two pads of one model, no address in either name: told apart by
-       their ports. Right-click the second: its jobs, its port. */
+       their ports. Each is a row of File ▸ Control Surfaces…'s Boards tab
+       with its own jobs (board Q417 A); the second's are set there. */
     const QString pad = QStringLiteral("Wireless Controller");
     IOPluginStub *stub = stubOf(m_doc);
     stub->m_linesAreHardware = true;
@@ -700,12 +725,14 @@ void ConnectionsTree_Test::testControllerJobsAreSetFromIt()
     stub->m_connectionInfo = { { 0, QStringLiteral("USB") }, { 1, QStringLiteral("USB") } };
     stub->m_lineLocations = { { 0, QStringLiteral("USB 14200000") }, { 1, QStringLiteral("USB 14300000") } };
     ControllerJobs *jobs = m_doc->programmer()->controllerJobs();
-    auto restore = qScopeGuard([stub, jobs]() {
+    QPointer<ControlSurfacesWindow> win;
+    auto restore = qScopeGuard([stub, jobs, &win]() {
         stub->m_connectionInfo.clear();
         stub->m_lineLocations.clear();
         jobs->resetAll();
-        if (ControllerTestDialog *d = ControllerTestDialog::instance())
-            d->close();
+        if (win != nullptr)
+            win->close();
+        QApplication::processEvents();
     });
     jobs->resetAll();
     InputOutputMap *iom = m_doc->inputOutputMap();
@@ -717,31 +744,41 @@ void ConnectionsTree_Test::testControllerJobsAreSetFromIt()
     QVERIFY(first != second);
     QCOMPARE(jobs->identityOfUniverse(1), second);
 
-    ControllerTestDialog *dlg = ControllerTestDialog::open(m_doc, nullptr);
-    QVERIFY(dlg->showController(stub->name(), pad));
-    // The picker names each by its port: the two read apart.
-    const QStringList texts = dlg->pickerTexts();
-    QCOMPARE(texts.size(), 2);
-    QVERIFY2(texts.at(0) != texts.at(1), qPrintable(texts.join(" | ")));
-    QVERIFY2(texts.at(1).contains("USB port 14300000"), qPrintable(texts.at(1)));
-    QComboBox *picker = dlg->findChild<QComboBox *>(QStringLiteral("controllerTestDevice"));
-    QVERIFY(picker != nullptr && picker->isVisibleTo(dlg));
-    picker->setCurrentIndex(1);
-    emit picker->activated(1);
-    QCOMPARE(dlg->shownIdentity(), second);
-    QWidget *row = dlg->findChild<QWidget *>(QStringLiteral("controllerTestJobs"));
-    QLabel *known = dlg->findChild<QLabel *>(QStringLiteral("controllerTestKnownAs"));
-    QVERIFY(row != nullptr && row->isVisibleTo(dlg) && known != nullptr);
+    win = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    ControlSurfaceBoards *boards = win->boards();
+    // Each pad a row, named apart by its port; picking one starts no test.
+    int rowFirst = -1, rowSecond = -1;
+    for (int i = 0; i < boards->rowCount(); ++i)
+    {
+        if (!boards->board(i).pad)
+            continue;
+        if (boards->board(i).identity == first)
+            rowFirst = i;
+        else if (boards->board(i).identity == second)
+            rowSecond = i;
+    }
+    QVERIFY(rowFirst >= 0 && rowSecond >= 0);
+    const QString textFirst = boards->list()->item(rowFirst)->text();
+    const QString textSecond = boards->list()->item(rowSecond)->text();
+    QVERIFY2(textFirst != textSecond, qPrintable(textFirst + " | " + textSecond));
+    QVERIFY2(textSecond.contains("USB port 14300000"), qPrintable(textSecond));
+    QVERIFY2(textSecond.contains("Game Controller, Connected"), qPrintable(textSecond));
+    boards->list()->setCurrentRow(rowSecond);
+    QVERIFY(win->controllerTest() == nullptr);
+    QVERIFY(!m_doc->programmer()->padRun()->isTesting());
+    QLabel *known = boards->knownAsLabel(rowSecond);
+    QVERIFY(known != nullptr && known->isVisibleTo(win));
     QCOMPARE(known->text(), QStringLiteral("Known as: USB port 14300000"));
+    QVERIFY(boards->testButton(rowSecond) != nullptr && boards->testButton(rowSecond)->isVisibleTo(win));
 
     // All three on by default, and each switch is its own job.
     for (const ControllerJobs::Job job : ControllerJobs::jobs())
     {
-        QCheckBox *box = dlg->jobSwitch(int(job));
-        QVERIFY(box != nullptr && box->isChecked());
+        QCheckBox *box = boards->jobSwitch(rowSecond, int(job));
+        QVERIFY(box != nullptr && box->isChecked() && box->isVisibleTo(win));
         QCOMPARE(box->text(), ControllerJobs::jobName(job));
     }
-    dlg->jobSwitch(ControllerJobs::RunCues)->click();
+    boards->jobSwitch(rowSecond, ControllerJobs::RunCues)->click();
     QCOMPARE(jobs->jobsOf(second), ControllerJobs::Jobs(ControllerJobs::FollowSpot | ControllerJobs::Focus));
     QCOMPARE(jobs->jobsOf(first), ControllerJobs::Jobs(ControllerJobs::AllJobs));   // the other pad
     QVERIFY(!jobs->has(1, ControllerJobs::RunCues));
@@ -752,12 +789,41 @@ void ConnectionsTree_Test::testControllerJobsAreSetFromIt()
     QCOMPARE(again.jobsOf(second), jobs->jobsOf(second));
     QCOMPARE(again.saved(), QStringList() << second);
 
-    // The first pad picked: its own switches, all on.
-    picker->setCurrentIndex(0);
-    emit picker->activated(0);
-    QCOMPARE(dlg->shownIdentity(), first);
-    QVERIFY(dlg->jobSwitch(ControllerJobs::RunCues)->isChecked());
-    QCOMPARE(known->text(), QStringLiteral("Known as: USB port 14200000"));
+    // The first pad's row: its own switches, all on.
+    boards->list()->setCurrentRow(rowFirst);
+    QVERIFY(boards->jobSwitch(rowFirst, ControllerJobs::RunCues)->isChecked());
+    QCOMPARE(boards->knownAsLabel(rowFirst)->text(), QStringLiteral("Known as: USB port 14200000"));
+
+    // Test This Controller: the test, of this pad, under its page; again ends it.
+    boards->testButton(rowFirst)->click();
+    ControllerTestPanel *test = win->controllerTest();
+    QVERIFY(test != nullptr && test->isVisibleTo(win));
+    QCOMPARE(test->shownIdentity(), first);
+    QVERIFY(m_doc->programmer()->padRun()->isTesting());
+    QCOMPARE(boards->testButton(rowFirst)->text(), QStringLiteral("Stop Test"));
+    boards->testButton(rowFirst)->click();
+    QVERIFY(win->controllerTest() == nullptr);
+    QVERIFY(!m_doc->programmer()->padRun()->isTesting());
+    // Another tab ends it too.
+    boards->testButton(rowFirst)->click();
+    QVERIFY(win->controllerTest() != nullptr);
+    win->showTab(ControlSurfacesWindow::ControlMapTab);
+    QVERIFY(win->controllerTest() == nullptr);
+    QVERIFY(!m_doc->programmer()->padRun()->isTesting());
+
+    // Unplugged, a pad this computer keeps jobs for is still listed, its jobs settable.
+    stub->m_connectionInfo.clear();
+    boards->refresh();
+    int away = -1;
+    for (int i = 0; i < boards->rowCount(); ++i)
+        if (boards->board(i).pad && boards->board(i).identity == second)
+            away = i;
+    QVERIFY(away >= 0);
+    QVERIFY(!boards->board(away).plugged);
+    QVERIFY(boards->testButton(away) == nullptr);
+    QVERIFY(!boards->jobSwitch(away, ControllerJobs::RunCues)->isChecked());
+    boards->jobSwitch(away, ControllerJobs::RunCues)->click();
+    QCOMPARE(jobs->jobsOf(second), ControllerJobs::Jobs(ControllerJobs::AllJobs));
 }
 
 void ConnectionsTree_Test::targetAliasIsShownOnTheRow()
@@ -4912,8 +4978,8 @@ void ConnectionsTree_Test::controllerJobsShots()
 #if __has_include("controllerjobs.h")
         stub->m_lineLocations.clear();
 #endif
-        if (ControllerTestDialog *d = ControllerTestDialog::instance())
-            d->close();
+        if (ControllerTestPanel *d = ControllerTestPanel::instance())
+            d->window()->close();
         QApplication::processEvents();
     });
     InputOutputMap *iom = m_doc->inputOutputMap();
@@ -4933,7 +4999,7 @@ void ConnectionsTree_Test::controllerJobsShots()
             row = it;
     QVERIFY(row != NULL);
 
-    const QList<QSize> sizes { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) };
+    const QList<QSize> sizes { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
     for (const QSize &z : sizes)
     {
         tree.resize(z);
@@ -4949,7 +5015,7 @@ void ConnectionsTree_Test::controllerJobsShots()
             if (m == NULL)
                 return;
             for (QAction *a : m->actions())
-                if (a->text().startsWith(QStringLiteral("Test Controller")))
+                if (a->text().startsWith(QStringLiteral("Set Up in Control Surfaces")))
                     m->setActiveAction(a);
             QApplication::processEvents();
             shot = tree.grab().toImage();
@@ -4967,18 +5033,29 @@ void ConnectionsTree_Test::controllerJobsShots()
         QVERIFY(shot.save(QDir(dir).filePath(file)));
     }
 
-    ControllerTestDialog *dlg = ControllerTestDialog::open(m_doc, nullptr);
-    QVERIFY(dlg->showController(stub->name(), pad));
-    for (const QSize &z : sizes)
+    /* File ▸ Control Surfaces… on the second of the two (its row, its
+       jobs), then with its test on. */
+    ControlSurfacesWindow *win = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(win->boards()->selectController(stub->name(), pad));
+    for (int i = 0; i < win->boards()->rowCount(); ++i)
+        if (win->boards()->board(i).pad && win->boards()->board(i).line == 1)
+            win->boards()->list()->setCurrentRow(i);
+    for (const char *what : { "controller-page", "controller-test" })
     {
-        dlg->resize(z);
-        for (int i = 0; i < 5; i++)
-            QApplication::processEvents();
-        QTest::qWait(30);
-        const QString file = QStringLiteral("%1-controller-test-%2x%3.png")
-                                 .arg(prefix).arg(z.width()).arg(z.height());
-        QVERIFY(dlg->grab().save(QDir(dir).filePath(file)));
+        if (QLatin1String(what) == QLatin1String("controller-test"))
+            QVERIFY(win->boards()->startTest() != nullptr);
+        for (const QSize &z : sizes)
+        {
+            win->resize(z);
+            for (int i = 0; i < 5; i++)
+                QApplication::processEvents();
+            QTest::qWait(30);
+            const QString file = QStringLiteral("%1-%2-%3x%4.png")
+                                     .arg(prefix, QLatin1String(what)).arg(z.width()).arg(z.height());
+            QVERIFY(win->grab().save(QDir(dir).filePath(file)));
+        }
     }
+    win->close();
 }
 
 

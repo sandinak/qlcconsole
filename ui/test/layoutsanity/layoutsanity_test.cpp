@@ -116,7 +116,7 @@
 #include "chasereditor.h"
 #include "collectioneditor.h"
 #include "connectioneditor.h"
-#include "controllertestdialog.h"
+#include "controllertestpanel.h"
 #include "surfacesetupdialog.h"
 #include "controlmappanel.h"
 #include "createfixturegroup.h"
@@ -1086,7 +1086,7 @@ QList<Screen> screens()
                 return new DmxMonitorWindow(docOf(app));
             })
          << screen(QStringLiteral("Controller test"), [](App *app) -> QWidget * {
-                return new ControllerTestDialog(docOf(app));
+                return new ControllerTestPanel(docOf(app));
             })
          << screen(QStringLiteral("Controller setup"), [](App *app) -> QWidget * {
                 return new SurfaceSetupDialog(docOf(app));

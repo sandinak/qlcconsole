@@ -1,6 +1,6 @@
 /*
   Q Light Controller Plus
-  controllertestdialog.cpp
+  controllertestpanel.cpp
 
   Licensed under the Apache License, Version 2.0 (the "License");
   you may not use this file except in compliance with the License.
@@ -23,7 +23,6 @@
 #include <QTreeWidget>
 #include <QListWidget>
 #include <QComboBox>
-#include <QCheckBox>
 #include <QHeaderView>
 #include <QSplitter>
 #include <QFileDialog>
@@ -42,7 +41,7 @@
 #include <QFile>
 #include <QUrl>
 
-#include "controllertestdialog.h"
+#include "controllertestpanel.h"
 #include "controllerjobs.h"
 #include "programmercontroller.h"
 #include "controllerkeepalive.h"
@@ -55,7 +54,7 @@
 #include "qlcconfig.h"
 #include "doc.h"
 
-QPointer<ControllerTestDialog> ControllerTestDialog::s_instance;
+QPointer<ControllerTestPanel> ControllerTestPanel::s_instance;
 
 namespace
 {
@@ -78,29 +77,17 @@ double stickNorm(int value)
 const int kMaxEvents = 5000;
 }
 
-ControllerTestDialog *ControllerTestDialog::open(Doc *doc, QWidget *parent)
+bool ControllerTestPanel::isController(QLCIOPlugin *plugin, quint32 input)
 {
-    if (s_instance.isNull())
-    {
-        s_instance = new ControllerTestDialog(doc, parent);
-        /* From a modal dialog (Focus mode's setup, Settings) the window would
-           be shut out by it: be modal over it instead -- test, close, carry
-           on. */
-        if (QApplication::activeModalWidget() != nullptr)
-            s_instance->setWindowModality(Qt::ApplicationModal);
-    }
-    s_instance->show();
-    s_instance->raise();
-    s_instance->activateWindow();
-    return s_instance.data();
+    return plugin != nullptr && !plugin->inputConnectionInfo(input).isEmpty();
 }
 
-ControllerTestDialog::ControllerTestDialog(Doc *doc, QWidget *parent)
-    : QDialog(parent)
+ControllerTestPanel::ControllerTestPanel(Doc *doc, QWidget *parent)
+    : QWidget(parent)
     , m_doc(doc)
 {
-    setAttribute(Qt::WA_DeleteOnClose);
-    /* While this window is open the pad is being tried: nothing pressed on
+    s_instance = this;
+    /* While this test is shown the pad is being tried: nothing pressed on
        it runs the show (PadRun::setTesting(); the Run tab and the footer
        read "Pad: Controller Test" in the Run role). */
     if (m_doc != nullptr && m_doc->programmer() != nullptr)
@@ -109,11 +96,10 @@ ControllerTestDialog::ControllerTestDialog(Doc *doc, QWidget *parent)
         m_padRun->setTesting(true);
     }
     setObjectName(QStringLiteral("controllerTest"));
-    setWindowTitle(tr("Controller Test"));
-    setProperty("helpTopic", QStringLiteral("lighting-studio.md#controller-test"));
-    resize(980, 760);
+    setProperty("helpTopic", QStringLiteral("control-surfaces.md#game-controllers"));
 
     QVBoxLayout *vl = new QVBoxLayout(this);
+    vl->setContentsMargins(0, 6, 0, 0);
     QLabel *intro = new QLabel(tr("Press every button once and move each stick and trigger all "
                                   "the way round. The picture lights each control while it is "
                                   "held and ticks each one that has answered; every input the "
@@ -126,8 +112,8 @@ ControllerTestDialog::ControllerTestDialog(Doc *doc, QWidget *parent)
        The emergency stop does not (CONTROLLER_JOBS.md 4): said, so the
        person knows both before they close it (review 0.4.10, M2). */
     {
-        const QString text = tr("The pad that runs cues is disarmed while this is open; arm it again with "
-                                "{LB} + {RB} when you close. The emergency stop, {LB} + {RB} + {LT} + {RT}, "
+        const QString text = tr("The pad that runs cues is disarmed while this test is on; arm it again with "
+                                "{LB} + {RB} when you stop it. The emergency stop, {LB} + {RB} + {LT} + {RT}, "
                                 "still stops the show from any pad.");
         QLabel *armNote = new QLabel(m_doc != nullptr && m_doc->programmer() != nullptr
                                      ? m_doc->programmer()->padText(text) : PadNames::expand(text, PadNames::Xbox),
@@ -164,71 +150,11 @@ ControllerTestDialog::ControllerTestDialog(Doc *doc, QWidget *parent)
             "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")));
     });
 
-    /* Which controller the picture shows, and Check Mapping walks: one
-       picker for both, there when more than one is connected. */
-    m_pickerRow = new QWidget(this);
-    QHBoxLayout *pr = new QHBoxLayout(m_pickerRow);
-    pr->setContentsMargins(0, 0, 0, 0);
-    QLabel *pickLabel = new QLabel(tr("Controller:"), m_pickerRow);
-    pr->addWidget(pickLabel);
-    m_device = new QComboBox(m_pickerRow);
+    /* Which controller the picture shows, and Check Mapping walks: the
+       Boards tab's row picks it (showController()), so never shown. */
+    m_device = new QComboBox(this);
     m_device->setObjectName(QStringLiteral("controllerTestDevice"));
-    m_device->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    pickLabel->setBuddy(m_device);
-    pr->addWidget(m_device);
-    pr->addStretch(1);
-    m_pickerRow->hide();
-    vl->addWidget(m_pickerRow);
-
-    /* Its jobs on this computer (docs/design/CONTROLLER_JOBS.md): what the
-       controller shown is for, and how it is told from another of its
-       model. Saved at once, with this computer, not the show. */
-    m_jobsRow = new QWidget(this);
-    m_jobsRow->setObjectName(QStringLiteral("controllerTestJobs"));
-    m_jobsRow->setToolTip(tr("What this controller is for, on this computer (not saved with the "
-                             "show). The emergency stop (both bumpers and both triggers) works "
-                             "on every controller, whatever its jobs."));
-    QHBoxLayout *jr = new QHBoxLayout(m_jobsRow);
-    jr->setContentsMargins(0, 0, 0, 0);
-    QLabel *jobsLabel = new QLabel(tr("Jobs:"), m_jobsRow);
-    jr->addWidget(jobsLabel);
-    ControllerJobs *store = m_doc->programmer()->controllerJobs();
-    for (const ControllerJobs::Job job : ControllerJobs::jobs())
-    {
-        QCheckBox *box = new QCheckBox(ControllerJobs::jobName(job), m_jobsRow);
-        box->setObjectName(QStringLiteral("controllerTestJob_%1").arg(ControllerJobs::jobKey(job)));
-        switch (job)
-        {
-            case ControllerJobs::RunCues:
-                box->setToolTip(tr("Arm and run cues from this controller. One controller runs "
-                                   "cues at a time: the first to arm, until it disarms."));
-                break;
-            case ControllerJobs::FollowSpot:
-                box->setToolTip(tr("This controller's sticks steer the follow spot."));
-                break;
-            default:
-                box->setToolTip(tr("This controller works venue focus, Focus mode and Focus "
-                                   "this cue."));
-                break;
-        }
-        jr->addWidget(box);
-        m_jobSwitches.insert(int(job), box);
-        connect(box, &QCheckBox::toggled, this, [this, store, job](bool on) {
-            if (!m_shownIdentity.isEmpty())
-                store->setJob(m_shownIdentity, job, on);
-        });
-    }
-    jr->addSpacing(12);
-    m_jobsKnownAs = new QLabel(m_jobsRow);
-    m_jobsKnownAs->setObjectName(QStringLiteral("controllerTestKnownAs"));
-    m_jobsKnownAs->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    jr->addWidget(m_jobsKnownAs, 1);
-    m_jobsRow->hide();
-    vl->addWidget(m_jobsRow);
-    connect(store, &ControllerJobs::jobsChanged, this, [this](const QString &identity) {
-        if (identity == m_shownIdentity)
-            refreshJobs();
-    });
+    m_device->hide();
 
     /* Check Mapping: shown once a walk is started. */
     m_checkPanel = new QWidget(this);
@@ -319,7 +245,7 @@ ControllerTestDialog::ControllerTestDialog(Doc *doc, QWidget *parent)
                                  "them again"));
     lr->addWidget(m_resetButton);
     pl->addLayout(lr);
-    connect(m_resetButton, &QPushButton::clicked, this, &ControllerTestDialog::resetPicture);
+    connect(m_resetButton, &QPushButton::clicked, this, &ControllerTestPanel::resetPicture);
     resetPicture();
 
     m_tree = new QTreeWidget(this);
@@ -348,6 +274,8 @@ ControllerTestDialog::ControllerTestDialog(Doc *doc, QWidget *parent)
     split->addWidget(m_tree);
     split->setStretchFactor(0, 3);
     split->setStretchFactor(1, 2);
+    // In the window's scrolled page: the picture is never squeezed to nothing.
+    split->setMinimumHeight(fontMetrics().height() * 22);
     vl->addWidget(split, 1);
 
     /* The sticks: where each rests (a worn stick does not come back to the
@@ -382,13 +310,13 @@ ControllerTestDialog::ControllerTestDialog(Doc *doc, QWidget *parent)
     vl->addWidget(m_sticks);
     m_sticksTimer = new QTimer(this);
     m_sticksTimer->setInterval(100);
-    connect(m_sticksTimer, &QTimer::timeout, this, &ControllerTestDialog::refreshSticks);
+    connect(m_sticksTimer, &QTimer::timeout, this, &ControllerTestPanel::refreshSticks);
     m_sticksTimer->start();
 
     m_actions = new FocusControlMap(this);
     m_actions->hide();
 
-    QDialogButtonBox *bb = new QDialogButtonBox(QDialogButtonBox::Close, this);
+    QDialogButtonBox *bb = new QDialogButtonBox(this);
     m_checkButton = bb->addButton(tr("Check Mapping"), QDialogButtonBox::ActionRole);
     m_checkButton->setObjectName(QStringLiteral("controllerTestCheck"));
     connect(m_checkButton, &QPushButton::clicked, this, [this]() { startCheck(); });
@@ -398,10 +326,9 @@ ControllerTestDialog::ControllerTestDialog(Doc *doc, QWidget *parent)
     copyBtn->setObjectName(QStringLiteral("controllerTestCopy"));
     QPushButton *saveBtn = bb->addButton(tr("Save\342\200\246"), QDialogButtonBox::ActionRole);
     saveBtn->setObjectName(QStringLiteral("controllerTestSave"));
-    connect(clearBtn, &QPushButton::clicked, this, &ControllerTestDialog::clear);
-    connect(copyBtn, &QPushButton::clicked, this, &ControllerTestDialog::copyLog);
-    connect(saveBtn, &QPushButton::clicked, this, &ControllerTestDialog::saveLog);
-    connect(bb, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    connect(clearBtn, &QPushButton::clicked, this, &ControllerTestPanel::clear);
+    connect(copyBtn, &QPushButton::clicked, this, &ControllerTestPanel::copyLog);
+    connect(saveBtn, &QPushButton::clicked, this, &ControllerTestPanel::saveLog);
     vl->addWidget(bb);
 
     /* Every plugin that can report raw input does, for as long as this is
@@ -424,12 +351,12 @@ ControllerTestDialog::ControllerTestDialog(Doc *doc, QWidget *parent)
         }
     }
     connect(m_doc->programmer()->controllerKeepAlive(), &ControllerKeepAlive::heldChanged,
-            this, &ControllerTestDialog::refreshStatus);
+            this, &ControllerTestPanel::refreshStatus);
     refreshStatus();
     refreshSticks();
 }
 
-ControllerTestDialog::~ControllerTestDialog()
+ControllerTestPanel::~ControllerTestPanel()
 {
     if (!m_padRun.isNull())
         m_padRun->setTesting(false);
@@ -438,7 +365,7 @@ ControllerTestDialog::~ControllerTestDialog()
             plugin->setInputDiagnostics(false);
 }
 
-void ControllerTestDialog::slotInputDiagnostic(quint32 input, const QString &device,
+void ControllerTestPanel::slotInputDiagnostic(quint32 input, const QString &device,
                                                const QString &connection, const QString &element,
                                                int raw, int channel, int value)
 {
@@ -454,7 +381,7 @@ void ControllerTestDialog::slotInputDiagnostic(quint32 input, const QString &dev
     }
 }
 
-void ControllerTestDialog::refreshStatus()
+void ControllerTestPanel::refreshStatus()
 {
     // The controllers, and how each is connected and read.
     QStringList devices;
@@ -520,7 +447,7 @@ void ControllerTestDialog::refreshStatus()
     refreshPicker();
 }
 
-QString ControllerTestDialog::mapsTo(QLCIOPlugin *plugin, quint32 input, int channel) const
+QString ControllerTestPanel::mapsTo(QLCIOPlugin *plugin, quint32 input, int channel) const
 {
     if (channel < 0)
         return tr("nothing \342\200\224 not in the controller's layout");
@@ -555,7 +482,7 @@ QString ControllerTestDialog::mapsTo(QLCIOPlugin *plugin, quint32 input, int cha
     return parts.join(QStringLiteral(" \u00B7 "));
 }
 
-void ControllerTestDialog::addInput(QLCIOPlugin *plugin, quint32 input, const QString &device,
+void ControllerTestPanel::addInput(QLCIOPlugin *plugin, quint32 input, const QString &device,
                                     const QString &connection, const QString &element, int raw,
                                     int channel, int value)
 {
@@ -603,7 +530,7 @@ void ControllerTestDialog::addInput(QLCIOPlugin *plugin, quint32 input, const QS
                     .arg(value >= 0 ? QString::number(value) : QStringLiteral("-"));
 }
 
-QString ControllerTestDialog::elementText(QLCIOPlugin *plugin, quint32 input, const QString &element,
+QString ControllerTestPanel::elementText(QLCIOPlugin *plugin, quint32 input, const QString &element,
                                           int channel) const
 {
     /* The element as the system names it ("buttonA"), and as the pad in
@@ -621,12 +548,12 @@ QString ControllerTestDialog::elementText(QLCIOPlugin *plugin, quint32 input, co
     return QStringLiteral("%1 \u00B7 %2").arg(element, own);
 }
 
-int ControllerTestDialog::rowCount() const
+int ControllerTestPanel::rowCount() const
 {
     return m_tree->topLevelItemCount();
 }
 
-QString ControllerTestDialog::logText() const
+QString ControllerTestPanel::logText() const
 {
     QString out;
     QTextStream ts(&out);
@@ -670,7 +597,7 @@ QString ControllerTestDialog::logText() const
     return out;
 }
 
-void ControllerTestDialog::clear()
+void ControllerTestPanel::clear()
 {
     m_tree->clear();
     m_rows.clear();
@@ -678,12 +605,12 @@ void ControllerTestDialog::clear()
     m_checkReports.clear();
 }
 
-void ControllerTestDialog::copyLog()
+void ControllerTestPanel::copyLog()
 {
     QApplication::clipboard()->setText(logText());
 }
 
-void ControllerTestDialog::saveLog()
+void ControllerTestPanel::saveLog()
 {
     const QString suggested = QDir(QStandardPaths::writableLocation(QStandardPaths::DesktopLocation))
         .filePath(QStringLiteral("controller-test-%1.txt")
@@ -706,7 +633,7 @@ void ControllerTestDialog::saveLog()
  * Sticks
  *****************************************************************************/
 
-void ControllerTestDialog::refreshSticks()
+void ControllerTestPanel::refreshSticks()
 {
     int row = 0;
     for (const QPointer<QLCIOPlugin> &plugin : std::as_const(m_plugins))
@@ -761,12 +688,12 @@ void ControllerTestDialog::refreshSticks()
     m_sticks->setVisible(row > 0);
 }
 
-int ControllerTestDialog::stickRowCount() const
+int ControllerTestPanel::stickRowCount() const
 {
     return m_sticks->topLevelItemCount();
 }
 
-int ControllerTestDialog::centreSticks()
+int ControllerTestPanel::centreSticks()
 {
     int asked = 0;
     QStringList names;
@@ -796,7 +723,7 @@ int ControllerTestDialog::centreSticks()
     return asked;
 }
 
-void ControllerTestDialog::slotSticksCentred(quint32 input, int held)
+void ControllerTestPanel::slotSticksCentred(quint32 input, int held)
 {
     QLCIOPlugin *plugin = qobject_cast<QLCIOPlugin *>(sender());
     const QString name = InputDeviceNotices::controllerName(plugin, input);
@@ -812,7 +739,7 @@ void ControllerTestDialog::slotSticksCentred(quint32 input, int held)
  * Check Mapping
  *****************************************************************************/
 
-QList<ControllerTestDialog::Controller> ControllerTestDialog::controllers() const
+QList<ControllerTestPanel::Controller> ControllerTestPanel::controllers() const
 {
     QList<Controller> out;
     for (const QPointer<QLCIOPlugin> &plugin : std::as_const(m_plugins))
@@ -822,16 +749,16 @@ QList<ControllerTestDialog::Controller> ControllerTestDialog::controllers() cons
         const QStringList inputs = plugin->inputs();
         for (int i = 0; i < inputs.size(); ++i)
         {
-            const QString info = plugin->inputConnectionInfo(quint32(i));
-            if (info.isEmpty())
+            if (!isController(plugin.data(), quint32(i)))
                 continue;
+            const QString info = plugin->inputConnectionInfo(quint32(i));
             out.append({ plugin, quint32(i), inputs.at(i).trimmed(), info });
         }
     }
     return out;
 }
 
-bool ControllerTestDialog::startCheck(const QString &pluginName, const QString &device)
+bool ControllerTestPanel::startCheck(const QString &pluginName, const QString &device)
 {
     const QList<Controller> list = controllers();
     if (list.isEmpty())
@@ -859,7 +786,7 @@ bool ControllerTestDialog::startCheck(const QString &pluginName, const QString &
     return true;
 }
 
-void ControllerTestDialog::beginCheck(int index)
+void ControllerTestPanel::beginCheck(int index)
 {
     archiveCheck();
     if (index < 0 || index >= m_picker.size())
@@ -886,14 +813,14 @@ void ControllerTestDialog::beginCheck(int index)
     refreshCheck();
 }
 
-void ControllerTestDialog::archiveCheck()
+void ControllerTestPanel::archiveCheck()
 {
     if (m_check && !m_checkArchived)
         m_checkReports << checkReport();
     m_checkArchived = true;
 }
 
-QString ControllerTestDialog::checkReport() const
+QString ControllerTestPanel::checkReport() const
 {
     if (!m_check)
         return QString();
@@ -905,7 +832,7 @@ QString ControllerTestDialog::checkReport() const
              m_check->report());
 }
 
-void ControllerTestDialog::refreshCheck()
+void ControllerTestPanel::refreshCheck()
 {
     if (!m_check)
         return;
@@ -955,7 +882,7 @@ void ControllerTestDialog::refreshCheck()
     m_checkList->scrollToItem(m_checkList->item(cur));
 }
 
-void ControllerTestDialog::feedCheck(QLCIOPlugin *plugin, quint32 input, int channel, int value)
+void ControllerTestPanel::feedCheck(QLCIOPlugin *plugin, quint32 input, int channel, int value)
 {
     if (!m_check || m_check->finished() || channel < 0 || value < 0
         || plugin != m_checkController.plugin.data() || input != m_checkController.input)
@@ -971,7 +898,7 @@ void ControllerTestDialog::feedCheck(QLCIOPlugin *plugin, quint32 input, int cha
  * The picture
  *****************************************************************************/
 
-int ControllerTestDialog::pickerIndex(const QString &pluginName, const QString &device) const
+int ControllerTestPanel::pickerIndex(const QString &pluginName, const QString &device) const
 {
     for (int i = 0; i < m_picker.size(); ++i)
     {
@@ -985,7 +912,7 @@ int ControllerTestDialog::pickerIndex(const QString &pluginName, const QString &
     return -1;
 }
 
-void ControllerTestDialog::refreshPicker()
+void ControllerTestPanel::refreshPicker()
 {
     const QList<Controller> list = controllers();
     bool same = list.size() == m_picker.size();
@@ -1005,7 +932,6 @@ void ControllerTestDialog::refreshPicker()
         for (const Controller &c : list)
             m_device->addItem(pickerText(c));
     }
-    m_pickerRow->setVisible(list.size() > 1);
     // The one shown stays shown (marks and all) while it is connected.
     const int kept = m_shown.plugin.isNull() ? -1
                                              : pickerIndex(m_shown.plugin->name(), m_shown.name);
@@ -1019,7 +945,7 @@ void ControllerTestDialog::refreshPicker()
         pick(list.isEmpty() ? -1 : 0);
 }
 
-bool ControllerTestDialog::showController(const QString &pluginName, const QString &device)
+bool ControllerTestPanel::showController(const QString &pluginName, const QString &device)
 {
     refreshPicker();
     const int index = pickerIndex(pluginName, device);
@@ -1029,17 +955,38 @@ bool ControllerTestDialog::showController(const QString &pluginName, const QStri
             m_lastRead->setText(tr("%1 is not connected. Switch it on or plug it in.").arg(device.trimmed()));
         return false;
     }
-    m_device->setCurrentIndex(index);
-    if (m_shown.name != m_picker.at(index).name || m_shown.plugin != m_picker.at(index).plugin)
-        pick(index);
-    // A walk under way follows: one picker for both.
-    if (m_checkPanel->isVisible() && m_check && !m_check->finished()
-        && m_checkController.name != m_shown.name)
-        beginCheck(index);
+    showIndex(index);
     return true;
 }
 
-void ControllerTestDialog::pick(int index)
+bool ControllerTestPanel::showInput(const QString &pluginName, quint32 input)
+{
+    refreshPicker();
+    for (int i = 0; i < m_picker.size(); ++i)
+    {
+        const Controller &c = m_picker.at(i);
+        if (!c.plugin.isNull() && c.plugin->name() == pluginName && c.input == input)
+        {
+            showIndex(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+void ControllerTestPanel::showIndex(int index)
+{
+    m_device->setCurrentIndex(index);
+    if (m_shown.name != m_picker.at(index).name || m_shown.plugin != m_picker.at(index).plugin
+        || m_shown.input != m_picker.at(index).input)
+        pick(index);
+    // A walk under way follows: one picker for both.
+    if (m_checkPanel->isVisible() && m_check && !m_check->finished()
+        && (m_checkController.name != m_shown.name || m_checkController.input != m_shown.input))
+        beginCheck(index);
+}
+
+void ControllerTestPanel::pick(int index)
 {
     m_shown = index >= 0 && index < m_picker.size() ? m_picker.at(index) : Controller();
     loadControls();
@@ -1048,7 +995,7 @@ void ControllerTestDialog::pick(int index)
     resetPicture();
 }
 
-void ControllerTestDialog::loadControls()
+void ControllerTestPanel::loadControls()
 {
     /* Its controls, by role, as Focus mode finds them: a control its
        profile does not have is greyed. HID channels are the axes, then the
@@ -1071,10 +1018,10 @@ void ControllerTestDialog::loadControls()
     }
     m_picture->setControls(controls);
     m_picture->setFamily(family);
-    refreshJobs();
+    refreshIdentity();
 }
 
-QString ControllerTestDialog::pickerText(const Controller &c) const
+QString ControllerTestPanel::pickerText(const Controller &c) const
 {
     /* Two of one model differ in their address or port only: say it, so
        the one picked is the one in hand (press a control: it lights). */
@@ -1085,7 +1032,7 @@ QString ControllerTestDialog::pickerText(const Controller &c) const
                                               ControllerJobs::describe(identity));
 }
 
-QStringList ControllerTestDialog::pickerTexts() const
+QStringList ControllerTestPanel::pickerTexts() const
 {
     QStringList out;
     for (int i = 0; i < m_device->count(); ++i)
@@ -1093,33 +1040,14 @@ QStringList ControllerTestDialog::pickerTexts() const
     return out;
 }
 
-QCheckBox *ControllerTestDialog::jobSwitch(int job) const
-{
-    return m_jobSwitches.value(job);
-}
-
-void ControllerTestDialog::refreshJobs()
+void ControllerTestPanel::refreshIdentity()
 {
     m_shownIdentity = m_shown.plugin.isNull() ? QString()
                                               : ControllerJobs::identityOf(m_shown.plugin.data(),
                                                                            m_shown.input);
-    m_jobsRow->setVisible(!m_shownIdentity.isEmpty());
-    if (m_shownIdentity.isEmpty())
-        return;
-    const ControllerJobs::Jobs jobs = m_doc->programmer()->controllerJobs()->jobsOf(m_shownIdentity);
-    for (auto it = m_jobSwitches.constBegin(); it != m_jobSwitches.constEnd(); ++it)
-    {
-        const QSignalBlocker block(it.value());
-        it.value()->setChecked(jobs.testFlag(ControllerJobs::Job(it.key())));
-    }
-    m_jobsKnownAs->setText(tr("Known as: %1").arg(ControllerJobs::describe(m_shownIdentity)));
-    m_jobsKnownAs->setToolTip(ControllerJobs::isNameOnly(m_shownIdentity)
-        ? tr("This controller sends no Bluetooth address and its plugin gives no port: another "
-             "of its model shares these jobs.")
-        : tr("How this controller is told from another of its model. Its jobs follow it."));
 }
 
-void ControllerTestDialog::resetPicture()
+void ControllerTestPanel::resetPicture()
 {
     m_picture->clearSeen();
     m_lastReadAt = 0;
@@ -1128,7 +1056,7 @@ void ControllerTestDialog::resetPicture()
                         : tr("Press any control on %1.").arg(pickerText(m_shown)));
 }
 
-void ControllerTestDialog::feedPicture(QLCIOPlugin *plugin, quint32 input, const QString &element,
+void ControllerTestPanel::feedPicture(QLCIOPlugin *plugin, quint32 input, const QString &element,
                                        int channel, int value)
 {
     if (m_shown.plugin.isNull() || plugin != m_shown.plugin.data() || input != m_shown.input)

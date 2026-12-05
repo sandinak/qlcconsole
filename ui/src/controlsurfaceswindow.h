@@ -23,6 +23,7 @@
 #include "qlcui_export.h"
 
 class ControlSurfaceBoards;
+class ControllerTestPanel;
 class ControlSurfacesPanel;
 class ControlMapPanel;
 class DeskSetupPanel;
@@ -47,7 +48,10 @@ class Doc;
  * each control), Board Options (the PMJ, boards without feedback, controller
  * setup, the devices waiting for a set-up), Desk Roles (GO, Back, STOP,
  * Grand Master) and Hazards (this computer's Hazard hold, arm and kill
- * keys). It replaces Desk Set-Up. Connections ▸ Devices keeps the devices:
+ * keys). The Boards tab lists the game controllers too, after the boards:
+ * each one's jobs and its test (it replaces the Controller Test window, from
+ * Settings ▸ Advanced and Connections). It replaces Desk Set-Up.
+ * Connections ▸ Devices keeps the devices:
  * HID and MIDI info and the universe or port a board is patched to. Not
  * modal: the Run tab stays usable. One per window. The spotters are the
  * show's, in File ▸ Show Settings ▸ Hazards.
@@ -82,6 +86,15 @@ public:
     static ControlSurfacesWindow *openControlMap(Doc *doc, QWidget *parent, const QString &key);
     /** As open(), with the board of @p universe picked on the Boards tab. */
     static ControlSurfacesWindow *openBoard(Doc *doc, QWidget *parent, quint32 universe);
+    /** As open(), with the game controller @p device of @p plugin (the
+     *  first connected when empty) picked on the Boards tab and its test
+     *  started. The window either way; its test is controllerTest(), null
+     *  when no such controller is connected. */
+    static ControlSurfacesWindow *openController(Doc *doc, QWidget *parent,
+                                                 const QString &plugin = QString(),
+                                                 const QString &device = QString());
+    /** The game controller test on the Boards tab, or null. */
+    ControllerTestPanel *controllerTest() const;
 
 protected:
     void hideEvent(QHideEvent *event) override;

@@ -1,6 +1,6 @@
 /*
   Q Light Controller Plus
-  controllertestdialog.h
+  controllertestpanel.h
 
   Licensed under the Apache License, Version 2.0 (the "License");
   you may not use this file except in compliance with the License.
@@ -15,10 +15,10 @@
   limitations under the License.
 */
 
-#ifndef CONTROLLERTESTDIALOG_H
-#define CONTROLLERTESTDIALOG_H
+#ifndef CONTROLLERTESTPANEL_H
+#define CONTROLLERTESTPANEL_H
 
-#include <QDialog>
+#include <QWidget>
 #include <QPointer>
 #include <QHash>
 #include <QList>
@@ -36,7 +36,6 @@ class QTimer;
 class QLabel;
 class QComboBox;
 class QListWidget;
-class QCheckBox;
 class Doc;
 
 /** @addtogroup ui UI
@@ -51,27 +50,37 @@ class Doc;
  * what is needed to check (or fix) a controller's mapping without the
  * controller in hand.
  *
- * Above the list, a picture of the controller shown (one picked from those
- * connected) lights each control while it is held, fills each trigger as
- * far as it is pulled and shows where each stick is, marks every control
- * that has answered, and names the last input read as the role it was read
- * as ("Button 3 → X"), so a control read as the wrong one shows at
- * once. It only reads: nothing it shows reaches the show.
+ * Above the list, a picture of the controller shown lights each control
+ * while it is held, fills each trigger as far as it is pulled and shows
+ * where each stick is, marks every control that has answered, and names the
+ * last input read as the role it was read as ("Button 3 → X"), so a control
+ * read as the wrong one shows at once. It only reads: nothing it shows
+ * reaches the show.
+ *
+ * It is a page of File ▸ Control Surfaces… (board Q417 A): the controller's
+ * row on the Boards tab shows its jobs and Test This Controller, which puts
+ * this under them (ControlSurfaceBoards::startTest()); leaving the row, the
+ * tab or the window ends it. While it exists the pad is being tested
+ * (PadRun::setTesting(): the runner is disarmed, as the Controller Test
+ * window did) and the plugins report raw input.
  *
  * It reads through QLCIOPlugin's diagnostics (setInputDiagnostics()), from
- * every controller a plugin can see, patched or not. One window at a time.
+ * every controller a plugin can see, patched or not. One at a time.
  */
-class ControllerTestDialog final : public QDialog
+class ControllerTestPanel final : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit ControllerTestDialog(Doc *doc, QWidget *parent = nullptr);
-    ~ControllerTestDialog() override;
+    explicit ControllerTestPanel(Doc *doc, QWidget *parent = nullptr);
+    ~ControllerTestPanel() override;
 
-    /** Show the window, made if need be, and bring it to the front. */
-    static ControllerTestDialog *open(Doc *doc, QWidget *parent);
-    static ControllerTestDialog *instance() { return s_instance.data(); }
+    /** The test shown now (in File ▸ Control Surfaces…), or null. */
+    static ControllerTestPanel *instance() { return s_instance.data(); }
+
+    /** A game controller as this test (and the Boards tab) knows one: an
+     *  input line its plugin says how it is connected (inputConnectionInfo()). */
+    static bool isController(QLCIOPlugin *plugin, quint32 input);
 
     /** The log, as Copy and Save give it. */
     QString logText() const;
@@ -97,16 +106,17 @@ public:
      *  controller when empty) of @p pluginName on the picture. False when
      *  no such controller is connected. */
     bool showController(const QString &pluginName = QString(), const QString &device = QString());
+    /** Show input line @p input of @p pluginName on the picture (two
+     *  controllers of one name told apart). False when it is not connected. */
+    bool showInput(const QString &pluginName, quint32 input);
     /** The controller the picture shows (its name); empty when none. */
     QString shownController() const { return m_shown.name; }
     /** The picture, for tests. */
     FocusControlMap *picture() const { return m_picture; }
 
-    /** The identity of the controller shown (ControllerJobs): whose jobs
-     *  the switches set; empty when none is shown. */
+    /** The identity of the controller shown (ControllerJobs); empty when
+     *  none is shown. Its jobs are on its row of the Boards tab. */
     QString shownIdentity() const { return m_shownIdentity; }
-    /** The switch of @p job (a ControllerJobs::Job), for tests. */
-    QCheckBox *jobSwitch(int job) const;
     /** The picker's text for each controller (its identity beside its
      *  name, so two of a model read apart), for tests. */
     QStringList pickerTexts() const;
@@ -143,6 +153,8 @@ private:
     /** The picker: the controllers connected, the shown one kept. */
     void refreshPicker();
     int pickerIndex(const QString &pluginName, const QString &device) const;
+    /** Show m_picker's @p index (a walk under way follows). */
+    void showIndex(int index);
     /** Show m_picker's @p index on the picture (its controls, its family). */
     void pick(int index);
     /** The shown controller's controls (by role) and family, on the picture. */
@@ -157,8 +169,8 @@ private:
     void feedCheck(QLCIOPlugin *plugin, quint32 input, int channel, int value);
     QString checkReport() const;
 
-    /** The jobs row: the shown controller's identity and its jobs. */
-    void refreshJobs();
+    /** The identity of the controller shown, kept with it. */
+    void refreshIdentity();
     /** What the picker says for @p c: its model and how it is told apart. */
     QString pickerText(const Controller &c) const;
 
@@ -182,8 +194,7 @@ private:
     FocusControlMap *m_actions;       ///< never shown: what a control does in Focus mode
 
     // The picture
-    QWidget *m_pickerRow;
-    QComboBox *m_device;              ///< which controller: the picture's and the walk's
+    QComboBox *m_device;              ///< which controller: the picture's and the walk's (never shown: the Boards tab's row picks)
     FocusControlMap *m_picture;
     QLabel *m_lastRead;
     QPushButton *m_resetButton;
@@ -194,10 +205,6 @@ private:
     QHash<QString, QString> m_connections;   ///< device -> how it is connected
     QStringList m_events;             ///< in order, for the log
 
-    // Its jobs, on this computer (docs/design/CONTROLLER_JOBS.md)
-    QWidget *m_jobsRow;
-    QLabel *m_jobsKnownAs;
-    QHash<int, QCheckBox *> m_jobSwitches;
     QString m_shownIdentity;
 
     // Check Mapping
@@ -214,7 +221,7 @@ private:
     bool m_checkArchived = true;
     QStringList m_checkReports;       ///< finished walks, for the log
 
-    static QPointer<ControllerTestDialog> s_instance;
+    static QPointer<ControllerTestPanel> s_instance;
 };
 
 /** @} */

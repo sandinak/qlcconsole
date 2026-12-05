@@ -58,7 +58,7 @@
 #include "controlsurfacespanel.h"
 #include "surfaceautopatch.h"
 #include "surfacesetup.h"
-#include "controllertestdialog.h"
+#include "controlsurfaceswindow.h"
 #include "shrinkablebar.h"
 #include "connectioneditor.h"
 #include "networkroute.h"
@@ -3231,13 +3231,13 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         if (hasAny == false)
             any = menu.addAction(tr("Also Take Any Game Controller (last)"));
         menu.addSeparator();
-        QAction *testPad = menu.addAction(tr("Test Controller and Jobs\u2026"));
-        testPad->setToolTip(tr("Open the Controller Test on this controller: a picture of it "
-                               "lights each control as you press it, and its jobs on this "
-                               "computer (Run cues, Follow spot, Focus) are set there"));
-        QAction *checkMap = menu.addAction(tr("Check Mapping\u2026"));
-        checkMap->setToolTip(tr("Open the Controller Test and walk this controller through every "
-                                "control, to check each is read as the control it is"));
+        /* What the controller does (its jobs, its test, Check Mapping) is
+           set in File ▸ Control Surfaces… (board Q417 A); the patch stays here. */
+        QAction *setUp = menu.addAction(tr("Set Up in Control Surfaces\u2026"));
+        setUp->setObjectName(QStringLiteral("connControllerSetUp"));
+        setUp->setToolTip(tr("Open File \u25B8 Control Surfaces\u2026 on this controller: its jobs on this "
+                             "computer (Run cues, Follow spot, Focus), a live picture of it, its sticks "
+                             "and Check Mapping"));
         menu.addSeparator();
         QAction *remove = menu.addAction(tr("Remove from Universe %1").arg(uni + 1));
         appendUniversalMenuActions(menu, item, collapseAll, expandAll, addUniv, delUniv);
@@ -3245,18 +3245,11 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         if (handleUniversalMenuAction(chosen, item, collapseAll, expandAll, addUniv, delUniv))
             return;
         bool changed = false;
-        if (chosen != NULL && chosen == testPad)
+        if (chosen != NULL && chosen == setUp)
         {
-            ControllerTestDialog::open(m_doc, this)->showController(
-                item->data(COL_NAME, ROLE_PLUGIN).toString(),
-                item->data(COL_NAME, ROLE_ADDRESS).toString());
-            return;
-        }
-        if (chosen != NULL && chosen == checkMap)
-        {
-            ControllerTestDialog::open(m_doc, this)->startCheck(
-                item->data(COL_NAME, ROLE_PLUGIN).toString(),
-                item->data(COL_NAME, ROLE_ADDRESS).toString());
+            ControlSurfacesWindow::openController(m_doc, this,
+                                                  item->data(COL_NAME, ROLE_PLUGIN).toString(),
+                                                  item->data(COL_NAME, ROLE_ADDRESS).toString());
             return;
         }
         if (chosen == up)

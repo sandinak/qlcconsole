@@ -28,7 +28,7 @@ add_library(${module_name}
     addrgbpanel.cpp addrgbpanel.h addrgbpanel.ui
     app.cpp app.h
     appsettings.cpp appsettings.h
-    controllertestdialog.cpp controllertestdialog.h
+    controllertestpanel.cpp controllertestpanel.h
     mappingcheck.cpp mappingcheck.h
     apputil.cpp apputil.h
     windowspace.cpp windowspace.h

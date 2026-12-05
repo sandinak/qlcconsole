@@ -15,6 +15,7 @@
   limitations under the License.
 */
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QGridLayout>
 #include <QSignalBlocker>
@@ -31,6 +32,9 @@
 #include "controlsurfaceboards.h"
 #include "flowlayout.h"
 #include "controlsurfacespanel.h"
+#include "controllertestpanel.h"
+#include "controllerjobs.h"
+#include "programmercontroller.h"
 #include "doc.h"
 #include "inputoutputmap.h"
 #include "inputpatch.h"
@@ -54,6 +58,21 @@ QString shortNameOf(const QString &profile, const QString &fallback)
 {
     const SurfaceLayout l = SurfaceLayout::forProfile(profile);
     return l.isValid() ? l.shortName() : fallback;
+}
+
+ControllerJobs *jobsOf(Doc *doc)
+{
+    return doc->programmer() != nullptr ? doc->programmer()->controllerJobs() : nullptr;
+}
+
+/* What a row is kept by across a refresh: a board by its device, a game
+   controller by its plugin, line and identity (two of one model share a
+   name). */
+QString keyOf(const ControlSurfaceBoards::Board &b)
+{
+    if (!b.pad)
+        return b.device;
+    return QStringLiteral("pad:%1:%2:%3").arg(b.plugin).arg(b.line).arg(b.identity);
 }
 }
 
@@ -148,6 +167,55 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
         b.status = b.declined ? tr("Connected, Never Set Up by Itself") : tr("Connected, Not Set Up");
         out << b;
     }
+    /* Game controllers (board Q417 A): each one connected, as the
+       controller test finds them, then each one this computer keeps jobs
+       for that is not here. */
+    QStringList here;
+    if (doc->ioPluginCache() != nullptr)
+    {
+        for (QLCIOPlugin *plugin : doc->ioPluginCache()->plugins())
+        {
+            if (plugin == nullptr || (plugin->capabilities() & QLCIOPlugin::Input) == 0)
+                continue;
+            const QStringList lines = plugin->inputs();
+            for (int l = 0; l < lines.size(); ++l)
+            {
+                if (!ControllerTestPanel::isController(plugin, quint32(l)))
+                    continue;
+                Board b;
+                b.pad = true;
+                b.plugged = true;
+                b.line = quint32(l);
+                b.device = lines.at(l).trimmed();
+                b.plugin = plugin->name();
+                b.identity = ControllerJobs::identityOf(plugin, quint32(l));
+                b.name = ControllerJobs::shortName(b.device, b.identity);
+                b.status = tr("Game Controller, Connected");
+                here << b.identity;
+                out << b;
+            }
+        }
+    }
+    if (ControllerJobs *jobs = jobsOf(doc))
+    {
+        for (const QString &id : jobs->saved())
+        {
+            if (here.contains(id) || id.startsWith(QLatin1String("midi:")))
+                continue;
+            Board b;
+            b.pad = true;
+            b.plugged = false;
+            b.identity = id;
+            // "name:<plugin>:<its name>": the name; else the address or port says which.
+            const QString named = id.startsWith(QLatin1String("name:")) ? id.section(QLatin1Char(':'), 2)
+                                                                       : tr("Game Controller");
+            b.device = id;
+            b.plugin = id.startsWith(QLatin1String("mac:")) ? QString() : id.section(QLatin1Char(':'), 1, 1);
+            b.name = ControllerJobs::shortName(named, id);
+            b.status = tr("Game Controller, Not Connected");
+            out << b;
+        }
+    }
     return out;
 }
 
@@ -161,12 +229,14 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     outer->setContentsMargins(0, 6, 0, 0);
     QLabel *intro = new QLabel(tr("The control surfaces this computer has found, plugged in or not. Pick a "
                                   "board: its layout, what each control does, its lamps and log are on the "
-                                  "right, as the footer's Surfaces chip shows them."), this);
+                                  "right, as the footer's Surfaces chip shows them. Game controllers come "
+                                  "after the boards: their jobs, and a live test of every control."), this);
     intro->setObjectName(QStringLiteral("controlSurfaceBoardsIntro"));
     intro->setWordWrap(true);
     outer->addWidget(intro);
-    m_empty = new QLabel(tr("No control surface found yet. Plug one in: a board this computer knows is "
-                            "listed here, and offered a set-up."), this);
+    m_empty = new QLabel(tr("No control surface or game controller found yet. Plug one in or switch it "
+                            "on: a board this computer knows is listed here and offered a set-up; a game "
+                            "controller is listed with its jobs."), this);
     m_empty->setObjectName(QStringLiteral("controlSurfaceBoardsEmpty"));
     m_empty->setWordWrap(true);
     outer->addWidget(m_empty);
@@ -186,6 +256,13 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     m_stack = new QStackedWidget(m_body);
     m_stack->setObjectName(QStringLiteral("controlSurfaceBoardPages"));
     right->addWidget(m_stack, 0);
+    // A game controller's test, under its page while it is on.
+    m_testBox = new QWidget(m_body);
+    m_testBox->setObjectName(QStringLiteral("controlSurfaceControllerTestBox"));
+    QVBoxLayout *testLay = new QVBoxLayout(m_testBox);
+    testLay->setContentsMargins(0, 0, 0, 0);
+    m_testBox->hide();
+    right->addWidget(m_testBox, 1);
     cols->addLayout(right, 1);
     outer->addWidget(m_body, 100);
     outer->addStretch(1);      // with no board, the two lines stay together at the top
@@ -210,6 +287,11 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     connect(iom, &InputOutputMap::universeAdded, this, queue);
     connect(iom, &InputOutputMap::universeRemoved, this, queue);
     connect(m_doc, &Doc::loaded, this, queue);
+    // A game controller switched on or off: the plugin says its lines changed.
+    if (m_doc->ioPluginCache() != nullptr)
+        connect(m_doc->ioPluginCache(), &IOPluginCache::pluginConfigurationChanged, this, queue);
+    if (ControllerJobs *jobs = jobsOf(m_doc))
+        connect(jobs, &ControllerJobs::jobsChanged, this, &ControlSurfaceBoards::refreshJobs);
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
     {
         connect(ss, &SurfaceSetup::dawWarningChanged, this, queue);
@@ -231,7 +313,7 @@ int ControlSurfaceBoards::currentRow() const
 bool ControlSurfaceBoards::selectUniverse(quint32 universe)
 {
     for (int i = 0; i < m_rows.size(); ++i)
-        if (m_rows.at(i).board.universe == universe)
+        if (!m_rows.at(i).board.pad && m_rows.at(i).board.universe == universe)
         {
             m_list->setCurrentRow(i);
             return true;
@@ -249,6 +331,9 @@ void ControlSurfaceBoards::setDetail(QWidget *detail)
 void ControlSurfaceBoards::announce()
 {
     const int row = m_list->currentRow();
+    // The test is of the row it started on: another row ends it.
+    if (m_test != nullptr && (row < 0 || row >= m_rows.size() || keyOf(m_rows.at(row).board) != m_testKey))
+        stopTest();
     if (row < 0 || row >= m_rows.size())
     {
         if (m_detail != nullptr)
@@ -257,7 +342,184 @@ void ControlSurfaceBoards::announce()
         return;
     }
     const Board &b = m_rows.at(row).board;
+    if (b.pad)
+    {
+        emit controllerSelected(b.plugged);
+        return;
+    }
     emit boardSelected(b.universe, b.plugged);
+}
+
+bool ControlSurfaceBoards::selectController(const QString &plugin, const QString &device)
+{
+    for (int i = 0; i < m_rows.size(); ++i)
+    {
+        const Board &b = m_rows.at(i).board;
+        if (b.pad && b.plugged && (plugin.isEmpty() || b.plugin == plugin)
+            && (device.isEmpty() || b.device == device.trimmed()))
+        {
+            m_list->setCurrentRow(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+QCheckBox *ControlSurfaceBoards::jobSwitch(int row, int job) const
+{
+    return row >= 0 && row < m_rows.size() ? m_rows.at(row).jobs.value(job) : nullptr;
+}
+
+void ControlSurfaceBoards::buildPadPage(Row &r)
+{
+    const Board &b = r.board;
+    QGridLayout *grid = new QGridLayout(r.page);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setColumnStretch(1, 1);
+    r.name = new QLabel(QStringLiteral("<b>%1</b>").arg(b.name.toHtmlEscaped()), r.page);
+    r.name->setObjectName(QStringLiteral("controlSurfaceBoardName"));
+    r.name->setToolTip(b.plugged ? b.device : ControllerJobs::describe(b.identity));
+    r.status = new QLabel(b.status, r.page);
+    r.status->setObjectName(QStringLiteral("controlSurfaceBoardStatus"));
+    r.status->setWordWrap(true);
+    grid->addWidget(r.name, 0, 0);
+    grid->addWidget(r.status, 0, 1);
+
+    /* Its jobs on this computer (docs/design/CONTROLLER_JOBS.md): what it
+       is for, saved at once with this computer, not the show. */
+    QLabel *jobsWord = new QLabel(tr("Jobs:"), r.page);
+    QWidget *jobsRow = new QWidget(r.page);
+    jobsRow->setObjectName(QStringLiteral("controlSurfaceControllerJobs"));
+    jobsRow->setToolTip(tr("What this controller is for, on this computer (not saved with the "
+                           "show). The emergency stop (both bumpers and both triggers) works "
+                           "on every controller, whatever its jobs."));
+    FlowLayout *jobsLay = new FlowLayout(jobsRow, 0, 12, 4);
+    ControllerJobs *store = jobsOf(m_doc);
+    for (const ControllerJobs::Job job : ControllerJobs::jobs())
+    {
+        QCheckBox *box = new QCheckBox(ControllerJobs::jobName(job), jobsRow);
+        box->setObjectName(QStringLiteral("controlSurfaceControllerJob_%1").arg(ControllerJobs::jobKey(job)));
+        switch (job)
+        {
+            case ControllerJobs::RunCues:
+                box->setToolTip(tr("Arm and run cues from this controller. One controller runs "
+                                   "cues at a time: the first to arm, until it disarms."));
+                break;
+            case ControllerJobs::FollowSpot:
+                box->setToolTip(tr("This controller's sticks steer the follow spot."));
+                break;
+            default:
+                box->setToolTip(tr("This controller works venue focus, Focus mode and Focus "
+                                   "this cue."));
+                break;
+        }
+        box->setEnabled(store != nullptr && !b.identity.isEmpty());
+        jobsLay->addWidget(box);
+        r.jobs.insert(int(job), box);
+        const QString identity = b.identity;
+        connect(box, &QCheckBox::toggled, this, [this, identity, job](bool on) {
+            if (ControllerJobs *jobs = jobsOf(m_doc))
+                jobs->setJob(identity, job, on);
+        });
+    }
+    jobsWord->setBuddy(r.jobs.value(int(ControllerJobs::RunCues)));
+    grid->addWidget(jobsWord, 1, 0);
+    grid->addWidget(jobsRow, 1, 1);
+
+    r.knownAs = new QLabel(r.page);
+    r.knownAs->setObjectName(QStringLiteral("controlSurfaceControllerKnownAs"));
+    r.knownAs->setWordWrap(true);
+    r.knownAs->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    r.knownAs->setText(tr("Known as: %1").arg(ControllerJobs::describe(b.identity)));
+    r.knownAs->setToolTip(ControllerJobs::isNameOnly(b.identity)
+        ? tr("This controller sends no Bluetooth address and its plugin gives no port: another "
+             "of its model shares these jobs.")
+        : tr("How this controller is told from another of its model. Its jobs follow it."));
+    grid->addWidget(r.knownAs, 2, 0, 1, 2);
+
+    if (!b.plugged)
+    {
+        QLabel *away = new QLabel(tr("Not connected. Its jobs are kept on this computer and are its "
+                                     "own again when it is switched on or plugged in."), r.page);
+        away->setObjectName(QStringLiteral("controlSurfaceControllerAway"));
+        away->setWordWrap(true);
+        grid->addWidget(away, 3, 0, 1, 2);
+        return;
+    }
+    /* The test takes the pad (the runner disarms, as the Controller Test
+       window did): only this button starts it, never picking the row. */
+    QHBoxLayout *testRow = new QHBoxLayout;
+    r.test = new QPushButton(r.page);
+    r.test->setObjectName(QStringLiteral("controlSurfaceControllerTest"));
+    testRow->addWidget(r.test);
+    QLabel *testNote = new QLabel(tr("A live picture of it, every input it sends, its sticks and "
+                                     "Check Mapping. The pad that runs cues is disarmed while the "
+                                     "test is on."), r.page);
+    testNote->setObjectName(QStringLiteral("controlSurfaceControllerTestNote"));
+    testNote->setWordWrap(true);
+    testRow->addWidget(testNote, 1);
+    grid->addLayout(testRow, 3, 0, 1, 2);
+    const QString key = keyOf(b);
+    connect(r.test, &QPushButton::clicked, this, [this, key]() {
+        if (m_test != nullptr && m_testKey == key)
+            stopTest();
+        else
+            startTest();
+    });
+}
+
+void ControlSurfaceBoards::refreshJobs()
+{
+    ControllerJobs *store = jobsOf(m_doc);
+    for (Row &r : m_rows)
+    {
+        if (!r.board.pad)
+            continue;
+        const ControllerJobs::Jobs jobs = store != nullptr ? store->jobsOf(r.board.identity)
+                                                           : ControllerJobs::Jobs(ControllerJobs::AllJobs);
+        for (auto it = r.jobs.constBegin(); it != r.jobs.constEnd(); ++it)
+        {
+            const QSignalBlocker block(it.value());
+            it.value()->setChecked(jobs.testFlag(ControllerJobs::Job(it.key())));
+        }
+        if (r.test != nullptr)
+        {
+            const bool on = m_test != nullptr && m_testKey == keyOf(r.board);
+            r.test->setText(on ? tr("Stop Test") : tr("Test This Controller"));
+            r.test->setToolTip(on ? tr("End the test: the pad is the runner's again (arm it with both bumpers).")
+                                  : tr("Show its live picture, every input, its sticks and Check Mapping here. "
+                                       "The pad that runs cues is disarmed while the test is on."));
+        }
+    }
+}
+
+ControllerTestPanel *ControlSurfaceBoards::startTest()
+{
+    const int row = m_list->currentRow();
+    if (row < 0 || row >= m_rows.size() || !m_rows.at(row).board.pad || !m_rows.at(row).board.plugged)
+        return nullptr;
+    const Board b = m_rows.at(row).board;
+    if (m_test != nullptr && m_testKey == keyOf(b))
+        return m_test;
+    stopTest();
+    m_test = new ControllerTestPanel(m_doc, m_testBox);
+    m_testBox->layout()->addWidget(m_test);
+    m_testKey = keyOf(b);
+    m_test->showInput(b.plugin, b.line);
+    m_testBox->show();
+    refreshJobs();
+    return m_test;
+}
+
+void ControlSurfaceBoards::stopTest()
+{
+    if (m_test == nullptr)
+        return;
+    // At once: the pad is the runner's again the moment the test ends.
+    delete m_test.data();
+    m_testKey.clear();
+    m_testBox->hide();
+    refreshJobs();
 }
 
 void ControlSurfaceBoards::refresh()
@@ -265,7 +527,7 @@ void ControlSurfaceBoards::refresh()
     m_queued = false;
     // The board picked stays picked, by its device (its row may move).
     const int was = m_list->currentRow();
-    const QString keep = was >= 0 && was < m_rows.size() ? m_rows.at(was).board.device : QString();
+    const QString keep = was >= 0 && was < m_rows.size() ? keyOf(m_rows.at(was).board) : QString();
     {
         QSignalBlocker block(m_list);
         m_list->clear();
@@ -290,6 +552,17 @@ void ControlSurfaceBoards::refresh()
         const QString glyph = b.warns ? QStringLiteral("⚠ ") : QString();
         r.page = new QWidget(m_stack);
         r.page->setObjectName(QStringLiteral("controlSurfaceBoardPage"));
+        if (b.pad)
+        {
+            buildPadPage(r);
+            m_stack->addWidget(r.page);
+            QListWidgetItem *item = new QListWidgetItem(b.name + QLatin1Char('\n') + b.status, m_list);
+            item->setToolTip(b.plugged ? b.device : ControllerJobs::describe(b.identity));
+            if (keyOf(b) == keep)
+                pick = i;
+            m_rows << r;
+            continue;
+        }
         QGridLayout *grid = new QGridLayout(r.page);
         grid->setContentsMargins(0, 0, 0, 0);
         grid->setColumnStretch(3, 1);
@@ -343,10 +616,11 @@ void ControlSurfaceBoards::refresh()
         m_stack->addWidget(r.page);
         QListWidgetItem *item = new QListWidgetItem(glyph + b.name + QLatin1Char('\n') + b.status, m_list);
         item->setToolTip(b.universe != UINT_MAX ? tr("%1 (universe %2)").arg(b.device).arg(b.universe + 1) : b.device);
-        if (b.device == keep)
+        if (keyOf(b) == keep)
             pick = i;
         m_rows << r;
     }
+    refreshJobs();
     if (!boards.isEmpty())
     {
         QSignalBlocker block(m_list);

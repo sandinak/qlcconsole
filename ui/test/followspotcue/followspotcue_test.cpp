@@ -40,7 +40,8 @@
 #include "effectscriptrunner.h"
 #include "focussession.h"
 #include "programmingmanager.h"
-#include "controllertestdialog.h"
+#include "controllertestpanel.h"
+#include "controlsurfaceswindow.h"
 #include "workbench.h"
 #include "inputdevicenotices.h"
 #undef protected
@@ -1107,7 +1108,7 @@ void FollowSpotCue_Test::aWornStickMovesNothing()
 
     // The Controller Test window shows each stick: reads, rests at, deadzone, what the tools get.
     QVERIFY(padInput(doc, 0, stickAt(0.1), kWorn));
-    ControllerTestDialog *test = ControllerTestDialog::open(doc, m_app);
+    ControllerTestPanel *test = ControlSurfacesWindow::openController(doc, m_app)->controllerTest();
     QVERIFY(test != nullptr);
     settle(300);
     QVERIFY2(test->stickRowCount() >= 4, qPrintable(QString::number(test->stickRowCount())));
@@ -1127,13 +1128,13 @@ void FollowSpotCue_Test::aWornStickMovesNothing()
     QVERIFY(test->m_centreButton->isEnabled());
     sticks->scrollToItem(lx);
     sticks->setCurrentItem(lx);
-    shootDrift(test, QStringLiteral("controller-test-sticks"));
+    shootDrift(test->window(), QStringLiteral("controller-test-sticks"));
     QVERIFY(padInput(doc, 0, stickAt(0.1), kWorn));
     QCOMPARE(test->centreSticks() > 0, true);
     QTRY_VERIFY_WITH_TIMEOUT(test->m_sticksNote->text().contains(QStringLiteral("are centred")), 4000);
     QTRY_VERIFY_WITH_TIMEOUT(qAbs(stickAxis(hid, worn, 0).value("rest").toDouble() - 0.10) < 0.01, 4000);
     QTRY_COMPARE_WITH_TIMEOUT(pc->m_panNorm, mid, 1000);
-    test->close();
+    test->window()->close();
     settle(100);
 
     /* A pad whose rest this computer remembers (+0.12 / -0.05): right from

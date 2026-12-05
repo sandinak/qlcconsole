@@ -24,7 +24,6 @@ ChannelsSelection                deep
 ConfigImportDialog               not yet walked
 ConnectionEditor                 not yet walked
 ControlLearnDialog               deep
-ControllerTestDialog             not yet walked
 CreateFixtureGroup               not yet walked
 CreateGroupsDialog               not yet walked
 CueSheetDialog                   not yet walked
