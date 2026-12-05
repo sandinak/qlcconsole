@@ -86,7 +86,11 @@ are its Run map: a Control Map trigger or the emergency stop learned on
 one is refused, naming its job in the pad's own words -- *Cross on the
 pad: GO with L2 held (the pad's Run map)* -- because a trigger there would
 fire a cue on one press, without the arm and the safety. Hits from the
-pad are the right trigger's, by their place. A **computer key** the app
+pad are the right trigger's, by their place. The one exception is **RT
+(R2) for a hit**: right-click a hit ▸ **Assign to Control…** and pull RT,
+and that hit is what RT fires (armed, at the place you choose); anything
+else on RT is refused, *RT on a game pad fires hits only*. See [Put a hit
+on RT](show-control.md#put-a-hit-on-rt). A **computer key** the app
 already uses (a menu shortcut, an edit key, a Virtual Console key) is
 named the same way: *the shortcut for Save Show*.
 

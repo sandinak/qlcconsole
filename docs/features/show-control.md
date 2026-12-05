@@ -359,7 +359,44 @@ Use it to call a one-shot, say a breathe, off a hit in a cue.
   armed, it says "Not armed: hold LB and RB.", as for GO. One pull is one
   press, however long it is held; a pull with LT or a bumper down does
   nothing (that is the emergency stop in the making).
-- One hit for now. Several on the pad would be RT held with X, Y, A or B.
+- One trigger for hits, RT. Several on the pad would be RT held with X, Y, A or B.
+
+#### Put a hit on RT
+
+By default RT fires the armed hit, as above. To make RT fire one hit you
+choose: right-click the hit in the Show Tree ▸ **Assign to Control…**, pull
+**RT** on the pad (the list says **Pad RT (R2)**), pick where it works under
+**Works** (the hit's place or a narrower one: a cue, its list), and OK.
+
+- Where that place is live, RT fires that hit; the narrowest place wins,
+  and several hits on RT at one place take turns, as above. Everywhere
+  else RT fires the armed hit, as before.
+- Every pad rule stays: armed, RT pulled on its own, LT or a bumper held
+  means no hit, one pull is one press, and all four together are the stop.
+  A pull starts the hit and the next lets it go (there is no mode to pick).
+- Only a hit goes on RT. A cue, a cue list's GO or Back, a scene, a job
+  and the emergency stop are refused there, and so is every other pad
+  button.
+- A hit has one control: putting it on RT takes it off a MIDI key or
+  computer key it had.
+- You see it without arming: the **Control Map** table (File ▸ Control
+  Surfaces… ▸ Control Map) has a row **Pad RT (R2) · Hit: Stab** with its
+  place, and while the pad runs the show a read-only row **Pad RT (R2) ·
+  the armed hit at the show's place (default)** for everywhere else. The
+  Boards tab's controller picture labels RT with what it fires now (**RT ·
+  Hit ▸ Stab** or **RT · the armed hit**), and the hit's page lists **Pad
+  RT (R2)** under **Fired by**. The Run tab and the Pad chip name it while
+  armed, as for any hit. The phone Run page's RT fires the same hit.
+- Saved with the show (in its Control Map, as Pad="RT"). A show from an
+  older build opens unchanged; an older build keeps the trigger and never
+  fires it.
+
+Hardware check (needs a real pad): 1. Put a hit **Stab** on RT in cue 2,
+Operate, arm (LB + RB). At cue 1 pull RT: the armed hit fires (or "No hit
+armed."). 2. GO to cue 2: the Run tab reads **Hit ▸ Stab**; pull RT: Stab
+on, "Stab."; pull again: "Stab off." 3. In cue 2 hold LT and pull RT:
+nothing. 4. Disarm, pull RT: "Not armed: hold LB and RB.", a long buzz.
+5. Arm, hold LB + RB + LT + RT: the emergency stop, Stab does not fire.
 - Hits fire in **Operate** only, as a button does. It is not a run command:
   it starts the hit's look the way a VC button's press does.
 
@@ -416,7 +453,8 @@ triggers are its Run map, so **Assign to Control…** (and the emergency stop's
 Learn) refuses one, naming what it does on the pad: *Channel 7 already does
 Cross on the pad: GO with L2 held (the pad's Run map).* A trigger there
 would fire on one press, without the arm and the safety. Hits fire from the
-right trigger by their place; for a GO or Back on a button of its own, use
+right trigger by their place (a hit may be put on RT itself: [Put a hit on
+RT](#put-a-hit-on-rt); nothing else may); for a GO or Back on a button of its own, use
 a MIDI or OSC control or a computer key ([Control
 surfaces](control-surfaces.md#the-control-map)).
 
