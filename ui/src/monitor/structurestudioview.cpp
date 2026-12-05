@@ -5457,12 +5457,14 @@ void StructureStudioView::rebuildAimTargets()
                                                     LineSpread::fromParams(aimPal->effectParamValues()));
 
     /* An area it covers: each head its own zone (AreaCover), by where they
-       all hang -- worked out once, read fresh per frame from its offset. */
+       all hang -- worked out once, read fresh per frame from its offset.
+       Pointed at the centre, every offset is none. */
     QHash<GroupHead, QPointF> areaOffset;
     if (StageTarget *at = props->stageTarget(aimTargetId))
         if (AreaCover::covers(at) && aimPal != nullptr)
             for (const AreaCover::Zone &z :
-                 AreaCover::zones(m_doc, at, AimSolver::aimMembers(m_doc, scene, aimPal->id())))
+                 AreaCover::zones(m_doc, at, AimSolver::aimMembers(m_doc, scene, aimPal->id()),
+                                  AreaCover::pointsAtCentre(aimPal)))
                 areaOffset.insert(z.member, z.offset);
 
     // Everything the scene touches, directly or through a group.

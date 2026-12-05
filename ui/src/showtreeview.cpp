@@ -6337,9 +6337,13 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
                 covers->setWordWrap(true);
                 covers->setTextFormat(Qt::PlainText);
                 covers->setText(planView->caption());
-                covers->setToolTip(tr("Each light takes its own part of the area, by where it hangs, and "
-                                      "aims at subject height above the deck or riser there. Hatched: what "
-                                      "no beam reaches at the width its zoom has now."));
+                // Point at the centre (the look's own option): say so, not the zones.
+                covers->setToolTip(AreaCover::pointsAtCentre(aimPal)
+                    ? tr("Point at the centre: every light at its centre, at subject height above the "
+                         "deck or riser there. Hatched: what no beam reaches at the width its zoom has now.")
+                    : tr("Each light takes its own part of the area, by where it hangs, and "
+                         "aims at subject height above the deck or riser there. Hatched: what "
+                         "no beam reaches at the width its zoom has now."));
                 m_rows->addWidget(covers, row, 1, 1, 4);
                 ++row;
                 m_rows->addWidget(planView, row, 1, 1, 4);

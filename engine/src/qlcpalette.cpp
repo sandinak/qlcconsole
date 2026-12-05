@@ -868,9 +868,11 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                             ? AimSolver::aimMembers(doc, owner, m_id)
                             : AimSolver::aimMembers(doc, fixtures);
                     /* An area is covered the same way (AREA_COVER.md):
-                       each head its own zone of it, by where they all hang. */
+                       each head its own zone of it, by where they all hang
+                       -- or, pointed at the centre, every head at that. */
                     linePts = tgt->isLine() ? AimSolver::lineMemberPoints(doc, this, tgt, heads)
-                                            : AreaCover::memberPoints(doc, tgt, heads);
+                                            : AreaCover::memberPoints(doc, tgt, heads,
+                                                                      AreaCover::pointsAtCentre(this));
                     lineReady = true;
                 }
 

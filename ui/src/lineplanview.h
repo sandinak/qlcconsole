@@ -26,6 +26,7 @@
 #include <QHash>
 #include <QPointer>
 #include <QRectF>
+#include <QPair>
 
 #include "lineformation.h"
 #include "areacover.h"
@@ -128,6 +129,19 @@ public:
     bool legendShowsDeck() const { return m_legendDeck; }
     bool legendShowsHeads() const { return m_legendHead; }
 
+    /** The area plan (AREA_COVER.md): every Area target with a size drawn
+     *  under the plan, outlined and named, for reference -- the Look
+     *  Editor's and the formation editor's plans. Fitted as before (to the
+     *  line or the lights): an area out of that is clipped. Off by default;
+     *  takes effect from the next setFormation() / setPositions(). */
+    void setAreaPlan(bool on);
+    bool showsAreaPlan() const { return m_areaPlan; }
+    /** The areas it draws for reference (plan metres, name; tests). An
+     *  area aim's own area is drawn as its cover, not here. */
+    const QList<QPair<QRectF, QString>> &areaPlan() const { return m_areas; }
+    /** How many of them the last paint drew on the view (tests). */
+    int areasDrawn() const { return m_areasDrawn; }
+
     /** Drawn dimmed: what it shows is the last plan, not the selection's. */
     void setDimmed(bool dimmed);
     bool isDimmed() const { return m_dimmed; }
@@ -146,6 +160,8 @@ protected:
 
 private:
     void setArea(const Scene *scene, const QLCPalette *look, const class StageTarget *target);
+    /** m_areas: every sized area but @p except, when the area plan is on. */
+    void collectAreas(const class StageTarget *except);
 
     Doc *m_doc;
     QList<QPointF> m_line;
@@ -160,6 +176,9 @@ private:
     QRectF m_stage;                             //!< stored position: the stage outline
     QList<QPair<QPointF, QString>> m_marks;     //!< stored position: point targets
     QList<QList<QPointF>> m_otherLines;         //!< stored position: line targets
+    bool m_areaPlan = false;                    //!< draw the show's areas for reference
+    QList<QPair<QRectF, QString>> m_areas;      //!< the area plan: each area and its name
+    int m_areasDrawn = 0;
     bool m_dimmed = false;
     bool m_poppable = true;
     QToolButton *m_popOut = nullptr;

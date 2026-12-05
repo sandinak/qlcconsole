@@ -1349,6 +1349,199 @@ void AimSolver_Test::areaOfNoSizeIsAPoint()
     delete doc;
 }
 
+void AimSolver_Test::areaCanPointAtItsCentre()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    QList<quint32> ids;
+    for (int i = 0; i < 3; ++i)
+    {
+        ids << placeSpot(doc, QString("CF%1").arg(i), QVector3D(1.0f + 2.0f * i, 9.0f, 5.0f), 20)->id();
+        ids << placeSpot(doc, QString("CB%1").arg(i), QVector3D(1.0f + 2.0f * i, 1.0f, 6.0f), 20)->id();
+    }
+    StageTarget *area = addArea(doc, "Chorus", QVector3D(3, 4.5f, 0), QSizeF(6, 3));
+    QLCPalette *aim = new QLCPalette(QLCPalette::Aim, doc);
+    aim->setStageTargetId(area->id());
+    QVERIFY(doc->addPalette(aim));
+    Scene *scene = new Scene(doc);
+    for (quint32 id : ids)
+        scene->addFixture(id);
+    scene->addPalette(aim->id());
+    QVERIFY(doc->addFunction(scene));
+    const QList<GroupHead> members = AimSolver::aimMembers(doc, ids);
+    // The centre, at a person's chest above the deck.
+    const QVector3D middle = AreaCover::pointAt(props, area, QPointF());
+    QVERIFY2((middle - QVector3D(3.0f, 4.5f, 1.4f)).length() < 1e-3f,
+             qPrintable(QString("the centre is %1,%2,%3").arg(middle.x()).arg(middle.y()).arg(middle.z())));
+
+    // Off (as every look before it): each light its own zone.
+    QVERIFY(!AreaCover::pointsAtCentre(aim));
+    const QByteArray zonedDmx = [&]() {
+        QByteArray out;
+        for (const SceneValue &sv : aim->valuesFromFixtures(doc, ids, scene))
+            out += char(sv.value);
+        return out;
+    }();
+    QList<AimSolver::SceneAim> aims = AimSolver::sceneAims(doc, scene);
+    QCOMPARE(aims.size(), 6);
+    int atMiddle = 0;
+    for (const AimSolver::SceneAim &a : aims)
+        atMiddle += (a.point - middle).length() < 1e-3f ? 1 : 0;
+    QCOMPARE(atMiddle, 0);
+
+    // On: kept in the look, every light at the centre.
+    AreaCover::setPointsAtCentre(aim, true);
+    QVERIFY(AreaCover::pointsAtCentre(aim));
+    QCOMPARE(aim->effectParamValues().value(AreaCover::centreParam()), 1.0);
+    aims = AimSolver::sceneAims(doc, scene);
+    QCOMPARE(aims.size(), 6);
+    for (const AimSolver::SceneAim &a : aims)
+        QVERIFY2((a.point - middle).length() < 1e-4f,
+                 qPrintable(QString("aims at %1,%2,%3").arg(a.point.x()).arg(a.point.y()).arg(a.point.z())));
+    const QHash<GroupHead, QVector3D> points = AreaCover::memberPoints(doc, area, members, true);
+    QCOMPARE(points.size(), 6);
+    for (const QVector3D &pt : points)
+        QVERIFY((pt - middle).length() < 1e-5f);
+    // Each zone is the whole area, no offset (the rig view's aim trace).
+    for (const AreaCover::Zone &z : AreaCover::zones(doc, area, members, true))
+    {
+        QCOMPARE(z.cell, AreaCover::areaRect(props, area));
+        QCOMPARE(z.offset, QPointF());
+    }
+    // The DMX: each light's pan and tilt are its aim at the centre.
+    const QList<SceneValue> dmx = aim->valuesFromFixtures(doc, ids, scene);
+    for (quint32 fid : ids)
+    {
+        Fixture *fx = doc->fixture(fid);
+        float pan = 0.0f, tilt = 0.0f;
+        QVERIFY(AimSolver::aimDegrees(doc, GroupHead(fid, -1), middle, pan, tilt));
+        QList<SceneValue> want = fx->positionToValues(QLCChannel::Pan, pan, false, -1);
+        want << fx->positionToValues(QLCChannel::Tilt, tilt, false, -1);
+        QVERIFY(!want.isEmpty());
+        for (const SceneValue &w : want)
+        {
+            bool found = false;
+            for (const SceneValue &sv : dmx)
+                if (sv.fxi == w.fxi && sv.channel == w.channel)
+                {
+                    found = true;
+                    QVERIFY2(sv.value == w.value, qPrintable(QString("%1 channel %2: %3, not %4")
+                             .arg(fx->name()).arg(w.channel).arg(sv.value).arg(w.value)));
+                }
+            QVERIFY2(found, qPrintable(QString("%1 channel %2 not written").arg(fx->name()).arg(w.channel)));
+        }
+    }
+    // The plan's coverage says so, and draws one point for them all.
+    const AreaCover::Coverage cov = AreaCover::coverage(doc, area, members, scene, true);
+    QVERIFY(cov.centre);
+    QCOMPARE(cov.beams.size(), 6);
+    for (const AreaCover::Beam &b : cov.beams)
+        QVERIFY((b.aim - middle).length() < 1e-5f);
+    QVERIFY2(cov.caption().endsWith(QString::fromUtf8("\u00b7 every light at its centre")), qPrintable(cov.caption()));
+    // (A gap can be named "... centre": the words, not the word.)
+    QVERIFY(!AreaCover::coverage(doc, area, members, scene).caption().contains("every light at its centre"));
+
+    // Off again: the look carries nothing, and the zones are back.
+    AreaCover::setPointsAtCentre(aim, false);
+    QVERIFY(!aim->effectParamValues().contains(AreaCover::centreParam()));
+    QByteArray again;
+    for (const SceneValue &sv : aim->valuesFromFixtures(doc, ids, scene))
+        again += char(sv.value);
+    QCOMPARE(again, zonedDmx);
+    delete doc;
+}
+
+namespace
+{
+/* A spot with a zoom channel over a 10-50 degree lens, hung at @p at metres. */
+Fixture *placeZoomSpot(Doc *doc, const QString &name, const QVector3D &at, quint32 address)
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("Zoom spot " + name);
+    def->setType(QLCFixtureDef::MovingHead);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("3ch");
+    QLCFixtureHead head;
+    const char *names[] = { "Pan", "Tilt", "Zoom" };
+    for (int i = 0; i < 3; ++i)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(names[i]);
+        ch->setGroup(i == 0 ? QLCChannel::Pan : i == 1 ? QLCChannel::Tilt : QLCChannel::Beam);
+        if (i == 2)
+            ch->setPreset(QLCChannel::BeamZoomSmallBig);
+        ch->setControlByte(QLCChannel::MSB);
+        def->addChannel(ch);
+        mode->insertChannel(ch, quint32(i));
+        if (i < 2)
+            head.addChannel(quint32(i));
+    }
+    QLCPhysical ph;
+    ph.setFocusPanMax(540);
+    ph.setFocusTiltMax(270);
+    ph.setLensDegreesMin(10);
+    ph.setLensDegreesMax(50);
+    mode->setPhysical(ph);
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    Fixture *fx = new Fixture(doc);
+    fx->setName(name);
+    fx->setFixtureDefinition(def, mode);
+    fx->setAddress(address);
+    if (!doc->addFixture(fx))
+        return nullptr;
+    doc->monitorProperties()->setFixturePosition(fx->id(), 0, 0, QVector3D(at.x() * 1000, at.y() * 1000, at.z()));
+    FixtureRigProps rp;
+    rp.mountingType = Truss::TopHung;
+    doc->monitorProperties()->setFixtureRigProps(fx->id(), rp);
+    return fx;
+}
+}
+
+void AimSolver_Test::areaCoverageReadsTheScenesZoomLook()
+{
+    Doc *doc = new Doc(this);
+    QList<quint32> ids;
+    for (int i = 0; i < 2; ++i)
+    {
+        Fixture *fx = placeZoomSpot(doc, QString("Z%1").arg(i), QVector3D(1.5f + 3.0f * i, 9.0f, 5.0f), quint32(400 + 3 * i));
+        QVERIFY(fx != nullptr);
+        ids << fx->id();
+    }
+    StageTarget *area = addArea(doc, "Chorus", QVector3D(3, 4.5f, 0), QSizeF(6, 3));
+    QLCPalette *aim = new QLCPalette(QLCPalette::Aim, doc);
+    aim->setStageTargetId(area->id());
+    QVERIFY(doc->addPalette(aim));
+    Scene *scene = new Scene(doc);
+    for (quint32 id : ids)
+        scene->addFixture(id);
+    scene->addPalette(aim->id());
+    // The scene's own zoom value: all the way in (10 degrees).
+    for (quint32 id : ids)
+        scene->setValue(id, 2, 0);
+    QVERIFY(doc->addFunction(scene));
+    const QList<GroupHead> members = AimSolver::aimMembers(doc, ids);
+
+    AreaCover::Coverage cov = AreaCover::coverage(doc, area, members, scene);
+    QCOMPARE(cov.beams.size(), 2);
+    for (const AreaCover::Beam &b : cov.beams)
+        QVERIFY2(qAbs(b.degrees - 10.0) < 0.5, qPrintable(QString("reads %1 degrees").arg(b.degrees)));
+    const double narrow = cov.fraction;
+
+    // A Zoom look in the scene, all the way out: the beams are as wide as it has them.
+    QLCPalette *zoom = new QLCPalette(QLCPalette::Zoom, doc);
+    zoom->setValue(50.0);
+    QVERIFY(doc->addPalette(zoom));
+    scene->addPalette(zoom->id());
+    cov = AreaCover::coverage(doc, area, members, scene);
+    QCOMPARE(cov.beams.size(), 2);
+    for (const AreaCover::Beam &b : cov.beams)
+        QVERIFY2(qAbs(b.degrees - 50.0) < 0.5, qPrintable(QString("reads %1 degrees, not the look's 50").arg(b.degrees)));
+    QVERIFY2(cov.fraction > narrow, qPrintable(QString("%1 is no wider than %2").arg(cov.fraction).arg(narrow)));
+    delete doc;
+}
+
 void AimSolver_Test::areaGivesEachArmItsOwnZone()
 {
     Doc *doc = new Doc(this);

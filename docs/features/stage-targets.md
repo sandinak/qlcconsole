@@ -120,9 +120,15 @@ at the area's own height, and the corners stayed dark.
   person's chest, 4 ft 7 in, or the area's aim height when you set one. Not the
   area's own Z.
 - **How much it covers.** Under the layer's Position row in the Show Tree,
-  the plan shows the area, each light's zone (dotted), each beam's
-  footprint at subject height (as wide as its zoom has it now, else the
-  definition's lens, else 20°), and hatches what no beam reaches. A spot
+  and on the Aim look's page in the Look Editor (Build ▸ Workbench, or a
+  Show Tree layer's look), the plan shows the area, each light's zone
+  (dotted), each beam's footprint at subject height (as wide as its zoom
+  has it: a Zoom look in the same scene or layer, else its own zoom value,
+  else the fixture's now, else the definition's lens, else 20°), and
+  hatches what no beam reaches. The Look Editor draws it for the lights
+  the look is open with; opened on its own, with no lights, it says
+  *Open this look from a scene or a Show Tree layer with moving heads to
+  see how they cover Chorus.* A spot
   counts as lit only if it is lit **at head height and on the deck** (the
   deck, riser or step top under it): a wash that reads 100% at head height
   can still leave the deck corners dark. The plan hatches the two kinds of
@@ -134,8 +140,21 @@ at the area's own height, and the corners stayed dark.
   of an area dark ([MOV-13](show-review.md)). Where the dark is, fix it with
   a wider zoom, a light more, or a steeper tilt for a beam that only grazes
   the deck. The aim points do not change: lights still aim at head height.
+- **Point at the centre.** To put every light on the middle of the area
+  instead (a tight special, a sculpted look), tick **Point at the
+  centre** on the Aim look's page in the Look Editor. Every light then
+  aims at the area's centre, at the same subject height above the deck
+  or riser there; the plan draws all the beams meeting there and the line
+  under it ends *· every light at its centre*. It belongs to the look, so
+  every cue using that look changes with it. Untick it and each light
+  takes its own part again.
 - **When it's still a point.** An Area with no size, and every other kind,
   aims every light at its one point, as before.
+- **The areas on other plans.** The Look Editor's Pan/Tilt page and a
+  Formation's preview draw the show's areas under their plan, outlined
+  and named, so you can see where a stored position or a line formation
+  falls on them. That plan is still fitted to its lights, so an area far
+  from them is cut off at the edge.
 
 The zoning rule, the coverage model and why: docs/design/AREA_COVER.md.
 
