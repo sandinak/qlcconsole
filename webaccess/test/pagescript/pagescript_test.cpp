@@ -789,6 +789,56 @@ void PageScript_Test::blindAndSoloButtonsSendTheirWords()
     QCOMPARE(sent(), (QStringList{ QStringLiteral("QLC+RUN|solo|next"), QStringLiteral("QLC+RUN|solo|next") }));
 }
 
+void PageScript_Test::theWalkNoteSendsItsWords()
+{
+    loadPage(WebAccessRun::html());
+    js(QStringLiteral("__open()"));
+    sent();
+    const QJsonObject walking{ { "walk", QJsonObject{ { "num", "2" }, { "name", "Verse" } } } };
+    // Not walking: no note box.
+    runState(liveRun());
+    QVERIFY(!shown(QStringLiteral("walk")));
+
+    // The console's pad walks cue 2: the box names it; the note goes as typed.
+    runState(liveRun(walking));
+    QVERIFY(shown(QStringLiteral("walk")));
+    QCOMPARE(text(QStringLiteral("walkcue")), QStringLiteral("Walking cue 2 Verse"));
+    js(QStringLiteral("document.getElementById('note').value='  Fronts | too hot '"));
+    QVERIFY(click(QStringLiteral("notesend")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|note|Fronts | too hot") });
+    // One at a time: nothing more until the console answers.
+    QVERIFY(!enabled(QStringLiteral("notesend")));
+    hear(QStringLiteral("RUN|ack|note|ok"));
+    QCOMPARE(js(QStringLiteral("document.getElementById('note').value")).toString(), QString());
+    QVERIFY2(text(QStringLiteral("msg")).contains(QStringLiteral("Note kept")), qPrintable(text(QStringLiteral("msg"))));
+    QVERIFY(enabled(QStringLiteral("notesend")));
+
+    // An empty box sends nothing.
+    QVERIFY(click(QStringLiteral("notesend")));
+    QVERIFY(sent().isEmpty());
+    // Return in the box sends it too; the answers are said in words.
+    js(QStringLiteral("document.getElementById('note').value='Backs late'"));
+    js(QStringLiteral("document.getElementById('note').onkeydown({key:'Enter'})"));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|note|Backs late") });
+    hear(QStringLiteral("RUN|ack|note|nothing"));
+    QVERIFY2(text(QStringLiteral("msg")).contains(QStringLiteral("not walking")), qPrintable(text(QStringLiteral("msg"))));
+    QCOMPARE(js(QStringLiteral("document.getElementById('note').value")).toString(), QStringLiteral("Backs late"));
+
+    // No answer at all: the button comes back, and the page says so.
+    QVERIFY(click(QStringLiteral("notesend")));
+    sent();
+    js(QStringLiteral("__advance(3200)"));
+    QVERIFY(enabled(QStringLiteral("notesend")));
+    QVERIFY(text(QStringLiteral("msg")).contains(QStringLiteral("not confirmed")));
+
+    // Remote GO off: nothing can be sent.
+    runState(liveRun(merged(walking, QJsonObject{ { "remote", false } })));
+    QVERIFY(!enabled(QStringLiteral("notesend")));
+    // The walk over: the box goes.
+    runState(liveRun());
+    QVERIFY(!shown(QStringLiteral("walk")));
+}
+
 void PageScript_Test::theConsolesOwnStateDrawsOnThePage()
 {
     /* The real state, as WebAccessRun writes it, on the real page: the two

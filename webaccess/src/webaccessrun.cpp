@@ -339,6 +339,23 @@ WebAccessRun::Result WebAccessRun::standby(int direction, bool unlocked)
 }
 
 /*********************************************************************
+ * A note from the walk (Q192)
+ *********************************************************************/
+
+WebAccessRun::Result WebAccessRun::walkNote(const QString &text, bool unlocked)
+{
+    if (text.trimmed().isEmpty())
+        return NothingToDo;
+    const Result g = gate(unlocked);
+    if (g != Done)
+        return g;
+    PadRun *pad = m_doc->programmer() != nullptr ? m_doc->programmer()->padRun() : nullptr;
+    if (pad == nullptr || !pad->isWalking())
+        return NothingToDo;
+    return pad->addWalkNote(text) ? Done : NothingToDo;
+}
+
+/*********************************************************************
  * Blind and Solo (Q229)
  *********************************************************************/
 
@@ -622,6 +639,18 @@ QByteArray WebAccessRun::stateJson() const
         o[QStringLiteral("goHeld")] = goHeld;
     // Focus running on the console: the page offers the focus remote.
     o[QStringLiteral("focus")] = m_doc->programmer() != nullptr && m_doc->programmer()->focusSession()->isActive();
+    // The console's pad walking the show: the page offers a note on its cue.
+    const PadRun *walker = m_doc->programmer() != nullptr ? m_doc->programmer()->padRun() : nullptr;
+    if (walker != nullptr && walker->isWalking())
+    {
+        const quint32 cueId = walker->walkCue();
+        QJsonObject w;
+        if (const ShowTree::Cue *c = st->cue(cueId))
+            w[QStringLiteral("name")] = c->name;
+        if (const CueList *l = st->listOfCue(cueId))
+            w[QStringLiteral("num")] = st->cueNumber(*l, l->indexOf(cueId));
+        o[QStringLiteral("walk")] = w;
+    }
     // Show Status (the footer chip): one line each, never the detail or items.
     QJsonArray status;
     for (const ShowStatus::Entry &e : ShowStatus::instance()->allEntries())

@@ -1971,6 +1971,69 @@ void WebAccess_Test::thePagePlaysTheListTheConsolePadPlays()
     QCOMPARE(seen.last().chaser, mainList->id());
 }
 
+void WebAccess_Test::aNoteFromThePhoneGoesOnTheWalkedCue()
+{
+    runShow();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->productions().first().lists.first().id;
+    quint32 verse = ShowTree::invalidId();
+    for (const ShowTree::Cue &c : st->cueList(listId)->cues)
+        if (c.name == QLatin1String("Verse"))
+            verse = c.id;
+    QVERIFY(verse != ShowTree::invalidId());
+    // A layer on a light, so the pad can walk the cue.
+    Fixture *fx = dimmer(m_doc, QStringLiteral("D1"));
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer);
+    full->setName(QStringLiteral("Full"));
+    full->setValue(255);
+    m_doc->addPalette(full);
+    ShowTree::Target target;
+    target.fixtures = { fx->id() };
+    const quint32 layer = st->addLayer(verse, target, QStringLiteral("Wash"));
+    ShowTree::Look look;
+    look.key = ShowTree::KeyDimmer;
+    look.palettes = { full->id() };
+    QVERIFY(st->setLayerLook(verse, layer, look));
+    m_doc->operateSettings()->setRemoteGo(true);
+    PadRun *pad = m_doc->programmer()->padRun();
+    auto cleanup = qScopeGuard([pad]() { pad->stopWalk(); });
+    WebAccessRun run(m_doc);
+    auto state = [&]() { return QJsonDocument::fromJson(run.stateJson()).object(); };
+
+    // Not walking: the page offers no note, and one sent is not kept.
+    QVERIFY(!state().contains(QStringLiteral("walk")));
+    QCOMPARE(run.walkNote(QStringLiteral("Wash too blue"), true), WebAccessRun::NothingToDo);
+    QVERIFY(st->notes(ShowTree::NoteKind::Cue, verse).isEmpty());
+
+    // The console's pad walks Verse: the page names it.
+    pad->setEnabled(true, false);
+    QVERIFY(pad->startWalk(verse));
+    const QJsonObject walk = state().value(QStringLiteral("walk")).toObject();
+    QCOMPARE(walk.value(QStringLiteral("name")).toString(), QStringLiteral("Verse"));
+
+    // From the socket, as the page sends it (the text may hold a '|').
+    startWeb(false);
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hello"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|state|")));
+    QVERIFY(stateObject(heard).contains(QStringLiteral("walk")));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|note|Wash | too blue"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|note|ok")));
+    const QList<ShowTree::Note> notes = st->notes(ShowTree::NoteKind::Cue, verse);
+    QCOMPARE(notes.size(), 1);
+    QCOMPARE(notes.first().text, QStringLiteral("Wash | too blue"));
+    QVERIFY(st->isCueNeedsWork(verse));
+
+    // An empty one is nothing; remote GO off refuses it, as every command.
+    QCOMPARE(run.walkNote(QStringLiteral("   "), true), WebAccessRun::NothingToDo);
+    m_doc->operateSettings()->setRemoteGo(false);
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|note|Again"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|note|refused")));
+    QCOMPARE(st->notes(ShowTree::NoteKind::Cue, verse).size(), 1);
+    dropPage(ws);
+}
+
 void WebAccess_Test::companionWordsFollowRemoteGoPinAndMode()
 {
     Chaser *list = runShow();

@@ -122,6 +122,14 @@ public:
     bool cueIsRunning() const;
     /** True while Refine sends nothing: Operate, and its cue not running. */
     bool isBlind() const;
+    /** The cue the list of the cue refined runs now (the probe's in a
+     *  test): a walk follows it in Operate (PadRun). Invalid: none
+     *  running, or not a Show Tree cue. */
+    quint32 listRunningCue() const;
+    /** Cue @p cueId has a layer start() would take (own, top-level, on
+     *  fixtures, or carried in), looked at without leaving the cue
+     *  refined now. */
+    bool hasLayersToFocus(quint32 cueId) const;
     /** The cue a list is running (ShowTreeController::runningCue()); a
      *  test stands in for playing lists with @p probe (empty: the tree). */
     void setRunningCueProbe(const std::function<quint32(quint32)> &probe) { m_runningProbe = probe; }
@@ -420,6 +428,11 @@ private:
     QString editKey() const;
     Edit &edit();
     QString layerName(quint32 layerId) const;
+    /** The layer's colour as the cue plays it, for a walk's layer line
+     *  ("Layer 2 of 4: Movers, Blue."): its palettes' names, empty for
+     *  none. Kept for the layer until the cue, the layer or a keep changes
+     *  it here (the panel asks on every change; a resolve is not free). */
+    QString layerColour(quint32 layerId) const;
     QString targetName(const ShowTree::Target &t) const;
     QList<SceneValue> previewValues(const Edit &e) const;
     void rebuildWrites();
@@ -467,6 +480,15 @@ private:
     /** Kept in Operate: held on the rig until the next GO plays it. */
     QList<SceneValue> m_kept;
     QHash<QPair<quint32, quint32>, int> m_levelCache;
+    /** layerColour()'s answer for one layer of one cue. */
+    struct ColourCache
+    {
+        quint32 cue = 0xFFFFFFFF;
+        quint32 layer = 0xFFFFFFFF;
+        bool valid = false;
+        QString name;
+    };
+    mutable ColourCache m_colourCache;
 
     float m_stick[2][2] = { { 0.5f, 0.5f }, { 0.5f, 0.5f } };
     float m_deadzone = 0.05f;

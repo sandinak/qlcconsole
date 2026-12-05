@@ -1754,15 +1754,15 @@ Open:
   `nudgeLight()` are there for one).
 - A **Needs work filter** in the Show Tree, and a column in the cue sheet
   once the sheet (sheet) is on main.
-- The cue's note **typed or spoken** from the walk (today: on the cue
-  page).
+- The cue's note **typed or spoken** from the walk: DONE (053, the
+  phone's Run page while the pad walks; a note on the walked cue).
 - PlayStation touchpad swipes (cue / layer) and the adaptive triggers:
   DONE (feat/04-dualsense-extras, Q199); a real-DualSense touch test is
   open. Still open: tap = tag, and the trigger click (Weapon mode) tuned
   by hand.
-- In Operate, following the running cue as GO moves it (today Refine goes
-  blind until it runs again).
-- "Layer 2 of 4: Movers, Blue": the layer's colour in the line.
+- In Operate, following the running cue as GO moves it: DONE (053;
+  a change not kept holds the walk until A or B).
+- "Layer 2 of 4: Movers, Blue": the layer's colour in the line: DONE (053).
 - decided (can change, walk2): hold LB is the modifier for level and the
   light itself, so a tap of LB steps back a layer on its release; the
   sticks without LB stay the cue's (on an aimed layer still refused, now

@@ -834,6 +834,12 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
         // QLC+RUN|solo|off|toggle|next|prev|<layer id>: a layer of the previewed cue (Q229)
         result = m_run->solo(cmdList.value(2, QStringLiteral("toggle")), m_runUnlocked.contains(conn));
     }
+    else if (what == QLatin1String("note"))
+    {
+        // QLC+RUN|note|<text>: a note on the cue the console's pad walks (Q192);
+        // the text may hold a '|' of its own.
+        result = m_run->walkNote(cmdList.mid(2).join(QLatin1Char('|')), m_runUnlocked.contains(conn));
+    }
     else
     {
         // QLC+RUN|go[|<cue>[|<list>]] -- a cue, on a list, by number

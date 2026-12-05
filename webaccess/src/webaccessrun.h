@@ -63,7 +63,9 @@ public:
      *   session runs on the console), status:[{level,text}] (Show Status),
      *   hits:[{id,name,on,armed}] (only when the show has some),
      *   hit: what RT fires next, "Hit ▸ Staff Slam (1 of 2)" (PadRun::hitText(),
-     *   the console pad's own words; only when a pull would fire one)}.
+     *   the console pad's own words; only when a pull would fire one),
+     *   walk:{num,name} (the cue the console's pad walks; only while it
+     *   walks: the page offers a note on it)}.
      *  The list, the cues and standby are the list the console pad plays
      *  (PadRun::playedList(): the Run tab's pick, else the main one). */
     QByteArray stateJson() const;
@@ -143,6 +145,13 @@ public:
      *  (NotInDesign); no cue previewing is NothingToDo. Same rules as a
      *  command. */
     Result solo(const QString &what, bool unlocked);
+
+    /** A note on the cue the console's pad is walking (Walk the show,
+     *  board Q192): the text typed on the page, or said into the phone
+     *  keyboard's microphone. PadRun::addWalkNote() keeps it as an open
+     *  note on the cue (one Show Tree step) and says it on the pad. Not
+     *  walking, or no text: NothingToDo. Same rules as a command. */
+    Result walkNote(const QString &text, bool unlocked);
 
     /** A layer Solo can pick: the previewed cue's top layers, as it bakes
      *  them (its own and the ones carried in). */

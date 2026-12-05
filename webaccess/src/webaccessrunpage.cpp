@@ -22,7 +22,7 @@
 #include "webaccessrun.h"
 #include "webaccessgamepad.h"
 
-/* Split in three literals: a compiler limit on one string's length. */
+/* Split in literals: a compiler limit on one string's length. */
 static const char kHead[] = R"HTML(<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -95,6 +95,10 @@ button:disabled{opacity:.35}
 #testbtn{width:auto;min-height:32px;font-size:14px;font-weight:400;padding:0 10px;margin:0 auto 10px;display:block;background:none;border:0;color:var(--dim);text-decoration:underline}
 #statusline{display:none;flex-shrink:0;font-size:14px;color:var(--warn);padding:0 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #statusline.error{color:#ff8a80}
+#walk{display:none}
+#noterow{margin:6px 0 0}
+#note{flex:1;min-width:0;font:inherit;font-size:17px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+#notesend{width:auto;flex:0 0 auto;min-width:5.5em;min-height:52px}
 @media (min-width:700px){body{max-width:640px;margin:0 auto}}
 @media (min-width:1000px) and (orientation:landscape){
  body{max-width:1600px;margin:0 auto;display:grid;grid-template-columns:1.2fr 1fr;grid-template-rows:auto auto auto 1fr;column-gap:20px}
@@ -113,6 +117,7 @@ button:disabled{opacity:.35}
 <div id="held"></div>
 <div id="statusline"></div>
 <main>
+<div class="card" id="walk"><small id="walkcue">Walking</small><div class="row" id="noterow"><input id="note" type="text" maxlength="2000" autocomplete="off" enterkeyhint="send" placeholder="Note on this cue: type, or the keyboard's mic"><button id="notesend" disabled>NOTE</button></div></div>
 <div class="card" id="now"><small>On now</small><div class="num" id="nnum">&mdash;</div><div class="name" id="nname"></div><div id="nnotes"></div></div>
 <div id="sub"></div>
 <div class="card" id="next"><small>Next</small><div class="num" id="xnum">&mdash;</div><div class="name" id="xname"></div><div id="xnotes"></div></div>
@@ -132,6 +137,41 @@ button:disabled{opacity:.35}
 <div id="lock"><p id="lockwhy">This show asks for its PIN before the page can send GO. STOP and the pad's emergency stop work without it.</p>
 <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN">
 <div class="err" id="pinerr"></div><button id="pinok">Unlock</button><button id="lockstop" disabled>STOP</button></div>
+)HTML";
+
+/* A note from the walk (board Q192): while the console's pad walks the
+   show (st.walk), a note on the cue it walks -- typed, or said into the
+   phone keyboard's microphone. The console keeps it as an open note on the
+   cue and says so on the pad. Its own literal and script: kScript calls
+   QWalk.paint() and QWalk.ack(). */
+static const char kWalkScript[] = R"HTML(<script>
+window.QWalk=(function(){
+var $=function(i){return document.getElementById(i)},send=null,busy=null,ok=false;
+function say(t){$('msg').textContent=t||''}
+function paint(st,canSend,sendFn){
+  send=sendFn;ok=!!canSend;var w=st.walk;
+  $('walk').style.display=w?'block':'none';
+  if(!w)return;
+  $('walkcue').textContent='Walking cue '+(w.num||'')+(w.name?' '+w.name:'');
+  $('note').disabled=!ok;$('notesend').disabled=!ok||busy!==null}
+function post(){
+  var t=String($('note').value||'').trim();
+  if(!t||!send||$('notesend').disabled)return;
+  $('notesend').disabled=true;
+  busy=setTimeout(function(){busy=null;$('notesend').disabled=!ok;
+    say('Note not confirmed: the console did not answer.')},3000);
+  send('QLC+RUN|note|'+t)}
+function ack(a){
+  if(busy!==null){clearTimeout(busy);busy=null}
+  $('notesend').disabled=!ok;
+  if(a==='ok'){$('note').value='';say('Note kept on the cue.');if(navigator.vibrate)navigator.vibrate(30)}
+  else if(a==='nothing')say('Note not kept: the controller is not walking the show.');
+  else if(a==='refused')say('Note not kept: GO from the phone is off in Show Settings.');
+  else if(a==='needpin')say('Note not kept: enter the PIN, then send it again.')}
+$('notesend').onclick=post;
+$('note').onkeydown=function(e){if(e.key==='Enter')post()};
+return {paint:paint,ack:ack}})();
+</script>
 )HTML";
 
 static const char kScript[] = R"HTML(<script>
@@ -180,7 +220,8 @@ function paint(){
   /* The PIN screen, while the show has one: STOP stays on it (Q323). */
   if(st.pin&&!unlocked&&$('lock').className!=='show')askPin('');
   $('go').textContent=st.paused?'GO (paused)':'GO';
-  rig(canRig());statusList();padLabels();showHit()}
+  rig(canRig());statusList();padLabels();showHit();
+  if(window.QWalk)QWalk.paint(st,canRig(),send)}
 /* Teaching's held output, Blind and Solo (Design): what the console's footer and Show Tree say. */
 function rig(ok){
   var h=st.held,t=[];
@@ -237,6 +278,7 @@ function connect(){
       else{unlocked=false;store('pin',null);askPin(p[2]==='locked'?'Too many tries. Wait a little.':'Wrong PIN.')}}
     else if(p[1]==='ack'){
       if(p[2]==='alloff'){stopAck(p[3]);return}
+      if(p[2]==='note'&&window.QWalk){QWalk.ack(p[3]);if(p[3]!=='needpin')return}
       if(p[3]==='refused')msg('Refused: GO from the phone is off.');
       else if(p[3]==='needpin'){unlocked=false;askPin('')}
       else if(p[3]==='nothing'&&p[2]==='solo')msg('Solo needs a cue playing in the Show Tree preview.');
@@ -367,5 +409,5 @@ QString WebAccessRun::html()
 {
     return QString::fromUtf8(kHead) + WebAccessGamepad::testPanelHtml()
          + QStringLiteral("<script>") + WebAccessGamepad::script() + QStringLiteral("</script>")
-         + QString::fromUtf8(kScript);
+         + QString::fromUtf8(kWalkScript) + QString::fromUtf8(kScript);
 }

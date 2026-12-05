@@ -190,6 +190,21 @@ private slots:
      *  (its sidecar), not the show's calibration, and loads from it. */
     void theLightItselfGoesIntoTheVenue();
 
+    /* The walk's last leftovers (Q192): follow, the note, the colour. */
+    /** In Operate a GO from anywhere moves the walk to the cue now running
+     *  (the pad sends nothing); a cue with nothing to walk is waited past,
+     *  a change not kept holds the walk until B (each said once); a list
+     *  that stops leaves it waiting; into Operate it goes to the cue that
+     *  runs. Focus this cue's "moved on" is said only with nothing running. */
+    void inOperateTheWalkFollowsTheRunningCue();
+    /** A note from the walk (the phone's) goes on the walked cue as an
+     *  open note (Needs work), said and buzzed; one tree step, undone by
+     *  View + B; refused not walking or empty; a long one is cut. */
+    void aNoteFromTheWalkGoesOnTheCue();
+    /** The walk's layer line says the colour the layer plays, colours in
+     *  order ("Red and Blue", "Red and 2 more"), read afresh on a step. */
+    void theLayerLineSaysItsColour();
+
     /* The Hits page (0.4 item 2 leftovers). */
     /** Armed, RT fires the armed hit and says its name; again lets it go. */
     void rtFiresTheArmedHit();

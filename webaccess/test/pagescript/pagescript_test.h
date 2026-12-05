@@ -73,6 +73,11 @@ private slots:
     void teachingShowsWhatItHolds();
     void blindAndSoloFollowTheState();
     void blindAndSoloButtonsSendTheirWords();
+    /** Walk the show (Q192): the note box shows only while the console's
+     *  pad walks, names the cue, sends the note as typed (button or
+     *  Return), one at a time until the console answers, nothing when
+     *  empty, and says each answer in words. */
+    void theWalkNoteSendsItsWords();
     void theConsolesOwnStateDrawsOnThePage();
 
     /* The focus remote */

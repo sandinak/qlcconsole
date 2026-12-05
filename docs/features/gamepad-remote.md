@@ -31,7 +31,9 @@ network. The Wi-Fi only carries small control messages.
   wide or more held sideways (the Deck), it is in two columns: the cues on
   the left, GO on the right.
   In Design it also has **BLIND**, **SOLO** and the arrows either side of
-  SOLO (see [Blind and Solo](#blind-and-solo)). In a Teaching show it
+  SOLO (see [Blind and Solo](#blind-and-solo)). While the console's pad
+  walks the show it has a note box for the cue being walked (see [A note
+  from the walk](#a-note-from-the-walk)). In a Teaching show it
   shows a blue **TEACHING** chip and a line saying what the instructor's
   settings hold (see [How it stays safe](#how-it-stays-safe)).
 
@@ -137,6 +139,22 @@ appear on the page only in Design.
   **‹** and **›** step through the layers. The button names the soloed
   layer (**SOLO: USTs**). With no cue in the preview, SOLO is greyed.
   Picking another cue on the console ends the solo, as it does there.
+
+## A note from the walk
+
+While the console's game controller [walks the
+show](show-control.md#walk-the-show-from-the-stage), the Run page shows
+**Walking cue** with the cue's number and name, a box and a **NOTE**
+button. Type what needs doing, or tap the microphone on the phone's
+keyboard and say it, then tap **NOTE** (or press Return).
+
+- The note goes on the cue being walked, as an open note in its Notes
+  pane, so the cue is marked **Needs work**. The page says *Note kept on
+  the cue.*, and on the console the voice says it and the pad buzzes.
+- It needs what GO from the page needs: **Allow GO from the phone Run
+  page**, and the show's PIN if it has one. NOTE is greyed without them.
+- When the pad is not walking (Menu ended it), the box goes. A note sent
+  as the walk ended is not kept, and the page says so.
 
 ## Setting up
 

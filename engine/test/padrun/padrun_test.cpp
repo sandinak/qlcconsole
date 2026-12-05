@@ -2677,6 +2677,212 @@ void PadRun_Test::theLightItselfGoesIntoTheVenue()
 }
 
 
+void PadRun_Test::inOperateTheWalkFollowsTheRunningCue()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY(stub != nullptr);
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, stub->name(), QString(), 0));
+    makeShow();
+    ProgrammerController *pc = m_doc->programmer();
+    PadRun *run = pc->padRun();
+    RefineSession *r = pc->refineSession();
+    ShowTreeController *st = m_doc->showTree();
+    // The list's GOs, stood in for: the cue it runs now.
+    quint32 running = m_cue1;
+    r->setRunningCueProbe([&running](quint32) { return running; });
+    auto restore = qScopeGuard([this, r]() {
+        r->setRunningCueProbe(std::function<quint32(quint32)>());
+        m_doc->setMode(Doc::Design);
+    });
+    auto said = [](const QSignalSpy &spy, const QString &part) {
+        int n = 0;
+        for (const QList<QVariant> &line : spy)
+            n += line.at(0).toString().contains(part) ? 1 : 0;
+        return n;
+    };
+    auto go = [st]() {
+        // What a list's step change sends (queued from the MasterTimer).
+        emit st->hitArmingChanged();
+        QCoreApplication::processEvents();
+    };
+    // What the pad itself sent to run() (a mode switch is not the pad's).
+    auto padRuns = [this]() {
+        int n = 0;
+        for (const auto &sent : m_runs)
+            n += sent.second == ShowControl::RoutePad ? 1 : 0;
+        return n;
+    };
+    run->setEnabled(true);
+    press(kMenu);
+    QCOMPARE(run->walkCue(), m_cue1);
+    m_doc->setMode(Doc::Operate);
+    QCoreApplication::processEvents();
+    QCOMPARE(run->walkCue(), m_cue1);           // it runs: the walk stays
+    QSignalSpy lines(pc, &ProgrammerController::operatorAnnounce);
+
+    // GO on the laptop: the walk goes with it, and the pad sent nothing.
+    running = m_cue2;
+    go();
+    QTRY_COMPARE(run->walkCue(), m_cue2);
+    QVERIFY(run->isWalking());
+    QVERIFY(r->isActive() && r->isWalking());
+    QVERIFY(!r->isBlind());
+    QVERIFY(said(lines, "Ballad") > 0);
+    QCOMPARE(run->state(), PadRun::Walking);
+    QCOMPARE(padRuns(), 0);
+
+    // The cue running has nothing to walk (Blackout): waited past, said once.
+    lines.clear();
+    running = m_empty;
+    go();
+    go();
+    QCOMPARE(run->walkCue(), m_cue2);
+    QVERIFY(run->isWalking());
+    QCOMPARE(said(lines, "nothing to walk"), 1);
+
+    // Back on the walked cue, a change not kept: the next GO holds the walk.
+    running = m_cue2;
+    go();
+    QCOMPARE(run->walkCue(), m_cue2);
+    QVERIFY(r->nudgeZoom(-5.0f));
+    QVERIFY(r->hasPending());
+    lines.clear();
+    running = m_cue1;
+    go();
+    go();
+    QCOMPARE(run->walkCue(), m_cue2);
+    QVERIFY(r->hasPending());
+    QCOMPARE(said(lines, "then the walk follows"), 1);
+    QVERIFY2(run->notice().contains("then the walk follows"), qPrintable(run->notice()));
+    QVERIFY(!run->notice().contains(QLatin1Char('{')));
+    // B lets the change go: the walk follows at once.
+    r->revert();
+    QTRY_COMPARE(run->walkCue(), m_cue1);
+    QVERIFY(!r->hasPending());
+
+    // A GO seen first by Focus this cue's own tick: followed, never "moved on".
+    lines.clear();
+    running = m_cue2;
+    r->tick(0.02);
+    QTRY_COMPARE(run->walkCue(), m_cue2);
+    QCOMPARE(said(lines, "moved on"), 0);
+
+    // The list stops: nothing runs, the walk waits on its cue, blind, said.
+    lines.clear();
+    running = 0xFFFFFFFF;
+    r->tick(0.02);
+    go();
+    QVERIFY(run->isWalking());
+    QCOMPARE(run->walkCue(), m_cue2);
+    QVERIFY(r->isBlind());
+    QCOMPARE(said(lines, "has moved on"), 1);
+
+    // Into Operate while another cue runs: the walk goes to it.
+    m_doc->setMode(Doc::Design);
+    QCoreApplication::processEvents();
+    QCOMPARE(run->walkCue(), m_cue2);
+    running = m_cue1;
+    m_doc->setMode(Doc::Operate);
+    QTRY_COMPARE(run->walkCue(), m_cue1);
+    QVERIFY(!r->isBlind());
+
+    // Never a GO from the walk.
+    QCOMPARE(padRuns(), 0);
+    run->stopWalk();
+}
+
+void PadRun_Test::aNoteFromTheWalkGoesOnTheCue()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY(stub != nullptr);
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, stub->name(), QString(), 0));
+    makeShow();
+    ProgrammerController *pc = m_doc->programmer();
+    PadRun *run = pc->padRun();
+    ShowTreeController *st = m_doc->showTree();
+
+    // Not walking: refused, saying how to walk.
+    QString why;
+    QVERIFY(!run->addWalkNote("Fronts too hot", &why));
+    QVERIFY2(why.contains("Not walking"), qPrintable(why));
+    QVERIFY(!why.contains(QLatin1Char('{')));
+    QVERIFY(st->notes(ShowTree::NoteKind::Cue, m_cue1).isEmpty());
+
+    run->setEnabled(true);
+    press(kMenu);
+    QCOMPARE(run->walkCue(), m_cue1);
+    QSignalSpy said(pc, &ProgrammerController::operatorAnnounce);
+    QSignalSpy rumble(pc, &ProgrammerController::padRumbled);
+    QVERIFY(!run->addWalkNote("   ", &why));
+    QCOMPARE(why, QString("Nothing to note."));
+
+    // On the walked cue, as typed (a '|' too), open: the cue needs work.
+    QVERIFY(run->addWalkNote("  Fronts | too hot  "));
+    const QList<ShowTree::Note> notes = st->notes(ShowTree::NoteKind::Cue, m_cue1);
+    QCOMPARE(notes.size(), 1);
+    QCOMPARE(notes.first().text, QString("Fronts | too hot"));
+    QVERIFY(!notes.first().done);
+    QVERIFY(st->isCueNeedsWork(m_cue1));
+    QVERIFY(st->notes(ShowTree::NoteKind::Cue, m_cue2).isEmpty());
+    QVERIFY(rumble.count() > 0);
+    QVERIFY(said.count() > 0 && said.last().at(0).toString().contains("Note on cue"));
+    QVERIFY(m_runs.isEmpty());
+
+    // One tree step: View + B takes it back.
+    hold(kView, true);
+    press(kB);
+    hold(kView, false);
+    QVERIFY(st->notes(ShowTree::NoteKind::Cue, m_cue1).isEmpty());
+    QVERIFY(!st->isCueNeedsWork(m_cue1));
+    QVERIFY(run->isWalking());
+
+    // A long one is cut, never refused.
+    QVERIFY(run->addWalkNote(QString(PadRun::walkNoteMax() + 50, QLatin1Char('x'))));
+    QCOMPARE(int(st->notes(ShowTree::NoteKind::Cue, m_cue1).first().text.size()), PadRun::walkNoteMax());
+    run->stopWalk();
+}
+
+void PadRun_Test::theLayerLineSaysItsColour()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY(stub != nullptr);
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, stub->name(), QString(), 0));
+    makeShow();
+    ShowTreeController *st = m_doc->showTree();
+    auto colour = [this](const QString &name, const QColor &c) {
+        QLCPalette *p = new QLCPalette(QLCPalette::Color);
+        p->setName(name);
+        p->setValue(c.name());
+        m_doc->addPalette(p);
+        return p->id();
+    };
+    const quint32 red = colour("Red", QColor(Qt::red));
+    const quint32 blue = colour("Blue", QColor(Qt::blue));
+    const quint32 amber = colour("Amber", QColor(255, 191, 0));
+    QVERIFY(st->setLayerLook(m_cue1, m_layer2, lookOf(ShowTree::KeyColour, blue)));
+    ShowTree::Look fan = lookOf(ShowTree::KeyColour, red);
+    fan.palettes << blue;
+    QVERIFY(st->setLayerLook(m_cue1, m_layer1, fan));
+    ProgrammerController *pc = m_doc->programmer();
+    PadRun *run = pc->padRun();
+    QSignalSpy said(pc, &ProgrammerController::operatorAnnounce);
+    run->setEnabled(true);
+    press(kMenu);
+
+    // The walk's first line, then each layer: its colours, in order.
+    QVERIFY(said.count() > 0);
+    QVERIFY2(said.last().at(0).toString().endsWith("Layer 1 of 2: Fronts, Red and Blue."),
+             qPrintable(said.last().at(0).toString()));
+    press(kRB);
+    QCOMPARE(said.last().at(0).toString(), QString("Layer 2 of 2: Backs, Blue."));
+    // Changed on the laptop: the next step reads it afresh; three or more counted.
+    fan.palettes << amber;
+    QVERIFY(st->setLayerLook(m_cue1, m_layer1, fan));
+    press(kRB);
+    QCOMPARE(said.last().at(0).toString(), QString("Layer 1 of 2: Fronts, Red and 2 more."));
+    run->stopWalk();
+}
+
 quint32 PadRun_Test::hitWithLayer(ShowTree::HitScope scope, quint32 placeId, const QString &name)
 {
     ShowTreeController *st = m_doc->showTree();

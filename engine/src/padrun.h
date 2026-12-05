@@ -140,6 +140,13 @@ class Doc;
  *   Menu         stop walking (back to the Run map)
  *   sticks, D-pad, A, B, X, LS, RS: Focus this cue's
  *
+ * In Operate the walk is on the cue its list runs and follows it as a GO
+ * from anywhere moves the list (followRunningCue(); never a GO of its
+ * own): a change not kept holds it on its cue until A or B, said once. A
+ * note on the walked cue comes from the phone's Run page -- typed, or said
+ * into the phone keyboard's microphone (addWalkNote()). A layer is said
+ * with the colour it plays: "Layer 2 of 4: Movers, Blue."
+ *
  * The same roles on every pad (an Xbox pad's A is a DualSense's Cross), so a
  * controller slot that moves to another pad keeps the map. Every command
  * goes through ShowControl::run() with RoutePad (docs/design/RUN_COMMANDS.md):
@@ -621,6 +628,15 @@ public:
     /** Mark the walked cue Needs work, or clear the mark: one Show Tree
      *  step (View + B or the laptop's undo takes it back). */
     bool toggleNeedsWork();
+    /** A note on the walked cue, as the phone's Run page sends it while
+     *  the pad walks -- typed, or said into the phone keyboard's
+     *  microphone (WebAccessRun::walkNote()). An open note on the cue, as
+     *  the Notes pane adds one: one Show Tree step (View + B takes it
+     *  back), said and buzzed on the pad. False, and @p why, when not
+     *  walking or with nothing to say. */
+    bool addWalkNote(const QString &text, QString *why = nullptr);
+    /** The longest note kept from the walk, characters (the rest is cut). */
+    static constexpr int walkNoteMax() { return 2000; }
     /** A pad control while walking, from ProgrammerController's routing
      *  (Focus this cue owns the rest): true when the walking map took it.
      *  @p universe: the line it came on (a pad listed twice reads each
@@ -691,6 +707,16 @@ private:
     void walkStarted();
     void walkEnded();
     bool refuseWalk(const QString &reason, QString *why = nullptr);
+    /** followRunningCue() once the event loop comes round (its signals
+     *  come from inside Focus this cue, and from the DMX thread queued). */
+    void queueFollow();
+    /** Operate: the walked cue's list went on (a GO from anywhere) -- the
+     *  walk follows it, Focus this cue on the cue now running, never a
+     *  GO of its own. A change not kept holds the walk where it is until
+     *  A keeps it or B lets it go (said once), then it follows; a cue with
+     *  nothing to walk is waited past (said once); nothing running, it
+     *  waits, sending nothing, for the next cue to run. */
+    void followRunningCue();
     /** LB let go (or the walk changed): the modifier off, the level said. */
     void releaseModifier();
     QString cueLabel(quint32 cueId) const;
@@ -888,6 +914,11 @@ private:
     bool m_walking = false;
     /** A cue step restarts Focus this cue: its stop is not the walk's. */
     bool m_restarting = false;
+    /** followRunningCue() is waiting for the event loop. */
+    bool m_followQueued = false;
+    /** The running cue the walk was last said to wait for (a change not
+     *  kept, nothing to walk): said once a cue. */
+    quint32 m_followAsked = UINT_MAX;
     bool m_solo = false;
     /** The walk's triggers, a line apart (a pad listed twice may send a
      *  trigger digital on one line and analog on the other): each line its
