@@ -2213,11 +2213,13 @@ const Fixture *OutputRuleKeeper::awayFixture(const QByteArray &xml) const
 {
     /* Loaded once per <Fixture> as stored (main thread): a missing
        definition is not looked for, nor said, on every save or Review. */
-    /* One whose definition was missing is read again once the definitions
-       change (a .qxf installed, the cache reloaded). */
+    /* One whose definition was missing -- not read, or read as a stand-in
+       with no type -- is read again once the definitions change (a .qxf
+       installed, the cache reloaded). */
     const int defs = int(m_doc->fixtureDefCache()->definitions().size());
     const auto it = m_awayCache.constFind(xml);
-    if (it != m_awayCache.constEnd() && (it->get() != nullptr || m_awayCacheDefs == defs))
+    if (it != m_awayCache.constEnd()
+        && ((it->get() != nullptr && !typeKeyOf(it->get()).isEmpty()) || m_awayCacheDefs == defs))
         return it->get();
     m_awayCacheDefs = defs;
     std::shared_ptr<Fixture> fx;
