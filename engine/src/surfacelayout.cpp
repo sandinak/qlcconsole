@@ -687,6 +687,9 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
         for (const Role &d : m_roles)
             if (d.channel == r.channel)
                 out << QStringLiteral("console job '%1' and role '%2' on one control (channel %3)").arg(r.role, d.role).arg(r.channel);
+        // The board's own overlay (the PMJ's, "seedRoles": false) keeps its keys: its O is Blackout and half the stop.
+        if (!m_seedRoles)
+            continue;
         if (r.channel == m_shift)
             out << QStringLiteral("console job '%1' is on the Shift key").arg(r.role);
         if (m_stopChord.contains(r.channel))
