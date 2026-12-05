@@ -1395,10 +1395,17 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   just warned: the console will not apply it, the phone page says **NO PIN
   SET** and holds nothing, and Show Review's FIX-22 is an error.
 - **Apply** (beside OK; the window stays open) turns on **web access with
-  this show** and **reachable from other devices on the network**. If the
-  show is set to **Show network only** (Connections ▸ Devices ▸ Show
-  control &amp; sync ▸ Web access) that stays. Unticking takes the QRs away
-  and leaves web access as it is, in case it serves other things.
+  this show**, reachable from the **show network only whenever this
+  computer is on it**, and from every network only while it is not, for
+  testing at home (**Show network when there, else all (testing)** in
+  Connections ▸ Devices ▸ Show control &amp; sync ▸ Web access). The tab
+  says which, in words: *Reachable from the show network only
+  (172.18.2.0/24)* or *No show network: reachable from every network, for
+  testing*; the footer says it too, once, when it falls back. Plug into
+  the show network and a phone that joined from the house Wi-Fi is
+  closed: it scans its QR again on the show network. If the show is set to
+  **Show network only** that stays, never widened. Unticking takes the QRs
+  away and leaves web access as it is, in case it serves other things.
 - **A QR per spotter** shows on each row once it is applied (a QR that
   would not work yet is never drawn). Under it is the address it sends the
   phone to, in words: this computer's address on the **show network** (the
@@ -1546,6 +1553,24 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
     Expected: a FIX-22 warning that they are held from a spotter's phone
     with no PIN. Untick every chip on *Flame left*: Show Review errors
     **it has no spotter: it never fires**.
+15. Show network when there (board Q437). Unplug this computer from the
+    show network so it is on the house Wi-Fi only, open
+    `hazard-arming.qlcc` and **File ▸ Show Settings… ▸ Hazards**.
+    Expected: the phones' status reads **Web access: on. No show network:
+    reachable from every network, for testing.** and the footer says *No
+    show network: phones and crew pages are reachable from every network,
+    for testing.* once. Open SL pyro's QR on phone 1 (on the house Wi-Fi).
+    Expected: the PIN screen; it works for testing.
+16. Plug this computer into the show network. Expected: within about two
+    seconds the Hazards tab reads **Reachable from the show network only
+    (172.18.2.0/24).**, **Connections ▸ Devices ▸ Show control &amp; sync
+    ▸ Web access** reads *Running on port 9999. Reachable from the show
+    network only (172.18.2.0/24).*, and phone 1's page loses its
+    connection and does not get it back on the house Wi-Fi (the SL pyro
+    lamp reads **NO PHONE**). Put phone 1 on the show Wi-Fi and scan SL
+    pyro's QR again. Expected: it opens and holds as in step 6. Unplug
+    again: after about four seconds the footer says *No show network…*
+    once more.
 
 **Set it up on a real board** (a FaderPort 2, a PMJ Black 1, an APC40 or
 APC64 — any MIDI button box):

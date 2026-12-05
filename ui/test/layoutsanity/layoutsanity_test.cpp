@@ -1499,6 +1499,8 @@ void LayoutSanity_Test::theWebAccessStatusIsReadable()
         { "all-networks", true, true, ShowWebAccess::AllNetworks, "172.18.2.0/24" },
         { "show-network", true, true, ShowWebAccess::ShowNetworkOnly, "172.18.2.0/24" },
         { "show-network-none", true, true, ShowWebAccess::ShowNetworkOnly, "10.40.0.0/16" },
+        { "auto-show-network", true, true, ShowWebAccess::ShowNetworkWhenThere, "172.18.2.0/24" },
+        { "auto-testing", true, true, ShowWebAccess::ShowNetworkWhenThere, "10.40.0.0/16" },
     };
     const QByteArray env = qgetenv("QLC_SHOT_DIR");
     for (const State &st : states)
@@ -1549,8 +1551,14 @@ void LayoutSanity_Test::theWebAccessStatusIsReadable()
             // The boxes show the setting, and the status says that same reach.
             QCOMPARE(network->isChecked(), st.network);
             QCOMPARE(reach->currentData().toInt(), int(st.reach));
-            const bool saysShow = status->text().contains(QStringLiteral("show network"));
-            QVERIFY2(saysShow == (st.on && st.reach == ShowWebAccess::ShowNetworkOnly),
+            const bool saysShow = status->text().contains(QStringLiteral("show network only"), Qt::CaseInsensitive);
+            const bool showOnly = st.on && (st.reach == ShowWebAccess::ShowNetworkOnly
+                                            || (st.reach == ShowWebAccess::ShowNetworkWhenThere
+                                                && QLatin1String(st.rig) == QLatin1String("172.18.2.0/24")));
+            QVERIFY2(saysShow == showOnly, qPrintable(at + QStringLiteral(": ") + status->text()));
+            // Auto away from the rig says it is open to every network, for testing (board Q437).
+            QVERIFY2(status->text().contains(QStringLiteral("reachable from every network, for testing"))
+                         == (st.on && st.reach == ShowWebAccess::ShowNetworkWhenThere && !showOnly),
                      qPrintable(at + QStringLiteral(": ") + status->text()));
             QVERIFY2(status->isVisible(), qPrintable(at));
             // Full width of its box, and as tall as its wrapped text.

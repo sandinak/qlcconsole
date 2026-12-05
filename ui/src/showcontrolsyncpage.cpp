@@ -574,9 +574,13 @@ QGroupBox *ShowControlSyncPage::buildWebGroup()
     m_webReach->setObjectName(QStringLiteral("scWebReach"));
     m_webReach->addItem(tr("All networks"), int(ShowWebAccess::AllNetworks));
     m_webReach->addItem(tr("Show network only"), int(ShowWebAccess::ShowNetworkOnly));
+    m_webReach->addItem(tr("Show network when there, else all (testing)"), int(ShowWebAccess::ShowNetworkWhenThere));
     m_webReach->setToolTip(tr("All networks: every network this computer is on. Show network only: "
                               "the rig network (Connections ▸ Devices), on this computer's address "
-                              "there; this computer itself always can."));
+                              "there; this computer itself always can. Show network when there: the "
+                              "show network only whenever this computer is on it, every network while "
+                              "it is not (testing away from the rig); pages from another network are "
+                              "closed when the show network appears."));
     netRow->addWidget(m_webNetworkCheck);
     netRow->addWidget(m_webReach);
     netRow->addStretch();
@@ -690,12 +694,12 @@ void ShowControlSyncPage::refreshWeb()
     {
         if (!phoneHost.isEmpty())
             urls << QStringLiteral("http://%1:%2/").arg(phoneHost).arg(port);
-        if (web->reach() == ShowWebAccess::AllNetworks)
+        if (!web->showNetworkOnlyNow())
             for (const QString &a : usable)
                 if (a != phoneHost)
                     urls << QStringLiteral("http://%1:%2/").arg(a).arg(port);
     }
-    m_webPhone->setVisible(network && usable.size() > 1 && web->reach() == ShowWebAccess::AllNetworks);
+    m_webPhone->setVisible(network && usable.size() > 1 && !web->showNetworkOnlyNow());
     m_webWhere->setText(network ? urls.join(QStringLiteral("\n"))
                                 : tr("%1 (this computer only)").arg(urls.first()));
 
@@ -724,9 +728,8 @@ void ShowControlSyncPage::refreshWeb()
         // The reach it runs with, in words: all networks, or the show's alone.
         if (!network)
             text = tr("Running on port %1, this computer only.").arg(port);
-        else if (web->reach() == ShowWebAccess::ShowNetworkOnly)
-            text = tr("Running on port %1, reachable from the show network only (%2) and this computer.")
-                       .arg(port).arg(web->bindHost());
+        else if (web->reach() != ShowWebAccess::AllNetworks)
+            text = tr("Running on port %1. %2").arg(port).arg(web->reachSentence());
         else
             text = tr("Running on port %1, reachable from the network.").arg(port);
         if (!web->message().isEmpty())

@@ -91,6 +91,20 @@ private slots:
     /** Show network only, for real: the server listens on this computer's
      *  show-network address, and on 127.0.0.1 still. */
     void showNetworkOnlyListensThereAndOnThisComputer();
+    /** Board Q437: Phones on means the show network only whenever this
+     *  computer is on it, every network (for testing) only while it is
+     *  not; a show set to the show network only is never widened; saved
+     *  as Reach="Auto", which older builds read as all networks; the
+     *  footer is told once each time it falls back. */
+    void autoReachIsTheShowNetworkWhenThere();
+    /** Q437, for real: the running server moves to the show network's
+     *  address when it appears and back to every network when it goes,
+     *  in place (the same server). */
+    void autoReachMovesTheServerWithTheShowNetwork();
+    /** Q437: a phone page that came in from another network is closed when
+     *  the show network appears (its spotter is NO PHONE until it joins
+     *  again there); a page on the show network stays. */
+    void aPageFromAnotherNetworkIsClosedWhenTheShowNetworkComes();
     void anOldShowLoadsWithItOff();
     void aBadPortInTheFileFallsBack();
     void openingAShowStartsAndStopsIt();

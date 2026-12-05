@@ -92,6 +92,33 @@ QHttpConnection::~QHttpConnection()
     qDebug() << "HTTP connection destroyed!";
 }
 
+QHostAddress QHttpConnection::localAddress() const
+{
+    if (m_webSocket != nullptr)
+        return m_webSocket->localAddress();
+    if (m_socket != nullptr)
+        return m_socket->localAddress();
+    return QHostAddress();
+}
+
+void QHttpConnection::drop()
+{
+    if (m_webSocket != nullptr)
+    {
+        QPointer<QWebSocket> ws(m_webSocket);
+        ws->close(QWebSocketProtocol::CloseCodeGoingAway,
+                  QStringLiteral("Web access answers on the show network only now"));
+        // A phone that left the network never answers the close: cut it.
+        QTimer::singleShot(1000, this, [ws]() {
+            if (!ws.isNull())
+                ws->abort();
+        });
+        return;
+    }
+    if (m_socket != nullptr)
+        m_socket->disconnectFromHost();
+}
+
 void QHttpConnection::socketDisconnected()
 {
     deleteLater();

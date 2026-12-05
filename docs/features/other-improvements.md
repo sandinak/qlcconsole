@@ -538,7 +538,20 @@ Devices ▸ Show control &amp; sync ▸ Web access**.
   on, as **--web-bind 0.0.0.0**) or **Show network only** (only this
   computer's address on the show network — the rig network of
   **Connections ▸ Devices** — and this computer itself; with no address
-  there it does not start, and **Status** says why).
+  there it does not start, and **Status** says why) or **Show network when
+  there, else all (testing)**: the show network only whenever this
+  computer has an address on it, every network only while it has none
+  (testing at home, away from the rig). It follows the computer's networks
+  as they come and go, every two seconds, without restarting: plug into
+  the show network and it answers there only; a page that came in from
+  another network (the house Wi-Fi) is closed and joins again on the show
+  network; unplug and, after two looks, it answers on every network again.
+  This is what **Spotters use their phones** and a crew station turn on; a
+  show set to **Show network only** keeps it. **Status** reads
+  *Reachable from the show network only (172.18.2.0/24)* or *No show
+  network: reachable from every network, for testing*, and the footer says
+  so once each time it falls back while phones are on. Saved with the
+  show; an older build opens such a show on **All networks**.
 - **Users log in**: everyone logs in with an account, as with **-wa**
   (see *Setting up users* above). Turn it on with the network: without it,
   other devices can look but change nothing.

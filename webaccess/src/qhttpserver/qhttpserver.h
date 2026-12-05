@@ -31,6 +31,7 @@
 #include "qhttpserverfwd.h"
 
 #include <QObject>
+#include <QPointer>
 #include <QTcpServer>
 #include <QHostAddress>
 
@@ -44,8 +45,14 @@ class CustomTcpServer final : public QTcpServer
 public:
     CustomTcpServer(QObject *parent);
 
+    /** The connections it accepted that are still open. */
+    QList<QHttpConnection *> connections() const;
+
 protected:
     void incomingConnection(qintptr handle) override;
+
+private:
+    QList<QPointer<QHttpConnection>> m_connections;
 
 Q_SIGNALS:
     void newRequest(QHttpRequest *request, QHttpResponse *response);
@@ -99,6 +106,16 @@ public:
     /// Listen on a second address too (after listen(), on the same port):
     /// the show network's address and this computer's 127.0.0.1.
     bool listenAlso(const QHostAddress &address, quint16 port);
+
+    /// Listen on @p addresses instead (the first in place of listen()'s,
+    /// the rest as listenAlso()), on @p port, without closing a connection
+    /// already open: the show network came or went (WebAccessController).
+    /// False when the first could not be had: then it listens nowhere.
+    bool relisten(const QList<QHostAddress> &addresses, quint16 port);
+
+    /// Close every open connection (pages, WebSockets) that did not arrive
+    /// on one of @p addresses or on loopback; returns how many.
+    int dropConnectionsNotOn(const QList<QHostAddress> &addresses);
 
     /// Stop the server and listening for new connections.
     void close();

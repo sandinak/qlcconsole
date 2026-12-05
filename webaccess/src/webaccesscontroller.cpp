@@ -35,7 +35,52 @@ WebAccessController::WebAccessController(Doc *doc, VirtualConsole *vc, SimpleDes
     connect(m_doc->webAccess(), &ShowWebAccess::settingsChanged, this, &WebAccessController::scheduleApply);
     connect(m_doc, &Doc::loaded, this, &WebAccessController::scheduleApply);
     connect(m_doc, &Doc::cleared, this, &WebAccessController::scheduleApply);
+    // The show network coming and going (no signal for it on every OS: a look).
+    m_networkCheck = new QTimer(this);
+    m_networkCheck->setInterval(2000);
+    connect(m_networkCheck, &QTimer::timeout, this, &WebAccessController::checkNetworks);
+    m_networkCheck->start();
     // The show that is open already (app.startup() loads it before us).
+    scheduleApply();
+}
+
+void WebAccessController::setNetworkCheckInterval(int ms)
+{
+    m_networkCheck->start(qMax(10, ms));
+}
+
+void WebAccessController::checkNetworks()
+{
+    if (m_commandLine || m_pending)
+        return;
+    const ShowWebAccess *show = m_doc->webAccess();
+    if (!show->isEnabled() || !show->network() || show->reach() == ShowWebAccess::AllNetworks
+        || m_doc->loadStatus() == Doc::Loading)
+    {
+        m_widenSeen = 0;
+        return;
+    }
+    const QString host = show->bindHost();
+    if (m_server == nullptr)
+    {
+        // Show network only, waiting for an address there: started once there is one.
+        if (m_waitingForShowNetwork && !host.isEmpty())
+            scheduleApply();
+        return;
+    }
+    /* Show network only and the address gone (a cable out, a DHCP renew):
+       left listening where it was, never wider; it comes back on its own. */
+    if (host.isEmpty() || QHostAddress(host) == m_bind)
+    {
+        m_widenSeen = 0;
+        return;
+    }
+    /* Narrower (the show network came): at once. Wider (it went, Auto): only
+       when two checks running say so, so a blip of the show network's link
+       does not open it to every network. */
+    if (QHostAddress(host) == QHostAddress(QHostAddress::AnyIPv4) && ++m_widenSeen < 2)
+        return;
+    m_widenSeen = 0;
     scheduleApply();
 }
 
@@ -104,6 +149,8 @@ void WebAccessController::apply()
     /* Where it listens (ShowWebAccess::bindHost(): this computer only,
        every network, or the show network's address only). */
     const QString host = show->bindHost();
+    m_widenSeen = 0;
+    m_waitingForShowNetwork = host.isEmpty();
     if (host.isEmpty())
     {
         stop();
@@ -114,15 +161,45 @@ void WebAccessController::apply()
         return;
     }
     const QHostAddress bind(host);
-    if (m_server != nullptr && m_port == show->port() && m_auth == show->login()
-        && m_bind == bind && m_passwdFile.isEmpty())
+    if (m_server != nullptr && m_port == show->port() && m_auth == show->login() && m_passwdFile.isEmpty())
     {
-        show->setStatus(ShowWebAccess::Running, m_server->url());
-        return;
+        if (m_bind == bind)
+        {
+            show->setStatus(ShowWebAccess::Running, m_server->url());
+            return;
+        }
+        // Only where it listens changed: the same server, its pages kept where they still may be.
+        if (rebind(bind))
+            return;
     }
 
     stop();
     start(show->port(), show->login(), QString(), bind);
+}
+
+bool WebAccessController::rebind(const QHostAddress &bind)
+{
+    const bool any = bind == QHostAddress(QHostAddress::AnyIPv4);
+    QList<QHostAddress> on { bind };
+    // On one network's address only: this computer keeps 127.0.0.1 too.
+    if (!bind.isLoopback() && !any)
+        on << QHostAddress(QHostAddress::LocalHost);
+    if (!m_server->relisten(on))
+    {
+        qWarning().noquote() << "Web access could not move to" << bind.toString() << "in place: restarting it";
+        return false;
+    }
+    m_bind = bind;
+    // Narrower: a page that came in on an address it no longer listens on goes.
+    const int dropped = any ? 0 : m_server->dropConnectionsNotOn(on);
+    qInfo().noquote() << "Web access now listens on" << bind.toString()
+                      << (dropped > 0 ? QStringLiteral("(%1 page(s) from another network closed)").arg(dropped)
+                                      : QString());
+    m_doc->webAccess()->setStatus(ShowWebAccess::Running, m_server->url(),
+                                  dropped > 0 ? tr("%n page(s) from another network were closed: they join again "
+                                                   "on the show network.", "", dropped)
+                                              : QString());
+    return true;
 }
 
 void WebAccessController::stop()

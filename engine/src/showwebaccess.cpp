@@ -25,7 +25,9 @@
 #include <algorithm>
 
 #include "showwebaccess.h"
+#include "outputrulekeeper.h"
 #include "inputoutputmap.h"
+#include "crewcalls.h"
 #include "networkroute.h"
 #include "doc.h"
 
@@ -89,6 +91,15 @@ void ShowWebAccess::setReach(Reach reach)
     changed();
 }
 
+void ShowWebAccess::turnOnForPhones()
+{
+    setEnabled(true);
+    setNetwork(true);
+    // A show that chose the show network only keeps it: never made wider.
+    if (m_reach != ShowNetworkOnly)
+        setReach(ShowNetworkWhenThere);
+}
+
 void ShowWebAccess::setPhoneAddress(const QString &address)
 {
     if (address == m_phoneAddress)
@@ -118,15 +129,94 @@ bool ShowWebAccess::onShowNetwork(const QString &ip) const
     return false;
 }
 
+/* An address a phone can use: IPv4, not loopback, link-local (169.254), a
+   VPN or other tunnel, or a /32 (point-to-point). */
+static bool usableAddress(const NetworkRoute::LocalAddress &a)
+{
+    return a.ip.protocol() == QAbstractSocket::IPv4Protocol && !a.ip.isLoopback() && !a.ip.isLinkLocal()
+           && !a.tunnel && a.prefix != 32;
+}
+
+QStringList ShowWebAccess::showNetworkAddresses() const
+{
+    QStringList out;
+    if (showNetworks().isEmpty())
+        return out;
+    if (!s_testAddresses.isEmpty())
+    {
+        for (const QString &ip : std::as_const(s_testAddresses))
+            if (onShowNetwork(ip) && !out.contains(ip))
+                out << ip;
+        return out;
+    }
+    for (const NetworkRoute::LocalAddress &a : NetworkRoute::localAddresses())
+    {
+        const QString ip = a.ip.toString();
+        if (usableAddress(a) && onShowNetwork(ip) && !out.contains(ip))
+            out << ip;
+    }
+    return out;
+}
+
 QString ShowWebAccess::showNetworkHost() const
 {
-    const QStringList usable = usableAddresses();
-    if (!m_phoneAddress.isEmpty() && usable.contains(m_phoneAddress) && onShowNetwork(m_phoneAddress))
+    const QStringList onShow = showNetworkAddresses();
+    if (!m_phoneAddress.isEmpty() && onShow.contains(m_phoneAddress))
         return m_phoneAddress;
-    for (const QString &ip : usable)
-        if (onShowNetwork(ip))
-            return ip;
-    return QString();
+    return onShow.value(0);
+}
+
+QString ShowWebAccess::showNetworkOf(const QString &ip) const
+{
+    const QHostAddress a(ip);
+    for (const QString &net : showNetworks())
+    {
+        const QPair<QHostAddress, int> subnet = QHostAddress::parseSubnet(net);
+        if (subnet.second >= 0 && a.isInSubnet(subnet))
+            return net;
+    }
+    return ip;
+}
+
+bool ShowWebAccess::showNetworkOnlyNow() const
+{
+    if (!m_network)
+        return false;
+    if (m_reach == ShowNetworkOnly)
+        return true;
+    return m_reach == ShowNetworkWhenThere && !showNetworkHost().isEmpty();
+}
+
+bool ShowWebAccess::testingOnAllNetworks() const
+{
+    return m_network && m_reach == ShowNetworkWhenThere && showNetworkHost().isEmpty();
+}
+
+QString ShowWebAccess::reachSentence() const
+{
+    if (!m_network)
+        return tr("Reachable from this computer only.");
+    if (m_reach == AllNetworks)
+        return tr("Reachable from every network this computer is on.");
+    const QString host = showNetworkHost();
+    if (!host.isEmpty())
+        return tr("Reachable from the show network only (%1).").arg(showNetworkOf(host));
+    if (m_reach == ShowNetworkOnly)
+    {
+        const QStringList nets = showNetworks();
+        return tr("Show network only, and this computer has no address on it (%1): not reachable from "
+                  "the network.").arg(nets.isEmpty() ? tr("none set") : nets.join(QStringLiteral(", ")));
+    }
+    return tr("No show network: reachable from every network, for testing.");
+}
+
+bool ShowWebAccess::phonesOn() const
+{
+    if (m_doc == nullptr)
+        return false;
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const CrewCalls *crew = m_doc->crewCalls();
+    return (k != nullptr && k->spotterPhones()) || (crew != nullptr && !crew->isEmpty());
 }
 
 bool ShowWebAccess::phoneHostOffShowNetwork() const
@@ -161,8 +251,7 @@ QStringList ShowWebAccess::usableAddresses() const
     for (const NetworkRoute::LocalAddress &a : NetworkRoute::localAddresses())
     {
         const QHostAddress &ip = a.ip;
-        if (ip.protocol() != QAbstractSocket::IPv4Protocol || ip.isLoopback() || ip.isLinkLocal()
-            || a.tunnel || a.prefix == 32)
+        if (!usableAddress(a))
             continue;
         int rank = 2;
         for (const QString &net : shows)
@@ -187,9 +276,14 @@ QStringList ShowWebAccess::usableAddresses() const
 
 QString ShowWebAccess::phoneHost() const
 {
+    // The phones go where it listens: the show network's address when only there.
+    if (m_network && m_reach != AllNetworks)
+    {
+        const QString show = showNetworkHost();
+        if (m_reach == ShowNetworkOnly || !show.isEmpty())
+            return show;
+    }
     const QStringList usable = usableAddresses();
-    if (m_network && m_reach == ShowNetworkOnly)
-        return bindHost();
     if (!m_phoneAddress.isEmpty() && usable.contains(m_phoneAddress))
         return m_phoneAddress;
     return usable.value(0);
@@ -217,7 +311,11 @@ QString ShowWebAccess::bindHost() const
     if (m_reach == AllNetworks)
         return QStringLiteral("0.0.0.0");
     // The show network's address on this computer (the pick, when it is one).
-    return showNetworkHost();
+    const QString show = showNetworkHost();
+    // Auto without one: every network, for testing (board Q437).
+    if (show.isEmpty() && m_reach == ShowNetworkWhenThere)
+        return QStringLiteral("0.0.0.0");
+    return show;
 }
 
 void ShowWebAccess::reset()
@@ -251,6 +349,8 @@ void ShowWebAccess::saveXML(QXmlStreamWriter *doc) const
         doc->writeAttribute(KXMLWebAccessLogin, QStringLiteral("1"));
     if (m_reach == ShowNetworkOnly)
         doc->writeAttribute(KXMLWebAccessReach, QStringLiteral("Show"));
+    else if (m_reach == ShowNetworkWhenThere)
+        doc->writeAttribute(KXMLWebAccessReach, QStringLiteral("Auto"));
     if (!m_phoneAddress.isEmpty())
         doc->writeAttribute(KXMLWebAccessPhone, m_phoneAddress);
     doc->writeEndElement();
@@ -266,7 +366,10 @@ void ShowWebAccess::loadXML(QXmlStreamReader &root)
     m_port = (ok && port >= 1 && port <= 65535) ? port : DefaultPort;
     m_network = attrs.value(KXMLWebAccessNetwork) == QLatin1String("1");
     m_login = attrs.value(KXMLWebAccessLogin) == QLatin1String("1");
-    m_reach = attrs.value(KXMLWebAccessReach) == QLatin1String("Show") ? ShowNetworkOnly : AllNetworks;
+    // Unknown (a later build's): all networks, as a build before Reach read it.
+    const QStringView reach = attrs.value(KXMLWebAccessReach);
+    m_reach = reach == QLatin1String("Show") ? ShowNetworkOnly
+              : reach == QLatin1String("Auto") ? ShowNetworkWhenThere : AllNetworks;
     m_phoneAddress = attrs.value(KXMLWebAccessPhone).toString();
     root.skipCurrentElement();
 
@@ -277,11 +380,30 @@ void ShowWebAccess::loadXML(QXmlStreamReader &root)
 void ShowWebAccess::setStatus(State state, const QString &url, const QString &message)
 {
     if (state == m_state && url == m_url && message == m_message)
+    {
+        checkFallbackNotice();
         return;
+    }
     m_state = state;
     m_url = url;
     m_message = message;
     emit statusChanged();
+    checkFallbackNotice();
+}
+
+void ShowWebAccess::checkFallbackNotice()
+{
+    const bool fallback = m_state == Running && m_enabled && testingOnAllNetworks() && phonesOn();
+    if (!fallback)
+    {
+        m_fallbackSaid = false;
+        return;
+    }
+    if (m_fallbackSaid)
+        return;
+    m_fallbackSaid = true;
+    emit fallbackNotice(tr("No show network: phones and crew pages are reachable from every network, for "
+                           "testing. Once this computer joins the show network they answer only there."));
 }
 
 void ShowWebAccess::setRunClients(int count)

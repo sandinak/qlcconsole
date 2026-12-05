@@ -145,6 +145,17 @@ bool WebAccessBase::listenAlso(const QHostAddress &address)
     return port != 0 && m_httpServer != nullptr && m_httpServer->listenAlso(address, port);
 }
 
+bool WebAccessBase::relisten(const QList<QHostAddress> &addresses)
+{
+    const quint16 port = listenPort();
+    return port != 0 && m_httpServer != nullptr && m_httpServer->relisten(addresses, port);
+}
+
+int WebAccessBase::dropConnectionsNotOn(const QList<QHostAddress> &addresses)
+{
+    return m_httpServer != nullptr ? m_httpServer->dropConnectionsNotOn(addresses) : 0;
+}
+
 quint16 WebAccessBase::listenPort() const
 {
     QTcpServer *srv = m_httpServer != nullptr ? m_httpServer->findChild<QTcpServer *>() : nullptr;

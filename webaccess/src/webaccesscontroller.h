@@ -43,6 +43,13 @@ class Doc;
  * - A port that can't be had (in use, or an address not this computer's)
  *   is a status (Failed), never a crash; the show opens anyway.
  * - Nothing is built while it's off: no server, no socket.
+ * - It follows this computer's networks (a check every two seconds while
+ *   the reach is the show network's): ShowNetworkWhenThere listens on the
+ *   show network's address as soon as there is one, and on every network
+ *   again only when it has been gone for two checks running. A change of
+ *   where it listens re-binds the running server in place: pages that
+ *   arrived on an address it still listens on stay connected, the others
+ *   are closed and join again on the show network.
  */
 class WebAccessController final : public QObject
 {
@@ -64,6 +71,9 @@ public:
      *  for you, a moment after a show loads or the setting changes). */
     void apply();
 
+    /** Tests only: how often this computer's networks are looked at (ms). */
+    void setNetworkCheckInterval(int ms);
+
 signals:
     /** A running server's requests, relayed for the App (as with -w). */
     void toggleDocMode();
@@ -74,6 +84,11 @@ private:
     void scheduleApply();
     void stop();
     void start(int port, bool auth, const QString &passwdFile, const QHostAddress &bind);
+    /** The running server to @p bind, in place; false: it could not. */
+    bool rebind(const QHostAddress &bind);
+    /** The timer's look at the networks: apply() when where it should
+     *  listen changed. */
+    void checkNetworks();
 
 private:
     Doc *m_doc;
@@ -91,6 +106,12 @@ private:
     bool m_pending = false;
     /** The next apply follows a show loaded through the web page. */
     bool m_loadedFromWeb = false;
+
+    class QTimer *m_networkCheck = nullptr;
+    /** Show network only, and this computer had no address there. */
+    bool m_waitingForShowNetwork = false;
+    /** Checks running that found the show network gone (Auto). */
+    int m_widenSeen = 0;
 };
 
 #endif

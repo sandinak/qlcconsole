@@ -1019,6 +1019,13 @@ void ShowControlUi_Test::theWebBoxShowsTheRunPageAsAQrCode()
     reach->setCurrentIndex(reach->findData(int(ShowWebAccess::ShowNetworkOnly)));
     emit reach->activated(reach->currentIndex());
     QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkOnly);
+    // The third: the show network when there, else every network for testing (board Q437).
+    const int autoAt = reach->findData(int(ShowWebAccess::ShowNetworkWhenThere));
+    QVERIFY(autoAt >= 0);
+    QCOMPARE(reach->itemText(autoAt), QStringLiteral("Show network when there, else all (testing)"));
+    reach->setCurrentIndex(autoAt);
+    emit reach->activated(autoAt);
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkWhenThere);
     web->setReach(ShowWebAccess::AllNetworks);
     web->setPhoneAddress(QString());
     network->setChecked(false);

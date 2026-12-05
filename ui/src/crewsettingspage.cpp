@@ -178,12 +178,7 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
     connect(m_removePin, &QPushButton::clicked, this, [this]() { setCrewPin(QString()); });
     connect(m_startWeb, &QPushButton::clicked, this, [this]() {
         if (ShowWebAccess *web = m_doc->webAccess())
-        {
-            web->setEnabled(true);
-            web->setNetwork(true);
-            if (!web->showNetworkHost().isEmpty())
-                web->setReach(ShowWebAccess::ShowNetworkOnly);
-        }
+            web->turnOnForPhones();     // the show network only whenever it is there (Q437)
         refreshStatus();
     });
     connect(m_list, &QListWidget::currentItemChanged, this, [this]() { updateButtons(); showQr(); });
@@ -237,12 +232,7 @@ void CrewSettingsPage::apply()
     if (first)
         if (ShowWebAccess *web = m_doc->webAccess())
             if (!web->isEnabled() || !web->network())
-            {
-                web->setEnabled(true);
-                web->setNetwork(true);
-                if (!web->showNetworkHost().isEmpty())
-                    web->setReach(ShowWebAccess::ShowNetworkOnly);
-            }
+                web->turnOnForPhones();     // the show network only whenever it is there (Q437)
     reload();
 }
 
@@ -412,10 +402,7 @@ void CrewSettingsPage::refreshStatus()
     else
     {
         webOn = true;
-        lines << (web->reach() == ShowWebAccess::ShowNetworkOnly ? tr("Web access: on, reachable from the show "
-                                                                      "network only.")
-                                                                 : tr("Web access: on, reachable from the "
-                                                                      "network."));
+        lines << tr("Web access: on. %1").arg(web->reachSentence().toHtmlEscaped());
     }
     lines << (hasPin() ? tr("Crew PIN: set; a phone asks for it before it shows any call. It is the crew's own: "
                             "it unlocks nothing else.")

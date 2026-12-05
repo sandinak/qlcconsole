@@ -58,6 +58,13 @@ public:
     /** Listen on @p address too, on the same port (ShowNetworkOnly: this
      *  computer's 127.0.0.1 beside the show network's address). */
     bool listenAlso(const QHostAddress &address);
+    /** Listen on @p addresses instead, on the same port, keeping every open
+     *  connection (the show network came or went); false: it could not,
+     *  and listens nowhere now. */
+    bool relisten(const QList<QHostAddress> &addresses);
+    /** Close the open pages that did not arrive on one of @p addresses (or
+     *  loopback): they join again where it listens now. How many. */
+    int dropConnectionsNotOn(const QList<QHostAddress> &addresses);
 
     /** The URL to open, e.g. http://127.0.0.1:9999/ */
     QString url() const;

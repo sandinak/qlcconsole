@@ -138,6 +138,51 @@ bool QHttpServer::listenAlso(const QHostAddress &address, quint16 port)
     return true;
 }
 
+bool QHttpServer::relisten(const QList<QHostAddress> &addresses, quint16 port)
+{
+    if (m_tcpServer == NULL || addresses.isEmpty())
+        return false;
+    /* Closing a QTcpServer only stops it accepting: the connections it
+       accepted (its children) stay open. The same objects listen again. */
+    close();
+    if (!m_tcpServer->listen(addresses.first(), port))
+        return false;
+    for (int i = 1; i < addresses.count(); ++i)
+    {
+        if (i - 1 < m_alsoServers.count())
+            m_alsoServers.at(i - 1)->listen(addresses.at(i), port);
+        else
+            listenAlso(addresses.at(i), port);
+    }
+    return true;
+}
+
+int QHttpServer::dropConnectionsNotOn(const QList<QHostAddress> &addresses)
+{
+    QList<CustomTcpServer *> servers;
+    if (CustomTcpServer *main = qobject_cast<CustomTcpServer *>(m_tcpServer))
+        servers << main;
+    for (QTcpServer *s : std::as_const(m_alsoServers))
+        if (CustomTcpServer *c = qobject_cast<CustomTcpServer *>(s))
+            servers << c;
+    int dropped = 0;
+    for (CustomTcpServer *s : std::as_const(servers))
+        for (QHttpConnection *conn : s->connections())
+        {
+            const QHostAddress local = conn->localAddress();
+            if (local.isNull() || local.isLoopback())
+                continue;
+            bool kept = false;
+            for (const QHostAddress &a : addresses)
+                kept = kept || a.isEqual(local, QHostAddress::ConvertV4MappedToIPv4);
+            if (kept)
+                continue;
+            conn->drop();
+            ++dropped;
+        }
+    return dropped;
+}
+
 void QHttpServer::close()
 {
     if (m_tcpServer)
@@ -151,12 +196,23 @@ CustomTcpServer::CustomTcpServer(QObject *parent)
 {
 }
 
+QList<QHttpConnection *> CustomTcpServer::connections() const
+{
+    QList<QHttpConnection *> out;
+    for (const QPointer<QHttpConnection> &c : m_connections)
+        if (!c.isNull())
+            out << c.data();
+    return out;
+}
+
 void CustomTcpServer::incomingConnection(qintptr handle)
 {
     QTcpSocket *socket = new QTcpSocket(this);
     socket->setSocketDescriptor(handle);
 
     QHttpConnection *connection = new QHttpConnection(socket);
+    m_connections.removeAll(QPointer<QHttpConnection>());
+    m_connections << connection;
     connect(connection, SIGNAL(newRequest(QHttpRequest*, QHttpResponse*)),
             this, SIGNAL(newRequest(QHttpRequest*, QHttpResponse*)));
     connect(connection, SIGNAL(webSocketDataReady(QHttpConnection*,QString)),

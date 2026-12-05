@@ -30,6 +30,7 @@
 
 #include <QObject>
 #include <QPointer>
+#include <QHostAddress>
 #include <QTcpSocket>
 
 /// @cond nodoc
@@ -49,6 +50,13 @@ public:
     void write(const QByteArray &data);
     void flush();
     void waitForBytesWritten();
+
+    /// The address of this computer it arrived on (the WebSocket's, once
+    /// upgraded); null once closed.
+    QHostAddress localAddress() const;
+    /// Close it from this end: a WebSocket says why (going away), then is
+    /// cut a moment later if the other end never answers.
+    void drop();
 
 Q_SIGNALS:
     void newRequest(QHttpRequest *, QHttpResponse *);

@@ -1787,6 +1787,10 @@ void App::initDoc()
         else
             ShowStatus::instance()->clearStatus("webaccess.port");
     });
+    /* Phones on and no show network: reachable from every network, for testing
+       (board Q437). Said once each time it falls back, in the footer. */
+    connect(m_doc->webAccess(), &ShowWebAccess::fallbackNotice, this,
+            [this](const QString &text) { statusBar()->showMessage(text, 15000); });
     QTimer *wledRecheck = new QTimer(this);
     wledRecheck->setSingleShot(true);
     wledRecheck->setInterval(1500);
