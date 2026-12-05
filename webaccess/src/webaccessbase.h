@@ -131,6 +131,10 @@ protected:
     virtual void handleAutostartProject(const QString &path);
     virtual void handleProjectLoad(const QByteArray &projectXml) = 0;
     virtual bool storeFixtureDefinition(const QString &fxName, const QByteArray &fixtureXML) = 0;
+    /** Forget a page that is going (closed, or dropped by
+     *  dropConnectionsNotOn()): what it held is let go of. Safe to call
+     *  twice; the connection itself is not deleted. */
+    virtual void forgetConnection(QHttpConnection *conn);
 
 protected slots:
     virtual void slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp) = 0;

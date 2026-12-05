@@ -55,8 +55,10 @@ public:
     /// upgraded); null once closed.
     QHostAddress localAddress() const;
     /// Close it from this end: a WebSocket says why (going away), then is
-    /// cut a moment later if the other end never answers.
+    /// cut a moment later if the other end never answers. From then on
+    /// nothing it sends is read (isDropped()).
     void drop();
+    bool isDropped() const { return m_dropped; }
 
 Q_SIGNALS:
     void newRequest(QHttpRequest *, QHttpResponse *);
@@ -126,6 +128,7 @@ private:
     QWebSocket *m_webSocket;
     bool m_isWebSocket;
     QTimer *m_pollTimer;
+    bool m_dropped = false;
 
 public:
     void *userData;

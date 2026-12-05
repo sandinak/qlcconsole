@@ -113,9 +113,9 @@ public:
     /// False when the first could not be had: then it listens nowhere.
     bool relisten(const QList<QHostAddress> &addresses, quint16 port);
 
-    /// Close every open connection (pages, WebSockets) that did not arrive
-    /// on one of @p addresses or on loopback; returns how many.
-    int dropConnectionsNotOn(const QList<QHostAddress> &addresses);
+    /// The open connections (pages, WebSockets) that did not arrive on one
+    /// of @p addresses or on loopback and are not dropped already.
+    QList<QHttpConnection *> connectionsNotOn(const QList<QHostAddress> &addresses) const;
 
     /// Stop the server and listening for new connections.
     void close();

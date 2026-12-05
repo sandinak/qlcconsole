@@ -42,6 +42,10 @@ ShowWebAccess::ShowWebAccess(Doc *doc)
     : QObject(doc)
     , m_doc(doc)
 {
+    /* A show built at home with phones on and All networks: at the venue it
+       answers on the show network only (security review of Q437). */
+    if (m_doc != nullptr)
+        connect(m_doc, &Doc::loaded, this, [this]() { followPhones(true); });
 }
 
 void ShowWebAccess::changed()
@@ -98,6 +102,24 @@ void ShowWebAccess::turnOnForPhones()
     // A show that chose the show network only keeps it: never made wider.
     if (m_reach != ShowNetworkOnly)
         setReach(ShowNetworkWhenThere);
+}
+
+bool ShowWebAccess::followPhones(bool loading)
+{
+    if (!m_network || m_reach != AllNetworks || !phonesOn())
+        return false;
+    if (loading)
+    {
+        // Opening a show changes nothing the user did: not marked modified.
+        m_reach = ShowNetworkWhenThere;
+        emit settingsChanged();
+    }
+    else
+    {
+        setReach(ShowNetworkWhenThere);
+    }
+    emit notice(tr("Phones are on: web access now answers only on the show network when there."));
+    return true;
 }
 
 void ShowWebAccess::setPhoneAddress(const QString &address)
@@ -402,7 +424,7 @@ void ShowWebAccess::checkFallbackNotice()
     if (m_fallbackSaid)
         return;
     m_fallbackSaid = true;
-    emit fallbackNotice(tr("No show network: phones and crew pages are reachable from every network, for "
+    emit notice(tr("No show network: phones and crew pages are reachable from every network, for "
                            "testing. Once this computer joins the show network they answer only there."));
 }
 

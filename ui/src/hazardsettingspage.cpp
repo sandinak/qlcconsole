@@ -365,10 +365,17 @@ bool HazardSettingsPage::setPhones(bool on)
 
 void HazardSettingsPage::applyWeb()
 {
-    /* Only the first time the tick is applied: a later Apply never undoes a choice made since in
-       Connections (web access off, all networks). */
-    if (!m_plan.phones || m_opened.phones)
+    if (!m_plan.phones)
         return;
+    /* A later Apply never turns web access back on (a choice made since in Connections), but phones on
+       never answer from every network while the show network is there: All networks moves to the show
+       network when there, said in the footer (security review of Q437). */
+    if (m_opened.phones)
+    {
+        if (ShowWebAccess *web = m_doc->webAccess())
+            web->followPhones();
+        return;
+    }
     /* Reachable from the network: the show network only whenever this computer is on it (the page and
        the PIN go over plain http), every network only while it is not, for testing (board Q437). A show
        set to the show network only keeps it. */

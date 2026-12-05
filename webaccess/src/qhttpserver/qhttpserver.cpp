@@ -147,40 +147,42 @@ bool QHttpServer::relisten(const QList<QHostAddress> &addresses, quint16 port)
     close();
     if (!m_tcpServer->listen(addresses.first(), port))
         return false;
+    // Every one or none: a 127.0.0.1 not had is this computer cut off (the caller restarts).
     for (int i = 1; i < addresses.count(); ++i)
     {
-        if (i - 1 < m_alsoServers.count())
-            m_alsoServers.at(i - 1)->listen(addresses.at(i), port);
-        else
-            listenAlso(addresses.at(i), port);
+        const bool ok = i - 1 < m_alsoServers.count() ? m_alsoServers.at(i - 1)->listen(addresses.at(i), port)
+                                                      : listenAlso(addresses.at(i), port);
+        if (!ok)
+        {
+            close();
+            return false;
+        }
     }
     return true;
 }
 
-int QHttpServer::dropConnectionsNotOn(const QList<QHostAddress> &addresses)
+QList<QHttpConnection *> QHttpServer::connectionsNotOn(const QList<QHostAddress> &addresses) const
 {
-    QList<CustomTcpServer *> servers;
-    if (CustomTcpServer *first = qobject_cast<CustomTcpServer *>(m_tcpServer))
+    QList<const CustomTcpServer *> servers;
+    if (const CustomTcpServer *first = qobject_cast<const CustomTcpServer *>(m_tcpServer))
         servers << first;
-    for (QTcpServer *s : std::as_const(m_alsoServers))
-        if (CustomTcpServer *c = qobject_cast<CustomTcpServer *>(s))
+    for (const QTcpServer *s : std::as_const(m_alsoServers))
+        if (const CustomTcpServer *c = qobject_cast<const CustomTcpServer *>(s))
             servers << c;
-    int dropped = 0;
-    for (CustomTcpServer *s : std::as_const(servers))
+    QList<QHttpConnection *> out;
+    for (const CustomTcpServer *s : std::as_const(servers))
         for (QHttpConnection *conn : s->connections())
         {
             const QHostAddress local = conn->localAddress();
-            if (local.isNull() || local.isLoopback())
+            if (local.isNull() || local.isLoopback() || conn->isDropped())
                 continue;
             bool kept = false;
             for (const QHostAddress &a : addresses)
                 kept = kept || a.isEqual(local, QHostAddress::ConvertV4MappedToIPv4);
-            if (kept)
-                continue;
-            conn->drop();
-            ++dropped;
+            if (!kept)
+                out << conn;
         }
-    return dropped;
+    return out;
 }
 
 void QHttpServer::close()

@@ -229,10 +229,13 @@ void CrewSettingsPage::apply()
     crew->setPlan(m_plan);
     /* The first station: web access on, reachable from the show network
        (only the switches; never undoing a choice made since). */
-    if (first)
-        if (ShowWebAccess *web = m_doc->webAccess())
-            if (!web->isEnabled() || !web->network())
-                web->turnOnForPhones();     // the show network only whenever it is there (Q437)
+    if (ShowWebAccess *web = m_doc->webAccess())
+    {
+        if (first && (!web->isEnabled() || !web->network()))
+            web->turnOnForPhones();     // the show network only whenever it is there (Q437)
+        else
+            web->followPhones();        // never All networks with crew phones on (Q437 review)
+    }
     reload();
 }
 

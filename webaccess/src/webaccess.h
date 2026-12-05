@@ -78,6 +78,9 @@ public:
 
     QString getSimpleDeskHTML();
 
+protected:
+    void forgetConnection(QHttpConnection *conn) override;
+
 protected slots:
     void slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp) override;
     void slotHandleWebSocketRequest(QHttpConnection *conn, QString data) override;

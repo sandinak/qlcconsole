@@ -98,13 +98,22 @@ private slots:
      *  footer is told once each time it falls back. */
     void autoReachIsTheShowNetworkWhenThere();
     /** Q437, for real: the running server moves to the show network's
-     *  address when it appears and back to every network when it goes,
-     *  in place (the same server). */
+     *  address when it appears (a page on that real address kept) and back
+     *  to every network when it goes, in place (the same server) -- never
+     *  wider from apply() or one look, only on the second look running. */
     void autoReachMovesTheServerWithTheShowNetwork();
-    /** Q437: a phone page that came in from another network is closed when
-     *  the show network appears (its spotter is NO PHONE until it joins
-     *  again there); a page on the show network stays. */
+    /** Q437: a phone page and a plain page request that came in from
+     *  another network are closed when the show network appears: its hold
+     *  is let go of at once, before the close handshake, and nothing it
+     *  sends after is read; a page on the show network stays. */
     void aPageFromAnotherNetworkIsClosedWhenTheShowNetworkComes();
+    /** Q437 review: a show built at home with phones on and All networks
+     *  answers on the show network when there once opened (and on the
+     *  next Apply), said once; Show network only and phones off untouched. */
+    void aShowWithPhonesOnNeverAnswersFromEveryNetwork();
+    /** Q437 review: a start that failed (the port held) is tried again on
+     *  the network checks, and the status says so. */
+    void aFailedStartIsTriedAgain();
     void anOldShowLoadsWithItOff();
     void aBadPortInTheFileFallsBack();
     void openingAShowStartsAndStopsIt();

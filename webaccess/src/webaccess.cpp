@@ -727,7 +727,11 @@ void WebAccess::slotHandleWebSocketClose(QHttpConnection *conn)
         conn->userData = 0;
     }
     conn->deleteLater();
+    forgetConnection(conn);
+}
 
+void WebAccess::forgetConnection(QHttpConnection *conn)
+{
     m_webSocketsList.removeOne(conn);
     m_runUnlocked.remove(conn);
     // A spotter's page gone: its hold let go at once (board Q403 A).

@@ -965,7 +965,10 @@ void DeskSetup_Test::theCrewTabNamesStationsAndShowsTheirQrs()
     const QString token = crew->plan().stations.first().token;
     QVERIFY(page->renameStation(house, QStringLiteral("House lights")));
     QVERIFY(page->reissue(house));
+    // All networks chosen since: crew phones on, so the Apply moves it to the show network when there (Q437 review).
+    web->setReach(ShowWebAccess::AllNetworks);
     apply->click();
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkWhenThere);
     QCOMPARE(crew->stationName(house), QStringLiteral("House lights"));
     QVERIFY(crew->plan().stations.first().token != token);
 
@@ -1202,10 +1205,14 @@ void DeskSetup_Test::thePhonePathIsOneTick()
     QVERIFY2(page->phonesNote()->text().contains(QStringLiteral("Pending")), qPrintable(page->phonesNote()->text()));
     QVERIFY(!page->qrLive(sl));
     QVERIFY(k->spotterTokenMatches(sl, oldToken));
-    // A later Apply never undoes a choice made since (all networks): only the first tick sets the reach.
+    /* A later Apply never answers phones from every network while the show network is there (Q437
+       review): All networks chosen since moves back to the show network when there, said in the footer. */
     web->setReach(ShowWebAccess::AllNetworks);
+    QSignalSpy said(web, &ShowWebAccess::notice);
     apply->click();
-    QCOMPARE(web->reach(), ShowWebAccess::AllNetworks);
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkWhenThere);
+    QCOMPARE(said.count(), 1);
+    QVERIFY(said.first().first().toString().contains(QStringLiteral("Phones are on")));
     QVERIFY(!k->spotterTokenMatches(sl, oldToken));
     QVERIFY(k->spotterTokenMatches(sl, page->plan().people.at(page->plan().indexOf(sl)).token));
     QVERIFY(page->qrLive(sl));

@@ -1149,6 +1149,7 @@ void WebAccess_Test::showNetworkOnlyListensThereAndOnThisComputer()
     m_doc->inputOutputMap()->setRigNetworks({ NetworkRoute::networkOf(QHostAddress(address), prefix) });
     ShowWebAccess *web = m_doc->webAccess();
     WebAccessController ctl(m_doc, m_vc, m_sd);
+    ctl.setNetworkCheckInterval(50);        // All networks again is a widening: two looks
     const int port = freePort();
     web->setPort(port);
     web->setNetwork(true);
@@ -1265,7 +1266,7 @@ void WebAccess_Test::autoReachIsTheShowNetworkWhenThere()
     }
 
     // Every network for testing while phones are on: the footer is told, once each time.
-    QSignalSpy said(web, SIGNAL(fallbackNotice(QString)));
+    QSignalSpy said(web, SIGNAL(notice(QString)));
     const QString anyUrl = QStringLiteral("http://<this computer's address>:9999/");
     web->setReach(ShowWebAccess::ShowNetworkWhenThere);
     web->setStatus(ShowWebAccess::Running, anyUrl);
@@ -1290,6 +1291,54 @@ void WebAccess_Test::autoReachIsTheShowNetworkWhenThere()
     web->setStatus(ShowWebAccess::Off, QString());
 }
 
+void WebAccess_Test::aShowWithPhonesOnNeverAnswersFromEveryNetwork()
+{
+    ShowWebAccess *web = m_doc->webAccess();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    // Built at home: phones on, web access on All networks.
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    QVERIFY(k->addSpotter(QStringLiteral("SL pyro")) != OutputRuleKeeper::kNoSpotter);
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    QVERIFY(k->setSpotterPlan(plan));
+    web->setEnabled(true);
+    web->setNetwork(true);
+    web->setReach(ShowWebAccess::AllNetworks);
+    const QByteArray atHome = saveEngine(m_doc);
+    QVERIFY2(!atHome.contains("Reach="), atHome.constData());
+
+    // Opened at the venue: the show network when there, said once in the footer.
+    QSignalSpy said(web, SIGNAL(notice(QString)));
+    QVERIFY(loadEngine(m_doc, atHome));
+    QVERIFY(web->phonesOn());
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkWhenThere);
+    QCOMPARE(said.count(), 1);
+    QVERIFY2(said.first().first().toString().contains(QStringLiteral("Phones are on")),
+             qPrintable(said.first().first().toString()));
+    // Moved again by hand: the next Apply (followPhones) moves it back, and says so.
+    web->setReach(ShowWebAccess::AllNetworks);
+    QVERIFY(web->followPhones());
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkWhenThere);
+    QCOMPARE(said.count(), 2);
+
+    // Show network only is never touched.
+    web->setReach(ShowWebAccess::ShowNetworkOnly);
+    QVERIFY(loadEngine(m_doc, saveEngine(m_doc)));
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkOnly);
+    QVERIFY(!web->followPhones());
+    QCOMPARE(said.count(), 2);
+
+    // Phones off: All networks stays what it was.
+    plan = k->spotterPlan();
+    plan.phones = false;
+    QVERIFY(k->setSpotterPlan(plan));
+    web->setReach(ShowWebAccess::AllNetworks);
+    QVERIFY(loadEngine(m_doc, saveEngine(m_doc)));
+    QVERIFY(!web->phonesOn());
+    QCOMPARE(web->reach(), ShowWebAccess::AllNetworks);
+    QCOMPARE(said.count(), 2);
+}
+
 void WebAccess_Test::autoReachMovesTheServerWithTheShowNetwork()
 {
     int prefix = -1;
@@ -1310,6 +1359,16 @@ void WebAccess_Test::autoReachMovesTheServerWithTheShowNetwork()
     QCOMPARE(ctl.server()->listenAddress(), QHostAddress(QHostAddress::AnyIPv4));
     QCOMPARE(web->state(), ShowWebAccess::Running);
     WebAccess *server = ctl.server();
+    // A spotter's phone already on what becomes the show network, at this computer's real address.
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QWebSocket *onShow = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
+    onShow->open(QUrl(QStringLiteral("ws://%1:%2/qlcplusWS").arg(address).arg(port)));
+    QTRY_COMPARE(onShow->state(), QAbstractSocket::ConnectedState);
+    onShow->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    onShow->sendTextMessage(QStringLiteral("QLC+SPOT|pick|SL pyro"));
+    beatOn(onShow, false);
+    QTRY_VERIFY(k->spotterPhoneHere(sl));
 
     // Plugged into the show network: there only (and this computer), the same server.
     ShowWebAccess::setTestNetworks({ address }, { NetworkRoute::networkOf(QHostAddress(address), prefix) });
@@ -1321,13 +1380,40 @@ void WebAccess_Test::autoReachMovesTheServerWithTheShowNetwork()
     QCOMPARE(int(server->listenPort()), port);
     m_port = quint16(port);
     QVERIFY(http("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").startsWith("HTTP/1.1 200"));
+    qInfo("Q437 re-bind on this platform: %s", ctl.server() == server ? "in place" : "restarted");
+    // The page that came in on the show network's address stays, still there.
+    if (kRebindsInPlace)
+    {
+        QCOMPARE(onShow->state(), QAbstractSocket::ConnectedState);
+        QTest::qWait(2 * int(WebAccessSpotter::PresenceMs));
+        QVERIFY(k->spotterPhoneHere(sl));
+    }
 
-    // Unplugged: every network again, the same server.
+    /* Unplugged. Nothing widens it at once: not apply() (a setting changed, a show loaded) and not
+       the first look; the second look running does. */
+    ctl.setNetworkCheckInterval(3600 * 1000);
     ShowWebAccess::setTestNetworks({ address }, away);
+    ctl.apply();
+    QCOMPARE(ctl.server()->listenAddress().toString(), address);
+    ctl.checkNetworks();
+    QTest::qWait(50);
+    QCOMPARE(ctl.server()->listenAddress().toString(), address);
+    // Back before the second look (a blip): nothing changes.
+    ShowWebAccess::setTestNetworks({ address }, { NetworkRoute::networkOf(QHostAddress(address), prefix) });
+    ctl.checkNetworks();
+    ShowWebAccess::setTestNetworks({ address }, away);
+    ctl.checkNetworks();
+    QTest::qWait(50);
+    QCOMPARE(ctl.server()->listenAddress().toString(), address);
+    ctl.checkNetworks();
     QTRY_VERIFY(ctl.server() != nullptr && ctl.server()->listenAddress() == QHostAddress(QHostAddress::AnyIPv4));
     if (kRebindsInPlace)
+    {
         QCOMPARE(ctl.server(), server);
+        QCOMPARE(onShow->state(), QAbstractSocket::ConnectedState);
+    }
     QCOMPARE(web->state(), ShowWebAccess::Running);
+    dropPage(onShow);
 
     web->setEnabled(false);
     QTRY_VERIFY(ctl.server() == nullptr);
@@ -1340,48 +1426,93 @@ void WebAccess_Test::aPageFromAnotherNetworkIsClosedWhenTheShowNetworkComes()
     if (address.isEmpty())
         QSKIP("No usable network address on this computer");
     auto restore = qScopeGuard([]() { ShowWebAccess::setTestNetworks(QStringList(), QStringList()); });
+    // A CO2 jet that SL pyro holds from their phone, fired by the second cue.
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setUniverse(0);
+    jet->setAddress(20);
+    QVERIFY(m_doc->addFixture(jet));
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("CO2 jet"));
+    m_doc->addFixtureGroup(g);
+    g->assignFixture(jet->id());
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    full->setName(QStringLiteral("Full"));
+    full->setValue(255);
+    m_doc->addPalette(full);
+    runShow();
+    ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList list = st->productions().first().lists.first();
+    ShowTree::Target t;
+    t.groups << g->id();
+    QVERIFY(st->setTargetLook(list.cues.at(1).id, t, st->lookForPalette(full->id())));
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    k->rebuild();
+    QVERIFY(k->setSpotterOf(jet->id(), QStringLiteral("SL pyro")));
     const quint32 sr = k->addSpotter(QStringLiteral("SR pyro"));
-    QVERIFY(sl != OutputRuleKeeper::kNoSpotter && sr != OutputRuleKeeper::kNoSpotter);
-    // Testing at home: the rig network is not here, so every network.
+    QVERIFY(sr != OutputRuleKeeper::kNoSpotter);
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+
+    // Testing at home: the rig network is not here, so every network. The looks are made by hand.
     ShowWebAccess::setTestNetworks({ address }, { QStringLiteral("192.0.2.0/24") });
     ShowWebAccess *web = m_doc->webAccess();
     WebAccessController ctl(m_doc, m_vc, m_sd);
-    ctl.setNetworkCheckInterval(50);
+    ctl.setNetworkCheckInterval(3600 * 1000);
     const int port = freePort();
     web->setPort(port);
     web->turnOnForPhones();
     QTRY_VERIFY(ctl.server() != nullptr);
     QCOMPARE(ctl.server()->listenAddress(), QHostAddress(QHostAddress::AnyIPv4));
 
-    // A spotter's phone page at @p host, on @p spotter, beating.
-    auto phone = [this, port](const QString &host, const QString &spotter) {
+    // A spotter's phone page at @p host, on @p spotter, PIN given.
+    auto phone = [this, port](const QString &host, const QString &spotter, QStringList *heard) {
         QWebSocket *ws = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
+        connect(ws, &QWebSocket::textMessageReceived, this, [heard](const QString &m) { heard->append(m); });
         ws->open(QUrl(QStringLiteral("ws://%1:%2/qlcplusWS").arg(host).arg(port)));
         QElapsedTimer t;
         t.start();
         while (ws->state() != QAbstractSocket::ConnectedState && t.elapsed() < 5000)
             QTest::qWait(10);
         ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+        ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
         ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|") + spotter);
-        beatOn(ws, false);
         return ws;
     };
-    QWebSocket *houseWifi = phone(address, QStringLiteral("SL pyro"));
-    QWebSocket *onShow = phone(QStringLiteral("127.0.0.1"), QStringLiteral("SR pyro"));
+    QStringList heardHouse, heardDesk;
+    QWebSocket *houseWifi = phone(address, QStringLiteral("SL pyro"), &heardHouse);
+    QWebSocket *onShow = phone(QStringLiteral("127.0.0.1"), QStringLiteral("SR pyro"), &heardDesk);
     QCOMPARE(houseWifi->state(), QAbstractSocket::ConnectedState);
     QCOMPARE(onShow->state(), QAbstractSocket::ConnectedState);
-    QTRY_VERIFY(k->spotterPhoneHere(sl) && k->spotterPhoneHere(sr));
+    QTRY_VERIFY(heardAn(heardHouse, QStringLiteral("RUN|pin|ok")));
+    // SL pyro holds from the house Wi-Fi; SR pyro's page beats.
+    houseWifi->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    beatOn(houseWifi, true);
+    beatOn(onShow, false);
+    QTRY_VERIFY(k->spotterHeld(QStringLiteral("SL pyro")));
+    QTRY_VERIFY(k->spotterPhoneHere(sr));
+    // A plain page request from the house Wi-Fi, still open (its headers not finished).
+    QTcpSocket plain;
+    plain.connectToHost(QHostAddress(address), quint16(port));
+    QTRY_COMPARE(plain.state(), QAbstractSocket::ConnectedState);
+    plain.write("GET / HTTP/1.1\r\nHost: show\r\n");
+    QTest::qWait(50);
     WebAccess *server = ctl.server();
 
     /* The show network appears. Here it is loopback's -- the one second address every computer has --
-       so the page that came in on this computer's network address is the one from another network. */
+       so the pages that came in on this computer's network address are the ones from another network. */
     ShowWebAccess::setTestNetworks({ QStringLiteral("127.0.0.1") }, { QStringLiteral("127.0.0.0/8") });
-    QTRY_VERIFY(ctl.server() != nullptr && ctl.server()->listenAddress().isLoopback());
-    // That page is closed (it joins again on the show network) and its spotter is NO PHONE.
+    ctl.apply();
+    QVERIFY(ctl.server() != nullptr && ctl.server()->listenAddress().isLoopback());
+    // Let go of at once, before any close handshake: no hold is left on a page from another network.
+    QVERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
+    // Whatever it still says is not read: its hold and beats change nothing.
+    houseWifi->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTest::qWait(300);
+    QVERIFY(!k->spotterHeld(QStringLiteral("SL pyro")));
+    // Both closed: it joins again on the show network.
     QTRY_COMPARE(houseWifi->state(), QAbstractSocket::UnconnectedState);
-    QTRY_VERIFY(!k->spotterPhoneHere(sl));
+    QTRY_COMPARE(plain.state(), QAbstractSocket::UnconnectedState);
     if (kRebindsInPlace)
     {
         QCOMPARE(ctl.server(), server);
@@ -1399,6 +1530,28 @@ void WebAccess_Test::aPageFromAnotherNetworkIsClosedWhenTheShowNetworkComes()
 
     dropPage(houseWifi);
     dropPage(onShow);
+    web->setEnabled(false);
+    QTRY_VERIFY(ctl.server() == nullptr);
+}
+
+void WebAccess_Test::aFailedStartIsTriedAgain()
+{
+    QTcpServer holder;
+    QVERIFY(holder.listen(QHostAddress::LocalHost, 0));
+    const int port = holder.serverPort();
+    ShowWebAccess *web = m_doc->webAccess();
+    WebAccessController ctl(m_doc, m_vc, m_sd);
+    ctl.setNetworkCheckInterval(50);
+    web->setPort(port);
+    web->setEnabled(true);
+    QTRY_COMPARE(web->state(), ShowWebAccess::Failed);
+    // Said in the status line, with the retry.
+    QVERIFY2(web->message().contains(QStringLiteral("Trying again")), qPrintable(web->message()));
+    // The port freed: it starts by itself, no setting changed.
+    holder.close();
+    QTRY_COMPARE(web->state(), ShowWebAccess::Running);
+    QVERIFY(ctl.server() != nullptr);
+    QCOMPARE(int(ctl.server()->listenPort()), port);
     web->setEnabled(false);
     QTRY_VERIFY(ctl.server() == nullptr);
 }

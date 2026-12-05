@@ -90,6 +90,12 @@ public:
      *  the network, ShowNetworkWhenThere -- except that a show set to
      *  ShowNetworkOnly keeps it (never made wider). */
     void turnOnForPhones();
+    /** A show whose phones are on (phonesOn()) and that is reachable from
+     *  All networks moves to ShowNetworkWhenThere, and says so once
+     *  (notice()): run when a show loads (it is not marked modified then)
+     *  and on the Hazards or Crew tab's Apply. ShowNetworkOnly is never
+     *  touched. True when it moved. */
+    bool followPhones(bool loading = false);
 
     /** Listening on the show network only, now: ShowNetworkOnly, or
      *  ShowNetworkWhenThere with an address on the show network. */
@@ -184,9 +190,10 @@ public:
 signals:
     void settingsChanged();
     void statusChanged();
-    /** Once each time it runs on every network for testing (no show
-     *  network) while phones are on: for the footer. */
-    void fallbackNotice(const QString &text);
+    /** Something the footer should say once: it runs on every network for
+     *  testing (no show network) while phones are on, each time it falls
+     *  back; a show with phones on was moved off All networks. */
+    void notice(const QString &text);
 
 private:
     void changed();

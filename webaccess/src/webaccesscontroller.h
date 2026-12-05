@@ -43,13 +43,19 @@ class Doc;
  * - A port that can't be had (in use, or an address not this computer's)
  *   is a status (Failed), never a crash; the show opens anyway.
  * - Nothing is built while it's off: no server, no socket.
- * - It follows this computer's networks (a check every two seconds while
- *   the reach is the show network's): ShowNetworkWhenThere listens on the
- *   show network's address as soon as there is one, and on every network
- *   again only when it has been gone for two checks running. A change of
- *   where it listens re-binds the running server in place: pages that
- *   arrived on an address it still listens on stay connected, the others
- *   are closed and join again on the show network.
+ * - It follows this computer's networks (a check every two seconds):
+ *   ShowNetworkWhenThere listens on the show network's address as soon as
+ *   there is one. Narrowing is at once; widening -- every network instead
+ *   of the show network's address, the network instead of this computer
+ *   only -- whatever asked for it (the network gone, a setting, a show
+ *   loaded), happens only once two checks running still want it, so a
+ *   blip of the show network's link never opens it to every network. A
+ *   change of where it listens re-binds the running server in place:
+ *   pages that arrived on an address it still listens on stay connected,
+ *   the others are let go at once (holds and arms released) and closed,
+ *   and join again on the show network.
+ * - A server that could not start is tried again on the checks, and the
+ *   status says so.
  */
 class WebAccessController final : public QObject
 {
@@ -73,6 +79,10 @@ public:
 
     /** Tests only: how often this computer's networks are looked at (ms). */
     void setNetworkCheckInterval(int ms);
+    /** One look at the networks (the timer's; public for tests): apply()
+     *  when where it should listen changed -- a widening only on the
+     *  second look running -- or a failed start is due another try. */
+    void checkNetworks();
 
 signals:
     /** A running server's requests, relayed for the App (as with -w). */
@@ -86,9 +96,6 @@ private:
     void start(int port, bool auth, const QString &passwdFile, const QHostAddress &bind);
     /** The running server to @p bind, in place; false: it could not. */
     bool rebind(const QHostAddress &bind);
-    /** The timer's look at the networks: apply() when where it should
-     *  listen changed. */
-    void checkNetworks();
 
 private:
     Doc *m_doc;
@@ -110,8 +117,13 @@ private:
     class QTimer *m_networkCheck = nullptr;
     /** Show network only, and this computer had no address there. */
     bool m_waitingForShowNetwork = false;
-    /** Checks running that found the show network gone (Auto). */
+    /** Checks running that wanted it to listen wider. */
     int m_widenSeen = 0;
+    /** The next apply() may widen: two checks running asked for it. */
+    bool m_widenConfirmed = false;
+    /** Enabled, but no server: it failed to start; tried again. */
+    bool m_retry = false;
+    int m_retryTicks = 0;
 };
 
 #endif

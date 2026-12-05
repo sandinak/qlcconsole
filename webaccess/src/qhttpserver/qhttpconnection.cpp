@@ -103,6 +103,7 @@ QHostAddress QHttpConnection::localAddress() const
 
 void QHttpConnection::drop()
 {
+    m_dropped = true;
     if (m_webSocket != nullptr)
     {
         QPointer<QWebSocket> ws(m_webSocket);
@@ -157,6 +158,8 @@ void QHttpConnection::updateWriteCount(qint64 count)
 void QHttpConnection::parseRequest()
 {
     Q_ASSERT(m_parser);
+    if (m_dropped)
+        return;
 
     while (m_socket && m_socket->bytesAvailable())
     {
@@ -480,6 +483,9 @@ void QHttpConnection::slotWebSocketDisconnected()
 
 void QHttpConnection::slotWebSocketTextMessage(const QString &message)
 {
+    // Dropped (another network): nothing more it says counts, close handshake or not.
+    if (m_dropped)
+        return;
     //qDebug() << "[WS] message received:" << message;
     Q_EMIT webSocketDataReady(this, message);
 }
