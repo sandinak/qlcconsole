@@ -2660,9 +2660,14 @@ in front: another app, the screen saver, a locked screen.
 
 ### Controller test
 
-**Controller Test…**, next to **Use** in Quick focus's setup (and in
-**Settings → Advanced → Game controllers**), opens a window listing every
-input your controllers send, as it arrives, whether or not they are patched.
+The controller test lists every input a controller sends, as it arrives,
+whether or not it is patched. It is a page of **File ▸ Control Surfaces…**:
+on the **Boards** tab every game controller has a row after the boards
+(see [Game controllers](control-surfaces.md#game-controllers)); pick it and
+press **Test This Controller**. **Controller Test…**, next to **Use** in
+Quick focus's setup, opens the window there with the test on. (It was a
+window of its own, also in Settings → Advanced → Game controllers; that
+group is gone.)
 
 At the top is a **picture of the controller**, labelled with its own
 names: A, B, LB, RT, View and Menu on an Xbox pad; Cross, Circle, L1, R2,
@@ -2679,18 +2684,18 @@ press everything once and look for the ones that never answered.
 Under the picture, **Last read** names the raw input and the control it
 was read as, for example *Button 3 → X*. If you pressed Y and it says X,
 the controller is mapped wrong. With more than one controller connected,
-pick which one the picture shows from **Controller** above it; Check
-Mapping walks the same one. To open the window on one controller, go to
-Connections, right-click it under a universe's input and choose **Test
-Controller…**. The picture only reads the controller and sends nothing
-itself. While the window is open the controller's buttons and triggers
-run nothing: no GO, no hit, no button action, and in the Run role the
-arm drops and the Run tab and the footer read **Pad: Controller Test**
-until you close it (the window says so: arm again with LB + RB when you
-close). The emergency stop is the exception: both bumpers and both
-triggers together still stop the show, from any pad, while the window
-shows the presses. The sticks still move a follow spot that is playing,
-so close the test before a show.
+the test is of the row picked; Check Mapping walks the same one. To open
+it on one controller from Connections, right-click the controller under a
+universe's input and choose **Set Up in Control Surfaces…**. The picture
+only reads the controller and sends nothing itself. While the test is on
+the controller's buttons and triggers run nothing: no GO, no hit, no
+button action, and in the Run role the arm drops and the Run tab and the
+footer read **Pad: Controller Test** until it ends (the page says so: arm
+again with LB + RB). **Stop Test**, picking another row or tab, or closing
+the window ends it; picking the row alone never starts it. The emergency
+stop is the exception: both bumpers and both triggers together still stop
+the show, from any pad, while the test shows the presses. The sticks still
+move a follow spot that is playing, so stop the test before a show.
 
 The list below the picture gives each input:
 
@@ -2737,9 +2742,9 @@ of ✓, ✗ and skipped controls runs beside the prompt, and the walk ends with
 a line such as *18 of 20 match; 2 wrong: B read as X, Y read as A*. The
 whole check goes into the log, with the device, its vendor and product ID,
 how it is connected and which layout (Xbox or PlayStation names) it was
-read with, so a tester can **Copy** or **Save…** it and send it. You can
-also start it from Connections: right-click a controller under a
-universe's input and choose **Check Mapping…**. While it runs, the
+read with, so a tester can **Copy** or **Save…** it and send it. From
+Connections, right-click a controller under a universe's input, choose
+**Set Up in Control Surfaces…**, then **Check Mapping**. While it runs, the
 control it is asking for is ringed with a dashed line on the picture.
 
 ### Permissions

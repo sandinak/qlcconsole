@@ -312,8 +312,10 @@ that were in Connections. It opens from **File ▸ Control Surfaces…**, from
 the footer's Surfaces chip (a click, or **Control Surfaces…** in its menu),
 from the desk chip, from **Set Up Hazard Buttons…** in the Run tab's
 Hazards box (on its **Hazards** tab), from **Control Surfaces…** on
-Connections ▸ Devices ▸ Control surfaces, and from the **Set up APC40 on
-this computer?** window. The window is not modal: the Run tab stays usable.
+Connections ▸ Devices ▸ Control surfaces, from **Set Up in Control
+Surfaces…** on a game controller in Connections (on its row, its test on),
+from **Controller Test…** in Quick focus's setup, and from the **Set up
+APC40 on this computer?** window. The window is not modal: the Run tab stays usable.
 It remembers its tab.
 
 - **Boards.** Pick a board in the list on the left (plugged in or not);
@@ -333,7 +335,9 @@ It remembers its tab.
   (the page never scrolls sideways), with its jobs (click a
   control for its menu), **Lamp Test…**, **Board
   Log…**, its pages and the *Press or move any control* line. A board that
-  is not set up yet, or has no drawing, says so there.
+  is not set up yet, or has no drawing, says so there. The game
+  controllers are listed after the boards: see
+  [Game controllers](#game-controllers) below.
 - **Control Map.** The one table of what each control fires (a scene, an
   effect, a cue list, a cue or a hit), with its **Works** place, mode and
   light, **Remove Trigger**, **Emergency Stop…** and the Encoder bank. It
@@ -362,6 +366,41 @@ on a board's universe. The **Control surfaces** page there is one line and
 one button, *Set up what this board does in File ▸ Control Surfaces…* (it
 names the board you picked), and **Control Surfaces…** opens the window.
 Connections ▸ Devices has no Control Map row.
+
+### Game controllers
+
+Game controllers (an Xbox pad, a DualSense or DualShock 4, a Steam Deck
+used as a pad) are rows of the **Boards** list too, after the boards: each
+one connected (*Game Controller, Connected*), and each one this computer
+keeps jobs for that is switched off or unplugged (*Game Controller, Not
+Connected*). Two of one model are named apart by the end of their
+Bluetooth address or their USB port. Everything a pad does is set here;
+Connections keeps only its patch (the universe and input slot it is on).
+
+A controller's page holds:
+
+- **Jobs**: **Run cues**, **Follow spot** and **Focus**, ticked for what
+  this controller is for on this computer (saved with the computer, not the
+  show; all three until you change them). One pad can run cues while
+  another focuses the venue. The emergency stop (both bumpers and both
+  triggers) is on every pad, whatever its jobs. An unplugged pad's jobs can
+  be changed too; they are its own again when it comes back.
+- **Known as**: how it is told from another of its model (its Bluetooth
+  address, its USB port, or *by name only* when neither is known: two such
+  pads share their jobs).
+- **Test This Controller** (connected only): the live picture of the pad,
+  every input it sends, its **Sticks** and **Centre Sticks**, **Check
+  Mapping**, **Copy** and **Save…**, under the page (see
+  [Controller test](lighting-studio.md#controller-test)). The test takes
+  the pad: the pad that runs cues is disarmed while it is on (arm it again
+  with both bumpers after), and nothing pressed runs the show except the
+  emergency stop. Picking the row never starts it; **Stop Test**, another
+  row or tab, or closing the window ends it.
+
+The Controller Test window and the **Game controllers** group in Settings
+▸ Advanced are gone; this page is where they were. In Connections,
+right-click a controller under a universe's input and choose **Set Up in
+Control Surfaces…** to come here with its test on.
 
 ## This computer's desk
 

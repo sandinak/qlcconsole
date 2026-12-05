@@ -133,7 +133,7 @@ public:
     /** End the test (the pad is the runner's again). */
     void stopTest();
     /** The test on now, or null. */
-    ControllerTestPanel *controllerTest() const { return m_test.data(); }
+    ControllerTestPanel *controllerTest() const;
 
 signals:
     /** A board was picked (or the list was read again and this one is still
@@ -182,7 +182,7 @@ private:
     QLabel *m_empty;
     QList<Row> m_rows;
     QWidget *m_testBox = nullptr;           ///< under the pages: the test, while one is on
-    QPointer<ControllerTestPanel> m_test;
+    QPointer<QWidget> m_test;               ///< a ControllerTestPanel (QPointer of the whole type only in the .cpp)
     QString m_testKey;                      ///< the row it tests (keyOf() in the .cpp)
     bool m_queued = false;
 };

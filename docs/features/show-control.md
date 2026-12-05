@@ -156,7 +156,7 @@ the show from it. The controller has two **roles**:
 Switch with the **Pad:** button in the **Run** tab's header (**Pad: Tools**
 / **Pad: Run**). The choice belongs to this computer and is kept for next
 time. Its tooltip shows the button map in the words of the pad you're
-holding; the footer's **Pad** chip shows the same map as a table when you hover it (it also names a press the pad refused and how to leave Walk), and **Settings → Advanced → Game controllers → Controller Test…** lists what each
+holding; the footer's **Pad** chip shows the same map as a table when you hover it (it also names a press the pad refused and how to leave Walk), and **File ▸ Control Surfaces… ▸ Boards**, the pad's row, **Test This Controller** lists what each
 button does in the Run role (**Run: GO (armed, LT held)**).
 
 **A controller is set up when it appears.** Plug in (or pair) an Xbox
@@ -210,7 +210,8 @@ them:
    the making).
 5. **The emergency stop is all four:** LB + RB + LT + RT, on every pad in
    either role (Run or Tools) whatever the pad is doing: armed or not, walking, or with a tool
-   on the laptop holding it. Only the Controller Test window stops it
+   on the laptop holding it. Only the controller test (File ▸ Control
+   Surfaces… ▸ Boards, the pad's **Test This Controller**) stops it
    (nothing pressed there runs the show).
 
 | Does | Xbox | PlayStation |
@@ -530,7 +531,8 @@ PS4 DualShock 4 and a PS5 DualSense, one after the other in one sitting.
 
 Put the show in **Operate**, turn the voice on, and set the Run tab's
 button to **Pad: Run**. Connect one pad at a time, and check that
-**Settings → Advanced → Game controllers → Controller Test…** sees it.
+**File ▸ Control Surfaces… ▸ Boards** lists it (a row named after it,
+*Game Controller, Connected*).
 
 **For each pad**, in this order (Xbox name first, PlayStation second):
 
@@ -617,7 +619,8 @@ button to **Pad: Run**. Connect one pad at a time, and check that
 
 - **Xbox One / Series on a Mac:** no light bar, so steps 2, 3, 8 and 9 are
   checked on the Run tab's button and frame and by the buzz. Before step 1, open
-  **Controller Test…**: the pad is listed once (USB: "read via
+  its test (**File ▸ Control Surfaces… ▸ Boards**, the pad's row, **Test
+  This Controller**): the pad is listed once (USB: "read via
   GameController framework" or "Xbox USB report (GIP)"). macOS also makes
   a copy of the pad called **GamePad-1** (Microsoft 045E:028E) for other
   apps; it must not be in the list, and no input slot may point at it.

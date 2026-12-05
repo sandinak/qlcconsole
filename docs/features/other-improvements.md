@@ -385,9 +385,6 @@ users and the show's output behaviour:
   given a level** (below), and when **"On when not in use" fixtures come
   on**: **When you switch to Operate** or **When the show opens** (see
   [Output rules](fixture-manager.md#output-rules)).
-- **Game controllers**: **Controller Test…**, every input a controller
-  sends and what it maps to
-  ([Controller test](lighting-studio.md#controller-test)).
 - **Effects**: which editor opens an effect script (the in-app editor, or
   your computer's editor for .js files). It used to be on the one Settings
   page.

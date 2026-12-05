@@ -493,6 +493,11 @@ void ControlSurfaceBoards::refreshJobs()
     }
 }
 
+ControllerTestPanel *ControlSurfaceBoards::controllerTest() const
+{
+    return qobject_cast<ControllerTestPanel *>(m_test.data());
+}
+
 ControllerTestPanel *ControlSurfaceBoards::startTest()
 {
     const int row = m_list->currentRow();
@@ -500,15 +505,16 @@ ControllerTestPanel *ControlSurfaceBoards::startTest()
         return nullptr;
     const Board b = m_rows.at(row).board;
     if (m_test != nullptr && m_testKey == keyOf(b))
-        return m_test;
+        return controllerTest();
     stopTest();
-    m_test = new ControllerTestPanel(m_doc, m_testBox);
-    m_testBox->layout()->addWidget(m_test);
+    ControllerTestPanel *test = new ControllerTestPanel(m_doc, m_testBox);
+    m_test = test;
+    m_testBox->layout()->addWidget(test);
     m_testKey = keyOf(b);
-    m_test->showInput(b.plugin, b.line);
+    test->showInput(b.plugin, b.line);
     m_testBox->show();
     refreshJobs();
-    return m_test;
+    return test;
 }
 
 void ControlSurfaceBoards::stopTest()
