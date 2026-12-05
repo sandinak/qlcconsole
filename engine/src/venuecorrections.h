@@ -61,6 +61,8 @@ class Doc;
 class QLC_ENGINE_EXPORT VenueCorrections final : public QObject
 {
     Q_OBJECT
+    // The hazard tests read and seed the venues' stored house copies (H3).
+    friend class HazardArming_Test;
 
 public:
     explicit VenueCorrections(Doc *doc, QObject *parent = nullptr);
