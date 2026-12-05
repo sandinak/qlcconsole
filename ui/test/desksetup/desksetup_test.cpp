@@ -1337,6 +1337,7 @@ void DeskSetup_Test::theHazardTypesAreRowsOfTheShow()
         MeasurementUnits::setPreferredLength(was);
     });
     MeasurementUnits::setPreferredLength(MeasurementUnits::Feet);
+    ShowSettingsDialog::lastRefusal().clear();      // another test's, never this one's
     Fixture *flame = typedFixture(m_doc, QStringLiteral("SR flame"), QStringLiteral("Stage Flame"), 100);
     Fixture *glitter = typedFixture(m_doc, QStringLiteral("Spark 1"), QStringLiteral("Glitter Box"), 102);
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
@@ -1408,6 +1409,7 @@ void DeskSetup_Test::theHazardTypesAreRowsOfTheShow()
         }
         dlg->resize(1000, 640);
     }
+    ShowSettingsDialog::lastRefusal().clear();
     dlg->accept();
     QVERIFY2(ShowSettingsDialog::lastRefusal().isEmpty(), qPrintable(ShowSettingsDialog::lastRefusal()));
     QCOMPARE(k->hazardTypes().size(), 1);
@@ -1433,6 +1435,7 @@ void DeskSetup_Test::theHazardTypesAreRowsOfTheShow()
     page->lsoField(key)->setChecked(true);
     QVERIFY2(page->needsLabel(glitter->id())->text().contains(QStringLiteral("laser safety officer")),
              qPrintable(page->needsLabel(glitter->id())->text()));
+    ShowSettingsDialog::lastRefusal().clear();
     dlg->accept();
     QVERIFY2(ShowSettingsDialog::lastRefusal().isEmpty(), qPrintable(ShowSettingsDialog::lastRefusal()));
     QCOMPARE(FixtureRest::behaviour(glitter), Fixture::HazardRunningBehaviour);

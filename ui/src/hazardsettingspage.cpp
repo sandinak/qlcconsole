@@ -244,6 +244,9 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     m_typeTable->setHorizontalHeaderLabels({ tr("Type"), tr("Kind"), tr("Burst limit"), tr("Clearance"),
                                              tr("Needs an LSO"), tr("Notes"), QString() });
     m_typeTable->verticalHeader()->hide();
+    if (QTableWidgetItem *h = m_typeTable->horizontalHeaderItem(3))
+        h->setToolTip(tr("How far everyone keeps clear of it when it fires (the permit's distance), in the "
+                         "units of Settings ▸ Units. Said on its hazard's row and in Show Review."));
     m_typeTable->setSelectionMode(QAbstractItemView::NoSelection);
     m_typeTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_typeTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
@@ -1258,8 +1261,6 @@ void HazardSettingsPage::rebuildTypes()
         clear->setSingleStep(MeasurementUnits::mmPer(clear->unit()));
         clear->setSpecialValueText(tr("Not said"));
         clear->setValue(t.clearanceMm);
-        clear->setToolTip(tr("How far everyone keeps clear of it when it fires (the permit's distance). Said "
-                             "on its hazard's row and in Show Review. %1").arg(MeasurementUnits::lengthHelp(clear->unit())));
         clear->setEnabled(!m_readOnly);
         m_typeTable->setCellWidget(row, 3, clear);
         m_clearanceFields.insert(key, clear);
