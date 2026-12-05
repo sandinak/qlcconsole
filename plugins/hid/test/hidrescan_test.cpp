@@ -373,6 +373,37 @@ void HIDRescan_Test::aQueuedValueFollowsItsDevice()
     m_plugin->closeInput(0, 5);
 }
 
+void HIDRescan_Test::aMacsOwnDevicesAreNotControllers()
+{
+    /* What `hidutil list` showed on evoms (an Apple-silicon MacBook Air,
+       nothing plugged in, 2026-12-04): page, usage, product. */
+    struct Dev { unsigned short page; unsigned short usage; const char *name; };
+    const Dev own[] = {
+        { 0xFF00, 0x04, "als" },                    // a joystick's usage number, Apple's page
+        { 0xFF00, 0x05, "als-temp" },               // a game pad's number
+        { 0xFF0C, 0x05, "devmotion6" },
+        { 0xFF00, 0x03, "accel" },
+        { 0xFF00, 0x09, "gyro" },
+        { 0xFF0C, 0x01, "cma" },
+        { 0xFF00, 0x0B, "Apple Internal Keyboard / Trackpad" },
+        { 0x01, 0x06, "Apple Internal Keyboard / Trackpad (keyboard)" },
+        { 0x01, 0x02, "Apple Internal Keyboard / Trackpad (pointer)" },
+        { 0x0D, 0x0C, "Apple Internal Keyboard / Trackpad (touch pad)" },
+        { 0x0C, 0x01, "Headset" },
+        { 0x20, 0x8A, "las" },
+        { 0xFF00, 0x48, "BTM" },
+        { 0xFF00, 0x0F, "Keyboard Backlight" },
+    };
+    for (const Dev &d : own)
+        QVERIFY2(!hidIsControllerUsage(d.page, d.usage), d.name);
+
+    // A pad, a joystick, a multi-axis controller (a 3D mouse), a hat: controllers.
+    QVERIFY(hidIsControllerUsage(0x01, 0x05));
+    QVERIFY(hidIsControllerUsage(0x01, 0x04));
+    QVERIFY(hidIsControllerUsage(0x01, 0x08));
+    QVERIFY(hidIsControllerUsage(0x01, 0x39));
+}
+
 void HIDRescan_Test::aPadListedTwiceIsOneDevice()
 {
     m_fake->list(kOtherPath, 0x054c, 0x0ce6, kOtherName);
