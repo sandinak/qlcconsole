@@ -4089,7 +4089,7 @@ void SurfaceMap_Test::theNotConnectedWarningOpensItsBoard()
         if (e.key == QLatin1String("input.devices"))
             entry = e;
     QVERIFY2(entry.summary.contains(QStringLiteral("APC40 mkII")), qPrintable(entry.summary));
-    QCOMPARE(entry.itemData, QVariantList({ 2u }));
+    QCOMPARE(entry.itemData, QVariantList{ QVariant(2u) });
     QCOMPARE(status->actionLabel(QStringLiteral("input.devices")), QString::fromUtf8("Show in Control Surfaces…"));
     QVERIFY(status->runAction(QStringLiteral("input.devices"), nullptr, entry.itemData));
     ControlSurfacesWindow *w = nullptr;
