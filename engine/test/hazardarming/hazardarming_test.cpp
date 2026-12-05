@@ -2730,8 +2730,8 @@ void HazardArming_Test::theStatusPadsShowTheirState()
     QCOMPARE(placed.size(), 2);
     const quint32 pad = placed.at(0).channel;       // SL pyro
     const quint32 bystander = placed.at(1).channel;
-    QCOMPARE(placed.at(0).target, ControlMap::spotterStatus(0));
-    QCOMPARE(placed.at(1).target, ControlMap::spotterStatus(1));
+    QCOMPARE(placed.at(0).target, ControlMap::spotterStatus(slId));
+    QCOMPARE(placed.at(1).target, ControlMap::spotterStatus(by));
 
     /* What the pad was sent last: the board's own pattern channel and the
        palette colour, as SpotterStatus says for that state. */
@@ -2888,8 +2888,8 @@ void HazardArming_Test::putTheSpottersOnTheBoard()
     for (int i = 0; i < 4; ++i)
     {
         QCOMPARE(placed.at(i).channel, free.at(i));
-        QCOMPARE(placed.at(i).target, ControlMap::spotterStatus(quint32(i)));
-        QVERIFY(cm->binding(ControlMap::spotterStatus(quint32(i))) != nullptr);
+        QCOMPARE(placed.at(i).target, ControlMap::spotterStatus(k->spotterPeople().at(i).id));
+        QVERIFY(cm->binding(ControlMap::spotterStatus(k->spotterPeople().at(i).id)) != nullptr);
     }
     QCOMPARE(cm->freeStatusPads(kMiniUniverse).size(), 60);
     // Again: all are there already, nothing more is placed.
@@ -2899,7 +2899,7 @@ void HazardArming_Test::putTheSpottersOnTheBoard()
     QVERIFY2(text.contains(QStringLiteral("already")), qPrintable(text));
     // Works in Operate.
     m_doc->setMode(Doc::Operate);
-    cm->removeBinding(ControlMap::spotterStatus(3));
+    cm->removeBinding(ControlMap::spotterStatus(k->spotterPeople().at(3).id));
     QVERIFY(cm->putSpottersOn(kMiniUniverse, &text, &placed));
     QCOMPARE(placed.size(), 1);
     m_doc->setMode(Doc::Design);

@@ -83,6 +83,7 @@
 #include "teachingsettings.h"
 #include "showreview.h"
 #include "teachinglog.h"
+#include "p1mscreen.h"
 #include "outputrulekeeper.h"
 #include "testchannels.h"
 #include "bus.h"
@@ -196,6 +197,8 @@ Doc::Doc(QObject* parent, int universes)
     /* The spotter status lamps (hazard workflow H4) follow what the keeper
        publishes; the Control Map is made first, so it is joined here. Main thread, one pass per turn. */
     connect(m_outputRuleKeeper, &OutputRuleKeeper::hazardsChanged, m_controlMap, &ControlMap::refreshLamps);
+    // ... and the P1-M's Spotters page its words (H5): a rename, a state.
+    connect(m_outputRuleKeeper, &OutputRuleKeeper::hazardsChanged, m_controlMap->p1mScreen(), &P1mScreen::refreshSoon);
     /* This computer's desk (STOP, GM, GO, Back): this computer's settings,
        reached through the show's patch by device identity (Q322). After the
        Control Map, Show Control, the Show Tree and the Operate settings it

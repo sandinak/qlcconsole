@@ -17,6 +17,8 @@
   limitations under the License.
 */
 
+#include <climits>
+
 #include <QObject>
 
 #include "spotterstatus.h"
@@ -259,9 +261,12 @@ bool SpotterStatus::isStatusBoard(const QString &profileName)
 
 SpotterStatus::Dialect SpotterStatus::dialectFor(const QString &profileName, bool rgbPad)
 {
+    const QString n = profileName.toLower();
+    // The P1-M's screen says the words: its panels' LEDs need no colour (ControlMap::statusDialect() picks its panels).
+    if (n == QLatin1String("icon p1-m"))
+        return LabelledPanel;
     if (!rgbPad)
         return Plain;
-    const QString n = profileName.toLower();
     if (n.contains(QLatin1String("apc mini mk2")))
         return ApcRgb;
     if (n.contains(QLatin1String("apc40 mkii")))
@@ -289,8 +294,28 @@ SpotterStatus::Pattern SpotterStatus::plainPattern(State state, bool urgent)
     return Dark;
 }
 
+SpotterStatus::Pattern SpotterStatus::panelPattern(State state, bool urgent)
+{
+    switch (state)
+    {
+        case NoPhone: return urgent ? FastFlash : Dark;
+        case Safe: return Dark;
+        case Standby: return FastFlash;
+        case Ready: return Steady;
+        case Refused: return FastFlash;
+        case Firing: return Steady;
+        case Cut: return Dark;
+        case Armed: return Steady;
+        case StateCount: break;
+    }
+    return Dark;
+}
+
 bool SpotterStatus::needsTick(const Look &look, Dialect dialect)
 {
+    // The P1-M flashes its own LED.
+    if (dialect == LabelledPanel)
+        return false;
     const Pattern p = dialect == Plain ? plainPattern(look.state, look.urgent) : look.pattern;
     int channel = 0;
     switch (p)
@@ -309,6 +334,17 @@ bool SpotterStatus::needsTick(const Look &look, Dialect dialect)
 SpotterStatus::PadLamp SpotterStatus::padLamp(const Look &look, Dialect dialect, int tick)
 {
     PadLamp out;
+    if (dialect == LabelledPanel)
+    {
+        // A Mackie LED: velocity 127 on, 1 the board's flash, 0 off (the plugin halves the value).
+        switch (panelPattern(look.state, look.urgent))
+        {
+            case Steady: out.value = UCHAR_MAX; break;
+            case FastFlash: out.value = wire(1); break;
+            default: out.value = 0; break;
+        }
+        return out;
+    }
     const int steady = steadyChannel(dialect);
     out.midiChannel = steady;
     const bool plain = dialect == Plain;
@@ -376,6 +412,9 @@ QString SpotterStatus::dialectNote(Dialect dialect)
                                "stepped by the console.");
         case LaunchpadRgb:
             return QObject::tr("The board pulses its own pads; every other blink is stepped by the console.");
+        case LabelledPanel:
+            return QObject::tr("The P1-M's screen writes each spotter's name and state on the panel; its light is "
+                               "off (nothing needed), flashing (needs a hand) or on (holding or out).");
         case Plain:
             break;
     }

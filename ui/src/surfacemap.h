@@ -337,7 +337,7 @@ public:
          *  "subgo", "song-next", "song-prev", "cue:<cue id>", "flash:<group
          *  id>", "tap:<master>", "blind", "store", "blackout",
          *  "fadestop:<seconds>", "clear", "level:<group id>",
-         *  "speed:<master>", "size", "spotter:<index>" (Spotter status N),
+         *  "speed:<master>", "size", "spotter:<id>" (Spotter status of the spotter with that id),
          *  "other", "none" */
         QString key;
         QString text;

@@ -33,6 +33,9 @@ private slots:
     void aPlainLampSharesFewLooksAndSaysWhich();
     void theBoardsDoTheirOwnPatternsWhereTheyCan();
     void theBoardsAreRecognised();
+    /** H5: the P1-M's panel light is off, the board's flash or on; its
+     *  words are on its screen (P1mScreen). */
+    void theP1mPanelLightIsOffFlashOrOn();
     void theColoursAreTheBoardsPalette();
 };
 

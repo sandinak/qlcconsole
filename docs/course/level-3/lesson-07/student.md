@@ -80,7 +80,8 @@ Roles: Driver, Navigator, Designer. Switch after each fixture.
    phone to their name. A pad board can show each spotter's state (NO
    PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT, ARMED) in a colour
    and a blink: **File ▸ Control Surfaces… ▸ Put the Spotters on This
-   Board**. Those pads are lamps only; pressing one never holds, arms or
+   Board** (on an iCON P1-M the screen's green page writes each name over
+   its state word). Those pads are lamps only; pressing one never holds, arms or
    fires anything. Why: the
    person who can see the stage decides, not the operator at the desk. A
    cue that reaches a hazard the spotter hasn't let fire skips it, and the

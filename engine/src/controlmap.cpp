@@ -34,6 +34,7 @@
 #include "showcontrol.h"
 #include "mastertimer.h"
 #include "controlmap.h"
+#include "p1mscreen.h"
 #include "boardtransport.h"
 #include "surfacelayout.h"
 #include "surfacesetup.h"
@@ -64,6 +65,7 @@
 #define KXMLChannel QStringLiteral("Channel")
 #define KXMLTarget QStringLiteral("Target")
 #define KXMLID QStringLiteral("ID")
+#define KXMLSpotterId QStringLiteral("SpotterId")
 #define KXMLMode QStringLiteral("Mode")
 #define KXMLKey QStringLiteral("Key")
 #define KXMLRunList QStringLiteral("RunList")
@@ -128,6 +130,15 @@ ControlMap::ControlMap(Doc *doc)
     m_surfacePages = new SurfacePages(doc);
     m_surfacePages->setParent(this);
     m_transport = new BoardTransport(doc, this);
+    /* The P1-M's Spotters page (H5): its words on the screen; after a write
+       the panels' lights are sent again (a write may reset them). */
+    m_p1mScreen = new P1mScreen(doc, this);
+    connect(m_p1mScreen, &P1mScreen::written, this, [this](quint32 universe) {
+        // Every light of that board, not only the spotters' (Blackout, Blind, the strips).
+        sendLamps(true, universe);
+        if (m_transport != nullptr)
+            m_transport->resend(universe);
+    });
     m_editLive = new EditLive(doc, m_surfacePages, this);
     /* Every board key's Blackout (Q369): held where the guard says. What
        this map's own keys toggled is said as a fire; any toggle lights. */
@@ -161,6 +172,7 @@ ControlMap::ControlMap(Doc *doc)
         connect(m_doc->showTree(), &ShowTreeController::changed, this, &ControlMap::slotTreeChanged);
     }
     // A show loaded: its tree and its triggers are both there now.
+    connect(m_doc, &Doc::loaded, this, &ControlMap::resolveSpotterPlaces);
     connect(m_doc, &Doc::loaded, this, &ControlMap::fixPlaces);
     /* The board jobs' lights (Q355) follow what they show: Blackout and
        Blind, Edit Live's trims, the selection. Through the one queue. */
@@ -868,10 +880,7 @@ bool ControlMap::targetExists(const Target &target) const
         case CycleTimelineTarget:
             return true;
         case SpotterStatusTarget:
-        {
-            const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-            return k != nullptr && int(target.id) < k->spotterPeople().size();
-        }
+            return spotterIndex(target.id) >= 0;
     }
     return false;
 }
@@ -961,10 +970,10 @@ QString ControlMap::targetName(const Target &target) const
             return tr("Cycle (Timeline)");
         case SpotterStatusTarget:
         {
-            const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-            if (k == nullptr || int(target.id) >= k->spotterPeople().size())
-                break;
-            return tr("Spotter status: %1").arg(k->spotterPeople().at(int(target.id)).name);
+            const int i = spotterIndex(target.id);
+            if (i < 0)
+                return tr("Spotter status: gone (removed from the show)");
+            return tr("Spotter status: %1").arg(m_doc->outputRuleKeeper()->spotterPeople().at(i).name);
         }
     }
     return tr("(gone)");
@@ -2345,6 +2354,25 @@ void ControlMap::rememberPlaces()
     }
 }
 
+void ControlMap::resolveSpotterPlaces()
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const QList<OutputRuleKeeper::Spotter> people = k != nullptr ? k->spotterPeople()
+                                                                : QList<OutputRuleKeeper::Spotter>();
+    bool any = false;
+    for (Binding &b : m_bindings)
+    {
+        if (b.target.type != SpotterStatusTarget || b.target.id == 0xFFFFFFFFu || !(b.target.id & kSpotterPlaceMark))
+            continue;
+        const int place = int(b.target.id & ~kSpotterPlaceMark);
+        // Past the list: nobody's (gone), never the next person.
+        b.target.id = place < people.size() ? people.at(place).id : 0xFFFFFFFFu;
+        any = true;
+    }
+    if (any)
+        changed(false);
+}
+
 void ControlMap::fixPlaces()
 {
     if (m_bindings.isEmpty())
@@ -3455,7 +3483,19 @@ bool ControlMap::saveXML(QXmlStreamWriter *doc) const
             doc->writeAttribute(KXMLChannel, QString::number(b.channel));
         }
         doc->writeAttribute(KXMLTarget, typeToString(b.target.type));
-        doc->writeAttribute(KXMLID, QString::number(b.target.id));
+        if (b.target.type == SpotterStatusTarget)
+        {
+            /* The spotter's stable id in SpotterId; ID keeps the list place
+               the first H4 builds (0.5.3 dev, build 5772) read it as, so they
+               still show the right person (one gone: past the list, dark). */
+            const int place = spotterIndex(b.target.id);
+            doc->writeAttribute(KXMLID, QString::number(place >= 0 ? quint32(place) : 0xFFFFFFFFu));
+            doc->writeAttribute(KXMLSpotterId, QString::number(b.target.id));
+        }
+        else
+        {
+            doc->writeAttribute(KXMLID, QString::number(b.target.id));
+        }
         if (b.mode != Toggle)
             doc->writeAttribute(KXMLMode, modeToString(b.mode));
         // Its place, as a hit's (Scope=, ScopeOf=); everywhere says nothing,
@@ -3624,6 +3664,20 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
         }
         b.target.id = attrs.value(KXMLID).toUInt(&okI);
         const bool okT = stringToType(attrs.value(KXMLTarget).toString(), &b.target.type);
+        if (okT && b.target.type == SpotterStatusTarget)
+        {
+            if (attrs.hasAttribute(KXMLSpotterId))
+            {
+                b.target.id = attrs.value(KXMLSpotterId).toUInt(&okI);
+            }
+            else if (okI)
+            {
+                /* Saved by the first H4 builds (build 5772): ID is the place
+                   in the spotter list. Marked, and made the spotter's id once
+                   the show's spotters are in (resolveSpotterPlaces()). */
+                b.target.id = b.target.id < kSpotterPlaceMark ? (b.target.id | kSpotterPlaceMark) : 0xFFFFFFFFu;
+            }
+        }
         if (okT && b.target.type == EmergencyStopTarget)
             okI = true;                 // the stop has no id: missing or bad is fine
         if (attrs.hasAttribute(KXMLMode) && !stringToMode(attrs.value(KXMLMode).toString(), &b.mode))
@@ -3694,7 +3748,10 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
     // Loaded on its own (not as part of a show): its places are checked now;
     // with a show, once the whole show is in (Doc::loaded).
     if (m_doc->loadStatus() != Doc::Loading)
+    {
+        resolveSpotterPlaces();
         fixPlaces();
+    }
     resendFeedback();
     if (m_runTabList != wasList)
     {

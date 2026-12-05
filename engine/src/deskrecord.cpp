@@ -799,6 +799,10 @@ QString DeskRecord::learnRefusal(Role role, quint32 universe, quint32 channel) c
                 case ControlMap::EmergencyStopTarget:
                     return tr("%1 is this show's %2: the %3 can't share a control with a GO, a Back or a "
                               "stop. Choose another control.").arg(name, cm->targetName(b.target), roleName(role));
+                case ControlMap::SpotterStatusTarget:
+                    // A spotter's lamp: its light must have one source, never a hazard key's too.
+                    return tr("%1 shows a spotter's status (%2): the %3 can't share it. Choose another "
+                              "control.").arg(name, cm->targetName(b.target), roleName(role));
                 default:
                     break;
             }

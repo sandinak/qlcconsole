@@ -755,6 +755,15 @@ steady light**; NO PHONE is dark; every other state blinks, and some share
 a blink (READY and REFUSED, and a NO PHONE that a call needs, flash alike).
 Press the pad to read its state in the footer or its tooltip. A pad whose spotter is gone from the list is dark.
 
+**The iCON P1-M writes the words on its screen.** On the P1-M the spotters
+go on its touchscreen's **Spotters page**, the page its **green** layer key
+brings up: each panel says the spotter's **name** on its first line and the
+**state word** on its second (*SL pyro* / *READY*), and the panel's light is
+**off** (NO PHONE, SAFE, CUT: nothing needed), **flashing** (STANDBY,
+REFUSED, and NO PHONE when a call needs them: a hand is needed) or **on**
+(READY, FIRING, ARMED: holding or out). The words carry the state, so no
+colour is needed. See [The Spotters page](#the-spotters-page-the-p1-ms-green-layer).
+
 ### A stop is never one control
 
 A board's emergency stop is never on a single control that a hand can hit
@@ -1054,9 +1063,10 @@ wheel, one row of transport keys and, beside each fader, a small stack of
 **U2**), a touchscreen of sixteen panels (4 x 4), the **channel** and
 **bank** keys, **Flip**, **Lock**, the automation row, **Master**, and
 Move, jog and Zoom clusters; its Connections map draws them all, in that
-order. The board has **no Shift key and no TRACK key**: its screen's first
-row is blank panels and **F1**-**F8** are panels on the touchscreen, up only
-on one iMap layer. So qlcconsole uses two of its hard keys instead:
+order. The board has **no Shift key and no TRACK key**: on its screen's
+orange page the first row is blank panels and **F1**-**F8** are panels on the
+touchscreen, up only on that iMap layer (the green page is the [Spotters
+page](#the-spotters-page-the-p1-ms-green-layer)). So qlcconsole uses two of its hard keys instead:
 **LATCH** (the automation row, right end of its first row) is the board's
 **Shift** and **FLIP** (beside Lock) is its **Timeline key**. It speaks Mackie Control; qlcconsole uses that, not HUI. Its
 USB MIDI has four ports, **iCON P1-M Port 1** to **Port 4**: it is set up on
@@ -1220,7 +1230,66 @@ line (the note it sent), then tell us the number. The scribble strip message is 
 00 66 14 12 00`, 8 names of 7 characters, `F7`). Of the four ports, iCON's
 manual and its iMap notes give Port 1 to the DAW layer; for its sibling
 boards the other ports are the second and third DAW layers and iMap's own
-(Port 4). qlcconsole uses Port 1 only.
+(Port 4). qlcconsole uses Port 1 for the keys, faders and lights, and Port 4
+only to write the Spotters page's labels (below).
+
+### The Spotters page (the P1-M's green layer)
+
+The P1-M's touchscreen shows one of five pages of sixteen panels, picked by
+its layer keys (blue, **green**, orange, U1, U2); **F1**-**F8** are on the
+orange page. When the show's spotters are on the board, qlcconsole makes the
+**green** page the **Spotters page** and writes its labels itself:
+
+```
+| SL pyro | SR pyro |  Flame  | Confetti|   line 1: the spotter's name
+|  READY  | STANDBY |  SAFE   |NO PHONE |   line 2: the state word
+|   LSO   |   ...   |         |         |   Green 1-12: spotters 1-12
+|  ARMED  |         |         |         |
+|  READY  |  ...    |         |         |   Green 13: how many are READY;
+| 3 of 5  |         |         |         |   Green 14-16: spotters 13-15
+```
+
+- **Put the Spotters on This Board** (under its map in **File ▸ Control
+  Surfaces…**) puts spotter 1 on **Green 1**, spotter 2 on **Green 2** and on,
+  skipping a panel that has another job or is this computer's Hazard hold,
+  arm or kill key. The map draws Green 1-4 and 14-16 in the screen's top and
+  bottom rows and Green 5-12 on the F1-F8 panels (*F1 / Green 5*): the same
+  glass, another page. On the P1-M a Spotter Status job goes on the Spotters
+  page only: anywhere else there would be no words, and the menu says so.
+- A panel's two lines are at most **8 characters** each: a longer name is
+  cut (*SR pyrotechnics* shows *SR pyrot*), accents are dropped (*José*
+  shows *Jose*). Name spotters so the first eight letters tell them apart.
+- **It puts iMap's Logic mode on the board.** A label write is iMap's whole
+  layout write: it gives every key and panel the job iCON's factory
+  **Logic** mode gives it, with only the green page's words changed. So the
+  P1-M must be in **Logic** mode on **DAW 1** (the mode qlcconsole's map of
+  the board is drawn for); a custom iMap layout on the board is replaced
+  until the board is switched off.
+- **Two P1-Ms** each get their own Spotters page: the labels go to the
+  Port 4 of the same board as the Port 1 that is patched.
+- **When it is written.** On the first spotter put on the board, every time
+  the P1-M is plugged in or powered on (it forgets the labels when it is
+  switched off), when a show is opened, and whenever a name or a state on
+  the page changes, **at most twice a second**: the panel's light carries
+  the fast part. A write is iMap's own message to the screen, sent over the
+  board's **Port 4** at iMap's pace (a message every 10 ms, about a fifth of
+  a second for the whole screen); every panel keeps the note iMap's Logic
+  mode gives it, so every other key and F1-F8 work as before. The Board Log
+  says *Screen labels: the Spotters page (Green) written to iCON P1-M Port 4*.
+- **When it is not.** With no spotter on the board nothing is written and
+  iMap's own labels stay. Taking the last spotter off writes iMap's labels
+  back once. A P1-M whose **Port 4** the computer does not list is not
+  written (the lights still work). A write that stops halfway (the board
+  unplugged, re-patched, or the app quit) is always ended properly while the
+  port is there, so the screen is never left mid-write; the Board Log says
+  so. After every write all the board's lights are sent again.
+- **It only shows.** A Spotters panel does nothing when pressed but put the
+  spotter's name and state in the footer: it never holds, arms, fires or
+  kills. The writer only sends to the screen; it never sends a key press,
+  never reads an answer, and never waits for the board, so the faders and
+  keys answer as fast as ever while it writes.
+- Whether a label's style byte also colours the panel is not known yet: the
+  words alone carry the state.
 
 ## The Behringer X-Touch
 
@@ -2452,6 +2521,71 @@ and **LSO**'s phone with their QRs.
 9. Go back to Design (the footer's mode switch). *Expect:* the pads keep
    showing their states.
 10. This board's pulse and blink channels are the least checked of the two: if a pad shows the colour but does not pulse or blink (STANDBY, NO PHONE with a call out, ARMED), **▾ ▸ Board Log…**, **Copy** the log and attach it to a bug report. Steady colours with no pulse are still readable: the footer says the word when you press the pad.
+
+### Spotter status on a board: iCON P1-M
+
+Needs the P1-M alone (no other board), on USB, in iCON iMap's **Logic** mode
+on **DAW 1** (the console writes that layout to it with the labels), and a phone for each spotter. Needs a show with spotters: in
+**File ▸ Show Settings ▸ Hazards** add **SL pyro** and **LSO**, give a CO2
+jet (a Burst hazard fired by a cue) to **SL pyro** and a hazer (a Running
+hazard) to **LSO**, tick **Spotters use their phones** and press **Apply**
+(it needs a show PIN). Pair **SL pyro**'s phone and **LSO**'s phone with
+their QRs.
+
+1. Plug in the **P1-M**. Open **File ▸ Control Surfaces…**, pick **iCON
+   P1-M** in the list and press **Put the Spotters on This Board** under its
+   map. *Expect:* a tip *Put 2 spotters on this board: Green 1, Green 2*;
+   the map shows *Spotter status: SL pyro* on the top-left screen panel and
+   *Spotter status: LSO* on the one right of it.
+2. Press the **green** layer key on the P1-M (left of the touchscreen,
+   second from the top). *Expect:* within a second the screen's top-left
+   panel says **SL pyro** over **NO PHONE**, the next one **LSO** over **NO
+   PHONE**, the bottom-left panel **READY** over **0 of 2**, and the other
+   twelve panels are blank; both spotters' panels are **dark**.
+3. Press the **orange** layer key. *Expect:* the panels say **F1** to **F8**
+   as before; press **F1** (Sub GO in a show with sub-cues). *Expect:* it
+   does what it did before this build. Press the **green** key again.
+4. Open **SL pyro**'s spotter page on their phone (it pairs from the QR).
+   *Expect:* within two seconds **SL pyro**'s panel says **SAFE** and stays
+   dark.
+5. Press **SL pyro**'s panel on the screen. *Expect:* the footer says *SL
+   pyro: SAFE*; the hazard chip in the footer still says DISARMED and the
+   phone's HOLD button is unchanged.
+6. Go to Operate (the footer's mode switch) and press **GO** until the call
+   for the CO2 jet's cue is out (the footer says *Call CO2 jet: STANDBY*).
+   *Expect:* **SL pyro**'s panel says **STANDBY** and its light **flashes**.
+7. Press and hold **HOLD** on **SL pyro**'s phone. *Expect:* **READY**, the
+   light **on**, and the bottom-left panel **1 of 2**. Press **GO** on the
+   console. *Expect:* **FIRING**, light on, while you hold. Lift your finger.
+   *Expect:* **CUT**, light off.
+8. Press **ARM** on the **LSO**'s phone. *Expect:* the **LSO**'s panel says
+   **ARMED**, light on. Tap **ARM** again on the phone. *Expect:* **SAFE**.
+9. In **File ▸ Show Settings ▸ Hazards** rename **SL pyro** to **SL CO2** and
+   press **Apply**. *Expect:* within a second the panel says **SL CO2**.
+10. Switch the P1-M off and on again (its power switch, or unplug its USB
+    cable for five seconds and plug it back), then press its **green** key.
+    *Expect:* within two seconds the panels say the spotters' names and
+    states again (the board forgets them at power-off; the console writes
+    them again).
+11. Watch the screen while a label changes (step 9 again, back to **SL
+    pyro**). *Note for the bug report:* whether the whole screen flickers or
+    jumps to another page, and whether any panel's colour changes with its
+    words (the style byte's colour is not known yet).
+12. Make the labels change fast: on **SL pyro**'s phone press and lift
+    **HOLD** quickly, again and again, for ten seconds, and meanwhile hold
+    **STOP + RECORD** on the P1-M and move faders 1 and 2. *Expect:* the stop
+    happens at once (the footer says *P1-M: stopped. PLAY releases the
+    stop.*), the faders move their groups with no lag, and the panel ends on
+    the state the phone is in. Press **PLAY** to release the stop.
+13. Press and lift **HOLD** again and, within a second, quit qlcconsole
+    (**⌘Q**). Then press keys and panels on the P1-M. *Expect:* the board
+    answers its keys as normal (no frozen screen); restart qlcconsole and
+    open the show: the panels say the names and states again within two
+    seconds.
+14. Under the map press **Undo** once (both spotter jobs go). *Expect:*
+    the green page's panels say iMap's own labels again (*MIDI Tracks*,
+    *Inputs*, …). If a label never appears: **▾ ▸ Board Log…**, look for a
+    *Screen labels:* line, **Copy** the log and attach it to a bug report.
 
 ### Akai APC mini mk2
 

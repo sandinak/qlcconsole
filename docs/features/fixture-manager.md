@@ -1379,8 +1379,9 @@ when you try to open it, before the open show is cleared.
 **Their status on a board.** Each spotter can have a pad on an APC mini mk2,
 an APC40 mkII or a Launchpad that shows their state (NO PHONE, SAFE, STANDBY,
 READY, REFUSED, FIRING, CUT, ARMED) in a word, a colour and a blink, for the
-operator and the crew to read at a glance. **File ▸ Control Surfaces… ▸ Put
-the Spotters on This Board** places them; the pads are lamps only and never
+operator and the crew to read at a glance; on an iCON P1-M its touchscreen's
+green page says each spotter's name over their state word. **File ▸ Control
+Surfaces… ▸ Put the Spotters on This Board** places them; the pads are lamps only and never
 hold, arm or kill ([Spotter status on a board](control-surfaces.md#spotter-status-on-a-board)).
 
 ### Spotters on phones: one tick

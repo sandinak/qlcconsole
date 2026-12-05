@@ -55,6 +55,7 @@
 #include "boardtransport.h"
 #include "qlcinputprofile.h"
 #include "qlcinputchannel.h"
+#include "p1mscreen.h"
 #include "spotterstatus.h"
 #include "blackoutkeyguard.h"
 #include "editlive.h"
@@ -425,7 +426,10 @@ bool ControlMap::pressJob(const Binding &b)
                The footer names the spotter and the state, nothing more. */
             bool urgent = false;
             const SpotterStatus::State st = spotterStatusOf(b, &urgent);
-            emit fired(tr("%1: %2").arg(statusSpotterName(b), SpotterStatus::word(st)));
+            if (spotterIndex(b.target.id) < 0)
+                emit fired(tr("Spotter status: gone (that spotter was removed from the show)"));
+            else
+                emit fired(tr("%1: %2").arg(statusSpotterName(b), SpotterStatus::word(st)));
             break;
         }
         default:
@@ -871,17 +875,30 @@ SpotterStatus::State ControlMap::spotterStatusOf(const Binding &b, bool *urgent)
     if (urgent != nullptr)
         *urgent = false;
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    if (k == nullptr || b.target.type != SpotterStatusTarget || int(b.target.id) >= k->spotterPeople().size())
+    // By the spotter's id: a removed one is nobody's state, never the next in the list.
+    if (k == nullptr || b.target.type != SpotterStatusTarget || spotterIndex(b.target.id) < 0)
         return SpotterStatus::NoPhone;
-    return SpotterStatus::of(k, k->spotterPeople().at(int(b.target.id)).id, urgent);
+    return SpotterStatus::of(k, b.target.id, urgent);
+}
+
+int ControlMap::spotterIndex(quint32 spotterId) const
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr || spotterId == OutputRuleKeeper::kNoSpotter)
+        return -1;
+    const QList<OutputRuleKeeper::Spotter> people = k->spotterPeople();
+    for (int i = 0; i < people.size(); ++i)
+        if (people.at(i).id == spotterId)
+            return i;
+    return -1;
 }
 
 QString ControlMap::statusSpotterName(const Binding &b) const
 {
-    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    if (k == nullptr || b.target.type != SpotterStatusTarget || int(b.target.id) >= k->spotterPeople().size())
+    const int i = b.target.type == SpotterStatusTarget ? spotterIndex(b.target.id) : -1;
+    if (i < 0)
         return QString();
-    return k->spotterPeople().at(int(b.target.id)).name;
+    return m_doc->outputRuleKeeper()->spotterPeople().at(i).name;
 }
 
 SpotterStatus::Dialect ControlMap::statusDialect(quint32 universe, quint32 channel) const
@@ -890,6 +907,9 @@ SpotterStatus::Dialect ControlMap::statusDialect(quint32 universe, quint32 chann
     InputPatch *ip = iom == nullptr || universe == KeyboardUniverse ? nullptr : iom->inputPatch(universe);
     if (ip == nullptr)
         return SpotterStatus::Plain;
+    // The P1-M: only its screen's Spotters page panels, where the words are written (H5).
+    if (P1mScreen::isP1m(ip->profileName()))
+        return P1mScreen::spotterPosition(channel) >= 0 ? SpotterStatus::LabelledPanel : SpotterStatus::Plain;
     const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
     // A board with a drawing says which of its controls have an RGB lamp; one without (a Launchpad) is all pads.
     bool rgb = true;
@@ -913,6 +933,11 @@ QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
             return tr("That key is this computer's %1: a spotter's lamp cannot take it. Give the spotter another pad.")
                 .arg(DeskRecord::roleName(role));
     }
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom == nullptr || universe == KeyboardUniverse ? nullptr : iom->inputPatch(universe);
+    if (ip != nullptr && P1mScreen::isP1m(ip->profileName()) && P1mScreen::spotterPosition(channel) < 0)
+        return tr("On the P1-M a spotter goes on its screen's Spotters page (the Green layer key), where the "
+                  "screen writes their name and state: use Put the Spotters on This Board.");
     if (statusDialect(universe, channel) == SpotterStatus::Plain)
         return tr("Spotter status needs a colour pad (the APC mini mk2, APC40 mkII or a Launchpad): this key's "
                   "light has no colours, so FIRING could not be told from READY.");
@@ -995,6 +1020,14 @@ QList<quint32> ControlMap::freeStatusPads(quint32 universe) const
             return false;
         return true;
     };
+    // The P1-M: its screen's Spotters page, Green 1 first (H5).
+    if (P1mScreen::isP1m(ip->profileName()))
+    {
+        for (quint32 ch : P1mScreen::spotterChannels())
+            if (free(ch))
+                out << ch;
+        return out;
+    }
     const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
     if (layout.isValid())
     {
@@ -1057,10 +1090,10 @@ bool ControlMap::putSpottersOn(quint32 universe, QString *summary, QList<Binding
     QList<quint32> todo;
     for (int i = 0; i < people.size(); ++i)
     {
-        const Binding *b = binding(spotterStatus(quint32(i)));
+        const Binding *b = binding(spotterStatus(people.at(i).id));
         if (b != nullptr && b->universe == universe)
             continue;       // already on this board
-        todo << quint32(i);
+        todo << people.at(i).id;
     }
     if (todo.isEmpty())
     {
