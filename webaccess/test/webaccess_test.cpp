@@ -1527,14 +1527,19 @@ void WebAccess_Test::aPageFromAnotherNetworkIsClosedWhenTheShowNetworkComes()
         QTest::qWait(2 * int(WebAccessSpotter::PresenceMs));
         QVERIFY(k->spotterPhoneHere(sr));
     }
-    /* Nothing answers on that other network now: a new page there never connects (refused, or a
-       network error on CI's macOS runner). */
+    /* Nothing answers on that other network now: a page asked for there gets no reply. (Refused here;
+       CI's macOS runner has something that takes the connection and then drops it, so "connected"
+       alone proves nothing: the reply is what counts.) */
     QTcpSocket again;
-    QSignalSpy connected(&again, &QTcpSocket::connected);
+    QByteArray reply;
+    connect(&again, &QTcpSocket::connected, &again, [&again]() {
+        again.write("GET / HTTP/1.1\r\nHost: show\r\n\r\n");
+    });
+    connect(&again, &QTcpSocket::readyRead, &again, [&again, &reply]() { reply += again.readAll(); });
     again.connectToHost(QHostAddress(address), quint16(port));
-    QTRY_COMPARE(again.state(), QAbstractSocket::UnconnectedState);
-    QCOMPARE(connected.count(), 0);
-    QVERIFY(again.error() != QAbstractSocket::UnknownSocketError);
+    (void)QTest::qWaitFor([&again]() { return again.state() == QAbstractSocket::UnconnectedState; }, 3000);
+    QTest::qWait(200);
+    QVERIFY2(!reply.contains("HTTP/"), reply.constData());
 
     dropPage(houseWifi);
     dropPage(onShow);
