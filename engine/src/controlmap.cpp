@@ -2805,10 +2805,19 @@ void ControlMap::rememberPlaces()
                 break;
             case SectionPlace:
                 list = b.place.id;
-                // Its first cue: where the song is if it is renumbered.
-                for (const ShowTree::Section &sec : st->sections(list))
-                    if (ShowTree::sectionId(sec) == b.place.song)
-                        home.headCue = sec.headCue;
+                /* A cue of it, to find the song by if it is renumbered: the one
+                   it had while that is still in the song (a merge puts another
+                   song's cues first: that song's first cue is no cue of this
+                   one), else its first cue now. */
+                {
+                    const PlaceHome had = m_placeHomes.value(placeKey(b.place));
+                    if (had.headCue != 0xFFFFFFFF && songOfCue(had.headCue) == b.place)
+                        home.headCue = had.headCue;
+                    else
+                        for (const ShowTree::Section &sec : st->sections(list))
+                            if (ShowTree::sectionId(sec) == b.place.song)
+                                home.headCue = sec.headCue;
+                }
                 home.numbering = int(st->listNumbering(list));
                 break;
             case Everywhere:
