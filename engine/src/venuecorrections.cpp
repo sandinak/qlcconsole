@@ -799,6 +799,16 @@ int VenueCorrections::rewriteHouseFixture(quint32 id, const std::function<QByteA
     return n;
 }
 
+QByteArray VenueCorrections::houseFixtureCopy(const QString &venue, quint32 id) const
+{
+    for (const Venue &v : m_venues)
+        if (v.name == venue)
+            for (const VenueRig::HouseFixture &hf : v.rig.fixtures)
+                if (hf.id == id)
+                    return hf.xml;
+    return QByteArray();
+}
+
 QList<QByteArray> VenueCorrections::houseFixtureCopiesAway() const
 {
     QList<QByteArray> out;

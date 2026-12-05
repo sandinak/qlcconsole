@@ -386,6 +386,8 @@ public:
     /** Every venue's stored copy of each house fixture not in the show now
      *  (several per id when several venues keep it) */
     QList<QByteArray> houseFixtureCopiesAway() const;
+    /** Venue @p venue's stored copy of house fixture @p id (empty: none) */
+    QByteArray houseFixtureCopy(const QString &venue, quint32 id) const;
     /** A stored house fixture rewritten (a hazard's pin) is not on disk yet */
     bool hasUnsavedRewrites() const { return m_rewriteUnsaved; }
     /** The laser class a venue's stored plot gives house fixture @p id

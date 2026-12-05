@@ -4252,12 +4252,7 @@ void HazardArming_Test::clearingKeptProtectionsIsLoggedAndUndone()
 /* The stored copy of house fixture @p id in venue @p name (empty: none) */
 static QByteArray storedCopy(VenueCorrections *v, const QString &name, quint32 id)
 {
-    for (const VenueCorrections::Venue &venue : v->m_venues)
-        if (venue.name == name)
-            for (const VenueRig::HouseFixture &hf : venue.rig.fixtures)
-                if (hf.id == id)
-                    return hf.xml;
-    return QByteArray();
+    return v->houseFixtureCopy(name, id);
 }
 
 void HazardArming_Test::anUnsavedVenuePinIsSaidAndKeepsTheShowModified()
