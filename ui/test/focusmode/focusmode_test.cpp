@@ -1793,7 +1793,12 @@ void FocusMode_Test::controllerTestShots()
         send("Y", LY, 50);
         send("Button 10", BtnRS, 255);
         if (ps)
+        {
             send("Button 14", TouchClick, 255);
+            // A DualSense Edge's back paddle: M1 held, so both are drawn.
+            m_stub->emitDiagnostic(0, dev, conn, QStringLiteral("GameController M1 (left paddle)"),
+                                   1000, -1, -1);
+        }
         QCoreApplication::processEvents();
 
         // The window it is a page of, at the gate's three sizes.
