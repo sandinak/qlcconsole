@@ -1196,31 +1196,53 @@ public:
      ************************************************************************/
 public:
     /** Hit @a hitId's place (Production when it is no hit); @a scopeOf:
-     *  its cue list or cue (invalid for a production or global hit). */
-    ShowTree::HitScope hitScope(quint32 hitId, quint32 *scopeOf = nullptr) const;
+     *  its cue list (List, Section) or cue (invalid for a production or
+     *  global hit); @a scopeKey: its song's key (Section, Q422; else empty). */
+    ShowTree::HitScope hitScope(quint32 hitId, quint32 *scopeOf = nullptr, QString *scopeKey = nullptr) const;
     /** A new hit at a place: under cue @a placeId (Cue), cue list
      *  @a placeId (List), in production @a placeId's Hits section
      *  (Production), or global (@a placeId: the production to keep it in;
      *  invalid: the current production, else the first). Its production's
      *  Hits section is made first when it has none, in the same undo
      *  step. One undo step; the new hit (invalid: no such place). */
-    quint32 addHit(ShowTree::HitScope scope, quint32 placeId, const QString &name = QString());
+    quint32 addHit(ShowTree::HitScope scope, quint32 placeId, const QString &name = QString(),
+                   const QString &songKey = QString());
     /** Move hits @a hitIds to a place (as addHit()): one undo step. A hit
      *  moved into another production goes to that production's Hits
      *  section; only a production's own hits keep a folder. False (@a why)
      *  when the place is no place for a hit, or nothing moves. */
     bool setHitScope(const QList<quint32> &hitIds, ShowTree::HitScope scope, quint32 placeId,
-                     QString *why = nullptr);
+                     QString *why = nullptr, const QString &songKey = QString());
     /** Copies of hits @a hitIds at a place (⌥-drag): one undo step. */
-    QList<quint32> copyHitsTo(const QList<quint32> &hitIds, ShowTree::HitScope scope, quint32 placeId);
+    QList<quint32> copyHitsTo(const QList<quint32> &hitIds, ShowTree::HitScope scope, quint32 placeId,
+                              const QString &songKey = QString());
     /** The hits living exactly at a place (Global: every global hit), in
-     *  their sections' order. */
-    QList<quint32> hitsAt(ShowTree::HitScope scope, quint32 placeId) const;
+     *  their sections' order. Section: list @a placeId's song @a songKey
+     *  (empty: every song of the list). */
+    QList<quint32> hitsAt(ShowTree::HitScope scope, quint32 placeId, const QString &songKey = QString()) const;
     /** Where hit @a hitId lives, as a sentence ends: "in cue 2.3 Chorus",
      *  "in cue list Main", "in DanceHysteria", "everywhere". */
     QString hitPlace(quint32 hitId) const;
-    /** Whether the place is live now (as above). */
-    bool isHitPlaceLive(ShowTree::HitScope scope, quint32 placeId) const;
+    /** Whether the place is live now (as above); Section: song @a songKey
+     *  of list @a placeId (isSongLive()). */
+    bool isHitPlaceLive(ShowTree::HitScope scope, quint32 placeId, const QString &songKey = QString()) const;
+
+    /* Songs as places (board Q422; docs/design/CONTROL_MAP_PLACES.md A1): a
+       song is a section of a cue list (sectionsOf()), named by the list and
+       its sectionId() -- "2", "200", or "#<head cue id>" under Manual. */
+
+    /** Whether list @a listId has a song @a key now. */
+    bool songExists(quint32 listId, const QString &key) const;
+    /** Whether song @a key of list @a listId is live: the list's live cue
+     *  (runningCue()) is in it, and the song is not left out tonight (its
+     *  production's running order). */
+    bool isSongLive(quint32 listId, const QString &key) const;
+    /** The song cue @a cueId is in: its list (a sub-cue's: its cue's) and
+     *  key. False: in none. */
+    bool songOfCue(quint32 cueId, quint32 *listId, QString *key) const;
+    /** A song in words, as a sentence ends: "in song 2 Everybody Scream",
+     *  "in song 200", "in song Intro" (Manual); "in a song that is gone". */
+    QString songPlace(quint32 listId, const QString &key) const;
     /** Whether hit @a hitId may fire now: its place is live. */
     bool isHitArmed(quint32 hitId) const;
     /** Every hit of the show (a look of a production's Hits section), in tree order. */
@@ -1244,7 +1266,7 @@ public:
      *  (what Make VC Page paints a button with, and the Run tab's hit
      *  strip). Invalid when the hit has no colour. */
     QColor hitColour(quint32 hitId) const;
-    /** The armed hits, narrowest place first: cue, list, production,
+    /** The armed hits, narrowest place first: cue, song, list, production,
      *  everywhere (tree order within a place). The Run tab's hit strip. */
     QList<quint32> armedHitsNarrowFirst() const;
 
@@ -2285,6 +2307,12 @@ private:
      *  its name, start and note to the new key (same undo step). Returns the
      *  keys that already had a head: both kept. */
     QStringList rekeySections(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
+    /** After an edit (Q422): a hit in a song follows its song as the song's
+     *  name does (rekeySections(): the song's first cue now has another
+     *  key), and a song that is gone (its cues, its list's numbering, its
+     *  Manual head) takes its hits up to the list -- the list gone, to the
+     *  production. Same undo step. */
+    static void followSongHits(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
     void remapLegacySectionNotes();
     /** Clashing keys of edits not yet announced (a batch tells at its end). */
     QStringList m_clashKeys;

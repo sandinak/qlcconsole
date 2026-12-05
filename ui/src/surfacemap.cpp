@@ -204,7 +204,7 @@ QFont fitted(QFont f, const QString &text, double width)
 bool isShowKind(ControlOwners::Kind k)
 {
     return k != ControlOwners::Desk && k != ControlOwners::Pmj && k != ControlOwners::Pad
-           && k != ControlOwners::Keyboard;
+           && k != ControlOwners::Keyboard && k != ControlOwners::Shift && k != ControlOwners::StopChord;
 }
 }
 

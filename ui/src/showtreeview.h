@@ -699,8 +699,9 @@ public:
      *  of the tree, armed everywhere. */
     quint32 newHit(bool global = false);
     /** Where a hit made or dropped on @a item would live (false: nowhere --
-     *  an empty spot is global only for + Hit). */
-    bool hitPlaceOf(QTreeWidgetItem *item, ShowTree::HitScope *scope, quint32 *place) const;
+     *  an empty spot is global only for + Hit); @a song: a song's key, for
+     *  a section row (Section, Q422). */
+    bool hitPlaceOf(QTreeWidgetItem *item, ShowTree::HitScope *scope, quint32 *place, QString *song = nullptr) const;
     /** Hits @a cueIds dropped on @a item (⌥: @a copy): moved (copied) to
      *  live there. @a apply false: only whether it would, and @a hint.
      *  False: not a hit drop (a reorder, a folder, a cue drop). */
@@ -1546,6 +1547,21 @@ private:
     QFormLayout *m_listForm = nullptr;
     QLabel *m_lookFiredBy = nullptr;
     QLabel *m_hitWhen = nullptr;        //!< a hit's place: when it fires (Q154)
+
+    /* "Controls here" (docs/design/CONTROL_MAP_PLACES.md A5;
+       showtreecontrolshere.cpp): one read-only line on the page of a cue,
+       a song and a cue list, naming each trigger that works there; a name
+       opens the Control Map at its row. Hidden when there is none. */
+    QLabel *m_cueControls = nullptr;
+    QLabel *m_listControls = nullptr;
+    QLabel *m_sectionControls = nullptr;
+    QLabel *makeControlsHereLabel(QWidget *parent, const QString &objectName);
+    /** Fills @a label for the place (ControlMap::PlaceScope @a scope, @a id,
+     *  @a song) and shows or hides its row. True: it has something. */
+    bool updateControlsHere(QLabel *label, int scope, quint32 id, const QString &song = QString());
+    /** Each label again, for the place it shows (a trigger learned or removed). */
+    void refreshControlsHere();
+    void controlsHereLinkActivated(const QString &link);
     QPushButton *m_listVcPage = nullptr;
     QSet<QString> m_collapsedFolders;      //!< "listId:path" of look folders closed by hand
     /** Whether the selection is in a Looks section (its node, a folder, a

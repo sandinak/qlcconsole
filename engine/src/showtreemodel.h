@@ -174,9 +174,27 @@ namespace ShowTree
      *  of the tree, armed always; List -- under a cue list, armed while it
      *  runs (or, nothing of its production running, while it is the
      *  current production's main list); Cue -- under a cue or sub-cue,
-     *  armed while that cue is live. In this order, from the widest: the
-     *  most specific armed hit of a VC button is the one it fires. */
-    enum class HitScope { Global, Production, List, Cue };
+     *  armed while that cue is live; Section -- under a song of a cue list
+     *  (board Q422: Cue::scopeOf the list, Cue::scopeKey the song's
+     *  sectionId()), armed while the live cue of that list is in it. From
+     *  the widest: Global, Production, List, Section, Cue (hitScopeRank():
+     *  Section was added last, so the enum's own order is not the rank);
+     *  the most specific armed hit of a VC button is the one it fires. */
+    enum class HitScope { Global, Production, List, Cue, Section };
+    /** How narrow a hit's place is: Global 0, Production 1, List 2,
+     *  Section 3, Cue 4 (a higher one wins). */
+    inline int hitScopeRank(HitScope scope)
+    {
+        switch (scope)
+        {
+        case HitScope::Global: return 0;
+        case HitScope::Production: return 1;
+        case HitScope::List: return 2;
+        case HitScope::Section: return 3;
+        case HitScope::Cue: return 4;
+        }
+        return 0;
+    }
 
     /** Whether the planner moves dark heads in black into a cue: never when
      *  the cue says "Don't move in black into this cue" (@a cueOff), else
@@ -314,6 +332,9 @@ namespace ShowTree
          *  is in its production's Hits section, firing at any time. */
         HitScope scope = HitScope::Production;
         quint32 scopeOf = 0xFFFFFFFF;
+        /** Section (Q422): the song's sectionId() in list @a scopeOf ("2",
+         *  "200", "#<head cue id>"). Saved as ScopeKey=. */
+        QString scopeKey;
         /** A sub-cue (P6, §3C): it goes on by itself @a wait ms after the
          *  sub-cue before it has faded in (Auto-follow, "auto 0.5s"); false:
          *  it waits for Sub GO. The first sub-cue plays with GO. */

@@ -637,6 +637,7 @@ static void normalizeLooks(QList<Production> &ps)
                     c.folder.clear();
                     c.scope = HitScope::Production;     // a hit pasted into a list is a cue
                     c.scopeOf = invalidId();
+                    c.scopeKey.clear();
                 }
                 continue;
             }
@@ -672,11 +673,13 @@ static void normalizeLooks(QList<Production> &ps)
             if (l.looks)
                 for (Cue &c : l.cues)
                 {
-                    if ((c.scope == HitScope::List && !lists.contains(c.scopeOf))
+                    if (((c.scope == HitScope::List || c.scope == HitScope::Section) && !lists.contains(c.scopeOf))
                         || (c.scope == HitScope::Cue && !cues.contains(c.scopeOf)))
                         c.scope = HitScope::Production;
                     if (c.scope == HitScope::Production || c.scope == HitScope::Global)
                         c.scopeOf = invalidId();
+                    if (c.scope != HitScope::Section)
+                        c.scopeKey.clear();
                     if (c.scope != HitScope::Production)
                         c.folder.clear();
                 }
@@ -696,6 +699,7 @@ bool ShowTreeController::edit(const QString &label,
             return false;
         normalizeLooks(work);
         m_clashKeys << rekeySections(m_productions, work);
+        followSongHits(m_productions, work);
         resolveAllTimecodes(work);
         syncReusables(m_productions, work);
         ownOneOffs(work, &m_productions, &layersBefore, &cuesBefore);
@@ -715,6 +719,7 @@ bool ShowTreeController::edit(const QString &label,
         return false;
     normalizeLooks(work);
     m_clashKeys << rekeySections(m_productions, work);   // a song's number edited: its name, start and note follow
+    followSongHits(m_productions, work);                // ... and the hits that live in it (Q422)
     resolveAllTimecodes(work);          // Q198: cues timed from a section follow it
 
     // A reusable's use edited: every use (P4).

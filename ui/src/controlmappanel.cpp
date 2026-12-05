@@ -32,6 +32,8 @@
 #include <QLabel>
 #include <QColor>
 #include <QTimer>
+#include <algorithm>
+#include <functional>
 
 #include "showfeatures.h"
 #include "controlmappanel.h"
@@ -48,6 +50,8 @@ namespace
 enum Column { ControlCol = 0, TargetCol, PlaceCol, ModeCol, LampCol };
 const int TargetRole = Qt::UserRole;
 const int TypeRole = Qt::UserRole + 1;
+/** TypeRole of a kept trigger's row (a newer build's, A6): TargetRole is its index. */
+const int KeptType = -1;
 }
 
 ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
@@ -173,8 +177,9 @@ void ControlMapPanel::refresh()
 {
     ControlMap *cm = m_doc->controlMap();
     const QList<ControlMap::Binding> bindings = cm->bindings();
+    const QList<ControlMap::KeptTrigger> kept = cm->keptTriggers();
     m_table->setRowCount(0);
-    m_table->setRowCount(bindings.count());
+    m_table->setRowCount(int(bindings.count() + kept.count()));
     for (int r = 0; r < bindings.count(); ++r)
     {
         const ControlMap::Binding &b = bindings.at(r);
@@ -228,7 +233,7 @@ void ControlMapPanel::refresh()
             QString name = cm->placeName(p);
             if (!name.isEmpty())
                 name[0] = name.at(0).toUpper();
-            place->addItem(name, QVariantList{ int(p.scope), p.id });
+            place->addItem(name, QVariantList{ int(p.scope), p.id, p.song });
             if (p == b.place)
                 place->setCurrentIndex(place->count() - 1);
         }
@@ -238,18 +243,46 @@ void ControlMapPanel::refresh()
         place->setEnabled(!estop && place->count() > 1);
         connect(place, QOverload<int>::of(&QComboBox::activated), this, [this, place, target](int) {
             const QVariantList v = place->currentData().toList();
-            if (v.count() == 2
-                && !m_doc->controlMap()->setPlace(target, ControlMap::Place{ ControlMap::PlaceScope(v.at(0).toInt()),
-                                                                             v.at(1).toUInt(), QString(), QString() }))
+            if (v.count() < 2)
+                return;
+            const ControlMap::PlaceScope scope = ControlMap::PlaceScope(v.at(0).toInt());
+            const ControlMap::Place to = scope == ControlMap::SectionPlace
+                                             ? ControlMap::inSong(v.at(1).toUInt(), v.value(2).toString())
+                                             : ControlMap::Place{ scope, v.at(1).toUInt(), QString(), QString() };
+            if (!m_doc->controlMap()->setPlace(target, to))
                 QTimer::singleShot(0, this, &ControlMapPanel::refresh);     // refused: back to where it is
         });
         m_table->setCellWidget(r, PlaceCol, place);
 
         m_table->setItem(r, LampCol, new QTableWidgetItem());
     }
+    /* A trigger a newer build wrote whose target this build does not know
+       (A6): listed, kept and saved back, never used here; Remove drops it. */
+    for (int k = 0; k < kept.count(); ++k)
+    {
+        const int r = int(bindings.count()) + k;
+        const ControlMap::KeptTrigger &kt = kept.at(k);
+        QTableWidgetItem *c = new QTableWidgetItem(kt.control);
+        c->setData(TargetRole, k);
+        c->setData(TypeRole, KeptType);
+        m_table->setItem(r, ControlCol, c);
+        const QString what = tr("%1 · from a newer version: kept, not used here").arg(kt.target);
+        QTableWidgetItem *t = new QTableWidgetItem(what);
+        t->setToolTip(tr("A trigger a newer version of qlcconsole wrote (%1). This version can't run it: it is "
+                         "kept and saved with the show, so the newer version still has it.").arg(kt.target));
+        t->setForeground(Qt::gray);
+        m_table->setItem(r, TargetCol, t);
+        for (int col : { int(PlaceCol), int(ModeCol) })
+        {
+            QTableWidgetItem *none = new QTableWidgetItem(QStringLiteral("—"));
+            none->setForeground(Qt::gray);
+            m_table->setItem(r, col, none);
+        }
+        m_table->setItem(r, LampCol, new QTableWidgetItem(tr("Dark (from a newer version)")));
+    }
     refreshStop();
     refreshLamps();
-    const bool any = !bindings.isEmpty();
+    const bool any = !bindings.isEmpty() || !kept.isEmpty();
     /* Control surfaces off for the show (Q293): the triggers and the encoder
        bank are put away; the Emergency Stop button never is. */
     const bool surfaces = ShowFeatures::isOn(ShowFeatures::ControlSurfaces);
@@ -287,6 +320,9 @@ QString ControlMapPanel::lampText(const ControlMap::Binding &b) const
     {
         if (b.place.scope == ControlMap::NewerPlace)
             return tr("Dark (place from a newer version)");
+        // A show list's GO has this control (Q423): kept, never armed.
+        if (!cm->shadowReason(b).isEmpty())
+            return tr("Dark (kept: the GO on this control has it)");
         if (!cm->isPlaceLive(b.place))
             return tr("Dark (not live here)");
         // A hit fires only where its own place is live (its trigger may
@@ -383,20 +419,46 @@ void ControlMapPanel::showEvent(QShowEvent *ev)
 void ControlMapPanel::slotRemove()
 {
     QList<ControlMap::Target> targets;
+    QList<int> kept;
     for (const QModelIndex &i : m_table->selectionModel()->selectedRows())
     {
         QTableWidgetItem *it = m_table->item(i.row(), ControlCol);
-        if (it != nullptr)
+        if (it == nullptr)
+            continue;
+        if (it->data(TypeRole).toInt() == KeptType)
+            kept << it->data(TargetRole).toInt();
+        else
             targets << ControlMap::Target{ ControlMap::TargetType(it->data(TypeRole).toInt()),
                                            it->data(TargetRole).toUInt() };
     }
     for (const ControlMap::Target &t : targets)
         m_doc->controlMap()->removeBinding(t);
+    // Last first: each index stays right while the ones after it go.
+    std::sort(kept.begin(), kept.end(), std::greater<int>());
+    for (int k : std::as_const(kept))
+        m_doc->controlMap()->removeKeptTrigger(k);
+}
+
+bool ControlMapPanel::selectTarget(const ControlMap::Target &target)
+{
+    for (int r = 0; r < m_table->rowCount(); ++r)
+    {
+        QTableWidgetItem *it = m_table->item(r, ControlCol);
+        if (it == nullptr || it->data(TypeRole).toInt() == KeptType
+            || ControlMap::TargetType(it->data(TypeRole).toInt()) != target.type
+            || it->data(TargetRole).toUInt() != target.id)
+            continue;
+        m_table->clearSelection();
+        m_table->selectRow(r);
+        m_table->scrollToItem(it);
+        return true;
+    }
+    return false;
 }
 
 void ControlMapPanel::slotRemoveAll()
 {
-    const int n = m_doc->controlMap()->count();
+    const int n = m_doc->controlMap()->count() + int(m_doc->controlMap()->keptTriggers().count());
     if (n == 0)
         return;
     if (property("noConfirm").toBool()

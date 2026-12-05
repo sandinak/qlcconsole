@@ -67,6 +67,9 @@ class Doc;
 #define CONTROLMAP_HAS_BACK 1
 /** ... and the board jobs (Sub GO, Blackout, Blind, Flash a group...: Q355). */
 #define CONTROLMAP_HAS_BOARD_JOBS 1
+/** ... and a song as a place (SectionPlace), placeRank(), the GO that is
+ *  never shadowed and the triggers a newer build wrote kept (ctlmap-3). */
+#define CONTROLMAP_HAS_SONG_PLACES 1
 
 /**
  * The Control Map: a MIDI note or CC, or an OSC message -- any control on
@@ -94,20 +97,26 @@ class Doc;
  * place of Universe/Channel, so a build without keys skips it.
  *
  * A trigger has a place (board Q295, Q296, Q303; docs/design/CONTROL_SCOPES.md
- * phase 3), as a hit has: a cue, a cue list, a production or everywhere. It
- * is armed only while its place is live (the hits' own rule,
+ * phase 3), as a hit has: a cue, a song (Q422), a cue list, a production or
+ * everywhere. It is armed only while its place is live (the hits' own rule,
  * ShowTreeController::isHitPlaceLive(); in Design also while the place is
  * selected in the Show Tree or is the Run tab's list). One control may have
  * several triggers at different places: a press fires the narrowest armed
- * one (cue > list > production > everywhere). Several at the same place
- * step through, one per press (Q157). A trigger whose place is not live
- * can still let go of what it runs. The emergency stop is always
- * everywhere, alone on its control, and comes before all of it. Saved as
- * Scope= and ScopeOf= on the trigger, only when not everywhere: a show
- * saved before places loads with every trigger everywhere, as it was. A
- * place that goes (its cue, list or production deleted) widens the trigger
- * as a hit's is (fixPlaces()), said in placeNote(); a place from a newer
- * version is kept, saved back as it was, and never armed.
+ * one (placeRank(), Q425: cue > layer > song > list > production > effect >
+ * everywhere). Several at the same place step through, one per press
+ * (Q157). A trigger whose place is not live can still let go of what it
+ * runs. The emergency stop is always everywhere, alone on its control, and
+ * comes before all of it. A show list's GO or Back is never shadowed (Q423):
+ * a narrower trigger on its control is refused at Learn, and one a file
+ * holds is kept but never armed (shadowReason()). Saved as Scope= and
+ * ScopeOf= (and ScopeKey= for a song) on the trigger, only when not
+ * everywhere: a show saved before places loads with every trigger
+ * everywhere, as it was. A place that goes (its cue, song, list or
+ * production deleted) widens the trigger as a hit's is (fixPlaces()), said
+ * in placeNote(); a song renumbered carries its triggers; a place from a
+ * newer version is kept, saved back as it was, and never armed. So is a
+ * whole trigger whose target this build does not know (keptTriggers()), and
+ * any attribute of a trigger it does not read.
  *
  * GUI thread only: input arrives queued from the input patches, feedback
  * follows the MasterTimer's started/stopped signals queued here. With no
@@ -205,19 +214,27 @@ public:
         bool operator!=(const Target &o) const { return !(*this == o); }
     };
 
-    /** Where a trigger is armed (Q295): the places a hit has, from the
-     *  widest, so a higher value is a narrower place and wins. */
+    /** Where a trigger is armed (Q295): the places a hit has. The values
+     *  are only names: how narrow a place is, is placeRank() (Q425). */
     enum PlaceScope
     {
         Everywhere = 0, //!< always (the old behaviour, and every old show's)
         ProductionPlace,//!< while that production is current (or none is)
         ListPlace,      //!< while that cue list runs (or is its production's main list, nothing running)
         CuePlace,       //!< while that cue is the live cue of its list
+        /** While the live cue of list Place::id is in song Place::song
+         *  (board Q422; ShowTreeController::isSongLive()). */
+        SectionPlace,
         /** A place this build does not know (a show saved by a later one:
          *  a layer, an effect), or one it cannot read: kept as it was
          *  saved and never armed -- never widened to everywhere. */
         NewerPlace = 100
     };
+    /** How narrow a place is, a higher one winning (board Q425): cue 6 >
+     *  (layer 5) > song 4 > list 3 > production 2 > (effect 1) >
+     *  everywhere 0; the gaps are Part B's. A newer version's place, never
+     *  armed, sorts last (7). */
+    static int placeRank(PlaceScope scope);
 
     struct Place
     {
@@ -230,17 +247,22 @@ public:
             : scope(s), id(i), newerScope(ns), newerOf(no) {}
 
         PlaceScope scope = Everywhere;
-        quint32 id = 0xFFFFFFFF;    //!< the production, list or cue (not for Everywhere)
+        quint32 id = 0xFFFFFFFF;    //!< the production, list or cue (not for Everywhere); a song's list
         /** NewerPlace: the Scope= and ScopeOf= it was loaded with, saved back as they were. */
         QString newerScope;
         QString newerOf;
+        /** SectionPlace: the song's key (ShowTree::sectionId()); NewerPlace:
+         *  the ScopeKey= it was loaded with, if any. */
+        QString song;
 
         bool operator==(const Place &o) const
         {
             if (scope != o.scope)
                 return false;
             if (scope == NewerPlace)
-                return newerScope == o.newerScope && newerOf == o.newerOf;
+                return newerScope == o.newerScope && newerOf == o.newerOf && song == o.song;
+            if (scope == SectionPlace)
+                return id == o.id && song == o.song;
             return scope == Everywhere || id == o.id;
         }
         bool operator!=(const Place &o) const { return !(*this == o); }
@@ -270,6 +292,10 @@ public:
          *  this map lights it (deskLamps()): never in bindings(), never
          *  saved, never compared. */
         bool desk = false;
+        /** The attributes of its <Trigger> this build does not read (a newer
+         *  build's), in order: saved back as they came, never compared. A
+         *  binding set anew (Learn) has none. */
+        QList<QPair<QString, QString>> extra;
 
         bool operator==(const Binding &o) const
         {
@@ -295,6 +321,14 @@ public:
     static Target job(TargetType type, quint32 n = 0) { return Target{ type, n }; }
     /** Whether @a type is a board job (SubGoTarget and after). */
     static bool isJobType(TargetType type) { return type >= SubGoTarget; }
+    /** Whether a board job of @a type may have a place (board Q424 A): only
+     *  a job about the show -- Flash a group. The console's own jobs (Sub
+     *  GO, Blackout, Blind, Tap, the songs, Fade and stop...) are
+     *  everywhere, always. (Part B adds a group's level fader.) */
+    static bool jobMayHavePlace(TargetType type) { return type == FlashGroupTarget; }
+    /** Whether a trigger of @a type GOes or goes Back on a show list: what
+     *  a narrower trigger on its control may never shadow (Q423). */
+    static bool isGoOrBack(TargetType type) { return type == CueListTarget || type == CueListBackTarget; }
     /** A job that a fader does: it follows every value, never a press. */
     static bool isFaderJob(TargetType type)
     { return type == GroupLevelTarget || type == EffectSpeedTarget || type == EffectSizeTarget; }
@@ -314,6 +348,13 @@ public:
     static Place inProduction(quint32 id) { return Place{ ProductionPlace, id, QString(), QString() }; }
     static Place inList(quint32 id) { return Place{ ListPlace, id, QString(), QString() }; }
     static Place inCue(quint32 id) { return Place{ CuePlace, id, QString(), QString() }; }
+    /** Song @a key (ShowTree::sectionId()) of cue list @a listId (Q422). */
+    static Place inSong(quint32 listId, const QString &key)
+    {
+        Place p(SectionPlace, listId);
+        p.song = key;
+        return p;
+    }
 
     /** The universe of a computer-keyboard key's binding (its channel:
      *  keyChannel()). No input universe has this number. */
@@ -386,8 +427,23 @@ public:
     bool isPlaceTaken(const Binding &b, const Place &place) const;
     /** Whether a computer key is bound. */
     bool hasKeyBindings() const { return m_keyBindings > 0; }
-    /** Drops every binding (each light off). */
+    /** Drops every binding (each light off), and the kept triggers. */
     void removeAll();
+
+    /** A trigger a newer build wrote whose target this build does not know
+     *  (a ride, a job of Part B): kept as it came -- every attribute, in
+     *  order -- never armed, saved back (docs/design/CONTROL_MAP_PLACES.md
+     *  A6), so a show opened and saved here keeps it for that build. */
+    struct KeptTrigger
+    {
+        QList<QPair<QString, QString>> attributes;
+        /** Its control and target in words, for the Control Map's table. */
+        QString control;
+        QString target;
+    };
+    QList<KeptTrigger> keptTriggers() const { return m_kept; }
+    /** Drops kept trigger @a index (the table's Remove); false: none. */
+    bool removeKeptTrigger(int index);
 
     /** Back to a new show's (no bindings, not learning); doesn't mark it
      *  modified or send feedback. */
@@ -552,10 +608,12 @@ public:
      *  at one place "... (each press the next)". @a bindings: one control's. */
     QString placesText(const QList<Binding> &bindings) const;
     /** The places a trigger learned at @a where may have, narrowest first:
-     *  that place and the ones around it (a cue, its list, its production,
-     *  everywhere), then those around the cue live now (or selected in the
-     *  Show Tree), each once. Everywhere is always one of them. For a hit
-     *  @a target, only its own place and those inside it (placeOfHit()). */
+     *  that place and the ones around it (a cue, its song, its list, its
+     *  production, everywhere), then those around the cue live now (or
+     *  selected in the Show Tree), each once. Everywhere is always one of
+     *  them. For a hit @a target, only its own place and those inside it
+     *  (placeOfHit()); for a console job (jobMayHavePlace() false), only
+     *  everywhere. */
     QList<Place> placeChoices(const Place &where) const;
     QList<Place> placeChoices(const Place &where, const Target &target) const;
     /** Whether @a inner is @a outer or inside it (a cue in a list, a list
@@ -566,6 +624,39 @@ public:
     bool isRunListPlace(const Place &place) const;
     /** The place of hit @a hitId (where a binding learned on it goes). */
     Place placeOfHit(quint32 hitId) const;
+
+    /** Why @a b is kept but never armed because a show list's GO or Back
+     *  holds its control (Q423 A): "Pad 1 is GO of Main everywhere, ...";
+     *  empty when it is not. A GO or Back at a place no narrower is never
+     *  shadowed by it (goShadows()). */
+    QString shadowReason(const Binding &b) const;
+    /** Every binding a GO keeps from its control, with why (Who has it now). */
+    QList<QPair<Binding, QString>> goShadowed() const;
+    /** Whether a GO or Back @a go (isGoOrBack()) at @a goPlace on a control
+     *  would be shadowed by @a other at @a otherPlace on the same control:
+     *  a place not wider than the GO's (placeRank()), another place than
+     *  its, and not itself a GO or Back at the same rank. The one rule
+     *  Learn refuses by and a file's pair is disarmed by. */
+    static bool goShadows(const Target &go, const Place &goPlace, const Target &other, const Place &otherPlace);
+    /** The rule in words, for a refusal: "%1 is GO of Main everywhere. A
+     *  control that GOes can't also do something else in one cue, song or
+     *  list: pick another control." */
+    QString goRuleText(const Binding &go) const;
+
+    /** One line of "Controls here" (the Show Tree inspector, audit §5.5). */
+    struct HereLine
+    {
+        Binding binding;
+        /** "Pad 3 · Hit: Stab", "Pad 5 · Flash Truss (song)", "Key F6 ·
+         *  Scene: Warm (everywhere, except here)". */
+        QString text;
+    };
+    /** The triggers that work at @a here (a cue, a song or a cue list):
+     *  those at it, those at a place around it (said: "(song)", "(cue
+     *  list)", "(production)"), and on a control that has one of those, the
+     *  one everywhere it takes the control from here ("(everywhere, except
+     *  here)"). Empty: none. Never the emergency stop or a kept one. */
+    QList<HereLine> controlsHere(const Place &here) const;
 
     static QString placeScopeToString(PlaceScope scope);
     /** NewerPlace for anything this build does not know (never everywhere). */
@@ -626,6 +717,10 @@ public:
     /** What is selected in the Show Tree (cue lists, cues, hits). */
     void setSelectedTargets(const QList<Target> &targets);
     QList<Target> selectedTargets() const { return m_selected; }
+    /** The songs whose section rows are selected in the Show Tree: in
+     *  Design they arm their song's triggers (Q422) as a selected cue does. */
+    void setSelectedSongs(const QList<Place> &songs);
+    QList<Place> selectedSongs() const { return m_selectedSongs; }
 
     /*********************************************************************
      * Input and feedback
@@ -898,7 +993,13 @@ private:
     static quint64 key(quint32 universe, quint32 channel)
     { return (quint64(universe) << 32) | channel; }
     static quint64 targetKey(const Target &t) { return (quint64(t.type) << 32) | t.id; }
-    static quint64 placeKey(const Place &p) { return (quint64(p.scope) << 32) | p.id; }
+    /** A place as a key (a song's has its key in it). */
+    static QString placeKey(const Place &p)
+    { return QStringLiteral("%1:%2:%3").arg(int(p.scope)).arg(p.id).arg(p.song); }
+    /** The song cue @a cueId is in, as a place (Everywhere: none). */
+    Place songOfCue(quint32 cueId) const;
+    /** Whether the Run tab's list's standby cue (or live cue) is in song @a place. */
+    bool runListOnSong(const Place &place) const;
     /** A trigger whose place is gone (its cue, list or production
      *  deleted) moves out, as a scoped hit does: to its production, else
      *  everywhere (a place another trigger on the control has is passed
@@ -1026,7 +1127,7 @@ private:
      *  what is at that place starts again at the first. Per place, so a
      *  narrower place taking the control for a cue leaves the wider one's
      *  turn where it was (stepping through its cues keeps it). */
-    mutable QHash<quint64, QHash<quint64, QPair<QList<Target>, int>>> m_step;
+    mutable QHash<quint64, QHash<QString, QPair<QList<Target>, int>>> m_step;
     /** controls held down (a press is an edge from 0) */
     QSet<quint64> m_down;
     /** the press a learn heard, until its release */
@@ -1144,6 +1245,9 @@ private:
     int m_keyBindings = 0;
     quint32 m_runTabList = 0xFFFFFFFF;
     QList<Target> m_selected;
+    QList<Place> m_selectedSongs;
+    /** Triggers a newer build wrote, kept as they came (keptTriggers()). */
+    QList<KeptTrigger> m_kept;
     bool m_inputConnected = false;
     bool m_feedbackConnected = false;
     /** The status sources behind the lights (CS3): ShowControl and the
@@ -1163,8 +1267,14 @@ private:
     {
         quint32 production = 0xFFFFFFFF;
         QString name;
+        /** A song's first cue when last seen: a renumber that moves the
+         *  song to another key moves its triggers with it (fixPlaces()). */
+        quint32 headCue = 0xFFFFFFFF;
+        /** ... under this numbering (ShowTree::Numbering): a scheme changed
+         *  makes other songs, never the same one renumbered. */
+        int numbering = -1;
     };
-    QHash<quint64, PlaceHome> m_placeHomes;
+    QHash<QString, PlaceHome> m_placeHomes;
     /** Triggers widened because their place went (targetKey()): where
      *  they were and what it was called. */
     struct Widened

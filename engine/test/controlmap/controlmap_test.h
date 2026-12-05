@@ -139,6 +139,16 @@ private slots:
     void aPlaceFromANewerVersionIsKeptAndNeverFires();
     void aHitsTriggerFollowsTheHitWhenItMoves();
     void aPlaceThatGoesNeverWidensOntoATakenOne();
+    // ctlmap-3 (docs/design/CONTROL_MAP_PLACES.md Part A; board Q422-Q425)
+    void placeOrderIsCueSongListProductionEverywhere();
+    void aSongPlaceIsLiveOnlyInItsCues();
+    void aSongTriggerFollowsARenumber();
+    void aSongThatGoesWidensToItsList();
+    void aHitInASongIsArmedOnlyInItsCues();
+    void aFlashGroupJobKeepsItsPlace();
+    void aListGoIsNeverShadowed();
+    void anUnknownTriggerIsSavedBack();
+    void controlsHereNamesTheTriggersOfAPlace();
     // Phase F (CONTROL_SURFACES_EVAL §6): a cue list's Back, and what a
     // Learn hears (a fader, a latching button)
     void cueListBackStepsBack();
@@ -163,6 +173,9 @@ private:
     /** A cue list of @a cues cues on one fixture group, each a Dimmer
      *  look at full: the list's id. */
     quint32 cueList(int cues, QList<quint32> *cueIds = nullptr);
+    /** cueList(5) numbered {S}.{P}.{II} as three songs: 1.0.1 1.0.2 (song
+     *  1), 2.0.1 2.0.2 (song 2), 3.0.1 (song 3). */
+    quint32 songList(QList<quint32> *cueIds, quint32 *prod = nullptr);
 
 private:
     Doc *m_doc = nullptr;

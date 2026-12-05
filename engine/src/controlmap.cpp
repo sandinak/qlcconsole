@@ -75,6 +75,7 @@
 #define KXMLStopGuardShift QStringLiteral("Shift")
 #define KXMLScope QStringLiteral("Scope")
 #define KXMLScopeOf QStringLiteral("ScopeOf")
+#define KXMLScopeKey QStringLiteral("ScopeKey")
 
 namespace
 {
@@ -222,8 +223,9 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
         return;
     Binding b = in;
     // The emergency stop is everywhere, always (CONTROL_SCOPES §6); so is
-    // a board job (Q355), which acts on the console, not on a place.
-    if (b.target.type == EmergencyStopTarget || isJobType(b.target.type))
+    // a console job (Q355, Q424), which acts on the console, not on a place.
+    // A job about the show (Flash a group) may have one.
+    if (b.target.type == EmergencyStopTarget || (isJobType(b.target.type) && !jobMayHavePlace(b.target.type)))
         b.place = Place();
     // A job acts one way only (modesFor()).
     if (isJobType(b.target.type) && !modesFor(b.target.type).contains(b.mode))
@@ -240,6 +242,8 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
             }
     if (b.place.scope != Everywhere && b.place.scope != NewerPlace && b.place.id == 0xFFFFFFFF)
         b.place = Place();
+    if (b.place.scope != SectionPlace && b.place.scope != NewerPlace)
+        b.place.song.clear();
     if (m_bindings.contains(b))
         return;         // already so
     // Set by hand: what fixPlaces() said about its old place is over.
@@ -335,10 +339,20 @@ bool ControlMap::setMode(const Target &target, Mode mode)
     return false;
 }
 
+bool ControlMap::removeKeptTrigger(int index)
+{
+    if (index < 0 || index >= m_kept.count())
+        return false;
+    m_kept.removeAt(index);
+    changed(true);
+    return true;
+}
+
 void ControlMap::removeAll()
 {
-    if (m_bindings.isEmpty())
+    if (m_bindings.isEmpty() && m_kept.isEmpty())
         return;
+    m_kept.clear();
     for (const Binding &b : std::as_const(m_bindings))
         darkenLamp(b);
     m_bindings.clear();
@@ -384,7 +398,7 @@ void ControlMap::reset()
     m_effectSize = 255;
     if (m_doc->effectScriptRunner() != nullptr)
         m_doc->effectScriptRunner()->setSizeMaster(1.0f);
-    const bool had = !m_bindings.isEmpty() || m_listening || !m_down.isEmpty();
+    const bool had = !m_bindings.isEmpty() || !m_kept.isEmpty() || m_listening || !m_down.isEmpty();
     m_bindings.clear();
     m_step.clear();
     m_down.clear();
@@ -404,6 +418,8 @@ void ControlMap::reset()
     const bool hadList = m_runTabList != 0xFFFFFFFF;
     m_runTabList = 0xFFFFFFFF;
     m_selected.clear();
+    m_selectedSongs.clear();
+    m_kept.clear();
     m_widened.clear();
     m_placeHomes.clear();
     if (had)
@@ -1910,9 +1926,27 @@ QString ControlMap::placeScopeToString(PlaceScope scope)
         case ProductionPlace: return QStringLiteral("Production");
         case ListPlace:       return QStringLiteral("List");
         case CuePlace:        return QStringLiteral("Cue");
+        case SectionPlace:    return QStringLiteral("Section");
         case NewerPlace:      break;      // saved as it was loaded
     }
     return QString();
+}
+
+int ControlMap::placeRank(PlaceScope scope)
+{
+    /* Q425: cue > layer > song > list > production > effect > everywhere.
+       The layer (5) and the effect (1) are Part B's; their ranks are kept
+       free so adding them changes no other place's. */
+    switch (scope)
+    {
+        case Everywhere:      return 0;
+        case ProductionPlace: return 2;
+        case ListPlace:       return 3;
+        case SectionPlace:    return 4;
+        case CuePlace:        return 6;
+        case NewerPlace:      return 7;
+    }
+    return 0;
 }
 
 ControlMap::PlaceScope ControlMap::stringToPlaceScope(const QString &str)
@@ -1925,6 +1959,8 @@ ControlMap::PlaceScope ControlMap::stringToPlaceScope(const QString &str)
         return ListPlace;
     if (str == QLatin1String("Cue"))
         return CuePlace;
+    if (str == QLatin1String("Section"))
+        return SectionPlace;
     /* A place a later build has (phase 4: a layer, an effect): never read
        as everywhere -- a trigger meant for one cue would fire all show. */
     return NewerPlace;
@@ -1943,6 +1979,8 @@ bool ControlMap::placeExists(const Place &place) const
             return st != nullptr && st->cueList(place.id) != nullptr;
         case CuePlace:
             return st != nullptr && st->cue(place.id) != nullptr;
+        case SectionPlace:
+            return st != nullptr && st->songExists(place.id, place.song);
         case NewerPlace:
             return false;
     }
@@ -1972,12 +2010,27 @@ bool ControlMap::isPlaceLive(const Place &place) const
             if (st->cue(place.id) == nullptr)
                 return false;
             break;
+        case SectionPlace:
+            if (!st->songExists(place.id, place.song))
+                return false;
+            break;
         case Everywhere:
         case NewerPlace:
             break;
     }
     // The hits' own rule: the one answer for "is this place live".
-    if (st->isHitPlaceLive(ShowTree::HitScope(int(place.scope)), place.id))
+    ShowTree::HitScope hs = ShowTree::HitScope::Global;
+    switch (place.scope)
+    {
+        case ProductionPlace: hs = ShowTree::HitScope::Production; break;
+        case ListPlace:       hs = ShowTree::HitScope::List; break;
+        case CuePlace:        hs = ShowTree::HitScope::Cue; break;
+        case SectionPlace:    hs = ShowTree::HitScope::Section; break;
+        case Everywhere:
+        case NewerPlace:
+            break;
+    }
+    if (st->isHitPlaceLive(hs, place.id, place.song))
         return true;
     if (m_doc->mode() == Doc::Operate)
         return false;
@@ -1988,10 +2041,46 @@ bool ControlMap::isPlaceLive(const Place &place) const
             return m_selected.contains(cue(place.id));
         case ListPlace:
             return place.id == runList() || m_selected.contains(cueList(place.id));
+        case SectionPlace:
+        {
+            // Its section row, or a cue of it, selected; or the Run tab's list standing by in it.
+            if (m_selectedSongs.contains(place))
+                return true;
+            for (const Target &t : m_selected)
+                if (t.type == CueTarget && songOfCue(t.id) == place)
+                    return true;
+            return runListOnSong(place);
+        }
         default:
             break;
     }
     return false;
+}
+
+ControlMap::Place ControlMap::songOfCue(quint32 cueId) const
+{
+    ShowTreeController *st = m_doc->showTree();
+    quint32 list = 0xFFFFFFFF;
+    QString key;
+    if (st == nullptr || !st->songOfCue(cueId, &list, &key))
+        return Place();
+    return inSong(list, key);
+}
+
+bool ControlMap::runListOnSong(const Place &place) const
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    if (st == nullptr || sc == nullptr || place.scope != SectionPlace || place.id != runList())
+        return false;
+    Chaser *chaser = targetChaser(Binding(0, 0, cueList(place.id)));
+    if (chaser == nullptr)
+        return false;
+    const int step = chaser->isRunning() ? chaser->currentStepIndex() : sc->standbyStep(chaser);
+    if (step < 0)
+        return false;
+    const quint32 at = st->cueOfStep(place.id, step);
+    return at != 0xFFFFFFFF && songOfCue(at) == place;
 }
 
 bool ControlMap::holdsControl(const Binding &b) const
@@ -1999,6 +2088,9 @@ bool ControlMap::holdsControl(const Binding &b) const
     if (b.target.type == EmergencyStopTarget || !isPlaceLive(b.place))
         return false;
     if (!deskBlockReason(b).isEmpty())
+        return false;
+    // A show list's GO on the control: never shadowed (Q423), this one is kept and disarmed.
+    if (!shadowReason(b).isEmpty())
         return false;
     // A hit only while it may fire itself: learned at a place wider than
     // its own, it does not take the control from a wider trigger that would.
@@ -2025,6 +2117,108 @@ QString ControlMap::deskBlockReason(const Binding &b) const
         && desk->isLive(DeskRecord::Go) && b.target.id == runList())
         return tr("not used on this computer: its desk has a GO (the show's GO is the fallback)");
     return QString();
+}
+
+bool ControlMap::goShadows(const Target &go, const Place &goPlace, const Target &other, const Place &otherPlace)
+{
+    if (!isGoOrBack(go.type) || go == other || other.type == EmergencyStopTarget)
+        return false;
+    // Never armed, so never in the way (and never kept from a control).
+    if (goPlace.scope == NewerPlace || otherPlace.scope == NewerPlace)
+        return false;
+    // The same place: Learn's one-job rule, or Step Through Them, chosen.
+    if (goPlace == otherPlace)
+        return false;
+    const int g = placeRank(goPlace.scope);
+    const int o = placeRank(otherPlace.scope);
+    // Wider than the GO: the GO has the control where its place is live.
+    if (o < g)
+        return false;
+    // Two GOs at one rank (two lists' own places): each where its own is live.
+    return !(o == g && isGoOrBack(other.type));
+}
+
+QString ControlMap::goRuleText(const Binding &go) const
+{
+    QString what = targetName(go.target);
+    ShowTreeController *st = m_doc->showTree();
+    if (const ShowTree::CueList *l = st == nullptr ? nullptr : st->cueList(go.target.id))
+        what = go.target.type == CueListBackTarget ? tr("Back of %1").arg(l->name) : tr("GO of %1").arg(l->name);
+    return tr("%1 is %2 %3. A control that GOes can't also do something else in one cue, song or list: "
+              "pick another control.").arg(controlName(go.universe, go.channel), what, placeName(go.place));
+}
+
+QString ControlMap::shadowReason(const Binding &b) const
+{
+    if (b.target.type == EmergencyStopTarget)
+        return QString();
+    for (int i : m_byControl.value(key(b.universe, b.channel)))
+    {
+        const Binding &g = m_bindings.at(i);
+        if (goShadows(g.target, g.place, b.target, b.place))
+            return goRuleText(g);
+    }
+    return QString();
+}
+
+QList<QPair<ControlMap::Binding, QString>> ControlMap::goShadowed() const
+{
+    QList<QPair<Binding, QString>> out;
+    for (const Binding &b : m_bindings)
+    {
+        const QString why = shadowReason(b);
+        if (!why.isEmpty())
+            out << qMakePair(b, why);
+    }
+    return out;
+}
+
+QList<ControlMap::HereLine> ControlMap::controlsHere(const Place &here) const
+{
+    QList<HereLine> out;
+    if (here.scope == Everywhere || here.scope == NewerPlace || !placeExists(here))
+        return out;
+    auto kind = [](PlaceScope scope) {
+        switch (scope)
+        {
+            case CuePlace:        return tr("cue");
+            case SectionPlace:    return tr("song");
+            case ListPlace:       return tr("cue list");
+            case ProductionPlace: return tr("production");
+            case Everywhere:
+            case NewerPlace:
+                break;
+        }
+        return QString();
+    };
+    QSet<quint64> controls;
+    for (const Binding &b : m_bindings)
+    {
+        if (b.target.type == EmergencyStopTarget || b.place.scope == Everywhere || b.place.scope == NewerPlace)
+            continue;
+        if (b.place != here && !isPlaceWithin(here, b.place))
+            continue;
+        HereLine line;
+        line.binding = b;
+        line.text = tr("%1 · %2").arg(controlName(b.universe, b.channel), targetName(b.target));
+        if (b.place != here)
+            line.text = tr("%1 (%2)").arg(line.text, kind(b.place.scope));
+        out << line;
+        controls.insert(key(b.universe, b.channel));
+    }
+    // What those controls do everywhere else: taken from it here.
+    for (const Binding &b : m_bindings)
+    {
+        if (b.place.scope != Everywhere || b.target.type == EmergencyStopTarget
+            || !controls.contains(key(b.universe, b.channel)))
+            continue;
+        HereLine line;
+        line.binding = b;
+        line.text = tr("%1 · %2 (everywhere, except here)").arg(controlName(b.universe, b.channel),
+                                                               targetName(b.target));
+        out << line;
+    }
+    return out;
 }
 
 QList<QPair<ControlMap::Binding, QString>> ControlMap::deskBlocked() const
@@ -2069,6 +2263,8 @@ bool ControlMap::isRunListPlace(const Place &place) const
             return place.id == run;
         case CuePlace:
             return listOfCueId(place.id) == run;
+        case SectionPlace:
+            return place.id == run;
         case NewerPlace:
             return false;
     }
@@ -2079,10 +2275,12 @@ bool ControlMap::isPlaceWithin(const Place &inner, const Place &outer) const
 {
     if (outer.scope == Everywhere)
         return true;
-    if (int(inner.scope) < int(outer.scope))
+    if (placeRank(inner.scope) < placeRank(outer.scope))
         return false;
     if (inner == outer)
         return true;
+    if (inner.scope == NewerPlace || outer.scope == NewerPlace)
+        return false;
     ShowTreeController *st = m_doc->showTree();
     if (st == nullptr)
         return false;
@@ -2094,9 +2292,17 @@ bool ControlMap::isPlaceWithin(const Place &inner, const Place &outer) const
             quint32 parent = 0xFFFFFFFF;
             if (outer.scope == CuePlace)
                 return st->isSubCue(inner.id, &parent) && parent == outer.id;
+            // A cue is in its song (a sub-cue: its cue's song).
+            if (outer.scope == SectionPlace)
+                return songOfCue(inner.id) == outer;
             list = listOfCueId(inner.id);
             break;
         }
+        case SectionPlace:
+            if (outer.scope == SectionPlace)
+                return false;           // another song
+            list = inner.id;
+            break;
         case ListPlace:
             list = inner.id;
             break;
@@ -2120,7 +2326,7 @@ QList<ControlMap::Binding> ControlMap::armedOn(quint32 universe, quint32 channel
         const Binding &b = m_bindings.at(i);
         if (!holdsControl(b))
             continue;
-        const int rank = int(b.place.scope);
+        const int rank = placeRank(b.place.scope);
         if (rank > best)
         {
             live.clear();
@@ -2185,8 +2391,8 @@ bool ControlMap::pick(quint64 k, Binding *out, bool advance) const
     for (const Binding &b : tier)
         targets << b.target;
     // The turn of this place on the control, kept while another place has it.
-    const quint64 pk = placeKey(tier.first().place);
-    QHash<quint64, QPair<QList<Target>, int>> &turns = m_step[k];
+    const QString pk = placeKey(tier.first().place);
+    QHash<QString, QPair<QList<Target>, int>> &turns = m_step[k];
     auto it = turns.find(pk);
     if (it == turns.end() || it->first != targets)
         it = turns.insert(pk, qMakePair(targets, 0));
@@ -2209,7 +2415,7 @@ const ControlMap::Binding *ControlMap::runningOn(quint64 k) const
         const Function *f = fid == 0xFFFFFFFF ? nullptr : m_doc->function(fid);
         if (f == nullptr || !f->isRunning())
             continue;
-        if (best == nullptr || int(b.place.scope) > int(best->place.scope))
+        if (best == nullptr || placeRank(b.place.scope) > placeRank(best->place.scope))
             best = &b;
     }
     return best;
@@ -2239,6 +2445,8 @@ QString ControlMap::placeName(const Place &place) const
                 return tr("in a cue that is gone");
             return tr("in cue %1").arg(st->cueLabel(*l, l->indexOf(place.id)));
         }
+        case SectionPlace:
+            return st == nullptr ? tr("in a song that is gone") : st->songPlace(place.id, place.song);
         case NewerPlace:
             return tr("in a place from a newer version");
     }
@@ -2253,7 +2461,7 @@ QString ControlMap::placesText(const QList<Binding> &bindings) const
         if (b.target.type != EmergencyStopTarget)
             sorted << b;
     std::stable_sort(sorted.begin(), sorted.end(), [](const Binding &a, const Binding &b) {
-        return int(a.place.scope) < int(b.place.scope);
+        return placeRank(a.place.scope) < placeRank(b.place.scope);
     });
     QStringList groups;
     for (int i = 0; i < sorted.count();)
@@ -2284,10 +2492,13 @@ ControlMap::Place ControlMap::placeOfHit(quint32 hitId) const
     if (st == nullptr || st->cue(hitId) == nullptr)
         return Place();
     quint32 of = 0xFFFFFFFF;
-    switch (st->hitScope(hitId, &of))
+    QString song;
+    switch (st->hitScope(hitId, &of, &song))
     {
         case ShowTree::HitScope::Global:
             return Place();
+        case ShowTree::HitScope::Section:
+            return inSong(of, song);
         case ShowTree::HitScope::Cue:
             return inCue(of);
         case ShowTree::HitScope::List:
@@ -2335,6 +2546,14 @@ void ControlMap::rememberPlaces()
             case CuePlace:
                 list = listOfCueId(b.place.id);
                 break;
+            case SectionPlace:
+                list = b.place.id;
+                // Its first cue: where the song is if it is renumbered.
+                for (const ShowTree::Section &sec : st->sections(list))
+                    if (ShowTree::sectionId(sec) == b.place.song)
+                        home.headCue = sec.headCue;
+                home.numbering = int(st->listNumbering(list));
+                break;
             case Everywhere:
             case NewerPlace:
                 break;
@@ -2366,6 +2585,24 @@ void ControlMap::fixPlaces()
             controls << qMakePair(b.universe, b.channel);
             continue;
         }
+        /* Its song renumbered (Q422): the song's first cue is in another key
+           now. Not a place gone -- the same song: its triggers go with it,
+           as its name does (ShowTreeController::rekeySections()). */
+        if (b.place.scope == SectionPlace && st != nullptr)
+        {
+            const PlaceHome was = m_placeHomes.value(placeKey(b.place));
+            const bool sameScheme = was.numbering == int(st->listNumbering(b.place.id));
+            const Place now = was.headCue == 0xFFFFFFFF || !sameScheme ? Place() : songOfCue(was.headCue);
+            if (now.scope == SectionPlace && now.id == b.place.id && now.song != b.place.song
+                && !isPlaceTaken(b, now))
+            {
+                b.place = now;
+                m_widened.remove(targetKey(b.target));
+                moved = true;
+                controls << qMakePair(b.universe, b.channel);
+                continue;
+            }
+        }
         if (b.place.scope == Everywhere || b.place.scope == NewerPlace || usable(b, b.place))
             continue;
         /* Its cue, list or production is gone: as a scoped hit's (Q154,
@@ -2378,6 +2615,8 @@ void ControlMap::fixPlaces()
         Place to;
         if (b.target.type == HitTarget && targetExists(b.target))
             to = placeOfHit(b.target.id);       // the hit's own place now
+        else if (b.place.scope == SectionPlace && st != nullptr && st->cueList(b.place.id) != nullptr)
+            to = inList(b.place.id);            // a song gone: its list, as its hits go
         else if (b.place.scope != ProductionPlace && home.production != 0xFFFFFFFF && st != nullptr
                  && st->production(home.production) != nullptr)
             to = inProduction(home.production);
@@ -2463,8 +2702,8 @@ QString ControlMap::placeNote(const Target &target) const
     if (w == m_widened.constEnd() || w->to != b->place)
         return QString();
     const QString from = w->fromName.isEmpty()
-            ? (w->from.scope == CuePlace ? tr("in a cue") : w->from.scope == ListPlace ? tr("in a cue list")
-                                                                                      : tr("in a production"))
+            ? (w->from.scope == CuePlace ? tr("in a cue") : w->from.scope == SectionPlace ? tr("in a song")
+               : w->from.scope == ListPlace ? tr("in a cue list") : tr("in a production"))
             : w->fromName;
     if (placeExists(w->from))
         return tr("%1 worked only %2, where the hit is not any more: it works %3 now, where the hit is.")
@@ -2492,6 +2731,9 @@ QList<ControlMap::Place> ControlMap::placeChoices(const Place &where) const
 
 QList<ControlMap::Place> ControlMap::placeChoices(const Place &where, const Target &target) const
 {
+    // The stop and a console job (Q424): everywhere, always.
+    if (target.type == EmergencyStopTarget || (isJobType(target.type) && !jobMayHavePlace(target.type)))
+        return { Place() };
     ShowTreeController *st = m_doc->showTree();
     QList<Place> out;
     auto add = [&out](const Place &p) {
@@ -2511,6 +2753,17 @@ QList<ControlMap::Place> ControlMap::placeChoices(const Place &where, const Targ
                 return;
             add(p);
             list = l->id;
+            // Its song (Q422), between the cue and the list.
+            const Place song = songOfCue(p.id);
+            if (song.scope == SectionPlace)
+                add(song);
+        }
+        else if (p.scope == SectionPlace)
+        {
+            if (!st->songExists(p.id, p.song))
+                return;
+            add(p);
+            list = p.id;
         }
         else if (p.scope == ListPlace)
         {
@@ -2546,6 +2799,8 @@ QList<ControlMap::Place> ControlMap::placeChoices(const Place &where, const Targ
         else if (t.type == CueListTarget)
             now = inList(t.id);
     }
+    if (now.scope == Everywhere && !m_selectedSongs.isEmpty())
+        now = m_selectedSongs.first();
     if (now.scope == Everywhere && run != 0xFFFFFFFF)
         now = inList(run);
     // Narrowest first, then everywhere last.
@@ -2689,6 +2944,14 @@ void ControlMap::setSelectedTargets(const QList<Target> &targets)
     emit armingChanged();
 }
 
+void ControlMap::setSelectedSongs(const QList<Place> &songs)
+{
+    if (songs == m_selectedSongs)
+        return;
+    m_selectedSongs = songs;
+    emit armingChanged();
+}
+
 bool ControlMap::isArmed(const Target &target) const
 {
     ShowTreeController *st = m_doc->showTree();
@@ -2715,7 +2978,8 @@ bool ControlMap::isArmed(const Target &target) const
             if (st->isHitArmed(target.id))
                 return true;    // its place is live, as for a VC button
             quint32 place = 0xFFFFFFFF;
-            switch (st->hitScope(target.id, &place))
+            QString song;
+            switch (st->hitScope(target.id, &place, &song))
             {
                 case ShowTree::HitScope::Global:
                     return run != 0xFFFFFFFF;
@@ -2731,6 +2995,17 @@ bool ControlMap::isArmed(const Target &target) const
                     return listArmed(place);
                 case ShowTree::HitScope::Cue:
                     return m_selected.contains(cue(place)) || listArmed(listOf(place));
+                case ShowTree::HitScope::Section:
+                {
+                    // Its song selected (its row or a cue of it), or its list armed.
+                    const Place sp = inSong(place, song);
+                    if (m_selectedSongs.contains(sp))
+                        return true;
+                    for (const Target &t : m_selected)
+                        if (t.type == CueTarget && songOfCue(t.id) == sp)
+                            return true;
+                    return listArmed(place);
+                }
             }
             return false;
         }
@@ -2854,8 +3129,10 @@ ControlMap::Lamp ControlMap::lamp(const Binding &b) const
     if (!targetExists(b.target))
         return LampOff;         // the thing it fired is gone
     // A board job's light is its own state's (Q355), read from where it lives.
+    // A Flash at a place (Q424) is dark where it is not armed, unless held.
     if (isJobType(b.target.type))
-        return jobLamp(b);
+        return jobMayHavePlace(b.target.type) && !b.desk && !isFlashing(b.target.id) && !isArmedOnControl(b)
+                   ? LampOff : jobLamp(b);
     const quint32 fid = feedbackFunction(b);
     Function *f = fid == 0xFFFFFFFF ? nullptr : m_doc->function(fid);
     if (f != nullptr && f->isRunning())
@@ -3415,7 +3692,7 @@ bool ControlMap::saveXML(QXmlStreamWriter *doc) const
 {
     if (doc == nullptr)
         return false;
-    if (m_bindings.isEmpty() && m_encoderBank->device().encoders < 0 && m_runTabList == 0xFFFFFFFF
+    if (m_bindings.isEmpty() && m_kept.isEmpty() && m_encoderBank->device().encoders < 0 && m_runTabList == 0xFFFFFFFF
         && m_dimWhenReady && !m_surfacePages->hasShowSets()
         && m_shiftStopBoards.isEmpty() && m_shiftRelease == GuardAuto && m_placed.isEmpty() && m_boardBank.isEmpty())
         return true;    // a show with none saves as before
@@ -3466,12 +3743,28 @@ bool ControlMap::saveXML(QXmlStreamWriter *doc) const
             doc->writeAttribute(KXMLScope, b.place.newerScope);
             if (!b.place.newerOf.isNull())
                 doc->writeAttribute(KXMLScopeOf, b.place.newerOf);
+            if (!b.place.song.isNull())
+                doc->writeAttribute(KXMLScopeKey, b.place.song);
         }
         else if (b.place.scope != Everywhere)
         {
             doc->writeAttribute(KXMLScope, placeScopeToString(b.place.scope));
             doc->writeAttribute(KXMLScopeOf, QString::number(b.place.id));
+            // A song's key (Q422): a build before songs keeps it disarmed (NewerPlace).
+            if (b.place.scope == SectionPlace)
+                doc->writeAttribute(KXMLScopeKey, b.place.song);
         }
+        // What a newer build wrote that this one does not read: back as it came.
+        for (const QPair<QString, QString> &a : b.extra)
+            doc->writeAttribute(a.first, a.second);
+        doc->writeEndElement();
+    }
+    // Triggers whose target this build does not know: back as they came (A6).
+    for (const KeptTrigger &kt : m_kept)
+    {
+        doc->writeStartElement(KXMLTrigger);
+        for (const QPair<QString, QString> &a : kt.attributes)
+            doc->writeAttribute(a.first, a.second);
         doc->writeEndElement();
     }
     // What a board's set-up and paging placed, and its bank (an older build skips them).
@@ -3513,6 +3806,7 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
     m_placedBy.clear();
     m_boardBank.clear();
     m_bindings.clear();
+    m_kept.clear();
     m_step.clear();
     m_down.clear();
     m_fired.clear();
@@ -3634,6 +3928,11 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
             bool okP = false;
             b.place.scope = stringToPlaceScope(attrs.value(KXMLScope).toString());
             b.place.id = attrs.value(KXMLScopeOf).toUInt(&okP);
+            /* A song's key (Q422). None (a build before songs saved it
+               back without one): a song that is not there, widened to its
+               list by fixPlaces() -- wider, never everywhere. */
+            if (b.place.scope == SectionPlace)
+                b.place.song = attrs.value(KXMLScopeKey).toString();
             if (b.place.scope == Everywhere)
             {
                 b.place = Place();
@@ -3646,10 +3945,19 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
                 b.place.scope = NewerPlace;
                 b.place.id = 0xFFFFFFFF;
                 b.place.newerScope = attrs.value(KXMLScope).toString();
+                b.place.song.clear();
                 if (attrs.hasAttribute(KXMLScopeOf))
                     b.place.newerOf = attrs.value(KXMLScopeOf).toString();
+                if (attrs.hasAttribute(KXMLScopeKey))
+                    b.place.song = attrs.value(KXMLScopeKey).toString();
             }
         }
+        // Every attribute this build does not read, kept for the build that wrote it.
+        static const QStringList known = { KXMLUniverse, KXMLChannel, KXMLKey, KXMLTarget, KXMLID, KXMLMode,
+                                           KXMLScope, KXMLScopeOf, KXMLScopeKey };
+        for (const QXmlStreamAttribute &a : attrs)
+            if (!known.contains(a.qualifiedName().toString()))
+                b.extra << qMakePair(a.qualifiedName().toString(), a.value().toString());
         root.skipCurrentElement();
         if (b.target.type == EmergencyStopTarget)
         {
@@ -3658,11 +3966,27 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
         }
         if (okT && isJobType(b.target.type))
         {
-            b.place = Place();          // a board job is everywhere
+            if (!jobMayHavePlace(b.target.type))
+                b.place = Place();      // a console job is everywhere (Q424)
             if (!modesFor(b.target.type).contains(b.mode))
                 b.mode = modesFor(b.target.type).first();
         }
-        // A target a newer build knows and this one doesn't: left out.
+        /* A target a newer build knows and this one doesn't (a ride, a job of
+           Part B): kept as it came, never armed, saved back (A6) -- dropped
+           here, a show opened and saved on this build would lose it. */
+        if (!okT && attrs.hasAttribute(KXMLTarget))
+        {
+            KeptTrigger kt;
+            for (const QXmlStreamAttribute &a : attrs)
+                kt.attributes << qMakePair(a.qualifiedName().toString(), a.value().toString());
+            kt.control = okU && okC ? controlName(b.universe, b.channel) : attrs.value(KXMLKey).toString();
+            kt.target = attrs.hasAttribute(KXMLID) ? tr("%1 %2").arg(attrs.value(KXMLTarget).toString(),
+                                                                       attrs.value(KXMLID).toString())
+                                                   : attrs.value(KXMLTarget).toString();
+            m_kept << kt;
+            continue;
+        }
+        // A trigger it cannot read (no control, no id): left out.
         if (!okU || !okC || !okI || !okT)
             continue;
         /* Blackout on a fader, a knob or an encoder (Q369): a key's job,

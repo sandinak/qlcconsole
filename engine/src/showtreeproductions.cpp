@@ -272,6 +272,14 @@ CueList copyOfList(const CueList &src, const CopyMap &map, const std::function<q
             inc = mapped(map.cues, inc);
         if (c.scopeOf != invalidId())
             c.scopeOf = mapped(map.cues, mapped(map.lists, c.scopeOf));
+        // A song under Manual numbering is named by its head cue (Q422): the copy's.
+        if (c.scope == HitScope::Section && c.scopeKey.startsWith(QLatin1Char('#')))
+        {
+            bool ok = false;
+            const quint32 head = c.scopeKey.mid(1).toUInt(&ok);
+            if (ok)
+                c.scopeKey = QLatin1Char('#') + QString::number(mapped(map.cues, head));
+        }
         freshLayers(c.layers, newId);
     }
     return l;

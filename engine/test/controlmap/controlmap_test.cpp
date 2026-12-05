@@ -185,6 +185,27 @@ quint32 ControlMap_Test::cueList(int cues, QList<quint32> *cueIds)
     return listId;
 }
 
+quint32 ControlMap_Test::songList(QList<quint32> *cueIds, quint32 *prod)
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = cueList(5, cueIds);
+    quint32 p = ShowTree::invalidId();
+    st->cueList(listId, &p);
+    const QStringList numbers = { "1.0.1", "1.0.2", "2.0.1", "2.0.2", "3.0.1" };
+    for (int i = 0; i < numbers.count(); ++i)
+    {
+        ShowTree::Cue c = *st->cue(cueIds->at(i));
+        c.number = numbers.at(i);
+        QString why;
+        if (!st->setCue(c, &why))
+            qWarning() << "songList:" << why;
+    }
+    st->setNumbering(p, ShowTree::Numbering::ShowPartIteration);
+    if (prod != nullptr)
+        *prod = p;
+    return listId;
+}
+
 /* Learn: the next press (not a release) binds that control; learning
    doesn't fire, and the press that taught it isn't a press of the binding. */
 void ControlMap_Test::learningBindsTheNextPress()
@@ -3627,6 +3648,498 @@ void ControlMap_Test::aPlaceThatGoesNeverWidensOntoATakenOne()
     QCOMPARE(there.count(), 1);
     QCOMPARE(there.first().target, ControlMap::function(cool->id()));
     cm->setSelectedTargets({});
+}
+
+/* Q425: the order of places, narrowest first: cue > (layer) > song > list >
+   production > (effect) > everywhere, with room for Part B's two. One
+   control, five triggers: each place made live in turn has the control. */
+void ControlMap_Test::placeOrderIsCueSongListProductionEverywhere()
+{
+    const int cueR = ControlMap::placeRank(ControlMap::CuePlace);
+    const int songR = ControlMap::placeRank(ControlMap::SectionPlace);
+    const int listR = ControlMap::placeRank(ControlMap::ListPlace);
+    const int prodR = ControlMap::placeRank(ControlMap::ProductionPlace);
+    const int allR = ControlMap::placeRank(ControlMap::Everywhere);
+    QVERIFY(cueR > songR && songR > listR && listR > prodR && prodR > allR);
+    QVERIFY2(cueR - songR >= 2, "no room for a layer between the cue and the song");
+    QVERIFY2(prodR - allR >= 2, "no room for an effect between the production and everywhere");
+
+    QList<quint32> cues;
+    quint32 prod = ShowTree::invalidId();
+    const quint32 listId = songList(&cues, &prod);
+    Scene *wide = scene("Wide", 0);
+    Scene *show = scene("Show", 1);
+    Scene *act = scene("Act", 2);
+    Scene *song = scene("Song", 3);
+    Scene *cue = scene("Cue", 0);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 10, ControlMap::cueList(listId), ControlMap::Toggle });
+    // Learned narrowest first, so the table's order is not what decides.
+    cm->setBinding({ 0, kNote, ControlMap::function(cue->id()), ControlMap::Toggle, ControlMap::inCue(cues.at(3)) });
+    cm->setBinding({ 0, kNote, ControlMap::function(song->id()), ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    cm->setBinding({ 0, kNote, ControlMap::function(act->id()), ControlMap::Toggle, ControlMap::inList(listId) });
+    cm->setBinding({ 0, kNote, ControlMap::function(show->id()), ControlMap::Toggle, ControlMap::inProduction(prod) });
+    cm->setBinding({ 0, kNote, ControlMap::function(wide->id()), ControlMap::Toggle });
+    QCOMPARE(cm->bindingsOn(0, kNote).count(), 5);
+    const QString text = cm->placesText(cm->bindingsOn(0, kNote));
+    QVERIFY2(text.startsWith("Scene: Wide everywhere, except Scene: Show in production Show, Scene: Act in cue list "
+                             "Act 1, Scene: Song in song 2, Scene: Cue in cue"), qPrintable(text));
+    auto owner = [cm]() {
+        const ControlMap::Binding *b = cm->bindingOn(0, kNote);
+        return b == nullptr ? quint32(0xFFFFFFFF) : b->target.id;
+    };
+    m_doc->setMode(Doc::Operate);
+    // Nothing runs: Act 1 is its production's main list, so the list has it.
+    QCOMPARE(owner(), act->id());
+    QList<quint32> owners;
+    for (int i = 0; i < 5; ++i)
+    {
+        send(10, 127); send(10, 0); tick(2);
+        QCOMPARE(m_doc->showTree()->runningCue(listId), cues.at(i));
+        owners << owner();
+    }
+    // Song 1: the list; song 2: the song, then its cue 2.0.2 its own; song 3: the list.
+    QCOMPARE(owners, QList<quint32>({ act->id(), act->id(), song->id(), cue->id(), act->id() }));
+    // The list's trigger gone: the production; then everywhere.
+    QVERIFY(cm->removeBinding(ControlMap::function(act->id())));
+    QCOMPARE(owner(), show->id());
+    QVERIFY(cm->removeBinding(ControlMap::function(show->id())));
+    QCOMPARE(owner(), wide->id());
+    m_doc->setMode(Doc::Design);
+}
+
+/* A song as a place (Q422): armed while the live cue of its list is one of
+   its cues; in Design while its section row or one of its cues is selected;
+   never while it is left out tonight, not even when a cue of it is jumped to. */
+void ControlMap_Test::aSongPlaceIsLiveOnlyInItsCues()
+{
+    QList<quint32> cues;
+    quint32 prod = ShowTree::invalidId();
+    const quint32 listId = songList(&cues, &prod);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Place song2 = ControlMap::inSong(listId, "2");
+    QVERIFY(cm->placeExists(song2));
+    QVERIFY(!cm->placeExists(ControlMap::inSong(listId, "9")));
+    QVERIFY(song2 != ControlMap::inSong(listId, "3"));
+    QCOMPARE(cm->placeName(song2), QString("in song 2"));
+    ShowTree::Section sec;
+    QVERIFY(st->sectionOfCue(cues.at(2), &sec));
+    QVERIFY(st->setSectionName(listId, sec, "Everybody Scream"));
+    QCOMPARE(cm->placeName(song2), QString("in song 2 Everybody Scream"));
+    // Learn offers the song between the cue and its list.
+    const QList<ControlMap::Place> offered = cm->placeChoices(ControlMap::inCue(cues.at(3)));
+    QVERIFY(offered.indexOf(song2) == offered.indexOf(ControlMap::inCue(cues.at(3))) + 1);
+    QVERIFY(offered.indexOf(ControlMap::inList(listId)) == offered.indexOf(song2) + 1);
+
+    Scene *stab = scene("Stab", 0);
+    cm->setBinding({ 0, kNote, ControlMap::function(stab->id()), ControlMap::Momentary, song2 });
+    cm->setBinding({ 0, 10, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, 11, ControlMap::cue(cues.at(2)), ControlMap::Toggle });     // jump to 2.0.1
+
+    // Design: what you are looking at arms it.
+    QVERIFY(!cm->isPlaceLive(song2));
+    cm->setSelectedTargets({ ControlMap::cue(cues.at(3)) });
+    QVERIFY(cm->isPlaceLive(song2));
+    cm->setSelectedTargets({ ControlMap::cue(cues.at(0)) });
+    QVERIFY(!cm->isPlaceLive(song2));
+    cm->setSelectedTargets({});
+    cm->setSelectedSongs({ song2 });
+    QVERIFY(cm->isPlaceLive(song2));
+    QCOMPARE(cm->bindingOn(0, kNote)->target, ControlMap::function(stab->id()));
+    cm->setSelectedSongs({});
+
+    // Operate: live through its own cues only.
+    m_doc->setMode(Doc::Operate);
+    QList<bool> live;
+    for (int i = 0; i < 5; ++i)
+    {
+        send(10, 127); send(10, 0); tick(2);
+        live << cm->isPlaceLive(song2);
+    }
+    QCOMPARE(live, QList<bool>({ false, false, true, true, false }));
+    Function *chaser = m_doc->function(st->cueList(listId)->chaser);
+    chaser->stop(FunctionParent::master());
+    tick(3);
+
+    // Left out tonight: never live -- GO passes over it, and a jump into it
+    // plays the cue but does not bring its song's pads back.
+    ShowTree::RunningSong one, two, three;
+    one.id = "1";
+    two.id = "2";
+    two.skip = true;
+    three.id = "3";
+    QVERIFY(st->setRunningOrder(prod, { one, two, three }));
+    // From the top (a jump to 1.0.1), then GO, GO: song 2 is passed over.
+    cm->setBinding({ 0, 12, ControlMap::cue(cues.at(0)), ControlMap::Toggle });
+    send(12, 127); send(12, 0); tick(3);
+    QCOMPARE(st->runningCue(listId), cues.at(0));
+    live.clear();
+    QList<quint32> played;
+    for (int i = 0; i < 2; ++i)
+    {
+        send(10, 127); send(10, 0); tick(2);
+        live << cm->isPlaceLive(song2);
+        played << st->runningCue(listId);
+    }
+    QCOMPARE(played, QList<quint32>({ cues.at(1), cues.at(4) }));
+    QCOMPARE(live, QList<bool>({ false, false }));
+    send(11, 127); send(11, 0); tick(3);
+    QCOMPARE(st->runningCue(listId), cues.at(2));
+    QVERIFY2(!cm->isPlaceLive(song2), "a song left out tonight was live");
+    send(kNote, 127); tick();
+    QVERIFY(!stab->isRunning());
+    send(kNote, 0); tick();
+    chaser->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
+}
+
+/* A song renumbered (2 -> 4, cue by cue): its trigger and its hit go with
+   it, as its name does -- the same song, nothing widened, nothing said.
+   Undone, both are back on song 2. */
+void ControlMap_Test::aSongTriggerFollowsARenumber()
+{
+    QList<quint32> cues;
+    const quint32 listId = songList(&cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    Scene *a = scene("A", 0);
+    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    const quint32 hit = st->addHit(ShowTree::HitScope::Section, listId, "Stab", "2");
+    QVERIFY(hit != ShowTree::invalidId());
+    auto renumber = [st](quint32 cueId, const QString &number) {
+        ShowTree::Cue c = *st->cue(cueId);
+        c.number = number;
+        QString why;
+        const bool ok = st->setCue(c, &why);
+        if (!ok)
+            qWarning() << why;
+        return ok;
+    };
+    auto hitSong = [st, hit]() {
+        QString key;
+        quint32 of = 0;
+        return st->hitScope(hit, &of, &key) == ShowTree::HitScope::Section ? key : QString("(not a song)");
+    };
+    QVERIFY(renumber(cues.at(2), "4.0.1"));
+    QVERIFY(renumber(cues.at(3), "4.0.2"));
+    QVERIFY(!st->songExists(listId, "2"));
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inSong(listId, "4"));
+    QVERIFY2(cm->placeNote(ControlMap::function(a->id())).isEmpty(),
+             qPrintable(cm->placeNote(ControlMap::function(a->id()))));
+    QCOMPARE(hitSong(), QString("4"));
+    QVERIFY(st->undo());
+    QVERIFY(st->undo());
+    QVERIFY(st->songExists(listId, "2"));
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inSong(listId, "2"));
+    QCOMPARE(hitSong(), QString("2"));
+    // Saved with its key, and read back.
+    const QByteArray xml = saveShow(m_doc);
+    QVERIFY2(xml.contains(QString("Scope=\"Section\" ScopeOf=\"%1\" ScopeKey=\"2\"").arg(listId).toUtf8()),
+             xml.constData());
+    Doc *other = new Doc(this);
+    QVERIFY(loadShow(other, xml));
+    QCOMPARE(other->controlMap()->binding(ControlMap::function(a->id()))->place, ControlMap::inSong(listId, "2"));
+    QString key;
+    QCOMPARE(other->showTree()->hitScope(hit, nullptr, &key), ShowTree::HitScope::Section);
+    QCOMPARE(key, QString("2"));
+    delete other;
+}
+
+/* A song that goes (numbering set to None, its cues deleted): its trigger
+   widens to its list, said; its hit goes to the list too. Undone, both are
+   back on the song. */
+void ControlMap_Test::aSongThatGoesWidensToItsList()
+{
+    QList<quint32> cues;
+    quint32 prod = ShowTree::invalidId();
+    const quint32 listId = songList(&cues, &prod);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    Scene *a = scene("A", 0);
+    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    const quint32 hit = st->addHit(ShowTree::HitScope::Section, listId, "Stab", "2");
+    QVERIFY(st->setNumbering(prod, ShowTree::Numbering::None));
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inList(listId));
+    const QString note = cm->placeNote(ControlMap::function(a->id()));
+    QVERIFY2(note.contains("in song 2") && note.contains("in cue list Act 1"), qPrintable(note));
+    quint32 of = 0;
+    QCOMPARE(st->hitScope(hit, &of), ShowTree::HitScope::List);
+    QCOMPARE(of, listId);
+    QVERIFY(st->undo());
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inSong(listId, "2"));
+    QCOMPARE(st->hitScope(hit), ShowTree::HitScope::Section);
+    // Its cues deleted: the same.
+    QVERIFY(st->removeCue(cues.at(2)));
+    QVERIFY(st->removeCue(cues.at(3)));
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inList(listId));
+    QCOMPARE(st->hitScope(hit), ShowTree::HitScope::List);
+    // A song key a build before songs dropped (Scope="Section" with no key): its list, never everywhere.
+    const QByteArray old = QString("<ControlMap><Trigger Universe=\"0\" Channel=\"7\" Target=\"Function\" ID=\"%1\" "
+                                   "Scope=\"Section\" ScopeOf=\"%2\"/></ControlMap>").arg(a->id()).arg(listId).toUtf8();
+    QXmlStreamReader r(old);
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(cm->loadXML(r));
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inList(listId));
+}
+
+/* Hits live in songs too (Q422 B): a song's hit is armed only while its
+   list's live cue is in the song; the narrowest armed hit of a button is the
+   song's over the list's, the cue's over the song's; saved as
+   Scope="Section" ScopeKey=; a trigger learned on it is offered the song
+   and its cues only. */
+void ControlMap_Test::aHitInASongIsArmedOnlyInItsCues()
+{
+    QList<quint32> cues;
+    const quint32 listId = songList(&cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 onSong = st->addHit(ShowTree::HitScope::Section, listId, "Song stab", "2");
+    const quint32 onList = st->addHit(ShowTree::HitScope::List, listId, "List wash");
+    const quint32 onCue = st->addHit(ShowTree::HitScope::Cue, cues.at(3), "Cue strobe");
+    QVERIFY(onSong != ShowTree::invalidId() && onList != ShowTree::invalidId() && onCue != ShowTree::invalidId());
+    // No such song: no hit.
+    QCOMPARE(st->addHit(ShowTree::HitScope::Section, listId, "No", "9"), ShowTree::invalidId());
+    QCOMPARE(st->hitPlace(onSong), QString("in song 2"));
+    QCOMPARE(st->hitsAt(ShowTree::HitScope::Section, listId, "2"), QList<quint32>({ onSong }));
+    QVERIFY(st->hitsAt(ShowTree::HitScope::Section, listId, "3").isEmpty());
+    QVERIFY(st->hitOverrides(onSong, onList));
+    QVERIFY(st->hitOverrides(onCue, onSong));
+    QVERIFY(!st->hitOverrides(onList, onSong));
+    QCOMPARE(cm->placeOfHit(onSong), ControlMap::inSong(listId, "2"));
+    const QList<ControlMap::Place> offered = cm->placeChoices(ControlMap::inCue(cues.at(2)), ControlMap::hit(onSong));
+    QVERIFY(offered.contains(ControlMap::inSong(listId, "2")));
+    QVERIFY(offered.contains(ControlMap::inCue(cues.at(2))));
+    QVERIFY(!offered.contains(ControlMap::inList(listId)));
+    QVERIFY(!offered.contains(ControlMap::everywhere()));
+
+    cm->setBinding({ 0, 10, ControlMap::cueList(listId), ControlMap::Toggle });
+    m_doc->setMode(Doc::Operate);
+    QList<bool> armed;
+    QList<quint32> fires;
+    const QList<quint32> button = { onList, onSong, onCue };
+    for (int i = 0; i < 5; ++i)
+    {
+        send(10, 127); send(10, 0); tick(2);
+        armed << st->isHitArmed(onSong);
+        fires << st->armedHit(button);
+    }
+    QCOMPARE(armed, QList<bool>({ false, false, true, true, false }));
+    QCOMPARE(fires, QList<quint32>({ onList, onList, onSong, onCue, onList }));
+    m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
+
+    // Saved with its song, read back the same.
+    const QByteArray xml = saveShow(m_doc);
+    QVERIFY2(xml.contains(QString("Scope=\"Section\" ScopeOf=\"%1\" ScopeKey=\"2\"").arg(listId).toUtf8()),
+             xml.constData());
+    Doc *other = new Doc(this);
+    QVERIFY(loadShow(other, xml));
+    QString key;
+    quint32 of = 0;
+    QCOMPARE(other->showTree()->hitScope(onSong, &of, &key), ShowTree::HitScope::Section);
+    QCOMPARE(of, listId);
+    QCOMPARE(key, QString("2"));
+    delete other;
+    // Moved to song 3 (a drag onto its section row), and back with Undo.
+    QVERIFY(st->setHitScope({ onSong }, ShowTree::HitScope::Section, listId, nullptr, "3"));
+    QCOMPARE(st->hitsAt(ShowTree::HitScope::Section, listId, "3"), QList<quint32>({ onSong }));
+    QVERIFY(st->undo());
+    QCOMPARE(st->hitsAt(ShowTree::HitScope::Section, listId, "2"), QList<quint32>({ onSong }));
+}
+
+/* Q424 A: a job about the show (Flash a group) may have a place; the
+   console's jobs stay everywhere. A Flash in song 2 flashes only there. */
+void ControlMap_Test::aFlashGroupJobKeepsItsPlace()
+{
+    QList<quint32> cues;
+    const quint32 listId = songList(&cues);
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 group = m_doc->fixtureGroups().first()->id();
+    const ControlMap::Place song2 = ControlMap::inSong(listId, "2");
+    const ControlMap::Target flash = ControlMap::job(ControlMap::FlashGroupTarget, group);
+    cm->setBinding({ 0, kNote, flash, ControlMap::Momentary, song2 });
+    QCOMPARE(cm->binding(flash)->place, song2);
+    QVERIFY(ControlMap::jobMayHavePlace(ControlMap::FlashGroupTarget));
+    QVERIFY(!ControlMap::jobMayHavePlace(ControlMap::BlackoutTarget));
+    // A console job: everywhere, whatever it is given; offered nothing else.
+    cm->setBinding({ 0, 7, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::Toggle, song2 });
+    QCOMPARE(cm->binding(ControlMap::job(ControlMap::BlackoutTarget))->place, ControlMap::everywhere());
+    QCOMPARE(cm->placeChoices(ControlMap::inCue(cues.at(2)), ControlMap::job(ControlMap::BlackoutTarget)),
+             QList<ControlMap::Place>({ ControlMap::everywhere() }));
+    QVERIFY(cm->placeChoices(ControlMap::inCue(cues.at(2)), flash).contains(song2));
+
+    // Saved with its place (a build before this one put it everywhere).
+    const QByteArray xml = saveShow(m_doc);
+    QVERIFY2(xml.contains(QString("Target=\"FlashGroup\" ID=\"%1\" Mode=\"Momentary\" Scope=\"Section\"").arg(group).toUtf8())
+             || xml.contains(QString("Target=\"FlashGroup\" ID=\"%1\" Scope=\"Section\"").arg(group).toUtf8()),
+             xml.constData());
+    Doc *other = new Doc(this);
+    QVERIFY(loadShow(other, xml));
+    QCOMPARE(other->controlMap()->binding(flash)->place, song2);
+    delete other;
+
+    // Operate: a press flashes only in its song.
+    cm->setBinding({ 0, 10, ControlMap::cueList(listId), ControlMap::Toggle });
+    m_doc->setMode(Doc::Operate);
+    send(10, 127); send(10, 0); tick(2);            // 1.0.1
+    send(kNote, 127); tick();
+    QVERIFY2(!cm->isFlashing(group), "a Flash in song 2 flashed in song 1");
+    QCOMPARE(cm->lamp(*cm->binding(flash)), ControlMap::LampOff);
+    send(kNote, 0); tick();
+    send(10, 127); send(10, 0); tick(2);            // 1.0.2
+    send(10, 127); send(10, 0); tick(2);            // 2.0.1
+    send(kNote, 127); tick();
+    QVERIFY(cm->isFlashing(group));
+    send(kNote, 0); tick();
+    QVERIFY(!cm->isFlashing(group));
+    m_doc->function(m_doc->showTree()->cueList(listId)->chaser)->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
+}
+
+/* Q423 A: a show list's GO (or Back) is never shadowed. A narrower trigger
+   on its control that a file holds (an older build, a hand edit) is kept,
+   never armed, and said: the GO GOes in every cue. */
+void ControlMap_Test::aListGoIsNeverShadowed()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(3, &cues);
+    Scene *strobe = scene("Strobe", 0);
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Target go = ControlMap::cueList(listId);
+    cm->setBinding({ 0, kNote, go, ControlMap::Toggle });
+    cm->setBinding({ 0, kNote, ControlMap::function(strobe->id()), ControlMap::Toggle, ControlMap::inCue(cues.at(1)) });
+    QCOMPARE(cm->bindingsOn(0, kNote).count(), 2);          // nothing deleted
+    const ControlMap::Binding sb = *cm->binding(ControlMap::function(strobe->id()));
+    const QString why = cm->shadowReason(sb);
+    QVERIFY2(why.contains("GO of Act 1 everywhere") && why.contains("pick another control"), qPrintable(why));
+    QVERIFY(cm->shadowReason(*cm->binding(go)).isEmpty());
+    QCOMPARE(cm->goShadowed().count(), 1);
+
+    // Operate: in cue 2 the pad still GOes; the strobe never fires.
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick(2);
+    send(kNote, 127); send(kNote, 0); tick(2);
+    QCOMPARE(m_doc->showTree()->runningCue(listId), cues.at(1));
+    QCOMPARE(cm->bindingOn(0, kNote)->target, go);
+    QCOMPARE(cm->lamp(sb), ControlMap::LampOff);
+    send(kNote, 127); send(kNote, 0); tick(2);
+    QCOMPARE(m_doc->showTree()->runningCue(listId), cues.at(2));
+    QVERIFY2(!strobe->isRunning(), "a narrower trigger shadowed the list's GO");
+    m_doc->function(m_doc->showTree()->cueList(listId)->chaser)->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
+
+    // The rule itself, as Learn asks it.
+    const ControlMap::Target scn = ControlMap::function(strobe->id());
+    QVERIFY(ControlMap::goShadows(go, ControlMap::everywhere(), scn, ControlMap::inCue(5)));
+    QVERIFY(ControlMap::goShadows(ControlMap::cueListBack(listId), ControlMap::everywhere(), ControlMap::hit(3),
+                                  ControlMap::inProduction(4)));
+    QVERIFY(ControlMap::goShadows(go, ControlMap::everywhere(), ControlMap::cueList(99), ControlMap::inList(99)));
+    // Wider than the GO: the GO has the control where its place is live.
+    QVERIFY(!ControlMap::goShadows(go, ControlMap::inList(listId), scn, ControlMap::everywhere()));
+    // Two lists' GOs, each at its own list: each where its own is live.
+    QVERIFY(!ControlMap::goShadows(go, ControlMap::inList(listId), ControlMap::cueList(99), ControlMap::inList(99)));
+    // No GO: places share a control (Q296). The same place: Learn's one job rule.
+    QVERIFY(!ControlMap::goShadows(scn, ControlMap::everywhere(), ControlMap::function(2), ControlMap::inCue(5)));
+    QVERIFY(!ControlMap::goShadows(go, ControlMap::everywhere(), scn, ControlMap::everywhere()));
+
+    // Saved and read back: both there, the strobe still kept from the control.
+    Doc *other = new Doc(this);
+    QVERIFY(loadShow(other, saveShow(m_doc)));
+    QCOMPARE(other->controlMap()->bindingsOn(0, kNote).count(), 2);
+    QCOMPARE(other->controlMap()->goShadowed().count(), 1);
+    delete other;
+}
+
+/* A6: a trigger a newer build wrote, whose target this build does not
+   know (a Part B ride), is kept as it came -- every attribute, in order --
+   never armed, and saved back byte for byte; an attribute of a known
+   trigger this build does not read is kept too. (It was dropped on load
+   and gone on the next save.) */
+void ControlMap_Test::anUnknownTriggerIsSavedBack()
+{
+    Scene *a = scene("A", 0);
+    ControlMap *cm = m_doc->controlMap();
+    const QString unknown = QStringLiteral("<Trigger Universe=\"0\" Channel=\"51\" Target=\"EffectParam\" ID=\"214\" "
+                                           "Param=\"Speed\" Scope=\"Effect\" ScopeOf=\"214\"/>");
+    const QString known = QString("<Trigger Universe=\"0\" Channel=\"%1\" Target=\"Function\" ID=\"%2\" "
+                                  "Ride=\"Level\"/>").arg(kNote).arg(a->id());
+    const QByteArray xml = ("<ControlMap>" + unknown + known + "</ControlMap>").toUtf8();
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(cm->loadXML(r));
+    QCOMPARE(cm->count(), 1);
+    QCOMPARE(cm->keptTriggers().count(), 1);
+    QVERIFY2(cm->keptTriggers().first().target.contains("EffectParam"), qPrintable(cm->keptTriggers().first().target));
+    QVERIFY(cm->bindingsOn(0, 51).isEmpty());               // never armed: nothing listens there
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->extra.count(), 1);
+
+    const QByteArray saved = saveShow(m_doc);
+    QVERIFY2(saved.contains(unknown.toUtf8()), saved.constData());
+    QVERIFY2(saved.contains(QString("ID=\"%1\" Ride=\"Level\"").arg(a->id()).toUtf8()), saved.constData());
+    // Opened and saved again on this build: still there, byte for byte.
+    Doc *other = new Doc(this);
+    QVERIFY(loadShow(other, saved));
+    QCOMPARE(other->controlMap()->keptTriggers().count(), 1);
+    QVERIFY(saveShow(other).contains(unknown.toUtf8()));
+    delete other;
+    // Removed from the table: gone.
+    QVERIFY(cm->removeKeptTrigger(0));
+    QVERIFY(!cm->removeKeptTrigger(0));
+    QVERIFY(!saveShow(m_doc).contains("EffectParam"));
+    // A show whose only trigger is a kept one still saves it.
+    cm->removeAll();
+    QXmlStreamReader r2(("<ControlMap>" + unknown + "</ControlMap>").toUtf8());
+    QVERIFY(r2.readNextStartElement());
+    QVERIFY(cm->loadXML(r2));
+    QVERIFY(cm->isEmpty());
+    QVERIFY(saveShow(m_doc).contains(unknown.toUtf8()));
+}
+
+/* A5: "Controls here" -- a cue names the triggers at it, those at a place
+   around it (its song, its list) said so, and the trigger everywhere that
+   one of them takes the control from here. */
+void ControlMap_Test::controlsHereNamesTheTriggersOfAPlace()
+{
+    QList<quint32> cues;
+    quint32 prod = ShowTree::invalidId();
+    const quint32 listId = songList(&cues, &prod);
+    ControlMap *cm = m_doc->controlMap();
+    Scene *warm = scene("Warm", 0);
+    Scene *stab = scene("Stab", 1);
+    Scene *flash = scene("Flash", 2);
+    Scene *wash = scene("Wash", 3);
+    cm->setBinding({ 0, kNote, ControlMap::function(warm->id()), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote, ControlMap::function(stab->id()), ControlMap::Toggle, ControlMap::inCue(cues.at(2)) });
+    cm->setBinding({ 0, 7, ControlMap::function(flash->id()), ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    cm->setBinding({ 0, 8, ControlMap::function(wash->id()), ControlMap::Toggle, ControlMap::inList(listId) });
+    auto texts = [cm](const ControlMap::Place &here) {
+        QStringList out;
+        for (const ControlMap::HereLine &l : cm->controlsHere(here))
+            out << l.text;
+        return out;
+    };
+    const QStringList atCue = texts(ControlMap::inCue(cues.at(2)));
+    QCOMPARE(atCue.count(), 4);
+    QVERIFY2(atCue.at(0).endsWith("Scene: Stab"), qPrintable(atCue.join(" | ")));
+    QVERIFY2(atCue.at(1).endsWith("Scene: Flash (song)"), qPrintable(atCue.join(" | ")));
+    QVERIFY2(atCue.at(2).endsWith("Scene: Wash (cue list)"), qPrintable(atCue.join(" | ")));
+    QVERIFY2(atCue.at(3).endsWith("Scene: Warm (everywhere, except here)"), qPrintable(atCue.join(" | ")));
+    QVERIFY2(atCue.at(0).startsWith(cm->controlName(0, kNote) + " · "), qPrintable(atCue.at(0)));
+    // The song: its own and its list's (a cue's is inside it, not around it).
+    const QStringList atSong = texts(ControlMap::inSong(listId, "2"));
+    QCOMPARE(atSong.count(), 2);
+    QVERIFY(atSong.at(0).endsWith("Scene: Flash"));
+    QVERIFY(atSong.at(1).endsWith("Scene: Wash (cue list)"));
+    // A cue of another song, the list: only the list's.
+    QCOMPARE(texts(ControlMap::inCue(cues.at(0))).count(), 1);
+    QCOMPARE(texts(ControlMap::inList(listId)), QStringList({ cm->controlName(0, 8) + " · Scene: Wash" }));
+    // A production with nothing at it: none.
+    QVERIFY(texts(ControlMap::inProduction(prod)).isEmpty());
 }
 
 /* Phase F: Back on a cue list is a target of its own (the help promised

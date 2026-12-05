@@ -34,15 +34,102 @@ using namespace ShowTree;
 
    Arming is read when asked (a VC button asks on hitArmingChanged()):
    whether a list's chaser runs and which cue it is on. Nothing here runs
-   per frame. */
+   per frame.
 
-ShowTree::HitScope ShowTreeController::hitScope(quint32 hitId, quint32 *scopeOf) const
+   A song (board Q422) is a place too: a section of a cue list, named by
+   the list (scopeOf) and its sectionId() (scopeKey), armed while the
+   list's live cue is in it. followSongHits() keeps a hit with its song
+   when the song is renumbered, and takes it up to the list when the song
+   goes. */
+
+ShowTree::HitScope ShowTreeController::hitScope(quint32 hitId, quint32 *scopeOf, QString *scopeKey) const
 {
     const CueList *l = listOfCue(hitId);
     const Cue *c = l != nullptr && l->looks ? l->cue(hitId) : nullptr;
     if (scopeOf != nullptr)
         *scopeOf = c == nullptr ? invalidId() : c->scopeOf;
+    if (scopeKey != nullptr)
+        *scopeKey = c == nullptr || c->scope != HitScope::Section ? QString() : c->scopeKey;
     return c == nullptr ? HitScope::Production : c->scope;
+}
+
+/* A hit's place's own id: the cue or list it lives under (Cue, List,
+   Section), else none. */
+static quint32 scopeOfFor(HitScope scope, quint32 placeId)
+{
+    return scope == HitScope::Cue || scope == HitScope::List || scope == HitScope::Section ? placeId : invalidId();
+}
+
+bool ShowTreeController::songExists(quint32 listId, const QString &key) const
+{
+    if (key.isEmpty())
+        return false;
+    for (const Section &s : sections(listId))
+        if (sectionId(s) == key)
+            return true;
+    return false;
+}
+
+bool ShowTreeController::songOfCue(quint32 cueId, quint32 *listId, QString *key) const
+{
+    const CueList *l = listOfCue(cueId);
+    quint32 cue = cueId;
+    if (l != nullptr && l->isSubCues())
+    {
+        cue = l->subOf;                     // a sub-cue: its cue's song
+        l = listOfCue(cue);
+    }
+    if (l == nullptr || l->looks)
+        return false;
+    Section s;
+    if (!sectionOfCue(cue, &s))
+        return false;
+    if (listId != nullptr)
+        *listId = l->id;
+    if (key != nullptr)
+        *key = sectionId(s);
+    return true;
+}
+
+bool ShowTreeController::isSongLive(quint32 listId, const QString &key) const
+{
+    if (!songExists(listId, key))
+        return false;
+    const quint32 live = runningCue(listId);
+    if (live == invalidId())
+        return false;
+    quint32 l = invalidId();
+    QString k;
+    if (!songOfCue(live, &l, &k) || l != listId || k != key)
+        return false;
+    // Left out tonight (a jump straight into it still plays it): never live.
+    quint32 prod = invalidId();
+    cueList(listId, &prod);
+    if (const Production *p = production(prod))
+        for (const RunningSong &rs : p->runningOrder)
+            if (rs.id == key && rs.skip)
+                return false;
+    return true;
+}
+
+QString ShowTreeController::songPlace(quint32 listId, const QString &key) const
+{
+    for (const Section &s : sections(listId))
+    {
+        if (sectionId(s) != key)
+            continue;
+        // "2 Everybody Scream", "200", or a Manual song by its name.
+        QString what = s.key;
+        if (!s.name.isEmpty())
+            what = what.isEmpty() ? s.name : tr("%1 %2").arg(what, s.name);
+        if (what.isEmpty())
+        {
+            const CueList *l = cueList(listId);
+            what = l == nullptr ? QString() : tr("at cue %1").arg(cueLabel(*l, s.first));
+        }
+        return tr("in song %1").arg(what);
+    }
+    return tr("in a song that is gone");
 }
 
 /** The production a place belongs to (Global: @a placeId if a production,
@@ -62,6 +149,7 @@ static quint32 placeProduction(const ShowTreeController *st, HitScope scope, qui
         return prod;
     }
     case HitScope::List:
+    case HitScope::Section:
     {
         const CueList *l = st->cueList(placeId, &prod);
         return l == nullptr || l->looks || l->isSubCues() ? invalidId() : prod;
@@ -78,10 +166,10 @@ static quint32 placeProduction(const ShowTreeController *st, HitScope scope, qui
     return invalidId();
 }
 
-quint32 ShowTreeController::addHit(HitScope scope, quint32 placeId, const QString &name)
+quint32 ShowTreeController::addHit(HitScope scope, quint32 placeId, const QString &name, const QString &songKey)
 {
     const quint32 prodId = placeProduction(this, scope, placeId);
-    if (prodId == invalidId())
+    if (prodId == invalidId() || (scope == HitScope::Section && !songExists(placeId, songKey)))
         return invalidId();
     const quint32 sectionId = looksSection(prodId) == invalidId() ? newId() : invalidId();
     const quint32 id = newId();
@@ -104,7 +192,8 @@ quint32 ShowTreeController::addHit(HitScope scope, quint32 placeId, const QStrin
             c.id = id;
             c.name = name;
             c.scope = scope;
-            c.scopeOf = scope == HitScope::Cue || scope == HitScope::List ? placeId : invalidId();
+            c.scopeOf = scopeOfFor(scope, placeId);
+            c.scopeKey = scope == HitScope::Section ? songKey : QString();
             c.number = numberForInsert(*l, int(l->cues.count()) - 1);
             l->cues << c;
             return true;
@@ -114,13 +203,16 @@ quint32 ShowTreeController::addHit(HitScope scope, quint32 placeId, const QStrin
     return ok ? id : invalidId();
 }
 
-bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scope, quint32 placeId, QString *why)
+bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scope, quint32 placeId, QString *why,
+                                     const QString &songKey)
 {
     const quint32 prodId = scope == HitScope::Global ? invalidId() : placeProduction(this, scope, placeId);
-    if (scope != HitScope::Global && prodId == invalidId())
+    if ((scope != HitScope::Global && prodId == invalidId())
+        || (scope == HitScope::Section && !songExists(placeId, songKey)))
     {
         if (why != nullptr)
-            *why = tr("A hit can live under a cue, a cue list or a production, or at the top (everywhere).");
+            *why = tr("A hit can live under a cue, a song, a cue list or a production, or at the top "
+                      "(everywhere).");
         return false;
     }
     QList<quint32> hits;
@@ -130,7 +222,8 @@ bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scop
     if (hits.isEmpty())
         return false;
     const quint32 sectionId = prodId != invalidId() && looksSection(prodId) == invalidId() ? newId() : invalidId();
-    const quint32 scopeOf = scope == HitScope::Cue || scope == HitScope::List ? placeId : invalidId();
+    const quint32 scopeOf = scopeOfFor(scope, placeId);
+    const QString scopeKey = scope == HitScope::Section ? songKey : QString();
     QString label = hits.count() == 1 ? tr("Move hit") : tr("Move %1 hits").arg(hits.count());
     const bool ok = edit(label, [&](QList<Production> &ps) {
         bool any = false;
@@ -151,6 +244,7 @@ bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scop
                         Cue moved = l.cues.takeAt(i);
                         moved.scope = scope;
                         moved.scopeOf = scopeOf;
+                        moved.scopeKey = scopeKey;
                         moved.folder.clear();
                         CueList *to = dest->looks();
                         if (to == nullptr)
@@ -167,10 +261,11 @@ bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scop
                         return true;
                     }
                     Cue &c = l.cues[i];
-                    if (c.scope == scope && c.scopeOf == scopeOf)
+                    if (c.scope == scope && c.scopeOf == scopeOf && c.scopeKey == scopeKey)
                         return false;
                     c.scope = scope;
                     c.scopeOf = scopeOf;
+                    c.scopeKey = scopeKey;
                     return true;
                 }
             return false;
@@ -184,10 +279,11 @@ bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scop
     return ok;
 }
 
-QList<quint32> ShowTreeController::copyHitsTo(const QList<quint32> &hitIds, HitScope scope, quint32 placeId)
+QList<quint32> ShowTreeController::copyHitsTo(const QList<quint32> &hitIds, HitScope scope, quint32 placeId,
+                                              const QString &songKey)
 {
     const quint32 prodId = placeProduction(this, scope, placeId);
-    if (prodId == invalidId())
+    if (prodId == invalidId() || (scope == HitScope::Section && !songExists(placeId, songKey)))
         return {};
     // Global: kept in the copied hit's own production.
     QList<Cue> copies;
@@ -204,7 +300,8 @@ QList<quint32> ShowTreeController::copyHitsTo(const QList<quint32> &hitIds, HitS
         copy.id = newId();
         copy.collection = invalidId();
         copy.scope = scope;
-        copy.scopeOf = scope == HitScope::Cue || scope == HitScope::List ? placeId : invalidId();
+        copy.scopeOf = scopeOfFor(scope, placeId);
+        copy.scopeKey = scope == HitScope::Section ? songKey : QString();
         QHash<quint32, quint32> ids;
         for (Layer &l : copy.layers)
         {
@@ -252,7 +349,7 @@ QList<quint32> ShowTreeController::copyHitsTo(const QList<quint32> &hitIds, HitS
     return ok ? made : QList<quint32>();
 }
 
-QList<quint32> ShowTreeController::hitsAt(HitScope scope, quint32 placeId) const
+QList<quint32> ShowTreeController::hitsAt(HitScope scope, quint32 placeId, const QString &songKey) const
 {
     QList<quint32> out;
     for (const Production &p : m_productions)
@@ -261,8 +358,9 @@ QList<quint32> ShowTreeController::hitsAt(HitScope scope, quint32 placeId) const
             continue;
         if (const CueList *l = p.looks())
             for (const Cue &c : l->cues)
-                if (c.scope == scope && (scope == HitScope::Global || scope == HitScope::Production
-                                         || c.scopeOf == placeId))
+                if (c.scope == scope
+                    && (scope == HitScope::Global || scope == HitScope::Production || c.scopeOf == placeId)
+                    && (scope != HitScope::Section || songKey.isEmpty() || c.scopeKey == songKey))
                     out << c.id;
     }
     return out;
@@ -271,11 +369,14 @@ QList<quint32> ShowTreeController::hitsAt(HitScope scope, quint32 placeId) const
 QString ShowTreeController::hitPlace(quint32 hitId) const
 {
     quint32 scopeOf = invalidId();
-    const HitScope scope = hitScope(hitId, &scopeOf);
+    QString key;
+    const HitScope scope = hitScope(hitId, &scopeOf, &key);
     switch (scope)
     {
     case HitScope::Global:
         return tr("everywhere");
+    case HitScope::Section:
+        return songPlace(scopeOf, key);
     case HitScope::Cue:
         if (const CueList *l = listOfCue(scopeOf))
             return tr("in cue %1").arg(cueLabel(*l, l->indexOf(scopeOf)));
@@ -295,7 +396,7 @@ QString ShowTreeController::hitPlace(quint32 hitId) const
     return p == nullptr ? QString() : tr("in %1").arg(p->name);
 }
 
-bool ShowTreeController::isHitPlaceLive(HitScope scope, quint32 placeId) const
+bool ShowTreeController::isHitPlaceLive(HitScope scope, quint32 placeId, const QString &songKey) const
 {
     auto productionLive = [this](quint32 prod) {
         return m_current == invalidId() || production(m_current) == nullptr || m_current == prod;
@@ -311,6 +412,8 @@ bool ShowTreeController::isHitPlaceLive(HitScope scope, quint32 placeId) const
         const CueList *l = listOfCue(placeId);
         return l != nullptr && runningCue(l->id) == placeId;
     }
+    case HitScope::Section:
+        return isSongLive(placeId, songKey);
     case HitScope::List:
     {
         quint32 prod = invalidId();
@@ -347,7 +450,7 @@ bool ShowTreeController::isHitArmed(quint32 hitId) const
         cueList(l->id, &prod);
         return isHitPlaceLive(HitScope::Production, prod);
     }
-    return isHitPlaceLive(c->scope, c->scopeOf);
+    return isHitPlaceLive(c->scope, c->scopeOf, c->scopeKey);
 }
 
 quint32 ShowTreeController::armedHit(const QList<quint32> &hitIds) const
@@ -358,7 +461,7 @@ quint32 ShowTreeController::armedHit(const QList<quint32> &hitIds) const
     {
         if (!isHitArmed(h))
             continue;
-        const int rank = int(hitScope(h));
+        const int rank = hitScopeRank(hitScope(h));
         if (rank > bestRank)
         {
             best = h;
@@ -386,7 +489,7 @@ QList<quint32> ShowTreeController::armedTier(const QList<quint32> &hitIds) const
     {
         if (!isHitArmed(h))
             continue;
-        const int rank = int(hitScope(h));
+        const int rank = hitScopeRank(hitScope(h));
         if (rank > bestRank)
         {
             out.clear();
@@ -398,20 +501,29 @@ QList<quint32> ShowTreeController::armedTier(const QList<quint32> &hitIds) const
     return out;
 }
 
-/** A hit's place as (scope, id): the production for a production hit. */
-static QPair<int, quint32> placeKey(const ShowTreeController *st, quint32 hitId)
+/** A hit's place: its scope, its id (the production for a production hit)
+    and its song's key. */
+struct HitPlace
 {
-    quint32 of = invalidId();
-    const HitScope scope = st->hitScope(hitId, &of);
-    if (scope == HitScope::Global)
-        return qMakePair(int(scope), invalidId());
-    if (scope == HitScope::Production)
+    HitScope scope = HitScope::Production;
+    quint32 id = invalidId();
+    QString key;
+    bool operator==(const HitPlace &o) const { return scope == o.scope && id == o.id && key == o.key; }
+};
+
+static HitPlace placeKey(const ShowTreeController *st, quint32 hitId)
+{
+    HitPlace p;
+    p.scope = st->hitScope(hitId, &p.id, &p.key);
+    if (p.scope == HitScope::Global)
+        p.id = invalidId();
+    if (p.scope == HitScope::Production)
     {
         const CueList *l = st->listOfCue(hitId);
         if (l != nullptr)
-            st->cueList(l->id, &of);
+            st->cueList(l->id, &p.id);
     }
-    return qMakePair(int(scope), of);
+    return p;
 }
 
 bool ShowTreeController::sameHitPlace(quint32 a, quint32 b) const
@@ -446,17 +558,18 @@ bool ShowTreeController::hitOverrides(quint32 narrow, quint32 wide) const
 {
     if (!isLook(narrow) || !isLook(wide))
         return false;
-    const QPair<int, quint32> n = placeKey(this, narrow);
-    const QPair<int, quint32> w = placeKey(this, wide);
-    if (n.first <= w.first)
+    const HitPlace n = placeKey(this, narrow);
+    const HitPlace w = placeKey(this, wide);
+    if (hitScopeRank(n.scope) <= hitScopeRank(w.scope))
         return false;
-    if (HitScope(w.first) == HitScope::Global)
+    if (w.scope == HitScope::Global)
         return true;
-    // The production, list and cue list narrow's place is in.
+    // The production, list and song narrow's place is in.
     quint32 prod = invalidId(), list = invalidId();
-    if (HitScope(n.first) == HitScope::Cue)
+    QString song;
+    if (n.scope == HitScope::Cue)
     {
-        const CueList *l = listOfCue(n.second);
+        const CueList *l = listOfCue(n.id);
         if (l != nullptr && l->isSubCues())
             l = listOfCue(l->subOf);            // a sub-cue: its cue's list
         if (l != nullptr)
@@ -464,15 +577,20 @@ bool ShowTreeController::hitOverrides(quint32 narrow, quint32 wide) const
             list = l->id;
             cueList(l->id, &prod);
         }
+        songOfCue(n.id, nullptr, &song);
     }
-    else if (HitScope(n.first) == HitScope::List)
+    else if (n.scope == HitScope::List || n.scope == HitScope::Section)
     {
-        list = n.second;
+        list = n.id;
         cueList(list, &prod);
+        if (n.scope == HitScope::Section)
+            song = n.key;
     }
-    if (HitScope(w.first) == HitScope::Production)
-        return prod == w.second;
-    return HitScope(w.first) == HitScope::List && list == w.second;
+    if (w.scope == HitScope::Production)
+        return prod == w.id;
+    if (w.scope == HitScope::Section)
+        return list == w.id && !song.isEmpty() && song == w.key;
+    return w.scope == HitScope::List && list == w.id;
 }
 
 void ShowTreeController::noteListRuntime(quint32 chaserId)
@@ -516,9 +634,65 @@ QColor ShowTreeController::hitColour(quint32 hitId) const
 QList<quint32> ShowTreeController::armedHitsNarrowFirst() const
 {
     QList<quint32> out;
-    for (HitScope s : { HitScope::Cue, HitScope::List, HitScope::Production, HitScope::Global })
+    for (HitScope s : { HitScope::Cue, HitScope::Section, HitScope::List, HitScope::Production, HitScope::Global })
         for (quint32 h : allHits())
             if (hitScope(h) == s && isHitArmed(h))
                 out << h;
     return out;
+}
+
+void ShowTreeController::followSongHits(const QList<Production> &old, QList<Production> &work)
+{
+    for (Production &np : work)
+    {
+        CueList *looks = np.looks();
+        if (looks == nullptr)
+            continue;
+        const Production *op = nullptr;
+        for (const Production &p : old)
+            if (p.id == np.id)
+                op = &p;
+        for (Cue &c : looks->cues)
+        {
+            if (c.scope != HitScope::Section)
+                continue;
+            const CueList *nl = np.list(c.scopeOf);
+            if (nl == nullptr || nl->looks || nl->isSubCues())
+            {
+                // Its list is gone from here: up to the production.
+                c.scope = HitScope::Production;
+                c.scopeOf = invalidId();
+                c.scopeKey.clear();
+                continue;
+            }
+            const QList<Section> now = sectionsOf(*nl, np.numbering);
+            /* Its song's first cue, as the song was before the edit: the
+               song is where that cue is now (a renumber moved it to another
+               key), as a section's name follows it (rekeySections()). */
+            // Under the same scheme only: another scheme makes other songs.
+            const CueList *ol = op == nullptr || op->numbering != np.numbering ? nullptr : op->list(c.scopeOf);
+            if (ol != nullptr)
+            {
+                for (const Section &s : sectionsOf(*ol, op->numbering))
+                {
+                    if (sectionId(s) != c.scopeKey || s.first < 0 || s.first >= ol->cues.count())
+                        continue;
+                    const int at = nl->indexOf(ol->cues.at(s.first).id);
+                    const int si = at < 0 ? -1 : sectionOfIndex(now, at);
+                    if (si >= 0)
+                        c.scopeKey = sectionId(now.at(si));
+                    break;
+                }
+            }
+            bool there = false;
+            for (const Section &s : now)
+                there = there || sectionId(s) == c.scopeKey;
+            if (!there)
+            {
+                // The song is gone (its cues deleted, numbering off): its list.
+                c.scope = HitScope::List;
+                c.scopeKey.clear();
+            }
+        }
+    }
 }

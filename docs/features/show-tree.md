@@ -1782,6 +1782,12 @@ work. Select a header for its page:
 - **+ Section**: a new section after the last, its first cue numbered to the
   scheme (**2.0.1**, **300**). Also on the list's page.
 - **Remove Section** (free numbers only): its cues join the section before.
+- **Controls here**: each control that works in the song, as on a cue's
+  and a cue list's page (*Key · F6 · Scene: Wash*; one at the list around
+  it says *(cue list)*). Click one to open it in **File ▸ Control
+  Surfaces… ▸ Control Map**. Hidden when there is none ([Where a trigger
+  works](control-surfaces.md#where-a-trigger-works)). A hit for the song:
+  select its header and **+ Hit**, or drag one onto it.
 
 **+ Cue** numbers to the scheme: with a header selected the new cue goes at
 the section's end (after 1.0.3 → **1.0.4**, never 2.0.1); after a cue it
@@ -2704,6 +2710,7 @@ called them looks; they open as they were.)
   | It lives | Shown | Armed |
   |---|---|---|
   | under a **cue** (or sub-cue) | a **Hits** row under the cue | while that cue is live |
+  | in a **song** (a section of a list) | a **Hits** row under the song's header | while the list's live cue is one of the song's cues -- never while the song is left out tonight |
   | under a **cue list** | a **Hits** row under the list | while the list runs; with nothing of its production running, while it is the current production's main list |
   | in a **production** | the production's **Hits** section, in its folders | while the production is current (or none is) |
   | at the **top** | **Hits** marked *everywhere*, at the bottom of the tree | always |
@@ -2721,9 +2728,13 @@ called them looks; they open as they were.)
   everywhere**. The header's **+ Hit** (with a hit or a Hits row
   selected), ⇧⌘N and `hit "Stab"` (the production's Hits) work too. The
   first hit of a production makes its Hits section. Name it on its page.
-- **Move it** to change when it fires: drag it onto a cue, a cue list, a
-  production, a **Hits** row or another place's hit; **⌥** copies it
-  there instead. Dragged onto a folder of the production's Hits section,
+- **Move it** to change when it fires: drag it onto a cue, a song's
+  header, a cue list, a production, a **Hits** row or another place's hit;
+  **⌥** copies it there instead. On a song's header it lives in that song:
+  a pad bank, the phone page and VC buttons follow the songs with no
+  paging (a song's hit beats the list's, a cue's beats the song's). A
+  renumber that moves the song takes its hits along; a song that goes
+  (its cues deleted, Numbering set to None) sends them up to its list. Dragged onto a folder of the production's Hits section,
   it is filed there and is the production's again (only those hits have
   folders). One undo step each. A hit can move to another production's
   cue or list; it goes into that production's Hits section. Delete a cue

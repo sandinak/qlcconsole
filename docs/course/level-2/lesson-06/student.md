@@ -106,6 +106,21 @@ blackout everywhere else.
 
 Learn **F5** to **Red Stab**. In Operate, with the Verse up, press it.
 
+## A pad for each song
+
+When the cues are numbered by song (1.0.1, 2.0.1 ...), each song has a
+header row, and a song is a place too: drag a hit onto the song's header
+and it fires only while one of that song's cues is up. Learn a pad to it
+with **Works** set to **In song 2**, and the same pad to the next song's
+hit **In song 3**: when the next song starts the pad is its own, with no
+paging. A pad that is a list's **GO** stays GO everywhere -- a GO pad that
+fires a strobe in one cue is the wrong-button mistake this rule prevents,
+so Assign to Control… refuses it.
+
+Put **Red Stab** in song 2 and learn **F6** to it **In song 2**. In
+Operate, GO into song 3 and press **F6**: nothing fires, and the footer
+says why.
+
 ## Exit ticket
 
 1. Name two moments when you'd busk instead of pressing GO.

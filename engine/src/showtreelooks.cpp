@@ -165,6 +165,7 @@ bool ShowTreeController::setLookFolder(const QList<quint32> &lookIds, const QStr
                         c.folder = f;
                         c.scope = HitScope::Production;
                         c.scopeOf = invalidId();
+                        c.scopeKey.clear();
                         any = true;
                     }
                 if (any)

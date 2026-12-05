@@ -1696,6 +1696,334 @@ void ControlMapUi_Test::onlyTheSamePlaceIsRefused()
     }
 }
 
+/* Q423 A: a show list's GO is never shadowed. Learn refuses a narrower
+   trigger on its control, naming the GO, with no Move It Here and no Step
+   Through Them; learning the GO over a narrower trigger says why too. */
+void ControlMapUi_Test::aNarrowerTriggerOnAGoIsRefused()
+{
+    QList<quint32> cues;
+    const quint32 list = placesShow(m_doc, &cues);
+    Scene *strobe = scene("Strobe");
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 f6 = ControlMap::keyChannel(Qt::Key_F6, Qt::NoModifier);
+    cm->setBinding({ ControlMap::KeyboardUniverse, f6, ControlMap::cueList(list), ControlMap::Toggle });
+    {
+        ControlLearnDialog d(m_doc, ControlMap::function(strobe->id()), nullptr, ControlMap::inCue(cues.at(1)));
+        d.show();
+        QVERIFY(d.learnKey(Qt::Key_F6, Qt::NoModifier));
+        ControlCollisionBox *box = d.findChild<ControlCollisionBox *>();
+        QVERIFY2(box->isRefusing(), "a narrower trigger was let onto a list's GO");
+        QVERIFY2(box->text().contains("GO of Act 1 everywhere") && box->text().contains("A control that GOes"),
+                 qPrintable(box->text()));
+        QVERIFY(!box->moveButton()->isVisibleTo(&d));
+        QVERIFY(!box->offersStepThrough());
+        QVERIFY(!d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->isEnabled());
+        d.accept();                                         // refused: nothing bound
+    }
+    QVERIFY(cm->binding(ControlMap::function(strobe->id())) == nullptr);
+    // A wider trigger on another key, then that list's GO learned on it everywhere: the same rule, said.
+    const quint32 f7 = ControlMap::keyChannel(Qt::Key_F7, Qt::NoModifier);
+    cm->setBinding({ ControlMap::KeyboardUniverse, f7, ControlMap::function(strobe->id()), ControlMap::Toggle,
+                     ControlMap::inCue(cues.at(1)) });
+    cm->removeBinding(ControlMap::cueList(list));
+    {
+        ControlLearnDialog d(m_doc, ControlMap::cueList(list), nullptr, ControlMap::inList(list));
+        d.show();
+        QVERIFY(d.learnKey(Qt::Key_F7, Qt::NoModifier));
+        ControlCollisionBox *box = d.findChild<ControlCollisionBox *>();
+        QVERIFY(box->isRefusing());
+        QVERIFY2(box->text().contains("Strobe") && box->text().contains("A control that GOes"), qPrintable(box->text()));
+        QVERIFY(!box->offersStepThrough());
+        d.reject();
+    }
+    // A file that has both: kept, the hub's Who has it now says so.
+    cm->setBinding({ ControlMap::KeyboardUniverse, f7, ControlMap::cueList(list), ControlMap::Toggle });
+    QCOMPARE(cm->bindingsOn(ControlMap::KeyboardUniverse, f7).count(), 2);
+    const QList<ControlOwners::Collision> all = ControlOwners::collisions(m_doc);
+    QCOMPARE(all.count(), 1);
+    const QString text = ControlOwners::collisionText(m_doc, all.first());
+    QVERIFY2(text.contains("Strobe") && text.contains("kept but never fires") && text.contains("GO of Act 1"),
+             qPrintable(text));
+}
+
+/* A4: a board's Shift key and the keys of its stop chord are owners that
+   can't be moved: Assign to Control… refuses them, saying why (a hit on
+   Shift fired each time the operator reached for Shift+STOP). */
+void ControlMapUi_Test::shiftAndChordKeysAreRefused()
+{
+    Scene *a = scene("Warm");
+    ControlMap *cm = m_doc->controlMap();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QDir dir(QStringLiteral("../../../engine/test/iopluginstub"));
+    dir.setFilter(QDir::Files);
+    dir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+    m_doc->ioPluginCache()->load(dir);
+    QVERIFY(!m_doc->ioPluginCache()->plugins().isEmpty());
+    QVERIFY(iom->setInputPatch(0, m_doc->ioPluginCache()->plugins().at(0)->name(), QString(), 0));
+    QLCInputProfile *apc = new QLCInputProfile();
+    apc->setManufacturer("Akai");
+    apc->setModel("APC40 mkII");
+    QVERIFY(iom->addProfile(apc));
+    QVERIFY(iom->setInputProfile(0, apc->name()));
+    const quint32 shift = 226;      // the APC40 mkII's Shift (its layout's)
+    QCOMPARE(cm->shiftChannelOf(0), shift);
+    {
+        ControlLearnDialog d(m_doc, ControlMap::function(a->id()));
+        d.show();
+        cm->handleInput(0, shift, 127);
+        ControlCollisionBox *box = d.findChild<ControlCollisionBox *>("controlCollision");
+        QVERIFY2(box->isRefusing() && box->text().contains("APC40 mkII's Shift"), qPrintable(box->text()));
+        QVERIFY2(box->text().contains("Pick another key"), qPrintable(box->text()));
+        QVERIFY(!box->moveButton()->isVisibleTo(&d));
+        QVERIFY(!box->offersStepThrough());
+        cm->handleInput(0, shift, 0);
+        // Another key of the board is free.
+        cm->handleInput(0, 200, 127);
+        QVERIFY2(!box->isRefusing(), qPrintable(box->text()));
+        cm->handleInput(0, 200, 0);
+        d.reject();
+    }
+    // The emergency stop can't take it either.
+    QList<ControlOwners::Owner> owners = ControlOwners::owners(m_doc, 0, shift);
+    QCOMPARE(owners.count(), 1);
+    QCOMPARE(owners.first().kind, ControlOwners::Shift);
+    ControlOwners::Owner stop;
+    stop.kind = ControlOwners::EmergencyStop;
+    stop.target = ControlMap::emergencyStop();
+    QVERIFY(ControlOwners::collides(stop, owners.first()));
+    QVERIFY(!ControlOwners::canMove(owners));
+
+    // The MaizeDMX's stop chord (X10 + X9): both keys are the stop's.
+    QLCInputProfile *maize = new QLCInputProfile();
+    maize->setManufacturer("MaizeDMX");
+    maize->setModel("Playback Controller");
+    QVERIFY(iom->addProfile(maize));
+    QVERIFY(iom->setInputProfile(0, maize->name()));
+    for (const quint32 key : { 172u, 157u })
+    {
+        owners = ControlOwners::owners(m_doc, 0, key);
+        QCOMPARE(owners.count(), 1);
+        QCOMPARE(owners.first().kind, ControlOwners::StopChord);
+        QVERIFY2(owners.first().thing.contains("X10 + X9"), qPrintable(owners.first().thing));
+        ControlOwners::Owner self;
+        self.kind = ControlOwners::Trigger;
+        self.target = ControlMap::function(a->id());
+        QVERIFY(!ControlOwners::others(m_doc, 0, key, self).isEmpty());
+    }
+    // A key of the board that is in no chord: free.
+    QVERIFY(ControlOwners::owners(m_doc, 0, 128).isEmpty());
+}
+
+/* Q422: a cue of a song offers the song in Works, between the cue and its
+   list; chosen, the trigger works in that song. */
+void ControlMapUi_Test::aSongIsOfferedFromACueOfASong()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show");
+    const quint32 list = st->addCueList(prod, "Act 1");
+    const quint32 c1 = st->addCue(list, -1, "Top");
+    const quint32 c2 = st->addCue(list, 0, "Chorus");
+    for (const QPair<quint32, QString> &n : { qMakePair(c1, QString("1.0.1")), qMakePair(c2, QString("2.0.1")) })
+    {
+        ShowTree::Cue c = *st->cue(n.first);
+        c.number = n.second;
+        QVERIFY(st->setCue(c));
+    }
+    QVERIFY(st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration));
+    Scene *stab = scene("Stab");
+    ControlMap *cm = m_doc->controlMap();
+    {
+        ControlLearnDialog d(m_doc, ControlMap::function(stab->id()), nullptr, ControlMap::inCue(c2));
+        QComboBox *works = d.findChild<QComboBox *>("learnPlace");
+        QStringList items;
+        for (int i = 0; i < works->count(); ++i)
+            items << works->itemText(i);
+        QCOMPARE(items.count(), 5);
+        QVERIFY2(items.at(0).startsWith("In cue 2.0.1"), qPrintable(items.join(" | ")));
+        QCOMPARE(items.at(1), QString("In song 2"));
+        QCOMPARE(items.at(2), QString("In cue list Act 1"));
+        d.setPlace(ControlMap::inSong(list, "2"));
+        QCOMPARE(d.place(), ControlMap::inSong(list, "2"));
+        QVERIFY(d.learnKey(Qt::Key_F5, Qt::NoModifier));
+        QVERIFY2(d.findChild<QLabel *>("learnPlaceNote")->text().contains("in song 2"),
+                 qPrintable(d.findChild<QLabel *>("learnPlaceNote")->text()));
+        d.accept();
+    }
+    QCOMPARE(cm->binding(ControlMap::function(stab->id()))->place, ControlMap::inSong(list, "2"));
+    // The table's Works offers it too, and moves it.
+    ControlMapPanel panel(m_doc);
+    QComboBox *place = qobject_cast<QComboBox *>(panel.table()->cellWidget(0, 2));
+    QVERIFY(place != nullptr);
+    QCOMPARE(place->currentText(), QString("In song 2"));
+    const int listAt = place->findText("In cue list Act 1");
+    QVERIFY(listAt >= 0);
+    place->setCurrentIndex(listAt);
+    emit place->activated(listAt);
+    QCOMPARE(cm->binding(ControlMap::function(stab->id()))->place, ControlMap::inList(list));
+}
+
+/* Q422 B: a hit dropped on a song's section row lives in that song; its
+   page says when it fires; + Hit with the row selected makes one there. */
+void ControlMapUi_Test::aHitDroppedOnASongLivesInIt()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show");
+    const quint32 list = st->addCueList(prod, "Act 1");
+    const quint32 c1 = st->addCue(list, -1, "Top");
+    const quint32 c2 = st->addCue(list, 0, "Chorus");
+    for (const QPair<quint32, QString> &n : { qMakePair(c1, QString("1.0.1")), qMakePair(c2, QString("2.0.1")) })
+    {
+        ShowTree::Cue c = *st->cue(n.first);
+        c.number = n.second;
+        QVERIFY(st->setCue(c));
+    }
+    QVERIFY(st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration));
+    const quint32 hit = st->addHit(ShowTree::HitScope::Production, prod, "Stab");
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(900, 700);
+    view.show();
+    QCoreApplication::processEvents();
+    view.tree()->expandAll();
+    auto songRow = [&view](const QString &key) -> QTreeWidgetItem * {
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::SectionNode
+                && (*it)->data(0, ShowTreeView::SectionRole).toString() == key)
+                return *it;
+        return nullptr;
+    };
+    QVERIFY(songRow("2") != nullptr);
+    QString hint;
+    QVERIFY(view.dropHitsAt({ hit }, songRow("2"), false, false, &hint));
+    QVERIFY2(hint.contains("song"), qPrintable(hint));
+    QVERIFY(view.dropHitsAt({ hit }, songRow("2"), false, true, &hint));
+    QString key;
+    quint32 of = 0;
+    QCOMPARE(st->hitScope(hit, &of, &key), ShowTree::HitScope::Section);
+    QCOMPARE(of, list);
+    QCOMPARE(key, QString("2"));
+    // Its row is under the song's; its page says when it fires.
+    QCoreApplication::processEvents();
+    view.tree()->expandAll();
+    QVERIFY(view.selectNode(hit));
+    QTreeWidgetItem *at = view.tree()->currentItem();
+    QVERIFY(at != nullptr && at->parent() != nullptr && at->parent()->parent() == songRow("2"));
+    QLabel *when = view.findChild<QLabel *>("stHitWhen");
+    QVERIFY2(when->text().contains("in song 2"), qPrintable(when->text()));
+    // + Hit with the song's row selected: a hit in that song.
+    view.tree()->setCurrentItem(songRow("1"));
+    const quint32 made = view.newHit();
+    QVERIFY(made != ShowTree::invalidId());
+    QCOMPARE(st->hitScope(made, nullptr, &key), ShowTree::HitScope::Section);
+    QCOMPARE(key, QString("1"));
+}
+
+/* A5: the Show Tree's page of a cue, a song and a list says which
+   controls work there; hidden when none; a name opens the Control Map at
+   its row. */
+void ControlMapUi_Test::controlsHereNamesEachTrigger()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show");
+    const quint32 list = st->addCueList(prod, "Act 1");
+    const quint32 c1 = st->addCue(list, -1, "Top");
+    const quint32 c2 = st->addCue(list, 0, "Chorus");
+    for (const QPair<quint32, QString> &n : { qMakePair(c1, QString("1.0.1")), qMakePair(c2, QString("2.0.1")) })
+    {
+        ShowTree::Cue c = *st->cue(n.first);
+        c.number = n.second;
+        QVERIFY(st->setCue(c));
+    }
+    QVERIFY(st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration));
+    Scene *stab = scene("Stab");
+    Scene *wash = scene("Wash");
+    Scene *house = scene("House");
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ ControlMap::KeyboardUniverse, ControlMap::keyChannel(Qt::Key_F5, Qt::NoModifier),
+                     ControlMap::function(stab->id()), ControlMap::Toggle, ControlMap::inCue(c2) });
+    cm->setBinding({ ControlMap::KeyboardUniverse, ControlMap::keyChannel(Qt::Key_F6, Qt::NoModifier),
+                     ControlMap::function(wash->id()), ControlMap::Toggle, ControlMap::inSong(list, "2") });
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(900, 700);
+    view.show();
+    QCoreApplication::processEvents();
+    view.tree()->expandAll();
+    QLabel *cueLine = view.findChild<QLabel *>("stCueControlsHere");
+    QLabel *songLine = view.findChild<QLabel *>("stSectionControlsHere");
+    QLabel *listLine = view.findChild<QLabel *>("stListControlsHere");
+    QVERIFY(cueLine != nullptr && songLine != nullptr && listLine != nullptr);
+    // The cue: its own and its song's, each a link.
+    QVERIFY(view.selectNode(c2));
+    QVERIFY2(cueLine->text().contains("Scene: Stab") && cueLine->text().contains("Scene: Wash (song)"),
+             qPrintable(cueLine->text()));
+    QVERIFY(cueLine->text().contains("<a href="));
+    // A cue of another song: nothing here.
+    QVERIFY(view.selectNode(c1));
+    QVERIFY2(cueLine->text().isEmpty(), qPrintable(cueLine->text()));
+    // The song's row: its own (the cue's is inside it).
+    QTreeWidgetItem *song = nullptr;
+    for (QTreeWidgetItemIterator it(view.tree()); *it && song == nullptr; ++it)
+        if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::SectionNode
+            && (*it)->data(0, ShowTreeView::SectionRole).toString() == QLatin1String("2"))
+            song = *it;
+    QVERIFY(song != nullptr);
+    view.tree()->setCurrentItem(song);
+    QCoreApplication::processEvents();
+    QVERIFY2(songLine->text().contains("Scene: Wash") && !songLine->text().contains("Stab"),
+             qPrintable(songLine->text()));
+    QVERIFY(songLine->isVisibleTo(&view));
+    // The list: none -- hidden; a trigger learned there shows at once.
+    QVERIFY(view.selectNode(list));
+    QVERIFY(listLine->text().isEmpty());
+    QVERIFY(!listLine->isVisibleTo(&view));
+    cm->setBinding({ ControlMap::KeyboardUniverse, ControlMap::keyChannel(Qt::Key_F7, Qt::NoModifier),
+                     ControlMap::function(house->id()), ControlMap::Toggle, ControlMap::inList(list) });
+    QVERIFY2(listLine->text().contains("Scene: House"), qPrintable(listLine->text()));
+    QVERIFY(listLine->isVisibleTo(&view));
+    // A click opens File ▸ Control Surfaces… ▸ Control Map at its row.
+    emit listLine->linkActivated(QString("%1:%2").arg(int(ControlMap::FunctionTarget)).arg(house->id()));
+    QCoreApplication::processEvents();
+    ControlSurfacesWindow *w = nullptr;
+    for (QWidget *top : QApplication::topLevelWidgets())
+        if (ControlSurfacesWindow *c = qobject_cast<ControlSurfacesWindow *>(top))
+            if (c->isVisible())
+                w = c;
+    QVERIFY(w != nullptr);
+    QCOMPARE(w->tabs()->currentIndex(), int(ControlSurfacesWindow::ControlMapTab));
+    QTableWidget *table = w->controlMap()->table();
+    const QList<QTableWidgetItem *> picked = table->selectedItems();
+    QVERIFY(!picked.isEmpty());
+    QVERIFY2(table->item(picked.first()->row(), 1)->text().contains("House"),
+             qPrintable(table->item(picked.first()->row(), 1)->text()));
+    w->close();
+    QCoreApplication::processEvents();
+}
+
+/* A6: a trigger a newer build wrote is listed in the Control Map's table
+   (kept, not used here) and can be removed from there. */
+void ControlMapUi_Test::theTableListsAKeptTrigger()
+{
+    Scene *a = scene("Warm");
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, 12, ControlMap::function(a->id()), ControlMap::Toggle });
+    const QByteArray xml = QString("<ControlMap><Trigger Universe=\"0\" Channel=\"12\" Target=\"Function\" ID=\"%1\"/>"
+                                   "<Trigger Universe=\"0\" Channel=\"51\" Target=\"LayerLevel\" ID=\"907\" "
+                                   "Scope=\"Layer\" ScopeOf=\"907\"/></ControlMap>").arg(a->id()).toUtf8();
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(cm->loadXML(r));
+    ControlMapPanel panel(m_doc);
+    QTableWidget *t = panel.table();
+    QCOMPARE(t->rowCount(), 2);
+    QVERIFY2(t->item(1, 1)->text().contains("from a newer version") && t->item(1, 1)->text().contains("LayerLevel"),
+             qPrintable(t->item(1, 1)->text()));
+    t->selectRow(1);
+    panel.findChild<QPushButton *>("controlMapRemove")->click();
+    QVERIFY(cm->keptTriggers().isEmpty());
+    QCOMPARE(cm->count(), 1);
+    QCOMPARE(t->rowCount(), 1);
+}
+
 /* Two triggers step through one control at one place (Step Through Them).
    Opening one's dialog again and changing only its mode is not "another job
    on the control": OK is accepted, the sibling stays, they still step. */
