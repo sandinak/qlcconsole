@@ -62,6 +62,8 @@ STYLE = """<style>
 .qc-card p{margin:0;font-size:.95em}
 .qc-toc{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:.8em;margin:1.2em 0 2.5em;padding:0;list-style:none}
 .qc-toc li{border:1px solid rgba(127,127,127,.3);border-radius:8px;padding:.7em .9em;margin:0}
+.qc-pagetoc{border:1px solid rgba(127,127,127,.3);border-radius:8px;padding:.5em 1em;margin:1em 0 2em}
+.qc-pagetoc ul{columns:2;margin:.3em 0 .8em}
 .qc-toc a{font-weight:600}
 .qc-toc span{display:block;font-size:.9em;opacity:.8;margin-top:.25em}
 .qc-feature{scroll-margin-top:2em;margin-top:3em;padding-top:1.5em;border-top:1px solid rgba(127,127,127,.25)}
@@ -334,6 +336,22 @@ for fn in sorted(os.listdir(os.path.join(HERE, "pages"))):
         if "{{RATINGS}}" in body:
             body = body.replace("{{RATINGS}}", ratings_md())
         html = md(body, "tools/site/pages/" + fn)
+        if meta.get("toc") == "yes":
+            # A contents list from the page's ## and ### headings: one list of
+            # the sections, then one of the ### items under the first section
+            # that has them (the boards, on the surfaces page).
+            heads = [(int(m.group(1)), m.group(2), m.group(3))
+                     for m in re.finditer(r'<h([23]) id="([^"]+)">(.*?)</h\1>', html)]
+            secs = [(i, t) for lv, i, t in heads if lv == 2]
+            subs = []
+            for lv, i, t in heads:
+                if lv == 2 and subs:
+                    break
+                if lv == 3:
+                    subs.append((i, t))
+            def lst(items): return "<ul>" + "".join(f'<li><a href="#{i}">{t}</a></li>' for i, t in items) + "</ul>"
+            html = ('<div class="qc-pagetoc"><p><strong>On this page</strong></p>' + lst(secs)
+                    + ("<p><strong>The boards</strong></p>" + lst(subs) if subs else "") + "</div>" + html)
         html = thumbify(html) if meta.get("thumbs") == "yes" else html.replace("<p><img", '<p class="qc-example"><img')
         extra_pages.append({"slug": meta["slug"], "title": meta["title"],
                             "menu_order": int(meta.get("menu_order", 50)), "parent": meta.get("parent", ""),

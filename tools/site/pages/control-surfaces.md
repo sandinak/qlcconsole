@@ -4,6 +4,7 @@ title: Control surfaces
 menu_order: 3
 parent: features
 thumbs: yes
+toc: yes
 ---
 Run the show from a real board. Plug it in, and GO, Back, STOP and the
 Grand Master are on its keys and faders, its lamps show what the show is
@@ -20,7 +21,9 @@ Timeline and programming.
 Each picture is the board's map as the app draws it, from **File ▸
 Control Surfaces…**: every control labelled with its job.
 
-**Akai APC40 mkII.** 40 RGB pads, eight faders, 16 knobs with light
+### Akai APC40 mkII
+
+40 RGB pads, eight faders, 16 knobs with light
 rings, a Master fader. GO is Play, Back is Record, STOP is Stop All Clips.
 Its pads take the app's lights and its Ableton mode is sent when it is
 plugged in, after a replug and after the computer wakes. The board for
@@ -28,25 +31,33 @@ building looks.
 
 ![The Akai APC40 mkII map](../../../docs/images/board-apc40-mkii.png)
 
-**Akai APC64.** 64 pads, eight touch strips, an encoder and a display
+### Akai APC64
+
+64 pads, eight touch strips, an encoder and a display
 that reads *qlc* and *console*. It is set up on its **APC64 DAW** port,
 with the board in Session mode. STOP is Shift + Stop All Clips.
 
 ![The Akai APC64 map](../../../docs/images/board-apc64.png)
 
-**Akai APC mini mk2.** 64 pads, eight faders and a Master on a small
+### Akai APC mini mk2
+
+64 pads, eight faders and a Master on a small
 frame. GO is Scene 1, Back is Solo, and STOP is Shift + Scene 8, so no
 single key stops the show.
 
 ![The Akai APC mini mk2 map](../../../docs/images/board-apc-mini-mk2.png)
 
-**Akai LPD8 mk2** (and the LPD8). Eight pads and eight knobs, the
+### Akai LPD8 mk2
+
+(and the LPD8). Eight pads and eight knobs, the
 smallest kit. Pad 4 is GO, Pad 3 is Back, Pad 1 + Pad 8 is STOP, and knob
 K1 is the Grand Master. The mk2's pads are lit over SysEx.
 
 ![The Akai LPD8 mk2 map](../../../docs/images/board-lpd8-mk2.png)
 
-**PMJ Black 1.** Ten faders, its own Go and Back, a Master, four turn
+### PMJ Black 1
+
+Ten faders, its own Go and Back, a Master, four turn
 knobs and five mode keys that pick the page. STOP is Set + O together.
 Its lamps ship in factory order, not under their buttons; **Controller
 setup ▸ Align Lamps** reads the board, says how many are wrong, backs up
@@ -54,7 +65,9 @@ its setup to a file, and moves each lamp under its button.
 
 ![The PMJ Black 1 map](../../../docs/images/board-pmj-black-1.png)
 
-**MaizeDMX Playback Controller.** Ten strips of three keys, an LED and a
+### MaizeDMX Playback Controller
+
+Ten strips of three keys, an LED and a
 fader each, the master column, ten X keys, GO and BACK. Its STOP is its
 own key (X10). It shows up as *USB2.0-MIDI Port 1*, a name many cheap USB
 MIDI cables share, so it is the one board that asks first: *is this a
@@ -62,20 +75,26 @@ MaizeDMX?* with **Use It**.
 
 ![The MaizeDMX Playback Controller map](../../../docs/images/board-maizedmx.png)
 
-**PreSonus FaderPort 2.** One long motor fader, touch-sensitive, as the
+### PreSonus FaderPort 2
+
+One long motor fader, touch-sensitive, as the
 Grand Master; Play is GO, Rewind is Back, Shift + Stop is STOP. The
 smallest kit that still has a Grand Master and a stop.
 
 ![The PreSonus FaderPort 2 map](../../../docs/images/board-faderport-2.png)
 
-**iCON P1-M.** Eight motor faders named for the show's groups, a
+### iCON P1-M
+
+Eight motor faders named for the show's groups, a
 touchscreen row, the transport and a jog. The motors follow the show.
 STOP is STOP + RECORD together, on every layer. The only board that
 also runs a Timeline show.
 
 ![The iCON P1-M map](../../../docs/images/board-icon-p1-m.png)
 
-**Behringer X-Touch** (the full-size desk, in Mackie Control mode). It
+### Behringer X-Touch
+
+(the full-size desk, in Mackie Control mode). It
 works as the P1-M does: nine motor faders with the master as the Grand
 Master, V-Pots, scribble strips for group names, STOP as Shift + STOP.
 **In progress:** its profile was written from the Mackie Control
@@ -83,15 +102,21 @@ protocol, not from a capture, and has **not been checked on the unit
 yet**. If a key does nothing, the Board Log shows what it sent. The
 Mini has no profile; it works through the encoder bank preset.
 
-**Game controllers.** An Xbox pad, a DualShock 4 or a DualSense is set
+### Game controllers
+
+An Xbox pad, a DualShock 4 or a DualSense is set
 up when it appears, with no profile. See [Pad Run](#pad-run).
 
-**Steam Deck, phone and tablet.** Not a MIDI board: the Deck opens the
+### Steam Deck, phone and tablet
+
+Not a MIDI board: the Deck opens the
 console's own web pages (the Focus remote and the Run page) in its
 browser. It sends the same commands the phone Run page does, with the
 same limits. Nothing is installed on it.
 
-**Stream Deck** (and a Stream Deck +), through Bitfocus Companion. Keys
+### Stream Deck
+
+(and a Stream Deck +), through Bitfocus Companion. Keys
 for GO, Back, Stop, Sub GO, Hold, Blackout, hits and a held-for-a-second
 ALL OFF, and dials for group masters, with the current and next cue on
 the keys.
@@ -184,6 +209,64 @@ Hazards**; learning one on the board's GO is refused. A spotter's board
 that is unplugged turns everything off and disarms it, and nothing fires
 until it is armed again. Spotters are per hazard, in **File ▸ Show
 Settings ▸ Hazards**.
+
+## Adding a board
+
+There are two ways to use a board the app does not know, and a longer
+road to get it supported out of the box.
+
+**What you can do yourself today.** Plug the board in. **File ▸ Control
+Surfaces… ▸ Boards** lists it as *not set up*; click it for **Use as**
+(pick a profile that fits, or the generic MIDI one) or **Another
+Profile**. Press a key or move a fader, and the board's **Board Log**
+shows what it sent: *Note 93 on, ch 1, velocity 127*. Then use the
+**Control Map**: right-click a cue list, cue or hit, pick **Assign to
+Control…**, press the key, and it is learned. The same **Learn…** works
+for this computer's GO, Back, STOP and Grand Master on the **Desk Roles**
+tab. This works with any MIDI board. What you do not get is a drawn map,
+set-up when you plug it in, or lamps that follow the show unless the
+board listens on the notes its keys send.
+
+**What a supported board takes.** Each is a few files in the repo and the
+tests that hold them:
+
+1. **A capture.** The Board Log of every key, fader and knob (use **Copy**,
+   which puts the board's input, profile and feedback line at the top),
+   and whatever the board's makers publish about its lamps and modes.
+2. **An input profile** (`resources/inputprofiles/<Maker>-<Model>.qxi`).
+   It lists each control's number, type and name, the port names it
+   matches, and, for a surface, a **Role** on the controls with a fixed job
+   (Grand Master, GO, Back, the stop) and **Facts** about what a fader is
+   (plain, motor or endless). The editor refuses a profile that breaks the
+   rules: a stop on anything but a button, a Grand Master on anything but
+   a fader, one role on two controls.
+3. **A layout** (`resources/inputprofiles/layouts/<name>.layout.json`).
+   The board drawn to its real size: each control's place, shape and
+   printed name, whether it has a lamp, the keys that must be held
+   together for the stop, and its ratings for each job. A test checks that
+   every layout control is in its profile.
+4. **Defaults and lamps.** The roles the board is seeded with the first
+   time it is patched, and its lamp rule: a lamp is dim when ready, bright
+   when running, with the board's own levels or colours where it has them.
+5. **Pages**, where the board does several jobs from the same knobs.
+6. **Tests.** `everyProfileControlReachesTheApp` plays every control of
+   every profile through the simulator and expects it to reach the app, so
+   a new profile is covered by it at once. Beside it go the board's own
+   tests: that its port name finds its profile and not a sibling's, that
+   it sets itself up on plug-in, that its defaults and stop guard hold,
+   that its layout is drawn to the maker's published sizes, and that an
+   unplug and replug mid-show fires nothing.
+7. **A check on the real board**, from *Checking your board* in the user
+   guide, once, with the Board Log copied for any step that fails. Until
+   it is done the docs say the board is not yet checked on the unit, as
+   the X-Touch is.
+
+**How to ask for a board.** Open an
+[issue](https://github.com/sandinak/qlcconsole/issues/new) with the
+board's make and model, the port name your computer gives it, and the
+Board Log from pressing every control once. A board whose MIDI the maker
+documents is quicker; one that has to be read off a real unit needs a unit
+and someone to run the real-device check.
 
 ## Every board is tested in the gate
 
