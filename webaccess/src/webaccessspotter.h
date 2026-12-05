@@ -69,6 +69,8 @@ class WebAccessSpotter final : public QObject
 
 public:
     explicit WebAccessSpotter(Doc *doc, QObject *parent = nullptr);
+    /** Web access torn down: no phone is there any more (the keeper is told) */
+    ~WebAccessSpotter() override;
 
     /** The page itself: one self-contained HTML text (dark, phone first). */
     static QString html();

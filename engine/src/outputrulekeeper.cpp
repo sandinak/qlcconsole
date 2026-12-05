@@ -2401,10 +2401,31 @@ bool OutputRuleKeeper::isSpotterHeld(quint32 id) const
 
 void OutputRuleKeeper::setSpotterPhones(const QSet<quint32> &ids)
 {
-    if (ids == m_phonesHere)
-        return;
-    m_phonesHere = ids;
-    emitHazardsChanged();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const QSet<quint32> was = QSet<quint32>(m_phonesHere.keyBegin(), m_phonesHere.keyEnd());
+    m_phonesHere.clear();
+    for (quint32 id : ids)
+        m_phonesHere.insert(id, now);
+    /* Said again, it lasts again; unsaid, it lapses by itself and the lamps
+       are told when it does (nobody need say that nobody is there). */
+    if (!ids.isEmpty())
+    {
+        if (m_phoneLapse == nullptr)
+        {
+            m_phoneLapse = new QTimer(this);
+            m_phoneLapse->setSingleShot(true);
+            connect(m_phoneLapse, &QTimer::timeout, this, [this]() { emitHazardsChanged(); });
+        }
+        m_phoneLapse->start(m_phoneLapseMs + 50);
+    }
+    if (ids != was)
+        emitHazardsChanged();
+}
+
+bool OutputRuleKeeper::spotterPhoneHere(quint32 id) const
+{
+    auto it = m_phonesHere.constFind(id);
+    return it != m_phonesHere.constEnd() && QDateTime::currentMSecsSinceEpoch() - it.value() <= qint64(m_phoneLapseMs);
 }
 
 bool OutputRuleKeeper::spotterMustLetGo(quint32 id) const

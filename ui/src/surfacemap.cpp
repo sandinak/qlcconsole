@@ -496,6 +496,12 @@ void SurfaceMapView::refresh()
         {
             cell.group = Show;
             cell.job = show.first()->thing;
+            // A spotter's pad says its state live in its tooltip (the lamp is its colour and blink).
+            if (show.first()->kind == ControlOwners::Trigger
+                && show.first()->target.type == ControlMap::SpotterStatusTarget && cm != nullptr)
+                if (const ControlMap::Binding *sb = cm->binding(show.first()->target))
+                    lines << tr("%1 — %2").arg(cm->targetName(sb->target), SpotterStatus::word(cm->spotterStatusOf(*sb)))
+                                 .toHtmlEscaped();
             if (m_stripBoard && show.first()->kind == ControlOwners::Trigger)
                 cell.brief = briefJob(m_doc, show.first()->target);
             // A job that takes two controls says so on the control (Q355).
@@ -2308,8 +2314,8 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
         QPushButton *put = new QPushButton(tr("Put the Spotters on This Board"), block);
         put->setObjectName(QStringLiteral("surfaceMapOptSpotters%1").arg(universe));
         put->setToolTip(tr("A lamp for each of the show's spotters on this board's free pads, in the order of "
-                           "Show Settings ▸ Hazards: NO PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT or ARMED, "
-                           "each its own colour and blink. Lamps only: pressing one holds, arms and fires nothing. "
+                           "Show Settings ▸ Hazards: NO PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT or ARMED "
+                           "(ARMED: its Running hazard runs on its cues), each its own colour and blink. Lamps only: pressing one holds, arms and fires nothing. "
                            "Works in Operate. Saved with the show."));
         connect(put, &QPushButton::clicked, this, [this, universe, put]() {
             QString text;
@@ -2622,12 +2628,15 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
         // Spotter status N (H4): a lamp only, never a hold, an arm or a kill.
         {
             const QString status = tr("Spotter Status (lamp only)");
+            const QString refusal = cm->statusJobRefusal(universe, c.channel);
             const OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
             const QList<OutputRuleKeeper::Spotter> people = keeper != nullptr ? keeper->spotterPeople()
                                                                               : QList<OutputRuleKeeper::Spotter>();
-            if (people.isEmpty())
+            if (!refusal.isEmpty())
+                add(QStringLiteral("spotter"), tr("Spotter Status (needs a colour pad)"), false, false);
+            else if (people.isEmpty())
                 add(QStringLiteral("spotter"), tr("Spotter Status (the show has no spotters)"), false, false);
-            for (int i = 0; i < people.size(); ++i)
+            for (int i = 0; refusal.isEmpty() && i < people.size(); ++i)
                 add(QStringLiteral("spotter:%1").arg(i), tr("%1. %2").arg(i + 1).arg(people.at(i).name),
                     isJob(ControlMap::SpotterStatusTarget, quint32(i)), true, status);
         }
@@ -2910,6 +2919,12 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
                                                            : tr("%1 takes a key.").arg(cm->targetName(job)));
         if (!cm->targetExists(job))
             return refuse(tr("That is not in the show any more."));
+        if (job.type == ControlMap::SpotterStatusTarget)
+        {
+            const QString why2 = cm->statusJobRefusal(universe, c.channel);
+            if (!why2.isEmpty())
+                return refuse(why2);
+        }
         // Blackout on the Shift key would arm with every Shift+STOP (Q369).
         if (job.type == ControlMap::BlackoutTarget && cm->shiftChannelOf(universe) == c.channel)
             return refuse(tr("%1 is this board's Shift key: give Blackout another key.").arg(c.face));

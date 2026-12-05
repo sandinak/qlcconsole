@@ -307,8 +307,6 @@ public:
     { return type == FadeStopTarget || type == ClearSelectionTarget; }
     /** The spotter status job of the spotter at @a index in the show's list. */
     static Target spotterStatus(quint32 index) { return job(SpotterStatusTarget, index); }
-    /** A job that only shows (a press does nothing to the show). */
-    static bool isLampOnlyJob(TargetType type) { return type == SpotterStatusTarget; }
     /** Fade and stop's default time, seconds. */
     static constexpr quint32 kDefaultFadeStopSeconds = 5;
 
@@ -676,6 +674,10 @@ public:
     /** The pads of @a universe's board a status job could take now, in
      *  reading order (profile channels). */
     QList<quint32> freeStatusPads(quint32 universe) const;
+    /** Why a Spotter status job cannot go on @a universe's @a channel (empty:
+     *  it can): not a colour pad with a known dialect (a single-colour lamp
+     *  could not tell FIRING from READY), or the board's Shift key. */
+    QString statusJobRefusal(quint32 universe, quint32 channel) const;
     /** How @a universe's @a channel takes a status lamp. */
     SpotterStatus::Dialect statusDialect(quint32 universe, quint32 channel) const;
     /** A light in words, as the Control Map's table says it. */

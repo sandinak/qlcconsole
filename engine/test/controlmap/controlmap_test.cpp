@@ -4002,7 +4002,6 @@ void ControlMap_Test::aSpotterStatusJobIsSavedWithTheShow()
     QCOMPARE(ControlMap::modesFor(ControlMap::SpotterStatusTarget), QList<ControlMap::Mode>({ ControlMap::StartOnly }));
     QCOMPARE(cm->binding(second)->mode, ControlMap::StartOnly);
     QVERIFY(ControlMap::isJobType(ControlMap::SpotterStatusTarget));
-    QVERIFY(ControlMap::isLampOnlyJob(ControlMap::SpotterStatusTarget));
     QVERIFY(cm->targetExists(second));
     QVERIFY(!cm->targetExists(ControlMap::spotterStatus(2)));
     QCOMPARE(cm->targetName(second), QStringLiteral("Spotter status: SR pyro"));

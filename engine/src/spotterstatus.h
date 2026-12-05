@@ -120,9 +120,14 @@ public:
          *  pad we have no table for): lit, dim or dark, and the console's
          *  own blink. */
         Plain,
-        /** The APC mini mk2's and APC40 mkII's RGB pads: velocity is the
-         *  colour, the MIDI channel the behaviour (steady, pulse, blink). */
+        /** The APC mini mk2's RGB pads: velocity is the colour, the MIDI
+         *  channel the behaviour (6 steady at full, pulse, blink). */
         ApcRgb,
+        /** The APC40 mkII's RGB pads: the same colours; its channel 0 is the
+         *  solid lamp (channels 6 to 10 pulse there), so steady is the
+         *  profile's own channel. Pulse and blink channels are as the mini's
+         *  and unconfirmed on the board (a bench step checks them). */
+        Apc40Rgb,
         /** The Launchpad MK2, Mini MK3 and Pro: velocity is the colour, the
          *  MIDI channel static or pulse; a blink is the console's. */
         LaunchpadRgb
@@ -154,8 +159,11 @@ public:
      *  itself, else a step per tick. Two looks are the same lamp only when
      *  their cycles are equal. */
     static QList<PadLamp> cycle(const Look &look, Dialect dialect);
-    /** The pattern a Plain board gets for @p state (it has no colour, so
-     *  some states share one: said in the help). */
+    /** The pattern a Plain lamp gets for @p state. A plain lamp has no
+     *  colour and its dim level may show as on or as off, so only FIRING is
+     *  ever steady lit; every other state is dark or a blink (some share
+     *  one: said in the help). The job is not offered on such a pad; this
+     *  is for a show file that has it there. */
     static Pattern plainPattern(State state, bool urgent);
     /** Words for a Dialect's blink, for the help and the board's setup:
      *  "the board blinks and pulses itself" / "the console blinks it". */

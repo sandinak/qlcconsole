@@ -64,7 +64,7 @@ void SpotterStatus_Test::everyStateHasAWordAColourAndABlink()
 
 void SpotterStatus_Test::everyStateIsADistinctLampOnTheColourBoards()
 {
-    for (S::Dialect d : { S::ApcRgb, S::LaunchpadRgb })
+    for (S::Dialect d : { S::ApcRgb, S::Apc40Rgb, S::LaunchpadRgb })
     {
         QList<QList<S::PadLamp> > cycles;
         QList<QString> names;
@@ -88,27 +88,34 @@ void SpotterStatus_Test::everyStateIsADistinctLampOnTheColourBoards()
 
 void SpotterStatus_Test::aPlainLampSharesFewLooksAndSaysWhich()
 {
-    // A lamp with only a level: the console steps level and blink; a few states share a look.
-    QList<QList<S::PadLamp> > cycles;
-    for (S::State st : S::allStates())
-        cycles << S::cycle(S::look(st), S::Plain);
-    QSet<QString> distinct;
-    for (const QList<S::PadLamp> &c : std::as_const(cycles))
+    /* A lamp with only a level: its dim level may show as on (a Mackie LED
+       lights fully at any velocity) or as off (a velocity-coloured pad shows
+       nothing at a low one). Either way FIRING must be the one steady light,
+       and no other state may look like it (safety review B2). */
+    for (const bool dimIsOn : { true, false })
     {
-        QString k;
-        for (const S::PadLamp &p : c)
-            k += QString::number(p.value) + QLatin1Char(',');
-        distinct.insert(k);
+        auto shown = [dimIsOn](const QList<S::PadLamp> &c) {
+            QString k;
+            for (const S::PadLamp &p : c)
+                k += (p.value == 0 ? QLatin1Char('0') : p.value == 30 ? (dimIsOn ? QLatin1Char('1') : QLatin1Char('0'))
+                                                                      : QLatin1Char('1'));
+            return k;
+        };
+        const QString firing = shown(S::cycle(S::look(S::Firing), S::Plain));
+        QCOMPARE(firing, QStringLiteral("1"));
+        for (S::State st : S::allStates())
+            if (st != S::Firing)
+                QVERIFY2(shown(S::cycle(S::look(st), S::Plain)) != firing, qPrintable(S::word(st)));
+        QVERIFY(shown(S::cycle(S::look(S::NoPhone, true), S::Plain)) != firing);
     }
-    // Eight states, seven looks: READY and ARMED are the same steady light (said in the help).
-    QCOMPARE(distinct.size(), 7);
-    QCOMPARE(S::cycle(S::look(S::Ready), S::Plain), S::cycle(S::look(S::Armed), S::Plain));
-    // Dark is dark, and nothing else is.
+    // Dark is NO PHONE alone; no state asks for a dim level; no pattern channel is asked for.
     QCOMPARE(S::cycle(S::look(S::NoPhone), S::Plain), QList<S::PadLamp>({ S::PadLamp() }));
-    // It never asks for a pattern channel the lamp does not have.
-    for (const QList<S::PadLamp> &c : std::as_const(cycles))
-        for (const S::PadLamp &p : c)
+    for (S::State st : S::allStates())
+        for (const S::PadLamp &p : S::cycle(S::look(st), S::Plain))
+        {
+            QVERIFY(p.value == 0 || p.value == 255);
             QCOMPARE(p.midiChannel, -1);
+        }
     QVERIFY(!S::dialectNote(S::Plain).isEmpty());
 }
 
@@ -143,7 +150,7 @@ void SpotterStatus_Test::theBoardsDoTheirOwnPatternsWhereTheyCan()
 void SpotterStatus_Test::theBoardsAreRecognised()
 {
     QCOMPARE(S::dialectFor(kMini), S::ApcRgb);
-    QCOMPARE(S::dialectFor(kApc40), S::ApcRgb);
+    QCOMPARE(S::dialectFor(kApc40), S::Apc40Rgb);
     QCOMPARE(S::dialectFor(kLpMk2), S::LaunchpadRgb);
     QCOMPARE(S::dialectFor(QStringLiteral("Novation Launchpad Pro")), S::LaunchpadRgb);
     QCOMPARE(S::dialectFor(QStringLiteral("Novation Launchpad Mini MK3")), S::LaunchpadRgb);
@@ -153,6 +160,10 @@ void SpotterStatus_Test::theBoardsAreRecognised()
     QCOMPARE(S::dialectFor(QStringLiteral("PMJ Black 1")), S::Plain);
     // A single-colour key on a colour board is a plain lamp.
     QCOMPARE(S::dialectFor(kMini, false), S::Plain);
+    // The APC40 mkII's solid lamp is its channel 0 (6 to 10 pulse there); the mini's is 6.
+    QCOMPARE(S::padLamp(S::look(S::Ready), S::Apc40Rgb).midiChannel, 0);
+    QCOMPARE(S::padLamp(S::look(S::Ready), S::ApcRgb).midiChannel, 6);
+    QCOMPARE(S::padLamp(S::look(S::Standby), S::Apc40Rgb).midiChannel, 10);
     QVERIFY(S::isStatusBoard(kMini) && S::isStatusBoard(kApc40) && S::isStatusBoard(kLpMk2));
     QVERIFY(!S::isStatusBoard(QStringLiteral("iCON P1-M")));
 }

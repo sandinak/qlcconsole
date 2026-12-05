@@ -34,6 +34,8 @@ const uchar kOff = 0, kDimWhite = 2, kWhite = 3, kRed = 5, kAmber = 9, kGreen = 
    pulse. */
 const int kApcSteady = 6, kApcPulse = 10, kApcFast = 12, kApcBlink = 15;
 const int kLpStatic = 0, kLpPulse = 2;
+/* The APC40 mkII's solid lamp is its channel 0, the profile's own (the repo's profile gives its pads no MidiChannel). */
+const int kApc40Steady = 0;
 
 /* The MIDI plugin halves what it is sent, so a 7-bit velocity goes out doubled. */
 uchar wire(uchar velocity)
@@ -64,7 +66,7 @@ bool onHalf(SpotterStatus::Pattern p, int tick)
 
 bool nativeOn(SpotterStatus::Dialect d, SpotterStatus::Pattern p, int *channel)
 {
-    if (d == SpotterStatus::ApcRgb)
+    if (d == SpotterStatus::ApcRgb || d == SpotterStatus::Apc40Rgb)
     {
         switch (p)
         {
@@ -84,7 +86,8 @@ bool nativeOn(SpotterStatus::Dialect d, SpotterStatus::Pattern p, int *channel)
 
 int steadyChannel(SpotterStatus::Dialect d)
 {
-    return d == SpotterStatus::ApcRgb ? kApcSteady : d == SpotterStatus::LaunchpadRgb ? kLpStatic : -1;
+    return d == SpotterStatus::ApcRgb ? kApcSteady : d == SpotterStatus::Apc40Rgb ? kApc40Steady
+           : d == SpotterStatus::LaunchpadRgb ? kLpStatic : -1;
 }
 }
 
@@ -177,7 +180,7 @@ QString SpotterStatus::meaning(State state)
         case Refused: return QObject::tr("they were holding before the call: let go, then press again");
         case Firing: return QObject::tr("their hazard is out now");
         case Cut: return QObject::tr("they let go mid-cue, or the limit cut it");
-        case Armed: return QObject::tr("their Running hazard is armed (a licensed operator)");
+        case Armed: return QObject::tr("their Running hazard is armed: it runs on its cues (a laser safety officer)");
         case StateCount: break;
     }
     return QString();
@@ -259,8 +262,10 @@ SpotterStatus::Dialect SpotterStatus::dialectFor(const QString &profileName, boo
     if (!rgbPad)
         return Plain;
     const QString n = profileName.toLower();
-    if (n.contains(QLatin1String("apc mini mk2")) || n.contains(QLatin1String("apc40 mkii")))
+    if (n.contains(QLatin1String("apc mini mk2")))
         return ApcRgb;
+    if (n.contains(QLatin1String("apc40 mkii")))
+        return Apc40Rgb;
     // The first Launchpad has red and green only, no palette.
     if (n.contains(QLatin1String("launchpad")) && n != QLatin1String("novation launchpad"))
         return LaunchpadRgb;
@@ -272,13 +277,13 @@ SpotterStatus::Pattern SpotterStatus::plainPattern(State state, bool urgent)
     switch (state)
     {
         case NoPhone: return urgent ? FastFlash : Dark;
-        case Safe: return Dim;
-        case Standby: return Pulse;
-        case Ready: return Steady;
+        case Safe: return Pulse;
+        case Standby: return Blink;
+        case Ready: return FastFlash;
         case Refused: return FastFlash;
-        case Firing: return Alternate;
-        case Cut: return Blink;
-        case Armed: return Steady;
+        case Firing: return Steady;
+        case Cut: return Pulse;
+        case Armed: return Blink;
         case StateCount: break;
     }
     return Dark;
@@ -366,6 +371,7 @@ QString SpotterStatus::dialectNote(Dialect dialect)
     switch (dialect)
     {
         case ApcRgb:
+        case Apc40Rgb:
             return QObject::tr("The board pulses and blinks its own pads; a pad that alternates two colours is "
                                "stepped by the console.");
         case LaunchpadRgb:

@@ -504,6 +504,21 @@ void SurfaceMap_Test::putTheSpottersFromTheMap()
     QCOMPARE(mv->jobText(pad), QStringLiteral("Spotter status: SR pyro"));
     QVERIFY(maps.undoLast());
     QVERIFY(cm->binding(ControlMap::spotterStatus(1)) == nullptr);
+    // Not offered on a one-colour key or the Shift key: refused with the reason (safety review B2, N1).
+    QString why;
+    for (quint32 other : { quint32(235), quint32(250) })
+    {
+        bool offered = false, hint = false;
+        for (const SurfaceMaps::Job &j : maps.jobsFor(0, other))
+        {
+            offered = offered || j.key.startsWith(QLatin1String("spotter:"));
+            hint = hint || (j.key == QLatin1String("spotter") && !j.enabled);
+        }
+        QVERIFY2(!offered && hint, qPrintable(QString::number(other)));
+        QVERIFY(!maps.applyJob(0, other, QStringLiteral("spotter:0"), &why));
+        QVERIFY2(why.contains(QStringLiteral("colour pad")) || why.contains(QStringLiteral("Shift")), qPrintable(why));
+        QVERIFY(cm->binding(ControlMap::spotterStatus(0)) == nullptr);
+    }
     // The button: three spotters, top row first, one Undo takes them all.
     QVERIFY2(maps.putSpotters(0, &text), qPrintable(text));
     QVERIFY2(text.contains(QStringLiteral("Put 3 spotter")), qPrintable(text));
@@ -522,6 +537,16 @@ void SurfaceMap_Test::putTheSpottersFromTheMap()
             QVERIFY2(c.rect.y() >= first.rect.y() - 0.05, qPrintable(c.face));
     // A press on one of them: the footer's words, and no hazard held.
     const quint32 p0 = cm->binding(ControlMap::spotterStatus(0))->channel;
+    // The pad's tooltip names the spotter and the state, live.
+    maps.refresh();
+    QVERIFY2(mv->toolTipFor(p0).contains(QStringLiteral("Spotter status: SL pyro — NO PHONE")),
+             qPrintable(mv->toolTipFor(p0)));
+    k->setSpotterPhones({ k->spotterPeople().first().id });
+    maps.refresh();
+    QVERIFY2(mv->toolTipFor(p0).contains(QStringLiteral("Spotter status: SL pyro — SAFE")),
+             qPrintable(mv->toolTipFor(p0)));
+    k->setSpotterPhones({});
+    maps.refresh();
     QSignalSpy fired(cm, &ControlMap::fired);
     QVERIFY(mini.noteOn(1, int(p0) - 128, 127));
     QVERIFY(mini.noteOff(1, int(p0) - 128));

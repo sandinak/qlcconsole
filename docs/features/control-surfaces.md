@@ -678,19 +678,21 @@ colour alone. The words are the phone page's and the Run tab's:
 | **REFUSED** | they were holding before the call: let go, then press again | red and white | alternating |
 | **FIRING** | their hazard is out now | red | steady |
 | **CUT** | they let go mid-cue, or the limit cut it | white | dim |
-| **ARMED** | their Running hazard is armed (the laser safety officer) | green | slow blink |
+| **ARMED** | their Running hazard is armed (the laser safety officer): **it runs on its cues** | green | slow blink |
 
-**Which boards.** The APC mini mk2 and the APC40 mkII (colour is the
-velocity; the board's own MIDI-channel patterns do the pulse and the blink)
+**Which boards.** The job is offered only on a **colour pad** of a board the
+console has a colour table for, and the pad's menu says so elsewhere; it is
+refused on a board's Shift key too. The APC mini mk2 and the APC40 mkII (colour is the
+velocity; the board's own MIDI-channel patterns do the pulse and the blink;
+the APC64's and the other boards' lamps have no colour table, so it is not offered there)
 and the Launchpad MK2, Mini MK3 and Pro (the board pulses; every other
 blink is stepped by the console, four times a second). Two colours by turns
 (REFUSED) are always stepped by the console. **Fallback:** where a pad has no
-colour table (a single-colour key, the first Launchpad), the console steps
-**level and blink** only, never colour: NO PHONE dark, SAFE dim, STANDBY slow
-pulse, READY steady, REFUSED fast flash, FIRING lit and dim by turns, CUT slow
-blink, ARMED steady. So on such a lamp **READY and ARMED look alike**, and a
-NO PHONE that a call needs flashes like REFUSED. Press the pad to read its
-state in the footer. A pad whose spotter is gone from the list is dark.
+colour table (a job in a show file on a single-colour key), the console
+steps **on and off** only, never colour or a dim level: **FIRING is the only
+steady light**; NO PHONE is dark; every other state blinks, and some share
+a blink (READY and REFUSED, and a NO PHONE that a call needs, flash alike).
+Press the pad to read its state in the footer or its tooltip. A pad whose spotter is gone from the list is dark.
 
 ### A stop is never one control
 

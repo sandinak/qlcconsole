@@ -2786,6 +2786,45 @@ void WebAccess_Test::aPhoneIsThereOnlyWhileItBeats()
     QVERIFY(!k->spotterPhoneHere(sl));
 }
 
+/* Safety review B1 (H4): web access torn down (off, a port or network change)
+   never leaves the keeper saying a phone is there; a new server starts empty. */
+void WebAccess_Test::webAccessGoneTakesItsPhonesWithIt()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    startWeb(false);
+    const void *page = this;
+    m_web->m_spotter->addClient(page);
+    m_web->m_spotter->pick(page, QStringLiteral("SL pyro"));
+    QVERIFY(k->spotterPhoneHere(sl));
+    // The server is deleted with its page still connected: removeClient() never runs.
+    delete m_web;
+    m_web = nullptr;
+    QVERIFY(!k->spotterPhoneHere(sl));
+    // Said by a publisher that is then gone: it lapses by itself in the keeper.
+    k->setSpotterPhones({ sl });
+    QVERIFY(k->spotterPhoneHere(sl));
+    // A server started later begins empty, whatever the keeper held.
+    startWeb(false);
+    QVERIFY(!k->spotterPhoneHere(sl));
+}
+
+/* Safety review N2 (H4): a page that has not given the show's PIN cannot hold
+   anything yet, so it is NO PHONE (not SAFE) until it does. */
+void WebAccess_Test::aPageWithoutThePinIsNoPhone()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    startWeb(false);
+    const void *page = this;
+    m_web->m_spotter->addClient(page);
+    m_web->m_spotter->pick(page, QStringLiteral("SL pyro"));
+    QVERIFY(!k->spotterPhoneHere(sl));
+    m_web->m_spotter->setUnlocked(page);
+    QVERIFY(k->spotterPhoneHere(sl));
+}
+
 void WebAccess_Test::aQrPairsAPhoneToItsSpotterAlone()
 {
     Fixture *jet = new Fixture(m_doc);

@@ -59,6 +59,7 @@
 #include "surfaceboardlog.h"
 #include "controlmap.h"
 #include "spotterstatus.h"
+#include "surfacepages.h"
 #include "qlcpalette.h"
 #include "universe.h"
 #include "qlcfile.h"
@@ -2773,6 +2774,15 @@ void HazardArming_Test::theStatusPadsShowTheirState()
     // Held after the call: READY; the blast: FIRING; let go mid-cue: CUT.
     QVERIFY(k->setSpotterHold(sl, true));
     expectPad(pad, S::Ready);
+    // A press on the pad while READY changes nothing: still held, still ready.
+    k->renewSpotterLease(sl);
+    QVERIFY(mini.noteOn(1, int(pad) - 128, 127));
+    QVERIFY(mini.noteOff(1, int(pad) - 128));
+    settleLamps();
+    k->renewSpotterLease(sl);
+    QVERIFY(k->spotterHeld(sl));
+    QCOMPARE(k->hazardHoldCallFor(jet, slId), K::CallReady);
+    QCOMPARE(S::of(k, slId), S::Ready);
     go();
     k->renewSpotterLease(sl);
     waitForCheck();
@@ -2780,6 +2790,16 @@ void HazardArming_Test::theStatusPadsShowTheirState()
     tick(1);
     QCOMPARE(at("CO2 jet"), 255);
     expectPad(pad, S::Firing);
+    // A press while FIRING never cuts it.
+    k->renewSpotterLease(sl);
+    QVERIFY(mini.noteOn(1, int(pad) - 128, 127));
+    QVERIFY(mini.noteOff(1, int(pad) - 128));
+    settleLamps();
+    k->renewSpotterLease(sl);
+    tick(1);
+    QVERIFY(k->spotterHeld(sl));
+    QCOMPARE(at("CO2 jet"), 255);
+    QCOMPARE(S::of(k, slId), S::Firing);
     QVERIFY(k->setSpotterHold(sl, false));
     tick(1);
     expectPad(pad, S::Cut);
@@ -2933,6 +2953,98 @@ void HazardArming_Test::aLaunchpadTakesItsSpottersToo()
     QCOMPARE(int(uchar(m.at(0)) & 0x0f), 2);
     QCOMPARE(int(uchar(m.at(2))), int(want.value) / 2);
     m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::putTheSpottersSkipsTheHazardKeys()
+{
+    K *k = m_doc->outputRuleKeeper();
+    ControlMap *cm = m_doc->controlMap();
+    D *desk = m_doc->deskRecord();
+    QVERIFY(k->addSpotter(QStringLiteral("SL pyro")) != K::kNoSpotter);
+    QVERIFY(k->addSpotter(QStringLiteral("LSO")) != K::kNoSpotter);
+    SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2 Control"), kMiniUniverse, kMini, miniFile());
+    mini.setFeedbackLineChannel(0);
+    QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
+    const QList<quint32> before = cm->freeStatusPads(kMiniUniverse);
+    QVERIFY(before.size() >= 4);
+    const quint32 killPad = before.at(0), holdPad = before.at(1), pagePad = before.at(2);
+    auto bind = [&](D::Role role, quint32 ch) {
+        D::Binding b;
+        b.identity = desk->identityOfUniverse(kMiniUniverse);
+        b.device = QStringLiteral("APC mini mk2 Control");
+        b.plugin = m_stub->name();
+        b.channel = ch;
+        b.control = QStringLiteral("#%1").arg(ch);
+        return desk->setBinding(role, b);
+    };
+    QVERIFY(bind(D::HazardKill, killPad));
+    QVERIFY(bind(D::HazardHold, holdPad));
+    QVERIFY(cm->surfacePages()->setStepKey(kMiniUniverse, 1, pagePad));
+    const QList<quint32> free = cm->freeStatusPads(kMiniUniverse);
+    for (quint32 taken : { killPad, holdPad, pagePad, cm->shiftChannelOf(kMiniUniverse) })
+        QVERIFY2(!free.contains(taken), qPrintable(QString::number(taken)));
+    QList<ControlMap::Binding> placed;
+    QString text;
+    QVERIFY2(cm->putSpottersOn(kMiniUniverse, &text, &placed), qPrintable(text));
+    QCOMPARE(placed.size(), 2);
+    for (const ControlMap::Binding &b : placed)
+        QVERIFY2(b.channel != killPad && b.channel != holdPad && b.channel != pagePad, qPrintable(text));
+    // The desk's roles are as they were.
+    QCOMPARE(desk->binding(D::HazardKill).channel, killPad);
+    QCOMPARE(desk->binding(D::HazardHold).channel, holdPad);
+}
+
+void HazardArming_Test::presenceNeverRenewsALease()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    const QString sl = QStringLiteral("SL pyro");
+    QVERIFY(k->setSpotterOf(jet, sl));
+    const quint32 id = k->spotterId(sl);
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(k->setSpotterHold(sl, true));
+    // The phone is "there" every moment but never beats the hold: the hold still lapses.
+    QTRY_VERIFY_WITH_TIMEOUT([&]() {
+        k->setSpotterPhones({ id });
+        return !k->spotterHeld(sl);
+    }(), 6000);
+    QVERIFY(k->spotterPhoneHere(id));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::thePhoneLapsesInTheKeeperItself()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 id = k->addSpotter(QStringLiteral("SL pyro"));
+    k->setPhoneLapseMs(150);
+    QSignalSpy changed(k, &K::hazardsChanged);
+    k->setSpotterPhones({ id });
+    QVERIFY(k->spotterPhoneHere(id));
+    changed.clear();
+    // Nobody says it again (a publisher that is gone): it lapses, and the lamps are told.
+    QTRY_VERIFY(!k->spotterPhoneHere(id));
+    QTRY_VERIFY(changed.count() >= 1);
+    QCOMPARE(SpotterStatus::of(k, id), SpotterStatus::NoPhone);
+}
+
+void HazardArming_Test::theStatusJobIsOnlyOnColourPads()
+{
+    K *k = m_doc->outputRuleKeeper();
+    ControlMap *cm = m_doc->controlMap();
+    QVERIFY(k->addSpotter(QStringLiteral("SL pyro")) != K::kNoSpotter);
+    SimMidiDevice mini(m_doc, m_stub, QStringLiteral("APC mini mk2 Control"), kMiniUniverse, kMini, miniFile());
+    mini.setFeedbackLineChannel(0);
+    QVERIFY2(mini.plug(), qPrintable(mini.lastError()));
+    const quint32 pad = cm->freeStatusPads(kMiniUniverse).first();
+    QVERIFY(cm->statusJobRefusal(kMiniUniverse, pad).isEmpty());
+    // The board's Shift key and a single-colour key are refused, with the reason.
+    QVERIFY(cm->statusJobRefusal(kMiniUniverse, cm->shiftChannelOf(kMiniUniverse)).contains(QStringLiteral("Shift")));
+    // The round LED keys (Track 1-8, a one-colour lamp) are not colour pads.
+    QVERIFY(cm->statusJobRefusal(kMiniUniverse, 235).contains(QStringLiteral("colour pad")));
+    // The PMJ's lamps have no colour table.
+    QVERIFY(cm->statusJobRefusal(kBoardUniverse, 128).contains(QStringLiteral("colour pad")));
 }
 
 void HazardArming_Test::aRenameKeepsTheAssignment()

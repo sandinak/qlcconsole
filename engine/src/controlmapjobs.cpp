@@ -901,6 +901,16 @@ SpotterStatus::Dialect ControlMap::statusDialect(quint32 universe, quint32 chann
     return SpotterStatus::dialectFor(ip->profileName(), rgb);
 }
 
+QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
+{
+    if (channel == shiftChannelOf(universe))
+        return tr("That is this board's Shift key: its light is the Shift light. Give the spotter another pad.");
+    if (statusDialect(universe, channel) == SpotterStatus::Plain)
+        return tr("Spotter status needs a colour pad (the APC mini mk2, APC40 mkII or a Launchpad): this key's "
+                  "light has no colours, so FIRING could not be told from READY.");
+    return QString();
+}
+
 void ControlMap::sendStatusLamp(const Binding &b, bool force)
 {
     bool urgent = false;

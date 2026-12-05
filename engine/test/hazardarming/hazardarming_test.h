@@ -128,6 +128,10 @@ private slots:
     void aRefusedPadAlternatesAndAnArmedOneBlinks();
     void putTheSpottersOnTheBoard();
     void aLaunchpadTakesItsSpottersToo();
+    void putTheSpottersSkipsTheHazardKeys();
+    void presenceNeverRenewsALease();
+    void thePhoneLapsesInTheKeeperItself();
+    void theStatusJobIsOnlyOnColourPads();
     /** A rename keeps every assignment and every hold (no disarm). */
     void aRenameKeepsTheAssignment();
     /** Hazard workflow H2 (board Q410): a spotter's QR secret is tied to
