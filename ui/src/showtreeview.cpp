@@ -91,6 +91,7 @@
 #include "fixturemanager.h"
 #include "functionstreewidget.h"
 #include "linespreadpreview.h"
+#include "attributesections.h"
 #include "lineplanview.h"
 #include "areacover.h"
 #include "lineformation.h"
@@ -2790,7 +2791,28 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     {
         QVBoxLayout *v = new QVBoxLayout(m_layerPage);
         v->addWidget(makePageRig(m_layerPage, QStringLiteral("stLayer")));
+        // The title first (the page's first label), laid out under the strip.
         m_layerTitle = new QLabel(m_layerPage);
+        m_layerTitle->setObjectName("stLayerTitle");
+        /* "This cue": what the layer does in this cue, right under Play /
+           Solo but a strip of its own -- they preview, this programs. */
+        m_layerThisCue = new AttributeSections::BandStrip(m_layerPage);
+        m_layerThisCue->setObjectName("stLayerThisCue");
+        {
+            QHBoxLayout *h = new QHBoxLayout(m_layerThisCue);
+            h->setContentsMargins(6, 3, 6, 3);
+            h->setSpacing(10);
+            QLabel *what = new QLabel(tr("This cue:"), m_layerThisCue);
+            what->setObjectName("stLayerThisCueLabel");
+            QFont bold = what->font();
+            bold.setBold(true);
+            what->setFont(bold);
+            h->addWidget(what);
+            m_layerRelease = new QCheckBox(tr("Release"), m_layerThisCue);
+            h->addWidget(m_layerRelease);
+            h->addStretch(1);
+        }
+        v->addWidget(m_layerThisCue);
         QFont bold = m_layerTitle->font();
         bold.setBold(true);
         m_layerTitle->setFont(bold);
@@ -2856,8 +2878,6 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_layerReuse->setTextFormat(Qt::RichText);
         connect(m_layerReuse, &QLabel::linkActivated, this, &ShowTreeView::reuseLinkActivated);
         v->addWidget(m_layerReuse);
-        m_layerRelease = new QCheckBox(tr("Release after this cue (back to the base cue, else dark)"),
-                                       m_layerPage);
         m_layerRelease->setObjectName("stLayerRelease");
         connect(m_layerRelease, &QCheckBox::toggled, this, &ShowTreeView::slotLayerReleaseToggled);
         // Several layers: a click releases them all -- unless all already
@@ -2872,15 +2892,15 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                         all &= l->release;
             setReleaseOnSelected(!all);
         });
-        m_layerRelease->setToolTip(tr("After this cue the layer lets go and falls back to the base cue, else "
-                                      "to dark. Use it for a look that should not carry on."));
-        v->addWidget(m_layerRelease);
+        m_layerRelease->setToolTip(tr("Release after this cue: the layer lets go and falls back to the base "
+                                      "cue, else to dark. Use it for a look that should not carry on."));
         QScrollArea *scroll = new QScrollArea(m_layerPage);
         scroll->setWidgetResizable(true);
         scroll->setFrameShape(QFrame::NoFrame);
         m_rowsHost = new QWidget(scroll);
         m_rows = new QGridLayout(m_rowsHost);
         m_rows->setColumnStretch(1, 1);
+        m_bands = new AttributeSections::Bands(m_rowsHost, m_rows);
         scroll->setWidget(m_rowsHost);
         v->addWidget(scroll, 1);
         QLabel *tip = new QLabel(tr("Drop a palette here (or on the layer in the tree) to set it, groups or fixtures to add them to the layer. "
@@ -5850,18 +5870,7 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
     page->layer = own == nullptr ? invalidId() : own->id;
     page->target = rl == nullptr || own != nullptr ? Target() : rl->target;
 
-    // Clear the rows. Later, not now: a row's own ⋯ may be what is being
-    // clicked (its menu's action edits the tree, which rebuilds this page).
-    while (QLayoutItem *item = m_rows->takeAt(0))
-    {
-        if (QWidget *w = item->widget())
-        {
-            w->hide();
-            w->deleteLater();
-        }
-        delete item;
-    }
-    m_rowText.clear();
+    clearAttributeRows();
 
     m_layerReuse->setVisible(own != nullptr);
     if (own != nullptr)
@@ -5871,6 +5880,7 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
         m_layerContents->setVisible(false);
         m_layerTitle->setText(tr("(not on stage in this cue)"));
         m_layerRelease->setVisible(false);
+        m_layerThisCue->setVisible(false);
         m_pages->setCurrentWidget(m_layerPage);
         return;
     }
@@ -5955,6 +5965,7 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
     // function stops leaving the cue): Branson, 2026-10-29, "how do I
     // release a scene on a cue".
     m_layerRelease->setVisible(!list.looks);
+    m_layerThisCue->setVisible(!list.looks);
     m_layerReleaseTarget = own == nullptr ? rl->target : Target();
     {
         QSignalBlocker block(m_layerRelease);
@@ -6041,12 +6052,13 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
 
     const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
     int row = 0;
+    int section = -1;
     for (const QString &key : keys)
     {
         const bool addEffect = key == QLatin1String("Effect.");
         QLabel *label = new QLabel(addEffect ? tr("Effect") : keyLabel(key), m_rowsHost);
-        if (key.startsWith(QLatin1String("Beam.")) || isLineParamKey(key) || key == KeyFormation)
-            label->setText(QStringLiteral("   ") + label->text());     // Beam's / a line aim's children
+        // Its section's title (icon, band), or inset under it: Beam's, a line aim's.
+        QWidget *titleCell = sectionTitleCell(row, key, label, section);
         QLabel *value = new QLabel(m_rowsHost);
         value->setObjectName(QStringLiteral("stRow:%1").arg(key));
         QString text, origin;
@@ -6264,7 +6276,7 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
             attributeMenu(cueId, layerId, layerId == invalidId() ? target : Target(), target, key, at);
         });
 
-        m_rows->addWidget(label, row, 0);
+        m_rows->addWidget(titleCell, row, 0);
         m_rows->addWidget(valueCell, row, 1);
         m_rows->addWidget(reach, row, 2);
         m_rows->addWidget(editBtn, row, 3);
@@ -6395,6 +6407,7 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
             }
         }
     }
+    m_bands->finish(row);
     m_rows->setRowStretch(row, 1);
     m_pages->setCurrentWidget(m_layerPage);
 }
@@ -6409,7 +6422,8 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
     const QList<Target> span = m_st->spanMembers(cueId, rl.target, key);
     for (const EffectRows::Row &r : EffectRows::rows(m_doc, rl, key, v, originText(list, v), span))
     {
-        QLabel *label = new QLabel(QStringLiteral("   ") + r.label, m_rowsHost);     // the effect's children
+        QLabel *label = new QLabel(r.label, m_rowsHost);
+        AttributeSections::makeChild(label);        // the effect's children, inset under it
         label->setWordWrap(true);       // a long name wraps; it never runs off the edge
         ClickableLabel *value = new ClickableLabel(r.origin.isEmpty() ? r.text : QStringLiteral("%1 — %2").arg(r.text, r.origin),
                                    m_rowsHost);
@@ -6564,6 +6578,51 @@ const QLCPalette *ShowTreeView::areaAimPalette(const Look &look) const
     if (p == nullptr || p->type() != QLCPalette::Aim || mp == nullptr)
         return nullptr;
     return AreaCover::covers(mp->stageTarget(p->stageTargetId())) ? p : nullptr;
+}
+
+void ShowTreeView::clearAttributeRows()
+{
+    // Later, not now: a row's own ⋯ may be what is being clicked (its
+    // menu's action edits the tree, which rebuilds this page).
+    while (QLayoutItem *item = m_rows->takeAt(0))
+    {
+        if (QWidget *w = item->widget())
+        {
+            w->hide();
+            w->deleteLater();
+        }
+        delete item;
+    }
+    // A grid keeps its rows' stretch: last time's end row would open a gap
+    // in the middle of a longer page.
+    for (int r = 0; r < m_rows->rowCount(); ++r)
+        m_rows->setRowStretch(r, 0);
+    m_bands->clear();
+    m_rowText.clear();
+}
+
+QWidget *ShowTreeView::sectionTitleCell(int &row, const QString &key, QLabel *label, int &section)
+{
+    using namespace AttributeSections;
+    const Kind kind = kindOf(key);
+    // Each effect is a section of its own; the rest, one per kind.
+    const bool fresh = section < 0 || int(kind) != section || kind == Effect;
+    section = int(kind);
+    if (fresh && needsHeaderRow(key))
+    {
+        // Beam's rows are all its children: its title is a row of its own.
+        const int band = m_bands->start(row, kind);
+        QLabel *head = new QLabel(title(kind), m_rowsHost);
+        m_rows->addWidget(titleCell(m_rowsHost, head, kind, band), row, 0, 1, 5);
+        ++row;
+        makeChild(label);
+        return label;
+    }
+    if (fresh)
+        return titleCell(m_rowsHost, label, kind, m_bands->start(row, kind));
+    if (isChildKey(key))
+        makeChild(label);
+    return label;
 }
 
 QStringList ShowTreeView::attributeRows() const
@@ -9228,16 +9287,7 @@ void ShowTreeView::showMultiLayerPage(const QList<QPair<quint32, quint32>> &laye
     page->cue = curCue;                 // drops go to all of them (applyLook)
     page->layer = curLayer;
     page->target = Target();
-    while (QLayoutItem *item = m_rows->takeAt(0))
-    {
-        if (QWidget *w = item->widget())
-        {
-            w->hide();
-            w->deleteLater();
-        }
-        delete item;
-    }
-    m_rowText.clear();
+    clearAttributeRows();
 
     // Each layer as it resolves in its cue.
     QHash<quint32, QList<ResolvedCue>> byList;
@@ -9280,6 +9330,7 @@ void ShowTreeView::showMultiLayerPage(const QList<QPair<quint32, quint32>> &laye
     m_layerContents->setVisible(true);
     // Release: all, none, or some (partly ticked); a click sets it on all.
     m_layerRelease->setVisible(true);
+    m_layerThisCue->setVisible(true);
     {
         QSignalBlocker block(m_layerRelease);
         const bool mixed = released > 0 && released < rls.count();
@@ -9295,11 +9346,11 @@ void ShowTreeView::showMultiLayerPage(const QList<QPair<quint32, quint32>> &laye
     std::sort(keys.begin(), keys.end(), keyLessThan);
     const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
     int row = 0;
+    int section = -1;
     for (const QString &key : keys)
     {
         QLabel *label = new QLabel(keyLabel(key), m_rowsHost);
-        if (key.startsWith(QLatin1String("Beam.")) || isLineParamKey(key))
-            label->setText(QStringLiteral("   ") + label->text());
+        QWidget *titleCell = sectionTitleCell(row, key, label, section);
         QLabel *value = new QLabel(m_rowsHost);
         value->setObjectName(QStringLiteral("stRow:%1").arg(key));
         // The same on all (and from where), mixed, or none.
@@ -9376,13 +9427,14 @@ void ShowTreeView::showMultiLayerPage(const QList<QPair<quint32, quint32>> &laye
             }
             attributeMenu(curCue, curLayer, Target(), Target(), key, at);
         });
-        m_rows->addWidget(label, row, 0);
+        m_rows->addWidget(titleCell, row, 0);
         m_rows->addWidget(value, row, 1);
         m_rows->addWidget(reach, row, 2);
         m_rows->addWidget(more, row, 4);
         m_rowText << QStringLiteral("%1 | %2 | %3").arg(label->text().trimmed(), text, origin);
         ++row;
     }
+    m_bands->finish(row);
     m_rows->setRowStretch(row, 1);
     m_pages->setCurrentWidget(m_layerPage);
 }

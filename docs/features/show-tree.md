@@ -773,16 +773,24 @@ the ring, the whole-fixture layer keeps the rest.
 
 ## Setting looks
 
-A layer's page has one row per attribute:
+A layer's page has one row per attribute, in sections. Each section has its
+icon left of its bold title and a band behind its rows (the bands alternate
+a shade apart, in the theme's own colours), so a long effect's settings
+don't run into what follows:
 
-| Attribute | |
-|---|---|
-| Colour | Colours dropped together are colour 1, 2, 3 |
-| Dimmer | |
-| Position | Spread, Grouping and Cross under it when it aims at a line ([Line aims](#line-aims)) |
-| Gobo, Zoom, Focus / Frost / Iris | The **Beam** family, indented; each resolves on its own |
-| Shutter | Shutter and strobe |
-| *kind* effect | One row per effect kind (Colour effect, Position effect…), plus an **Effect** row to add one; under each, what it runs on and each of its settings ([Effects](#effects)) |
+| Section | Icon | |
+|---|---|---|
+| Colour | colour wheel | Colours dropped together are colour 1, 2, 3 |
+| Dimmer | bulb | |
+| Position | arrows | Formation, Spread, Grouping and Cross indented under it when it aims at a line ([Line aims](#line-aims)) |
+| Gobo | gobo | |
+| Beam | a beam | A title row of its own; Zoom and Focus / Frost / Iris indented under it, each resolving on its own |
+| Shutter | iris | Shutter and strobe |
+| *kind* effect | script | One section per effect kind (Colour effect, Position effect…), plus an **Effect** row to add one; indented under each, what it runs on and each of its settings ([Effects](#effects)) |
+
+Over the rows, right under **Play** and **Solo**, the **This cue:** strip
+holds what the layer does in this cue: **Release** (hover it for what it
+does). Play and Solo only preview; what is in the strip is programmed.
 
 Each row shows its value, where it comes from, and four controls:
 
@@ -1239,7 +1247,7 @@ Each cue has a **mode** too, set on its page or by typing it:
 - **Release and Untrack.** Two words end a tracked layer, and they mean
   the same everywhere (menus, tooltips, the command line):
   - **Release** -- the layer plays in *this* cue, then lets go. Tick
-    *Release after this cue* on the layer's page, or right-click the layer
+    **Release** in the **This cue:** strip at the top of the layer's page, or right-click the layer
     (in the tree or the Workbench) → **Release After This Cue**; `release
     Towers` on the command line. On a grey row it makes the layer this
     cue's own first.
@@ -2024,7 +2032,10 @@ Tech notes beside the tree: what you were thinking about a cue, a layer, a
 show, a song section, a production or a palette, with the date, who wrote it and, if you
 like, a snapshot of what you were looking at.
 
-- **The notes pane** is under the cue page. It follows the selection: the
+- **The notes pane** is under the cue page. It is as tall as what it holds:
+  with no notes, its title, one line and the box to add one, so the page
+  above keeps the room; with notes it grows to about six lines, then
+  scrolls. It follows the selection: the
   row selected in the tree, or a palette picked in the Library. Newest
   first, each note says when, who (**Your name** in Show Review, else the
   computer's account) and what. A cue's own note (the **Note** field on its

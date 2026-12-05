@@ -49,6 +49,16 @@ private slots:
      *  cue's number AND its name (not "0.0.2 ..."), and the page beside it
      *  keeps room (wfaudit W1-28). */
     void theShowTreeShowsCueNamesWithFreshSettings();
+    /** A layer's page (in the Show Tree, and lent to the Workbench) at
+     *  1280x800, 1470x956 and 1920x1080, light and dark: every section
+     *  (Colour, Dimmer, Position, Gobo, Beam, Shutter, an effect) has its
+     *  title with an icon and its band behind it, the bands alternate and
+     *  the text reads on them; Release is in the "This cue" strip right
+     *  under Play / Solo; the page's links are in the theme's Link colour,
+     *  4.5:1 on Window and Base; with no notes the notes pane is its header, one
+     *  line and the add box, and at 1470x956 the rows through the effect
+     *  show without scrolling. */
+    void theLayerPageShowsItsSections();
 
     /** The Lighting Studio editors (Tower, Truss, Platform, Pipe) on a
      *  1024x640 laptop: the dialog fits the screen with OK and Cancel in

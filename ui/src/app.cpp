@@ -9550,7 +9550,54 @@ void App::applyTheme()
     // Qt doesn't always re-evaluate palette(...)-based QSS on a palette
     // change alone — force the chrome stylesheet to re-polish against it.
     this->setStyleSheet(AppUtil::getStyleSheet("MAIN"));
+
+    /* A rich-text label's links take the application's Link colour when its
+       text is read (QTextHtmlParser), not when it is drawn: one set before
+       the theme kept the old theme's blue -- dark blue on a dark page. Read
+       again, they take the new one. */
+    for (QWidget *w : QApplication::allWidgets())
+    {
+        QLabel *label = qobject_cast<QLabel *>(w);
+        if (label == nullptr || label->textFormat() == Qt::PlainText
+            || !label->text().contains(QLatin1String("<a "), Qt::CaseInsensitive))
+            continue;
+        const QString text = label->text();
+        label->clear();
+        label->setText(text);
+    }
 }
+
+namespace
+{
+double themeLuminance(const QColor &c)
+{
+    auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+}
+
+double themeContrast(const QColor &a, const QColor &b)
+{
+    const double la = themeLuminance(a), lb = themeLuminance(b);
+    return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+}
+
+/** @p link, lightened on a dark page or darkened on a light one until it
+ *  reads (WCAG AA, 4.5:1) on both @p window and @p base; its hue kept. */
+QColor readableLink(QColor link, const QColor &window, const QColor &base)
+{
+    const bool dark = themeLuminance(window) < 0.18;
+    for (int i = 0; i < 40; ++i)
+    {
+        if (themeContrast(link, window) >= 4.5 && themeContrast(link, base) >= 4.5)
+            break;
+        float h, sat, l, a;
+        link.getHslF(&h, &sat, &l, &a);
+        l = dark ? qMin(1.0f, l + 0.03f) : qMax(0.0f, l - 0.03f);
+        link = QColor::fromHslF(h, sat, l, a);
+    }
+    return link;
+}
+} // namespace
 
 QPalette App::themePalette(int theme, const QPalette &base)
 {
@@ -9689,7 +9736,20 @@ QPalette App::themePalette(int theme, const QPalette &base)
         pal.setColor(QPalette::PlaceholderText,
                      pal.color(QPalette::Disabled, QPalette::Text));
         pal.setColor(QPalette::Accent, pal.color(QPalette::Highlight));
-        pal.setColor(QPalette::Link, pal.color(QPalette::Highlight).lighter(130));
+    }
+
+    /* Links: the theme's own accent (the native one on the default theme),
+       made to read on the theme's page and fields, in every style -- the
+       native macOS style kept the system's dark blue on the dark themes. */
+    const QColor linkSeed = theme == ThemeDefault ? pal.color(QPalette::Link)
+                            : themeLuminance(pal.color(QPalette::Window)) < 0.18
+                                ? pal.color(QPalette::Highlight).lighter(130)
+                                : pal.color(QPalette::Highlight).darker(115);
+    for (QPalette::ColorGroup g : { QPalette::Active, QPalette::Inactive })
+    {
+        const QColor link = readableLink(linkSeed, pal.color(g, QPalette::Window), pal.color(g, QPalette::Base));
+        pal.setColor(g, QPalette::Link, link);
+        pal.setColor(g, QPalette::LinkVisited, link);
     }
 
     return pal;

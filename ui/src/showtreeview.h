@@ -66,6 +66,7 @@ class QTextBrowser;
 class QLabel;
 class QFrame;
 class QMenu;
+namespace AttributeSections { class Bands; }
 class Doc;
 
 /** @addtogroup ui UI
@@ -1391,10 +1392,23 @@ private:
     QLabel *m_layerTitle;
     QLabel *m_layerContents;
     QCheckBox *m_layerRelease;
+    /** The "This cue" strip under Play / Solo: what the layer does in this
+     *  cue (Release), apart from the preview's tools. */
+    QWidget *m_layerThisCue = nullptr;
     ShowTree::Target m_layerReleaseTarget;     //!< a carried-in layer's, for Release
     QGridLayout *m_rows;
     QWidget *m_rowsHost;
     QStringList m_rowText;
+    /** The bands behind the layer page's sections (attributesections.h). */
+    AttributeSections::Bands *m_bands = nullptr;
+    /** The layer page's rows taken down, their sections and stretches too. */
+    void clearAttributeRows();
+    /** The title cell of @a key's row on the layer page: a new section's
+     *  title (its icon, bold, its band begun -- after a header row of its
+     *  own when its rows are all children, which moves @a row on), else
+     *  @a label, inset when it is a child. @a section: the section open
+     *  (-1: none yet). */
+    QWidget *sectionTitleCell(int &row, const QString &key, QLabel *label, int &section);
     QPointer<LinePlanWindow> m_planWindow;   //!< the pop-out of the strip and plan
     bool m_planFed = false;                  //!< this inspector pass fed it a line aim
 

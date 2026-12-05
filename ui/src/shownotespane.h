@@ -31,6 +31,7 @@ class QPlainTextEdit;
 class QPushButton;
 class QToolButton;
 class QVBoxLayout;
+class QScrollArea;
 class QLabel;
 class Doc;
 
@@ -108,12 +109,17 @@ signals:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
     ShowTreeController *controller() const;
     QWidget *entryWidget(const ShowTree::Note &note);
     void entryMenu(quint32 noteId, QToolButton *button);
     void submit(bool snapshot);
+    /** The list as tall as what it holds, up to about six lines (then it
+     *  scrolls), the add box right under it; the pane no taller, so the
+     *  page above it gets the rest of the column. */
+    void fitToNotes();
 
 private:
     Doc *m_doc;
@@ -122,6 +128,7 @@ private:
     quint32 m_layerCue = 0xFFFFFFFF;
     QLabel *m_title = nullptr;
     QToolButton *m_all = nullptr;
+    QScrollArea *m_scroll = nullptr;
     QWidget *m_entriesHost = nullptr;
     QVBoxLayout *m_entries = nullptr;
     QLabel *m_empty = nullptr;
