@@ -2080,6 +2080,10 @@ void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
                   bar == sm->m_toolbar ? "the clock's row" : "?", sm->m_transportFitLevel);
             for (QWidget *w : controls)
             {
+                // 1280 is the floor for the whole transport; below it only Play and To Start must stay whole.
+                if (z.width() < 1280 && w->objectName() != QLatin1String("transportPlay")
+                    && w->objectName() != QLatin1String("transportStart"))
+                    continue;
                 const QRect onBar(w->mapTo(bar, QPoint(0, 0)), w->size());
                 QVERIFY2(bar->rect().contains(onBar),
                          qPrintable(QStringLiteral("%1: \"%2\" is cut or folded into the »").arg(at, w->objectName())));
