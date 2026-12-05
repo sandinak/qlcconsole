@@ -750,19 +750,40 @@ QList<QByteArray> VenueCorrections::houseFixturesAway() const
     return out;
 }
 
-bool VenueCorrections::setHouseFixtureAwayXml(quint32 id, const QByteArray &xml)
+int VenueCorrections::rewriteHouseFixture(quint32 id, const std::function<QByteArray(const QByteArray &)> &edit)
 {
-    if (m_doc->fixture(id) != nullptr)
-        return false;
-    bool done = false;
+    int n = 0;
     for (Venue &v : m_venues)
         for (VenueRig::HouseFixture &hf : v.rig.fixtures)
             if (hf.id == id)
             {
-                hf.xml = xml;
-                done = true;
+                const QByteArray out = edit(hf.xml);
+                if (!out.isEmpty() && out != hf.xml)
+                {
+                    hf.xml = out;
+                    ++n;
+                }
             }
-    return done;
+    // Kept beside the show now: a save, quit and reopen must find it.
+    if (n > 0 && !filePath().isEmpty())
+        save();
+    return n;
+}
+
+int VenueCorrections::houseLaserClass(quint32 id) const
+{
+    int best = 0;
+    for (const Venue &v : m_venues)
+    {
+        if (v.rig.monitorXml.isEmpty())
+            continue;
+        QXmlStreamReader r(v.rig.monitorXml);
+        while (!r.atEnd())
+            if (r.readNext() == QXmlStreamReader::StartElement && r.name() == QLatin1String("FixtureRig")
+                && r.attributes().value(QStringLiteral("FID")).toUInt() == id)
+                best = qMax(best, r.attributes().value(QStringLiteral("LaserClass")).toInt());
+    }
+    return best;
 }
 
 void VenueCorrections::updateReserved()

@@ -36,6 +36,7 @@
 #include <QTimer>
 
 #include "showreviewpanel.h"
+#include <memory>
 #include "outputrulekeeper.h"
 #include "deskrecord.h"
 #include "showtreecontroller.h"
@@ -1331,7 +1332,7 @@ OneFix movedToFree(Doc *doc, const ReviewFinding &f, QSet<quint32> *moved)
 
 /* FIX-23 Confirm (hazard workflow H3, board Q407 C): the guessed hazard's
    type gets its row in the show, made from what its units are now; undone,
-   the rows are put back exactly as they were before it (nothing pinned). */
+   that row alone is taken back (nothing pinned), unless it was edited since. */
 OneFix confirmedType(Doc *doc, const ReviewFinding &f, QSet<QString> *done)
 {
     OneFix r;
@@ -1342,7 +1343,6 @@ OneFix confirmedType(Doc *doc, const ReviewFinding &f, QSet<QString> *done)
         return r;
     if (done->contains(key) || k->hazardTypeOf(fx))
         return r;           // another unit of the type confirmed it already
-    const QList<OutputRuleKeeper::HazardType> before = k->hazardTypes();
     QString said;
     if (!k->confirmHazardType(fx, &said))
     {
@@ -1353,9 +1353,16 @@ OneFix confirmedType(Doc *doc, const ReviewFinding &f, QSet<QString> *done)
     r.ok = true;
     r.said = said;
     QPointer<Doc> d(doc);
-    r.undo = [d, before]() {
-        if (!d.isNull() && d->outputRuleKeeper() != nullptr)
-            d->outputRuleKeeper()->restoreHazardTypes(before);
+    /* Only this row, only as Confirm made it (refused and said when edited
+       since), and at most once: the panel's undo and the Monitor's stack
+       share this one step. */
+    const quint64 rowGen = k->hazardTypeRowGeneration(key);
+    auto spent = std::make_shared<bool>(false);
+    r.undo = [d, key, rowGen, spent]() {
+        if (*spent || d.isNull() || d->outputRuleKeeper() == nullptr)
+            return;
+        *spent = true;
+        d->outputRuleKeeper()->undoConfirmedType(key, rowGen);
     };
     return r;
 }

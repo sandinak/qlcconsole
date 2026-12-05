@@ -175,6 +175,20 @@ private slots:
     void theLsoComesFromAnyUnit();
     /** 5: Confirm's undo restores the rows exactly, pinning nothing. */
     void confirmsUndoRestoresExactly();
+    /* The third review of 947ac54ae (each fails there). */
+    /** 1: the away unit's pin is in the venues file: another Doc opening
+     *  the show from disk, switched to that venue, finds it pinned. */
+    void anAwayPinSurvivesReopening();
+    /** 2: a house unit in the show pinned is pinned in its venue's stored
+     *  copy too: switched away and back (as a practice ends), still pinned. */
+    void aPinReachesTheVenuesStoredCopy();
+    /** 4: an away unit's own laser label (in its venue's plot) asks the LSO. */
+    void anAwayUnitsLaserLabelAsksTheLso();
+    /** 5: a unit whose mode leaves its type's row stays what the row made it. */
+    void aUnitThatLeavesItsTypeIsPinned();
+    /** 6: an away fixture whose definition was missing is read again once
+     *  the definition is there. */
+    void anAwayFixtureIsReadAgainWhenItsDefinitionArrives();
     /** Hazard workflow H2 (board Q410): a spotter's QR secret is tied to
      *  their id (a rename keeps it, a removal or a reissue kills it), is
      *  saved, is never the Board operator's, and a show from before H2

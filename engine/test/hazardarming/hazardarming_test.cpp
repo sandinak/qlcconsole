@@ -3396,9 +3396,13 @@ void HazardArming_Test::hazardTypesAreSavedWithTheShow()
         "<HazardType Manufacturer=\"Test\" Model=\"D\" Mode=\"1ch\" Kind=\"Running\" Lso=\"true\" LimitMs=\"2500.9\"/>"
         "<HazardType Manufacturer=\"Test\" Model=\"E\" Mode=\"1ch\" Lso=\"yes\" LimitMs=\"0.5\"/>"
         "<HazardType Manufacturer=\"Test\" Model=\"F\" Mode=\"1ch\" Lso=\"On\" LimitMs=\"0\"/>"
+        "<HazardType Manufacturer=\"Test\" Model=\"G\" Mode=\"1ch\" Lso=\"maybe\"/>"
+        "<HazardType Manufacturer=\"Test\" Model=\"H\" Mode=\"1ch\" Lso=\"off\"/>"
         "</OutputRuleSettings>")));
     const QList<K::HazardType> odds = odd->outputRuleKeeper()->hazardTypes();
-    QCOMPARE(odds.size(), 6);                               // the second C ignored
+    QCOMPARE(odds.size(), 8);                               // the second C ignored
+    QVERIFY(odds.at(6).needsLso);                           // unreadable: on, the stricter
+    QVERIFY(!odds.at(7).needsLso);                          // plainly off
     // Below the shortest -- 0.5, 0, unreadable -- is the shortest, never "no limit".
     QCOMPARE(odds.at(4).limitMs, uint(K::kTypeLimitMinMs));
     QCOMPARE(odds.at(5).limitMs, uint(K::kTypeLimitMinMs));
@@ -3661,16 +3665,197 @@ void HazardArming_Test::confirmsUndoRestoresExactly()
     Fixture *spare = typedUnit(m_doc, QStringLiteral("Spare"), QStringLiteral("FX Pack"), 41);
     k->rebuild();
     QCOMPARE(FixtureRest::behaviour(spare), Fixture::LightBehaviour);
-    const QList<K::HazardType> before = k->hazardTypes();
+    // Another type's row, there before: an undo never touches it.
+    Fixture *jet = typedUnit(m_doc, QStringLiteral("DS jet"), QStringLiteral("CO2 Jet"), 44);
+    QVERIFY(k->setHazardTypes({ K::newTypeFor(jet) }, k->hazardTypesGeneration()));
     QVERIFY(k->confirmHazardType(flame));
+    const QString key = K::typeKeyOf(flame);
+    const quint64 gen = k->hazardTypeRowGeneration(key);
+    QVERIFY(gen != 0);
     QCOMPARE(FixtureRest::behaviour(spare), Fixture::HazardBurstBehaviour);
-    // Undone: the rows as they were, the spare a light again, nothing set by hand.
-    QVERIFY(k->restoreHazardTypes(before));
-    QVERIFY(k->hazardTypes().isEmpty());
+    // The other row edited meanwhile: still undone (only the confirmed row is checked).
+    QList<K::HazardType> rows = k->hazardTypes();
+    rows[0].notes = QStringLiteral("edited");
+    QVERIFY(k->setHazardTypes(rows, k->hazardTypesGeneration()));
+    // Undone: that row alone gone, the spare a light again, nothing set by hand.
+    QVERIFY(k->undoConfirmedType(key, gen));
+    QCOMPARE(k->hazardTypes().size(), 1);
+    QCOMPARE(k->hazardTypes().first().notes, QStringLiteral("edited"));
+    QVERIFY(!k->undoConfirmedType(key, gen));               // never twice
     QVERIFY(!spare->behaviourOverridden() && !flame->behaviourOverridden());
     QCOMPARE(FixtureRest::behaviour(spare), Fixture::LightBehaviour);
     QVERIFY(!k->hazards().contains(spare->id()));
     QCOMPARE(FixtureRest::behaviour(flame), Fixture::HazardBurstBehaviour);
+    // Confirmed, then its row edited: the undo is refused, said, the row kept.
+    QVERIFY(k->confirmHazardType(flame));
+    const quint64 gen2 = k->hazardTypeRowGeneration(key);
+    rows = k->hazardTypes();
+    for (K::HazardType &t : rows)
+        if (t.key() == key)
+            t.limitMs = 1500;
+    QVERIFY(k->setHazardTypes(rows, k->hazardTypesGeneration()));
+    QString why;
+    QVERIFY(!k->undoConfirmedType(key, gen2, &why));
+    QVERIFY2(why.contains(QStringLiteral("edited since")), qPrintable(why));
+    QVERIFY(k->hazardTypeOf(flame));
+}
+
+static QLCFixtureDef *twoModeDef(Doc *doc, const QString &model)
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Test"));
+    def->setModel(model);
+    def->setType(QLCFixtureDef::Effect);
+    QLCChannel *ch = new QLCChannel();
+    ch->setName(QStringLiteral("Output"));
+    ch->setGroup(QLCChannel::Intensity);
+    def->addChannel(ch);
+    QLCChannel *ch2 = new QLCChannel();
+    ch2->setName(QStringLiteral("Speed"));
+    def->addChannel(ch2);
+    QLCFixtureMode *one = new QLCFixtureMode(def);
+    one->setName(QStringLiteral("1ch"));
+    one->insertChannel(ch, 0);
+    def->addMode(one);
+    QLCFixtureMode *two = new QLCFixtureMode(def);
+    two->setName(QStringLiteral("2ch"));
+    two->insertChannel(ch, 0);
+    two->insertChannel(ch2, 1);
+    def->addMode(two);
+    doc->fixtureDefCache()->addFixtureDef(def);
+    return def;
+}
+
+void HazardArming_Test::anAwayPinSurvivesReopening()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath(QStringLiteral("Show.qlcc"));
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(show, false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House hazer"), QStringLiteral("FX Pack"), 70);
+    house->setOwner(RigOwner::House);
+    const quint32 houseId = house->id();
+    Fixture *flame = typedUnit(m_doc, QStringLiteral("Flame bar"), QStringLiteral("FX Pack"), 72);
+    QVERIFY(v->recordRig());
+    QVERIFY(v->setActiveVenue(b));
+    QVERIFY(m_doc->fixture(houseId) == nullptr);
+    QVERIFY(k->setHazardTypes({ K::newTypeFor(flame) }, k->hazardTypesGeneration()));
+    QVERIFY(k->setHazardTypes({}, k->hazardTypesGeneration()));     // the away hazer pinned a Burst
+    // The show closed (no Save of it), opened again from disk in another Doc.
+    Doc *again = new Doc(this);
+    auto drop = qScopeGuard([again]() { delete again; });
+    typedUnit(again, QStringLiteral("Def carrier"), QStringLiteral("FX Pack"), 300);
+    again->deleteFixture(again->fixtures().first()->id());
+    VenueCorrections *v2 = again->programmer()->venueCorrections();
+    v2->setShowFile(show, true);
+    QVERIFY(v2->hasVenue(a));
+    QVERIFY(v2->setActiveVenue(a));
+    Fixture *back = again->fixture(houseId);
+    QVERIFY(back != nullptr);
+    QVERIFY(back->behaviourOverridden());
+    QCOMPARE(FixtureRest::behaviour(back), Fixture::HazardBurstBehaviour);
+}
+
+void HazardArming_Test::aPinReachesTheVenuesStoredCopy()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House hazer"), QStringLiteral("FX Pack"), 70);
+    house->setOwner(RigOwner::House);
+    const quint32 houseId = house->id();
+    QVERIFY(v->recordRig());
+    k->rebuild();
+    // The row makes the house hazer (guessed Running) a Burst; taken away, it is pinned.
+    K::HazardType row = K::newTypeFor(house);
+    row.kind = Fixture::HazardBurstBehaviour;
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QVERIFY(k->setHazardTypes({}, k->hazardTypesGeneration()));
+    QVERIFY(house->behaviourOverridden());
+    // Away and back (a practice ending reloads the same stored copy): still pinned.
+    QVERIFY(v->setActiveVenue(b));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *back = m_doc->fixture(houseId);
+    QVERIFY(back != nullptr);
+    QVERIFY(back->behaviourOverridden());
+    QCOMPARE(FixtureRest::behaviour(back), Fixture::HazardBurstBehaviour);
+}
+
+void HazardArming_Test::anAwayUnitsLaserLabelAsksTheLso()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House beam"), QStringLiteral("Beam Box"), 70,
+                               QLCFixtureDef::Laser);
+    house->setOwner(RigOwner::House);
+    FixtureRigProps rp = m_doc->monitorProperties()->fixtureRigProps(house->id());
+    rp.laserClass = 4;                                      // 3B, the unit's own label
+    m_doc->monitorProperties()->setFixtureRigProps(house->id(), rp);
+    Fixture *tour = typedUnit(m_doc, QStringLiteral("Tour beam"), QStringLiteral("Beam Box"), 72,
+                              QLCFixtureDef::Laser);
+    QVERIFY(v->recordRig());
+    QVERIFY(v->setActiveVenue(b));
+    QVERIFY(!m_doc->fixtures().contains(house));            // its house rig away
+    QVERIFY(K::newTypeFor(tour).needsLso);
+}
+
+void HazardArming_Test::aUnitThatLeavesItsTypeIsPinned()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QLCFixtureDef *def = twoModeDef(m_doc, QStringLiteral("Glitter Box"));
+    Fixture *box = new Fixture(m_doc);
+    box->setName(QStringLiteral("Glitter 1"));
+    box->setFixtureDefinition(def, def->mode(QStringLiteral("1ch")));
+    box->setAddress(40);
+    QVERIFY(m_doc->addFixture(box));
+    k->rebuild();
+    QCOMPARE(FixtureRest::behaviour(box), Fixture::LightBehaviour);
+    QVERIFY(k->setHazardTypes({ K::newTypeFor(box) }, k->hazardTypesGeneration()));
+    QCOMPARE(FixtureRest::behaviour(box), Fixture::HazardBurstBehaviour);
+    // Its mode changed: no row for "2ch", and it stays a Burst, set by hand.
+    box->setFixtureDefinition(def, def->mode(QStringLiteral("2ch")));
+    k->rebuild();
+    QVERIFY(!k->hazardTypeOf(box));
+    QVERIFY(box->behaviourOverridden());
+    QCOMPARE(FixtureRest::behaviour(box), Fixture::HazardBurstBehaviour);
+}
+
+void HazardArming_Test::anAwayFixtureIsReadAgainWhenItsDefinitionArrives()
+{
+    K *k = m_doc->outputRuleKeeper();
+    // A unit whose definition the show's cache does not have (as an away unit's can be).
+    Fixture *unit = new Fixture(m_doc);
+    unit->setName(QStringLiteral("Spark 1"));
+    unit->setAddress(40);
+    giveType(unit, QStringLiteral("Test"), QStringLiteral("Spark Box"));
+    QVERIFY(m_doc->addFixture(unit));
+    QBuffer buf;
+    buf.open(QIODevice::WriteOnly);
+    {
+        QXmlStreamWriter w(&buf);
+        QVERIFY(unit->saveXML(&w));
+    }
+    K::HazardType row = K::newTypeFor(unit);
+    QVERIFY(m_doc->deleteFixture(unit->id()));
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QVERIFY(!k->awayFixtureKeepsOlderBuildsOut(buf.data()));      // read with no definition: no type
+    typedUnit(m_doc, QStringLiteral("Carrier"), QStringLiteral("Spark Box"), 80);   // the definition arrives
+    QVERIFY(k->awayFixtureKeepsOlderBuildsOut(buf.data()));
 }
 
 void HazardArming_Test::aRenameKeepsTheAssignment()

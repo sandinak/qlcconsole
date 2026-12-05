@@ -22,6 +22,7 @@
 
 #include <QDateTime>
 #include <QObject>
+#include <functional>
 #include <QHash>
 #include <QString>
 #include <QSet>
@@ -371,11 +372,17 @@ public:
     /** Each venue's house fixtures not in the show now, as their <Fixture>
      *  elements (what a venue switched back would bring) */
     QList<QByteArray> houseFixturesAway() const;
-    /** House fixture @p id, away from the show, written anew as @p xml in
-     *  every venue that keeps it (hazard workflow H3: its Behaves as
-     *  pinned when a type row it depended on goes). False when no venue
-     *  keeps it away. */
-    bool setHouseFixtureAwayXml(quint32 id, const QByteArray &xml);
+    /** Every stored copy of house fixture @p id -- in each venue, a
+     *  practice venue and the venue it was scrambled from among them --
+     *  rewritten by @p edit (hazard workflow H3: its Behaves as pinned when
+     *  a type row it depended on goes), and the venues saved beside the
+     *  show at once (a show never saved writes them on its first save).
+     *  How many copies changed. */
+    int rewriteHouseFixture(quint32 id, const std::function<QByteArray(const QByteArray &)> &edit);
+    /** The laser class a venue's stored plot gives house fixture @p id
+     *  (FixtureRigProps::laserClass: 0 none, 3-5 = 3R, 3B, 4), the
+     *  highest over every venue */
+    int houseLaserClass(quint32 id) const;
     /** @p address (zero-based) in @p universe is kept by the venue applied. */
     bool isNotOurs(quint32 universe, quint32 address) const;
 

@@ -587,10 +587,13 @@ public:
     /** Take the row @p key away (its units that would come out looser are
      *  set by hand to what they were) */
     bool removeHazardType(const QString &key);
-    /** Confirm's undo: the rows put back exactly as @p types, pinning
-     *  nothing (a unit the confirmed row made a hazard is what it was
-     *  before). Disarms. */
-    bool restoreHazardTypes(const QList<HazardType> &types);
+    /** Which edit of the rows last changed row @p key (0: none) */
+    quint64 hazardTypeRowGeneration(const QString &key) const;
+    /** Confirm's undo: only row @p key taken back, pinning nothing (its
+     *  units are what they were before), and only while it is as Confirm
+     *  made it (@p rowGeneration); refused, said and logged, when it was
+     *  edited or removed since. Disarms. */
+    bool undoConfirmedType(const QString &key, quint64 rowGeneration, QString *why = nullptr);
     /** A venue's house fixtures switched away, as read (main thread) */
     QList<const Fixture *> awayFixtures() const;
     /** @p fx's type row, when it has one. Any thread. */
@@ -1288,6 +1291,18 @@ private:
     bool m_restoringTypes = false;
     /** The away house fixtures as read (main thread), by their XML */
     mutable QHash<QByteArray, std::shared_ptr<Fixture> > m_awayCache;
+    /** How many definitions the cache had when a missing one was last tried */
+    mutable int m_awayCacheDefs = -1;
+    /** Each row's last edit (m_typesGen then), for Confirm's undo */
+    QHash<QString, quint64> m_typeRowGen;
+    /** Units a row made a hazard: their type key and kind, so one whose
+     *  definition or mode changes is pinned (pinTypeLeavers()) */
+    QHash<quint32, QPair<QString, int> > m_typedKind;
+    void pinTypeLeavers();
+    bool m_pinningLeavers = false;
+    /** Every venue's stored copy of house fixture @p id set to @p kind by
+     *  hand (and the venues saved); how many */
+    int pinStoredCopies(quint32 id, Fixture::Behaviour kind);
     const Fixture *awayFixture(const QByteArray &xml) const;
     /** setSpotterPhones(): the named spotters with a phone here now (main thread) */
     QHash<quint32, qint64> m_phonesHere;

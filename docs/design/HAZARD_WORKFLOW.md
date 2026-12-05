@@ -381,8 +381,11 @@ fewer protections than without it.
   switched away too (pinned in the venue's own copy): a unit that loses
   its row is pinned to its kind whenever it would come out looser (no
   hazard, or a Burst becoming Running). A unit whose type keeps a row is
-  what the row says. Confirm's undo restores the rows exactly, pinning
-  nothing. A row CAN make a
+  what the row says. A pin of a house unit goes into every venue's stored
+  copy (a practice's source too) and the venues file is written at once.
+  A unit whose definition or mode changes, leaving its row, is pinned the
+  same way. Confirm's undo takes back only its own row, pinning nothing,
+  once, and is refused when that row was edited since. A row CAN make a
   unit guessed as Burst run as Running (the show's row wins, Q407 C): that
   is a loosening the LD chose, so Show Review warns (FIX-23 *"…'s row makes
   N unit(s) guessed as Burst run as Running: they no longer need a hold"*).
@@ -396,7 +399,7 @@ fewer protections than without it.
 - *Burst limit*: a cap. The effective limit is the shorter of the cue's and
   the type's; "the cue's" (0) is the default, so a new row never changes a
   cue's limit. A fractional `LimitMs` loads rounded down; one below the
-  shortest (0, unreadable) loads as the shortest. `Lso` reads 1/true/yes/on.
+  shortest (0, unreadable) loads as the shortest. `Lso` is on unless plainly off (0/false/no/off).
 - *Needs a spotter / LSO*: Burst always needs its list (as H1); for a
   Running type, *Needs an LSO* means a spotter besides the Board operator
   on the unit's list, else it never fires (FIX-22 error). New rows for a

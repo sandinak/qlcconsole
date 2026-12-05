@@ -1218,7 +1218,15 @@ void HazardSettingsPage::rebuildTypes()
     m_typeTable->clearContents();
     m_typeTable->setRowCount(m_types.size());
     // How many units of each type the rig has.
-    QHash<QString, int> units;
+    QHash<QString, int> units, away;
+    // A venue's house units switched away are units of the type too (said so).
+    if (const OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+        for (const Fixture *fx : k->awayFixtures())
+        {
+            const QString key = OutputRuleKeeper::typeKeyOf(fx);
+            if (!key.isEmpty())
+                away[key] += 1;
+        }
     QMap<QString, QString> withoutRow;      // name -> key, sorted by name
     QSet<QString> offered;
     for (const Fixture *fx : m_doc->fixtures())
@@ -1243,7 +1251,9 @@ void HazardSettingsPage::rebuildTypes()
         const OutputRuleKeeper::HazardType t = m_types.at(row);
         const QString key = t.key();
         const int n = units.value(key);
-        QTableWidgetItem *name = new QTableWidgetItem(n == 0 ? tr("%1 · not in the rig").arg(OutputRuleKeeper::typeName(t))
+        const int gone = away.value(key);
+        QTableWidgetItem *name = new QTableWidgetItem(n == 0 && gone == 0 ? tr("%1 · not in the rig").arg(OutputRuleKeeper::typeName(t))
+                                                      : n == 0 ? tr("%1 · %2 at another venue").arg(OutputRuleKeeper::typeName(t)).arg(gone)
                                                              : n == 1 ? tr("%1 · 1 unit").arg(OutputRuleKeeper::typeName(t))
                                                                       : tr("%1 · %2 units").arg(OutputRuleKeeper::typeName(t)).arg(n));
         name->setToolTip(OutputRuleKeeper::typeName(t));
