@@ -1412,9 +1412,14 @@ saved with the show.
 **Add a Type** lists the rig's fixture types with no row, one taken for a
 light among them (a spark box nobody's words call a hazard). **Show Review's
 FIX-23** lists every hazard with where its kind comes from; on a guessed
-one, **Fix** is **Confirm**: it makes the type's row from what it is now,
-so nothing fires differently (a strong laser then needs its LSO), and is
-one undo step.
+one, **Fix** is **Confirm**: it makes the type's row from what its units
+are now (a strong laser then needs its LSO), as one undo step. It is done
+one finding at a time, never by **Fix All Safe**, and only when every unit
+of the type is guessed the same kind: a relay pack whose units are named
+*Hazer* and *Flame bar* is refused, saying which runs and which bursts (set
+each unit's Behaves as instead). A row that makes units guessed as Burst
+run as Running is allowed (the show's row wins) and Show Review warns that
+they no longer need a hold.
 
 **The order**, for each unit: its own **Behaves as** in Fixture Properties
 wins (its **Auto** names what it would otherwise be), then its type's row,
@@ -1423,8 +1428,10 @@ the unit's own, whatever the row says.
 
 **A row never makes anything less safe.** It cannot say "not a hazard": a
 type that is no hazard has no row. **Remove** takes the row away, and the
-units that were hazards **stay hazards**, each set by hand (change one in
-Fixture Properties). A generic dimmer channel has no type (it says nothing
+units that were hazards **stay hazards**, each set by hand, patched or not
+(change one in Fixture Properties). A Burst limit or an LSO greyed by the
+row's kind is kept and still holds for a unit set by hand to the other
+kind; the tab says so. A generic dimmer channel has no type (it says nothing
 of what it feeds): set it per unit. A change to a kind, a limit or an LSO
 disarms every hazard when applied, like a change of spotters; a clearance
 or a note does not. A show whose rows make this version stricter than an

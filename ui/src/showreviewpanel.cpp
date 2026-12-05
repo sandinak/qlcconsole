@@ -49,6 +49,13 @@
 #include "fixture.h"
 #include "doc.h"
 
+/* A one-click finding Fix All Safe (or a Fix over several rows) may do: never
+   a hazard or safety one -- those are fixed one finding at a time. */
+static bool bulkFixable(const ReviewFinding &f)
+{
+    return f.fixKind == ReviewFinding::OneClick && f.isOpen() && !ShowReview::isSafetyFix(f.check);
+}
+
 namespace
 {
     enum Roles
@@ -926,11 +933,14 @@ void ShowReviewPanel::fixOrSay()
         // other selected row is left for a visit of its own.
         QList<ReviewFinding> ones;
         int others = 0;
+        // A hazard's one-click Fix only when its row is the one selected.
+        const bool alone = m_tree->selectedItems().count() == 1;
         for (QTreeWidgetItem *item : m_tree->selectedItems())
         {
             const int idx = item->data(0, IndexRole).toInt();
-            if (idx >= 0 && idx < m_findings.count() && m_findings.at(idx).fixKind == ReviewFinding::OneClick
-                && m_findings.at(idx).isOpen())
+            if (idx >= 0 && idx < m_findings.count()
+                && (alone ? m_findings.at(idx).fixKind == ReviewFinding::OneClick && m_findings.at(idx).isOpen()
+                          : bulkFixable(m_findings.at(idx))))
                 ones << m_findings.at(idx);
             else
                 ++others;
@@ -982,6 +992,9 @@ void ShowReviewPanel::fixOrSay()
 bool ShowReviewPanel::runJump(QWidget *parent, const QString &jumpTo, const QVariantList &data)
 {
     QString jump = jumpTo;
+    // FIX-23's Confirm mark: as a place, the fixture.
+    if (jump == QLatin1String("hazardtype"))
+        jump = QStringLiteral("fixtures");
     if (jump.startsWith(QStringLiteral("status:")))
     {
         // The footer's own fix for it (Patch…, Re-patch…, Open Connections).
@@ -1113,7 +1126,7 @@ void ShowReviewPanel::fillRowMenu(QMenu *menu, const QList<ReviewFinding> &sel)
         return;
     int ones = 0;
     for (const ReviewFinding &f : sel)
-        ones += (f.fixKind == ReviewFinding::OneClick && f.isOpen()) ? 1 : 0;
+        ones += bulkFixable(f) ? 1 : 0;
     const ReviewFinding first = sel.first();
     if (sel.count() == 1 && first.fixKind != ReviewFinding::Manual)
     {
@@ -1172,8 +1185,7 @@ int ShowReviewPanel::safeCount() const
     while (*it)
     {
         const int idx = (*it)->data(0, IndexRole).toInt();
-        if (idx >= 0 && idx < m_findings.count() && m_findings.at(idx).fixKind == ReviewFinding::OneClick
-            && m_findings.at(idx).isOpen())
+        if (idx >= 0 && idx < m_findings.count() && bulkFixable(m_findings.at(idx)))
             ++n;
         ++it;
     }
@@ -1187,8 +1199,7 @@ int ShowReviewPanel::fixAllSafe()
     while (*it)
     {
         const int idx = (*it)->data(0, IndexRole).toInt();
-        if (idx >= 0 && idx < m_findings.count() && m_findings.at(idx).fixKind == ReviewFinding::OneClick
-            && m_findings.at(idx).isOpen())
+        if (idx >= 0 && idx < m_findings.count() && bulkFixable(m_findings.at(idx)))
             ones << m_findings.at(idx);
         ++it;
     }

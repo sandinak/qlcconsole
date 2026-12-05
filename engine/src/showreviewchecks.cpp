@@ -1465,8 +1465,11 @@ static void fix23(ReviewContext &ctx, QList<ReviewFinding> &out)
         OutputRuleKeeper::HazardType type;
         const bool typed = keeper != nullptr && keeper->hazardTypeOf(fx, &type);
         const bool hazard = Fixture::isHazardBehaviour(int(b));
-        const bool confirmable = hazard && !fx->behaviourOverridden() && !typed
-                                 && !OutputRuleKeeper::typeKeyOf(fx).isEmpty();
+        const bool guessed = hazard && !fx->behaviourOverridden() && !typed
+                             && !OutputRuleKeeper::typeKeyOf(fx).isEmpty();
+        // Offered only when every unit of the type is guessed the same kind.
+        const QString refused = guessed && keeper != nullptr ? keeper->confirmProblem(fx) : QString();
+        const bool confirmable = guessed && keeper != nullptr && refused.isEmpty();
         QString source = fx->behaviourOverridden() ? tr("set by hand")
                                                    : typed && hazard ? tr("its type, Show Settings ▸ Hazards")
                                                                      : tr("guessed");
@@ -1489,6 +1492,8 @@ static void fix23(ReviewContext &ctx, QList<ReviewFinding> &out)
         if (confirmable)
             message += QLatin1Char(' ') + tr("Confirm makes its type's row, so every unit of the type is a %1.")
                                               .arg(Fixture::behaviourName(b));
+        else if (guessed && !refused.isEmpty())
+            message += QLatin1Char(' ') + refused;
         /* A confirmable one is Fix'd here (its jump says so); the
            fingerprint is the kind alone, as before H3, so an acceptance
            made then still stands. */
@@ -1496,6 +1501,32 @@ static void fix23(ReviewContext &ctx, QList<ReviewFinding> &out)
             fixtureKeys({ fx->id() }), QByteArray::number(int(b)),
             confirmable ? QStringLiteral("hazardtype") : QStringLiteral("fixtures"), variantIds({ fx->id() }));
     }
+}
+
+/* H3: a type's row that makes units guessed as Burst run as Running -- by
+   design the show's row wins, but they no longer need a hold: said. */
+static void fix23RunsBursts(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    const OutputRuleKeeper *keeper = ctx.doc()->outputRuleKeeper();
+    if (keeper == nullptr)
+        return;
+    QMap<QString, QList<quint32>> byType;
+    QHash<QString, QString> names;
+    for (Fixture *fx : ctx.doc()->fixtures())
+    {
+        OutputRuleKeeper::HazardType t;
+        if (fx == nullptr || fx->behaviourOverridden() || !keeper->hazardTypeOf(fx, &t)
+            || t.kind != int(Fixture::HazardRunningBehaviour)
+            || FixtureRest::guessBehaviour(fx) != Fixture::HazardBurstBehaviour)
+            continue;
+        byType[t.key()] << fx->id();
+        names.insert(t.key(), OutputRuleKeeper::typeName(t));
+    }
+    for (auto it = byType.constBegin(); it != byType.constEnd(); ++it)
+        out << ReviewContext::make(QStringLiteral("FIX-23"), ReviewFinding::Warning,
+            tr("%1's row makes %n unit(s) guessed as Burst run as Running: they no longer need a hold.", "",
+               int(it.value().size())).arg(names.value(it.key())),
+            fixtureKeys(it.value()), QByteArray("burstrunning"), QStringLiteral("hazards"), variantIds(it.value()));
 }
 
 /****************************************************************************
@@ -2052,7 +2083,8 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
              "given by its type's row (Show Settings ▸ Hazards) or set by hand: a stop and a run treat them "
              "differently from a light. Check each is what it is, then accept it; one that changes (a rename "
              "can) is listed again. A guessed hazard offers Confirm: it makes its type's row, so every unit "
-             "of the type is that kind of hazard whatever its name."), fix23 },
+             "of the type is that kind of hazard whatever its name."),
+          [](ReviewContext &ctx, QList<ReviewFinding> &out) { fix23(ctx, out); fix23RunsBursts(ctx, out); } },
         { QStringLiteral("FIX-24"), tr("An effect on a hazard"), S::Fixtures,
           tr("A hazard takes only its cue's own level: an EFX, an RGB matrix, an effect look or a chase "
              "inside the cue never drives it (a Running hazard follows the cue's fade, a Burst snaps). "

@@ -553,9 +553,10 @@ public:
     static QString typeKeyOf(const Fixture *fx);
     /** "MagicFX Stage Flame (2 Channel)" */
     static QString typeName(const HazardType &t);
-    /** A new row for @p fx's type, as it is now: its kind the unit's
-     *  default (Burst when it is no hazard yet), the cue's limit, no
-     *  clearance said, an LSO for a laser of class 3R or above */
+    /** A new row for @p fx's type, as it is now: a Burst when any of its
+     *  units (not set by hand) is guessed one, else Running when any is,
+     *  else the kind @p fx would be; the cue's limit, no clearance said, an
+     *  LSO for a laser of class 3R or above */
     static HazardType newTypeFor(const Fixture *fx);
     /** The show's rows, in the order given */
     QList<HazardType> hazardTypes() const;
@@ -575,6 +576,14 @@ public:
     /** Show Review's FIX-23 Confirm: a row for @p fx's type made from what
      *  it is now (newTypeFor()). False when it has one, or no type. */
     bool confirmHazardType(const Fixture *fx, QString *said = nullptr);
+    /** Why Confirm is refused for @p fx (empty: it is not): no type, a row
+     *  already, or units of the type guessed as different kinds (the row
+     *  would change how some of them fire) */
+    QString confirmProblem(const Fixture *fx) const;
+    /** A venue's house fixture switched away (@p xml, its id put in @p id)
+     *  whose type row makes this build stricter with it than an older one:
+     *  older builds are kept out */
+    bool awayFixtureKeepsOlderBuildsOut(const QByteArray &xml, quint32 *id = nullptr) const;
     /** Take the row @p key away (Confirm's undo) */
     bool removeHazardType(const QString &key);
     /** @p fx's type row, when it has one. Any thread. */

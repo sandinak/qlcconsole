@@ -388,6 +388,50 @@ void ShowReviewPanel_Test::fix23ConfirmMakesTheTypeRow()
             QCOMPARE(ShowReview::fixKind(h), ReviewFinding::GoThere);
 }
 
+void ShowReviewPanel_Test::fixAllSafeNeverTouchesAHazard()
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("CO2 Jet");
+    def->setType(QLCFixtureDef::Effect);
+    QLCChannel *ch = new QLCChannel();
+    ch->setName("Fire");
+    ch->setGroup(QLCChannel::Intensity);
+    def->addChannel(ch);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("1ch");
+    mode->insertChannel(ch, 0);
+    def->addMode(mode);
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName("DS jet");
+    jet->setFixtureDefinition(def, mode);
+    jet->setAddress(200);
+    QVERIFY(m_doc->addFixture(jet));
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    ShowReviewPanel panel(m_doc);
+    panel.recheck();
+    // FIX-23 is a one-click Fix for its own row...
+    QVERIFY(panel.selectCheck("FIX-23"));
+    QCOMPARE(panel.selectedFindings().first().fixKind, ReviewFinding::OneClick);
+    QVERIFY(ShowReview::isSafetyFix(QStringLiteral("FIX-23")));
+    // ...but Fix All Safe fixes only the patch clash (init's), never the hazard.
+    QCOMPARE(panel.safeCount(), 1);
+    QCOMPARE(panel.fixAllSafe(), 1);
+    QVERIFY(k->hazardTypes().isEmpty());
+    // A Fix over several rows (the clash back, and the hazard) leaves the hazard too.
+    QVERIFY(panel.undoLast());
+    panel.recheck();
+    panel.tree()->clearSelection();
+    QVERIFY(panel.selectCheck("FIX-23"));
+    QTreeWidgetItem *pat = rowOf(panel.tree(), "PAT-01");
+    QVERIFY(pat != nullptr);
+    pat->setSelected(true);
+    QCOMPARE(panel.tree()->selectedItems().count(), 2);
+    panel.fixButton()->click();
+    QVERIFY(k->hazardTypes().isEmpty());
+}
+
 void ShowReviewPanel_Test::goThereSelectsAndRowMenuOffersTheFix()
 {
     QString jumped;

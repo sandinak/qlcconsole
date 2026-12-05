@@ -63,7 +63,7 @@ const QHash<QString, Row> &rows()
     { "FIX-20", { F::GoThere, tr("Check the by-hand setting on %f in Fixtures; clear it if the show should drive it normally.") } },
     { "FIX-21", { F::GoThere, tr("Treat %f as a laser: mark it as a laser in Fixtures and set its safety zones. This is a safety decision, so it is never done for you.") } },
     { "FIX-22", { F::GoThere, tr("Give each hazard the spotters who must hold it (Show Settings ▸ Hazards), and this computer the keys its Board operator holds, arms and kills with (File ▸ Control Surfaces… ▸ Hazards). Safety: only you can decide who holds it.") } },
-    { "FIX-23", { F::OneClick, tr("Look at %f in Fixtures and confirm it is a hazard (fog, haze, pyro, a switch) with its safe state set. A guessed hazard: Fix confirms it, making its type's row in Show Settings ▸ Hazards from what it is now (nothing fires differently; a 3R or stronger laser then needs its laser safety officer). Safety: its spotters are never changed for you.") } },
+    { "FIX-23", { F::OneClick, tr("Look at %f in Fixtures and confirm it is a hazard (fog, haze, pyro, a switch) with its safe state set. A guessed hazard whose type's units are all guessed the same kind: Fix (this finding alone, never Fix All Safe) confirms it, making its type's row in Show Settings ▸ Hazards from that kind; a 3R or stronger laser then needs its laser safety officer. Units guessed differently are refused, saying why. A row that runs units guessed as Burst: check it in Show Settings ▸ Hazards. Safety: its spotters are never changed for you.") } },
     { "FIX-25", { F::GoThere, tr("In the cue after the one that fires the burst, set the hazard to Out, or accept it if it is meant to stay up. Safety: never changed for you.") } },
     { "FIX-24", { F::GoThere, tr("Take the effect off the hazard %f in its cue, or make it a plain on and off. Safety: never changed for you.") } },
     { "FX-02", { F::GoThere, tr("Point the RGB matrix at lights that mix colour, or change the look to a dimmer or chase.") } },
@@ -160,6 +160,16 @@ QString fixtureNames(Doc *doc, const QStringList &targets)
 bool ShowReview::hasHowToFix(const QString &checkId)
 {
     return rows().contains(checkId);
+}
+
+bool ShowReview::isSafetyFix(const QString &checkId)
+{
+    /* A hazard check, or one whose fix says it is a safety decision: never
+       done in bulk (Fix All Safe, a Fix over several rows). */
+    if (checkId.startsWith(QLatin1String("FIX-2")) || checkId.startsWith(QLatin1String("CTL-")))
+        return true;
+    const auto it = rows().constFind(checkId);
+    return it != rows().constEnd() && it->text.contains(QLatin1String("Safety:"));
 }
 
 ReviewFinding::FixKind ShowReview::fixKind(const ReviewFinding &finding)

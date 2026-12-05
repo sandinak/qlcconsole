@@ -377,9 +377,20 @@ fewer protections than without it.
   (`FixtureRest::behaviour()` / `defaultBehaviour()`). Rows live in the
   keeper, keyed maker + model + mode; a generic definition has no type.
 - *Kind*: Burst or Running only. "Not a hazard" is no row; Remove leaves
-  the units hazards, set by hand (the keeper's "once a hazard" rule).
+  the units hazards, set by hand, patched or not (the keeper's "once a
+  hazard" rule, applied to every unit when rows change). A row CAN make a
+  unit guessed as Burst run as Running (the show's row wins, Q407 C): that
+  is a loosening the LD chose, so Show Review warns (FIX-23 *"…'s row makes
+  N unit(s) guessed as Burst run as Running: they no longer need a hold"*).
+- *Confirm* (FIX-23) is a per-finding Fix, never Fix All Safe or a Fix over
+  several rows (every FIX-2x / safety fix is excluded from bulk). It is
+  offered only when every unit of the type not set by hand is guessed the
+  same kind (guesses are per unit: a relay pack's "Hazer" and "Flame bar");
+  otherwise it is refused, saying which units run and which burst. A new
+  row (Confirm or Add a Type) is a Burst when any unit is guessed one.
 - *Burst limit*: a cap. The effective limit is the shorter of the cue's and
-  the type's; "the cue's" (0) is the default, so Confirm changes nothing.
+  the type's; "the cue's" (0) is the default, so a new row never changes a
+  cue's limit. A fractional `LimitMs` loads rounded down.
 - *Needs a spotter / LSO*: Burst always needs its list (as H1); for a
   Running type, *Needs an LSO* means a spotter besides the Board operator
   on the unit's list, else it never fires (FIX-22 error). New rows for a
@@ -387,10 +398,14 @@ fewer protections than without it.
 - *Clearance*: millimetres in the show (`ClearanceMm`), a LengthSpinBox in
   Settings ▸ Units; informative (the hazard's row, FIX-23), gates nothing.
 - *Spotter lists* stay per unit, untouched by any row change.
+- *Greyed values* (a Burst limit on a Running row, an LSO on a Burst row)
+  are kept, not cleared, and still apply to units set by hand to the other
+  kind; the tab says so when the kind changes.
 - *Older builds*: `olderBuildsMustNotOpen()` also holds a hazard whose row
   makes this build stricter than one that reads no rows (a hazard only the
   row makes, Running guessed but Burst by the row, an LSO, a type limit).
-  A confirm-only row keeps `<Workspace>`.
+  A confirm-only row keeps `<Workspace>`. A venue's house fixture switched
+  away is checked against the rows too, not only its list.
 - *Unreadable values* load stricter, never looser: an unknown kind is a
   Burst, a too-short limit the shortest, a bad clearance none.
 

@@ -152,6 +152,18 @@ private slots:
      *  read are never taken as lower ones; a row that makes this build
      *  stricter keeps older builds out, one that only confirms does not. */
     void hazardTypesAreSavedWithTheShow();
+    /* The safety review of the first H3 head (each fails there). */
+    /** 1: Confirm on one unit of a type whose units are guessed as different
+     *  kinds (a relay pack's "Hazer" and "Flame bar") is refused, saying
+     *  why, from either unit; a new row for such a type is a Burst. */
+    void confirmNeedsEveryUnitGuessedAlike();
+    /** 3: a row that runs units guessed as Burst is warned in Show Review. */
+    void aRowThatRunsBurstsIsWarned();
+    /** 4: a row taken away keeps its unpatched units hazards too. */
+    void aRowRemovedKeepsAnUnpatchedUnitAHazard();
+    /** 5: a venue's house fixture switched away that only its type row
+     *  makes a hazard keeps older builds out. */
+    void anAwayHouseFixtureMadeAHazardByARowKeepsOlderBuildsOut();
     /** Hazard workflow H2 (board Q410): a spotter's QR secret is tied to
      *  their id (a rename keeps it, a removal or a reissue kills it), is
      *  saved, is never the Board operator's, and a show from before H2

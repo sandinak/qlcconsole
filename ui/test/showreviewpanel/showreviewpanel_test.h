@@ -66,6 +66,9 @@ private slots:
      *  then from it), says so, and is one undo step; a confirmed one, and a
      *  generic dimmer, are not offered it. */
     void fix23ConfirmMakesTheTypeRow();
+    /** Safety review 2: Fix All Safe, and a Fix over several rows, never
+     *  confirm a hazard type (FIX-23 is fixed one finding at a time). */
+    void fixAllSafeNeverTouchesAHazard();
     void goThereSelectsAndRowMenuOffersTheFix();
     void fixAllSafeSkipsTheRest();
     void screenshots();

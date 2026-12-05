@@ -1184,9 +1184,19 @@ void HazardSettingsPage::typeEdited(const QString &key)
         limit->setEnabled(!m_readOnly && burst);
     if (QCheckBox *lso = m_lsoFields.value(key))
         lso->setEnabled(!m_readOnly && !burst);
+    /* A value greyed by the kind is kept, and still holds for a unit of the
+       type set by hand to the other kind: said, not hidden. */
+    QStringList kept;
+    if (!burst && t.limitMs > 0)
+        kept << tr("%1: its Burst limit is kept and still cuts any unit of it set by hand to Burst.")
+                    .arg(OutputRuleKeeper::typeName(t));
+    if (burst && t.needsLso)
+        kept << tr("%1: Needs an LSO is kept and still holds any unit of it set by hand to Running.")
+                    .arg(OutputRuleKeeper::typeName(t));
     const QString problem = typesProblem();
     if (!problem.isEmpty())
-        say(problem);
+        kept.prepend(problem);
+    say(kept.join(QLatin1Char(' ')));
     rebuildRows();
 }
 
@@ -1242,7 +1252,8 @@ void HazardSettingsPage::rebuildTypes()
         QDoubleSpinBox *limit = new QDoubleSpinBox(m_typeTable);
         limit->setObjectName(QStringLiteral("hazardTypeLimit%1").arg(row));
         limit->setAccessibleName(tr("%1: Burst limit").arg(OutputRuleKeeper::typeName(t)));
-        limit->setDecimals(1);
+        // Whole milliseconds: what is shown is what is kept, so an edit elsewhere never rounds it up.
+        limit->setDecimals(3);
         limit->setRange(0.0, OutputRuleKeeper::kTypeLimitMaxMs / 1000.0);
         limit->setSingleStep(1.0);
         limit->setSuffix(tr(" s"));

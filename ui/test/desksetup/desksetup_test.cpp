@@ -1388,7 +1388,11 @@ void DeskSetup_Test::theHazardTypesAreRowsOfTheShow()
     edit->setText(QStringLiteral("15"));
     clear->interpretText();
     QVERIFY(qAbs(page->types().first().clearanceMm - 4572.0) < 0.5);
+    // A limit in whole milliseconds stays as typed when another field is edited.
+    page->limitField(key)->setValue(2.555);
+    QCOMPARE(page->types().first().limitMs, 2555u);
     page->notesField(key)->setText(QStringLiteral("Permit 12, gloves"));
+    QCOMPARE(page->types().first().limitMs, 2555u);
     // Nothing applied until OK.
     QVERIFY(k->hazardTypes().isEmpty());
     QVERIFY(page->changed() && page->pending());
