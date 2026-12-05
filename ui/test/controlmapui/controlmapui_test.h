@@ -56,6 +56,10 @@ private slots:
     void learnKeyShots();
     void theSurfacesHubListsEveryPlace();
     void eachSetUpLandsOnItsPlace();
+    /** Grand Master and Controller Setup asked from File ▸ Control Surfaces…: over that window, its rows read again. */
+    void aSetUpFromTheWindowOpensOverItAndReadsItsRows();
+    /** The window shown again after a close reads the show again. */
+    void theWindowShownAgainReadsTheShow();
     void pmjRowMatchesExactProfileOnly();
     void grandMasterSetUpOpensGrandMasterTab();
     void grandMasterRowFollowsItsSetUp();

@@ -28,6 +28,7 @@ class ControlSurfacesPanel;
 class ControlMapPanel;
 class DeskSetupPanel;
 class QHideEvent;
+class QShowEvent;
 class QTabWidget;
 class Doc;
 
@@ -97,6 +98,9 @@ public:
     ControllerTestPanel *controllerTest() const;
 
 protected:
+    /** Shown again after a close (open() replaces a closed window, but any
+     *  other path may show it): its rows read the show again. */
+    void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
 
 private:

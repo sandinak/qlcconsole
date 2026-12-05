@@ -19,6 +19,7 @@
 #include <QGroupBox>
 #include <QGuiApplication>
 #include <QHideEvent>
+#include <QShowEvent>
 #include <QScreen>
 #include <QPointer>
 #include <QPushButton>
@@ -93,6 +94,7 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
     SurfaceMaps *maps = m_panel->surfaceMaps();
     maps->setBoardPicker(true);
     QWidget *detail = new QWidget(m_boards);
+    detail->setObjectName(QStringLiteral("controlSurfaceBoardsDetail"));
     QVBoxLayout *detailLay = new QVBoxLayout(detail);
     detailLay->setContentsMargins(0, 0, 0, 0);
     detailLay->addWidget(m_panel->mapPage());
@@ -134,7 +136,7 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
             return;
         }
         if (InputOutputManager *io = InputOutputManager::instance())
-            io->setUpSurface(key);
+            io->setUpSurface(key, m_panel);     // its dialog over this window; these rows read again
     });
     connect(m_panel, &ControlSurfacesPanel::patchFeedbackRequested, this, [](quint32 universe) {
         if (InputOutputManager *io = InputOutputManager::instance())
@@ -157,6 +159,19 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
                                                                     : QRect(0, 0, 1024, 640);
     resize(sizeHint().expandedTo(QSize(760, 460)).boundedTo(QSize(qMin(980, avail.width() - 40),
                                                                     qMin(700, avail.height() - 110))));
+}
+
+void ControlSurfacesWindow::showEvent(QShowEvent *event)
+{
+    /* Its pages were shown before this window hears it, while the panel
+       still stopped reading: attach, then read every row now, so no
+       Triggers and Jobs or Board Options line is left from before. */
+    if (m_panel->isDetached())
+    {
+        m_panel->attach();
+        m_panel->refresh();
+    }
+    QDialog::showEvent(event);
 }
 
 void ControlSurfacesWindow::hideEvent(QHideEvent *event)

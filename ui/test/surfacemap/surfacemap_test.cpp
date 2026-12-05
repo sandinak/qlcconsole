@@ -3943,6 +3943,36 @@ void SurfaceMap_Test::theBoardsTabPicksABoardAndShowsItsMap()
     m_stub->m_hasFeedback = false;
 }
 
+/* The Boards tab opened with no board, then an APC plugged in: the board is
+   listed and its map, jobs and Lamp Test are there at once (the pane under
+   its buttons stayed hidden after the empty list until the window was
+   opened again). */
+void SurfaceMap_Test::theBoardsTabShowsTheFirstBoardPluggedIn()
+{
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(w != nullptr);
+    ControlSurfaceBoards *boards = w->boards();
+    QCOMPARE(boards->rowCount(), 0);
+    QVERIFY(boards->emptyLine()->isVisibleTo(boards));
+    QWidget *detail = w->findChild<QWidget *>(QStringLiteral("controlSurfaceBoardsDetail"));
+    QVERIFY(detail != nullptr);
+    QVERIFY(!detail->isVisibleTo(boards));
+
+    m_stub->m_hasFeedback = true;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    settle();
+    QTRY_COMPARE(boards->rowCount(), 1);
+    QCOMPARE(boards->currentRow(), 0);
+    QVERIFY(!boards->emptyLine()->isVisibleTo(boards));
+    QVERIFY(detail->isVisibleTo(boards));
+    QVERIFY(w->panel()->mapPage()->isVisibleTo(boards));
+    QVERIFY(w->panel()->surfaceMaps()->isBoardShown(boards->board(0).universe));
+    w->close();
+    QCoreApplication::processEvents();
+    m_stub->m_hasFeedback = false;
+}
+
 /* What does what is File ▸ Control Surfaces…'s: its Triggers and Jobs and Board Options
    tabs hold the rows. Connections ▸ Devices ▸ Control surfaces keeps a line and a button to
    the window and the two device rows (a pad or other device plugged in and not set up). */

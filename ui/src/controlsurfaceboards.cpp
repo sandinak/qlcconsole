@@ -349,6 +349,9 @@ void ControlSurfaceBoards::announce()
         emit controllerSelected(b.plugged);
         return;
     }
+    // A board again after an empty list (the first plugged in, or one plugged back): its map, jobs, lamps.
+    if (m_detail != nullptr)
+        m_detail->show();
     emit boardSelected(b.universe, b.plugged);
 }
 

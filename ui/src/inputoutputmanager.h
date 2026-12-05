@@ -26,6 +26,7 @@
 #include "qlcui_export.h"
 
 class InputOutputPatchEditor;
+class ControlSurfacesPanel;
 class QListWidgetItem;
 class QListWidget;
 class QSplitter;
@@ -76,8 +77,9 @@ public:
     /** A Set Up… of File ▸ Control Surfaces… whose place is in Connections
      *  (the Control Map table, Web access, the patch): go there. Every other
      *  key (Virtual Console, speed masters, Grand Master, controller setup)
-     *  opens its own window, as it did from this page. */
-    void setUpSurface(const QString &key);
+     *  opens its own window, as it did from this page: over @p from's
+     *  window, whose rows are read again after (null: Connections'). */
+    void setUpSurface(const QString &key, ControlSurfacesPanel *from = nullptr);
     /** A board with no single feedback output to pair: Connections, on @p universe's input. */
     void patchFeedback(quint32 universe);
 
