@@ -213,6 +213,10 @@ private slots:
     void theBoardsTabPicksABoardAndShowsItsMap();
     /** Opened with no board, then one plugged in: its map and jobs show at once, not at the next opening. */
     void theBoardsTabShowsTheFirstBoardPluggedIn();
+    /** A board the show has and this computer does not (his bench, build 5765): its row, the What's configured line, Patch It…. */
+    void theBoardsTabListsEveryBoardTheShowHas();
+    /** The footer's "not connected" line opens the window on that board's row. */
+    void theNotConnectedWarningOpensItsBoard();
     /** Triggers and Jobs and Board Options are tabs of File ▸ Control Surfaces…; Connections keeps a pointer and the device rows. */
     void boardSetUpLivesInTheWindowAndConnectionsPointsToIt();
     /** The footer chip's click, the window's own Learn… and Connections' button all land in the one window. */

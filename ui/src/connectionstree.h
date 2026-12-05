@@ -75,6 +75,8 @@ public:
     void selectShowControlRow(const QString &key);
     /** Select @p universe's input row and say how to patch its feedback by hand. */
     void showFeedbackNeeded(quint32 universe);
+    /** Select @p universe's input row and say how to give it its board again. */
+    void showInputNeeded(quint32 universe);
     /** The universe of the selected row (UINT_MAX: none) and the note beside the toolbar. */
     quint32 selectedUniverse() const;
     QString noteText() const;
@@ -158,6 +160,8 @@ private:
     bool handleFeedbackAction(class QAction *chosen, const FeedbackMenu &fb, quint32 universe);
     /** Tooltips on every branch, and a grey child line in each empty one. */
     void explainBranches();
+    /** Pick @p universe's row (its input's first), its branch open. */
+    void selectUniverseInput(quint32 universe);
     /** What a Show control & sync row is, in a sentence (its tooltip). */
     static QString showControlTip(const QString &key);
     /** Control surfaces' children: each board, each unset input, or a line saying none. */

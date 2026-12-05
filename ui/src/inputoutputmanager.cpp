@@ -440,6 +440,14 @@ void InputOutputManager::patchFeedback(quint32 universe)
     m_devicesTree->showFeedbackNeeded(universe);
 }
 
+void InputOutputManager::patchInput(quint32 universe)
+{
+    emit connectionsRequested();
+    m_ioTabs->setCurrentWidget(m_devicesTree);
+    m_devicesTree->clearShowControlSelection();
+    m_devicesTree->showInputNeeded(universe);
+}
+
 void InputOutputManager::setShowControlListener(ShowControlListener *listener)
 {
     m_showControlPage->setListener(listener);

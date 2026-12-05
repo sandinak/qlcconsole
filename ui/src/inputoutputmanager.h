@@ -82,6 +82,9 @@ public:
     void setUpSurface(const QString &key, ControlSurfacesPanel *from = nullptr);
     /** A board with no single feedback output to pair: Connections, on @p universe's input. */
     void patchFeedback(quint32 universe);
+    /** A board the show has that is not here (Control Surfaces ▸ Boards'
+     *  Patch It…): Connections, on @p universe's input, saying how. */
+    void patchInput(quint32 universe);
 
     /** Hand the page the App's show-control listener (created after this). */
     void setShowControlListener(class ShowControlListener *listener);

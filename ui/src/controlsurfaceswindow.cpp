@@ -138,6 +138,11 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
         if (InputOutputManager *io = InputOutputManager::instance())
             io->setUpSurface(key, m_panel);     // its dialog over this window; these rows read again
     });
+    // A board not here: Connections, on its universe's input (plug it in, or the port it is on).
+    connect(m_boards, &ControlSurfaceBoards::patchRequested, this, [](quint32 universe) {
+        if (InputOutputManager *io = InputOutputManager::instance())
+            io->patchInput(universe);
+    });
     connect(m_panel, &ControlSurfacesPanel::patchFeedbackRequested, this, [](quint32 universe) {
         if (InputOutputManager *io = InputOutputManager::instance())
             io->patchFeedback(universe);

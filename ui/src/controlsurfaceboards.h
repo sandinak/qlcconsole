@@ -33,6 +33,7 @@ class QCheckBox;
 class QComboBox;
 class QGridLayout;
 class QListWidget;
+class QTableWidget;
 class QStackedWidget;
 class QVBoxLayout;
 class QLabel;
@@ -91,9 +92,26 @@ public:
         bool pad = false;              ///< a game controller (its jobs and test, no layout)
         QString identity;              ///< a game controller's (ControllerJobs)
         quint32 line = UINT_MAX;       ///< a connected game controller's input line on its plugin
+        bool inShowOnly = false;       ///< listed for what the show has on it (no layout drawn for it)
+        QString patch;                 ///< how it is patched, in words: "MIDI · APC40 mkII · universe 3 · Akai APC40 mkII"
+        QString showJobs;              ///< what this show gives it: "12 triggers, the Encoder bank"
+        QString computerJobs;          ///< what this computer gives it: desk roles, a controller's jobs
+        QString state;                 ///< the overview's word: OK, Check, Not Connected, Not Set Up, Profile Missing
+        bool profileMissing = false;   ///< its profile is not installed on this computer
+        QStringList mapped;            ///< the show's Control Map entries on it, one line each
     };
-    /** Every board this computer has found, by universe, then the free ones. */
+    /** Every board this computer has found, by universe, then the free
+     *  ones; and every board the show has (a patch kept for a device not
+     *  here, one with no layout drawn, with jobs or triggers on it), whatever
+     *  this computer sees. */
     static QList<Board> boardsOf(Doc *doc);
+    /** What the show gives @p universe's board (its triggers, the Encoder
+     *  bank, a page set for @p profile), in words; empty: nothing. */
+    static QString showJobsOf(Doc *doc, quint32 universe, const QString &profile);
+    /** What this computer gives @p universe's board (its desk roles). */
+    static QString computerJobsOf(Doc *doc, quint32 universe);
+    /** The show's Control Map entries on @p universe: "Clip 1,1: Warm wash (Toggle)". */
+    static QStringList mappedOf(Doc *doc, quint32 universe);
 
     int rowCount() const { return int(m_rows.size()); }
     Board board(int row) const { return m_rows.at(row).board; }
@@ -104,6 +122,15 @@ public:
     QPushButton *removeButton(int row) const { return m_rows.at(row).remove; }
     QPushButton *neverButton(int row) const { return m_rows.at(row).never; }
     QLabel *emptyLine() const { return m_empty; }
+    /** What's configured: one line per board (name, connected, patch, the
+     *  show's jobs, this computer's, its status, the fix); a line picks its row. */
+    QTableWidget *overview() const { return m_overview; }
+    enum OverviewColumn { OverviewBoard, OverviewConnected, OverviewPatch, OverviewShowJobs,
+                          OverviewComputerJobs, OverviewStatus, OverviewFix, OverviewColumns };
+    /** Patch It… on @p row's page (a board not connected); null otherwise. */
+    QPushButton *patchButton(int row) const { return m_rows.at(row).patch; }
+    /** "What the show maps on it" on @p row's page (a board with no map drawn); null otherwise. */
+    QLabel *mappedLabel(int row) const { return m_rows.at(row).mapped; }
     /** The list of boards on the left. */
     QListWidget *list() const { return m_list; }
     /** The board picked (-1: none). */
@@ -144,6 +171,8 @@ signals:
     void noBoard();
     /** A game controller's row was picked: the window hides the board's map. */
     void controllerSelected(bool plugged);
+    /** Patch It…: Connections, on @p universe's input (where the fix is). */
+    void patchRequested(quint32 universe);
 
 public slots:
     /** Read the boards again. */
@@ -163,7 +192,13 @@ private:
         QHash<int, QCheckBox *> jobs;   ///< a controller's: by ControllerJobs::Job
         QLabel *knownAs = nullptr;
         QPushButton *test = nullptr;
+        QPushButton *patch = nullptr;
+        QLabel *mapped = nullptr;
     };
+    /** The overview's lines, from m_rows. */
+    void fillOverview();
+    /** Its rows as tall as their words, the table as tall as its rows. */
+    void fitOverview();
     /** A game controller's page: its jobs, how it is told apart, its test. */
     void buildPadPage(Row &r);
     void refreshJobs();
@@ -180,6 +215,8 @@ private:
     QWidget *m_detail = nullptr;
     QWidget *m_body = nullptr;
     QLabel *m_empty;
+    QWidget *m_overviewBox = nullptr;
+    QTableWidget *m_overview = nullptr;
     QList<Row> m_rows;
     QWidget *m_testBox = nullptr;           ///< under the pages: the test, while one is on
     QPointer<QWidget> m_test;               ///< a ControllerTestPanel (QPointer of the whole type only in the .cpp)
