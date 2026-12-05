@@ -84,7 +84,8 @@ void DeskJobs_Test::initTestCase()
 
 void DeskJobs_Test::init()
 {
-    QSettings().remove(DeskRecord::settingsGroup());
+    // This test's own settings (m_settings): every test starts from none (the desk, the page keys, the sets).
+    QSettings().clear();
     m_doc = new Doc(this);
     QDir dir("../iopluginstub");
     dir.setFilter(QDir::Files);
