@@ -78,7 +78,7 @@ arm and disarm, the left trigger is the safety, the right trigger the hit)
 | Armed, hold LT + B | Back |
 | Armed, hold LT + X | Sub GO |
 | Armed, hold LT + Y | Sub Back |
-| Armed, pull RT | Fire the armed hit (named under ARMED: **Hit ▸ Breathe**) |
+| Armed, pull RT | Fire the armed hit (named under ARMED: **Hit ▸ Breathe**), or the hit put on RT where the show is ([Put a hit on RT](show-control.md#put-a-hit-on-rt)) |
 | LB + RB + LT + RT | Emergency stop: everything off (the page says EMERGENCY STOP). The page says SENDING STOP until the console answers that it is done, then EMERGENCY STOP. The stop goes even with **Allow GO from the phone Run page** off, and needs no PIN: a page that has not been given the show's PIN still stops it. With the connection gone or the stop refused it says STOP NOT SENT and why (STOP NOT CONFIRMED when no answer came): stop from the laptop |
 | Armed, hold LT + View | Solo: the first layer of the cue in the preview, or the whole cue again |
 | Armed, hold LT + D-pad right / left | Solo the next / previous layer |

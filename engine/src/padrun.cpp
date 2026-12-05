@@ -146,6 +146,13 @@ void PadRun::hookShowControl()
            anywhere): in Operate the walk follows the cue that runs. */
         connect(st, &ShowTreeController::hitArmingChanged, this, &PadRun::queueFollow);
     }
+    // A hit assigned to RT, moved or taken off (Q439): what RT fires changes.
+    ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
+    if (cm != nullptr && !m_controlMapHooked)
+    {
+        m_controlMapHooked = true;
+        connect(cm, &ControlMap::bindingsChanged, this, &PadRun::syncHit);
+    }
     ShowControl *sc = m_doc != nullptr ? m_doc->showControl() : nullptr;
     if (sc == nullptr || m_showControlHooked)
         return;
@@ -2033,7 +2040,18 @@ QList<quint32> PadRun::allHits() const
 QList<quint32> PadRun::armedHits() const
 {
     const ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
-    return st != nullptr ? st->armedTier(allHits()) : QList<quint32>();
+    if (st == nullptr)
+        return QList<quint32>();
+    /* Hits assigned to RT where the show is now (Q439): those, the
+       narrowest place's (ControlMap::padRtHits(), the one source). None
+       here: the armed hit, as always (the default). */
+    if (const ControlMap *cm = m_doc->controlMap())
+    {
+        const QList<quint32> assigned = cm->padRtHits();
+        if (!assigned.isEmpty())
+            return assigned;
+    }
+    return st->armedTier(allHits());
 }
 
 bool PadRun::fireHit()
@@ -2062,8 +2080,12 @@ bool PadRun::fireHit()
         EffectScriptRunner *esr = m_doc->effectScriptRunner();
         const ShowTree::Cue *c = st->cue(h);
         const QString name = c != nullptr ? c->name : f->name();
-        // A one-shot that has finished and is still on plays again.
-        if (esr != nullptr && esr->oneShotState(f->id()) == 1 && esr->restartOneShots(f->id()))
+        /* A one-shot that has finished and is still on plays again -- not a
+           hit on RT whose place has ended: that pull only lets it go. */
+        bool letGoOnly = false;
+        if (const ControlMap *cm = m_doc->controlMap())
+            cm->padRtHits(&letGoOnly);
+        if (!letGoOnly && esr != nullptr && esr->oneShotState(f->id()) == 1 && esr->restartOneShots(f->id()))
         {
             m_pc->padRumble(1, ControllerScheme::rumbleShortMs());
             m_pc->tellOperator(tr("%1.").arg(name), ControllerScheme::ConfirmPriority);
@@ -2148,6 +2170,10 @@ quint32 PadRun::nextHit(bool *letsGo, int *index, int *count) const
         return ShowTree::invalidId();
     quint32 pick = ShowTree::invalidId();
     bool off = false;
+    // RT's hits whose place has ended: the pull only lets them go (as fireHit()).
+    bool letGoOnly = false;
+    if (const ControlMap *cm = m_doc->controlMap())
+        cm->padRtHits(&letGoOnly);
     // One on: the pull lets it go -- or, a one-shot that has finished, plays it again.
     for (quint32 h : tier)
     {
@@ -2156,7 +2182,7 @@ quint32 PadRun::nextHit(bool *letsGo, int *index, int *count) const
             continue;
         const EffectScriptRunner *esr = m_doc->effectScriptRunner();
         pick = h;
-        off = esr == nullptr || esr->oneShotState(f->id()) != 1;
+        off = letGoOnly || esr == nullptr || esr->oneShotState(f->id()) != 1;
         break;
     }
     if (pick == ShowTree::invalidId())

@@ -48,6 +48,8 @@
 #include "controllerkeepalive.h"
 #include "focuscontrolmap.h"
 #include "padrun.h"
+#include "controlmap.h"
+#include "showtreecontroller.h"
 #include "ioplugincache.h"
 #include "qlcioplugin.h"
 #include "gamepadrole.h"
@@ -248,6 +250,16 @@ ControllerTestPanel::ControllerTestPanel(Doc *doc, QWidget *parent)
     pl->addLayout(lr);
     connect(m_resetButton, &QPushButton::clicked, this, &ControllerTestPanel::resetPicture);
     resetPicture();
+    /* RT says what it fires now (Q439), without arming: a hit assigned to
+       it where the show is, else the armed hit. One source: ControlMap. */
+    if (m_doc != nullptr && m_doc->controlMap() != nullptr)
+        connect(m_doc->controlMap(), &ControlMap::bindingsChanged, this, &ControllerTestPanel::refreshRtNote);
+    if (m_doc != nullptr && m_doc->showTree() != nullptr)
+    {
+        connect(m_doc->showTree(), &ShowTreeController::hitArmingChanged, this, &ControllerTestPanel::refreshRtNote);
+        connect(m_doc->showTree(), &ShowTreeController::changed, this, &ControllerTestPanel::refreshRtNote);
+    }
+    refreshRtNote();
 
     m_tree = new QTreeWidget(this);
     m_tree->setObjectName(QStringLiteral("controllerTestInputs"));
@@ -444,6 +456,13 @@ void ControllerTestPanel::refreshStatus()
     m_askButton->setVisible(perm == ControllerKeepAlive::PermissionUnknown);
     m_settingsButton->setVisible(perm == ControllerKeepAlive::PermissionDenied);
     refreshPicker();
+}
+
+void ControllerTestPanel::refreshRtNote()
+{
+    const ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
+    m_picture->setRoleNote(GamepadRole::RightTrigger,
+                           cm != nullptr && PadRun::padRunSupported() ? cm->padRtNow() : QString());
 }
 
 QString ControllerTestPanel::mapsTo(QLCIOPlugin *plugin, quint32 input, int channel) const

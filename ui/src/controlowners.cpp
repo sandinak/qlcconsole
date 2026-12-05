@@ -419,10 +419,17 @@ QList<ControlOwners::Owner> ControlOwners::ownersFrom(Doc *doc, quint32 universe
                                padJob(role, family));
             o.where = tr("the pad's Run map");
             o.movable = false;
+            /* RT takes a hit, and only a hit (Q439): a hit's Learn makes the
+               pull the pad's RT before it gets here, so what is refused on
+               RT is anything else. */
             o.fixedWhy = PadNames::expand(
-                tr("A game pad's buttons are its Run map: a show trigger there would fire on one press, "
-                   "without the arm and the safety. Hits fire from {RT} by their place; use a MIDI or "
-                   "OSC control or a computer key for this."), PadNames::Family(family));
+                role == GamepadRole::RightTrigger
+                    ? tr("{RT} on a game pad fires hits only, armed: assign a hit to it from the hit's "
+                         "Assign to Control…. A cue, a list, a scene or the stop there would skip the arm "
+                         "and the safety; use a MIDI or OSC control or a computer key for this.")
+                    : tr("A game pad's buttons are its Run map: a show trigger there would fire on one press, "
+                         "without the arm and the safety. Hits fire from {RT} by their place; use a MIDI or "
+                         "OSC control or a computer key for this."), PadNames::Family(family));
             o.fix = tr("use another controller's control");
             out << o;
         }

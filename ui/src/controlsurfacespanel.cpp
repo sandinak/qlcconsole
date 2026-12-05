@@ -602,6 +602,12 @@ QString ControlSurfacesPanel::placesText() const
     {
         const QString line = tr("%1: %2.").arg(cm->controlName(c.first, c.second),
                                                cm->placesText(cm->bindingsOn(c.first, c.second)));
+        // The pad's RT (Q439): what a pull fires now, in its own words.
+        if (c.first == ControlMap::PadUniverse)
+        {
+            lines << tr("%1 Now: %2.").arg(line, cm->padRtNow());
+            continue;
+        }
         const ControlMap::Binding *now = cm->bindingOn(c.first, c.second);
         lines << (now != nullptr ? tr("%1 Now: %2 (%3).").arg(line, cm->targetName(now->target),
                                                               cm->placeName(now->place))

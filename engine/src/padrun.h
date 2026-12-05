@@ -526,8 +526,10 @@ public:
 
     /** Every hit of the show (a look of a Hits section), in tree order. */
     QList<quint32> allHits() const;
-    /** The hits that may fire now at the narrowest armed place (more than
-     *  one: they share a place and the presses step through them). */
+    /** The hits that may fire now: those assigned to RT where the show is
+     *  (ControlMap::padRtHits(), board Q439), else the armed hits at the
+     *  narrowest armed place (the default). More than one: they share a
+     *  place and the presses step through them. */
     QList<quint32> armedHits() const;
     /** Everything stops (ALL OFF through run()), the arm drops, the state
      *  is Stopped. */
@@ -892,6 +894,7 @@ private:
     bool m_heldNow = false;     ///< the double-GO guard held the command trigger() sent
     bool m_showControlHooked = false;
     bool m_showTreeHooked = false;
+    bool m_controlMapHooked = false;
     /** What the screens were last told of the hit, so hitChanged() goes once. */
     QString m_shownHit;
     QString m_shownArmedHit;

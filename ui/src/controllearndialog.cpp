@@ -37,6 +37,7 @@
 #include "showfeatures.h"
 #include "controlcollisionbox.h"
 #include "controllearndialog.h"
+#include "padrun.h"
 #include "inputoutputmap.h"
 #include "keytriggers.h"
 #include "inputpatch.h"
@@ -119,6 +120,12 @@ ControlLearnDialog::ControlLearnDialog(Doc *doc, const ControlMap::Target &targe
        each, so both can be on one list; Back is chosen in When pressed. */
     const bool list = ControlMap::isListType(target.type);
     const bool estop = target.type == ControlMap::EmergencyStopTarget;
+    // A hit may also go on the game pad's RT (Q439).
+    if (target.type == ControlMap::HitTarget && PadRun::padRunSupported())
+        how->setText(tr("Press the key, pad or button on your MIDI controller (or send the OSC "
+                        "message), a key on the computer keyboard, or pull RT on a game pad, that should "
+                        "fire it. The list finds it and says who has it; nothing fires while this "
+                        "window is open. Press another one to change your mind."));
     if (estop)
         how->setText(tr("Press the button on your MIDI controller (or send the OSC message) that should be "
                         "the emergency stop, then release it and press it again to confirm. It is one "
@@ -553,8 +560,11 @@ QAction *ControlLearnDialog::addTo(QMenu *menu, Doc *doc, const ControlMap::Targ
         d.exec();
     });
     a->setObjectName(QStringLiteral("assignToControl"));
-    a->setToolTip(tr("Fire this from a MIDI or OSC control or a computer key: choose this, then press "
-                     "the key, pad or button (Control Map)"));
+    a->setToolTip(target.type == ControlMap::HitTarget
+                      ? tr("Fire this from a MIDI or OSC control, a computer key or the game pad's RT "
+                           "(armed): choose this, then press the key, pad or button, or pull RT (Control Map)")
+                      : tr("Fire this from a MIDI or OSC control or a computer key: choose this, then press "
+                           "the key, pad or button (Control Map)"));
     return a;
 }
 
@@ -692,6 +702,15 @@ void ControlLearnDialog::slotHeard(quint32 universe, quint32 channel)
     ControlMap *cm = m_doc->controlMap();
     m_keyNote->hide();
     m_note->clear();
+    /* A hit, and only a hit, may go on the pad's RT (Q439): the pull heard
+       is the pad's RT, whichever pad it came from, and fires with every pad
+       rule (armed, RT on its own). Anything else there is refused below,
+       as every other pad control is (its Run map). */
+    if (ControlMap::padMayFire(m_target) && cm->isPadRt(universe, channel))
+    {
+        universe = ControlMap::PadUniverse;
+        channel = ControlMap::PadRtChannel;
+    }
     /* A GO or a hit on a fader (its profile says so, or it moved like one:
        the emergency stop's own rule): refused at Learn, saying why, and
        still listening for a button. */
@@ -901,6 +920,18 @@ void ControlLearnDialog::updateText()
 {
     ControlMap *cm = m_doc->controlMap();
     m_ok->setEnabled(hasControl() && !m_collision->isRefusing());
+    /* The pad's RT (Q439): a pull acts as RT always does -- it starts the
+       hit, the next lets it go -- so there is no mode to choose. */
+    const bool pad = m_universe == ControlMap::PadUniverse;
+    m_mode->setEnabled(!pad && m_target.type != ControlMap::EmergencyStopTarget);
+    if (pad)
+    {
+        setMode(ControlMap::Toggle);
+        m_keyNote->setText(tr("RT fires it with the pad armed (hold LB + RB), pulled on its own: a pull "
+                              "starts it, the next lets it go. In Operate, while its place is live; "
+                              "elsewhere RT fires the armed hit, as always."));
+        m_keyNote->show();
+    }
     if (m_universe == ControlMap::KeyboardUniverse)
     {
         m_keyNote->setText(m_target.type == ControlMap::FunctionTarget
@@ -939,7 +970,7 @@ void ControlLearnDialog::accept()
     b.universe = m_universe;
     b.channel = m_channel;
     b.target = m_target;
-    b.mode = mode();
+    b.mode = b.universe == ControlMap::PadUniverse ? ControlMap::Toggle : mode();
     b.place = m_target.type == ControlMap::EmergencyStopTarget ? ControlMap::Place() : place();
     ControlMap *cm = m_doc->controlMap();
     cm->stopListening();

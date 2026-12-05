@@ -3128,6 +3128,132 @@ void PadRun_Test::noHitWithoutArmOrAnArmedHit()
     m_doc->setMode(Doc::Design);
 }
 
+void PadRun_Test::rtFiresTheHitAssignedToIt()
+{
+    makeShow();
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 spring = st->productions().first().id;
+    const quint32 summer = st->addProduction("Summer");
+    QVERIFY(st->addCueList(summer, "Act 2", ShowTree::ListMode::NonTracking) != ShowTree::invalidId());
+    const quint32 breathe = hitWithLayer(ShowTree::HitScope::Production, spring, "Breathe");
+    const quint32 swell = hitWithLayer(ShowTree::HitScope::Production, summer, "Swell");
+    const quint32 stab = hitWithLayer(ShowTree::HitScope::Global, ShowTree::invalidId(), "Stab");
+    QVERIFY(breathe != ShowTree::invalidId() && swell != ShowTree::invalidId() && stab != ShowTree::invalidId());
+    QVERIFY(st->setCurrentProduction(spring));
+    PadRun *run = runPad(true);
+    QVERIFY2(run != nullptr, "no I/O plugin stub in ../iopluginstub");
+    QSignalSpy fired(run, &PadRun::hitFired);
+    const QString arrow = QString::fromUtf8("Hit \u25b8 ");
+    Function *fStab = m_doc->function(st->lookFunction(stab));
+    Function *fSwell = m_doc->function(st->lookFunction(swell));
+    QVERIFY(fStab != nullptr && fSwell != nullptr);
+
+    // Nothing on RT: the default, the narrowest armed hit.
+    QCOMPARE(run->armedHits(), QList<quint32>({ breathe }));
+    QCOMPARE(cm->padRtNow(), QString("the armed hit"));
+
+    // Stab on RT in Spring: there it is what RT fires, over Breathe.
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(stab), ControlMap::Toggle,
+                     ControlMap::inProduction(spring) });
+    QCOMPARE(cm->count(), 1);
+    QCOMPARE(cm->padRtHits(), QList<quint32>({ stab }));
+    QCOMPARE(run->armedHits(), QList<quint32>({ stab }));
+    QCOMPARE(cm->padRtNow(), arrow + "Stab");
+    QTRY_COMPARE(run->armedHitText(), arrow + "Stab");
+    press(kRT);
+    QCOMPARE(fired.count(), 1);
+    QCOMPARE(fired.last().at(0).toUInt(), stab);
+    QVERIFY(fired.last().at(1).toBool());
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(fStab->isRunning());
+    // LT held with it: nothing (the stop in the making).
+    with(kLT, kRT);
+    QCOMPARE(fired.count(), 1);
+    // On its own again: let go.
+    press(kRT);
+    QCOMPARE(fired.count(), 2);
+    QCOMPARE(fired.last().at(0).toUInt(), stab);
+    QVERIFY(!fired.last().at(1).toBool());
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(!fStab->isRunning());
+
+    // Outside its place: the default again (Summer's Swell), Stab untouched.
+    QVERIFY(st->setCurrentProduction(summer));
+    QVERIFY(cm->padRtHits().isEmpty());
+    QCOMPARE(run->armedHits(), QList<quint32>({ swell }));
+    QCOMPARE(cm->padRtNow(), QString("the armed hit"));
+    press(kRT);
+    QCOMPARE(fired.last().at(0).toUInt(), swell);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(fSwell->isRunning() && !fStab->isRunning());
+    press(kRT);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(!fSwell->isRunning());
+
+    // Back in Spring, disarmed: nothing.
+    QVERIFY(st->setCurrentProduction(spring));
+    arm(false);
+    const int n = int(fired.count());
+    press(kRT);
+    QCOMPARE(int(fired.count()), n);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(!fStab->isRunning());
+
+    // Armed, all four together: the emergency stop, never the hit.
+    arm(true);
+    m_runs.clear();
+    run->setArmChordMs(200);
+    hold(kLB, true);
+    axis(kLT, 255);
+    axis(kRT, 255);
+    hold(kRB, true);
+    QCOMPARE(m_runs.size(), 1);
+    QCOMPARE(m_runs.at(0).first.command, ShowControl::AllOff);
+    QCOMPARE(int(fired.count()), n);
+    QCOMPARE(run->state(), PadRun::Stopped);
+    axis(kRT, 0);
+    axis(kLT, 0);
+    hold(kRB, false);
+    hold(kLB, false);
+
+    // Armed again. The narrowest place on RT wins: Pulse everywhere, Stab in Spring.
+    arm(true);
+    QCOMPARE(run->state(), PadRun::Armed);
+    const quint32 pulse = hitWithLayer(ShowTree::HitScope::Global, ShowTree::invalidId(), "Pulse");
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(pulse), ControlMap::Toggle });
+    QCOMPARE(cm->padRtHits(), QList<quint32>({ stab }));
+    // Two at one place take turns, named before each pull.
+    QVERIFY(cm->setPlace(ControlMap::hit(pulse), ControlMap::inProduction(spring)) == false);  // taken: step through
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(pulse), ControlMap::Toggle,
+                     ControlMap::inProduction(spring) }, true);
+    QCOMPARE(cm->padRtHits(), QList<quint32>({ stab, pulse }));
+    QTRY_COMPARE(run->armedHitText(), arrow + "Stab (1 of 2)");
+    press(kRT);
+    QCOMPARE(fired.last().at(0).toUInt(), stab);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(fStab->isRunning());
+    // Its place ends while it plays: the next pull lets it go, never fires the default.
+    QVERIFY(st->setCurrentProduction(summer));
+    QCOMPARE(cm->padRtHits(), QList<quint32>({ stab }));
+    bool letsGo = false;
+    QCOMPARE(run->nextHit(&letsGo), stab);      // what the pull will do, said before it
+    QVERIFY(letsGo);
+    press(kRT);
+    QCOMPARE(fired.last().at(0).toUInt(), stab);
+    QVERIFY(!fired.last().at(1).toBool());
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(!fStab->isRunning() && !fSwell->isRunning());
+    QCOMPARE(run->armedHits(), QList<quint32>({ swell }));
+    QVERIFY(st->setCurrentProduction(spring));
+    QVERIFY(cm->removeBinding(ControlMap::hit(pulse)));
+
+    // Taken off RT: the default where it was.
+    QVERIFY(cm->removeBinding(ControlMap::hit(stab)));
+    QCOMPARE(run->armedHits(), QList<quint32>({ breathe }));
+    m_doc->setMode(Doc::Design);
+}
+
 void PadRun_Test::theNarrowestArmedHitWins()
 {
     makeShow();

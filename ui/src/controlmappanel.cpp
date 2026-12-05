@@ -45,6 +45,9 @@
 #include "inputoutputmap.h"
 #include "encoderbank.h"
 #include "controlmap.h"
+#include "programmercontroller.h"
+#include "padrun.h"
+#include "showtreecontroller.h"
 #include "doc.h"
 
 namespace
@@ -54,6 +57,8 @@ const int TargetRole = Qt::UserRole;
 const int TypeRole = Qt::UserRole + 1;
 /** TypeRole of a kept trigger's row (a newer build's, A6): TargetRole is its index. */
 const int KeptType = -1;
+/** TypeRole of the pad's RT default line (Q439): read-only, never removed. */
+const int PadDefaultType = -2;
 }
 
 ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
@@ -162,7 +167,31 @@ ControlMapPanel::ControlMapPanel(Doc *doc, QWidget *parent)
     connect(m_doc, &Doc::functionChanged, this, [this]() { if (isVisible()) refresh(); });
     connect(m_doc, &Doc::functionNameChanged, this, [this]() { if (isVisible()) refresh(); });
     connect(ShowFeatures::instance(), &ShowFeatures::changed, this, &ControlMapPanel::refresh);
+    // The pad's Run role on or off: its RT line comes and goes (Q439).
+    if (m_doc->programmer() != nullptr)
+        connect(m_doc->programmer()->padRun(), &PadRun::enabledChanged, this, [this]() { refresh(); });
     refresh();
+}
+
+bool ControlMapPanel::showsPadDefault() const
+{
+    /* The pad's RT (Q439): where no hit is assigned to it, it fires the
+       armed hit. Said while the pad runs the show here, or a hit is on RT;
+       not when one is on RT everywhere (the default never acts then). */
+    if (!PadRun::padRunSupported() || m_doc->programmer() == nullptr)
+        return false;
+    ControlMap *cm = m_doc->controlMap();
+    if (!m_doc->programmer()->padRun()->isEnabled() && !cm->hasPadRtBindings())
+        return false;
+    /* Hidden only when RT always fires an assigned hit: one on RT everywhere
+       whose hit is armed everywhere too (a hit of a narrower place is armed
+       only there, so RT falls back to the default elsewhere). */
+    ShowTreeController *st = m_doc->showTree();
+    for (const ControlMap::Binding &b : cm->bindingsOn(ControlMap::PadUniverse, ControlMap::PadRtChannel))
+        if (b.place.scope == ControlMap::Everywhere && st != nullptr
+            && st->hitScope(b.target.id) == ShowTree::HitScope::Global)
+            return false;
+    return true;
 }
 
 QString ControlMapPanel::summary() const
@@ -180,8 +209,9 @@ void ControlMapPanel::refresh()
     ControlMap *cm = m_doc->controlMap();
     const QList<ControlMap::Binding> bindings = cm->bindings();
     const QList<ControlMap::KeptTrigger> kept = cm->keptTriggers();
+    const bool padDefault = showsPadDefault();
     m_table->setRowCount(0);
-    m_table->setRowCount(int(bindings.count() + kept.count()));
+    m_table->setRowCount(int(bindings.count() + kept.count()) + (padDefault ? 1 : 0));
     for (int r = 0; r < bindings.count(); ++r)
     {
         const ControlMap::Binding &b = bindings.at(r);
@@ -210,7 +240,10 @@ void ControlMapPanel::refresh()
             mode->addItem(ControlMap::modeName(m, b.target.type), int(m));
         int at = mode->findData(int(b.mode));
         mode->setCurrentIndex(at < 0 ? 0 : at);
-        mode->setEnabled(!estop);       // the stop has one way to act
+        mode->setEnabled(!estop && !ControlMap::isPad(b));       // the stop and RT have one way to act
+        if (ControlMap::isPad(b))
+            mode->setToolTip(tr("RT acts one way: with the pad armed, a pull starts the hit and the next "
+                                "lets it go."));
         const ControlMap::Target target = b.target;
         connect(mode, QOverload<int>::of(&QComboBox::activated), this, [this, mode, target](int) {
             m_doc->controlMap()->setMode(target, ControlMap::Mode(mode->currentData().toInt()));
@@ -296,6 +329,33 @@ void ControlMapPanel::refresh()
         m_table->setItem(r, LampCol, new QTableWidgetItem(kt.song ? tr("Dark (song places come in a later build)")
                                                                   : tr("Dark (from a newer version)")));
     }
+    /* The pad's RT where no hit is assigned to it (Q439): one read-only
+       line, so what RT fires is seen without arming. */
+    if (padDefault)
+    {
+        const int r = m_table->rowCount() - 1;
+        QTableWidgetItem *c = new QTableWidgetItem(ControlMap::padRtName());
+        c->setData(TargetRole, 0);
+        c->setData(TypeRole, PadDefaultType);
+        c->setFlags(Qt::ItemIsEnabled);
+        m_table->setItem(r, ControlCol, c);
+        QTableWidgetItem *t = new QTableWidgetItem(ControlMap::padRtDefaultText());
+        t->setFlags(Qt::ItemIsEnabled);
+        t->setToolTip(tr("With the pad armed, RT pulled on its own fires the armed hit: the narrowest "
+                         "place's, several there taking turns. A hit assigned to RT (its Assign to "
+                         "Control…, pull RT) fires in its place instead."));
+        m_table->setItem(r, TargetCol, t);
+        const bool assigned = cm->hasPadRtBindings();
+        const QStringList cells = { assigned ? tr("Everywhere else") : tr("Everywhere"), tr("Armed, RT on its own"),
+                                    tr("No light") };
+        const QList<int> cols = { int(PlaceCol), int(ModeCol), int(LampCol) };
+        for (int i = 0; i < cols.count(); ++i)
+        {
+            QTableWidgetItem *x = new QTableWidgetItem(cells.at(i));
+            x->setFlags(Qt::ItemIsEnabled);
+            m_table->setItem(r, cols.at(i), x);
+        }
+    }
     refreshStop();
     refreshLamps();
     const bool any = !bindings.isEmpty() || !kept.isEmpty();
@@ -303,7 +363,7 @@ void ControlMapPanel::refresh()
        bank are put away; the Emergency Stop button never is. */
     const bool surfaces = ShowFeatures::isOn(ShowFeatures::ControlSurfaces);
     m_empty->setVisible(surfaces && !any);
-    m_table->setVisible(surfaces && any);
+    m_table->setVisible(surfaces && (any || padDefault));
     m_remove->setVisible(surfaces);
     m_removeAll->setVisible(surfaces);
     m_dim->setVisible(surfaces && any);     // nothing is lit with no trigger
@@ -322,6 +382,9 @@ QString ControlMapPanel::lampText(const ControlMap::Binding &b) const
     ControlMap *cm = m_doc->controlMap();
     if (ControlMap::isKey(b))
         return tr("A key has no light");
+    // The pad's RT: no light here; whether it fires now is said in words.
+    if (ControlMap::isPad(b))
+        return cm->padRtHits().contains(b.target.id) ? tr("No light · fires now") : tr("No light");
     // A universe with no feedback line cannot light anything: say so here
     // rather than leave a column that never changes.
     if (m_doc->inputOutputMap()->feedbackPatch(b.universe) == nullptr)
@@ -336,6 +399,9 @@ QString ControlMapPanel::lampText(const ControlMap::Binding &b) const
     {
         if (b.place.scope == ControlMap::NewerPlace)
             return tr("Dark (place from a newer version)");
+        // On a game pad's own control (Q324): kept, never fired here.
+        if (!cm->padControlReason(b).isEmpty())
+            return tr("Dark (kept: a game pad's control)");
         // A show list's GO has this control (Q423): kept, never armed.
         if (!cm->shadowReason(b).isEmpty())
             return tr("Dark (kept: the GO on this control has it)");
@@ -441,6 +507,8 @@ void ControlMapPanel::slotRemove()
         QTableWidgetItem *it = m_table->item(i.row(), ControlCol);
         if (it == nullptr)
             continue;
+        if (it->data(TypeRole).toInt() == PadDefaultType)
+            continue;       // the pad's RT default: nothing to remove
         if (it->data(TypeRole).toInt() == KeptType)
             kept << it->data(TargetRole).toInt();
         else
@@ -460,7 +528,7 @@ bool ControlMapPanel::selectTarget(const ControlMap::Target &target)
     for (int r = 0; r < m_table->rowCount(); ++r)
     {
         QTableWidgetItem *it = m_table->item(r, ControlCol);
-        if (it == nullptr || it->data(TypeRole).toInt() == KeptType
+        if (it == nullptr || it->data(TypeRole).toInt() < 0
             || ControlMap::TargetType(it->data(TypeRole).toInt()) != target.type
             || it->data(TargetRole).toUInt() != target.id)
             continue;

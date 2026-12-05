@@ -218,6 +218,10 @@ private slots:
     /** Not armed, with no hit armed, in Design, RT only brushed or pulled
      *  with a bumper down: nothing starts; one pull is one hit. */
     void noHitWithoutArmOrAnArmedHit();
+    /** A hit assigned to RT (Q439) is what RT fires where its place is
+     *  live, over the narrowest armed hit; elsewhere the default; disarmed
+     *  or with LT held, nothing; the four together still stop. */
+    void rtFiresTheHitAssignedToIt();
     /** Hits at several places: the narrowest armed place wins; several at
      *  one place take turns. */
     void theNarrowestArmedHitWins();

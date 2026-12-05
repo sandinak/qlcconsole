@@ -71,6 +71,8 @@ class Doc;
 /** ... and a song as a place (SectionPlace), placeRank(), the GO that is
  *  never shadowed and the triggers a newer build wrote kept (ctlmap-3). */
 #define CONTROLMAP_HAS_SONG_PLACES 1
+/** ... and the game pad's RT as a hit's control (PadUniverse, board Q439). */
+#define CONTROLMAP_HAS_PAD_RT 1
 
 /**
  * The Control Map: a MIDI note or CC, or an OSC message -- any control on
@@ -427,6 +429,53 @@ public:
     /** A key channel in words, as the system writes it ("F5", "⇧1" on a
      *  Mac, "Shift+1" elsewhere). */
     static QString keyName(quint32 channel);
+
+    /** The game pad's RT (R2), as a trigger's control (board Q439): a hit,
+     *  and only a hit, may be assigned to it at a place. A pad is this
+     *  computer's, not a show device, so its control is keyed as a
+     *  computer key is: PadUniverse and the pad's control (PadRtChannel),
+     *  whichever pad pulls it. Saved as Pad="RT" in place of
+     *  Universe/Channel (a build before it keeps the trigger, unused, and
+     *  saves it back). The map never fires it itself: PadRun does, with
+     *  every pad rule (armed, RT on its own, a refused pull said), and
+     *  asks padRtHits() which hits a pull fires. With none assigned where
+     *  the show is, RT fires the armed hit, as before (the default). */
+    static constexpr quint32 PadUniverse = 0xFFFFFFFD;
+    static constexpr quint32 PadRtChannel = 1;
+    static bool isPad(const Binding &b) { return b.universe == PadUniverse; }
+    /** Whether @a universe is no input universe: a computer key's or the pad's. */
+    static bool isComputerControl(quint32 universe)
+    { return universe == KeyboardUniverse || universe == PadUniverse; }
+    /** Whether a binding of @a target may be on the pad's RT: a hit only. */
+    static bool padMayFire(const Target &target) { return target.type == HitTarget; }
+    /** RT's name, the one used everywhere: "Pad RT (R2)". */
+    static QString padRtName();
+    /** What RT does where no hit is assigned to it: "the armed hit at the
+     *  show's place (default)". */
+    static QString padRtDefaultText();
+    /** Whether any hit is assigned to RT (at any place). */
+    bool hasPadRtBindings() const { return isBound(PadUniverse, PadRtChannel); }
+    /** The hits a pull of RT fires now from its assignments, in the
+     *  table's order: of those whose place is live by the hits' own rule
+     *  (Operate's: what runs, never a selection) and whose hit is armed,
+     *  the narrowest place's -- several there take turns. Empty: none is
+     *  live here, so RT fires the armed hit (the default). The one source
+     *  for the pull (PadRun::armedHits()) and every surface naming it.
+     *  None live but one on RT still plays (its place ended): that one, to
+     *  be let go only (@a letGoOnly true), never the default firing. */
+    QList<quint32> padRtHits(bool *letGoOnly = nullptr) const;
+    /** What RT fires now, in words: "Hit ▸ Stab" (assigned and live here;
+     *  "Hit ▸ Stab / Swell" for two taking turns), else "the armed hit". */
+    QString padRtNow() const;
+    /** Whether a press heard on @a universe / @a channel is a game pad's
+     *  RT where the pad runs the show (PadRun::padRunSupported(): not on
+     *  Windows, whose pad buttons stay free for any trigger). A Learn for a
+     *  hit takes it as the pad's RT (PadUniverse, PadRtChannel). */
+    bool isPadRt(quint32 universe, quint32 channel) const;
+    /** Why @a b never fires: it is on a game pad's own control (a show made
+     *  where pad buttons are free, a hand edit), its Run map's here (Q324).
+     *  Empty: it is not. Kept and listed, never armed. */
+    QString padControlReason(const Binding &b) const;
 
     /** The Encoder bank scheme: a MIDI controller's endless encoders
      *  driving the selection in Build (docs/features/encoder-banks.md).
@@ -1238,6 +1287,11 @@ private:
     P1mScreen *m_p1mScreen = nullptr;
     EditLive *m_editLive = nullptr;
     BlackoutKeyGuard *m_blackoutGuard = nullptr;
+    /** Bound controls seen as a game pad's (notePadControls()): sticky, so
+     *  one stays refused after its pad has gone. */
+    QSet<quint64> m_padControls;
+    void notePadControls();
+    void repatchPadControls(quint32 universe);
     QList<Binding> m_bindings;
     /** control -> indexes in m_bindings (several: at different places, or
      *  stepping through at one) */

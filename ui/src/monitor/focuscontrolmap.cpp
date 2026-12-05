@@ -574,7 +574,22 @@ QString FocusControlMap::nameLabel(int role) const
         n = controlName(role);
     if (PadNames::isPlayStation(m_family) && (role == R::A || role == R::B || role == R::X || role == R::Y))
         n += QStringLiteral(" ") + PadNames::name(GamepadRole::Role(role), m_family, PadNames::Glyph);
-    return n;
+    // What it does now (RT's hit, Q439), kept short: a long hit name never pushes the pad off.
+    QString note = m_notes.value(role);
+    if (note.size() > 28)
+        note = note.left(27) + QString(QChar(0x2026));
+    return note.isEmpty() ? n : tr("%1 \u00b7 %2").arg(n, note);
+}
+
+void FocusControlMap::setRoleNote(int role, const QString &note)
+{
+    if (m_notes.value(role) == note)
+        return;
+    if (note.isEmpty())
+        m_notes.remove(role);
+    else
+        m_notes.insert(role, note);
+    update();
 }
 
 QString FocusControlMap::stateText(int role) const

@@ -5273,10 +5273,8 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         setCueRow(m_cueSubCues, !list.looks && !sub);
         if (list.looks)
         {
-            const QStringList fired = lookFiredBy(cue.id);
-            m_lookFiredBy->setText((fired.isEmpty() ? tr("no VC button yet") : fired.join(QStringLiteral(", ")).toHtmlEscaped())
-                                   + QStringLiteral(" · <a href=\"vcpage\">%1</a>").arg(tr("Make VC Page"))
-                                   + QStringLiteral(" · <a href=\"folder\">%1</a>").arg(tr("Move to folder…")));
+            m_lookFiredBy->setProperty("hitId", cue.id);
+            setLookFiredByText(cue.id);
             m_lookFiredBy->setToolTip(tr("A hit plays from a VC button like any function: Toggle or Flash. "
                                          "Over a running cue list it mixes as any function does -- the "
                                          "highest intensity wins, the last started sets the rest."));
@@ -13025,12 +13023,29 @@ bool ShowTreeView::dropLooksOnFolder(const QList<quint32> &lookIds, quint32 list
     return m_st->setLookFolder(lookIds, folder);
 }
 
+void ShowTreeView::setLookFiredByText(quint32 lookId)
+{
+    if (m_lookFiredBy == nullptr)
+        return;
+    const QStringList fired = lookFiredBy(lookId);
+    m_lookFiredBy->setText((fired.isEmpty() ? tr("no VC button yet") : fired.join(QStringLiteral(", ")).toHtmlEscaped())
+                           + QStringLiteral(" · <a href=\"vcpage\">%1</a>").arg(tr("Make VC Page"))
+                           + QStringLiteral(" · <a href=\"folder\">%1</a>").arg(tr("Move to folder…")));
+}
+
 QStringList ShowTreeView::lookFiredBy(quint32 lookId) const
 {
     QStringList out;
     for (const VCButton *b : UsedBy::hitButtons(lookId, m_st->lookFunction(lookId)))
         out << (b->hits().count() > 1 ? tr("VC button “%1” (one of its %2 hits)").arg(b->caption()).arg(b->hits().count())
                                       : tr("VC button “%1”").arg(b->caption()));
+    // Assigned to the game pad's RT (Q439): RT fires it, armed, in its place.
+    if (const ControlMap *cm = m_doc->controlMap())
+        if (const ControlMap::Binding *b = cm->binding(ControlMap::hit(lookId)))
+            if (ControlMap::isPad(*b))
+                out << (b->place.scope == ControlMap::Everywhere
+                            ? ControlMap::padRtName()
+                            : tr("%1 %2").arg(ControlMap::padRtName(), cm->placeName(b->place)));
     return out;
 }
 

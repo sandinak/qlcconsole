@@ -3984,7 +3984,8 @@ bool ProgrammerController::isPadUniverse(quint32 universe) const
 {
     // A game controller's input: a HID profile, a pad kind, or any gamepad role.
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    // No input universe there (a computer key's, the pad's RT trigger's): no lookup, no warning.
+    InputPatch *ip = iom != nullptr && universe < iom->universesCount() ? iom->inputPatch(universe) : nullptr;
     if (ip == nullptr || ip->plugin() == nullptr)
         return false;
     if (!ip->hidProfileName().isEmpty() || !ip->plugin()->inputDeviceKind(ip->input()).isEmpty())
