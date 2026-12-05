@@ -63,6 +63,7 @@
 #include "timelinecues.h"
 #include "functionparent.h"
 #include "show.h"
+#include "cuelistfollow.h"
 #include "groupmasterstrip.h"
 #include "groupmasters.h"
 #include "scene.h"
@@ -76,6 +77,7 @@
 #include "teachinglog.h"
 #include "teachingtips.h"
 #include <QPlainTextEdit>
+#include <QScrollBar>
 #include "qlcpalette.h"
 #include "vccuelist.h"
 #include "vcframe.h"
@@ -2727,6 +2729,73 @@ void CueRunner_Test::theListFollowsTheCueOnStage()
     // The last cue is in the middle with blank space under it.
     QVERIFY(qAbs(last - middle) <= row);
     QVERIFY(tree->itemAt(10, last + row + 2) == nullptr);
+}
+
+
+namespace
+{
+/* A row whose memory the next new row takes back at once (last freed, first
+   reused), as a busy heap does (Windows' did): a pointer kept to a deleted
+   row then names a live row of the rebuilt list. */
+struct ReusedRow : public QTreeWidgetItem
+{
+    using QTreeWidgetItem::QTreeWidgetItem;
+    static QList<void *> &freed()
+    {
+        static QList<void *> list;
+        return list;
+    }
+    static void *operator new(size_t size)
+    {
+        return freed().isEmpty() ? ::operator new(size) : freed().takeLast();
+    }
+    static void operator delete(void *p)
+    {
+        freed().append(p);
+    }
+};
+}
+
+void CueRunner_Test::aRebuiltListForgetsTheRowItFollowed()
+{
+    QTreeWidget tree;
+    tree.setUniformRowHeights(true);
+    CueListFollow *follow = new CueListFollow(&tree);     // the tree's child
+    auto fill = [&tree]() {
+        for (int i = 0; i < 60; ++i)
+            new ReusedRow(&tree, QStringList(QStringLiteral("Cue %1").arg(i + 1)));
+    };
+    fill();
+    tree.resize(300, 200);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    follow->follow(tree.topLevelItem(40));
+    QApplication::processEvents();
+    QVERIFY(tree.verticalScrollBar()->value() > 0);
+
+    /* The list is rebuilt the way the Run tab and the VC cue list do it
+       (clear(), new rows), and the view changes size before the next
+       follow(): its queued re-centre must not go to the deleted row (on the
+       old code: a read of freed memory; here, the new row at its address). */
+    tree.clear();
+    fill();
+    tree.verticalScrollBar()->setValue(0);
+    tree.resize(300, 240);
+    QApplication::processEvents();
+    QApplication::processEvents();
+    QCOMPARE(tree.verticalScrollBar()->value(), 0);
+
+    // Followed again, it follows the new row.
+    follow->follow(tree.topLevelItem(40));
+    QApplication::processEvents();
+    QVERIFY(tree.verticalScrollBar()->value() > 0);
+    const QRect r = tree.visualItemRect(tree.topLevelItem(40));
+    QVERIFY(r.top() >= 0 && r.bottom() < tree.viewport()->height());
+
+    tree.clear();
+    for (void *p : ReusedRow::freed())
+        ::operator delete(p);
+    ReusedRow::freed().clear();
 }
 
 QTEST_MAIN(CueRunner_Test)

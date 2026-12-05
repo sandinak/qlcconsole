@@ -102,6 +102,43 @@ protected:
         p.drawRoundedRect(QRectF(rect()), 4, 4);
     }
 };
+
+/* The effect's settings column: it scrolls down, never sideways, so it asks
+   for the width its rows need (with room for the scroll bar) instead of
+   letting a splitter squeeze it under that and cut the rows' right ends --
+   the value boxes, on Windows' fonts (CI, 2026-12-05). The page stack
+   ignores its pages' minimums, so LookEditor::fitPageWidth() passes this
+   one on; onRowsChanged tells it when the rows were rebuilt. */
+class EffectDetailsScroll final : public QScrollArea
+{
+public:
+    explicit EffectDetailsScroll(QWidget *parent) : QScrollArea(parent) {}
+
+    std::function<void()> onRowsChanged;
+
+    QSize minimumSizeHint() const override
+    {
+        QSize s = QScrollArea::minimumSizeHint();
+        if (widget() != nullptr)
+            s.setWidth(qMax(s.width(), widget()->minimumSizeHint().width()
+                                       + style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, this)
+                                       + 2 * frameWidth()));
+        return s;
+    }
+
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        // Its rows were rebuilt: so may the width they need.
+        if (o == widget() && e->type() == QEvent::LayoutRequest)
+        {
+            updateGeometry();
+            if (onRowsChanged)
+                onRowsChanged();
+        }
+        return QScrollArea::eventFilter(o, e);
+    }
+};
 }
 
 #include "monitorproperties.h"
@@ -1067,7 +1104,11 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     if (m_doc->paletteOps() != nullptr)
         connect(m_doc->paletteOps(), &PaletteOps::changed, this, [this]() { refreshColourSwatches(); });
 
-    QScrollArea *detailScroll = new QScrollArea(effectPage);
+    EffectDetailsScroll *detailScroll = new EffectDetailsScroll(effectPage);
+    detailScroll->onRowsChanged = [this]() {
+        if (m_stack != nullptr && m_stack->currentIndex() == m_pageEffect)
+            fitPageWidth();
+    };
     detailScroll->setObjectName(QStringLiteral("effectDetails"));
     detailScroll->setWidgetResizable(true);
     detailScroll->setFrameShape(QFrame::NoFrame);
@@ -2779,7 +2820,7 @@ void LookEditor::fitPageWidth()
     if (i == m_pageFormation && m_formationEditor != nullptr)
         w = qMax(200, m_formationEditor->minimumSizeHint().width()
                       + style()->pixelMetric(QStyle::PM_ScrollBarExtent));
-    else if (i == m_pageAim || i == m_pagePanTilt)
+    else if (i == m_pageAim || i == m_pagePanTilt || i == m_pageEffect)
         if (QWidget *page = m_stack->currentWidget())
             w = qMax(200, page->minimumSizeHint().width());
     m_stack->setMinimumWidth(w);
