@@ -2174,6 +2174,60 @@ void ControlMapUi_Test::aKeptTriggersControlIsTaken()
     d.reject();
 }
 
+/* Songs off (ShowTree::songPlaces()): a file's song trigger is kept with its
+   control. A show trigger the file has on that control at another place
+   shared it (Q296), so Collisions lists nothing; Learn there is refused and
+   says song places come in a later build (not "a newer version"), and the
+   Control Map table says the same. */
+void ControlMapUi_Test::aKeptSongTriggerKeepsItsControlWithoutACollision()
+{
+    if (ShowTree::songPlaces())
+        QSKIP("song places are on in this build");
+    QList<quint32> cues;
+    const quint32 list = placesShow(m_doc, &cues);
+    Scene *wash = scene("Wash");
+    Scene *stab = scene("Stab");
+    Scene *cool = scene("Cool");
+    ControlMap *cm = m_doc->controlMap();
+    const QByteArray xml = QString("<ControlMap>"
+                                   "<Trigger Key=\"F9\" Target=\"Function\" ID=\"%1\" Scope=\"List\" ScopeOf=\"%3\"/>"
+                                   "<Trigger Key=\"F9\" Target=\"Function\" ID=\"%2\" Scope=\"Section\" "
+                                   "ScopeOf=\"%3\" ScopeKey=\"1\"/></ControlMap>")
+                               .arg(wash->id()).arg(stab->id()).arg(list).toUtf8();
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(cm->loadXML(r));
+    QCOMPARE(cm->count(), 1);
+    QCOMPARE(cm->keptTriggers().count(), 1);
+    QVERIFY(cm->keptTriggers().first().song);
+    const quint32 f9 = ControlMap::keyChannel(Qt::Key_F9, Qt::NoModifier);
+    const QList<ControlOwners::Owner> owners = ControlOwners::owners(m_doc, ControlMap::KeyboardUniverse, f9);
+    QCOMPARE(owners.count(), 2);
+    // Shared as it was learned: not a collision.
+    for (const ControlOwners::Collision &c : ControlOwners::collisions(m_doc))
+        QVERIFY2(!(c.universe == ControlMap::KeyboardUniverse && c.channel == f9),
+                 qPrintable(ControlOwners::collisionText(m_doc, c)));
+    // Learn on it: refused, said as a later build's song place.
+    ControlLearnDialog d(m_doc, ControlMap::function(cool->id()));
+    d.show();
+    QVERIFY(d.learnKey(Qt::Key_F9, Qt::NoModifier));
+    ControlCollisionBox *box = d.findChild<ControlCollisionBox *>();
+    QVERIFY2(box->isRefusing() && box->text().contains("song places come in a later build")
+             && !box->text().contains("newer version"), qPrintable(box->text()));
+    QVERIFY(!box->moveButton()->isVisibleTo(&d));
+    QVERIFY(!d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->isEnabled());
+    d.reject();
+    QVERIFY(cm->binding(ControlMap::function(cool->id())) == nullptr);
+    // The table: the same words, row, tooltip and lamp.
+    ControlMapPanel panel(m_doc);
+    QTableWidget *t = panel.table();
+    QCOMPARE(t->rowCount(), 2);
+    QTableWidgetItem *what = t->item(1, 1);
+    QVERIFY2(what->text().contains("later build") && !what->text().contains("newer version"), qPrintable(what->text()));
+    QVERIFY2(what->toolTip().contains("later build") && !what->toolTip().contains("newer version"),
+             qPrintable(what->toolTip()));
+}
+
 /* Two triggers step through one control at one place (Step Through Them).
    Opening one's dialog again and changing only its mode is not "another job
    on the control": OK is accepted, the sibling stays, they still step. */

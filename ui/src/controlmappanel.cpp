@@ -280,8 +280,11 @@ void ControlMapPanel::refresh()
         const QString what = kt.why.isEmpty() ? tr("%1 · from a newer version: kept, not used here").arg(kt.target)
                                               : tr("%1 · %2").arg(kt.target, kt.why);
         QTableWidgetItem *t = new QTableWidgetItem(what);
-        t->setToolTip(tr("A trigger a newer version of qlcconsole wrote (%1). This version can't run it: it is "
-                         "kept and saved with the show, so the newer version still has it.").arg(kt.target));
+        t->setToolTip(kt.song
+                          ? tr("A song's trigger (%1). Song places come in a later build: it is kept and saved "
+                               "with the show, never fired here.").arg(kt.target)
+                          : tr("A trigger a newer version of qlcconsole wrote (%1). This version can't run it: it "
+                               "is kept and saved with the show, so the newer version still has it.").arg(kt.target));
         t->setForeground(Qt::gray);
         m_table->setItem(r, TargetCol, t);
         for (int col : { int(PlaceCol), int(ModeCol) })
@@ -290,7 +293,8 @@ void ControlMapPanel::refresh()
             none->setForeground(Qt::gray);
             m_table->setItem(r, col, none);
         }
-        m_table->setItem(r, LampCol, new QTableWidgetItem(tr("Dark (from a newer version)")));
+        m_table->setItem(r, LampCol, new QTableWidgetItem(kt.song ? tr("Dark (song places come in a later build)")
+                                                                  : tr("Dark (from a newer version)")));
     }
     refreshStop();
     refreshLamps();

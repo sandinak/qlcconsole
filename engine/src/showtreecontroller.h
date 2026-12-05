@@ -392,8 +392,9 @@ public:
     /** A deep copy of production @a productionId (every list, its Looks
      *  section and hits, running order, script, numbering), "<name> (copy)",
      *  not current. One undo step; its id, or invalid. Used for both
-     *  Duplicate and Paste. */
-    quint32 pasteProduction(quint32 productionId);
+     *  Duplicate and Paste. Songs off (songPlaces()): a song's hit is copied
+     *  as a hit of its list, counted in @a songHits. */
+    quint32 pasteProduction(quint32 productionId, int *songHits = nullptr);
     /** A copy of reusable cue @a reusableId in the library, "<name> (copy)"
      *  (its layers' own reusables stay shared). One undo step. Duplicate and
      *  Paste both. */
@@ -890,15 +891,19 @@ public:
      *  given), put in number order. Invalid when the number is taken. */
     quint32 addCueNumbered(quint32 listId, const QString &number, const QString &name);
     /** A copy of cue @a cueId after it (its own layers, looks, mode,
-     *  includes and timing; never the base), numbered per D23. */
-    quint32 duplicateCue(quint32 cueId);
+     *  includes and timing; never the base), numbered per D23. Songs off
+     *  (songPlaces()): a song's hit is copied as a hit of its list, and
+     *  @a songHit says so. */
+    quint32 duplicateCue(quint32 cueId, bool *songHit = nullptr);
     /** Paste copies of cues @a cueIds (any list, in the order given) as a
      *  run right after cue @a afterCueId, each numbered per D23 after the
      *  one before (never renumbering others): their own layers (the same
      *  targets, so they track as any cue's own), looks, mode, timing, note,
      *  name and overlap; includes only within the same list; never the
-     *  base flag. One undo step. The new cue ids (empty: nothing pasted). */
-    QList<quint32> pasteCues(const QList<quint32> &cueIds, quint32 afterCueId);
+     *  base flag. One undo step. The new cue ids (empty: nothing pasted).
+     *  Songs off (songPlaces()): a song's hit is pasted as a hit of its
+     *  list, counted in @a songHits. */
+    QList<quint32> pasteCues(const QList<quint32> &cueIds, quint32 afterCueId, int *songHits = nullptr);
     /** Paste copies of layers (cue, layer pairs) into cue @a toCueId: one
      *  undo step. A layer on a target the cue already has sets its looks
      *  there instead (one layer per target). A child keeps its parent when
@@ -1223,6 +1228,9 @@ public:
     /** Where hit @a hitId lives, as a sentence ends: "in cue 2.3 Chorus",
      *  "in cue list Main", "in DanceHysteria", "everywhere". */
     QString hitPlace(quint32 hitId) const;
+    /** Said once after a paste or a duplicate turned @a count song hits
+     *  into hits of their cue list (songPlaces() off); empty for none. */
+    static QString songHitsAsListNote(int count);
     /** Whether the place is live now (as above); Section: song @a songKey
      *  of list @a placeId (isSongLive()). */
     bool isHitPlaceLive(ShowTree::HitScope scope, quint32 placeId, const QString &songKey = QString()) const;

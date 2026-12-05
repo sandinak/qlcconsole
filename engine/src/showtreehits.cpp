@@ -209,7 +209,12 @@ bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scop
                                      const QString &songKey)
 {
     if (scope == HitScope::Section && !songPlaces())
-        return false;                   // songs come in a later build
+    {
+        if (why != nullptr)
+            *why = tr("A hit can't live under a song yet: song places come in a later build. Drop it on the "
+                      "song's cue list, a cue or the production.");
+        return false;
+    }
     const quint32 prodId = scope == HitScope::Global ? invalidId() : placeProduction(this, scope, placeId);
     if ((scope != HitScope::Global && prodId == invalidId())
         || (scope == HitScope::Section && !songExists(placeId, songKey)))
@@ -368,6 +373,13 @@ QList<quint32> ShowTreeController::hitsAt(HitScope scope, quint32 placeId, const
                     out << c.id;
     }
     return out;
+}
+
+QString ShowTreeController::songHitsAsListNote(int count)
+{
+    if (count <= 0)
+        return QString();
+    return tr("%n song hit(s) became hit(s) of their cue list: song places come in a later build", "", count);
 }
 
 QString ShowTreeController::hitPlace(quint32 hitId) const

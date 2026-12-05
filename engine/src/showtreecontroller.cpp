@@ -1731,7 +1731,7 @@ quint32 ShowTreeController::addCueNumbered(quint32 listId, const QString &number
     return ok ? id : invalidId();
 }
 
-quint32 ShowTreeController::duplicateCue(quint32 cueId)
+quint32 ShowTreeController::duplicateCue(quint32 cueId, bool *songHit)
 {
     const CueList *have = listOfCue(cueId);
     if (have == nullptr)
@@ -1739,6 +1739,10 @@ quint32 ShowTreeController::duplicateCue(quint32 cueId)
     const int at = have->indexOf(cueId);
     Cue copy = have->cues.at(at);
     copy.id = newId();
+    // Songs off: a song's hit is duplicated as a hit of its list.
+    const bool wasSong = songHitToList(copy);
+    if (songHit != nullptr)
+        *songHit = wasSong;
     copy.collection = invalidId();
     copy.number = numberForInsert(*have, at, takenNumbers(m_productions, *have));
     QHash<quint32, quint32> ids;
@@ -1762,8 +1766,10 @@ quint32 ShowTreeController::duplicateCue(quint32 cueId)
     return ok ? copy.id : invalidId();
 }
 
-QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint32 afterCueId)
+QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint32 afterCueId, int *songHits)
 {
+    if (songHits != nullptr)
+        *songHits = 0;
     const CueList *dest = listOfCue(afterCueId);
     if (dest == nullptr || cueIds.isEmpty())
         return {};
@@ -1782,6 +1788,9 @@ QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint
         copy.collection = invalidId();
         if (from->id != destId)
             copy.includes.clear();          // a cue of another list
+        // Songs off: a song's hit is pasted as a hit of its list.
+        if (songHitToList(copy) && songHits != nullptr)
+            ++*songHits;
         QHash<quint32, quint32> ids;
         for (Layer &l : copy.layers)
         {

@@ -136,6 +136,11 @@ public:
         /** false: it can't give the control up (refusal() says why). */
         bool movable = true;
         QString fixedWhy;
+        /** KeptTrigger: a song's trigger kept with songs off
+         *  (ControlMap::KeptTrigger::song): it shares its control with show
+         *  triggers at other places as it did, so collisions() never lists
+         *  that pair; Learn and Assign still refuse its control. */
+        bool keptSong = false;
         /** The rule that makes it a second job here, said after the refusal
          *  (a GO that is never shadowed, Q423); empty: none. */
         QString rule;

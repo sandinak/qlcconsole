@@ -4543,6 +4543,75 @@ void ControlMap_Test::aSongPlaceInAFileIsKeptUnused()
     delete other;
 }
 
+/* Songs off (ShowTree::songPlaces(), this build): a file's song hit, pasted,
+   duplicated or copied with its production, becomes a hit of its cue list
+   -- no new song place -- and the count is there to say so once. Moving a
+   hit to a song is refused with a reason. The original stays as it came. */
+void ControlMap_Test::aCopiedSongHitIsAListHit()
+{
+    if (ShowTree::songPlaces())
+        QSKIP("song places are on in this build");
+    QList<quint32> cues;
+    quint32 prod = ShowTree::invalidId();
+    const quint32 listId = songList(&cues, &prod);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 hit = st->addHit(ShowTree::HitScope::List, listId, "Stab");
+    QVERIFY(hit != ShowTree::invalidId());
+    // As a later build's file has it: in song 2.
+    ShowTree::Cue c = *st->cue(hit);
+    c.scope = ShowTree::HitScope::Section;
+    c.scopeKey = "2";
+    QVERIFY(st->setCue(c));
+    QString key;
+    QCOMPARE(st->hitScope(hit, nullptr, &key), ShowTree::HitScope::Section);
+    auto isListHit = [st](quint32 id, quint32 list) {
+        quint32 at = ShowTree::invalidId();
+        QString k;
+        return st->hitScope(id, &at, &k) == ShowTree::HitScope::List && at == list && k.isEmpty();
+    };
+
+    // Pasted after itself: a hit of the list, counted once.
+    int songHits = -1;
+    const QList<quint32> pasted = st->pasteCues({ hit }, hit, &songHits);
+    QCOMPARE(pasted.count(), 1);
+    QCOMPARE(songHits, 1);
+    QVERIFY(isListHit(pasted.first(), listId));
+    const QString note = ShowTreeController::songHitsAsListNote(songHits);
+    QVERIFY2(note.contains("later build") && note.contains("cue list"), qPrintable(note));
+    QCOMPARE(st->hitScope(hit, nullptr, &key), ShowTree::HitScope::Section);
+    QCOMPARE(key, QString("2"));
+    // Duplicated: the same.
+    bool songHit = false;
+    const quint32 dup = st->duplicateCue(hit, &songHit);
+    QVERIFY(songHit);
+    QVERIFY(isListHit(dup, listId));
+    // A list hit pasted: nothing to say.
+    songHits = -1;
+    QCOMPARE(st->pasteCues({ dup }, dup, &songHits).count(), 1);
+    QCOMPARE(songHits, 0);
+    QVERIFY(ShowTreeController::songHitsAsListNote(songHits).isEmpty());
+    // Its production duplicated (Paste / Duplicate Production): no song hit in the copy.
+    songHits = -1;
+    const quint32 copy = st->pasteProduction(prod, &songHits);
+    QVERIFY(copy != ShowTree::invalidId());
+    QCOMPARE(songHits, 1);
+    int hits = 0;
+    for (const ShowTree::CueList &l : st->production(copy)->lists)
+        for (const ShowTree::Cue &h : l.cues)
+            if (l.looks)
+            {
+                ++hits;
+                QVERIFY2(h.scope != ShowTree::HitScope::Section, qPrintable(h.name));
+                QVERIFY(h.scopeKey.isEmpty());
+            }
+    QCOMPARE(hits, 4);
+    // Moved to a song: refused, and why.
+    QString why;
+    QVERIFY(!st->setHitScope({ dup }, ShowTree::HitScope::Section, listId, &why, "2"));
+    QVERIFY2(why.contains("later build"), qPrintable(why));
+    QVERIFY(isListHit(dup, listId));
+}
+
 /* A pair stepping through in song 2 (chosen) moves to song 4 as a pair when
    the song is renumbered: each used to see the other in the way, and both
    were left behind. */

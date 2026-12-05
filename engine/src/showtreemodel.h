@@ -432,6 +432,17 @@ namespace ShowTree
         Layer *layer(quint32 id);
         const Layer *layer(quint32 id) const;
     };
+    /** A copy of a song's hit with songs off (songPlaces()): a hit of the
+     *  song's cue list instead, so a paste or a duplicate never makes a new
+     *  song place. True when @a c was one (the caller says so, once). */
+    inline bool songHitToList(Cue &c)
+    {
+        if (songPlaces() || c.scope != HitScope::Section)
+            return false;
+        c.scope = HitScope::List;   // scopeOf is the song's list already
+        c.scopeKey.clear();
+        return true;
+    }
 
     struct QLC_ENGINE_EXPORT CueList
     {

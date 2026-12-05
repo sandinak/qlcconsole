@@ -2326,11 +2326,17 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     else if (w0 == QLatin1String("dup"))
     {
         r.word();
-        const quint32 id = m_st->duplicateCue(ctx.cue);
+        bool songHit = false;
+        const quint32 id = m_st->duplicateCue(ctx.cue, &songHit);
         if (id == invalidId())
             error = tr("Couldn't duplicate.");
         else
+        {
             ctx.cue = id;
+            const QString note = ShowTreeController::songHitsAsListNote(songHit ? 1 : 0);
+            if (!note.isEmpty())
+                res.message = QStringLiteral("%1 — %2").arg(r.src, note);
+        }
     }
     else if (w0 == QLatin1String("copy"))
     {
@@ -2395,11 +2401,17 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             error = tr("A copied list, production or reusable cue is pasted in the tree (⌘V).");
         else if (!clipboard.cues.isEmpty())
         {
-            const QList<quint32> made = m_st->pasteCues(clipboard.cues, ctx.cue);
+            int songHits = 0;
+            const QList<quint32> made = m_st->pasteCues(clipboard.cues, ctx.cue, &songHits);
             if (made.isEmpty())
                 error = tr("Couldn't paste here.");
             else
+            {
                 ctx.cue = made.last();
+                const QString note = ShowTreeController::songHitsAsListNote(songHits);
+                if (!note.isEmpty())
+                    res.message = QStringLiteral("%1 — %2").arg(r.src, note);
+            }
         }
         else
         {

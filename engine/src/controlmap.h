@@ -457,6 +457,11 @@ public:
         /** Why it is kept (empty: a newer version wrote it): "song places
          *  come in a later build" for a song's trigger (songPlaces() off). */
         QString why;
+        /** A song's trigger kept with songs off (songPlaces()): it was at
+         *  its own place, so it shares its control with triggers at other
+         *  places as it did -- never a collision with them -- yet no new
+         *  trigger is learned on its control here. */
+        bool song = false;
     };
     QList<KeptTrigger> keptTriggers() const { return m_kept; }
     /** Drops kept trigger @a index (the table's Remove); false: none. */

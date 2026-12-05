@@ -188,8 +188,12 @@ QList<QPair<quint64, ControlOwners::Owner>> ControlOwners::owned(Doc *doc)
                                    : tr("%1 (%2)").arg(kt.target, kt.why);
         o.where = map;
         o.movable = false;
-        o.fixedWhy = tr("That control has a trigger from a newer version of qlcconsole: it is kept for that "
-                        "version. Remove it in the Control Map table first, or pick another control.");
+        o.keptSong = kt.song;
+        o.fixedWhy = kt.song
+                ? tr("That control has a song's trigger: song places come in a later build, so it is kept for "
+                     "that build. Remove it in the Control Map table first, or pick another control.")
+                : tr("That control has a trigger from a newer version of qlcconsole: it is kept for that "
+                     "version. Remove it in the Control Map table first, or pick another control.");
         o.fix = tr("Control Map table ▸ Remove");
         out << qMakePair(controlKey(kt.universe, kt.channel), o);
     }
@@ -1070,6 +1074,21 @@ QList<ControlOwners::Owner> ControlOwners::listenersOf(Doc *doc, const QList<Job
     return out;
 }
 
+namespace
+{
+
+/** A song's trigger kept with songs off and a show trigger: they share the
+ *  control (each at its own place), as they did when both were learned. */
+bool keptSongShares(const ControlOwners::Owner &a, const ControlOwners::Owner &b)
+{
+    auto shares = [](const ControlOwners::Owner &kept, const ControlOwners::Owner &other) {
+        return kept.kind == ControlOwners::KeptTrigger && kept.keptSong && other.kind == ControlOwners::Trigger;
+    };
+    return shares(a, b) || shares(b, a);
+}
+
+} // namespace
+
 QList<ControlOwners::Collision> ControlOwners::collisions(Doc *doc)
 {
     QMap<quint64, QList<Owner>> byControl;
@@ -1091,9 +1110,13 @@ QList<ControlOwners::Collision> ControlOwners::collisions(Doc *doc)
             bool clash = false;
             // Two triggers at one place stay only by Step Through Them
             // (Q303; Learn refuses them otherwise): chosen, not two jobs.
+            /* A song's trigger kept with songs off shares its control with
+               the show's triggers at other places, as it did when it was
+               learned: not two jobs (Learn and Assign still refuse it). */
             for (int b = 0; b < list.count() && !clash; ++b)
                 clash = a != b && collides(list.at(a), list.at(b))
-                        && !(list.at(a).kind == Trigger && list.at(b).kind == Trigger);
+                        && !(list.at(a).kind == Trigger && list.at(b).kind == Trigger)
+                        && !keptSongShares(list.at(a), list.at(b));
             if (clash)
                 c.owners << list.at(a);
         }

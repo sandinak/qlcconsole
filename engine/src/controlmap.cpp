@@ -4592,7 +4592,10 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
             kt.channel = b.channel;
             kt.control = okU && okC ? controlName(b.universe, b.channel) : attrs.value(KXMLKey).toString();
             if (songOff)
+            {
+                kt.song = true;
                 kt.why = tr("song places come in a later build: kept, not used here");
+            }
             kt.target = okT && okI ? targetName(b.target)
                         : attrs.hasAttribute(KXMLID) ? tr("%1 %2").arg(attrs.value(KXMLTarget).toString(),
                                                                          attrs.value(KXMLID).toString())

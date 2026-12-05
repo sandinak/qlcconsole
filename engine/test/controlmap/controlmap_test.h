@@ -151,6 +151,7 @@ private slots:
     void aListGoIsNeverShadowed();
     void aTriggerOnABoardKeyIsKeptAndNeverFires();
     void aSongPlaceInAFileIsKeptUnused();
+    void aCopiedSongHitIsAListHit();
     void aSongsSteppingPairMovesTogether();
     void aMergedSongsPairGoesToItsListAsOne();
     void aHeldGoShadowsNothing();

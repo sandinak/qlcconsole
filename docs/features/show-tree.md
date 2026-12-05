@@ -2710,7 +2710,7 @@ called them looks; they open as they were.)
   | It lives | Shown | Armed |
   |---|---|---|
   | under a **cue** (or sub-cue) | a **Hits** row under the cue | while that cue is live |
-  | in a **song** (a section of a list; *a later build*) | in its production's Hits section here | never in this build: a show's song hit is kept as it came, unused |
+  | in a **song** (a section of a list; *a later build*) | in its production's Hits section here | never in this build: a show's song hit is kept as it came, unused; + Hit beside it or a drop onto it means its cue list, and a copy of it (paste, duplicate) is a hit of the list |
   | under a **cue list** | a **Hits** row under the list | while the list runs; with nothing of its production running, while it is the current production's main list |
   | in a **production** | the production's **Hits** section, in its folders | while the production is current (or none is) |
   | at the **top** | **Hits** marked *everywhere*, at the bottom of the tree | always |

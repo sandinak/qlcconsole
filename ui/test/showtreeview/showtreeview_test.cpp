@@ -5964,6 +5964,65 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     QCOMPARE(rowOf(view.tree(), strobe)->parent(), rowOf(view.tree(), st->looksSection(prod)));
 }
 
+/* Songs off (ShowTree::songPlaces()): a song hit a file has stands for its
+   cue list here. + Hit beside it makes a hit of that list; a hit dragged
+   onto it moves to that list, and the hint says so; a copy of it is a hit
+   of the list, said once; a move that can't be made always says why. */
+void ShowTreeView_Test::aSongHitStandsForItsList()
+{
+    if (ShowTree::songPlaces())
+        QSKIP("song places are on in this build");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("DanceHysteria");
+    const quint32 list = st->addCueList(prod, "Full Show");
+    st->addCue(list, -1, "One");
+    const quint32 song = st->addHit(HitScope::List, list, "Song stab");
+    QVERIFY(song != invalidId());
+    // As a later build's file has it: in song 1.
+    Cue c = *st->cue(song);
+    c.scope = HitScope::Section;
+    c.scopeKey = "1";
+    QVERIFY(st->setCue(c));
+    const quint32 wash = st->addHit(HitScope::Production, prod, "Wash");
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QLabel *hintLine = view.findChild<QLabel *>("stDropHint");
+    QVERIFY(hintLine != nullptr);
+
+    // + Hit with the song hit selected: a hit of its list (not nothing).
+    QVERIFY(view.selectNode(song));
+    const quint32 made = view.newHit();
+    QVERIFY(made != invalidId());
+    quint32 at = invalidId();
+    QCOMPARE(st->hitScope(made, &at), HitScope::List);
+    QCOMPARE(at, list);
+
+    // Dragged onto it: its list, said as the list.
+    QString hint;
+    QVERIFY(view.dropHitsAt({ wash }, rowOf(view.tree(), song), false, false, &hint));
+    QVERIFY2(hint.contains("while cue list Full Show runs") && !hint.contains("song"), qPrintable(hint));
+    QVERIFY(view.dropHitsAt({ wash }, rowOf(view.tree(), song), false, true, &hint));
+    QCOMPARE(st->hitScope(wash, &at), HitScope::List);
+    QCOMPARE(at, list);
+    QCOMPARE(st->hitScope(song), HitScope::Section);       // it stays as it came
+
+    // A move to a song: refused, with a reason.
+    QString why;
+    QVERIFY(!st->setHitScope({ wash }, HitScope::Section, list, &why, "1"));
+    QVERIFY2(!why.isEmpty() && why.contains("later build"), qPrintable(why));
+
+    // Duplicated (⌘D): a hit of its list, said once on the hint line.
+    QVERIFY(view.selectNode(song));
+    const int before = st->hitsAt(HitScope::List, list).count();
+    QVERIFY(view.duplicateSelection());
+    QCOMPARE(st->hitsAt(HitScope::List, list).count(), before + 1);
+    QVERIFY2(hintLine->text().contains("later build") && hintLine->text().contains("cue list"),
+             qPrintable(hintLine->text()));
+}
+
 void ShowTreeView_Test::looksSectionInTheTree()
 {
     FixtureGroup *towers = group("Towers", 0, 2);

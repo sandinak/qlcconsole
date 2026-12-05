@@ -158,6 +158,7 @@ private slots:
     void paletteStepsAreOneUndoStepAndSharedWithProgramming();
     void looksSectionInTheTree();
     void hitsLiveUnderTheirPlace();
+    void aSongHitStandsForItsList();
     void makeVcPageAndAdoptAsLook();
     void makeVcPageUpdatesItsFrame();
     void looksAreOneUndoStepAndTyped();
