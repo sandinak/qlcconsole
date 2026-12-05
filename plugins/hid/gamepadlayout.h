@@ -19,6 +19,7 @@
 #define GAMEPADLAYOUT_H
 
 #include <QString>
+#include <QStringList>
 #include <QtGlobal>
 
 /**
@@ -244,6 +245,26 @@ namespace GamepadLayout
     /** A HID element as a person can read it: "Button 4", "Rz", "Brake",
      *  "Hat switch", "Consumer 0x224 (AC Back)", "Page 0xff00 usage 0x20". */
     QString elementName(quint32 usagePage, quint32 usage);
+
+    /**
+     * A button the layout has no place for, as the Controller test lists
+     * it, so a press of it is never dropped: a DualSense Edge's back
+     * paddles, an Xbox Elite's paddles, any button a pad adds.
+     * @p aliases: the names Apple's GameController framework gives the
+     * element (GCControllerElement.aliases: "Back Left Button 0", "Left
+     * Paddle", "Paddle 3"...); @p frameworkName: its localizedName, may be
+     * empty; @p number: the button's number for one with no known name
+     * (from 1); @p xbox: an Xbox pad (its paddles are P1-P4).
+     *
+     * "M1 (left paddle)" and "M2 (right paddle)" for the two back paddles
+     * (a DualSense Edge's, or a clone's that sends them), "P1".."P4" for an
+     * Elite's, else "Button N" -- with the framework's own name after it,
+     * "Button 17 (Fn Button)", when it gives one. The Controller test
+     * draws M1 and M2 on the picture once the pad sends one (it matches
+     * these words).
+     */
+    QString extraButtonName(const QStringList &aliases, const QString &frameworkName,
+                            int number, bool xbox);
 }
 
 #endif

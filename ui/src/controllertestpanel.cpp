@@ -15,6 +15,7 @@
   limitations under the License.
 */
 
+#include <QRegularExpression>
 #include <QDialogButtonBox>
 #include <QDesktopServices>
 #include <QTreeWidgetItem>
@@ -372,7 +373,7 @@ void ControllerTestPanel::slotInputDiagnostic(quint32 input, const QString &devi
         if (!plugin.isNull() && static_cast<QObject *>(plugin.data()) == sender())
         {
             addInput(plugin.data(), input, device, connection, element, raw, channel, value);
-            feedPicture(plugin.data(), input, element, channel, value);
+            feedPicture(plugin.data(), input, element, raw, channel, value);
             feedCheck(plugin.data(), input, channel, value);
             return;
         }
@@ -989,6 +990,7 @@ void ControllerTestPanel::pick(int index)
     m_shown = index >= 0 && index < m_picker.size() ? m_picker.at(index) : Controller();
     loadControls();
     m_picture->clearInput();
+    m_picture->setPaddles(false);       // drawn once this pad sends one
     m_picture->setPrompted(GamepadRole::None);
     resetPicture();
 }
@@ -1010,8 +1012,12 @@ void ControllerTestPanel::loadControls()
             if (role != GamepadRole::None && !controls.contains(role))
                 controls.insert(role, name);
         }
+        /* Its own layout by what it is: Sony's IDs (the plugin's kind),
+           else its name or the GameController framework's product
+           category in how it is read ("... (DualSense)"). */
         const QString kind = m_shown.plugin->inputDeviceKind(m_shown.input);
-        family = kind.isEmpty() ? PadNames::guess(QString(), m_shown.name, controls)
+        family = kind.isEmpty() ? PadNames::guess(QString(), m_shown.name + QLatin1Char(' ') + m_shown.info,
+                                                  controls)
                                 : PadNames::familyFrom(kind);
     }
     m_picture->setControls(controls);
@@ -1055,11 +1061,30 @@ void ControllerTestPanel::resetPicture()
 }
 
 void ControllerTestPanel::feedPicture(QLCIOPlugin *plugin, quint32 input, const QString &element,
-                                       int channel, int value)
+                                       int raw, int channel, int value)
 {
     if (m_shown.plugin.isNull() || plugin != m_shown.plugin.data() || input != m_shown.input)
         return;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    /* A back paddle (GamepadLayout::extraButtonName(): "M1 (left
+       paddle)"), sent: the picture draws the paddles from now on. A pad
+       that never sends one never shows them. */
+    static const QRegularExpression paddle(QStringLiteral("\\bM([12]) \\((left|right) paddle\\)"));
+    const QRegularExpressionMatch pm = paddle.match(element);
+    if (channel < 0 && pm.hasMatch())
+    {
+        const bool right = pm.captured(1) == QLatin1String("2");
+        m_picture->setPaddles(true);
+        m_picture->setControlValue(right ? FocusControlMap::RightPaddle : FocusControlMap::LeftPaddle,
+                                   raw > 0 ? 1.0f : 0.0f);
+        if (raw > 0)
+        {
+            m_lastReadAt = now;
+            m_lastRead->setText(tr("Last read: %1 \342\206\222 %2")
+                                .arg(element, right ? tr("M2 (right paddle)") : tr("M1 (left paddle)")));
+        }
+        return;
+    }
     if (channel < 0 || value < 0)
     {
         /* Not in the layout: said, unless a control was read just now (a

@@ -58,6 +58,10 @@ private slots:
      *  GCSyntheticDevice) is not listed: it fed the same presses in its
      *  own order, so its D-pad Up was A (dink, an Xbox Series pad). */
     void macOSCopyOfAPadIsNoPad();
+    /** A button the layout has no place for is listed, never dropped: a
+     *  DualSense Edge's back paddles as M1 / M2, an Elite's as P1-P4,
+     *  anything else as "Button N". */
+    void extraButtonsAreNamedNotDropped();
     /** A touchpad finger as the framework reports it: a lift is exactly
      *  (0, 0) and keeps its place; the middle's neighbours are touches. */
     void touchpadFingers();

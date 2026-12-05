@@ -159,8 +159,10 @@ private:
     void pick(int index);
     /** The shown controller's controls (by role) and family, on the picture. */
     void loadControls();
+    /** @p raw: as the element sent it (a button not in the layout, such as
+     *  a back paddle, has no channel value: pressed is raw > 0). */
     void feedPicture(QLCIOPlugin *plugin, quint32 input, const QString &element,
-                     int channel, int value);
+                     int raw, int channel, int value);
     /** Reset Marks: no control has answered yet. */
     void resetPicture();
     void beginCheck(int controllerIndex);
