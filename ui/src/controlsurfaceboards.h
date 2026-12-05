@@ -222,6 +222,7 @@ private:
     QPointer<QWidget> m_test;               ///< a ControllerTestPanel (QPointer of the whole type only in the .cpp)
     QString m_testKey;                      ///< the row it tests (keyOf() in the .cpp)
     bool m_queued = false;
+    bool m_syncing = false;                 ///< the list and the overview are being matched
 };
 
 /** @} */

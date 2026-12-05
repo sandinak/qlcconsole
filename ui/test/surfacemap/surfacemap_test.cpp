@@ -3892,6 +3892,10 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
             {
                 w->boards()->list()->setCurrentRow(row);
                 QCoreApplication::processEvents();
+                // The list, the overview and the page agree on the board picked.
+                QCOMPARE(w->boards()->currentRow(), row);
+                QCOMPARE(w->boards()->overview()->currentRow(), row);
+                QCOMPARE(w->boards()->list()->selectedItems(), QList<QListWidgetItem *>({ w->boards()->list()->item(row) }));
                 QVERIFY(w->grab().save(QStringLiteral("%1/boards-row%2-%3x%4.png").arg(dir).arg(row).arg(sz.width()).arg(sz.height())));
             }
             w->close();
@@ -3934,6 +3938,17 @@ void SurfaceMap_Test::theBoardsTabPicksABoardAndShowsItsMap()
     QVERIFY(maps->isBoardShown(boards->board(1).universe));
     QVERIFY(!maps->isBoardShown(boards->board(0).universe));
     QVERIFY(boards->layoutBox(1)->isVisibleTo(boards));
+    // What's configured follows the list, and a line picks its board: the list, the page and the map agree.
+    QCOMPARE(boards->overview()->currentRow(), 1);
+    QCOMPARE(boards->list()->selectedItems(), QList<QListWidgetItem *>({ boards->list()->item(1) }));
+    boards->overview()->setCurrentCell(0, ControlSurfaceBoards::OverviewPatch);
+    QCOMPARE(boards->currentRow(), 0);
+    QCOMPARE(boards->list()->selectedItems(), QList<QListWidgetItem *>({ boards->list()->item(0) }));
+    QCOMPARE(maps->onlyUniverse(), boards->board(0).universe);
+    QVERIFY(boards->layoutBox(0)->isVisibleTo(boards));
+    boards->list()->setCurrentRow(1);
+    QCOMPARE(boards->overview()->currentRow(), 1);
+    QCOMPARE(maps->onlyUniverse(), boards->board(1).universe);
     // The footer chip's board button, the "Set up <board>?" window and Show Review all use openBoard().
     QCOMPARE(ControlSurfacesWindow::openBoard(m_doc, nullptr, boards->board(0).universe), w);
     QCOMPARE(boards->currentRow(), 0);

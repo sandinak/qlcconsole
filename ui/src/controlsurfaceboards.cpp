@@ -420,9 +420,13 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     outer->addWidget(m_overviewBox);
     // Its columns share the width: a line wraps, and its row grows to fit.
     connect(m_overview->horizontalHeader(), &QHeaderView::sectionResized, this, [this]() { fitOverview(); });
+    // A line picks its board (the list follows; the list's pick never comes back here).
     connect(m_overview, &QTableWidget::currentCellChanged, this, [this](int row, int, int, int) {
-        if (row >= 0 && row < m_list->count() && m_list->currentRow() != row)
-            m_list->setCurrentRow(row);
+        if (m_syncing || row < 0 || row >= m_list->count() || m_list->currentRow() == row)
+            return;
+        m_syncing = true;
+        m_list->setCurrentRow(row);
+        m_syncing = false;
     });
     m_body = new QWidget(this);
     QHBoxLayout *cols = new QHBoxLayout(m_body);
@@ -455,10 +459,11 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     connect(m_list, &QListWidget::currentRowChanged, this, [this](int row) {
         if (row >= 0 && row < m_stack->count())
             m_stack->setCurrentIndex(row);
-        if (row >= 0 && row < m_overview->rowCount() && m_overview->currentRow() != row)
+        if (!m_syncing && row >= 0 && row < m_overview->rowCount() && m_overview->currentRow() != row)
         {
-            const QSignalBlocker block(m_overview);
-            m_overview->selectRow(row);
+            m_syncing = true;
+            m_overview->setCurrentCell(row, OverviewBoard);
+            m_syncing = false;
         }
         announce();
     });
@@ -860,8 +865,9 @@ void ControlSurfaceBoards::refresh()
         QSignalBlocker block(m_list);
         m_list->setCurrentRow(pick);
         m_stack->setCurrentIndex(pick);
-        const QSignalBlocker blockOverview(m_overview);
-        m_overview->selectRow(pick);
+        m_syncing = true;
+        m_overview->setCurrentCell(pick, OverviewBoard);
+        m_syncing = false;
     }
     announce();
 }
