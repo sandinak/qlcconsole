@@ -256,7 +256,7 @@ void StudioWins_Test::theViewsMenuAddsAppliesRenamesAndDeletes()
     mon.toggleStageOverview();
     QVERIFY(mon.m_overviewView != nullptr);
     StructureStudioView *view = mon.m_overviewView;
-    QToolButton *btn = mon.m_overviewDlg->findChild<QToolButton *>(QStringLiteral("rigSavedViews"));
+    QToolButton *btn = mon.m_overviewDlg->findChild<QToolButton *>(QStringLiteral("rigViewMenu"));
     QVERIFY(btn != nullptr);
 
     view->setAngledView(77.0, 33.0);

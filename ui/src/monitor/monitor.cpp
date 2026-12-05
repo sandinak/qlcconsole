@@ -3693,6 +3693,66 @@ StructureStudioView *Monitor::stageOverviewView(bool open)
     return m_overviewView;
 }
 
+/* The Rig Overview's footer is a row of menu buttons, as its Show button is:
+   a labelled combo there ("View: Angled" and the like) cost 150 px each and
+   pushed the bar off a laptop's window. The combo stays as the control's model
+   (hidden, same name, same signals, so everything that sets or reads it works
+   as before); the button carries the short label, its menu lists the
+   choices as exclusive ticked items, and its tooltip says what is chosen. */
+static QToolButton *rigMenuButton(QWidget *footer, const char *name, const QString &label, const QString &tip)
+{
+    QToolButton *b = new QToolButton(footer);
+    b->setObjectName(QString::fromLatin1(name));
+    b->setText(label);
+    b->setPopupMode(QToolButton::InstantPopup);
+    b->setToolTip(tip);
+    b->setMenu(new QMenu(b));
+    return b;
+}
+
+// The combo's items as exclusive ticked actions; choosing one sets the combo.
+static void rigAddComboChoices(QMenu *menu, QComboBox *combo)
+{
+    QActionGroup *group = new QActionGroup(menu);
+    group->setExclusive(true);
+    QPointer<QComboBox> cb(combo);
+    for (int i = 0; i < combo->count(); ++i)
+    {
+        QAction *a = menu->addAction(combo->itemText(i));
+        a->setCheckable(true);
+        a->setActionGroup(group);
+        a->setChecked(i == combo->currentIndex());
+        QObject::connect(a, &QAction::triggered, menu, [cb, i]() {
+            if (cb != nullptr)
+                cb->setCurrentIndex(i);
+        });
+    }
+}
+
+// A combo that now sits behind a menu button: out of the bar, kept as its model.
+static void rigHideModel(QComboBox *combo, QToolButton *btn, const QString &tip,
+                         const std::function<void(QMenu *)> &build,
+                         const std::function<void()> &before = std::function<void()>())
+{
+    combo->hide();
+    QPointer<QComboBox> cb(combo);
+    QMenu *menu = btn->menu();
+    QObject::connect(menu, &QMenu::aboutToShow, menu, [menu, cb, before, build]() {
+        if (cb == nullptr)
+            return;
+        if (before)
+            before();
+        menu->clear();
+        build(menu);
+    });
+    auto say = [btn, cb, tip]() {
+        if (cb != nullptr)
+            btn->setToolTip(tip + QStringLiteral("\n") + QObject::tr("Now: %1").arg(cb->currentText()));
+    };
+    QObject::connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), btn, say);
+    say();
+}
+
 void Monitor::showStageOverview()
 {
     /* A read-only angled look at the whole rig. StructureStudioView already
@@ -3847,9 +3907,6 @@ void Monitor::showStageOverview()
        the show has a follow spot (applyShowFeatures()). */
     m_overviewPlaneCombo = planeCombo;
     planeCombo->setCurrentIndex(planeCombo->findData(int(StructureStudioView::Angled)));
-    planeCombo->setProperty("cycleOnClick", true);   // same as the plot's View
-    planeCombo->installEventFilter(this);
-    planeCombo->setToolTip(tr("Point of view — click to cycle, arrow for the full list"));
     /* Going back from an Operator view puts back the angles and the turn
        it had before. */
     struct Before { bool operatorView = false; double az = 0.0, el = 0.0; int turns = 0; };
@@ -3982,10 +4039,8 @@ void Monitor::showStageOverview()
     ambientCombo->addItem(tr("Dim"),        0.30);
     ambientCombo->addItem(tr("Blackout"),   0.00);
     ambientCombo->setCurrentIndex(1);
-    ambientCombo->setProperty("cycleOnClick", true);
-    ambientCombo->installEventFilter(this);
     ambientCombo->setToolTip(tr("Ambient light in the room, separate from what "
-                                "the rig is emitting — click to cycle"));
+                                "the rig is emitting"));
     connect(ambientCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg,
             [view, ambientCombo](int) {
         view->setAmbient(ambientCombo->currentData().toDouble());
@@ -4049,26 +4104,16 @@ void Monitor::showStageOverview()
         });
     }
     bar->addWidget(showBtn);
-    bar->addWidget(new QLabel(tr("View:"), footer));
-    // As wide as the planes' names need: a long one (Operator plan) is cut in the box, whole in the list.
-    planeCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    planeCombo->setMinimumContentsLength(8);
-    bar->addWidget(planeCombo);
 
-    /* Named cameras (Capture's saved views): the View box's own menu. Saved
-       with the show; the Notes' "Snapshot the view" is the same Camera. */
+    /* View: the point of view, and under it the named cameras (Capture's saved
+       views, saved with the show; the Notes' "Snapshot the view" is the same
+       Camera) -- one button, not a combo and a second button. */
     {
-        QToolButton *camBtn = new QToolButton(footer);
-        camBtn->setObjectName(QStringLiteral("rigSavedViews"));
-        camBtn->setText(tr("Views"));
-        camBtn->setPopupMode(QToolButton::InstantPopup);
-        camBtn->setToolTip(tr("Saved views: keep this point of view under a name "
-                              "(From FOH, Director's seat) and come back to it"));
-        QMenu *camMenu = new QMenu(camBtn);
-        camBtn->setMenu(camMenu);
+        QToolButton *viewBtn = rigMenuButton(footer, "rigViewMenu", tr("View"), QString());
         QPointer<StructureStudioView> cv(view);
-        auto rebuild = [this, camMenu, cv]() {
-            camMenu->clear();
+        auto build = [this, planeCombo, cv](QMenu *camMenu) {
+            rigAddComboChoices(camMenu, planeCombo);
+            camMenu->addSeparator();
             MonitorProperties *props = m_doc->monitorProperties();
             const QList<MonitorProperties::CameraView> views = props->cameraViews();
             for (const MonitorProperties::CameraView &v : views)
@@ -4113,9 +4158,11 @@ void Monitor::showStageOverview()
                 });
             }
         };
-        connect(camMenu, &QMenu::aboutToShow, camMenu, rebuild);
-        rebuild();
-        bar->addWidget(camBtn);
+        // The follow spot's Operator views, as the show is now, when it opens.
+        rigHideModel(planeCombo, viewBtn,
+                     tr("Point of view, and your saved views (From FOH, Director's seat) to come back to"),
+                     build, [this]() { applyShowFeatures(); });
+        bar->addWidget(viewBtn);
     }
 
     /* Layers, from here: show or hide one without the Studio open. The same
@@ -4182,7 +4229,8 @@ void Monitor::showStageOverview()
        was off. */
     const QString toggleStyle =
         "QToolButton { padding: 2px 8px; border: 1px solid #4a4f5a;"
-        " border-radius: 3px; }"
+        " border-radius: 3px; background: palette(button); color: palette(button-text); }"
+        "QToolButton::menu-button { border: none; width: 14px; }"
         "QToolButton:checked { background: #2d6cdf; color: white;"
         " border: 1px solid #5b8ee8; }";
 
@@ -4318,12 +4366,15 @@ void Monitor::showStageOverview()
         view->update();
     });
 
-    bar->addWidget(new QLabel(tr("Room:"), footer));
-    bar->addWidget(ambientCombo);
+    {
+        QToolButton *b = rigMenuButton(footer, "rigRoomMenu", tr("Room"), QString());
+        rigHideModel(ambientCombo, b, ambientCombo->toolTip(),
+                     [ambientCombo](QMenu *m) { rigAddComboChoices(m, ambientCombo); });
+        bar->addWidget(b);
+    }
 
     /* Haze: whether the beams show IN THE AIR. Only the shafts -- where the
        light lands and what it lights do not change with it. */
-    bar->addWidget(new QLabel(tr("Haze:"), footer));
     QComboBox *hazeCombo = new QComboBox(footer);
     hazeCombo->setObjectName(QStringLiteral("rigHaze"));
     hazeCombo->addItem(tr("None"),   0.0);
@@ -4331,12 +4382,15 @@ void Monitor::showStageOverview()
     hazeCombo->addItem(tr("Medium"), 1.0);
     hazeCombo->addItem(tr("Heavy"),  1.8);
     hazeCombo->setCurrentIndex(2);
-    hazeCombo->setProperty("cycleOnClick", true);
-    hazeCombo->installEventFilter(this);
     hazeCombo->setToolTip(tr("How much haze is in the air: how visible the "
                              "beams are between the fixture and where they "
-                             "land — click to cycle"));
-    bar->addWidget(hazeCombo);
+                             "land"));
+    {
+        QToolButton *b = rigMenuButton(footer, "rigHazeMenu", tr("Haze"), QString());
+        rigHideModel(hazeCombo, b, hazeCombo->toolTip(),
+                     [hazeCombo](QMenu *m) { rigAddComboChoices(m, hazeCombo); });
+        bar->addWidget(b);
+    }
     connect(hazeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg,
             [view, hazeCombo](int) {
         view->setHaze(hazeCombo->currentData().toDouble());
@@ -4345,17 +4399,19 @@ void Monitor::showStageOverview()
 
     /* Whose lights are drawn: the room's own rig against ours (the tour
        package), to see what the venue gives against what travels. */
-    bar->addWidget(new QLabel(tr("Owner:"), footer));
     QComboBox *ownerCombo = new QComboBox(footer);
     ownerCombo->setObjectName(QStringLiteral("rigOwner"));
     ownerCombo->addItem(tr("All"),        int(StructureStudioView::OwnerAll));
     ownerCombo->addItem(tr("House only"), int(StructureStudioView::OwnerHouse));
     ownerCombo->addItem(tr("Ours only"),  int(StructureStudioView::OwnerOurs));
-    ownerCombo->setProperty("cycleOnClick", true);
-    ownerCombo->installEventFilter(this);
     ownerCombo->setToolTip(tr("Whose fixtures are drawn: all, only the house rig, or only ours "
-                              "(tour and rental) — click to cycle"));
-    bar->addWidget(ownerCombo);
+                              "(tour and rental)"));
+    {
+        QToolButton *b = rigMenuButton(footer, "rigOwnerMenu", tr("Owner"), QString());
+        rigHideModel(ownerCombo, b, ownerCombo->toolTip(),
+                     [ownerCombo](QMenu *m) { rigAddComboChoices(m, ownerCombo); });
+        bar->addWidget(b);
+    }
     connect(ownerCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg,
             [view, ownerCombo](int) {
         view->setOwnerFilter(StructureStudioView::OwnerFilter(ownerCombo->currentData().toInt()));
@@ -4375,7 +4431,6 @@ void Monitor::showStageOverview()
     qualityCombo->setCurrentIndex(qMax(0, qualityCombo->findData(view->supersample())));
     qualityCombo->setToolTip(tr("Edge smoothing: Fast draws at screen resolution, "
                                 "Sharpest at four times it in each direction"));
-    bar->addWidget(qualityCombo);
     connect(qualityCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg,
             [view, qualityCombo](int) {
         view->setSupersample(qualityCombo->currentData().toInt());
@@ -4402,7 +4457,7 @@ void Monitor::showStageOverview()
                              + QStringLiteral("\n") + tr("Drawing on: %1").arg(view->renderBackendLabel()));
     };
     sayBackend();
-    bar->addWidget(gpuCheck);
+    gpuCheck->hide();
     connect(gpuCheck, &QCheckBox::toggled, &dlg, [view, sayBackend](bool on) {
         view->setGpu(on);
         sayBackend();
@@ -4415,11 +4470,46 @@ void Monitor::showStageOverview()
     rateCombo->setCurrentIndex(qMax(0, rateCombo->findData(view->maxFrameRate())));
     rateCombo->setToolTip(tr("Most live repaints per second. A heavy frame "
                              "still slows the view below this on its own."));
-    bar->addWidget(rateCombo);
     connect(rateCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg,
             [view, rateCombo](int) {
         view->setMaxFrameRate(rateCombo->currentData().toInt());
     });
+    /* Drawing: edge quality, the graphics card and the frame ceiling, one
+       menu (they are set once for a machine, not touched during a show). */
+    {
+        QToolButton *b = rigMenuButton(footer, "rigRenderMenu", tr("Drawing"), QString());
+        const QString tip = tr("How the rig is drawn on this computer: edge smoothing, the graphics "
+                               "card, the most repaints per second");
+        QMenu *rm = b->menu();
+        QPointer<QComboBox> qp(qualityCombo), rp(rateCombo);
+        QPointer<QCheckBox> gp(gpuCheck);
+        connect(rm, &QMenu::aboutToShow, rm, [rm, qp, rp, gp]() {
+            if (qp == nullptr || rp == nullptr || gp == nullptr)
+                return;
+            rm->clear();
+            rm->addSection(tr("Edge smoothing"));
+            rigAddComboChoices(rm, qp);
+            rm->addSection(tr("Graphics card"));
+            QAction *g = rm->addAction(gp->text());
+            g->setCheckable(true);
+            g->setChecked(gp->isChecked());
+            g->setEnabled(gp->isEnabled());
+            g->setToolTip(gp->toolTip());
+            connect(g, &QAction::toggled, rm, [gp](bool on) { if (gp != nullptr) gp->setChecked(on); });
+            rm->addSection(tr("Repaints per second"));
+            rigAddComboChoices(rm, rp);
+        });
+        auto say = [b, tip, qualityCombo, rateCombo]() {
+            b->setToolTip(tip + QStringLiteral("\n")
+                          + tr("Now: %1, %2").arg(qualityCombo->currentText(), rateCombo->currentText()));
+        };
+        connect(qualityCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), b, say);
+        connect(rateCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), b, say);
+        say();
+        qualityCombo->hide();
+        rateCombo->hide();
+        bar->addWidget(b);
+    }
     addSep();
 
     /* Quick focus from here too: the Overview is where you watch the beams

@@ -289,13 +289,13 @@ camera by number (**Around the stage**, **Height of eye**), and the turn
 button rotates the view 90° (a view setting only; nothing moves).
 
 **Its controls are along the foot**, in a footer bar like the Lighting
-Studio plot's: **Show** (with **Target Positions**) and **Plot Layers** on
-the left, then **Live**, **Beams**, **Room**, **Haze**, **Owner**, **Quality**,
-**GPU**, the frame rate, **Quick Focus** and **Fit**, and **View** (Top,
-Front, Back, Side, 45°) on the right, where the plot has its own View. The
-window's title bar moves and closes it as before. Click a box (View,
-Room, Haze, Quality) to step to its next choice; its arrow lists them
-all. **Room** is how much light there is in the house apart from the
+Studio plot's: **Show** (with **Target Positions**), **View** (Top,
+Front, Back, Side, 45°, and your saved views) and **Plot Layers** on
+the left, then **Live**, **Beams**, **Light Map**, **Real Move Speed**,
+**Room**, **Haze**, **Owner**, **Drawing** (edge quality, GPU and the frame
+rate), **Quick Focus** and **Fit**. View, Room, Haze, Owner and Drawing are
+menu buttons like Show: click one and tick a choice; hover to read what is
+chosen now. The window's title bar moves and closes it as before. **Room** is how much light there is in the house apart from the
 rig: **Work light**, **House** (the default), **Dim** or **Blackout**.
 Edges follow it as surfaces do: in a Blackout an unlit deck, bar or box
 is a dim shape with a faint grey edge, not a line drawing. In a Blackout,
@@ -340,9 +340,9 @@ pixels in those cells, and redraw as soon as it is saved. See
 
 **Keeping it quick.** The Rig Overview draws on
 the graphics card (Metal on a Mac, OpenGL elsewhere) when the machine has
-one; its **GPU** box turns that off, back to drawing on the processor —
+one; **Drawing ▸ Graphics card** turns that off, back to drawing on the processor —
 the same picture, slower, for a graphics driver that gets it wrong. The
-choice is remembered. The footer's **Quality** sets how sharply edges are
+choice is remembered. The footer's **Drawing ▸ Edge smoothing** sets how sharply edges are
 drawn: **Fast** draws at screen resolution, **Sharpest** at four times it
 each way (on the graphics card, as many samples a pixel as it offers) —
 on a 200-fixture show roughly 8 ms a frame at Fast against 14 ms at
@@ -353,7 +353,7 @@ still, or a window that is hidden, minimised or covered, costs next to
 nothing; a gobo or prism that is turning keeps it drawing. The floor grid
 is drawn once and reused until the view or the rig's extent changes.
 
-The **GPU** box says what is drawing — **GPU · Metal** (or Vulkan, D3D,
+The **Drawing ▸ Graphics card** item says what is drawing — **GPU · Metal** (or Vulkan, D3D,
 OpenGL) — and its tooltip says "Drawing on: GPU · Metal" or "Drawing on:
 CPU". A running show may use the computer's performance cores, all but
 two of them; in **Operate** the show comes first: the view uses no more
@@ -364,7 +364,8 @@ either mode.
 
 ### Saved views
 
-The Rig Overview's footer has a **Views** button beside the View box. **Add View…**
+The Rig Overview's footer has a **View** button; its menu lists the planes and,
+under them, your saved views. **Add View…**
 keeps where you are looking from -- the plane, the turn, the angle and height of
 the eye, the zoom and the pan -- under a name ("From FOH", "Director's seat").
 Pick a name to go back to it; **Rename View** and **Delete View** are in the same
@@ -2151,7 +2152,7 @@ block it.
 ### Haze
 
 The Rig Overview's footer bar has a **Haze** setting — **None / Light /
-Medium / Heavy** (click to cycle; Medium is the default). It sets how
+Medium / Heavy** (pick one from its menu; Medium is the default). It sets how
 visible beams are *in the air*; where the light lands and what it lights
 don't change with it.
 
