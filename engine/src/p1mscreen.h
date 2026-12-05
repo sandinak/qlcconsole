@@ -111,8 +111,11 @@ public:
 
     /** The board's fourth port among @p ports, given its first port's name:
      *  "iCON P1-M Port 1" -> "iCON P1-M Port 4" (macOS, Linux);
-     *  "P1-M V1.02" -> "MIDIOUT4 (P1-M V1.02)" (Windows). Empty: none. */
-    static QString portFour(const QString &firstPort, const QStringList &ports);
+     *  "P1-M V1.02" -> "MIDIOUT4 (P1-M V1.02)" (Windows). Empty: none.
+     *  Two P1-Ms whose ports share their names: @p nth (0 the first) is
+     *  which of the same-named devices, and its Port 4 is the nth of that
+     *  name; @p index, when given, is its place in @p ports. */
+    static QString portFour(const QString &firstPort, const QStringList &ports, int nth = 0, int *index = nullptr);
 
     /*********************************************************************
      * The writer
@@ -150,6 +153,8 @@ private:
         QList<QByteArray> queue;
         QString port;
         quint64 generation = 0;     //!< which write a paced step belongs to
+        int line = -1;              //!< the plugin line of that port
+        bool begun = false;         //!< its begin went out; an end must follow
     };
 
     void refresh();
@@ -157,6 +162,8 @@ private:
     void startWrite(quint32 universe, const QHash<int, Label> &labels);
     void step(quint32 universe);
     void abandon(quint32 universe, const QString &why);
+    /** iMap's end (0x24) to a write begun and not finished, while its port is there */
+    void sendEnd(quint32 universe);
     /** The P1-M on @p universe is patched and its port is listed; the
      *  plugin line of its Port 4 in @p line (-1: none) */
     bool attached(quint32 universe, int *line = nullptr, QString *portName = nullptr) const;

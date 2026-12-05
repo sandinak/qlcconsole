@@ -313,6 +313,13 @@ public:
     static Target spotterStatus(quint32 spotterId) { return job(SpotterStatusTarget, spotterId); }
     /** Where spotter @a spotterId is in the show's list (-1: not there, removed). */
     int spotterIndex(quint32 spotterId) const;
+    /** A Spotter status job loaded from a show the first H4 builds saved
+     *  (its ID a place in the list, no SpotterId) is marked so until the
+     *  show's spotters are in; resolveSpotterPlaces() makes it their id. */
+    static constexpr quint32 kSpotterPlaceMark = 0x40000000u;
+    /** Every marked Spotter status job given the id of the spotter at its
+     *  place (Doc::loaded; at once when the map is loaded on its own). */
+    void resolveSpotterPlaces();
     /** Fade and stop's default time, seconds. */
     static constexpr quint32 kDefaultFadeStopSeconds = 5;
 

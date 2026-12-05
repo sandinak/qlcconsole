@@ -63,6 +63,11 @@ private slots:
      *  never sends input, a Hazard key is never taken, and a malformed
      *  reply from the board changes nothing. */
     void aStatusPanelIsLampOnlyAndTheWriterIsHarmless();
+    /** A write cut short (the board's patch changed, the app quit) always
+     *  gets iMap's end message; a patch change writes afresh. */
+    void aWriteCutShortIsAlwaysEnded();
+    /** Two P1-Ms whose ports share names: each writes its own Port 4. */
+    void twoP1msEachWriteTheirOwnScreen();
 
 private:
     Doc *m_doc = nullptr;

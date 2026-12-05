@@ -21,6 +21,7 @@
 #include <QXmlStreamWriter>
 #include <QEventLoop>
 #include <QSignalSpy>
+#include <QRegularExpression>
 #include <QBuffer>
 #include <QScopeGuard>
 #include <QtTest>
@@ -4064,6 +4065,43 @@ void ControlMap_Test::aSpotterStatusPressDoesNothing()
     m_doc->setMode(Doc::Design);
 }
 
+
+void ControlMap_Test::aSpotterStatusSavedByTheFirstH4BuildsLoadsOntoItsSpotters()
+{
+    /* Build 5772 (H4 on main, 1393f54b3) saved a status job's ID as the
+       spotter's place in the list. Now: SpotterId is the id, ID the place
+       (so that build still reads it right); a show with ID alone loads by
+       place onto the spotter there. */
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->addSpotter(QStringLiteral("A"));
+    const quint32 b = k->addSpotter(QStringLiteral("B"));
+    const quint32 c = k->addSpotter(QStringLiteral("C"));
+    QVERIFY(b != 1 && c != 2);      // ids are not places: the test tells them apart
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote + 1, ControlMap::spotterStatus(b), ControlMap::StartOnly });
+    cm->setBinding({ 0, kNote + 2, ControlMap::spotterStatus(c), ControlMap::StartOnly });
+    const QByteArray xml = saveShow(m_doc);
+    QVERIFY2(xml.contains(QStringLiteral("SpotterId=\"%1\"").arg(b).toLatin1()), xml.constData());
+    QVERIFY2(xml.contains("ID=\"1\" SpotterId"), xml.constData());     // B's place, for build 5772
+
+    // As build 5772 wrote it: ID only, the place.
+    QString text = QString::fromUtf8(xml);
+    text.remove(QRegularExpression(QStringLiteral(" SpotterId=\"\\d+\"")));
+    QVERIFY(!text.contains(QStringLiteral("SpotterId")));
+    QVERIFY(loadShow(m_doc, text.toUtf8()));
+    cm = m_doc->controlMap();
+    QVERIFY(cm->bindingOn(0, kNote + 1) != nullptr && cm->bindingOn(0, kNote + 2) != nullptr);
+    QCOMPARE(cm->statusSpotterName(*cm->bindingOn(0, kNote + 1)), QStringLiteral("B"));
+    QCOMPARE(cm->statusSpotterName(*cm->bindingOn(0, kNote + 2)), QStringLiteral("C"));
+    QCOMPARE(cm->bindingOn(0, kNote + 1)->target, ControlMap::spotterStatus(m_doc->outputRuleKeeper()->spotterId(QStringLiteral("B"))));
+    // A place past the list is nobody's: gone, never someone else.
+    QVERIFY(text.contains(QStringLiteral("Target=\"SpotterStatus\" ID=\"2\"")));
+    text.replace(QStringLiteral("Target=\"SpotterStatus\" ID=\"2\""), QStringLiteral("Target=\"SpotterStatus\" ID=\"9\""));
+    QVERIFY(loadShow(m_doc, text.toUtf8()));
+    cm = m_doc->controlMap();
+    QVERIFY(!cm->targetExists(cm->bindingOn(0, kNote + 2)->target));
+    QCOMPARE(cm->statusSpotterName(*cm->bindingOn(0, kNote + 1)), QStringLiteral("B"));
+}
 
 void ControlMap_Test::aSpotterStatusPadFollowsItsSpotterNotItsPlace()
 {

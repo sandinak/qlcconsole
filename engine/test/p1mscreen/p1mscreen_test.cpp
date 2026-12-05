@@ -21,6 +21,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QDir>
+#include <QCryptographicHash>
 
 #include "p1mscreen_test.h"
 #include "simmididevice.h"
@@ -184,6 +185,13 @@ void P1mScreen_Test::theWriteIsIMapsWithOnlyTheLabelsChanged()
     }
     QCOMPARE(assigns, 9);
     QCOMPARE(labels, 8);
+    // Pinned: the 21 messages as captured from iMap 1.23 (icon-p1m-labels.ts), so a typo in the table fails.
+    QByteArray all;
+    for (const QByteArray &m : factory)
+        all += m;
+    QCOMPARE(int(all.size()), 3584);
+    QCOMPARE(QString::fromLatin1(QCryptographicHash::hash(all, QCryptographicHash::Sha1).toHex()),
+             QStringLiteral("568ca54300f7cf311db1829b4a47330e4c97d6fd"));
     // iMap's own labels where Logic mode puts them.
     QCOMPARE(P1mScreen::labelAt(factory, 0), L(QStringLiteral(" Track  "), QStringLiteral("        ")));
     QCOMPARE(P1mScreen::labelAt(factory, 17), L(QStringLiteral(" Inputs "), QStringLiteral("        ")));
@@ -337,6 +345,18 @@ void P1mScreen_Test::theSpottersPageIsWrittenOnPort4()
     QCOMPARE(lastLamp(m_stub, kGreen1), 0);
     QCOMPARE(screen.malformed(), 0);
 
+    // After a write every light of the board is sent again (a write may reset them): Blind on F1 too.
+    cm->setBinding({ 0, 182, ControlMap::job(ControlMap::BlindTarget, 0), ControlMap::Toggle });
+    settle(100);
+    auto sentTo = [this](quint32 ch) {
+        int n = 0;
+        for (const auto &f : std::as_const(m_stub->m_feedback))
+            n += f.first == ch;
+        return n;
+    };
+    const int blindBefore = sentTo(182);
+    const int writesBefore = screen.writes();
+
     // iMap's pace: 10 ms a message, at most two writes a second.
     QCOMPARE(int(P1mScreen::GapMs), 10);
     QCOMPARE(int(P1mScreen::MinIntervalMs), 500);
@@ -345,6 +365,8 @@ void P1mScreen_Test::theSpottersPageIsWrittenOnPort4()
     k->setSpotterPhones({});
     QTRY_COMPARE_WITH_TIMEOUT(paced.writes(), 1, 3000);
     QVERIFY2(paced.minGapMs() >= 9, qPrintable(QString::number(paced.minGapMs())));
+    QCOMPARE(screen.writes(), writesBefore);        // the new screen took it
+    QTRY_VERIFY(sentTo(182) > blindBefore);
     QCOMPARE(paced.label(16).second, QStringLiteral("NO PHONE"));
 
     // Every spotter taken off the board: iMap's own labels put back, once.
@@ -503,6 +525,12 @@ void P1mScreen_Test::aStatusPanelIsLampOnlyAndTheWriterIsHarmless()
     QCOMPARE(screen.label(16), SimP1mScreen::Label());      // the kill's panel says nothing of ours
     QCOMPARE(screen.label(17).first, QStringLiteral("Ana"));
     QCOMPARE(m_doc->deskRecord()->binding(DeskRecord::HazardKill).channel, kGreen1);
+    // ... and no Hazard key is learned onto a spotter's panel: a lamp has one source.
+    for (DeskRecord::Role role : { DeskRecord::HazardHold, DeskRecord::HazardArm, DeskRecord::HazardKill })
+    {
+        const QString why = m_doc->deskRecord()->learnRefusal(role, 0, kGreen2);
+        QVERIFY2(why.contains(QStringLiteral("spotter")), qPrintable(why));
+    }
 
     // The writer sends nothing in: no value arrives while it writes.
     QSignalSpy heard(m_doc->inputOutputMap(), &InputOutputMap::inputValueChanged);
@@ -549,6 +577,63 @@ void P1mScreen_Test::aStatusPanelIsLampOnlyAndTheWriterIsHarmless()
     QTRY_COMPARE(screen.label(17), SimP1mScreen::Label(QStringLiteral("Spotter"), QStringLiteral("GONE")));
     QCOMPARE(screen.label(18).first, QStringLiteral("Bo"));
     QCOMPARE(screen.label(P1mScreen::SummaryPosition).second, QStringLiteral("0 of 1"));
+}
+
+void P1mScreen_Test::aWriteCutShortIsAlwaysEnded()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 ana = k->addSpotter(QStringLiteral("Ana"));
+    m_stub->m_lineNames = kP1mPorts;
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), 0, kP1m);
+    SimP1mScreen screen(m_stub, kP1mPorts.last());
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    ControlMap *cm = m_doc->controlMap();
+    QVERIFY(cm->putSpottersOn(0, nullptr));
+    QTRY_COMPARE(screen.writes(), 1);
+
+    // The board's profile set again mid-write: that write is ended, then written afresh.
+    cm->p1mScreen()->setPacing(30, 40);
+    k->setSpotterPhones({ ana });
+    QTRY_VERIFY(screen.midWrite());
+    emit m_doc->inputOutputMap()->profileChanged(0, kP1m);
+    QVERIFY(!screen.midWrite());                    // ended at once, never left open
+    QCOMPARE(screen.writes(), 2);
+    QTRY_COMPARE_WITH_TIMEOUT(screen.writes(), 3, 3000);
+    QCOMPARE(screen.label(16), SimP1mScreen::Label(QStringLiteral("Ana"), QStringLiteral("SAFE")));
+    QCOMPARE(screen.malformed(), 0);
+
+    // The app quits mid-write (the writer goes with the show): the screen is told it is over.
+    k->setSpotterPhones({});
+    QTRY_VERIFY(screen.midWrite());
+    delete cm->p1mScreen();
+    QVERIFY(!screen.midWrite());
+    QCOMPARE(screen.malformed(), 0);
+}
+
+void P1mScreen_Test::twoP1msEachWriteTheirOwnScreen()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->addSpotter(QStringLiteral("Ana"));
+    k->addSpotter(QStringLiteral("Bo"));
+    // Two P1-Ms whose ports have the same names (CoreMIDI lists both).
+    m_stub->m_lineNames = kP1mPorts + kP1mPorts;
+    SimMidiDevice first(m_doc, m_stub, kP1mPorts.first(), 0, kP1m);
+    SimMidiDevice second(m_doc, m_stub, kP1mPorts.first(), 1, kP1m, QString(), 1);
+    SimP1mScreen one(m_stub, kP1mPorts.last());
+    SimP1mScreen two(m_stub, kP1mPorts.last(), 1);
+    QVERIFY2(first.plug(), qPrintable(first.lastError()));
+    QVERIFY2(second.plug(), qPrintable(second.lastError()));
+    QCOMPARE(first.line(), 0);
+    QCOMPARE(second.line(), 4);
+    int at = -1;
+    QCOMPARE(P1mScreen::portFour(kP1mPorts.first(), m_stub->m_lineNames, 1, &at), kP1mPorts.last());
+    QCOMPARE(at, 7);
+    // The spotters on the second only: its screen is written, the first's never.
+    QVERIFY(m_doc->controlMap()->putSpottersOn(1, nullptr));
+    QTRY_COMPARE(two.writes(), 1);
+    QCOMPARE(two.label(16).first, QStringLiteral("Ana"));
+    settle(100);
+    QCOMPARE(one.messages(), 0);
 }
 
 QTEST_MAIN(P1mScreen_Test)

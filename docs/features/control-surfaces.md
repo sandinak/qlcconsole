@@ -1198,6 +1198,14 @@ orange page. When the show's spotters are on the board, qlcconsole makes the
 - A panel's two lines are at most **8 characters** each: a longer name is
   cut (*SR pyrotechnics* shows *SR pyrot*), accents are dropped (*José*
   shows *Jose*). Name spotters so the first eight letters tell them apart.
+- **It puts iMap's Logic mode on the board.** A label write is iMap's whole
+  layout write: it gives every key and panel the job iCON's factory
+  **Logic** mode gives it, with only the green page's words changed. So the
+  P1-M must be in **Logic** mode on **DAW 1** (the mode qlcconsole's map of
+  the board is drawn for); a custom iMap layout on the board is replaced
+  until the board is switched off.
+- **Two P1-Ms** each get their own Spotters page: the labels go to the
+  Port 4 of the same board as the Port 1 that is patched.
 - **When it is written.** On the first spotter put on the board, every time
   the P1-M is plugged in or powered on (it forgets the labels when it is
   switched off), when a show is opened, and whenever a name or a state on
@@ -1210,8 +1218,10 @@ orange page. When the show's spotters are on the board, qlcconsole makes the
 - **When it is not.** With no spotter on the board nothing is written and
   iMap's own labels stay. Taking the last spotter off writes iMap's labels
   back once. A P1-M whose **Port 4** the computer does not list is not
-  written (the lights still work); the Board Log says so if a write stops
-  halfway (the board unplugged).
+  written (the lights still work). A write that stops halfway (the board
+  unplugged, re-patched, or the app quit) is always ended properly while the
+  port is there, so the screen is never left mid-write; the Board Log says
+  so. After every write all the board's lights are sent again.
 - **It only shows.** A Spotters panel does nothing when pressed but put the
   spotter's name and state in the footer: it never holds, arms, fires or
   kills. The writer only sends to the screen; it never sends a key press,
@@ -2446,8 +2456,8 @@ and **LSO**'s phone with their QRs.
 
 ### Spotter status on a board: iCON P1-M
 
-Needs the P1-M alone (no other board), on USB, in iMap's **Logic** DAW layer
-(**DAW 1**), and a phone for each spotter. Needs a show with spotters: in
+Needs the P1-M alone (no other board), on USB, in iCON iMap's **Logic** mode
+on **DAW 1** (the console writes that layout to it with the labels), and a phone for each spotter. Needs a show with spotters: in
 **File ▸ Show Settings ▸ Hazards** add **SL pyro** and **LSO**, give a CO2
 jet (a Burst hazard fired by a cue) to **SL pyro** and a hazer (a Running
 hazard) to **LSO**, tick **Spotters use their phones** and press **Apply**
@@ -2493,7 +2503,18 @@ their QRs.
     pyro**). *Note for the bug report:* whether the whole screen flickers or
     jumps to another page, and whether any panel's colour changes with its
     words (the style byte's colour is not known yet).
-12. Under the map press **Undo** once (both spotter jobs go). *Expect:*
+12. Make the labels change fast: on **SL pyro**'s phone press and lift
+    **HOLD** quickly, again and again, for ten seconds, and meanwhile hold
+    **STOP + RECORD** on the P1-M and move faders 1 and 2. *Expect:* the stop
+    happens at once (the footer says *P1-M: stopped. PLAY releases the
+    stop.*), the faders move their groups with no lag, and the panel ends on
+    the state the phone is in. Press **PLAY** to release the stop.
+13. Press and lift **HOLD** again and, within a second, quit qlcconsole
+    (**⌘Q**). Then press keys and panels on the P1-M. *Expect:* the board
+    answers its keys as normal (no frozen screen); restart qlcconsole and
+    open the show: the panels say the names and states again within two
+    seconds.
+14. Under the map press **Undo** once (both spotter jobs go). *Expect:*
     the green page's panels say iMap's own labels again (*MIDI Tracks*,
     *Inputs*, …). If a label never appears: **▾ ▸ Board Log…**, look for a
     *Screen labels:* line, **Copy** the log and attach it to a bug report.

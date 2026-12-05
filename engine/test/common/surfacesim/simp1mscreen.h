@@ -48,8 +48,9 @@ class SimP1mScreen
 public:
     typedef QPair<QString, QString> Label;
 
-    SimP1mScreen(IOPluginStub *stub, const QString &portName)
-        : m_stub(stub), m_port(portName)
+    /** @p nth: the second of two boards whose ports share names is 1. */
+    SimP1mScreen(IOPluginStub *stub, const QString &portName, int nth = 0)
+        : m_stub(stub), m_port(portName), m_nth(nth)
     {
         m_clock.start();
         std::function<bool(quint32, const QByteArray &)> previous = m_stub->m_onShowControl;
@@ -62,7 +63,14 @@ public:
     ~SimP1mScreen() { m_stub->m_onShowControl = nullptr; }
 
     /** The plugin line its Port 4 is listed on now (-1: not listed) */
-    int line() const { return int(m_stub->m_lineNames.indexOf(m_port)); }
+    int line() const
+    {
+        int seen = 0;
+        for (int i = 0; i < m_stub->m_lineNames.size(); ++i)
+            if (m_stub->m_lineNames.at(i) == m_port && seen++ == m_nth)
+                return i;
+        return -1;
+    }
 
     /** Whole writes shown (begin to end, nothing malformed) */
     int writes() const { return m_writes; }
@@ -167,6 +175,7 @@ private:
 
     IOPluginStub *m_stub;
     QString m_port;
+    int m_nth = 0;
     QElapsedTimer m_clock;
     QHash<int, Label> m_shown, m_pending;
     QHash<int, int> m_styles, m_pendingStyles;

@@ -294,8 +294,22 @@ QString P1mScreen::panelName(int position)
     return QStringLiteral("%1 %2").arg(QString::fromLatin1(kPages[position / PageSize])).arg(position % PageSize + 1);
 }
 
-QString P1mScreen::portFour(const QString &firstPort, const QStringList &ports)
+QString P1mScreen::portFour(const QString &firstPort, const QStringList &ports, int nth, int *index)
 {
+    if (index != nullptr)
+        *index = -1;
+    // The nth port of @p name in the list (the same device's, when two share names).
+    auto nthOf = [&ports, nth, index](const QString &name) {
+        int seen = 0;
+        for (int i = 0; i < ports.size(); ++i)
+            if (ports.at(i) == name && seen++ == nth)
+            {
+                if (index != nullptr)
+                    *index = i;
+                return true;
+            }
+        return false;
+    };
     // "iCON P1-M Port 1" -> "iCON P1-M Port 4"
     static const QRegularExpression portOne(QStringLiteral("\\bPort\\s*1\\b"), QRegularExpression::CaseInsensitiveOption);
     QString byPort = firstPort;
@@ -303,8 +317,9 @@ QString P1mScreen::portFour(const QString &firstPort, const QStringList &ports)
     if (m.hasMatch())
     {
         byPort.replace(m.capturedStart(), m.capturedLength(), m.captured().replace(QLatin1Char('1'), QLatin1Char('4')));
-        if (ports.contains(byPort))
+        if (nthOf(byPort))
             return byPort;
+        return QString();       // named by its port: its Port 4 is named the same way, or it has none
     }
     // Windows: "MIDIOUT4 (P1-M V1.02)" beside "P1-M V1.02" (or "MIDIIN... (...)").
     static const QRegularExpression wrapped(QStringLiteral("^MIDI(?:IN|OUT)\\d*\\s*\\((.*)\\)$"),
@@ -320,7 +335,7 @@ QString P1mScreen::portFour(const QString &firstPort, const QStringList &ports)
     {
         const QRegularExpressionMatch o = outFour.match(p);
         if (o.hasMatch() && o.captured(1).simplified().compare(device, Qt::CaseInsensitive) == 0)
-            return p;
+            return nthOf(p) ? p : QString();
     }
     return QString();
 }
@@ -345,6 +360,9 @@ P1mScreen::P1mScreen(Doc *doc, ControlMap *map)
         /* Patched, its profile set, found again after a replug: the P1-M
            remembers nothing it was written before it was powered off. */
         auto attach = [this](quint32 universe) {
+            // Another device or profile mid-write: that write ends now, and a fresh one follows.
+            if (isWriting(universe))
+                abandon(universe, tr("Screen labels: the board's patch changed mid-write; written again"));
             m_boards[universe].force = true;
             refreshSoon();
         };
@@ -374,7 +392,26 @@ P1mScreen::P1mScreen(Doc *doc, ControlMap *map)
 
 P1mScreen::~P1mScreen()
 {
+    // Quitting mid-write: the screen is told the write is over, never left open.
+    for (auto it = m_boards.begin(); it != m_boards.end(); ++it)
+        if (!it->queue.isEmpty())
+            sendEnd(it.key());
     qDeleteAll(m_timers);
+}
+
+void P1mScreen::sendEnd(quint32 universe)
+{
+    Board &b = m_boards[universe];
+    if (!b.begun || b.queue.isEmpty())
+        return;
+    b.begun = false;
+    int line = -1;
+    QString port;
+    // Only to the port the write went to, and only while it is there.
+    if (!attached(universe, &line, &port) || port != b.port || line != b.line || line < 0)
+        return;
+    InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
+    ip->plugin()->sendShowControl(quint32(line), factory().last(), QString(), 0);
 }
 
 void P1mScreen::setPacing(int gapMs, int minIntervalMs)
@@ -468,17 +505,25 @@ bool P1mScreen::attached(quint32 universe, int *line, QString *portName) const
     InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
     if (ip == nullptr || ip->plugin() == nullptr || !isP1m(ip->profileName()))
         return false;
-    // Its own port listed by the system now: plugged in.
-    if (!ip->plugin()->inputs().contains(ip->inputName()))
+    // Its own port listed by the system now, on its own line: plugged in.
+    const QStringList inputs = ip->plugin()->inputs();
+    const int own = int(ip->input());
+    if (own < 0 || own >= inputs.size() || inputs.at(own) != ip->inputName())
         return false;
+    /* Which of the same-named devices it is (two P1-Ms): its Port 4 is the
+       same one of that name, so each board's screen gets its own labels. */
+    int nth = 0;
+    for (int i = 0; i < own; ++i)
+        nth += inputs.at(i) == ip->inputName() ? 1 : 0;
     const QStringList outputs = ip->plugin()->outputs();
-    const QString port = portFour(ip->inputName(), outputs);
+    int at = -1;
+    const QString port = portFour(ip->inputName(), outputs, nth, &at);
     if (portName != nullptr)
         *portName = port;
-    if (port.isEmpty())
+    if (port.isEmpty() || at < 0)
         return false;
     if (line != nullptr)
-        *line = int(outputs.indexOf(port));
+        *line = at;
     return true;
 }
 
@@ -556,6 +601,7 @@ void P1mScreen::startWrite(quint32 universe, const QHash<int, Label> &labels)
     b.force = false;
     b.pending = false;
     b.port = port;
+    b.line = line;
     b.lastStart = now();
     ++b.generation;
     if (labels.isEmpty())
@@ -572,18 +618,22 @@ void P1mScreen::step(quint32 universe)
         return;
     int line = -1;
     QString port;
-    if (!attached(universe, &line, &port) || port != b.port || line < 0)
+    if (!attached(universe, &line, &port) || port != b.port || line != b.line || line < 0)
     {
         abandon(universe, tr("Screen labels stopped: the P1-M's Port 4 went away mid-write"));
         return;
     }
     InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
-    const QByteArray msg = b.queue.takeFirst();
+    const QByteArray msg = b.queue.first();
     if (!ip->plugin()->sendShowControl(quint32(line), msg, QString(), 0))
     {
         abandon(universe, tr("Screen labels stopped: %1 refused a message").arg(port));
         return;
     }
+    b.queue.removeFirst();
+    b.begun = true;
+    if (b.queue.isEmpty())
+        b.begun = false;
     if (!b.queue.isEmpty())
     {
         // iMap's pace: the P1-M takes a message every 10 ms.
@@ -604,7 +654,10 @@ void P1mScreen::abandon(quint32 universe, const QString &why)
 {
     Board &b = m_boards[universe];
     const bool was = !b.queue.isEmpty();
+    // A write begun is always ended (iMap's 0x24), so the screen is never left mid-write.
+    sendEnd(universe);
     b.queue.clear();
+    b.begun = false;
     b.port.clear();
     ++b.generation;
     b.force = true;
