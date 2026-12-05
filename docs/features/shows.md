@@ -111,8 +111,13 @@ The transport sits on the toolbar's top row, in one panel with the clock,
 as a DAW's control bar, for rehearsing a song. It is always there, in every
 timecode mode and at every window size: on a narrow window the row's
 buttons show their icons only and the words around them get shorter
-before anything else gives way. Only a window too narrow for even that
-puts the transport on a row of its own below.
+before anything else gives way. Past that, the lower-use controls fold
+into a **⋯** button at the end of the transport, one step at a time: first
+the **Time division** and tempo, then **Click** and **Snap**, last the
+cycle's **A** and **B**. They are the same controls, in the menu the ⋯
+opens. The position, **To Start**, **Play / Stop**, **Cycle** and the
+**Count-in** stay on the bar at any width, and the transport is never put
+on a row of its own.
 
 **Following timecode** (the toolbar says **● FOLLOWING MTC**) the timecode
 drives the show, so the transport is greyed out, each control's tip saying

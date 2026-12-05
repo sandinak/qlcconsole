@@ -79,6 +79,7 @@ private slots:
      *  bar and inside it at 1024x640, 1440x900 and 1920x1080, none
      *  overlapping. */
     void theTimelineTransportStaysOnTheBar();
+    void everyTabsToolsStayOnTheTopBarLineAt1470x956();
 
     /** Small things that must be there at a screen's smallest: the Effects
      *  navigator's filter reads "Filter…", each speed master shows its beat

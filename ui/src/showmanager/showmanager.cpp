@@ -746,8 +746,30 @@ void ShowManager::initToolbar()
             this, SLOT(slotBPMValueChanged(int)));
     manualLay->addWidget(m_bpmField);
 
-    // On this row, before Length (see below: the bar's own row only where
-    // this one cannot hold it, updateTransportFit()).
+    /* The lower-use controls fold into this ⋯ menu as the row narrows, in
+       steps (applyTransportOverflow()); Play, the clock, To Start, Cycle and
+       the count-in never do. Nothing is dropped: the panel in the menu holds
+       the very same widgets. */
+    m_transportLay = manualLay;
+    m_moreButton = new QToolButton(m_transportManualWidget);
+    m_moreButton->setObjectName(QStringLiteral("transportMore"));
+    m_moreButton->setText(QStringLiteral("\u22EF"));
+    m_moreButton->setToolTip(tr("More transport controls: A / B, Click, Snap, time division and tempo"));
+    m_moreButton->setPopupMode(QToolButton::InstantPopup);
+    m_moreButton->setAutoRaise(true);
+    m_moreButton->setStyleSheet(QStringLiteral("QToolButton::menu-indicator { image: none; width: 0px; }"));
+    QMenu *moreMenu = new QMenu(m_moreButton);
+    m_morePanel = new QWidget(moreMenu);
+    m_morePanel->setObjectName(QStringLiteral("transportMorePanel"));
+    m_moreLay = new QVBoxLayout(m_morePanel);
+    m_moreLay->setContentsMargins(8, 6, 8, 6);
+    QWidgetAction *morePanelAction = new QWidgetAction(moreMenu);
+    morePanelAction->setDefaultWidget(m_morePanel);
+    moreMenu->addAction(morePanelAction);
+    m_moreButton->setMenu(moreMenu);
+    m_moreButton->hide();
+    manualLay->addWidget(m_moreButton);
+    // On this row, before Length.
 
     // --- MTC-follow setup: the timecode offset, beside the (greyed) transport
     // while following (m_followMtcButton above already shows the
@@ -793,21 +815,16 @@ void ShowManager::initToolbar()
     // the play chip, cycle, A / B, count-in, click, time division and tempo,
     // on the clock's row before Length, centred as a DAW's. One QWidgetAction
     // so it can move to a row of its own below when this one can't hold it
-    // even compacted (updateTransportFit()): never folded into the ».
+    // even compacted: the lower-use controls fold into its ⋯ (updateTransportFit()).
     QWidgetAction *transportAction = new QWidgetAction(this);
     transportAction->setDefaultWidget(m_transportManualWidget);
     m_transportManualAction = transportAction;
     m_toolbar->insertAction(m_lengthAction, m_transportManualAction);
 
+    // Kept for the grid/snap row's old place; the transport never goes here.
     m_bottomToolbar = new QToolBar(this);
     m_bottomToolbar->setIconSize(QSize(20, 20));
     layout()->addWidget(m_bottomToolbar);
-    QWidget *transportLeft = new QWidget(this);
-    transportLeft->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    m_bottomToolbar->addWidget(transportLeft);
-    QWidget *transportRight = new QWidget(this);
-    transportRight->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    m_transportBottomAnchor = m_bottomToolbar->addWidget(transportRight);
     m_bottomToolbar->hide();
     m_toolbar->installEventFilter(this);
 
@@ -866,7 +883,7 @@ void ShowManager::applyTransportCompaction(int level)
     const bool iconsOnly = level >= 2 && m_baseToolStyle != Qt::ToolButtonTextOnly;
     const Qt::ToolButtonStyle style = iconsOnly ? Qt::ToolButtonIconOnly : m_baseToolStyle;
     if (m_timeDivisionLabel != nullptr)
-        m_timeDivisionLabel->setVisible(level < 1);
+        m_timeDivisionLabel->setVisible(level < 1 || m_overflowStage >= 1);
     if (m_timeDivisionCombo != nullptr)
         m_timeDivisionCombo->setToolTip(level >= 1 ? tr("Time division") : QString());
     if (m_showsCombo != nullptr)
@@ -909,10 +926,72 @@ void ShowManager::applyTransportCompaction(int level)
     }
 }
 
+void ShowManager::applyTransportOverflow(int stage)
+{
+    /* 1 the time division and tempo, 2 + Click and Snap, 3 + the cycle's A
+       and B go into the ⋯ menu. Rebuilt whole in the canonical order so the
+       row reads the same whichever are out. */
+    if (stage == m_overflowStage || m_transportLay == nullptr)
+        return;
+    m_overflowStage = stage;
+    auto clear = [](QLayout *l) {
+        while (l->count() > 0)
+            delete l->takeAt(0);
+    };
+    clear(m_transportLay);
+    clear(m_moreLay);
+    QHBoxLayout *lay = m_transportLay;
+    QList<QWidget *> shown;
+    auto bar = [&](QWidget *w) { if (w != nullptr) { lay->addWidget(w); shown << w; } };
+    lay->addWidget(m_timeLabel);
+    lay->addSpacing(4);
+    bar(m_goStartButton);
+    bar(m_playStopButton);
+    bar(m_cycleButton);
+    if (stage < 3)
+    {
+        bar(m_cycleAButton);
+        bar(m_cycleBButton);
+    }
+    bar(m_countInCombo);
+    if (stage < 2)
+    {
+        bar(m_clickButton);
+        bar(m_snapCombo);
+    }
+    if (stage < 1)
+    {
+        bar(m_timeDivisionLabel);
+        bar(m_timeDivisionCombo);
+        bar(m_bpmField);
+    }
+    lay->addWidget(m_moreButton);
+    m_moreButton->setVisible(stage > 0);
+    auto row = [&](const QList<QWidget *> &ws) {
+        QHBoxLayout *r = new QHBoxLayout();
+        r->setContentsMargins(0, 0, 0, 0);
+        for (QWidget *w : ws)
+            r->addWidget(w);
+        r->addStretch(1);
+        m_moreLay->addLayout(r);
+        for (QWidget *w : ws)
+            w->show();
+    };
+    if (stage >= 3)
+        row({ m_cycleAButton, m_cycleBButton });
+    if (stage >= 2)
+        row({ m_clickButton, m_snapCombo });
+    if (stage >= 1)
+        row({ m_timeDivisionLabel, m_timeDivisionCombo, m_bpmField });
+    for (QWidget *w : shown)
+        if (w != m_timeDivisionLabel)
+            w->show();
+    m_transportLay->activate();
+}
+
 void ShowManager::updateTransportFit()
 {
-    if (m_toolbar == nullptr || m_bottomToolbar == nullptr || m_transportManualAction == nullptr
-        || m_fittingTransport)
+    if (m_toolbar == nullptr || m_transportManualAction == nullptr || m_fittingTransport)
         return;
     const int width = m_toolbar->width();
     if (width <= 0 || width == m_transportFitWidth)
@@ -920,35 +999,35 @@ void ShowManager::updateTransportFit()
     m_fittingTransport = true;
     m_transportFitWidth = width;
     auto needed = [this]() {
+        m_transportLay->invalidate();
         m_toolbar->layout()->invalidate();
         return m_toolbar->sizeHint().width();
     };
-    // On the clock's row first, as wide as it fits.
-    if (m_transportOnTop == false)
-    {
-        m_bottomToolbar->removeAction(m_transportManualAction);
-        m_toolbar->insertAction(m_lengthAction, m_transportManualAction);
-        m_transportOnTop = true;
-    }
-    /* Sharing the row, the offset's words stay whole (step 4 is not taken):
-       the transport goes below first. */
+    /* On the one row, as whole as it fits: first the words shorten (the
+       compaction levels, the offset's words staying), then controls fold
+       into the ⋯ one step at a time, the words shortening again at each. A
+       second row is never made. */
     int level = 0;
-    applyTransportCompaction(level);
-    while (needed() > width && level < 3)
-        applyTransportCompaction(++level);
-    if (needed() > width)
+    bool fits = false;
+    for (int stage = 0; stage <= 3 && !fits; ++stage)
     {
-        // Not even compacted: a row of its own below, the controls all kept.
-        m_toolbar->removeAction(m_transportManualAction);
-        m_bottomToolbar->insertAction(m_transportBottomAnchor, m_transportManualAction);
-        m_transportOnTop = false;
-        level = 0;
-        while (needed() > width && level < 4)
-            applyTransportCompaction(++level);
+        applyTransportOverflow(stage);
+        for (level = 0; level <= 3 && !fits; ++level)
+        {
+            applyTransportCompaction(level);
+            fits = needed() <= width;
+            if (fits)
+                break;
+        }
+    }
+    if (!fits)
+    {
+        level = 4;
+        applyTransportCompaction(level);
     }
     m_transportManualAction->setVisible(true);
     m_transportManualWidget->show();
-    m_bottomToolbar->setVisible(m_transportOnTop == false);
+    m_bottomToolbar->setVisible(false);
     m_transportFitLevel = level;
     m_fittingTransport = false;
 }
