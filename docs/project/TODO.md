@@ -1055,9 +1055,11 @@ menu (fixtures via `rig`, structures and targets with Used By ▸), Structure
 Studio and the riser-face editor.
 
 Left:
-- [ ] **Virtual Console**: its right-click menu is the menu bar's Edit menu,
+- [x] **Virtual Console**: its right-click menu is the menu bar's Edit menu,
   so Delete is fourth and "Widget Properties" has no "…". Give it its own
-  menu (§3.4).
+  menu (§3.4). Done 2026-12-04 (vc-context-menu):
+  `VirtualConsole::buildWidgetMenu()` / `buildEmptyCanvasMenu()` on
+  `ContextMenu`; the old Edit popup is gone.
 - [x] **Connections, power widget, show timeline**: title case,
   Delete last ("Delete universe entirely…" is followed by Add Universe),
   one word for remove ("Unassign", "Forget"). Done 2026-11-04 (wfaudit2):
@@ -1067,10 +1069,13 @@ Left:
   and Add Universe on top and the row's Delete last ("Delete Universe…",
   "Delete Target…", "Delete Port", "Unpatch…" for "Forget this patch").
   Left: the power widget's "Unassign" (a value, not a destroy: kept).
-- [ ] **Line-param rows** (Spread / Grouping / Cross ⋯) and the Look
-  Editor's pick menus: no kind block yet (a value, not an object), §3.4.
-- [ ] **Functions tab**: QLC+'s own window, hidden by default (Q32); on the
-  canon's words but not the function builder.
+- [x] **Line-param rows** (Spread / Grouping / Cross ⋯): all Place, values
+  in Title Case, Save as Formation… on the Formation row too. Done
+  2026-12-04 (vc-context-menu). Left: the Look Editor's pick menus (a
+  left-click picks a value: no kind block), §3.4.
+- [x] **Functions tab**: QLC+'s own window, hidden by default (Q32); now on
+  the function builder (`FunctionManager::fillContextMenu`, Edit Function
+  in its own pane). Done 2026-12-04 (vc-context-menu).
 
 ## Course: Level 3's remaining lessons (0.5 item 9, crs3, 2026-11-01)
 

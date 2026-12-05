@@ -3106,9 +3106,10 @@ Its properties (double-click in Design) choose what it **plays** (the
 current production, or one list — several widgets can each follow a
 different list or production) and its **size**: **Compact** (on now, next,
 GO and Sub GO) or **List** (the whole runner). The old **Cue List**
-widget stays for plain chasers. **Edit → Swap Widget** turns a Cue List
-playing a Show Tree list into a Cue Runner on it, in the same place (and a
-Cue Runner back into a Cue List).
+widget stays for plain chasers. Right-click it → **Swap Widget** turns a
+Cue List playing a Show Tree list into a Cue Runner on it, in the same
+place (and a Cue Runner back into a Cue List); the item is there only on
+those two.
 
 - **The info on top, the buttons under it.** The header is the
   production and list, with small **LIVE** / **DESIGN** and timecode chips

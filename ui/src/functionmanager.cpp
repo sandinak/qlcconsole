@@ -1282,28 +1282,72 @@ void FunctionManager::slotTreeItemDoubleClicked(QTreeWidgetItem* item)
 
 void FunctionManager::slotTreeContextMenuRequested()
 {
-    /* Laid out by the canon (ContextMenu, docs/design/CONTEXT_MENUS.md):
-       making one, the selection, filing, the list's view, duplicating, and
-       deleting last. */
     QMenu menu(this);
-    ContextMenu cm(&menu);
+    fillContextMenu(&menu);
+    menu.exec(QCursor::pos());
+}
+
+void FunctionManager::fillContextMenu(QMenu *menu)
+{
+    /* Laid out by the canon (ContextMenu, docs/design/CONTEXT_MENUS.md):
+       this tab's own on top -- making one, the list's view -- then, on
+       functions, a function's own menu, the same as in Build, the Library
+       and the Workbench (ContextMenus::function), with Delete last. */
+    updateActionStatus();
+    ContextMenu cm(menu);
     // Making one: a New submenu (UX-80: twelve creators were the menu).
-    QMenu *newMenu = cm.addMenu(ContextMenu::Kind, tr("New"), QStringLiteral("functionNewMenu"));
+    QMenu *newMenu = cm.addMenu(ContextMenu::Place, tr("New"), QStringLiteral("functionNewMenu"));
     for (QAction *a : { m_addSceneAction, m_addChaserAction, m_addSequenceAction, m_addEFXAction,
                         m_addCollectionAction, m_addRGBMatrixAction, m_addScriptAction,
                         m_addAudioAction, m_addVideoAction, m_addPaletteAction, m_wizardAction })
         newMenu->addAction(a);
-    cm.add(ContextMenu::Kind, m_paletteManagerAction);
-    cm.add(ContextMenu::Selection, m_selectAllAction);
-    cm.add(ContextMenu::Organise, m_addFolderAction);
+    cm.add(ContextMenu::Place, m_addFolderAction);
+    cm.add(ContextMenu::Place, m_paletteManagerAction);
+    cm.add(ContextMenu::View, m_selectAllAction);
     cm.add(ContextMenu::View, m_showTreeFunctionsAction);
-    cm.add(ContextMenu::Edit, m_cloneAction);
-    cm.add(ContextMenu::Remove, m_deleteAction);
+
+    // Only functions picked (no folder, no palette): a function's own menu.
+    QList<quint32> fids;
+    bool functionsOnly = !m_tree->selectedItems().isEmpty();
+    foreach (QTreeWidgetItem *item, m_tree->selectedItems())
+    {
+        const quint32 fid = m_tree->itemFunctionId(item);
+        if (fid == Function::invalidId() || m_doc->function(fid) == NULL)
+        {
+            functionsOnly = false;
+            break;
+        }
+        fids << fid;
+    }
+    if (functionsOnly)
+    {
+        ContextMenus::FunctionPlace place;
+        place.parent = this;
+        // Edited here, in this tab's own editor pane, as a click does.
+        place.opensHere = true;
+        place.open = [this](quint32 id) {
+            selectFunction(id);
+            Function *f = m_doc->function(id);
+            if (f != NULL && f->id() != m_editedFunctionId)
+                editFunction(f);
+        };
+        // This tab's own: a copy each, picked; its delete asks, names
+        // what goes with them, and stops a running test first.
+        place.duplicate = [this](const QList<quint32> &ids) {
+            foreach (quint32 id, ids)
+                copyFunction(id);
+        };
+        place.remove = [this](const QList<quint32> &) { slotDelete(); };
+        place.changed = [this]() { refreshTree(); };
+        ContextMenus::function(cm, m_doc, fids, place);
+    }
+    else
+    {
+        // A folder or a palette: this tab's own Duplicate and Delete.
+        cm.add(ContextMenu::Edit, m_cloneAction);
+        cm.add(ContextMenu::Remove, m_deleteAction);
+    }
     cm.finish();
-
-    updateActionStatus();
-
-    menu.exec(QCursor::pos());
 }
 
 /*****************************************************************************

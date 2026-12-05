@@ -284,7 +284,9 @@ groups and fixtures gets one menu for both.
 - Remove: Delete… / Delete %n Functions…
 - Places: Build ▸ Scenes (Chaser from Selection on top), Build ▸ Effects,
   the Library (Adopt as a Hit, Pin on top), the Workbench's layer rows
-  (Make Own Copy, Move Layer Up / Down, Remove Layer on top).
+  (Make Own Copy, Move Layer Up / Down, Remove Layer on top), the
+  Functions tab (New ▸, New Folder, Palettes…, Select All, the Show Tree
+  filter on top; Open is Edit Function, in its own pane).
 
 **Show Tree layer** — `ShowTreeView::fillLayerMenu()`, the tree's layer row
 and the Workbench's (docked) layer row.
@@ -355,19 +357,36 @@ Layers.
 These follow the words rule only where they share a text with a migrated
 menu, and are listed for a follow-up.
 
-**Virtual Console.** Its right-click menu *is* the menu bar's Edit menu
-(Cut, Copy, Paste, Delete, Widget Properties, …, the widget's own ▸), so
-the same `QAction`s serve both. Putting the widget's own items on top and
-Delete last would reorder the menu bar's Edit menu too, which is QLC+'s
-documented layout; it needs a menu of its own built for the right-click.
-Not trivially compatible, so left (TODO.md).
+**Migrated 2026-12-04 (vc-context-menu):**
 
-**Line-param rows** (Spread / Grouping / Cross ⋯ on a line aim) and the
-Look Editor's palette pick menus (a left-click on a slot): they pick a
-value, not an object, so there is no kind block to add.
+- **Virtual Console.** Its right-click menu was the VC's Edit popup.
+  `VirtualConsole::buildWidgetMenu()` now builds one for the right-click
+  on `ContextMenu`, from the same `QAction`s as the Edit toolbar button:
+  Place: the widget's own ▸ (a frame's Add, a button's Icon) | Open:
+  Widget Properties… (default) | Kind: Swap Widget (a cue list or runner
+  it can swap; left out elsewhere), Background ▸, Foreground ▸, Font ▸,
+  Frame ▸, Stacking Order ▸ | Edit: Cut, Copy, Paste, Rename… | Remove:
+  Delete Widget… / Delete %n Widgets…. The empty canvas
+  (`buildEmptyCanvasMenu()`): Add ▸ | Background ▸, Foreground ▸, Font ▸
+  | Paste. The Edit popup and its custom-menu juggling are gone; no item
+  was added.
+- **Line-param rows** (Spread / Grouping / Cross ⋯ on a line aim, and the
+  cue's Line ⋯): they pick a value, not an object, so there is no kind
+  block. Every item is the row's own (`fileAsPlace`): the values, in
+  Title Case in the menu (*Each Light*; the row shows the value as it
+  is), Spread…, Clear (inherit), Save as Formation…. The Formation row is
+  a look row (`fillAttributeMenu`), and gains Save as Formation… on top,
+  over the Formation palette's kind block.
+- **Functions tab** (QLC+'s Function Manager, hidden by default since
+  Q32): on functions, the function builder's kind block, the same object
+  names as Build, the Library and the Workbench; its Open is Edit
+  Function (`FunctionPlace::opensHere`: the tab's own editor pane, not
+  the Workbench). On top: New ▸, New Folder, Palettes… | Select All, the
+  Show Tree filter. A folder or a palette keeps the tab's own Duplicate
+  and Delete.
 
-**Functions tab** (QLC+'s Function Manager, hidden by default since Q32):
-on the canon's sections and words, not on the function builder.
+**Still left:** the Look Editor's palette pick menus (a left-click on a
+slot): they pick a value, not an object, so there is no kind block to add.
 
 **Connections, power widget and show timeline.** No overlap with the kinds
 above.
