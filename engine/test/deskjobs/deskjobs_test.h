@@ -61,6 +61,7 @@ private slots:
     void aPageKeyAlwaysWins();
     void inOperateAConsoleKeyOnAPageKeyKeepsWorking();
     void aSecondTurnOffIsSaidAgain();
+    void editLiveInOperateNeverTurnsAConsoleKeyOff();
     void useTypeRolesNamesTheBoardARoleLeft();
     void aConsoleJobNeverTakesTheShowsGrandMasterInput();
     void aBoardPluggedInDuringTheShowGetsItsKeysInDesign();

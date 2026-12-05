@@ -1647,6 +1647,9 @@ void App::initDoc()
 {
     Q_ASSERT(m_doc == NULL);
     m_doc = new Doc(this);
+    /* A board's first set-up leaves a key the show hears (a VC widget...) to
+       the show: the lookup is there before any patch or show is read. */
+    ConsoleJobsOffer::installTakenProvider(m_doc);
 
     connect(m_doc->testChannels(), &TestChannels::changed, this, &App::updateTestChip);
     connect(m_doc, SIGNAL(modified(bool)), this, SLOT(slotDocModified(bool)));
@@ -10290,9 +10293,6 @@ void App::initStatusBar()
        its boards: offered, once it has opened, to move them to this computer
        (board Q433 B). Not on the offscreen/minimal platforms (the tests, CI)
        unless QLC_CONSOLE_JOBS_OFFER=1: nobody there to answer it. */
-    // A board's first set-up leaves a key the show hears (a VC widget...) to the show.
-    if (m_doc != NULL)
-        ConsoleJobsOffer::installTakenProvider(m_doc);
     if (m_doc != NULL)
         connect(m_doc, &Doc::loaded, this, [this]() {
             const QString platform = QGuiApplication::platformName();

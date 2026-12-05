@@ -446,6 +446,51 @@ void ConsoleJobs_Test::aBoardsSetUpLeavesAKeyAVirtualConsoleWidgetHears()
     delete btn;
 }
 
+/* Third review 2: a show opened with a VC button on F6 and an unseen P1-M
+   patched. Its patch is read first and its Virtual Console last (after
+   Doc::loaded): the console keys wait for the whole show, so F6 gets no job
+   and the button hears it. And a P1-M seeded before the show came (the app's
+   start) gives F6 back once the show is ready, naming the button. */
+void ConsoleJobs_Test::aShowOpenedWithAVcButtonOnF6KeepsIt()
+{
+    ConsoleJobsOffer::installTakenProvider(m_doc);
+    D *desk = m_doc->deskRecord();
+    // A load: the patch first, the Virtual Console after Doc::loaded.
+    emit m_doc->loading();
+    patchP1m();
+    QVERIFY(desk->jobs().isEmpty());                    // waiting for the whole show
+    emit m_doc->loaded();
+    VCButton *btn = new VCButton(VirtualConsole::instance()->contents(), m_doc);
+    btn->setCaption(QStringLiteral("House"));
+    btn->setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, kBlackout)));
+    QTRY_COMPARE(desk->jobs().size(), 7);
+    QVERIFY(!desk->isDeskJobControl(0, kBlackout));
+    QVERIFY(!m_doc->inputOutputMap()->isStaticControl(0, kBlackout));
+    delete btn;
+
+    // Seeded before the show (the app's start): checked once the show is ready.
+    QSettings().remove(DeskRecord::settingsGroup());
+    QVERIFY(desk->setJobs(QList<D::Job>()));
+    desk->forgetJobsSeeded(desk->identityOfUniverse(0));
+    desk->seedDefaults();
+    QCOMPARE(desk->jobs().size(), 8);
+    QVERIFY(desk->isDeskJobControl(0, kBlackout));
+    emit m_doc->loading();
+    emit m_doc->loaded();
+    VCButton *btn2 = new VCButton(VirtualConsole::instance()->contents(), m_doc);
+    btn2->setCaption(QStringLiteral("House"));
+    btn2->setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, kBlackout)));
+    QTRY_VERIFY(!desk->isDeskJobControl(0, kBlackout));
+    QCOMPARE(desk->jobs().size(), 7);
+    QVERIFY(!m_doc->inputOutputMap()->isStaticControl(0, kBlackout));
+    bool named = false;
+    for (const SurfaceBoardLog::Entry &e : m_doc->surfaceSetup()->boardLog()->entries(0))
+        named = named || (e.text.contains(QStringLiteral("not given Blackout")) && e.text.contains(QStringLiteral("House")));
+    QVERIFY(named);
+    desk->setTakenProvider(nullptr);
+    delete btn2;
+}
+
 /* Re-review 4: the Boards page lists a board with no drawing, and its Use
    Its Desk Roles… follows the mode: off in Operate, on again in Design. */
 void ConsoleJobs_Test::useItsDeskRolesIsOffInOperate()

@@ -54,6 +54,7 @@ private slots:
     void aConsoleKeyNeverTakesTheVirtualConsolesGrandMaster();
     void moveLeavesAKeyAVirtualConsoleWidgetHears();
     void aBoardsSetUpLeavesAKeyAVirtualConsoleWidgetHears();
+    void aShowOpenedWithAVcButtonOnF6KeepsIt();
     void useItsDeskRolesIsOffInOperate();
     void shots();
 

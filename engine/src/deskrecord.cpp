@@ -191,6 +191,10 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
            nothing of the desk until it ends (grandMaster()), then waits. */
         connect(m_doc, &Doc::loading, this, [this]() {
             m_unlocked = false;
+            /* A board's console keys wait for the whole show (its Control Map,
+               then its Virtual Console, which the app loads after Doc::loaded):
+               they are given, and checked, once it is ready (showReady()). */
+            m_holdJobSeeding = true;
             rearmGrandMaster();
         });
         // A load: another patch, and the Grand Master waits to pick up.
@@ -206,6 +210,8 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
             seedDefaults();
             rebind();
             rearmGrandMaster();
+            // After the app has loaded the rest (the Virtual Console): one turn of the event loop.
+            QTimer::singleShot(0, this, &DeskRecord::showReady);
         });
         /* Patch It's Undo is of the show it patched: never run against
            another one (it would clear that show's input, or remove its
@@ -3361,7 +3367,7 @@ bool DeskRecord::setJobs(const QList<Job> &jobs)
 bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QList<SurfaceLayout::Role> &console,
                              QStringList *seededJobs)
 {
-    if (seededJobs->contains(identity))
+    if (seededJobs->contains(identity) || m_holdJobSeeding)
         return false;
     /* A board first plugged in during a show gets its console keys when the
        show is back in Design (a key never takes on a job mid-show). */
@@ -3423,6 +3429,7 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
         j.control = name;
         j.job = key;
         m_jobs << j;
+        m_justSeeded << j;
         given << tr("%1 %2").arg(name, jobName(key));
         any = true;
     }
@@ -3588,10 +3595,12 @@ QString DeskRecord::jobProblemHere(quint32 universe, quint32 channel, const Cont
         return tr("%1 is the show's emergency stop").arg(name);
     // Page keys always win (they are this computer's, and the board's way between pages).
     ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
-    /* Page keys win where the pages act (Design, Edit Live on): in Operate a
-       key there is the show's console key and keeps working. */
-    if (cm != nullptr && cm->surfacePages() != nullptr && cm->surfacePages()->isActive(universe)
-        && !cm->surfacePages()->keyJob(universe, channel).isEmpty())
+    /* Page keys win in Design, where the pages act. In Operate this
+       computer's console key wins, Edit Live on or off: a key never goes
+       dead mid-show (the page keys on other keys still page; this one is
+       static, so the pages leave it). */
+    if (m_doc != nullptr && m_doc->mode() == Doc::Design && cm != nullptr && cm->surfacePages() != nullptr
+        && cm->surfacePages()->isActive(universe) && !cm->surfacePages()->keyJob(universe, channel).isEmpty())
         return tr("%1: this key is a page key now (%2)").arg(name, cm->surfacePages()->keyJob(universe, channel));
     // The show's own Grand Master input (the Virtual Console's): it never goes deaf.
     InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
@@ -3729,4 +3738,53 @@ DeskRecord::JobState DeskRecord::jobState(const Job &job) const
             if (!iom->getUniversePassthrough(int(u)) && identityOfUniverse(u) == job.identity)
                 return JobOff;
     return linesOf(job.identity).isEmpty() ? JobNotConnected : JobNotPatched;
+}
+
+void DeskRecord::showReady()
+{
+    m_holdJobSeeding = false;
+    bool changedAny = seedFor(kInvalid, false);
+    /* A board seeded before this show was there (the app's start, a patch
+       read first): its keys checked against the show now, as at a first
+       set-up -- a key the show hears is given back to it and named. */
+    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
+    SurfaceBoardLog *log = m_doc != nullptr && m_doc->surfaceSetup() != nullptr ? m_doc->surfaceSetup()->boardLog() : nullptr;
+    const QList<Job> seeded = m_justSeeded;
+    m_justSeeded.clear();
+    if (iom == nullptr)
+        return;
+    for (const Job &j : seeded)
+    {
+        const int at = m_jobs.indexOf(j);
+        if (at < 0)
+            continue;       // changed or cleared since: a person's now
+        quint32 u = kInvalid;
+        for (quint32 x = 0; x < iom->universesCount() && u == kInvalid; ++x)
+            if (identityOfUniverse(x) == j.identity)
+                u = x;
+        if (u == kInvalid)
+            continue;
+        ControlMap::Target t;
+        ControlMap::consoleJobFromKey(j.job, &t);
+        QString who;
+        if (cm != nullptr)
+            for (const ControlMap::Binding &b : cm->bindingsOn(u, j.channel))
+                if (b.target != t && who.isEmpty())
+                    who = cm->targetName(b.target);
+        if (who.isEmpty() && m_takenProvider)
+            who = m_takenProvider(u, QList<quint32>() << j.channel).value(j.channel);
+        if (who.isEmpty())
+            continue;
+        m_jobs.removeAt(at);
+        changedAny = true;
+        if (log != nullptr)
+            log->note(u, tr("%1 not given %2: the show's %3 listens to it").arg(j.control, jobName(j.job), who));
+    }
+    if (changedAny)
+    {
+        save();
+        rebind();
+        emit changed();
+    }
 }

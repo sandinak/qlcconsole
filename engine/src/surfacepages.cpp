@@ -794,6 +794,7 @@ QString SurfacePages::chosenSet(quint32 universe) const
 
 bool SurfacePages::chooseSet(quint32 universe, const QString &name)
 {
+    m_refusal.clear();      // said only for the call that was refused
     Board *b = board(universe);
     if (b == nullptr)
         return false;
@@ -824,7 +825,6 @@ bool SurfacePages::chooseSet(quint32 universe, const QString &name)
             return false;
         }
     }
-    m_refusal.clear();
     QSettings().setValue(settingsKey(*b), name);
     b->set = s;
     applyKeyChoices(*b);

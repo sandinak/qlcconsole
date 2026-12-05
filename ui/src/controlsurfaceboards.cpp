@@ -46,6 +46,7 @@
 #include "surfacesetup.h"
 #include "showsettingsdialog.h"
 #include "controlowners.h"
+#include "consolejobsoffer.h"
 #include "deskrecord.h"
 #include "showoperate.h"
 #include <QMessageBox>
@@ -744,19 +745,17 @@ int ControlSurfaceBoards::useTypeRoles(Doc *doc, quint32 universe, QWidget *pare
     if (desk == nullptr)
         return 0;
     // What the show has on each offered control: a trigger, a Virtual Console widget, its Grand Master input.
+    // The one "taken" lookup (Move's and a first set-up's); the Control Map's triggers the desk checks itself.
     QSet<quint32> taken;
+    QList<quint32> channels;
     for (const SurfaceLayout::Role &r : desk->offeredTypeRoles(universe))
+        channels << r.channel;
+    const QHash<quint32, QString> on = ConsoleJobsOffer::listenersOn(doc, universe, channels);
+    for (auto it = on.constBegin(); it != on.constEnd(); ++it)
     {
-        QList<ControlOwners::Owner> show;
-        for (const ControlOwners::Owner &o : ControlOwners::owners(doc, universe, r.channel))
-            if (o.kind != ControlOwners::Desk && o.kind != ControlOwners::Pad && o.kind != ControlOwners::Keyboard)
-                show << o;
-        if (show.isEmpty())
-            continue;
-        taken.insert(r.channel);
+        taken.insert(it.key());
         if (notes != nullptr)
-            *notes << tr("%1: %2").arg(ControlOwners::controlName(doc, universe, r.channel),
-                                       ControlOwners::ownersText(show));
+            *notes << tr("%1: %2").arg(ControlOwners::controlName(doc, universe, it.key()), it.value());
     }
     if (desk->isLocked())
     {

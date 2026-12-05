@@ -659,6 +659,35 @@ void DeskJobs_Test::aSecondTurnOffIsSaidAgain()
     QCOMPARE(boardLogLines(m_doc, 3, QStringLiteral("page key now")), 2);
 }
 
+/* Third review 1: Edit Live on in Operate never turns this computer's key
+   off mid-show. F6-like: Blind on the APC mini mk2's Page key; in Operate
+   with Edit Live on, it still fires (the page keys elsewhere still page). */
+void DeskJobs_Test::editLiveInOperateNeverTurnsAConsoleKeyOff()
+{
+    patchMk2();
+    D *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    SurfacePages *pages = m_doc->controlMap()->surfacePages();
+    const quint32 kNext = 235;
+    QVERIFY(!pages->keyJob(3, kNext).isEmpty());
+    m_doc->setMode(Doc::Operate);
+    QCoreApplication::processEvents();
+    QVERIFY(desk->setJobs(QList<D::Job>() << mk2Job(m_doc, kNext, QStringLiteral("blind"))));
+    QTRY_VERIFY(desk->isDeskJobControl(3, kNext));
+    pages->setLive(true);               // Edit Live on (EditLive::setOn())
+    QVERIFY(pages->isActive(3));
+    QTest::qWait(50);
+    QVERIFY2(desk->isDeskJobControl(3, kNext), "Edit Live turned this computer's key off mid-show");
+    QVERIFY(iom->isStaticControl(3, kNext));
+    send(3, kNext, 127);
+    send(3, kNext, 0);
+    QVERIFY(iom->outputInhibited());
+    QCOMPARE(boardLogLines(m_doc, 3, QStringLiteral("page key now")), 0);
+    pages->setLive(false);
+    QTest::qWait(50);
+    QVERIFY(desk->isDeskJobControl(3, kNext));
+}
+
 /* Re-review 6: Use Its Desk Roles… says which board a role left. */
 void DeskJobs_Test::useTypeRolesNamesTheBoardARoleLeft()
 {

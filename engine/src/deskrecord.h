@@ -854,6 +854,14 @@ private:
     MoveUndo m_moveUndo;
     QString m_importNote;
     TakenProvider m_takenProvider;
+    /** A show loads: a board's console keys wait for it all (showReady()). */
+    bool m_holdJobSeeding = false;
+    /** Jobs seeded this session, not yet checked against a show that was ready. */
+    QList<Job> m_justSeeded;
+    /** The show is loaded, the Virtual Console too (a turn after Doc::loaded):
+     *  the waiting boards' console keys given, and the just-seeded ones a
+     *  show's listener has given back to the show, named. */
+    void showReady();
 
     // Patch It
     quint32 m_patchedUniverse = 0xFFFFFFFF;
