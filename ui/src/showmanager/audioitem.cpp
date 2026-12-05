@@ -31,6 +31,10 @@
 #include "audioplugincache.h"
 #include "doc.h"
 
+/** How far right of its start time the timeline places an item, px
+ *  (MultiTrackView: getPositionFromTime(start) + 2) */
+static const double kItemInset = 2.0;
+
 AudioItem::AudioItem(Audio *aud, ShowFunction *func)
     : ShowItem(func)
     , m_audio(aud)
@@ -183,8 +187,11 @@ void AudioItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
         const double msPerPx = 20.0 * double(m_timeScale);
         const QColor base = getColor();
         painter->setPen(QPen(base.lightnessF() > 0.55 ? QColor(0, 0, 0, 170) : QColor(255, 255, 255, 190), 1));
-        // the file's time 0 sits sourceOffset (the left trim) before the clip
-        const double off = (m_function != NULL ? m_function->sourceOffset() : 0) / msPerPx;
+        // the file's time 0 sits sourceOffset (the left trim) before the
+        // clip's start, and the start itself kItemInset left of the item (the
+        // timeline places items that far right of their time): the waveform
+        // on the ruler's time, so on the song's own bars at any zoom
+        const double off = (m_function != NULL ? m_function->sourceOffset() : 0) / msPerPx + kItemInset;
         m_peaks->paint(painter, QRectF(-off, 2, m_width + off, TRACK_HEIGHT - 4), msPerPx,
                        option->exposedRect.intersected(QRectF(0, 0, m_width, TRACK_HEIGHT)),
                        WaveformPeaks::Mode(m_waveMode));

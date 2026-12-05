@@ -41,7 +41,10 @@ private slots:
      *  2026-12-04, "the waveform looks one beat off"): a file with one click
      *  3 s in, its clip at 5 s with 1 s trimmed off its left (the file's 0 at
      *  4 s) and bar 1 set on the click -- the click is drawn at 7 s, on the
-     *  bar 1 line, within two pixels; the same untrimmed at 4 s. */
+     *  bar 1 line, within a pixel and a half (it was 2.5 px right: the
+     *  item's own 2 px inset: half a second, a beat at 117 BPM, zoomed out
+     *  to 200 ms a pixel); the same
+     *  untrimmed at 4 s. */
     void aSongsWaveformSitsOnItsOwnBars();
     /** Pictures of songs one after another on a track (QLC_SHOT_DIR) */
     void songsInlineShots();

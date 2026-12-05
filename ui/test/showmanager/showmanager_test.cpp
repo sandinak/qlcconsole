@@ -382,8 +382,8 @@ void ShowManager_Test::aSongsWaveformSitsOnItsOwnBars()
         const double wantX = v->getPositionFromTime(7000);
         qInfo("trim %u: the click drawn at x %.1f, bar 1 at %.1f, 7 s at %.1f",
               trim, clickX, barX, wantX);
-        QVERIFY2(qAbs(clickX - wantX) <= 2.0, qPrintable(QString("click at %1, want %2").arg(clickX).arg(wantX)));
-        QVERIFY2(qAbs(barX - clickX) <= 2.0, qPrintable(QString("bar 1 at %1, click at %2").arg(barX).arg(clickX)));
+        QVERIFY2(qAbs(clickX - wantX) <= 1.5, qPrintable(QString("click at %1, want %2").arg(clickX).arg(wantX)));
+        QVERIFY2(qAbs(barX - clickX) <= 1.5, qPrintable(QString("bar 1 at %1, click at %2").arg(barX).arg(clickX)));
     }
 }
 
