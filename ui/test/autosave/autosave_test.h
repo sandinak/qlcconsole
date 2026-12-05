@@ -40,6 +40,19 @@ private slots:
     void autosaveFilePathWithFileName();
     void aQlccShowSavesAndOpensAgain();
     void aMissingShowFileIsAnErrorNotAnEmptyShow();
+    /** A folder is not a show (his report, 2026-12-04): what each open
+     *  path says about one, and about a show that is gone */
+    void aFolderIsNotAShow();
+    /** File ▸ Open: the dialog takes an existing file only, a folder chosen
+     *  in it is gone into, and a folder handed back anyway is refused with
+     *  the open show kept */
+    void fileOpenGoesIntoAFolderAndNeverOpensOne();
+    /** Open Recent on an entry that is a folder now: refused before the
+     *  save question, Open… starts File ▸ Open in it, nothing is cleared */
+    void openRecentOnAFolderRefusesItAndOffersOpenThere();
+    /** -o with a folder, or a file that is gone: said in the bar above the
+     *  tabs (Open… there), nothing read, nothing written */
+    void startUpWithAFolderSaysSoAndOpensNothing();
     /** A modified show's recovery copy is written beside it and loads back
      *  with the change; an unmodified one writes nothing */
     void aModifiedShowWritesARecoveryCopyThatLoadsBack();

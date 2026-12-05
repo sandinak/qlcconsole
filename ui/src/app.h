@@ -235,6 +235,15 @@ public:
      *  empty. A recent file that is gone is named in @p notFound. */
     static QString showToOpenAtStart(const QString &cliFile, const QSettings &settings,
                                      bool shiftHeld, QString *notFound = nullptr);
+    /** Why @p path cannot be opened as a show, found before anything is
+     *  read, cleared or written: a folder ("“Shows” is a folder, not a
+     *  show. Choose a show file (.qlcc or .qxw) inside it."), or nothing
+     *  there any more. Empty: it is a file, so open it (a file that is not
+     *  a show is loadXML()'s to refuse). */
+    static QString showPathRefusal(const QString &path);
+    /** Where Open… looks after showPathRefusal(@p path): the folder itself,
+     *  or a missing show's folder when that is still there; else empty. */
+    static QString showPathOpenFolder(const QString &path);
     /** The view a new show starts in: Classic QLC+ by the preference, else qlcconsole. */
     static WorkspaceView newShowView();
     /** What tab @p label reads as in the current view ("Inputs/Outputs" for
@@ -428,6 +437,19 @@ private:
     /** A show for a newer release (QLCFile::showLoadRefusal()): said and
      *  true, before anything is cleared */
     bool refuseNewerShow(const QString &fileName);
+    /** showPathRefusal() said -- a message box offering Open… in
+     *  showPathOpenFolder(), or a warning in the log with no GUI -- and
+     *  true; the show on the desk stays as it is */
+    bool refuseShowPath(const QString &path);
+    /** File ▸ Open, starting once in @p folder (Open… after a refusal) */
+    void openShowIn(const QString &folder);
+    /** The folder the next File ▸ Open starts in, once; empty: the working
+     *  folder, with the open show selected */
+    QString m_openStartsIn;
+    /** startup()'s open of @p file (-o, or the last show): its autosave
+     *  offered, then loaded; a folder or a missing file is refused before
+     *  any of that, said in the bar above the tabs with Open… there */
+    void openShowAtStart(const QString &file);
     class QLabel *m_viewNoticeText = nullptr;
     class QPushButton *m_viewNoticeButton = nullptr;
     std::function<void()> m_viewNoticeAction;
