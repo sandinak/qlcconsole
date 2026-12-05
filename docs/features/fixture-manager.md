@@ -1409,7 +1409,7 @@ saved with the show.
   it ticked.
 - **Notes**: permit, PPE, fuel, for the crew.
 
-**Add a type** lists the rig's fixture types with no row, one taken for a
+**Add a Type** lists the rig's fixture types with no row, one taken for a
 light among them (a spark box nobody's words call a hazard). **Show Review's
 FIX-23** lists every hazard with where its kind comes from; on a guessed
 one, **Fix** is **Confirm**: it makes the type's row from what it is now,

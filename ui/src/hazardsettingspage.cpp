@@ -259,7 +259,7 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     m_typeAdd->setAccessibleName(tr("A fixture type in the rig with no row"));
     m_typeAdd->setToolTip(tr("The fixture types in this show's rig that have no row yet, a type taken for "
                              "a light among them."));
-    m_typeAddButton = new QPushButton(tr("Add a type"), typeBox);
+    m_typeAddButton = new QPushButton(tr("Add a Type"), typeBox);
     m_typeAddButton->setObjectName(QStringLiteral("hazardTypeAdd"));
     m_typeAddButton->setToolTip(tr("Make every unit of the type picked a hazard of the kind its row says."));
     typeAddRow->addWidget(m_typeAdd, 1);
@@ -1221,7 +1221,8 @@ void HazardSettingsPage::rebuildTypes()
         const QString key = t.key();
         const int n = units.value(key);
         QTableWidgetItem *name = new QTableWidgetItem(n == 0 ? tr("%1 · not in the rig").arg(OutputRuleKeeper::typeName(t))
-                                                             : tr("%1 · %n unit(s)", "", n).arg(OutputRuleKeeper::typeName(t)));
+                                                             : n == 1 ? tr("%1 · 1 unit").arg(OutputRuleKeeper::typeName(t))
+                                                                      : tr("%1 · %2 units").arg(OutputRuleKeeper::typeName(t)).arg(n));
         name->setToolTip(OutputRuleKeeper::typeName(t));
         m_typeTable->setItem(row, 0, name);
         const bool burst = t.kind == int(Fixture::HazardBurstBehaviour);
