@@ -379,7 +379,8 @@ void SurfaceMap_Test::theP1mIsDrawnAsTheRealBoard()
         }
         QCOMPARE(seen.value("meter"), 8);
         QCOMPARE(seen.value("layer"), 5);
-        QCOMPARE(seen.value("panel"), 8);       // the eight with a job (F1-F8) are cells, below
+        // F1-F8 and the green page's Green 1-4 and 14-16 (the Spotters page, H5) are cells, below; Green 13 is printed.
+        QCOMPARE(seen.value("panel"), 1);
         // Each cell is drawn: the strips' keys, the panels, the transport row.
         int panels = 0;
         for (const SurfaceLayout::Control &c : lay.controls())

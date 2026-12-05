@@ -68,13 +68,15 @@ QString hex(const QByteArray &b)
     return QString::fromLatin1(b.toHex());
 }
 
-/* Every message the app sent a line, by the line's name now. */
+/* The screen-write messages (iMap's SysEx and its pitch bends) the app sent
+   a line, by the line's name now; a board's own init on Port 1 is not one. */
 int sentOn(IOPluginStub *stub, const QString &port)
 {
     const int line = int(stub->m_lineNames.indexOf(port));
     int n = 0;
     for (const auto &s : std::as_const(stub->m_showControlSent))
-        n += int(s.first) == line;
+        n += int(s.first) == line && (s.second.startsWith(QByteArray::fromHex("F01D031007"))
+                                      || (s.second.size() == 3 && (uchar(s.second.at(0)) & 0xF0) == 0xE0));
     return n;
 }
 
