@@ -18,6 +18,8 @@
 */
 
 #include <QPainter>
+#include <QDir>
+#include <QToolButton>
 #include "../common/fixtureeditor.h"
 #include <QtMath>
 #include <QApplication>
@@ -1832,6 +1834,125 @@ void ContextMenus_Test::testFixtureNeverDoesNothing()
 }
 
 /* The last test: every menu built above obeyed the laws. */
+/* With QLC_SHOT_DIR (vc-context-menu's UX review): each migrated menu
+   drawn over the place it opens on, at 1024x640, 1440x900 and 1920x1080.
+   QLC_SHOT_PREFIX names them ("after" by default). */
+void ContextMenus_Test::migratedMenuShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    const QString prefix = qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"));
+    const QList<QSize> sizes { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    m_doc->setMode(Doc::Design);
+
+    /* @p menu over @p host, its top left at what @p at gives at each size
+       (kept inside the shot) */
+    auto shoot = [&](QWidget *host, QMenu *menu, const std::function<QPoint()> &at, const QString &name) {
+        for (const QSize &z : sizes)
+        {
+            host->resize(z);
+            for (int i = 0; i < 5; ++i)
+                QApplication::processEvents();
+            menu->ensurePolished();
+            menu->adjustSize();
+            const QPixmap pm = menu->grab();
+            QImage shot = host->grab().toImage();
+            QPoint where = at();
+            where.setX(qMax(0, qMin(where.x(), host->width() - menu->width())));
+            where.setY(qMax(0, qMin(where.y(), host->height() - menu->height())));
+            QPainter p(&shot);
+            p.drawPixmap(where, pm);
+            p.end();
+            QVERIFY(shot.save(QDir(dir).filePath(QStringLiteral("%1-%2-%3x%4.png")
+                                                     .arg(prefix, name).arg(z.width()).arg(z.height()))));
+        }
+    };
+
+    // The Virtual Console: a button and a frame, then the empty canvas.
+    {
+        VirtualConsole vc(nullptr, m_doc);
+        VCFrame *canvas = vc.contents();
+        QVERIFY(canvas != nullptr);
+        VCButton *button = new VCButton(canvas, m_doc);
+        button->setCaption(QStringLiteral("Warm Wash"));
+        button->move(QPoint(40, 40));
+        button->show();
+        VCFrame *frame = new VCFrame(canvas, m_doc);
+        frame->move(QPoint(260, 40));
+        frame->resize(QSize(300, 200));
+        frame->show();
+        vc.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&vc));
+        vc.clearWidgetSelection();
+        vc.setWidgetSelected(button, true);
+        QMenu *menu = vc.buildWidgetMenu();
+        shoot(&vc, menu, [&]() { return button->mapTo(&vc, QPoint(button->width() / 2, button->height() / 2)); },
+              QStringLiteral("vc-widget-menu"));
+        delete menu;
+        vc.clearWidgetSelection();
+        vc.setWidgetSelected(frame, true);
+        menu = vc.buildWidgetMenu();
+        shoot(&vc, menu, [&]() { return frame->mapTo(&vc, QPoint(frame->width() / 2, frame->height() / 2)); },
+              QStringLiteral("vc-frame-menu"));
+        delete menu;
+        vc.clearWidgetSelection();
+        menu = vc.buildEmptyCanvasMenu();
+        shoot(&vc, menu, [&]() { return QPoint(vc.width() / 2, vc.height() / 2); },
+              QStringLiteral("vc-canvas-menu"));
+        delete menu;
+    }
+
+    // A line row's ⋯ (Grouping, set on the layer) on the layer's page.
+    {
+        ShowTreeController *st = m_doc->showTree();
+        const quint32 list = st->addCueList(st->addProduction("P"), "L");
+        const quint32 cue = st->addCue(list, -1, "One");
+        ShowTree::Target t;
+        t.groups << m_groupA;
+        const quint32 layer = st->addLayer(cue, t);
+        QVERIFY(st->setLayerLook(cue, layer, ShowTreeController::lineParamLook(ShowTree::KeyGrouping, "pairs")));
+        ShowTreeView view(nullptr, m_doc);
+        view.resize(sizes.first());
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QVERIFY(view.selectNode(layer, cue));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QMenu menu;
+        view.lineParamMenu(&menu, cue, layer, ShowTree::Target(), ShowTree::KeyGrouping);
+        shoot(&view, &menu, [&]() {
+            QToolButton *more = view.findChild<QToolButton *>(QStringLiteral("stMore:%1").arg(ShowTree::KeyGrouping));
+            return more != nullptr && more->isVisible() ? more->mapTo(&view, QPoint(0, more->height()))
+                                                        : QPoint(view.width() / 2, view.height() / 3);
+        }, QStringLiteral("line-row-menu"));
+    }
+
+    // The Functions tab: a scene right-clicked.
+    {
+        Scene *s = new Scene(m_doc);
+        s->setName("Warm");
+        m_doc->addFunction(s);
+        EFX *efx = new EFX(m_doc);
+        efx->setName("Circle");
+        m_doc->addFunction(efx);
+        FunctionManager fm(nullptr, m_doc);
+        fm.resize(sizes.first());
+        fm.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&fm));
+        fm.refreshTree();
+        QTreeWidgetItem *row = fm.m_tree->functionItem(s);
+        QVERIFY(row != nullptr);
+        selectOnly(fm.m_tree, row);
+        QMenu menu;
+        fm.fillContextMenu(&menu);
+        shoot(&fm, &menu, [&]() {
+            const QRect r = fm.m_tree->visualItemRect(row);
+            return fm.m_tree->viewport()->mapTo(&fm, r.center());
+        }, QStringLiteral("functions-tab-menu"));
+    }
+}
+
 void ContextMenus_Test::everyMenuKeepsTheLaws()
 {
     qWarning().noquote() << "MENU INVENTORY (place | top-level items | order)\n" + g_inventory.join("\n");

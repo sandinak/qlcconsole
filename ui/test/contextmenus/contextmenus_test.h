@@ -68,6 +68,9 @@ private slots:
     void oneAssignItemPerThing();
     void theRigViewFollowsTheCanon();
     void testFixtureNeverDoesNothing();
+    /** With QLC_SHOT_DIR: the VC widget and canvas menus, a line row's ⋯
+     *  and the Functions tab's menu over their place, at three sizes */
+    void migratedMenuShots();
     void everyMenuKeepsTheLaws();
 
 private:

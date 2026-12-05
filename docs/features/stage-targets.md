@@ -191,7 +191,7 @@ beams each go to their own point.
 and tilt) is that many lights on the line: each arm takes its own place,
 its own number in the order and its own group. Eight two-arm beams on a
 line are sixteen points; with **Pairs**, a bar's two arms are a pair, so
-**Each group flips** crosses each bar's arms and **Groups swap sides**
+**Each Group Flips** crosses each bar's arms and **Groups Swap Sides**
 moves the bars, each keeping its arms in order. A bar of pixels on one
 moving yoke is still one light.
 
@@ -231,17 +231,17 @@ close to, but not exactly along, the line.
 ### Grouping
 
 Under the Spread, **Group** picks lights that move together, in order along
-the line — **Each light**, **Pairs**, **Threes**, **Fours** or **Halves**
+the line — **Each Light**, **Pairs**, **Threes**, **Fours** or **Halves**
 (with an odd count the middle light stays on the centre) — and **Cross**
 says what crosses below 0:
 
-- **Groups swap sides** — whole groups change sides of the centre, each
+- **Groups Swap Sides** — whole groups change sides of the centre, each
   keeping its order. Six lights in halves at -5: `4 5 6 | 1 2 3`. In pairs:
   `5 6 3 4 1 2` — each pair keeps its two points and moves as a block.
-- **Each group flips (mirror)** — each group turns round where it is. Halves
+- **Each Group Flips (mirror)** — each group turns round where it is. Halves
   at -5: `3 2 1 | 6 5 4`; pairs: `2 1 4 3 6 5`.
 
-With **Each light**, both mean the whole line mirrored. **Share a point**
+With **Each Light**, both mean the whole line mirrored. **Share a point**
 puts a group's lights on one point, the groups spread end to end (pairs at
 +5: `1+2`, `3+4`, `5+6`).
 
@@ -261,14 +261,14 @@ plays, so what they show is what the beams do.
   and its beam. The colours run blue, orange, aqua, violet, red, green,
   magenta along the line, then round again; neighbouring groups never
   share one. On the strip a bracket under the line spans each group's
-  points. With **Each light** there are no groups, and the points stay
+  points. With **Each Light** there are no groups, and the points stay
   amber.
 - **Lines show what crosses.** The small squares along the top of the
   strip are the lights in the order they hang; a thin line runs from each
   down to its point. In the plan each beam runs from where the light hangs
   to its point. When nothing crosses, the lines fan out side by side.
-  **Groups swap sides** draws whole bundles of lines crossing over the
-  centre; **Each group flips** draws each group's lines crossing inside the
+  **Groups Swap Sides** draws whole bundles of lines crossing over the
+  centre; **Each Group Flips** draws each group's lines crossing inside the
   group.
 - **Cross needs Spread below 0.** At a Spread of 0 or more nothing crosses,
   whatever Cross says: the strip says *"Cross acts below Spread 0"*, and

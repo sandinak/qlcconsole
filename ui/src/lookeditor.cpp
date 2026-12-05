@@ -752,7 +752,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     gl->setContentsMargins(0, 0, 0, 0);
     m_lineGroupCombo = new QComboBox(grow);
     m_lineGroupCombo->setObjectName(QStringLiteral("lineGroup"));
-    m_lineGroupCombo->addItem(tr("Each light"), 1);
+    m_lineGroupCombo->addItem(tr("Each Light"), 1);
     m_lineGroupCombo->addItem(tr("Pairs"), 2);
     m_lineGroupCombo->addItem(tr("Threes"), 3);
     m_lineGroupCombo->addItem(tr("Fours"), 4);
@@ -767,8 +767,8 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     crossLay->setContentsMargins(0, 0, 0, 0);
     m_lineCrossCombo = new QComboBox(crow);
     m_lineCrossCombo->setObjectName(QStringLiteral("lineCross"));
-    m_lineCrossCombo->addItem(tr("Groups swap sides"), int(LineSpread::SwapSides));
-    m_lineCrossCombo->addItem(tr("Each group flips (mirror)"), int(LineSpread::Mirror));
+    m_lineCrossCombo->addItem(tr("Groups Swap Sides"), int(LineSpread::SwapSides));
+    m_lineCrossCombo->addItem(tr("Each Group Flips (mirror)"), int(LineSpread::Mirror));
     m_lineCrossCombo->setToolTip(tr("Below 0, what crosses: whole groups swap sides of the "
                                     "centre keeping their order (1 2 3 | 4 5 6 becomes "
                                     "4 5 6 | 1 2 3), or each group flips where it is "
