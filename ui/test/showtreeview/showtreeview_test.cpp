@@ -1598,7 +1598,7 @@ void ShowTreeView_Test::theRunsRowOffersLoopOnceNTimes()
             return;
         driver.stop();
         for (const char *n : { "effectRunsLoop", "effectRunsOnce", "effectRunsTimes" })
-            if (QAction *a = menu->findChild<QAction *>(n))
+            if (menu->findChild<QAction *>(n))
                 offered << n;
         QAction *once = menu->findChild<QAction *>("effectRunsOnce");
         menu->close();
