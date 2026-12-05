@@ -29,6 +29,7 @@
 #include <QApplication>
 #include <QFileDialog>
 #include <QLineEdit>
+#include <QAbstractItemView>
 #include <QPushButton>
 #include <QPainter>
 #include <functional>
@@ -587,6 +588,315 @@ static QAction *recentAction(const QString &path)
     static QAction action;
     action.setText(path);
     return &action;
+}
+
+/* A show open on the desk ("Kept", saved as Kept.qlcc) and a folder "Shows"
+   beside it with a show inside: what a refused open must leave alone. */
+struct FolderCase
+{
+    QTemporaryDir dir;
+    QString show, folder, inside;
+    QStringList folderEntries;
+};
+
+static void keepAShowOpen(App *app, FolderCase &c)
+{
+    QVERIFY(c.dir.isValid());
+    c.show = c.dir.filePath("Kept.qlcc");
+    c.folder = c.dir.filePath("Shows");
+    c.inside = QDir(c.folder).filePath("Inside.qlcc");
+    Doc *doc = app->doc();
+    doc->clearContents();
+    QVERIFY(addNamedFixture(doc, "Kept", 0) != nullptr);
+    QCOMPARE(app->saveXML(c.show), QFile::NoError);
+    QVERIFY(QDir().mkpath(c.folder));
+    QFile f(c.inside);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.close();
+    c.folderEntries = QDir(c.folder).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+    QCOMPARE(app->fileName(), c.show);
+    QVERIFY(!doc->isModified());
+}
+
+/* Nothing was cleared, read or written: the show on the desk, its name, the
+   folder's contents. */
+static void verifyNothingTouched(App *app, const FolderCase &c)
+{
+    QCOMPARE(fixtureNames(app->doc()), QStringList{ "Kept" });
+    QCOMPARE(app->fileName(), c.show);
+    QVERIFY(!app->doc()->isModified());
+    QCOMPARE(QDir(c.folder).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
+             c.folderEntries);
+    QCOMPARE(QFileInfo(c.inside).size(), qint64(0));
+    QVERIFY(!QFile::exists(c.folder + ".autosave"));
+}
+
+static QString canon(const QString &path)
+{
+    return QFileInfo(path).canonicalFilePath();
+}
+
+static const char *kFolderRefusal =
+    "“Shows” is a folder, not a show. Choose a show file (.qlcc or .qxw) inside it.";
+
+void Autosave_Test::aFolderIsNotAShow()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString folder = dir.filePath("Shows");
+    QVERIFY(QDir().mkpath(folder));
+    const QString show = dir.filePath("Real.qlcc");
+    QFile f(show);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.close();
+
+    QCOMPARE(App::showPathRefusal(folder), QString::fromUtf8(kFolderRefusal));
+    QCOMPARE(App::showPathRefusal(folder + "/"), QString::fromUtf8(kFolderRefusal));
+    QCOMPARE(App::showPathOpenFolder(folder), QFileInfo(folder).absoluteFilePath());
+    // A folder named like a show is still a folder (a show is one file).
+    const QString named = dir.filePath("Looks.qlcc");
+    QVERIFY(QDir().mkpath(named));
+    QVERIFY(App::showPathRefusal(named).startsWith(QString::fromUtf8("“Looks.qlcc” is a folder")));
+
+    const QString gone = dir.filePath("Gone.qlcc");
+    QCOMPARE(App::showPathRefusal(gone),
+             QString::fromUtf8("“Gone.qlcc” is not there any more: it was moved, renamed or deleted."));
+    QCOMPARE(App::showPathOpenFolder(gone), QFileInfo(dir.path()).absoluteFilePath());
+    QCOMPARE(App::showPathOpenFolder(dir.filePath("NoSuchFolder/Gone.qlcc")), QString());
+
+    QCOMPARE(App::showPathRefusal(show), QString());       // a file: loadXML()'s
+    QCOMPARE(App::showPathRefusal(QString()), QString());
+    QVERIFY(!QFile::exists(gone));
+}
+
+void Autosave_Test::fileOpenGoesIntoAFolderAndNeverOpensOne()
+{
+    FolderCase c;
+    keepAShowOpen(m_app, c);
+    auto tidy = qScopeGuard([this]() {
+        m_app->doc()->clearContents();
+        m_app->doc()->resetModified();
+        m_app->setFileName(QString());
+    });
+
+    int mode = -1;
+    bool stayedOpen = false;
+    QString wentInto, refused, other;
+    onModal([&](QWidget *w) {
+        if (QFileDialog *fd = qobject_cast<QFileDialog *>(w))
+        {
+            QLineEdit *name = fd->findChild<QLineEdit *>("fileNameEdit");
+            if (name == nullptr)
+            {
+                other = "no name field";
+                fd->reject();
+                return true;
+            }
+            mode = int(fd->fileMode());
+            // Only what is typed: the open show, selected in the list, not.
+            for (QAbstractItemView *v : fd->findChildren<QAbstractItemView *>())
+                if (v->selectionModel() != nullptr)
+                    v->selectionModel()->clear();
+            // Open on a folder: gone into, the dialog still up.
+            name->setText(c.folder);
+            fd->accept();
+            stayedOpen = fd->isVisible() && fd->result() != QDialog::Accepted;
+            wentInto = fd->directory().absolutePath();
+            // A folder handed back anyway (as a panel could): forced past
+            // QFileDialog's own check, so slotFileOpen() must refuse it.
+            name->setText(c.folder);
+            fd->QDialog::accept();
+            return false;
+        }
+        QMessageBox *box = qobject_cast<QMessageBox *>(w);
+        if (box == nullptr)
+            return false;
+        if (box->objectName() == QLatin1String("NotAShow"))
+        {
+            refused = box->text();
+            box->findChild<QPushButton *>("Close")->click();
+        }
+        else
+        {
+            other = box->text();
+            box->reject();
+        }
+        return true;
+    });
+    QCOMPARE(m_app->slotFileOpen(), QFile::NoError);
+
+    QCOMPARE(mode, int(QFileDialog::ExistingFile));
+    QVERIFY2(stayedOpen, "a folder chosen in the dialog closed it");
+    QCOMPARE(canon(wentInto), canon(c.folder));
+    QVERIFY2(other.isEmpty(), qPrintable(other));
+    QCOMPARE(refused, QString::fromUtf8(kFolderRefusal));
+    verifyNothingTouched(m_app, c);
+
+    // Import ▸ a show file: the same dialog, an existing file only.
+    m_app->m_workingDirectory = QDir(c.dir.path());
+    int importMode = -1;
+    onModal([&](QWidget *w) {
+        QFileDialog *fd = qobject_cast<QFileDialog *>(w);
+        if (fd == nullptr)
+            return false;
+        importMode = int(fd->fileMode());
+        fd->reject();
+        return true;
+    });
+    QCOMPARE(m_app->pickImportFile("Import", QStringList{ "Workspaces (*.qlcc *.qxw)" }), QString());
+    QCOMPARE(importMode, int(QFileDialog::ExistingFile));
+}
+
+void Autosave_Test::openRecentOnAFolderRefusesItAndOffersOpenThere()
+{
+    FolderCase c;
+    keepAShowOpen(m_app, c);
+    auto tidy = qScopeGuard([this]() {
+        m_app->doc()->clearContents();
+        m_app->doc()->resetModified();
+        m_app->setFileName(QString());
+    });
+    // Modified: the refusal comes before the save question, not after it.
+    QVERIFY(addNamedFixture(m_app->doc(), "Unsaved", 10) != nullptr);
+    QVERIFY(m_app->doc()->isModified());
+
+    QString refused, other, openedIn;
+    bool offered = false;
+    bool saveAskedAfter = false;
+    onModal([&](QWidget *w) {
+        QMessageBox *box = qobject_cast<QMessageBox *>(w);
+        if (box == nullptr)
+            return false;
+        if (box->objectName() == QLatin1String("NotAShow"))
+        {
+            refused = box->text();
+            QPushButton *open = box->findChild<QPushButton *>("OpenInFolder");
+            offered = open != nullptr && open->text() == QString::fromUtf8("Open…");
+            if (open != nullptr)
+                open->click();
+            else
+                box->reject();
+            return open == nullptr;
+        }
+        // File ▸ Open's save question, after the refusal: Cancel.
+        if (!refused.isEmpty() && box->button(QMessageBox::Cancel) != nullptr)
+        {
+            saveAskedAfter = true;
+            box->button(QMessageBox::Cancel)->click();
+            return true;
+        }
+        other = box->text();
+        box->reject();
+        return true;
+    });
+    m_app->slotRecentFileClicked(recentAction(c.folder));
+
+    QCOMPARE(refused, QString::fromUtf8(kFolderRefusal));
+    QVERIFY2(offered, "no Open… in the folder");
+    QVERIFY2(other.isEmpty(), qPrintable(other));
+    QVERIFY(saveAskedAfter);
+    QCOMPARE(fixtureNames(m_app->doc()), (QStringList{ "Kept", "Unsaved" }));
+    QCOMPARE(m_app->fileName(), c.show);
+    QCOMPARE(QDir(c.folder).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
+             c.folderEntries);
+
+    // Saved again, then Open… goes straight to the dialog, in the folder.
+    m_app->doc()->resetModified();
+    other.clear();
+    refused.clear();
+    onModal([&](QWidget *w) {
+        if (QFileDialog *fd = qobject_cast<QFileDialog *>(w))
+        {
+            openedIn = fd->directory().absolutePath();
+            fd->reject();
+            return true;
+        }
+        QMessageBox *box = qobject_cast<QMessageBox *>(w);
+        if (box == nullptr)
+            return false;
+        if (box->objectName() == QLatin1String("NotAShow"))
+        {
+            refused = box->text();
+            box->findChild<QPushButton *>("OpenInFolder")->click();
+            return false;
+        }
+        other = box->text();
+        box->reject();
+        return true;
+    });
+    m_app->slotRecentFileClicked(recentAction(c.folder));
+    QCOMPARE(refused, QString::fromUtf8(kFolderRefusal));
+    QVERIFY2(other.isEmpty(), qPrintable(other));
+    QCOMPARE(canon(openedIn), canon(c.folder));
+    QCOMPARE(fixtureNames(m_app->doc()), (QStringList{ "Kept", "Unsaved" }));
+    QCOMPARE(m_app->fileName(), c.show);
+
+    // An entry that is gone: the same refusal, Open… in the folder it was in.
+    const QString gone = c.dir.filePath("Gone.qlcc");
+    refused.clear();
+    openedIn.clear();
+    onModal([&](QWidget *w) {
+        if (QFileDialog *fd = qobject_cast<QFileDialog *>(w))
+        {
+            openedIn = fd->directory().absolutePath();
+            fd->reject();
+            return true;
+        }
+        QMessageBox *box = qobject_cast<QMessageBox *>(w);
+        if (box == nullptr || box->objectName() != QLatin1String("NotAShow"))
+            return false;
+        refused = box->text();
+        box->findChild<QPushButton *>("OpenInFolder")->click();
+        return false;
+    });
+    m_app->slotRecentFileClicked(recentAction(gone));
+    QCOMPARE(refused, QString::fromUtf8("“Gone.qlcc” is not there any more: it was moved, renamed or deleted."));
+    QCOMPARE(canon(openedIn), canon(c.dir.path()));
+    QVERIFY(!QFile::exists(gone));
+    QCOMPARE(m_app->fileName(), c.show);
+}
+
+void Autosave_Test::startUpWithAFolderSaysSoAndOpensNothing()
+{
+    FolderCase c;
+    keepAShowOpen(m_app, c);
+    auto tidy = qScopeGuard([this]() {
+        m_app->hideViewNotice();
+        m_app->doc()->clearContents();
+        m_app->doc()->resetModified();
+        m_app->setFileName(QString());
+    });
+    QVERIFY(m_app->m_viewNoticeText != nullptr);
+
+    m_app->openShowAtStart(c.folder);
+    QTRY_COMPARE(m_app->m_viewNoticeText->text(), QString::fromUtf8(kFolderRefusal));
+    QVERIFY(!m_app->m_viewNotice->isHidden());
+    QVERIFY(!m_app->m_viewNoticeButton->isHidden());
+    QCOMPARE(m_app->m_viewNoticeButton->text(), QString::fromUtf8("Open…"));
+    verifyNothingTouched(m_app, c);
+
+    // Open… in the bar: File ▸ Open, in that folder.
+    QString openedIn;
+    onModal([&](QWidget *w) {
+        QFileDialog *fd = qobject_cast<QFileDialog *>(w);
+        if (fd == nullptr)
+            return false;
+        openedIn = fd->directory().absolutePath();
+        fd->reject();
+        return true;
+    });
+    m_app->m_viewNoticeButton->click();
+    QCOMPARE(canon(openedIn), canon(c.folder));
+    QVERIFY(m_app->m_viewNotice->isHidden());
+    verifyNothingTouched(m_app, c);
+
+    // -o with a show that is gone: said, never made.
+    const QString gone = c.dir.filePath("Gone.qlcc");
+    m_app->openShowAtStart(gone);
+    QTRY_COMPARE(m_app->m_viewNoticeText->text(),
+                 QString::fromUtf8("“Gone.qlcc” is not there any more: it was moved, renamed or deleted."));
+    QVERIFY(!QFile::exists(gone));
+    verifyNothingTouched(m_app, c);
 }
 
 void Autosave_Test::aSavedShowsNewerAutosaveIsOfferedAndRecovered()

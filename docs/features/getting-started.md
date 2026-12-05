@@ -74,6 +74,14 @@ show not found** and the app starts empty.
 Always pass the show with **-o**. A bare file name on the command line is
 not opened — and saving then can write an empty workspace over it.
 
+A show is one file (**.qlcc**, or QLC+'s **.qxw**), never a folder.
+Choosing a folder in **File ▸ Open** goes into it. A folder named with
+**-o**, or an entry in **File ▸ Open Recent** that is now a folder or has
+gone, is not opened: the app says so (“Shows” is a folder, not a show.
+Choose a show file (.qlcc or .qxw) inside it.) and offers **Open…**,
+starting in that folder. The show already open stays as it is, and
+nothing is written.
+
 Web access is off unless started with **-w** or the show asks for it
 (**Connections ▸ Devices ▸ Show control &amp; sync ▸ Web access**), and
 listens on this computer only unless told otherwise; see

@@ -562,20 +562,7 @@ void App::startup(const QString &cliWorkspaceFile)
     // (createLoadProgressDialog) right after the main window appeared.
     // createLoadProgressDialog()/slotLoadProgress() detect m_startupWindow
     // is still alive and log into it instead of creating that dialog.
-    if (workspaceFile.isEmpty() == false)
-    {
-        /* Its newer autosave offered first, inline (Cancel: start empty). */
-        const RecoveryChoice choice = askAboutAutosave(workspaceFile);
-        if (choice != CancelOpen && loadShowFile(workspaceFile, choice) == QFile::NoError)
-            updateFileOpenMenu(workspaceFile);
-        // A show for a newer release, refused at startup: said, not silent (N1).
-        if (!m_loadRefusal.isEmpty())
-        {
-            const QString why = m_loadRefusal;
-            m_loadRefusal.clear();
-            QTimer::singleShot(0, this, [this, why]() { showViewNotice(why, QString(), nullptr); });
-        }
-    }
+    openShowAtStart(workspaceFile);
 
     delete m_startupWindow;
     m_startupWindow = NULL;
@@ -4329,13 +4316,26 @@ QFile::FileError App::slotFileOpen()
         return QFile::NoError;
     }
 
-    /* Create a file open dialog */
+    /* Create a file open dialog. An existing file only: a folder chosen in
+       it is gone into, never handed back as the show (the Mac's own panel
+       lets a folder be chosen in any other mode). A show is one file, not
+       a package, so there is no folder that is a show. */
     QFileDialog dialog(this);
     dialog.setWindowTitle(tr("Open Workspace"));
     dialog.setAcceptMode(QFileDialog::AcceptOpen);
-    dialog.selectFile(fileName());
-    if (m_workingDirectory.exists() == true)
-        dialog.setDirectory(m_workingDirectory);
+    dialog.setFileMode(QFileDialog::ExistingFile);
+    const QString startIn = m_openStartsIn;
+    m_openStartsIn.clear();
+    if (startIn.isEmpty() == false)
+    {
+        dialog.setDirectory(startIn);
+    }
+    else
+    {
+        dialog.selectFile(fileName());
+        if (m_workingDirectory.exists() == true)
+            dialog.setDirectory(m_workingDirectory);
+    }
 
     /* Append file filters to the dialog */
     QStringList filters;
@@ -4363,6 +4363,9 @@ QFile::FileError App::slotFileOpen()
 
     fn = dialog.selectedFiles().first();
     if (fn.isEmpty() == true)
+        return QFile::NoError;
+    // Never a folder, whatever the dialog let through: said, nothing cleared.
+    if (refuseShowPath(fn))
         return QFile::NoError;
 
     /* A newer autosave beside it: offered before anything is cleared */
@@ -4578,6 +4581,7 @@ QString App::pickImportFile(const QString &title, const QStringList &filters)
     QFileDialog dialog(this);
     dialog.setWindowTitle(title);
     dialog.setAcceptMode(QFileDialog::AcceptOpen);
+    dialog.setFileMode(QFileDialog::ExistingFile);     // a folder is gone into, as Open's
     if (m_workingDirectory.exists() == true)
         dialog.setDirectory(m_workingDirectory);
     dialog.setNameFilters(filters);
@@ -6331,6 +6335,102 @@ QString App::showToOpenAtStart(const QString &cliFile, const QSettings &settings
     return last;
 }
 
+void App::openShowAtStart(const QString &workspaceFile)
+{
+    if (workspaceFile.isEmpty())
+        return;
+
+    /* A folder (-o ~/Shows, or a last show that is a folder now) or a file
+       that is gone: said in the bar, nothing read and nothing written. */
+    const QString refusal = showPathRefusal(workspaceFile);
+    if (!refusal.isEmpty())
+    {
+        qWarning() << Q_FUNC_INFO << refusal;
+        const QString folder = showPathOpenFolder(workspaceFile);
+        QTimer::singleShot(0, this, [this, refusal, folder]() {
+            if (folder.isEmpty())
+                showViewNotice(refusal, QString(), nullptr);
+            else
+                showViewNotice(refusal, tr("Open…"), [this, folder]() { openShowIn(folder); });
+        });
+        return;
+    }
+
+    /* Its newer autosave offered first, inline (Cancel: start empty). */
+    const RecoveryChoice choice = askAboutAutosave(workspaceFile);
+    if (choice != CancelOpen && loadShowFile(workspaceFile, choice) == QFile::NoError)
+        updateFileOpenMenu(workspaceFile);
+    // A show for a newer release, refused at startup: said, not silent (N1).
+    if (!m_loadRefusal.isEmpty())
+    {
+        const QString why = m_loadRefusal;
+        m_loadRefusal.clear();
+        QTimer::singleShot(0, this, [this, why]() { showViewNotice(why, QString(), nullptr); });
+    }
+}
+
+QString App::showPathRefusal(const QString &path)
+{
+    if (path.isEmpty())
+        return QString();
+    const QFileInfo info(path);
+    QString name = QFileInfo(QDir::cleanPath(path)).fileName();
+    if (name.isEmpty())
+        name = QDir::toNativeSeparators(path);        // the root of a disk
+    if (info.isDir())
+        return tr("“%1” is a folder, not a show. Choose a show file (%2 or %3) inside it.")
+                .arg(name, KExtWorkspaceConsole, KExtWorkspace);
+    if (info.exists() == false)
+        return tr("“%1” is not there any more: it was moved, renamed or deleted.").arg(name);
+    return QString();
+}
+
+QString App::showPathOpenFolder(const QString &path)
+{
+    if (path.isEmpty())
+        return QString();
+    const QFileInfo info(path);
+    if (info.isDir())
+        return info.absoluteFilePath();
+    if (info.exists() == false && info.absoluteDir().exists())
+        return info.absolutePath();
+    return QString();
+}
+
+bool App::refuseShowPath(const QString &path)
+{
+    /* Before anything is asked, cleared or read: the show on the desk stays. */
+    const QString why = showPathRefusal(path);
+    if (why.isEmpty())
+        return false;
+    qWarning() << Q_FUNC_INFO << why;
+    if (m_noGui)
+        return true;
+
+    const QString folder = showPathOpenFolder(path);
+    QMessageBox box(QMessageBox::Warning, tr("Open Show"), why, QMessageBox::NoButton, this);
+    box.setObjectName(QStringLiteral("NotAShow"));
+    QPushButton *open = nullptr;
+    if (!folder.isEmpty())
+    {
+        open = box.addButton(tr("Open…"), QMessageBox::AcceptRole);
+        open->setObjectName(QStringLiteral("OpenInFolder"));
+    }
+    QPushButton *close = box.addButton(QMessageBox::Close);
+    close->setObjectName(QStringLiteral("Close"));
+    box.setDefaultButton(open != nullptr ? open : close);
+    box.exec();
+    if (open != nullptr && box.clickedButton() == open)
+        openShowIn(folder);
+    return true;
+}
+
+void App::openShowIn(const QString &folder)
+{
+    m_openStartsIn = folder;
+    slotFileOpen();
+}
+
 void App::setNewShowsClassic(bool on)
 {
     QSettings().setValue(newShowsClassicSettingKey(), on);
@@ -7824,14 +7924,10 @@ void App::slotRecentFileClicked(QAction *recent)
         return;
 
     QString recentAbsPath = recent->text();
-    QFile testFile(recentAbsPath);
-    if (testFile.exists() == false)
-    {
-        QMessageBox::critical(this, tr("Error"),
-                              tr("File not found!\nThe selected file has been moved or deleted."),
-                              QMessageBox::Close);
+    /* Gone, or a folder now: said before the save question, with Open… in
+       its folder; the open show stays. */
+    if (refuseShowPath(recentAbsPath))
         return;
-    }
 
     /* Check that the user is aware of losing previous changes */
     QString msg(tr("Do you wish to save the current workspace?\n" \
