@@ -3454,6 +3454,8 @@ void ControlMap::slotDeskChanged()
     m_deskLamps = lamps;
     // The counts of what is heard (Shift, a fader's touch) and the arming follow.
     rebuild();
+    // The pages leave a key this computer's console job has (Surfaces S3).
+    m_surfacePages->deskChanged();
     for (const Binding &b : was)
     {
         const quint64 k = key(b.universe, b.channel);

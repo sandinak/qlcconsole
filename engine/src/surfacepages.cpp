@@ -303,6 +303,11 @@ void SurfacePages::setOverlaid(const QString &profileName)
     applyStatic();
 }
 
+void SurfacePages::deskChanged()
+{
+    applyStatic();
+}
+
 void SurfacePages::applyStatic()
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
@@ -322,6 +327,11 @@ void SurfacePages::applyStatic()
         {
             // Never the desk's GO, Back, STOP or GM, whatever a set says.
             if (!it->layout.roleOn(ch).isEmpty())
+                continue;
+            /* Nor a key this computer's console job has live (Surfaces S3):
+               the pages act only on keys with none (in Design a page key's
+               job is off, so the page key is the page's there). */
+            if (m_doc->deskRecord() != nullptr && m_doc->deskRecord()->isDeskJobControl(it.key(), ch))
                 continue;
             /* Edit Live (Operate) takes only what it trims; a wheel, a
                strobe or an overlay's rule stays the show's. */

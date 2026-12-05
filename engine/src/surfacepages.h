@@ -139,6 +139,10 @@ public:
     static QString settingsGroup();
     /** The set @p universe's board uses on this computer. */
     QString chosenSet(quint32 universe) const;
+    /** This computer's desk changed (its console keys live or not): the
+     *  page's controls are worked out again (a key with a live console job
+     *  is never the page's). */
+    void deskChanged();
     /** Why the last chooseSet() (or useShowSet()) was refused: in Operate a
      *  set whose page key would land on one of this computer's live
      *  console keys ("F6 is Blackout on this computer: change page sets in
