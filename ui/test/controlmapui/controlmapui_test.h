@@ -90,6 +90,7 @@ private slots:
     void theTableListsAKeptTrigger();
     void theWorksColumnNeverShadowsAGo();
     void aKeptTriggersControlIsTaken();
+    void aPmjChordKeyTriggerIsListed();
     void aSteppingTriggerReopensAndSavesOnItsOwnControl();
     void moveItHereLetsGoOfASubControlsOwnInput();
     void theTableAndTheHubShowEachPlace();

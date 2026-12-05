@@ -148,6 +148,7 @@ private slots:
     void aFlashGroupJobKeepsItsPlace();
     void aListGoIsNeverShadowed();
     void aTriggerOnABoardKeyIsKeptAndNeverFires();
+    void aSongsSteppingPairMovesTogether();
     void swappedSongsSwapTheirTriggers();
     void anUnknownTriggerIsSavedBack();
     void controlsHereNamesTheTriggersOfAPlace();

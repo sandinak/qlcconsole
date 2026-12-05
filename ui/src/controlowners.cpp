@@ -1148,7 +1148,18 @@ QList<ControlOwners::Collision> ControlOwners::collisions(Doc *doc)
             const ControlMap::Binding &b = p.first;
             Owner board;
             if (!boardKeyOwner(doc, b.universe, b.channel, &board))
-                continue;
+            {
+                /* The PMJ's Seq and O: their owner at Learn is the overlay
+                   (it refuses a trigger there itself), but a file's trigger
+                   there is kept from firing all the same, so it is listed. */
+                QString name, words;
+                doc->controlMap()->boardKeyOf(b.universe, b.channel, &name, &words);
+                board.kind = StopChord;
+                board.movable = false;
+                board.thing = words.isEmpty() ? tr("the %1's stop chord").arg(name)
+                                              : tr("the %1's stop chord (%2)").arg(name, words);
+                board.where = tr("the %1").arg(name);
+            }
             Collision c;
             c.universe = b.universe;
             c.channel = b.channel;
@@ -1226,8 +1237,7 @@ QString ControlOwners::collisionText(Doc *doc, const Collision &c)
     if (!c.why.isEmpty())
     {
         const Owner &kept = c.owners.first();
-        return tr("%1: %2 is kept but never fires: %3 Keep the GO there, and learn the other on another "
-                  "control (or remove it).")
+        return tr("%1: %2 is kept but never fires: %3 (Or remove it in the Control Map table.)")
                 .arg(controlName(doc, c.universe, c.channel), tr("%1 (%2)").arg(kept.thing, kept.where), c.why);
     }
     for (const Owner &d : c.owners)

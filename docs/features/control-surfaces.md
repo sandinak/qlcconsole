@@ -299,14 +299,18 @@ can check a desk against them.
    **GO** or **Back** can't also do something else in one cue, song or list:
    **Assign to Control…** refuses it, naming the GO (*Pad 1 is GO of Main
    everywhere. A control that GOes can't also do something else in one cue,
-   song or list: pick another control.*). That is any place inside the GO's
-   list (its cues, its songs, the list itself) or around it (its
-   production), and the GO's own place too: a GO never steps through with
-   anything. A cue of *another* list is not the GO's and shares the control
-   as any two places do. The Control Map table's **Works** refuses the same
-   move, naming the GO. A show that has both anyway (an older build, a file
-   edited by hand) keeps the GO: the other trigger is kept, never fires,
-   and **Who has it now** says so.
+   song or list: pick another control.*). That is any place not wider than
+   the GO's that can be live while the GO is: its own list's cues, songs
+   and the list, its production, and another list's too (two lists can run
+   at once), and the GO's own place (a GO never steps through with
+   anything). Only a place wider than the GO's, or one of its own list's
+   cues that is never live with the GO's, may share the control. The
+   Control Map table's **Works** refuses the same move, naming the GO.
+   Whenever a GO or Back on a control is live, a press of it is that GO,
+   whatever else is armed there. A show that has both anyway (an older
+   build, a file edited by hand) keeps the GO: the other trigger is kept,
+   does nothing at all -- it does not even stop what it started -- and
+   **Who has it now** says so, as the footer does when it is pressed.
 12. **Shift and the stop's keys are the board's.** A board's **Shift** (the
    APC40 mkII's, the LPD8's Pad 1, the P1-M's Latch) and the keys of its
    stop chord (the P1-M's STOP + RECORD, the MaizeDMX's X10 + X9) can't take
@@ -314,8 +318,9 @@ can check a desk against them.
    APC40 mkII's Shift: … Pick another key.* A trigger there would fire each
    time you reach for Shift+STOP. The board's map greys every show job on
    those keys (*… kept for Shift, no show job*). A show file that already has
-   a trigger there keeps it, but it never fires, its light is dark, and
-   **Who has it now** says why.
+   a trigger there keeps it, but it does nothing at all, its light is dark,
+   and **Who has it now** (and the footer, when it is pressed) says why --
+   the PMJ's **Seq** and **O** included.
 
 After an emergency stop, one press of a GO button on a desk starts the list
 again. That is by design (rule 6); the pad needs two controls to come back,
@@ -1399,9 +1404,11 @@ knobs.
   a press that becomes the stop never switches the page). After a stop, one
   press of **GO** releases it. A STOP you learn on another key is refused
   alone the same way: the chord is always the stop. On the map and on
-  printed key labels **X10** reads *X9+STOP*. A trigger you give **X9** or
-  **X10** in a show fires when you let the key go, and never as half of the
-  stop. A key held more than 3 seconds no longer counts as half of the
+  printed key labels **X10** reads *X9+STOP*. **X9** and **X10** take no show
+  trigger (rule 12): Assign to Control… refuses them, and one a show file
+  has there never fires -- not when you let the key go, never as half of the
+  stop -- and the footer says *… is part of the MaizeDMX's stop (X10 + X9
+  together): a trigger there never fires.* A key held more than 3 seconds no longer counts as half of the
   chord: pressing the other key then does nothing (no stop, and neither
   key's own job), and the footer says *MaizeDMX: press X10 and X9 together
   to stop.* Let go and press the two together.

@@ -1749,7 +1749,7 @@ void ControlMapUi_Test::aNarrowerTriggerOnAGoIsRefused()
         QVERIFY2(!box->offersStepThrough(), "Step Through Them offered with a list's Back");
         d.reject();
     }
-    // Another list's cue on the GO's key: not this GO's list -- it shares the key (Q296).
+    // Another list's cue on the GO's key: the two lists can run together, so it would take presses from the GO.
     ShowTreeController *st = m_doc->showTree();
     quint32 prod = 0;
     st->cueList(list, &prod);
@@ -1761,7 +1761,8 @@ void ControlMapUi_Test::aNarrowerTriggerOnAGoIsRefused()
         d.show();
         QVERIFY(d.learnKey(Qt::Key_F6, Qt::NoModifier));
         ControlCollisionBox *box = d.findChild<ControlCollisionBox *>();
-        QVERIFY2(!box->isRefusing(), qPrintable(box->text()));
+        QVERIFY2(box->isRefusing() && box->text().contains("GO of Act 1"), qPrintable(box->text()));
+        QVERIFY(!box->moveButton()->isVisibleTo(&d));
         d.reject();
     }
     cm->removeBinding(ControlMap::cueList(list));
@@ -2069,9 +2070,11 @@ void ControlMapUi_Test::theWorksColumnNeverShadowsAGo()
     Scene *stab = scene("Stab");
     ControlMap *cm = m_doc->controlMap();
     cm->setRunTabList(list);
-    cm->setBinding({ 0, 60, ControlMap::cueList(list), ControlMap::Toggle });
-    cm->setBinding({ 0, 60, ControlMap::function(stab->id()), ControlMap::Toggle, ControlMap::inCue(bows) });
+    // Act 1's GO while Act 1 is live; the stab everywhere else (wider: it shares the control).
+    cm->setBinding({ 0, 60, ControlMap::cueList(list), ControlMap::Toggle, ControlMap::inList(list) });
+    cm->setBinding({ 0, 60, ControlMap::function(stab->id()), ControlMap::Toggle });
     QVERIFY(cm->goShadowed().isEmpty());
+    cm->setSelectedTargets({ ControlMap::cue(bows) });      // Works offers Encore's places too
     ControlMapPanel panel(m_doc);
     int row = -1;
     for (int r = 0; r < panel.table()->rowCount(); ++r)
@@ -2080,13 +2083,47 @@ void ControlMapUi_Test::theWorksColumnNeverShadowsAGo()
     QVERIFY(row >= 0);
     QComboBox *place = qobject_cast<QComboBox *>(panel.table()->cellWidget(row, 2));
     QVERIFY(place != nullptr);
-    const int intoAct = place->findText("In cue list Act 1");
-    QVERIFY2(intoAct >= 0, "the GO's own list is not offered");
-    place->setCurrentIndex(intoAct);
-    emit place->activated(intoAct);
-    QCOMPARE(cm->binding(ControlMap::function(stab->id()))->place, ControlMap::inCue(bows));
+    // Encore can run beside Act 1: a stab in Encore would take Act 1's GO presses.
+    const int intoEncore = place->findText("In cue list Encore");
+    QVERIFY2(intoEncore >= 0, "Encore is not offered");
+    place->setCurrentIndex(intoEncore);
+    emit place->activated(intoEncore);
+    QCOMPARE(cm->binding(ControlMap::function(stab->id()))->place, ControlMap::everywhere());
     const QString said = panel.findChild<QLabel *>("controlMapLast")->text();
     QVERIFY2(said.contains("GO of Act 1") && said.contains("A control that GOes"), qPrintable(said));
+}
+
+/* The PMJ's Seq and O (its stop chord): a file's trigger there never fires,
+   and Who has it now says why, as on every board's chord key. */
+void ControlMapUi_Test::aPmjChordKeyTriggerIsListed()
+{
+    Scene *a = scene("Warm");
+    ControlMap *cm = m_doc->controlMap();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QDir dir(QStringLiteral("../../../engine/test/iopluginstub"));
+    dir.setFilter(QDir::Files);
+    dir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+    m_doc->ioPluginCache()->load(dir);
+    QVERIFY(!m_doc->ioPluginCache()->plugins().isEmpty());
+    QVERIFY(iom->setInputPatch(0, m_doc->ioPluginCache()->plugins().at(0)->name(), QString(), 0));
+    QLCInputProfile *prof = new QLCInputProfile();
+    prof->setManufacturer("PMJ");
+    prof->setModel("Black 1");
+    QVERIFY(iom->addProfile(prof));
+    QVERIFY(iom->setInputProfile(0, prof->name()));
+    const quint32 seq = 32945;
+    QCOMPARE(cm->boardKeyOf(0, seq), ControlMap::ChordKey);
+    cm->setBinding({ 0, seq, ControlMap::function(a->id()), ControlMap::Toggle });
+    QVERIFY(!cm->boardKeyReason(*cm->binding(ControlMap::function(a->id()))).isEmpty());
+    bool listed = false;
+    for (const ControlOwners::Collision &c : ControlOwners::collisions(m_doc))
+        if (c.channel == seq && !c.why.isEmpty())
+        {
+            listed = true;
+            const QString text = ControlOwners::collisionText(m_doc, c);
+            QVERIFY2(text.contains("Warm") && text.contains("never fires"), qPrintable(text));
+        }
+    QVERIFY2(listed, "a trigger kept from the PMJ's Seq is not listed with why");
 }
 
 /* A6 (safety review 8): a trigger a newer build wrote keeps its control:

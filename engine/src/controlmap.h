@@ -636,20 +636,21 @@ public:
     /** Every binding a GO keeps from its control, with why (Who has it now). */
     QList<QPair<Binding, QString>> goShadowed() const;
     /** Whether a GO or Back @a go (isGoOrBack()) at @a goPlace on a control
-     *  would be shadowed by @a other at @a otherPlace on the same control.
-     *  At the same place, always: a GO never steps through with anything.
-     *  Elsewhere, when @a otherPlace is not wider than the GO's
-     *  (placeRank()) and can be live while the GO's list plays -- inside
-     *  that list (its cues, its songs, the list) or around it (its
-     *  production) -- and is not itself a GO or Back at the same rank. A
-     *  place in another list is not the GO's: the two share the control
-     *  as any two places do (Q296). The one rule Learn, the table's Works
-     *  and a file's pair are held to. */
+     *  would be shadowed by @a other at @a otherPlace on the same control:
+     *  at the same place, always (a GO never steps through with anything);
+     *  elsewhere when @a otherPlace is not wider than the GO's (placeRank())
+     *  and the two can be live at once (mayBeLiveTogether(): any other list
+     *  can run beside the GO's). The one rule Learn, the table's Works and a
+     *  file's pair are held to; at a press, a live GO wins anyway (armedOn()). */
     bool goShadows(const Target &go, const Place &goPlace, const Target &other, const Place &otherPlace) const;
     /** Why trigger @a target may not move to @a place (empty: it may): a
      *  show list's GO on its control would be shadowed, or the trigger is
      *  a GO that would shadow another there. Named as Learn names it. */
     QString placeRefusal(const Target &target, const Place &place) const;
+    /** Whether places @a a and @a b can be live at the same moment: always,
+     *  unless both are places of one list that exclude each other (two of
+     *  its cues, a cue and another song). Two lists can run together. */
+    bool mayBeLiveTogether(const Place &a, const Place &b) const;
 
     /** A board's own keys a show trigger never has (ctlmap-3 A4): its
      *  Shift, held with STOP, GO and the Shift+ jobs, and the keys of its
@@ -1277,6 +1278,9 @@ private:
     QList<Place> m_selectedSongs;
     /** Triggers a newer build wrote, kept as they came (keptTriggers()). */
     QList<KeptTrigger> m_kept;
+    /** What a newer build wrote on the emergency stop's trigger that this
+     *  one does not read: the stop stays armed, and this goes back on save. */
+    QList<QPair<QString, QString>> m_stopExtra;
     bool m_inputConnected = false;
     bool m_feedbackConnected = false;
     /** The status sources behind the lights (CS3): ShowControl and the
