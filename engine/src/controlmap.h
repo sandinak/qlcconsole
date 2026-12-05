@@ -1340,6 +1340,10 @@ private:
     struct HeldSong
     {
         QString name;
+        /** A hit's trigger held because its hit moved where this control
+         *  already has another trigger: the hit's place in words (empty:
+         *  its song is gone). */
+        QString hitPlace;
     };
     QHash<quint64, HeldSong> m_heldSongs;
     /** The song a song place is now, by its anchor and scheme (an old

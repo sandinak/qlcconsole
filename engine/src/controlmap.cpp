@@ -2904,6 +2904,9 @@ QString ControlMap::heldReason(const Target &target) const
     const auto held = m_heldSongs.constFind(targetKey(target));
     if (held == m_heldSongs.constEnd())
         return QString();
+    if (!held->hitPlace.isEmpty())
+        return tr("its hit is %1 now, and this control already has another trigger there: it is kept, not "
+                  "used. Choose a place in Works, or remove it.").arg(held->hitPlace);
     return tr("the song it worked in (%1) is gone, or moved where this control already has another trigger "
               "and so has its cue list: it is kept, not used. Choose a place in Works, or remove it.")
             .arg(held->name);
@@ -2975,14 +2978,19 @@ void ControlMap::fixPlaces(bool fromEdit)
     QList<QPair<quint32, quint32>> controls;
     auto usable = [this](const Binding &b, const Place &place) { return isPlaceUsable(b, place); };
     auto isHeld = [this](int j) { return m_heldSongs.contains(targetKey(m_bindings.at(j).target)); };
-    auto hold = [&](int i) {
+    auto hold = [&](int i, const QString &hitPlace = QString()) {
         Binding &b = m_bindings[i];
         if (isHeld(i))
+        {
+            // Held already: only why may have changed (said, not a change of place).
+            m_heldSongs[targetKey(b.target)].hitPlace = hitPlace;
             return;
+        }
         HeldSong h;
         h.name = m_placeHomes.value(placeKey(b.place)).name;
         if (h.name.isEmpty())
             h.name = tr("in song %1").arg(b.place.song);
+        h.hitPlace = hitPlace;
         m_heldSongs.insert(targetKey(b.target), h);
         m_widened.remove(targetKey(b.target));
         moved = true;
@@ -2994,7 +3002,10 @@ void ControlMap::fixPlaces(bool fromEdit)
        never counts itself in its own way. */
     QList<QString> group;
     for (const Binding &b : std::as_const(m_bindings))
-        group << QStringLiteral("%1/%2").arg(key(b.universe, b.channel)).arg(placeKey(b.place));
+        /* (A held trigger is never in a live one's group, even with the same
+           key: its key may name another song now.) */
+        group << QStringLiteral("%1/%2/%3").arg(key(b.universe, b.channel)).arg(placeKey(b.place))
+                     .arg(m_heldSongs.contains(targetKey(b.target)) ? QStringLiteral("held") : QString());
     // Where each one is, or is going this fix-up.
     QHash<int, Place> dest;
     auto placeOf = [&](int j) { return dest.contains(j) ? dest.value(j) : m_bindings.at(j).place; };
@@ -3047,7 +3058,7 @@ void ControlMap::fixPlaces(bool fromEdit)
            another song, a cue of another song, another list): it follows
            the hit, as at a cue or a list. Inside the hit's place (the hit
            moved to its production): it stays. */
-        const bool hitLeft = found && !isHeld(i) && b.target.type == HitTarget && targetExists(b.target)
+        const bool hitLeft = found && b.target.type == HitTarget && targetExists(b.target)
                              && !isPlaceUsable(b, now);
         if (found && !hitLeft && (b.place.anchor == 0xFFFFFFFF || now.anchor == b.place.anchor)
             && now.song == b.place.song && !isHeld(i))
@@ -3060,8 +3071,9 @@ void ControlMap::fixPlaces(bool fromEdit)
                 songMoves.insert(i, now);
             continue;
         }
-        if (isHeld(i))
-            continue;
+        /* A hit's trigger whose hit left (held or not): it follows the hit
+           where that place is free, else it is held, saying so -- never
+           brought back to a song its hit is not in. */
         if (b.target.type == HitTarget && targetExists(b.target))
         {
             const Place own = placeOfHit(b.target.id);
@@ -3069,8 +3081,10 @@ void ControlMap::fixPlaces(bool fromEdit)
             {
                 Widened was;
                 was.from = b.place;
-                was.fromName = m_placeHomes.value(placeKey(b.place)).name;
+                was.fromName = isHeld(i) ? m_heldSongs.value(targetKey(b.target)).name
+                                         : m_placeHomes.value(placeKey(b.place)).name;
                 was.to = own;
+                m_heldSongs.remove(targetKey(b.target));
                 m_widened.insert(targetKey(b.target), was);
                 b.place = own;
                 dest.insert(i, own);
@@ -3078,7 +3092,11 @@ void ControlMap::fixPlaces(bool fromEdit)
                 controls << qMakePair(b.universe, b.channel);
                 continue;
             }
+            hold(i, placeName(own));
+            continue;
         }
+        if (isHeld(i))
+            continue;
         hold(i);
     }
     /* Which moves are taken, in the table's order, a group as one: a move

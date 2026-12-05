@@ -4577,6 +4577,130 @@ void ControlMap_Test::twoHeldTriggersReviveFirstOnly()
     QCOMPARE(cm->armedOn(0, kNote).count() <= 1, true);
 }
 
+/* Review of a921a2ce5 (1): a hit's trigger held because its hit moved to a
+   song that already has a trigger on its control stays held -- edit after
+   edit, saying its hit moved -- and follows the hit once that place is
+   free. (It flipped: revived in its old song with no hit there, then held
+   again, every edit.) */
+void ControlMap_Test::aHeldHitTriggerWaitsForItsHitsPlace()
+{
+    QList<quint32> cues;
+    const quint32 listId = songList(&cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 h = st->addHit(ShowTree::HitScope::Section, listId, "Stab", "2");
+    Scene *s3 = scene("Song 3", 0);
+    const ControlMap::Target t = ControlMap::hit(h);
+    cm->setBinding({ 0, kNote, t, ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    cm->setBinding({ 0, kNote, ControlMap::function(s3->id()), ControlMap::Toggle, ControlMap::inSong(listId, "3") });
+    QVERIFY(st->setHitScope({ h }, ShowTree::HitScope::Section, listId, nullptr, "3"));
+    QString note = cm->placeNote(t);
+    QVERIFY2(note.contains("its hit is in song 3"), qPrintable(note));
+    const ControlMap::Place heldAt = cm->binding(t)->place;
+    auto touch = [&](const QString &name) {
+        ShowTree::Cue c = *st->cue(cues.at(0));
+        c.name = name;
+        return st->setCue(c);
+    };
+    for (const QString &name : { QStringLiteral("One"), QStringLiteral("Two"), QStringLiteral("Three") })
+    {
+        QVERIFY(touch(name));
+        QVERIFY2(!cm->placeNote(t).isEmpty(), qPrintable("revived with no hit there after " + name));
+        QCOMPARE(cm->binding(t)->place, heldAt);
+        QVERIFY(!cm->isArmedOnControl(*cm->binding(t)));
+    }
+    // The place free: it follows its hit at the next edit.
+    QVERIFY(cm->removeBinding(ControlMap::function(s3->id())));
+    QVERIFY(touch("Four"));
+    QCOMPARE(cm->binding(t)->place, ControlMap::inSong(listId, "3"));
+    QVERIFY(cm->placeNote(t).isEmpty() || cm->placeNote(t).contains("where the hit is"));
+}
+
+/* Review of a921a2ce5 (2): a held trigger whose key is a live trigger's
+   (its song went; a new song took the number) is never let through to that
+   place when its anchor comes back heading the same song. */
+void ControlMap_Test::aHeldTriggerNeverJoinsALiveOneByNumber()
+{
+    QList<quint32> cues;
+    const quint32 listId = songList(&cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    Scene *hs = scene("H", 0);
+    Scene *cs = scene("C", 1);
+    Scene *ds = scene("D", 2);
+    Scene *ls = scene("L", 3);
+    const ControlMap::Target th = ControlMap::function(hs->id());
+    cm->setBinding({ 0, kNote, th, ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    cm->setBinding({ 0, kNote, ControlMap::function(cs->id()), ControlMap::Toggle, ControlMap::inSong(listId, "3") });
+    cm->setBinding({ 0, kNote, ControlMap::function(ds->id()), ControlMap::Toggle, ControlMap::inList(listId) });
+    auto renumber = [st](quint32 cueId, const QString &number) {
+        ShowTree::Cue c = *st->cue(cueId);
+        c.number = number;
+        return st->setCue(c);
+    };
+    // Song 2 merged into song 3, the list taken too: H held, its key "2".
+    st->beginBatch("Merge songs");
+    QVERIFY(renumber(cues.at(2), "3.0.0.1"));
+    QVERIFY(renumber(cues.at(3), "3.0.0.2"));
+    st->endBatch(true);
+    QVERIFY(!cm->placeNote(th).isEmpty());
+    // A new song 2, and a live trigger in it on the same control (beside the held one).
+    const quint32 z = st->addCue(listId, 1, "Z");
+    QVERIFY(renumber(z, "2.0.1"));
+    cm->setBinding({ 0, kNote, ControlMap::function(ls->id()), ControlMap::Toggle, ControlMap::inSong(listId, "2") },
+                   true);
+    QVERIFY(cm->binding(th) != nullptr);
+    // H's anchor brought back to head song 2: H stays held, not beside L.
+    QVERIFY(renumber(cues.at(2), "2.0.0.1"));
+    QVERIFY2(!cm->placeNote(th).isEmpty(), "a held trigger came back beside a live one by its number");
+    int live = 0;
+    for (const ControlMap::Binding &b : cm->bindingsOn(0, kNote))
+        if (b.place == ControlMap::inSong(listId, "2") && cm->placeNote(b.target).isEmpty())
+            ++live;
+    QCOMPARE(live, 1);
+}
+
+/* Review of a921a2ce5 (4): a Redo, like an Undo, leaves alone a trigger
+   changed by hand since: only one still where the Undo left it is moved. */
+void ControlMap_Test::aRedoLeavesAHandEditedTriggerAlone()
+{
+    QList<quint32> cues;
+    const quint32 listId = songList(&cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    Scene *a = scene("A", 0);
+    const ControlMap::Target ta = ControlMap::function(a->id());
+    cm->setBinding({ 0, kNote, ta, ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    st->beginBatch("Renumber song");
+    for (const QPair<int, QString> &n : { qMakePair(2, QString("4.0.1")), qMakePair(3, QString("4.0.2")) })
+    {
+        ShowTree::Cue c = *st->cue(cues.at(n.first));
+        c.number = n.second;
+        QVERIFY(st->setCue(c));
+    }
+    st->endBatch(true);
+    QCOMPARE(cm->binding(ta)->place, ControlMap::inSong(listId, "4"));
+    QVERIFY(st->undo());
+    QCOMPARE(cm->binding(ta)->place, ControlMap::inSong(listId, "2"));
+    QVERIFY(cm->setPlace(ta, ControlMap::inList(listId)));          // by hand, after the Undo
+    QVERIFY(st->redo());
+    QCOMPARE(cm->binding(ta)->place, ControlMap::inList(listId));
+    // Not changed by hand: the Redo moves it.
+    QVERIFY(st->undo());
+    QVERIFY(cm->setPlace(ta, ControlMap::inSong(listId, "2")));
+    st->beginBatch("Renumber song");
+    for (const QPair<int, QString> &n : { qMakePair(2, QString("4.0.1")), qMakePair(3, QString("4.0.2")) })
+    {
+        ShowTree::Cue c = *st->cue(cues.at(n.first));
+        c.number = n.second;
+        QVERIFY(st->setCue(c));
+    }
+    st->endBatch(true);
+    QVERIFY(st->undo());
+    QVERIFY(st->redo());
+    QCOMPARE(cm->binding(ta)->place, ControlMap::inSong(listId, "4"));
+}
+
 /* A pair stepping through in song 2 (chosen) moves to song 4 as a pair when
    the song is renumbered: each used to see the other in the way, and both
    were left behind. */

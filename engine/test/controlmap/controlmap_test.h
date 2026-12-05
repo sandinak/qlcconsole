@@ -155,6 +155,9 @@ private slots:
     void anUndoPutsBackOnlyWhatItsStepMoved();
     void aSongIsFoundOnlyByItsOwnCues();
     void twoHeldTriggersReviveFirstOnly();
+    void aHeldHitTriggerWaitsForItsHitsPlace();
+    void aHeldTriggerNeverJoinsALiveOneByNumber();
+    void aRedoLeavesAHandEditedTriggerAlone();
     void aMergedSongsPairGoesToItsListAsOne();
     void aHeldGoShadowsNothing();
     void aRunningCueBeatsASelectedOneInDesign();
