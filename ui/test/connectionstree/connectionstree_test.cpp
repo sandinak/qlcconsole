@@ -61,6 +61,7 @@
 
 #include "connectionstree_test.h"
 #include "programmercontroller.h"
+#include "padrun.h"
 #include "controllerjobs.h"
 #include "connectionstree.h"
 #include "universeoutputview.h"
