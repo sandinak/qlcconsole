@@ -422,6 +422,7 @@ QHash<int, P1mScreen::Label> P1mScreen::labelsFor(quint32 universe) const
     const QList<int> positions = spotterPositions();
     const QList<quint32> channels = spotterChannels();
     int onBoard = 0, ready = 0;
+    bool anyStatus = false;
     for (int i = 0; i < positions.size(); ++i)
     {
         const QList<ControlMap::Binding> on = m_map->bindingsOn(universe, channels.at(i));
@@ -432,7 +433,14 @@ QHash<int, P1mScreen::Label> P1mScreen::labelsFor(quint32 universe) const
                 status = &b;
                 break;
             }
-        if (status == nullptr || !m_map->targetExists(status->target))
+        if (status != nullptr && !m_map->targetExists(status->target))
+        {
+            // Removed from the show: the panel says so, never another person's state.
+            anyStatus = true;
+            out.insert(positions.at(i), Label(tr("Spotter"), tr("GONE")));
+            continue;
+        }
+        if (status == nullptr)
         {
             // Another job there says its name; a bare panel is blank.
             QString name = on.isEmpty() ? QString() : m_map->targetName(on.first().target);
@@ -440,12 +448,13 @@ QHash<int, P1mScreen::Label> P1mScreen::labelsFor(quint32 universe) const
             continue;
         }
         ++onBoard;
+        anyStatus = true;
         const SpotterStatus::State st = m_map->spotterStatusOf(*status);
         if (st == SpotterStatus::Ready || st == SpotterStatus::Firing || st == SpotterStatus::Armed)
             ++ready;
         out.insert(positions.at(i), Label(m_map->statusSpotterName(*status), SpotterStatus::word(st)));
     }
-    if (onBoard == 0)
+    if (!anyStatus)
         return QHash<int, Label>();
     out.insert(SummaryPosition, Label(SpotterStatus::word(SpotterStatus::Ready), tr("%1 of %2").arg(ready).arg(onBoard)));
     return out;

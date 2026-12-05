@@ -487,6 +487,8 @@ void SurfaceMap_Test::putTheSpottersFromTheMap()
     QCOMPARE(noList, QStringList({ QStringLiteral("spotter-") }));
     for (const QString &n : { QStringLiteral("SL pyro"), QStringLiteral("SR pyro"), QStringLiteral("LSO") })
         QVERIFY(k->addSpotter(n) != OutputRuleKeeper::kNoSpotter);
+    // Jobs name a spotter by their stable id, never their place in the list.
+    auto sid = [k](int i) { return k->spotterPeople().at(i).id; };
     // The job menu: Spotter Status (lamp only) ▸ 1. SL pyro ...
     QStringList keys, texts;
     for (const SurfaceMaps::Job &j : maps.jobsFor(0, pad))
@@ -496,15 +498,16 @@ void SurfaceMap_Test::putTheSpottersFromTheMap()
             texts << j.text;
             QCOMPARE(j.group, QStringLiteral("Spotter Status (lamp only)"));
         }
-    QCOMPARE(keys, QStringList({ QStringLiteral("spotter:0"), QStringLiteral("spotter:1"), QStringLiteral("spotter:2") }));
+    QCOMPARE(keys, QStringList({ QStringLiteral("spotter:%1").arg(sid(0)), QStringLiteral("spotter:%1").arg(sid(1)),
+                                 QStringLiteral("spotter:%1").arg(sid(2)) }));
     QCOMPARE(texts.first(), QStringLiteral("1. SL pyro"));
     // One of them from the menu: the pad is that spotter's, and says so on the map.
-    QVERIFY(maps.applyJob(0, pad, QStringLiteral("spotter:1")));
-    QVERIFY(cm->binding(ControlMap::spotterStatus(1)) != nullptr);
-    QCOMPARE(cm->binding(ControlMap::spotterStatus(1))->channel, pad);
+    QVERIFY(maps.applyJob(0, pad, QStringLiteral("spotter:%1").arg(sid(1))));
+    QVERIFY(cm->binding(ControlMap::spotterStatus(sid(1))) != nullptr);
+    QCOMPARE(cm->binding(ControlMap::spotterStatus(sid(1)))->channel, pad);
     QCOMPARE(mv->jobText(pad), QStringLiteral("Spotter status: SR pyro"));
     QVERIFY(maps.undoLast());
-    QVERIFY(cm->binding(ControlMap::spotterStatus(1)) == nullptr);
+    QVERIFY(cm->binding(ControlMap::spotterStatus(sid(1))) == nullptr);
     // Not offered on a one-colour key or the Shift key: refused with the reason (safety review B2, N1).
     QString why;
     for (quint32 other : { quint32(235), quint32(250) })
@@ -516,28 +519,28 @@ void SurfaceMap_Test::putTheSpottersFromTheMap()
             hint = hint || (j.key == QLatin1String("spotter") && !j.enabled);
         }
         QVERIFY2(!offered && hint, qPrintable(QString::number(other)));
-        QVERIFY(!maps.applyJob(0, other, QStringLiteral("spotter:0"), &why));
+        QVERIFY(!maps.applyJob(0, other, QStringLiteral("spotter:%1").arg(sid(0)), &why));
         QVERIFY2(why.contains(QStringLiteral("colour pad")) || why.contains(QStringLiteral("Shift")), qPrintable(why));
-        QVERIFY(cm->binding(ControlMap::spotterStatus(0)) == nullptr);
+        QVERIFY(cm->binding(ControlMap::spotterStatus(sid(0))) == nullptr);
     }
     // The button: three spotters, top row first, one Undo takes them all.
     QVERIFY2(maps.putSpotters(0, &text), qPrintable(text));
     QVERIFY2(text.contains(QStringLiteral("Put 3 spotter")), qPrintable(text));
     for (int i = 0; i < 3; ++i)
-        QVERIFY(cm->binding(ControlMap::spotterStatus(quint32(i))) != nullptr);
+        QVERIFY(cm->binding(ControlMap::spotterStatus(sid(i))) != nullptr);
     QCOMPARE(cm->freeStatusPads(0).size(), 61);
     // Top row, left to right: the board's first three pads in reading order (not channel order).
     const SurfaceLayout layout = SurfaceLayout::forProfile(QStringLiteral("Akai APC Mini mk2"));
     QVERIFY(layout.isValid());
-    const SurfaceLayout::Control &first = layout.controls().at(layout.indexOf(cm->binding(ControlMap::spotterStatus(0))->channel));
-    const SurfaceLayout::Control &third = layout.controls().at(layout.indexOf(cm->binding(ControlMap::spotterStatus(2))->channel));
+    const SurfaceLayout::Control &first = layout.controls().at(layout.indexOf(cm->binding(ControlMap::spotterStatus(sid(0)))->channel));
+    const SurfaceLayout::Control &third = layout.controls().at(layout.indexOf(cm->binding(ControlMap::spotterStatus(sid(2)))->channel));
     QVERIFY(qAbs(first.rect.y() - third.rect.y()) < 0.05);
     QVERIFY(first.rect.x() < third.rect.x());
     for (const SurfaceLayout::Control &c : layout.controls())
         if (c.kind == SurfaceLayout::Pad)
             QVERIFY2(c.rect.y() >= first.rect.y() - 0.05, qPrintable(c.face));
     // A press on one of them: the footer's words, and no hazard held.
-    const quint32 p0 = cm->binding(ControlMap::spotterStatus(0))->channel;
+    const quint32 p0 = cm->binding(ControlMap::spotterStatus(sid(0)))->channel;
     // The pad's tooltip names the spotter and the state, live.
     maps.refresh();
     QVERIFY2(mv->toolTipFor(p0).contains(QStringLiteral("Spotter status: SL pyro — NO PHONE")),
@@ -558,7 +561,7 @@ void SurfaceMap_Test::putTheSpottersFromTheMap()
     QVERIFY(!k->hazardsArmed());
     QVERIFY(maps.undoLast());
     for (int i = 0; i < 3; ++i)
-        QVERIFY(cm->binding(ControlMap::spotterStatus(quint32(i))) == nullptr);
+        QVERIFY(cm->binding(ControlMap::spotterStatus(sid(i))) == nullptr);
     // In Operate with a PIN the change asks for it, and works once given.
     QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("1234")));
     m_doc->setMode(Doc::Operate);
@@ -567,7 +570,7 @@ void SurfaceMap_Test::putTheSpottersFromTheMap()
     g_pinAnswer = false;
     QVERIFY(!maps.putSpotters(0, &text));
     QCOMPARE(g_pinAsked, 1);
-    QVERIFY(cm->binding(ControlMap::spotterStatus(0)) == nullptr);
+    QVERIFY(cm->binding(ControlMap::spotterStatus(sid(0))) == nullptr);
     g_pinAnswer = true;
     QVERIFY2(maps.putSpotters(0, &text), qPrintable(text));
     QCOMPARE(cm->bindings().size(), 3);

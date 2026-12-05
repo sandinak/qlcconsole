@@ -146,6 +146,9 @@ private slots:
     void aLearnHearsAFaderAndALatchingButton();
     void aSpotterStatusJobIsSavedWithTheShow();
     void aSpotterStatusPressDoesNothing();
+    /** A spotter's pad follows its spotter by id: one removed leaves the
+     *  others' pads theirs, and its own says gone (review 2026-12-04). */
+    void aSpotterStatusPadFollowsItsSpotterNotItsPlace();
     // Review 053-a round 2: Assign to Control…'s gate
     void assignGateHoldsAFadersJumpToZero();
     void assignGateReplaysWhereAControlEndedUp();

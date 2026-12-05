@@ -162,9 +162,11 @@ public:
          *  and C (id 0); lit while it is on (BoardTransport::toggleTimelineCycle()). */
         CycleTimelineTarget,
         /** A lamp-only job (hazard workflow H4, board Q413 A): the pad shows
-         *  spotter id's state (index in the show's list, 0-based; the menu
-         *  says "Spotter status ▸ N" with N = id + 1) in a word, a colour and a
-         *  blink pattern (SpotterStatus). A press holds, arms and fires
+         *  the state of the spotter whose OutputRuleKeeper::Spotter::id is
+         *  id (never their place in the list: removing one never moves
+         *  another's pad; the menu says "Spotter status ▸ N", N their place)
+         *  in a word, a colour and a blink pattern (SpotterStatus). A pad
+         *  whose spotter was removed is dark and says "gone". A press holds, arms and fires
          *  nothing: at most the footer names the spotter and the state.
          *  Works in Design and Operate alike. */
         SpotterStatusTarget
@@ -306,8 +308,11 @@ public:
      *  computer key: only with Shift in its keys. */
     static bool isGuardedJob(TargetType type)
     { return type == FadeStopTarget || type == ClearSelectionTarget; }
-    /** The spotter status job of the spotter at @a index in the show's list. */
-    static Target spotterStatus(quint32 index) { return job(SpotterStatusTarget, index); }
+    /** The spotter status job of the spotter whose stable id is
+     *  @a spotterId (OutputRuleKeeper::Spotter::id, never a list index). */
+    static Target spotterStatus(quint32 spotterId) { return job(SpotterStatusTarget, spotterId); }
+    /** Where spotter @a spotterId is in the show's list (-1: not there, removed). */
+    int spotterIndex(quint32 spotterId) const;
     /** Fade and stop's default time, seconds. */
     static constexpr quint32 kDefaultFadeStopSeconds = 5;
 

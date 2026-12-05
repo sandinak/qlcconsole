@@ -173,9 +173,10 @@ QString briefJob(Doc *doc, const ControlMap::Target &t)
         case ControlMap::SpotterStatusTarget:
         {
             // The pad says its spotter: the state is its colour and blink, and the footer's word.
-            const OutputRuleKeeper *k = doc->outputRuleKeeper();
-            return k != nullptr && int(t.id) < k->spotterPeople().size() ? k->spotterPeople().at(int(t.id)).name
-                                                                         : QString();
+            // By the spotter's id: a removed one says so, never the next in the list.
+            ControlMap *map = doc->controlMap();
+            const int i = map != nullptr ? map->spotterIndex(t.id) : -1;
+            return i >= 0 ? doc->outputRuleKeeper()->spotterPeople().at(i).name : QObject::tr("gone");
         }
         default: return QString();
     }
@@ -2638,8 +2639,8 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
             else if (people.isEmpty())
                 add(QStringLiteral("spotter"), tr("Spotter Status (the show has no spotters)"), false, false);
             for (int i = 0; refusal.isEmpty() && i < people.size(); ++i)
-                add(QStringLiteral("spotter:%1").arg(i), tr("%1. %2").arg(i + 1).arg(people.at(i).name),
-                    isJob(ControlMap::SpotterStatusTarget, quint32(i)), true, status);
+                add(QStringLiteral("spotter:%1").arg(people.at(i).id), tr("%1. %2").arg(i + 1).arg(people.at(i).name),
+                    isJob(ControlMap::SpotterStatusTarget, people.at(i).id), true, status);
         }
         add(QStringLiteral("cycle"), tr("Cycle (Timeline)"), isJob(ControlMap::CycleTimelineTarget, 0));
         add(QStringLiteral("store"), tr("Edit Live: Store"), isJob(ControlMap::EditLiveStoreTarget, 0));
@@ -2804,9 +2805,10 @@ bool SurfaceMaps::putSpotters(quint32 universe, QString *summary)
     // Each spotter's pad already bound elsewhere: put back where it was by Undo.
     QList<ControlMap::Binding> movedFrom;
     const OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
-    const int people = keeper != nullptr ? keeper->spotterPeople().size() : 0;
-    for (int i = 0; i < people; ++i)
-        if (const ControlMap::Binding *was = cm->binding(ControlMap::spotterStatus(quint32(i))))
+    const QList<OutputRuleKeeper::Spotter> people = keeper != nullptr ? keeper->spotterPeople()
+                                                                      : QList<OutputRuleKeeper::Spotter>();
+    for (const OutputRuleKeeper::Spotter &p : people)
+        if (const ControlMap::Binding *was = cm->binding(ControlMap::spotterStatus(p.id)))
             if (was->universe != universe)
                 movedFrom << *was;
     if (!cm->putSpottersOn(universe, &text, &placed))

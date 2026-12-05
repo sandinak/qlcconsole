@@ -876,10 +876,7 @@ bool ControlMap::targetExists(const Target &target) const
         case CycleTimelineTarget:
             return true;
         case SpotterStatusTarget:
-        {
-            const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-            return k != nullptr && int(target.id) < k->spotterPeople().size();
-        }
+            return spotterIndex(target.id) >= 0;
     }
     return false;
 }
@@ -969,10 +966,10 @@ QString ControlMap::targetName(const Target &target) const
             return tr("Cycle (Timeline)");
         case SpotterStatusTarget:
         {
-            const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-            if (k == nullptr || int(target.id) >= k->spotterPeople().size())
-                break;
-            return tr("Spotter status: %1").arg(k->spotterPeople().at(int(target.id)).name);
+            const int i = spotterIndex(target.id);
+            if (i < 0)
+                return tr("Spotter status: gone (removed from the show)");
+            return tr("Spotter status: %1").arg(m_doc->outputRuleKeeper()->spotterPeople().at(i).name);
         }
     }
     return tr("(gone)");

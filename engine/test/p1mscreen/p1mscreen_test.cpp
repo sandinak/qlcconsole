@@ -306,8 +306,8 @@ void P1mScreen_Test::theSpottersPageIsWrittenOnPort4()
     QString said;
     QVERIFY2(cm->putSpottersOn(0, &said), qPrintable(said));
     QVERIFY2(said.contains(QStringLiteral("Green 1")), qPrintable(said));
-    QCOMPARE(cm->bindingOn(0, kGreen1)->target, ControlMap::spotterStatus(0));
-    QCOMPARE(cm->bindingOn(0, kGreen2)->target, ControlMap::spotterStatus(1));
+    QCOMPARE(cm->bindingOn(0, kGreen1)->target, ControlMap::spotterStatus(k->spotterPeople().at(0).id));
+    QCOMPARE(cm->bindingOn(0, kGreen2)->target, ControlMap::spotterStatus(k->spotterPeople().at(1).id));
     QTRY_COMPARE(screen.writes(), 1);
     QCOMPARE(screen.malformed(), 0);
     QCOMPARE(screen.label(16), SimP1mScreen::Label(QStringLiteral("Ana"), QStringLiteral("NO PHONE")));
@@ -348,8 +348,8 @@ void P1mScreen_Test::theSpottersPageIsWrittenOnPort4()
     QCOMPARE(paced.label(16).second, QStringLiteral("NO PHONE"));
 
     // Every spotter taken off the board: iMap's own labels put back, once.
-    QVERIFY(cm->removeBinding(ControlMap::spotterStatus(0)));
-    QVERIFY(cm->removeBinding(ControlMap::spotterStatus(1)));
+    QVERIFY(cm->removeBinding(ControlMap::spotterStatus(k->spotterPeople().at(0).id)));
+    QVERIFY(cm->removeBinding(ControlMap::spotterStatus(k->spotterPeople().at(1).id)));
     QTRY_COMPARE_WITH_TIMEOUT(paced.writes(), 2, 3000);
     QCOMPARE(paced.label(16), SimP1mScreen::Label(QStringLiteral("MIDI"), QStringLiteral("Tracks")));
     QCOMPARE(paced.label(17), SimP1mScreen::Label(QStringLiteral("Inputs"), QString()));
@@ -374,7 +374,7 @@ void P1mScreen_Test::labelsFollowStateAndRenameRateLimited()
     plan.people[0].name = QStringLiteral("Anna B");
     QVERIFY(k->setSpotterPlan(plan));
     QTRY_COMPARE(screen.label(16).first, QStringLiteral("Anna B"));
-    QCOMPARE(cm->bindingOn(0, kGreen1)->target, ControlMap::spotterStatus(0));     // the job stays
+    QCOMPARE(cm->bindingOn(0, kGreen1)->target, ControlMap::spotterStatus(k->spotterPeople().at(0).id));     // the job stays
 
     // The phone comes and goes 20 times in a burst: at most two writes a second, the last state shown.
     const int interval = 200;
@@ -414,7 +414,7 @@ void P1mScreen_Test::nothingIsWrittenWithoutAnAttachedP1m()
         k->setSpotterPhones({ ana });
         settle(150);
         QCOMPARE(p1mSysEx(m_stub), 0);
-        QVERIFY(cm->removeBinding(ControlMap::spotterStatus(0)));
+        QVERIFY(cm->removeBinding(ControlMap::spotterStatus(k->spotterPeople().at(0).id)));
     }
 
     // A P1-M whose Port 4 is not listed: nothing (its Port 1 alone is no screen).
@@ -492,8 +492,8 @@ void P1mScreen_Test::aStatusPanelIsLampOnlyAndTheWriterIsHarmless()
     QVERIFY(!cm->statusJobRefusal(0, kGreen1).isEmpty());
     QVERIFY(cm->putSpottersOn(0, nullptr));
     QVERIFY(cm->bindingsOn(0, kGreen1).isEmpty());
-    QCOMPARE(cm->bindingOn(0, kGreen2)->target, ControlMap::spotterStatus(0));
-    QCOMPARE(cm->bindingOn(0, kGreen3)->target, ControlMap::spotterStatus(1));
+    QCOMPARE(cm->bindingOn(0, kGreen2)->target, ControlMap::spotterStatus(k->spotterPeople().at(0).id));
+    QCOMPARE(cm->bindingOn(0, kGreen3)->target, ControlMap::spotterStatus(k->spotterPeople().at(1).id));
     // Only the Spotters page takes a status job on the P1-M (F1, a strip key: no words there).
     QVERIFY(cm->statusJobRefusal(0, 182).contains(QStringLiteral("Spotters page")));
     QVERIFY(!cm->statusJobRefusal(0, 128).isEmpty());

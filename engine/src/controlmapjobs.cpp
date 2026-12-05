@@ -426,7 +426,10 @@ bool ControlMap::pressJob(const Binding &b)
                The footer names the spotter and the state, nothing more. */
             bool urgent = false;
             const SpotterStatus::State st = spotterStatusOf(b, &urgent);
-            emit fired(tr("%1: %2").arg(statusSpotterName(b), SpotterStatus::word(st)));
+            if (spotterIndex(b.target.id) < 0)
+                emit fired(tr("Spotter status: gone (that spotter was removed from the show)"));
+            else
+                emit fired(tr("%1: %2").arg(statusSpotterName(b), SpotterStatus::word(st)));
             break;
         }
         default:
@@ -872,17 +875,30 @@ SpotterStatus::State ControlMap::spotterStatusOf(const Binding &b, bool *urgent)
     if (urgent != nullptr)
         *urgent = false;
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    if (k == nullptr || b.target.type != SpotterStatusTarget || int(b.target.id) >= k->spotterPeople().size())
+    // By the spotter's id: a removed one is nobody's state, never the next in the list.
+    if (k == nullptr || b.target.type != SpotterStatusTarget || spotterIndex(b.target.id) < 0)
         return SpotterStatus::NoPhone;
-    return SpotterStatus::of(k, k->spotterPeople().at(int(b.target.id)).id, urgent);
+    return SpotterStatus::of(k, b.target.id, urgent);
+}
+
+int ControlMap::spotterIndex(quint32 spotterId) const
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr || spotterId == OutputRuleKeeper::kNoSpotter)
+        return -1;
+    const QList<OutputRuleKeeper::Spotter> people = k->spotterPeople();
+    for (int i = 0; i < people.size(); ++i)
+        if (people.at(i).id == spotterId)
+            return i;
+    return -1;
 }
 
 QString ControlMap::statusSpotterName(const Binding &b) const
 {
-    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    if (k == nullptr || b.target.type != SpotterStatusTarget || int(b.target.id) >= k->spotterPeople().size())
+    const int i = b.target.type == SpotterStatusTarget ? spotterIndex(b.target.id) : -1;
+    if (i < 0)
         return QString();
-    return k->spotterPeople().at(int(b.target.id)).name;
+    return m_doc->outputRuleKeeper()->spotterPeople().at(i).name;
 }
 
 SpotterStatus::Dialect ControlMap::statusDialect(quint32 universe, quint32 channel) const
@@ -1074,10 +1090,10 @@ bool ControlMap::putSpottersOn(quint32 universe, QString *summary, QList<Binding
     QList<quint32> todo;
     for (int i = 0; i < people.size(); ++i)
     {
-        const Binding *b = binding(spotterStatus(quint32(i)));
+        const Binding *b = binding(spotterStatus(people.at(i).id));
         if (b != nullptr && b->universe == universe)
             continue;       // already on this board
-        todo << quint32(i);
+        todo << people.at(i).id;
     }
     if (todo.isEmpty())
     {

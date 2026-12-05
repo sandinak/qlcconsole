@@ -3994,18 +3994,21 @@ void ControlMap_Test::aSpotterStatusJobIsSavedWithTheShow()
 {
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     QVERIFY(k->addSpotter(QStringLiteral("SL pyro")) != OutputRuleKeeper::kNoSpotter);
-    QVERIFY(k->addSpotter(QStringLiteral("SR pyro")) != OutputRuleKeeper::kNoSpotter);
+    const quint32 sr = k->addSpotter(QStringLiteral("SR pyro"));
+    QVERIFY(sr != OutputRuleKeeper::kNoSpotter);
     ControlMap *cm = m_doc->controlMap();
-    const ControlMap::Target second = ControlMap::spotterStatus(1);
+    // By the spotter's id, never their place in the list.
+    const ControlMap::Target second = ControlMap::spotterStatus(sr);
+    const ControlMap::Target nobody = ControlMap::spotterStatus(sr + 100);
     cm->setBinding({ 0, kNote, second, ControlMap::Toggle });
     // A job that only shows: its one mode, in the show's words.
     QCOMPARE(ControlMap::modesFor(ControlMap::SpotterStatusTarget), QList<ControlMap::Mode>({ ControlMap::StartOnly }));
     QCOMPARE(cm->binding(second)->mode, ControlMap::StartOnly);
     QVERIFY(ControlMap::isJobType(ControlMap::SpotterStatusTarget));
     QVERIFY(cm->targetExists(second));
-    QVERIFY(!cm->targetExists(ControlMap::spotterStatus(2)));
+    QVERIFY(!cm->targetExists(nobody));
     QCOMPARE(cm->targetName(second), QStringLiteral("Spotter status: SR pyro"));
-    QCOMPARE(cm->targetName(ControlMap::spotterStatus(2)), QStringLiteral("(gone)"));
+    QCOMPARE(cm->targetName(nobody), QStringLiteral("Spotter status: gone (removed from the show)"));
 
     const QByteArray xml = saveShow(m_doc);
     QVERIFY2(xml.contains("Target=\"SpotterStatus\""), xml.constData());
@@ -4025,7 +4028,7 @@ void ControlMap_Test::aSpotterStatusPressDoesNothing()
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
     ControlMap *cm = m_doc->controlMap();
-    cm->setBinding({ 0, kNote, ControlMap::spotterStatus(0), ControlMap::StartOnly });
+    cm->setBinding({ 0, kNote, ControlMap::spotterStatus(sl), ControlMap::StartOnly });
     QSignalSpy fired(cm, &ControlMap::fired);
     for (Doc::Mode mode : { Doc::Design, Doc::Operate })
     {
@@ -4056,7 +4059,57 @@ void ControlMap_Test::aSpotterStatusPressDoesNothing()
         QVERIFY(!k->hazardHeld());
         QCOMPARE(SpotterStatus::of(k, sl), SpotterStatus::Safe);
         // The lamp is sent through the board's own feedback line, and the table says its word.
-        QCOMPARE(cm->lamp(*cm->binding(ControlMap::spotterStatus(0))), ControlMap::LampStandby);
+        QCOMPARE(cm->lamp(*cm->binding(ControlMap::spotterStatus(sl))), ControlMap::LampStandby);
     }
     m_doc->setMode(Doc::Design);
+}
+
+
+void ControlMap_Test::aSpotterStatusPadFollowsItsSpotterNotItsPlace()
+{
+    /* Review 2026-12-04: the pads were bound by place in the list. A, B, C on
+       pads 1-3, A removed: pad 1 showed B's state, pad 2 C's. By id: pad 2
+       stays B's, pad 3 C's, pad 1 says gone and is dark. */
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 a = k->addSpotter(QStringLiteral("A"));
+    const quint32 b = k->addSpotter(QStringLiteral("B"));
+    const quint32 c = k->addSpotter(QStringLiteral("C"));
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 pad1 = kNote, pad2 = kNote + 1, pad3 = kNote + 2;
+    cm->setBinding({ 0, pad1, ControlMap::spotterStatus(a), ControlMap::StartOnly });
+    cm->setBinding({ 0, pad2, ControlMap::spotterStatus(b), ControlMap::StartOnly });
+    cm->setBinding({ 0, pad3, ControlMap::spotterStatus(c), ControlMap::StartOnly });
+    // B's phone is here, nobody else's: only pad 2 reads SAFE.
+    k->setSpotterPhones({ b });
+    QCOMPARE(cm->spotterStatusOf(*cm->bindingOn(0, pad2)), SpotterStatus::Safe);
+    QCOMPARE(cm->spotterStatusOf(*cm->bindingOn(0, pad1)), SpotterStatus::NoPhone);
+
+    QVERIFY(k->removeSpotter(a));
+    const ControlMap::Binding *one = cm->bindingOn(0, pad1);
+    const ControlMap::Binding *two = cm->bindingOn(0, pad2);
+    const ControlMap::Binding *three = cm->bindingOn(0, pad3);
+    QVERIFY(one != nullptr && two != nullptr && three != nullptr);
+    QCOMPARE(cm->statusSpotterName(*two), QStringLiteral("B"));
+    QCOMPARE(cm->spotterStatusOf(*two), SpotterStatus::Safe);
+    QCOMPARE(cm->statusSpotterName(*three), QStringLiteral("C"));
+    QCOMPARE(cm->spotterStatusOf(*three), SpotterStatus::NoPhone);
+    // Pad 1 is nobody's: gone, never B.
+    QVERIFY(!cm->targetExists(one->target));
+    QCOMPARE(cm->statusSpotterName(*one), QString());
+    QCOMPARE(cm->targetName(one->target), QStringLiteral("Spotter status: gone (removed from the show)"));
+    QSignalSpy fired(cm, &ControlMap::fired);
+    send(pad1, 127);
+    send(pad1, 0);
+    tick(2);
+    QVERIFY(fired.count() >= 1);
+    QVERIFY2(fired.last().at(0).toString().contains(QStringLiteral("gone")), qPrintable(fired.last().at(0).toString()));
+    QVERIFY(!k->spotterHeld(QStringLiteral("B")));
+
+    // Saved and loaded: each pad still its own spotter's, by id.
+    const QByteArray xml = saveShow(m_doc);
+    QVERIFY(loadShow(m_doc, xml));
+    cm = m_doc->controlMap();
+    QCOMPARE(cm->bindingOn(0, pad2)->target, ControlMap::spotterStatus(b));
+    QCOMPARE(cm->statusSpotterName(*cm->bindingOn(0, pad2)), QStringLiteral("B"));
+    QCOMPARE(cm->statusSpotterName(*cm->bindingOn(0, pad3)), QStringLiteral("C"));
 }
