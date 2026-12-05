@@ -4384,19 +4384,33 @@ void HazardArming_Test::undoingAClearRestoresEachCopysOwn()
     v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
     const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
     QVERIFY(v->setActiveVenue(a));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
     Fixture *house = typedUnit(m_doc, QStringLiteral("House glitter"), QStringLiteral("Glitter Box"), 70);
     house->setOwner(RigOwner::House);
-    // The copy keeps 500 ms and an LSO; the show's unit only the LSO.
+    // Grand Hall's copy (not the venue up now) keeps 500 ms and an LSO; the show's unit only the LSO.
     house->setHazardKeep(500, true);
-    QVERIFY(v->recordRig());
+    QByteArray stored;
+    {
+        QXmlStreamWriter w(&stored);
+        house->saveXML(&w);
+    }
+    for (VenueCorrections::Venue &venue : v->m_venues)
+        if (venue.name == b)
+        {
+            VenueRig::HouseFixture hf;
+            hf.id = house->id();
+            hf.name = house->name();
+            hf.xml = stored;
+            venue.rig.fixtures << hf;
+        }
     house->setHazardKeep(0, true);
     K::UnitKeep was;
     QVERIFY(k->clearUnitKeep(house->id(), &was));
-    QVERIFY2(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("Lincoln HS's copy: a 0.5 s Burst limit")),
+    QVERIFY2(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("Grand Hall's copy: a 0.5 s Burst limit")),
              qPrintable(k->hazardLog().join(QLatin1Char('\n'))));
-    QVERIFY(!v->houseFixtureCopy(a, house->id()).contains("HazardKeep"));
+    QVERIFY(!v->houseFixtureCopy(b, house->id()).contains("HazardKeep"));
     QVERIFY(k->restoreUnitKeep(house->id(), was));
-    const QByteArray copy = v->houseFixtureCopy(a, house->id());
+    const QByteArray copy = v->houseFixtureCopy(b, house->id());
     QVERIFY2(copy.contains("LimitMs=\"500\"") && copy.contains("Lso=\"1\""), copy.constData());
     QCOMPARE(house->hazardKeepLimitMs(), 0u);
     QVERIFY(house->hazardKeepLso());
@@ -4411,9 +4425,24 @@ void HazardArming_Test::aCopiesOnlyPinThatCannotBeWrittenIsRefused()
     v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
     const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
     QVERIFY(v->setActiveVenue(a));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
     Fixture *house = typedUnit(m_doc, QStringLiteral("House glitter"), QStringLiteral("Glitter Box"), 70);
     house->setOwner(RigOwner::House);
-    QVERIFY(v->recordRig());                 // its copy: not set by hand
+    // Grand Hall keeps a copy of it as it was (not set by hand); the venue up now follows the show's.
+    QByteArray plain;
+    {
+        QXmlStreamWriter w(&plain);
+        house->saveXML(&w);
+    }
+    for (VenueCorrections::Venue &venue : v->m_venues)
+        if (venue.name == b)
+        {
+            VenueRig::HouseFixture hf;
+            hf.id = house->id();
+            hf.name = house->name();
+            hf.xml = plain;
+            venue.rig.fixtures << hf;
+        }
     QVERIFY(v->save());
     // The show's unit needs nothing kept (a Burst by hand, its own 0.3 s): only its copy does.
     house->setBehaviourSetting(Fixture::HazardBurstBehaviour);

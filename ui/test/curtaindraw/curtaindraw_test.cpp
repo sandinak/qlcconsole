@@ -723,7 +723,8 @@ void CurtainDraw_Test::remapKeepsBehavesAs()
                 target = *it;
         QVERIFY(target != nullptr);
         remap.connectFixtures(item, target);
-        QCOMPARE(clone->behaviourSetting(), int(Fixture::SwitchBehaviour));
+        // The target is a "cannon" (a Burst by its name): the tighter kind, not the source's Switch.
+        QCOMPARE(clone->behaviourSetting(), int(Fixture::HazardBurstBehaviour));
         QCOMPARE(clone->hazardKeepLimitMs(), 400u);
         QVERIFY(clone->hazardKeepLso());
         // A Running source onto a Burst target: the target stays the tighter Burst.
