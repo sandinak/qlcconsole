@@ -1547,7 +1547,7 @@ void ShowManager_Test::theCountInPrimesTheSongSoItStartsAtOnce()
     QCOMPARE(song->outputsOpened(), 1);
     QTRY_VERIFY_WITH_TIMEOUT(song->primedOutput() != nullptr && song->primedOutput()->isPrimed(), 2000);
     QVERIFY(song->primedOutput()->prerollBytes() > 0);
-    QCOMPARE(outputs.first()->firstWrite.load(), qint64(-1));
+    QCOMPARE(outputs.last()->firstWrite.load(), qint64(-1));
 
     m_manager->slotPlayStop();
     QVERIFY(!song->hasPrimedOutput());
@@ -1589,8 +1589,8 @@ void ShowManager_Test::theCountInPrimesTheSongSoItStartsAtOnce()
     QVERIFY(song->isRunning());
     QCOMPARE(song->outputsOpened(), openedByCount);       // none opened at the roll
     QVERIFY(!song->hasPrimedOutput());
-    QTRY_VERIFY_WITH_TIMEOUT(outputs.first()->firstWrite.load() >= 0, 2000);
-    const qint64 gap = outputs.first()->firstWrite.load() - started;
+    QTRY_VERIFY_WITH_TIMEOUT(outputs.last()->firstWrite.load() >= 0, 2000);
+    const qint64 gap = outputs.last()->firstWrite.load() - started;
     qInfo("the song's first bytes out %lld ms after its start", gap);
     QVERIFY2(gap <= 20, qPrintable(QString::number(gap)));
     m_manager->slotPlayStop();
