@@ -27,7 +27,6 @@
 #include <QToolButton>
 #include <memory>
 #include <QTabWidget>
-#include <QTabBar>
 #include <QListWidget>
 #include <QCheckBox>
 #include <QDockWidget>
