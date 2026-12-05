@@ -58,6 +58,9 @@ public:
     QString summary() const;
 
     QTableWidget *table() const { return m_table; }
+    /** Selects the row of @a target's trigger and scrolls to it (the Show
+     *  Tree's "Controls here" opens the table at it). False: no such row. */
+    bool selectTarget(const ControlMap::Target &target);
 
     /** The Encoder bank section (the scheme of a MIDI controller's
      *  endless encoders; docs/features/encoder-banks.md): the device's

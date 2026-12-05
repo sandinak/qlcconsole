@@ -244,7 +244,8 @@ void planCopy(const QList<CueList> &lists, const std::function<quint32()> &newId
 
 /** A deep copy of @a src with the ids of @a map. What it plays is generated
  *  again (no chaser, no collections), and it is not an import. */
-CueList copyOfList(const CueList &src, const CopyMap &map, const std::function<quint32()> &newId)
+CueList copyOfList(const CueList &src, const CopyMap &map, const std::function<quint32()> &newId,
+                   int *songHits = nullptr)
 {
     CueList l = src;
     l.id = mapped(map.lists, src.id);
@@ -277,6 +278,17 @@ CueList copyOfList(const CueList &src, const CopyMap &map, const std::function<q
             inc = mapped(map.cues, inc);
         if (c.scopeOf != invalidId())
             c.scopeOf = mapped(map.cues, mapped(map.lists, c.scopeOf));
+        // A song under Manual numbering is named by its head cue (Q422): the copy's.
+        if (c.scope == HitScope::Section && c.scopeKey.startsWith(QLatin1Char('#')))
+        {
+            bool ok = false;
+            const quint32 head = c.scopeKey.mid(1).toUInt(&ok);
+            if (ok)
+                c.scopeKey = QLatin1Char('#') + QString::number(mapped(map.cues, head));
+        }
+        // Songs off: a copied song hit is a hit of its list (no new song place).
+        if (songHitToList(c) && songHits != nullptr)
+            ++*songHits;
         freshLayers(c.layers, newId);
     }
     return l;
@@ -338,8 +350,10 @@ quint32 ShowTreeController::duplicateCueList(quint32 listId)
     return pasteCueList(listId, pid, false);
 }
 
-quint32 ShowTreeController::pasteProduction(quint32 productionId)
+quint32 ShowTreeController::pasteProduction(quint32 productionId, int *songHits)
 {
+    if (songHits != nullptr)
+        *songHits = 0;
     const Production *src = production(productionId);
     if (src == nullptr)
         return invalidId();
@@ -349,7 +363,7 @@ quint32 ShowTreeController::pasteProduction(quint32 productionId)
     p.id = newId();
     p.lists.clear();
     for (const CueList &l : src->lists)
-        p.lists << copyOfList(l, map, [this] { return newId(); });
+        p.lists << copyOfList(l, map, [this] { return newId(); }, songHits);
     if (p.mainList != invalidId())
         p.mainList = mapped(map.lists, p.mainList);
     for (RunningSong &r : p.runningOrder)

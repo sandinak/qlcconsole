@@ -2137,6 +2137,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_listInfo = new QLabel(m_listPage);
         m_listInfo->setWordWrap(true);
         f->addRow(m_listInfo);
+        m_listControls = makeControlsHereLabel(m_listPage, QStringLiteral("stListControlsHere"));
+        f->addRow(tr("Controls here"), m_listControls);
         connect(m_listMode, QOverload<int>::of(&QComboBox::activated), this, &ShowTreeView::slotListModeChanged);
         // P4: an imported list made tracking; the list out of the tree.
         QWidget *row = new QWidget(m_listPage);
@@ -2354,6 +2356,9 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                                  "change when (⌥ copies). Outside, its VC buttons do nothing (or fire "
                                  "another of their hits)."));
         f->addRow(tr("When"), m_hitWhen);
+        // A5: the triggers that work at this cue (hidden when none).
+        m_cueControls = makeControlsHereLabel(inner, QStringLiteral("stCueControlsHere"));
+        f->addRow(tr("Controls here"), m_cueControls);
         // P4: a use of a reusable cue (Unlink here, Used by), or Make reusable.
         m_cueReuse = new QLabel(inner);
         m_cueReuse->setObjectName("stCueReuse");
@@ -3816,10 +3821,38 @@ void ShowTreeView::buildTree()
        sections come after their lists, so every place's row is made. */
     QHash<quint32, QTreeWidgetItem *> placeItems;
     QHash<quint32, QTreeWidgetItem *> hitGroups;
+    // A song's section row and its hits' row (Q422), by "list:key".
+    QHash<QString, QTreeWidgetItem *> songItems;
+    QHash<QString, QTreeWidgetItem *> songHitGroups;
     QTreeWidgetItem *globalHits = nullptr;
     auto hitGroupFor = [&](const Cue &hit, quint32 sectionId) -> QTreeWidgetItem * {
         if (hit.scope == HitScope::Production)
             return nullptr;
+        // Songs off (ShowTree::songPlaces()): a file's song hit stays in its production's Hits section.
+        if (hit.scope == HitScope::Section && !ShowTree::songPlaces())
+            return nullptr;
+        if (hit.scope == HitScope::Section)
+        {
+            const QString songKey = QStringLiteral("%1:%2").arg(hit.scopeOf).arg(hit.scopeKey);
+            if (QTreeWidgetItem *have = songHitGroups.value(songKey))
+                return have;
+            QTreeWidgetItem *song = songItems.value(songKey);
+            if (song == nullptr)
+                return nullptr;
+            QTreeWidgetItem *g = new QTreeWidgetItem();
+            song->insertChild(0, g);        // above the song's cues
+            g->setText(0, tr("Hits"));
+            g->setIcon(0, ItemIcons::hitIcon());
+            g->setData(0, KindRole, HitsNode);
+            g->setData(0, IdRole, sectionId);
+            g->setData(0, ScopeRole, int(HitScope::Section));
+            g->setData(0, PlaceRole, hit.scopeOf);
+            g->setData(0, SectionRole, hit.scopeKey);
+            g->setToolTip(0, tr("Hits for this song: armed only while one of its cues is live. A pad, the "
+                                "phone page or a VC button holding one fires it here instead of a wider one."));
+            songHitGroups.insert(songKey, g);
+            return g;
+        }
         if (hit.scope == HitScope::Global)
         {
             if (globalHits == nullptr)
@@ -4382,6 +4415,7 @@ void ShowTreeView::buildTree()
                     sectionItem->setData(0, KindRole, SectionNode);
                     sectionItem->setData(0, IdRole, list.id);
                     sectionItem->setData(0, SectionRole, sectionRole(sec));
+                    songItems.insert(QStringLiteral("%1:%2").arg(list.id).arg(sectionRole(sec)), sectionItem);
                     sectionItem->setToolTip(0, tr("A song section: its cues fold under it. Select it to name it "
                                                   "or start it with Block; + Cue adds a cue at its end."));
                 }
@@ -4521,12 +4555,15 @@ void ShowTreeView::slotTreeSelectionChanged()
     // a list, a cue (a layer's row: its cue), a hit.
     {
         QList<ControlMap::Target> armed;
+        QList<ControlMap::Place> songs;
         for (QTreeWidgetItem *it : m_tree->selectedItems())
         {
             const int kind = it->data(0, KindRole).toInt();
             quint32 cueId = invalidId();
             if (kind == ListNode)
                 armed << ControlMap::cueList(it->data(0, IdRole).toUInt());
+            else if (kind == SectionNode && !m_st->isLooks(it->data(0, IdRole).toUInt()))
+                songs << ControlMap::inSong(it->data(0, IdRole).toUInt(), it->data(0, SectionRole).toString());
             else if (kind == CueNode)
                 cueId = it->data(0, IdRole).toUInt();
             else if (kind == LayerNode || kind == TrackedLayerNode)
@@ -4536,6 +4573,8 @@ void ShowTreeView::slotTreeSelectionChanged()
                 armed << (list->looks ? ControlMap::hit(cueId) : ControlMap::cue(cueId));
         }
         m_doc->controlMap()->setSelectedTargets(armed);
+        // A song's section row arms its song's triggers in Design (Q422).
+        m_doc->controlMap()->setSelectedSongs(songs);
     }
     // The command line says what the selected layer holds.
     {
@@ -4989,6 +5028,7 @@ void ShowTreeView::updateInspector()
                                         "a chaser does. Make it Tracking to carry values on.")));
             m_listConvert->setEnabled(mayConvert(list));
             m_listDetach->setEnabled(true);
+            updateControlsHere(m_listControls, int(ControlMap::ListPlace), id);
             // W5: where it came from.
             m_listRestore->setVisible(list->inPlace);
             if (const Function *src = m_doc->function(list->source))
@@ -5202,6 +5242,11 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         setCueRow(m_lookFiredBy, list.looks);
         setCueRow(m_hitWhen, list.looks);
         setCueRow(m_hitOverride, list.looks);
+        // A5: the triggers that work at this cue (a hit is no place: none).
+        if (list.looks)
+            updateControlsHere(m_cueControls, int(ControlMap::Everywhere), invalidId());
+        else
+            updateControlsHere(m_cueControls, int(ControlMap::CuePlace), cue.id);
         {
             QSignalBlocker block(m_hitOverride);
             m_hitOverride->setChecked(list.looks && cue.override);
@@ -5211,6 +5256,8 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
             const HitScope scope = m_st->hitScope(cue.id);
             m_hitWhen->setText((scope == HitScope::Global ? tr("Always (it lives at the top of the tree)")
                                 : scope == HitScope::Cue ? tr("While it is live: it lives %1").arg(m_st->hitPlace(cue.id))
+                                : scope == HitScope::Section
+                                    ? tr("While the song is on stage: it lives %1").arg(m_st->hitPlace(cue.id))
                                 : scope == HitScope::List ? tr("While it runs: it lives %1").arg(m_st->hitPlace(cue.id))
                                 : tr("While the production is current: it lives %1").arg(m_st->hitPlace(cue.id)))
                                + (m_st->isHitArmed(cue.id) ? tr(" · armed now") : tr(" · not armed now")));
@@ -5471,7 +5518,7 @@ void ShowTreeView::registerCueTabs()
         for (QWidget *w : ws)
             m_cueRowTab.insert(w, int(t));
     };
-    put({ m_cueNumber, m_cueName, m_cueColour, m_lookFiredBy, m_hitWhen, m_cueReuse, m_hitOverride,
+    put({ m_cueNumber, m_cueName, m_cueColour, m_lookFiredBy, m_hitWhen, m_cueControls, m_cueReuse, m_hitOverride,
           m_cueLooks->parentWidget(), m_cueLayers->parentWidget() }, CueEditTab);
     put({ m_cueMode, m_cueBlockingRow, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
           m_cueNext }, CueTrackingTab);
@@ -12718,18 +12765,24 @@ bool ShowTreeView::convertSelectedCues(int toMain, quint32 cueId)
     return ok;
 }
 
-bool ShowTreeView::hitPlaceOf(QTreeWidgetItem *item, HitScope *scope, quint32 *place) const
+bool ShowTreeView::hitPlaceOf(QTreeWidgetItem *item, HitScope *scope, quint32 *place, QString *song) const
 {
     if (item == nullptr)
         return false;
     const int kind = item->data(0, KindRole).toInt();
     const quint32 id = item->data(0, IdRole).toUInt();
     quint32 cueId = invalidId();
+    if (song != nullptr)
+        song->clear();
     switch (kind)
     {
     case HitsNode:
         *scope = HitScope(item->data(0, ScopeRole).toInt());
         *place = item->data(0, PlaceRole).toUInt();
+        if (*scope == HitScope::Section && !ShowTree::songPlaces())
+            *scope = HitScope::List;        // songs off: the song's list
+        if (*scope == HitScope::Section && song != nullptr)
+            *song = item->data(0, SectionRole).toString();
         if (*scope == HitScope::Production || *scope == HitScope::Global)
         {
             // Global: kept in the production of its Hits section.
@@ -12760,6 +12813,14 @@ bool ShowTreeView::hitPlaceOf(QTreeWidgetItem *item, HitScope *scope, quint32 *p
             *place = prod;
             return prod != invalidId();
         }
+        // A song's section row (Q422): the song. Asked without a song, its list (songs off: always).
+        if (kind == SectionNode && song != nullptr && ShowTree::songPlaces())
+        {
+            *scope = HitScope::Section;
+            *place = id;
+            *song = item->data(0, SectionRole).toString();
+            return true;
+        }
         *scope = HitScope::List;
         *place = id;
         return true;
@@ -12776,9 +12837,18 @@ bool ShowTreeView::hitPlaceOf(QTreeWidgetItem *item, HitScope *scope, quint32 *p
     if (m_st->isLook(cueId))
     {
         // Beside a hit: where it lives.
-        *scope = m_st->hitScope(cueId, place);
+        QString key;
+        *scope = m_st->hitScope(cueId, place, &key);
         if (*scope == HitScope::Production || *scope == HitScope::Global)
             m_st->cueList(m_st->listOfCue(cueId)->id, place);
+        if (*scope == HitScope::Section)
+        {
+            // Asked without a song, or songs off (a file's song hit): its list.
+            if (song == nullptr || !ShowTree::songPlaces())
+                *scope = HitScope::List;
+            else
+                *song = key;
+        }
         return true;
     }
     if (m_st->cue(cueId) == nullptr)
@@ -12792,7 +12862,8 @@ quint32 ShowTreeView::newHit(bool global)
 {
     HitScope scope = HitScope::Global;
     quint32 place = invalidId();
-    if (!global && !hitPlaceOf(m_tree->currentItem(), &scope, &place))
+    QString song;
+    if (!global && !hitPlaceOf(m_tree->currentItem(), &scope, &place, &song))
         return newLook();
     // Beside a production's own hit, or in a folder: as + Hit there did.
     const quint32 cur = currentCueId();
@@ -12806,7 +12877,7 @@ quint32 ShowTreeView::newHit(bool global)
         m_hint->setText(tr("Select a production first (+ Production)"));
         return invalidId();
     }
-    const quint32 id = m_st->addHit(scope, place);
+    const quint32 id = m_st->addHit(scope, place, QString(), song);
     if (id != invalidId())
     {
         selectNode(id);
@@ -12815,6 +12886,8 @@ quint32 ShowTreeView::newHit(bool global)
         m_hint->setText(tr("A new hit, armed %1").arg(scope == HitScope::Global ? tr("everywhere")
                                                       : tr("while it is %1").arg(m_st->hitPlace(id))));
     }
+    else
+        m_hint->setText(tr("No hit made here: select a cue, a cue list or a production for it"));
     return id;
 }
 
@@ -12833,7 +12906,8 @@ bool ShowTreeView::dropHitsAt(const QList<quint32> &cueIds, QTreeWidgetItem *ite
         return false;
     HitScope scope;
     quint32 place;
-    if (!hitPlaceOf(item, &scope, &place))
+    QString song;
+    if (!hitPlaceOf(item, &scope, &place, &song))
         return false;
     if (kind == CueNode && m_st->isLook(item->data(0, IdRole).toUInt()))
     {
@@ -12842,10 +12916,16 @@ bool ShowTreeView::dropHitsAt(const QList<quint32> &cueIds, QTreeWidgetItem *ite
         for (quint32 h : hits)
         {
             quint32 hp = invalidId();
-            const HitScope hs = m_st->hitScope(h, &hp);
+            QString hk;
+            HitScope hs = m_st->hitScope(h, &hp, &hk);
             if (hs == HitScope::Production || hs == HitScope::Global)
                 m_st->cueList(m_st->listOfCue(h)->id, &hp);
-            same = same && hs == scope && (hp == place || scope == HitScope::Global);
+            if (hs == HitScope::Section && !ShowTree::songPlaces())
+            {
+                hs = HitScope::List;            // songs off: as hitPlaceOf() sees it
+                hk.clear();
+            }
+            same = same && hs == scope && (hp == place || scope == HitScope::Global) && hk == song;
         }
         if (same && !copy)
             return false;
@@ -12862,6 +12942,9 @@ bool ShowTreeView::dropHitsAt(const QList<quint32> &cueIds, QTreeWidgetItem *ite
         if (const CueList *l = m_st->listOfCue(place))
             where = tr("while cue %1 is live").arg(m_st->cueLabel(*l, l->indexOf(place)));
         break;
+    case HitScope::Section:
+        where = tr("while the song is on stage (%1)").arg(m_st->songPlace(place, song));
+        break;
     }
     if (hint != nullptr)
         *hint = copy ? tr("Copy %n hit(s) here: armed %1", "", int(hits.count())).arg(where)
@@ -12870,17 +12953,21 @@ bool ShowTreeView::dropHitsAt(const QList<quint32> &cueIds, QTreeWidgetItem *ite
         return true;
     if (copy)
     {
-        const QList<quint32> made = m_st->copyHitsTo(hits, scope, scope == HitScope::Global ? invalidId() : place);
+        const QList<quint32> made = m_st->copyHitsTo(hits, scope, scope == HitScope::Global ? invalidId() : place,
+                                                     song);
         if (!made.isEmpty())
             selectNode(made.first());
+        else if (hint != nullptr)
+            *hint = tr("Couldn't copy the hit(s) here: a hit can live under a cue, a cue list or a production, "
+                       "or at the top (everywhere)");
         return !made.isEmpty();
     }
     QString why;
-    const bool ok = m_st->setHitScope(hits, scope, place, &why);
+    const bool ok = m_st->setHitScope(hits, scope, place, &why, song);
     if (ok)
         selectNode(hits.first());
     else if (hint != nullptr)
-        *hint = why;
+        *hint = why.isEmpty() ? tr("Couldn't move the hit(s) here") : why;
     return ok;
 }
 
@@ -13400,11 +13487,14 @@ bool ShowTreeView::pasteListOrProduction(const ShowTreeCommand::Clipboard &clip)
 {
     if (clip.production != invalidId())
     {
-        const quint32 made = m_st->pasteProduction(clip.production);
+        int songHits = 0;
+        const quint32 made = m_st->pasteProduction(clip.production, &songHits);
         if (made == invalidId())
             return false;
         selectNode(made);
-        m_hint->setText(tr("Pasted production “%1”").arg(m_st->production(made)->name));
+        const QString note = ShowTreeController::songHitsAsListNote(songHits);
+        m_hint->setText(note.isEmpty() ? tr("Pasted production “%1”").arg(m_st->production(made)->name)
+                                       : tr("Pasted production “%1”: %2").arg(m_st->production(made)->name, note));
         return true;
     }
     if (clip.list != invalidId())
@@ -13459,10 +13549,15 @@ bool ShowTreeView::pasteClipboard()
         return false;
     if (!clip.cues.isEmpty())
     {
-        const QList<quint32> made = m_st->pasteCues(clip.cues, cueId);
+        int songHits = 0;
+        const QList<quint32> made = m_st->pasteCues(clip.cues, cueId, &songHits);
         if (made.isEmpty())
             return false;
         selectNode(made.last());
+        const QString note = ShowTreeController::songHitsAsListNote(songHits);
+        m_hint->setText(!note.isEmpty() ? note
+                        : m_st->isLook(made.last()) ? tr("Pasted %n hit(s)", "", int(made.count()))
+                                                     : tr("Pasted %n cue(s)", "", int(made.count())));
         return true;
     }
     // On a layer's row: after it (and its children); on a cue: its end.

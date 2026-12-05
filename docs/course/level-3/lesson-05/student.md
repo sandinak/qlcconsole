@@ -122,7 +122,9 @@ has its own switch, and its own PIN.
   there. GO is one press on the Run tab's list. If the show you open does not
   patch the desk, the footer shows a red **Desk not patched: Patch It** chip: click it to patch
   it. The show keeps its own stop too, so a computer with no desk learned
-  can still stop the show.
+  can still stop the show. A show's GO pad can't be taken by a hit, and a
+  board's **Shift** and stop-chord keys can't take a trigger at all: they
+  are held for the stop.
 - **A board's console keys are the computer's too.** Blackout, Blind,
   Sub GO, Next Song and the like act on the console, not on one show, so
   a board's key for one works in every show opened on that computer: the

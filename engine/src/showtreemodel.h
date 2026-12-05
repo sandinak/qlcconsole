@@ -174,9 +174,33 @@ namespace ShowTree
      *  of the tree, armed always; List -- under a cue list, armed while it
      *  runs (or, nothing of its production running, while it is the
      *  current production's main list); Cue -- under a cue or sub-cue,
-     *  armed while that cue is live. In this order, from the widest: the
-     *  most specific armed hit of a VC button is the one it fires. */
-    enum class HitScope { Global, Production, List, Cue };
+     *  armed while that cue is live; Section -- under a song of a cue list
+     *  (board Q422: Cue::scopeOf the list, Cue::scopeKey the song's
+     *  sectionId()), armed while the live cue of that list is in it. From
+     *  the widest: Global, Production, List, Section, Cue (hitScopeRank():
+     *  Section was added last, so the enum's own order is not the rank);
+     *  the most specific armed hit of a VC button is the one it fires. */
+    enum class HitScope { Global, Production, List, Cue, Section };
+    /** The one switch for song places (board Q422; ctlmap-3 A1): off in
+     *  this build. A song's place is never offered (Works, Assign to
+     *  Control…, the Show Tree's drops and + Hit); a trigger or a hit a file
+     *  has at a song is kept as it came, never armed, and saved back
+     *  unchanged -- no fix-up touches it. Songs come in a later build. */
+    constexpr bool songPlaces() { return false; }
+    /** How narrow a hit's place is: Global 0, Production 1, List 2,
+     *  Section 3, Cue 4 (a higher one wins). */
+    inline int hitScopeRank(HitScope scope)
+    {
+        switch (scope)
+        {
+        case HitScope::Global: return 0;
+        case HitScope::Production: return 1;
+        case HitScope::List: return 2;
+        case HitScope::Section: return 3;
+        case HitScope::Cue: return 4;
+        }
+        return 0;
+    }
     /** Where a cue list that follows timecode takes its time from
      *  (CueList::timecodeClock): the incoming timecode (MTC, Art-Net
      *  timecode, LTC), or the Show timeline playing in this console --
@@ -344,6 +368,9 @@ namespace ShowTree
          *  is in its production's Hits section, firing at any time. */
         HitScope scope = HitScope::Production;
         quint32 scopeOf = 0xFFFFFFFF;
+        /** Section (Q422): the song's sectionId() in list @a scopeOf ("2",
+         *  "200", "#<head cue id>"). Saved as ScopeKey=. */
+        QString scopeKey;
         /** A sub-cue (P6, §3C): it goes on by itself @a wait ms after the
          *  sub-cue before it has faded in (Auto-follow, "auto 0.5s"); false:
          *  it waits for Sub GO. The first sub-cue plays with GO. */
@@ -450,6 +477,17 @@ namespace ShowTree
         Layer *layer(quint32 id);
         const Layer *layer(quint32 id) const;
     };
+    /** A copy of a song's hit with songs off (songPlaces()): a hit of the
+     *  song's cue list instead, so a paste or a duplicate never makes a new
+     *  song place. True when @a c was one (the caller says so, once). */
+    inline bool songHitToList(Cue &c)
+    {
+        if (songPlaces() || c.scope != HitScope::Section)
+            return false;
+        c.scope = HitScope::List;   // scopeOf is the song's list already
+        c.scopeKey.clear();
+        return true;
+    }
 
     /** A cue placed on a calling script (0.5): the character offsets in
      *  CallingScript::text where the stage manager calls its standby and its

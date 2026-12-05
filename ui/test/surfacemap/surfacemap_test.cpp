@@ -2271,6 +2271,50 @@ void SurfaceMap_Test::theBoardJobsAreInThePicker()
              kClip11);
 }
 
+/* ctlmap-3 A4 (safety review 1): the map offered every show job on the
+   APC40 mkII's Shift and the P1-M's stop-chord keys, and gave them there.
+   Greyed with why, and refused by the same rule as Assign to Control…. */
+void SurfaceMap_Test::showJobsAreGreyAndRefusedOnShiftAndChordKeys()
+{
+    const JobShow show = jobShow(m_doc);
+    const QStringList showJobs = { QStringLiteral("subgo"), QStringLiteral("song-next"), QStringLiteral("blind"),
+                                   QStringLiteral("tap:0"), QStringLiteral("flash:%1").arg(show.front->id()),
+                                   QStringLiteral("cue:%1").arg(show.cues.at(2)) };
+    {
+        SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+        QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+        SurfaceMaps maps(m_doc);
+        settle();
+        QHash<QString, SurfaceMaps::Job> on226;
+        for (const SurfaceMaps::Job &j : maps.jobsFor(0, 226))
+            on226.insert(j.key, j);
+        for (const QString &k : showJobs)
+        {
+            QVERIFY2(on226.contains(k), qPrintable(k));
+            QVERIFY2(!on226.value(k).enabled, qPrintable(k + " is offered on the Shift key"));
+            QString why;
+            QVERIFY2(!maps.applyJob(0, 226, k, &why), qPrintable(k + " was given to the Shift key"));
+            QVERIFY2(why.contains(QStringLiteral("Shift")), qPrintable(why));
+        }
+        QVERIFY(on226.contains(QStringLiteral("boardkey")));
+        QVERIFY(m_doc->controlMap()->bindingsOn(0, 226).isEmpty());
+        // Another key still takes them.
+        QVERIFY(maps.applyJob(0, kClip11, QStringLiteral("subgo")));
+        m_doc->controlMap()->removeAll();
+    }
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 0, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    for (const SurfaceMaps::Job &j : maps.jobsFor(0, 223))        // RECORD, half of STOP + RECORD
+        if (showJobs.contains(j.key))
+            QVERIFY2(!j.enabled, qPrintable(j.key + " is offered on the stop chord's RECORD"));
+    QString why;
+    QVERIFY(!maps.applyJob(0, 223, QStringLiteral("blind"), &why));
+    QVERIFY2(why.contains(QStringLiteral("stop")), qPrintable(why));
+}
+
 void SurfaceMap_Test::aBoardWithNoShiftHasNoShiftJobs()
 {
     // (The APC mini mk2 has a Shift now, Q374: the MaizeDMX is a board without one.)

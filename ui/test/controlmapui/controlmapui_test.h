@@ -85,6 +85,17 @@ private slots:
     void theShowTreeLearnsWhereYouRightClicked();
     void aGoLearnedFromTheTreeFiresInOperate();
     void onlyTheSamePlaceIsRefused();
+    // ctlmap-3 (docs/design/CONTROL_MAP_PLACES.md Part A)
+    void aNarrowerTriggerOnAGoIsRefused();
+    void shiftAndChordKeysAreRefused();
+    void aSongIsOfferedFromACueOfASong();
+    void aHitDroppedOnASongLivesInIt();
+    void controlsHereNamesEachTrigger();
+    void theTableListsAKeptTrigger();
+    void theWorksColumnNeverShadowsAGo();
+    void aKeptTriggersControlIsTaken();
+    void aKeptSongTriggerKeepsItsControlWithoutACollision();
+    void aPmjChordKeyTriggerIsListed();
     void aSteppingTriggerReopensAndSavesOnItsOwnControl();
     void moveItHereLetsGoOfASubControlsOwnInput();
     void theTableAndTheHubShowEachPlace();

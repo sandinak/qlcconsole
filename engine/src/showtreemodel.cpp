@@ -1760,8 +1760,12 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
             {
                 doc->writeAttribute(QStringLiteral("Scope"), cue.scope == HitScope::Global ? QStringLiteral("Global")
                                                              : cue.scope == HitScope::List ? QStringLiteral("List")
+                                                             : cue.scope == HitScope::Section ? QStringLiteral("Section")
                                                                                            : QStringLiteral("Cue"));
                 writeId(doc, QStringLiteral("ScopeOf"), cue.scopeOf);
+                // A song's key (Q422); an older build reads Section as Production (wider).
+                if (cue.scope == HitScope::Section)
+                    doc->writeAttribute(QStringLiteral("ScopeKey"), cue.scopeKey);
             }
             if (cue.skip && !list.looks)
                 doc->writeAttribute(QStringLiteral("Skip"), QStringLiteral("1"));
@@ -2094,8 +2098,14 @@ bool loadXML(QXmlStreamReader &root, Production &production)
                 const QString scope = a.value(QStringLiteral("Scope")).toString();
                 cue.scope = scope == QLatin1String("Global") ? HitScope::Global
                             : scope == QLatin1String("List") ? HitScope::List
-                            : scope == QLatin1String("Cue") ? HitScope::Cue : HitScope::Production;
+                            : scope == QLatin1String("Cue") ? HitScope::Cue
+                            : scope == QLatin1String("Section") ? HitScope::Section : HitScope::Production;
                 cue.scopeOf = readId(a, QStringLiteral("ScopeOf"));
+                cue.scopeKey = cue.scope == HitScope::Section ? a.value(QStringLiteral("ScopeKey")).toString()
+                                                              : QString();
+                // A song with no key (a hand edit): its list, never a song that is no song.
+                if (cue.scope == HitScope::Section && cue.scopeKey.isEmpty())
+                    cue.scope = HitScope::List;
                 cue.mode = CueMode::ListDefault;
                 cue.includes.clear();
             }

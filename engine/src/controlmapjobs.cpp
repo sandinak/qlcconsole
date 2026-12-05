@@ -774,6 +774,8 @@ QList<ControlMap::Target> ControlMap::seedBoardJobs(quint32 universe)
             continue;
         if (!bindingsOn(universe, seed.channel).isEmpty())
             continue;           // the show has a trigger there: it wins
+        if (boardKeyOf(universe, seed.channel) != NoBoardKey)
+            continue;           // the board's Shift or a stop-chord key: never a show job
         DeskRecord::Role role = DeskRecord::Stop;
         if ((desk != nullptr && desk->isDeskControl(universe, seed.channel, &role))
             || deskJobAt(key(universe, seed.channel)) != nullptr)
@@ -1052,6 +1054,10 @@ QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
 {
     if (channel == shiftChannelOf(universe))
         return tr("That is this board's Shift key: its light is the Shift light. Give the spotter another pad.");
+    // A key of the board's stop chord: the stop's, never a show job's (ctlmap-3 A4).
+    if (boardKeyOf(universe, channel) == ChordKey)
+        return tr("That key is part of this board's stop: a spotter's lamp cannot take it. Give the spotter "
+                  "another pad.");
     // The key of this computer's Hazard hold, arm or kill: a lamp must never take it over.
     if (DeskRecord *desk = m_doc->deskRecord())
     {
@@ -1140,7 +1146,7 @@ QList<quint32> ControlMap::freeStatusPads(quint32 universe) const
     DeskRecord *desk = m_doc->deskRecord();
     const quint32 shift = shiftChannelOf(universe);
     auto free = [&](quint32 ch) {
-        if (ch == shift || !bindingsOn(universe, ch).isEmpty())
+        if (ch == shift || boardKeyOf(universe, ch) != NoBoardKey || !bindingsOn(universe, ch).isEmpty())
             return false;
         if (desk != nullptr && desk->isDeskControl(universe, ch))
             return false;

@@ -206,7 +206,7 @@ QFont fitted(QFont f, const QString &text, double width)
 bool isShowKind(ControlOwners::Kind k)
 {
     return k != ControlOwners::Desk && k != ControlOwners::Pmj && k != ControlOwners::Pad
-           && k != ControlOwners::Keyboard;
+           && k != ControlOwners::Keyboard && k != ControlOwners::Shift && k != ControlOwners::StopChord;
 }
 }
 
@@ -2751,6 +2751,27 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
                 true, effects);
         add(QStringLiteral("size"), tr("Effect Size"), isJob(ControlMap::EffectSizeTarget, 0));
     }
+    /* The board's Shift or a stop-chord key (A4): no show job, greyed and
+       said -- the same refusal as Assign to Control… (ControlOwners). */
+    ControlOwners::Owner boardKey;
+    if (ControlOwners::boardKeyOwner(m_doc, universe, c.channel, &boardKey))
+    {
+        static const QStringList kShowJobs = { QStringLiteral("subgo"), QStringLiteral("song-next"),
+                                               QStringLiteral("song-prev"), QStringLiteral("cue"),
+                                               QStringLiteral("flash"), QStringLiteral("tap"),
+                                               QStringLiteral("blind"), QStringLiteral("spotter"),
+                                               QStringLiteral("cycle"), QStringLiteral("store"),
+                                               QStringLiteral("blackout"), QStringLiteral("clear"),
+                                               QStringLiteral("fadestop"), QStringLiteral("level"),
+                                               QStringLiteral("speed"), QStringLiteral("size") };
+        for (Job &j : out)
+            if (kShowJobs.contains(j.key.section(QLatin1Char(':'), 0, 0)))
+                j.enabled = false;
+        add(QStringLiteral("boardkey"), boardKey.kind == ControlOwners::Shift
+                                            ? tr("%1: kept for Shift, no show job").arg(boardKey.thing)
+                                            : tr("%1: kept for the stop, no show job").arg(boardKey.thing),
+            false, false);
+    }
     add(QStringLiteral("other"), tr("Other… (Assign to Control)"));
     // No job: what this control has of the desk, the pages or the Control Map.
     bool has = false;
@@ -2782,7 +2803,7 @@ QMenu *SurfaceMaps::jobMenu(quint32 universe, quint32 channel)
     auto addJob = [&](const Job &j) {
         QAction *a = menu->addAction(j.text);
         a->setData(j.key);
-        a->setCheckable(j.key != QLatin1String("other") && j.key != QLatin1String("none"));
+        a->setCheckable(j.key != QLatin1String("other") && j.key != QLatin1String("none") && j.key != QLatin1String("boardkey"));
         a->setChecked(j.checked);
         a->setEnabled(j.enabled);
         connect(a, &QAction::triggered, this, [this, universe, channel, key = j.key]() {
@@ -3047,6 +3068,10 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
                                                            : tr("%1 takes a key.").arg(cm->targetName(job)));
         if (!cm->targetExists(job))
             return refuse(tr("That is not in the show any more."));
+        // The board's Shift or a stop-chord key (A4): Assign to Control…'s own refusal.
+        ControlOwners::Owner boardKey;
+        if (ControlOwners::boardKeyOwner(m_doc, universe, c.channel, &boardKey))
+            return refuse(boardKey.fixedWhy);
         if (job.type == ControlMap::SpotterStatusTarget)
         {
             const QString why2 = cm->statusJobRefusal(universe, c.channel);

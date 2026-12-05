@@ -184,7 +184,7 @@ ControlLearnDialog::ControlLearnDialog(Doc *doc, const ControlMap::Target &targe
         QString name = cm->placeName(p);
         if (!name.isEmpty())
             name[0] = name.at(0).toUpper();
-        m_place->addItem(name, QVariantList{ int(p.scope), p.id });
+        m_place->addItem(name, QVariantList{ int(p.scope), p.id, p.song });
     }
     // A GO on a list or a jump to a cue brings that place live: learned
     // there, it would work only once it is already live (never start the
@@ -637,7 +637,7 @@ ControlMap::Target ControlLearnDialog::target() const
 ControlMap::Place ControlLearnDialog::placeAt(int index) const
 {
     const QVariantList v = m_place->itemData(index).toList();
-    if (v.count() != 2)
+    if (v.count() < 2)
         return ControlMap::Place();
     const ControlMap::PlaceScope scope = ControlMap::PlaceScope(v.at(0).toInt());
     if (scope == ControlMap::NewerPlace)
@@ -646,6 +646,8 @@ ControlMap::Place ControlLearnDialog::placeAt(int index) const
         const ControlMap::Binding *b = m_doc->controlMap()->binding(m_target);
         return b != nullptr && b->place.scope == ControlMap::NewerPlace ? b->place : ControlMap::Place();
     }
+    if (scope == ControlMap::SectionPlace)
+        return ControlMap::inSong(v.at(1).toUInt(), v.value(2).toString());
     return ControlMap::Place{ scope, v.at(1).toUInt(), QString(), QString() };
 }
 
@@ -864,8 +866,14 @@ void ControlLearnDialog::checkOwners()
        per press (Q303). Not on a fader, and never beside the stop. */
     const bool button = m_universe == ControlMap::KeyboardUniverse
                         || m_doc->controlMap()->isButtonControl(m_universe, m_channel);
+    /* Only triggers at this very place step through, and never a show
+       list's GO or Back (Q423): a GO shares its control with nothing, not
+       even every other press. */
+    bool samePlace = !ControlMap::isGoOrBack(m_target.type);
+    for (const ControlOwners::Owner &o : others)
+        samePlace = samePlace && o.place == place() && !ControlMap::isGoOrBack(o.target.type);
     m_collision->setStepThrough(m_target.type != ControlMap::EmergencyStopTarget && button
-                                && ControlOwners::allTriggers(others));
+                                && ControlOwners::allTriggers(others) && samePlace);
     m_ok->setEnabled(hasControl() && !m_collision->isRefusing());
 }
 

@@ -6174,14 +6174,15 @@ void SurfaceSim_Test::theMaizeChordKeysTriggerNothing()
     rules->noteGo();
     settle();
 
-    // X9 alone is its trigger, fired when let go.
+    /* X9 alone fires nothing either (ctlmap-3 A4): a show trigger on a key
+       of the stop chord, from a file, is kept but never armed, and said. */
     QVERIFY(maize.press(QStringLiteral("X9")));
     settle();
-    QVERIFY2(!saidStarted(fired), "X9's trigger fired before X9 was let go");
     QVERIFY(maize.release(QStringLiteral("X9")));
     settle();
-    QVERIFY2(saidStarted(fired), "X9 alone did not fire its trigger");
+    QVERIFY2(!saidStarted(fired), "a trigger on the stop chord's X9 fired");
     QVERIFY(!rules->emergencyStopped());
+    QVERIFY(!cm->boardKeyReason(cm->bindingsOn(0, 172).first()).isEmpty());
     m_doc->setMode(Doc::Design);
 }
 
@@ -6348,12 +6349,13 @@ void SurfaceSim_Test::theMaizeSlowChordDoesNothingAndSaysSo()
     settle();
     QVERIFY(rules->emergencyStopped());
     QCOMPARE(startedCount(fired), 0);
-    // And X9 alone is its trigger (the binding is live: the checks above are not empty).
+    // X9 alone fires nothing too: a trigger on a chord key is kept, never armed (ctlmap-3 A4).
     rules->noteGo();
     m_doc->showControl()->setGoGuardMs(0);
     QVERIFY(maize.tap(QStringLiteral("X9")));
     settle();
-    QCOMPARE(startedCount(fired), 1);
+    QCOMPARE(startedCount(fired), 0);
+    QVERIFY(!cm->boardKeyReason(cm->bindingsOn(0, 172).first()).isEmpty());
     m_doc->setMode(Doc::Design);
 }
 
@@ -6383,11 +6385,17 @@ void SurfaceSim_Test::theMaizeChordKeyLostReleaseStillFires()
     settle();
     rules->noteGo();
     QCOMPARE(startedCount(fired), 0);
-    // A fresh X9 tap is a tap: its trigger fires, once.
+    /* A fresh X9 tap is a tap, not the stop -- and its trigger, on a key of
+       the stop chord, is kept but never fires (ctlmap-3 A4). */
     QVERIFY(maize.tap(QStringLiteral("X9")));
     settle();
-    QCOMPARE(startedCount(fired), 1);
+    QCOMPARE(startedCount(fired), 0);
     QVERIFY(!rules->emergencyStopped());
+    // The chord still stops after it.
+    QVERIFY(maize.chord({ QStringLiteral("X10"), QStringLiteral("X9") }));
+    settle();
+    QVERIFY(rules->emergencyStopped());
+    rules->noteGo();
     m_doc->setMode(Doc::Design);
 }
 

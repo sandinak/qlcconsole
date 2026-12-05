@@ -314,6 +314,37 @@ can check a desk against them.
    the running cue lists with their fade out (never ALL OFF, never a
    Blackout); **Shift + STOP**, or the board's chord, is the emergency stop
    ([A stop is never one control](#a-stop-is-never-one-control)).
+11. **A GO is never shadowed** (board Q423). A control that is a show list's
+   **GO** or **Back** can't also do something else in one cue, song or list:
+   **Assign to Control…** refuses it, naming the GO (*Pad 1 is GO of Main
+   everywhere. A control that GOes can't also do something else in one cue,
+   song or list: pick another control.*). That is any place not wider than
+   the GO's that can be live while the GO is: its own list's cues, songs
+   and the list, its production, and another list's too (two lists can run
+   at once), and the GO's own place (a GO never steps through with
+   anything). Only a place wider than the GO's, or one of its own list's
+   cues that is never live with the GO's, may share the control. The
+   Control Map table's **Works** refuses the same move, naming the GO.
+   Whenever a GO or Back on a control is live, a press of it is that GO,
+   whatever else is armed there. **Sub GO** counts as a GO here. A **Jump to
+   Cue** does not: it is that one cue's own trigger, and a jump pad per song
+   is meant to share a control by place. When a song a trigger works in
+   moves onto a place that already has another trigger on the control, the
+   trigger goes to its cue list (never wider), and when that has one too it
+   is kept but not used, said in Triggers by place. A show that has both anyway (an older
+   build, a file edited by hand) keeps the GO: the other trigger is kept,
+   does nothing at all -- it does not even stop what it started -- and
+   **Who has it now** says so, as the footer does when it is pressed.
+12. **Shift and the stop's keys are the board's.** A board's **Shift** (the
+   APC40 mkII's, the LPD8's Pad 1, the P1-M's Latch) and the keys of its
+   stop chord (the P1-M's STOP + RECORD, the MaizeDMX's X10 + X9) can't take
+   a trigger or the emergency stop: Assign to Control… says *That is the
+   APC40 mkII's Shift: … Pick another key.* A trigger there would fire each
+   time you reach for Shift+STOP. The board's map greys every show job on
+   those keys (*… kept for Shift, no show job*). A show file that already has
+   a trigger there keeps it, but it does nothing at all, its light is dark,
+   and **Who has it now** (and the footer, when it is pressed) says why --
+   the PMJ's **Seq** and **O** included.
 
 After an emergency stop, one press of a GO button on a desk starts the list
 again. That is by design (rule 6); the pad needs two controls to come back,
@@ -792,7 +823,7 @@ Status are **this show's**.
 | **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing. | Ready while the cue playing has sub-cues. |
 | **Next Song**, **Previous Song** | The next (or previous) song's first cue is put on standby in the Run tab's list. Nothing plays until GO. | Dark when there is no song that way. |
 | **Jump to Cue ▸ N** | GO cue N of the Run tab's list. | Ready while it can play. |
-| **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. | Bright while held. |
+| **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. It may work in one place only -- a song, a cue, a list -- set in the Control Map table's **Works**, so pad 5 can flash the truss in song 2 and the floor in song 3 ([Where a trigger works](#where-a-trigger-works)). | Bright while held; dark where it does not work now. |
 | **Tap the Tempo ▸ N** | Taps speed master N: its tempo from your last taps. | Ready. |
 | **Blind** | The toolbar's **Blind** button: a mute in Design, the Blind view in Operate. One press on, the next off. | Bright while Blind is on. |
 | **Spotter Status ▸ N** | Nothing: a lamp only. The pad shows spotter N's state in a colour and a blink ([Spotter status on a board](#spotter-status-on-a-board)). A press only names the spotter and the state in the footer; it never holds, arms or kills. Works in Design and in Operate. | NO PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT or ARMED. |
@@ -811,6 +842,13 @@ Status are **this show's**.
 
 A knob or encoder turns what the page says, unless you make it the Grand
 Master.
+
+**Only the show's jobs have a place.** **Flash a Group** is about the show,
+so it may work in one song, cue or list (its **Works**). Every other job is
+the console's -- Sub GO, Next and Previous Song, Blind, Blackout, Fade and
+stop, Clear the Selection, Edit Live: Store, Tap the Tempo, the effect
+faders, pages -- and works everywhere, always: a Blackout that works in one
+song only would be a trap. Their **Works** offers only *Everywhere*.
 
 **A Grand Master on a button or an endless encoder is not used.** A show
 saved with its Grand Master's input on one loads without it. This computer's
@@ -1584,9 +1622,11 @@ knobs.
   a press that becomes the stop never switches the page). After a stop, one
   press of **GO** releases it. A STOP you learn on another key is refused
   alone the same way: the chord is always the stop. On the map and on
-  printed key labels **X10** reads *X9+STOP*. A trigger you give **X9** or
-  **X10** in a show fires when you let the key go, and never as half of the
-  stop. A key held more than 3 seconds no longer counts as half of the
+  printed key labels **X10** reads *X9+STOP*. **X9** and **X10** take no show
+  trigger (rule 12): Assign to Control… refuses them, and one a show file
+  has there never fires -- not when you let the key go, never as half of the
+  stop -- and the footer says *… is part of the MaizeDMX's stop (X10 + X9
+  together): a trigger there never fires.* A key held more than 3 seconds no longer counts as half of the
   chord: pressing the other key then does nothing (no stop, and neither
   key's own job), and the footer says *MaizeDMX: press X10 and X9 together
   to stop.* Let go and press the two together.
@@ -1862,15 +1902,34 @@ changed later in the **Works** column of the Control Map table:
 | Works | Armed while |
 |---|---|
 | **In cue 2.3 …** | that cue is the live cue of its list (the GO that leaves it disarms it) |
+| **In song 2 Everybody Scream** | the live cue of its list is one of the song's cues -- never while the song is left out tonight (the running order), not even after a jump into it |
 | **In cue list Act 1** | that list runs, or it is the current production's main list and nothing of that production runs |
 | **In production …** | that production is current (or none is) |
 | **Everywhere** | always -- what every trigger was before places, and what every older show loads as |
 
 This is the hits' own rule: a trigger in cue 2.3 is armed exactly when a
 hit living under cue 2.3 is. In **Design** a place is also armed while you
-are looking at it: the cue selected in the Show Tree, or the list selected
-there or chosen in the Run tab. The Operate / Design rules above still
-apply on top.
+are looking at it: the cue selected in the Show Tree, the song's header (or
+a cue of the song) selected, the Run tab's list standing by in the song,
+or the list selected there or chosen in the Run tab. The Operate / Design
+rules above still apply on top.
+
+**A bank of pads per song** *(song places come in a later build: this one
+never offers them, and keeps a show's song triggers and song hits as they
+came -- never fired, saved back unchanged, a trigger listed in the Control
+Map table as "song places come in a later build").* A song (a section of a list, under a
+numbering scheme or started by hand: [Songs and
+sections](show-tree.md#songs-and-sections)) is offered in **Works**
+between the cue and its list. Learn pads 1-8 on song 2's hits *In song 2*
+and pads 1-8 again on song 3's *In song 3*: when the next song starts the
+pads are its, with no paging, and dark in a song that has none. A hit can
+live in a song too (drag it onto the song's header), and then its
+trigger is offered the song and its cues. Renumber the song (2 → 4) and
+its triggers and hits go with it -- a trigger keeps *which song*, not its
+number, so a new song 2 is never the old one's. A song that goes (its
+cues deleted, the Numbering scheme changed) sends its hits to its list and
+holds its triggers: kept, never armed, said in Triggers by place, and armed
+again only if that song comes back.
 
 **Assign to Control… offers the place.** From a hit's right-click it starts
 at the hit's own place, and a hit is offered only its own place and the
@@ -1888,7 +1947,7 @@ now. Learned from a scene or effect in Build it starts at Everywhere. Under the 
 **Several triggers on one control.**
 
 - At **different places**, the **narrowest armed** one fires: cue, then
-  cue list, then production, then everywhere. Learn says so in that line,
+  song, then cue list, then production, then everywhere. Learn says so in that line,
   and Learn does not refuse it. Two places of one kind live at once (two
   running lists, two cues of two lists) never step through each other:
   the one in the Run tab's list fires, else the first in the table.
@@ -1905,6 +1964,10 @@ now. Learned from a scene or effect in Build it starts at Everywhere. Under the 
   control again to replace it or step through them.
 - Another listener (a VC widget, the encoder bank, a master, the PMJ) is
   refused whatever the place: those listen everywhere.
+- **A show list's GO or Back is never shadowed** (rule 11): a narrower
+  trigger on its control is refused whatever the place, with no Step
+  Through Them; one a file has anyway never fires (**Its light** *Dark
+  (kept: the GO on this control has it)*).
 
 **Letting go.** A trigger whose place is no longer live can still stop
 what it started (a Toggle press, a Momentary release): only a start is held
@@ -1930,6 +1993,25 @@ is kept, saved back exactly as it came, and never fires here: **Works**
 says *In a place from a newer version*, **Its light** *Dark (place from a
 newer version)*, and Triggers by place says so. Choose a place in Works
 to use it here.
+
+**A trigger from a newer version.** A later qlcconsole may write a trigger
+this one can't run at all (a fader riding a layer or an effect). It is
+listed at the bottom of the Control Map table as *… from a newer version:
+kept, not used here*, never fires, and is saved back exactly as it came,
+so opening and saving the show here never loses it. **Remove** takes it
+out. A trigger this version knows but with something a newer one added
+(*Ride="Level"*) is kept the same way and never fires: run as a plain
+trigger it would do the wrong thing. (The emergency stop always stays
+armed.) Its control stays its own: Assign to Control… refuses it until the
+kept trigger is removed.
+
+**Controls here.** The Show Tree's page of a cue, a song and a cue list
+has a **Controls here** line: each control that works there (*Key · F5 ·
+Scene: Stab*), one at a place around it said so (*Pad 5 · Flash Truss
+(song)*), and a control's everywhere trigger that a narrower one takes
+over here (*Key · F6 · Scene: Warm (everywhere, except here)*). Click one
+to open it in **File ▸ Control Surfaces… ▸ Control Map**. Nothing is
+edited there; **Assign to Control…** stays on the right-click.
 
 **Lights and the hub follow what is armed now.** A control's light is the
 one of the trigger that would fire: when the GO leaves cue 2.3, a control
@@ -2542,6 +2624,47 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    velocity as a colour -- switch **Dim a control that is ready** off and
    check that a ready pad is dark and a running one is bright. Say which it
    was in a bug report: it decides whether the APC gets the dim light by default.
+
+**A pad bank per song, a GO never shadowed, Shift kept (ctlmap-3)**
+
+*Song places come in a later build: skip steps 1 to 3 on this one.*
+
+Start with a show whose production's **Numbering** is **Show.Part.Iteration**
+and whose cue list (the Run tab's) has cues **1.0.1**, **2.0.1**, **2.0.2**
+and **3.0.1**, two hits in its Hits section (*Stab* and *Wash*), in Design,
+the APC40 mkII plugged in.
+
+1. **A pad in one song.** In the Show Tree drag the hit *Stab* onto the
+   header row **2**. *Expect:* it shows under **2** in a **Hits** row, and
+   its page says *While the song is on stage: it lives in song 2*.
+   Right-click it ▸ **Assign to Control…** and press **Clip 1-1** (top left
+   pad). *Expect:* **Works** reads *In song 2* and offers *In cue 2.0.1 …*,
+   *In cue 2.0.2 …* and nothing wider. Press **OK**.
+2. **It follows the songs.** Switch to Operate. Press **PLAY** (GO) once:
+   cue 1.0.1 plays. *Expect:* **Clip 1-1** is dark; press it: nothing
+   fires and the footer says *Its place is not live.* Press **PLAY**:
+   2.0.1 plays. *Expect:* **Clip 1-1** lights; press it: *Stab* fires (press
+   again to let it go). Press **PLAY** twice (3.0.1). *Expect:* the pad is
+   dark again.
+3. **Controls here.** Switch to Design, select the header row **2**.
+   *Expect:* its page has a **Controls here** line naming the pad (**Clip
+   1-1**) and *Hit: Stab*. Select cue **1.0.1**: *Expect:* no such line.
+   Click it. *Expect:* **File ▸ Control Surfaces… ▸ Control Map** opens with
+   that row selected.
+4. **A GO is never shadowed.** In the Show Tree right-click the cue list
+   ▸ **Assign to Control…** and press **Clip 2-1**; leave **Works** at
+   *Everywhere*, **OK**. Right-click cue **2.0.1** ▸ **Assign to
+   Control…** and press **Clip 2-1** again. *Expect:* refused, the box says
+   *… is GO of … everywhere. A control that GOes can't also do something
+   else in one cue, song or list*; there is no **Move It Here** and no
+   **Step Through Them**, and **OK** is greyed. **Cancel**.
+5. **Shift is the board's.** Right-click the hit *Wash* ▸ **Assign to
+   Control…** and press the board's **Shift** (bottom right, beside
+   **Bank**). *Expect:* refused: *That is the APC40 mkII's Shift: … Pick
+   another key.*, no **Move It Here**. Press **Clip 1-2** instead.
+   *Expect:* taken. **OK**. Hold **Shift** and press **STOP ALL CLIPS** in
+   Operate while *Wash* is on. *Expect:* ALL OFF, and *Wash* never fired on
+   the Shift press.
 
 ### Akai APC64
 

@@ -44,6 +44,7 @@
 #include "showtreeview.h"
 #include "showcontrollistener.h"
 #include "importsheet.h"
+#include "controlmap.h"
 #include "chaser.h"
 #include "doc.h"
 
@@ -201,6 +202,9 @@ void ShowTreeView::buildSectionPages()
     m_sectionInfo = new QLabel(m_sectionPage);
     m_sectionInfo->setWordWrap(true);
     f->addRow(m_sectionInfo);
+    // A5: the triggers that work in this song (hidden when none).
+    m_sectionControls = makeControlsHereLabel(m_sectionPage, QStringLiteral("stSectionControlsHere"));
+    f->addRow(tr("Controls here"), m_sectionControls);
     QWidget *row = new QWidget(m_sectionPage);
     QHBoxLayout *h = new QHBoxLayout(row);
     h->setContentsMargins(0, 0, 0, 0);
@@ -334,6 +338,7 @@ void ShowTreeView::showSectionPage(quint32 listId, const Section &section)
     if (!tracking)
         info += QStringLiteral(" ") + tr("The list is Non-tracking: every cue starts from nothing already.");
     m_sectionInfo->setText(info);
+    updateControlsHere(m_sectionControls, int(ControlMap::SectionPlace), listId, sectionRole(section));
     updateSectionTimecodeRows(listId, section);
     m_pages->setCurrentWidget(m_sectionPage);
 }

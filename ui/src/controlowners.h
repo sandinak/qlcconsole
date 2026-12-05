@@ -98,7 +98,23 @@ public:
         /** This computer's desk: its STOP, Grand Master, GO or Back
          *  (DeskRecord, Q309). Never moved; refuses everything of the show
          *  -- a trigger there is kept in the show but not armed here. */
-        Desk
+        Desk,
+        /** A board's Shift key (its layout's shiftChannel(); ctlmap-3 A4):
+         *  held with STOP, GO and the Shift+ jobs. Never moved; refuses a
+         *  show trigger and the stop -- one there would fire each time the
+         *  operator reaches for Shift+STOP. */
+        Shift,
+        /** A key of a board's stop chord (its layout's stopChord(): the
+         *  P1-M's STOP + RECORD, the MaizeDMX's X10 + X9) that has no other
+         *  owner here (the desk's STOP, the PMJ's own keys are theirs).
+         *  Never moved; refuses a show trigger and the stop: it is in the
+         *  stop. */
+        StopChord,
+        /** A trigger a newer build wrote that this one keeps but can't run
+         *  (ControlMap::keptTriggers(); index: which). Its control is still
+         *  its: never moved from here (Remove it in the Control Map table);
+         *  refuses a trigger and the stop. */
+        KeptTrigger
     };
 
     /** The encoder bank's parts that listen (its rings and lamps are
@@ -120,11 +136,19 @@ public:
         /** false: it can't give the control up (refusal() says why). */
         bool movable = true;
         QString fixedWhy;
+        /** KeptTrigger: a song's trigger kept with songs off
+         *  (ControlMap::KeptTrigger::song): it shares its control with show
+         *  triggers at other places as it did, so collisions() never lists
+         *  that pair; Learn and Assign still refuse its control. */
+        bool keptSong = false;
+        /** The rule that makes it a second job here, said after the refusal
+         *  (a GO that is never shadowed, Q423); empty: none. */
+        QString rule;
 
         /* Which one: per kind */
         ControlMap::Target target;      //!< Trigger, EmergencyStop
         int part = -1;                  //!< Encoder: EncoderPart; SpeedMaster: its Control
-        int index = -1;                 //!< Encoder: slot; SpeedMaster: master; ChannelGroup: id; Pad: its role; Desk: DeskRecord::Role
+        int index = -1;                 //!< Encoder: slot; SpeedMaster: master; ChannelGroup: id; Pad: its role; Desk: DeskRecord::Role; KeptTrigger: which
         QPointer<QObject> widget;       //!< VCInput: the VCWidget
         quint8 inputId = 0;             //!< VCInput
         QSharedPointer<QLCInputSource> source;   //!< VCInput: the widget's source itself
@@ -220,6 +244,9 @@ public:
         quint32 universe = 0;
         quint32 channel = 0;
         QList<Owner> owners;
+        /** A trigger kept but never armed, and why (a show list's GO has its
+         *  control, Q423): collisionText() says it. Empty: two jobs. */
+        QString why;
     };
     /** Every control with two jobs, in universe and channel order. Two
      *  triggers at one place are not: they are there only because someone
@@ -268,6 +295,12 @@ public:
     /** The desk owner of @a universe / @a channel when it is one of this
      *  computer's desk roles. */
     static bool deskOwner(Doc *doc, quint32 universe, quint32 channel, Owner *out);
+    /** The board's own owner of @a channel of @a universe: its Shift key, or
+     *  a key of its stop chord (A4; ControlMap::boardKeyOf(), the one rule
+     *  the engine disarms a file's trigger by). False: neither. Every path
+     *  that gives a control a show trigger or job asks this: Assign to
+     *  Control… (owners()), the surface map's jobs, a refusal's free button. */
+    static bool boardKeyOwner(Doc *doc, quint32 universe, quint32 channel, Owner *out);
 
     /** What the show's listeners on @a universe do, in words, for a notice
      *  that names what an unplugged device or a repatch takes with it

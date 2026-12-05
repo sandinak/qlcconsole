@@ -45,6 +45,7 @@
 #include "doc.h"
 #include "controlmap.h"
 #include "surfacepages.h"
+#include "surfacelayout.h"
 #include "pageset.h"
 
 namespace
@@ -80,10 +81,14 @@ bool ControlOwners::Owner::sameAs(const Owner &o) const
         case Pad:
             return index == o.index;
         case Keyboard:
+        case Shift:
+        case StopChord:
             return true;
         case Desk:
             // A role by its index; a console job (index -1) by its job.
             return index == o.index && (index >= 0 || target == o.target);
+        case KeptTrigger:
+            return index == o.index;
     }
     return false;
 }
@@ -167,6 +172,32 @@ QList<QPair<quint64, ControlOwners::Owner>> ControlOwners::owned(Doc *doc)
             o.fix = tr("Control Map table ▸ Remove, or another place in Works");
         }
         out << qMakePair(controlKey(b.universe, b.channel), o);
+    }
+
+    /* Triggers a newer build wrote (A6): kept, not used here, but their
+       controls are theirs -- a Learn there would put two jobs on one key in
+       the build that runs it. */
+    const QList<ControlMap::KeptTrigger> kept = cm->keptTriggers();
+    for (int i = 0; i < kept.count(); ++i)
+    {
+        const ControlMap::KeptTrigger &kt = kept.at(i);
+        if (!kt.hasControl)
+            continue;
+        Owner o;
+        o.kind = KeptTrigger;
+        o.index = i;
+        o.thing = kt.why.isEmpty() ? tr("%1 (from a newer version: kept, not used here)").arg(kt.target)
+                                   : tr("%1 (%2)").arg(kt.target, kt.why);
+        o.where = map;
+        o.movable = false;
+        o.keptSong = kt.song;
+        o.fixedWhy = kt.song
+                ? tr("That control has a song's trigger: song places come in a later build, so it is kept for "
+                     "that build. Remove it in the Control Map table first, or pick another control.")
+                : tr("That control has a trigger from a newer version of qlcconsole: it is kept for that "
+                     "version. Remove it in the Control Map table first, or pick another control.");
+        o.fix = tr("Control Map table ▸ Remove");
+        out << qMakePair(controlKey(kt.universe, kt.channel), o);
     }
 
     // The encoder bank's device, while it is on.
@@ -400,8 +431,14 @@ QList<ControlOwners::Owner> ControlOwners::ownersFrom(Doc *doc, quint32 universe
     if (universe != ControlMap::KeyboardUniverse)
     {
         Owner o;
-        if (deskOwner(doc, universe, channel & kPageMask, &o))
+        const bool desk = deskOwner(doc, universe, channel & kPageMask, &o);
+        if (desk)
             out << o;
+        /* The board's Shift and its stop chord's keys (A4): the stop is
+           held there. A chord key the desk has is the desk's already. */
+        Owner board;
+        if (boardKeyOwner(doc, universe, channel & kPageMask, &board) && !(desk && board.kind == StopChord))
+            out << board;
     }
     const quint64 k = universe == ControlMap::KeyboardUniverse ? controlKey(universe, channel)
                                                               : controlKey(universe, channel & kPageMask);
@@ -453,9 +490,44 @@ QSet<quint32> ControlOwners::showControls(Doc *doc, quint32 universe)
 QList<ControlOwners::Owner> ControlOwners::others(Doc *doc, quint32 universe, quint32 channel, const Owner &self)
 {
     QList<Owner> out;
+    ControlMap *cm = doc != nullptr ? doc->controlMap() : nullptr;
+    /* A trigger already on this control (reopened: its mode, its place):
+       a song's trigger kept beside it (songs off) shares the control as it
+       did, as collisions() says. A new trigger here is still refused. */
+    const ControlMap::Binding *mine = cm != nullptr && self.kind == Trigger ? cm->binding(self.target) : nullptr;
+    const bool alreadyHere = mine != nullptr && mine->universe == universe && mine->channel == channel;
     for (const Owner &o : owners(doc, universe, channel))
-        if (collides(self, o))
-            out << o;
+    {
+        if (alreadyHere && o.kind == KeptTrigger && o.keptSong)
+            continue;
+        /* A show list's GO never shadowed (Q423): a trigger at another place
+           that would shadow it collides too (ControlMap::goShadows()). */
+        const bool goRule = cm != nullptr && self.kind == Trigger && o.kind == Trigger
+                            && (cm->goShadows(o.target, o.place, self.target, self.place)
+                                || cm->goShadows(self.target, self.place, o.target, o.place));
+        if (!collides(self, o) && !goRule)
+            continue;
+        Owner x = o;
+        /* The GO is refused, named and not taken from here; learning the GO
+           over another one says why it takes its control. */
+        if (goRule)
+        {
+            if (cm->goShadows(o.target, o.place, self.target, self.place))
+            {
+                if (const ControlMap::Binding *g = cm->binding(o.target))
+                {
+                    x.movable = false;
+                    x.fixedWhy = cm->goRuleText(*g);
+                }
+            }
+            else
+            {
+                ControlMap::Binding g(universe, channel, self.target, ControlMap::Toggle, self.place);
+                x.rule = cm->goRuleText(g);
+            }
+        }
+        out << x;
+    }
     return out;
 }
 
@@ -469,9 +541,9 @@ bool ControlOwners::collides(const Owner &a, const Owner &b)
     // This computer's desk: nothing of the show shares its controls (Q309).
     if (a.kind == Desk || b.kind == Desk)
         return true;
-    if (a.kind == Pad || a.kind == Keyboard)
+    if (a.kind == Pad || a.kind == Keyboard || a.kind == Shift || a.kind == StopChord || a.kind == KeptTrigger)
         return isShowTrigger(b);
-    if (b.kind == Pad || b.kind == Keyboard)
+    if (b.kind == Pad || b.kind == Keyboard || b.kind == Shift || b.kind == StopChord || b.kind == KeptTrigger)
         return isShowTrigger(a);
     // Two widgets on one input: Show Review's VC-06, with its page and job rules.
     if (a.kind == VCInput && b.kind == VCInput)
@@ -479,8 +551,10 @@ bool ControlOwners::collides(const Owner &a, const Owner &b)
     // The encoder bank's own device: one mapping, set up together.
     if (a.kind == Encoder && b.kind == Encoder)
         return false;
-    // Q296: two triggers at different places share a control (the narrowest
-    // armed one fires); every other listener is everywhere, always.
+    /* Q296: two triggers at different places share a control (the narrowest
+       armed one fires). A show list's GO that one would shadow (Q423) is
+       asked of the show, in others() and the engine (ControlMap::goShadows()).
+       Every other listener is everywhere, always. */
     if (a.kind == Trigger && b.kind == Trigger)
         return a.place == b.place;
     return true;
@@ -526,6 +600,15 @@ QString ControlOwners::refusal(Doc *doc, quint32 universe, quint32 channel, cons
         if (!o.movable)
         {
             text += QStringLiteral("\n") + o.fixedWhy;
+            break;
+        }
+    }
+    // A rule that makes it a second job here (a GO never shadowed, Q423).
+    for (const Owner &o : owners)
+    {
+        if (o.movable && !o.rule.isEmpty())
+        {
+            text += QStringLiteral("\n") + o.rule;
             break;
         }
     }
@@ -638,6 +721,9 @@ bool ControlOwners::release(Doc *doc, const Owner &owner)
         case Pmj:
         case Pad:
         case Keyboard:
+        case Shift:
+        case StopChord:
+        case KeptTrigger:
             return false;
         case Desk:
         {
@@ -706,6 +792,9 @@ bool ControlOwners::canRelease(Doc *doc, const Owner &owner)
         case Pmj:
         case Pad:
         case Keyboard:
+        case Shift:
+        case StopChord:
+        case KeptTrigger:
             return false;
         case Desk:
             return owner.index >= 0 && doc->deskRecord() != nullptr && !doc->deskRecord()->isLocked()
@@ -784,6 +873,9 @@ Held holdOf(Doc *doc, const ControlOwners::Owner &o)
         case ControlOwners::Pmj:
         case ControlOwners::Pad:
         case ControlOwners::Keyboard:
+        case ControlOwners::Shift:
+        case ControlOwners::StopChord:
+        case ControlOwners::KeptTrigger:
             break;
         case ControlOwners::Desk:
             if (doc->deskRecord() != nullptr && o.index >= 0)
@@ -827,6 +919,9 @@ void putBack(Doc *doc, const Held &h)
         case ControlOwners::Pmj:
         case ControlOwners::Pad:
         case ControlOwners::Keyboard:
+        case ControlOwners::Shift:
+        case ControlOwners::StopChord:
+        case ControlOwners::KeptTrigger:
             break;
         case ControlOwners::Desk:
             if (doc->deskRecord() != nullptr && h.owner.index >= 0)
@@ -989,6 +1084,21 @@ QList<ControlOwners::Owner> ControlOwners::listenersOf(Doc *doc, const QList<Job
     return out;
 }
 
+namespace
+{
+
+/** A song's trigger kept with songs off and a show trigger: they share the
+ *  control (each at its own place), as they did when both were learned. */
+bool keptSongShares(const ControlOwners::Owner &a, const ControlOwners::Owner &b)
+{
+    auto shares = [](const ControlOwners::Owner &kept, const ControlOwners::Owner &other) {
+        return kept.kind == ControlOwners::KeptTrigger && kept.keptSong && other.kind == ControlOwners::Trigger;
+    };
+    return shares(a, b) || shares(b, a);
+}
+
+} // namespace
+
 QList<ControlOwners::Collision> ControlOwners::collisions(Doc *doc)
 {
     QMap<quint64, QList<Owner>> byControl;
@@ -1010,9 +1120,13 @@ QList<ControlOwners::Collision> ControlOwners::collisions(Doc *doc)
             bool clash = false;
             // Two triggers at one place stay only by Step Through Them
             // (Q303; Learn refuses them otherwise): chosen, not two jobs.
+            /* A song's trigger kept with songs off shares its control with
+               the show's triggers at other places, as it did when it was
+               learned: not two jobs (Learn and Assign still refuse it). */
             for (int b = 0; b < list.count() && !clash; ++b)
                 clash = a != b && collides(list.at(a), list.at(b))
-                        && !(list.at(a).kind == Trigger && list.at(b).kind == Trigger);
+                        && !(list.at(a).kind == Trigger && list.at(b).kind == Trigger)
+                        && !keptSongShares(list.at(a), list.at(b));
             if (clash)
                 c.owners << list.at(a);
         }
@@ -1040,8 +1154,99 @@ QList<ControlOwners::Collision> ControlOwners::collisions(Doc *doc)
             if (c.owners.count() >= 2)
                 out << c;
         }
+        /* A trigger a show list's GO keeps from its control (Q423 A): a file
+           that has both (an older build, a hand edit) keeps the GO and
+           disarms the other. Nothing is deleted; it is said here. */
+        for (const QPair<ControlMap::Binding, QString> &p : doc->controlMap()->goShadowed())
+        {
+            const ControlMap::Binding &b = p.first;
+            Collision c;
+            c.universe = b.universe;
+            c.channel = b.channel;
+            c.why = p.second;
+            // The one kept from its control first, then the GO that has it.
+            for (const QPair<quint64, Owner> &o : all)
+                if (o.second.kind == Trigger && o.second.target == b.target)
+                    c.owners.prepend(o.second);
+            for (const QPair<quint64, Owner> &o : all)
+                if (o.second.kind == Trigger && o.first == controlKey(b.universe, b.channel)
+                    && doc->controlMap()->goShadows(o.second.target, o.second.place, b.target, b.place))
+                    c.owners << o.second;
+            if (c.owners.count() >= 2)
+                out << c;
+        }
+        /* A show trigger on the board's Shift or a stop-chord key (A4), from a
+           file: kept, never armed, said with why. */
+        for (const QPair<ControlMap::Binding, QString> &p : doc->controlMap()->boardKeyBlocked())
+        {
+            const ControlMap::Binding &b = p.first;
+            Owner board;
+            if (!boardKeyOwner(doc, b.universe, b.channel, &board))
+            {
+                /* The PMJ's Seq and O: their owner at Learn is the overlay
+                   (it refuses a trigger there itself), but a file's trigger
+                   there is kept from firing all the same, so it is listed. */
+                QString name, words;
+                doc->controlMap()->boardKeyOf(b.universe, b.channel, &name, &words);
+                board.kind = StopChord;
+                board.movable = false;
+                board.thing = words.isEmpty() ? tr("the %1's stop chord").arg(name)
+                                              : tr("the %1's stop chord (%2)").arg(name, words);
+                board.where = tr("the %1").arg(name);
+                board.fix = tr("learn the show's trigger on another control");
+                board.fixedWhy = tr("That key is part of the %1's stop: it stops the show held with the other "
+                                    "key, so a trigger there never fires. Pick another key.").arg(name);
+            }
+            Collision c;
+            c.universe = b.universe;
+            c.channel = b.channel;
+            c.why = p.second;
+            for (const QPair<quint64, Owner> &o : all)
+                if (o.second.kind == Trigger && o.second.target == b.target)
+                    c.owners << o.second;
+            c.owners << board;
+            if (c.owners.count() >= 2)
+                out << c;
+        }
     }
     return out;
+}
+
+bool ControlOwners::boardKeyOwner(Doc *doc, quint32 universe, quint32 channel, Owner *out)
+{
+    ControlMap *cm = doc != nullptr ? doc->controlMap() : nullptr;
+    if (cm == nullptr || universe == ControlMap::KeyboardUniverse)
+        return false;
+    QString board, words;
+    const ControlMap::BoardKey kind = cm->boardKeyOf(universe, channel, &board, &words);
+    if (kind == ControlMap::NoBoardKey)
+        return false;
+    // The PMJ's Seq and O are its overlay's (Blind, Blackout): owned there already.
+    InputPatch *ip = doc->inputOutputMap() != nullptr ? doc->inputOutputMap()->inputPatch(universe) : nullptr;
+    if (kind == ControlMap::ChordKey && ip != nullptr
+        && ip->profileName().compare(PMJOverlay::deviceId, Qt::CaseInsensitive) == 0)
+        return false;
+    Owner o;
+    o.movable = false;
+    o.where = tr("the %1").arg(board);
+    o.fix = tr("learn the show's trigger on another control");
+    if (kind == ControlMap::ShiftKey)
+    {
+        o.kind = Shift;
+        o.thing = tr("the %1's Shift").arg(board);
+        o.fixedWhy = tr("That is the %1's Shift: it is held with STOP, GO and the Shift+ jobs, so a trigger "
+                        "there would fire each time you reach for them. Pick another key.").arg(board);
+    }
+    else
+    {
+        o.kind = StopChord;
+        o.thing = words.isEmpty() ? tr("the %1's stop chord").arg(board)
+                                  : tr("the %1's stop chord (%2)").arg(board, words);
+        o.fixedWhy = tr("That key is part of the %1's stop: it stops the show held with the other key, so a "
+                        "trigger there would fire when you reach for the stop. Pick another key.").arg(board);
+    }
+    *out = o;
+    return true;
 }
 
 bool ControlOwners::deskOwner(Doc *doc, quint32 universe, quint32 channel, Owner *out)
@@ -1087,6 +1292,13 @@ bool ControlOwners::deskOwner(Doc *doc, quint32 universe, quint32 channel, Owner
 
 QString ControlOwners::collisionText(Doc *doc, const Collision &c)
 {
+    // A trigger a GO keeps from its control (Q423): kept, never armed, and why.
+    if (!c.why.isEmpty())
+    {
+        const Owner &kept = c.owners.first();
+        return tr("%1: %2 is kept but never fires: %3 (Or remove it in the Control Map table.)")
+                .arg(controlName(doc, c.universe, c.channel), tr("%1 (%2)").arg(kept.thing, kept.where), c.why);
+    }
     for (const Owner &d : c.owners)
     {
         if (d.kind != Desk)
@@ -1183,6 +1395,9 @@ QStringList ControlOwners::jobsOn(Doc *doc, quint32 universe, bool withDesk)
             case Pad:
             case Keyboard:
             case Desk:
+            case Shift:
+            case StopChord:
+            case KeptTrigger:
                 break;
         }
     }
