@@ -82,7 +82,7 @@ li .c{display:block;font-size:15px;color:var(--dim)}
 <div id="hint"></div>
 <button id="ack" type="button" disabled>No standby</button>
 </div>
-<div id="lock"><p id="lockwhy">This show asks for its PIN before a phone sees its calls.</p>
+<div id="lock"><p id="lockwhy">Give the show’s PIN to see your calls. (If the console has no PIN set, it must set one first: Show Settings, General tab.)</p>
 <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN">
 <div class="err" id="pinerr"></div><button id="pinok" type="button">Unlock</button></div>
 <script>
@@ -111,14 +111,14 @@ function label(){var ok=linked();
  else{a.disabled=true;a.className='';a.textContent=st.call==='GO'?'GO':'No standby'}}
 setInterval(label,250);
 function draw(){
- var paired=!!st.known,open=paired&&!st.pin;
+ var locked=!!st.locked,open=!locked&&!!st.known;
  $('scan').style.display=open?'none':'block';
  $('main').style.display=open?'flex':'none';
  $('who').textContent=open?st.station:'Crew';
- $('lock').className=paired&&st.pin&&!st.nopin?'show':'';
- $('scan').textContent=st.nopin?'This show has no PIN, so a phone sees no calls. The console must set one (Show Settings, General tab).':
-  badPair?'This QR is not valid for this show now. Ask the console for your station’s QR again.':
-  paired?'Give the show’s PIN to see your calls.':'Scan your station’s QR code: the console shows one for each crew station (Show Settings, Crew tab).';
+ $('lock').className=locked?'show':'';
+ $('scan').textContent=locked?'Give the show\u2019s PIN to see your calls.':
+  badPair?'This QR is not valid for this show now. Ask the console for your station\u2019s QR again.':
+  'Scan your station\u2019s QR code: the console shows one for each crew station (Show Settings, Crew tab).';
  if(!open){label();return}
  var c=st.call||'';$('call').className=c;$('word').textContent=c===''?'NO CALL':c;
  $('text').textContent=c===''?'Wait for your standby.':(st.text||'');
@@ -131,6 +131,8 @@ function draw(){
 $('ack').onclick=function(){if(this.disabled||st.call!=='STANDBY'||!st.cue)return;send('QLC+CREW|ack|'+st.cue.id);if(navigator.vibrate)navigator.vibrate(30)};
 $('pinok').onclick=function(){var p=$('pin').value;if(p){save('pin',p);send('QLC+RUN|pin|'+p)}};
 function beat(){send('QLC+CREW|beat')}
+/* The page says it is there from the start (250 ms, the console's beat): its link check needs the answers. */
+beatTimer=setInterval(beat,250);
 function connect(){
  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/qlcplusWS');
  ws.onopen=function(){retry=500;send('QLC+CREW|hello');var p=load('pin');if(p)send('QLC+RUN|pin|'+p);
@@ -141,7 +143,7 @@ function connect(){
  ws.onmessage=function(e){var p=String(e.data).split('|');heard=performance.now();
   if(p[0]==='CREW'&&p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}
    $('hint').textContent='';
-   if(st.beat&&!beatTimer)beatTimer=setInterval(beat,st.beat);draw()}
+   draw()}
   else if(p[0]==='RUN'&&p[1]==='pin'){$('pinerr').textContent=p[2]==='ok'?'':p[2]==='locked'?'Too many tries: wait, then try again.':'Wrong PIN.';if(p[2]!=='ok')save('pin',null)}
   else if(p[0]==='CREW'&&p[1]==='pairack'&&p[2]==='bad'){save('crewpair',null);badPair=true;draw()}
   else if(p[0]==='CREW'&&p[1]==='ackack'&&p[2]!=='ok'){

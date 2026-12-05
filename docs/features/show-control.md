@@ -967,7 +967,12 @@ show and shows the selected station's QR with the address it opens. The
 first station starts web access for the show network, as the spotters'
 phones do; **Start Web Access** is there if it is off. The phones need the
 show's **PIN** (General tab, or **Set PIN…** here): a phone sees nothing of
-the show until it is given. The list says which stations have a phone
+the show until it is given.
+
+**The crew PIN is the show's PIN.** The same number unlocks the phone Run
+page too: GO, Back, the grand master and the stop, if *Allow GO from the
+phone Run page* is on. Give it to crew you would trust to run cues, or set a
+different show PIN before you hand it out. The list says which stations have a phone
 answering now (**phone: connected**).
 
 **Give a cue its calls.** In the Show Tree, select the cue, **Notes** tab,
@@ -988,8 +993,11 @@ asks for the PIN once, then shows
 
 **On the Run tab** the **Calls** column (shown once the show has a station)
 lists each cue's stations. On the **NEXT** cue each says **✓ standing by**
-(acknowledged on the phone), **no ack**, or **no phone**; a cue that has gone
-keeps its ✓. **A missing acknowledgement never holds GO**: a call is not a
+(acknowledged on the phone), **no ack**, or **no phone**. An acknowledgement
+lasts only while its cue is NEXT: once a cue is taken (GO, Back, a jump) or
+the list stops, it is gone, so a cue that comes round again wants a fresh
+**Standing by**. **A
+missing acknowledgement never holds GO**: a call is not a
 hazard interlock, only something you can see before you go.
 
 **On paper**: the cue sheet's Notes cell carries each cue's calls, and the
@@ -1012,7 +1020,7 @@ running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-s
    to half — cue 2*. Show Settings ▸ Crew now says **House — phone:
    connected**.
 4. Phone 2: scan **Fly rail**'s QR but do not give the PIN. Expected: only
-   the PIN box; nothing of the show.
+   the PIN box; nothing of the show, not even the station's name.
 5. On the console go to the **Run** tab and press **GO** once. Expected on
    phone 1: amber **STANDBY**, *House to half*, *cue 2*, and a **Standing
    by** button. On the Run tab the Calls column on the NEXT row says
@@ -1021,7 +1029,10 @@ running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-s
    BY ✓**; the Run tab's NEXT row says **House ✓ standing by**.
 7. Press **GO**. Expected on phone 1: green **GO**, *House out*, *cue 2*,
    for about five seconds, then **NO CALL**.
-8. Turn phone 1's Wi-Fi off. Expected: within two seconds a red **NO LINK**
+8. Press **Back** on the console (cue 2 is NEXT again). Expected: phone 1
+   shows **STANDBY** with a plain **Standing by** button again (not ✓), and
+   the Run tab's NEXT row says **House — no ack**.
+9. Turn phone 1's Wi-Fi off. Expected: within two seconds a red **NO LINK**
    banner on the phone, and Show Settings ▸ Crew says **House — phone:
    none**.
 

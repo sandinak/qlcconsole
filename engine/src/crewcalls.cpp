@@ -118,6 +118,35 @@ CrewCalls::CrewCalls(Doc *doc)
     : QObject(doc)
     , m_doc(doc)
 {
+    /* A cue taken or a list stopped: whoever stood by, stood by for what
+       was next before it (review: Back, then the cue replayed, kept its
+       old ack). Queued when it comes from another thread. */
+    if (ShowControl *sc = m_doc->showControl())
+    {
+        connect(sc, &ShowControl::cueTaken, this, [this]() { clearAcks(); });
+        connect(sc, &ShowControl::cueListStopped, this, [this]() { clearAcks(); });
+    }
+}
+
+void CrewCalls::clearAcks()
+{
+    m_ackNext = nextCue();
+    if (m_acks.isEmpty())
+        return;
+    m_acks.clear();
+    emit liveChanged();
+}
+
+void CrewCalls::sweepAcks() const
+{
+    const quint32 next = nextCue();
+    if (next == m_ackNext)
+        return;
+    m_ackNext = next;
+    if (m_acks.isEmpty())
+        return;
+    m_acks.clear();
+    emit const_cast<CrewCalls *>(this)->liveChanged();
 }
 
 void CrewCalls::setPlan(const Plan &plan)
@@ -287,7 +316,9 @@ void CrewCalls::setPhones(const QSet<quint32> &ids)
 
 void CrewCalls::acknowledge(quint32 id, quint32 cueId)
 {
-    if (m_plan.indexOf(id) < 0 || m_acks.value(id, 0xFFFFFFFF) == cueId)
+    sweepAcks();
+    // Only for the cue GO plays next: anything else would be stale at once.
+    if (m_plan.indexOf(id) < 0 || cueId != m_ackNext || m_acks.value(id, 0xFFFFFFFF) == cueId)
         return;
     m_acks.insert(id, cueId);
     emit liveChanged();
@@ -295,6 +326,7 @@ void CrewCalls::acknowledge(quint32 id, quint32 cueId)
 
 bool CrewCalls::acknowledged(quint32 id, quint32 cueId) const
 {
+    sweepAcks();
     return m_acks.value(id, 0xFFFFFFFF) == cueId;
 }
 

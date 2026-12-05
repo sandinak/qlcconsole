@@ -1995,8 +1995,9 @@ bool loadXML(QXmlStreamReader &root, Production &production)
                     bool ok = false;
                     CrewCall call;
                     call.station = ca.value(QStringLiteral("Station")).toString().toUInt(&ok);
-                    call.standby = ca.value(QStringLiteral("Standby")).toString();
-                    call.go = ca.value(QStringLiteral("Go")).toString();
+                    const int most = CrewCall::kMaxWords;
+                    call.standby = ca.value(QStringLiteral("Standby")).toString().simplified().left(most);
+                    call.go = ca.value(QStringLiteral("Go")).toString().simplified().left(most);
                     bool taken = false;
                     for (const CrewCall &c : std::as_const(cue.calls))
                         taken = taken || c.station == call.station;

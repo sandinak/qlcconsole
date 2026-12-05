@@ -141,7 +141,11 @@ public:
     /** The stations with a phone answering now (set by the web page) */
     void setPhones(const QSet<quint32> &ids);
     bool hasPhone(quint32 id) const { return m_phones.contains(id); }
-    /** Station @p id stood by for cue @p cueId ("Standing by") */
+    /** Station @p id stood by for cue @p cueId ("Standing by"). It holds
+     *  only while that cue is the one GO plays next: any cue taken (GO,
+     *  Back, a jump), a stop, or the next cue changing any other way
+     *  (LOAD, an auto-follow) clears every acknowledgement, so a cue come
+     *  round again (Back, then replayed) wants a fresh one. */
     void acknowledge(quint32 id, quint32 cueId);
     bool acknowledged(quint32 id, quint32 cueId) const;
 
@@ -159,8 +163,14 @@ private:
     Doc *m_doc;
     Plan m_plan;
     QSet<quint32> m_phones;
+    /** Clear every acknowledgement if the next cue is not the one they
+     *  were given for (says liveChanged) */
+    void sweepAcks() const;
+    void clearAcks();
     /** Each station -> the cue it stood by for */
-    QHash<quint32, quint32> m_acks;
+    mutable QHash<quint32, quint32> m_acks;
+    /** The cue GO played next when the acks were last checked */
+    mutable quint32 m_ackNext = 0xFFFFFFFF;
 };
 
 /** @} */

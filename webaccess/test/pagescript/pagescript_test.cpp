@@ -257,12 +257,12 @@ void PageScript_Test::theCrewPageStandsByForItsCue()
     loadPage(WebAccessCrew::html(), 1);
     js(QStringLiteral("__open()"));
     QCOMPARE(sent().value(0), QStringLiteral("QLC+CREW|hello"));
-    // Paired, the PIN not given: the PIN box, nothing else.
-    hear(QStringLiteral("CREW|state|") + jsonText(QJsonObject{ { "known", true }, { "pin", true }, { "beat", 250 } }));
+    // The PIN not given: the PIN box, nothing else.
+    hear(QStringLiteral("CREW|state|") + jsonText(QJsonObject{ { "locked", true } }));
     QCOMPARE(js(QStringLiteral("document.getElementById('lock').className")).toString(), QStringLiteral("show"));
     QVERIFY(!shown(QStringLiteral("main")));
     // Unlocked, on standby for cue 2.
-    const QJsonObject standby{ { "known", true }, { "pin", false }, { "beat", 250 }, { "mode", "LIVE" },
+    const QJsonObject standby{ { "known", true }, { "beat", 250 }, { "mode", "LIVE" },
                                { "station", "House" }, { "call", "STANDBY" }, { "text", "House to half" },
                                { "cue", QJsonObject{ { "id", 7 }, { "num", "2" }, { "name", "Verse" } } },
                                { "acked", false },

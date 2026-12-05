@@ -202,11 +202,19 @@ private slots:
      *  it, for the Run tab), then GO when the cue fires and the next
      *  standby after; its beats make it a phone that is there. */
     void aCrewStationGetsItsStandbyThenItsGo();
-    /** A station's page without the show's PIN sees nothing of the show --
-     *  no station, cue or call words -- cannot stand by, and is no phone;
-     *  a show with no PIN shows nothing at all; a wrong token pairs
-     *  nothing. */
+    /** Another show's card (its show id) or a token not the station's
+     *  pairs nothing */
+    void aCrewCardOfAnotherShowPairsNothing();
+    /** A station's page without the show's PIN hears {locked:true} and
+     *  nothing else (no station, mode, cue or call words); a wrong PIN
+     *  changes nothing; a show with no PIN locks every page */
     void aCrewPageWithoutThePinSeesNothing();
+    /** Locked, its Standing by is refused (needpin), and lands with the PIN */
+    void aLockedCrewPageCannotStandBy();
+    /** Locked and beating, it is no phone for the Run tab */
+    void aLockedCrewPageIsNoPhone();
+    /** A changed PIN locks the pages the old one unlocked */
+    void aNewPinLocksCrewPagesAgain();
 
     /* The focus remote and the gamepad (Steam Deck, phone) */
     void theFocusPageIsServed();
@@ -256,6 +264,9 @@ private:
     /** A crew page's beat (QLC+CREW|beat), as a real one sends it, until
      *  beatOff() or dropPage() */
     void crewBeatOn(class QWebSocket *ws);
+    /** Crew calls: House called on the next cue ("Secret standby"), PIN
+     *  4321, the server up; returns that cue */
+    quint32 crewShow();
     static bool heardAn(const QStringList &heard, const QString &prefix);
     QString wsRoundTrip(const QStringList &commands, const QByteArray &origin = QByteArray());
 

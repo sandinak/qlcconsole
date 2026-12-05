@@ -2491,6 +2491,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             m_cueCalls = new QLabel(m_cueCallsRow);
             m_cueCalls->setObjectName("stCueCalls");
             m_cueCalls->setWordWrap(true);
+            m_cueCalls->setTextFormat(Qt::PlainText);   // station names are the show's words, never markup
             m_cueCalls->setToolTip(tr("The crew stations this cue calls: their phones show the standby as it comes "
                                       "up and the GO when it fires. A call never holds GO."));
             QPushButton *edit = new QPushButton(tr("Calls…"), m_cueCallsRow);

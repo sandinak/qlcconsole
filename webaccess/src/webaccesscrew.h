@@ -51,9 +51,9 @@ public:
     /** The page itself: one self-contained HTML text (dark, phone first). */
     static QString html();
 
-    /** What @p client's page shows, as JSON text:
-     *  {api, mode, beat, nopin (the show has no PIN), known (paired),
-     *   pin (the PIN is needed: nothing else is sent), station, call
+    /** What @p client's page shows, as JSON text: {locked:true} and
+     *  nothing else until the show's PIN is given (or while the show has
+     *  none); then {api, mode, beat, known (paired), station, call
      *   ("GO", "STANDBY" or ""), cue {id, num, name}, text, acked,
      *   upcoming:[{num, name, standby}]}. */
     QByteArray stateJson(const void *client) const;
@@ -89,6 +89,7 @@ private slots:
     void poll();
 
 private:
+    void pollOnce();
     bool hasPin() const;
     bool locked(const void *client) const;
     /** The station @p client is paired to now (0: none) */
@@ -108,6 +109,9 @@ private:
     QString m_pinHash;
     /** The cue on now, as last seen, and when it came on (steady ms) */
     quint32 m_onCue = 0xFFFFFFFF;
+    /** poll() is running (a signal it causes asks for another, run after) */
+    bool m_polling = false;
+    bool m_pollAgain = false;
     qint64 m_onSince = 0;
 };
 

@@ -1510,8 +1510,9 @@ bool ShowTreeController::setCueCalls(quint32 cueId, const QList<CrewCall> &calls
     QSet<quint32> seen;
     for (CrewCall c : calls)
     {
-        c.standby = c.standby.simplified();
-        c.go = c.go.simplified();
+        // Words for a phone's screen, not a script: cut at kMaxWords.
+        c.standby = c.standby.simplified().left(CrewCall::kMaxWords);
+        c.go = c.go.simplified().left(CrewCall::kMaxWords);
         if (seen.contains(c.station) || (c.standby.isEmpty() && c.go.isEmpty()))
             continue;
         seen.insert(c.station);

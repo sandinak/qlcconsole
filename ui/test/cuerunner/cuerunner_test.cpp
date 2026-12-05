@@ -809,7 +809,21 @@ void CueRunner_Test::theCallsColumnShowsWhoStoodBy()
     settle();
     runner.refresh();
     QVERIFY(runner.nowText().contains("One"));
-    QCOMPARE(tree->topLevelItem(0)->text(calls), QString("House ✓"));
+    // Cue 1 has gone: its ack went with it.
+    QCOMPARE(tree->topLevelItem(0)->text(calls), QString("House"));
+    QCOMPARE(tree->topLevelItem(1)->text(calls), QString("House — no ack, Fly rail — no phone"));
+    // House stands by for cue 2; GO, then Back: cue 2 is NEXT again and wants a fresh ack.
+    crew->acknowledge(house, ids[2]);
+    runner.refresh();
+    QCOMPARE(tree->topLevelItem(1)->text(calls), QString("House ✓ standing by, Fly rail — no phone"));
+    runner.go();
+    settle();
+    runner.refresh();
+    QVERIFY(tree->topLevelItem(1)->text(0).startsWith(QString("▶")));
+    runner.back();
+    settle();
+    runner.refresh();
+    QCOMPARE(tree->topLevelItem(1)->text(0), QString("NEXT"));
     QCOMPARE(tree->topLevelItem(1)->text(calls), QString("House — no ack, Fly rail — no phone"));
     // A removed station is shown nowhere.
     QVERIFY(crew->removeStation(fly));

@@ -282,6 +282,8 @@ namespace ShowTree
         quint32 station = 0xFFFFFFFF;   //!< CrewCalls::Station::id
         QString standby;                //!< "House to half"
         QString go;                     //!< "House out"
+        /** The longest standby or GO words kept (longer is cut) */
+        static constexpr int kMaxWords = 200;
         bool operator==(const CrewCall &o) const
         { return station == o.station && standby == o.standby && go == o.go; }
     };

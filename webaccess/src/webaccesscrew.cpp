@@ -234,6 +234,23 @@ void WebAccessCrew::publishPresence()
 
 void WebAccessCrew::poll()
 {
+    // Reading the acks may say liveChanged, which asks for a poll: once more, after this one.
+    if (m_polling)
+    {
+        m_pollAgain = true;
+        return;
+    }
+    m_polling = true;
+    do
+    {
+        m_pollAgain = false;
+        pollOnce();
+    } while (m_pollAgain);
+    m_polling = false;
+}
+
+void WebAccessCrew::pollOnce()
+{
     // The cue on now, and since when: GO shows for a moment after it came on.
     quint32 onCue = 0xFFFFFFFF;
     if (Chaser *ch = PadRun::playedList(m_doc))
@@ -265,15 +282,19 @@ QByteArray WebAccessCrew::stateJson(const void *client) const
     const CrewCalls *crew = m_doc->crewCalls();
     const quint32 id = stationOf(client);
     QJsonObject o;
+    /* The PIN not given (or the show has none to give): nothing of the
+       show at all -- not its mode, not whether the card paired (review 6). */
+    if (locked(client))
+    {
+        o[QStringLiteral("locked")] = true;
+        return QJsonDocument(o).toJson(QJsonDocument::Compact);
+    }
     o[QStringLiteral("api")] = 1;
     o[QStringLiteral("mode")] = m_doc->mode() == Doc::Operate ? QStringLiteral("LIVE") : QStringLiteral("DESIGN");
     o[QStringLiteral("beat")] = int(OutputRuleKeeper::kSpotterBeatMs);
-    o[QStringLiteral("nopin")] = !hasPin();
     o[QStringLiteral("known")] = id != 0;
-    o[QStringLiteral("pin")] = locked(client);
-    /* Not paired, or the PIN not given: nothing of the show at all -- no
-       station, no cue, no call. */
-    if (crew == nullptr || id == 0 || locked(client))
+    // Unlocked, not paired (or the card is not this show's now): scan.
+    if (crew == nullptr || id == 0)
         return QJsonDocument(o).toJson(QJsonDocument::Compact);
 
     o[QStringLiteral("station")] = crew->stationName(id);

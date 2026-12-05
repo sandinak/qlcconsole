@@ -48,7 +48,8 @@ CueCallsDialog::CueCallsDialog(Doc *doc, quint32 cueId, QWidget *parent)
     QLabel *intro = new QLabel(tr("What each crew station hears for this cue: the standby as the cue comes up "
                                   "next (\"House to half\") and the GO when it fires (\"House out\"). The "
                                   "station's phone shows them and its Standing by appears on the Run tab. "
-                                  "Leave a row empty for no call. A call never holds GO."), this);
+                                  "Leave a row empty for no call (at most %1 characters each). A call never holds GO.")
+                                   .arg(int(ShowTree::CrewCall::kMaxWords)), this);
     intro->setWordWrap(true);
     root->addWidget(intro);
 
@@ -117,8 +118,9 @@ QList<ShowTree::CrewCall> CueCallsDialog::calls() const
     {
         ShowTree::CrewCall c;
         c.station = m_table->item(r, ColStation)->data(Qt::UserRole).toUInt();
-        c.standby = m_table->item(r, ColStandby)->text().simplified();
-        c.go = m_table->item(r, ColGo)->text().simplified();
+        const int most = ShowTree::CrewCall::kMaxWords;
+        c.standby = m_table->item(r, ColStandby)->text().simplified().left(most);
+        c.go = m_table->item(r, ColGo)->text().simplified().left(most);
         typed.insert(c.station, c);
         order << c.station;
     }

@@ -79,13 +79,19 @@ pairs a phone to a station.
 | State | When | What it shows |
 |---|---|---|
 | SCAN | not paired (or the QR is not this show's now) | "Scan your station's QR" |
-| NO PIN SET | the show has no PIN | "The console must set a PIN": nothing else |
-| LOCKED | paired, the PIN not given | the PIN box; **no call, no cue, no station's words** |
+| LOCKED | the PIN not given, or the show has none | the PIN box only; the console sends `{locked:true}` and nothing else (not the mode, not whether the card paired) |
 | NO CALL | nothing for this station at the next cue | the next calls coming, "cue 14: House to full" |
 | STANDBY | the next cue GO plays has a call for it | amber **STANDBY**, the text, the cue, **Standing by** |
-| STOOD BY | the same, acknowledged | the button says **STANDING BY ✓** |
+| STOOD BY | the same, acknowledged | the button says **STANDING BY ✓**; any cue taken (GO, Back, a jump), a stop or another next cue clears every ack, so a cue come round again wants a fresh one |
 | GO | the cue on now has a call, for 5 s after it fired | green **GO**, the GO text |
 | NO LINK | no word from the console for 1.5 s | red banner, the rest dimmed as *last known* |
+
+**The PIN is the show's PIN** (decided for now, review 2026-12-04): the same
+number unlocks the phone Run page (GO, Back, the grand master, the stop when
+remote GO is on). Give it to crew who may run cues, or set a different show
+PIN. A crew-only PIN is an open question for the board.
+
+Call words are cut at 200 characters (a phone's screen, not a script).
 
 Messages: `QLC+CREW|hello`, `pair|…`, `beat` (every 250 ms, answered
 `CREW|alive`), `ack|<cue id>`; replies `CREW|state|<json>`,
@@ -106,7 +112,7 @@ the standby moved never lands on the next cue.
   *none*, and **Calls…**: a table of station, standby text, GO text.
 - **The Run tab**: a **Calls** column (shown when the show has stations).
   Each cue lists its stations; on the NEXT cue each says *✓ standing by*,
-  *no ack* or *no phone*; a cue that has gone keeps its ✓.
+  *no ack* or *no phone*; an ack lasts only while its cue is NEXT.
 - **The cue sheet**: each cue's calls in its Notes cell
   (`Call House: standby House to half · GO House out`), and on paper a
   **Calls by station** table per station, in running order.
