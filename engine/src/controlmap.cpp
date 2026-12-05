@@ -34,6 +34,7 @@
 #include "showcontrol.h"
 #include "mastertimer.h"
 #include "controlmap.h"
+#include "p1mscreen.h"
 #include "boardtransport.h"
 #include "surfacelayout.h"
 #include "surfacesetup.h"
@@ -128,6 +129,13 @@ ControlMap::ControlMap(Doc *doc)
     m_surfacePages = new SurfacePages(doc);
     m_surfacePages->setParent(this);
     m_transport = new BoardTransport(doc, this);
+    /* The P1-M's Spotters page (H5): its words on the screen; after a write
+       the panels' lights are sent again (a write may reset them). */
+    m_p1mScreen = new P1mScreen(doc, this);
+    connect(m_p1mScreen, &P1mScreen::written, this, [this](quint32 universe) {
+        for (quint32 ch : P1mScreen::spotterChannels())
+            sendControlLamp(universe, ch, true);
+    });
     m_editLive = new EditLive(doc, m_surfacePages, this);
     /* Every board key's Blackout (Q369): held where the guard says. What
        this map's own keys toggled is said as a fire; any toggle lights. */

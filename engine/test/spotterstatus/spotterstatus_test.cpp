@@ -15,6 +15,8 @@
   limitations under the License.
 */
 
+#include <climits>
+
 #include <QtTest>
 #include <QSet>
 
@@ -156,7 +158,9 @@ void SpotterStatus_Test::theBoardsAreRecognised()
     QCOMPARE(S::dialectFor(QStringLiteral("Novation Launchpad Mini MK3")), S::LaunchpadRgb);
     // The first Launchpad has red and green only: no palette.
     QCOMPARE(S::dialectFor(QStringLiteral("Novation Launchpad")), S::Plain);
-    QCOMPARE(S::dialectFor(QStringLiteral("iCON P1-M")), S::Plain);
+    // H5: the P1-M's screen says the words; its panels are lit by the board (any LED, not RGB).
+    QCOMPARE(S::dialectFor(QStringLiteral("iCON P1-M")), S::LabelledPanel);
+    QCOMPARE(S::dialectFor(QStringLiteral("iCON P1-M"), false), S::LabelledPanel);
     QCOMPARE(S::dialectFor(QStringLiteral("PMJ Black 1")), S::Plain);
     // A single-colour key on a colour board is a plain lamp.
     QCOMPARE(S::dialectFor(kMini, false), S::Plain);
@@ -165,7 +169,32 @@ void SpotterStatus_Test::theBoardsAreRecognised()
     QCOMPARE(S::padLamp(S::look(S::Ready), S::ApcRgb).midiChannel, 6);
     QCOMPARE(S::padLamp(S::look(S::Standby), S::Apc40Rgb).midiChannel, 10);
     QVERIFY(S::isStatusBoard(kMini) && S::isStatusBoard(kApc40) && S::isStatusBoard(kLpMk2));
-    QVERIFY(!S::isStatusBoard(QStringLiteral("iCON P1-M")));
+    QVERIFY(S::isStatusBoard(QStringLiteral("iCON P1-M")));
+    QVERIFY(!S::isStatusBoard(QStringLiteral("PMJ Black 1")));
+}
+
+void SpotterStatus_Test::theP1mPanelLightIsOffFlashOrOn()
+{
+    // Mackie LEDs: velocity 0 off, 1 flash (the board's own), 127 on; the plugin halves what it is sent.
+    const uchar off = 0, flash = 2, on = UCHAR_MAX;
+    auto lamp = [](S::State st, bool urgent = false) { return S::padLamp(S::look(st, urgent), S::LabelledPanel); };
+    QCOMPARE(lamp(S::NoPhone).value, off);
+    QCOMPARE(lamp(S::NoPhone, true).value, flash);      // called and nobody answers: needs a hand
+    QCOMPARE(lamp(S::Safe).value, off);
+    QCOMPARE(lamp(S::Standby).value, flash);
+    QCOMPARE(lamp(S::Refused).value, flash);
+    QCOMPARE(lamp(S::Ready).value, on);
+    QCOMPARE(lamp(S::Firing).value, on);
+    QCOMPARE(lamp(S::Armed).value, on);
+    QCOMPARE(lamp(S::Cut).value, off);
+    // The board flashes it: never the console's tick, one entry, its own MIDI channel.
+    for (S::State st : S::allStates())
+    {
+        QVERIFY(!S::needsTick(S::look(st, true), S::LabelledPanel));
+        QCOMPARE(S::cycle(S::look(st), S::LabelledPanel).size(), 1);
+        QCOMPARE(lamp(st).midiChannel, -1);
+    }
+    QVERIFY(S::dialectNote(S::LabelledPanel).contains(QStringLiteral("name")));
 }
 
 void SpotterStatus_Test::theColoursAreTheBoardsPalette()

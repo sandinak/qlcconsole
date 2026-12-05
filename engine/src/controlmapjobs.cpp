@@ -55,6 +55,7 @@
 #include "boardtransport.h"
 #include "qlcinputprofile.h"
 #include "qlcinputchannel.h"
+#include "p1mscreen.h"
 #include "spotterstatus.h"
 #include "blackoutkeyguard.h"
 #include "editlive.h"
@@ -890,6 +891,9 @@ SpotterStatus::Dialect ControlMap::statusDialect(quint32 universe, quint32 chann
     InputPatch *ip = iom == nullptr || universe == KeyboardUniverse ? nullptr : iom->inputPatch(universe);
     if (ip == nullptr)
         return SpotterStatus::Plain;
+    // The P1-M: only its screen's Spotters page panels, where the words are written (H5).
+    if (P1mScreen::isP1m(ip->profileName()))
+        return P1mScreen::spotterPosition(channel) >= 0 ? SpotterStatus::LabelledPanel : SpotterStatus::Plain;
     const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
     // A board with a drawing says which of its controls have an RGB lamp; one without (a Launchpad) is all pads.
     bool rgb = true;
@@ -913,6 +917,11 @@ QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
             return tr("That key is this computer's %1: a spotter's lamp cannot take it. Give the spotter another pad.")
                 .arg(DeskRecord::roleName(role));
     }
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom == nullptr || universe == KeyboardUniverse ? nullptr : iom->inputPatch(universe);
+    if (ip != nullptr && P1mScreen::isP1m(ip->profileName()) && P1mScreen::spotterPosition(channel) < 0)
+        return tr("On the P1-M a spotter goes on its screen's Spotters page (the Green layer key), where the "
+                  "screen writes their name and state: use Put the Spotters on This Board.");
     if (statusDialect(universe, channel) == SpotterStatus::Plain)
         return tr("Spotter status needs a colour pad (the APC mini mk2, APC40 mkII or a Launchpad): this key's "
                   "light has no colours, so FIRING could not be told from READY.");
@@ -995,6 +1004,14 @@ QList<quint32> ControlMap::freeStatusPads(quint32 universe) const
             return false;
         return true;
     };
+    // The P1-M: its screen's Spotters page, Green 1 first (H5).
+    if (P1mScreen::isP1m(ip->profileName()))
+    {
+        for (quint32 ch : P1mScreen::spotterChannels())
+            if (free(ch))
+                out << ch;
+        return out;
+    }
     const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
     if (layout.isValid())
     {

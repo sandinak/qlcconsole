@@ -39,6 +39,7 @@ class QXmlStreamReader;
 class QXmlStreamWriter;
 class EncoderBank;
 class BoardTransport;
+class P1mScreen;
 class SurfacePages;
 class EditLive;
 class BlackoutKeyGuard;
@@ -338,6 +339,10 @@ public:
      *  the page on now, its keys; the show names the sets it was built
      *  with inside this map. */
     SurfacePages *surfacePages() const { return m_surfacePages; }
+    /** The iCON P1-M's touchscreen labels (hazard workflow H5): the
+     *  Spotters page written over its Port 4 while a Spotter status job is
+     *  on the board. */
+    P1mScreen *p1mScreen() const { return m_p1mScreen; }
     /** Edit Live (docs/features/edit-live.md): in Operate, the pages trim
      *  the running cue, and Store keeps the trims in its looks. */
     EditLive *editLive() const { return m_editLive; }
@@ -1015,6 +1020,7 @@ private:
     BoardTransport *m_transport = nullptr;
     EncoderBank *m_encoderBank = nullptr;
     SurfacePages *m_surfacePages = nullptr;
+    P1mScreen *m_p1mScreen = nullptr;
     EditLive *m_editLive = nullptr;
     BlackoutKeyGuard *m_blackoutGuard = nullptr;
     QList<Binding> m_bindings;
