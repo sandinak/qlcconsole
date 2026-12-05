@@ -555,15 +555,19 @@ Master are. A show's own things stay the show's.
   on a job mid-show. A key the open show already uses -- a trigger, a
   Virtual Console widget, a speed master's or channel group's input, the
   encoder bank, the show's Grand Master input -- is left to it, and the
-  board's Board Log names it. A key cleared afterwards stays cleared. A new show is given no console job (board Q434); its group
+  board's Board Log names it. A show being opened is read whole first (its
+  Virtual Console too) before its boards are given their keys; a board given
+  its keys before the show opened (the app's start) gives back any the show
+  turns out to use, named the same way. A key cleared afterwards stays cleared. A new show is given no console job (board Q434); its group
   strips are still the show's.
 - **Each board its own.** Two boards may each have a Blackout key; giving a
   job to a key moves that job from another key of the same board.
 - **Never on a protected key.** A console job is refused on a STOP or a
   hazard key, the board's Shift, a key of its stop chord, a page key, the
   show's emergency stop and the show's Grand Master input, each with the
-  reason. **Page keys win where the pages act** (Design, and Operate with
-  Edit Live on): a page set that makes a console key a page key, or a desk
+  reason. **Page keys win in Design; console keys win in Operate**, with
+  Edit Live on or off (the other page keys still page; a key never goes
+  dead mid-show). In Design a page set that makes a console key a page key, or a desk
   file imported with one there, keeps the job but turns it off on that key
   there -- it never fires, and Desk Roles, Show Review and the Board Log say
   *this key is a page key now*; back in Design from Operate the footer says
