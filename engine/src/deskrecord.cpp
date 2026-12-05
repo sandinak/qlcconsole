@@ -219,8 +219,9 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
                the console keys are worked out again. Back in Design a board's
                console keys that waited (seedJobsFor()) are given, and a key
                that a page key takes in Design is said, never silent. */
-            QTimer::singleShot(0, this, [this, mode]() {
-                const QHash<quint64, QString> before = m_liveJobs;
+            // What was live in the mode just left (a queued re-check may run first).
+            const QHash<quint64, QString> before = m_liveJobs;
+            QTimer::singleShot(0, this, [this, mode, before]() {
                 if (mode == Doc::Design)
                     seedFor(kInvalid, false);
                 rebind();
