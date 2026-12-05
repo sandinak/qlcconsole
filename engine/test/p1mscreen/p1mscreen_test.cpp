@@ -31,7 +31,6 @@
 #include "deskrecord.h"
 #include "doc.h"
 #include "inputoutputmap.h"
-#include "mastertimer.h"
 #include "outputrulekeeper.h"
 #include "qlcfile.h"
 #include "qlcinputprofile.h"
@@ -519,7 +518,6 @@ void P1mScreen_Test::aStatusPanelIsLampOnlyAndTheWriterIsHarmless()
         fired.clear();
         QVERIFY(p1m.noteOn(1, 63, 127));
         QVERIFY(p1m.noteOff(1, 63));
-        m_doc->masterTimer()->timerTick();
         settle();
         QTRY_VERIFY(fired.count() >= 1);
         QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Ana: SAFE"));
