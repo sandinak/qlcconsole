@@ -1184,25 +1184,36 @@ void EffectDesigner_Test::theDesignerControlsAreWhollyVisible()
     // Every parameter's value box (a number beside its slider).
     const QList<QDoubleSpinBox *> boxes = ed->findChildren<QDoubleSpinBox *>(QRegularExpression(QStringLiteral("^effectParam_")));
     QVERIFY2(!boxes.isEmpty(), "the effect shows no parameter value boxes");
-    for (QDoubleSpinBox *b : boxes)
-        if (b->isVisibleTo(ed))
-        {
-            // Horizontal containment: a long list may scroll down, never sideways.
-            QString why;
-            QRect rr(0, 0, b->width(), b->height());
-            bool ok = true;
-            for (const QWidget *p = b->parentWidget(); p != nullptr && ok; p = p->parentWidget())
+    auto checkBoxes = [&](const QString &when) {
+        for (QDoubleSpinBox *b : boxes)
+            if (b->isVisibleTo(ed))
             {
-                const QRect m(b->mapTo(p, QPoint(0, 0)), b->size());
-                if (m.left() < 0 || m.right() >= p->width())
+                // Horizontal containment: a long list may scroll down, never sideways.
+                bool ok = true;
+                for (const QWidget *p = b->parentWidget(); p != nullptr && ok; p = p->parentWidget())
                 {
-                    bad << QStringLiteral("%1: cut sideways by %2(%3), x %4..%5 of %6")
-                               .arg(b->objectName(), QString::fromLatin1(p->metaObject()->className()),
-                                    p->objectName()).arg(m.left()).arg(m.right()).arg(p->width());
-                    ok = false;
+                    const QRect m(b->mapTo(p, QPoint(0, 0)), b->size());
+                    if (m.left() < 0 || m.right() >= p->width())
+                    {
+                        bad << QStringLiteral("%1%2: cut sideways by %3(%4), x %5..%6 of %7")
+                                   .arg(b->objectName(), when, QString::fromLatin1(p->metaObject()->className()),
+                                        p->objectName()).arg(m.left()).arg(m.right()).arg(p->width());
+                        ok = false;
+                    }
                 }
             }
-        }
+    };
+    checkBoxes(QString());
+    /* The settings side dragged as narrow as the splitter lets it: still
+       whole (the settings column asks for its rows' width, plus its scroll
+       bar; any font, any platform). */
+    QSplitter *edSplit = ed->findChild<QSplitter *>(QStringLiteral("edSplit"));
+    QVERIFY(edSplit != nullptr);
+    const QList<int> before = edSplit->sizes();
+    edSplit->setSizes({ before.value(0) + before.value(1), 0 });
+    QTest::qWait(150);
+    checkBoxes(QStringLiteral(" (settings side at its narrowest)"));
+    edSplit->setSizes(before);
     QVERIFY(named == 5);
     if (!bad.isEmpty())
     {
