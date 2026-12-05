@@ -21,6 +21,16 @@ private slots:
     void headingsFromSectionsAndMarkdown();
     void pdfAndHtml();
 
+    /* A script per cue list: a main list and a band list each call from
+       their own; an older show's one script is the main list's. */
+    void eachCueListHasAScriptOfItsOwn();
+    void listScriptsAreSavedAndAnOldShowsIsTheMainLists();
+    void aProductionWithNoListKeepsItsScript();
+    void aCopiedOrMergedListKeepsItsScript();
+    /* Typing: cues stay on their words, edit by edit. */
+    void textPutInAtACueMovesItAlong();
+    void typedPlacesAreKeptOnDone();
+
     /* Cues from the script (Q237), on script-excerpt.txt: a copy of the
        format of a real script's excerpt (a Google Docs plain-text export:
        BOM, CRLF, zero-width spaces), never the real file. */

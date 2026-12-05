@@ -17,7 +17,7 @@
   limitations under the License.
 */
 
-/* The calling script (0.5): a production keeps its script or lyrics as
+/* The calling script (0.5): each cue list keeps its script or lyrics as
    plain text, and cues placed on it by id. An id survives a renumber and a
    move; a cue that is deleted just stops being found, so its marker is
    gone (and an undo of the delete brings it back). Every edit is a tree
@@ -42,16 +42,26 @@ static bool cueInProduction(const Production &p, quint32 cueId)
     return false;
 }
 
-CallingScript ShowTreeController::callingScript(quint32 productionId) const
+CallingScript ShowTreeController::callingScript(quint32 productionId, quint32 listId) const
 {
     const Production *p = production(productionId);
-    if (p == nullptr)
+    const CallingScript *have = p == nullptr ? nullptr : p->scriptOf(listId);
+    if (have == nullptr)
         return CallingScript();
-    CallingScript out = p->script;
+    CallingScript out = *have;
     out.anchors.clear();
-    for (const ScriptAnchor &a : p->script.anchors)
+    for (const ScriptAnchor &a : have->anchors)
         if (cueInProduction(*p, a.cue))
             out.anchors << a;
+    return out;
+}
+
+QList<quint32> ShowTreeController::scriptLists(quint32 productionId) const
+{
+    QList<quint32> out = playableLists(productionId);
+    const quint32 main = mainList(productionId);
+    if (out.removeOne(main))
+        out.prepend(main);
     return out;
 }
 
@@ -59,58 +69,141 @@ static int shifted(int offset, int prefix, int oldLen, int newLen, int suffix)
 {
     if (offset < 0)
         return offset;
-    if (offset <= prefix)
+    if (offset < prefix)
         return offset;
     if (offset >= oldLen - suffix)
         return qMin(newLen, offset + (newLen - oldLen));
     return prefix;                      // inside what was replaced
 }
 
-bool ShowTreeController::setScriptText(quint32 productionId, const QString &textIn, const QString &title)
+QList<ScriptAnchor> ShowTreeController::anchorsAfterEdit(const QList<ScriptAnchor> &anchors, const QString &before,
+                                                         const QString &after)
 {
-    const Production *have = production(productionId);
-    if (have == nullptr)
-        return false;
-    QString text = textIn;
-    text.replace(QLatin1String("\r\n"), QLatin1String("\n"));
-    text.replace(QLatin1Char('\r'), QLatin1Char('\n'));
-    const QString newTitle = title.isNull() ? have->script.title : title;
-    if (text == have->script.text && newTitle == have->script.title)
-        return false;
-
-    const QString old = have->script.text;
+    if (before == after)
+        return anchors;
+    // The one changed place: what the two texts share at the start and the end.
     int prefix = 0;
-    const int minLen = qMin(old.length(), text.length());
-    while (prefix < minLen && old.at(prefix) == text.at(prefix))
+    const int minLen = int(qMin(before.length(), after.length()));
+    while (prefix < minLen && before.at(prefix) == after.at(prefix))
         ++prefix;
     int suffix = 0;
     while (suffix < minLen - prefix
-           && old.at(old.length() - 1 - suffix) == text.at(text.length() - 1 - suffix))
+           && before.at(before.length() - 1 - suffix) == after.at(after.length() - 1 - suffix))
         ++suffix;
+    QList<ScriptAnchor> out = anchors;
+    for (ScriptAnchor &a : out)
+    {
+        a.go = shifted(a.go, prefix, int(before.length()), int(after.length()), suffix);
+        a.standby = shifted(a.standby, prefix, int(before.length()), int(after.length()), suffix);
+    }
+    return out;
+}
+
+static QString plainLines(const QString &textIn)
+{
+    QString text = textIn;
+    text.replace(QLatin1String("\r\n"), QLatin1String("\n"));
+    text.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    return text;
+}
+
+bool ShowTreeController::setScriptText(quint32 productionId, const QString &textIn, const QString &title,
+                                       quint32 listId)
+{
+    const Production *have = production(productionId);
+    const CallingScript *script = have == nullptr ? nullptr : have->scriptOf(listId);
+    if (script == nullptr)
+        return false;
+    const QString text = plainLines(textIn);
+    const QString newTitle = title.isNull() ? script->title : title;
+    if (text == script->text && newTitle == script->title)
+        return false;
+
+    QList<ScriptAnchor> kept;
+    for (const ScriptAnchor &a : script->anchors)
+        if (cueInProduction(*have, a.cue))
+            kept << a;
+    kept = anchorsAfterEdit(kept, script->text, text);
 
     return edit(tr("Calling script"), [&](QList<Production> &ps) {
         for (Production &p : ps)
             if (p.id == productionId)
             {
-                QList<ScriptAnchor> kept;
-                for (ScriptAnchor a : p.script.anchors)
-                {
-                    if (!cueInProduction(p, a.cue))
-                        continue;
-                    a.go = shifted(a.go, prefix, old.length(), text.length(), suffix);
-                    a.standby = shifted(a.standby, prefix, old.length(), text.length(), suffix);
-                    kept << a;
-                }
-                p.script.anchors = kept;
-                p.script.text = text;
-                p.script.title = newTitle;
+                CallingScript *s = p.scriptOf(listId);
+                if (s == nullptr)
+                    return false;
+                s->anchors = kept;
+                s->text = text;
+                s->title = newTitle;
                 return true;
             }
         return false;
     });
 }
 
-bool ShowTreeController::importScript(quint32 productionId, const QString &path, QString *error)
+bool ShowTreeController::setScriptTextWithAnchors(quint32 productionId, const QString &textIn,
+                                                  const QList<ScriptAnchor> &anchors, quint32 listId)
+{
+    const Production *have = production(productionId);
+    const CallingScript *script = have == nullptr ? nullptr : have->scriptOf(listId);
+    if (script == nullptr)
+        return false;
+    const QString text = plainLines(textIn);
+    // Line ends made '\n' change the offsets: the typed places no longer fit.
+    if (text.length() != textIn.length())
+        return setScriptText(productionId, text, QString(), listId);
+
+    // Where each placed cue ends up: as typed, else as setScriptText()
+    // would move it.
+    QList<ScriptAnchor> kept;
+    for (const ScriptAnchor &a : script->anchors)
+        if (cueInProduction(*have, a.cue))
+            kept << a;
+    const QList<ScriptAnchor> edited = anchorsAfterEdit(kept, script->text, text);
+    auto typed = [&anchors](quint32 cue) -> const ScriptAnchor * {
+        for (const ScriptAnchor &a : anchors)
+            if (a.cue == cue)
+                return &a;
+        return nullptr;
+    };
+    auto inText = [&text](int offset) { return offset < 0 ? -1 : qMin(offset, int(text.length())); };
+    QList<ScriptAnchor> moved;
+    for (ScriptAnchor a : edited)
+    {
+        if (const ScriptAnchor *t = typed(a.cue))
+        {
+            // Only the marks it has: a typed list can't place a cue anew.
+            a.go = a.go < 0 ? -1 : inText(t->go);
+            a.standby = a.standby < 0 ? -1 : inText(t->standby);
+        }
+        if (a.go >= 0 || a.standby >= 0)
+            moved << a;
+    }
+    // Nothing typed and nothing moved: no step (and a deleted cue's anchor
+    // stays for the undo of the delete).
+    bool same = text == script->text && moved.count() == kept.count();
+    for (int i = 0; same && i < moved.count(); ++i)
+        same = moved.at(i).cue == kept.at(i).cue && moved.at(i).go == kept.at(i).go
+               && moved.at(i).standby == kept.at(i).standby;
+    if (same)
+        return false;
+
+    return edit(tr("Calling script"), [&](QList<Production> &ps) {
+        for (Production &p : ps)
+            if (p.id == productionId)
+            {
+                CallingScript *s = p.scriptOf(listId);
+                if (s == nullptr)
+                    return false;
+                s->anchors = moved;
+                s->text = text;
+                return true;
+            }
+        return false;
+    });
+}
+
+bool ShowTreeController::importScript(quint32 productionId, const QString &path, QString *error, quint32 listId)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
@@ -120,32 +213,36 @@ bool ShowTreeController::importScript(quint32 productionId, const QString &path,
         return false;
     }
     const QString text = QString::fromUtf8(file.readAll());
-    if (production(productionId) == nullptr)
+    const Production *p = production(productionId);
+    if (p == nullptr || p->scriptOf(listId) == nullptr)
     {
         if (error != nullptr)
-            *error = tr("No such production.");
+            *error = p == nullptr ? tr("No such production.") : tr("No such cue list.");
         return false;
     }
     const QString title = QFileInfo(path).fileName();
-    if (setScriptText(productionId, text, title))
+    if (setScriptText(productionId, text, title, listId))
         return true;
-    return production(productionId)->script.text == text;       // the same script again
+    return callingScript(productionId, listId).text == plainLines(text);        // the same script again
 }
 
-bool ShowTreeController::anchorCue(quint32 productionId, quint32 cueId, int offset, ScriptMark mark)
+bool ShowTreeController::anchorCue(quint32 productionId, quint32 cueId, int offset, ScriptMark mark, quint32 listId)
 {
     const Production *have = production(productionId);
-    if (have == nullptr || offset < 0 || offset > have->script.text.length()
-        || !cueInProduction(*have, cueId))
+    const CallingScript *script = have == nullptr ? nullptr : have->scriptOf(listId);
+    if (script == nullptr || offset < 0 || offset > script->text.length() || !cueInProduction(*have, cueId))
         return false;
-    const ScriptAnchor *now = have->script.anchor(cueId);
+    const ScriptAnchor *now = script->anchor(cueId);
     if (now != nullptr && (mark == ScriptMark::Go ? now->go : now->standby) == offset)
         return false;
     return edit(tr("Place cue on the script"), [&](QList<Production> &ps) {
         for (Production &p : ps)
             if (p.id == productionId)
             {
-                for (ScriptAnchor &a : p.script.anchors)
+                CallingScript *s = p.scriptOf(listId);
+                if (s == nullptr)
+                    return false;
+                for (ScriptAnchor &a : s->anchors)
                     if (a.cue == cueId)
                     {
                         (mark == ScriptMark::Go ? a.go : a.standby) = offset;
@@ -154,48 +251,58 @@ bool ShowTreeController::anchorCue(quint32 productionId, quint32 cueId, int offs
                 ScriptAnchor a;
                 a.cue = cueId;
                 (mark == ScriptMark::Go ? a.go : a.standby) = offset;
-                p.script.anchors << a;
+                s->anchors << a;
                 return true;
             }
         return false;
     });
 }
 
-bool ShowTreeController::unanchorCue(quint32 productionId, quint32 cueId, ScriptMark mark, bool both)
+bool ShowTreeController::unanchorCue(quint32 productionId, quint32 cueId, ScriptMark mark, bool both, quint32 listId)
 {
     const Production *have = production(productionId);
-    const ScriptAnchor *now = have == nullptr ? nullptr : have->script.anchor(cueId);
+    const CallingScript *script = have == nullptr ? nullptr : have->scriptOf(listId);
+    const ScriptAnchor *now = script == nullptr ? nullptr : script->anchor(cueId);
     if (now == nullptr)
         return false;
     return edit(tr("Take cue off the script"), [&](QList<Production> &ps) {
         for (Production &p : ps)
             if (p.id == productionId)
-                for (int i = 0; i < p.script.anchors.count(); ++i)
-                    if (p.script.anchors.at(i).cue == cueId)
+            {
+                CallingScript *s = p.scriptOf(listId);
+                if (s == nullptr)
+                    return false;
+                for (int i = 0; i < s->anchors.count(); ++i)
+                    if (s->anchors.at(i).cue == cueId)
                     {
-                        ScriptAnchor &a = p.script.anchors[i];
+                        ScriptAnchor &a = s->anchors[i];
                         if (both)
                             a.go = a.standby = -1;
                         else
                             (mark == ScriptMark::Go ? a.go : a.standby) = -1;
                         if (a.go < 0 && a.standby < 0)
-                            p.script.anchors.removeAt(i);
+                            s->anchors.removeAt(i);
                         return true;
                     }
+            }
         return false;
     });
 }
 
-bool ShowTreeController::clearScript(quint32 productionId)
+bool ShowTreeController::clearScript(quint32 productionId, quint32 listId)
 {
     const Production *have = production(productionId);
-    if (have == nullptr || have->script.isEmpty())
+    const CallingScript *script = have == nullptr ? nullptr : have->scriptOf(listId);
+    if (script == nullptr || script->isEmpty())
         return false;
     return edit(tr("Clear the calling script"), [&](QList<Production> &ps) {
         for (Production &p : ps)
             if (p.id == productionId)
             {
-                p.script = CallingScript();
+                CallingScript *s = p.scriptOf(listId);
+                if (s == nullptr)
+                    return false;
+                *s = CallingScript();
                 return true;
             }
         return false;
@@ -328,7 +435,7 @@ QList<ShowTreeController::ScriptCue> ShowTreeController::proposeScriptCues(quint
     const CueList *list = prod == nullptr ? nullptr : prod->list(listId);
     if (list == nullptr || list->looks || list->isSubCues())
         return out;
-    const CallingScript script = callingScript(productionId);
+    const CallingScript script = callingScript(productionId, listId);
     const QList<ScriptDirection> dirs = scriptDirections(script.text);
     if (dirs.isEmpty())
         return out;
@@ -613,8 +720,11 @@ QList<quint32> ShowTreeController::makeScriptCues(quint32 productionId, quint32 
         {
             if (p.id != productionId)
                 continue;
+            // The script first: a main list's script an older show kept on
+            // the production moves into the list before the list is held.
+            CallingScript *script = p.scriptOf(listId);
             CueList *l = p.list(listId);
-            if (l == nullptr)
+            if (l == nullptr || script == nullptr)
                 return false;
             int k = 0;
             for (const ScriptCue &sc : plan)
@@ -633,7 +743,7 @@ QList<quint32> ShowTreeController::makeScriptCues(quint32 productionId, quint32 
                 ScriptAnchor a;
                 a.cue = c.id;
                 a.go = sc.direction.offset;
-                p.script.anchors << a;
+                script->anchors << a;
             }
             for (auto it = names.cbegin(); it != names.cend(); ++it)
             {

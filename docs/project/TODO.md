@@ -1457,11 +1457,22 @@ each "decided (can change)":
   is not saved. Text edits move anchors by a prefix/suffix diff; a cue on
   replaced words goes to the start of the change.
 - Decided (can change): GO in the view is the Run tab's route
-  (`RouteRunTab`), no route of its own; it GOes the production's main list.
+  (`RouteRunTab`), no route of its own; it GOes the list whose script is
+  shown (the main list's by default).
+- Done (calling-script-per-list, 053): a script per cue list
+  (`CueList::script`); the main list's is still saved as the production's
+  `<CallingScript>` (an older build reads it, an older show's one script
+  loads onto the main list), another list's inside its `<CueList>`; a
+  production with no list keeps its script (`listlessScript`) until it has
+  one. **Cue List:** in the view picks the list (hidden with one list),
+  the view opens on the Show Tree's list. The margin keeps to the words
+  while the text is typed (`ShowTreeController::anchorsAfterEdit`, edit by
+  edit) and Done keeps those places (`setScriptTextWithAnchors`); text put
+  in right at a cue now moves it along. Duplicate keeps a list's script
+  (anchors remapped), merge keeps one and says which it dropped.
 - Decided (can change): headings are Markdown `#` lines and lines equal to
   a song section's title or name (Q190); no other detection.
-- Not done: one script per production only (no per-list scripts); editing
-  keeps no markers in the margin until Done; no drag of an existing marker
+- Not done: no drag of an existing marker
   to move it (re-drop or Cue here moves it); a sub-cue is placeable but
   GO there is the cue's, not Sub GO; no per-page print layout (the PDF is
   the cue sheet's landscape Letter); a Show Review check ("cue with no line

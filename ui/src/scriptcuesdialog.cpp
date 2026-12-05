@@ -257,7 +257,7 @@ void ScriptCuesDialog::updateSummary()
     const CueList *list = st->cueList(m_list);
     if (list != nullptr && make > 0)
     {
-        const CallingScript script = st->callingScript(m_production);
+        const CallingScript script = st->callingScript(m_production, m_list);
         int off = 0;
         for (const Cue &c : list->cues)
         {

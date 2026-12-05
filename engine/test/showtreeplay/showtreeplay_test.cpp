@@ -1243,7 +1243,7 @@ void ShowTreePlay_Test::subCueConversionKeepsIdsAndRefusesWhatItCant()
     QVERIFY(!st->isSubCue(ids[5]));
     QVERIFY(st->cue(ids[5])->skip);
     QCOMPARE(st->cue(hit)->scopeOf, ids[5]);
-    QVERIFY(st->productions().first().script.anchor(ids[5]) != nullptr);
+    QVERIFY(st->callingScript(prod).anchor(ids[5]) != nullptr);
     QVERIFY(st->undo());
 
     // Refused: Operate, the first cue, a cue under itself, a base cue, a

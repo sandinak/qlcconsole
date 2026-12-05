@@ -36,6 +36,7 @@
 #include <QComboBox>
 #include <QMimeData>
 #include <QSet>
+#include <QHash>
 #include <QPointer>
 #include <QFileInfo>
 #include <QDataStream>
@@ -71,11 +72,16 @@ public:
     }
 
 protected:
-    void highlightBlock(const QString &) override
+    void highlightBlock(const QString &text) override
     {
+        if (m_view.isNull())
+            return;
+        // The sheet's headings while the line is what it was laid out from;
+        // a Markdown "#" line wherever it is typed.
         const QList<CallingScriptSheet::Line> &lines = m_view->sheet().lines();
         const int n = currentBlock().blockNumber();
-        if (n < 0 || n >= lines.count() || !lines.at(n).heading)
+        const bool laidOut = n >= 0 && n < lines.count() && lines.at(n).text == text && lines.at(n).heading;
+        if (!laidOut && !text.trimmed().startsWith(QLatin1Char('#')))
             return;
         QTextCharFormat f;
         f.setFontWeight(QFont::Bold);
@@ -95,6 +101,21 @@ public:
 
     int marginWidth() const { return m_marginWidth; }
     void marksChanged();
+    /** The text and its margin as they are now, without laying out the
+     *  headings again (while typing). */
+    void decorate();
+    /** Editing: keep the cues of @a anchors on their words as the text is
+     *  typed (ShowTreeController::anchorsAfterEdit, edit by edit), and the
+     *  margin on their lines. */
+    void startTracking(const QList<ShowTree::ScriptAnchor> &anchors);
+    /** Done: where the cues are now. */
+    QList<ShowTree::ScriptAnchor> stopTracking();
+    bool isTracking() const { return m_tracking; }
+    /** While tracking: the line cue @a cueId's GO (standby) is on now; -1. */
+    int liveLineOf(quint32 cueId, bool go) const;
+    /** The tracked cues by the line they are on now, numbered and named as
+     *  the sheet has them (it follows the tree). */
+    void relayLive();
     void paintMargin(QPaintEvent *event);
     void scrollToLine(int line);
     QStringList marginText(int line) const;
@@ -124,11 +145,20 @@ private:
     int wordStartAt(const QPoint &viewportPos) const;
     /** The sheet's line for block @a n, only while the text is what it was laid out from. */
     const CallingScriptSheet::Line *lineOf(int n) const;
+    /** The markers drawn on block @a n: the sheet's, or while editing the
+     *  tracked ones on the line their words are on now. */
+    QList<CallingScriptSheet::Marker> markersOn(int n) const;
+    /** The text changed while tracking: move the cues with their words. */
+    void textMoved();
 
     CallingScriptView *m_view;
     int m_marginWidth;
     Margin *m_margin;
     HeadingLight *m_light;
+    bool m_tracking = false;
+    QString m_shadow;                   //!< the text the tracked offsets are in
+    QList<ShowTree::ScriptAnchor> m_live;
+    QHash<int, QList<CallingScriptSheet::Marker>> m_liveLines;
 };
 
 CallingScriptEdit::CallingScriptEdit(CallingScriptView *view)
@@ -150,6 +180,85 @@ CallingScriptEdit::CallingScriptEdit(CallingScriptView *view)
         else
             m_margin->update(0, r.y(), m_margin->width(), r.height());
     });
+    connect(document(), &QTextDocument::contentsChanged, this, [this]() { textMoved(); });
+}
+
+void CallingScriptEdit::startTracking(const QList<ScriptAnchor> &anchors)
+{
+    m_tracking = true;
+    m_live = anchors;
+    m_shadow = toPlainText();
+    relayLive();
+}
+
+QList<ScriptAnchor> CallingScriptEdit::stopTracking()
+{
+    textMoved();                        // anything not seen yet
+    const QList<ScriptAnchor> out = m_live;
+    m_tracking = false;
+    m_live.clear();
+    m_liveLines.clear();
+    m_shadow.clear();
+    return out;
+}
+
+void CallingScriptEdit::textMoved()
+{
+    if (!m_tracking)
+        return;
+    const QString text = toPlainText();
+    if (text == m_shadow)
+        return;                         // a format, not a word
+    m_live = ShowTreeController::anchorsAfterEdit(m_live, m_shadow, text);
+    m_shadow = text;
+    relayLive();
+    m_view->liveMarksMoved();
+}
+
+void CallingScriptEdit::relayLive()
+{
+    m_liveLines.clear();
+    if (!m_tracking)
+        return;
+    // Number, name and note as the sheet has them (it follows the tree).
+    QHash<quint32, CallingScriptSheet::Marker> info;
+    for (const CallingScriptSheet::Line &l : m_view->sheet().lines())
+        for (const CallingScriptSheet::Marker &m : l.markers)
+            info.insert(m.cueId, m);
+    const int end = qMax(0, document()->characterCount() - 1);
+    // Standby before GO, in the order the cues were placed (as the sheet).
+    for (int pass = 0; pass < 2; ++pass)
+        for (const ScriptAnchor &a : m_live)
+        {
+            const bool go = pass == 1;
+            const int offset = go ? a.go : a.standby;
+            if (offset < 0 || !info.contains(a.cue))
+                continue;
+            const QTextBlock b = document()->findBlock(qMin(offset, end));
+            if (!b.isValid())
+                continue;
+            CallingScriptSheet::Marker m = info.value(a.cue);
+            m.go = go;
+            m.offset = offset;
+            m_liveLines[b.blockNumber()] << m;
+        }
+}
+
+int CallingScriptEdit::liveLineOf(quint32 cueId, bool go) const
+{
+    for (auto it = m_liveLines.cbegin(); it != m_liveLines.cend(); ++it)
+        for (const CallingScriptSheet::Marker &m : it.value())
+            if (m.cueId == cueId && m.go == go)
+                return it.key();
+    return -1;
+}
+
+QList<CallingScriptSheet::Marker> CallingScriptEdit::markersOn(int n) const
+{
+    if (m_tracking)
+        return m_liveLines.value(n);
+    const CallingScriptSheet::Line *l = lineOf(n);
+    return l == nullptr ? QList<CallingScriptSheet::Marker>() : l->markers;
 }
 
 void CallingScriptEdit::resizeEvent(QResizeEvent *event)
@@ -173,10 +282,7 @@ const CallingScriptSheet::Line *CallingScriptEdit::lineOf(int n) const
 QStringList CallingScriptEdit::marginText(int line) const
 {
     QStringList out;
-    const CallingScriptSheet::Line *l = lineOf(line);
-    if (l == nullptr)
-        return out;
-    for (const CallingScriptSheet::Marker &m : l->markers)
+    for (const CallingScriptSheet::Marker &m : markersOn(line))
         out << QStringLiteral("%1 %2 %3").arg(m.go ? tr("GO") : tr("STBY"), m.number, m.name).trimmed();
     return out;
 }
@@ -200,29 +306,27 @@ void CallingScriptEdit::paintMargin(QPaintEvent *event)
         if (block.isVisible() && bottom >= event->rect().top())
         {
             const int n = block.blockNumber();
-            const CallingScriptSheet::Line *l = lineOf(n);
             int x = 4;
-            if (l != nullptr)
-                for (const CallingScriptSheet::Marker &m : l->markers)
-                {
-                    const bool now = m.go && m.cueId == m_view->nowCue();
-                    const bool next = m.cueId == m_view->standbyCue() && (!m.go || m_view->standbyLine() == n);
-                    QColor c = palette().color(QPalette::Text);
-                    if (now)
-                        c = green;
-                    else if (next)
-                        c = amber;
-                    p.setPen(c);
-                    p.setFont(m.go ? bold : standbyFont);
-                    const QString t = QStringLiteral("%1 %2 %3").arg(m.go ? tr("GO") : tr("STBY"), m.number, m.name);
-                    const QFontMetrics fm(p.font());
-                    const int room = m_margin->width() - x - 4;
-                    if (room <= 0)
-                        break;
-                    const QString shown = fm.elidedText(t, Qt::ElideRight, room);
-                    p.drawText(x, top, room, bottom - top, Qt::AlignVCenter | Qt::AlignLeft, shown);
-                    x += fm.horizontalAdvance(shown) + 10;
-                }
+            for (const CallingScriptSheet::Marker &m : markersOn(n))
+            {
+                const bool now = m.go && m.cueId == m_view->nowCue();
+                const bool next = m.cueId == m_view->standbyCue() && (!m.go || m_view->standbyLine() == n);
+                QColor c = palette().color(QPalette::Text);
+                if (now)
+                    c = green;
+                else if (next)
+                    c = amber;
+                p.setPen(c);
+                p.setFont(m.go ? bold : standbyFont);
+                const QString t = QStringLiteral("%1 %2 %3").arg(m.go ? tr("GO") : tr("STBY"), m.number, m.name);
+                const QFontMetrics fm(p.font());
+                const int room = m_margin->width() - x - 4;
+                if (room <= 0)
+                    break;
+                const QString shown = fm.elidedText(t, Qt::ElideRight, room);
+                p.drawText(x, top, room, bottom - top, Qt::AlignVCenter | Qt::AlignLeft, shown);
+                x += fm.horizontalAdvance(shown) + 10;
+            }
         }
         block = block.next();
         top = bottom;
@@ -231,6 +335,12 @@ void CallingScriptEdit::paintMargin(QPaintEvent *event)
 }
 
 void CallingScriptEdit::marksChanged()
+{
+    decorate();
+    m_light->rehighlight();
+}
+
+void CallingScriptEdit::decorate()
 {
     QList<QTextEdit::ExtraSelection> sel;
     auto lineSelection = [&](int line, const QColor &c) {
@@ -247,22 +357,27 @@ void CallingScriptEdit::marksChanged()
         lineSelection(m_view->standbyLine(), QColor(255, 190, 40, 70));
     if (m_view->nowLine() >= 0)
         lineSelection(m_view->nowLine(), QColor(60, 190, 90, 80));
-    // The words the cues are called on.
-    for (const CallingScriptSheet::Line &l : m_view->sheet().lines())
-        for (const CallingScriptSheet::Marker &m : l.markers)
-        {
-            QTextEdit::ExtraSelection s;
-            s.cursor = QTextCursor(document());
-            s.cursor.setPosition(qMin(m.offset, document()->characterCount() - 1));
-            s.cursor.movePosition(QTextCursor::EndOfWord, QTextCursor::KeepAnchor);
-            if (!s.cursor.hasSelection())
-                continue;
-            s.format.setFontUnderline(true);
-            s.format.setUnderlineColor(m.go ? QColor(50, 150, 70) : QColor(210, 140, 20));
-            sel << s;
-        }
+    // The words the cues are called on (while typing, where they are now).
+    QList<CallingScriptSheet::Marker> calls;
+    if (m_tracking)
+        for (const QList<CallingScriptSheet::Marker> &ms : std::as_const(m_liveLines))
+            calls << ms;
+    else
+        for (const CallingScriptSheet::Line &l : m_view->sheet().lines())
+            calls << l.markers;
+    for (const CallingScriptSheet::Marker &m : std::as_const(calls))
+    {
+        QTextEdit::ExtraSelection s;
+        s.cursor = QTextCursor(document());
+        s.cursor.setPosition(qMin(m.offset, document()->characterCount() - 1));
+        s.cursor.movePosition(QTextCursor::EndOfWord, QTextCursor::KeepAnchor);
+        if (!s.cursor.hasSelection())
+            continue;
+        s.format.setFontUnderline(true);
+        s.format.setUnderlineColor(m.go ? QColor(50, 150, 70) : QColor(210, 140, 20));
+        sel << s;
+    }
     setExtraSelections(sel);
-    m_light->rehighlight();
     m_margin->update();
 }
 
@@ -376,17 +491,14 @@ void CallingScriptEdit::contextMenuEvent(QContextMenuEvent *event)
         menu->addAction(tr("Standby Here"), m_view, [this, chosen]() { m_view->cueHere(chosen, false); });
     }
     const int line = cursorForPosition(event->pos()).blockNumber();
-    if (const CallingScriptSheet::Line *l = lineOf(line))
+    QSet<quint32> seen;
+    for (const CallingScriptSheet::Marker &m : markersOn(line))
     {
-        QSet<quint32> seen;
-        for (const CallingScriptSheet::Marker &m : l->markers)
-        {
-            if (seen.contains(m.cueId))
-                continue;
-            seen.insert(m.cueId);
-            const quint32 id = m.cueId;
-            menu->addAction(tr("Take Cue %1 Off the Script").arg(m.number), m_view, [this, id]() { m_view->removeCue(id); });
-        }
+        if (seen.contains(m.cueId))
+            continue;
+        seen.insert(m.cueId);
+        const quint32 id = m.cueId;
+        menu->addAction(tr("Take Cue %1 Off the Script").arg(m.number), m_view, [this, id]() { m_view->removeCue(id); });
     }
     menu->exec(event->globalPos());
     delete menu;
@@ -421,6 +533,14 @@ CallingScriptView::CallingScriptView(Doc *doc, quint32 productionId, QWidget *pa
     m_makeCues->setObjectName(QStringLiteral("scriptMakeCues"));
     m_makeCues->setToolTip(tr("A cue for each SCENE and LIGHTING line, numbered for the show and called on its "
                               "line. You see them first; nothing is made until you press Make"));
+    m_listLabel = new QLabel(tr("Cue List:"), this);
+    m_listLabel->setObjectName(QStringLiteral("scriptListLabel"));
+    m_lists = new QComboBox(this);
+    m_lists->setObjectName(QStringLiteral("scriptList"));
+    m_lists->setToolTip(tr("Each cue list has a script of its own: the main list's, a band list's. "
+                           "The one picked is read, called and followed here"));
+    m_lists->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    m_listLabel->setBuddy(m_lists);
     m_cue = new QComboBox(this);
     m_cue->setObjectName(QStringLiteral("scriptCue"));
     m_cue->setToolTip(tr("The cue Cue Here places. Drag a cue from the Show Tree onto a word instead"));
@@ -440,11 +560,11 @@ CallingScriptView::CallingScriptView(Doc *doc, quint32 productionId, QWidget *pa
     m_pdf->setToolTip(tr("Print the script with its cues in the margin"));
     m_go = new QPushButton(tr("GO"), this);
     m_go->setObjectName(QStringLiteral("scriptGo"));
-    m_go->setToolTip(tr("GO the main cue list, as the Run tab's GO does"));
+    m_go->setToolTip(tr("GO the cue list whose script this is, as the Run tab's GO does"));
     QFont gf = m_go->font();
     gf.setBold(true);
     m_go->setFont(gf);
-    for (QWidget *w : QList<QWidget *>{m_import, m_edit, m_makeCues, m_cue, m_here, m_standby})
+    for (QWidget *w : QList<QWidget *>{m_listLabel, m_lists, m_import, m_edit, m_makeCues, m_cue, m_here, m_standby})
         bar->addWidget(w);
     bar->addStretch(1);
     for (QWidget *w : QList<QWidget *>{m_follow, m_pdf, m_go})
@@ -459,6 +579,9 @@ CallingScriptView::CallingScriptView(Doc *doc, quint32 productionId, QWidget *pa
     m_summary->setObjectName(QStringLiteral("scriptSummary"));
     root->addWidget(m_summary);
 
+    connect(m_lists, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
+        showList(m_lists->itemData(index).toUInt());
+    });
     connect(m_import, &QPushButton::clicked, this, &CallingScriptView::slotImport);
     connect(m_makeCues, &QPushButton::clicked, this, &CallingScriptView::slotMakeCues);
     connect(m_edit, &QPushButton::toggled, this, &CallingScriptView::slotEditToggled);
@@ -486,21 +609,60 @@ QPlainTextEdit *CallingScriptView::textEdit() const
     return m_text;
 }
 
-Chaser *CallingScriptView::mainChaser() const
+Chaser *CallingScriptView::listChaser() const
 {
-    const CueList *list = m_doc->showTree()->cueList(mainList());
+    const CueList *list = m_doc->showTree()->cueList(listId());
     return list == nullptr || list->chaser == invalidId() ? nullptr
                                                           : qobject_cast<Chaser *>(m_doc->function(list->chaser));
 }
 
-quint32 CallingScriptView::mainList() const
+quint32 CallingScriptView::listId() const
 {
-    return m_doc->showTree()->mainList(m_production);
+    const QList<quint32> lists = m_doc->showTree()->scriptLists(m_production);
+    if (m_list != invalidId() && lists.contains(m_list))
+        return m_list;
+    return lists.isEmpty() ? invalidId() : lists.first();          // the main list
+}
+
+bool CallingScriptView::showList(quint32 listId)
+{
+    if (!m_doc->showTree()->scriptLists(m_production).contains(listId))
+    {
+        fillLists();                    // the picker back on the one shown
+        return false;
+    }
+    if (listId == this->listId())
+    {
+        m_list = listId;
+        return true;
+    }
+    commitEdit();                       // what was typed is the shown list's
+    m_list = listId;
+    refresh();
+    if (m_cue->count() > 0)
+        m_cue->setCurrentIndex(0);      // its first cue: the shown list's cues come first
+    if (m_sheet.isEmpty())
+        setEditing(true);               // nothing yet: type or paste
+    return true;
 }
 
 void CallingScriptView::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
+    // The script of the list picked in the Show Tree (a sub-cue's: its cue's list).
+    if (m_listSource)
+    {
+        ShowTreeController *st = m_doc->showTree();
+        quint32 picked = m_listSource();
+        const CueList *l = picked == invalidId() ? nullptr : st->cueList(picked);
+        if (l != nullptr && l->isSubCues())
+        {
+            const CueList *parent = st->listOfCue(l->subOf);
+            picked = parent == nullptr ? invalidId() : parent->id;
+        }
+        if (picked != invalidId() && st->scriptLists(m_production).contains(picked))
+            showList(picked);
+    }
     if (m_cueSource)
         chooseCue(m_cueSource());
     refresh();
@@ -537,15 +699,21 @@ void CallingScriptView::rebuild()
         close();
         return;
     }
-    m_sheet = CallingScriptSheet::build(m_doc, m_production);
-    const QString text = st->callingScript(m_production).text;
+    // While typing, the sheet stays the one of the list the text is for.
+    const quint32 shown = isEditing() ? m_editingList : listId();
+    m_sheet = CallingScriptSheet::build(m_doc, m_production, shown);
+    const QString text = st->callingScript(m_production, shown).text;
     if (!isEditing() && m_text->toPlainText() != text)
         m_text->setPlainText(text);
+    fillLists();
     fillCues();
     const int placed = m_sheet.markerCount();
-    QString summary = m_sheet.isEmpty() ? tr("No script yet")
-                                        : tr("%1 — %n cue(s) placed", "", placed)
-                                              .arg(m_sheet.title().isEmpty() ? tr("Script") : m_sheet.title());
+    const CueList *list = st->cueList(shown);
+    const bool several = m_lists->count() > 1;
+    QString summary = !m_sheet.isEmpty() ? tr("%1 — %n cue(s) placed", "", placed)
+                                               .arg(m_sheet.title().isEmpty() ? tr("Script") : m_sheet.title())
+                      : several && list != nullptr ? tr("No script for %1 yet").arg(list->name)
+                                                   : tr("No script yet");
     // The directions still to cue, and where to make them (Q237).
     const int open = m_sheet.isEmpty() ? 0 : uncuedDirections();
     if (open > 0)
@@ -557,21 +725,55 @@ void CallingScriptView::rebuild()
     m_rebuilding = false;
 }
 
+void CallingScriptView::fillLists()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const QList<quint32> lists = st->scriptLists(m_production);
+    const quint32 main = st->mainList(m_production);
+    QList<QPair<QString, quint32>> items;
+    for (quint32 id : lists)
+    {
+        const CueList *l = st->cueList(id);
+        const QString name = l == nullptr ? QString() : l->name;
+        items << qMakePair(id == main ? tr("%1 (main)").arg(name) : name, id);
+    }
+    bool same = items.count() == m_lists->count();
+    for (int i = 0; same && i < items.count(); ++i)
+        same = m_lists->itemData(i).toUInt() == items.at(i).second && m_lists->itemText(i) == items.at(i).first;
+    if (!same)
+    {
+        QSignalBlocker block(m_lists);
+        m_lists->clear();
+        for (const auto &it : items)
+            m_lists->addItem(it.first, it.second);
+    }
+    {
+        QSignalBlocker block(m_lists);
+        m_lists->setCurrentIndex(m_lists->findData(isEditing() ? m_editingList : listId()));
+    }
+    // One cue list: one script, nothing to pick.
+    m_listLabel->setVisible(items.count() > 1);
+    m_lists->setVisible(items.count() > 1);
+}
+
 void CallingScriptView::fillCues()
 {
     ShowTreeController *st = m_doc->showTree();
     const Production *prod = st->production(m_production);
     const quint32 keep = chosenCue();
+    const quint32 shown = isEditing() ? m_editingList : listId();
     QList<QPair<QString, quint32>> items;
+    // The shown list's cues first, then the production's other cues.
     if (prod != nullptr)
-        for (const CueList &l : prod->lists)
-        {
-            if (l.looks)
-                continue;
-            for (int i = 0; i < l.cues.count(); ++i)
-                items << qMakePair(QStringLiteral("%1  %2").arg(st->cueNumber(l, i), l.cues.at(i).name).trimmed(),
-                                   l.cues.at(i).id);
-        }
+        for (int pass = 0; pass < 2; ++pass)
+            for (const CueList &l : prod->lists)
+            {
+                if (l.looks || (l.id == shown) != (pass == 0))
+                    continue;
+                for (int i = 0; i < l.cues.count(); ++i)
+                    items << qMakePair(QStringLiteral("%1  %2").arg(st->cueNumber(l, i), l.cues.at(i).name).trimmed(),
+                                       l.cues.at(i).id);
+            }
     bool same = items.count() == m_cue->count();
     for (int i = 0; same && i < items.count(); ++i)
         same = m_cue->itemData(i).toUInt() == items.at(i).second && m_cue->itemText(i) == items.at(i).first;
@@ -592,14 +794,40 @@ void CallingScriptView::updateButtons()
     m_makeCues->setEnabled(!m_text->toPlainText().isEmpty());
     m_standby->setEnabled(can && !editing);
     m_pdf->setEnabled(!m_sheet.isEmpty());
-    m_go->setEnabled(mainChaser() != nullptr);
+    m_go->setEnabled(listChaser() != nullptr);
+}
+
+int CallingScriptView::lineOfCue(quint32 cueId, bool go) const
+{
+    if (m_text != nullptr && m_text->isTracking())
+        return m_text->liveLineOf(cueId, go);
+    return m_sheet.lineOfCue(cueId, go);
+}
+
+void CallingScriptView::liveMarksMoved()
+{
+    if (m_rebuilding)
+        return;
+    // The lines now and standby are on, as the words moved; the margin and
+    // the words' marks drawn again (no scroll while typing).
+    m_nowLine = m_nowCue == invalidId() ? -1 : lineOfCue(m_nowCue, true);
+    m_standbyLine = -1;
+    if (m_standbyCue != invalidId())
+    {
+        m_standbyLine = lineOfCue(m_standbyCue, false);
+        if (m_standbyLine < 0)
+            m_standbyLine = lineOfCue(m_standbyCue, true);
+    }
+    m_text->decorate();
 }
 
 void CallingScriptView::updateMarks(bool scroll)
 {
     ShowTreeController *st = m_doc->showTree();
-    const quint32 listId = mainList();
-    Chaser *ch = mainChaser();
+    const quint32 listId = isEditing() ? m_editingList : this->listId();
+    const CueList *list = st->cueList(listId);
+    Chaser *ch = list == nullptr || list->chaser == invalidId() ? nullptr
+                                                                : qobject_cast<Chaser *>(m_doc->function(list->chaser));
     const quint32 oldNow = m_nowCue;
     m_nowCue = invalidId();
     m_standbyCue = invalidId();
@@ -613,16 +841,17 @@ void CallingScriptView::updateMarks(bool scroll)
     }
     const int oldNowLine = m_nowLine;
     const int oldStandbyLine = m_standbyLine;
-    m_nowLine = m_nowCue == invalidId() ? -1 : m_sheet.lineOfCue(m_nowCue, true);
+    if (m_text == nullptr)
+        return;
+    m_text->relayLive();                // while typing: the cues' lines with the sheet's numbers
+    m_nowLine = m_nowCue == invalidId() ? -1 : lineOfCue(m_nowCue, true);
     m_standbyLine = -1;
     if (m_standbyCue != invalidId())
     {
-        m_standbyLine = m_sheet.lineOfCue(m_standbyCue, false);
+        m_standbyLine = lineOfCue(m_standbyCue, false);
         if (m_standbyLine < 0)
-            m_standbyLine = m_sheet.lineOfCue(m_standbyCue, true);
+            m_standbyLine = lineOfCue(m_standbyCue, true);
     }
-    if (m_text == nullptr)
-        return;
     m_text->marksChanged();
     // Follow the show: when the line being called changes (or the standby
     // moves on while nothing runs), bring it into view.
@@ -688,12 +917,16 @@ void CallingScriptView::slotEditToggled(bool on)
         return;
     if (on)
     {
+        // The list the text is for, and its cues kept on their words as it is typed.
+        m_list = m_editingList = listId();
+        m_text->startTracking(m_doc->showTree()->callingScript(m_production, m_editingList).anchors);
         m_text->setReadOnly(false);
     }
     else
     {
+        const QList<ScriptAnchor> typed = m_text->stopTracking();
         m_text->setReadOnly(true);
-        m_doc->showTree()->setScriptText(m_production, m_text->toPlainText());
+        m_doc->showTree()->setScriptTextWithAnchors(m_production, m_text->toPlainText(), typed, m_editingList);
         emit scriptChanged();
     }
     rebuild();
@@ -730,7 +963,7 @@ bool CallingScriptView::cueHere(quint32 cueId, bool go)
         commitEdit();
     const bool ok = m_doc->showTree()->anchorCue(m_production, cueId, placeOffset(),
                                                  go ? ShowTreeController::ScriptMark::Go
-                                                    : ShowTreeController::ScriptMark::Standby);
+                                                    : ShowTreeController::ScriptMark::Standby, listId());
     if (ok)
     {
         // Calling a script through, the next cue is the one wanted next.
@@ -747,7 +980,7 @@ bool CallingScriptView::dropCue(quint32 cueId, int offset, bool go)
         commitEdit();
     const bool ok = m_doc->showTree()->anchorCue(m_production, cueId, offset,
                                                  go ? ShowTreeController::ScriptMark::Go
-                                                    : ShowTreeController::ScriptMark::Standby);
+                                                    : ShowTreeController::ScriptMark::Standby, listId());
     if (ok)
         emit scriptChanged();
     return ok;
@@ -755,7 +988,8 @@ bool CallingScriptView::dropCue(quint32 cueId, int offset, bool go)
 
 bool CallingScriptView::removeCue(quint32 cueId)
 {
-    const bool ok = m_doc->showTree()->unanchorCue(m_production, cueId, ShowTreeController::ScriptMark::Go, true);
+    const bool ok = m_doc->showTree()->unanchorCue(m_production, cueId, ShowTreeController::ScriptMark::Go, true,
+                                                   isEditing() ? m_editingList : listId());
     if (ok)
         emit scriptChanged();
     return ok;
@@ -774,7 +1008,7 @@ void CallingScriptView::slotStandbyHere()
 bool CallingScriptView::importFile(const QString &path, QString *error)
 {
     commitEdit();
-    const bool ok = m_doc->showTree()->importScript(m_production, path, error);
+    const bool ok = m_doc->showTree()->importScript(m_production, path, error, listId());
     if (ok)
     {
         setEditing(false);
@@ -797,17 +1031,7 @@ void CallingScriptView::slotImport()
 
 quint32 CallingScriptView::targetList() const
 {
-    ShowTreeController *st = m_doc->showTree();
-    const Production *p = st->production(m_production);
-    if (p == nullptr)
-        return invalidId();
-    const quint32 picked = m_listSource ? m_listSource() : invalidId();
-    const CueList *l = picked == invalidId() ? nullptr : p->list(picked);
-    if (l != nullptr && !l->looks && !l->isSubCues())
-        return l->id;
-    const quint32 main = st->mainList(m_production);
-    l = main == invalidId() ? nullptr : p->list(main);
-    return l != nullptr && !l->looks && !l->isSubCues() ? l->id : invalidId();
+    return listId();
 }
 
 int CallingScriptView::uncuedDirections() const
@@ -815,7 +1039,7 @@ int CallingScriptView::uncuedDirections() const
     int n = 0;
     const QList<CallingScriptSheet::Line> &lines = m_sheet.lines();
     for (const ShowTreeController::ScriptDirection &d :
-         ShowTreeController::scriptDirections(m_doc->showTree()->callingScript(m_production).text))
+         ShowTreeController::scriptDirections(m_doc->showTree()->callingScript(m_production, listId()).text))
     {
         bool cued = false;
         if (d.line < lines.count())
@@ -853,7 +1077,11 @@ void CallingScriptView::slotMakeCues()
 bool CallingScriptView::savePdf(const QString &path, QString *error) const
 {
     const ShowTree::Production *p = m_doc->showTree()->production(m_production);
-    const QString heading = tr("Calling script — %1").arg(p == nullptr ? QString() : p->name)
+    // With several lists, the page says whose script it is.
+    const CueList *list = m_doc->showTree()->cueList(listId());
+    const QString ofList = m_doc->showTree()->scriptLists(m_production).count() > 1 && list != nullptr
+                           ? QStringLiteral(" — ") + list->name : QString();
+    const QString heading = tr("Calling script — %1").arg(p == nullptr ? QString() : p->name) + ofList
                             + (m_sheet.title().isEmpty() ? QString() : QStringLiteral(" — ") + m_sheet.title());
     return m_sheet.writePdf(path, heading, error);
 }
@@ -871,7 +1099,7 @@ void CallingScriptView::slotPdf()
 
 bool CallingScriptView::go()
 {
-    Chaser *ch = mainChaser();
+    Chaser *ch = listChaser();
     if (ch == nullptr)
         return false;
     ShowControl::Request r;

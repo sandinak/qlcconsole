@@ -99,6 +99,8 @@ void CallingScriptView_Test::init()
     p->setName("Full");
     p->setValue(255);
     m_doc->addPalette(p);
+    m_group = g->id();
+    m_palette = p->id();
 
     ShowTreeController *st = m_doc->showTree();
     m_prod = st->addProduction("Dance Hysteria");
@@ -335,11 +337,141 @@ void CallingScriptView_Test::typedTextKeepsCuesOnTheirWords()
     QTextCursor c(view.textEdit()->document());
     c.setPosition(0);
     c.insertText("Preset\nPreset 2\n");
-    // The margin waits while the text is being typed; Done writes it back.
+    // The margin keeps to the words as they are typed; Done writes them back.
+    QCOMPARE(view.marginText(7), QStringList({ "GO 1 House" }));
+    QVERIFY(view.marginText(5).isEmpty());
     view.commitEdit();
     QVERIFY(!view.isEditing());
     QCOMPARE(view.sheet().lineOfCue(m_cues[0]), 7);
     QCOMPARE(st->callingScript(m_prod).title, QString("song.txt"));
+}
+
+void CallingScriptView_Test::theMarginStaysOnTheWordsAsYouType()
+{
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->anchorCue(m_prod, m_cues[0], offsetOfLine(5)));
+    QVERIFY(st->anchorCue(m_prod, m_cues[1], offsetOfLine(150)));
+    QVERIFY(st->anchorCue(m_prod, m_cues[1], offsetOfLine(149), ShowTreeController::ScriptMark::Standby));
+    CallingScriptView view(m_doc, m_prod);
+    view.resize(800, 400);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QCOMPARE(view.marginText(5), QStringList({ "GO 1 House" }));
+    QCOMPARE(view.standbyLine(), 5);                    // stopped: the first cue is next
+    view.setEditing(true);
+
+    // A line typed at the top: every marker a line down, as it is typed.
+    QTextCursor c(view.textEdit()->document());
+    c.setPosition(0);
+    c.insertText("Overture\n");
+    QVERIFY(view.marginText(5).isEmpty());
+    QCOMPARE(view.marginText(6), QStringList({ "GO 1 House" }));
+    QCOMPARE(view.marginText(150), QStringList({ "STBY 2 Walk-in" }));
+    QCOMPARE(view.marginText(151), QStringList({ "GO 2 Walk-in" }));
+    QCOMPARE(view.lineOfCue(m_cues[1]), 151);
+    QCOMPARE(view.standbyLine(), 6);                    // the standby mark moves with it
+
+    // A line typed right where a cue is called (the cursor at its line's
+    // start): the cue stays on its word, a line further down.
+    c.setPosition(view.textEdit()->toPlainText().indexOf("Line 5 of"));
+    c.insertText("Applause\n");
+    QVERIFY(view.marginText(6).isEmpty());
+    QCOMPARE(view.marginText(7), QStringList({ "GO 1 House" }));
+    QCOMPARE(view.marginText(152), QStringList({ "GO 2 Walk-in" }));
+
+    // Far below the cues: nothing above it moves.
+    c.setPosition(view.textEdit()->toPlainText().indexOf("Line 200 of"));
+    c.insertText("Bridge\n");
+    QCOMPARE(view.marginText(151), QStringList({ "STBY 2 Walk-in" }));
+    QCOMPARE(view.marginText(152), QStringList({ "GO 2 Walk-in" }));
+
+    // Done: the cues are where the margin showed them (three edits apart,
+    // not gathered at the first one), in one undo step.
+    const int steps = int(st->undoSteps().count());
+    view.commitEdit();
+    QCOMPARE(int(st->undoSteps().count()), steps + 1);
+    QCOMPARE(view.sheet().lineOfCue(m_cues[0]), 7);
+    QCOMPARE(view.sheet().lineOfCue(m_cues[1], false), 151);
+    QCOMPARE(view.sheet().lineOfCue(m_cues[1]), 152);
+    QCOMPARE(view.marginText(152), QStringList({ "GO 2 Walk-in" }));
+    QVERIFY(st->undo());
+    QCOMPARE(view.sheet().lineOfCue(m_cues[1]), 150);
+    QCOMPARE(view.textEdit()->toPlainText(), script());
+}
+
+void CallingScriptView_Test::eachCueListHasItsScriptAndThePickerSwitches()
+{
+    ShowTreeController *st = m_doc->showTree();
+    {
+        // One cue list: one script, nothing to pick.
+        CallingScriptView one(m_doc, m_prod);
+        QVERIFY(one.findChild<QComboBox *>("scriptList")->isHidden());
+        QVERIFY(one.findChild<QLabel *>("scriptListLabel")->isHidden());
+    }
+    const quint32 band = st->addCueList(m_prod, "Band");
+    const quint32 b1 = st->addCue(band, -1, "Count-in");
+    const quint32 b2 = st->addCue(band, 0, "Drop");
+    Target front;
+    front.groups << m_group;
+    for (quint32 id : { b1, b2 })
+        QVERIFY(st->setTargetLook(id, front, st->lookForPalette(m_palette)));
+
+    CallingScriptView view(m_doc, m_prod);
+    QComboBox *lists = view.findChild<QComboBox *>("scriptList");
+    QVERIFY(lists != nullptr && !lists->isHidden());
+    QCOMPARE(lists->count(), 2);
+    QCOMPARE(lists->itemText(0), QString("Main (main)"));
+    QCOMPARE(lists->itemText(1), QString("Band"));
+    QCOMPARE(view.listId(), m_list);                    // the main list's first
+    QCOMPARE(view.textEdit()->toPlainText(), script());
+
+    // The band's picked: it has none yet, so type or paste it.
+    lists->setCurrentIndex(1);
+    emit lists->activated(1);
+    QCOMPARE(view.listId(), band);
+    QVERIFY(view.isEditing());
+    QVERIFY(view.textEdit()->toPlainText().isEmpty());
+    QVERIFY(view.findChild<QLabel *>("scriptSummary")->text().contains("No script for Band yet"));
+    QCOMPARE(view.chosenCue(), b1);                     // its own cues come first
+    const QString chart = "Count in\nVerse one\nDrop here\n";
+    view.textEdit()->setPlainText(chart);
+
+    // Back to the main list: what was typed is the band's, the main one's is as it was.
+    QVERIFY(view.showList(m_list));
+    QVERIFY(!view.isEditing());
+    QCOMPARE(lists->currentIndex(), 0);
+    QCOMPARE(view.textEdit()->toPlainText(), script());
+    QCOMPARE(st->callingScript(m_prod, band).text, chart);
+    QCOMPARE(st->callingScript(m_prod).text, script());
+
+    // A band cue called on the band's script is on that one only.
+    QVERIFY(view.showList(band));
+    QVERIFY(!view.isEditing());
+    QCOMPARE(view.textEdit()->toPlainText(), chart);
+    QTextCursor c(view.textEdit()->document());
+    c.setPosition(chart.indexOf("Drop"));
+    view.textEdit()->setTextCursor(c);
+    QVERIFY(view.cueHere(b2, true));
+    QCOMPARE(st->callingScript(m_prod, band).anchor(b2)->go, chart.indexOf("Drop"));
+    QVERIFY(st->callingScript(m_prod).anchor(b2) == nullptr);
+    QCOMPARE(view.marginText(2).count(), 1);
+    QVERIFY(view.marginText(2).first().startsWith("GO ") && view.marginText(2).first().endsWith(" Drop"));
+
+    // GO and Follow are the band list's: its first cue runs, its next is on standby.
+    QVERIFY(view.go());
+    settle();
+    view.refresh();
+    QCOMPARE(st->runningCue(band), b1);
+    QCOMPARE(view.nowCue(), b1);
+    QCOMPARE(view.standbyCue(), b2);
+    QCOMPARE(view.standbyLine(), 2);
+    QVERIFY(st->runningCue(m_list) != m_cues[0]);       // the main list didn't move
+
+    // Its list deleted: back on the main list's script.
+    QVERIFY(st->removeCueList(band));
+    QCOMPARE(view.listId(), m_list);
+    QCOMPARE(view.textEdit()->toPlainText(), script());
+    QVERIFY(lists->isHidden());
 }
 
 void CallingScriptView_Test::theShowTreeMenuOpensIt()
@@ -498,27 +630,41 @@ void CallingScriptView_Test::cancellingTheCuesMakesNothing()
     QCOMPARE(int(st->undoSteps().count()), stepsBefore);
 }
 
-void CallingScriptView_Test::cuesGoInTheShowTreesCurrentList()
+void CallingScriptView_Test::cuesGoInTheListWhoseScriptIsShown()
 {
     ShowTreeController *st = m_doc->showTree();
     QVERIFY(st->setScriptText(m_prod, excerpt(), "script.txt"));
     const quint32 second = st->addCueList(m_prod, "Act 2");
+    QVERIFY(st->setScriptText(m_prod, excerpt(), "act2.txt", second));
     CallingScriptView view(m_doc, m_prod);
-    // Nothing picked in the tree: the main list.
+    // Nothing picked in the tree: the main list's script, its cues there.
+    QCOMPARE(view.listId(), st->mainList(m_prod));
     QCOMPARE(view.targetList(), st->mainList(m_prod));
+
+    // The tree's list when the view is shown: its script, its cues.
     quint32 picked = second;
     view.setListSource([&picked]() { return picked; });
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QCOMPARE(view.listId(), second);
     QCOMPARE(view.targetList(), second);
+    QCOMPARE(view.sheet().title(), QString("act2.txt"));
     whenTheDialogIsUp([&](ScriptCuesDialog *dlg) {
         dlg->findChild<QPushButton *>("scriptCuesMake")->click();
     });
     QCOMPARE(view.makeCuesFromScript().count(), kExcerptDirections);
     QCOMPARE(st->cueList(second)->cues.count(), kExcerptDirections);
     QCOMPARE(st->cueList(m_list)->cues.count(), 3);
-    // A list of another production is not this one's: the main list.
-    const quint32 other = st->addCueList(st->addProduction("Other"), "Elsewhere");
-    picked = other;
-    QCOMPARE(view.targetList(), st->mainList(m_prod));
+    // Called on the second list's script, not on the main list's.
+    QCOMPARE(CallingScriptSheet::build(m_doc, m_prod, second).markerCount(), kExcerptDirections);
+    QCOMPARE(CallingScriptSheet::build(m_doc, m_prod).markerCount(), 0);
+
+    // A list of another production is not this one's: the view stays on its list.
+    view.hide();
+    picked = st->addCueList(st->addProduction("Other"), "Elsewhere");
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QCOMPARE(view.listId(), second);
 }
 
 void CallingScriptView_Test::pictures()
@@ -537,6 +683,7 @@ void CallingScriptView_Test::pictures()
     st->addSection(list, "Everybody Scream");
     st->addCue(list, 2, "Ahhs");
     st->addSection(list, "Lets Dance");
+    st->addCueList(prod, "Band");                       // two lists: the picker shows
     QVERIFY(st->setScriptText(prod, excerpt(), "Dance Hysteria - Script.txt"));
     QVERIFY(st->anchorCue(prod, setup, ShowTreeController::scriptDirections(excerpt().remove('\r')).first().offset));
 
