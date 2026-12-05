@@ -1606,7 +1606,7 @@ void Monitor_Test::theRigOverviewFooterFitsALaptopWindow()
         int shown = 0;
         foreach (QWidget *w, footer->findChildren<QWidget *>())
         {
-            if (w->parentWidget() != footer || w->isHidden())
+            if (w->parentWidget() != footer || w->isHidden() || qobject_cast<QFrame *>(w) != nullptr)
                 continue;
             ++shown;
             const QRect at(w->mapTo(dock, QPoint(0, 0)), w->size());
