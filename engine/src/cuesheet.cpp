@@ -33,6 +33,7 @@
 #include "csvfield.h"
 #include "function.h"
 #include "cuesheet.h"
+#include "crewcalls.h"
 #include "doc.h"
 
 using namespace ShowTree;
@@ -149,6 +150,7 @@ CueSheet CueSheet::build(Doc *doc, quint32 productionId)
     sheet.m_production = prod->name;
     const Numbering numbering = prod->numbering;
 
+    QHash<quint32, QList<StationCalls::Line> > calls;
     for (quint32 listId : st->playableLists(productionId))
     {
         const CueList *list = st->cueList(listId);
@@ -208,6 +210,21 @@ CueSheet CueSheet::build(Doc *doc, quint32 productionId)
             r.hits = joinNames(st, st->hitsAt(HitScope::Cue, cue.id));
             r.skipped = cue.skip || (i < songSkipped.count() && songSkipped.at(i));
             r.needsWork = cue.needsWork;
+            // Crew calls: on the row, and gathered per station for the paper.
+            if (const CrewCalls *crew = doc->crewCalls())
+                for (const ShowTree::CrewCall &c : cue.calls)
+                {
+                    const QString station = crew->stationName(c.station);
+                    if (station.isEmpty())
+                        continue;
+                    QStringList words;
+                    if (!c.standby.isEmpty())
+                        words << QObject::tr("standby %1").arg(c.standby);
+                    if (!c.go.isEmpty())
+                        words << QObject::tr("GO %1").arg(c.go);
+                    r.calls << QObject::tr("Call %1: %2").arg(station, words.join(QStringLiteral(" · ")));
+                    calls[c.station] << StationCalls::Line{ list->name, r.number, cue.name, c.standby, c.go };
+                }
             block.rows << r;
 
             const CueList *subs = st->cueList(st->subCueList(cue.id));
@@ -307,6 +324,10 @@ CueSheet CueSheet::build(Doc *doc, quint32 productionId)
         }
         sheet.m_tracking << tb;
     }
+    if (const CrewCalls *crew = doc->crewCalls())
+        for (const CrewCalls::Station &station : crew->stations())
+            if (calls.contains(station.id))
+                sheet.m_stations << StationCalls{ station.name, calls.value(station.id) };
     return sheet;
 }
 
@@ -364,6 +385,7 @@ static QStringList noteCellLines(const CueSheet::Row &r)
         lines << l.display();
     if (r.notes.isEmpty() && !r.note.isEmpty())
         lines << r.note;
+    lines << r.calls;
     return lines;
 }
 
@@ -494,6 +516,8 @@ QString CueSheet::cueHtml(const QString &title) const
                                                                l.text.toHtmlEscaped());
             if (r.notes.isEmpty() && !r.note.isEmpty())
                 noteHtml << r.note.toHtmlEscaped();
+            for (const QString &c : r.calls)
+                noteHtml << QStringLiteral("<i>%1</i>").arg(c.toHtmlEscaped());
             const QString note = noteHtml.join(QStringLiteral("<br>"));
             const QString indent = r.kind == Row::SubCue ? QStringLiteral("&nbsp;&nbsp;") : QString();
             h += QStringLiteral("<tr><td>%1%2</td><td>%1%3</td><td>%4</td><td>%5</td><td>%6</td><td>%7</td>"
@@ -503,6 +527,25 @@ QString CueSheet::cueHtml(const QString &title) const
                           r.needsWork ? QObject::tr("yes").toHtmlEscaped() : QString());
         }
         h += QStringLiteral("</table>");
+    }
+    // Crew calls: each station's calls in running order, a table each.
+    if (!m_stations.isEmpty())
+    {
+        h += QStringLiteral("<h2>%1</h2>").arg(QObject::tr("Calls by station").toHtmlEscaped());
+        for (const StationCalls &s : m_stations)
+        {
+            h += QStringLiteral("<h3>%1</h3>").arg(s.station.toHtmlEscaped());
+            h += QStringLiteral("<table cellspacing=\"0\" width=\"100%\"><thead><tr><th>%1</th><th>%2</th>"
+                                "<th>%3</th><th>%4</th><th>%5</th></tr></thead>")
+                     .arg(QObject::tr("Cue list").toHtmlEscaped(), QObject::tr("Cue").toHtmlEscaped(),
+                          QObject::tr("Name").toHtmlEscaped(), QObject::tr("Standby").toHtmlEscaped(),
+                          QObject::tr("GO").toHtmlEscaped());
+            for (const StationCalls::Line &l : s.lines)
+                h += QStringLiteral("<tr><td>%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td></tr>")
+                         .arg(l.list.toHtmlEscaped(), l.number.toHtmlEscaped(), l.name.toHtmlEscaped(),
+                              l.standby.toHtmlEscaped(), l.go.toHtmlEscaped());
+            h += QStringLiteral("</table>");
+        }
     }
     h += QStringLiteral("</body></html>");
     return h;

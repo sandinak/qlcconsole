@@ -110,6 +110,7 @@
 #include "focuscallsdialog.h"
 #include "focusmenu.h"
 #include "showtreeview.h"
+#include "cuecallsdialog.h"
 #include "showlevel.h"
 #include "venuecorrections.h"
 #include "houserole.h"
@@ -2498,6 +2499,32 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                 return;
             m_st->setCuesBurstLimit({ m_pageCue }, uint(qRound(m_cueBurstLimit->value() * 1000)));
         });
+        /* Crew calls (docs/design/CREW_CALLS.md): which stations this cue
+           calls, and Calls… to give them their standby and GO words. */
+        m_cueCallsRow = new QWidget(inner);
+        m_cueCallsRow->setObjectName("stCueCallsRow");
+        {
+            QHBoxLayout *cr = new QHBoxLayout(m_cueCallsRow);
+            cr->setContentsMargins(0, 0, 0, 0);
+            m_cueCalls = new QLabel(m_cueCallsRow);
+            m_cueCalls->setObjectName("stCueCalls");
+            m_cueCalls->setWordWrap(true);
+            m_cueCalls->setTextFormat(Qt::PlainText);   // station names are the show's words, never markup
+            m_cueCalls->setToolTip(tr("The crew stations this cue calls: their phones show the standby as it comes "
+                                      "up and the GO when it fires. A call never holds GO."));
+            QPushButton *edit = new QPushButton(tr("Calls…"), m_cueCallsRow);
+            edit->setObjectName("stCueCallsEdit");
+            edit->setToolTip(tr("Give crew stations (House, Fly rail, Spot 1…) a standby and a GO for this cue."));
+            cr->addWidget(m_cueCalls, 1);
+            cr->addWidget(edit);
+            connect(edit, &QPushButton::clicked, this, [this]() {
+                if (m_pageCue == invalidId())
+                    return;
+                CueCallsDialog dlg(m_doc, m_pageCue, this);
+                dlg.exec();
+            });
+        }
+        f->addRow(tr("Calls"), m_cueCallsRow);
         m_cueNoMib = new QCheckBox(tr("Don't move in black into this cue"), inner);
         m_cueNoMib->setObjectName("stCueNoMib");
         m_cueNoMib->setToolTip(tr("No head moves in black into this cue, whatever the list and show say. Use it "
@@ -5170,6 +5197,8 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         }
         else
             setCueRow(m_cueSpotters, false);
+        setCueRow(m_cueCallsRow, cueRows && !list.looks && !list.isSubCues());
+        m_cueCalls->setText(CueCallsDialog::summary(m_doc, cue.id));
         setCueRow(m_lookFiredBy, list.looks);
         setCueRow(m_hitWhen, list.looks);
         setCueRow(m_hitOverride, list.looks);
@@ -5448,7 +5477,7 @@ void ShowTreeView::registerCueTabs()
           m_cueNext }, CueTrackingTab);
     put({ m_cueFadeIn, m_cueFadeOut, m_cueHold, m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueTlRow, m_cueNoMib, m_cueSkip,
           m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters }, CueTimingTab);
-    put({ m_cueNote, m_cueNeedsWork, m_cueFocusCall, m_cueFocusState, m_cueRefine }, CueNotesTab);
+    put({ m_cueNote, m_cueNeedsWork, m_cueCallsRow, m_cueFocusCall, m_cueFocusState, m_cueRefine }, CueNotesTab);
 }
 
 void ShowTreeView::setCueRow(QWidget *w, bool wanted)

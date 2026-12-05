@@ -45,6 +45,7 @@
 #include "chaser.h"
 #include "webaccessrun.h"
 #include "webaccessspotter.h"
+#include "webaccesscrew.h"
 #include "webaccessfocus.h"
 #include "doc.h"
 #include "grandmaster.h"
@@ -68,6 +69,8 @@ WebAccess::WebAccess(Doc *doc, VirtualConsole *vcInstance, SimpleDesk *sdInstanc
     connect(m_focus, &WebAccessFocus::stateChanged, this, &WebAccess::slotFocusState);
     m_spotter = new WebAccessSpotter(m_doc, this);
     connect(m_spotter, &WebAccessSpotter::stateChanged, this, &WebAccess::slotSpotterState);
+    m_crew = new WebAccessCrew(m_doc, this);
+    connect(m_crew, &WebAccessCrew::stateChanged, this, &WebAccess::slotCrewState);
 }
 
 WebAccess::~WebAccess()
@@ -100,6 +103,15 @@ void WebAccess::slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp)
             sendForbidden(resp, tr("Log in to use the spotter page."));
         else
             sendHtmlResponse(resp, WebAccessSpotter::html());
+        return;
+    }
+    // A crew station's phone (docs/design/CREW_CALLS.md): the same rules as the Run page
+    if (req->url().path() == QLatin1String("/crew") && req->method() == QHttpRequest::HTTP_GET)
+    {
+        if (!permits(&user, LOGGED_IN_LEVEL))
+            sendForbidden(resp, tr("Log in to use the crew page."));
+        else
+            sendHtmlResponse(resp, WebAccessCrew::html());
         return;
     }
     // The focus remote (Steam Deck, phone): the same rules as the Run page
@@ -180,7 +192,8 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
 
     /* The PIN and a spotter's QR token are secrets: never in the -d log
        (safety review N3). */
-    if (data.startsWith(QLatin1String("QLC+SPOT|pair|")) || data.startsWith(QLatin1String("QLC+RUN|pin|")))
+    if (data.startsWith(QLatin1String("QLC+SPOT|pair|")) || data.startsWith(QLatin1String("QLC+RUN|pin|"))
+        || data.startsWith(QLatin1String("QLC+CREW|pair|")) || data.startsWith(QLatin1String("QLC+CREW|pin|")))
         qDebug() << "[websocketDataHandler]" << data.section(QLatin1Char('|'), 0, 1) << "|(hidden)";
     else
         qDebug() << "[websocketDataHandler]" << data;
@@ -216,6 +229,11 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
     if (cmdList[0] == "QLC+SPOT")
     {
         handleSpotterCommand(conn, user, cmdList);
+        return;
+    }
+    if (cmdList[0] == "QLC+CREW")
+    {
+        handleCrewCommand(conn, user, cmdList);
         return;
     }
     if (handleCommonWebSocketCommand(conn, user, cmdList, "[webaccess]", false))
@@ -714,6 +732,7 @@ void WebAccess::slotHandleWebSocketClose(QHttpConnection *conn)
     m_runUnlocked.remove(conn);
     // A spotter's page gone: its hold let go at once (board Q403 A).
     m_spotter->removeClient(conn);
+    m_crew->removeClient(conn);
     if (m_runClients.remove(conn))
         m_run->setClients(m_runClients.count());
     if (m_focusClients.remove(conn))
@@ -1005,6 +1024,78 @@ void WebAccess::slotSpotterState(const void *client, const QByteArray &json)
         if (conn == client)
         {
             conn->webSocketWrite(QStringLiteral("SPOT|state|") + QString::fromUtf8(json));
+            return;
+        }
+}
+
+void WebAccess::handleCrewCommand(QHttpConnection *conn, WebAccessUser *user, const QStringList &cmdList)
+{
+    // As the Run page: with accounts, one that may press VC buttons.
+    if (cmdList.count() < 2 || !permits(user, LOGGED_IN_LEVEL))
+        return;
+    if (m_auth != nullptr && !permits(user, VC_ONLY_LEVEL))
+        return;
+    const QString what = cmdList.at(1);
+    if (what == QLatin1String("hello"))
+    {
+        m_crew->addClient(conn);
+        return;
+    }
+    if (what == QLatin1String("pair"))
+    {
+        // A station's QR: QLC+CREW|pair|<show>|<id>|<token>, never a name.
+        bool idOk = false;
+        const quint32 id = cmdList.value(3).toUInt(&idOk);
+        const WebAccessCrew::Result paired = idOk ? m_crew->pair(conn, cmdList.value(2).trimmed(), id,
+                                                                cmdList.value(4).trimmed())
+                                                  : WebAccessCrew::BadPair;
+        conn->webSocketWrite(paired == WebAccessCrew::Done ? QStringLiteral("CREW|pairack|ok")
+                                                           : QStringLiteral("CREW|pairack|bad"));
+        return;
+    }
+    if (what == QLatin1String("pin"))
+    {
+        /* The crew PIN: it unlocks this crew page alone -- never the Run
+           page (m_runUnlocked) nor a spotter's. */
+        switch (m_crew->unlock(conn, cmdList.value(2)))
+        {
+            case WebAccessCrew::PinOk:     conn->webSocketWrite(QStringLiteral("CREW|pin|ok")); break;
+            case WebAccessCrew::PinBad:    conn->webSocketWrite(QStringLiteral("CREW|pin|bad")); break;
+            case WebAccessCrew::PinLocked: conn->webSocketWrite(QStringLiteral("CREW|pin|locked")); break;
+        }
+        return;
+    }
+    if (what == QLatin1String("beat"))
+    {
+        m_crew->beat(conn);
+        conn->webSocketWrite(QStringLiteral("CREW|alive"));
+        return;
+    }
+    if (what == QLatin1String("ack"))
+    {
+        bool ok = false;
+        const quint32 cue = cmdList.value(2).toUInt(&ok);
+        const WebAccessCrew::Result r = ok ? m_crew->acknowledge(conn, cue) : WebAccessCrew::NoCall;
+        QString answer;
+        switch (r)
+        {
+            case WebAccessCrew::Done:      answer = QStringLiteral("ok"); break;
+            case WebAccessCrew::NeedPin:   answer = QStringLiteral("needpin"); break;
+            case WebAccessCrew::NoStation: answer = QStringLiteral("nostation"); break;
+            case WebAccessCrew::BadPair:
+            case WebAccessCrew::NoCall:    answer = QStringLiteral("nocall"); break;
+        }
+        conn->webSocketWrite(QStringLiteral("CREW|ackack|") + answer);
+    }
+}
+
+void WebAccess::slotCrewState(const void *client, const QByteArray &json)
+{
+    // Only to a connection still open (a page closed meanwhile is gone).
+    for (QHttpConnection *conn : std::as_const(m_webSocketsList))
+        if (conn == client)
+        {
+            conn->webSocketWrite(QStringLiteral("CREW|state|") + QString::fromUtf8(json));
             return;
         }
 }

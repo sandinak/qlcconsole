@@ -194,6 +194,34 @@ private slots:
      *  hold or KILL. */
     void aPageFromTheShowBeforeIsNoSpotterInAPhonesOnShow();
 
+    /* Crew calls (docs/design/CREW_CALLS.md): a station's phone at /crew */
+    void theCrewPageIsServed();
+    /** Paired by its QR and the PIN given, a station's page shows its
+     *  next call coming, STANDBY when its cue is next in the Run's order,
+     *  takes "Standing by" for that cue alone (the console's CrewCalls has
+     *  it, for the Run tab), then GO when the cue fires and the next
+     *  standby after; its beats make it a phone that is there. */
+    void aCrewStationGetsItsStandbyThenItsGo();
+    /** Another show's card (its show id) or a token not the station's
+     *  pairs nothing */
+    void aCrewCardOfAnotherShowPairsNothing();
+    /** A station's page without the show's PIN hears {locked:true} and
+     *  nothing else (no station, mode, cue or call words); a wrong PIN
+     *  changes nothing; a show with no PIN locks every page */
+    void aCrewPageWithoutThePinSeesNothing();
+    /** Locked, its Standing by is refused (needpin), and lands with the PIN */
+    void aLockedCrewPageCannotStandBy();
+    /** Locked and beating, it is no phone for the Run tab */
+    void aLockedCrewPageIsNoPhone();
+    /** A changed crew PIN locks the pages the old one unlocked */
+    void aNewPinLocksCrewPagesAgain();
+    /** The crew PIN is the crew's alone: a crew-unlocked socket's GO and
+     *  grand master want the show's PIN; the show's PIN does not unlock a
+     *  crew page; the crew PIN does not unlock the Run page. */
+    void aCrewUnlockedPageCannotGo();
+    void theShowPinDoesNotUnlockACrewPage();
+    void theCrewPinDoesNotUnlockTheRunPage();
+
     /* The focus remote and the gamepad (Steam Deck, phone) */
     void theFocusPageIsServed();
     void theGamepadTablesAreTheConsoles();
@@ -239,6 +267,12 @@ private:
      *  a test keeps across waits then lasts however slow the machine. */
     void beatOn(class QWebSocket *ws, bool down);
     void beatOff(class QWebSocket *ws);
+    /** A crew page's beat (QLC+CREW|beat), as a real one sends it, until
+     *  beatOff() or dropPage() */
+    void crewBeatOn(class QWebSocket *ws);
+    /** Crew calls: House called on the next cue ("Secret standby"), PIN
+     *  4321, the server up; returns that cue */
+    quint32 crewShow();
     static bool heardAn(const QStringList &heard, const QString &prefix);
     QString wsRoundTrip(const QStringList &commands, const QByteArray &origin = QByteArray());
 

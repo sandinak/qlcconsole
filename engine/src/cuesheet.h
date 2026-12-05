@@ -85,6 +85,18 @@ public:
         QString hits;                   //!< the hits under this cue, ", "-separated
         bool    skipped = false;        //!< left out of GO (Cue::skip), or its song is tonight
         bool    needsWork = false;      //!< tagged Needs work (Cue::needsWork), from the stage or the cue page
+        /** Its crew calls (docs/design/CREW_CALLS.md), a line each:
+         *  "Call House: standby House to half · GO House out" */
+        QStringList calls;
+    };
+
+    /** One station's calls in running order (the paper's "Calls by
+     *  station"): the cue and its words */
+    struct StationCalls
+    {
+        QString station;
+        struct Line { QString list; QString number; QString name; QString standby; QString go; };
+        QList<Line> lines;
     };
 
     /** A cue list of the production, in running order. */
@@ -143,6 +155,9 @@ public:
     QString productionName() const { return m_production; }
     const QList<ListBlock> &lists() const { return m_lists; }
     const QList<TrackingBlock> &tracking() const { return m_tracking; }
+    /** The crew calls of the production, per station in the show's order
+     *  (a station with none is left out) */
+    const QList<StationCalls> &stationCalls() const { return m_stations; }
     bool isEmpty() const { return m_lists.isEmpty(); }
     int cueCount() const;
 
@@ -189,6 +204,7 @@ private:
     QString m_production;
     QList<ListBlock> m_lists;
     QList<TrackingBlock> m_tracking;
+    QList<StationCalls> m_stations;
 };
 
 /** @} */

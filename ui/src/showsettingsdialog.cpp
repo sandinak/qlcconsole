@@ -36,6 +36,7 @@
 
 #include "showsettingsdialog.h"
 #include "hazardsettingspage.h"
+#include "crewsettingspage.h"
 #include "outputrulekeeper.h"
 #include "showlevel.h"
 #include "teachingsettings.h"
@@ -208,22 +209,30 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
                               });
     QScrollArea *hazardsArea = scrolled(m_hazards, QStringLiteral("showSettingsHazardsScroll"));
     m_tabs->addTab(hazardsArea, tr("Hazards"));
-    // Running the show: only the Hazards tab, to read (spotters change in Design).
+
+    /* Crew calls (docs/design/CREW_CALLS.md): the show's crew stations,
+       their phones' QRs and the crew's own PIN, beside the spotters'. */
+    m_crew = new CrewSettingsPage(m_doc);
+    m_tabs->addTab(scrolled(m_crew, QStringLiteral("showSettingsCrewScroll")), tr("Crew"));
+    // Running the show: the Hazards and Crew tabs, to read (they change in Design).
     m_readOnly = m_doc->mode() == Doc::Operate;
     if (m_readOnly)
     {
         m_hazards->setReadOnly(true);
+        m_crew->setReadOnly(true);
         m_tabs->setTabEnabled(0, false);
-        page = Hazards;
+        if (page == General)
+            page = Hazards;
     }
-    m_tabs->setCurrentIndex(page == Hazards ? 1 : 0);
-    connect(m_tabs, &QTabWidget::currentChanged, this, [this]() {
-        setProperty("helpTopic", m_tabs->currentIndex() == 1
-                                     ? QStringLiteral("fixture-manager.md#spotters")
-                                     : QStringLiteral("getting-started.md#show-settings"));
-    });
-    if (page == Hazards)
-        setProperty("helpTopic", QStringLiteral("fixture-manager.md#spotters"));
+    m_tabs->setCurrentIndex(page == Crew ? 2 : page == Hazards ? 1 : 0);
+    auto topic = [this]() {
+        const int at = m_tabs->currentIndex();
+        setProperty("helpTopic", at == 2   ? QStringLiteral("show-control.md#crew-calls")
+                                 : at == 1 ? QStringLiteral("fixture-manager.md#spotters")
+                                           : QStringLiteral("getting-started.md#show-settings"));
+    };
+    connect(m_tabs, &QTabWidget::currentChanged, this, topic);
+    topic();
 
     QDialogButtonBox *btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Apply
                                                       | QDialogButtonBox::Cancel, this);
@@ -234,7 +243,10 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     m_apply->setEnabled(!m_readOnly);
     connect(m_apply, &QPushButton::clicked, this, [this]() {
         if (applyAll())
+        {
             m_hazards->reload();
+            m_crew->reload();
+        }
     });
     connect(btns, &QDialogButtonBox::accepted, this, &ShowSettingsDialog::accept);
     connect(btns, &QDialogButtonBox::rejected, this, &ShowSettingsDialog::reject);
@@ -435,6 +447,8 @@ bool ShowSettingsDialog::applyAll()
             op->setPinHash(m_newPinHash);
     }
     m_hazards->pinChanged();
+    // The crew stations (no PIN is needed to name them: a phone sees nothing until one is set).
+    m_crew->apply();
     return true;
 }
 

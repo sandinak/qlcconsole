@@ -61,6 +61,13 @@ top of the window picks the one you read. If the script's
 **Make Cues…** button turns them into cues. You don't need it today; you
 may want it for the check.
 
+The lights are not the only department on the call. The house lights, the
+curtain, a follow spot and the fly rail each wait for their own standby and
+GO. In the app each of them can be a **crew station** with the calls on a
+phone: the operator taps **Standing by**, and the board op sees it on the
+Run tab beside the cue. It never stops a GO: the SM still listens for the
+answer.
+
 ## Steps
 
 1. **File ▸ Open** → `lesson-1-5-start.qlcc`.

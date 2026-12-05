@@ -30,6 +30,7 @@ class QLineEdit;
 class QPushButton;
 class QTabWidget;
 class HazardSettingsPage;
+class CrewSettingsPage;
 class Doc;
 
 /** What Make Student Handout writes: a copy of the show for students. */
@@ -60,7 +61,9 @@ struct HandoutOptions
  * its patch or its cues. Two tabs: General (open in Operate, the PIN,
  * Teaching mode) and Hazards (hazard workflow H1, board Q406: the show's
  * spotters and who holds each hazard, HazardSettingsPage). Changes apply
- * on OK. In Operate only the Hazards tab opens, read-only.
+ * on OK. In Operate only the Hazards tab opens, read-only. A third tab,
+ * Crew, names the show's crew stations and shows their phones' QRs
+ * (CrewSettingsPage, docs/design/CREW_CALLS.md); read-only in Operate too.
  */
 class ShowSettingsDialog final : public QDialog
 {
@@ -71,11 +74,13 @@ public:
      *  layout's plain minimum says. */
     QSize minimumSizeHint() const override;
 
-    enum Page { General, Hazards };
+    enum Page { General, Hazards, Crew };
     explicit ShowSettingsDialog(Doc *doc, QWidget *parent = nullptr, Page page = General);
 
     QTabWidget *tabs() const { return m_tabs; }
     HazardSettingsPage *hazardsPage() const { return m_hazards; }
+    /** The Crew tab: the show's crew stations (docs/design/CREW_CALLS.md) */
+    CrewSettingsPage *crewPage() const { return m_crew; }
     /** Opened to read only (in Operate): OK applies nothing */
     bool isReadOnly() const { return m_readOnly; }
 
@@ -161,6 +166,7 @@ private:
     QPushButton *m_reset;
     QTabWidget *m_tabs = nullptr;
     HazardSettingsPage *m_hazards = nullptr;
+    CrewSettingsPage *m_crew = nullptr;
     /** Opened while the show ran (Operate): only to read, whatever the
      *  mode at OK (safety re-review S4) */
     bool m_readOnly = false;

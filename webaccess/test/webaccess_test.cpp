@@ -47,6 +47,8 @@
 #include "webaccesscontroller.h"
 #include "webaccessrun.h"
 #include "webaccessspotter.h"
+#include "webaccesscrew.h"
+#include "crewcalls.h"
 #include "mastertimer.h"
 #include "webaccessauth.h"
 #if defined(Q_OS_LINUX)
@@ -1397,6 +1399,17 @@ void WebAccess_Test::beatOn(QWebSocket *ws, bool down)
 void WebAccess_Test::beatOff(QWebSocket *ws)
 {
     delete ws->findChild<QTimer *>(QStringLiteral("heart"), Qt::FindDirectChildrenOnly);
+}
+
+void WebAccess_Test::crewBeatOn(QWebSocket *ws)
+{
+    beatOff(ws);
+    QTimer *heart = new QTimer(ws);
+    heart->setObjectName(QStringLiteral("heart"));
+    heart->setInterval(int(OutputRuleKeeper::kSpotterBeatMs));
+    connect(heart, &QTimer::timeout, ws, [ws]() { ws->sendTextMessage(QStringLiteral("QLC+CREW|beat")); });
+    heart->start();
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|beat"));
 }
 
 bool WebAccess_Test::heardAn(const QStringList &heard, const QString &prefix)
@@ -3302,6 +3315,362 @@ void WebAccess_Test::aReopenedPhoneFindsOnlyTheExactName()
     addJet(QStringLiteral("SL Pyro"));
     m_web->m_spotter->poll();
     QTRY_VERIFY(state(heard).contains(QStringLiteral("\"known\":true")));
+    dropPage(ws);
+}
+
+void WebAccess_Test::theCrewPageIsServed()
+{
+    startWeb(false);
+    const QByteArray reply = http("GET /crew HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    QVERIFY2(reply.startsWith("HTTP/1.1 200"), reply.left(40).constData());
+    QVERIFY(reply.contains("QLC+CREW|hello"));
+    QVERIFY(reply.contains("QLC+CREW|beat"));
+    QVERIFY(reply.contains("QLC+CREW|ack|"));
+    QVERIFY(reply.contains("width=device-width"));
+    QVERIFY(reply.contains("Standing by"));
+    // the show's words go in as text, never as markup
+    QVERIFY(!reply.contains("innerHTML"));
+}
+
+namespace {
+/* The last crew state a page heard (an ack may come after it). */
+QString crewState(const QStringList &h)
+{
+    for (int i = h.size() - 1; i >= 0; --i)
+        if (h.at(i).startsWith(QLatin1String("CREW|state|")))
+            return h.at(i);
+    return QString();
+}
+
+QJsonObject crewStateObject(const QStringList &h)
+{
+    const QString s = crewState(h);
+    return s.isEmpty() ? QJsonObject() : QJsonDocument::fromJson(s.mid(11).toUtf8()).object();
+}
+
+/* "pair|<show>|<id>|<token>" for station @a id's QR */
+QString crewPair(CrewCalls *crew, quint32 id)
+{
+    const CrewCalls::Plan p = crew->plan();
+    return QStringLiteral("QLC+CREW|pair|%1|%2|%3").arg(p.showId).arg(id).arg(p.stations.at(p.indexOf(id)).token);
+}
+}
+
+void WebAccess_Test::aCrewStationGetsItsStandbyThenItsGo()
+{
+    // Open, Verse, Chorus; House is called in Verse and Chorus, the fly rail in Chorus.
+    Chaser *list = runShow();
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    MasterTimer *timer = m_doc->masterTimer();
+    auto tick = [timer]() { for (int i = 0; i < 4; ++i) timer->timerTick(); };
+    quint32 listId = 0xFFFFFFFF;
+    st->productionOfChaser(list->id(), &listId);
+    const ShowTree::CueList cues = *st->cueList(listId);
+    const quint32 verse = cues.cues.at(1).id, chorus = cues.cues.at(2).id;
+    CrewCalls *crew = m_doc->crewCalls();
+    const quint32 house = crew->addStation(QStringLiteral("House"));
+    const quint32 fly = crew->addStation(QStringLiteral("Fly rail"));
+    QVERIFY(st->setCueCall(verse, house, QStringLiteral("House to half"), QStringLiteral("House out")));
+    QVERIFY(st->setCueCall(chorus, house, QStringLiteral("House to full"), QStringLiteral("Full now")));
+    QVERIFY(st->setCueCall(chorus, fly, QStringLiteral("Main rag"), QStringLiteral("Rag out")));
+    // The crew PIN, the crew's own; the show's PIN is another.
+    QVERIFY(crew->setPin(QStringLiteral("4321")));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
+    WebAccessCrew::setGoShowMs(1500);
+    auto restore = qScopeGuard([]() { WebAccessCrew::setGoShowMs(0); });
+    // The page hears everything late, as CI's slow runner's does.
+    m_pageLagMs = 300;
+    startWeb(false);
+
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    ws->sendTextMessage(crewPair(crew, house));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pairack|ok")));
+    crewBeatOn(ws);
+    QTRY_COMPARE(crewStateObject(heard).value("station").toString(), QStringLiteral("House"));
+    QTRY_VERIFY(crew->hasPhone(house));
+    QVERIFY(!crew->hasPhone(fly));
+    // Stopped: GO plays Open, which calls nobody: no call yet, Verse's coming.
+    QJsonObject o = crewStateObject(heard);
+    QCOMPARE(o.value("call").toString(), QString());
+    QJsonArray up = o.value("upcoming").toArray();
+    QVERIFY2(!up.isEmpty(), qPrintable(crewState(heard)));
+    QCOMPARE(up.first().toObject().value("standby").toString(), QStringLiteral("House to half"));
+    QCOMPARE(up.first().toObject().value("name").toString(), QStringLiteral("Verse"));
+    // Too early to stand by for it.
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|ack|%1").arg(verse));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|ackack|nocall")));
+    QVERIFY(!crew->acknowledged(house, verse));
+
+    // GO: Open plays, Verse is next -- STANDBY.
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(crewStateObject(heard).value("call").toString(), QStringLiteral("STANDBY"));
+    o = crewStateObject(heard);
+    QCOMPARE(o.value("text").toString(), QStringLiteral("House to half"));
+    QCOMPARE(o.value("cue").toObject().value("name").toString(), QStringLiteral("Verse"));
+    QCOMPARE(quint32(o.value("cue").toObject().value("id").toDouble()), verse);
+    QVERIFY(!o.value("acked").toBool());
+    // Chorus is still to come after it.
+    up = o.value("upcoming").toArray();
+    QCOMPARE(up.size(), 1);
+    QCOMPARE(up.first().toObject().value("standby").toString(), QStringLiteral("House to full"));
+
+    // Standing by for another cue lands nowhere; for Verse, it reaches the console.
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|ack|%1").arg(chorus));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|ack|%1").arg(verse));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|ackack|ok")));
+    QVERIFY(crew->acknowledged(house, verse));
+    QVERIFY(!crew->acknowledged(house, chorus));
+    QVERIFY(!crew->acknowledged(fly, chorus));
+    QTRY_VERIFY(crewStateObject(heard).value("acked").toBool());
+
+    // GO: Verse fires -- GO with its words; then the next standby, Chorus.
+    QVERIFY(sc->execute({ ShowControl::Go, QString(), QString() }));
+    tick();
+    QTRY_COMPARE(crewStateObject(heard).value("call").toString(), QStringLiteral("GO"));
+    o = crewStateObject(heard);
+    QCOMPARE(o.value("text").toString(), QStringLiteral("House out"));
+    QCOMPARE(o.value("cue").toObject().value("name").toString(), QStringLiteral("Verse"));
+    QTRY_COMPARE_WITH_TIMEOUT(crewStateObject(heard).value("call").toString(), QStringLiteral("STANDBY"),
+                              WebAccessCrew::goShowMs() + 3000);
+    o = crewStateObject(heard);
+    QCOMPARE(o.value("text").toString(), QStringLiteral("House to full"));
+    QCOMPARE(o.value("cue").toObject().value("name").toString(), QStringLiteral("Chorus"));
+    QVERIFY(!o.value("acked").toBool());
+
+    // The page gone: no phone for House any more.
+    dropPage(ws);
+    QTRY_VERIFY(!crew->hasPhone(house));
+    list->stop(FunctionParent::master());
+    tick();
+}
+
+/* A show with House called on the very next cue (Open), the crew PIN 4321 (the show's: 2468), the
+   server up: a page that could see would be on STANDBY "Secret standby". */
+quint32 WebAccess_Test::crewShow()
+{
+    Chaser *list = runShow();
+    ShowTreeController *st = m_doc->showTree();
+    quint32 listId = 0xFFFFFFFF;
+    st->productionOfChaser(list->id(), &listId);
+    const quint32 open = st->cueList(listId)->cues.at(0).id;
+    const quint32 house = m_doc->crewCalls()->addStation(QStringLiteral("House"));
+    if (!st->setCueCall(open, house, QStringLiteral("Secret standby"), QStringLiteral("Secret go")))
+        qWarning() << "crewShow: the call was not set";
+    // The crew PIN, and a different show PIN (the Run page's and the spotters').
+    if (!m_doc->crewCalls()->setPin(QStringLiteral("4321")) || !m_doc->operateSettings()->setPin(QStringLiteral("2468")))
+        qWarning() << "crewShow: no PIN";
+    m_pageLagMs = 300;
+    startWeb(false);
+    return open;
+}
+
+void WebAccess_Test::aCrewCardOfAnotherShowPairsNothing()
+{
+    crewShow();
+    CrewCalls *crew = m_doc->crewCalls();
+    const quint32 house = crew->stations().first().id;
+    const CrewCalls::Plan p = crew->plan();
+    const QString token = p.stations.first().token;
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pin|ok")));
+    // The right station and token, another show's id.
+    QString otherShow = p.showId;
+    otherShow[0] = otherShow.at(0) == QLatin1Char('0') ? QLatin1Char('1') : QLatin1Char('0');
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pair|%1|%2|%3").arg(otherShow).arg(house).arg(token));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pairack|")));
+    QVERIFY2(heardAn(heard, QStringLiteral("CREW|pairack|bad")), qPrintable(heard.join('\n')));
+    // This show, the station, a token that is not its own.
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pair|%1|%2|%3").arg(p.showId).arg(house).arg(QString(32, QChar('0'))));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pairack|")));
+    QVERIFY2(heardAn(heard, QStringLiteral("CREW|pairack|bad")), qPrintable(heard.join('\n')));
+    QTest::qWait(400);
+    QVERIFY(!crewState(heard).contains(QStringLiteral("Secret")));
+    QVERIFY(crewState(heard).contains(QStringLiteral("\"known\":false")));
+    // The real card pairs (the test above can fail).
+    ws->sendTextMessage(crewPair(crew, house));
+    QTRY_VERIFY(crewState(heard).contains(QStringLiteral("Secret standby")));
+    dropPage(ws);
+}
+
+void WebAccess_Test::aCrewPageWithoutThePinSeesNothing()
+{
+    crewShow();
+    CrewCalls *crew = m_doc->crewCalls();
+    const quint32 house = crew->stations().first().id;
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    ws->sendTextMessage(crewPair(crew, house));
+    crewBeatOn(ws);
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pairack|ok")));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|state|")));
+    QTest::qWait(600);
+    // Locked: one word, nothing of the show -- not its station, mode, cue or call.
+    for (const QString &m : std::as_const(heard))
+        if (m.startsWith(QLatin1String("CREW|state|")))
+            QCOMPARE(m, QStringLiteral("CREW|state|{\"locked\":true}"));
+    // A wrong PIN changes nothing.
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|1111"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pin|bad")));
+    QTest::qWait(400);
+    QCOMPARE(crewState(heard), QStringLiteral("CREW|state|{\"locked\":true}"));
+    // The right one: now it sees its call (the test above can fail).
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    QTRY_VERIFY(crewState(heard).contains(QStringLiteral("Secret standby")));
+    // The crew PIN taken away: nobody can give one, every page is blind again.
+    QVERIFY(crew->setPin(QString()));
+    QTRY_COMPARE(crewState(heard), QStringLiteral("CREW|state|{\"locked\":true}"));
+    dropPage(ws);
+}
+
+void WebAccess_Test::aLockedCrewPageCannotStandBy()
+{
+    const quint32 open = crewShow();
+    CrewCalls *crew = m_doc->crewCalls();
+    const quint32 house = crew->stations().first().id;
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    ws->sendTextMessage(crewPair(crew, house));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pairack|ok")));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|ack|%1").arg(open));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|ackack|")));
+    QVERIFY2(heardAn(heard, QStringLiteral("CREW|ackack|needpin")), qPrintable(heard.join('\n')));
+    QVERIFY(!crew->acknowledged(house, open));
+    // With the PIN it can (the test above can fail).
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    QTRY_VERIFY(crewState(heard).contains(QStringLiteral("Secret standby")));
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|ack|%1").arg(open));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|ackack|ok")));
+    QVERIFY(crew->acknowledged(house, open));
+    dropPage(ws);
+}
+
+void WebAccess_Test::aLockedCrewPageIsNoPhone()
+{
+    crewShow();
+    CrewCalls *crew = m_doc->crewCalls();
+    const quint32 house = crew->stations().first().id;
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    ws->sendTextMessage(crewPair(crew, house));
+    crewBeatOn(ws);
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pairack|ok")));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|alive")));
+    // Paired and beating, but locked: the Run tab and Show Settings say no phone.
+    QTest::qWait(800);
+    QVERIFY(!crew->hasPhone(house));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    QTRY_VERIFY(crew->hasPhone(house));
+    dropPage(ws);
+    QTRY_VERIFY(!crew->hasPhone(house));
+}
+
+void WebAccess_Test::aNewPinLocksCrewPagesAgain()
+{
+    crewShow();
+    CrewCalls *crew = m_doc->crewCalls();
+    const quint32 house = crew->stations().first().id;
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    ws->sendTextMessage(crewPair(crew, house));
+    crewBeatOn(ws);
+    QTRY_VERIFY(crewState(heard).contains(QStringLiteral("Secret standby")));
+    QTRY_VERIFY(crew->hasPhone(house));
+    // The console changes the crew PIN: the old one's unlock is gone.
+    QVERIFY(crew->setPin(QStringLiteral("5678")));
+    QTRY_COMPARE(crewState(heard), QStringLiteral("CREW|state|{\"locked\":true}"));
+    QTRY_VERIFY(!crew->hasPhone(house));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|5678"));
+    QTRY_VERIFY(crewState(heard).contains(QStringLiteral("Secret standby")));
+    dropPage(ws);
+}
+
+void WebAccess_Test::aCrewUnlockedPageCannotGo()
+{
+    Chaser *list = runShow();
+    QVERIFY(m_doc->crewCalls()->setPin(QStringLiteral("4321")));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
+    m_doc->operateSettings()->setRemoteGo(true);
+    startWeb(false);
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pin|ok")));
+    // Unlocked for crew calls only: GO, the grand master and stop need the show's PIN.
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|go"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|go|")));
+    QVERIFY2(heardAn(heard, QStringLiteral("RUN|ack|go|needpin")), qPrintable(heard.join('\n')));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|grand|10"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|grand|")));
+    QVERIFY2(heardAn(heard, QStringLiteral("RUN|ack|grand|needpin")), qPrintable(heard.join('\n')));
+    QTest::qWait(300);
+    QVERIFY(!list->isRunning());
+    // The show's PIN on the same page lets GO go (the test above can fail).
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|2468"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|go"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|go|")));
+    QVERIFY2(!heardAn(heard, QStringLiteral("RUN|ack|go|needpin")), qPrintable(heard.join('\n')));
+    dropPage(ws);
+    list->stop(FunctionParent::master());
+}
+
+void WebAccess_Test::theShowPinDoesNotUnlockACrewPage()
+{
+    crewShow();
+    CrewCalls *crew = m_doc->crewCalls();
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    ws->sendTextMessage(crewPair(crew, crew->stations().first().id));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pairack|ok")));
+    // The show's PIN, given to the Run page on this socket and to the crew page: neither unlocks it.
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|2468"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|2468"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pin|")));
+    QVERIFY2(heardAn(heard, QStringLiteral("CREW|pin|bad")), qPrintable(heard.join('\n')));
+    QTest::qWait(400);
+    QCOMPARE(crewState(heard), QStringLiteral("CREW|state|{\"locked\":true}"));
+    // The crew PIN does (the test above can fail).
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    QTRY_VERIFY(crewState(heard).contains(QStringLiteral("Secret standby")));
+    dropPage(ws);
+}
+
+void WebAccess_Test::theCrewPinDoesNotUnlockTheRunPage()
+{
+    Chaser *list = runShow();
+    QVERIFY(m_doc->crewCalls()->setPin(QStringLiteral("4321")));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
+    m_doc->operateSettings()->setRemoteGo(true);
+    startWeb(false);
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|")));
+    QVERIFY2(heardAn(heard, QStringLiteral("RUN|pin|bad")), qPrintable(heard.join('\n')));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|go"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|go|needpin")));
+    QTest::qWait(300);
+    QVERIFY(!list->isRunning());
     dropPage(ws);
 }
 

@@ -143,7 +143,8 @@ from the Library lands in the tree right beside it.
     mix, includes, blocking, **Tracked in**, *Next cue receives*),
     **Timing** (fades, hold, sub-cues, **At timecode**, skip, **Fast**,
     **Spotter may resume**, **Burst limit**) and
-    **Notes** (the note, **Needs work**, venue focus, **Focus This
+    **Notes** (the note, **Needs work**, **Calls** — the cue's [crew
+    calls](show-control.md#crew-calls) and **Calls…** — venue focus, **Focus This
     Cue…**), the same here as in the Workbench
     ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)).
     The tab you pick stays picked as you click from cue to cue; a new cue
@@ -259,7 +260,7 @@ the tree and the Workbench follows it.
     **Edit** (number, name, text colour, layers, cue looks), **Tracking**
     (mode, base, mix, includes, blocking, **Tracked in** and **Next cue
     receives**), **Timing** (fades, hold, advance, timecode, skip, fast) and
-    **Notes** (the note, **Needs work**, venue focus, **Focus This Cue…**).
+    **Notes** (the note, **Needs work**, **Calls**, venue focus, **Focus This Cue…**).
     A tab with something to look at says so in its title: **Tracking · 3**
     is three layers carried in; **Timing ●** has a timecode; **Notes ●** has
     a note or a mark. The tab you were on is kept while the app is open, and
@@ -1918,7 +1919,11 @@ Nothing is stored; change a cue and open it again. The dialog's
   line with its kind: `Note: Call the follow spot`, `Layer Towers (done):
   Slow the fade`, the cue's own note among them, in the pane's order), and the **hits armed here** — the hits under that cue. The
   hits armed the whole time (the list's, the production's and the global
-  ones) are listed once under the list's name. A skipped cue, or a cue of a
+  ones) are listed once under the list's name. A cue's **crew calls** are
+  in its Notes cell (`Call House: standby House to half · GO House out`),
+  and the printed sheet ends with **Calls by station**: a table per crew
+  station with its calls in running order (see [Crew
+  calls](show-control.md#crew-calls)). A skipped cue, or a cue of a
   song left out tonight, is marked `SKIPPED`; tonight's running order
   (above) is the order of the rows.
 - **Tracking sheet** — a row per layer (the groups and fixtures it lights,

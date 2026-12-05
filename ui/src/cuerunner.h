@@ -117,6 +117,10 @@ public:
     QString timecodeText() const;
     QString modeText() const;
     QTreeWidget *cueTree() const { return m_tree; }
+    /** The Calls column's words for cue @p cueId (docs/design/CREW_CALLS.md):
+     *  its stations; on the NEXT cue (@p isNext) each with "✓" (standing by),
+     *  "no ack" or "no phone" */
+    QString callsText(quint32 cueId, bool isNext) const;
     /** The colour a line's text is drawn in now ("now", "next", "subnext",
      *  "upcoming0".. ): the cue's text colour made readable, else the
      *  theme's. For the tests. */

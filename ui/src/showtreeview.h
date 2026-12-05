@@ -1302,6 +1302,10 @@ private:
     /** Board Q402: "Spotter may resume" (ShowTree::Cue::spotterResume),
      *  shown on a cue that fires a Burst hazard. */
     QCheckBox *m_cueSpotterResume = nullptr;
+    /** Crew calls (docs/design/CREW_CALLS.md): the cue's calls in a line
+     *  and Calls… (CueCallsDialog). Notes tab. */
+    QWidget *m_cueCallsRow = nullptr;
+    class QLabel *m_cueCalls = nullptr;
     /** Board Q404 B: "Burst limit" (ShowTree::Cue::burstLimit) */
     QDoubleSpinBox *m_cueBurstLimit = nullptr;
     /** Hazard workflow H1: the spotters this cue needs (the union of the

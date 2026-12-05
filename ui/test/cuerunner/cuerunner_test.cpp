@@ -64,6 +64,7 @@
 #include "functionparent.h"
 #include "show.h"
 #include "cuelistfollow.h"
+#include "crewcalls.h"
 #include "groupmasterstrip.h"
 #include "groupmasters.h"
 #include "scene.h"
@@ -769,6 +770,111 @@ void CueRunner_Test::theHitStripShots()
         QApplication::processEvents();
         QVERIFY(runner.grab().save(QDir(dir).filePath(
             QString("runtab-hitstrip-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+    }
+    runner.stop();
+}
+
+void CueRunner_Test::theCallsColumnShowsWhoStoodBy()
+{
+    const QList<quint32> ids = show();
+    ShowTreeController *st = m_doc->showTree();
+    CueRunner runner(m_doc, CueRunner::Full);
+    QTreeWidget *tree = runner.cueTree();
+    const int calls = tree->columnCount() - 1;
+    QCOMPARE(tree->headerItem()->text(calls), QString("Calls"));
+    // No crew station: no column.
+    runner.refresh();
+    QVERIFY(tree->isColumnHidden(calls));
+
+    CrewCalls *crew = m_doc->crewCalls();
+    const quint32 house = crew->addStation("House");
+    const quint32 fly = crew->addStation("Fly rail");
+    QVERIFY(st->setCueCall(ids[1], house, "House to half", "House out"));
+    QVERIFY(st->setCueCall(ids[2], house, "House to full", QString()));
+    QVERIFY(st->setCueCall(ids[2], fly, "Main rag", "Rag out"));
+    runner.refresh();
+    QVERIFY(!tree->isColumnHidden(calls));
+    // Stopped: cue 1 is NEXT. Nobody's phone is there yet.
+    QCOMPARE(tree->topLevelItem(0)->text(0), QString("NEXT"));
+    QCOMPARE(tree->topLevelItem(0)->text(calls), QString("House — no phone"));
+    QCOMPARE(tree->topLevelItem(1)->text(calls), QString("House, Fly rail"));
+    QVERIFY(tree->topLevelItem(2)->text(calls).isEmpty());
+    // House's phone is there and has not stood by.
+    crew->setPhones({ house });
+    runner.refresh();
+    QCOMPARE(tree->topLevelItem(0)->text(calls), QString("House — no ack"));
+    // It stands by for cue 1 (the web page's Standing by).
+    crew->acknowledge(house, ids[1]);
+    runner.refresh();
+    QCOMPARE(tree->topLevelItem(0)->text(calls), QString("House ✓"));
+
+    // GO goes, whoever stood by: cue 2 is NEXT, House stood by for cue 1 only.
+    m_doc->setMode(Doc::Operate);
+    runner.go();
+    settle();
+    runner.refresh();
+    QVERIFY(runner.nowText().contains("One"));
+    // Cue 1 has gone: its ack went with it.
+    QCOMPARE(tree->topLevelItem(0)->text(calls), QString("House"));
+    QCOMPARE(tree->topLevelItem(1)->text(calls), QString("House — no ack, Fly rail — no phone"));
+    // House stands by for cue 2; GO, then Back: cue 2 is NEXT again and wants a fresh ack.
+    crew->acknowledge(house, ids[2]);
+    runner.refresh();
+    QCOMPARE(tree->topLevelItem(1)->text(calls), QString("House ✓, Fly rail — no phone"));
+    runner.go();
+    settle();
+    runner.refresh();
+    QVERIFY(tree->topLevelItem(1)->text(0).startsWith(QString("▶")));
+    runner.back();
+    settle();
+    runner.refresh();
+    QCOMPARE(tree->topLevelItem(1)->text(0), QString("NEXT"));
+    QCOMPARE(tree->topLevelItem(1)->text(calls), QString("House — no ack, Fly rail — no phone"));
+    // A removed station is shown nowhere.
+    QVERIFY(crew->removeStation(fly));
+    runner.refresh();
+    QCOMPARE(tree->topLevelItem(1)->text(calls), QString("House — no ack"));
+    runner.stop();
+}
+
+void CueRunner_Test::theCallsColumnShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    const QList<quint32> ids = show();
+    ShowTreeController *st = m_doc->showTree();
+    CrewCalls *crew = m_doc->crewCalls();
+    const quint32 house = crew->addStation("House");
+    const quint32 fly = crew->addStation("Fly rail");
+    const quint32 spot = crew->addStation("Spot 1");
+    QVERIFY(st->setCueCall(ids[1], house, "House to half", "House out"));
+    QVERIFY(st->setCueCall(ids[2], house, "House to full", "House full"));
+    QVERIFY(st->setCueCall(ids[2], fly, "Main rag", "Rag out"));
+    QVERIFY(st->setCueCall(ids[2], spot, "Pick up DSC", "Spot on"));
+    crew->setPhones({ house, fly });
+    CueRunner runner(m_doc, CueRunner::Full);
+    m_doc->setMode(Doc::Operate);
+    runner.go();
+    settle();
+    crew->acknowledge(house, ids[2]);
+    runner.refresh();
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        runner.resize(sz);
+        runner.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&runner));
+        runner.refresh();
+        QApplication::processEvents();
+        // The NEXT row's calls read whole, never elided (UX-36).
+        QTreeWidget *tree = runner.cueTree();
+        const int col = tree->columnCount() - 1;
+        QTreeWidgetItem *next = tree->topLevelItem(1);
+        QVERIFY2(tree->columnWidth(col) >= QFontMetrics(next->font(col)).horizontalAdvance(next->text(col)),
+                 qPrintable(QString("%1 px for %2").arg(tree->columnWidth(col)).arg(next->text(col))));
+        QVERIFY(runner.grab().save(QDir(dir).filePath(
+            QString("runtab-crewcalls-%1x%2.png").arg(sz.width()).arg(sz.height()))));
     }
     runner.stop();
 }

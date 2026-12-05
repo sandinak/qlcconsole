@@ -80,6 +80,11 @@ private slots:
      *  applied; Print All makes one sheet; a new QR is pending until
      *  applied; the PIN cannot be taken off while phones are on. */
     void thePhonePathIsOneTick();
+    /** Crew calls (docs/design/CREW_CALLS.md): Show Settings ▸ Crew names
+     *  the show's stations (Add, Rename, Remove, New QR), shows a station's
+     *  QR only once applied, starts web access with the first station,
+     *  says when the show has no PIN, and is read-only in Operate. */
+    void theCrewTabNamesStationsAndShowsTheirQrs();
 
 private:
     void send(quint32 universe, quint32 channel, uchar value);

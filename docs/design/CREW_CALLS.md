@@ -1,0 +1,142 @@
+# Crew calls on phones
+
+Status: **building** on `feat/053-crew-calls` (roadmap item *phone-crew-calls*,
+from board Q403). Builds on the spotter's phone
+([HAZARD_WORKFLOW.md](HAZARD_WORKFLOW.md) §3-§4, H2) and the Run tab
+([show-control.md](../features/show-control.md)).
+
+## 0. In one screen
+
+The stage manager calls more than hazards: the house curtain, the house
+lights, the follow spots, the fly rail. A **crew station** is a named role
+of the show ("House", "Fly rail", "Spot 1"). A cue may carry a **call** for
+a station: a **standby** text ("House to half") and a **GO** text ("House
+out"). The station's phone, paired by QR like a spotter's:
+
+- shows its next calls as the cues come up in the Run's order, the nearest
+  one as **STANDBY: House to half — cue 12**;
+- has a big **Standing by** button: the board operator sees the
+  acknowledgement on the Run tab beside the cue (*House ✓*);
+- shows **GO: House out — cue 12** when that cue fires.
+
+A missing acknowledgement **never blocks GO**: a call is not a hazard
+interlock. It is only visible (*House — no ack*, *House — no phone*).
+
+## 1. Model (engine)
+
+- `CrewCalls` (engine/src/crewcalls.{h,cpp}, `Doc::crewCalls()`), the show's
+  stations: `{id, name, token}` in the show's order, ids never reused, names
+  unique (any case), at most 24. A show id (16 hex digits) is made with the
+  first station, so a card of another show never pairs. Edited as a copy
+  (`CrewCalls::Plan`) by Show Settings ▸ Crew and applied on Apply / OK.
+- Live state, never saved: which stations have a phone answering now
+  (presence, set by the web page's beats, as the spotters' H4 presence), and
+  each station's acknowledgement (the cue it stood by for).
+- A call is the cue's: `ShowTree::Cue::calls`, a list of
+  `{station, standby, go}`, at most one per station. *This use's, like its
+  number*: a reusable cue's uses each have their own. Not on a Looks
+  section's hits. Edited with `ShowTreeController::setCueCall()` (an undo
+  step, like every cue edit).
+- `CrewCalls::upcoming(station, max)` walks the list GO plays
+  (`PadRun::playedList`, the Run tab's pick, else the main list) from its
+  standby step (else the step after the one on, else the first), in the
+  Run's order -- skipped cues left out -- and returns the calls for that
+  station. `CrewCalls::onNow(station)`: the call of the cue on now.
+- A call whose station was removed is kept (so an undo of the removal
+  brings it back whole) but shown nowhere.
+
+## 2. XML (older-build safe)
+
+Under `<Engine>`, only when the show has a station:
+
+```xml
+<CrewStations Next="3" Show="0f3a9c2e7b1d4a60">
+  <Station Id="1" Name="House" Token="<32 hex>"/>
+  <Station Id="2" Name="Fly rail" Token="<32 hex>"/>
+</CrewStations>
+```
+
+On a cue, a child element per call:
+
+```xml
+<Cue ID="12" Name="Preshow" ...>
+  <Call Station="1" Standby="House to half" Go="House out"/>
+  <Layer .../>
+</Cue>
+```
+
+An older build warns "Unknown engine tag" and skips `<CrewStations>`, and its
+cue reader skips any child it does not know: the show opens and plays as
+before, without calls. Saving there drops them (as every newer element).
+
+## 3. The phone page (`/crew`)
+
+One self-contained page like `/spotter`, text only through `textContent`.
+QR: `/crew?w=<show>&c=<id>&t=<token>`; the page keeps it for the tab and
+sends `QLC+CREW|pair|show|id|token`. There is no pick by name: only a QR
+pairs a phone to a station.
+
+| State | When | What it shows |
+|---|---|---|
+| SCAN | not paired (or the QR is not this show's now) | "Scan your station's QR" |
+| LOCKED | the crew PIN not given, or none set | the PIN box only; the console sends `{locked:true}` and nothing else (not the mode, not whether the card paired) |
+| NO CALL | nothing for this station at the next cue | the next calls coming, "cue 14: House to full" |
+| STANDBY | the next cue GO plays has a call for it | amber **STANDBY**, the text, the cue, **Standing by** |
+| STOOD BY | the same, acknowledged | the button says **STANDING BY ✓**; any cue taken (GO, Back, a jump), a stop or another next cue clears every ack, so a cue come round again wants a fresh one |
+| GO | the cue on now has a call, for 5 s after it fired | green **GO**, the GO text |
+| NO LINK | no word from the console for 1.5 s | red banner, the rest dimmed as *last known* |
+
+**The crew PIN** (his decision, 2026-12-04): the crew have their own PIN, set
+on the Crew tab (**Set Crew PIN…**, the General tab's pattern), saved hashed
+as `PinHash=` on `CrewStations`. `QLC+CREW|pin|…` (answered
+`CREW|pin|ok|bad|locked`; 5 wrong in a row, none taken for 30 s) unlocks
+that crew page alone: never `m_runUnlocked` (GO, stop, grand master,
+masters) or a spotter's page, and the show's PIN (`QLC+RUN|pin`) never
+unlocks a crew page. No crew PIN set: every crew page stays locked and the
+tab says *Set a crew PIN so phones can join*. A change locks every crew page
+again.
+
+Call words are cut at 200 characters (a phone's screen, not a script).
+
+Messages: `QLC+CREW|hello`, `pair|…`, `beat` (every 250 ms, answered
+`CREW|alive`), `ack|<cue id>`; replies `CREW|state|<json>`,
+`CREW|pairack|ok|bad`, `CREW|ackack|ok|needpin|nocall`, and `QLC+CREW|pin|…`
+for the crew PIN (below). An ack names the cue it stood by for, so an ack sent just as
+the standby moved never lands on the next cue.
+
+## 4. The console
+
+- **Show Settings ▸ Crew** (a tab of the dialog the spotters live in; no
+  menu item, no top-level tab): the stations list (*Name — phone:
+  connected / no phone*), Add / Rename / Remove / New QR, the selected
+  station's QR and the address it opens, **Set Crew PIN…** / **Remove Crew
+  PIN**, and status lines (web access, crew PIN, show network). **Start web access**
+  when it is off. Read-only in Operate (the QRs still show).
+- **The cue page** (Show Tree): a **Calls** row, *House, Fly rail* or
+  *none*, and **Calls…**: a table of station, standby text, GO text.
+- **The Run tab**: a **Calls** column (shown when the show has stations).
+  Each cue lists its stations; on the NEXT cue each says *✓* (standing by),
+  *no ack* or *no phone*; an ack lasts only while its cue is NEXT.
+- **The cue sheet**: each cue's calls in its Notes cell
+  (`Call House: standby House to half · GO House out`), and on paper a
+  **Calls by station** table per station, in running order.
+
+## 5. What it reuses from H2
+
+| H2 (spotters) | Crew calls |
+|---|---|
+| per-show people with id + token, show id | per-show stations, the same shape (own list) |
+| QR with show id + id + token, `pair` | the same, `c=` for the station |
+| the show's PIN via `QLC+RUN|pin` | not reused: the crew's own PIN, `QLC+CREW|pin` |
+| beats every `kSpotterBeatMs`, presence `PresenceMs` | the same numbers, the same rule |
+| `ShowWebAccess::phoneBaseUrl()`, show-network checks | the same address and warnings |
+| `QrEncoder` | the same |
+
+Not reused: the hold, the lease, ARM and KILL. A call fires nothing.
+
+## 6. Left for later
+
+- Print a sheet of the stations' QR cards (the spotters' Print All).
+- A station hearing a call from a cue list other than the one GO plays.
+- Renewing the stations' tokens on Save As (a crew card of a copy shows the
+  copy's calls; it can fire nothing).

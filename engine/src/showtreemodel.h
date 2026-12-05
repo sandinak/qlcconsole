@@ -286,6 +286,22 @@ namespace ShowTree
         void setLook(const Look &look);
     };
 
+    /** A crew call on a cue (docs/design/CREW_CALLS.md): the words a crew
+     *  station's phone shows when the cue is next (standby) and when it
+     *  fires (GO). Never fires anything: a missing acknowledgement never
+     *  holds GO. Saved as a <Call Station= Standby= Go=/> child of the
+     *  cue, which an older build skips. */
+    struct QLC_ENGINE_EXPORT CrewCall
+    {
+        quint32 station = 0xFFFFFFFF;   //!< CrewCalls::Station::id
+        QString standby;                //!< "House to half"
+        QString go;                     //!< "House out"
+        /** The longest standby or GO words kept (longer is cut) */
+        static constexpr int kMaxWords = 200;
+        bool operator==(const CrewCall &o) const
+        { return station == o.station && standby == o.standby && go == o.go; }
+    };
+
     struct QLC_ENGINE_EXPORT Cue
     {
         quint32 id = 0xFFFFFFFF;
@@ -425,6 +441,9 @@ namespace ShowTree
          *  its number. Saved as Blocking=, which an older build ignores
          *  (there every cue is Default). Hits have none. */
         quint32 blocking = 0xFFFFFFFF;
+        /** Crew calls (docs/design/CREW_CALLS.md): at most one per station,
+         *  in the order given. This use's, like its number. Not on hits. */
+        QList<CrewCall> calls;
 
         const Look *look(const QString &key) const;
         void setLook(const Look &look);

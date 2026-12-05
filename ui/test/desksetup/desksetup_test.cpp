@@ -60,6 +60,8 @@
 #include "outputrulekeeper.h"
 #include "showsettingsdialog.h"
 #include "hazardsettingspage.h"
+#include "crewsettingspage.h"
+#include "crewcalls.h"
 #include "showwebaccess.h"
 #include <QPrinter>
 #include <QPainter>
@@ -881,6 +883,102 @@ void DeskSetup_Test::deskSetUpKeepsOnlyThisComputersKeys()
         }
         w->close();
     }
+}
+
+void DeskSetup_Test::theCrewTabNamesStationsAndShowsTheirQrs()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowWebAccess::setTestNetworks(QStringList(), QStringList());
+    });
+    ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20"), QStringLiteral("172.18.2.10") },
+                                   { QStringLiteral("172.18.2.0/24") });
+    ShowWebAccess *web = m_doc->webAccess();
+    CrewCalls *crew = m_doc->crewCalls();
+    QVERIFY(!web->isEnabled());
+
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Crew);
+    dlg.resize(1000, 640);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    QCOMPARE(dlg.tabs()->tabText(dlg.tabs()->currentIndex()), QStringLiteral("Crew"));
+    QCOMPARE(dlg.property("helpTopic").toString(), QStringLiteral("show-control.md#crew-calls"));
+    CrewSettingsPage *page = dlg.crewPage();
+    QVERIFY(page != nullptr);
+    // No crew PIN: said in words, on the page, whatever the show's PIN.
+    QVERIFY2(page->statusLabel()->text().contains(QStringLiteral("Set a crew PIN so phones can join")),
+             qPrintable(page->statusLabel()->text()));
+    QCOMPARE(page->setPinButton()->text(), QStringLiteral("Set Crew PIN…"));
+    QVERIFY(!page->removePinButton()->isVisible());
+    // Set Crew PIN… asks twice (4-8 digits), as the show's Set PIN… does.
+    ShowSettingsDialog::testAnswers() << QStringLiteral("4321") << QStringLiteral("4321");
+    page->setPinButton()->click();
+    QVERIFY2(page->statusLabel()->text().contains(QStringLiteral("Crew PIN: set")), qPrintable(page->statusLabel()->text()));
+    QCOMPARE(page->setPinButton()->text(), QStringLiteral("Change Crew PIN…"));
+    QVERIFY(!m_doc->operateSettings()->hasPin());              // never the show's PIN
+    QVERIFY(page->startWebButton()->isVisible());
+
+    QVERIFY(page->addStation(QStringLiteral("House")));
+    QVERIFY(page->addStation(QStringLiteral("Fly rail")));
+    QVERIFY(!page->addStation(QStringLiteral("house")));          // a name once, any case
+    QVERIFY(page->messageLine()->text().contains(QStringLiteral("already")));
+    QCOMPARE(page->stationList()->count(), 2);
+    QVERIFY(page->stationList()->item(0)->text().startsWith(QStringLiteral("House")));
+    // Not in the show yet: no QR, and the page says why.
+    page->stationList()->setCurrentRow(0);
+    QVERIFY(page->qrLabel()->pixmap().isNull());
+    QVERIFY2(page->qrCaption()->text().contains(QStringLiteral("Apply")), qPrintable(page->qrCaption()->text()));
+    QVERIFY(crew->isEmpty());
+
+    QPushButton *apply = dlg.findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
+    apply->click();
+    QCOMPARE(crew->stations().count(), 2);
+    QVERIFY(crew->checkPin(QStringLiteral("4321")));
+    QVERIFY(!m_doc->operateSettings()->hasPin());
+    // The first station started web access, the show network only.
+    QVERIFY(web->isEnabled() && web->network());
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkOnly);
+    page->stationList()->setCurrentRow(0);
+    QVERIFY(!page->qrLabel()->pixmap().isNull());
+    const quint32 house = crew->stations().first().id;
+    const QString link = page->stationLink(house);
+    QVERIFY2(link.startsWith(QStringLiteral("http://172.18.2.10:")), qPrintable(link));
+    QVERIFY(link.contains(QStringLiteral("/crew?w=")) && link.contains(QStringLiteral("&c=%1&t=").arg(house)));
+    QVERIFY(page->qrCaption()->text().contains(QStringLiteral("House")));
+    QVERIFY(page->stationList()->item(0)->text().contains(QStringLiteral("phone: none")));
+    crew->setPhones({ house });
+    QTRY_VERIFY(page->stationList()->item(0)->text().contains(QStringLiteral("phone: connected")));
+
+    // Rename keeps the station (its id, its QR); New QR changes the card.
+    const QString token = crew->plan().stations.first().token;
+    QVERIFY(page->renameStation(house, QStringLiteral("House lights")));
+    QVERIFY(page->reissue(house));
+    apply->click();
+    QCOMPARE(crew->stationName(house), QStringLiteral("House lights"));
+    QVERIFY(crew->plan().stations.first().token != token);
+
+    if (const QByteArray env = qgetenv("QLC_SHOT_DIR"); !env.isEmpty())
+    {
+        const QDir out(QString::fromLocal8Bit(env));
+        QDir().mkpath(out.absolutePath());
+        page->stationList()->setCurrentRow(0);
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            dlg.resize(sz.width() - 24, sz.height() - 100);
+            QCoreApplication::processEvents();
+            QVERIFY(dlg.grab().save(out.absoluteFilePath(
+                QString("show-settings-crew-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+        }
+    }
+    dlg.close();
+
+    // Running the show: the tab reads, nothing changes.
+    m_doc->setMode(Doc::Operate);
+    ShowSettingsDialog ro(m_doc, nullptr, ShowSettingsDialog::Crew);
+    QCOMPARE(ro.tabs()->tabText(ro.tabs()->currentIndex()), QStringLiteral("Crew"));
+    QVERIFY(!ro.crewPage()->addStation(QStringLiteral("Spot 1")));
+    m_doc->setMode(Doc::Design);
 }
 
 void DeskSetup_Test::thePhonePathIsOneTick()

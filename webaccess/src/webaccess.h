@@ -26,6 +26,7 @@
 
 class WebAccessRun;
 class WebAccessSpotter;
+class WebAccessCrew;
 class WebAccessFocus;
 
 class VCAudioTriggers;
@@ -116,6 +117,8 @@ protected slots:
     void slotFocusState(const QByteArray &json);
     /** A spotter's phone page's state changed: to that page (board Q403 A). */
     void slotSpotterState(const void *client, const QByteArray &json);
+    /** A crew station's phone page's state changed (docs/design/CREW_CALLS.md). */
+    void slotCrewState(const void *client, const QByteArray &json);
 
 protected:
     /** QLC+RUN|hello, pin|<PIN>, go, back, stop, subgo, subback from the
@@ -134,10 +137,15 @@ protected:
      *  (QLC+RUN|pin). Answered SPOT|state|{json} and
      *  SPOT|ack|hold|ok|elsewhere|release|needpin|nospotter. */
     void handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user, const QStringList &cmdList);
+    /** QLC+CREW|hello, pair|show|id|token, beat, ack|<cue id> from a crew
+     *  station's phone (/crew); answers CREW|pairack|ok|bad, CREW|alive,
+     *  CREW|ackack|ok|needpin|nocall|nostation. */
+    void handleCrewCommand(QHttpConnection *conn, WebAccessUser *user, const QStringList &cmdList);
 
     WebAccessRun *m_run = nullptr;
     WebAccessFocus *m_focus = nullptr;
     WebAccessSpotter *m_spotter = nullptr;
+    WebAccessCrew *m_crew = nullptr;
     QSet<QHttpConnection *> m_focusClients;  ///< focus pages that said hello
     QSet<QHttpConnection *> m_runClients;    ///< connections that said hello
     QSet<QHttpConnection *> m_runUnlocked;   ///< ... and gave the show's PIN
