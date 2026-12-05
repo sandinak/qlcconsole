@@ -622,13 +622,15 @@ the cells), subject height above the surface under each zone, coverage at
 subject height, the plan under an area aim's Position row, MOV-13.
 docs/design/AREA_COVER.md. Changes the DMX of existing area aims
 (CHANGELOG ▸ Changed). Leftovers:
-- The Look Editor and the formation editor show no area plan yet (the Show
-  Tree layer page and its pop-out do).
-- Coverage reads the zoom from the scene's own values or the fixture's
-  current ones, not a Zoom look on another layer of the cue.
+- Coverage reads the zoom from the scene's own values and its Zoom looks
+  (feat/053-area-cover-leftovers), or the fixture's current ones, not a
+  Zoom look on another layer of the cue.
 - Coverage counts a low beam passing through subject height as lighting
   everyone in its path: no shadowing by the people in front.
-- No "point at the centre" option: add one only if a show needs it.
+- Done (feat/053-area-cover-leftovers, 2026-12-04): the area plan in the
+  Look Editor (the Aim page's cover plan, the PanTilt page's areas) and
+  the formation editor's preview; **Point at the centre** on an Aim look
+  at an area.
 
 ## The follow spot's feel: smooth, even, Top Speed, fine stick, speed step (fix/042-followspot-feel, 2026-11-06) -- built
 

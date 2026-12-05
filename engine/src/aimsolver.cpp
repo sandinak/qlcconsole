@@ -830,8 +830,9 @@ static QList<AimSolver::SceneAim> collectAims(Doc *doc, const Scene *scene, bool
         const QList<GroupHead> written = AimSolver::aimMembers(doc, scene->writtenFixtures(pid));
         // A line gives each head its own point on it.
         const QHash<GroupHead, QVector3D> onLine = AimSolver::lineMemberPoints(doc, pal, tgt, heads);
-        // An area gives each head its own zone of it.
-        const QHash<GroupHead, QVector3D> onArea = AreaCover::memberPoints(doc, tgt, heads);
+        // An area gives each head its own zone of it (or its centre).
+        const QHash<GroupHead, QVector3D> onArea =
+                AreaCover::memberPoints(doc, tgt, heads, AreaCover::pointsAtCentre(pal));
         foreach (const GroupHead &m, written)
         {
             const quint32 fid = m.fxi;
@@ -934,7 +935,8 @@ static void forEachBlockedDimmed(Doc *doc, const Scene *scene, F blocked)
         // Both empty, without a single allocation, unless the target is a
         // line (lineMemberPoints) or an area (AreaCover's kept zones).
         const QHash<GroupHead, QVector3D> onLine = AimSolver::lineMemberPoints(doc, pal, tgt, sc.heads);
-        const QHash<GroupHead, QVector3D> onArea = AreaCover::memberPoints(doc, tgt, sc.heads);
+        const QHash<GroupHead, QVector3D> onArea = AreaCover::memberPoints(
+                doc, tgt, sc.heads, AreaCover::covers(tgt) && AreaCover::pointsAtCentre(pal));
         for (const GroupHead &m : sc.written)
         {
             AimSolver::Frame frame;

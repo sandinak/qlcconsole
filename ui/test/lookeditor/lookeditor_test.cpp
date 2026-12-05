@@ -3489,6 +3489,167 @@ void LookEditor_Test::aStoredPositionLandsWhereItAims()
     QVERIFY(!plan->isVisible());
 }
 
+namespace
+{
+StageTarget *areaTarget(Doc *doc, const QString &name, const QVector3D &centre, const QSizeF &size)
+{
+    StageTarget *t = doc->monitorProperties()->addStageTarget();
+    t->setName(name);
+    t->setKind(StageTarget::Kind::Area);
+    t->setPosition(centre);
+    t->setFootprint(size);
+    return t;
+}
+}
+
+void LookEditor_Test::anAreaAimShowsItsCoverOnTheAimPage()
+{
+    Doc doc(this);
+    QList<Fixture *> lights;
+    for (int i = 0; i < 3; ++i)
+    {
+        lights << landingSpot(&doc, QString("Front %1").arg(i + 1), QVector3D(1.0f + 2.0f * i, 9.0f, 5.0f), false, false);
+        lights << landingSpot(&doc, QString("Back %1").arg(i + 1), QVector3D(1.0f + 2.0f * i, 1.0f, 6.0f), false, false);
+    }
+    for (Fixture *f : lights)
+        QVERIFY(f != nullptr);
+    StageTarget *chorus = areaTarget(&doc, "Chorus", QVector3D(3, 4.5f, 0), QSizeF(6, 3));
+    StageTarget *mark = pointTarget(&doc, "Mark", QVector3D(3, 4.5f, 0));
+    QLCPalette *look = new QLCPalette(QLCPalette::Aim, &doc);
+    look->setName("Cover the chorus");
+    look->setStageTargetId(chorus->id());
+    QVERIFY(doc.addPalette(look));
+
+    LookEditor ed(&doc);
+    ed.resize(800, 500);
+    ed.show();
+    ed.setPalette(look->id());
+    QApplication::processEvents();
+    QCheckBox *centre = ed.findChild<QCheckBox *>("aimAreaCentre");
+    QLabel *cover = ed.findChild<QLabel *>("lookAimCover");
+    LinePlanView *plan = ed.findChild<LinePlanView *>("lookAimPlan");
+    QVERIFY(centre != nullptr && cover != nullptr && plan != nullptr);
+
+    // No lights in context: no blank plan, a line saying how to get one.
+    QVERIFY2(ed.m_areaBox->isVisible(), "an area aim shows nothing of its area");
+    QVERIFY(centre->isVisible() && !centre->isChecked());
+    QVERIFY(!plan->isVisible());
+    QVERIFY2(cover->text().contains("Open this look from a scene") && cover->text().contains("Chorus"),
+             qPrintable(cover->text()));
+
+    // With the six lights in context: the plan of the cover and its line.
+    Scene scene(&doc);
+    for (Fixture *f : lights)
+        scene.addFixture(f->id());
+    ed.setContextScene(&scene);
+    QApplication::processEvents();
+    QVERIFY(plan->isVisible());
+    QVERIFY(plan->isArea());
+    QCOMPARE(plan->coverage().zones.size(), 6);
+    QCOMPARE(plan->beams().size(), 6);
+    QVERIFY(!plan->coverage().centre);
+    QCOMPARE(cover->text(), plan->caption());
+    QVERIFY2(cover->text().startsWith("Covers"), qPrintable(cover->text()));
+    plan->resize(500, 300);
+    QVERIFY(!plan->grab().isNull());
+
+    // Point at the centre: the look's, and every beam goes to the centre.
+    doc.resetModified();
+    centre->setChecked(true);
+    QVERIFY(AreaCover::pointsAtCentre(look));
+    QVERIFY(doc.isModified());
+    QVERIFY(plan->coverage().centre);
+    const QPointF middle(3.0, 4.5);
+    for (const LinePlanView::Beam &b : plan->beams())
+        QVERIFY2(QLineF(b.to, middle).length() < 1e-3,
+                 qPrintable(QString("%1 aims at %2,%3").arg(b.name).arg(b.to.x()).arg(b.to.y())));
+    QVERIFY2(cover->text().contains("every light at its centre"), qPrintable(cover->text()));
+    QVERIFY(!plan->grab().isNull());
+    // Re-opened, the box shows what the look has; unticked, the zones are back.
+    ed.setPalette(look->id());
+    QVERIFY(centre->isChecked());
+    centre->setChecked(false);
+    QVERIFY(!look->effectParamValues().contains(AreaCover::centreParam()));
+    QVERIFY(!plan->coverage().centre);
+
+    // A point target: no area, nothing of it shown.
+    ed.m_aimTargetCombo->setCurrentIndex(ed.m_aimTargetCombo->findData(mark->id()));
+    QCOMPARE(look->stageTargetId(), mark->id());
+    QVERIFY(!ed.m_areaBox->isVisible());
+    // An area made a point (no size) in the Studio: the box goes with it.
+    ed.m_aimTargetCombo->setCurrentIndex(ed.m_aimTargetCombo->findData(chorus->id()));
+    QVERIFY(ed.m_areaBox->isVisible());
+    chorus->setFootprint(QSizeF());
+    doc.monitorProperties()->notifyStageTargetsChanged();
+    QVERIFY(!ed.m_areaBox->isVisible());
+    ed.setContextScene(nullptr);
+}
+
+void LookEditor_Test::theLookAndFormationPlansDrawTheAreas()
+{
+    Doc doc(this);
+    StageTarget *edge = formationLine(&doc);
+    areaTarget(&doc, "Chorus", QVector3D(0, 1, 0), QSizeF(4, 1.5));
+    areaTarget(&doc, "Solo spot", QVector3D(2, 0.5f, 0), QSizeF());      // no size: a point
+    pointTarget(&doc, "Mark", QVector3D(-2, 0.5f, 0));
+    Fixture *a1 = formationSpot(&doc, "A1", -3), *a2 = formationSpot(&doc, "A2", 3);
+    FixtureGroup *ga = formationGroup(&doc, "A", { a1, a2 });
+
+    // The formation editor's plan: the line, its lights, and the Chorus.
+    const quint32 fid = doc.paletteOps()->create(QLCPalette::Formation, QString(), "Spread");
+    LookEditor ed(&doc);
+    ed.resize(800, 700);
+    ed.show();
+    ed.setPalette(fid);
+    QApplication::processEvents();
+    FormationEditor *fe = ed.formationEditor();
+    FormationEditor::Pick pick;
+    pick.line = edge->id();
+    pick.groups << ga->id();
+    fe->setPick(pick);
+    QVERIFY(fe->plan()->showsAreaPlan());
+    QCOMPARE(fe->plan()->beams().count(), 2);
+    QCOMPARE(fe->plan()->areaPlan().count(), 1);
+    QCOMPARE(fe->plan()->areaPlan().first().second, QString("Chorus"));
+    QCOMPARE(fe->plan()->areaPlan().first().first.size(), QSizeF(4, 1.5));
+    fe->plan()->resize(600, 300);
+    QVERIFY(!fe->plan()->grab().isNull());
+    QCOMPARE(fe->plan()->areasDrawn(), 1);
+    // Its pop-out draws them too.
+    fe->openPlanWindow();
+    QVERIFY(fe->planWindow() != nullptr);
+    QVERIFY(fe->planWindow()->plan()->showsAreaPlan());
+    QCOMPARE(fe->planWindow()->plan()->areaPlan().count(), 1);
+    fe->planWindow()->close();
+
+    // The PanTilt page's: a stored position, the Chorus drawn as itself.
+    const quint32 pid = doc.paletteOps()->create(QLCPalette::PanTilt, QString(), "Front", QVariantList(),
+                                                 [](QLCPalette *p) { p->setValue(270, 200); });
+    Scene scene(&doc);
+    scene.addFixture(a1->id());
+    scene.addFixture(a2->id());
+    ed.setContextScene(&scene);
+    ed.setPalette(pid);
+    QApplication::processEvents();
+    LinePlanView *pt = ed.findChild<LinePlanView *>("lookPanTiltPlan");
+    QVERIFY(pt != nullptr && pt->isVisible());
+    QVERIFY(pt->showsAreaPlan());
+    QCOMPARE(pt->areaPlan().count(), 1);
+    QCOMPARE(pt->areaPlan().first().second, QString("Chorus"));
+    QVERIFY(!pt->grab().isNull());
+    ed.setContextScene(nullptr);
+
+    // A plan that isn't asked (the Show Tree's) draws no areas, as before.
+    LinePlanView plain(&doc);
+    QVERIFY(!plain.showsAreaPlan());
+    plain.setPositions(QList<QList<quint32>>() << (QList<quint32>() << a1->id() << a2->id()),
+                       QList<const QLCPalette *>() << doc.palette(pid));
+    QVERIFY(plain.areaPlan().isEmpty());
+    plain.resize(600, 300);
+    QVERIFY(!plain.grab().isNull());
+    QCOMPARE(plain.areasDrawn(), 0);
+}
+
 /* "person height needs to be in feet/inches as set in settings": a length
    shows in the unit Settings -> Units picks and takes a length typed in any
    unit, kept as the caller keeps it (an effect's cm, a target's metres). */

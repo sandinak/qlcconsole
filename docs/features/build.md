@@ -854,7 +854,7 @@ The editor shown depends on the selected look's palette type:
 | **Color** | A color-wheel picker, a grid of **stage-colour swatches** (below), and six numbered sliders (1 R · 2 G · 3 B · 4 White · 5 Amber · 6 UV — matching a physical-fader numbering convention). Amber/UV only appear if your target fixtures actually have those emitters. Fixtures with a colour wheel or a colour ring add a **Wheel / ring** list: *Nearest to the colour* (each wheel and ring takes its slot nearest the colour), or a slot by name — a ring's chase, which no colour can pick. See [Colour rings](show-tree.md#colour-rings). |
 | **Dimmer** | A gradient bar marked with the fixture's actual intensity capability regions (e.g. strobe bands), with a live capability-name readout. |
 | **Pan/Tilt** | An XY pad plus Home/Down/Front/Left/Right preset buttons — the same raw pan/tilt pair applied to every target, regardless of where it's physically rigged. |
-| **Aim** | A combo box listing your **Stage Targets** instead of raw angles — each fixture's actual pan/tilt is computed from its rig position, so fixtures in different spots converge on the same point. Needs fixtures placed in Lighting Studio first. See [Stage Targets](stage-targets.md). |
+| **Aim** | A combo box listing your **Stage Targets** instead of raw angles — each fixture's actual pan/tilt is computed from its rig position, so fixtures in different spots converge on the same point. Needs fixtures placed in Lighting Studio first. On an **Area**, the page shows how the lights cover it (a plan and *Covers 82% of Chorus*) and a **Point at the centre** tick. See [Stage Targets](stage-targets.md) and [Area targets](stage-targets.md#area-targets). |
 | **Beam** | Focus / Frost / Iris sliders. |
 | **Gobo / Shutter** | A slider plus a picker of the target fixture's actual named capabilities, with thumbnail previews. |
 | **Strobe** | A single rate slider (0–100%). |
@@ -906,6 +906,7 @@ every line target, stacked with whatever Aim palette a layer uses (see
   plan view show where each light lands, each group in its own colour and
   crossed lights as crossing lines (see
   [Reading the strip and the plan](stage-targets.md#reading-the-strip-and-the-plan)).
+  The show's areas are drawn under it, outlined and named.
 - **What it starts on.** Until you pick, it shows the show's first line
   target and the groups the show most often aims at it, and says so above
   the strip: *"Showing AT-W-ALL (aimed at Line 1 in cue 1.1.1 Verse)."*.

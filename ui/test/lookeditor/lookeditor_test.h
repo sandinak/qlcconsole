@@ -167,6 +167,15 @@ private slots:
      *  off stage, into the air); the PanTilt page draws it with lights in
      *  context. */
     void aStoredPositionLandsWhereItAims();
+    /** An Aim look at an area shows, on the Aim page, the plan of how the
+     *  lights in context cover it and the cover line; without lights it
+     *  says how to get them. Point at the centre is the look's, and the
+     *  plan follows it. A point target hides it all. */
+    void anAreaAimShowsItsCoverOnTheAimPage();
+    /** The PanTilt page's and the formation editor's plans draw the show's
+     *  areas (a sized Area target, not a point or a size-less one), each
+     *  outlined and named; the Show Tree's plan does not unless asked. */
+    void theLookAndFormationPlansDrawTheAreas();
 };
 
 #endif

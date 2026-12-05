@@ -67,6 +67,13 @@ private slots:
     void areaAimsAtSubjectHeightAboveTheRiser();
     void areaCoverageFollowsBeamWidth();
     void areaOfNoSizeIsAPoint();
+    /** Point at the centre (an Aim look's option): every light aims at the
+     *  area's centre at subject height -- in its DMX, the scene's aims and
+     *  the coverage -- and unticked each covers its own zone again. */
+    void areaCanPointAtItsCentre();
+    /** Coverage reads the zoom a Zoom look in the scene gives, not only
+     *  the scene's own values (the look over a value, as the scene plays). */
+    void areaCoverageReadsTheScenesZoomLook();
     void areaGivesEachArmItsOwnZone();
     void areaCoversHisChorus();
     void areaCoverNeedsHeadAndDeck();

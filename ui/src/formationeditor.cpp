@@ -131,6 +131,8 @@ FormationEditor::FormationEditor(Doc *doc, QWidget *parent)
     m_strip = new LineSpreadPreview(m_doc, this);
     col->addWidget(m_strip);
     m_plan = new LinePlanView(m_doc, this);
+    // The show's areas under the line, for where the formation falls on them.
+    m_plan->setAreaPlan(true);
     col->addWidget(m_plan, 1);
 
     connect(m_spreadSet, &QCheckBox::toggled, this, &FormationEditor::slotSettingChanged);
@@ -178,7 +180,10 @@ LinePlanWindow *FormationEditor::planWindow() const
 void FormationEditor::openPlanWindow()
 {
     if (m_planWindow == nullptr)
+    {
         m_planWindow = new LinePlanWindow(m_doc, this);
+        m_planWindow->plan()->setAreaPlan(true);
+    }
     m_planWindow->show();
     m_planWindow->raise();
     m_planWindow->activateWindow();
