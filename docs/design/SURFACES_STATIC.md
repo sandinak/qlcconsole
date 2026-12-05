@@ -14,7 +14,7 @@ the help, [control-surfaces.md](../features/control-surfaces.md) (*This
 computer's desk*, *Surface types*, *What a control can do*, *A board is set
 up when you plug it in*). Code read on `origin/main` `b98293e77`.
 Its sibling for the show's own controls is
-[CONTROL_MAP_PLACES.md](CONTROL_MAP_PLACES.md).
+`CONTROL_MAP_PLACES.md` (on docs/053-ctlmap-surfaces-design).
 
 ## Decisions (2026-12-04)
 
