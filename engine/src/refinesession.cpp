@@ -103,14 +103,17 @@ RefineSession::RefineSession(Doc *doc, QObject *parent)
             if (!m_active)
                 return;
             m_levelCache.clear();
+            m_colourCache.valid = false;
             if (mode == Doc::Design && !m_sceneMode)
             {
                 m_kept.clear();
                 m_doc->showTree()->previewCue(m_cue);
             }
-            // Into Operate on a cue that is not running: blind (Q130), said.
+            /* Into Operate on a cue that is not running: blind (Q130), said
+               -- unless a walk follows the cue its list runs (PadRun says
+               that, or why it waits). */
             m_wasRunning = cueIsRunning();
-            if (!m_wasRunning)
+            if (!m_wasRunning && (!m_walking || listRunningCue() == kInvalid))
                 warn(tr("In Operate only the cue running is focused: cue %1 is not running, "
                         "so nothing is sent.").arg(cueNumber()));
             rebuildWrites();
@@ -155,6 +158,7 @@ bool RefineSession::start(quint32 cueId, quint32 layerId, QString *why)
     }
     if (m_active)
         stop();
+    hookTree();
     m_sceneMode = false;
     m_cue = cueId;
     m_wasRunning = true;
@@ -176,6 +180,7 @@ bool RefineSession::start(quint32 cueId, quint32 layerId, QString *why)
     m_active = true;
     m_kept.clear();
     m_levelCache.clear();
+    m_colourCache.valid = false;
     /* In Design, the cue up as the Show Tree previews it: a kept edit is
        seen at once. In Operate the show is running and stays as it is. */
     if (m_doc->mode() != Doc::Operate && st->previewedCue() != cueId)
@@ -219,6 +224,7 @@ void RefineSession::stop()
     m_sharedUsers.clear();
     m_kept.clear();
     m_levelCache.clear();
+    m_colourCache.valid = false;
     m_layerIndex = -1;
     m_cue = kInvalid;
     m_sceneMode = false;
@@ -350,6 +356,7 @@ void RefineSession::setLayerIndex(int index)
     m_layerIndex = ((index % n) + n) % n;
     m_groupIndex = m_fixtureIndex = 0;
     m_levelCache.clear();
+    m_colourCache.valid = false;
     // A new layer starts as a whole: the layer is what a trigger steps to.
     m_scope = LayerScope;
     rebuildWrites();
@@ -1484,6 +1491,7 @@ bool RefineSession::keep(QString *why)
     m_edits.clear();
     m_editOrder.clear();
     m_levelCache.clear();
+    m_colourCache.valid = false;
     if (wasTracked && !toSource)
     {
         // Its own here now: step on from that layer.
@@ -1686,8 +1694,16 @@ bool RefineSession::clearException()
 
 bool RefineSession::undo()
 {
+    // Walking (PadRun): a step that is not the walk's to take back is refused, and said.
+    QString notOurs;
+    if (m_undoGuard && !m_undoGuard(&notOurs))
+    {
+        warn(notOurs);
+        return false;
+    }
     const bool done = m_sceneMode ? (m_doc->paletteOps() != nullptr && m_doc->paletteOps()->undo())
                                   : m_doc->showTree()->undo();
+    m_colourCache.valid = false;
     rebuildWrites();
     emit changed();
     confirm(done ? tr("Undone.") : tr("Nothing to undo."));
@@ -1716,6 +1732,58 @@ QString RefineSession::layerName(quint32 layerId) const
     return l->name.isEmpty() ? targetName(l->target) : l->name;
 }
 
+QString RefineSession::layerColour(quint32 layerId) const
+{
+    ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    if (m_sceneMode || st == nullptr)
+        return QString();
+    // As the cue plays it: its own colour, or one its cue gives it or carries in.
+    if (!m_colourCache.valid || m_colourCache.cue != m_cue || m_colourCache.layer != layerId
+        || m_colourCache.undoStamp != st->undoStamp() || m_colourCache.redoStamp != st->redoStamp())
+    {
+        QList<quint32> palettes;
+        const ShowTree::Layer *l = layer(layerId);
+        ShowTree::ResolvedCue rc;
+        if (l != nullptr && st->resolvedCue(m_cue, &rc))
+            if (const ShowTree::ResolvedLayer *rl = rc.layer(l->target))
+            {
+                const auto it = rl->values.constFind(ShowTree::KeyColour);
+                if (it != rl->values.constEnd() && !it.value().look.none)
+                    palettes = it.value().look.palettes;
+            }
+        m_colourCache.cue = m_cue;
+        m_colourCache.layer = layerId;
+        m_colourCache.undoStamp = st->undoStamp();
+        m_colourCache.redoStamp = st->redoStamp();
+        m_colourCache.valid = true;
+        m_colourCache.palettes = palettes;
+    }
+    // The names now: a palette renamed (or gone) since is read as it is.
+    QStringList names;
+    for (quint32 pid : m_colourCache.palettes)
+        if (const QLCPalette *p = m_doc->palette(pid))
+            if (!p->name().trimmed().isEmpty())
+                names << p->name().trimmed();
+    // Colour 1, 2, 3 in order: two named, more counted.
+    if (names.size() == 1)
+        return names.first();
+    if (names.size() == 2)
+        return tr("%1 and %2").arg(names.at(0), names.at(1));
+    if (names.size() > 2)
+        return tr("%1 and %2 more").arg(names.first()).arg(names.size() - 1);
+    return QString();
+}
+
+void RefineSession::hookTree()
+{
+    ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    if (m_treeHooked || st == nullptr)
+        return;
+    m_treeHooked = true;
+    // An edit that moves no undo stamp (a batch let go, a web rebuild): read again.
+    connect(st, &ShowTreeController::changed, this, [this]() { m_colourCache.valid = false; });
+}
+
 QString RefineSession::wherePhrase(ControllerScheme::VoiceDetail detail) const
 {
     if (!m_active)
@@ -1735,7 +1803,13 @@ QString RefineSession::wherePhrase(ControllerScheme::VoiceDetail detail) const
                                       : tr("%1, tracked from %2. Keeps go into this cue.").arg(name, from);
             }
             if (m_walking)
+            {
+                // "Layer 2 of 4: Movers, Blue." -- the colour it plays, when it has one.
+                const QString colour = layerColour(currentLayer());
+                if (!colour.isEmpty())
+                    return tr("Layer %1 of %2: %3, %4.").arg(m_layerIndex + 1).arg(m_layers.size()).arg(name, colour);
                 return tr("Layer %1 of %2: %3.").arg(m_layerIndex + 1).arg(m_layers.size()).arg(name);
+            }
             return tr("%1, layer.").arg(name);
         case GroupScope:
             return tr("%1, group %2 of %3.").arg(targetName(scopeTarget()))
@@ -1844,6 +1918,38 @@ bool RefineSession::isBlind() const
     return m_active && !cueIsRunning();
 }
 
+quint32 RefineSession::listRunningCue() const
+{
+    if (!m_active || m_sceneMode || m_doc == nullptr)
+        return kInvalid;
+    ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList *list = st != nullptr ? st->listOfCue(m_cue) : nullptr;
+    if (list == nullptr)
+        return kInvalid;
+    return m_runningProbe ? m_runningProbe(list->id) : st->runningCue(list->id);
+}
+
+bool RefineSession::hasLayersToFocus(quint32 cueId) const
+{
+    ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    const ShowTree::Cue *c = st != nullptr ? st->cue(cueId) : nullptr;
+    if (c == nullptr)
+        return false;
+    // What findLayers() takes: an own top layer on fixtures...
+    for (const ShowTree::Layer &l : c->layers)
+        if (l.parent == kInvalid && !l.target.isOpaque() && !st->targetFixtures(l.target).isEmpty())
+            return true;
+    // ...or one carried in that lights something.
+    ShowTree::ResolvedCue rc;
+    if (!st->resolvedCue(cueId, &rc))
+        return false;
+    for (const ShowTree::ResolvedLayer &rl : rc.layers)
+        if (!rl.own && rl.depth <= 0 && !rl.target.isOpaque() && !rl.isDark()
+                && !st->targetFixtures(rl.target).isEmpty())
+            return true;
+    return false;
+}
+
 bool RefineSession::isQuiet() const
 {
     return m_doc != nullptr && m_doc->mode() == Doc::Operate;
@@ -1859,11 +1965,15 @@ void RefineSession::checkRunning()
     {
         // GO: the list plays on; nothing is held over it.
         m_kept.clear();
+        /* A walk follows the cue now running (PadRun), and says it -- or
+           why it waits: here only a list that has nothing running. */
         const ShowTree::Cue *c = cue();
-        warn(tr("Cue %1 has moved on: nothing is sent until it runs again.")
-             .arg(c != nullptr ? (c->number.isEmpty() ? c->name : c->number) : QString()));
+        if (!m_walking || listRunningCue() == kInvalid)
+            warn(tr("Cue %1 has moved on: nothing is sent until it runs again.")
+                 .arg(c != nullptr ? (c->number.isEmpty() ? c->name : c->number) : QString()));
     }
     m_levelCache.clear();
+    m_colourCache.valid = false;
     rebuildWrites();
     emit changed();
 }

@@ -429,7 +429,9 @@ each layer where the audience will see it, fix what the pad can fix, and
 tag the rest for later.
 
 - **The cue in hand.** In Design, the cue picked in the Show Tree, else
-  the list's standby cue. In Operate, the cue the list is running.
+  the list's standby cue. In Operate, the cue the list is running, and
+  the walk [follows it](#in-operate-the-walk-follows-the-cue) as GO moves
+  the list.
 - **Focus This Cue** opens on the laptop, so whoever is there sees where
   you are.
 
@@ -438,7 +440,7 @@ While walking:
 | Xbox | PlayStation | Does |
 |---|---|---|
 | RT / LT | R2 / L2 | next / previous cue. In Design it is previewed, never a GO |
-| RB / tap LB | R1 / tap L1 | next / previous layer ("Layer 2 of 4: Movers."). LB steps on its release, because it is also the modifier |
+| RB / tap LB | R1 / tap L1 | next / previous layer ("Layer 2 of 4: Movers, Blue.": its place, its name and the colour it plays). LB steps on its release, because it is also the modifier |
 | hold LB + LT / RT | hold L1 + L2 / R2 | **level** of the walked layer, group or fixture, down / up. Pull harder to go faster. Let go of the trigger and the voice says the level ("Level 60%.") |
 | hold LB + sticks | hold L1 + sticks | **the light itself**: turn the picked light on its target (below) |
 | hold LB + A | hold L1 + Cross | keep the light itself |
@@ -490,14 +492,15 @@ View + B (or undo on the laptop) puts the light back.
 - **Solo** plays only the walked layer and its exception layers, as the cue
   plays them. A light that a higher layer takes over stays dark. The solo
   follows you to the next layer and the next cue.
-- **Needs work** marks the cue in the Show Tree. Write what needs doing in
-  the cue's note on the laptop. See [Needs work](show-tree.md#needs-work).
+- **Needs work** marks the cue in the Show Tree. Say what needs doing in
+  a [note from the stage](#a-note-from-the-stage), or write it in the
+  cue's note on the laptop. See [Needs work](show-tree.md#needs-work).
 - **Nothing is thrown away.** A cue step or Menu with a change not kept
   is refused, and the voice says to keep it (A) or go back (B) first.
 - **In Operate** the walk follows the quiet Refine rules. Only the
-  running cue can be walked, GO moves it, nothing blinks or dims, and solo
-  is refused. If the cue on stage was deleted (its light held until GO),
-  there is no cue to walk: Menu says so, and that a cue has to play
+  running cue can be walked, GO moves it (and the walk with it, below),
+  nothing blinks or dims, and solo is refused. If the cue on stage was
+  deleted (its light held until GO), there is no cue to walk: Menu says so, and that a cue has to play
   first. With nothing running, Menu says the same way round: a GO from
   the pad needs the arm and an armed pad does not walk, so GO on the
   laptop (or arm, GO and disarm), then press Menu.
@@ -507,9 +510,66 @@ View + B (or undo on the laptop) puts the light back.
   to say yes, same room. A tap does nothing; another room is answered on
   the laptop or by voice.
 
+#### In Operate the walk follows the cue
+
+In Operate the walk is on the cue the list is running. When a GO moves
+the list, from the laptop, a board or the phone, the walk goes with it:
+Focus This Cue moves to the cue now running, on its first layer, and the
+voice says it ("Cue 5, Ballad. Layer 1 of 3: Movers, Blue."). The walk
+never sends a GO of its own.
+
+- **A change not kept holds the walk.** It stays on its cue, sending
+  nothing, and the voice and the Pad chip say: *Cue 5 is running. Keep
+  the change here (A) or go back (B), then the walk follows.* A keeps the
+  change in the cue it was made in, B lets it go. Either way the walk then
+  goes to the cue that is running.
+- **A cue with nothing to walk** (no layer on lights, a blackout) is
+  waited past: the voice says so once, and the walk goes on with the next
+  cue that has something.
+- **The list stops**: the walk stays on its cue, sending nothing, and goes
+  to the next cue that runs.
+- **Into Operate while walking**: the walk goes to the cue the list is
+  running.
+- **A chord on its way is never cut off.** While you hold LB (a level or
+  the light itself) or View, the walk waits; it goes to the running cue
+  when you let go.
+
+#### A note from the stage
+
+Say what needs doing while you stand where the audience will see it. Open
+the [Run page](gamepad-remote.md#a-note-from-the-walk) on your phone
+before you walk. While the pad walks, the page shows **Walking cue** and
+the cue's number and name, with a box for a note. Type the note, or tap
+the microphone on the phone's keyboard and say it. Then press **NOTE**
+(or Return).
+
+- The note goes on the cue the pad is walking, as an open note in its
+  Notes pane, so the cue is marked **Needs work**. The voice says *Note on
+  cue 5 kept.* and the pad buzzes once.
+- The note is about the cue the page showed. If a GO moved the walk on
+  before you sent it, it is not kept, and the page says *The walk moved to
+  cue 6: note not kept.* The text stays in the box: send it again if it
+  is about the new cue.
+- The note is the phone's, not the pad's: View + B on the pad does not
+  take it back. The voice says *The last step is a note sent from the
+  phone: take it back on the laptop.* Undo on the laptop does. In the
+  Notes pane the note is by **Phone**.
+- A note changes the show but no output, so it works with **Allow GO from
+  the phone Run page** off. It needs a show PIN: set one in **File ▸ Show
+  Settings…**, and type it on the phone when the page asks. Without one
+  the box says *Set a show PIN (File ▸ Show Settings…) to send notes.*
+- One note a second from a phone, up to 500 characters each. With the pad
+  not walking, the page says so and keeps nothing.
+
 Everything above is on the buttons, the same on both kinds of pad. The
 PlayStation touchpad adds [swipes](#dualsense-extras-triggers-and-swipes).
 
+decided (can change): In Operate the walk follows the cue the list runs,
+on its first layer; a change not kept holds it until A or B. A note from
+the stage comes from the phone's Run page, not the pad (a pad has no
+keyboard), and goes on the walked cue as an open note by Phone. It needs
+a show PIN, set and given, not GO from the phone: a note changes no
+output. The pad's View + B never takes back a phone's note.
 decided (can change): Menu enters and leaves the walk. View solos, so the
 undo moves to View + B. A tap of Y is still the scope and a hold tags.
 Solo is for Design only. A cue with nothing to walk is passed over.
@@ -614,6 +674,59 @@ button to **Pad: Run**. Connect one pad at a time, and check that
 16. Save the show with Pre-show picked in the Run tab's list box, close it and
     open it again. *Expected:* the Run tab plays Pre-show, and armed, LT +
     A GOes it.
+
+**Walking in Operate, once, on any one pad** (with a phone for the note):
+
+1. On the laptop, in the Show Tree, drop a colour palette (for example
+   **Blue**, from the Library's palettes) on the first layer of the main
+   list's cue 2. In **File ▸ Show Settings…** set a PIN (for example
+   **4321**) and leave **Allow GO from the phone Run page** off (a note
+   does not need it). On a phone, open the Run page (the QR code beside
+   **Open:** in **Connections ▸ Devices ▸ Show control & sync ▸ Web
+   access**) and type the PIN when the page asks. Put the show in
+   **Operate**, the pad in **Pad: Run**, not armed.
+2. On the laptop press **⌘↩** (GO) so the main list plays cue 1. On the
+   pad press **Menu** (Options). *Expected:* **Pad: Walk** on the Run tab's
+   button and the footer's Pad chip; the voice says cue 1 and "Layer 1
+   of …"; Focus This Cue opens on the laptop on cue 1. The phone's Run
+   page shows **Walking cue 1** with a note box and a **NOTE** button.
+3. On the laptop press **⌘↩** (GO). *Expected:* the list plays cue 2 and
+   the walk goes with it: the voice says "Cue 2, … Layer 1 of …: …,
+   Blue.", Focus This Cue shows cue 2, the phone shows **Walking cue 2**.
+   The pad stays **Pad: Walk** and sent nothing.
+4. On the pad hold **LB** (L1) and pull **RT** (R2) a little, then let go
+   of both. *Expected:* the walked layer gets brighter, and the voice says
+   the level. Do not press A. On the laptop press **⌘↩** (GO).
+   *Expected:* the list plays cue 3, but the walk stays on cue 2: one
+   long buzz, and the voice and the Pad chip say *Cue 3 is running. Keep
+   the change here (A) or go back (B), then the walk follows.* Press **B**
+   (Circle). *Expected:* the change goes, and the walk goes to cue 3 (the
+   voice says cue 3), or, if cue 3 has no layer on lights, the voice says
+   *Cue 3 has nothing to walk: the walk waits for the next cue.*
+5. On the phone, type **test note** in the note box and tap **NOTE**.
+   *Expected:* the page says *Note kept on the cue.*; the pad buzzes once;
+   the voice says *Note on cue … kept.*; on the laptop the walked cue is
+   marked **Needs work** in the Show Tree, and its Notes pane has *test
+   note*. Now tap the microphone on the phone's keyboard, say **fronts
+   too hot**, and tap **NOTE**. *Expected:* the same, with the words you
+   said.
+6. On the phone type **late note** in the box but do not tap NOTE yet.
+   On the laptop press **⌘↩** (GO). *Expected:* the walk goes to the next
+   cue (the voice says it, the phone shows the new **Walking cue**). Now
+   tap **NOTE**. *Expected:* the page says *The walk moved to cue …: note
+   not kept.*, *late note* is still in the box, and neither cue's Notes
+   pane has it.
+7. On the pad hold **LB** (L1) and keep holding it. On the laptop press
+   **⌘↩** (GO). *Expected:* the walk stays where it is while LB is held.
+   Let go of LB. *Expected:* the walk goes to the cue now running (the
+   voice says it), with no layer step.
+8. On the pad hold **View** (Create) and press **B** (Circle).
+   *Expected:* one long buzz and the voice says *The last step is a note
+   sent from the phone: take it back on the laptop.*; the notes stay. On
+   the laptop, in the Show Tree, undo (**⌘Z**). *Expected:* the last note
+   is gone from the Notes pane.
+9. On the pad press **Menu** (Options). *Expected:* the voice says *Walk
+   off. Run role.*; **Pad: Run**; the note box is gone from the phone.
 
 **What differs by pad:**
 

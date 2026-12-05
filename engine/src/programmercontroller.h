@@ -344,6 +344,10 @@ public:
     /** @p text with its control tokens ("{A} keeps it") in the words of
      *  that pad. */
     QString padText(const QString &text) const;
+    /** A button of gamepad role @p role (GamepadRole::Role) is held down on
+     *  any pad, as the chords read it (a walk's follow waits for a View
+     *  chord to be let go). */
+    bool isControllerRoleHeld(int role) const;
     /** The pad on @p universe uses the controller tools now (the Run role
      *  starting a venue focus from it): it is their owner, if none is. */
     void claimController(quint32 universe);

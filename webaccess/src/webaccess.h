@@ -21,6 +21,8 @@
 #define WEBACCESS_H
 
 #include <QSet>
+#include <QHash>
+#include <QElapsedTimer>
 
 #include "webaccessbase.h"
 
@@ -149,6 +151,10 @@ protected:
     QSet<QHttpConnection *> m_focusClients;  ///< focus pages that said hello
     QSet<QHttpConnection *> m_runClients;    ///< connections that said hello
     QSet<QHttpConnection *> m_runUnlocked;   ///< ... and gave the show's PIN
+    /** When each Run page's last note was kept (m_noteClock ms): one a
+     *  second (WebAccessRun::kNoteGapMs). */
+    QHash<QHttpConnection *, qint64> m_runNoteAt;
+    QElapsedTimer m_noteClock;
     QString m_JScode;
     QString m_CSScode;
 

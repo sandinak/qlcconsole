@@ -2006,6 +2006,110 @@ void WebAccess_Test::thePagePlaysTheListTheConsolePadPlays()
     QCOMPARE(seen.last().chaser, mainList->id());
 }
 
+void WebAccess_Test::aNoteFromThePhoneGoesOnTheWalkedCue()
+{
+    runShow();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->productions().first().lists.first().id;
+    quint32 verse = ShowTree::invalidId(), opening = ShowTree::invalidId();
+    for (const ShowTree::Cue &c : st->cueList(listId)->cues)
+    {
+        if (c.name == QLatin1String("Verse"))
+            verse = c.id;
+        else if (c.name == QLatin1String("Open"))
+            opening = c.id;
+    }
+    QVERIFY(verse != ShowTree::invalidId() && opening != ShowTree::invalidId());
+    // A layer on a light, so the pad can walk the cue.
+    Fixture *fx = dimmer(m_doc, QStringLiteral("D1"));
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer);
+    full->setName(QStringLiteral("Full"));
+    full->setValue(255);
+    m_doc->addPalette(full);
+    ShowTree::Target target;
+    target.fixtures = { fx->id() };
+    const quint32 layer = st->addLayer(verse, target, QStringLiteral("Wash"));
+    ShowTree::Look look;
+    look.key = ShowTree::KeyDimmer;
+    look.palettes = { full->id() };
+    QVERIFY(st->setLayerLook(verse, layer, look));
+    // GO from the phone stays off: a note does not need it.
+    QVERIFY(!m_doc->operateSettings()->remoteGo());
+    PadRun *pad = m_doc->programmer()->padRun();
+    auto cleanup = qScopeGuard([pad]() { pad->stopWalk(); });
+    WebAccessRun run(m_doc);
+    auto state = [&]() { return QJsonDocument::fromJson(run.stateJson()).object(); };
+
+    // Not walking: the page offers no note, and one sent is not kept.
+    QVERIFY(!state().contains(QStringLiteral("walk")));
+    QCOMPARE(run.walkNote(verse, QStringLiteral("Wash too blue"), true), WebAccessRun::NoPin);
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    QCOMPARE(run.walkNote(verse, QStringLiteral("Wash too blue"), true), WebAccessRun::NothingToDo);
+    m_doc->operateSettings()->setPinHash(QString());
+    QVERIFY(!m_doc->operateSettings()->hasPin());
+
+    // No show PIN: a note changes the show, so it needs one set.
+    pad->setEnabled(true, false);
+    QVERIFY(pad->startWalk(verse));
+    QCOMPARE(run.walkNote(verse, QStringLiteral("Wash too blue"), true), WebAccessRun::NoPin);
+    QVERIFY(st->notes(ShowTree::NoteKind::Cue, verse).isEmpty());
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    // Not given by the page: asked.
+    QCOMPARE(run.walkNote(verse, QStringLiteral("Wash too blue"), false), WebAccessRun::NeedPin);
+    // About another cue than the walk is on now (it followed a GO): not kept.
+    QCOMPARE(run.walkNote(opening, QStringLiteral("Wash too blue"), true), WebAccessRun::Moved);
+    QVERIFY(st->notes(ShowTree::NoteKind::Cue, verse).isEmpty());
+    QVERIFY(st->notes(ShowTree::NoteKind::Cue, opening).isEmpty());
+    // An empty one is nothing.
+    QCOMPARE(run.walkNote(verse, QStringLiteral("   "), true), WebAccessRun::NothingToDo);
+
+    // The page is told the cue walked, by id.
+    const QJsonObject walk = state().value(QStringLiteral("walk")).toObject();
+    QCOMPARE(walk.value(QStringLiteral("name")).toString(), QStringLiteral("Verse"));
+    QCOMPARE(quint32(walk.value(QStringLiteral("id")).toDouble()), verse);
+
+    // From the socket, as the page sends it: the cue id, then the text (a
+    // '|' of its own kept), with GO from the phone off all along.
+    startWeb(false);
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hello"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|state|")));
+    QVERIFY(stateObject(heard).contains(QStringLiteral("walk")));
+    const QString note = QStringLiteral("QLC+RUN|note|%1|").arg(verse);
+    ws->sendTextMessage(note + QStringLiteral("Before the PIN"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|note|needpin")));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
+    ws->sendTextMessage(note + QStringLiteral("Wash | too blue"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|note|ok")));
+    QList<ShowTree::Note> notes = st->notes(ShowTree::NoteKind::Cue, verse);
+    QCOMPARE(notes.size(), 1);
+    QCOMPARE(notes.first().text, QStringLiteral("Wash | too blue"));
+    QCOMPARE(notes.first().author, QStringLiteral("Phone"));
+    QVERIFY(st->isCueNeedsWork(verse));
+    QVERIFY(!m_doc->operateSettings()->remoteGo());
+    QCOMPARE(run.command(QStringLiteral("go"), true), WebAccessRun::Refused);
+
+    // One a second from a page: the next at once is refused, later kept.
+    ws->sendTextMessage(note + QStringLiteral("Too quick"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|note|toosoon")));
+    QCOMPARE(st->notes(ShowTree::NoteKind::Cue, verse).size(), 1);
+    QTest::qWait(WebAccessRun::kNoteGapMs + 100);
+    ws->sendTextMessage(note + QString(600, QLatin1Char('x')));
+    QTRY_COMPARE(heard.count(QStringLiteral("RUN|ack|note|ok")), 2);
+    notes = st->notes(ShowTree::NoteKind::Cue, verse);
+    QCOMPARE(notes.size(), 2);
+    // Cut at 500.
+    QCOMPARE(int(notes.first().text.size()), 500);
+    // A cue the walk has left, from the socket.
+    QTest::qWait(WebAccessRun::kNoteGapMs + 100);
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|note|%1|Late").arg(opening));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|note|moved")));
+    QCOMPARE(st->notes(ShowTree::NoteKind::Cue, verse).size(), 2);
+    dropPage(ws);
+}
+
 void WebAccess_Test::companionWordsFollowRemoteGoPinAndMode()
 {
     Chaser *list = runShow();

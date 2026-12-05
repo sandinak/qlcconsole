@@ -31,7 +31,9 @@ network. The Wi-Fi only carries small control messages.
   wide or more held sideways (the Deck), it is in two columns: the cues on
   the left, GO on the right.
   In Design it also has **BLIND**, **SOLO** and the arrows either side of
-  SOLO (see [Blind and Solo](#blind-and-solo)). In a Teaching show it
+  SOLO (see [Blind and Solo](#blind-and-solo)). While the console's pad
+  walks the show it has a note box for the cue being walked (see [A note
+  from the walk](#a-note-from-the-walk)). In a Teaching show it
   shows a blue **TEACHING** chip and a line saying what the instructor's
   settings hold (see [How it stays safe](#how-it-stays-safe)).
 
@@ -137,6 +139,30 @@ appear on the page only in Design.
   **‹** and **›** step through the layers. The button names the soloed
   layer (**SOLO: USTs**). With no cue in the preview, SOLO is greyed.
   Picking another cue on the console ends the solo, as it does there.
+
+## A note from the walk
+
+While the console's game controller [walks the
+show](show-control.md#walk-the-show-from-the-stage), the Run page shows
+**Walking cue** with the cue's number and name, a box and a **NOTE**
+button. Type what needs doing, or tap the microphone on the phone's
+keyboard and say it, then tap **NOTE** (or press Return).
+
+- The note goes on the cue being walked, as an open note in its Notes
+  pane, so the cue is marked **Needs work**. The page says *Note kept on
+  the cue.*, and on the console the voice says it and the pad buzzes.
+- A note changes no output, so it does not need **Allow GO from the
+  phone Run page**: it works with that off. It does need a show PIN:
+  without one the box says *Set a show PIN (File ▸ Show Settings…) to
+  send notes.*, and NOTE is greyed until the page has been given the PIN.
+- The note is about the cue the page showed: if the walk followed a GO
+  before you sent it, it is not kept (*The walk moved to cue 6: note not
+  kept.*) and the text stays in the box.
+- In the Notes pane it is by **Phone**. The pad's View + B does not take
+  it back; undo on the laptop does.
+- One note a second, up to 500 characters. When the pad is not walking
+  (Menu ended it), the box goes. A note sent as the walk ended is not
+  kept, and the page says so.
 
 ## Setting up
 
