@@ -241,10 +241,15 @@ These come as surface types:
 | **PMJ 9 Faders**, **KORG nanoKONTROL2**, **Behringer BCF2000** | the last fader = Grand Master | plain (BCF2000: motor) |
 
 **The profile is the one place a type says what its fixed controls are**
-(board Q435): this computer's desk learns its GO, Back, STOP, Grand Master
-and console keys from it the first time the board is plugged in here, a
-board with a drawing and one without alike (the APC mini, the fader boxes:
-their Grand Master is this computer's from the first plug-in). The board's
+(board Q435): this computer's desk learns a drawn board's GO, Back, STOP,
+Grand Master and console keys from it the first time the board is plugged
+in here. A board with no drawing (the APC mini, the fader boxes) is never
+set up by itself: its page in **File ▸ Control Surfaces… ▸ Boards** offers
+**Use Its Desk Roles…**, which makes its GO, Back and Grand Master this
+computer's -- never its STOP (learn that in Desk Roles: nothing says how
+such a board guards it) -- and leaves, naming it, any control the show
+uses (a trigger, a Virtual Console widget, the show's Grand Master input).
+Not while the show runs; the show's PIN, where it has one. The board's
 drawing on the map only draws (and gives a new show the P1-M's and the
 X-Touch's group strips). The PMJ's roles are its own overlay's: drawn on
 the map, never learned for the desk. Learning a control for this computer's
@@ -544,14 +549,20 @@ Master are. A show's own things stay the show's.
   **Kept** column.
 - **A board brings its own.** The first time a board is plugged in here its
   type's console keys are learned for this computer, from its profile: the
-  iCON P1-M's and the X-Touch's F1-F8. A key cleared afterwards stays
-  cleared. A new show is given no console job (board Q434); its group
+  iCON P1-M's and the X-Touch's F1-F8. Plugged in while a show runs in
+  Operate, it gets them when the show is back in Design: a key never takes
+  on a job mid-show. A key cleared afterwards stays cleared. A new show is given no console job (board Q434); its group
   strips are still the show's.
 - **Each board its own.** Two boards may each have a Blackout key; giving a
   job to a key moves that job from another key of the same board.
 - **Never on a protected key.** A console job is refused on a STOP or a
-  hazard key, the board's Shift, a key of its stop chord, a page key and
-  the show's emergency stop, each with the reason. Given on GO's, Back's or
+  hazard key, the board's Shift, a key of its stop chord, a page key, the
+  show's emergency stop and the show's Grand Master input, each with the
+  reason. **Page keys always win**: a page set chosen (or the show's) that
+  makes a console key a page key, or a desk file imported with one there,
+  keeps the job but turns it off on that key -- it never fires, and Desk
+  Roles, Show Review and the Board Log say *this key is a page key now*. A
+  page key is never given to a console key: give it **No job** first. Given on GO's, Back's or
   the Grand Master's control, that role gives it up (one job per control;
   Undo brings it back). Fade and stop and Clear the Selection still take
   Shift; a board without one can't have them.
@@ -583,8 +594,12 @@ Computer?**:
   board, and leaves the show (this computer's copy is live first, so a key
   never goes dead for a moment). A job this computer can't take (a
   protected key, another job of its own there) stays in the show, named.
-  The show file changes only when you save it. **Undo** in the next window
-  (or **Undo the Move** in Desk Roles) puts it all back in one step. With a
+  A key the show also uses for another trigger, at any place (F6 its
+  Blackout everywhere and a cue's GO in Song 2), stays the show's too: moved,
+  the computer's Blackout would have the key alone in Song 2. The show file
+  changes only when you save it. **Undo** in the next window (or **Undo the
+  Move** in Desk Roles) puts it back in one step, and takes off only what
+  the Move gave this computer: a console key you gave since stays. With a
   PIN set, it is asked first.
 - **Not Now** -- nothing changes; asked again the next time the show opens.
 - **Never for This Show** -- nothing changes, and this computer does not ask

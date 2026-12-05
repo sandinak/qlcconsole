@@ -3121,6 +3121,12 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
     {
         return refuse(tr("%1 is one of this computer's desk controls: give it \"No job\" first.").arg(c.face));
     }
+    else if ((key == QLatin1String("page-prev") || key == QLatin1String("page-next") || key.startsWith(QLatin1String("page:")))
+             && desk->hasJobOn(universe, c.channel))
+    {
+        // A key never has two jobs: this computer's console key is let go first, by the person.
+        return refuse(tr("%1 is one of this computer's console keys: give it \"No job\" first.").arg(c.face));
+    }
     else if (key == QLatin1String("page-prev") || key == QLatin1String("page-next"))
     {
         ok = pages->setStepKey(universe, key == QLatin1String("page-next") ? 1 : -1, c.channel);

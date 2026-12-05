@@ -359,5 +359,5 @@ file). Record the build.
 | S3.7 | Close and open show *B* again; **Move** | *Moved 8 console jobs…* with **Undo**; the title bar shows the show modified; nothing is saved | |
 | S3.8 | **Undo** in that window | The show's copies are back (map: F6 still *this computer*, the show's copy silent); open *B* again and choose **Never for This Show**; open it once more: no question | |
 | S3.9 | In Operate with a Pad Run armed, hold **LATCH** and press **F7** | Fade and stop over 5 s; F7 alone does nothing and the footer says why | |
-| S3.10 | Unplug the P1-M; plug in the **APC mini** (mk1) on its own. **Desk Roles** | GO, Back, STOP and the Grand Master are on the APC mini (Clip Stop, Solo, Stop All Clips, Slider 9): learned from its profile, no drawing needed | |
+| S3.10 | Unplug the P1-M; plug in the **APC mini** (mk1) on its own. **Desk Roles**, then **Boards ▸ APC mini ▸ Use Its Desk Roles…** | On the plug-in nothing is learned. The button gives GO (Clip Stop), Back (Solo) and the Grand Master (Slider 9), never STOP; the window says to learn STOP in Desk Roles | |
 | S3.11 | Plug the P1-M back (two boards). Show Review ▸ **This computer** | A line *iCON P1-M: 8 console jobs, all live* | |

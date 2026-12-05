@@ -33,6 +33,18 @@ body where they differ; the body below is updated to match.
 SS6 (the computer-owned line) and SS7 (the encoder bank per computer) were
 not asked: both stay LATER (S3d, S3e).
 
+**After the safety review (2026-12-05)**, which overrides §2.3, §2.4 and §2.5
+where they differ: page keys always win (a console job there is refused on
+every path, and one a page set or an import brings there is kept but off,
+never fired, and listed); a console job never takes the show's Virtual
+Console Grand Master input; Move leaves as the show's any job whose key also
+has another show trigger at any place (Q296), and its Undo takes off only
+the Move's own entries; a board plugged in during Operate gets its console
+keys back in Design; a board with **no drawing** is never seeded on a
+connect (the Q318 bench is not confirmed): its Boards page offers **Use Its
+Desk Roles…** (GO, Back, GM; never STOP), naming any control the show uses
+(the Control Map, a Virtual Console widget, the show's GM input).
+
 Safety, for every phase: never two actions on one press; the emergency
 stop, Hazard hold / arm / kill, Shift and the page keys are never moved or
 taken; a console job moved to this computer keeps working for an armed Pad

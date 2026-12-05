@@ -245,11 +245,25 @@ VCProperties VirtualConsole::properties() const
     return m_properties;
 }
 
+void VirtualConsole::syncGrandMasterInput()
+{
+    /* The engine keeps the show's Grand Master input free of this
+       computer's console keys (Surfaces S3): it is told where it is. */
+    if (m_doc == nullptr || m_doc->inputOutputMap() == nullptr)
+        return;
+    const quint32 universe = m_properties.grandMasterInputUniverse();
+    const quint32 channel = m_properties.grandMasterInputChannel();
+    m_doc->inputOutputMap()->setShowGrandMasterInput(
+        universe, universe == InputOutputMap::invalidUniverse() || channel == QLCChannel::invalid()
+                      ? QLCChannel::invalid() : (channel & 0xFFFF));
+}
+
 void VirtualConsole::clearGrandMasterInput()
 {
     if (m_properties.grandMasterInputUniverse() == InputOutputMap::invalidUniverse())
         return;
     m_properties.setGrandMasterInputSource(InputOutputMap::invalidUniverse(), QLCChannel::invalid());
+    syncGrandMasterInput();
     m_doc->setModified();
 }
 
@@ -270,6 +284,7 @@ void VirtualConsole::dropGrandMasterOnAButton()
     const QString name = cm != nullptr ? cm->controlName(universe, channel)
                                        : tr("channel %1").arg(channel + 1);
     m_properties.setGrandMasterInputSource(InputOutputMap::invalidUniverse(), QLCChannel::invalid());
+    syncGrandMasterInput();
     m_doc->setModified();
     const QString why = tr("The show's Grand Master on %1 dropped: %2 Give it a fader in File "
                            "\u25b8 Control Surfaces\u2026 \u25b8 Triggers and Jobs.").arg(name, refusal);
@@ -281,6 +296,7 @@ void VirtualConsole::dropGrandMasterOnAButton()
 void VirtualConsole::restoreGrandMasterInput(quint32 universe, quint32 channel)
 {
     m_properties.setGrandMasterInputSource(universe, channel);
+    syncGrandMasterInput();
     m_doc->setModified();
 }
 
@@ -1283,6 +1299,7 @@ void VirtualConsole::editSettings(QWidget *parent, const QString &page)
     if (vcpe.exec() == QDialog::Accepted)
     {
         m_properties = vcpe.properties();
+        syncGrandMasterInput();
         contents()->resize(m_properties.size());
         m_doc->inputOutputMap()->setGrandMasterChannelMode(m_properties.grandMasterChannelMode());
         m_doc->inputOutputMap()->setGrandMasterValueMode(m_properties.grandMasterValueMode());
@@ -1839,6 +1856,7 @@ void VirtualConsole::resetContents()
     m_properties.setGrandMasterChannelMode(GrandMaster::Intensity);
     m_properties.setGrandMasterValueMode(GrandMaster::Reduce);
     m_properties.setGrandMasterInputSource(InputOutputMap::invalidUniverse(), QLCChannel::invalid());
+    syncGrandMasterInput();
 
     m_dockArea->setGrandMasterVisible(m_properties.grandMasterVisible());
     m_dockArea->setGrandMasterInvertedAppearance(m_properties.grandMasterSliderMode());
@@ -2149,6 +2167,7 @@ bool VirtualConsole::loadXML(QXmlStreamReader &root)
         {
             /* Properties */
             m_properties.loadXML(root);
+            syncGrandMasterInput();
             QSize size(m_properties.size());
             contents()->resize(size);
             contents()->setSizePolicy(QSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed));

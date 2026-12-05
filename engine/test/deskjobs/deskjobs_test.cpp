@@ -31,6 +31,9 @@
 #include <QtTest>
 
 #include "deskjobs_test.h"
+#include <climits>
+#include <QUrl>
+#include "surfacepages.h"
 #include "resource_paths.h"
 #include "outputrulekeeper.h"
 #include "qlcinputprofile.h"
@@ -209,10 +212,12 @@ void DeskJobs_Test::theLayoutsRolesAreTheProfiles()
     }
 }
 
-/* A board with no drawing (the APC mini mk1): its profile's GO, Back, STOP
-   and Grand Master are learned for this computer the first time it is
-   patched. Before S3 the desk read the drawing only, so it got none. */
-void DeskJobs_Test::aTypesProfileRolesSeedTheDesk()
+/* A board with no drawing (the APC mini mk1): its profile's roles are never
+   learned by themselves on a connect (nothing says how it guards its stop,
+   and its keys may be the show's). Its Set Up offers GO, Back and the Grand
+   Master -- never STOP -- and skips, naming it, a control the show uses.
+   Before this fix the connect learned all four, STOP on a bare Scene 8. */
+void DeskJobs_Test::aBoardWithNoDrawingIsOfferedItsRolesNeverSeeded()
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
     QVERIFY(!SurfaceLayout::forProfile(QStringLiteral("Akai APC Mini")).isValid());
@@ -220,12 +225,37 @@ void DeskJobs_Test::aTypesProfileRolesSeedTheDesk()
     QVERIFY(iom->setInputProfile(2, QStringLiteral("Akai APC Mini")));
     QCoreApplication::processEvents();
     D *desk = m_doc->deskRecord();
+    QVERIFY2(!desk->anySet(), "a board with no drawing took this computer's roles by itself");
+    const QList<SurfaceLayout::Role> offered = desk->offeredTypeRoles(2);
+    QStringList keys;
+    for (const SurfaceLayout::Role &r : offered)
+        keys << r.role;
+    QCOMPARE(keys.size(), 3);
+    QVERIFY(keys.contains(QStringLiteral("go")) && keys.contains(QStringLiteral("back")) && keys.contains(QStringLiteral("gm")));
+    QVERIFY(!keys.contains(QStringLiteral("stop")));
+    // A drawn board offers nothing here: its set-up gives its roles.
+    QVERIFY(desk->offeredTypeRoles(0).isEmpty());
+    // Never while the show runs.
+    m_doc->setMode(Doc::Operate);
+    QStringList notes;
+    QVERIFY(desk->useTypeRoles(2, QSet<quint32>(), &notes).isEmpty());
+    QVERIFY(!desk->anySet());
+    m_doc->setMode(Doc::Design);
+    QCoreApplication::processEvents();
+    // The show's trigger on Back's key, a widget on the fader (what the UI found): both left, named.
+    m_doc->controlMap()->setBinding(CM::Binding(2, 211, CM::job(CM::BlindTarget)));
+    notes.clear();
+    const QList<D::Role> got = desk->useTypeRoles(2, QSet<quint32>() << 56u, &notes);
+    QCOMPARE(got, QList<D::Role>() << D::Go);
     QCOMPARE(desk->binding(D::Go).channel, 210u);
-    QCOMPARE(desk->binding(D::Back).channel, 211u);
-    QCOMPARE(desk->binding(D::Stop).channel, 217u);
-    QCOMPARE(desk->binding(D::GrandMaster).channel, 56u);
     QVERIFY(desk->isLive(D::Go));
-    QCOMPARE(desk->universeOf(D::Go), 2u);
+    QVERIFY(!desk->isSet(D::Back));
+    QVERIFY(!desk->isSet(D::GrandMaster));
+    QVERIFY(!desk->isSet(D::Stop));
+    const QString said = notes.join('\n');
+    QVERIFY2(said.contains(QStringLiteral("Back not given")) && said.contains(QStringLiteral("Blind")), qPrintable(said));
+    QVERIFY2(said.contains(QStringLiteral("Grand Master not given")), qPrintable(said));
+    QVERIFY2(said.contains(QStringLiteral("STOP: learn it in Desk Roles")), qPrintable(said));
 }
 
 /*****************************************************************************
@@ -459,6 +489,113 @@ void DeskJobs_Test::theShowsEmergencyStopKeepsItsControl()
 
 /* Q436: a change to this computer's console keys asks for the show's PIN,
    as every desk change (Q319): one PIN, one change. */
+/* Page keys always win (review 1): a console job on a page key is refused on
+   every path -- given, imported, or a page set bringing the key in -- and one
+   that lands there anyway is kept, disarmed, never fired, and listed. */
+void DeskJobs_Test::aPageKeyAlwaysWins()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    m_stub->m_lineNames << "APC mini mk2";
+    QLCInputProfile *p = QLCInputProfile::loader(QString(INTERNAL_PROFILEDIR) + "Akai-APCMini-mk2.qxi");
+    QVERIFY(p != nullptr);
+    if (!iom->addProfile(p))
+        delete p;
+    QVERIFY(iom->setInputPatch(3, m_stub->name(), QString(), 3));
+    QVERIFY(iom->setInputProfile(3, QStringLiteral("Akai APC Mini mk2")));
+    QCoreApplication::processEvents();
+    D *desk = m_doc->deskRecord();
+    SurfacePages *pages = m_doc->controlMap()->surfacePages();
+    const quint32 kNext = 235, kScene3 = 242;
+    QVERIFY2(!pages->keyJob(3, kNext).isEmpty(), "the APC mini mk2's Build set has no Page key on 235");
+    // Given: refused.
+    QString why;
+    QVERIFY(!desk->setJob(3, kNext, QStringLiteral("blind"), &why));
+    QVERIFY2(why.contains(QStringLiteral("page key")), qPrintable(why));
+    // Put there anyway (a file, an older build): disarmed, said where it stands.
+    D::Job j;
+    j.identity = desk->identityOfUniverse(3);
+    j.device = QStringLiteral("APC mini mk2");
+    j.plugin = QStringLiteral("MIDI");
+    j.channel = kNext;
+    j.control = QStringLiteral("Right");
+    j.job = QStringLiteral("blind");
+    QVERIFY(desk->setJobs(QList<D::Job>() << j));
+    QVERIFY(!desk->isDeskJobControl(3, kNext));
+    QVERIFY(!iom->isStaticControl(3, kNext));
+    QVERIFY2(desk->jobStateText(j).contains(QStringLiteral("page key now")), qPrintable(desk->jobStateText(j)));
+    send(3, kNext, 127);
+    send(3, kNext, 0);
+    QVERIFY(!iom->outputInhibited());           // Blind never fired
+    // Imported (a .qlcdesk version 2): the same, and the import says so.
+    QTemporaryDir dir;
+    const QString file = dir.filePath("page.qlcdesk");
+    QVERIFY(desk->exportTo(file));
+    QVERIFY(desk->setJobs(QList<D::Job>()));
+    QString error;
+    QVERIFY2(desk->importFrom(file, &error), qPrintable(error));
+    QCOMPARE(desk->jobs().size(), 1);
+    QVERIFY(!desk->isDeskJobControl(3, kNext));
+    QVERIFY2(desk->importNote().contains(QStringLiteral("off here")), qPrintable(desk->importNote()));
+    // A page key given on a console key: refused (the person clears it first).
+    QVERIFY(desk->setJobs(QList<D::Job>()));
+    QVERIFY(desk->setJob(3, kScene3, QStringLiteral("blackout"), &why));
+    QVERIFY(desk->isDeskJobControl(3, kScene3));
+    QVERIFY(!pages->setStepKey(3, 1, kScene3));
+    QVERIFY(desk->isDeskJobControl(3, kScene3));
+    // A set brought in whose keys have a job (this computer's choice of keys for the set): the page key wins.
+    {
+        QSettings s;
+        s.beginGroup(QStringLiteral("SurfacePageKeys/")
+                     + QString::fromLatin1(QUrl::toPercentEncoding(desk->identityOfUniverse(3) + QLatin1Char('|')
+                                                                   + QStringLiteral("Akai APC Mini mk2|Build"))));
+        s.setValue(QStringLiteral("next"), uint(kScene3));
+    }
+    QVERIFY(pages->chooseSet(3, QStringLiteral("Build")));
+    QCOMPARE(pages->keyJob(3, kScene3).isEmpty(), false);
+    QTRY_VERIFY(!desk->isDeskJobControl(3, kScene3));
+    QVERIFY(!m_doc->inputOutputMap()->blackout());
+    send(3, kScene3, 127);
+    send(3, kScene3, 0);
+    QVERIFY2(!iom->blackout(), "a page key fired this computer's Blackout");
+    const QStringList review = desk->reviewLines();
+    QVERIFY2(review.join('\n').contains(QStringLiteral("page key now")), qPrintable(review.join('\n')));
+}
+
+/* The show's own Grand Master input (the Virtual Console's): a console job
+   is never live on it, so the show's GM never goes deaf (review 4). */
+void DeskJobs_Test::aConsoleJobNeverTakesTheShowsGrandMasterInput()
+{
+    patchBoards();
+    D *desk = m_doc->deskRecord();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QString why;
+    QVERIFY2(desk->setJob(0, kFader1, QStringLiteral("effectSize"), &why), qPrintable(why));
+    QVERIFY(desk->isDeskJobControl(0, kFader1));
+    iom->setShowGrandMasterInput(0, kFader1);
+    QTRY_VERIFY(!desk->isDeskJobControl(0, kFader1));
+    QVERIFY(!iom->isStaticControl(0, kFader1));
+    QVERIFY(!desk->jobRefusal(0, kFader1, QStringLiteral("effectSize")).isEmpty());
+    QSignalSpy heard(iom, &InputOutputMap::showInputValueChanged);
+    send(0, kFader1, 90);
+    QCOMPARE(heard.count(), 1);                 // the show's GM input hears it
+    iom->setShowGrandMasterInput(UINT_MAX, UINT_MAX);
+    QTRY_VERIFY(desk->isDeskJobControl(0, kFader1));
+}
+
+/* A board first plugged in while the show runs gets no console keys until
+   the show is back in Design: a key never takes on a job mid-show. */
+void DeskJobs_Test::aBoardPluggedInDuringTheShowGetsItsKeysInDesign()
+{
+    m_doc->setMode(Doc::Operate);
+    patchBoards();
+    D *desk = m_doc->deskRecord();
+    QVERIFY(desk->jobs().isEmpty());
+    QVERIFY(!desk->isDeskJobControl(0, kBlackout));
+    m_doc->setMode(Doc::Design);
+    QTRY_COMPARE(desk->jobs().size(), 8);
+    QVERIFY(desk->isDeskJobControl(0, kBlackout));
+}
+
 void DeskJobs_Test::changingConsoleJobsNeedsThePin()
 {
     patchBoards();
@@ -598,6 +735,50 @@ void DeskJobs_Test::aMovedJobNeverLeavesAGap()
     disconnect(c);
     QVERIFY(checks > 0);
     QCOMPARE(gaps, 0);
+}
+
+/* Review 2: F6 is the show's Blackout everywhere and its cue GO only in Song
+   2. Moved, this computer's Blackout would have F6 alone and black out in
+   Song 2. Move leaves such a key as the show's and says so (Q296). */
+void DeskJobs_Test::moveLeavesAKeyWithAnotherShowTrigger()
+{
+    patchBoards();
+    D *desk = m_doc->deskRecord();
+    ControlMap *cm = m_doc->controlMap();
+    QVERIFY(desk->setJobs(QList<D::Job>()));
+    cm->setBinding(CM::Binding(0, kBlackout, CM::job(CM::BlackoutTarget)));
+    cm->setBinding(CM::Binding(0, kBlackout, CM::cue(4242), CM::Toggle, CM::Place(CM::CuePlace, 4242)));
+    cm->setBinding(CM::Binding(0, kBlind, CM::job(CM::BlindTarget)));
+    QCoreApplication::processEvents();
+    QCOMPARE(cm->bindingsOn(0, kBlackout).size(), 2);
+    QString summary;
+    QStringList kept;
+    QCOMPARE(desk->moveShowJobs(&summary, &kept), 1);       // Blind only
+    QVERIFY(!desk->isDeskJobControl(0, kBlackout));
+    QCOMPARE(cm->bindingsOn(0, kBlackout).size(), 2);
+    QCOMPARE(kept.size(), 1);
+    QVERIFY2(kept.first().contains(QStringLiteral("also has")), qPrintable(kept.first()));
+    QVERIFY(desk->isDeskJobControl(0, kBlind));
+}
+
+/* Review 5: Undo of a Move takes off only what the Move added; a console
+   key given after it stays. */
+void DeskJobs_Test::undoingAMoveKeepsLaterConsoleKeys()
+{
+    patchBoards();
+    D *desk = m_doc->deskRecord();
+    ControlMap *cm = m_doc->controlMap();
+    QVERIFY(desk->setJobs(QList<D::Job>()));
+    cm->setBinding(CM::Binding(0, kBlackout, CM::job(CM::BlackoutTarget)));
+    QCoreApplication::processEvents();
+    QCOMPARE(desk->moveShowJobs(), 1);
+    QString why;
+    QVERIFY2(desk->setJob(0, kLoop, QStringLiteral("blind"), &why), qPrintable(why));
+    QVERIFY(desk->undoMove());
+    QVERIFY(!desk->isDeskJobControl(0, kBlackout));
+    QVERIFY(cm->binding(CM::job(CM::BlackoutTarget)) != nullptr);
+    QVERIFY2(desk->isDeskJobControl(0, kLoop), "Undo of the Move took a console key given after it");
+    QCOMPARE(desk->jobs().size(), 1);
 }
 
 void DeskJobs_Test::neverForThisShowIsKeptByThisComputer()

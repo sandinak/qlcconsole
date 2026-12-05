@@ -34,6 +34,7 @@
 #include "consolejobs_test.h"
 #include "consolejobsoffer.h"
 #include "desksetuppanel.h"
+#include "controlsurfaceboards.h"
 #include "surfacemap.h"
 #include "qlcinputprofile.h"
 #include "inputoutputmap.h"
@@ -83,11 +84,14 @@ void ConsoleJobs_Test::init()
     QVERIFY2(!m_doc->ioPluginCache()->plugins().isEmpty(), "no I/O plugin stub in ../../../engine/test/iopluginstub");
     m_stub = static_cast<IOPluginStub *>(m_doc->ioPluginCache()->plugins().at(0));
     m_stub->m_nameOverride = QStringLiteral("MIDI");
-    m_stub->m_lineNames = QStringList() << QStringLiteral("iCON P1-M Port 1");
-    QLCInputProfile *p = QLCInputProfile::loader(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + "inputprofiles/iCON-P1-M.qxi");
-    QVERIFY(p != nullptr);
-    if (!m_doc->inputOutputMap()->addProfile(p))
-        delete p;
+    m_stub->m_lineNames = QStringList() << QStringLiteral("iCON P1-M Port 1") << QStringLiteral("APC MINI");
+    for (const char *f : { "iCON-P1-M.qxi", "Akai-APCMini.qxi" })
+    {
+        QLCInputProfile *p = QLCInputProfile::loader(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + "inputprofiles/" + f);
+        QVERIFY(p != nullptr);
+        if (!m_doc->inputOutputMap()->addProfile(p))
+            delete p;
+    }
 }
 
 void ConsoleJobs_Test::cleanup()
@@ -342,6 +346,44 @@ void ConsoleJobs_Test::deskRolesFoldEachBoardsKeys()
             clears << b;
     QCOMPARE(clears.size(), 8);
     QVERIFY(panel.undoMoveButton() == nullptr);
+}
+
+/* A board with no drawing (the APC mini mk1) takes no role by itself; its
+   board's Use Its Desk Roles… gives GO and Back and leaves the slider the
+   show's Virtual Console Grand Master is on, naming it. */
+void ConsoleJobs_Test::aBoardWithNoDrawingOffersItsRolesAndNamesTheShowsUse()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setInputPatch(1, m_stub->name(), QString(), 1));
+    QVERIFY(iom->setInputProfile(1, QStringLiteral("Akai APC Mini")));
+    QCoreApplication::processEvents();
+    D *desk = m_doc->deskRecord();
+    QVERIFY(!desk->anySet());
+    VirtualConsole::instance()->restoreGrandMasterInput(1, 56);
+    QVERIFY(iom->isShowGrandMasterInput(1, 56));
+    QStringList notes;
+    QCOMPARE(ControlSurfaceBoards::useTypeRoles(m_doc, 1, nullptr, &notes), 2);
+    QCOMPARE(desk->binding(D::Go).channel, 210u);
+    QCOMPARE(desk->binding(D::Back).channel, 211u);
+    QVERIFY(!desk->isSet(D::GrandMaster));
+    QVERIFY(!desk->isSet(D::Stop));
+    QVERIFY2(notes.join('\n').contains(QStringLiteral("Grand Master")), qPrintable(notes.join('\n')));
+}
+
+/* The show's Virtual Console Grand Master input on a console key's fader:
+   the key is the show's GM's, never this computer's job (review 4). */
+void ConsoleJobs_Test::aConsoleKeyNeverTakesTheVirtualConsolesGrandMaster()
+{
+    patchP1m();
+    D *desk = m_doc->deskRecord();
+    QString why;
+    QVERIFY2(desk->setJob(0, 513, QStringLiteral("effectSize"), &why), qPrintable(why));
+    QVERIFY(desk->isDeskJobControl(0, 513));
+    VirtualConsole::instance()->restoreGrandMasterInput(0, 513);
+    QTRY_VERIFY(!desk->isDeskJobControl(0, 513));
+    QVERIFY(!m_doc->inputOutputMap()->isStaticControl(0, 513));
+    VirtualConsole::instance()->clearGrandMasterInput();
+    QTRY_VERIFY(desk->isDeskJobControl(0, 513));
 }
 
 /* The UX review's shots (QLC_SHOT_DIR): the map's this computer / this show

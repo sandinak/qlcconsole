@@ -50,6 +50,8 @@ private slots:
     void theMapSaysWhereEachJobIsKept();
     void aJobGivenOnTheMapIsThisComputers();
     void deskRolesFoldEachBoardsKeys();
+    void aBoardWithNoDrawingOffersItsRolesAndNamesTheShowsUse();
+    void aConsoleKeyNeverTakesTheVirtualConsolesGrandMaster();
     void shots();
 
 private:

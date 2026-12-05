@@ -97,6 +97,10 @@ public:
     /** Puts the Grand Master's input back (a Move It Here that could not
      *  finish, ControlOwners::releaseAll()). Marks the show modified. */
     void restoreGrandMasterInput(quint32 universe, quint32 channel);
+    /** Tell the engine where the show's Grand Master input is
+     *  (InputOutputMap::setShowGrandMasterInput()): this computer's console
+     *  keys never take it. */
+    void syncGrandMasterInput();
     /** The show's Grand Master input is never a button (board Q368): on a
      *  control known to be one (DeskRecord::isKnownButton()) it is dropped,
      *  the show marked modified, and grandMasterDropped() says why (the

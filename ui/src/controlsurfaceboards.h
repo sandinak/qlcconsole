@@ -103,6 +103,16 @@ public:
     QPushButton *setUpButton(int row) const { return m_rows.at(row).setUp; }
     QPushButton *removeButton(int row) const { return m_rows.at(row).remove; }
     QPushButton *neverButton(int row) const { return m_rows.at(row).never; }
+    /** "Use Its Desk Roles…" on a patched board with no drawing whose
+     *  profile declares GO, Back or the Grand Master (Surfaces S3a): null
+     *  when it has none to offer. */
+    QPushButton *typeRolesButton(int row) const { return m_rows.at(row).typeRoles; }
+    /** What that button does: @p universe's type roles learned for this
+     *  computer (DeskRecord::useTypeRoles()), a control the show uses -- a
+     *  Control Map trigger, a Virtual Console widget, the show's Grand
+     *  Master input -- skipped and named in @p notes. The PIN where the desk
+     *  is locked. Never in Operate. Returns how many were learned. */
+    static int useTypeRoles(Doc *doc, quint32 universe, QWidget *parent, QStringList *notes = nullptr);
     QLabel *emptyLine() const { return m_empty; }
     /** The list of boards on the left. */
     QListWidget *list() const { return m_list; }
@@ -160,6 +170,7 @@ private:
         QPushButton *setUp = nullptr;
         QPushButton *remove = nullptr;
         QPushButton *never = nullptr;
+        QPushButton *typeRoles = nullptr;
         QHash<int, QCheckBox *> jobs;   ///< a controller's: by ControllerJobs::Job
         QLabel *knownAs = nullptr;
         QPushButton *test = nullptr;

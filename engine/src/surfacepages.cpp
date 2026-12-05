@@ -740,6 +740,10 @@ bool SurfacePages::assignKey(quint32 universe, quint32 channel, int slot)
     if (!b->layout.roleOn(channel).isEmpty())
         return false;
     const quint32 own = c.channel;
+    /* Nor a key this computer keeps a console job on (Surfaces S3): the
+       person clears it first ("No job"), so a key never has two jobs. */
+    if (m_doc->deskRecord() != nullptr && m_doc->deskRecord()->hasJobOn(universe, own))
+        return false;
     // One job a key: it leaves another page job first.
     const bool had = !keyJob(universe, own).isEmpty();
     if (had)

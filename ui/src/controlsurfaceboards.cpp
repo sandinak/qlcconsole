@@ -44,6 +44,11 @@
 #include "surfacelayout.h"
 #include "surfacemap.h"
 #include "surfacesetup.h"
+#include "showsettingsdialog.h"
+#include "controlowners.h"
+#include "deskrecord.h"
+#include "showoperate.h"
+#include <QMessageBox>
 #include "universe.h"
 
 namespace
@@ -617,6 +622,31 @@ void ControlSurfaceBoards::refresh()
         buttons->addWidget(r.setUp);
         buttons->addWidget(r.remove);
         buttons->addWidget(r.never);
+        /* A board with no drawing (the APC mini mk1, a fader box): its type's
+           GO, Back and Grand Master are offered here, never taken by themselves
+           on a connect (Surfaces S3a). */
+        if (b.plugged && b.universe != UINT_MAX && m_doc->deskRecord() != nullptr
+            && !m_doc->deskRecord()->offeredTypeRoles(b.universe).isEmpty())
+        {
+            r.typeRoles = new QPushButton(tr("Use Its Desk Roles…"), r.page);
+            r.typeRoles->setObjectName(QStringLiteral("controlSurfaceBoardTypeRoles"));
+            r.typeRoles->setToolTip(tr("Make this board's own GO, Back and Grand Master (as its profile names them) "
+                                       "this computer's. A control the show uses is left to it and named. STOP is "
+                                       "learned in Desk Roles."));
+            r.typeRoles->setEnabled(m_doc->mode() != Doc::Operate);
+            buttons->addWidget(r.typeRoles);
+            const quint32 u = b.universe;
+            connect(r.typeRoles, &QPushButton::clicked, this, [this, u]() {
+                QStringList notes;
+                useTypeRoles(m_doc, u, this, &notes);
+                QMessageBox *box = new QMessageBox(QMessageBox::Information, tr("This Computer's Desk"),
+                                                   notes.join(QLatin1Char('\n')), QMessageBox::Ok, this);
+                box->setObjectName(QStringLiteral("controlSurfaceTypeRolesResult"));
+                box->setAttribute(Qt::WA_DeleteOnClose);
+                box->open();
+                refresh();
+            });
+        }
         grid->addLayout(buttons, 1, 1, 1, 4);
         connect(r.setUp, &QPushButton::clicked, this, [this, i]() { setUpRow(i); });
         connect(r.remove, &QPushButton::clicked, this, [this, i]() { removeRow(i); });
@@ -677,4 +707,36 @@ void ControlSurfaceBoards::neverRow(int row)
     const Board b = m_rows.at(row).board;
     SurfaceAutoPatch::setDeclined(b.device, !b.declined);
     refresh();
+}
+
+int ControlSurfaceBoards::useTypeRoles(Doc *doc, quint32 universe, QWidget *parent, QStringList *notes)
+{
+    DeskRecord *desk = doc != nullptr ? doc->deskRecord() : nullptr;
+    if (desk == nullptr)
+        return 0;
+    // What the show has on each offered control: a trigger, a Virtual Console widget, its Grand Master input.
+    QSet<quint32> taken;
+    for (const SurfaceLayout::Role &r : desk->offeredTypeRoles(universe))
+    {
+        QList<ControlOwners::Owner> show;
+        for (const ControlOwners::Owner &o : ControlOwners::owners(doc, universe, r.channel))
+            if (o.kind != ControlOwners::Desk && o.kind != ControlOwners::Pad && o.kind != ControlOwners::Keyboard)
+                show << o;
+        if (show.isEmpty())
+            continue;
+        taken.insert(r.channel);
+        if (notes != nullptr)
+            *notes << tr("%1: %2").arg(ControlOwners::controlName(doc, universe, r.channel),
+                                       ControlOwners::ownersText(show));
+    }
+    if (desk->isLocked())
+    {
+        const QString why = tr("Enter the show's PIN to change this computer's desk.");
+        if (!ShowSettingsDialog::askForPin(parent, doc->operateSettings()->pinHash(), why))
+            return 0;
+        desk->setUnlocked(true);
+    }
+    const int n = int(desk->useTypeRoles(universe, taken, notes).size());
+    desk->relock();
+    return n;
 }

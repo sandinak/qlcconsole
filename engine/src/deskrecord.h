@@ -311,6 +311,34 @@ public:
     /** Seed @p identity's console jobs again from its type (the board's
      *  set-up done by hand), as seedDefaults() does the first time. */
     void forgetJobsSeeded(const QString &identity);
+    /** Whether this computer keeps a console job on @p universe's control
+     *  @p channel (live or not): a page key is never given there. */
+    bool hasJobOn(quint32 universe, quint32 channel) const;
+    /** Why a console job on @p universe / @p channel can't act here now,
+     *  whatever its board (the checks rebind() makes): a role's control, a
+     *  key of the stop chord, the Shift, a Shift+ job on a board with none,
+     *  the show's emergency stop, a page key ("this key is a page key
+     *  now"), the show's Grand Master input. Empty: it may. */
+    QString jobProblemHere(quint32 universe, quint32 channel, const ControlMap::Target &job) const;
+
+    /*********************************************************************
+     * A board with no drawing: its type's roles, offered (Surfaces S3a)
+     *********************************************************************/
+public:
+    /** The desk roles @p universe's profile declares (a surface type with no
+     *  drawing: the APC mini mk1, a fader box), for its Set Up to offer. They
+     *  are never learned by themselves on a connect: nothing says how such a
+     *  board guards its stop, and its keys may be a show's. STOP is never
+     *  among them (learn it in Desk Roles). Empty: none, or the board has a
+     *  drawing (its roles come with its set-up). */
+    QList<SurfaceLayout::Role> offeredTypeRoles(quint32 universe) const;
+    /** Learn offeredTypeRoles() for this computer, asked by a person (the
+     *  board's Set Up). Never in Operate, never while locked (the PIN).
+     *  Skipped, each said in @p notes: a control in @p taken (what the UI
+     *  found there: a Virtual Console widget, the show's Grand Master
+     *  input), one the show's Control Map has, one another role of this
+     *  computer has. Returns the roles learned. */
+    QList<Role> useTypeRoles(quint32 universe, const QSet<quint32> &taken, QStringList *notes = nullptr);
 
     /*********************************************************************
      * Learning (four typed learns)
@@ -800,9 +828,11 @@ private:
     struct MoveUndo
     {
         bool valid = false;
-        QList<Job> jobs;
+        QList<Job> added;       //!< only the Move's own entries: Undo takes these off
         QList<ControlMap::Binding> show;
     };
+    /** Jobs said in the Board Log as disarmed here (identity|channel|why). */
+    QSet<QString> m_disarmedNoted;
     MoveUndo m_moveUndo;
     QString m_importNote;
 

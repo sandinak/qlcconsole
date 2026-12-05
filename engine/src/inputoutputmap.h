@@ -1221,6 +1221,13 @@ public:
      *  is false. */
     void setDeskGrandMaster(bool live) { m_deskGrandMaster = live; }
     bool deskGrandMaster() const { return m_deskGrandMaster; }
+    /** The show's own Grand Master input (the Virtual Console's, its page
+     *  bits dropped), mirrored here by the Virtual Console so the engine
+     *  can keep it: this computer's console job is never live on it, so the
+     *  show's Grand Master never goes deaf (Surfaces S3). Invalid: none. */
+    void setShowGrandMasterInput(quint32 universe, quint32 channel);
+    bool isShowGrandMasterInput(quint32 universe, quint32 channel) const
+    { return m_showGmUniverse != UINT_MAX && universe == m_showGmUniverse && channel == m_showGmChannel; }
     /** This computer's desk is learning a role: while it listens no show
      *  listener hears a press (a value above 0) of any control, so the
      *  presses of a learn never fire the show's triggers, widgets or
@@ -1263,6 +1270,8 @@ public:
     QSet<quint64> assignDeltaControls();
 
 signals:
+    /** setShowGrandMasterInput() changed it. */
+    void showGrandMasterInputChanged();
     /** setAssignListening() changed: a listener with its own gate (a pad's
      *  Run map) opens or closes it, and sends again what it returns. */
     void assignListeningChanged(bool on);
@@ -1286,6 +1295,8 @@ private:
     QSet<quint64> m_staticControls;
     QSet<quint64> m_pageControls;
     bool m_deskGrandMaster = false;
+    quint32 m_showGmUniverse = UINT_MAX;
+    quint32 m_showGmChannel = UINT_MAX;
     bool m_deskLearning = false;
     quint32 m_setupUniverse = UINT_MAX;
     bool m_assignListening = false;

@@ -43,7 +43,7 @@ private slots:
     // S3a: one source
     void noLayoutNamesARoleOrConsoleJob();
     void theLayoutsRolesAreTheProfiles();
-    void aTypesProfileRolesSeedTheDesk();
+    void aBoardWithNoDrawingIsOfferedItsRolesNeverSeeded();
 
     // S3b: console jobs per computer
     void consoleJobsAreSeededForTheBoard();
@@ -58,11 +58,16 @@ private slots:
     void aConsoleJobIsRefusedOnARoleShiftOrStopChord();
     void theShowsEmergencyStopKeepsItsControl();
     void changingConsoleJobsNeedsThePin();
+    void aPageKeyAlwaysWins();
+    void aConsoleJobNeverTakesTheShowsGrandMasterInput();
+    void aBoardPluggedInDuringTheShowGetsItsKeysInDesign();
 
     // S3c: carried and moved
     void exportImportCarriesJobs();
     void movingAnOldShowsJobsIsOneUndoStep();
     void aMovedJobNeverLeavesAGap();
+    void moveLeavesAKeyWithAnotherShowTrigger();
+    void undoingAMoveKeepsLaterConsoleKeys();
     void neverForThisShowIsKeptByThisComputer();
     void reviewSaysEachBoardsJobs();
 

@@ -5461,6 +5461,9 @@ void SurfaceSim_Test::theInitGoesAgainOnceThePortHasSettled()
        machine): count both, never "one more than now". */
     QVERIFY(sends() >= 1);
     QTRY_VERIFY(sends() >= 2);
+    // Never a third: one on the patch, one once settled (a double init is caught).
+    QTest::qWait(100);
+    QCOMPARE(sends(), 2);
     // Each went to its own port, and the log says so.
     for (const auto &m : std::as_const(m_stub->m_showControlSent))
         if (hex(m.second) == ableton)
