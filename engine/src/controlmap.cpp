@@ -4869,7 +4869,7 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
         // An attribute this build does not read: a newer build's meaning it can't run.
         static const QStringList known = { KXMLUniverse, KXMLChannel, KXMLKey, KXMLPad, KXMLTarget, KXMLID, KXMLMode,
                                            KXMLScope, KXMLScopeOf, KXMLScopeKey, KXMLScopeAnchor,
-                                           KXMLScopeScheme, KXMLScopeHeld };
+                                           KXMLScopeScheme, KXMLScopeHeld, KXMLSpotterId };
         bool unknownAttribute = false;
         QList<QPair<QString, QString>> unknownAttributes;
         for (const QXmlStreamAttribute &a : attrs)
