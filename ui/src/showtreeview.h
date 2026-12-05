@@ -766,6 +766,8 @@ public:
      *  carried-in @a target, or (no layer) the cue. */
     bool setLineParam(quint32 cueId, quint32 layerId, const QString &key, const QString &value,
                       const ShowTree::Target &target = ShowTree::Target());
+    /** The Runs menu (Loop / Once / N times) of @p palettes, below @p anchor. */
+    void showRunsMenu(const QList<quint32> &palettes, QWidget *anchor);
     /** Set (or clear: back to its default) parameter @a param of effect
      *  @a effectKey on the layer, or the carried-in @a target: it becomes
      *  this cue's own (EffectRows::setParam). One undo step. */

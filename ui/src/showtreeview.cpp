@@ -64,6 +64,7 @@
 #include <QSettings>
 #include <QMimeData>
 #include <QLabel>
+#include <QPointer>
 #include <QTimer>
 #include <QtMath>
 #include <QActionGroup>
@@ -1345,6 +1346,22 @@ QString cueModeLabel(CueMode mode)
    any laptop's width, was the hint. So the hint stands outside the toolbar
    and keeps its room (up to kHintRoom); the buttons fold instead. */
 const int kHintRoom = 420;
+
+/* A label that says it was clicked (the effect's Runs row opens its menu). */
+class ClickableLabel final : public QLabel
+{
+public:
+    using QLabel::QLabel;
+    std::function<void()> onClick;
+
+protected:
+    void mouseReleaseEvent(QMouseEvent *e) override
+    {
+        QLabel::mouseReleaseEvent(e);
+        if (e->button() == Qt::LeftButton && onClick && rect().contains(e->pos()))
+            onClick();
+    }
+};
 
 class DropHintLabel final : public QLabel
 {
@@ -6390,9 +6407,25 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
     {
         QLabel *label = new QLabel(QStringLiteral("   ") + r.label, m_rowsHost);     // the effect's children
         label->setWordWrap(true);       // a long name wraps; it never runs off the edge
-        QLabel *value = new QLabel(r.origin.isEmpty() ? r.text : QStringLiteral("%1 — %2").arg(r.text, r.origin),
+        ClickableLabel *value = new ClickableLabel(r.origin.isEmpty() ? r.text : QStringLiteral("%1 — %2").arg(r.text, r.origin),
                                    m_rowsHost);
         value->setObjectName(QStringLiteral("stRow:%1/%2").arg(key, r.id));
+        /* Runs: a click on the row offers Loop / Once / N times (the same
+           menu as the effect row's ⋯ ▸ Runs), where the look is editable. */
+        const bool runsRow = r.id == QLatin1String("runs") && !v.look.palettes.isEmpty();
+        if (runsRow)
+        {
+            const QList<quint32> pids = v.look.palettes;
+            value->setCursor(Qt::PointingHandCursor);
+            QPointer<QLabel> at(value);
+            value->onClick = [this, pids, at]() {
+                // after the click is handled: the menu's choice rebuilds these rows
+                QTimer::singleShot(0, this, [this, pids, at]() {
+                    if (at != nullptr)
+                        showRunsMenu(pids, at);
+                });
+            };
+        }
         value->setTextFormat(Qt::PlainText);
         value->setWordWrap(true);
         value->setToolTip(r.tip);
@@ -6436,6 +6469,15 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
         ++row;
     }
     return row;
+}
+
+void ShowTreeView::showRunsMenu(const QList<quint32> &palettes, QWidget *anchor)
+{
+    QMenu staging(this);
+    QMenu *runs = EffectRunsMenu::add(&staging, m_doc, palettes, this);
+    if (runs == nullptr)
+        return;
+    runs->exec(anchor->mapToGlobal(QPoint(0, anchor->height())));
 }
 
 bool ShowTreeView::setEffectParam(quint32 cueId, quint32 layerId, const QString &effectKey, const QString &param,

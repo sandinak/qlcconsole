@@ -5487,6 +5487,10 @@ void CourseShow_Test::lessonTwoFourExtension()
        with Update "Truss Wave", as the handout now says. */
     QVERIFY(libraryMenu(view, "Truss Wave", { QStringLiteral("Edit Effect") }));   // an effect palette
     settle(200);
+    // Speed is on the effect panel's Timing tab.
+    for (QTabWidget *t : view->findChildren<QTabWidget *>(QStringLiteral("effectTabs")))
+        t->setCurrentIndex(1);
+    settle(100);
     QComboBox *speed = nullptr;
     for (QComboBox *c : view->findChildren<QComboBox *>(QStringLiteral("effectSpeedMaster")))
         if (c->isVisible())

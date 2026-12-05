@@ -140,7 +140,7 @@ dark, so give the layer no Colour or Dimmer of its own above the effect if
 you want the stage dark before the fire. The spread happens once, when the
 cue starts, then the fire burns for as long as the look plays. To spread
 once and leave the stage as it ends, set **Runs** to **Once** and **At the
-end** to **Hold**.
+end** to **Hold** (both on the Look Editor's **Timing** tab).
 
 **Lightning Spread** starts from the same point, but as lightning. On
 **One Burst** a blast reaches the whole rig in a fraction of a second, and

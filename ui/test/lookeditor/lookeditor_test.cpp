@@ -54,6 +54,7 @@
 #include <QListWidget>
 #include <QLineEdit>
 #include <QTabBar>
+#include <QTabWidget>
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
 #include "effectpresetcache.h"
@@ -1159,7 +1160,10 @@ void LookEditor_Test::ownSpeedHasASetting()
     speed->setCurrentIndex(speed->findData(SpeedMasters::Free));
     QDoubleSpinBox *own = nullptr;
     QTRY_VERIFY((own = ed.m_effectDynWidget->findChild<QDoubleSpinBox *>("effectOwnRate")) != nullptr);
+    // Own speed is on the Timing tab.
+    ed.m_effectDynWidget->findChild<QTabWidget *>("effectTabs")->setCurrentIndex(1);
     QVERIFY(own->isVisibleTo(&ed));
+    ed.m_effectDynWidget->findChild<QTabWidget *>("effectTabs")->setCurrentIndex(0);
     QCOMPARE(own->value(), 1.0);
     own->setValue(2.5);
     QCOMPARE(look->effectParamValues().value("__ownRate"), 2.5);
@@ -1844,6 +1848,106 @@ void LookEditor_Test::anyEffectRunsOnceOrNTimes()
     atEnd = ed.findChild<QComboBox *>("effectAtEnd");
     QCOMPARE(runs->currentText(), QString("Once"));
     QCOMPARE(atEnd->currentText(), QString("Release"));
+}
+
+/* The effect panel is two tabs: Shape (what it looks like) and Timing (how
+   it runs: speed, Runs, At the end, Length). Every control is still on one
+   of them, and the tab chosen stays for the session. */
+void LookEditor_Test::effectPanelHasShapeAndTimingTabs()
+{
+    Doc doc(this);
+    EffectScriptCache *cache = doc.effectScriptRunner()->cache();
+    cache->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, &doc);
+    look->setName("Chase");
+    look->setScriptPath(cache->scriptPath("Color Chase"));
+    QVERIFY(doc.addPalette(look));
+    LookEditor ed(&doc);
+    ed.show();
+    ed.setPalette(look->id());
+
+    QTabWidget *tabs = ed.m_effectDynWidget->findChild<QTabWidget *>("effectTabs");
+    QVERIFY(tabs != nullptr);
+    QCOMPARE(tabs->count(), 2);
+    QCOMPARE(tabs->tabText(0), QString("Shape"));
+    QCOMPARE(tabs->tabText(1), QString("Timing"));
+    QWidget *shape = tabs->widget(0);
+    QWidget *timing = tabs->widget(1);
+    // Timing: the speed, and how it runs.
+    for (const char *name : { "effectSpeedMaster", "effectRunsRow", "effectRuns", "effectAtEnd",
+                              "effectRunLength", "effectRunsCount" })
+    {
+        QWidget *w = ed.findChild<QWidget *>(name);
+        QVERIFY2(w != nullptr, name);
+        QVERIFY2(timing->isAncestorOf(w), name);
+    }
+    // Shape: the effect's own settings.
+    QVERIFY(!shape->findChildren<QSlider *>().isEmpty() || !shape->findChildren<QWidget *>().isEmpty());
+    QVERIFY(!timing->isAncestorOf(ed.m_effectDynWidget->findChild<QWidget *>("effectColourSource")));
+
+    // Shape is what shows first; the pick is kept (this session) on a rebuild.
+    tabs->setCurrentIndex(1);
+    ed.setPalette(0 /* none */);
+    ed.setPalette(look->id());
+    tabs = ed.m_effectDynWidget->findChild<QTabWidget *>("effectTabs");
+    QVERIFY(tabs != nullptr);
+    QCOMPARE(tabs->currentIndex(), 1);
+    tabs->setCurrentIndex(0);
+}
+
+/* On a small screen Runs is in view on Timing, without scrolling: the whole
+   Runs row is inside the editor at 1024x640 and 1280x800. */
+void LookEditor_Test::runsIsInViewOnTimingAtSmallSizes()
+{
+    Doc doc(this);
+    EffectScriptCache *cache = doc.effectScriptRunner()->cache();
+    cache->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, &doc);
+    look->setName("Chase");
+    look->setScriptPath(cache->scriptPath("Color Chase"));
+    look->setEffectParamValue("__runs", 1);      // Once: the longest Timing page
+    QVERIFY(doc.addPalette(look));
+    LookEditor ed(&doc);
+    ed.show();
+    ed.setPalette(look->id());
+    QTabWidget *tabs = ed.m_effectDynWidget->findChild<QTabWidget *>("effectTabs");
+    QVERIFY(tabs != nullptr);
+    tabs->setCurrentIndex(1);
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
+    {
+        ed.resize(sz);
+        QApplication::processEvents();
+        const QString at = QString("%1x%2").arg(sz.width()).arg(sz.height());
+        for (const char *name : { "effectRunsRow", "effectRuns", "effectAtEnd", "effectRunLength" })
+        {
+            QWidget *w = ed.findChild<QWidget *>(name);
+            QVERIFY2(w != nullptr && w->isVisibleTo(&ed), qPrintable(at + " " + name));
+            const QRect r(w->mapTo(&ed, QPoint(0, 0)), w->size());
+            QVERIFY2(ed.rect().contains(r), qPrintable(QString("%1 %2 outside the editor").arg(at, name)));
+            // and not under a scroll bar's fold: no enclosing scroll area has to move
+            for (QWidget *a = w->parentWidget(); a != nullptr; a = a->parentWidget())
+                if (QScrollArea *sa = qobject_cast<QScrollArea *>(a))
+                    QVERIFY2(sa->viewport()->rect().contains(QRect(w->mapTo(sa->viewport(), QPoint(0, 0)), w->size())),
+                             qPrintable(QString("%1 %2 needs scrolling").arg(at, name)));
+        }
+        if (!dir.isEmpty())
+        {
+            QDir().mkpath(dir);
+            ed.grab().save(dir + QString("/effect-timing-%1.png").arg(at));
+        }
+    }
+    if (!dir.isEmpty())
+    {
+        tabs->setCurrentIndex(0);
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
+        {
+            ed.resize(sz);
+            QApplication::processEvents();
+            ed.grab().save(dir + QString("/effect-shape-%1x%2.png").arg(sz.width()).arg(sz.height()));
+        }
+    }
+    tabs->setCurrentIndex(0);
 }
 
 /* WLED's own effect on a WLED over Art-Net / E1.31: Hold cannot freeze it

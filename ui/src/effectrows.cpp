@@ -351,7 +351,8 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
                                ? (oneOff ? QString() : tr("from Effect “%1”").arg(p->name()))
                                : tr("the script's default"));
         r.inherited = !r.origin.isEmpty();
-        r.tip = tr("How it runs: set with ⋯ on the effect's row ▸ Runs (on the effect palette itself).");
+        r.tip = tr("How it runs: click to choose Loop, Once or N times (the same as ⋯ on the effect's row ▸ Runs, "
+                  "and the Look Editor's Timing tab).");
         out << r;
     }
     return out;
