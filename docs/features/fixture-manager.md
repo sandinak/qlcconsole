@@ -1383,6 +1383,54 @@ operator and the crew to read at a glance. **File ▸ Control Surfaces… ▸ Pu
 the Spotters on This Board** places them; the pads are lamps only and never
 hold, arm or kill ([Spotter status on a board](control-surfaces.md#spotter-status-on-a-board)).
 
+### Hazard types
+
+**A kind of fixture is set once, for every unit of it.** Four CO₂ jets of
+one model are one decision, not four: **File ▸ Show Settings ▸ Hazards ▸
+Hazard types** has a row per fixture type (its maker, model and mode),
+saved with the show.
+
+- **Kind**: **Hazard — Burst** or **Hazard — Running**. Every unit of the
+  type is that kind of hazard, whatever its name says.
+- **Burst limit**: the longest a burst of this type stays out in one span.
+  It cuts **sooner** than the cue's own Burst limit, never later: a cue set
+  to 0.6 s still cuts at 0.6 s under a type's 30 s. **The cue's** (the
+  default) leaves it to the cue.
+- **Clearance**: how far everyone keeps clear when it fires, the permit's
+  distance. Type it in the units of **Settings ▸ Units** (feet and inches
+  by default: `15'`, or just `15`); it is kept as a distance, so switching
+  the units shows the same distance. The hazard's row above says it
+  (**keep clear …**), and Show Review's FIX-23 does too.
+- **Needs an LSO** (Running only): a hazard of this type fires only with a
+  spotter **besides the Board operator** on its list, a laser safety
+  officer, who arms it too. With the Board operator alone its row says
+  *Its type needs a laser safety officer … Never fires until then*, and
+  Show Review errors (FIX-22). A new row for a Class 3R, 3B or 4 laser has
+  it ticked.
+- **Notes**: permit, PPE, fuel, for the crew.
+
+**Add a type** lists the rig's fixture types with no row, one taken for a
+light among them (a spark box nobody's words call a hazard). **Show Review's
+FIX-23** lists every hazard with where its kind comes from; on a guessed
+one, **Fix** is **Confirm**: it makes the type's row from what it is now,
+so nothing fires differently (a strong laser then needs its LSO), and is
+one undo step.
+
+**The order**, for each unit: its own **Behaves as** in Fixture Properties
+wins (its **Auto** names what it would otherwise be), then its type's row,
+then what its definition and name suggest (the guess). Its spotters stay
+the unit's own, whatever the row says.
+
+**A row never makes anything less safe.** It cannot say "not a hazard": a
+type that is no hazard has no row. **Remove** takes the row away, and the
+units that were hazards **stay hazards**, each set by hand (change one in
+Fixture Properties). A generic dimmer channel has no type (it says nothing
+of what it feeds): set it per unit. A change to a kind, a limit or an LSO
+disarms every hazard when applied, like a change of spotters; a clearance
+or a note does not. A show whose rows make this version stricter than an
+older one would be (a hazard only its row makes, a Burst limit, an LSO) is
+saved so that older versions refuse to open it.
+
 ### Spotters on phones: one tick
 
 **File ▸ Show Settings ▸ Hazards** has one tick above the spotters list,

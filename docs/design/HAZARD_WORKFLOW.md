@@ -368,6 +368,32 @@ His answers on the board; where they differ from §0-§7, these win.
   it, never above the writer's own (so a development build before the
   VERSION bump opens what it wrote).
 
+**How H3 reads them** (built on `feat/053-hazard-h3`; interpretations,
+for the review). Safety rule: a type row never lets anything fire with
+fewer protections than without it.
+
+- *Order*: the unit's Behaves as → its type's row → the definition's
+  default (laser class, definition type, name: the guess)
+  (`FixtureRest::behaviour()` / `defaultBehaviour()`). Rows live in the
+  keeper, keyed maker + model + mode; a generic definition has no type.
+- *Kind*: Burst or Running only. "Not a hazard" is no row; Remove leaves
+  the units hazards, set by hand (the keeper's "once a hazard" rule).
+- *Burst limit*: a cap. The effective limit is the shorter of the cue's and
+  the type's; "the cue's" (0) is the default, so Confirm changes nothing.
+- *Needs a spotter / LSO*: Burst always needs its list (as H1); for a
+  Running type, *Needs an LSO* means a spotter besides the Board operator
+  on the unit's list, else it never fires (FIX-22 error). New rows for a
+  3R+ laser have it on (Confirm included: said in its result).
+- *Clearance*: millimetres in the show (`ClearanceMm`), a LengthSpinBox in
+  Settings ▸ Units; informative (the hazard's row, FIX-23), gates nothing.
+- *Spotter lists* stay per unit, untouched by any row change.
+- *Older builds*: `olderBuildsMustNotOpen()` also holds a hazard whose row
+  makes this build stricter than one that reads no rows (a hazard only the
+  row makes, Running guessed but Burst by the row, an LSO, a type limit).
+  A confirm-only row keeps `<Workspace>`.
+- *Unreadable values* load stricter, never looser: an unknown kind is a
+  Burst, a too-short limit the shortest, a bad clearance none.
+
 **Still open** (H4, H5 and the order; the proposal stands until answered):
 
 - **Q-HW8. Spotter status on a board: how is it bound?**

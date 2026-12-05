@@ -3396,10 +3396,10 @@ void HazardArming_Test::hazardTypesAreSavedWithTheShow()
     QCOMPARE(odds.at(0).limitMs, 0u);
     QCOMPARE(odds.at(0).clearanceMm, 0.0);
     QCOMPARE(odds.at(1).kind, int(Fixture::HazardRunningBehaviour));
-    QCOMPARE(odds.at(1).limitMs, K::kTypeLimitMinMs);       // too short: the shortest, not none
+    QCOMPARE(odds.at(1).limitMs, uint(K::kTypeLimitMinMs));       // too short: the shortest, not none
     QCOMPARE(odds.at(1).clearanceMm, 0.0);
     QCOMPARE(odds.at(2).kind, int(Fixture::HazardBurstBehaviour));
-    QCOMPARE(odds.at(2).limitMs, K::kTypeLimitMaxMs);
+    QCOMPARE(odds.at(2).limitMs, uint(K::kTypeLimitMaxMs));
     QCOMPARE(odds.at(2).clearanceMm, 0.0);
 
 }
