@@ -601,6 +601,12 @@ bool clickCueRow(ShowTreeView *view, const QString &start)
     if (it == nullptr)
         return false;
     QListWidget *rows = view->cueLayerList();
+    if (!rows->isVisible())
+    {
+        if (!clickCueTabOf(view, rows))
+            return false;
+        settle(50);
+    }
     QTest::mouseClick(rows->viewport(), Qt::LeftButton, Qt::NoModifier, rows->visualItemRect(it).center());
     settle(50);
     return view->currentKind() == ShowTreeView::LayerNode
@@ -3006,6 +3012,41 @@ bool save(const QImage &img, const QString &dir, const QString &name)
     return ok;
 }
 
+/* What keeps callout @a c off the picture of @a grab, in words (the widget,
+   by class and objectName, and why); empty: it's on show. A field of the cue
+   page on a tab that isn't the current one says which tab to click. */
+QString calloutTrouble(const HelpShots::Callout &c, QWidget *grab)
+{
+    if (c.widget.isNull())
+        return c.rect.isEmpty() ? QStringLiteral("has no widget (not found?) and an empty rect (a row not found?)")
+                                : QString();
+    QWidget *w = c.widget.data();
+    const QString who = QStringLiteral("(%1 \"%2\")").arg(QString::fromLatin1(w->metaObject()->className()),
+                                                           w->objectName());
+    if (!grab->isAncestorOf(w))
+        return who + QStringLiteral(" is outside the grab");
+    if (!w->isVisible())
+    {
+        if (ShowTreeView *v = ShowTreeView::instance())
+        {
+            const int tab = v->cueTabOf(w);
+            if (tab >= 0 && v->cueTabsShown() && tab != int(v->cueTab()))
+                return who + QStringLiteral(" is on the cue page's %1 tab, and %2 is on show: clickCueTabOf() first")
+                                 .arg(ShowTreeView::cueTabName(ShowTreeView::CueTab(tab)),
+                                      ShowTreeView::cueTabName(v->cueTab()));
+        }
+        for (QWidget *p = w; p != nullptr && p != grab; p = p->parentWidget())
+            if (p->isHidden())
+                return who + (p == w ? QStringLiteral(" is hidden")
+                                     : QStringLiteral(" is inside a hidden %1 \"%2\"")
+                                           .arg(QString::fromLatin1(p->metaObject()->className()), p->objectName()));
+        return who + QStringLiteral(" is not visible");
+    }
+    if (w->width() <= 0 || w->height() <= 0)
+        return who + QStringLiteral(" has no size");
+    return QString();
+}
+
 bool shoot(const HelpShots::Frame &f, const QString &dir, const QString &name)
 {
     // Room for the cue names in the tree, as a student would drag it.
@@ -3024,13 +3065,24 @@ bool shoot(const HelpShots::Frame &f, const QString &dir, const QString &name)
     settle();
     // A widget outside the grab would be left out without a word: the
     // Show Tree's header, say, which the top bar holds while it's on show.
+    // Each callout with nothing on show is named, with why.
+    if (f.grab.isNull())
+    {
+        qWarning().noquote() << "shoot(" + name + "): nothing to grab";
+        return false;
+    }
+    QStringList missing;
     for (const HelpShots::Callout &c : f.callouts)
-        if (c.widget.isNull() ? c.rect.isEmpty()
-                              : (!c.widget->isVisible() || !f.grab->isAncestorOf(c.widget)))
-        {
-            qWarning() << name << "callout" << c.number << "has nothing on show";
-            return false;
-        }
+    {
+        const QString why = calloutTrouble(c, f.grab);
+        if (!why.isEmpty())
+            missing << QStringLiteral("callout %1 %2").arg(c.number).arg(why);
+    }
+    if (!missing.isEmpty())
+    {
+        qWarning().noquote() << "shoot(" + name + "):" << missing.join(QStringLiteral("; "));
+        return false;
+    }
     return save(HelpShots::annotate(f.grab->grab().toImage(), f), dir, name);
 }
 /* A picture of the Show Tree as a student sees it: the tab and, above it,
@@ -3646,25 +3698,30 @@ void CourseShow_Test::lessonPictures()
                 if ((*it)->text(0).contains(QLatin1String("1.0.4")))
                     solo = *it;
             QVERIFY(solo != nullptr);
-            QListWidget *rows = v->cueLayerList();
-            // Taller than the lesson's window: Mode (1) and the layer (2)
-            // are far apart on this page, and both must be on show.
-            const QSize was = m_app->size();
-            m_app->resize(was.width(), was.height() + 160);
-            settle(200);
+            // Mode is on the page's Tracking tab (step 8 clicks it), the
+            // layer list on Edit: the spots' layer (2) is its row in the
+            // tree, under the Solo.
+            QTreeWidgetItem *spots = nullptr;
+            for (int i = 0; i < solo->childCount(); ++i)
+                if (solo->child(i)->text(ShowTreeView::NameCol) == QLatin1String("AT-Spots"))
+                    spots = solo->child(i);
+            QVERIFY(spots != nullptr);
+            QComboBox *mode = stFind<QComboBox>(v, "stCueMode");
+            QVERIFY(clickCueTabOf(v, mode));
+            settle(100);
             HelpShots::Frame f = showTreeFrame(m_app, v);
             if (QScrollArea *page = qobject_cast<QScrollArea *>(v->m_cuePage))
             {
-                page->ensureWidgetVisible(stFind<QComboBox>(v, "stCueMode"), 0, 8);
+                page->ensureWidgetVisible(mode, 0, 8);
                 page->horizontalScrollBar()->setValue(0);
             }
             settle(100);
-            f.callouts << mark(stFind<QComboBox>(v, "stCueMode"), 1)
-                       << markRect(rows->viewport(), rows->visualItemRect(cueRow(v, "AT-Spots")), m_app, 2)
+            f.callouts << mark(mode, 1)
+                       << markRect(v->tree()->viewport(), v->tree()->visualItemRect(spots), m_app, 2)
                        << markRect(v->tree()->viewport(), v->tree()->visualItemRect(solo), m_app, 3);
             QVERIFY(shoot(f, d, "solo-cue"));
-            m_app->resize(was);
-            settle(200);
+            QVERIFY(clickCueTabOf(v, v->cueLayerList()));     // back to Edit, as the lesson goes on there
+            settle(100);
         }
         QVERIFY(clickCueRow(v, "AT-Spots"));
         settle(100);
@@ -3686,6 +3743,8 @@ void CourseShow_Test::lessonPictures()
         QVERIFY(v->selectNode(cueNumbered(dc, "1.0.3")));
         settle(200);
         {
+            QVERIFY(clickCueTabOf(v, v->m_cueFadeIn));
+            settle(100);
             HelpShots::Frame f = showTreeFrame(m_app, v);
             f.callouts << mark(v->m_cueFadeIn, 1) << mark(v->m_cueFadeOut, 2) << mark(v->m_cueHold, 3);
             QVERIFY(shoot(f, d, "cue-timing"));
@@ -5169,6 +5228,8 @@ static bool lessonTwoSixByMouse(App *app, Doc *doc, ShowTreeView *view, const QS
             if ((*it)->text(0) == QStringLiteral("01-Everybody Scream"))
                 (*it)->setExpanded(false);
         settle(50);
+        LESSON_STEP(clickCueTabOf(view, fired), "no Edit tab (Fired by)");
+        settle(50);
         if (QScrollArea *page = qobject_cast<QScrollArea *>(view->m_cuePage))
             page->ensureWidgetVisible(fired, 0, 40);
         settle(50);
@@ -5275,6 +5336,8 @@ static bool lessonTwoSevenByMouse(Doc *doc, ShowTreeView *view, const QString &s
     {
         // Stomp Out's page: Advance, auto-follow after 0.5 s.
         layOutForShot(view);
+        LESSON_STEP(clickCueTabOf(view, stFind<QComboBox>(view, "stSubCueAdvance")), "no Timing tab (Advance)");
+        settle(50);
         if (QScrollArea *page = qobject_cast<QScrollArea *>(view->m_cuePage))
             page->ensureWidgetVisible(stFind<QComboBox>(view, "stSubCueAdvance"), 0, 80);
         settle(50);
@@ -5293,6 +5356,8 @@ static bool lessonTwoSevenByMouse(Doc *doc, ShowTreeView *view, const QString &s
     qInfo().noquote() << "[2.7] chorus Sub-cues:" << stFind<QLabel>(view, "stCueSubCues")->text();
     if (!shots.isEmpty())
     {
+        LESSON_STEP(clickCueTabOf(view, stFind<QLabel>(view, "stCueSubCues")), "no Timing tab (Sub-cues)");
+        settle(50);
         if (QScrollArea *page = qobject_cast<QScrollArea *>(view->m_cuePage))
             page->ensureWidgetVisible(stFind<QLabel>(view, "stCueSubCues"), 0, 80);
         settle(50);
@@ -6621,6 +6686,8 @@ void CourseShow_Test::levelTwoPictures()
             m_app->resize(was.width() + 260, was.height());
             layOutForShot(v);
             settle(200);
+            QVERIFY(clickCueTabOf(v, v->m_cueTracked));
+            settle(100);
             if (QScrollArea *page = qobject_cast<QScrollArea *>(v->m_cuePage))
             {
                 page->ensureWidgetVisible(v->m_cueNext, 0, 8);
@@ -6633,6 +6700,7 @@ void CourseShow_Test::levelTwoPictures()
             g.crop = r;
             g.callouts << mark(v->m_cueTracked, 1, HelpShots::Above) << mark(v->m_cueNext, 2, HelpShots::Above);
             QVERIFY(shoot(g, d, "chorus-receives"));
+            QVERIFY(clickCueTabOf(v, v->cueLayerList()));
             m_app->resize(was);
             settle(200);
             dc->resetModified();
@@ -6664,6 +6732,8 @@ void CourseShow_Test::levelTwoPictures()
         {
             QTreeWidgetItem *flash = treeCue(v, "1.0.2.5");
             QVERIFY(flash != nullptr);
+            QVERIFY(clickCueTabOf(v, stFind<QComboBox>(v, "stCueMode")));
+            settle(100);
             HelpShots::Frame f = showTreeFrame(m_app, v);
             // The Mode box is near the top of the page: scrolled back to it.
             if (QScrollArea *page = qobject_cast<QScrollArea *>(v->m_cuePage))
