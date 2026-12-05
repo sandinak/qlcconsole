@@ -801,7 +801,7 @@ void CueRunner_Test::theCallsColumnShowsWhoStoodBy()
     // It stands by for cue 1 (the web page's Standing by).
     crew->acknowledge(house, ids[1]);
     runner.refresh();
-    QCOMPARE(tree->topLevelItem(0)->text(calls), QString("House ✓ standing by"));
+    QCOMPARE(tree->topLevelItem(0)->text(calls), QString("House ✓"));
 
     // GO goes, whoever stood by: cue 2 is NEXT, House stood by for cue 1 only.
     m_doc->setMode(Doc::Operate);
@@ -815,7 +815,7 @@ void CueRunner_Test::theCallsColumnShowsWhoStoodBy()
     // House stands by for cue 2; GO, then Back: cue 2 is NEXT again and wants a fresh ack.
     crew->acknowledge(house, ids[2]);
     runner.refresh();
-    QCOMPARE(tree->topLevelItem(1)->text(calls), QString("House ✓ standing by, Fly rail — no phone"));
+    QCOMPARE(tree->topLevelItem(1)->text(calls), QString("House ✓, Fly rail — no phone"));
     runner.go();
     settle();
     runner.refresh();

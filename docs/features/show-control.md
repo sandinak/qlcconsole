@@ -994,8 +994,8 @@ asks for the PIN once, then shows
 - **NO LINK** in red when it has not heard from the console for a moment.
 
 **On the Run tab** the **Calls** column (shown once the show has a station)
-lists each cue's stations. On the **NEXT** cue each says **✓ standing by**
-(acknowledged on the phone), **no ack**, or **no phone**. An acknowledgement
+lists each cue's stations. On the **NEXT** cue each says **✓** (standing by:
+acknowledged on the phone), **no ack**, or **no phone**. An acknowledgement
 lasts only while its cue is NEXT: once a cue is taken (GO, Back, a jump) or
 the list stops, it is gone, so a cue that comes round again wants a fresh
 **Standing by**. **A
@@ -1028,7 +1028,7 @@ running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-s
    by** button. On the Run tab the Calls column on the NEXT row says
    **House — no ack**.
 6. On phone 1 tap **Standing by**. Expected: the button turns green, **STANDING
-   BY ✓**; the Run tab's NEXT row says **House ✓ standing by**.
+   BY ✓**; the Run tab's NEXT row says **House ✓**.
 7. Press **GO**. Expected on phone 1: green **GO**, *House out*, *cue 2*,
    for about five seconds, then **NO CALL**.
 8. Press **Back** on the console (cue 2 is NEXT again). Expected: phone 1

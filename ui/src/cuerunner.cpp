@@ -595,7 +595,7 @@ void CueRunner::makeTree()
     m_tree->setHeaderLabels({ QString(), tr("Cue"), tr("Name"), tr("Timing"), tr("Note"), tr("Calls") });
     /* Crew calls (docs/design/CREW_CALLS.md): who is called in each cue,
        and on the NEXT cue whether each stood by. Only with crew stations. */
-    m_tree->headerItem()->setToolTip(ColCalls, tr("Crew calls in this cue. On the NEXT cue: ✓ standing by (the "
+    m_tree->headerItem()->setToolTip(ColCalls, tr("Crew calls in this cue. On the NEXT cue: ✓ = standing by (the "
                                                   "station acknowledged on its phone), no ack, or no phone. "
                                                   "A missing ack never holds GO."));
     m_tree->setColumnHidden(ColCalls, m_doc->crewCalls() == nullptr || m_doc->crewCalls()->isEmpty());
@@ -2158,7 +2158,7 @@ QString CueRunner::callsText(quint32 cueId, bool isNext) const
         if (name.isEmpty())
             continue;       // a station removed since: shown nowhere
         if (crew->acknowledged(c.station, cueId))
-            parts << (isNext ? tr("%1 ✓ standing by").arg(name) : tr("%1 ✓").arg(name));
+            parts << tr("%1 ✓").arg(name);    // short: the column stays narrow (UX-36)
         else if (isNext && !crew->hasPhone(c.station))
             parts << tr("%1 — no phone").arg(name);
         else if (isNext)
