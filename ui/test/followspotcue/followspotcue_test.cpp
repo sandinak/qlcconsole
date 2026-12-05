@@ -2055,8 +2055,10 @@ void FollowSpotCue_Test::theOperatorViewpointTurnsTheStick()
     rigDock->resize(1024, 640);
     settle(300);
     {
-        const QRect at(rigView->mapTo(rigDock, QPoint(0, 0)), rigView->size());
-        QVERIFY2(rigView->isVisible() && at.right() < rigDock->width() && at.left() >= 0,
+        QWidget *viewBtn = rigDock->findChild<QWidget *>(QStringLiteral("rigViewMenu"));
+        QVERIFY(viewBtn != nullptr);
+        const QRect at(viewBtn->mapTo(rigDock, QPoint(0, 0)), viewBtn->size());
+        QVERIFY2(viewBtn->isVisible() && at.right() < rigDock->width() && at.left() >= 0,
                  qPrintable(QString("View at %1..%2 of %3").arg(at.left()).arg(at.right()).arg(rigDock->width())));
     }
 

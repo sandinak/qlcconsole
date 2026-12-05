@@ -1522,9 +1522,12 @@ void Monitor_Test::theRigOverviewHasAFooterBar()
     const QPoint footerTop = footer->mapTo(dock, QPoint(0, 0));
     QVERIFY2(footerTop.y() >= viewBottom.y() - 1,
              qPrintable(QString("footer at %1, view ends at %2").arg(footerTop.y()).arg(viewBottom.y())));
-    foreach (const char *name, QList<const char *>() << "rigView" << "rigShow" << "rigLayers" << "rigLive"
-                                                     << "rigBeams" << "rigRoom" << "rigHaze" << "rigQuality"
-                                                     << "rigGpu" << "rigRate" << "rigFocus" << "rigFit")
+    foreach (const char *name, QList<const char *>() << "rigViewMenu" << "rigShow" << "rigLayers" << "rigLive"
+                                                     << "rigBeams" << "rigRoomMenu" << "rigHazeMenu"
+                                                     << "rigOwnerMenu" << "rigRenderMenu" << "rigFocus" << "rigFit"
+                                                     // the combos behind the menus are still the model
+                                                     << "rigView" << "rigRoom" << "rigHaze" << "rigQuality"
+                                                     << "rigGpu" << "rigRate")
         QVERIFY2(footer->findChild<QWidget *>(QString::fromLatin1(name)) != nullptr, name);
     // View first, Room second, as they always were.
     const QList<QComboBox *> combos = dock->findChildren<QComboBox *>();
@@ -1533,7 +1536,7 @@ void Monitor_Test::theRigOverviewHasAFooterBar()
     QCOMPARE(combos.at(1)->objectName(), QStringLiteral("rigRoom"));
     // Show first, View beside it, where a laptop's window still shows it.
     QWidget *show = footer->findChild<QWidget *>(QStringLiteral("rigShow"));
-    QWidget *viewCombo = footer->findChild<QWidget *>(QStringLiteral("rigView"));
+    QWidget *viewCombo = footer->findChild<QWidget *>(QStringLiteral("rigViewMenu"));
     QVERIFY(show->geometry().x() < viewCombo->geometry().x());
     combos.at(0)->setCurrentIndex(int(StructureStudioView::Top));
     QCOMPARE(mon.m_overviewView->m_plane, StructureStudioView::Top);
@@ -1571,6 +1574,92 @@ void Monitor_Test::theRigOverviewHasAFooterBar()
     mon.m_overviewView->m_zoomed = true;
     footer->findChild<QToolButton *>(QStringLiteral("rigFit"))->click();
     QVERIFY(!mon.m_overviewView->m_zoomed);
+    dock->close();
+}
+
+/* The bench report: the footer was too much to show on a reasonable screen
+   ("View: 45" a whole combo wide). Every control is now short, and at a
+   laptop's width the whole bar is in sight, none clipped or scrolled away;
+   the combos behind it are menus, as Show is. */
+void Monitor_Test::theRigOverviewFooterFitsALaptopWindow()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    QWidget parent;
+    Monitor mon(&parent, docOwner.data());
+    mon.showStageOverview();
+    QDockWidget *dock = mon.m_overviewDlg;
+    QVERIFY(dock != nullptr);
+    QWidget *footer = dock->findChild<QWidget *>(QStringLiteral("rigFooter"));
+    QVERIFY(footer != nullptr);
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    foreach (int width, QList<int>() << 1280 << 1024 << 1600)
+    {
+        dock->resize(width, 760);
+        dock->show();
+        QTest::qWait(150);
+        QApplication::processEvents();
+        ShrinkableBar *bar = nullptr;
+        for (QWidget *w = footer->parentWidget(); w != nullptr && bar == nullptr; w = w->parentWidget())
+            bar = dynamic_cast<ShrinkableBar *>(w);
+        QVERIFY(bar != nullptr);
+        const QRect barRect(bar->mapTo(dock, QPoint(0, 0)), bar->size());
+        int shown = 0;
+        foreach (QWidget *w, footer->findChildren<QWidget *>())
+        {
+            if (w->parentWidget() != footer || w->isHidden())
+                continue;
+            ++shown;
+            const QRect at(w->mapTo(dock, QPoint(0, 0)), w->size());
+            const QString where = QString("%1 at %2..%3 of the bar %4..%5 at %6 wide")
+                    .arg(w->objectName()).arg(at.left()).arg(at.right())
+                    .arg(barRect.left()).arg(barRect.right()).arg(width);
+            QVERIFY2(w->isVisible() && at.width() >= 8, qPrintable(where));
+            // 1280 and up: nothing clipped, nothing scrolled off. 1024 may scroll, never overlap.
+            if (width >= 1280)
+                QVERIFY2(barRect.contains(at), qPrintable(where));
+        }
+        QVERIFY2(shown >= 8, "the bar's controls");
+        if (width >= 1280)
+            QVERIFY2(bar->horizontalScrollBar()->maximum() == 0,
+                     qPrintable(QString("the bar scrolls at %1 wide").arg(width)));
+        if (!shotDir.isEmpty())
+            dock->grab().save(QString("%1/rigfooter-%2.png").arg(shotDir).arg(width));
+    }
+    // No labelled combo is left in the bar: each is a menu button.
+    foreach (QComboBox *cb, footer->findChildren<QComboBox *>())
+        QVERIFY2(cb->isHidden(), qPrintable(cb->objectName()));
+    dock->resize(1280, 760);
+    QTest::qWait(100);
+
+    // The View menu lists the planes as exclusive ticked items and switches the plane.
+    QToolButton *viewBtn = footer->findChild<QToolButton *>(QStringLiteral("rigViewMenu"));
+    QVERIFY(viewBtn != nullptr && viewBtn->menu() != nullptr);
+    QComboBox *planes = footer->findChild<QComboBox *>(QStringLiteral("rigView"));
+    QVERIFY(planes != nullptr);
+    emit viewBtn->menu()->aboutToShow();
+    QAction *top = nullptr;
+    int ticked = 0;
+    foreach (QAction *a, viewBtn->menu()->actions())
+    {
+        ticked += a->isChecked() ? 1 : 0;
+        if (a->text() == planes->itemText(planes->findData(int(StructureStudioView::Top))))
+            top = a;
+    }
+    QCOMPARE(ticked, 1);
+    QVERIFY(top != nullptr && !top->isChecked());
+    top->trigger();
+    QCOMPARE(mon.m_overviewView->m_plane, StructureStudioView::Top);
+    QVERIFY(viewBtn->toolTip().contains(top->text()));
+    emit viewBtn->menu()->aboutToShow();
+    foreach (QAction *a, viewBtn->menu()->actions())
+        if (a->text() == top->text())
+            QVERIFY(a->isChecked());
+    // Room, the same way.
+    QToolButton *roomBtn = footer->findChild<QToolButton *>(QStringLiteral("rigRoomMenu"));
+    QComboBox *room = footer->findChild<QComboBox *>(QStringLiteral("rigRoom"));
+    emit roomBtn->menu()->aboutToShow();
+    roomBtn->menu()->actions().last()->trigger();
+    QCOMPARE(room->currentIndex(), room->count() - 1);
     dock->close();
 }
 
