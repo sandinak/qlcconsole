@@ -1159,6 +1159,9 @@ QList<ControlOwners::Collision> ControlOwners::collisions(Doc *doc)
                 board.thing = words.isEmpty() ? tr("the %1's stop chord").arg(name)
                                               : tr("the %1's stop chord (%2)").arg(name, words);
                 board.where = tr("the %1").arg(name);
+                board.fix = tr("learn the show's trigger on another control");
+                board.fixedWhy = tr("That key is part of the %1's stop: it stops the show held with the other "
+                                    "key, so a trigger there never fires. Pick another key.").arg(name);
             }
             Collision c;
             c.universe = b.universe;

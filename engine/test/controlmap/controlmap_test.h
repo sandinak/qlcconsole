@@ -149,6 +149,9 @@ private slots:
     void aListGoIsNeverShadowed();
     void aTriggerOnABoardKeyIsKeptAndNeverFires();
     void aSongsSteppingPairMovesTogether();
+    void aMergedSongsPairGoesToItsListAsOne();
+    void aHeldGoShadowsNothing();
+    void aRunningCueBeatsASelectedOneInDesign();
     void swappedSongsSwapTheirTriggers();
     void anUnknownTriggerIsSavedBack();
     void controlsHereNamesTheTriggersOfAPlace();

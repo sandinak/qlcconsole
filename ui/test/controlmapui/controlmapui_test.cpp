@@ -2122,6 +2122,8 @@ void ControlMapUi_Test::aPmjChordKeyTriggerIsListed()
             listed = true;
             const QString text = ControlOwners::collisionText(m_doc, c);
             QVERIFY2(text.contains("Warm") && text.contains("never fires"), qPrintable(text));
+            QVERIFY(!c.owners.last().fixedWhy.isEmpty());
+            QVERIFY(!c.owners.last().fix.isEmpty());
         }
     QVERIFY2(listed, "a trigger kept from the PMJ's Seq is not listed with why");
 }

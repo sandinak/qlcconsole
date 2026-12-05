@@ -4092,6 +4092,16 @@ void ControlMap_Test::aListGoIsNeverShadowed()
     QCOMPARE(cm->bindingsOn(0, kOther).count(), 1);
     QCOMPARE(cm->bindingsOn(0, kOther).first().target, ControlMap::function(third->id()));
 
+    // Sub GO is a GO here: a narrower trigger on its control is kept from it too.
+    Scene *subStab = scene("Sub stab", 3);
+    cm->setBinding({ 0, kNote + 6, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote + 6, ControlMap::function(subStab->id()), ControlMap::Toggle,
+                     ControlMap::inCue(cues.at(1)) });
+    const QString subWhy = cm->shadowReason(*cm->binding(ControlMap::function(subStab->id())));
+    QVERIFY2(subWhy.contains("Sub GO"), qPrintable(subWhy));
+    cm->removeBinding(ControlMap::function(subStab->id()));
+    cm->removeBinding(ControlMap::job(ControlMap::SubGoTarget));
+
     // Saved and read back: both there, the strobe still kept from the control.
     Doc *other = new Doc(this);
     QVERIFY(loadShow(other, saveShow(m_doc)));
@@ -4171,6 +4181,20 @@ void ControlMap_Test::aTriggerOnABoardKeyIsKeptAndNeverFires()
     QVERIFY(loadShow(other, saveShow(m_doc)));
     QVERIFY(other->controlMap()->binding(ControlMap::function(a->id())) != nullptr);
     delete other;
+    // Two on Shift: the footer names the one the press was for (its cue live), not the first.
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    Scene *c = scene("C", 2);
+    cm->setBinding({ 0, 226, ControlMap::function(c->id()), ControlMap::Toggle, ControlMap::inCue(cues.at(0)) });
+    cm->setBinding({ 0, 300, ControlMap::cueList(listId), ControlMap::Toggle });
+    m_doc->setMode(Doc::Operate);
+    send(300, 127); send(300, 0); tick(2);
+    QCOMPARE(m_doc->showTree()->runningCue(listId), cues.at(0));
+    send(226, 127); send(226, 0); tick(2);
+    QVERIFY2(blocked.last().at(0).toString().contains("Scene: C"), qPrintable(blocked.last().at(0).toString()));
+    m_doc->function(m_doc->showTree()->cueList(listId)->chaser)->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
 
     // The MaizeDMX's stop chord (X10 + X9): a trigger on X9 is kept, never fires.
     cm->removeAll();
@@ -4192,6 +4216,123 @@ void ControlMap_Test::aTriggerOnABoardKeyIsKeptAndNeverFires()
     // The show's own stop on a chord key is the chord's rule, not this one.
     cm->setBinding({ 0, 157, ControlMap::emergencyStop(), ControlMap::Toggle });
     QVERIFY(cm->boardKeyReason(*cm->binding(ControlMap::emergencyStop())).isEmpty());
+}
+
+/* Song 2 merged into song 3 (a renumber), a pair stepping through in song 2
+   and a scene in song 3 on the pad: the pair goes to its list as one (it
+   split: one to the list, the other everywhere, firing all show). With
+   the list taken too it is kept, not used, and said -- never wider. */
+void ControlMap_Test::aMergedSongsPairGoesToItsListAsOne()
+{
+    QList<quint32> cues;
+    const quint32 listId = songList(&cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    Scene *a = scene("A", 0);
+    Scene *b = scene("B", 1);
+    Scene *c = scene("C", 2);
+    cm->setBinding({ 0, kNote, ControlMap::function(a->id()), ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    cm->setBinding({ 0, kNote, ControlMap::function(b->id()), ControlMap::Toggle, ControlMap::inSong(listId, "2") },
+                   true);
+    cm->setBinding({ 0, kNote, ControlMap::function(c->id()), ControlMap::Toggle, ControlMap::inSong(listId, "3") });
+    auto merge = [&]() {
+        st->beginBatch("Merge songs");
+        for (const QPair<int, QString> &n : { qMakePair(2, QString("3.0.0.1")), qMakePair(3, QString("3.0.0.2")) })
+        {
+            ShowTree::Cue cue = *st->cue(cues.at(n.first));
+            cue.number = n.second;
+            if (!st->setCue(cue))
+                qWarning() << "merge: refused" << n.second;
+        }
+        st->endBatch(true);
+    };
+    merge();
+    QVERIFY(!st->songExists(listId, "2"));
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inList(listId));
+    QCOMPARE(cm->binding(ControlMap::function(b->id()))->place, ControlMap::inList(listId));
+    QCOMPARE(cm->binding(ControlMap::function(c->id()))->place, ControlMap::inSong(listId, "3"));
+    QVERIFY(st->undo());
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inSong(listId, "2"));
+    QCOMPARE(cm->binding(ControlMap::function(b->id()))->place, ControlMap::inSong(listId, "2"));
+
+    // The list taken too: held -- kept on song 2, never armed, never wider, said.
+    Scene *d = scene("D", 3);
+    cm->setBinding({ 0, kNote, ControlMap::function(d->id()), ControlMap::Toggle, ControlMap::inList(listId) });
+    merge();
+    for (Scene *s : { a, b })
+    {
+        const ControlMap::Binding held = *cm->binding(ControlMap::function(s->id()));
+        QCOMPARE(held.place, ControlMap::inSong(listId, "2"));
+        QVERIFY(!cm->isArmedOnControl(held));
+        const QString note = cm->placeNote(held.target);
+        QVERIFY2(note.contains("kept, not used"), qPrintable(note));
+    }
+    m_doc->setMode(Doc::Operate);
+    for (const ControlMap::Binding &on : cm->armedOn(0, kNote))
+        QVERIFY(on.target != ControlMap::function(a->id()) && on.target != ControlMap::function(b->id()));
+    m_doc->setMode(Doc::Design);
+    // Undone: the song is back, and so are its triggers.
+    QVERIFY(st->undo());
+    QVERIFY(cm->placeNote(ControlMap::function(a->id())).isEmpty());
+    QCOMPARE(cm->binding(ControlMap::function(a->id()))->place, ControlMap::inSong(listId, "2"));
+}
+
+/* A GO held by a merge (its list would shadow the scene of the song it went
+   into) stays held: it shadows nothing new, and a trigger only it stood in
+   front of arms (a held GO is in no one's way). */
+void ControlMap_Test::aHeldGoShadowsNothing()
+{
+    QList<quint32> cues;
+    quint32 prod = ShowTree::invalidId();
+    const quint32 listId = songList(&cues, &prod);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 encore = st->addCueList(prod, "Encore");
+    const quint32 bows = st->addCue(encore, -1, "Bows");
+    Scene *s3 = scene("Song 3", 0);
+    Scene *x = scene("Bows stab", 1);
+    const ControlMap::Target go = ControlMap::cueList(listId);
+    cm->setBinding({ 0, kNote, go, ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    cm->setBinding({ 0, kNote, ControlMap::function(s3->id()), ControlMap::Toggle, ControlMap::inSong(listId, "3") });
+    cm->setBinding({ 0, kNote, ControlMap::function(x->id()), ControlMap::Toggle, ControlMap::inCue(bows) });
+    // Before: the GO in song 2 is in the stab's way (Encore runs beside it), not song 3's.
+    QCOMPARE(cm->goShadowed().count(), 1);
+    st->beginBatch("Merge songs");
+    for (const QPair<int, QString> &n : { qMakePair(2, QString("3.0.0.1")), qMakePair(3, QString("3.0.0.2")) })
+    {
+        ShowTree::Cue cue = *st->cue(cues.at(n.first));
+        cue.number = n.second;
+        QVERIFY(st->setCue(cue));
+    }
+    st->endBatch(true);
+    QVERIFY2(cm->binding(go)->place != ControlMap::inList(listId), "the held GO went to its list over song 3's scene");
+    QVERIFY(!cm->placeNote(go).isEmpty());
+    QVERIFY2(cm->goShadowed().isEmpty(), "a held GO still kept another trigger from the control");
+}
+
+/* Design, one list running at cue 2 with cue 1 selected: its GO in cue 1
+   and its Back in cue 2 are both live on one control. The running cue's
+   has it, whatever the table's order. */
+void ControlMap_Test::aRunningCueBeatsASelectedOneInDesign()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(3, &cues);
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle, ControlMap::inCue(cues.at(0)) });
+    cm->setBinding({ 0, kNote, ControlMap::cueListBack(listId), ControlMap::Toggle, ControlMap::inCue(cues.at(1)) });
+    cm->setBinding({ 0, 11, ControlMap::cue(cues.at(1)), ControlMap::Toggle });
+    m_doc->setMode(Doc::Operate);
+    send(11, 127); send(11, 0); tick(3);
+    QCOMPARE(m_doc->showTree()->runningCue(listId), cues.at(1));
+    m_doc->setMode(Doc::Design);
+    cm->setSelectedTargets({ ControlMap::cue(cues.at(0)) });
+    QVERIFY(cm->isPlaceLive(ControlMap::inCue(cues.at(0))));
+    QVERIFY(cm->isPlaceLive(ControlMap::inCue(cues.at(1))));
+    QCOMPARE(cm->armedOn(0, kNote).count(), 1);
+    QCOMPARE(cm->armedOn(0, kNote).first().target, ControlMap::cueListBack(listId));
+    cm->setSelectedTargets({});
+    m_doc->function(m_doc->showTree()->cueList(listId)->chaser)->stop(FunctionParent::master());
+    tick(3);
 }
 
 /* A pair stepping through in song 2 (chosen) moves to song 4 as a pair when

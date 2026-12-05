@@ -322,9 +322,12 @@ public:
      *  GO, Blackout, Blind, Tap, the songs, Fade and stop...) are
      *  everywhere, always. (Part B adds a group's level fader.) */
     static bool jobMayHavePlace(TargetType type) { return type == FlashGroupTarget; }
-    /** Whether a trigger of @a type GOes or goes Back on a show list: what
-     *  a narrower trigger on its control may never shadow (Q423). */
-    static bool isGoOrBack(TargetType type) { return type == CueListTarget || type == CueListBackTarget; }
+    /** Whether a trigger of @a type is GO-class: a show list's GO or Back,
+     *  or Sub GO -- what a narrower trigger on its control may never shadow
+     *  (Q423). A jump to one cue (CueTarget) is not: it is that cue's own
+     *  trigger, and a jump pad per song shares a control by place (A1). */
+    static bool isGoOrBack(TargetType type)
+    { return type == CueListTarget || type == CueListBackTarget || type == SubGoTarget; }
     /** A job that a fader does: it follows every value, never a press. */
     static bool isFaderJob(TargetType type)
     { return type == GroupLevelTarget || type == EffectSpeedTarget || type == EffectSizeTarget; }
@@ -1061,6 +1064,15 @@ private:
     /** Whether binding @a b may have its control now: its place is live,
      *  and a hit may fire. */
     bool holdsControl(const Binding &b) const;
+    /** The bindings on control @a k that a GO-class trigger keeps from it,
+     *  each with the one that does (index in m_bindings). Worked out among
+     *  armed ones only, to a fixed point: a trigger kept from its control
+     *  for another reason (a board key, this computer's desk, a song held)
+     *  shadows nothing, and one only a shadowed GO stood in front of arms. */
+    QHash<int, int> shadowedOn(quint64 k) const;
+    /** Whether @a place is live by what plays (the hits' rule), not by what
+     *  is selected in Design. */
+    bool placeRuns(const Place &place) const;
     /** A hit binding on control @a k whose place is live but which may not
      *  fire (its own place is not live). Null: none. */
     const Binding *refusedHitOn(quint64 k) const;
@@ -1317,6 +1329,16 @@ private:
         Place to;
     };
     QHash<quint64, Widened> m_widened;
+    /** Triggers whose song moved (or went) while every place it could go
+     *  -- its new key, its list -- had another trigger on the control
+     *  (targetKey()): kept where they are, never armed, said in
+     *  placeNote() until a place is free. The song's first cue and its name. */
+    struct HeldSong
+    {
+        quint32 headCue = 0xFFFFFFFF;
+        QString name;
+    };
+    QHash<quint64, HeldSong> m_heldSongs;
     /** The bindings blinking because the guard held a command on their
      *  cue list, how many steps of the blink are left (0: none), and
      *  whether a chain is in flight -- which the counter cannot say: it is

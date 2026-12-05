@@ -257,6 +257,7 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
         return;         // already so
     // Set by hand: what fixPlaces() said about its old place is over.
     m_widened.remove(targetKey(b.target));
+    m_heldSongs.remove(targetKey(b.target));
     QList<QPair<quint32, quint32>> left;        // controls a replaced binding leaves
     for (int i = m_bindings.count() - 1; i >= 0; --i)
     {
@@ -298,6 +299,7 @@ bool ControlMap::removeBinding(const Target &target)
         }
         m_bindings.removeAt(i);
         m_widened.remove(targetKey(target));
+        m_heldSongs.remove(targetKey(target));
         changed(true);
         // Dark, or what another binding on the control says now.
         sendControlLamp(gone.universe, gone.channel, true);
@@ -377,6 +379,7 @@ void ControlMap::removeAll()
     m_step.clear();
     m_estopFlagged.clear();
     m_widened.clear();
+    m_heldSongs.clear();
     // Controls held keep what they pressed: their releases still let go.
     changed(true);
 }
@@ -439,6 +442,7 @@ void ControlMap::reset()
     m_selectedSongs.clear();
     m_kept.clear();
     m_stopExtra.clear();
+    m_heldSongs.clear();
     m_widened.clear();
     m_placeHomes.clear();
     if (had)
@@ -1451,17 +1455,35 @@ void ControlMap::dropChordKeys(quint32 universe)
 void ControlMap::sayNotLive(quint64 k)
 {
     const quint32 universe = quint32(k >> 32), channel = quint32(k & 0xFFFFFFFF);
-    // Kept from its control (the board's Shift or chord key, a GO's): that is why.
-    for (const Binding &b : bindingsOn(universe, channel))
+    /* Kept from its control (the board's Shift or chord key, a GO's, its
+       song held): that is why -- said of the trigger the press was for, the
+       narrowest whose place is live (else the narrowest). */
+    const Binding *meant = nullptr;
+    QString meantWhy;
+    int meantScore = -1;
+    for (const Binding &b : m_bindings)
     {
+        if (b.universe != universe || b.channel != channel)
+            continue;
         QString why = boardKeyReason(b);
         if (why.isEmpty())
             why = shadowReason(b);
-        if (!why.isEmpty())
+        if (why.isEmpty() && m_heldSongs.contains(targetKey(b.target)))
+            why = placeNote(b.target);
+        if (why.isEmpty())
+            continue;
+        const int score = (isPlaceLive(b.place) ? 100 : 0) + placeRank(b.place.scope);
+        if (score > meantScore)
         {
-            say(k, tr("Not fired: %1 %2").arg(targetName(b.target), why));
-            return;
+            meant = &b;
+            meantWhy = why;
+            meantScore = score;
         }
+    }
+    if (meant != nullptr)
+    {
+        say(k, tr("Not fired: %1 %2").arg(targetName(meant->target), meantWhy));
+        return;
     }
     // A hit at a live place that may not fire: its own reason, not "not live here".
     if (const Binding *hit = refusedHitOn(k))
@@ -2050,18 +2072,7 @@ bool ControlMap::isPlaceLive(const Place &place) const
             break;
     }
     // The hits' own rule: the one answer for "is this place live".
-    ShowTree::HitScope hs = ShowTree::HitScope::Global;
-    switch (place.scope)
-    {
-        case ProductionPlace: hs = ShowTree::HitScope::Production; break;
-        case ListPlace:       hs = ShowTree::HitScope::List; break;
-        case CuePlace:        hs = ShowTree::HitScope::Cue; break;
-        case SectionPlace:    hs = ShowTree::HitScope::Section; break;
-        case Everywhere:
-        case NewerPlace:
-            break;
-    }
-    if (st->isHitPlaceLive(hs, place.id, place.song))
+    if (placeRuns(place))
         return true;
     if (m_doc->mode() == Doc::Operate)
         return false;
@@ -2086,6 +2097,27 @@ bool ControlMap::isPlaceLive(const Place &place) const
             break;
     }
     return false;
+}
+
+bool ControlMap::placeRuns(const Place &place) const
+{
+    ShowTreeController *st = m_doc->showTree();
+    if (place.scope == Everywhere)
+        return true;
+    if (st == nullptr || place.scope == NewerPlace)
+        return false;
+    ShowTree::HitScope hs = ShowTree::HitScope::Global;
+    switch (place.scope)
+    {
+        case ProductionPlace: hs = ShowTree::HitScope::Production; break;
+        case ListPlace:       hs = ShowTree::HitScope::List; break;
+        case CuePlace:        hs = ShowTree::HitScope::Cue; break;
+        case SectionPlace:    hs = ShowTree::HitScope::Section; break;
+        case Everywhere:
+        case NewerPlace:
+            break;
+    }
+    return st->isHitPlaceLive(hs, place.id, place.song);
 }
 
 ControlMap::Place ControlMap::songOfCue(quint32 cueId) const
@@ -2125,6 +2157,9 @@ bool ControlMap::holdsControl(const Binding &b) const
         return false;
     // The board's Shift or a stop-chord key (A4): kept, never armed.
     if (!boardKeyReason(b).isEmpty())
+        return false;
+    // Its song moved where another trigger is, and its list had one too: kept, never armed.
+    if (m_heldSongs.contains(targetKey(b.target)))
         return false;
     // A hit only while it may fire itself: learned at a place wider than
     // its own, it does not take the control from a wider trigger that would.
@@ -2219,7 +2254,8 @@ QString ControlMap::goRuleText(const Binding &go) const
 {
     QString what = targetName(go.target);
     ShowTreeController *st = m_doc->showTree();
-    if (const ShowTree::CueList *l = st == nullptr ? nullptr : st->cueList(go.target.id))
+    const bool list = go.target.type == CueListTarget || go.target.type == CueListBackTarget;
+    if (const ShowTree::CueList *l = st == nullptr || !list ? nullptr : st->cueList(go.target.id))
         what = go.target.type == CueListBackTarget ? tr("Back of %1").arg(l->name) : tr("GO of %1").arg(l->name);
     return tr("%1 is %2 %3. A control that GOes can't also do something else in one cue, song or list: "
               "pick another control.").arg(controlName(go.universe, go.channel), what, placeName(go.place));
@@ -2229,22 +2265,59 @@ QString ControlMap::shadowReason(const Binding &b) const
 {
     if (b.target.type == EmergencyStopTarget)
         return QString();
-    const QList<int> on = m_byControl.value(key(b.universe, b.channel));
-    int self = -1;
-    for (int i : on)
-        if (m_bindings.at(i).target == b.target)
-            self = i;
-    for (int i : on)
+    const quint64 k = key(b.universe, b.channel);
+    for (int i : m_byControl.value(k))
     {
-        const Binding &g = m_bindings.at(i);
-        if (!goShadows(g.target, g.place, b.target, b.place))
+        if (m_bindings.at(i).target != b.target)
             continue;
-        // Two GOs or Backs in each other's way: the first in the table keeps the control.
-        if (isGoOrBack(b.target.type) && goShadows(b.target, b.place, g.target, g.place) && self >= 0 && self < i)
-            continue;
-        return goRuleText(g);
+        const QHash<int, int> shadowed = shadowedOn(k);
+        const auto it = shadowed.constFind(i);
+        return it == shadowed.constEnd() ? QString() : goRuleText(m_bindings.at(it.value()));
     }
     return QString();
+}
+
+QHash<int, int> ControlMap::shadowedOn(quint64 k) const
+{
+    const QList<int> on = m_byControl.value(k);
+    // Kept from the control for another reason: never in anyone's way.
+    QSet<int> out;
+    for (int i : on)
+    {
+        const Binding &b = m_bindings.at(i);
+        if (b.target.type == EmergencyStopTarget || b.place.scope == NewerPlace || !boardKeyReason(b).isEmpty()
+            || !deskBlockReason(b).isEmpty() || m_heldSongs.contains(targetKey(b.target)))
+            out.insert(i);
+    }
+    QHash<int, int> shadowed;
+    for (int pass = 0; pass <= on.count(); ++pass)
+    {
+        QHash<int, int> next;
+        for (int i : on)
+        {
+            if (out.contains(i))
+                continue;
+            const Binding &b = m_bindings.at(i);
+            for (int j : on)
+            {
+                // Only an armed GO is in anyone's way.
+                if (j == i || out.contains(j) || shadowed.contains(j))
+                    continue;
+                const Binding &g = m_bindings.at(j);
+                if (!goShadows(g.target, g.place, b.target, b.place))
+                    continue;
+                // Two GO-class triggers in each other's way: the first in the table keeps the control.
+                if (isGoOrBack(b.target.type) && goShadows(b.target, b.place, g.target, g.place) && i < j)
+                    continue;
+                next.insert(i, j);
+                break;
+            }
+        }
+        if (QSet<int>(next.keyBegin(), next.keyEnd()) == QSet<int>(shadowed.keyBegin(), shadowed.keyEnd()))
+            return next;
+        shadowed = next;
+    }
+    return shadowed;
 }
 
 ControlMap::BoardKey ControlMap::boardKeyOf(quint32 universe, quint32 channel, QString *board, QString *words) const
@@ -2514,15 +2587,23 @@ QList<ControlMap::Binding> ControlMap::armedOn(quint32 universe, quint32 channel
        live together (two lists' cues, two running lists): the run list's
        has the control, else the first in the table -- never each press
        the next, which nobody chose. */
+    /* What plays now first (in Design a selected cue is live too, beside
+       the running one: the running list's current cue has it), then the
+       run list's, then the first in the table. */
     Place chosen = live.first().place;
-    for (const Binding &b : std::as_const(live))
-    {
-        if (isRunListPlace(b.place))
+    bool found = false;
+    for (int pass = 0; pass < 3 && !found; ++pass)
+        for (const Binding &b : std::as_const(live))
         {
-            chosen = b.place;
-            break;
+            const bool runs = placeRuns(b.place);
+            const bool run = isRunListPlace(b.place);
+            if ((pass == 0 && runs && run) || (pass == 1 && runs) || (pass == 2 && run))
+            {
+                chosen = b.place;
+                found = true;
+                break;
+            }
         }
-    }
     QList<Binding> out;
     for (const Binding &b : std::as_const(live))
         if (b.place == chosen)
@@ -2585,7 +2666,7 @@ const ControlMap::Binding *ControlMap::runningOn(quint64 k) const
         // its control (a GO has it, the board's Shift or chord key): nothing at all.
         if (b.target.type == EmergencyStopTarget || b.place.scope == NewerPlace)
             continue;
-        if (!boardKeyReason(b).isEmpty() || !shadowReason(b).isEmpty())
+        if (!boardKeyReason(b).isEmpty() || !shadowReason(b).isEmpty() || m_heldSongs.contains(targetKey(b.target)))
             continue;
         const quint32 fid = feedbackFunction(b);
         const Function *f = fid == 0xFFFFFFFF ? nullptr : m_doc->function(fid);
@@ -2748,93 +2829,149 @@ void ControlMap::fixPlaces()
     bool moved = false;
     QList<QPair<quint32, quint32>> controls;
     auto usable = [this](const Binding &b, const Place &place) { return isPlaceUsable(b, place); };
+    /* Every trigger's group: its control and the place it had when this
+       fix-up began. A group (a pair stepping through, say) moves as one and
+       never counts itself in its own way. */
+    QList<QString> group;
+    for (const Binding &b : std::as_const(m_bindings))
+        group << QStringLiteral("%1/%2").arg(key(b.universe, b.channel)).arg(placeKey(b.place));
+    // Where each one is, or is going this fix-up.
+    QHash<int, Place> dest;
+    auto placeOf = [&](int j) { return dest.contains(j) ? dest.value(j) : m_bindings.at(j).place; };
+    /* Whether @a place is no place for binding @a i: another group on its
+       control is there, or a GO-class trigger would be in the way (either way). */
+    auto blocked = [&](int i, const Place &place) {
+        const Binding &b = m_bindings.at(i);
+        for (int j : m_byControl.value(key(b.universe, b.channel)))
+        {
+            if (j == i || group.at(j) == group.at(i))
+                continue;
+            const Binding &o = m_bindings.at(j);
+            const Place at = placeOf(j);
+            if (at == place || goShadows(o.target, at, b.target, place) || goShadows(b.target, place, o.target, at))
+                return true;
+        }
+        return false;
+    };
+    auto groupOf = [&](int i) {
+        QList<int> out;
+        for (int j : m_byControl.value(key(m_bindings.at(i).universe, m_bindings.at(i).channel)))
+            if (group.at(j) == group.at(i))
+                out << j;
+        return out;
+    };
+
     /* Songs renumbered (Q422): a song's first cue is in another key now. Not
        a place gone -- the same song: its triggers go with it, as its name
        does (ShowTreeController::rekeySections()). All of them as one set,
-       so two songs swapped on one control swap their triggers too; a move
-       onto a place another trigger on the control still has afterwards is
-       held. */
+       so two songs swapped on one control swap their triggers too. A song
+       held before (its place was taken) is asked again. */
     QHash<int, Place> songMoves;
+    QHash<int, quint32> heads;
     for (int i = 0; st != nullptr && i < m_bindings.count(); ++i)
     {
         const Binding &b = m_bindings.at(i);
         if (b.place.scope != SectionPlace)
             continue;
+        const auto held = m_heldSongs.constFind(targetKey(b.target));
         const PlaceHome was = m_placeHomes.value(placeKey(b.place));
-        const bool sameScheme = was.numbering == int(st->listNumbering(b.place.id));
-        const Place now = was.headCue == 0xFFFFFFFF || !sameScheme ? Place() : songOfCue(was.headCue);
+        const bool sameScheme = held != m_heldSongs.constEnd() || was.numbering == int(st->listNumbering(b.place.id));
+        const quint32 head = held != m_heldSongs.constEnd() ? held->headCue : was.headCue;
+        heads.insert(i, head);
+        const Place now = head == 0xFFFFFFFF || !sameScheme ? Place() : songOfCue(head);
         if (now.scope == SectionPlace && now.id == b.place.id && now.song != b.place.song)
             songMoves.insert(i, now);
+        else if (held != m_heldSongs.constEnd() && now == b.place)
+        {
+            m_heldSongs.remove(targetKey(b.target));       // its song is back on its key (an Undo)
+            moved = true;
+        }
     }
-    /* A song's triggers on one control (a pair stepping through, say) move
-       as one group. A group whose new place another trigger on that control
-       keeps (one that does not move) is held: it goes to its list, said,
-       rather than stay on a key that names another song now. */
-    auto group = [this](int i) { return QStringLiteral("%1/%2").arg(key(m_bindings.at(i).universe, m_bindings.at(i).channel))
-                                     .arg(placeKey(m_bindings.at(i).place)); };
     QSet<int> moving(songMoves.keyBegin(), songMoves.keyEnd());
+    for (int i : std::as_const(moving))
+        dest.insert(i, songMoves.value(i));
     for (bool again = true; again;)
     {
         again = false;
         for (int i : QSet<int>(moving))
         {
-            const Binding &b = m_bindings.at(i);
-            bool taken = false;
-            for (int j : m_byControl.value(key(b.universe, b.channel)))
-            {
-                if (j == i || group(j) == group(i))
-                    continue;
-                const Place at = moving.contains(j) ? songMoves.value(j) : m_bindings.at(j).place;
-                taken = taken || at == songMoves.value(i);
-            }
-            if (!taken)
+            if (!moving.contains(i) || !blocked(i, songMoves.value(i)))
                 continue;
-            for (int k : QSet<int>(moving))
-                if (group(k) == group(i))
-                    moving.remove(k);
+            for (int k : groupOf(i))
+            {
+                moving.remove(k);
+                dest.remove(k);
+            }
             again = true;
         }
     }
     QSet<int> followed;
     for (auto it = songMoves.constBegin(); it != songMoves.constEnd(); ++it)
     {
-        Binding &b = m_bindings[it.key()];
-        Place to = it.value();
-        if (!moving.contains(it.key()))
+        const int i = it.key();
+        if (followed.contains(i))
+            continue;
+        if (moving.contains(i))
         {
-            // Held: its list, when no other trigger on the control is there.
-            to = inList(b.place.id);
-            bool listTaken = false;
-            for (int j : m_byControl.value(key(b.universe, b.channel)))
-                if (j != it.key() && (moving.contains(j) ? songMoves.value(j) : m_bindings.at(j).place) == to)
-                    listTaken = true;
-            if (listTaken)
-                continue;
-            Widened was;
-            was.from = b.place;
-            was.fromName = m_placeHomes.value(placeKey(b.place)).name;
-            was.to = to;
-            m_widened.insert(targetKey(b.target), was);
-        }
-        else
-        {
+            Binding &b = m_bindings[i];
             m_widened.remove(targetKey(b.target));
+            m_heldSongs.remove(targetKey(b.target));
+            b.place = it.value();
+            followed.insert(i);
+            moved = true;
+            controls << qMakePair(b.universe, b.channel);
+            continue;
         }
-        followed.insert(it.key());
-        b.place = to;
-        moved = true;
-        controls << qMakePair(b.universe, b.channel);
+        /* Its new key has another trigger: the whole group to its list --
+           never wider -- when nothing there is in the way (another trigger,
+           a GO it would shadow or be shadowed by); else held: kept where it
+           is, never armed, said. */
+        const QList<int> members = groupOf(i);
+        const Place list = inList(m_bindings.at(i).place.id);
+        bool listFree = st != nullptr && st->cueList(list.id) != nullptr;
+        for (int k : members)
+            listFree = listFree && !blocked(k, list);
+        for (int k : members)
+        {
+            Binding &b = m_bindings[k];
+            followed.insert(k);
+            if (listFree)
+            {
+                Widened was;
+                was.from = b.place;
+                was.fromName = m_placeHomes.value(placeKey(b.place)).name;
+                was.to = list;
+                m_widened.insert(targetKey(b.target), was);
+                m_heldSongs.remove(targetKey(b.target));
+                b.place = list;
+                dest.insert(k, list);
+                moved = true;
+                controls << qMakePair(b.universe, b.channel);
+            }
+            else if (!m_heldSongs.contains(targetKey(b.target)))
+            {
+                HeldSong h;
+                h.headCue = heads.value(k, 0xFFFFFFFF);
+                h.name = m_placeHomes.value(placeKey(b.place)).name;
+                if (h.name.isEmpty())
+                    h.name = placeName(b.place);
+                m_heldSongs.insert(targetKey(b.target), h);
+                moved = true;
+                controls << qMakePair(b.universe, b.channel);
+            }
+        }
     }
     for (int i = 0; i < m_bindings.count(); ++i)
     {
-        if (followed.contains(i))
+        if (followed.contains(i) || m_heldSongs.contains(targetKey(m_bindings.at(i).target)))
             continue;
         Binding &b = m_bindings[i];
         // Widened, and its place is back (an Undo of the delete): back there.
         auto w = m_widened.find(targetKey(b.target));
-        if (w != m_widened.end() && b.place == w->to && usable(b, w->from) && !isPlaceTaken(b, w->from))
+        if (w != m_widened.end() && b.place == w->to && usable(b, w->from) && !blocked(i, w->from))
         {
             b.place = w->from;
+            dest.insert(i, w->from);
             m_widened.erase(w);
             moved = true;
             controls << qMakePair(b.universe, b.channel);
@@ -2857,16 +2994,20 @@ void ControlMap::fixPlaces()
         else if (b.place.scope != ProductionPlace && home.production != 0xFFFFFFFF && st != nullptr
                  && st->production(home.production) != nullptr)
             to = inProduction(home.production);
-        // (A hit stays at its own place: wider, it would hold the control where it cannot fire.)
-        if (b.target.type != HitTarget && to.scope != Everywhere && isPlaceTaken(b, to)
-            && !isPlaceTaken(b, Place()))
+        /* (A hit stays at its own place: wider, it would hold the control where
+           it cannot fire. A song's trigger goes no wider than its list: it
+           would fire all show.) A place in the way -- another trigger there,
+           or a GO-class one it would shadow or be shadowed by -- is passed
+           over for everywhere while that is free. */
+        if (b.target.type != HitTarget && b.place.scope != SectionPlace && to.scope != Everywhere
+            && blocked(i, to) && !blocked(i, Place()))
             to = Place();
-        /* Every place it could go has another trigger on its control: it
-           is held where it is (a place that is gone is never live, so it
-           never fires; it can still let go) rather than step through with
-           that one, which nobody chose and Learn and setPlace() refuse.
-           placeNote() says so; the next fix-up widens it once one is free. */
-        if (isPlaceTaken(b, to))
+        /* Every place it could go is in the way: it is held where it is (a
+           place that is gone is never live, so it never fires) rather than
+           step through with that one, which nobody chose and Learn and
+           setPlace() refuse. placeNote() says so; the next fix-up widens it
+           once one is free. */
+        if (blocked(i, to))
             continue;
         Widened was;
         const auto had = m_widened.constFind(targetKey(b.target));
@@ -2883,6 +3024,7 @@ void ControlMap::fixPlaces()
         was.to = to;
         m_widened.insert(targetKey(b.target), was);
         b.place = to;
+        dest.insert(i, to);
         moved = true;
         controls << qMakePair(b.universe, b.channel);
     }
@@ -2920,6 +3062,11 @@ QString ControlMap::placeNote(const Target &target) const
         return tr("%1: its place (%2) is from a newer version of qlcconsole, so it never fires here. "
                   "It is kept and saved as it was; choose a place in Works to use it here.")
                 .arg(targetName(target), b->place.newerScope);
+    const auto held = m_heldSongs.constFind(targetKey(target));
+    if (held != m_heldSongs.constEnd())
+        return tr("%1: the song it worked in (%2) is gone from there; the trigger is kept, not used: where "
+                  "the song is now, and its cue list, already have another trigger on this control. Choose "
+                  "a place in Works, or remove it.").arg(targetName(target), held->name);
     // Held by fixPlaces(): its place went, and every place it could go has
     // another trigger on its control.
     if (b->place.scope != Everywhere && !isPlaceUsable(*b, b->place))
@@ -4063,6 +4210,7 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
     m_blinkLeft = 0;
     m_lampSent.clear();
     m_widened.clear();
+    m_heldSongs.clear();
     m_placeHomes.clear();
     m_encoderBank->reset();
     m_surfacePages->reset();

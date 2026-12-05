@@ -307,7 +307,12 @@ can check a desk against them.
    cues that is never live with the GO's, may share the control. The
    Control Map table's **Works** refuses the same move, naming the GO.
    Whenever a GO or Back on a control is live, a press of it is that GO,
-   whatever else is armed there. A show that has both anyway (an older
+   whatever else is armed there. **Sub GO** counts as a GO here. A **Jump to
+   Cue** does not: it is that one cue's own trigger, and a jump pad per song
+   is meant to share a control by place. When a song a trigger works in
+   moves onto a place that already has another trigger on the control, the
+   trigger goes to its cue list (never wider), and when that has one too it
+   is kept but not used, said in Triggers by place. A show that has both anyway (an older
    build, a file edited by hand) keeps the GO: the other trigger is kept,
    does nothing at all -- it does not even stop what it started -- and
    **Who has it now** says so, as the footer does when it is pressed.
