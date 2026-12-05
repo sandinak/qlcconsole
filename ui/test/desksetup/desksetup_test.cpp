@@ -1464,7 +1464,7 @@ void DeskSetup_Test::theHazardTypesAreRowsOfTheShow()
     dlg.reset(open());
     page = dlg->hazardsPage();
     page->removeType(key);
-    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("stay hazards")),
+    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("keeps its kind, set by hand")),
              qPrintable(page->messageLine()->text()));
     dlg->accept();
     QVERIFY(!k->hazardTypeOf(glitter));
