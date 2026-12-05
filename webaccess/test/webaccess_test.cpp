@@ -30,6 +30,7 @@
 #include <QFile>
 #include <QDir>
 #include <functional>
+#include <memory>
 #include <climits>
 #if defined(Q_OS_UNIX)
 #include <time.h>
@@ -1328,16 +1329,37 @@ QWebSocket *WebAccess_Test::runPage(QStringList *heard)
 {
     QWebSocket *ws = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
     const int lag = m_pageLagMs;
-    connect(ws, &QWebSocket::textMessageReceived, this, [heard, ws, lag](const QString &m) {
+    /* A lagging page still hears in order, as a WebSocket does: one queue and
+       one timer per page, not a timer per message. Windows fires timers that
+       come due in the same ~15 ms tick in no set order, so a timer each let a
+       later state land before an earlier one there (main b98293e77's Windows
+       run: "known":false heard last, after the pick's "known":true). */
+    struct Late { qint64 due; QString m; };
+    auto queue = std::make_shared<QList<Late>>();
+    auto clock = std::make_shared<QElapsedTimer>();
+    clock->start();
+    QTimer *late = new QTimer(ws);
+    late->setSingleShot(true);
+    late->setTimerType(Qt::PreciseTimer);
+    connect(late, &QTimer::timeout, ws, [heard, ws, late, queue, clock]() {
+        while (!queue->isEmpty() && queue->first().due <= clock->elapsed())
+        {
+            const QString m = queue->takeFirst().m;
+            if (!ws->property("deaf").toBool())
+                heard->append(m);
+        }
+        if (!queue->isEmpty())
+            late->start(int(qMax<qint64>(0, queue->first().due - clock->elapsed())));
+    });
+    connect(ws, &QWebSocket::textMessageReceived, this, [heard, lag, late, queue, clock](const QString &m) {
         if (lag <= 0)
         {
             heard->append(m);
             return;
         }
-        QTimer::singleShot(lag, ws, [heard, ws, m]() {
-            if (!ws->property("deaf").toBool())
-                heard->append(m);
-        });
+        queue->append({ clock->elapsed() + lag, m });
+        if (!late->isActive())
+            late->start(int(qMax<qint64>(0, queue->first().due - clock->elapsed())));
     });
     ws->open(QUrl(QStringLiteral("ws://127.0.0.1:%1/qlcplusWS").arg(m_port)));
     QElapsedTimer t;
