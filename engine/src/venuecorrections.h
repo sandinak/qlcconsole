@@ -371,6 +371,11 @@ public:
     /** Each venue's house fixtures not in the show now, as their <Fixture>
      *  elements (what a venue switched back would bring) */
     QList<QByteArray> houseFixturesAway() const;
+    /** House fixture @p id, away from the show, written anew as @p xml in
+     *  every venue that keeps it (hazard workflow H3: its Behaves as
+     *  pinned when a type row it depended on goes). False when no venue
+     *  keeps it away. */
+    bool setHouseFixtureAwayXml(quint32 id, const QByteArray &xml);
     /** @p address (zero-based) in @p universe is kept by the venue applied. */
     bool isNotOurs(quint32 universe, quint32 address) const;
 

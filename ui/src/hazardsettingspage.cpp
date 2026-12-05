@@ -34,6 +34,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMap>
+#include <QSet>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QToolButton>
@@ -1155,9 +1156,12 @@ void HazardSettingsPage::removeType(const QString &key)
         return;
     const QString name = OutputRuleKeeper::typeName(m_types.at(i));
     m_types.removeAt(i);
-    // "Once a hazard, a hazard": its units stay what they are, set by hand.
-    say(tr("%1 has no row now. Its units that are hazards stay hazards, each set by hand in Fixture "
-           "Properties.").arg(name));
+    /* "Once a hazard, a hazard": a unit that would come out looser without
+       the row (no hazard, or Running where it bursts now) keeps its kind,
+       set by hand, once applied. */
+    say(tr("%1 has no row now. Once applied, each unit of it that would come out looser -- no hazard, or "
+           "Running where it is a Burst now -- keeps its kind, set by hand in Fixture Properties; the row's "
+           "Burst limit, clearance and LSO go with it.").arg(name));
     rebuildTypes();
     rebuildRows();
 }
@@ -1216,14 +1220,23 @@ void HazardSettingsPage::rebuildTypes()
     // How many units of each type the rig has.
     QHash<QString, int> units;
     QMap<QString, QString> withoutRow;      // name -> key, sorted by name
+    QSet<QString> offered;
     for (const Fixture *fx : m_doc->fixtures())
     {
         const QString key = OutputRuleKeeper::typeKeyOf(fx);
         if (key.isEmpty())
             continue;
         units[key] += 1;
-        if (typeIndex(key) < 0)
-            withoutRow.insert(OutputRuleKeeper::typeName(OutputRuleKeeper::newTypeFor(fx)), key);
+        if (typeIndex(key) < 0 && !offered.contains(key))
+        {
+            offered.insert(key);
+            // Its name from the unit itself (newTypeFor() reads every unit: not per fixture).
+            OutputRuleKeeper::HazardType t;
+            t.manufacturer = fx->fixtureDef()->manufacturer();
+            t.model = fx->fixtureDef()->model();
+            t.mode = fx->fixtureMode()->name();
+            withoutRow.insert(OutputRuleKeeper::typeName(t), key);
+        }
     }
     for (int row = 0; row < m_types.size(); ++row)
     {

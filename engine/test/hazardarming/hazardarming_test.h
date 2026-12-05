@@ -164,6 +164,17 @@ private slots:
     /** 5: a venue's house fixture switched away that only its type row
      *  makes a hazard keeps older builds out. */
     void anAwayHouseFixtureMadeAHazardByARowKeepsOlderBuildsOut();
+    /* The re-review of 7e3d46b50 (each fails there). */
+    /** 1-3: a venue's house fixture switched away counts as a unit of its
+     *  type (Confirm refused, says its name); a row taken away pins it in
+     *  the venue's own copy, so switched back it is still a Burst. */
+    void anAwayHouseUnitIsPinnedAndCounted();
+    /** 2: a Burst row taken away keeps a unit guessed Running a Burst. */
+    void aRowRemovedNeverLetsABurstRun();
+    /** 4: the LSO is on when any unit of the type is a strong laser. */
+    void theLsoComesFromAnyUnit();
+    /** 5: Confirm's undo restores the rows exactly, pinning nothing. */
+    void confirmsUndoRestoresExactly();
     /** Hazard workflow H2 (board Q410): a spotter's QR secret is tied to
      *  their id (a rename keeps it, a removal or a reissue kills it), is
      *  saved, is never the Board operator's, and a show from before H2

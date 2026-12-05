@@ -584,8 +584,15 @@ public:
      *  whose type row makes this build stricter with it than an older one:
      *  older builds are kept out */
     bool awayFixtureKeepsOlderBuildsOut(const QByteArray &xml, quint32 *id = nullptr) const;
-    /** Take the row @p key away (Confirm's undo) */
+    /** Take the row @p key away (its units that would come out looser are
+     *  set by hand to what they were) */
     bool removeHazardType(const QString &key);
+    /** Confirm's undo: the rows put back exactly as @p types, pinning
+     *  nothing (a unit the confirmed row made a hazard is what it was
+     *  before). Disarms. */
+    bool restoreHazardTypes(const QList<HazardType> &types);
+    /** A venue's house fixtures switched away, as read (main thread) */
+    QList<const Fixture *> awayFixtures() const;
     /** @p fx's type row, when it has one. Any thread. */
     bool hazardTypeOf(const Fixture *fx, HazardType *out = nullptr) const;
     /** @p fx is a Running hazard whose type needs an LSO and whose list
@@ -1273,8 +1280,15 @@ private:
     QStringList m_typeOrder;
     mutable QMutex m_typeMutex;
     quint64 m_typesGen = 1;
-    /** The rows set, every hazard laid again (main thread) */
-    void applyTypes(const QList<HazardType> &types, bool disarm);
+    /** The rows set, every hazard laid again (main thread); @p pin: units
+     *  that come out looser are set by hand to what they were (false: an
+     *  undo, the rows restored exactly) */
+    void applyTypes(const QList<HazardType> &types, bool disarm, bool pin);
+    /** layHazards() with "once a hazard" off: an undo restoring the rows */
+    bool m_restoringTypes = false;
+    /** The away house fixtures as read (main thread), by their XML */
+    mutable QHash<QByteArray, std::shared_ptr<Fixture> > m_awayCache;
+    const Fixture *awayFixture(const QByteArray &xml) const;
     /** setSpotterPhones(): the named spotters with a phone here now (main thread) */
     QHash<quint32, qint64> m_phonesHere;
     int m_phoneLapseMs = int(kPhoneLapseMs);

@@ -377,20 +377,26 @@ fewer protections than without it.
   (`FixtureRest::behaviour()` / `defaultBehaviour()`). Rows live in the
   keeper, keyed maker + model + mode; a generic definition has no type.
 - *Kind*: Burst or Running only. "Not a hazard" is no row; Remove leaves
-  the units hazards, set by hand, patched or not (the keeper's "once a
-  hazard" rule, applied to every unit when rows change). A row CAN make a
+  the units hazards, set by hand, patched or not and a venue's house units
+  switched away too (pinned in the venue's own copy): a unit that loses
+  its row is pinned to its kind whenever it would come out looser (no
+  hazard, or a Burst becoming Running). A unit whose type keeps a row is
+  what the row says. Confirm's undo restores the rows exactly, pinning
+  nothing. A row CAN make a
   unit guessed as Burst run as Running (the show's row wins, Q407 C): that
   is a loosening the LD chose, so Show Review warns (FIX-23 *"…'s row makes
   N unit(s) guessed as Burst run as Running: they no longer need a hold"*).
 - *Confirm* (FIX-23) is a per-finding Fix, never Fix All Safe or a Fix over
   several rows (every FIX-2x / safety fix is excluded from bulk). It is
   offered only when every unit of the type not set by hand is guessed the
-  same kind (guesses are per unit: a relay pack's "Hazer" and "Flame bar");
+  same kind (guesses are per unit: a relay pack's "Hazer" and "Flame bar"),
+  a venue's away house units counted too;
   otherwise it is refused, saying which units run and which burst. A new
   row (Confirm or Add a Type) is a Burst when any unit is guessed one.
 - *Burst limit*: a cap. The effective limit is the shorter of the cue's and
   the type's; "the cue's" (0) is the default, so a new row never changes a
-  cue's limit. A fractional `LimitMs` loads rounded down.
+  cue's limit. A fractional `LimitMs` loads rounded down; one below the
+  shortest (0, unreadable) loads as the shortest. `Lso` reads 1/true/yes/on.
 - *Needs a spotter / LSO*: Burst always needs its list (as H1); for a
   Running type, *Needs an LSO* means a spotter besides the Board operator
   on the unit's list, else it never fires (FIX-22 error). New rows for a

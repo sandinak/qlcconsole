@@ -750,6 +750,21 @@ QList<QByteArray> VenueCorrections::houseFixturesAway() const
     return out;
 }
 
+bool VenueCorrections::setHouseFixtureAwayXml(quint32 id, const QByteArray &xml)
+{
+    if (m_doc->fixture(id) != nullptr)
+        return false;
+    bool done = false;
+    for (Venue &v : m_venues)
+        for (VenueRig::HouseFixture &hf : v.rig.fixtures)
+            if (hf.id == id)
+            {
+                hf.xml = xml;
+                done = true;
+            }
+    return done;
+}
+
 void VenueCorrections::updateReserved()
 {
     m_rig->setReservedIds(reservedIds());

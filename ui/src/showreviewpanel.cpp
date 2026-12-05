@@ -1330,8 +1330,8 @@ OneFix movedToFree(Doc *doc, const ReviewFinding &f, QSet<quint32> *moved)
 }
 
 /* FIX-23 Confirm (hazard workflow H3, board Q407 C): the guessed hazard's
-   type gets its row in the show, made from what it is now; undone, the row
-   goes (its units are then guessed again, still the hazards they were). */
+   type gets its row in the show, made from what its units are now; undone,
+   the rows are put back exactly as they were before it (nothing pinned). */
 OneFix confirmedType(Doc *doc, const ReviewFinding &f, QSet<QString> *done)
 {
     OneFix r;
@@ -1342,6 +1342,7 @@ OneFix confirmedType(Doc *doc, const ReviewFinding &f, QSet<QString> *done)
         return r;
     if (done->contains(key) || k->hazardTypeOf(fx))
         return r;           // another unit of the type confirmed it already
+    const QList<OutputRuleKeeper::HazardType> before = k->hazardTypes();
     QString said;
     if (!k->confirmHazardType(fx, &said))
     {
@@ -1352,9 +1353,9 @@ OneFix confirmedType(Doc *doc, const ReviewFinding &f, QSet<QString> *done)
     r.ok = true;
     r.said = said;
     QPointer<Doc> d(doc);
-    r.undo = [d, key]() {
+    r.undo = [d, before]() {
         if (!d.isNull() && d->outputRuleKeeper() != nullptr)
-            d->outputRuleKeeper()->removeHazardType(key);
+            d->outputRuleKeeper()->restoreHazardTypes(before);
     };
     return r;
 }
