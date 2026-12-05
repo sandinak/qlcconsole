@@ -431,7 +431,7 @@ void DeskSetupPanel::refreshJobs()
         fold->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         fold->setArrowType(fold->isChecked() ? Qt::DownArrow : Qt::RightArrow);
         fold->setAutoRaise(true);
-        fold->setText(tr("Console keys on %1 (%2)").arg(device).arg(jobs.size()));
+        fold->setText(tr("Console Keys on %1 (%2)").arg(device).arg(jobs.size()));
         fold->setAccessibleName(fold->text());
         l->addWidget(fold);
         m_folds.insert(id, fold);
