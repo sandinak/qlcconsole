@@ -82,7 +82,7 @@ li .c{display:block;font-size:15px;color:var(--dim)}
 <div id="hint"></div>
 <button id="ack" type="button" disabled>No standby</button>
 </div>
-<div id="lock"><p id="lockwhy">Give the show’s PIN to see your calls. (If the console has no PIN set, it must set one first: Show Settings, General tab.)</p>
+<div id="lock"><p id="lockwhy">Give the crew PIN to see your calls. (If the console has none set, it must set one first: Show Settings, Crew tab.)</p>
 <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN">
 <div class="err" id="pinerr"></div><button id="pinok" type="button">Unlock</button></div>
 <script>
@@ -116,7 +116,7 @@ function draw(){
  $('main').style.display=open?'flex':'none';
  $('who').textContent=open?st.station:'Crew';
  $('lock').className=locked?'show':'';
- $('scan').textContent=locked?'Give the show\u2019s PIN to see your calls.':
+ $('scan').textContent=locked?'Give the crew PIN to see your calls.':
   badPair?'This QR is not valid for this show now. Ask the console for your station\u2019s QR again.':
   'Scan your station\u2019s QR code: the console shows one for each crew station (Show Settings, Crew tab).';
  if(!open){label();return}
@@ -129,13 +129,13 @@ function draw(){
  $('uph').style.display=(st.upcoming||[]).length?'':'none';
  label()}
 $('ack').onclick=function(){if(this.disabled||st.call!=='STANDBY'||!st.cue)return;send('QLC+CREW|ack|'+st.cue.id);if(navigator.vibrate)navigator.vibrate(30)};
-$('pinok').onclick=function(){var p=$('pin').value;if(p){save('pin',p);send('QLC+RUN|pin|'+p)}};
+$('pinok').onclick=function(){var p=$('pin').value;if(p){save('crewpin',p);send('QLC+CREW|pin|'+p)}};
 function beat(){send('QLC+CREW|beat')}
 /* The page says it is there from the start (250 ms, the console's beat): its link check needs the answers. */
 beatTimer=setInterval(beat,250);
 function connect(){
  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/qlcplusWS');
- ws.onopen=function(){retry=500;send('QLC+CREW|hello');var p=load('pin');if(p)send('QLC+RUN|pin|'+p);
+ ws.onopen=function(){retry=500;send('QLC+CREW|hello');var p=load('crewpin');if(p)send('QLC+CREW|pin|'+p);
   var pr=load('crewpair');if(pr)send('QLC+CREW|pair|'+pr)};
  ws.onclose=function(){ws=null;heard=-1;label();
   $('hint').textContent='Lost the console. Reconnecting…';setTimeout(connect,retry);retry=Math.min(retry*2,4000)};
@@ -144,7 +144,7 @@ function connect(){
   if(p[0]==='CREW'&&p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}
    $('hint').textContent='';
    draw()}
-  else if(p[0]==='RUN'&&p[1]==='pin'){$('pinerr').textContent=p[2]==='ok'?'':p[2]==='locked'?'Too many tries: wait, then try again.':'Wrong PIN.';if(p[2]!=='ok')save('pin',null)}
+  else if(p[0]==='CREW'&&p[1]==='pin'){$('pinerr').textContent=p[2]==='ok'?'':p[2]==='locked'?'Too many tries: wait, then try again.':'Wrong crew PIN.';if(p[2]!=='ok')save('crewpin',null)}
   else if(p[0]==='CREW'&&p[1]==='pairack'&&p[2]==='bad'){save('crewpair',null);badPair=true;draw()}
   else if(p[0]==='CREW'&&p[1]==='ackack'&&p[2]!=='ok'){
    $('hint').textContent=p[2]==='needpin'?'Give the PIN first.':'That standby has moved on.'}};

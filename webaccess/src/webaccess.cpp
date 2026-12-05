@@ -193,7 +193,7 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
     /* The PIN and a spotter's QR token are secrets: never in the -d log
        (safety review N3). */
     if (data.startsWith(QLatin1String("QLC+SPOT|pair|")) || data.startsWith(QLatin1String("QLC+RUN|pin|"))
-        || data.startsWith(QLatin1String("QLC+CREW|pair|")))
+        || data.startsWith(QLatin1String("QLC+CREW|pair|")) || data.startsWith(QLatin1String("QLC+CREW|pin|")))
         qDebug() << "[websocketDataHandler]" << data.section(QLatin1Char('|'), 0, 1) << "|(hidden)";
     else
         qDebug() << "[websocketDataHandler]" << data;
@@ -764,7 +764,6 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
             case WebAccessRun::PinOk:
                 m_runUnlocked.insert(conn);
                 m_spotter->setUnlocked(conn);
-                m_crew->setUnlocked(conn);
                 conn->webSocketWrite(QStringLiteral("RUN|pin|ok"));
                 break;
             case WebAccessRun::PinBad:
@@ -1052,6 +1051,18 @@ void WebAccess::handleCrewCommand(QHttpConnection *conn, WebAccessUser *user, co
                                                   : WebAccessCrew::BadPair;
         conn->webSocketWrite(paired == WebAccessCrew::Done ? QStringLiteral("CREW|pairack|ok")
                                                            : QStringLiteral("CREW|pairack|bad"));
+        return;
+    }
+    if (what == QLatin1String("pin"))
+    {
+        /* The crew PIN: it unlocks this crew page alone -- never the Run
+           page (m_runUnlocked) nor a spotter's. */
+        switch (m_crew->unlock(conn, cmdList.value(2)))
+        {
+            case WebAccessCrew::PinOk:     conn->webSocketWrite(QStringLiteral("CREW|pin|ok")); break;
+            case WebAccessCrew::PinBad:    conn->webSocketWrite(QStringLiteral("CREW|pin|bad")); break;
+            case WebAccessCrew::PinLocked: conn->webSocketWrite(QStringLiteral("CREW|pin|locked")); break;
+        }
         return;
     }
     if (what == QLatin1String("beat"))

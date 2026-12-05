@@ -59,6 +59,10 @@ struct QLC_ENGINE_EXPORT CrewPlan
     /** The show's id on every QR (16 hex digits): a card of another show
      *  never pairs here. Made with the first station. */
     QString showId;
+    /** The crew PIN (ShowPin::hash(); empty: none). A station's phone
+     *  shows nothing until it is given. Not the show's PIN: it unlocks
+     *  /crew alone, never the Run page or a spotter's. */
+    QString pinHash;
 
     int indexOf(quint32 id) const;
     /** Why @p name cannot be a station's (empty: it can): empty, taken (any
@@ -71,7 +75,7 @@ struct QLC_ENGINE_EXPORT CrewPlan
     /** A new QR for station @p id (a lost card): the old one stops working */
     bool reissue(quint32 id);
     bool operator==(const CrewPlan &o) const
-    { return stations == o.stations && nextId == o.nextId && showId == o.showId; }
+    { return stations == o.stations && nextId == o.nextId && showId == o.showId && pinHash == o.pinHash; }
     bool operator!=(const CrewPlan &o) const { return !(*this == o); }
 };
 
@@ -109,6 +113,14 @@ public:
     bool isEmpty() const { return m_plan.stations.isEmpty(); }
     QString stationName(quint32 id) const;
     QString showId() const { return m_plan.showId; }
+    /** The crew PIN (docs/design/CREW_CALLS.md): its own, never the show's */
+    bool hasPin() const { return !m_plan.pinHash.isEmpty(); }
+    QString pinHash() const { return m_plan.pinHash; }
+    /** Set (a valid 4-8 digit PIN) or, empty, remove it. False for an
+     *  invalid one. Connected crew pages lock again. */
+    bool setPin(const QString &pin);
+    /** Whether @p pin is the crew PIN (never true with none set) */
+    bool checkPin(const QString &pin) const;
     /** Shortcuts on the plan, applied at once (tests, scripts) */
     quint32 addStation(const QString &name);
     bool removeStation(quint32 id);

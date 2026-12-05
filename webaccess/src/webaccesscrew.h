@@ -60,8 +60,13 @@ public:
 
     void addClient(const void *client);
     void removeClient(const void *client);
-    /** @p client gave the show's PIN */
-    void setUnlocked(const void *client);
+    /** @p client gave the crew PIN (QLC+CREW|pin|...): it alone unlocks
+     *  a crew page, and unlocks nothing else -- not the Run page, not a
+     *  spotter's. After kMaxTries wrong in a row none is taken for
+     *  kLockoutMs. */
+    enum PinResult { PinOk, PinBad, PinLocked };
+    PinResult unlock(const void *client, const QString &pin);
+    enum { kMaxTries = 5, kLockoutMs = 30000 };
 
     enum Result { Done, BadPair, NoStation, NeedPin, NoCall };
     /** @p client scanned a station's QR: QLC+CREW|pair|show|id|token */
@@ -106,7 +111,10 @@ private:
     QSet<const void *> m_unlocked;
     QHash<const void *, qint64> m_heard;
     QHash<const void *, QByteArray> m_last;
+    /** The crew PIN as last seen: a change locks every page again */
     QString m_pinHash;
+    int m_failures = 0;
+    qint64 m_lockedUntil = 0;
     /** The cue on now, as last seen, and when it came on (steady ms) */
     quint32 m_onCue = 0xFFFFFFFF;
     /** poll() is running (a signal it causes asks for another, run after) */

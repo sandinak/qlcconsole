@@ -3374,7 +3374,9 @@ void WebAccess_Test::aCrewStationGetsItsStandbyThenItsGo()
     QVERIFY(st->setCueCall(verse, house, QStringLiteral("House to half"), QStringLiteral("House out")));
     QVERIFY(st->setCueCall(chorus, house, QStringLiteral("House to full"), QStringLiteral("Full now")));
     QVERIFY(st->setCueCall(chorus, fly, QStringLiteral("Main rag"), QStringLiteral("Rag out")));
-    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    // The crew PIN, the crew's own; the show's PIN is another.
+    QVERIFY(crew->setPin(QStringLiteral("4321")));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
     WebAccessCrew::setGoShowMs(1500);
     auto restore = qScopeGuard([]() { WebAccessCrew::setGoShowMs(0); });
     // The page hears everything late, as CI's slow runner's does.
@@ -3384,7 +3386,7 @@ void WebAccess_Test::aCrewStationGetsItsStandbyThenItsGo()
     QStringList heard;
     QWebSocket *ws = runPage(&heard);
     ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
-    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
     ws->sendTextMessage(crewPair(crew, house));
     QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pairack|ok")));
     crewBeatOn(ws);
@@ -3447,7 +3449,7 @@ void WebAccess_Test::aCrewStationGetsItsStandbyThenItsGo()
     tick();
 }
 
-/* A show with House called on the very next cue (Open), the PIN 4321, the
+/* A show with House called on the very next cue (Open), the crew PIN 4321 (the show's: 2468), the
    server up: a page that could see would be on STANDBY "Secret standby". */
 quint32 WebAccess_Test::crewShow()
 {
@@ -3459,7 +3461,8 @@ quint32 WebAccess_Test::crewShow()
     const quint32 house = m_doc->crewCalls()->addStation(QStringLiteral("House"));
     if (!st->setCueCall(open, house, QStringLiteral("Secret standby"), QStringLiteral("Secret go")))
         qWarning() << "crewShow: the call was not set";
-    if (!m_doc->operateSettings()->setPin(QStringLiteral("4321")))
+    // The crew PIN, and a different show PIN (the Run page's and the spotters').
+    if (!m_doc->crewCalls()->setPin(QStringLiteral("4321")) || !m_doc->operateSettings()->setPin(QStringLiteral("2468")))
         qWarning() << "crewShow: no PIN";
     m_pageLagMs = 300;
     startWeb(false);
@@ -3476,8 +3479,8 @@ void WebAccess_Test::aCrewCardOfAnotherShowPairsNothing()
     QStringList heard;
     QWebSocket *ws = runPage(&heard);
     ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
-    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
-    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pin|ok")));
     // The right station and token, another show's id.
     QString otherShow = p.showId;
     otherShow[0] = otherShow.at(0) == QLatin1Char('0') ? QLatin1Char('1') : QLatin1Char('0');
@@ -3516,15 +3519,15 @@ void WebAccess_Test::aCrewPageWithoutThePinSeesNothing()
         if (m.startsWith(QLatin1String("CREW|state|")))
             QCOMPARE(m, QStringLiteral("CREW|state|{\"locked\":true}"));
     // A wrong PIN changes nothing.
-    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|1111"));
-    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|bad")));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|1111"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pin|bad")));
     QTest::qWait(400);
     QCOMPARE(crewState(heard), QStringLiteral("CREW|state|{\"locked\":true}"));
     // The right one: now it sees its call (the test above can fail).
-    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
     QTRY_VERIFY(crewState(heard).contains(QStringLiteral("Secret standby")));
-    // The show's PIN taken away: nobody can give one, every page is blind again.
-    QVERIFY(m_doc->operateSettings()->setPin(QString()));
+    // The crew PIN taken away: nobody can give one, every page is blind again.
+    QVERIFY(crew->setPin(QString()));
     QTRY_COMPARE(crewState(heard), QStringLiteral("CREW|state|{\"locked\":true}"));
     dropPage(ws);
 }
@@ -3544,7 +3547,7 @@ void WebAccess_Test::aLockedCrewPageCannotStandBy()
     QVERIFY2(heardAn(heard, QStringLiteral("CREW|ackack|needpin")), qPrintable(heard.join('\n')));
     QVERIFY(!crew->acknowledged(house, open));
     // With the PIN it can (the test above can fail).
-    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
     QTRY_VERIFY(crewState(heard).contains(QStringLiteral("Secret standby")));
     heard.clear();
     ws->sendTextMessage(QStringLiteral("QLC+CREW|ack|%1").arg(open));
@@ -3568,7 +3571,7 @@ void WebAccess_Test::aLockedCrewPageIsNoPhone()
     // Paired and beating, but locked: the Run tab and Show Settings say no phone.
     QTest::qWait(800);
     QVERIFY(!crew->hasPhone(house));
-    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
     QTRY_VERIFY(crew->hasPhone(house));
     dropPage(ws);
     QTRY_VERIFY(!crew->hasPhone(house));
@@ -3582,17 +3585,92 @@ void WebAccess_Test::aNewPinLocksCrewPagesAgain()
     QStringList heard;
     QWebSocket *ws = runPage(&heard);
     ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
-    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
     ws->sendTextMessage(crewPair(crew, house));
     crewBeatOn(ws);
     QTRY_VERIFY(crewState(heard).contains(QStringLiteral("Secret standby")));
     QTRY_VERIFY(crew->hasPhone(house));
-    // The console changes the PIN: the old one's unlock is gone.
-    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("5678")));
+    // The console changes the crew PIN: the old one's unlock is gone.
+    QVERIFY(crew->setPin(QStringLiteral("5678")));
     QTRY_COMPARE(crewState(heard), QStringLiteral("CREW|state|{\"locked\":true}"));
     QTRY_VERIFY(!crew->hasPhone(house));
-    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|5678"));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|5678"));
     QTRY_VERIFY(crewState(heard).contains(QStringLiteral("Secret standby")));
+    dropPage(ws);
+}
+
+void WebAccess_Test::aCrewUnlockedPageCannotGo()
+{
+    Chaser *list = runShow();
+    QVERIFY(m_doc->crewCalls()->setPin(QStringLiteral("4321")));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
+    m_doc->operateSettings()->setRemoteGo(true);
+    startWeb(false);
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pin|ok")));
+    // Unlocked for crew calls only: GO, the grand master and stop need the show's PIN.
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|go"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|go|")));
+    QVERIFY2(heardAn(heard, QStringLiteral("RUN|ack|go|needpin")), qPrintable(heard.join('\n')));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|grand|10"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|grand|")));
+    QVERIFY2(heardAn(heard, QStringLiteral("RUN|ack|grand|needpin")), qPrintable(heard.join('\n')));
+    QTest::qWait(300);
+    QVERIFY(!list->isRunning());
+    // The show's PIN on the same page lets GO go (the test above can fail).
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|2468"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|go"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|go|")));
+    QVERIFY2(!heardAn(heard, QStringLiteral("RUN|ack|go|needpin")), qPrintable(heard.join('\n')));
+    dropPage(ws);
+    list->stop(FunctionParent::master());
+}
+
+void WebAccess_Test::theShowPinDoesNotUnlockACrewPage()
+{
+    crewShow();
+    CrewCalls *crew = m_doc->crewCalls();
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    ws->sendTextMessage(crewPair(crew, crew->stations().first().id));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pairack|ok")));
+    // The show's PIN, given to the Run page on this socket and to the crew page: neither unlocks it.
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|2468"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|ok")));
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|2468"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pin|")));
+    QVERIFY2(heardAn(heard, QStringLiteral("CREW|pin|bad")), qPrintable(heard.join('\n')));
+    QTest::qWait(400);
+    QCOMPARE(crewState(heard), QStringLiteral("CREW|state|{\"locked\":true}"));
+    // The crew PIN does (the test above can fail).
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    QTRY_VERIFY(crewState(heard).contains(QStringLiteral("Secret standby")));
+    dropPage(ws);
+}
+
+void WebAccess_Test::theCrewPinDoesNotUnlockTheRunPage()
+{
+    Chaser *list = runShow();
+    QVERIFY(m_doc->crewCalls()->setPin(QStringLiteral("4321")));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
+    m_doc->operateSettings()->setRemoteGo(true);
+    startWeb(false);
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|")));
+    QVERIFY2(heardAn(heard, QStringLiteral("RUN|pin|bad")), qPrintable(heard.join('\n')));
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|go"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|go|needpin")));
+    QTest::qWait(300);
+    QVERIFY(!list->isRunning());
     dropPage(ws);
 }
 

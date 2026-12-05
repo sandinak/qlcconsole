@@ -28,6 +28,7 @@
 #include "crewsettingspage.h"
 #include "showwebaccess.h"
 #include "showoperate.h"
+#include "showsettingsdialog.h"
 #include "qrencoder.h"
 #include "doc.h"
 
@@ -72,15 +73,19 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
     m_status->setTextInteractionFlags(Qt::TextSelectableByMouse);
     bl->addWidget(m_status);
     QHBoxLayout *webRow = new QHBoxLayout();
-    m_setPin = new QPushButton(tr("Set PIN…"), box);
+    m_setPin = new QPushButton(tr("Set Crew PIN…"), box);
     m_setPin->setObjectName(QStringLiteral("crewSetPin"));
-    m_setPin->setToolTip(tr("The show's PIN (also on the General tab): a crew phone shows nothing until it is "
-                            "given."));
+    m_setPin->setToolTip(tr("The crew PIN: a crew phone shows nothing until it is given. It is the crew's own "
+                            "and unlocks nothing else (not the Run page, not a spotter's)."));
+    m_removePin = new QPushButton(tr("Remove Crew PIN"), box);
+    m_removePin->setObjectName(QStringLiteral("crewRemovePin"));
+    m_removePin->setToolTip(tr("Take the crew PIN away: every crew phone then shows nothing."));
     m_startWeb = new QPushButton(tr("Start Web Access"), box);
     m_startWeb->setObjectName(QStringLiteral("crewStartWeb"));
     m_startWeb->setToolTip(tr("Start web access, reachable from the show network, so the crew's phones can "
                               "open their page (the same switches as Connections ▸ Devices ▸ Web access)."));
     webRow->addWidget(m_setPin);
+    webRow->addWidget(m_removePin);
     webRow->addWidget(m_startWeb);
     webRow->addStretch(1);
     bl->addLayout(webRow);
@@ -166,10 +171,11 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
             reissue(item->data(Qt::UserRole).toUInt());
     });
     connect(m_setPin, &QPushButton::clicked, this, [this]() {
-        if (m_askPin)
-            m_askPin();
-        pinChanged();
+        const QString pin = ShowSettingsDialog::askNewPin(this);
+        if (!pin.isEmpty())
+            setCrewPin(pin);
     });
+    connect(m_removePin, &QPushButton::clicked, this, [this]() { setCrewPin(QString()); });
     connect(m_startWeb, &QPushButton::clicked, this, [this]() {
         if (ShowWebAccess *web = m_doc->webAccess())
         {
@@ -196,8 +202,6 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
         connect(web, &ShowWebAccess::settingsChanged, this, [this]() { refreshStatus(); showQr(); });
         connect(web, &ShowWebAccess::statusChanged, this, [this]() { refreshStatus(); showQr(); });
     }
-    if (ShowOperate *op = m_doc->operateSettings())
-        connect(op, &ShowOperate::settingsChanged, this, &CrewSettingsPage::pinChanged);
     if (CrewCalls *crew = m_doc->crewCalls())
         connect(crew, &CrewCalls::liveChanged, this, &CrewSettingsPage::rebuildList);
     rebuildList();
@@ -206,21 +210,19 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
 
 bool CrewSettingsPage::hasPin() const
 {
-    if (m_hasPin)
-        return m_hasPin();
-    return m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin();
+    return !m_plan.pinHash.isEmpty();
 }
 
-void CrewSettingsPage::setPinProvider(const std::function<bool()> &hasPin, const std::function<bool()> &askPin)
+bool CrewSettingsPage::setCrewPin(const QString &pin)
 {
-    m_hasPin = hasPin;
-    m_askPin = askPin;
+    if (m_readOnly || (!pin.isEmpty() && !ShowPin::isValid(pin)))
+        return false;
+    m_plan.pinHash = pin.isEmpty() ? QString() : ShowPin::hash(pin);
+    say(pin.isEmpty() ? tr("Crew PIN removed. Apply (or OK): crew phones then show nothing.")
+                      : tr("Crew PIN set. Apply (or OK): a crew phone asks for it once; phones already "
+                           "unlocked ask again."));
     refreshStatus();
-}
-
-void CrewSettingsPage::pinChanged()
-{
-    refreshStatus();
+    return true;
 }
 
 void CrewSettingsPage::apply()
@@ -415,10 +417,10 @@ void CrewSettingsPage::refreshStatus()
                                                                  : tr("Web access: on, reachable from the "
                                                                       "network."));
     }
-    lines << (hasPin() ? tr("PIN: set; a phone asks for it before it shows any call.")
+    lines << (hasPin() ? tr("Crew PIN: set; a phone asks for it before it shows any call. It is the crew's own: "
+                            "it unlocks nothing else.")
                        : QStringLiteral("<span style=\"%1\">%2</span>")
-                             .arg(QString::fromLatin1(kRed),
-                                  tr("PIN: none. A crew phone shows nothing until the show has one.")));
+                             .arg(QString::fromLatin1(kRed), tr("Set a crew PIN so phones can join.")));
     if (webOn && address.isEmpty())
         lines << QStringLiteral("<span style=\"%1\">%2</span>")
                      .arg(QString::fromLatin1(kRed),
@@ -434,9 +436,10 @@ void CrewSettingsPage::refreshStatus()
     if (changed())
         lines << QStringLiteral("<b>%1</b>").arg(tr("Pending: Apply (or OK) to put these changes in the show."));
     m_status->setText(lines.join(QStringLiteral("<br>")));
-    m_setPin->setText(hasPin() ? tr("Change PIN…") : tr("Set PIN…"));
-    m_setPin->setVisible(static_cast<bool>(m_askPin));
+    m_setPin->setText(hasPin() ? tr("Change Crew PIN…") : tr("Set Crew PIN…"));
     m_setPin->setEnabled(!m_readOnly);
+    m_removePin->setVisible(hasPin());
+    m_removePin->setEnabled(!m_readOnly);
     m_startWeb->setVisible(!webOn && web != nullptr);
     m_startWeb->setEnabled(!m_readOnly);
 }

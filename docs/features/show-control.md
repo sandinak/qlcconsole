@@ -965,14 +965,16 @@ cue list.
 **New QR** (a lost card) are under it. **Apply** (or **OK**) puts them in the
 show and shows the selected station's QR with the address it opens. The
 first station starts web access for the show network, as the spotters'
-phones do; **Start Web Access** is there if it is off. The phones need the
-show's **PIN** (General tab, or **Set PIN…** here): a phone sees nothing of
-the show until it is given.
+phones do; **Start Web Access** is there if it is off.
 
-**The crew PIN is the show's PIN.** The same number unlocks the phone Run
-page too: GO, Back, the grand master and the stop, if *Allow GO from the
-phone Run page* is on. Give it to crew you would trust to run cues, or set a
-different show PIN before you hand it out. The list says which stations have a phone
+**The crew PIN** is the crew's own: **Set Crew PIN…** on the Crew tab (4 to
+8 digits, typed twice). A phone sees nothing of the show until it is given;
+with none set the tab says *Set a crew PIN so phones can join* and every
+crew phone stays locked. It unlocks the crew page and nothing else: not the
+phone Run page (GO, the grand master), not a spotter's page. The show's
+PIN, in turn, does not unlock a crew page. Changing or removing the crew
+PIN locks every crew phone again. It is saved with the show, hashed like
+the show's PIN. The list says which stations have a phone
 answering now (**phone: connected**).
 
 **Give a cue its calls.** In the Show Tree, select the cue, **Notes** tab,
@@ -1007,15 +1009,15 @@ running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-s
 ### Check it on two phones
 
 1. Open a show with a cue list of at least three cues. In **File ▸ Show
-   Settings ▸ General** set a PIN (**Set PIN…**, 4321). Open the **Crew** tab,
-   type **House**, **Add**, type **Fly rail**, **Add**, then **Apply**. The
+   Settings ▸ Crew** press **Set Crew PIN…** and type 4321 twice. Type
+   **House**, **Add**, type **Fly rail**, **Add**, then **Apply**. The
    list reads **House — phone: none**; the QR shows beside it.
 2. Close Show Settings. In the Show Tree select the **second** cue, open its
    **Notes** tab, press **Calls…**, type *House to half* under Standby and
    *House out* under GO on the **House** row, **OK**. The Calls row reads
    **House**.
 3. Phone 1: scan House's QR (Show Settings ▸ Crew, House selected). The page
-   asks for the PIN; type 4321, **Unlock**. Expected: the header says
+   asks for the crew PIN; type 4321, **Unlock**. Expected: the header says
    **House**, the big box says **NO CALL**, and **COMING UP** lists *House
    to half — cue 2*. Show Settings ▸ Crew now says **House — phone:
    connected**.

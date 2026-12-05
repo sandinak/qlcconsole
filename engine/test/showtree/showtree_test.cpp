@@ -52,6 +52,7 @@
 #include "scene.h"
 #include "doc.h"
 #include "crewcalls.h"
+#include "showoperate.h"
 
 #include "monitorproperties.h"
 #include "effectinstance.h"
@@ -918,8 +919,12 @@ void ShowTree_Test::crewCallsRoundTripWithTheShow()
     QVERIFY(st->redo());
     QCOMPARE(st->cueCalls(c2).count(), 2);
 
+    // The crew's own PIN, saved hashed as the show's is.
+    QVERIFY(!crew->setPin("12"));
+    QVERIFY(crew->setPin("4321"));
     const QByteArray show = engineXml(m_doc);
     QVERIFY(show.contains("<CrewStations"));
+    QVERIFY(show.contains("PinHash=\"pbkdf2-sha256$"));
     QVERIFY(show.contains("Standby=\"House to half\""));
     Doc *other = new Doc(this);
     QXmlStreamReader sr(show);
@@ -930,6 +935,9 @@ void ShowTree_Test::crewCallsRoundTripWithTheShow()
     QCOMPARE(back->stationName(house), QString("House"));
     QCOMPARE(back->stationName(fly), QString("Fly rail"));
     QCOMPARE(back->showId(), crew->showId());
+    QVERIFY(back->checkPin("4321"));
+    QVERIFY(!back->checkPin("1234"));
+    QVERIFY(!other->operateSettings()->hasPin());
     QCOMPARE(back->plan().stations, crew->plan().stations);         // the QR tokens too
     QVERIFY(back->pairMatches(crew->showId(), house, crew->plan().stations.first().token));
     const QList<CrewCall> calls = other->showTree()->cueCalls(c2);

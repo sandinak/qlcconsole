@@ -21,6 +21,7 @@
 
 #include "crewcalls.h"
 #include "outputrulekeeper.h"
+#include "showoperate.h"
 #include "showtreecontroller.h"
 #include "showcontrol.h"
 #include "chaserstep.h"
@@ -171,6 +172,21 @@ QString CrewCalls::stationName(quint32 id) const
 {
     const int i = m_plan.indexOf(id);
     return i >= 0 ? m_plan.stations.at(i).name : QString();
+}
+
+bool CrewCalls::setPin(const QString &pin)
+{
+    if (!pin.isEmpty() && !ShowPin::isValid(pin))
+        return false;
+    Plan p = m_plan;
+    p.pinHash = pin.isEmpty() ? QString() : ShowPin::hash(pin);
+    setPlan(p);
+    return true;
+}
+
+bool CrewCalls::checkPin(const QString &pin) const
+{
+    return hasPin() && ShowPin::verify(pin, m_plan.pinHash);
 }
 
 quint32 CrewCalls::addStation(const QString &name)
@@ -345,13 +361,16 @@ void CrewCalls::reset()
 
 void CrewCalls::saveXML(QXmlStreamWriter *doc) const
 {
-    // Only a show with stations: every other one saves as it always did.
-    if (m_plan.stations.isEmpty())
+    // Only a show with stations or a crew PIN: every other one saves as it always did.
+    if (m_plan.stations.isEmpty() && m_plan.pinHash.isEmpty())
         return;
     doc->writeStartElement(KXMLQLCCrewStations);
     doc->writeAttribute(QStringLiteral("Next"), QString::number(m_plan.nextId));
     if (!m_plan.showId.isEmpty())
         doc->writeAttribute(QStringLiteral("Show"), m_plan.showId);
+    // Hashed, as the show's PIN (an older build skips the whole element).
+    if (!m_plan.pinHash.isEmpty())
+        doc->writeAttribute(QStringLiteral("PinHash"), m_plan.pinHash);
     for (const Station &s : m_plan.stations)
     {
         doc->writeStartElement(QStringLiteral("Station"));
@@ -371,6 +390,7 @@ void CrewCalls::loadXML(QXmlStreamReader &root)
     const QString showId = root.attributes().value(QStringLiteral("Show")).toString().trimmed();
     if (OutputRuleKeeper::validToken(showId + showId))     // 16 hex digits
         plan.showId = showId;
+    plan.pinHash = root.attributes().value(QStringLiteral("PinHash")).toString().trimmed();
     while (root.readNextStartElement())
     {
         if (root.name() == QLatin1String("Station"))

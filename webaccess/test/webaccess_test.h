@@ -213,8 +213,14 @@ private slots:
     void aLockedCrewPageCannotStandBy();
     /** Locked and beating, it is no phone for the Run tab */
     void aLockedCrewPageIsNoPhone();
-    /** A changed PIN locks the pages the old one unlocked */
+    /** A changed crew PIN locks the pages the old one unlocked */
     void aNewPinLocksCrewPagesAgain();
+    /** The crew PIN is the crew's alone: a crew-unlocked socket's GO and
+     *  grand master want the show's PIN; the show's PIN does not unlock a
+     *  crew page; the crew PIN does not unlock the Run page. */
+    void aCrewUnlockedPageCannotGo();
+    void theShowPinDoesNotUnlockACrewPage();
+    void theCrewPinDoesNotUnlockTheRunPage();
 
     /* The focus remote and the gamepad (Steam Deck, phone) */
     void theFocusPageIsServed();

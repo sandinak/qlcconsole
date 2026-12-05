@@ -906,8 +906,17 @@ void DeskSetup_Test::theCrewTabNamesStationsAndShowsTheirQrs()
     QCOMPARE(dlg.property("helpTopic").toString(), QStringLiteral("show-control.md#crew-calls"));
     CrewSettingsPage *page = dlg.crewPage();
     QVERIFY(page != nullptr);
-    // No PIN: said in red words, on the page.
-    QVERIFY2(page->statusLabel()->text().contains(QStringLiteral("PIN: none")), qPrintable(page->statusLabel()->text()));
+    // No crew PIN: said in words, on the page, whatever the show's PIN.
+    QVERIFY2(page->statusLabel()->text().contains(QStringLiteral("Set a crew PIN so phones can join")),
+             qPrintable(page->statusLabel()->text()));
+    QCOMPARE(page->setPinButton()->text(), QStringLiteral("Set Crew PIN…"));
+    QVERIFY(!page->removePinButton()->isVisible());
+    // Set Crew PIN… asks twice (4-8 digits), as the show's Set PIN… does.
+    ShowSettingsDialog::testAnswers() << QStringLiteral("4321") << QStringLiteral("4321");
+    page->setPinButton()->click();
+    QVERIFY2(page->statusLabel()->text().contains(QStringLiteral("Crew PIN: set")), qPrintable(page->statusLabel()->text()));
+    QCOMPARE(page->setPinButton()->text(), QStringLiteral("Change Crew PIN…"));
+    QVERIFY(!m_doc->operateSettings()->hasPin());              // never the show's PIN
     QVERIFY(page->startWebButton()->isVisible());
 
     QVERIFY(page->addStation(QStringLiteral("House")));
@@ -925,6 +934,8 @@ void DeskSetup_Test::theCrewTabNamesStationsAndShowsTheirQrs()
     QPushButton *apply = dlg.findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
     apply->click();
     QCOMPARE(crew->stations().count(), 2);
+    QVERIFY(crew->checkPin(QStringLiteral("4321")));
+    QVERIFY(!m_doc->operateSettings()->hasPin());
     // The first station started web access, the show network only.
     QVERIFY(web->isEnabled() && web->network());
     QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkOnly);

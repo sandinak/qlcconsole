@@ -210,19 +210,9 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     QScrollArea *hazardsArea = scrolled(m_hazards, QStringLiteral("showSettingsHazardsScroll"));
     m_tabs->addTab(hazardsArea, tr("Hazards"));
 
-    /* Crew calls (docs/design/CREW_CALLS.md): the show's crew stations and
-       their phones' QRs, beside the spotters' (the same PIN, the same web
-       access). */
+    /* Crew calls (docs/design/CREW_CALLS.md): the show's crew stations,
+       their phones' QRs and the crew's own PIN, beside the spotters'. */
     m_crew = new CrewSettingsPage(m_doc);
-    m_crew->setPinProvider([this]() { return !m_newPinHash.isEmpty(); },
-                           [this]() {
-                               const QString pin = askNewPin(this);
-                               if (pin.isEmpty())
-                                   return false;
-                               m_newPinHash = ShowPin::hash(pin);
-                               updatePinText();
-                               return true;
-                           });
     m_tabs->addTab(scrolled(m_crew, QStringLiteral("showSettingsCrewScroll")), tr("Crew"));
     // Running the show: the Hazards and Crew tabs, to read (they change in Design).
     m_readOnly = m_doc->mode() == Doc::Operate;
@@ -459,7 +449,6 @@ bool ShowSettingsDialog::applyAll()
     m_hazards->pinChanged();
     // The crew stations (no PIN is needed to name them: a phone sees nothing until one is set).
     m_crew->apply();
-    m_crew->pinChanged();
     return true;
 }
 

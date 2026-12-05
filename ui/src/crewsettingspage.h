@@ -49,10 +49,11 @@ class QLC_UI_EXPORT CrewSettingsPage final : public QWidget
 public:
     explicit CrewSettingsPage(Doc *doc, QWidget *parent = nullptr);
 
-    /** How the page finds out whether the show has a PIN, and asks for
-     *  one (Show Settings' own Set PIN) */
-    void setPinProvider(const std::function<bool()> &hasPin, const std::function<bool()> &askPin);
-    void pinChanged();
+    /** The crew PIN (its own, not the show's): Set Crew PIN… asks for
+     *  one (twice, 4-8 digits), Remove takes it away; applied with the rest */
+    bool setCrewPin(const QString &pin);
+    QPushButton *setPinButton() const { return m_setPin; }
+    QPushButton *removePinButton() const { return m_removePin; }
 
     CrewCalls::Plan plan() const { return m_plan; }
     /** The page was edited */
@@ -103,14 +104,13 @@ private:
     QPushButton *m_remove = nullptr;
     QPushButton *m_newQr = nullptr;
     QPushButton *m_setPin = nullptr;
+    QPushButton *m_removePin = nullptr;
     QPushButton *m_startWeb = nullptr;
     QLabel *m_status = nullptr;
     QLabel *m_qr = nullptr;
     QLabel *m_qrCaption = nullptr;
     QLabel *m_message = nullptr;
     QLabel *m_readOnlyLine = nullptr;
-    std::function<bool()> m_hasPin;
-    std::function<bool()> m_askPin;
 };
 
 /** @} */

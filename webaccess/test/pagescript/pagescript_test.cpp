@@ -261,6 +261,10 @@ void PageScript_Test::theCrewPageStandsByForItsCue()
     hear(QStringLiteral("CREW|state|") + jsonText(QJsonObject{ { "locked", true } }));
     QCOMPARE(js(QStringLiteral("document.getElementById('lock').className")).toString(), QStringLiteral("show"));
     QVERIFY(!shown(QStringLiteral("main")));
+    // Its Unlock sends the crew PIN to the crew page, never the Run page's PIN word.
+    js(QStringLiteral("document.getElementById('pin').value='4321'"));
+    QVERIFY(click(QStringLiteral("pinok")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+CREW|pin|4321") });
     // Unlocked, on standby for cue 2.
     const QJsonObject standby{ { "known", true }, { "beat", 250 }, { "mode", "LIVE" },
                                { "station", "House" }, { "call", "STANDBY" }, { "text", "House to half" },

@@ -79,25 +79,29 @@ pairs a phone to a station.
 | State | When | What it shows |
 |---|---|---|
 | SCAN | not paired (or the QR is not this show's now) | "Scan your station's QR" |
-| LOCKED | the PIN not given, or the show has none | the PIN box only; the console sends `{locked:true}` and nothing else (not the mode, not whether the card paired) |
+| LOCKED | the crew PIN not given, or none set | the PIN box only; the console sends `{locked:true}` and nothing else (not the mode, not whether the card paired) |
 | NO CALL | nothing for this station at the next cue | the next calls coming, "cue 14: House to full" |
 | STANDBY | the next cue GO plays has a call for it | amber **STANDBY**, the text, the cue, **Standing by** |
 | STOOD BY | the same, acknowledged | the button says **STANDING BY ✓**; any cue taken (GO, Back, a jump), a stop or another next cue clears every ack, so a cue come round again wants a fresh one |
 | GO | the cue on now has a call, for 5 s after it fired | green **GO**, the GO text |
 | NO LINK | no word from the console for 1.5 s | red banner, the rest dimmed as *last known* |
 
-**The PIN is the show's PIN** (decided for now, review 2026-12-04): the same
-number unlocks the phone Run page (GO, Back, the grand master, the stop when
-remote GO is on). Give it to crew who may run cues, or set a different show
-PIN. A crew-only PIN is an open question for the board.
+**The crew PIN** (his decision, 2026-12-04): the crew have their own PIN, set
+on the Crew tab (**Set Crew PIN…**, the General tab's pattern), saved hashed
+as `PinHash=` on `CrewStations`. `QLC+CREW|pin|…` (answered
+`CREW|pin|ok|bad|locked`; 5 wrong in a row, none taken for 30 s) unlocks
+that crew page alone: never `m_runUnlocked` (GO, stop, grand master,
+masters) or a spotter's page, and the show's PIN (`QLC+RUN|pin`) never
+unlocks a crew page. No crew PIN set: every crew page stays locked and the
+tab says *Set a crew PIN so phones can join*. A change locks every crew page
+again.
 
 Call words are cut at 200 characters (a phone's screen, not a script).
 
 Messages: `QLC+CREW|hello`, `pair|…`, `beat` (every 250 ms, answered
 `CREW|alive`), `ack|<cue id>`; replies `CREW|state|<json>`,
-`CREW|pairack|ok|bad`, `CREW|ackack|ok|needpin|nocall`. The PIN is the Run
-page's `QLC+RUN|pin|…` (one PIN per show, one unlock for every page on that
-connection). An ack names the cue it stood by for, so an ack sent just as
+`CREW|pairack|ok|bad`, `CREW|ackack|ok|needpin|nocall`, and `QLC+CREW|pin|…`
+for the crew PIN (below). An ack names the cue it stood by for, so an ack sent just as
 the standby moved never lands on the next cue.
 
 ## 4. The console
@@ -105,8 +109,8 @@ the standby moved never lands on the next cue.
 - **Show Settings ▸ Crew** (a tab of the dialog the spotters live in; no
   menu item, no top-level tab): the stations list (*Name — phone:
   connected / no phone*), Add / Rename / Remove / New QR, the selected
-  station's QR and the address it opens, and the same status lines as the
-  spotters' phones (web access, PIN, show network). **Start web access**
+  station's QR and the address it opens, **Set Crew PIN…** / **Remove Crew
+  PIN**, and status lines (web access, crew PIN, show network). **Start web access**
   when it is off. Read-only in Operate (the QRs still show).
 - **The cue page** (Show Tree): a **Calls** row, *House, Fly rail* or
   *none*, and **Calls…**: a table of station, standby text, GO text.
@@ -123,7 +127,7 @@ the standby moved never lands on the next cue.
 |---|---|
 | per-show people with id + token, show id | per-show stations, the same shape (own list) |
 | QR with show id + id + token, `pair` | the same, `c=` for the station |
-| the show's PIN via `QLC+RUN|pin` | the same message, the same unlock |
+| the show's PIN via `QLC+RUN|pin` | not reused: the crew's own PIN, `QLC+CREW|pin` |
 | beats every `kSpotterBeatMs`, presence `PresenceMs` | the same numbers, the same rule |
 | `ShowWebAccess::phoneBaseUrl()`, show-network checks | the same address and warnings |
 | `QrEncoder` | the same |

@@ -23,7 +23,6 @@
 #include "webaccesscrew.h"
 #include "outputrulekeeper.h"
 #include "showtreecontroller.h"
-#include "showoperate.h"
 #include "showcontrol.h"
 #include "crewcalls.h"
 #include "padrun.h"
@@ -64,24 +63,21 @@ WebAccessCrew::WebAccessCrew(Doc *doc, QObject *parent)
         connect(st, &ShowTreeController::changed, this, &WebAccessCrew::poll);
     if (CrewCalls *crew = m_doc->crewCalls())
     {
+        /* The crew PIN changed (set, changed, removed): no page keeps the
+           old unlock. */
+        m_pinHash = crew->pinHash();
+        connect(crew, &CrewCalls::stationsChanged, this, [this]() {
+            const QString now = m_doc->crewCalls()->pinHash();
+            if (now != m_pinHash)
+            {
+                m_pinHash = now;
+                m_unlocked.clear();
+                m_last.clear();
+            }
+        });
         connect(crew, &CrewCalls::stationsChanged, this, &WebAccessCrew::poll);
         connect(crew, &CrewCalls::liveChanged, this, &WebAccessCrew::poll);
         crew->setPhones(QSet<quint32>());
-    }
-    /* The show's PIN changed (set, changed, cleared): no page keeps the old
-       unlock. */
-    if (ShowOperate *op = m_doc->operateSettings())
-    {
-        m_pinHash = op->pinHash();
-        connect(op, &ShowOperate::settingsChanged, this, [this]() {
-            const QString now = m_doc->operateSettings()->pinHash();
-            if (now == m_pinHash)
-                return;
-            m_pinHash = now;
-            m_unlocked.clear();
-            m_last.clear();
-            poll();
-        });
     }
 }
 
@@ -93,7 +89,8 @@ WebAccessCrew::~WebAccessCrew()
 
 bool WebAccessCrew::hasPin() const
 {
-    return m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin();
+    // The crew PIN, never the show's (that one is the Run page's and the spotters').
+    return m_doc->crewCalls() != nullptr && m_doc->crewCalls()->hasPin();
 }
 
 bool WebAccessCrew::locked(const void *client) const
@@ -151,13 +148,29 @@ void WebAccessCrew::removeClient(const void *client)
     poll();
 }
 
-void WebAccessCrew::setUnlocked(const void *client)
+WebAccessCrew::PinResult WebAccessCrew::unlock(const void *client, const QString &pin)
 {
     if (!m_clients.contains(client))
-        return;
+        addClient(client);
+    const qint64 now = monoMs();
+    if (now < m_lockedUntil)
+        return PinLocked;
+    const CrewCalls *crew = m_doc->crewCalls();
+    if (crew == nullptr || !crew->checkPin(pin))
+    {
+        if (++m_failures >= kMaxTries)
+        {
+            m_failures = 0;
+            m_lockedUntil = now + kLockoutMs;
+            return PinLocked;
+        }
+        return PinBad;
+    }
+    m_failures = 0;
     m_unlocked.insert(client);
     m_last.remove(client);
     poll();
+    return PinOk;
 }
 
 WebAccessCrew::Result WebAccessCrew::pair(const void *client, const QString &showId, quint32 id,
