@@ -699,7 +699,7 @@ void Autosave_Test::fileOpenGoesIntoAFolderAndNeverOpensOne()
                     v->selectionModel()->clear();
             // Open on a folder: gone into, the dialog still up.
             name->setText(c.folder);
-            fd->accept();
+            static_cast<QDialog *>(fd)->accept();      // QFileDialog::accept()
             stayedOpen = fd->isVisible() && fd->result() != QDialog::Accepted;
             wentInto = fd->directory().absolutePath();
             // A folder handed back anyway (as a panel could): forced past
