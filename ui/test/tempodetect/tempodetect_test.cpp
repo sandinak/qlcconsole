@@ -379,26 +379,58 @@ void TempoDetect_Test::aLooseBandIsSteadyFromItsFirstBeat()
     }
 }
 
-void TempoDetect_Test::aCountInPutsBarOneOnItsFirstClick()
+void TempoDetect_Test::aCountInIsPickupBarsBeforeBarOne_data()
 {
-    for (double bpm : { 100.0, 117.0, 126.0 })
-    {
-        const double beat = 60.0 / bpm;
-        std::vector<float> s = pop(bpm, 8 * beat, 60.0);
-        for (int k : { 0, 2, 4, 5, 6, 7 })
-            addTone(s, k * beat, k % 4 == 0 ? 1500.0 : 1000.0, 0.8);
-        SamplesDecoder decoder(s);
-        const TempoResult r = TempoDetector::detect(&decoder, 4);
-        const double barMs = 4 * beat * 1000.0;
-        double off = std::fmod(double(r.downbeatMs), barMs);
-        if (off > barMs / 2)
-            off -= barMs;
-        qInfo("count-in %.0f: found %.2f BPM, bar 1 at %d ms (%.0f ms from a bar of the count)",
-              bpm, r.bpm, r.downbeatMs, off);
-        QVERIFY2(r.steady, qPrintable(QString::number(bpm)));
-        QVERIFY2(std::fabs(r.bpm - bpm) <= 0.5, qPrintable(QString("%1: %2").arg(bpm).arg(r.bpm)));
-        QVERIFY2(std::fabs(off) <= 30.0, qPrintable(QString("%1: bar 1 at %2 ms").arg(bpm).arg(r.downbeatMs)));
-    }
+    QTest::addColumn<double>("bpm");
+    QTest::addColumn<double>("lead");
+    QTest::addColumn<QString>("clicks");
+    // his bench song (02-LetsDance-clickin, 116.5 BPM): "1 . 3 . | 1 2 3 4 | {Start}"
+    for (double bpm : { 100.0, 116.5, 126.0 })
+        QTest::newRow(qPrintable(QString("1.3. 1234 at %1").arg(bpm))) << bpm << 0.0 << "0 2 4 5 6 7";
+    QTest::newRow("after 0.25 s of silence") << 116.5 << 0.25 << "0 2 4 5 6 7";
+    QTest::newRow("one bar, 1 2 3 4") << 120.0 << 0.0 << "0 1 2 3";
+}
+
+void TempoDetect_Test::aCountInIsPickupBarsBeforeBarOne()
+{
+    QFETCH(double, bpm);
+    QFETCH(double, lead);
+    QFETCH(QString, clicks);
+    const double beat = 60.0 / bpm;
+    QList<int> ks;
+    for (const QString &k : clicks.split(' '))
+        ks << k.toInt();
+    const int count = ks.last() + 1;                     // the count-in's beats
+    const double start = lead + count * beat;            // {Start}: the music's downbeat
+    std::vector<float> s = pop(bpm, start, 60.0);
+    for (int k : ks)
+        addTone(s, lead + k * beat, k % 4 == 0 ? 1500.0 : 1000.0, 0.8);
+    SamplesDecoder decoder(s);
+    const TempoResult r = TempoDetector::detect(&decoder, 4);
+    const TempoMap map(r.points, r.downbeatMs);
+    qInfo("count-in %.1f: found %.2f BPM, bar 1 at %d ms (the music at %.0f), the count-in from %d ms, "
+          "its first click on beat %.2f", bpm, r.bpm, r.downbeatMs, start * 1000.0, r.countInMs,
+          map.beatAt(lead * 1000.0));
+    QVERIFY(r.steady);
+    QVERIFY2(std::fabs(r.bpm - bpm) <= 0.5, qPrintable(QString::number(r.bpm)));
+    // bar 1 beat 1 is where the music comes in, not the count-in's first click
+    QVERIFY2(std::fabs(r.downbeatMs - start * 1000.0) <= 10.0, qPrintable(QString::number(r.downbeatMs)));
+    // the count-in is found, and counted back from bar 1 as pickup bars
+    QVERIFY2(std::fabs(r.countInMs - lead * 1000.0) <= 10.0, qPrintable(QString::number(r.countInMs)));
+    QVERIFY2(std::fabs(map.beatAt(lead * 1000.0) + count) <= 0.03,
+             qPrintable(QString::number(map.beatAt(lead * 1000.0))));
+    // nothing before the music is silence to skip
+    QVERIFY(!r.silentLeadIn);
+}
+
+void TempoDetect_Test::aSongWithNoCountInHasNone()
+{
+    // the song from its first beat (its silent lead-in is no count-in)
+    SamplesDecoder decoder(pop(120, 0.5, 40.0));
+    const TempoResult r = TempoDetector::detect(&decoder, 4);
+    QVERIFY(r.steady);
+    QCOMPARE(r.countInMs, -1);
+    QVERIFY2(std::abs(r.downbeatMs - 500) <= 30, qPrintable(QString::number(r.downbeatMs)));
 }
 
 /** Every sample of @p d from where it stands, as mono -1..1 (16 bit decoders) */
@@ -499,10 +531,10 @@ void TempoDetect_Test::theBenchSongsProbe()
             const TempoResult r = TempoDetector::detect(d, 4);
             say(QStringLiteral("  found: steady %1, %2 BPM, bar 1 at %3 ms, steady from %4 ms, "
                                "%5 points, %6 beats a bar (0: the count asked), grid %7 ms, "
-                               "silent lead-in %8, confidence %9")
+                               "silent lead-in %8, confidence %9, count-in from %10 ms")
                     .arg(int(r.steady)).arg(r.bpm, 0, 'f', 2).arg(r.downbeatMs).arg(r.steadyFromMs)
                     .arg(r.points.count()).arg(r.beatsPerBar).arg(r.gridMs, 0, 'f', 1)
-                    .arg(int(r.silentLeadIn)).arg(r.confidence, 0, 'f', 2));
+                    .arg(int(r.silentLeadIn)).arg(r.confidence, 0, 'f', 2).arg(r.countInMs));
             QStringList pts;
             for (const TempoPoint &p : r.points)
                 pts << QStringLiteral("%1:%2").arg(p.ms).arg(p.bpm, 0, 'f', 2);
@@ -515,6 +547,13 @@ void TempoDetect_Test::theBenchSongsProbe()
             det.feed(all.data(), qint64(all.size()));
             const std::vector<float> &env = det.envelope();
             const std::vector<float> &low = det.lowEnvelope();
+            {
+                // without the frames' levels: no count-in looked for (the
+                // detection before bar 1 moved past a count-in)
+                const TempoResult before = TempoDetector::analyse(env, 4, &low);
+                say(QStringLiteral("  without a count-in: bar 1 at %1 ms, %2 BPM")
+                        .arg(before.downbeatMs).arg(before.bpm, 0, 'f', 2));
+            }
             const TempoMap map(r.points, r.downbeatMs);
             std::vector<float> sorted(env.begin(), env.end());
             std::sort(sorted.begin(), sorted.end());

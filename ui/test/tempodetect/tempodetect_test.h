@@ -41,11 +41,17 @@ private slots:
      *  on its first beat within 30 ms (the first beat missed by 10 ms used
      *  to put bar 1 on the second). */
     void aLooseBandIsSteadyFromItsFirstBeat();
-    /** A count-in of clicks "1 . 2 . 1 2 3 4" from the file's first sample,
-     *  then the song (his bench song's layout, 02-LetsDance-clickin): bar 1
-     *  on the count-in's first click (or a whole number of bars after it),
-     *  within 30 ms -- not half a bar off on its second click. */
-    void aCountInPutsBarOneOnItsFirstClick();
+    /** A count-in of clicks before the song, "1 . 3 . | 1 2 3 4 | {Start}"
+     *  (his bench song, 02-LetsDance-clickin) at 100, 116.5 and 126 BPM, one
+     *  after a quarter second of silence, and a one-bar "1 2 3 4": bar 1 on
+     *  the music's first downbeat ({Start}) within 10 ms, the count-in found
+     *  at its first click and counted back from bar 1 as pickup bars (its
+     *  first click on beat -8: bar -1), no silent lead-in. */
+    void aCountInIsPickupBarsBeforeBarOne_data();
+    void aCountInIsPickupBarsBeforeBarOne();
+    /** A beat from the start with no count-in: none found, bar 1 on its
+     *  first beat. */
+    void aSongWithNoCountInHasNone();
     /** A bench probe (skipped unless QLC_TEMPO_SONGS names files, "|"
      *  between them): each song through every audio decoder plugin of the
      *  build, as the app reads it -- the tempo found, bar 1, the first

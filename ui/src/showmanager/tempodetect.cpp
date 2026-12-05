@@ -711,6 +711,14 @@ const int kMaxBends = 64;
 const int kEntryRadius = 4;
 /** The envelope's first frames (15 ms) are its own start, not the song's */
 const int kStartFrames = 3;
+/** A count-in's beat: the second half of it at least this much (dB) under
+ *  the music's (clicks die away; the music sounds on between its beats) */
+const double kCountInDrop = 12.0;
+/** ... and quiet (dBFS): a click track rings out to near silence, where an
+ *  intro played on a drum alone does not */
+const double kCountInQuiet = -40.0;
+/** A count-in is at most this many beats (four bars of 4) */
+const int kMaxCountInBeats = 16;
 
 /** The envelope at fractional frame @p t, smoothed over five frames */
 double onsetAt(const std::vector<float> &o, double t)
@@ -845,6 +853,53 @@ double fitLine(const std::vector<BeatSeen> &seen, const std::vector<double> &ben
     return err;
 }
 
+/** The beat the music comes in on after a count-in from beat @p kEntry, or
+ *  @p kEntry when there is none. A count-in's beats are clicks that die
+ *  away: the second half of each beat (in @p level, dBFS per frame) is
+ *  quiet, kCountInDrop under the music's, whose sound carries on between
+ *  its beats. The music: the first of four beats in a row that are not, within
+ *  kMaxCountInBeats of the entry. */
+long countInEnd(const std::vector<float> &level, const std::function<double(long)> &at,
+                long kEntry, long kLast)
+{
+    if (kLast < kEntry + 3 * kChunkBeats)
+        return kEntry;
+    // each beat's second half: its median level
+    auto gap = [&](long k) -> double
+    {
+        const double t0 = at(k), t1 = at(k + 1);
+        const long a = std::max(0L, long(std::ceil(t0 + 0.4 * (t1 - t0))));
+        const long b = std::min(long(level.size()), long(std::floor(t0 + 0.9 * (t1 - t0))));
+        if (b <= a)
+            return -200.0;
+        std::vector<float> v(level.begin() + a, level.begin() + b);
+        std::nth_element(v.begin(), v.begin() + long(v.size() / 2), v.end());
+        return v[v.size() / 2];
+    };
+    std::vector<double> gaps;
+    for (long k = kEntry; k < kLast; k++)
+        gaps.push_back(gap(k));
+    std::vector<double> sorted = gaps;
+    std::sort(sorted.begin(), sorted.end());
+    const double music = sorted[sorted.size() / 2];
+    auto counting = [&](long k)
+    {
+        const double g = gaps[size_t(k - kEntry)];
+        return g < music - kCountInDrop && g < kCountInQuiet;
+    };
+    if (counting(kEntry) == false)
+        return kEntry;
+    for (long k = kEntry + 1; k <= kEntry + kMaxCountInBeats && k + 3 < kLast; k++)
+    {
+        if (counting(k))
+            continue;
+        if (counting(k + 1) || counting(k + 2) || counting(k + 3))
+            return kEntry;      // no music that carries on: not a count-in
+        return k;
+    }
+    return kEntry;
+}
+
 double lineAt(const std::vector<double> &bends, const std::vector<double> &coef, double k)
 {
     double y = coef[0] + coef[1] * k;
@@ -855,9 +910,9 @@ double lineAt(const std::vector<double> &bends, const std::vector<double> &coef,
 }
 
 TempoResult TempoDetector::analyse(const std::vector<float> &onset, int beatsPerBar,
-                                   const std::vector<float> *low)
+                                   const std::vector<float> *low, const std::vector<float> *level)
 {
-    TempoResult res = analyseMap(onset, beatsPerBar, low);
+    TempoResult res = analyseMap(onset, beatsPerBar, low, level);
     if (res.steady)
         return res;
     // Too short to follow bar by bar (or no steady part found): one tempo
@@ -874,7 +929,7 @@ TempoResult TempoDetector::analyse(const std::vector<float> &onset, int beatsPer
 }
 
 TempoResult TempoDetector::analyseMap(const std::vector<float> &onset, int beatsPerBar,
-                                      const std::vector<float> *low)
+                                      const std::vector<float> *low, const std::vector<float> *level)
 {
     TempoResult res;
     const int N = int(onset.size());
@@ -1143,12 +1198,19 @@ TempoResult TempoDetector::analyseMap(const std::vector<float> &onset, int beats
 
     // 6. The first downbeat: the entry, moved to the bar position whose
     // beats are clearly the loudest (in the kick, when there is one: a
-    // snare on 2 and 4 is often louder than the kick on 1).
+    // snare on 2 and 4 is often louder than the kick on 1). After a
+    // count-in: the first beat of the music, the count-in its pickup bars
+    // (bench 2026-12-04: "1 . 3 . | 1 2 3 4 | {Start}" -- bar 1 is Start).
     auto beatAt = [&](long k) { return lineAt(bends, coef, double(k)); };
-    res.beatsPerBar = meterOf(o, low, kEntry, kLast, beatAt, kStartFrames);
-    const int bar = barPosition(o, low, res.beatsPerBar > 0 ? res.beatsPerBar : beatsPerBar,
-                                kEntry, kLast, beatAt, kStartFrames);
-    const long kDown = kEntry + bar;
+    const long kMusic = (level != nullptr && level->size() == onset.size())
+                      ? countInEnd(*level, beatAt, kEntry, kLast) : kEntry;
+    res.beatsPerBar = meterOf(o, low, kMusic, kLast, beatAt, kStartFrames);
+    long kDown = kMusic;
+    if (kMusic == kEntry)
+        kDown += barPosition(o, low, res.beatsPerBar > 0 ? res.beatsPerBar : beatsPerBar,
+                             kEntry, kLast, beatAt, kStartFrames);
+    else
+        res.countInMs = qint32(std::lround(beatAt(kEntry) * 1000.0 / FramesPerSecond));
 
     // The points: the steady start, then each bend, at its beat.
     auto toMs = [](double frames) { return qint32(std::lround(frames * 1000.0 / FramesPerSecond)); };
@@ -1214,7 +1276,7 @@ TempoResult TempoDetector::detect(const float *samples, qint64 count, int sample
 {
     TempoDetector d(sampleRate);
     d.feed(samples, count);
-    TempoResult r = analyse(d.envelope(), beatsPerBar, &d.lowEnvelope());
+    TempoResult r = analyse(d.envelope(), beatsPerBar, &d.lowEnvelope(), &d.levels());
     d.markLeadIn(&r);
     return r;
 }
@@ -1262,7 +1324,7 @@ TempoResult TempoDetector::detect(AudioDecoder *decoder, int beatsPerBar, const 
         std::memmove(buf.data(), buf.constData() + used, size_t(have - used));
         have -= used;
     }
-    TempoResult r = analyse(det.envelope(), beatsPerBar, &det.lowEnvelope());
+    TempoResult r = analyse(det.envelope(), beatsPerBar, &det.lowEnvelope(), &det.levels());
     det.markLeadIn(&r);
     return r;
 }

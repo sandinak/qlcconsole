@@ -235,10 +235,15 @@ the beat is followed a bar at a time to both ends, each bar's beats put on
 its strongest onsets; a band a little ahead and behind the beat still
 counts as steady when most bars are clear. The fewest tempo points that fit
 every beat make the map (a change of less than 0.6 % is not one). Bar 1 is
-the first beat of the steady part (a count-in's first click, "1 . 2 . 1 2 3
-4", included), moved only to a beat twice as loud that the kick agrees with
-(a loud snare on 2 and 4 is not bar 1). It is our own code and needs no
-internet.
+the first beat of the steady part, moved only to a beat twice as loud that
+the kick agrees with (a loud snare on 2 and 4 is not bar 1). A **count-in**
+before the music (clicks with silence between them, "1 . 3 . | 1 2 3 4",
+up to four bars) is not the song: bar 1 is the first beat after it, where
+the music comes in, and the count-in sits on the same grid before it as
+pickup bars — the ruler numbers them **0** and **-1**, the position reads
+**0.1** … **0.4** in the bar before bar 1, and Song Tempo… says *The
+count-in from 0:00.020 counts as pickup bars*. It is our own code and needs
+no internet.
 
 Markers are the timeline's own sections. The Show Tree has its own: a cue
 list's section starts and **Follow timecode** (see below) are what time cues
