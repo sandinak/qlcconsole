@@ -6021,6 +6021,11 @@ void ShowTreeView_Test::aSongHitStandsForItsList()
     QCOMPARE(st->hitsAt(HitScope::List, list).count(), before + 1);
     QVERIFY2(hintLine->text().contains("later build") && hintLine->text().contains("cue list"),
              qPrintable(hintLine->text()));
+    // A list hit duplicated next: the hint is its own, not the song note left over.
+    QVERIFY(view.selectNode(made));
+    QVERIFY(view.duplicateSelection());
+    QVERIFY2(!hintLine->text().contains("later build") && hintLine->text().contains("Pasted 1 hit"),
+             qPrintable(hintLine->text()));
 }
 
 void ShowTreeView_Test::looksSectionInTheTree()

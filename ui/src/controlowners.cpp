@@ -489,8 +489,15 @@ QList<ControlOwners::Owner> ControlOwners::others(Doc *doc, quint32 universe, qu
 {
     QList<Owner> out;
     ControlMap *cm = doc != nullptr ? doc->controlMap() : nullptr;
+    /* A trigger already on this control (reopened: its mode, its place):
+       a song's trigger kept beside it (songs off) shares the control as it
+       did, as collisions() says. A new trigger here is still refused. */
+    const ControlMap::Binding *mine = cm != nullptr && self.kind == Trigger ? cm->binding(self.target) : nullptr;
+    const bool alreadyHere = mine != nullptr && mine->universe == universe && mine->channel == channel;
     for (const Owner &o : owners(doc, universe, channel))
     {
+        if (alreadyHere && o.kind == KeptTrigger && o.keptSong)
+            continue;
         /* A show list's GO never shadowed (Q423): a trigger at another place
            that would shadow it collides too (ControlMap::goShadows()). */
         const bool goRule = cm != nullptr && self.kind == Trigger && o.kind == Trigger

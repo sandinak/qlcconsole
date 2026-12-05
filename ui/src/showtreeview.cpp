@@ -13408,8 +13408,9 @@ bool ShowTreeView::pasteClipboard()
             return false;
         selectNode(made.last());
         const QString note = ShowTreeController::songHitsAsListNote(songHits);
-        if (!note.isEmpty())
-            m_hint->setText(note);
+        m_hint->setText(!note.isEmpty() ? note
+                        : m_st->isLook(made.last()) ? tr("Pasted %n hit(s)", "", int(made.count()))
+                                                     : tr("Pasted %n cue(s)", "", int(made.count())));
         return true;
     }
     // On a layer's row: after it (and its children); on a cue: its end.

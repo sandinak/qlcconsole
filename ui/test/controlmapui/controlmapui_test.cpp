@@ -2218,6 +2218,25 @@ void ControlMapUi_Test::aKeptSongTriggerKeepsItsControlWithoutACollision()
     QVERIFY(!d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->isEnabled());
     d.reject();
     QVERIFY(cm->binding(ControlMap::function(cool->id())) == nullptr);
+    // The show trigger that shares F9, reopened with only its mode changed: not refused.
+    {
+        ControlLearnDialog e(m_doc, ControlMap::function(wash->id()));
+        e.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&e));
+        e.setMode(ControlMap::Momentary);
+        ControlCollisionBox *again = e.findChild<ControlCollisionBox *>();
+        QVERIFY2(!again->isRefusing(), qPrintable(again->text()));
+        QVERIFY(e.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->isEnabled());
+        e.accept();
+        QCOMPARE(e.result(), int(QDialog::Accepted));
+        const ControlMap::Binding *b = cm->binding(ControlMap::function(wash->id()));
+        QVERIFY(b != nullptr);
+        QCOMPARE(b->mode, ControlMap::Momentary);
+        QCOMPARE(b->universe, quint32(ControlMap::KeyboardUniverse));
+        QCOMPARE(b->channel, f9);
+        QCOMPARE(b->place, ControlMap::inList(list));
+        QCOMPARE(cm->keptTriggers().count(), 1);
+    }
     // The table: the same words, row, tooltip and lamp.
     ControlMapPanel panel(m_doc);
     QTableWidget *t = panel.table();
