@@ -171,7 +171,8 @@ void TimelineCues_Test::aListFollowsTheTimelinesPlayhead()
     clock->feed(0);
     clock->feed(900);
     QVERIFY(m_calls.isEmpty());
-    m_doc->timecodeSource()->updateTimeCode(0, 900, 30);
+    m_doc->timecodeSource()->updateTimeCode(0, 100, 30);    // back: re-armed
+    m_doc->timecodeSource()->updateTimeCode(0, 400, 30);    // past cue 2's 300
     QCOMPARE(m_calls.size(), 1);
 }
 

@@ -316,7 +316,7 @@ bool TimelineCues::resolvePlace(const Show *show, const QString &at, quint32 *ms
             {
                 bool partOk = false;
                 const double v = parts.at(i).toDouble(&partOk);
-                ok = ok && partOk && v >= 0 && (i == 0 || v < 60 || i == parts.size() - 1);
+                ok = ok && partOk && v >= 0 && (i == 0 || v < 60);    // 1:75 is no time
                 total = total * 60 + v;
             }
             if (ok && total * 1000.0 < double(0x7FFFFFFF))
