@@ -678,6 +678,28 @@ QIcon lineTargetIcon()
     });
 }
 
+QIcon beamIcon()
+{
+    return cached(QStringLiteral("section:beam"), [](QPainter &p, const QColor &ink) {
+        // The cone first, from the lens down and wider at the floor, then
+        // the lamp's body over its top: the ink's, so it reads on any theme.
+        QPolygonF cone;
+        cone << QPointF(12.5, 11) << QPointF(19.5, 11) << QPointF(29, 29) << QPointF(3, 29);
+        QLinearGradient g(QPointF(16, 11), QPointF(16, 29));
+        g.setColorAt(0, kLight);
+        g.setColorAt(1, alpha(kLight, 110));
+        p.setPen(QPen(kAmber, 1.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(g);
+        p.drawPolygon(cone);
+        p.setPen(QPen(alpha(ink, 230), 1.4));
+        p.setBrush(alpha(ink, 150));
+        p.drawRoundedRect(QRectF(10, 2.5, 12, 9), 2, 2);
+        p.setPen(Qt::NoPen);
+        p.setBrush(kLight);
+        p.drawEllipse(QRectF(13, 9, 6, 3.5));
+    });
+}
+
 QIcon buildIcon()
 {
     return cached(QStringLiteral("tab:build"), [](QPainter &p, const QColor &) {

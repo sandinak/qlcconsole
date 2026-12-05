@@ -66,6 +66,8 @@
 #include <QVBoxLayout>
 
 #include <functional>
+#include <algorithm>
+#include <QtMath>
 
 #include "../../../engine/test/common/stdprelude.h"
 #include "showlevel.h"
@@ -76,6 +78,7 @@
 #include "refinepanel.h"
 #include "speedmastersfooter.h"
 #include "shownotespane.h"
+#include "attributesections.h"
 #include "speedmasters.h"
 #include "programmingoutline.h"
 #include "monitor.h"
@@ -1453,6 +1456,238 @@ void LayoutSanity_Test::theShowTreeShowsCueNamesWithFreshSettings()
     }
     m_app->resize(1280, 800);
     settle();
+}
+
+namespace
+{
+/* WCAG relative luminance and contrast. */
+double luminance(QRgb c)
+{
+    auto lin = [](int v) {
+        const double s = v / 255.0;
+        return s <= 0.03928 ? s / 12.92 : qPow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * lin(qRed(c)) + 0.7152 * lin(qGreen(c)) + 0.0722 * lin(qBlue(c));
+}
+
+double contrast(QRgb a, QRgb b)
+{
+    const double la = luminance(a), lb = luminance(b);
+    return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+}
+
+bool closeTo(QRgb a, QRgb b, int tol = 3)
+{
+    return qAbs(qRed(a) - qRed(b)) <= tol && qAbs(qGreen(a) - qGreen(b)) <= tol
+           && qAbs(qBlue(a) - qBlue(b)) <= tol;
+}
+} // namespace
+
+void LayoutSanity_Test::theLayerPageShowsItsSections()
+{
+    using namespace AttributeSections;
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    const int oldTheme = m_app->theme();
+
+    // A layer with a value in most sections and an effect.
+    QLCPalette *fx = new QLCPalette(QLCPalette::Effect, doc);
+    fx->setName(QStringLiteral("Sections Chase"));
+    doc->addPalette(fx);
+    const quint32 prod = st->addProduction(QStringLiteral("Sections"));
+    const quint32 list = st->addCueList(prod, QStringLiteral("Sections"));
+    const quint32 cue = st->addCue(list, -1, QStringLiteral("Every section"));
+    ShowTree::Target t;
+    if (!doc->fixtureGroups().isEmpty())
+        t.groups << doc->fixtureGroups().first()->id();
+    else
+        t.fixtures = someFixtures(doc);
+    const quint32 layer = st->addLayer(cue, t);
+    QVERIFY(layer != ShowTree::invalidId());
+    for (const quint32 pid : { paletteOf(doc, QLCPalette::Color), paletteOf(doc, QLCPalette::Dimmer),
+                               paletteOf(doc, QLCPalette::PanTilt), paletteOf(doc, QLCPalette::Shutter), fx->id() })
+        QVERIFY(st->setLayerLook(cue, layer, st->lookForPalette(pid)));
+    auto cleanup = qScopeGuard([&]() {
+        if (view->isWorkbenchDocked())
+            view->closeWorkbench();
+        st->removeProduction(prod);
+        doc->deletePalette(fx->id());
+        m_app->setTheme(oldTheme);
+        m_app->resize(1280, 800);
+        settle();
+        doc->resetModified();
+    });
+
+    const QStringList want = { QStringLiteral("colour"), QStringLiteral("dimmer"), QStringLiteral("position"),
+                               QStringLiteral("gobo"), QStringLiteral("beam"), QStringLiteral("shutter"),
+                               QStringLiteral("effect") };
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    settle();
+    // The page's sections, top to bottom, as they show.
+    auto sections = [](QWidget *page) {
+        QList<QWidget *> out;
+        for (QWidget *w : page->findChildren<QWidget *>())
+            if (w->objectName().startsWith(QLatin1String("stSection:")) && w->isVisibleTo(page))
+                out << w;
+        std::sort(out.begin(), out.end(), [](QWidget *a, QWidget *b) {
+            return a->mapTo(a->window(), QPoint()).y() < b->mapTo(b->window(), QPoint()).y();
+        });
+        return out;
+    };
+    QList<QWidget *> cells;
+    auto checkSections = [&](QWidget *page, const QString &where) {
+        cells = sections(page);
+        QVERIFY2(!cells.isEmpty(), qPrintable(where + ": no sections"));
+        QStringList kinds;
+        for (QWidget *c : cells)
+            kinds << c->property("sectionKind").toString();
+        for (const QString &k : want)
+            QVERIFY2(kinds.contains(k), qPrintable(where + ": no " + k + " section in " + kinds.join(',')));
+        QWidget *host = cells.first()->parentWidget();
+        const QImage img = host->grab().toImage();
+        const qreal dpr = img.devicePixelRatio();
+        QRgb previous = 0;
+        for (int i = 0; i < cells.size(); ++i)
+        {
+            QWidget *c = cells.at(i);
+            const QString what = where + " " + c->objectName();
+            // Its icon, left of its bold title.
+            QWidget *icon = c->findChild<QWidget *>(QStringLiteral("stSectionIcon"));
+            QLabel *title = c->findChild<QLabel *>();
+            QVERIFY2(icon != nullptr && title != nullptr, qPrintable(what + ": no icon or title"));
+            QVERIFY2(icon->property("hasIcon").toBool() && icon->isVisibleTo(page), qPrintable(what + ": no icon"));
+            QVERIFY2(icon->geometry().right() < title->geometry().left(), qPrintable(what + ": icon not left of title"));
+            QVERIFY2(title->font().bold(), qPrintable(what + ": title not bold"));
+            QVERIFY2(!title->text().isEmpty() && !title->text().startsWith(QLatin1Char(' ')),
+                     qPrintable(what + ": title \"" + title->text() + "\""));
+            // The icon is drawn (not a blank square).
+            const QImage ic = icon->grab().toImage();
+            int inked = 0;
+            for (int y = 0; y < ic.height(); ++y)
+                for (int x = 0; x < ic.width(); ++x)
+                    if (!closeTo(ic.pixel(x, y), host->palette().color(QPalette::Window).rgb(), 8))
+                        ++inked;
+            QVERIFY2(inked > ic.width() * ic.height() / 10, qPrintable(what + ": the icon is blank"));
+            // Its band behind it: the colour its index says, a step off the page.
+            const int band = c->property("sectionBand").toInt();
+            const QColor expect = bandColour(host->palette(), band);
+            const QPoint at = c->mapTo(host, QPoint(-2, c->height() / 2));
+            const QRgb got = img.pixel(qRound(at.x() * dpr), qRound(at.y() * dpr));
+            QVERIFY2(closeTo(got, expect.rgb()),
+                     qPrintable(QStringLiteral("%1: band %2 is %3, not %4").arg(what).arg(band)
+                                    .arg(QColor(got).name(), expect.name())));
+            QVERIFY2(got != host->palette().color(QPalette::Window).rgb(), qPrintable(what + ": no band"));
+            if (i > 0)
+                QVERIFY2(got != previous, qPrintable(what + ": the same band as the section above"));
+            previous = got;
+            // The text reads on it (WCAG AA), the grey of carried-in values about as well as on the page.
+            const QPalette pal = host->palette();
+            const double text = contrast(pal.color(QPalette::WindowText).rgb(), got);
+            QVERIFY2(text >= 4.5, qPrintable(QStringLiteral("%1: text contrast %2").arg(what).arg(text)));
+            const QRgb grey = pal.color(QPalette::Disabled, QPalette::Text).rgb();
+            const double onBand = contrast(grey, got), onPage = contrast(grey, pal.color(QPalette::Window).rgb());
+            QVERIFY2(onBand >= onPage * 0.75 || onBand >= 3.0,
+                     qPrintable(QStringLiteral("%1: grey contrast %2 (page %3)").arg(what).arg(onBand).arg(onPage)));
+        }
+        // A child row (Zoom under Beam) is inset past its section's title.
+        QLabel *zoom = nullptr;
+        for (QLabel *l : host->findChildren<QLabel *>())
+            if (l->text() == QLatin1String("Zoom") && l->isVisibleTo(page))
+                zoom = l;
+        QVERIFY2(zoom != nullptr && zoom->property("sectionChild").toBool() && zoom->indent() >= childIndent(),
+                 qPrintable(where + ": Zoom is not inset under Beam"));
+    };
+
+    for (const int theme : { int(App::ThemeDefault), int(App::ThemeVSCodeDark) })
+    {
+        m_app->setTheme(theme);
+        const QString themeName = theme == App::ThemeDefault ? QStringLiteral("light") : QStringLiteral("dark");
+        for (const QSize &z : { QSize(1280, 800), QSize(1470, 956), QSize(1920, 1080) })
+        {
+            const QString where = QStringLiteral("%1 %2x%3").arg(themeName).arg(z.width()).arg(z.height());
+            m_app->resize(z);
+            m_app->switchToTabContaining(view);
+            QVERIFY(view->selectNode(layer, cue));
+            settle();
+            QTest::qWait(50);
+            settle();
+            // The shots first: a failure below still leaves them to look at.
+            if (!shots.isEmpty())
+            {
+                QDir().mkpath(shots);
+                m_app->grab().save(QStringLiteral("%1/layerpage-%2-%3x%4.png").arg(shots, themeName)
+                                       .arg(z.width()).arg(z.height()));
+            }
+            QWidget *page = view->findChild<QWidget *>(QStringLiteral("stLayerPage"));
+            QVERIFY(page != nullptr && page->isVisible());
+            checkSections(page, where);
+            if (QTest::currentTestFailed())
+                return;
+
+            // Release: "This cue", right under Play / Solo, above the layer's title.
+            QWidget *rig = page->findChild<QWidget *>(QStringLiteral("stLayerRig"));
+            QWidget *strip = page->findChild<QWidget *>(QStringLiteral("stLayerThisCue"));
+            QCheckBox *release = page->findChild<QCheckBox *>(QStringLiteral("stLayerRelease"));
+            QVERIFY(rig != nullptr && strip != nullptr && release != nullptr);
+            QVERIFY2(strip->isVisible() && release->isVisible() && release->parentWidget() == strip,
+                     qPrintable(where + ": Release is not in the This cue strip"));
+            QCOMPARE(release->text(), QStringLiteral("Release"));
+            QVERIFY(release->toolTip().contains(QStringLiteral("Release after this cue")));
+            QVERIFY2(rig->isVisible() && strip->y() >= rig->geometry().bottom()
+                         && strip->y() - rig->geometry().bottom() <= 12,
+                     qPrintable(QStringLiteral("%1: the strip is at %2, Play / Solo end at %3")
+                                    .arg(where).arg(strip->y()).arg(rig->geometry().bottom())));
+            const QImage stripImg = strip->grab().toImage();
+            const QRgb stripBg = stripImg.pixel(qRound(4 * stripImg.devicePixelRatio()), stripImg.height() / 2);
+            QVERIFY2(closeTo(stripBg, bandColour(strip->palette(), 0).rgb()), qPrintable(where + ": the strip has no band"));
+
+            // Notes, none: the header, the one "No notes yet" line, the add box.
+            ShowNotesPane *notes = view->notesPane();
+            QLabel *nTitle = notes->findChild<QLabel *>(QStringLiteral("stNotesTitle"));
+            QLabel *nEmpty = notes->findChild<QLabel *>(QStringLiteral("stNotesEmpty"));
+            QWidget *nInput = notes->findChild<QWidget *>(QStringLiteral("stNoteInput"));
+            QVERIFY(nTitle != nullptr && nEmpty != nullptr && nInput != nullptr);
+            QVERIFY2(nEmpty->isVisible(), qPrintable(where + ": no \"No notes yet\" line"));
+            const int top = nTitle->mapTo(notes, QPoint(0, nTitle->height())).y();
+            const int box = nInput->mapTo(notes, QPoint()).y();
+            const int line = notes->fontMetrics().lineSpacing();
+            const int gap = box - top - nEmpty->height();
+            QVERIFY2(gap <= line, qPrintable(QStringLiteral("%1: %2 px between the notes' header and the add box "
+                                                            "past the \"No notes yet\" line (a line is %3)")
+                                                 .arg(where).arg(gap).arg(line)));
+
+            // His screen and up: the rows through the effect without scrolling.
+            QScrollArea *scroll = nullptr;
+            for (QWidget *w = cells.first()->parentWidget(); w != nullptr && scroll == nullptr; w = w->parentWidget())
+                scroll = qobject_cast<QScrollArea *>(w);
+            QVERIFY(scroll != nullptr);
+            QWidget *last = cells.last();
+            const int lastBottom = last->mapTo(scroll->viewport(), QPoint(0, last->height())).y();
+            qInfo().noquote() << "sections" << where << "viewport" << scroll->viewport()->height()
+                              << "effect title ends at" << lastBottom << "notes" << notes->height();
+            if (z.height() >= 956)
+                QVERIFY2(lastBottom <= scroll->viewport()->height(),
+                         qPrintable(QStringLiteral("%1: the effect's row ends at %2, the rows show %3")
+                                        .arg(where).arg(lastBottom).arg(scroll->viewport()->height())));
+
+            // Lent to the Workbench: the same sections there.
+            QVERIFY(view->openInWorkbench(cue, layer));
+            settle();
+            QTest::qWait(50);
+            settle();
+            if (!shots.isEmpty())
+                m_app->grab().save(QStringLiteral("%1/workbench-%2-%3x%4.png").arg(shots, themeName)
+                                       .arg(z.width()).arg(z.height()));
+            QVERIFY2(page->isVisible(), qPrintable(where + ": the layer page is not in the Workbench"));
+            checkSections(page, where + " (Workbench)");
+            if (QTest::currentTestFailed())
+                return;
+            view->closeWorkbench();
+            settle();
+        }
+    }
 }
 
 void LayoutSanity_Test::aLongBuildBarReplyWrapsAndLeavesTheLine()
