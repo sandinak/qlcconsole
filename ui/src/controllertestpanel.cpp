@@ -274,8 +274,6 @@ ControllerTestPanel::ControllerTestPanel(Doc *doc, QWidget *parent)
     split->addWidget(m_tree);
     split->setStretchFactor(0, 3);
     split->setStretchFactor(1, 2);
-    // In the window's scrolled page: the picture is never squeezed to nothing.
-    split->setMinimumHeight(fontMetrics().height() * 22);
     vl->addWidget(split, 1);
 
     /* The sticks: where each rests (a worn stick does not come back to the

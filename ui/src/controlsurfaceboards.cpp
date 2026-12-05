@@ -262,6 +262,8 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     QVBoxLayout *testLay = new QVBoxLayout(m_testBox);
     testLay->setContentsMargins(0, 0, 0, 0);
     m_testBox->hide();
+    // The tab scrolls: the test keeps room for its picture and list in a small window.
+    m_testBox->setMinimumHeight(fontMetrics().height() * 44);
     right->addWidget(m_testBox, 1);
     cols->addLayout(right, 1);
     outer->addWidget(m_body, 100);
@@ -387,13 +389,14 @@ void ControlSurfaceBoards::buildPadPage(Row &r)
 
     /* Its jobs on this computer (docs/design/CONTROLLER_JOBS.md): what it
        is for, saved at once with this computer, not the show. */
-    QLabel *jobsWord = new QLabel(tr("Jobs:"), r.page);
     QWidget *jobsRow = new QWidget(r.page);
     jobsRow->setObjectName(QStringLiteral("controlSurfaceControllerJobs"));
     jobsRow->setToolTip(tr("What this controller is for, on this computer (not saved with the "
                            "show). The emergency stop (both bumpers and both triggers) works "
                            "on every controller, whatever its jobs."));
     FlowLayout *jobsLay = new FlowLayout(jobsRow, 0, 12, 4);
+    QLabel *jobsWord = new QLabel(tr("Jobs:"), jobsRow);
+    jobsLay->addWidget(jobsWord);
     ControllerJobs *store = jobsOf(m_doc);
     for (const ControllerJobs::Job job : ControllerJobs::jobs())
     {
@@ -423,8 +426,7 @@ void ControlSurfaceBoards::buildPadPage(Row &r)
         });
     }
     jobsWord->setBuddy(r.jobs.value(int(ControllerJobs::RunCues)));
-    grid->addWidget(jobsWord, 1, 0);
-    grid->addWidget(jobsRow, 1, 1);
+    grid->addWidget(jobsRow, 1, 0, 1, 2);
 
     r.knownAs = new QLabel(r.page);
     r.knownAs->setObjectName(QStringLiteral("controlSurfaceControllerKnownAs"));
