@@ -71,6 +71,9 @@ public:
     /** Stop reading the show: the window that owns this panel was closed and
      *  waits to be deleted (the show may be gone before it is). */
     void detach() { m_detached = true; }
+    /** Read the show again: the window was shown again after detach(). */
+    void attach() { m_detached = false; }
+    bool isDetached() const { return m_detached; }
     /** Pointer: the board picked in Connections (UINT_MAX: none), named in its line. */
     void setBoard(quint32 universe);
 

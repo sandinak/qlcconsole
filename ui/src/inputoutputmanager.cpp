@@ -423,13 +423,13 @@ void InputOutputManager::showShowControlSection(const QString &key)
     m_devicesTree->selectShowControlRow(key);
 }
 
-void InputOutputManager::setUpSurface(const QString &key)
+void InputOutputManager::setUpSurface(const QString &key, ControlSurfacesPanel *from)
 {
     static const QStringList here = { QStringLiteral("web"), QStringLiteral("pmj"), QStringLiteral("pads"),
                                       QStringLiteral("devices") };
     if (here.contains(key))
         emit connectionsRequested();
-    m_showControlPage->setUpSurface(key);
+    m_showControlPage->setUpSurface(key, from);
 }
 
 void InputOutputManager::patchFeedback(quint32 universe)
@@ -438,6 +438,14 @@ void InputOutputManager::patchFeedback(quint32 universe)
     m_ioTabs->setCurrentWidget(m_devicesTree);
     m_devicesTree->clearShowControlSelection();
     m_devicesTree->showFeedbackNeeded(universe);
+}
+
+void InputOutputManager::patchInput(quint32 universe)
+{
+    emit connectionsRequested();
+    m_ioTabs->setCurrentWidget(m_devicesTree);
+    m_devicesTree->clearShowControlSelection();
+    m_devicesTree->showInputNeeded(universe);
 }
 
 void InputOutputManager::setShowControlListener(ShowControlListener *listener)

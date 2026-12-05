@@ -4052,6 +4052,21 @@ bool ConnectionsTree::handleFeedbackAction(QAction *chosen, const FeedbackMenu &
 
 void ConnectionsTree::showFeedbackNeeded(quint32 universe)
 {
+    selectUniverseInput(universe);
+    postNote(tr("No single output matches this board. Right-click the board's output %1 "
+                "Patch a Universe Here (feedback)…").arg(QString::fromUtf8("\u25b8")));
+}
+
+void ConnectionsTree::showInputNeeded(quint32 universe)
+{
+    selectUniverseInput(universe);
+    postNote(tr("Universe %1's board is not here. Plug it in: it takes its patch back by itself. "
+                "On another port: right-click that port %2 Patch a Universe Here (input)…")
+                 .arg(universe + 1).arg(QString::fromUtf8("\u25b8")));
+}
+
+void ConnectionsTree::selectUniverseInput(quint32 universe)
+{
     refresh();
     QTreeWidgetItem *best = NULL;
     QTreeWidgetItemIterator it(m_tree);
@@ -4073,8 +4088,6 @@ void ConnectionsTree::showFeedbackNeeded(quint32 universe)
         m_tree->setCurrentItem(best);
         m_tree->scrollToItem(best);
     }
-    postNote(tr("No single output matches this board. Right-click the board's output %1 "
-                "Patch a Universe Here (feedback)…").arg(QString::fromUtf8("\u25b8")));
 }
 
 QString ConnectionsTree::noteText() const

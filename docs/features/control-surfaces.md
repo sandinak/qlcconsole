@@ -338,6 +338,28 @@ It remembers its tab.
   is not set up yet, or has no drawing, says so there. The game
   controllers are listed after the boards: see
   [Game controllers](#game-controllers) below.
+
+  The list has every board the **show** has, not only the ones this
+  computer sees: a board patched on another computer and not here, or one
+  patched with a profile that has no drawing, is a row too (**In This
+  Show, Not Connected**). Its page says what the show maps on it (its
+  triggers, one line each: the control, what it fires and how) and this
+  computer's desk roles on it, and **Patch It…** opens Connections on its
+  universe's input: plug the board in (it takes its patch back by itself),
+  or patch the universe to the port it is on.
+
+  Above the list, **What's configured** is the overview: one line a board,
+  with its name, whether it is **Connected**, how it is **Patched** (input
+  plugin, port, universe, profile), the **Show's Jobs** (its triggers, the
+  Encoder bank, a page set), **This Computer's Jobs** (its desk roles; a
+  game controller's jobs) and its **Status** (**OK**, **Check**, **Not
+  Connected**, **Not Set Up**, **Profile Missing**). Pick a line to see its
+  board below. Its last column is the fix: **Set Up** for a board plugged
+  in and not set up, **Patch It…** for one not connected or with a profile
+  this computer does not have. The footer's warnings land here too: the
+  readiness line *MIDI device 'APC40 mkII' not connected — universe 3*
+  has **Show in Control Surfaces…** in its details, and a click on a red
+  Surfaces chip opens the missing board's row.
 - **Control Map.** The one table of what each control fires (a scene, an
   effect, a cue list, a cue or a hit), with its **Works** place, mode and
   light, **Remove Trigger**, **Emergency Stop…** and the Encoder bank. It

@@ -29,6 +29,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QTimer>
+#include <QPointer>
 #include <QMenu>
 #include <QXmlStreamReader>
 #include <QtTest>
@@ -2151,6 +2152,104 @@ void ControlMapUi_Test::eachSetUpLandsOnItsPlace()
     QVERIFY(view->selectedItems().isEmpty());
     hub->setUpButton("devices")->click();
     QVERIFY(view->selectedItems().isEmpty());
+}
+
+/* Grand Master and Controller Setup asked from File ▸ Control Surfaces…:
+   the dialog opens over that window (on its screen; it opened over
+   Connections, on the main window's), and that window's Grand Master row
+   reads again (it was Connections' hidden copy that did). */
+void ControlMapUi_Test::aSetUpFromTheWindowOpensOverItAndReadsItsRows()
+{
+    new VirtualConsole(nullptr, m_doc);
+    auto vcGone = qScopeGuard([]() { delete VirtualConsole::instance(); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputOutputManager mgr(nullptr, m_doc);      // the window's Set Up… goes through it, as in the app
+    QPointer<ControlSurfacesWindow> w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::JobsTab);
+    QVERIFY(w != nullptr);
+    auto closeIt = qScopeGuard([&w]() {
+        if (w != nullptr)
+            w->close();
+        QCoreApplication::processEvents();
+    });
+    QVERIFY(QTest::qWaitForWindowExposed(w.data()));
+    ControlSurfacesPanel *rows = w->panel();
+    QCOMPARE(rows->status("gm"), QString("Grand Master: no input"));
+
+    bool chose = false;
+    QWidget *over = nullptr;
+    QTimer driver;
+    driver.setInterval(10);
+    QObject::connect(&driver, &QTimer::timeout, [&]() {
+        VCPropertiesEditor *e = qobject_cast<VCPropertiesEditor *>(QApplication::activeModalWidget());
+        if (e == nullptr)
+            return;
+        driver.stop();
+        over = e->parentWidget();
+        // Auto Detect, a fader moved, OK.
+        e->m_autoDetectGrandMasterInputButton->setChecked(true);
+        emit iom->inputValueChanged(0, 7, 200);
+        chose = e->properties().grandMasterInputUniverse() == 0
+                && e->properties().grandMasterInputChannel() == 7;
+        e->accept();
+    });
+    driver.start();
+    QTimer::singleShot(5000, &driver, [&]() {
+        driver.stop();
+        if (QWidget *m = QApplication::activeModalWidget())
+            m->close();
+    });
+    rows->setUpButton("gm")->click();
+    QVERIFY(chose);
+    QVERIFY(over != nullptr);
+    QCOMPARE(over->window(), static_cast<QWidget *>(w.data()));
+    QCOMPARE(rows->status("gm"), QString("Grand Master: input set"));
+    // Connections' own row follows too (its Devices line).
+    QCOMPARE(mgr.findChild<ShowControlSyncPage *>()->surfaces()->status("gm"), QString("Grand Master: input set"));
+
+    // Controller Setup: over the window as well.
+    QWidget *setupOver = nullptr;
+    QTimer setupDriver;
+    setupDriver.setInterval(10);
+    QObject::connect(&setupDriver, &QTimer::timeout, [&]() {
+        QWidget *m = QApplication::activeModalWidget();
+        if (m == nullptr || m->objectName() != QLatin1String("surfaceSetupDialog"))
+            return;
+        setupDriver.stop();
+        setupOver = m->parentWidget();
+        m->close();
+    });
+    setupDriver.start();
+    QTimer::singleShot(5000, &setupDriver, [&]() {
+        setupDriver.stop();
+        if (QWidget *m = QApplication::activeModalWidget())
+            m->close();
+    });
+    rows->setUpButton("setup")->click();
+    QVERIFY(setupOver != nullptr);
+    QCOMPARE(setupOver->window(), static_cast<QWidget *>(w.data()));
+}
+
+/* A window closed (its rows stop reading the show, which may go first)
+   and shown again reads it again: no Triggers and Jobs line is left from
+   before. */
+void ControlMapUi_Test::theWindowShownAgainReadsTheShow()
+{
+    ControlSurfacesWindow w(m_doc);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    ControlSurfacesPanel *rows = w.panel();
+    QVERIFY(!rows->isDetached());
+    QCOMPARE(rows->status("map"), QString("No triggers learned"));
+    w.hide();
+    QVERIFY(rows->isDetached());
+    // The show changes while it is hidden.
+    m_doc->controlMap()->setBinding(ControlMap::Binding(0, 7, ControlMap::job(ControlMap::BlackoutTarget),
+                                                       ControlMap::StartOnly));
+    QCoreApplication::processEvents();
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QVERIFY(!rows->isDetached());
+    QCOMPARE(rows->status("map"), QString("1 trigger learned"));
 }
 
 namespace

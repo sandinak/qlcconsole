@@ -589,6 +589,13 @@ void SurfaceChips::rebuild()
         b->setFixedHeight(m_height);
     b->installEventFilter(this);
     connect(b, &QToolButton::clicked, this, [this]() {
+        // A board missing: the warning opens on that board's row (what the show has on it, Patch It…).
+        for (const Board &mb : std::as_const(m_boards))
+            if (mb.missing)
+            {
+                emit mapRequested(mb.universe);
+                return;
+            }
         emit mapRequested(m_boards.size() == 1 ? m_boards.first().universe : UINT_MAX);
     });
     m_box->addWidget(b);

@@ -73,6 +73,9 @@
 #include "surfacesetup.h"
 #include "surfaceautopatch.h"
 #include "surfaceboardlog.h"
+#include "inputdevicenotices.h"
+#include "showstatus.h"
+#include "universe.h"
 #include "boardlogdialog.h"
 #include "footerbar.h"
 #include <QMainWindow>
@@ -3889,6 +3892,10 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
             {
                 w->boards()->list()->setCurrentRow(row);
                 QCoreApplication::processEvents();
+                // The list, the overview and the page agree on the board picked.
+                QCOMPARE(w->boards()->currentRow(), row);
+                QCOMPARE(w->boards()->overview()->currentRow(), row);
+                QCOMPARE(w->boards()->list()->selectedItems(), QList<QListWidgetItem *>({ w->boards()->list()->item(row) }));
                 QVERIFY(w->grab().save(QStringLiteral("%1/boards-row%2-%3x%4.png").arg(dir).arg(row).arg(sz.width()).arg(sz.height())));
             }
             w->close();
@@ -3931,6 +3938,17 @@ void SurfaceMap_Test::theBoardsTabPicksABoardAndShowsItsMap()
     QVERIFY(maps->isBoardShown(boards->board(1).universe));
     QVERIFY(!maps->isBoardShown(boards->board(0).universe));
     QVERIFY(boards->layoutBox(1)->isVisibleTo(boards));
+    // What's configured follows the list, and a line picks its board: the list, the page and the map agree.
+    QCOMPARE(boards->overview()->currentRow(), 1);
+    QCOMPARE(boards->list()->selectedItems(), QList<QListWidgetItem *>({ boards->list()->item(1) }));
+    boards->overview()->setCurrentCell(0, ControlSurfaceBoards::OverviewPatch);
+    QCOMPARE(boards->currentRow(), 0);
+    QCOMPARE(boards->list()->selectedItems(), QList<QListWidgetItem *>({ boards->list()->item(0) }));
+    QCOMPARE(maps->onlyUniverse(), boards->board(0).universe);
+    QVERIFY(boards->layoutBox(0)->isVisibleTo(boards));
+    boards->list()->setCurrentRow(1);
+    QCOMPARE(boards->overview()->currentRow(), 1);
+    QCOMPARE(maps->onlyUniverse(), boards->board(1).universe);
     // The footer chip's board button, the "Set up <board>?" window and Show Review all use openBoard().
     QCOMPARE(ControlSurfacesWindow::openBoard(m_doc, nullptr, boards->board(0).universe), w);
     QCOMPARE(boards->currentRow(), 0);
@@ -3941,6 +3959,168 @@ void SurfaceMap_Test::theBoardsTabPicksABoardAndShowsItsMap()
     w->close();
     QCoreApplication::processEvents();
     m_stub->m_hasFeedback = false;
+}
+
+/* The Boards tab opened with no board, then an APC plugged in: the board is
+   listed and its map, jobs and Lamp Test are there at once (the pane under
+   its buttons stayed hidden after the empty list until the window was
+   opened again). */
+void SurfaceMap_Test::theBoardsTabShowsTheFirstBoardPluggedIn()
+{
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(w != nullptr);
+    ControlSurfaceBoards *boards = w->boards();
+    QCOMPARE(boards->rowCount(), 0);
+    QVERIFY(boards->emptyLine()->isVisibleTo(boards));
+    QWidget *detail = w->findChild<QWidget *>(QStringLiteral("controlSurfaceBoardsDetail"));
+    QVERIFY(detail != nullptr);
+    QVERIFY(!detail->isVisibleTo(boards));
+
+    m_stub->m_hasFeedback = true;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    settle();
+    QTRY_COMPARE(boards->rowCount(), 1);
+    QCOMPARE(boards->currentRow(), 0);
+    QVERIFY(!boards->emptyLine()->isVisibleTo(boards));
+    QVERIFY(detail->isVisibleTo(boards));
+    QVERIFY(w->panel()->mapPage()->isVisibleTo(boards));
+    QVERIFY(w->panel()->surfaceMaps()->isBoardShown(boards->board(0).universe));
+    w->close();
+    QCoreApplication::processEvents();
+    m_stub->m_hasFeedback = false;
+}
+
+namespace
+{
+/* A show from another computer: its APC40 (patched there with that
+   computer's own copy of the profile, so no layout here) on universe 3, a
+   trigger on it, and the board not here. */
+void anApcTheShowHas(Doc *doc, const QString &plugin)
+{
+    Universe::OfflinePatch op;
+    op.tag = Universe::InputPatchTag;
+    op.plugin = plugin;
+    op.uid = QStringLiteral("APC40 mkII");
+    op.line = 0;
+    op.profile = QStringLiteral("APC40 mkII (my own)");
+    doc->inputOutputMap()->universe(2)->addOfflinePatch(op);
+    emit doc->inputOutputMap()->offlinePatchesChanged();
+    doc->controlMap()->setBinding(ControlMap::Binding(2, 48, ControlMap::job(ControlMap::BlackoutTarget),
+                                                     ControlMap::StartOnly));
+}
+
+int rowOfUniverse(ControlSurfaceBoards *boards, quint32 universe)
+{
+    for (int i = 0; i < boards->rowCount(); ++i)
+        if (!boards->board(i).pad && boards->board(i).universe == universe)
+            return i;
+    return -1;
+}
+}
+
+/* His bench (build 5765): "the show file has mapped surfaces ... I don't see
+   their configuration in the control surfaces .. I'd have expected a list
+   somewhere with what is configured and how it's patched". A board the show
+   has and this computer does not is a row (Not Connected), with what the
+   show maps on it and Patch It…; What's configured has its line: not
+   connected, how it is patched, its jobs, its status and the fix. */
+void SurfaceMap_Test::theBoardsTabListsEveryBoardTheShowHas()
+{
+    anApcTheShowHas(m_doc, QStringLiteral("MIDI"));
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(w != nullptr);
+    auto closeIt = qScopeGuard([w]() {
+        w->close();
+        QCoreApplication::processEvents();
+    });
+    ControlSurfaceBoards *boards = w->boards();
+    const int row = rowOfUniverse(boards, 2);
+    QVERIFY2(row >= 0, "the show's APC40 is not listed");
+    QCOMPARE(boards->board(row).device, QStringLiteral("APC40 mkII"));
+    QVERIFY(!boards->board(row).plugged);
+    QVERIFY2(boards->statusLabel(row)->text().contains(QStringLiteral("Not Connected")),
+             qPrintable(boards->statusLabel(row)->text()));
+    QVERIFY(boards->list()->item(row)->text().contains(QStringLiteral("Not Connected")));
+
+    // What's configured: its line, said in words.
+    QTableWidget *ov = boards->overview();
+    QVERIFY(ov != nullptr && ov->isVisibleTo(boards));
+    QCOMPARE(ov->rowCount(), boards->rowCount());
+    QVERIFY(ov->item(row, ControlSurfaceBoards::OverviewBoard)->text().contains(QStringLiteral("APC40 mkII")));
+    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewConnected)->text(), QStringLiteral("No"));
+    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewPatch)->text(),
+             QString::fromUtf8("MIDI · APC40 mkII · universe 3 · APC40 mkII (my own)"));
+    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewShowJobs)->text(), QStringLiteral("1 trigger"));
+    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewComputerJobs)->text(), QStringLiteral("None"));
+    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewStatus)->text(), QStringLiteral("Not Connected"));
+
+    // Its page: what the show maps on it, in words, and Patch It….
+    QVERIFY(boards->mappedLabel(row) != nullptr);
+    QVERIFY2(boards->mappedLabel(row)->text().contains(QStringLiteral("1 trigger")), qPrintable(boards->mappedLabel(row)->text()));
+    QVERIFY(boards->patchButton(row) != nullptr);
+
+    // A line picks its board; its fix goes to Connections, on universe 3's input.
+    ov->setCurrentCell(row, ControlSurfaceBoards::OverviewBoard);
+    QCOMPARE(boards->currentRow(), row);
+    QVERIFY(boards->mappedLabel(row)->isVisibleTo(boards));
+    QSignalSpy patch(boards, &ControlSurfaceBoards::patchRequested);
+    QPushButton *fix = qobject_cast<QPushButton *>(ov->cellWidget(row, ControlSurfaceBoards::OverviewFix));
+    QVERIFY(fix != nullptr);
+    QCOMPARE(fix->text(), QString::fromUtf8("Patch It…"));
+    fix->click();
+    QCOMPARE(patch.count(), 1);
+    QCOMPARE(patch.first().first().toUInt(), 2u);
+    boards->patchButton(row)->click();
+    QCOMPARE(patch.count(), 2);
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        QDir().mkpath(dir);
+        for (const QSize &sz : { QSize(1280, 800), QSize(1470, 956) })
+        {
+            w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
+            QCoreApplication::processEvents();
+            QTest::qWait(100);
+            QVERIFY(w->grab().save(QStringLiteral("%1/boards-configured-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height())));
+        }
+    }
+}
+
+/* The footer's "not connected" line (the readiness entry input.devices)
+   says which board; its Show in Control Surfaces… opens the window on that
+   board's row. The footer chip's click does the same for a board missing. */
+void SurfaceMap_Test::theNotConnectedWarningOpensItsBoard()
+{
+    m_stub->m_linesAreHardware = true;      // a device's input, as MIDI is
+    anApcTheShowHas(m_doc, m_stub->name());
+    InputDeviceNotices notices(m_doc);
+    notices.settleNow();
+    ShowStatus *status = ShowStatus::instance();
+    auto clearIt = qScopeGuard([status]() { status->clearStatus(QStringLiteral("input.devices")); });
+    ShowStatus::Entry entry;
+    for (const ShowStatus::Entry &e : status->allEntries())
+        if (e.key == QLatin1String("input.devices"))
+            entry = e;
+    QVERIFY2(entry.summary.contains(QStringLiteral("APC40 mkII")), qPrintable(entry.summary));
+    QCOMPARE(entry.itemData, QVariantList{ QVariant(2u) });
+    QCOMPARE(status->actionLabel(QStringLiteral("input.devices")), QString::fromUtf8("Show in Control Surfaces…"));
+    QVERIFY(status->runAction(QStringLiteral("input.devices"), nullptr, entry.itemData));
+    ControlSurfacesWindow *w = nullptr;
+    for (QWidget *top : QApplication::topLevelWidgets())
+        if (ControlSurfacesWindow *c = qobject_cast<ControlSurfacesWindow *>(top))
+            if (c->isVisible())
+                w = c;
+    QVERIFY(w != nullptr);
+    auto closeIt = qScopeGuard([w]() {
+        w->close();
+        QCoreApplication::processEvents();
+    });
+    QCOMPARE(w->tabs()->currentIndex(), int(ControlSurfacesWindow::BoardsTab));
+    QVERIFY(w->boards()->currentRow() >= 0);
+    QCOMPARE(w->boards()->board(w->boards()->currentRow()).universe, 2u);
+    QCOMPARE(w->boards()->board(w->boards()->currentRow()).device, QStringLiteral("APC40 mkII"));
 }
 
 /* What does what is File ▸ Control Surfaces…'s: its Triggers and Jobs and Board Options
