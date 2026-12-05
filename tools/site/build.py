@@ -309,6 +309,23 @@ def ratings_md():
     return "\n".join(out) + "\n"
 
 
+# A picture as a thumbnail: small, captioned with its alt text, and a click
+# opens the full screenshot. Used by news posts and by pages with "thumbs: yes".
+def thumbify(html):
+    def thumb(m):
+        tag = m.group(1)
+        src = re.search(r'src="(\{\{IMG:[^}]+\}\})"', tag)
+        if src is None:
+            return m.group(0)
+        alt = re.search(r'alt="([^"]*)"', tag)
+        cap = f'<figcaption>{alt.group(1)}</figcaption>' if alt else ''
+        return (f'<figure class="qc-thumb"><a href="{src.group(1)}" target="_blank" rel="noopener">'
+                f'{tag}</a>{cap}</figure>')
+    html = re.sub(r'<p>\s*(<img[^>]*>)\s*</p>', thumb, html)
+    html = re.sub(r'(?<!rel="noopener">)(<img[^>]*>)', lambda m: thumb(m) if 'qc-thumb' not in m.string[max(0, m.start() - 120):m.start()] else m.group(0), html)
+    return html
+
+
 # --- pages from tools/site/pages/*.md
 extra_pages = []
 for fn in sorted(os.listdir(os.path.join(HERE, "pages"))):
@@ -316,7 +333,8 @@ for fn in sorted(os.listdir(os.path.join(HERE, "pages"))):
         meta, body = front_matter(read("tools/site/pages/" + fn))
         if "{{RATINGS}}" in body:
             body = body.replace("{{RATINGS}}", ratings_md())
-        html = md(body, "tools/site/pages/" + fn).replace("<p><img", '<p class="qc-example"><img')
+        html = md(body, "tools/site/pages/" + fn)
+        html = thumbify(html) if meta.get("thumbs") == "yes" else html.replace("<p><img", '<p class="qc-example"><img')
         extra_pages.append({"slug": meta["slug"], "title": meta["title"],
                             "menu_order": int(meta.get("menu_order", 50)), "parent": meta.get("parent", ""),
                             "content": wrap(STYLE + html)})
@@ -365,17 +383,7 @@ for fn in sorted(os.listdir(os.path.join(HERE, "news"))):
     # A post's pictures are thumbnails: small, captioned with their alt text,
     # and a click opens the full screenshot (his ask 2026-11-22: full-width
     # screenshots were far too big for the screen).
-    def thumb(m):
-        tag = m.group(1)
-        src = re.search(r'src="(\{\{IMG:[^}]+\}\})"', tag)
-        if src is None:
-            return m.group(0)
-        alt = re.search(r'alt="([^"]*)"', tag)
-        cap = f'<figcaption>{alt.group(1)}</figcaption>' if alt else ''
-        return (f'<figure class="qc-thumb"><a href="{src.group(1)}" target="_blank" rel="noopener">'
-                f'{tag}</a>{cap}</figure>')
-    html = re.sub(r'<p>\s*(<img[^>]*>)\s*</p>', thumb, html)
-    html = re.sub(r'(?<!rel="noopener">)(<img[^>]*>)', lambda m: thumb(m) if 'qc-thumb' not in m.string[max(0, m.start() - 120):m.start()] else m.group(0), html)
+    html = thumbify(html)
     posts.append({"slug": "release-" + meta["tag"].replace(".", "-"), "title": meta["title"],
                   "date_gmt": r["publishedAt"].rstrip("Z").replace("T", " "), "content": wrap(STYLE + html),
                   "category": "Pre-releases" if r["isPrerelease"] else "Releases"})
