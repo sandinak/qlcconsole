@@ -18,14 +18,18 @@
 #ifndef CONTROLSURFACEBOARDS_H
 #define CONTROLSURFACEBOARDS_H
 
+#include <QHash>
 #include <QList>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
 
 #include "qlcui_export.h"
 
+class ControllerTestPanel;
 class Doc;
+class QCheckBox;
 class QComboBox;
 class QGridLayout;
 class QListWidget;
@@ -51,6 +55,17 @@ class QPushButton;
  * gives it (the board's map, with its jobs, Lamp Test, Board Log and
  * pages). It keeps nothing of its own: SurfaceAutoPatch does each act, and
  * the rows are read again whenever a board comes or goes.
+ *
+ * Game controllers are listed after the boards (board Q417 A: every
+ * control-surface setting is here; Connections keeps the patch): each one
+ * connected, and each one this computer keeps jobs for that is not. A
+ * controller's page holds its jobs on this computer (ControllerJobs: Run
+ * cues, Follow spot, Focus) and, connected, Test This Controller: the
+ * live picture, every input, the sticks and Check Mapping
+ * (ControllerTestPanel) under it. The test takes the pad (the runner is
+ * disarmed, as the Controller Test window did), so only that button, or
+ * ControlSurfacesWindow::openController(), starts it; any other row, tab or
+ * closing the window ends it.
  */
 class QLC_UI_EXPORT ControlSurfaceBoards final : public QWidget
 {
@@ -73,6 +88,9 @@ public:
         QString status;                ///< "Connected", "Not Connected"... in words
         bool warns = false;            ///< a DAW may drive it too, or a control has two jobs
         bool declined = false;         ///< Never for This Board
+        bool pad = false;              ///< a game controller (its jobs and test, no layout)
+        QString identity;              ///< a game controller's (ControllerJobs)
+        quint32 line = UINT_MAX;       ///< a connected game controller's input line on its plugin
     };
     /** Every board this computer has found, by universe, then the free ones. */
     static QList<Board> boardsOf(Doc *doc);
@@ -96,6 +114,27 @@ public:
      *  only while the picked board is patched. */
     void setDetail(QWidget *detail);
 
+    /** Pick the game controller @p device (its input line's name) of
+     *  @p plugin, or the first controller connected when @p device is
+     *  empty; false when no row has it. */
+    bool selectController(const QString &plugin = QString(), const QString &device = QString());
+    /** The switch of @p job (a ControllerJobs::Job) on @p row's page; null
+     *  on a board's. */
+    QCheckBox *jobSwitch(int row, int job) const;
+    /** The "Known as" line of @p row's page (a controller's): how it is
+     *  told from another of its model. */
+    QLabel *knownAsLabel(int row) const { return m_rows.at(row).knownAs; }
+    /** Test This Controller on @p row's page; null on a board's or an
+     *  unplugged controller's. */
+    QPushButton *testButton(int row) const { return m_rows.at(row).test; }
+    /** Start the test of the controller picked (Test This Controller):
+     *  null when the row picked is not a connected controller. */
+    ControllerTestPanel *startTest();
+    /** End the test (the pad is the runner's again). */
+    void stopTest();
+    /** The test on now, or null. */
+    ControllerTestPanel *controllerTest() const;
+
 signals:
     /** A board was picked (or the list was read again and this one is still
      *  picked): its universe (UINT_MAX: not patched yet), and whether it is
@@ -103,6 +142,8 @@ signals:
     void boardSelected(quint32 universe, bool plugged);
     /** The list is empty. */
     void noBoard();
+    /** A game controller's row was picked: the window hides the board's map. */
+    void controllerSelected(bool plugged);
 
 public slots:
     /** Read the boards again. */
@@ -119,7 +160,13 @@ private:
         QPushButton *setUp = nullptr;
         QPushButton *remove = nullptr;
         QPushButton *never = nullptr;
+        QHash<int, QCheckBox *> jobs;   ///< a controller's: by ControllerJobs::Job
+        QLabel *knownAs = nullptr;
+        QPushButton *test = nullptr;
     };
+    /** A game controller's page: its jobs, how it is told apart, its test. */
+    void buildPadPage(Row &r);
+    void refreshJobs();
     void setUpRow(int row);
     void removeRow(int row);
     void neverRow(int row);
@@ -134,6 +181,9 @@ private:
     QWidget *m_body = nullptr;
     QLabel *m_empty;
     QList<Row> m_rows;
+    QWidget *m_testBox = nullptr;           ///< under the pages: the test, while one is on
+    QPointer<QWidget> m_test;               ///< a ControllerTestPanel (QPointer of the whole type only in the .cpp)
+    QString m_testKey;                      ///< the row it tests (keyOf() in the .cpp)
     bool m_queued = false;
 };
 

@@ -2513,6 +2513,15 @@ void AppViews_Test::settingsAdvancedHoldsOnWhenNotInUse()
     }
 }
 
+void AppViews_Test::settingsHasNoControllerTest()
+{
+    AppSettings dlg(m_app);
+    QVERIFY(dlg.findChild<QWidget *>(QStringLiteral("settingsControllers")) == nullptr);
+    QVERIFY(dlg.findChild<QWidget *>(QStringLiteral("settingsControllerTest")) == nullptr);
+    for (QPushButton *b : dlg.findChildren<QPushButton *>())
+        QVERIFY2(!b->text().startsWith(QStringLiteral("Controller Test")), qPrintable(b->text()));
+}
+
 /* CHANGELOG 0.2.2: "Show Tree and Run have their own tab icons: a cue tree
    and a green GO button, instead of both using the chaser icon." */
 void AppViews_Test::theShowTreeAndRunWearTheirOwnIcons()

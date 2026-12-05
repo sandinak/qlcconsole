@@ -32,6 +32,7 @@
 #include "controlsurfaceswindow.h"
 #include "controlsurfaceboards.h"
 #include "controlsurfacespanel.h"
+#include "controllertestpanel.h"
 #include "controlmappanel.h"
 #include "inputoutputmanager.h"
 #include "surfacemap.h"
@@ -119,6 +120,11 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
     };
     connect(m_boards, &ControlSurfaceBoards::boardSelected, this, onPick);
     connect(m_boards, &ControlSurfaceBoards::noBoard, this, [this, unmapped]() { unmapped->hide(); m_panel->mapPage()->hide(); });
+    // A game controller: its own page (jobs, test); no board map under it.
+    connect(m_boards, &ControlSurfaceBoards::controllerSelected, this, [this, unmapped]() {
+        unmapped->hide();
+        m_panel->mapPage()->hide();
+    });
     m_boards->refresh();      // the board already picked says so to the map now that it is listening
     // The Control Map is this window's own tab; the web page and the patch are in Connections.
     connect(m_panel, &ControlSurfacesPanel::setUpRequested, this, [this](const QString &key) {
@@ -135,8 +141,11 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
             io->patchFeedback(universe);
     });
     m_tabs->setCurrentIndex(qBound(0, QSettings().value(QStringLiteral("controlSurfacesWindow/tab3"), 0).toInt(), int(HazardsTab)));
-    connect(m_tabs, &QTabWidget::currentChanged, this, [](int index) {
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
         QSettings().setValue(QStringLiteral("controlSurfacesWindow/tab3"), index);
+        // A controller's test takes the pad: it ends when its page is out of sight.
+        if (index != int(BoardsTab))
+            m_boards->stopTest();
     });
     lay->addWidget(m_panel);
     lay->addWidget(m_tabs, 1);
@@ -154,7 +163,10 @@ void ControlSurfacesWindow::hideEvent(QHideEvent *event)
 {
     // Closed: it waits to be deleted, and the show may go first.
     if (!event->spontaneous())
+    {
         m_panel->detach();
+        m_boards->stopTest();       // the pad is the runner's again at once
+    }
     QDialog::hideEvent(event);
 }
 
@@ -220,6 +232,21 @@ ControlSurfacesWindow *ControlSurfacesWindow::openBoard(Doc *doc, QWidget *paren
     if (universe != UINT_MAX)
         w->boards()->selectUniverse(universe);
     return w;
+}
+
+ControlSurfacesWindow *ControlSurfacesWindow::openController(Doc *doc, QWidget *parent,
+                                                             const QString &plugin, const QString &device)
+{
+    ControlSurfacesWindow *w = open(doc, parent, BoardsTab);
+    w->boards()->refresh();     // one switched on just now is listed
+    if (w->boards()->selectController(plugin, device))
+        w->boards()->startTest();
+    return w;
+}
+
+ControllerTestPanel *ControlSurfacesWindow::controllerTest() const
+{
+    return m_boards->controllerTest();
 }
 
 ControlSurfacesWindow *ControlSurfacesWindow::openControlMap(Doc *doc, QWidget *parent, const QString &key)

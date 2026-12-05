@@ -78,8 +78,9 @@ private slots:
     void anAbsentInputDeviceIsShownNotConnected();
     void aControllerSlotListsItsDevices();
     void testControllerOpensThePictureOnIt();
-    /** Controller jobs: two of one model told apart by their ports in
-     *  the Controller Test, each with its own jobs, saved on this computer. */
+    /** Controller jobs: two of one model told apart by their ports as rows
+     *  of File ▸ Control Surfaces…, each with its own jobs, saved on this
+     *  computer; Test This Controller; an unplugged one still listed. */
     void testControllerJobsAreSetFromIt();
     void targetAliasIsShownOnTheRow();
 
@@ -214,8 +215,9 @@ private slots:
     void byUniverseShowsTheSelectedUniversesSettings();
     void byUniverseCellsEditThePatch();
     void byUniverseShots();
-    /** With QLC_SHOT_DIR: the controller's right-click menu and the
-     *  Controller Test on it (two of one model), at three sizes. */
+    /** With QLC_SHOT_DIR: the controller's right-click menu and File ▸
+     *  Control Surfaces… on it (two of one model), its page and its test,
+     *  at three sizes. */
     void controllerJobsShots();
 
 private:
