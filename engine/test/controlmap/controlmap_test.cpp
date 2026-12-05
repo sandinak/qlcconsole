@@ -4449,6 +4449,134 @@ void ControlMap_Test::aRunningCueBeatsASelectedOneInDesign()
     tick(3);
 }
 
+/* Fifth review (1): a hit's trigger at a song follows its hit when the hit
+   moves to another song or to a cue of another song; the hit moved to its
+   production (around the song it was learned in), the trigger is back
+   there, inside the hit's place -- the rule a cue's trigger has. */
+void ControlMap_Test::aHitsTriggerFollowsItsHitAcrossSongs()
+{
+    QList<quint32> cues;
+    quint32 prod = ShowTree::invalidId();
+    const quint32 listId = songList(&cues, &prod);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 h = st->addHit(ShowTree::HitScope::Section, listId, "Stab", "2");
+    QVERIFY(h != ShowTree::invalidId());
+    const ControlMap::Target t = ControlMap::hit(h);
+    cm->setBinding({ 0, kNote, t, ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    QVERIFY(st->setHitScope({ h }, ShowTree::HitScope::Section, listId, nullptr, "3"));
+    QCOMPARE(cm->binding(t)->place, ControlMap::inSong(listId, "3"));
+    /* The hit to its production, around song 2: the trigger goes back where
+       it was learned (inside the hit's place again), as at a cue. */
+    QVERIFY(st->setHitScope({ h }, ShowTree::HitScope::Production, prod));
+    QCOMPARE(cm->binding(t)->place, ControlMap::inSong(listId, "2"));
+    QVERIFY(st->setHitScope({ h }, ShowTree::HitScope::Cue, cues.at(0)));
+    QCOMPARE(cm->binding(t)->place, ControlMap::inCue(cues.at(0)));
+    QVERIFY(st->undo());
+    QCOMPARE(cm->binding(t)->place, ControlMap::inSong(listId, "2"));
+}
+
+/* Fifth review (2): an Undo of a tree step puts back only the triggers its
+   fix-up moved, and only while each is where the step left it: a trigger
+   changed by hand since keeps the place it was given. */
+void ControlMap_Test::anUndoPutsBackOnlyWhatItsStepMoved()
+{
+    QList<quint32> cues;
+    quint32 prod = ShowTree::invalidId();
+    const quint32 listId = songList(&cues, &prod);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    Scene *a = scene("A", 0);
+    Scene *c = scene("C", 1);
+    const ControlMap::Target ta = ControlMap::function(a->id());
+    const ControlMap::Target tc = ControlMap::function(c->id());
+    cm->setBinding({ 0, kNote, ta, ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    cm->setBinding({ 0, 7, tc, ControlMap::Toggle, ControlMap::inList(listId) });
+    auto toFour = [&]() {
+        st->beginBatch("Renumber song");
+        for (const QPair<int, QString> &n : { qMakePair(2, QString("4.0.1")), qMakePair(3, QString("4.0.2")) })
+        {
+            ShowTree::Cue cue = *st->cue(cues.at(n.first));
+            cue.number = n.second;
+            if (!st->setCue(cue))
+                qWarning() << "renumber refused" << n.second;
+        }
+        st->endBatch(true);
+    };
+    toFour();
+    QCOMPARE(cm->binding(ta)->place, ControlMap::inSong(listId, "4"));
+    QVERIFY(cm->setPlace(tc, ControlMap::inProduction(prod)));      // by hand, after the step
+    QVERIFY(st->undo());
+    QCOMPARE(cm->binding(ta)->place, ControlMap::inSong(listId, "2"));
+    QCOMPARE(cm->binding(tc)->place, ControlMap::inProduction(prod));  // the step never moved it
+    toFour();
+    QCOMPARE(cm->binding(ta)->place, ControlMap::inSong(listId, "4"));
+    QVERIFY(cm->setPlace(ta, ControlMap::inList(listId)));          // moved by hand since
+    QVERIFY(st->undo());
+    QCOMPARE(cm->binding(ta)->place, ControlMap::inList(listId));
+}
+
+/* Fifth review (3): a song's cues all deleted while another song takes its
+   number in the same step: its trigger is held -- a song is found again
+   only by a cue that was in it, never by its number. */
+void ControlMap_Test::aSongIsFoundOnlyByItsOwnCues()
+{
+    QList<quint32> cues;
+    const quint32 listId = songList(&cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    Scene *a = scene("A", 0);
+    Scene *c = scene("C", 1);
+    const ControlMap::Target ta = ControlMap::function(a->id());
+    const ControlMap::Target tc = ControlMap::function(c->id());
+    cm->setBinding({ 0, kNote, ta, ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    cm->setBinding({ 0, 7, tc, ControlMap::Toggle, ControlMap::inSong(listId, "3") });
+    st->beginBatch("Cut song 2");
+    QVERIFY(st->removeCue(cues.at(2)));
+    QVERIFY(st->removeCue(cues.at(3)));
+    {
+        ShowTree::Cue cue = *st->cue(cues.at(4));
+        cue.number = "2.0.1";
+        QVERIFY(st->setCue(cue));
+    }
+    st->endBatch(true);
+    QVERIFY(st->songExists(listId, "2"));
+    QVERIFY2(!cm->placeNote(ta).isEmpty(), "a gone song's trigger took the song now numbered 2");
+    QVERIFY(!cm->isArmedOnControl(*cm->binding(ta)));
+    QCOMPARE(cm->binding(tc)->place, ControlMap::inSong(listId, "2"));   // song 3, renumbered, with its trigger
+}
+
+/* Fifth review (4): two held triggers whose songs come back as one song on
+   one control: the first in the table has it, the other stays held -- never
+   two at one place. */
+void ControlMap_Test::twoHeldTriggersReviveFirstOnly()
+{
+    QList<quint32> cues;
+    quint32 prod = ShowTree::invalidId();
+    const quint32 listId = songList(&cues, &prod);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    Scene *a = scene("A", 0);
+    Scene *b = scene("B", 1);
+    const ControlMap::Target ta = ControlMap::function(a->id());
+    const ControlMap::Target tb = ControlMap::function(b->id());
+    cm->setBinding({ 0, kNote, ta, ControlMap::Toggle, ControlMap::inSong(listId, "2") });
+    cm->setBinding({ 0, kNote, tb, ControlMap::Toggle, ControlMap::inSong(listId, "3") });
+    QVERIFY(st->setNumbering(prod, ShowTree::Numbering::None));
+    QVERIFY(!cm->placeNote(ta).isEmpty() && !cm->placeNote(tb).isEmpty());
+    for (const QPair<int, QString> &n : { qMakePair(2, QString("3.0.0.1")), qMakePair(3, QString("3.0.0.2")) })
+    {
+        ShowTree::Cue cue = *st->cue(cues.at(n.first));
+        cue.number = n.second;
+        QVERIFY(st->setCue(cue));
+    }
+    QVERIFY(st->setNumbering(prod, ShowTree::Numbering::ShowPartIteration));
+    QCOMPARE(cm->binding(ta)->place, ControlMap::inSong(listId, "3"));
+    QVERIFY(cm->placeNote(ta).isEmpty());
+    QVERIFY2(!cm->placeNote(tb).isEmpty(), "two held triggers came back to one place");
+    QCOMPARE(cm->armedOn(0, kNote).count() <= 1, true);
+}
+
 /* A pair stepping through in song 2 (chosen) moves to song 4 as a pair when
    the song is renumbered: each used to see the other in the way, and both
    were left behind. */

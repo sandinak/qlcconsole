@@ -1343,25 +1343,42 @@ private:
     };
     QHash<quint64, HeldSong> m_heldSongs;
     /** The song a song place is now, by its anchor and scheme (an old
-     *  file's, with none: by its key, once; @a byKey: by its key too when
-     *  the anchor cue was just deleted). False: it is no song now. */
-    bool resolveSong(const Place &place, Place *out, bool byKey = false) const;
+     *  file's, with none: by its key, once). Its anchor cue deleted, the
+     *  song is the one the first surviving of @a cues (the song's cues
+     *  when it was last found) is in -- never a song by its number alone.
+     *  False: it is no song now. */
+    bool resolveSong(const Place &place, Place *out, const QList<quint32> *cues = nullptr) const;
     /** Why a held song trigger does nothing, without its name. */
     QString heldReason(const Target &target) const;
-    /** What fixPlaces() keeps of each trigger's place, for an Undo of the
-     *  tree step it followed (attachToLastStep()): the places with their
-     *  anchors, the widened and the held. */
-    struct PlaceState
+    /** One trigger's place as fixPlaces() leaves it, for an Undo of the tree
+     *  step it followed (attachToLastStep()): the place with its anchor,
+     *  whether it is widened (and from where) and whether it is held. */
+    struct PlaceEntry
     {
-        QHash<quint64, Place> places;
-        QHash<quint64, Widened> widened;
-        QHash<quint64, HeldSong> held;
-        bool operator==(const PlaceState &o) const;
+        Place place;
+        bool widened = false;
+        Widened was;
+        bool held = false;
+        HeldSong heldSong;
+        bool operator==(const PlaceEntry &o) const;
+        bool operator!=(const PlaceEntry &o) const { return !(*this == o); }
     };
-    PlaceState placeState() const;
-    /** Puts @a state back with no fix-up of its own: the tree it belongs to
-     *  comes next (Undo before the tree is back, Redo before it goes). */
-    void restorePlaceState(const PlaceState &state);
+    PlaceEntry placeEntry(const Binding &b) const;
+    /** For each trigger whose place a step's fix-up changed: as it was
+     *  before, and as the fix-up left it. */
+    struct PlaceChange
+    {
+        PlaceEntry before;
+        PlaceEntry after;
+    };
+    /** Puts each of @a changes back to its @a before (Undo) or forward to
+     *  its after (Redo) -- only a trigger that still has the other one (a
+     *  place changed by hand since is left alone) -- with no fix-up of its
+     *  own: the tree it belongs to comes next. */
+    void restorePlaces(const QHash<quint64, PlaceChange> &changes, bool back);
+    /** Each song trigger's song's cues when it was last found (targetKey()):
+     *  what its anchor is taken again from when the anchor cue goes. */
+    QHash<quint64, QList<quint32>> m_songCues;
     /** The last tree step whose fix-up was attached (ShowTreeController::undoStamp()). */
     quint64 m_stampSeen = 0;
     /** The bindings blinking because the guard held a command on their

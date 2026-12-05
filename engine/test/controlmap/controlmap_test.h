@@ -151,6 +151,10 @@ private slots:
     void aListGoIsNeverShadowed();
     void aTriggerOnABoardKeyIsKeptAndNeverFires();
     void aSongsSteppingPairMovesTogether();
+    void aHitsTriggerFollowsItsHitAcrossSongs();
+    void anUndoPutsBackOnlyWhatItsStepMoved();
+    void aSongIsFoundOnlyByItsOwnCues();
+    void twoHeldTriggersReviveFirstOnly();
     void aMergedSongsPairGoesToItsListAsOne();
     void aHeldGoShadowsNothing();
     void aRunningCueBeatsASelectedOneInDesign();
