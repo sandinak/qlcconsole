@@ -30,6 +30,7 @@
  #include "audiorenderer_qt6.h"
 
 #include "audio.h"
+#include <QTimer>
 #include "doc.h"
 
 #define KXMLQLCAudioSource QStringLiteral("Source")
@@ -366,7 +367,7 @@ void Audio::dropRenderer(AudioRenderer *r)
     r->deleteLater();
 }
 
-bool Audio::primeOutput(quint32 fromMs)
+bool Audio::primeOutput(quint32 fromMs, quint32 preRollMs)
 {
     QMutexLocker locker(&m_primeMutex);
     if (m_decoder == NULL || isRunning())
@@ -374,7 +375,12 @@ bool Audio::primeOutput(quint32 fromMs)
     dropRenderer(m_primed);
     m_primed = NULL;
 
-    m_decoder->seek(fromMs);
+    // A pre-roll (a count-in): the song plays from @p preRollMs before
+    // @p fromMs, heard while it counts; near the file's start the part
+    // that is not there is silence first.
+    const quint32 lead = qMin(preRollMs, fromMs);
+    const quint32 pad = preRollMs - lead;
+    m_decoder->seek(fromMs - lead);
     const AudioParameters ap = m_decoder->audioParameters();
     AudioRenderer *r = makeRenderer();
     r->setDecoder(m_decoder);
@@ -384,6 +390,23 @@ bool Audio::primeOutput(quint32 fromMs)
     r->start();
     m_primed = r;
     m_primedAt = fromMs;
+    m_primedReadFrom = fromMs - lead;
+    m_primedPadMs = pad;
+    if (lead > 0)
+    {
+        // heard from the start of the pre-roll (after the silence, if any);
+        // all silence: held until the song starts
+        auto release = [this, r]()
+        {
+            QMutexLocker l(&m_primeMutex);
+            if (m_primed == r)
+                r->releaseHold();
+        };
+        if (pad == 0)
+            r->releaseHold();
+        else
+            QTimer::singleShot(int(pad), this, release);
+    }
     return true;
 }
 

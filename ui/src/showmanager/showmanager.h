@@ -338,6 +338,9 @@ private:
     /** The first bar line at or after @p ms (a song's inside it), for a
      *  count-in that lands on the bar */
     quint32 nextBarAt(quint32 ms) const;
+    /** The first beat at or after @p ms (a song's own grid inside it), for
+     *  a count-in that lands on the beat after the playhead */
+    quint32 nextBeatAt(quint32 ms) const;
     /** Find the tempo of the audio items just placed for @p functions */
     void detectSongTempos(const QList<quint32> &functions);
     /** The snap menu on the transport bar: Bar, Beat, 1/2, 1/4, Off */
@@ -388,7 +391,7 @@ private:
     /** The songs primed during the count-in (bench 1.10b): their outputs open
      *  and read ahead, so the song starts on its first sample at the roll */
     QList<quint32> m_primedSongs;
-    void primeSongsAt(quint32 ms);
+    void primeSongsAt(quint32 ms, quint32 preRollMs = 0);
     void releasePrimedSongs();
     quint32 m_cycleStart = 0;
     quint32 m_cycleEnd = 0;

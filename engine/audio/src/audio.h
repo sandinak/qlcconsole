@@ -132,7 +132,12 @@ public:
      *  silent until it starts there (a count-in's clicks): its first sample
      *  then plays at once, with no device to open. A start elsewhere lets
      *  it go. False: nothing to prime (no file, or running). */
-    bool primeOutput(quint32 fromMs);
+    bool primeOutput(quint32 fromMs, quint32 preRollMs = 0);
+    /** Where in the file the primed output began reading, and the silence
+     *  it plays first (tests): a pre-roll starts the file @p preRollMs
+     *  before @p fromMs, or at its start with the rest as silence */
+    quint32 primedReadFrom() const { return m_primedReadFrom; }
+    quint32 primedPadMs() const { return m_primedPadMs; }
     /** Let a primed output go (a count-in cancelled, or the song did not
      *  start); not one already playing */
     void releasePrimedOutput();
@@ -156,6 +161,8 @@ private:
     mutable QMutex m_primeMutex;
     AudioRenderer *m_primed = nullptr;
     quint32 m_primedAt = 0;
+    quint32 m_primedReadFrom = 0;
+    quint32 m_primedPadMs = 0;
     std::atomic<int> m_outputsOpened{0};
 
 signals:
