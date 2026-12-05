@@ -152,6 +152,11 @@ namespace ContextMenus
     QLC_UI_EXPORT QString openFunctionText();
     QLC_UI_EXPORT QString deletePalettesText(int count);
     QLC_UI_EXPORT QString deleteFunctionsText(int count);
+    /** A Virtual Console widget's Delete: it asks first */
+    QLC_UI_EXPORT QString deleteWidgetsText(int count);
+    /** Open, where a place edits the function in its own editor pane (the
+     *  Functions tab) rather than the Workbench */
+    QLC_UI_EXPORT QString editFunctionText();
 
     /** Where fixtures and fixture groups were right-clicked, and what that
      *  place does its own way. Every hook may be left empty: the builder
@@ -248,6 +253,9 @@ namespace ContextMenus
         bool editable = true;
         /** Open in Workbench: default ProgrammingManager::openFunction */
         std::function<void(quint32)> open;
+        /** The open hook edits it in this place's own editor pane (the
+         *  Functions tab), not the Workbench: named Edit Function */
+        bool opensHere = false;
         /** Rename inline in the list; empty: "Rename…", a dialog */
         std::function<void(quint32)> renameInPlace;
         /** Duplicate; default: a copy each, one step on the shared history */

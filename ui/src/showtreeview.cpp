@@ -6678,12 +6678,65 @@ bool ShowTreeView::setLineParam(quint32 cueId, quint32 layerId, const QString &k
     return applyLook(cueId, layerId, target, l);
 }
 
+/* A value as a menu item reads in Title Case, as every item does
+   (CONTEXT_MENUS.md §3.2): "Each light" on the row is "Each Light" in its
+   ⋯. What is in brackets is left as it is: "Each Group Flips (mirror)". */
+static QString menuItemCase(const QString &text)
+{
+    static const QSet<QString> minor = {
+        "a", "an", "the", "and", "or", "of", "to", "in", "on", "at", "by", "for",
+        "from", "with", "as"
+    };
+    QStringList words = text.split(QLatin1Char(' '));
+    int depth = 0;
+    for (int i = 0; i < words.size(); ++i)
+    {
+        QString &w = words[i];
+        const bool bracketed = depth > 0 || w.startsWith(QLatin1Char('('));
+        depth += w.count(QLatin1Char('(')) - w.count(QLatin1Char(')'));
+        if (bracketed || w.isEmpty() || !w.at(0).isLower() || (i > 0 && minor.contains(w)))
+            continue;
+        w[0] = w.at(0).toUpper();
+    }
+    return words.join(QLatin1Char(' '));
+}
+
+void ShowTreeView::addSaveAsFormation(QMenu *m, quint32 cueId, quint32 layerId, const Target &target)
+{
+    // Save as Formation…: what is set here, kept as a Formation palette this
+    // layer (or the cue) then uses; one undo step.
+    QAction *act = m->addAction(tr("Save as Formation…"));
+    act->setObjectName(QStringLiteral("stSaveAsFormation"));
+    const QList<Look> rows = (layerId == invalidId() && !target.isEmpty()) ? QList<Look>()
+                                                                        : m_st->formationToSave(cueId, layerId);
+    if (rows.isEmpty())
+    {
+        act->setEnabled(false);
+        act->setToolTip(tr("Nothing to save: set a Spread, Grouping or Cross here first"));
+        return;
+    }
+    act->setToolTip(tr("Keep this as a Formation palette (%1) and use it here instead of the rows")
+                        .arg(ShowTreeController::formationNameFor(rows)));
+    connect(act, &QAction::triggered, this, [this, cueId, layerId, rows]() {
+        bool ok = false;
+        const QString name = QInputDialog::getText(this, tr("Save as Formation"),
+                                                   tr("Name for the Formation palette"), QLineEdit::Normal,
+                                                   ShowTreeController::formationNameFor(rows), &ok);
+        if (!ok)
+            return;
+        QString why;
+        if (m_st->saveAsFormation(cueId, layerId, name, &why) == QLCPalette::invalidId())
+            QMessageBox::information(this, tr("Save as Formation"), why);
+    });
+}
+
 void ShowTreeView::lineParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, const Target &target,
                                  const QString &onlyKey)
 {
     auto add = [&](QMenu *m, const QString &key, const QStringList &values) {
         for (const QString &v : values)
-            m->addAction(ShowTreeController::lineParamText(key, v), this, [this, cueId, layerId, key, v, target]() {
+            m->addAction(menuItemCase(ShowTreeController::lineParamText(key, v)), this,
+                         [this, cueId, layerId, key, v, target]() {
                 setLineParam(cueId, layerId, key, v, target);
             });
         if (key == KeySpread)
@@ -6701,43 +6754,37 @@ void ShowTreeView::lineParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, co
             setLineParam(cueId, layerId, key, QString(), target);
         });
     };
-    // Save as Formation…: what is set here, kept as a Formation palette this
-    // layer (or the cue) then uses; one undo step.
     auto saveAction = [&](QMenu *m) {
         m->addSeparator();
-        QAction *act = m->addAction(tr("Save as Formation…"));
-        act->setObjectName(QStringLiteral("stSaveAsFormation"));
-        const QList<Look> rows = (layerId == invalidId() && !target.isEmpty()) ? QList<Look>()
-                                                                            : m_st->formationToSave(cueId, layerId);
-        if (rows.isEmpty())
-        {
-            act->setEnabled(false);
-            act->setToolTip(tr("Nothing to save: set a Spread, Grouping or Cross here first"));
-            return;
-        }
-        act->setToolTip(tr("Keep this as a Formation palette (%1) and use it here instead of the rows")
-                            .arg(ShowTreeController::formationNameFor(rows)));
-        connect(act, &QAction::triggered, this, [this, cueId, layerId, rows]() {
-            bool ok = false;
-            const QString name = QInputDialog::getText(this, tr("Save as Formation"),
-                                                       tr("Name for the Formation palette"), QLineEdit::Normal,
-                                                       ShowTreeController::formationNameFor(rows), &ok);
-            if (!ok)
-                return;
-            QString why;
-            if (m_st->saveAsFormation(cueId, layerId, name, &why) == QLCPalette::invalidId())
-                QMessageBox::information(this, tr("Save as Formation"), why);
-        });
+        addSaveAsFormation(m, cueId, layerId, target);
     };
     const QList<QPair<QString, QStringList>> all = {
         { KeySpread, { "5", "2.5", "0", "-2.5", "-5" } },
         { KeyGrouping, { "each", "pairs", "threes", "fours", "halves" } },
         { KeyCross, { "swap", "mirror" } } };
-    // A Formation palette (Q197): all three at once, shared.
+    /* Laid out by the canon (CONTEXT_MENUS.md): all of it is this row's
+       own -- its values, Clear (inherit), Save as Formation… -- so it is
+       filed on top, as a look row's Set to ▸ and Clear are. The cue's Line
+       ⋯ is Formation ▸, Spread ▸, Grouping ▸, Cross ▸. (The Formation row
+       itself is a look row: fillAttributeMenu(), with its palette's menu.) */
+    auto finishCanon = [&]() {
+        ContextMenu::fileAsPlace(menu);
+        menu->setToolTipsVisible(true);
+    };
+    // A Formation palette (Q197): all three at once, shared. On the
+    // Formation row they are its Set to ▸, as a look row's palettes are; in
+    // the cue's Line ⋯ they are its Formation ▸.
     if (onlyKey.isEmpty() || onlyKey == KeyFormation)
     {
         QMenu *fm = onlyKey.isEmpty() ? menu->addMenu(keyLabel(KeyFormation)) : menu;
-        fm->setObjectName(QStringLiteral("stFormationMenu"));
+        QMenu *pick = fm;
+        if (onlyKey.isEmpty())
+            fm->setObjectName(QStringLiteral("stFormationMenu"));
+        else
+        {
+            pick = fm->addMenu(tr("Set to"));
+            pick->setObjectName(QStringLiteral("stFormationSetTo"));
+        }
         QList<QLCPalette *> forms;
         for (QLCPalette *p : m_doc->palettes())
             if (p->type() == QLCPalette::Formation)
@@ -6748,13 +6795,13 @@ void ShowTreeView::lineParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, co
         for (const QLCPalette *p : forms)
         {
             const quint32 pid = p->id();
-            fm->addAction(tr("%1 (%2)").arg(p->name(), ShowTreeController::formationSummary(p)), this,
-                          [this, cueId, layerId, target, pid]() {
-                              applyLook(cueId, layerId, target, m_st->lookForPalette(pid));
-                          });
+            pick->addAction(tr("%1 (%2)").arg(p->name(), ShowTreeController::formationSummary(p)), this,
+                            [this, cueId, layerId, target, pid]() {
+                                applyLook(cueId, layerId, target, m_st->lookForPalette(pid));
+                            });
         }
         if (forms.isEmpty())
-            fm->addAction(tr("No Formation palettes yet: set a Spread, Grouping or Cross, then Save as Formation…"))->setEnabled(false);
+            pick->addAction(tr("No Formation palettes yet: set a Spread, Grouping or Cross, then Save as Formation…"))->setEnabled(false);
         fm->addSeparator();
         fm->addAction(tr("Clear (inherit)"), this, [this, cueId, layerId, target]() {
             if (layerId == invalidId() && !target.isEmpty())
@@ -6765,7 +6812,10 @@ void ShowTreeView::lineParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, co
         });
         saveAction(fm);
         if (onlyKey == KeyFormation)
+        {
+            finishCanon();
             return;
+        }
     }
     for (const auto &k : all)
     {
@@ -6775,6 +6825,7 @@ void ShowTreeView::lineParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, co
     }
     if (!onlyKey.isEmpty())
         saveAction(menu);
+    finishCanon();
 }
 
 QString ShowTreeView::updateSourceLabel(quint32 cueId, const Target &target, const QString &key) const
@@ -7011,6 +7062,10 @@ void ShowTreeView::fillAttributeMenu(QMenu *out, quint32 cueId, quint32 layerId,
                 clearAttribute(cueId, layerId, key);
             });
     }
+    // The Formation row is a line row too: Save as Formation… is on it, as
+    // on the Spread, Grouping and Cross rows' ⋯ (lineParamMenu()).
+    if (key == KeyFormation)
+        addSaveAsFormation(&menu, cueId, layerId, target);
     // This place's own on top; then the menu of the palette set here, as in
     // Build, the Library and the Workbench (ContextMenus::palette).
     ContextMenu::fileAsPlace(&menu);

@@ -1306,18 +1306,13 @@ void VCWidget::invokeMenu(const QPoint& point)
     // Empty canvas (nothing selected): show a scoped menu with "Add" first
     // and Cut/Copy/Delete/Rename/Properties left out entirely — none of them
     // have a target with nothing selected, so the full edit menu would just
-    // be mostly grayed-out clutter.
-    if (vc->selectedWidgets().isEmpty())
-    {
-        QMenu* menu = vc->buildEmptyCanvasMenu();
-        menu->exec(point);
-        delete menu;
-        return;
-    }
-
-    QMenu* menu = vc->editMenu();
+    // be mostly grayed-out clutter. Both are laid out by the canon
+    // (ContextMenu): the widget's own on top, Delete last.
+    QMenu* menu = vc->selectedWidgets().isEmpty() ? vc->buildEmptyCanvasMenu()
+                                                  : vc->buildWidgetMenu();
     Q_ASSERT(menu != NULL);
     menu->exec(point);
+    delete menu;
 }
 
 /*****************************************************************************

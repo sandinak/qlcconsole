@@ -1139,8 +1139,18 @@ private:
      *  to its default. */
     void effectParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                          const QString &key, const EffectScript::ParamDef &def, double now);
+    /** A line's Spread / Grouping / Cross ⋯ (@a onlyKey: one row's), or
+     *  the cue's Line ⋯ (empty: a submenu each), by the canon
+     *  (ContextMenu): all the row's own, filed on top -- its values (in
+     *  Title Case), Clear (inherit), Save as Formation…. With @a onlyKey
+     *  Formation: Set to ▸ its palettes, Clear (inherit), Save as
+     *  Formation…. */
     void lineParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                        const QString &onlyKey = QString());
+    /** Save as Formation… into @a menu: the layer's (or the cue's) own
+     *  Spread / Grouping / Cross kept as a Formation palette it then uses;
+     *  greyed, saying why, when none is set here. */
+    void addSaveAsFormation(QMenu *menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target);
     void updateIncludeButtons();
     /** The cue list the selection is in (invalid: none). */
     quint32 currentListId() const;

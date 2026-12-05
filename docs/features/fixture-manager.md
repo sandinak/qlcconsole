@@ -1661,6 +1661,28 @@ Folder ▸**, **Save as Bundle…**, **Duplicate**, **Rename** and **Delete
 Palette…**. A fixture group, a fixture, a function, a Show Tree layer and a
 stage target or structure each have one menu of their own the same way.
 
+The same two parts hold elsewhere:
+
+- **A Virtual Console widget** (in Design): its own on top (a frame's
+  **Add ▸**, a button's **Icon ▸**), then **Widget Properties…** (as a
+  double-click does), **Swap Widget** (only on a Cue List or Cue Runner
+  it can swap), **Background ▸**, **Foreground ▸**, **Font ▸**,
+  **Frame ▸**, **Stacking Order ▸**, then **Cut**, **Copy**, **Paste**,
+  **Rename…**, and **Delete Widget…** last (it asks first). Right-click
+  empty space for **Add ▸**, the console's Background, Foreground and
+  Font, and **Paste**.
+- **A function in the Functions tab** has the menu it has in Build and
+  the Library: **Edit Function** (in the tab's own editor), **Used By ▸**,
+  **Move to Folder ▸**, **Duplicate**, **Rename…** and **Delete…**, under
+  the tab's own **New ▸**, **New Folder**, **Palettes…**, **Select All**
+  and **Show the Show Tree's Own Functions**. A function the Show Tree
+  made is edited there, so its menu here only opens it and lists its uses.
+- **A line's Spread, Grouping or Cross ⋯** on a layer's page (and the
+  cue's **Line ⋯**) is all that row's own: its values, **Clear (inherit)**
+  and **Save as Formation…**. The **Formation** row is a look row: **Set
+  to ▸**, **None (off here)**, **Clear (inherit)** and **Save as
+  Formation…**, then the Formation palette's own menu.
+
 | | A fixture group | A fixture |
 |---|---|---|
 | Editor | **Edit Head Layout…** | **Fixture Properties…** (several at once too) |

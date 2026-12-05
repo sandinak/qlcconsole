@@ -84,7 +84,7 @@ FormationEditor::FormationEditor(Doc *doc, QWidget *parent)
     m_groupSet->setObjectName(QStringLiteral("formationGroupSet"));
     m_groupCombo = new QComboBox(this);
     m_groupCombo->setObjectName(QStringLiteral("formationGroupCombo"));
-    const QStringList groupLabels { tr("Each light"), tr("Pairs"), tr("Threes"), tr("Fours"), tr("Halves") };
+    const QStringList groupLabels { tr("Each Light"), tr("Pairs"), tr("Threes"), tr("Fours"), tr("Halves") };
     for (int i = 0; i < groupLabels.count(); ++i)
         m_groupCombo->addItem(groupLabels.at(i), QString::fromLatin1(kGroupWords[i]));
     grid->addWidget(m_groupSet, 1, 0);
@@ -94,8 +94,8 @@ FormationEditor::FormationEditor(Doc *doc, QWidget *parent)
     m_crossSet->setObjectName(QStringLiteral("formationCrossSet"));
     m_crossCombo = new QComboBox(this);
     m_crossCombo->setObjectName(QStringLiteral("formationCrossCombo"));
-    m_crossCombo->addItem(tr("Groups swap sides"), QStringLiteral("swap"));
-    m_crossCombo->addItem(tr("Each group flips (mirror)"), QStringLiteral("mirror"));
+    m_crossCombo->addItem(tr("Groups Swap Sides"), QStringLiteral("swap"));
+    m_crossCombo->addItem(tr("Each Group Flips (mirror)"), QStringLiteral("mirror"));
     grid->addWidget(m_crossSet, 2, 0);
     grid->addWidget(m_crossCombo, 2, 1, 1, 2);
     col->addLayout(grid);

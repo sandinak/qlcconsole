@@ -18,6 +18,8 @@
 */
 
 #include <QPainter>
+#include <QDir>
+#include <QToolButton>
 #include "../common/fixtureeditor.h"
 #include <QtMath>
 #include <QApplication>
@@ -53,6 +55,9 @@
 #undef private
 #undef protected
 
+#include "virtualconsole/virtualconsole.h"
+#include "virtualconsole/vcbutton.h"
+#include "virtualconsole/vcframe.h"
 #include "contextmenus_test.h"
 #include "contextmenus.h"
 #include "programmercontroller.h"
@@ -938,6 +943,129 @@ void ContextMenus_Test::theFunctionsTabFollowsTheCanon()
     QVERIFY(fm.m_deleteAction->property(ContextMenu::sectionProperty()).toInt() == ContextMenu::Remove);
 }
 
+/* vc-context-menu: a function right-clicked in the Functions tab has the
+   menu it has in Build, the Library and the Workbench (ContextMenus::
+   function), under the tab's own New ▸ … items on top. Only its editor's
+   name says it opens here, in the tab's own pane. (It was the tab's own
+   Duplicate and Delete, with no Used By ▸, Move to Folder ▸ or Rename.) */
+void ContextMenus_Test::theFunctionsTabUsesTheFunctionMenu()
+{
+    m_doc->setMode(Doc::Design);
+    Scene *s = new Scene(m_doc);
+    s->setName("Warm");
+    m_doc->addFunction(s);
+
+    // The kind block anywhere: the builder, with no place of its own.
+    QStringList canon;
+    {
+        QMenu menu;
+        {
+            ContextMenu cm(&menu);
+            ContextMenus::function(cm, m_doc, { s->id() }, ContextMenus::FunctionPlace());
+        }
+        canon = ContextMenu::kindBlock(&menu);
+    }
+    QCOMPARE(canon.first(), QString("ctxOpenFunction"));
+    QCOMPARE(canon.last(), QString("ctxDeleteFunction"));
+
+    FunctionManager fm(nullptr, m_doc);
+    fm.resize(800, 600);
+    fm.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&fm));
+    fm.refreshTree();
+    QTreeWidgetItem *row = fm.m_tree->functionItem(s);
+    QVERIFY(row != nullptr);
+    selectOnly(fm.m_tree, row);
+    QMenu menu;
+    fm.fillContextMenu(&menu);
+    VERIFY_CANON(&menu);
+    QCOMPARE(ContextMenu::kindBlock(&menu), canon);
+    QStringList own = ContextMenu::contextItems(&menu);
+    own.replaceInStrings("&", "");
+    QCOMPARE(own, QStringList({ "New", "New Folder", "Palettes…", "Select All",
+                                "Show the Show Tree's Own Functions" }));
+    // Not the tab's own Duplicate and Delete as well.
+    QVERIFY(!menu.actions().contains(fm.m_cloneAction));
+    QVERIFY(!menu.actions().contains(fm.m_deleteAction));
+    QCOMPARE(menu.actions().last()->text(), QString("Delete…"));
+
+    // Edit Function, the default: in this tab's own editor, not the Workbench.
+    QAction *open = menu.findChild<QAction *>("ctxOpenFunction");
+    QVERIFY(open != nullptr);
+    QCOMPARE(open->text(), QString("Edit Function"));
+    QCOMPARE(menu.defaultAction(), open);
+    QVERIFY(fm.m_editedFunctionId != s->id());
+    open->trigger();
+    QCOMPARE(fm.m_editedFunctionId, s->id());
+
+    // A folder or a palette: the tab's own Duplicate and Delete, Delete last.
+    fm.m_tree->clearSelection();
+    QMenu none;
+    fm.fillContextMenu(&none);
+    VERIFY_CANON(&none);
+    QVERIFY(!ContextMenu::kindBlock(&none).contains("ctxOpenFunction"));
+    QCOMPARE(none.actions().last(), fm.m_deleteAction);
+}
+
+/* vc-context-menu: the Virtual Console's right-click menus by the canon.
+   Its menu was the menu bar's Edit menu: Widget Properties (no "…" for a
+   dialog), Rename Widget, Swap Widget greyed on every widget, the looks,
+   the clipboard, the widget's own ▸ just above Delete. Now the widget's own
+   is on top, then its properties, what it does, the clipboard and its
+   name, and Delete Widget… (it asks) last. */
+void ContextMenus_Test::theVirtualConsoleMenusFollowTheCanon()
+{
+    m_doc->setMode(Doc::Design);
+    VirtualConsole vc(nullptr, m_doc);
+    VCFrame *canvas = vc.contents();
+    QVERIFY(canvas != nullptr);
+    const QStringList kind = { "vcWidgetProperties", "vcBackgroundMenu", "vcForegroundMenu", "vcFontMenu",
+                               "vcFrameMenu", "vcStackingMenu", "vcCut", "vcCopy", "vcPaste", "vcRename",
+                               "vcDelete" };
+
+    // A button: its Icon ▸ on top.
+    VCButton *button = new VCButton(canvas, m_doc);
+    vc.clearWidgetSelection();
+    vc.setWidgetSelected(button, true);
+    QMenu *menu = vc.buildWidgetMenu();
+    VERIFY_CANON(menu);
+    QCOMPARE(ContextMenu::contextItems(menu), QStringList({ "Icon" }));
+    QCOMPARE(ContextMenu::kindBlock(menu), kind);
+    QVERIFY(menu->defaultAction() != nullptr);
+    QCOMPARE(menu->defaultAction()->text(), QString("Widget Properties…"));
+    QCOMPARE(menu->actions().last()->text(), QString("Delete Widget…"));
+    QAction *rename = nullptr;
+    for (QAction *a : menu->actions())
+    {
+        // Swap Widget only where it can act: a cue list or a cue runner.
+        QVERIFY(a->objectName() != QLatin1String("vcSwapWidget"));
+        if (a->objectName() == QLatin1String("vcRename"))
+            rename = a;
+    }
+    QVERIFY(rename != nullptr);
+    QCOMPARE(rename->text(), ContextMenus::renameText(true));
+    delete menu;
+
+    // A frame picked after it: Add ▸ on top, and Delete names both.
+    VCFrame *frame = new VCFrame(canvas, m_doc);
+    vc.setWidgetSelected(frame, true);
+    menu = vc.buildWidgetMenu();
+    VERIFY_CANON(menu);
+    QCOMPARE(ContextMenu::contextItems(menu), QStringList({ "Add" }));
+    QCOMPARE(ContextMenu::kindBlock(menu), kind);
+    QCOMPARE(menu->actions().last()->text(), QString("Delete 2 Widgets…"));
+    delete menu;
+
+    // The empty canvas: Add ▸, then the canvas's looks and Paste.
+    vc.clearWidgetSelection();
+    menu = vc.buildEmptyCanvasMenu();
+    VERIFY_CANON(menu);
+    QCOMPARE(ContextMenu::contextItems(menu), QStringList({ "Add" }));
+    QCOMPARE(ContextMenu::kindBlock(menu),
+             QStringList({ "vcBackgroundMenu", "vcForegroundMenu", "vcFontMenu", "vcPaste" }));
+    delete menu;
+}
+
 /****************************************************************************
  * Place items on top, then the kind's own menu -- the same everywhere
  ****************************************************************************/
@@ -1135,6 +1263,72 @@ void ContextMenus_Test::aLookRowPutsItsOwnItemsOnTop()
     QCOMPARE(acts.at(sep + 1)->objectName(), QString("ctxEditPalette"));
     QCOMPARE(acts.at(sep + 1)->text(), QString("Edit Palette"));
     QCOMPARE(acts.last()->text(), QString("Delete Palette…"));
+}
+
+/* vc-context-menu: a line row's ⋯ (Spread / Grouping / Cross) by the
+   canon -- all of it the row's own, filed on top, each value in Title Case
+   ("Each light" reads "Each Light"), Clear (inherit) and Save as
+   Formation… with them; the cue's Line ⋯ the same; and the Formation row,
+   a look row, has Save as Formation… on top too, then its palette's menu. */
+void ContextMenus_Test::aLineRowFollowsTheCanon()
+{
+    m_doc->setMode(Doc::Design);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L");
+    const quint32 cue = st->addCue(list, -1, "One");
+    ShowTree::Target t;
+    t.groups << m_groupA;
+    const quint32 layer = st->addLayer(cue, t);
+    QVERIFY(st->setLayerLook(cue, layer, ShowTreeController::lineParamLook(ShowTree::KeyGrouping, "pairs")));
+    const quint32 form = m_doc->paletteOps()->create(QLCPalette::Formation, QString(), "Pairs crossed",
+                                                     QVariantList(), [](QLCPalette *p) {
+                                                         p->setFormationValue(QLCPalette::FormationGroup, 2);
+                                                     });
+    QVERIFY(m_doc->palette(form) != nullptr);
+    ShowTreeView view(nullptr, m_doc);
+
+    for (const QString &key : { ShowTree::KeySpread, ShowTree::KeyGrouping, ShowTree::KeyCross })
+    {
+        QMenu menu;
+        view.lineParamMenu(&menu, cue, layer, ShowTree::Target(), key);
+        VERIFY_CANON(&menu);
+        QVERIFY(ContextMenu::kindBlock(&menu).isEmpty());
+        const QStringList own = ContextMenu::contextItems(&menu);
+        QVERIFY2(own.contains("Clear (inherit)") && own.last() == QString("Save as Formation…"),
+                 qPrintable(own.join(" | ")));
+    }
+    {
+        QMenu menu;
+        view.lineParamMenu(&menu, cue, layer, ShowTree::Target(), ShowTree::KeyGrouping);
+        QCOMPARE(ContextMenu::contextItems(&menu),
+                 QStringList({ "Each Light", "Pairs", "Threes", "Fours", "Halves", "Clear (inherit)",
+                               "Save as Formation…" }));
+    }
+    {
+        QMenu menu;
+        view.lineParamMenu(&menu, cue, layer, ShowTree::Target(), ShowTree::KeyCross);
+        QCOMPARE(ContextMenu::contextItems(&menu).mid(0, 2),
+                 QStringList({ "Groups Swap Sides", "Each Group Flips (mirror)" }));
+    }
+    // The cue's Line ⋯: a submenu a setting, all the cue's own.
+    {
+        QMenu menu;
+        view.lineParamMenu(&menu, cue, ShowTree::invalidId(), ShowTree::Target());
+        VERIFY_CANON(&menu);
+        QCOMPARE(ContextMenu::contextItems(&menu), QStringList({ "Formation", "Spread", "Grouping", "Cross" }));
+    }
+    // The Formation row (a look row): Save as Formation… with Set to ▸ on
+    // top, then the Formation palette's own menu.
+    QVERIFY(st->setLayerLook(cue, layer, st->lookForPalette(form)));
+    {
+        QMenu menu;
+        view.fillAttributeMenu(&menu, cue, layer, ShowTree::Target(), t, ShowTree::KeyFormation);
+        VERIFY_CANON(&menu);
+        const QStringList own = ContextMenu::contextItems(&menu);
+        QVERIFY2(own.contains("Save as Formation…"), qPrintable(own.join(" | ")));
+        QVERIFY(!ContextMenu::kindBlock(&menu).isEmpty());
+        QCOMPARE(ContextMenu::kindBlock(&menu).first(), QString("ctxEditPalette"));
+    }
 }
 
 void ContextMenus_Test::aFunctionHasOneMenuEverywhere()
@@ -1640,6 +1834,125 @@ void ContextMenus_Test::testFixtureNeverDoesNothing()
 }
 
 /* The last test: every menu built above obeyed the laws. */
+/* With QLC_SHOT_DIR (vc-context-menu's UX review): each migrated menu
+   drawn over the place it opens on, at 1024x640, 1440x900 and 1920x1080.
+   QLC_SHOT_PREFIX names them ("after" by default). */
+void ContextMenus_Test::migratedMenuShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    const QString prefix = qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"));
+    const QList<QSize> sizes { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    m_doc->setMode(Doc::Design);
+
+    /* @p menu over @p host, its top left at what @p at gives at each size
+       (kept inside the shot) */
+    auto shoot = [&](QWidget *host, QMenu *menu, const std::function<QPoint()> &at, const QString &name) {
+        for (const QSize &z : sizes)
+        {
+            host->resize(z);
+            for (int i = 0; i < 5; ++i)
+                QApplication::processEvents();
+            menu->ensurePolished();
+            menu->adjustSize();
+            const QPixmap pm = menu->grab();
+            QImage shot = host->grab().toImage();
+            QPoint where = at();
+            where.setX(qMax(0, qMin(where.x(), host->width() - menu->width())));
+            where.setY(qMax(0, qMin(where.y(), host->height() - menu->height())));
+            QPainter p(&shot);
+            p.drawPixmap(where, pm);
+            p.end();
+            QVERIFY(shot.save(QDir(dir).filePath(QStringLiteral("%1-%2-%3x%4.png")
+                                                     .arg(prefix, name).arg(z.width()).arg(z.height()))));
+        }
+    };
+
+    // The Virtual Console: a button and a frame, then the empty canvas.
+    {
+        VirtualConsole vc(nullptr, m_doc);
+        VCFrame *canvas = vc.contents();
+        QVERIFY(canvas != nullptr);
+        VCButton *button = new VCButton(canvas, m_doc);
+        button->setCaption(QStringLiteral("Warm Wash"));
+        button->move(QPoint(40, 40));
+        button->show();
+        VCFrame *frame = new VCFrame(canvas, m_doc);
+        frame->move(QPoint(260, 40));
+        frame->resize(QSize(300, 200));
+        frame->show();
+        vc.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&vc));
+        vc.clearWidgetSelection();
+        vc.setWidgetSelected(button, true);
+        QMenu *menu = vc.buildWidgetMenu();
+        shoot(&vc, menu, [&]() { return button->mapTo(&vc, QPoint(button->width() / 2, button->height() / 2)); },
+              QStringLiteral("vc-widget-menu"));
+        delete menu;
+        vc.clearWidgetSelection();
+        vc.setWidgetSelected(frame, true);
+        menu = vc.buildWidgetMenu();
+        shoot(&vc, menu, [&]() { return frame->mapTo(&vc, QPoint(frame->width() / 2, frame->height() / 2)); },
+              QStringLiteral("vc-frame-menu"));
+        delete menu;
+        vc.clearWidgetSelection();
+        menu = vc.buildEmptyCanvasMenu();
+        shoot(&vc, menu, [&]() { return QPoint(vc.width() / 2, vc.height() / 2); },
+              QStringLiteral("vc-canvas-menu"));
+        delete menu;
+    }
+
+    // A line row's ⋯ (Grouping, set on the layer) on the layer's page.
+    {
+        ShowTreeController *st = m_doc->showTree();
+        const quint32 list = st->addCueList(st->addProduction("P"), "L");
+        const quint32 cue = st->addCue(list, -1, "One");
+        ShowTree::Target t;
+        t.groups << m_groupA;
+        const quint32 layer = st->addLayer(cue, t);
+        QVERIFY(st->setLayerLook(cue, layer, ShowTreeController::lineParamLook(ShowTree::KeyGrouping, "pairs")));
+        ShowTreeView view(nullptr, m_doc);
+        view.resize(sizes.first());
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QVERIFY(view.selectNode(layer, cue));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QMenu menu;
+        view.lineParamMenu(&menu, cue, layer, ShowTree::Target(), ShowTree::KeyGrouping);
+        shoot(&view, &menu, [&]() {
+            QToolButton *more = view.findChild<QToolButton *>(QStringLiteral("stMore:%1").arg(ShowTree::KeyGrouping));
+            return more != nullptr && more->isVisible() ? more->mapTo(&view, QPoint(0, more->height()))
+                                                        : QPoint(view.width() / 2, view.height() / 3);
+        }, QStringLiteral("line-row-menu"));
+    }
+
+    // The Functions tab: a scene right-clicked.
+    {
+        Scene *s = new Scene(m_doc);
+        s->setName("Warm");
+        m_doc->addFunction(s);
+        EFX *efx = new EFX(m_doc);
+        efx->setName("Circle");
+        m_doc->addFunction(efx);
+        FunctionManager fm(nullptr, m_doc);
+        fm.resize(sizes.first());
+        fm.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&fm));
+        fm.refreshTree();
+        QTreeWidgetItem *row = fm.m_tree->functionItem(s);
+        QVERIFY(row != nullptr);
+        selectOnly(fm.m_tree, row);
+        QMenu menu;
+        fm.fillContextMenu(&menu);
+        shoot(&fm, &menu, [&]() {
+            const QRect r = fm.m_tree->visualItemRect(row);
+            return fm.m_tree->viewport()->mapTo(&fm, r.center());
+        }, QStringLiteral("functions-tab-menu"));
+    }
+}
+
 void ContextMenus_Test::everyMenuKeepsTheLaws()
 {
     qWarning().noquote() << "MENU INVENTORY (place | top-level items | order)\n" + g_inventory.join("\n");
