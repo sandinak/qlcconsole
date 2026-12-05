@@ -1956,9 +1956,12 @@ to keep cues.
   of its scripts.
 - **Read the margin.** Each line shows the cues called on it: `STBY 1.0.2
   Chorus`, `GO 1.0.2 Chorus`, with the number and name as the cue has them
-  now (note in the printout). The words a cue is called on are underlined.
+  now (note in the printout). A name too long for the margin is cut short:
+  hold the pointer over it for the whole line and its note. The words a cue
+  is called on are underlined.
   Markdown `#` lines and lines that are a song section's title or name
-  (the production's numbering scheme) are drawn as headings.
+  (the production's numbering scheme) are drawn as headings, also while you
+  type.
 - **The cue stays on its words.** Cues are placed by identity: renumbering
   or moving a cue changes the number in the margin and leaves it on its
   line; deleting the cue removes its marker (undo brings it back). Editing

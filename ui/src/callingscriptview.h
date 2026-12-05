@@ -22,6 +22,7 @@
 
 #include <QWidget>
 #include <QString>
+#include <QSet>
 #include <functional>
 
 #include "qlcui_export.h"
@@ -129,6 +130,11 @@ public:
     /** The markers of line @a line as drawn ("GO 1.0.2 Walk-in"); while
      *  the text is edited, on the lines their words are on now. */
     QStringList marginText(int line) const;
+    /** The markers of line @a line in full (the margin cuts a long name
+     *  short), a line each, with their notes: the margin's tooltip. */
+    QString marginToolTip(int line) const;
+    /** Whether a line reading @a text is drawn as a heading. */
+    bool isHeadingText(const QString &text) const;
     /** The line cue @a cueId's GO (standby with @a go false) is called on,
      *  as drawn (while editing: where its words are now); -1: none. */
     int lineOfCue(quint32 cueId, bool go = true) const;
@@ -185,6 +191,8 @@ private:
     QLabel *m_listLabel;
     QComboBox *m_lists;
     QLabel *m_summary;
+    /** The text of the sheet's heading lines (song names, "#" lines). */
+    QSet<QString> m_headings;
     QTimer *m_timer;
     int m_nowLine = -1;
     int m_standbyLine = -1;

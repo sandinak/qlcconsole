@@ -43,6 +43,8 @@
 #include <QTimer>
 #include <QLabel>
 #include <QMenu>
+#include <QToolTip>
+#include <QHelpEvent>
 #include <QFile>
 
 #include "callingscriptview.h"
@@ -76,12 +78,9 @@ protected:
     {
         if (m_view.isNull())
             return;
-        // The sheet's headings while the line is what it was laid out from;
-        // a Markdown "#" line wherever it is typed.
-        const QList<CallingScriptSheet::Line> &lines = m_view->sheet().lines();
-        const int n = currentBlock().blockNumber();
-        const bool laidOut = n >= 0 && n < lines.count() && lines.at(n).text == text && lines.at(n).heading;
-        if (!laidOut && !text.trimmed().startsWith(QLatin1Char('#')))
+        // A line the sheet makes a heading (a song's name), wherever it has
+        // moved to as the text is typed; a Markdown "#" line as it is typed.
+        if (!m_view->isHeadingText(text) && !text.trimmed().startsWith(QLatin1Char('#')))
             return;
         QTextCharFormat f;
         f.setFontWeight(QFont::Bold);
@@ -119,6 +118,10 @@ public:
     void paintMargin(QPaintEvent *event);
     void scrollToLine(int line);
     QStringList marginText(int line) const;
+    /** The markers of line @a line in full, a line each, with their notes. */
+    QString marginToolTip(int line) const;
+    /** The line at height @a y of the text (and its margin); -1: none. */
+    int lineAtY(int y) const;
     int firstLine() const { return firstVisibleBlock().blockNumber(); }
     bool lineVisible(int line) const;
 
@@ -136,6 +139,26 @@ private:
         explicit Margin(CallingScriptEdit *edit) : QWidget(edit), m_edit(edit) {}
     protected:
         void paintEvent(QPaintEvent *event) override { m_edit->paintMargin(event); }
+        bool event(QEvent *event) override
+        {
+            // A long cue name is cut short in the margin: in full under the pointer.
+            if (event->type() == QEvent::ToolTip)
+            {
+                QHelpEvent *help = static_cast<QHelpEvent *>(event);
+                const QString tip = m_edit->marginToolTip(m_edit->lineAtY(help->pos().y()));
+                if (tip.isEmpty())
+                {
+                    QToolTip::hideText();
+                    event->ignore();
+                }
+                else
+                {
+                    QToolTip::showText(help->globalPos(), tip, this);
+                }
+                return true;
+            }
+            return QWidget::event(event);
+        }
     private:
         CallingScriptEdit *m_edit;
     };
@@ -285,6 +308,29 @@ QStringList CallingScriptEdit::marginText(int line) const
     for (const CallingScriptSheet::Marker &m : markersOn(line))
         out << QStringLiteral("%1 %2 %3").arg(m.go ? tr("GO") : tr("STBY"), m.number, m.name).trimmed();
     return out;
+}
+
+QString CallingScriptEdit::marginToolTip(int line) const
+{
+    QStringList out;
+    for (const CallingScriptSheet::Marker &m : markersOn(line))
+    {
+        QString t = QStringLiteral("%1 %2 %3").arg(m.go ? tr("GO") : tr("STBY"), m.number, m.name).trimmed();
+        if (!m.note.isEmpty())
+            t += QStringLiteral(" — ") + m.note;
+        out << t;
+    }
+    return out.join(QLatin1Char('\n'));
+}
+
+int CallingScriptEdit::lineAtY(int y) const
+{
+    const QTextBlock b = cursorForPosition(QPoint(0, y)).block();
+    if (!b.isValid())
+        return -1;
+    // Below the last line: none.
+    const QRectF r = blockBoundingGeometry(b).translated(contentOffset());
+    return y > r.bottom() ? -1 : b.blockNumber();
 }
 
 void CallingScriptEdit::paintMargin(QPaintEvent *event)
@@ -702,6 +748,10 @@ void CallingScriptView::rebuild()
     // While typing, the sheet stays the one of the list the text is for.
     const quint32 shown = isEditing() ? m_editingList : listId();
     m_sheet = CallingScriptSheet::build(m_doc, m_production, shown);
+    m_headings.clear();
+    for (const CallingScriptSheet::Line &l : m_sheet.lines())
+        if (l.heading)
+            m_headings.insert(l.text);
     const QString text = st->callingScript(m_production, shown).text;
     if (!isEditing() && m_text->toPlainText() != text)
         m_text->setPlainText(text);
@@ -889,6 +939,16 @@ int CallingScriptView::marginWidth() const
 QStringList CallingScriptView::marginText(int line) const
 {
     return m_text->marginText(line);
+}
+
+QString CallingScriptView::marginToolTip(int line) const
+{
+    return m_text->marginToolTip(line);
+}
+
+bool CallingScriptView::isHeadingText(const QString &text) const
+{
+    return m_headings.contains(text);
 }
 
 bool CallingScriptView::follows() const

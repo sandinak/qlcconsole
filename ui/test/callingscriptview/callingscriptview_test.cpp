@@ -214,6 +214,10 @@ void CallingScriptView_Test::marginShowsNumberNameAndNote()
     QCOMPARE(view.marginText(8), QStringList({ "STBY 2 Walk-in" }));
     QVERIFY(view.marginText(10).isEmpty());
     QCOMPARE(view.sheet().lines().at(9).markers.first().note, QString("Blinders"));
+    // The margin cuts a long name short: its tooltip has it in full, with the note.
+    QCOMPARE(view.marginToolTip(9), QString("GO 2 Walk-in — Blinders"));
+    QCOMPARE(view.marginToolTip(8), QString("STBY 2 Walk-in — Blinders"));
+    QVERIFY(view.marginToolTip(10).isEmpty());
 
     // Renumbered in the tree: the view follows.
     c.number = "7";
