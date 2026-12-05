@@ -25,6 +25,7 @@
 #include <QShortcut>
 #include "../common/fakewled.h"
 #include <QScrollBar>
+#include <cmath>
 #include <QScreen>
 #include <QWindow>
 #include <QScrollArea>
@@ -1624,6 +1625,48 @@ void Monitor_Test::theRigOverviewFooterFitsALaptopWindow()
                      qPrintable(QString("the bar scrolls at %1 wide").arg(width)));
         if (!shotDir.isEmpty())
             dock->grab().save(QString("%1/rigfooter-%2.png").arg(shotDir).arg(width));
+    }
+    // Light Map reads like Live and Beams: its text against its fill, off and on, light and dark.
+    {
+        auto lum = [](QRgb c) {
+            auto ch = [](int v) { const double x = v / 255.0; return x <= 0.03928 ? x / 12.92 : std::pow((x + 0.055) / 1.055, 2.4); };
+            return 0.2126 * ch(qRed(c)) + 0.7152 * ch(qGreen(c)) + 0.0722 * ch(qBlue(c));
+        };
+        foreach (const char *name, QList<const char *>() << "rigLightMap" << "rigLive" << "rigBeams" << "rigMoveSpeed")
+        {
+            QToolButton *b = footer->findChild<QToolButton *>(QString::fromLatin1(name));
+            QVERIFY(b != nullptr);
+            for (int dark = 0; dark < 2; ++dark)
+                for (int on = 0; on < 2; ++on)
+                {
+                    QPalette pal = QApplication::palette();
+                    pal.setColor(QPalette::Button, dark ? QColor(53, 53, 53) : QColor(239, 239, 239));
+                    pal.setColor(QPalette::ButtonText, dark ? QColor(230, 230, 230) : QColor(20, 20, 20));
+                    b->setPalette(pal);
+                    b->setChecked(on);
+                    QApplication::processEvents();
+                    const QImage img = b->grab().toImage();
+                    QHash<QRgb, int> count;
+                    for (int y = 0; y < img.height(); ++y)
+                        for (int x = 0; x < img.width() - 16; ++x)
+                            ++count[img.pixel(x, y)];
+                    QRgb bg = 0;
+                    int best = -1;
+                    for (auto it = count.constBegin(); it != count.constEnd(); ++it)
+                        if (it.value() > best) { best = it.value(); bg = it.key(); }
+                    double far = 0.0;
+                    for (auto it = count.constBegin(); it != count.constEnd(); ++it)
+                    {
+                        const double a = lum(bg), c = lum(it.key());
+                        far = qMax(far, (qMax(a, c) + 0.05) / (qMin(a, c) + 0.05));
+                    }
+                    QVERIFY2(far >= 4.5, qPrintable(QString("%1 %2 %3: text/fill contrast %4")
+                             .arg(name, dark ? "dark" : "light", on ? "on" : "off").arg(far)));
+                }
+            b->setPalette(QPalette());
+            b->setChecked(b->objectName() == QLatin1String("rigLive") || b->objectName() == QLatin1String("rigBeams")
+                          || b->objectName() == QLatin1String("rigMoveSpeed"));
+        }
     }
     // No labelled combo is left in the bar: each is a menu button.
     foreach (QComboBox *cb, footer->findChildren<QComboBox *>())

@@ -4229,7 +4229,8 @@ void Monitor::showStageOverview()
        was off. */
     const QString toggleStyle =
         "QToolButton { padding: 2px 8px; border: 1px solid #4a4f5a;"
-        " border-radius: 3px; }"
+        " border-radius: 3px; background: palette(button); color: palette(button-text); }"
+        "QToolButton::menu-button { border: none; width: 14px; }"
         "QToolButton:checked { background: #2d6cdf; color: white;"
         " border: 1px solid #5b8ee8; }";
 
