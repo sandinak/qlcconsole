@@ -756,7 +756,6 @@ QList<QByteArray> VenueCorrections::houseFixturesAway() const
 
 int VenueCorrections::rewriteHouseFixture(quint32 id, const std::function<QByteArray(const QByteArray &)> &edit)
 {
-    const QList<Venue> before = m_venues;
     int n = 0;
     for (Venue &v : m_venues)
         for (VenueRig::HouseFixture &hf : v.rig.fixtures)
@@ -779,7 +778,9 @@ int VenueCorrections::rewriteHouseFixture(quint32 id, const std::function<QByteA
     }
     if (!save())
     {
-        m_venues = before;          // never a copy changed here but not on disk
+        /* Kept in memory (a copy is only ever tightened), written on the
+           show's next save: said by the caller. */
+        m_rewriteUnsaved = true;
         return -1;
     }
     return n;

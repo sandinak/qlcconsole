@@ -378,7 +378,8 @@ public:
      *  a type row it depended on goes), and the venues saved beside the
      *  show at once (a show never saved writes them on its first save).
      *  How many copies changed; -1 when the venues file could not be
-     *  written (every copy put back as it was). */
+     *  written (the copies changed in memory, written on the show's next
+     *  save). */
     int rewriteHouseFixture(quint32 id, const std::function<QByteArray(const QByteArray &)> &edit);
     /** Every venue's stored copy of each house fixture not in the show now
      *  (several per id when several venues keep it) */

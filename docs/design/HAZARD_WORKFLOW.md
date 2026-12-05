@@ -382,8 +382,14 @@ fewer protections than without it.
   protection of that row it would lose, as its own: its kind (Behaves as,
   in the show and in every venue's stored copy, the venues file written at
   once; an unwritable one refuses the change, the rows as they were), the
-  Burst limit and the LSO (a `<UnitHazard>` per unit, saved with the show,
-  shown on its hazard row, let go with `clearUnitKeep()`). Only Confirm's
+  Burst limit and the LSO (the unit's own `<HazardKeep>` in its `<Fixture>`,
+  so it travels with the unit: a duplicate, a paste, an import, a remap, a
+  venue's stored copy, a renumbering; deleted with it, back with its undo),
+  each copy only ever tightened. An unwritable venues file refuses a row
+  change; a mode change cannot be refused, so the show's unit is pinned,
+  the copies kept pinned in memory and written on the next save, and it is
+  said. Shown on the unit's hazard row with **Clear Kept Protections…**
+  (Design only, the show's PIN, disarms, logged, one undo step). Only Confirm's
   undo lets its own row's units go back to what they were; every other
   unit is pinned as always. Units added later follow the row as it is.
 - *Kind*: Burst or Running only. "Not a hazard" is no row; Remove leaves

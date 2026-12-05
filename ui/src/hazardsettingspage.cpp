@@ -42,6 +42,9 @@
 #include <algorithm>
 
 #include "hazardsettingspage.h"
+#include <QPointer>
+#include "monitor/monitor.h"
+#include "showsettingsdialog.h"
 #include "showwebaccess.h"
 #include "showoperate.h"
 #include "qrencoder.h"
@@ -929,6 +932,7 @@ void HazardSettingsPage::rebuildRows()
     QScrollArea *scroll = findChild<QScrollArea *>(QStringLiteral("hazardRowsScroll"));
     m_chips.clear();
     m_needs.clear();
+    m_clearKept.clear();
     m_rowsHost = new QWidget();
     m_rowsHost->setObjectName(QStringLiteral("hazardRows"));
     m_rows = new QGridLayout(m_rowsHost);
@@ -979,7 +983,9 @@ void HazardSettingsPage::rebuildRows()
         else
             needs->setText(burst ? tr("Fires while all hold: %1").arg(namesOf(list))
                                  : tr("On once all have armed: %1").arg(namesOf(list)));
-        // What it kept of a type row it left (the one pin): said on its row.
+        /* What it kept of a type row it left (the one pin): said on its row,
+           with the way to let it go (Design only, the PIN when the show has
+           one, one undo step). */
         const OutputRuleKeeper::UnitKeep keep = k->unitKeep(fid);
         if (keep.limitMs > 0 || keep.lso)
         {
@@ -988,8 +994,29 @@ void HazardSettingsPage::rebuildRows()
                 kept << tr("a %1 Burst limit").arg(OutputRuleKeeper::limitText(keep.limitMs));
             if (keep.lso)
                 kept << tr("an LSO");
-            needs->setText(needs->text() + QStringLiteral(" · ")
-                           + tr("kept from a type row it left: %1").arg(kept.join(tr(" and "))));
+            QLabel *keptLine = new QLabel(head);
+            keptLine->setObjectName(QStringLiteral("hazardKept%1").arg(fid));
+            keptLine->setWordWrap(true);
+            keptLine->setTextFormat(Qt::RichText);
+            keptLine->setText(tr("Kept from a type row it left: %1 (<a href=\"clear\">Clear Kept Protections…</a>)")
+                                  .arg(kept.join(tr(" and ")).toHtmlEscaped()));
+            keptLine->setTextInteractionFlags(m_readOnly ? Qt::NoTextInteraction : Qt::TextBrowserInteraction);
+            connect(keptLine, &QLabel::linkActivated, this, [this, fid]() {
+                QMetaObject::invokeMethod(this, [this, fid]() { clearKept(fid); }, Qt::QueuedConnection);
+            });
+            hv->addWidget(keptLine);
+            QToolButton *clear = new QToolButton(head);
+            clear->setObjectName(QStringLiteral("hazardClearKept%1").arg(fid));
+            clear->setText(tr("Clear Kept Protections…"));
+            clear->setToolTip(tr("Let go of what %1 kept from a type row it left (%2): disarms every hazard, asks "
+                                 "the show's PIN when it has one, and is one undo step. In Design only.")
+                                  .arg(fx->name(), kept.join(tr(" and "))));
+            clear->setEnabled(!m_readOnly && m_doc->mode() == Doc::Design);
+            connect(clear, &QToolButton::clicked, this, [this, fid]() {
+                QMetaObject::invokeMethod(this, [this, fid]() { clearKept(fid); }, Qt::QueuedConnection);
+            });
+            hv->addWidget(clear, 0, Qt::AlignLeft);
+            m_clearKept.insert(fid, clear);
         }
         if (type != nullptr && type->clearanceMm > 0.0)
             needs->setText(needs->text() + QStringLiteral(" · ")
@@ -1373,4 +1400,51 @@ void HazardSettingsPage::rebuildTypes()
                                     : tr("Greyed: every fixture type in the rig has a row (a generic dimmer has "
                                          "no type: set it in Fixture Properties)."));
     m_updating = was;
+}
+
+bool HazardSettingsPage::clearKept(quint32 fixtureId)
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const Fixture *fx = m_doc->fixture(fixtureId);
+    if (k == nullptr || fx == nullptr || !fx->hasHazardKeep())
+        return false;
+    if (m_readOnly || m_doc->mode() != Doc::Design)
+    {
+        say(tr("Kept protections are cleared in Design only."));
+        return false;
+    }
+    const ShowOperate *op = m_doc->operateSettings();
+    if (op != nullptr && op->hasPin()
+        && !ShowSettingsDialog::askForPin(this, op->pinHash(),
+                                          tr("Enter the PIN to clear what %1 kept from its old type row.")
+                                              .arg(fx->name())))
+    {
+        say(tr("Not cleared: the PIN was not given."));
+        return false;
+    }
+    OutputRuleKeeper::UnitKeep was;
+    if (!k->clearUnitKeep(fixtureId, &was))
+        return false;
+    // One undo step: put back as it was (only ever tighter than what it has then).
+    QPointer<Doc> d(m_doc);
+    m_lastClearUndo = [d, fixtureId, was]() {
+        if (!d.isNull() && d->outputRuleKeeper() != nullptr)
+            d->outputRuleKeeper()->restoreUnitKeep(fixtureId, was);
+    };
+    if (Monitor *mon = Monitor::instance())
+        mon->pushUndoCallback(m_lastClearUndo);
+    say(tr("%1 no longer keeps its old type row's protections: every hazard was disarmed.").arg(fx->name()));
+    rebuildRows();
+    return true;
+}
+
+bool HazardSettingsPage::undoLastClear()
+{
+    if (!m_lastClearUndo)
+        return false;
+    const std::function<void()> undo = m_lastClearUndo;
+    m_lastClearUndo = nullptr;
+    undo();
+    rebuildRows();
+    return true;
 }

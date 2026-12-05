@@ -1431,8 +1431,12 @@ unit as it did -- the row removed or loosened (Burst to Running, a longer
 limit, the LSO unticked), the unit's definition or mode changed -- the unit
 keeps whatever it would lose as its own: a Burst stays a Burst (set by hand),
 and the row's Burst limit and LSO become the unit's, said on its hazard's
-row (*kept from a type row it left: a 0.4 s Burst limit and an LSO*). Only
-units added later follow the row as it is now. A venue's house units switched
+row (*Kept from a type row it left: a 0.4 s Burst limit and an LSO*). Only
+units added later follow the row as it is now. What a unit keeps goes with
+it (a duplicate, a paste, an import, a remap) and goes when it is deleted.
+To let it go, press **Clear Kept Protections…** on its row (or the link in
+that line): in Design only, it asks the show's PIN when there is one,
+disarms every hazard and is one undo step (**Edit ▸ Undo**). A venue's house units switched
 away keep it too, in the venue's own copy, written beside the show at once;
 if that file cannot be written, the change is refused and the row stays.
 

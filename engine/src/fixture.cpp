@@ -1059,6 +1059,15 @@ void Fixture::setStageLook(StageLook look)
  * Behaves as
  *****************************************************************************/
 
+void Fixture::setHazardKeep(uint limitMs, bool lso)
+{
+    if (limitMs == m_keepLimitMs && lso == m_keepLso)
+        return;
+    m_keepLimitMs = limitMs;
+    m_keepLso = lso;
+    emit changed(m_id);
+}
+
 void Fixture::setBehaviourSetting(int behaviour)
 {
     if (behaviour < int(LightBehaviour) || behaviour > int(HazardRunningBehaviour))
@@ -1929,6 +1938,24 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
         {
             behaviour = stringToBehaviour(xmlDoc.readElementText().trimmed());
         }
+        else if (xmlDoc.name() == KXMLFixtureHazardKeep)
+        {
+            /* Read the stricter way: a limit below the shortest (100 ms) or
+               unreadable is the shortest; an Lso not plainly off is on. */
+            const QXmlStreamAttributes a = xmlDoc.attributes();
+            if (a.hasAttribute(QStringLiteral("LimitMs")))
+            {
+                bool ok = false;
+                const double limit = a.value(QStringLiteral("LimitMs")).toDouble(&ok);
+                m_keepLimitMs = !ok || !qIsFinite(limit) || limit < 100.0
+                                    ? 100u : uint(qMin(qFloor(limit), 600000));
+            }
+            const QString lso = a.value(QStringLiteral("Lso")).toString().trimmed().toLower();
+            m_keepLso = a.hasAttribute(QStringLiteral("Lso")) && lso != QLatin1String("0")
+                        && lso != QLatin1String("false") && lso != QLatin1String("no")
+                        && lso != QLatin1String("off");
+            xmlDoc.skipCurrentElement();
+        }
         else if (xmlDoc.name() == KXMLFixtureOwner)
         {
             m_owner.store(int(RigOwner::fromXmlName(xmlDoc.readElementText())), std::memory_order_relaxed);
@@ -2284,6 +2311,16 @@ bool Fixture::saveXML(QXmlStreamWriter *doc) const
     /* Only when the LD said: guessed, it stays guessed on the next load */
     if (behaviourOverridden())
         doc->writeTextElement(KXMLFixtureBehavesAs, behaviourToString(Behaviour(behaviourSetting())));
+    /* H3: what it kept of a hazard type row it left (an older build skips it) */
+    if (hasHazardKeep())
+    {
+        doc->writeStartElement(KXMLFixtureHazardKeep);
+        if (m_keepLimitMs > 0)
+            doc->writeAttribute(QStringLiteral("LimitMs"), QString::number(m_keepLimitMs));
+        if (m_keepLso)
+            doc->writeAttribute(QStringLiteral("Lso"), QStringLiteral("1"));
+        doc->writeEndElement();
+    }
 
     /* End the <Fixture> tag */
     doc->writeEndElement();

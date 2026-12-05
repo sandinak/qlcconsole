@@ -1880,6 +1880,8 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
         newFixture->setTransport(fixture->transport());
         newFixture->setStageLook(fixture->stageLook());
         newFixture->setBehaviourSetting(fixture->behaviourSetting());
+        // And what it kept of a hazard type row it left (H3): its protections go with it.
+        newFixture->setHazardKeep(fixture->hazardKeepLimitMs(), fixture->hazardKeepLso());
         newFixture->setOwner(fixture->owner());
         newFixture->setPowerProfile(fixture->powerProfile());
         newFixture->setOutputRules(fixture->outputRules());

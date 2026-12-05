@@ -88,6 +88,10 @@ private slots:
      *  only; read-only in Operate; a row taken away says its units stay
      *  hazards. Shots at three sizes. */
     void theHazardTypesAreRowsOfTheShow();
+    /** H3, the one pin: a unit's kept protections said on its hazard row
+     *  with Clear Kept Protections… (and a link to it): Design only, the
+     *  show's PIN asked, clears and is one undo step. */
+    void keptProtectionsCanBeClearedFromTheHazardRow();
 
 private:
     void send(quint32 universe, quint32 channel, uchar value);

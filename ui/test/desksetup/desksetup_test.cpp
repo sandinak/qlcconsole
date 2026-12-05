@@ -1486,3 +1486,52 @@ void DeskSetup_Test::theHazardTypesAreRowsOfTheShow()
     QVERIFY(!page->addType(key));
     m_doc->setMode(Doc::Design);
 }
+
+void DeskSetup_Test::keptProtectionsCanBeClearedFromTheHazardRow()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() { ShowSettingsDialog::setTestMode(false); });
+    Fixture *jet = typedFixture(m_doc, QStringLiteral("SR flame"), QStringLiteral("Stage Flame"), 100);
+    jet->setHazardKeep(400, true);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    QVERIFY(k->hazards().contains(jet->id()));
+    m_doc->operateSettings()->setPin(QStringLiteral("4321"));
+
+    QScopedPointer<ShowSettingsDialog> dlg(new ShowSettingsDialog(m_doc, nullptr, ShowSettingsDialog::Hazards));
+    dlg->show();
+    HazardSettingsPage *page = dlg->hazardsPage();
+    QToolButton *clear = page->clearKeptButton(jet->id());
+    QVERIFY(clear != nullptr);
+    QVERIFY(clear->isEnabled());
+    QLabel *line = page->findChild<QLabel *>(QStringLiteral("hazardKept%1").arg(jet->id()));
+    QVERIFY(line != nullptr);
+    QVERIFY2(line->text().contains(QStringLiteral("Clear Kept Protections")) && line->text().contains(QStringLiteral("href")),
+             qPrintable(line->text()));
+    // The wrong PIN: refused, said, nothing cleared.
+    ShowSettingsDialog::testAnswers() << QStringLiteral("0000");
+    QVERIFY(!page->clearKept(jet->id()));
+    QVERIFY(jet->hasHazardKeep());
+    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("PIN")), qPrintable(page->messageLine()->text()));
+    // The right one: cleared, logged; one undo puts it back.
+    ShowSettingsDialog::testAnswers() << QStringLiteral("4321");
+    QVERIFY(page->clearKept(jet->id()));
+    QVERIFY(!jet->hasHazardKeep());
+    QVERIFY(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("SR flame's kept protections cleared")));
+    QVERIFY(page->clearKeptButton(jet->id()) == nullptr);
+    QVERIFY(page->undoLastClear());
+    QCOMPARE(jet->hazardKeepLimitMs(), 400u);
+    QVERIFY(jet->hazardKeepLso());
+    dlg.reset();
+    // In Operate: read only, the button greyed and a clear refused.
+    m_doc->setMode(Doc::Operate);
+    dlg.reset(new ShowSettingsDialog(m_doc, nullptr, ShowSettingsDialog::Hazards));
+    page = dlg->hazardsPage();
+    QVERIFY(page->clearKeptButton(jet->id()) != nullptr);
+    QVERIFY(!page->clearKeptButton(jet->id())->isEnabled());
+    QVERIFY(!page->clearKept(jet->id()));
+    QVERIFY(jet->hasHazardKeep());
+    m_doc->setMode(Doc::Design);
+    m_doc->operateSettings()->setPin(QString());
+}
+

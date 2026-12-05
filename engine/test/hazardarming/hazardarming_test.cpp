@@ -3957,22 +3957,26 @@ void HazardArming_Test::aUnitLeavingItsRowKeepsItsLsoAndLimit()
     QVERIFY(k->unitKeep(hazer->id()).lso);
     QCOMPARE(FixtureRest::behaviour(spark), Fixture::HazardBurstBehaviour);
     QCOMPARE(k->effectiveLimitMs(spark), 400u);
-    // Saved with the show and read back.
-    QBuffer buf;
-    buf.open(QIODevice::WriteOnly);
-    {
-        QXmlStreamWriter w(&buf);
-        k->saveXML(&w);
-    }
-    QVERIFY2(buf.data().contains("<UnitHazard"), buf.data().constData());
-    QVERIFY(k->setHazardTypes({}, k->hazardTypesGeneration()));
-    QVERIFY(k->clearUnitKeep(hazer->id()) && k->clearUnitKeep(spark->id()));
-    QVERIFY(!k->lacksLso(hazer));
-    QXmlStreamReader r(buf.data());
-    QVERIFY(r.readNextStartElement());
-    k->loadXML(r);
-    QVERIFY(k->unitKeep(hazer->id()).lso);
-    QCOMPARE(k->unitKeep(spark->id()).limitMs, 400u);
+    // On the unit itself: in its <Fixture>, so it travels with it.
+    auto xmlOf = [](const Fixture *fx) {
+        QByteArray out;
+        QXmlStreamWriter w(&out);
+        fx->saveXML(&w);
+        return out;
+    };
+    const QByteArray hazerXml = xmlOf(hazer), sparkXml = xmlOf(spark);
+    QVERIFY2(hazerXml.contains("<HazardKeep Lso=\"1\"/>"), hazerXml.constData());
+    QVERIFY2(sparkXml.contains("<HazardKeep LimitMs=\"400\"/>"), sparkXml.constData());
+    auto readBack = [this](const QByteArray &xml) {
+        QXmlStreamReader r(xml);
+        r.readNextStartElement();
+        Fixture *fx = new Fixture(m_doc);
+        fx->loadXML(r, m_doc, m_doc->fixtureDefCache());
+        return fx;
+    };
+    std::unique_ptr<Fixture> h2(readBack(hazerXml)), s2(readBack(sparkXml));
+    QVERIFY(h2->hazardKeepLso());
+    QCOMPARE(s2->hazardKeepLimitMs(), 400u);
     // And older builds are kept out (they have neither).
     QVERIFY(k->typeKeepsOlderBuildsOut(hazer) && k->typeKeepsOlderBuildsOut(spark));
 }
@@ -4001,11 +4005,13 @@ void HazardArming_Test::anUnwritableVenuesFileRefusesTheRemoval()
     QVERIFY(QFile::setPermissions(folder, QFile::ReadOwner | QFile::ExeOwner));
     auto back = qScopeGuard([folder, was]() { QFile::setPermissions(folder, was); });
     QString why;
-    const bool removed = k->setHazardTypes({}, k->hazardTypesGeneration(), &why);
+    const quint64 gen = k->hazardTypesGeneration();
+    const bool removed = k->setHazardTypes({}, gen, &why);
     if (removed)
         QSKIP("the folder stayed writable on this host (run as root?)");
     QVERIFY2(why.contains(QStringLiteral("could not be written")), qPrintable(why));
     QCOMPARE(k->hazardTypes().size(), 1);                    // the row kept
+    QCOMPARE(k->hazardTypesGeneration(), gen);               // a refused change is no change
     QVERIFY(FixtureRest::isHazard(tour));
 }
 
@@ -4035,6 +4041,212 @@ void HazardArming_Test::confirmsUndoExemptsOnlyItsOwnUnits()
     QVERIFY(k->undoConfirmedType(key, gen));
     QVERIFY(FixtureRest::isHazard(jet));
     QVERIFY(jet->behaviourOverridden());
+}
+
+void HazardArming_Test::anAwayUnitKeepsEverythingInItsCopy()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House glitter"), QStringLiteral("Glitter Box"), 70);
+    house->setOwner(RigOwner::House);
+    const quint32 id = house->id();
+    Fixture *tour = typedUnit(m_doc, QStringLiteral("Glitter 1"), QStringLiteral("Glitter Box"), 72);
+    QVERIFY(v->recordRig());
+    QVERIFY(v->setActiveVenue(b));
+    // A Burst row with a limit and an LSO made it all; the row goes.
+    K::HazardType row = K::newTypeFor(tour);
+    row.limitMs = 400;
+    row.needsLso = true;
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QVERIFY(k->setHazardTypes({}, k->hazardTypesGeneration()));
+    QVERIFY2(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("House glitter keeps")),
+             qPrintable(k->hazardLog().join(QLatin1Char('\n'))));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *back = m_doc->fixture(id);
+    QVERIFY(back != nullptr);
+    QCOMPARE(FixtureRest::behaviour(back), Fixture::HazardBurstBehaviour);
+    QCOMPARE(back->hazardKeepLimitMs(), 400u);
+    QVERIFY(back->hazardKeepLso());
+}
+
+void HazardArming_Test::aModeChangeStillPinsWhenTheVenuesFileIsReadOnly()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("show")));
+    const QString folder = dir.filePath(QStringLiteral("show"));
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(QDir(folder).filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(a));
+    // A house hazer of a two-mode type, in the show, its venue copy stored.
+    QLCFixtureDef *def = twoModeDef(m_doc, QStringLiteral("Beam Pack"));
+    Fixture *hazer = new Fixture(m_doc);
+    hazer->setName(QStringLiteral("House hazer"));
+    hazer->setFixtureDefinition(def, def->mode(QStringLiteral("1ch")));
+    hazer->setAddress(70);
+    hazer->setOwner(RigOwner::House);
+    QVERIFY(m_doc->addFixture(hazer));
+    QVERIFY(v->recordRig());
+    QVERIFY(v->save());
+    K::HazardType row = K::newTypeFor(hazer);
+    row.kind = Fixture::HazardRunningBehaviour;
+    row.needsLso = true;
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QVERIFY(k->lacksLso(hazer));
+    const QFile::Permissions was = QFile::permissions(folder);
+    QVERIFY(QFile::setPermissions(folder, QFile::ReadOwner | QFile::ExeOwner));
+    auto restore = qScopeGuard([folder, was]() { QFile::setPermissions(folder, was); });
+    if (QFileInfo(folder).isWritable())
+        QSKIP("the folder stayed writable on this host (run as root?)");
+    // Its mode changes: the show's unit keeps its LSO all the same, and it is said.
+    hazer->setFixtureDefinition(def, def->mode(QStringLiteral("2ch")));
+    k->rebuild();
+    QVERIFY(!k->hazardTypeOf(hazer));
+    QVERIFY(hazer->hazardKeepLso());
+    QVERIFY(k->lacksLso(hazer));
+    QVERIFY2(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("could not be written")),
+             qPrintable(k->hazardLog().join(QLatin1Char('\n'))));
+}
+
+void HazardArming_Test::aStoredCopyIsOnlyEverTightened()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House glitter"), QStringLiteral("Glitter Box"), 70);
+    house->setOwner(RigOwner::House);
+    house->setBehaviourSetting(Fixture::HazardBurstBehaviour);       // a Burst, by hand
+    house->setHazardKeep(300, false);
+    const quint32 id = house->id();
+    QVERIFY(v->recordRig());
+    QVERIFY(v->setActiveVenue(b));
+    // Pinned to Running with a longer limit: the copy keeps its Burst and its 0.3 s, adds the LSO.
+    QVERIFY(k->pinStoredCopies(id, Fixture::HazardRunningBehaviour, 2000, true) >= 0);
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *back = m_doc->fixture(id);
+    QVERIFY(back != nullptr);
+    QCOMPARE(back->behaviourSetting(), int(Fixture::HazardBurstBehaviour));
+    QCOMPARE(back->hazardKeepLimitMs(), 300u);
+    QVERIFY(back->hazardKeepLso());
+}
+
+void HazardArming_Test::keptProtectionsTravelWithTheUnit()
+{
+    Fixture *unit = typedUnit(m_doc, QStringLiteral("Spark 1"), QStringLiteral("Spark Box"), 40);
+    unit->setHazardKeep(400, true);
+    const quint32 id = unit->id();
+    QByteArray xml;
+    {
+        QXmlStreamWriter w(&xml);
+        QVERIFY(unit->saveXML(&w));
+    }
+    // A remap (Doc::replaceFixtures(), Fixture Remap's OK) carries it.
+    Fixture *copy = new Fixture(m_doc);
+    {
+        QXmlStreamReader r(xml);
+        QVERIFY(r.readNextStartElement());
+        QVERIFY(copy->loadXML(r, m_doc, m_doc->fixtureDefCache()));     // a paste, an import, a venue copy
+    }
+    QCOMPARE(copy->hazardKeepLimitMs(), 400u);
+    QVERIFY(copy->hazardKeepLso());
+    QList<Fixture *> all;
+    for (Fixture *fx : m_doc->fixtures())
+        if (fx->id() == id)
+            all << copy;
+        else
+        {
+            Fixture *same = new Fixture(m_doc);
+            QByteArray x;
+            {
+                QXmlStreamWriter w(&x);
+                fx->saveXML(&w);
+            }
+            QXmlStreamReader r(x);
+            r.readNextStartElement();
+            same->loadXML(r, m_doc, m_doc->fixtureDefCache());
+            all << same;
+        }
+    QVERIFY(m_doc->replaceFixtures(all));
+    QVERIFY(m_doc->fixture(id) != nullptr);
+    QCOMPARE(m_doc->fixture(id)->hazardKeepLimitMs(), 400u);
+    QVERIFY(m_doc->fixture(id)->hazardKeepLso());
+    // Deleted: a new unit at its id has none; put back from its XML (an undo), it has them again.
+    QVERIFY(m_doc->deleteFixture(id));
+    Fixture *fresh = new Fixture(m_doc);
+    fresh->setName(QStringLiteral("Fresh"));
+    fresh->setChannels(1);
+    fresh->setAddress(40);
+    QVERIFY(m_doc->addFixture(fresh, id));
+    QVERIFY(!fresh->hasHazardKeep());
+    QVERIFY(m_doc->deleteFixture(id));
+    Fixture *undone = new Fixture(m_doc);
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(undone->loadXML(r, m_doc, m_doc->fixtureDefCache()));
+    QVERIFY(m_doc->addFixture(undone, id));
+    QCOMPARE(m_doc->fixture(id)->hazardKeepLimitMs(), 400u);
+
+    // A venue's house unit renumbered when switched back (its id taken meanwhile) keeps it.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House sparks"), QStringLiteral("Spark Box"), 80);
+    house->setOwner(RigOwner::House);
+    house->setHazardKeep(250, false);
+    const quint32 houseId = house->id();
+    QVERIFY(v->recordRig());
+    QVERIFY(v->setActiveVenue(b));
+    Fixture *squatter = new Fixture(m_doc);
+    squatter->setName(QStringLiteral("Squatter"));
+    squatter->setChannels(1);
+    squatter->setAddress(90);
+    QVERIFY(m_doc->addFixture(squatter, houseId));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *moved = nullptr;
+    for (Fixture *fx : m_doc->fixtures())
+        if (fx->name() == QLatin1String("House sparks"))
+            moved = fx;
+    QVERIFY(moved != nullptr);
+    QVERIFY(moved->id() != houseId);
+    QCOMPARE(moved->hazardKeepLimitMs(), 250u);
+}
+
+void HazardArming_Test::clearingKeptProtectionsIsLoggedAndUndone()
+{
+    K *k = m_doc->outputRuleKeeper();
+    Fixture *unit = typedUnit(m_doc, QStringLiteral("Spark 1"), QStringLiteral("Spark Box"), 40);
+    unit->setHazardKeep(400, true);
+    K::UnitKeep was;
+    QVERIFY(k->clearUnitKeep(unit->id(), &was));
+    QVERIFY(!unit->hasHazardKeep());
+    QCOMPARE(was.limitMs, 400u);
+    QVERIFY(was.lso);
+    const QString log = k->hazardLog().join(QLatin1Char('\n'));
+    QVERIFY2(log.contains(QStringLiteral("Spark 1's kept protections cleared by hand")) && log.contains(QStringLiteral("LSO")),
+             qPrintable(log));
+    QVERIFY(!k->clearUnitKeep(unit->id()));                  // nothing left
+    // Undone: back, only ever tighter than what it has then.
+    unit->setHazardKeep(200, false);
+    QVERIFY(k->restoreUnitKeep(unit->id(), was));
+    QCOMPARE(unit->hazardKeepLimitMs(), 200u);
+    QVERIFY(unit->hazardKeepLso());
 }
 
 void HazardArming_Test::aRenameKeepsTheAssignment()

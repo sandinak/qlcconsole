@@ -168,6 +168,15 @@ public:
     QCheckBox *lsoField(const QString &key) const;
     QLineEdit *notesField(const QString &key) const;
 
+    /** Let go of what hazard @p fixtureId kept from a type row it left
+     *  (H3, the one pin): Design only, the show's PIN when it has one;
+     *  disarms, logs, one undo step (undoLastClear(), and the Monitor's).
+     *  False, said, when refused. */
+    bool clearKept(quint32 fixtureId);
+    bool undoLastClear();
+    /** The row's Clear Kept Protections… button (none when it keeps nothing) */
+    QToolButton *clearKeptButton(quint32 fixtureId) const { return m_clearKept.value(fixtureId, nullptr); }
+
     QListWidget *spotterList() const { return m_list; }
     QListWidget *cueList() const { return m_cues; }
     QLabel *problemLine() const { return m_problems; }
@@ -239,6 +248,8 @@ private:
     QHash<QString, QLineEdit *> m_notesFields;
     QHash<QPair<quint32, quint32>, QToolButton *> m_chips;
     QHash<quint32, QLabel *> m_needs;
+    QHash<quint32, QToolButton *> m_clearKept;
+    std::function<void()> m_lastClearUndo;
 };
 
 /** @} */

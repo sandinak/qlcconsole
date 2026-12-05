@@ -594,13 +594,19 @@ public:
         uint limitMs = 0;
         bool lso = false;
     };
+    /** Unit @p fixtureId's kept limit and LSO (Fixture::hazardKeepLimitMs(),
+     *  hazardKeepLso()). Main thread. */
     UnitKeep unitKeep(quint32 fixtureId) const;
-    /** Let unit @p fixtureId's kept limit and LSO go (the LD's word). Disarms. */
-    bool clearUnitKeep(quint32 fixtureId);
+    /** Let unit @p fixtureId's kept limit and LSO go (the LD's word), in the
+     *  show and its venue copies; disarms and logs the unit and what went.
+     *  @p was: what it had (for an undo). False: it had none. Main thread. */
+    bool clearUnitKeep(quint32 fixtureId, UnitKeep *was = nullptr);
+    /** clearUnitKeep()'s undo: @p keep put back (only ever tighter). Main thread. */
+    bool restoreUnitKeep(quint32 fixtureId, const UnitKeep &keep);
     /** @p fx's Burst limit beyond its cue's: its row's and its own kept
-     *  one, the shorter (0: none) */
+     *  one, the shorter (0: none). Main thread (its row: any). */
     uint effectiveLimitMs(const Fixture *fx) const;
-    /** @p fx needs an LSO: its row says so, or it kept it */
+    /** @p fx needs an LSO: its row says so, or it kept it. Main thread. */
     bool needsLsoFor(const Fixture *fx) const;
     /** Why the last Confirm undo was refused (cleared by reading it) */
     QString takeUndoRefusal() { const QString r = m_undoRefusal; m_undoRefusal.clear(); return r; }
@@ -611,7 +617,8 @@ public:
      *  made it (@p rowGeneration); refused, said and logged, when it was
      *  edited or removed since. Disarms. */
     bool undoConfirmedType(const QString &key, quint64 rowGeneration, QString *why = nullptr);
-    /** A venue's house fixtures switched away, as read (main thread) */
+    /** A venue's house fixtures switched away, as read. Main thread only;
+     *  the pointers are valid until the next keeper operation. */
     QList<const Fixture *> awayFixtures() const;
     /** @p fx's type row, when it has one. Any thread. */
     bool hazardTypeOf(const Fixture *fx, HazardType *out = nullptr) const;
@@ -1312,7 +1319,28 @@ private:
      *  stored copy), Burst limit and LSO wherever it would lose them.
      *  False, with @p why, when the venues file could not be written. */
     bool keepRowProtections(const Fixture *fx, const HazardType &row, Fixture::Behaviour kindBefore, bool inShow,
-                            QString *why);
+                            bool refuseOnWriteFailure, QString *why);
+    /** @p fx made only ever stricter: kind (a hazard kind; -1 none), its
+     *  kept limit the shorter, its LSO on. Whether anything changed. */
+    static bool tighten(Fixture *fx, Fixture::Behaviour kind, uint limitMs, bool lso);
+    /** Every venue's stored copy of house fixture @p id through @p edit
+     *  (true: it changed); how many, -1 when the venues file could not be
+     *  written (the copies changed in memory, written on the next save) */
+    int rewriteStoredCopies(quint32 id, const std::function<bool(Fixture *)> &edit);
+    /** Cached away readings are retired only when no operation is using
+     *  them (m_awayDepth 0): an AwayHold for each operation */
+    struct AwayHold
+    {
+        const OutputRuleKeeper *k;
+        explicit AwayHold(const OutputRuleKeeper *keeper) : k(keeper) { ++k->m_awayDepth; }
+        ~AwayHold() { if (--k->m_awayDepth == 0) k->flushAwayCache(); }
+        AwayHold(const AwayHold &) = delete;
+        AwayHold &operator=(const AwayHold &) = delete;
+    };
+    mutable int m_awayDepth = 0;
+    mutable QSet<QByteArray> m_awayStale;
+    mutable QList<std::shared_ptr<Fixture> > m_awayGrave;
+    void flushAwayCache() const;
     /** Row Confirm made, its units exempt while its undo lays the rig */
     QString m_exemptKey;
     QString m_undoRefusal;
@@ -1325,8 +1353,6 @@ private:
     QList<const Fixture *> awayFixtureCopies() const;
     /** Each row's last edit (m_typesGen then), for Confirm's undo */
     QHash<QString, quint64> m_typeRowGen;
-    /** What each unit kept of a row it left (saved with the show) */
-    QHash<quint32, UnitKeep> m_unitKeep;
     /** Units with a row (in the show and away): the row and their kind, so
      *  one that leaves it keeps its protections (pinTypeLeavers()) */
     struct Typed { HazardType row; int kind = 0; };
@@ -1336,7 +1362,7 @@ private:
     /** Every venue's stored copy of house fixture @p id set to @p kind by
      *  hand (and the venues saved); how many, -1 when the venues file could
      *  not be written (nothing changed) */
-    int pinStoredCopies(quint32 id, Fixture::Behaviour kind);
+    int pinStoredCopies(quint32 id, Fixture::Behaviour kind, uint limitMs, bool lso);
     /** setSpotterPhones(): the named spotters with a phone here now (main thread) */
     QHash<quint32, qint64> m_phonesHere;
     int m_phoneLapseMs = int(kPhoneLapseMs);

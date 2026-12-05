@@ -695,6 +695,7 @@ void CurtainDraw_Test::remapKeepsBehavesAs()
     f->setAddress(300);
     QVERIFY(doc->addFixture(f));
     f->setBehaviourSetting(Fixture::SwitchBehaviour);       // set by hand
+    f->setHazardKeep(400, true);                            // and what it kept of a hazard row (H3)
     {
         FixtureRemap remap(doc);
         QTreeWidgetItem *item = nullptr;
@@ -711,6 +712,8 @@ void CurtainDraw_Test::remapKeepsBehavesAs()
                 clone = t;
         QVERIFY(clone != nullptr);
         QCOMPARE(clone->behaviourSetting(), int(Fixture::SwitchBehaviour));
+        QCOMPARE(clone->hazardKeepLimitMs(), 400u);
+        QVERIFY(clone->hazardKeepLso());
     }
     doc->deleteFixture(f->id());
     doc->resetModified();

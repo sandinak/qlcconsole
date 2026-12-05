@@ -202,6 +202,21 @@ private slots:
     /** 4: Confirm's undo lets go of its own units only: another hazard
      *  renamed meanwhile still stays a hazard. Refused in Operate. */
     void confirmsUndoExemptsOnlyItsOwnUnits();
+    /* The fifth review of a9b634f34 (each fails there). */
+    /** 1: an away unit leaving its row keeps kind, limit and LSO in its
+     *  venue copy, said by name (no reading freed under the pin). */
+    void anAwayUnitKeepsEverythingInItsCopy();
+    /** 2: a mode change with an unwritable venues file still pins the
+     *  show's unit (its LSO), warns, and keeps the copy for the next save. */
+    void aModeChangeStillPinsWhenTheVenuesFileIsReadOnly();
+    /** 3: a stored copy is only ever tightened, never overwritten looser. */
+    void aStoredCopyIsOnlyEverTightened();
+    /** 4/5: the kept protections travel with the unit (its XML, a remap,
+     *  a venue renumbering) and die with it (a new unit at its id has none;
+     *  put back from its XML, as an undo does, it has them again). */
+    void keptProtectionsTravelWithTheUnit();
+    /** 6: clearing them logs the unit and what went, and is undone tighter. */
+    void clearingKeptProtectionsIsLoggedAndUndone();
     /** Hazard workflow H2 (board Q410): a spotter's QR secret is tied to
      *  their id (a rename keeps it, a removal or a reissue kills it), is
      *  saved, is never the Board operator's, and a show from before H2

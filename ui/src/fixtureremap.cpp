@@ -537,6 +537,8 @@ void FixtureRemap::slotCloneSourceFixture()
     tgtFix->setStageLook(srcFix->stageLook());
     // What it behaves as goes with it: a hazard stays a hazard (Q351).
     tgtFix->setBehaviourSetting(srcFix->behaviourSetting());
+    // And what it kept of a hazard type row it left (H3): its protections go with it.
+    tgtFix->setHazardKeep(srcFix->hazardKeepLimitMs(), srcFix->hazardKeepLso());
     tgtFix->setOwner(srcFix->owner());
     tgtFix->setName(srcFix->name());
 
