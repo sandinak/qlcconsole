@@ -1169,15 +1169,11 @@ void WebAccess_Test::showNetworkOnlyListensThereAndOnThisComputer()
     m_doc->inputOutputMap()->setRigNetworks(QStringList());
 }
 
-/* Re-binding in place keeps the open pages: on macOS and Linux a closed
-   listener's port binds again with its connections still open. Windows may
-   refuse that bind; the controller then restarts the server (every page
-   closed), so there only the reach itself is checked. */
-#ifdef Q_OS_WIN
-static const bool kRebindsInPlace = false;
-#else
+/* Re-binding in place keeps the open pages: a closed listener's port binds
+   again with its connections still open. Should a platform refuse that bind,
+   the controller restarts the server (every page closed) and these checks
+   say so; asserted everywhere, Windows included (its CI is the proof). */
 static const bool kRebindsInPlace = true;
-#endif
 
 /* This computer's first usable network address (not loopback, link-local,
    a VPN or a /32), with its prefix; empty when it has none. */
@@ -1522,11 +1518,14 @@ void WebAccess_Test::aPageFromAnotherNetworkIsClosedWhenTheShowNetworkComes()
         QTest::qWait(2 * int(WebAccessSpotter::PresenceMs));
         QVERIFY(k->spotterPhoneHere(sr));
     }
-    // Nothing answers on that other network now: a new page there is refused.
+    /* Nothing answers on that other network now: a new page there never connects (refused, or a
+       network error on CI's macOS runner). */
     QTcpSocket again;
+    QSignalSpy connected(&again, &QTcpSocket::connected);
     again.connectToHost(QHostAddress(address), quint16(port));
     QTRY_COMPARE(again.state(), QAbstractSocket::UnconnectedState);
-    QCOMPARE(again.error(), QAbstractSocket::ConnectionRefusedError);
+    QCOMPARE(connected.count(), 0);
+    QVERIFY(again.error() != QAbstractSocket::UnknownSocketError);
 
     dropPage(houseWifi);
     dropPage(onShow);
