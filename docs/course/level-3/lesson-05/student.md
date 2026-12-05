@@ -94,8 +94,8 @@ timeline**: its playhead is the clock. Then a cue hands the show to the
 music and another takes it back. On a cue's **Timing** tab, **Timeline**
 can **Play timeline** (from a marker, *Song 1*), **Stop timeline** (the
 a cappella, where you call the cues by hand) or **Jump to marker**
-(*Finale*). The Run tab says who has it: **Timeline: Song 1 ▸ 1:23** while
-the music runs, **Waiting for GO** when it is yours.
+(*Finale*). Under the list the Run tab says who has it: the song and the time
+while the music runs, **Waiting for GO** when it is yours.
 
 ## One GO
 

@@ -507,6 +507,8 @@ bool TimelineCues::stop(Show *show)
         show = m_show.data();
     if (show == nullptr)
         return false;
+    if (m_pendingShow == show)
+        m_pendingShow.clear();          // a count-in stopped: it never started from there
     // The Shows tab first: a count-in is stopped there too.
     if (m_player && m_player(show, -1))
         return true;
