@@ -1060,14 +1060,14 @@ QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
             return tr("That key is this computer's %1: a spotter's lamp cannot take it. Give the spotter another pad.")
                 .arg(DeskRecord::roleName(role));
     }
-    if (const Binding *dj = deskJobAt(key(universe, channel)))
-        return tr("That key is this computer's %1: a spotter's lamp cannot take it. Give the spotter another pad.")
-            .arg(targetName(dj->target));
     InputOutputMap *iom = m_doc->inputOutputMap();
     InputPatch *ip = iom == nullptr || universe == KeyboardUniverse ? nullptr : iom->inputPatch(universe);
     if (ip != nullptr && P1mScreen::isP1m(ip->profileName()) && P1mScreen::spotterPosition(channel) < 0)
         return tr("On the P1-M a spotter goes on its screen's Spotters page (the Green layer key), where the "
                   "screen writes their name and state: use Put the Spotters on This Board.");
+    if (const Binding *dj = deskJobAt(key(universe, channel)))
+        return tr("That key is this computer's %1: a spotter's lamp cannot take it. Give the spotter another pad.")
+            .arg(targetName(dj->target));
     if (statusDialect(universe, channel) == SpotterStatus::Plain)
         return tr("Spotter status needs a colour pad (the APC mini mk2, APC40 mkII or a Launchpad): this key's "
                   "light has no colours, so FIRING could not be told from READY.");
