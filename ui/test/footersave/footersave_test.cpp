@@ -37,6 +37,7 @@
 #define protected public
 #include "app.h"
 #include "programmercontroller.h"
+#include "venuecorrections.h"
 #include "testchannels.h"
 #undef protected
 #undef private
@@ -59,7 +60,6 @@
 #include "qlcchannel.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
-#include "venuecorrections.h"
 
 namespace
 {

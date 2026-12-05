@@ -4522,8 +4522,9 @@ void HazardArming_Test::undoingAClearFollowsAVenueRename()
     QCOMPARE(said.count(), 0);
 }
 
-/* House fixture @p house's copy put in venue @p venue as it is now */
-static void seedCopy(VenueCorrections *v, const QString &venue, Fixture *house)
+/* House fixture @p house's copy put in venue @p venue as it is now (a
+   member: VenueCorrections lets this test class read its venues) */
+void HazardArming_Test::seedCopy(VenueCorrections *v, const QString &venue, Fixture *house)
 {
     QByteArray xml;
     {

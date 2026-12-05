@@ -497,6 +497,7 @@ private slots:
     void aStartDuringFadeAndStopNeverFires();
 
 private:
+    static void seedCopy(class VenueCorrections *v, const QString &venue, Fixture *house);
     void setHold(quint32 cue, uint ms);
     quint32 jetSubCues();
     /** Cue @p cue sets group @p group to palette @p palette (by names) */
