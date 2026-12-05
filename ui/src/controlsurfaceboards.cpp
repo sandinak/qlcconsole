@@ -424,9 +424,7 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     connect(m_overview, &QTableWidget::currentCellChanged, this, [this](int row, int, int, int) {
         if (m_syncing || row < 0 || row >= m_list->count() || m_list->currentRow() == row)
             return;
-        m_syncing = true;
-        m_list->setCurrentRow(row);
-        m_syncing = false;
+        m_list->setCurrentRow(row);         // its handler holds the guard
     });
     m_body = new QWidget(this);
     QHBoxLayout *cols = new QHBoxLayout(m_body);
@@ -870,9 +868,10 @@ void ControlSurfaceBoards::refresh()
         QSignalBlocker block(m_list);
         m_list->setCurrentRow(pick);
         m_stack->setCurrentIndex(pick);
+        const bool was = m_syncing;
         m_syncing = true;
         m_overview->setCurrentCell(pick, OverviewBoard);
-        m_syncing = false;
+        m_syncing = was;
     }
     announce();
 }
