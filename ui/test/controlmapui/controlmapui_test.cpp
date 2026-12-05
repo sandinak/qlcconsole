@@ -87,7 +87,6 @@
 #include "programmercontroller.h"
 #include "controlmap.h"
 #include "scene.h"
-#include "mastertimer.h"
 #include "doc.h"
 
 namespace
@@ -3967,11 +3966,12 @@ void ControlMapUi_Test::padRtTakesAHitOnly()
     // edit): kept, never fired by one press -- no arm, no safety.
     cm->setBinding({ 0, 7, ControlMap::function(warm->id()), ControlMap::Toggle });
     m_doc->setMode(Doc::Operate);
+    QSignalSpy fired(cm, &ControlMap::fired);
     cm->handleInput(0, 7, 255);
     cm->handleInput(0, 7, 0);
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(!warm->isRunning());
+    QCOMPARE(fired.count(), 0);
     QVERIFY(cm->armedOn(0, 7).isEmpty());
+    QVERIFY(cm->bindingOn(0, 7) == nullptr);
     m_doc->setMode(Doc::Design);
 }
 
