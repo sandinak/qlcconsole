@@ -129,6 +129,8 @@ private:
     bool m_unreadable = false;
     /** How far the song's beats are from the grid found, ms (-1: not known) */
     double m_gridMs = -1;
+    /** Where a count-in before the music starts, ms (-1: none found) */
+    qint32 m_countInMs = -1;
 
     QDoubleSpinBox *m_bpmSpin;
     QDoubleSpinBox *m_downbeatSpin;

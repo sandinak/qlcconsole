@@ -63,6 +63,11 @@ struct TempoResult
     int beatsPerBar = 0;
     /** The audio before the first downbeat is silent (a lead-in to skip) */
     bool silentLeadIn = false;
+    /** A count-in before the music (clicks with silence between them, "1 . 3
+     *  . | 1 2 3 4"): where its first click is, ms; -1: none. Bar 1 is then
+     *  the music's first downbeat and the count-in its pickup bars (bar 0,
+     *  bar -1 ...), on the same beat grid. */
+    qint32 countInMs = -1;
 };
 Q_DECLARE_METATYPE(TempoResult)
 
@@ -102,8 +107,11 @@ Q_DECLARE_METATYPE(TempoResult)
  * 6. The first downbeat: the first beat of the steady part with an onset
  *    (within 20 ms), moved to the bar position whose beats are twice as
  *    loud only when the low band (the kick) agrees -- a snare on 2 and 4 is
- *    often louder than the kick on 1. How far the beats are from the grid
- *    (gridMs) is kept for the Song Tempo dialog.
+ *    often louder than the kick on 1. A count-in (beats whose second half is
+ *    near silence against the music's, up to four bars of them) is no part
+ *    of the song: bar 1 is the first beat after it, where the music comes
+ *    in, and the count-in counts back from it as pickup bars. How far the
+ *    beats are from the grid (gridMs) is kept for the Song Tempo dialog.
  * 7. A song too short to follow bar by bar (or with no steady part): one
  *    tempo for the whole of it, if it has one (analyseWhole()).
  *
@@ -124,12 +132,16 @@ public:
     const std::vector<float> &envelope() const { return m_onset; }
     /** The low band's (under 150 Hz: the kick, the bass) onsets so far */
     const std::vector<float> &lowEnvelope() const { return m_low; }
+    /** Each frame's level so far, dBFS */
+    const std::vector<float> &levels() const { return m_level; }
 
     /** The tempo map of an onset envelope (FramesPerSecond), counting
      *  @p beatsPerBar beats in a bar for the downbeat; @p low (the low
-     *  band's onsets, optional) tells the bar's first beat */
+     *  band's onsets, optional) tells the bar's first beat, @p level (each
+     *  frame's level, dBFS, optional) a count-in before the music */
     static TempoResult analyse(const std::vector<float> &onset, int beatsPerBar = 4,
-                               const std::vector<float> *low = nullptr);
+                               const std::vector<float> *low = nullptr,
+                               const std::vector<float> *level = nullptr);
     /** One tempo for a whole envelope: the song's tempo (findTempo()) and
      *  its confidence; steady and the downbeat as analyse() did before the
      *  map */
@@ -155,7 +167,7 @@ public:
 private:
     /** analyse() bar by bar; not steady when it can't follow the song */
     static TempoResult analyseMap(const std::vector<float> &onset, int beatsPerBar,
-                                  const std::vector<float> *low);
+                                  const std::vector<float> *low, const std::vector<float> *level);
     /** analyseWhole() at a period near @p period frames (0: findTempo()'s);
      *  @p onBeat: how many strong onsets fell on its beats */
     static TempoResult fitWhole(const std::vector<float> &onset, int beatsPerBar, double period,
