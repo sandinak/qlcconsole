@@ -1524,8 +1524,8 @@ static void fix23RunsBursts(ReviewContext &ctx, QList<ReviewFinding> &out)
     }
     for (auto it = byType.constBegin(); it != byType.constEnd(); ++it)
         out << ReviewContext::make(QStringLiteral("FIX-23"), ReviewFinding::Warning,
-            tr("%1's row makes %n unit(s) guessed as Burst run as Running: they no longer need a hold.", "",
-               int(it.value().size())).arg(names.value(it.key())),
+            trn("%1's row makes %n unit(s) guessed as Burst run as Running: they no longer need a hold.",
+                int(it.value().size())).arg(names.value(it.key())),
             fixtureKeys(it.value()), QByteArray("burstrunning"), QStringLiteral("hazards"), variantIds(it.value()));
 }
 
