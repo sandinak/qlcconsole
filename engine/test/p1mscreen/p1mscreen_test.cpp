@@ -543,6 +543,12 @@ void P1mScreen_Test::aStatusPanelIsLampOnlyAndTheWriterIsHarmless()
     QCOMPARE(int(m_stub->m_showControlSent.size()), sent);
     QVERIFY(!k->hazardHeld());
     QCOMPARE(screen.malformed(), 0);
+
+    // Ana removed from the show: her panel says gone; Bo's stays Bo's (bound by id, not place).
+    QVERIFY(k->removeSpotter(ana));
+    QTRY_COMPARE(screen.label(17), SimP1mScreen::Label(QStringLiteral("Spotter"), QStringLiteral("GONE")));
+    QCOMPARE(screen.label(18).first, QStringLiteral("Bo"));
+    QCOMPARE(screen.label(P1mScreen::SummaryPosition).second, QStringLiteral("0 of 1"));
 }
 
 QTEST_MAIN(P1mScreen_Test)
