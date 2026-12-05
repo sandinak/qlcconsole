@@ -49,6 +49,7 @@
 #include "timecodesource.h"
 #include "ltcreceiver.h"
 #include "timecodecues.h"
+#include "timelinecues.h"
 #include "audioplugincache.h"
 #include "capturemanager.h"
 #include "rgbscriptscache.h"
@@ -155,6 +156,8 @@ Doc::Doc(QObject* parent, int universes)
     m_showControl = new ShowControl(this, this);
     m_paletteOps = new PaletteOps(this);
     m_showTree = new ShowTreeController(this);
+    // Cue lists on the Show timeline, and cues that play / stop / jump it.
+    m_timelineCues = new TimelineCues(this);
     m_changeJournal = new ChangeJournal(this);
     connect(m_paletteOps, &PaletteOps::changed, m_changeJournal, &ChangeJournal::stepsChanged);
     connect(m_showTree, &ShowTreeController::changed, m_changeJournal, &ChangeJournal::stepsChanged);

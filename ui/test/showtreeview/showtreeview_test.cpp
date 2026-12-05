@@ -146,6 +146,9 @@
 #include "doc.h"
 
 #include "timecodecues.h"
+#include "cuerunner.h"
+#include "timelinecues.h"
+#include "show.h"
 #include "timecodesource.h"
 #include "showtreeview_test.h"
 #include "../common/cuetabs.h"
@@ -8970,6 +8973,195 @@ void ShowTreeView_Test::cuesAtATimecodeAreSetOnTheCueAndListPages()
     QVERIFY(learn->isEnabled());
     learn->click();
     QCOMPARE(st->cue(c[1])->timecode, 5000);
+}
+
+/* The Show timeline on the pages: the list's Timecode from (shown once it
+   follows timecode), a cue's Timeline row (Play / Stop / Jump to marker,
+   which Show, where -- one undo step each, and said on the page when it
+   can't), and Learn taking the playhead. */
+void ShowTreeView_Test::theShowTimelineIsPickedOnTheListAndCuePages()
+{
+    ShowTreeController *st = m_doc->showTree();
+    Show *show = new Show(m_doc);
+    show->setName("Main");
+    show->setConfiguredDuration(120000);
+    show->setMarker(5000, 60000, "Song 1");
+    m_doc->addFunction(show);
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    QList<quint32> c;
+    for (int i = 0; i < 2; ++i)
+        c << st->addCue(list, i - 1, QString("C%1").arg(i + 1));
+    st->clearUndo();
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1280, 700);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.tree()->expandAll();
+
+    // The list page: Timecode from only once it follows timecode.
+    QVERIFY(view.selectNode(list));
+    QComboBox *from = view.findChild<QComboBox *>("stListTimecodeFrom");
+    QVERIFY(from != nullptr);
+    QVERIFY(!from->isVisibleTo(&view));
+    view.findChild<QCheckBox *>("stListFollowTimecode")->setChecked(true);
+    QVERIFY(view.selectNode(c[0]));
+    QVERIFY(view.selectNode(list));
+    QVERIFY(from->isVisibleTo(&view));
+    QCOMPARE(from->currentIndex(), 0);
+    from->setCurrentIndex(1);
+    emit from->activated(1);
+    QCOMPARE(int(st->cueList(list)->timecodeClock), int(TimecodeClock::Timeline));
+    QVERIFY(st->undo());
+    QCOMPARE(int(st->cueList(list)->timecodeClock), int(TimecodeClock::Incoming));
+    QVERIFY(st->setListTimecodeClock(list, TimecodeClock::Timeline));
+
+    // The cue page: Play timeline from Song 1, one step; a place that isn't there said.
+    QVERIFY(view.selectNode(c[1]));
+    QComboBox *action = view.findChild<QComboBox *>("stCueTimeline");
+    QComboBox *at = view.findChild<QComboBox *>("stCueTimelineAt");
+    QLabel *note = view.findChild<QLabel *>("stCueTimelineNote");
+    QVERIFY(action != nullptr && at != nullptr && note != nullptr);
+    QVERIFY(clickCueTabOf(&view, action));
+    QVERIFY(action->isVisibleTo(&view));
+    QVERIFY(!at->isVisibleTo(&view));                   // Nothing: no place to pick
+    action->setCurrentIndex(action->findData(int(TimelineAction::Play)));
+    emit action->activated(action->currentIndex());
+    QCOMPARE(int(st->cue(c[1])->timelineAction), int(TimelineAction::Play));
+    QVERIFY(at->isVisibleTo(&view));
+    QVERIFY(at->findText("Song 1") >= 0);               // the Show's markers offered
+    at->setEditText("Song 1");
+    emit at->activated(0);
+    QCOMPARE(st->cue(c[1])->timelineAt, QString("Song 1"));
+    QVERIFY2(note->text().contains("Song 1") && note->text().contains("0:05"), qPrintable(note->text()));
+    at->setEditText("Bridge");
+    emit at->activated(0);
+    QVERIFY2(note->isVisibleTo(&view) && note->text().startsWith("Can't play"), qPrintable(note->text()));
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(c[1])->timelineAt, QString("Song 1"));
+    action->setCurrentIndex(action->findData(int(TimelineAction::Stop)));
+    emit action->activated(action->currentIndex());
+    QCOMPARE(int(st->cue(c[1])->timelineAction), int(TimelineAction::Stop));
+    QVERIFY(!at->isVisibleTo(&view));
+
+    // Learn: the timeline's playhead, only while it plays.
+    QLineEdit *tc = view.findChild<QLineEdit *>("stCueTimecode");
+    QVERIFY(clickCueTabOf(&view, tc));
+    QPushButton *learn = view.findChild<QPushButton *>("stCueTimecodeLearn");
+    QVERIFY(learn != nullptr && !learn->isEnabled());
+    m_doc->timecodeSource()->updateTimeCode(0, 99000, 30);          // incoming timecode: not this list's
+    QVERIFY(view.selectNode(c[0]));
+    QVERIFY(view.selectNode(c[1]));
+    QVERIFY(!learn->isEnabled());
+    QVERIFY(m_doc->timelineCues()->play(show, 7000));
+    for (int i = 0; i < 10; ++i)
+    {
+        m_doc->masterTimer()->timerTick();
+        QApplication::processEvents();
+    }
+    QVERIFY(m_doc->timelineCues()->playing());
+    QVERIFY(view.selectNode(c[0]));
+    QVERIFY(view.selectNode(c[1]));
+    QVERIFY(learn->isEnabled());
+    learn->click();
+    QVERIFY2(st->cue(c[1])->timecode >= 7000 && st->cue(c[1])->timecode < 8000,
+             qPrintable(QString::number(st->cue(c[1])->timecode)));
+    show->stop(FunctionParent::master());
+    m_doc->masterTimer()->timerTick();
+    QApplication::processEvents();
+}
+
+/* UX shots of the timeline hand-off (docs/features/shows.md "Cues on the
+   Show timeline"): the list page's Timecode from, a cue's Timeline row, and
+   the Run tab while the timeline plays and once it has stopped. Written to
+   run on a build without them too (the "before" shots): what isn't there
+   is left out. */
+void ShowTreeView_Test::shotsTimelineHandOff()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    QDir().mkpath(dir);
+    ShowTreeController *st = m_doc->showTree();
+    Show *show = new Show(m_doc);
+    show->setName("Dance Hysteria");
+    show->setConfiguredDuration(300000);
+    show->setMarker(5000, 120000, "Song 1");
+    show->setMarker(120000, 150000, "A cappella");
+    show->setMarker(150000, 300000, "Finale");
+    m_doc->addFunction(show);
+    const quint32 prod = st->addProduction("Dance Hysteria");
+    const quint32 list = st->addCueList(prod, "Main", ListMode::Tracking);
+    st->setCurrentProduction(prod);
+    QList<quint32> c;
+    const QStringList names { "House to half", "Preshow", "Curtain", "Song 1", "Verse", "Chorus", "A cappella",
+                              "Solo", "Finale" };
+    for (int i = 0; i < names.size(); ++i)
+        c << st->addCue(list, i - 1, names.at(i));
+    st->setListFollowTimecode(list, true);
+    st->setCueTimecode(c[4], 20000);
+    st->setCueTimecode(c[5], 60000);
+    st->setCueTimecode(c[6], 120000);
+
+    const QList<QSize> sizes = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    bool set = false;
+    for (const QSize &size : sizes)
+    {
+        const QString tag = QString("%1x%2").arg(size.width()).arg(size.height());
+        ShowTreeView view(nullptr, m_doc);
+        view.resize(size);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.tree()->expandAll();
+        QVERIFY(view.selectNode(list));
+        if (QComboBox *from = view.findChild<QComboBox *>("stListTimecodeFrom"); from != nullptr && !set)
+        {
+            from->setCurrentIndex(1);
+            emit from->activated(1);
+        }
+        QApplication::processEvents();
+        view.grab().save(QString("%1/timeline-list-page-%2.png").arg(dir, tag));
+        QVERIFY(view.selectNode(c[3]));
+        QLineEdit *tc = view.findChild<QLineEdit *>("stCueTimecode");
+        QVERIFY(clickCueTabOf(&view, tc));
+        if (QComboBox *action = view.findChild<QComboBox *>("stCueTimeline"); action != nullptr && !set)
+        {
+            action->setCurrentIndex(1);
+            emit action->activated(1);
+            if (QComboBox *at = view.findChild<QComboBox *>("stCueTimelineAt"))
+            {
+                at->setEditText("Song 1");
+                emit at->activated(0);
+            }
+        }
+        QApplication::processEvents();
+        view.grab().save(QString("%1/timeline-cue-page-%2.png").arg(dir, tag));
+        set = true;
+    }
+    // The Run tab: stopped (waiting for GO), then with the timeline playing.
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    auto shoot = [&](const QString &name) {
+        for (const QSize &size : sizes)
+        {
+            runner.resize(size);
+            runner.refresh();
+            QTest::qWait(30);
+            runner.grab().save(QString("%1/%2-%3x%4.png").arg(dir, name).arg(size.width()).arg(size.height()));
+        }
+    };
+    shoot("timeline-runtab-waiting");
+    show->start(m_doc->masterTimer(), FunctionParent::master(), 8000);
+    for (int i = 0; i < 60; ++i)
+    {
+        m_doc->masterTimer()->timerTick();
+        QApplication::processEvents();
+    }
+    shoot("timeline-runtab-playing");
+    show->stop(FunctionParent::master());
+    m_doc->masterTimer()->timerTick();
+    QApplication::processEvents();
 }
 
 void ShowTreeView_Test::needsWorkInTheTree()

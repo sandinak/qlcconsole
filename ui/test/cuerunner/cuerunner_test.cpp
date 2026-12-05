@@ -60,6 +60,9 @@
 #include "qlcinputsource.h"
 #include "vccuerunner.h"
 #include "cuerunner.h"
+#include "timelinecues.h"
+#include "functionparent.h"
+#include "show.h"
 #include "groupmasterstrip.h"
 #include "groupmasters.h"
 #include "scene.h"
@@ -1570,6 +1573,56 @@ void CueRunner_Test::theNextCueAtATimecodeAndItsCountdown()
     m_doc->timecodeSource()->updateTimeCode(0, 11000, 30);   // passed: nothing left
     runner.refresh();
     QVERIFY(next->isHidden());
+}
+
+/* A list on the Show timeline: under it, where the timeline is and the
+   next timed cue while it plays; "Waiting for GO" once it stops. A cue that
+   acts on the timeline says so in its row. */
+void CueRunner_Test::theTimelineHandOffIsSaidUnderTheList()
+{
+    show();
+    Show *tl = new Show(m_doc);
+    tl->setName("Dance Hysteria");
+    tl->setConfiguredDuration(120000);
+    tl->setMarker(0, 60000, "Song 1");
+    m_doc->addFunction(tl);
+    CueRunner runner(m_doc, CueRunner::Full);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 lid = ShowTree::invalidId();
+    QVERIFY(runner.chaser() != nullptr);
+    st->productionOfChaser(runner.chaser()->id(), &lid);
+    QVERIFY(st->cueList(lid) != nullptr && st->cueList(lid)->cues.size() >= 3);
+    QLabel *next = runner.findChild<QLabel *>("crTimecodeNext");
+    QVERIFY(next != nullptr);
+    QVERIFY(st->setListFollowTimecode(lid, true));
+    QVERIFY(st->setListTimecodeClock(lid, ShowTree::TimecodeClock::Timeline));
+    QVERIFY(st->setCueTimecode(st->cueList(lid)->cues[2].id, 10000));
+    QVERIFY(st->setCueTimelineAction(st->cueList(lid)->cues[0].id, ShowTree::TimelineAction::Play,
+                                     ShowTree::invalidId(), "Song 1"));
+    runner.refresh();
+    QVERIFY(!next->isHidden());
+    QCOMPARE(next->text(), QString("Waiting for GO — the timeline is stopped"));
+    // The cue's row says what it does to the timeline.
+    QTreeWidget *tree = runner.findChild<QTreeWidget *>();
+    QVERIFY(tree != nullptr);
+    bool said = false;
+    for (QTreeWidgetItemIterator it(tree); *it; ++it)
+        for (int col = 0; col < tree->columnCount(); ++col)
+            said = said || (*it)->text(col).contains("plays the timeline from Song 1");
+    QVERIFY(said);
+
+    QVERIFY(m_doc->timelineCues()->play(tl, 4000));
+    settle(5);
+    QCoreApplication::processEvents();
+    QVERIFY(m_doc->timelineCues()->playing());
+    runner.refresh();
+    QVERIFY2(next->text().startsWith("Timeline: Song 1 ▸ 0:04") && next->text().contains("in 6 s"),
+             qPrintable(next->text()));
+    tl->stop(FunctionParent::master());
+    settle(2);
+    QCoreApplication::processEvents();
+    runner.refresh();
+    QCOMPARE(next->text(), QString("Waiting for GO — the timeline is stopped"));
 }
 
 void CueRunner_Test::spaceIsGoInTheRunTab()

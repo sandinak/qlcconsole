@@ -85,6 +85,9 @@
 #undef private
 
 #include "showbuilder.h"
+#include "timelinecues.h"
+#include "functionparent.h"
+#include "show.h"
 
 #include "../common/resource_paths.h"
 
@@ -1375,6 +1378,44 @@ void HotPath_Test::aSpreadWorksOutWhereItsHeadsStandOnce()
         }
         QCOMPARE(inst.placesWorkedOut(), first + 1);
     }
+    delete doc;
+}
+
+/* The Show timeline's playhead reaches the Show Tree (TimelineCues) only
+   while a cue list follows it: a show playing with none -- every show
+   before this feature -- connects nothing per tick. */
+void HotPath_Test::aShowWithNoTimelineListIsNotFedPerTick()
+{
+    Doc *doc = new Doc(this);
+    Show *show = new Show(doc);
+    show->setConfiguredDuration(600000);
+    doc->addFunction(show);
+    ShowTreeController *st = doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L");
+    st->setCueTimecode(st->addCue(list, -1, "C"), 300000);
+    st->setListFollowTimecode(list, true);              // the incoming timecode
+    TimelineCues *tl = doc->timelineCues();
+    QVERIFY(tl != nullptr);
+    auto frames = [doc]() {
+        for (int k = 0; k < 50; ++k)
+        {
+            doc->masterTimer()->timerTick();
+            QCoreApplication::processEvents();
+        }
+    };
+    show->start(doc->masterTimer(), FunctionParent::master(), 0);
+    frames();
+    QVERIFY(show->isRunning());
+    QVERIFY(!tl->feeding());
+    QVERIFY(st->setListTimecodeClock(list, ShowTree::TimecodeClock::Timeline));
+    QVERIFY(tl->feeding());                             // joined part-way
+    frames();
+    QVERIFY(st->setListFollowTimecode(list, false));
+    QVERIFY(!tl->feeding());
+    frames();
+    QVERIFY(!tl->feeding());
+    show->stop(FunctionParent::master());
+    frames();
     delete doc;
 }
 

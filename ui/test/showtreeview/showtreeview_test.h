@@ -204,6 +204,8 @@ private slots:
      *  at three sizes (the visual check). */
     void libraryFormationBlockingShots();
     void cuesAtATimecodeAreSetOnTheCueAndListPages();
+    void theShowTimelineIsPickedOnTheListAndCuePages();
+    void shotsTimelineHandOff();
     /** A picture of a real show with cues skipped: QLC_SKIPCUE_SHOW (a
      *  .qlcc, read only) and QLC_SKIPCUE_SHOT (a .png). */
     void pictureOfSkippedCues();

@@ -50,6 +50,7 @@
 #include "showtreecontroller.h"
 #include "timecodesource.h"
 #include "timecodecues.h"
+#include "timelinecues.h"
 #include "chaserrunner.h"
 #include "focuscallsdialog.h"
 #include "venuecorrections.h"
@@ -2078,6 +2079,13 @@ void CueRunner::rebuildTree()
                 timing << tr("follow %1").arg(seconds(c.hold));
             if (list->followTimecode && c.timecode >= 0 && !c.skip)
                 timing << tr("at %1").arg(TimecodeCues::format(c.timecode, tcFps));
+            if (c.timelineAction != TimelineAction::None && m_doc->timelineCues() != nullptr)
+            {
+                QString what = m_doc->timelineCues()->describe(c);
+                if (!what.isEmpty())
+                    what[0] = what.at(0).toLower();
+                timing << what;
+            }
             QTreeWidgetItem *item = sectionItem != nullptr ? new QTreeWidgetItem(sectionItem)
                                                            : new QTreeWidgetItem(m_tree);
             row(item, p, -1, st->cueNumber(*list, i), c.name, timing.join(QStringLiteral(" · ")), c.note);
@@ -2194,7 +2202,11 @@ void CueRunner::updateStates()
         QString nextText;
         QString tcCue;
         qint32 tcMs = 0;
-        if (ch != nullptr && src != nullptr && m_doc->timecodeCues()->next(ch->id(), &tcCue, &tcMs))
+        /* A list on the Show timeline: the hand-off -- the timeline's place
+           and its next timed cue while it plays, else waiting for GO. */
+        if (ch != nullptr && m_doc->timelineCues() != nullptr && m_doc->timelineCues()->follows(ch->id()))
+            nextText = m_doc->timelineCues()->handOffText(ch->id());
+        else if (ch != nullptr && src != nullptr && m_doc->timecodeCues()->next(ch->id(), &tcCue, &tcMs))
         {
             const int fps = src->fps();
             const qint64 left = qint64(tcMs) - qint64(src->positionMs());

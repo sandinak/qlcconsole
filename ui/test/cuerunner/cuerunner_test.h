@@ -82,6 +82,7 @@ private slots:
     void theBoxNamesTheOpenedShowsProduction();
     void liveDesignAndTimecode();
     void theNextCueAtATimecodeAndItsCountdown();
+    void theTimelineHandOffIsSaidUnderTheList();
     void spaceIsGoInTheRunTab();
     void theVcWidgetSavesLoadsAndCopies();
     void swapWidgetOnAPage();

@@ -77,6 +77,7 @@ private slots:
     void thePowerEstimateOfABigRigAddsUp();
     void theCapHoldsEveryParOfABigRig();
     void aGoInABigShowTreeMakesAndDeletesNothing();
+    void aShowWithNoTimelineListIsNotFedPerTick();
     void timecodeFramesWithAnchorsAllocateNothing();
 
     /* CPU time per operation (report only) */

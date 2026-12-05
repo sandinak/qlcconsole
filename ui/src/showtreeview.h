@@ -1678,6 +1678,24 @@ private:
     QLineEdit *m_sectionStart = nullptr;
     QPushButton *m_sectionStartLearn = nullptr;
     QCheckBox *m_sectionFollow = nullptr;
+    /** The Show timeline (docs/features/shows.md "Cues on the Show
+     *  timeline"): where a list that follows timecode takes it from, and
+     *  what a cue does to the timeline (Play / Stop / Jump to marker). */
+    void buildTimelineRows();
+    void updateListTimelineRows(const ShowTree::CueList &list);
+    void updateCueTimelineRows(const ShowTree::Cue &cue);
+    void fillCueTimelinePlaces();
+    void applyCueTimeline();
+    /** What Learn stamps for list @a listId now: the incoming timecode, or
+     *  the Show timeline's playhead; false: none now. */
+    bool learnPosition(quint32 listId, qint32 *ms) const;
+    QComboBox *m_listTcClock = nullptr;
+    QWidget *m_cueTlRow = nullptr;
+    QComboBox *m_cueTlAction = nullptr;
+    QComboBox *m_cueTlShow = nullptr;
+    QComboBox *m_cueTlAt = nullptr;
+    QWidget *m_cueTlWhere = nullptr;
+    QLabel *m_cueTlNote = nullptr;
     quint32 m_learnList = 0xFFFFFFFF;
     int m_learnSection = -1;
     int m_learnCount = 0;

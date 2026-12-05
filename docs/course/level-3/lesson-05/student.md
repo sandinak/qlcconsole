@@ -86,6 +86,17 @@ number and every cue in the song follows. When the music comes from a Logic
 session, its markers can set the starts (**Import Logic Markers…** on the
 list's page), or you tap **Learn section starts** as each section plays.
 
+## When the console plays the music
+
+The clock does not have to come from outside. When the songs sit on this
+console's own **Show** timeline, set the list's **Timecode from** to **Show
+timeline**: its playhead is the clock. Then a cue hands the show to the
+music and another takes it back. On a cue's **Timing** tab, **Timeline**
+can **Play timeline** (from a marker, *Song 1*), **Stop timeline** (the
+a cappella, where you call the cues by hand) or **Jump to marker**
+(*Finale*). Under the list the Run tab says who has it: the song and the time
+while the music runs, **Waiting for GO** when it is yours.
+
 ## One GO
 
 Whichever way a GO arrives, it is the same GO: the key, the Run tab's

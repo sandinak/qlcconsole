@@ -251,6 +251,7 @@ add_library(${module_name} SHARED
     showfunction.cpp showfunction.h
     timecodesource.cpp timecodesource.h
     timecodecues.cpp timecodecues.h
+    timelinecues.cpp timelinecues.h
     timecodeanchors.cpp timecodeanchors.h
     midimarkers.cpp midimarkers.h
     ltcdecoder.cpp ltcdecoder.h
