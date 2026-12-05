@@ -1414,6 +1414,11 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   card) makes another, and once applied the old one pairs nobody and a
   phone paired by it is let go. The token is only in the QR, never in
   words on the page, the tooltip or the sheet.
+- **A copy is another show.** **File ▸ Save As…** to another file asks
+  to give the copy new QR codes (Yes by default). They are taken once the
+  copy is written: a save that fails lets no phone go, and the original
+  keeps its cards. A show opened whose QRs had to be made again (missing
+  from its file) opens as changed: save it before printing the cards.
 - **Pairing is no PIN.** The first hold, arm or kill on a paired phone
   still asks for the PIN. A paired phone is that spotter's alone: it
   cannot pick another name, and with phones on **no** phone picks by name

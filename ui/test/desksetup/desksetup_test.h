@@ -80,6 +80,10 @@ private slots:
      *  applied; Print All makes one sheet; a new QR is pending until
      *  applied; the PIN cannot be taken off while phones are on. */
     void thePhonePathIsOneTick();
+    /** Show Settings' OK is all or nothing: a spotter plan the keeper
+     *  refuses (here, one edited before another change) leaves the PIN set
+     *  in the same window unapplied -- a PIN change lets every phone go. */
+    void aRefusedSpotterPlanLeavesThePinAsItWas();
 
 private:
     void send(quint32 universe, quint32 channel, uchar value);

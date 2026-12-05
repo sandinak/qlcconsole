@@ -1119,6 +1119,63 @@ void DeskSetup_Test::thePhonePathIsOneTick()
     QVERIFY(page->qrLabel()->pixmap().isNull());
 }
 
+void DeskSetup_Test::aRefusedSpotterPlanLeavesThePinAsItWas()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        ShowSettingsDialog::lastRefusal().clear();
+    });
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    QVERIFY(k->addSpotter(QStringLiteral("SL pyro")) != OutputRuleKeeper::kNoSpotter);
+    QVERIFY(!m_doc->operateSettings()->hasPin());
+
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    HazardSettingsPage *page = dlg.hazardsPage();
+    // Phones ticked: a PIN set here and then, applied with the rest.
+    ShowSettingsDialog::testAnswers() << QStringLiteral("4321") << QStringLiteral("4321");
+    page->phonesCheck()->click();
+    QVERIFY(page->phones());
+    QVERIFY(dlg.pinWillBeSet());
+    QVERIFY(page->addSpotter(QStringLiteral("SR pyro")));
+    // Meanwhile the show's spotters change elsewhere: this window's plan is stale and refused.
+    QVERIFY(k->addSpotter(QStringLiteral("FOH pyro")) != OutputRuleKeeper::kNoSpotter);
+    QPushButton *apply = dlg.findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
+    QVERIFY(apply != nullptr);
+    ShowSettingsDialog::lastRefusal().clear();
+    apply->click();
+    QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("changed since")),
+             qPrintable(ShowSettingsDialog::lastRefusal()));
+    // Nothing applied: no PIN (none was let in for a plan that never was), no phones, no SR pyro.
+    QVERIFY(!m_doc->operateSettings()->hasPin());
+    QVERIFY(!k->spotterPhones());
+    QVERIFY(k->spotterId(QStringLiteral("SR pyro")) == OutputRuleKeeper::kNoSpotter);
+
+    // A PIN already set and changed in the window: the old one stays on a refusal.
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
+    const QString before = m_doc->operateSettings()->pinHash();
+    ShowSettingsDialog dlg2(m_doc, nullptr, ShowSettingsDialog::Hazards);
+    dlg2.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg2));
+    QPushButton *setPin = dlg2.findChild<QPushButton *>(QStringLiteral("showSettingsSetPin"));
+    QVERIFY(setPin != nullptr);
+    ShowSettingsDialog::testAnswers() << QStringLiteral("2468") << QStringLiteral("1357") << QStringLiteral("1357");
+    setPin->click();
+    QVERIFY(dlg2.hazardsPage()->addSpotter(QStringLiteral("SR pyro")));
+    QVERIFY(k->addSpotter(QStringLiteral("Deck pyro")) != OutputRuleKeeper::kNoSpotter);
+    QPushButton *apply2 = dlg2.findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
+    QVERIFY(apply2 != nullptr);
+    ShowSettingsDialog::lastRefusal().clear();
+    apply2->click();
+    QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("changed since")),
+             qPrintable(ShowSettingsDialog::lastRefusal()));
+    QCOMPARE(m_doc->operateSettings()->pinHash(), before);
+    m_doc->operateSettings()->setPin(QString());
+}
+
 void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
 {
     ShowSettingsDialog::setTestMode(true);

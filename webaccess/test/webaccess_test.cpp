@@ -3048,7 +3048,9 @@ void WebAccess_Test::aCopyOfTheShowAndANewQrLetGoOfHoldAndArm()
     heard.clear();
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|pair|%1|%2|%3").arg(oldShow).arg(lso).arg(oldToken));
     QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|pairack|bad")));
-    // Nor does a card with this show's id and a token another show had for the id.
+    // Nor does a card with this show's id and a token another show had for the id (heard
+    // afresh: the refusal above must not answer for this one).
+    heard.clear();
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|pair|%1|%2|%3").arg(k->spotterShowId()).arg(lso).arg(oldToken));
     QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|pairack|bad")));
     dropPage(ws);

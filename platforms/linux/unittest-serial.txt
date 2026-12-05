@@ -105,3 +105,8 @@ ui/test/surfacemap
 # cue's limit (0.3 s to 2.5 s) is cut, and one under it is not; under load
 # the short side's margin (about a second) is not to be counted on.
 engine/test/hazardarming
+
+# aBigShowFiltersFast types a search into a Show Tree of 500 cues and holds
+# the slowest filter pass to 100 ms on the wall clock (QElapsedTimer): next
+# to other legs' tests a pass can be late. The whole dir runs alone.
+ui/test/showtreesearch

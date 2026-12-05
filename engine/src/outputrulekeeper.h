@@ -530,6 +530,10 @@ public:
      *  kMaxSpotters named spotters where there were fewer (a show loaded
      *  with more can always be brought down). Main thread. */
     bool setSpotterPlan(const SpotterPlan &plan, QString *why = nullptr);
+    /** Why setSpotterPlan() would refuse @p plan (empty: it would not),
+     *  were the show's PIN set (@p withPin) or not. Show Settings asks
+     *  before it changes the PIN, so its OK is all or nothing. */
+    QString spotterPlanProblem(const SpotterPlan &plan, bool withPin) const;
     /** A token is exactly 32 lowercase hex digits */
     static bool validToken(const QString &token);
     /** The show's id (SpotterPlan::showId); empty before any spotter */
@@ -545,9 +549,24 @@ public:
      *  keeps its own. begin/end must pair. */
     void beginCopySave();
     void endCopySave();
+    /** Save As, once the copy is written: the show open here becomes the
+     *  copy, so it takes the show id and tokens the copy was written with
+     *  (between beginCopySave() and endCopySave()) and every phone paired
+     *  is let go. Never before the write succeeded: a failed one keeps the
+     *  show and its phones as they were. False (said) when refused. */
+    bool adoptCopyIdentity(QString *why = nullptr);
     /** A spotter's QR was replaced and the show has not been saved since:
      *  an earlier save, a backup or an autosave brings the old card back */
     bool qrRotationUnsaved() const { return m_rotationUnsaved && m_doc->isModified(); }
+    /** Opened with spotters on phones and the show id or a spotter's token
+     *  missing or not valid in the file: one was made at the open, and the
+     *  cards printed from it die at the next open unless it is saved. */
+    bool identityMadeAtLoad() const { return m_identityMadeAtLoad; }
+    /** What identityMadeAtLoad() owes, said: the show modified (Save is
+     *  offered, closing asks) and the QR unsaved (qrRotationUnsaved()).
+     *  On Doc::loaded, and again by the app once it has marked the opened
+     *  show unmodified. Nothing when nothing was made. */
+    void noteIdentityMadeAtLoad();
     /** The shortest token a spotter has (a token is 32 hex digits) */
     static constexpr int kMinTokenLength = 16;
     /** A fresh secret for a spotter's QR: 128 random bits, hex */
@@ -1171,6 +1190,7 @@ private:
     int m_phoneLapseMs = int(kPhoneLapseMs);
     class QTimer *m_phoneLapse = nullptr;
     bool m_rotationUnsaved = false;
+    bool m_identityMadeAtLoad = false;
     QString m_copyShowId;
     QHash<quint32, QString> m_copyTokens;
     /** Named spotter id -> its hold (1..kMaxSpotters), kept while they are

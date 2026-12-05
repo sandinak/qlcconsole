@@ -38,6 +38,7 @@
   #include <windows.h>
 #else
   #include <unistd.h>
+  #include <sys/stat.h>
 #endif
 
 #include "controlmap.h"
@@ -4857,6 +4858,31 @@ QFile::FileError App::slotFileSave()
     return error;
 }
 
+/* Whether @p a and @p b are the one file on disk: by the path the disk
+   resolves (a folder's case on a case-insensitive volume, a symlink), and
+   by the path as written for one not on disk yet. */
+static bool sameShowFile(const QString &a, const QString &b)
+{
+    if (a.isEmpty() || b.isEmpty())
+        return false;
+    const QString ca = QFileInfo(a).canonicalFilePath(), cb = QFileInfo(b).canonicalFilePath();
+    if (!ca.isEmpty() && !cb.isEmpty())
+    {
+        if (ca == cb)
+            return true;
+#if !defined(WIN32) && !defined(Q_OS_WIN)
+        // The one file whatever its names: the volume's own answer.
+        struct stat sa, sb;
+        if (::stat(QFile::encodeName(ca).constData(), &sa) == 0
+            && ::stat(QFile::encodeName(cb).constData(), &sb) == 0)
+            return sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino;
+#endif
+        return false;
+    }
+    // One there and one not: two files. Neither there: the same path or not.
+    return ca.isEmpty() && cb.isEmpty() && QFileInfo(a).absoluteFilePath() == QFileInfo(b).absoluteFilePath();
+}
+
 QFile::FileError App::slotFileSaveAs()
 {
     QString fn;
@@ -4913,21 +4939,31 @@ QFile::FileError App::slotFileSaveAs()
 
     /* A copy of a show with spotters on phones: the original's printed
        cards must not pair in it (safety review S2). Yes by default; the
-       show open here becomes the copy, so it is its own tokens that change. */
+       show open here becomes the copy, so it is its own tokens that change
+       -- written into the copy, and taken here only once it is written: a
+       failed write lets no phone go, and a later Save never puts the new
+       tokens into the original. The same file by another spelling (a
+       folder's case, a symlink) is no copy. */
+    OutputRuleKeeper *renewKeeper = nullptr;
     if (OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
-        keeper != nullptr && keeper->spotterPhones()
-        && QFileInfo(fn).absoluteFilePath() != QFileInfo(fileName()).absoluteFilePath())
+        keeper != nullptr && keeper->spotterPhones() && !sameShowFile(fn, fileName()))
     {
         const QMessageBox::StandardButton renew = QMessageBox::question(
             this, tr("Save Workspace As"),
             tr("This show has spotters on phones. Give this copy new QR codes? Every phone is let go and "
-               "every hazard disarmed now, the original's printed cards stop working in this copy, and the "
-               "cards must be printed again from it."),
+               "every hazard disarmed once it is saved, the original's printed cards stop working in this "
+               "copy, and the cards must be printed again from it."),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-        QString why;
-        if (renew == QMessageBox::Yes && !keeper->renewSpotterIdentity(&why))
+        /* Refused (checked as the renewal itself is), it is said and the
+           copy keeps the show's own, as before. */
+        const QString why = keeper->spotterPlanProblem(keeper->spotterPlan(),
+                                                       m_doc->operateSettings() != nullptr
+                                                           && m_doc->operateSettings()->hasPin());
+        if (renew == QMessageBox::Yes && !why.isEmpty())
             QMessageBox::warning(this, tr("Save Workspace As"),
                                  tr("The QR codes were not renewed: %1").arg(why));
+        else if (renew == QMessageBox::Yes)
+            renewKeeper = keeper;
     }
 
     /* Set the workspace path before saving the new XML. In this way local files
@@ -4935,7 +4971,21 @@ QFile::FileError App::slotFileSaveAs()
     m_doc->setWorkspacePath(QFileInfo(fn).absolutePath());
 
     /* Save the document and set workspace name */
+    if (renewKeeper != nullptr)
+        renewKeeper->beginCopySave();
     QFile::FileError error = saveXML(fn);
+    if (renewKeeper != nullptr)
+    {
+        /* Written: this window is the copy now, with the copy's id and
+           tokens -- as the file has them, so it is not modified. */
+        QString why;
+        if (error == QFile::NoError && renewKeeper->adoptCopyIdentity(&why))
+            m_doc->resetModified();
+        else if (error == QFile::NoError)
+            QMessageBox::warning(this, tr("Save Workspace As"),
+                                 tr("The QR codes were not renewed: %1").arg(why));
+        renewKeeper->endCopySave();
+    }
 
     if (handleFileError(error, fn))
     {
@@ -7221,6 +7271,11 @@ void App::settleOpenedShow()
     m_doc->resetModified();
     if (m_doc->showTree()->webEditsRebuilt())
         m_doc->setModified();
+    /* Spotters on phones and a show id or token made at the open (none, or
+       not valid, in the file): owed to the file, or the cards printed now
+       die at the next open -- a change, so Save is offered and close asks. */
+    if (OutputRuleKeeper *keeper = m_doc->outputRuleKeeper())
+        keeper->noteIdentityMadeAtLoad();
 }
 
 bool App::noticeDifferingDefinitions()
