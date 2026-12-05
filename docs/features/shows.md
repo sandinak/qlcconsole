@@ -116,8 +116,10 @@ into a **⋯** button at the end of the transport, one step at a time: first
 the **Time division** and tempo, then **Click** and **Snap**, last the
 cycle's **A** and **B**. They are the same controls, in the menu the ⋯
 opens. The position, **To Start**, **Play / Stop**, **Cycle** and the
-**Count-in** stay on the bar at any width, and the transport is never put
-on a row of its own.
+**Count-in** stay on the bar from 1280 pixels wide up; in a window narrower
+than that Cycle and the count-in go into the ⋯ too, leaving the position,
+**To Start** and **Play / Stop**. The transport is never put on a row of its
+own.
 
 **Following timecode** (the toolbar says **● FOLLOWING MTC**) the timecode
 drives the show, so the transport is greyed out, each control's tip saying
