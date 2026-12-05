@@ -468,27 +468,59 @@ void ConsoleJobs_Test::aShowOpenedWithAVcButtonOnF6KeepsIt()
     QVERIFY(!m_doc->inputOutputMap()->isStaticControl(0, kBlackout));
     delete btn;
 
-    // Seeded before the show (the app's start): checked once the show is ready.
-    QSettings().remove(DeskRecord::settingsGroup());
-    QVERIFY(desk->setJobs(QList<D::Job>()));
-    desk->forgetJobsSeeded(desk->identityOfUniverse(0));
-    desk->seedDefaults();
+    desk->setTakenProvider(nullptr);
+}
+
+/* Fourth review 1: a P1-M seeded before any show was ready (the app's
+   start). The first show hears F6 (a VC button): F6 is off for that show,
+   named, and stays this computer's -- the next show, where F6 is free, has
+   it live again. */
+void ConsoleJobs_Test::aBoardSeededBeforeTheFirstShowIsOffWhereTheShowHearsTheKey()
+{
+    ConsoleJobsOffer::installTakenProvider(m_doc);
+    D *desk = m_doc->deskRecord();
+    patchP1m();                                         // before any show was ready
     QCOMPARE(desk->jobs().size(), 8);
-    QVERIFY(desk->isDeskJobControl(0, kBlackout));
     emit m_doc->loading();
     emit m_doc->loaded();
-    VCButton *btn2 = new VCButton(VirtualConsole::instance()->contents(), m_doc);
-    btn2->setCaption(QStringLiteral("House"));
-    btn2->setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, kBlackout)));
+    VCButton *btn = new VCButton(VirtualConsole::instance()->contents(), m_doc);
+    btn->setCaption(QStringLiteral("House"));
+    btn->setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, kBlackout)));
     QTRY_VERIFY(!desk->isDeskJobControl(0, kBlackout));
-    QCOMPARE(desk->jobs().size(), 7);
+    QCOMPARE(desk->jobs().size(), 8);                   // kept: this computer's
     QVERIFY(!m_doc->inputOutputMap()->isStaticControl(0, kBlackout));
     bool named = false;
     for (const SurfaceBoardLog::Entry &e : m_doc->surfaceSetup()->boardLog()->entries(0))
-        named = named || (e.text.contains(QStringLiteral("not given Blackout")) && e.text.contains(QStringLiteral("House")));
+        named = named || (e.text.contains(QStringLiteral("off in this show")) && e.text.contains(QStringLiteral("House")));
     QVERIFY(named);
+    delete btn;
+    // The next show has F6 free: live again.
+    emit m_doc->loading();
+    emit m_doc->loaded();
+    QTRY_VERIFY(desk->isDeskJobControl(0, kBlackout));
     desk->setTakenProvider(nullptr);
-    delete btn2;
+}
+
+/* Fourth review 1: a key seeded while show A was open is never deleted by
+   opening show B (Q309: this computer's key wins there). */
+void ConsoleJobs_Test::aKeySeededDuringAShowIsNeverDeletedByTheNext()
+{
+    ConsoleJobsOffer::installTakenProvider(m_doc);
+    D *desk = m_doc->deskRecord();
+    emit m_doc->loading();
+    emit m_doc->loaded();                               // show A, ready
+    QTest::qWait(10);
+    patchP1m();
+    QCOMPARE(desk->jobs().size(), 8);
+    emit m_doc->loading();                              // show B: a VC button on F6
+    emit m_doc->loaded();
+    VCButton *btn = new VCButton(VirtualConsole::instance()->contents(), m_doc);
+    btn->setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, kBlackout)));
+    QTest::qWait(50);
+    QCOMPARE(desk->jobs().size(), 8);
+    QVERIFY(desk->isDeskJobControl(0, kBlackout));
+    desk->setTakenProvider(nullptr);
+    delete btn;
 }
 
 /* Re-review 4: the Boards page lists a board with no drawing, and its Use

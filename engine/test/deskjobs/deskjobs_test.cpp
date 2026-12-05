@@ -665,6 +665,7 @@ void DeskJobs_Test::aSecondTurnOffIsSaidAgain()
 void DeskJobs_Test::editLiveInOperateNeverTurnsAConsoleKeyOff()
 {
     patchMk2();
+    QVERIFY(m_doc->inputOutputMap()->setOutputPatch(3, m_stub->name(), QString(), 3, true));
     D *desk = m_doc->deskRecord();
     InputOutputMap *iom = m_doc->inputOutputMap();
     SurfacePages *pages = m_doc->controlMap()->surfacePages();
@@ -679,13 +680,84 @@ void DeskJobs_Test::editLiveInOperateNeverTurnsAConsoleKeyOff()
     QTest::qWait(50);
     QVERIFY2(desk->isDeskJobControl(3, kNext), "Edit Live turned this computer's key off mid-show");
     QVERIFY(iom->isStaticControl(3, kNext));
+    const int pageBefore = pages->page(3);
     send(3, kNext, 127);
     send(3, kNext, 0);
     QVERIFY(iom->outputInhibited());
+    QCOMPARE(pages->page(3), pageBefore);       // the key was Blind's, not a page step
     QCOMPARE(boardLogLines(m_doc, 3, QStringLiteral("page key now")), 0);
+    // Another page key still pages (Page ◀, 234), and paging never relights Blind's key (fourth review 2).
+    uchar lampBefore = 0;
+    const bool hadLamp = iom->lastFeedback(3, kNext, &lampBefore);
+    QVERIFY2(hadLamp, "Blind's key was never lit (no feedback line?)");
+    send(3, 234, 127);
+    send(3, 234, 0);
+    QVERIFY2(pages->page(3) != pageBefore, "Page ◀ no longer pages with Edit Live on");
+    uchar lampAfter = 0;
+    QCOMPARE(iom->lastFeedback(3, kNext, &lampAfter), hadLamp);
+    QCOMPARE(int(lampAfter), int(lampBefore));
     pages->setLive(false);
     QTest::qWait(50);
     QVERIFY(desk->isDeskJobControl(3, kNext));
+}
+
+/* Fourth review 4: a page's control that also speaks on another channel
+   (the APC40 mkII's knobs, "also") leaves that channel to a console job
+   there, as its own. */
+void DeskJobs_Test::aPagesAlsoChannelLeavesAConsoleJob()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    m_stub->m_lineNames << "unused" << "APC40 mkII";
+    QLCInputProfile *p = QLCInputProfile::loader(QString(INTERNAL_PROFILEDIR) + "Akai-APC40-mkII.qxi");
+    QVERIFY(p != nullptr);
+    if (!iom->addProfile(p))
+        delete p;
+    QVERIFY(iom->setInputPatch(3, m_stub->name(), QString(), 4));
+    QVERIFY(iom->setInputProfile(3, QStringLiteral("Akai APC40 mkII")));
+    QCoreApplication::processEvents();
+    SurfacePages *pages = m_doc->controlMap()->surfacePages();
+    const PageSet set = pages->pageSet(3);
+    QVERIFY(set.isValid());
+    const SurfaceLayout lay = SurfaceLayout::forProfile(QStringLiteral("Akai APC40 mkII"));
+    D *desk = m_doc->deskRecord();
+    quint32 also = 0xFFFFFFFF;
+    for (quint32 ch : set.controlsOn(pages->page(3)))
+    {
+        const int i = lay.indexOf(ch);
+        if (i < 0)
+            continue;
+        for (quint32 a : lay.controls().at(i).also)
+            if (also == 0xFFFFFFFF && desk->jobRefusal(3, a, QStringLiteral("effectSize")).isEmpty())
+                also = a;
+    }
+    if (also == 0xFFFFFFFF)
+        QSKIP("no page control with an \"also\" channel a fader job may take");
+    QVERIFY(iom->isPageControl(3, also));
+    QString why;
+    QVERIFY2(desk->setJob(3, also, QStringLiteral("effectSize"), &why), qPrintable(why));
+    QVERIFY(desk->isDeskJobControl(3, also));
+    QVERIFY2(!iom->isPageControl(3, also), "the page still has the \"also\" channel of a console job");
+}
+
+/* Fourth review 3: at the app's start no console key is live until the
+   first show is ready (or the app says there is none to load). */
+void DeskJobs_Test::noConsoleKeyIsLiveUntilTheFirstShowIsReady()
+{
+    cleanup();
+    DeskRecord::setHoldAtStart(true);
+    init();
+    DeskRecord::setHoldAtStart(false);
+    patchBoards();
+    D *desk = m_doc->deskRecord();
+    QCOMPARE(desk->jobs().size(), 8);           // seeded ...
+    QVERIFY(!desk->isDeskJobControl(0, kBlackout));     // ... but held
+    press(0, kBlackout);
+    QVERIFY(!m_doc->inputOutputMap()->blackout());
+    desk->showReady();                          // the app: no show to load
+    QVERIFY(desk->isDeskJobControl(0, kBlackout));
+    press(0, kBlackout);
+    QVERIFY(m_doc->inputOutputMap()->blackout());
+    press(0, kBlackout);
 }
 
 /* Re-review 6: Use Its Desk Roles… says which board a role left. */

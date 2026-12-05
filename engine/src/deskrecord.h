@@ -296,6 +296,13 @@ public:
     /** The whole table, as it was (an Undo). False while locked. */
     bool setJobs(const QList<Job> &jobs);
 
+    /** The show is loaded, its Virtual Console too (a turn after
+     *  Doc::loaded), or the app has started with none to load: the console
+     *  keys go live; the waiting boards' are given; a key seeded before any
+     *  show was ready that this show's listener has is left off for this
+     *  show and named (the job stays this computer's). */
+    void showReady();
+
     /** Q433 B: the open show's console jobs on a board's controls
      *  (ControlMap::showConsoleJobs()) moved to this computer, each on the
      *  same control of the same board: this computer's copy first, then
@@ -326,6 +333,11 @@ public:
      *  alone): only the Control Map's triggers are known. */
     using TakenProvider = std::function<QHash<quint32, QString>(quint32 universe, const QList<quint32> &channels)>;
     void setTakenProvider(const TakenProvider &provider) { m_takenProvider = provider; }
+    /** The app starting (App::startup()): every DeskRecord made from now on
+     *  keeps its console keys off until the first show is ready, or the app
+     *  says there is none to load (showReady()): a press while the splash
+     *  turns the event loop never fires a key of a show not open yet. */
+    static void setHoldAtStart(bool hold);
     /** Seed @p identity's console jobs again from its type (the board's
      *  set-up done by hand), as seedDefaults() does the first time. */
     void forgetJobsSeeded(const QString &identity);
@@ -856,12 +868,18 @@ private:
     TakenProvider m_takenProvider;
     /** A show loads: a board's console keys wait for it all (showReady()). */
     bool m_holdJobSeeding = false;
-    /** Jobs seeded this session, not yet checked against a show that was ready. */
+    /** Jobs seeded before any show was ready (the app's start), to check
+     *  against the first one that is. */
     QList<Job> m_justSeeded;
-    /** The show is loaded, the Virtual Console too (a turn after Doc::loaded):
-     *  the waiting boards' console keys given, and the just-seeded ones a
-     *  show's listener has given back to the show, named. */
-    void showReady();
+    /** A show has been ready since the app started (showReady()). */
+    bool m_showWasReady = false;
+    /** The app's start: no console job is live until the first show is
+     *  ready, or the app says there is none to load (holdAtStart()). */
+    bool m_holdLive = false;
+    /** identity|channel -> the show's listener: a job seeded before the show
+     *  was ready, left off for this show (it comes back in one where the
+     *  key is free). Forgotten with the show. */
+    QHash<QString, QString> m_showTaken;
 
     // Patch It
     quint32 m_patchedUniverse = 0xFFFFFFFF;

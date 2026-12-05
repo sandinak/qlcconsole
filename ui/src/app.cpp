@@ -546,7 +546,12 @@ void App::startup(const QString &cliWorkspaceFile)
         m_startupWindow->show();
     }
 
+    /* This computer's console keys stay off while the app starts (the splash
+       turns the event loop): live once the show is ready, or now if there is
+       none to load (below). */
+    DeskRecord::setHoldAtStart(true);
     init();
+    DeskRecord::setHoldAtStart(false);
 
     if (m_startupWindow != NULL)
     {
@@ -581,6 +586,9 @@ void App::startup(const QString &cliWorkspaceFile)
 
     delete m_startupWindow;
     m_startupWindow = NULL;
+    // No show to load (or it loaded: its own Doc::loaded did this already): the console keys go live.
+    if (m_doc != NULL && m_doc->deskRecord() != nullptr)
+        QTimer::singleShot(0, m_doc->deskRecord(), &DeskRecord::showReady);
 
     slotModeDesign();
     slotDocModified(m_doc->isModified());     // a recovered autosave is unsaved

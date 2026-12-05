@@ -557,8 +557,10 @@ Master are. A show's own things stay the show's.
   encoder bank, the show's Grand Master input -- is left to it, and the
   board's Board Log names it. A show being opened is read whole first (its
   Virtual Console too) before its boards are given their keys; a board given
-  its keys before the show opened (the app's start) gives back any the show
-  turns out to use, named the same way. A key cleared afterwards stays cleared. A new show is given no console job (board Q434); its group
+  its keys before the first show opened (the app's start) leaves off, for
+  that show only, any key the show turns out to use, named the same way; the
+  key stays this computer's and works in a show where it is free. No console
+  key acts while the app starts, until the show is open. A key cleared afterwards stays cleared. A new show is given no console job (board Q434); its group
   strips are still the show's.
 - **Each board its own.** Two boards may each have a Blackout key; giving a
   job to a key moves that job from another key of the same board.

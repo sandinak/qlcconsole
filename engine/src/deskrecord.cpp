@@ -86,6 +86,13 @@ const QLatin1String kSeededJobs("seededJobs");
 const QLatin1String kNeverOffer("neverOfferMove");
 /* The .qlcdesk version this build writes: 2 adds the console jobs. */
 const int kDeskFileVersion = 2;
+/* App::startup(): DeskRecords made from now on hold their console keys. */
+bool s_holdAtStart = false;
+}
+
+void DeskRecord::setHoldAtStart(bool hold)
+{
+    s_holdAtStart = hold;
 }
 
 DeskRecord::DeskRecord(Doc *doc, QObject *parent)
@@ -99,6 +106,7 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
         m_lastState[r] = NotSet;
         m_lastPassthrough[r] = false;
     }
+    m_holdLive = s_holdAtStart;
     m_elapsed.start();
     m_learnTimer = new QTimer(this);
     m_learnTimer->setSingleShot(true);
@@ -195,6 +203,7 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
                then its Virtual Console, which the app loads after Doc::loaded):
                they are given, and checked, once it is ready (showReady()). */
             m_holdJobSeeding = true;
+            m_showTaken.clear();        // the show's listeners are the next show's now
             rearmGrandMaster();
         });
         // A load: another patch, and the Grand Master waits to pick up.
@@ -217,7 +226,14 @@ DeskRecord::DeskRecord(Doc *doc, QObject *parent)
            another one (it would clear that show's input, or remove its
            last universe). */
         connect(m_doc, &Doc::cleared, this, &DeskRecord::forgetPatchUndo);
-        connect(m_doc, &Doc::cleared, this, [this]() { m_moveUndo = MoveUndo(); });
+        connect(m_doc, &Doc::cleared, this, [this]() {
+            m_moveUndo = MoveUndo();
+            if (!m_showTaken.isEmpty())
+            {
+                m_showTaken.clear();
+                rebind();
+            }
+        });
         /* A learn open while the operator goes to Operate (or back) would
            take the next control touched: it ends with the mode. */
         connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode mode) {
@@ -766,7 +782,8 @@ void DeskRecord::rebind()
        with a Shift: such a job is kept and said, never fired. */
     const QHash<quint64, QString> wasJobs = m_liveJobs;
     m_liveJobs.clear();
-    if (iom != nullptr && !m_jobs.isEmpty())
+    // The app's start: none live until a show is ready (showReady()).
+    if (iom != nullptr && !m_jobs.isEmpty() && !m_holdLive)
     {
         QHash<QString, quint32> uniOf;
         for (quint32 u = 0; u < iom->universesCount(); ++u)
@@ -3429,7 +3446,8 @@ bool DeskRecord::seedJobsFor(quint32 universe, const QString &identity, const QL
         j.control = name;
         j.job = key;
         m_jobs << j;
-        m_justSeeded << j;
+        if (!m_showWasReady)
+            m_justSeeded << j;      // checked against the first show that is ready
         given << tr("%1 %2").arg(name, jobName(key));
         any = true;
     }
@@ -3602,6 +3620,10 @@ QString DeskRecord::jobProblemHere(quint32 universe, quint32 channel, const Cont
     if (m_doc != nullptr && m_doc->mode() == Doc::Design && cm != nullptr && cm->surfacePages() != nullptr
         && cm->surfacePages()->isActive(universe) && !cm->surfacePages()->keyJob(universe, channel).isEmpty())
         return tr("%1: this key is a page key now (%2)").arg(name, cm->surfacePages()->keyJob(universe, channel));
+    // Seeded before this show was ready, and a listener of this show's has the key: off for this show.
+    const auto taken = m_showTaken.constFind(identityOfUniverse(universe) + QLatin1Char('|') + QString::number(channel));
+    if (taken != m_showTaken.constEnd())
+        return tr("%1: the show's %2 listens to it").arg(name, taken.value());
     // The show's own Grand Master input (the Virtual Console's): it never goes deaf.
     InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
     if (iom != nullptr && iom->isShowGrandMasterInput(universe, channel))
@@ -3743,21 +3765,21 @@ DeskRecord::JobState DeskRecord::jobState(const Job &job) const
 void DeskRecord::showReady()
 {
     m_holdJobSeeding = false;
+    m_holdLive = false;
+    m_showWasReady = true;
     bool changedAny = seedFor(kInvalid, false);
-    /* A board seeded before this show was there (the app's start, a patch
-       read first): its keys checked against the show now, as at a first
-       set-up -- a key the show hears is given back to it and named. */
+    /* A board seeded before any show was ready (the app's start, a patch read
+       first): its keys checked against this show now, as at a first set-up.
+       A key this show hears is left off for this show and named; the job
+       stays this computer's and comes back in a show where the key is free. */
     InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
     ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
     SurfaceBoardLog *log = m_doc != nullptr && m_doc->surfaceSetup() != nullptr ? m_doc->surfaceSetup()->boardLog() : nullptr;
     const QList<Job> seeded = m_justSeeded;
     m_justSeeded.clear();
-    if (iom == nullptr)
-        return;
     for (const Job &j : seeded)
     {
-        const int at = m_jobs.indexOf(j);
-        if (at < 0)
+        if (iom == nullptr || m_jobs.indexOf(j) < 0)
             continue;       // changed or cleared since: a person's now
         quint32 u = kInvalid;
         for (quint32 x = 0; x < iom->universesCount() && u == kInvalid; ++x)
@@ -3776,15 +3798,14 @@ void DeskRecord::showReady()
             who = m_takenProvider(u, QList<quint32>() << j.channel).value(j.channel);
         if (who.isEmpty())
             continue;
-        m_jobs.removeAt(at);
+        m_showTaken.insert(j.identity + QLatin1Char('|') + QString::number(j.channel), who);
         changedAny = true;
         if (log != nullptr)
-            log->note(u, tr("%1 not given %2: the show's %3 listens to it").arg(j.control, jobName(j.job), who));
+            log->note(u, tr("%1's %2 is off in this show: the show's %3 listens to it")
+                             .arg(j.control, jobName(j.job), who));
     }
+    // Live now (the hold over), or off where this show has the key.
+    rebind();
     if (changedAny)
-    {
-        save();
-        rebind();
         emit changed();
-    }
 }

@@ -347,7 +347,8 @@ void SurfacePages::applyStatic()
             const int i = it->layout.indexOf(ch);
             if (i >= 0)
                 for (quint32 a : it->layout.controls().at(i).also)
-                    controls.insert(keyOf(it.key(), a));
+                    if (m_doc->deskRecord() == nullptr || !m_doc->deskRecord()->isDeskJobControl(it.key(), a))
+                        controls.insert(keyOf(it.key(), a));
         }
     }
     iom->setPageControls(controls);
@@ -360,6 +361,14 @@ void SurfacePages::sendLamps(quint32 universe)
     // The PMJ's page keys are its overlay's to light.
     if (b == nullptr || iom == nullptr || m_overlaid.contains(b->profile))
         return;
+    /* A key this computer's console job has live is that job's light (the
+       Control Map's): the page never lights it nor darkens it (Surfaces S3). */
+    DeskRecord *desk = m_doc->deskRecord();
+    auto send = [&](quint32 k, uchar v) {
+        if (k == kNone || (desk != nullptr && desk->isDeskJobControl(universe, k)))
+            return;
+        iom->sendFeedBack(universe, k, v, QVariant());
+    };
     /* One owner per light: in Design the page has its keys' lights (the
        Control Map leaves a page control alone); out of Design they go
        dark and the show's own lights come back. */
@@ -369,14 +378,9 @@ void SurfacePages::sendLamps(quint32 universe)
             return;
         b->lampsOurs = false;
         for (const PageSet::Page &p : b->set.pages())
-            if (p.key != kNone)
-                iom->sendFeedBack(universe, p.key, 0, QVariant());
+            send(p.key, 0);
         for (quint32 k : { b->set.nextKey(), b->set.previousKey() })
-            if (k != kNone)
-                iom->sendFeedBack(universe, k, 0, QVariant());
-        for (quint32 k : { b->set.previousKey(), b->set.nextKey() })
-            if (k != kNone)
-                iom->sendFeedBack(universe, k, 0, QVariant());
+            send(k, 0);
         if (ControlMap *cm = m_doc->controlMap())
             cm->resendFeedback();
         return;
@@ -384,18 +388,11 @@ void SurfacePages::sendLamps(quint32 universe)
     b->lampsOurs = true;
     const quint32 on = b->page >= 0 && b->page < b->set.pages().size() ? b->set.pages().at(b->page).key : kNone;
     for (const PageSet::Page &p : b->set.pages())
-        if (p.key != kNone)
-            iom->sendFeedBack(universe, p.key, p.key == on ? 255 : 0, QVariant());
-    // Page ◀ ▶ (the APC mini's Left and Right): lit while there is a page to go to.
-    const bool several = b->set.pages().size() > 1;
-    for (quint32 k : { b->set.nextKey(), b->set.previousKey() })
-        if (k != kNone)
-            iom->sendFeedBack(universe, k, several ? 255 : 0, QVariant());
-    // Page ◀ and ▶ are lit while there is a page that way (the pages go round).
+        send(p.key, p.key == on ? 255 : 0);
+    // Page ◀ and ▶ (the APC mini's Left and Right) are lit while there is a page that way (the pages go round).
     const uchar step = b->set.pages().size() > 1 ? 255 : 0;
     for (quint32 k : { b->set.previousKey(), b->set.nextKey() })
-        if (k != kNone)
-            iom->sendFeedBack(universe, k, step, QVariant());
+        send(k, step);
 }
 
 /*****************************************************************************

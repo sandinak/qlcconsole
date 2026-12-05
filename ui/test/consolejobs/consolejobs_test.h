@@ -55,6 +55,8 @@ private slots:
     void moveLeavesAKeyAVirtualConsoleWidgetHears();
     void aBoardsSetUpLeavesAKeyAVirtualConsoleWidgetHears();
     void aShowOpenedWithAVcButtonOnF6KeepsIt();
+    void aBoardSeededBeforeTheFirstShowIsOffWhereTheShowHearsTheKey();
+    void aKeySeededDuringAShowIsNeverDeletedByTheNext();
     void useItsDeskRolesIsOffInOperate();
     void shots();
 
