@@ -1675,7 +1675,8 @@ The same two parts hold elsewhere:
   the Library: **Edit Function** (in the tab's own editor), **Used By ▸**,
   **Move to Folder ▸**, **Duplicate**, **Rename…** and **Delete…**, under
   the tab's own **New ▸**, **New Folder**, **Palettes…**, **Select All**
-  and **Show the Show Tree's Own Functions**.
+  and **Show the Show Tree's Own Functions**. A function the Show Tree
+  made is edited there, so its menu here only opens it and lists its uses.
 - **A line's Spread, Grouping or Cross ⋯** on a layer's page (and the
   cue's **Line ⋯**) is all that row's own: its values, **Clear (inherit)**
   and **Save as Formation…**. The **Formation** row is a look row: **Set

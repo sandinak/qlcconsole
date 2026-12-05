@@ -1323,6 +1323,12 @@ void FunctionManager::fillContextMenu(QMenu *menu)
     {
         ContextMenus::FunctionPlace place;
         place.parent = this;
+        // Made by the Show Tree (D13): edited there. Its menu opens it (the
+        // editor says why it is locked) and lists its uses; no rename,
+        // filing, copy or delete here.
+        foreach (quint32 fid, fids)
+            if (m_doc->showTree() != NULL && m_doc->showTree()->isGenerated(fid))
+                place.editable = false;
         // Edited here, in this tab's own editor pane, as a click does.
         place.opensHere = true;
         place.open = [this](quint32 id) {
