@@ -442,7 +442,7 @@ private:
     QLabel  *m_strobeValue;
 
     // Effect page
-    int m_pageEffect;
+    int m_pageEffect = -1;
     class EffectBrowser *m_effectBrowser = nullptr;   ///< the picker over m_effectScriptCombo
     /** The picker's own window: the browser lives there, out of the way of
      *  the settings once an effect is picked ("taking up too much space when
