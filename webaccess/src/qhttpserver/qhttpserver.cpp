@@ -160,8 +160,8 @@ bool QHttpServer::relisten(const QList<QHostAddress> &addresses, quint16 port)
 int QHttpServer::dropConnectionsNotOn(const QList<QHostAddress> &addresses)
 {
     QList<CustomTcpServer *> servers;
-    if (CustomTcpServer *main = qobject_cast<CustomTcpServer *>(m_tcpServer))
-        servers << main;
+    if (CustomTcpServer *first = qobject_cast<CustomTcpServer *>(m_tcpServer))
+        servers << first;
     for (QTcpServer *s : std::as_const(m_alsoServers))
         if (CustomTcpServer *c = qobject_cast<CustomTcpServer *>(s))
             servers << c;
