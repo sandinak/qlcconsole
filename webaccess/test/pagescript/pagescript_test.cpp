@@ -27,6 +27,7 @@
 #include "webaccessgamepad.h"
 #include "webaccessrun.h"
 #include "webaccessspotter.h"
+#include "webaccesscrew.h"
 #include "gamepadrole.h"
 
 #include "chaser.h"
@@ -249,6 +250,46 @@ void PageScript_Test::bothPagesLoadAndSayHello()
     focusState(activeFocus(QJsonObject{ { "active", false } }));
     QVERIFY(shown(QStringLiteral("off")));
     QVERIFY(!shown(QStringLiteral("main")));
+}
+
+void PageScript_Test::theCrewPageStandsByForItsCue()
+{
+    loadPage(WebAccessCrew::html(), 1);
+    js(QStringLiteral("__open()"));
+    QCOMPARE(sent().value(0), QStringLiteral("QLC+CREW|hello"));
+    // Paired, the PIN not given: the PIN box, nothing else.
+    hear(QStringLiteral("CREW|state|") + jsonText(QJsonObject{ { "known", true }, { "pin", true }, { "beat", 250 } }));
+    QCOMPARE(js(QStringLiteral("document.getElementById('lock').className")).toString(), QStringLiteral("show"));
+    QVERIFY(!shown(QStringLiteral("main")));
+    // Unlocked, on standby for cue 2.
+    const QJsonObject standby{ { "known", true }, { "pin", false }, { "beat", 250 }, { "mode", "LIVE" },
+                               { "station", "House" }, { "call", "STANDBY" }, { "text", "House to half" },
+                               { "cue", QJsonObject{ { "id", 7 }, { "num", "2" }, { "name", "Verse" } } },
+                               { "acked", false },
+                               { "upcoming", QJsonArray{ QJsonObject{ { "num", "3" }, { "name", "Chorus" },
+                                                                      { "standby", "House to full" } } } } };
+    hear(QStringLiteral("CREW|state|") + jsonText(standby));
+    QVERIFY(shown(QStringLiteral("main")));
+    QCOMPARE(js(QStringLiteral("document.getElementById('lock').className")).toString(), QString());
+    QCOMPARE(text(QStringLiteral("who")), QStringLiteral("House"));
+    QCOMPARE(text(QStringLiteral("word")), QStringLiteral("STANDBY"));
+    QCOMPARE(text(QStringLiteral("text")), QStringLiteral("House to half"));
+    QCOMPARE(text(QStringLiteral("cue")), QStringLiteral("cue 2 Verse"));
+    QVERIFY(text(QStringLiteral("up")).contains(QStringLiteral("House to full")));
+    QVERIFY(enabled(QStringLiteral("ack")));
+    QCOMPARE(text(QStringLiteral("ack")), QStringLiteral("Standing by"));
+    sent();
+    QVERIFY(click(QStringLiteral("ack")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+CREW|ack|7") });
+    QJsonObject stood = standby;
+    stood["acked"] = true;
+    hear(QStringLiteral("CREW|state|") + jsonText(stood));
+    QVERIFY(!enabled(QStringLiteral("ack")));
+    QCOMPARE(text(QStringLiteral("ack")), QStringLiteral("STANDING BY ✓"));
+    // Nothing heard for two seconds: NO LINK, and the button cannot be pressed.
+    js(QStringLiteral("__advance(2000)"));
+    QCOMPARE(js(QStringLiteral("document.getElementById('nolink').className")).toString(), QStringLiteral("show"));
+    QVERIFY(!enabled(QStringLiteral("ack")));
 }
 
 void PageScript_Test::theyReconnectAndGiveThePinAgain()

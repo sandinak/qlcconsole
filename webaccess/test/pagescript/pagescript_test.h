@@ -45,6 +45,10 @@ private slots:
     /* Both pages */
     void bothPagesLoadAndSayHello();
     void theyReconnectAndGiveThePinAgain();
+    /** Crew calls: the /crew page shows only the PIN box while locked,
+     *  STANDBY with its words, and its Standing by sends the ack for that
+     *  cue; stood by, the button says so; no word for a while is NO LINK. */
+    void theCrewPageStandsByForItsCue();
 
     /* The Run page */
     void runButtonsSendTheirWords();
