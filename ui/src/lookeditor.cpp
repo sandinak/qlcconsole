@@ -77,6 +77,7 @@
 #include "gradientdirectionwidget.h"
 #include "matriximage.h"
 #include "virtualconsole/vcxypadarea.h"
+#include <QTabWidget>
 #include "capabilitybar.h"
 #include "qlcpalette.h"
 
@@ -3434,6 +3435,9 @@ void LookEditor::refreshEffectParams()
     rebuildEffectDynWidget();
 }
 
+/* The effect panel's tab (0 Shape, 1 Timing), kept for the session. */
+static int s_effectTab = 0;
+
 void LookEditor::rebuildEffectDynWidget()
 {
     updateEffectHeader();
@@ -3507,6 +3511,7 @@ void LookEditor::rebuildEffectDynWidget()
     m_learnRangeStatus = nullptr;
 
     QVBoxLayout *dv = new QVBoxLayout(m_effectDynWidget);
+    QVBoxLayout *outerLayout = dv;          // dv moves onto each tab's page below
     dv->setContentsMargins(8, 8, 8, 8);     // room inside the tint
     dv->setSpacing(6);
     {
@@ -3638,6 +3643,32 @@ void LookEditor::rebuildEffectDynWidget()
         if (m_effectDetails != nullptr && m_effectDetails->isVisible())
             showEffectDetails();                  // follow a new pick
     }
+
+    /* Two tabs: Shape (what it looks like: colours, the script's own
+       settings, spread) and Timing (how it runs: speed, Runs, At the end,
+       Length), so Runs is not found by scrolling on a small screen. The
+       tab kept is this session's, not the show's. */
+    QTabWidget *effectTabs = new QTabWidget(m_effectDynWidget);
+    effectTabs->setObjectName(QStringLiteral("effectTabs"));
+    effectTabs->setDocumentMode(true);
+    QWidget *shapePage = new QWidget(effectTabs);
+    shapePage->setObjectName(QStringLiteral("effectShapePage"));
+    QWidget *timingPage = new QWidget(effectTabs);
+    timingPage->setObjectName(QStringLiteral("effectTimingPage"));
+    QVBoxLayout *shapeLayout = new QVBoxLayout(shapePage);
+    shapeLayout->setContentsMargins(0, 6, 0, 0);
+    shapeLayout->setSpacing(6);
+    QVBoxLayout *timingLayout = new QVBoxLayout(timingPage);
+    timingLayout->setContentsMargins(0, 6, 0, 0);
+    timingLayout->setSpacing(6);
+    effectTabs->addTab(shapePage, tr("Shape"));
+    effectTabs->addTab(timingPage, tr("Timing"));
+    effectTabs->setTabToolTip(0, tr("What it looks like: colours, the effect's own settings, spread."));
+    effectTabs->setTabToolTip(1, tr("How it runs: speed, Runs (Loop, Once, N times), At the end, Length."));
+    outerLayout->addWidget(effectTabs);
+    effectTabs->setCurrentIndex(qBound(0, s_effectTab, 1));
+    connect(effectTabs, &QTabWidget::currentChanged, this, [](int i) { s_effectTab = i; });
+    dv = shapeLayout;
 
     // --- Palette bindings ---
     const QList<EffectScript::PaletteDef> &paldefs = tmpScript.paletteDefs();
@@ -4440,6 +4471,8 @@ void LookEditor::rebuildEffectDynWidget()
         }
     }
 
+    dv = timingLayout;
+
     // --- Speed master (per look) ---
     // What the effect's time runs on (docs/design/SPEED_SPREAD_DESIGN.md, S2): the look's
     // choice (which a chase step, chase or collection may hand down), its own
@@ -4691,6 +4724,8 @@ void LookEditor::rebuildEffectDynWidget()
         dv->addWidget(row);
     }
 
+    dv = shapeLayout;
+
     // --- Input bindings ---
     // Hide manual bindings when the script subscribes to the system "joystick"
     // data channel — the programmer controller auto-routes the HID/profile axes.
@@ -4758,7 +4793,8 @@ void LookEditor::rebuildEffectDynWidget()
         dv->addLayout(iform);
     }
 
-    dv->addStretch(1);
+    shapeLayout->addStretch(1);
+    timingLayout->addStretch(1);
 
     m_effectDynWidget->setFocusPolicy(Qt::ClickFocus);
     m_effectDynWidget->setFocus(Qt::OtherFocusReason);

@@ -132,10 +132,14 @@ what.
 
 ### How many times it runs
 
-Any effect can run in a loop, once, or a set number of times. Set it under
-the effect's settings, in the look editor or the designer. It is also in
-the ⋯ menu of an effect's row in the Show Tree, and on the right-click in
-Build ▸ Effects (**Runs ▸**):
+Any effect can run in a loop, once, or a set number of times. In the Look
+Editor an effect's settings are two tabs, **Shape** (what it looks like:
+colours, its own settings, spread) and **Timing** (how it runs: Speed,
+Runs, At the end, Length), so Runs is one click away, never down a
+scroll. The tab you pick is kept while the program runs. In the Show Tree,
+the effect's **Runs** row is a button: click it to choose Loop, Once or N
+times. It is also in the ⋯ menu of an effect's row, and on the right-click
+in Build ▸ Effects (**Runs ▸**):
 
 - **Runs: Loop | Once | N times.** Loop plays for as long as the look
   does. Once and N times play that many runs, then stop.

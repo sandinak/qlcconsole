@@ -94,6 +94,8 @@ private slots:
     /** Runs: Loop | Once | N times, At the end: Hold | Release, Length --
      *  on every effect, kept on the look. */
     void anyEffectRunsOnceOrNTimes();
+    void effectPanelHasShapeAndTimingTabs();
+    void runsIsInViewOnTimingAtSmallSizes();
     void aWledOverDmxSaysHoldCannotFreezeIt();
     void anEffectSettingTakesATypedValue();
     void aLengthShowsAndTakesTheChosenUnit();

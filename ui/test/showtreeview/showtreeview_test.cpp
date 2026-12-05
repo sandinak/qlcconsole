@@ -1564,6 +1564,57 @@ void ShowTreeView_Test::anEffectRowSaysOneOffAndHowItRuns()
     QCOMPARE(m_doc->palette(pid)->effectParamValues().value("__runs"), 0.0);
 }
 
+/* The Runs info row of an effect is clickable: it offers Loop / Once / N
+   times, and choosing Once sets it (one undo step). */
+void ShowTreeView_Test::theRunsRowOffersLoopOnceNTimes()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    Target t;
+    t.groups << towers->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    const quint32 pid = st->createInlinePalette(QLCPalette::Effect, QVariantList(), "Confetti · One Towers");
+    QVERIFY(pid != QLCPalette::invalidId());
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(900, 700);
+    view.show();
+    QVERIFY(view.dropPalettes(c1, l1, { pid }));
+    const QString key = st->keyForPalette(pid);
+    QVERIFY(view.selectNode(l1, c1));
+    QLabel *row = view.findChild<QLabel *>(QStringLiteral("stRow:%1/runs").arg(key));
+    QVERIFY(row != nullptr);
+    QVERIFY2(row->toolTip().contains("click"), qPrintable(row->toolTip()));
+    QVERIFY(!m_doc->palette(pid)->effectParamValues().contains("__runs"));
+
+    QStringList offered;
+    QTimer driver;
+    driver.setInterval(20);
+    bool done = false;
+    connect(&driver, &QTimer::timeout, this, [&]() {
+        QMenu *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (menu == nullptr)
+            return;
+        driver.stop();
+        for (const char *n : { "effectRunsLoop", "effectRunsOnce", "effectRunsTimes" })
+            if (QAction *a = menu->findChild<QAction *>(n))
+                offered << n;
+        QAction *once = menu->findChild<QAction *>("effectRunsOnce");
+        menu->close();
+        if (once != nullptr)
+            once->trigger();
+        done = true;
+    });
+    driver.start();
+    QTest::mouseClick(row, Qt::LeftButton);
+    QTRY_VERIFY(done);
+    QVERIFY2(offered.contains("effectRunsLoop") && offered.contains("effectRunsOnce"), qPrintable(offered.join(",")));
+    QCOMPARE(m_doc->palette(pid)->effectParamValues().value("__runs"), 1.0);
+    view.slotUndo();                                    // one step
+    QVERIFY(!m_doc->palette(pid)->effectParamValues().contains("__runs"));
+}
+
 /* Reordering and numbering (docs/features/show-tree.md): a list's order is
    its numbers' order. */
 void ShowTreeView_Test::cuesReorderAndRenumber()

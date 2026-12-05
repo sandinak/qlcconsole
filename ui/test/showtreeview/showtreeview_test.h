@@ -274,6 +274,7 @@ private slots:
     void aLayerRowIsDraggableAndAClickOnlySelects();
     void layersIntoAHitLoseTheirRelease();
     void effectRunsIsAnUndoStep();
+    void theRunsRowOffersLoopOnceNTimes();
     void releaseTakesAFunctionLayer();
     void theHitPageFadeBoxesSetTheHitsFades();
     void listsProductionsAndReusableCuesDuplicateCopyAndPaste();

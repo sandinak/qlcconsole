@@ -81,7 +81,7 @@ Which lights move, and which stay still?
 
 An effect comes in with its cue, so a sudden sparkle never jumps out of a slow build: over the cue's fade in it grows from nothing to its full movement, and over the fade out of the cue that ends it, it dies away. To change that, use **⋯ → Fade In / Out** on the effect's row.
 
-The sparkle runs as long as the cue plays (**Runs: Loop** in the Look Editor). Once and N times stop it after that many runs. A wave such as Breathe runs whole breaths: on **Once** it rises, falls and stops on its floor, and its **Length** is that one breath.
+The sparkle runs as long as the cue plays (**Runs: Loop**, on the **Timing** tab in the Look Editor). Once and N times stop it after that many runs. A wave such as Breathe runs whole breaths: on **Once** it rises, falls and stops on its floor, and its **Length** is that one breath.
 
 **Stuck?** The search finds nothing: clear the box first. Nothing twinkles
 in the designer: **Try on** has no lights picked. No *Its own colour*: use
