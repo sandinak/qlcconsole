@@ -24,6 +24,7 @@
 #include <QString>
 #include <QList>
 #include "qlcengine_export.h"
+#include "showtreemodel.h"
 
 class Doc;
 class TimecodeSource;
@@ -50,6 +51,14 @@ class TimecodeSource;
  *  - a cue with no time, or skipped, is left to GO by hand. A GO by hand
  *    between timecode cues changes nothing here: the next cue still
  *    fires at its time, and it goes to the cue by number.
+ *
+ * Two of these: one for the incoming timecode (TimecodeSource; the lists
+ * whose CueList::timecodeClock is Incoming) and one for the Show timeline
+ * (TimelineCues feeds it the playhead, on the main thread; the lists set
+ * to Timeline), with the same rules. The timeline's first position after
+ * a start fires a cue within the tick before it too: the runner reports a
+ * tick after where it started, and a cue on the marker it started from
+ * must still go.
  */
 class QLC_ENGINE_EXPORT TimecodeCues final : public QObject
 {
@@ -60,6 +69,26 @@ public:
     static const int kJitterMs = 250;
 
     TimecodeCues(Doc *doc, TimecodeSource *source);
+    /** The Show timeline's: fed with feed() (TimelineCues). */
+    explicit TimecodeCues(Doc *doc);
+
+    /** The clock its lists follow. */
+    ShowTree::TimecodeClock clock() const { return m_source != nullptr ? ShowTree::TimecodeClock::Incoming
+                                                                       : ShowTree::TimecodeClock::Timeline; }
+    /** The timeline's: a position of the playhead (ms). */
+    void feed(quint32 ms) { slotTime(ms); }
+    /** The timeline's: it stopped, or another started -- the next
+     *  position is a first one again. */
+    void rejoin() { m_last = -1; }
+    /** The timeline's: it starts at @a ms -- a cue there goes with the
+     *  first position reported after it. */
+    void joinFrom(quint32 ms) { m_last = qint64(ms) - 1; }
+    /** The timeline's: the stamp of the Show playing (Show only): the
+     *  GOs it takes are the show as far as that Show is. */
+    void setTimelineStamp(quint32 stamp) { m_timelineStamp = stamp; }
+    /** The time its lists are at: the incoming timecode's, or the last
+     *  position fed (-1: none yet). */
+    qint64 position() const;
 
     /** "hh:mm:ss:ff" at @a fps (30 when unknown). */
     static QString format(qint32 ms, int fps);
@@ -96,8 +125,9 @@ private:
     void rebuild() const;
 
     Doc *m_doc;
-    TimecodeSource *m_source;
+    TimecodeSource *m_source = nullptr;
     qint64 m_last = -1;     //!< the position before; -1: none yet
+    quint32 m_timelineStamp = 0;
     mutable bool m_dirty = true;
     mutable QList<Entry> m_entries;
     mutable bool m_any = false;

@@ -262,6 +262,7 @@ private:
     NetworkTopology *m_networkTopology;
     TimecodeSource *m_timecodeSource;
     class TimecodeCues *m_timecodeCues = nullptr;
+    class TimelineCues *m_timelineCues = nullptr;
 
     /*********************************************************************
      * Main operating mode
@@ -1313,6 +1314,9 @@ public:
     TimecodeSource *timecodeSource();
     /** Cues at a timecode: alive once timecodeSource() has been made. */
     class TimecodeCues *timecodeCues() { timecodeSource(); return m_timecodeCues; }
+    /** Cue lists on the Show timeline, and cues that play, stop or jump
+     *  it (TimelineCues). */
+    class TimelineCues *timelineCues() const { return m_timelineCues; }
 
     /*********************************************************************
      * Load & Save

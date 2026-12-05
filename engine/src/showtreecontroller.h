@@ -691,6 +691,17 @@ public:
      *  Switched on in Operate -- or touched, already on -- it arms the
      *  list's timecode link for Show only (listTimecodeArm()). */
     bool setListFollowTimecode(quint32 listId, bool follow);
+    /** Where list @a listId's timecode comes from (CueList::timecodeClock):
+     *  the incoming timecode, or the Show timeline's playhead
+     *  (TimelineCues). One undo step; false when nothing changes. */
+    bool setListTimecodeClock(quint32 listId, ShowTree::TimecodeClock clock);
+    /** What cue @a cueId does to the Show timeline as it goes on
+     *  (Cue::timelineAction): Play Show @a show (invalid: the one playing,
+     *  else the only one) from @a at, Stop it, or Jump to @a at. None
+     *  clears it. One undo step; false when nothing changes (no such cue,
+     *  a hit or a sub-cue, the same). */
+    bool setCueTimelineAction(quint32 cueId, ShowTree::TimelineAction action,
+                              quint32 show = 0xFFFFFFFF, const QString &at = QString());
     /** Show only (R7-7): the stamp list @a listId's timecode link was armed
      *  with (Follow timecode switched on in Operate), or 0: loaded with
      *  the show, switched on in Design, or never. The GOs timecode takes on

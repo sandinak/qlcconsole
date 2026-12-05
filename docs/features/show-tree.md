@@ -131,8 +131,10 @@ from the Library lands in the tree right beside it.
 - **Right: the page** for what is selected:
   - **A production** shows whether it is **current**, its **main list**
     and its **timecode** source ([Productions](#productions)).
-  - **A cue list** shows its mode and base cue, **Follow timecode**
-    ([Cues at a timecode](shows.md#cues-at-a-timecode)) and, with song
+  - **A cue list** shows its mode and base cue, **Follow timecode** and
+    where from (**Timecode from**: the incoming timecode or the Show
+    timeline; [Cues at a timecode](shows.md#cues-at-a-timecode),
+    [Cues on the Show timeline](shows.md#cues-on-the-show-timeline)) and, with song
     sections, its **Timecode** row ([Song sections on the
     timecode](#song-sections-on-the-timecode)), **Convert to
     tracking…** and **Detach to Plain Chaser…**.
@@ -150,6 +152,8 @@ from the Library lands in the tree right beside it.
     check box, **Overlapping layers mix**, **Skip**, **Don't move in black
     into this cue**, **At timecode** with **Learn** (the time a list that
     follows timecode plays it; [Cues at a timecode](shows.md#cues-at-a-timecode)),
+    **Timeline** (Play timeline, Stop timeline or Jump to marker as the cue
+    goes on; [Cues on the Show timeline](shows.md#cues-on-the-show-timeline)),
     **Make This a Venue Focus Cue**
     ([A venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show)),
     **Focus This Cue…** ([Focus this cue](refine.md)), includes, fade in /
@@ -1850,7 +1854,8 @@ it. Move the start and the section's cues move with it: one number, not
 every cue.
 
 - **Starts at** (the section's page): where the section starts, typed
-  (hh:mm:ss:ff) or **Learn** (the timecode coming in now). Tick **Later
+  (hh:mm:ss:ff) or **Learn** (the timecode coming in now; in a list on the
+  Show timeline, its playhead while it plays). Tick **Later
   sections follow** before you change it to move every later section, and
   every later cue, by as much: a verse cut short or a chorus made longer.
 - **A cue's time** (its page's **At timecode**) is still typed as the time
@@ -2234,6 +2239,8 @@ is always there and calls the same operations as the mouse.
 | `include 0.0.3` | Includes that cue; again, takes it out |
 | `skip 0.0.3` · `skip 0.0.3 thru 0.0.5` · `skip 0.0.3, 0.0.7` · `skip` | **Skips** those cues (none named: the selected one); [Skipping cues](#skipping-cues) |
 | `unskip 0.0.3` · `unskip 0.0.3 thru 0.0.5` · `unskip` | Puts them back: GO plays them again |
+| `timeline play from "Song 1"` · `timeline play "Main Show" from 1:23` · `timeline stop` · `timeline jump Finale` · `timeline none` | What the selected cue does to the Show timeline as it goes on: plays it (from a marker, song or time), stops it, or jumps to a marker and plays on; `none` takes it away ([Cues on the Show timeline](shows.md#cues-on-the-show-timeline)) |
+| `timeline follow` · `timeline follow off` | The selected list follows the Show timeline's playhead (Follow timecode, from the Show timeline), or stops following |
 | `mib on list` · `mib off list` · `mib show list` · `mib` | The list's **Move in black**: on or off whatever the show says, or the show's again; alone, says what it is ([Move in black](#move-in-black)) |
 | `nomib 0.0.3` · `nomib 0.0.3 thru 0.0.5` · `allowmib 0.0.3` | **Don't move in black into** those cues (none named: the selected one); `allowmib` takes it away |
 | `record` | Record as new cue, as the button does (your setting, or it asks) |

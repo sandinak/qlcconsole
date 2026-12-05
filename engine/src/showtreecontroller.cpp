@@ -1360,6 +1360,42 @@ bool ShowTreeController::setListFollowTimecode(quint32 listId, bool follow)
     });
 }
 
+bool ShowTreeController::setListTimecodeClock(quint32 listId, TimecodeClock clock)
+{
+    return edit(clock == TimecodeClock::Timeline ? tr("Follow the Show timeline")
+                                                 : tr("Follow the incoming timecode"), [&](QList<Production> &ps) {
+        CueList *l = listIn(ps, listId);
+        if (l == nullptr || l->looks || l->isSubCues() || l->timecodeClock == clock)
+            return false;
+        l->timecodeClock = clock;
+        return true;
+    });
+}
+
+bool ShowTreeController::setCueTimelineAction(quint32 cueId, TimelineAction action, quint32 show, const QString &at)
+{
+    // None keeps nothing; Stop needs no place.
+    if (action == TimelineAction::None)
+        show = invalidId();
+    const QString place = action == TimelineAction::None || action == TimelineAction::Stop ? QString() : at.trimmed();
+    const QString label = action == TimelineAction::Play ? tr("Cue plays the timeline")
+                        : action == TimelineAction::Stop ? tr("Cue stops the timeline")
+                        : action == TimelineAction::Jump ? tr("Cue jumps the timeline")
+                                                         : tr("Clear timeline action");
+    return edit(label, [&](QList<Production> &ps) {
+        CueList *l = nullptr;
+        Cue *c = cueIn(ps, cueId, &l);
+        if (c == nullptr || l->looks || l->isSubCues())
+            return false;
+        if (c->timelineAction == action && c->timelineShow == show && c->timelineAt == place)
+            return false;
+        c->timelineAction = action;
+        c->timelineShow = show;
+        c->timelineAt = place;
+        return true;
+    });
+}
+
 bool ShowTreeController::isCueNoMoveInBlack(quint32 cueId) const
 {
     const Cue *c = cue(cueId);

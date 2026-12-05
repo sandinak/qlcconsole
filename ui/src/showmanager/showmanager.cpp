@@ -72,6 +72,7 @@
 #include "efxeditor.h"
 #include "videoeditor.h"
 #include "showmanager.h"
+#include "timelinecues.h"
 #include "controlmap.h"
 #include "outputrulekeeper.h"
 #include "genericfader.h"
@@ -375,6 +376,14 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
         m_vsplitter->setSizes(QList <int> () << int(this->width() / 2) << int(this->width() / 2));
 
     registerBoardTransport();
+    // A Show Tree cue that plays or stops the timeline plays it as Play here.
+    if (TimelineCues *tl = m_doc->timelineCues())
+    {
+        QPointer<ShowManager> self(this);
+        tl->setPlayer([self](Show *show, qint64 ms) {
+            return !self.isNull() && self->playForCue(show, ms);
+        });
+    }
 }
 
 ShowManager::~ShowManager()
@@ -4820,4 +4829,33 @@ bool ShowManager::showMayOutput() const
     // separately). Design mode: only the active tab owns the rig, so the show
     // may output only while the Show tab itself is visible.
     return m_doc->mode() == Doc::Operate || isVisible();
+}
+
+bool ShowManager::playForCue(Show *show, qint64 ms)
+{
+    if (show == NULL)
+        return false;
+    if (ms < 0)
+    {
+        // Stop: the count-in too.
+        if (show != m_show || (!countingIn() && !show->isRunning()))
+            return false;
+        slotStopPlayback();
+        return true;
+    }
+    if (show->isRunning() || show->timecodeFollow())
+        return false;
+    const int idx = m_showsCombo != NULL ? m_showsCombo->findData(QVariant(show->id())) : -1;
+    if (idx < 0)
+        return false;
+    if (m_showsCombo->currentIndex() != idx)
+        m_showsCombo->setCurrentIndex(idx);
+    if (m_show != show)
+        return false;
+    if (countingIn())
+        cancelCountIn();
+    m_showview->moveCursor(quint32(ms));
+    slotUpdateTime(quint32(ms));
+    slotPlayStop();         // the count-in when one is set
+    return true;
 }

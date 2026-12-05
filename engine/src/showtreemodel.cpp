@@ -46,6 +46,26 @@ quint32 invalidId()
     return 0xFFFFFFFF;
 }
 
+QString timelineActionName(TimelineAction action)
+{
+    switch (action)
+    {
+        case TimelineAction::Play:  return QStringLiteral("Play");
+        case TimelineAction::Stop:  return QStringLiteral("Stop");
+        case TimelineAction::Jump:  return QStringLiteral("Jump");
+        case TimelineAction::None:  break;
+    }
+    return QString();
+}
+
+TimelineAction timelineActionFromName(const QString &name)
+{
+    for (TimelineAction a : { TimelineAction::Play, TimelineAction::Stop, TimelineAction::Jump })
+        if (name.compare(timelineActionName(a), Qt::CaseInsensitive) == 0)
+            return a;
+    return TimelineAction::None;
+}
+
 const QString KeyColour = QStringLiteral("Colour");
 const QString KeyDimmer = QStringLiteral("Dimmer");
 const QString KeyPosition = QStringLiteral("Position");
@@ -1559,6 +1579,8 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
                                                                ? QStringLiteral("On") : QStringLiteral("Off"));
         if (list.followTimecode && !list.looks && !list.isSubCues())
             doc->writeAttribute(QStringLiteral("FollowTimecode"), QStringLiteral("1"));
+        if (list.timecodeClock == TimecodeClock::Timeline && !list.looks && !list.isSubCues())
+            doc->writeAttribute(QStringLiteral("TimecodeFrom"), QStringLiteral("Timeline"));
         writeId(doc, QStringLiteral("Cue"), list.subOf);
         if (list.isSubCues())
         {
@@ -1664,6 +1686,14 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
             }
             if (cue.tcAnchor && !list.looks && !list.isSubCues())
                 doc->writeAttribute(QStringLiteral("TimecodeAnchor"), QStringLiteral("1"));
+            if (cue.timelineAction != TimelineAction::None && !list.looks && !list.isSubCues())
+            {
+                doc->writeAttribute(QStringLiteral("Timeline"), timelineActionName(cue.timelineAction));
+                if (cue.timelineShow != 0xFFFFFFFF)
+                    doc->writeAttribute(QStringLiteral("TimelineShow"), QString::number(cue.timelineShow));
+                if (!cue.timelineAt.isEmpty())
+                    doc->writeAttribute(QStringLiteral("TimelineAt"), cue.timelineAt);
+            }
             if (cue.needsWork)
                 doc->writeAttribute(QStringLiteral("NeedsWork"), QStringLiteral("1"));
             if (list.isSubCues() && cue.follow)
@@ -1850,6 +1880,9 @@ bool loadXML(QXmlStreamReader &root, Production &production)
                              : mib.compare(QLatin1String("Off"), Qt::CaseInsensitive) == 0 ? MoveInBlack::Off
                              : MoveInBlack::Show;
             list.followTimecode = a.value(QStringLiteral("FollowTimecode")).toString() == QLatin1String("1");
+            list.timecodeClock = a.value(QStringLiteral("TimecodeFrom")).toString()
+                                 .compare(QLatin1String("Timeline"), Qt::CaseInsensitive) == 0
+                                 ? TimecodeClock::Timeline : TimecodeClock::Incoming;
             list.source = readId(a, QStringLiteral("Source"));
             list.inPlace = a.value(QStringLiteral("InPlace")).toString() == QLatin1String("1");
         }
@@ -1945,6 +1978,15 @@ bool loadXML(QXmlStreamReader &root, Production &production)
                 cue.tcOffset = ok ? off : 0;
             }
             cue.tcAnchor = !looks && !subs && a.value(QStringLiteral("TimecodeAnchor")).toString() == QLatin1String("1");
+            if (!looks && !subs && a.hasAttribute(QStringLiteral("Timeline")))
+            {
+                cue.timelineAction = timelineActionFromName(a.value(QStringLiteral("Timeline")).toString());
+                if (cue.timelineAction != TimelineAction::None)
+                {
+                    cue.timelineShow = readId(a, QStringLiteral("TimelineShow"));
+                    cue.timelineAt = a.value(QStringLiteral("TimelineAt")).toString();
+                }
+            }
             cue.needsWork = a.value(QStringLiteral("NeedsWork")).toString() == QLatin1String("1");
             if (looks)
             {

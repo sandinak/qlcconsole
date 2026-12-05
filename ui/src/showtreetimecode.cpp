@@ -42,7 +42,9 @@
 #include "timecodeanchors.h"
 #include "timecodesource.h"
 #include "timecodecues.h"
+#include "timelinecues.h"
 #include "midimarkers.h"
+#include "show.h"
 #include "doc.h"
 
 using namespace ShowTree;
@@ -123,9 +125,9 @@ void ShowTreeView::buildTimecodeRows()
             setStart(ms);
         });
         connect(m_sectionStartLearn, &QPushButton::clicked, this, [this, setStart]() {
-            const TimecodeSource *src = m_doc->timecodeSource();
-            if (src != nullptr && src->health() != TimecodeSource::NoSource)
-                setStart(qint32(src->positionMs()));
+            qint32 ms = -1;
+            if (currentKind() == SectionNode && learnPosition(currentId(), &ms))
+                setStart(ms);
         });
     }
 
@@ -168,20 +170,25 @@ void ShowTreeView::buildTimecodeRows()
                 startLearnSections(currentId());
                 return;
             }
-            const TimecodeSource *src = m_doc->timecodeSource();
-            if (src == nullptr || src->health() == TimecodeSource::NoSource)
+            qint32 ms = -1;
+            if (!learnPosition(currentId(), &ms))
             {
-                m_hint->setText(tr("No timecode is coming in: play the session with its timecode out."));
+                const CueList *l = m_st->cueList(currentId());
+                m_hint->setText(l != nullptr && l->timecodeClock == TimecodeClock::Timeline
+                                ? tr("The Show timeline isn't playing: play it, and tap at each section's start.")
+                                : tr("No timecode is coming in: play the session with its timecode out."));
                 return;
             }
-            learnTap(qint32(src->positionMs()));
+            learnTap(ms);
         });
         updateLearnButton();
     }
+    buildTimelineRows();
 }
 
 void ShowTreeView::updateListTimecodeRows(const CueList &list)
 {
+    updateListTimelineRows(list);
     if (m_listTcRow == nullptr)
         return;
     const bool sections = !m_st->sections(list.id).isEmpty();
@@ -197,6 +204,7 @@ void ShowTreeView::updateListTimecodeRows(const CueList &list)
 
 void ShowTreeView::updateCueTimecodeRows(const Cue &cue)
 {
+    updateCueTimelineRows(cue);
     if (m_cueTcAnchor == nullptr)
         return;
     {
@@ -223,8 +231,8 @@ void ShowTreeView::updateSectionTimecodeRows(quint32 listId, const Section &sect
     m_sectionStart->setStyleSheet(QString());
     if (!m_sectionStart->hasFocus())
         m_sectionStart->setText(section.start < 0 ? QString() : TimecodeCues::format(section.start, tcFps()));
-    const TimecodeSource *src = m_doc->timecodeSource();
-    m_sectionStartLearn->setEnabled(src != nullptr && src->health() != TimecodeSource::NoSource);
+    qint32 ms = -1;
+    m_sectionStartLearn->setEnabled(learnPosition(listId, &ms));
 }
 
 void ShowTreeView::timecodeMenu(QMenu *menu, quint32 cueId)
@@ -430,4 +438,200 @@ void ShowTreeView::updateLearnButton()
         m_listTcLearn->setToolTip(tr("Play the new export with timecode out and tap at each section's start: "
                                      "each tap sets that section's start, and its cues follow"));
     }
+}
+
+/****************************************************************************
+ * The Show timeline (docs/features/shows.md "Cues on the Show timeline")
+ ****************************************************************************/
+
+bool ShowTreeView::learnPosition(quint32 listId, qint32 *ms) const
+{
+    const CueList *l = m_st->cueList(listId);
+    if (l != nullptr && l->isSubCues())
+        l = m_st->listOfCue(l->subOf);
+    if (l != nullptr && l->followTimecode && l->timecodeClock == TimecodeClock::Timeline)
+    {
+        const TimelineCues *tc = m_doc->timelineCues();
+        if (tc == nullptr || !tc->playing() || tc->position() < 0)
+            return false;
+        *ms = qint32(tc->position());
+        return true;
+    }
+    const TimecodeSource *src = m_doc->timecodeSource();
+    if (src == nullptr || src->health() == TimecodeSource::NoSource)
+        return false;
+    *ms = qint32(src->positionMs());
+    return true;
+}
+
+void ShowTreeView::buildTimelineRows()
+{
+    // The list page: under Follow timecode, where it comes from.
+    if (m_listForm != nullptr && m_listFollowTc != nullptr)
+    {
+        m_listTcClock = new QComboBox(m_listPage);
+        m_listTcClock->setObjectName("stListTimecodeFrom");
+        m_listTcClock->addItem(tr("Incoming timecode (MTC, Art-Net, LTC)"), int(TimecodeClock::Incoming));
+        m_listTcClock->addItem(tr("Show timeline (its playhead)"), int(TimecodeClock::Timeline));
+        m_listTcClock->setToolTip(tr("Where the list's timecode comes from: a DAW or QLab sending timecode, or the "
+                                     "Show timeline playing here -- then a cue that plays the timeline hands the "
+                                     "list over to it, and a cue that stops it hands it back to GO."));
+        m_listTcClock->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        m_listTcClock->setMinimumContentsLength(12);
+        int row = -1;
+        QFormLayout::ItemRole role;
+        m_listForm->getWidgetPosition(m_listFollowTc, &row, &role);
+        m_listForm->insertRow(row < 0 ? m_listForm->rowCount() : row + 1, tr("Timecode from"), m_listTcClock);
+        connect(m_listTcClock, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
+            if (m_inspectorUpdating || currentKind() != ListNode || index < 0)
+                return;
+            m_st->setListTimecodeClock(currentId(), TimecodeClock(m_listTcClock->itemData(index).toInt()));
+        });
+    }
+
+    // The cue page: Timeline -- Play / Stop / Jump to marker, which Show, from where.
+    if (m_cueForm != nullptr && m_cueTcRow != nullptr)
+    {
+        m_cueTlRow = new QWidget(m_cueTcRow->parentWidget());
+        m_cueTlRow->setObjectName("stCueTimelineRow");
+        QVBoxLayout *v = new QVBoxLayout(m_cueTlRow);
+        v->setContentsMargins(0, 0, 0, 0);
+        m_cueTlAction = new QComboBox(m_cueTlRow);
+        m_cueTlAction->setObjectName("stCueTimeline");
+        m_cueTlAction->addItem(tr("Nothing"), int(TimelineAction::None));
+        m_cueTlAction->addItem(tr("Play timeline"), int(TimelineAction::Play));
+        m_cueTlAction->addItem(tr("Stop timeline"), int(TimelineAction::Stop));
+        m_cueTlAction->addItem(tr("Jump to marker"), int(TimelineAction::Jump));
+        m_cueTlAction->setToolTip(tr("What this cue does to the Show timeline as it goes on: play it (the Shows "
+                                     "tab's count-in when one is set), stop it, or move its playhead to a marker "
+                                     "and play on. One undo step."));
+        v->addWidget(m_cueTlAction);
+        m_cueTlWhere = new QWidget(m_cueTlRow);
+        QHBoxLayout *h = new QHBoxLayout(m_cueTlWhere);
+        h->setContentsMargins(0, 0, 0, 0);
+        m_cueTlShow = new QComboBox(m_cueTlWhere);
+        m_cueTlShow->setObjectName("stCueTimelineShow");
+        m_cueTlShow->setToolTip(tr("The Show it plays: the one playing (else the only one), or a Show of its own"));
+        m_cueTlShow->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        m_cueTlShow->setMinimumContentsLength(8);
+        m_cueTlAt = new QComboBox(m_cueTlWhere);
+        m_cueTlAt->setObjectName("stCueTimelineAt");
+        m_cueTlAt->setEditable(true);
+        m_cueTlAt->setInsertPolicy(QComboBox::NoInsert);
+        m_cueTlAt->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        m_cueTlAt->setMinimumContentsLength(8);
+        m_cueTlAt->setToolTip(tr("Where: a marker or song of the Show, or a time (1:23, 00:01:23:10). Play with "
+                                 "nothing here plays from the start."));
+        h->addWidget(m_cueTlShow, 1);
+        h->addWidget(m_cueTlAt, 1);
+        v->addWidget(m_cueTlWhere);
+        m_cueTlNote = new QLabel(m_cueTlRow);
+        m_cueTlNote->setObjectName("stCueTimelineNote");
+        m_cueTlNote->setWordWrap(true);
+        m_cueTlNote->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        v->addWidget(m_cueTlNote);
+        int row = -1;
+        QFormLayout::ItemRole role;
+        m_cueForm->getWidgetPosition(m_cueTcRow, &row, &role);
+        m_cueForm->insertRow(row < 0 ? m_cueForm->rowCount() : row + 1, tr("Timeline"), m_cueTlRow);
+        connect(m_cueTlAction, QOverload<int>::of(&QComboBox::activated), this, [this]() {
+            if (!m_inspectorUpdating)
+                applyCueTimeline();
+        });
+        connect(m_cueTlShow, QOverload<int>::of(&QComboBox::activated), this, [this]() {
+            if (m_inspectorUpdating)
+                return;
+            fillCueTimelinePlaces();
+            applyCueTimeline();
+        });
+        connect(m_cueTlAt, QOverload<int>::of(&QComboBox::activated), this, [this]() {
+            if (!m_inspectorUpdating)
+                applyCueTimeline();
+        });
+        if (m_cueTlAt->lineEdit() != nullptr)
+            connect(m_cueTlAt->lineEdit(), &QLineEdit::editingFinished, this, [this]() {
+                if (!m_inspectorUpdating)
+                    applyCueTimeline();
+            });
+    }
+}
+
+void ShowTreeView::updateListTimelineRows(const CueList &list)
+{
+    if (m_listTcClock == nullptr)
+        return;
+    m_listForm->setRowVisible(m_listTcClock, list.followTimecode && !list.looks && !list.isSubCues());
+    QSignalBlocker block(m_listTcClock);
+    m_listTcClock->setCurrentIndex(qMax(0, m_listTcClock->findData(int(list.timecodeClock))));
+}
+
+void ShowTreeView::fillCueTimelinePlaces()
+{
+    if (m_cueTlAt == nullptr)
+        return;
+    QSignalBlocker block(m_cueTlAt);
+    const QString text = m_cueTlAt->currentText();
+    m_cueTlAt->clear();
+    const TimelineCues *tc = m_doc->timelineCues();
+    const Show *show = tc == nullptr ? nullptr : tc->showFor(m_cueTlShow->currentData().toUInt());
+    if (show != nullptr)
+        for (const ShowMarker &m : show->markers())
+            if (!m.label.trimmed().isEmpty() && m_cueTlAt->findText(m.label) < 0)
+                m_cueTlAt->addItem(m.label);
+    m_cueTlAt->setEditText(text);
+    if (m_cueTlAt->lineEdit() != nullptr)
+        m_cueTlAt->lineEdit()->setPlaceholderText(
+            TimelineAction(m_cueTlAction->currentData().toInt()) == TimelineAction::Jump
+            ? tr("marker, song or 1:23") : tr("the start, a marker or 1:23"));
+}
+
+void ShowTreeView::updateCueTimelineRows(const Cue &cue)
+{
+    if (m_cueTlRow == nullptr)
+        return;
+    QSignalBlocker b1(m_cueTlAction), b2(m_cueTlShow), b3(m_cueTlAt);
+    m_cueTlAction->setCurrentIndex(qMax(0, m_cueTlAction->findData(int(cue.timelineAction))));
+    m_cueTlShow->clear();
+    m_cueTlShow->addItem(tr("The Show playing"), 0xFFFFFFFFu);
+    for (const Function *f : m_doc->functionsByType(Function::ShowType))
+        m_cueTlShow->addItem(f->name(), f->id());
+    const int si = m_cueTlShow->findData(cue.timelineShow);
+    m_cueTlShow->setCurrentIndex(qMax(0, si));
+    if (!m_cueTlAt->hasFocus() && !(m_cueTlAt->lineEdit() != nullptr && m_cueTlAt->lineEdit()->hasFocus()))
+        m_cueTlAt->setEditText(cue.timelineAt);
+    fillCueTimelinePlaces();
+    const bool where = cue.timelineAction == TimelineAction::Play || cue.timelineAction == TimelineAction::Jump;
+    m_cueTlWhere->setVisible(where);
+    // What it will do, or why it can't: said on the page, not only when it goes.
+    QString note;
+    if (cue.timelineAction != TimelineAction::None && m_doc->timelineCues() != nullptr)
+    {
+        const TimelineCues *tc = m_doc->timelineCues();
+        QString why;
+        quint32 ms = 0;
+        const Show *show = cue.timelineAction == TimelineAction::Stop ? nullptr : tc->showFor(cue.timelineShow, &why);
+        if (where && show == nullptr)
+            note = tr("Can't play: %1.").arg(why);
+        else if (cue.timelineAction == TimelineAction::Jump && cue.timelineAt.isEmpty())
+            note = tr("Name the marker it jumps to.");
+        else if (where && !TimelineCues::resolvePlace(show, cue.timelineAt, &ms, &why))
+            note = tr("Can't play: %1.").arg(why);
+        else
+            note = cue.timelineAction == TimelineAction::Stop
+                   ? tr("Stops the timeline; the list then waits for GO.")
+                   : tr("%1 (at %2).").arg(tc->describe(cue), TimelineCues::formatTime(ms));
+    }
+    m_cueTlNote->setText(note);
+    m_cueTlNote->setVisible(!note.isEmpty());
+}
+
+void ShowTreeView::applyCueTimeline()
+{
+    if (m_pageCue == invalidId() || m_cueTlAction == nullptr)
+        return;
+    const TimelineAction a = TimelineAction(m_cueTlAction->currentData().toInt());
+    const quint32 show = m_cueTlShow->currentData().toUInt();
+    m_st->setCueTimelineAction(m_pageCue, a, show, m_cueTlAt->currentText());
+    if (const Cue *c = m_st->cue(m_pageCue))
+        updateCueTimelineRows(*c);
 }

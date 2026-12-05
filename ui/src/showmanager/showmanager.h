@@ -80,6 +80,12 @@ public:
      *  ("workspace/tabLabelMode"). */
     void applyToolbarLabelMode();
 
+    /** A Show Tree cue's Play / Stop timeline (TimelineCues' player): plays
+     *  @a show from @a ms as Play does here -- shown on this tab, with the
+     *  count-in when one is set -- or stops it (@a ms < 0). False: not
+     *  this tab's to do (the engine does it). */
+    bool playForCue(Show *show, qint64 ms);
+
     /*********************************************************************
      * Timeline control (global coordination — Operate mode)
      *********************************************************************/

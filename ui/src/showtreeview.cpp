@@ -3183,7 +3183,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         lv->bind(m_cueMix, QStringLiteral("showtree.cue.mix"));
         lv->bind(m_cueColour, QStringLiteral("showtree.cue.textcolour"));
         for (QWidget *w : { static_cast<QWidget *>(m_cueTcRow), static_cast<QWidget *>(m_listFollowTc),
-                            static_cast<QWidget *>(m_prodTimecode) })
+                            static_cast<QWidget *>(m_prodTimecode), static_cast<QWidget *>(m_listTcClock),
+                            m_cueTlRow })
             lv->bind(w, QStringLiteral("showtree.timecode"));
         for (QWidget *w : { static_cast<QWidget *>(m_cueFocusCall), static_cast<QWidget *>(m_cueRefine) })
             lv->bind(w, QStringLiteral("showtree.focuscue"));
@@ -5096,6 +5097,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
                             m_cueBlockingRow })
             setCueRow(w, cueRows);
         setCueRow(m_cueTcRow, cueRows && !list.isSubCues());
+        setCueRow(m_cueTlRow, cueRows && !list.isSubCues());
         setCueRow(m_cueFast, cueRows && !list.isSubCues());
         // Only where it means something: a cue that fires a Burst hazard.
         bool firesBurst = false;
@@ -5235,8 +5237,9 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         QSignalBlocker block(m_cueTc);
         if (!m_cueTc->hasFocus())
             m_cueTc->setText(cue.timecode < 0 ? QString() : TimecodeCues::format(cue.timecode, tcFps()));
-        const TimecodeSource *src = m_doc->timecodeSource();
-        m_cueTcLearn->setEnabled(src != nullptr && src->health() != TimecodeSource::NoSource);
+        qint32 now = -1;
+        const CueList *of = m_st->listOfCue(cue.id);
+        m_cueTcLearn->setEnabled(of != nullptr && learnPosition(of->id, &now));
         updateCueTimecodeRows(cue);
     }
     {
@@ -5406,7 +5409,7 @@ void ShowTreeView::registerCueTabs()
           m_cueLooks->parentWidget(), m_cueLayers->parentWidget() }, CueEditTab);
     put({ m_cueMode, m_cueBlockingRow, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
           m_cueNext }, CueTrackingTab);
-    put({ m_cueFadeIn, m_cueFadeOut, m_cueHold, m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueNoMib, m_cueSkip,
+    put({ m_cueFadeIn, m_cueFadeOut, m_cueHold, m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueTlRow, m_cueNoMib, m_cueSkip,
           m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters }, CueTimingTab);
     put({ m_cueNote, m_cueNeedsWork, m_cueFocusCall, m_cueFocusState, m_cueRefine }, CueNotesTab);
 }
@@ -7296,11 +7299,13 @@ void ShowTreeView::slotCueTimecodeLearn()
 {
     if (m_inspectorUpdating || m_pageCue == invalidId())
         return;
-    const TimecodeSource *src = m_doc->timecodeSource();
-    if (src == nullptr || src->health() == TimecodeSource::NoSource)
+    // The timecode coming in, or the Show timeline's playhead (its list's).
+    const CueList *of = m_st->listOfCue(m_pageCue);
+    qint32 now = -1;
+    if (of == nullptr || !learnPosition(of->id, &now))
         return;
     m_cueTc->setStyleSheet(QString());
-    m_st->setCueTimecode(m_pageCue, qint32(src->positionMs()));
+    m_st->setCueTimecode(m_pageCue, now);
     const Cue *c = m_st->cue(m_pageCue);
     m_cueTc->setText(c == nullptr || c->timecode < 0 ? QString() : TimecodeCues::format(c->timecode, tcFps()));
 }
@@ -12963,6 +12968,8 @@ void ShowTreeView::showLooksPage(quint32 listId, const QString &folder)
     m_listForm->setRowVisible(m_listColour, false);
     m_listForm->setRowVisible(m_listMib, false);
     m_listForm->setRowVisible(m_listFollowTc, false);
+    if (m_listTcClock != nullptr)
+        m_listForm->setRowVisible(m_listTcClock, false);
     m_listForm->setRowVisible(m_listNote, false);
     if (m_listAddSection != nullptr)
         m_listForm->setRowVisible(m_listAddSection, false);

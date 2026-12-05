@@ -177,6 +177,20 @@ namespace ShowTree
      *  armed while that cue is live. In this order, from the widest: the
      *  most specific armed hit of a VC button is the one it fires. */
     enum class HitScope { Global, Production, List, Cue };
+    /** Where a cue list that follows timecode takes its time from
+     *  (CueList::timecodeClock): the incoming timecode (MTC, Art-Net
+     *  timecode, LTC), or the Show timeline playing in this console --
+     *  its playhead is the time (TimelineCues). */
+    enum class TimecodeClock { Incoming, Timeline };
+    /** What a cue does to the Show timeline when it goes on
+     *  (Cue::timelineAction, TimelineCues): plays it (from a marker, a
+     *  song or a time), stops it, or moves its playhead to a marker and
+     *  keeps playing. */
+    enum class TimelineAction { None, Play, Stop, Jump };
+    /** "Play", "Stop", "Jump" (empty for None), as saved and typed. */
+    QLC_ENGINE_EXPORT QString timelineActionName(TimelineAction action);
+    /** The saved name back; None for anything else (an unknown word). */
+    QLC_ENGINE_EXPORT TimelineAction timelineActionFromName(const QString &name);
 
     /** Whether the planner moves dark heads in black into a cue: never when
      *  the cue says "Don't move in black into this cue" (@a cueOff), else
@@ -387,6 +401,18 @@ namespace ShowTree
          *  from their section count from it instead, so moving it moves
          *  them. Saved as TimecodeAnchor="1", which an older build ignores. */
         bool tcAnchor = false;
+        /** "Play timeline" / "Stop timeline" / "Jump to marker": done to
+         *  the Show timeline as the cue goes on, however it got there (GO,
+         *  timecode, a jump). @a timelineShow is the Show (invalid: the
+         *  one playing, else the show's only Show); @a timelineAt where it
+         *  plays from (Play: empty is its start) or jumps to (Jump): a
+         *  marker's or song's name, or a time ("1:23", "00:01:23:10").
+         *  This use's, like its number; main cues only. Saved as
+         *  Timeline="Play|Stop|Jump", TimelineShow= and TimelineAt=, which
+         *  an older build ignores (there it is an ordinary cue). */
+        TimelineAction timelineAction = TimelineAction::None;
+        quint32 timelineShow = 0xFFFFFFFF;
+        QString timelineAt;
         /** "Needs work" (Q192): tagged, usually from the stage while walking
          *  the show with the pad, for more work later at the laptop. Only a
          *  mark: nothing plays differently. This use's, like its number.
@@ -437,6 +463,11 @@ namespace ShowTree
          *  themselves when the incoming timecode reaches it (TimecodeCues).
          *  Saved as FollowTimecode="1", which an older build ignores. */
         bool followTimecode = false;
+        /** Where that timecode comes from: the incoming timecode, or the
+         *  Show timeline's playhead. Saved as TimecodeFrom="Timeline",
+         *  which an older build ignores (it follows the incoming timecode
+         *  there, and with none coming in the list waits for GO). */
+        TimecodeClock timecodeClock = TimecodeClock::Incoming;
         /** A cue's sub-cues (P6, §3C, D9, D25): the sub-cues of cue @a subOf
          *  (in another list of the same production) as a list of their own,
          *  as a Looks section is -- so every cue operation works on a

@@ -328,6 +328,58 @@ times and plays the list by GO.
 While the show runs, Virtual Console faders and buttons can still take a
 channel over live.
 
+### Cues on the Show timeline
+
+A cue list can also follow **this console's own Show timeline**: while a
+Show plays, its playhead is the list's timecode. That is how a show hands
+over between the operator and the music: a hand-cued opening, then the
+song's timeline runs the cues, then hand cues again for an a cappella, then
+the timeline again to the end.
+
+1. Select the cue list in the Show Tree, tick **Follow timecode**, and set
+   **Timecode from** (under it) to **Show timeline (its playhead)**. The
+   other choice, **Incoming timecode**, is MTC, Art-Net TimeCode or LTC as
+   above.
+2. Give the cues that go with the music a time (**At timecode**, or
+   **Learn** while the timeline plays: it stamps the playhead). Leave the
+   hand cues without one: they wait for GO.
+3. On the cue that starts the music, set **Timeline** (the cue page,
+   **Timing** tab) to **Play timeline**, and pick where from: a marker or
+   song of the Show (*Song 1*), or a time (*1:23*, *00:01:23:10*). Empty
+   plays from the start. **The Show playing** plays the Show that plays or
+   last played (else the show's only Show); pick a Show by name to play
+   that one.
+4. On the cue where the music hands back (the a cappella), set
+   **Stop timeline**. On the cue that brings the music back, **Jump to
+   marker** (*Finale*): a playing timeline moves there and plays on, a
+   stopped one plays from there.
+
+The action is done as the cue goes on, however it got there: GO, a timed
+cue, a jump. **Play timeline** plays as the Shows tab's Play does, with
+its **count-in** when one is set. Each change is one undo step.
+
+The rules are the timecode's: a timed cue goes on as the playhead reaches
+it, a jump forward plays only the latest cue passed, a jump back re-arms,
+untimed cues wait for GO, and while the timeline is stopped the list just
+waits for GO. Under the list the **Run tab** shows the hand-off:
+**Timeline: Song 1 ▸ 1:23 — next timed cue 12 in 8 s** while it plays,
+**Waiting for GO — the timeline is stopped** when it doesn't. A cue's row
+says what it does (*plays the timeline from Song 1*), and its page says
+when it can't (*Can't play: no marker or song "Bridge" on Main*); if it
+still can't when it goes on, the Run tab says why and nothing plays.
+
+For rehearsal, as in a DAW: put **Play timeline** on the cue that starts
+a song, **Jump to marker** on a cue to drop into a section, and
+**Stop timeline** where you want it to stop.
+
+On the command line (with the cue selected): `timeline play from "Song 1"`,
+`timeline play "Main Show" from 1:23`, `timeline stop`, `timeline jump
+Finale`, `timeline none`; `timeline follow` makes the selected list follow
+the Show timeline (`timeline follow off` stops it following).
+
+An older build ignores all of this: there the list follows the incoming
+timecode, and with none coming in it plays by GO.
+
 ## See also
 
 - [Getting started → Running the show](getting-started.md#running-the-show)
