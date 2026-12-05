@@ -959,8 +959,11 @@ palette onto the look to keep it. With no look open it says "Not in a look".
 1. **Change Effect…** opens the effect browser (below).
 2. **Spread** — how the effect is spread across the heads
    ([Spread](effects.md#spread)).
-3. **Speed** — the speed master it runs on
-   ([Speed masters](effects.md#speed-masters)).
+3. **Timing** — the tab for how it runs: **Speed**, the speed master it runs on
+   ([Speed masters](effects.md#speed-masters)), **Runs** (Loop, Once, N
+   times), **At the end** and **Length**
+   ([How many times it runs](effects.md#how-many-times-it-runs)). **Shape**,
+   the other tab, is what it looks like.
 
 ### The effect browser
 
