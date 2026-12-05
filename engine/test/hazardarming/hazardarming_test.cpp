@@ -4375,6 +4375,78 @@ void HazardArming_Test::undoingAClearRestoresTheVenueCopies()
     QVERIFY2(copy.contains("LimitMs=\"400\"") && copy.contains("Lso=\"1\""), copy.constData());
 }
 
+void HazardArming_Test::undoingAClearRestoresEachCopysOwn()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House glitter"), QStringLiteral("Glitter Box"), 70);
+    house->setOwner(RigOwner::House);
+    // The copy keeps 500 ms and an LSO; the show's unit only the LSO.
+    house->setHazardKeep(500, true);
+    QVERIFY(v->recordRig());
+    house->setHazardKeep(0, true);
+    K::UnitKeep was;
+    QVERIFY(k->clearUnitKeep(house->id(), &was));
+    QVERIFY2(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("Lincoln HS's copy: a 0.5 s Burst limit")),
+             qPrintable(k->hazardLog().join(QLatin1Char('\n'))));
+    QVERIFY(!v->houseFixtureCopy(a, house->id()).contains("HazardKeep"));
+    QVERIFY(k->restoreUnitKeep(house->id(), was));
+    const QByteArray copy = v->houseFixtureCopy(a, house->id());
+    QVERIFY2(copy.contains("LimitMs=\"500\"") && copy.contains("Lso=\"1\""), copy.constData());
+    QCOMPARE(house->hazardKeepLimitMs(), 0u);
+    QVERIFY(house->hazardKeepLso());
+}
+
+void HazardArming_Test::aCopiesOnlyPinThatCannotBeWrittenIsRefused()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House glitter"), QStringLiteral("Glitter Box"), 70);
+    house->setOwner(RigOwner::House);
+    QVERIFY(v->recordRig());                 // its copy: not set by hand
+    QVERIFY(v->save());
+    // The show's unit needs nothing kept (a Burst by hand, its own 0.3 s): only its copy does.
+    house->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+    house->setHazardKeep(300, false);
+    K::HazardType row = K::newTypeFor(house);
+    row.limitMs = 400;
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QVERIFY(QFile::remove(v->filePath()));
+    QVERIFY(QDir().mkdir(v->filePath()));
+    auto back = qScopeGuard([v]() { QDir().rmdir(v->filePath()); });
+    QString why;
+    QVERIFY(!k->setHazardTypes({}, k->hazardTypesGeneration(), &why));
+    QVERIFY2(why.contains(QStringLiteral("could not be written")), qPrintable(why));
+    QCOMPARE(k->hazardTypes().size(), 1);
+}
+
+void HazardArming_Test::aSaveAsThatCannotWriteTheVenuesIsSaid()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->save());
+    // Saved As under a name whose venues file cannot be written.
+    const QString other = dir.filePath(QStringLiteral("Other.qlcc"));
+    QVERIFY(QDir().mkdir(VenueCorrections::sidecarPath(other)));
+    QSignalSpy said(v, &VenueCorrections::storedCopiesUnsaved);
+    v->setShowFile(other, false);
+    QCOMPARE(said.count(), 1);
+    QVERIFY(v->hasUnsavedRewrites());
+}
+
 void HazardArming_Test::aRenameKeepsTheAssignment()
 {
     K *k = m_doc->outputRuleKeeper();

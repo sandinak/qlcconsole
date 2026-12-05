@@ -1432,8 +1432,9 @@ bool HazardSettingsPage::clearKept(quint32 fixtureId)
         s_afterPin();
     /* While the PIN was asked, the show may have gone to Operate or the
        unit away: found again, checked again. */
+    k = m_doc->outputRuleKeeper();
     fx = m_doc->fixture(fixtureId);
-    if (fx == nullptr || !fx->hasHazardKeep() || m_readOnly || m_doc->mode() != Doc::Design)
+    if (k == nullptr || fx == nullptr || !fx->hasHazardKeep() || m_readOnly || m_doc->mode() != Doc::Design)
     {
         say(tr("Not cleared: the show changed while the PIN was asked (Design only)."));
         return false;

@@ -26,6 +26,7 @@
 #include <QByteArray>
 #include <QList>
 #include <QHash>
+#include <QMap>
 #include <QPair>
 #include <QStringList>
 #include <QMutex>
@@ -593,6 +594,9 @@ public:
     {
         uint limitMs = 0;
         bool lso = false;
+        /** clearUnitKeep(): what each venue's stored copy kept, by venue
+         *  (limit, LSO), so its undo puts each back as it was */
+        QMap<QString, QPair<uint, bool> > copies;
     };
     /** Unit @p fixtureId's kept limit and LSO (Fixture::hazardKeepLimitMs(),
      *  hazardKeepLso()). Main thread. */
@@ -1326,7 +1330,8 @@ private:
     /** Every venue's stored copy of house fixture @p id through @p edit
      *  (true: it changed); how many, -1 when the venues file could not be
      *  written (the copies changed in memory, written on the next save) */
-    int rewriteStoredCopies(quint32 id, const std::function<bool(Fixture *)> &edit);
+    int rewriteStoredCopies(quint32 id, const std::function<bool(Fixture *)> &edit,
+                            const QString &onlyVenue = QString());
     /** Cached away readings are retired only when no operation is using
      *  them (m_awayDepth 0): an AwayHold for each operation */
     struct AwayHold

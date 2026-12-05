@@ -267,9 +267,17 @@ void VenueCorrections::setShowFile(const QString &showFile, bool opened)
     if (showFile == m_showFile)
         return;
     m_showFile = showFile;
-    // Saved under a new name: the venues go with it.
+    /* Saved under a new name: the venues go with it. Not written (a hazard's
+       pin may live only there): owed, said, and the show left modified. */
     if (!m_venues.isEmpty())
-        save();
+    {
+        QString why;
+        if (!save(&why))
+        {
+            m_rewriteUnsaved = true;
+            emit storedCopiesUnsaved(why);
+        }
+    }
 }
 
 void VenueCorrections::loadForReview(const QString &showFile)
@@ -762,10 +770,22 @@ QList<QByteArray> VenueCorrections::houseFixturesAway() const
     return out;
 }
 
-int VenueCorrections::rewriteHouseFixture(quint32 id, const std::function<QByteArray(const QByteArray &)> &edit)
+QMap<QString, QByteArray> VenueCorrections::houseFixtureCopies(quint32 id) const
+{
+    QMap<QString, QByteArray> out;
+    for (const Venue &v : m_venues)
+        for (const VenueRig::HouseFixture &hf : v.rig.fixtures)
+            if (hf.id == id)
+                out.insert(v.name, hf.xml);
+    return out;
+}
+
+int VenueCorrections::rewriteHouseFixture(quint32 id, const std::function<QByteArray(const QByteArray &)> &edit,
+                                          const QString &onlyVenue)
 {
     int n = 0;
     for (Venue &v : m_venues)
+        if (onlyVenue.isEmpty() || v.name == onlyVenue)
         for (VenueRig::HouseFixture &hf : v.rig.fixtures)
             if (hf.id == id)
             {

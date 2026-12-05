@@ -382,7 +382,10 @@ public:
      *  How many copies changed; -1 when the venues file could not be
      *  written (the copies changed in memory, written on the show's next
      *  save). */
-    int rewriteHouseFixture(quint32 id, const std::function<QByteArray(const QByteArray &)> &edit);
+    int rewriteHouseFixture(quint32 id, const std::function<QByteArray(const QByteArray &)> &edit,
+                            const QString &onlyVenue = QString());
+    /** Every venue's stored copy of house fixture @p id, by venue name */
+    QMap<QString, QByteArray> houseFixtureCopies(quint32 id) const;
     /** Every venue's stored copy of each house fixture not in the show now
      *  (several per id when several venues keep it) */
     QList<QByteArray> houseFixtureCopiesAway() const;

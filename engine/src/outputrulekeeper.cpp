@@ -2488,16 +2488,36 @@ bool OutputRuleKeeper::clearUnitKeep(quint32 fixtureId, UnitKeep *was)
     Fixture *fx = m_doc->fixture(fixtureId);
     if (fx == nullptr || !fx->hasHazardKeep())
         return false;
-    const UnitKeep before = unitKeep(fixtureId);
+    UnitKeep before = unitKeep(fixtureId);
+    auto words = [](uint limitMs, bool lso) {
+        QStringList w;
+        if (limitMs > 0)
+            w << tr("a %1 Burst limit").arg(limitText(limitMs));
+        if (lso)
+            w << tr("an LSO");
+        return w.join(tr(" and "));
+    };
+    AwayHold hold(this);
+    // Each venue copy's own kept values, first: the undo puts each back as it was.
+    const VenueCorrections *venues = m_doc->programmer() != nullptr ? m_doc->programmer()->venueCorrections()
+                                                                     : nullptr;
+    QStringList onCopies;
+    if (venues != nullptr)
+    {
+        const QMap<QString, QByteArray> copies = venues->houseFixtureCopies(fixtureId);
+        for (auto it = copies.constBegin(); it != copies.constEnd(); ++it)
+            if (const Fixture *copy = awayFixture(it.value()))
+                if (copy->hasHazardKeep())
+                {
+                    before.copies.insert(it.key(), qMakePair(copy->hazardKeepLimitMs(), copy->hazardKeepLso()));
+                    onCopies << tr("%1's copy: %2").arg(it.key(), words(copy->hazardKeepLimitMs(),
+                                                                         copy->hazardKeepLso()));
+                }
+    }
     if (was != nullptr)
         *was = before;
-    QStringList what;
-    if (before.limitMs > 0)
-        what << tr("its %1 Burst limit").arg(limitText(before.limitMs));
-    if (before.lso)
-        what << tr("its LSO");
+    const QString name = fx->name();
     // The LD's word: its venue copies let go too, or switched back it would have them again.
-    AwayHold hold(this);
     fx->setHazardKeep(0, false);
     rewriteStoredCopies(fixtureId, [](Fixture *copy) {
         if (!copy->hasHazardKeep())
@@ -2505,8 +2525,11 @@ bool OutputRuleKeeper::clearUnitKeep(quint32 fixtureId, UnitKeep *was)
         copy->setHazardKeep(0, false);
         return true;
     });
-    disarmHazards(tr("%1's kept protections were cleared").arg(fx->name()));
-    logHazard(tr("%1's kept protections cleared by hand: %2").arg(fx->name(), what.join(tr(" and "))));
+    disarmHazards(tr("%1's kept protections were cleared").arg(name));
+    QString line = tr("%1's kept protections cleared by hand: %2").arg(name, words(before.limitMs, before.lso));
+    if (!onCopies.isEmpty())
+        line += QStringLiteral("; ") + onCopies.join(QStringLiteral("; "));
+    logHazard(line);
     m_doc->setModified();
     layHazards();
     emitHazardsChanged();
@@ -2522,12 +2545,21 @@ bool OutputRuleKeeper::restoreUnitKeep(quint32 fixtureId, const UnitKeep &keep)
     const uint limit = fx->hazardKeepLimitMs() == 0 ? keep.limitMs
                        : keep.limitMs == 0 ? fx->hazardKeepLimitMs() : qMin(fx->hazardKeepLimitMs(), keep.limitMs);
     fx->setHazardKeep(limit, fx->hazardKeepLso() || keep.lso);
-    // Its venue copies too: Clear let them go as well (each only tightened back).
+    /* Its venue copies too, each with what IT had (only tightened back);
+       a copy Clear found nothing on gets the unit's. */
     {
         AwayHold hold(this);
-        rewriteStoredCopies(fixtureId, [keep](Fixture *copy) {
-            return tighten(copy, Fixture::Behaviour(-1), keep.limitMs, keep.lso);
-        });
+        const VenueCorrections *venues = m_doc->programmer() != nullptr ? m_doc->programmer()->venueCorrections()
+                                                                         : nullptr;
+        const QList<QString> names = venues != nullptr ? venues->houseFixtureCopies(fixtureId).keys()
+                                                       : QList<QString>();
+        for (const QString &venue : names)
+        {
+            const QPair<uint, bool> own = keep.copies.value(venue, qMakePair(keep.limitMs, keep.lso));
+            rewriteStoredCopies(fixtureId, [own](Fixture *copy) {
+                return tighten(copy, Fixture::Behaviour(-1), own.first, own.second);
+            }, venue);
+        }
     }
     logHazard(tr("%1's kept protections put back").arg(fx->name()));
     m_doc->setModified();
@@ -2617,10 +2649,12 @@ bool OutputRuleKeeper::keepRowProtections(const Fixture *fx, const HazardType &r
     const Fixture::Behaviour rowKind = Fixture::isHazardBehaviour(row.kind) ? Fixture::Behaviour(row.kind)
                                                                             : kindBefore;
     const int copies = pinStoredCopies(id, rowKind, row.limitMs, row.needsLso);
-    if (kept.isEmpty() && copies <= 0)
+    // Only its copies needed it, and they are on disk (or had it): done, said.
+    if (kept.isEmpty() && copies == 0)
         return true;
-    if (kept.isEmpty())
-        kept << tr("its stored copies the row's protections");
+    const bool copiesOnly = kept.isEmpty();
+    if (copiesOnly)
+        kept << tr("the row's protections");
     if (copies < 0)
     {
         const QString warning = tr("The venues file beside the show could not be written: %1's stored copies "
@@ -2641,8 +2675,11 @@ bool OutputRuleKeeper::keepRowProtections(const Fixture *fx, const HazardType &r
     if (inShow)
         if (Fixture *own = m_doc->fixture(id))
             tighten(own, kind, limit, lsoLooser);
-    logHazard(tr("%1 keeps what its type's row gave it: %2 (now its own; Show Settings ▸ Hazards says it on its "
-                 "row)").arg(name, kept.join(QStringLiteral(", "))));
+    if (copiesOnly)
+        logHazard(tr("%1's stored venue copies keep what its type's row gave them: %2").arg(name, kept.join(QStringLiteral(", "))));
+    else
+        logHazard(tr("%1 keeps what its type's row gave it: %2 (now its own; Show Settings ▸ Hazards says it on its "
+                     "row)").arg(name, kept.join(QStringLiteral(", "))));
     return true;
 }
 
@@ -2813,7 +2850,8 @@ bool OutputRuleKeeper::undoConfirmedType(const QString &key, quint64 rowGenerati
     return true;
 }
 
-int OutputRuleKeeper::rewriteStoredCopies(quint32 id, const std::function<bool(Fixture *)> &edit)
+int OutputRuleKeeper::rewriteStoredCopies(quint32 id, const std::function<bool(Fixture *)> &edit,
+                                          const QString &onlyVenue)
 {
     VenueCorrections *venues = m_doc->programmer() != nullptr ? m_doc->programmer()->venueCorrections() : nullptr;
     if (venues == nullptr)
@@ -2833,7 +2871,7 @@ int OutputRuleKeeper::rewriteStoredCopies(quint32 id, const std::function<bool(F
         // Its cached reading retired once the outermost operation is over (never under a caller).
         m_awayStale.insert(xml);
         return out;
-    });
+    }, onlyVenue);
 }
 
 int OutputRuleKeeper::pinStoredCopies(quint32 id, Fixture::Behaviour kind, uint limitMs, bool lso)

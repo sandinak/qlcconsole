@@ -726,6 +726,11 @@ void CurtainDraw_Test::remapKeepsBehavesAs()
         QCOMPARE(clone->behaviourSetting(), int(Fixture::SwitchBehaviour));
         QCOMPARE(clone->hazardKeepLimitMs(), 400u);
         QVERIFY(clone->hazardKeepLso());
+        // A Running source onto a Burst target: the target stays the tighter Burst.
+        f->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+        clone->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+        remap.connectFixtures(item, target);
+        QCOMPARE(clone->behaviourSetting(), int(Fixture::HazardBurstBehaviour));
     }
     doc->deleteFixture(f->id());
     doc->resetModified();

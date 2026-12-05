@@ -8677,6 +8677,11 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         // Saved under a new name: its venues go with it.
         m_doc->programmer()->venueCorrections()->setShowFile(fileName, false);
         m_doc->resetModified();
+        /* A hazard's pin in a venue's stored copy that could not be written
+           beside the show: the show stays modified now, so a Close's Save
+           finds it unsaved and the close is stopped (said in the hazard log). */
+        if (m_doc->programmer()->venueCorrections()->hasUnsavedRewrites())
+            m_doc->setModified();
         cacheShowDefinitions();     // what it uses, kept on this computer
         /* The first save that gives the show the newer root says so, once
            (Q419 C); a show back on the usual root is quiet. A .qxw on it --
