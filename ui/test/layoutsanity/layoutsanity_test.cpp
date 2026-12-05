@@ -1491,6 +1491,8 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
     ShowTreeView *view = ShowTreeView::instance();
     QVERIFY(view != nullptr);
     const int oldTheme = m_app->theme();
+    // Docking the layer selects its fixtures: put back what was selected (the footer test reads it).
+    const QList<quint32> oldSelection = doc->programmerSelection();
 
     // A layer with a value in most sections and an effect.
     QLCPalette *fx = new QLCPalette(QLCPalette::Effect, doc);
@@ -1515,6 +1517,7 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
         st->removeProduction(prod);
         doc->deletePalette(fx->id());
         m_app->setTheme(oldTheme);
+        doc->setProgrammerSelection(oldSelection);
         m_app->resize(1280, 800);
         settle();
         doc->resetModified();
