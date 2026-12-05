@@ -1,0 +1,374 @@
+/*
+  Q Light Controller Plus - qlcconsole
+  crewcalls.cpp
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#include <QXmlStreamReader>
+#include <QXmlStreamWriter>
+
+#include "crewcalls.h"
+#include "outputrulekeeper.h"
+#include "showtreecontroller.h"
+#include "showcontrol.h"
+#include "chaserstep.h"
+#include "padrun.h"
+#include "chaser.h"
+#include "doc.h"
+
+namespace
+{
+/* Every byte looked at, whatever the first difference: the time says nothing. */
+bool sameSecret(const QString &want, const QString &got)
+{
+    if (want.isEmpty())
+        return false;
+    const QByteArray a = want.toUtf8(), b = got.toUtf8();
+    int diff = a.size() ^ b.size();
+    for (int i = 0; i < a.size(); ++i)
+        diff |= a.at(i) ^ (i < b.size() ? b.at(i) : char(0));
+    return diff == 0;
+}
+}
+
+/****************************************************************************
+ * CrewPlan
+ ****************************************************************************/
+
+int CrewPlan::indexOf(quint32 id) const
+{
+    for (int i = 0; i < stations.size(); ++i)
+        if (stations.at(i).id == id)
+            return i;
+    return -1;
+}
+
+QString CrewPlan::nameProblem(const QString &name, quint32 except) const
+{
+    const QString n = name.simplified();
+    if (n.isEmpty())
+        return CrewCalls::tr("Type the station's name first (House, Fly rail, Spot 1…).");
+    for (const CrewStation &s : stations)
+        if (s.id != except && s.name.compare(n, Qt::CaseInsensitive) == 0)
+            return CrewCalls::tr("There is already a station called %1.").arg(s.name);
+    if (except == 0 && stations.size() >= kMaxCrewStations)
+        return CrewCalls::tr("A show has at most %1 crew stations.").arg(int(kMaxCrewStations));
+    return QString();
+}
+
+quint32 CrewPlan::add(const QString &name)
+{
+    if (!nameProblem(name).isEmpty())
+        return 0;
+    if (showId.isEmpty())
+        showId = OutputRuleKeeper::newSpotterToken().left(16);
+    CrewStation s;
+    s.id = qMax<quint32>(nextId, 1);
+    s.name = name.simplified();
+    s.token = OutputRuleKeeper::newSpotterToken();
+    nextId = s.id + 1;
+    stations << s;
+    return s.id;
+}
+
+bool CrewPlan::rename(quint32 id, const QString &name)
+{
+    const int i = indexOf(id);
+    if (i < 0 || !nameProblem(name, id).isEmpty() || stations.at(i).name == name.simplified())
+        return false;
+    stations[i].name = name.simplified();
+    return true;
+}
+
+bool CrewPlan::remove(quint32 id)
+{
+    const int i = indexOf(id);
+    if (i < 0)
+        return false;
+    stations.removeAt(i);
+    return true;
+}
+
+bool CrewPlan::reissue(quint32 id)
+{
+    const int i = indexOf(id);
+    if (i < 0)
+        return false;
+    stations[i].token = OutputRuleKeeper::newSpotterToken();
+    return true;
+}
+
+/****************************************************************************
+ * CrewCalls
+ ****************************************************************************/
+
+CrewCalls::CrewCalls(Doc *doc)
+    : QObject(doc)
+    , m_doc(doc)
+{
+}
+
+void CrewCalls::setPlan(const Plan &plan)
+{
+    if (plan == m_plan)
+        return;
+    m_plan = plan;
+    // A removed station has no phone and stood by for nothing.
+    for (auto it = m_acks.begin(); it != m_acks.end();)
+        it = m_plan.indexOf(it.key()) < 0 ? m_acks.erase(it) : std::next(it);
+    QSet<quint32> phones;
+    for (quint32 id : std::as_const(m_phones))
+        if (m_plan.indexOf(id) >= 0)
+            phones.insert(id);
+    m_phones = phones;
+    m_doc->setModified();
+    emit stationsChanged();
+    emit liveChanged();
+}
+
+QString CrewCalls::stationName(quint32 id) const
+{
+    const int i = m_plan.indexOf(id);
+    return i >= 0 ? m_plan.stations.at(i).name : QString();
+}
+
+quint32 CrewCalls::addStation(const QString &name)
+{
+    Plan p = m_plan;
+    const quint32 id = p.add(name);
+    if (id != 0)
+        setPlan(p);
+    return id;
+}
+
+bool CrewCalls::removeStation(quint32 id)
+{
+    Plan p = m_plan;
+    if (!p.remove(id))
+        return false;
+    setPlan(p);
+    return true;
+}
+
+bool CrewCalls::pairMatches(const QString &showId, quint32 id, const QString &token) const
+{
+    const int i = m_plan.indexOf(id);
+    // Both looked at in full, whatever the first says.
+    const bool show = sameSecret(m_plan.showId, showId);
+    const bool tok = i >= 0 && m_plan.stations.at(i).token.size() >= 16
+                     && sameSecret(m_plan.stations.at(i).token, token);
+    return show && tok;
+}
+
+/* The list GO plays, its id in the tree, and the step GO plays next
+   (-1: none left). */
+static Chaser *playedList(Doc *doc, quint32 *listId, int *from)
+{
+    ShowTreeController *st = doc->showTree();
+    ShowControl *sc = doc->showControl();
+    Chaser *ch = st != nullptr && sc != nullptr ? PadRun::playedList(doc) : nullptr;
+    if (ch == nullptr)
+        return nullptr;
+    quint32 lid = 0xFFFFFFFF;
+    st->productionOfChaser(ch->id(), &lid);
+    if (st->cueList(lid) == nullptr)
+        return nullptr;
+    int step = sc->standbyStep(ch);
+    if (step < 0)
+        step = ch->isRunning() ? ch->currentStepIndex() + 1 : 0;
+    *listId = lid;
+    *from = step;
+    return ch;
+}
+
+QList<CrewCalls::Upcoming> CrewCalls::upcoming(quint32 id, int max) const
+{
+    QList<Upcoming> out;
+    quint32 lid = 0xFFFFFFFF;
+    int from = 0;
+    Chaser *ch = playedList(m_doc, &lid, &from);
+    if (ch == nullptr || max <= 0 || m_plan.indexOf(id) < 0)
+        return out;
+    ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList *list = st->cueList(lid);
+    for (int step = qMax(0, from); step < ch->stepsCount() && out.size() < max; ++step)
+    {
+        const ChaserStep *cs = ch->stepAt(step);
+        if (cs != nullptr && cs->skip)
+            continue;
+        const quint32 cueId = st->cueOfStep(lid, step);
+        const ShowTree::Cue *cue = st->cue(cueId);
+        if (cue == nullptr || cue->skip)
+            continue;
+        for (const ShowTree::CrewCall &c : cue->calls)
+            if (c.station == id)
+            {
+                Upcoming u;
+                u.cueId = cueId;
+                u.number = st->cueNumber(*list, list->indexOf(cueId));
+                u.name = cue->name;
+                u.standby = c.standby;
+                u.go = c.go;
+                out << u;
+            }
+    }
+    return out;
+}
+
+bool CrewCalls::onNow(quint32 id, Upcoming *call) const
+{
+    ShowTreeController *st = m_doc->showTree();
+    Chaser *ch = st != nullptr ? PadRun::playedList(m_doc) : nullptr;
+    if (ch == nullptr || !ch->isRunning() || ch->holdsRemovedStep() || m_plan.indexOf(id) < 0)
+        return false;
+    quint32 lid = 0xFFFFFFFF;
+    st->productionOfChaser(ch->id(), &lid);
+    const ShowTree::CueList *list = st->cueList(lid);
+    const quint32 cueId = st->cueOfStep(lid, ch->currentStepIndex());
+    const ShowTree::Cue *cue = st->cue(cueId);
+    if (list == nullptr || cue == nullptr)
+        return false;
+    for (const ShowTree::CrewCall &c : cue->calls)
+        if (c.station == id)
+        {
+            if (call != nullptr)
+            {
+                call->cueId = cueId;
+                call->number = st->cueNumber(*list, list->indexOf(cueId));
+                call->name = cue->name;
+                call->standby = c.standby;
+                call->go = c.go;
+            }
+            return true;
+        }
+    return false;
+}
+
+quint32 CrewCalls::nextCue() const
+{
+    quint32 lid = 0xFFFFFFFF;
+    int from = 0;
+    Chaser *ch = playedList(m_doc, &lid, &from);
+    if (ch == nullptr)
+        return 0xFFFFFFFF;
+    ShowTreeController *st = m_doc->showTree();
+    for (int step = qMax(0, from); step < ch->stepsCount(); ++step)
+    {
+        const ChaserStep *cs = ch->stepAt(step);
+        if (cs != nullptr && cs->skip)
+            continue;
+        const quint32 cueId = st->cueOfStep(lid, step);
+        const ShowTree::Cue *cue = st->cue(cueId);
+        if (cue != nullptr && !cue->skip)
+            return cueId;
+    }
+    return 0xFFFFFFFF;
+}
+
+void CrewCalls::setPhones(const QSet<quint32> &ids)
+{
+    if (ids == m_phones)
+        return;
+    m_phones = ids;
+    emit liveChanged();
+}
+
+void CrewCalls::acknowledge(quint32 id, quint32 cueId)
+{
+    if (m_plan.indexOf(id) < 0 || m_acks.value(id, 0xFFFFFFFF) == cueId)
+        return;
+    m_acks.insert(id, cueId);
+    emit liveChanged();
+}
+
+bool CrewCalls::acknowledged(quint32 id, quint32 cueId) const
+{
+    return m_acks.value(id, 0xFFFFFFFF) == cueId;
+}
+
+void CrewCalls::reset()
+{
+    const bool had = !m_plan.stations.isEmpty() || !m_acks.isEmpty() || !m_phones.isEmpty();
+    m_plan = Plan();
+    m_acks.clear();
+    m_phones.clear();
+    if (had)
+    {
+        emit stationsChanged();
+        emit liveChanged();
+    }
+}
+
+void CrewCalls::saveXML(QXmlStreamWriter *doc) const
+{
+    // Only a show with stations: every other one saves as it always did.
+    if (m_plan.stations.isEmpty())
+        return;
+    doc->writeStartElement(KXMLQLCCrewStations);
+    doc->writeAttribute(QStringLiteral("Next"), QString::number(m_plan.nextId));
+    if (!m_plan.showId.isEmpty())
+        doc->writeAttribute(QStringLiteral("Show"), m_plan.showId);
+    for (const Station &s : m_plan.stations)
+    {
+        doc->writeStartElement(QStringLiteral("Station"));
+        doc->writeAttribute(QStringLiteral("Id"), QString::number(s.id));
+        doc->writeAttribute(QStringLiteral("Name"), s.name);
+        doc->writeAttribute(QStringLiteral("Token"), s.token);
+        doc->writeEndElement();
+    }
+    doc->writeEndElement();
+}
+
+void CrewCalls::loadXML(QXmlStreamReader &root)
+{
+    Plan plan;
+    bool ok = false;
+    const quint32 next = root.attributes().value(QStringLiteral("Next")).toUInt(&ok);
+    const QString showId = root.attributes().value(QStringLiteral("Show")).toString().trimmed();
+    if (OutputRuleKeeper::validToken(showId + showId))     // 16 hex digits
+        plan.showId = showId;
+    while (root.readNextStartElement())
+    {
+        if (root.name() == QLatin1String("Station"))
+        {
+            const QXmlStreamAttributes a = root.attributes();
+            bool idOk = false;
+            const quint32 id = a.value(QStringLiteral("Id")).toUInt(&idOk);
+            const QString name = a.value(QStringLiteral("Name")).toString().simplified();
+            QString token = a.value(QStringLiteral("Token")).toString().trimmed();
+            bool taken = false;
+            for (const Station &o : std::as_const(plan.stations))
+                taken = taken || o.token == token;
+            // A hand-edited or copied token is made new (that card is then dead).
+            if (!OutputRuleKeeper::validToken(token) || taken)
+                token = OutputRuleKeeper::newSpotterToken();
+            if (idOk && id != 0 && !name.isEmpty() && plan.indexOf(id) < 0
+                && plan.nameProblem(name).isEmpty())
+            {
+                plan.stations << Station { id, name, token };
+                plan.nextId = qMax(plan.nextId, id + 1);
+            }
+        }
+        root.skipCurrentElement();
+    }
+    if (ok)
+        plan.nextId = qMax(plan.nextId, next);
+    if (plan.showId.isEmpty() && !plan.stations.isEmpty())
+        plan.showId = OutputRuleKeeper::newSpotterToken().left(16);
+    m_plan = plan;
+    m_acks.clear();
+    m_phones.clear();
+    emit stationsChanged();
+    emit liveChanged();
+}

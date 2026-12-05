@@ -26,6 +26,7 @@
 #include "qlcpalette.h"
 #include "fixture.h"
 #include "cuesheet.h"
+#include "crewcalls.h"
 #include "doc.h"
 
 #include "cuesheet_test.h"
@@ -244,6 +245,37 @@ void CueSheet_Test::needsWorkIsAColumn()
     QCOMPARE(column(t, t.first().count() - 1), QStringList({ "Needs work", "", "", "", "yes" }));
     QVERIFY(sheet.cueHtml("T").contains("<td>yes</td>"));
     QVERIFY(sheet.cueCsv().contains("Needs work"));
+}
+
+void CueSheet_Test::crewCallsAreListedPerStation()
+{
+    buildShow();
+    CrewCalls *crew = m_doc->crewCalls();
+    const quint32 house = crew->addStation("House");
+    const quint32 fly = crew->addStation("Fly rail");
+    crew->addStation("Spot 1");     // no call: not on the paper
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setCueCall(m_cues[0], house, "House to half", "House out"));
+    QVERIFY(st->setCueCall(m_cues[3], fly, "Main rag", "Rag out"));
+    QVERIFY(st->setCueCall(m_cues[3], house, QString(), "House full"));
+    const CueSheet sheet = CueSheet::build(m_doc, m_prod);
+    // On the cue's own line, with its notes.
+    const QStringList notes = column(sheet.cueTable(), 7);
+    QVERIFY2(notes.at(1).contains("Call House: standby House to half · GO House out"), qPrintable(notes.at(1)));
+    QVERIFY2(notes.at(4).contains("Call Fly rail: standby Main rag · GO Rag out"), qPrintable(notes.at(4)));
+    QVERIFY2(notes.at(4).contains("Call House: GO House full"), qPrintable(notes.at(4)));
+    // Per station, in the show's order, each in running order.
+    const QList<CueSheet::StationCalls> per = sheet.stationCalls();
+    QCOMPARE(per.count(), 2);
+    QCOMPARE(per.at(0).station, QString("House"));
+    QCOMPARE(per.at(0).lines.count(), 2);
+    QCOMPARE(per.at(0).lines.at(0).number, QString("0.0.1"));
+    QCOMPARE(per.at(0).lines.at(1).go, QString("House full"));
+    QCOMPARE(per.at(1).station, QString("Fly rail"));
+    const QString html = sheet.cueHtml("T");
+    QVERIFY(html.contains("Calls by station"));
+    QVERIFY(html.contains("<h3>Fly rail</h3>"));
+    QVERIFY(!html.contains("Spot 1"));
 }
 
 void CueSheet_Test::subCuesHitsAndTimes()

@@ -60,6 +60,7 @@
 #include "padrun.h"
 #include "controllerjobs.h"
 #include "cuerunner.h"
+#include "crewcalls.h"
 #include "controlsurfaceswindow.h"
 #include "showsettingsdialog.h"
 #include "deskrecord.h"
@@ -89,7 +90,7 @@ namespace
 {
 enum { RoleStep = Qt::UserRole, RoleSub = Qt::UserRole + 1, RoleCue = Qt::UserRole + 2,
        RoleColour = Qt::UserRole + 3, RoleSection = Qt::UserRole + 4, RoleSectionKey = Qt::UserRole + 5 };
-enum { ColState = 0, ColCue, ColName, ColTiming, ColNote };
+enum { ColState = 0, ColCue, ColName, ColTiming, ColNote, ColCalls };
 
 QString seconds(uint ms)
 {
@@ -591,7 +592,13 @@ void CueRunner::makeTree()
     m_tree = new QTreeWidget(this);
     m_tree->setObjectName(QStringLiteral("crCues"));
     m_scrollFollow = new CueListFollow(m_tree);
-    m_tree->setHeaderLabels({ QString(), tr("Cue"), tr("Name"), tr("Timing"), tr("Note") });
+    m_tree->setHeaderLabels({ QString(), tr("Cue"), tr("Name"), tr("Timing"), tr("Note"), tr("Calls") });
+    /* Crew calls (docs/design/CREW_CALLS.md): who is called in each cue,
+       and on the NEXT cue whether each stood by. Only with crew stations. */
+    m_tree->headerItem()->setToolTip(ColCalls, tr("Crew calls in this cue. On the NEXT cue: ✓ standing by (the "
+                                                  "station acknowledged on its phone), no ack, or no phone. "
+                                                  "A missing ack never holds GO."));
+    m_tree->setColumnHidden(ColCalls, m_doc->crewCalls() == nullptr || m_doc->crewCalls()->isEmpty());
     m_tree->setRootIsDecorated(true);
     m_tree->setUniformRowHeights(true);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -2135,6 +2142,30 @@ static QString cueText(Doc *doc, Chaser *ch, quint32 listId, int step, int sub)
     return f == nullptr ? ch->stepCue(step) : QStringLiteral("%1 %2").arg(ch->stepCue(step), f->name());
 }
 
+QString CueRunner::callsText(quint32 cueId, bool isNext) const
+{
+    const CrewCalls *crew = m_doc->crewCalls();
+    const ShowTree::Cue *cue = m_doc->showTree()->cue(cueId);
+    if (crew == nullptr || cue == nullptr)
+        return QString();
+    QStringList parts;
+    for (const ShowTree::CrewCall &c : cue->calls)
+    {
+        const QString name = crew->stationName(c.station);
+        if (name.isEmpty())
+            continue;       // a station removed since: shown nowhere
+        if (crew->acknowledged(c.station, cueId))
+            parts << (isNext ? tr("%1 ✓ standing by").arg(name) : tr("%1 ✓").arg(name));
+        else if (isNext && !crew->hasPhone(c.station))
+            parts << tr("%1 — no phone").arg(name);
+        else if (isNext)
+            parts << tr("%1 — no ack").arg(name);
+        else
+            parts << name;
+    }
+    return parts.join(QStringLiteral(", "));
+}
+
 void CueRunner::updateStates()
 {
     ShowTreeController *st = m_doc->showTree();
@@ -2232,6 +2263,9 @@ void CueRunner::updateStates()
         const QColor background = m_tree->palette().color(QPalette::Base);
         const QColor alternate = m_tree->palette().color(QPalette::AlternateBase);
         QTreeWidgetItem *active = nullptr;
+        const bool callsHidden = m_doc->crewCalls() == nullptr || m_doc->crewCalls()->isEmpty();
+        if (m_tree->isColumnHidden(ColCalls) != callsHidden)
+            m_tree->setColumnHidden(ColCalls, callsHidden);
         for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
         {
             QTreeWidgetItem *item = *it;
@@ -2272,7 +2306,7 @@ void CueRunner::updateStates()
             if (f.bold() != bold)
             {
                 f.setBold(bold);
-                for (int c = 0; c <= ColNote; ++c)
+                for (int c = 0; c <= ColCalls; ++c)
                     item->setFont(c, f);
             }
             // Done: grey. Else the cue's text colour (its own, else its
@@ -2286,6 +2320,16 @@ void CueRunner::updateStates()
                     item->setForeground(c, fg);
             if (item->foreground(ColState) != (done ? grey : normal))
                 item->setForeground(ColState, done ? grey : normal);
+            // Crew calls: the cue's stations, and on the NEXT cue whether each stood by.
+            if (!callsHidden)
+            {
+                const quint32 rowCue = sub < 0 ? st->cueOfStep(lid, step, -1) : invalidId();
+                const QString calls = callsText(rowCue, sub < 0 && step == standby);
+                if (item->text(ColCalls) != calls)
+                    item->setText(ColCalls, calls);
+                if (item->foreground(ColCalls) != (done ? grey : normal))
+                    item->setForeground(ColCalls, done ? grey : normal);
+            }
         }
         // Follow it when it changes (the list's rule, CueListFollow), never on
         // every refresh: a hand on the list is left alone.

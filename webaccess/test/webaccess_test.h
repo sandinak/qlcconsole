@@ -194,6 +194,20 @@ private slots:
      *  hold or KILL. */
     void aPageFromTheShowBeforeIsNoSpotterInAPhonesOnShow();
 
+    /* Crew calls (docs/design/CREW_CALLS.md): a station's phone at /crew */
+    void theCrewPageIsServed();
+    /** Paired by its QR and the PIN given, a station's page shows its
+     *  next call coming, STANDBY when its cue is next in the Run's order,
+     *  takes "Standing by" for that cue alone (the console's CrewCalls has
+     *  it, for the Run tab), then GO when the cue fires and the next
+     *  standby after; its beats make it a phone that is there. */
+    void aCrewStationGetsItsStandbyThenItsGo();
+    /** A station's page without the show's PIN sees nothing of the show --
+     *  no station, cue or call words -- cannot stand by, and is no phone;
+     *  a show with no PIN shows nothing at all; a wrong token pairs
+     *  nothing. */
+    void aCrewPageWithoutThePinSeesNothing();
+
     /* The focus remote and the gamepad (Steam Deck, phone) */
     void theFocusPageIsServed();
     void theGamepadTablesAreTheConsoles();
@@ -239,6 +253,9 @@ private:
      *  a test keeps across waits then lasts however slow the machine. */
     void beatOn(class QWebSocket *ws, bool down);
     void beatOff(class QWebSocket *ws);
+    /** A crew page's beat (QLC+CREW|beat), as a real one sends it, until
+     *  beatOff() or dropPage() */
+    void crewBeatOn(class QWebSocket *ws);
     static bool heardAn(const QStringList &heard, const QString &prefix);
     QString wsRoundTrip(const QStringList &commands, const QByteArray &origin = QByteArray());
 

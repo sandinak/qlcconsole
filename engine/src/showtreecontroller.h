@@ -769,6 +769,15 @@ public:
      *  when nothing changed. Not on a look. */
     bool setCuesSpotterResume(const QList<quint32> &cueIds, bool on);
     bool isCueSpotterResume(quint32 cueId) const;
+    /** Crew calls (docs/design/CREW_CALLS.md): set station @a station's
+     *  call on cue @a cueId to @a standby / @a go (both empty: removed).
+     *  One per station; a new one goes after the others. One undo step;
+     *  false when nothing changed, and on a look. */
+    bool setCueCall(quint32 cueId, quint32 station, const QString &standby, const QString &go);
+    /** Cue @a cueId's whole list of calls at once (the Calls… dialog's OK):
+     *  one undo step; a station twice keeps the first. */
+    bool setCueCalls(quint32 cueId, const QList<ShowTree::CrewCall> &calls);
+    QList<ShowTree::CrewCall> cueCalls(quint32 cueId) const;
     /** Board Q404 B: the Burst limit of cues @a cueIds, ms (0.1 s to
      *  10 min). One undo step; false when nothing changed. Not on a look. */
     bool setCuesBurstLimit(const QList<quint32> &cueIds, uint ms);

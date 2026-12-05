@@ -2656,10 +2656,11 @@ void App::slotModeOperate()
 void App::openShowSettings(int page)
 {
     const ShowSettingsDialog::Page at = page == ShowSettingsDialog::Hazards ? ShowSettingsDialog::Hazards
+                                        : page == ShowSettingsDialog::Crew  ? ShowSettingsDialog::Crew
                                                                             : ShowSettingsDialog::General;
-    if (m_doc->mode() != Doc::Design && at != ShowSettingsDialog::Hazards)
+    if (m_doc->mode() != Doc::Design && at == ShowSettingsDialog::General)
         return;
-    /* Running the show: the Hazards tab to read, beside the console --
+    /* Running the show: the Hazards (or Crew) tab to read, beside the console --
        never a modal window over the GO. */
     if (m_doc->mode() != Doc::Design)
     {

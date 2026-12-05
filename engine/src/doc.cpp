@@ -78,6 +78,7 @@
 #include "controlmap.h"
 #include "deskrecord.h"
 #include "showoperate.h"
+#include "crewcalls.h"
 #include "teachingsettings.h"
 #include "showreview.h"
 #include "teachinglog.h"
@@ -182,6 +183,7 @@ Doc::Doc(QObject* parent, int universes)
     m_controlMap = new ControlMap(this);
     // Open in Operate, and the PIN to leave it (unset unless the show says).
     m_operate = new ShowOperate(this);
+    m_crewCalls = new CrewCalls(this);
     m_teaching = new TeachingSettings(this);
     m_showReview = new ShowReview(this);
     m_goLog = new GoLog(this);
@@ -416,6 +418,8 @@ void Doc::clearContents()
         m_controlMap->reset();
     if (m_operate != nullptr)
         m_operate->reset();
+    if (m_crewCalls != nullptr)
+        m_crewCalls->reset();
     if (m_teaching != nullptr)
         m_teaching->reset();
     if (m_showReview != nullptr)
@@ -2894,6 +2898,10 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         {
             m_operate->loadXML(doc);
         }
+        else if (doc.name() == KXMLQLCCrewStations)
+        {
+            m_crewCalls->loadXML(doc);
+        }
         else if (doc.name() == KXMLQLCMoveInBlack)
         {
             if (m_programmer != NULL)
@@ -3076,6 +3084,7 @@ bool Doc::saveXML(QXmlStreamWriter *doc, bool forStockQlc)
     m_shutterAutoOpen->saveXML(doc);
     m_webAccess->saveXML(doc);
     m_operate->saveXML(doc);
+    m_crewCalls->saveXML(doc);
     m_outputRuleKeeper->saveXML(doc);
     m_showReview->saveXML(doc);
     m_showControl->saveXML(doc);

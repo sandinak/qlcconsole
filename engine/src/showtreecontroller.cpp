@@ -1473,6 +1473,66 @@ bool ShowTreeController::isCueSpotterResume(quint32 cueId) const
     return c != nullptr && c->spotterResume;
 }
 
+bool ShowTreeController::setCueCall(quint32 cueId, quint32 station, const QString &standby, const QString &go)
+{
+    QList<CrewCall> calls = cueCalls(cueId);
+    const QString sb = standby.simplified();
+    const QString g = go.simplified();
+    int at = -1;
+    for (int i = 0; i < calls.size(); ++i)
+        if (calls.at(i).station == station)
+            at = i;
+    if (sb.isEmpty() && g.isEmpty())
+    {
+        if (at < 0)
+            return false;
+        calls.removeAt(at);
+    }
+    else if (at >= 0)
+    {
+        calls[at].standby = sb;
+        calls[at].go = g;
+    }
+    else
+    {
+        CrewCall c;
+        c.station = station;
+        c.standby = sb;
+        c.go = g;
+        calls << c;
+    }
+    return setCueCalls(cueId, calls);
+}
+
+bool ShowTreeController::setCueCalls(quint32 cueId, const QList<CrewCall> &calls)
+{
+    QList<CrewCall> clean;
+    QSet<quint32> seen;
+    for (CrewCall c : calls)
+    {
+        c.standby = c.standby.simplified();
+        c.go = c.go.simplified();
+        if (seen.contains(c.station) || (c.standby.isEmpty() && c.go.isEmpty()))
+            continue;
+        seen.insert(c.station);
+        clean << c;
+    }
+    return edit(tr("Set crew calls"), [&](QList<Production> &ps) {
+        CueList *l = nullptr;
+        Cue *c = cueIn(ps, cueId, &l);
+        if (c == nullptr || l->looks || c->calls == clean)
+            return false;
+        c->calls = clean;
+        return true;
+    });
+}
+
+QList<CrewCall> ShowTreeController::cueCalls(quint32 cueId) const
+{
+    const Cue *c = cue(cueId);
+    return c != nullptr ? c->calls : QList<CrewCall>();
+}
+
 bool ShowTreeController::setCuesBurstLimit(const QList<quint32> &cueIds, uint ms)
 {
     ms = qBound(100u, ms, 600000u);

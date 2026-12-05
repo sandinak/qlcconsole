@@ -18,6 +18,10 @@ private slots:
     void subCuesHitsAndTimes();
     void everyNotesPaneEntryIsOnTheSheet();
     void needsWorkIsAColumn();
+    /** Crew calls (docs/design/CREW_CALLS.md): a cue's calls are in its
+     *  Notes cell, and the paper lists each station's calls in running
+     *  order under "Calls by station" */
+    void crewCallsAreListedPerStation();
     void trackingMarksWhatChanges();
     void runningOrderMovesSongsNotTracking();
     void csvAndXlsxAndPdf();

@@ -51,6 +51,7 @@
 #include "show.h"
 #include "scene.h"
 #include "doc.h"
+#include "crewcalls.h"
 
 #include "monitorproperties.h"
 #include "effectinstance.h"
@@ -884,6 +885,59 @@ void ShowTree_Test::pointCuesRoundTripInXml()
     QCOMPARE(numbersIn(other->showTree(), listId), QStringList({ "2", "2.5", "3" }));
     QCOMPARE(productionXml(other->showTree()->productions().first()),
              productionXml(st->productions().first()));
+    delete other;
+}
+
+void ShowTree_Test::crewCallsRoundTripWithTheShow()
+{
+    ShowTreeController *st = m_doc->showTree();
+    CrewCalls *crew = m_doc->crewCalls();
+    QVERIFY(crew != nullptr);
+    const quint32 listId = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 c1 = st->addCue(listId, -1, "Preshow");
+    const quint32 c2 = st->addCue(listId, 0, "Top of show");
+    // No station yet: the file says nothing of crew calls.
+    QVERIFY(!engineXml(m_doc).contains("CrewStations"));
+
+    const quint32 house = crew->addStation("House");
+    const quint32 fly = crew->addStation("Fly rail");
+    QVERIFY(house != 0 && fly != 0 && house != fly);
+    QCOMPARE(crew->addStation("house"), quint32(0));        // a name once, any case
+    QVERIFY(st->setCueCall(c2, house, "House to half", "House out"));
+    QVERIFY(st->setCueCall(c2, fly, "Main rag", QString()));
+    QVERIFY(!st->setCueCall(c2, fly, "Main rag", QString()));  // nothing changed
+    QCOMPARE(st->cueCalls(c2).count(), 2);
+    QVERIFY(st->cueCalls(c1).isEmpty());
+    // One undo step each.
+    QVERIFY(st->undo());
+    QCOMPARE(st->cueCalls(c2).count(), 1);
+    QVERIFY(st->redo());
+    QCOMPARE(st->cueCalls(c2).count(), 2);
+
+    const QByteArray show = engineXml(m_doc);
+    QVERIFY(show.contains("<CrewStations"));
+    QVERIFY(show.contains("Standby=\"House to half\""));
+    Doc *other = new Doc(this);
+    QXmlStreamReader sr(show);
+    sr.readNextStartElement();
+    QVERIFY(other->loadXML(sr, false));
+    CrewCalls *back = other->crewCalls();
+    QCOMPARE(back->stations().count(), 2);
+    QCOMPARE(back->stationName(house), QString("House"));
+    QCOMPARE(back->stationName(fly), QString("Fly rail"));
+    QCOMPARE(back->showId(), crew->showId());
+    QCOMPARE(back->plan().stations, crew->plan().stations);         // the QR tokens too
+    QVERIFY(back->pairMatches(crew->showId(), house, crew->plan().stations.first().token));
+    const QList<CrewCall> calls = other->showTree()->cueCalls(c2);
+    QCOMPARE(calls.count(), 2);
+    QCOMPARE(calls.at(0).station, house);
+    QCOMPARE(calls.at(0).standby, QString("House to half"));
+    QCOMPARE(calls.at(0).go, QString("House out"));
+    QCOMPARE(calls.at(1).station, fly);
+    QCOMPARE(calls.at(1).standby, QString("Main rag"));
+    QVERIFY(calls.at(1).go.isEmpty());
+    // A new station after the load never takes a used id.
+    QVERIFY(back->addStation("Spot 1") > fly);
     delete other;
 }
 

@@ -1,0 +1,313 @@
+/*
+  Q Light Controller Plus - qlcconsole
+  webaccesscrew.cpp
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <chrono>
+
+#include "webaccesscrew.h"
+#include "outputrulekeeper.h"
+#include "showtreecontroller.h"
+#include "showoperate.h"
+#include "showcontrol.h"
+#include "crewcalls.h"
+#include "padrun.h"
+#include "chaser.h"
+#include "doc.h"
+
+namespace
+{
+/* A clock a wall-clock step cannot move: presence and GO age on it. */
+qint64 monoMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+constexpr int kGoShowDefaultMs = 5000;
+int s_goShowMs = 0;
+}
+
+int WebAccessCrew::goShowMs()
+{
+    return s_goShowMs > 0 ? s_goShowMs : kGoShowDefaultMs;
+}
+
+void WebAccessCrew::setGoShowMs(int ms)
+{
+    s_goShowMs = ms;
+}
+
+WebAccessCrew::WebAccessCrew(Doc *doc, QObject *parent)
+    : QObject(parent)
+    , m_doc(doc)
+{
+    m_timer.setInterval(250);
+    connect(&m_timer, &QTimer::timeout, this, &WebAccessCrew::poll);
+    if (ShowControl *sc = m_doc->showControl())
+        connect(sc, &ShowControl::commandHandled, this, &WebAccessCrew::poll);
+    if (ShowTreeController *st = m_doc->showTree())
+        connect(st, &ShowTreeController::changed, this, &WebAccessCrew::poll);
+    if (CrewCalls *crew = m_doc->crewCalls())
+    {
+        connect(crew, &CrewCalls::stationsChanged, this, &WebAccessCrew::poll);
+        connect(crew, &CrewCalls::liveChanged, this, &WebAccessCrew::poll);
+        crew->setPhones(QSet<quint32>());
+    }
+    /* The show's PIN changed (set, changed, cleared): no page keeps the old
+       unlock. */
+    if (ShowOperate *op = m_doc->operateSettings())
+    {
+        m_pinHash = op->pinHash();
+        connect(op, &ShowOperate::settingsChanged, this, [this]() {
+            const QString now = m_doc->operateSettings()->pinHash();
+            if (now == m_pinHash)
+                return;
+            m_pinHash = now;
+            m_unlocked.clear();
+            m_last.clear();
+            poll();
+        });
+    }
+}
+
+WebAccessCrew::~WebAccessCrew()
+{
+    if (CrewCalls *crew = m_doc->crewCalls())
+        crew->setPhones(QSet<quint32>());
+}
+
+bool WebAccessCrew::hasPin() const
+{
+    return m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin();
+}
+
+bool WebAccessCrew::locked(const void *client) const
+{
+    // No PIN set: nobody can give it, so every page stays locked.
+    return !hasPin() || !m_unlocked.contains(client);
+}
+
+quint32 WebAccessCrew::stationOf(const void *client) const
+{
+    const CrewCalls *crew = m_doc->crewCalls();
+    auto it = m_pairOf.constFind(client);
+    if (crew == nullptr || it == m_pairOf.constEnd())
+        return 0;
+    return crew->pairMatches(it->showId, it->id, it->token) ? it->id : 0;
+}
+
+void WebAccessCrew::checkPairings()
+{
+    /* A pairing holds only while its station is in the show with that
+       token: a new QR or a removed station unpairs the phone; another show
+       opened unpairs it too (its show id is not this one's). */
+    for (auto it = m_pairOf.begin(); it != m_pairOf.end();)
+    {
+        if (stationOf(it.key()) == 0)
+        {
+            m_last.remove(it.key());
+            it = m_pairOf.erase(it);
+        }
+        else
+            ++it;
+    }
+}
+
+void WebAccessCrew::addClient(const void *client)
+{
+    m_clients.insert(client);
+    m_heard.insert(client, monoMs());
+    m_last.remove(client);
+    if (!m_timer.isActive())
+        m_timer.start();
+    poll();
+}
+
+void WebAccessCrew::removeClient(const void *client)
+{
+    if (!m_clients.remove(client))
+        return;
+    m_pairOf.remove(client);
+    m_unlocked.remove(client);
+    m_heard.remove(client);
+    m_last.remove(client);
+    if (m_clients.isEmpty())
+        m_timer.stop();
+    poll();
+}
+
+void WebAccessCrew::setUnlocked(const void *client)
+{
+    if (!m_clients.contains(client))
+        return;
+    m_unlocked.insert(client);
+    m_last.remove(client);
+    poll();
+}
+
+WebAccessCrew::Result WebAccessCrew::pair(const void *client, const QString &showId, quint32 id,
+                                          const QString &token)
+{
+    if (!m_clients.contains(client))
+        addClient(client);
+    m_heard.insert(client, monoMs());
+    const CrewCalls *crew = m_doc->crewCalls();
+    if (crew == nullptr || !crew->pairMatches(showId, id, token))
+    {
+        m_pairOf.remove(client);
+        m_last.remove(client);
+        poll();
+        return BadPair;
+    }
+    m_pairOf.insert(client, Pairing { showId, id, token });
+    m_last.remove(client);
+    poll();
+    return Done;
+}
+
+void WebAccessCrew::beat(const void *client)
+{
+    if (!m_clients.contains(client))
+        return;
+    const bool wasHere = monoMs() - m_heard.value(client, 0) <= qint64(PresenceMs);
+    m_heard.insert(client, monoMs());
+    if (!wasHere)
+        publishPresence();
+}
+
+void WebAccessCrew::setHeardAgo(const void *client, int ms)
+{
+    m_heard.insert(client, monoMs() - ms);
+    publishPresence();
+}
+
+WebAccessCrew::Result WebAccessCrew::acknowledge(const void *client, quint32 cueId)
+{
+    checkPairings();
+    CrewCalls *crew = m_doc->crewCalls();
+    const quint32 id = stationOf(client);
+    if (crew == nullptr || id == 0)
+        return NoStation;
+    if (locked(client))
+        return NeedPin;
+    // Only the call it is on standby for now: an ack that crossed a GO never lands on the next cue.
+    const QList<CrewCalls::Upcoming> next = crew->upcoming(id, 1);
+    if (next.isEmpty() || next.first().cueId != cueId || crew->nextCue() != cueId)
+        return NoCall;
+    crew->acknowledge(id, cueId);
+    m_last.remove(client);
+    poll();
+    return Done;
+}
+
+void WebAccessCrew::publishPresence()
+{
+    CrewCalls *crew = m_doc->crewCalls();
+    if (crew == nullptr)
+        return;
+    const qint64 now = monoMs();
+    QSet<quint32> here;
+    for (const void *c : std::as_const(m_clients))
+    {
+        const quint32 id = stationOf(c);
+        // A page without the PIN sees nothing: it is no phone for its station yet.
+        if (id != 0 && !locked(c) && now - m_heard.value(c, 0) <= qint64(PresenceMs))
+            here.insert(id);
+    }
+    crew->setPhones(here);
+}
+
+void WebAccessCrew::poll()
+{
+    // The cue on now, and since when: GO shows for a moment after it came on.
+    quint32 onCue = 0xFFFFFFFF;
+    if (Chaser *ch = PadRun::playedList(m_doc))
+        if (ch->isRunning() && !ch->holdsRemovedStep())
+        {
+            quint32 lid = 0xFFFFFFFF;
+            m_doc->showTree()->productionOfChaser(ch->id(), &lid);
+            onCue = m_doc->showTree()->cueOfStep(lid, ch->currentStepIndex());
+        }
+    if (onCue != m_onCue)
+    {
+        m_onCue = onCue;
+        m_onSince = monoMs();
+    }
+    checkPairings();
+    publishPresence();
+    for (const void *c : std::as_const(m_clients))
+    {
+        const QByteArray now = stateJson(c);
+        if (m_last.value(c) == now)
+            continue;
+        m_last.insert(c, now);
+        emit stateChanged(c, now);
+    }
+}
+
+QByteArray WebAccessCrew::stateJson(const void *client) const
+{
+    const CrewCalls *crew = m_doc->crewCalls();
+    const quint32 id = stationOf(client);
+    QJsonObject o;
+    o[QStringLiteral("api")] = 1;
+    o[QStringLiteral("mode")] = m_doc->mode() == Doc::Operate ? QStringLiteral("LIVE") : QStringLiteral("DESIGN");
+    o[QStringLiteral("beat")] = int(OutputRuleKeeper::kSpotterBeatMs);
+    o[QStringLiteral("nopin")] = !hasPin();
+    o[QStringLiteral("known")] = id != 0;
+    o[QStringLiteral("pin")] = locked(client);
+    /* Not paired, or the PIN not given: nothing of the show at all -- no
+       station, no cue, no call. */
+    if (crew == nullptr || id == 0 || locked(client))
+        return QJsonDocument(o).toJson(QJsonDocument::Compact);
+
+    o[QStringLiteral("station")] = crew->stationName(id);
+    const QList<CrewCalls::Upcoming> coming = crew->upcoming(id, 4);
+    const quint32 next = crew->nextCue();
+    CrewCalls::Upcoming on;
+    QString call;
+    CrewCalls::Upcoming shown;
+    if (crew->onNow(id, &on) && on.cueId == m_onCue && monoMs() - m_onSince < qint64(goShowMs()))
+    {
+        call = QStringLiteral("GO");
+        shown = on;
+        o[QStringLiteral("text")] = on.go.isEmpty() ? on.standby : on.go;
+    }
+    else if (!coming.isEmpty() && coming.first().cueId == next)
+    {
+        call = QStringLiteral("STANDBY");
+        shown = coming.first();
+        o[QStringLiteral("text")] = shown.standby.isEmpty() ? shown.go : shown.standby;
+        o[QStringLiteral("acked")] = crew->acknowledged(id, shown.cueId);
+    }
+    o[QStringLiteral("call")] = call;
+    if (!call.isEmpty())
+        o[QStringLiteral("cue")] = QJsonObject{ { QStringLiteral("id"), double(shown.cueId) },
+                                                { QStringLiteral("num"), shown.number },
+                                                { QStringLiteral("name"), shown.name } };
+    QJsonArray later;
+    for (const CrewCalls::Upcoming &u : coming)
+    {
+        if (call == QLatin1String("STANDBY") && u.cueId == shown.cueId)
+            continue;
+        later.append(QJsonObject{ { QStringLiteral("num"), u.number }, { QStringLiteral("name"), u.name },
+                                  { QStringLiteral("standby"), u.standby.isEmpty() ? u.go : u.standby } });
+    }
+    o[QStringLiteral("upcoming")] = later;
+    return QJsonDocument(o).toJson(QJsonDocument::Compact);
+}

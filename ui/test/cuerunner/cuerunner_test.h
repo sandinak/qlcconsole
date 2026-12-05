@@ -37,6 +37,12 @@ private slots:
     void cleanup();
 
     void theRunnerShowsTheListAndItsSubCues();
+    /** Crew calls (docs/design/CREW_CALLS.md): the Run tab's Calls column
+     *  names each cue's stations, and on the NEXT cue whether each stood by
+     *  (✓ standing by / no ack / no phone); hidden with no station. The
+     *  missing ack never holds GO. */
+    void theCallsColumnShowsWhoStoodBy();
+    void theCallsColumnShots();
     void theRunTabShowsHitsThatOverride();
     void theHitStripShowsTheArmedHitsNarrowestFirst();
     void theHitStripFiresInOperateOnly();

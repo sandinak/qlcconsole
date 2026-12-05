@@ -1675,6 +1675,18 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
             saveLooks(doc, cue.looks);
             for (const Layer &layer : cue.layers)
                 saveLayer(doc, layer);
+            // Crew calls (docs/design/CREW_CALLS.md): an older build skips the element.
+            if (!list.looks)
+                for (const CrewCall &call : cue.calls)
+                {
+                    doc->writeStartElement(QStringLiteral("Call"));
+                    doc->writeAttribute(QStringLiteral("Station"), QString::number(call.station));
+                    if (!call.standby.isEmpty())
+                        doc->writeAttribute(QStringLiteral("Standby"), call.standby);
+                    if (!call.go.isEmpty())
+                        doc->writeAttribute(QStringLiteral("Go"), call.go);
+                    doc->writeEndElement();
+                }
             doc->writeEndElement();
         }
         doc->writeEndElement();
@@ -1975,6 +1987,22 @@ bool loadXML(QXmlStreamReader &root, Production &production)
                 else if (root.name() == KXMLShowTreeLayer)
                 {
                     cue.layers << loadLayer(root);
+                }
+                else if (root.name() == QLatin1String("Call") && !looks)
+                {
+                    // A crew call: one per station, a station that is an id.
+                    const QXmlStreamAttributes ca = root.attributes();
+                    bool ok = false;
+                    CrewCall call;
+                    call.station = ca.value(QStringLiteral("Station")).toString().toUInt(&ok);
+                    call.standby = ca.value(QStringLiteral("Standby")).toString();
+                    call.go = ca.value(QStringLiteral("Go")).toString();
+                    bool taken = false;
+                    for (const CrewCall &c : std::as_const(cue.calls))
+                        taken = taken || c.station == call.station;
+                    if (ok && !taken && (!call.standby.isEmpty() || !call.go.isEmpty()))
+                        cue.calls << call;
+                    root.skipCurrentElement();
                 }
                 else
                 {

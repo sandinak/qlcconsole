@@ -59,6 +59,11 @@ private slots:
     void renumberThisLevel();
     void aMoveKeepsShowControlsStandby();
     void pointCuesRoundTripInXml();
+    /** Crew calls (docs/design/CREW_CALLS.md): the show's stations and a
+     *  cue's calls come back from the file as they went (ids, names, QR
+     *  tokens, standby and GO words), a setCueCall() is one undo step, and
+     *  a show without stations writes no CrewStations element at all. */
+    void crewCallsRoundTripWithTheShow();
     void xmlRoundTrip();
     void aLayerWithTwoGroupsTracksAcrossCues();
     void addingAGroupToATrackedLayer();
