@@ -545,6 +545,13 @@ void VirtualBench_Test::anotherProgramsBenchPortIsNotABoard()
     SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
     // Asked as the installed app asks (the window he saw), not set up by itself.
     ap->setAskForNewBoards(true);
+    // Put back however the test ends: the next tests' boards are set up by themselves.
+    const auto restore = qScopeGuard([ap]() {
+        ap->setAskForNewBoards(false);
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->inherits("NewBoardDialog"))
+                w->close();
+    });
     QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
     QSignalSpy asked(ap, &SurfaceAutoPatch::newBoard);
     // Process 1 (launchd) is never this program.
@@ -571,11 +578,6 @@ void VirtualBench_Test::anotherProgramsBenchPortIsNotABoard()
     // Another program's again: gone, as an unplug.
     QVERIFY(pmj->setBenchOwner(QStringLiteral("1")));
     QTRY_VERIFY2_WITH_TIMEOUT(!midi()->inputs().contains(kPmj), "marked another program's, it is still a line", 3000);
-    ap->setAskForNewBoards(false);
-    for (QWidget *w : QApplication::topLevelWidgets())
-        if (w->inherits("NewBoardDialog"))
-            w->close();
-    settle(100);
 }
 
 void VirtualBench_Test::aPortNamedLateIsSetUpByItsName()
