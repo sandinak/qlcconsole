@@ -11296,8 +11296,9 @@ void ShowTreeView_Test::pickersOpenAtTheLayersValueShowLiveAndCancelReverts()
     const Target tgt = groupTarget(towers->id());
     const quint32 l1 = st->addLayer(c1, tgt);
     const quint32 blue = st->createInlinePalette(QLCPalette::Color, { "#0000ff" }, "Blue-ish · 1 Towers");
-    const quint32 level = st->createInlinePalette(QLCPalette::Dimmer, { 128 }, "50% · 1 Towers");
     QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(blue)));
+    // (made after the first edit: an edit drops the one-offs nothing plays yet)
+    const quint32 level = st->createInlinePalette(QLCPalette::Dimmer, { 128 }, "50% · 1 Towers");
     QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(level)));
 
     ShowTreeView view(nullptr, m_doc);
