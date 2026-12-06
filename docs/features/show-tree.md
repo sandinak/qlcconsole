@@ -1870,8 +1870,9 @@ work. Select a header for its page:
   and a cue list's page (*Key · F6 · Scene: Wash*; one at the list around
   it says *(cue list)*). Click one to open it in **File ▸ Control
   Surfaces… ▸ Control Map**. Hidden when there is none ([Where a trigger
-  works](control-surfaces.md#where-a-trigger-works)). A hit for the song:
-  select its header and **+ Hit**, or drag one onto it.
+  works](control-surfaces.md#where-a-trigger-works)). A hit for a
+  song is not offered in this build (songs come in a later build): make
+  it for the cue or the list.
 
 **+ Cue** numbers to the scheme: with a header selected the new cue goes at
 the section's end (after 1.0.3 → **1.0.4**, never 2.0.1); after a cue it
@@ -2872,14 +2873,10 @@ called them looks; they open as they were.)
   everywhere**. The header's **+ Hit** (with a hit or a Hits row
   selected), ⇧⌘N and `hit "Stab"` (the production's Hits) work too. The
   first hit of a production makes its Hits section. Name it on its page.
-- **Move it** to change when it fires: drag it onto a cue, a song's
-  header, a cue list, a production, a **Hits** row or another place's hit;
-  **⌥** copies it there instead. On a song's header it lives in that song:
-  a pad bank, the phone page and VC buttons follow the songs with no
-  paging (a song's hit beats the list's, a cue's beats the song's). A
-  renumber that moves the song takes its hits along; a song that goes
-  (its cues deleted, Numbering set to None) sends them up to its list (its
-  triggers are held instead: see control-surfaces.md). Dragged onto a folder of the production's Hits section,
+- **Move it** to change when it fires: drag it onto a cue, a cue
+  list, a production, a **Hits** row or another place's hit;
+  **⌥** copies it there instead. A hit a file has at a song is kept as it came and never fires
+  (song places come in a later build). Dragged onto a folder of the production's Hits section,
   it is filed there and is the production's again (only those hits have
   folders). One undo step each. A hit can move to another production's
   cue or list; it goes into that production's Hits section. Delete a cue
@@ -3165,7 +3162,7 @@ so). The menu has one item for it, its words following the selection.
 
 ## The Run tab
 
-The **Run** tab (**⇧⌘8** in the qlcconsole view) is where a show is run:
+The **Run** tab (**⇧⌘7** in the qlcconsole view; ⇧⌘0 in Everything) is where a show is run:
 the cue list, big GO and Back, and nothing else to bump. Writing and
 changing the show is the Show Tree's job; on the Run tab you only play it,
 so a stray click can't edit a cue in the middle of a scene. The **Cue
@@ -3493,8 +3490,8 @@ and *MIB · n* counts the lights a list set **On** is moving.
 
 | Keys / mouse | Does |
 |---|---|
-| ⇧⌘5 | Bring the Show Tree forward (the qlcconsole view; ⇧⌘6 in Everything) |
-| ⇧⌘8 | Bring the **Run** tab forward (the qlcconsole view; ⇧⌘0 in Everything) |
+| ⇧⌘4 | Bring the Show Tree forward (the qlcconsole view; ⇧⌘6 in Everything) |
+| ⇧⌘7 | Bring the **Run** tab forward (the qlcconsole view; ⇧⌘0 in Everything) |
 | ⌘↩ / ⌘⇧↩ | GO / Back: the current production's main list |
 | ⌥⌘↩ / ⌥⌘⇧↩ | Sub GO / Sub Back |
 | **Space** (in the Run tab) | GO, for the list the Run tab plays |

@@ -139,7 +139,7 @@ by section and track from one to the next.
 Why: some moments (a stab, a blackout, a crowd wash) happen when they
 happen; a hit is a look you fire by hand.
 
-1. Right-click a cue ▸ **+ Hit for This Cue** (or a list, or **+ Hit for
+1. Right-click a cue ▸ **New ▸ + Hit for This Cue** (or a list, or **+ Hit for
    everywhere**): where a hit lives is when it can fire
    ([Hits](show-tree.md#hits-busking)).
 2. Build it as you build a cue: groups and palettes onto its page.

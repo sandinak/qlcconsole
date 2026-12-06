@@ -166,7 +166,7 @@ maps to the Show Tree.
 | **Focus the audience** (0.1, 0.4) | Light where you want them to look; dark where you don't. | Which layers are in a cue; a soloist special. |
 | **Mood and story** (0.1, 0.4) | What the song is about; what changes in it. | Colour choices per song; palettes per song. |
 | **Energy** (0.1, 0.6) | Match the music: verse low, chorus high, button big. | Levels and how much of the rig is on; effects; snaps vs fades. |
-| **Reading a song** (0.5) | Intro, verse, pre-chorus, chorus, bridge, dance break, button (the final hit). | One **cue list** per song; a **cue** per section or moment. |
+| **Reading a song** (0.5) | Intro, verse, pre-chorus, chorus, bridge, dance break, button (the final hit). | One **section** of the show's cue list per song; a **cue** per section or moment. |
 | **The parts of a look** (0.3) | Front light and fill, back, side, uplight, background, wash, special; faces first. | A cue's **layers**, one group doing one job. |
 | **Anticipation and momentum** (0.6) | Builds, holding back, hits, snap vs fade, the button, pacing a show. | Fade and hold times (1.4), sub-cues (2.7), hits (2.6). |
 | **Running and busking** (0.7) | Standby / GO; who does what; busking a vamp. | The **Run** tab and Operate (1.5); **Hits** over a running list (2.6). |
