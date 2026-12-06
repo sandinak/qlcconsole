@@ -6789,7 +6789,7 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
                 // Elided: a long one-off name ("Purple · 2 Oohs Lanterns") made the page
                 // wider than its pane at 1024 px (UX-34); the tooltip has it whole.
                 b->setText(b->fontMetrics().elidedText(QStringLiteral("%1: %2").arg(name, c->name()),
-                                                       Qt::ElideMiddle, 170));
+                                                       Qt::ElideRight, 105));
             }
             else
                 b->setText(QStringLiteral("+ ") + name);
