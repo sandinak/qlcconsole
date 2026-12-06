@@ -615,6 +615,7 @@ protected slots:
     /** Stage a fixture in the inventory (no universe/address yet). */
     void slotAddToInventory();
     /** The empty plot's first steps: built once, shown while the plot is bare. */
+    void buildFirstSteps(class QVBoxLayout *above);
     void setupFirstSteps();
     void refreshFirstSteps();
     /** Fixtures dragged from the Inventory panel landed on the plot. */

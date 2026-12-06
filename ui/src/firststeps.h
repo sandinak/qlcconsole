@@ -21,12 +21,13 @@
 #define FIRSTSTEPS_H
 
 #include <QFrame>
+#include <Qt>
 #include <QString>
 
 #include "qlcui_export.h"
 
 class QPushButton;
-class QVBoxLayout;
+class QBoxLayout;
 
 /** @addtogroup ui
  * @{
@@ -44,7 +45,10 @@ class QLC_UI_EXPORT FirstSteps final : public QFrame
     Q_OBJECT
 
 public:
-    FirstSteps(const QString &title, const QString &lead, QWidget *parent = nullptr);
+    /** @a orientation Horizontal makes a bar: the words, then the buttons in
+     *  a row (the reason is each button's tool tip). */
+    FirstSteps(const QString &title, const QString &lead, QWidget *parent = nullptr,
+               Qt::Orientation orientation = Qt::Vertical);
 
     /** A step: a button with @a text and a line saying why under it. */
     QPushButton *addStep(const QString &objectName, const QString &text, const QString &why);
@@ -53,7 +57,8 @@ public:
     QPushButton *addTemplateStep(const QString &objectName);
 
 private:
-    QVBoxLayout *m_steps;
+    QBoxLayout *m_steps;
+    bool m_bar;
 };
 
 /** @} */

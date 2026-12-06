@@ -18,6 +18,7 @@
 */
 
 #include <QApplication>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
@@ -26,28 +27,46 @@
 #include "app.h"
 #include "firststeps.h"
 
-FirstSteps::FirstSteps(const QString &title, const QString &lead, QWidget *parent)
+FirstSteps::FirstSteps(const QString &title, const QString &lead, QWidget *parent,
+                       Qt::Orientation orientation)
     : QFrame(parent)
     , m_steps(nullptr)
+    , m_bar(orientation == Qt::Horizontal)
 {
     setObjectName(QStringLiteral("firstSteps"));
-    QVBoxLayout *outer = new QVBoxLayout(this);
-    outer->setContentsMargins(24, 24, 24, 24);
-    outer->setSpacing(10);
-
     QLabel *head = new QLabel(title, this);
     QFont f = head->font();
     f.setBold(true);
-    f.setPointSizeF(f.pointSizeF() * 1.4);
-    head->setFont(f);
     head->setObjectName(QStringLiteral("firstStepsTitle"));
-    outer->addWidget(head);
-
     QLabel *text = new QLabel(lead, this);
     text->setWordWrap(true);
     text->setObjectName(QStringLiteral("firstStepsLead"));
-    outer->addWidget(text);
 
+    if (m_bar)
+    {
+        setFrameShape(QFrame::StyledPanel);
+        QHBoxLayout *outer = new QHBoxLayout(this);
+        outer->setContentsMargins(8, 4, 8, 4);
+        outer->setSpacing(8);
+        head->setFont(f);
+        QVBoxLayout *words = new QVBoxLayout();
+        words->setSpacing(0);
+        words->addWidget(head);
+        words->addWidget(text);
+        outer->addLayout(words, 1);
+        m_steps = new QHBoxLayout();
+        m_steps->setSpacing(6);
+        outer->addLayout(m_steps);
+        return;
+    }
+
+    QVBoxLayout *outer = new QVBoxLayout(this);
+    outer->setContentsMargins(24, 24, 24, 24);
+    outer->setSpacing(10);
+    f.setPointSizeF(f.pointSizeF() * 1.4);
+    head->setFont(f);
+    outer->addWidget(head);
+    outer->addWidget(text);
     m_steps = new QVBoxLayout();
     m_steps->setSpacing(8);
     outer->addLayout(m_steps);
@@ -59,8 +78,14 @@ QPushButton *FirstSteps::addStep(const QString &objectName, const QString &text,
     QPushButton *button = new QPushButton(text, this);
     button->setObjectName(objectName);
     button->setToolTip(why);
-    button->setMinimumHeight(30);
     m_steps->addWidget(button);
+    if (m_bar)
+    {
+        // Squeezes with the window rather than widening the page.
+        button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        return button;
+    }
+    button->setMinimumHeight(30);
     QLabel *line = new QLabel(why, this);
     line->setWordWrap(true);
     line->setEnabled(false);        // the quiet colour: the button is the thing

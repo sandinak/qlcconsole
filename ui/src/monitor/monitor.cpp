@@ -694,6 +694,7 @@ void Monitor::initGraphicsView()
     QVBoxLayout *gcLayout = new QVBoxLayout(gcontainer);
     gcLayout->setContentsMargins(0, 0, 0, 0);
     gcLayout->setSpacing(0);
+    buildFirstSteps(gcLayout);
 
     // The canvas sits in a 2x2 grid: rulers along the top and left edges frame
     // the graphics view; the top-left corner is a small filler. The footer bar
@@ -7691,17 +7692,13 @@ void Monitor::slotAddImage()
     slotEditImage(id);
 }
 
-void Monitor::setupFirstSteps()
+void Monitor::buildFirstSteps(QVBoxLayout *above)
 {
-    /* A card over the bare plot, kept in its middle by a filter on the
-       viewport: a child with no layout, so it adds nothing to the Studio's
-       minimum size. */
-    QWidget *vp = m_graphicsView->viewport();
+    /* A bar above the plot while the show has nothing on it: the first steps
+       as buttons. Not a card over the plot, which would take its clicks. */
     m_firstSteps = new FirstSteps(tr("The plot is empty"),
-                                  tr("Draw the stage, then the lights on it. Anything you add here lands "
-                                     "where you click."), vp);
-    m_firstSteps->setFixedWidth(360);
-    m_firstSteps->setAutoFillBackground(true);
+                                  tr("Draw the stage, then the lights on it. What you add lands where you click."),
+                                  this, Qt::Horizontal);
     QPushButton *inv = m_firstSteps->addStep(QStringLiteral("firstStepAddInventory"),
                                              tr("Add Fixtures…"),
                                              tr("Pick a fixture and how many; they land on the plot."));
@@ -7713,30 +7710,12 @@ void Monitor::setupFirstSteps()
                                                tr("Add Platform/Riser…"), tr("A deck to stand fixtures or people on."));
     connect(riser, &QPushButton::clicked, this, &Monitor::slotAddPlatform);
     m_firstSteps->addTemplateStep(QStringLiteral("firstStepTemplate"));
-    {
-        FirstSteps *card = m_firstSteps;
-        struct Centre : QObject
-        {
-            FirstSteps *card;
-            Centre(FirstSteps *c, QObject *parent) : QObject(parent), card(c) {}
-            bool eventFilter(QObject *w, QEvent *e) override
-            {
-                if (e->type() == QEvent::Resize || e->type() == QEvent::Show)
-                {
-                    QWidget *vp = static_cast<QWidget *>(w);
-                    card->setFixedHeight(card->layout()->totalHeightForWidth(card->width()) > 0
-                                         ? card->layout()->totalHeightForWidth(card->width())
-                                         : card->sizeHint().height());
-                    card->move(qMax(0, (vp->width() - card->width()) / 2),
-                               qMax(0, (vp->height() - card->height()) / 2));
-                }
-                return false;
-            }
-        };
-        vp->installEventFilter(new Centre(card, card));
-    }
+    above->addWidget(m_firstSteps);
+}
 
-    // The scene says when something was drawn; the check is two counts.
+void Monitor::setupFirstSteps()
+{
+    // The scene says when something was drawn; the check is a few counts.
     if (m_graphicsView->scene() != NULL)
         connect(m_graphicsView->scene(), &QGraphicsScene::changed, this, [this]() { refreshFirstSteps(); });
     connect(m_doc, &Doc::fixtureAdded, this, [this](quint32) { refreshFirstSteps(); });
