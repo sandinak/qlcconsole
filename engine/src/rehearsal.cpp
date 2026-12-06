@@ -185,7 +185,8 @@ qint64 Rehearsal::now() const
     if (!playing)
         return m_pos;
     // Never more than a few ticks ahead of the last position.
-    return m_pos + qBound<qint64>(0, clockNow() - m_posAt, 250);
+    const qint64 since = clockNow() - m_posAt;
+    return m_pos + (since < 0 ? 0 : since > 250 ? 250 : since);
 }
 
 bool Rehearsal::take(const ShowControl::Request &request, ShowControl::Route route)
