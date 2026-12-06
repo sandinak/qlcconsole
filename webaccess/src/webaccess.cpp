@@ -727,7 +727,16 @@ void WebAccess::slotHandleWebSocketClose(QHttpConnection *conn)
         conn->userData = 0;
     }
     conn->deleteLater();
+    forgetConnection(conn);
+}
 
+bool WebAccess::phoneHoldsOrArms() const
+{
+    return m_spotter != nullptr && m_spotter->holdsOrArms();
+}
+
+void WebAccess::forgetConnection(QHttpConnection *conn)
+{
     m_webSocketsList.removeOne(conn);
     m_runUnlocked.remove(conn);
     m_runNoteAt.remove(conn);

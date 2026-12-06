@@ -124,6 +124,8 @@ public:
     enum { PresenceMs = 1500 };
     /** Test hook: pretend @p client was last heard @p ms ago. */
     void setHeardAgo(const void *client, int ms);
+    /** Whether a phone holds or arms a spotter now */
+    bool holdsOrArms() const { return !m_holder.isEmpty() || !m_armer.isEmpty(); }
     /** How many pages say hello now */
     int clients() const { return m_spotterOf.size(); }
     /** How many times the next cues of a hazard were worked out (tests:

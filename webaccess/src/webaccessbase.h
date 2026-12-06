@@ -58,6 +58,19 @@ public:
     /** Listen on @p address too, on the same port (ShowNetworkOnly: this
      *  computer's 127.0.0.1 beside the show network's address). */
     bool listenAlso(const QHostAddress &address);
+    /** Listen on @p addresses instead, on the same port, keeping every open
+     *  connection (the show network came or went); false: it could not,
+     *  and listens nowhere now. */
+    bool relisten(const QList<QHostAddress> &addresses);
+    /** Close the open pages that did not arrive on one of @p addresses (or
+     *  loopback): they join again where it listens now. How many. */
+    int dropConnectionsNotOn(const QList<QHostAddress> &addresses);
+    /** Pages only from these networks and this computer; empty: from
+     *  anywhere (QHttpServer::setPeerNetworks()). */
+    void setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks);
+    QList<QPair<QHostAddress, int>> peerNetworks() const;
+    /** Whether a phone holds or arms a spotter through this server now. */
+    virtual bool phoneHoldsOrArms() const { return false; }
 
     /** The URL to open, e.g. http://127.0.0.1:9999/ */
     QString url() const;
@@ -124,6 +137,10 @@ protected:
     virtual void handleAutostartProject(const QString &path);
     virtual void handleProjectLoad(const QByteArray &projectXml) = 0;
     virtual bool storeFixtureDefinition(const QString &fxName, const QByteArray &fixtureXML) = 0;
+    /** Forget a page that is going (closed, or dropped by
+     *  dropConnectionsNotOn()): what it held is let go of. Safe to call
+     *  twice; the connection itself is not deleted. */
+    virtual void forgetConnection(QHttpConnection *conn);
 
 protected slots:
     virtual void slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp) = 0;

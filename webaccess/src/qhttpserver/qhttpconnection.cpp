@@ -92,6 +92,43 @@ QHttpConnection::~QHttpConnection()
     qDebug() << "HTTP connection destroyed!";
 }
 
+QHostAddress QHttpConnection::localAddress() const
+{
+    if (m_webSocket != nullptr)
+        return m_webSocket->localAddress();
+    if (m_socket != nullptr)
+        return m_socket->localAddress();
+    return QHostAddress();
+}
+
+QHostAddress QHttpConnection::peerAddress() const
+{
+    if (m_webSocket != nullptr)
+        return m_webSocket->peerAddress();
+    if (m_socket != nullptr)
+        return m_socket->peerAddress();
+    return QHostAddress();
+}
+
+void QHttpConnection::drop()
+{
+    m_dropped = true;
+    if (m_webSocket != nullptr)
+    {
+        QPointer<QWebSocket> ws(m_webSocket);
+        ws->close(QWebSocketProtocol::CloseCodeGoingAway,
+                  QStringLiteral("Web access answers on the show network only now"));
+        // A phone that left the network never answers the close: cut it.
+        QTimer::singleShot(1000, this, [ws]() {
+            if (!ws.isNull())
+                ws->abort();
+        });
+        return;
+    }
+    if (m_socket != nullptr)
+        m_socket->disconnectFromHost();
+}
+
 void QHttpConnection::socketDisconnected()
 {
     deleteLater();
@@ -130,6 +167,8 @@ void QHttpConnection::updateWriteCount(qint64 count)
 void QHttpConnection::parseRequest()
 {
     Q_ASSERT(m_parser);
+    if (m_dropped)
+        return;
 
     while (m_socket && m_socket->bytesAvailable())
     {
@@ -453,6 +492,9 @@ void QHttpConnection::slotWebSocketDisconnected()
 
 void QHttpConnection::slotWebSocketTextMessage(const QString &message)
 {
+    // Dropped (another network): nothing more it says counts, close handshake or not.
+    if (m_dropped)
+        return;
     //qDebug() << "[WS] message received:" << message;
     Q_EMIT webSocketDataReady(this, message);
 }

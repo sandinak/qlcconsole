@@ -436,8 +436,8 @@ bool HazardSettingsPage::setPhones(bool on)
             return false;
         }
         m_plan.phones = true;
-        phonesSay(tr("Phones on. Apply to start web access, make it reachable from the show network and show "
-                     "each spotter's QR."));
+        phonesSay(tr("Phones on. Apply to start web access, reachable from the show network only whenever this "
+                     "computer is on it, and show each spotter's QR."));
     }
     else
     {
@@ -450,20 +450,22 @@ bool HazardSettingsPage::setPhones(bool on)
 
 void HazardSettingsPage::applyWeb()
 {
-    /* Only the first time the tick is applied: a later Apply never undoes a choice made since in
-       Connections (web access off, all networks). */
-    if (!m_plan.phones || m_opened.phones)
+    if (!m_plan.phones)
         return;
-    // Reachable from the network, kept as "show network only" if it is: only the two switches.
-    if (ShowWebAccess *web = m_doc->webAccess())
+    /* A later Apply never turns web access back on (a choice made since in Connections), but phones on
+       never answer from every network while the show network is there: All networks moves to the show
+       network when there, said in the footer (security review of Q437). */
+    if (m_opened.phones)
     {
-        web->setEnabled(true);
-        web->setNetwork(true);
-        /* A show network is known and this computer is on it: the phones use
-           only that one (the page and the PIN go over plain http). */
-        if (!web->showNetworkHost().isEmpty())
-            web->setReach(ShowWebAccess::ShowNetworkOnly);
+        if (ShowWebAccess *web = m_doc->webAccess())
+            web->followPhones();
+        return;
     }
+    /* Reachable from the network: the show network only whenever this computer is on it (the page and
+       the PIN go over plain http), every network only while it is not, for testing (board Q437). A show
+       set to the show network only keeps it. */
+    if (ShowWebAccess *web = m_doc->webAccess())
+        web->turnOnForPhones();
 }
 
 QString HazardSettingsPage::spotterAddress() const
@@ -679,10 +681,8 @@ void HazardSettingsPage::refreshPhones()
             webLine = tr("<b>Web access did not start:</b> %1").arg(web->message().toHtmlEscaped());
         else if (!web->isEnabled() || !web->network())
             webLine = tr("Web access: off; it starts, reachable from the network, when applied.");
-        else if (web->reach() == ShowWebAccess::ShowNetworkOnly)
-            webLine = tr("Web access: on, reachable from the show network only.");
         else
-            webLine = tr("Web access: on, reachable from the network.");
+            webLine = tr("Web access: on. %1").arg(web->reachSentence().toHtmlEscaped());
         lines << webLine;
         lines << (pin ? tr("PIN: set; a phone asks for it before it can hold.")
                       : tr("<b>PIN: none.</b> No phone can hold until one is set."));

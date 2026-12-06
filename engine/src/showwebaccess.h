@@ -74,10 +74,43 @@ public:
     /** Reachable from the network: from every network this computer is on,
      *  or only from the show network (the rig networks of Connections ▸
      *  Devices; the server listens on this computer's address there, and
-     *  on 127.0.0.1). Saved with the show. */
-    enum Reach { AllNetworks = 0, ShowNetworkOnly };
+     *  on 127.0.0.1). Saved with the show.
+     *
+     *  ShowNetworkWhenThere ("Auto", board Q437): the show network only
+     *  whenever this computer has an address on it, every network only
+     *  while it has none (testing at home). The server follows the
+     *  computer's networks as they come and go (WebAccessController). What
+     *  Phones (Hazards) and crew stations turn on. Saved as Reach="Auto",
+     *  which a build without it reads as AllNetworks. */
+    enum Reach { AllNetworks = 0, ShowNetworkOnly, ShowNetworkWhenThere };
     Reach reach() const { return m_reach; }
     void setReach(Reach reach);
+
+    /** Phones (Hazards) and crew stations: web access on, reachable from
+     *  the network, ShowNetworkWhenThere -- except that a show set to
+     *  ShowNetworkOnly keeps it (never made wider). */
+    void turnOnForPhones();
+    /** A show whose phones are on (phonesOn()) and that is reachable from
+     *  All networks moves to ShowNetworkWhenThere, and says so once
+     *  (notice()): run when a show loads (it is not marked modified then)
+     *  and on the Hazards or Crew tab's Apply. ShowNetworkOnly is never
+     *  touched. True when it moved. */
+    bool followPhones(bool loading = false);
+
+    /** Listening on the show network only, now: ShowNetworkOnly, or
+     *  ShowNetworkWhenThere with an address on the show network. */
+    bool showNetworkOnlyNow() const;
+    /** ShowNetworkWhenThere without an address on the show network: every
+     *  network, for testing. */
+    bool testingOnAllNetworks() const;
+    /** The reach in one plain sentence, for the Hazards and Crew tabs and
+     *  the Connections status: "Reachable from the show network only
+     *  (172.18.2.0/24)." or "No show network: reachable from every network,
+     *  for testing." */
+    QString reachSentence() const;
+    /** Phones are on: Hazards ▸ Spotters use their phones, or a crew
+     *  station in the show. */
+    bool phonesOn() const;
 
     /** The address a phone is sent to (the QR code), picked by hand and
      *  saved with the show; empty: the first of usableAddresses(). */
@@ -116,7 +149,8 @@ public:
     /** Where the server listens (the decision, before it runs): 127.0.0.1
      *  for this computer only, 0.0.0.0 for every network, the show
      *  network's address for ShowNetworkOnly (empty: this computer has
-     *  none, so it cannot start that way). */
+     *  none, so it cannot start that way); for ShowNetworkWhenThere the
+     *  show network's address when there is one, else 0.0.0.0. */
     QString bindHost() const;
 
     /** Back to a new show's settings (off). */
@@ -156,9 +190,19 @@ public:
 signals:
     void settingsChanged();
     void statusChanged();
+    /** Something the footer should say once: it runs on every network for
+     *  testing (no show network) while phones are on, each time it falls
+     *  back; a show with phones on was moved off All networks. */
+    void notice(const QString &text);
 
 private:
     void changed();
+    /** Usable addresses of this computer inside a show network, in the
+     *  OS's order (no default-route probe: cheap enough to poll). */
+    QStringList showNetworkAddresses() const;
+    /** The show network ("172.18.2.0/24") @p ip is in; @p ip if none. */
+    QString showNetworkOf(const QString &ip) const;
+    void checkFallbackNotice();
 
 private:
     Doc *m_doc;
@@ -173,6 +217,7 @@ private:
     QString m_url;
     QString m_message;
     int m_runClients = 0;
+    bool m_fallbackSaid = false;
 };
 
 /** @} */

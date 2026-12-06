@@ -535,7 +535,47 @@ Devices ▸ Show control &amp; sync ▸ Web access**.
   on, as **--web-bind 0.0.0.0**) or **Show network only** (only this
   computer's address on the show network — the rig network of
   **Connections ▸ Devices** — and this computer itself; with no address
-  there it does not start, and **Status** says why).
+  there it does not start, and **Status** says why) or **Show network when
+  there, else all (testing)**: the show network only whenever this
+  computer has an address on it, every network only while it has none
+  (testing at home, away from the rig). It follows the computer's networks
+  as they come and go, every two seconds, without restarting: plug into
+  the show network and it answers there only; a page that came in from
+  another network (the house Wi-Fi) is let go of at once (a spotter's
+  hold or arm released), closed, and joins again on the show network.
+  Anything that would make it reachable more widely (unplugging, a
+  setting, a show opened) waits until two looks running still want it,
+  so a blip of the show network's cable never opens it to every network,
+  and never while a spotter's phone holds or arms, or did in the last 30
+  seconds (their Wi-Fi may have gone with the show network): **Status**
+  says why it stays. On the show network's address it serves pages only
+  to devices on the show network and this computer itself; a page from
+  any other network is refused even if it finds a way to that address.
+  Turning web access off (or a restart) lets go of every phone's hold
+  and arm at once.
+  A start that failed (the port held) is tried again every few seconds,
+  and **Status** says so.
+  This is what **Spotters use their phones** and a crew station turn on; a
+  show set to **Show network only** keeps it. A show with phones on that
+  was saved on **All networks** (built at home) opens on this choice
+  instead, and **Apply** on the Hazards or Crew tab moves it back if it
+  was changed; the footer says *Phones are on: web access now answers
+  only on the show network when there.* **Status** reads
+  *Reachable from the show network only (172.18.2.0/24)* or *No show
+  network: reachable from every network, for testing*, and the footer says
+  so once each time it falls back while phones are on. Saved with the
+  show; an older build opens such a show on **All networks**: a crew-only
+  show (no spotters on phones) opens in 0.5.x, where web access then
+  listens on every network. Picking **All networks** by hand while phones
+  are on is allowed (until the next Apply on Hazards or Crew), and
+  **Status** says that the phone pages are then reachable from every
+  network.
+- **What counts as the show network**: the rig networks set in
+  **Connections ▸ Devices**, or, when none is set, the networks the show's
+  patches use, a WLED found on the Wi-Fi included. When the show has a rig
+  network, set it there so the Wi-Fi is never taken for it. With several
+  addresses on the show network, web access listens on the one picked for
+  the phones, else the first.
 - **Users log in**: everyone logs in with an account, as with **-wa**
   (see *Setting up users* above). Turn it on with the network: without it,
   other devices can look but change nothing.

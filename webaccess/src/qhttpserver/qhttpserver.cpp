@@ -23,6 +23,8 @@
 #include "qhttpserver.h"
 
 #include <QTcpSocket>
+#include <QDebug>
+#include <QSet>
 #include <QVariant>
 
 #include "qhttpconnection.h"
@@ -138,6 +140,74 @@ bool QHttpServer::listenAlso(const QHostAddress &address, quint16 port)
     return true;
 }
 
+bool QHttpServer::relisten(const QList<QHostAddress> &addresses, quint16 port)
+{
+    if (m_tcpServer == NULL || addresses.isEmpty())
+        return false;
+    /* Closing a QTcpServer only stops it accepting: the connections it
+       accepted (its children) stay open. The same objects listen again. */
+    close();
+    if (!m_tcpServer->listen(addresses.first(), port))
+        return false;
+    // Every one or none: a 127.0.0.1 not had is this computer cut off (the caller restarts).
+    for (int i = 1; i < addresses.count(); ++i)
+    {
+        const bool ok = i - 1 < m_alsoServers.count() ? m_alsoServers.at(i - 1)->listen(addresses.at(i), port)
+                                                      : listenAlso(addresses.at(i), port);
+        if (!ok)
+        {
+            close();
+            return false;
+        }
+    }
+    return true;
+}
+
+QList<QHttpConnection *> QHttpServer::connectionsNotOn(const QList<QHostAddress> &addresses) const
+{
+    QList<const CustomTcpServer *> servers;
+    if (const CustomTcpServer *first = qobject_cast<const CustomTcpServer *>(m_tcpServer))
+        servers << first;
+    for (const QTcpServer *s : std::as_const(m_alsoServers))
+        if (const CustomTcpServer *c = qobject_cast<const CustomTcpServer *>(s))
+            servers << c;
+    QList<QHttpConnection *> out;
+    for (const CustomTcpServer *s : std::as_const(servers))
+        for (QHttpConnection *conn : s->connections())
+        {
+            const QHostAddress local = conn->localAddress();
+            if (local.isNull() || local.isLoopback() || conn->isDropped())
+                continue;
+            // From outside the networks it serves (in through another interface): goes too.
+            if (!peerAllowed(conn->peerAddress(), m_peerNetworks))
+            {
+                out << conn;
+                continue;
+            }
+            bool kept = false;
+            for (const QHostAddress &a : addresses)
+                kept = kept || a.isEqual(local, QHostAddress::ConvertV4MappedToIPv4);
+            if (!kept)
+                out << conn;
+        }
+    return out;
+}
+
+bool QHttpServer::peerAllowed(const QHostAddress &peer, const QList<QPair<QHostAddress, int>> &networks)
+{
+    if (networks.isEmpty())
+        return true;
+    bool ok = false;
+    const quint32 v4 = peer.toIPv4Address(&ok);
+    const QHostAddress ip = ok ? QHostAddress(v4) : peer;
+    if (ip.isLoopback())
+        return true;
+    for (const QPair<QHostAddress, int> &net : networks)
+        if (net.second >= 0 && ip.isInSubnet(net))
+            return true;
+    return false;
+}
+
 void QHttpServer::close()
 {
     if (m_tcpServer)
@@ -151,12 +221,40 @@ CustomTcpServer::CustomTcpServer(QObject *parent)
 {
 }
 
+QList<QHttpConnection *> CustomTcpServer::connections() const
+{
+    QList<QHttpConnection *> out;
+    for (const QPointer<QHttpConnection> &c : m_connections)
+        if (!c.isNull())
+            out << c.data();
+    return out;
+}
+
 void CustomTcpServer::incomingConnection(qintptr handle)
 {
     QTcpSocket *socket = new QTcpSocket(this);
     socket->setSocketDescriptor(handle);
 
+    // Only from the networks it serves (QHttpServer::setPeerNetworks()).
+    const QHttpServer *owner = qobject_cast<const QHttpServer *>(parent());
+    if (owner != nullptr && !QHttpServer::peerAllowed(socket->peerAddress(), owner->peerNetworks()))
+    {
+        // Logged once a peer: a host on another network cannot flood the log.
+        static QSet<QString> said;
+        const QString peer = socket->peerAddress().toString();
+        if (said.size() < 256 && !said.contains(peer))
+        {
+            said.insert(peer);
+            qInfo().noquote() << "Web access: a page from" << peer << "refused (not the show network)";
+        }
+        socket->abort();
+        socket->deleteLater();
+        return;
+    }
+
     QHttpConnection *connection = new QHttpConnection(socket);
+    m_connections.removeAll(QPointer<QHttpConnection>());
+    m_connections << connection;
     connect(connection, SIGNAL(newRequest(QHttpRequest*, QHttpResponse*)),
             this, SIGNAL(newRequest(QHttpRequest*, QHttpResponse*)));
     connect(connection, SIGNAL(webSocketDataReady(QHttpConnection*,QString)),

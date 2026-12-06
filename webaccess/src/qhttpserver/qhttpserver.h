@@ -31,6 +31,7 @@
 #include "qhttpserverfwd.h"
 
 #include <QObject>
+#include <QPointer>
 #include <QTcpServer>
 #include <QHostAddress>
 
@@ -44,8 +45,14 @@ class CustomTcpServer final : public QTcpServer
 public:
     CustomTcpServer(QObject *parent);
 
+    /** The connections it accepted that are still open. */
+    QList<QHttpConnection *> connections() const;
+
 protected:
     void incomingConnection(qintptr handle) override;
+
+private:
+    QList<QPointer<QHttpConnection>> m_connections;
 
 Q_SIGNALS:
     void newRequest(QHttpRequest *request, QHttpResponse *response);
@@ -100,6 +107,26 @@ public:
     /// the show network's address and this computer's 127.0.0.1.
     bool listenAlso(const QHostAddress &address, quint16 port);
 
+    /// Listen on @p addresses instead (the first in place of listen()'s,
+    /// the rest as listenAlso()), on @p port, without closing a connection
+    /// already open: the show network came or went (WebAccessController).
+    /// False when the first could not be had: then it listens nowhere.
+    bool relisten(const QList<QHostAddress> &addresses, quint16 port);
+
+    /// The open connections (pages, WebSockets) that did not arrive on one
+    /// of @p addresses or on loopback and are not dropped already.
+    QList<QHttpConnection *> connectionsNotOn(const QList<QHostAddress> &addresses) const;
+
+    /// Pages only from these networks (and this computer): a connection from
+    /// any other address is closed as it comes in, whatever address of this
+    /// computer it reached (macOS and Linux take a packet for one interface's
+    /// address on another, so where it listens alone does not keep the house
+    /// network out). Empty: from anywhere.
+    void setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks) { m_peerNetworks = networks; }
+    QList<QPair<QHostAddress, int>> peerNetworks() const { return m_peerNetworks; }
+    /// Whether a page from @p peer may be served under @p networks (loopback always).
+    static bool peerAllowed(const QHostAddress &peer, const QList<QPair<QHostAddress, int>> &networks);
+
     /// Stop the server and listening for new connections.
     void close();
 Q_SIGNALS:
@@ -116,6 +143,7 @@ Q_SIGNALS:
 private:
     QTcpServer *m_tcpServer;
     QList<QTcpServer *> m_alsoServers;
+    QList<QPair<QHostAddress, int>> m_peerNetworks;
 };
 
 #endif

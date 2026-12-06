@@ -943,9 +943,20 @@ void DeskSetup_Test::theCrewTabNamesStationsAndShowsTheirQrs()
     QCOMPARE(crew->stations().count(), 2);
     QVERIFY(crew->checkPin(QStringLiteral("4321")));
     QVERIFY(!m_doc->operateSettings()->hasPin());
-    // The first station started web access, the show network only.
+    // The first station started web access: the show network only whenever it is there (Q437).
     QVERIFY(web->isEnabled() && web->network());
-    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkOnly);
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkWhenThere);
+    QVERIFY2(page->statusLabel()->text().contains(QStringLiteral("Reachable from the show network only (172.18.2.0/24)")),
+             qPrintable(page->statusLabel()->text()));
+    // Away from the rig (the house Wi-Fi only): every network, for testing, said so.
+    ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20") }, { QStringLiteral("172.18.2.0/24") });
+    web->setStatus(ShowWebAccess::Running, QStringLiteral("http://<this computer's address>:9999/"));
+    QVERIFY2(page->statusLabel()->text().contains(QStringLiteral("No show network: reachable from every network, "
+                                                                  "for testing")),
+             qPrintable(page->statusLabel()->text()));
+    ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20"), QStringLiteral("172.18.2.10") },
+                                   { QStringLiteral("172.18.2.0/24") });
+    web->setStatus(ShowWebAccess::Off, QString());
     page->stationList()->setCurrentRow(0);
     QVERIFY(!page->qrLabel()->pixmap().isNull());
     const quint32 house = crew->stations().first().id;
@@ -961,7 +972,10 @@ void DeskSetup_Test::theCrewTabNamesStationsAndShowsTheirQrs()
     const QString token = crew->plan().stations.first().token;
     QVERIFY(page->renameStation(house, QStringLiteral("House lights")));
     QVERIFY(page->reissue(house));
+    // All networks chosen since: crew phones on, so the Apply moves it to the show network when there (Q437 review).
+    web->setReach(ShowWebAccess::AllNetworks);
     apply->click();
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkWhenThere);
     QCOMPARE(crew->stationName(house), QStringLiteral("House lights"));
     QVERIFY(crew->plan().stations.first().token != token);
 
@@ -1080,10 +1094,24 @@ void DeskSetup_Test::thePhonePathIsOneTick()
     QVERIFY(k->spotterPhones());
     QVERIFY(m_doc->operateSettings()->hasPin());
     QVERIFY(web->isEnabled() && web->network());
-    // The show network is known: the tick chose it (the page and the PIN go over plain http).
-    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkOnly);
+    /* The tick chose the show network whenever it is there (the page and the PIN go over plain
+       http), every network only while it is not (board Q437). */
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkWhenThere);
     QVERIFY(!page->pending() && !page->changed());
     QVERIFY(dlg.isVisible());
+    QVERIFY2(page->phonesStatus()->text().contains(QStringLiteral("Reachable from the show network only (172.18.2.0/24)")),
+             qPrintable(page->phonesStatus()->text()));
+    QCOMPARE(web->bindHost(), QStringLiteral("172.18.2.10"));
+    // Away from the rig (the house Wi-Fi only): every network, for testing, said so.
+    ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20") }, { QStringLiteral("172.18.2.0/24") });
+    web->setStatus(ShowWebAccess::Running, QStringLiteral("http://<this computer's address>:9999/"));
+    QCOMPARE(web->bindHost(), QStringLiteral("0.0.0.0"));
+    QVERIFY2(page->phonesStatus()->text().contains(QStringLiteral("No show network: reachable from every network, "
+                                                                   "for testing")),
+             qPrintable(page->phonesStatus()->text()));
+    ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20"), QStringLiteral("172.18.2.10") },
+                                   { QStringLiteral("172.18.2.0/24") });
+    web->setStatus(ShowWebAccess::Off, QString());
     QVERIFY(page->phonesStatus()->text().contains(QStringLiteral("show network only")));
     QVERIFY(page->phonesStatus()->text().contains(QStringLiteral("PIN: set")));
 
@@ -1184,10 +1212,14 @@ void DeskSetup_Test::thePhonePathIsOneTick()
     QVERIFY2(page->phonesNote()->text().contains(QStringLiteral("Pending")), qPrintable(page->phonesNote()->text()));
     QVERIFY(!page->qrLive(sl));
     QVERIFY(k->spotterTokenMatches(sl, oldToken));
-    // A later Apply never undoes a choice made since (all networks): only the first tick sets the reach.
+    /* A later Apply never answers phones from every network while the show network is there (Q437
+       review): All networks chosen since moves back to the show network when there, said in the footer. */
     web->setReach(ShowWebAccess::AllNetworks);
+    QSignalSpy said(web, &ShowWebAccess::notice);
     apply->click();
-    QCOMPARE(web->reach(), ShowWebAccess::AllNetworks);
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkWhenThere);
+    QCOMPARE(said.count(), 1);
+    QVERIFY(said.first().first().toString().contains(QStringLiteral("Phones are on")));
     QVERIFY(!k->spotterTokenMatches(sl, oldToken));
     QVERIFY(k->spotterTokenMatches(sl, page->plan().people.at(page->plan().indexOf(sl)).token));
     QVERIFY(page->qrLive(sl));

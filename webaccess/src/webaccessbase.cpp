@@ -145,6 +145,44 @@ bool WebAccessBase::listenAlso(const QHostAddress &address)
     return port != 0 && m_httpServer != nullptr && m_httpServer->listenAlso(address, port);
 }
 
+bool WebAccessBase::relisten(const QList<QHostAddress> &addresses)
+{
+    const quint16 port = listenPort();
+    return port != 0 && m_httpServer != nullptr && m_httpServer->relisten(addresses, port);
+}
+
+int WebAccessBase::dropConnectionsNotOn(const QList<QHostAddress> &addresses)
+{
+    if (m_httpServer == nullptr)
+        return 0;
+    const QList<QHttpConnection *> gone = m_httpServer->connectionsNotOn(addresses);
+    for (QHttpConnection *conn : gone)
+    {
+        /* Let go of first, here and now: a spotter's hold or arm is released
+           before the close handshake, and nothing the page sends from here on
+           is read (QHttpConnection::isDropped()). */
+        forgetConnection(conn);
+        conn->drop();
+    }
+    return gone.count();
+}
+
+void WebAccessBase::setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks)
+{
+    if (m_httpServer != nullptr)
+        m_httpServer->setPeerNetworks(networks);
+}
+
+QList<QPair<QHostAddress, int>> WebAccessBase::peerNetworks() const
+{
+    return m_httpServer != nullptr ? m_httpServer->peerNetworks() : QList<QPair<QHostAddress, int>>();
+}
+
+void WebAccessBase::forgetConnection(QHttpConnection *conn)
+{
+    m_webSocketsList.removeOne(conn);
+}
+
 quint16 WebAccessBase::listenPort() const
 {
     QTcpServer *srv = m_httpServer != nullptr ? m_httpServer->findChild<QTcpServer *>() : nullptr;

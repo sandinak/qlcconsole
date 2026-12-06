@@ -1106,6 +1106,13 @@ timecode](show-tree.md#song-sections-on-the-timecode).
 The page's **Web access** section starts the web server (the Virtual
 Console in a browser) whenever this show opens, on the port you pick; see
 [Web access saved with the show](other-improvements.md#web-access-saved-with-the-show).
+Who can reach it is the choice beside **Reachable from other devices**:
+**All networks**, **Show network only**, or **Show network when there, else
+all (testing)**, which answers on the show network only whenever this
+computer is on it and on every network while it is not. **Status** says
+which in words, such as *Reachable from the show network only
+(172.18.2.0/24)* or *No show network: reachable from every network, for
+testing*.
 
 ## Crew calls
 
@@ -1118,8 +1125,13 @@ cue list.
 (**House**, **Fly rail**, **Spot 1**) and **Add**; **Rename**, **Remove** and
 **New QR** (a lost card) are under it. **Apply** (or **OK**) puts them in the
 show and shows the selected station's QR with the address it opens. The
-first station starts web access for the show network, as the spotters'
-phones do; **Start Web Access** is there if it is off.
+first station starts web access, as the spotters' phones do: the show
+network only whenever this computer is on it, every network (for testing)
+while it is not; **Start Web Access** is there if it is off. The tab says
+which: *Reachable from the show network only (172.18.2.0/24)* or *No show
+network: reachable from every network, for testing*. A crew phone that
+joined from another network is closed when the show network appears: scan
+the QR again on the show network.
 
 **The crew PIN** is the crew's own: **Set Crew PIN…** on the Crew tab (4 to
 8 digits, typed twice). A phone sees nothing of the show until it is given;

@@ -91,6 +91,45 @@ private slots:
     /** Show network only, for real: the server listens on this computer's
      *  show-network address, and on 127.0.0.1 still. */
     void showNetworkOnlyListensThereAndOnThisComputer();
+    /** Board Q437: Phones on means the show network only whenever this
+     *  computer is on it, every network (for testing) only while it is
+     *  not; a show set to the show network only is never widened; saved
+     *  as Reach="Auto", which older builds read as all networks; the
+     *  footer is told once each time it falls back. */
+    void autoReachIsTheShowNetworkWhenThere();
+    /** Q437, for real: the running server moves to the show network's
+     *  address when it appears (a page on that real address kept) and back
+     *  to every network when it goes, in place (the same server) -- never
+     *  wider from apply() or one look, only on the second look running. */
+    void autoReachMovesTheServerWithTheShowNetwork();
+    /** Q437: a phone page and a plain page request that came in from
+     *  another network are closed when the show network appears: its hold
+     *  is let go of at once, before the close handshake, and nothing it
+     *  sends after is read; a page on the show network stays. */
+    void aPageFromAnotherNetworkIsClosedWhenTheShowNetworkComes();
+    /** Q437 review: a show built at home with phones on and All networks
+     *  answers on the show network when there once opened (and on the
+     *  next Apply), said once; Show network only and phones off untouched. */
+    void aShowWithPhonesOnNeverAnswersFromEveryNetwork();
+    /** Q437 review: a start that failed (the port held) is tried again on
+     *  the network checks, and the status says so. */
+    void aFailedStartIsTriedAgain();
+    /** Q437 re-review: a widening two looks confirmed is good for the
+     *  apply() it asked for only; one left over (that apply() returned
+     *  early: a show loaded through the web page) never widens a later
+     *  apply() with no look at all. */
+    void aLeftOverWideningIsForgotten();
+    /** Q437 re-review: never every network while a spotter's phone holds
+     *  or arms, or did a moment ago (their Wi-Fi went with the show
+     *  network); the status says why. Web access turned off: what the
+     *  phones held is let go of at once, not when the lease runs out. */
+    void aSpottersHoldKeepsItOffEveryNetwork();
+    /** Q437 re-review: on the show network only, a page from any other
+     *  network is refused, whatever address of this computer it reached
+     *  (macOS and Linux accept a packet for one interface's address on
+     *  another); one already open goes when that changes, the show
+     *  networks changing while where it listens stays the same included. */
+    void aPageFromOutsideTheShowNetworkIsRefused();
     void anOldShowLoadsWithItOff();
     void aBadPortInTheFileFallsBack();
     void openingAShowStartsAndStopsIt();
