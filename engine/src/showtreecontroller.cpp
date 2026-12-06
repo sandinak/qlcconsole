@@ -22,6 +22,7 @@
 #include <QXmlStreamWriter>
 #include <QDataStream>
 #include <QBuffer>
+#include <QFileInfo>
 #include <QColor>
 #include <QRegularExpression>
 #include <climits>
@@ -63,6 +64,23 @@
 #include "fixturerest.h"
 
 using namespace ShowTree;
+
+/* An effect one-off brought back by an undo or redo step is saved with its
+   script's portable name ("fire-spread"): found again as a show's palettes
+   are on load (QLCPalette::loader), so it plays, and its settings read. */
+static void resolveEffectScript(QLCPalette *p)
+{
+    Doc *doc = p == nullptr ? nullptr : qobject_cast<Doc *>(p->parent());
+    if (doc == nullptr || p->type() != QLCPalette::Effect || p->scriptPath().isEmpty()
+        || doc->effectScriptRunner() == nullptr)
+        return;
+    const EffectScriptCache *cache = doc->effectScriptRunner()->cache();
+    QString resolved = cache->scriptPath(p->scriptPath());
+    if (resolved.isEmpty())
+        resolved = cache->scriptPath(QFileInfo(p->scriptPath()).completeBaseName());
+    if (!resolved.isEmpty())
+        p->setScriptPath(resolved);
+}
 
 #define KXMLShowTreeNextId          QStringLiteral("NextId")
 #define KXMLShowTreeGenerated       QStringLiteral("Generated")
@@ -7185,6 +7203,7 @@ void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
                     delete saved;
                     continue;
                 }
+                resolveEffectScript(saved);
                 m_inlinePalettes.insert(saved->id());
                 QLCPalette *have = m_doc->palette(saved->id());
                 if (have == nullptr)
@@ -7219,6 +7238,7 @@ void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
                     delete saved;
                     continue;
                 }
+                resolveEffectScript(saved);
                 const quint32 id = saved->id();
                 m_inlinePalettes.remove(id);
                 m_madeReusable.insert(id);

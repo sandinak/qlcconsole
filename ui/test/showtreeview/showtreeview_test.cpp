@@ -12987,6 +12987,13 @@ void ShowTreeView_Test::anEffectForkFoldsBackIntoItsPalette()
     const quint32 back = st->cue(c2)->layer(l2)->look(key)->palettes.value(0);
     QCOMPARE(back, fork);
     QCOMPARE(m_doc->palette(fork)->effectParamValues().value("panRate"), 2.5);
+    // Brought back by the undo, it finds its script again (its settings
+    // show, it plays): not left on the saved portable name.
+    QVERIFY2(m_doc->palette(fork)->scriptPath().endsWith("pantilt-phaser.js"),
+             qPrintable(m_doc->palette(fork)->scriptPath()));
+    QVERIFY(view.selectNode(c2));
+    QVERIFY(view.selectNode(l2, c2));
+    QCOMPARE(rowFor(view.attributeRows(), "Pan cycles per second"), QString("Pan cycles per second | 2.5 | "));
     QVERIFY(st->redoShared());
     QCOMPARE(st->cue(c2)->layer(l2)->look(key)->palettes.value(0), fxId);
     QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 2.5);
