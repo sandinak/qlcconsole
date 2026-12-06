@@ -1482,7 +1482,15 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   rig network of Connections ▸ Devices), or the one the default route
   leaves by, never loopback, a tunnel or a link-local address. A computer
   with several addresses gets a picker beside **Print All…**; with none
-  the page says **No network address a phone can reach**. The QR opens
+  the page says **No network address a phone can reach**. **A crew
+  network** (its own Wi-Fi for the phones) is picked once, in **Show
+  Settings ▸ Crew ▸ Phones' network**, for the spotters and the crew
+  stations alike: the QRs then use this computer's address on it, the
+  picker here goes away, and the tab says *Phones' network: 10.20.0.0/24
+  … Set on the Crew tab*. If this computer is not on it the tab says so in
+  red (*The crew network 10.20.0.0/24 is not on this computer*), no QR is
+  drawn and Print All is greyed. Setting one up: see
+  [Setting up a crew network](show-control.md#setting-up-a-crew-network). The QR opens
   **/spotter** already paired to that person; the page keeps it for the
   browser tab and takes it off the address bar.
 - **The secret is the spotter's, not their name's.** Each spotter has a

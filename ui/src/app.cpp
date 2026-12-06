@@ -1788,6 +1788,22 @@ void App::initDoc()
         else
             ShowStatus::instance()->clearStatus("webaccess.port");
     });
+    /* A crew network set (Show Settings ▸ Crew ▸ Phones' network) that this computer is not on:
+       the phones cannot reach their pages. In the footer until it is here, Automatic, or web
+       access is off. */
+    auto crewNetworkStatus = [this]() {
+        const ShowWebAccess *web = m_doc->webAccess();
+        if (web->isEnabled() && web->network() && web->crewNetworkMissing())
+            ShowStatus::instance()->setStatus("webaccess.crewnet", ShowStatus::Warning,
+                tr("The crew network %1 is not on this computer").arg(web->crewNetwork()),
+                tr("Connect this computer's crew network interface, or pick another network in File ▸ "
+                   "Show Settings ▸ Crew ▸ Phones' network."),
+                QStringList() << web->crewNetworkSentence());
+        else
+            ShowStatus::instance()->clearStatus("webaccess.crewnet");
+    };
+    connect(m_doc->webAccess(), &ShowWebAccess::statusChanged, this, crewNetworkStatus);
+    connect(m_doc->webAccess(), &ShowWebAccess::settingsChanged, this, crewNetworkStatus);
     /* Phones on and no show network: reachable from every network, for testing
        (board Q437), said once each time it falls back; a show with phones on
        moved off All networks. In the footer. */

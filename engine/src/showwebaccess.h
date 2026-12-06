@@ -141,17 +141,79 @@ public:
      *  so a test does not depend on the host it runs on. Empty list: the
      *  real ones. */
     static void setTestNetworks(const QStringList &addresses, const QStringList &showNetworks);
-    /** The address a spotter's phone opens, "http://172.18.2.10:9999": the
-     *  phoneHost() (on the show network first) and the port the server
-     *  runs on (-w's when it ran from the command line), else the
-     *  setting's. Empty: this computer has no address a phone can reach. */
+    /** The address a spotter's or crew phone opens, "http://172.18.2.10:9999":
+     *  the qrHost() (the crew network's when one is set, else phoneHost():
+     *  on the show network first) and the port the server runs on (-w's
+     *  when it ran from the command line), else the setting's. Empty: this
+     *  computer has no address a phone can reach (or is not on the crew
+     *  network set). */
     QString phoneBaseUrl() const;
     /** Where the server listens (the decision, before it runs): 127.0.0.1
      *  for this computer only, 0.0.0.0 for every network, the show
      *  network's address for ShowNetworkOnly (empty: this computer has
      *  none, so it cannot start that way); for ShowNetworkWhenThere the
-     *  show network's address when there is one, else 0.0.0.0. */
+     *  show network's address when there is one, else 0.0.0.0. With no
+     *  address on the show network but one on the crew network (either
+     *  reach but All networks): the crew network's address, never every
+     *  network. */
     QString bindHost() const;
+
+    /*********************************************************************
+     * The crew network (File ▸ Show Settings ▸ Crew ▸ Phones' network)
+     *********************************************************************/
+    /** The network the crew's and spotters' phones are on, as a subnet
+     *  ("10.20.0.0/24"), saved with the show (CrewNetwork=): interface
+     *  names differ between computers, a subnet does not. Empty:
+     *  Automatic -- the show network when there, else every network, as
+     *  before. When set and this computer is on it, the phone pages (/crew,
+     *  /spotter) are reachable there and their QRs use that address: the
+     *  server listens there too (beside where reach() says), and a page
+     *  from the crew network gets the crew and spotter pages only. */
+    QString crewNetwork() const { return m_crewNetwork; }
+    /** @p cidr made canonical ("10.20.0.7/24" -> "10.20.0.0/24"); an empty
+     *  one is Automatic; an invalid one is ignored. */
+    void setCrewNetwork(const QString &cidr);
+    /** "10.20.0.0/24" for "10.20.0.7/24"; empty when not an IPv4 subnet
+     *  with a prefix of 1-31. */
+    static QString canonicalNetwork(const QString &cidr);
+
+    /** One of this computer's IPv4 interfaces a phone could reach (not
+     *  loopback, link-local, a tunnel or a /32). */
+    struct Interface
+    {
+        QString name;       //!< "en7"
+        QString ip;         //!< "10.20.0.1"
+        int prefix = -1;    //!< 24
+        QString network;    //!< "10.20.0.0/24"
+    };
+    /** This computer's interfaces for the Phones' network picker, in the
+     *  OS's order. */
+    static QList<Interface> networkInterfaces();
+    /** This computer's address on the crew network; empty when none is set
+     *  or this computer has no address on it. */
+    QString crewNetworkHost() const;
+    /** A crew network is set and this computer has no address on it
+     *  (another computer, a cable out): no QR is drawn. */
+    bool crewNetworkMissing() const;
+    /** In one plain sentence for the Crew and Hazards tabs; empty for
+     *  Automatic. "The crew network 10.20.0.0/24 is not on this computer:
+     *  phones cannot reach their pages, and no QR is shown." */
+    QString crewNetworkSentence() const;
+    /** Where the server listens as well, for the crew's phones: the crew
+     *  network's address when the server listens on one address
+     *  (bindHost()) and that is not it; empty otherwise (every network
+     *  covers it, or it is the crew network's). */
+    QString crewListenHost() const;
+    /** The network a page from which gets the phone pages only: the crew
+     *  network, unless it lies inside a show network (the show network is
+     *  the crew's too then); empty: none. */
+    QString phoneOnlyNetwork() const;
+    /** The address the phone pages' QRs use: the crew network's when one
+     *  is set (empty while this computer is not on it), else phoneHost(). */
+    QString qrHost() const;
+    /** Run on every look at this computer's networks (the server's): the
+     *  crew network coming or going emits statusChanged(). */
+    void checkCrewNetwork();
 
     /** Back to a new show's settings (off). */
     void reset();
@@ -212,6 +274,9 @@ private:
     bool m_login = false;
     Reach m_reach = AllNetworks;
     QString m_phoneAddress;
+    QString m_crewNetwork;
+    /** This computer was on the crew network at the last look */
+    bool m_crewSeen = false;
 
     State m_state = Off;
     QString m_url;

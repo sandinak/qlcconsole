@@ -82,6 +82,17 @@ public:
 
     bool phoneHoldsOrArms() const override;
 
+    /** A page from @p network (the crew network, ShowWebAccess::
+     *  phoneOnlyNetwork()) gets the phone pages only: /crew and /spotter
+     *  and what they send; anything else is refused. Prefix -1: none. */
+    void setPhoneOnlyNetwork(const QPair<QHostAddress, int> &network) { m_phoneOnly = network; }
+    QPair<QHostAddress, int> phoneOnlyNetwork() const { return m_phoneOnly; }
+    /** Whether @p peer is on the phone-only network (never this computer) */
+    bool phoneOnlyPeer(const QHostAddress &peer) const;
+    /** What a page on the phone-only network may send: the spotter's and
+     *  crew page's own commands, and the PIN the spotter page sends */
+    static bool phonePageCommand(const QString &data);
+
 protected:
     void forgetConnection(QHttpConnection *conn) override;
 
@@ -162,6 +173,8 @@ protected:
     QElapsedTimer m_noteClock;
     QString m_JScode;
     QString m_CSScode;
+    /** The crew network: phone pages only from there (prefix -1: none) */
+    QPair<QHostAddress, int> m_phoneOnly { QHostAddress(), -1 };
 
     void handleProjectLoad(const QByteArray &projectXml) override;
     bool storeFixtureDefinition(const QString &fxName, const QByteArray &fixtureXML) override;

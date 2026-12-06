@@ -88,6 +88,11 @@ private slots:
      *  server listens follows This computer / All networks / Show network
      *  only. */
     void phonesGetUsableAddressesShowNetworkFirst();
+    /** Show Settings ▸ Crew ▸ Phones' network: saved as its subnet (not
+     *  the interface's name), found on whichever interface of this computer
+     *  is on it, the QRs' address; not here: said, and no address; where it
+     *  listens; Automatic as before. */
+    void aCrewNetworkIsSavedAsItsSubnetAndFoundHere();
     /** Show network only, for real: the server listens on this computer's
      *  show-network address, and on 127.0.0.1 still. */
     void showNetworkOnlyListensThereAndOnThisComputer();
@@ -130,6 +135,10 @@ private slots:
      *  another); one already open goes when that changes, the show
      *  networks changing while where it listens stays the same included. */
     void aPageFromOutsideTheShowNetworkIsRefused();
+    /** A page from the crew network gets the crew and spotter pages (and
+     *  their commands) only, never the Virtual Console or the Run page; the
+     *  server listens on the crew network's address. */
+    void aPageFromTheCrewNetworkGetsThePhonePagesOnly();
     void anOldShowLoadsWithItOff();
     void aBadPortInTheFileFallsBack();
     void openingAShowStartsAndStopsIt();

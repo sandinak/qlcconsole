@@ -83,6 +83,22 @@ void WebAccess::slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp)
     if (!authenticateRequest(req, resp, user))
         return;
 
+    /* A page from the crew network (Show Settings ▸ Crew ▸ Phones' network) gets the
+       crew and spotter pages only (and their socket, whose messages are checked in
+       slotHandleWebSocketRequest()): the Virtual Console, the Run page and the rest
+       stay where web access's reach puts them. */
+    if (phoneOnlyPeer(QHostAddress(req->remoteAddress())))
+    {
+        const QString path = req->url().path();
+        if (req->method() != QHttpRequest::HTTP_GET
+            || (path != QLatin1String("/crew") && path != QLatin1String("/spotter")
+                && path != QLatin1String("/qlcplusWS")))
+        {
+            sendForbidden(resp, tr("The crew network reaches the crew and spotter pages only."));
+            return;
+        }
+    }
+
     QString reqUrl = req->url().toString();
     QString content;
 
@@ -197,6 +213,10 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
         qDebug() << "[websocketDataHandler]" << data.section(QLatin1Char('|'), 0, 1) << "|(hidden)";
     else
         qDebug() << "[websocketDataHandler]" << data;
+
+    // From the crew network: the phone pages' own commands only (setPhoneOnlyNetwork()).
+    if (phoneOnlyPeer(conn->peerAddress()) && !phonePageCommand(data))
+        return;
 
     QStringList cmdList = data.split("|");
     if (cmdList.isEmpty())
@@ -728,6 +748,24 @@ void WebAccess::slotHandleWebSocketClose(QHttpConnection *conn)
     }
     conn->deleteLater();
     forgetConnection(conn);
+}
+
+bool WebAccess::phoneOnlyPeer(const QHostAddress &peer) const
+{
+    if (m_phoneOnly.second < 0)
+        return false;
+    bool ok = false;
+    const quint32 v4 = peer.toIPv4Address(&ok);
+    if (!ok)
+        return false;
+    const QHostAddress ip(v4);
+    return !ip.isLoopback() && ip.isInSubnet(m_phoneOnly);
+}
+
+bool WebAccess::phonePageCommand(const QString &data)
+{
+    return data.startsWith(QLatin1String("QLC+SPOT|")) || data.startsWith(QLatin1String("QLC+CREW|"))
+           || data.startsWith(QLatin1String("QLC+RUN|pin|"));
 }
 
 bool WebAccess::phoneHoldsOrArms() const

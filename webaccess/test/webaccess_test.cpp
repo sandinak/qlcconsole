@@ -1132,6 +1132,109 @@ void WebAccess_Test::phonesGetUsableAddressesShowNetworkFirst()
     web->setEnabled(false);
 }
 
+void WebAccess_Test::aCrewNetworkIsSavedAsItsSubnetAndFoundHere()
+{
+    using LA = NetworkRoute::LocalAddress;
+    // The show host: house Wi-Fi, the rig (Art-Net) and the crew VLAN on a NIC of its own.
+    QList<LA> list = {
+        { QStringLiteral("lo0"), QHostAddress(QStringLiteral("127.0.0.1")), 8 },
+        { QStringLiteral("en0"), QHostAddress(QStringLiteral("192.168.1.17")), 24 },
+        { QStringLiteral("vlan0"), QHostAddress(QStringLiteral("172.18.2.17")), 24 },
+        { QStringLiteral("en7"), QHostAddress(QStringLiteral("10.20.0.1")), 24 },
+        { QStringLiteral("utun3"), QHostAddress(QStringLiteral("10.8.0.2")), 24, true },
+    };
+    NetworkRoute::setResolverForTest([&list]() { return list; }, [](const QHostAddress &) {
+        return QHostAddress(QStringLiteral("192.168.1.17"));      // the default route
+    });
+    auto restore = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    ShowWebAccess *web = m_doc->webAccess();
+
+    // The picker's list: every interface a phone could reach, with its address and subnet.
+    const QList<ShowWebAccess::Interface> ifs = ShowWebAccess::networkInterfaces();
+    QCOMPARE(ifs.count(), 3);
+    QCOMPARE(ifs.at(2).name, QStringLiteral("en7"));
+    QCOMPARE(ifs.at(2).ip, QStringLiteral("10.20.0.1"));
+    QCOMPARE(ifs.at(2).prefix, 24);
+    QCOMPARE(ifs.at(2).network, QStringLiteral("10.20.0.0/24"));
+
+    // Automatic (a new show): as before -- nothing saved, the QRs on the default route's address.
+    QVERIFY(web->crewNetwork().isEmpty());
+    QVERIFY(!web->crewNetworkMissing());
+    QVERIFY(web->crewNetworkSentence().isEmpty());
+    QCOMPARE(web->qrHost(), QStringLiteral("192.168.1.17"));
+    QCOMPARE(web->phoneBaseUrl(), QStringLiteral("http://192.168.1.17:9999"));
+    web->turnOnForPhones();
+    QCOMPARE(web->bindHost(), QStringLiteral("0.0.0.0"));       // no show network: every network, testing
+    QVERIFY(web->crewListenHost().isEmpty());
+    QVERIFY(!saveEngine(m_doc).contains("CrewNetwork"));
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("172.18.2.0/24") });
+    QCOMPARE(web->bindHost(), QStringLiteral("172.18.2.17"));
+    QCOMPARE(web->phoneBaseUrl(), QStringLiteral("http://172.18.2.17:9999"));
+
+    // Picked: kept as the subnet, whatever address of it was given; a bad one changes nothing.
+    web->setCrewNetwork(QStringLiteral("10.20.0.1/24"));
+    QCOMPARE(web->crewNetwork(), QStringLiteral("10.20.0.0/24"));
+    web->setCrewNetwork(QStringLiteral("not a network"));
+    web->setCrewNetwork(QStringLiteral("10.20.0.1"));           // no prefix: not a subnet
+    QCOMPARE(web->crewNetwork(), QStringLiteral("10.20.0.0/24"));
+    QCOMPARE(web->crewNetworkHost(), QStringLiteral("10.20.0.1"));
+    QVERIFY(!web->crewNetworkMissing());
+    // The QRs (crew and spotters) use its address; the server listens there too, phone pages only.
+    QCOMPARE(web->qrHost(), QStringLiteral("10.20.0.1"));
+    QCOMPARE(web->phoneBaseUrl(), QStringLiteral("http://10.20.0.1:9999"));
+    QVERIFY(!web->phoneHostOffShowNetwork());
+    QCOMPARE(web->bindHost(), QStringLiteral("172.18.2.17"));    // the other pages: where they were
+    QCOMPARE(web->crewListenHost(), QStringLiteral("10.20.0.1"));
+    QCOMPARE(web->phoneOnlyNetwork(), QStringLiteral("10.20.0.0/24"));
+    QVERIFY2(web->reachSentence().contains(QStringLiteral("also from the crew network (10.20.0.0/24)")),
+             qPrintable(web->reachSentence()));
+    // Off the rig: the crew network's address alone, never every network.
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("192.0.2.0/24") });
+    QCOMPARE(web->bindHost(), QStringLiteral("10.20.0.1"));
+    QVERIFY(web->crewListenHost().isEmpty());
+    QVERIFY(!web->testingOnAllNetworks());
+    // A crew network inside the show network is the show network: no phone-only rule.
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("10.0.0.0/8") });
+    QVERIFY(web->phoneOnlyNetwork().isEmpty());
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("172.18.2.0/24") });
+
+    // Saved with the show as the subnet, not the interface's name.
+    const QByteArray xml = saveEngine(m_doc);
+    QVERIFY2(xml.contains("CrewNetwork=\"10.20.0.0/24\""), xml.constData());
+    QVERIFY(!xml.contains("en7"));
+    web->setCrewNetwork(QString());
+    QVERIFY(web->crewNetwork().isEmpty());
+
+    // Opened on another computer: its crew NIC has another name and address, on the same subnet.
+    list = {
+        { QStringLiteral("en0"), QHostAddress(QStringLiteral("192.168.1.30")), 24 },
+        { QStringLiteral("en12"), QHostAddress(QStringLiteral("10.20.0.50")), 24 },
+    };
+    QVERIFY(loadEngine(m_doc, xml));
+    QCOMPARE(web->crewNetwork(), QStringLiteral("10.20.0.0/24"));
+    QCOMPARE(web->crewNetworkHost(), QStringLiteral("10.20.0.50"));
+    QCOMPARE(web->phoneBaseUrl(), QStringLiteral("http://10.20.0.50:9999"));
+
+    // Opened where there is no crew network (or its cable is out): said, and no address for a QR.
+    list = { { QStringLiteral("en0"), QHostAddress(QStringLiteral("192.168.1.30")), 24 } };
+    QSignalSpy status(web, SIGNAL(statusChanged()));
+    web->checkCrewNetwork();
+    QCOMPARE(status.count(), 1);                    // gone: the tabs are told
+    web->checkCrewNetwork();
+    QCOMPARE(status.count(), 1);                    // once
+    QVERIFY(web->crewNetworkMissing());
+    QVERIFY(web->crewNetworkHost().isEmpty());
+    QVERIFY(web->qrHost().isEmpty());
+    QVERIFY(web->phoneBaseUrl().isEmpty());
+    QCOMPARE(web->crewNetworkSentence(), QStringLiteral("The crew network 10.20.0.0/24 is not on this computer: phones "
+                                                        "cannot reach their pages, and no QR is shown."));
+    // Away from both: Automatic's testing fallback, as before.
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("192.0.2.0/24") });
+    QCOMPARE(web->bindHost(), QStringLiteral("0.0.0.0"));
+    m_doc->inputOutputMap()->setRigNetworks(QStringList());
+    web->setEnabled(false);
+}
+
 void WebAccess_Test::showNetworkOnlyListensThereAndOnThisComputer()
 {
     // A real, usable address of this computer, and its network as the show's.
@@ -1780,6 +1883,81 @@ void WebAccess_Test::aPageFromOutsideTheShowNetworkIsRefused()
     QVERIFY(http("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").startsWith("HTTP/1.1 200"));
 
     page->deleteLater();
+    web->setEnabled(false);
+    QTRY_VERIFY(ctl.server() == nullptr);
+}
+
+void WebAccess_Test::aPageFromTheCrewNetworkGetsThePhonePagesOnly()
+{
+    // What a page on the crew network may send: its own page's commands, and the spotter page's PIN.
+    QVERIFY(WebAccess::phonePageCommand(QStringLiteral("QLC+SPOT|hold|1")));
+    QVERIFY(WebAccess::phonePageCommand(QStringLiteral("QLC+CREW|ack|12")));
+    QVERIFY(WebAccess::phonePageCommand(QStringLiteral("QLC+RUN|pin|4321")));
+    QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("QLC+RUN|go")));
+    QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("QLC+CMD|opMode")));
+    QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("QLC+FOCUS|hello")));
+    QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("12|255")));           // a VC slider
+    QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("GM_VALUE|0")));
+
+    int prefix = -1;
+    const QString address = firstUsableAddress(&prefix);
+    if (address.isEmpty())
+        QSKIP("No usable network address on this computer");
+    auto restore = qScopeGuard([]() { ShowWebAccess::setTestNetworks(QStringList(), QStringList()); });
+    const QString crewNet = NetworkRoute::networkOf(QHostAddress(address), prefix);
+    // The rig network is elsewhere; this computer's real address is on the crew network.
+    ShowWebAccess::setTestNetworks({ address }, { QStringLiteral("192.0.2.0/24") });
+    ShowWebAccess *web = m_doc->webAccess();
+    web->setCrewNetwork(crewNet);
+    WebAccessController ctl(m_doc, m_vc, m_sd);
+    ctl.setNetworkCheckInterval(3600 * 1000);
+    const int port = freePort();
+    web->setPort(port);
+    web->turnOnForPhones();
+    QTRY_VERIFY(ctl.server() != nullptr);
+    // On the crew network's address, never every network; its pages served, phone pages only.
+    QCOMPARE(ctl.server()->listenAddress().toString(), address);
+    QVERIFY(ctl.server()->phoneOnlyNetwork() == QHostAddress::parseSubnet(crewNet));
+    QVERIFY(ctl.server()->phoneOnlyPeer(QHostAddress(address)));
+    QVERIFY(ctl.server()->phoneOnlyPeer(QHostAddress(QStringLiteral("::ffff:") + address)));
+    QVERIFY(!ctl.server()->phoneOnlyPeer(QHostAddress(QStringLiteral("127.0.0.1"))));
+    bool served = false;
+    for (const QPair<QHostAddress, int> &net : ctl.server()->peerNetworks())
+        served = served || net == QHostAddress::parseSubnet(crewNet);
+    QVERIFY(served);
+
+    auto get = [&address, port](const QByteArray &path) {
+        QTcpSocket s;
+        QByteArray reply;
+        connect(&s, &QTcpSocket::connected, &s, [&s, &path]() {
+            s.write("GET " + path + " HTTP/1.1\r\nHost: show\r\n\r\n");
+        });
+        connect(&s, &QTcpSocket::readyRead, &s, [&s, &reply]() { reply += s.readAll(); });
+        s.connectToHost(QHostAddress(address), quint16(port));
+        (void)QTest::qWaitFor([&reply]() { return reply.contains("\r\n\r\n"); }, 5000);
+        return reply;
+    };
+    const QByteArray crewPage = get("/crew");
+    if (crewPage.isEmpty())
+        QSKIP(kOwnAddressUnreachable);
+    QVERIFY2(crewPage.startsWith("HTTP/1.1 200"), crewPage.constData());
+    QVERIFY(get("/spotter").startsWith("HTTP/1.1 200"));
+    // Not the Virtual Console, the Run page or the rest: they stay where web access's reach puts them.
+    for (const QByteArray &path : { QByteArray("/"), QByteArray("/run"), QByteArray("/simpleDesk"),
+                                    QByteArray("/focus"), QByteArray("/config") })
+    {
+        const QByteArray reply = get(path);
+        QVERIFY2(reply.startsWith("HTTP/1.1 403"), (path + ": " + reply.left(200)).constData());
+    }
+    // This computer itself still gets everything.
+    m_port = quint16(port);
+    QVERIFY(http("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").startsWith("HTTP/1.1 200"));
+
+    // Back to Automatic: no phone-only rule, and every network for testing (no show network here).
+    ctl.setNetworkCheckInterval(50);
+    web->setCrewNetwork(QString());
+    QTRY_VERIFY(ctl.server() != nullptr && ctl.server()->listenAddress() == QHostAddress(QHostAddress::AnyIPv4));
+    QCOMPARE(ctl.server()->phoneOnlyNetwork().second, -1);
     web->setEnabled(false);
     QTRY_VERIFY(ctl.server() == nullptr);
 }

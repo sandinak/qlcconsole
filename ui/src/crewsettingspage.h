@@ -25,6 +25,7 @@
 #include "qlcui_export.h"
 
 class QListWidget;
+class QComboBox;
 class QLineEdit;
 class QPushButton;
 class QLabel;
@@ -57,7 +58,14 @@ public:
 
     CrewCalls::Plan plan() const { return m_plan; }
     /** The page was edited */
-    bool changed() const { return m_plan != m_opened; }
+    bool changed() const { return m_plan != m_opened || m_network != m_networkOpened; }
+
+    /** Phones' network: the subnet the crew's and spotters' phones are on
+     *  ("10.20.0.0/24"; empty: Automatic), picked from this computer's
+     *  interfaces and applied with the rest (ShowWebAccess::setCrewNetwork()) */
+    QString phonesNetwork() const { return m_network; }
+    bool setPhonesNetwork(const QString &cidr);
+    QComboBox *networkPicker() const { return m_networkPick; }
     /** Apply: the plan into the show; the first station applied starts web
      *  access reachable from the network (as the spotters' phones do) */
     void apply();
@@ -85,6 +93,9 @@ public:
 
 private:
     void rebuildList();
+    /** The Phones' network picker: Automatic, this computer's interfaces,
+     *  and the show's network when this computer is not on it */
+    void rebuildNetworks();
     void refreshStatus();
     void updateButtons();
     void showQr();
@@ -111,6 +122,9 @@ private:
     QLabel *m_qrCaption = nullptr;
     QLabel *m_message = nullptr;
     QLabel *m_readOnlyLine = nullptr;
+    QComboBox *m_networkPick = nullptr;
+    QString m_network;
+    QString m_networkOpened;
 };
 
 /** @} */

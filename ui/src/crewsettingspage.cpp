@@ -15,6 +15,8 @@
   limitations under the License.
 */
 
+#include <QAbstractItemView>
+#include <QComboBox>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -45,6 +47,9 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
     if (CrewCalls *crew = m_doc->crewCalls())
         m_plan = crew->plan();
     m_opened = m_plan;
+    if (const ShowWebAccess *web = m_doc->webAccess())
+        m_network = web->crewNetwork();
+    m_networkOpened = m_network;
 
     QVBoxLayout *root = new QVBoxLayout(this);
     QLabel *intro = new QLabel(tr("Crew stations: the house curtain, the house lights, a follow spot, the fly rail. "
@@ -63,6 +68,25 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
     m_readOnlyLine->setStyleSheet(QStringLiteral("color: #a06000;"));
     m_readOnlyLine->hide();
     root->addWidget(m_readOnlyLine);
+
+    /* The network the crew's and spotters' phones are on (a crew SSID on its own VLAN): saved as its
+       subnet, so the show finds it on whichever interface of this computer is on it. */
+    QHBoxLayout *netRow = new QHBoxLayout();
+    QLabel *netLabel = new QLabel(tr("Phones' network:"), this);
+    m_networkPick = new QComboBox(this);
+    m_networkPick->setObjectName(QStringLiteral("crewPhonesNetwork"));
+    m_networkPick->setAccessibleName(tr("The network the crew's and spotters' phones are on"));
+    m_networkPick->setToolTip(tr("The network the crew's and the spotters' phones are on. Automatic: the show "
+                                 "network when this computer is on it, else every network. A network picked "
+                                 "here is saved as its subnet: the crew and spotter pages are reachable on this "
+                                 "computer's address there, their QRs use it, and a phone on it gets those "
+                                 "pages only."));
+    m_networkPick->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    netLabel->setBuddy(m_networkPick);
+    netRow->addWidget(netLabel);
+    netRow->addWidget(m_networkPick);
+    netRow->addStretch(1);
+    root->addLayout(netRow);
 
     QGroupBox *box = new QGroupBox(tr("Stations"), this);
     QVBoxLayout *bl = new QVBoxLayout(box);
@@ -181,6 +205,9 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
             web->turnOnForPhones();     // the show network only whenever it is there (Q437)
         refreshStatus();
     });
+    connect(m_networkPick, &QComboBox::activated, this, [this](int index) {
+        setPhonesNetwork(m_networkPick->itemData(index).toString());
+    });
     connect(m_list, &QListWidget::currentItemChanged, this, [this]() { updateButtons(); showQr(); });
     connect(m_list, &QListWidget::itemChanged, this, [this](QListWidgetItem *item) {
         if (m_updating)
@@ -195,12 +222,50 @@ CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
     if (ShowWebAccess *web = m_doc->webAccess())
     {
         connect(web, &ShowWebAccess::settingsChanged, this, [this]() { refreshStatus(); showQr(); });
-        connect(web, &ShowWebAccess::statusChanged, this, [this]() { refreshStatus(); showQr(); });
+        // The crew network coming or going is a status: the picker follows too.
+        connect(web, &ShowWebAccess::statusChanged, this, [this]() { rebuildNetworks(); refreshStatus(); showQr(); });
     }
     if (CrewCalls *crew = m_doc->crewCalls())
         connect(crew, &CrewCalls::liveChanged, this, &CrewSettingsPage::rebuildList);
+    rebuildNetworks();
     rebuildList();
     refreshStatus();
+}
+
+void CrewSettingsPage::rebuildNetworks()
+{
+    // Never under the user's hand: an open list is left as it is.
+    if (m_networkPick->view() != nullptr && m_networkPick->view()->isVisible())
+        return;
+    const QSignalBlocker block(m_networkPick);
+    m_networkPick->clear();
+    m_networkPick->addItem(tr("Automatic (show network, else all)"), QString());
+    bool found = m_network.isEmpty();
+    for (const ShowWebAccess::Interface &i : ShowWebAccess::networkInterfaces())
+    {
+        m_networkPick->addItem(tr("%1 · %2/%3").arg(i.name, i.ip).arg(i.prefix), i.network);
+        found = found || i.network == m_network;
+    }
+    // The show's crew network, though this computer is not on it: kept, and said.
+    if (!found)
+        m_networkPick->addItem(tr("%1 · not on this computer").arg(m_network), m_network);
+    m_networkPick->setCurrentIndex(qMax(0, m_networkPick->findData(m_network)));
+    m_networkPick->setEnabled(!m_readOnly);
+}
+
+bool CrewSettingsPage::setPhonesNetwork(const QString &cidr)
+{
+    const QString net = ShowWebAccess::canonicalNetwork(cidr);
+    if (m_readOnly || (net.isEmpty() && !cidr.trimmed().isEmpty()))
+        return false;
+    m_network = net;
+    say(net.isEmpty() ? tr("Phones' network: Automatic. Apply (or OK): the QRs then use the show network's "
+                           "address, else this computer's default.")
+                      : tr("Phones' network: %1. Apply (or OK): the QRs then use this computer's address there; "
+                           "print the cards again if it changed.").arg(net));
+    rebuildNetworks();
+    refreshStatus();
+    return true;
 }
 
 bool CrewSettingsPage::hasPin() const
@@ -225,6 +290,14 @@ void CrewSettingsPage::apply()
     CrewCalls *crew = m_doc->crewCalls();
     if (crew == nullptr || m_readOnly || !changed())
         return;
+    if (m_network != m_networkOpened)
+        if (ShowWebAccess *web = m_doc->webAccess())
+            web->setCrewNetwork(m_network);
+    if (m_plan == m_opened)
+    {
+        reload();
+        return;
+    }
     const bool first = m_opened.stations.isEmpty() && !m_plan.stations.isEmpty();
     crew->setPlan(m_plan);
     /* The first station: web access on, reachable from the show network
@@ -244,6 +317,10 @@ void CrewSettingsPage::reload()
     if (CrewCalls *crew = m_doc->crewCalls())
         m_plan = crew->plan();
     m_opened = m_plan;
+    if (const ShowWebAccess *web = m_doc->webAccess())
+        m_network = web->crewNetwork();
+    m_networkOpened = m_network;
+    rebuildNetworks();
     rebuildList();
     refreshStatus();
 }
@@ -253,6 +330,7 @@ void CrewSettingsPage::setReadOnly(bool readOnly)
     m_readOnly = readOnly;
     m_readOnlyLine->setVisible(readOnly);
     m_name->setEnabled(!readOnly);
+    m_networkPick->setEnabled(!readOnly);
     m_list->setEditTriggers(readOnly ? QAbstractItemView::NoEditTriggers
                                      : QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     refreshStatus();
@@ -411,7 +489,17 @@ void CrewSettingsPage::refreshStatus()
                             "it unlocks nothing else.")
                        : QStringLiteral("<span style=\"%1\">%2</span>")
                              .arg(QString::fromLatin1(kRed), tr("Set a crew PIN so phones can join.")));
-    if (webOn && address.isEmpty())
+    if (web != nullptr && web->crewNetworkMissing())
+        // Set but not here (another computer, a cable out): plainly, and no QR.
+        lines << QStringLiteral("<span style=\"%1\">%2</span>")
+                     .arg(QString::fromLatin1(kRed), web->crewNetworkSentence().toHtmlEscaped());
+    else if (web != nullptr && !web->crewNetwork().isEmpty())
+        lines << web->crewNetworkSentence().toHtmlEscaped();
+    if (web != nullptr && web->crewNetworkMissing())
+    {
+        // Said above: no address to give.
+    }
+    else if (webOn && address.isEmpty())
         lines << QStringLiteral("<span style=\"%1\">%2</span>")
                      .arg(QString::fromLatin1(kRed),
                           tr("No network address a phone can reach. Join this computer to the show network."));
@@ -458,9 +546,13 @@ void CrewSettingsPage::showQr()
         m_qr->clear();
         m_qr->setMinimumSize(0, 0);
         m_qrCaption->setTextFormat(Qt::PlainText);
+        const ShowWebAccess *web = m_doc->webAccess();
         m_qrCaption->setText(i < 0 ? QString()
                              : !qrLive(id) ? tr("Apply (or OK) to show %1's QR.").arg(m_plan.stations.at(i).name)
-                                           : tr("Start web access to show %1's QR.").arg(m_plan.stations.at(i).name));
+                             // Never a QR for an address the phones cannot reach.
+                             : web != nullptr && web->crewNetworkMissing()
+                                 ? tr("No QR: the crew network %1 is not on this computer.").arg(web->crewNetwork())
+                                 : tr("Start web access to show %1's QR.").arg(m_plan.stations.at(i).name));
         m_qrCaption->setMaximumWidth(QWIDGETSIZE_MAX);
         return;
     }

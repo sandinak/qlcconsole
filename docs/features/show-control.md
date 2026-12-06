@@ -1133,6 +1133,53 @@ network: reachable from every network, for testing*. A crew phone that
 joined from another network is closed when the show network appears: scan
 the QR again on the show network.
 
+**The phones' network.** The **Phones' network** row at the top of the Crew
+tab says which network the crew's and spotters' phones are on. It lists
+this computer's network interfaces with their address and subnet
+(*en7 · 10.20.0.1/24*), after **Automatic (show network, else all)**,
+which is what a show has until you pick one: the show network when this
+computer is on it, else every network. Pick the crew network and **Apply**:
+
+- the crew and spotter pages answer on this computer's address there, and
+  every crew and spotter QR, its caption and Print All use that address;
+- a phone on the crew network gets the **crew and spotter pages only**:
+  the Virtual Console, the Run page and the rest stay where web access's
+  reach puts them (the show network, or this computer alone);
+- the show saves the **subnet** (10.20.0.0/24), not the interface's name:
+  opened on another computer it finds whichever interface is on that
+  subnet;
+- the Hazards tab uses the same setting and says where it is set; it has
+  no picker of its own while a network is picked.
+
+If this computer is not on that network (another computer, a cable out),
+the Crew and Hazards tabs and the footer say so in red: *The crew network
+10.20.0.0/24 is not on this computer*. No QR is drawn for an address no
+phone can reach, and the spotters' phones fail safe as they do whenever
+the link goes. Plug the crew network in and the QRs come back within a
+couple of seconds. Pick **Automatic** to go back to how it was.
+
+#### Setting up a crew network
+
+A crew network is a Wi-Fi of its own for the crew's and spotters' phones,
+apart from the house Wi-Fi and the rig:
+
+1. **Its own SSID on its own VLAN**, carried to the show computer, with
+   **no gateway and no internet**. A phone that finds no internet may ask
+   to switch networks: tell it to stay connected.
+2. **A static address on the show computer's crew interface** (for
+   example 10.20.0.1/24, no router set). The printed QR cards hold that
+   address; a changing address breaks every card.
+3. **DHCP from the switch or the access point, not from the show
+   computer**, for the phones' addresses (10.20.0.100 upward, no gateway,
+   no DNS needed).
+4. **Client isolation on the SSID**, so the phones reach the show computer
+   and not each other.
+5. **Ideally a separate network port from Art-Net / sACN**: phone traffic
+   never shares the rig's wire, and unplugging one never takes the other.
+
+Then pick that interface in **Show Settings ▸ Crew ▸ Phones' network**,
+**Apply**, and print the cards.
+
 **The crew PIN** is the crew's own: **Set Crew PIN…** on the Crew tab (4 to
 8 digits, typed twice). A phone sees nothing of the show until it is given;
 with none set the tab says *Set a crew PIN so phones can join* and every

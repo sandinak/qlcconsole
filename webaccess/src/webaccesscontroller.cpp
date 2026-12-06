@@ -71,13 +71,40 @@ QList<QPair<QHostAddress, int>> WebAccessController::peerNetworksFor(const QHost
     QList<QPair<QHostAddress, int>> nets;
     if (bind.isNull() || bind.isLoopback() || bind == QHostAddress(QHostAddress::AnyIPv4))
         return nets;
-    for (const QString &net : m_doc->webAccess()->showNetworks())
+    const ShowWebAccess *show = m_doc->webAccess();
+    QStringList served = show->showNetworks();
+    // The crew network too while it listens there (its pages: phone pages only, WebAccess).
+    if (!show->crewNetworkHost().isEmpty() && !served.contains(show->crewNetwork()))
+        served << show->crewNetwork();
+    for (const QString &net : std::as_const(served))
     {
         const QPair<QHostAddress, int> subnet = QHostAddress::parseSubnet(net);
         if (subnet.second >= 0)
             nets << subnet;
     }
     return nets;
+}
+
+QList<QHostAddress> WebAccessController::listenAddresses(const QHostAddress &bind, const QHostAddress &crew)
+{
+    QList<QHostAddress> on { bind };
+    // On one network's address only: this computer keeps 127.0.0.1 too, and the crew network's address.
+    if (!bind.isLoopback() && bind != QHostAddress(QHostAddress::AnyIPv4) && !bind.isNull())
+    {
+        on << QHostAddress(QHostAddress::LocalHost);
+        if (!crew.isNull())
+            on << crew;
+    }
+    return on;
+}
+
+void WebAccessController::refreshPhoneOnly()
+{
+    if (m_server == nullptr || m_commandLine)
+        return;
+    const QString net = m_doc->webAccess()->phoneOnlyNetwork();
+    m_server->setPhoneOnlyNetwork(net.isEmpty() ? QPair<QHostAddress, int>(QHostAddress(), -1)
+                                                : QHostAddress::parseSubnet(net));
 }
 
 void WebAccessController::refreshPeerNetworks()
@@ -91,7 +118,7 @@ void WebAccessController::refreshPeerNetworks()
     if (nets.isEmpty() || nets == m_server->peerNetworks())
         return;
     m_server->setPeerNetworks(nets);
-    const int dropped = m_server->dropConnectionsNotOn({ m_bind, QHostAddress(QHostAddress::LocalHost) });
+    const int dropped = m_server->dropConnectionsNotOn(listenAddresses(m_bind, m_crewBind));
     if (dropped > 0)
         qInfo().noquote() << "Web access: the show networks changed;"
                           << QStringLiteral("%1 page(s) from another network closed").arg(dropped);
@@ -113,6 +140,8 @@ void WebAccessController::checkNetworks()
 {
     // A phone's hold or arm seen on every look, whatever else this look does.
     (void)phoneHeldLately();
+    // The crew network coming or going: said on the Crew and Hazards tabs.
+    m_doc->webAccess()->checkCrewNetwork();
     if (m_commandLine || m_pending || m_doc->loadStatus() == Doc::Loading)
         return;
     const ShowWebAccess *show = m_doc->webAccess();
@@ -142,7 +171,14 @@ void WebAccessController::checkNetworks()
     if (host.isEmpty() || QHostAddress(host) == m_bind)
     {
         m_widenSeen = 0;
+        // The crew network's address came or went: listened on too, or no longer (phone pages only).
+        if (!host.isEmpty() && QHostAddress(show->crewListenHost()) != m_crewBind)
+        {
+            scheduleApply();
+            return;
+        }
         refreshPeerNetworks();
+        refreshPhoneOnly();
         return;
     }
     /* Narrower (the show network came): at once. Wider (it went, Auto, or a
@@ -273,9 +309,10 @@ void WebAccessController::apply()
     }
     if (m_server != nullptr && m_port == show->port() && m_auth == show->login() && m_passwdFile.isEmpty())
     {
-        if (m_bind == bind)
+        if (m_bind == bind && m_crewBind == QHostAddress(show->crewListenHost()))
         {
             refreshPeerNetworks();
+            refreshPhoneOnly();
             show->setStatus(ShowWebAccess::Running, m_server->url());
             return;
         }
@@ -291,10 +328,8 @@ void WebAccessController::apply()
 bool WebAccessController::rebind(const QHostAddress &bind)
 {
     const bool any = bind == QHostAddress(QHostAddress::AnyIPv4);
-    QList<QHostAddress> on { bind };
-    // On one network's address only: this computer keeps 127.0.0.1 too.
-    if (!bind.isLoopback() && !any)
-        on << QHostAddress(QHostAddress::LocalHost);
+    const QHostAddress crew(m_doc->webAccess()->crewListenHost());
+    const QList<QHostAddress> on = listenAddresses(bind, crew);
     qInfo().noquote() << "Web access: re-binding in place from" << m_bind.toString() << "to" << bind.toString();
     // Who may be served, before it listens there (a page from elsewhere is closed as it comes).
     m_server->setPeerNetworks(peerNetworksFor(bind));
@@ -304,6 +339,8 @@ bool WebAccessController::rebind(const QHostAddress &bind)
         return false;
     }
     m_bind = bind;
+    m_crewBind = crew;
+    refreshPhoneOnly();
     // Narrower: a page that came in on an address it no longer listens on goes (let go of at once).
     const int dropped = any ? 0 : m_server->dropConnectionsNotOn(on);
     qInfo().noquote() << "Web access now listens on" << bind.toString()
@@ -354,10 +391,17 @@ void WebAccessController::start(int port, bool auth, const QString &passwdFile, 
     if (!m_commandLine)
         web->setPeerNetworks(peerNetworksFor(bind));
 
-    // On one network's address only: this computer keeps 127.0.0.1 too.
+    // On one network's address only: this computer keeps 127.0.0.1 too, and the crew network's address.
+    const QHostAddress crew = m_commandLine ? QHostAddress() : QHostAddress(show->crewListenHost());
     if (!bind.isLoopback() && bind != QHostAddress(QHostAddress::AnyIPv4) && !bind.isNull())
+    {
         web->listenAlso(QHostAddress(QHostAddress::LocalHost));
+        if (!crew.isNull() && !web->listenAlso(crew))
+            qWarning().noquote() << "Web access could not listen on the crew network's" << crew.toString();
+    }
     m_server = web;
+    m_crewBind = crew;
+    refreshPhoneOnly();
     m_port = port;
     m_auth = auth;
     m_passwdFile = passwdFile;

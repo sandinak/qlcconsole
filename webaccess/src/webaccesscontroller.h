@@ -113,6 +113,12 @@ private:
      *  set in Connections): who is served follows, and an open page from a
      *  network no longer served goes. */
     void refreshPeerNetworks();
+    /** Where a server on @p bind listens: it, and for one address of this
+     *  computer 127.0.0.1 and @p crew (the crew network's, when not null). */
+    static QList<QHostAddress> listenAddresses(const QHostAddress &bind, const QHostAddress &crew);
+    /** A page from the crew network gets the phone pages only
+     *  (ShowWebAccess::phoneOnlyNetwork()). */
+    void refreshPhoneOnly();
 
 private:
     Doc *m_doc;
@@ -125,6 +131,8 @@ private:
     bool m_auth = false;
     QString m_passwdFile;
     QHostAddress m_bind;
+    /** The crew network's address it listens on as well; null: none */
+    QHostAddress m_crewBind;
 
     bool m_commandLine = false;
     bool m_pending = false;
