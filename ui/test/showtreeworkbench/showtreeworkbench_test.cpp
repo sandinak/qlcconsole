@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QScopeGuard>
 #include <QTreeWidgetItemIterator>
 #include <QStackedWidget>
 #include <QDataStream>
@@ -1877,6 +1878,18 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
         QDir().mkpath(shots);
 
     App *app = new App();
+    /* Whatever fails below, the next test gets the Standard level and no
+       window of ours (on Windows CI a failure here left the course show's
+       Student level, and the next test failed for it). */
+    auto restore = qScopeGuard([&app]() {
+        if (app != nullptr)
+        {
+            app->doc()->resetModified();
+            delete app;
+            app = nullptr;
+        }
+        ShowLevel::instance()->setLevel(ShowLevel::Standard);    // the course show's level was Student
+    });
     app->init();
     app->resize(1440, 900);
     app->showNormal();
@@ -1945,10 +1958,14 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
             if (t == ShowTreeView::CueTrackingTab)
             {
                 // Nothing clipped: the list is as tall as its wrapped text needs.
+                // Waited for, not a fixed delay: a slow machine lays the wrapped text out late.
                 QLabel *tracked = view->findChild<QLabel *>("stCueTracked");
                 if (tracked != nullptr && tracked->isVisible())
-                    QVERIFY2(tracked->height() >= tracked->heightForWidth(tracked->width()),
-                             qPrintable(tag));
+                    QTRY_VERIFY2_WITH_TIMEOUT(tracked->height() >= tracked->heightForWidth(tracked->width()),
+                                              qPrintable(QStringLiteral("%1: %2 < %3 at width %4").arg(tag)
+                                                         .arg(tracked->height())
+                                                         .arg(tracked->heightForWidth(tracked->width()))
+                                                         .arg(tracked->width())), 5000);
             }
             if (!shots.isEmpty())
                 QVERIFY(app->grab().save(QDir(shots).filePath(
@@ -1957,9 +1974,6 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
         view->showCueTab(ShowTreeView::CueEditTab);
         QVERIFY(view->closeWorkbench());
     }
-    app->doc()->resetModified();
-    delete app;
-    ShowLevel::instance()->setLevel(ShowLevel::Standard);    // the course show's level was Student
 }
 
 /* Tab the cue page in the docked Workbench (Edit | Tracking | Timing | Notes):
