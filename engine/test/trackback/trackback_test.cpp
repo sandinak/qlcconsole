@@ -2219,6 +2219,100 @@ void TrackBack_Test::courseShows()
     }
 }
 
+void TrackBack_Test::tidyRepeatsOnCourseShows_data()
+{
+    QTest::addColumn<QString>("path");
+    // The richest lists of levels 2 and 3 (tracking, layers carried on).
+    for (const char *name : { "lesson-2-7-finish.qlcc", "lesson-3-9-finish.qlcc" })
+        QTest::newRow(name) << QStringLiteral(TRACKBACK_SOURCE_DIR "/docs/course/shows/%1").arg(QLatin1String(name));
+}
+
+void TrackBack_Test::tidyRepeatsOnCourseShows()
+{
+    QFETCH(QString, path);
+    QVERIFY2(loadShow(path), qPrintable(path));
+    ShowTreeController *st = m_doc->showTree();
+    int restated = 0, marked = 0, removed = 0, lists = 0;
+    QList<Chaser *> chasers;
+    for (Function *f : m_doc->functions())
+        if (Chaser *c = qobject_cast<Chaser *>(f))
+            if (st->isGenerated(c->id()) && c->stepsCount() >= 2)
+                chasers << c;
+    for (Chaser *c : chasers)
+    {
+        quint32 listId = invalidId();
+        st->productionOfChaser(c->id(), &listId);
+        const CueList *list = st->cueList(listId);
+        if (list == nullptr || list->looks || list->isSubCues())
+            continue;
+        // Every value that tracks into a cue set again there, as Duplicate
+        // and "pick it again to be sure" do (his DanceHysteria: 86 of 155).
+        {
+            const QList<ResolvedCue> r = st->resolved(*list);
+            QList<QPair<quint32, QPair<Target, Look>>> sets;
+            for (int i = 1; i < list->cues.count() && i < r.count(); ++i)
+            {
+                const Cue &cue = list->cues.at(i);
+                if (cue.reusable != invalidId() || cue.skip || effectiveMode(*list, cue) != CueMode::Track)
+                    continue;
+                for (const ResolvedLayer &rl : r.at(i).layers)
+                {
+                    if (rl.own || rl.origin != Origin::Tracked || rl.target.isOpaque() || rl.depth > 0)
+                        continue;
+                    for (auto v = rl.values.constBegin(); v != rl.values.constEnd(); ++v)
+                        if (v.value().origin == Origin::Tracked && v.value().span == invalidId()
+                            && v.value().formation == invalidId() && !isEffectKey(v.key()) && !v.value().look.none)
+                            sets << qMakePair(cue.id, qMakePair(rl.target, v.value().look));
+                }
+            }
+            if (sets.isEmpty())
+                continue;
+            st->beginBatch(QStringLiteral("restate"));
+            for (const auto &s : sets)
+                if (st->setTargetLook(s.first, s.second.first, s.second.second))
+                    ++restated;
+            st->endBatch(true);
+        }
+        ++lists;
+        const int here = st->repeatedLookCount(listId);
+        marked += here;
+
+        Chaser *played = chaserOf(listId);
+        QVERIFY(played != nullptr);
+        const QMap<int, QByteArray> before = straightRun(played);
+        const QMap<int, QByteArray> movingBefore = m_moving;
+        ShowTreeController::TidyPlan plan;
+        const bool tidied = st->tidyRepeats(listId, &plan);
+        QVERIFY2(tidied || here == 0 || !plan.kept.isEmpty(), qPrintable(c->name() + QStringLiteral(": ") + plan.why));
+        if (!tidied)
+            continue;
+        removed += plan.looksRemoved;
+        // Only what was kept (it would play differently) is still marked.
+        QCOMPARE(st->repeatedLookCount(listId), here - plan.looksRemoved);
+        Chaser *after = chaserOf(listId);
+        QVERIFY(after != nullptr);
+        const QMap<int, QByteArray> now = straightRun(after);
+        QCOMPARE(now.keys(), before.keys());
+        for (int at : before.keys())
+        {
+            const QByteArray &a = before[at], &b = now[at];
+            QCOMPARE(b.size(), a.size());
+            int differ = 0;
+            auto moves = [](const QByteArray &m, int ch) { return ch < m.size() && m.at(ch) != 0; };
+            for (int ch = 0; ch < a.size(); ++ch)
+                if (a.at(ch) != b.at(ch) && !moves(movingBefore.value(at), ch) && !moves(m_moving.value(at), ch))
+                    ++differ;
+            QVERIFY2(differ == 0, qPrintable(QStringLiteral("%1, cue %2: %3 channel(s) differ after Tidy Repeats")
+                                             .arg(c->name()).arg(at + 1).arg(differ)));
+        }
+    }
+    qInfo().noquote() << QStringLiteral("%1: %2 list(s), %3 value(s) set again, %4 marked = tracked, %5 tidied")
+                         .arg(QFileInfo(path).fileName()).arg(lists).arg(restated).arg(marked).arg(removed);
+    QVERIFY(lists > 0);
+    QVERIFY(marked > 0);
+    QVERIFY(removed > 0);
+}
+
 void TrackBack_Test::aRealShow()
 {
     const QString path = qEnvironmentVariable("QLC_TRACKBACK_SHOW");

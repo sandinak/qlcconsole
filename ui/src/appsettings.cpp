@@ -528,6 +528,19 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     m_recordPerformCombo = recordCombo(true);
     stLayout->addRow(tr("Record in Design:"), m_recordDesignCombo);
     stLayout->addRow(tr("Record in Operate:"), m_recordPerformCombo);
+    // Duplicate on a cue in a tracking list: ask, + Cue (it tracks) or a copy.
+    m_duplicateCombo = new QComboBox(stGroup);
+    m_duplicateCombo->setObjectName(QStringLiteral("settingsDuplicateInTracking"));
+    m_duplicateCombo->addItem(tr("Ask"), QStringLiteral("ask"));
+    m_duplicateCombo->addItem(tr("+ Cue (tracks)"), QStringLiteral("cue"));
+    m_duplicateCombo->addItem(tr("Duplicate"), QStringLiteral("copy"));
+    m_duplicateCombo->setToolTip(tr("Duplicate (⌘D) on a cue of a tracking list: a new cue after it already plays "
+                                    "the same and follows later changes to it; a copy sets every value again."));
+    {
+        const int idx = m_duplicateCombo->findData(ShowTreeView::duplicateSetting());
+        m_duplicateCombo->setCurrentIndex(idx < 0 ? 0 : idx);
+    }
+    stLayout->addRow(tr("Duplicate in a tracking list:"), m_duplicateCombo);
     // Move in black is set on the Show Tree's MIB button, its one switch (Q91).
     mainLayout->addWidget(stGroup);
 
@@ -818,6 +831,7 @@ void AppSettings::accept()
     // Show Tree: what Record records when the choices differ.
     QSettings().setValue(ShowTreeView::recordSettingKey(false), m_recordDesignCombo->currentData().toString());
     QSettings().setValue(ShowTreeView::recordSettingKey(true), m_recordPerformCombo->currentData().toString());
+    QSettings().setValue(ShowTreeView::duplicateSettingKey(), m_duplicateCombo->currentData().toString());
     const MeasurementUnits::LengthUnit unit =
             MeasurementUnits::LengthUnit(m_unitsCombo->currentData().toInt());
     if (unit != MeasurementUnits::preferredLength())

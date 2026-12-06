@@ -123,6 +123,10 @@ private slots:
     void courseShows_data();
     void courseShows();
     void aRealShow();
+    /** F4: Tidy Repeats on the course shows, each tracked value first set
+     *  again by hand (as a duplicate does): every cue's DMX the same. */
+    void tidyRepeatsOnCourseShows_data();
+    void tidyRepeatsOnCourseShows();
     /** Diagnostic, env-gated (QLC_CURTAIN_SHOW): his show's curtain. */
     void hisCurtain();
 

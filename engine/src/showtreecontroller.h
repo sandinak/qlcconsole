@@ -1412,6 +1412,48 @@ public:
     bool convertToTracking(quint32 listId, ConvertPlan *plan = nullptr);
 
     /************************************************************************
+     * Repeats: values set again to what tracks in (F4, Tidy Repeats)
+     ************************************************************************/
+public:
+    /** "= tracked": in cue @a index of @a list (resolved as @a resolved,
+     *  from resolved()), per own layer id, the attribute keys the layer
+     *  sets to exactly the value that tracks in from the cue it starts
+     *  from. Set again, a later change to the cue that set it stops at
+     *  this cue instead of tracking on. None in a cue that doesn't track
+     *  (Block, the first cue, a hit), on a reusable layer or cue or an
+     *  opaque layer, for a key the cue's own looks set, or where what
+     *  tracks in is one effect or formation with other layers. Pure model
+     *  reading: cheap enough for the tree. */
+    QHash<quint32, QStringList> repeatedLooks(const ShowTree::CueList &list,
+                                              const QList<ShowTree::ResolvedCue> &resolved, int index) const;
+    /** How many "= tracked" values list @a listId holds, every cue. */
+    int repeatedLookCount(quint32 listId) const;
+
+    /** What Tidy Repeats would do to a list. */
+    struct TidyPlan
+    {
+        bool ok = false;
+        QString why;                        //!< not ok: why not
+        ShowTree::CueList list;             //!< the list after
+        QStringList changes;                //!< "2.0.2 Ahhs: Steps Colour, Dimmer — tracks in, taken out"
+        int looksRemoved = 0;               //!< "= tracked" values taken out
+        int layersRemoved = 0;              //!< layers left with nothing of their own, taken out
+        int cues = 0;                       //!< cues changed
+        /** "= tracked" values kept: taking them out would change what a
+         *  cue plays (checked as Convert to tracking checks). */
+        QStringList kept;
+    };
+    /** Plan Tidy Repeats for list @a listId: every "= tracked" value
+     *  (repeatedLooks()) is taken out where every cue then plays exactly
+     *  what it played -- the same stage and the same generated scenes,
+     *  checked as Convert to tracking checks; an unnamed layer left with
+     *  nothing of its own (no Release, no child) goes too. Nothing else
+     *  changes: no cue's mode, no include, no Release. Nothing is changed. */
+    TidyPlan planTidyRepeats(quint32 listId) const;
+    /** Apply the plan: one undo step. False: nothing to do, or refused. */
+    bool tidyRepeats(quint32 listId, TidyPlan *plan = nullptr);
+
+    /************************************************************************
      * Looks and palettes
      ************************************************************************/
 public:

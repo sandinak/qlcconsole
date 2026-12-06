@@ -258,6 +258,7 @@ private slots:
     void detachAListToAPlainChaser();
     void convertToTrackingPlaysTheSame();
     void convertToTrackingSyntheticLists();
+    void tidyRepeatsKeepsWhatPlays();
     void reuseDetachAndConvertTyped();
 
     // R1/R2: palette housekeeping (PaletteOps), Used by, one history

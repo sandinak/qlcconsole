@@ -8923,6 +8923,158 @@ void ShowTree_Test::convertToTrackingSyntheticLists()
     QVERIFY(st->cue(c[1])->layers.count() >= 1);
 }
 
+/* F4 (workflow evaluation 2026-12-05): a value a cue's layer sets to exactly
+   what tracks in is "= tracked" (repeatedLooks); Tidy Repeats takes out only
+   those -- not a Block cue's, not one a cue look would replace -- in one undo
+   step, with an emptied unnamed layer; every cue plays as before, and a later
+   change to the cue that sets the value reaches the cues after it again. */
+void ShowTree_Test::tidyRepeatsKeepsWhatPlays()
+{
+    FixtureGroup *wide = group("Wide", { m_fixtures[0], m_fixtures[1] });
+    FixtureGroup *side = group("Side", { m_fixtures[2] });
+    FixtureGroup *back = group("Back", { m_fixtures[3] });
+    const quint32 low = dimmer(40, "Low");
+    const quint32 half = dimmer(127, "Half");
+    const quint32 full = dimmer(255, "Full");
+
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "Song");
+    QCOMPARE(st->cueList(listId)->mode, ListMode::Tracking);
+    QList<quint32> c;
+    for (int i = 0; i < 6; ++i)
+        c << st->addCue(listId, i - 1, QString("C%1").arg(i + 1));
+    auto layerOf = [&](int i, FixtureGroup *g) {
+        for (const Layer &l : st->cue(c[i])->layers)
+            if (l.target == groupTarget(g->id()))
+                return l.id;
+        return invalidId();
+    };
+    auto set = [&](int i, FixtureGroup *g, quint32 pal) {
+        quint32 lid = layerOf(i, g);
+        if (lid == invalidId())
+            lid = st->addLayer(c[i], groupTarget(g->id()));
+        QVERIFY(st->setLayerLook(c[i], lid, st->lookForPalette(pal)));
+    };
+    // C1: Wide full, Side half.
+    set(0, wide, full); set(0, side, half);
+    // C2: Wide full again (= tracked), Back low.
+    set(1, wide, full); set(1, back, low);
+    // C3: Side half again (= tracked), Wide half (a change).
+    set(2, side, half); set(2, wide, half);
+    // C4: Block -- Wide half again starts from nothing: not a repeat.
+    set(3, wide, half);
+    QVERIFY(st->setCueMode(c[3], CueMode::Block));
+    // C5: Wide half again (= tracked from C4), on a layer with a name.
+    {
+        const quint32 named = st->addLayer(c[4], groupTarget(wide->id()), "Wash");
+        QVERIFY(st->setLayerLook(c[4], named, st->lookForPalette(half)));
+    }
+    // C6: Wide half again, but the cue's own Dimmer would reach the layer
+    // without it: not a repeat.
+    set(5, wide, half);
+    QVERIFY(st->setCueLook(c[5], st->lookForPalette(low)));
+
+    // The marks.
+    {
+        const CueList *list = st->cueList(listId);
+        const QList<ResolvedCue> r = st->resolved(*list);
+        QCOMPARE(st->repeatedLooks(*list, r, 0).count(), 0);
+        QCOMPARE(st->repeatedLooks(*list, r, 1).value(layerOf(1, wide)), QStringList { KeyDimmer });
+        QVERIFY(!st->repeatedLooks(*list, r, 1).contains(layerOf(1, back)));
+        QCOMPARE(st->repeatedLooks(*list, r, 2).value(layerOf(2, side)), QStringList { KeyDimmer });
+        QVERIFY(!st->repeatedLooks(*list, r, 2).contains(layerOf(2, wide)));
+        QCOMPARE(st->repeatedLooks(*list, r, 3).count(), 0);
+        QCOMPARE(st->repeatedLooks(*list, r, 4).count(), 1);
+        QCOMPARE(st->repeatedLooks(*list, r, 5).count(), 0);
+        QCOMPARE(st->repeatedLookCount(listId), 3);
+    }
+
+    Chaser *ch = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QVERIFY(ch != nullptr);
+    const QList<QHash<quint32, uchar>> before = playAll(ch);
+    // Before: a change to C1's Wide stops at C2, which sets it again.
+    QCOMPARE(before.at(1).value(0), uchar(255));
+
+    ShowTreeController::TidyPlan plan = st->planTidyRepeats(listId);
+    QVERIFY2(plan.ok, qPrintable(plan.why));
+    QCOMPARE(plan.looksRemoved, 3);
+    QCOMPARE(plan.layersRemoved, 2);           // C2's Wide, C3's Side; C5's named layer stays
+    QCOMPARE(plan.cues, 3);
+    QVERIFY(plan.kept.isEmpty());
+    for (const QString &line : plan.changes)
+        qInfo().noquote() << "  plan:" << line;
+    QVERIFY(plan.changes.first().startsWith(st->cueLabel(*st->cueList(listId), 1) + ": "));
+    // The plan changes nothing.
+    QCOMPARE(st->repeatedLookCount(listId), 3);
+
+    QVERIFY2(st->tidyRepeats(listId, &plan), qPrintable(plan.why));
+    QCOMPARE(st->repeatedLookCount(listId), 0);
+    QCOMPARE(layerOf(1, wide), invalidId());
+    QVERIFY(layerOf(1, back) != invalidId());
+    QCOMPARE(layerOf(2, side), invalidId());
+    QVERIFY(st->cue(c[2])->layer(layerOf(2, wide))->look(KeyDimmer) != nullptr);
+    QVERIFY(st->cue(c[3])->layer(layerOf(3, wide))->look(KeyDimmer) != nullptr);     // Block: kept
+    QCOMPARE(st->cue(c[4])->layers.count(), 1);                                         // named: kept, empty
+    QVERIFY(st->cue(c[4])->layers.first().looks.isEmpty());
+    QVERIFY(st->cue(c[5])->layer(layerOf(5, wide))->look(KeyDimmer) != nullptr);     // under a cue look: kept
+    QCOMPARE(st->cue(c[3])->mode, CueMode::Block);
+
+    // What plays: exactly as before, every cue, every channel.
+    const QList<QHash<quint32, uchar>> after = playAll(ch);
+    QCOMPARE(after.count(), before.count());
+    for (int i = 0; i < after.count(); ++i)
+        for (quint32 k = 0; k < quint32(m_fixtures.count()); ++k)
+            QVERIFY2(after[i].value(k) == before[i].value(k),
+                     qPrintable(QString("cue %1, channel %2: %3, before %4").arg(i + 1).arg(k)
+                                .arg(after[i].value(k)).arg(before[i].value(k))));
+
+    // Nothing more to tidy, said.
+    ShowTreeController::TidyPlan again = st->planTidyRepeats(listId);
+    QVERIFY(!again.ok);
+    QVERIFY2(again.why.contains("Nothing to tidy"), qPrintable(again.why));
+
+    // One undo step: back as it was, marks and all.
+    QVERIFY(st->undo());
+    QCOMPARE(st->repeatedLookCount(listId), 3);
+    QVERIFY(layerOf(1, wide) != invalidId());
+    QVERIFY(st->redo());
+    QCOMPARE(st->repeatedLookCount(listId), 0);
+
+    // The point of it: C1's Wide changed now reaches C2.
+    QVERIFY(st->setLayerLook(c[0], layerOf(0, wide), st->lookForPalette(low)));
+    const QList<QHash<quint32, uchar>> changed = playAll(ch);
+    QCOMPARE(changed.at(1).value(0), changed.at(0).value(0));
+    QVERIFY(changed.at(1).value(0) != uchar(255));
+
+    // A cue that includes another starts from more than what tracks in
+    // (review, 2026-12-05): I3 tracks Low from I2 but includes I1's Full,
+    // so its own Low is no repeat -- not marked, not taken out.
+    {
+        const quint32 inc = st->addCueList(st->productions().first().id, "Includes");
+        const quint32 i1 = st->addCue(inc, -1, "I1");
+        const quint32 i2 = st->addCue(inc, 0, "I2");
+        const quint32 i3 = st->addCue(inc, 1, "I3");
+        QVERIFY(st->setLayerLook(i1, st->addLayer(i1, groupTarget(back->id())), st->lookForPalette(full)));
+        QVERIFY(st->setLayerLook(i2, st->addLayer(i2, groupTarget(back->id())), st->lookForPalette(low)));
+        QVERIFY(st->setLayerLook(i3, st->addLayer(i3, groupTarget(back->id())), st->lookForPalette(low)));
+        QCOMPARE(st->repeatedLookCount(inc), 1);           // without the include, I3 repeats
+        QVERIFY(st->addInclude(i3, i1));
+        QCOMPARE(st->repeatedLookCount(inc), 0);
+        QVERIFY(!st->planTidyRepeats(inc).ok);
+    }
+
+    // A Non-tracking list: nothing tracks in, and it says what to use.
+    const quint32 plain = st->addCueList(st->productions().first().id, "Plain", ListMode::NonTracking);
+    const quint32 p1 = st->addCue(plain, -1, "P1");
+    const quint32 p2 = st->addCue(plain, 0, "P2");
+    QVERIFY(st->setLayerLook(p1, st->addLayer(p1, groupTarget(wide->id())), st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(p2, st->addLayer(p2, groupTarget(wide->id())), st->lookForPalette(full)));
+    QCOMPARE(st->repeatedLookCount(plain), 0);
+    const ShowTreeController::TidyPlan none = st->planTidyRepeats(plain);
+    QVERIFY(!none.ok);
+    QVERIFY2(none.why.contains("Convert to Tracking"), qPrintable(none.why));
+}
+
 /* reusable / use / unlink / detach / convert typed, with help and Tab. */
 void ShowTree_Test::reuseDetachAndConvertTyped()
 {

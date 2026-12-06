@@ -1522,6 +1522,19 @@ choices:
   every cue it tracks into follows. Its **None (off from there on)** turns it
   off at the source.
 
+### Values set again to what tracks in
+
+A value a cue sets to **exactly what tracks in** anyway reads
+**= tracked**: on the layer page as *Blue = tracked from 2.0.1*, and in
+the tree beside the layer (*= tracked*, or which values, *Colour = tracked*).
+It plays the same, but it stops a later change: change Blue in 2.0.1 and
+every cue that set Blue again keeps the old Blue. A duplicated cue sets
+everything again, and so does picking a value "to be sure".
+
+- One value: its **⋯** ▸ **Clear (inherit)** lets it track in again.
+- The whole list: select the cue list and press **Tidy Repeats…** on its
+  page ([below](#tidy-repeats)).
+
 ### Bring a tracked layer into this cue
 
 Right-click a grey (carried-in) layer, in the tree or in the Workbench. At
@@ -1589,6 +1602,17 @@ running) asks instead. Typing `record selected`, `record running` or
 
 **Duplicate** (right-click a cue, ⌘D, or `dup`) copies the cue's own
 content, not what tracks into it. It is never the base cue.
+
+In a **Tracking** list, Duplicate on one cue that sets values asks first,
+offering **+ Cue (tracks)**: a new cue after it already plays the same,
+and a later change to the cue still reaches it. A copy sets every value
+again (*= tracked*), so such a change stops at the copy. Pick **+ Cue
+(tracks)** (the default; Return) or **Duplicate**. **Don't ask again**
+keeps your answer; **Settings** (⌘,) → **General** → **Show Tree** →
+**Duplicate in a tracking list** changes it (Ask, + Cue or Duplicate).
+It isn't asked where a new cue would play differently (after a Cue-only
+cue, or one that releases a layer), in a Non-tracking list, for hits,
+sub-cues or several cues, and typed `dup` never asks.
 
 **What a copy shares.** Duplicate, Copy / Paste (cues, layers, hits, lists,
 productions) and Unlink here give the copy its *own* one-off values (a
@@ -2743,6 +2767,29 @@ shows the plan in the help pane, `convert apply` does it.
 It leaves alone what it can't prove plays the same: cue looks, a mixing cue
 the rule would change, and reusable uses. A list that tracks already says
 *Nothing to convert*.
+
+## Tidy Repeats
+
+**Tidy Repeats…** on a tracking cue list's page takes out every value a
+cue sets to exactly what tracks in (*= tracked*,
+[above](#values-set-again-to-what-tracks-in)), so a later change to the cue that
+sets it reaches every cue after it again. Its tooltip says how many there
+are; it is greyed when there are none.
+
+- Before anything changes it shows the plan, one line per layer (*"2.0.2
+  Ahhs: Steps Colour, Dimmer — tracks in, taken out"*), and asks. One undo
+  step.
+- **Nothing plays differently.** Each value goes only where every cue still
+  puts the same looks on the same fixtures, checked as Convert to tracking
+  checks; one that would change something is kept, and the plan says so.
+- A layer left with nothing of its own goes too, unless it has a name, a
+  Release or a child layer.
+- It changes nothing else: no cue's mode, include or Release. A **Block**
+  cue starts from nothing, so its values are never repeats; nor is a value
+  the cue's own look would replace.
+
+A Non-tracking list has nothing to tidy: **Convert to Tracking…** takes out
+what repeats as it converts.
 
 ## Detach to plain chaser
 

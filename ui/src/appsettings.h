@@ -106,6 +106,7 @@ private:
     // Show Tree: Record as new cue, when the choices differ
     QComboBox *m_recordDesignCombo;
     QComboBox *m_recordPerformCombo;
+    QComboBox *m_duplicateCombo;
     // Auto move-in-black: the show's (ProgrammerController), saved with it
     // Measurement units (MeasurementUnits::preferredLength)
     QComboBox *m_unitsCombo;
