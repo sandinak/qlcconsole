@@ -640,7 +640,7 @@ void CueRunner::makeTree()
     {
         m_tree->installEventFilter(this);
         connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &CueRunner::refreshLoadButton);
-        connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshLoadButton);
+        connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshLoadButton, Qt::UniqueConnection);
     }
     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item) {
         jump(rowCue(item));
@@ -1954,18 +1954,25 @@ bool CueRunner::loadPicked()
         {
             m_loadCue->clear();
             sayLoad(tr("No cue %1").arg(typed));
+            // Back to the list: its keys (and the Control Map's) work again.
+            if (m_tree != nullptr)
+                m_tree->setFocus();
+            refreshLoadButton();
             return false;
         }
         m_loadCue->clear();
-        loadRow(typed);
-        // The row it loaded is the one picked now.
+        // The row of the cue it found ("01" finds cue 1): picked, and loaded by its own number.
+        QString cue = typed;
         if (m_tree != nullptr)
             for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
-                if (rowCue(*it) == typed)
+                if (!rowCue(*it).isEmpty() && (*it)->data(ColCue, RoleStep).toInt() == step
+                    && (*it)->data(ColCue, RoleSub).toInt() == sub)
                 {
                     m_tree->setCurrentItem(*it);
+                    cue = rowCue(*it);
                     break;
                 }
+        loadRow(cue);
         if (m_tree != nullptr)
             m_tree->setFocus();
         refreshLoadButton();
@@ -2003,10 +2010,8 @@ QWidget *CueRunner::makeLoadBox(const QFont &font)
     connect(m_loadBtn, &QPushButton::clicked, this, [this]() { loadPicked(); });
     lv->addWidget(m_loadBtn, 1);
     connect(m_loadCue, &QLineEdit::returnPressed, this, [this]() { loadPicked(); });
-    connect(m_loadCue, &QLineEdit::textEdited, this, [this]() {
-        sayLoad(QString());
-        refreshLoadButton();
-    });
+    connect(m_loadCue, &QLineEdit::textEdited, this, [this]() { sayLoad(QString()); });
+    connect(m_loadCue, &QLineEdit::textChanged, this, &CueRunner::refreshLoadButton);
     // As wide as "Load 12.3.45", whatever the cue numbers.
     box->setFixedWidth(QFontMetrics(font).horizontalAdvance(tr("Load %1").arg(QStringLiteral("12.3.45"))) + 24);
     refreshLoadButton();
@@ -2028,7 +2033,11 @@ void CueRunner::refreshLoadButton()
         return;
     const QString typed = m_loadCue != nullptr ? m_loadCue->text().trimmed() : QString();
     const QString cue = typed.isEmpty() ? pickedRowCue() : typed;
-    m_loadBtn->setText(cue.isEmpty() ? tr("Load") : tr("Load %1").arg(cue));
+    const QString text = cue.isEmpty() ? tr("Load") : tr("Load %1").arg(cue);
+    // A long number is cut in the middle on the button; the tooltip has it whole.
+    const int room = m_loadBtn->width() - 2 * m_loadBtn->style()->pixelMetric(QStyle::PM_ButtonMargin, nullptr, m_loadBtn);
+    m_loadBtn->setText(room > 0 ? m_loadBtn->fontMetrics().elidedText(text, Qt::ElideMiddle, room) : text);
+    m_loadBtn->setAccessibleName(text);
     m_loadBtn->setEnabled(!cue.isEmpty() && chaser() != nullptr);
 }
 
@@ -2050,7 +2059,9 @@ bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
         }
         // A cue number typed on the list goes to the cue box.
         const QString text = key->text();
-        if (m_loadCue != nullptr && text.size() == 1 && plain
+        // Shift too: some layouts (AZERTY) need it for digits and '.'.
+        const bool typing = (key->modifiers() & ~(Qt::KeypadModifier | Qt::ShiftModifier)) == Qt::NoModifier;
+        if (m_loadCue != nullptr && text.size() == 1 && typing
             && (text.at(0).isDigit() || text.at(0) == QLatin1Char('.')))
         {
             m_loadCue->setFocus();
@@ -2883,7 +2894,7 @@ void CueRunner::refresh()
         for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
             if (rowCue(*it) == picked)
             {
-                (*it)->setSelected(true);
+                m_tree->setCurrentItem(*it);
                 break;
             }
     refreshLoadButton();
