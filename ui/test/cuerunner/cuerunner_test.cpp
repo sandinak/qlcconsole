@@ -1530,6 +1530,13 @@ void CueRunner_Test::aClickInOperateOnlyPicksTheCue()
     QCOMPARE(sc->loadedStep(ch->id()), 0);
     runner.refresh();
     QCOMPARE(rowFor(tree, "1")->text(0), QString("▷ STANDBY"));
+    // The number pad's Enter too.
+    clickRow(tree, rowFor(tree, "2"));
+    QTest::keyClick(tree, Qt::Key_Enter, Qt::KeypadModifier);
+    QCOMPARE(sc->loadedStep(ch->id()), 1);
+    clickRow(tree, rowFor(tree, "1"));
+    QTest::keyClick(tree, Qt::Key_Return);
+    QCOMPARE(sc->loadedStep(ch->id()), 0);
 
     // The Load button LOADs the row picked; nothing plays.
     clickRow(tree, rowFor(tree, "3"));

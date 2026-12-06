@@ -2036,17 +2036,19 @@ bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
         return QWidget::eventFilter(watched, ev);
     QKeyEvent *key = static_cast<QKeyEvent *>(ev);
     const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+    // The number pad's keys count as plain ones.
+    const bool plain = (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
     if (watched == m_tree)
     {
         // Enter: LOAD the row picked (Q441).
-        if (enter && key->modifiers() == Qt::NoModifier)
+        if (enter && plain)
         {
             loadPicked();
             return true;
         }
         // A cue number typed on the list goes to the cue box.
         const QString text = key->text();
-        if (m_loadCue != nullptr && text.size() == 1 && key->modifiers() == Qt::NoModifier
+        if (m_loadCue != nullptr && text.size() == 1 && plain
             && (text.at(0).isDigit() || text.at(0) == QLatin1Char('.')))
         {
             m_loadCue->setFocus();
