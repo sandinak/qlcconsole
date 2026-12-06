@@ -125,6 +125,7 @@ private slots:
     void padRtShots();
     void rtAndABoardControlOnOneHit();
     void rtAndBoardShots();
+    void moveItHereLeavesTheHitsOtherControl();
     void keyboardOwnerNamesTheShortcut();
     void phaseFShots();
     // Phase A (CONTROL_SURFACES_EVAL §6, §7): Assign to Control… (Q310, Q325)

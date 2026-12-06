@@ -288,9 +288,17 @@ void ControlMapPanel::refresh()
                                              ? ControlMap::inSong(v.at(1).toUInt(), v.value(2).toString())
                                              : ControlMap::Place{ scope, v.at(1).toUInt(), QString(), QString() };
             // A show list's GO would be shadowed there (Q423): refused, naming the GO.
-            const QString why = m_doc->controlMap()->placeRefusal(target, to);
+            QString why = m_doc->controlMap()->placeRefusal(target, to);
             if (!m_doc->controlMap()->setPlace(target, to))
             {
+                // A hit on RT and a board control (Q440): the other one's control has no room there.
+                if (why.isEmpty())
+                    if (const ControlMap::Binding *cur = m_doc->controlMap()->binding(target))
+                    {
+                        ControlMap::Binding mv = *cur;
+                        mv.place = to;
+                        why = m_doc->controlMap()->partnerPlaceRefusal(mv);
+                    }
                 if (!why.isEmpty())
                 {
                     m_last->setText(why);

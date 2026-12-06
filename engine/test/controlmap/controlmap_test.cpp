@@ -1697,6 +1697,92 @@ void ControlMap_Test::aHitOnRtAndABoardControlShareOnePlace()
     QCOMPARE(cm->bindingIn(hit, true)->place, ControlMap::inList(k.list));
 }
 
+void ControlMap_Test::aHitOnRtAndABoardControlNeedRoomAtOnePlace()
+{
+    const KeyShow k = keyShow(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 pad = ControlMap::PadUniverse, rt = ControlMap::PadRtChannel;
+    const ControlMap::Target a = ControlMap::hit(k.hit);
+    const quint32 second = m_doc->showTree()->addHit(ShowTree::HitScope::Global, ShowTree::invalidId(), "Second");
+    const ControlMap::Target x = ControlMap::hit(second);
+    const ControlMap::Place inL = ControlMap::inList(k.list);
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+
+    // A: RT has A (everywhere) and X (in the list); the key has A. A's place moved to the
+    // list from the key would put X and A at one place on RT.
+    cm->setBinding({ pad, rt, a, ControlMap::Toggle });
+    cm->setBinding({ pad, rt, x, ControlMap::Toggle, inL });
+    cm->setBinding({ 0, kNote, a, ControlMap::Toggle });
+    QCOMPARE(cm->count(), 3);
+    QVERIFY(!cm->setPlace(a, inL));
+    cm->setBinding({ 0, kNote, a, ControlMap::Toggle, inL });
+    QCOMPARE(blocked.count(), 1);
+    QVERIFY2(blocked.last().at(0).toString().contains("Pad RT (R2)"), qPrintable(blocked.last().at(0).toString()));
+    QCOMPARE(cm->bindingIn(a, false)->place, ControlMap::everywhere());
+    QCOMPARE(cm->bindingIn(a, true)->place, ControlMap::everywhere());
+    QCOMPARE(cm->bindingIn(x, true)->place, inL);
+    // The other direction: RT's A set into the list, the key's A at the key where X sits.
+    cm->removeAll();
+    cm->setBinding({ 0, kNote, a, ControlMap::Toggle });
+    cm->setBinding({ 0, kNote, x, ControlMap::Toggle, inL });
+    cm->setBinding({ pad, rt, a, ControlMap::Toggle });
+    QCOMPARE(cm->count(), 3);
+    cm->setBinding({ pad, rt, a, ControlMap::Toggle, inL });
+    QCOMPARE(blocked.count(), 2);
+    QVERIFY2(blocked.last().at(0).toString().contains("Second"), qPrintable(blocked.last().at(0).toString()));
+    QCOMPARE(cm->bindingIn(a, true)->place, ControlMap::everywhere());
+    QCOMPARE(cm->bindingIn(a, false)->place, ControlMap::everywhere());
+    QVERIFY(!cm->setPlace(a, inL));
+    // Room somewhere else: fine, both move.
+    QVERIFY(cm->setPlace(a, ControlMap::inProduction(k.prod)));
+    QCOMPARE(cm->bindingIn(a, true)->place, ControlMap::inProduction(k.prod));
+    QCOMPARE(cm->bindingIn(a, false)->place, ControlMap::inProduction(k.prod));
+
+    // C: a list's GO on the key shadows A there once A is in that list: refused from RT, named.
+    cm->removeAll();
+    cm->setBinding({ 0, kNote, ControlMap::cueList(k.list), ControlMap::Toggle, inL });
+    cm->setBinding({ 0, kNote, a, ControlMap::Toggle });
+    cm->setBinding({ pad, rt, a, ControlMap::Toggle });
+    QCOMPARE(cm->count(), 3);
+    cm->setBinding({ pad, rt, a, ControlMap::Toggle, inL });
+    QVERIFY2(blocked.last().at(0).toString().contains("GO"), qPrintable(blocked.last().at(0).toString()));
+    QCOMPARE(cm->bindingIn(a, true)->place, ControlMap::everywhere());
+    QCOMPARE(cm->bindingIn(a, false)->place, ControlMap::everywhere());
+    QVERIFY(!cm->setPlace(a, inL));
+}
+
+void ControlMap_Test::aHitOnRtAndABoardControlMoveAsOneWhenItsPlaceGoes()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(3, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = ShowTree::invalidId();
+    st->cueList(listId, &prod);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Production, prod, "Stab");
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Target t = ControlMap::hit(hit);
+    cm->setBinding({ 0, kNote, t, ControlMap::Toggle, ControlMap::inCue(cues.at(1)) });
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, t, ControlMap::Toggle,
+                     ControlMap::inCue(cues.at(1)) });
+    QCOMPARE(cm->count(), 2);
+    // Its cue deleted: both follow the hit to its place, one note for the hit.
+    QVERIFY(st->removeCue(cues.at(1)));
+    QCOMPARE(cm->bindingIn(t, false)->place, cm->bindingIn(t, true)->place);
+    QVERIFY(cm->bindingIn(t, true)->place != ControlMap::inCue(cues.at(1)));
+    QVERIFY(!cm->placeNote(t).isEmpty());
+    // Undo: both back at the cue.
+    QVERIFY(st->undo());
+    QCOMPARE(cm->bindingIn(t, false)->place, ControlMap::inCue(cues.at(1)));
+    QCOMPARE(cm->bindingIn(t, true)->place, ControlMap::inCue(cues.at(1)));
+    QVERIFY(cm->placeNote(t).isEmpty());
+    // Removing one control keeps the other's notes (and the other).
+    QVERIFY(st->removeCue(cues.at(1)));
+    QVERIFY(!cm->placeNote(t).isEmpty());
+    QVERIFY(cm->removeBindingIn(t, true));
+    QVERIFY(cm->bindingIn(t, false) != nullptr);
+    QVERIFY(!cm->placeNote(t).isEmpty());
+}
+
 void ControlMap_Test::aHitOnRtAndOnABoardControlIsSaved()
 {
     const KeyShow k = keyShow(m_doc);

@@ -537,6 +537,11 @@ public:
     /** Drops only @a target's RT binding (@a onPad) or only its board one
      *  (a hit on both keeps the other); false: none of that kind. */
     bool removeBindingIn(const Target &target, bool onPad);
+    /** Why @a b, set (setBinding(), Learn, setPlace()), would leave a hit's
+     *  other control (RT or board, Q440) with no room at the one place both
+     *  work in: another trigger there, or a GO in the way. Empty: fine (or
+     *  not a hit with two controls). */
+    QString partnerPlaceRefusal(const Binding &b) const;
     /** Changes how @a target's control acts; false: no binding. */
     bool setMode(const Target &target, Mode mode);
     /** Moves @a target's binding to @a place. False: no binding, the
@@ -779,6 +784,9 @@ public:
     /** Why trigger @a target may not move to @a place (empty: it may): a
      *  show list's GO on its control would be shadowed, or the trigger is
      *  a GO that would shadow another there. Named as Learn names it. */
+    /** Why @a at's control has no room at @a place for its target (another
+     *  target there, a show list's GO shadowing either way); empty: room. */
+    QString placeConflict(const Binding &at, const Place &place) const;
     QString placeRefusal(const Target &target, const Place &place) const;
     /** Whether places @a a and @a b can be live at the same moment: always,
      *  unless both are places of one list that exclude each other (two of

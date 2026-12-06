@@ -4283,6 +4283,80 @@ void ControlMapUi_Test::rtAndABoardControlOnOneHit()
     QVERIFY(cm->isEmpty());
 }
 
+/* Move It Here takes only the control asked for from a hit that is on RT and
+   on a key (Q440), and its undo puts only that back; Learn refuses a place
+   the hit's other control has no room at. */
+void ControlMapUi_Test::moveItHereLeavesTheHitsOtherControl()
+{
+    const PadShow p = padShow(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Target a = ControlMap::hit(p.hit);
+    const quint32 other = m_doc->showTree()->addHit(ShowTree::HitScope::Production, p.prod, "Swell");
+    const quint32 key = ControlMap::keyChannel(Qt::Key_F6, Qt::NoModifier);
+    cm->setBinding({ ControlMap::KeyboardUniverse, key, a, ControlMap::Toggle });
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, a, ControlMap::Toggle });
+    QCOMPARE(cm->count(), 2);
+    // Another hit asks for RT: A is the one owner there, with its RT control.
+    ControlOwners::Owner self;
+    self.kind = ControlOwners::Trigger;
+    self.target = ControlMap::hit(other);
+    const QList<ControlOwners::Owner> owners = ControlOwners::others(m_doc, ControlMap::PadUniverse,
+                                                                     ControlMap::PadRtChannel, self);
+    QCOMPARE(owners.count(), 1);
+    QCOMPARE(owners.first().universe, ControlMap::PadUniverse);
+    QVERIFY(ControlOwners::canRelease(m_doc, owners.first()));
+    const std::function<void()> undo = ControlOwners::releaseAllUndoable(m_doc, owners);
+    QVERIFY(undo);
+    QVERIFY(cm->bindingIn(a, true) == nullptr);
+    QVERIFY(cm->bindingIn(a, false) != nullptr);          // the key survives
+    undo();
+    QVERIFY(cm->bindingIn(a, true) != nullptr);           // and only RT is put back
+    QCOMPARE(cm->count(), 2);
+    // The key's owner: taking the key leaves RT.
+    const QList<ControlOwners::Owner> keyOwners = ControlOwners::others(m_doc, ControlMap::KeyboardUniverse, key, self);
+    QCOMPARE(keyOwners.count(), 1);
+    QVERIFY(ControlOwners::releaseAll(m_doc, keyOwners));
+    QVERIFY(cm->bindingIn(a, false) == nullptr);
+    QVERIFY(cm->bindingIn(a, true) != nullptr);
+    cm->setBinding({ ControlMap::KeyboardUniverse, key, a, ControlMap::Toggle });
+
+    // Learn: RT for A, in the list, where the key's other hit already works in the list: refused, said.
+    cm->removeAll();
+    cm->setBinding({ ControlMap::KeyboardUniverse, key, a, ControlMap::Toggle });
+    cm->setBinding({ ControlMap::KeyboardUniverse, key, ControlMap::hit(other), ControlMap::Toggle,
+                     ControlMap::inList(p.list) });
+    IOPluginStub *stub = padStub(m_doc, kPadRoles, "dualsense");
+    QVERIFY2(stub != nullptr, "no I/O plugin stub");
+    auto clear = qScopeGuard([stub]() {
+        stub->m_channelRoles.clear();
+        stub->m_deviceKind.clear();
+    });
+    ControlLearnDialog d(m_doc, a);
+    d.show();
+    cm->handleInput(0, 12, 255);
+    cm->handleInput(0, 12, 0);
+    QCOMPARE(d.universe(), ControlMap::PadUniverse);
+    QPushButton *ok = d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+    QVERIFY(ok->isEnabled());                        // everywhere: the key has room
+    QVERIFY2(!d.partnerNote().isEmpty(), "says the key also fires it");
+    QComboBox *place = d.findChild<QComboBox *>("learnPlace");
+    QVERIFY(place != nullptr);
+    int inList = -1;
+    for (int i = 0; i < place->count() && inList < 0; ++i)
+    {
+        place->setCurrentIndex(i);
+        if (d.place() == ControlMap::inList(p.list))
+            inList = i;
+    }
+    QVERIFY(inList >= 0);
+    place->setCurrentIndex(inList);
+    QVERIFY2(!d.partnerRefusal().isEmpty(), "key has Swell at that place");
+    QVERIFY(!ok->isEnabled());
+    QLabel *note = d.findChild<QLabel *>("learnNote");
+    if (note != nullptr)
+        QVERIFY2(note->text().contains("Swell"), qPrintable(note->text()));
+}
+
 /* With QLC_SHOT_DIR: the hit's Fired by and the Control Map table with a hit
    on a board key and on RT (Q440). Uses only setBinding, so it runs on the
    build before (RT then replaced the key) for the before shot. */

@@ -895,6 +895,44 @@ void ControlLearnDialog::checkOwners()
     m_collision->setStepThrough(m_target.type != ControlMap::EmergencyStopTarget && button
                                 && ControlOwners::allTriggers(others) && samePlace);
     m_ok->setEnabled(hasControl() && !m_collision->isRefusing());
+    // A hit on RT and on a board control (Q440): both work in the one place chosen here.
+    const QString partner = partnerNote();
+    if (!partner.isEmpty() && m_ok->isEnabled())
+        m_note->setText(partner);
+    const QString why = partnerRefusal();
+    if (!why.isEmpty())
+    {
+        m_note->setText(why);
+        m_ok->setEnabled(false);
+    }
+}
+
+ControlMap::Binding ControlLearnDialog::candidate() const
+{
+    ControlMap::Binding b;
+    b.universe = m_universe;
+    b.channel = m_channel;
+    b.target = m_target;
+    b.place = m_target.type == ControlMap::EmergencyStopTarget ? ControlMap::Place() : place();
+    return b;
+}
+
+QString ControlLearnDialog::partnerRefusal() const
+{
+    if (!hasControl() || m_target.type != ControlMap::HitTarget)
+        return QString();
+    return m_doc->controlMap()->partnerPlaceRefusal(candidate());
+}
+
+QString ControlLearnDialog::partnerNote() const
+{
+    if (!hasControl() || m_target.type != ControlMap::HitTarget)
+        return QString();
+    const ControlMap::Binding *p = m_doc->controlMap()->bindingIn(m_target, m_universe != ControlMap::PadUniverse);
+    if (p == nullptr)
+        return QString();
+    return tr("%1 also fires this hit; both work in the place chosen here.")
+        .arg(m_doc->controlMap()->controlName(p->universe, p->channel));
 }
 
 void ControlLearnDialog::slotStepThrough()
@@ -957,6 +995,11 @@ void ControlLearnDialog::accept()
     // A control with another job is never taken by OK: Move It Here or Cancel.
     if (!hasControl() || m_collision->isRefusing())
         return;
+    if (!partnerRefusal().isEmpty())
+    {
+        m_note->setText(partnerRefusal());
+        return;
+    }
     /* Asked again here, whatever led to OK: a binding is never replaced
        without a word. Move It Here released the others already; Step
        Through Them keeps them beside this one. */
