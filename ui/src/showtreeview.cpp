@@ -2973,18 +2973,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         v->addWidget(tip);
     }
     m_pages->addWidget(m_layerPage);
-    {
-        /* The right pane scrolls when the window is short: the pages stacked
-           here want the height of the tallest (the layer page's wrapped
-           lines made the window 808 px at 1024x640, UX-34), and a screen
-           that is 640 tall must still fit the window. */
-        QScrollArea *pane = new QScrollArea(vsplit);
-        pane->setObjectName("stInspectorScroll");
-        pane->setWidgetResizable(true);
-        pane->setFrameShape(QFrame::NoFrame);
-        pane->setWidget(m_pages);
-        vsplit->insertWidget(0, pane);
-    }
+    vsplit->insertWidget(0, m_pages);
     vsplit->setStretchFactor(0, 3);
     vsplit->setStretchFactor(1, 2);
 
