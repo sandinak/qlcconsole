@@ -5154,9 +5154,15 @@ void ConnectionsTree_Test::byUniverseCellsEditThePatch()
     QVERIFY(tree.commitCell(1, COL_IP, "nope", &error) == false);
     QVERIFY2(error.contains("not an IP address"), qPrintable(error));
 
-    // An unpatched universe patched from its Output cell: broadcast, on the
-    // first interface that is not loopback.
+    // An unpatched universe given Art-Net from its Output cell: nothing is
+    // sent yet -- the pane takes the pick, and Broadcast picked there
+    // patches it, on the first interface that is not loopback.
     QVERIFY(editCellByHand(tree, 4, COL_OUTPUT, "ArtNet"));
+    QCOMPARE(iom->universe(4)->outputPatchesCount(), 0);
+    QCOMPARE(tree.m_connPane->universe(), quint32(4));
+    QCOMPARE(tree.m_connPane->m_protocolCombo->currentData().toString(), QString("ArtNet"));
+    tree.m_connPane->m_targetCombo->setCurrentIndex(0);
+    QApplication::processEvents();
     QCOMPARE(iom->universe(4)->outputPatchesCount(), 1);
     QCOMPARE(iom->universe(4)->outputPatch(0)->output(), quint32(1));
     // And taken off it again.

@@ -6496,6 +6496,24 @@ bool ConnectionsTree::commitCell(quint32 universe, int column, const QString &va
         default:
             return false;
     }
+    /* A protocol that sends to nodes, picked for a universe with nowhere to
+       send yet: nothing is applied (never a broadcast by default). The pane
+       takes the pick, with Send To next. */
+    if (column == COL_OUTPUT && form.awaitingDestination()
+            && m_connPane != nullptr && m_paneStack != nullptr)
+    {
+        const bool shown = m_paneStack->currentWidget() == m_connPane;
+        if (shown == false || m_connPane->universe() != universe)
+        {
+            if (shown && m_connPane->commitPending() == false)
+                return false;
+            m_connPane->setUniverse(universe, plugin, line);
+            m_paneStack->setCurrentWidget(m_connPane);
+        }
+        m_connPane->m_protocolCombo->setCurrentIndex(m_connPane->m_protocolCombo->findData(value));
+        m_connPane->m_targetIP->setFocus();
+        return true;
+    }
     if (form.apply() == false)
     {
         if (error != nullptr)
