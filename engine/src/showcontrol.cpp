@@ -264,10 +264,18 @@ struct RouteScope
 
 bool ShowControl::run(const Request &request, Route route)
 {
-    /* Rehearse: a GO is scored, not sent (setRehearse()). ALL OFF and the
-       clock's own GOs are never its to take. */
-    if (m_rehearse && request.command != AllOff && route != RouteTimecode && m_rehearse(request, route))
-        return true;
+    /* Rehearse: a GO is scored, not sent (setRehearse()); the clock's own
+       GOs are parked. ALL OFF is never its to take. */
+    if (request.command != AllOff)
+    {
+        std::shared_ptr<const Rehearse> rehearse;
+        {
+            QMutexLocker locker(&m_rehearseLock);
+            rehearse = m_rehearse;
+        }
+        if (rehearse && (*rehearse)(request, route))
+            return true;
+    }
 
     /* The double-GO guard (the rules are at run() in the header): before
        anything else, so a held command reaches no handler, no preview hold
@@ -283,6 +291,21 @@ bool ShowControl::run(const Request &request, Route route)
     if (m_runHandler && QThread::currentThread() == thread())
         return m_runHandler(request, route);
     return execute(request);
+}
+
+void ShowControl::setRehearse(const Rehearse &rehearse)
+{
+    std::shared_ptr<const Rehearse> next;
+    if (rehearse)
+        next = std::make_shared<const Rehearse>(rehearse);
+    QMutexLocker locker(&m_rehearseLock);
+    m_rehearse.swap(next);
+}
+
+bool ShowControl::rehearsing() const
+{
+    QMutexLocker locker(&m_rehearseLock);
+    return bool(m_rehearse);
 }
 
 bool ShowControl::allOff(Route route)
@@ -1138,7 +1161,7 @@ void ShowControl::sendOut(const Chaser *chaser, int step, const QString &cue)
     if (!messages.isEmpty() && m_doc != nullptr && m_doc->teachingSettings() != nullptr)
     {
         const bool blind = m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->outputInhibited();
-        const QString why = m_rehearse ? tr("Rehearse")
+        const QString why = rehearsing() ? tr("Rehearse")
                                        : m_doc->teachingSettings()->showControlHeldBecause(blind);
         if (!why.isEmpty())
         {

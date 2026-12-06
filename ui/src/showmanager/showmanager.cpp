@@ -405,6 +405,15 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     connect(tc, SIGNAL(runningChanged(bool)), this, SLOT(slotTimecodeRunningChanged(bool)));
 
     connect(m_doc, SIGNAL(clearing()), this, SLOT(slotDocClearing()));
+    // Operate is the show for real: a change of mode ends a rehearsal.
+    connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode) {
+        if (m_rehearsal.isNull())
+            return;
+        endRehearsal(false);
+        const QString text = tr("Rehearsal ended: the console changed mode.");
+        setStatus(text);
+        emit said(text);
+    });
     connect(m_doc, SIGNAL(functionRemoved(quint32)), this, SLOT(slotFunctionRemoved(quint32)));
     connect(m_doc, SIGNAL(loaded()), this, SLOT(slotDocLoaded()));
     // Master show lock makes the whole timeline read-only.
@@ -5569,13 +5578,14 @@ void ShowManager::endRehearsal(bool report)
     m_rehearsal.clear();
     if (r->show() != nullptr)
         disconnect(r->show(), &Show::timeChanged, r, &Rehearsal::position);
-    // Output, show control and the GOs back as they were first.
-    r->end();
+    /* The show stopped first, behind the hold; then output, show control
+       and the GOs back as they were (Rehearsal::end() lets output go last). */
     if (m_show != NULL && (m_show->isRunning() || !m_show->stopped()))
     {
         m_show->stop(functionParent());
         m_show->stopAndWait();
     }
+    r->end();
     VideoProvider::setInline(false);
     if (!m_viewerBeforeRehearse && m_viewerShown)
         setViewerShown(false);

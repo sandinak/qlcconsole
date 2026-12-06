@@ -396,10 +396,13 @@ only; a Show with none calls every track's clips. During a rehearsal every
 video plays in the viewer, an Operate track's too.
 
 **While it runs:**
-- The Show plays from the playhead, and the cue lists on its tracks run
-  at their laid-out times, so the stage (Rig Overview, virtual stage)
-  keeps step with the song and the video. A video plays in the **Viewer**
-  only, never on the audience screen.
+- The Show plays from the playhead: the song and the video. A video plays
+  in the **Viewer** only, never on the audience screen. The cue lists on
+  its tracks do **not** run: their cues are what you call, so nothing is
+  left on stage when the rehearsal ends.
+- **Hazards are parked**: they are disarmed as it starts, nothing can arm
+  them, no cue fires one and no spotter is called. They stay disarmed
+  when it ends: arm them again on purpose.
 - **Real output is held**, as Teaching mode holds it: Art-Net, sACN, OSC,
   WLED and USB outputs stay patched but send nothing, and the footer says
   "Output held — Rehearse holds real output until the rehearsal ends". A
@@ -411,8 +414,10 @@ video plays in the viewer, an Operate track's too.
 - **GO** from anywhere you would GO in the show: **Space** or **Return** on
   the Shows tab, **⌘↩**, the bar's **GO** button, a board's GO, a pad, the
   phone Run page. Every one goes through the one GO path, which during a
-  rehearsal scores it and does not carry it out. Back and Sub GO are not
-  counted (the bar says so). ALL OFF and Stop work as always.
+  rehearsal scores it and does not carry it out. Back and Sub GO on a
+  rehearsed list are not carried out or counted (the bar says so). ALL OFF
+  and Stop work as always, and a GO that names another cue list goes to
+  it as usual.
 - A GO with no cue on standby (before its Standby, a double tap, after the
   last cue) is a **stray GO**, counted in the report.
 
@@ -434,6 +439,10 @@ count, and each cue with its time and result (*On time (+0.2 s)*, *Early
 **Copy** puts it on the clipboard as text; **Save CSV…** writes it for a
 spreadsheet (one row per cue, the offset in seconds). The report has no
 lengths in it; times are seconds.
+
+Switching the console to Operate also ends a rehearsal at once (the show
+stops and output comes back), without the report: Operate is the show for
+real.
 
 Rehearse is a classroom aid: a student can change the scoring in the
 dialog. The report is only as honest as the computer it was made on.

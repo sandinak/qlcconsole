@@ -445,6 +445,50 @@ void HazardArming_Test::aBurstFiresOnlyWhileHeld()
     m_doc->setMode(Doc::Design);
 }
 
+void HazardArming_Test::aRehearsalParksEveryHazard()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 jet = named("CO2 jet")->id();
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));          // armed
+    QVERIFY(k->hazardsArmed());
+    go();                                   // the preset: the blast is next
+    waitForCheck();
+    QCOMPARE(k->hazardHoldCall(jet), K::CallStandby);
+
+    // Rehearsing: disarmed at once, the call withdrawn.
+    k->setRehearsing(true);
+    QVERIFY(k->rehearsing());
+    QVERIFY(!k->hazardsArmed());
+    waitForCheck();
+    QCOMPARE(k->hazardHoldCall(jet), K::NoCall);
+    QVERIFY(k->hazardsCalled().isEmpty());
+    // Nothing arms: the desk's Arm, the Board operator's, a phone's.
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(!k->hazardsArmed());
+    QVERIFY(!k->setSpotterArmed(K::kBoardOperator, true));
+    QVERIFY(!k->hazardsArmed());
+    // Held through the blast's GO: the jet stays at 0, the hazer too.
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    go();
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(!k->hazardLive(jet));
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(k->hazardsCalled().isEmpty());
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+
+    // Over: still disarmed -- armed again only on purpose.
+    k->setRehearsing(false);
+    QVERIFY(!k->rehearsing());
+    QVERIFY(!k->hazardsArmed());
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(k->hazardsArmed());
+    m_doc->setMode(Doc::Design);
+}
+
 void HazardArming_Test::aCueReachedUnheldSkipsTheBurst()
 {
     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));

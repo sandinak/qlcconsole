@@ -147,7 +147,9 @@ handed in.
 
 Rehearse holds real output and show control out for the whole rehearsal,
 in a Teaching show or not, and gives them back exactly as they were when
-it ends (a Teaching show's stay held). Its scoring (on time within ±0.5 s,
+it ends (a Teaching show's stay held). The cue lists it calls never run
+for real, hazards are disarmed and can't be armed until it ends, and
+going to Operate ends it. Its scoring (on time within ±0.5 s,
 missed after 2 s, the Standby 5 s ahead, spoken calls off) is saved with
 the show beside the Teaching settings, so a handout carries the
 teacher's choice.

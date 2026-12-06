@@ -29,6 +29,8 @@
 #include <QLabel>
 #include <QFile>
 #include <QDir>
+#include <QThread>
+#include <QAtomicInt>
 
 #include "rehearse_test.h"
 #include "showtreecontroller.h"
@@ -41,6 +43,7 @@
 #include "showfunction.h"
 #include "mastertimer.h"
 #include "rehearsal.h"
+#include "outputrulekeeper.h"
 #include "chaser.h"
 #include "track.h"
 #include "show.h"
@@ -319,21 +322,24 @@ void Rehearse_Test::aGoIsScoredNotSent()
     QVERIFY(!chaser->isRunning());              // the list did not move
     QCOMPARE(r.calls().at(0).outcome, Rehearsal::OnTime);
 
-    // The clock's own GO (the laid-out show) and ALL OFF still go through.
+    // The clock's own GO (the laid-out show) is parked: the list never runs.
     ShowControl::Request tc = { ShowControl::Go, QString(), QString() };
     tc.chaser = chaserOf(list);
-    sc->run(tc, ShowControl::RouteTimecode);
-    QCOMPARE(m_handled, 1);
+    QVERIFY(sc->run(tc, ShowControl::RouteTimecode));
+    tick(2);
+    QCOMPARE(m_handled, 0);
+    QVERIFY(!chaser->isRunning());
+    // ALL OFF and Stop still go through.
     QVERIFY(sc->allOff(ShowControl::RouteKey));
-    QCOMPARE(m_handled, 2);
+    QCOMPARE(m_handled, 1);
     sc->run({ ShowControl::Stop, QString(), QString() }, ShowControl::RouteKey);
-    QCOMPARE(m_handled, 3);
+    QCOMPARE(m_handled, 2);
 
     // Over: a GO is a GO again.
     r.end();
     QVERIFY(!sc->rehearsing());
     sc->run({ ShowControl::Go, QString(), QString() }, ShowControl::RouteKey);
-    QCOMPARE(m_handled, 4);
+    QCOMPARE(m_handled, 3);
 }
 
 void Rehearse_Test::outputAndShowControlAreHeldThenRestored()
@@ -354,6 +360,10 @@ void Rehearse_Test::outputAndShowControlAreHeldThenRestored()
     QSignalSpy held(sc, &ShowControl::outHeld);
     ShowControl::Request tc = { ShowControl::Go, QString(), QString() };
     tc.chaser = chaserOf(list);
+    // Another list's GO goes on in a rehearsal, its QLab out held.
+    const quint32 staff = makeList("Staff hits", { "Hit" }, { -1 });
+    ShowControl::Request staffGo = tc;
+    staffGo.chaser = chaserOf(staff);
 
     {
         Rehearsal r(m_doc, m_show, "Sam");
@@ -361,8 +371,7 @@ void Rehearse_Test::outputAndShowControlAreHeldThenRestored()
         QVERIFY(iom->rehearsalHold());
         QVERIFY(iom->teachingHold());
         QVERIFY(!m_doc->teachingSettings()->enabled());   // the show is not changed
-        // The laid-out cue fires (the clock's GO), its QLab out held.
-        sc->run(tc, ShowControl::RouteTimecode);
+        sc->run(staffGo, ShowControl::RoutePad);
         QCOMPARE(sent, 0);
         QCOMPARE(held.count(), 1);
         QVERIFY(held.at(0).at(0).toString().contains("Rehearse"));
@@ -426,6 +435,183 @@ void Rehearse_Test::theReportPerStudent()
     QCOMPARE(QString::fromUtf8(f.readAll()), csv);
     QVERIFY(dlg.findChild<QPushButton *>("rehearseCopy") != nullptr);
     QVERIFY(dlg.findChild<QPushButton *>("rehearseSaveCsv") != nullptr);
+}
+
+/****************************************************************************
+ * Safety (review of 6e55a0d51)
+ ****************************************************************************/
+
+namespace
+{
+/** Runs @a body on a thread of its own and waits for it */
+template <typename F> void onAnotherThread(F body)
+{
+    QThread *t = QThread::create(body);
+    t->start();
+    QVERIFY(t->wait(10000));
+    delete t;
+}
+}
+
+void Rehearse_Test::theRigIsClearAfterEnd()
+{
+    // Short times: the show plays past every cue in a few hundred ticks.
+    const quint32 list = makeList("Act 1", kNames, { 400, 900, 1500 });
+    clip(list);
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(chaserOf(list)));
+    QVERIFY(chaser != nullptr);
+    QSignalSpy ran(chaser, &Function::running);
+
+    QVERIFY(m_manager->startRehearsal("Sam", TeachingSettings::Rehearse()));
+    quint32 reached = 0;
+    for (int i = 0; i < 1000 && reached < 1700 && !m_show->stopped(); ++i)
+    {
+        tick();
+        reached = qMax(reached, m_show->runningTime());
+    }
+    QVERIFY2(reached >= 1500, qPrintable(QString::number(reached)));
+    // The clock reached every cue: none of them ran the list for real.
+    QCOMPARE(ran.count(), 0);
+    QVERIFY(!chaser->isRunning());
+
+    if (m_manager->rehearsal() != nullptr)
+        m_manager->endRehearsal(false);
+    tick(3);
+    // Nothing left on stage: the show stopped, nothing running, output back.
+    QVERIFY(m_show->stopped());
+    for (Function *f : m_doc->functions())
+        QVERIFY2(!f->isRunning(), qPrintable(f->name()));
+    QCOMPARE(ran.count(), 0);
+    QVERIFY(!m_doc->inputOutputMap()->rehearsalHold());
+}
+
+void Rehearse_Test::aChangeOfModeEndsIt()
+{
+    clip(makeList("Act 1", kNames, kTimes));
+    QVERIFY(m_manager->startRehearsal("Sam", TeachingSettings::Rehearse()));
+    QVERIFY(m_doc->showControl()->rehearsing());
+
+    // To Operate mid-rehearsal: ended, the show stopped, GO and output back.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_manager->rehearsal() == nullptr);
+    QVERIFY(!m_doc->showControl()->rehearsing());
+    QVERIFY(!m_doc->inputOutputMap()->rehearsalHold());
+    QVERIFY(!m_doc->outputRuleKeeper()->rehearsing());
+    QVERIFY(m_show->stopped());
+    QVERIFY(m_manager->m_statusLabel->text().contains("changed mode"));
+    const int before = m_handled;
+    m_doc->showControl()->run({ ShowControl::Go, QString(), QString() }, ShowControl::RouteKey);
+    QCOMPARE(m_handled, before + 1);            // a real GO, not scored
+    m_doc->setMode(Doc::Design);
+
+    // The engine's own Rehearsal ends too, with no Shows tab around it.
+    Rehearsal r(m_doc, m_show, "Sam");
+    QVERIFY(r.begin(0));
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!r.active());
+    QVERIFY(!m_doc->showControl()->rehearsing());
+    m_doc->setMode(Doc::Design);
+}
+
+void Rehearse_Test::aGoOffTheUiThreadIsTakenAlike()
+{
+    const quint32 list = makeList("Act 1", kNames, kTimes);
+    clip(list);
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(chaserOf(list)));
+    const quint32 other = makeList("Staff hits", { "Hit" }, { -1 });
+    ShowControl *sc = m_doc->showControl();
+    Rehearsal r(m_doc, m_show, "Sam");
+    TeachingSettings::Rehearse s;
+    s.standbyMs = 2000;                         // 9.0 is not on standby at 4.3
+    r.setSettings(s);
+    r.setClock([]() { return qint64(0); });
+    QVERIFY(r.begin(0));
+    r.position(4300);
+
+    struct Asked { ShowControl::Command command; quint32 chaser; ShowControl::Route route; };
+    const QList<Asked> asked = {
+        { ShowControl::Go, 0xFFFFFFFF, ShowControl::RouteMsc },        // the student's GO: scored
+        { ShowControl::Back, chaserOf(list), ShowControl::RouteOsc },  // a rehearsed list's Back: a stray
+        { ShowControl::SubGo, chaserOf(list), ShowControl::RouteMsc }, // and its Sub GO
+        { ShowControl::Go, chaserOf(other), ShowControl::RouteMsc },   // another list's GO: not taken
+        { ShowControl::Go, chaserOf(list), ShowControl::RouteTimecode },// the clock's: parked
+        { ShowControl::Stop, chaserOf(list), ShowControl::RouteMsc },  // Stop: as always
+    };
+    // Each asked on the UI thread and off it: the same answer.
+    for (const Asked &a : asked)
+    {
+        ShowControl::Request req = { a.command, QString(), QString() };
+        req.chaser = a.chaser;
+        bool onUi = false, offUi = true;
+        onUi = r.take(req, a.route);
+        onAnotherThread([&]() { offUi = r.take(req, a.route); });
+        QCOMPARE(offUi, onUi);
+    }
+    QCoreApplication::processEvents();
+    // Two GOs (one each thread): the first scored on time, the second a stray.
+    QCOMPARE(r.calls().at(0).outcome, Rehearsal::OnTime);
+    QCOMPARE(r.calls().at(0).offMs, 300);
+    QCOMPARE(r.strays(), 1 + 2 * 2);
+
+    // Through run(), off the UI thread: the rehearsed list never moves.
+    bool ran = false;
+    onAnotherThread([&]() {
+        ShowControl::Request back = { ShowControl::Back, QString(), QString() };
+        back.chaser = chaserOf(list);
+        ran = sc->run(back, ShowControl::RouteMsc);
+        ShowControl::Request tc = { ShowControl::Go, QString(), QString() };
+        tc.chaser = chaserOf(list);
+        ran = sc->run(tc, ShowControl::RouteTimecode) && ran;
+    });
+    QVERIFY(ran);
+    tick(3);
+    QVERIFY(!chaser->isRunning());
+    QCOMPARE(m_handled, 0);
+    r.end();
+
+    // Ended while a GO is under way on another thread: never a crash.
+    Rehearsal *gone = new Rehearsal(m_doc, m_show, "Sam");
+    QVERIFY(gone->begin(0));
+    QAtomicInt stop(0);
+    QThread *t = QThread::create([&]() {
+        // Naming no list: with two lists and no main one, a GO after the
+        // rehearsal ends goes nowhere.
+        const ShowControl::Request go = { ShowControl::Go, QString(), QString() };
+        while (!stop.loadAcquire())
+            sc->run(go, ShowControl::RouteMsc);
+    });
+    t->start();
+    QTest::qWait(20);
+    delete gone;                                // ends it: the hook cleared
+    QTest::qWait(20);
+    stop.storeRelease(1);
+    QVERIFY(t->wait(10000));
+    delete t;
+    QCoreApplication::processEvents();
+    QVERIFY(!sc->rehearsing());
+}
+
+void Rehearse_Test::hazardsAreParked()
+{
+    clip(makeList("Act 1", kNames, kTimes));
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    QVERIFY(k != nullptr);
+    k->armHazards();
+    QVERIFY(k->hazardsArmed());
+
+    Rehearsal r(m_doc, m_show, "Sam");
+    QVERIFY(r.begin(0));
+    QVERIFY(k->rehearsing());
+    QVERIFY(!k->hazardsArmed());                // disarmed as it began
+    k->armHazards();                            // the desk's Arm: refused
+    QVERIFY(!k->hazardsArmed());
+    QVERIFY(!k->setSpotterArmed(OutputRuleKeeper::kBoardOperator, true));
+    QVERIFY(k->hazardLog().join('\n').contains("Arm refused: Rehearse"));
+    r.end();
+    QVERIFY(!k->rehearsing());
+    QVERIFY(!k->hazardsArmed());                // armed again only on purpose
+    k->armHazards();
+    QVERIFY(k->hazardsArmed());
 }
 
 /****************************************************************************

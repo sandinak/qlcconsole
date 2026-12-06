@@ -70,6 +70,18 @@ private slots:
     /** Spoken calls, when asked for, use the operator voice */
     void theCallsCanBeSpoken();
 
+    /** Safety review of 6e55a0d51, blocker 1: the clock's GOs run no list
+     *  for real in a rehearsal, so after End nothing is left on stage */
+    void theRigIsClearAfterEnd();
+    /** Blocker 2: a change of mode (to Operate) mid-rehearsal ends it */
+    void aChangeOfModeEndsIt();
+    /** Should-fix 3 and 4: a command off the UI thread is answered as one
+     *  on it (a rehearsed list never moved, another never taken), and a
+     *  rehearsal ended while GOs arrive on another thread is safe */
+    void aGoOffTheUiThreadIsTakenAlike();
+    /** Should-fix 5: hazards are parked -- disarmed, nothing arms */
+    void hazardsAreParked();
+
     /** Shots (QLC_SHOT_DIR): the Shows tab rehearsing (Standby, GO) and
      *  the report, at 1024x640, 1280x800 and 1470x956; the start dialog */
     void shots();

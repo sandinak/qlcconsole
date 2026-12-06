@@ -20,12 +20,15 @@
 #include <QDateTime>
 #include <QStringList>
 #include <QThread>
+#include <QMutex>
+#include <QCoreApplication>
 #include <algorithm>
 
 #include "rehearsal.h"
 #include "cuelistclip.h"
 #include "showtreecontroller.h"
 #include "inputoutputmap.h"
+#include "outputrulekeeper.h"
 #include "showfunction.h"
 #include "chaser.h"
 #include "track.h"
@@ -73,15 +76,50 @@ QList<Rehearsal::Call> Rehearsal::callsOf(const Doc *doc, const Show *show, cons
     return out;
 }
 
+/* What take() reads, on any thread: one lock, so a GO on a plugin's
+   thread never reads half an update, and the hook holds the Gate (not the
+   Rehearsal), so it outlives a Rehearsal deleted while a GO is in flight. */
+struct Rehearsal::Gate
+{
+    mutable QMutex lock;
+    QPointer<Doc> doc;
+    QPointer<Rehearsal> owner;      //!< dereferenced on its own thread only
+    QThread *home = nullptr;
+    bool active = false;
+    bool playing = false;
+    qint64 pos = -1;
+    qint64 posAt = 0;
+    QSet<quint32> chasers;
+    Clock clock;
+    QElapsedTimer elapsed;
+
+    qint64 clockNow() const { return clock ? clock() : elapsed.elapsed(); }
+    /** Where the playhead is now (locked by the caller) */
+    qint64 nowLocked() const
+    {
+        if (pos < 0)
+            return -1;
+        if (!playing)
+            return pos;
+        // Never more than a few ticks ahead of the last position.
+        const qint64 since = clockNow() - posAt;
+        return pos + (since < 0 ? 0 : since > 250 ? 250 : since);
+    }
+};
+
 Rehearsal::Rehearsal(Doc *doc, Show *show, const QString &student, QObject *parent)
     : QObject(parent)
     , m_doc(doc)
     , m_show(show)
     , m_student(student.trimmed())
+    , m_gate(std::make_shared<Gate>())
 {
     if (doc != nullptr && doc->teachingSettings() != nullptr)
         m_settings = doc->teachingSettings()->rehearse();
-    m_elapsed.start();
+    m_gate->doc = doc;
+    m_gate->owner = this;
+    m_gate->home = thread();
+    m_gate->elapsed.start();
 }
 
 Rehearsal::~Rehearsal()
@@ -89,70 +127,106 @@ Rehearsal::~Rehearsal()
     end();
 }
 
-qint64 Rehearsal::clockNow() const
+void Rehearsal::setClock(const Clock &clock)
 {
-    return m_clock ? m_clock() : m_elapsed.elapsed();
+    QMutexLocker locker(&m_gate->lock);
+    m_gate->clock = clock;
+}
+
+bool Rehearsal::active() const
+{
+    QMutexLocker locker(&m_gate->lock);
+    return m_gate->active;
+}
+
+qint64 Rehearsal::lastPosition() const
+{
+    QMutexLocker locker(&m_gate->lock);
+    return m_gate->pos;
 }
 
 bool Rehearsal::begin(quint32 fromMs)
 {
-    if (m_active)
+    if (active())
         return true;
     m_calls = callsOf(m_doc, m_show, m_filter);
     if (m_calls.isEmpty())
         return false;
-    m_chasers.clear();
+    QSet<quint32> chasers;
     for (Call &c : m_calls)
     {
-        m_chasers.insert(c.chaser);
+        chasers.insert(c.chaser);
         if (c.ms < qint64(fromMs))
             c.outcome = NotReached;
     }
     m_strays = 0;
-    m_pos = fromMs;
-    m_posAt = clockNow();
     m_started = QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd hh:mm"));
-    m_active = true;
+    {
+        QMutexLocker locker(&m_gate->lock);
+        m_gate->chasers = chasers;
+        m_gate->pos = fromMs;
+        m_gate->posAt = m_gate->clockNow();
+        m_gate->playing = false;
+        m_gate->active = true;
+    }
 
     if (m_doc != nullptr)
     {
         if (m_doc->inputOutputMap() != nullptr)
             m_doc->inputOutputMap()->setRehearsalHold(true);
+        // Nothing arms, fires or calls a spotter while it runs.
+        if (m_doc->outputRuleKeeper() != nullptr)
+            m_doc->outputRuleKeeper()->setRehearsing(true);
         if (m_doc->showControl() != nullptr)
         {
-            QPointer<Rehearsal> self(this);
-            m_doc->showControl()->setRehearse([self](const ShowControl::Request &r, ShowControl::Route route) {
-                return !self.isNull() && self->take(r, route);
+            std::shared_ptr<Gate> gate = m_gate;
+            m_doc->showControl()->setRehearse([gate](const ShowControl::Request &r, ShowControl::Route route) {
+                return takeOn(gate, r, route);
             });
         }
+        // Operate is the show for real: a change of mode ends it.
+        m_modeChange = connect(m_doc.data(), &Doc::modeChanged, this, [this]() { end(); });
     }
     return true;
 }
 
 void Rehearsal::end()
 {
-    if (!m_active)
-        return;
-    m_active = false;
+    qint64 pos = -1;
+    {
+        QMutexLocker locker(&m_gate->lock);
+        if (!m_gate->active)
+            return;
+        m_gate->active = false;
+        pos = m_gate->pos;
+    }
     for (Call &c : m_calls)
         if (c.outcome == Pending)
-            c.outcome = c.ms <= m_pos ? Missed : NotReached;
+            c.outcome = c.ms <= pos ? Missed : NotReached;
     if (m_doc != nullptr)
     {
         if (m_doc->showControl() != nullptr)
             m_doc->showControl()->setRehearse(ShowControl::Rehearse());
+        if (m_doc->outputRuleKeeper() != nullptr)
+            m_doc->outputRuleKeeper()->setRehearsing(false);
+        // Output last: whatever stopped above stopped behind the hold.
         if (m_doc->inputOutputMap() != nullptr)
             m_doc->inputOutputMap()->setRehearsalHold(false);
     }
+    disconnect(m_modeChange);
     emit ended();
 }
 
 void Rehearsal::position(quint32 ms)
 {
-    if (!m_active)
-        return;
-    m_pos = ms;
-    m_posAt = clockNow();
+    {
+        QMutexLocker locker(&m_gate->lock);
+        if (!m_gate->active)
+            return;
+        m_gate->pos = ms;
+        m_gate->posAt = m_gate->clockNow();
+        m_gate->playing = !m_show.isNull() && !m_show->stopped() && !m_show->isPaused();
+    }
     for (int i = 0; i < m_calls.count(); ++i)
     {
         Call &c = m_calls[i];
@@ -179,62 +253,99 @@ void Rehearsal::position(quint32 ms)
 
 qint64 Rehearsal::now() const
 {
-    if (m_pos < 0)
-        return -1;
     const bool playing = !m_show.isNull() && !m_show->stopped() && !m_show->isPaused();
-    if (!playing)
-        return m_pos;
-    // Never more than a few ticks ahead of the last position.
-    const qint64 since = clockNow() - m_posAt;
-    return m_pos + (since < 0 ? 0 : since > 250 ? 250 : since);
+    QMutexLocker locker(&m_gate->lock);
+    m_gate->playing = playing;
+    return m_gate->nowLocked();
+}
+
+Rehearsal::Taken Rehearsal::decide(Gate &gate, const ShowControl::Request &request, ShowControl::Route route,
+                                   qint64 *atMs, quint32 *chaserOut)
+{
+    QPointer<Doc> doc;
+    {
+        QMutexLocker locker(&gate.lock);
+        if (!gate.active)
+            return Pass;
+        doc = gate.doc;
+    }
+    // The clock's own GOs: no list runs for real in a rehearsal.
+    if (route == ShowControl::RouteTimecode)
+        return Park;
+    if (!ShowControl::takesStage(request.command))
+        return Pass;        // Stop, Pause, Load...: as always
+
+    // Which list: by chaser, by number; naming none, the student's GO.
+    quint32 chaser = request.chaser;
+    if (chaser == 0xFFFFFFFF && !request.list.trimmed().isEmpty())
+    {
+        const Chaser *c = !doc.isNull() && doc->showControl() != nullptr
+                              ? doc->showControl()->cueList(request.list) : nullptr;
+        chaser = c != nullptr ? c->id() : 0xFFFFFFFE;
+    }
+    QMutexLocker locker(&gate.lock);
+    if (!gate.active)
+        return Pass;
+    if (chaser != 0xFFFFFFFF && !gate.chasers.contains(chaser))
+        return Pass;        // another list's: not this rehearsal's
+    if (request.command != ShowControl::Go)
+        return Stray;
+    // Timed as it arrives, on whichever thread.
+    *atMs = gate.nowLocked();
+    *chaserOut = chaser;
+    return Score;
 }
 
 bool Rehearsal::take(const ShowControl::Request &request, ShowControl::Route route)
 {
-    if (!m_active || QThread::currentThread() != thread())
-    {
-        // A GO arriving on a plugin's thread: timed now, scored here.
-        if (m_active && request.command == ShowControl::Go)
-        {
-            const qint64 at = now();
-            QPointer<Rehearsal> self(this);
-            QMetaObject::invokeMethod(this, [self, at, request, route]() {
-                if (!self.isNull())
-                    self->go(at, request.chaser, route);
-            }, Qt::QueuedConnection);
-            return true;
-        }
-        return false;
-    }
-    if (!ShowControl::takesStage(request.command))
-        return false;       // Stop, Pause, Load...: as always
+    return takeOn(m_gate, request, route);
+}
 
-    // Which list: by chaser, by number, else the main one (any call).
+bool Rehearsal::takeOn(const std::shared_ptr<Gate> &gate, const ShowControl::Request &request,
+                       ShowControl::Route route)
+{
+    qint64 at = -1;
     quint32 chaser = request.chaser;
-    if (chaser == 0xFFFFFFFF && !request.list.trimmed().isEmpty() && m_doc != nullptr
-        && m_doc->showControl() != nullptr)
-    {
-        const Chaser *c = m_doc->showControl()->cueList(request.list);
-        chaser = c != nullptr ? c->id() : 0xFFFFFFFE;
-    }
-    if (chaser != 0xFFFFFFFF && !m_chasers.contains(chaser))
-        return false;       // another list's: not this rehearsal's
-
-    if (request.command != ShowControl::Go)
-    {
-        ++m_strays;
-        emit stray(tr("%1 is not counted in a rehearsal: only GO is")
-                       .arg(ShowControl::commandName(request.command)));
+    const Taken taken = decide(*gate, request, route, &at, &chaser);
+    if (taken == Pass)
+        return false;
+    if (taken == Park)
         return true;
+    // Scored (or counted) where the Rehearsal lives: at once there, else queued.
+    QPointer<Rehearsal> owner;
+    QThread *home = nullptr;
+    {
+        QMutexLocker locker(&gate->lock);
+        owner = gate->owner;
+        home = gate->home;
     }
-    go(-1, chaser, route);
+    const ShowControl::Command command = request.command;
+    auto apply = [owner, taken, at, command, chaser, route]() {
+        if (owner.isNull())
+            return;
+        if (taken == Score)
+            owner->go(at, chaser, route);
+        else
+            owner->strayed(tr("%1 is not counted in a rehearsal: only GO is")
+                               .arg(ShowControl::commandName(command)));
+    };
+    if (QThread::currentThread() == home)
+        apply();
+    else if (QCoreApplication::instance() != nullptr)
+        QMetaObject::invokeMethod(QCoreApplication::instance(), apply, Qt::QueuedConnection);
     return true;
+}
+
+void Rehearsal::strayed(const QString &why)
+{
+    ++m_strays;
+    emit stray(why);
 }
 
 void Rehearsal::go(qint64 atMs, quint32 chaser, ShowControl::Route route)
 {
     Q_UNUSED(route)
-    if (!m_active)
+    if (!active())
         return;
     const qint64 at = atMs >= 0 ? atMs : now();
     for (int i = 0; i < m_calls.count(); ++i)
@@ -251,8 +362,7 @@ void Rehearsal::go(qint64 atMs, quint32 chaser, ShowControl::Route route)
         score(i, at);
         return;
     }
-    ++m_strays;
-    emit stray(tr("GO with no cue on standby"));
+    strayed(tr("GO with no cue on standby"));
 }
 
 void Rehearsal::score(int index, qint64 atMs)

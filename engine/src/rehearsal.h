@@ -27,6 +27,7 @@
 #include <QSet>
 #include <QElapsedTimer>
 #include <functional>
+#include <memory>
 
 #include "qlcengine_export.h"
 #include "showcontrol.h"
@@ -44,10 +45,12 @@ class Track;
  * Rehearse (board Q445 A, docs/features/shows.md "Rehearse"): a student
  * calls a laid-out Show and is scored.
  *
- * The Show plays as it always does -- its clock fires the cue lists
- * clipped on it (TimecodeCues, the one GO path), so the stage keeps step
- * with the song and the video -- while real output is held
- * (InputOutputMap::setRehearsalHold()) and show control out with it. Each
+ * The Show plays on its own clock -- the song and the video -- while real
+ * output is held (InputOutputMap::setRehearsalHold()) and show control out
+ * with it. The clock's own GOs (TimecodeCues, RouteTimecode) are parked:
+ * no cue list runs for real in a rehearsal, so none is left on stage when
+ * it ends. Hazards are parked too (OutputRuleKeeper::setRehearsing()):
+ * nothing arms, fires or calls a spotter. Each
  * cue on a cue-list clip is a call: "Standby 3.0.1 Witch Appears" a few
  * seconds ahead, "GO 3.0.1" at its time. The student's own GO -- a key,
  * the Run tab, a board, a pad, the phone -- still enters through
@@ -62,6 +65,15 @@ class Track;
  *
  * Nothing here runs per frame: the playhead arrives as the Shows tab
  * gets it (Show::timeChanged, queued) and a GO once per press.
+ *
+ * Threads: take() runs on whatever thread run() was called on (an MSC or
+ * OSC plugin's). What it reads is kept in a Gate shared with the hook
+ * (under its own lock), so a GO racing end() or this object's deletion
+ * reads nothing freed; scoring is always done on this object's thread.
+ * Both threads decide alike: a rehearsed list (or a GO naming none) is
+ * never moved for real -- a GO is scored, anything else that would take
+ * the stage is a counted stray -- and another named list is never taken.
+ * A change of the Doc's mode (to Operate) ends the rehearsal.
  */
 class QLC_ENGINE_EXPORT Rehearsal final : public QObject
 {
@@ -113,18 +125,19 @@ public:
      *  and output, show control and the GOs are exactly as before begin().
      *  Safe to call twice. */
     void end();
-    bool active() const { return m_active; }
+    bool active() const;
 
     /** The playhead (ms on the Show): Standby, GO and Missed are called */
     void position(quint32 ms);
-    qint64 lastPosition() const { return m_pos; }
+    qint64 lastPosition() const;
     /** Where the playhead is now: the last position, and the time since it
      *  came while playing (a GO between two ticks is timed to the ms). */
     qint64 now() const;
 
-    /** A GO arriving (what ShowControl::setRehearse() is set to): true when
-     *  it was taken -- scored, or refused with a reason (Back, Sub GO) --
-     *  false when it is not the rehearsal's (another list's, Stop). */
+    /** A command arriving (what ShowControl::setRehearse() is set to), on
+     *  any thread: true when it was taken -- a GO scored, a Back, Sub GO...
+     *  counted as a stray, the clock's own GO parked -- false when it is
+     *  not the rehearsal's (another named list's, Stop, Pause...). */
     bool take(const ShowControl::Request &request, ShowControl::Route route);
     /** Score a GO at @a atMs on the timeline (now() by default) */
     void go(qint64 atMs = -1, quint32 chaser = 0xFFFFFFFF, ShowControl::Route route = ShowControl::RouteOther);
@@ -157,7 +170,7 @@ public:
 
     /** The clock now() runs on, ms (monotonic; tests swap it) */
     using Clock = std::function<qint64()>;
-    void setClock(const Clock &clock) { m_clock = clock; }
+    void setClock(const Clock &clock);
 
 signals:
     void standby(int index);
@@ -168,24 +181,29 @@ signals:
     void ended();
 
 private:
-    qint64 clockNow() const;
     void score(int index, qint64 atMs);
+    void strayed(const QString &why);
+
+    /** What take() and now() read from any thread (rehearsal.cpp) */
+    struct Gate;
+    enum Taken { Pass, Park, Score, Stray };
+    static Taken decide(Gate &gate, const ShowControl::Request &request, ShowControl::Route route,
+                        qint64 *atMs, quint32 *chaser);
+    /** take(), for the hook: holds the Gate, never the Rehearsal */
+    static bool takeOn(const std::shared_ptr<Gate> &gate, const ShowControl::Request &request,
+                       ShowControl::Route route);
 
 private:
-    Doc *m_doc;
+    QPointer<Doc> m_doc;
     QPointer<Show> m_show;
     QString m_student;
     TeachingSettings::Rehearse m_settings;
     TrackFilter m_filter;
     QList<Call> m_calls;
-    QSet<quint32> m_chasers;
-    bool m_active = false;
-    qint64 m_pos = -1;
-    qint64 m_posAt = 0;
+    std::shared_ptr<Gate> m_gate;
+    QMetaObject::Connection m_modeChange;
     int m_strays = 0;
     QString m_started;
-    Clock m_clock;
-    QElapsedTimer m_elapsed;
 };
 
 /** @} */

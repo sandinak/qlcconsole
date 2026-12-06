@@ -22,6 +22,9 @@
 #include <QSignalSpy>
 #include <QtEndian>
 #include <QThread>
+#include <QSemaphore>
+#include <QAtomicInt>
+#include <memory>
 #include <QtTest>
 #include <cstring>
 
@@ -1117,6 +1120,86 @@ void ShowControl_Test::oscAndMscComeThroughRun()
 
 /* The handler is the UI's: a command on another thread skips it and
    executes, as before (the preview hold comes queued, by aboutToTakeStage). */
+void ShowControl_Test::aRehearseHookOutlivesItsClearingOffTheThread()
+{
+    ShowControl *sc = m_doc->showControl();
+    Chaser *c = makeList(3, "Main");
+    sc->setMainCueList(c->id());
+
+    // What the hook holds: alive while the hook (or a copy run() made) is.
+    struct Held
+    {
+        QAtomicInt *gone;
+        ~Held() { gone->storeRelease(1); }
+    };
+    QAtomicInt gone(0);
+    QSemaphore inside, carryOn;
+    QAtomicInt took(0);
+    {
+        std::shared_ptr<Held> held(new Held{ &gone });
+        sc->setRehearse([held, &inside, &carryOn, &took](const ShowControl::Request &, ShowControl::Route) {
+            inside.release();
+            carryOn.acquire();
+            // Still here: what it captured has not been destroyed under it.
+            took.storeRelease(held->gone->loadAcquire() == 0 ? 1 : -1);
+            return true;
+        });
+    }
+    QVERIFY(sc->rehearsing());
+
+    bool ran = false;
+    QThread *t = QThread::create([&]() {
+        ShowControl::Request go;
+        go.command = ShowControl::Go;
+        ran = sc->run(go, ShowControl::RouteMsc);
+    });
+    t->start();
+    QVERIFY(inside.tryAcquire(1, 10000));
+    // Cleared while the GO is inside the hook: it is not destroyed yet.
+    sc->setRehearse(ShowControl::Rehearse());
+    QVERIFY(!sc->rehearsing());
+    QCOMPARE(gone.loadAcquire(), 0);
+    carryOn.release();
+    QVERIFY(t->wait(10000));
+    delete t;
+    QVERIFY(ran);
+    QCOMPARE(took.loadAcquire(), 1);
+    QCOMPARE(gone.loadAcquire(), 1);            // gone with the GO's copy
+    QVERIFY(!c->isRunning());                   // taken: nothing played
+
+    // Cleared: a GO from a thread is carried out again.
+    t = QThread::create([&]() {
+        ShowControl::Request go;
+        go.command = ShowControl::Go;
+        ran = sc->run(go, ShowControl::RouteMsc);
+    });
+    t->start();
+    QVERIFY(t->wait(10000));
+    delete t;
+    QVERIFY(ran);                               // execute()d: the list's GO
+    stopAll();
+}
+
+void ShowControl_Test::theRehearseHookSeesTheClocksGosButNeverAllOff()
+{
+    ShowControl *sc = m_doc->showControl();
+    Chaser *c = makeList(3, "Main");
+    sc->setMainCueList(c->id());
+    QList<ShowControl::Route> seen;
+    sc->setRehearse([&seen](const ShowControl::Request &r, ShowControl::Route route) {
+        seen << route;
+        return r.command == ShowControl::Go;
+    });
+    ShowControl::Request go;
+    go.command = ShowControl::Go;
+    QVERIFY(sc->run(go, ShowControl::RouteTimecode));
+    QCOMPARE(seen, QList<ShowControl::Route>({ ShowControl::RouteTimecode }));
+    QVERIFY(!c->isRunning());
+    QVERIFY(sc->allOff(ShowControl::RouteKey));
+    QCOMPARE(seen.count(), 1);
+    sc->setRehearse(ShowControl::Rehearse());
+}
+
 void ShowControl_Test::runOffTheThreadExecutesDirectly()
 {
     Chaser *c = makeList(3, "Main");

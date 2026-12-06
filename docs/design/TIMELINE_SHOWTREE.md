@@ -414,17 +414,30 @@ Built on the Shows tab, not a new tab or player: the play chip's ▾ ▸
 **Rehearse…** (`ShowManager::startRehearsal`, `engine/src/rehearsal.*`,
 `ui/src/showmanager/rehearsebar.*`; help shows.md "Rehearse").
 
-- **What plays.** The Show plays as Play plays it. Its cue-list clips fire
-  at their laid-out times through TimecodeCues (RouteTimecode), so the
-  stage keeps step with the song and the video. Video plays inline: a
+- **What plays.** The Show plays as Play plays it, but its cue-list clips'
+  GOs from the clock (TimecodeCues, RouteTimecode) are parked by the
+  Rehearse hook: no list runs for real, so none is left on stage, master-
+  parented, after End (safety review of 6e55a0d51, blocker 1; it was "the
+  stage follows the laid-out times"). End stops the Show behind the hold,
+  then `Rehearsal::end()` clears the hook and the hazard park and lets
+  output go last. Video plays inline: a
   Video function that starts while `VideoProvider::setInline(true)` sends
   its frames to a sink the Viewer follows, and its audience window is
   never shown.
 - **The student's GO** still enters through `ShowControl::run()`. While a
   rehearsal runs, `ShowControl::setRehearse()` hands run() every command
-  but ALL OFF and RouteTimecode first, before the double-GO guard: a GO on
-  a rehearsed list (or the main list) is scored and not carried out; Back /
-  Sub GO are refused and counted; Stop and other lists go on. So a key, a
+  but ALL OFF first, before the double-GO guard: a GO on a rehearsed list
+  (or naming none) is scored and not carried out; Back / Sub GO on one are
+  refused and counted; the clock's GOs are parked; Stop and other named
+  lists go on. The same on any thread: the hook is a `shared_ptr` copied
+  under a lock in run(), and holds a `Rehearsal::Gate` (its own lock), not
+  the Rehearsal, so an MSC/OSC GO racing End reads nothing freed; scoring
+  is queued to the Rehearsal's thread.
+- **Hazards** are parked through `OutputRuleKeeper::setRehearsing()`:
+  disarmed and grants taken back as it starts, every arm refused, no step
+  reached as a run's, no spotter call; disarmed after.
+- **Mode.** Any change of the Doc's mode ends a rehearsal (the Shows tab
+  first, which stops the Show; `Rehearsal` itself as a backstop). So a key, a
   board (Control Map), a pad and the phone are all scored the same way.
   (The 2.4a wording "each GO fires the cue as usual" was decided against
   by Q445: GO is scored, not sent; the stage follows the laid-out times.)
@@ -462,12 +475,9 @@ const bool anyTrain = std::any_of(tracks, [](Track *t) { return t->mode() == Tra
 filter = [anyTrain](const Track *t) { return !anyTrain || t->mode() == Track::Train; };
 ```
 
-Build tracks are then not called. Operate tracks keep firing at their
-times during a rehearsal as now (through the held output); a Train track's
-clip also keeps firing at its times, so the stage still follows the song.
-If Q444's Train mode means a Train track's clip must *not* fire on its own
-while playing, that is the one place to change: TimelineCues /
-TimecodeCues skip lists on Train tracks while `ShowControl::rehearsing()`.
+Build tracks are then not called. Since the safety fix no clip's list
+fires on its own during a rehearsal, on any track (the clock's GOs are
+parked).
 Nothing else in Rehearse needs to know about modes. The test to add with
 the join: a Show with a Build and a Train track calls only the Train
 track's cues (`Rehearse_Test::theCallsAreTheClipsCues` already checks the
