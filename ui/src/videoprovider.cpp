@@ -128,6 +128,7 @@ VideoWidget::VideoWidget(Video *video, QObject *parent)
         /* The audience window never takes the keyboard from the main
            window: the operator's GO keys keep working while it plays. */
         m_videoWidget->setAttribute(Qt::WA_ShowWithoutActivating);
+        m_videoWidget->installEventFilter(this);
         m_videoPlayer->setVideoOutput(m_videoWidget);
     }
     // Design: the picture goes only here, and the Shows viewer follows it.
@@ -399,18 +400,29 @@ void VideoWidget::showOnScreen()
     m_videoWidget->show();
 
     /* A platform that activates a window shown regardless (going full
-       screen, say): the focus goes back where it was, now and once the
-       window has settled. */
-    auto giveBack = [active, this]()
+       screen, say, or showing it again later): the focus goes back to the
+       window that had it, now and whenever the audience window is
+       activated (eventFilter()). */
+    if (!active.isNull() && active != m_videoWidget)
+        m_focusReturn = active;
+    if (!m_focusReturn.isNull() && QApplication::activeWindow() == m_videoWidget)
+        m_focusReturn->activateWindow();
+}
+
+bool VideoWidget::eventFilter(QObject *obj, QEvent *event)
+{
+    if (obj == m_videoWidget && event->type() == QEvent::WindowActivate
+        && !m_focusReturn.isNull() && m_videoWidget->isVisible())
     {
-        if (active.isNull() || m_videoWidget == NULL)
-            return;
-        QWidget *now = QApplication::activeWindow();
-        if (now == m_videoWidget || now == NULL)
-            active->activateWindow();
-    };
-    giveBack();
-    QTimer::singleShot(0, this, giveBack);
+        QPointer<QWidget> back = m_focusReturn;
+        // After the activation is done with: the keyboard stays with the GO keys.
+        QTimer::singleShot(0, this, [back]()
+        {
+            if (!back.isNull())
+                back->activateWindow();
+        });
+    }
+    return QObject::eventFilter(obj, event);
 }
 
 void VideoWidget::slotSetPause(bool enable)

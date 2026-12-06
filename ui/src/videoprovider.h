@@ -23,6 +23,8 @@
 #include <QMediaPlayer>
 #include <QObject>
 #include <QHash>
+#include <QPointer>
+#include <QWidget>
 
 #include "video.h"
 
@@ -86,6 +88,8 @@ private:
     /** Show the audience window on the clip's screen, as set on the clip,
      *  without taking the focus from the window that has it */
     void showOnScreen();
+    /** The audience window activated: the focus back where it was */
+    bool eventFilter(QObject *obj, QEvent *event) override;
 
 protected:
     /** reference to the actual Video Function */
@@ -98,6 +102,8 @@ protected:
     /** Design's output: frames for the Shows viewer only, no window */
     QVideoSink *m_designSink;
     bool m_toScreen;
+    /** The window that had the keyboard when the audience window showed */
+    QPointer<QWidget> m_focusReturn;
 
 private:
     FunctionParent functionParent() const;

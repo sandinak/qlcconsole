@@ -98,22 +98,34 @@ void VideoFilmstrip::paint(QPainter *painter, const QRectF &target, double msPer
     const qreal h = target.height();
     const qreal w = qMax<qreal>(8.0, h * aspect());
 
+    /* Each pass of the file (a looped clip plays it again) starts its own
+       row of tiles at its start, as a video editor draws a repeated clip */
+    const qreal period = m_durationMs > 0 ? qreal(m_durationMs) / msPerPx : target.width();
+    if (period <= 0)
+        return;
     painter->save();
-    painter->setClipRect(area);
-    // Only the tiles in sight: the cost follows the visible width.
-    const int first = qMax(0, int(std::floor((area.left() - target.left()) / w)));
-    const int last = int(std::ceil((area.right() - target.left()) / w));
-    for (int k = first; k <= last; ++k)
+    const int firstPass = qMax(0, int(std::floor((area.left() - target.left()) / period)));
+    for (int pass = firstPass; ; ++pass)
     {
-        const qreal x = target.left() + k * w;
-        if (x >= target.right())
+        const qreal px0 = target.left() + pass * period;
+        if (px0 >= area.right() || px0 >= target.right())
             break;
-        qint64 t = qint64((k * w + w / 2) * msPerPx);
-        if (m_durationMs > 0)
-            t %= m_durationMs;      // a looped clip starts over
-        const QImage img = frameAt(t);
-        if (!img.isNull())
-            painter->drawImage(QRectF(x, target.top(), w, h), img);
+        const QRectF passRect = QRectF(px0, target.top(), period, h).intersected(area);
+        if (passRect.isEmpty())
+            continue;
+        painter->setClipRect(passRect);
+        // Only the tiles in sight: the cost follows the visible width.
+        const int first = qMax(0, int(std::floor((passRect.left() - px0) / w)));
+        const int last = int(std::ceil((passRect.right() - px0) / w));
+        for (int k = first; k <= last; ++k)
+        {
+            const qreal x = px0 + k * w;
+            if (x >= passRect.right())
+                break;
+            const QImage img = frameAt(qint64((k * w + w / 2) * msPerPx));
+            if (!img.isNull())
+                painter->drawImage(QRectF(x, target.top(), w, h), img);
+        }
     }
     painter->restore();
 }

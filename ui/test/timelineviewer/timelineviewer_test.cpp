@@ -1126,11 +1126,8 @@ void TimelineViewer_Test::viewerShots()
     if (m_canDecode)
         waitUntil([&]() { return !FilmstripService::instance()->lookup(QStringLiteral(TIMELINEVIEWER_CLIP)).isNull(); },
                   20000);
-    // Looped for 12 s, so the filmstrip shows its pictures along the clip.
-    m_video->setRunOrder(Function::Loop);
-    for (ShowItem *si : sm()->m_showview->getItems())
-        if (VideoItem *vi = qobject_cast<VideoItem *>(si))
-            vi->setDuration(12000, false);
+    // Zoomed in, so the filmstrip shows its pictures along the clip.
+    sm()->m_showview->stepZoom(12);
     settle();
     for (const QSize &z : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
     {
