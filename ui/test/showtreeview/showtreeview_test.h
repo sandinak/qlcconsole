@@ -154,6 +154,7 @@ private slots:
     void duplicateInATrackingListOffersAddCue();
     void trackedRepeatsShots();
     void layerPageFitsAShortScreen();
+    void theCallingScriptIsOnTheListPage();
 
     // R2: palettes in the Library; R3: the Looks section
     void anEffectMadeInBuildIsInTheLibraryAtOnce();

@@ -2166,8 +2166,10 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         f->addRow(m_listTitle);
         m_listMode = new QComboBox(m_listPage);
         m_listMode->setObjectName("stListMode");
-        m_listMode->addItem(tr("Non-tracking: each cue plays on its own"));
-        m_listMode->addItem(tr("Tracking: a cue carries on what it doesn't change"));
+        m_listMode->addItem(tr("Non-tracking"));
+        m_listMode->addItem(tr("Tracking"));
+        m_listMode->setItemData(0, tr("Non-tracking: each cue plays on its own"), Qt::ToolTipRole);
+        m_listMode->setItemData(1, tr("Tracking: a cue carries on what it doesn't change"), Qt::ToolTipRole);
         f->addRow(tr("Mode"), m_listMode);
         m_listBase = new QComboBox(m_listPage);
         m_listBase->setObjectName("stListBase");
@@ -2220,6 +2222,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                 m_st->setListNote(currentId(), m_listNote->text());
         });
         m_listInfo = new QLabel(m_listPage);
+        m_listInfo->setObjectName("stListInfo");
         m_listInfo->setWordWrap(true);
         f->addRow(m_listInfo);
         m_listControls = makeControlsHereLabel(m_listPage, QStringLiteral("stListControlsHere"));
@@ -2244,6 +2247,14 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                                     "One undo step."));
         h->addWidget(m_listConvert);
         h->addWidget(m_listDetach);
+        // The stage manager's script: one click from the list, not four levels down
+        // (More > Cue Sheet > Calling Script). An empty list offers to start from it.
+        m_listScript = new QPushButton(tr("Calling Script…"), m_listPage);
+        m_listScript->setObjectName("stListCallingScript");
+        m_listScript->setToolTip(tr("The production's script or lyrics with its cues placed on the lines: "
+                                    "standby and GO in the margin, following the show as it runs. Make Cues… "
+                                    "there proposes a cue for each SCENE or LIGHTING line."));
+        connect(m_listScript, &QPushButton::clicked, this, [this]() { showCallingScript(); });
         // W5: an import in place, undone.
         m_listRestore = new QPushButton(tr("Restore Original…"), row);
         m_listRestore->setObjectName("stListRestore");
@@ -2274,6 +2285,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             th->addStretch(1);
             f->addRow(tidyRow);
         }
+        // On a row of its own: beside the others it would widen the page and squeeze the tree.
+        f->addRow(m_listScript);
         connect(m_listVcPage, &QPushButton::clicked, this, [this]() {
             const quint32 listId = currentListId();
             QString msg;
@@ -2293,18 +2306,20 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                 detachListToChaser(currentId());
         });
     }
+    /* Scrolls like the cue page (UX-34): at the smallest window the page is
+       taller than its pane, and squeezed the description under the buttons. */
+    m_listScroll = new QScrollArea(m_pages);
+    m_listScroll->setObjectName("stListScroll");
+    m_listScroll->setWidgetResizable(true);
+    m_listScroll->setFrameShape(QFrame::NoFrame);
+    // The page may be narrower than its widest combo's text: the combos shorten, the page does not scroll sideways.
+    for (QComboBox *c : { m_listMode, m_listBase, m_listMib })
     {
-        /* Scrolls like the cue page: it was the tallest page in the stack,
-           so the whole window wanted 727-808 px at 1024x640 (UX-34) and did
-           not fit a 640 px screen. */
-        QScrollArea *listScroll = new QScrollArea(m_pages);
-        listScroll->setObjectName("stListScroll");
-        listScroll->setWidgetResizable(true);
-        listScroll->setFrameShape(QFrame::NoFrame);
-        listScroll->setWidget(m_listPage);
-        m_listScroll = listScroll;
-        m_pages->addWidget(listScroll);
+        c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        c->setMinimumContentsLength(12);
     }
+    m_listScroll->setWidget(m_listPage);
+    m_pages->addWidget(m_listScroll);
 
     // A production (P5): current or not, its main list, its timecode.
     m_prodPage = new QWidget(m_pages);
@@ -5223,6 +5238,8 @@ void ShowTreeView::updateInspector()
             m_listConvert->show();
             m_listDetach->show();
             m_listVcPage->hide();
+            m_listForm->setRowVisible(m_listScript, !list->isSubCues());
+            m_listScript->setText(list->cues.isEmpty() ? tr("Start from a Script…") : tr("Calling Script…"));
             m_listTitle->setText(list->name);
             m_listForm->setRowVisible(m_listColour, true);
             showColourButton(m_listColour, list->colour, QString());
@@ -14067,6 +14084,7 @@ void ShowTreeView::showLooksPage(quint32 listId, const QString &folder)
     m_listConvert->hide();
     m_listForm->setRowVisible(m_listTidy->parentWidget(), false);
     m_listDetach->hide();
+    m_listForm->setRowVisible(m_listScript, false);
     m_listVcPage->show();
     const QList<quint32> looks = m_st->looksIn(listId, folder);
     m_listVcPage->setEnabled(!looks.isEmpty());

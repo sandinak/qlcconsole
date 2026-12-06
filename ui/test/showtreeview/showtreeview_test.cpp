@@ -128,6 +128,7 @@
 #include "showtreeview.h"
 #include <QColorDialog>
 #include "stagecolourpicker.h"
+#include "callingscriptview.h"
 #include "showcontrollistener.h"
 #include "moveinblackbutton.h"
 #include "programmercontroller.h"
@@ -5349,6 +5350,67 @@ void ShowTreeView_Test::reusablesInTheTreeAndTheLibrary()
     view.setConfirm([](const QString &, const QString &, const QString &) { return false; });
     QVERIFY(!view.deleteReusable(rc));               // cancelled
     QVERIFY(st->reusableCue(rc) != nullptr);
+}
+
+/* The calling script is one click from a cue list's page (it was four levels
+   down: More, Cue Sheet, Calling Script); an empty list offers to start from
+   one. Not on a sub-cue list's page. */
+void ShowTreeView_Test::theCallingScriptIsOnTheListPage()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Dance");
+    const quint32 list = st->addCueList(prod, "Show", ListMode::Tracking);
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(list));
+    QPushButton *script = view.findChild<QPushButton *>("stListCallingScript");
+    QVERIFY(script != nullptr);
+    QVERIFY(script->isVisibleTo(&view));
+    QVERIFY2(script->text().startsWith("Start from a Script"), qPrintable(script->text()));
+    QVERIFY(view.findChild<CallingScriptView *>() == nullptr);
+    script->click();
+    CallingScriptView *window = view.findChild<CallingScriptView *>();
+    QVERIFY(window != nullptr);
+    QVERIFY(window->isVisible());
+    QCOMPARE(window->productionId(), prod);
+    window->hide();
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    auto shots = [&](const QString &tag) {
+        if (shotDir.isEmpty())
+            return;
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
+        {
+            view.resize(sz);
+            QTest::qWait(250);
+            view.grab().save(QStringLiteral("%1/list-page-%2-%3x%4.png").arg(shotDir, tag).arg(sz.width()).arg(sz.height()));
+        }
+    };
+    view.resize(1024, 640);
+    QTest::qWait(250);
+    QVERIFY2(!view.findChild<QScrollArea *>("stListScroll")->horizontalScrollBar()->isVisible(),
+             "the empty list's page scrolls sideways");
+    shots(QStringLiteral("empty"));
+
+    // A list with a cue offers the script itself.
+    st->addCue(list, 1, "A");
+    QVERIFY(view.selectNode(list));
+    QVERIFY(script->isVisibleTo(&view));
+    QCOMPARE(script->text(), QStringLiteral("Calling Script…"));
+    shots(QStringLiteral("cue"));
+
+    // At the smallest window the description is whole (the page scrolls
+    // instead of squeezing it, cut top and bottom).
+    view.resize(1024, 640);
+    QTest::qWait(250);
+    QLabel *info = view.findChild<QLabel *>("stListInfo");
+    QVERIFY(info != nullptr && info->isVisible() && !info->text().isEmpty());
+    QScrollArea *listScroll = view.findChild<QScrollArea *>("stListScroll");
+    QVERIFY(listScroll != nullptr);
+    QVERIFY2(!listScroll->horizontalScrollBar()->isVisible(), "the list page scrolls sideways");
+    QVERIFY2(info->height() >= info->heightForWidth(info->width()),
+             qPrintable(QString("description %1 high, needs %2").arg(info->height()).arg(info->heightForWidth(info->width()))));
 }
 
 /* The list page's Convert to tracking… shows the plan and converts in one

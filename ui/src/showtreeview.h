@@ -40,6 +40,7 @@
 
 class QMessageBox;
 class QStackedWidget;
+class QScrollArea;
 class QKeyEvent;
 class QListWidget;
 class ShowTreeCommand;
@@ -1304,7 +1305,7 @@ private:
     QStackedWidget *m_pages;
     QLabel *m_emptyPage;
     QWidget *m_listPage;
-    QWidget *m_listScroll = nullptr;        // m_listPage in its scroll area: what the stack shows
+    QScrollArea *m_listScroll = nullptr;   //!< the list page's scroll area, the page in m_pages
     /** P5: the production page (current, main list, timecode) and the
      *  header's switcher of the current production. */
     QWidget *m_prodPage = nullptr;
@@ -1600,6 +1601,7 @@ private:
     QPushButton *m_listConvert = nullptr;
     QPushButton *m_listTidy = nullptr;
     QPushButton *m_listDetach = nullptr;
+    QPushButton *m_listScript = nullptr;   // the calling script, from the list's page
     /** A line that failed (@a r): the spell-check's correction goes in the
      *  line, else the assistant is asked (*sent). True: handled. */
     bool oneLineFallback(const QString &line, const ShowTreeCommand::Context &ctx, ShowTreeCommand::Result *r,
