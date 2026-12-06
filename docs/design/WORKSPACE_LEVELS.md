@@ -317,7 +317,7 @@ Standard (Q-L4):
 
 | Menu | Student | Standard (today) | Advanced |
 |---|---|---|---|
-| File | New, New from Template ▸, Open, Open Recent ▸, Save, Save As, Show Settings…, Settings, Quit; Fold: Import ▸, Collect for Transfer…, Upgrade This Show… | all 13 | same |
+| File | New, New from Template ▸, Open, Open Recent ▸, Save, Save As, Show Settings…, Settings, Quit; Fold: Import ▸, Collect for Transfer…, Upgrade This Show… | all 12 | same |
 | Edit | Undo, Redo, New | same | same |
 | View | Workspace ▸ (views, **levels**, Tabs & Features…), Rig Overview…, Quick Focus…, Venue…, Blind, Full Screen; Fold: Address Tool, DMX Monitor | all 8 | same |
 | Fixtures | one line: "Fixture tools are at Standard level…" | Fixture Editor…, Definition Updates…, Fixture Definitions…, Import, Export, Remap, Patch List, Channels Fade | same |
@@ -336,10 +336,10 @@ Window counted in the qlcconsole view (10 tab jumps + 6).
 
 | Menu | Today (= Standard) | Student | Standard with levels |
 |---|---:|---:|---:|
-| File | 13 | 9 + 1 More = 10 | 13 |
+| File | 12 | 9 + 1 More = 10 | 12 |
 | Edit | 3 | 3 | 3 |
 | View | 8 | 6 + 1 More = 7 | 8 |
-| Fixtures | 7 | 1 | 7 |
+| Fixtures | 8 | 1 | 8 |
 | Control | 13 | 7 + 1 More = 8 | 12 (Hold at End folded) |
 | Window | 16 | 6 + 1 More + 6 = 13 | 15 (Shift-Click moved) |
 | Help | 10 | 10 | 10 |
