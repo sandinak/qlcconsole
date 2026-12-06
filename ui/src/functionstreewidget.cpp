@@ -269,6 +269,8 @@ void FunctionsTreeWidget::addShowTreeLists()
         }
         prod->setExpanded(true);
     }
+    // At the top (the tree is not kept sorted; a later sort keeps it there).
+    insertTopLevelItem(0, takeTopLevelItem(indexOfTopLevelItem(group)));
     group->setExpanded(true);
 }
 
