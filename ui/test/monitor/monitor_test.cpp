@@ -80,6 +80,7 @@
 #define private public
 #include "showstatus.h"
 #include "monitor.h"
+#include "firststeps.h"
 #include "measurementunits.h"
 #include "fixturefields.h"
 #include "sprinklespansdialog.h"
@@ -16686,6 +16687,86 @@ void Monitor_Test::inventoryPanelListsEveryFixtureNotOnThePlot()
     QVERIFY(rig.gv->fixturesID().contains(again->id()));
     QVERIFY(again->isPatched());
     QCOMPARE(inventoryLeaves(panel), 0);
+}
+
+void Monitor_Test::addFixtureAddsToTheInventoryAndPlacesAtTheClick()
+{
+    FixtureCleanup cleanup(m_doc);
+    InventoryRig rig;
+    QVERIFY(rig.build(m_doc));
+    // An empty show: Add Fixture used to say "Go to the Fixture Manager first".
+    QCOMPARE(m_doc->fixtures().size(), 0);
+
+    const QPointF click = rig.gv->mapToScene(200, 150);
+    const QPointF want = rig.gv->pixelsToRealPosition(click.x(), click.y());
+    rig.mon->m_pendingAddScenePos = click;
+    driveDialog([](QWidget *) { return true; });
+    rig.mon->slotAddFixture();
+
+    QCOMPARE(m_doc->fixtures().size(), 1);
+    Fixture *made = m_doc->fixtures().first();
+    cleanup.ids << made->id();
+    QVERIFY2(!made->isPatched(), "Add Fixture makes an inventory fixture: no universe, no address");
+    QVERIFY2(rig.gv->fixturesID().contains(made->id()), "what it made is on the plot");
+    const QVector3D pos = m_doc->monitorProperties()->fixturePosition(made->id(), 0, 0);
+    QVERIFY2(qAbs(pos.x() - want.x()) < 200.0 && qAbs(pos.y() - want.y()) < 200.0,
+             qPrintable(QString("placed at (%1, %2), clicked at (%3, %4)")
+                        .arg(pos.x()).arg(pos.y()).arg(want.x()).arg(want.y())));
+    QVERIFY2(rig.mon->m_pendingAddScenePos.isNull(), "the click is used once");
+    // Placed at once: nothing waits, and the panel was not opened for it.
+    QCOMPARE(inventoryLeaves(rig.mon->m_inventoryPanel), 0);
+}
+
+void Monitor_Test::theInventoryOpensWhileFixturesWait()
+{
+    QSettings().setValue("monitor/showInventory", false);
+    FixtureCleanup cleanup(m_doc);
+    InventoryRig rig;
+    QVERIFY(rig.build(m_doc));
+    QAction *act = rig.mon->m_inventoryAction;
+    MonitorInventoryPanel *panel = rig.mon->m_inventoryPanel;
+    QVERIFY(!act->isChecked());
+    QVERIFY(panel->isHidden());
+
+    Fixture *one = stagedFixture(m_doc, "Waiting One", &cleanup);
+    QVERIFY(one != nullptr);
+    QVERIFY2(act->isChecked() && !panel->isHidden(), "a fixture waits: the Inventory opens by itself");
+    // A person's choice is not overwritten by the automatic one.
+    QCOMPARE(QSettings().value("monitor/showInventory").toBool(), false);
+
+    // Closed with its x, it stays closed while more are added to the queue.
+    emit panel->closeRequested();
+    QVERIFY(panel->isHidden());
+    Fixture *two = stagedFixture(m_doc, "Waiting Two", &cleanup);
+    QVERIFY(two != nullptr);
+    QVERIFY2(panel->isHidden(), "closed by hand: it stays closed while fixtures still wait");
+
+    // Once none wait, the next one that does opens it again.
+    rig.gv->addFixture(one->id(), QPointF(0, 0));
+    rig.gv->addFixture(two->id(), QPointF(1000, 0));
+    panel->reload();
+    QCOMPARE(inventoryLeaves(panel), 0);
+    QVERIFY(panel->isHidden());
+    Fixture *three = stagedFixture(m_doc, "Waiting Three", &cleanup);
+    QVERIFY(three != nullptr);
+    QVERIFY2(!panel->isHidden(), "it opens again for the next fixture that waits");
+}
+
+void Monitor_Test::anEmptyPlotOffersItsFirstStepsAsButtons()
+{
+    FixtureCleanup cleanup(m_doc);
+    InventoryRig rig;
+    QVERIFY(rig.build(m_doc));
+    rig.parent.show();
+    QVERIFY(rig.mon->m_firstSteps != nullptr);
+    QVERIFY(rig.mon->m_firstSteps->isVisibleTo(rig.mon));
+    for (const char *name : { "firstStepAddInventory", "firstStepAddTruss",
+                              "firstStepAddRiser", "firstStepTemplate" })
+        QVERIFY2(rig.mon->m_firstSteps->findChild<QPushButton *>(name) != nullptr, name);
+
+    // A fixture in the show: the plot is no longer the blank page.
+    QVERIFY(stagedFixture(m_doc, "Not Empty", &cleanup) != nullptr);
+    QVERIFY(!rig.mon->m_firstSteps->isVisibleTo(rig.mon));
 }
 
 void Monitor_Test::droppingAnInventoryFixtureOnThePlotPlacesIt()

@@ -1232,8 +1232,13 @@ name, X / Y, aim and calibration, Test and Identify.
 but not yet on the plot. A network fixture is marked **[network]**, and
 one that isn't the tour's **[House]** or **[Rental]**; **Filter** narrows
 the list by name, and its foot says how many are waiting to be placed.
-Drag one onto a truss, riser or tower to mount it there, or onto the
-floor to set it down. A fixture dragged in (from Inventory or the
+The panel opens by itself while any fixture waits to be placed (the **×**
+on it keeps it closed until none wait again). Drag one onto a truss, riser
+or tower to mount it there, or onto the floor to set it down. **Add ▸ Add
+Fixture**, and **Add Fixture** on the canvas's right-click menu, make new
+fixtures in the inventory and put them on the plot where you clicked (the
+middle of the view from the toolbar); fixtures the show already has but the
+plot doesn't are in this panel. A fixture dragged in (from Inventory or the
 Fixtures tab) that is already on the plot isn't placed twice: the footer
 says so and it is selected where it is. **Add to inventory...** opens Add
 Fixture with no address. Patching is a separate step: see

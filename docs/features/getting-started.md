@@ -96,7 +96,9 @@ tablet and setting up users.
   (classroom)**: the course's teaching stage, with risers, trusses,
   audience towers, 68 lights, groups, stage targets, colours and levels,
   and no cues yet. It opens untitled, so **Save** asks for a name and the
-  template stays as it was. Nothing in it is patched to an output, so it
+  template stays as it was. It opens at the **Standard** level, so the
+  Workbench and the tabs a pro uses are there (a Teaching show keeps its
+  saved level). Nothing in it is patched to an output, so it
   sends nothing until you patch it.
 - **.qxw** (stock QLC+) opens fine, and **Save** writes a show back in the
   format it was opened in. **Save As** offers it too (**QLC+ 4
@@ -564,13 +566,17 @@ when turned on, is how much of each 20 ms DMX tick the show is using;
 ## Workflow 1 — a new show, designing first
 
 The way a show is usually planned: decide the rig, then patch it. Nothing
-needs an address until the end.
+needs an address until the end. **File ▸ New** opens on the **Fixtures** tab,
+and an empty Fixtures tab and an empty Lighting Studio plot each offer these
+first steps as buttons: **Add to Inventory…**, **Add Truss…**,
+**Add Platform/Riser…** and **New from Template…**.
 
 1. **Stock the inventory.** Fixtures tab → **Add to inventory**: the
    fixtures you have or will hire, with no address yet. They're real
    fixtures — you can place, group and program them; they just don't send
    DMX. ([Inventory](fixture-manager.md#inventory-design-the-rig-before-patching))
-2. **Build the rig.** Lighting Studio → **Add**: trusses, towers,
+2. **Build the rig.** Lighting Studio → **Add** (**Add Fixture** there adds
+   to the inventory and sets what it makes down where you clicked): trusses, towers,
    platforms and steps, pipes and stands, hangers, scenery (cyc, drapes,
    walls), fountains. Double-click any of them for its editor.
    ([Stage structures](lighting-studio.md#stage-structures))

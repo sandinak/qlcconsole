@@ -243,4 +243,5 @@ void MonitorInventoryPanel::reload()
                             "appear here until they are placed."));
     else
         m_count->setText(tr("%1 waiting to be placed (%2 network).").arg(total).arg(network));
+    emit waitingChanged(total);
 }
