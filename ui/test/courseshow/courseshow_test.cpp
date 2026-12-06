@@ -3606,15 +3606,18 @@ void CourseShow_Test::lessonPictures()
         QVERIFY(rigShot(v, prod, d + "/stage-45.png", -1, 0));
         QVERIFY(rigShot(v, cueNumbered(m_app->doc(), "1.0.2"), d + "/stage-chorus.png", -1, 1));
         Monitor *mon = Monitor::instance();
-        QList<QComboBox *> combos = mon->m_overviewDlg->findChildren<QComboBox *>();
+        // View and Room are menu buttons in the footer now (their combos stay
+        // hidden as the buttons' models), so the callouts mark the buttons.
+        QToolButton *viewBtn = mon->m_overviewDlg->findChild<QToolButton *>(QStringLiteral("rigViewMenu"));
+        QToolButton *roomBtn = mon->m_overviewDlg->findChild<QToolButton *>(QStringLiteral("rigRoomMenu"));
         QToolButton *live = nullptr;
         for (QToolButton *b : mon->m_overviewDlg->findChildren<QToolButton *>())
             if (b->text() == QStringLiteral("Live"))
                 live = b;
-        QVERIFY(live != nullptr && combos.count() >= 2);
+        QVERIFY(live != nullptr && viewBtn != nullptr && roomBtn != nullptr);
         HelpShots::Frame f;
         f.grab = mon->m_overviewDlg;
-        f.callouts << mark(combos.at(0), 1) << mark(live, 2) << mark(combos.at(1), 3);
+        f.callouts << mark(viewBtn, 1) << mark(live, 2) << mark(roomBtn, 3);
         QVERIFY2(shoot(f, d, "rig-overview"), qPrintable(s_shotWhy));
         closeRig();
         m_app->doc()->resetModified();
