@@ -149,7 +149,7 @@ void DeskChip::refresh()
     else if (!m_patched.isEmpty())
         tip << tr("Click to take it off the patch again.");
     else
-        tip << tr("Click to open File ▸ Control Surfaces… ▸ Desk Roles.");
+        tip << tr("Click to open Control ▸ Control Surfaces… ▸ Desk Roles.");
     setToolTip(tip.join(QStringLiteral("\n")));
     setAccessibleName(text);
     /* Only a warning is footer business: the boards the desk is made of are

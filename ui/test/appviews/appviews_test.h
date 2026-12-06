@@ -273,7 +273,7 @@ private slots:
      *  it. */
     void settingsAdvancedHoldsOnWhenNotInUse();
     /** Board Q417 A: Settings ▸ Advanced has no Game controllers group
-     *  (the Controller Test is a page of File ▸ Control Surfaces…). */
+     *  (the Controller Test is a page of Control ▸ Control Surfaces…). */
     void settingsHasNoControllerTest();
     /** The Show Tree and Run tabs wear their own icons (a cue tree, a green
      *  GO button), not the chaser's. */

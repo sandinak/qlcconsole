@@ -61,6 +61,10 @@
 #include "virtualconsole.h"
 #include "showsettingsdialog.h"
 #include "showtreeview.h"
+#include "cuerunner.h"
+#include "chaser.h"
+#include "chaserstep.h"
+#include "scene.h"
 #include "moveinblackbutton.h"
 #include "fixturemanager.h"
 #include "monitor.h"
@@ -548,7 +552,7 @@ void Levels_Test::theMenuCountFallsOrStaysFlat()
     QVERIFY(m_app->requestLevel(ShowLevel::Standard));
 
     const int atStandard = menuCount(m_app, &standard);
-    // 69 since 2026-12-03: File > Control Surfaces... (Q420's decided exception).
+    // 69 since 2026-12-03: Control > Control Surfaces... (Q420's decided exception).
     QVERIFY2(atStandard <= 69, qPrintable(standard.join(QStringLiteral(", "))));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
     const int atStudent = menuCount(m_app, &student);
@@ -564,6 +568,125 @@ void Levels_Test::theMenuCountFallsOrStaysFlat()
     {
         QAction *a = workspace->findChild<QAction *>(QString::fromLatin1(name));
         QVERIFY2(a != nullptr && workspace->actions().contains(a), name);
+    }
+    m_app->doc()->resetModified();
+}
+
+void Levels_Test::theFileMenuIsGroupedAndControlSurfacesIsInControl()
+{
+    QMenu *file = m_app->menuBar()->findChild<QMenu *>(QStringLiteral("fileMenu"));
+    QMenu *control = m_app->menuBar()->findChild<QMenu *>(QStringLiteral("controlMenu"));
+    QVERIFY(file != nullptr && control != nullptr);
+    // The File menu's groups, by object name ("|" a separator), as they are in the menu.
+    QStringList groups;
+    QString group;
+    for (QAction *a : file->actions())
+    {
+        if (a->isSeparator())
+        {
+            if (!group.isEmpty())
+                groups << group;
+            group.clear();
+            continue;
+        }
+        QString name = a->menu() != nullptr ? a->menu()->objectName() : a->objectName();
+        if (name.isEmpty())
+            name = a->text().remove(QLatin1Char('&'));
+        group += (group.isEmpty() ? QString() : QStringLiteral(",")) + name;
+    }
+    if (!group.isEmpty())
+        groups << group;
+    QVERIFY2(groups.size() >= 4, qPrintable(groups.join(QStringLiteral(" | "))));
+    QVERIFY2(groups.at(0).endsWith(QStringLiteral("fileImportMenu")), qPrintable(groups.at(0)));
+    QVERIFY2(groups.at(0).contains(QStringLiteral("Open Recent")), qPrintable(groups.at(0)));
+    QVERIFY2(groups.at(0).indexOf(QStringLiteral("Open Recent")) < groups.at(0).indexOf(QStringLiteral("fileImportMenu")),
+             qPrintable(groups.at(0)));
+    QVERIFY2(groups.at(1).endsWith(QStringLiteral("fileCollectForTransfer")), qPrintable(groups.at(1)));
+    QCOMPARE(groups.at(2), QStringLiteral("fileShowSettings,fileShowDefinitions,fileUpgradeShow"));
+    QVERIFY2(groups.at(3).contains(QStringLiteral("fileQuit")), qPrintable(groups.at(3)));
+    // Control Surfaces… is not File's: it is first in Control, with its line under it.
+    for (QAction *a : file->actions())
+        QVERIFY2(!a->text().contains(QStringLiteral("Control Sur")), qPrintable(a->text()));
+    QAction *surfaces = control->actions().value(0);
+    QVERIFY(surfaces != nullptr);
+    QCOMPARE(surfaces->objectName(), QStringLiteral("controlSurfaces"));
+    QCOMPARE(surfaces->text(), QStringLiteral("Control Sur&faces…"));
+    QVERIFY(control->actions().value(1)->isSeparator());
+    // Its level key is kept: folded at Student, named on Control's More line, back at Standard.
+    QCOMPARE(surfaces->property("levelKey").toString(), QStringLiteral("file.controlsurfaces"));
+    QVERIFY(surfaces->isVisible());
+    QVERIFY(m_app->requestLevel(ShowLevel::Student));
+    QVERIFY(!surfaces->isVisible());
+    QAction *more = ShowLevel::instance()->moreLine(control);
+    QVERIFY(more != nullptr && more->isVisible());
+    QString offered;
+    QMetaObject::Connection c = connect(ShowLevel::instance(), &ShowLevel::switchOffered, this,
+                                        [&offered](int, const QString &text) { offered = text; });
+    more->trigger();
+    disconnect(c);
+    QVERIFY2(offered.contains(QStringLiteral("Control Surfaces…")), qPrintable(offered));
+    // File's More line still offers what it folds.
+    QAction *fileMore = ShowLevel::instance()->moreLine(file);
+    QVERIFY(fileMore != nullptr && fileMore->isVisible());
+    QVERIFY(m_app->requestLevel(ShowLevel::Standard));
+    QVERIFY(surfaces->isVisible());
+    // It opens the window, as before.
+    surfaces->trigger();
+    QWidget *window = nullptr;
+    for (QWidget *w : QApplication::topLevelWidgets())
+        if (w->objectName() == QLatin1String("controlSurfacesWindow") && w->isVisible())
+            window = w;
+    QVERIFY(window != nullptr);
+    window->close();
+    m_app->doc()->resetModified();
+}
+
+void Levels_Test::upgradeThisShowShowsOnlyWithSomethingToUpgrade()
+{
+    QAction *upgrade = m_app->findChild<QAction *>(QStringLiteral("fileUpgradeShow"));
+    QVERIFY(upgrade != nullptr);
+    QCOMPARE(CueRunner::upgradeAction(), upgrade);
+    // A new show: nothing to upgrade, so no Upgrade This Show… (nor on a More line).
+    m_app->updateUpgradeAvailable();
+    QVERIFY(!upgrade->isVisible());
+    QVERIFY(!ShowLevel::isAvailable(upgrade));
+    // A cue-list chaser (a step with a note) comes, as an import brings one: it is back by itself.
+    Doc *doc = m_app->doc();
+    Scene *scene = new Scene(doc);
+    scene->setName(QStringLiteral("Top"));
+    QVERIFY(doc->addFunction(scene));
+    Chaser *chaser = new Chaser(doc);
+    chaser->setName(QStringLiteral("Act 1"));
+    ChaserStep step(scene->id());
+    step.note = QStringLiteral("House to half");
+    chaser->addStep(step);
+    QVERIFY(doc->addFunction(chaser));
+    QTRY_VERIFY(upgrade->isVisible());
+    QVERIFY(ShowLevel::isAvailable(upgrade));
+    // At Student it folds as before (Standard's), and File's More line names it.
+    QVERIFY(m_app->requestLevel(ShowLevel::Student));
+    QVERIFY(!upgrade->isVisible());
+    QVERIFY(upgrade->property("levelFolded").toBool());
+    QVERIFY(m_app->requestLevel(ShowLevel::Standard));
+    QVERIFY(upgrade->isVisible());
+    // The chaser goes: Upgrade goes with it, at every level, and no More line names it.
+    QVERIFY(doc->deleteFunction(chaser->id()));
+    QTRY_VERIFY(!upgrade->isVisible());
+    QVERIFY(m_app->requestLevel(ShowLevel::Student));
+    QVERIFY(!upgrade->isVisible());
+    QVERIFY(!upgrade->property("levelFolded").toBool());
+    QVERIFY(m_app->requestLevel(ShowLevel::Standard));
+    QVERIFY(!upgrade->isVisible());
+    // The Run tab's empty state follows the same rule: no button, and says how to start one.
+    {
+        CueRunner runner(doc, CueRunner::Full);
+        runner.show();
+        runner.refresh();
+        QVERIFY(runner.isEmptyStateShown());
+        QVERIFY(!runner.upgradeButton()->isVisible());
+        QLabel *why = runner.findChild<QLabel *>(QStringLiteral("crEmptyText"));
+        QVERIFY(why != nullptr);
+        QVERIFY2(why->text().contains(QStringLiteral("+ Production")), qPrintable(why->text()));
     }
     m_app->doc()->resetModified();
 }

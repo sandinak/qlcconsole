@@ -289,7 +289,7 @@ void ShowControlUi_Test::thePageShowsTheCurrentSettings()
 
     // One line per link for Connections ▸ Devices; both off here.
     const QList<QStringList> rows = page.summary();
-    QCOMPARE(rows.count(), 5);      // the Control Map is File ▸ Control Surfaces…'s
+    QCOMPARE(rows.count(), 5);      // the Control Map is Control ▸ Control Surfaces…'s
     QCOMPARE(rows.at(0).at(0), QString("surfaces"));
     QCOMPARE(rows.at(1).at(0), QString("osc"));
     QCOMPARE(rows.at(1).at(2), QString("Off"));
@@ -673,7 +673,7 @@ void ShowControlUi_Test::theRowsInConnectionsDevices()
     QList<QTreeWidgetItem *> found = view->findItems("Show control & sync", Qt::MatchExactly, 0);
     QCOMPARE(found.count(), 1);
     QTreeWidgetItem *branch = found.first();
-    QCOMPARE(branch->childCount(), 5);      // the Control Map is File > Control Surfaces's
+    QCOMPARE(branch->childCount(), 5);      // the Control Map is Control > Control Surfaces's
     QCOMPARE(branch->child(0)->text(0), QString("Control surfaces"));
     QCOMPARE(branch->child(1)->text(0), QString("OSC in"));
     QCOMPARE(branch->child(1)->text(1), QString("Off"));

@@ -158,11 +158,20 @@ tablet and setting up users.
 ### Show settings
 
 **File ▸ Show Settings…** holds settings saved with the show that aren't
-about its patch or cues, on two tabs: **General** (below) and
+about its patch or cues, on three tabs: **General** (below),
 **Hazards** — the show's spotters and who must hold each hazard
-([Spotters](fixture-manager.md#spotters)). It's only open in Design;
-running the show, the Hazards tab opens to read (the footer's Hazards
-chip, the Run tab's **Spotters…**).
+([Spotters](fixture-manager.md#spotters)) — and **Crew**, the crew
+stations' phones ([Crew calls](show-control.md#crew-calls)). It's only open
+in Design; running the show, the Hazards and Crew tabs open to read (the
+footer's Hazards chip, the Run tab's **Spotters…**).
+
+The File menu is in four groups: opening a show (**New**, **New from
+Template**, **Open**, **Open Recent**, **Import**); saving it (**Save**,
+**Save As…**, **Collect for Transfer…**); this show's own (**Show
+Settings…**, **Show Definitions…**, and **Upgrade This Show…** while the
+show has something to upgrade); then **Settings** and **Quit** (in the
+qlcconsole menu on a Mac). This computer's boards and desk are **Control ▸
+Control Surfaces…**, first in the Control menu.
 
 - **Open this show in Operate**: opening the show goes straight to
   Operate, ready to run, as the **-p** command-line option does.
@@ -182,7 +191,11 @@ chip, the Run tab's **Spotters…**).
 
 The PIN is kept in the show file as a salted hash, not as the digits. It
 stops a click, not someone who edits the show file. Keep a copy of the show
-without the PIN, in case it's forgotten. Changes apply when you press OK.
+without the PIN, in case it's forgotten. Changes apply when you press OK,
+except what a phone needs: the PIN (**Set PIN…**, **Remove PIN**), a
+spotter or crew station added, the phones tick and **New QR** take effect
+at once, each its own step. **⌘Z** in the window takes back the last;
+**Cancel** takes back every one.
 
 ### Choosing a computer
 

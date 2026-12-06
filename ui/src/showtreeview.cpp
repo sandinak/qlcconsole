@@ -1687,7 +1687,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         dismiss->setObjectName(QStringLiteral("stBridgeDismiss"));
         dismiss->setText(QStringLiteral("✕"));
         dismiss->setAutoRaise(true);
-        dismiss->setToolTip(tr("Not now: File ▸ Upgrade This Show… is always there"));
+        dismiss->setToolTip(tr("Not now: File ▸ Upgrade This Show… stays while there is something to upgrade"));
         connect(dismiss, &QToolButton::clicked, this, [this]() {
             m_bridgeDismissed = true;
             updateBridgeBanner();

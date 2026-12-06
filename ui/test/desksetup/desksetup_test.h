@@ -54,7 +54,7 @@ private slots:
     void theHazardsTabIsAlwaysThere();
     /** A show loaded after the page was built: the Hazards tab follows */
     void theHazardsFollowAShowLoaded();
-    /** File ▸ Control Surfaces…: one window, Boards, Desk Roles and Hazards, Hazards on request, from the hub's button */
+    /** Control ▸ Control Surfaces…: one window, Boards, Desk Roles and Hazards, Hazards on request, from the hub's button */
     void theDeskSetUpWindowOpens();
     void deskShots();
     /** Shots: the Control Surfaces window's three tabs, and the hub with its link */
@@ -89,6 +89,18 @@ private slots:
      *  refuses (here, one edited before another change) leaves the PIN set
      *  in the same window unapplied -- a PIN change lets every phone go. */
     void aRefusedSpotterPlanLeavesThePinAsItWas();
+    /** A crew station or a spotter added is in the show at once: its QR is
+     *  drawn beside the list there and then, with no Apply, and web access
+     *  is started if it was off */
+    void aStationOrSpotterAddedHasItsQrAtOnce();
+    /** Undo (⌘Z) takes back the last change made at once, Cancel every
+     *  one: the stations, spotters, tokens, PINs and web access as they
+     *  were, and a phone paired meanwhile let go; ids are never reused */
+    void cancelTakesBackWhatWorkedAtOnce();
+    /** Print QR Codes… (both tabs): one sheet with every crew station and
+     *  spotter, labelled with role and name, the address in words, never
+     *  a token; no reachable address says so and prints nothing */
+    void onePrintedSheetHoldsEveryPhone();
     /** QLC_SHOT_DIR: the Crew and Hazards tabs with a station and a spotter
      *  just added, at 1024x640, 1280x800 and 1470x956 */
     void phoneTabsShots();

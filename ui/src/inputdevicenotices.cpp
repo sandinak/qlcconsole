@@ -61,7 +61,7 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
     if (cm != nullptr)
         connect(cm, &ControlMap::stateDumpIgnored, this, &InputDeviceNotices::slotStateDumpIgnored);
     /* The footer's "not connected" line says which board; its fix is that
-       board's row in File ▸ Control Surfaces… (what the show has on it, how
+       board's row in Control ▸ Control Surfaces… (what the show has on it, how
        it is patched, Patch It…). Over the main window, never the details
        window that asked (it closes). */
     QPointer<Doc> show(m_doc);

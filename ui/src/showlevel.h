@@ -128,6 +128,11 @@ public:
     void bind(QWidget *widget, const QString &key);
     /** @p menu gets the "More at …" line that its folded items leave. */
     void addMoreLine(QMenu *menu);
+    /** A bound action with nothing to do in this show (Upgrade This Show…
+     *  on a show with nothing to upgrade): out of its menu at every level,
+     *  and not on the More line either, until it has something again. */
+    void setAvailable(QAction *action, bool available);
+    static bool isAvailable(const QAction *action);
     /** Never hidden at any level: Stop All, GO, Back, Blackout, the Grand
      *  Master, Blind, the readiness footer (App says which). bind() refuses
      *  them. */

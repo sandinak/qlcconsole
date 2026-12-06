@@ -44,7 +44,7 @@ class QPushButton;
  */
 
 /**
- * The Boards tab of File ▸ Control Surfaces…: every control surface this
+ * The Boards tab of Control ▸ Control Surfaces…: every control surface this
  * computer has found, connected or not -- the boards the show has patched
  * (plugged in or not), and the known boards that are plugged in with no
  * universe yet. Pick a board in the list on the left (its name and its status

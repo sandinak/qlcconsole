@@ -156,7 +156,7 @@ the show from it. The controller has two **roles**:
 Switch with the **Pad:** button in the **Run** tab's header (**Pad: Tools**
 / **Pad: Run**). The choice belongs to this computer and is kept for next
 time. Its tooltip shows the button map in the words of the pad you're
-holding; the footer's **Pad** chip shows the same map as a table when you hover it (it also names a press the pad refused and how to leave Walk), and **File ▸ Control Surfaces… ▸ Boards**, the pad's row, **Test This Controller** lists what each
+holding; the footer's **Pad** chip shows the same map as a table when you hover it (it also names a press the pad refused and how to leave Walk), and **Control ▸ Control Surfaces… ▸ Boards**, the pad's row, **Test This Controller** lists what each
 button does in the Run role (**Run: GO (armed, LT held)**).
 
 **A controller is set up when it appears.** Plug in (or pair) an Xbox
@@ -629,7 +629,7 @@ PS4 DualShock 4 and a PS5 DualSense, one after the other in one sitting.
 
 Put the show in **Operate**, turn the voice on, and set the Run tab's
 button to **Pad: Run**. Connect one pad at a time, and check that
-**File ▸ Control Surfaces… ▸ Boards** lists it (a row named after it,
+**Control ▸ Control Surfaces… ▸ Boards** lists it (a row named after it,
 *Game Controller, Connected*).
 
 **For each pad**, in this order (Xbox name first, PlayStation second):
@@ -770,7 +770,7 @@ button to **Pad: Run**. Connect one pad at a time, and check that
 
 - **Xbox One / Series on a Mac:** no light bar, so steps 2, 3, 8 and 9 are
   checked on the Run tab's button and frame and by the buzz. Before step 1, open
-  its test (**File ▸ Control Surfaces… ▸ Boards**, the pad's row, **Test
+  its test (**Control ▸ Control Surfaces… ▸ Boards**, the pad's row, **Test
   This Controller**): the pad is listed once (USB: "read via
   GameController framework" or "Xbox USB report (GIP)"). macOS also makes
   a copy of the pad called **GamePad-1** (Microsoft 045E:028E) for other
@@ -1115,11 +1115,21 @@ and its operator gets the calls on their own phone, beside the console's
 cue list.
 
 **Name the stations.** **File ▸ Show Settings ▸ Crew**: type a name
-(**House**, **Fly rail**, **Spot 1**) and **Add**; **Rename**, **Remove** and
-**New QR** (a lost card) are under it. **Apply** (or **OK**) puts them in the
-show and shows the selected station's QR with the address it opens. The
-first station starts web access for the show network, as the spotters'
-phones do; **Start Web Access** is there if it is off.
+(**House**, **Fly rail**, **Spot 1**) and **Add**: the station is in the
+show at once and its QR shows beside the list with the address it opens.
+Adding one starts web access for the show network if it is off, as the
+spotters' phones do (**Start Web Access** is there too). **Rename**,
+**Remove** and **New QR** (a lost card) are under it; New QR works at once
+(the old card stops working), Rename and Remove wait for **OK** or
+**Apply**. **Add**, **New QR** and the crew PIN are each their own step:
+**⌘Z** takes back the last, **Cancel** every one, and a phone that paired
+meanwhile is let go.
+
+**Print QR Codes…** makes one sheet with every phone's QR in the show, the
+crew stations' and the spotters' (*Crew: House*, *Spotter: Alex*), each
+with the address in words and never its secret, through the system's
+print dialog (a PDF from there). With no network address a phone can
+reach it prints nothing and says so.
 
 **The crew PIN** is the crew's own: **Set Crew PIN…** on the Crew tab (4 to
 8 digits, typed twice). A phone sees nothing of the show until it is given;
@@ -1164,8 +1174,8 @@ running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-s
 
 1. Open a show with a cue list of at least three cues. In **File ▸ Show
    Settings ▸ Crew** press **Set Crew PIN…** and type 4321 twice. Type
-   **House**, **Add**, type **Fly rail**, **Add**, then **Apply**. The
-   list reads **House — phone: none**; the QR shows beside it.
+   **House**, **Add**, type **Fly rail**, **Add**. Expected, with no Apply:
+   the list reads **House — phone: none** and House's QR shows beside it.
 2. Close Show Settings. In the Show Tree select the **second** cue, open its
    **Notes** tab, press **Calls…**, type *House to half* under Standby and
    *House out* under GO on the **House** row, **OK**. The Calls row reads

@@ -270,12 +270,12 @@ bool ControlMap::pressJob(const Binding &b)
                 log->note(b.universe, tr("%1 refused: Shift is not held").arg(what));
             if (onShift)
                 say(k, tr("%1 is on the Shift key itself, so it never fires: give it another key "
-                          "(File ▸ Control Surfaces…).").arg(what));
+                          "(Control ▸ Control Surfaces…).").arg(what));
             else
                 say(k, hasShift ? tr("%1 takes two controls: hold Shift and press %2. Alone it does nothing.")
                                       .arg(what, controlName(b.universe, b.channel))
                                 : tr("%1 takes two controls, and this board has no Shift key: give it to a "
-                                     "board that has one (File ▸ Control Surfaces…).").arg(what));
+                                     "board that has one (Control ▸ Control Surfaces…).").arg(what));
             return false;
         }
     }
@@ -286,7 +286,7 @@ bool ControlMap::pressJob(const Binding &b)
         if (log != nullptr)
             log->note(b.universe, tr("%1 refused: it is on the Shift key").arg(what));
         say(k, tr("%1 is on the Shift key itself, so it never fires: give it another key "
-                  "(File ▸ Control Surfaces…).").arg(what));
+                  "(Control ▸ Control Surfaces…).").arg(what));
         return false;
     }
     if (log != nullptr)

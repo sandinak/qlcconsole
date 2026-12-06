@@ -37,7 +37,7 @@ class Doc;
  */
 
 /**
- * File ▸ Control Surfaces… (board Q417 A, refined 2026-12-04: the one home of
+ * Control ▸ Control Surfaces… (board Q417 A, refined 2026-12-04: the one home of
  * everything a board does), like Logic Pro's Control Surfaces ▸ Setup. Five
  * tabs: Boards (pick a board on the left, as the footer's Surfaces chip
  * shows it on the right: its layout, Set Up, Remove, Never for This Board,

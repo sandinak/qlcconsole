@@ -118,7 +118,7 @@ has its own switch, and its own PIN.
   two taps.
 - **This computer's desk.** A MIDI desk's STOP, Grand Master, GO and Back
   belong to the computer, not the show: learn them once in
-  **File ▸ Control Surfaces… ▸ Desk Roles** and they work in every show opened
+  **Control ▸ Control Surfaces… ▸ Desk Roles** and they work in every show opened
   there. GO is one press on the Run tab's list. If the show you open does not
   patch the desk, the footer shows a red **Desk not patched: Patch It** chip: click it to patch
   it. The show keeps its own stop too, so a computer with no desk learned
@@ -135,7 +135,7 @@ has its own switch, and its own PIN.
   asks, when it opens, to move them to the computer (**Move**, **Not Now**,
   **Never for This Show**); saving the show is what changes its file.
 - **A board's home.** Everything a board does is set up in one window,
-  **File ▸ Control Surfaces…**, the same view the footer's Surfaces chip
+  **Control ▸ Control Surfaces…**, the same view the footer's Surfaces chip
   opens. Pick the board on the left: its layout, **Set Up**, then its map
   with what each control does, **Lamp Test…** and **Board Log…**. **Control
   Map** is the table of what each control fires, with the emergency stop and

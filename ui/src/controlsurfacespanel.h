@@ -44,8 +44,8 @@ class Doc;
  * (docs/features/control-surfaces.md, "What hears a control").
  *
  * Where it is shown (board Q417, refined by the user 2026-12-04: what a
- * board does is set up in File ▸ Control Surfaces…, not in Connections):
- * Window is File ▸ Control Surfaces…'s own copy, which puts its Board Options
+ * board does is set up in Control ▸ Control Surfaces…, not in Connections):
+ * Window is Control ▸ Control Surfaces…'s own copy, which puts its Board Options
  * and Triggers and Jobs pages into that window's tabs and hands its map page
  * to the Boards tab; Pointer is what Connections ▸ Devices ▸ Show control &
  * sync ▸ Control surfaces shows, a line and a button to the window, and the
@@ -116,7 +116,7 @@ public:
     QString summary() const;
 
 public slots:
-    /** File ▸ Control Surfaces… (ControlSurfacesWindow::Tab @p tab; -1: as it was left). */
+    /** Control ▸ Control Surfaces… (ControlSurfacesWindow::Tab @p tab; -1: as it was left). */
     void openControlSurfaces(int tab = -1);
     /** Read every status line again. */
     void refresh();

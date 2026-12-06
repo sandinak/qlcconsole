@@ -57,7 +57,7 @@ class Doc;
  * read as the wrong one shows at once. It only reads: nothing it shows
  * reaches the show.
  *
- * It is a page of File ▸ Control Surfaces… (board Q417 A): the controller's
+ * It is a page of Control ▸ Control Surfaces… (board Q417 A): the controller's
  * row on the Boards tab shows its jobs and Test This Controller, which puts
  * this under them (ControlSurfaceBoards::startTest()); leaving the row, the
  * tab or the window ends it. While it exists the pad is being tested
@@ -75,7 +75,7 @@ public:
     explicit ControllerTestPanel(Doc *doc, QWidget *parent = nullptr);
     ~ControllerTestPanel() override;
 
-    /** The test shown now (in File ▸ Control Surfaces…), or null. */
+    /** The test shown now (in Control ▸ Control Surfaces…), or null. */
     static ControllerTestPanel *instance() { return s_instance.data(); }
 
     /** A game controller as this test (and the Boards tab) knows one: an

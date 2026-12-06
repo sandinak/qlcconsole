@@ -1189,7 +1189,7 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
     if (!burst.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
             tr("Cues fire %1 (a Burst hazard) with the Board operator among its spotters, but no Hazard hold "
-               "is set on this computer: they never fire. Set Hazard hold in File ▸ Control Surfaces… ▸ Hazards, or "
+               "is set on this computer: they never fire. Set Hazard hold in Control ▸ Control Surfaces… ▸ Hazards, or "
                "give it other spotters in Show Settings ▸ Hazards.")
                 .arg(burst.join(QStringLiteral(", "))),
             fixtureKeys(burstIds), QByteArray("hold"), QStringLiteral("hazardkeys"), variantIds(burstIds));
@@ -1198,12 +1198,12 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
     if (!cued.isEmpty() && (desk == nullptr || !desk->isSet(DeskRecord::HazardKill)))
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Warning,
             tr("Cues fire hazards, but no Hazard kill is set on this computer: the spotter has nothing "
-               "that turns them all off at once. Set it in File ▸ Control Surfaces… ▸ Hazards."),
+               "that turns them all off at once. Set it in Control ▸ Control Surfaces… ▸ Hazards."),
             fixtureKeys(cued), QByteArray("kill"), QStringLiteral("hazardkeys"), variantIds(cued));
     if (!running.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
             tr("Cues fire %1 (a Running hazard) with the Board operator among its spotters, but no Hazard arm "
-               "is set on this computer: they never fire. Set Hazard arm in File ▸ Control Surfaces… ▸ Hazards, or "
+               "is set on this computer: they never fire. Set Hazard arm in Control ▸ Control Surfaces… ▸ Hazards, or "
                "give it other spotters in Show Settings ▸ Hazards.")
                 .arg(running.join(QStringLiteral(", "))),
             fixtureKeys(runningIds), QByteArray("arm"), QStringLiteral("hazardkeys"), variantIds(runningIds));
@@ -2087,7 +2087,7 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
           tr("A hazard fires only as the spotter lets it: a Burst (flame, CO2, confetti) while their "
              "Hazard hold is held down, a Running one (fog, haze, a laser) once their Hazard arm has "
              "armed it. With neither set on this computer, every cue that sets one skips it. Set them in "
-             "File ▸ Control Surfaces… ▸ Hazards."), fix22 },
+             "Control ▸ Control Surfaces… ▸ Hazards."), fix22 },
         { QStringLiteral("FIX-23"), tr("Hazards and switches"), S::Fixtures,
           tr("Every hazard (Burst or Running) and every switch, guessed from its definition and name, "
              "given by its type's row (Show Settings ▸ Hazards) or set by hand: a stop and a run treat them "

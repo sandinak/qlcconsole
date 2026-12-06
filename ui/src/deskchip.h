@@ -40,7 +40,7 @@ class Doc;
  *    it, "Desk not patched: Patch It" -- and a click is Patch It
  *    (named; the chip then offers Undo for a while).
  * Its tooltip says each role and what GO plays now (the Run tab's list,
- * named). A click on green or amber opens File ▸ Control Surfaces… ▸ Desk Roles.
+ * named). A click on green or amber opens Control ▸ Control Surfaces… ▸ Desk Roles.
  */
 class QLC_UI_EXPORT DeskChip final : public QToolButton
 {
@@ -60,7 +60,7 @@ public slots:
     void refresh();
 
 signals:
-    /** Open File ▸ Control Surfaces… ▸ Desk Roles. */
+    /** Open Control ▸ Control Surfaces… ▸ Desk Roles. */
     void setUpRequested();
     /** What Patch It (or its Undo) did, for the status line. */
     void said(const QString &text);

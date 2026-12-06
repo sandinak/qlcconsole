@@ -218,7 +218,7 @@ private slots:
     void theBoardsTabListsEveryBoardTheShowHas();
     /** The footer's "not connected" line opens the window on that board's row. */
     void theNotConnectedWarningOpensItsBoard();
-    /** Triggers and Jobs and Board Options are tabs of File ▸ Control Surfaces…; Connections keeps a pointer and the device rows. */
+    /** Triggers and Jobs and Board Options are tabs of Control ▸ Control Surfaces…; Connections keeps a pointer and the device rows. */
     void boardSetUpLivesInTheWindowAndConnectionsPointsToIt();
     /** The footer chip's click, the window's own Learn… and Connections' button all land in the one window. */
     void everyEntryPointOpensTheOneWindow();

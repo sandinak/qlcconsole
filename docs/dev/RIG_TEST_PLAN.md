@@ -350,7 +350,7 @@ file). Record the build.
 
 | # | Step | Expect | ✅/❌ |
 |---|------|--------|------|
-| S3.1 | Quit the app. Plug in the P1-M only. Start the app, open show *A* in Design. **File ▸ Control Surfaces… ▸ Boards**, the P1-M, hover **F6** | The map's F6 reads **Blackout**; its tooltip says *Blackout · this computer: in every show on this computer*; the table's **Kept** column says *this computer* for F1-F8 | |
+| S3.1 | Quit the app. Plug in the P1-M only. Start the app, open show *A* in Design. **Control ▸ Control Surfaces… ▸ Boards**, the P1-M, hover **F6** | The map's F6 reads **Blackout**; its tooltip says *Blackout · this computer: in every show on this computer*; the table's **Kept** column says *this computer* for F1-F8 | |
 | S3.2 | Press **F6** on the board | Blackout on (the footer says so); press again: off | |
 | S3.3 | **File ▸ New**. Press **F6** | Blackout on, then off: the key works with no show set up | |
 | S3.4 | **Desk Roles** tab: open the fold **Console Keys on iCON P1-M (8)** | Eight rows, F1-F8, each with its job and *live* | |

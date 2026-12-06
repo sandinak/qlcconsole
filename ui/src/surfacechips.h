@@ -122,7 +122,7 @@ signals:
     /** Open @p universe's Board Log (and, for lampTestRequested, start its lamp test). */
     void boardLogRequested(quint32 universe);
     void lampTestRequested(quint32 universe);
-    /** Open File ▸ Control Surfaces…. */
+    /** Open Control ▸ Control Surfaces…. */
     void controlSurfacesRequested();
 
 private:

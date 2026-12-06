@@ -534,7 +534,11 @@ The chasers the Show Tree makes for its own cue lists aren't listed; a line
 under the table counts them. When nothing is left to upgrade, the dialog
 still opens and says so (*Nothing left to upgrade*), so you can see why and
 put a chaser back. The Show Tree's header shows **Upgrade This Show…** only
-while there is a chaser to upgrade; the File menu always has it.
+while there is a chaser to upgrade. **File ▸ Upgrade This Show…** shows
+while the show has something to upgrade: a cue-list chaser that is not a
+Show Tree cue list yet, or a raw scene the tree plays that Capture would
+make palettes of. It comes back by itself when an import brings some.
+(**Restore Original…** on a cue list's page puts one chaser back.)
 
 **2. Raw scenes into palettes** lists the raw scenes the tree plays on ▣
 rows, and the ones a ticked list would. Tick one to **Capture it into
@@ -3113,8 +3117,10 @@ In more detail:
 - **No main cue list** (a show from QLC+ 4, say): the Run tab says *This
   show has no cue list yet. Upgrade turns its chasers into one.* and has an
   **Upgrade This Show…** button (the File menu's, see
-  [Upgrade this show](#upgrade-this-show)). GO and the other buttons are
-  grey: there is nothing for them to play.
+  [Upgrade this show](#upgrade-this-show)) while there is something to
+  upgrade; with nothing, it says to start one with **+ Production** in the
+  Show Tree. GO and the other buttons are grey: there is nothing for them
+  to play.
 - **Buttons:** **GO** (⌘↩; **Space** in the Run tab), **Sub GO** (⌥⌘↩),
   **Sub Back** (⌥⌘⇧↩), **Back** (⌘⇧↩), **Pause** / **Resume** (holds the
   fade and an auto-follow's wait) and **Stop** (⌘⇧Esc, or Ctrl+Shift+Backspace

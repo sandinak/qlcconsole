@@ -393,8 +393,8 @@ void SurfaceSetupUi_Test::theSurfacesRowExplainsItselfAndListsBoards()
     // The pane begins with one plain sentence.
     QLabel *purpose = panel->findChild<QLabel *>("surfacesPurpose");
     QVERIFY(purpose != nullptr);
-    // Connections keeps the devices; what a board does is File ▸ Control Surfaces… (Q417, 2026-12-04).
-    QCOMPARE(purpose->text(), QString::fromUtf8("Set up what a board does in File ▸ Control Surfaces…: its layout, "
+    // Connections keeps the devices; what a board does is Control ▸ Control Surfaces… (Q417, 2026-12-04).
+    QCOMPARE(purpose->text(), QString::fromUtf8("Set up what a board does in Control ▸ Control Surfaces…: its layout, "
                                                 "what each control does, its triggers and jobs, its options. This "
                                                 "page keeps the devices: which ones are plugged in and not set up."));
     QVERIFY(panel->layout() == ControlSurfacesPanel::Pointer);

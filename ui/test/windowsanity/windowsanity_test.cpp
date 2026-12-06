@@ -402,7 +402,7 @@ QList<Row> windows()
          // Connections ▸ Control surfaces ▸ Controller setup ▸ Set Up…
          << row("SurfaceSetupDialog", QStringLiteral("Controller setup"),
                 [](App *a) { SurfaceSetupDialog::open(a->doc(), a); })
-         // File ▸ Control Surfaces…, the Run tab's Set Up Hazard Buttons…, the footer chip's menu
+         // Control ▸ Control Surfaces…, the Run tab's Set Up Hazard Buttons…, the footer chip's menu
          << row("ControlSurfacesWindow", QStringLiteral("Control Surfaces"),
                 [](App *a) { ControlSurfacesWindow::open(a->doc(), a, ControlSurfacesWindow::HazardsTab); })
          << row("ControlSurfacesWindow", QStringLiteral("Control Surfaces, Boards"),

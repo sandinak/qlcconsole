@@ -54,8 +54,12 @@ class Doc;
  * list (the built-in Board operator, who holds with this computer's keys,
  * and the people who hold from their phones: add, rename, remove), each
  * hazard's spotters as chips (every one ticked must hold it), and the cues
- * that fire hazards with whom each needs. Edits a copy; Show Settings' OK
- * applies it (OutputRuleKeeper::setSpotterPlan()).
+ * that fire hazards with whom each needs. What a phone needs works at
+ * once, each its own step (setStepSink(): Show Settings' Cancel and its
+ * Undo take it back): Add (the spotter's QR drawn there and then), the
+ * Spotters use their phones tick (web access started if it is off) and New
+ * QR. Rename, Remove, the chips and the hazard types edit a copy that Show
+ * Settings' OK (or Apply) applies (OutputRuleKeeper::setSpotterPlan()).
  */
 class QLC_UI_EXPORT HazardSettingsPage final : public QWidget
 {
@@ -64,12 +68,22 @@ class QLC_UI_EXPORT HazardSettingsPage final : public QWidget
 public:
     explicit HazardSettingsPage(Doc *doc, QWidget *parent = nullptr);
 
+    /** Where a change that works at once is recorded, with what takes it
+     *  back: Show Settings' Cancel and Undo. Without one (the page alone)
+     *  nothing is recorded. */
+    using StepSink = std::function<void(const QString &what, const std::function<void()> &undo)>;
+    void setStepSink(const StepSink &sink) { m_sink = sink; }
+    /** Print QR Codes…: what runs it (Show Settings, with both tabs' phones).
+     *  It answers what to say on the page (empty: printed or cancelled).
+     *  Without one the button is hidden. */
+    void setPrinter(const std::function<QString()> &print);
+
     /** Hazard workflow H2 (board Q410 A): "Spotters use their phones".
      *  Ticking it needs a PIN (asked for there and then through the
-     *  pinProvider, else refused and said); applying it (the dialog's
-     *  Apply or OK) turns web access on and makes it reachable from the
-     *  network, keeping a "show network only" choice. False, said on the
-     *  page, when refused: the box stays as it was. */
+     *  pinProvider, else refused and said). In the show at once, its own
+     *  step: on, web access is started if it is off and made reachable
+     *  from the network (the show network only when this computer is on
+     *  it). False, said on the page, when refused: the box stays as it was. */
     bool setPhones(bool on);
     bool phones() const { return m_plan.phones; }
     /** How the page finds out whether the show has a PIN, and asks for
@@ -78,9 +92,6 @@ public:
     void setPinProvider(const std::function<bool()> &hasPin, const std::function<bool()> &askPin);
     /** The show's PIN changed (set, changed, removed) */
     void pinChanged();
-    /** Web access turned on and reachable, for the phones ticked and
-     *  applied (the dialog calls this once the plan is applied) */
-    void applyWeb();
     /** The plan copied again from the show (after Apply) */
     void reload();
     /** Whether the page holds edits the show does not have yet */
@@ -95,22 +106,18 @@ public:
      *  "http://172.18.2.10:9999/spotter" */
     QString spotterAddress() const;
     /** The spotter's QR is live: the show has this spotter, their token
-     *  and the phones on (nothing pending). Only a live one is shown. */
+     *  and the phones on. Only a live one is shown. */
     bool qrLive(quint32 id) const;
-    /** A new QR for spotter @p id (a lost card): the old one stops
-     *  working once applied, and a phone paired by it is let go. */
+    /** A new QR for spotter @p id (a lost card), in the show at once: the
+     *  old one stops working and a phone paired by it is let go. */
     bool reissue(quint32 id);
-    /** Print All: one sheet with every spotter's QR and name, drawn on
-     *  @p painter within @p page. The number of spotters drawn. */
-    int paintSheet(QPainter *painter, const QRect &page) const;
-    /** Print All…'s printer: the system's print dialog; tests answer it */
-    static void setPrintAsker(const std::function<bool(QPrinter *, QWidget *)> &asker);
 
     QCheckBox *phonesCheck() const { return m_phones; }
     QLabel *phonesStatus() const { return m_phonesStatus; }
     QLabel *addressLabel() const { return m_addressLabel; }
     QPushButton *setPinButton() const { return m_setPin; }
-    QPushButton *printAllButton() const { return m_printAll; }
+    /** Print QR Codes… (the crew stations' and the spotters') */
+    QPushButton *printButton() const { return m_print; }
     QPushButton *newQrButton() const { return m_newQr; }
     QComboBox *addressPicker() const { return m_addressPick; }
     /** The selected spotter's QR, larger, beside the list (cleared for the
@@ -198,8 +205,14 @@ private:
     void updateButtons();
     void say(const QString &text);
     void refreshPhones();
-    void slotPrintAll();
     bool hasPin() const;
+    /** @p edit made on the show's plan (applied: false and @p why when the
+     *  keeper refuses it), this page's and the plan it opened with, so
+     *  changed() still means the page's pending edits only. The page's
+     *  copy is marked fresh only if it was before (a plan changed elsewhere
+     *  since is still refused at OK). */
+    bool editLive(const std::function<void(OutputRuleKeeper::SpotterPlan &)> &edit, QString *why = nullptr);
+    void step(const QString &what, const std::function<void()> &undo);
     void showQr();
     void phonesSay(const QString &text);
     QString nameOf(quint32 id) const;
@@ -231,7 +244,9 @@ private:
     QLabel *m_phonesNote = nullptr;
     QString m_phonesText;
     QPushButton *m_setPin = nullptr;
-    QPushButton *m_printAll = nullptr;
+    QPushButton *m_print = nullptr;
+    StepSink m_sink;
+    std::function<QString()> m_printer;
     QPushButton *m_newQr = nullptr;
     QComboBox *m_addressPick = nullptr;
     std::function<bool()> m_hasPin;

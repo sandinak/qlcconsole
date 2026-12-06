@@ -96,7 +96,7 @@ class Doc;
  * Timeline Cycle are this computer's too -- per board (its identity), a
  * table of control -> job, kept beside the roles and never in the show.
  * Seeded once per board from its type's profile (its console <Role>s),
- * given on the map (File ▸ Control Surfaces…), carried by the .qlcdesk
+ * given on the map (Control ▸ Control Surfaces…), carried by the .qlcdesk
  * file (version 2). The Control Map fires and lights them (liveJobs(),
  * ControlMap::deskJobOn()). An old show's own copies are offered to move
  * here when it opens (moveShowJobs(), Q433 B), one undo step.

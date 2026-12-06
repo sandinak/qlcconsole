@@ -55,7 +55,7 @@ BoardLogDialog::BoardLogDialog(Doc *doc, quint32 universe, QWidget *parent)
                                  "steps (--): its init, its profile, the motor fader sent to the Grand Master. "
                                  "The last %1 are kept. To report a problem: do the thing on the board, then "
                                  "Copy and paste it into your report. It is also kept on disk, a file for each run "
-                                 "(File ▸ Control Surfaces… ▸ Board Options).").arg(SurfaceBoardLog::kSize), this);
+                                 "(Control ▸ Control Surfaces… ▸ Board Options).").arg(SurfaceBoardLog::kSize), this);
     what->setWordWrap(true);
     lay->addWidget(what);
     m_log = new QPlainTextEdit(this);

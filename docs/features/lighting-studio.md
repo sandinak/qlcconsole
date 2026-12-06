@@ -2662,7 +2662,7 @@ in front: another app, the screen saver, a locked screen.
 ### Controller test
 
 The controller test lists every input a controller sends, as it arrives,
-whether or not it is patched. It is a page of **File ▸ Control Surfaces…**:
+whether or not it is patched. It is a page of **Control ▸ Control Surfaces…**:
 on the **Boards** tab every game controller has a row after the boards
 (see [Game controllers](control-surfaces.md#game-controllers)); pick it and
 press **Test This Controller**. **Controller Test…**, next to **Use** in

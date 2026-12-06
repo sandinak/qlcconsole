@@ -3842,7 +3842,7 @@ void SurfaceMap_Test::theChipMenuListsEveryBoardAsASubmenu()
     m_stub->m_hasFeedback = false;
 }
 
-/* File ▸ Control Surfaces… ▸ Boards: every board this computer has found, one
+/* Control ▸ Control Surfaces… ▸ Boards: every board this computer has found, one
    row each -- its layout (the default marked), its status in words, Set Up,
    Remove (unplugged only) and Never for This Board. */
 void SurfaceMap_Test::theBoardsTabListsEveryBoardFound()
@@ -4180,7 +4180,7 @@ void SurfaceMap_Test::theNotConnectedWarningOpensItsBoard()
     QCOMPARE(w->boards()->board(w->boards()->currentRow()).device, QStringLiteral("APC40 mkII"));
 }
 
-/* What does what is File ▸ Control Surfaces…'s: its Triggers and Jobs and Board Options
+/* What does what is Control ▸ Control Surfaces…'s: its Triggers and Jobs and Board Options
    tabs hold the rows. Connections ▸ Devices ▸ Control surfaces keeps a line and a button to
    the window and the two device rows (a pad or other device plugged in and not set up). */
 void SurfaceMap_Test::boardSetUpLivesInTheWindowAndConnectionsPointsToIt()
@@ -4209,7 +4209,7 @@ void SurfaceMap_Test::boardSetUpLivesInTheWindowAndConnectionsPointsToIt()
     QVERIFY(QTest::qWaitForWindowExposed(&pointer));
     QLabel *line = pointer.findChild<QLabel *>(QStringLiteral("surfacesPurpose"));
     QVERIFY(line != nullptr && line->isVisible());
-    QVERIFY2(line->text().contains(QString::fromUtf8("File ▸ Control Surfaces…")), qPrintable(line->text()));
+    QVERIFY2(line->text().contains(QString::fromUtf8("Control ▸ Control Surfaces…")), qPrintable(line->text()));
     QPushButton *go = pointer.findChild<QPushButton *>(QStringLiteral("surfacesControlSurfaces"));
     QVERIFY(go != nullptr && go->isVisible());
     QCOMPARE(go->text(), QString::fromUtf8("Control Surfaces…"));
@@ -4296,7 +4296,7 @@ void SurfaceMap_Test::theNewBoardWindowHasThreeAnswers()
                  && d->findChild<QPushButton *>(QStringLiteral("newBoardNever")) != nullptr,
              "a button is missing");
     QCOMPARE(d->findChild<QPushButton *>(QStringLiteral("newBoardNever"))->text(), QStringLiteral("Never for This Board"));
-    // It leads to File ▸ Control Surfaces….
+    // It leads to Control ▸ Control Surfaces….
     QPushButton *all = d->findChild<QPushButton *>(QStringLiteral("newBoardControlSurfaces"));
     QVERIFY(all != nullptr);
     QCOMPARE(all->text(), QString::fromUtf8("Control Surfaces…"));
@@ -4326,7 +4326,7 @@ void SurfaceMap_Test::theNewBoardWindowHasThreeAnswers()
     QTRY_VERIFY(d.isNull());
     QVERIFY(SurfaceAutoPatch::isDeclined(port));
     QVERIFY(ap->boardsIn(SurfaceAutoPatch::BoardPresent).isEmpty());
-    // File ▸ Control Surfaces… still lists it, said in words, and lets it be set up by itself again.
+    // Control ▸ Control Surfaces… still lists it, said in words, and lets it be set up by itself again.
     {
         ControlSurfaceBoards boards(m_doc);
         QCOMPARE(boards.rowCount(), 1);

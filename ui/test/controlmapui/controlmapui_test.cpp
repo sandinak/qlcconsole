@@ -601,7 +601,7 @@ void ControlMapUi_Test::thePanelListsChangesAndRemoves()
 
 void ControlMapUi_Test::theShowControlPageHasTheMap()
 {
-    // The one Control Map editor is File ▸ Control Surfaces… ▸ Control Map; Connections keeps a pointer.
+    // The one Control Map editor is Control ▸ Control Surfaces… ▸ Control Map; Connections keeps a pointer.
     ShowControlSyncPage page(m_doc);
     for (const QStringList &row : page.summary())
         QVERIFY(row.at(0) != QLatin1String("map"));
@@ -2033,7 +2033,7 @@ void ControlMapUi_Test::controlsHereNamesEachTrigger()
                      ControlMap::function(house->id()), ControlMap::Toggle, ControlMap::inList(list) });
     QVERIFY2(listLine->text().contains("Scene: House"), qPrintable(listLine->text()));
     QVERIFY(listLine->isVisibleTo(&view));
-    // A click opens File ▸ Control Surfaces… ▸ Control Map at its row.
+    // A click opens Control ▸ Control Surfaces… ▸ Control Map at its row.
     emit listLine->linkActivated(QString("%1:%2").arg(int(ControlMap::FunctionTarget)).arg(house->id()));
     QCoreApplication::processEvents();
     ControlSurfacesWindow *w = nullptr;
@@ -2533,7 +2533,7 @@ void ControlMapUi_Test::placeShots()
     }
     cm->setSelectedTargets({ ControlMap::cue(cues.at(1)) });
     QCoreApplication::processEvents();
-    // The Triggers by place row is in File ▸ Control Surfaces… ▸ Triggers and Jobs; the Control Map table is in Connections.
+    // The Triggers by place row is in Control ▸ Control Surfaces… ▸ Triggers and Jobs; the Control Map table is in Connections.
     InputOutputManager mgr(nullptr, m_doc);
     for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
     {
@@ -2658,7 +2658,7 @@ void ControlMapUi_Test::eachSetUpLandsOnItsPlace()
         return view->currentItem() != nullptr ? view->currentItem()->text(0) : QString();
     };
 
-    // The Control Map, Emergency Stop… and the encoder bank are File ▸ Control Surfaces…'s tab: Set Up… opens it.
+    // The Control Map, Emergency Stop… and the encoder bank are Control ▸ Control Surfaces…'s tab: Set Up… opens it.
     hub->setUpButton("map")->click();
     ControlSurfacesWindow *mw = nullptr;
     for (QWidget *top : QApplication::topLevelWidgets())
@@ -2708,7 +2708,7 @@ void ControlMapUi_Test::eachSetUpLandsOnItsPlace()
     QVERIFY(view->selectedItems().isEmpty());
 }
 
-/* Grand Master and Controller Setup asked from File ▸ Control Surfaces…:
+/* Grand Master and Controller Setup asked from Control ▸ Control Surfaces…:
    the dialog opens over that window (on its screen; it opened over
    Connections, on the main window's), and that window's Grand Master row
    reads again (it was Connections' hidden copy that did). */
@@ -3105,7 +3105,7 @@ void ControlMapUi_Test::theSurfacesStatusFollowsTheShow()
 
 void ControlMapUi_Test::surfacesOffKeepsTheStop()
 {
-    // The rows are File ▸ Control Surfaces…'s (the whole page here); Connections keeps a pointer.
+    // The rows are Control ▸ Control Surfaces…'s (the whole page here); Connections keeps a pointer.
     ControlSurfacesPanel full(m_doc);
     full.show();
     ControlSurfacesPanel *hub = &full;
@@ -4849,7 +4849,7 @@ void ControlMapUi_Test::phaseAShots()
                   ControlMap::cueList(listId)));
     web->setRunClients(0);
 
-    /* In its real host: File ▸ Control Surfaces… (the line is under a board's map on the Boards
+    /* In its real host: Control ▸ Control Surfaces… (the line is under a board's map on the Boards
        tab). A board must be set up for the map, and so for the line, to show. */
     for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
     {

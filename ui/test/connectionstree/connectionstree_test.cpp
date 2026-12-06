@@ -633,7 +633,7 @@ void ConnectionsTree_Test::aControllerSlotListsItsDevices()
 void ConnectionsTree_Test::testControllerOpensThePictureOnIt()
 {
     /* Right-click a controller under a universe's input: one item, Set Up
-       in Control Surfaces…, opens File ▸ Control Surfaces… on that
+       in Control Surfaces…, opens Control ▸ Control Surfaces… on that
        controller (board Q417 A): its row picked, its test on it. The
        patch stays here; its jobs and test are there. */
     const QString xbox = QStringLiteral("Xbox Wireless Controller (0b13)");
@@ -717,7 +717,7 @@ void ConnectionsTree_Test::testControllerOpensThePictureOnIt()
 void ConnectionsTree_Test::testControllerJobsAreSetFromIt()
 {
     /* Two pads of one model, no address in either name: told apart by
-       their ports. Each is a row of File ▸ Control Surfaces…'s Boards tab
+       their ports. Each is a row of Control ▸ Control Surfaces…'s Boards tab
        with its own jobs (board Q417 A); the second's are set there. */
     const QString pad = QStringLiteral("Wireless Controller");
     IOPluginStub *stub = stubOf(m_doc);
@@ -5034,7 +5034,7 @@ void ConnectionsTree_Test::controllerJobsShots()
         QVERIFY(shot.save(QDir(dir).filePath(file)));
     }
 
-    /* File ▸ Control Surfaces… on the second of the two (its row, its
+    /* Control ▸ Control Surfaces… on the second of the two (its row, its
        jobs), then with its test on. */
     ControlSurfacesWindow *win = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
     QVERIFY(win->boards()->selectController(stub->name(), pad));

@@ -413,7 +413,7 @@ void DeskSetupPanel::refreshJobs()
                                   .arg(tr("Console keys").toHtmlEscaped(),
                                        tr("Blackout, Blind, Sub GO and the like on a board: this computer's, in "
                                           "every show. Give a key its job on the board's map "
-                                          "(File ▸ Control Surfaces… ▸ Boards).").toHtmlEscaped()),
+                                          "(Control ▸ Control Surfaces… ▸ Boards).").toHtmlEscaped()),
                               m_jobsBox);
     head->setObjectName(QStringLiteral("deskConsoleJobsHead"));
     head->setWordWrap(true);

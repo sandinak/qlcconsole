@@ -700,7 +700,7 @@ void CueRunner::refreshHazards()
     const bool anySet = desk != nullptr && (desk->isSet(DeskRecord::HazardHold) || desk->isSet(DeskRecord::HazardArm)
                                             || desk->isSet(DeskRecord::HazardKill));
     m_hazardSetUp->setText(anySet ? tr("Hazard Buttons…") : tr("Set Up Hazard Buttons…"));
-    m_hazardSetUp->setToolTip(tr("This computer's Hazard hold, arm and kill buttons: set them in File ▸ Control Surfaces… ▸ Hazards."));
+    m_hazardSetUp->setToolTip(tr("This computer's Hazard hold, arm and kill buttons: set them in Control ▸ Control Surfaces… ▸ Hazards."));
     QStringList callLines;
     OutputRuleKeeper::CallLook look = OutputRuleKeeper::LookNone;
     if (k != nullptr)
@@ -1098,7 +1098,7 @@ void CueRunner::buildFullLayout()
         title->setToolTip(tr("A Burst hazard fires only while the spotter's Hazard hold is held down, "
                              "pressed after its standby call; a Running one once their Hazard arm has "
                              "armed it, until their Hazard kill. Set the controls with Set Up Hazard "
-                             "Buttons… (File ▸ Control Surfaces… ▸ Hazards)."));
+                             "Buttons… (Control ▸ Control Surfaces… ▸ Hazards)."));
         hh->addWidget(title, 0, Qt::AlignTop);
         QVBoxLayout *hv = new QVBoxLayout();
         hv->setContentsMargins(0, 0, 0, 0);
@@ -2206,7 +2206,18 @@ void CueRunner::updateStates()
                 m_empty->setVisible(empty);
                 m_tree->setVisible(!empty);
             }
-            m_upgrade->setVisible(upgradeAction() != nullptr);
+            /* Upgrade only while there is something to upgrade, as File ▸
+               Upgrade This Show… (ShowConverter::hasUpgradeWork()). */
+            const bool offer = upgradeAction() != nullptr && ShowLevel::isAvailable(upgradeAction());
+            m_upgrade->setVisible(offer);
+            if (QLabel *why = m_empty->findChild<QLabel *>(QStringLiteral("crEmptyText")))
+            {
+                const QString text = offer || upgradeAction() == nullptr
+                    ? tr("This show has no cue list yet. Upgrade turns its chasers into one.")
+                    : tr("This show has no cue list yet. Start one with + Production in the Show Tree.");
+                if (why->text() != text)
+                    why->setText(text);
+            }
         }
     }
     // LIVE / DESIGN, the timecode.

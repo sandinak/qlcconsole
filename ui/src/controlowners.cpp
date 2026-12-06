@@ -1274,10 +1274,10 @@ bool ControlOwners::deskOwner(Doc *doc, quint32 universe, quint32 channel, Owner
         o.index = -1;
         o.target = job;
         o.thing = tr("this computer's %1").arg(name);
-        o.where = tr("File ▸ Control Surfaces…");
+        o.where = tr("Control ▸ Control Surfaces…");
         o.movable = false;
         o.fixedWhy = tr("That is this computer's %1, in every show: a show can't take it. Pick a free control, "
-                        "or give the key No job in File ▸ Control Surfaces…").arg(name);
+                        "or give the key No job in Control ▸ Control Surfaces…").arg(name);
         o.fix = tr("learn the show's trigger on another control");
         *out = o;
         return true;
@@ -1288,10 +1288,10 @@ bool ControlOwners::deskOwner(Doc *doc, quint32 universe, quint32 channel, Owner
     o.kind = Desk;
     o.index = int(role);
     o.thing = tr("this computer's %1").arg(DeskRecord::roleName(role));
-    o.where = tr("File ▸ Control Surfaces…");
+    o.where = tr("Control ▸ Control Surfaces…");
     o.movable = false;
     o.fixedWhy = tr("That is this computer's %1: a show can't take it. Pick a free control, or change "
-                    "this computer's desk in File ▸ Control Surfaces… ▸ Desk Roles.").arg(DeskRecord::roleName(role));
+                    "this computer's desk in Control ▸ Control Surfaces… ▸ Desk Roles.").arg(DeskRecord::roleName(role));
     o.fix = tr("learn the show's trigger on another control");
     *out = o;
     return true;

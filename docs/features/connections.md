@@ -720,7 +720,7 @@ tab is QLC+'s own page, kept for people who know it: nothing is only there. The 
 control surface (its name, universe, profile, and whether it has a feedback
 line): the device and the universe it is patched to. What the board does
 (its layout, its map, what each control does, triggers and jobs, options) is
-set up in **File ▸ Control Surfaces…**: the page on the right says so and
+set up in **Control ▸ Control Surfaces…**: the page on the right says so and
 its **Control Surfaces…** button opens it. A MIDI or USB input patched with no profile is listed as *not set
 up*: click it and choose or confirm its profile on the right. With no board
 the row says so. Every branch of the list has a tooltip saying what it is,
@@ -742,7 +742,7 @@ that has the board's input.
   Universe Here (feedback)**, then the universe. Or right-click the universe
   and choose **Send Feedback To…** and the line. **Remove Feedback** takes it
   off again. Each is one step of **Undo Patch Change**.
-- **From File ▸ Control Surfaces… ▸ Board Options.** **Boards without feedback** lists every patched
+- **From Control ▸ Control Surfaces… ▸ Board Options.** **Boards without feedback** lists every patched
   controller with a profile (FaderPort, APC, PMJ, any surface) that has no
   feedback line, and **Patch Feedback** pairs each one's own output in one
   click. A board with no single match opens Connections on its input instead.
