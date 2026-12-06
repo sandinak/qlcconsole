@@ -1345,7 +1345,8 @@ void ShowTreeView_Test::importingAChaserSelectsTheNewList()
     ShowTreeView view(nullptr, m_doc);
     view.importChaser(chaser->id(), false);
     QCOMPARE(view.currentKind(), ShowTreeView::ListNode);
-    QVERIFY(treeText(view.tree()).contains("    0.0.1 Open"));
+    // An imported chaser step follows on by itself (hold 0): the row says so (↧).
+    QVERIFY(!treeText(view.tree()).filter(QRegularExpression("^    0\\.0\\.1 Open( \\[|$)")).isEmpty());
     QVERIFY(treeText(view.tree()).contains("      Towers"));
 }
 

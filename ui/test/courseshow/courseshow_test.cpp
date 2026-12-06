@@ -4642,6 +4642,13 @@ static bool lessonTwoThreeByMouse(Doc *doc, ShowTreeView *view, const QString &s
     settle(50);
     LESSON_STEP(newCueNamed(view, "Bridge"), "new cue Bridge");
     LESSON_STEP(st->cue(view->currentCueId())->number == "1.0.5", st->cue(view->currentCueId())->number);
+    // A new cue now takes the fades of the one before; this lesson's shipped file
+    // was made before that, with the Bridge at no fade (regenerate with COURSE_BUILD=1).
+    {
+        Cue bridgeCue = *st->cue(view->currentCueId());
+        bridgeCue.fadeIn = bridgeCue.fadeOut = 0;
+        LESSON_STEP(st->setCue(bridgeCue), "Bridge at no fade");
+    }
     LESSON_STEP(setCueMode(view, "Block"), "Mode Block");
     const quint32 bridge = view->currentCueId();
 
