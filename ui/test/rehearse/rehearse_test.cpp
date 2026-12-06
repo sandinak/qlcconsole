@@ -431,7 +431,7 @@ void Rehearse_Test::theReportPerStudent()
     const QString path = QDir(dir.path()).filePath(dlg.suggestedFileName());
     QVERIFY(dlg.saveCsv(path));
     QFile f(path);
-    QVERIFY(f.open(QIODevice::ReadOnly));
+    QVERIFY(f.open(QIODevice::ReadOnly | QIODevice::Text));
     QCOMPARE(QString::fromUtf8(f.readAll()), csv);
     QVERIFY(dlg.findChild<QPushButton *>("rehearseCopy") != nullptr);
     QVERIFY(dlg.findChild<QPushButton *>("rehearseSaveCsv") != nullptr);

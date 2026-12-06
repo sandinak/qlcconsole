@@ -53,7 +53,7 @@ struct ShowMarker
  * @{
  */
 
-class Show final : public Function
+class QLC_ENGINE_EXPORT Show final : public Function
 {
     Q_OBJECT
     Q_DISABLE_COPY(Show)
