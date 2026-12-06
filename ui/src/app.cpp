@@ -2606,16 +2606,22 @@ bool App::offerPreshowFirst()
 {
     /* Not to a start nobody is there for (-p, Open in Operate, the web,
        kiosk), an empty show, or a show that said not to. */
-    if (!s_preshowOffer || m_unattendedOperate || m_doc->isKiosk() || m_preshowOffered || m_doc->mode() != Doc::Design
+    if (!s_preshowOffer || m_preshowGoing || m_unattendedOperate || m_doc->isKiosk() || m_preshowOffered
+        || m_doc->mode() != Doc::Design
         || m_doc->fixtures().isEmpty() || !m_doc->operateSettings()->preshowFirst())
         return false;
     PreshowCheck *page = PreshowCheck::openShared();
     if (page == nullptr)
         return false;
     page->offerOperate([this]() {
-        m_preshowOffered = true;
-        if (m_doc->mode() == Doc::Design)
-            slotModeOperate();
+        if (m_doc->mode() != Doc::Design)
+            return;
+        // Passed only once Operate is reached: a No to the questions after
+        // it stays in Design, and the next switch offers the page again.
+        m_preshowGoing = true;
+        slotModeOperate();
+        m_preshowGoing = false;
+        m_preshowOffered = m_doc->mode() == Doc::Operate;
     });
     return true;
 }

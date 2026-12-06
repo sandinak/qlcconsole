@@ -13,8 +13,9 @@ show with fixtures: read it, fix what it says, then press **Go to
 Operate**. **Stay in Design** closes it and stays in Design; the next
 switch offers it again. Once you have gone on with **Go to Operate**, that
 show goes straight to Operate for the rest of the session. Tick **Don't
-show this before Operate for this show** to stop the offer for good; it is
-saved with the show (Show Review still opens the page). A show opened
+show this before Operate for this show** to stop the offer; it is saved
+with the show the moment you tick it (Show Review still opens the page,
+and unticking the box there brings the offer back). A show opened
 straight into Operate (Open in Operate, `-p`, kiosk) or switched from the
 phone never waits on it.
 
@@ -41,9 +42,9 @@ the lines also follow the footer as things change.
 | **Every universe reaches its node** | The footer's output entries: a universe with fixtures and no output, an output kept offline, a node that stopped answering, a WLED on the wrong universe ([When an output is in trouble](connections.md#when-an-output-is-in-trouble)) | **Open Connections** (or the entry's own fix) |
 | **Local Network allowed** | macOS only, with Art-Net or sACN patched: every network output failing means macOS has most likely refused the app the network ([macOS](system-tuning.md#macos)) | **Settings ▸ Performance…** |
 | **Controllers connected** | Every pad or MIDI surface the show is patched to | **Show in Connections** |
-| **The list Run plays** | The list the Run tab, a board's GO and the pad play, with its cue count | **Change…** (a menu of the show's lists), when there is more than one |
+| **The list Run plays** | The list the Run tab, a board's GO and the pad play, with its cue count (none, an empty list or a deleted one is **Not ready**) | **Change…** (a menu of the show's lists), when there is more than one |
 | **The game pad's job** | A game pad connected, and whether it runs the show or is on **Tools** (where it can't GO) | **Use for Running** |
-| **GO from the phone** | Whether the phone Run page may GO, and whether the show's PIN guards it | **Allow Phone GO** (in Operate, the show's PIN first) |
+| **GO from the phone** | Whether the phone Run page may GO, and whether the show's PIN guards it (on with no PIN is a **Check**: any phone on the network can GO) | **Allow Phone GO** (in Operate, the show's PIN first); **Turn Phone GO Off** |
 | **Show Review** | Its blockers and warnings ([Show Review](show-review.md#the-review-chip-and-the-panel)) | **Open Show Review**, on the first blocker |
 | **The footer's readiness list** | Whatever else the footer lists as not ready ([Readiness footer](other-improvements.md#readiness-footer)) | **Show Details…** |
 | **Mains power** | On battery or plugged in, and how full | Plug it in |

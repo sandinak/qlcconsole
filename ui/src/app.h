@@ -1504,6 +1504,8 @@ private:
     /** Before the House Opens was passed (Go to Operate) for this show this
      *  session: the Operate switch doesn't offer it again (Q441). */
     bool m_preshowOffered = false;
+    /** Go to Operate is going on to Operate: not offered again on the way. */
+    bool m_preshowGoing = false;
     /** The Design -> Operate switch offers Before the House Opens first
      *  (board Q441). True: offered, Operate waits for its Go to Operate. */
     bool offerPreshowFirst();

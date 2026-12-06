@@ -830,7 +830,7 @@ void CueRunner::buildFullLayout()
         ShowSettingsDialog::setPhoneGo(m_doc, window(), on);
         refreshPhoneGo();
     });
-    connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, &CueRunner::refreshPhoneGo);
+    connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, m_phoneGoBtn, [this]() { refreshPhoneGo(); });
     head->addWidget(m_phoneGoBtn);
     refreshPhoneGo();
     /* Edit Live (Q337-Q339): the board's page controls trim the running

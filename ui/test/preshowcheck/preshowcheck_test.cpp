@@ -41,6 +41,7 @@
 #include "showoperate.h"
 #include "controlmap.h"
 #include "padrun.h"
+#include "cuerunner.h"
 #include "showstatus.h"
 #include "showreview.h"
 #include "qlcpalette.h"
@@ -339,8 +340,12 @@ void PreshowCheck_Test::runListPadAndPhoneGo()
     // Phone GO: one click in Design; said, with whether a PIN guards it.
     page.fixButton("phonego")->click();
     QVERIFY(m_doc->operateSettings()->remoteGo());
-    QTRY_COMPARE(page.line("phonego").state, PreshowCheck::Ready);
+    // On with no PIN: any phone can GO -- a check, never green, and one click turns it off.
+    QTRY_COMPARE(page.line("phonego").state, PreshowCheck::Check);
     QVERIFY(page.line("phonego").text.contains("no PIN"));
+    QCOMPARE(page.fixButton("phonego")->text(), QString("Turn Phone GO Off"));
+    page.fixButton("phonego")->click();
+    QVERIFY(!m_doc->operateSettings()->remoteGo());
     // In Operate with a PIN, the PIN first: a wrong one changes nothing.
     m_doc->operateSettings()->setRemoteGo(false);
     QVERIFY(m_doc->operateSettings()->setPin("2468"));
@@ -360,16 +365,33 @@ void PreshowCheck_Test::runListPadAndPhoneGo()
     page.fixButton("phonego")->click();
     QVERIFY(m_doc->operateSettings()->remoteGo());
     QTRY_VERIFY(page.line("phonego").text.contains("show's PIN"));
+    QCOMPARE(page.line("phonego").state, PreshowCheck::Ready);
+
+    // A list with no cues: GO has nothing to play, said.
+    const quint32 empty = st->addCueList(corp, "Empty");
+    m_doc->controlMap()->setRunTabList(empty);
+    page.refresh();
+    if (CueRunner::runTabChaser(m_doc) != nullptr)
+    {
+        QCOMPARE(page.line("runlist").state, PreshowCheck::NotReady);
+        QVERIFY2(page.line("runlist").text.contains("no cues"), qPrintable(page.line("runlist").text));
+    }
+    // The chosen list deleted: gone, said.
+    st->removeCueList(empty);
+    page.refresh();
+    QCOMPARE(page.line("runlist").state, PreshowCheck::NotReady);
+    QVERIFY2(page.line("runlist").text.contains("gone"), qPrintable(page.line("runlist").text));
 }
 
 void PreshowCheck_Test::theOperateOffer()
 {
     PreshowCheck page(m_doc);
     page.show();
-    // Opened by hand: Close only.
+    // Opened by hand: no Go to Operate; the show's choice is there to change.
     QVERIFY(!page.isOfferingOperate());
     QVERIFY(!page.goOperateButton()->isVisible());
-    QVERIFY(!page.dontOfferBox()->isVisible());
+    QVERIFY(page.dontOfferBox()->isVisible());
+    QVERIFY(!page.dontOfferBox()->isChecked());
 
     int went = 0;
     page.offerOperate([&went]() { went++; });
@@ -385,14 +407,25 @@ void PreshowCheck_Test::theOperateOffer()
     QVERIFY(!page.isOfferingOperate());
     QVERIFY(m_doc->operateSettings()->preshowFirst());
 
-    // Ticked: the show stops offering it (saved with it).
+    // Ticked: the show stops offering it (saved with it) -- also when Stay
+    // in Design follows; unticked, it is back.
     page.show();
+    page.offerOperate([&went]() { went++; });
+    page.dontOfferBox()->setChecked(true);
+    QVERIFY(!m_doc->operateSettings()->preshowFirst());
+    QVERIFY(m_doc->isModified());
+    page.reject();
+    QCOMPARE(went, 1);
+    QVERIFY(!m_doc->operateSettings()->preshowFirst());
+    page.show();
+    QVERIFY(page.dontOfferBox()->isChecked());
+    page.dontOfferBox()->setChecked(false);
+    QVERIFY(m_doc->operateSettings()->preshowFirst());
     page.offerOperate([&went]() { went++; });
     page.dontOfferBox()->setChecked(true);
     page.goOperateButton()->click();
     QCOMPARE(went, 2);
     QVERIFY(!m_doc->operateSettings()->preshowFirst());
-    QVERIFY(m_doc->isModified());
 
     // In Operate by another way: the offer goes.
     page.show();

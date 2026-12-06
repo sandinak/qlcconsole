@@ -289,17 +289,22 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
         l.key = QStringLiteral("runlist");
         l.title = tr("The list Run plays");
         ShowTreeController *st = doc->showTree();
-        QList<QPair<QString, quint32>> lists;
-        if (st != nullptr)
-        {
-            const ShowTree::Production *cur = st->production(st->currentProduction());
+        // The Run tab's box's choices, as they are now.
+        auto choices = [](Doc *d) {
+            QList<QPair<QString, quint32>> lists;
+            ShowTreeController *tree = d->showTree();
+            if (tree == nullptr)
+                return lists;
+            const ShowTree::Production *cur = tree->production(tree->currentProduction());
             lists << qMakePair(cur == nullptr ? tr("The main cue list")
                                               : tr("Current production (%1)").arg(cur->name),
                                ShowTree::invalidId());
-            for (const ShowTree::Production &p : st->productions())
-                for (quint32 lid : st->playableLists(p.id))
-                    lists << qMakePair(QStringLiteral("%1 · %2").arg(p.name, st->cueList(lid)->name), lid);
-        }
+            for (const ShowTree::Production &p : tree->productions())
+                for (quint32 lid : tree->playableLists(p.id))
+                    lists << qMakePair(QStringLiteral("%1 · %2").arg(p.name, tree->cueList(lid)->name), lid);
+            return lists;
+        };
+        const QList<QPair<QString, quint32>> lists = choices(doc);
         const Chaser *ch = CueRunner::runTabChaser(doc);
         quint32 lid = ShowTree::invalidId();
         const quint32 pid = ch != nullptr && st != nullptr ? st->productionOfChaser(ch->id(), &lid)
@@ -315,8 +320,16 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
         }
         else if (ch == nullptr)
         {
+            const quint32 chosen = doc->controlMap()->runTabList();
             l.state = NotReady;
-            l.text = tr("The Run tab's list is gone: GO has nothing to play.");
+            l.text = chosen != ShowTree::invalidId() && (st == nullptr || st->cueList(chosen) == nullptr)
+                   ? tr("The Run tab's list is gone: GO has nothing to play.")
+                   : tr("The current production has no main cue list: GO has nothing to play.");
+        }
+        else if (ch->stepsCount() == 0)
+        {
+            l.state = NotReady;
+            l.text = tr("%1 has no cues: GO has nothing to play.").arg(name);
         }
         else
         {
@@ -329,7 +342,9 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
         if (lists.count() > 2 || (ch == nullptr && lists.count() > 1))
         {
             l.fixLabel = tr("Change…");
-            l.fix = [doc, lists](QWidget *parent) {
+            l.fix = [doc, choices](QWidget *parent) {
+                // Read when it opens: the lists may have changed since the line was drawn.
+                const QList<QPair<QString, quint32>> lists = choices(doc);
                 QMenu *menu = new QMenu(parent);
                 menu->setObjectName(QStringLiteral("preshowRunListMenu"));
                 menu->setAttribute(Qt::WA_DeleteOnClose);
@@ -394,11 +409,19 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
         l.key = QStringLiteral("phonego");
         l.title = tr("GO from the phone");
         ShowOperate *op = doc->operateSettings();
-        if (op->remoteGo())
+        if (op->remoteGo() && op->hasPin())
         {
             l.state = Ready;
-            l.text = op->hasPin() ? tr("On: the phone Run page can GO once it is given the show's PIN.")
-                                  : tr("On: any phone that opens the Run page can GO (the show has no PIN).");
+            l.text = tr("On: the phone Run page can GO once it is given the show's PIN.");
+        }
+        else if (op->remoteGo())
+        {
+            // Anyone on the network: worth a look, never green.
+            l.state = Check;
+            l.text = tr("On, and the show has no PIN: any phone that opens the Run page can GO. Set a PIN in "
+                        "File ▸ Show Settings (Design), or turn phone GO off.");
+            l.fixLabel = tr("Turn Phone GO Off");
+            l.fix = [doc](QWidget *parent) { ShowSettingsDialog::setPhoneGo(doc, parent, false); };
         }
         else
         {
@@ -716,16 +739,24 @@ PreshowCheck::PreshowCheck(Doc *doc, QWidget *parent)
     m_operateBar->setObjectName(QStringLiteral("preshowOperateBar"));
     QHBoxLayout *ob = new QHBoxLayout(m_operateBar);
     ob->setContentsMargins(0, 0, 0, 0);
-    m_dontOffer = new QCheckBox(tr("Don't show this before Operate for this show"), m_operateBar);
-    m_dontOffer->setObjectName(QStringLiteral("preshowDontOffer"));
-    m_dontOffer->setToolTip(tr("Saved with the show. Show Review ▸ Before the House Opens… still opens it."));
-    ob->addWidget(m_dontOffer);
     m_goOperate = new QPushButton(tr("Go to Operate"), m_operateBar);
     m_goOperate->setObjectName(QStringLiteral("preshowGoOperate"));
     m_goOperate->setToolTip(tr("Run the show: switch to Operate now (nothing plays until GO). Close stays in Design."));
     connect(m_goOperate, &QPushButton::clicked, this, &PreshowCheck::goOperate);
     ob->addWidget(m_goOperate);
     m_operateBar->hide();
+    /* The show's choice, saved the moment it is ticked (whether Operate
+       follows or not), and unticked here again to have it back. */
+    m_dontOffer = new QCheckBox(tr("Don't show this before Operate for this show"), this);
+    m_dontOffer->setObjectName(QStringLiteral("preshowDontOffer"));
+    m_dontOffer->setToolTip(tr("Saved with the show. Show Review ▸ Before the House Opens… still opens it; "
+                               "untick this here to have it offered again."));
+    m_dontOffer->setChecked(m_doc != nullptr && !m_doc->operateSettings()->preshowFirst());
+    connect(m_dontOffer, &QCheckBox::toggled, this, [this](bool on) {
+        if (m_doc != nullptr)
+            m_doc->operateSettings()->setPreshowFirst(!on);
+    });
+    bottom->addWidget(m_dontOffer);
     bottom->addWidget(m_operateBar);
     QDialogButtonBox *box = new QDialogButtonBox(QDialogButtonBox::Close, this);
     m_close = box->button(QDialogButtonBox::Close);
@@ -750,6 +781,13 @@ PreshowCheck::PreshowCheck(Doc *doc, QWidget *parent)
         });
         // The lines Q441 added follow what they read.
         connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, m_later, qOverload<>(&QTimer::start));
+        connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, [this]() {
+            const QSignalBlocker block(m_dontOffer);
+            m_dontOffer->setChecked(!m_doc->operateSettings()->preshowFirst());
+        });
+        connect(m_doc->showTree(), &ShowTreeController::changed, m_later, qOverload<>(&QTimer::start));
+        connect(m_doc->showTree(), &ShowTreeController::currentProductionChanged,
+                m_later, qOverload<>(&QTimer::start));
         connect(m_doc->controlMap(), &ControlMap::runTabListChanged, m_later, qOverload<>(&QTimer::start));
         connect(m_doc->programmer()->padRun(), &PadRun::enabledChanged, m_later, qOverload<>(&QTimer::start));
         connect(m_doc->programmer(), &ProgrammerController::focusControllerChanged,
@@ -878,7 +916,10 @@ void PreshowCheck::offerOperate(const std::function<void()> &goOperate)
     m_goOperateFn = goOperate;
     const bool on = bool(goOperate);
     m_operateBar->setVisible(on);
-    m_dontOffer->setChecked(false);
+    {
+        const QSignalBlocker block(m_dontOffer);
+        m_dontOffer->setChecked(m_doc != nullptr && !m_doc->operateSettings()->preshowFirst());
+    }
     m_goOperate->setDefault(on);
     m_goOperate->setAutoDefault(on);
     if (m_close != nullptr)
@@ -894,8 +935,6 @@ void PreshowCheck::offerOperate(const std::function<void()> &goOperate)
 void PreshowCheck::goOperate()
 {
     const std::function<void()> go = m_goOperateFn;
-    if (m_dontOffer->isChecked() && m_doc != nullptr)
-        m_doc->operateSettings()->setPreshowFirst(false);
     offerOperate(nullptr);
     close();
     if (go)
