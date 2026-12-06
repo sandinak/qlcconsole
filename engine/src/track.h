@@ -176,6 +176,34 @@ private:
     bool m_armed = false;
 
     /*********************************************************************
+     * Play mode (a video / audio track's: board Q444 B)
+     *********************************************************************/
+public:
+    /** Where a video track's picture goes, whatever the app's Design /
+     *  Operate (docs/features/shows.md, "Track modes"):
+     *  Build   -- only the Shows tab's Viewer: never the audience window,
+     *             never the focus (building the show: map song and moves);
+     *  Train   -- as Build for now; the cue calls and scoring of Rehearse
+     *             (board Q445 A) hook in where isTrain() is read;
+     *  Operate -- the clip's audience screen, as set on the clip.
+     *  Audio plays as it always has in every mode. A new track is Build; a
+     *  track of a show saved before the modes existed loads as Operate. */
+    enum PlayMode { PlayBuild = 0, PlayTrain = 1, PlayOperate = 2 };
+    void setPlayMode(PlayMode mode);
+    PlayMode playMode() const { return m_playMode; }
+    /** The picture goes to the audience screen */
+    bool playsToScreen() const { return m_playMode == PlayOperate; }
+    /** Train: the Rehearse hook (Q445 A); today it plays as Build */
+    bool isTrain() const { return m_playMode == PlayTrain; }
+    static QString playModeName(PlayMode mode);
+
+signals:
+    void playModeChanged();
+
+private:
+    PlayMode m_playMode = PlayBuild;
+
+    /*********************************************************************
      * Hold-last (keep the last look across gaps)
      *********************************************************************/
 public:

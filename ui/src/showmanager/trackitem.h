@@ -97,6 +97,25 @@ public:
     void toggleSolo();
     void toggleLock();
 
+    /** The track holds a video or audio clip: its header shows the play
+     *  mode picker (Build / Train / Operate, board Q444 B) */
+    void setHasMedia(bool has);
+    bool hasMedia() const { return m_hasMedia; }
+    /** The picker's place on the header */
+    QRectF playModeRegion() const { return m_modeRegion; }
+    /** Set the track's play mode, as the picker does: saved with the show,
+     *  and a clip playing now goes where the mode says */
+    void setPlayMode(Track::PlayMode mode);
+    /** The picker's menu: Build, Train, Operate (checkable, one checked) */
+    void fillPlayModeMenu(QMenu *menu);
+    /** What a mode does, in a line (the picker's tooltips) */
+    static QString playModeTip(Track::PlayMode mode);
+    /** Its short label on the header */
+    static QString playModeLabel(Track::PlayMode mode);
+
+protected:
+    void hoverMoveEvent(QGraphicsSceneHoverEvent *event) override;
+
 protected slots:
     void slotTrackChanged(quint32 id);
     void slotMoveUpClicked();
@@ -139,6 +158,8 @@ private:
     /** Draggable intensity-submaster bar region + drag state. */
     QRectF *m_intensityRegion;
     bool m_intensityDrag;
+    bool m_hasMedia = false;
+    QRectF m_modeRegion;
 
 public:
     ~TrackItem() override;

@@ -283,4 +283,50 @@ void Track_Test::garbageAttrsAreSafe()
     QVERIFY(qAbs(t.intensity() - 1.0) < 0.001);   // unparsable -> stays default 1.0
 }
 
+void Track_Test::playModeDefaultsAndRoundTrip()
+{
+    // A new track (a new video track): Build.
+    Track fresh(Function::invalidId());
+    QCOMPARE(fresh.playMode(), Track::PlayBuild);
+    QVERIFY(!fresh.playsToScreen());
+
+    // A track saved before the modes existed: Operate, as it played.
+    {
+        const char *xml = "<Track ID=\"4\" Name=\"Old\" isMute=\"0\"></Track>";
+        QBuffer buffer;
+        buffer.setData(xml, int(strlen(xml)));
+        buffer.open(QIODevice::ReadOnly | QIODevice::Text);
+        QXmlStreamReader r(&buffer);
+        r.readNextStartElement();
+        Track t(Function::invalidId());
+        QVERIFY(t.loadXML(r));
+        QCOMPARE(t.playMode(), Track::PlayOperate);
+        QVERIFY(t.playsToScreen());
+    }
+
+    for (Track::PlayMode mode : { Track::PlayBuild, Track::PlayTrain, Track::PlayOperate })
+    {
+        Track t(Function::invalidId());
+        t.setId(5);
+        t.setName(QStringLiteral("Picture"));
+        QSignalSpy spy(&t, SIGNAL(playModeChanged()));
+        t.setPlayMode(mode);
+        QCOMPARE(spy.count(), mode == Track::PlayBuild ? 0 : 1);
+        QBuffer buffer;
+        buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+        QXmlStreamWriter w(&buffer);
+        QVERIFY(t.saveXML(&w));
+        w.setDevice(NULL);
+        buffer.close();
+        QVERIFY(buffer.data().contains(QByteArray("PlayMode=\"") + Track::playModeName(mode).toUtf8() + "\""));
+        buffer.open(QIODevice::ReadOnly | QIODevice::Text);
+        QXmlStreamReader r(&buffer);
+        r.readNextStartElement();
+        Track back(Function::invalidId());
+        QVERIFY(back.loadXML(r));
+        QCOMPARE(back.playMode(), mode);
+        QCOMPARE(back.isTrain(), mode == Track::PlayTrain);
+    }
+}
+
 QTEST_APPLESS_MAIN(Track_Test)

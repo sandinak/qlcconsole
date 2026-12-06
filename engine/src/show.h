@@ -172,6 +172,11 @@ public:
     /** Get a list of available tracks */
     QList <Track*> tracks() const;
 
+    /** The tracks holding a video clip whose play mode keeps it off the
+     *  audience screen (Build, Train: board Q444 B), in track order. Show
+     *  Review (FILE-08) and the switch to Operate name them. */
+    QList<Track *> videoTracksOffScreen() const;
+
     /** Set a track's intensity submaster (0..1) and, if the show is running,
      *  apply it live to that track's output. Persists on the Track, and the
      *  track's attribute follows it: Track::intensity() is the one value

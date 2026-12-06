@@ -18,6 +18,7 @@
 */
 
 #include <QApplication>
+#include <QStyleOptionGraphicsItem>
 #include <QPainter>
 #include <QMenu>
 #include <qmath.h>
@@ -56,6 +57,39 @@ VideoItem::VideoItem(Video *vid, ShowFunction *func)
         m_fullscreenAction->setChecked(true);
     connect(m_fullscreenAction, SIGNAL(toggled(bool)),
             this, SLOT(slotFullscreenToggled(bool)));
+
+    // Thumbnails along the clip, as a video editor's timeline has them.
+    connect(FilmstripService::instance(), &FilmstripService::ready,
+            this, &VideoItem::slotFilmstripReady);
+    connect(m_video, &Video::sourceChanged, this, [this]() { requestFilmstrip(); });
+    requestFilmstrip();
+}
+
+void VideoItem::requestFilmstrip()
+{
+    m_stripSource = m_video->sourceUrl();
+    m_strip = FilmstripService::instance()->request(m_stripSource);
+    update();
+}
+
+QRectF VideoItem::nameRect() const
+{
+    if (nameSingleLine())
+        return QRectF(4, 1, qMax(0, m_width - 28), 22);
+    return ShowItem::nameRect();
+}
+
+bool VideoItem::nameSingleLine() const
+{
+    return m_strip && !m_strip->isEmpty();
+}
+
+void VideoItem::slotFilmstripReady(const QString &source)
+{
+    if (source != m_stripSource)
+        return;
+    m_strip = FilmstripService::instance()->lookup(source);
+    update();
 }
 
 void VideoItem::calculateWidth()
@@ -79,6 +113,17 @@ void VideoItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
     quint32 videoDuration = m_video->totalDuration();
 
     ShowItem::paint(painter, option, widget);
+
+    if (m_strip && !m_strip->isEmpty())
+    {
+        /* The thumbnails inside the frame; the file's time 0 at the
+           clip's left edge, starting over where a looped clip does */
+        const double msPerPx = 20.0 * double(m_timeScale);
+        const QRectF inner(1, 1, qMax(0, m_width - 2), TRACK_HEIGHT - 5);
+        m_strip->paint(painter, inner, msPerPx, option->exposedRect.intersected(inner));
+        // The name stays readable over the pictures.
+        painter->fillRect(QRectF(inner.left(), inner.top(), inner.width(), 22), QColor(0, 0, 0, 110));
+    }
 
     if (videoDuration > 0)
     {
