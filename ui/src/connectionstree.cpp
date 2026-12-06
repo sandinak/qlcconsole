@@ -6042,7 +6042,7 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
                     out = tr("%1 · %2").arg(displayPluginName(op->pluginName()),
                         pp.contains(QStringLiteral("outputIP"))
                             ? pp.value(QStringLiteral("outputIP")).toString()
-                            : broadcastText(op->outputName()));
+                            : broadcastText(op->outputName(), op->pendingNetwork()));
                 unis << (pp.contains(QStringLiteral("outputUni"))
                          ? portAddressText(pp.value(QStringLiteral("outputUni")).toUInt()) : QString());
                 modes << pp.value(QStringLiteral("transmitMode"), QStringLiteral("Standard")).toString();
