@@ -1476,6 +1476,35 @@ public:
     }
 };
 
+/* A wrapped label in a form row that is as tall as its text needs at the width
+   it has been given. The form lays the row out from the width it asked the
+   label about, which can differ from the one it then gets (Windows' wider
+   fonts: 205 px for text that needs 221), so the last line was clipped. */
+class WrapFitter final : public QObject
+{
+public:
+    explicit WrapFitter(QLabel *label) : QObject(label), m_label(label)
+    {
+        label->installEventFilter(this);
+    }
+    bool eventFilter(QObject *watched, QEvent *e) override
+    {
+        if (watched == m_label && (e->type() == QEvent::Resize || e->type() == QEvent::Show
+                                   || e->type() == QEvent::LayoutRequest))
+            fit();
+        return false;
+    }
+    void fit()
+    {
+        const int w = m_label->width();
+        if (w > 0 && m_label->wordWrap() && m_label->heightForWidth(w) != m_label->minimumHeight())
+            m_label->setMinimumHeight(m_label->heightForWidth(w));
+    }
+
+private:
+    QLabel *m_label;
+};
+
 /* A form row's label is its own widget: it wears its field's tip, so the
    words answer on hover as well as the box. */
 class TipFollower final : public QObject
@@ -2958,6 +2987,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_cueTracked->setTextFormat(Qt::RichText);
         m_cueTracked->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);   // wraps; never widens the page
         m_cueTracked->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        new WrapFitter(m_cueTracked);
         f->addRow(tr("Tracked in"), m_cueTracked);
         m_cueNext = new QLabel(inner);
         m_cueNext->setWordWrap(true);
