@@ -94,8 +94,20 @@ VideoViewer::VideoViewer(QWidget *parent)
     m_seekGuard->setInterval(SeekGuardMs);
     connect(m_seekGuard, &QTimer::timeout, this, [this]()
     {
-        if (!m_held && m_followed.isNull() && m_seekTo >= 0 && m_player != nullptr && m_loaded)
-            startCreeping();
+        if (m_held || !m_followed.isNull() || m_seekTo < 0 || m_player == nullptr || !m_loaded)
+            return;
+        /* A seek that was lost (Windows' backend drops one sent while it is
+           still preparing, and stays on the first picture) is sent again; a
+           creep can only cover a short way, so a far one has no other way. */
+        if (m_seekRetries < 3 && (m_ownPos < 0 || m_seekTo - m_ownPos > CreepMaxMs || m_ownPos - m_seekTo > CreepToleranceMs))
+        {
+            ++m_seekRetries;
+            stopCreeping();
+            m_player->setPosition(m_seekTo);
+            m_seekGuard->start();
+            return;
+        }
+        startCreeping();
     });
 }
 
@@ -253,6 +265,7 @@ void VideoViewer::slotIssueSeek()
     else
     {
         stopCreeping();
+        m_seekRetries = 0;
         m_player->setPosition(at);
         m_seekGuard->start();
     }

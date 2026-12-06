@@ -169,6 +169,7 @@ private:
     bool m_loaded = false;
     QTimer *m_seekTimer = nullptr;
     qint64 m_target = -1;       //!< the time asked for
+    int m_seekRetries = 0;      // a seek sent again because no picture came
     qint64 m_lastSeek = -1;     //!< the time last asked of the player
     qint64 m_seekTo = -1;       //!< ... in the source (clamped to its end)
     bool m_creeping = false;    //!< playing on from a short seek
