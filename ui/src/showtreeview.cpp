@@ -3201,6 +3201,12 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     connect(m_doc, &Doc::fixtureRemoved, fixtureTimer, kickTimer);
     connect(m_doc, &Doc::fixtureChanged, fixtureTimer, kickTimer);
     connect(m_doc, &Doc::loaded, this, &ShowTreeView::reload);
+    // Another show: a setting moving in the last one is not this one's.
+    connect(m_doc, &Doc::cleared, this, [this]() {
+        m_holdEffectRows = false;
+        m_heldTreeChange = false;
+        m_effectEverywhere.clear();
+    });
     // Auto fixtures shown as their closest look, or not: the Library's and
     // the layers' icons.
     connect(m_doc, &Doc::stageLooksChanged, this, &ShowTreeView::reload);
@@ -6623,12 +6629,23 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
                 // for this cue when the change is this cue's only.
                 slider->setBegin([this, cueId, layerId, target, key, fxId]() {
                     const Target t = layerId == invalidId() ? target : Target();
+                    const bool wasHeld = m_holdEffectRows;
                     m_holdEffectRows = true;
                     bool forked = false;
                     const quint32 pid = EffectRows::paletteToChange(m_doc, cueId, layerId, t, key,
                                                                     effectScope(fxId), &forked);
-                    if (!forked)
-                        m_holdEffectRows = m_heldTreeChange;   // nothing made: nothing to hold
+                    if (!forked || m_doc->palette(pid) == nullptr)
+                    {
+                        // Nothing made (or nothing to play on): nothing to
+                        // hold -- a change that came meanwhile is shown,
+                        // once this call is done with the page.
+                        m_holdEffectRows = wasHeld;
+                        if (!wasHeld && m_heldTreeChange)
+                        {
+                            m_heldTreeChange = false;
+                            QTimer::singleShot(0, this, &ShowTreeView::slotTreeChanged);
+                        }
+                    }
                     return pid;
                 }, this);
                 live = slider;
@@ -6725,6 +6742,15 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
         const QLCPalette *src = m_doc->palette(r.palettes.value(0, QLCPalette::invalidId()));
         if (src == nullptr)
             return nullptr;
+        if (!EffectRows::canFoldBack(m_doc, cueId, layerId, layerId == invalidId() ? target : Target(), key))
+        {
+            // Carried in from the cue that sets it: folded back there.
+            QLabel *from = new QLabel(tr("%1 · fold it back in the cue that sets it").arg(r.text), m_rowsHost);
+            from->setObjectName(QStringLiteral("stEffectFoldBack:%1").arg(key));
+            from->setWordWrap(true);
+            from->setToolTip(r.tip);
+            return from;
+        }
         QLabel *fold = new QLabel(QStringLiteral("%1 · <a href=\"fold\">%2</a>")
                                   .arg(r.text.toHtmlEscaped(), tr("Fold back into “%1”").arg(src->name()).toHtmlEscaped()),
                                   m_rowsHost);
@@ -8559,8 +8585,26 @@ void ShowTreeView::slotDelete()
     }
 }
 
+void ShowTreeView::commitEffectSliders()
+{
+    // A setting still settling (a key, the wheel) or held: kept first, so
+    // an undo takes back that change, not the one before it.
+    if (m_rowsHost == nullptr)
+        return;
+    for (EffectParamSlider *s : m_rowsHost->findChildren<EffectParamSlider *>())
+    {
+        if (!s->previewing())
+            continue;
+        if (s->isSliderDown())
+            s->setSliderDown(false);    // its let go commits
+        else
+            s->commitNow();
+    }
+}
+
 void ShowTreeView::slotUndo()
 {
+    commitEffectSliders();
     // The tree's steps and the palette steps are one history (P-D14).
     m_st->undoShared();
     updateButtons();
@@ -8568,6 +8612,7 @@ void ShowTreeView::slotUndo()
 
 void ShowTreeView::slotRedo()
 {
+    commitEffectSliders();
     m_st->redoShared();
     updateButtons();
 }

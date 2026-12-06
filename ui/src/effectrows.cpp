@@ -713,6 +713,18 @@ QList<quint32> EffectRows::forksOf(Doc *doc, quint32 paletteId)
     return out;
 }
 
+bool EffectRows::canFoldBack(Doc *doc, quint32 cueId, quint32 layerId, const Target &target, const QString &key)
+{
+    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    if (st == nullptr || !isEffectKey(key))
+        return false;
+    const Here h = resolveHere(st, cueId, layerId, target, key);
+    if (!h.ok || !(h.value.origin == Origin::Own
+                   || (h.value.origin == Origin::CueLook && h.value.fromCue == cueId)))
+        return false;
+    return forkSource(doc, effectPalette(doc, h.value.look)) != QLCPalette::invalidId();
+}
+
 bool EffectRows::foldBack(Doc *doc, quint32 cueId, quint32 layerId, const Target &target, const QString &key)
 {
     ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
@@ -779,7 +791,14 @@ bool EffectRows::setFrontBehind(Doc *doc, quint32 cueId, quint32 layerId, const 
     bool changed = false;
     const quint64 treeStamp = st->undoStamp();
     const quint64 paletteStamp = doc->paletteOps() == nullptr ? 0 : doc->paletteOps()->undoStamp();
-    if (!sw.isEmpty() && p->effectParamValues().value(sw, 0.0) < 0.5)
+    // This cue's own one-off, set here: switched in place, on the colour's
+    // own step (one undo takes both back).
+    const bool here = h.value.origin == Origin::Own
+                      || (h.value.origin == Origin::CueLook && h.value.fromCue == cueId);
+    QString switchHere;
+    if (!sw.isEmpty() && p->effectParamValues().value(sw, 0.0) < 0.5 && st->isInlinePalette(p->id()) && here)
+        switchHere = sw;
+    else if (!sw.isEmpty() && p->effectParamValues().value(sw, 0.0) < 0.5)
     {
         // This cue's own, whatever the page's scope: only this cue gets the
         // colour, so the palette's other cues keep their Fire.
@@ -813,6 +832,27 @@ bool EffectRows::setFrontBehind(Doc *doc, quint32 cueId, quint32 layerId, const 
 
     const QVariantList value = { QLCPalette::colorToString(colour, QColor(Qt::black)) };
     st->beginBatch(slot == 0 ? tr("Front colour of the effect") : tr("Behind colour of the effect"));
+    const quint32 switchPid = p->id();
+    const bool switchHad = p->effectParamValues().contains(switchHere);
+    const double switchWas = p->effectParamValues().value(switchHere);
+    auto putSwitch = [doc, switchPid, switchHere, switchHad, switchWas](bool on) {
+        QLCPalette *pp = doc->palette(switchPid);
+        if (pp == nullptr || switchHere.isEmpty())
+            return;
+        if (on)
+            pp->setEffectParamValue(switchHere, 1.0);
+        else if (switchHad)
+            pp->setEffectParamValue(switchHere, switchWas);
+        else
+            pp->removeEffectParamValue(switchHere);
+        if (doc->effectScriptRunner() != nullptr)
+            doc->effectScriptRunner()->updateEffectParams(switchPid);
+    };
+    if (!switchHere.isEmpty())
+    {
+        putSwitch(true);
+        st->noteChangeOutsideTree();
+    }
     quint32 pid = st->findPalette(QLCPalette::Color, value, h.list->id);
     if (pid == QLCPalette::invalidId())
     {
@@ -835,10 +875,21 @@ bool EffectRows::setFrontBehind(Doc *doc, quint32 cueId, quint32 layerId, const 
         ok = setLookHere(st, cueId, layerId, h, nl);
     }
     st->endBatch(ok);
+    if (!switchHere.isEmpty())
+    {
+        if (ok)
+            st->attachToLastStep([putSwitch, doc](bool undone) {
+                putSwitch(!undone);
+                doc->setModified();
+            }, true);
+        else
+            putSwitch(false);
+        changed = ok;
+    }
     // Switched by a fork (a tree step) and coloured: one undo step. (An
     // Everywhere switch is the palette's own step, before it.)
     const quint64 nowPalette = doc->paletteOps() == nullptr ? 0 : doc->paletteOps()->undoStamp();
-    if (ok && changed && nowPalette == paletteStamp)
+    if (ok && changed && switchHere.isEmpty() && nowPalette == paletteStamp)
         st->groupStepsSince(treeStamp, slot == 0 ? tr("Front colour of the effect")
                                                  : tr("Behind colour of the effect"));
     return ok || changed;

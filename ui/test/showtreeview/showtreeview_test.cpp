@@ -13119,6 +13119,74 @@ void ShowTreeView_Test::aFireSpreadShowsItsColoursAndWhereItStarts()
     QVERIFY(st->cue(c1)->layer(l1)->look(key)->own.isEmpty());
 }
 
+/* Review fixes (F8): an undo pressed while a slider's move still settles
+   takes that move back (it is not re-applied after); a fork carried into a
+   later cue offers no fold back there (only where it is set); a colour
+   picked on Fire for the cue's own one-off is one step with its switch. */
+void ShowTreeView_Test::anEffectRowEditUndoesAsOneStep()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    QLCPalette *fx = scriptEffect(m_doc, "Phaser", "pantilt-phaser.js");
+    fx->setEffectParamValue("panRate", 1.0);
+    const quint32 fxId = fx->id();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { fxId }));
+    const QString key = st->keyForPalette(fxId);
+
+    // A key press (no drag): a copy plays the move; Undo before it settles.
+    QVERIFY(view.selectNode(l1, c1));
+    QPointer<EffectParamSlider> slider = view.findChild<EffectParamSlider *>(QString("stLive:%1/panRate").arg(key));
+    QVERIFY(slider != nullptr);
+    slider->setValue(slider->positionOf(3.0));
+    QVERIFY(slider->previewing());
+    QVERIFY(st->cue(c1)->layer(l1)->look(key)->palettes.value(0) != fxId);
+    view.slotUndo();
+    QTest::qWait(700);                      // past the settle
+    QCoreApplication::processEvents();
+    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
+    QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 1.0);
+    QVERIFY2(st->canRedoShared(), "the undone move was made again");
+
+    // Forked in cue 1, carried into cue 2: fold back only in cue 1.
+    QVERIFY(view.setEffectParam(c1, l1, key, "panRate", 2.0));
+    QVERIFY(EffectRows::canFoldBack(m_doc, c1, l1, Target(), key));
+    QVERIFY(!EffectRows::canFoldBack(m_doc, c2, invalidId(), t, key));
+    QVERIFY(!EffectRows::foldBack(m_doc, c2, invalidId(), t, key));
+
+    // Fire Spread, already this cue's own one-off (a setting changed here):
+    // a Front colour picked on Fire is one undo step with its switch.
+    FixtureGroup *lanterns = group("Lanterns", 2, 2);
+    QLCPalette *fire = scriptEffect(m_doc, "Fire Spread", "fire-spread.js");
+    const quint32 fireId = fire->id();
+    Target lt;
+    lt.groups << lanterns->id();
+    const quint32 l3 = st->addLayer(c1, lt);
+    QVERIFY(view.dropPalettes(c1, l3, { fireId }));
+    const QString fkey = st->keyForPalette(fireId);
+    QVERIFY(view.setEffectParam(c1, l3, fkey, "flare", 0.7));
+    const quint32 own = st->cue(c1)->layer(l3)->look(fkey)->palettes.value(0);
+    QVERIFY(own != fireId && st->isInlinePalette(own));
+    QCOMPARE(m_doc->palette(own)->effectParamValues().value("colours", 0.0), 0.0);
+    QVERIFY(EffectRows::setFrontBehind(m_doc, c1, l3, Target(), fkey, 0, QColor("#8000ff")));
+    QCOMPARE(m_doc->palette(own)->effectParamValues().value("colours"), 1.0);
+    QCOMPARE(st->cue(c1)->layer(l3)->look(fkey)->own.count(), 1);
+    QVERIFY(st->undoShared());
+    QCOMPARE(st->cue(c1)->layer(l3)->look(fkey)->palettes.value(0), own);
+    QVERIFY(st->cue(c1)->layer(l3)->look(fkey)->own.isEmpty());
+    QCOMPARE(m_doc->palette(own)->effectParamValues().value("colours", 0.0), 0.0);
+    QVERIFY(st->redoShared());
+    QCOMPARE(m_doc->palette(own)->effectParamValues().value("colours"), 1.0);
+    QCOMPARE(st->cue(c1)->layer(l3)->look(fkey)->own.count(), 1);
+}
+
 /* With QLC_SHOT_DIR: Fire Spread's layer page (scope, live sliders,
    Front / Behind, Starts from) at three sizes. */
 void ShowTreeView_Test::effectRowLiveShots()

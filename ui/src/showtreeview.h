@@ -1147,6 +1147,8 @@ private:
     /** Where a change to effect palette @a paletteId on the layer page goes
      *  (the page's This cue / Everywhere; a one-off: this cue). */
     EffectRows::Scope effectScope(quint32 paletteId) const;
+    /** Keep what a live effect slider is still playing (before an undo). */
+    void commitEffectSliders();
     /** An effect setting's ⋯: values across its range, a typed value, back
      *  to its default. */
     void effectParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,

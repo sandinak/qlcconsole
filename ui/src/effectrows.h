@@ -138,6 +138,10 @@ public:
      *  again. One undo step. False: not a fork, or nothing to do. */
     static bool foldBack(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                          const QString &key);
+    /** Whether foldBack() can act here: a fork set in this cue (not one
+     *  only carried in from the cue that sets it). */
+    static bool canFoldBack(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
+                            const QString &key);
 
     /** Set the effect's Front (@p slot 0) or Behind (1) colour here to
      *  @p colour: the effect's own Colour looks (the layer's taken over

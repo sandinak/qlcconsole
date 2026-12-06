@@ -2061,8 +2061,8 @@ bool LookEditor::pickEffectColour(int slot, const QColor &colour)
         }
         if (!pick.isValid() || !m_colourSetter(slot, pick))
             return false;
-        switchToFrontAndBehind();
         refreshColourSwatches();
+        switchToFrontAndBehind();
         return true;
     }
     const QList<quint32> have = effectColourLooks();
@@ -2123,8 +2123,8 @@ bool LookEditor::pickEffectColour(int slot, const QColor &colour)
     if (!ok)
         return false;
     m_doc->notifyFunctionChanged(sid);
-    switchToFrontAndBehind();
     refreshColourSwatches();
+    switchToFrontAndBehind();
     return true;
 }
 

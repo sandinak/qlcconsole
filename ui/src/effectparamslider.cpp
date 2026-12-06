@@ -58,6 +58,12 @@ EffectParamSlider::EffectParamSlider(Doc *doc, quint32 paletteId, const EffectSc
     // A drag after a key or a click on the groove: never committed under it.
     connect(this, &QSlider::sliderPressed, m_settle, &QTimer::stop);
     connect(this, &QSlider::sliderReleased, this, &EffectParamSlider::commitNow);
+    // The show closed under it: what moved was the last show's, kept by no one.
+    if (doc != nullptr)
+        connect(doc, &Doc::cleared, this, [this]() {
+            m_settle->stop();
+            m_previewing = false;
+        });
 }
 
 void EffectParamSlider::setBegin(const std::function<quint32()> &begin, QObject *context)
