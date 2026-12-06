@@ -2081,8 +2081,10 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         f->addRow(m_listTitle);
         m_listMode = new QComboBox(m_listPage);
         m_listMode->setObjectName("stListMode");
-        m_listMode->addItem(tr("Non-tracking: each cue plays on its own"));
-        m_listMode->addItem(tr("Tracking: a cue carries on what it doesn't change"));
+        m_listMode->addItem(tr("Non-tracking"));
+        m_listMode->addItem(tr("Tracking"));
+        m_listMode->setItemData(0, tr("Non-tracking: each cue plays on its own"), Qt::ToolTipRole);
+        m_listMode->setItemData(1, tr("Tracking: a cue carries on what it doesn't change"), Qt::ToolTipRole);
         f->addRow(tr("Mode"), m_listMode);
         m_listBase = new QComboBox(m_listPage);
         m_listBase->setObjectName("stListBase");
