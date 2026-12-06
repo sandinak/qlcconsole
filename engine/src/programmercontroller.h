@@ -51,6 +51,7 @@ class FocusSession;
 class FocusCalls;
 class FocusCallCue;
 class RefineSession;
+class BoardCueEdit;
 class PadRun;
 class ControllerJobs;
 class VenueCorrections;
@@ -266,6 +267,10 @@ public:
     int padRumbles() const { return m_padRumbles; }
     /** Refine: the controller on a Show Tree cue's own values. Never null. */
     RefineSession *refineSession() const { return m_refineSession; }
+    /** A board's encoders on the Show Tree's open layer, kept by its
+     *  Record into Cue / Update Cue (docs/features/control-surfaces.md).
+     *  Its own pending work, apart from the pad's Refine. Never null. */
+    BoardCueEdit *boardCueEdit() const { return m_boardCueEdit; }
     /** The pad's Run role (0.4): GO, Back, Sub GO, Stop and the list from
      *  the controller, through ShowControl::run() with RoutePad, while no
      *  tool has the pad. Never null. */
@@ -1056,6 +1061,7 @@ private:
     bool m_padLost = false;
     VenueCorrections *m_venues = nullptr;
     RefineSession *m_refineSession = nullptr;
+    BoardCueEdit *m_boardCueEdit = nullptr;
     PadRun *m_padRun = nullptr;
     ControllerJobs *m_controllerJobs = nullptr;
     /** See controllerKeepAlive(). */

@@ -276,7 +276,7 @@ public:
     /** Whether a profile role is one of this computer's console jobs
      *  (Blackout, Blind, SubGo, NextSong, PrevSong, FadeStop N,
      *  ClearSelection, EditLiveStore, EffectSize, TimelineCycle,
-     *  SpeedTap N, SpeedRate N). */
+     *  SpeedTap N, SpeedRate N, RecordCue, UpdateCue). */
     static bool isConsoleRole(const QString &profileRole);
     /** The desk roles and console roles @p profile declares, in channel
      *  order, each with @p seed. */

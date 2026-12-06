@@ -211,6 +211,7 @@ add_library(${module_name} SHARED
     controllerscheme.cpp controllerscheme.h
     refinesession.cpp refinesession.h
     refinescene.cpp
+    boardcueedit.cpp boardcueedit.h
     controllerkeepalive.cpp controllerkeepalive.h
     controllerjobs.cpp controllerjobs.h
     gamepadrole.cpp gamepadrole.h

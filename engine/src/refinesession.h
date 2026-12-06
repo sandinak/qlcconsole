@@ -184,6 +184,13 @@ public:
 
     Page page() const { return m_page; }
     void cyclePage();
+    /** Go to @p page, said nothing (a board's encoder picks the page by
+     *  what it turns: BoardCueEdit). */
+    void setPage(Page page) { m_page = page; }
+    /** The layer it steps through on @p target -- the cue's own, else the
+     *  stand-in for one carried in -- or invalid when none is (a child
+     *  layer, an opaque one). */
+    quint32 layerIdFor(const ShowTree::Target &target) const;
 
     /** The current layer is only carried into the cue (tracked from an
      *  earlier one, section 6C): Layer scope only, and A keeps either in

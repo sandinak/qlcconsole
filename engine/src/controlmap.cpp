@@ -1121,6 +1121,8 @@ bool ControlMap::targetExists(const Target &target) const
         case ClearSelectionTarget:
         case EffectSizeTarget:
         case CycleTimelineTarget:
+        case RecordCueTarget:
+        case UpdateCueTarget:
             return true;
         case SpotterStatusTarget:
             return spotterIndex(target.id) >= 0;
@@ -1211,6 +1213,10 @@ QString ControlMap::targetName(const Target &target) const
             return tr("Effect size");
         case CycleTimelineTarget:
             return tr("Cycle (Timeline)");
+        case RecordCueTarget:
+            return tr("Record into Cue");
+        case UpdateCueTarget:
+            return tr("Update Cue");
         case SpotterStatusTarget:
         {
             const int i = spotterIndex(target.id);
@@ -1281,6 +1287,8 @@ QList<ControlMap::Mode> ControlMap::modesFor(TargetType type)
         case EffectSpeedTarget:
         case EffectSizeTarget:
         case SpotterStatusTarget:
+        case RecordCueTarget:
+        case UpdateCueTarget:
             return { StartOnly };
     }
     return { Toggle, Momentary, StartOnly, StopOnly };
@@ -1311,6 +1319,8 @@ QString ControlMap::typeToString(TargetType type)
         case EffectSizeTarget: return QStringLiteral("EffectSize");
         case CycleTimelineTarget: return QStringLiteral("CycleTimeline");
         case SpotterStatusTarget: return QStringLiteral("SpotterStatus");
+        case RecordCueTarget: return QStringLiteral("RecordCue");
+        case UpdateCueTarget: return QStringLiteral("UpdateCue");
     }
     return QString();
 }
@@ -1323,7 +1333,8 @@ bool ControlMap::stringToType(const QString &str, TargetType *type)
                                       FlashGroupTarget, NextSongTarget, PreviousSongTarget,
                                       EditLiveStoreTarget, ClearSelectionTarget, TapTarget,
                                       GroupLevelTarget, EffectSpeedTarget, EffectSizeTarget,
-                                      CycleTimelineTarget, SpotterStatusTarget };
+                                      CycleTimelineTarget, SpotterStatusTarget, RecordCueTarget,
+                                      UpdateCueTarget };
     for (TargetType t : all)
     {
         if (typeToString(t) == str)
@@ -2050,6 +2061,8 @@ bool ControlMap::press(const Binding &b, bool placeLive)
         case EffectSizeTarget:
         case CycleTimelineTarget:
         case SpotterStatusTarget:
+        case RecordCueTarget:
+        case UpdateCueTarget:
             return placeLive && pressJob(b);
     }
     return false;
@@ -2097,6 +2110,8 @@ void ControlMap::release(const Binding &b)
         case EffectSizeTarget:
         case CycleTimelineTarget:
         case SpotterStatusTarget:
+        case RecordCueTarget:
+        case UpdateCueTarget:
             releaseJob(b);
             break;
     }
@@ -3855,6 +3870,8 @@ bool ControlMap::isArmed(const Target &target) const
         case EffectSizeTarget:
         case CycleTimelineTarget:
         case SpotterStatusTarget:
+        case RecordCueTarget:
+        case UpdateCueTarget:
             // The console's own job: armed in either mode, as the desk is.
             return true;
     }
@@ -3885,6 +3902,8 @@ bool ControlMap::surfaceMayFire(const Target &target) const
         case EffectSizeTarget:
         case CycleTimelineTarget:
         case SpotterStatusTarget:
+        case RecordCueTarget:
+        case UpdateCueTarget:
             /* The console's own job, as the toolbar's buttons: in either
                mode (a guarded one still takes Shift: pressJob()). */
             return true;
@@ -3939,6 +3958,8 @@ quint32 ControlMap::feedbackFunction(const Binding &b) const
         case EffectSizeTarget:
         case CycleTimelineTarget:
         case SpotterStatusTarget:
+        case RecordCueTarget:
+        case UpdateCueTarget:
             return 0xFFFFFFFF;
     }
     return 0xFFFFFFFF;

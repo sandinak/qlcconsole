@@ -180,7 +180,16 @@ public:
          *  whose spotter was removed is dark and says "gone". A press holds, arms and fires
          *  nothing: at most the footer names the spotter and the state.
          *  Works in Design and Operate alike. */
-        SpotterStatusTarget
+        SpotterStatusTarget,
+        /** Record into Cue (id 0): what the board's encoders changed on the
+         *  Show Tree's open layer is kept into that cue, its own values, one
+         *  undo step (BoardCueEdit::record()). An edit: Design only (surface
+         *  rule 8), refused and said in Operate. */
+        RecordCueTarget,
+        /** Update Cue (id 0): the same changes kept where the cue's values
+         *  come from (the cue it tracks them from), so they track on from
+         *  there (BoardCueEdit::update()). Design only; guarded: Shift held. */
+        UpdateCueTarget
     };
 
     /** How a press acts. On a cue list or a cue, Toggle and Start only GO,
@@ -350,7 +359,10 @@ public:
      *  no Shift it is not offered, and a press of one is refused. A
      *  computer key: only with Shift in its keys. */
     static bool isGuardedJob(TargetType type)
-    { return type == FadeStopTarget || type == ClearSelectionTarget; }
+    { return type == FadeStopTarget || type == ClearSelectionTarget || type == UpdateCueTarget; }
+    /** A job that writes into the show (Record into Cue, Update Cue):
+     *  never from a surface in Operate (rule 8), refused and said there. */
+    static bool isEditJob(TargetType type) { return type == RecordCueTarget || type == UpdateCueTarget; }
     /** The spotter status job of the spotter whose stable id is
      *  @a spotterId (OutputRuleKeeper::Spotter::id, never a list index). */
     static Target spotterStatus(quint32 spotterId) { return job(SpotterStatusTarget, spotterId); }
@@ -366,7 +378,7 @@ public:
     /** One of this computer's console jobs (board Q431 A, docs/design/
      *  SURFACES_STATIC.md): Sub GO, Fade and stop, Blackout, Blind, Next /
      *  Previous song, Edit Live's Store, Clear the selection, Tap N, Effect
-     *  speed N, Effect size, Timeline Cycle. Kept by DeskRecord, per board,
+     *  speed N, Effect size, Timeline Cycle, Record into Cue, Update Cue. Kept by DeskRecord, per board,
      *  in this computer's settings, never in the show; a show's own copy of
      *  one (an old show's) is a fallback where this computer has none. Flash
      *  a group, a group's level and Spotter status stay the show's. */
@@ -378,6 +390,7 @@ public:
             case NextSongTarget: case PreviousSongTarget: case EditLiveStoreTarget:
             case ClearSelectionTarget: case TapTarget: case EffectSpeedTarget:
             case EffectSizeTarget: case CycleTimelineTarget:
+            case RecordCueTarget: case UpdateCueTarget:
                 return true;
             default:
                 return false;

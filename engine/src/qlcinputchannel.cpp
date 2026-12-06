@@ -351,7 +351,9 @@ QStringList QLCInputChannel::roleKinds()
            speed masters' SpeedTap / SpeedRate above. */
         << QStringLiteral("SubGo") << QStringLiteral("NextSong") << QStringLiteral("PrevSong")
         << QStringLiteral("FadeStop") << QStringLiteral("ClearSelection") << QStringLiteral("EditLiveStore")
-        << QStringLiteral("EffectSize") << QStringLiteral("TimelineCycle");
+        << QStringLiteral("EffectSize") << QStringLiteral("TimelineCycle")
+        // A board writes into a cue: the encoders' turns kept (BoardCueEdit).
+        << QStringLiteral("RecordCue") << QStringLiteral("UpdateCue");
 }
 
 bool QLCInputChannel::roleTakesIndex(const QString &kind)

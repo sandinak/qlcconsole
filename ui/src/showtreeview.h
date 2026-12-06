@@ -45,6 +45,7 @@ class ShowTreeCommand;
 class QBoxLayout;
 class QSplitter;
 class ShowNotesPane;
+class BoardCueEdit;
 class ShowNotesList;
 class QMimeData;
 class QDoubleSpinBox;
@@ -1064,6 +1065,13 @@ public slots:
     /** This tab forward (and its window), the tree focused. */
     void bringForward();
 
+    /** A board writes into a cue (BoardCueEdit, showtreeboardedit.cpp):
+     *  the layer page's encoder line -- what the board's encoders turn and
+     *  what waits for Record into Cue -- and its Drop. */
+    QString boardEditLineText() const;
+    QWidget *boardEditBar() const { return m_boardEditBar; }
+    class QToolButton *boardEditDropButton() const { return m_boardEditDrop; }
+
 protected:
     void showEvent(QShowEvent *ev) override;
     void hideEvent(QHideEvent *ev) override;
@@ -1492,6 +1500,17 @@ private:
     // W3 (showtreeworkbench.cpp)
     struct WorkbenchDock;
     WorkbenchDock *m_wb = nullptr;
+    /* A board writes into a cue (showtreeboardedit.cpp). */
+    BoardCueEdit *boardCueEdit() const;
+    QWidget *makeBoardEditBar(QWidget *parent);
+    void setupBoardEdit();
+    void setBoardOpenLayer(quint32 cueId, const ShowTree::Target &target);
+    void boardEncoderTurned(int bank, int slot, int detents, bool fine);
+    void refreshBoardEditLine();
+    QWidget *m_boardEditBar = nullptr;
+    QLabel *m_boardEditLine = nullptr;
+    class QToolButton *m_boardEditDrop = nullptr;
+    QString m_boardEditSaid;
     /** Each effect look's script|preset|WLED effect when last edited: a
      *  change is another effect picked, and its engine is made again. */
     QHash<quint32, QString> m_effectSignatures;

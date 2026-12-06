@@ -168,6 +168,8 @@ QString briefJob(Doc *doc, const ControlMap::Target &t)
         case ControlMap::BlindTarget: return QObject::tr("Blind");
         case ControlMap::CycleTimelineTarget: return QObject::tr("Cycle");
         case ControlMap::EditLiveStoreTarget: return QObject::tr("Store");
+        case ControlMap::RecordCueTarget: return QObject::tr("Record");
+        case ControlMap::UpdateCueTarget: return QObject::tr("Update");
         case ControlMap::BlackoutTarget: return QObject::tr("Blackout");
         case ControlMap::FadeStopTarget: return QObject::tr("Fade");
         case ControlMap::ClearSelectionTarget: return QObject::tr("Clear");
@@ -2705,6 +2707,8 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
         }
         add(QStringLiteral("cycle"), tr("Cycle (Timeline)"), isJob(ControlMap::CycleTimelineTarget, 0));
         add(QStringLiteral("store"), tr("Edit Live: Store"), isJob(ControlMap::EditLiveStoreTarget, 0));
+        // What the encoders turned on the Show Tree's open layer, kept: Design only.
+        add(QStringLiteral("record"), tr("Record into Cue"), isJob(ControlMap::RecordCueTarget, 0));
         /* Blackout follows the Blackout key guard on every board (Q369):
            held for a second where it says (Settings ▸ General ▸ Show
            Controls), so it needs no Shift. */
@@ -2718,6 +2722,8 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
         add(QStringLiteral("clear"), shift ? tr("Clear the Selection (Shift+)")
                                            : tr("Clear the Selection (%1)").arg(needs),
             isJob(ControlMap::ClearSelectionTarget, 0), shift);
+        add(QStringLiteral("update"), shift ? tr("Update Cue (Shift+)") : tr("Update Cue (%1)").arg(needs),
+            isJob(ControlMap::UpdateCueTarget, 0), shift);
         const QString fade = shift ? tr("Fade and Stop (Shift+)") : tr("Fade and Stop (%1)").arg(needs);
         for (quint32 sec : { 1u, 3u, 5u, 10u, 30u })
             add(QStringLiteral("fadestop:%1").arg(sec), tr("Over %1 s").arg(sec),
@@ -2992,6 +2998,8 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         { QStringLiteral("spotter"), ControlMap::SpotterStatusTarget },
         { QStringLiteral("cycle"), ControlMap::CycleTimelineTarget },
         { QStringLiteral("store"), ControlMap::EditLiveStoreTarget },
+        { QStringLiteral("record"), ControlMap::RecordCueTarget },
+        { QStringLiteral("update"), ControlMap::UpdateCueTarget },
         { QStringLiteral("blackout"), ControlMap::BlackoutTarget },
         { QStringLiteral("fadestop"), ControlMap::FadeStopTarget },
         { QStringLiteral("clear"), ControlMap::ClearSelectionTarget },

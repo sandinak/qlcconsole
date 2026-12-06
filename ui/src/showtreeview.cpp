@@ -2850,6 +2850,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_layerTitle->setFont(bold);
         m_layerTitle->setWordWrap(true);
         v->addWidget(m_layerTitle);
+        // What a board's encoders turn here, and what waits for its Record.
+        v->addWidget(makeBoardEditBar(m_layerPage));
         // What it holds: each group a link (to it in the Library), with ✕ to
         // take it out of the layer (never its last).
         m_layerContents = new QLabel(m_layerPage);
@@ -2943,6 +2945,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         v->addWidget(tip);
     }
     m_pages->addWidget(m_layerPage);
+    setupBoardEdit();
     vsplit->insertWidget(0, m_pages);
     vsplit->setStretchFactor(0, 3);
     vsplit->setStretchFactor(1, 2);
@@ -5952,6 +5955,9 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
     m_layerReuse->setVisible(own != nullptr);
     if (own != nullptr)
         m_layerReuse->setText(reuseLine(cue.id, own->id));
+    // The board's encoders follow the layer open here (BoardCueEdit).
+    setBoardOpenLayer(rl == nullptr ? invalidId() : cue.id,
+                      own != nullptr ? own->target : rl != nullptr ? rl->target : Target());
     if (rl == nullptr)
     {
         m_layerContents->setVisible(false);
