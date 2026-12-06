@@ -97,6 +97,18 @@ public:
         QString why;            ///< a sentence: why that one
         bool fallback = false;  ///< nothing reached it; @p line is the fallback
     };
+    /** The short status by a unicast IP: "Not connected" when no interface
+     *  this computer has now reaches it (exactly when autoLine() falls back;
+     *  a line the plugin keeps for an interface that went counts for
+     *  nothing), "Not available" when one does and the plugin reports the
+     *  output not answering (@a answering false), empty when all is well.
+     *  Never a reason to refuse the address. */
+    static QString reachStatus(const QStringList &lines, const Destination &destination,
+                               bool answering);
+    /** True when @p destination is a unicast address no interface this
+     *  computer has now reaches (reachStatus() says "Not connected"). */
+    static bool notConnected(const QStringList &lines, const Destination &destination);
+
     /** @p lines: the plugin's line names (addresses). @p destination as
      *  readDestination() reads it. @p fallback: the line to keep when the
      *  destination says nothing about one (broadcast) or nothing reaches it;

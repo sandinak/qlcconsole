@@ -193,6 +193,46 @@ void ArtNet_Test::r21_broadcastChosenAfterANodeStillSendsToTheNode()
                                 "(expected %3, 0)").arg(to.toString()).arg(port).arg(broadcast.toString())));
 }
 
+/* A destination on no network this computer is on (192.0.2.x, documentation
+   range: never routable): kept as typed, and every frame goes to it -- never
+   instead to the 0:0:0 broadcast. Only a sink: nothing is sent. A guard: the
+   plugin already did this before the off-network fix (it passes on main). */
+void ArtNet_Test::offNetworkDestinationIsKeptAndNeverBroadcast()
+{
+    ArtNetPlugin plugin;
+    ArtNetController *ctrl = testController(&plugin, QHostAddress("10.254.1.1"), { 0 });
+    QList<QNetworkDatagram> sink;
+    ctrl->m_testSink = &sink;
+    ArtNetIO io;
+    io.controller = ctrl;
+    plugin.m_IOmapping.clear();
+    plugin.m_IOmapping.append(io);
+    const QHostAddress broadcast = ctrl->m_broadcastAddr;
+
+    plugin.setParameter(0, 0, QLCIOPlugin::Output, "outputIP", "192.0.2.77");
+    plugin.setParameter(0, 0, QLCIOPlugin::Output, "outputUni", 7);
+    QCOMPARE(ctrl->getUniverseInfo(0)->outputAddress, QHostAddress("192.0.2.77"));
+    sink.clear();
+    plugin.writeUniverse(0, 0, QByteArray(512, char(30)), true);
+    int toNode = 0, elsewhere = 0;
+    for (const QNetworkDatagram &dg : std::as_const(sink))
+    {
+        const QByteArray d = dg.data();
+        if (d.size() > 18 && d.startsWith("Art-Net") && uchar(d.at(9)) == 0x50)
+        {
+            if (dg.destinationAddress() == QHostAddress("192.0.2.77"))
+                toNode++;
+            else
+                elsewhere++;
+            QVERIFY(dg.destinationAddress() != broadcast);
+        }
+    }
+    plugin.m_IOmapping.clear();
+    delete ctrl;
+    QVERIFY(toNode > 0);
+    QCOMPARE(elsewhere, 0);
+}
+
 QTEST_MAIN(ArtNet_Test)
 
 /** A real ArtPollReply, captured off the wire from the rig's CR041R

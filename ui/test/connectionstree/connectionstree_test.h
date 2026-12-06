@@ -189,6 +189,21 @@ private slots:
     void theUniverseGridSaysTheAddressUnderThePointer();
     void aWledNotSetUpSaysWhyOnItsUniverse();
     void connectionEditorPatchesANewArtNetUniverse();
+    void offNetworkArtNetIpIsKeptAndSaysNotConnected();
+    void outputCellNamesTheDestinationNotTheLocalIp();
+    void deviceTreeNamesTheDestinationNotTheLocalIp();
+    void offNetworkIpCommitsFromTheTreeCell();
+    void aPatchOnAnAbsentInterfaceStillReadsAndEdits();
+    /** Review of a1164b8bc (independent): red on it */
+    void aKeptLegIsLeftAsSavedByAnUnrelatedEdit();
+    void aBroadcastKeptLegIsPatchedAgainOnlyOnAYes();
+    void editingOneKeptLegLeavesTheOthers();
+    void aShowWithAnAbsentInterfaceSavesAsItLoaded();
+    void pickingArtNetAppliesNothingUntilSendToSays();
+    /** Review of c3e4ac31d (independent): red on it */
+    void anOffNetworkIpSendsNothingUntilItsNetworkIsHere();
+    void aKeptRecordIsFoundAgainWhenApplied();
+    void reachStatusSaysNotConnectedForAVanishedInterface();
     /** Review of c54477406 (independent), V5: red */
     void r21r_editorLineChangeSendsNothingToTheDefault();
     void r21r_editorLineChangeSendsNoClosingFrameToTheDefault();

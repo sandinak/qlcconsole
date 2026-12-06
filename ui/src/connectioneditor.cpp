@@ -247,7 +247,16 @@ void ConnectionEditor::buildForm()
         m_targetCombo->setToolTip(tr("Where this universe is sent: type a node's IP address, "
                                      "or open the list for Broadcast and the nodes heard on "
                                      "the network"));
-        f->addRow(tr("Send To:"), m_targetCombo);
+        /* A short status beside the address: it is never a reason to refuse it. */
+        QWidget *sendRow = new QWidget(page);
+        QHBoxLayout *sendLay = new QHBoxLayout(sendRow);
+        sendLay->setContentsMargins(0, 0, 0, 0);
+        sendLay->addWidget(m_targetCombo, 1);
+        m_targetReach = new QLabel(sendRow);
+        m_targetReach->setObjectName(QStringLiteral("connTargetReach"));
+        m_targetReach->setStyleSheet(QStringLiteral("QLabel { color: #a06000; }"));
+        sendLay->addWidget(m_targetReach);
+        f->addRow(tr("Send To:"), sendRow);
         m_targetNote = new QLabel(page);
         m_targetNote->setObjectName(QStringLiteral("connTargetNote"));
         m_targetNote->setWordWrap(true);
@@ -658,6 +667,8 @@ QVariant ConnectionEditor::origParam(const QString &key) const
     /* Only the patch's own values, and only while the protocol is the one it
        has: absent is the plugin's default, not zero. */
     OutputPatch *op = editedPatch();
+    if (op == nullptr && m_pend.plugin.isEmpty() == false && pickedPluginName() == m_pend.plugin)
+        return m_pend.params.contains(key) ? m_pend.params.value(key) : QVariant();
     if (op == nullptr || pickedPluginName() != m_origPlugin)
         return QVariant();
     const QMap<QString, QVariant> pp = op->getPluginParameters();
@@ -692,6 +703,39 @@ void ConnectionEditor::load()
         }
     }
     m_origIndex = wanted >= 0 ? wanted : samePlugin >= 0 ? samePlugin : first;
+    /* Nothing live, but a leg kept for an interface this computer lacks: it is
+       still where the universe goes, so it is what the form shows. */
+    m_pend = PendingLeg();
+    if (m_origIndex < 0)
+    {
+        for (int i = 0; m_pend.plugin.isEmpty() && i < u->outputPatchesCount(); i++)
+        {
+            OutputPatch *op = u->outputPatch(i);
+            if (op != nullptr && op->plugin() != nullptr && op->isPending())
+            {
+                m_pend.plugin = op->plugin()->name();
+                m_pend.uid = op->outputName();
+                m_pend.held = op->isHeld() ? op->heldReason() : QString();
+                m_pend.params = op->getPluginParameters();
+                m_pend.opIndex = i;
+            }
+        }
+        const QList<Universe::OfflinePatch> kept = u->offlinePatches();
+        for (int i = 0; m_pend.plugin.isEmpty() && i < kept.count(); i++)
+        {
+            const Universe::OfflinePatch &op = kept.at(i);
+            if (op.tag == Universe::OutputPatchTag && m_doc->ioPluginCache() != nullptr
+                    && m_doc->ioPluginCache()->plugin(op.plugin) != nullptr)
+            {
+                m_pend.plugin = op.plugin;
+                m_pend.uid = op.uid;
+                m_pend.params = op.params;
+                m_pend.line = op.line;
+                m_pend.network = op.network;
+                m_pend.offlineIndex = i;
+            }
+        }
+    }
     QStringList others;
     for (int i = 0; i < u->outputPatchesCount(); i++)
     {
@@ -712,17 +756,23 @@ void ConnectionEditor::load()
                          : tr("Also goes out: %1").arg(others.join(QStringLiteral(" · "))));
     m_otherLegs->setVisible(others.isEmpty() == false);
 
+    /* The other kept legs: never touched from here (the form edits one leg). */
     QStringList pending;
-    foreach (const Universe::OfflinePatch &p, u->offlinePatches())
-        if (p.tag != Universe::InputPatchTag && p.tag != Universe::FeedbackPatchTag)
+    const QList<Universe::OfflinePatch> offline = u->offlinePatches();
+    for (int i = 0; i < offline.count(); i++)
+    {
+        const Universe::OfflinePatch &p = offline.at(i);
+        if (p.tag != Universe::InputPatchTag && p.tag != Universe::FeedbackPatchTag
+                && i != m_pend.offlineIndex)
             pending << (p.uid.isEmpty() ? p.plugin : tr("%1 \"%2\"").arg(p.plugin, p.uid));
+    }
     for (int i = 0; i < u->outputPatchesCount(); i++)
         if (OutputPatch *op = u->outputPatch(i))
-            if (op->isPending())
+            if (op->isPending() && i != m_pend.opIndex)
                 pending << op->pluginName();
     m_pendingNote->setText(pending.isEmpty() ? QString()
-        : tr("Patched to %1, which is not here now: a change here patches it again, on "
-             "the interface shown.").arg(pending.join(QStringLiteral(", "))));
+        : tr("Also patched to %1, which is not here now: kept as saved.")
+              .arg(pending.join(QStringLiteral(", "))));
     m_pendingNote->setVisible(pending.isEmpty() == false);
 
     m_universeCombo->setCurrentIndex(qMax(0, m_universeCombo->findData(m_universe)));
@@ -730,7 +780,8 @@ void ConnectionEditor::load()
         m_paneTitle->setText(tr("Universe %1: %2").arg(m_universe + 1).arg(u->name()));
     m_nameEdit->setText(u->name());
     m_slotCombo->setCurrentIndex(qMax(0, m_slotCombo->findData(int(iom->universeSlotOwner(int(m_universe))))));
-    m_protocolCombo->setCurrentIndex(qMax(0, m_protocolCombo->findData(m_origPlugin)));
+    m_protocolCombo->setCurrentIndex(qMax(0, m_protocolCombo->findData(
+        m_origPlugin.isEmpty() ? m_pend.plugin : m_origPlugin)));
     m_loading = false;
     slotProtocolChanged();
 
@@ -917,8 +968,11 @@ void ConnectionEditor::slotInterfaceChanged()
     {
         const QString typed = m_targetIP->text();
         const QString port = m_targetPort->text();
+        const bool broadcastPicked = m_targetCombo->currentIndex() == 0;
         loadTargets();
         m_loading = true;
+        if (broadcastPicked)
+            m_targetCombo->setCurrentIndex(0);
         m_targetIP->setText(typed);
         m_targetPort->setText(port);
         m_loading = false;
@@ -937,8 +991,11 @@ void ConnectionEditor::slotChooseInterface()
     {
         const QString typed = m_targetIP->text();
         const QString port = m_targetPort->text();
+        const bool broadcastPicked = m_targetCombo->currentIndex() == 0;
         loadTargets();
         m_loading = true;
+        if (broadcastPicked)
+            m_targetCombo->setCurrentIndex(0);
         m_targetIP->setText(typed);
         m_targetPort->setText(port);
         m_loading = false;
@@ -997,6 +1054,13 @@ void ConnectionEditor::updateInterface()
         m_loading = false;
     }
     m_interfaceAuto->setText(tr("%1 (automatic)\n%2").arg(a.via, a.why).trimmed());
+    /* The kept leg: where it was saved, and where it would go from if it
+       is patched again (only on an edit of its output, confirmed). */
+    if (m_origIndex < 0 && m_pend.plugin == p->name() && m_pend.uid.isEmpty() == false)
+        m_interfaceAuto->setText(tr("%1\nWill send from: %2")
+            .arg(m_pend.held.isEmpty() ? tr("Saved on %1 (not on this computer)").arg(m_pend.uid)
+                                       : tr("Held on %1: %2").arg(m_pend.uid, m_pend.held),
+                 a.via));
     m_interfaceAuto->setStyleSheet(a.fallback ? QStringLiteral("QLabel { color: #a06000; }")
                                               : QString());
     m_interfaceAuto->setToolTip(tr("Picked from where this universe is sent: the interface on "
@@ -1008,17 +1072,148 @@ void ConnectionEditor::updateInterface()
     m_interfaceChoose->setToolTip(tr("Pick the interface by hand instead"));
 }
 
+void ConnectionEditor::updateTargetReach()
+{
+    QLCIOPlugin *p = pickedPlugin();
+    if (m_targetReach == nullptr)
+        return;
+    QString text;
+    if (kindOf(p) == KindTargets && UniversePatcher::linesAreAddresses(p))
+    {
+        const UniversePatcher::Destination d = destination();
+        /* Answering: what the plugin already tracks for the patch that is
+           saved on this very address (no polling of our own). */
+        bool answering = true;
+        QString saved;
+        quint32 pa = 0;
+        if (d.kind == UniversePatcher::Destination::Unicast && editedPatch() != nullptr
+                && p->name() == m_origPlugin
+                && m_patcher->patchTarget(m_universe, p->name(), m_origLine, saved, pa)
+                && saved == d.address)
+            answering = p->outputProblems(m_origLine, m_universe).isEmpty();
+        text = UniversePatcher::reachStatus(p->outputs(), d, answering);
+    }
+    m_targetReach->setText(text);
+    m_targetReach->setToolTip(text.isEmpty() ? QString()
+        : text != tr("Not connected")
+            ? tr("This computer is on that network, but nothing is answering from "
+                 "that address.")
+        : destinationNotConnected()
+            ? tr("This computer is not on that address's network right now. It is saved, "
+                 "and sends nothing until this computer is on that network.")
+            : tr("This computer is not on that address's network right now. It is sent "
+                 "from the interface chosen."));
+}
+
+bool ConnectionEditor::destinationNotConnected() const
+{
+    QLCIOPlugin *p = pickedPlugin();
+    if (p == nullptr || kindOf(p) != KindTargets || UniversePatcher::linesAreAddresses(p) == false
+            || m_autoInterface == false)
+        return false;
+    const UniversePatcher::Destination d = destination();
+    if (UniversePatcher::notConnected(p->outputs(), d) == false)
+        return false;
+    // A node heard on one of the interfaces answers there: it is reached.
+    foreach (const QLCIOPlugin::Device &dev, p->discoveredDevices())
+        if (dev.address == d.address)
+            return false;
+    return true;
+}
+
+QString ConnectionEditor::legChangedNote() const
+{
+    return tr("The output of universe %1 changed while this was open: it is shown as it "
+              "is now. Nothing was changed.").arg(m_universe + 1);
+}
+
+bool ConnectionEditor::refindLeg()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    Universe *u = iom != nullptr ? iom->universe(m_universe) : nullptr;
+    if (u == nullptr)
+        return false;
+    if (m_origIndex >= 0)
+    {
+        auto same = [&](int i) {
+            OutputPatch *op = i < u->outputPatchesCount() ? u->outputPatch(i) : nullptr;
+            return op != nullptr && op->plugin() != nullptr && op->isPending() == false
+                   && op->plugin()->name() == m_origPlugin && op->output() == m_origLine;
+        };
+        if (same(m_origIndex))
+            return true;
+        for (int i = 0; i < u->outputPatchesCount(); i++)
+            if (same(i))
+            {
+                m_origIndex = i;
+                return true;
+            }
+        return false;
+    }
+    auto target = [](const QMap<QString, QVariant> &pp) {
+        return pp.value(QStringLiteral("outputIP")).toString() + QLatin1Char('/')
+               + pp.value(QStringLiteral("outputUni")).toString();
+    };
+    if (m_pend.opIndex >= 0)
+    {
+        auto same = [&](int i) {
+            OutputPatch *op = i < u->outputPatchesCount() ? u->outputPatch(i) : nullptr;
+            return op != nullptr && op->isPending() && op->plugin() != nullptr
+                   && op->plugin()->name() == m_pend.plugin && op->outputName() == m_pend.uid
+                   && target(op->getPluginParameters()) == target(m_pend.params);
+        };
+        if (same(m_pend.opIndex))
+            return true;
+        for (int i = 0; i < u->outputPatchesCount(); i++)
+            if (same(i))
+            {
+                m_pend.opIndex = i;
+                return true;
+            }
+        return false;
+    }
+    if (m_pend.offlineIndex >= 0)
+    {
+        const QList<Universe::OfflinePatch> kept = u->offlinePatches();
+        auto same = [&](int i) {
+            if (i >= kept.count())
+                return false;
+            const Universe::OfflinePatch &rec = kept.at(i);
+            return rec.tag == Universe::OutputPatchTag && rec.plugin == m_pend.plugin
+                   && rec.uid == m_pend.uid && rec.line == m_pend.line
+                   && rec.network == m_pend.network && target(rec.params) == target(m_pend.params);
+        };
+        if (same(m_pend.offlineIndex))
+            return true;
+        for (int i = 0; i < kept.count(); i++)
+            if (same(i))
+            {
+                m_pend.offlineIndex = i;
+                return true;
+            }
+        return false;
+    }
+    return true;
+}
+
 void ConnectionEditor::updateTargetNote()
 {
+    updateTargetReach();
     if (kindOf(pickedPlugin()) != KindTargets)
         return;
     const UniversePatcher::Destination d = UniversePatcher::readDestination(m_targetIP->text());
     QString text;
     bool bad = false;
+    const bool waiting = awaitingDestination();
+    m_targetIP->setPlaceholderText(waiting ? tr("Type a node's IP, or pick Broadcast from the list")
+                                           : tr("Broadcast — type a node's IP to send to it"));
     switch (d.kind)
     {
         case UniversePatcher::Destination::Broadcast:
-            text = d.network.isEmpty()
+            text = waiting
+                ? tr("Nothing is sent until you say where: type a node's IP, or pick "
+                     "Broadcast from the list.")
+                : d.network.isEmpty()
                 ? tr("Broadcast to every node on the interface's network, as Art-Net "
                      "universe %1 (this universe's own number).")
                       .arg(UniversePatcher::portAddressText(m_universe))
@@ -1172,9 +1367,27 @@ void ConnectionEditor::loadTargets()
         m_targetIP->setText(addr);
         m_targetPort->setText(UniversePatcher::portAddressText(pa));
     }
+    else if (m_pend.plugin == p->name() && m_pend.params.contains(QStringLiteral("outputIP")))
+    {
+        /* The leg kept for an interface that is not here: where it was
+           sent is still shown and editable. */
+        addr = m_pend.params.value(QStringLiteral("outputIP")).toString();
+        pa = m_pend.params.value(QStringLiteral("outputUni"), m_universe).toUInt();
+        int pick = -1;
+        for (int i = 0; i < m_ports.count(); i++)
+            if (m_ports.at(i).address == addr && m_ports.at(i).port == pa)
+                pick = i + 1;
+        m_targetCombo->setCurrentIndex(pick);
+        m_targetIP->setText(addr);
+        m_targetPort->setText(UniversePatcher::portAddressText(pa));
+    }
     else
     {
-        m_targetCombo->setCurrentIndex(0);
+        /* Its own leg, or the kept one, broadcasting: Broadcast. A new leg:
+           nothing picked yet -- never broadcast by default. */
+        const bool own = (editedPatch() != nullptr && p->name() == m_origPlugin)
+                         || (m_origIndex < 0 && m_pend.plugin == p->name());
+        m_targetCombo->setCurrentIndex(own ? 0 : -1);
         m_targetIP->clear();
         m_targetPort->clear();
     }
@@ -1477,6 +1690,60 @@ bool ConnectionEditor::apply()
     if (m_error.isEmpty() == false)
         return false;
 
+    /* The output leg is touched only when one of its own fields was edited:
+       a rename, a slot, an input leave it -- a kept leg with its saved
+       interface too -- exactly as it is, and start nothing. */
+    QLCIOPlugin *p = pickedPlugin();
+    const QString plugin = p != nullptr ? p->name() : QString();
+    const quint32 line = pickedLine();
+    bool doOutput = outputFormState() != m_cleanOutput;
+    if (doOutput && awaitingDestination())
+    {
+        /* A protocol picked, nowhere to send yet: no broadcast by default. */
+        if (m_pane == false)
+        {
+            m_error = tr("Where does %1 send? Type a node's IP in Send To, or pick "
+                         "Broadcast from its list.").arg(plugin);
+            return false;
+        }
+        doOutput = false;
+    }
+    /* Send To names a node on no network this computer is on ("Not
+       connected"): the leg is kept as typed and sends nothing -- never out
+       of whatever interface the default route happens to be -- until an
+       interface on that network is here. */
+    const bool holdLeg = doOutput && p != nullptr && destinationNotConnected();
+    /* The leg as load() found it, where it is now: the kept-patch retry (a
+       5 s timer) or a show reload while the form was open may have
+       reconnected, removed or moved it. Never another one by its old index. */
+    if (doOutput && refindLeg() == false)
+    {
+        m_error = legChangedNote();
+        load();
+        return false;
+    }
+    /* The kept leg patched again: only on an interface the user has seen
+       and said yes to. */
+    if (doOutput && holdLeg == false && p != nullptr && m_origIndex < 0
+            && m_pend.plugin.isEmpty() == false)
+    {
+        QString where;
+        if (kindOf(p) == KindTargets)
+            where = address.isEmpty()
+                ? tr("broadcast, as universe %1").arg(UniversePatcher::portAddressText(m_universe))
+                : tr("%1, universe %2").arg(address, UniversePatcher::portAddressText(portAddress));
+        else if (kindOf(p) == KindSacn)
+            where = m_sacnMulticast->isChecked() ? tr("multicast")
+                                                 : m_sacnIP->text().trimmed();
+        if (confirmRebind(p, line, where) == false)
+        {
+            m_error = tr("Left as saved: nothing was changed.");
+            if (m_pane)
+                load();
+            return false;
+        }
+    }
+
     /* Phase R: an input repatch that moves the show's controls on this
        universe (the stop, the Grand Master, GO...) says what moves before
        anything changes; Cancel leaves everything as it was. */
@@ -1514,25 +1781,43 @@ bool ConnectionEditor::apply()
         }
     }
 
+    /* Again after the dialogs: the retry timer runs in their event loops. */
+    if (doOutput && refindLeg() == false)
+    {
+        m_error = legChangedNote();
+        load();
+        return false;
+    }
+
     // One step for all of it.
     if (iom->patchUndo() != nullptr)
         iom->patchUndo()->capture(QList<quint32>() << m_universe,
                                   tr("edit the connection of universe %1").arg(m_universe + 1));
 
     // ---- The output leg ----
-    QLCIOPlugin *p = pickedPlugin();
-    const QString plugin = p != nullptr ? p->name() : QString();
-    const quint32 line = pickedLine();
-    if (p == nullptr)
+    if (doOutput == false)
     {
+        // As it is.
+    }
+    else if (p == nullptr)
+    {
+        /* Not patched: this leg goes -- the kept one too, when it is the
+           one shown. */
         if (m_origIndex >= 0)
             iom->setOutputPatch(m_universe, QString(), QString(), 0, false, m_origIndex);
+        else if (m_pend.opIndex >= 0)
+            iom->setOutputPatch(m_universe, QString(), QString(), 0, false, m_pend.opIndex);
+        else if (m_pend.offlineIndex >= 0)
+            u->removeOfflinePatch(m_pend.offlineIndex);
     }
     else
     {
-        /* A new patch replaces the universe's first (a pending one waiting
-           for its interface included), as patching it always has. */
-        const int index = m_origIndex >= 0 ? m_origIndex : 0;
+        /* A new patch replaces the kept leg it was shown in place of (a
+           record kept without its plugin: beside the others), else the
+           universe's first, as patching it always has. */
+        const int index = m_origIndex >= 0 ? m_origIndex
+                        : m_pend.opIndex >= 0 ? m_pend.opIndex
+                        : m_pend.offlineIndex >= 0 ? u->outputPatchesCount() : 0;
         const bool samePlugin = m_origIndex >= 0 && plugin == m_origPlugin;
         /* The whole target in one step (review 21): on its line still, one
            closing frame for the old node, then address, port and mode
@@ -1573,33 +1858,65 @@ bool ConnectionEditor::apply()
             case KindNone:
             break;
         }
-        if (samePlugin == false || line != m_origLine)
+        if (holdLeg)
         {
-            if (iom->setOutputPatch(m_universe, plugin, QString(), line, false, index, values) == false)
+            /* Kept by where it goes, as a venue's room output is
+               (InputOutputMap::loadPatch()): saved with the show, opened by
+               retryOfflinePatches() once an interface here reaches it. The
+               leg it replaces goes, closed to its own node. */
+            Universe::OfflinePatch kept;
+            kept.tag = Universe::OutputPatchTag;
+            kept.plugin = plugin;
+            kept.line = line < quint32(p->outputs().count()) ? line : 0;
+            kept.params = values;
+            if (m_origIndex >= 0)
+                iom->setOutputPatch(m_universe, QString(), QString(), 0, false, m_origIndex);
+            else if (m_pend.opIndex >= 0)
+                iom->setOutputPatch(m_universe, QString(), QString(), 0, false, m_pend.opIndex);
+            else if (m_pend.offlineIndex >= 0)
+                u->removeOfflinePatch(m_pend.offlineIndex);
+            u->addOfflinePatch(kept);
+            m_origIndex = -1;
+            m_pend = PendingLeg();
+            emit iom->offlinePatchesChanged();
+        }
+        else
+        {
+            if (samePlugin == false || line != m_origLine)
             {
-                m_error = iom->lastPatchRefusal().isEmpty() == false
-                          ? iom->lastPatchRefusal()
-                          : tr("Could not patch that universe to %1.").arg(plugin);
+                if (iom->setOutputPatch(m_universe, plugin, QString(), line, false, index, values) == false)
+                {
+                    m_error = iom->lastPatchRefusal().isEmpty() == false
+                              ? iom->lastPatchRefusal()
+                              : tr("Could not patch that universe to %1.").arg(plugin);
+                    return false;
+                }
+            }
+            OutputPatch *op = iom->outputPatch(m_universe, index);
+            if (op == nullptr || op->plugin() == nullptr || op->plugin()->name() != plugin)
+            {
+                m_error = tr("Could not patch that universe to %1.").arg(plugin);
                 return false;
             }
-        }
-        OutputPatch *op = iom->outputPatch(m_universe, index);
-        if (op == nullptr || op->plugin() == nullptr || op->plugin()->name() != plugin)
-        {
-            m_error = tr("Could not patch that universe to %1.").arg(plugin);
-            return false;
-        }
-        /* Another protocol's settings mean nothing to this one. */
-        if (samePlugin == false)
-        {
-            foreach (const QString &key, op->getPluginParameters().keys())
+            /* The kept record of the leg this replaces is done with; any other
+               stays as saved. */
+            if (m_origIndex < 0 && m_pend.offlineIndex >= 0)
             {
-                if (values.contains(key) == false && unset.contains(key) == false)
-                    unset << key;
+                u->removeOfflinePatch(m_pend.offlineIndex);
+                m_pend.offlineIndex = -1;
             }
+            /* Another protocol's settings mean nothing to this one. */
+            if (samePlugin == false)
+            {
+                foreach (const QString &key, op->getPluginParameters().keys())
+                {
+                    if (values.contains(key) == false && unset.contains(key) == false)
+                        unset << key;
+                }
+            }
+            if (values.isEmpty() == false || unset.isEmpty() == false)
+                op->setPluginParameters(values, unset);
         }
-        if (values.isEmpty() == false || unset.isEmpty() == false)
-            op->setPluginParameters(values, unset);
     }
 
     // ---- Input, profile ----
@@ -1670,9 +1987,37 @@ bool ConnectionEditor::apply()
 
     m_doc->setModified();
     /* The leg it is now, so a pane filled again finds it. */
-    m_origPlugin = plugin;
-    m_origLine = line;
+    if (doOutput)
+    {
+        m_origPlugin = plugin;
+        m_origLine = line;
+    }
     return true;
+}
+
+bool ConnectionEditor::confirmRebind(QLCIOPlugin *plugin, quint32 line, const QString &where)
+{
+    const QString lineName = plugin->outputs().value(int(line));
+    const QString via = UniversePatcher::linesAreAddresses(plugin)
+                        ? UniversePatcher::lineVia(lineName)
+                        : lineLabels(plugin, true).value(int(line), lineName);
+    QMessageBox box(QMessageBox::Question, tr("Patch Again"), tr("Send from %1?").arg(via),
+                    QMessageBox::Cancel, this);
+    const QString saved = m_pend.held.isEmpty() == false
+        ? tr("Universe %1 is held on %2: %3.").arg(m_universe + 1).arg(m_pend.uid, m_pend.held)
+        : m_pend.uid.isEmpty() && m_pend.params.contains(QStringLiteral("outputIP"))
+        ? tr("Universe %1 was kept for %2, on a network this computer was not on.")
+              .arg(m_universe + 1).arg(m_pend.params.value(QStringLiteral("outputIP")).toString())
+        : tr("Universe %1 was saved on %2, which is not on this computer.")
+              .arg(m_universe + 1).arg(m_pend.uid.isEmpty() ? m_pend.plugin : m_pend.uid);
+    box.setInformativeText(where.isEmpty()
+        ? tr("%1 It will be sent out of %2 from now on.").arg(saved, via)
+        : tr("%1 It will be sent out of %2 to %3 from now on.").arg(saved, via, where));
+    QPushButton *go = box.addButton(tr("Send from %1").arg(via), QMessageBox::AcceptRole);
+    box.setDefaultButton(QMessageBox::Cancel);
+    box.setObjectName(QStringLiteral("rebindConfirm"));
+    box.exec();
+    return box.clickedButton() == go;
 }
 
 void ConnectionEditor::reject()
@@ -1762,7 +2107,7 @@ bool ConnectionEditor::commitPending()
 {
     if (m_pane == false)
         return true;
-    if (formState() == m_cleanState)
+    if (isClean())
     {
         m_commitQueued = false;
         return true;
@@ -1774,22 +2119,34 @@ bool ConnectionEditor::commitPending()
 void ConnectionEditor::reloadIfClean()
 {
     /* A commit queued with nothing changed (a fill's own) is no edit. */
-    if (formState() != m_cleanState)
+    if (isClean() == false)
         return;
     load();
 }
 
 QString ConnectionEditor::formState() const
 {
+    return outputFormState() + QChar(0x1e) + otherFormState();
+}
+
+QString ConnectionEditor::outputFormState() const
+{
     QStringList v;
     v << pickedPluginName() << QString::number(m_interfaceCombo->currentIndex())
       << QString::number(m_autoInterface)
-      << m_targetIP->text().trimmed() << m_targetPort->text().trimmed()
+      << m_targetIP->text().trimmed() << QString::number(m_targetCombo->currentIndex() == 0)
+      << m_targetPort->text().trimmed()
       << m_transmitMode->currentText()
       << QString::number(m_sacnMulticast->isChecked()) << m_sacnIP->text().trimmed()
       << QString::number(m_sacnUniverse->value()) << QString::number(m_sacnPriority->value())
-      << m_sacnMode->currentText() << m_midiMode->currentText()
-      << QString::number(m_inputCombo->currentIndex())
+      << m_sacnMode->currentText() << m_midiMode->currentText();
+    return v.join(QChar(0x1f));
+}
+
+QString ConnectionEditor::otherFormState() const
+{
+    QStringList v;
+    v << QString::number(m_inputCombo->currentIndex())
       << QString::number(m_profileCombo->currentIndex())
       << QString::number(m_midiChannel->currentIndex())
       << QString::number(m_artnetInUni->value())
@@ -1800,9 +2157,27 @@ QString ConnectionEditor::formState() const
     return v.join(QChar(0x1f));
 }
 
+bool ConnectionEditor::isClean() const
+{
+    return outputFormState() == m_cleanOutput && otherFormState() == m_cleanOther;
+}
+
 void ConnectionEditor::markClean()
 {
-    m_cleanState = formState();
+    m_cleanOutput = outputFormState();
+    m_cleanOther = otherFormState();
+}
+
+bool ConnectionEditor::awaitingDestination() const
+{
+    QLCIOPlugin *p = pickedPlugin();
+    if (p == nullptr || kindOf(p) != KindTargets)
+        return false;
+    // Its own leg, or the kept one as saved: where it goes is known.
+    if ((editedPatch() != nullptr && p->name() == m_origPlugin)
+            || (m_origIndex < 0 && m_pend.plugin == p->name()))
+        return false;
+    return m_targetIP->text().trimmed().isEmpty() && m_targetCombo->currentIndex() != 0;
 }
 
 void ConnectionEditor::schedulePaneCommit()
@@ -1816,7 +2191,13 @@ void ConnectionEditor::schedulePaneCommit()
 void ConnectionEditor::slotCommit()
 {
     m_commitQueued = false;
-    if (m_pane == false || formState() == m_cleanState)
+    if (m_pane == false || isClean())
+        return;
+    /* A protocol picked with nowhere to send yet: nothing to apply until
+       Send To says where (the line under it asks); any other edit goes now,
+       and the pick stays on screen. */
+    const bool waiting = awaitingDestination();
+    if (waiting && otherFormState() == m_cleanOther)
         return;
     if (apply() == false)
     {
@@ -1825,6 +2206,12 @@ void ConnectionEditor::slotCommit()
         return;
     }
     m_paneNote->hide();
+    if (waiting)
+    {
+        m_cleanOther = otherFormState();
+        emit changed();
+        return;
+    }
     load();
     emit changed();
 }

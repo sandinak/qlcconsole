@@ -30,8 +30,8 @@ Because Devices follows the wiring, a patched universe appears only under
 the output it goes to, and only unpatched ones gather in their own
 **Unpatched** folder. Tick **By universe** for the other way round: every
 universe in number order, each with its **Output** — where it goes, down
-to the far end's own universe ("ArtNet · 172.18.2.157 · universe 0:0:15",
-"E1.31 (sACN) · 172.18.2.157 · universe 7", "WLED: e0:8c:fe:f9:92:e0", "DMX
+to the far end's own universe ("ArtNet · 172.18.2.50 · universe 0:0:15",
+"E1.31 (sACN) · multicast · universe 7", "WLED: e0:8c:fe:f9:92:e0", "DMX
 USB · " and the widget's name, or "not patched"; the interface by the name
 you gave it, if any) — and what it carries; hover the Output for the whole
 sentence ("ArtNet → CS1 (172.18.2.211) · port 1 · universe 0:0:0", with
@@ -202,8 +202,15 @@ one opens filled in.
 - Below, that protocol's own settings, in place:
   - **Art-Net** (and any protocol that sends to a node): **Send To** is one
     field. Type the node's IP and that's where it goes — no list to scroll
-    first; leave it empty (or type a broadcast address) to broadcast; a line
-    under it says what it will do, or why the text isn't an address. Its
+    first; pick **Broadcast** from its list (or type a broadcast address) to
+    broadcast. A universe newly given Art-Net sends nothing until you do one
+    or the other; a line
+    under it says what it will do, or why the text isn't an address. Any IP is
+    accepted and saved, whatever network this computer is on; beside the field
+    **Not connected** says this computer isn't on that IP's network right now:
+    nothing is sent to it (never out of another network, such as wifi), and it
+    sends when this computer is on that network. **Not available** that it is but
+    nothing answers from there, and nothing means all is well. Its
     list holds **Broadcast** and every port of every device heard on the
     network, added by hand or only named by an existing patch, **free ones
     first**, then the ones another universe holds, saying which — picking
@@ -338,6 +345,14 @@ same holds for **inputs and feedback** patched to a device or interface
 that isn't present, and for any patch whose plugin isn't installed on this
 computer. Patching or unpatching an offline universe by hand works as
 usual; **Unpatch…** (right-click it) drops a kept patch for good.
+Selected, a kept universe's settings show its patch as saved (protocol,
+Send To, universe on the node) with "Saved on 172.18.2.126 (not on this
+computer)" and the interface it would send from here. Renaming it, its
+slot, input or passthrough leave the patch exactly as saved; only an edit of
+its output (protocol, Send To, universe on the node, interface, mode) patches
+it again here, and first asks **Send from en0 · 192.168.20.157?** —
+**Cancel** leaves it as saved. An edit that still sends to an IP marked
+**Not connected** asks nothing: it stays kept, as edited.
 
 Saved shows keep the interface address and line number older versions
 read, plus the network they're on (a `Network` attribute older versions

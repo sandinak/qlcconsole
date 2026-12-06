@@ -29,6 +29,7 @@
 #include <QBuffer>
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
+#include <QRegularExpression>
 #include <QPainter>
 #include <QSettings>
 #include <QSplitter>
@@ -3389,6 +3390,985 @@ void ConnectionsTree_Test::r21r_editorLineChangeSendsNoClosingFrameToTheDefault(
                         + got.join(", ")));
 }
 
+/* Answers the "Send from ...?" box the editor asks before it patches a kept
+   leg again (yes or Cancel), counting the asks and keeping their words. */
+struct RebindBox
+{
+    int asked = 0;
+    QString text;
+    QTimer timer;
+    explicit RebindBox(bool yes)
+    {
+        timer.setInterval(5);
+        QObject::connect(&timer, &QTimer::timeout, [this, yes]() {
+            foreach (QWidget *w, QApplication::topLevelWidgets())
+            {
+                QMessageBox *box = qobject_cast<QMessageBox *>(w);
+                if (box == nullptr || box->objectName() != QLatin1String("rebindConfirm")
+                        || box->isVisible() == false)
+                    continue;
+                ++asked;
+                text = box->text() + QLatin1Char('\n') + box->informativeText();
+                const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+                if (dir.isEmpty() == false)
+                {
+                    QDir().mkpath(dir);
+                    box->grab().save(QString("%1/%2-rebind-confirm.png").arg(dir,
+                        qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"))));
+                }
+                foreach (QAbstractButton *b, box->buttons())
+                    if (box->buttonRole(b) == (yes ? QMessageBox::AcceptRole : QMessageBox::RejectRole))
+                    {
+                        b->click();
+                        return;
+                    }
+            }
+        });
+        timer.start();
+    }
+};
+
+/* The output patches of the saved show, each element as written. */
+static QString savedOutputPatches(InputOutputMap *iom)
+{
+    QByteArray xml;
+    QBuffer buf(&xml);
+    buf.open(QIODevice::WriteOnly);
+    QXmlStreamWriter w(&buf);
+    w.writeStartDocument();
+    iom->saveXML(&w);
+    w.writeEndDocument();
+    static const QRegularExpression rx(QStringLiteral("<Output\\b[^>]*?(/>|>.*?</Output>)"),
+                                       QRegularExpression::DotMatchesEverythingOption);
+    QStringList out;
+    QRegularExpressionMatchIterator it = rx.globalMatch(QString::fromUtf8(xml));
+    while (it.hasNext())
+        out << it.next().captured(0);
+    return out.join(QLatin1Char('\n'));
+}
+
+/* This computer: en0 on 10.254.1.1/24 only, routing nothing else. */
+static void officeMac()
+{
+    NetworkRoute::LocalAddress home;
+    home.iface = "en0"; home.ip = QHostAddress("10.254.1.1"); home.prefix = 24;
+    NetworkRoute::setResolverForTest(
+        [home]() { return QList<NetworkRoute::LocalAddress>() << home; },
+        [](const QHostAddress &to) {
+            return to.isInSubnet(QHostAddress("10.254.1.0"), 24) ? QHostAddress("10.254.1.1")
+                                                                 : QHostAddress();
+        });
+}
+
+/* A show from the other Mac: universe 1 unicast to 192.0.2.77 0:0:1 and
+   universe 2 broadcast, both on its show-VLAN interface (10.254.9.126),
+   which this computer does not have. */
+static IOPluginStub *keptLegsShow(Doc *doc)
+{
+    IOPluginStub *stub = fourPortNode(doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "10.254.1.1";
+    officeMac();
+    InputOutputMap *iom = doc->inputOutputMap();
+    Universe::OfflinePatch uni;
+    uni.tag = Universe::OutputPatchTag;
+    uni.plugin = stub->name();
+    uni.uid = "10.254.9.126";
+    uni.line = 1;
+    uni.params["outputIP"] = "192.0.2.77";
+    uni.params["outputUni"] = "1";
+    iom->loadPatch(0, uni);
+    Universe::OfflinePatch bc;
+    bc.tag = Universe::OutputPatchTag;
+    bc.plugin = stub->name();
+    bc.uid = "10.254.9.126";
+    bc.line = 1;
+    bc.network = "10.254.9.0/24";
+    iom->loadPatch(1, bc);
+    return stub;
+}
+
+/* An Art-Net destination on a network this computer is not on (192.0.2.x:
+   documentation range, never routable) is accepted and saved, and sends
+   nothing; the field says "Not connected" beside it, never refuses. On a
+   connected network it says nothing, and "Not available" only when the
+   plugin reports it not answering. */
+void ConnectionsTree_Test::offNetworkArtNetIpIsKeptAndSaysNotConnected()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "10.254.1.1" << "10.254.2.1";
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    // Both interfaces are this computer's (reachStatus() asks the machine).
+    NetworkRoute::LocalAddress a, b;
+    a.iface = "en0"; a.ip = QHostAddress("10.254.1.1"); a.prefix = 24;
+    b.iface = "en1"; b.ip = QHostAddress("10.254.2.1"); b.prefix = 24;
+    NetworkRoute::setResolverForTest(
+        [a, b]() { return QList<NetworkRoute::LocalAddress>() << a << b; },
+        [](const QHostAddress &to) {
+            return to.isInSubnet(QHostAddress("10.254.1.0"), 24) ? QHostAddress("10.254.1.1")
+                 : to.isInSubnet(QHostAddress("10.254.2.0"), 24) ? QHostAddress("10.254.2.1")
+                 : QHostAddress();
+        });
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+
+    ConnectionEditor ed(m_doc, 3);
+    pickProtocol(ed, "ArtNet");
+    ed.m_targetCombo->setCurrentIndex(0);
+    ed.m_targetIP->setText("192.0.2.77");
+    ed.slotTargetTyped();
+    QCOMPARE(ed.m_targetReach->text(), QString("Not connected"));
+    QVERIFY2(ed.apply(), qPrintable(ed.error()));
+    // Kept as typed, nothing opened (finding 1 of the c3e4ac31d review).
+    QCOMPARE(iom->universe(3)->outputPatchesCount(), 0);
+    QVERIFY(stub->m_openOutputs.isEmpty());
+    QCOMPARE(iom->universe(3)->offlinePatches().count(), 1);
+    QCOMPARE(iom->universe(3)->offlinePatches().first().params.value("outputIP").toString(),
+             QString("192.0.2.77"));
+
+    // Reopened on the saved patch: still kept, still said.
+    ConnectionEditor again(m_doc, 3);
+    QCOMPARE(again.m_targetIP->text(), QString("192.0.2.77"));
+    QCOMPARE(again.m_targetReach->text(), QString("Not connected"));
+
+    // On a network the computer is on: nothing said; it sends from there
+    // once the interface it will use is confirmed.
+    again.m_targetIP->setText("10.254.2.77");
+    again.slotTargetTyped();
+    QVERIFY2(again.m_targetReach->text().isEmpty(), qPrintable(again.m_targetReach->text()));
+    {
+        RebindBox yes(true);
+        QVERIFY2(again.apply(), qPrintable(again.error()));
+        QCOMPARE(yes.asked, 1);
+    }
+    OutputPatch *op = iom->universe(3)->outputPatch(0);
+    QVERIFY(op != nullptr && op->isPending() == false);
+    QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("10.254.2.77"));
+    QVERIFY(iom->universe(3)->offlinePatches().isEmpty());
+
+    // Broadcast: nothing said either.
+    again.m_targetIP->clear();
+    again.slotTargetTyped();
+    QVERIFY(again.m_targetReach->text().isEmpty());
+
+    // Connected, but the plugin says nothing answers from there.
+    stub->m_outputProblems[3] = QStringList() << "Art-Net node 10.254.2.77: stopped answering";
+    ConnectionEditor quiet(m_doc, 3);
+    quiet.m_targetIP->setText("10.254.2.77");
+    quiet.slotTargetTyped();
+    QCOMPARE(quiet.m_targetReach->text(), QString("Not available"));
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty() == false)
+    {
+        QDir().mkpath(dir);
+        ed.m_targetIP->setText("192.0.2.77");
+        ed.slotTargetTyped();
+        ed.resize(900, 700);
+        ed.show();
+        QApplication::processEvents();
+        ed.grab().save(QString("%1/%2-artnet-offnet-ip.png").arg(dir,
+            qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"))));
+    }
+}
+
+/* Under an output: where it goes, never this computer's own interface IP. */
+void ConnectionsTree_Test::outputCellNamesTheDestinationNotTheLocalIp()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "10.254.1.1" << "10.254.2.1";
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setOutputPatch(0, stub->name(), "", 1, false, 0));
+    OutputPatch *op = iom->universe(0)->outputPatch(0);
+    op->setPluginParameter("outputIP", "192.0.2.77");
+    op->setPluginParameter("outputUni", 5);
+    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 0, false, 0));
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    QTreeWidgetItem *one = universeRow(tree.m_tree, 0);
+    QVERIFY(one != nullptr);
+    QCOMPARE(one->text(COL_OUTPUT), QString("ArtNet · 192.0.2.77 · universe 0:0:5"));
+    QVERIFY(one->text(COL_OUTPUT).contains("10.254.2.1") == false);
+    QTreeWidgetItem *two = universeRow(tree.m_tree, 1);
+    QVERIFY(two != nullptr);
+    QVERIFY2(two->text(COL_OUTPUT).startsWith("ArtNet · broadcast"), qPrintable(two->text(COL_OUTPUT)));
+    QVERIFY(two->text(COL_OUTPUT).contains("10.254.1.1") == false);
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty() == false)
+    {
+        QDir().mkpath(dir);
+        tree.resize(1100, 500);
+        tree.show();
+        QApplication::processEvents();
+        tree.grab().save(QString("%1/%2-output-destination.png").arg(dir,
+            qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"))));
+    }
+}
+
+/* The device tree (By universe unticked): a universe's row and its tooltip say
+   where it goes, never this computer's own interface address. */
+void ConnectionsTree_Test::deviceTreeNamesTheDestinationNotTheLocalIp()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "10.254.1.1" << "10.254.2.1";
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setOutputPatch(0, stub->name(), "", 1, false, 0));
+    OutputPatch *op = iom->universe(0)->outputPatch(0);
+    op->setPluginParameter("outputIP", "192.0.2.77");
+    op->setPluginParameter("outputUni", 5);
+    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 1, false, 0));
+
+    ConnectionsTree tree(m_doc);
+    tree.resize(1100, 600);
+    tree.m_byUniverse->setChecked(false);
+    tree.show();
+    tree.refresh();
+    QApplication::processEvents();
+    tree.m_refreshTimer->stop();
+    tree.m_tree->expandAll();
+
+    auto deviceRow = [&](quint32 id) -> QTreeWidgetItem * {
+        foreach (QTreeWidgetItem *it, allItems(tree.m_tree))
+            if (it->data(COL_NAME, ROLE_KIND).toInt() == KIND_UNIVERSE
+                    && it->data(COL_NAME, ROLE_UNIVERSE).isValid()
+                    && it->data(COL_NAME, ROLE_UNIVERSE).toUInt() == id
+                    && it->toolTip(COL_NAME).isEmpty() == false)
+                return it;
+        return nullptr;
+    };
+    QTreeWidgetItem *bcast = deviceRow(1);
+    QStringList dump;
+    foreach (QTreeWidgetItem *it, allItems(tree.m_tree))
+        dump << it->text(COL_NAME) + " | " + it->text(COL_DETAIL) + " | " + it->toolTip(COL_NAME).left(60);
+    QVERIFY2(bcast != nullptr, qPrintable(dump.join("\n")));
+    QVERIFY2(bcast->toolTip(COL_NAME).contains("broadcast"), qPrintable(bcast->toolTip(COL_NAME)));
+    QVERIFY2(bcast->toolTip(COL_NAME).contains("10.254.2.1") == false, qPrintable(bcast->toolTip(COL_NAME)));
+    QVERIFY(bcast->text(COL_DETAIL).contains("broadcast"));
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty() == false)
+    {
+        QDir().mkpath(dir);
+        tree.grab().save(QString("%1/%2-device-tree.png").arg(dir,
+            qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"))));
+    }
+}
+
+/* The same, from the By universe table's own IP cell: an address on no
+   network this computer is on is committed as typed -- no refusal, no quiet
+   fall-back to broadcast -- and kept: the live leg stops, nothing is sent
+   out of the default route. Its U cell then edits the kept leg. */
+void ConnectionsTree_Test::offNetworkIpCommitsFromTheTreeCell()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "10.254.1.1" << "10.254.2.1";
+    NetworkRoute::LocalAddress a, b;
+    a.iface = "en0"; a.ip = QHostAddress("10.254.1.1"); a.prefix = 24;
+    b.iface = "en1"; b.ip = QHostAddress("10.254.2.1"); b.prefix = 24;
+    NetworkRoute::setResolverForTest(
+        [a, b]() { return QList<NetworkRoute::LocalAddress>() << a << b; },
+        [](const QHostAddress &to) {
+            return to.isInSubnet(QHostAddress("10.254.2.0"), 24) ? QHostAddress("10.254.2.1")
+                                                                 : QHostAddress("10.254.1.1");
+        });
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setOutputPatch(0, stub->name(), "", 1, false, 0));
+
+    ConnectionsTree tree(m_doc);
+    QString error;
+    QVERIFY2(tree.commitCell(0, COL_IP, "192.0.2.77", &error), qPrintable(error));
+    QCOMPARE(iom->universe(0)->outputPatchesCount(), 0);
+    QVERIFY(stub->m_openOutputs.isEmpty());
+    QCOMPARE(iom->universe(0)->offlinePatches().count(), 1);
+    QCOMPARE(iom->universe(0)->offlinePatches().first().params.value("outputIP").toString(),
+             QString("192.0.2.77"));
+    QVERIFY2(tree.commitCell(0, COL_U, "7", &error), qPrintable(error));
+    QCOMPARE(iom->universe(0)->outputPatchesCount(), 0);
+    QCOMPARE(iom->universe(0)->offlinePatches().count(), 1);
+    const Universe::OfflinePatch kept = iom->universe(0)->offlinePatches().first();
+    QCOMPARE(kept.params.value("outputIP").toString(), QString("192.0.2.77"));
+    QCOMPARE(kept.params.value("outputUni").toUInt(), quint32(7));
+}
+
+/* A show patched on another Mac's interface (a show VLAN address this computer
+   has no network on): the Output cell names where it goes, never that
+   interface's IP; the editor still shows the saved patch (Art-Net, the
+   saved interface said to be absent, Send To and the universe filled in) and
+   opening it changes nothing; Art-Net can be picked and applied; saving the
+   show keeps the patch as it was. */
+void ConnectionsTree_Test::aPatchOnAnAbsentInterfaceStillReadsAndEdits()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "10.254.1.1";
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    NetworkRoute::LocalAddress home;
+    home.iface = "en0"; home.ip = QHostAddress("10.254.1.1"); home.prefix = 24;
+    NetworkRoute::setResolverForTest(
+        [home]() { return QList<NetworkRoute::LocalAddress>() << home; },
+        [](const QHostAddress &) { return QHostAddress("10.254.1.1"); });
+
+    Universe::OfflinePatch uni;                 // unicast
+    uni.tag = Universe::OutputPatchTag;
+    uni.plugin = stub->name();
+    uni.uid = "10.254.9.126";                   // the other Mac's show-VLAN address
+    uni.line = 1;
+    uni.params["outputIP"] = "192.0.2.77";
+    uni.params["outputUni"] = "1";
+    iom->loadPatch(0, uni);
+    Universe::OfflinePatch bc;                  // broadcast on that interface
+    bc.tag = Universe::OutputPatchTag;
+    bc.plugin = stub->name();
+    bc.uid = "10.254.9.126";
+    bc.line = 1;
+    bc.network = "10.254.9.0/24";
+    iom->loadPatch(1, bc);
+    QVERIFY(iom->outputPatch(0, 0) != nullptr && iom->outputPatch(0, 0)->isPending());
+    QVERIFY(iom->outputPatch(1, 0) != nullptr && iom->outputPatch(1, 0)->isPending());
+
+    // 1. The Output cell: the destination, the marker saying Not connected.
+    {
+        ConnectionsTree tree(m_doc);
+        showUniverseList(tree);
+        tree.m_refreshTimer->stop();
+        QTreeWidgetItem *a = universeRow(tree.m_tree, 0);
+        QTreeWidgetItem *b = universeRow(tree.m_tree, 1);
+        QVERIFY(a != nullptr && b != nullptr);
+        QCOMPARE(a->text(COL_OUTPUT), QString::fromUtf8("⚠ ArtNet · 192.0.2.77 · universe 0:0:1"));
+        QVERIFY2(b->text(COL_OUTPUT).contains("broadcast 10.254.9.255"), qPrintable(b->text(COL_OUTPUT)));
+        QVERIFY(a->text(COL_OUTPUT).contains("10.254.9.126") == false);
+        QVERIFY(b->text(COL_OUTPUT).contains("10.254.9.126") == false);
+        QVERIFY2(a->toolTip(COL_OUTPUT).contains("Not connected"), qPrintable(a->toolTip(COL_OUTPUT)));
+
+        const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (shotDir.isEmpty() == false)
+        {
+            QDir().mkpath(shotDir);
+            tree.resize(1440, 700);
+            clickUniverse(tree, 0);
+            QApplication::processEvents();
+            tree.grab().save(QString("%1/%2-absent-interface.png").arg(shotDir,
+                qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"))));
+        }
+    }
+
+    // 2. The editor shows what is saved, and opening it changes nothing.
+    ConnectionEditor ed(m_doc, 0);
+    QCOMPARE(ed.m_protocolCombo->currentData().toString(), QString("ArtNet"));
+    QCOMPARE(ed.m_targetIP->text(), QString("192.0.2.77"));
+    QCOMPARE(ed.m_targetPort->text(), QString("0:0:1"));
+    QVERIFY2(ed.m_interfaceAuto->text().contains("10.254.9.126 (not on this computer)"),
+             qPrintable(ed.m_interfaceAuto->text()));
+    QVERIFY(ed.m_pendingNote->isHidden());
+    QCOMPARE(ed.m_targetReach->text(), QString("Not connected"));
+
+    // 4. Opening and saving the show keep the patch as it was.
+    QVERIFY(iom->outputPatch(0, 0)->isPending());
+    QCOMPARE(iom->outputPatch(0, 0)->outputName(), QString("10.254.9.126"));
+    QCOMPARE(iom->outputPatch(0, 0)->getPluginParameters().value("outputIP").toString(),
+             QString("192.0.2.77"));
+    {
+        QBuffer buf;
+        buf.open(QIODevice::WriteOnly);
+        QXmlStreamWriter w(&buf);
+        QVERIFY(iom->saveXML(&w));
+        w.writeEndDocument();
+        const QString xml = QString::fromUtf8(buf.data());
+        QVERIFY2(xml.contains("10.254.9.126") && xml.contains("192.0.2.77"), qPrintable(xml));
+    }
+
+    // 3. OK with nothing of its output touched leaves it as saved.
+    {
+        RebindBox no(false);
+        QVERIFY2(ed.apply(), qPrintable(ed.error()));
+        QCOMPARE(no.asked, 0);
+        QVERIFY(iom->outputPatch(0, 0)->isPending());
+        QCOMPARE(iom->outputPatch(0, 0)->outputName(), QString("10.254.9.126"));
+    }
+    //    Its output edited, still to a node on no network here: kept as
+    //    edited, nothing asked, nothing opened (the default route is not
+    //    where it goes).
+    {
+        RebindBox yes(true);
+        ed.m_targetPort->setText("0:0:2");
+        QVERIFY2(ed.apply(), qPrintable(ed.error()));
+        QCOMPARE(yes.asked, 0);
+    }
+    QCOMPARE(iom->universe(0)->outputPatchesCount(), 0);
+    QVERIFY(stub->m_openOutputs.isEmpty());
+    QCOMPARE(iom->universe(0)->offlinePatches().count(), 1);
+    {
+        const Universe::OfflinePatch kept = iom->universe(0)->offlinePatches().first();
+        QCOMPARE(kept.plugin, QString("ArtNet"));
+        QCOMPARE(kept.params.value("outputIP").toString(), QString("192.0.2.77"));
+        QCOMPARE(kept.params.value("outputUni").toUInt(), quint32(2));
+    }
+
+    //    To a node on a network that is here: patched again there, once the
+    //    user has seen which interface and said yes.
+    ConnectionEditor fresh(m_doc, 1);
+    QCOMPARE(fresh.m_protocolCombo->currentData().toString(), QString("ArtNet"));
+    QVERIFY(fresh.m_targetIP->text().isEmpty());        // broadcast
+    fresh.m_targetIP->setText("10.254.1.50");
+    fresh.slotTargetTyped();
+    {
+        RebindBox yes(true);
+        QVERIFY2(fresh.apply(), qPrintable(fresh.error()));
+        QCOMPARE(yes.asked, 1);
+        QVERIFY2(yes.text.contains("en0 · 10.254.1.1") && yes.text.contains("10.254.1.50"),
+                 qPrintable(yes.text));
+    }
+    OutputPatch *op = iom->outputPatch(1, 0);
+    QVERIFY(op != nullptr && op->isPending() == false);
+    QCOMPARE(op->plugin()->name(), QString("ArtNet"));
+    QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("10.254.1.50"));
+    NetworkRoute::setResolverForTest(nullptr, nullptr);
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty() == false)
+        QDir().mkpath(dir);
+}
+
+/* Review of a1164b8bc, blocker 1: the pane commits on any field. A rename, a
+   slot, the passthrough or an input on a universe whose leg is kept for an
+   absent interface leave that leg -- its saved interface, its target, the
+   show file's patch -- exactly as it was, ask nothing and open nothing. */
+void ConnectionsTree_Test::aKeptLegIsLeftAsSavedByAnUnrelatedEdit()
+{
+    IOPluginStub *stub = keptLegsShow(m_doc);
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const QString saved = savedOutputPatches(iom);
+    QVERIFY2(saved.contains("10.254.9.126"), qPrintable(saved));
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    RebindBox no(false);
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    const QString prefix = qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"));
+    auto shoot = [&](const QString &what) {
+        if (dir.isEmpty())
+            return;
+        QDir().mkpath(dir);
+        foreach (const QSize &sz, QList<QSize>() << QSize(1024, 640) << QSize(1440, 900)
+                                                 << QSize(1920, 1080))
+        {
+            tree.resize(sz);
+            QApplication::processEvents();
+            tree.grab().save(QString("%1/%2-%3-%4x%5.png").arg(dir, prefix, what)
+                             .arg(sz.width()).arg(sz.height()));
+        }
+        tree.resize(1000, 600);
+        QApplication::processEvents();
+    };
+    for (quint32 id = 0; id < 2; id++)
+    {
+        clickUniverse(tree, id);
+        ConnectionEditor *pane = tree.m_connPane;
+        QCOMPARE(pane->universe(), id);
+        QCOMPARE(pane->m_protocolCombo->currentData().toString(), QString("ArtNet"));
+        if (id == 0)
+            shoot("kept-leg-pane");
+        pane->m_nameEdit->setText(QString("Renamed %1").arg(id + 1));
+        emit pane->m_nameEdit->editingFinished();
+        QApplication::processEvents();
+        QCOMPARE(iom->universe(id)->name(), QString("Renamed %1").arg(id + 1));
+        if (id == 0)
+        {
+            tree.refresh();
+            QApplication::processEvents();
+            shoot("kept-leg-after-rename");
+        }
+        pane->m_slotCombo->setCurrentIndex(pane->m_slotCombo->findData(int(RigOwner::House)));
+        QApplication::processEvents();
+        QCOMPARE(iom->universeSlotOwner(int(id)), RigOwner::House);
+        pane->m_passthrough->toggle();
+        QApplication::processEvents();
+        if (pane->m_inputCombo->count() > 1)
+        {
+            pane->m_inputCombo->setCurrentIndex(1);
+            QApplication::processEvents();
+        }
+        QCOMPARE(pane->m_protocolCombo->currentData().toString(), QString("ArtNet"));
+    }
+    QCOMPARE(no.asked, 0);
+    QVERIFY2(stub->m_openOutputs.isEmpty(), "an output was opened");
+    for (quint32 id = 0; id < 2; id++)
+    {
+        OutputPatch *op = iom->outputPatch(id, 0);
+        QVERIFY(op != nullptr && op->isPending());
+        QCOMPARE(op->outputName(), QString("10.254.9.126"));
+    }
+    QCOMPARE(iom->outputPatch(0, 0)->getPluginParameters().value("outputIP").toString(),
+             QString("192.0.2.77"));
+    QCOMPARE(savedOutputPatches(iom), saved);
+}
+
+/* A kept broadcast leg is never patched again by itself: an edit of its
+   output asks "Send from en0 · 10.254.1.1?" first; Cancel leaves it as
+   saved and opens nothing. */
+void ConnectionsTree_Test::aBroadcastKeptLegIsPatchedAgainOnlyOnAYes()
+{
+    IOPluginStub *stub = keptLegsShow(m_doc);
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const QString saved = savedOutputPatches(iom);
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    clickUniverse(tree, 1);
+    ConnectionEditor *pane = tree.m_connPane;
+    QCOMPARE(pane->m_protocolCombo->currentData().toString(), QString("ArtNet"));
+    QCOMPARE(pane->m_targetCombo->currentIndex(), 0);           // Broadcast, as saved
+    QVERIFY2(pane->m_interfaceAuto->text().startsWith("Saved on 10.254.9.126 (not on this computer)\n"
+                                                      "Will send from: en0 · 10.254.1.1"),
+             qPrintable(pane->m_interfaceAuto->text()));
+    {
+        RebindBox no(false);
+        pane->m_transmitMode->setCurrentIndex(pane->m_transmitMode->findText("Full"));
+        QApplication::processEvents();
+        QTRY_COMPARE(no.asked, 1);
+        QVERIFY2(no.text.contains("Send from en0 · 10.254.1.1?") && no.text.contains("broadcast"),
+                 qPrintable(no.text));
+    }
+    QApplication::processEvents();
+    QVERIFY(iom->outputPatch(1, 0)->isPending());
+    QCOMPARE(iom->outputPatch(1, 0)->outputName(), QString("10.254.9.126"));
+    QVERIFY(stub->m_openOutputs.isEmpty());
+    QCOMPARE(savedOutputPatches(iom), saved);
+    QCOMPARE(pane->m_protocolCombo->currentData().toString(), QString("ArtNet"));
+
+    {
+        RebindBox yes(true);
+        pane->m_transmitMode->setCurrentIndex(pane->m_transmitMode->findText("Full"));
+        QApplication::processEvents();
+        QTRY_COMPARE(yes.asked, 1);
+    }
+    QApplication::processEvents();
+    OutputPatch *op = iom->outputPatch(1, 0);
+    QVERIFY(op != nullptr && op->isPending() == false);
+    QCOMPARE(op->outputName(), QString("10.254.1.1"));
+    QVERIFY(op->getPluginParameters().contains("outputIP") == false);
+    QCOMPARE(op->getPluginParameters().value("transmitMode").toString(), QString("Full"));
+    // The other universe's kept leg: untouched.
+    QVERIFY(iom->outputPatch(0, 0)->isPending());
+}
+
+/* Review of a1164b8bc, finding 3: patching one kept leg again forgets that
+   record only; the universe's other kept records stay as saved. */
+void ConnectionsTree_Test::editingOneKeptLegLeavesTheOthers()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "10.254.1.1";
+    officeMac();
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    Universe *u = iom->universe(2);
+    Universe::OfflinePatch mine;
+    mine.plugin = stub->name();
+    mine.uid = "10.254.9.126";
+    mine.params["outputIP"] = "192.0.2.77";
+    mine.params["outputUni"] = 1;
+    Universe::OfflinePatch other;
+    other.plugin = "Some USB Plugin";
+    other.uid = "DMX USB Pro 1";
+    u->addOfflinePatch(mine);
+    u->addOfflinePatch(other);
+
+    ConnectionEditor ed(m_doc, 2);
+    QCOMPARE(ed.m_protocolCombo->currentData().toString(), QString("ArtNet"));
+    QCOMPARE(ed.m_targetIP->text(), QString("192.0.2.77"));
+    QVERIFY2(ed.m_pendingNote->text().contains("Some USB Plugin"), qPrintable(ed.m_pendingNote->text()));
+    ed.m_targetIP->setText("10.254.1.77");            // a node on en0's network
+    ed.slotTargetTyped();
+    ed.m_targetPort->setText("0:0:3");
+    {
+        RebindBox yes(true);
+        QVERIFY2(ed.apply(), qPrintable(ed.error()));
+        QCOMPARE(yes.asked, 1);
+    }
+    const QList<Universe::OfflinePatch> left = u->offlinePatches();
+    QCOMPARE(left.count(), 1);
+    QCOMPARE(left.first().plugin, QString("Some USB Plugin"));
+    QCOMPARE(left.first().uid, QString("DMX USB Pro 1"));
+    OutputPatch *op = iom->outputPatch(2, 0);
+    QVERIFY(op != nullptr && op->isPending() == false);
+    QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("10.254.1.77"));
+    QCOMPARE(op->getPluginParameters().value("outputUni").toUInt(), quint32(3));
+}
+
+/* A show patched on an interface this computer lacks: saved, loaded and
+   saved again, then renamed in the pane and saved -- its output patches are
+   byte for byte what they were each time. */
+void ConnectionsTree_Test::aShowWithAnAbsentInterfaceSavesAsItLoaded()
+{
+    keptLegsShow(m_doc);
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QByteArray xml;
+    {
+        QBuffer buf(&xml);
+        buf.open(QIODevice::WriteOnly);
+        QXmlStreamWriter w(&buf);
+        w.writeStartDocument();
+        QVERIFY(iom->saveXML(&w));
+        w.writeEndDocument();
+    }
+    const QString first = savedOutputPatches(iom);
+    QVERIFY2(first.contains("10.254.9.126") && first.contains("192.0.2.77"), qPrintable(first));
+
+    QXmlStreamReader r(xml);
+    while (r.readNextStartElement() == false && r.atEnd() == false) {}
+    QVERIFY(iom->loadXML(r));
+    QVERIFY(iom->outputPatch(0, 0) != nullptr && iom->outputPatch(0, 0)->isPending());
+    QCOMPARE(savedOutputPatches(iom), first);
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    for (quint32 id = 0; id < 2; id++)
+    {
+        clickUniverse(tree, id);
+        tree.m_connPane->m_nameEdit->setText(QString("Stage %1").arg(id + 1));
+        emit tree.m_connPane->m_nameEdit->editingFinished();
+        QApplication::processEvents();
+        QCOMPARE(iom->universe(id)->name(), QString("Stage %1").arg(id + 1));
+    }
+    QCOMPARE(savedOutputPatches(iom), first);
+}
+
+/* Review of a1164b8bc, finding 5 ("couldn't pick ArtNet"): picking Art-Net
+   for a universe applies nothing -- no broadcast by default -- until Send
+   To says where: an IP, or Broadcast picked from its list. The pick stays on
+   screen meanwhile, and stays after a patch the rig network holds. */
+void ConnectionsTree_Test::pickingArtNetAppliesNothingUntilSendToSays()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "10.254.1.1";
+    officeMac();
+    auto reset = qScopeGuard([this]() {
+        NetworkRoute::setResolverForTest(nullptr, nullptr);
+        m_doc->inputOutputMap()->setRigNetworks(QStringList());
+    });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    iom->setRigNetworks(QStringList() << "10.254.9.0/24");      // the show's VLAN, not here
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    clickUniverse(tree, 3);
+    ConnectionEditor *pane = tree.m_connPane;
+    QCOMPARE(pane->m_protocolCombo->currentData().toString(), QString());
+    pickProtocol(*pane, "ArtNet");
+    QApplication::processEvents();
+    QCOMPARE(iom->universe(3)->outputPatchesCount(), 0);
+    QVERIFY(stub->m_openOutputs.isEmpty());
+    QCOMPARE(pane->m_protocolCombo->currentData().toString(), QString("ArtNet"));
+    QVERIFY2(pane->m_targetNote->text().startsWith("Nothing is sent until you say where"),
+             qPrintable(pane->m_targetNote->text()));
+
+    // Another edit meanwhile goes through; the pick stays, nothing patched.
+    pane->m_nameEdit->setText("Wash");
+    emit pane->m_nameEdit->editingFinished();
+    QApplication::processEvents();
+    QCOMPARE(iom->universe(3)->name(), QString("Wash"));
+    QCOMPARE(iom->universe(3)->outputPatchesCount(), 0);
+    QCOMPARE(pane->m_protocolCombo->currentData().toString(), QString("ArtNet"));
+
+    // Broadcast picked: patched (held here, off the rig network) and shown.
+    pane->m_targetCombo->setCurrentIndex(0);
+    QApplication::processEvents();
+    QCOMPARE(iom->universe(3)->outputPatchesCount(), 1);
+    OutputPatch *op = iom->outputPatch(3, 0);
+    QVERIFY(op != nullptr && op->plugin() != nullptr && op->plugin()->name() == "ArtNet");
+    QVERIFY(op->isHeld());
+    QVERIFY(op->getPluginParameters().contains("outputIP") == false);
+    QVERIFY(stub->m_openOutputs.isEmpty());
+    QCOMPARE(pane->m_protocolCombo->currentData().toString(), QString("ArtNet"));
+
+    // An IP typed: unicast to it.
+    iom->setRigNetworks(QStringList());
+    clickUniverse(tree, 4);
+    pane = tree.m_connPane;
+    pickProtocol(*pane, "ArtNet");
+    QApplication::processEvents();
+    QCOMPARE(iom->universe(4)->outputPatchesCount(), 0);
+    pane->m_targetIP->setText("10.254.1.60");
+    emit pane->m_targetIP->editingFinished();
+    QApplication::processEvents();
+    QCOMPARE(iom->universe(4)->outputPatchesCount(), 1);
+    QCOMPARE(iom->outputPatch(4, 0)->getPluginParameters().value("outputIP").toString(),
+             QString("10.254.1.60"));
+
+    // One on no network here (only the default route reaches it): kept as
+    // typed, still shown, nothing opened.
+    clickUniverse(tree, 6);
+    pane = tree.m_connPane;
+    pickProtocol(*pane, "ArtNet");
+    QApplication::processEvents();
+    pane->m_targetIP->setText("192.0.2.60");
+    emit pane->m_targetIP->editingFinished();
+    QApplication::processEvents();
+    QCOMPARE(iom->universe(6)->outputPatchesCount(), 0);
+    QCOMPARE(iom->universe(6)->offlinePatches().count(), 1);
+    QCOMPARE(pane->m_protocolCombo->currentData().toString(), QString("ArtNet"));
+    QCOMPARE(pane->m_targetIP->text(), QString("192.0.2.60"));
+    QCOMPARE(pane->m_targetReach->text(), QString("Not connected"));
+
+    // The window: OK with nowhere to send says so, and patches nothing.
+    ConnectionEditor dlg(m_doc, 5);
+    pickProtocol(dlg, "ArtNet");
+    QVERIFY(dlg.apply() == false);
+    QVERIFY2(dlg.error().contains("Send To"), qPrintable(dlg.error()));
+    QCOMPARE(iom->universe(5)->outputPatchesCount(), 0);
+}
+
+/* Review of c3e4ac31d, finding 1: an IP on no network this computer is on
+   ("Not connected": only the default route -- wifi, a VPN -- would carry
+   it) opens no output and is kept and saved as typed, for a new leg and a
+   live one alike; once an interface on that network is here, the kept-patch
+   retry makes it live by itself, aimed as typed. */
+void ConnectionsTree_Test::anOffNetworkIpSendsNothingUntilItsNetworkIsHere()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "10.254.1.1";
+    // en0 on 10.254.1.0/24, and the default route through it.
+    NetworkRoute::LocalAddress home;
+    home.iface = "en0"; home.ip = QHostAddress("10.254.1.1"); home.prefix = 24;
+    NetworkRoute::setResolverForTest(
+        [home]() { return QList<NetworkRoute::LocalAddress>() << home; },
+        [](const QHostAddress &) { return QHostAddress("10.254.1.1"); });
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+
+    // A new leg.
+    ConnectionEditor ed(m_doc, 4);
+    pickProtocol(ed, "ArtNet");
+    ed.m_targetIP->setText("192.0.2.60");
+    ed.slotTargetTyped();
+    ed.m_targetPort->setText("0:0:3");
+    QCOMPARE(ed.m_targetReach->text(), QString("Not connected"));
+    QVERIFY2(ed.m_targetReach->toolTip().contains("sends nothing until this computer is on that network"),
+             qPrintable(ed.m_targetReach->toolTip()));
+    QVERIFY2(ed.apply(), qPrintable(ed.error()));
+    QCOMPARE(iom->universe(4)->outputPatchesCount(), 0);
+    QVERIFY2(stub->m_openOutputs.isEmpty(), "an output was opened for a node on no network here");
+    QCOMPARE(iom->universe(4)->offlinePatches().count(), 1);
+    QCOMPARE(iom->universe(4)->offlinePatches().first().params.value("outputIP").toString(),
+             QString("192.0.2.60"));
+    QCOMPARE(iom->universe(4)->offlinePatches().first().params.value("outputUni").toUInt(), quint32(3));
+    QVERIFY2(savedOutputPatches(iom).contains("192.0.2.60"), qPrintable(savedOutputPatches(iom)));
+
+    // Opened again: shown as kept.
+    ConnectionEditor again(m_doc, 4);
+    QCOMPARE(again.m_protocolCombo->currentData().toString(), QString("ArtNet"));
+    QCOMPARE(again.m_targetIP->text(), QString("192.0.2.60"));
+    QCOMPARE(again.m_targetPort->text(), QString("0:0:3"));
+    QCOMPARE(again.m_targetReach->text(), QString("Not connected"));
+
+    // A live leg retyped to such a node: it stops, kept, nothing in its place.
+    QMap<QString, QVariant> node;
+    node.insert("outputIP", "10.254.1.50");
+    node.insert("outputUni", 5);
+    QVERIFY(iom->setOutputPatch(5, stub->name(), "", 0, false, 0, node));
+    stub->m_openOutputs.clear();
+    ConnectionEditor live(m_doc, 5);
+    QCOMPARE(live.m_targetIP->text(), QString("10.254.1.50"));
+    live.m_targetIP->setText("192.0.2.61");
+    live.slotTargetTyped();
+    QVERIFY2(live.apply(), qPrintable(live.error()));
+    QCOMPARE(iom->universe(5)->outputPatchesCount(), 0);
+    QVERIFY(stub->m_openOutputs.isEmpty());
+    QCOMPARE(iom->universe(5)->offlinePatches().count(), 1);
+    QCOMPARE(iom->universe(5)->offlinePatches().first().params.value("outputIP").toString(),
+             QString("192.0.2.61"));
+
+    // Nothing reaches them yet: the retry leaves them kept.
+    QCOMPARE(iom->retryOfflinePatches(), 0);
+    QCOMPARE(iom->universe(4)->outputPatchesCount(), 0);
+
+    // The show network comes up (en5 on 192.0.2.0/24): both go live by
+    // themselves, on it, aimed as typed.
+    NetworkRoute::LocalAddress show;
+    show.iface = "en5"; show.ip = QHostAddress("192.0.2.10"); show.prefix = 24;
+    NetworkRoute::setResolverForTest(
+        [home, show]() { return QList<NetworkRoute::LocalAddress>() << home << show; },
+        [](const QHostAddress &to) {
+            return to.isInSubnet(QHostAddress("192.0.2.0"), 24) ? QHostAddress("192.0.2.10")
+                                                                : QHostAddress("10.254.1.1");
+        });
+    stub->m_lineNames << "192.0.2.10";
+    QCOMPARE(iom->retryOfflinePatches(), 2);
+    OutputPatch *op = iom->outputPatch(4, 0);
+    QVERIFY(op != nullptr && op->isPending() == false);
+    QCOMPARE(op->output(), quint32(1));
+    QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("192.0.2.60"));
+    QCOMPARE(op->getPluginParameters().value("outputUni").toUInt(), quint32(3));
+    QVERIFY(iom->universe(4)->offlinePatches().isEmpty());
+    op = iom->outputPatch(5, 0);
+    QVERIFY(op != nullptr && op->isPending() == false);
+    QCOMPARE(op->output(), quint32(1));
+    QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("192.0.2.61"));
+}
+
+/* Review of c3e4ac31d, finding 2: the kept record the form shows is found
+   again when it is applied, never trusted by the index load() saw. The 5 s
+   kept-patch retry -- which also runs inside the "Send from...?" box's own
+   event loop -- or a show reload can remove or renumber the records before
+   it. The form's record is the one changed, the others stay; a record gone
+   meanwhile changes nothing and the form shows the universe as it is. */
+void ConnectionsTree_Test::aKeptRecordIsFoundAgainWhenApplied()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "10.254.1.1";
+    officeMac();
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    Universe *u = iom->universe(2);
+    Universe::OfflinePatch usb;
+    usb.plugin = "Some USB Plugin";
+    usb.uid = "DMX USB Pro 1";
+    Universe::OfflinePatch mine;
+    mine.plugin = stub->name();
+    mine.uid = "10.254.9.126";
+    mine.line = 1;
+    mine.params["outputIP"] = "192.0.2.77";
+    mine.params["outputUni"] = 1;
+    Universe::OfflinePatch other;
+    other.plugin = "Other Plugin";
+    other.uid = "Node 2";
+    auto uids = [u]() {
+        QStringList l;
+        foreach (const Universe::OfflinePatch &p, u->offlinePatches())
+            l << p.uid;
+        return l.join(", ");
+    };
+
+    // 1. Unpatched from the form after an earlier record went.
+    u->addOfflinePatch(usb);
+    u->addOfflinePatch(mine);
+    u->addOfflinePatch(other);
+    {
+        ConnectionEditor ed(m_doc, 2);
+        QCOMPARE(ed.m_targetIP->text(), QString("192.0.2.77"));
+        u->removeOfflinePatch(0);           // its device came back meanwhile
+        pickProtocol(ed, QString());
+        QVERIFY2(ed.apply(), qPrintable(ed.error()));
+        QCOMPARE(uids(), QString("Node 2"));
+    }
+
+    // 2. Patched again: the earlier record goes while "Send from...?" is open.
+    u->removeOfflinePatch(0);
+    u->addOfflinePatch(usb);
+    u->addOfflinePatch(mine);
+    u->addOfflinePatch(other);
+    {
+        ConnectionEditor ed(m_doc, 2);
+        QCOMPARE(ed.m_targetIP->text(), QString("192.0.2.77"));
+        ed.m_targetIP->setText("10.254.1.77");          // on en0's network
+        ed.slotTargetTyped();
+        int asked = 0;
+        QTimer answer;
+        answer.setInterval(5);
+        QObject::connect(&answer, &QTimer::timeout, [&]() {
+            foreach (QWidget *w, QApplication::topLevelWidgets())
+            {
+                QMessageBox *box = qobject_cast<QMessageBox *>(w);
+                if (box == nullptr || box->objectName() != QLatin1String("rebindConfirm")
+                        || box->isVisible() == false)
+                    continue;
+                ++asked;
+                u->removeOfflinePatch(0);   // the retry, in the box's event loop
+                foreach (QAbstractButton *b, box->buttons())
+                    if (box->buttonRole(b) == QMessageBox::AcceptRole)
+                    {
+                        b->click();
+                        return;
+                    }
+            }
+        });
+        answer.start();
+        QVERIFY2(ed.apply(), qPrintable(ed.error()));
+        answer.stop();
+        QCOMPARE(asked, 1);
+        QCOMPARE(uids(), QString("Node 2"));
+        OutputPatch *op = iom->outputPatch(2, 0);
+        QVERIFY(op != nullptr && op->isPending() == false);
+        QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("10.254.1.77"));
+        iom->setOutputPatch(2, QString(), QString(), 0, false, 0);
+    }
+
+    // 3. The record itself gone (reconnected, or another show loaded):
+    //    nothing changed, the form shows the universe as it is now.
+    u->addOfflinePatch(mine);
+    {
+        ConnectionEditor ed(m_doc, 2);
+        QCOMPARE(ed.m_targetIP->text(), QString("192.0.2.77"));
+        u->removeOfflinePatch(1);           // "mine", after "Node 2"
+        ed.m_targetPort->setText("0:0:4");
+        RebindBox yes(true);
+        stub->m_openOutputs.clear();
+        QVERIFY(ed.apply() == false);
+        QVERIFY2(ed.error().contains("changed while this was open"), qPrintable(ed.error()));
+        QCOMPARE(yes.asked, 0);
+        QCOMPARE(uids(), QString("Node 2"));
+        QCOMPARE(u->outputPatchesCount(), 0);
+        QVERIFY(stub->m_openOutputs.isEmpty());
+        QCOMPARE(ed.m_protocolCombo->currentData().toString(), QString());
+    }
+}
+
+/* Review of a1164b8bc, finding 4: "Not connected" when no interface this
+   computer has now reaches the address -- a line the plugin still lists for
+   one that went counts for nothing -- and reachStatus() and autoLine()
+   agree, routes included. */
+void ConnectionsTree_Test::reachStatusSaysNotConnectedForAVanishedInterface()
+{
+    NetworkRoute::LocalAddress home;
+    home.iface = "en0"; home.ip = QHostAddress("10.254.1.1"); home.prefix = 24;
+    NetworkRoute::setResolverForTest(
+        [home]() { return QList<NetworkRoute::LocalAddress>() << home; },
+        [](const QHostAddress &to) {
+            return to.isInSubnet(QHostAddress("10.254.1.0"), 24)
+                       || to.isInSubnet(QHostAddress("10.99.0.0"), 16)   // a static route
+                   ? QHostAddress("10.254.1.1") : QHostAddress();
+        });
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    typedef UniversePatcher::Destination D;
+    // Art-Net keeps listing an interface that went (artnetplugin.cpp).
+    const QStringList lines = QStringList() << "10.254.1.1" << "10.254.9.126";
+
+    const D gone = UniversePatcher::readDestination("10.254.9.50");
+    QCOMPARE(UniversePatcher::reachStatus(lines, gone, true), QString("Not connected"));
+    QVERIFY(UniversePatcher::autoLine(lines, gone, -1).fallback);
+
+    const D here = UniversePatcher::readDestination("10.254.1.77");
+    QCOMPARE(UniversePatcher::reachStatus(lines, here, true), QString());
+    QCOMPARE(UniversePatcher::reachStatus(lines, here, false), QString("Not available"));
+    QVERIFY(UniversePatcher::autoLine(lines, here, -1).fallback == false);
+
+    const D routed = UniversePatcher::readDestination("10.99.0.5");
+    QCOMPARE(UniversePatcher::reachStatus(lines, routed, true), QString());
+    QVERIFY(UniversePatcher::autoLine(lines, routed, -1).fallback == false);
+
+    const D nowhere = UniversePatcher::readDestination("192.0.2.77");
+    QCOMPARE(UniversePatcher::reachStatus(lines, nowhere, true), QString("Not connected"));
+    QVERIFY(UniversePatcher::autoLine(lines, nowhere, -1).fallback);
+}
+
 void ConnectionsTree_Test::connectionEditorPatchesANewArtNetUniverse()
 {
     IOPluginStub *stub = fourPortNode(m_doc);
@@ -4423,9 +5403,15 @@ void ConnectionsTree_Test::byUniverseCellsEditThePatch()
     QVERIFY(tree.commitCell(1, COL_IP, "nope", &error) == false);
     QVERIFY2(error.contains("not an IP address"), qPrintable(error));
 
-    // An unpatched universe patched from its Output cell: broadcast, on the
-    // first interface that is not loopback.
+    // An unpatched universe given Art-Net from its Output cell: nothing is
+    // sent yet -- the pane takes the pick, and Broadcast picked there
+    // patches it, on the first interface that is not loopback.
     QVERIFY(editCellByHand(tree, 4, COL_OUTPUT, "ArtNet"));
+    QCOMPARE(iom->universe(4)->outputPatchesCount(), 0);
+    QCOMPARE(tree.m_connPane->universe(), quint32(4));
+    QCOMPARE(tree.m_connPane->m_protocolCombo->currentData().toString(), QString("ArtNet"));
+    tree.m_connPane->m_targetCombo->setCurrentIndex(0);
+    QApplication::processEvents();
     QCOMPARE(iom->universe(4)->outputPatchesCount(), 1);
     QCOMPARE(iom->universe(4)->outputPatch(0)->output(), quint32(1));
     // And taken off it again.

@@ -669,6 +669,27 @@ QString UniversePatcher::lineVia(const QString &lineName)
     return tr("%1 · %2").arg(la.iface, la.ip.toString());
 }
 
+QString UniversePatcher::reachStatus(const QStringList &lines, const Destination &destination,
+                                     bool answering)
+{
+    if (destination.kind != Destination::Unicast)
+        return QString();
+    if (notConnected(lines, destination))
+        return tr("Not connected");
+    return answering ? QString() : tr("Not available");
+}
+
+bool UniversePatcher::notConnected(const QStringList &lines, const Destination &destination)
+{
+    if (destination.kind != Destination::Unicast)
+        return false;
+    /* As autoLine() decides: an interface this computer has now (a line the
+       plugin still lists for one that went is not), on the address's own
+       network or the one the system routes it through. */
+    return QHostAddress(destination.address).isLoopback() == false
+           && autoLine(lines, destination, -1).fallback;
+}
+
 UniversePatcher::AutoLine UniversePatcher::autoLine(const QStringList &lines,
                                                     const Destination &destination,
                                                     int fallback)

@@ -143,6 +143,19 @@
 /* By universe only: the patch as columns, each shown or hidden by the
    operator (the Overview sub-tab's, folded in here, board Q153); Output is
    always shown there, in Detail's place (Detail is hidden By universe). */
+/** "broadcast 172.18.2.255": a broadcast output named by the address it
+ *  broadcasts to (the line's own network's), never the line's own IP. */
+static QString broadcastText(const QString &lineName, const QString &network = QString())
+{
+    const QPair<QHostAddress, int> net = QHostAddress::parseSubnet(
+        network.isEmpty() ? NetworkRoute::networkForLine(lineName) : network);
+    if (net.first.isNull() || net.second <= 0 || net.second >= 32)
+        return ConnectionsTree::tr("broadcast");
+    const quint32 mask = 0xFFFFFFFFu << (32 - net.second);
+    return ConnectionsTree::tr("broadcast %1")
+        .arg(QHostAddress((net.first.toIPv4Address() & mask) | ~mask).toString());
+}
+
 #define COL_OUTPUT   3
 #define COL_IP       4
 #define COL_U        5
@@ -1818,7 +1831,7 @@ void ConnectionsTree::refresh()
                         {
                             const bool bcast = a.endsWith(QLatin1String(".255"))
                                                || a == QLatin1String("255.255.255.255");
-                            udetail << (bcast ? tr("broadcast") : tr("unicast"));
+                            udetail << (bcast ? tr("broadcast %1").arg(a) : tr("unicast"));
                         }
                         else if (plugin->supportsOutputTargets())
                         {
@@ -1831,7 +1844,7 @@ void ConnectionsTree::refresh()
                                read as if broadcast were an absence of
                                choice rather than the choice actually in
                                effect. */
-                            udetail << tr("broadcast");
+                            udetail << broadcastText(label);
                         }
 
                         /* Transmit mode belongs on the row it applies to: it is
@@ -1918,11 +1931,24 @@ void ConnectionsTree::refresh()
                         OutputPatch *op = uni->outputPatch(oi);
                         if (op == NULL)
                             continue;
-                        QString where = QString("%1: %2").arg(op->pluginName())
-                                        .arg(op->outputName());
                         const QMap<QString, QVariant> pp = op->getPluginParameters();
-                        if (pp.contains("outputIP"))
-                            where += tr(" → %1").arg(pp.value("outputIP").toString());
+                        QString where;
+                        if (NetworkRoute::isAddressIdentity(op->outputName())
+                                && ConnectionEditor::kindOf(op->plugin()) == ConnectionEditor::KindTargets)
+                        {
+                            /* The far end only: this computer's own interface
+                               address says nothing about where it goes. */
+                            where = QString("%1: %2").arg(op->pluginName(),
+                                pp.contains("outputIP") ? pp.value("outputIP").toString()
+                                                        : broadcastText(op->outputName(), op->pendingNetwork()));
+                        }
+                        else
+                        {
+                            where = QString("%1: %2").arg(op->pluginName())
+                                        .arg(op->outputName());
+                            if (pp.contains("outputIP"))
+                                where += tr(" → %1").arg(pp.value("outputIP").toString());
+                        }
                         if (pp.contains("outputUni"))
                             where += tr(" universe %1").arg(portAddressText(pp.value("outputUni").toUInt()));
                         uprops << Prop(uni->outputPatchesCount() > 1
@@ -6009,6 +6035,14 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
             case ConnectionEditor::KindTargets:
                 ips << (pp.contains(QStringLiteral("outputIP"))
                         ? pp.value(QStringLiteral("outputIP")).toString() : tr("broadcast"));
+                /* Where it goes, not which of this computer's addresses it
+                   leaves by: the interface's own IP means nothing to the
+                   far end. A broadcast says so, with the address. */
+                if (NetworkRoute::isAddressIdentity(op->outputName()))
+                    out = tr("%1 · %2").arg(displayPluginName(op->pluginName()),
+                        pp.contains(QStringLiteral("outputIP"))
+                            ? pp.value(QStringLiteral("outputIP")).toString()
+                            : broadcastText(op->outputName(), op->pendingNetwork()));
                 unis << (pp.contains(QStringLiteral("outputUni"))
                          ? portAddressText(pp.value(QStringLiteral("outputUni")).toUInt()) : QString());
                 modes << pp.value(QStringLiteral("transmitMode"), QStringLiteral("Standard")).toString();
@@ -6023,6 +6057,9 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
             {
                 ips << (pp.value(QStringLiteral("multicast"), 1).toInt() != 0
                         ? tr("multicast") : pp.value(QStringLiteral("ucastIP")).toString());
+                if (NetworkRoute::isAddressIdentity(op->outputName()))
+                    out = tr("%1 · %2").arg(displayPluginName(op->pluginName()),
+                        ips.last().isEmpty() ? broadcastText(op->outputName(), op->pendingNetwork()) : ips.last());
                 const QString n = QString::number(pp.value(QStringLiteral("universe"), u->id() + 1).toInt());
                 unis << n;
                 modes << pp.value(QStringLiteral("transmitMode"), QStringLiteral("Full")).toString();
@@ -6037,7 +6074,7 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
         }
         /* An interface that is not here: kept, waiting for it. */
         if (op->isPending() || op->plugin() == NULL)
-            trouble << tr("%1 not present — kept, will reconnect")
+            trouble << tr("Not connected: %1 not present — kept, will reconnect")
                            .arg(op->outputName().isEmpty() ? op->pluginName() : op->outputName());
         outs << out;
     }
@@ -6046,9 +6083,18 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
     {
         if (p.tag == Universe::InputPatchTag || p.tag == Universe::FeedbackPatchTag)
             continue;
-        outs << tr("%1 \"%2\"").arg(p.plugin, p.uid.isEmpty() ? p.plugin : p.uid);
-        trouble << tr("%1 \"%2\" not present — kept, will reconnect")
-                       .arg(p.plugin, p.uid.isEmpty() ? p.plugin : p.uid);
+        if (p.params.contains(QStringLiteral("outputIP")))
+            outs << tr("%1 · %2 · universe %3").arg(displayPluginName(p.plugin),
+                p.params.value(QStringLiteral("outputIP")).toString(),
+                portAddressText(p.params.value(QStringLiteral("outputUni"), u->id()).toUInt()));
+        else
+            outs << tr("%1 \"%2\"").arg(p.plugin, p.uid.isEmpty() ? p.plugin : p.uid);
+        if (p.uid.isEmpty() && p.params.contains(QStringLiteral("outputIP")))
+            trouble << tr("Not connected: %1 — sends when this computer is on that network")
+                           .arg(p.params.value(QStringLiteral("outputIP")).toString());
+        else
+            trouble << tr("Not connected: %1 \"%2\" not present — kept, will reconnect")
+                           .arg(p.plugin, p.uid.isEmpty() ? p.plugin : p.uid);
     }
     auto joined = [](const QStringList &l) {
         QStringList kept;
@@ -6453,6 +6499,24 @@ bool ConnectionsTree::commitCell(quint32 universe, int column, const QString &va
         break;
         default:
             return false;
+    }
+    /* A protocol that sends to nodes, picked for a universe with nowhere to
+       send yet: nothing is applied (never a broadcast by default). The pane
+       takes the pick, with Send To next. */
+    if (column == COL_OUTPUT && form.awaitingDestination()
+            && m_connPane != nullptr && m_paneStack != nullptr)
+    {
+        const bool shown = m_paneStack->currentWidget() == m_connPane;
+        if (shown == false || m_connPane->universe() != universe)
+        {
+            if (shown && m_connPane->commitPending() == false)
+                return false;
+            m_connPane->setUniverse(universe, plugin, line);
+            m_paneStack->setCurrentWidget(m_connPane);
+        }
+        m_connPane->m_protocolCombo->setCurrentIndex(m_connPane->m_protocolCombo->findData(value));
+        m_connPane->m_targetIP->setFocus();
+        return true;
     }
     if (form.apply() == false)
     {
