@@ -11337,6 +11337,11 @@ void ShowTreeView_Test::pickersOpenAtTheLayersValueShowLiveAndCancelReverts()
     QCOMPARE(st->undoDepth(), depth);
 
     // Level: opens at 50%, not 100%.
+    {
+        QVariantList have;
+        QVERIFY2(view.currentValues(c1, tgt, KeyDimmer, &have), "the layer's dimmer is not found");
+        QVERIFY2(!have.isEmpty() && have.first().toInt() == 128, qPrintable(QString::number(have.value(0).toInt())));
+    }
     QVERIFY(choose(KeyDimmer, "Level…"));
     QSpinBox *spin = view.findChild<QSpinBox *>("stPickerLevel");
     QVERIFY(spin != nullptr);
