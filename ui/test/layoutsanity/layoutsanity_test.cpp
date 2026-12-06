@@ -2392,6 +2392,61 @@ void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
     settle();
 }
 
+void LayoutSanity_Test::everyShowsToolbarControlIsReachable()
+{
+    /* The Shows toolbar at the classroom laptop's 1280x800 and the 1024x640
+       floor: every action is whole on the bar (shown and inside it and the
+       window) or folded into the bar's own » menu, never cut off. */
+    const Screen s = tab(QStringLiteral("Shows"));
+    QVERIFY(s.make(m_app) != nullptr);
+    ShowManager *sm = ShowManager::instance();
+    QVERIFY(sm != nullptr);
+    QToolBar *tb = sm->m_toolbar;
+    QVERIFY(tb != nullptr);
+    for (const QSize &z : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
+    {
+        m_app->resize(z);
+        settle();
+        QTest::qWait(50);
+        settle();
+        const QString at = QStringLiteral("%1x%2").arg(z.width()).arg(z.height());
+        int folded = 0;
+        for (QAction *a : tb->actions())
+        {
+            if (a->isSeparator() || !a->isVisible())
+                continue;
+            QWidget *w = tb->widgetForAction(a);
+            QVERIFY2(w != nullptr, qPrintable(at + ": an action with no widget"));
+            const QString name = w->objectName().isEmpty() ? QString::fromLatin1(w->metaObject()->className())
+                                                           : w->objectName();
+            if (!w->isVisibleTo(tb))
+            {
+                ++folded;       // the toolbar put it in its » menu
+                continue;
+            }
+            const QRect onBar(w->mapTo(tb, QPoint(0, 0)), w->size());
+            QVERIFY2(tb->rect().contains(onBar),
+                     qPrintable(QStringLiteral("%1: \"%2\" (%3) is cut off the Shows toolbar")
+                                    .arg(at, a->text(), name)));
+            const QPoint tl = w->mapTo(m_app, QPoint(0, 0));
+            QVERIFY2(QRect(QPoint(0, 0), m_app->size()).contains(QRect(tl, w->size())),
+                     qPrintable(QStringLiteral("%1: \"%2\" (%3) is outside the window").arg(at, a->text(), name)));
+        }
+        if (folded > 0)
+        {
+            QToolButton *ext = tb->findChild<QToolButton *>(QStringLiteral("qt_toolbar_ext_button"));
+            QVERIFY2(ext != nullptr && ext->isVisible(),
+                     qPrintable(at + ": controls folded away with no » to reach them"));
+        }
+        saveShot(m_app, QStringLiteral("Shows toolbar"), at, {});
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+            m_app->grab().save(QDir(shots).filePath(QStringLiteral("app-shows-toolbar-%1.png").arg(at)));
+    }
+    m_app->resize(1280, 800);
+    settle();
+}
+
 void LayoutSanity_Test::everyTabsToolsStayOnTheTopBarLineAt1470x956()
 {
     /* A 13" MacBook Air's default (1470x956), and the 1280 floor: whatever a
