@@ -1027,7 +1027,7 @@ void DeskSetup_Test::thePhonesNetworkIsPickedOnTheCrewTab()
     QList<LA> list = {
         { QStringLiteral("en0"), QHostAddress(QStringLiteral("192.168.1.20")), 24 },
         { QStringLiteral("vlan0"), QHostAddress(QStringLiteral("172.18.2.10")), 24 },
-        { QStringLiteral("en9"), QHostAddress(QStringLiteral("172.16.0.5")), 12 },     // holds the rig's network
+        { QStringLiteral("en9"), QHostAddress(QStringLiteral("172.16.0.5")), 12 },     // overlaps the rig's network
         { QStringLiteral("en7"), QHostAddress(QStringLiteral("10.20.0.1")), 24 },
     };
     NetworkRoute::setResolverForTest([&list]() { return list; }, [](const QHostAddress &) {
@@ -1077,14 +1077,21 @@ void DeskSetup_Test::thePhonesNetworkIsPickedOnTheCrewTab()
     QVERIFY(en7 > 0);
     QCOMPARE(pick->itemText(en7), QStringLiteral("en7 · 10.20.0.1/24"));
     QVERIFY2(page->stationLink(house).startsWith(QStringLiteral("http://172.18.2.10:")), qPrintable(page->stationLink(house)));
-    // A network that holds the show network cannot be picked: every console page from it would be a phone's.
+    // A network that overlaps the show network cannot be picked: every console page from it would be a phone's.
     const int wide = pick->findData(QStringLiteral("172.16.0.0/12"));
     QVERIFY(wide > 0);
-    QCOMPARE(pick->itemText(wide), QStringLiteral("en9 · 172.16.0.5/12 · holds the show network"));
+    QCOMPARE(pick->itemText(wide), QStringLiteral("en9 · 172.16.0.5/12 · overlaps the show network"));
     QVERIFY(!(pick->model()->flags(pick->model()->index(wide, 0)) & Qt::ItemIsEnabled));
     QVERIFY(!page->setPhonesNetwork(QStringLiteral("172.16.0.0/12")));
-    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("holds the show network 172.18.2.0/24")),
+    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("overlaps the show network 172.18.2.0/24")),
              qPrintable(page->messageLine()->text()));
+    // The show network itself (or one inside it) neither: its phones would get every page.
+    const int rig = pick->findData(QStringLiteral("172.18.2.0/24"));
+    QVERIFY(rig > 0);
+    QCOMPARE(pick->itemText(rig), QStringLiteral("vlan0 · 172.18.2.10/24 · overlaps the show network"));
+    QVERIFY(!(pick->model()->flags(pick->model()->index(rig, 0)) & Qt::ItemIsEnabled));
+    QVERIFY(!page->setPhonesNetwork(QStringLiteral("172.18.2.0/24")));
+    QVERIFY(!page->setPhonesNetwork(QStringLiteral("172.18.2.0/26")));
     QVERIFY(!page->changed());
 
     // Picked: pending until applied.

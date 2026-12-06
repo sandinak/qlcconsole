@@ -1155,14 +1155,23 @@ computer is on it, else every network. Pick the crew network and **Apply**:
   now starts on the crew network's address alone, for the phone pages;
   the console's own pages are then for this computer only. It never
   opens to every network for the crew;
-- a network that holds the show network (10.0.0.0/8 around a rig on
+- a network that overlaps the show network (10.0.0.0/8 around a rig on
   10.1.2.0/24) cannot be picked: every console page from it would become
   a phone page. The picker greys it, and if the show network grows into
   the crew network later, the crew network is not used (said on both
-  tabs and in Show Review) until you pick a smaller one;
-- a spotter's PIN typed on a phone on the crew network has its own count
-  of wrong tries (five lock that phone out for a minute, twenty the whole
-  crew network): it never locks the console's PIN for the operator.
+  tabs and in Show Review) until you pick one apart from it;
+- a PIN typed on a phone on the crew network (a spotter's show PIN, a
+  crew page's crew PIN) has its own count of wrong tries, apart from the
+  console's and the show network's, so it never locks the operator or the
+  crew phones on the show network out. Five wrong from one phone lock that
+  phone out for 30 seconds; five wrong from the crew network within a
+  minute make new phones there wait 30 seconds. Each lockout doubles the
+  next (up to 16 minutes), and a quiet ten minutes resets them. A phone
+  that has given the right PIN before is still heard while the network
+  waits, and a phone already let in stays in: no lockout takes a
+  spotter's hold, arm or **KILL** away. When the crew
+  network locks, the footer and Show Status say *Wrong PINs from the crew
+  network* until it ends: if it is not your crew, change the PIN.
 
 If this computer is not on that network (another computer, a cable out),
 the Crew and Hazards tabs and the footer say so in red: *The crew network

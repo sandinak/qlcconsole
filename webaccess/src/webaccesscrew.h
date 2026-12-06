@@ -66,6 +66,9 @@ public:
      *  kLockoutMs. */
     enum PinResult { PinOk, PinBad, PinLocked };
     PinResult unlock(const void *client, const QString &pin);
+    /** @p client gave the crew PIN, checked elsewhere (the crew network's
+     *  own count, WebAccess): unlocked, as unlock() does on a right one */
+    void setUnlocked(const void *client);
     enum { kMaxTries = 5, kLockoutMs = 30000 };
 
     enum Result { Done, BadPair, NoStation, NeedPin, NoCall };

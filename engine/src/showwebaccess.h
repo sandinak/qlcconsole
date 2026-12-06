@@ -172,20 +172,28 @@ public:
     QString crewNetwork() const { return m_crewNetwork; }
     /** @p cidr made canonical ("10.20.0.7/24" -> "10.20.0.0/24"); an empty
      *  one is Automatic. False (nothing changes): an invalid one, or one
-     *  that holds a show network (showNetworkInside()). */
+     *  that overlaps a show network (showNetworkOverlapping()). */
     bool setCrewNetwork(const QString &cidr);
-    /** The show network that lies inside @p cidr (10.1.2.0/24 inside
-     *  10.0.0.0/8); empty when none. A crew network like that is refused,
-     *  and one the show networks grew into since is not used
-     *  (crewNetworkConflict()): every show peer would be a phone. */
-    QString showNetworkInside(const QString &cidr) const;
-    /** showNetworkInside() of the crew network set */
+    /** The show network that overlaps @p cidr, either way round or equal
+     *  (10.1.2.0/24 inside 10.0.0.0/8, or 10.10.10.0/24 inside a show
+     *  network 10.0.0.0/8); empty when none. A crew network like that is
+     *  refused, and one a show network overlaps since is not used
+     *  (crewNetworkConflict()): show peers would be phones, or phones
+     *  show peers with every page. */
+    QString showNetworkOverlapping(const QString &cidr) const;
+    /** showNetworkOverlapping() of the crew network set */
     QString crewNetworkConflict() const;
-    /** crewNetworkHost(), unless the crew network holds a show network */
+    /** crewNetworkHost(), unless the crew network overlaps a show network */
     QString usableCrewHost() const;
     /** A crew network is set and cannot be used now: not on this computer,
-     *  or it holds a show network. No QR is drawn. */
+     *  or it overlaps a show network. No QR is drawn. */
     bool crewNetworkUnusable() const { return !m_crewNetwork.isEmpty() && usableCrewHost().isEmpty(); }
+    /** The web server's alert that someone on the crew network is guessing
+     *  PINs (its lockout tripped); empty when none. Not saved. Setting it
+     *  emits statusChanged(), and notice() when it is new, for the footer
+     *  and Show Status. */
+    QString crewPinAlert() const { return m_crewPinAlert; }
+    void setCrewPinAlert(const QString &text);
     /** Why no QR, in a few words for a QR's caption; empty when there is one
      *  to draw (or Automatic): "No QR: the crew network 10.20.0.0/24 is not
      *  on this computer." */
@@ -222,8 +230,8 @@ public:
      *  covers it, or it is the crew network's). */
     QString crewListenHost() const;
     /** The network a page from which gets the phone pages only: the crew
-     *  network, unless it lies inside a show network (the show network is
-     *  the crew's too then); empty: none. */
+     *  network, unless it overlaps a show network (crewNetworkConflict():
+     *  then not used at all); empty: none. */
     QString phoneOnlyNetwork() const;
     /** The address the phone pages' QRs use: the crew network's when one
      *  is set (empty while this computer is not on it), else phoneHost(). */
@@ -295,6 +303,7 @@ private:
     /** crewState() at the last look: 0 not here, 1 here, 2 in conflict */
     int m_crewSeen = 0;
     int crewState() const;
+    QString m_crewPinAlert;
 
     State m_state = Off;
     QString m_url;

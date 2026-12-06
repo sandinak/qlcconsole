@@ -373,8 +373,8 @@ bool ShowWebAccess::setCrewNetwork(const QString &cidr)
     const QString net = canonicalNetwork(cidr);
     if (net.isEmpty() && !cidr.trimmed().isEmpty())
         return false;
-    // One that holds a show network would make the operator's own pages phone pages: refused.
-    if (!showNetworkInside(net).isEmpty())
+    // One that overlaps a show network would make the operator's own pages phone pages: refused.
+    if (!showNetworkOverlapping(net).isEmpty())
         return false;
     if (net == m_crewNetwork)
         return true;
@@ -384,7 +384,7 @@ bool ShowWebAccess::setCrewNetwork(const QString &cidr)
     return true;
 }
 
-QString ShowWebAccess::showNetworkInside(const QString &cidr) const
+QString ShowWebAccess::showNetworkOverlapping(const QString &cidr) const
 {
     const QPair<QHostAddress, int> crew = QHostAddress::parseSubnet(cidr);
     if (cidr.isEmpty() || crew.second < 0)
@@ -392,7 +392,10 @@ QString ShowWebAccess::showNetworkInside(const QString &cidr) const
     for (const QString &net : showNetworks())
     {
         const QPair<QHostAddress, int> show = QHostAddress::parseSubnet(net);
-        if (show.second >= 0 && show.second > crew.second && show.first.isInSubnet(crew))
+        // Any overlap, either way round or equal: a crew phone inside a show
+        // network would be exempt (full access) while the UI said phones-only,
+        // and a show network inside the crew network would lose its pages.
+        if (show.second >= 0 && (show.first.isInSubnet(crew) || crew.first.isInSubnet(show)))
             return net;
     }
     return QString();
@@ -400,7 +403,7 @@ QString ShowWebAccess::showNetworkInside(const QString &cidr) const
 
 QString ShowWebAccess::crewNetworkConflict() const
 {
-    return showNetworkInside(m_crewNetwork);
+    return showNetworkOverlapping(m_crewNetwork);
 }
 
 QString ShowWebAccess::usableCrewHost() const
@@ -464,8 +467,8 @@ QString ShowWebAccess::crewNetworkSentence() const
         return QString();
     const QString inside = crewNetworkConflict();
     if (!inside.isEmpty())
-        return tr("The crew network %1 holds the show network %2: the console's own pages would become "
-                  "phone pages, so it is not used and no QR is shown. Pick a smaller network.")
+        return tr("The crew network %1 overlaps the show network %2: the console's own pages would become "
+                  "phone pages, so it is not used and no QR is shown. Pick another network, or Automatic to use the show network.")
             .arg(m_crewNetwork, inside);
     const QString host = crewNetworkHost();
     if (host.isEmpty())
@@ -480,7 +483,7 @@ QString ShowWebAccess::crewNoQrReason() const
     if (!crewNetworkUnusable())
         return QString();
     if (!crewNetworkConflict().isEmpty())
-        return tr("No QR: the crew network %1 holds the show network %2.").arg(m_crewNetwork, crewNetworkConflict());
+        return tr("No QR: the crew network %1 overlaps the show network %2.").arg(m_crewNetwork, crewNetworkConflict());
     return tr("No QR: the crew network %1 is not on this computer.").arg(m_crewNetwork);
 }
 
@@ -501,13 +504,6 @@ QString ShowWebAccess::phoneOnlyNetwork() const
 {
     if (m_crewNetwork.isEmpty() || !crewNetworkConflict().isEmpty())
         return QString();
-    const QPair<QHostAddress, int> crew = QHostAddress::parseSubnet(m_crewNetwork);
-    for (const QString &net : showNetworks())
-    {
-        const QPair<QHostAddress, int> show = QHostAddress::parseSubnet(net);
-        if (show.second >= 0 && crew.second >= show.second && crew.first.isInSubnet(show))
-            return QString();
-    }
     return m_crewNetwork;
 }
 
@@ -523,6 +519,16 @@ void ShowWebAccess::checkCrewNetwork()
         return;
     m_crewSeen = state;
     emit statusChanged();
+}
+
+void ShowWebAccess::setCrewPinAlert(const QString &text)
+{
+    if (text == m_crewPinAlert)
+        return;
+    m_crewPinAlert = text;
+    emit statusChanged();
+    if (!text.isEmpty())
+        emit notice(text);
 }
 
 void ShowWebAccess::reset()

@@ -32,6 +32,7 @@
 #include "vcsoloframe.h"
 #include "simpledesk.h"
 #include "webaccess.h"
+#include <QTimer>
 #include "vccuelist.h"
 #include "vcbutton.h"
 #include "vcslider.h"
@@ -47,6 +48,8 @@
 #include "webaccessspotter.h"
 #include "webaccesscrew.h"
 #include "showoperate.h"
+#include "showwebaccess.h"
+#include "crewcalls.h"
 #include "webaccessfocus.h"
 #include "doc.h"
 #include "grandmaster.h"
@@ -752,34 +755,46 @@ void WebAccess::slotHandleWebSocketClose(QHttpConnection *conn)
     forgetConnection(conn);
 }
 
-QString WebAccess::checkCrewPin(const QHostAddress &peer, const QString &pin)
+qint64 WebAccess::crewPinNow()
 {
     if (!m_crewPinClock.isValid())
         m_crewPinClock.start();
-    const qint64 now = m_crewPinClock.elapsed();
+    return m_crewPinClock.elapsed();
+}
+
+void WebAccess::crewPinTripped(qint64 untilMs)
+{
+    const qint64 now = crewPinNow();
+    const int seconds = int((untilMs - now + 999) / 1000);
+    qWarning().noquote() << "Web access: wrong PINs from the crew network; new phones there wait" << seconds << "s";
+    if (ShowWebAccess *web = m_doc->webAccess())
+        web->setCrewPinAlert(tr("Wrong PINs from the crew network: someone there may be guessing the PIN. New "
+                                "phones on it wait %n second(s); phones already in carry on.", "", seconds));
+    if (m_crewPinAlertEnd == nullptr)
+    {
+        m_crewPinAlertEnd = new QTimer(this);
+        m_crewPinAlertEnd->setSingleShot(true);
+        connect(m_crewPinAlertEnd, &QTimer::timeout, this, [this]() {
+            if (ShowWebAccess *web = m_doc->webAccess())
+                web->setCrewPinAlert(QString());
+        });
+    }
+    m_crewPinAlertEnd->start(int(qMax<qint64>(0, untilMs - now)));
+}
+
+QString WebAccess::checkCrewPin(const QHostAddress &peer, const QString &pin)
+{
     bool ok = false;
     const quint32 who = peer.toIPv4Address(&ok);
-    PinTries &mine = m_crewPinTries[ok ? who : 0];
-    // A lockout over: counted afresh.
-    if (mine.lockedAt >= 0 && now - mine.lockedAt >= kCrewPinLockoutMs)
-        mine = PinTries();
-    if (m_crewNetLockedAt >= 0 && now - m_crewNetLockedAt >= kCrewPinLockoutMs)
-    {
-        m_crewNetLockedAt = -1;
-        m_crewNetFailures = 0;
-    }
-    if (mine.lockedAt >= 0 || m_crewNetLockedAt >= 0)
-        return QStringLiteral("locked");
-    if (m_doc->operateSettings()->checkPin(pin))
-    {
-        mine = PinTries();
-        return QStringLiteral("ok");
-    }
-    if (++mine.failures >= kCrewPinTries)
-        mine.lockedAt = now;
-    if (++m_crewNetFailures >= kCrewNetPinTries)
-        m_crewNetLockedAt = now;
-    return mine.lockedAt >= 0 || m_crewNetLockedAt >= 0 ? QStringLiteral("locked") : QStringLiteral("bad");
+    const ShowOperate *op = m_doc->operateSettings();
+    bool tripped = false;
+    const CrewPinGate::Answer a = m_spotterPinGate.attempt(ok ? who : 0, crewPinNow(), [op, &pin]() {
+        return op != nullptr && op->checkPin(pin);
+    }, &tripped);
+    if (tripped)
+        crewPinTripped(m_spotterPinGate.networkLockedUntil());
+    return a == CrewPinGate::Ok ? QStringLiteral("ok") : a == CrewPinGate::Locked ? QStringLiteral("locked")
+                                                                                  : QStringLiteral("bad");
 }
 
 bool WebAccess::phonePageCommand(const QString &data)
@@ -1170,6 +1185,27 @@ void WebAccess::handleCrewCommand(QHttpConnection *conn, WebAccessUser *user, co
     {
         /* The crew PIN: it unlocks this crew page alone -- never the Run
            page (m_runUnlocked) nor a spotter's. */
+        /* From the crew network: its own count (CrewPinGate), so it never locks the crew pages on the
+           show network out, nor adds its guesses to theirs. */
+        if (phoneOnlyPeer(conn->peerAddress()))
+        {
+            bool ok = false;
+            const quint32 who = conn->peerAddress().toIPv4Address(&ok);
+            const QString pin = cmdList.value(2);
+            const CrewCalls *calls = m_doc->crewCalls();
+            bool tripped = false;
+            const CrewPinGate::Answer a = m_crewPinGate.attempt(ok ? who : 0, crewPinNow(), [calls, &pin]() {
+                return calls != nullptr && calls->checkPin(pin);
+            }, &tripped);
+            if (tripped)
+                crewPinTripped(m_crewPinGate.networkLockedUntil());
+            if (a == CrewPinGate::Ok)
+                m_crew->setUnlocked(conn);
+            conn->webSocketWrite(a == CrewPinGate::Ok       ? QStringLiteral("CREW|pin|ok")
+                                 : a == CrewPinGate::Locked ? QStringLiteral("CREW|pin|locked")
+                                                            : QStringLiteral("CREW|pin|bad"));
+            return;
+        }
         switch (m_crew->unlock(conn, cmdList.value(2)))
         {
             case WebAccessCrew::PinOk:     conn->webSocketWrite(QStringLiteral("CREW|pin|ok")); break;

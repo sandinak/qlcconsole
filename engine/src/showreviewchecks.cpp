@@ -1240,8 +1240,8 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                     ? tr("Spotters use their phones, but the crew network %1 is not on this computer: no phone can "
                          "reach the spotter page. Connect this computer's crew interface, or pick another network in "
                          "Show Settings ▸ Crew ▸ Phones' network.").arg(web->crewNetwork())
-                    : tr("Spotters use their phones, but the crew network %1 holds the show network %2, so it is not "
-                         "used and no phone gets a QR. Pick a smaller network in Show Settings ▸ Crew ▸ Phones' "
+                    : tr("Spotters use their phones, but the crew network %1 overlaps the show network %2, so it is not "
+                         "used and no phone gets a QR. Pick another network in Show Settings ▸ Crew ▸ Phones' "
                          "network.").arg(web->crewNetwork(), web->crewNetworkConflict()),
                 QStringList() << QStringLiteral("show"), QByteArray("phonesnoaddress"), QStringLiteral("hazards"));
         else if (web != nullptr && web->isEnabled() && web->network()

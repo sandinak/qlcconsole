@@ -122,6 +122,8 @@ void WebAccessController::setFilters(WebAccess *server, const QList<QPair<QHostA
             if (subnet.second >= 0)
                 exempt << subnet;
         }
+        // Read at each look (every 2 s): after a DHCP change, this computer's new
+        // address is a phone for up to one look. Left so: it only narrows.
         for (const NetworkRoute::LocalAddress &a : NetworkRoute::localAddresses())
             if (a.ip.protocol() == QAbstractSocket::IPv4Protocol)
                 exempt << qMakePair(a.ip, 32);

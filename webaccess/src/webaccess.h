@@ -25,6 +25,7 @@
 #include <QElapsedTimer>
 
 #include "webaccessbase.h"
+#include "crewpingate.h"
 
 class WebAccessRun;
 class WebAccessSpotter;
@@ -87,13 +88,11 @@ public:
      *  spotter's PIN included (QLC+SPOT|pin) -- never QLC+RUN| */
     static bool phonePageCommand(const QString &data);
 
-    /** A spotter's PIN from the crew network: "ok", "bad" or "locked". Its
-     *  own count, never the Run page's (WebAccessRun::checkPin()): a phone is
-     *  locked out after kCrewPinTries wrong ones, the whole crew network after
-     *  kCrewNetPinTries, each for kCrewPinLockoutMs; the console's PIN stays
-     *  usable on the show network throughout. */
+    /** A spotter's PIN (the show's) from the crew network: "ok", "bad" or
+     *  "locked", by its own count (CrewPinGate), never the Run page's
+     *  (WebAccessRun::checkPin()): the console's PIN stays usable on the
+     *  show network throughout. */
     QString checkCrewPin(const QHostAddress &peer, const QString &pin);
-    enum { kCrewPinTries = 5, kCrewNetPinTries = 20, kCrewPinLockoutMs = 60000 };
 
 protected:
     void forgetConnection(QHttpConnection *conn) override;
@@ -174,11 +173,14 @@ protected:
     QHash<QHttpConnection *, qint64> m_runNoteAt;
     QElapsedTimer m_noteClock;
     /** Wrong PINs from the crew network (checkCrewPin()), per phone and in all */
-    struct PinTries { int failures = 0; qint64 lockedAt = -1; };
-    QHash<quint32, PinTries> m_crewPinTries;
-    int m_crewNetFailures = 0;
-    qint64 m_crewNetLockedAt = -1;
+    CrewPinGate m_spotterPinGate;   ///< the show's PIN, from the crew network
+    CrewPinGate m_crewPinGate;      ///< the crew PIN, from the crew network
     QElapsedTimer m_crewPinClock;
+    class QTimer *m_crewPinAlertEnd = nullptr;
+    /** The crew network's wrong PINs locked it: said to the operator
+     *  (ShowWebAccess::setCrewPinAlert()) until @p untilMs (steady ms) */
+    void crewPinTripped(qint64 untilMs);
+    qint64 crewPinNow();
     QString m_JScode;
     QString m_CSScode;
 

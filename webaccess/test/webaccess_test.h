@@ -141,6 +141,11 @@ private slots:
      *  networks and loopback are never phones, IPv6 fails closed; a crew
      *  phone's wrong PINs lock it out, never the operator's PIN. */
     void aPageFromTheCrewNetworkGetsThePhonePagesOnly();
+    /** CrewPinGate: no more guesses than the Run page allows, per phone and
+     *  for the whole crew network, each lockout doubling; a phone that gave
+     *  the right PIN before is heard while the network waits; counts lapse
+     *  and their entries go. */
+    void theCrewNetworksPinGateCountsAndDoubles();
     /** With the show network and the crew network both on this computer it
      *  listens on both, and follows the crew interface going and coming
      *  back without a restart. */

@@ -1796,7 +1796,7 @@ void App::initDoc()
         if (web->isEnabled() && web->network() && web->crewNetworkUnusable())
             ShowStatus::instance()->setStatus("webaccess.crewnet", ShowStatus::Warning,
                 web->crewNetworkMissing() ? tr("The crew network %1 is not on this computer").arg(web->crewNetwork())
-                                          : tr("The crew network %1 holds the show network").arg(web->crewNetwork()),
+                                          : tr("The crew network %1 overlaps the show network").arg(web->crewNetwork()),
                 tr("Connect this computer's crew network interface, or pick another network in File ▸ "
                    "Show Settings ▸ Crew ▸ Phones' network."),
                 QStringList() << web->crewNetworkSentence());
@@ -1804,6 +1804,19 @@ void App::initDoc()
             ShowStatus::instance()->clearStatus("webaccess.crewnet");
     };
     connect(m_doc->webAccess(), &ShowWebAccess::statusChanged, this, crewNetworkStatus);
+    /* Someone on the crew network guessing PINs (its lockout tripped): said
+       until the lockout ends. */
+    connect(m_doc->webAccess(), &ShowWebAccess::statusChanged, this, [this]() {
+        const QString alert = m_doc->webAccess()->crewPinAlert();
+        if (alert.isEmpty())
+            ShowStatus::instance()->clearStatus("webaccess.crewpin");
+        else
+            ShowStatus::instance()->setStatus("webaccess.crewpin", ShowStatus::Warning,
+                tr("Wrong PINs from the crew network"),
+                tr("If it is not your crew, change the show's PIN in File ▸ Show Settings…, or pick another phones' "
+                   "network in File ▸ Show Settings ▸ Crew."),
+                QStringList() << alert);
+    });
     connect(m_doc->webAccess(), &ShowWebAccess::settingsChanged, this, crewNetworkStatus);
     /* Phones on and no show network: reachable from every network, for testing
        (board Q437), said once each time it falls back; a show with phones on

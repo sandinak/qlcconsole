@@ -173,6 +173,15 @@ WebAccessCrew::PinResult WebAccessCrew::unlock(const void *client, const QString
     return PinOk;
 }
 
+void WebAccessCrew::setUnlocked(const void *client)
+{
+    if (!m_clients.contains(client))
+        addClient(client);
+    m_unlocked.insert(client);
+    m_last.remove(client);
+    poll();
+}
+
 WebAccessCrew::Result WebAccessCrew::pair(const void *client, const QString &showId, quint32 id,
                                           const QString &token)
 {
