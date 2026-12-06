@@ -28,6 +28,7 @@
 
 class Doc;
 class QVideoWidget;
+class QVideoSink;
 
 class VideoWidget final : public QObject
 {
@@ -35,6 +36,10 @@ class VideoWidget final : public QObject
 
 public:
     VideoWidget(Video *video, QObject *parent = NULL);
+
+    /** The sink of the audience's picture while it plays, else null: the
+     *  Shows viewer copies frames from it (it never changes the output) */
+    QVideoSink *playingSink() const;
 
 protected slots:
     void slotSourceUrlChanged(QString url);
@@ -69,11 +74,16 @@ public:
     VideoProvider(Doc *doc, QObject *parent);
     ~VideoProvider();
 
+    /** The playing output's frames of video @p id (VideoWidget::playingSink()),
+     *  null when it isn't playing or there is no provider */
+    static QVideoSink *outputSink(quint32 id);
+
 protected slots:
     void slotFunctionAdded(quint32 id);
     void slotFunctionRemoved(quint32 id);
 
 private:
+    static VideoProvider *s_instance;
     Doc *m_doc;
     QHash<quint32, VideoWidget *> m_videoMap;
 };

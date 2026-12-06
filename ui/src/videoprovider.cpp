@@ -23,17 +23,21 @@
 #include <QApplication>
 #include <QMediaPlayer>
 #include <QVideoWidget>
+#include <QVideoSink>
 #include <QScreen>
 
 #include "videoprovider.h"
 #include "qlcfile.h"
 #include "doc.h"
 
+VideoProvider *VideoProvider::s_instance = NULL;
+
 VideoProvider::VideoProvider(Doc *doc, QObject *parent)
     : QObject(parent)
     , m_doc(doc)
 {
     Q_ASSERT(doc != NULL);
+    s_instance = this;
     connect(m_doc, SIGNAL(functionAdded(quint32)),
             this, SLOT(slotFunctionAdded(quint32)));
     connect(m_doc, SIGNAL(functionRemoved(quint32)),
@@ -42,7 +46,17 @@ VideoProvider::VideoProvider(Doc *doc, QObject *parent)
 
 VideoProvider::~VideoProvider()
 {
+    if (s_instance == this)
+        s_instance = NULL;
     m_videoMap.clear();
+}
+
+QVideoSink *VideoProvider::outputSink(quint32 id)
+{
+    if (s_instance == NULL)
+        return NULL;
+    VideoWidget *vw = s_instance->m_videoMap.value(id, NULL);
+    return vw != NULL ? vw->playingSink() : NULL;
 }
 
 void VideoProvider::slotFunctionAdded(quint32 id)
@@ -115,6 +129,14 @@ VideoWidget::VideoWidget(Video *video, QObject *parent)
     else
         m_videoPlayer->setSource(QUrl::fromLocalFile(sourceURL));
     qDebug() << "Video source URL:" << sourceURL;
+}
+
+QVideoSink *VideoWidget::playingSink() const
+{
+    if (m_videoWidget == NULL || m_videoPlayer == NULL
+        || m_videoPlayer->playbackState() != QMediaPlayer::PlayingState)
+        return NULL;
+    return m_videoWidget->videoSink();
 }
 
 void VideoWidget::slotSourceUrlChanged(QString url)

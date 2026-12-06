@@ -90,6 +90,12 @@
 #include "timecodesource.h"
 #include "mastertimer.h"
 #include "inputoutputmap.h"
+#include "videoprovider.h"
+#include "videoviewer.h"
+#include "viewerdock.h"
+#include "video.h"
+#include <QXmlStreamWriter>
+#include <QXmlStreamAttributes>
 
 #define SETTINGS_HSPLITTER "showmanager/hsplitter"
 #define SETTINGS_VSPLITTER "showmanager/vsplitter"
@@ -260,7 +266,34 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     });
     m_funcTree->setMaximumWidth(280);
     timelineSplit->addWidget(m_funcTree);
-    timelineSplit->addWidget(m_showview);
+    /* The viewer above the tracks (Q442): the frame under the playhead,
+       playing or not. Hidden until a show has a video on its timeline. */
+    m_viewerSplit = new QSplitter(Qt::Vertical, this);
+    m_viewerSplit->setObjectName(QStringLiteral("viewerSplit"));
+    m_viewerSplit->setChildrenCollapsible(false);
+    m_viewerDock = new ViewerDock(tr("Viewer"), m_viewerSplit);
+    m_viewerDock->viewer()->setMessage(tr("No video under the playhead"));
+    m_viewerSplit->addWidget(m_viewerDock);
+    m_viewerSplit->addWidget(m_showview);
+    m_viewerSplit->setStretchFactor(0, 0);
+    m_viewerSplit->setStretchFactor(1, 1);
+    m_viewerDock->hide();
+    connect(m_viewerDock, &ViewerDock::hideRequested, this, [this]() { setViewerShown(false); });
+    connect(m_viewerDock, &ViewerDock::brokenOutChanged, this, [this](bool out)
+    {
+        // Back from its window: in its place again, if it is on show.
+        if (!out)
+            m_viewerDock->setVisible(m_viewerShown);
+        else
+            m_viewerShown = true;
+        updateViewer();
+    });
+    connect(m_viewerSplit, &QSplitter::splitterMoved, this, [this]()
+    {
+        if (m_viewerDock->isVisible())
+            m_viewerHeight = m_viewerSplit->sizes().value(0);
+    });
+    timelineSplit->addWidget(m_viewerSplit);
     timelineSplit->setStretchFactor(0, 0);
     timelineSplit->setStretchFactor(1, 1);
     m_vsplitter->widget(0)->layout()->addWidget(timelineSplit);
@@ -1644,7 +1677,7 @@ void ShowManager::slotAddItem()
                 /** 8.1) add video to the currently selected track */
                 if (m_currentTrack != NULL)
                 {
-                    m_showview->addVideo(qobject_cast<Video*>(selectedFunc), m_currentTrack);
+                    addVideoItem(qobject_cast<Video*>(selectedFunc), m_currentTrack);
                     m_doc->setModified();
                     return;
                 }
@@ -1745,7 +1778,7 @@ void ShowManager::slotAddItem()
             {
                 /** 8.2) add video to the new track */
                 Video *video = qobject_cast<Video*> (selectedFunc);
-                m_showview->addVideo(video, m_currentTrack);
+                addVideoItem(video, m_currentTrack);
             }
             else if (selectedFunc->type() == Function::CollectionType)
             {
@@ -1948,7 +1981,7 @@ void ShowManager::slotAddVideo()
     pushUndoSnapshot();
     if (m_doc->addFunction(f) == true)
     {
-        m_showview->addVideo(video, m_currentTrack);
+        addVideoItem(video, m_currentTrack);
     }
 }
 
@@ -2128,6 +2161,15 @@ void ShowManager::fillContextMenu(QMenu *menu, Track *track, ShowItem *item)
                 m_funcTree->scrollToItem(ti);
             }
         });
+        // A video clip: its picture in the viewer, at the playhead or its start.
+        Function *vfn = m_doc->function(item->functionID());
+        if (vfn != NULL && vfn->type() == Function::VideoType)
+        {
+            QAction *view = mk(tr("Show in Viewer"), "showInViewer");
+            view->setToolTip(tr("The clip's picture in the viewer above the tracks"));
+            ShowFunction *vsf = item->showFunction();
+            connect(view, &QAction::triggered, this, [this, vsf]() { showInViewer(vsf); });
+        }
         menu->addSeparator();
         // A song or a video is a clip (bench 1.1b): Delete Clip, as ⌫ does
         Function *fn = m_doc->function(item->functionID());
@@ -2560,7 +2602,7 @@ void ShowManager::slotPaste()
                 return;
             }
             Video *video = qobject_cast<Video*>(newCopy);
-            m_showview->addVideo(video, m_currentTrack);
+            addVideoItem(video, m_currentTrack);
         }
         else if (clipboardCopy->type() == Function::SceneType)
         {
@@ -2772,6 +2814,8 @@ bool ShowManager::transportPlaying() const
 
 void ShowManager::updatePlayStopChip()
 {
+    // Played, paused or stopped: the viewer follows the clip's output or not.
+    updateViewer();
     if (m_playAction == NULL)
         return;
     // Counting in is playing as far as the chip goes: a press stops it.
@@ -3681,7 +3725,7 @@ ShowFunction *ShowManager::addFunctionToTrack(Function *f, Track *track, quint32
             m_showview->addEFX(qobject_cast<EFX*>(f), track, sf);
         break;
         case Function::VideoType:
-            m_showview->addVideo(qobject_cast<Video*>(f), track, sf);
+            addVideoItem(qobject_cast<Video*>(f), track, sf);
         break;
         case Function::CollectionType:
         {
@@ -4244,6 +4288,8 @@ void ShowManager::slotShowItemMoved(ShowItem *item, quint32 time, bool moved)
 {
     if (item == NULL)
         return;
+    // The clip under the playhead may be another now.
+    QTimer::singleShot(0, this, [this]() { updateViewer(); });
 
     // Snapshot before a real reposition so Ctrl-Z can put it back.
     if (moved)
@@ -4329,6 +4375,7 @@ void ShowManager::slotUpdateTimeAndCursor(quint32 msec_time)
 
 void ShowManager::slotUpdateTime(quint32 msec_time)
 {
+    updateViewer(msec_time);
     if (countingIn())
         return;                 // the display counts the bars in
     const quint32 at = msec_time;
@@ -4600,6 +4647,12 @@ void ShowManager::slotDocClearing()
     m_deleteAction->setEnabled(false);
     m_colorAction->setEnabled(false);
     m_timeLabel->setText("00:00:00.00");
+
+    // The next show says how its viewer is, or has none until it has a video.
+    m_viewerStateFromShow = false;
+    m_viewerPreferred.clear();
+    m_viewerHeight = 0;
+    setViewerShown(false);
 }
 
 void ShowManager::slotDocLoaded()
@@ -4608,6 +4661,22 @@ void ShowManager::slotDocLoaded()
     m_currentScene = NULL;
     m_currentTrack = NULL;
     updateShowsCombo();
+    /* A show saved before the viewer (or by QLC+): on show when a timeline
+       has a video on it. A show that says (<Viewer>) is as it says. */
+    if (!m_viewerStateFromShow)
+    {
+        bool anyVideo = false;
+        foreach (Function *f, m_doc->functionsByType(Function::ShowType))
+            if (Show *show = qobject_cast<Show *>(f))
+                foreach (Track *t, show->tracks())
+                    foreach (ShowFunction *sf, t->showFunctions())
+                    {
+                        Function *fn = m_doc->function(sf->functionID());
+                        if (fn != NULL && fn->type() == Function::VideoType)
+                            anyVideo = true;
+                    }
+        setViewerShown(anyVideo);
+    }
 }
 
 void ShowManager::slotFunctionRemoved(quint32 id)
@@ -4797,6 +4866,8 @@ void ShowManager::updateMultiTrackView()
             }
         }
     }
+    updateViewer();
+
     /** Set first track active */
     if (firstTrack != NULL)
     {
@@ -4959,4 +5030,209 @@ bool ShowManager::playForCue(Show *show, qint64 ms)
     slotUpdateTime(quint32(ms));
     slotPlayStop();         // the count-in when one is set
     return true;
+}
+
+/*********************************************************************
+ * The viewer (docs/features/shows.md, "The viewer")
+ *********************************************************************/
+
+#define KXMLViewer QStringLiteral("Viewer")
+
+void ShowManager::setViewerShown(bool shown)
+{
+    if (m_viewerDock == nullptr)
+        return;
+    m_viewerShown = shown;
+    if (!shown)
+    {
+        m_viewerDock->putBack();
+        m_viewerDock->hide();
+        // Nothing decoded or copied while nobody sees it.
+        m_viewerDock->viewer()->follow(nullptr);
+        m_viewerDock->viewer()->setSource(QString());
+        return;
+    }
+    if (m_viewerDock->isBrokenOut())
+        m_viewerDock->floatingWindow()->show();
+    else if (!m_viewerDock->isVisible() || m_viewerDock->isHidden())
+    {
+        m_viewerDock->show();
+        // Its height as it was; first time, a third of the timeline.
+        const int total = qMax(1, m_viewerSplit->height());
+        const int h = m_viewerHeight > 0 ? m_viewerHeight : qMax(120, total / 3);
+        m_viewerSplit->setSizes(QList<int>() << h << qMax(1, total - h));
+    }
+    updateViewer();
+}
+
+int ShowManager::viewerHeight() const
+{
+    if (m_viewerDock != nullptr && m_viewerDock->isVisible())
+        return m_viewerSplit->sizes().value(0);
+    return m_viewerHeight;
+}
+
+void ShowManager::saveViewerState(QXmlStreamWriter *doc) const
+{
+    if (doc == nullptr || m_viewerDock == nullptr)
+        return;
+    doc->writeStartElement(KXMLViewer);
+    doc->writeAttribute(QStringLiteral("Visible"), m_viewerShown ? QStringLiteral("1") : QStringLiteral("0"));
+    const int h = viewerHeight();
+    if (h > 0)
+        doc->writeAttribute(QStringLiteral("Height"), QString::number(h));
+    if (m_viewerDock->isBrokenOut())
+        doc->writeAttribute(QStringLiteral("Window"), QStringLiteral("1"));
+    const QByteArray geometry = m_viewerDock->windowGeometry();
+    if (!geometry.isEmpty())
+        doc->writeAttribute(QStringLiteral("Geometry"), QString::fromLatin1(geometry.toBase64()));
+    doc->writeEndElement();
+}
+
+void ShowManager::loadViewerState(const QXmlStreamAttributes &attrs)
+{
+    if (m_viewerDock == nullptr)
+        return;
+    m_viewerStateFromShow = true;
+    const int h = attrs.value(QStringLiteral("Height")).toInt();
+    if (h > 0)
+        m_viewerHeight = h;
+    const QByteArray geometry = QByteArray::fromBase64(attrs.value(QStringLiteral("Geometry")).toLatin1());
+    if (!geometry.isEmpty())
+        m_viewerDock->setWindowGeometry(geometry);
+    const bool shown = attrs.value(QStringLiteral("Visible")).toInt() != 0;
+    const bool out = attrs.value(QStringLiteral("Window")).toInt() != 0;
+    if (!shown || !out)
+        m_viewerDock->putBack();
+    // Shown again at its saved height (setViewerShown() reads it).
+    m_viewerDock->hide();
+    setViewerShown(shown);
+    if (shown && out)
+        m_viewerDock->breakOut();
+}
+
+QList<QPair<Track *, ShowFunction *> > ShowManager::videosAt(quint32 ms) const
+{
+    QList<QPair<Track *, ShowFunction *> > out;
+    if (m_show == NULL)
+        return out;
+    // Top track first, as the timeline draws them.
+    foreach (Track *t, m_show->tracks())
+        foreach (ShowFunction *sf, t->showFunctions())
+        {
+            Function *fn = m_doc->function(sf->functionID());
+            if (fn == NULL || fn->type() != Function::VideoType)
+                continue;
+            const quint32 len = sf->duration(m_doc);
+            if (ms >= sf->startTime() && ms < sf->startTime() + qMax<quint32>(1, len))
+                out << qMakePair(t, sf);
+        }
+    return out;
+}
+
+int ShowManager::videoClipCount() const
+{
+    int n = 0;
+    if (m_show == NULL)
+        return n;
+    foreach (Track *t, m_show->tracks())
+        foreach (ShowFunction *sf, t->showFunctions())
+        {
+            Function *fn = m_doc->function(sf->functionID());
+            if (fn != NULL && fn->type() == Function::VideoType)
+                ++n;
+        }
+    return n;
+}
+
+void ShowManager::addVideoItem(Video *video, Track *track, ShowFunction *sf)
+{
+    m_showview->addVideo(video, track, sf);
+    noteVideoPlaced();
+}
+
+void ShowManager::noteVideoPlaced()
+{
+    // The first video on this timeline opens the viewer; later ones leave
+    // it as the operator has it.
+    if (!m_viewerShown && videoClipCount() == 1)
+        setViewerShown(true);
+    else
+        updateViewer();
+}
+
+void ShowManager::showInViewer(ShowFunction *sf)
+{
+    if (sf == NULL)
+        return;
+    m_viewerPreferred = sf;
+    setViewerShown(true);
+    const quint32 at = m_showview->getTimeFromCursor();
+    const bool playing = m_show != NULL && m_show->isRunning() && !m_show->isPaused();
+    const quint32 len = qMax<quint32>(1, sf->duration(m_doc));
+    if (!playing && (at < sf->startTime() || at >= sf->startTime() + len))
+    {
+        m_showview->moveCursor(sf->startTime());
+        slotUpdateTime(sf->startTime());
+    }
+    else
+        updateViewer();
+    if (m_viewerDock->isBrokenOut())
+        m_viewerDock->floatingWindow()->raise();
+}
+
+void ShowManager::updateViewer(qint64 ms)
+{
+    if (m_viewerDock == nullptr || !m_viewerShown)
+        return;
+    VideoViewer *viewer = m_viewerDock->viewer();
+    const quint32 at = ms >= 0 ? quint32(ms) : m_showview->getTimeFromCursor();
+
+    QList<QPair<Track *, ShowFunction *> > here = videosAt(at);
+    if (here.isEmpty())
+    {
+        m_viewerPreferred.clear();
+        viewer->follow(nullptr);
+        viewer->setSource(QString());
+        viewer->setMessage(m_show == NULL ? tr("No show") : tr("No video under the playhead"));
+        m_viewerDock->setTitle(tr("Viewer"));
+        return;
+    }
+
+    // Show in Viewer's clip while it is under the playhead, else the top track's.
+    int pick = 0;
+    for (int i = 0; i < here.count(); ++i)
+        if (!m_viewerPreferred.isNull() && here.at(i).second == m_viewerPreferred.data())
+            pick = i;
+    if (pick == 0)
+        m_viewerPreferred.clear();
+    Track *track = here.at(pick).first;
+    ShowFunction *sf = here.at(pick).second;
+    Video *video = qobject_cast<Video *>(m_doc->function(sf->functionID()));
+    if (video == NULL)
+        return;
+
+    if (here.count() == 1)
+        m_viewerDock->setTitle(tr("Viewer: %1").arg(video->name()));
+    else if (pick == 0)
+        m_viewerDock->setTitle(tr("Viewer: %1, on %2, the top track's of %3 videos here")
+                                   .arg(video->name(), track->name()).arg(here.count()));
+    else
+        m_viewerDock->setTitle(tr("Viewer: %1, on %2, one of %3 videos here")
+                                   .arg(video->name(), track->name()).arg(here.count()));
+
+    qint64 pos = qint64(at) - qint64(sf->startTime());
+    const qint64 length = qint64(video->totalDuration());
+    if (video->runOrder() == Function::Loop && length > 0)
+        pos %= length;
+
+    /* Playing: the frames the clip's own output already decodes, copied
+       (no second decode). Otherwise its frame here, decoded by the viewer. */
+    QVideoSink *output = nullptr;
+    if (m_show != NULL && m_show->isRunning() && !m_show->isPaused() && video->isRunning())
+        output = VideoProvider::outputSink(video->id());
+    viewer->setSource(video->sourceUrl());
+    viewer->setMessage(tr("No video under the playhead"));
+    viewer->follow(output);
+    viewer->showFrameAt(pos);
 }
