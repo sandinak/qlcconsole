@@ -2675,9 +2675,13 @@ int PatchPlanner::routeNetwork(const QList<quint32> &fixtureIds, QStringList *pr
         refused.unite(newly);
     }
     if (problems != NULL)
+    {
         foreach (Fixture *fx, todo)
+        {
             if (refused.contains(fx->id()))
                 *problems << refusedWhy.value(fx->id());
+        }
+    }
     if (assignments.isEmpty())
         return 0;                               // none can be sent to: nothing moved
 
