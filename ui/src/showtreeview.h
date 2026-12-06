@@ -338,6 +338,11 @@ public:
      *  (the plan) and asks; one undo step. False: cancelled or nothing to
      *  do (the reason in the hint line). */
     bool convertListToTracking(quint32 listId);
+    /** Tidy Repeats… for list @a listId (F4): how many values only set
+     *  again what tracks in ("= tracked"), the plan, then one undo step that
+     *  takes them out -- nothing plays differently. False: cancelled or
+     *  nothing to do (the reason in the hint line). */
+    bool tidyListRepeats(quint32 listId);
     /** Detach to plain chaser: asks, then the list leaves the tree and its
      *  chaser is the show's own. */
     bool detachListToChaser(quint32 listId);
@@ -863,6 +868,21 @@ public:
     bool cutSelection();
     bool pasteClipboard();
     bool duplicateSelection();
+    /** ⌘D and the cue's Duplicate (F4): in a list where the copy would
+     *  track, one cue that sets values offers + Cue instead -- a new cue
+     *  after it plays the same and still follows later edits to it, where
+     *  a copy sets every value again ("= tracked"). The setting (Settings
+     *  ▸ Show Tree) or "Don't ask again" answers for it. Anything else:
+     *  duplicateSelection(). */
+    bool duplicateOrAddCue();
+    enum DuplicateChoice { DuplicateCancel, DuplicateAddCue, DuplicateCopy };
+    /** QSettings key of the answer: "ask" (default), "cue" or "copy". */
+    static QString duplicateSettingKey();
+    static QString duplicateSetting();
+    /** In place of the question (tests): @a text the question; @a dontAsk
+     *  set writes the answer as the setting. */
+    typedef std::function<DuplicateChoice(const QString &text, bool *dontAsk)> DuplicateAsker;
+    void setDuplicateAsker(const DuplicateAsker &asker) { m_duplicateAsker = asker; }
     /** Q215: Copy / Paste / Duplicate of a cue list or a production on its
      *  row, and of a reusable cue in the Library (a copy of it there). */
     bool copyListOrProduction();
@@ -1473,6 +1493,10 @@ private:
     QStringList m_commandHistory;
     RecordAsker m_recordAsker;
     Confirm m_confirm;
+    DuplicateAsker m_duplicateAsker;
+    /** Whether ⌘D on cue @a cueId would set again what a + Cue after it
+     *  tracks (duplicateOrAddCue()). */
+    bool duplicateWouldRestate(quint32 cueId) const;
     FunctionOpener m_functionOpener;
     SheetRunner m_sheetRunner;
     ConverterRunner m_converterRunner;
@@ -1520,6 +1544,7 @@ private:
     QLabel *m_layerReuse = nullptr;
     QLabel *m_cueReuse = nullptr;
     QPushButton *m_listConvert = nullptr;
+    QPushButton *m_listTidy = nullptr;
     QPushButton *m_listDetach = nullptr;
     /** A line that failed (@a r): the spell-check's correction goes in the
      *  line, else the assistant is asked (*sent). True: handled. */

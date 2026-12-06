@@ -4885,7 +4885,9 @@ void ShowTreeView_Test::copyPasteAndHelp()
     QCOMPARE(view.currentId(), st->cueList(list)->cues.last().id);
     QVERIFY(st->undo());
     QCOMPARE(st->cueList(list)->cues.count(), 2);
-    // ⌘D: right after, as a point cue between 1 and 2.
+    // ⌘D: right after, as a point cue between 1 and 2 (in a tracking list
+    // it offers + Cue first: Duplicate answered).
+    view.setDuplicateAsker([](const QString &, bool *) { return ShowTreeView::DuplicateCopy; });
     QVERIFY(view.selectNode(c1));
     tree->setFocus();
     QTest::keySequence(tree, QKeySequence(Qt::CTRL | Qt::Key_D));
@@ -5416,6 +5418,237 @@ void ShowTreeView_Test::convertAndDetachFromTheListPage()
     QVERIFY(st->undo());
     QVERIFY(st->cueList(listId) != nullptr);
     QVERIFY(st->isGenerated(chaserId));
+}
+
+/* F4 (workflow evaluation 2026-12-05): a value set again to exactly what
+   tracks in reads "= tracked" in the tree and on the layer page; Tidy
+   Repeats on the list page says how many, shows the plan and takes them out
+   in one undo step. */
+void ShowTreeView_Test::tidyRepeatsFromTheListPage()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    FixtureGroup *back = group("Back", 2, 1);
+    const quint32 full = dimmer(255, "Full");
+    const quint32 half = dimmer(127, "Half");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Song");
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const quint32 first = st->addLayer(c1, groupTarget(towers->id()));
+    QVERIFY(st->setLayerLook(c1, first, st->lookForPalette(full)));
+    const quint32 again = st->addLayer(c2, groupTarget(towers->id()));
+    QVERIFY(st->setLayerLook(c2, again, st->lookForPalette(full)));
+    const quint32 backLayer = st->addLayer(c2, groupTarget(back->id()));
+    QVERIFY(st->setLayerLook(c2, backLayer, st->lookForPalette(half)));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.tree()->expandAll();
+    auto layerRow = [&](quint32 cueId, quint32 layerId) -> QTreeWidgetItem * {
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::LayerNode
+                && (*it)->data(0, ShowTreeView::CueRole).toUInt() == cueId
+                && (*it)->data(0, ShowTreeView::IdRole).toUInt() == layerId)
+                return *it;
+        return nullptr;
+    };
+    // The tree: Two's Towers says so; its Back (new here) and One's don't.
+    QVERIFY(layerRow(c2, again) != nullptr && layerRow(c2, backLayer) != nullptr && layerRow(c1, first) != nullptr);
+    QCOMPARE(layerRow(c2, again)->text(ShowTreeView::InfoCol), QString("= tracked"));
+    QVERIFY(layerRow(c2, again)->toolTip(ShowTreeView::InfoCol).contains("Tidy Repeats"));
+    QVERIFY(layerRow(c2, backLayer)->text(ShowTreeView::InfoCol).isEmpty());
+    QVERIFY(layerRow(c1, first)->text(ShowTreeView::InfoCol).isEmpty());
+
+    // The layer page: the value, "= tracked from" the cue it comes from.
+    QVERIFY(view.selectNode(again, c2));
+    QLabel *value = view.findChild<QLabel *>("stRow:Dimmer");
+    QVERIFY(value != nullptr);
+    QVERIFY2(value->text().contains("= tracked from " + st->cueNumber(*st->cueList(list), 0)), qPrintable(value->text()));
+    QVERIFY(value->toolTip().contains("Tidy Repeats"));
+    QVERIFY(view.selectNode(first, c1));
+    value = view.findChild<QLabel *>("stRow:Dimmer");
+    QVERIFY(value != nullptr);
+    QVERIFY2(!value->text().contains("= tracked"), qPrintable(value->text()));
+
+    // The list page: how many, then the plan, then one step.
+    QVERIFY(view.selectNode(list));
+    QPushButton *tidy = view.findChild<QPushButton *>("stListTidy");
+    QVERIFY(tidy != nullptr);
+    QVERIFY(tidy->isVisible());
+    QVERIFY(tidy->isEnabled());
+    QVERIFY2(tidy->toolTip().contains("1 value"), qPrintable(tidy->toolTip()));
+    QString text, details;
+    view.setConfirm([&](const QString &, const QString &t, const QString &d) {
+        text = t;
+        details = d;
+        return true;
+    });
+    tidy->click();
+    QVERIFY2(text.contains("Every cue plays exactly as it does now"), qPrintable(text));
+    QVERIFY2(details.contains("tracks in, taken out"), qPrintable(details));
+    QCOMPARE(st->repeatedLookCount(list), 0);
+    QCOMPARE(st->cue(c2)->layers.count(), 1);
+    QCOMPARE(st->cue(c2)->layers.first().id, backLayer);
+    QVERIFY(view.findChild<QLabel *>("stDropHint")->text().contains("tidied"));
+    QVERIFY(view.selectNode(list));
+    QVERIFY(!tidy->isEnabled());
+    // One undo step.
+    QVERIFY(st->undo());
+    QCOMPARE(st->repeatedLookCount(list), 1);
+    QCOMPARE(st->cue(c2)->layers.count(), 2);
+}
+
+/* F4: Duplicate (⌘D, the cue's menu) on a cue of a tracking list offers
+   + Cue: a new cue after it that tracks (plays the same, follows later
+   changes); Duplicate still makes the copy; "Don't ask again" answers next
+   time. Elsewhere (Non-tracking, a layer) Duplicate as ever. */
+void ShowTreeView_Test::duplicateInATrackingListOffersAddCue()
+{
+    QSettings().remove(ShowTreeView::duplicateSettingKey());
+    FixtureGroup *towers = group("Towers", 0, 2);
+    const quint32 full = dimmer(255, "Full");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("P");
+    const quint32 list = st->addCueList(prod, "Song");
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 l1 = st->addLayer(c1, groupTarget(towers->id()));
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(full)));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    int asked = 0;
+    QString question;
+    ShowTreeView::DuplicateChoice answer = ShowTreeView::DuplicateAddCue;
+    bool remember = false;
+    view.setDuplicateAsker([&](const QString &t, bool *dontAsk) {
+        ++asked;
+        question = t;
+        *dontAsk = remember;
+        return answer;
+    });
+    auto count = [&](quint32 id) { return int(st->cueList(id)->cues.count()); };
+
+    // ⌘D: asked; + Cue tracks from it, sets nothing again, plays the same.
+    QTreeWidget *tree = view.tree();
+    QVERIFY(view.selectNode(c1));
+    tree->setFocus();
+    QTest::keySequence(tree, QKeySequence(Qt::CTRL | Qt::Key_D));
+    QCOMPARE(asked, 1);
+    QVERIFY2(question.contains("+ Cue") && question.contains("tracking list"), qPrintable(question));
+    QCOMPARE(count(list), 2);
+    QVERIFY(st->cueList(list)->cues.at(1).layers.isEmpty());
+    QCOMPARE(st->repeatedLookCount(list), 0);
+    {
+        const QList<ResolvedCue> r = st->resolved(*st->cueList(list));
+        QVERIFY(stageOf(r.at(1)) == stageOf(r.at(0)));
+    }
+    QVERIFY2(view.findChild<QLabel *>("stDropHint")->text().contains("tracks from"),
+             qPrintable(view.findChild<QLabel *>("stDropHint")->text()));
+
+    // Duplicate chosen: the copy, which sets it all again.
+    answer = ShowTreeView::DuplicateCopy;
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.duplicateOrAddCue());
+    QCOMPARE(asked, 2);
+    QCOMPARE(count(list), 3);
+    QCOMPARE(st->repeatedLookCount(list), 1);
+    // Cancel: nothing.
+    answer = ShowTreeView::DuplicateCancel;
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(!view.duplicateOrAddCue());
+    QCOMPARE(count(list), 3);
+    // Don't ask again: the setting answers from then on.
+    answer = ShowTreeView::DuplicateAddCue;
+    remember = true;
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.duplicateOrAddCue());
+    QCOMPARE(count(list), 4);
+    QCOMPARE(ShowTreeView::duplicateSetting(), QString("cue"));
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.duplicateOrAddCue());
+    QCOMPARE(asked, 4);
+    QCOMPARE(count(list), 5);
+    QSettings().remove(ShowTreeView::duplicateSettingKey());
+
+    // A layer: duplicated, not asked.
+    QVERIFY(view.selectNode(l1, c1));
+    QVERIFY(view.duplicateOrAddCue());
+    QCOMPARE(asked, 4);
+
+    // A Non-tracking list (an import): Duplicate as ever, not asked.
+    const quint32 plain = st->addCueList(prod, "Imported", ListMode::NonTracking);
+    const quint32 p1 = st->addCue(plain, -1, "P1");
+    QVERIFY(st->setLayerLook(p1, st->addLayer(p1, groupTarget(towers->id())), st->lookForPalette(full)));
+    QVERIFY(view.selectNode(p1));
+    QVERIFY(view.duplicateOrAddCue());
+    QCOMPARE(asked, 4);
+    QCOMPARE(count(plain), 2);
+    QCOMPARE(st->cueList(plain)->cues.at(1).layers.count(), 1);
+}
+
+/* Pictures of a cue that sets a value again to what tracks in: its layer
+   page, the tree, and the list page, at three sizes, when QLC_SHOT_DIR is
+   set (prefix QLC_SHOT_PREFIX, "after" by default). Only what the tab had
+   before too, so the same test pictures the old build. */
+void ShowTreeView_Test::trackedRepeatsShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    const QString prefix = qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"));
+    FixtureGroup *steps = group("Steps", 0, 2);
+    FixtureGroup *tops = group("StepTops", 2, 2);
+    const quint32 full = dimmer(255, "Full");
+    const quint32 low = dimmer(60, "60%");
+    const quint32 blue = colour(Qt::blue, "Blue");
+    const quint32 amber = colour(QColor(255, 160, 0), "Amber");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Dance Hysteria"), "Everybody Scream");
+    const quint32 c1 = st->addCue(list, -1, "Curtain");
+    const quint32 c2 = st->addCue(list, 0, "Ahhs");
+    const quint32 c3 = st->addCue(list, 1, "Lanterns");
+    const quint32 s1 = st->addLayer(c1, groupTarget(steps->id()));
+    st->setLayerLook(c1, s1, st->lookForPalette(blue));
+    st->setLayerLook(c1, s1, st->lookForPalette(full));
+    // Ahhs: Steps set again (as ⌘D leaves it), StepTops new.
+    const quint32 s2 = st->addLayer(c2, groupTarget(steps->id()));
+    st->setLayerLook(c2, s2, st->lookForPalette(blue));
+    st->setLayerLook(c2, s2, st->lookForPalette(full));
+    const quint32 t2 = st->addLayer(c2, groupTarget(tops->id()));
+    st->setLayerLook(c2, t2, st->lookForPalette(amber));
+    st->setLayerLook(c2, t2, st->lookForPalette(low));
+    // Lanterns: Steps' colour again, its level changed.
+    const quint32 s3 = st->addLayer(c3, groupTarget(steps->id()));
+    st->setLayerLook(c3, s3, st->lookForPalette(blue));
+    st->setLayerLook(c3, s3, st->lookForPalette(low));
+    st->clearUndo();
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1024, 640);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    const QList<QPair<QSize, QString>> sizes = { { QSize(1024, 640), "1024x640" },
+                                                 { QSize(1280, 800), "1280x800" },
+                                                 { QSize(1470, 956), "1470x956" } };
+    auto shoot = [&](const QString &what, const std::function<bool()> &select) {
+        for (const auto &size : sizes)
+        {
+            view.resize(size.first);
+            QVERIFY(select());
+            view.tree()->expandAll();
+            for (int i = 0; i < 5; ++i)
+                QCoreApplication::processEvents();
+            QVERIFY(view.grab().save(QString("%1/%2-%3-%4.png").arg(dir, prefix, what, size.second)));
+        }
+    };
+    shoot("layer-page", [&]() { return view.selectNode(s2, c2); });
+    shoot("layer-page-partial", [&]() { return view.selectNode(s3, c3); });
+    shoot("list-page", [&]() { return view.selectNode(list); });
 }
 
 /****************************************************************************

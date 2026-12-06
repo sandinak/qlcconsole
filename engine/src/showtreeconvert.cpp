@@ -876,3 +876,255 @@ void ShowTreeController::trackRepeats(CueList &list, const QHash<quint32, quint3
     report.trackReleases = releases;
     report.trackNotes = notes;
 }
+
+/* Repeats (F4, the 2026-12-05 workflow evaluation): in his DanceHysteria-0.6
+   most looks set a value to exactly what tracks in -- a duplicate restates
+   everything, and a value picked again "to be sure" stays. Each one stops a
+   later change to the cue that set it at this cue. They are marked
+   "= tracked" in the tree and on the layer page, and Tidy Repeats takes
+   them out where every cue then plays exactly as it did. */
+QHash<quint32, QStringList> ShowTreeController::repeatedLooks(const CueList &list, const QList<ResolvedCue> &resolved,
+                                                              int index) const
+{
+    QHash<quint32, QStringList> out;
+    if (list.looks || index <= 0 || index >= list.cues.count() || index >= resolved.count())
+        return out;
+    const Cue &cue = list.cues.at(index);
+    if (cue.reusable != invalidId())
+        return out;
+    const CueMode mode = effectiveMode(list, cue);
+    if (mode != CueMode::Track && mode != CueMode::CueOnly)
+        return out;
+    const int p = playedBefore(list, index);
+    if (p < 0 || p >= resolved.count())
+        return out;
+    const QList<ResolvedLayer> &in = resolved.at(p).passOn;
+    // A key the cue's own looks set reaches its layers: without the layer's
+    // own value there, the cue's would play instead of what tracks in.
+    QSet<QString> cueKeys;
+    for (const Look &l : cue.looks)
+        cueKeys.insert(l.key);
+    for (const Layer &layer : cue.layers)
+    {
+        if (layer.reusable != invalidId() || layer.target.isOpaque() || layer.looks.isEmpty())
+            continue;
+        const Target &from = layer.continues.isEmpty() ? layer.target : layer.continues;
+        const QString sig = from.signature();
+        const ResolvedLayer *carried = nullptr;
+        for (const ResolvedLayer &rl : in)
+            if (rl.target.signature() == sig)
+            {
+                carried = &rl;
+                break;
+            }
+        if (carried == nullptr)
+            continue;
+        QStringList keys;
+        for (const Look &look : layer.looks)
+        {
+            if (cueKeys.contains(look.key))
+                continue;
+            auto it = carried->values.constFind(look.key);
+            if (it == carried->values.constEnd())
+                continue;
+            // One effect / one formation with other layers (D10, D17): the
+            // layer's own is its own, not the same thing.
+            if (it.value().span != invalidId() || it.value().formation != invalidId())
+                continue;
+            if (it.value().look == look)
+                keys << look.key;
+        }
+        if (!keys.isEmpty())
+            out.insert(layer.id, keys);
+    }
+    return out;
+}
+
+int ShowTreeController::repeatedLookCount(quint32 listId) const
+{
+    const CueList *list = cueList(listId);
+    if (list == nullptr || list->looks)
+        return 0;
+    const QList<ResolvedCue> r = resolved(*list);
+    int n = 0;
+    for (int i = 1; i < list->cues.count(); ++i)
+    {
+        const QHash<quint32, QStringList> marks = repeatedLooks(*list, r, i);
+        for (auto it = marks.constBegin(); it != marks.constEnd(); ++it)
+            n += int(it.value().count());
+    }
+    return n;
+}
+
+ShowTreeController::TidyPlan ShowTreeController::planTidyRepeats(quint32 listId) const
+{
+    TidyPlan plan;
+    const CueList *src = cueList(listId);
+    if (src == nullptr)
+    {
+        plan.why = tr("No such cue list.");
+        return plan;
+    }
+    if (src->looks)
+    {
+        plan.why = tr("Hits never track: each plays only what it has.");
+        return plan;
+    }
+
+    // What every cue plays, as Convert to tracking reads it: the stage and
+    // the generated scenes (with this show's formations, as the bake).
+    auto plays = [&](const CueList &list) {
+        Plays out;
+        const QList<ResolvedCue> r = resolved(list);
+        for (int i = 0; i < r.count(); ++i)
+        {
+            QStringList sigs;
+            for (const ScenePlan &p : planCue(list, r, i))
+                sigs << p.signature();
+            for (const ResolvedLayer &rl : r.at(i).layers)
+                if (rl.target.isOpaque())
+                    sigs << rl.target.signature();
+            if (!list.cues.at(i).mixOverlap)
+                sigs.sort();
+            out.insert(r.at(i).cueId, sigs);
+        }
+        return out;
+    };
+    auto stages = [&](const CueList &list) {
+        QMap<quint32, Stage> out;
+        for (const ResolvedCue &rc : resolved(list))
+            out.insert(rc.cueId, stageOf(rc));
+        return out;
+    };
+    const QMap<quint32, Stage> stageBefore = stages(*src);
+    const Plays playsBefore = plays(*src);
+    auto same = [&](const CueList &list) {
+        return stages(list) == stageBefore && plays(list) == playsBefore;
+    };
+    auto layerName = [this](const Layer &l) {
+        return l.name.isEmpty() ? targetLabel(l.target) : l.name;
+    };
+
+    CueList work = *src;
+    for (int i = 1; i < work.cues.count(); ++i)
+    {
+        const QHash<quint32, QStringList> marks = repeatedLooks(work, resolved(work), i);
+        if (marks.isEmpty())
+            continue;
+        const QString label = cueLabel(work, i);
+        bool changed = false;
+        const QList<Layer> layers = work.cues.at(i).layers;
+        for (const Layer &l : layers)
+        {
+            if (!marks.contains(l.id))
+                continue;
+            QStringList gone, kept;
+            for (const QString &key : marks.value(l.id))
+            {
+                CueList cand = work;
+                Layer *cl = cand.cues[i].layer(l.id);
+                if (cl == nullptr)
+                    continue;
+                Look empty;
+                empty.key = key;
+                cl->setLook(empty);
+                if (same(cand))
+                {
+                    work = cand;
+                    gone << keyLabel(key);
+                    ++plan.looksRemoved;
+                }
+                else
+                {
+                    kept << keyLabel(key);
+                }
+            }
+            if (!kept.isEmpty())
+                plan.kept << tr("%1: %2 %3 — kept: taking it out would change what plays")
+                             .arg(label, layerName(l), kept.join(QStringLiteral(", ")));
+            if (gone.isEmpty())
+                continue;
+            changed = true;
+            // A layer left with nothing of its own goes too -- not one with a
+            // name, a Release, a child, "I meant it" or what it carries on
+            // from to keep.
+            bool removed = false;
+            const Layer *after = work.cues.at(i).layer(l.id);
+            if (after != nullptr && after->looks.isEmpty() && !after->release && after->name.isEmpty()
+                && after->parent == invalidId() && after->continues.isEmpty() && after->continuesAlso.isEmpty()
+                && after->meantOnScenery.isEmpty())
+            {
+                bool hasChild = false;
+                for (const Layer &o : work.cues.at(i).layers)
+                    hasChild |= o.parent == l.id;
+                if (!hasChild)
+                {
+                    CueList cand = work;
+                    for (int m = 0; m < cand.cues.at(i).layers.count(); ++m)
+                        if (cand.cues.at(i).layers.at(m).id == l.id)
+                        {
+                            cand.cues[i].layers.removeAt(m);
+                            break;
+                        }
+                    if (same(cand))
+                    {
+                        work = cand;
+                        removed = true;
+                        ++plan.layersRemoved;
+                    }
+                }
+            }
+            plan.changes << (removed ? tr("%1: %2 %3 — tracks in, taken out (the layer had nothing else, so it "
+                                          "goes too)")
+                                     : tr("%1: %2 %3 — tracks in, taken out"))
+                            .arg(label, layerName(l), gone.join(QStringLiteral(", ")));
+        }
+        if (changed)
+            ++plan.cues;
+    }
+
+    if (plan.looksRemoved == 0)
+    {
+        plan.why = !plan.kept.isEmpty()
+                ? tr("Nothing to tidy in %1: taking out any value set again to what tracks in would change "
+                     "what plays.").arg(src->name)
+                : src->mode == ListMode::Tracking || src->isSubCues()
+                  ? tr("Nothing to tidy in %1: no cue sets a value again to what tracks in.").arg(src->name)
+                  : tr("Nothing to tidy in %1: it is Non-tracking, so nothing tracks in. Convert to Tracking… "
+                       "takes out what repeats as it converts.").arg(src->name);
+        return plan;
+    }
+    // The whole, once more.
+    if (!same(work))
+    {
+        plan.why = tr("The tidied list would play differently.");
+        return plan;
+    }
+    plan.ok = true;
+    plan.list = work;
+    return plan;
+}
+
+bool ShowTreeController::tidyRepeats(quint32 listId, TidyPlan *planOut)
+{
+    const TidyPlan plan = planTidyRepeats(listId);
+    if (planOut != nullptr)
+        *planOut = plan;
+    if (!plan.ok)
+        return false;
+    return edit(tr("Tidy repeats in %1").arg(plan.list.name), [&](QList<Production> &ps) {
+        for (Production &p : ps)
+            for (CueList &l : p.lists)
+                if (l.id == listId)
+                {
+                    // Only the cues' layers change: the rest of the list (its
+                    // chaser, the cues' collections, anything set meanwhile)
+                    // stays as it is.
+                    for (Cue &c : l.cues)
+                        if (const Cue *after = plan.list.cue(c.id))
+                            c.layers = after->layers;
+                    return true;
+                }
+        return false;
+    });
+}

@@ -104,7 +104,10 @@ tab and Plot layers. Select a row, then:
 | **⌘F** | Goes to the list's search box: type part of a name |
 | **Esc** | Backs out of an editor to what was showing; with nothing to back out of, lets go of the selection |
 
-Select **1.0.3 Scream**, press **⌘D**, then **Delete** on the copy.
+Select **1.0.3 Scream** and press **⌘D**. In a tracking list it asks
+first: **+ Cue (tracks)** makes a new cue that starts from the Scream,
+**Duplicate** a copy that sets every value again. Pick **Duplicate**, then
+**Delete** the copy.
 
 In the Show Tree, **⌘X** cuts layers (nothing goes until you paste, and **⌘V** then moves them), and
 **⌘C** with several cues selected (⌘-click) copies them all: **⌘V** puts them

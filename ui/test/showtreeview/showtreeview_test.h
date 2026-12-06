@@ -149,6 +149,9 @@ private slots:
     // P4 (2026-10-17): reusable layers and cues, Detach a list, Convert
     void reusablesInTheTreeAndTheLibrary();
     void convertAndDetachFromTheListPage();
+    void tidyRepeatsFromTheListPage();
+    void duplicateInATrackingListOffersAddCue();
+    void trackedRepeatsShots();
 
     // R2: palettes in the Library; R3: the Looks section
     void anEffectMadeInBuildIsInTheLibraryAtOnce();

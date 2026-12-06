@@ -1910,7 +1910,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
        ⌥⌘D, so the two never share a key. */
     {
         EditKeys::Verbs keys;
-        keys.duplicate = [this]() { duplicateSelection(); };
+        keys.duplicate = [this]() { duplicateOrAddCue(); };
         keys.backOut = [this]() { return backOutOneLevel(); };
         EditKeys::install(m_tree, keys);
     }
@@ -2149,12 +2149,16 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_listConvert->setToolTip(tr("Makes the list Tracking without changing what any cue plays: values a "
                                      "cue only repeats go, \"includes the cue before\" becomes tracking. Shows "
                                      "what changes first; one undo step."));
+        // F4: what only sets again what tracks in, taken out.
+        m_listTidy = new QPushButton(tr("Tidy Repeats…"), row);
+        m_listTidy->setObjectName("stListTidy");
         m_listDetach = new QPushButton(tr("Detach to Plain Chaser…"), row);
         m_listDetach->setObjectName("stListDetach");
         m_listDetach->setToolTip(tr("The list's chaser and its cues' collections become ordinary functions you "
                                     "edit in Build ▸ Scenes (the Everything view); the list leaves the Show Tree. "
                                     "One undo step."));
         h->addWidget(m_listConvert);
+        h->addWidget(m_listTidy);
         h->addWidget(m_listDetach);
         // W5: an import in place, undone.
         m_listRestore = new QPushButton(tr("Restore Original…"), row);
@@ -2185,6 +2189,10 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         connect(m_listConvert, &QPushButton::clicked, this, [this]() {
             if (currentKind() == ListNode)
                 convertListToTracking(currentId());
+        });
+        connect(m_listTidy, &QPushButton::clicked, this, [this]() {
+            if (currentKind() == ListNode)
+                tidyListRepeats(currentId());
         });
         connect(m_listDetach, &QPushButton::clicked, this, [this]() {
             if (currentKind() == ListNode)
@@ -4194,6 +4202,9 @@ void ShowTreeView::buildTree()
                         ci->setForeground(0, treeTextColour(colour));
                 }
 
+                // F4: what each own layer sets again to what tracks in.
+                const QHash<quint32, QStringList> repeats = list.looks || i >= resolved.count()
+                        ? QHash<quint32, QStringList>() : m_st->repeatedLooks(list, resolved, i);
                 // A child layer sits under its parent's row (§3.5).
                 QHash<quint32, QTreeWidgetItem *> layerItems;
                 for (const Layer &layer : cue.layers)
@@ -4268,6 +4279,22 @@ void ShowTreeView::buildTree()
                         yi->setForeground(InfoCol, palette().color(QPalette::Disabled, QPalette::Text));
                         yi->setToolTip(InfoCol, tr("No light in this room fills this role: the layer sends "
                                                    "nothing here. Fill Roles on the venue page."));
+                    }
+                    else if (repeats.contains(layer.id))
+                    {
+                        // "= tracked": every value it sets, or which.
+                        const QStringList keys = repeats.value(layer.id);
+                        QStringList names;
+                        for (const QString &k : keys)
+                            names << keyLabel(k);
+                        yi->setText(InfoCol, keys.count() == layer.looks.count() ? tr("= tracked")
+                                             : keys.count() <= 2 ? tr("%1 = tracked").arg(names.join(QStringLiteral(", ")))
+                                             : tr("%n = tracked", "", int(keys.count())));
+                        yi->setForeground(InfoCol, palette().color(QPalette::Disabled, QPalette::Text));
+                        yi->setToolTip(InfoCol, tr("%1: set here to exactly what tracks in, so a change to the cue "
+                                                   "it comes from stops at this cue. Tidy Repeats… on the cue "
+                                                   "list's page takes them out; nothing plays differently.")
+                                                .arg(names.join(QStringLiteral(", "))));
                     }
                     QString tip = QStringLiteral("%1\n%2").arg(m_st->targetContents(layer.target),
                                                                looks.join(QStringLiteral(", "))).trimmed();
@@ -5027,6 +5054,19 @@ void ShowTreeView::updateInspector()
                                    : tr("Non-tracking: every cue plays only its own layers and includes, as "
                                         "a chaser does. Make it Tracking to carry values on.")));
             m_listConvert->setEnabled(mayConvert(list));
+            // F4: Tidy Repeats where anything tracks; how many it would
+            // look at, on the button's tip.
+            {
+                const int repeats = m_st->repeatedLookCount(id);
+                const bool tracks = list->mode == ListMode::Tracking || list->isSubCues();
+                m_listTidy->setVisible(tracks || repeats > 0);
+                m_listTidy->setEnabled(repeats > 0);
+                m_listTidy->setToolTip(repeats > 0
+                    ? tr("%n value(s) in this list only set again what tracks in (\"= tracked\" in the tree): "
+                         "an edit to the cue they come from stops at them. Tidy Repeats takes them out, and "
+                         "nothing plays differently. Shows the plan first; one undo step.", "", repeats)
+                    : tr("Nothing to tidy: no cue sets a value again to what tracks in."));
+            }
             m_listDetach->setEnabled(true);
             updateControlsHere(m_listControls, int(ControlMap::ListPlace), id);
             // W5: where it came from.
@@ -6127,6 +6167,26 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
     if (!keys.contains(effectKey(QStringLiteral("Other"))))
         keys << QStringLiteral("Effect.");          // "an effect…" row to add one
 
+    // F4: what this layer sets again to exactly what tracks in, and the cue
+    // each comes from ("Blue = tracked from 2.0.1").
+    QHash<QString, QString> restated;
+    if (own != nullptr && !list.looks)
+    {
+        const QList<ResolvedCue> rcs = m_st->resolved(list);
+        const QStringList keysHere = m_st->repeatedLooks(list, rcs, index).value(own->id);
+        const int p = keysHere.isEmpty() ? -1 : playedBefore(list, index);
+        const QString from = (own->continues.isEmpty() ? own->target : own->continues).signature();
+        if (p >= 0 && p < rcs.count())
+            for (const ResolvedLayer &pl : rcs.at(p).passOn)
+                if (pl.target.signature() == from)
+                    for (const QString &k : keysHere)
+                    {
+                        const quint32 fc = pl.values.value(k).fromCue;
+                        const CueList *fl = m_st->listOfCue(fc);
+                        restated.insert(k, fl == nullptr ? QString() : m_st->cueNumber(*fl, fl->indexOf(fc)));
+                    }
+    }
+
     const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
     int row = 0;
     int section = -1;
@@ -6172,6 +6232,17 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
                 QFont f = value->font();
                 f.setItalic(true);
                 value->setFont(f);
+            }
+            else if (restated.contains(key))
+            {
+                // Set here to what tracks in anyway: said, with what that costs.
+                const QString from = restated.value(key);
+                text = from.isEmpty() ? tr("%1 = tracked").arg(text) : tr("%1 = tracked from %2").arg(text, from);
+                value->setToolTip(tr("Set here to exactly what tracks in. Set again, a change to %1 stops at "
+                                     "this cue instead of reaching it. ⋯ ▸ Clear (inherit) lets it track in; Tidy "
+                                     "Repeats… on the cue list's page clears every such value at once, and "
+                                     "nothing plays differently.")
+                                  .arg(from.isEmpty() ? tr("the cue it comes from") : from));
             }
         }
         else if (isLineParamKey(key) && lineAim)
@@ -10371,7 +10442,7 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
         paste->setEnabled(!m_commander->clipboard.isEmpty());
         menu.add(ContextMenu::Edit, single ? (hit ? tr("Duplicate Hit") : tr("Duplicate"))
                                            : (hit ? tr("Duplicate %1 Hits") : tr("Duplicate %1 Cues")).arg(cues.count()),
-                 [this]() { duplicateSelection(); }, QStringLiteral("stDuplicateCue"))
+                 [this]() { duplicateOrAddCue(); }, QStringLiteral("stDuplicateCue"))
             ->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
         if (hit && single)
             menu.add(ContextMenu::Edit, tr("Rename Hit"), [this]() { startRename(); }, QStringLiteral("stRenameHit"));
@@ -11164,6 +11235,78 @@ bool ShowTreeView::convertListToTracking(quint32 listId)
     }
     m_hint->setText(tr("%1 tracks now: %2 cue(s) track, %3 value(s) and %4 layer(s) taken out")
                     .arg(name).arg(done.tracking).arg(done.looksRemoved).arg(done.layersRemoved));
+    selectNode(listId);
+    return true;
+}
+
+bool ShowTreeView::tidyListRepeats(quint32 listId)
+{
+    const CueList *list = m_st->cueList(listId);
+    if (list == nullptr)
+        return false;
+    ShowTreeController::TidyPlan plan;
+    {
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        plan = m_st->planTidyRepeats(listId);
+        QApplication::restoreOverrideCursor();
+    }
+    if (!plan.ok)
+    {
+        m_hint->setText(plan.why);
+        if (!m_confirm)
+            QMessageBox::information(this, tr("Tidy repeats"), plan.why);
+        return false;
+    }
+    const QString name = list->name;
+    QString text = tr("Tidy %1? %n value(s) only set again what tracks in (\"= tracked\"), so an edit to the cue "
+                      "they come from stops there. Taken out, they track in instead, and a later change reaches "
+                      "every cue after it again.", "", plan.looksRemoved).arg(name)
+                   + QStringLiteral(" ")
+                   + tr("%n cue(s) change", "", plan.cues)
+                   + (plan.layersRemoved > 0 ? tr(", %n layer(s) left with nothing of their own go too", "",
+                                                  plan.layersRemoved)
+                                             : QString())
+                   + QStringLiteral(". ")
+                   + tr("Every cue plays exactly as it does now. One undo step.");
+    if (!plan.kept.isEmpty())
+        text += QStringLiteral(" ") + tr("%n kept: taking them out would change what plays.", "",
+                                         int(plan.kept.count()));
+    const QString details = (plan.changes + plan.kept).join(QStringLiteral("\n"));
+    if (m_confirm)
+    {
+        if (!m_confirm(tr("Tidy repeats"), text, details))
+            return false;
+    }
+    else
+    {
+        QDialog dlg(this);
+        dlg.setObjectName("stTidyDialog");
+        dlg.setWindowTitle(tr("Tidy repeats"));
+        QVBoxLayout *v = new QVBoxLayout(&dlg);
+        QLabel *intro = new QLabel(text, &dlg);
+        intro->setWordWrap(true);
+        v->addWidget(intro);
+        QListWidget *changes = new QListWidget(&dlg);
+        changes->setObjectName("stTidyPlan");
+        changes->addItems(plan.changes + plan.kept);
+        v->addWidget(changes, 1);
+        QDialogButtonBox *bb = new QDialogButtonBox(QDialogButtonBox::Cancel, &dlg);
+        bb->addButton(tr("Tidy"), QDialogButtonBox::AcceptRole);
+        connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        v->addWidget(bb);
+        dlg.resize(560, 420);
+        if (dlg.exec() != QDialog::Accepted)
+            return false;
+    }
+    ShowTreeController::TidyPlan done;
+    if (!m_st->tidyRepeats(listId, &done))
+    {
+        m_hint->setText(done.why);
+        return false;
+    }
+    m_hint->setText(tr("%1 tidied: %n value(s) that only set again what tracks in taken out; it plays as before",
+                       "", done.looksRemoved).arg(name));
     selectNode(listId);
     return true;
 }
@@ -13262,6 +13405,7 @@ void ShowTreeView::showLooksPage(quint32 listId, const QString &folder)
     if (m_listTcRow != nullptr)
         m_listForm->setRowVisible(m_listTcRow, false);
     m_listConvert->hide();
+    m_listTidy->hide();
     m_listDetach->hide();
     m_listVcPage->show();
     const QList<quint32> looks = m_st->looksIn(listId, folder);
@@ -13765,6 +13909,109 @@ bool ShowTreeView::dropLayers(const QList<LayerRef> &refs, quint32 cueId, quint3
     }
     selectLayers(cueId, made);
     m_hint->setText(layerNote(made.count(), cueId, copy));
+    return true;
+}
+
+QString ShowTreeView::duplicateSettingKey()
+{
+    return QStringLiteral("showtree/duplicateInTracking");
+}
+
+QString ShowTreeView::duplicateSetting()
+{
+    const QString v = QSettings().value(duplicateSettingKey(), QStringLiteral("ask")).toString();
+    return v == QLatin1String("cue") || v == QLatin1String("copy") ? v : QStringLiteral("ask");
+}
+
+bool ShowTreeView::duplicateWouldRestate(quint32 cueId) const
+{
+    const CueList *list = m_st->listOfCue(cueId);
+    if (list == nullptr || list->looks || list->isSubCues() || list->mode != ListMode::Tracking)
+        return false;
+    const int idx = list->indexOf(cueId);
+    if (idx < 0)
+        return false;
+    const Cue &cue = list->cues.at(idx);
+    if (cue.reusable != invalidId() || cue.skip)
+        return false;
+    // Something of its own a copy would set again.
+    bool sets = !cue.looks.isEmpty();
+    for (const Layer &l : cue.layers)
+        sets = sets || (l.reusable == invalidId() && !l.looks.isEmpty());
+    if (!sets)
+        return false;
+    // + Cue after it must play what it plays (not after a Cue-only cue or
+    // one that releases: what tracks on is not what it shows).
+    CueList probe = *list;
+    Cue fresh;
+    fresh.id = 0xFFFFFFF0;
+    while (probe.cue(fresh.id) != nullptr)
+        --fresh.id;
+    probe.cues.insert(idx + 1, fresh);
+    const QList<ResolvedCue> r = m_st->resolved(probe);
+    return idx + 1 < r.count() && stageOf(r.at(idx)) == stageOf(r.at(idx + 1));
+}
+
+bool ShowTreeView::duplicateOrAddCue()
+{
+    const QList<quint32> cues = selectedCues();
+    const quint32 cueId = cues.count() == 1 && currentKind() == CueNode ? cues.first() : invalidId();
+    if (cueId == invalidId() || !duplicateWouldRestate(cueId))
+        return duplicateSelection();
+    const CueList *list = m_st->listOfCue(cueId);
+    const QString label = m_st->cueLabel(*list, list->indexOf(cueId));
+    DuplicateChoice choice = DuplicateCancel;
+    const QString setting = duplicateSetting();
+    if (setting == QLatin1String("cue"))
+        choice = DuplicateAddCue;
+    else if (setting == QLatin1String("copy"))
+        choice = DuplicateCopy;
+    else
+    {
+        const QString text = tr("%1 is in a tracking list. A new cue after it (+ Cue) already starts from "
+                                "everything it plays, and a later change to %1 still reaches it. A duplicate "
+                                "sets every value again (\"= tracked\"), so such a change stops at the copy.")
+                             .arg(label);
+        bool dontAsk = false;
+        if (m_duplicateAsker)
+            choice = m_duplicateAsker(text, &dontAsk);
+        else
+        {
+            QMessageBox box(QMessageBox::Question, tr("Duplicate in a tracking list"), text, QMessageBox::NoButton,
+                            this);
+            box.setObjectName("stDuplicateAsk");
+            QPushButton *add = box.addButton(tr("+ Cue (tracks)"), QMessageBox::AcceptRole);
+            QPushButton *copy = box.addButton(tr("Duplicate"), QMessageBox::DestructiveRole);
+            box.addButton(QMessageBox::Cancel);
+            box.setDefaultButton(add);
+            QCheckBox *remember = new QCheckBox(tr("Don't ask again (Settings ▸ General ▸ Show Tree changes it)"),
+                                                &box);
+            remember->setObjectName("stDuplicateDontAsk");
+            box.setCheckBox(remember);
+            box.exec();
+            choice = box.clickedButton() == add ? DuplicateAddCue
+                     : box.clickedButton() == copy ? DuplicateCopy : DuplicateCancel;
+            dontAsk = remember->isChecked();
+        }
+        if (choice == DuplicateCancel)
+            return false;
+        if (dontAsk)
+            QSettings().setValue(duplicateSettingKey(),
+                                 choice == DuplicateAddCue ? QStringLiteral("cue") : QStringLiteral("copy"));
+    }
+    if (choice == DuplicateCopy)
+        return duplicateSelection();
+    if (choice != DuplicateAddCue)
+        return false;
+    const int before = int(list->cues.count());
+    const quint32 listId = list->id;
+    slotNewCue();
+    const CueList *after = m_st->cueList(listId);
+    if (after == nullptr || after->cues.count() != before + 1)
+        return false;
+    const quint32 made = currentCueId();
+    m_hint->setText(tr("+ Cue %1: it tracks from %2, so it plays the same and a change to %2 reaches it")
+                    .arg(m_st->cueLabel(*after, after->indexOf(made)), label));
     return true;
 }
 
