@@ -2221,7 +2221,18 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                 detachListToChaser(currentId());
         });
     }
-    m_pages->addWidget(m_listPage);
+    {
+        /* Scrolls like the cue page: it was the tallest page in the stack,
+           so the whole window wanted 727-808 px at 1024x640 (UX-34) and did
+           not fit a 640 px screen. */
+        QScrollArea *listScroll = new QScrollArea(m_pages);
+        listScroll->setObjectName("stListScroll");
+        listScroll->setWidgetResizable(true);
+        listScroll->setFrameShape(QFrame::NoFrame);
+        listScroll->setWidget(m_listPage);
+        m_listScroll = listScroll;
+        m_pages->addWidget(listScroll);
+    }
 
     // A production (P5): current or not, its main list, its timecode.
     m_prodPage = new QWidget(m_pages);
@@ -5104,7 +5115,7 @@ void ShowTreeView::updateInspector()
                         : tr("Imported from the chaser “%1”, which is still where it was.").arg(src->name());
                 m_listInfo->setText(m_listInfo->text() + QStringLiteral("\n\n") + from);
             }
-            m_pages->setCurrentWidget(m_listPage);
+            m_pages->setCurrentWidget(m_listScroll);
             m_inspectorUpdating = false;
             return;
         }
@@ -13437,7 +13448,7 @@ void ShowTreeView::showLooksPage(quint32 listId, const QString &folder)
                              "whatever runs: the highest intensity wins, the last started sets the rest. Make "
                              "VC page puts a button for each on the Virtual Console; + Hit adds one; drag hits "
                              "onto a folder to file them."));
-    m_pages->setCurrentWidget(m_listPage);
+    m_pages->setCurrentWidget(m_listScroll);
 }
 
 void ShowTreeView::lookFolderMenu(QMenu *menu, quint32 listId, const QList<quint32> &lookIds)

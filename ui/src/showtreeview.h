@@ -1283,6 +1283,7 @@ private:
     QStackedWidget *m_pages;
     QLabel *m_emptyPage;
     QWidget *m_listPage;
+    QWidget *m_listScroll = nullptr;        // m_listPage in its scroll area: what the stack shows
     /** P5: the production page (current, main list, timecode) and the
      *  header's switcher of the current production. */
     QWidget *m_prodPage = nullptr;
