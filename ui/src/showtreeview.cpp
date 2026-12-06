@@ -2179,8 +2179,16 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         h->addWidget(m_listVcPage);
         h->addStretch(1);
         f->addRow(row);
-        // Its own row: the page is no wider for it.
-        f->addRow(m_listTidy);
+        // Its own row, at its own width: the page is no wider for it.
+        {
+            QWidget *tidyRow = new QWidget(m_listPage);
+            QHBoxLayout *th = new QHBoxLayout(tidyRow);
+            th->setContentsMargins(0, 0, 0, 0);
+            m_listTidy->setParent(tidyRow);
+            th->addWidget(m_listTidy);
+            th->addStretch(1);
+            f->addRow(tidyRow);
+        }
         connect(m_listVcPage, &QPushButton::clicked, this, [this]() {
             const quint32 listId = currentListId();
             QString msg;
@@ -5060,7 +5068,7 @@ void ShowTreeView::updateInspector()
             {
                 const int repeats = m_st->repeatedLookCount(id);
                 const bool tracks = list->mode == ListMode::Tracking || list->isSubCues();
-                m_listForm->setRowVisible(m_listTidy, tracks || repeats > 0);
+                m_listForm->setRowVisible(m_listTidy->parentWidget(), tracks || repeats > 0);
                 m_listTidy->setEnabled(repeats > 0);
                 m_listTidy->setToolTip(repeats > 0
                     ? tr("%n value(s) in this list only set again what tracks in (\"= tracked\" in the tree): "
@@ -13393,7 +13401,7 @@ void ShowTreeView::showLooksPage(quint32 listId, const QString &folder)
     if (m_listTcRow != nullptr)
         m_listForm->setRowVisible(m_listTcRow, false);
     m_listConvert->hide();
-    m_listForm->setRowVisible(m_listTidy, false);
+    m_listForm->setRowVisible(m_listTidy->parentWidget(), false);
     m_listDetach->hide();
     m_listVcPage->show();
     const QList<quint32> looks = m_st->looksIn(listId, folder);
