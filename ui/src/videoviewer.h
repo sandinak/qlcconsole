@@ -105,6 +105,8 @@ public:
      *  after the frame shown (or after where a seek landed) is played on
      *  to at CreepRate (muted), and the player stops there */
     enum { CreepToleranceMs = 60, CreepMaxMs = 2500, CreepRate = 4 };
+    /** A seek that brings no picture in this long plays on to its time */
+    enum { SeekGuardMs = 300 };
 
 signals:
     /** A new picture is on show */
@@ -166,6 +168,7 @@ private:
     QPointer<QVideoSink> m_followed;
     std::shared_ptr<FollowGate> m_gate;
     QTimer *m_creepGuard = nullptr;
+    QTimer *m_seekGuard = nullptr;
 
     QImage m_image;
     int m_framesShown = 0;

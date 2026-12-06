@@ -85,6 +85,18 @@ VideoViewer::VideoViewer(QWidget *parent)
     m_creepGuard->setSingleShot(true);
     m_creepGuard->setInterval(CreepMaxMs / CreepRate + 1000);
     connect(m_creepGuard, &QTimer::timeout, this, [this]() { stopCreeping(); });
+
+    /* A seek with no picture after it: some backends give none while paused
+       (macOS's with Qt 6.12, offscreen at least). Then it plays on to the
+       time, as a short seek does, and stops there. */
+    m_seekGuard = new QTimer(this);
+    m_seekGuard->setSingleShot(true);
+    m_seekGuard->setInterval(SeekGuardMs);
+    connect(m_seekGuard, &QTimer::timeout, this, [this]()
+    {
+        if (m_followed.isNull() && m_seekTo >= 0 && m_player != nullptr && m_loaded)
+            startCreeping();
+    });
 }
 
 VideoViewer::~VideoViewer()
@@ -240,6 +252,7 @@ void VideoViewer::slotIssueSeek()
     {
         stopCreeping();
         m_player->setPosition(at);
+        m_seekGuard->start();
     }
     // A drag that moved on meanwhile is sent next time.
     if (m_seekTimer->isActive() == false)
@@ -343,6 +356,7 @@ void VideoViewer::slotOwnFrame(const QVideoFrame &frame)
 {
     if (!m_followed.isNull() || !frame.isValid())
         return;
+    m_seekGuard->stop();
     const qint64 pos = frame.startTime() >= 0 ? frame.startTime() / 1000 : m_player->position();
     /* Some backends seek only to a whole second or a key frame (macOS's
        AVFoundation one, from 1.9 s to 1 s): the rest of the way the paused
