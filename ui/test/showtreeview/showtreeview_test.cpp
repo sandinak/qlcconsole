@@ -5464,6 +5464,9 @@ void ShowTreeView_Test::tidyRepeatsFromTheListPage()
     // The layer page: the value, "= tracked from" the cue it comes from
     // (the rows a page had before go later: the one shown).
     auto shownRow = [&view]() -> QLabel * {
+        // New rows show from the event loop (QLayout), old ones are hidden.
+        for (int i = 0; i < 3; ++i)
+            QCoreApplication::processEvents();
         for (QLabel *l : view.findChildren<QLabel *>("stRow:Dimmer"))
             if (l->isVisible())
                 return l;

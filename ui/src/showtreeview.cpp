@@ -2150,7 +2150,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                                      "cue only repeats go, \"includes the cue before\" becomes tracking. Shows "
                                      "what changes first; one undo step."));
         // F4: what only sets again what tracks in, taken out.
-        m_listTidy = new QPushButton(tr("Tidy Repeats…"), row);
+        m_listTidy = new QPushButton(tr("Tidy Repeats…"), m_listPage);
         m_listTidy->setObjectName("stListTidy");
         m_listDetach = new QPushButton(tr("Detach to Plain Chaser…"), row);
         m_listDetach->setObjectName("stListDetach");
@@ -2158,7 +2158,6 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                                     "edit in Build ▸ Scenes (the Everything view); the list leaves the Show Tree. "
                                     "One undo step."));
         h->addWidget(m_listConvert);
-        h->addWidget(m_listTidy);
         h->addWidget(m_listDetach);
         // W5: an import in place, undone.
         m_listRestore = new QPushButton(tr("Restore Original…"), row);
@@ -2180,6 +2179,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         h->addWidget(m_listVcPage);
         h->addStretch(1);
         f->addRow(row);
+        // Its own row: the page is no wider for it.
+        f->addRow(m_listTidy);
         connect(m_listVcPage, &QPushButton::clicked, this, [this]() {
             const quint32 listId = currentListId();
             QString msg;
@@ -5059,7 +5060,7 @@ void ShowTreeView::updateInspector()
             {
                 const int repeats = m_st->repeatedLookCount(id);
                 const bool tracks = list->mode == ListMode::Tracking || list->isSubCues();
-                m_listTidy->setVisible(tracks || repeats > 0);
+                m_listForm->setRowVisible(m_listTidy, tracks || repeats > 0);
                 m_listTidy->setEnabled(repeats > 0);
                 m_listTidy->setToolTip(repeats > 0
                     ? tr("%n value(s) in this list only set again what tracks in (\"= tracked\" in the tree): "
@@ -13392,7 +13393,7 @@ void ShowTreeView::showLooksPage(quint32 listId, const QString &folder)
     if (m_listTcRow != nullptr)
         m_listForm->setRowVisible(m_listTcRow, false);
     m_listConvert->hide();
-    m_listTidy->hide();
+    m_listForm->setRowVisible(m_listTidy, false);
     m_listDetach->hide();
     m_listVcPage->show();
     const QList<quint32> looks = m_st->looksIn(listId, folder);
